@@ -703,12 +703,8 @@ unsafe fn issue_identify_once(
             {
                 cylinders = fid.UserAddressableSectors48
                     / ((fid.NumberOfHeads as ULONGLONG) * (fid.SectorsPerTrack as ULONGLONG));
-                NativeNumOfSectors = cylinders
-                    * (fid.NumberOfHeads as ULONGLONG)
-                    * (fid.SectorsPerTrack as ULONGLONG);
-                if NativeNumOfSectors > NumOfSectors {
-                    NumOfSectors = NativeNumOfSectors;
-                }
+                // Exact, where the C kept whole cylinders and lost the end of the disk.
+                NumOfSectors = fid.UserAddressableSectors48;
             }
 
             // Check drive capacity report for LBA48-capable drives.
@@ -761,14 +757,17 @@ unsafe fn issue_identify_once(
                         }
                     }
 
-                    if NumOfSectors <= ATA_MAX_LBA28 && NativeNumOfSectors > NumOfSectors {
+                    // READ NATIVE MAX ADDRESS answers with the last sector's number, not a count.
+                    // The C took it as the count, so a disk that is not a whole number of
+                    // cylinders lost its last sector.
+                    if NumOfSectors <= ATA_MAX_LBA28 && NativeNumOfSectors != 0 && NativeNumOfSectors >= NumOfSectors {
                         statusByte = AtaCommand48(
                             deviceExtension, DeviceNumber, lChannel,
                             IDE_COMMAND_SET_NATIVE_SIZE as UCHAR, NativeNumOfSectors, 0, 0,
                             ATA_WAIT_READY as ULONG,
                         );
                         if (statusByte as u32 & IDE_STATUS_ERROR) == 0 {
-                            NumOfSectors = NativeNumOfSectors;
+                            NumOfSectors = NativeNumOfSectors + 1;
                         }
                     }
                 } // !error
@@ -791,14 +790,14 @@ unsafe fn issue_identify_once(
                             | (((AtapiReadPort1(chan, IDX_IO1_i_DriveSelect) as ULONG) & 0xf) << 24))
                             as ULONGLONG;
                     }
-                    if NativeNumOfSectors > NumOfSectors {
+                    if NativeNumOfSectors != 0 && NativeNumOfSectors >= NumOfSectors {
                         statusByte = AtaCommand48(
                             deviceExtension, DeviceNumber, lChannel,
                             IDE_COMMAND_SET_NATIVE_SIZE as UCHAR, NativeNumOfSectors, 0, 0,
                             ATA_WAIT_READY as ULONG,
                         );
                         if (statusByte as u32 & IDE_STATUS_ERROR) == 0 {
-                            NumOfSectors = NativeNumOfSectors;
+                            NumOfSectors = NativeNumOfSectors + 1;
                         }
                     }
                 }

@@ -1,6 +1,6 @@
 /* ideprobe — raw reads and writes on a SATA disk through uniata and scsiport.
  *
- *   find   a 37 MiB disk is there
+ *   size   both disks are there, exact to the sector (neither is a whole number of cylinders)
  *   read   sectors the host wrote hold what the host put there
  *   write  patterns written at several sizes come back in another buffer, and the
  *          sectors on either side are untouched
@@ -15,6 +15,7 @@ ULONG __cdecl DbgPrint(const char *Format, ...);
 
 #define SECTOR 512
 #define DISK_BYTES (37ull << 20)
+#define BIG_BYTES ((200ull << 30) + 5 * SECTOR)
 #define HOST_SECTOR 2048
 #define WRITE_SECTOR 16384
 #define MAX_BYTES (256 * 1024)
@@ -22,7 +23,7 @@ ULONG __cdecl DbgPrint(const char *Format, ...);
 
 static const ULONG sizes[] = {1, 7, 8, 9, 64, 127, 128, 200, 512}; /* sectors */
 
-static BOOL transfer(HANDLE disk, BOOL write, ULONG sector, void *buffer, ULONG sectors)
+static BOOL transfer(HANDLE disk, BOOL write, ULONGLONG sector, void *buffer, ULONG sectors)
 {
     LARGE_INTEGER offset;
     DWORD done = 0;
@@ -34,14 +35,15 @@ static BOOL transfer(HANDLE disk, BOOL write, ULONG sector, void *buffer, ULONG 
                 : ReadFile(disk, buffer, sectors * SECTOR, &done, NULL));
     if (!ok || done != sectors * SECTOR)
     {
-        DbgPrint("[IDEPROBE] %s of %lu sectors at %lu: error %lu, %lu bytes\n", write ? "write" : "read",
+        DbgPrint("[IDEPROBE] %s of %lu sectors at %I64u: error %lu, %lu bytes\n", write ? "write" : "read",
                  sectors, sector, ok ? 0 : GetLastError(), done);
         return FALSE;
     }
     return TRUE;
 }
 
-static HANDLE find_disk(void)
+/* The disk whose size is right to within a megabyte. */
+static HANDLE find_disk(ULONGLONG bytes, BOOL *size_ok)
 {
     char path[32];
     int i;
@@ -49,6 +51,7 @@ static HANDLE find_disk(void)
     for (i = 0; i < 16; i++)
     {
         GET_LENGTH_INFORMATION length = {{{0}}};
+        LONGLONG off;
         DWORD ret;
         HANDLE disk;
 
@@ -58,11 +61,16 @@ static HANDLE find_disk(void)
         if (disk == INVALID_HANDLE_VALUE)
             continue;
         DeviceIoControl(disk, IOCTL_DISK_GET_LENGTH_INFO, NULL, 0, &length, sizeof(length), &ret, NULL);
-        DbgPrint("[IDEPROBE] %s: %I64u bytes\n", path, length.Length.QuadPart);
-        if ((ULONGLONG)length.Length.QuadPart == DISK_BYTES)
+        off = length.Length.QuadPart - (LONGLONG)bytes;
+        if (off > -(1 << 20) && off < 1 << 20)
+        {
+            DbgPrint("[IDEPROBE] %s: %I64u bytes, %I64d sectors off\n", path, length.Length.QuadPart, off / SECTOR);
+            *size_ok = off == 0;
             return disk;
+        }
         CloseHandle(disk);
     }
+    DbgPrint("[IDEPROBE] no disk of %I64u bytes\n", bytes);
     return INVALID_HANDLE_VALUE;
 }
 
@@ -70,16 +78,19 @@ int main(void)
 {
     ULONG *out = VirtualAlloc(NULL, MAX_BYTES, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     ULONG *in = VirtualAlloc(NULL, MAX_BYTES + 2 * GUARD * SECTOR, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    HANDLE disk = find_disk();
-    BOOL read_ok = TRUE, write_ok = TRUE;
+    BOOL small_ok = FALSE, big_ok = FALSE, size_ok, read_ok = TRUE, write_ok = TRUE;
+    HANDLE disk = find_disk(DISK_BYTES, &small_ok), big = find_disk(BIG_BYTES, &big_ok);
     ULONG s, i;
 
-    if (!out || !in || disk == INVALID_HANDLE_VALUE)
+    if (!out || !in || disk == INVALID_HANDLE_VALUE || big == INVALID_HANDLE_VALUE)
     {
-        DbgPrint("[IDEPROBE] find FAIL\n[IDEPROBE] done VERDICT=FAIL\n");
+        DbgPrint("[IDEPROBE] done VERDICT=FAIL\n");
         return 1;
     }
-    DbgPrint("[IDEPROBE] find PASS\n");
+    size_ok = small_ok && big_ok && transfer(disk, FALSE, DISK_BYTES / SECTOR - 1, in, 1) &&
+              transfer(big, FALSE, BIG_BYTES / SECTOR - 1, in, 1);
+    CloseHandle(big);
+    DbgPrint("[IDEPROBE] size %s\n", size_ok ? "PASS" : "FAIL");
 
     for (s = 0; s < ARRAYSIZE(sizes); s++)
     {
@@ -118,6 +129,6 @@ int main(void)
     }
     DbgPrint("[IDEPROBE] write %s\n", write_ok ? "PASS" : "FAIL");
     CloseHandle(disk);
-    DbgPrint("[IDEPROBE] done VERDICT=%s\n", read_ok && write_ok ? "PASS" : "FAIL");
+    DbgPrint("[IDEPROBE] done VERDICT=%s\n", size_ok && read_ok && write_ok ? "PASS" : "FAIL");
     return 0;
 }
