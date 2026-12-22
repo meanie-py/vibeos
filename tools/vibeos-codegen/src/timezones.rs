@@ -313,4 +313,11 @@ mod tests {
     fn no_common_zone_is_an_error() {
         assert!(generate(&rgs(&format!("val '2007' = b {A}"), 2007, 2007), "").is_err());
     }
+
+    /// The unattend files and syssetup's `UTC_ZONE_INDEX` name the default zone by this number.
+    #[test]
+    fn utc_keeps_the_index_setup_uses() {
+        let inf = include_str!("../../../boot/bootdata/hivetz.inf");
+        assert!(inf.contains("\\Time Zones\\UTC\",\"Index\",0x00010001,1043"));
+    }
 }
