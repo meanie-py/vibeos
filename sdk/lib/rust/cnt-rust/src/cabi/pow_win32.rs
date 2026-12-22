@@ -17,14 +17,14 @@
 //! and domain errors; and under a 24-bit x87 precision (Direct3D's) Windows' digits degrade
 //! to single precision or worse, where these do not.
 
-const QUIET: u64 = 0x0008_0000_0000_0000;
-const SIGN: u64 = 0x8000_0000_0000_0000;
-const INF: u64 = 0x7FF0_0000_0000_0000;
-const ONE: u64 = 0x3FF0_0000_0000_0000;
-const FRAC: u64 = 0x000F_FFFF_FFFF_FFFF;
+const F64_QUIET: u64 = 0x0008_0000_0000_0000;
+const F64_SIGN: u64 = 0x8000_0000_0000_0000;
+const F64_INF: u64 = 0x7FF0_0000_0000_0000;
+const F64_ONE: u64 = 0x3FF0_0000_0000_0000;
+const F64_FRAC: u64 = 0x000F_FFFF_FFFF_FFFF;
 
 fn is_nan(b: u64) -> bool {
-    b & !SIGN > INF
+    b & !F64_SIGN > F64_INF
 }
 
 /// The x87's rule for an operation on NaNs: a quiet one beats a signalling one, then the
@@ -34,17 +34,17 @@ fn pick_nan(x: u64, y: u64) -> u64 {
         (true, false) => x,
         (false, _) => y,
         _ => {
-            let (qx, qy) = (x & QUIET != 0, y & QUIET != 0);
+            let (qx, qy) = (x & F64_QUIET != 0, y & F64_QUIET != 0);
             if qx != qy {
                 if qx { x } else { y }
-            } else if x & FRAC != y & FRAC {
-                if x & FRAC > y & FRAC { x } else { y }
+            } else if x & F64_FRAC != y & F64_FRAC {
+                if x & F64_FRAC > y & F64_FRAC { x } else { y }
             } else {
                 x & y // equal payloads: negative only if both are
             }
         }
     };
-    r | QUIET
+    r | F64_QUIET
 }
 
 /// Raise Invalid the way an instruction does, so an unmasked one faults.
@@ -61,9 +61,9 @@ extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
         raise_invalid();
         return super::math::fb64(pick_nan(x, y));
     }
-    if x & !SIGN == ONE && y == INF | SIGN {
+    if x & !F64_SIGN == F64_ONE && y == F64_INF | F64_SIGN {
         raise_invalid();
-        return super::math::fb64(SIGN | INF | QUIET);
+        return super::math::fb64(F64_SIGN | F64_INF | F64_QUIET);
     }
     let (r, err) = musl_math::pow(super::math::fb64(x), super::math::fb64(y));
     if err == musl_math::MathErr::Overflow {
@@ -71,11 +71,11 @@ extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
         let inf = core::hint::black_box(r.to_bits());
         let toward_zero = match cw >> 10 & 3 {
             0 => false,
-            1 => inf & SIGN == 0, // down
-            2 => inf & SIGN != 0, // up
+            1 => inf & F64_SIGN == 0, // down
+            2 => inf & F64_SIGN != 0, // up
             _ => true,
         };
-        return super::math::fb64(if toward_zero { inf & SIGN | (INF - 1) } else { inf });
+        return super::math::fb64(if toward_zero { inf & F64_SIGN | (F64_INF - 1) } else { inf });
     }
     r
 }
