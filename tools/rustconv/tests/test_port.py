@@ -92,6 +92,29 @@ def test_a_dropped_arms_gate_goes_with_it(tmp_path):
     port._refuse_gated_live_arms(rs, c)
 
 
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        "#[cfg(any())] /* C: #ifndef __REACTOS__ */\n",
+        "#[allow(unreachable_code)]\n        #[cfg(any())]\n",
+        "#[cfg(any())]\n        // prefer native version\n",
+        '#[cfg(all(\n            target_arch = "x86",\n            not(test)\n        ))]\n',
+        "#[allow(unreachable_patterns)] // Wine only\n",
+    ],
+)
+def test_a_dropped_arm_takes_every_attribute_with_it(tmp_path, attrs):
+    c = tmp_path / "m.c"
+    c.write_text(_PREATTACH_C)
+    rs = tmp_path / "m.rs"
+    before = "        // the live comment of the match\n        A => {}\n"
+    after = "        DLL_PROCESS_ATTACH => {\n            hInst = h;\n        }\n"
+    rs.write_text(
+        f"    match reason {{\n{before}        {attrs}        DLL_WINE_PREATTACH => return FALSE,\n{after}    }}\n"
+    )
+    assert port._drop_dead_arms(rs, c) == ["DLL_WINE_PREATTACH"]
+    assert rs.read_text() == f"    match reason {{\n{before}{after}    }}\n"
+
+
 def test_a_gate_on_a_case_the_c_compiles_is_refused(tmp_path):
     c = tmp_path / "m.c"
     c.write_text(_PREATTACH_C)

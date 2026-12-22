@@ -6490,7 +6490,11 @@ def _strip_rust_comments(text: str) -> str:
     return re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
 
 
-_ATTR_LINES_ABOVE = re.compile(r"(?:^[ \t]*#\[[^\n]*\n)+\Z", re.M)
+#: Every attribute of the arm that follows, whatever it says: over several lines too, and with
+#: the comments between it and the arm.
+_ATTR_LINES_ABOVE = re.compile(
+    r"(?:^[ \t]*#\[(?:[^\[\]]|\[[^\[\]]*\])*\][^\n]*\n(?:[ \t]*//[^\n]*\n)*)+\Z", re.M
+)
 _GATED_ARM = re.compile(
     r"^[ \t]*#\[cfg\(any\(\)\)\][^\n]*\n(?:[ \t]*(?://|#\[)[^\n]*\n)*[ \t]*"
     r"(?P<names>[A-Za-z_]\w*(?:[ \t]*\|[ \t]*[A-Za-z_]\w*)*)[ \t]*=>",
