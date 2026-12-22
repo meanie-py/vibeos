@@ -580,8 +580,24 @@ pub unsafe extern "system" fn KeInvalidateAllCaches() -> BOOLEAN {
     1u8
 }
 
+/// Make the current system call return into ntdll's `KiRaiseUserExceptionDispatcher`, which
+/// raises `ExceptionCode` in user mode (strict handle checks, NtClose under a debugger). As on
+/// amd64; the C is a stub. The system call exit loads the frame's Pc and leaves its Lr, the
+/// return address of the stub's caller, so the dispatcher runs as if that caller had called it.
 #[no_mangle]
 pub unsafe extern "system" fn KeRaiseUserException(ExceptionCode: NTSTATUS) -> NTSTATUS {
+    let dispatcher = crate::ke::procobj::KeRaiseUserExceptionDispatcher;
+    let thread = crate::ke::ke_defs::KeGetCurrentThread() as *mut ntkrnl_sys::ddk::_KTHREAD;
+    let teb = (*thread).Teb as *mut ntkrnl_sys::ddk::_TEB;
+    let trap_frame = (*thread).TrapFrame;
+    // Spsr.M: 0 is EL0. A Zw call from the kernel gets the status alone.
+    if teb.is_null() || trap_frame.is_null() || ((*trap_frame).Spsr & 0xF) != 0 || dispatcher.is_null() {
+        return ExceptionCode;
+    }
+    if let Err(code) = ntkrnl_sys::seh::try_except_all(|| (*teb).ExceptionCode = ExceptionCode) {
+        return code;
+    }
+    (*trap_frame).Pc = dispatcher as u64;
     ExceptionCode
 }
 

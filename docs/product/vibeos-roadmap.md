@@ -1009,7 +1009,7 @@ real Pi.)
 - Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
 - Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
   `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`,
-  `KeRaiseUserException`, `KeSetDmaIoCoherency`.
+  `KeSetDmaIoCoherency`.
 - Probably nothing to do (x86 hardware, or the constant is right; not checked further):
   `HalAdjustResourceList`, `HalAllProcessorsStarted`, `HalAllocateAdapterChannel`,
   `HalClearSoftwareInterrupt`, `HalFlushCommonBuffer`, `HalMakeBeep`, `HalReadDmaCounter`,
