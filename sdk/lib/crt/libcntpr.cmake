@@ -614,6 +614,8 @@ target_compile_definitions(libcntpr
     _LIBCNT_
     __CRT__NO_INLINE
     CRTDLL)
+# arm64 has no C or asm member left, only Rust objects, so name the linker language.
+set_target_properties(libcntpr PROPERTIES LINKER_LANGUAGE C)
 add_dependencies(libcntpr psdk asm)
 
 # ── Rust integration: cnt-rust → libcntpr cohabitation swap ──────────
