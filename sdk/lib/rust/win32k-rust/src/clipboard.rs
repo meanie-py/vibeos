@@ -445,6 +445,29 @@ unsafe extern "system" fn IntSynthesizeDib(
     UserReleaseDC(core::ptr::null_mut(), hdc, 0u8 as _);
 }
 
+/// Where a packed DIB of `cb` bytes has its colour table and its pixels, or None when the
+/// header is not valid for that size.
+unsafe fn packed_dib_layout(bmi: *const BITMAPINFO, cb: usize) -> Option<(usize, usize)> {
+    const CORE: usize = core::mem::size_of::<BITMAPCOREHEADER>();
+    const INFO: usize = core::mem::size_of::<BITMAPINFOHEADER>();
+    if cb < CORE {
+        return None;
+    }
+    let size = (*bmi).bmiHeader.biSize as usize;
+    if size > cb || (size != CORE && size < INFO) {
+        return None;
+    }
+    let table = if size == CORE { CORE } else { size.max(INFO + dib_mask_bytes(bmi)) };
+    let bits = DIB_BitmapInfoSize(bmi, DIB_RGB_COLORS as _) as usize;
+    (bits <= cb).then_some((table, bits))
+}
+
+/// The three colour masks follow the 40 bytes of BITMAPINFOHEADER; the V4 and V5 headers
+/// have them at the same offset, inside the header.
+unsafe fn dib_mask_bytes(bmi: *const BITMAPINFO) -> usize {
+    if (*bmi).bmiHeader.biCompression == BI_BITFIELDS { 3 * core::mem::size_of::<DWORD>() } else { 0 }
+}
+
 unsafe extern "system" fn IntSynthesizeBitmap(pWinStaObj: PWINSTATION_OBJECT, pBmEl: PCLIP) {
     let mut hdc: HDC = core::ptr::null_mut();
     let pBmi: PBITMAPINFO;
@@ -452,7 +475,6 @@ unsafe extern "system" fn IntSynthesizeBitmap(pWinStaObj: PWINSTATION_OBJECT, pB
     let mut hBm: HBITMAP = core::ptr::null_mut();
     let pMemObj: PCLIPBOARDDATA;
     let pDibEl: PCLIP;
-    let Offset: ULONG;
 
     pDibEl = IntGetFormatElement(pWinStaObj, CF_DIB as UINT);
     if (*pDibEl).fGlobalHandle == 0 {
@@ -467,18 +489,14 @@ unsafe extern "system" fn IntSynthesizeBitmap(pWinStaObj: PWINSTATION_OBJECT, pB
     pBmi = core::ptr::addr_of_mut!((*pMemObj).Data) as *mut u8 as PBITMAPINFO;
 
     'cleanup: {
-        if ((*pMemObj).cbData as usize) < core::mem::size_of::<DWORD>()
-            && ((*pMemObj).cbData) < (*pBmi).bmiHeader.biSize
-        {
+        let Some((_, Offset)) = packed_dib_layout(pBmi, (*pMemObj).cbData as usize) else {
             break 'cleanup;
-        }
+        };
 
         pConvertedBmi = DIB_ConvertBitmapInfo(pBmi, DIB_RGB_COLORS);
         if pConvertedBmi.is_null() {
             break 'cleanup;
         }
-
-        Offset = DIB_BitmapInfoSize(pBmi, DIB_RGB_COLORS as _) as _;
 
         hdc = UserGetDCEx(core::ptr::null_mut(), core::ptr::null_mut(), DCX_USESTYLE);
         if hdc.is_null() {
@@ -490,11 +508,11 @@ unsafe extern "system" fn IntSynthesizeBitmap(pWinStaObj: PWINSTATION_OBJECT, pB
             (*pConvertedBmi).bmiHeader.biWidth,
             (*pConvertedBmi).bmiHeader.biHeight,
             CBM_INIT,
-            (core::ptr::addr_of_mut!((*pMemObj).Data) as *mut u8).add(Offset as usize),
+            (core::ptr::addr_of_mut!((*pMemObj).Data) as *mut u8).add(Offset),
             pConvertedBmi,
             DIB_RGB_COLORS,
             0,
-            (*pMemObj).cbData - Offset,
+            (*pMemObj).cbData - Offset as DWORD,
             core::ptr::null_mut(),
         );
 
