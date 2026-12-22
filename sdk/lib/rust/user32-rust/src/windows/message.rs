@@ -176,14 +176,12 @@ unsafe fn RtlUnicodeStringToAnsiSize(s: PUNICODE_STRING) -> ULONG {
 // Type/const shims not provided by win32k-sys.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// `CRITICAL_SECTION` — opaque to us; only ever passed by pointer to kernel32.
-/// Reproduce RTL_CRITICAL_SECTION's i386/amd64 size (24 bytes) so the file-scope
-/// statics get the right storage.
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct CRITICAL_SECTION {
-    _opaque: [u8; 24],
-}
+// 24 bytes on i386, 40 on 64-bit: an opaque 24-byte copy here made
+// InitializeCriticalSection overwrite the static next to it.
+use crate::winbase::CRITICAL_SECTION;
+const _: () = assert!(
+    core::mem::size_of::<CRITICAL_SECTION>() == if cfg!(target_pointer_width = "64") { 40 } else { 24 }
+);
 
 // winbase.h / winnls.h / ntstatus.h constants absent from win32k-sys.
 const GHND: UINT = 66;
@@ -381,7 +379,7 @@ type PDDEPAIR = *mut tagDDEPAIR;
 static mut DdePairs: PDDEPAIR = core::ptr::null_mut();
 static mut DdeNumAlloc: u32 = 0;
 static mut DdeNumUsed: u32 = 0;
-static mut DdeCrst: CRITICAL_SECTION = CRITICAL_SECTION { _opaque: [0; 24] };
+static mut DdeCrst: CRITICAL_SECTION = CRITICAL_SECTION::ZEROED;
 
 // message-pump globals
 type RealGetQueueStatusProc = Option<unsafe extern "system" fn(flags: UINT) -> DWORD>;
@@ -415,7 +413,7 @@ struct _USER_MESSAGE_PUMP_ADDRESSES {
 type USER_MESSAGE_PUMP_ADDRESSES = _USER_MESSAGE_PUMP_ADDRESSES;
 type PUSER_MESSAGE_PUMP_ADDRESSES = *mut _USER_MESSAGE_PUMP_ADDRESSES;
 
-static mut gcsMPH: CRITICAL_SECTION = CRITICAL_SECTION { _opaque: [0; 24] };
+static mut gcsMPH: CRITICAL_SECTION = CRITICAL_SECTION::ZEROED;
 static mut gpfnInitMPH: MESSAGEPUMPHOOKPROC = None;
 static mut gcLoadMPH: DWORD = 0;
 // NtUser* are extern "stdcall" (i386) / "C" (other) per win32k-sys; the proc
