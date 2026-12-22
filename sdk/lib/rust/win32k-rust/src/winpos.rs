@@ -2203,6 +2203,8 @@ unsafe fn co_WinPosSetWindowPos(
         return 1u8;
     }
 
+    // WinPosDoOwnedPopups may put a popup's handle in place of HWND_TOPMOST.
+    let BecomesTopmost = (WinPos.flags & SWP_NOZORDER) == 0 && WinPos.hwndInsertAfter == HWND_TOPMOST;
     Ancestor = UserGetAncestor(Window, GA_PARENT);
     if (WinPos.flags & (SWP_NOZORDER | SWP_HIDEWINDOW | SWP_SHOWWINDOW)) != SWP_NOZORDER
         && !Ancestor.is_null()
@@ -2274,6 +2276,11 @@ unsafe fn co_WinPosSetWindowPos(
 
     if (WinPos.flags & SWP_NOZORDER) == 0 && WinPos.hwnd != UserGetShellWindow() {
         IntLinkHwnd(Window, WinPos.hwndInsertAfter);
+        // DIVERGES from the C: after a popup of its own that is the last topmost window,
+        // IntLinkHwnd leaves the window's state as it was, and the request for topmost was lost.
+        if BecomesTopmost {
+            (*Window).ExStyle |= WS_EX_TOPMOST;
+        }
     }
 
     OldWindowRect = (*Window).rcWindow;
