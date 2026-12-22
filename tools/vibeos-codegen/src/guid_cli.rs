@@ -29,7 +29,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
     if args.iter().any(|a| a == "guid-port") {
         return run_port(args);
     }
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
     let (mut specs, mut out, mut check, mut dump) = (Vec::new(), None, None, false);
     let (mut all, mut write, mut check_all) = (false, false, false);
@@ -135,7 +135,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
 
 fn run_port(args: Vec<String>) -> Result<u8, String> {
     use vibeos_codegen::guid_port;
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
     let (mut cells, mut write, mut survey) = (Vec::new(), false, false);
     let mut it = args.into_iter();
@@ -233,7 +233,7 @@ fn run_port(args: Vec<String>) -> Result<u8, String> {
 fn run_version_port(args: Vec<String>) -> Result<u8, String> {
     use vibeos_codegen::guidlib::format_guid;
     use vibeos_codegen::version_port;
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let mut arches = vec!["i386".to_string(), "amd64".to_string(), "arm64".to_string()];
     let (mut cells, mut write) = (Vec::new(), false);
     let mut it = args.into_iter();

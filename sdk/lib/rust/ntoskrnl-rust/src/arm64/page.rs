@@ -616,6 +616,11 @@ pub unsafe extern "system" fn MmCreatePhysicalMapping(
 /// amd64 carries the same guard per-path in ARM3/sysldr.rs, which is why this
 /// reproduced on arm64 only. Two callers cover every reservation: MmCreateMemoryArea for
 /// ReactOS areas, and MiInsertVadEx for ARM3 VADs. Both run before the range is used.
+///
+/// The page table keeps the share it was given at boot for each entry cleared here
+/// (MiBuildPfnDatabaseFromPageTables). A stale entry in a recycled table never had one, and
+/// the two look alike. One share too many keeps a table page allocated; one too few frees a
+/// table that is still mapped.
 pub(crate) unsafe fn MiPurgeStaleUserPtes(StartVa: ULONG_PTR, EndVa: ULONG_PTR) {
     // ARM64 descriptor bits[1:0]: 0b11 = table/page entry, 0b01 = 2MB block.
     // HARDWARE_PTE names bit 1 NotLargePage (sdk/include/ndk/arm64/mmtypes.h);

@@ -29,7 +29,13 @@ mod off {
     /// WaitListEntry, SwapListEntry: also the ready-list and deferred-ready link.
     pub const T_WAIT_LIST_ENTRY: u64 = 0x98;
     pub const T_TIMER: u64 = 0xb8;
+    pub const T_PRIORITY: u64 = 0x93;
+    pub const T_CONTEXT_SWITCHES: u64 = 0x124;
     pub const T_STATE: u64 = 0x154;
+    pub const T_WAIT_TIME: u64 = 0x184;
+    pub const T_STACK_RESIDENT: u64 = 0x1f4;
+    pub const T_BASE_PRIORITY: u64 = 0x1f5;
+    pub const T_PRIORITY_DECREMENT: u64 = 0x1f6;
     pub const T_AFFINITY: u64 = 0x208;
     pub const T_THREAD_LIST_ENTRY: u64 = 0x2d8;
     pub const T_CID_THREAD: u64 = 0x378 + 8;
@@ -40,6 +46,8 @@ mod off {
     pub const P_PID: u64 = 0xd0;
     pub const P_LINKS: u64 = 0xd8;
     pub const P_NAME: u64 = 0x260;
+    /// KUSER_SHARED_DATA.TickCount, at its kernel address.
+    pub const TICK_COUNT: u64 = 0xffff_f780_0000_0320;
     pub const PRCB_IN_KPCR: u64 = 0x180;
     pub const PRCB_CURRENT: u64 = 0x8;
     pub const PRCB_DEFERRED: u64 = 0xd88;
@@ -121,7 +129,11 @@ fn process(read: &mut Reader, base: u64) -> Option<Process> {
 /// The report. `kpcrs`: (cpu, KPCR address) of every CPU caught in kernel mode; `cpus` is how
 /// many the guest has, so a missing one is said rather than read as "on no list".
 pub fn report(read: &mut Reader, kpcrs: &[(u64, u64)], cpus: usize, now: Option<u64>) -> String {
-    let mut lines = vec!["=== guest threads (amd64) ===".to_string()];
+    let ticks = read(off::TICK_COUNT, 1).map(|w| w[0] as u32);
+    let mut lines = vec![format!(
+        "=== guest threads (amd64) === TickCount={}",
+        ticks.map_or("?".into(), |t| t.to_string())
+    )];
     let mut queued: BTreeMap<u64, String> = BTreeMap::new();
     let mut seeds = Vec::new();
     for &(cpu, kpcr) in kpcrs {
@@ -220,6 +232,7 @@ pub fn report(read: &mut Reader, kpcrs: &[(u64, u64)], cpus: usize, now: Option<
                 &queued,
                 lists_complete,
                 now,
+                ticks,
             ));
         }
     }
@@ -232,6 +245,7 @@ fn thread(
     queued: &BTreeMap<u64, String>,
     lists_complete: bool,
     now: Option<u64>,
+    ticks: Option<u32>,
 ) -> Vec<String> {
     let Some(t) = read(base, THREAD_WORDS).filter(|t| t.len() == THREAD_WORDS) else {
         return vec![format!("  thread 0x{base:x} unreadable")];
@@ -308,10 +322,20 @@ fn thread(
             detail.push(format!("    stack 0x{stack:x}: {}", code.join(" ")));
         }
     }
+    // Base, decrement and switches tell a starved thread (long Ready below busier ones) from a
+    // lost one; WaitTime is the tick it last became Ready or began to wait.
+    let since = ticks.map_or("?".into(), |now| {
+        now.wrapping_sub(field(&t, off::T_WAIT_TIME, 4) as u32).to_string()
+    });
     let mut out = vec![format!(
-        "  tid {} 0x{base:x} {}({state}) WaitReason={} WaitStatus=0x{:x} SwapBusy={} NextProcessor={} DeferredProcessor={} Affinity=0x{:x} [{}]{}",
+        "  tid {} 0x{base:x} {}({state}) Prio={}/{}-{} Switches={} InStateTicks={since} StackResident={} WaitReason={} WaitStatus=0x{:x} SwapBusy={} NextProcessor={} DeferredProcessor={} Affinity=0x{:x} [{}]{}",
         field(&t, off::T_CID_THREAD, 8),
         state_name(state),
+        field(&t, off::T_PRIORITY, 1),
+        field(&t, off::T_BASE_PRIORITY, 1),
+        field(&t, off::T_PRIORITY_DECREMENT, 1),
+        field(&t, off::T_CONTEXT_SWITCHES, 4),
+        field(&t, off::T_STACK_RESIDENT, 1),
         field(&t, off::T_WAIT_REASON, 1),
         field(&t, off::T_WAIT_STATUS, 8),
         field(&t, off::T_SWAP_BUSY, 1),
@@ -384,6 +408,10 @@ mod tests {
         g.put(SWEEP + off::P_NAME, u64::from_le_bytes(*b"sweep.ex"));
         g.thread(RUNNER, SYSTEM, 8, 2);
         g.thread(SLEEPER, SWEEP, 112, state);
+        g.byte(SLEEPER + off::T_PRIORITY, 9);
+        g.byte(SLEEPER + off::T_BASE_PRIORITY, 8);
+        g.byte(SLEEPER + off::T_WAIT_TIME, 200);
+        g.put(off::TICK_COUNT, 1000);
         g.byte(CHILD + off::SIGNAL_STATE, child_signaled as u8);
         let (object, timer) = (SLEEPER + 0xf8, SLEEPER + 0xf8 + 3 * 0x30);
         g.put(SLEEPER + off::T_WAIT_BLOCK_LIST, object);
@@ -406,6 +434,8 @@ mod tests {
         assert!(text.contains("type=3 SignalState=0") && text.contains("(in 100.0s)"), "{text}");
         assert!(text.contains("3 process(es), 2 thread(s)"), "{text}");
         assert!(!text.contains("<<"), "{text}");
+        assert!(text.contains("TickCount=1000") && text.contains("Prio=9/8-0"), "{text}");
+        assert!(text.contains("InStateTicks=800 "), "{text}");
     }
     #[test]
     fn a_missed_exit_wake_and_a_dead_timer_are_told_apart() {
@@ -451,7 +481,11 @@ mod tests {
             return;
         };
         for (name, ours) in [
+            ("ThPriority", off::T_PRIORITY),
+            ("ThContextSwitches", off::T_CONTEXT_SWITCHES),
             ("ThState", off::T_STATE),
+            ("ThWaitTime", off::T_WAIT_TIME),
+            ("ThPriorityDecrement", off::T_PRIORITY_DECREMENT),
             ("ThTimer", off::T_TIMER),
             ("ThNextProcessor", off::T_NEXT_PROCESSOR),
             ("ThWaitReason", off::T_WAIT_REASON),
