@@ -2712,6 +2712,15 @@ unsafe extern "C" fn Wow64pRedirectPath(
     if Hit < 0 {
         return FALSE as BOOLEAN;
     }
+    // Diverges from the C, which redirected these too: a 32-bit open of drivers\etc\hosts then
+    // looked for a syswow64 copy that does not exist.
+    let Rest = Hit as usize + 10;
+    if crate::wow64::fs_redirect::shared_with_64_bit(::core::slice::from_raw_parts(
+        Src.add(Rest),
+        Chars as usize - Rest,
+    )) {
+        return FALSE as BOOLEAN;
+    }
 
     i = 0;
     while i < Chars {

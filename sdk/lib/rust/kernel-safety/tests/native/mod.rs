@@ -310,6 +310,8 @@ pub(crate) mod port_capture;
 #[path = "../../../ntdll-rust/src/ldr/resources.rs"]
 pub(crate) mod loader_resources;
 
+#[path = "../../../wow64-rust/src/wow64/fs_redirect.rs"]
+pub(crate) mod fs_redirect;
 #[path = "../../../wow64-rust/src/wow64/wait_handles.rs"]
 pub(crate) mod wait_handles;
 
