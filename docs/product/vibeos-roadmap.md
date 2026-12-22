@@ -1378,17 +1378,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `oledlg main`: jumps to 0x7990, which looks like an import that was never bound.
 
   *In 64-bit programs too:*
-  - `msxml3 schema`: our own assertion, `msxml3-rust/src/msxml3/schema.rs` `link_datatypes`. It
-    compares two addresses of `external_entity_loader`, and Rust does not promise a function one
-    address.
+  - `msxml3 schema`: our own assertion in `link_datatypes`: the entity loader that `schemasInit`
+    sets was not set. `DllMain` had lost its `#[no_mangle]` on 2026-12-11 (`51236f6208e`), so
+    the DLL ran with none of its initialisation. The attribute is back; not run yet.
   - `msxml3 domdoc`: NULL read in the test, just after `$not$ end()` fails with 0x80004005.
   - `msxml3 httpreq`: NULL read in the test, just after an unexpected 0x800c0008.
   - `msxml3 xmldoc`: NULL+8 read inside a DLL (eip 704797a1, module not identified).
   - `mstask task_scheduler`: CTaskScheduler is not registered (0x80040154); the test uses the NULL.
   - `user32 input`: access violation, exit status 0xff; the log does not show where.
 
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `schema` (drop or replace the address
-  comparison), then the two WoW64-only ones. **Done when:** all eight print their summary line and
+  **Owner:** unassigned. **Plan:** this entry. **Next:** rerun the four msxml3
+  ones with its `DllMain` running, then the two WoW64-only ones. **Done when:** all eight print their summary line and
   their `crash` rows are gone.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
