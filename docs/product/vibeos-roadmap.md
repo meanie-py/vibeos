@@ -3663,14 +3663,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   --ignore-quarantine`, which implies `--no-quarantine`) exist so that reproducing a
   quarantined wedge does not mean hand-editing the file that records it.
 
-- **`user32 edit` in the wow64-wine lane: a paste sometimes comes back empty (OPEN, rare).**
-  `edit.c:3285: Unexpected len 0 in edit`, one failure per bad run, and it fails the lane because
-  `edit` is on the ratchet. 1 of the 19 runs since 2026-12-21 08:02 (20261222-002648-nnpThx);
-  all four gate lanes kept from the evening before had it, cause of the change unknown. The test
-  already retries WM_PASTE. Not diagnosed. EDIT_WM_Paste (user32-rust controls/edit.rs) ignores
-  whether OpenClipboard succeeded, like the C, so another process holding the clipboard would look
-  like this. **Next:** print OpenClipboard's result and the holder there, then repeat the subtest.
-  Failing logs: `~/vibeos-rust-staging/research/user32-edit-paste/`. **Owner:** fex.
+- **`user32 edit` in the wow64-wine lane: a paste sometimes came back empty (FIXED 2026-12-22).**
+  `edit.c:3265/3285/3288: Unexpected len 0 in edit`. The clipboard behaved correctly: winlogon's
+  tour of stock i386 applets ran beside the suites, and its clipbrd.exe reopens the clipboard after
+  every change, so WM_PASTE's OpenClipboard was refused on all three of the test's tries. With the
+  tour, 40 runs of `edit` failed 6 checks and had 316 opens refused (20261222-021650-pI0KQX,
+  -022741-b3Ym9U); with `quiet: true` in the payload, 40 runs failed none and had none refused
+  (-025105-6i1QHo, -025539-wllTZY). The tour still runs in plain smokes, and `--payload constorm`
+  covers the csrss console hang that these busy boots used to hit by accident.
+- **`user32 menu` in the wow64-wine lane sometimes hits the 120 s limit (OPEN, 2026-12-22).**
+  Killed there in 20261221-171605-fL059M and 20261221-194426-v0OJPD. It finished in every run where
+  it came before `input` (7-14 failures) and, with `wow64-csr-trace` cutting the LPC log, in three
+  after it (11-12). With `quiet: true` it finished in both runs that got that far (16 failures,
+  20261222-030924-WEKSqE, -032033-HEdgeU). So load is the likely cause: the LPC trace, or winlogon's
+  applet tour. Which one is not shown, and no run was on a quiet host. **Owner:** fex. **Next:** if
+  it times out again with both gone, run it alone on a quiet host.
 - **ONE-vCPU STARVATION: new processes start up to 98 s late (2026-12-21, OPEN).** With six
   processes looping AllocConsole/FreeConsole at `--smp 1` (`--payload constorm`), later ones do
   not reach their first line for 20-98 s, and the parent's own 20 s timer fires as late. Those
