@@ -5,10 +5,6 @@ use core::ffi::c_void;
 static mut DnsCache: RESOLVER_CACHE = unsafe { core::mem::zeroed() };
 static mut DnsCacheInitialized: BOOL = 0i32;
 
-/// cache.c's DnsCacheLock / DnsCacheUnlock around `body`, released even if `body` faults.
-unsafe fn with_cache_lock<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), body)
-}
 /// Whether an entry keyed by `owner` (its first record's name) answers a query for `name`.
 /// dnsapi names records as Windows 11 does, without the trailing dot (winref
 /// 20261205-090127-DHlmtS: `one.one.one.one` for the absolute query `one.one.one.one.`), so
@@ -86,7 +82,7 @@ pub unsafe extern "C" fn DnsIntCacheFlush(ulFlags: ULONG) -> DNS_STATUS {
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntFlushCacheEntry(pszName: LPCWSTR, wType: WORD) -> DNS_STATUS {
-    with_cache_lock(|| {
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
         let list_head: *mut LIST_ENTRY = core::ptr::addr_of_mut!((*core::ptr::addr_of_mut!(DnsCache)).RecordList);
         let mut entry: *mut LIST_ENTRY = (*list_head).Flink;
         while entry != list_head {
@@ -146,7 +142,7 @@ pub unsafe extern "C" fn DnsIntCacheRemoveEntryByName(Name: LPCWSTR) -> i32 {
     let mut CacheEntry: *mut RESOLVER_CACHE_ENTRY = core::ptr::null_mut();
 
     /* Lock the cache */
-    with_cache_lock(|| {
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
 
         /* Match the Id with all the entries in the List */
         let record_list = core::ptr::addr_of!(DnsCache.RecordList) as *mut LIST_ENTRY;
@@ -175,7 +171,7 @@ pub unsafe extern "C" fn DnsIntCacheRemoveEntryByName(Name: LPCWSTR) -> i32 {
 }
 #[no_mangle]
 pub unsafe extern "C" fn DnsIntCacheAddEntry(Record: PDNS_RECORDW, bHostsFileEntry: BOOLEAN) {
-    with_cache_lock(|| {
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
         let entry = HeapAlloc(GetProcessHeap(), 0, (core::mem::size_of::<RESOLVER_CACHE_ENTRY>()) as SIZE_T) as *mut RESOLVER_CACHE_ENTRY;
         if entry.is_null() {
             // The C returned here still holding the lock; the closure releases it.
@@ -213,7 +209,7 @@ pub unsafe extern "C" fn DnsIntCacheGetEntries(
     let mut p_last_entry: *mut DNS_CACHE_ENTRY = core::ptr::null_mut();
 
     // The C returned with the lock still held when it ran out of memory.
-    with_cache_lock(|| {
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(DnsCache.Lock), || {
         *ppCacheEntries = core::ptr::null_mut();
 
         let mut next_entry: *mut LIST_ENTRY = DnsCache.RecordList.Flink;

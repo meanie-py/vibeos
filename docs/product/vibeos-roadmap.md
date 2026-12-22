@@ -1471,7 +1471,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   servers 0 of 4 later services callers got in. It also covers samsrv's `SamrOpenDomain`, which
   returned early with the lock held on an access-denied open, no fault needed.
   **Not converted:** svchost, combase, ole32 and msi (exempt by name in the rule, with reasons);
-  their locks were judged by reading, not by a test. **Owner:** msvcrt-homebrew. **Done when:** `lockfault` passes in the guest and the branch lands.
+  their locks were judged by reading, not by a test. `SamrQueryDisplayInformation3` now holds the lock
+  exclusively: it fills a global list, and the C let two callers do that at once. **Owner:** msvcrt-homebrew. **Done when:** `lockfault` passes in the guest and the branch lands.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but

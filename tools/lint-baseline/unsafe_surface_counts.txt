@@ -162,7 +162,7 @@ devcpux-rust 4
 devenum-rust 111
 devmgmt-rust 1
 devmgr-rust 462
-dhcpcsvc-rust 162
+dhcpcsvc-rust 163
 dinput-rust 326
 disk-rust 130
 diskpart-rust 143
@@ -457,7 +457,7 @@ npfs-rust 128
 nslookup-rust 56
 nt-rust 3
 ntdll-rust 331
-ntdll-sys 20
+ntdll-sys 24
 ntdsapi-rust 10
 ntkrnl-sys 833
 ntlanman-rust 17
@@ -572,7 +572,7 @@ runas-rust 3
 rundll32-rust 9
 runonce-rust 4
 samlib-rust 59
-samsrv-rust 238
+samsrv-rust 240
 sc-rust 47
 schannel-rust 101
 schannel-tls-difftest 2

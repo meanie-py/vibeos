@@ -7,7 +7,10 @@
 //! with the lock held. `ntdll_sys::seh::{locked, with_critsec, with_resource_*}` release through
 //! a termination handler, which does run.
 //!
-//! Flags a direct acquire call in a crate that registers an RPC interface, unless its function
+//! An early `return` between a bare acquire and its release is the same finding: inside the guard
+//! a `return` leaves only the closure.
+//!
+//! Flags a direct acquire call (or dhcpcsvc's `ApiLock` wrapper) in a crate that registers an RPC interface, unless its function
 //! also calls `try_finally(` or `locked(`. A lock that is right as it is says why in a
 //! `// [unguarded-lock] <reason>` comment just above the call or its function.
 use crate::{Corpus, Rule};
@@ -72,7 +75,7 @@ fn patterns() -> &'static Patterns {
         skip: crate::regexes::cached(r"(/target/|/\.responses/|bindgen_|types_|-sys/|difftest|/tests/)").unwrap(),
         register: crate::regexes::cached(r"\bRpcServerRegisterIf(?:Ex|2|3)?\(").unwrap(),
         acquire: crate::regexes::cached(
-            r"(\bfn\s+)?\b((?:Rtl)?(?:Enter|TryEnter)CriticalSection|(?:Rtl)?AcquireSRWLock(?:Shared|Exclusive)|RtlAcquireResource(?:Shared|Exclusive))\(",
+            r"(\bfn\s+)?\b((?:Rtl)?(?:Enter|TryEnter)CriticalSection|(?:Rtl)?AcquireSRWLock(?:Shared|Exclusive)|RtlAcquireResource(?:Shared|Exclusive)|ApiLock)\(",
         )
         .unwrap(),
         func: crate::regexes::cached(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:extern\s+\x22[^\x22]*\x22\s+)?fn\s+(\w+)")

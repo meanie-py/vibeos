@@ -9041,7 +9041,9 @@ pub unsafe extern "system" fn SamrQueryDisplayInformation3(
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Status: NTSTATUS = 0;
 
-    with_sam_shared(|| {
+    // Exclusive where the C is shared: the first call fills the display cache, a global list,
+    // and two calls at once would both insert.
+    with_sam_exclusive(|| {
 
         'done: loop {
             Status = SampValidateDbObject(
