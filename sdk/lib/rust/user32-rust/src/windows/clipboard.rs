@@ -56,7 +56,13 @@ pub unsafe extern "system" fn OpenClipboard(hWndNewOwner: HWND) -> BOOL {
             GetWindowThreadProcessId(owner, &mut owner_pid);
         }
         if owner_pid != GetCurrentProcessId() {
-            cache_free_all();
+            let cache = core::ptr::addr_of_mut!(CACHED_FORMATS) as *mut CachedFormat;
+            for i in 0..CACHE_LEN {
+                if (*cache.add(i)).format != 0 {
+                    (*cache.add(i)).owned = true;
+                    cache_drop(cache.add(i));
+                }
+            }
         }
     }
     bRet
@@ -244,7 +250,7 @@ unsafe fn IntSynthesizeWideChar(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOID
 // SetClipboardData or an EmptyClipboard gives the format a new server handle, and the
 // stale local copy is freed if we made it. A handle the APPLICATION passed in belongs to
 // the clipboard from then on: it is freed when this process replaces it, or opens a
-// clipboard another process owns (cache_free_all), as on Windows.
+// clipboard another process owns (OpenClipboard), as on Windows.
 //
 // No lock: every update follows a successful NtUser{Get,Set}ClipboardData, and win32k
 // fails those unless the calling thread has the clipboard open, which serialises them.
@@ -281,16 +287,6 @@ unsafe fn cache_drop(slot: *mut CachedFormat) {
         GlobalFree((*slot).local);
     }
     *slot = EMPTY_SLOT;
-}
-
-unsafe fn cache_free_all() {
-    let cache = core::ptr::addr_of_mut!(CACHED_FORMATS) as *mut CachedFormat;
-    for i in 0..CACHE_LEN {
-        if (*cache.add(i)).format != 0 {
-            (*cache.add(i)).owned = true;
-            cache_drop(cache.add(i));
-        }
-    }
 }
 
 /// The local handle for `format` if win32k still holds the data it was made from.
