@@ -1899,6 +1899,13 @@ unsafe fn WinPosInternalMoveWindow_impl(Window: PWND, MoveX: i32, MoveY: i32) {
     }
 }
 
+/// Whether HWND_TOP would leave this window where it is, below the topmost ones. Not if its owner
+/// is topmost: IntLinkHwnd then makes the window topmost too.
+unsafe fn IsRightBelowTopmost(Wnd: PWND) -> bool {
+    let topmost = |w: PWND| !w.is_null() && (*w).ExStyle & (WS_EX_TOPMOST as u32) != 0;
+    !topmost(Wnd) && topmost((*Wnd).spwndPrev) && !topmost((*Wnd).spwndOwner)
+}
+
 fastcall_fn! {
 unsafe fn WinPosFixupFlags(WinPos: *mut WINDOWPOS, Wnd: PWND) -> u8 {
     let Parent: PWND;
@@ -1970,7 +1977,13 @@ unsafe fn WinPosFixupFlags(WinPos: *mut WINDOWPOS, Wnd: PWND) -> u8 {
                 (*WinPos).hwndInsertAfter = HWND_TOPMOST;
             }
 
-            if IntGetWindow((*WinPos).hwnd, GW_HWNDFIRST as u32) == (*WinPos).hwnd {
+            // DIVERGES from the C, which only looks for the very first window. With the taskbar or
+            // another topmost window above, raising a window that is already on top then counted
+            // as a move: it was repainted and got WM_WINDOWPOSCHANGED in the middle of its
+            // activation, before WM_ACTIVATEAPP (user32:msg).
+            if IntGetWindow((*WinPos).hwnd, GW_HWNDFIRST as u32) == (*WinPos).hwnd
+                || IsRightBelowTopmost(Wnd)
+            {
                 (*WinPos).flags |= SWP_NOZORDER as u32;
             }
         } else if (*WinPos).hwndInsertAfter == HWND_BOTTOM {
