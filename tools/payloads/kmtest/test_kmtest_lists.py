@@ -4,6 +4,10 @@ The lists are hand-maintained, and were seeded by copying amd64's. A name the ar
 testlist.c compiles out makes kmtest fail the lookup (support.c: error 0x7b) and the
 sweep records a NO-END row that reads like a crash -- RtlCaptureContextKM/UM sat on the
 i386 and arm64 lists, and HalPortIo on arm64's, that way until 2026-10-09.
+
+And the reverse: every test kmtest has must be on the list, or in NOT_SWEPT with the reason.
+HalDmaExports was built into the driver and on no list, so the sweep that was meant to prove
+a fix came back green without running it (2026-12-22).
 """
 from __future__ import annotations
 
@@ -18,6 +22,28 @@ TESTLISTS = (
     ROOT / "modules/rostests/kmtests/kmtest/testlist.c",
 )
 ARCH_MACROS = {"i386": {"_M_IX86"}, "amd64": {"_M_AMD64"}, "arm64": {"_M_ARM64"}}
+
+_FS_CACHE = "never run here: hidden by ReactOS; loads its own file-system driver to test the cache"
+# Built tests that no sweep runs, and why. A name may carry an arch: "RtlException@i386".
+NOT_SWEPT = {
+    "CcCopyRead": f"{_FS_CACHE}; marked as crashing on Windows Home Server",
+    "CcCopyWrite": f"{_FS_CACHE}; marked as crashing on Windows Home Server",
+    "CcMapData": _FS_CACHE,
+    "CcPinMappedData": _FS_CACHE,
+    "CcPinRead": _FS_CACHE,
+    "CcSetFileSizes": _FS_CACHE,
+    "ExTimer": "never run here: hidden by ReactOS, which does not say why",
+    "ObTypeClean": "half of ObType, which is swept: only removes what ObTypeNoClean left",
+    "ObTypeNoClean": "half of ObType, which is swept: leaves its object types behind",
+    "FltMgrLoad": "never run here: ReactOS marks it unfinished, untested and crashing",
+    "FltMgrReg": "never run here: ReactOS marks it unfinished, untested and crashing",
+    "ExHardErrorInteractive": "waits for a person to answer the message boxes",
+    "KeProcessor": "times KeStallExecutionProcessor and checks nothing",
+    "KernelType": "an example: prints the kernel type and checks nothing",
+    "IoPnpEventStorm": "a soak, run by the kmtest-pnpstorm payload",
+    "IoPnpEventStormPaced": "a soak, run by the kmtest-pnpstorm payload",
+    "RtlException@i386": "a compiler limit loses its results; kmtest-tests-i386.txt has the detail",
+}
 _ENTRY = re.compile(r'^\s*\{\s*"([^"]+)"\s*,')
 
 
@@ -62,6 +88,24 @@ def listed(arch: str) -> list[str]:
 def test_every_listed_test_is_built_for_the_arch(arch: str) -> None:
     missing = sorted(set(listed(arch)) - built_tests(arch))
     assert not missing, f"{arch} list names tests kmtest does not build there: {missing}"
+
+
+def exempt(arch: str) -> set[str]:
+    return {n.split("@")[0] for n in NOT_SWEPT if "@" not in n or n.endswith(f"@{arch}")}
+
+
+@pytest.mark.parametrize("arch", sorted(ARCH_MACROS))
+def test_every_built_test_is_swept_or_exempt(arch: str) -> None:
+    # kmtest hides a name with a leading "-" from its own list but still runs it by name.
+    built = {name.removeprefix("-") for name in built_tests(arch)}
+    swept = {name.removeprefix("-") for name in listed(arch)}
+    unrun = sorted(built - swept - exempt(arch))
+    assert not unrun, (
+        f"no {arch} sweep runs {unrun}: add them to kmtest-tests-{arch}.txt, "
+        "or to NOT_SWEPT here with the reason"
+    )
+    stale = sorted(exempt(arch) & swept) + sorted(exempt(arch) - built)
+    assert not stale, f"NOT_SWEPT names tests that {arch} sweeps or does not build: {stale}"
 
 
 def test_parser_sees_the_arch_gated_entries() -> None:
