@@ -8,12 +8,10 @@
 #
 # `crash` rows: subtests that die before printing their summary. Any other subtest that does so
 # fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. These
-# five died in 20261221-080241-aX2uld and in every run since; what is known of each:
-# docs/product/vibeos-roadmap.md, "Five 32-bit winetest subtests die".
+# three died in 20261221-080241-aX2uld and in every run since; what is known of each:
+# docs/product/vibeos-roadmap.md, "Three 32-bit winetest subtests die".
 crash msrle32_winetest.exe msrle
 crash mstask_winetest.exe task_scheduler
-crash msxml3_winetest.exe domdoc
-crash msxml3_winetest.exe httpreq
 crash oledlg_winetest.exe main
 result activeds_winetest.exe activeds
 result credui_winetest.exe credui
