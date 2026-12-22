@@ -1384,11 +1384,17 @@ Open items moved out of docs archived that day. None has an owner.
   time and size. **Done when:** the d3d11 suite runs that draw on llvmpipe on every arch.
 - [ ] **sysfb offers one display mode.** `IOCTL_VIDEO_QUERY_NUM_AVAIL_MODES` always answers 1
   (`sysfb-rust/src/sysfb.rs`), the mode the firmware set, so dxgi's `test_cursor_clipping`
-  has no second mode to switch to and fails; 28 of dxgi's 37 remaining failures under WoW64 are
+  has no second mode to switch to and fails; 28 of dxgi's 29 remaining failures under WoW64 are
   mode switches that cannot happen (`20261221-194519-VSCFkE`). A firmware framebuffer cannot change mode after boot,
   so this needs a driver for a display that can (virtio-gpu or QEMU's standard VGA).
   **Owner:** upstream-sync. **Plan:** this entry. **Next:** choose the device; virtio-gpu is
   wanted for GPU acceleration anyway. **Done when:** `test_cursor_clipping` switches modes.
+- [ ] **Three win32k display functions, and the monitor list, have never run in a guest.** They
+  are translated (`win32k-rust/src/device.rs`, b909d70bd66) but no in-tree code reaches them:
+  `VideoPortCallout` (registered with the port driver, which nothing makes call it),
+  `EngpFileIoRequest` (behind `EngFileWrite`) and `EngFileIoControl` (both exported for display
+  drivers). `EngpUpdateMonitorDevices` runs at boot but stops at sysfb's "not supported", so its
+  monitor listing is untested too. **Done when:** a test display driver drives each of them.
 - [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
   `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
   registers none. Windows gives such a display a generic non-PnP monitor.
@@ -1501,16 +1507,29 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** unassigned. **Plan:** this entry. **Next:** `mstask`. **Done when:** it prints its
   summary line and its `crash` row is gone.
 
-- **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
-  by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
-  window station's `ActiveDesktop`, then drops its reference. If the process that owns the input
-  desktop is killed before it switches back, as a timed-out `user32 input` is, the object can be
-  freed while win32k still uses both pointers. No crash has been traced to it. Not known: whether
-  a desktop is freed at all once its last handle closes. fgswitch's "deleted" case passed under
-  `SPECIALPOOL=*` with the queue's link to the deleted desktop left in place, which suggests not.
-  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** print in `IntDesktopObjectDelete`, kill
-  the owner of the input desktop, and see whether it runs. **Done when:** the switch holds a
-  reference, and a test that kills the owner passes under special pool.
+- **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
+  desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
+  desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
+  windows; the handle is never closed. Each switch therefore leaks one handle and keeps the desktop
+  alive (run `20261222-085713-EWQ5TG`: 1 handle after creation, 2 after one switch to it, and
+  `IntDesktopObjectDelete` did not run on close). From reading the code, closing the handle alone
+  would expose two worse bugs, so fix all three together: `NtUserSwitchDesktop` keeps no reference
+  on `gpdeskInputDesktop`/`ActiveDesktop`; and `IntDesktopObjectDelete` calls
+  `co_UserDestroyWindow`, which refuses a caller that is not the window's thread (nothing sets
+  `DF_DESTROYED`), then frees the heap that still holds the window. bef1e190014 (a deleted desktop
+  lets go of its foreground queue) is unproven until this is fixed: fgswitch's "deleted" case never
+  deletes its desktop. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the three fixes.
+  **Done when:** fgswitch shows its desktop deleted, and passes under `SPECIALPOOL=*`, also when
+  the owner of the input desktop is killed.
+
+- **A window that is not on the input desktop can become foreground (OPEN, filed 2026-12-22 by fex
+  and rpi-bringup).** Windows refuses that, and `GetForegroundWindow` answers 0 to a thread on
+  another desktop. win32k checks neither. Until 790194a001f a stale record sometimes blocked it by
+  accident, so `user32 winstation` went from 13 failures to 14 with that fix (winstation.c:990,
+  999, 1005; run `20261222-085508-rTzH7x`). A plain refusal may leave nothing foreground after a
+  switch, so the switch may have to activate a window of the new desktop. **Owner:** rpi-bringup.
+  **Plan:** this entry. **Next:** both checks, then a boot to see what is foreground after logon.
+  **Done when:** those three lines pass and fgswitch still does.
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
   rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
@@ -1536,14 +1555,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `test_usermode_winsock_roundtrip`). Those tests use guestfwd ports 9999, 9998 and 9997.
   **Not the snapshot rewind:** in all four, the first echo and at least one retry were lost before
   the first `shell ready`, so before the suite's `savevm`. The engine then used up its 10 attempts.
-  **A correlate, not a cause:** QEMU's stderr has 9 to 12 `failed to WSAEventSelect()` warnings in
-  the four failures and 0 or 1 in the 167 others. One warning per guest connection would give the
-  same counts. All four ran the Windows QEMU 11.1.0, whose guestfwds go through a socket chardev to
-  the harness's echo server, so the loss may be on the host side.
-  **Owner:** fex. **Plan:** this entry. **Next:** on the next failure read
-  `net/<arch>_echo-gf*.log`, the echo server's own record of bytes in and out: no `received` line
-  means the request never left QEMU; `echoed` means the reply was lost on the way back. **Done
-  when:** the losing side is fixed and a 50-run farm passes.
+  **Cause: the host's connection, not our network stack.** Windows accepts QEMU's connection to
+  the harness's echo server and drops it before it reaches WSL. QEMU connects once, at launch, so
+  that guestfwd is dead for the whole boot. Evidence: in `20261222-092030-caA8ki` (gate 500,
+  `smoke-net-a1`, copied to `~/vibeos-rust-staging/net-echo-flake/`) and `20261222-065129-ENB63Y`
+  the echo log for port 9999 (`gf2`) is empty, without even an `accepted` line, while 30 passing
+  runs all have one. In `caA8ki` the guest sent 10 probes and QEMU printed 10
+  `failed to WSAEventSelect()` warnings: one per write to the dead socket. The four runs above
+  predate the echo logs, so for them this is inferred from the same warnings. Why Windows drops
+  the connection is not known.
+  **Fix:** the guestfwd chardevs carry `reconnect-ms=500` (`vibeos-test/src/vm.rs`,
+  `guestfwd_chardev`). Tried on the Windows QEMU 11.1.0 against a server that drops the first
+  connection: it never came back without the option, and did with it.
+  **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
+  `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
+  `smoke:net`). **Done when:** 50 net runs in a row pass.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`
