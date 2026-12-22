@@ -138,14 +138,14 @@ unsafe fn DesktopHeapFree(Desktop: PDESKTOP, lpMem: PVOID) -> BOOL {
 /// UserHeapAlloc — usrheap.h static __inline:
 /// `RtlAllocateHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, Bytes)`.
 #[inline(always)]
-unsafe fn UserHeapAlloc(Bytes: SIZE_T) -> PVOID {
+pub(crate) unsafe fn UserHeapAlloc(Bytes: SIZE_T) -> PVOID {
     RtlAllocateHeap(GlobalUserHeap as PVOID, HEAP_NO_SERIALIZE, Bytes)
 }
 
 /// UserHeapFree — usrheap.h static __inline:
 /// `RtlFreeHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, lpMem)`.
 #[inline(always)]
-unsafe fn UserHeapFree(lpMem: PVOID) -> BOOL {
+pub(crate) unsafe fn UserHeapFree(lpMem: PVOID) -> BOOL {
     RtlFreeHeap(GlobalUserHeap as PVOID, HEAP_NO_SERIALIZE, lpMem) as BOOL
 }
 
