@@ -71,15 +71,36 @@ pub unsafe extern "system" fn NtGdiDdDDICreateDCFromMemory(desc: *mut D3DKMT_CRE
         return STATUS_INVALID_PARAMETER as u32;
     }
 
-    // `Width * bit_count` wraps in the C's unsigned arithmetic; keep that rather
-    // than panic on overflow.
-    if d.Width > (UINT_MAX & !3) / ((*format).bit_count / 8)
-        || d.Pitch == 0
-        || d.Pitch < (((d.Width.wrapping_mul((*format).bit_count)).wrapping_add(31) >> 3) & !3)
+    // In 64 bits: the C's product wraps, so a huge Width passed with a tiny Pitch and each row ran
+    // far beyond the memory checked below. The surface keeps its sizes signed; the Pitch limit
+    // bounds Width too, as every format has at least a byte per pixel.
+    let min_pitch = ((d.Width as u64 * (*format).bit_count as u64 + 31) >> 3) & !3;
+    if d.Pitch == 0
+        || d.Pitch > i32::MAX as u32
+        || (d.Pitch as u64) < min_pitch
         || d.Height == 0
         || d.Height > UINT_MAX / d.Pitch
     {
         return STATUS_INVALID_PARAMETER as u32;
+    }
+
+    // GDI will draw straight into the caller's memory, so all of it has to be the caller's. The C
+    // checks nothing.
+    if crate::safe_user_io::probe_for_write(d.pMemory as *mut _, d.Pitch as usize * d.Height as usize, 1).is_err() {
+        return STATUS_INVALID_PARAMETER as u32;
+    }
+
+    // The C ignores the caller's color table; without one the palette is black.
+    let mut colors: [PALETTEENTRY; 256] = core::mem::zeroed();
+    if (*format).palette_size != 0 && !d.pColorTable.is_null() {
+        if let Err(st) = crate::safe_user_io::copy_from_user(
+            colors.as_mut_ptr() as *mut _,
+            d.pColorTable as *const _,
+            core::mem::size_of_val(&colors), // P8, the only format with a palette, has all 256
+            1,
+        ) {
+            return st as u32;
+        }
     }
 
     let hDC: HDC;
@@ -96,7 +117,7 @@ pub unsafe extern "system" fn NtGdiDdDDICreateDCFromMemory(desc: *mut D3DKMT_CRE
         d.Width,
         d.Height,
         BitmapFormat((*format).bit_count, (*format).compression),
-        (BMF_TOPDOWN | BMF_NOZEROINIT) as u32,
+        (BMF_TOPDOWN | BMF_NOZEROINIT | BMF_DONTCACHE) as u32,
         d.Pitch,
         0,
         d.pMemory,
@@ -107,20 +128,41 @@ pub unsafe extern "system" fn NtGdiDdDDICreateDCFromMemory(desc: *mut D3DKMT_CRE
         return 0xC0000017_u32; // STATUS_NO_MEMORY
     }
 
-    (*psurf).flags |= (DDB_SURFACE | API_BITMAP) as u32;
+    // SURFACE_AllocSurface rounds the row length to the pixel and to 4 bytes; the caller's rows are
+    // exactly Pitch apart.
+    (*psurf).SurfObj.lDelta = d.Pitch as i32;
+    (*psurf).SurfObj.cjBits = d.Pitch * d.Height;
+
+    // A DIB section over the caller's memory: no section, and nothing to free. The C makes it a
+    // device-dependent bitmap, which only a DC of the same depth accepts, so for 16 and 24 bits
+    // the bitmap was never selected and drawing went nowhere.
+    (*psurf).flags |= API_BITMAP as u32;
+    (*psurf).hSecure = 1 as HANDLE;
+    (*psurf).biClrImportant = (*format).palette_size;
 
     let hBitmap: HANDLE = (*psurf).SurfObj.hsurf as HANDLE;
 
-    if (*format).bit_count <= 8 {
+    // The default palette is right for 24 and 32 bits. For 16 bits it is always 565, so the other
+    // layouts need their own masks, which the C leaves out.
+    let palette_kind = if (*format).palette_size != 0 {
+        Some(PAL_INDEXED)
+    } else if (*format).compression == BI_BITFIELDS {
+        Some(PAL_BITFIELDS)
+    } else {
+        None
+    };
+    let mut have_palette = true;
+    if let Some(kind) = palette_kind {
         let palette: PPALETTE = PALETTE_AllocPalette(
-            PAL_INDEXED as u32,
-            1u32 << (*format).bit_count,
-            core::ptr::null_mut(),
-            0,
-            0,
-            0,
+            kind as u32,
+            (*format).palette_size,
+            colors.as_ptr(),
+            (*format).mask_r,
+            (*format).mask_g,
+            (*format).mask_b,
         );
-        if !palette.is_null() {
+        have_palette = !palette.is_null();
+        if have_palette {
             SURFACE_vSetPalette(psurf, palette);
             PALETTE_ShareUnlockPalette(palette);
         }
@@ -128,7 +170,12 @@ pub unsafe extern "system" fn NtGdiDdDDICreateDCFromMemory(desc: *mut D3DKMT_CRE
 
     SURFACE_UnlockSurface(psurf);
 
-    NtGdiSelectBitmap(hDC, hBitmap as HBITMAP);
+    // The C ignores both failures, and hands out a DC that draws nowhere or in wrong colors.
+    if !have_palette || NtGdiSelectBitmap(hDC, hBitmap as HBITMAP).is_null() {
+        NtGdiDeleteObjectApp(hDC as _);
+        NtGdiDeleteObjectApp(hBitmap as _);
+        return 0xC0000017_u32; // STATUS_NO_MEMORY
+    }
 
     // desc->hDc = hDC; desc->hBitmap = psurf->SurfObj.hsurf;
     let published = ntkrnl_sys::probe::write_back(core::ptr::addr_of_mut!((*desc).hDc), hDC)

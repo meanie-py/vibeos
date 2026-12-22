@@ -1384,11 +1384,17 @@ Open items moved out of docs archived that day. None has an owner.
   time and size. **Done when:** the d3d11 suite runs that draw on llvmpipe on every arch.
 - [ ] **sysfb offers one display mode.** `IOCTL_VIDEO_QUERY_NUM_AVAIL_MODES` always answers 1
   (`sysfb-rust/src/sysfb.rs`), the mode the firmware set, so dxgi's `test_cursor_clipping`
-  has no second mode to switch to and fails; 28 of dxgi's 37 remaining failures under WoW64 are
+  has no second mode to switch to and fails; 28 of dxgi's 29 remaining failures under WoW64 are
   mode switches that cannot happen (`20261221-194519-VSCFkE`). A firmware framebuffer cannot change mode after boot,
   so this needs a driver for a display that can (virtio-gpu or QEMU's standard VGA).
   **Owner:** upstream-sync. **Plan:** this entry. **Next:** choose the device; virtio-gpu is
   wanted for GPU acceleration anyway. **Done when:** `test_cursor_clipping` switches modes.
+- [ ] **Three win32k display functions, and the monitor list, have never run in a guest.** They
+  are translated (`win32k-rust/src/device.rs`, b909d70bd66) but no in-tree code reaches them:
+  `VideoPortCallout` (registered with the port driver, which nothing makes call it),
+  `EngpFileIoRequest` (behind `EngFileWrite`) and `EngFileIoControl` (both exported for display
+  drivers). `EngpUpdateMonitorDevices` runs at boot but stops at sysfb's "not supported", so its
+  monitor listing is untested too. **Done when:** a test display driver drives each of them.
 - [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
   `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
   registers none. Windows gives such a display a generic non-PnP monitor.
