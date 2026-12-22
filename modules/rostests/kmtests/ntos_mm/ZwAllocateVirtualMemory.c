@@ -591,9 +591,72 @@ cleanup:
 }
 
 
+/*
+ * vibeos: reserve a range in the System process, commit it in a second call, and use it.
+ * The arm64 boot loader leaves VA == PA entries for device pages in the low half of that
+ * process. An allocation must never see them: a commit that found one looked up a page
+ * the PFN database does not have and faulted with the working set lock held, for good.
+ * The range covers QEMU virt's GICD, GICC and PL011; elsewhere it is ordinary free space.
+ */
+#define LOW_RANGE_BASE 0x08000000
+#define LOW_RANGE_SIZE 0x01100000
+
+static KSTART_ROUTINE LowRangeWorker;
+static
+VOID
+NTAPI
+LowRangeWorker(
+    _In_ PVOID Context)
+{
+    static const ULONG Offsets[] = { 0, 0x10000, 0x01000000, LOW_RANGE_SIZE - PAGE_SIZE };
+    PVOID Base = (PVOID)(ULONG_PTR)LOW_RANGE_BASE;
+    SIZE_T Size = LOW_RANGE_SIZE;
+    NTSTATUS Status;
+    ULONG i;
+
+    UNREFERENCED_PARAMETER(Context);
+
+    Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &Base, 0, &Size, MEM_RESERVE, PAGE_READWRITE);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (skip(NT_SUCCESS(Status), "Low range not free\n"))
+        return;
+
+    Status = ZwAllocateVirtualMemory(ZwCurrentProcess(), &Base, 0, &Size, MEM_COMMIT, PAGE_READWRITE);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+    if (NT_SUCCESS(Status))
+    {
+        for (i = 0; i < RTL_NUMBER_OF(Offsets); i++)
+        {
+            volatile ULONG *Page = (volatile ULONG *)((PUCHAR)Base + Offsets[i]);
+
+            ok(*Page == 0, "Page at %p not zero: 0x%lx\n", Page, *Page);
+            *Page = 0x4C4F5721;
+            ok_eq_hex(*Page, 0x4C4F5721UL);
+        }
+    }
+
+    Size = 0;
+    Status = ZwFreeVirtualMemory(ZwCurrentProcess(), &Base, &Size, MEM_RELEASE);
+    ok_eq_hex(Status, STATUS_SUCCESS);
+}
+
+static
+VOID
+LowRangeTest(VOID)
+{
+    /* KmtStartThread creates its threads in the System process */
+    PKTHREAD Thread = KmtStartThread(LowRangeWorker, NULL);
+
+    KmtFinishThread(Thread, NULL);
+}
+
+
 START_TEST(ZwAllocateVirtualMemory)
 {
     NTSTATUS Status;
+
+    /* First: the stress below commits over the same addresses, and that cleans them */
+    LowRangeTest();
 
     SimpleErrorChecks();
 

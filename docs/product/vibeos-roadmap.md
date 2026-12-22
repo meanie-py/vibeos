@@ -1436,6 +1436,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
 
+- **arm64: the loader's VA==PA device entries stay in the System process after boot (OPEN, filed
+  2026-12-22 by smp-bringup).** FreeLDR maps the PL011, GIC and fw_cfg pages in the low half, and
+  `MmFreeLoaderBlock` removes only the RAM entries and VA 0-64K. Until something reserves those
+  addresses, a wild kernel pointer there reads or writes a device instead of faulting. Reservations
+  are safe: `MiPurgeStaleUserPtes` clears the range first (hang without it `20261222-054629-6YzQxt`,
+  fixed `20261222-060931-RQNygJ`).
+  **Owner:** unassigned. **Plan:** clear them all once, at the end of `MmFreeLoaderBlock`.
+  **Next:** settle who still uses one. By reading: the UART and GIC have kernel mappings by then and
+  the second CPU uses its own map, but the UART stays low if its remap failed, and
+  `VibeTripwireHasToken` reads fw_cfg on every call (late callers should use its copy). Not checked:
+  framebuffer, PCIe config space, ACPI tables, RTC, crash and KD paths, the Pi and GICv3.
+  **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
+  print.
+
 - **Eight 32-bit winetest subtests die before they finish (OPEN, filed 2026-12-21 by fex).** The
   wow64winetest payload passed them as ordinary failures until its crash check
   (`vibeos-test/src/payload.rs`, `grade_crashes`). They are the `crash` rows of

@@ -610,9 +610,12 @@ pub unsafe extern "system" fn MmCreatePhysicalMapping(
 /// mapping-not-in-list, after which MmReleasePageMemoryConsumer hands the
 /// allocator a frame that was never allocated.
 ///
+/// The loader also maps device pages (PL011, GIC, fw_cfg) VA==PA in the System process, and
+/// those entries outlive boot. A reserve followed by a separate commit once met one there.
+///
 /// amd64 carries the same guard per-path in ARM3/sysldr.rs, which is why this
-/// reproduced on arm64 only. Doing it once at memory-area creation covers
-/// VirtualAlloc and section views together instead of path by path.
+/// reproduced on arm64 only. Two callers cover every reservation: MmCreateMemoryArea for
+/// ReactOS areas, and MiInsertVadEx for ARM3 VADs. Both run before the range is used.
 pub(crate) unsafe fn MiPurgeStaleUserPtes(StartVa: ULONG_PTR, EndVa: ULONG_PTR) {
     // ARM64 descriptor bits[1:0]: 0b11 = table/page entry, 0b01 = 2MB block.
     // HARDWARE_PTE names bit 1 NotLargePage (sdk/include/ndk/arm64/mmtypes.h);
@@ -628,11 +631,18 @@ pub(crate) unsafe fn MiPurgeStaleUserPtes(StartVa: ULONG_PTR, EndVa: ULONG_PTR) 
         let PointerPpe = MiAddressToPpe(Va as PVOID);
         let PointerPde = MiAddressToPde(Va as PVOID);
 
-        // Nothing is mapped this far down — skip the whole 2MB instead of
-        // walking it page by page. This runs on every user reservation,
-        // including multi-megabyte section views, so the common case must not
-        // be O(pages).
-        if !(*PointerPxe).valid() || !(*PointerPpe).valid() || !(*PointerPde).valid() {
+        // Nothing is mapped this far down: skip all that the missing entry covers
+        // (512GB, 1GB or 2MB) instead of walking it page by page. This runs on every
+        // user reservation, and those can be many gigabytes.
+        if !(*PointerPxe).valid() {
+            Va = (Va | ((1 << 39) - 1)) + 1;
+            continue;
+        }
+        if !(*PointerPpe).valid() {
+            Va = (Va | ((1 << 30) - 1)) + 1;
+            continue;
+        }
+        if !(*PointerPde).valid() {
             Va = (Va | BLOCK_MASK) + 1;
             continue;
         }
