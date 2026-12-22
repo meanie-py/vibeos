@@ -12,7 +12,8 @@
 
 ULONG __cdecl DbgPrint(PCSTR Format, ...);
 
-#define WAIT_MS 10000
+#define WAIT_MS 15000
+#define HOLD_MS 3000
 
 static int tray_topmost(void)
 {
@@ -20,29 +21,37 @@ static int tray_topmost(void)
     return tray && (GetWindowLongA(tray, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
 }
 
-/* 1 once the taskbar's topmost state is `want`, 0 if it still isn't after WAIT_MS. */
-static int wait_topmost(const char *name, const char *when, int want)
+/* 1 if the taskbar's topmost state becomes `want` within WAIT_MS and stays so for HOLD_MS.
+ * `front`: a window to keep in front, since a program that starts late may take the
+ * foreground, and only an active full-screen window sends the taskbar down. */
+static int wait_topmost(const char *name, const char *when, int want, HWND front)
 {
-    DWORD start = GetTickCount();
-    char front[64] = "none";
+    DWORD start = GetTickCount(), since = start;
+    char class_name[64] = "none";
+    int ok = 0;
     MSG msg;
 
-    while (tray_topmost() != want && GetTickCount() - start < WAIT_MS)
+    while (!ok && GetTickCount() - start < WAIT_MS)
     {
         while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
             DispatchMessageA(&msg);
+        if (front && GetForegroundWindow() != front)
+            SetForegroundWindow(front);
+        if (tray_topmost() != want)
+            since = GetTickCount();
+        ok = GetTickCount() - since >= HOLD_MS;
         Sleep(50);
     }
-    GetClassNameA(GetForegroundWindow(), front, sizeof(front));
-    DbgPrint("[TRAYTOP] %s: %s: taskbar topmost=%d, want %d, after %lu ms; %s is in front\n",
-             name, when, tray_topmost(), want, GetTickCount() - start, front);
-    return tray_topmost() == want;
+    GetClassNameA(GetForegroundWindow(), class_name, sizeof(class_name));
+    DbgPrint("[TRAYTOP] %s: %s: taskbar topmost=%d, want %d, since %lu ms: %s; %s is in front\n",
+             name, when, tray_topmost(), want, since - start, ok ? "ok" : "FAILED", class_name);
+    return ok;
 }
 
 static int run(const char *name, int minimize)
 {
     HWND hwnd;
-    int ok = wait_topmost(name, "before", 1);
+    int ok = wait_topmost(name, "before", 1, NULL);
 
     hwnd = CreateWindowExA(0, "traytop", name, WS_POPUP | WS_VISIBLE, 0, 0,
                            GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL,
@@ -52,13 +61,12 @@ static int run(const char *name, int minimize)
         DbgPrint("[TRAYTOP] %s: no window, error %lu\n", name, GetLastError());
         return 0;
     }
-    SetForegroundWindow(hwnd);
-    ok &= wait_topmost(name, "full screen", 0);
+    ok &= wait_topmost(name, "full screen", 0, hwnd);
     if (minimize)
         ShowWindow(hwnd, SW_MINIMIZE);
     else
         DestroyWindow(hwnd);
-    ok &= wait_topmost(name, "after", 1);
+    ok &= wait_topmost(name, "after", 1, NULL);
     if (minimize)
         DestroyWindow(hwnd);
     DbgPrint("[TRAYTOP] %s: %s\n", name, ok ? "PASS" : "FAIL");
