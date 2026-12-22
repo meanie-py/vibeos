@@ -9,7 +9,10 @@
  * WORKERS processes loop AllocConsole/FreeConsole and count each pair in shared memory.
  * Phase "held": another process keeps a console open, so the window thread never exits.
  * Phase "bare": nobody does, so the thread also exits and restarts under the workers.
- * A worker that makes no progress for STALL_MS is the failure, as is a failed AllocConsole.
+ * The failure is a worker that has not finished its last pair STALL_MS after being told to stop,
+ * or a failed AllocConsole. A worker that got no pair done is reported (STARVED), not failed: at
+ * one vCPU the busy workers keep later ones from starting for up to 98 s, with this bug or
+ * without it, and each still gets its answer (roadmap: "one-vCPU starvation").
  * Run it on a build without the fix first: if that passes, this is not exercising the race. */
 #include <windows.h>
 #include <stdlib.h>
@@ -21,7 +24,12 @@ ULONG __cdecl DbgPrint(const char *Format, ...);
 #define PHASE_MS 20000
 #define STALL_MS 20000
 
-struct shared { volatile LONG stop, held; volatile LONG pairs[WORKERS], fails[WORKERS]; };
+struct shared {
+    volatile LONG stop, held;
+    volatile LONG pairs[WORKERS], fails[WORKERS];
+    volatile LONG began[WORKERS];              /* tick at which the worker reached its loop */
+    volatile LONG slow_open[WORKERS], slow_close[WORKERS]; /* its longest single call, in ms */
+};
 
 static struct shared *map(void)
 {
@@ -49,14 +57,22 @@ static HANDLE spawn(const char *role)
 
 static int worker(struct shared *s, int i)
 {
+    s->began[i] = GetTickCount();
     while (!s->stop) {
-        if (!AllocConsole()) {
+        DWORD t0 = GetTickCount(), t1;
+        BOOL opened = AllocConsole();
+        t1 = GetTickCount();
+        if ((LONG)(t1 - t0) > s->slow_open[i])
+            s->slow_open[i] = t1 - t0;
+        if (!opened) {
             if (InterlockedIncrement(&s->fails[i]) == 1)
                 SAY("FAIL worker %d AllocConsole err=%lu\n", i, GetLastError());
             Sleep(50);
             continue;
         }
         FreeConsole();
+        if ((LONG)(GetTickCount() - t1) > s->slow_close[i])
+            s->slow_close[i] = GetTickCount() - t1;
         InterlockedIncrement(&s->pairs[i]);
     }
     return 0;
@@ -75,7 +91,7 @@ static int hold(struct shared *s)
 static int phase(struct shared *s, const char *name, int holder)
 {
     HANDLE h[WORKERS + 1];
-    DWORD start, seen[WORKERS];
+    DWORD start, beat, seen[WORKERS];
     LONG last[WORKERS], total = 0, fails = 0;
     int i, n = 0, ok = 1;
     char role[32];
@@ -91,7 +107,7 @@ static int phase(struct shared *s, const char *name, int holder)
             return 0;
         }
     }
-    start = GetTickCount();
+    start = beat = GetTickCount();
     for (i = 0; i < WORKERS; i++) {
         wsprintfA(role, "work %d", i);
         if (!(h[n++] = spawn(role)))
@@ -101,6 +117,10 @@ static int phase(struct shared *s, const char *name, int holder)
     }
     while (GetTickCount() - start < PHASE_MS) {
         Sleep(250);
+        if (GetTickCount() - beat >= 5000) { /* late beats mean this thread is starved too */
+            beat = GetTickCount();
+            SAY("%s beat +%lums\n", name, beat - start);
+        }
         for (i = 0; i < WORKERS; i++) {
             LONG p = s->pairs[i] + s->fails[i];
             if (p != last[i]) {
@@ -120,13 +140,16 @@ static int phase(struct shared *s, const char *name, int holder)
             SAY("HUNG %s holder\n", name);
     }
     for (i = 0; i < WORKERS; i++) {
+        SAY("%s worker %d pairs=%ld began=+%ldms slowest open=%ldms close=%ldms\n", name, i,
+            s->pairs[i], s->began[i] ? s->began[i] - (LONG)start : -1, s->slow_open[i],
+            s->slow_close[i]);
         total += s->pairs[i];
         fails += s->fails[i];
         if (!s->pairs[i])
-            ok = 0;
+            SAY("STARVED %s worker %d\n", name, i);
     }
-    SAY("phase %s pairs=%ld failed=%ld %s\n", name, total, fails, ok && !fails ? "ok" : "BAD");
-    return ok && !fails;
+    SAY("phase %s pairs=%ld failed=%ld %s\n", name, total, fails, ok && total && !fails ? "ok" : "BAD");
+    return ok && total && !fails;
 }
 
 int main(int argc, char **argv)
