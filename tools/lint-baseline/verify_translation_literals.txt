@@ -19,6 +19,7 @@ EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'END_SECTION' appears 
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'InstallWizard' appears 4x here and 2x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'Installation Sources' appears 5x here and 3x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'Terminal Server' appears 3x here and 2x in wizard.c
+EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/install.rs: 'WinSta0\\\\Default' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'MININT' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SYSTEM\\\\CurrentControlSet\\\\Control' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SystemStartOptions' appears 1x here and 0x in umpnpmgr.c

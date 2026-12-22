@@ -4154,7 +4154,7 @@
         },
         "stress": {
           "prog": "vibeos-cli stress",
-          "help": "usage: vibeos-cli stress [-h] --arch ARCH [--profile PROFILE]\n                         [--repeat REPEAT] [--shift SHIFT] [--smp SMP]\n                         [--cores CORES] [--timeout-scale TIMEOUT_SCALE]\n                         [--sample-pcs SECS] [--allow-stale]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch ARCH           i386 | amd64 | arm64 (no default)\n  --profile PROFILE     comma list of baseline,slow-cpu,lockstep,starved-\n                        smp,tight-clock (default all)\n  --repeat REPEAT       boots per profile (default 3)\n  --shift SHIFT         slow-cpu: -icount shift (guest clock = 2^N ns per\n                        instruction; default 7 ≈ a 40s boot during which the\n                        guest sees ~20 min pass). 3 ≈ TCG's real pace\n  --smp SMP             vCPUs for lockstep/starved-smp (default 2)\n  --cores CORES         starved-smp: host cores QEMU is pinned to (default 1:\n                        every vCPU and the iothread share one core, so the\n                        scheduler decides who runs)\n  --timeout-scale TIMEOUT_SCALE\n                        tight-clock: multiply the harness boot/silence budgets\n                        (default 0.5)\n  --sample-pcs SECS     sample every vCPU's PC (+ halted flag, 3 callers)\n                        every SECS through each boot and print where non-\n                        halted vCPUs were found; a slow-boot profiler, not a\n                        cycle count\n  --allow-stale\n",
+          "help": "usage: vibeos-cli stress [-h] --arch ARCH [--profile PROFILE]\n                         [--repeat REPEAT] [--shift SHIFT] [--smp SMP]\n                         [--cores CORES] [--timeout-scale TIMEOUT_SCALE]\n                         [--sample-pcs SECS] [--until MARKER]\n                         [--allow-stale]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch ARCH           i386 | amd64 | arm64 (no default)\n  --profile PROFILE     comma list of baseline,slow-cpu,lockstep,starved-\n                        smp,tight-clock (default all)\n  --repeat REPEAT       boots per profile (default 3)\n  --shift SHIFT         slow-cpu: -icount shift (guest clock = 2^N ns per\n                        instruction; default 7 ≈ a 40s boot during which the\n                        guest sees ~20 min pass). 3 ≈ TCG's real pace\n  --smp SMP             vCPUs for lockstep/starved-smp (default 2)\n  --cores CORES         starved-smp: host cores QEMU is pinned to (default 1:\n                        every vCPU and the iothread share one core, so the\n                        scheduler decides who runs)\n  --timeout-scale TIMEOUT_SCALE\n                        tight-clock: multiply the harness boot/silence budgets\n                        (default 0.5)\n  --sample-pcs SECS     sample every vCPU's PC (+ halted flag, 3 callers)\n                        every SECS through each boot and print where non-\n                        halted vCPUs were found; a slow-boot profiler, not a\n                        cycle count\n  --until MARKER        success marker for each boot (default: the arch boot\n                        marker); a payload's own done line keeps the boot\n                        running through the payload's window\n  --allow-stale\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.stress:stress"
@@ -4264,6 +4264,19 @@
               "required": false,
               "choices": null,
               "type": "float"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "until",
+              "options": [
+                "--until"
+              ],
+              "nargs": null,
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
             },
             {
               "kind": "_StoreTrueAction",

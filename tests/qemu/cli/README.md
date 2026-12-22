@@ -434,7 +434,7 @@ failure (a lost boot says nothing about an assertion it never reached). Dirty-tr
 are listed separately and never graded, because their commit does not name the code. The
 evidence pointer says so when it pointed into `/tmp` and is gone.
 
-### `stress --arch A [--profile LIST] [--repeat N] [--shift S] [--smp N] [--cores C] [--timeout-scale F] [--sample-pcs SECS]`
+### `stress --arch A [--profile LIST] [--repeat N] [--shift S] [--smp N] [--cores C] [--timeout-scale F] [--sample-pcs SECS] [--until MARKER]`
 **Reproduce "host load" as named mechanisms** — not a gate stage. "It only fails
 under load" bundles three different things, and a loaded host is a bad instrument
 because it changes all three at once. `stress` boots the same media through a matrix
@@ -462,6 +462,11 @@ before the child finishes; the other four profiles, including a 534 s boot pinne
 one core, were green. A starved `-smp 2` boot later failed it the same way with the
 child's correct exit code already set, so the budget is now 300,000 ms and a timeout
 prints `(wait TIMED OUT)` rather than passing for a broken filter.
+
+**`--until MARKER` reaches a payload's window.** Each boot ends at its success marker,
+by default the arch boot marker: the desktop, before any startup payload has run. A
+payload's own done line (`--until "[TEBSWITCH] done"`, on media built with that payload)
+keeps every boot running through the payload, so a payload-side race can be starved too.
 
 **`--sample-pcs SECS` profiles a SLOW boot**, which a hang capture cannot: a slow boot
 is spread over thousands of instants, none of them stuck. Every SECS it reads

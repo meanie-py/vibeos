@@ -33,6 +33,11 @@ script = (
 )
 
 
+# QEMU 10.2+: translated code is discarded only when `loadvm` itself stops a live guest.
+live = True
+blocks = 7
+
+
 def event(name):
     with events.open("a") as stream:
         stream.write(name + "\n")
@@ -48,6 +53,7 @@ event(f"pid={os.getpid()}")
 
 
 def monitor():
+    global live, blocks
     conn, _ = server.accept()
     stream = conn.makefile("rwb", buffering=0)
     stream.write(b'{"QMP":{}}\n')
@@ -61,7 +67,17 @@ def monitor():
                 result = "CPU#0\nPC=fffff80000100000 SP=fffff80000200000\n"
             elif command.startswith("x /"):
                 result = "fffff78000000008: 0x10 0x0 0x0"
+            elif command == "info jit":
+                result = f"TB count            {blocks}\r\ncross page TB count 0 (0%)\r\n"
+            elif command.startswith("loadvm"):
+                blocks = 0 if live else blocks
+                result = ""
+                if command == "loadvm vibeos-tb-flush":
+                    live = False
+                    result = "Error: Snapshot 'vibeos-tb-flush' does not exist"
             else:
+                live = command == "cont" or (live and command != "stop")
+                blocks = 7 if command == "cont" else blocks
                 result = ""
             scripted = script.get(command)
             if scripted is not None:
@@ -69,7 +85,7 @@ def monitor():
                     result = scripted.pop(0) if len(scripted) > 1 else scripted[0]
                 else:
                     result = scripted
-            if command.startswith("loadvm"):
+            if command.startswith("loadvm") and not result:
                 ser.sendall(b"RESTORED\n")
         else:
             event(command)

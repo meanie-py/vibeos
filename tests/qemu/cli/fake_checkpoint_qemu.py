@@ -42,7 +42,11 @@ def monitor():
         result = {}
         if op == "human-monitor-command":
             op = request["arguments"]["command-line"]
-            if op.startswith(("savevm ", "loadvm ")):
+            if op == "loadvm vibeos-tb-flush":
+                result = "Error: Snapshot 'vibeos-tb-flush' does not exist in one or more devices"
+            elif op == "info jit":
+                result = "TB count            0"
+            elif op.startswith(("savevm ", "loadvm ")):
                 result = os.environ.get("CP_SNAPSHOT_ERROR", "")
             elif op == "info registers -a":
                 result = os.environ.get("CP_REGISTERS", "CPU#0\nPC=1111 SP=2222")

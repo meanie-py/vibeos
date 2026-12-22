@@ -79,6 +79,11 @@ def monitor():
                 stop_line = ""
         elif op == "cont":
             running.set()
+        elif op == "loadvm vibeos-tb-flush":
+            running.clear()
+            result = "Error: Snapshot 'vibeos-tb-flush' does not exist in one or more devices"
+        elif op == "info jit":
+            result = "TB count            0"
         elif op.startswith("loadvm"):
             if running.is_set():
                 result = "Error: fixture load on running guest"
