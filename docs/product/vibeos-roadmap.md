@@ -1552,7 +1552,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   a fault packet, so the process lives on, but the routine's frames are abandoned without running
   Drop: a lock it held is never released, and the next caller hangs. The C has the same flaw.
   Every direct lock call in services, samsrv, eventlog, schedsvc, rpcss, umpnpmgr, dnsrslvr,
-  lsasrv and dhcpcsvc's RPC routines now goes through `ntdll_sys::seh::{locked, with_critsec,
+  lsasrv and dhcpcsvc's RPC routines now goes through `seh_lock::{locked, with_critsec,
   with_resource_*}`, which release through a termination handler. `scan_rpc_unguarded_lock` keeps
   new ones out. The `lockfault` payload provokes real faults in services and samsrv: on the old
   servers 0 of 4 later services callers got in; on the fixed ones 4 of 4 do, in services and

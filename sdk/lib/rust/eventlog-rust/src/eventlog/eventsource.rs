@@ -33,7 +33,7 @@ unsafe extern "C" fn DumpEventSourceList() {
     let mut EventSource: PEVENTSOURCE = core::ptr::null_mut();
 
     DPRINT!(b"DumpEventSourceList()\n\0".as_ptr() as *const i8);
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(EventSourceListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(EventSourceListCs), || {
 
         CurrentEntry = (*core::ptr::addr_of_mut!(EventSourceListHead)).Flink;
         while CurrentEntry != core::ptr::addr_of_mut!(EventSourceListHead) {
@@ -67,7 +67,7 @@ unsafe extern "C" fn AddNewEventSource(mut pLogFile: PLOGFILE, mut lpSourceName:
         );
         (*lpEventSource).LogFile = pLogFile;
 
-        ntdll_sys::seh::with_critsec(&raw mut EventSourceListCs, || {
+        seh_lock::with_critsec(&raw mut EventSourceListCs, || {
             InsertTailList(
                 &raw mut EventSourceListHead,
                 &raw mut (*lpEventSource).EventSourceListEntry,
@@ -248,7 +248,7 @@ pub unsafe extern "C" fn GetEventSourceByName(Name: LPCWSTR) -> PEVENTSOURCE {
     let mut CurrentEntry: PLIST_ENTRY = core::ptr::null_mut();
     let mut Item: PEVENTSOURCE = core::ptr::null_mut();
     let mut Result: PEVENTSOURCE = core::ptr::null_mut();
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(EventSourceListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(EventSourceListCs), || {
         CurrentEntry = (*core::ptr::addr_of_mut!(EventSourceListHead)).Flink;
         while CurrentEntry != core::ptr::addr_of_mut!(EventSourceListHead) {
             Item = CONTAINING_RECORD!(CurrentEntry, EVENTSOURCE, EventSourceListEntry);

@@ -13,4 +13,5 @@ crate-type = ["staticlib"]
 [dependencies]
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
+seh-lock = { path = "../seh-lock" }
 win32macros-rust = { path = "../win32macros-rust" }

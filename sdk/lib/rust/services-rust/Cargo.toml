@@ -21,3 +21,4 @@ panic-common = { path = "../panic-common", features = ["user"] }
 # Scm* helpers (database.c, cdecl) are declared there as `extern "C"`.
 winsrv-sys = { path = "../winsrv-sys" }
 ntdll-sys = { path = "../ntdll-sys" }
+seh-lock = { path = "../seh-lock" }

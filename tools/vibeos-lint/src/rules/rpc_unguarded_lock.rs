@@ -4,7 +4,7 @@
 //! process lives on, but the routine's frames are abandoned without running Drop. A lock
 //! released by a plain call, or by a guard type, stays held and every later caller hangs:
 //! services had 28 such regions and samsrv 43, and samsrv's SamrOpenDomain also returned early
-//! with the lock held. `ntdll_sys::seh::{locked, with_critsec, with_resource_*}` release through
+//! with the lock held. `seh_lock::{locked, with_critsec, with_resource_*}` release through
 //! a termination handler, which does run.
 //!
 //! An early `return` between a bare acquire and its release is the same finding: inside the guard
@@ -131,7 +131,7 @@ mod tests {
     use super::*;
     // samsrv's SamrCloseHandle before the fix.
     const BARE: &str = "pub unsafe extern \"system\" fn SamrCloseHandle(h: H) -> NTSTATUS {\n    RtlAcquireResourceShared(&raw mut SampResource, 1);\n    work();\n    RtlReleaseResource(&raw mut SampResource);\n}\n";
-    const GUARDED: &str = "unsafe fn a() {\n    RtlEnterCriticalSection(cs);\n    ntdll_sys::seh::try_finally(&mut s, |_| work(), |_, _| leave());\n}\nunsafe fn b() {\n    ntdll_sys::seh::locked(|| { EnterCriticalSection(cs); }, || leave(), body)\n}\nfn c() { ntdll_sys::seh::with_critsec(cs, || work()); }\n";
+    const GUARDED: &str = "unsafe fn a() {\n    RtlEnterCriticalSection(cs);\n    ntdll_sys::seh::try_finally(&mut s, |_| work(), |_, _| leave());\n}\nunsafe fn b() {\n    seh_lock::locked(|| { EnterCriticalSection(cs); }, || leave(), body)\n}\nfn c() { seh_lock::with_critsec(cs, || work()); }\n";
     const EXCUSED: &str = "unsafe fn close() {\n    // [unguarded-lock] the resource is deleted below,\n    // never released.\n    RtlAcquireResourceExclusive(r, 1);\n}\n";
     const EXCUSED_FN: &str = "/// [unguarded-lock] callers use with_api_lock.\n#[track_caller]\npub unsafe fn ApiLock() {\n    if TryEnterCriticalSection(cs) == 0 {}\n}\n";
     const NOT_CODE: &str = "fn a() {}\nextern \"system\" {\n    fn EnterCriticalSection(cs: P);\n}\nfn f() {\n    //     EnterCriticalSection(&cs);\n}\n";

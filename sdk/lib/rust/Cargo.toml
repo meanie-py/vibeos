@@ -1030,6 +1030,7 @@ members = [
     "hal-link",
     "ntkrnl-sys",
     "ntdll-sys",
+    "seh-lock",
     "ntdll-rust",
     "smss-csrss-rust",
     "ntoskrnl-cargo",
