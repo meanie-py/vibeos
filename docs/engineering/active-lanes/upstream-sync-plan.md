@@ -393,7 +393,14 @@ is a lead.
       6682 (D3DKMTCheckVidPnExclusiveOwnership).
       D3DKMTEscape, CreateDCFromMemory and DestroyDCFromMemory have safe hand marshallers in
       wow64_manual.rs (the first two proven by run `20261221-141010-rRfq4B`, which the
-      2026-12-21 WSL restart cut off during dxgi; DestroyDCFromMemory still to be proven).
+      2026-12-21 WSL restart cut off during dxgi; DestroyDCFromMemory proven 2026-12-22, below).
+      Done 2026-12-22: dxgi 29 failures (`20261222-053451-Kxx5uv`). 4581 and 4683 were one cause:
+      only buffer 0 of a discard swap chain may be opened, which Wine's C doesn't enforce. gdi32's
+      own test of CreateDCFromMemory and DestroyDCFromMemory was compiled out (CORE-11331); on, it
+      proved destroy, after a fix for destroying a pair twice, and showed that create never
+      selected 16-bit and 24-bit bitmaps into the DC. The create fix makes them DIB sections over
+      the caller's memory. Left in dxgi: 28 need a second display mode, and 6682 wants gdi32 to
+      export D3DKMTCheckVidPnExclusiveOwnership.
       d3d11 is slow, not hung. test_occlusion_query's 100 quads of 16384x16384 are now skipped,
       visibly, on softpipe (llvmpipe is on the roadmap), and the sweep keeps a timed-out
       suite's output. It still ran out of 3000 s (`20261221-180455-3s2aXM`), last heard from at

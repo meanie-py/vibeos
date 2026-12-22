@@ -1384,11 +1384,17 @@ Open items moved out of docs archived that day. None has an owner.
   time and size. **Done when:** the d3d11 suite runs that draw on llvmpipe on every arch.
 - [ ] **sysfb offers one display mode.** `IOCTL_VIDEO_QUERY_NUM_AVAIL_MODES` always answers 1
   (`sysfb-rust/src/sysfb.rs`), the mode the firmware set, so dxgi's `test_cursor_clipping`
-  has no second mode to switch to and fails; 28 of dxgi's 37 remaining failures under WoW64 are
+  has no second mode to switch to and fails; 28 of dxgi's 29 remaining failures under WoW64 are
   mode switches that cannot happen (`20261221-194519-VSCFkE`). A firmware framebuffer cannot change mode after boot,
   so this needs a driver for a display that can (virtio-gpu or QEMU's standard VGA).
   **Owner:** upstream-sync. **Plan:** this entry. **Next:** choose the device; virtio-gpu is
   wanted for GPU acceleration anyway. **Done when:** `test_cursor_clipping` switches modes.
+- [ ] **Three win32k display functions, and the monitor list, have never run in a guest.** They
+  are translated (`win32k-rust/src/device.rs`, b909d70bd66) but no in-tree code reaches them:
+  `VideoPortCallout` (registered with the port driver, which nothing makes call it),
+  `EngpFileIoRequest` (behind `EngFileWrite`) and `EngFileIoControl` (both exported for display
+  drivers). `EngpUpdateMonitorDevices` runs at boot but stops at sysfb's "not supported", so its
+  monitor listing is untested too. **Done when:** a test display driver drives each of them.
 - [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
   `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
   registers none. Windows gives such a display a generic non-PnP monitor.
@@ -1438,6 +1444,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
   **Next:** the kmtest on amd64, then the i386 runs. **Done when:** the fix has landed and 20
   `MmMdl` runs on i386 leave services.exe alive.
+
+- **arm64: the loader's VA==PA map of the low 1 GB stays in the System process after boot (OPEN,
+  filed 2026-12-22 by smp-bringup).** FreeLDR maps all of 0-1 GB there, the PL011, GIC and fw_cfg
+  included; `MmFreeLoaderBlock` removes only VA 0-64K and the entries for RAM. Until something
+  reserves such an address, a wild kernel pointer to it reaches a device or nothing instead of
+  faulting. Reservations are safe: `MiPurgeStaleUserPtes` clears the range first (hang without it
+  `20261222-054629-6YzQxt`, fixed `20261222-085545-0KCgf3`). The cleared entries keep their share of
+  the page table, so about 540 table pages (2 MB) are never freed.
+  **Owner:** unassigned. **Plan:** clear them all once, in `MmFreeLoaderBlock`, and free the tables.
+  **Next:** settle who still uses one. By reading: the UART and GIC have kernel mappings by then and
+  the second CPU uses its own map, but the UART stays low if its remap failed, and
+  `VibeTripwireHasToken` reads fw_cfg on every call (late callers should use its copy). Not checked:
+  framebuffer, PCIe config space, ACPI tables, RTC, crash and KD paths, the Pi and GICv3.
+  **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
+  print.
 
 - **One 32-bit winetest subtest dies before it finishes (OPEN, filed 2026-12-21 by fex; eight
   then).** It is the `crash` row of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
@@ -1503,14 +1524,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `test_usermode_winsock_roundtrip`). Those tests use guestfwd ports 9999, 9998 and 9997.
   **Not the snapshot rewind:** in all four, the first echo and at least one retry were lost before
   the first `shell ready`, so before the suite's `savevm`. The engine then used up its 10 attempts.
-  **A correlate, not a cause:** QEMU's stderr has 9 to 12 `failed to WSAEventSelect()` warnings in
-  the four failures and 0 or 1 in the 167 others. One warning per guest connection would give the
-  same counts. All four ran the Windows QEMU 11.1.0, whose guestfwds go through a socket chardev to
-  the harness's echo server, so the loss may be on the host side.
-  **Owner:** fex. **Plan:** this entry. **Next:** on the next failure read
-  `net/<arch>_echo-gf*.log`, the echo server's own record of bytes in and out: no `received` line
-  means the request never left QEMU; `echoed` means the reply was lost on the way back. **Done
-  when:** the losing side is fixed and a 50-run farm passes.
+  **Cause: the host's connection, not our network stack.** Windows accepts QEMU's connection to
+  the harness's echo server and drops it before it reaches WSL. QEMU connects once, at launch, so
+  that guestfwd is dead for the whole boot. Evidence: in `20261222-092030-caA8ki` (gate 500,
+  `smoke-net-a1`, copied to `~/vibeos-rust-staging/net-echo-flake/`) and `20261222-065129-ENB63Y`
+  the echo log for port 9999 (`gf2`) is empty, without even an `accepted` line, while 30 passing
+  runs all have one. In `caA8ki` the guest sent 10 probes and QEMU printed 10
+  `failed to WSAEventSelect()` warnings: one per write to the dead socket. The four runs above
+  predate the echo logs, so for them this is inferred from the same warnings. Why Windows drops
+  the connection is not known.
+  **Fix:** the guestfwd chardevs carry `reconnect-ms=500` (`vibeos-test/src/vm.rs`,
+  `guestfwd_chardev`). Tried on the Windows QEMU 11.1.0 against a server that drops the first
+  connection: it never came back without the option, and did with it.
+  **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
+  `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
+  `smoke:net`). **Done when:** 50 net runs in a row pass.
 
 - **Driver write protection covers only drivers loaded after boot, and only on x86/amd64
   (OPEN, filed 2026-12-20 by fex; unowned).** `MiWriteProtectSystemImage`

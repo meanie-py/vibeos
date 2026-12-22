@@ -459,7 +459,11 @@ pub unsafe extern "system" fn MmCreateMemoryArea(
         if !MmGetAddressSpaceOwner(AddressSpace).is_null() {
             let start = ((*MemoryArea).VadNode.StartingVpn as ULONG_PTR) << PAGE_SHIFT;
             let end = (((*MemoryArea).VadNode.EndingVpn as ULONG_PTR) + 1) << PAGE_SHIFT;
-            crate::arm64::page::MiPurgeStaleUserPtes(start, end);
+            let owner = MmGetAddressSpaceOwner(AddressSpace).cast();
+            let thread = PsGetCurrentThread().cast();
+            ntkrnl_sys::inline::mm::MiLockProcessWorkingSetUnsafe(owner, thread);
+            crate::arm64::page::MiPurgeStaleUserPtes(start, end, false);
+            ntkrnl_sys::inline::mm::MiUnlockProcessWorkingSetUnsafe(owner, thread);
         }
     }
 
