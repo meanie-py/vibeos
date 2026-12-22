@@ -7,9 +7,8 @@
 # smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
 #
 # `crash` rows: subtests that die before printing their summary. Any other subtest that does so
-# fails the payload (payload.rs, grade_crashes). Remove a row when its subtest finishes. This
-# one died in 20261221-080241-aX2uld and in every run since; what is known of it:
-# docs/product/vibeos-roadmap.md, "One 32-bit winetest subtest dies".
+# fails the payload (payload.rs, grade_crashes). There are none since 2026-12-22; what the last
+# eight were: docs/product/known-bugs-closed.md, "Eight 32-bit winetest subtests died".
 #
 # 2026-12-22, 20261222-073133-ZhlLvS, with SysWOW64 carrying the whole 32-bit user mode: inetmib1
 # and oledlg `main` join (their DLLs were missing). shcore leaves: it used to exit 0 by running
@@ -22,7 +21,6 @@
 # the row. `N-M` is a count that varies: over N is only noted. Measured on da42ea90aa9 in
 # 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest; dce's 18 is
 # from earlier runs.
-crash mstask_winetest.exe task_scheduler
 empty msxml3_winetest.exe xmlview
 empty user32_winetest.exe generated
 empty wmiutils_winetest.exe path
@@ -30,8 +28,6 @@ lines cryptnet_winetest.exe cryptnet 11
 lines hlink_winetest.exe hlink 42
 lines imagehlp_winetest.exe image 41
 lines imagehlp_winetest.exe integrity 24
-lines mstask_winetest.exe task 6
-lines mstask_winetest.exe task_trigger 1
 lines msxml3_winetest.exe domdoc 219
 lines msxml3_winetest.exe httpreq 6
 lines msxml3_winetest.exe saxreader 27
@@ -60,6 +56,9 @@ result hlink_winetest.exe browse_ctx
 result inetmib1_winetest.exe main
 result jsproxy_winetest.exe jsproxy
 result msrle32_winetest.exe msrle
+result mstask_winetest.exe task
+result mstask_winetest.exe task_scheduler
+result mstask_winetest.exe task_trigger
 result msxml3_winetest.exe xmlparser
 result ntdsapi_winetest.exe ntdsapi
 result oledlg_winetest.exe main

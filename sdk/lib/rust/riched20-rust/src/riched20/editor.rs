@@ -5485,7 +5485,7 @@ pub unsafe extern "C" fn editor_handle_message(
                     if true {
                         return DefWindowProcW((*editor).hWnd, msg, wParam, lParam) as LRESULT;
                     }
-                    #[cfg(any())]
+                    #[cfg(any())] // C: #else of #ifdef __REACTOS__
                     if false {
                         (*editor).imeStartIndex =
                             ME_GetCursorOfs((*editor).pCursors.offset(0 as isize) as *mut ME_Cursor);

@@ -1460,22 +1460,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
   print.
 
-- **One 32-bit winetest subtest dies before it finishes (OPEN, filed 2026-12-21 by fex; eight
-  then).** It is the `crash` row of `tools/payloads/wow64winetest/ratchet-amd64.txt`, which
-  the payload's crash check (`vibeos-test/src/payload.rs`, `grade_crashes`) lets through.
-  Evidence: 32-bit `20261221-180739-Yet0Sh`, 64-bit `20261221-113159-0irkTr` (payload
-  `winetest64`). The cause is read from those logs, not confirmed.
-  - `mstask task_scheduler` (64-bit too): CTaskScheduler is not registered (0x80040154); the test
-    uses the NULL.
-
-  The other seven finish: the four msxml3 subtests (`20261222-054450-V34eFF`), `msrle32 msrle`
-  (`20261222-071940-eMqTEv`), `oledlg main`, now that SysWOW64 carries oledlg.dll
-  (`20261222-073133-ZhlLvS`), and `user32 input`. That one took the whole boot down with a 0x7F in
-  3 of 14 full runs (`VNIQwJ`, `QLFnlM`, `sdcvi4`). Since `790194a001f` fixed a win32k stack
-  overflow, thought to be the cause, it finished in 6 of 6 boots (`tiMW2C` to `m6AcX5`).
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `mstask`. **Done when:** it prints its
-  summary line and its `crash` row is gone.
-
 - **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
   desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
   desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
