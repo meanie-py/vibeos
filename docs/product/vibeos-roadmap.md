@@ -985,15 +985,11 @@ name and were not judged one by one. The other 555:
 | The C is empty, `UNIMPLEMENTED` or a constant too | 404 |
 | Not applicable: another build has the body (29), debug output or asserts (24), i386 kernel only (17), user-mode helper the kernel never calls (13), scanner artefact (12), deliberate on amd64 (4) | 99 |
 | arm64 stub whose arm64 C is a stub too (listed below) | 35 |
-| **Missing work** at the audit; a row below goes when its fix lands | **17** |
+| **Missing work** at the audit, all filled in since | **17** |
 
 Not covered: a body that does only part of the work, and calls the Rust dropped.
 
-| Missing | What the C does | Owner |
-|---|---|---|
-| `MiFindInitializationCode` (sysldr.rs) | frees the INIT sections of the kernel, HAL and boot drivers when the zero-page thread starts | conformance |
-| `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
-| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
+All 17 functions are written; the last was `MiFindInitializationCode` (2026-12-22).
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system

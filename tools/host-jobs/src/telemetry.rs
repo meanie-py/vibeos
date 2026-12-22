@@ -29,9 +29,11 @@ unsafe extern "C" {
 pub fn execute(
     cmd: &mut Command,
     root: &Path,
-    ticket: &Ticket,
+    ticket: &mut Ticket,
     key: &str,
     cached: bool,
+    grower: Option<crate::grow::Grower>,
+    grown: &mut Vec<fs::File>,
 ) -> io::Result<i32> {
     use std::os::unix::process::ExitStatusExt;
     let before = memory::snapshot()?;
@@ -138,6 +140,13 @@ pub fn execute(
         .join()
         .map_err(|_| io::Error::other("memory sampler panicked"))?;
     waited?;
+    if let Some(grower) = grower {
+        let end = grower.finish()?;
+        *grown = end.locks;
+        if !end.meta.is_empty() {
+            ticket.meta = end.meta;
+        }
+    }
     let exit = code(std::process::ExitStatus::from_raw(status));
     let child_peak = usize::try_from(usage.maxrss).unwrap_or(0);
     let observed = peak.max(child_peak);
