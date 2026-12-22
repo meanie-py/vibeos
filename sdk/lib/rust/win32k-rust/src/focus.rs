@@ -1297,7 +1297,10 @@ unsafe fn co_IntSetForegroundMessageQueue_impl(
             core::ptr::null_mut()
         };
 
-        if !pumqPrev.is_null() && pumq == pumqPrev {
+        // DIVERGES from the C, which has no `pumqPrev != pumqChg`: its queues cannot move between
+        // desktops (see IntSetFocusMessageQueue). One that moves here can have been foreground
+        // before too, and this would then deactivate the window just activated.
+        if !pumqPrev.is_null() && pumq == pumqPrev && pumqPrev != pumqChg {
             let tid = if !Wnd.is_null() {
                 PsGetThreadId(pti_pEThread(head_pti(core::ptr::addr_of!((*Wnd).head))))
             } else {

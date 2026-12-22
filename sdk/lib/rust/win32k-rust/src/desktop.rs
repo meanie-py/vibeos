@@ -1553,10 +1553,32 @@ unsafe fn IntSetFocusMessageQueueImpl(NewQueue: PUSER_MESSAGE_QUEUE) {
         return;
     }
     if !NewQueue.is_null() {
-        if !(*NewQueue).Desktop.is_null() {
+        // DIVERGES from the C, which returns whenever the queue is recorded as the active queue
+        // of any desktop. That record outlives a desktop switch, so gpqForeground could stay
+        // with another queue, and co_WinPosSetWindowPos, seeing the window's queue still not
+        // foreground, asked again until the kernel stack was gone (0x7F, parameter 1 = 8).
+        // The caller must find NewQueue foreground on return.
+        let Recorded: PDESKTOP = (*NewQueue).Desktop as PDESKTOP;
+        if Recorded == pdo {
+            if gpqForeground != NewQueue {
+                gpqForegroundPrev = gpqForeground;
+                gpqForeground = NewQueue;
+            }
             return;
         }
-        IntReferenceMessageQueue(NewQueue);
+        if Recorded.is_null() {
+            IntReferenceMessageQueue(NewQueue);
+        } else {
+            // Move it here from the other desktop, along with that record's reference.
+            InterlockedExchangePointer(
+                core::ptr::addr_of_mut!((*Recorded).ActiveMessageQueue) as *mut PVOID,
+                core::ptr::null_mut(),
+            );
+            // It was not foreground here, so the caller must not take this for no change.
+            if gpqForegroundPrev == NewQueue {
+                gpqForegroundPrev = core::ptr::null_mut();
+            }
+        }
         InterlockedExchangePointer(
             core::ptr::addr_of_mut!((*NewQueue).Desktop) as *mut PVOID,
             pdo as PVOID,
