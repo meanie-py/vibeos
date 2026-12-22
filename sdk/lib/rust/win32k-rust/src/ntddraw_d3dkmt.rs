@@ -96,7 +96,7 @@ pub unsafe extern "system" fn NtGdiDdDDICreateDCFromMemory(desc: *mut D3DKMT_CRE
         if let Err(st) = crate::safe_user_io::copy_from_user(
             colors.as_mut_ptr() as *mut _,
             d.pColorTable as *const _,
-            (*format).palette_size as usize * core::mem::size_of::<PALETTEENTRY>(),
+            core::mem::size_of_val(&colors), // P8, the only format with a palette, has all 256
             1,
         ) {
             return st as u32;
