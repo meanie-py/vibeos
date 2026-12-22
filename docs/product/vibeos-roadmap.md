@@ -1014,7 +1014,8 @@ real Pi.)
 - Built-in debugger: `KdbInitialize`, `KdbGetHistoryEntry`, `KdbpGetHexNumber`, `KdbSymPrintAddress`.
   This is a port, not a hookup: `kdbg-rust` (about 13,000 lines) is compiled for x86 only and has
   83 references to x86 registers.
-- Profiling: `HalStartProfileInterrupt`, `HalStopProfileInterrupt`, `HalSetProfileInterval`.
+- Profiling is written (`hal-rust` arm64 `profile.rs`, graded by `tools/payloads/profprobe`). amd64's is not:
+  its start and stop are empty because the APIC timer is the clock there, so `NtStartProfile` counts nothing.
 - Other: `HalDisplayString`, `HalReportResourceUsage`, `HalCalibratePerformanceCounter`,
   `HalAllocateCrashDumpRegisters`, `HalGetEnvironmentVariable`, `HalSetEnvironmentVariable`.
 - Probably nothing to do (x86 hardware, or the constant is right; not checked further):

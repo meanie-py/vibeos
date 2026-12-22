@@ -829,11 +829,6 @@ pub unsafe extern "system" fn HalSetEnvironmentVariable(
     ESUCCESS
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalSetProfileInterval(Interval: ddk::ULONG_PTR) -> ddk::ULONG_PTR {
-    Interval
-}
-
 /// Days since 1970-01-01 of a civil date (Howard Hinnant's days_from_civil, the
 /// inverse of HalQueryRealTimeClock's conversion).
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -893,12 +888,6 @@ pub unsafe extern "system" fn HalStartNextProcessor(
     );
     FALSE
 }
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalStartProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalStopProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {}
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalSystemVectorDispatchEntry(
