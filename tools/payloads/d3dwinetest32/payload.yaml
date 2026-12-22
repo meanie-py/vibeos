@@ -10,10 +10,10 @@
 # supplies Mesa's opengl32.dll ahead of the system one. The guest set stages the i386
 # Direct3D DLLs, with everything they import, into SysWOW64.
 name: d3dwinetest32
-description: i386 d3dx9_36 + d3drm + d3d11 + dxgi conformance suites under WoW64 (amd64), with i386 Mesa
+description: i386 gdi32 bitmap + d3dx9_36 + d3drm + d3d11 + dxgi conformance suites under WoW64 (amd64), with i386 Mesa
 arches: [amd64]
 
-build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch i386 --winetests 'd3dx9_36 d3drm d3d11 dxgi' && bash tools/payloads/d3dwinetest32/build.sh"
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch i386 --winetests 'gdi32 d3dx9_36 d3drm d3d11 dxgi' && bash tools/payloads/d3dwinetest32/build.sh"
 
 binaries:
   - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
@@ -26,6 +26,8 @@ binaries:
     dest: bin/apitest-skip.txt
   - src: tools/payloads/d3dwinetest/cwd.txt
     dest: bin/apitest-cwd.txt
+  - src: build-i386/modules/rostests/winetests/gdi32/gdi32_winetest.exe
+    dest: bin/gdi32_winetest.exe
   - src: build-i386/modules/rostests/winetests/d3dx9_36/d3dx9_36_winetest.exe
     dest: bin/d3dx9_36_winetest.exe
   - src: build-i386/modules/rostests/winetests/d3drm/d3drm_winetest.exe

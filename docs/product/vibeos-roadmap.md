@@ -1446,12 +1446,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     uses the NULL.
 
   The four msxml3 subtests of the eight finish (`20261222-054450-V34eFF`), and `msrle32 msrle`
-  passes (`20261222-071940-eMqTEv`). `user32 input` finishes
-  too, but not every time: of the 14 full runs from `395b9d09a6c` on, 11 finished it and 3 took
-  the whole boot down with a 0x7F in it (`VNIQwJ`, `QLFnlM`, `sdcvi4`), so a 0x7F there is not
-  new. It is thought to be the kernel stack overflow that rpi-bringup is fixing.
-  **Owner:** unassigned. **Plan:** this entry. **Next:** `oledlg`. **Done when:**
-  both print their summary line and their `crash` rows are gone.
+  passes (`20261222-071940-eMqTEv`). `user32 input` finishes too, but not every time: of the 14
+  full runs from `395b9d09a6c` on, 11 finished it and 3 took the whole boot down with a 0x7F in it
+  (`VNIQwJ`, `QLFnlM`, `sdcvi4`). `790194a001f` fixes a win32k stack overflow that is thought to
+  be the cause; rpi-bringup is repeating `user32 input` on it.
+  **Owner:** unassigned. **Plan:** this entry. **Next:** `oledlg`. **Done when:** both
+  print their summary line and their `crash` rows are gone.
+
+- **win32k keeps no reference on the input desktop (OPEN, from reading the code, filed 2026-12-22
+  by rpi-bringup).** `NtUserSwitchDesktop` stores the desktop in `gpdeskInputDesktop` and in the
+  window station's `ActiveDesktop`, then drops its reference. If the process that owns the input
+  desktop is killed before it switches back, as a timed-out `user32 input` is, the object can be
+  freed while win32k still uses both pointers. No crash has been traced to it. Not known: whether
+  a desktop is freed at all once its last handle closes. fgswitch's "deleted" case passed under
+  `SPECIALPOOL=*` with the queue's link to the deleted desktop left in place, which suggests not.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** print in `IntDesktopObjectDelete`, kill
+  the owner of the input desktop, and see whether it runs. **Done when:** the switch holds a
+  reference, and a test that kills the owner passes under special pool.
 
 - **RPC server routines that fault while holding a lock leave it held (OPEN, filed 2026-12-21 by
   rpi-bringup).** rpcrt4 catches a server routine's exception and answers with a fault packet, so
