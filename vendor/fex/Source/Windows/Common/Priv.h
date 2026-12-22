@@ -61,7 +61,8 @@ public:
 #define UNIMPLEMENTED()                                                                      \
   do {                                                                                       \
     DbgPrint("[FEX] pid %u: %s is not implemented (%s:%d); ending the process\n",            \
-             static_cast<unsigned>(GetCurrentProcessId()), __func__, __FILE_NAME__, __LINE__); \
+             static_cast<unsigned>(reinterpret_cast<uintptr_t>(GetCurrentTEB()->ClientId.UniqueProcess)), \
+             __func__, __FILE_NAME__, __LINE__);                                            \
     NtTerminateProcess(NtCurrentProcess(), static_cast<LONG>(0xC0000002)); /* STATUS_NOT_IMPLEMENTED */ \
     __fastfail(0);                                                                           \
   } while (0)
