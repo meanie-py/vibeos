@@ -991,8 +991,6 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 
 | Missing | What the C does | Owner |
 |---|---|---|
-| `MiLocateKernelSections`, `MmMakeKernelResourceSectionWritable`, `MmChangeKernelResourceSectionProtection` (sysldr.rs) | records the kernel's section ranges; makes its `.rsrc` writable for the bugcheck text | rpi-bringup |
-| `EngpUpdateMonitorDevices`, `EngpPnPTargetRelationRequest`, `VideoPortCallout`, `EngpGetDisplayDriverAccelerationLevel`, `EngFileIoControl`, `EngpFileIoRequest` (win32k device.rs) | monitor and video-port notifications, `Acceleration.Level`, driver file I/O and ioctls | upstream-sync |
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. First, `KiSaveProcessorControlState` and `KiRestoreProcessorControlState`: system
