@@ -34,6 +34,11 @@ unsafe fn share_bitmap(bitmap: HBITMAP) -> Option<crate::scoped::LocalOwner<SURF
     crate::scoped::LocalOwner::claim(SURFACE_ShareLockSurface(bitmap), SURFACE_ShareUnlockSurface)
 }
 
+/// Whether `bitmap` is a DIB section, whose pixels are mapped only in the process that made it.
+pub(crate) unsafe fn is_dib_section(bitmap: HBITMAP) -> bool {
+    share_bitmap(bitmap).is_some_and(|surface| !(*surface.raw()).hSecure.is_null())
+}
+
 // BitmapFormat — real FASTCALL export (surface.rs). DecompressBitmap — cdecl VOID (rlecomp.c).
 #[cfg(target_arch = "x86")] extern "fastcall" { fn BitmapFormat(cBits: ULONG, iCompression: ULONG) -> ULONG; }
 #[cfg(not(target_arch = "x86"))] extern "C" { fn BitmapFormat(cBits: ULONG, iCompression: ULONG) -> ULONG; }
