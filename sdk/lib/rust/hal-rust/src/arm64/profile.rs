@@ -26,49 +26,51 @@ extern "system" {
     fn KeProfileInterruptWithSource(TrapFrame: *mut core::ffi::c_void, Source: ddk::KPROFILE_SOURCE);
 }
 
-unsafe fn start_timer(ticks: u64) {
-    core::arch::asm!("msr cntp_tval_el0, {0}", "msr cntp_ctl_el0, {1}", "isb", in(reg) ticks, in(reg) 1u64,
-        options(nomem, nostack, preserves_flags));
+/// Whether this CPU's profile timer was running. `Some(ticks)` then starts it, `Some(0)` stops it.
+fn timer(set: Option<u64>) -> bool {
+    let control: u64;
+    // SAFETY: CNTP belongs to this module alone; at worst it interrupts, which `interrupt` handles.
+    unsafe {
+        core::arch::asm!("mrs {0}, cntp_ctl_el0", out(reg) control, options(nomem, nostack, preserves_flags));
+        if let Some(ticks) = set {
+            core::arch::asm!("msr cntp_tval_el0, {0}", "msr cntp_ctl_el0, {1}", "isb",
+                in(reg) ticks, in(reg) (ticks != 0) as u64, options(nomem, nostack, preserves_flags));
+        }
+    }
+    control & 1 != 0
 }
 
 /// From every clock tick: start this CPU's profile timer if profiling runs and it does not.
 #[inline]
-pub(super) unsafe fn arm() {
+pub(super) fn arm() {
     let period = PERIOD.load(Ordering::Relaxed);
-    if period == 0 {
-        return;
-    }
-    let control: u64;
-    core::arch::asm!("mrs {0}, cntp_ctl_el0", out(reg) control, options(nomem, nostack, preserves_flags));
-    if control & 1 == 0 && super::clock::enable_timer_ppi(PTIMER_INTID) {
-        start_timer(period);
+    if period != 0 && !timer(None) && super::clock::enable_timer_ppi(PTIMER_INTID) {
+        timer(Some(period));
     }
 }
 
 /// The profile timer fired on this CPU.
 pub(super) unsafe fn interrupt(trap_frame: *mut core::ffi::c_void) {
     let period = PERIOD.load(Ordering::Relaxed);
-    if period == 0 {
-        core::arch::asm!("msr cntp_ctl_el0, xzr", "isb", options(nomem, nostack, preserves_flags));
-        return;
+    timer(Some(period));
+    if period != 0 {
+        KeProfileInterruptWithSource(trap_frame, PROFILE_TIME);
     }
-    start_timer(period);
-    KeProfileInterruptWithSource(trap_frame, PROFILE_TIME);
 }
 
-unsafe fn period() -> u64 {
+fn period() -> u64 {
     (super::clock::read_cntfrq() * INTERVAL.load(Ordering::Relaxed) / 10_000_000).max(1)
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalStartProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {
+pub extern "system" fn HalStartProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {
     if ProfileSource == PROFILE_TIME {
         PERIOD.store(period(), Ordering::Relaxed);
     }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalStopProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {
+pub extern "system" fn HalStopProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {
     if ProfileSource == PROFILE_TIME {
         PERIOD.store(0, Ordering::Relaxed);
     }
@@ -76,7 +78,7 @@ pub unsafe extern "system" fn HalStopProfileInterrupt(ProfileSource: ddk::KPROFI
 
 /// Returns the interval that will be used.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalSetProfileInterval(Interval: ddk::ULONG_PTR) -> ddk::ULONG_PTR {
+pub extern "system" fn HalSetProfileInterval(Interval: ddk::ULONG_PTR) -> ddk::ULONG_PTR {
     let interval = (Interval as u64).clamp(MIN_INTERVAL, MAX_INTERVAL);
     INTERVAL.store(interval, Ordering::Relaxed);
     if PERIOD.load(Ordering::Relaxed) != 0 {

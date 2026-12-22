@@ -389,16 +389,23 @@ pub(crate) unsafe fn gic_send_sgi(targets: u64) {
 }
 
 /// Enable a timer PPI on THIS CPU at CLOCK_LEVEL's priority. False if the GIC is not up.
-pub(super) unsafe fn enable_timer_ppi(intid: u32) -> bool {
-    if super::gic3::present() {
-        return super::gic3::enable_private(intid, gic_priority(CLOCK_LEVEL));
-    }
-    let gicd = GICD_BASE.load(Ordering::SeqCst);
-    if gicd == 0 {
+pub(super) fn enable_timer_ppi(intid: u32) -> bool {
+    if !(16..32).contains(&intid) {
         return false;
     }
-    core::ptr::write_volatile((gicd + GICD_IPRIORITYR + intid as usize) as *mut u8, gic_priority(CLOCK_LEVEL));
-    mmio_write(gicd, GICD_ISENABLER + (intid as usize / 32) * 4, 1u32 << (intid % 32));
+    let priority = gic_priority(CLOCK_LEVEL);
+    let gicd = GICD_BASE.load(Ordering::SeqCst);
+    // SAFETY: `intid` is one of this CPU's own PPIs, and a non-zero `gicd` is the mapped distributor.
+    unsafe {
+        if super::gic3::present() {
+            return super::gic3::enable_private(intid, priority);
+        }
+        if gicd == 0 {
+            return false;
+        }
+        core::ptr::write_volatile((gicd + GICD_IPRIORITYR + intid as usize) as *mut u8, priority);
+        mmio_write(gicd, GICD_ISENABLER, 1u32 << intid);
+    }
     true
 }
 
@@ -611,9 +618,10 @@ unsafe fn mmio_read(base: usize, off: usize) -> u32 {
 }
 
 #[inline(always)]
-pub(super) unsafe fn read_cntfrq() -> u64 {
+pub(super) fn read_cntfrq() -> u64 {
     let f: u64;
-    core::arch::asm!("mrs {0}, cntfrq_el0", out(reg) f, options(nomem, nostack, preserves_flags));
+    // SAFETY: only reads the counter's frequency.
+    unsafe { core::arch::asm!("mrs {0}, cntfrq_el0", out(reg) f, options(nomem, nostack, preserves_flags)) };
     f
 }
 
