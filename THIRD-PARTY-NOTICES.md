@@ -41,7 +41,7 @@ This product includes third-party software. **This file is GENERATED** from `ven
 - [vkd3d](#vkd3d) — 2.2 — LGPL-2.1-or-later
 - [win-iconv](#win-iconv) — unknown — Unlicense OR MIT
 - [Windows Driver Frameworks (KMDF/UMDF)](#windows-driver-frameworks-kmdfumdf) — 1.17.7600 — MIT
-- [Wine NLS data files (locale.nls, normidna.nls, normnfc.nls, normnfd.nls, normnfkc.nls, normnfkd.nls)](#wine-nls-data-files-localenls-normidnanls-normnfcnls-normnfdnls-normnfkcnls-normnfkdnls) — wine-11.19 (locale.nls is identical through wine-11.21, the norm files through wine-11.23) — LGPL-2.1-or-later
+- [Wine NLS data files (l_intl.nls, locale.nls, normidna.nls, normnfc.nls, normnfd.nls, normnfkc.nls, normnfkd.nls)](#wine-nls-data-files-l_intlnls-localenls-normidnanls-normnfcnls-normnfdnls-normnfkcnls-normnfkdnls) — wine-11.19 (l_intl.nls was compared at that version only; locale.nls is identical through wine-11.21, the norm files through wine-11.23) — LGPL-2.1-or-later
 - [zlib](#zlib) — 1.3.2 — Zlib
 
 
@@ -5099,10 +5099,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Wine NLS data files (locale.nls, normidna.nls, normnfc.nls, normnfd.nls, normnfkc.nls, normnfkd.nls)
+## Wine NLS data files (l_intl.nls, locale.nls, normidna.nls, normnfc.nls, normnfd.nls, normnfkc.nls, normnfkd.nls)
 
 - Upstream: https://gitlab.winehq.org/wine/wine/-/tree/master/nls
-- Version: wine-11.19 (locale.nls is identical through wine-11.21, the norm files through wine-11.23)
+- Version: wine-11.19 (l_intl.nls was compared at that version only; locale.nls is identical through wine-11.21, the norm files through wine-11.23)
 - In this tree: `media/nls`
 - Licence: LGPL-2.1-or-later
 - Grant reproduced from: `COPYING.LIB`

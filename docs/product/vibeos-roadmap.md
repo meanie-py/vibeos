@@ -1379,6 +1379,11 @@ Open items moved out of docs archived that day. None has an owner.
   Gecko. *Source:* `archive/iedlls-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** one modrun suite for shdocvw. **Done when:** both
   have a suite that passes against the C.
+- [ ] **msxml3's xmlview tests need Gecko too.** `XMLView_create` creates a `CLSID_HTMLDocument`, and
+  mshtml refuses it (0x80040111, "Could not load wine-gecko"), so both subtests skip and `xmlview`
+  has an `empty` row. *Source:* run 20261222-163427-H31tNQ.
+  **Owner:** none. **Plan:** this entry. **Next:** decide on an HTML engine for mshtml. **Done when:**
+  `xmlview` runs tests.
 - [ ] **mlang is not registered on the image**, so most of inetcomm's mimeintl test is ungraded. *Source:*
   `archive/winedlls6-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** register mlang in the hive. **Done when:**
@@ -1447,6 +1452,36 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Memory is not all back right after 500 window threads end (OPEN, 2026-12-23).** The `nestdepth`
+  payload starts 500 window threads on amd64 and ends them. Just after, 1,430 pages
+  (`20261223-140023-HltrZ2`) and 3,005 pages (`20261223-124236-WRETDz`) fewer are available than
+  before, with 6 and 12 more threads in the system. Nearly all system PTEs are back, so it is not
+  the kernel stacks. Not known: whether it comes back later, or adds up over rounds.
+  - **Owner:** research. **Plan:** this entry. **Next:** repeat the 500 threads ten times in one
+    boot, with a pause and the pool usage after each round. **Done when** the pages level off and
+    what holds them is named, or the leak is fixed.
+- **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
+  wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
+  `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
+  before an unmapped page and found no NUL. The last check printed was msg.c:16110
+  (CreateDialogParam_3); that dialog and the next hold one EDIT each. The caller is not known: the
+  fault print shows 8 stack words. No other `msg` run found on that day's disk had it (46 logs).
+  - **Owner:** research. **Plan:** this entry. **Next:** print more of the guest stack at a guest
+    fault (`[FEX-WOW64C]`), then run `msg` with page heap. **Done when** the caller is named and
+    fixed.
+- **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
+  **Do not take the commit to debug from a program's version text**; take it from the build's
+  `summary.json`. Only the text is wrong. Two causes:
+  - Frozen in the translated source: `cmd.exe` (`ver`, `cmd-rust/src/types_*.rs`) says
+    `0.4.17-dev-8097-g1dde7e8`, of 9 October, in every image; the About text of shell32
+    (`shell32_main.rs`) says `20260628-b2549d2`. `types_*.rs` of other crates hold such constants
+    too (drwtsn32, usetup, welcome, sysdm), but no built program showed them.
+  - Built in, then not rebuilt: the resource of `sysdm.cpl` takes it from `buildno.h`, which each
+    configure writes and the cell does not watch, so it keeps the commit of its last build.
+    Watching the header would rebuild it for every commit, as it did `msvcrt`.
+  - **Owner:** lint-rs. **Plan:** this entry. **Next:** read the revision at run time from one place
+    instead of building it into each program; not urgent. **Done:** all three name the commit of the
+    image they run in, and a new commit rebuilds none of them.
 - **A 32-bit program's journal and debug hooks don't pass a call to the next hook (OPEN, 2026-12-22).**
   `CallNextHookEx` from a 32-bit WH_JOURNALRECORD, WH_JOURNALPLAYBACK or WH_DEBUG hook with a struct
   in lParam returns 0 and prints `[WOW64] NtUserCallNextHookEx`; the next hook isn't called
@@ -1456,6 +1491,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
     directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
     has a journal and a debug check that pass on native i386 and under WoW64.
+- **An exception caught outside a window procedure can leave the thread in that window's DPI
+  context (OPEN, filed 2026-12-23).** user32 enters the window's context for each call and puts the
+  thread's own back when `InWindowContext` (`user32-rust/src/misc/dpi.rs`) is dropped. If the window
+  procedure raises an exception that a handler further out catches, that frame is abandoned and the
+  drop never runs. Found by the integrator reading the code; no test reproduces it. Only a window
+  whose context differs from its thread's is affected. **Owner:** the fex lane. **Plan:** this entry.
+  **Next:** a test that catches an exception from such a window's procedure and then compares
+  `GetThreadDpiAwarenessContext`; then `ntdll_sys::seh::try_finally` around the call, only when the
+  context was really switched, so that ordinary messages cost nothing extra. **Done when:** that test
+  passes as a 64-bit and a 32-bit program.
 - **UTC default: the interactive time zone page not exercised (OPEN, filed 2026-12-22 by
   upstream-sync).** The default zone is UTC since `1022c49b704`. Unattended amd64 installs were
   read back from their disks on UEFI (`20261222-122447-tBPCMP`) and BIOS (the integrator's
@@ -1470,21 +1515,29 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
   checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
   WoW64 on amd64.
-- **Character types and case differ from Windows 11 (OPEN, filed 2026-12-22 by upstream-sync,
-  found by CRT).** Table comparisons on the host against CRT's dump of real Windows 11
+- **Character types and case differ from Windows 11 (FIXED on nls-chartypes, 2026-12-23, by
+  upstream-sync; found by CRT).** Compared on the host with CRT's dump of real Windows 11
   (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
-  generate from it; script `~/vibeos-rust-staging/handoff/ctcmp.py`):
-  - ntdll's `towupper` is a hand-written code page 1252 model (cnt-rust `mbcp::upcase`): 914
-    characters differ. It should use the system case table.
-  - That table, `l_intl.nls`, itself differs in 341 uppercase and 328 lowercase mappings; Wine's
-    current one in 202 and 202. The kernel compares names with it, so check file systems and the
-    registry before replacing it.
-  - GetStringTypeW, and through it msvcrt's `isw*` from U+0100 up: 155 characters typed
-    differently. **Deliberate, keep:** 1,841 more that Windows leaves undefined and we type,
-    because our table covers more of Unicode.
-  **Owner:** upstream-sync. **Plan:** this entry. **Next:** after the NLS port lands, switch
-  `towupper`, then go through the 155. **Done when:** `towupper` uses the system table and each of
-  the 155 is fixed or listed as deliberate in CRT's crtvalue table.
+  generate from it).
+  - `l_intl.nls`, the case table the kernel compares names with, folded Cyrillic to the wrong
+    letters (the mappings of U+10428 and up, cut to 16 bits): "и" and "А" were one file name, "а"
+    and "А" were two. It is now Wine 11.19's: no mapping Windows has is missing or different, and
+    202 characters newer than Windows' table fold as well. The change is one commit, so that it
+    can be reverted alone.
+  - **Upgrading a system installed before that change:** a registry key whose name has one of the
+    affected letters may no longer be found, although it is still listed. A hive's subkey lists
+    are sorted and hashed by this table and are not rebuilt; the way to repair such a key is to
+    create it again. Affected: 543 uppercase and 530 lowercase mappings, among them Cyrillic Ш-Я
+    and а-э, and some Latin, Greek, Georgian, Cherokee, Coptic and Glagolitic letters. ASCII is
+    not. Below U+0100 it is only the micro sign (U+00B5), which no longer uppercases to U+039C.
+    No hive we ship has a name with such a letter. FAT directories are not sorted, so files are
+    found as before, except that names which differ only in such letters may now be one name, or two.
+  - `towupper` in ntdll and the kernel uses that table; it knew code page 1252 only.
+  - GetStringTypeW: 70 characters now have Windows' type. **Deliberate, keep:** 85 Cherokee
+    letters are uppercase (Unicode 8 gave them lowercase ones), and 1,841 characters Windows leaves
+    undefined have a type.
+  **Tests:** ntdll_apitest RtlUpcaseUnicodeChar, kernel32_apitest GetStringTypeW, both in the
+  `nls` payload.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
@@ -1601,8 +1654,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   passed there only because win32k let a hidden window take the foreground; they fail since that was
   fixed, so the test's count went from 661 to 664. Reading the code, a process of the logged-on user
   goes to WinSta0. Not known: whether Windows sends a SYSTEM process to the service station here
-  too; if it does, only the sweep is wrong. **Owner:** none. **Plan:** this entry. **Next:** settle
-  that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
+  too; if it does, only the sweep is wrong. The live CD can now log Administrator on (boot option
+  `/USERLOGON`), which is off by default. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the
+  user decides whether it becomes the default; if so, run the sweep as that user, else settle the
+  Windows question and fix `IntResolveDesktop` if it is wrong. **Done when:** the child is on the
   desktop it asked for and those three checks pass.
 
 - **RPC server routines that fault while holding a lock leave it held (FIXED, landed 2026-12-22;
@@ -2723,14 +2778,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   conventions. The diagnostics are `~/vibeos-rust-staging/i386-flush-ebp-diag.patch`.
   Still owed besides: deciding whether install-smoke joins a scheduled run (its own verb,
   ~10 min, not a gate stage). arm64 needs a non-IDE disk layout first.
-  **amd64-uefi has slowed to 44-50 min (2026-10-15, from 11m45s on 10-09); OPEN.** It
-  still passes. The setup stage's file copy shows ~245 cdrom `[GAP]` lines (a CD read
-  waiting ~6 s, with as many MCN polls in between) where smoke boots show none. Not the
-  cargo-drive wave 11 driver cells: the same run with cmake's builds of all 36 of them
-  took 49m35s with 247 gaps (`/tmp/vibeos-cli/20261015-112517-etjkvvuq-install-smoke-amd64-uefi`,
-  cargo cells `.../20261015-104049-cwraqy32-...`). Host load during both runs not ruled
-  out; first step is a run on an idle host, then bisect master since 10-09.
-  **Owner:** none. **Plan:** this entry. **Next:** rerun `install-smoke --arch amd64-uefi` on an idle host, then bisect from 10-09 if it is still slow. **Done when:** amd64-uefi is back near 12 min, i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
+  **amd64-uefi took 42-50 min from 2026-10-15; FIXED 2026-12-23, 7m31s**
+  (`20261223-152453-TZpoXU`; text setup 3 min, from 35). 95% of the CPU samples in setup's stalls
+  were in blue.sys, filling the text screen. It programs an 80x50 text mode and then believed the
+  VGA registers, which under UEFI's 1280x800 graphics mode say 160x800: 32 times the cells, far
+  past the end of the text memory. It now uses the size of the mode it programmed.
+  **Owner:** none. **Plan:** this entry. **Next:** decide whether install-smoke joins a scheduled run. **Done when:** i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
+- **Text setup is invisible (OPEN, found 2026-12-23).** blue.sys draws in VGA text memory
+  (0xB8000), which a graphics mode doesn't show, and both loaders hand over in one: UEFI at
+  1280x800, where the screen stays on "Loading ReactOS Setup...", and BIOS at 1024x768, where it
+  shows leftover text (screendumps on QEMU's std VGA). Unattended installs work; nobody can answer
+  a question. From the history: BIOS has done this since it came back (75286adca6a, 2026-10-05,
+  because the kernel's display path is framebuffer-only). install-smoke, four days younger, reads
+  only the serial log and never looked at the screen.
+  **Owner:** the fex lane. **Plan:** this entry. **Next:** a blue.sys back end that draws its cells
+  with a font into the loader's framebuffer, on top of textscreen-rust. **Done when:** screendumps
+  of a UEFI and a BIOS install show every setup page, each can be installed by keyboard, and
+  install-smoke fails when the pages can't be seen.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).

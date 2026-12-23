@@ -923,20 +923,34 @@ fn dedup(c: &mut Context<'_>, a: &Value) -> Result<Value> {
 /// VIBEOS_TRIM=0 fleet-wide waited on telling them apart (2026-12-04).
 fn trim_report(
     c: &mut Context<'_>,
+    started: std::time::Instant,
     status: &str,
     detail: String,
     salient: Vec<String>,
 ) -> Result<()> {
+    let seconds = started.elapsed().as_secs_f64();
     c.host
-        .call("print", json!({"text":format!("[trim] {detail}")}))?;
+        .call("print", json!({"text":format!("[trim] {detail} [{seconds:.1} s]")}))?;
     for line in &salient {
         c.host.call("print", json!({"text":format!("  {line}")}))?;
     }
-    c.stage("trim", status, detail, 0, json!(salient))
+    c.host.call("stage", json!({"name":"trim","status":status,"detail":detail,"exit":0,"seconds":seconds,"salient":salient}))?;
+    Ok(())
+}
+/// Local wall-clock time of an epoch second, as `23 14:05` (day, hour, minute).
+fn clock(t: f64) -> String {
+    let (t, mut tm) = (t as libc::time_t, unsafe { std::mem::zeroed::<libc::tm>() });
+    unsafe { libc::localtime_r(&t, &mut tm) };
+    format!("{:02} {:02}:{:02}", tm.tm_mday, tm.tm_hour, tm.tm_min)
 }
 fn trim(c: &mut Context<'_>) -> Result<Value> {
+    let free = crate::diskspace::free_bytes(c.repo).unwrap_or(u64::MAX);
+    trim_at(c, crate::trim::now(), free)
+}
+fn trim_at(c: &mut Context<'_>, now: f64, free: u64) -> Result<Value> {
+    let started = std::time::Instant::now();
     if c.env["VIBEOS_TRIM"] == "0" {
-        trim_report(c, "ok", "disabled (VIBEOS_TRIM=0)".into(), vec![])?;
+        trim_report(c, started, "ok", "disabled (VIBEOS_TRIM=0)".into(), vec![])?;
         return Ok(Value::Null);
     }
     // The host kill switch stops every fleet deleter from one stamp outside all worktrees,
@@ -947,17 +961,25 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
         .unwrap_or("/tmp/vibeos-qemu-locks/host");
     if Path::new(hostlock).join("maintenance-disabled").exists() {
         let why = "skipped: host maintenance-disabled kill switch is present";
-        trim_report(c, "ok", why.into(), vec![])?;
+        trim_report(c, started, "ok", why.into(), vec![])?;
         return Ok(Value::Null);
     }
+    if let Some(last) = crate::trim::finished_lately(c.repo, now, free) {
+        let why = format!(
+            "skipped: this tree's last trim finished at {} ({:.1} h ago; a build trims every {:.0} h, or always under {} G free)",
+            clock(last), (now - last) / 3600.0, crate::trim::EVERY_HOURS, crate::trim::EVERY_BUILD_FREE >> 30,
+        );
+        trim_report(c, started, "ok", why, vec![])?;
+        return Ok(Value::Null);
+    }
+    c.host.call("print", json!({"text":"[trim] looking for replaced cargo output nothing has used for a while"}))?;
     // A trim that cannot plan or delete never fails the build: everything it would remove
     // is unreachable by the current configuration, so skipping it only costs disk.
-    let free = crate::diskspace::free_bytes(c.repo).unwrap_or(u64::MAX);
     let idle = crate::trim::default_idle_hours(free);
-    let plan = match crate::trim::plan_worktree(c.repo, crate::trim::now(), idle) {
+    let plan = match crate::trim::plan_worktree(c.repo, now, idle) {
         Ok(plan) => plan,
         Err(error) => {
-            trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?;
+            trim_report(c, started, "warn", format!("skipped: {}", error.message), vec![])?;
             return Ok(Value::Null);
         }
     };
@@ -970,16 +992,21 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
         String::new()
     };
     if plan.paths.is_empty() {
-        trim_report(c, "ok", format!("nothing idle to remove{kept}"), vec![])?;
+        crate::trim::record_finished(c.repo, now);
+        trim_report(c, started, "ok", format!("nothing idle to remove{kept}"), vec![])?;
         return Ok(Value::Null);
     }
     match crate::trim::apply(c.repo, &plan) {
-        Err(error) => trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?,
+        Err(error) => trim_report(c, started, "warn", format!("skipped: {}", error.message), vec![])?,
         Ok(crate::trim::Applied {
             freed,
             failures,
             busy,
         }) => {
+            // What failed or was busy is still there: the next build tries again.
+            if failures.is_empty() && busy.is_empty() {
+                crate::trim::record_finished(c.repo, now);
+            }
             let mut salient: Vec<String> = failures.iter().map(|l| format!("FAILED {l}")).collect();
             salient.extend(
                 busy.iter()
@@ -997,7 +1024,7 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
                 plan.adhoc_dirs
             );
             let status = if failures.is_empty() { "ok" } else { "warn" };
-            trim_report(c, status, detail, salient)?;
+            trim_report(c, started, status, detail, salient)?;
         }
     }
     Ok(Value::Null)
@@ -1081,6 +1108,59 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
         op => Err(Error::new(format!("unknown build helper operation {op}"))),
     }?;
     Ok((result, c.env))
+}
+
+#[cfg(test)]
+mod trim_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Rec {
+        calls: Vec<(String, Value)>,
+    }
+    impl Host for Rec {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            self.calls.push((op.into(), a));
+            Ok(Value::Null)
+        }
+    }
+    /// One build's trim at `now`: its stage, and whether it announced itself first.
+    fn trimmed(repo: &Path, now: f64, free: u64) -> (Value, bool) {
+        let mut host = Rec::default();
+        let env = json!({"VIBEOS_HOSTLOCK_DIR": repo});
+        let mut c = Context { host: &mut host, repo, build: repo.join("build-i386"), env };
+        trim_at(&mut c, now, free).unwrap();
+        let stage = host.calls.iter().position(|(op, _)| op == "stage").unwrap();
+        let said = host.calls[..stage].iter().any(|(_, a)| s(a, "text", "").starts_with("[trim] looking"));
+        (host.calls[stage].1.clone(), said)
+    }
+
+    #[test]
+    fn a_build_trims_every_six_hours_counting_from_one_that_finished() {
+        let t = tempfile::tempdir().unwrap();
+        let (now, h, plenty) = (crate::trim::now(), 3600.0, u64::MAX);
+        let skipped = |(stage, said): &(Value, bool)| {
+            assert_eq!(stage["name"], "trim");
+            assert!(stage["seconds"].is_number());
+            let skip = s(stage, "detail", "").contains("last trim finished at ");
+            assert_ne!(skip, *said, "{stage}");
+            skip
+        };
+        // A cargo dir whose fingerprints cannot be read: planning fails, so nothing finished.
+        let fp = t.path().join("sdk/lib/rust/target/release/.fingerprint");
+        fs::create_dir_all(fp.parent().unwrap()).unwrap();
+        fs::create_dir_all(&fp).unwrap();
+        fs::set_permissions(&fp, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
+        let failed = trimmed(t.path(), now, plenty);
+        assert_eq!(failed.0["status"], "warn", "{failed:?}");
+        fs::set_permissions(&fp, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+        assert!(!skipped(&trimmed(t.path(), now + 1.0, plenty)), "the failed one does not count");
+        assert!(skipped(&trimmed(t.path(), now + h, plenty)));
+        assert!(!skipped(&trimmed(t.path(), now + h, crate::trim::EVERY_BUILD_FREE - 1)), "short disk");
+        assert!(skipped(&trimmed(t.path(), now + 6.5 * h, plenty)), "and that one counts");
+        assert!(!skipped(&trimmed(t.path(), now + 7.1 * h, plenty)));
+    }
 }
 
 #[cfg(test)]

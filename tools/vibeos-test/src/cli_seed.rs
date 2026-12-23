@@ -146,6 +146,20 @@ fn clone_trees(from: &Path, to: &Path, trees: &[PathBuf]) -> Result<()> {
     })
 }
 
+/// Where a seed's time went, for its log line: arm64's took 457 s on 2026-12-23, 340 of them
+/// waiting for a lane that was still copying from the last one, and nothing said so.
+struct Steps(std::time::Instant, serde_json::Map<String, Value>);
+impl Steps {
+    fn new() -> Self {
+        Self(std::time::Instant::now(), serde_json::Map::new())
+    }
+    /// The time since the last step was spent on `step`.
+    fn did(&mut self, step: &str) {
+        self.1.insert(step.into(), json!((self.0.elapsed().as_secs_f64() * 10.0).round() / 10.0));
+        self.0 = std::time::Instant::now();
+    }
+}
+
 fn lock(root: &Path, arch: &str) -> Result<File> {
     at(root, fs::create_dir_all(root))?;
     let path = root.join(format!("{arch}.lock"));
@@ -185,32 +199,125 @@ fn clean_commit(repo: &Path) -> Result<String> {
     git_line(repo, &["rev-parse", "HEAD"])
 }
 
+/// References moved into place per hold of the store's lock, which every lane's build takes.
+const REF_BATCH: usize = 256;
+/// Threads that sync reference files, which is nearly all of the time: 7,257 took 50 s with 8
+/// and 21 s with 32, and `Store::bind` 41 ms each (busy host, 2026-12-23).
+const REF_WRITERS: usize = 32;
+
 /// Give lane `to` every reference lane `from` holds for its `arch` cells. The store judges
 /// a reference by whether the cell's output dir exists under the lane, so a snapshot, laid
 /// out like a worktree, can be one.
-fn share_archives(store: &Path, from: &Path, to: &Path, arch: &str) -> Result<usize> {
+///
+/// `Store::bind`, one reference at a time, takes the store's lock and syncs two files and two
+/// directories each: 7,000 of them took 8 minutes of 515's landing beside another lane's build
+/// (2026-12-23). Here the files are written and synced before the lock, and moved in by the
+/// batch. References are only added or replaced, so a crash leaves too many, never too few.
+/// `before_first` runs once, before the first is moved in, and not at all if none has to be.
+///
+/// Not a Store method because artifact_store.rs is part of the artifact identity: a change
+/// there rebuilds every cell in every lane.
+fn share_archives(
+    store: &Path,
+    from: &Path,
+    to: &Path,
+    arch: &str,
+    before_first: impl FnOnce() -> Result<()>,
+) -> Result<usize> {
+    use vibeos_build::artifact_store as st;
     if !store.join("v1").is_dir() {
         return Ok(0);
     }
-    let said = |e: vibeos_build::artifact_store::StoreError| format!("artifact store: {e}");
-    let store = vibeos_build::artifact_store::Store::new(store).map_err(said)?;
-    let mut session = store.session().map_err(said)?;
+    let said = |e: st::StoreError| format!("artifact store: {e}");
+    let store = st::Store::new(store).map_err(said)?;
     let (from, to) = (from.display().to_string(), to.display().to_string());
     let cell = format!("/cell-link-v1-{arch}-");
-    let bound = (|| {
-        let mut bound = 0;
-        for r in store.list_refs(&from).map_err(said)? {
-            let field = |k: &str| r[k].as_str().ok_or(format!("a store reference has no {k}"));
-            let consumer = field("consumer")?;
-            if consumer.contains(&cell) && vibeos_build::artifact_runtime::lane_ref_alive(&r, None).map_err(|e| e.to_string())? {
-                session.bind(&to, consumer, field("action_key")?).map_err(said)?;
-                bound += 1;
+    let (mut bound, mut moves) = (0, vec![]);
+    for r in store.list_refs(&from).map_err(said)? {
+        let field = |k: &str| r[k].as_str().ok_or(format!("a store reference has no {k}"));
+        let (consumer, action) = (field("consumer")?, field("action_key")?);
+        if !consumer.contains(&cell) || !vibeos_build::artifact_runtime::lane_ref_alive(&r, None).map_err(|e| e.to_string())? {
+            continue;
+        }
+        bound += 1;
+        let path = store.ref_path(&to, consumer).map_err(said)?;
+        let mut mine = r.clone();
+        mine["lane"] = json!(to);
+        if st::exists(&path) && st::read_json(&path).map_err(said)? == mine {
+            // Still checked below: an archive that is gone must fail the seed, as `bind` did.
+            moves.push((action.to_owned(), None));
+        } else {
+            moves.push((action.to_owned(), Some((path, mine))));
+        }
+    }
+    let tag = format!("{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    let ready = |path: &Path| path.with_file_name(format!(".{}.{tag}", path.file_name().unwrap().to_string_lossy()));
+    let done = (|| {
+        let changed: Vec<_> = moves.iter().filter_map(|(_, m)| m.as_ref()).collect();
+        std::thread::scope(|s| {
+            let jobs: Vec<_> = changed.chunks(changed.len().div_ceil(REF_WRITERS).max(1))
+                .map(|part| s.spawn(move || part.iter().try_for_each(|(path, r)| st::write_new(&ready(path), &st::canonical(r)?))))
+                .collect();
+            jobs.into_iter().try_for_each(|j| j.join().map_err(|_| "a reference writer panicked".to_owned())?.map_err(said))
+        })?;
+        // All of them once before anything changes: an archive that is gone stops it here.
+        let mut whole = BTreeSet::new();
+        for batch in moves.chunks(REF_BATCH) {
+            let _gc = store.gc_lock().map_err(said)?;
+            for (action, _) in batch {
+                still_whole(&store, action, &mut whole).map_err(said)?;
             }
+        }
+        if changed.is_empty() {
+            return Ok(bound);
+        }
+        before_first()?;
+        whole.clear();
+        for batch in moves.chunks(REF_BATCH) {
+            // No collection runs while this is held, and `from`'s references held these
+            // archives until now.
+            let _gc = store.gc_lock().map_err(said)?;
+            for (action, _) in batch {
+                still_whole(&store, action, &mut whole).map_err(said)?;
+            }
+            for (path, _) in batch.iter().filter_map(|(_, m)| m.as_ref()) {
+                at(path, fs::rename(ready(path), path))?;
+            }
+            st::fsync_dir(&store.base.join("refs")).map_err(said)?;
         }
         Ok(bound)
     })();
-    session.close().map_err(said)?;
-    bound
+    if done.is_err() {
+        for (path, _) in moves.iter().filter_map(|(_, m)| m.as_ref()) {
+            let _ = fs::remove_file(ready(path));
+        }
+    }
+    done
+}
+
+/// Whether an action and all it depends on are in the store with every output. The caller
+/// holds the store's lock.
+fn still_whole(
+    store: &vibeos_build::artifact_store::Store,
+    action: &str,
+    whole: &mut BTreeSet<String>,
+) -> vibeos_build::artifact_store::StoreResult<()> {
+    use vibeos_build::artifact_store as st;
+    if !whole.insert(action.to_owned()) {
+        return Ok(());
+    }
+    let manifest = st::read_json(&store.action_path(action)?)?;
+    let gone = |what: &str| st::StoreError::new("ArtifactCorrupt", format!("action {action}: {what}"));
+    for o in manifest["outputs"].as_array().ok_or_else(|| gone("no outputs"))? {
+        let digest = o["sha256"].as_str().ok_or_else(|| gone("an output without a digest"))?;
+        if !st::exists(&store.blob(digest)?) {
+            return Err(gone(&format!("output {digest} is not in the store")));
+        }
+    }
+    for d in manifest["dependency_actions"].as_array().into_iter().flatten() {
+        still_whole(store, d.as_str().ok_or_else(|| gone("a dependency without a key"))?, whole)?;
+    }
+    Ok(())
 }
 
 /// Source files the build's CMake globs recorded that git does not track: a lane seeded from
@@ -305,6 +412,7 @@ fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, us
 
 /// Publish this worktree's finished `arch` build. The caller holds the build dir's lock.
 pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
+    let mut steps = Steps::new();
     let commit = clean_commit(repo)?;
     let stamp = repo.join(format!("build-{arch}")).join(vibeos_build::provenance::STAMP_NAME);
     let built: Value = serde_json::from_slice(&at(&stamp, fs::read(&stamp))?).map_err(|e| format!("{}: {e}", stamp.display()))?;
@@ -312,7 +420,9 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
         return Err(format!("build-{arch} was built at {}, not at {commit}", built["head_sha"]));
     }
     let held = lock(root, arch)?;
+    steps.did("check the tree");
     at(root, held.lock())?;
+    steps.did("wait for lanes copying the last seed");
     let (live, new, old) = (root.join(arch), root.join(format!("{arch}.new")), root.join(format!("{arch}.old")));
     for left in [&new, &old] {
         if left.exists() {
@@ -321,15 +431,24 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     }
     let trees = trees(repo, arch)?;
     clone_trees(repo, &new, &trees)?;
+    steps.did("copy");
     let fingerprints_dropped = drop_cargo_fingerprints(&new)?;
     let stamps: Vec<PathBuf> = STAMPS.iter().map(PathBuf::from).collect();
     clone_trees(repo, &new, &stamps)?;
     if clean_commit(repo)? != commit {
         return Err("the worktree moved while its build was being published".into());
     }
-    let record = json!({
+    // The references go by the live snapshot's path, so moving them in takes them from the
+    // snapshot still there. Withdraw it first: stopped half way, a lane then finds no
+    // snapshot, not one whose archives a collection may take.
+    let current = live.join("seed.json");
+    let withdraw = || if current.exists() { at(&current, fs::remove_file(&current)) } else { Ok(()) };
+    steps.did("drop fingerprints");
+    let archives = share_archives(store, repo, &live, arch, withdraw)?;
+    steps.did("store references");
+    let mut record = json!({
         "schema": SCHEMA, "arch": arch, "commit": commit, "toolchain": toolchain(repo)?,
-        "worktree": repo, "trees": trees, "archives": share_archives(store, repo, &live, arch)?,
+        "worktree": repo, "trees": trees, "archives": archives,
         "livecd_sha256": built["boot_media_sha"],
         "untracked_glob_inputs": untracked_glob_inputs(repo, arch)?,
         "fingerprint_dirs_dropped": fingerprints_dropped,
@@ -344,6 +463,8 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     if old.exists() {
         at(&old, fs::remove_dir_all(&old))?;
     }
+    steps.did("swap in and delete the old one");
+    record["seconds"] = Value::Object(steps.1);
     Ok(record)
 }
 
@@ -374,7 +495,7 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
                 ),
             )
         }
-        Ok(r) => ("ok", format!("published {} for build --seed", r["commit"])),
+        Ok(r) => ("ok", format!("published {} for build --seed; seconds: {}", r["commit"], r["seconds"])),
         Err(e) if !gated => ("skip", format!("no gate, so the last snapshot stays: {e}")),
         Err(e) => ("warn", format!("landed, but new worktrees still get the last snapshot: {e}")),
     };
@@ -383,19 +504,60 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
     stage
 }
 
+/// Present while a seed of `arch` is being copied in, so left behind by one that was stopped.
+fn partial(repo: &Path, arch: &str) -> PathBuf {
+    repo.join(format!(".cache/vibeos-build/seed-partial-{arch}"))
+}
+
+/// Remove what a stopped `--seed` left: half a build, which the next seed refused to replace and
+/// a plain build would have taken for its own. All of this arch's trees are the seed's, since
+/// it starts only where there are none. Returns how many went.
+fn discard_partial(repo: &Path, arch: &str) -> Result<usize> {
+    let mark = partial(repo, arch);
+    if !mark.is_file() {
+        return Ok(0);
+    }
+    let left = trees(repo, arch)?;
+    for tree in &left {
+        let path = repo.join(tree);
+        at(&path, fs::remove_dir_all(&path))?;
+    }
+    at(&mark, fs::remove_file(&mark))?;
+    Ok(left.len())
+}
+
+/// `discard_partial` for any build, seeded or not. One still copying holds the worktree's lock
+/// and is waited for; its mark is gone by then.
+pub fn discard_interrupted(repo: &Path, arch: &str) -> Result<usize> {
+    if !partial(repo, arch).is_file() {
+        return Ok(0);
+    }
+    let _tree = worktree_lock(repo, false)?;
+    discard_partial(repo, arch)
+}
+
 /// Start this worktree's `arch` build from the published one. The caller holds the build
 /// dir's lock. Every refusal comes before anything is written. Headers-only output, of any
 /// arch, is discarded first: `check` makes it in a worktree that has built nothing, and it
 /// would both block the seed and, read as another build, keep the sources' new dates and so
 /// rebuild everything. `check` makes it again.
 pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
+    provision_then(repo, arch, root, store, || ())
+}
+
+/// `released` runs once the snapshot is no longer locked: a test publishes the next one there.
+fn provision_then(repo: &Path, arch: &str, root: &Path, store: &Path, released: impl FnOnce()) -> Result<Value> {
+    let mut steps = Steps::new();
     let _tree = worktree_lock(repo, false)?;
+    discard_partial(repo, arch)?;
     let light: Vec<&str> = ARCHES.into_iter().filter(|a| headers_only(repo, a)).collect();
     if let Some(have) = trees(repo, arch)?.first().filter(|_| !light.contains(&arch)) {
         return Err(format!("{} already exists; --seed only starts a build that is not there", have.display()));
     }
     let held = lock(root, arch)?;
+    steps.did("prepare");
     at(root, held.lock_shared())?;
+    steps.did("wait for the seed being published");
     let seed = root.join(arch);
     let path = seed.join("seed.json");
     if !path.is_file() {
@@ -424,8 +586,11 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
     }
     let alone = !others(repo)?;
     let trees = published;
+    let mark = partial(repo, arch);
+    at(&mark, fs::write(&mark, commit))?;
     let made = (|| {
         clone_trees(&seed, repo, &trees)?;
+        steps.did("copy");
         // That build's receipt: nothing has been built here yet.
         let stamp = repo.join(format!("build-{arch}")).join(vibeos_build::provenance::STAMP_NAME);
         at(&stamp, fs::remove_file(&stamp))?;
@@ -444,18 +609,25 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
                 clone_trees(&seed, repo, &[stamp.into()])?;
             }
         }
-        let archives = share_archives(store, &seed, repo, arch)?;
+        steps.did("name this worktree");
+        let archives = share_archives(store, &seed, repo, arch, || Ok(()))?;
         if json!(archives) != record["archives"] {
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
+        steps.did("store references");
+        // From here only this worktree is read: its files are its own, its references hold its
+        // archives, and `commit` was read above. A landing waits for this to publish the next.
+        drop(held);
+        released();
         let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone)?;
-        Ok(json!({"fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
+        steps.did("date the sources");
+        Ok(json!({"seconds": steps.1, "fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
     if made.is_err() {
-        // All of it ours: `trees` found none of these before the clone.
-        for tree in &trees {
-            let _ = fs::remove_dir_all(repo.join(tree));
-        }
+        // If this fails too, the mark stays, and the next build tries again.
+        let _ = discard_partial(repo, arch);
+    } else {
+        at(&mark, fs::remove_file(&mark))?;
     }
     made
 }
@@ -697,6 +869,61 @@ mod tests {
     }
 
     #[test]
+    fn a_seed_published_while_a_lane_dates_its_sources_changes_nothing_in_the_lane() {
+        // What a lane has after its seed: every output and source, with its date.
+        fn found(b: &Path) -> Vec<(PathBuf, Vec<u8>, Duration)> {
+            let (mut out, mut dirs) = (vec![], vec![b.to_owned()]);
+            while let Some(d) = dirs.pop() {
+                for e in fs::read_dir(&d).unwrap().flatten() {
+                    let (p, kind) = (e.path(), e.file_type().unwrap());
+                    if kind.is_dir() {
+                        dirs.push(p);
+                    } else if kind.is_file() && !p.starts_with(b.join(".cache")) && !p.ends_with(".git") {
+                        out.push((p.strip_prefix(b).unwrap().to_owned(), fs::read(&p).unwrap(), mtime(&p)));
+                    }
+                }
+            }
+            out.sort();
+            out
+        }
+        let lane = |next_seed: bool| {
+            let (_tmp, a, b, seeds) = lanes();
+            let store = seeds.join("store");
+            let output = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+            for built in ["build-i386/a.o", "build-i386/x.d", "sdk/lib/rust/target/cell-link-v1-i386-0/out"] {
+                set_mtime(&a.join(built), output).unwrap();
+            }
+            let first = publish(&a, "i386", &seeds, &store).unwrap();
+            let mut ran = false;
+            let got = provision_then(&b, "i386", &seeds, &store, || {
+                ran = true;
+                // Not `publish` alone: it would wait here for ever if the lane still held it.
+                lock(&seeds, "i386").unwrap().try_lock().expect("the lane still holds the seed");
+                if !next_seed {
+                    return;
+                }
+                write(&a, "src/a.c", "two");
+                write(&a, "build-i386/a.o", "object two");
+                run(&a, &["commit", "-qam", "two"]);
+                let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+                write(&a, "build-i386/.vibeos-build-stamp.json", &json!({"head_sha": head}).to_string());
+                assert_ne!(publish(&a, "i386", &seeds, &store).unwrap()["commit"], first["commit"]);
+                assert_eq!(fs::read_to_string(seeds.join("i386/build-i386/a.o")).unwrap(), "object two");
+            })
+            .unwrap();
+            assert!(ran && got["commit"] == first["commit"], "{got}");
+            assert_eq!(mtime(&b.join("src/a.c")), OLD, "dated by the seed it copied, not by the next one");
+            let place = b.display().to_string();
+            found(&b).into_iter()
+                .map(|(p, text, when)| (p, String::from_utf8_lossy(&text).replace(&place, "LANE"), when))
+                .collect::<Vec<_>>()
+        };
+        let (quiet, raced) = (lane(false), lane(true));
+        assert!(quiet.iter().any(|(p, text, _)| p.ends_with("build-i386/a.o") && text == "object"));
+        assert_eq!(quiet, raced);
+    }
+
+    #[test]
     fn a_seeded_lane_sees_its_own_changes_and_nothing_else_as_new() {
         let (_tmp, a, b, seeds) = lanes();
         publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
@@ -707,6 +934,7 @@ mod tests {
         write(&b, "new/n.c", "untracked");
         let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
         assert_eq!(got["changed"], 3, "edited, deleted, untracked: {got}");
+        assert!(got["seconds"]["date the sources"].is_number(), "{got}");
         let object = mtime(&b.join("build-i386/a.o"));
         assert_eq!(object, mtime(&a.join("build-i386/a.o")), "outputs keep their dates");
         for new in ["src/sub/b.c", "src/sub", "src", "lib", "new/n.c", "new"] {
@@ -736,7 +964,8 @@ mod tests {
         let land = |gated| publish_landed(&a, "i386", gated, &seeds, &seeds.join("store"));
         let seeded = || git_line(&a, &["rev-parse", "HEAD"]).unwrap();
         let first = seeded();
-        assert_eq!(land(true).status, "ok");
+        let ok = land(true);
+        assert!(ok.status == "ok" && ok.detail.contains("\"wait for lanes copying the last seed\":"), "{}", ok.detail);
         // A docs-only landing: the commit moved and nothing was built at it.
         run(&a, &["commit", "-q", "--allow-empty", "-m", "docs"]);
         assert_eq!(land(false).status, "skip");
@@ -845,6 +1074,40 @@ mod tests {
     }
 
     #[test]
+    fn what_a_stopped_seed_left_is_removed_and_the_next_one_works() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        let half = |b: &Path| {
+            write(b, ".cache/vibeos-build/seed-partial-i386", "");
+            write(b, "build-i386/half", "half");
+            write(b, "sdk/lib/rust/target/cell-link-v1-i386-9/out", "half");
+            write(b, "sdk/lib/rust/target/cell-link-v1-amd64-0/out", "amd64");
+        };
+        half(&b);
+        assert_eq!(
+            discard_interrupted(&b, "amd64").unwrap(),
+            0,
+            "another arch's"
+        );
+        assert_eq!(discard_interrupted(&b, "i386").unwrap(), 2);
+        assert!(!b.join("build-i386").exists() && !partial(&b, "i386").exists());
+        assert!(b
+            .join("sdk/lib/rust/target/cell-link-v1-amd64-0/out")
+            .exists());
+        half(&b);
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert!(b.join("build-i386/a.o").exists() && !b.join("build-i386/half").exists());
+        assert!(!b.join("sdk/lib/rust/target/cell-link-v1-i386-9").exists());
+        assert!(
+            !partial(&b, "i386").exists(),
+            "a finished seed leaves no mark"
+        );
+        // A build with no mark is somebody's work.
+        assert_eq!(discard_interrupted(&b, "i386").unwrap(), 0);
+        assert!(b.join("build-i386/a.o").exists());
+    }
+
+    #[test]
     fn refusals_name_their_reason_and_leave_the_worktree_alone() {
         let (tmp, a, b, seeds) = lanes();
         let refused = |why: &str| {
@@ -910,5 +1173,96 @@ mod tests {
         assert!(gc(), "the seeded lane holds it without the snapshot");
         fs::remove_dir_all(b.join("sdk")).unwrap();
         assert!(!gc(), "and nobody does once it is gone");
+    }
+
+    /// Lane `a` with `n` cells' references in a new store, and one more archive nobody uses.
+    fn referenced(tmp: &Path, a: &Path, n: usize) -> (vibeos_build::artifact_store::Store, Vec<vibeos_build::artifact_store::Handle>) {
+        use vibeos_build::artifact_store::{BuildOptions, BuildResult, Output, Store};
+        let store = Store::new(&tmp.join("store")).unwrap();
+        let mut session = store.session().unwrap();
+        let made: Vec<_> = (0..2)
+            .map(|k| {
+                let build = |dir: &Path| {
+                    fs::write(dir.join("lib.a"), format!("archive {k}")).unwrap();
+                    Ok(BuildResult {
+                        outputs: [("archive".to_owned(), Output::archive("lib.a"))].into(),
+                        provenance: json!({}), dependency_actions: vec![], input_inventory: json!({}),
+                    })
+                };
+                store.lookup_or_build(&json!({"body": k}), build, &session, &BuildOptions::default()).unwrap()
+            })
+            .collect();
+        for c in 0..n {
+            write(a, &format!("sdk/lib/rust/target/cell-link-v1-i386-0/o{c}/f"), "");
+            session.bind(&a.display().to_string(), &cell(c), &made[0].action_key).unwrap();
+        }
+        session.close().unwrap();
+        (store, made)
+    }
+    fn cell(c: usize) -> String {
+        format!("cargo:c|/tmp/vibeos/sdk/lib/rust/target/cell-link-v1-i386-0/o{c}|x")
+    }
+
+    #[test]
+    fn references_move_in_by_the_batch_exactly_as_bind_writes_them() {
+        let (tmp, a, b, _) = lanes();
+        let n = REF_BATCH + 3;
+        let (store, made) = referenced(tmp.path(), &a, n);
+        let at = tmp.path().join("store");
+        let lane = b.display().to_string();
+        // One reference is right already, one is to another archive.
+        let mut session = store.session().unwrap();
+        session.bind(&lane, &cell(0), &made[0].action_key).unwrap();
+        session.bind(&lane, &cell(1), &made[1].action_key).unwrap();
+        let bytes = fs::read(store.ref_path(&lane, &cell(0)).unwrap()).unwrap();
+        let calls = std::cell::Cell::new(0);
+        let count = || {
+            calls.set(calls.get() + 1);
+            Ok(())
+        };
+        assert_eq!(share_archives(&at, &a, &b, "i386", count).unwrap(), n);
+        assert_eq!(calls.get(), 1);
+        let refs = store.list_refs(&lane).unwrap();
+        assert_eq!(refs.len(), n);
+        assert!(refs.iter().all(|r| r["action_key"] == made[0].action_key));
+        // What bind writes for a reference is what stands there, so it rewrites nothing.
+        let moved = store.ref_path(&lane, &cell(2)).unwrap();
+        let before = fs::metadata(&moved).unwrap().modified().unwrap();
+        session.bind(&lane, &cell(2), &made[0].action_key).unwrap();
+        session.close().unwrap();
+        assert_eq!(fs::metadata(&moved).unwrap().modified().unwrap(), before);
+        assert_eq!(fs::read(&moved).unwrap().len(), bytes.len());
+        // Nothing to change: nothing is withdrawn, and no temporary file stays.
+        assert_eq!(share_archives(&at, &a, &b, "i386", count).unwrap(), n);
+        assert_eq!(calls.get(), 1);
+        assert!(fs::read_dir(at.join("v1/refs")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with('.')));
+    }
+
+    #[test]
+    fn a_publish_that_stops_leaves_the_old_snapshot_whole_or_none() {
+        let (tmp, a, _, seeds) = lanes();
+        let (store, made) = referenced(tmp.path(), &a, 3);
+        let at = tmp.path().join("store");
+        publish(&a, "i386", &seeds, &at).unwrap();
+        let live = seeds.join("i386");
+        let held = || store.list_refs(&live.display().to_string()).unwrap();
+        let old = held();
+        // The lane moves on to another archive, which is then lost: nothing has changed.
+        let mut session = store.session().unwrap();
+        session.bind(&a.display().to_string(), &cell(1), &made[1].action_key).unwrap();
+        session.close().unwrap();
+        let blob = made[1].blob_path().unwrap();
+        fs::rename(&blob, tmp.path().join("lost")).unwrap();
+        let e = publish(&a, "i386", &seeds, &at).unwrap_err();
+        assert!(e.contains("is not in the store"), "{e}");
+        assert!(live.join("seed.json").is_file() && held() == old);
+        // Stopped after the first references moved in: there is no snapshot to start from.
+        fs::rename(tmp.path().join("lost"), &blob).unwrap();
+        let current = live.join("seed.json");
+        share_archives(&at, &a, &live, "i386", || super::at(&current, fs::remove_file(&current))).unwrap();
+        assert!(held() != old && usable(&a, "i386", &seeds).unwrap_err().contains("no published i386 build"));
+        // The next landing publishes as if nothing had happened.
+        assert_eq!(publish(&a, "i386", &seeds, &at).unwrap()["archives"], 3);
+        assert!(usable(&a, "i386", &seeds).is_ok());
     }
 }

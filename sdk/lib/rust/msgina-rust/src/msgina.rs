@@ -858,10 +858,10 @@ pub unsafe extern "C" fn DoAdminUnlock(
             b"dll/win32/msgina/msgina.c\0".as_ptr() as *const i8,
             b"DoAdminUnlock\0".as_ptr() as *const i8,
             653,
-            b"(%S %S %S)\n\0".as_ptr() as *const i8,
+            // The C prints the password too.
+            b"(%S %S)\n\0".as_ptr() as *const i8,
             UserName,
             Domain,
-            Password,
         );
     }
 

@@ -4281,6 +4281,10 @@ pub unsafe extern "C" fn ProcessUnattendSection(pSetupData: PSETUPDATA) {
             if ARRAYSIZE!((*pSetupData).AdminPassword) > LineLength {
                 wcscpy((*pSetupData).AdminPassword.as_mut_ptr(), szValue.as_ptr());
             }
+        } else if _wcsicmp(szName.as_ptr(), w!("AutoLogon") as LPCWSTR) == 0 {
+            if _wcsicmp(szValue.as_ptr(), w!("yes") as LPCWSTR) == 0 {
+                super::security::AUTO_LOGON_ASKED.store(true, core::sync::atomic::Ordering::Relaxed);
+            }
         } else if _wcsicmp(szName.as_ptr(), w!("TimeZoneIndex") as LPCWSTR)
             == 0
         {
