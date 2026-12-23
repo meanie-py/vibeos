@@ -72,10 +72,9 @@ pub mod ldr;
 #[cfg(target_arch = "aarch64")]
 pub mod dispatch;
 
-// crtexports/ — the C-runtime exports arm64 ntdll owes the FEX CPU layers'
-// mini-CRT (`_errno`). They were forwarders to msvcrt, which made every
+// crtexports/ — `_errno`, which ntdll's own math and conversions set and the FEX CPU
+// layers' mini-CRT imports. On arm64 it was a forwarder to msvcrt, which made every
 // process with a CPU layer load msvcrt, and through msvcrt's imports kernel32.
-#[cfg(target_arch = "aarch64")]
 pub mod crtexports;
 
 // setjmp/ — x64 `longjmp` C glue (vcruntime/amd64/longjmp.c). amd64 ntdll.dll
@@ -118,9 +117,3 @@ mod apisets_table {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common("ntdll", info)
 }
-
-// `core`/`compiler_builtins` emit `.eh_frame` refs to
-// `rust_eh_personality`; panic=abort never unwinds but the symbol must
-// resolve. Same stub as smss-csrss-rust/kdcom-rust/hal-rust/kernel-rust.
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

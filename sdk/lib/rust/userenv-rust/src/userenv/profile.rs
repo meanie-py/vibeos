@@ -18,7 +18,7 @@ extern "C" {
     fn wcscat(strDestination: *mut u16, strSource: *const u16) -> *mut u16;
     fn wcscpy(strDestination: *mut u16, strSource: *const u16) -> *mut u16;
     fn wcslen(str: *const u16) -> usize;
-    fn RemoveDirectoryPath(lpPath: LPCWSTR) -> i32;
+    fn RemoveDirectoryPath(lpRootPath: LPCWSTR, lpPath: LPCWSTR) -> i32;
     // StringCchCopyW/StringCbCatW/StringCbCopyW → prelude inline shims (strsafe `static inline`s,
     // no linkable symbol). ARRAYSIZE → the array's .len() at the call site (a macro, not a fn).
     fn CopyDirectory(lpExistingDirectory: LPCWSTR, lpNewDirectory: LPCWSTR) -> BOOL;
@@ -156,6 +156,7 @@ pub unsafe extern "C" fn AppendSystemPostfix(mut lpName: LPWSTR, mut dwMaxLength
         (szSystemRoot.len() as DWORD),
     ) == 0
     {
+        DPRINT1!("Error: %lu\n", GetLastError());
         return 0;
     }
 
@@ -176,6 +177,7 @@ pub unsafe extern "C" fn AppendSystemPostfix(mut lpName: LPWSTR, mut dwMaxLength
         .wrapping_add(1)
         >= dwMaxLength as usize
     {
+        DPRINT1!("Error: buffer overflow\n");
         SetLastError(ERROR_BUFFER_OVERFLOW as DWORD);
         return 0;
     }
@@ -223,12 +225,18 @@ unsafe extern "C" fn AcquireRemoveRestorePrivilege(mut bAcquire: BOOL) -> BOOL {
             );
 
             if bRet == 0 {
+                DPRINT1!("AdjustTokenPrivileges() failed with error %lu\n", GetLastError());
             } else if GetLastError() == ERROR_NOT_ALL_ASSIGNED {
+                DPRINT1!("AdjustTokenPrivileges() succeeded, but with not all privileges assigned\n");
                 bRet = 0;
             }
+        } else {
+            DPRINT1!("LookupPrivilegeValue() failed with error %lu\n", GetLastError());
         }
 
         CloseHandle(Token);
+    } else {
+        DPRINT1!("OpenProcessToken() failed with error %lu\n", GetLastError());
     }
 
     bRet
@@ -242,6 +250,7 @@ unsafe extern "C" fn CheckForLoadedProfile(mut hToken: HANDLE) -> BOOL {
     let mut hKey: HKEY = core::ptr::null_mut();
 
     if GetUserSidStringFromToken(hToken, &raw mut SidString) == 0 {
+        DPRINT1!("GetUserSidStringFromToken() failed\n");
         return 0;
     }
 
@@ -310,6 +319,7 @@ unsafe extern "C" fn CreateProfileMutex(pszSidString: PWSTR) -> HANDLE {
     hMutex = CreateMutexW(&mut SecurityAttributes, 0i32, pszMutexName as LPCWSTR);
     
     if hMutex.is_null() {
+        DPRINT1!("Failed to create the profile mutex (Error %lu)\n", GetLastError());
         let _ = GetLastError();
     }
 
@@ -327,6 +337,8 @@ unsafe extern "C" fn IncrementRefCount(
     let mut dwType: DWORD = 0;
     let mut dwError: DWORD = 0;
 
+    DPRINT1!("IncrementRefCount(%S %p)\n", pszSidString, pdwRefCount);
+
     'done: {
     dwError = (RegOpenKeyExW(
         HKEY_LOCAL_MACHINE,
@@ -335,6 +347,7 @@ unsafe extern "C" fn IncrementRefCount(
         KEY_QUERY_VALUE,
         &mut hProfilesKey)) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -345,6 +358,7 @@ unsafe extern "C" fn IncrementRefCount(
         KEY_QUERY_VALUE | KEY_SET_VALUE,
         &mut hProfileKey)) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -368,6 +382,7 @@ unsafe extern "C" fn IncrementRefCount(
         &dwRefCount as *const DWORD as PBYTE,
         dwLength) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -396,6 +411,8 @@ unsafe extern "C" fn DecrementRefCount(mut pszSidString: PWSTR, mut pdwRefCount:
     let mut dwType: DWORD = 0;
     let mut dwError: DWORD = 0;
 
+    DPRINT1!("DecrementRefCount(%S %p)\n", pszSidString, pdwRefCount);
+
     'done: {
     dwError = (RegOpenKeyExW(
         HKEY_LOCAL_MACHINE,
@@ -405,6 +422,7 @@ unsafe extern "C" fn DecrementRefCount(mut pszSidString: PWSTR, mut pdwRefCount:
         &mut hProfilesKey,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -416,6 +434,7 @@ unsafe extern "C" fn DecrementRefCount(mut pszSidString: PWSTR, mut pdwRefCount:
         &mut hProfileKey,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -429,6 +448,7 @@ unsafe extern "C" fn DecrementRefCount(mut pszSidString: PWSTR, mut pdwRefCount:
         &mut dwLength,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -444,6 +464,7 @@ unsafe extern "C" fn DecrementRefCount(mut pszSidString: PWSTR, mut pdwRefCount:
         dwLength,
     ) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -477,6 +498,7 @@ unsafe extern "C" fn CheckForGuestsAndAdmins(mut hToken: HANDLE, mut pdwState: P
     if GetTokenInformation(hToken, TokenGroups, core::ptr::null_mut(), dwSize, &mut dwSize) == 0 {
         dwError = GetLastError();
         if dwError != ERROR_INSUFFICIENT_BUFFER {
+            DPRINT1!("GetTokenInformation() failed (Error %lu)\n", dwError);
             return dwError;
         }
         dwError = ERROR_SUCCESS;
@@ -485,11 +507,13 @@ unsafe extern "C" fn CheckForGuestsAndAdmins(mut hToken: HANDLE, mut pdwState: P
     pGroupInfo = HeapAlloc(GetProcessHeap(), 0, dwSize as usize) as PTOKEN_GROUPS;
     if pGroupInfo.is_null() {
         dwError = ERROR_OUTOFMEMORY;
+        DPRINT1!("HeapAlloc() failed (Error %lu)\n", dwError);
         return dwError;
     }
 
     if GetTokenInformation(hToken, TokenGroups, pGroupInfo as PVOID, dwSize, &mut dwSize) == 0 {
         dwError = GetLastError();
+        DPRINT1!("GetTokenInformation() failed (Error %lu)\n", dwError);
         HeapFree(GetProcessHeap(), 0, pGroupInfo as PVOID);
         return dwError;
     }
@@ -509,6 +533,7 @@ unsafe extern "C" fn CheckForGuestsAndAdmins(mut hToken: HANDLE, mut pdwState: P
     ) == 0
     {
         dwError = GetLastError();
+        DPRINT1!("AllocateAndInitializeSid() failed (Error %lu)\n", dwError);
         HeapFree(GetProcessHeap(), 0, pGroupInfo as PVOID);
         return dwError;
     }
@@ -528,6 +553,7 @@ unsafe extern "C" fn CheckForGuestsAndAdmins(mut hToken: HANDLE, mut pdwState: P
     ) == 0
     {
         dwError = GetLastError();
+        DPRINT1!("AllocateAndInitializeSid() failed (Error %lu)\n", dwError);
         FreeSid(pAdministratorsSID);
         HeapFree(GetProcessHeap(), 0, pGroupInfo as PVOID);
         return dwError;
@@ -578,6 +604,7 @@ unsafe extern "C" fn SetProfileData(
         core::ptr::addr_of_mut!(hProfilesKey),
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -589,6 +616,7 @@ unsafe extern "C" fn SetProfileData(
         core::ptr::addr_of_mut!(hProfileKey),
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -604,6 +632,7 @@ unsafe extern "C" fn SetProfileData(
         dwLength,
     ) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -617,6 +646,7 @@ unsafe extern "C" fn SetProfileData(
         dwLength,
     ) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -630,11 +660,13 @@ unsafe extern "C" fn SetProfileData(
         dwLength,
     ) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
     dwError = CheckForGuestsAndAdmins(hToken, core::ptr::addr_of_mut!(dwState));
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -648,6 +680,7 @@ unsafe extern "C" fn SetProfileData(
         dwLength,
     ) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         break 'done;
     }
 
@@ -688,18 +721,19 @@ pub unsafe extern "system" fn CopySystemProfile(_Unused: u32) -> BOOL {
         &mut hToken,
     ) == 0
     {
+        DPRINT1!("Failed to open the process token (Error %lu)\n", GetLastError());
         return 0;
     }
 
     'done: {
     pUserSid = GetUserSid(hToken);
     if pUserSid.is_null() {
-        DPRINT1!("CopySystemProfile: GetUserSid", GetLastError());
+        DPRINT1!("CopySystemProfile: GetUserSid failed (Error %lu)\n", GetLastError());
         break 'done;
     }
 
     if GetUserSidStringFromToken(hToken, &mut SidString) == 0 {
-        DPRINT1!("CopySystemProfile: GetUserSidStringFromToken", GetLastError());
+        DPRINT1!("CopySystemProfile: GetUserSidStringFromToken failed (Error %lu)\n", GetLastError());
         break 'done;
     }
 
@@ -728,7 +762,7 @@ pub unsafe extern "system" fn CopySystemProfile(_Unused: u32) -> BOOL {
         &mut dwDisposition,
     ) as u32;
     if dwError != ERROR_SUCCESS {
-        DPRINT1!("CopySystemProfile: RegCreateKeyExW(ProfileList\\<sid>)", dwError);
+        DPRINT1!("CopySystemProfile: RegCreateKeyExW(ProfileList\\<sid>) failed (Error %lu)\n", dwError);
         break 'done;
     }
 
@@ -741,7 +775,7 @@ pub unsafe extern "system" fn CopySystemProfile(_Unused: u32) -> BOOL {
         RtlLengthSid(pUserSid),
     ) as u32;
     if dwError != ERROR_SUCCESS {
-        DPRINT1!("CopySystemProfile: RegSetValueExW(Sid)", dwError);
+        DPRINT1!("CopySystemProfile: RegSetValueExW(Sid) failed (Error %lu)\n", dwError);
         break 'done;
     }
 
@@ -767,7 +801,7 @@ pub unsafe extern "system" fn CopySystemProfile(_Unused: u32) -> BOOL {
         ((wcslen(&szRawProfilePath[0]) + 1) * core::mem::size_of::<u16>()) as u32,
     ) as u32;
     if dwError != ERROR_SUCCESS {
-        DPRINT1!("CopySystemProfile: RegSetValueExW(ProfileImagePath)", dwError);
+        DPRINT1!("CopySystemProfile: RegSetValueExW(ProfileImagePath) failed (Error %lu)\n", dwError);
         break 'done;
     }
 
@@ -777,25 +811,25 @@ pub unsafe extern "system" fn CopySystemProfile(_Unused: u32) -> BOOL {
         szRawProfilePath.len() as u32, // C: ARRAYSIZE(szRawProfilePath)
     ) == 0
     {
-        DPRINT1!("CopySystemProfile: ExpandEnvironmentStringsW", GetLastError());
+        DPRINT1!("CopySystemProfile: ExpandEnvironmentStringsW failed (Error %lu)\n", GetLastError());
         break 'done;
     }
 
     if CreateDirectoryW(&szProfilePath[0], core::ptr::null_mut()) == 0 {
         if GetLastError() != ERROR_ALREADY_EXISTS {
-            DPRINT1!("CopySystemProfile: CreateDirectoryW(systemprofile)", GetLastError());
+            DPRINT1!("CopySystemProfile: CreateDirectoryW(systemprofile) failed (Error %lu)\n", GetLastError());
         break 'done;
         }
     }
 
     cchSize = szDefaultProfilePath.len() as u32; // C: ARRAYSIZE(szDefaultProfilePath)
     if GetDefaultUserProfileDirectoryW(&mut szDefaultProfilePath[0], &mut cchSize) == 0 {
-        DPRINT1!("CopySystemProfile: GetDefaultUserProfileDirectoryW", GetLastError());
+        DPRINT1!("CopySystemProfile: GetDefaultUserProfileDirectoryW failed (Error %lu)\n", GetLastError());
         break 'done;
     }
 
     if CopyDirectory(&szProfilePath[0], &szDefaultProfilePath[0]) == 0 {
-        DPRINT1!("CopySystemProfile: CopyDirectory(Default User -> systemprofile)", GetLastError());
+        DPRINT1!("CopySystemProfile: CopyDirectory(Default User -> systemprofile) failed (Error %lu)\n", GetLastError());
         break 'done;
     }
 
@@ -990,6 +1024,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
         &mut hKey,
     ) as i32;
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("Error: %lu\n", Error);
         SetLastError(Error as DWORD);
         return 0;
     }
@@ -1004,6 +1039,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
         &mut dwLength,
     ) as i32;
     if Error != ERROR_SUCCESS as i32 || (dwType != REG_SZ && dwType != REG_EXPAND_SZ) {
+        DPRINT1!("Error: %lu\n", Error);
         RegCloseKey(hKey);
         SetLastError(Error as DWORD);
         return 0;
@@ -1015,12 +1051,14 @@ pub unsafe extern "system" fn CreateUserProfileExW(
         (core::mem::size_of::<[u16; 260]>() / core::mem::size_of::<u16>()) as DWORD,
     ) == 0
     {
+        DPRINT1!("Error: %lu\n", GetLastError());
         RegCloseKey(hKey);
         return 0;
     }
 
     if CreateDirectoryW(szProfilesPath.as_mut_ptr(), core::ptr::null_mut()) == 0 {
         if GetLastError() != ERROR_ALREADY_EXISTS {
+            DPRINT1!("Error: %lu\n", GetLastError());
             return 0;
         }
     }
@@ -1035,6 +1073,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
         &mut dwLength,
     ) as i32;
     if Error != ERROR_SUCCESS as i32 || (dwType != REG_SZ && dwType != REG_EXPAND_SZ) {
+        DPRINT1!("Error: %lu\n", Error);
         RegCloseKey(hKey);
         SetLastError(Error as DWORD);
         return 0;
@@ -1043,6 +1082,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
     // Upstream f0a83320d79: `Default` is the default user's full (unexpanded) path, not a
     // name to join onto ProfilesDirectory.
     if ExpandEnvironmentStringsW(szBuffer.as_ptr(), szDefaultUserPath.as_mut_ptr(), 260) == 0 {
+        DPRINT1!("Error: %lu\n", GetLastError());
         RegCloseKey(hKey);
         return 0;
     }
@@ -1073,6 +1113,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
 
     if CreateDirectoryW(szUserProfilePath.as_mut_ptr(), core::ptr::null_mut()) == 0 {
         if GetLastError() != ERROR_ALREADY_EXISTS {
+            DPRINT1!("Error: %lu\n", GetLastError());
             return 0;
         }
 
@@ -1110,6 +1151,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
             }
 
             if GetLastError() != ERROR_ALREADY_EXISTS {
+                DPRINT1!("Error: %lu\n", GetLastError());
                 return 0;
             }
 
@@ -1122,10 +1164,12 @@ pub unsafe extern "system" fn CreateUserProfileExW(
         szDefaultUserPath.as_mut_ptr(),
     ) == 0
     {
+        DPRINT1!("Error: %lu\n", GetLastError());
         return 0;
     }
 
     if ConvertSidToStringSidW(pSid, &mut SidString) == 0 {
+        DPRINT1!("Error: %lu\n", GetLastError());
         return 0;
     }
 
@@ -1153,6 +1197,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
         &mut dwDisposition,
     );
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("Error: %lu\n", Error);
         bRet = 0;
         break 'done;
     } else {
@@ -1181,6 +1226,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
             ((wcslen(szBuffer.as_mut_ptr()) + 1) * core::mem::size_of::<u16>()) as DWORD,
         );
         if Error != ERROR_SUCCESS as i32 {
+            DPRINT1!("Error: %lu\n", Error);
             RegCloseKey(hKey);
             bRet = 0;
             break 'done;
@@ -1194,6 +1240,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
                 GetLengthSid(pSid),
             );
             if Error != ERROR_SUCCESS as i32 {
+                DPRINT1!("Error: %lu\n", Error);
                 RegCloseKey(hKey);
                 bRet = 0;
                 break 'done;
@@ -1213,6 +1260,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
 
                 if AcquireRemoveRestorePrivilege(1) == 0 {
                     Error = GetLastError() as i32;
+                    DPRINT1!("Error: %lu\n", Error);
                     bRet = 0;
                     break 'done;
                 }
@@ -1220,12 +1268,14 @@ pub unsafe extern "system" fn CreateUserProfileExW(
                 Error = RegLoadKeyW(HKEY_USERS, SidString, szBuffer.as_mut_ptr());
                 AcquireRemoveRestorePrivilege(0);
                 if Error != ERROR_SUCCESS as i32 {
+                    DPRINT1!("Error: %lu\n", Error);
                     bRet = 0;
                     break 'done;
                 }
 
                 if CreateUserHive(SidString, szUserProfilePath.as_mut_ptr()) == 0 {
                     Error = GetLastError() as i32;
+                    DPRINT1!("CreateUserHive failed (Error %lu)\n", Error);
                     bRet = 0;
                 }
 
@@ -1297,113 +1347,111 @@ pub unsafe extern "system" fn DeleteProfileA(
     bResult
 }
 
-macro_rules! goto_done {
-    ($dwError:expr, $hProfilesKey:expr, $hProfileKey:expr, $bRet:expr) => {
-        SetLastError($dwError);
-        if !$hProfileKey.is_null() {
-            RegCloseKey($hProfileKey);
-        }
-        if !$hProfilesKey.is_null() {
-            RegCloseKey($hProfilesKey);
-        }
-        $bRet = 0;
-    };
-}
-
+/// The C has the test on lpProfilePath the wrong way round: given a path it looks one up instead,
+/// and given none it copies from the null pointer. Its lookup also opens the SID as a key of
+/// HKEY_LOCAL_MACHINE, not of ProfileList. RemoveDirectoryPath refuses anything that is not a
+/// folder below the profiles folder.
 #[no_mangle]
 pub unsafe extern "system" fn DeleteProfileW(
     lpSidString: LPCWSTR,
     lpProfilePath: LPCWSTR,
-    lpComputerName: LPCWSTR,
+    _lpComputerName: LPCWSTR,
 ) -> i32 {
-    let mut hProfilesKey: HKEY = core::ptr::null_mut();
-    let mut hProfileKey: HKEY = core::ptr::null_mut();
-    let mut szRawProfilePath: [u16; 260] = [0; 260];
-    let mut szProfilePath: [u16; 260] = [0; 260];
+    let mut szProfilesPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szProfilePath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
     let mut dwLength: DWORD;
-    let mut dwType: DWORD = 0;
-    let mut dwError: DWORD = ERROR_SUCCESS;
-    let mut bRet: i32 = 0;
+    let mut dwError: DWORD;
 
     if lpSidString.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
 
-    if !lpProfilePath.is_null() {
-        dwError = (RegOpenKeyExW(
-            core::ptr::null_mut(),
+    if lpProfilePath.is_null() {
+        let mut hProfilesKey: HKEY = core::ptr::null_mut();
+        let mut hProfileKey: HKEY = core::ptr::null_mut();
+        // One more than is read, so that the value is terminated whatever the registry holds.
+        let mut szRawProfilePath: [u16; MAX_PATH as usize + 1] = [0; MAX_PATH as usize + 1];
+        let mut dwType: DWORD = 0;
+
+        dwError = RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
             PROFILE_LIST_KEY3.as_ptr() as LPCWSTR,
             0,
             KEY_QUERY_VALUE,
             &mut hProfilesKey,
-        )) as u32;
+        ) as u32;
         if dwError != ERROR_SUCCESS {
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
+            DPRINT1!("Error: %lu\n", dwError);
+            SetLastError(dwError);
+            return 0;
         }
 
-        dwError = (RegOpenKeyExW(
-            core::ptr::null_mut(),
-            lpSidString,
-            0,
-            KEY_QUERY_VALUE,
-            &mut hProfileKey,
-        )) as u32;
+        dwError =
+            RegOpenKeyExW(hProfilesKey, lpSidString, 0, KEY_QUERY_VALUE, &mut hProfileKey) as u32;
+        RegCloseKey(hProfilesKey);
         if dwError != ERROR_SUCCESS {
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
+            DPRINT1!("Error: %lu\n", dwError);
+            SetLastError(dwError);
+            return 0;
         }
 
-        dwLength = core::mem::size_of::<[u16; 260]>() as DWORD;
-        dwError = (RegQueryValueExW(
+        dwLength = MAX_PATH as DWORD * 2;
+        dwError = RegQueryValueExW(
             hProfileKey,
             REG_PROFILE_IMAGE_PATH.as_ptr() as LPCWSTR,
             core::ptr::null_mut(),
             &mut dwType,
             szRawProfilePath.as_mut_ptr() as LPBYTE,
             &mut dwLength,
-        )) as u32;
+        ) as u32;
+        RegCloseKey(hProfileKey);
         if dwError != ERROR_SUCCESS {
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
+            DPRINT1!("Error: %lu\n", dwError);
+            SetLastError(dwError);
+            return 0;
+        }
+        if dwType != REG_SZ && dwType != REG_EXPAND_SZ {
+            SetLastError(ERROR_BAD_PATHNAME);
+            return 0;
         }
 
-        if ExpandEnvironmentStringsW(
+        let cchPath = ExpandEnvironmentStringsW(
             szRawProfilePath.as_ptr(),
             szProfilePath.as_mut_ptr(),
-            260,
-        ) == 0
-        {
+            MAX_PATH as DWORD,
+        );
+        if cchPath == 0 {
             dwError = GetLastError();
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
+            DPRINT1!("Failed to expand the raw profile path (Error %lu)\n", dwError);
+            SetLastError(dwError);
+            return 0;
+        }
+        if cchPath > MAX_PATH as DWORD {
+            SetLastError(ERROR_FILENAME_EXCED_RANGE);
+            return 0;
         }
     } else {
-        StringCchCopyW(
-            szProfilePath.as_mut_ptr(),
-            260,
-            lpProfilePath,
-        );
+        if wcslen(lpProfilePath) >= szProfilePath.len() {
+            SetLastError(ERROR_FILENAME_EXCED_RANGE);
+            return 0;
+        }
+        StringCchCopyW(szProfilePath.as_mut_ptr(), szProfilePath.len(), lpProfilePath);
     }
 
-    if RemoveDirectoryPath(szProfilePath.as_ptr()) == 0 {
+    dwLength = MAX_PATH as DWORD;
+    if GetProfilesDirectoryW(szProfilesPath.as_mut_ptr(), &mut dwLength) == 0 {
+        return 0;
+    }
+
+    if RemoveDirectoryPath(szProfilesPath.as_ptr(), szProfilePath.as_ptr()) == 0 {
         dwError = GetLastError();
-        goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-        return bRet;
+        DPRINT1!("Error: %lu\n", dwError);
+        SetLastError(dwError);
+        return 0;
     }
 
-    bRet = 1;
-
-    if !hProfileKey.is_null() {
-        RegCloseKey(hProfileKey);
-    }
-
-    if !hProfilesKey.is_null() {
-        RegCloseKey(hProfilesKey);
-    }
-
-    bRet
+    1
 }
 
 #[no_mangle]
@@ -1515,7 +1563,7 @@ pub unsafe extern "system" fn GetAllUsersProfileDirectoryW(
     let ok = profile_list_dir(win32macros_rust::wide_bytes!(b"P\0r\0o\0g\0r\0a\0m\0D\0a\0t\0a\0\0\0") as LPCWSTR, lpProfileDir, lpcchSize);
     // The C prints each failure; a too-small buffer is the normal size query, not one.
     if ok == 0 && GetLastError() != ERROR_INSUFFICIENT_BUFFER {
-        DPRINT1!("GetAllUsersProfileDirectoryW", GetLastError());
+        DPRINT1!("GetAllUsersProfileDirectoryW failed (Error %lu)\n", GetLastError());
     }
     ok
 }
@@ -1568,7 +1616,7 @@ pub unsafe extern "system" fn GetDefaultUserProfileDirectoryW(
     let ok = profile_list_dir(win32macros_rust::wide_bytes!(b"D\0e\0f\0a\0u\0l\0t\0\0\0") as LPCWSTR, lpProfileDir, lpcchSize);
     // The C prints each failure; a too-small buffer is the normal size query, not one.
     if ok == 0 && GetLastError() != ERROR_INSUFFICIENT_BUFFER {
-        DPRINT1!("GetDefaultUserProfileDirectoryW", GetLastError());
+        DPRINT1!("GetDefaultUserProfileDirectoryW failed (Error %lu)\n", GetLastError());
     }
     ok
 }
@@ -1633,6 +1681,7 @@ pub unsafe extern "system" fn GetProfilesDirectoryW(
         &mut hKey,
     ) as i32;
     if Error != (ERROR_SUCCESS as i32) {
+        DPRINT1!("Error: %lu\n", Error);
         SetLastError(Error as DWORD);
         return 0;
     }
@@ -1647,6 +1696,7 @@ pub unsafe extern "system" fn GetProfilesDirectoryW(
         &mut dwLength,
     ) as i32;
     if (Error != (ERROR_SUCCESS as i32)) || (dwType != REG_SZ && dwType != REG_EXPAND_SZ) {
+        DPRINT1!("Error: %lu\n", Error);
         RegCloseKey(hKey);
         SetLastError(Error as DWORD);
         return 0;
@@ -1660,6 +1710,7 @@ pub unsafe extern "system" fn GetProfilesDirectoryW(
         (core::mem::size_of_val(&szProfilesPath) / core::mem::size_of::<WCHAR>()) as DWORD,
     ) == 0
     {
+        DPRINT1!("Error: %lu\n", GetLastError());
         return 0;
     }
 
@@ -1698,12 +1749,14 @@ pub unsafe extern "system" fn GetProfileType(pdwFlags: PDWORD) -> BOOL {
 
     if OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut hToken) == 0 {
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut hToken) == 0 {
+            DPRINT1!("Failed to open a token (Error %lu)\n", GetLastError());
             return 0;
         }
     }
 
     'done: {
     if GetUserSidStringFromToken(hToken, &mut SidString) == 0 {
+        DPRINT1!("GetUserSidStringFromToken() failed\n");
         break 'done;
     }
 
@@ -1717,13 +1770,14 @@ pub unsafe extern "system" fn GetProfileType(pdwFlags: PDWORD) -> BOOL {
         b'l' as u16, b'e' as u16, b'L' as u16, b'i' as u16, b's' as u16, b't' as u16, 0,
     ];
     dwError = (RegOpenKeyExW(
-        core::ptr::null_mut(),
+        HKEY_LOCAL_MACHINE,
         PROFILE_LIST_KEY_BUF.as_ptr() as *const u16 as LPCWSTR,
         0,
         KEY_QUERY_VALUE,
         &mut hProfilesKey,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         SetLastError(dwError);
         break 'done;
     }
@@ -1736,6 +1790,7 @@ pub unsafe extern "system" fn GetProfileType(pdwFlags: PDWORD) -> BOOL {
         &mut hProfileKey,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         SetLastError(dwError);
         break 'done;
     }
@@ -1752,6 +1807,7 @@ pub unsafe extern "system" fn GetProfileType(pdwFlags: PDWORD) -> BOOL {
         &mut dwLength,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
         SetLastError(dwError);
         break 'done;
     }
@@ -1851,6 +1907,7 @@ pub unsafe extern "system" fn GetUserProfileDirectoryW(
     }
 
     if GetUserSidStringFromToken(hToken, core::ptr::addr_of_mut!(SidString)) == 0 {
+        DPRINT1!("GetUserSidStringFromToken() failed\n");
         return 0;
     }
 
@@ -1868,13 +1925,14 @@ pub unsafe extern "system" fn GetUserProfileDirectoryW(
     RtlFreeUnicodeString(core::ptr::addr_of_mut!(SidString));
 
     Error = RegOpenKeyExW(
-        0 as HKEY,
+        HKEY_LOCAL_MACHINE,
         core::ptr::addr_of_mut!(szKeyName) as *mut u16,
         0,
         KEY_QUERY_VALUE,
         core::ptr::addr_of_mut!(hKey),
     ) as i32;
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("Error: %lu\n", Error);
         SetLastError(Error as u32);
         return 0;
     }
@@ -1889,6 +1947,7 @@ pub unsafe extern "system" fn GetUserProfileDirectoryW(
         core::ptr::addr_of_mut!(dwLength),
     ) as i32;
     if (Error != ERROR_SUCCESS as i32) || (dwType != REG_SZ && dwType != REG_EXPAND_SZ) {
+        DPRINT1!("Error: %lu\n", Error);
         RegCloseKey(hKey);
         SetLastError(Error as u32);
         return 0;
@@ -1902,6 +1961,7 @@ pub unsafe extern "system" fn GetUserProfileDirectoryW(
         (core::mem::size_of::<[u16; 260]>() / core::mem::size_of::<u16>()) as u32,
     ) == 0
     {
+        DPRINT1!("Error: %lu\n", GetLastError());
         return 0;
     }
 
@@ -2130,6 +2190,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
     'cleanup: {
     ret = GetUserSidStringFromToken(hToken, &mut SidString);
     if ret == 0 {
+        DPRINT1!("GetUserSidStringFromToken() failed\n");
         loop {
             break 'cleanup;
         }
@@ -2138,6 +2199,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
 
     hProfileMutex = CreateProfileMutex(SidString.Buffer);
     if hProfileMutex.is_null() {
+        DPRINT1!("Failed to create the profile mutex\n");
         loop {
             break 'cleanup;
         }
@@ -2146,7 +2208,9 @@ pub unsafe extern "system" fn LoadUserProfileW(
     WaitForSingleObject(hProfileMutex, INFINITE);
 
     if CheckForLoadedProfile(hToken) != 0 {
+        DPRINT1!("Profile %S already loaded\n", SidString.Buffer);
     } else {
+        DPRINT1!("Loading profile %S\n", SidString.Buffer);
         let lpProfilePath = (*lpProfileInfo).lpProfilePath;
 
         if !lpProfilePath.is_null() {
@@ -2158,6 +2222,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
         } else {
             dwLength = (core::mem::size_of::<[u16; 260]>() / core::mem::size_of::<u16>()) as DWORD;
             if GetProfilesDirectoryW(szUserHivePath.as_mut_ptr(), &mut dwLength) == 0 {
+                DPRINT1!("GetProfilesDirectoryW() failed (Error %ld)\n", GetLastError());
                 loop {
                     break 'cleanup;
                 }
@@ -2184,6 +2249,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
             if GetTokenInformation(hToken, TokenUser, core::ptr::null_mut(), 0, &mut dwLength) != 0
                 || GetLastError() != ERROR_INSUFFICIENT_BUFFER
             {
+                DPRINT1!("GetTokenInformation() failed\n");
                 loop {
                     break 'cleanup;
                 }
@@ -2192,12 +2258,14 @@ pub unsafe extern "system" fn LoadUserProfileW(
             UserSid = HeapAlloc(GetProcessHeap(), 0, dwLength as usize);
             if UserSid.is_null() {
                 dwError = ERROR_NOT_ENOUGH_MEMORY;
+                DPRINT1!("HeapAlloc() failed\n");
                 loop {
                     break 'cleanup;
                 }
             }
 
             if GetTokenInformation(hToken, TokenUser, UserSid, dwLength, &mut dwLength) == 0 {
+                DPRINT1!("GetTokenInformation() failed\n");
                 loop {
                     break 'cleanup;
                 }
@@ -2208,6 +2276,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
                 (*lpProfileInfo).lpUserName,
             );
             if ret == 0 {
+                DPRINT1!("CreateUserProfileW() failed\n");
                 loop {
                     break 'cleanup;
                 }
@@ -2216,6 +2285,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
         }
 
         if AcquireRemoveRestorePrivilege(1) == 0 {
+            DPRINT1!("AcquireRemoveRestorePrivilege() failed (Error %ld)\n", GetLastError());
             loop {
                 break 'cleanup;
             }
@@ -2233,6 +2303,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
         }
 
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("RegLoadKeyW() failed (Error %ld)\n", dwError);
             loop {
                 break 'cleanup;
             }
@@ -2249,6 +2320,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
         &mut (*lpProfileInfo).hProfile as *mut HANDLE as *mut HKEY,
     )) as u32;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("RegOpenKeyExW() failed (Error %ld)\n", dwError);
         loop {
             break 'cleanup;
         }
@@ -2256,6 +2328,7 @@ pub unsafe extern "system" fn LoadUserProfileW(
 
     dwError = IncrementRefCount(SidString.Buffer, core::ptr::null_mut());
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("IncrementRefCount() failed (Error %ld)\n", dwError);
         loop {
             break 'cleanup;
         }
@@ -2308,17 +2381,20 @@ pub unsafe extern "system" fn UnloadUserProfile(mut hToken: HANDLE, mut hProfile
     let mut bRet: BOOL = 0;
 
     if hProfile.is_null() {
+        DPRINT1!("Invalid profile handle\n");
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
 
     if GetUserSidStringFromToken(hToken, &mut SidString) == 0 {
+        DPRINT1!("GetUserSidStringFromToken() failed\n");
         return 0;
     }
 
     'cleanup: {
     hProfileMutex = CreateProfileMutex(SidString.Buffer);
     if hProfileMutex.is_null() {
+        DPRINT1!("Failed to create the profile mutex\n");
         break 'cleanup;
     } else {
         WaitForSingleObject(hProfileMutex, INFINITE);
@@ -2327,12 +2403,14 @@ pub unsafe extern "system" fn UnloadUserProfile(mut hToken: HANDLE, mut hProfile
 
         dwError = DecrementRefCount(SidString.Buffer, &mut dwRefCount);
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("DecrementRefCount() failed (Error %lu)\n", dwError);
             SetLastError(dwError);
             break 'cleanup;
         }
 
         if dwRefCount == 0 {
             if AcquireRemoveRestorePrivilege(1) == 0 {
+                DPRINT1!("AcquireRemoveRestorePrivilege() failed (Error %lu)\n", GetLastError());
                 break 'cleanup;
             }
 
@@ -2353,6 +2431,7 @@ pub unsafe extern "system" fn UnloadUserProfile(mut hToken: HANDLE, mut hProfile
             AcquireRemoveRestorePrivilege(0);
 
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("RegUnLoadKeyW() failed (Error %lu)\n", dwError);
                 SetLastError(dwError);
                 break 'cleanup;
             }
@@ -2365,6 +2444,7 @@ pub unsafe extern "system" fn UnloadUserProfile(mut hToken: HANDLE, mut hProfile
                 &mut hProfilesKey,
             )) as u32;
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("RegOpenKeyExW() failed (Error %lu)\n", dwError);
                 SetLastError(dwError);
                 break 'cleanup;
             }
@@ -2377,6 +2457,7 @@ pub unsafe extern "system" fn UnloadUserProfile(mut hToken: HANDLE, mut hProfile
                 &mut hProfileKey,
             )) as u32;
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("RegOpenKeyExW() failed (Error %lu)\n", dwError);
                 SetLastError(dwError);
                 break 'cleanup;
             }
@@ -2391,12 +2472,14 @@ pub unsafe extern "system" fn UnloadUserProfile(mut hToken: HANDLE, mut hProfile
                 &mut dwLength,
             )) as u32;
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("RegQueryValueExW() failed (Error %lu)\n", dwError);
                 SetLastError(dwError);
                 break 'cleanup;
             }
 
             if dwState & 0x80 != 0 {
                 if DeleteProfileW(SidString.Buffer, core::ptr::null(), core::ptr::null()) == 0 {
+                    DPRINT1!("DeleteProfile(%S, NULL, NULL) failed (Error %lu)\n", SidString.Buffer, GetLastError());
                     break 'cleanup;
                 }
             }

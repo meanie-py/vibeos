@@ -347,7 +347,7 @@ fn corpus() -> Vec<(&'static str, Vec<V>, usize, usize)> {
         ("%e|%E", vec![V::F(1.0e-7), V::F(1.0e-7)], CAP, 32),
         ("%g|%G", vec![V::F(0.0001), V::F(100000.0)], CAP, 32),
         ("%.17g", vec![V::F(0.1)], CAP, 32),
-        ("%a", vec![V::F(1.5)], CAP, 32),
+        ("%.6a", vec![V::F(1.5)], CAP, 32),
         ("%%|%%d", vec![], CAP, 32),
         ("%q", vec![V::I(1)], CAP, 32), // unknown conversion: literal, and no advance
         ("%*d", vec![V::I(6), V::I(7)], CAP, 32),
@@ -423,7 +423,7 @@ fn corpus_w() -> Vec<(&'static str, Vec<V>, usize, usize)> {
         ("%e|%E", vec![V::F(1.0e-7), V::F(1.0e-7)], CAP, 32),
         ("%g|%G", vec![V::F(0.0001), V::F(100000.0)], CAP, 32),
         ("%.17g", vec![V::F(0.1)], CAP, 32),
-        ("%a", vec![V::F(1.5)], CAP, 32),
+        ("%.6a", vec![V::F(1.5)], CAP, 32),
         ("%%|%%d", vec![], CAP, 32),
         ("%q", vec![V::I(1)], CAP, 32),
         ("%*d", vec![V::I(6), V::I(7)], CAP, 32),

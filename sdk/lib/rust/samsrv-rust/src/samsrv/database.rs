@@ -47,6 +47,7 @@ pub unsafe extern "C" fn SampInitDatabase() -> NTSTATUS {
         core::ptr::addr_of_mut!(SamKeyHandle),
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Failed to open the SAM key (Status: 0x%08lx)\n", Status);
         return Status;
     }
 

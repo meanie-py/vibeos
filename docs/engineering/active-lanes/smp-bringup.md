@@ -1,18 +1,26 @@
 # smp-bringup lane
 
-> **Status 2026-12-20:** active. The PRCB race fixes (`780e28e1111`) and the `MmGetSegmentRmap`
-> fix (`3b3cd1a7a6c`) are on master; branch `prcb-pin` is merged and gone. The MM teardown
-> corruption is closed as "TLB or iomgr race, unattributed" (2026-12-20, user decision).
+> **Status 2026-12-22:** the lane's done-criterion is met: the amd64/arm64 `--smp 4` and
+> amd64-bios `--smp 2` soaks ran clean on 2026-12-20 (numbers below, "SMP soak: DONE"). The
+> `MmMdl` hang work that followed has landed.
 >
 > **Owner:** lane `smp-bringup`.
 >
-> **Next:** the SMP soak. `prcb-next` landed
-> (`pinned_prcb()` `08bce9d56c7`, the lint and the converted sites `e815229d1ee`).
->
-> **Done when:** the amd64/arm64 `--smp 4` and amd64-bios `--smp
-> 2` soaks have run with their top clusters fixed.
+> **Next:** the open items under RESUME HERE.
 
-## RESUME HERE (2026-12-20)
+## RESUME HERE (2026-12-22)
+
+- **`MmMdl` hangs: three causes fixed, landed in batch 506** (`ff273d029f3`). Page-out blocked on
+  a lock whose holder was waiting for the balancer; a balancer pass woke only one waiter; the
+  balancer waited for its own pass. On master since: i386 166 of 166 runs, amd64 132 of 132. The
+  hang in batch 495's gate (`20261222-015102-eGRxff`) left no stack, so its cause is unknown.
+- **Landed with it:** i386 page-table counts no longer leak, the smoke and conformance verdicts
+  count a failed ASSERT in any Rust crate, and arm64 reports PAGE_GUARD.
+- **Landed in 501:** arm64 drops the loader's stale low mappings when a view reuses the range.
+- **Open:** the loader's VA==PA map of arm64's low 1 GB (roadmap), and two FSCTL gaps nobody
+  has started: cdfs `FSCTL_INVALIDATE_VOLUMES` and npfs `FSCTL_PIPE_QUERY_CLIENT_PROCESS`.
+
+## Earlier RESUME HERE (2026-12-20)
 
 - **MM-teardown corruption: no longer chased.** 0 of 12 in each of three farms, the last on
   2026-12-20 with the TLB and iomgr race fixes; recorded as "TLB or iomgr race,
@@ -25,8 +33,6 @@
   (on master). On top of it, landed with `prcb-next`: the iomgr counter race, the i386 APIC IRQL, `pinned_prcb()` at
   every site the audit found safe, and the `scan_prcb_unpinned` lint. arm64's shapes are latent
   (roadmap, "Prerequisites for arm64 kernel preemption").
-- **Still owed:** the SMP soak (amd64/arm64 `--smp 4`) and the amd64-bios `--smp 2`
-  re-judgement (recipe below, PARKED 2026-12-14).
 
 ## Earlier RESUME HERE (2026-12-14)
 
@@ -95,3 +101,11 @@
   - A usbstor request-latency probe is parked, unvalidated: it never fired, and its slot table can leak. It is in stash "usb-starve: usbstor iolat probe (unvalidated, parked)" and `~/vibeos-rust-staging/usb-starve-20261210/`.
   - Copy `~/vibeos-rust-staging/flipped-drift-mmio-triage.md` into `flipped-drift-queue.md` (that file is on master now; still owed).
 - **Moved off this lane:** the DX follow-ons (d2d1/dwrite translation, modrun grades, replay-unsafe dwrite edits) are upstream-sync's; `port integrate` refuses d3dwine/ddraw until upstream-sync-dx lands.
+
+## arm64 clock drift: measure it on a Pi (owed, 2026-12-23)
+
+`arm64/clock.rs` used to arm each tick 10 ms after the last interrupt *ran*, so system time lost
+every interrupt's latency: 95 ticks a second under TCG, 100.0 since each tick is due one period
+after the last. The same code runs on the Pi 4 and Pi 5, where the loss should have been much
+smaller, but nobody has measured it before or after. When the bench is reachable: compare
+`KeQueryTickCount` with `KeQueryPerformanceCounter` over a minute (100 ticks a second are due).

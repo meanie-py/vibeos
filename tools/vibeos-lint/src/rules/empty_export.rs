@@ -29,10 +29,6 @@ fn scan(text: &str) -> Vec<(usize, String)> {
     let mut out = vec![];
     for m in DEF.captures_iter(&code) {
         let (name, body) = (m.get(1).unwrap(), m.get(2).unwrap());
-        // The unwinder's hook, which panic=abort crates define empty and never call.
-        if name.as_str() == "rust_eh_personality" {
-            continue;
-        }
         let row = code[..name.start()].matches('\n').count();
         let end = code[..body.end()].matches('\n').count();
         let above = lines[..row]
@@ -114,7 +110,7 @@ mod tests {
             "#[no_mangle]\nfn MmSize() -> u32 { 0 }",
             "#[no_mangle]\nfn MmFree(e: P) { let _ = free(e); }",
             "#[no_mangle]\nfn MmFree() { let _status = free(table, null_mut()); }",
-            "#[no_mangle]\nfn rust_eh_personality() {}",
+            "#[no_mangle]\nfn rust_eh_personality() -> i32 { 1 }",
             "extern \"C\" { fn MmFree(); }",
             // The attribute belongs to the function above.
             "#[no_mangle]\nfn a() { b() }\nfn b() {}",

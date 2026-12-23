@@ -22,7 +22,7 @@ fixed, unmangled names because `core`/`alloc` call them by name:
 | Symbol | What it is |
 |---|---|
 | `__rustc::rust_begin_unwind` | the `#[panic_handler]`. A `no_std` graph must define exactly one. Ours all forward to `panic_common`: format the message, DbgPrint, backtrace, then `KeBugCheckEx` / `NtTerminateProcess`. |
-| `rust_eh_personality` | the unwinder hook. Empty stubs here: everything is `panic=abort`. |
+| `rust_eh_personality` | the exception handler `core` names for some of its functions. The NT dispatcher calls it, so it must return ExceptionContinueSearch; defined once, in `eh-personality`. |
 | `__rust_alloc`, `__rust_dealloc`, `__rust_alloc_error_handler`, … | shims rustc generates so `alloc` reaches the `#[global_allocator]`. |
 | `vibeos_unwind_resume_fallback` | panic-common's `_Unwind_Resume` fallback (an lld `-alternatename`, see panic-common). |
 

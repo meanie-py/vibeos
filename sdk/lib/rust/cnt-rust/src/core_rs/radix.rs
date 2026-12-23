@@ -204,6 +204,8 @@ pub fn format_radix(mut mag: u64, radix: u32, negative: bool) -> Formatted {
 pub struct WcstoulRes {
     pub value: u32,
     pub end: usize,
+    /// Saturated: ERANGE where there is an errno.
+    pub overflowed: bool,
 }
 
 #[inline]
@@ -220,7 +222,7 @@ fn isw_space(c: u16) -> bool {
 /// (sticky `any=-1`); a leading `-` parses then the unsigned result is
 /// negated at the end (`0u32.wrapping_sub(acc)` — so `-1`→`0xFFFFFFFF`,
 /// and a negated overflow yields `0u32.wrapping_sub(0xFFFFFFFF)==1`,
-/// NOT `ULONG_MAX`); base 0 ⇒ `0x`→16, else `0`→8 else 10. `base` is
+/// NOT `ULONG_MAX`: Windows' answer, where wcstoul.c lost the sign); base 0 ⇒ `0x`→16, else `0`→8 else 10. `base` is
 /// assumed non-negative (a negative base's `(unsigned long)base` cast
 /// is host/target-divergent and never fuzzed).
 #[inline]
@@ -296,15 +298,12 @@ pub fn parse_ulong_wide(s: &[u16], base: i32) -> WcstoulRes {
         cur = at(i);
         i += 1;
     }
-    let value = if any < 0 {
-        u32::MAX
-    } else if neg {
-        0u32.wrapping_sub(acc)
-    } else {
-        acc
-    };
+    if any < 0 {
+        acc = u32::MAX;
+    }
     WcstoulRes {
-        value,
+        value: if neg { 0u32.wrapping_sub(acc) } else { acc },
+        overflowed: any < 0,
         end: if any != 0 { i - 1 } else { 0 },
     }
 }
@@ -379,6 +378,8 @@ fn bsd_prologue<C: Cu>(s: &[C], mut base: i32) -> (i32, bool, usize, u32) {
 pub struct LongRes {
     pub value: i32,
     pub end: usize,
+    /// Saturated: ERANGE where there is an errno.
+    pub overflowed: bool,
 }
 
 /// `strtol`/`wcstol` core, faithful to ReactOS `strtol.c`/`wcstol.c`
@@ -437,6 +438,7 @@ pub fn parse_long_bsd<C: Cu>(s: &[C], base: i32) -> LongRes {
     };
     LongRes {
         value,
+        overflowed: any < 0,
         end: if any != 0 { i - 1 } else { 0 },
     }
 }
@@ -501,13 +503,8 @@ pub fn parse_u64_bsd<C: Cu>(s: &[C], base: i32) -> U64Res {
 // =====================================================================
 // Wave G2 — wide-atoi parse family (wtoi64.c / wtol.c / atoi.c _UNICODE)
 //
-// Distinct from the BSD `parse_long_bsd`/`parse_u64_bsd` (cutoff/cutlim,
-// `any?s-1:nptr` endptr) and from the narrow `parse_i64_clamped`
-// (`got_digit ? nptr : p` endptr). The wide MSVCRT-lineage parsers use
-// the per-digit `MAX/base` clamp AND a different endptr contract:
-// `*endptr = nptr` **always** (final position incl. ws/sign/`0x` even
-// with zero digits), unlike narrow `_strtoi64`. Generic over `Cu` so
-// the same logic serves any future narrow twin; today only u16 callers.
+// Distinct from the BSD `parse_long_bsd`/`parse_u64_bsd` (cutoff/cutlim): the wide
+// MSVCRT-lineage parsers use the per-digit `MAX/base` clamp. Generic over `Cu`.
 // ASCII-domain only (`iswctype`/`towlower` for the ASCII range are
 // standard; non-ASCII wide chars never fuzzed — documented limit, same
 // as `parse_ulong_wide`).
@@ -648,30 +645,33 @@ fn wide_parse_prologue<C: Cu>(s: &[C], mut base: i32) -> Option<(i32, bool, usiz
 /// Result of [`parse_i64_clamped_w`]/[`parse_u64_clamped_w`].
 /// `base_ok==false` ⇒ invalid `base`: the C returns 0 and does NOT
 /// write `*endptr`. Otherwise `*endptr = nptr + end` where `end` is the
-/// **final** parse position (after ws/sign/`0x`/digits) — written even
-/// when zero digits were consumed (the wide endptr contract, distinct
-/// from narrow `_strtoi64`'s `got_digit ? nptr : p`). NULL `nptr` is
+/// position after the last digit, or 0 when there was none, as Windows and
+/// the narrow `_strtoi64` have it (wtoi64.c instead wrote the final position,
+/// past whitespace, sign and `0x`, even without a digit). NULL `nptr` is
 /// handled by the shim (return 0, no endptr write) — not here.
 pub struct WideClamped<T> {
     pub value: T,
     pub end: usize,
     pub base_ok: bool,
+    /// Saturated: ERANGE where there is an errno.
+    pub overflowed: bool,
 }
 
 /// `_wcstoi64_l`/`_wcstoi64` core (wtoi64.c) — signed i64, per-digit
 /// clamp to `_I64_MAX`/`_I64_MIN` (NOT wrap), keeps consuming after
-/// clamp. Digit via `towlower` then per-base cutoff. Endptr = final
-/// index always (see [`WideClamped`]).
+/// clamp. Digit via `towlower` then per-base cutoff. `_atoi64` and `_wtoi64`
+/// are this in base 10, on Windows (atoi64.c and wtoi64.c let them wrap).
 #[inline]
 pub fn parse_i64_clamped_w<C: Cu>(s: &[C], base: i32) -> WideClamped<i64> {
     let (base, negative, mut i) = match wide_parse_prologue(s, base) {
         Some(t) => t,
         None => {
-            return WideClamped { value: 0, end: 0, base_ok: false };
+            return WideClamped { value: 0, end: 0, base_ok: false, overflowed: false };
         }
     };
     let b64 = base as i64;
     let mut ret: i64 = 0;
+    let (mut digits, mut overflowed) = (false, false);
     while i < s.len() {
         let cur = lc_u32(s[i].u());
         let v: i64 = if (b'0' as u32..=b'9' as u32).contains(&cur) {
@@ -687,33 +687,37 @@ pub fn parse_i64_clamped_w<C: Cu>(s: &[C], base: i32) -> WideClamped<i64> {
         };
         let v = if negative { -v } else { v };
         i += 1;
+        digits = true;
         if !negative && (ret > i64::MAX / b64 || ret * b64 > i64::MAX - v) {
             ret = i64::MAX;
+            overflowed = true;
         } else if negative && (ret < i64::MIN / b64 || ret * b64 < i64::MIN - v) {
             ret = i64::MIN;
+            overflowed = true;
         } else {
             ret = ret * b64 + v;
         }
     }
-    WideClamped { value: ret, end: i, base_ok: true }
+    WideClamped { value: ret, end: if digits { i } else { 0 }, base_ok: true, overflowed }
 }
 
 /// `_wcstoui64_l`/`_wcstoui64` core (wtoi64.c) — unsigned u64, clamp to
 /// `_UI64_MAX`, then `negative ? -(__int64)ret : ret` reinterpreted
 /// unsigned (== `0u64.wrapping_sub(ret)`). Keeps consuming after clamp.
-/// Endptr = final index always. The `||` short-circuit guarantees
+/// The `||` short-circuit guarantees
 /// `ret*base` cannot overflow u64 (only reached when `ret<=UMAX/base`).
 #[inline]
 pub fn parse_u64_clamped_w<C: Cu>(s: &[C], base: i32) -> WideClamped<u64> {
     let (base, negative, mut i) = match wide_parse_prologue(s, base) {
         Some(t) => t,
         None => {
-            return WideClamped { value: 0, end: 0, base_ok: false };
+            return WideClamped { value: 0, end: 0, base_ok: false, overflowed: false };
         }
     };
     let bm = base as u64;
     let umax = u64::MAX;
     let mut ret: u64 = 0;
+    let (mut digits, mut overflowed) = (false, false);
     while i < s.len() {
         let cur = lc_u32(s[i].u());
         let v: u64 = if (b'0' as u32..=b'9' as u32).contains(&cur) {
@@ -728,8 +732,10 @@ pub fn parse_u64_clamped_w<C: Cu>(s: &[C], base: i32) -> WideClamped<u64> {
             (cur - b'a' as u32) as u64 + 10
         };
         i += 1;
+        digits = true;
         if ret > umax / bm || ret * bm > umax - v {
             ret = umax;
+            overflowed = true;
         } else {
             ret = ret * bm + v;
         }
@@ -739,5 +745,5 @@ pub fn parse_u64_clamped_w<C: Cu>(s: &[C], base: i32) -> WideClamped<u64> {
     } else {
         ret
     };
-    WideClamped { value, end: i, base_ok: true }
+    WideClamped { value, end: if digits { i } else { 0 }, base_ok: true, overflowed }
 }

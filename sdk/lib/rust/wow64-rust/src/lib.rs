@@ -34,6 +34,7 @@ pub mod wow64 {
     pub mod wow64_automarshal;
     pub mod wow64_cb_automarshal;
     pub mod wow64_callback;
+    pub mod next_hook;
     pub mod wow64_hookcb;
     pub mod wow64_pfnmap;
     pub mod wow64_thunks;
@@ -52,7 +53,3 @@ pub mod wow64 {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

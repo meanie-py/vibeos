@@ -47,7 +47,7 @@ static LOCK: LazyLock<Regex> = LazyLock::new(|| {
 /// A shared hold keeps writers out but lets another inserter in beside this one: samsrv filled its
 /// display cache that way.
 static SHARED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Shared|_shared$").unwrap());
-/// User mode's guards over a closure, the last argument: `ntdll_sys::seh::with_critsec` and
+/// User mode's guards over a closure, the last argument: `seh_lock::with_critsec` and
 /// `with_resource_exclusive`, and the wrappers the RPC servers build on them.
 static CLOSURE_GUARD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^with_(?:critsec|\w+_exclusive|\w+_lock)$").unwrap());
@@ -443,7 +443,7 @@ mod tests {
     fn the_rpc_servers_guards_cover_their_closure_only_when_exclusive() {
         let src = "static mut Q: LIST_ENTRY = zeroed();
             unsafe fn helper() { RemoveHeadList(&raw mut Q); }
-            unsafe fn a() { ntdll_sys::seh::with_critsec(cs, || InsertTailList(&raw mut Q, e)); }
+            unsafe fn a() { seh_lock::with_critsec(cs, || InsertTailList(&raw mut Q, e)); }
             unsafe fn b() { with_sam_exclusive(|| { helper(); }) }";
         assert!(scan(src).is_empty());
         // samsrv's display cache: two shared holders filled the list at once.

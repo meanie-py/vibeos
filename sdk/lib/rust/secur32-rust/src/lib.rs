@@ -91,9 +91,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}
-
 // ---- translated body modules (one per .c; declared as each file flips) ----
 // The assembler namespaces by C parent dir: files directly under dll/win32/
 // secur32/ land in src/secur32/, the wine SSPs in src/wine/.

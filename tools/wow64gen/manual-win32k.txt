@@ -110,6 +110,8 @@ NtGdiCreateDIBSection
 #                                 loops/MSGF_* hooks, user32's internal pump).
 NtUserTranslateAccelerator
 NtUserCallMsgFilter
+# lParam is whichever struct the hook's type says (MSG, CBT_CREATEWND, MSLLHOOKSTRUCT...).
+NtUserCallNextHookEx
 NtUserRealInternalGetMessage
 NtUserResolveDesktop
 NtUserOpenDesktop

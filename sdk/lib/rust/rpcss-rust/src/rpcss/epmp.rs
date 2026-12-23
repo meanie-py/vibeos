@@ -164,7 +164,7 @@ pub unsafe extern "C" fn ept_insert(
 
     *status = RPC_S_OK as error_status_t;
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csEpm), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csEpm), || {
 
         i = 0 as unsigned32;
         while i < num_ents {
@@ -234,7 +234,7 @@ pub unsafe extern "C" fn ept_delete(
 
     WINE_TRACE!("(%p, %lu, %p, %p)\n", h, num_ents, entries, status);
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csEpm), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csEpm), || {
 
         i = 0;
         while i < num_ents {
@@ -348,7 +348,7 @@ pub unsafe extern "C" fn ept_map(
         return;
     }
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csEpm), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csEpm), || {
 
         // LIST_FOR_EACH_ENTRY(entry, &registered_ept_entry_list, struct registered_ept_entry, entry)
         entry = (registered_ept_entry_list.next as *mut core::ffi::c_char).offset(

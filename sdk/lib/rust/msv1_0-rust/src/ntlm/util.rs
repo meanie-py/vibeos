@@ -12,6 +12,7 @@ pub unsafe extern "C" fn NtlmAllocate(
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
 
     if Size == 0 {
+        ERR!("Allocating 0 bytes!\n");
         return core::ptr::null_mut();
     }
 
@@ -19,12 +20,18 @@ pub unsafe extern "C" fn NtlmAllocate(
 
     match NtlmMode {
         NtlmLsaMode => {
+            // The shared heap comes from the table LsaApInitializePackage was given. LsaFunctions
+            // would arrive through SpInitialize, which lsasrv doesn't call.
             if UsePrivateLsaHeap {
+                if LsaFunctions.is_null() {
+                    ERR!("No private heap: SpInitialize was not called\n");
+                    return core::ptr::null_mut();
+                }
                 // AllocatePrivateHeap takes SIZE_T, AllocateLsaHeap below takes ULONG
                 // (ntsecpkg.h:282 vs :246) — the C's implicit conversions differ per arm.
                 buffer = ((*LsaFunctions).AllocatePrivateHeap.unwrap_unchecked())(Size as SIZE_T);
             } else {
-                buffer = ((*LsaFunctions).AllocateLsaHeap.unwrap_unchecked())(Size as ULONG);
+                buffer = (DispatchTable.AllocateLsaHeap.unwrap_unchecked())(Size as ULONG);
             }
 
             if !buffer.is_null() {
@@ -34,7 +41,14 @@ pub unsafe extern "C" fn NtlmAllocate(
         NtlmUserMode => {
             buffer = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, Size as SIZE_T);
         }
-        _ => {}
+        _ => {
+            ERR!("NtlmState unknown!\n");
+        }
+    }
+
+    // Unlike the C, check the allocation before tagging it.
+    if buffer.is_null() {
+        return core::ptr::null_mut();
     }
 
     memcpy(buffer, (NTLM_ALLOC_TAG).cast(), NTLM_ALLOC_TAG_SIZE);
@@ -53,19 +67,22 @@ pub unsafe extern "C" fn NtlmFree(
         *(Buffer as *mut i8) = b'D' as i8;
 
         match NtlmMode {
-            _NTLM_MODE_NtlmLsaMode => {
+            NtlmLsaMode => {
                 if FromPrivateLsaHeap {
                     ((*LsaFunctions).FreePrivateHeap.unwrap_unchecked())(Buffer as PVOID);
                 } else {
-                    ((*LsaFunctions).FreeLsaHeap.unwrap_unchecked())(Buffer as PVOID);
+                    (DispatchTable.FreeLsaHeap.unwrap_unchecked())(Buffer as PVOID);
                 }
             }
-            _NTLM_MODE_NtlmUserMode => {
+            NtlmUserMode => {
                 HeapFree(GetProcessHeap(), HEAP_ZERO_MEMORY, Buffer as PVOID);
             }
             _ => {
+                ERR!("NtlmState unknown!\n");
             }
         }
+    } else {
+        ERR!("Trying to free NULL!\n");
     }
 }
 #[no_mangle]
@@ -112,10 +129,12 @@ unsafe extern "C" fn NtlmStructWriteStrW(
     }
 
     if (*AbsoluteOffsetPtr as PBYTE) < (DataStart as PBYTE) {
+        ERR!("Invalid offset\n");
         return false;
     }
 
     if (*AbsoluteOffsetPtr as PBYTE).add(SrcDataMaxLen as usize) > (DataStart as PBYTE).add(DataSize as usize) {
+        ERR!("Out of bounds!\n");
         return false;
     }
 
@@ -232,10 +251,14 @@ pub unsafe extern "C" fn NtlmCopyToClientBuffer(
 
     if ClientRequest as HANDLE == INVALID_HANDLE_VALUE {
         if (*Buffer).ClientBaseAddress != (*Buffer).LocalBuffer {
+            ERR!(
+                "Buffer->ClientBaseAddress != Buffer->LocalBuffer (something must be wrong!)\n"
+            );
             return STATUS_INTERNAL_ERROR;
         }
     } else {
         if (*Buffer).ClientBaseAddress.is_null() || (*Buffer).LocalBuffer.is_null() {
+            ERR!("Invalid Buffer - not allocated!\n");
             return STATUS_NO_MEMORY;
         }
         Status = (DispatchTable.CopyToClientBuffer.unwrap_unchecked())(
@@ -259,6 +282,9 @@ pub unsafe extern "C" fn NtlmFreeClientBuffer(
 
     if ClientRequest as HANDLE == INVALID_HANDLE_VALUE {
         if (*Buffer).ClientBaseAddress != (*Buffer).LocalBuffer {
+            ERR!(
+                "Buffer->ClientBaseAddress != Buffer->LocalBuffer (something must be wrong!)\n"
+            );
             return;
         }
         (*Buffer).LocalBuffer = core::ptr::null_mut();

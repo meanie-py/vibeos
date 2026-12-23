@@ -299,11 +299,11 @@ pub unsafe extern "system" fn SchedServiceMain(argc: DWORD, argv: *mut LPTSTR) {
         if dwWait == WAIT_OBJECT_0 {
             break;
         } else if dwWait == WAIT_OBJECT_0 + 1 {
-            ntdll_sys::seh::with_resource_shared(&raw mut JobListLock, || {
+            seh_lock::with_resource_shared(&raw mut JobListLock, || {
                 GetNextJobTimeout(Events[2]);
             });
         } else if dwWait == WAIT_OBJECT_0 + 2 {
-            ntdll_sys::seh::with_resource_exclusive(&raw mut JobListLock, || {
+            seh_lock::with_resource_exclusive(&raw mut JobListLock, || {
                 RunCurrentJobs();
                 GetNextJobTimeout(Events[2]);
             });

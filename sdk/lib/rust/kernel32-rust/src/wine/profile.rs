@@ -427,7 +427,7 @@ unsafe fn PROFILE_Free(mut section: *mut PROFILESECTION) {
         section = next_section;
     }
 }
-unsafe fn PROFILE_isspaceW(mut c: WCHAR) -> BOOL {
+fn PROFILE_isspaceW(mut c: WCHAR) -> BOOL {
     return (isspaceW(c) || c == 0x1a) as BOOL;
 }
 unsafe fn PROFILE_DetectTextEncoding(

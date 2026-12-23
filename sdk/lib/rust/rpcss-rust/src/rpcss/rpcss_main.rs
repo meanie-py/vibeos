@@ -105,7 +105,7 @@ pub unsafe extern "C" fn irpcss_server_register(
         InterlockedIncrement(&raw mut next_cookie) as ::core::ffi::c_uint;
     *cookie = (*entry).cookie;
 
-    ntdll_sys::seh::with_critsec(&raw mut registered_classes_cs, || {
+    seh_lock::with_critsec(&raw mut registered_classes_cs, || {
         list_add_tail(&raw mut registered_classes, &raw mut (*entry).entry);
     });
 
@@ -121,7 +121,7 @@ unsafe extern "C" fn scm_revoke_class(_class: *mut registered_class) {
 pub unsafe extern "C" fn irpcss_server_revoke(h: handle_t, cookie: u32) -> HRESULT {
     let mut cur: *mut registered_class = core::ptr::null_mut();
 
-    ntdll_sys::seh::with_critsec(&raw mut registered_classes_cs, || {
+    seh_lock::with_critsec(&raw mut registered_classes_cs, || {
 
         cur = ((registered_classes.next as *mut u8)
             .sub(core::mem::offset_of!(registered_class, entry)))
@@ -148,7 +148,7 @@ pub unsafe extern "C" fn irpcss_get_class_object(
 ) -> HRESULT {
     let mut cur: *mut registered_class = ::core::ptr::null_mut::<registered_class>();
     *object = ::core::ptr::null_mut::<MInterfacePointer>();
-    ntdll_sys::seh::with_critsec(&raw mut registered_classes_cs, || {
+    seh_lock::with_critsec(&raw mut registered_classes_cs, || {
         cur = (registered_classes.next as *mut ::core::ffi::c_char).offset(
             -(core::mem::offset_of!(registered_class, entry) as ::core::ffi::c_ulonglong
                 as isize),

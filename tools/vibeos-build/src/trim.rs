@@ -808,7 +808,7 @@ fn retired_layouts(worktree: &Path, now: f64, idle: f64) -> Result<Vec<PathBuf>>
 }
 
 /// Whether the shard records a toolchain pin that is not the tree's: reactos-link names a
-/// shard by `<target>|<pin file's bytes>|<flags>` (`.body-storage.config-v1`), so no build of
+/// shard by `<target>|<compiler>|<flags>` (`.body-storage.config-v1`), so no build of
 /// this tree can ask for it again. An edit of rust-toolchain.toml that kept the compiler left
 /// a second full generation (3 to 6 GiB) in every lane for three days (2026-12-20). What the
 /// builds link cannot say which shards are in use: a cell-cache hit links none.
@@ -821,7 +821,21 @@ fn other_pin(shard: &Path, pins: &[String]) -> bool {
         return false;
     };
     // As a build writes it, or this is a layout we do not know.
-    pin.starts_with('[') && pin.ends_with(']') && !pins.iter().any(|p| p == pin)
+    let known = |open, close| pin.starts_with(open) && pin.ends_with(close);
+    (known('[', ']') || known('"', '"')) && !pins.iter().any(|p| p == pin)
+}
+/// The two pins as this tree's own reactos-link records them: the compiler's name, or in a
+/// tree from before that the file's bytes. Told by its source, since `prune` also trims other
+/// worktrees: judged by this tool's form, every shard an older lane uses would go.
+fn tree_pins(worktree: &Path) -> Option<Vec<String>> {
+    let read = |f: &str| fs::read_to_string(worktree.join(f)).ok();
+    let (stable, nightly) = (read("rust-toolchain.toml")?, read(".rust-nightly")?);
+    let storage = read("sdk/lib/rust/reactos-link/src/body_storage.rs")?;
+    if !storage.contains("pub fn compiler(pin: &str)") {
+        return Some([stable, nightly].map(|t| format!("{:?}", t.as_bytes())).into());
+    }
+    let channel = crate::toolchain_pin::parse_channel(&stable)?;
+    Some([channel, nightly.trim()].map(|name| format!("{name:?}")).into())
 }
 /// Nothing left but lock files: what `apply` leaves of a shard.
 fn only_locks(dir: &Path) -> bool {
@@ -837,10 +851,7 @@ fn only_locks(dir: &Path) -> bool {
 fn idle_body_shards(worktree: &Path, target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
     let mut dead = Vec::new();
     // Both, or no shard is judged by its pin.
-    let pins: Option<Vec<String>> = ["rust-toolchain.toml", ".rust-nightly"]
-        .iter()
-        .map(|f| fs::read(worktree.join(f)).ok().map(|b| format!("{b:?}")))
-        .collect();
+    let pins = tree_pins(worktree);
     if !target_root.is_dir() {
         return Ok(dead);
     }
@@ -1732,6 +1743,9 @@ mod tests {
         let wt = tmp.path();
         fs::write(wt.join("rust-toolchain.toml"), "# new\nchannel = \"1.92.0\"\n").unwrap();
         fs::write(wt.join(".rust-nightly"), "nightly-x\n").unwrap();
+        let storage = wt.join("sdk/lib/rust/reactos-link/src/body_storage.rs");
+        fs::create_dir_all(storage.parent().unwrap()).unwrap();
+        fs::write(&storage, "// keyed on the bytes").unwrap();
         let shard = |n: u32, pin: &str| {
             let s = wt.join(format!(
                 "sdk/lib/rust/target/body-storage-v1-amd64-{n:016x}-0-rustlib"
@@ -1774,6 +1788,51 @@ mod tests {
         assert!(going(4000.0).0.is_empty());
         let after = going(BODY_SHARD_IDLE_SECONDS + 60.0).0;
         assert_eq!(after, [stable, nightly, old, unknown], "the three-day rule is as it was");
+    }
+
+    /// The form is the tree's own, whichever tool trims it.
+    #[test]
+    fn a_tree_that_names_shards_by_compiler_drops_the_older_names_and_only_those() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for f in [
+            "rust-toolchain.toml",
+            ".rust-nightly",
+            "sdk/lib/rust/reactos-link/src/body_storage.rs",
+        ] {
+            fs::create_dir_all(wt.join(f).parent().unwrap()).unwrap();
+            fs::copy(root.join(f), wt.join(f)).unwrap();
+        }
+        let bytes = fs::read(wt.join("rust-toolchain.toml")).unwrap();
+        let nightly = fs::read_to_string(wt.join(".rust-nightly")).unwrap();
+        let names = [
+            format!("{:?}", crate::toolchain_pin::channel()),
+            format!("{:?}", nightly.trim()),
+            format!("{:?}", "1.0.0"),
+            format!("{bytes:?}"),
+        ];
+        let shards: Vec<PathBuf> = names
+            .iter()
+            .enumerate()
+            .map(|(n, pin)| {
+                let name = format!("body-storage-v1-i386-{n:016x}-0-rustlib");
+                let s = wt.join("sdk/lib/rust/target").join(name);
+                fs::create_dir_all(&s).unwrap();
+                fs::write(s.join("libx.rlib"), "x").unwrap();
+                fs::write(s.join(BODY_LOCK), "").unwrap();
+                fs::write(s.join(BODY_CONFIG), format!("[1]|{pin}|[]")).unwrap();
+                s
+            })
+            .collect();
+        let going = || -> Vec<PathBuf> {
+            let plan = plan_worktree(wt, now() + 4000.0, 24.0).unwrap();
+            plan.paths.into_iter().map(|(p, _)| p).collect()
+        };
+        assert_eq!(going(), shards[2..], "another compiler's, and the older name of this one");
+        // A lane that has not merged the naming still uses the bytes.
+        fs::write(wt.join("sdk/lib/rust/reactos-link/src/body_storage.rs"), "").unwrap();
+        assert_eq!(going(), shards[..3]);
     }
 
     #[test]

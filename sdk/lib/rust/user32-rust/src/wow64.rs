@@ -231,6 +231,23 @@ pub struct UserHandleTable64 {
     pub allocated_handles: i32,
 }
 
+/// `HOOK` up to `Ansi`; `CallNextHookEx` walks the chain client-side.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Hook64 {
+    pub head: ThrDeskHead64,
+    pub phkNext: u64,
+    pub HookId: i32,
+    pub offPfn: u64,
+    pub flags: u32,
+    pub ihmod: i64,
+    pub ptiHooked: u64,
+    pub rpdesk: u64,
+    pub Chain: ListEntry64,
+    pub Proc: u64,
+    pub Ansi: u8,
+}
+
 /// `CALLPROCDATA` — what a CPD handle (`0xFFFFxxxx` from `GetWindowLongPtr` on a
 /// window of the other charset) resolves to. `CallWindowProcA/W` read
 /// `pfnClientPrevious` out of it and CALL it, so misreading the 64-bit layout here
@@ -474,6 +491,10 @@ mod layout_guard {
     const _: () = assert!(offset_of!(DesktopInfo64, spwnd) == offset_of!(DESKTOPINFO, spwnd));
     const _: () = assert!(offset_of!(DesktopInfo64, fsHooks) == offset_of!(DESKTOPINFO, fsHooks));
     const _: () = assert!(offset_of!(DesktopInfo64, hShellWindow) == offset_of!(DESKTOPINFO, hShellWindow));
+
+    const _: () = assert!(offset_of!(Hook64, phkNext) == offset_of!(HOOK, phkNext));
+    const _: () = assert!(offset_of!(Hook64, HookId) == offset_of!(HOOK, HookId));
+    const _: () = assert!(offset_of!(Hook64, Ansi) == offset_of!(HOOK, Ansi));
 
     const _: () = assert!(size_of::<CallProcData64>() == size_of::<CALLPROCDATA>());
     const _: () = assert!(offset_of!(CallProcData64, spcpdNext) == offset_of!(CALLPROCDATA, spcpdNext));
@@ -1162,6 +1183,32 @@ pub unsafe fn desktop_info_spwnd(pdi: PDESKTOPINFO) -> PWND {
         return (*(pdi as *const DesktopInfo64)).spwnd as usize as PWND;
     }
     (*pdi).spwnd
+}
+
+/// The fields of a `HOOK` that `CallNextHookEx` reads.
+pub struct HookView {
+    /// Kernel address of the next hook in the chain.
+    pub phkNext: PVOID,
+    pub HookId: i32,
+    pub Ansi: BOOL,
+}
+
+/// Reads the hook at kernel address `kernel_hook`, WoW64-aware. `None` when it is null or
+/// not mapped here.
+pub unsafe fn read_hook(kernel_hook: PVOID) -> Option<HookView> {
+    if kernel_hook.is_null() {
+        return None;
+    }
+    let p = desktop_ptr_to_user(kernel_hook);
+    if p.is_null() {
+        return None;
+    }
+    if IsWow64() {
+        let h = &*(p as *const Hook64);
+        return Some(HookView { phkNext: h.phkNext as usize as PVOID, HookId: h.HookId, Ansi: h.Ansi as BOOL });
+    }
+    let h = p as *const HOOK;
+    Some(HookView { phkNext: (*h).phkNext as PVOID, HookId: (*h).HookId, Ansi: (*h).Ansi as BOOL })
 }
 
 /// `DESKTOPINFO::fsHooks`, WoW64-aware.

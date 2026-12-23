@@ -18,6 +18,7 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+eh-personality = { path = "../eh-personality" }
 panic-common = { path = "../panic-common", features = ["user"], optional = true }
 
 [features]

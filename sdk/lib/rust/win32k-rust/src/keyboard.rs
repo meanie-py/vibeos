@@ -1204,9 +1204,11 @@ unsafe fn IntTranslateKbdMessage_impl(lpMsg: LPMSG, flags: UINT) -> BOOL {
         );
         if !pDefKL.is_null() {
             (*(*pti).pClientInfo).hKL = (*pDefKL).hkl;
+            crate::wow64::Wow64SyncClientInfo(pti);
             pKbdTbl = (*(*pDefKL).spkf).pKbdTbl;
         } else {
             (*(*pti).pClientInfo).hKL = core::ptr::null_mut();
+            crate::wow64::Wow64SyncClientInfo(pti);
             pKbdTbl = core::ptr::null_mut();
         }
     } else {

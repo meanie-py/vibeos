@@ -8,6 +8,8 @@ use crate::reg_reg::RegOpenKeyExW;
 use crate::reg_reg::RegQueryInfoKeyW;
 use crate::reg_reg::RegQueryValueExW;
 use crate::reg_reg::RegSetValueExW;
+use crate::wine_security::ConvertSidToStringSidW;
+use crate::wine_security::ConvertStringSecurityDescriptorToSecurityDescriptorW;
 use core::ffi::c_void;
 
 extern "system" {
@@ -793,17 +795,68 @@ unsafe fn mac_write_credential(credential: *const CREDENTIALW, preserve_blob: BO
 }
 
 unsafe fn open_cred_mgr_key(hkey: *mut HKEY, open_for_write: BOOL) -> DWORD {
-    (RegCreateKeyExW(
+    // The key is for SYSTEM and the caller, whatever the keys above it pass on.
+    let mut token: HANDLE = core::ptr::null_mut();
+    if OpenThreadToken(GetCurrentThread(), TOKEN_QUERY as _, 1, &mut token) == 0
+        && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY as _, &mut token) == 0
+    {
+        return GetLastError();
+    }
+    let mut user = [0u64; 16]; // a TOKEN_USER and the longest SID, 68 bytes
+    let mut len: DWORD = 0;
+    let ok = GetTokenInformation(
+        token,
+        TokenUser,
+        user.as_mut_ptr() as _,
+        core::mem::size_of_val(&user) as DWORD,
+        &mut len,
+    );
+    CloseHandle(token);
+    if ok == 0 {
+        return GetLastError();
+    }
+
+    let mut sid: LPWSTR = core::ptr::null_mut();
+    if ConvertSidToStringSidW((*(user.as_ptr() as *const TOKEN_USER)).User.Sid, &mut sid) == 0 {
+        return GetLastError();
+    }
+    let mut sddl = [0u16; 256];
+    for (to, from) in sddl.iter_mut().zip("D:P(A;CI;KA;;;SY)(A;CI;KA;;;".encode_utf16()) {
+        *to = from;
+    }
+    wcscat(sddl.as_mut_ptr(), sid);
+    wcscat(sddl.as_mut_ptr(), [b')' as u16, 0].as_ptr());
+    LocalFree(sid as _);
+
+    let mut sd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
+    if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        sddl.as_ptr(),
+        SDDL_REVISION_1,
+        &mut sd,
+        core::ptr::null_mut(),
+    ) == 0
+    {
+        return GetLastError();
+    }
+
+    let mut sa = SECURITY_ATTRIBUTES {
+        nLength: core::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd,
+        bInheritHandle: 0,
+    };
+    let ret = RegCreateKeyExW(
         HKEY_CURRENT_USER,
         wszCredentialManagerKey.as_ptr(),
         0,
         core::ptr::null_mut(),
         REG_OPTION_NON_VOLATILE,
         KEY_READ | (if open_for_write != 0 { KEY_WRITE } else { 0 }),
-        core::ptr::null_mut(),
+        &mut sa,
         hkey,
         core::ptr::null_mut(),
-    )) as u32
+    ) as u32;
+    LocalFree(sd as _);
+    ret
 }
 
 unsafe fn get_cred_mgr_encryption_key(mut hkeyMgr: HKEY, key_data: *mut u8) -> DWORD {

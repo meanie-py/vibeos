@@ -69,7 +69,9 @@ pub extern "C" fn acoshl(x: f64) -> f64 {
 #[inline(never)]
 pub extern "C" fn acoshf(x: f32) -> f32 {
     if x < 1.0 {
+        // `libm`'s has no case for a large negative argument and answers with a number.
         set_errno(EDOM);
+        return f32::NAN;
     }
     libm::acoshf(x)
 }
@@ -166,13 +168,23 @@ pub extern "C" fn erfcf(x: f32) -> f32 {
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn expm1(x: f64) -> f64 {
-    libm::expm1(x)
+    let r = libm::expm1(x);
+    if x.is_finite() && r.is_infinite() {
+        set_errno(ERANGE);
+    }
+    r
 }
 
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn expm1f(x: f32) -> f32 {
-    libm::expm1f(x)
+    let r = libm::expm1f(x);
+    // 32-bit Windows works in double and reports only that overflowing.
+    let over = if cfg!(target_arch = "x86") { libm::expm1(x as f64).is_infinite() } else { r.is_infinite() };
+    if x.is_finite() && over {
+        set_errno(ERANGE);
+    }
+    r
 }
 
 /// `log1p`: `x < -1` is a domain error, `x == -1` a pole (range) error.
@@ -287,13 +299,13 @@ pub extern "C" fn tgamma(x: f64) -> f64 {
 }
 
 /// `tgammaf` is Wine's `tgamma((double)x)`, so its errno is the double one, plus
-/// the overflow the narrowing adds (`x > 35.04`), which the double path cannot see.
+/// the overflow and underflow the narrowing adds, which the double path cannot see.
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn tgammaf(x: f32) -> f32 {
     let d = tgamma(x as f64);
     let r = d as f32;
-    if d.is_finite() && r.is_infinite() {
+    if d.is_finite() && r.is_infinite() || d != 0.0 && r == 0.0 {
         set_errno(ERANGE);
     }
     r
@@ -329,7 +341,7 @@ pub extern "C" fn ilogbf(x: f32) -> c_int {
     libm::ilogbf(x)
 }
 
-/// `logb`: the `_logb` value contract, with `logb(±0)` a pole error. As a C99
+/// `logb`: `_logb`, but `logb(-inf)` is `+inf` and `logb(±0)` a pole error. As a C99
 /// function it sets `errno` and does not reach `_matherr`.
 #[no_mangle]
 #[inline(never)]
@@ -338,6 +350,9 @@ pub extern "C" fn logb(x: f64) -> f64 {
         // Here, not through `_logb`, which reports its pole to `_matherr`.
         set_errno(ERANGE);
         return f64::NEG_INFINITY;
+    }
+    if x.is_infinite() {
+        return f64::INFINITY;
     }
     unsafe { _logb(x) }
 }
@@ -404,12 +419,18 @@ pub extern "C" fn rintf(x: f32) -> f32 {
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn trunc(x: f64) -> f64 {
+    if x.is_nan() {
+        return x + x; // quieted, which `libm` does not do
+    }
     libm::trunc(x)
 }
 
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn truncf(x: f32) -> f32 {
+    if x.is_nan() {
+        return x + x;
+    }
     libm::truncf(x)
 }
 
@@ -536,6 +557,9 @@ pub extern "C" fn lroundf(x: f32) -> c_long {
 #[inline(never)]
 pub extern "C" fn llround(x: f64) -> i64 {
     let d = libm::round(x);
+    if d == TWO_63 {
+        return to_i64_like_c(d); // no error on Windows: just the hardware's conversion
+    }
     if !in_llong(d) {
         set_errno(EDOM);
         return 0;
@@ -547,6 +571,9 @@ pub extern "C" fn llround(x: f64) -> i64 {
 #[inline(never)]
 pub extern "C" fn llroundf(x: f32) -> i64 {
     let d = libm::roundf(x) as f64;
+    if d == TWO_63 {
+        return to_i64_like_c(d);
+    }
     if !in_llong(d) {
         set_errno(EDOM);
         return 0;
@@ -631,11 +658,22 @@ fn to_i64_like_c(d: f64) -> i64 {
 
 // ── remainders ───────────────────────────────────────────────────────────────
 
-/// The domain test for `remainder`/`remquo`. Wine's musl says `y == 0 || isinf(x)`,
-/// but Wine's own msvcr120 `test_remainder` -- run against native, 64-bit -- also
-/// expects `EDOM` whenever EITHER operand is a NaN. Native wins.
+/// The domain test for `remainder`/`remquo`, as Windows 11's ucrtbase answers: a quiet NaN
+/// is passed through without an error, but a signalling one is EDOM. (Wine's msvcr120 test
+/// expects EDOM for every NaN; that is the older DLL.)
 fn rem_domain(x: f64, y: f64) -> bool {
-    y == 0.0 || x.is_infinite() || x.is_nan() || y.is_nan()
+    let snan = |v: f64| v.is_nan() && v.to_bits() & (1 << 51) == 0;
+    // 32-bit Windows reports nothing for an infinity against a NaN; x64 does.
+    let inf = x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan());
+    inf || y == 0.0 && !x.is_nan() || snan(x) || snan(y)
+}
+
+fn rem_domainf(x: f32, y: f32) -> bool {
+    // Its own test, because widening a float quiets a signalling NaN.
+    let snan = |v: f32| v.is_nan() && v.to_bits() & (1 << 22) == 0;
+    // 32-bit Windows reports nothing for an infinity against a NaN; x64 does.
+    let inf = x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan());
+    inf || y == 0.0 && !x.is_nan() || snan(x) || snan(y)
 }
 
 #[no_mangle]
@@ -644,14 +682,26 @@ pub extern "C" fn remainder(x: f64, y: f64) -> f64 {
     if rem_domain(x, y) {
         set_errno(EDOM);
     }
+    if x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan()) {
+        return x - x; // the invalid operation, on x64 even against a NaN
+    }
+    if x.is_nan() {
+        return x + x; // of two NaNs, the first
+    }
     libm::remainder(x, y)
 }
 
 #[no_mangle]
 #[inline(never)]
 pub extern "C" fn remainderf(x: f32, y: f32) -> f32 {
-    if rem_domain(x as f64, y as f64) {
+    if rem_domainf(x, y) {
         set_errno(EDOM);
+    }
+    if x.is_infinite() && !(cfg!(target_arch = "x86") && y.is_nan()) {
+        return x - x; // the invalid operation, on x64 even against a NaN
+    }
+    if x.is_nan() {
+        return x + x; // of two NaNs, the first
     }
     libm::remainderf(x, y)
 }
@@ -662,6 +712,10 @@ pub unsafe extern "C" fn remquo(x: f64, y: f64, quo: *mut c_int) -> f64 {
     if rem_domain(x, y) {
         set_errno(EDOM);
     }
+    if x.is_infinite() {
+        *quo = 0;
+        return x - x;
+    }
     let (r, q) = libm::remquo(x, y);
     *quo = q;
     r
@@ -670,8 +724,12 @@ pub unsafe extern "C" fn remquo(x: f64, y: f64, quo: *mut c_int) -> f64 {
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn remquof(x: f32, y: f32, quo: *mut c_int) -> f32 {
-    if rem_domain(x as f64, y as f64) {
+    if rem_domainf(x, y) {
         set_errno(EDOM);
+    }
+    if x.is_infinite() {
+        *quo = 0;
+        return x - x;
     }
     let (r, q) = libm::remquof(x, y);
     *quo = q;

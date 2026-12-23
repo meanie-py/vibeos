@@ -1524,6 +1524,200 @@ pub unsafe extern "C" fn _isnan(num: f64) -> i32 {
     ((u & !0u64 >> 1) > 0x7ffu64 << 52) as i32
 }
 
+// `_ecvt`, `_fcvt`, `_gcvt` and their `_s` forms. Windows' msvcrt works in two steps, and
+// both show in its answers: the number becomes at most 17 significant digits, and those are
+// then rounded or zero-filled to the length asked for. So `_ecvt(0.1, 25)` ends in zeros,
+// where printf's `%.24e` (which math.c used) goes on with the exact value.
+
+/// Room for the longest result, 347 digits, a digit carried in front and the NUL.
+const CVT_MAX: usize = 347;
+const CVT_BUF: usize = CVT_MAX + 2;
+
+/// A number's significant digits, without trailing zeros. The value is 0.DIGITS * 10^dec.
+struct CvtDigits {
+    text: [u8; 24],
+    len: usize,
+    dec: i32,
+    neg: bool,
+}
+
+impl CvtDigits {
+    unsafe fn new(number: &f64) -> Self {
+        // Through memory, so that no x87 register quiets a signalling NaN.
+        let bits = *(number as *const f64 as *const u64);
+        let abs = bits & (u64::MAX >> 1);
+        let mut d = CvtDigits { text: [0; 24], len: 0, dec: 0, neg: bits >> 63 != 0 };
+        let name: &[u8] = if abs == 0 {
+            b"0"
+        } else if abs == 0x7ff << 52 {
+            b"1#INF"
+        } else if abs > 0x7ff << 52 {
+            if abs & (1 << 51) == 0 {
+                b"1#SNAN"
+            } else if bits == 0xfff8 << 48 {
+                b"1#IND"
+            } else {
+                b"1#QNAN"
+            }
+        } else {
+            b""
+        };
+        if !name.is_empty() {
+            d.text[..name.len()].copy_from_slice(name);
+            d.len = name.len();
+            d.dec = (abs != 0) as i32;
+            return d;
+        }
+
+        // "[-]d.dddddddddddddddde[+-]ddd"
+        let mut buf = [0u8; 40];
+        _snprintf(buf.as_mut_ptr() as *mut i8, 40, b"%.16e\0".as_ptr() as *const i8, *number);
+        let p = d.neg as usize;
+        d.text[0] = buf[p];
+        d.text[1..17].copy_from_slice(&buf[p + 2..p + 18]);
+        d.len = 17;
+        while d.len > 1 && d.text[d.len - 1] == b'0' {
+            d.len -= 1;
+        }
+        let mut exp = 0i32;
+        let mut q = p + 20;
+        while buf[q].is_ascii_digit() {
+            exp = exp * 10 + (buf[q] - b'0') as i32;
+            q += 1;
+        }
+        d.dec = 1 + if buf[p + 19] == b'-' { -exp } else { exp };
+        d
+    }
+
+    /// Rounds or zero-fills to `n` digits in `out`, NUL-terminated, and returns how many are
+    /// there and the decimal point's place. A carry out of the first digit adds one digit.
+    fn round(&self, n: i32, out: &mut [u8; CVT_BUF]) -> (usize, i32) {
+        let n = n.clamp(0, CVT_MAX as i32) as usize;
+        let mut len = n;
+        let mut dec = self.dec;
+        for (i, o) in out[..n].iter_mut().enumerate() {
+            *o = if i < self.len { self.text[i] } else { b'0' };
+        }
+        // `>= '5'` is Windows' test for the letters too: "1#INF" at two digits is "1$".
+        if n < self.len && self.text[n] >= b'5' {
+            let mut i = n;
+            while i > 0 && out[i - 1] == b'9' {
+                i -= 1;
+                out[i] = b'0';
+            }
+            if i > 0 {
+                out[i - 1] += 1;
+            } else {
+                out.copy_within(0..n, 1);
+                out[0] = b'1';
+                len += 1;
+                dec += 1;
+            }
+        }
+        out[len] = 0;
+        (len, dec)
+    }
+
+    /// `_ecvt`'s result: `ndigits` digits. A negative count gives none and does not round.
+    fn ecvt(&self, ndigits: i32, out: &mut [u8; CVT_BUF]) -> i32 {
+        if ndigits < 0 {
+            out[0] = 0;
+            return self.dec;
+        }
+        let (len, dec) = self.round(ndigits, out);
+        out[len.min(ndigits as usize)] = 0;
+        dec
+    }
+
+    /// How many digits `_fcvt` keeps: `ndigits` after the decimal point.
+    fn fcvt_len(&self, ndigits: i32) -> i32 {
+        ndigits.saturating_add(self.dec)
+    }
+
+    fn fcvt(&self, ndigits: i32, out: &mut [u8; CVT_BUF]) -> i32 {
+        let n = self.fcvt_len(ndigits);
+        if n < 0 {
+            out[0] = 0;
+            return self.dec;
+        }
+        self.round(n, out).1
+    }
+
+    /// `_gcvt`'s text, NUL-terminated; returns its length. Unlike `%g` it goes to an exponent
+    /// below 0.1 and not below 0.0001, and it keeps the decimal point ("1.", "1.e+100") as
+    /// long as more digits were asked for than stand in front of it.
+    fn gcvt(&self, ndigits: i32, point: u8, out: &mut [u8; GCVT_BUF]) -> usize {
+        let mut digits = [0u8; CVT_BUF];
+        let ndigits = ndigits.min(CVT_MAX as i32);
+        let (mut len, dec) = self.round(ndigits, &mut digits);
+        let mut n = 0;
+        let mut put = |c: u8| {
+            out[n] = c;
+            n += 1;
+        };
+        if self.neg {
+            put(b'-');
+        }
+        if self.dec < 0 || self.dec > ndigits {
+            len = len.min(ndigits as usize);
+            while len > 1 && digits[len - 1] == b'0' {
+                len -= 1;
+            }
+            for (i, &c) in digits[..len].iter().enumerate() {
+                if i == 1 {
+                    put(point);
+                }
+                put(c);
+            }
+            if len == 1 && ndigits > 1 {
+                put(point);
+            }
+            let exp = dec - 1;
+            put(b'e');
+            put(if exp < 0 { b'-' } else { b'+' });
+            let exp = exp.unsigned_abs();
+            put(b'0' + (exp / 100) as u8);
+            put(b'0' + (exp / 10 % 10) as u8);
+            put(b'0' + (exp % 10) as u8);
+        } else {
+            let whole = dec as usize;
+            if whole == 0 {
+                put(b'0');
+            }
+            for &c in &digits[..whole] {
+                put(c);
+            }
+            if ndigits > self.dec {
+                put(point);
+                while len > whole && digits[len - 1] == b'0' {
+                    len -= 1;
+                }
+                for &c in &digits[whole.min(len)..len] {
+                    put(c);
+                }
+            }
+        }
+        put(0);
+        n - 1
+    }
+}
+
+/// `_gcvt`'s longest text: the digits, a sign, "0.", a carry, "e+308" and the NUL.
+const GCVT_BUF: usize = CVT_BUF + 10;
+
+/// The per-thread buffer `_ecvt` and `_fcvt` return, filled with `text`.
+unsafe fn cvt_result(text: &[u8; CVT_BUF]) -> *mut i8 {
+    let data = msvcrt_get_thread_data();
+    if (*data).efcvt_buffer.is_null() {
+        (*data).efcvt_buffer = malloc(CVT_BUF) as *mut i8;
+        if (*data).efcvt_buffer.is_null() {
+            return core::ptr::null_mut();
+        }
+    }
+    core::ptr::copy_nonoverlapping(text.as_ptr(), (*data).efcvt_buffer as *mut u8, CVT_BUF);
+    (*data).efcvt_buffer
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn _ecvt(
     number: f64,
@@ -1531,69 +1725,36 @@ pub unsafe extern "C" fn _ecvt(
     decpt: *mut i32,
     sign: *mut i32,
 ) -> *mut i8 {
-    let mut prec: i32;
-    let mut len: i32;
-    let data: *mut thread_data_t = msvcrt_get_thread_data();
+    let d = CvtDigits::new(&number);
+    let mut text = [0u8; CVT_BUF];
+    *decpt = d.ecvt(ndigits, &mut text);
+    *sign = d.neg as i32;
+    cvt_result(&text)
+}
 
-    let ndigits = min!(ndigits, 80 - 8);
+#[no_mangle]
+pub unsafe extern "C" fn _fcvt(
+    number: f64,
+    ndigits: i32,
+    decpt: *mut i32,
+    sign: *mut i32,
+) -> *mut i8 {
+    let d = CvtDigits::new(&number);
+    let mut text = [0u8; CVT_BUF];
+    *decpt = d.fcvt(ndigits, &mut text);
+    *sign = d.neg as i32;
+    cvt_result(&text)
+}
 
-    if (*data).efcvt_buffer.is_null() {
-        (*data).efcvt_buffer = malloc(80) as *mut i8;
+/// The checks and the copy that `_ecvt_s` and `_fcvt_s` share; `n` is how many digits were
+/// asked for. Windows wants room for a carried digit as well as the NUL.
+unsafe fn cvt_s(buffer: *mut i8, size: usize, n: i32, text: &[u8; CVT_BUF]) -> i32 {
+    let n = n.clamp(0, CVT_MAX as i32) as usize;
+    if MSVCRT_CHECK_PMT_ERR!(size >= n + 2, ERANGE as i32) == 0 {
+        return ERANGE as i32;
     }
-
-    prec = ndigits;
-    if prec < 1 {
-        prec = 2;
-    }
-    len = _snprintf(
-        (*data).efcvt_buffer,
-        80,
-        b"%.*le\0".as_ptr() as *const i8,
-        prec - 1,
-        number,
-    );
-
-    if *(*data).efcvt_buffer.offset(0 as isize) == b'-' as i8 {
-        memmove(
-            (*data).efcvt_buffer as *mut c_void,
-            (*data).efcvt_buffer.offset(1 as isize) as *const c_void,
-            len as usize,
-        );
-        len -= 1;
-        *sign = 1;
-    } else {
-        *sign = 0;
-    }
-
-    if prec != 1 {
-        memmove(
-            (*data).efcvt_buffer.offset(1 as isize) as *mut c_void,
-            (*data).efcvt_buffer.offset(2 as isize) as *const c_void,
-            (len - 1) as usize,
-        );
-    }
-
-    *(*data).efcvt_buffer.offset(prec as isize) = b'\0' as i8;
-
-    sscanf(
-        (*data).efcvt_buffer.offset((prec + 1) as isize),
-        b"%d\0".as_ptr() as *const i8,
-        decpt,
-    );
-    *decpt += 1;
-
-    if *(*data).efcvt_buffer.offset(0 as isize) == b'0' as i8 {
-        *decpt = 0;
-    }
-
-    if ndigits < 1 {
-        if *(*data).efcvt_buffer.offset(0 as isize) >= b'5' as i8 {
-            *decpt += 1;
-        }
-        *(*data).efcvt_buffer.offset(0 as isize) = b'\0' as i8;
-    }
-
-    (*data).efcvt_buffer
+    core::ptr::copy_nonoverlapping(text.as_ptr(), buffer as *mut u8, n + 2);
+    0
 }
 
 #[no_mangle]
@@ -1605,307 +1766,54 @@ pub unsafe extern "C" fn _ecvt_s(
     decpt: *mut i32,
     sign: *mut i32,
 ) -> i32 {
-    let mut prec: i32;
-    let mut len: i32;
-    let result: *mut i8;
-
-    if MSVCRT_CHECK_PMT!(!buffer.is_null()) == 0 {
+    if MSVCRT_CHECK_PMT!(!buffer.is_null() && length != 0) == 0 {
         return EINVAL as i32;
     }
-    if MSVCRT_CHECK_PMT!(!decpt.is_null()) == 0 {
+    *buffer = 0;
+    if MSVCRT_CHECK_PMT!(!decpt.is_null() && !sign.is_null()) == 0 {
         return EINVAL as i32;
     }
-    if MSVCRT_CHECK_PMT!(!sign.is_null()) == 0 {
-        return EINVAL as i32;
+    let d = CvtDigits::new(&number);
+    let mut text = [0u8; CVT_BUF];
+    let dec = d.ecvt(ndigits, &mut text);
+    let ret = cvt_s(buffer, length, ndigits, &text);
+    if ret == 0 {
+        *decpt = dec;
+        *sign = d.neg as i32;
     }
-    if MSVCRT_CHECK_PMT_ERR!(length > 2, ERANGE as i32) == 0 {
-        return ERANGE as i32;
-    }
-    if MSVCRT_CHECK_PMT_ERR!(
-        ndigits < (length as i32) - 1,
-        ERANGE as i32,
-    ) == 0
-    {
-        return ERANGE as i32;
-    }
-
-    prec = ndigits;
-    if prec < 1 {
-        prec = 2;
-    }
-    result = malloc((prec + 8) as usize) as *mut i8;
-
-    len = _snprintf(
-        result,
-        (prec + 8) as usize,
-        b"%.*le\0".as_ptr() as *const i8,
-        prec - 1,
-        number,
-    );
-    if *result.offset(0 as isize) == b'-' as i8 {
-        memmove(
-            result as *mut c_void,
-            result.offset(1 as isize) as *const c_void,
-            len as usize,
-        );
-        len -= 1;
-        *sign = 1;
-    } else {
-        *sign = 0;
-    }
-
-    if prec != 1 {
-        memmove(
-            result.offset(1 as isize) as *mut c_void,
-            result.offset(2 as isize) as *const c_void,
-            (len - 1) as usize,
-        );
-    }
-    *result.offset(prec as isize) = b'\0' as i8;
-    sscanf(
-        result.offset((prec + 1) as isize),
-        b"%d\0".as_ptr() as *const i8,
-        decpt,
-    );
-    *decpt += 1;
-    if *result.offset(0 as isize) == b'0' as i8 {
-        *decpt = 0;
-    }
-    if ndigits < 1 {
-        if *result.offset(0 as isize) >= b'5' as i8 {
-            *decpt += 1;
-        }
-        *result.offset(0 as isize) = b'\0' as i8;
-    }
-    memcpy(
-        buffer as *mut c_void,
-        result as *const c_void,
-        core::cmp::max(ndigits + 1, 1) as usize,
-    );
-    free(result as *mut c_void);
-    return 0;
-}
-
-#[no_mangle]
-pub unsafe extern "C" fn _fcvt(
-    number: f64,
-    ndigits: i32,
-    decpt: *mut i32,
-    sign: *mut i32,
-) -> *mut i8 {
-    let data = msvcrt_get_thread_data();
-    let mut stop: i32;
-    let mut dec1: i32;
-    let mut dec2: i32;
-    let mut ptr1: *mut i8;
-    let mut ptr2: *mut i8;
-    let mut first: *mut i8;
-    let mut buf: [i8; 80] = [0; 80];
-    let decimal_separator: i8 = (*(*get_locinfo()).lconv).decimal_point.offset(0 as isize).read();
-
-    if (*data).efcvt_buffer.is_null() {
-        (*data).efcvt_buffer = malloc(80) as *mut i8;
-    }
-
-    stop = _snprintf(
-        buf.as_mut_ptr(),
-        80,
-        b"%.*f\0".as_ptr() as *const i8,
-        if ndigits < 0 { 0 } else { ndigits },
-        number,
-    );
-    ptr1 = buf.as_mut_ptr();
-    ptr2 = (*data).efcvt_buffer;
-    first = core::ptr::null_mut();
-    dec1 = 0;
-    dec2 = 0;
-
-    if *ptr1 == b'-' as i8 {
-        *sign = 1;
-        ptr1 = ptr1.offset(1);
-    } else {
-        *sign = 0;
-    }
-
-    if number < 1.0 && number > 0.0 {
-        dec2 = log10(number + 1e-10) as i32;
-        if -dec2 <= ndigits {
-            dec2 = 0;
-        }
-    }
-
-    if ndigits < 1 {
-        stop += ndigits;
-    }
-
-    while *ptr1 == b'0' as i8 {
-        ptr1 = ptr1.offset(1);
-    }
-    while *ptr1 != b'\0' as i8 && *ptr1 != decimal_separator {
-        if first.is_null() {
-            first = ptr2;
-        }
-        if (ptr1.offset_from(buf.as_ptr()) as i32) < stop {
-            *ptr2 = *ptr1;
-            ptr2 = ptr2.offset(1);
-            ptr1 = ptr1.offset(1);
-        } else {
-            ptr1 = ptr1.offset(1);
-        }
-        dec1 += 1;
-    }
-
-    if ndigits > 0 {
-        ptr1 = ptr1.offset(1);
-        if first.is_null() {
-            while *ptr1 == b'0' as i8 {
-                *ptr2 = *ptr1;
-                ptr2 = ptr2.offset(1);
-                ptr1 = ptr1.offset(1);
-                dec1 -= 1;
-            }
-        }
-        while *ptr1 != b'\0' as i8 {
-            if first.is_null() {
-                first = ptr2;
-            }
-            *ptr2 = *ptr1;
-            ptr2 = ptr2.offset(1);
-            ptr1 = ptr1.offset(1);
-        }
-    }
-
-    *ptr2 = b'\0' as i8;
-
-    if first.is_null() {
-        if number > 0.0 {
-            first = ptr2;
-        } else {
-            first = (*data).efcvt_buffer;
-            dec1 = 0;
-        }
-    }
-
-    *decpt = if dec2 != 0 { dec2 } else { dec1 };
-    first
+    ret
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn _fcvt_s(
-    outbuffer: *mut i8,
+    buffer: *mut i8,
     size: usize,
     number: f64,
     ndigits: i32,
     decpt: *mut i32,
     sign: *mut i32,
 ) -> i32 {
-    let mut stop: i32;
-    let mut dec1: i32;
-    let mut dec2: i32;
-    let mut ptr1: *mut i8;
-    let mut ptr2: *mut i8;
-    let mut first: *mut i8;
-    let mut buf: [i8; 80] = [0; 80];
-    let decimal_separator: i8 = (*(*get_locinfo()).lconv).decimal_point.offset(0).read();
-
-    if outbuffer.is_null() || decpt.is_null() || sign.is_null() || size == 0 {
-        *_errno() = EINVAL as i32;
+    if MSVCRT_CHECK_PMT!(!buffer.is_null() && size != 0) == 0 {
         return EINVAL as i32;
     }
-    // ONE mutable copy of the by-value parameter. The translation re-shadowed `size` inside
-    // each `if size > 1` block, so every `size--` mutated a copy that died at the closing
-    // brace and the bound never moved.
-    let mut size = size;
-
-    stop = _snprintf(
-        buf.as_mut_ptr(),
-        80,
-        b"%.*f\0".as_ptr() as *const i8,
-        if ndigits < 0 {
-            0
-        } else {
-            ndigits
-        },
-        number,
-    );
-    ptr1 = buf.as_mut_ptr();
-    ptr2 = outbuffer;
-    first = core::ptr::null_mut();
-    dec1 = 0;
-    dec2 = 0;
-
-    if *ptr1 == b'-' as i8 {
-        *sign = 1;
-        ptr1 = ptr1.offset(1);
-    } else {
-        *sign = 0;
+    *buffer = 0;
+    if MSVCRT_CHECK_PMT!(!decpt.is_null() && !sign.is_null()) == 0 {
+        return EINVAL as i32;
     }
-
-    if number < 1.0 && number > 0.0 {
-        dec2 = log10(number + 1e-10) as i32;
-        if -dec2 <= ndigits {
-            dec2 = 0;
-        }
+    let d = CvtDigits::new(&number);
+    let mut text = [0u8; CVT_BUF];
+    let dec = d.fcvt(ndigits, &mut text);
+    let ret = cvt_s(buffer, size, d.fcvt_len(ndigits), &text);
+    if ret == 0 {
+        *decpt = dec;
+        *sign = d.neg as i32;
     }
+    ret
+}
 
-    if ndigits < 1 {
-        stop += ndigits;
-    }
-
-    while *ptr1 == b'0' as i8 {
-        ptr1 = ptr1.offset(1);
-    }
-    while *ptr1 != b'\0' as i8 && *ptr1 != decimal_separator {
-        if first.is_null() {
-            first = ptr2;
-        }
-        if (ptr1 as isize - buf.as_mut_ptr() as isize) < stop as isize {
-            if size > 1 {
-                *ptr2 = *ptr1;
-                ptr2 = ptr2.offset(1);
-                ptr1 = ptr1.offset(1);
-                size -= 1;
-            }
-        } else {
-            ptr1 = ptr1.offset(1);
-        }
-        dec1 += 1;
-    }
-
-    if ndigits > 0 {
-        ptr1 = ptr1.offset(1);
-        if first.is_null() {
-            while *ptr1 == b'0' as i8 {
-                if number == 0.0 && size > 1 {
-                    *ptr2 = b'0' as i8;
-                    ptr2 = ptr2.offset(1);
-                    size -= 1;
-                }
-                ptr1 = ptr1.offset(1);
-                dec1 -= 1;
-            }
-        }
-        while *ptr1 != b'\0' as i8 {
-            if first.is_null() {
-                first = ptr2;
-            }
-            if size > 1 {
-                *ptr2 = *ptr1;
-                ptr2 = ptr2.offset(1);
-                ptr1 = ptr1.offset(1);
-                size -= 1;
-            }
-        }
-    }
-
-    *ptr2 = b'\0' as i8;
-
-    if first.is_null() && number <= 0.0 {
-        dec1 = 0;
-    }
-
-    *decpt = if dec2 != 0 { dec2 } else { dec1 };
-    0
+unsafe fn gcvt_text(number: &f64, ndigits: i32, out: &mut [u8; GCVT_BUF]) -> usize {
+    let point = *(*(*get_locinfo()).lconv).decimal_point as u8;
+    CvtDigits::new(number).gcvt(ndigits, point, out)
 }
 
 #[no_mangle]
@@ -1920,7 +1828,9 @@ pub unsafe extern "C" fn _gcvt(number: f64, ndigit: i32, buff: PCHAR) -> PCHAR {
         return core::ptr::null_mut();
     }
 
-    sprintf(buff, b"%.*g\0".as_ptr() as PCHAR, ndigit, number);
+    let mut text = [0u8; GCVT_BUF];
+    let len = gcvt_text(&number, ndigit, &mut text);
+    core::ptr::copy_nonoverlapping(text.as_ptr(), buff as *mut u8, len + 1);
     buff
 }
 
@@ -1931,40 +1841,26 @@ pub unsafe extern "C" fn _gcvt_s(
     number: f64,
     digits: i32,
 ) -> i32 {
-    let len: i32;
-
-    if buff.is_null() {
+    if buff.is_null() || size == 0 {
         *_errno() = EINVAL as i32;
         return EINVAL as i32;
     }
 
-    if digits < 0 || digits >= size as i32 {
-        if size != 0 {
-            *buff.add(0) = b'\0';
+    if digits >= 0 {
+        let mut text = [0u8; GCVT_BUF];
+        let len = gcvt_text(&number, digits, &mut text);
+        // Windows wants room for every digit asked for, printed or not.
+        let exponent = text[..len].contains(&b'e');
+        let need = (digits as usize).saturating_add(if exponent { 6 } else { 2 });
+        if size >= need && size > len {
+            core::ptr::copy_nonoverlapping(text.as_ptr(), buff, len + 1);
+            return 0;
         }
-
-        *_errno() = ERANGE as i32;
-        return ERANGE as i32;
     }
 
-    len = _scprintf(
-        b"%.*g\0".as_ptr() as *const i8,
-        digits,
-        number,
-    );
-    if len > size as i32 {
-        *buff.add(0) = b'\0';
-        *_errno() = ERANGE as i32;
-        return ERANGE as i32;
-    }
-
-    sprintf(
-        buff as *mut i8,
-        b"%.*g\0".as_ptr() as *const i8,
-        digits,
-        number,
-    );
-    0
+    *buff = 0;
+    *_errno() = ERANGE as i32;
+    ERANGE as i32
 }
 // NOT FLIPPED, and not because it is broken: `cnt-rust`'s `cabi/math.rs` already
 // exports this into the SAME archive, and it is pinned by cnt-difftest. Two strong

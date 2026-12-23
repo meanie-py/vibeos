@@ -74,7 +74,7 @@ pub unsafe extern "system" fn NetrJobAdd(
     );
 
     /* Acquire the job list lock exclusively */
-    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(JobListLock), || {
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(JobListLock), || {
 
         /* Assign a new job ID */
         (*pJob).JobId = dwNextJobId;
@@ -137,7 +137,7 @@ pub unsafe extern "system" fn NetrJobDel(mut ServerName: ATSVC_HANDLE, mut MinJo
     }
 
     /* Acquire the job list lock exclusively */
-    ntdll_sys::seh::with_resource_exclusive(&raw mut JobListLock, || {
+    seh_lock::with_resource_exclusive(&raw mut JobListLock, || {
 
         JobEntry = JobListHead.Flink as PLIST_ENTRY;
         while JobEntry != &raw mut JobListHead {
@@ -205,7 +205,7 @@ pub unsafe extern "system" fn NetrJobEnum(
 
     dwStartIndex = *pResumeHandle;
 
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of_mut!(JobListLock), || {
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!(JobListLock), || {
         'done: {
             dwEntriesToRead = 0 as DWORD;
             dwRequiredSize = 0 as DWORD;
@@ -311,7 +311,7 @@ pub unsafe extern "system" fn NetrJobGetInfo(
     let mut dwError: DWORD = ERROR_FILE_NOT_FOUND;
 
     /* Acquire the job list lock exclusively */
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of_mut!(JobListLock), || {
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!(JobListLock), || {
 
         'done: {
             /* Traverse the job list */

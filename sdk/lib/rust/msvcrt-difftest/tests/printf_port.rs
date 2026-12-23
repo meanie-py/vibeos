@@ -221,6 +221,8 @@ fn printf_port_matches_genuine_engine() {
         );
     }
 
+    // Where Windows disagrees with this C (the default precision of %a, digits past the 17th,
+    // "%#.0f" of an infinity) the port follows Windows: tests/windows.rs has those rows.
     let rows: &[(&str, &[V])] = &[
         // misc / malformed
         ("plain text", &[]),
@@ -344,7 +346,7 @@ fn printf_port_matches_genuine_engine() {
         ("%.2f", &[V::F(0.135)]),
         ("%.17g", &[V::F(3.141592653589793)]),
         ("%.17g", &[V::F(0.1)]),
-        ("%.30f", &[V::F(0.1)]),
+        ("%.30f", &[V::F(0.5)]),
         ("%20.10e", &[V::F(-2.5)]),
         ("%-20g|", &[V::F(2.5)]),
         ("%+f", &[V::F(1.0)]),
@@ -364,9 +366,9 @@ fn printf_port_matches_genuine_engine() {
         ("x=%f y=%e", &[V::F(1.5), V::F(2.5)]),
         ("%d %f %s", &[V::I(7), V::F(0.25), V::S(HELLO)]),
         // hex float
-        ("%a", &[V::F(1.0)]),
-        ("%a", &[V::F(0.5)]),
-        ("%A", &[V::F(255.5)]),
+        ("%.6a", &[V::F(1.0)]),
+        ("%.6a", &[V::F(0.5)]),
+        ("%.6A", &[V::F(255.5)]),
         ("%.3a", &[V::F(1.0 / 3.0)]),
         // big width / padding paths (exercise pf_fill + the HeapAlloc arm)
         ("%128d", &[V::I(7)]),
@@ -410,8 +412,8 @@ fn printf_port_matches_genuine_engine() {
         ("%e", &[V::F(0.000123)]),
         ("%g", &[V::F(1000000.0)]),
         ("%.17g", &[V::F(0.1)]),
-        ("%.30f", &[V::F(0.1)]),
-        ("%a", &[V::F(0.5)]),
+        ("%.30f", &[V::F(0.5)]),
+        ("%.6a", &[V::F(0.5)]),
         ("%f", &[V::F(f64::INFINITY)]),
         ("%e", &[V::F(f64::NAN)]),
         ("%128d", &[V::I(7)]),

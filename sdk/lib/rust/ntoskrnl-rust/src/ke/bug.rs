@@ -680,17 +680,17 @@ unsafe fn KiDoBugCheckCallbacks() {
 }
 
 unsafe fn KiBugCheckDebugBreak(StatusCode: ULONG) {
-    // nolint(dead_seh): the C halts in its handler when no debugger takes the
-    // breakpoint; this halts unconditionally after it. Same end state without a
-    // debugger, and no exception dispatch on the bugcheck path with the other
-    // processors frozen.
+    // The guard is needed, as in the C: with no debugger the breakpoint is an exception, and it
+    // must end here. Otherwise a handler around the code that bugchecked takes it, and that code
+    // runs on after the bugcheck.
     loop {
-        DbgBreakPointWithStatus(StatusCode);
-        HalHaltSystem();
-        if StatusCode != DBG_STATUS_BUGCHECK_FIRST {
-            continue;
+        if ntkrnl_sys::seh::try_except_all(|| DbgBreakPointWithStatus(StatusCode)).is_err() {
+            HalHaltSystem();
         }
-        break;
+        // Break again if this wasn't the first try.
+        if StatusCode == DBG_STATUS_BUGCHECK_FIRST {
+            break;
+        }
     }
 }
 
