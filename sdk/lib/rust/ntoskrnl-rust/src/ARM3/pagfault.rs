@@ -1791,7 +1791,7 @@ pub unsafe extern "system" fn MmArmAccessFault(
     }
 
     if Address >= MmSystemRangeStart {
-        if Mode == 1 {
+        if Mode == ntkrnl_sys::constants::UserMode {
             return STATUS_ACCESS_VIOLATION;
         }
 
