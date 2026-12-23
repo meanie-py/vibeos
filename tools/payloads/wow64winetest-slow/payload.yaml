@@ -8,6 +8,19 @@ name: wow64winetest-slow
 description: Wine's slow user32 subtests, the i386 build, under WoW64 on amd64
 arches: [amd64]
 
+# The files whose changes this lane tests: `vibeos-cli land` reminds a branch that touches one.
+# A directory ends in `/`; vibeos-test fails if a path is gone.
+covers:
+  - sdk/lib/rust/user32-rust/
+  - sdk/lib/rust/user32_vista-rust/
+  - sdk/lib/rust/win32k-rust/
+  - sdk/lib/rust/win32k-kernel-rust/
+  - sdk/lib/rust/wow64-rust/
+  - sdk/lib/rust/wow64cpu-rust/
+  - sdk/include/wine/test.h
+  - modules/rostests/winetests/user32/
+  - tools/payloads/wow64winetest-slow/
+
 build_hint: "bash tools/payloads/apitest/build.sh i386 && ./vibeos-cli build --arch i386 --test-tree --winetests $(grep -v '^#' tools/payloads/wow64winetest/suites.txt | paste -sd,) && bash tools/payloads/wow64winetest-slow/build.sh amd64"
 rebuild: always
 
