@@ -4372,6 +4372,13 @@ UNCOVERED: dict[str, str] = {
         "be flagged, also right after a guarded function; a try_finally/locked/with_* body, an "
         "[unguarded-lock] reason, an extern declaration and commented-out C must not."
     ),
+    "scan_inf_reg_names": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/scan_inf_reg_names.rs: a Cyrillic key and one through a "
+        "localized string must be flagged; value names, data and comments must not, and no HK "
+        "lines at all is NO_REFERENCE rather than a silent pass."
+    ),
     "scan_inf_unbuilt_dlls": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4434,6 +4441,13 @@ UNCOVERED: dict[str, str] = {
         "(a counted while that lost C's ++i, with a break inside) and ntobjshex's Skip(celt) "
         "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
         "other operand moving, and conditions over derefs, fields, calls or statics must not."
+    ),
+    "scan_wide_enum": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/wide_enum.rs: an enum with -1 beside 0x80000000 or "
+        "0xFFFFFFFF must be flagged, also across #if lines; an all-unsigned enum, an (int) "
+        "cast, a commented-out value and a `wide-enum:` reason must not."
     ),
     "scan_hresult_multi_eval": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "

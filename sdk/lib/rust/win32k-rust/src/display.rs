@@ -911,6 +911,20 @@ pub unsafe extern "system" fn NtUserEnumDisplaySettings(
                 break 'seh_out;
             }
 
+            // A driver's mode doesn't say where the display is, but the one in use does: at the
+            // origin and not rotated, unless it says otherwise.
+            if iModeNum == ENUM_CURRENT_SETTINGS || iModeNum == ENUM_REGISTRY_SETTINGS {
+                let fields = (*pdm).dmFields | DM_POSITION | DM_DISPLAYORIENTATION | DM_DISPLAYFIXEDOUTPUT;
+                if let Err(st) = ntkrnl_sys::probe::safe_copy_raw(
+                    core::ptr::addr_of_mut!((*lpDevMode).dmFields) as *mut core::ffi::c_void,
+                    core::ptr::addr_of!(fields) as *const core::ffi::c_void,
+                    core::mem::size_of_val(&fields),
+                ) {
+                    Status = st;
+                    break 'seh_out;
+                }
+            }
+
             if cbExtra > 0 && (*pdm).dmDriverExtra > 0 {
                 let extra_len = core::cmp::min(cbExtra, (*pdm).dmDriverExtra as u32) as usize;
                 if let Err(st) = ntkrnl_sys::probe::safe_copy_raw(

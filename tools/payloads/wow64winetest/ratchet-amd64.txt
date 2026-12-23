@@ -33,6 +33,10 @@
 # dialog: CallNextHookEx now calls the next hook in a 32-bit program, which fixes line 805 and lets the
 # test run 29 more checks; line 2229 fails on 2 of those (48, was 46; native i386 fails it 118 times).
 # Two runs agree: 20261223-003617-DluEqZ and 20261223-004510-dw91Zr.
+# dialog runs fewer checks since a button marks itself pressed before it takes the focus: the
+# MessageBox hook then runs 2 deep, as on Windows 11, not until the kernel stack ran out, and every
+# level ran the hook's checks again (504 with 56 failures, was 1092 with 98).
+# Two runs agree: 20261223-100302-UyUn3H and 20261223-100839-LNViCO.
 # httpreq looks up test.winehq.org. Without an answer it skips that part and 6 checks fail once;
 # with one it runs 405 checks, the same 6 fail once more, and so does line 1838
 # (20261223-020520-LqnNdK). Whether the answer comes in time varies, so exactly those may fail,
@@ -61,16 +65,19 @@ lines shcore_winetest.exe shcore 4
 lines sti_winetest.exe sti 1
 lines sxs_winetest.exe cache 3
 lines user32_winetest.exe class 3
-lines user32_winetest.exe cursoricon 120
+lines user32_winetest.exe cursoricon 31
 # dce: 11 lines in most runs; one had two more (477, 494), hence 11-13. If checks at 152 to 225,
 # 689, 710 or 724 fail, win32k again compares a GDI handle at full width: see payloads/dcwidth.
 lines user32_winetest.exe dce 11-13
 lines user32_winetest.exe dde 21
-lines user32_winetest.exe dialog 98
+lines user32_winetest.exe dialog 56
+# input: 3 of these are test_ClipCursor_process on a desktop that is not shown. The sweep runs as
+# SYSTEM on a live CD where nobody is logged on (roadmap: "A SYSTEM process given a desktop name").
+# Known until it is decided whether the live CD logs a user on by default.
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
 lines user32_winetest.exe menu 16
-lines user32_winetest.exe monitor 58
+lines user32_winetest.exe monitor 19
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36
 lines user32_winetest.exe winstation 4
@@ -109,15 +116,15 @@ ran user32_winetest.exe broadcast 32
 ran user32_winetest.exe class 930
 ran user32_winetest.exe clipboard 54904
 ran user32_winetest.exe combo 460
-ran user32_winetest.exe cursoricon 4985
+ran user32_winetest.exe cursoricon 5053
 ran user32_winetest.exe dce 209
 ran user32_winetest.exe dde 956
-ran user32_winetest.exe dialog 1092
+ran user32_winetest.exe dialog 504
 ran user32_winetest.exe edit 263171
 ran user32_winetest.exe input 5750
 ran user32_winetest.exe listbox 1497
 ran user32_winetest.exe menu 14538
-ran user32_winetest.exe monitor 812
+ran user32_winetest.exe monitor 849
 ran user32_winetest.exe resource 140
 ran user32_winetest.exe scroll 237
 ran user32_winetest.exe static 443

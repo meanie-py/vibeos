@@ -30,7 +30,7 @@ use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 // Lives in vibeos-test, not vibeos-build: vibeos-build's lib.rs and main.rs are code in
 // the artifact store's identity, so a module there would rebuild every stored body.
@@ -424,6 +424,29 @@ fn input_key(list: &[String], roots: &Roots, scope: &Scope, memo: &mut HashMap<P
 
 pub struct Cache {
     pub dir: PathBuf,
+    /// The longest wait for a build whose inputs are not known.
+    pub blind_wait: Duration,
+}
+
+pub const BLIND_WAIT: Duration = Duration::from_secs(120);
+/// A wait longer than this is told to the build's output.
+const SAY_WAIT: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 5000 });
+
+/// The lock on one build of a cell. The file goes with it: whoever waited on it finds the
+/// entry, or builds, whether or not the name still exists.
+struct Building {
+    path: PathBuf,
+    _file: fs::File,
+}
+impl Drop for Building {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+/// The end of a miss's queueing: the lock, or None after `Cache::blind_wait`, and any wait.
+struct Turn {
+    lock: Option<Building>,
+    waited: Option<Duration>,
 }
 
 impl Cache {
@@ -433,20 +456,48 @@ impl Cache {
     fn action_dir(&self, a: &str) -> PathBuf {
         self.dir.join("actions").join(&a[..2]).join(a)
     }
-    // Only misses join the queue. The action directory is stable across blob
-    // pruning, and the kernel releases the lock even if its owner dies.
-    fn producer(&self, action: &str) -> std::io::Result<(fs::File, bool)> {
-        let path = self.action_dir(action);
-        fs::create_dir_all(&path)?;
-        let file = fs::File::open(path)?;
-        match file.try_lock() {
-            Ok(()) => Ok((file, false)),
-            Err(std::fs::TryLockError::WouldBlock) => {
-                file.lock()?;
-                Ok((file, true))
+    /// What a miss locks while it builds: the cell and the inputs it builds from, by the
+    /// newest input list. A lane with other inputs takes another lock and builds at once;
+    /// with one lock per cell the integrator's msvcrt waited 7 minutes for a lane at another
+    /// commit, whose result it could never use (gate 20261223-111954). None while no list
+    /// exists: then nothing says what the other lane builds from.
+    fn building_key(&self, action: &str, roots: &Roots, scope: &Scope) -> Option<String> {
+        let (_, list) = self.lists(action).into_iter().next()?;
+        input_key(&list, roots, scope, &mut HashMap::new()).ok().map(|(key, _)| key)
+    }
+    /// Only misses come here. The kernel releases the lock even if its owner dies.
+    fn producer(&self, action: &str, key: Option<&str>, me: &str, say: &dyn Fn(&str)) -> std::io::Result<Turn> {
+        let dir = self.action_dir(action);
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("building-{}", key.unwrap_or("unknown")));
+        let mut file = fs::File::options().create(true).append(true).read(true).open(&path)?;
+        let began = Instant::now();
+        let mut said = false;
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) => {}
+                Err(std::fs::TryLockError::Error(e)) => return Err(e),
             }
-            Err(std::fs::TryLockError::Error(e)) => Err(e),
+            let waited = began.elapsed();
+            let other = || fs::read_to_string(&path).ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "another lane".into());
+            if key.is_none() && waited >= self.blind_wait {
+                return Ok(Turn { lock: None, waited: Some(waited) });
+            }
+            if !said && waited >= SAY_WAIT {
+                said = true;
+                say(&match key {
+                    Some(_) => format!("waits for {}, which builds it from the same inputs", other()),
+                    None => format!("waits up to {} s for {}: no record says what that builds it from", self.blind_wait.as_secs(), other()),
+                });
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
+        let waited = began.elapsed();
+        file.set_len(0)?;
+        file.write_all(me.as_bytes())?;
+        Ok(Turn { lock: Some(Building { path, _file: file }), waited: (waited >= Duration::from_millis(100)).then_some(waited) })
     }
     // Keep the bytes we verified. Pruning may unlink the name between lookup
     // and publication, and the restored depfile controls future invalidation.
@@ -1023,41 +1074,76 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     // This runs before host-jobs acquires a CPU slot. Never use another
     // lane's return code: rehash our own inputs after obtaining ownership,
     // even when the previous producer finished just before try_lock().
-    let (guard, waited) = match cache.producer(&action) {
-        Ok(pair) => pair,
-        Err(e) => return Ok(Outcome {
-            hit: false, rc: run_chain(spec)?, note: format!("bypass: cell lock: {e}"),
-        }),
-    };
-    if waited {
-        let current = arg_files(spec, roots).map(|mut files| {
-            files.extend(toolchain_identity(Path::new(&roots.canon)));
-            files
-        });
-        if current.as_ref().ok() != Some(&tools) {
-            drop(guard);
-            return Ok(Outcome {
-                hit: false, rc: run_chain(spec)?, note: "bypass: tools changed while waiting".into(),
+    let me = writer(roots);
+    let say = |what: &str| say_wait(spec, env, what);
+    let mut waits = Duration::ZERO;
+    let guard = loop {
+        let key = cache.building_key(&action, roots, &scope);
+        let turn = match cache.producer(&action, key.as_deref(), &me, &say) {
+            Ok(turn) => turn,
+            Err(e) => return Ok(Outcome {
+                hit: false, rc: run_chain(spec)?, note: format!("bypass: cell lock: {e}"),
+            }),
+        };
+        if let Some(t) = turn.waited {
+            waits += t;
+            let current = arg_files(spec, roots).map(|mut files| {
+                files.extend(toolchain_identity(Path::new(&roots.canon)));
+                files
             });
+            if current.as_ref().ok() != Some(&tools) {
+                drop(turn);
+                return Ok(Outcome {
+                    hit: false, rc: run_chain(spec)?, note: "bypass: tools changed while waiting".into(),
+                });
+            }
         }
-    }
-    match lookup() {
-        Ok(true) => return Ok(hit(if waited { " after wait" } else { " after recheck" })),
-        Ok(false) => {}
-        Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
-    }
+        match lookup() {
+            Ok(true) if waits.is_zero() => return Ok(hit(" after recheck")),
+            Ok(true) => return Ok(hit(&format!(" after a wait of {:.0} s", waits.as_secs_f64()))),
+            Ok(false) => {}
+            Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
+        }
+        // The first build of this cell is recorded now, so its inputs are known: queue again
+        // with those that share ours, not behind everyone who waited for that one.
+        if key.is_none() && turn.lock.is_some() && cache.building_key(&action, roots, &scope).is_some() {
+            continue;
+        }
+        break turn.lock;
+    };
     let started = SystemTime::now();
     let rc = run_chain(spec)?;
     if rc != 0 {
         return Ok(Outcome { hit: false, rc, note: "miss (failed)".into() });
     }
-    let note = match record(spec, cache, roots, &scope, &action, started) {
+    let mut note = match record(spec, cache, roots, &scope, &action, started) {
         Ok(n) => n,
         Err(e) => format!("miss, not recorded: {e}"),
     };
+    if !waits.is_zero() {
+        note.push_str(&format!("; built after a wait of {:.0} s", waits.as_secs_f64()));
+    }
     drop(guard);
     prune(cache, cap_bytes(env));
     Ok(Outcome { hit: false, rc: 0, note })
+}
+
+/// The file in a run's folder where its cells say that they wait. Ninja holds an edge's own
+/// output back until the edge ends, so the build prints these lines as they come.
+pub const WAITS: &str = "cell-waits.log";
+
+fn say_wait(spec: &Spec, env: &BTreeMap<String, String>, what: &str) {
+    let line = format!("cell-cache: {} {what}\n", cell_name(spec));
+    eprint!("{line}");
+    if let Some(run) = env.get("VIBEOS_JOB_RUN").filter(|r| !r.is_empty()) {
+        // One write per line: cells of the same run append at the same time.
+        let _ = fs::File::options().create(true).append(true).open(Path::new(run).join(WAITS))
+            .and_then(|mut f| f.write_all(line.as_bytes()));
+    }
+}
+
+fn cell_name(spec: &Spec) -> String {
+    Path::new(&spec.outs[0]).file_name().map_or_else(|| spec.outs[0].clone(), |n| n.to_string_lossy().into_owned())
 }
 
 /// A depfile with every path under `dir` dropped. A hit restores the depfile without the
@@ -1229,12 +1315,11 @@ pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
     let Some(store) = store else {
         return run_chain(&spec);
     };
-    let cache = Cache { dir: store.join(DIR) };
+    let cache = Cache { dir: store.join(DIR), blind_wait: BLIND_WAIT };
     let started = std::time::Instant::now();
     let o = serve(&spec, &cache, &roots, &env)?;
     // One line per cell, always: a lane sees what missed and why without opting in.
-    let cell = Path::new(&spec.outs[0]).file_name().map_or_else(|| spec.outs[0].clone(), |n| n.to_string_lossy().into_owned());
-    eprintln!("cell-cache: {cell} {} ({:.1}s)", o.note, started.elapsed().as_secs_f64());
+    eprintln!("cell-cache: {} {} ({:.1}s)", cell_name(&spec), o.note, started.elapsed().as_secs_f64());
     Ok(o.rc)
 }
 
@@ -1292,7 +1377,7 @@ mod tests {
     fn fixture() -> Fixture {
         let t = tempfile::tempdir().unwrap();
         let (root, spec, runs) = lane(t.path(), "wt", "launcher v1");
-        let cache = Cache { dir: t.path().join("store").join(DIR) };
+        let cache = Cache { dir: t.path().join("store").join(DIR), blind_wait: BLIND_WAIT };
         Fixture { root, cache, spec, runs, _t: t }
     }
 
@@ -2038,6 +2123,116 @@ mod tests {
                 assert!(!root.join("target").exists());
             }
         }
+    }
+
+    /// Two lanes whose builds stop until their own `hold` file is gone, and a third that
+    /// records the cell first when `known`.
+    fn held_lanes(f: &Fixture, known: bool, bodies: [&str; 2]) -> Vec<(PathBuf, Spec, PathBuf)> {
+        let lanes: Vec<_> = ["first", "a", "b"].iter().zip(["seed", bodies[0], bodies[1]]).map(|(name, body)| {
+            let (root, mut spec, runs) = lane(f._t.path(), name, "local");
+            fs::write(root.join("src/body.rs"), body).unwrap();
+            spec.cmd[3] = format!("{}; while [ -e {}/hold ]; do sleep 0.05; done", spec.cmd[3], root.display());
+            age(&root);
+            (root, spec, runs)
+        }).collect();
+        if known {
+            let (root, spec, _) = &lanes[0];
+            assert!(serve(spec, &f.cache, &roots(root, None), &BTreeMap::new()).unwrap().note.contains("miss, recorded"));
+        }
+        lanes[1..].to_vec()
+    }
+    fn until(what: &str, done: impl Fn() -> bool) {
+        let mut budget = test_budget::fixed(Duration::from_secs(30));
+        while !done() {
+            budget.check(|| what.to_owned());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Lane a builds and is held; lane b then asks. Returns b's outcome, whether a was still
+    /// building when b ended, and what b said meanwhile.
+    fn ask_while_another_builds(known: bool, bodies: [&str; 2], let_go: bool) -> (Outcome, Outcome, bool, String) {
+        let mut f = fixture();
+        if !let_go {
+            f.cache.blind_wait = Duration::from_secs(1);
+        }
+        let lanes = held_lanes(&f, known, bodies);
+        let (a, b) = (&lanes[0], &lanes[1]);
+        let hold = a.0.join("hold");
+        fs::write(&hold, "").unwrap();
+        let run = f._t.path().join("run");
+        fs::create_dir_all(&run).unwrap();
+        let env = BTreeMap::from([("VIBEOS_JOB_RUN".to_string(), run.to_string_lossy().into_owned())]);
+        let said = || fs::read_to_string(run.join(WAITS)).unwrap_or_default();
+        std::thread::scope(|s| {
+            let first = s.spawn(|| serve(&a.1, &f.cache, &roots(&a.0, None), &BTreeMap::new()).unwrap());
+            until("lane a never started", || a.2.exists());
+            let second = s.spawn(|| serve(&b.1, &f.cache, &roots(&b.0, None), &env).unwrap());
+            if let_go {
+                until("lane b never said that it waits", || !said().is_empty());
+                assert!(!b.2.exists(), "it built while it said that it waits");
+                fs::remove_file(&hold).unwrap();
+            }
+            let got = second.join().unwrap();
+            let still = hold.exists() && !first.is_finished();
+            let _ = fs::remove_file(&hold);
+            assert_eq!(fs::read_to_string(&b.1.outs[0]).unwrap(), format!("{}mod m;imports", bodies[1]));
+            (got, first.join().unwrap(), still, said())
+        })
+    }
+
+    #[test]
+    fn a_lane_with_the_same_inputs_waits_and_uses_the_result() {
+        let (b, a, _, said) = ask_while_another_builds(true, ["same", "same"], true);
+        assert!(b.hit && b.note.contains("after a wait of") && a.note.contains("miss, recorded"), "{} | {}", b.note, a.note);
+        assert!(said.starts_with("cell-cache: out.dll waits for ") && said.contains("/a @ ") && said.contains("same inputs"), "{said}");
+        assert_eq!(said.lines().count(), 1, "said once");
+    }
+
+    #[test]
+    fn a_lane_with_other_inputs_builds_at_once() {
+        let (b, a, still, said) = ask_while_another_builds(true, ["one", "two"], false);
+        assert!(still, "it ended only after the other build did");
+        assert!(!b.hit && b.note.contains("miss, recorded") && !b.note.contains("wait") && said.is_empty(), "{} | {said}", b.note);
+        assert!(a.note.contains("miss, recorded"), "{}", a.note);
+    }
+
+    #[test]
+    fn an_unknown_build_is_waited_for_only_so_long() {
+        // It ends in time: its result is used.
+        let (b, _, _, said) = ask_while_another_builds(false, ["same", "same"], true);
+        assert!(b.hit && said.contains("waits up to 120 s for") && said.contains("no record says"), "{} | {said}", b.note);
+        // It does not: build beside it.
+        let (b, _, still, _) = ask_while_another_builds(false, ["same", "same"], false);
+        assert!(still && !b.hit && b.note.contains("built after a wait of 1 s"), "{}", b.note);
+    }
+
+    #[test]
+    fn a_waiter_builds_when_the_other_build_dies() {
+        let f = fixture();
+        let lanes = held_lanes(&f, true, ["same", "same"]);
+        let (root, spec, runs) = &lanes[1];
+        let r = roots(root, None);
+        // Another process holds this very lock, as a killed lane's tool would.
+        let action = fs::read_dir(f.cache.dir.join("actions")).unwrap().flatten()
+            .flat_map(|d| fs::read_dir(d.path()).unwrap().flatten()).map(|e| e.file_name().to_string_lossy().into_owned()).next().unwrap();
+        let key = f.cache.building_key(&action, &r, &Scope { store: f.cache.dir.parent().map(|p| p.to_string_lossy().into()), ..Scope::default() }).unwrap();
+        let lock = f.cache.action_dir(&action).join(format!("building-{key}"));
+        let ready = f._t.path().join("ready");
+        let mut other = Command::new("sh")
+            .args(["-c", &format!("exec 9>>{l}; flock 9; echo dead-lane >&9; : > {r}; exec sleep 60", l = lock.display(), r = ready.display())])
+            .spawn().unwrap();
+        until("the other process never took the lock", || ready.exists());
+        std::thread::scope(|s| {
+            let waiter = s.spawn(|| serve(spec, &f.cache, &r, &BTreeMap::new()).unwrap());
+            std::thread::sleep(Duration::from_millis(500));
+            assert!(!waiter.is_finished() && !runs.exists(), "it did not wait");
+            other.kill().unwrap();
+            other.wait().unwrap();
+            let o = waiter.join().unwrap();
+            assert!(!o.hit && o.rc == 0 && o.note.contains("miss, recorded") && o.note.contains("built after a wait"), "{}", o.note);
+        });
+        assert!(runs.exists() && !lock.exists());
     }
 
     #[test]

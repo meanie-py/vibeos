@@ -1245,6 +1245,13 @@ unsafe fn IntDrawState(hdc: HDC, mut hbr: HBRUSH, func: DRAWSTATEPROC, lp: LPARA
         hNaaFont = CreateFontIndirectW(core::ptr::addr_of!(lf));
     }
 
+    // DIVERGES from the C: an icon is always drawn in its own size (user32:cursoricon
+    // test_DrawState).
+    if opcode == DST_ICON {
+        cx = 0;
+        cy = 0;
+    }
+
     if cx == 0 || cy == 0
     {
         let mut s: SIZE = core::mem::zeroed();

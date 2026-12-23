@@ -281,6 +281,17 @@ unsafe extern "C" fn GetCurrentUserKey(mut hToken: HANDLE) -> HKEY {
         MAXIMUM_ALLOWED as u32,
         &raw mut hKey,
     ) as i32;
+    if Error == ERROR_FILE_NOT_FOUND as i32 {
+        // No profile is loaded: the user has the default user's settings, as RtlOpenCurrentUser
+        // finds them for HKEY_CURRENT_USER.
+        Error = RegOpenKeyExW(
+            HKEY_USERS,
+            win32macros_rust::wide_bytes!(b".\0D\0E\0F\0A\0U\0L\0T\0\0\0") as LPCWSTR,
+            0 as u32,
+            MAXIMUM_ALLOWED as u32,
+            &raw mut hKey,
+        ) as i32;
+    }
     if Error != ERROR_SUCCESS as i32 {
         DPRINT1!("RegOpenKeyExW() failed (Error %ld)\n", Error);
         RtlFreeUnicodeString(&raw mut SidString);
