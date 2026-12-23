@@ -355,6 +355,13 @@ const ARM64_ARCH_DEFINES: &[(&str, Option<&str>)] = &[
     ("__aarch64__", None),
 ];
 
+/// The date that `__DATE__` and `__TIME__` give in everything this cell compiles. The build
+/// sets the commit's date, which no cell keys on: netkvm.sys, the one module that uses it,
+/// was other bytes at every commit, and a cached copy named another commit's date.
+fn fix_compile_date() {
+    env::set_var("SOURCE_DATE_EPOCH", "0");
+}
+
 fn arch_cfg(target_arch: &str) -> ArchCfg {
     match target_arch {
         "x86" => ArchCfg {
@@ -637,6 +644,7 @@ impl Linker {
     /// `CARGO_CFG_TARGET_ARCH` (x86 / x86_64 / aarch64).
     pub fn new(target_spec: &str) -> Linker {
         let target_arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
+        fix_compile_date();
         let arch = arch_cfg(&target_arch);
         let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
         // sdk/lib/rust/<crate> → repo root is 4 levels up.
