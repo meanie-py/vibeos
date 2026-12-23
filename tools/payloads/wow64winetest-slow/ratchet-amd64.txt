@@ -7,10 +7,13 @@
 # the same sysparams and win, and 816 for msg (20261222-122501-TFR3cr). Again on d413efe7f55:
 # 842, 652 and 168 in both 134852-XLd6nH and 135709-Ja0PCS. Fixing the maximized position took 49
 # lines off msg and 12 off win (152651-3LuZH5, 153534-pOx1rj: win 156 in both).
-lines user32_winetest.exe msg 791
+# Raising a window that is already on top no longer moves or paints it: 250 fewer in msg, and
+# fewer tests run in win, whose window procedure makes 7 checks per WM_WINDOWPOSCHANGED
+# (171748-uPcWwP).
+lines user32_winetest.exe msg 541
 # msg's other failures come and go, by check. The mouse-hover test (msg.c:15022 to 15046) had
 # rows here until a system timer was found by its window and ID; 15036 still fails once in every
-# run and is in the 791. The last three rows are one test that gives another thread 100 ms, seen
+# run and is in the 541. The last three rows are one test that gives another thread 100 ms, seen
 # twice (20261222-145912-IrmVU1 and 20261222-163743-PAE004).
 may user32_winetest.exe msg msg.c:11258 1
 may user32_winetest.exe msg msg.c:20371 1
@@ -24,4 +27,4 @@ lines user32_winetest.exe win 156-158
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
 ran user32_winetest.exe msg 29600
 ran user32_winetest.exe sysparams 7367
-ran user32_winetest.exe win 61200
+ran user32_winetest.exe win 61000
