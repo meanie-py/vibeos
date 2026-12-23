@@ -174,7 +174,7 @@ fn restored_unit(marker: &str, krate: &str) -> Result<Option<String>, String> {
 /// neither, a switch back reuses the older). So the record decides: cargo's for a linked
 /// image, the marker's for a restored one. Without a record a lone unit is taken, as the
 /// only link there was; several are an Err, never a guess.
-fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, PathBuf), String> {
+pub(super) fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, PathBuf), String> {
     let manifest = fs::read_to_string(root.join("sdk/lib/rust").join(krate).join("Cargo.toml"))
         .map_err(|e| format!("{krate}/Cargo.toml: {e}"))?;
     let bins = bin_names(&manifest);
