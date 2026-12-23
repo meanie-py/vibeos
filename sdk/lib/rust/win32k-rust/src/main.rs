@@ -688,6 +688,7 @@ pub unsafe extern "system" fn InitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
         (*ptiCurrent).TIF_flags |= TIF_ALLOWFOREGROUNDACTIVATE;
     }
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     /* Create the default input context */
     if IS_IMM_MODE() {
@@ -737,6 +738,7 @@ pub unsafe extern "system" fn ExitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
 
     (*ptiCurrent).TIF_flags |= TIF_INCLEANUP;
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     ppiCurrent = (*ptiCurrent).ppi;
 
@@ -757,6 +759,7 @@ pub unsafe extern "system" fn ExitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
 
     (*ptiCurrent).TIF_flags |= TIF_DONTATTACHQUEUE;
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     UserCloseClipboard();
 

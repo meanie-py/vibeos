@@ -62,7 +62,7 @@ unsafe extern "C" fn ProcessDeviceClassChangeEvent(
     // DPRINT removed
     // DPRINT removed
 
-    ntdll_sys::seh::with_resource_shared(&mut NotificationListLock, || {
+    seh_lock::with_resource_shared(&mut NotificationListLock, || {
 
         Current = NotificationListHead.Flink;
         while Current != &mut NotificationListHead {

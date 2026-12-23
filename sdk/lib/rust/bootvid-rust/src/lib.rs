@@ -44,9 +44,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
-
 // NO local `memcpy`/`memset`/`memcmp` here — bootvid.dll imports ntoskrnl.exe,
 // which EXPORTS memcpy/memset/memmove on every arch (ntoskrnl.spec), and memcmp
 // comes from sdk/lib/crt/libmemcmp.a (reactos-link links it as a link-group

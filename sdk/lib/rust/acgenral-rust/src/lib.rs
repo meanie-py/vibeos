@@ -36,10 +36,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 /// What the C stub (dll/appcompat/shims/genral/rust_cohab_stub.c) references. Nothing in the DLL
 /// calls into this crate by name: shimlib finds the shims by walking the `.shm` section the
 /// `implement_shim!` records sit in. So without a reference the linker never pulls this crate's

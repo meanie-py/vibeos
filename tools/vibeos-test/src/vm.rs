@@ -629,6 +629,8 @@ pub struct Vm {
     pub serial: SerialClient,
     pub qmp: QmpClient,
     pub boot_output: String,
+    /// `wait_for_boot` ran, so `stop` keeps the debug console for its grader.
+    booted: bool,
     pub launch_timings: BTreeMap<String, f64>,
     pub gdb_host: String,
     pub gdb_port: u16,
@@ -738,6 +740,7 @@ impl Vm {
             serial: SerialClient::new(),
             qmp: QmpClient::new(),
             boot_output: String::new(),
+            booted: false,
             launch_timings: BTreeMap::new(),
             gdb_host: "127.0.0.1".into(),
             gdb_port,
@@ -1722,7 +1725,38 @@ impl Vm {
         }
         Ok(out)
     }
+    /// Wait for the boot marker, and leave what a later grader needs beside the live log:
+    /// `<arch>_boot.json` here and `<arch>_debugcon.bin` at `stop` (payload_boot.rs).
     pub fn wait_for_boot(&mut self) -> Result<String> {
+        let started = Instant::now();
+        let mut silent = None;
+        let result = self.wait_for_boot_marker(&mut silent);
+        let missing: Vec<_> = self
+            .config
+            .required_milestones
+            .iter()
+            .filter(|m| !self.boot_output.contains(m.as_str()))
+            .collect();
+        self.booted = true;
+        // Not fatal here: a grader that finds no record fails the run itself.
+        if let Err(e) = atomic_json(
+            &self.beside_live_log("boot.json"),
+            &json!({"arch":self.config.arch,"reached":result.is_ok(),"seconds":started.elapsed().as_secs_f64(),
+                "silent_seconds":silent,"missing_milestones":missing,
+                "error":result.as_ref().err().map(|e| e.message.clone())}),
+        ) {
+            eprintln!("cannot record the boot: {}", e.message);
+        }
+        result
+    }
+    fn beside_live_log(&self, name: &str) -> PathBuf {
+        self.config
+            .live_log
+            .with_file_name(format!("{}_{name}", self.config.arch))
+    }
+    /// `silent`: how long the guest had printed nothing when the wait failed, read before the
+    /// hang capture spends its own seconds.
+    fn wait_for_boot_marker(&mut self, silent: &mut Option<f64>) -> Result<String> {
         let result = if self.config.boot_marker.is_empty() {
             self.serial.read_until_idle(
                 Duration::from_secs(5),
@@ -1736,6 +1770,7 @@ impl Vm {
         match result {
             Ok(s) => self.boot_output = s,
             Err(e) => {
+                *silent = Some(self.serial.snapshot().1.as_secs_f64());
                 self.boot_output = self.serial.partial_output.clone();
                 if e.message.to_ascii_lowercase().contains("closed") {
                     let deadline = Instant::now() + Duration::from_millis(250);
@@ -2049,6 +2084,44 @@ impl Vm {
         }
         format!("\n{report}\n")
     }
+    /// Save a stalled payload's guest RAM (the guest's RAM size, ~550 MB at the default) and
+    /// return its path. A thread dump says who waits, not for whom: the event's owner and the
+    /// user stacks are only in RAM, and a rare stall is gone once the VM stops.
+    fn save_guest_ram(&mut self) -> Result<PathBuf> {
+        let root = PathBuf::from(self.env("VIBEOS_HANG_RAM_DIR").unwrap_or(HANG_RAM_DIR));
+        let dir = root.join(self.repo.file_name().unwrap_or_default());
+        fs::create_dir_all(&dir)?;
+        let free = vibeos_build::diskspace::free_bytes(&dir)?;
+        if free < HANG_RAM_MIN_FREE {
+            return Err(Error::new(format!(
+                "{} has {} GiB free, under the {} GiB floor",
+                dir.display(),
+                free >> 30,
+                HANG_RAM_MIN_FREE >> 30
+            )));
+        }
+        prune_ram_images(&dir, HANG_RAM_KEEP - 1)?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let path = dir.join(format!("{}-{stamp}-{}.elf", self.config.arch, self.uid));
+        let target = if self.config.backend == "windows-host" {
+            crate::backend::win_path(&path)?
+        } else {
+            path.display().to_string()
+        };
+        // HMP reports a failed dump in its answer, not as an error.
+        let answer = self
+            .qmp
+            .hmp_with_timeout(&format!("dump-guest-memory {target}"), Duration::from_secs(180));
+        let problem = match answer {
+            Ok(text) if text.trim().is_empty() => return Ok(path),
+            Ok(text) => format!("QEMU: {}", text.trim()),
+            Err(e) => e.message,
+        };
+        let _ = fs::remove_file(&path);
+        Err(Error::new(problem))
+    }
     /// `VIBEOS_HOLD_ON_HANG=<secs>`: keep the hung VM alive that long after its state is saved,
     /// answering monitor commands appended to `<dir>/hold.cmd` in `<dir>/hold.out`. Creating
     /// `<dir>/hold.release` ends it. The monitor belongs to this process, so a file is how
@@ -2143,6 +2216,14 @@ impl Vm {
         let dir = self
             .env("VIBEOS_ARTIFACT_DIR")
             .map_or_else(|| self.config.work_dir.clone(), PathBuf::from);
+        if hang_wants_ram(phase, self.env("VIBEOS_HANG_RAM")) {
+            let note = match self.save_guest_ram() {
+                Ok(path) => format!("guest RAM saved: {}", path.display()),
+                Err(e) => format!("guest RAM NOT saved: {}", e.message),
+            };
+            eprintln!("[hang] {note}");
+            let _ = fs::write(dir.join("guest-ram.txt"), note + "\n");
+        }
         self.hold_on_hang(&dir);
         Ok(first)
     }
@@ -2301,6 +2382,15 @@ impl Vm {
         }
         // Before the stop: a confirmed Windows stop removes the staging dir the stick lives in.
         let kept = self.keep_usb_stick();
+        if std::mem::take(&mut self.booted) {
+            // The kernel's last words when it panics are here and nowhere else.
+            if let Err(e) = self
+                .read_debugcon()
+                .and_then(|raw| Ok(fs::write(self.beside_live_log("debugcon.bin"), raw)?))
+            {
+                eprintln!("cannot keep the debug console: {}", e.message);
+            }
+        }
         let result = self.stop_attempt();
         kept?;
         if result.is_ok() {
@@ -2745,6 +2835,30 @@ impl VmManager {
     }
 }
 
+/// Where stalls leave guest RAM, one directory per worktree: Windows QEMU can write there and
+/// it is not the build disk. `VIBEOS_HANG_RAM_DIR` moves it, `VIBEOS_HANG_RAM=0` turns it off.
+const HANG_RAM_DIR: &str = "/mnt/c/temp/vibeos-hang-ram";
+const HANG_RAM_KEEP: usize = 5;
+const HANG_RAM_MIN_FREE: u64 = 50 << 30;
+/// Delete all but the newest `keep` images in `dir`.
+fn prune_ram_images(dir: &Path, keep: usize) -> Result<()> {
+    let mut images = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|e| e == "elf") {
+            images.push((fs::metadata(&path)?.modified()?, path));
+        }
+    }
+    images.sort();
+    for (_, path) in images.iter().rev().skip(keep) {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+/// Only a payload's stall: boot timeouts are common under load, and each image is ~550 MB.
+fn hang_wants_ram(phase: &str, setting: Option<&str>) -> bool {
+    phase.starts_with("payload ") && setting != Some("0")
+}
 fn monitor_words(body: &str) -> Vec<u64> {
     let body = body.split_once(':').map(|(_, s)| s).unwrap_or(body);
     regex::Regex::new(r"0x([0-9a-fA-F]+)")
@@ -2757,6 +2871,30 @@ fn monitor_words(body: &str) -> Vec<u64> {
 #[cfg(test)]
 mod echo_log_tests {
     use super::*;
+
+    #[test]
+    fn only_the_newest_ram_images_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..7u64 {
+            let f = File::create(dir.path().join(format!("{i}.elf"))).unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1000 - i)).unwrap();
+        }
+        File::create(dir.path().join("note.txt")).unwrap();
+        prune_ram_images(dir.path(), 4).unwrap();
+        let mut left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["0.elf", "1.elf", "2.elf", "3.elf", "note.txt"]);
+    }
+    #[test]
+    fn only_a_payload_stall_saves_guest_ram() {
+        let stall = "payload wow64winetest: no \"[APITEST-SWEEP] \" line for 300s";
+        assert!(hang_wants_ram(stall, None));
+        assert!(!hang_wants_ram(stall, Some("0")));
+        assert!(!hang_wants_ram("boot-wait timeout", None));
+    }
 
     #[test]
     fn a_vm_is_given_what_it_needs_and_never_a_secret() {

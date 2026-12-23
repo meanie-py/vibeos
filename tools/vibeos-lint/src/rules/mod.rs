@@ -29,6 +29,7 @@ pub mod shadowed_c_define;
 pub mod move_vs_nonoverlapping;
 pub mod copy_helper_nonoverlapping;
 pub mod checked_copy_in_try;
+pub mod own_eh_personality;
 pub mod assert_negated_vs_c;
 pub mod sizeof_vs_c;
 pub mod compare_const_vs_c;
@@ -952,6 +953,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tools/vibeos-lint/src/rules/checked_copy_in_try.rs): copies from caller memory must
         // fault inside the handler. Baseline empty.
         Box::new(checked_copy_in_try::CheckedCopyInTry),
+        // A crate defining its own rust_eh_personality (native Rust rule,
+        // tools/vibeos-lint/src/rules/own_eh_personality.rs): the exception dispatcher uses its
+        // return value, and 691 empty copies returned garbage. Baseline empty.
+        Box::new(own_eh_personality::OwnEhPersonality),
         // A translated ASSERT whose condition is the NEGATION of its C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/assert_negated_vs_c.rs). fastfat's FatCommonRead wrapped the
         // C's VerifyThread assert in `!( )`, so it fired on every legitimate I/O failure once armed.

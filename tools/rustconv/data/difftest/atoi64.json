@@ -20,7 +20,7 @@
       "items": ["str_len8"]
     }
   ],
-  "rust_support": {"core_rs": "radix_core.rs"},
+  "rust_support": {"cabi": "errno_cabi.rs", "core_rs": "radix_core.rs"},
   "functions": [
     {
       "c": "_atoi64",
@@ -72,13 +72,13 @@
   "mutants": [
     {
       "name": "skip_parser_input",
-      "find": "let (v, _of) = crate::core_rs::radix::parse_i64_wrapping(nptr_s);",
-      "replace": "let (v, _of) = crate::core_rs::radix::parse_i64_wrapping(&[]);"
+      "find": "let r = crate::core_rs::radix::parse_i64_clamped_w(nptr_s, 10);",
+      "replace": "let r = crate::core_rs::radix::parse_i64_clamped_w::<u8>(&[], 10);"
     },
     {
       "name": "wrong_return",
-      "find": "v as i64",
-      "replace": "v.wrapping_add(1) as i64"
+      "find": "r.value",
+      "replace": "r.value.wrapping_add(1)"
     },
     {
       "name": "read_past_terminator",

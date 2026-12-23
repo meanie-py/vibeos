@@ -1,0 +1,13 @@
+LIBRARY ntoskrnl.exe
+EXPORTS
+DbgPrint
+KeAcquireSpinLockRaiseToDpc
+KeBugCheckEx
+RtlSehRaisePointerFault
+RtlSehTryExcept
+RtlSehTryFinally
+RtlWalkFrameChain
+memcmp
+memcpy
+memmove
+memset

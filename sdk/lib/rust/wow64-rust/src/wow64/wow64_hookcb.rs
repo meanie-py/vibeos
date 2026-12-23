@@ -12,13 +12,13 @@
 //! tables (tools/codegen marshal gen-callback, from clang record layouts at both widths).
 //! This file is safe code over byte slices.
 
-use crate::wow64::wow64_cb_automarshal::*;
+use super::wow64_cb_automarshal::*;
 
 const WH_MSGFILTER: i32 = -1;
 const WH_KEYBOARD: i32 = 2;
-const WH_GETMESSAGE: i32 = 3;
+pub const WH_GETMESSAGE: i32 = 3;
 const WH_CALLWNDPROC: i32 = 4;
-const WH_CBT: i32 = 5;
+pub const WH_CBT: i32 = 5;
 const WH_SYSMSGFILTER: i32 = 6;
 const WH_MOUSE: i32 = 7;
 const WH_SHELL: i32 = 10;
@@ -28,7 +28,7 @@ const WH_KEYBOARD_LL: i32 = 13;
 const WH_MOUSE_LL: i32 = 14;
 
 const HCBT_MOVESIZE: i32 = 0;
-const HCBT_CREATEWND: i32 = 3;
+pub const HCBT_CREATEWND: i32 = 3;
 const HCBT_ACTIVATE: i32 = 5;
 const HCBT_CLICKSKIPPED: i32 = 6;
 
@@ -72,7 +72,7 @@ type Why = &'static [u8];
 
 /// The struct a hook's lParam points at, if any: Ok(None) for hooks whose lParam is a
 /// plain value, Err for hook types win32k does not call back for.
-fn lparam_layout(hook: i32, code: i32) -> Result<Option<&'static CbLayout>, Why> {
+pub fn lparam_layout(hook: i32, code: i32) -> Result<Option<&'static CbLayout>, Why> {
     Ok(match hook {
         WH_CBT => match code {
             HCBT_CREATEWND => Some(&WOW64_CB_LAYOUT__HOOKPROC_CBT_CREATEWND_EXTRA_ARGUMENTS),

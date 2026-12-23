@@ -15,6 +15,9 @@
 //! 4. Halt: `KeBugCheckEx(RUST_PANIC)` (feature `kernel`),
 //!    `NtTerminateProcess` (feature `user`), or a halt loop (no feature).
 //!
+//! One kind of panic may not halt: in a 64-bit kernel image, a failed NULL or alignment check on a
+//! plain `*p` first becomes the exception the C would have raised (`raise_pointer_fault`).
+//!
 //! Nested-panic safe: a panic raised while reporting skips straight to the
 //! halt path after a raw marker — the reporter must never recurse (the
 //! "crash reporter that can crash is worse than useless" rule, brief L4).
@@ -29,9 +32,13 @@
 //!     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 //! }
 //! ```
+//!
+//! `rust_eh_personality` comes with this crate; never define another (eh-personality).
 
 #![no_std]
 #![allow(clippy::missing_safety_doc)]
+
+extern crate eh_personality;
 
 use core::fmt::Write;
 use core::panic::PanicInfo;
@@ -63,6 +70,12 @@ extern "system" {
 #[cfg(feature = "kernel")]
 extern "system" {
     fn KeBugCheckEx(code: u32, p1: usize, p2: usize, p3: usize, p4: usize) -> !;
+}
+
+#[cfg(all(feature = "kernel", target_pointer_width = "64"))]
+extern "C" {
+    /// ntoskrnl ke/ptrfault.rs. Returns only if no handler took the fault.
+    fn RtlSehRaisePointerFault(code: i32, report: *const u8);
 }
 
 #[cfg(feature = "user")]
@@ -159,21 +172,88 @@ pub extern "C" fn vibeos_unwind_resume_fallback(_exception: *mut core::ffi::c_vo
 // The directive is raw assembly, not a `#[used]` static: rustc lists every used
 // static in its `symbols.o`, and lld discards `.drectve` sections, so a static
 // there is an undefined symbol at every link. i386 COFF prefixes C names with `_`.
-#[cfg(target_arch = "x86")]
+#[cfg(all(target_arch = "x86", not(target_os = "linux")))]
 core::arch::global_asm!(
     ".section .drectve,\"yni\"",
     ".ascii \" -alternatename:__Unwind_Resume=_vibeos_unwind_resume_fallback \"",
     ".text",
 );
-#[cfg(not(target_arch = "x86"))]
+#[cfg(not(any(target_arch = "x86", target_os = "linux")))]
 core::arch::global_asm!(
     ".section .drectve,\"yni\"",
     ".ascii \" -alternatename:_Unwind_Resume=vibeos_unwind_resume_fallback \"",
     ".text",
 );
 
+/// The text of a panic message, cut at `N - 1` bytes and always NUL-terminated. On the stack,
+/// because two CPUs can fail a pointer check at once.
+struct StackText<const N: usize> {
+    buf: [u8; N],
+    len: usize,
+}
+
+impl<const N: usize> StackText<N> {
+    fn new() -> Self {
+        Self { buf: [0; N], len: 0 }
+    }
+}
+
+impl<const N: usize> Write for StackText<N> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        let take = s.len().min((N - 1).saturating_sub(self.len));
+        self.buf[self.len..self.len + take].copy_from_slice(&s.as_bytes()[..take]);
+        self.len += take;
+        Ok(())
+    }
+}
+
+pub const STATUS_ACCESS_VIOLATION: i32 = 0xC000_0005_u32 as i32;
+pub const STATUS_DATATYPE_MISALIGNMENT: i32 = 0x8000_0002_u32 as i32;
+
+/// The exception for a failed check on a plain `*p`, from its panic message; `None` for any other
+/// panic. Only the text tells them apart, so `tests/pointer_messages.rs` pins it against the
+/// toolchain. The checks inside `ptr::copy` and the like are left out: one message covers NULL,
+/// misaligned and overlapping pointers.
+pub fn pointer_fault(message: impl core::fmt::Display) -> Option<i32> {
+    let mut text = StackText::<80>::new();
+    let _ = write!(text, "{message}");
+    let text = &text.buf[..text.len];
+    if text == b"null pointer dereference occurred" {
+        Some(STATUS_ACCESS_VIOLATION)
+    } else if text.starts_with(b"misaligned pointer dereference: address must be a multiple of ") {
+        Some(STATUS_DATATYPE_MISALIGNMENT)
+    } else {
+        None
+    }
+}
+
+/// Give a failed pointer check to the exception handler that covers it, as the C's own fault
+/// would be. Returns if it is another panic or nothing handles it. PANIC_LEVEL stays untouched,
+/// so the next one is a first panic too.
+///
+/// The report line is a bug in our Rust even when a handler takes it (a misaligned one marks a
+/// site that needs `read_unaligned`): `vibeos-test` fails the run on it.
+#[cfg(all(feature = "kernel", target_pointer_width = "64"))]
+fn raise_pointer_fault(krate: &'static str, info: &PanicInfo) {
+    let Some(code) = pointer_fault(info.message()) else {
+        return;
+    };
+    let mut line = StackText::<384>::new();
+    let _ = write!(line, "\n*** RUST POINTER CHECK in {krate}");
+    if let Some(loc) = info.location() {
+        let _ = write!(line, " at {}:{}:{}", loc.file(), loc.line(), loc.column());
+    }
+    let _ = write!(line, ": {}; raising {code:#010x}\n", info.message());
+    // SAFETY: exported by ntoskrnl; `line` is NUL-terminated and outlives the call.
+    unsafe { RtlSehRaisePointerFault(code, line.buf.as_ptr()) };
+}
+
 /// The shared panic body. `krate` should be `env!("CARGO_PKG_NAME")`.
 pub fn panic_common(krate: &'static str, info: &PanicInfo) -> ! {
+    #[cfg(all(feature = "kernel", target_pointer_width = "64"))]
+    if PANIC_LEVEL.load(Ordering::SeqCst) == 0 {
+        raise_pointer_fault(krate, info);
+    }
     let level = PANIC_LEVEL.fetch_add(1, Ordering::SeqCst);
     if level == 0 {
         report(krate, info);

@@ -110,11 +110,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-// staticlib needs an eh personality (no_std cohab).
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 #[no_mangle]
 pub unsafe extern "C" fn ucnv_open(name: *const CChar, err: *mut UErrorCode) -> *mut UConverter {
     engine::open(name, err)

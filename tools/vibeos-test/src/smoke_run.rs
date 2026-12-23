@@ -41,7 +41,7 @@ fn summary(output: &str) -> String {
         .map(|s| s.trim_matches(['=', ' ']).to_owned())
         .unwrap_or_default()
 }
-fn logfiles(dir: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn logfiles(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir)? {
         let p = entry?.path();
@@ -710,6 +710,31 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         c.set_env("VIBEOS_QEMU_MEMORY", memory)?;
         c.update(json!({"extra":{"vm_memory":memory}}))?
     }
+    let payload_only = flag(options, "payload_only");
+    if payload_only {
+        let mut bad: Vec<_> = crate::payload_boot::EXCLUDED
+            .iter()
+            .filter(|k| options.get(**k).is_some_and(|v| flag(options, k) || v.as_str().is_some_and(|s| !s.is_empty())))
+            .map(|k| format!("--{}", k.replace('_', "-")))
+            .collect();
+        if options["repeat"].as_i64().unwrap_or(1) > 1 {
+            bad.push("--repeat".into())
+        }
+        let none = text(options, "payload").trim_matches([' ', ',']).is_empty() && !flag(options, "doom");
+        if none || !bad.is_empty() {
+            return fail_preflight(
+                &mut c,
+                "BAD_ARGS",
+                "payload-only",
+                if bad.is_empty() {
+                    "--payload-only needs --payload".into()
+                } else {
+                    format!("--payload-only has no boot of its own for {}", bad.join(", "))
+                },
+                json!([]),
+            );
+        }
+    }
     if !text(options, "media").is_empty() {
         let image = PathBuf::from(text(options, "media"));
         let image = if image.is_absolute() {
@@ -1139,7 +1164,13 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     for idx in 0..total {
         let mut request = a.as_object().cloned().unwrap_or_default();
         request.extend(json!({"arch":arch,"boot_arch":boot_arch,"run_dir":c.run_dir,"env":c.env,"until":until,"fail_on":fail_on,"idx":idx,"total":total,"want_ladder":flag(options,"ladder"),"attach":flag(options,"attach_on_fail")}).as_object().unwrap().clone());
-        let r = c.call("smoke_one_boot", json!(request))?;
+        let r = if payload_only {
+            payload_stage(&mut c, &arch, &wanted.join(","), 0, 1, memory, Some(&boot_arch))?;
+            let env = json!(c.env);
+            crate::payload_boot::grade(c.host, &arch, &env, &c.run_dir.join("payload"))?
+        } else {
+            c.call("smoke_one_boot", json!(request))?
+        };
         let ok = flag(&r, "ok");
         let name = if total > 1 {
             format!("run{}", idx + 1)
@@ -1225,7 +1256,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if flag(options, "doom") && !payloads.split(',').any(|p| p == "doom") {
         payloads = format!("{payloads},doom").trim_matches(',').into()
     }
-    if !payloads.is_empty() && guest_reached_desktop(&results) {
+    if !payload_only && !payloads.is_empty() && guest_reached_desktop(&results) {
         for idx in 0..actual_total {
             payload_stage(
                 &mut c,
@@ -1370,6 +1401,12 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
             Path::new(text(a, "payload_dir")),
             a.get("known_flakes")
                 .unwrap_or(&crate::verdict::known_flakes()),
+        )?,
+        "smoke_run_payload_boot_grade" => crate::payload_boot::grade(
+            host,
+            text(a, "arch"),
+            &a["env"],
+            Path::new(text(a, "payload_dir")),
         )?,
         "smoke_run_payload_plan" => {
             let p = payload_plan(

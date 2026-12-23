@@ -1316,13 +1316,13 @@ def test_faulting_pc_uses_p2_for_1e():
     assert triage.faulting_pc(serial) == "0xfffff800421c960c"
 
 
-def test_faulting_pc_takes_the_LAST_bugcheck():
-    # A probe boot can log more than one crash; triage the one it died on.
+def test_faulting_pc_takes_the_FIRST_bugcheck():
+    # A second bugcheck is a consequence of the first, so the first names the crash.
     serial = (
         "*** BUGCHECK: 0x0000001E (0x1, 0x1111111111111111, 0x2, 0x0)\n"
         "*** BUGCHECK: 0x0000001E (0x1, 0x2222222222222222, 0x2, 0x0)\n"
     )
-    assert triage.faulting_pc(serial) == "0x2222222222222222"
+    assert triage.faulting_pc(serial) == "0x1111111111111111"
 
 
 def test_faulting_pc_skips_zero_parameter():
@@ -3648,6 +3648,63 @@ def test_gate_a_lanes_retries_never_run_concurrently(tmp_path, monkeypatch):
     amd64_calls = [k for k in inner.calls if k.startswith("amd64:")]
     assert len(amd64_calls) == 4, amd64_calls  # 1 first pass + 3 serial retries
     assert live["max"] == 1, f"a lane ran {live['max']} attempts at once"
+
+
+def _gate_order(tmp_path, monkeypatch, mapping, slow, slow_until, **kw):
+    """Run a fake gate whose `slow` lane finishes only once `slow_until` has started (or after
+    3 s), and return the order in which attempts started, `slow`'s end included."""
+    import threading
+
+    order: list[str] = []
+    seen = threading.Event()
+    inner = _fake_smoke(mapping)
+
+    def smoke(repo, arch, root, extra):
+        order.append(root.name)
+        if root.name == slow_until:
+            seen.set()
+        if arch == slow:
+            seen.wait(3)
+            order.append("slow lane done")
+        return inner(repo, arch, root, extra)
+
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    monkeypatch.setattr(gate_mod, "_smoke_once", smoke)
+    rc = gate_mod.gate(_gate_args(**kw), tmp_path)
+    return rc, order
+
+
+def test_gate_reruns_a_flake_while_other_lanes_still_run(tmp_path, monkeypatch):
+    # The rerun of a lane that failed early used to start only after the longest lane, adding
+    # its whole length to the gate (conformance:i386, about 250 s, batch 513).
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["KNOWN_FLAKE", "OK"]}, "i386", "smoke-amd64-r1"
+    )
+    assert rc == 0
+    assert order.index("smoke-amd64-r1") < order.index("slow lane done"), order
+    # A quick rerun hides nothing: the gate says WARN and keeps the first failure.
+    (summary_path,) = tmp_path.glob("*-gate-*/summary.json")
+    summary = json.loads(summary_path.read_text())
+    assert summary["verdict"] == "WARN", summary["verdict"]
+    first = summary["matrix"]["amd64"]["first_attempt"]
+    assert first["classification"] == "KNOWN_FLAKE" and first["run_dir"].endswith("-a1"), first
+
+
+def test_gate_starved_lane_waits_for_the_others_before_its_rerun(tmp_path, monkeypatch):
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["HOST_STARVED", "OK"]}, "i386", "smoke-amd64-a1"
+    )
+    assert rc == 0
+    assert order.index("smoke-amd64-r1") > order.index("slow lane done"), order
+
+
+def test_gate_a_load_flake_keeps_its_last_rerun_for_a_quiet_machine(tmp_path, monkeypatch):
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["NET_FLAKE", "NET_FLAKE", "OK"]}, "i386", "smoke-amd64-r1"
+    )
+    assert rc == 0
+    first, last = order.index("smoke-amd64-r1"), order.index("smoke-amd64-r2")
+    assert first < order.index("slow lane done") < last, order
 
 
 def test_gate_retries_zero_disables_retry(tmp_path, monkeypatch):
@@ -6320,9 +6377,8 @@ def test_faulting_module_offset_only_from_a_pc_parameter():
     assert triage.faulting_module_offset(p3) is None
 
 
-def test_faulting_module_offset_takes_the_LAST_bugcheck():
-    """Same rule as faulting_pc: the crash being triaged is the one the boot died
-    on, not the first the log happens to mention."""
+def test_faulting_module_offset_takes_the_last_line_of_one_bugcheck():
+    """With no second bugcheck in the log, the last offset line counts."""
     serial = "***   P2 = ntoskrnl.exe+0x1111\n***   P2 = ntoskrnl.exe+0x2222\n"
     assert triage.faulting_module_offset(serial) == ("ntoskrnl.exe", 0x2222)
 
@@ -7784,6 +7840,15 @@ def test_kernel_assert_check_keeps_the_old_bugcheck_verdict():
     for where in ("ntkrnl-sys/src/inline/mm.rs:1304", "fastfat-rust/src/a.rs:1"):
         bad = smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: y at {where}\n")
         assert bad and bad["classification"] == "KERNEL_ASSERT"
+    # A failed pointer check counts even when a handler took it, except in the crate that
+    # fails them on purpose.
+    line = (
+        "*** RUST POINTER CHECK in {} at src/a.rs:1:2: null pointer dereference occurred; "
+        "raising 0xc0000005\n"
+    )
+    bad = smoke_mod._kernel_assert_check(line.format("fastfat-rust"))
+    assert bad and bad["classification"] == "KERNEL_ASSERT"
+    assert smoke_mod._kernel_assert_check(line.format("ptrcheck-drv")) is None
     # The kmtest launcher's own C assert follows a hang that has its own verdict.
     launcher = r"\modules\rostests\kmtests\kmtest\support.c:52"
     assert smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: x at {launcher}\n") is None

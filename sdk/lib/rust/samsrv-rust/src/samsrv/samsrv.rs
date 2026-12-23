@@ -39,7 +39,7 @@ pub static mut SampProductType: NT_PRODUCT_TYPE = unsafe { core::mem::zeroed() }
 
 /// SampResource held shared around `body`, and released even if `body` faults.
 pub unsafe fn with_sam_shared<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::locked(
+    seh_lock::locked(
         || {
             RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
         },
@@ -50,7 +50,7 @@ pub unsafe fn with_sam_shared<R>(body: impl FnOnce() -> R) -> R {
 
 /// SampResource held exclusive around `body`, and released even if `body` faults.
 pub unsafe fn with_sam_exclusive<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::locked(
+    seh_lock::locked(
         || {
             RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
         },
@@ -173,7 +173,10 @@ pub unsafe extern "system" fn SamIInitialize() -> NTSTATUS {
 
 #[no_mangle]
 pub unsafe extern "system" fn SampInitializeRegistry() -> NTSTATUS {
-    SampInitializeSAM();
+    /* The C ignored a failure here and went on with half a SAM. */
+    if SampInitializeSAM() == 0 {
+        return STATUS_UNSUCCESSFUL;
+    }
 
     STATUS_SUCCESS
 }

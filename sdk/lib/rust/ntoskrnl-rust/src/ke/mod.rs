@@ -20,6 +20,8 @@ pub mod ssdt;
 pub mod processor;
 pub mod procobj;
 pub mod profobj;
+#[cfg(target_pointer_width = "64")]
+pub mod ptrfault;
 pub mod queue;
 pub mod semphobj;
 pub mod spinlock;

@@ -33,10 +33,9 @@
 //! * `case 'z'` (scanf.h:290-292, `_MSVCR_VER == 0 || >= 140`) — **IS** compiled.
 //! * `h_prefix == 2 -> _SET_NUMBER_(char)` (scanf.h:382-384, `>= 140`) — is **NOT**,
 //!   so `%hhd` stores a full `int`.
-//! * the EOF_SENTINEL-and-nothing-read early return inside `widecharstring:` (scanf.h:521-527,
-//!   `>= 80`) — is **NOT**. So `charstring:` returns `_EOF_RET` when it reads nothing at
-//!   EOF_SENTINEL and `widecharstring:` returns 0 fields instead. **That asymmetry is
-//!   load-bearing and deliberate here** — see `Dest`/`EOF_AT_EMPTY`.
+//! * the end-of-input return inside `widecharstring:` (scanf.h:521-527) — is not either,
+//!   but that no longer matters: what a call returns at end of input follows Windows, one
+//!   rule for every conversion (`EOF_RET`, and the end of `scanf_engine`).
 //!
 //! # Zero gotos, because the C's eight are all forward dispatch
 //!
@@ -327,16 +326,14 @@ impl RawGet for RawFileW {
 
 /// `str_` (`*file++`, `_EOF_ == 0`).
 ///
-/// **No `(unsigned char)` cast** — `_GETC_FUNC_` is `(*file++)` while `_GETC_` is
-/// `(unsigned char)*file++`. So the float path SIGN-extends where the main path does
-/// not, and a 0xFF byte reaches `fpnum_parse` as `WEOF`. Same trap `fpnum.rs`'s
-/// `StrSrc` documents for `strtod`; do not "fix" it.
+/// Read as `unsigned char`, like the main path. (scanf.h's float path sign-extended, so a
+/// 0xFF byte looked like the end of the input.)
 #[derive(Clone, Copy)]
 struct RawStrA(*const i8);
 impl RawGet for RawStrA {
     const EOF_SENTINEL: i32 = 0;  // nolint: const-contradiction
     unsafe fn get(&mut self) -> i32 {
-        let c = *self.0 as i32;
+        let c = *self.0 as u8 as i32;
         self.0 = self.0.add(1);
         c
     }
@@ -376,10 +373,13 @@ struct FpCtx<R: RawGet> {
     cur: i32,
     unget: i32,
     err: bool,
+    /// The source ran out (and not merely the field width).
+    eof: bool,
 }
 
 /// `strtod_scanf_get` / `strtod_scanf_unget` (scanf.h:165-195), verbatim.
 impl<R: RawGet> CharSrc for FpCtx<R> {
+    const SCANF: bool = true;
     unsafe fn get(&mut self) -> u16 {
         self.cur = R::EOF_SENTINEL;
         if self.length == 0 {
@@ -391,6 +391,7 @@ impl<R: RawGet> CharSrc for FpCtx<R> {
         } else {
             self.cur = self.raw.get();
             if self.cur == R::EOF_SENTINEL {
+                self.eof = true;
                 return 0xFFFF;
             }
         }
@@ -437,6 +438,10 @@ trait Source {
     /// `_getch()` reports end-of-input as -1. That mismatch is msvcrt's, and it is
     /// preserved: `nch == _EOF_` is simply never true there.
     const EOF_SENTINEL: i32;
+
+    /// What a call returns when the input ends before anything was matched: EOF, except that
+    /// Windows' msvcrt returns 0 from `swscanf` and its relatives.
+    const EOF_RET: i32 = <Self::W as Width>::EOF_RET;
 
     /// # Safety
     /// FFI.
@@ -606,6 +611,7 @@ macro_rules! string_source {
             type Raw = $raw;
             type Guard = NoGuard;
             const EOF_SENTINEL: i32 = 0; // `#undef _EOF_` / `#define _EOF_ 0`  // nolint: const-contradiction
+            const EOF_RET: i32 = if <$w as Width>::WIDE { 0 } else { -1 };
             unsafe fn lock(&mut self) -> NoGuard {
                 NoGuard
             }
@@ -656,6 +662,7 @@ macro_rules! string_len_source {
             type Raw = $raw;
             type Guard = NoGuard;
             const EOF_SENTINEL: i32 = 0;  // nolint: const-contradiction
+            const EOF_RET: i32 = if <$w as Width>::WIDE { 0 } else { -1 };
             unsafe fn lock(&mut self) -> NoGuard {
                 NoGuard
             }
@@ -777,31 +784,23 @@ impl Dest for u16 {
     }
 }
 
-/// How a directive block finished. The C spells these as `break` (out of the `switch`),
-/// `return rd` and `return _EOF_RET`; the last two must unlock, which the caller's
-/// `Guard` does on the way out.
+/// How a directive block finished: the C's `break` out of the `switch`, or its `return rd`,
+/// which must unlock; the caller's `Guard` does that on the way out.
 enum Arm {
     Done,
     RetRd,
-    RetEof,
 }
 
-/// `charstring:` (scanf.h:460-494, `T = char`, `EOF_AT_EMPTY = true`) and
-/// `widecharstring:` (scanf.h:495-531, `T = wchar_t`, `EOF_AT_EMPTY = false`).
-///
-/// The two blocks are the same text apart from the element type and the
-/// `#if _MSVCR_VER >= 80` early return, which this CRT does **not** compile — hence the
-/// const parameter rather than one shared body. `%s` into a `wchar_t*` at EOF_SENTINEL with
-/// nothing read therefore returns 0 where the `char*` form returns `_EOF_RET`.
+/// `charstring:` (scanf.h:460-494, `T = char`) and `widecharstring:` (scanf.h:495-531,
+/// `T = wchar_t`): the same text apart from the element type.
 #[allow(clippy::too_many_arguments)]
-unsafe fn string_arm<W, S, T, const SECURE: bool, const EOF_AT_EMPTY: bool>(
+unsafe fn string_arm<W, S, T, const SECURE: bool>(
     src: &mut S,
     ap: &mut *mut u8,
     nch: &mut i32,
     width: &mut i32,
     st: &mut i32,
     suppress: bool,
-    rd: i32,
 ) -> Arm
 where
     W: Width,
@@ -844,9 +843,6 @@ where
         if *width > 0 {
             *width -= 1;
         }
-    }
-    if EOF_AT_EMPTY && *nch == S::EOF_SENTINEL && rd == 0 && *st == 0 {
-        return Arm::RetEof;
     }
     if *st != 0 && !suppress {
         *sptr = T::ZERO;
@@ -939,9 +935,14 @@ where
     let _guard = src.lock();
 
     nch = src.getc();
-    if nch == S::EOF_SENTINEL {
-        return W::EOF_RET;
+    // A leading %n still runs on empty input.
+    if nch == S::EOF_SENTINEL
+        && !(W::fmt(*format) == b'%' as i32 && W::fmt(*format.add(1)) == b'n' as i32)
+    {
+        return S::EOF_RET;
     }
+    // Whether a field was read, stored or not: `sscanf("5", "%*d%d", &a)` is 0, not EOF.
+    let mut matched = false;
 
     // `if(!locale) locinfo = get_locinfo(); else locinfo = locale->locinfo;`
     let locinfo = crate::locinfo_of(locale as *mut c_void);
@@ -1162,6 +1163,7 @@ where
                         cur: 0,
                         unget: 0,
                         err: false,
+                        eof: false,
                     };
                     // `int negative = 0;` — declared, never assigned in this arm, so
                     // `negative ? -cur : cur` is always `cur`. Dead in the C; dropped.
@@ -1192,15 +1194,20 @@ where
                     let mut cur = 0.0f64;
                     crate::fpnum::scanf_fpnum_double(&mut ctx, locinfo, &mut cur);
 
-                    if rd == 0 && ctx.err {
-                        return W::EOF_RET;
+                    src.add_consumed(ctx.read);
+                    src.fp_commit(ctx.raw);
+                    nch = ctx.cur;
+                    if nch == <S::Raw as RawGet>::EOF_SENTINEL && !ctx.eof {
+                        // The field width ended the number, so its last character is not the
+                        // next one: that is still unread, and there may be more to match.
+                        nch = src.getc();
+                        src.add_consumed(-1);
+                    } else if ctx.eof {
+                        nch = S::EOF_SENTINEL;
                     }
                     if ctx.err || ctx.read == 0 {
                         break 'arm;
                     }
-                    src.add_consumed(ctx.read);
-                    src.fp_commit(ctx.raw);
-                    nch = ctx.cur;
 
                     st = 1;
                     if !suppress {
@@ -1227,18 +1234,17 @@ where
                         !W::WIDE
                     };
                     let arm = if wide_target {
-                        string_arm::<W, S, u16, SECURE, false>(
-                            src, &mut ap, &mut nch, &mut width, &mut st, suppress, rd,
+                        string_arm::<W, S, u16, SECURE>(
+                            src, &mut ap, &mut nch, &mut width, &mut st, suppress,
                         )
                     } else {
-                        string_arm::<W, S, i8, SECURE, true>(
-                            src, &mut ap, &mut nch, &mut width, &mut st, suppress, rd,
+                        string_arm::<W, S, i8, SECURE>(
+                            src, &mut ap, &mut nch, &mut width, &mut st, suppress,
                         )
                     };
                     match arm {
                         Arm::Done => {}
                         Arm::RetRd => return rd,
-                        Arm::RetEof => return W::EOF_RET,
                     }
                 }
                 // ── char: c C (scanf.h:534-601) ───────────────────────────────────
@@ -1264,7 +1270,6 @@ where
                     match arm {
                         Arm::Done => {}
                         Arm::RetRd => return rd,
-                        Arm::RetEof => return W::EOF_RET,
                     }
                 }
                 // ── %n (scanf.h:602-621) ──────────────────────────────────────────
@@ -1366,8 +1371,8 @@ where
                             return rd;
                         }
                     }
-                    // terminate — unconditionally, even when nothing matched.
-                    if !suppress {
+                    // Nothing matched: the buffer stays as it was (scanf.h wrote a NUL).
+                    if !suppress && st != 0 {
                         *sptr = <W::Ch as Dest>::ZERO;
                     }
                 }
@@ -1387,10 +1392,15 @@ where
                 }
             }
 
-            if st != 0 && !suppress {
-                rd += 1;
-            } else if st == 0 {
+            if st == 0 {
                 break;
+            }
+            if !suppress {
+                rd += 1;
+            }
+            // Neither `%n` nor `%%` reads a field.
+            if ty != N_LOW && ty != b'%' as i32 {
+                matched = true;
             }
         } else {
             // A non-whitespace character must match, but is not stored.
@@ -1405,6 +1415,9 @@ where
 
     if nch != S::EOF_SENTINEL {
         src.ungetc(nch);
+    } else if W::fmt(*format) != 0 && rd == 0 && !matched {
+        // Stopped by the end of the input, with nothing read.
+        return S::EOF_RET;
     }
     // TRACE("returning %d\n", rd) — dropped.
     rd

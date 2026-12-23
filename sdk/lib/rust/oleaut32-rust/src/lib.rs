@@ -15,9 +15,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}
-
 pub mod prelude;
 pub mod debug_shims;
 pub mod consts;

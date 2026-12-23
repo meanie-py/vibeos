@@ -1478,18 +1478,17 @@ unsafe fn co_MsqDispatchOneSentMessage_impl(pti: PTHREADINFO) -> BOOLEAN {
             );
         }
 
-        if (*Message).CompletionCallback.is_some() {
-            if !(*Message).ptiCallBackSender.is_null() {
-                (*Message).lResult = Result;
-                (*Message).QS_Flags |= QS_SMRESULT;
+        // A callback whose sender has exited (MsqDetachCallbackSender) ends here like a notification.
+        if (*Message).CompletionCallback.is_some() && !(*Message).ptiCallBackSender.is_null() {
+            (*Message).lResult = Result;
+            (*Message).QS_Flags |= QS_SMRESULT;
 
-                RemoveEntryList(core::ptr::addr_of_mut!((*Message).ListEntry));
-                InsertTailList(
-                    core::ptr::addr_of_mut!((*(*Message).ptiCallBackSender).SentMessagesListHead),
-                    core::ptr::addr_of_mut!((*Message).ListEntry),
-                );
-                MsqWakeQueue((*Message).ptiCallBackSender, QS_SENDMESSAGE, 1);
-            }
+            RemoveEntryList(core::ptr::addr_of_mut!((*Message).ListEntry));
+            InsertTailList(
+                core::ptr::addr_of_mut!((*(*Message).ptiCallBackSender).SentMessagesListHead),
+                core::ptr::addr_of_mut!((*Message).ListEntry),
+            );
+            MsqWakeQueue((*Message).ptiCallBackSender, QS_SENDMESSAGE, 1);
             Ret = 1;
             break 'exit;
         }
@@ -3082,9 +3081,11 @@ unsafe fn MsqInitializeMessageQueue_impl(
 // memory (user32:msg's SetParent thread: BUGCHECK 0x1E at
 // co_MsqDispatchOneSentMessage's InsertTailList, or in KeSetEvent from the
 // inlined MsqWakeQueue). Called from the thread-exit callout while the
-// THREADINFO is still whole, this drops the callback from every message that
-// names it, so the receiver treats it as a notify message and frees it (every
-// callback message is created with SMF_RECEIVERFREE).
+// THREADINFO is still whole, this takes the sender off every message that names
+// it, so the receiver frees the message after running the window procedure (every
+// callback message is created with SMF_RECEIVERFREE). CompletionCallback stays,
+// because InSendMessageEx tells the window procedure from it that this is a
+// callback message.
 pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
     unsafe fn detach(ListHead: PLIST_ENTRY, pti: PTHREADINFO) {
         let mut Entry = (*ListHead).Flink;
@@ -3094,7 +3095,6 @@ pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
                 as PUSER_SENT_MESSAGE;
             if (*Message).ptiCallBackSender == pti {
                 (*Message).ptiCallBackSender = core::ptr::null_mut();
-                (*Message).CompletionCallback = None;
             }
             Entry = (*Entry).Flink;
         }

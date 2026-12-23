@@ -2426,7 +2426,7 @@ pub unsafe extern "C" fn ScmAutoShutdownServices() {
 /// DIVERGES from the C, which unlocks only on the normal path: a routine that faulted left the
 /// database locked, and with it every later call to the service manager.
 pub unsafe fn with_database_exclusive<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::locked(
+    seh_lock::locked(
         || {
             RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(DatabaseLock), 1u8);
         },
@@ -2437,7 +2437,7 @@ pub unsafe fn with_database_exclusive<R>(body: impl FnOnce() -> R) -> R {
 
 /// ScmLockDatabaseShared / ScmUnlockDatabase around `body`.
 pub unsafe fn with_database_shared<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::locked(
+    seh_lock::locked(
         || {
             RtlAcquireResourceShared(core::ptr::addr_of_mut!(DatabaseLock), 1u8);
         },
@@ -2448,7 +2448,7 @@ pub unsafe fn with_database_shared<R>(body: impl FnOnce() -> R) -> R {
 
 /// ControlServiceCriticalSection around `body`: one control-pipe conversation at a time.
 unsafe fn with_control_lock<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::locked(
+    seh_lock::locked(
         || {
             EnterCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection) as _);
         },

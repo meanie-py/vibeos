@@ -1447,6 +1447,44 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **A 32-bit program's journal and debug hooks don't pass a call to the next hook (OPEN, 2026-12-22).**
+  `CallNextHookEx` from a 32-bit WH_JOURNALRECORD, WH_JOURNALPLAYBACK or WH_DEBUG hook with a struct
+  in lParam returns 0 and prints `[WOW64] NtUserCallNextHookEx`; the next hook isn't called
+  (`next_hook.rs`, wow64-rust). Native i386 calls it: `co_UserCallNextHookEx` (hook.rs, win32k-rust)
+  copies the EVENTMSG in, and back out after a journal hook, and `co_IntCallDebugHook` copies the
+  DEBUGHOOKINFO and what its lParam points at. Every other hook type is passed on (hooks32).
+  - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
+    directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
+    has a journal and a debug check that pass on native i386 and under WoW64.
+- **UTC default: the interactive time zone page not exercised (OPEN, filed 2026-12-22 by
+  upstream-sync).** The default zone is UTC since `1022c49b704`. Unattended amd64 installs were
+  read back from their disks on UEFI (`20261222-122447-tBPCMP`) and BIOS (the integrator's
+  `20261222-160639-8ZNPgy`): `TimeZoneKeyName` "UTC", `Bias` 0. Nobody has clicked through the time
+  zone page of the setup wizard, whose fallback zone changed in the same commit (syssetup
+  `wizard.rs`). **Owner:** upstream-sync. **Plan:** this entry. **Next:** an install without
+  `unattend.inf` as far as that page. **Done when:** the page opens on UTC.
+- **No test for a 32-bit exe's default stack sizes (OPEN, filed 2026-12-22 by upstream-sync).**
+  kernel32's BaseCreateStack and ntdll's thread pool now read them at the image's own width under
+  WoW64, as does MmCreatePeb for the load config's affinity mask. All three landed in batch 510
+  built and booted, not exercised. **Owner:** upstream-sync. **Plan:** this entry. **Next:** a
+  32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
+  checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
+  WoW64 on amd64.
+- **Character types and case differ from Windows 11 (OPEN, filed 2026-12-22 by upstream-sync,
+  found by CRT).** Table comparisons on the host against CRT's dump of real Windows 11
+  (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
+  generate from it; script `~/vibeos-rust-staging/handoff/ctcmp.py`):
+  - ntdll's `towupper` is a hand-written code page 1252 model (cnt-rust `mbcp::upcase`): 914
+    characters differ. It should use the system case table.
+  - That table, `l_intl.nls`, itself differs in 341 uppercase and 328 lowercase mappings; Wine's
+    current one in 202 and 202. The kernel compares names with it, so check file systems and the
+    registry before replacing it.
+  - GetStringTypeW, and through it msvcrt's `isw*` from U+0100 up: 155 characters typed
+    differently. **Deliberate, keep:** 1,841 more that Windows leaves undefined and we type,
+    because our table covers more of Unicode.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** after the NLS port lands, switch
+  `towupper`, then go through the 155. **Done when:** `towupper` uses the system table and each of
+  the 155 is fixed or listed as deliberate in CRT's crtvalue table.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
@@ -1567,21 +1605,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
   desktop it asked for and those three checks pass.
 
-- **RPC server routines that fault while holding a lock leave it held (FIX WRITTEN 2026-12-22,
+- **RPC server routines that fault while holding a lock leave it held (FIXED, landed 2026-12-22;
   filed 2026-12-21 by rpi-bringup).** rpcrt4 catches a server routine's exception and answers with
   a fault packet, so the process lives on, but the routine's frames are abandoned without running
   Drop: a lock it held is never released, and the next caller hangs. The C has the same flaw.
   Every direct lock call in services, samsrv, eventlog, schedsvc, rpcss, umpnpmgr, dnsrslvr,
-  lsasrv and dhcpcsvc's RPC routines now goes through `ntdll_sys::seh::{locked, with_critsec,
+  lsasrv and dhcpcsvc's RPC routines now goes through `seh_lock::{locked, with_critsec,
   with_resource_*}`, which release through a termination handler. `scan_rpc_unguarded_lock` keeps
   new ones out. The `lockfault` payload provokes real faults in services and samsrv: on the old
   servers 0 of 4 later services callers got in; on the fixed ones 4 of 4 do, in services and
-  samsrv (i386, `20261222-093622-8BEehu`). It also covers samsrv's `SamrOpenDomain`, which
+  samsrv (i386 `20261222-093622-8BEehu`, amd64 `20261222-154630-xsZgux`, arm64 `20261222-145725-N5WzVP`). It also covers samsrv's `SamrOpenDomain`, which
   returned early with the lock held on an access-denied open, no fault needed.
   **Not converted:** svchost, combase, ole32 and msi (exempt by name in the rule, with reasons);
   their locks were judged by reading, not by a test. `SamrQueryDisplayInformation3` now holds the lock
   exclusively: it fills a global list, and the C let two callers do that at once. **Owner:** msvcrt-homebrew. **Next:** the four exempt
-  crates, only if one turns out to hold a lock across a server routine. **Done when:** the branch lands.
+  crates, only if one turns out to hold a lock across a server routine. **Done when:** they are converted or shown not to need it.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
@@ -2201,12 +2239,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   arm64 vs amd64 on one tree (`~/vibeos-rust-staging/crt-arm64-grade/`):
   - **Default-NaN sign, ~30 assertions:** an invalid operation (`acos(inf)`, `sqrt(-inf)`,
     `_y0(-1)`, ...) gives arm64's default NaN `0x7FF8...` where the tests expect x86's
-    indefinite `0xFFF8...`. Not changed on either side: it needs a Windows-on-arm64 reference
-    for what the real CRT returns. `_j1(DBL_MAX)` is the same shape (the test has x86 and x64
+    indefinite `0xFFF8...`. Kept: the Arm architecture defines that sign. By reasoning, not
+    measured: we have no Windows-on-arm64 reference. `_j1(DBL_MAX)` is the same shape (the test has x86 and x64
     rows only).
   - **CommandLine:** `C:\cmdline.dat` not found on arm64 (8 failures); test data staging.
   - **ucrtbase setjmp.c:97:** an exception escapes the longjmp-through-`__finally` test.
   - **acosf(0):** 1 ulp low (`0x3fc90fda` for `0x3fc90fdb`).
+  - **By value (2026-12-22):** payload `crtvalue` runs 114,981 math, conversion, string, printf
+    and scanf calls in msvcrt, ucrtbase and ntdll against answers recorded on Windows 11 (x64, and
+    32-bit for i386). arm64 and amd64 have no unexplained difference; the ones we keep are in its
+    `known()`.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
@@ -2445,6 +2487,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   serial capture, third boot.
   **Owner:** none. **Plan:** this entry. **Next:** name the DLL and function at `0x7FFB70376E0` from the saved serial. **Done when:** the fault is explained and fixed and repeated Pi 4 boots show no FAULTLOOP.
 
+- **A bad pointer given to a std copy still bugchecks a driver (OPEN, 2026-12-22).** panic-common
+  hands a failed check on a plain `*p` to the handler that covers it, but `ptr::copy`, `write_bytes`
+  and `from_raw_parts` use one message for NULL, misaligned and overlapping pointers, so those are
+  left as a bugcheck. `scan_checked_copy_in_try` keeps them out of the text of a `try_except` body;
+  it cannot see one in a function the body calls. A text search of the 87 driver crates with the
+  checks on found 1,264 such calls, 42 of them in functions that also name `UserBuffer` or
+  `Type3InputBuffer`. **Owner:** none. **Plan:** this entry. **Next:** read those 42, and use the
+  kernel's `RtlCopyMemory` where the pointer is the caller's. **Done when:** all 42 are read.
+
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
   256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
@@ -2459,6 +2510,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** fix both, and add a 3 TiB `null-co` disk to `tools/payloads/ideprobe`, which grades sizes to
   the sector. **Done when:** ideprobe reads that disk's last sector.
 
+- **amd64: `httpd`'s `tcp_hammer` loses 30-53% of its requests (OPEN, found 2026-12-23, smp-bringup).**
+  16 host threads send 20 requests each to the guest's threaded winsock server; 95 to 171 of the 320
+  fail, nearly all with a connection reset, in 8 of 8 boots of master `daa7e8e9429` (batch 513) on
+  the windows-host backend, TCG, one vCPU (`20261223-072627-jEiUXB-smoke-amd64` has two of them).
+  It passed 320 of 320 when the listen backlog landed (`cb7e8054c7f`, July). No gate runs this
+  payload, so when it broke is unknown, and so is whether the guest or the host's port forwarding
+  sends the resets. Before that fix 170 to 194 of 320 failed the same way, so check first that the
+  backlog still works. Not tried on i386 or arm64. **Owner:** none. **Plan:** this entry.
+  **Next:** capture the guest's packets during one hammer to see who sends the resets, then bisect
+  from July if it is the guest. **Done when:** 320 of 320 pass and a gate or scheduled run covers it.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
@@ -2476,6 +2537,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   0x1E (c0000006) in `memcpy`. The rerun of the same media was clean
   (`20261210-005035-wQYdBg`). Same signature, so the CD read path, not the payload.
   **Owner:** none. **Plan:** this entry. **Next:** log the failing CD request in uniata on the next hit. **Done when:** the failed read is explained and fixed.
+- **amd64 goes quiet for up to 4 s at a time late in boot (OPEN, found 2026-12-23, smp-bringup).**
+  With QEMU's ATAPI trace on, the CD drive gets no commands for 0.3 to 4 s at a stretch after the
+  desktop is up, in 10 of 11 boots of master `41a5e48aa70` (`20261223-010350-q9JftO-smoke-amd64`,
+  one vCPU, TCG). The boots pass. Not known: whether the guest is busy with the start-up test
+  programs, which use most of the CPU then, or is waiting for something. These gaps are in host
+  time, so they are not the snapshot-restore artifact in the field manual ("A wait of many seconds
+  in the last lines of a serial log"). **Owner:** none. **Plan:** this entry. **Next:** log idle and
+  busy CPU time across one gap. **Done when:** the time is accounted for, and fixed if it is a wait.
 - **arm64 kmtest ZwAllocateVirtualMemory: its two system threads now finish in the other order
   (open question, found 2026-10-19, research; benign for the ratchet).** The pass count moved
   576/579/582 on the version-flip + handle-biasing branch, where master reads 581. Thread 1's

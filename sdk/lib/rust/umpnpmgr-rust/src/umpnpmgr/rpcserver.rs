@@ -5285,7 +5285,7 @@ pub unsafe extern "system" fn PNP_RegisterNotification(
                 );
             }
 
-            ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+            seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
                 InsertTailList(
                     core::ptr::addr_of_mut!(NotificationListHead),
                     core::ptr::addr_of_mut!((*pNotifyData).ListEntry),
@@ -5358,7 +5358,7 @@ pub unsafe extern "system" fn PNP_UnregisterNotification(
         return (CR_INVALID_DATA) as u32;
     }
 
-    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
         RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
     });
 

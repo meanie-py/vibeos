@@ -2043,6 +2043,22 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
     CmpSpecialBootCondition = 1u8;
 
     SecurityDescriptor = CmpHiveRootSecurityDescriptor();
+    // The SECURITY hive that the kernel makes itself, on an installed system's first boot, gets
+    // the root rights that mkhive ships in the live CD's, and Windows has: System has full
+    // access, Administrators may read and change the rights. The first two ACEs of the common
+    // root descriptor are System's and Administrators'.
+    let SecurityHiveDescriptor = CmpHiveRootSecurityDescriptor();
+    {
+        use ntkrnl_sys::ddk::{ACCESS_ALLOWED_ACE, PACL, PISECURITY_DESCRIPTOR, RtlGetAce};
+        let Acl = (SecurityHiveDescriptor as PISECURITY_DESCRIPTOR).offset(1) as PACL;
+        let mut Ace: *mut c_void = core::ptr::null_mut();
+        let status = RtlGetAce(Acl, 1, &mut Ace);
+        if !NT_SUCCESS(status) {
+            KeBugCheckEx(ntkrnl_sys::bugcodes::REGISTRY_ERROR, 11, 9, status as ULONG_PTR, 0);
+        }
+        (*(Ace as *mut ACCESS_ALLOWED_ACE)).Mask = READ_CONTROL | WRITE_DAC;
+        (*Acl).AceCount = 2;
+    }
 
     i = 0;
     while i < CM_NUMBER_OF_MACHINE_HIVES as u32 {
@@ -2105,7 +2121,10 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
                 core::ptr::null_mut(),
                 (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).CmHive2,
                 (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).Allocate,
-                SecurityDescriptor,
+                match i {
+                    crate::cmdata::SECURITY_HIVE_INDEX => SecurityHiveDescriptor,
+                    _ => SecurityDescriptor,
+                },
             );
             if status != STATUS_SUCCESS {
                 KeBugCheckEx(ntkrnl_sys::bugcodes::CONFIG_LIST_FAILED, 11, status as ULONG_PTR, i as ULONG_PTR, &mut RegName as *mut _ as ULONG_PTR);
@@ -2122,7 +2141,8 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
         i += 1;
     }
 
-    ExFreePoolWithTag(SecurityDescriptor as PVOID, 0x53646D43);
+    ExFreePoolWithTag(SecurityDescriptor as PVOID, TAG_CMSD);
+    ExFreePoolWithTag(SecurityHiveDescriptor as PVOID, TAG_CMSD);
 
     // `\REGISTRY`, upper case, and it is not cosmetic. A symbolic-link key stores
     // its target verbatim and CmpGetSymbolicLink hands that string straight back to

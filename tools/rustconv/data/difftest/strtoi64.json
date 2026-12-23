@@ -19,7 +19,7 @@
       "items": ["str_len8"]
     }
   ],
-  "rust_support": {"core_rs": "radix_core.rs"},
+  "rust_support": {"cabi": "errno_cabi.rs", "core_rs": "radix_core.rs"},
   "functions": [
     {
       "c": "_strtoi64",

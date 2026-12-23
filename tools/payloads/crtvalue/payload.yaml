@@ -1,0 +1,19 @@
+# crtvalue — msvcrt, ucrtbase and ntdll's CRT exports against Windows 11's answers, by value.
+#   VIBEOS_PAYLOAD=crtvalue ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload crtvalue
+# win11-x64.txt was recorded from x64 Windows (26300.9457) by the same source: ./build.sh record.
+# Results one ulp off and NaNs of the other sign are counted apart from differences.
+name: crtvalue
+description: CRT math, conversions, strings, printf and scanf of three DLLs against Windows 11, by value
+
+build_hint: "tools/payloads/crtvalue/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/crtvalue/crtvalue-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/crtvalue.exe
+
+test:
+  launch_marker: "[CRTVALUE] done"
+  pass_marker: "[CRTVALUE] done PASS"
+  launch_drain_secs: 900

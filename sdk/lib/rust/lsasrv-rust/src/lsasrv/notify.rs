@@ -227,7 +227,7 @@ unsafe fn LsapRemoveNotification(pRequestMsg: PLSA_API_MSG) -> NTSTATUS {
 #[no_mangle]
 pub unsafe extern "C" fn LsapRegisterNotification(pRequestMsg: PLSA_API_MSG) -> NTSTATUS {
     let mut Status: NTSTATUS = 0;
-    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
         if (*pRequestMsg).__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.PolicyChangeNotify.__bindgen_anon_1.Request.Register != 0 {
             Status = LsapAddNotification(pRequestMsg);
         } else {
@@ -248,7 +248,7 @@ pub unsafe extern "C" fn LsapNotifyPolicyChange(
         InformationClass,
     );
 
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of!(NotificationListLock) as *mut RTL_RESOURCE, || {
+    seh_lock::with_resource_shared(core::ptr::addr_of!(NotificationListLock) as *mut RTL_RESOURCE, || {
 
         NotificationEntry = NotificationListHead.Flink as PLIST_ENTRY;
         while NotificationEntry != core::ptr::addr_of_mut!(NotificationListHead) as PLIST_ENTRY {

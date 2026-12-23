@@ -103,7 +103,6 @@ use core::mem::offset_of;
 use ntkrnl_sys::ddk::RtlAssert;
 
 extern "C" {
-    fn CdromDbgPrintForce2(format: *const i8, arg1: usize, arg2: usize) -> u32;
     fn CdromDbgPrint3(format: *const i8, arg1: usize, arg2: usize, arg3: usize) -> u32;
     fn NT_SUCCESS(status: NTSTATUS) -> bool;
     fn CdromDbgPrintReadWriteValidate(
@@ -4574,11 +4573,6 @@ pub unsafe extern "C" fn RequestHandleCheckVerify(
             CDROM_TEST_UNIT_READY_TIMEOUT,
         );
 
-        CdromDbgPrintForce2(
-            b"[CHKVER] mcc=%lx ioctl=%lx\n\0".as_ptr() as *const i8,
-            (*DeviceExtension).MediaChangeCount as usize,
-            RequestParameters.Parameters.DeviceIoControl.as_ref().IoControlCode as usize,
-        );
         if status >= 0 {
             if RequestParameters.Parameters.DeviceIoControl.as_ref().IoControlCode == IOCTL_STORAGE_CHECK_VERIFY
                 && RequestParameters.Parameters.DeviceIoControl.as_ref().OutputBufferLength != 0
