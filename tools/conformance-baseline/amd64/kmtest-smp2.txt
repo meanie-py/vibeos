@@ -292,7 +292,7 @@ SscanfS OK pass=4 fail=0 skip=0 exit=0
 ObOpenCreating OK pass=11 fail=0 skip=0 exit=0
 # 2026-12-22: 9 rows (20261222-221108-mMxaOy-conformance-amd64), the same as with one CPU; kmtest.txt says why the
 # Cc ones with failures differ from Windows.
-HalDmaExports OK pass=53 fail=0 skip=0 exit=0
+HalDmaExports OK pass=107 fail=0 skip=0 exit=0
 PsExitTeb OK pass=9 fail=0 skip=0 exit=0
 ExTimer OK pass=26 fail=0 skip=0 exit=0
 CcSetFileSizes OK pass=1348 fail=0 skip=0 exit=0

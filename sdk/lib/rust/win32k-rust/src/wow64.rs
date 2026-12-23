@@ -73,6 +73,13 @@ pub(crate) struct ClientInfo32 {
 
 #[cfg(not(target_arch = "x86"))]
 const _: () = assert!(core::mem::size_of::<ClientInfo32>() == 62 * 4);
+// wow64-rust's CallNextHookEx thunks use these numbers (wow64_manual.rs).
+#[cfg(not(target_arch = "x86"))]
+const _: () = assert!(core::mem::offset_of!(ClientInfo32, CI_flags) == 0);
+#[cfg(not(target_arch = "x86"))]
+const _: () = assert!(core::mem::offset_of!(ClientInfo32, dwHookData) == 64);
+#[cfg(not(target_arch = "x86"))]
+const _: () = assert!(core::mem::offset_of!(ntkrnl_sys::ddk::_TEB, Win32ClientInfo) == 0x800);
 
 /// TEB32 sits at `WOW64_TEB32_OFFSET` from TEB64 in the combined region;
 /// `ntkrnl-sys` owns the constant and `MmCreateTeb` is the allocator.
@@ -120,9 +127,9 @@ pub(crate) unsafe fn IsWow64Eprocess(p: PEPROCESS) -> bool {
 /// Project a thread's 64-bit CLIENTINFO into its TEB32 as a 32-bit CLIENTINFO.
 ///
 /// No-op for native processes and for threads with no TEB (system threads).
-/// Call this anywhere win32k mutates a field of CLIENTINFO that the 32-bit
-/// user32 reads — today: thread init, desktop assignment (which is what sets
-/// `pDeskInfo`/`ulClientDelta`), and the callback in/out points.
+/// Called at thread init and desktop assignment (which is what sets
+/// `pDeskInfo`/`ulClientDelta`). Anywhere else win32k changes a field the 32-bit
+/// user32 reads, call [`Wow64SyncClientInfo`].
 #[cfg(not(target_arch = "x86"))]
 pub(crate) unsafe fn Wow64PublishClientInfo(pti: PTHREADINFO) {
     use ntkrnl_sys::ddk::_TEB32;
@@ -149,12 +156,26 @@ pub(crate) unsafe fn Wow64PublishClientInfo(pti: PTHREADINFO) {
      * message (WM_KEYDOWN/mouse) was dropped ERROR_MESSAGE_SYNC_ONLY (M14 doom
      * input). The WND snapshot's head.pti is the SAME low-32 truncation of the
      * kernel THREADINFO VA (normalize_wnd), so the two sides compare equal. */
+    let first = (*teb32).Win32ThreadInfo != pti as usize as u32;
     (*teb32).Win32ThreadInfo = pti as usize as u32;
 
-    RtlZeroMemory(ci32 as *mut core::ffi::c_void, core::mem::size_of::<ClientInfo32>());
+    /* On a desktop switch the guest's user32 has state of its own in here: its CI_flags
+     * (classes registered, IME off), the hook result it is passing down a chain, its key
+     * caches. win32k never sees those, so copying the 64-bit TEB's over them loses them. */
+    if first {
+        RtlZeroMemory(ci32 as *mut core::ffi::c_void, core::mem::size_of::<ClientInfo32>());
+        (*ci32).CI_flags = (*pci).CI_flags as u32;
+        (*ci32).cSpins = (*pci).cSpins as u32;
+        (*ci32).dwHookData = (*pci).dwHookData as u32;
+        (*ci32).dwKeyCache = (*pci).dwKeyCache;
+        (*ci32).afKeyState = (*pci).afKeyState;
+        (*ci32).dwAsyncKeyCache = (*pci).dwAsyncKeyCache;
+        (*ci32).afAsyncKeyState = (*pci).afAsyncKeyState;
+        (*ci32).afAsyncKeyStateRecentDow = (*pci).afAsyncKeyStateRecentDow;
+        (*ci32).achDbcsCF = (*pci).achDbcsCF;
+        (*ci32).lpdwRegisteredClasses = (*pci).lpdwRegisteredClasses as usize as u32;
+    }
 
-    (*ci32).CI_flags = (*pci).CI_flags as u32;
-    (*ci32).cSpins = (*pci).cSpins as u32;
     (*ci32).dwExpWinVer = (*pci).dwExpWinVer;
     (*ci32).dwCompatFlags = (*pci).dwCompatFlags;
     (*ci32).dwCompatFlags2 = (*pci).dwCompatFlags2;
@@ -175,21 +196,58 @@ pub(crate) unsafe fn Wow64PublishClientInfo(pti: PTHREADINFO) {
     (*ci32).fsHooks = (*pci).fsHooks;
     (*ci32).dwHookCurrent = (*pci).dwHookCurrent;
     (*ci32).cInDDEMLCallback = (*pci).cInDDEMLCallback;
-    (*ci32).dwHookData = (*pci).dwHookData as u32;
-
-    (*ci32).dwKeyCache = (*pci).dwKeyCache;
-    (*ci32).afKeyState = (*pci).afKeyState;
-    (*ci32).dwAsyncKeyCache = (*pci).dwAsyncKeyCache;
-    (*ci32).afAsyncKeyState = (*pci).afAsyncKeyState;
-    (*ci32).afAsyncKeyStateRecentDow = (*pci).afAsyncKeyStateRecentDow;
 
     (*ci32).hKL = (*pci).hKL as usize as u32;
     (*ci32).CodePage = (*pci).CodePage;
-    (*ci32).achDbcsCF = (*pci).achDbcsCF;
-
-    (*ci32).lpdwRegisteredClasses = (*pci).lpdwRegisteredClasses as usize as u32;
     (*ci32).ppi = (*pci).ppi as usize as u32;
 }
+
+/// Copy the CLIENTINFO fields that change while a thread runs (hooks, TIF flags, keyboard
+/// layout) to its TEB32. Call it after writing one of them to `pClientInfo`, in the same
+/// address space; `pti` need not be the current thread.
+///
+/// Without it a 32-bit thread never learned that it was hooked: user32 tests `fsHooks`
+/// itself before it sends a message or calls a WH_MSGFILTER hook, so a hook set after thread
+/// init was skipped (user32:msg 20694, user32:dialog 805 "hook wasn't called").
+#[cfg(not(target_arch = "x86"))]
+pub(crate) unsafe fn Wow64SyncClientInfo(pti: PTHREADINFO) {
+    // PROCESSINFO opens with peProcess.
+    if pti.is_null() || (*pti).pClientInfo.is_null() || !IsWow64Eprocess(*((*pti).ppi as *const PEPROCESS)) {
+        return;
+    }
+    let pci: PCLIENTINFO = (*pti).pClientInfo;
+    let teb64 = (pci as *mut u8).sub(core::mem::offset_of!(ntkrnl_sys::ddk::_TEB, Win32ClientInfo));
+    let ci32 = teb64.add(WOW64_TEB32_OFFSET + teb32_clientinfo_offset()) as *mut ClientInfo32;
+    // The TEB is the guest's to unmap, so each store is a protected copy.
+    macro_rules! put {
+        ($field:ident, $value:expr) => {{
+            let value = $value;
+            let _ = crate::copy::write_user(core::ptr::addr_of_mut!((*ci32).$field), value);
+        }};
+    }
+    put!(fsHooks, (*pci).fsHooks);
+    put!(dwTIFlags, (*pci).dwTIFlags);
+    put!(hKL, (*pci).hKL as usize as u32);
+    put!(CodePage, (*pci).CodePage);
+    // The low half of a desktop heap address, as pDeskInfo's bounds are for the guest.
+    put!(phkCurrent, (*pci).phkCurrent as usize as u32);
+    // CI_IMMACTIVATE is win32k's; every other CI_flags bit belongs to the guest's user32 and
+    // imm32, which keep theirs only in the TEB32.
+    const IMMACTIVATE: u32 = win32k_sys::win32k::CI_IMMACTIVATE as u32;
+    let mut flags: u32 = 0;
+    if crate::copy::capture_from_user(
+        core::ptr::addr_of_mut!(flags) as *mut core::ffi::c_void,
+        core::ptr::addr_of!((*ci32).CI_flags) as *const core::ffi::c_void,
+        core::mem::size_of::<u32>(),
+    ) {
+        put!(CI_flags, flags & !IMMACTIVATE | (*pci).CI_flags as u32 & IMMACTIVATE);
+    }
+}
+
+/// i386 host has no WoW64 layer.
+#[cfg(target_arch = "x86")]
+#[inline]
+pub(crate) unsafe fn Wow64SyncClientInfo(_pti: PTHREADINFO) {}
 
 /// The current thread's TEB32, where a WoW64 guest's gdi32 keeps its GDI batch.
 ///

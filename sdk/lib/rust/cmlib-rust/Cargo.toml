@@ -27,6 +27,7 @@ default = []
 bldr = []
 
 [dependencies]
+eh-personality = { path = "../eh-personality" }
 # Hive/cell/key types (HHIVE, HCELL_INDEX, HBIN, CELL_DATA, CM_KEY_NODE,
 # HBASE_BLOCK, …) come from the bindgen DDK layer — already present per
 # cmlib's headers, so the FFI surface needs no new hand-written types.

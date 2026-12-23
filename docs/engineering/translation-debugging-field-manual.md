@@ -7496,6 +7496,14 @@ hal-rust and later crates):
   `_SEH2_TRY`. The same goes for every copy from caller memory in a `try_except` body: use
   `ntkrnl_sys::rtl::RtlCopyMemory` or `RtlZeroMemory`, which fault (`probe::read_back` for one value). Guard: lint rule
   `scan_checked_copy_in_try` (at zero).
+- **A plain `*p` in a `try_except` body.** rustc tests `p` for NULL and alignment and panics, where
+  the C would fault into its handler. In a 64-bit kernel image panic-common gives those two panics to
+  the handler (`RtlSehRaisePointerFault`) and prints `*** RUST POINTER CHECK in <crate> at <site>`.
+  That line fails the run even when a handler took it: fix the pointer, or use `read_unaligned` where
+  a misaligned one is legal. The checks inside `ptr::copy` and the like still bugcheck.
+- **An exception that recurses or dies while crossing `core` frames.** Precompiled `core` functions
+  such as `panic_nounwind_fmt` have `rust_eh_personality` as their exception handler, and the
+  dispatcher uses what it returns. An empty one returns garbage. Only `eh-personality` defines it.
 - **An i386 trap frame at an odd address.** core's `check_language_ub` is a leaf with a 1-byte local; LLVM
   keeps the x86 stack aligned only in functions that make calls, so it runs at an odd ESP, i386 hardware
   pushes an interrupt frame wherever ESP points (amd64 realigns), and the HAL's checked `KTRAP_FRAME`
@@ -9856,6 +9864,13 @@ Because amd64's NMI freeze can park a CPU holding the HIGH_LEVEL print lock, `Kd
 takes it by force after a bounded spin once a bugcheck is active. **Verify:** `--tripwire
 FREEZE_SELFTEST=1 --smp 4`: a ticker on the last CPU must stop within one line of the banner.
 
+### A log has two BUGCHECK reports: trust the first
+
+The second is only a consequence. Until 23 Dec 2026 `KiBugCheckDebugBreak` ran its breakpoint
+without the C's `__try`. With no debugger that breakpoint is an exception, so a handler around the
+code that bugchecked took it, cancelled the bugcheck, and the code ran on until something else
+broke. A second report in a later log means a bugcheck was cancelled another way.
+
 ### The ready-list tear: the one real hole, and the false trails `[§9.56]`
 **FIXED** (all three arches; 0 occurrences in every post-fix boot). Full hunt:
 `docs/engineering/archive/smp-bringup-quest.md`. **Symptom.** `Prcb->DispatcherReadyListHead[pri]`
@@ -10945,6 +10960,9 @@ for this class must check each delete's return value and run past 128 reuses of 
 `==`, so `WindowFromDC` and `ReleaseDC` failed for a window's own or class DC on the runs where that DC
 got a slot reused 128 times, while `GetDC` and `GetROP2` still worked. It looked like a stale list
 entry. Compare with `gdiobj::same_gdi_handle`; `tools/payloads/dcwidth` reuses slots until the bit is set.
+**Now settled where handles are made:** `gdiobj::gdi_handle` sign-extends, as Windows 11 (26300) was measured to
+for DCs and bitmaps, and a USER slot's count wraps at 0x8000, so `==` on a handle WoW64 passed is right. The
+helper stays for a program that zero-extends a handle itself, which Windows also accepts.
 
 ### A 32-bit guest goes silent right after `MapViewOfFile` of a DATA section
 Symptom: under FEX on arm64 the guest's last serial line is wow64's `NtMapViewOfSection => 00000000
@@ -12160,6 +12178,22 @@ stopped partway through an identical line sequence). A broken guest does DIFFERE
 iterations, a new error, another stopping point. Two greps settle it; skipping them cost two wrong
 diagnoses in a row ("contention" with no control, then "master regressed it", which the thread count
 refuted at once).
+
+### A wait of many seconds in the last lines of a serial log, on a guest that never stalled
+
+**Symptom.** A guest-side timer prints a huge duration as the log ends: three CD commands of
+20.26, 20.34 and 20.41 s in a payload boot, eleven rising by about 45 ms in a net boot. The boot
+takes no longer than its neighbours, and QEMU's own trace shows no gap.
+
+**Cause.** The pytest harness runs `loadvm ready` before every test (`restore_vm` in
+`tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
+guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
+flight at the `savevm` finishes again after each restore, and seems to have lasted since the
+snapshot. A payload boot has one real test and three skipped, hence three lines.
+
+**How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
+a restore. The same start time printed twice, or any line repeated with the same stack address, is
+one too. Evidence: `20261223-033516-n4FhC2-smoke-i386/payload8`.
 
 ### After a `loadvm`, processes run another image's code while RAM is right
 

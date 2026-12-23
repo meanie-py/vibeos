@@ -1,0 +1,21 @@
+# hooks32: a 32-bit program's hooks on its own threads are called, and so is the next hook.
+#   tools/payloads/hooks32/build.sh
+#   VIBEOS_PAYLOAD=hooks32 ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload hooks32 --allow-stale
+# i386 too: the same program on a native 32-bit system is the reference.
+name: hooks32
+description: "WoW64: thread hooks, CallNextHookEx chains and what they carry in a 32-bit process"
+arches: [amd64, i386]
+
+build_hint: "tools/payloads/hooks32/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/hooks32/hooks32-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/hooks32.exe
+
+test:
+  launch_marker: "[HOOKS32] done"
+  pass_marker: "[HOOKS32] done PASS"
+  launch_drain_secs: 120

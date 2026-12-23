@@ -96,9 +96,11 @@ pub unsafe extern "C" fn ReadRegSzKey(
         &mut cbData,
     );
     if rc != ERROR_SUCCESS as LONG {
+        WARN!("RegQueryValueExW(%S) failed with error %lu\n", pszKey, rc);
         return rc;
     }
     if dwType != REG_SZ {
+        WARN!("Wrong registry data type (%u vs %u)\n", dwType, REG_SZ);
         return ERROR_FILE_NOT_FOUND as LONG;
     }
     Value = HeapAlloc(
@@ -107,6 +109,7 @@ pub unsafe extern "C" fn ReadRegSzKey(
         (cbData as usize + core::mem::size_of::<u16>()) as _,
     ) as LPWSTR;
     if Value.is_null() {
+        WARN!("No memory\n");
         return ERROR_NOT_ENOUGH_MEMORY as LONG;
     }
     rc = RegQueryValueExW(
@@ -118,6 +121,7 @@ pub unsafe extern "C" fn ReadRegSzKey(
         &mut cbData,
     );
     if rc != ERROR_SUCCESS as LONG {
+        WARN!("RegQueryValueExW(%S) failed with error %lu\n", pszKey, rc);
         HeapFree(GetProcessHeap(), 0, Value as _);
         return rc;
     }
@@ -143,6 +147,7 @@ unsafe fn IsConsoleShell() -> BOOL {
             &mut ControlKey,
         );
         if rc != ERROR_SUCCESS as LONG {
+            WARN!("RegOpenKeyExW() failed with error %lu\n", rc);
             break 'cleanup;
         }
 
@@ -152,6 +157,7 @@ unsafe fn IsConsoleShell() -> BOOL {
             &mut SystemStartOptions,
         );
         if rc != ERROR_SUCCESS as LONG {
+            WARN!("ReadRegSzKey() failed with error %lu\n", rc);
             break 'cleanup;
         }
 
@@ -211,6 +217,7 @@ unsafe fn GetShell(
         &mut hKey,
     );
     if rc != ERROR_SUCCESS as LONG {
+        WARN!("RegOpenKeyExW() failed with error %lu\n", rc);
         return 0;
     }
 
@@ -235,6 +242,7 @@ unsafe fn GetShell(
     RegCloseKey(hKey);
 
     if rc != ERROR_SUCCESS as LONG {
+        WARN!("RegQueryValueExW() failed with error %lu\n", rc);
         return 0;
     }
 
@@ -242,6 +250,7 @@ unsafe fn GetShell(
         wcscpy(CommandLine, Shell.as_ptr());
         1
     } else {
+        WARN!("Wrong type %lu (expected %u or %u)\n", Type, REG_SZ, REG_EXPAND_SZ);
         0
     }
 }
@@ -290,6 +299,7 @@ unsafe fn StartProcess(CommandLine: LPCWSTR, pEnvironment: LPVOID) -> BOOL {
         &mut pi,
     ) == 0
     {
+        WARN!("CreateProcessW() failed with error %lu\n", GetLastError());
         return 0;
     }
 
@@ -380,10 +390,16 @@ unsafe fn StartShell(pEnvironment: LPVOID) -> BOOL {
                                 if StartProcess(Shell.as_ptr(), pEnvironment) != 0 {
                                     return 1;
                                 }
+                            } else {
+                                WARN!("Wrong type %lu (expected %u or %u)\n", Type, REG_SZ, REG_EXPAND_SZ);
                             }
+                        } else {
+                            WARN!("Alternate shell in Safe Mode required but not specified.\n");
                         }
                     }
                 }
+            } else {
+                WARN!("Wrong type %lu (expected %u)\n", Type, REG_DWORD);
             }
         }
     }
@@ -415,6 +431,7 @@ unsafe fn StartShell(pEnvironment: LPVOID) -> BOOL {
     }
 
     if StartProcess(Shell.as_ptr(), pEnvironment) == 0 {
+        ERR!("Failed to start default shell '%S'\n", Shell.as_ptr());
         LoadStringW(
             GetModuleHandleW(core::ptr::null_mut()),
             IDS_SHELL_FAIL as u32,
@@ -455,6 +472,7 @@ unsafe fn SetUserSysColors() {
     rc = RegOpenKeyExW(HKEY_CURRENT_USER, REGSTR_PATH_COLORS(),
                        0, KEY_QUERY_VALUE, core::ptr::addr_of_mut!(hKey));
     if rc != ERROR_SUCCESS as core::ffi::c_long {
+        WARN!("RegOpenKeyExW() failed with error %lu\n", rc);
         return;
     }
 
@@ -467,6 +485,12 @@ unsafe fn SetUserSysColors() {
         if rc == ERROR_SUCCESS as core::ffi::c_long && Type == REG_SZ {
             crColor = StrToColorref(szColor.as_mut_ptr());
             SetSysColors(1, core::ptr::addr_of_mut!(i), core::ptr::addr_of_mut!(crColor));
+        } else {
+            WARN!(
+                "RegQueryValueExW(%S) failed with error %lu\n",
+                g_RegColorNames[i as usize].as_ptr(),
+                rc
+            );
         }
 
         i += 1;
@@ -499,6 +523,7 @@ unsafe fn SetUserWallpaper() {
         &mut hKey,
     );
     if rc != ERROR_SUCCESS as LONG {
+        WARN!("RegOpenKeyExW() failed with error %lu\n", rc);
         return;
     }
 
@@ -553,6 +578,7 @@ unsafe fn NotifyLogon() {
         [0x0073u16, 0x0065, 0x0074, 0x0075, 0x0070, 0x0061, 0x0070, 0x0069, 0x002e, 0x0064, 0x006c, 0x006c, 0x0000].as_ptr(),
     );
     if hModule.is_null() {
+        WARN!("LoadLibraryW() failed with error %lu\n", GetLastError());
         return;
     }
 
@@ -563,6 +589,8 @@ unsafe fn NotifyLogon() {
         if let Some(f) = CMP_Report_LogOn {
             f(0x01234567u32, GetCurrentProcessId());
         }
+    } else {
+        WARN!("GetProcAddress() failed\n");
     }
 
     FreeLibrary(hModule);
@@ -630,6 +658,7 @@ pub unsafe extern "C" fn ExpandInstallerPath(
             StringCchCatW(lpInstallerPath, PathSize, s.as_ptr());
         }
         _ => {
+            WARN!("Unknown processor architecture %lu\n", SystemInfo.__bindgen_anon_1.__bindgen_anon_1.wProcessorArchitecture as u32);
             SystemInfo.__bindgen_anon_1.__bindgen_anon_1.wProcessorArchitecture =
                 PROCESSOR_ARCHITECTURE_UNKNOWN as u16;
         }
@@ -648,6 +677,10 @@ pub unsafe extern "C" fn ExpandInstallerPath(
         return 1;
     }
 
+    WARN!(
+        "Couldn't find the installer '%S', trying alternative.\n",
+        lpInstallerPath
+    );
     *lpInstallerPath = 0;
     if GetSystemWindowsDirectoryW(lpInstallerPath, (PathSize - cchInstallerNameLen - 1) as u32) != 0 {
         let s: [u16; 2] = [b'\\' as u16, 0];
@@ -660,6 +693,7 @@ pub unsafe extern "C" fn ExpandInstallerPath(
         return 1;
     }
 
+    ERR!("Couldn't find the installer '%S'\n", lpInstallerPath);
     *lpInstallerPath = 0;
     0
 }
@@ -674,6 +708,7 @@ unsafe fn StartInstaller(lpInstallerName: LPCWSTR) -> BOOL {
             return 1;
         }
     }
+    ERR!("Failed to start the installer '%S'\n", Installer.as_ptr());
 
     LoadStringW(
         GetModuleHandleW(core::ptr::null_mut()),

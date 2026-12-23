@@ -110,11 +110,6 @@ extern "C" {
         request: WDFREQUEST,
         requestParameters: *mut WDF_REQUEST_PARAMETERS,
     ) -> BOOLEAN;
-    fn CdromTryHandleSerializedStorageControl(
-        deviceExtension: *mut CDROM_DEVICE_EXTENSION,
-        request: WDFREQUEST,
-        requestParameters: *mut WDF_REQUEST_PARAMETERS,
-    ) -> BOOLEAN;
 }
 extern "system" {
     fn CdromSequentialQueueEvtIoReadWrite(queue: WDFQUEUE, request: WDFREQUEST, length: usize);
@@ -3066,12 +3061,6 @@ pub unsafe extern "system" fn SequentialQueueEvtIoDeviceControl(
         (*cdData).Mmc.UpdateState = CdromMmcUpdateRequired as i32;
     }
 
-    if (*requestContext).SyncRequired == 0
-        && CdromTryHandleSerializedStorageControl(deviceExtension, Request, requestParameters.as_mut_ptr()) != 0
-    {
-        return;
-    }
-
     // check if this is a synchronized ioctl
     if (*requestContext).SyncRequired != 0 {
         // set the following event, so RequestSynchronizeProcessWithSerialQueue() can continue run to process the real request.
@@ -3135,9 +3124,6 @@ pub unsafe extern "system" fn IoctlWorkItemRoutine(WorkItem: WDFWORKITEM) {
     WDF_REQUEST_PARAMETERS_INIT(&mut requestParameters);
     WdfRequestGetParameters(Request, &mut requestParameters);
     NormalizeIoctl(&mut requestParameters);
-    if CdromTryHandleSerializedStorageControl(DeviceExtension, Request, &mut requestParameters) != 0 {
-        return STATUS_SUCCESS;
-    }
     let ioctlCode = requestParameters.Parameters.DeviceIoControl.as_ref().IoControlCode;
     match ioctlCode {
         IOCTL_CDROM_READ_TOC | IOCTL_CDROM_GET_LAST_SESSION => {

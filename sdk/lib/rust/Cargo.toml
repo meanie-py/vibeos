@@ -706,6 +706,7 @@ members = [
     "wmi-rust",
     "dbgprint-rust",
     "panic-common",
+    "eh-personality",
     "panic-lean",
     "cc-rust",
     "iomgr-rust",

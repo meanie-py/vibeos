@@ -1,0 +1,18 @@
+# A user-mode Rust panic, for ../ptrcheck.c to run in a child process.
+[package]
+name = "ptrcheck-usr"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "ptrcheck_usr"
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../../../../sdk/lib/rust/panic-common", features = ["user"] }
+
+[profile.release]
+opt-level = 2
+panic = "abort"
+
+[workspace]

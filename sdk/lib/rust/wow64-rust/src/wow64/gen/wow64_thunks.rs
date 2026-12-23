@@ -29,19 +29,14 @@ pub struct WOW64_THUNK_ENTRY {
 // SAFETY: an immutable table of 'static C strings and function pointers.
 unsafe impl Sync for WOW64_THUNK_ENTRY {}
 
-// One widening per .spec token.
+// One widening per .spec token the table uses.
+
 #[inline(always)]
 unsafe fn long(a: *mut u32, s: usize) -> usize { *a.add(s) as i32 as isize as usize }
-#[inline(always)]
-unsafe fn s_long(a: *mut u32, s: usize) -> isize { *a.add(s) as i32 as isize }
-#[inline(always)]
-unsafe fn word(a: *mut u32, s: usize) -> usize { *a.add(s) as u16 as usize }
 #[inline(always)]
 unsafe fn ptr(a: *mut u32, s: usize) -> *mut c_void { *a.add(s) as i32 as isize as *mut c_void }
 #[inline(always)]
 unsafe fn int64(a: *mut u32, s: usize) -> u64 { *a.add(s) as u64 | (*a.add(s + 1) as u64) << 32 }
-#[inline(always)]
-unsafe fn double(a: *mut u32, s: usize) -> f64 { f64::from_bits(int64(a, s)) }
 
 unsafe extern "system" {
     fn NtAcceptConnectPort(_: *mut c_void, _: usize, _: *mut c_void, _: usize, _: usize, _: *mut c_void) -> i32;

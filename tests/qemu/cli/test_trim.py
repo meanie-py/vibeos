@@ -247,6 +247,7 @@ def test_body_shards_retire_when_no_build_has_acquired_them_for_days(tmp_path):
     held = target / "body-storage-v1-arm64-1e1531d0eeccac08-1-rustlib"
     for shard in (used, idle, held):
         (shard / "release/deps").mkdir(parents=True)
+        (shard / "release/deps/libx.rlib").write_text("x")
         (shard / ".body-storage.lock").write_text("")
     now = 2_000_000_000.0
     old = now - trim.BODY_SHARD_IDLE_SECONDS - 60

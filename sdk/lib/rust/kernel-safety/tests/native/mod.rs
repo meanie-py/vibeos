@@ -310,6 +310,14 @@ pub(crate) mod port_capture;
 #[path = "../../../ntdll-rust/src/ldr/resources.rs"]
 pub(crate) mod loader_resources;
 
+#[allow(dead_code, non_camel_case_types, non_upper_case_globals, non_snake_case)]
+#[path = "../../../wow64-rust/src/wow64/wow64_cb_automarshal.rs"]
+pub(crate) mod wow64_cb_automarshal;
+#[allow(dead_code, non_upper_case_globals)]
+#[path = "../../../wow64-rust/src/wow64/wow64_hookcb.rs"]
+pub(crate) mod wow64_hookcb;
+#[path = "../../../wow64-rust/src/wow64/next_hook.rs"]
+pub(crate) mod next_hook;
 #[path = "../../../wow64-rust/src/wow64/fs_redirect.rs"]
 pub(crate) mod fs_redirect;
 #[path = "../../../wow64-rust/src/wow64/raw_input.rs"]

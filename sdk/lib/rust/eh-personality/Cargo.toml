@@ -1,0 +1,10 @@
+# The one `rust_eh_personality` (src/lib.rs). panic-common links it, so a crate that uses
+# panic-common needs nothing; one with its own panic handler depends on this and adds
+# `extern crate eh_personality;`. No dependencies: the boot loader links it.
+[package]
+name = "eh-personality"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]

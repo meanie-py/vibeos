@@ -1245,6 +1245,29 @@ unsafe extern "C" fn Wow64pUserCallbackCommon(Index: ULONG, Arg: PVOID, Len: ULO
                     break 'sw;
                 }
 
+                1 => {
+                    /* SENDASYNCPROC, SendMessageCallback's answer: { Callback; Wnd; Msg; Context;
+                     * Result; }, five words in the guest, with the UINT padded on the host.
+                     * user32 returns nothing. */
+                    const ARGS64: ULONG = 40;
+                    if Arg.is_null() || Len != ARGS64 {
+                        DbgPrint(
+                            b"[WOW64CB] SENDASYNCPROC len %lu != 40 \xE2\x80\x94 failing loud\n\0" as *const u8 as PCSTR,
+                            Len,
+                        );
+                        break 'sw;
+                    }
+                    let A64 = (Arg as *const [u64; 5]).read_unaligned();
+                    let A32: [u32; 5] = A64.map(|w| w as u32);
+                    Wow64pEnterGuestCallback(
+                        core::ptr::addr_of_mut!(Frame),
+                        Index,
+                        A32.as_ptr() as *const ::core::ffi::c_void,
+                        core::mem::size_of_val(&A32) as ULONG,
+                    );
+                    break 'sw;
+                }
+
                 9 => {
                     /* GETCHARSETINFO: GET_CHARSET_INFO { LCID Locale; CHARSETINFO Cs; } holds
                      * no pointer, so it is 36 bytes at both widths (4 + 2*4 + FONTSIGNATURE's

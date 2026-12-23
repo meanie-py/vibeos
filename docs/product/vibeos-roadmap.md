@@ -1426,6 +1426,15 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **A 32-bit program's journal and debug hooks don't pass a call to the next hook (OPEN, 2026-12-22).**
+  `CallNextHookEx` from a 32-bit WH_JOURNALRECORD, WH_JOURNALPLAYBACK or WH_DEBUG hook with a struct
+  in lParam returns 0 and prints `[WOW64] NtUserCallNextHookEx`; the next hook isn't called
+  (`next_hook.rs`, wow64-rust). Native i386 calls it: `co_UserCallNextHookEx` (hook.rs, win32k-rust)
+  copies the EVENTMSG in, and back out after a journal hook, and `co_IntCallDebugHook` copies the
+  DEBUGHOOKINFO and what its lParam points at. Every other hook type is passed on (hooks32).
+  - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
+    directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
+    has a journal and a debug check that pass on native i386 and under WoW64.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
@@ -2465,6 +2474,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   serial capture, third boot.
   **Owner:** none. **Plan:** this entry. **Next:** name the DLL and function at `0x7FFB70376E0` from the saved serial. **Done when:** the fault is explained and fixed and repeated Pi 4 boots show no FAULTLOOP.
 
+- **A bad pointer given to a std copy still bugchecks a driver (OPEN, 2026-12-22).** panic-common
+  hands a failed check on a plain `*p` to the handler that covers it, but `ptr::copy`, `write_bytes`
+  and `from_raw_parts` use one message for NULL, misaligned and overlapping pointers, so those are
+  left as a bugcheck. `scan_checked_copy_in_try` keeps them out of the text of a `try_except` body;
+  it cannot see one in a function the body calls. A text search of the 87 driver crates with the
+  checks on found 1,264 such calls, 42 of them in functions that also name `UserBuffer` or
+  `Type3InputBuffer`. **Owner:** none. **Plan:** this entry. **Next:** read those 42, and use the
+  kernel's `RtlCopyMemory` where the pointer is the caller's. **Done when:** all 42 are read.
+
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
   256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
@@ -2496,6 +2514,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   0x1E (c0000006) in `memcpy`. The rerun of the same media was clean
   (`20261210-005035-wQYdBg`). Same signature, so the CD read path, not the payload.
   **Owner:** none. **Plan:** this entry. **Next:** log the failing CD request in uniata on the next hit. **Done when:** the failed read is explained and fixed.
+- **amd64 goes quiet for up to 4 s at a time late in boot (OPEN, found 2026-12-23, smp-bringup).**
+  With QEMU's ATAPI trace on, the CD drive gets no commands for 0.3 to 4 s at a stretch after the
+  desktop is up, in 10 of 11 boots of master `41a5e48aa70` (`20261223-010350-q9JftO-smoke-amd64`,
+  one vCPU, TCG). The boots pass. Not known: whether the guest is busy with the start-up test
+  programs, which use most of the CPU then, or is waiting for something. These gaps are in host
+  time, so they are not the snapshot-restore artifact in the field manual ("A wait of many seconds
+  in the last lines of a serial log"). **Owner:** none. **Plan:** this entry. **Next:** log idle and
+  busy CPU time across one gap. **Done when:** the time is accounted for, and fixed if it is a wait.
 - **arm64 kmtest ZwAllocateVirtualMemory: its two system threads now finish in the other order
   (open question, found 2026-10-19, research; benign for the ratchet).** The pass count moved
   576/579/582 on the version-flip + handle-biasing branch, where master reads 581. Thread 1's

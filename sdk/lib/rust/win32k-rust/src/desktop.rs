@@ -2926,6 +2926,7 @@ unsafe fn IntCreateDesktop_impl(
     NoHooks = ((*ptiCurrent).TIF_flags & TIF_DISABLEHOOKS as u32) as BOOL;
     (*ptiCurrent).TIF_flags |= TIF_DISABLEHOOKS as u32;
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     'quit: loop {
         Status = ObOpenObjectByName(
@@ -3071,6 +3072,7 @@ unsafe fn IntCreateDesktop_impl(
     if NoHooks == 0 {
         (*ptiCurrent).TIF_flags &= !(TIF_DISABLEHOOKS as u32);
         (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+        crate::wow64::Wow64SyncClientInfo(ptiCurrent);
     }
 
     if NT_SUCCESS(Status) {

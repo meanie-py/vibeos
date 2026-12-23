@@ -81,9 +81,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}
-
 // ---- translated body modules (one per .c; declared as each file flips) ----
 // Wave 1 — leaf/small files.
 #[path = "token/token.rs"]

@@ -28,17 +28,7 @@ unsafe fn UserHMGetHandle(obj: PWND) -> HWND {
     *(obj as *const HWND)
 }
 
-// UserIsDesktopWindow(pWnd) (desktop.h macro): pWnd && pWnd->fnid == FNID_DESKTOP.
-#[inline(always)]
-unsafe fn UserIsDesktopWindow(pWnd: PWND) -> BOOL {
-    (!pWnd.is_null() && (*pWnd).fnid == FNID_DESKTOP) as BOOL
-}
-
-// UserIsMessageWindow(pWnd) (window.h macro): pWnd && pWnd->fnid == FNID_MESSAGEWND.
-#[inline(always)]
-unsafe fn UserIsMessageWindow(pWnd: PWND) -> BOOL {
-    (!pWnd.is_null() && (*pWnd).fnid == FNID_MESSAGEWND) as BOOL
-}
+use crate::window::{UserIsDesktopWindow, UserIsMessageWindow};
 
 // head_pti(obj) — bindgen flattened THRDESKHEAD (no `pti` field). pti sits at
 // 2*sizeof(usize) (8 on i386, 16 on amd64/arm64). (matches ntmouse.rs/event.rs)

@@ -263,6 +263,7 @@ unsafe extern "C" fn RecursiveRemoveDir(lpPath: LPCWSTR) -> i32 {
 
         if FindNextFileW(hFind, &mut FindData) == 0 {
             if GetLastError() != ERROR_NO_MORE_FILES {
+                DPRINT1!("Error: %lu\n", GetLastError());
                 bResult = 0;
                 break;
             }
