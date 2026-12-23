@@ -329,7 +329,8 @@ fn start_trial(root: &Path, repo: &Path, label: &str, a: &Value, args: &Value) -
         Some(e) => serde_json::from_value(e.clone())?,
         None => std::env::vars().collect(),
     };
-    let (t, traced) = crate::tooling_trace::Trial::planned(root, repo, label, &argv, s(args, "cwd", ""), &env, &receipts::volatile_env())?;
+    let (t, traced) = crate::tooling_trace::Trial::planned(root, repo, label, &argv, s(args, "cwd", ""), &env)?;
+    let env = crate::tooling_trace::given(label, &env);
     Ok((t, traced, env.into_iter().map(|(k, v)| (k, crate::tooling_trace::short(&v))).collect()))
 }
 
@@ -799,9 +800,9 @@ mod trial_tests {
         let repo = t.path().join("repo");
         std::fs::create_dir(&repo).unwrap();
         let args = json!({"argv":["true"],"cwd":repo});
-        let a = json!({"environment":{"A":"1","SHLVL":"3"}});
+        let a = json!({"environment":{"HOME":"/h","CLAUDE_CODE_MESSAGING_TOKEN":"x"}});
         let (_t, argv, env) = start_trial(t.path(), &repo, "pyright:tools/rustconv/rustconv", &a, &args).unwrap();
-        assert!(argv.iter().any(|x| x == "read-trace") && env["A"].len() == 8, "{argv:?}");
+        assert!(argv.iter().any(|x| x == "read-trace") && env.keys().eq(["HOME"]) && env["HOME"].len() == 8, "{argv:?}");
         let roots = policy()["_PYRIGHT_ROOTS"].clone();
         let traced = |r: &&Value| crate::tooling_trace::traced(&format!("pyright:{}", r.as_str().unwrap()));
         assert_eq!(roots.as_array().unwrap().iter().filter(traced).count(), 1);
