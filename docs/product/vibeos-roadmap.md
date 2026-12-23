@@ -1601,8 +1601,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   passed there only because win32k let a hidden window take the foreground; they fail since that was
   fixed, so the test's count went from 661 to 664. Reading the code, a process of the logged-on user
   goes to WinSta0. Not known: whether Windows sends a SYSTEM process to the service station here
-  too; if it does, only the sweep is wrong. **Owner:** none. **Plan:** this entry. **Next:** settle
-  that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
+  too; if it does, only the sweep is wrong. The live CD can now log Administrator on (boot option
+  `/USERLOGON`), which is off by default. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the
+  user decides whether it becomes the default; if so, run the sweep as that user, else settle the
+  Windows question and fix `IntResolveDesktop` if it is wrong. **Done when:** the child is on the
   desktop it asked for and those three checks pass.
 
 - **RPC server routines that fault while holding a lock leave it held (FIXED, landed 2026-12-22;

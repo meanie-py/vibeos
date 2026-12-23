@@ -1347,7 +1347,8 @@ unsafe extern "C" fn ReadRegSzKey(
     *pValue = pwszValue;
     return (ERROR_SUCCESS) as i32;
 }
-unsafe extern "C" fn IsConsoleBoot() -> i32 {
+/// Whether the system was booted with the option `Option` (the C's IsConsoleBoot, for any option).
+unsafe extern "C" fn HasBootOption(Option: LPCWSTR) -> i32 {
     let mut hControlKey: HKEY = core::ptr::null_mut();
     let mut pwszSystemStartOptions: LPWSTR = core::ptr::null_mut();
     let mut pwszCurrentOption: LPWSTR;
@@ -1391,7 +1392,7 @@ unsafe extern "C" fn IsConsoleBoot() -> i32 {
         if !pwszNextOption.is_null() {
             *pwszNextOption = 0u16 as u16;
         }
-        if _wcsicmp(pwszCurrentOption, w!("CONSOLE") as LPCWSTR) == 0 {
+        if _wcsicmp(pwszCurrentOption, Option) == 0 {
             // DPRINT removed
             bConsoleBoot = (TRUE) as i32;
             loop {
@@ -1538,7 +1539,7 @@ unsafe extern "C" fn CommonInstall() -> BOOL {
             break 'Exit;
         }
 
-        if IsConsoleBoot() == 0 {
+        if HasBootOption(w!("CONSOLE") as LPCWSTR) == 0 {
             hThread = CreateThread(
                 core::ptr::null_mut(),
                 0,
@@ -1693,6 +1694,12 @@ unsafe extern "C" fn InstallLiveCD() -> u32 {
         // the shell after registration). Tell it what any installer does after registering:
         // the associations changed, so its icon cache goes and the desktop redraws.
         SHChangeNotify(SHCNE_ASSOCCHANGED as LONG, SHCNF_IDLIST as UINT, core::ptr::null(), core::ptr::null());
+        return 0;
+    }
+
+    // winlogon logs a user on and starts that user's shell; one started here would be SYSTEM's.
+    if HasBootOption(w!("USERLOGON") as LPCWSTR) != 0 {
+        DPRINT1!("[SYSSETUP] InstallLiveCD: the logon starts the shell, not starting userinit\n");
         return 0;
     }
 

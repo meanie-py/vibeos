@@ -67,6 +67,9 @@ lines user32_winetest.exe cursoricon 120
 lines user32_winetest.exe dce 11-13
 lines user32_winetest.exe dde 21
 lines user32_winetest.exe dialog 98
+# input: 3 of these are test_ClipCursor_process on a desktop that is not shown. The sweep runs as
+# SYSTEM on a live CD where nobody is logged on (roadmap: "A SYSTEM process given a desktop name").
+# Known until it is decided whether the live CD logs a user on by default.
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
 lines user32_winetest.exe menu 16

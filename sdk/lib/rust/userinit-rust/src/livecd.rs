@@ -181,6 +181,10 @@ pub unsafe extern "C" fn IsLiveCD() -> BOOL {
             ) == 0
             {
                 ret = 1;
+            }
+            // winlogon logs a user on, as on an installed system: no language page.
+            if _wcsicmp(CurrentOption, w!("USERLOGON").as_ptr() as LPWSTR) == 0 {
+                ret = 0;
                 break 'cleanup;
             }
             CurrentOption = if !NextOption.is_null() {
