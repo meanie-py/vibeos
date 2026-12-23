@@ -60,13 +60,13 @@ extern "C" {
 
 // C macros from wingdi.h — inline-expand instead of calling a non-existent fn.
 #[inline(always)]
-unsafe fn GetRValue(rgb: u32) -> u32 { rgb & 0xFF }
+fn GetRValue(rgb: u32) -> u32 { rgb & 0xFF }
 #[inline(always)]
-unsafe fn GetGValue(rgb: u32) -> u32 { (rgb >> 8) & 0xFF }
+fn GetGValue(rgb: u32) -> u32 { (rgb >> 8) & 0xFF }
 #[inline(always)]
-unsafe fn GetBValue(rgb: u32) -> u32 { (rgb >> 16) & 0xFF }
+fn GetBValue(rgb: u32) -> u32 { (rgb >> 16) & 0xFF }
 #[inline(always)]
-unsafe fn RGB(r: u32, g: u32, b: u32) -> u32 { (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16) }
+fn RGB(r: u32, g: u32, b: u32) -> u32 { (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16) }
 #[inline(always)]
 unsafe fn RtlCopyMemory(dst: *mut core::ffi::c_void, src: *const core::ffi::c_void, n: usize) {
     core::ptr::copy(src as *const u8, dst as *mut u8, n);
@@ -104,11 +104,11 @@ unsafe fn ROP4_USES_MASK(rop4: u32) -> u32 {
     if ((rop4 & 0xFF00) >> 8) != (rop4 & 0x00FF) { 1 } else { 0 }
 }
 #[inline(always)]
-unsafe fn ROP4_FGND(rop4: u32) -> u32 { rop4 & 0x00FF }
+fn ROP4_FGND(rop4: u32) -> u32 { rop4 & 0x00FF }
 #[inline(always)]
-unsafe fn ROP4_BKGND(rop4: u32) -> u32 { (rop4 & 0xFF00) >> 8 }
+fn ROP4_BKGND(rop4: u32) -> u32 { (rop4 & 0xFF00) >> 8 }
 #[inline(always)]
-unsafe fn NT_SUCCESS(s: i32) -> bool { s >= 0 }
+fn NT_SUCCESS(s: i32) -> bool { s >= 0 }
 #[inline(always)]
 unsafe fn _rotr8(v: u8, n: u32) -> u8 { v.rotate_right(n) }
 

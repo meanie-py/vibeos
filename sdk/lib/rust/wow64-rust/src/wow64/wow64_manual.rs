@@ -2772,6 +2772,15 @@ unsafe extern "C" fn Wow64pRedirectPath(
     if Hit < 0 {
         return FALSE as BOOLEAN;
     }
+    // Diverges from the C, which redirected these too: a 32-bit open of drivers\etc\hosts then
+    // looked for a syswow64 copy that does not exist.
+    let Rest = Hit as usize + 10;
+    if crate::wow64::fs_redirect::shared_with_64_bit(::core::slice::from_raw_parts(
+        Src.add(Rest),
+        Chars as usize - Rest,
+    )) {
+        return FALSE as BOOLEAN;
+    }
 
     i = 0;
     while i < Chars {
@@ -2856,7 +2865,7 @@ unsafe extern "C" fn Wow64pRefuseAsync(
     return 1;
 }
 
-unsafe extern "C" fn Wow64pApcContext(Routine32: ULONG, Context32: ULONG) -> PVOID {
+extern "C" fn Wow64pApcContext(Routine32: ULONG, Context32: ULONG) -> PVOID {
     return (((Routine32 as ULONG_PTR) << 32) | (Context32 as ULONG_PTR)) as PVOID;
 }
 
@@ -7350,7 +7359,7 @@ unsafe extern "C" fn Wow64pCpy(mut d: *mut u8, mut s: *const u8, mut n: u32) {
     }
 }
 
-unsafe extern "C" fn Wow64pLpcBadArg(Who: *const i8, Why: *const i8) -> NTSTATUS {
+extern "C" fn Wow64pLpcBadArg(Who: *const i8, Why: *const i8) -> NTSTATUS {
     // DbgPrint("[WOW64] %s REFUSED: %s\n", Who, Why);
     WOW64_STATUS_INVALID_PARAMETER
 }
@@ -8916,7 +8925,7 @@ unsafe extern "C" fn Wow64Manual_NtCreateMailslotFile(a: *mut ULONG) -> NTSTATUS
     return St;
 }
 
-unsafe extern "C" fn Wow64pRefuse(Who: *const i8, Why: *const i8) -> NTSTATUS {
+extern "C" fn Wow64pRefuse(Who: *const i8, Why: *const i8) -> NTSTATUS {
     // DbgPrint("[WOW64] %s is not supported under WoW64 yet: %s — refusing\n", Who, Why);
     WOW64_STATUS_NOT_IMPLEMENTED
 }
@@ -11113,6 +11122,48 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtUserThunkedMenuInfo\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserThunkedMenuInfo(Arguments);
+    }
+    /* Raw input and the mouse history (raw_input.rs). */
+    use crate::wow64::raw_input;
+    use ::core::ffi::c_void;
+    extern "system" {
+        fn NtUserRegisterRawInputDevices(_: *const c_void, _: u32, _: u32) -> i32;
+        fn NtUserGetRegisteredRawInputDevices(_: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetRawInputDeviceList(_: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetRawInputData(_: *mut c_void, _: u32, _: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetRawInputBuffer(_: *mut c_void, _: *mut u32, _: u32) -> u32;
+        fn NtUserGetMouseMovePointsEx(_: u32, _: *const c_void, _: *mut c_void, _: i32, _: u32) -> u32;
+    }
+    let word = |i: usize| *Arguments.add(i);
+    let ptr = |i: usize| *Arguments.add(i) as usize as *mut c_void;
+    if Wow64pStrEq(Name, b"NtUserRegisterRawInputDevices\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return raw_input::register_devices(ptr(0).cast(), word(1), word(2), |p, n, cb| {
+            NtUserRegisterRawInputDevices(p.cast(), n, cb)
+        });
+    }
+    if Wow64pStrEq(Name, b"NtUserGetRegisteredRawInputDevices\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return raw_input::read_list::<raw_input::RawInputDevice32, raw_input::RawInputDevice64>(ptr(0).cast(), ptr(1).cast(), word(2), |p, n, cb| {
+            NtUserGetRegisteredRawInputDevices(p.cast(), n, cb)
+        }) as NTSTATUS;
+    }
+    if Wow64pStrEq(Name, b"NtUserGetRawInputDeviceList\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return raw_input::read_list::<raw_input::DeviceListEntry32, raw_input::DeviceListEntry64>(ptr(0).cast(), ptr(1).cast(), word(2), |p, n, cb| {
+            NtUserGetRawInputDeviceList(p.cast(), n, cb)
+        }) as NTSTATUS;
+    }
+    if Wow64pStrEq(Name, b"NtUserGetRawInputData\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return raw_input::input_data(word(1), ptr(2).cast(), ptr(3).cast(), word(4), |p, n, cb| {
+            NtUserGetRawInputData(ptr(0), word(1), p, n, cb)
+        }) as NTSTATUS;
+    }
+    if Wow64pStrEq(Name, b"NtUserGetRawInputBuffer\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        let cb = raw_input::host_size::<raw_input::RawInputHeader32, raw_input::RawInputHeader64>(word(2));
+        return NtUserGetRawInputBuffer(ptr(0), ptr(1).cast(), cb) as NTSTATUS;
+    }
+    if Wow64pStrEq(Name, b"NtUserGetMouseMovePointsEx\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return raw_input::mouse_move_points(word(0), ptr(1).cast(), ptr(2).cast(), word(3) as i32, |cb, p, o, n| {
+            NtUserGetMouseMovePointsEx(cb, p.cast(), o.cast(), n, word(4)) as i32
+        });
     }
     /* M17: fall through to the marshalgen-generated thunks. */
     return Wow64AutoMarshalDispatch(Name, Arguments);
