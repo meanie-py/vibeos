@@ -2,6 +2,7 @@ add_subdirectory(makeimg)
 
 list(APPEND SOURCE
     AttachThreadInput.c
+    ButtonPress.c
     ../include/msgtrace.c
     CharFuncs.c
     CloseWindow.c
