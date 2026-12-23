@@ -166,6 +166,7 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
 
         Status = TdiQueryInformation((*Qelt).Object.Object as PFILE_OBJECT, TDI_QUERY_ADDRESS_INFO as LONG, Mdl);
         if !NT_SUCCESS(Status) {
+            ExFreePoolWithTag(Buffer as PVOID, TAG_BUFT);
             break 'end;
         }
 
@@ -372,6 +373,8 @@ unsafe extern "system" fn ListenComplete(
                 core::ptr::addr_of_mut!((*FCB).PendingConnections),
                 core::ptr::addr_of_mut!((*Qelt).ListEntry),
             );
+        } else {
+            ExFreePoolWithTag(Qelt as PVOID, TAG_AFD_ACCEPT_QUEUE);
         }
     }
 
@@ -387,6 +390,8 @@ unsafe extern "system" fn ListenComplete(
         {
             RemoveEntryList(PendingConn);
             SatisfySuperAccept(FCB, PendingIrpPtr, ConnectionData);
+            ExFreePoolWithTag((*ConnectionData).ConnInfo as PVOID, TAG_AFD_TDI_CONNECTION_INFORMATION);
+            ExFreePoolWithTag(ConnectionData as PVOID, TAG_AFD_ACCEPT_QUEUE);
         } else {
             SatisfyPreAccept(PendingIrpPtr, ConnectionData);
         }
@@ -615,6 +620,8 @@ pub unsafe extern "C" fn AfdAccept(
 
             AFD_DbgPrint!(MID_TRACE, b"Completed a wait for accept\n\0".as_ptr() as PCHAR);
 
+            // The C leaks ConnInfo here and at the other places that free a queue entry.
+            ExFreePoolWithTag((*PendingConnObj).ConnInfo as PVOID, TAG_AFD_TDI_CONNECTION_INFORMATION);
             ExFreePoolWithTag(PendingConnObj as *mut core::ffi::c_void, TAG_AFD_ACCEPT_QUEUE);
 
             if !IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingConnections)) {

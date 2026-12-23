@@ -1051,7 +1051,7 @@ pub unsafe extern "system" fn ExGetPoolTagInfo(
     // Count every entry, so a caller whose buffer is short learns the size to bring.
     let tag_info_base =
         core::ptr::addr_of_mut!((*system_information).TagInfo) as *mut ntkrnl_sys::ex::SYSTEM_POOLTAG;
-    let mut length = core::mem::offset_of!(ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION, TagInfo);
+    let mut required = core::mem::offset_of!(ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION, TagInfo) as ULONG;
     let mut count = 0usize;
     let mut status = STATUS_SUCCESS;
     for idx in 0..table_size {
@@ -1059,8 +1059,8 @@ pub unsafe extern "system" fn ExGetPoolTagInfo(
         if (*entry).Key == 0 {
             continue;
         }
-        length += core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG>();
-        if (system_information_length as usize) < length {
+        required += core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG>() as ULONG;
+        if system_information_length < required {
             status = STATUS_INFO_LENGTH_MISMATCH;
         } else {
             tag_info_base.add(count).write(ntkrnl_sys::ex::SYSTEM_POOLTAG {
@@ -1079,7 +1079,7 @@ pub unsafe extern "system" fn ExGetPoolTagInfo(
 
     (*system_information).Count = count as ULONG;
     if !return_length.is_null() {
-        *return_length = length as ULONG;
+        *return_length = required;
     }
     status
 }

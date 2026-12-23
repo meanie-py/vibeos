@@ -8,6 +8,7 @@
 #define FD_SETSIZE 128
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mswsock.h>
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -69,7 +70,8 @@ static void tags(POOLTAGS *t)
     }
 }
 
-/* Tags whose nonpaged use grew by 8 KB or more since `before`. */
+/* Tags whose nonpaged use grew by 8 KB or more since `before`. AFD's (Af..) must not: it is
+ * idle between rounds, and one block kept per connection is a leak. */
 static void grown(void)
 {
     ULONG i, j;
@@ -84,6 +86,12 @@ static void grown(void)
             say("tag %.4s: nonpaged %lu -> %lu bytes, %ld -> %ld blocks\n", (char *)&n->Tag,
                 (ULONG)b->NonPagedUsed, (ULONG)n->NonPagedUsed,
                 (long)(b->NonPagedAllocs - b->NonPagedFrees), (long)(n->NonPagedAllocs - n->NonPagedFrees));
+        if (!memcmp(&n->Tag, "Af", 2) &&
+            n->NonPagedAllocs - n->NonPagedFrees >= b->NonPagedAllocs - b->NonPagedFrees + CLIENTS)
+        {
+            say("tag %.4s: LEAK in afd\n", (char *)&n->Tag);
+            failures++;
+        }
     }
 }
 
@@ -178,6 +186,53 @@ static int run(int backlog, const char *name, int expect)
     return 0;
 }
 
+/* AcceptEx waiting before each client connects: afd takes these off the queue on another path. */
+static void acceptex(void)
+{
+    SOCKET l = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in sa = {0};
+    int len = sizeof(sa), i, ok = 0;
+
+    sa.sin_family = AF_INET;
+    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    bind(l, (struct sockaddr *)&sa, sizeof(sa));
+    getsockname(l, (struct sockaddr *)&sa, &len);
+    listen(l, 5);
+    for (i = 0; i < CLIENTS; i++)
+    {
+        SOCKET a = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
+        char addrs[2 * (sizeof(sa) + 16)];
+        OVERLAPPED ov = {0};
+        DWORD got = 0;
+        BOOL r;
+
+        ov.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+        r = AcceptEx(l, a, addrs, 0, sizeof(sa) + 16, sizeof(sa) + 16, &got, &ov);
+        if (!r && WSAGetLastError() != ERROR_IO_PENDING)
+        {
+            say("AcceptEx %d: error %d\n", i, WSAGetLastError());
+            failures++;
+            break;
+        }
+        connect(c, (struct sockaddr *)&sa, sizeof(sa));
+        if (WaitForSingleObject(ov.hEvent, 10000))
+        {
+            /* The request still points at this stack frame: stop here. */
+            say("AcceptEx %d: never completed\n", i);
+            say("done VERDICT=FAIL (AcceptEx)\n");
+            ExitProcess(1);
+        }
+        ok += GetOverlappedResult((HANDLE)l, &ov, &got, FALSE) != 0;
+        CloseHandle(ov.hEvent);
+        closesocket(a);
+        closesocket(c);
+    }
+    closesocket(l);
+    if (ok != CLIENTS)
+        failures++;
+    say("AcceptEx: %d of %d completed\n", ok, CLIENTS);
+}
+
 int main(void)
 {
     WSADATA d;
@@ -193,6 +248,7 @@ int main(void)
     run(SOMAXCONN_HINT(20), "SOMAXCONN_HINT(20)", CLIENTS);
     memory("after");
     tags(&before);
+    acceptex();
     /* A leak grows by the same amount each round; pool kept for reuse levels off. */
     for (i = 0; i < 6; i++)
     {
@@ -201,6 +257,6 @@ int main(void)
         memory("5 s after another 40");
     }
     grown();
-    say("done VERDICT=%s (%d of 13 differ from Windows 11)\n", failures ? "FAIL" : "PASS", failures);
+    say("done VERDICT=%s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return 0;
 }
