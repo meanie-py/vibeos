@@ -1,0 +1,19 @@
+# dcwidth — a 32-bit program's GDI handles once their top bit is set, which WoW64 sign-extends.
+# Before the fix WindowFromDC and ReleaseDC lost a window's own or class DC on such a handle.
+#   tools/payloads/dcwidth/build.sh
+#   VIBEOS_PAYLOAD=dcwidth ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload dcwidth
+name: dcwidth
+description: 32-bit GDI handles with the top bit set still name their DC and bitmap
+
+build_hint: "tools/payloads/dcwidth/build.sh"
+
+binaries:
+  - src: tools/payloads/dcwidth/dcwidth-i386.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/dcwidth.exe
+
+test:
+  launch_marker: "[DCWIDTH] done"
+  pass_marker: "[DCWIDTH] done VERDICT=PASS"
+  launch_drain_secs: 120
