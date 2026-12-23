@@ -25,7 +25,8 @@ may user32_winetest.exe msg msg.c:20279 1
 # DPI awareness contexts took 368 off (192531-oYjmDs). It runs 347 fewer checks for that: the
 # summary adds the failures of its 13 child processes a second time.
 lines user32_winetest.exe sysparams 284
-lines user32_winetest.exe win 156-158
+# A group of windows now becomes and stops being topmost together: 36 off (202024-FBRgxx).
+lines user32_winetest.exe win 120-122
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
 ran user32_winetest.exe msg 29600
 ran user32_winetest.exe sysparams 7000
