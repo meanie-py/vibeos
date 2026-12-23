@@ -29,9 +29,11 @@ unsafe extern "C" {
 pub fn execute(
     cmd: &mut Command,
     root: &Path,
-    ticket: &Ticket,
+    ticket: &mut Ticket,
     key: &str,
     cached: bool,
+    grower: Option<crate::grow::Grower>,
+    grown: &mut Vec<fs::File>,
 ) -> io::Result<i32> {
     use std::os::unix::process::ExitStatusExt;
     let before = memory::snapshot()?;
@@ -138,6 +140,13 @@ pub fn execute(
         .join()
         .map_err(|_| io::Error::other("memory sampler panicked"))?;
     waited?;
+    if let Some(grower) = grower {
+        let end = grower.finish()?;
+        *grown = end.locks;
+        if !end.meta.is_empty() {
+            ticket.meta = end.meta;
+        }
+    }
     let exit = code(std::process::ExitStatus::from_raw(status));
     let child_peak = usize::try_from(usage.maxrss).unwrap_or(0);
     let observed = peak.max(child_peak);
@@ -156,6 +165,11 @@ pub fn execute(
     if observed > 0 && records {
         // A learned peak may fall by at most the host's headroom per run (profiles.rs).
         let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
+        // `--cpus N`: the peak belongs to the width it ran at.
+        if let Some(to) = super::number(&ticket.meta, "cpu_weight") {
+            let from = super::number(&ticket.meta, "cpu_grown_from").unwrap_or(to);
+            profiles::record_wide(&profiles_root, key, observed, (from, to), now())?;
+        }
         let (before, after) =
             profiles::record_peak(&profiles_root, key, observed, headroom)?;
         profile = (before, Some(after));

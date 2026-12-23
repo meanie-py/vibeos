@@ -24,14 +24,9 @@ pub mod rng;
 pub mod sys;
 pub mod window;
 
-// The precompiled `core` emits .xdata unwind tables that reference the
-// personality routine even though the workspace builds panic = "abort", and
-// sol/spider link plainly rather than through reactos-link's stub archives.
-// Nothing can call it — there is no unwinding — so an empty definition is the
-// whole fix.
+// `rust_eh_personality`, which `core` refers to.
 #[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
+extern crate eh_personality;
 
 #[cfg(all(not(test), feature = "shared-panic"))]
 #[panic_handler]

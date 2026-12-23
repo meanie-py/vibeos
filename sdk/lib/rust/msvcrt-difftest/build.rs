@@ -4250,4 +4250,23 @@ fn main() {
         repo.join("sdk/lib/crt/printf/streamout.c").display()
     );
     println!("cargo:rerun-if-changed=build.rs");
+
+    // tests/windows.rs: the crtvalue payload, compiled for the host.
+    let payload = repo.join("tools/payloads/crtvalue");
+    if manifest.join("winhost").is_dir() {
+        cc::Build::new()
+            .file(payload.join("crtvalue.c"))
+            .define("HOST", None)
+            .include(manifest.join("winhost"))
+            .flag("-fshort-wchar")
+            .flag("-fno-builtin")
+            .flag(format!("-Wa,-I{}", payload.display())) // .incbin
+            .warnings(false)
+            .cargo_metadata(false)
+            .compile("crtvalue");
+        // An archive, so that only the test that calls it links it.
+        println!("cargo:rustc-link-arg-tests={}", out.join("libcrtvalue.a").display());
+    }
+    println!("cargo:rerun-if-changed={}", payload.display());
+    println!("cargo:rerun-if-changed={}", manifest.join("winhost").display());
 }

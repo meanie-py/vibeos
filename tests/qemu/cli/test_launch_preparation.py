@@ -31,7 +31,7 @@ def test_media_preparation_overlaps_but_launch_is_exclusive(
     preparation_tree, tmp_path, monkeypatch
 ):
     repo, trace = preparation_tree
-    monkeypatch.setenv("FAKE_PREPARATION", "barrier")
+    monkeypatch.setenv("VIBEOS_FAKE_PREPARATION", "barrier")
 
     def boot(index):
         with DedicatedSession(root=repo) as session:
@@ -56,7 +56,7 @@ def test_media_preparation_overlaps_but_launch_is_exclusive(
 
 def test_preparation_failure_releases_resources(preparation_tree, tmp_path, monkeypatch):
     repo, _trace = preparation_tree
-    monkeypatch.setenv("FAKE_PREPARATION", "fail")
+    monkeypatch.setenv("VIBEOS_FAKE_PREPARATION", "fail")
     with DedicatedSession(root=repo) as session:
         identifier = session.call("vm_create", request(repo, tmp_path / "failed"))["id"]
         with pytest.raises(NativeError, match="fixture media staging failed"):

@@ -761,7 +761,9 @@ pub unsafe extern "system" fn LdrpFetchAddressOfSecurityCookie(BaseAddress: PVOI
     let mut DirSize: ULONG = 0;
     let mut Cookie: PVOID = core::ptr::null_mut();
 
-    if RtlImageNtHeader(BaseAddress).is_null() {
+    // A foreign image's cookie is its own loader's to set, and a PE32's load config has GuardFlags
+    // where the 64-bit layout has SecurityCookie.
+    if RtlImageNtHeader(BaseAddress).is_null() || crate::ldr::ldrutils::LdrpIsForeignMachineImage(BaseAddress) {
         return core::ptr::null_mut();
     }
 
@@ -2282,9 +2284,8 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
         TLS_MINIMUM_AVAILABLE,
     );
     RtlSetBit(&mut TlsBitMap, 0);
-    /* arm64: the slot ntdll's own `_errno` lives in (crtexports.rs), taken
+    /* The slot ntdll's own `_errno` lives in (crtexports.rs), taken
      * before anything can TlsAlloc it. */
-    #[cfg(target_arch = "aarch64")]
     RtlSetBit(&mut TlsBitMap, crate::crtexports::NTDLL_TLS_ERRNO);
     RtlInitializeBitMap(
         &mut TlsExpansionBitMap,
@@ -2315,13 +2316,26 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
         HeapFlags |= HEAP_CREATE_ALIGN_16;
     }
 
+    // The heap sizes, at the width the image declares, like the load config above. The 64-bit
+    // view of a PE32 header finds LoaderFlags and NumberOfRvaAndSizes in SizeOfHeapReserve and
+    // the export directory in SizeOfHeapCommit, so under WoW64 an i386 exe that exports anything
+    // asked for terabytes and died here with STATUS_NO_MEMORY (ntdll_apitest32, 2026-12-22).
+    let (HeapReserve, HeapCommit) = {
+        let h32 = NtHeader as PIMAGE_NT_HEADERS32;
+        if (*h32).OptionalHeader.Magic as u32 == IMAGE_NT_OPTIONAL_HDR32_MAGIC {
+            ((*h32).OptionalHeader.SizeOfHeapReserve as SIZE_T, (*h32).OptionalHeader.SizeOfHeapCommit as SIZE_T)
+        } else {
+            ((*NtHeader).OptionalHeader.SizeOfHeapReserve as SIZE_T, (*NtHeader).OptionalHeader.SizeOfHeapCommit as SIZE_T)
+        }
+    };
+
     /* Setup the Heap */
     RtlInitializeHeapManager();
     (*Peb).ProcessHeap = RtlCreateHeap(
         HeapFlags,
         core::ptr::null_mut(),
-        (*NtHeader).OptionalHeader.SizeOfHeapReserve as SIZE_T,
-        (*NtHeader).OptionalHeader.SizeOfHeapCommit as SIZE_T,
+        HeapReserve,
+        HeapCommit,
         core::ptr::null_mut(),
         &mut HeapParameters,
     );

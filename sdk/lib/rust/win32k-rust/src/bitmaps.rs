@@ -34,6 +34,11 @@ unsafe fn share_bitmap(bitmap: HBITMAP) -> Option<crate::scoped::LocalOwner<SURF
     crate::scoped::LocalOwner::claim(SURFACE_ShareLockSurface(bitmap), SURFACE_ShareUnlockSurface)
 }
 
+/// Whether `bitmap` is a DIB section, whose pixels are mapped only in the process that made it.
+pub(crate) unsafe fn is_dib_section(bitmap: HBITMAP) -> bool {
+    share_bitmap(bitmap).is_some_and(|surface| !(*surface.raw()).hSecure.is_null())
+}
+
 // BitmapFormat — real FASTCALL export (surface.rs). DecompressBitmap — cdecl VOID (rlecomp.c).
 #[cfg(target_arch = "x86")] extern "fastcall" { fn BitmapFormat(cBits: ULONG, iCompression: ULONG) -> ULONG; }
 #[cfg(not(target_arch = "x86"))] extern "C" { fn BitmapFormat(cBits: ULONG, iCompression: ULONG) -> ULONG; }
@@ -965,6 +970,18 @@ pub unsafe extern "system" fn BITMAP_GetObject(
             (*pds).dsBitfields[2] = (*(*psurf).ppal).BlueMask;
             (*pds).dshSection = (*psurf).hDIBSection;
             (*pds).dsOffset = (*psurf).dwOffset;
+
+            // CreateDIBSection's bitmaps are all BMF_USERMEM. One without it was made over the
+            // caller's memory by D3DKMTCreateDCFromMemory, and Windows describes that by its D3D
+            // format: no image size, and masks for the 16-bit formats alone.
+            if ((*psurf).SurfObj.fjBitmap as u32 & BMF_USERMEM as u32) == 0 {
+                (*pds).dsBmih.biSizeImage = 0;
+                if (*psurf).SurfObj.iBitmapFormat == BMF_16BPP as u32 {
+                    (*pds).dsBmih.biCompression = BI_BITFIELDS;
+                } else {
+                    (*pds).dsBitfields = [0; 3];
+                }
+            }
 
             return core::mem::size_of::<DIBSECTION>() as i32;
         }

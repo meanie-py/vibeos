@@ -226,54 +226,51 @@ unsafe fn LsapRemoveNotification(pRequestMsg: PLSA_API_MSG) -> NTSTATUS {
 }
 #[no_mangle]
 pub unsafe extern "C" fn LsapRegisterNotification(pRequestMsg: PLSA_API_MSG) -> NTSTATUS {
-    let Status: NTSTATUS;
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(NotificationListLock), 1u8);
-    if (*pRequestMsg).__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.PolicyChangeNotify.__bindgen_anon_1.Request.Register != 0 {
-        Status = LsapAddNotification(pRequestMsg);
-    } else {
-        Status = LsapRemoveNotification(pRequestMsg);
-    }
-    RtlReleaseResource(core::ptr::addr_of_mut!(NotificationListLock));
+    let mut Status: NTSTATUS = 0;
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+        if (*pRequestMsg).__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.PolicyChangeNotify.__bindgen_anon_1.Request.Register != 0 {
+            Status = LsapAddNotification(pRequestMsg);
+        } else {
+            Status = LsapRemoveNotification(pRequestMsg);
+        }
+    });
     Status
 }
 #[no_mangle]
 pub unsafe extern "C" fn LsapNotifyPolicyChange(
     InformationClass: POLICY_NOTIFICATION_INFORMATION_CLASS,
 ) {
-    let mut NotificationEntry: PLIST_ENTRY;
-    let mut CurrentNotification: PLSA_NOTIFICATION_ENTRY;
+    let mut NotificationEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut CurrentNotification: PLSA_NOTIFICATION_ENTRY = core::ptr::null_mut();
 
     TRACE!(
         b"LsapNotifyPolicyChange(%lu)\n\0".as_ptr() as *const i8,
         InformationClass,
     );
 
-    RtlAcquireResourceShared(
-        core::ptr::addr_of!(NotificationListLock) as *mut RTL_RESOURCE,
-        1u8,
-    );
+    seh_lock::with_resource_shared(core::ptr::addr_of!(NotificationListLock) as *mut RTL_RESOURCE, || {
 
-    NotificationEntry = NotificationListHead.Flink as PLIST_ENTRY;
-    while NotificationEntry != core::ptr::addr_of_mut!(NotificationListHead) as PLIST_ENTRY {
-        CurrentNotification = (NotificationEntry as *mut u8)
-            .byte_offset(-(core::mem::offset_of!(LSA_NOTIFICATION_ENTRY, Entry) as isize))
-            as PLSA_NOTIFICATION_ENTRY;
+        NotificationEntry = NotificationListHead.Flink as PLIST_ENTRY;
+        while NotificationEntry != core::ptr::addr_of_mut!(NotificationListHead) as PLIST_ENTRY {
+            CurrentNotification = (NotificationEntry as *mut u8)
+                .byte_offset(-(core::mem::offset_of!(LSA_NOTIFICATION_ENTRY, Entry) as isize))
+                as PLSA_NOTIFICATION_ENTRY;
 
-        if (*CurrentNotification).InformationClass as u32 == InformationClass as u32 {
-            TRACE!(
-                b"Notify event %p\n\0".as_ptr() as *const i8,
-                (*CurrentNotification).MappedEventHandle,
-            );
-            NtSetEvent(
-                (*CurrentNotification).MappedEventHandle,
-                core::ptr::null_mut(),
-            );
+            if (*CurrentNotification).InformationClass as u32 == InformationClass as u32 {
+                TRACE!(
+                    b"Notify event %p\n\0".as_ptr() as *const i8,
+                    (*CurrentNotification).MappedEventHandle,
+                );
+                NtSetEvent(
+                    (*CurrentNotification).MappedEventHandle,
+                    core::ptr::null_mut(),
+                );
+            }
+
+            NotificationEntry = (*NotificationEntry).Flink as PLIST_ENTRY;
         }
 
-        NotificationEntry = (*NotificationEntry).Flink as PLIST_ENTRY;
-    }
-
-    RtlReleaseResource(core::ptr::addr_of!(NotificationListLock) as *mut RTL_RESOURCE);
+    });
 }
 
 

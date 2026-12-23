@@ -3,7 +3,8 @@
  * LICENSE:     LGPL-2.1-or-later (https://spdx.org/licenses/LGPL-2.1-or-later)
  * PURPOSE:     Windows 10 kernel surface with no 2003 counterpart: ExAllocatePool2/3 and
  *              ExFreePool2 (ExPool2); ETW provider registration and feature configuration
- *              (EtwProvider, EtwActivity, FeatureConfig). Graded on Windows 11 first (`vibeos-cli winref kmtest`): a
+ *              (EtwProvider, EtwActivity, FeatureConfig);
+ *              WPP trace messages (WmiTraceMessage); the kernel's sscanf_s (SscanfS). Graded on Windows 11 first (`vibeos-cli winref kmtest`): a
  *              test Windows fails is a wrong test.
  *
  * Every function is looked up with MmGetSystemRoutineAddress, never imported: a static
@@ -252,4 +253,75 @@ START_TEST(FeatureConfig)
         Status = FeatureQuery(0x7FFFFF01, 1, &Stamp, Configuration);
         ok_eq_hex(Status, STATUS_NOT_FOUND);
     }
+}
+
+typedef NTSTATUS (__cdecl *PFN_WMITRACEMESSAGE)(ULONGLONG, ULONG, LPCGUID, USHORT, ...);
+typedef NTSTATUS (NTAPI *PFN_WMITRACEMESSAGEVA)(ULONGLONG, ULONG, LPCGUID, USHORT, va_list);
+
+static NTSTATUS __cdecl
+TraceThroughVa(PFN_WMITRACEMESSAGEVA TraceVa, ULONGLONG Handle, ULONG Flags, LPCGUID Guid, ULONG Number, ...)
+{
+    va_list Arguments;
+    NTSTATUS Status;
+
+    va_start(Arguments, Number);
+    Status = TraceVa(Handle, Flags, Guid, (USHORT)Number, Arguments);
+    va_end(Arguments);
+    return Status;
+}
+
+/* WmiTraceMessage must give the status WmiTraceMessageVa gives for the same arguments. Its
+ * handle is 64 bits wide and shifts every later argument by a slot on i386, so the handles
+ * differ in one half at a time: vibeos accepts only the first, its own debug-port logger
+ * (wmi-rust WPP_LOGGER), and refuses the others. To Windows none of them is a logger. */
+START_TEST(WmiTraceMessage)
+{
+    static const ULONGLONG Handles[] =
+        { 0x5750505452414300ULL, 0x0000000052414300ULL, 0x5750505400000000ULL };
+    static const GUID Message =
+        { 0x76696265, 0x6f73, 0x4c3a, { 0x9d, 0x5a, 0x57, 0x50, 0x50, 0x74, 0x73, 0x74 } };
+    static const CHAR Text[] = "wpp-text";
+    PFN_WMITRACEMESSAGE Trace = (PFN_WMITRACEMESSAGE)Lookup(L"WmiTraceMessage");
+    PFN_WMITRACEMESSAGEVA TraceVa = (PFN_WMITRACEMESSAGEVA)Lookup(L"WmiTraceMessageVa");
+    ULONG Number = 0x1234ABCD;
+    NTSTATUS Status, StatusVa;
+    ULONG i;
+
+    ok(Trace && TraceVa, "WPP trace API missing: %p %p\n", Trace, TraceVa);
+    if (!Trace || !TraceVa)
+        return;
+
+    for (i = 0; i < RTL_NUMBER_OF(Handles); i++)
+    {
+        StatusVa = TraceThroughVa(TraceVa, Handles[i], 0, &Message, 77,
+                                  Text, sizeof(Text), &Number, sizeof(Number), NULL);
+        Status = Trace(Handles[i], 0, &Message, 77,
+                       Text, sizeof(Text), &Number, sizeof(Number), NULL);
+        ok(Status == StatusVa, "handle %I64x: WmiTraceMessage 0x%lx, WmiTraceMessageVa 0x%lx\n",
+           Handles[i], Status, StatusVa);
+        trace("handle %I64x: 0x%lx\n", Handles[i], Status);
+    }
+}
+
+typedef int (__cdecl *PFN_SSCANF_S)(const char *, const char *, ...);
+
+/* The kernel's one scanf export: each %s target is followed by its size. */
+START_TEST(SscanfS)
+{
+    PFN_SSCANF_S Scan = (PFN_SSCANF_S)Lookup(L"sscanf_s");
+    int A[6] = { 0 };
+    CHAR Word[8] = "";
+    int Count;
+
+    ok(Scan != NULL, "sscanf_s is not exported\n");
+    if (!Scan)
+        return;
+
+    /* 2 fixed + 8 variadic arguments: past the argument registers on every arch */
+    Count = Scan("12 -3 word 0x1f 4 5 6", "%d %d %s %x %d %d %d",
+                 &A[0], &A[1], Word, (unsigned)sizeof(Word), &A[2], &A[3], &A[4], &A[5]);
+    ok(Count == 7, "Count = %d\n", Count);
+    ok(A[0] == 12 && A[1] == -3 && A[2] == 0x1f && A[3] == 4 && A[4] == 5 && A[5] == 6,
+       "got %d %d %x %d %d %d\n", A[0], A[1], A[2], A[3], A[4], A[5]);
+    ok(!strcmp(Word, "word"), "Word = '%s'\n", Word);
 }

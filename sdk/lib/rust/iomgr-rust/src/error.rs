@@ -574,8 +574,11 @@ unsafe fn IopRaiseHardErrorInner(
 ) {
     let Irp = NormalContext as PIRP;
 
+    // No pop-up is raised yet, so nobody can choose Retry: finish as Cancel does, with the
+    // error the file system stored before it called IoRaiseHardError. The C overwrites it with
+    // STATUS_NOT_IMPLEMENTED, which made CreateFile on a write-protected volume fail with
+    // error 1 instead of 19 (ERROR_WRITE_PROTECT).
     (*Irp).IoStatus.Information = 0;
-    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_NOT_IMPLEMENTED;
     IoCompleteRequest(Irp, IO_DISK_INCREMENT);
 }
 

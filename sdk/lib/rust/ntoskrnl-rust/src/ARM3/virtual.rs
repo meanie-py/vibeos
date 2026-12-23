@@ -1928,6 +1928,18 @@ pub unsafe extern "system" fn MiGetPageProtection(
 
     // If we get here, the PTE is valid, so look up the page in PFN database
     Pfn = MiGetPfnEntry(TempPte.page_frame_number());
+    if Pfn.is_null() {
+        // A valid PTE for a frame the PFN database does not have: nothing Mm mapped it.
+        // Reading through the NULL would fault with the working set lock held, and the
+        // fault handler waits for that lock for good. Stop here and name the PTE instead.
+        KeBugCheckEx(
+            ntkrnl_sys::bugcodes::MEMORY_MANAGEMENT,
+            PointerPte as ULONG_PTR,
+            TempPte.Long as ULONG_PTR,
+            TempPte.page_frame_number() as ULONG_PTR,
+            MiPteToAddress(PointerPte) as ULONG_PTR,
+        );
+    }
     if !(*Pfn).prototype_pte() {
         // Return protection of the original pte
         return MmProtectToValue[(*mmpfn_original_pte_ptr(Pfn)).soft_protection() as usize];
@@ -2631,66 +2643,6 @@ pub unsafe extern "system" fn NtAllocateVirtualMemory(
                 CommitPages = Placed;
             }
             (*Vad).u.VadFlags.set_CommitCharge(CommitPages as _);
-        }
-
-        // ARM64: clear stale bootloader identity-mapping PTEs over the newly
-        // committed user range (ntoskrnl/mm/ARM3/virtual.c:4819-4869). FreeLDR
-        // leaves TTBR0 identity entries behind — VA==PA, global, EL1-only — and
-        // TTBR0 *is* the user half on ARM64, so they survive into user address
-        // space. They are VALID descriptors, so two things go wrong: the fault
-        // that should demand-page the new allocation never fires, and teardown
-        // later reads the identity PTE and decodes a PFN that names no frame
-        // (VA 0x50000 -> pte 0x50703 -> PFN 0x50, far below the 0x40000000 DRAM
-        // base). MmDeleteRmap then reports mapping-not-in-list and
-        // MmReleasePageMemoryConsumer hands the allocator a frame that was
-        // never allocated.
-        //
-        // This block was dropped in translation behind "arm64 boot currently
-        // fails before user-mode allocation, so this path isn't exercised".
-        // That stopped being true once arm64 booted to desktop; the note
-        // outlived its premise and the gap became a live memory corruptor.
-        // amd64 has the equivalent guard in ARM3/sysldr.rs, which is why this
-        // reproduced on arm64 only.
-        #[cfg(target_arch = "aarch64")]
-        {
-            if (AllocationType & MEM_COMMIT) != 0
-                && StartingAddress < MmSystemRangeStart as ULONG_PTR
-            {
-                // ARM64 descriptor bits[1:0]: 0b11 = valid table/page entry,
-                // 0b01 = valid 2MB BLOCK. HARDWARE_PTE calls bit 1 NotLargePage
-                // (sdk/include/ndk/arm64/mmtypes.h) — there is no shared
-                // accessor because bit 1 is `Write` on x86.
-                const NOT_LARGE_PAGE: ULONG_PTR = 1 << 1;
-                let mut need_flush = false;
-                let mut Va = StartingAddress;
-
-                while Va < StartingAddress + PRegionSize {
-                    let PointerPxe = MiAddressToPxe(Va as PVOID);
-                    let PointerPpe = MiAddressToPpe(Va as PVOID);
-                    let PointerPde = MiAddressToPde(Va as PVOID);
-
-                    if (*PointerPxe).valid() && (*PointerPpe).valid() && (*PointerPde).valid() {
-                        if ((*PointerPde).Long & NOT_LARGE_PAGE) == 0 {
-                            // Block descriptor: drop it and skip its whole 2MB.
-                            (*PointerPde).Long = 0;
-                            need_flush = true;
-                            Va |= 0x1FFFFF;
-                        } else {
-                            let PointerPte = MiAddressToPte(Va as PVOID);
-                            if (*PointerPte).valid() {
-                                (*PointerPte).Long = 0;
-                                need_flush = true;
-                            }
-                        }
-                    }
-
-                    Va += PAGE_SIZE as ULONG_PTR;
-                }
-
-                if need_flush {
-                    KeFlushEntireTb(1, 1);
-                }
-            }
         }
 
         /* Detach from target if needed and return success */
@@ -3812,7 +3764,10 @@ unsafe fn MiLockVirtualMemory(
     let Va = core::ptr::addr_of_mut!(CurrentVa);
     if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
         while (*Va as ULONG_PTR) < (EndAddress as ULONG_PTR) {
-            core::ptr::read_volatile(*Va as *const u8);
+            // black_box: the byte is not used, but the touch must happen.
+            let mut touched = 0u8;
+            ntkrnl_sys::rtl::RtlCopyMemory(core::ptr::addr_of_mut!(touched).cast(), *Va, 1);
+            core::hint::black_box(touched);
             *Va = ((*Va as ULONG_PTR) + PAGE_SIZE) as PVOID;
         }
     }) {

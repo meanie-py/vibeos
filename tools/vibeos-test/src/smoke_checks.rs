@@ -189,6 +189,56 @@ pub fn kernel_assert_check(text: &str) -> Value {
         )
     }
 }
+/// What a boot with `SPECIALPOOL=` armed really covered: null when it wasn't asked for, else a
+/// stage's `status`, `detail` and `salient`. A clean run says nothing about an allocation that
+/// special pool didn't take, so the verdict has to name those (ntoskrnl-rust ARM3/special.rs
+/// prints a line at each reason's 1st, 2nd, 4th... miss; the count here is thus a floor).
+pub fn special_pool_check(text: &str, e: &Env) -> Value {
+    let Some(tag) = env(e, "VIBEOS_TRIPWIRE")
+        .split([' ', ';'])
+        .find_map(|t| t.strip_prefix("SPECIALPOOL="))
+    else {
+        return Value::Null;
+    };
+    let stage = |status: &str, detail: String, salient: Vec<String>| json!({"status":status,"detail":detail,"salient":salient});
+    if !text.contains("special pool ACTIVE (routing verified)") {
+        return stage(
+            "fail",
+            format!("SPECIALPOOL={tag} was asked for but never armed"),
+            with_tail(
+                "the kernel never printed `special pool ACTIVE (routing verified)`: this run covered nothing",
+                tail(text, 3, |l| l.contains("[TRIPWIRE]")),
+            ),
+        );
+    }
+    if !text.contains("special pool holds ") {
+        return stage(
+            "warn",
+            format!("SPECIALPOOL={tag}: this kernel is too old to report what it missed"),
+            vec![],
+        );
+    }
+    let mut misses: Vec<(String, u64)> = Vec::new();
+    for c in re(r"special pool MISS: (.+?) \((\d+) so far;").captures_iter(text) {
+        let n = c[2].parse().unwrap_or(0);
+        match misses.iter_mut().find(|(reason, _)| *reason == c[1]) {
+            Some((_, most)) => *most = n.max(*most),
+            None => misses.push((c[1].into(), n)),
+        }
+    }
+    if misses.is_empty() {
+        return stage("ok", format!("SPECIALPOOL={tag} missed nothing"), vec![]);
+    }
+    let list: Vec<String> = misses
+        .iter()
+        .map(|(why, n)| format!("{why} {n}+"))
+        .collect();
+    stage(
+        "warn",
+        format!("PARTIAL, not covered: {}", list.join(", ")),
+        tail(text, 4, |l| l.contains("special pool MISS: ")),
+    )
+}
 pub fn ahci_irq_check(text: &str, e: &Env) -> Value {
     if !ahci_requested(e) {
         return Value::Null;
@@ -654,6 +704,7 @@ pub fn dispatch(_root: &std::path::Path, request: &Value) -> Result<Value> {
         "smoke_check_ahci" => ahci_check(text()?, &e),
         "smoke_check_ata_health" => ata_health_check(text()?),
         "smoke_check_kernel_assert" => kernel_assert_check(text()?),
+        "smoke_check_special_pool" => special_pool_check(text()?, &e),
         "smoke_check_ahci_irq" => ahci_irq_check(text()?, &e),
         "smoke_check_net_suite_env" => json!(net_suite_env(&e, string(a, "artifact_dir")?)),
         "smoke_check_headless" => headless_check(text()?, &e),
@@ -670,6 +721,35 @@ pub fn dispatch(_root: &std::path::Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn special_pool_verdict_names_what_was_not_covered() {
+        let mut env = Env::new();
+        assert!(special_pool_check("", &env).is_null());
+        env.insert(
+            "VIBEOS_TRIPWIRE".into(),
+            "QUIET SPECIALPOOL_SELFTEST=1".into(),
+        );
+        assert!(special_pool_check("", &env).is_null());
+        env.insert("VIBEOS_TRIPWIRE".into(), "QUIET SPECIALPOOL=*".into());
+        assert_eq!(
+            special_pool_check("[TRIPWIRE] config received\n", &env)["status"],
+            "fail"
+        );
+        let armed = "[TRIPWIRE] special pool ACTIVE (routing verified)\n";
+        assert_eq!(special_pool_check(armed, &env)["status"], "warn");
+        let armed =
+            format!("{armed}[TRIPWIRE] special pool holds 80666 allocations under a page each\n");
+        assert_eq!(special_pool_check(&armed, &env)["status"], "ok");
+        let missed = format!("{armed}[TRIPWIRE] special pool MISS: a page or more (1 so far; tag Mdl , 8192 bytes)\n\
+            [TRIPWIRE] special pool MISS: special pool full (1 so far; tag Desk, 64 bytes)\n\
+            [TRIPWIRE] special pool MISS: a page or more (2 so far; tag Mdl , 8192 bytes)\n");
+        let stage = special_pool_check(&missed, &env);
+        assert_eq!(stage["status"], "warn");
+        assert_eq!(
+            stage["detail"],
+            "PARTIAL, not covered: a page or more 2+, special pool full 1+"
+        );
+    }
     #[test]
     fn default_mp_pair_and_ap_liveness_are_required() {
         let mut env = Env::new();

@@ -134,6 +134,11 @@ unsafe extern "C" fn internet_error_to_hres(error: DWORD) -> HRESULT {
         ERROR_INTERNET_HTTP_TO_HTTPS_ON_REDIR | ERROR_INTERNET_HTTPS_TO_HTTP_ON_REDIR | ERROR_HTTP_REDIRECT_NEEDS_CONFIRMATION => {
             return INET_E_REDIRECT_FAILED;
         }
+        // Not in the C, which reports a download failure. Windows says the resource was not
+        // found when the host has no address or does not answer, and callers test for that.
+        ERROR_INTERNET_NAME_NOT_RESOLVED | ERROR_INTERNET_CANNOT_CONNECT => {
+            return INET_E_RESOURCE_NOT_FOUND;
+        }
         _ => {
             return INET_E_DOWNLOAD_FAILURE;
         }

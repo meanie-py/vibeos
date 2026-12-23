@@ -21,9 +21,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
-
 // RtlFillMemoryUlong is a real ntoskrnl export on i386/arm/arm64 (see
 // ntoskrnl.spec: `-arch=i386,arm,arm64`) but a FORCEINLINE on amd64, so the
 // kernel does not export it there. evtlib.rs calls it out-of-line, which leaves

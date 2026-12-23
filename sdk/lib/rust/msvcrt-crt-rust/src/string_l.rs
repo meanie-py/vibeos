@@ -249,9 +249,6 @@ pub unsafe extern "C" fn _stricmp_l(
 ///
 /// Its NULL guard is hand-rolled rather than `MSVCRT_CHECK_PMT`, but it still fires the
 /// handler — and only when `len != 0`, so `_memicmp_l(NULL, NULL, 0, l)` is a silent 0.
-/// It also folds through `_tolower_l` on a SIGNED char and returns that difference RAW,
-/// where `_strnicmp_l` casts to `unsigned char`; on bytes >= 0x80 the two disagree in
-/// both the return value and the errno. They are not one comparison with two bounds.
 #[no_mangle]
 pub unsafe extern "C" fn _memicmp_l(
     v1: *const c_void,

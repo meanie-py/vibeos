@@ -7,7 +7,7 @@ from pathlib import Path
 
 from tools import qemu_infra_compat as native
 
-KERNEL_ASSERT_RE = re.compile(r"\*\*\* ASSERT FAILED: .* at ntoskrnl-rust/")
+KERNEL_ASSERT_RE = re.compile(r"\*\*\* ASSERT FAILED: .* at \S+\.rs:\d")
 _MAX_SANE_SYMBOL_OFFSET = 0x20000
 KUSER_SHARED_DATA = {"arm64": 0xFFFFF78000000000, "amd64": 0xFFFFF78000000000}
 KNOWN_FLAKES = native.call("verdict_known_flakes", {})

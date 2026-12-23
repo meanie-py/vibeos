@@ -23,6 +23,9 @@
  *   5    a 64-bit-only key still reads from the 32-bit view  (the miss-falls-back rule)
  *   6    RegDeleteKeyExW(KEY_WOW64_32KEY) deletes the 32-bit copy and LEAVES THE NATIVE ONE
  *
+ *   7    a subkey opened from a handle in the 32-bit view falls back too, but a
+ *        delete through that handle does not reach the 64-bit key
+ *
  * Rung 6 is the sharp one. Until 2026-09-13 RegDeleteKeyExW dropped the WoW64
  * view bits before NtOpenKey, so an explicit KEY_WOW64_32KEY delete opened
  * whatever the process's default view resolved to. It is the only rung here
@@ -47,6 +50,9 @@
 #define R32_FAIL_DELETE       0xBADA /* RegDeleteKeyExW(KEY_WOW64_32KEY) reported failure */
 #define R32_FAIL_DEL_WRONGHIVE 0xBADB /* IT DELETED THE NATIVE KEY -- the 2026-09-13 bug */
 #define R32_FAIL_DEL_NOTGONE  0xBADC /* 32-bit copy survived the delete */
+#define R32_FAIL_REL_SETUP    0xBADD /* could not build the relative-open fixture */
+#define R32_FAIL_REL_OPEN     0xBADE /* a subkey only in the 64-bit view missed */
+#define R32_FAIL_REL_DELETE   0xBADF /* a relative delete reached the 64-bit key */
 #define R32_PASS              0x600D
 
 /* KEY_WOW64_* are view selectors, not access bits (winnt.h). Spelled out here
@@ -65,6 +71,10 @@
 #define DEL_KEY      L"SOFTWARE\\VibeOSWow64DelProbe"
 #define DEL_IN_NODE  L"SOFTWARE\\Wow6432Node\\VibeOSWow64DelProbe"
 #define NATIVE_ONLY  L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"
+
+#define REL_KEY      L"SOFTWARE\\VibeOSWow64RelProbe"
+#define REL_SUB      L"NativeSub"
+#define REL_SUBKEY   REL_KEY L"\\" REL_SUB
 
 #define VIEW_MARK    L"View"
 #define MARK_32      0x33320000u  /* written from the 32-bit view */
@@ -143,6 +153,9 @@ static void Cleanup(void)
     RegDeleteKeyExW(HKEY_LOCAL_MACHINE, PROBE_KEY, KEY_WOW64_64KEY, 0);
     RegDeleteKeyExW(HKEY_LOCAL_MACHINE, DEL_KEY, KEY_WOW64_32KEY, 0);
     RegDeleteKeyExW(HKEY_LOCAL_MACHINE, DEL_KEY, KEY_WOW64_64KEY, 0);
+    RegDeleteKeyExW(HKEY_LOCAL_MACHINE, REL_KEY, KEY_WOW64_32KEY, 0);
+    RegDeleteKeyExW(HKEY_LOCAL_MACHINE, REL_SUBKEY, KEY_WOW64_64KEY, 0);
+    RegDeleteKeyExW(HKEY_LOCAL_MACHINE, REL_KEY, KEY_WOW64_64KEY, 0);
 }
 
 static DWORD Run(void)
@@ -295,6 +308,51 @@ static DWORD Run(void)
         return R32_FAIL_DEL_NOTGONE;
     }
     Say("[reg32] rung6 delete hit the 32-bit view only OK\n");
+
+#ifndef _WIN64
+    /* ---- rung 7: opens relative to a handle in the 32-bit view ----------
+     * The parent exists in both views, the subkey only in the 64-bit one. This
+     * is how winmm finds a codec (CurrentVersion, then "drivers32" from that
+     * handle) once any 32-bit program has created a key under CurrentVersion. */
+    if (MakeKey(REL_KEY, KEY_WOW64_64KEY, MARK_NATIVE) != ERROR_SUCCESS ||
+        MakeKey(REL_SUBKEY, KEY_WOW64_64KEY, MARK_NATIVE) != ERROR_SUCCESS ||
+        MakeKey(REL_KEY, KEY_WOW64_32KEY, MARK_32) != ERROR_SUCCESS) {
+        Say("[reg32] rung7 could not build the fixture\n");
+        return R32_FAIL_REL_SETUP;
+    }
+    mark = 0;
+    if (ReadMark(REL_KEY, 0, &mark) != ERROR_SUCCESS || mark != MARK_32) {
+        SayHex("[reg32] rung7 fixture: the parent is not the 32-bit key", mark);
+        return R32_FAIL_REL_SETUP;
+    }
+    {
+        HKEY parent = NULL, sub = NULL;
+        DWORD type = 0, cb = sizeof(mark);
+        rc = RegOpenKeyExW(HKEY_LOCAL_MACHINE, REL_KEY, 0, KEY_READ, &parent);
+        if (rc != ERROR_SUCCESS) {
+            SayHex("[reg32] rung7 parent open failed rc", (DWORD)rc);
+            return R32_FAIL_REL_SETUP;
+        }
+        mark = 0;
+        rc = RegOpenKeyExW(parent, REL_SUB, 0, KEY_READ, &sub);
+        if (rc == ERROR_SUCCESS) {
+            rc = RegQueryValueExW(sub, VIEW_MARK, NULL, &type, (BYTE *)&mark, &cb);
+            RegCloseKey(sub);
+        }
+        if (rc != ERROR_SUCCESS || mark != MARK_NATIVE) {
+            SayHex("[reg32] rung7 relative open did not fall back, rc", (DWORD)rc);
+            RegCloseKey(parent);
+            return R32_FAIL_REL_OPEN;
+        }
+        rc = RegDeleteKeyW(parent, REL_SUB);
+        RegCloseKey(parent);
+        if (rc == ERROR_SUCCESS || !KeyExists(REL_SUBKEY, KEY_WOW64_64KEY)) {
+            SayHex("[reg32] rung7 a relative delete reached the 64-bit key, rc", (DWORD)rc);
+            return R32_FAIL_REL_DELETE;
+        }
+    }
+    Say("[reg32] rung7 relative open falls back, relative delete does not OK\n");
+#endif
 
     Cleanup();
     return R32_PASS;

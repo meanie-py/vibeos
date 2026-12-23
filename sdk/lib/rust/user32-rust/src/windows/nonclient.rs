@@ -4,12 +4,11 @@
 //! AdjustWindowRect, DrawCaption, DrawCaptionTempW, DrawCaptionTempA.
 //!
 //! ABI notes (i386): user32 public APIs are WINAPI = stdcall (`extern "system"`);
-//! the UserApiHook helpers (`BeginIfHookedUserApiHook`/`EndUserApiHook`/
-//! `IsInsideUserApiHook`) are FASTCALL in the C side (`extern "fastcall"`); the
-//! NtUser* drawing syscalls take `LPCRECTL`/`PUNICODE_STRING` (cast from the public
+//! the NtUser* drawing syscalls take `LPCRECTL`/`PUNICODE_STRING` (cast from the public
 //! `LPCRECT`). `_SEH2_TRY/_SEH2_EXCEPT` is dead under USE_DUMMY_PSEH, so the hooked
 //! path runs the call directly (the empty `_SEH2_EXCEPT` body swallows nothing here).
 
+use crate::internal::{guah, BeginIfHookedUserApiHook, EndUserApiHook, LoadUserApiHook};
 use crate::ntwrapper::*;
 // One declaration per external symbol: the variant matching the C prototype.
 use crate::windows::window::HeapAlloc;
@@ -38,43 +37,9 @@ extern "system" {
 
     // ntdll.
     fn RtlInitUnicodeString(DestinationString: PUNICODE_STRING, SourceString: LPCWSTR);
-    fn RtlIsThreadWithinLoaderCallout() -> BOOLEAN;
-}
-
-// user32-internal globals (defined in C dllmain.c / usrapihk.c, same DLL).
-extern "C" {
-    static gfServerProcess: BOOLEAN;
-    static guah: USERAPIHOOK;
-}
-
-// user32-internal FASTCALL helpers (C side, same DLL).
-#[cfg(target_arch = "x86")]
-extern "fastcall" {
-    fn BeginIfHookedUserApiHook() -> BOOL;
-    fn EndUserApiHook() -> BOOL;
-    fn IsInsideUserApiHook() -> BOOL;
-}
-#[cfg(not(target_arch = "x86"))]
-extern "C" {
-    fn BeginIfHookedUserApiHook() -> BOOL;
-    fn EndUserApiHook() -> BOOL;
-    fn IsInsideUserApiHook() -> BOOL;
 }
 
 /* PRIVATE FUNCTIONS **********************************************************/
-
-/// `static __inline void LoadUserApiHook()` from user_x.h — translated inline.
-#[inline]
-unsafe fn LoadUserApiHook() {
-    if gfServerProcess == 0
-        && IsInsideUserApiHook() == 0
-        && !gpsi.is_null()
-        && ((*gpsi).dwSRVIFlags & SRVINFO_APIHOOK) != 0
-        && RtlIsThreadWithinLoaderCallout() == 0
-    {
-        NtUserCallNoParam(NOPARAM_ROUTINE_LOADUSERAPIHOOK as DWORD);
-    }
-}
 
 unsafe fn UserHasWindowEdge(mut Style: DWORD, ExStyle: DWORD) -> BOOL {
     if Style & WS_MINIMIZE as DWORD != 0 {

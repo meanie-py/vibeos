@@ -368,6 +368,9 @@ fn strip_comment(line: &str) -> String {
 /// name there binds nothing. mshtml nsembed.rs keeps the C's `#ifndef __REACTOS__` cases
 /// (NS_ERROR_DOM_*, "not yet defined for ReactOS") this way.
 fn never_compiled(attr: &str) -> bool {
+    // The gate carries its reason (scan_dead_gate_vs_c): `// C: ..` or `/* C: .. */`.
+    let attr = attr.split("//").next().unwrap_or("");
+    let attr = attr.split("/*").next().unwrap_or("");
     let a: String = attr.chars().filter(|c| !c.is_whitespace()).collect();
     matches!(a.as_str(), "#[cfg(any())]" | "#[cfg(not(all()))]" | "#[cfg(FALSE)]")
 }
@@ -874,7 +877,7 @@ mod tests {
 
     #[test]
     fn an_arm_compiled_out_by_cfg_any_is_not_a_binding() {
-        let text = "fn f(x:u32) { match x {\n #[cfg(any())]\n MISSING => {},\n #[cfg(any())]\n\n GONE => {},\n OTHER => {},\n _ => {},\n } }";
+        let text = "fn f(x:u32) { match x {\n #[cfg(any())]\n MISSING => {},\n #[cfg(any())] /* C: #if 0 */\n\n GONE => {},\n OTHER => {},\n _ => {},\n } }";
         let names: Vec<String> = candidates(text).into_iter().map(|a| a.1).collect();
         assert_eq!(names, vec!["OTHER".to_string()]);
     }

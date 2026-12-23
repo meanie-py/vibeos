@@ -1456,9 +1456,11 @@ through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level 
   break;` inside a `for`/`while` leaves the SWITCH; as a `match` arm ending in `break;` it
   leaves the LOOP, skipping the rest of the iteration and every later element. Fix: delete the
   `break;` (a match arm never falls through). Not the once-through `loop { match .. }` idiom
-  some translations use for a switch, where leaving the loop is leaving the switch. Guard: lint
-  rule `match_arm_break` (rules/match_arm_break.rs); baseline is 19 sites triaged as deliberate
-  (C had a `goto` to the function exit, or hand-written Rust).
+  some translations use for a switch, where leaving the loop is leaving the switch. A `break`
+  under an `if` in the arm is the same bug and needs `continue`, or the `if` inverted (msxml3's
+  SAX reader ended at the first DOCTYPE or comment before the root element and returned S_OK).
+  Guard: lint rule `match_arm_break` (rules/match_arm_break.rs), both forms; its baseline holds
+  the sites triaged as deliberate (C had a `goto` to the function exit, or hand-written Rust).
 - **A counted `for` lowered to a `while` that lost its step.** Symptom: a hang with the PC in
   the allocator or a callee under a loop that should run `count` times (strmbase's
   enum_media_types_Next re-filled `mts[0]` forever whenever the pin had media types, hanging
@@ -5483,7 +5485,9 @@ build, boot and smoke, and are found by diffing against the C or by a differenti
   `!(ChannelBitmap & (1 << i))` made QUERY_BUS_RELATIONS report zero channels (0x6B); atapi
   `IsNewDevice = !(Flags & 0x400) as BOOLEAN` kept the complement's low byte (0xFF for every
   value). The toggle form `x = !x` on a BOOL (access's keyboard preference could never be
-  switched off) is the same bug and is NOT caught, because `!x` on a bool is right.
+  switched off; nor could browseui's status bar) is the same bug. It is caught when x is a
+  struct field its crate declares as a C int, not for a local, because `!x` on a bool is right.
+  A flag at -2 can also read as an error: msxml3's `not()` failed every query over it.
   Guard: lint rule `bitwise_not_bool` (tools/vibeos-lint/src/rules/bitwise_not_bool.rs), baseline
   empty; `port integrate` repairs `!(E) != 0` against the C (`logical_not.py`). Scanner traps: a
   keyword before the `!` (`if !x`, `while !x`, `return !x`) must not read as a macro bang (a
@@ -7489,7 +7493,17 @@ hal-rust and later crates):
   to `ExRaiseHardError` must raise `STATUS_ACCESS_VIOLATION` into the caller's `__try` (kmtest checks
   both), but `write_bytes`/`copy_nonoverlapping` panic first. Do the C's `memset`/`RtlMoveMemory` through
   the export, which faults like the C. Find these up front by grepping kmtests for a NULL argument inside
-  `_SEH2_TRY`.
+  `_SEH2_TRY`. The same goes for every copy from caller memory in a `try_except` body: use
+  `ntkrnl_sys::rtl::RtlCopyMemory` or `RtlZeroMemory`, which fault (`probe::read_back` for one value). Guard: lint rule
+  `scan_checked_copy_in_try` (at zero).
+- **A plain `*p` in a `try_except` body.** rustc tests `p` for NULL and alignment and panics, where
+  the C would fault into its handler. In a 64-bit kernel image panic-common gives those two panics to
+  the handler (`RtlSehRaisePointerFault`) and prints `*** RUST POINTER CHECK in <crate> at <site>`.
+  That line fails the run even when a handler took it: fix the pointer, or use `read_unaligned` where
+  a misaligned one is legal. The checks inside `ptr::copy` and the like still bugcheck.
+- **An exception that recurses or dies while crossing `core` frames.** Precompiled `core` functions
+  such as `panic_nounwind_fmt` have `rust_eh_personality` as their exception handler, and the
+  dispatcher uses what it returns. An empty one returns garbage. Only `eh-personality` defines it.
 - **An i386 trap frame at an odd address.** core's `check_language_ub` is a leaf with a 1-byte local; LLVM
   keeps the x86 stack aligned only in functions that make calls, so it runs at an odd ESP, i386 hardware
   pushes an interrupt frame wherever ESP points (amd64 realigns), and the HAL's checked `KTRAP_FRAME`
@@ -9288,6 +9302,9 @@ where it bites because `KERNEL_STACK_SIZE` is **12 KB on i386 and arm64, 48 KB o
 **Diagnose with no DWARF:** walk the frame chain off `Fp` (x29): `lr = *(fp+8)`, `next = *(fp)`;
 a short cycle of the **same 3-5 return addresses** *is* the bug. Symbolicate with
 `aarch64-w64-mingw32-nm`.
+**On amd64** it is a `0x7F` with parameter 1 = 8. The banner says the Rsp is not mapped and lists the
+`tfstack` return addresses above it; look for the repeating cycle there. Builds before 2026-12-22
+faulted on that read instead: a `0x50` in `KeBugCheckWithTf` right after the `0x7F` is the reporter.
 
 ### Wild control transfer INTO a mapped DATA view `[§9.17]`
 A rare amd64 post-marker `0x50` whose PC is in a driver region but **symbolicates to garbage**
@@ -9846,6 +9863,13 @@ still leaves the crash code. Not i386 (its freeze rides a maskable vector with a
 Because amd64's NMI freeze can park a CPU holding the HIGH_LEVEL print lock, `KdbpAcquireLock`
 takes it by force after a bounded spin once a bugcheck is active. **Verify:** `--tripwire
 FREEZE_SELFTEST=1 --smp 4`: a ticker on the last CPU must stop within one line of the banner.
+
+### A log has two BUGCHECK reports: trust the first
+
+The second is only a consequence. Until 23 Dec 2026 `KiBugCheckDebugBreak` ran its breakpoint
+without the C's `__try`. With no debugger that breakpoint is an exception, so a handler around the
+code that bugchecked took it, cancelled the bugcheck, and the code ran on until something else
+broke. A second report in a later log means a bugcheck was cancelled another way.
 
 ### The ready-list tear: the one real hole, and the false trails `[§9.56]`
 **FIXED** (all three arches; 0 occurrences in every post-fix boot). Full hunt:
@@ -10932,6 +10956,13 @@ handles. Fix: compare only the handle's 32 bits (`(h >> 16) as u16`, as `ENTRY_R
 does). **Any kernel test of a user handle's upper bits must truncate first: the 64-bit value of a
 32-bit handle is not unique.** Graded by `tools/payloads/chrome/gdiprobe.c` (both bitnesses); a probe
 for this class must check each delete's return value and run past 128 reuses of a slot (20000 pairs).
+**The same mismatch in a list search comes and goes** (2026-12-22): the DC list compared handles with
+`==`, so `WindowFromDC` and `ReleaseDC` failed for a window's own or class DC on the runs where that DC
+got a slot reused 128 times, while `GetDC` and `GetROP2` still worked. It looked like a stale list
+entry. Compare with `gdiobj::same_gdi_handle`; `tools/payloads/dcwidth` reuses slots until the bit is set.
+**Now settled where handles are made:** `gdiobj::gdi_handle` sign-extends, as Windows 11 (26300) was measured to
+for DCs and bitmaps, and a USER slot's count wraps at 0x8000, so `==` on a handle WoW64 passed is right. The
+helper stays for a program that zero-extends a handle itself, which Windows also accepts.
 
 ### A 32-bit guest goes silent right after `MapViewOfFile` of a DATA section
 Symptom: under FEX on arm64 the guest's last serial line is wow64's `NtMapViewOfSection => 00000000
@@ -11235,6 +11266,22 @@ The wizard still waits for an answer, by design: an unattended run must cancel i
 or set the `SuppressNewHWUI` policy. **Lesson.** A process a service starts for the user must name
 the user's desktop. When a wait has no visible owner, take a screenshot first, then ask which window
 station the process is on.
+
+### CreateThread fails now and then with ERROR_INVALID_PARAMETER, and a service never answers
+
+**Symptom.** Setup stops for good at one `Installing:` line, in a rare boot. The serial has
+`[EXIT-THR] image=svchost.exe exit_status=0xc000004b` for a thread that never ran. rundll32 waits
+for an RPC answer from umpnpmgr, whose pipe exists but whose listener thread does not.
+**Cause.** PspCreateThread puts a thread on the process's list and in the ID table before
+ObInsertObject. The first handle opened on an object takes its create information, and
+ObInsertObject then fails with 0xC000000D. ntdll opens every thread of the process
+(`LdrpHandleDynamicTls`, NtGetNextThread) when a DLL with thread-local storage loads, so a service
+that starts threads and loads DLLs at once can hit it. **Fix.** ObOpenObjectByPointer refuses a
+thread or process that is not inserted yet, and the NtGetNext* walks pass over it. Tokens must stay
+openable: SeCopyClientToken's copy is opened without ever being inserted.
+**Lesson.** A loop that opens threads as fast as it can never hit the window in thousands of tries.
+Sleeping inside it, for one process, and printing who comes by hung setup the first time that
+process's listener was the thread held. For a race you can already name, widen it.
 
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
@@ -11860,6 +11907,13 @@ pointed at `ObfReferenceObject` on garbage.
   glob import silently, no warning); **a selftest that bypasses the production path proves
   nothing about it** (`SPECIALPOOL_SELFTEST` called `MmAllocateSpecialPool` directly and stayed
   green). Any pre-fix "special pool didn't catch it, so it isn't an overrun" is void; re-run it.
+- **A clean armed run only clears what special pool took; read the `special-pool` stage.** `smoke`
+  and `farm` name what went to ordinary pool, from the kernel's `special pool MISS: <reason>` lines
+  (printed at each reason's 1st, 2nd, 4th... miss, so the counts are floors). An allocation of a
+  page or more is never covered. `nonpaged share used up` means an eighth of memory was in use
+  that way (a sixteenth on a small machine): on amd64 with `*` that happens soon after the desktop
+  appears, so what follows is mostly unguarded. Arm the one tag you suspect, or give the VM more
+  memory: with `--vm-memory 3G` an amd64 desktop boot under `*` never ran out. A run that never armed fails as `SPECIALPOOL_NOT_ARMED`.
 
 ### Breakpoints and watchpoints require TCG
 **KVM fires neither gdb breakpoints nor hardware watchpoints** `[§9.1]`. Prepend `VIBEOS_NO_KVM=1` for
@@ -12124,6 +12178,22 @@ stopped partway through an identical line sequence). A broken guest does DIFFERE
 iterations, a new error, another stopping point. Two greps settle it; skipping them cost two wrong
 diagnoses in a row ("contention" with no control, then "master regressed it", which the thread count
 refuted at once).
+
+### A wait of many seconds in the last lines of a serial log, on a guest that never stalled
+
+**Symptom.** A guest-side timer prints a huge duration as the log ends: three CD commands of
+20.26, 20.34 and 20.41 s in a payload boot, eleven rising by about 45 ms in a net boot. The boot
+takes no longer than its neighbours, and QEMU's own trace shows no gap.
+
+**Cause.** The pytest harness runs `loadvm ready` before every test (`restore_vm` in
+`tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
+guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
+flight at the `savevm` finishes again after each restore, and seems to have lasted since the
+snapshot. A payload boot has one real test and three skipped, hence three lines.
+
+**How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
+a restore. The same start time printed twice, or any line repeated with the same stack address, is
+one too. Evidence: `20261223-033516-n4FhC2-smoke-i386/payload8`.
 
 ### After a `loadvm`, processes run another image's code while RAM is right
 

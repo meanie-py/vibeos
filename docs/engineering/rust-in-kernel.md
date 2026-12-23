@@ -674,7 +674,7 @@ typedef struct _PCI_COMMON_CONFIG {
 
 For a driver built as its own `.sys` (vs a `.c`-in-DLL swap), the lightweight mechanism — proven on `sysfb.sys` (then `arm64vid.sys`), template `sdk/lib/rust/arm64input-rust/` — is a **staticlib crate + a placeholder C stub**, independent of `add_cargo_module`:
 
-- New crate `<drv>-rust/`, `crate-type = ["staticlib"]`. Dep `ntkrnl-sys` (or `win32k-sys` for a GDI display driver — and *only* win32k-sys; a second direct ntkrnl-sys path builds it twice → E0432). Own `#[panic_handler]` + `rust_eh_personality` stub. Add to workspace `members`; no `extern crate` in the umbrella needed.
+- New crate `<drv>-rust/`, `crate-type = ["staticlib"]`. Dep `ntkrnl-sys` (or `win32k-sys` for a GDI display driver — and *only* win32k-sys; a second direct ntkrnl-sys path builds it twice → E0432). Own `#[panic_handler]`, forwarding to `panic_common`, which brings `rust_eh_personality` (never define one: `scan_own_eh_personality`). Add to workspace `members`; no `extern crate` in the umbrella needed.
 - Cohab CMake mirrors `arm64input/CMakeLists.txt`: cargo-build custom command → copy `.a`; `add_library(<drv> MODULE rust_cohab_stub.c)`; comment `.c` sources `# replaced by Rust`; `target_link_libraries`. `rust_cohab_stub.c` is a one-liner `typedef int <drv>_cohab_placeholder;` (a MODULE needs ≥1 source). Keep the `.c` on disk.
 - **Per-arch `RUST_TARGET`** — select per-arch like `hal/halx86/CMakeLists.txt` (i386 `+ -C target-feature=-sse,-sse2`); don't arch-gate the crate.
 

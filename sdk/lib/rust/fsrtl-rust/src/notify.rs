@@ -317,7 +317,7 @@ unsafe fn FsRtlNotifyCompleteIrp(
         // caller's memory, and a fault there just leaves it unfilled.
         let src = (*notify_change).AllocatedBuffer as *const u8;
         let _ = ntkrnl_sys::seh::try_except_all(|| {
-            core::ptr::copy_nonoverlapping(src, buffer as *mut u8, data_length as usize)
+            ntkrnl_sys::rtl::RtlCopyMemory(buffer.cast(), src.cast(), data_length as usize)
         });
     } else {
         (*irp).Flags |= IRP_BUFFERED_IO | IRP_DEALLOCATE_BUFFER | IRP_SYNCHRONOUS_PAGING_IO;

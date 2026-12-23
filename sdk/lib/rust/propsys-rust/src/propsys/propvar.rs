@@ -128,7 +128,7 @@ unsafe extern "C" fn PROPVAR_ConvertNumber(
                 (::core::ptr::addr_of_mut!(end)).cast(),
                 0,
             ) as LONGLONG;
-            #[cfg(any())]
+            #[cfg(any())] // C: #else of #ifdef __REACTOS__
             let conv: LONGLONG = strtoll(
                 (*pv).pszVal as *const ::core::ffi::c_char,
                 ::core::ptr::addr_of_mut!(end),

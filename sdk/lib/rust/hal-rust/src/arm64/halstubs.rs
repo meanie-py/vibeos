@@ -172,11 +172,6 @@ fn software_interrupt_bit(request: ddk::KIRQL) -> u32 {
     1u32 << (request as u32)
 }
 
-#[inline]
-unsafe fn zero_physical_address() -> ddk::PHYSICAL_ADDRESS {
-    ddk::PHYSICAL_ADDRESS { QuadPart: 0 }
-}
-
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalInitSystem(
     BootPhase: ddk::ULONG,
@@ -241,18 +236,8 @@ pub unsafe extern "system" fn HalAdjustResourceList(
     STATUS_SUCCESS
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalAllocateAdapterChannel(
-    AdapterObject: ddk::PADAPTER_OBJECT,
-    Wcb: ddk::PWAIT_CONTEXT_BLOCK,
-    NumberOfMapRegisters: ddk::ULONG,
-    ExecutionRoutine: ddk::PDRIVER_CONTROL,
-) -> ddk::NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
-}
-
-// HalAllocateCommonBuffer / HalFreeCommonBuffer / HalFlushCommonBuffer /
-// HalGetAdapter live in dma.rs now (real coherent-DMA implementations).
+// The DMA exports (HalGetAdapter, HalAllocateAdapterChannel, HalAllocateCommonBuffer,
+// IoMapTransfer and the rest) live in dma.rs.
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalAllocateCrashDumpRegisters(
@@ -829,11 +814,6 @@ pub unsafe extern "system" fn HalSetEnvironmentVariable(
     ESUCCESS
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalSetProfileInterval(Interval: ddk::ULONG_PTR) -> ddk::ULONG_PTR {
-    Interval
-}
-
 /// Days since 1970-01-01 of a civil date (Howard Hinnant's days_from_civil, the
 /// inverse of HalQueryRealTimeClock's conversion).
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -895,12 +875,6 @@ pub unsafe extern "system" fn HalStartNextProcessor(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalStartProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn HalStopProfileInterrupt(ProfileSource: ddk::KPROFILE_SOURCE) {}
-
-#[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalSystemVectorDispatchEntry(
     Vector: ddk::ULONG,
     FlatDispatch: *mut *mut ddk::PKINTERRUPT_ROUTINE,
@@ -936,41 +910,6 @@ pub unsafe extern "system" fn HalTranslateBusAddress(
     }
 
     TRUE
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn IoFlushAdapterBuffers(
-    AdapterObject: ddk::PADAPTER_OBJECT,
-    Mdl: ddk::PMDL,
-    MapRegisterBase: ddk::PVOID,
-    CurrentVa: ddk::PVOID,
-    Length: ddk::ULONG,
-    WriteToDevice: ddk::BOOLEAN,
-) -> ddk::BOOLEAN {
-    TRUE
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn IoFreeAdapterChannel(AdapterObject: ddk::PADAPTER_OBJECT) {}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn IoFreeMapRegisters(
-    AdapterObject: ddk::PADAPTER_OBJECT,
-    MapRegisterBase: ddk::PVOID,
-    NumberOfMapRegisters: ddk::ULONG,
-) {
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "system" fn IoMapTransfer(
-    AdapterObject: ddk::PADAPTER_OBJECT,
-    Mdl: ddk::PMDL,
-    MapRegisterBase: ddk::PVOID,
-    CurrentVa: ddk::PVOID,
-    Length: ddk::PULONG,
-    WriteToDevice: ddk::BOOLEAN,
-) -> ddk::PHYSICAL_ADDRESS {
-    unsafe { zero_physical_address() }
 }
 
 #[unsafe(no_mangle)]

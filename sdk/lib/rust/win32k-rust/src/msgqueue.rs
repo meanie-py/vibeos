@@ -1419,6 +1419,8 @@ unsafe fn co_MsqDispatchOneSentMessage_impl(pti: PTHREADINFO) -> BOOLEAN {
 
     if (!(*Message).ptiSender.is_null() && pti != (*Message).ptiSender)
         || (!(*Message).ptiCallBackSender.is_null() && pti != (*Message).ptiCallBackSender)
+        // No sender at all: a notification from a thread that has exited.
+        || ((*Message).ptiSender.is_null() && (*Message).ptiCallBackSender.is_null())
     {
         (*(*pti).pcti).CTI_flags |= CTI_INSENDMESSAGE;
     }
@@ -1476,18 +1478,17 @@ unsafe fn co_MsqDispatchOneSentMessage_impl(pti: PTHREADINFO) -> BOOLEAN {
             );
         }
 
-        if (*Message).CompletionCallback.is_some() {
-            if !(*Message).ptiCallBackSender.is_null() {
-                (*Message).lResult = Result;
-                (*Message).QS_Flags |= QS_SMRESULT;
+        // A callback whose sender has exited (MsqDetachCallbackSender) ends here like a notification.
+        if (*Message).CompletionCallback.is_some() && !(*Message).ptiCallBackSender.is_null() {
+            (*Message).lResult = Result;
+            (*Message).QS_Flags |= QS_SMRESULT;
 
-                RemoveEntryList(core::ptr::addr_of_mut!((*Message).ListEntry));
-                InsertTailList(
-                    core::ptr::addr_of_mut!((*(*Message).ptiCallBackSender).SentMessagesListHead),
-                    core::ptr::addr_of_mut!((*Message).ListEntry),
-                );
-                MsqWakeQueue((*Message).ptiCallBackSender, QS_SENDMESSAGE, 1);
-            }
+            RemoveEntryList(core::ptr::addr_of_mut!((*Message).ListEntry));
+            InsertTailList(
+                core::ptr::addr_of_mut!((*(*Message).ptiCallBackSender).SentMessagesListHead),
+                core::ptr::addr_of_mut!((*Message).ListEntry),
+            );
+            MsqWakeQueue((*Message).ptiCallBackSender, QS_SENDMESSAGE, 1);
             Ret = 1;
             break 'exit;
         }
@@ -3080,9 +3081,11 @@ unsafe fn MsqInitializeMessageQueue_impl(
 // memory (user32:msg's SetParent thread: BUGCHECK 0x1E at
 // co_MsqDispatchOneSentMessage's InsertTailList, or in KeSetEvent from the
 // inlined MsqWakeQueue). Called from the thread-exit callout while the
-// THREADINFO is still whole, this drops the callback from every message that
-// names it, so the receiver treats it as a notify message and frees it (every
-// callback message is created with SMF_RECEIVERFREE).
+// THREADINFO is still whole, this takes the sender off every message that names
+// it, so the receiver frees the message after running the window procedure (every
+// callback message is created with SMF_RECEIVERFREE). CompletionCallback stays,
+// because InSendMessageEx tells the window procedure from it that this is a
+// callback message.
 pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
     unsafe fn detach(ListHead: PLIST_ENTRY, pti: PTHREADINFO) {
         let mut Entry = (*ListHead).Flink;
@@ -3092,7 +3095,6 @@ pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
                 as PUSER_SENT_MESSAGE;
             if (*Message).ptiCallBackSender == pti {
                 (*Message).ptiCallBackSender = core::ptr::null_mut();
-                (*Message).CompletionCallback = None;
             }
             Entry = (*Entry).Flink;
         }
@@ -3110,6 +3112,24 @@ pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
             ptiOther = (*ptiOther).ptiSibling;
         }
         ppi = (*ppi).ppiNext;
+    }
+}
+
+/// Queues the notification `Msg` to `pWnd` from the current thread while that thread exits,
+/// when the ordinary senders no longer send. The message does not name its sender, whose
+/// THREADINFO is gone by the time it is received.
+pub(crate) unsafe fn MsqNotifyFromExitingThread(pWnd: PWND, Msg: UINT) {
+    let pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    let ptiReceiver = head_pti(pWnd);
+    if (*pWnd).state & WNDS_DESTROYED != 0
+        || ptiReceiver == pti
+        || (*ptiReceiver).TIF_flags & TIF_INCLEANUP != 0
+    {
+        return;
+    }
+    let hwnd = *(pWnd as *const HWND); // head.h
+    if co_MsqSendMessageAsync_impl(ptiReceiver, hwnd, Msg, 0, 0, None, 0, 0, MSQ_NORMAL as INT) != 0 {
+        MsqDetachCallbackSender(pti);
     }
 }
 

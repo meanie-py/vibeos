@@ -105,9 +105,9 @@ pub unsafe extern "C" fn irpcss_server_register(
         InterlockedIncrement(&raw mut next_cookie) as ::core::ffi::c_uint;
     *cookie = (*entry).cookie;
 
-    EnterCriticalSection(&raw mut registered_classes_cs);
-    list_add_tail(&raw mut registered_classes, &raw mut (*entry).entry);
-    LeaveCriticalSection(&raw mut registered_classes_cs);
+    seh_lock::with_critsec(&raw mut registered_classes_cs, || {
+        list_add_tail(&raw mut registered_classes, &raw mut (*entry).entry);
+    });
 
     return S_OK;
 }
@@ -121,22 +121,22 @@ unsafe extern "C" fn scm_revoke_class(_class: *mut registered_class) {
 pub unsafe extern "C" fn irpcss_server_revoke(h: handle_t, cookie: u32) -> HRESULT {
     let mut cur: *mut registered_class = core::ptr::null_mut();
 
-    EnterCriticalSection(&raw mut registered_classes_cs);
+    seh_lock::with_critsec(&raw mut registered_classes_cs, || {
 
-    cur = ((registered_classes.next as *mut u8)
-        .sub(core::mem::offset_of!(registered_class, entry)))
-        as *mut registered_class;
-    while &raw mut (*cur).entry != &raw mut registered_classes {
-        if (*cur).cookie == cookie {
-            scm_revoke_class(cur);
-            break;
-        }
-        cur = (((*cur).entry.next as *mut u8)
+        cur = ((registered_classes.next as *mut u8)
             .sub(core::mem::offset_of!(registered_class, entry)))
             as *mut registered_class;
-    }
+        while &raw mut (*cur).entry != &raw mut registered_classes {
+            if (*cur).cookie == cookie {
+                scm_revoke_class(cur);
+                break;
+            }
+            cur = (((*cur).entry.next as *mut u8)
+                .sub(core::mem::offset_of!(registered_class, entry)))
+                as *mut registered_class;
+        }
 
-    LeaveCriticalSection(&raw mut registered_classes_cs);
+    });
 
     return S_OK;
 }
@@ -148,40 +148,40 @@ pub unsafe extern "C" fn irpcss_get_class_object(
 ) -> HRESULT {
     let mut cur: *mut registered_class = ::core::ptr::null_mut::<registered_class>();
     *object = ::core::ptr::null_mut::<MInterfacePointer>();
-    EnterCriticalSection(&raw mut registered_classes_cs);
-    cur = (registered_classes.next as *mut ::core::ffi::c_char).offset(
-        -(core::mem::offset_of!(registered_class, entry) as ::core::ffi::c_ulonglong
-            as isize),
-    ) as *mut registered_class;
-    while &raw mut (*cur).entry != &raw mut registered_classes {
-        if memcmp(
-            clsid as *const ::core::ffi::c_void,
-            &raw mut (*cur).clsid as *const ::core::ffi::c_void,
-            ::core::mem::size_of::<GUID>() as size_t,
-        ) == 0
-        {
-            *object = MIDL_user_allocate((FIELD_OFFSET!(MInterfacePointer, abData[(*(*cur).object).ulCntData as usize]) as usize) as ::core::ffi::c_ulonglong as LONG
-                as SIZE_T) as PMInterfacePointer;
-            if !(*object).is_null() {
-                (**object).ulCntData = (*(*cur).object).ulCntData;
-                memcpy(
-                    &raw mut (**object).abData as *mut BYTE as *mut ::core::ffi::c_void,
-                    &raw mut (*(*cur).object).abData as *mut BYTE as *const ::core::ffi::c_void,
-                    (*(*cur).object).ulCntData as size_t,
-                );
+    seh_lock::with_critsec(&raw mut registered_classes_cs, || {
+        cur = (registered_classes.next as *mut ::core::ffi::c_char).offset(
+            -(core::mem::offset_of!(registered_class, entry) as ::core::ffi::c_ulonglong
+                as isize),
+        ) as *mut registered_class;
+        while &raw mut (*cur).entry != &raw mut registered_classes {
+            if memcmp(
+                clsid as *const ::core::ffi::c_void,
+                &raw mut (*cur).clsid as *const ::core::ffi::c_void,
+                ::core::mem::size_of::<GUID>() as size_t,
+            ) == 0
+            {
+                *object = MIDL_user_allocate((FIELD_OFFSET!(MInterfacePointer, abData[(*(*cur).object).ulCntData as usize]) as usize) as ::core::ffi::c_ulonglong as LONG
+                    as SIZE_T) as PMInterfacePointer;
+                if !(*object).is_null() {
+                    (**object).ulCntData = (*(*cur).object).ulCntData;
+                    memcpy(
+                        &raw mut (**object).abData as *mut BYTE as *mut ::core::ffi::c_void,
+                        &raw mut (*(*cur).object).abData as *mut BYTE as *const ::core::ffi::c_void,
+                        (*(*cur).object).ulCntData as size_t,
+                    );
+                }
+                if (*cur).single_use() != 0 {
+                    scm_revoke_class(cur);
+                }
+                break;
+            } else {
+                cur = ((*cur).entry.next as *mut ::core::ffi::c_char).offset(
+                    -(core::mem::offset_of!(registered_class, entry)
+                        as ::core::ffi::c_ulonglong as isize),
+                ) as *mut registered_class;
             }
-            if (*cur).single_use() != 0 {
-                scm_revoke_class(cur);
-            }
-            break;
-        } else {
-            cur = ((*cur).entry.next as *mut ::core::ffi::c_char).offset(
-                -(core::mem::offset_of!(registered_class, entry)
-                    as ::core::ffi::c_ulonglong as isize),
-            ) as *mut registered_class;
         }
-    }
-    LeaveCriticalSection(&raw mut registered_classes_cs);
+    });
     return if !(*object).is_null() {
         S_OK
     } else {

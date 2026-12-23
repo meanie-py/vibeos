@@ -31,8 +31,11 @@ freeldr = ["cnt-ctype/no-iswctype", "cnt-rust/small-env"]
 ci = ["dep:ci-thunks", "ci-thunks/kernel"]
 # i386 ntdll: `pow` in Rust with Windows' contract, not the x87 asm (cnt-rust `win32-pow`).
 win32-pow = ["cnt-rust/win32-pow"]
+# ntdll: errno, as Windows' ntdll has it.
+ntdll-errno = ["cnt-rust/ntdll-errno"]
 
 [dependencies]
+eh-personality = { path = "../eh-personality" }
 # default-features=false drops cnt-rust's default `float`; `cabi`
 # alone no longer implies float (decoupled so i386 no-SSE compiles).
 cnt-rust = { path = "../cnt-rust", default-features = false, features = ["cabi"] }

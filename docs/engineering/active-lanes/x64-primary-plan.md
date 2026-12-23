@@ -1054,9 +1054,10 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   daily: 667 s on gate `20261220-202537-uqiE7S`, graded by
   `tools/payloads/wow64winetest/ratchet-amd64.txt` (7 of 21 subtests pass). The gate builds
   user32_winetest in the i386 TEST TREE (`build --test-tree`, build-i386-tests), never in
-  build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
-  WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
-  the payload's build.sh; the 14 failing subtests.
+  build-i386, and wow64cpu stages it from there. user32 msg, sysparams and win were
+  skipped as hangs after gate `20261220-195317-kk5Kc4`; they only take longer than the sweep's
+  120 s (150, 95 and 83 s), and have a boot of their own, `wow64-wine-slow:amd64` (payload
+  `wow64winetest-slow`), daily, in a gate that does not also run this one. Owed: the failing subtests.
 - **P2's tail done (2026-12-21, branch `wow64-p2-tail`):** msxml3 and the 21 `portwinetest`
   suites joined user32 in `wow64-wine:amd64`, as i386 exes in the test tree rather than as
   `build_arch: i386` pair variants: one list, `tools/payloads/wow64winetest/suites.txt`, read
@@ -1081,6 +1082,34 @@ tree built no rostests. So, in order:
   into SysWOW64 and is graded under WoW64 against a committed ratchet. msxml3 and the
   `portwinetest` set follow as `build_arch: i386` pair variants (`winetest-pairs.toml` has
   none yet).
+  - **P2 status, 2026-12-22: SysWOW64 carries the whole 32-bit user mode.** It was the import
+    closure of a few roots, so a DLL that a 32-bit app imports or loads by name was often missing
+    (inetmib1, oledlg, shcore...). `payload_closure::system32_twins` now twins every Win32 module
+    amd64 ships in system32, less `tools/fex/wow64-no-twin.txt` (a name and a reason per line).
+    In 23 suites (`20261222-073133-ZhlLvS`, against `20261222-043019-aHFua3`), inetmib1 `main` and
+    oledlg `main` now pass; shcore ran 0 tests before and now runs 226 with 4 failures, as it
+    does natively. Paired with the native run `20261222-070605-1c8CLE`
+    (payload `winetest64`), msrle32 `msrle` was the only subtest that failed only under WoW64 (fixed since, below).
+    Cost: amd64 livecd.iso 626.0 to 696.3 MB, syswow64 659 to 835 files; time to the desktop
+    marker is unchanged (18.9-19.9 s before, 18.2-20.1 s after, three boots each).
+  - **msrle32 was a registry-view bug, not a missing registration; fixed 2026-12-22 (fex,
+    `4170d3cf5c9`).** Once a 32-bit program had created a key under
+    `Wow6432Node\Microsoft\Windows NT\CurrentVersion`, winmm's CurrentVersion handle was the
+    32-bit key and its relative open of `drivers32` missed: the fallback to the 64-bit view covered
+    only opens that cross SOFTWARE (trace `20261222-060812-T9USk5`). Relative opens now fall back
+    too, and the subtest passes (`20261222-071940-eMqTEv`).
+  - **win32u.dll has no twin yet.** ntdll's `LdrpEnterGuestLayer` finds the 64-bit layer's imports
+    through the 32-bit program's own directory first, so an i386 win32u.dll in syswow64 is bound
+    into wow64.dll and every 32-bit program dies at start (0xC0000139). The post-build rule
+    `wow64_layer_binding` fails the build on any such name. **Owner:** research. **Next:** load the
+    layer and its imports from System32 only (on hold), then remove the rule and the
+    no-twin line together.
+  - **COM classes need no 32-bit copy for what we ship (2026-12-22).** payload `comclasses32` asks a
+    32-bit process for every registered class: 520 classes, 473 servers loaded, 364 class objects,
+    the same line for line on native i386 and under WoW64. wmiutils `path` ran 0 tests because
+    `syswow64\wbem` was missing, not for want of a `WOW6432Node\CLSID`. Third-party 32-bit servers
+    are the roadmap's "A 32-bit installer can break the 64-bit version of a COM class".
+    The FEX ramdisk on arm64 has no twins.
 - **P3.** Both lanes run green in the gate for a stretch alongside `smoke:i386`. I propose
   one weekend sprint of landings. Until then `smoke:i386` stays as the fallback.
 
@@ -1127,6 +1156,20 @@ tree built no rostests. So, in order:
    arms; the kernel-only `-sse,-sse2` sites (the 84 above); check-tooling's 4 i686
    escape-hatch rows (`tooling.rs:299-314`); and the lint-baseline lines for the deleted files.
    Kept: `hal/halx86` (shared with amd64, only its i386 arms go).
+
+   **Approved by the user, 2026-12-21 (via control-plane), with conditions; not met yet.** The
+   approval covers the 27 hand-translated `.rs` files only the i386 kernel uses, their generated
+   bindings and the matching `cfg(x86)` arms. All of these come first:
+   - `appstorm32` and `wow64-wine` green in the gate for a stretch, counted in days. appstorm32
+     day 1: 2026-12-22, gate `20261222-061212-YrJglp`. wow64-wine: no day yet.
+   - Steps 4 and 5 landed, and the open sweeper stall (roadmap, "LiveCD setup never finishes")
+     explained or fixed, not merely failing to recur.
+   - Nothing that user-mode i386 or SysWOW64 needs is in the cut: re-derive the list on current
+     master, prove each file has no other user, and send it to control-plane. If it is not the
+     27, say how; anything extra goes back to the user.
+
+   Paid `.responses` banks are not covered: park them. The cut is its own merge request and
+   gate, with all three builds.
 7. **(D2) Drop `-sse,-sse2` from i386 user mode**, at the 13 shared sites, and move
    spec-stubs-core to the stable builtin triple. That retires `.rust-nightly` and makes
    `scan_nightly_surface`'s exemption comment moot. Then replace `i386_abi`'s

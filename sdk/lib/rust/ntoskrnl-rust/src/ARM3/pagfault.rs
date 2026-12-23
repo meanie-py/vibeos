@@ -1791,7 +1791,7 @@ pub unsafe extern "system" fn MmArmAccessFault(
     }
 
     if Address >= MmSystemRangeStart {
-        if Mode == 1 {
+        if Mode == ntkrnl_sys::constants::UserMode {
             return STATUS_ACCESS_VIOLATION;
         }
 
@@ -2497,11 +2497,15 @@ pub unsafe extern "system" fn MmArmAccessFault(
             return Status;
         }
 
-        let _is_user_addr = Address <= MM_HIGHEST_USER_ADDRESS as PVOID
-            || MiIsUserPte(Address as PMMPTE as *mut c_void) != 0;
+        // A page table for a user address counts too, but only with three or more paging levels
+        // (the C's _MI_PAGING_LEVELS >= 3). i386 counts per 4 MB of user space in an array of 768;
+        // a page table's address would index one past its end, and nothing takes that count back.
+        let is_user_addr = Address <= MM_HIGHEST_USER_ADDRESS as PVOID;
         #[cfg(target_pointer_width = "64")]
-        let _is_user_addr = _is_user_addr || MiIsUserPde(Address as PMMPDE as *mut c_void) != 0;
-        if _is_user_addr {
+        let is_user_addr = is_user_addr
+            || MiIsUserPte(Address as PMMPTE as *mut c_void) != 0
+            || MiIsUserPde(Address as PMMPDE as *mut c_void) != 0;
+        if is_user_addr {
             MiIncrementPageTableReferences(Address);
         }
 

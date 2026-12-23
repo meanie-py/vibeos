@@ -52,87 +52,87 @@ unsafe extern "C" fn ProcessDeviceClassChangeEvent(
     PnpEvent: PPLUGPLAY_EVENT_BLOCK,
 ) {
     let mut RpcStatus: RPC_STATUS = 0;
-    let mut Current: PLIST_ENTRY;
-    let mut pNotifyData: PNOTIFY_ENTRY;
-    let mut pEventData: PDEV_BROADCAST_DEVICEINTERFACE_W;
-    let mut dwSize: DWORD;
-    let mut dwEventType: DWORD;
+    let mut Current: PLIST_ENTRY = core::ptr::null_mut();
+    let mut pNotifyData: PNOTIFY_ENTRY = core::ptr::null_mut();
+    let mut pEventData: PDEV_BROADCAST_DEVICEINTERFACE_W = core::ptr::null_mut();
+    let mut dwSize: DWORD = 0;
+    let mut dwEventType: DWORD = 0;
 
     // DPRINT removed
     // DPRINT removed
     // DPRINT removed
 
-    RtlAcquireResourceShared(&mut NotificationListLock, (TRUE) as u8);
+    seh_lock::with_resource_shared(&mut NotificationListLock, || {
 
-    Current = NotificationListHead.Flink;
-    while Current != &mut NotificationListHead {
-        pNotifyData = ((Current as *const u8).offset(-(core::mem::offset_of!(NOTIFY_ENTRY, ListEntry) as isize))) as PNOTIFY_ENTRY;
-        if ((*pNotifyData).dwType == CLASS_NOTIFICATION) &&
-            (((*pNotifyData).ulFlags & (DEVICE_NOTIFY_ALL_INTERFACE_CLASSES) as u32) != 0 ||
-             UuidEqual(
-                 core::ptr::addr_of_mut!((*PnpEvent).__bindgen_anon_1.DeviceClass.ClassGuid),
-                 core::ptr::addr_of_mut!((*pNotifyData).ClassGuid),
-                 &mut RpcStatus,
-             ) != 0)
-        {
-            if UuidEqual(
-                core::ptr::addr_of_mut!((*PnpEvent).EventGuid),
-                &GUID_DEVICE_INTERFACE_ARRIVAL as *const GUID as *mut UUID,
-                &mut RpcStatus,
-            ) != 0
+        Current = NotificationListHead.Flink;
+        while Current != &mut NotificationListHead {
+            pNotifyData = ((Current as *const u8).offset(-(core::mem::offset_of!(NOTIFY_ENTRY, ListEntry) as isize))) as PNOTIFY_ENTRY;
+            if ((*pNotifyData).dwType == CLASS_NOTIFICATION) &&
+                (((*pNotifyData).ulFlags & (DEVICE_NOTIFY_ALL_INTERFACE_CLASSES) as u32) != 0 ||
+                 UuidEqual(
+                     core::ptr::addr_of_mut!((*PnpEvent).__bindgen_anon_1.DeviceClass.ClassGuid),
+                     core::ptr::addr_of_mut!((*pNotifyData).ClassGuid),
+                     &mut RpcStatus,
+                 ) != 0)
             {
-                // DPRINT removed
-                dwEventType = (DBT_DEVICEARRIVAL) as u32;
-            } else if UuidEqual(
-                core::ptr::addr_of_mut!((*PnpEvent).EventGuid),
-                &GUID_DEVICE_INTERFACE_REMOVAL as *const GUID as *mut UUID,
-                &mut RpcStatus,
-            ) != 0
-            {
-                // DPRINT removed
-                dwEventType = (DBT_DEVICEREMOVECOMPLETE) as u32;
-            } else {
-                dwEventType = 0;
+                if UuidEqual(
+                    core::ptr::addr_of_mut!((*PnpEvent).EventGuid),
+                    &GUID_DEVICE_INTERFACE_ARRIVAL as *const GUID as *mut UUID,
+                    &mut RpcStatus,
+                ) != 0
+                {
+                    // DPRINT removed
+                    dwEventType = (DBT_DEVICEARRIVAL) as u32;
+                } else if UuidEqual(
+                    core::ptr::addr_of_mut!((*PnpEvent).EventGuid),
+                    &GUID_DEVICE_INTERFACE_REMOVAL as *const GUID as *mut UUID,
+                    &mut RpcStatus,
+                ) != 0
+                {
+                    // DPRINT removed
+                    dwEventType = (DBT_DEVICEREMOVECOMPLETE) as u32;
+                } else {
+                    dwEventType = 0;
+                }
+
+                dwSize = core::mem::size_of::<DEV_BROADCAST_DEVICEINTERFACE_W>() as DWORD + (wcslen((*PnpEvent).__bindgen_anon_1.DeviceClass.SymbolicLinkName.as_ptr()) * (core::mem::size_of::<WCHAR>() as DWORD) as usize) as u32;
+                pEventData = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwSize as SIZE_T) as PDEV_BROADCAST_DEVICEINTERFACE_W;
+                if !pEventData.is_null() {
+                    (*pEventData).dbcc_size = dwSize;
+                    (*pEventData).dbcc_devicetype = (DBT_DEVTYP_DEVICEINTERFACE) as u32;
+                    CopyMemory!(
+                        core::ptr::addr_of_mut!((*pEventData).dbcc_classguid) as LPVOID,
+                        core::ptr::addr_of_mut!((*PnpEvent).__bindgen_anon_1.DeviceClass.ClassGuid) as LPVOID,
+                        core::mem::size_of::<GUID>(),
+                    );
+                    wcscpy((*pEventData).dbcc_name.as_mut_ptr(), (*PnpEvent).__bindgen_anon_1.DeviceClass.SymbolicLinkName.as_ptr());
+                }
+
+                if ((*pNotifyData).ulFlags & (DEVICE_NOTIFY_SERVICE_HANDLE) as u32) == (DEVICE_NOTIFY_WINDOW_HANDLE) as u32 {
+                    SendMessageW(
+                        ((*pNotifyData).hRecipient as HANDLE).cast(),
+                        (WM_DEVICECHANGE) as u32,
+                        dwEventType as WPARAM,
+                        pEventData as LPARAM,
+                    );
+                } else if ((*pNotifyData).ulFlags & (DEVICE_NOTIFY_SERVICE_HANDLE) as u32) == (DEVICE_NOTIFY_SERVICE_HANDLE) as u32 {
+                    I_ScSendPnPMessage(
+                        (*pNotifyData).hRecipient as SERVICE_STATUS_HANDLE,
+                        (SERVICE_CONTROL_DEVICEEVENT) as u32,
+                        dwEventType,
+                        pEventData as LPVOID,
+                    );
+                }
+
+                if !pEventData.is_null() {
+                    HeapFree(GetProcessHeap(), 0, pEventData as LPVOID);
+                }
             }
 
-            dwSize = core::mem::size_of::<DEV_BROADCAST_DEVICEINTERFACE_W>() as DWORD + (wcslen((*PnpEvent).__bindgen_anon_1.DeviceClass.SymbolicLinkName.as_ptr()) * (core::mem::size_of::<WCHAR>() as DWORD) as usize) as u32;
-            pEventData = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwSize as SIZE_T) as PDEV_BROADCAST_DEVICEINTERFACE_W;
-            if !pEventData.is_null() {
-                (*pEventData).dbcc_size = dwSize;
-                (*pEventData).dbcc_devicetype = (DBT_DEVTYP_DEVICEINTERFACE) as u32;
-                CopyMemory!(
-                    core::ptr::addr_of_mut!((*pEventData).dbcc_classguid) as LPVOID,
-                    core::ptr::addr_of_mut!((*PnpEvent).__bindgen_anon_1.DeviceClass.ClassGuid) as LPVOID,
-                    core::mem::size_of::<GUID>(),
-                );
-                wcscpy((*pEventData).dbcc_name.as_mut_ptr(), (*PnpEvent).__bindgen_anon_1.DeviceClass.SymbolicLinkName.as_ptr());
-            }
-
-            if ((*pNotifyData).ulFlags & (DEVICE_NOTIFY_SERVICE_HANDLE) as u32) == (DEVICE_NOTIFY_WINDOW_HANDLE) as u32 {
-                SendMessageW(
-                    ((*pNotifyData).hRecipient as HANDLE).cast(),
-                    (WM_DEVICECHANGE) as u32,
-                    dwEventType as WPARAM,
-                    pEventData as LPARAM,
-                );
-            } else if ((*pNotifyData).ulFlags & (DEVICE_NOTIFY_SERVICE_HANDLE) as u32) == (DEVICE_NOTIFY_SERVICE_HANDLE) as u32 {
-                I_ScSendPnPMessage(
-                    (*pNotifyData).hRecipient as SERVICE_STATUS_HANDLE,
-                    (SERVICE_CONTROL_DEVICEEVENT) as u32,
-                    dwEventType,
-                    pEventData as LPVOID,
-                );
-            }
-
-            if !pEventData.is_null() {
-                HeapFree(GetProcessHeap(), 0, pEventData as LPVOID);
-            }
+            Current = (*Current).Flink;
         }
 
-        Current = (*Current).Flink;
-    }
-
-    RtlReleaseResource(&mut NotificationListLock);
+    });
 }
 unsafe extern "C" fn ProcessDeviceInstallEvent(
     PnpEvent: PPLUGPLAY_EVENT_BLOCK,

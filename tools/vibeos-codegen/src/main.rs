@@ -195,7 +195,7 @@ fn run(args: Args) -> Result<u8, String> {
     let root = args
         .root
         .clone()
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."));
+        .unwrap_or_else(vibeos_codegen::checkout);
     if args
         .name
         .as_deref()
@@ -439,6 +439,12 @@ mod global_root_tests {
 
 fn main() -> std::process::ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    // The key tools/codegen built this from, so it can refuse a stored copy filed under another.
+    if args == ["--source-key"] {
+        println!("{}", option_env!("VIBEOS_SOURCE_KEY").unwrap_or("none"));
+        return 0.into();
+    }
+    vibeos_build::artifact_executor::set_implementation_repo(&vibeos_codegen::checkout());
     // `-h`/`--list` are global flags, except after a command that owns its argparse: the
     // native ports of Python tools (`win10-surface -h`, `msvcrt-export-coverage --list`)
     // answer them themselves, as the Python did. Intercepting them anywhere in argv made

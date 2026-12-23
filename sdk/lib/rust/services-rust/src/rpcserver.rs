@@ -966,7 +966,7 @@ pub unsafe extern "system" fn RCloseServiceHandle(
 ) -> DWORD {
     let mut hManager: PMANAGER_HANDLE;
     let mut hService: PSERVICE_HANDLE;
-    let lpService: PSERVICE;
+    let mut lpService: PSERVICE = core::ptr::null_mut();
 
     if (*hSCObject).is_null() {
         return ERROR_INVALID_HANDLE;
@@ -986,19 +986,19 @@ pub unsafe extern "system" fn RCloseServiceHandle(
 
         return ERROR_SUCCESS;
     } else if !hService.is_null() {
-        ScmLockDatabaseExclusive();
+        with_database_exclusive(|| {
 
-        lpService = (*hService).ServiceEntry;
+            lpService = (*hService).ServiceEntry;
 
-        (*hService).Handle.Tag = INVALID_TAG;
+            (*hService).Handle.Tag = INVALID_TAG;
 
-        HeapFree(GetProcessHeap(), 0, hService as _);
-        hService = core::ptr::null_mut();
-        let _ = hService;
+            HeapFree(GetProcessHeap(), 0, hService as _);
+            hService = core::ptr::null_mut();
+            let _ = hService;
 
-        ScmDereferenceService(lpService as *mut c_void);
+            ScmDereferenceService(lpService as *mut c_void);
 
-        ScmUnlockDatabase();
+        });
 
         *hSCObject = core::ptr::null_mut();
 
@@ -1219,7 +1219,7 @@ pub unsafe extern "system" fn RControlService(
 pub unsafe extern "system" fn RDeleteService(hService: SC_RPC_HANDLE) -> DWORD {
     let hSvc: PSERVICE_HANDLE;
     let lpService: PSERVICE;
-    let dwError: DWORD;
+    let mut dwError: DWORD = 0;
 
     if ScmShutdown != 0 {
         return ERROR_SHUTDOWN_IN_PROGRESS;
@@ -1239,20 +1239,20 @@ pub unsafe extern "system" fn RDeleteService(hService: SC_RPC_HANDLE) -> DWORD {
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    'Done: {
-        if (*lpService).bDeleted != 0 {
-            dwError = ERROR_SERVICE_MARKED_FOR_DELETE;
-            break 'Done;
+        'Done: {
+            if (*lpService).bDeleted != 0 {
+                dwError = ERROR_SERVICE_MARKED_FOR_DELETE;
+                break 'Done;
+            }
+
+            (*lpService).bDeleted = TRUE as _;
+
+            dwError = ScmMarkServiceForDelete(lpService);
         }
 
-        (*lpService).bDeleted = TRUE as _;
-
-        dwError = ScmMarkServiceForDelete(lpService);
-    }
-
-    ScmUnlockDatabase();
+    });
 
     dwError
 }
@@ -1289,7 +1289,7 @@ pub unsafe extern "system" fn RQueryServiceObjectSecurity(
     let hSvc: PSERVICE_HANDLE;
     let lpService: PSERVICE;
     let mut DesiredAccess: ULONG = 0;
-    let Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
     let mut dwBytesNeeded: DWORD = 0;
     let dwError: DWORD;
 
@@ -1320,17 +1320,17 @@ pub unsafe extern "system" fn RQueryServiceObjectSecurity(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    Status = RtlQuerySecurityObject(
-        (*lpService).pSecurityDescriptor,
-        dwSecurityInformation,
-        lpSecurityDescriptor as PSECURITY_DESCRIPTOR,
-        cbBufSize,
-        &mut dwBytesNeeded,
-    );
+        Status = RtlQuerySecurityObject(
+            (*lpService).pSecurityDescriptor,
+            dwSecurityInformation,
+            lpSecurityDescriptor as PSECURITY_DESCRIPTOR,
+            cbBufSize,
+            &mut dwBytesNeeded,
+        );
 
-    ScmUnlockDatabase();
+    });
 
     if NT_SUCCESS(Status) {
         *pcbBytesNeeded = dwBytesNeeded;
@@ -1359,9 +1359,8 @@ pub unsafe extern "system" fn RSetServiceObjectSecurity(
     let mut DesiredAccess: ACCESS_MASK = 0;
     let hToken: HANDLE = core::ptr::null_mut();
     let mut hServiceKey: HKEY = core::ptr::null_mut();
-    let mut bDatabaseLocked: BOOL = 0;
     let Status: NTSTATUS;
-    let mut dwError: DWORD;
+    let mut dwError: DWORD = 0;
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
@@ -1433,29 +1432,22 @@ pub unsafe extern "system" fn RSetServiceObjectSecurity(
             break 'block;
         }
 
-        ScmLockDatabaseExclusive();
-        bDatabaseLocked = 1;
+        with_database_exclusive(|| {
+            dwError = ScmOpenServiceKey(
+                (*lpService).lpServiceName,
+                READ_CONTROL | KEY_CREATE_SUB_KEY | KEY_SET_VALUE,
+                &mut hServiceKey,
+            );
+            if dwError == ERROR_SUCCESS {
+                dwError = ScmWriteSecurityDescriptor(hServiceKey, (*lpService).pSecurityDescriptor);
 
-        dwError = ScmOpenServiceKey(
-            (*lpService).lpServiceName,
-            READ_CONTROL | KEY_CREATE_SUB_KEY | KEY_SET_VALUE,
-            &mut hServiceKey,
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'block;
-        }
+                RegFlushKey(hServiceKey);
+            }
 
-        dwError = ScmWriteSecurityDescriptor(hServiceKey, (*lpService).pSecurityDescriptor);
-
-        RegFlushKey(hServiceKey);
-    }
-
-    if !hServiceKey.is_null() {
-        RegCloseKey(hServiceKey);
-    }
-
-    if bDatabaseLocked == 1 {
-        ScmUnlockDatabase();
+            if !hServiceKey.is_null() {
+                RegCloseKey(hServiceKey);
+            }
+        });
     }
 
     if !hToken.is_null() {
@@ -1491,15 +1483,15 @@ pub unsafe extern "system" fn RQueryServiceStatus(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    RtlCopyMemory(
-        lpServiceStatus as *mut core::ffi::c_void,
-        core::ptr::addr_of!((*lpService).Status) as *const core::ffi::c_void,
-        core::mem::size_of::<SERVICE_STATUS>(),
-    );
+        RtlCopyMemory(
+            lpServiceStatus as *mut core::ffi::c_void,
+            core::ptr::addr_of!((*lpService).Status) as *const core::ffi::c_void,
+            core::mem::size_of::<SERVICE_STATUS>(),
+        );
 
-    ScmUnlockDatabase();
+    });
 
     ERROR_SUCCESS
 }
@@ -1530,52 +1522,52 @@ unsafe fn ScmStopThread_impl(pParam: *mut core::ffi::c_void) -> DWORD {
         );
     }
 
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    (*(*lpService).lpImage).dwImageRunCount -= 1;
+        (*(*lpService).lpImage).dwImageRunCount -= 1;
 
-    if (*(*lpService).lpImage).dwImageRunCount == 0 {
-        ScmRemoveServiceImage((*lpService).lpImage as *mut core::ffi::c_void);
-        (*lpService).lpImage = core::ptr::null_mut();
-    }
+        if (*(*lpService).lpImage).dwImageRunCount == 0 {
+            ScmRemoveServiceImage((*lpService).lpImage as *mut core::ffi::c_void);
+            (*lpService).lpImage = core::ptr::null_mut();
+        }
 
-    if (*lpService).Status.dwWin32ExitCode != ERROR_SUCCESS {
-        scm_append_u32(
-            szLogBuffer.as_mut_ptr(),
-            szLogBuffer.len(),
-            0,
-            (*lpService).Status.dwWin32ExitCode,
-        );
-        lpLogStrings[0] = (*lpService).lpDisplayName;
-        lpLogStrings[1] = szLogBuffer.as_ptr();
+        if (*lpService).Status.dwWin32ExitCode != ERROR_SUCCESS {
+            scm_append_u32(
+                szLogBuffer.as_mut_ptr(),
+                szLogBuffer.len(),
+                0,
+                (*lpService).Status.dwWin32ExitCode,
+            );
+            lpLogStrings[0] = (*lpService).lpDisplayName;
+            lpLogStrings[1] = szLogBuffer.as_ptr();
 
-        ScmLogEvent(
-            EVENT_SERVICE_EXIT_FAILED,
-            EVENTLOG_ERROR_TYPE as u16,
-            lpLogStrings.len() as u16,
-            lpLogStrings.as_mut_ptr(),
-        );
-    } else {
-        LoadStringW(
-            GetModuleHandleW(core::ptr::null()),
-            IDS_SERVICE_STOPPED,
-            szLogBuffer.as_mut_ptr(),
-            szLogBuffer.len() as i32,
-        );
-        lpLogStrings[0] = (*lpService).lpDisplayName;
-        lpLogStrings[1] = szLogBuffer.as_ptr();
+            ScmLogEvent(
+                EVENT_SERVICE_EXIT_FAILED,
+                EVENTLOG_ERROR_TYPE as u16,
+                lpLogStrings.len() as u16,
+                lpLogStrings.as_mut_ptr(),
+            );
+        } else {
+            LoadStringW(
+                GetModuleHandleW(core::ptr::null()),
+                IDS_SERVICE_STOPPED,
+                szLogBuffer.as_mut_ptr(),
+                szLogBuffer.len() as i32,
+            );
+            lpLogStrings[0] = (*lpService).lpDisplayName;
+            lpLogStrings[1] = szLogBuffer.as_ptr();
 
-        ScmLogEvent(
-            EVENT_SERVICE_STATUS_SUCCESS,
-            EVENTLOG_INFORMATION_TYPE as u16,
-            lpLogStrings.len() as u16,
-            lpLogStrings.as_mut_ptr(),
-        );
-    }
+            ScmLogEvent(
+                EVENT_SERVICE_STATUS_SUCCESS,
+                EVENTLOG_INFORMATION_TYPE as u16,
+                lpLogStrings.len() as u16,
+                lpLogStrings.as_mut_ptr(),
+            );
+        }
 
-    ScmDereferenceService(lpService as *mut core::ffi::c_void);
+        ScmDereferenceService(lpService as *mut core::ffi::c_void);
 
-    ScmUnlockDatabase();
+    });
 
     0
 }
@@ -1593,8 +1585,8 @@ pub unsafe extern "system" fn RSetServiceStatus(
     lpServiceStatus: LPSERVICE_STATUS,
 ) -> DWORD {
     let lpService: PSERVICE;
-    let dwPreviousState: DWORD;
-    let dwPreviousType: DWORD;
+    let mut dwPreviousState: DWORD = 0;
+    let mut dwPreviousType: DWORD = 0;
     let mut lpLogStrings: [LPCWSTR; 2] = [core::ptr::null(); 2];
     let mut szLogBuffer: [WCHAR; 80] = [0; 80];
     let mut uID: UINT = 0;
@@ -1633,53 +1625,53 @@ pub unsafe extern "system" fn RSetServiceStatus(
     }
 
     /* Lock the service database exclusively */
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    /* Save the current service state */
-    dwPreviousState = (*lpService).Status.dwCurrentState;
+        /* Save the current service state */
+        dwPreviousState = (*lpService).Status.dwCurrentState;
 
-    /* Save the current service type */
-    dwPreviousType = (*lpService).Status.dwServiceType;
+        /* Save the current service type */
+        dwPreviousType = (*lpService).Status.dwServiceType;
 
-    /* Update the service status */
-    RtlCopyMemory(
-        core::ptr::addr_of_mut!((*lpService).Status) as *mut core::ffi::c_void,
-        lpServiceStatus as *const core::ffi::c_void,
-        core::mem::size_of::<SERVICE_STATUS>(),
-    );
-
-    /* Restore the previous service type */
-    (*lpService).Status.dwServiceType = dwPreviousType;
-
-    if (*lpServiceStatus).dwCurrentState != SERVICE_STOPPED && dwPreviousState == SERVICE_STOPPED {
-        /* Keep a reference on all non stopped services */
-        ScmReferenceService(lpService);
-    }
-
-    /* Check if the service just stopped */
-    if (*lpServiceStatus).dwCurrentState == SERVICE_STOPPED && dwPreviousState != SERVICE_STOPPED {
-        let hStopThread: HANDLE;
-        let mut dwStopThreadId: DWORD = 0;
-
-        hStopThread = CreateThread(
-            core::ptr::null_mut(),
-            0,
-            Some(ScmStopThread),
-            lpService as LPVOID,
-            0,
-            &mut dwStopThreadId,
+        /* Update the service status */
+        RtlCopyMemory(
+            core::ptr::addr_of_mut!((*lpService).Status) as *mut core::ffi::c_void,
+            lpServiceStatus as *const core::ffi::c_void,
+            core::mem::size_of::<SERVICE_STATUS>(),
         );
-        if hStopThread.is_null() {
-            /* We can't leave without releasing the reference.
-             * We also can't remove it without holding the lock. */
-            ScmDereferenceService(lpService as *mut c_void);
-        } else {
-            CloseHandle(hStopThread);
-        }
-    }
 
-    /* Unlock the service database */
-    ScmUnlockDatabase();
+        /* Restore the previous service type */
+        (*lpService).Status.dwServiceType = dwPreviousType;
+
+        if (*lpServiceStatus).dwCurrentState != SERVICE_STOPPED && dwPreviousState == SERVICE_STOPPED {
+            /* Keep a reference on all non stopped services */
+            ScmReferenceService(lpService);
+        }
+
+        /* Check if the service just stopped */
+        if (*lpServiceStatus).dwCurrentState == SERVICE_STOPPED && dwPreviousState != SERVICE_STOPPED {
+            let hStopThread: HANDLE;
+            let mut dwStopThreadId: DWORD = 0;
+
+            hStopThread = CreateThread(
+                core::ptr::null_mut(),
+                0,
+                Some(ScmStopThread),
+                lpService as LPVOID,
+                0,
+                &mut dwStopThreadId,
+            );
+            if hStopThread.is_null() {
+                /* We can't leave without releasing the reference.
+                 * We also can't remove it without holding the lock. */
+                ScmDereferenceService(lpService as *mut c_void);
+            } else {
+                CloseHandle(hStopThread);
+            }
+        }
+
+        /* Unlock the service database */
+    });
 
     if (*lpServiceStatus).dwCurrentState != dwPreviousState
         && ((*lpServiceStatus).dwCurrentState == SERVICE_RUNNING
@@ -1821,8 +1813,8 @@ pub unsafe extern "system" fn RChangeServiceConfigW(
     let hSvc: PSERVICE_HANDLE;
     let lpService: PSERVICE;
     let mut hServiceKey: HKEY = core::ptr::null_mut();
-    let lpDisplayNameW: LPWSTR;
-    let mut lpImagePathW: LPWSTR;
+    let mut lpDisplayNameW: LPWSTR = core::ptr::null_mut();
+    let mut lpImagePathW: LPWSTR = core::ptr::null_mut();
     let mut lpClearTextPassword: LPWSTR = core::ptr::null_mut();
 
     if ScmShutdown != 0 {
@@ -1881,245 +1873,245 @@ pub unsafe extern "system" fn RChangeServiceConfigW(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    'done: loop {
-        if (*lpService).bDeleted != 0 {
-            dwError = ERROR_SERVICE_MARKED_FOR_DELETE;
-            break 'done;
-        }
+        'done: loop {
+            if (*lpService).bDeleted != 0 {
+                dwError = ERROR_SERVICE_MARKED_FOR_DELETE;
+                break 'done;
+            }
 
-        dwError = ScmOpenServiceKey(
-            (*lpService).szServiceName.as_mut_ptr(),
-            KEY_SET_VALUE,
-            &mut hServiceKey,
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        if !lpDisplayName.is_null() && *lpDisplayName != 0 {
-            RegSetValueExW(
-                hServiceKey,
-                win32macros_rust::wide_bytes!(b"D\0i\0s\0p\0l\0a\0y\0N\0a\0m\0e\0\0\0") as *const wchar_t,
-                0,
-                REG_SZ,
-                lpDisplayName as *const u8,
-                ((wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+            dwError = ScmOpenServiceKey(
+                (*lpService).szServiceName.as_mut_ptr(),
+                KEY_SET_VALUE,
+                &mut hServiceKey,
             );
-
-            lpDisplayNameW = HeapAlloc(
-                GetProcessHeap(),
-                HEAP_ZERO_MEMORY,
-                (wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>(),
-            ) as LPWSTR;
-            if lpDisplayNameW.is_null() {
-                dwError = ERROR_NOT_ENOUGH_MEMORY;
-                break 'done;
-            }
-
-            wcscpy(lpDisplayNameW, lpDisplayName);
-            if (*lpService).lpDisplayName != (*lpService).lpServiceName {
-                HeapFree(GetProcessHeap(), 0, (*lpService).lpDisplayName as *mut core::ffi::c_void);
-            }
-
-            (*lpService).lpDisplayName = lpDisplayNameW;
-        }
-
-        if dwServiceType != SERVICE_NO_CHANGE {
-            dwError = RegSetValueExW(
-                hServiceKey,
-                win32macros_rust::wide_bytes!(b"T\0y\0p\0e\0\0\0") as *const wchar_t,
-                0,
-                REG_DWORD,
-                &dwServiceType as *const DWORD as *const u8,
-                core::mem::size_of::<DWORD>() as DWORD,
-            ) as DWORD;
             if dwError != ERROR_SUCCESS {
                 break 'done;
             }
 
-            (*lpService).Status.dwServiceType = dwServiceType;
-        }
-
-        if dwStartType != SERVICE_NO_CHANGE {
-            dwError = RegSetValueExW(
-                hServiceKey,
-                win32macros_rust::wide_bytes!(b"S\0t\0a\0r\0t\0\0\0") as *const wchar_t,
-                0,
-                REG_DWORD,
-                &dwStartType as *const DWORD as *const u8,
-                core::mem::size_of::<DWORD>() as DWORD,
-            ) as DWORD;
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-
-            (*lpService).dwStartType = dwStartType;
-        }
-
-        if dwErrorControl != SERVICE_NO_CHANGE {
-            dwError = RegSetValueExW(
-                hServiceKey,
-                win32macros_rust::wide_bytes!(b"E\0r\0r\0o\0r\0C\0o\0n\0t\0r\0o\0l\0\0\0") as *const wchar_t,
-                0,
-                REG_DWORD,
-                &dwErrorControl as *const DWORD as *const u8,
-                core::mem::size_of::<DWORD>() as DWORD,
-            ) as DWORD;
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-
-            (*lpService).dwErrorControl = dwErrorControl;
-        }
-
-        if !lpBinaryPathName.is_null() && *lpBinaryPathName != 0 {
-            lpImagePathW = lpBinaryPathName;
-
-            if (*lpService).Status.dwServiceType & SERVICE_DRIVER != 0 {
-                dwError = ScmCanonDriverImagePath(
-                    (*lpService).dwStartType,
-                    lpBinaryPathName,
-                    &mut lpImagePathW,
-                );
-
-                if dwError != ERROR_SUCCESS {
-                    break 'done;
-                }
-            }
-
-            dwError = RegSetValueExW(
-                hServiceKey,
-                win32macros_rust::wide_bytes!(b"I\0m\0a\0g\0e\0P\0a\0t\0h\0\0\0") as *const wchar_t,
-                0,
-                REG_EXPAND_SZ,
-                lpImagePathW as *const u8,
-                ((wcslen(lpImagePathW) + 1) * core::mem::size_of::<u16>()) as DWORD,
-            ) as DWORD;
-
-            if lpImagePathW != lpBinaryPathName {
-                HeapFree(GetProcessHeap(), 0, lpImagePathW as *mut core::ffi::c_void);
-            }
-
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        }
-
-        if !lpLoadOrderGroup.is_null() && *lpLoadOrderGroup != 0 {
-            dwError = RegSetValueExW(
-                hServiceKey,
-                win32macros_rust::wide_bytes!(b"G\0r\0o\0u\0p\0\0\0") as *const wchar_t,
-                0,
-                REG_SZ,
-                lpLoadOrderGroup as *const u8,
-                ((wcslen(lpLoadOrderGroup) + 1) * core::mem::size_of::<u16>()) as DWORD,
-            ) as DWORD;
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-
-            dwError = ScmSetServiceGroup(lpService, lpLoadOrderGroup as LPWSTR);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        }
-
-        if !lpdwTagId.is_null() {
-            dwError = ScmAssignNewTag(lpService);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-
-            dwError = RegSetValueExW(
-                hServiceKey,
-                win32macros_rust::wide_bytes!(b"T\0a\0g\0\0\0") as *const wchar_t,
-                0,
-                REG_DWORD,
-                core::ptr::addr_of!((*lpService).dwTag) as *const u8,
-                core::mem::size_of::<DWORD>() as DWORD,
-            ) as DWORD;
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-
-            *lpdwTagId = (*lpService).dwTag;
-        }
-
-        if !lpDependencies.is_null() && *lpDependencies != 0 {
-            dwError = ScmWriteDependencies(hServiceKey, lpDependencies as LPWSTR, dwDependSize);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        }
-
-        if (*lpService).Status.dwServiceType & SERVICE_WIN32 != 0 {
-            if !lpServiceStartName.is_null() && *lpServiceStartName != 0 {
-                dwError = RegSetValueExW(
+            if !lpDisplayName.is_null() && *lpDisplayName != 0 {
+                RegSetValueExW(
                     hServiceKey,
-                    win32macros_rust::wide_bytes!(b"O\0b\0j\0e\0c\0t\0N\0a\0m\0e\0\0\0") as *const wchar_t,
+                    win32macros_rust::wide_bytes!(b"D\0i\0s\0p\0l\0a\0y\0N\0a\0m\0e\0\0\0") as *const wchar_t,
                     0,
                     REG_SZ,
-                    lpServiceStartName as *const u8,
-                    ((wcslen(lpServiceStartName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                    lpDisplayName as *const u8,
+                    ((wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                );
+
+                lpDisplayNameW = HeapAlloc(
+                    GetProcessHeap(),
+                    HEAP_ZERO_MEMORY,
+                    (wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>(),
+                ) as LPWSTR;
+                if lpDisplayNameW.is_null() {
+                    dwError = ERROR_NOT_ENOUGH_MEMORY;
+                    break 'done;
+                }
+
+                wcscpy(lpDisplayNameW, lpDisplayName);
+                if (*lpService).lpDisplayName != (*lpService).lpServiceName {
+                    HeapFree(GetProcessHeap(), 0, (*lpService).lpDisplayName as *mut core::ffi::c_void);
+                }
+
+                (*lpService).lpDisplayName = lpDisplayNameW;
+            }
+
+            if dwServiceType != SERVICE_NO_CHANGE {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    win32macros_rust::wide_bytes!(b"T\0y\0p\0e\0\0\0") as *const wchar_t,
+                    0,
+                    REG_DWORD,
+                    &dwServiceType as *const DWORD as *const u8,
+                    core::mem::size_of::<DWORD>() as DWORD,
                 ) as DWORD;
                 if dwError != ERROR_SUCCESS {
                     break 'done;
                 }
+
+                (*lpService).Status.dwServiceType = dwServiceType;
             }
 
-            if !lpPassword.is_null() {
-                if *(lpPassword as LPWSTR) != 0 {
-                    dwError = ScmDecryptPassword(
-                        hService,
-                        lpPassword,
-                        dwPwSize,
-                        &mut lpClearTextPassword,
-                    );
-                    if dwError != ERROR_SUCCESS {
-                        break 'done;
-                    }
+            if dwStartType != SERVICE_NO_CHANGE {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    win32macros_rust::wide_bytes!(b"S\0t\0a\0r\0t\0\0\0") as *const wchar_t,
+                    0,
+                    REG_DWORD,
+                    &dwStartType as *const DWORD as *const u8,
+                    core::mem::size_of::<DWORD>() as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
 
-                    dwError = ScmSetServicePassword(
-                        (*lpService).szServiceName.as_ptr(),
-                        lpClearTextPassword,
+                (*lpService).dwStartType = dwStartType;
+            }
+
+            if dwErrorControl != SERVICE_NO_CHANGE {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    win32macros_rust::wide_bytes!(b"E\0r\0r\0o\0r\0C\0o\0n\0t\0r\0o\0l\0\0\0") as *const wchar_t,
+                    0,
+                    REG_DWORD,
+                    &dwErrorControl as *const DWORD as *const u8,
+                    core::mem::size_of::<DWORD>() as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+
+                (*lpService).dwErrorControl = dwErrorControl;
+            }
+
+            if !lpBinaryPathName.is_null() && *lpBinaryPathName != 0 {
+                lpImagePathW = lpBinaryPathName;
+
+                if (*lpService).Status.dwServiceType & SERVICE_DRIVER != 0 {
+                    dwError = ScmCanonDriverImagePath(
+                        (*lpService).dwStartType,
+                        lpBinaryPathName,
+                        &mut lpImagePathW,
                     );
-                    if dwError != ERROR_SUCCESS {
-                        break 'done;
-                    }
-                } else {
-                    dwError = ScmSetServicePassword(
-                        (*lpService).szServiceName.as_ptr(),
-                        core::ptr::null_mut(),
-                    );
-                    if dwError == ERROR_FILE_NOT_FOUND {
-                        dwError = ERROR_SUCCESS;
-                    }
 
                     if dwError != ERROR_SUCCESS {
                         break 'done;
                     }
                 }
+
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    win32macros_rust::wide_bytes!(b"I\0m\0a\0g\0e\0P\0a\0t\0h\0\0\0") as *const wchar_t,
+                    0,
+                    REG_EXPAND_SZ,
+                    lpImagePathW as *const u8,
+                    ((wcslen(lpImagePathW) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                ) as DWORD;
+
+                if lpImagePathW != lpBinaryPathName {
+                    HeapFree(GetProcessHeap(), 0, lpImagePathW as *mut core::ffi::c_void);
+                }
+
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
             }
+
+            if !lpLoadOrderGroup.is_null() && *lpLoadOrderGroup != 0 {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    win32macros_rust::wide_bytes!(b"G\0r\0o\0u\0p\0\0\0") as *const wchar_t,
+                    0,
+                    REG_SZ,
+                    lpLoadOrderGroup as *const u8,
+                    ((wcslen(lpLoadOrderGroup) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+
+                dwError = ScmSetServiceGroup(lpService, lpLoadOrderGroup as LPWSTR);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if !lpdwTagId.is_null() {
+                dwError = ScmAssignNewTag(lpService);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    win32macros_rust::wide_bytes!(b"T\0a\0g\0\0\0") as *const wchar_t,
+                    0,
+                    REG_DWORD,
+                    core::ptr::addr_of!((*lpService).dwTag) as *const u8,
+                    core::mem::size_of::<DWORD>() as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+
+                *lpdwTagId = (*lpService).dwTag;
+            }
+
+            if !lpDependencies.is_null() && *lpDependencies != 0 {
+                dwError = ScmWriteDependencies(hServiceKey, lpDependencies as LPWSTR, dwDependSize);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if (*lpService).Status.dwServiceType & SERVICE_WIN32 != 0 {
+                if !lpServiceStartName.is_null() && *lpServiceStartName != 0 {
+                    dwError = RegSetValueExW(
+                        hServiceKey,
+                        win32macros_rust::wide_bytes!(b"O\0b\0j\0e\0c\0t\0N\0a\0m\0e\0\0\0") as *const wchar_t,
+                        0,
+                        REG_SZ,
+                        lpServiceStartName as *const u8,
+                        ((wcslen(lpServiceStartName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                    ) as DWORD;
+                    if dwError != ERROR_SUCCESS {
+                        break 'done;
+                    }
+                }
+
+                if !lpPassword.is_null() {
+                    if *(lpPassword as LPWSTR) != 0 {
+                        dwError = ScmDecryptPassword(
+                            hService,
+                            lpPassword,
+                            dwPwSize,
+                            &mut lpClearTextPassword,
+                        );
+                        if dwError != ERROR_SUCCESS {
+                            break 'done;
+                        }
+
+                        dwError = ScmSetServicePassword(
+                            (*lpService).szServiceName.as_ptr(),
+                            lpClearTextPassword,
+                        );
+                        if dwError != ERROR_SUCCESS {
+                            break 'done;
+                        }
+                    } else {
+                        dwError = ScmSetServicePassword(
+                            (*lpService).szServiceName.as_ptr(),
+                            core::ptr::null_mut(),
+                        );
+                        if dwError == ERROR_FILE_NOT_FOUND {
+                            dwError = ERROR_SUCCESS;
+                        }
+
+                        if dwError != ERROR_SUCCESS {
+                            break 'done;
+                        }
+                    }
+                }
+            }
+
+            break 'done;
         }
 
-        break 'done;
-    }
+        if !lpClearTextPassword.is_null() {
+            SecureZeroMemory(
+                lpClearTextPassword as *mut core::ffi::c_void,
+                (wcslen(lpClearTextPassword) + 1) * core::mem::size_of::<u16>(),
+            );
+            HeapFree(GetProcessHeap(), 0, lpClearTextPassword as *mut core::ffi::c_void);
+        }
 
-    if !lpClearTextPassword.is_null() {
-        SecureZeroMemory(
-            lpClearTextPassword as *mut core::ffi::c_void,
-            (wcslen(lpClearTextPassword) + 1) * core::mem::size_of::<u16>(),
-        );
-        HeapFree(GetProcessHeap(), 0, lpClearTextPassword as *mut core::ffi::c_void);
-    }
+        if !hServiceKey.is_null() {
+            RegCloseKey(hServiceKey);
+        }
 
-    if !hServiceKey.is_null() {
-        RegCloseKey(hServiceKey);
-    }
-
-    ScmUnlockDatabase();
+    });
 
     dwError
 }
@@ -2183,7 +2175,7 @@ pub unsafe extern "system" fn RCreateServiceW(
     let mut lpImagePath: LPWSTR = core::ptr::null_mut();
     let mut lpClearTextPassword: LPWSTR = core::ptr::null_mut();
     let mut hServiceKey: HKEY = core::ptr::null_mut();
-    let lpObjectName: LPWSTR;
+    let mut lpObjectName: LPWSTR = core::ptr::null_mut();
 
     if ScmShutdown != 0 {
         return ERROR_SHUTDOWN_IN_PROGRESS;
@@ -2247,250 +2239,247 @@ pub unsafe extern "system" fn RCreateServiceW(
         return ERROR_INVALID_PARAMETER;
     }
 
-    ScmLockDatabaseExclusive();
-
-    lpService = ScmGetServiceEntryByName(lpServiceName);
-    if !lpService.is_null() {
-        ScmUnlockDatabase();
-
-        if (*lpService).bDeleted != 0 {
-            return ERROR_SERVICE_MARKED_FOR_DELETE;
-        }
-
-        return ERROR_SERVICE_EXISTS;
-    }
-
-    if !lpDisplayName.is_null() && !ScmGetServiceEntryByDisplayName(lpDisplayName).is_null() {
-        ScmUnlockDatabase();
-
-        return ERROR_DUPLICATE_SERVICE_NAME;
-    }
-
-    'done: loop {
-        if dwServiceType & SERVICE_DRIVER != 0 {
-            dwError = ScmCanonDriverImagePath(dwStartType, lpBinaryPathName, &mut lpImagePath);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
+    let checked: Result<(), DWORD> = with_database_exclusive(|| {
+        lpService = ScmGetServiceEntryByName(lpServiceName);
+        if !lpService.is_null() {
+            if (*lpService).bDeleted != 0 {
+                return Err(ERROR_SERVICE_MARKED_FOR_DELETE);
             }
-        } else {
-            if dwStartType == SERVICE_BOOT_START || dwStartType == SERVICE_SYSTEM_START {
-                ScmUnlockDatabase();
 
-                return ERROR_INVALID_PARAMETER;
-            }
+            return Err(ERROR_SERVICE_EXISTS);
         }
 
-        dwError = ScmCreateNewServiceRecord(lpServiceName, &mut lpService, dwServiceType, dwStartType);
-        if dwError != ERROR_SUCCESS {
-            break 'done;
+        if !lpDisplayName.is_null() && !ScmGetServiceEntryByDisplayName(lpDisplayName).is_null() {
+            return Err(ERROR_DUPLICATE_SERVICE_NAME);
         }
 
-        (*lpService).dwErrorControl = dwErrorControl;
-
-        if !lpDisplayName.is_null()
-            && *lpDisplayName != 0
-            && _wcsicmp((*lpService).lpDisplayName, lpDisplayName) != 0
-        {
-            (*lpService).lpDisplayName = HeapAlloc(
-                GetProcessHeap(),
-                HEAP_ZERO_MEMORY,
-                (wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>(),
-            ) as LPWSTR;
-            if (*lpService).lpDisplayName.is_null() {
-                dwError = ERROR_NOT_ENOUGH_MEMORY;
-                break 'done;
-            }
-            wcscpy((*lpService).lpDisplayName, lpDisplayName);
-        }
-
-        if !lpLoadOrderGroup.is_null() && *lpLoadOrderGroup != 0 {
-            dwError = ScmSetServiceGroup(lpService, lpLoadOrderGroup as LPWSTR);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        }
-
-        if !lpdwTagId.is_null() {
-            dwError = ScmAssignNewTag(lpService);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        }
-
-        if dwServiceType & SERVICE_WIN32 != 0 {
-            dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!((*lpService).pSecurityDescriptor));
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        }
-
-        dwError = ScmCreateServiceKey(lpServiceName, KEY_WRITE, &mut hServiceKey);
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        if !lpDisplayName.is_null() && *lpDisplayName != 0 {
-            RegSetValueExW(
-                hServiceKey,
-                w!("DisplayName").as_ptr() as LPCWSTR,
-                0,
-                REG_SZ,
-                lpDisplayName as *const u8,
-                ((wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>()) as DWORD,
-            );
-        }
-
-        dwError = RegSetValueExW(
-            hServiceKey,
-            w!("Type").as_ptr() as LPCWSTR,
-            0,
-            REG_DWORD,
-            core::ptr::addr_of!(dwServiceType) as *const u8,
-            core::mem::size_of::<DWORD>() as DWORD,
-        ) as DWORD;
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        dwError = RegSetValueExW(
-            hServiceKey,
-            w!("Start").as_ptr() as LPCWSTR,
-            0,
-            REG_DWORD,
-            core::ptr::addr_of!(dwStartType) as *const u8,
-            core::mem::size_of::<DWORD>() as DWORD,
-        ) as DWORD;
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        dwError = RegSetValueExW(
-            hServiceKey,
-            w!("ErrorControl").as_ptr() as LPCWSTR,
-            0,
-            REG_DWORD,
-            core::ptr::addr_of!(dwErrorControl) as *const u8,
-            core::mem::size_of::<DWORD>() as DWORD,
-        ) as DWORD;
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        if dwServiceType & SERVICE_WIN32 != 0 {
-            dwError = RegSetValueExW(
-                hServiceKey,
-                w!("ImagePath").as_ptr() as LPCWSTR,
-                0,
-                REG_EXPAND_SZ,
-                lpBinaryPathName as *const u8,
-                ((wcslen(lpBinaryPathName) + 1) * core::mem::size_of::<u16>()) as DWORD,
-            ) as DWORD;
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        } else if dwServiceType & SERVICE_DRIVER != 0 {
-            dwError = RegSetValueExW(
-                hServiceKey,
-                w!("ImagePath").as_ptr() as LPCWSTR,
-                0,
-                REG_EXPAND_SZ,
-                lpImagePath as *const u8,
-                ((wcslen(lpImagePath) + 1) * core::mem::size_of::<u16>()) as DWORD,
-            ) as DWORD;
+        'done: loop {
+            if dwServiceType & SERVICE_DRIVER != 0 {
+                dwError = ScmCanonDriverImagePath(dwStartType, lpBinaryPathName, &mut lpImagePath);
                 if dwError != ERROR_SUCCESS {
-                break 'done;
+                    break 'done;
+                }
+            } else {
+                if dwStartType == SERVICE_BOOT_START || dwStartType == SERVICE_SYSTEM_START {
+                    return Err(ERROR_INVALID_PARAMETER);
+                }
             }
-        }
 
-        if !lpLoadOrderGroup.is_null() && *lpLoadOrderGroup != 0 {
-            dwError = RegSetValueExW(
-                hServiceKey,
-                w!("Group").as_ptr() as LPCWSTR,
-                0,
-                REG_SZ,
-                lpLoadOrderGroup as *const u8,
-                ((wcslen(lpLoadOrderGroup) + 1) * core::mem::size_of::<u16>()) as DWORD,
-            ) as DWORD;
+            dwError = ScmCreateNewServiceRecord(lpServiceName, &mut lpService, dwServiceType, dwStartType);
             if dwError != ERROR_SUCCESS {
                 break 'done;
             }
-        }
 
-        if !lpdwTagId.is_null() {
+            (*lpService).dwErrorControl = dwErrorControl;
+
+            if !lpDisplayName.is_null()
+                && *lpDisplayName != 0
+                && _wcsicmp((*lpService).lpDisplayName, lpDisplayName) != 0
+            {
+                (*lpService).lpDisplayName = HeapAlloc(
+                    GetProcessHeap(),
+                    HEAP_ZERO_MEMORY,
+                    (wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>(),
+                ) as LPWSTR;
+                if (*lpService).lpDisplayName.is_null() {
+                    dwError = ERROR_NOT_ENOUGH_MEMORY;
+                    break 'done;
+                }
+                wcscpy((*lpService).lpDisplayName, lpDisplayName);
+            }
+
+            if !lpLoadOrderGroup.is_null() && *lpLoadOrderGroup != 0 {
+                dwError = ScmSetServiceGroup(lpService, lpLoadOrderGroup as LPWSTR);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if !lpdwTagId.is_null() {
+                dwError = ScmAssignNewTag(lpService);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if dwServiceType & SERVICE_WIN32 != 0 {
+                dwError = ScmCreateDefaultServiceSD(core::ptr::addr_of_mut!((*lpService).pSecurityDescriptor));
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            dwError = ScmCreateServiceKey(lpServiceName, KEY_WRITE, &mut hServiceKey);
+            if dwError != ERROR_SUCCESS {
+                break 'done;
+            }
+
+            if !lpDisplayName.is_null() && *lpDisplayName != 0 {
+                RegSetValueExW(
+                    hServiceKey,
+                    w!("DisplayName").as_ptr() as LPCWSTR,
+                    0,
+                    REG_SZ,
+                    lpDisplayName as *const u8,
+                    ((wcslen(lpDisplayName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                );
+            }
+
             dwError = RegSetValueExW(
                 hServiceKey,
-                w!("Tag").as_ptr() as LPCWSTR,
+                w!("Type").as_ptr() as LPCWSTR,
                 0,
                 REG_DWORD,
-                core::ptr::addr_of!((*lpService).dwTag) as *const u8,
+                core::ptr::addr_of!(dwServiceType) as *const u8,
                 core::mem::size_of::<DWORD>() as DWORD,
             ) as DWORD;
             if dwError != ERROR_SUCCESS {
                 break 'done;
             }
-        }
 
-        if !lpDependencies.is_null() && *lpDependencies != 0 {
-            dwError = ScmWriteDependencies(hServiceKey, lpDependencies as LPCWSTR, dwDependSize);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
-            }
-        }
-
-        if dwServiceType & SERVICE_WIN32 != 0 {
-            lpObjectName = if !lpServiceStartName.is_null() {
-                lpServiceStartName as LPWSTR
-            } else {
-                w!("LocalSystem").as_ptr() as LPWSTR
-            };
             dwError = RegSetValueExW(
                 hServiceKey,
-                w!("ObjectName").as_ptr() as LPCWSTR,
+                w!("Start").as_ptr() as LPCWSTR,
                 0,
-                REG_SZ,
-                lpObjectName as *const u8,
-                ((wcslen(lpObjectName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                REG_DWORD,
+                core::ptr::addr_of!(dwStartType) as *const u8,
+                core::mem::size_of::<DWORD>() as DWORD,
             ) as DWORD;
             if dwError != ERROR_SUCCESS {
                 break 'done;
             }
 
-            if !lpPassword.is_null() && *(lpPassword as LPWSTR) != 0 {
-                dwError = ScmDecryptPassword(hSCManager, lpPassword, dwPwSize, &mut lpClearTextPassword);
-                if dwError != ERROR_SUCCESS {
-                    break 'done;
-                }
-
-                dwError = ScmSetServicePassword(lpServiceName, lpClearTextPassword);
-                if dwError != ERROR_SUCCESS {
-                    break 'done;
-                }
-            }
-
-            dwError = ScmWriteSecurityDescriptor(hServiceKey, (*lpService).pSecurityDescriptor);
+            dwError = RegSetValueExW(
+                hServiceKey,
+                w!("ErrorControl").as_ptr() as LPCWSTR,
+                0,
+                REG_DWORD,
+                core::ptr::addr_of!(dwErrorControl) as *const u8,
+                core::mem::size_of::<DWORD>() as DWORD,
+            ) as DWORD;
             if dwError != ERROR_SUCCESS {
                 break 'done;
             }
-        }
 
-        dwError = ScmCreateServiceHandle(lpService, &mut hServiceHandle);
-        if dwError != ERROR_SUCCESS {
+            if dwServiceType & SERVICE_WIN32 != 0 {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    w!("ImagePath").as_ptr() as LPCWSTR,
+                    0,
+                    REG_EXPAND_SZ,
+                    lpBinaryPathName as *const u8,
+                    ((wcslen(lpBinaryPathName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            } else if dwServiceType & SERVICE_DRIVER != 0 {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    w!("ImagePath").as_ptr() as LPCWSTR,
+                    0,
+                    REG_EXPAND_SZ,
+                    lpImagePath as *const u8,
+                    ((wcslen(lpImagePath) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                ) as DWORD;
+                    if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if !lpLoadOrderGroup.is_null() && *lpLoadOrderGroup != 0 {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    w!("Group").as_ptr() as LPCWSTR,
+                    0,
+                    REG_SZ,
+                    lpLoadOrderGroup as *const u8,
+                    ((wcslen(lpLoadOrderGroup) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if !lpdwTagId.is_null() {
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    w!("Tag").as_ptr() as LPCWSTR,
+                    0,
+                    REG_DWORD,
+                    core::ptr::addr_of!((*lpService).dwTag) as *const u8,
+                    core::mem::size_of::<DWORD>() as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if !lpDependencies.is_null() && *lpDependencies != 0 {
+                dwError = ScmWriteDependencies(hServiceKey, lpDependencies as LPCWSTR, dwDependSize);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            if dwServiceType & SERVICE_WIN32 != 0 {
+                lpObjectName = if !lpServiceStartName.is_null() {
+                    lpServiceStartName as LPWSTR
+                } else {
+                    w!("LocalSystem").as_ptr() as LPWSTR
+                };
+                dwError = RegSetValueExW(
+                    hServiceKey,
+                    w!("ObjectName").as_ptr() as LPCWSTR,
+                    0,
+                    REG_SZ,
+                    lpObjectName as *const u8,
+                    ((wcslen(lpObjectName) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+
+                if !lpPassword.is_null() && *(lpPassword as LPWSTR) != 0 {
+                    dwError = ScmDecryptPassword(hSCManager, lpPassword, dwPwSize, &mut lpClearTextPassword);
+                    if dwError != ERROR_SUCCESS {
+                        break 'done;
+                    }
+
+                    dwError = ScmSetServicePassword(lpServiceName, lpClearTextPassword);
+                    if dwError != ERROR_SUCCESS {
+                        break 'done;
+                    }
+                }
+
+                dwError = ScmWriteSecurityDescriptor(hServiceKey, (*lpService).pSecurityDescriptor);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            dwError = ScmCreateServiceHandle(lpService, &mut hServiceHandle);
+            if dwError != ERROR_SUCCESS {
+                break 'done;
+            }
+
+            dwError = ScmCheckAccess(hServiceHandle, dwDesiredAccess);
+            if dwError != ERROR_SUCCESS {
+                break 'done;
+            }
+
+            ScmReferenceService(lpService);
+
+            ScmGenerateServiceTag(lpService);
+
             break 'done;
         }
 
-        dwError = ScmCheckAccess(hServiceHandle, dwDesiredAccess);
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        ScmReferenceService(lpService);
-
-        ScmGenerateServiceTag(lpService);
-
-        break 'done;
+        Ok(())
+    });
+    if let Err(dwError) = checked {
+        return dwError;
     }
-
-    ScmUnlockDatabase();
 
     if !hServiceKey.is_null() {
         RegCloseKey(hServiceKey);
@@ -2728,7 +2717,7 @@ pub unsafe extern "system" fn ROpenServiceW(
     dwDesiredAccess: DWORD,
     lpServiceHandle: LPSC_RPC_HANDLE,
 ) -> DWORD {
-    let lpService: PSERVICE;
+    let mut lpService: PSERVICE = core::ptr::null_mut();
     let hManager: PMANAGER_HANDLE;
     let mut hHandle: SC_HANDLE = core::ptr::null_mut();
     let mut dwError: DWORD = ERROR_SUCCESS;
@@ -2750,32 +2739,32 @@ pub unsafe extern "system" fn ROpenServiceW(
         return ERROR_INVALID_ADDRESS;
     }
 
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    'done: {
-        lpService = ScmGetServiceEntryByName(lpServiceName);
-        if lpService.is_null() {
-            dwError = ERROR_SERVICE_DOES_NOT_EXIST;
-            break 'done;
+        'done: {
+            lpService = ScmGetServiceEntryByName(lpServiceName);
+            if lpService.is_null() {
+                dwError = ERROR_SERVICE_DOES_NOT_EXIST;
+                break 'done;
+            }
+
+            dwError = ScmCreateServiceHandle(lpService, &mut hHandle);
+            if dwError != ERROR_SUCCESS {
+                break 'done;
+            }
+
+            dwError = ScmCheckAccess(hHandle, dwDesiredAccess);
+            if dwError != ERROR_SUCCESS {
+                HeapFree(GetProcessHeap(), 0, hHandle);
+                break 'done;
+            }
+
+            ScmReferenceService(lpService);
+
+            *lpServiceHandle = hHandle as SC_RPC_HANDLE;
         }
 
-        dwError = ScmCreateServiceHandle(lpService, &mut hHandle);
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        dwError = ScmCheckAccess(hHandle, dwDesiredAccess);
-        if dwError != ERROR_SUCCESS {
-            HeapFree(GetProcessHeap(), 0, hHandle);
-            break 'done;
-        }
-
-        ScmReferenceService(lpService);
-
-        *lpServiceHandle = hHandle as SC_RPC_HANDLE;
-    }
-
-    ScmUnlockDatabase();
+    });
 
     dwError
 }
@@ -2797,7 +2786,7 @@ pub unsafe extern "system" fn RQueryServiceConfigW(
     let mut lpDependencies: LPWSTR = core::ptr::null_mut();
     let mut dwDependenciesLength: DWORD = 0;
     let mut dwRequiredSize: DWORD = 0;
-    let mut lpStr: LPWSTR;
+    let mut lpStr: LPWSTR = core::ptr::null_mut();
 
     if ScmShutdown != 0 {
         return ERROR_SHUTDOWN_IN_PROGRESS;
@@ -2817,148 +2806,148 @@ pub unsafe extern "system" fn RQueryServiceConfigW(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    'Done: {
-        dwError = ScmOpenServiceKey(
-            (*lpService).lpServiceName,
-            KEY_READ,
-            core::ptr::addr_of_mut!(hServiceKey),
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'Done;
-        }
+        'Done: {
+            dwError = ScmOpenServiceKey(
+                (*lpService).lpServiceName,
+                KEY_READ,
+                core::ptr::addr_of_mut!(hServiceKey),
+            );
+            if dwError != ERROR_SUCCESS {
+                break 'Done;
+            }
 
-        dwError = ScmReadString(
-            hServiceKey,
-            wstr!("ImagePath\0").as_ptr(),
-            core::ptr::addr_of_mut!(lpImagePath),
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'Done;
-        }
+            dwError = ScmReadString(
+                hServiceKey,
+                wstr!("ImagePath\0").as_ptr(),
+                core::ptr::addr_of_mut!(lpImagePath),
+            );
+            if dwError != ERROR_SUCCESS {
+                break 'Done;
+            }
 
-        ScmReadString(
-            hServiceKey,
-            wstr!("ObjectName\0").as_ptr(),
-            core::ptr::addr_of_mut!(lpServiceStartName),
-        );
+            ScmReadString(
+                hServiceKey,
+                wstr!("ObjectName\0").as_ptr(),
+                core::ptr::addr_of_mut!(lpServiceStartName),
+            );
 
-        ScmReadDependencies(
-            hServiceKey,
-            core::ptr::addr_of_mut!(lpDependencies),
-            core::ptr::addr_of_mut!(dwDependenciesLength),
-        );
+            ScmReadDependencies(
+                hServiceKey,
+                core::ptr::addr_of_mut!(lpDependencies),
+                core::ptr::addr_of_mut!(dwDependenciesLength),
+            );
 
-        dwRequiredSize = core::mem::size_of::<QUERY_SERVICE_CONFIGW>() as DWORD;
-
-        if !lpImagePath.is_null() {
-            dwRequiredSize += ((wcslen(lpImagePath) + 1) * core::mem::size_of::<u16>()) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
-        }
-
-        if !(*lpService).lpGroup.is_null() && !(*(*lpService).lpGroup).lpGroupName.is_null() {
-            dwRequiredSize += ((wcslen((*(*lpService).lpGroup).lpGroupName) + 1)
-                * core::mem::size_of::<u16>()) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
-        }
-
-        if !lpDependencies.is_null() {
-            dwRequiredSize += dwDependenciesLength * core::mem::size_of::<u16>() as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
-        }
-
-        if !lpServiceStartName.is_null() {
-            dwRequiredSize +=
-                ((wcslen(lpServiceStartName) + 1) * core::mem::size_of::<u16>()) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
-        }
-
-        if !(*lpService).lpDisplayName.is_null() {
-            dwRequiredSize +=
-                ((wcslen((*lpService).lpDisplayName) + 1) * core::mem::size_of::<u16>()) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
-        }
-
-        if lpServiceConfig.is_null() || cbBufSize < dwRequiredSize {
-            dwError = ERROR_INSUFFICIENT_BUFFER;
-        } else {
-            (*lpServiceConfig).dwServiceType = (*lpService).Status.dwServiceType;
-            (*lpServiceConfig).dwStartType = (*lpService).dwStartType;
-            (*lpServiceConfig).dwErrorControl = (*lpService).dwErrorControl;
-            (*lpServiceConfig).dwTagId = (*lpService).dwTag;
-
-            lpStr = lpServiceConfig.add(1) as LPWSTR;
+            dwRequiredSize = core::mem::size_of::<QUERY_SERVICE_CONFIGW>() as DWORD;
 
             if !lpImagePath.is_null() {
-                wcscpy(lpStr, lpImagePath);
+                dwRequiredSize += ((wcslen(lpImagePath) + 1) * core::mem::size_of::<u16>()) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
             }
-
-            (*lpServiceConfig).lpBinaryPathName =
-                ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
-            lpStr = lpStr.add(wcslen(lpStr) + 1);
 
             if !(*lpService).lpGroup.is_null() && !(*(*lpService).lpGroup).lpGroupName.is_null() {
-                wcscpy(lpStr, (*(*lpService).lpGroup).lpGroupName);
+                dwRequiredSize += ((wcslen((*(*lpService).lpGroup).lpGroupName) + 1)
+                    * core::mem::size_of::<u16>()) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
             }
 
-            (*lpServiceConfig).lpLoadOrderGroup =
-                ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
-            lpStr = lpStr.add(wcslen(lpStr) + 1);
-
             if !lpDependencies.is_null() {
-                memcpy(
-                    lpStr as *mut core::ffi::c_void,
-                    lpDependencies as *const core::ffi::c_void,
-                    (dwDependenciesLength as usize) * core::mem::size_of::<u16>(),
-                );
+                dwRequiredSize += dwDependenciesLength * core::mem::size_of::<u16>() as DWORD;
             } else {
-                *lpStr = 0;
-            }
-
-            (*lpServiceConfig).lpDependencies =
-                ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
-            if !lpDependencies.is_null() {
-                lpStr = lpStr.add(dwDependenciesLength as usize);
-            } else {
-                lpStr = lpStr.add(wcslen(lpStr) + 1);
+                dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
             }
 
             if !lpServiceStartName.is_null() {
-                wcscpy(lpStr, lpServiceStartName);
+                dwRequiredSize +=
+                    ((wcslen(lpServiceStartName) + 1) * core::mem::size_of::<u16>()) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
             }
-
-            (*lpServiceConfig).lpServiceStartName =
-                ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
-            lpStr = lpStr.add(wcslen(lpStr) + 1);
 
             if !(*lpService).lpDisplayName.is_null() {
-                wcscpy(lpStr, (*lpService).lpDisplayName);
+                dwRequiredSize +=
+                    ((wcslen((*lpService).lpDisplayName) + 1) * core::mem::size_of::<u16>()) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<u16>() as DWORD;
             }
 
-            (*lpServiceConfig).lpDisplayName =
-                ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
+            if lpServiceConfig.is_null() || cbBufSize < dwRequiredSize {
+                dwError = ERROR_INSUFFICIENT_BUFFER;
+            } else {
+                (*lpServiceConfig).dwServiceType = (*lpService).Status.dwServiceType;
+                (*lpServiceConfig).dwStartType = (*lpService).dwStartType;
+                (*lpServiceConfig).dwErrorControl = (*lpService).dwErrorControl;
+                (*lpServiceConfig).dwTagId = (*lpService).dwTag;
+
+                lpStr = lpServiceConfig.add(1) as LPWSTR;
+
+                if !lpImagePath.is_null() {
+                    wcscpy(lpStr, lpImagePath);
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpBinaryPathName =
+                    ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
+                lpStr = lpStr.add(wcslen(lpStr) + 1);
+
+                if !(*lpService).lpGroup.is_null() && !(*(*lpService).lpGroup).lpGroupName.is_null() {
+                    wcscpy(lpStr, (*(*lpService).lpGroup).lpGroupName);
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpLoadOrderGroup =
+                    ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
+                lpStr = lpStr.add(wcslen(lpStr) + 1);
+
+                if !lpDependencies.is_null() {
+                    memcpy(
+                        lpStr as *mut core::ffi::c_void,
+                        lpDependencies as *const core::ffi::c_void,
+                        (dwDependenciesLength as usize) * core::mem::size_of::<u16>(),
+                    );
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpDependencies =
+                    ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
+                if !lpDependencies.is_null() {
+                    lpStr = lpStr.add(dwDependenciesLength as usize);
+                } else {
+                    lpStr = lpStr.add(wcslen(lpStr) + 1);
+                }
+
+                if !lpServiceStartName.is_null() {
+                    wcscpy(lpStr, lpServiceStartName);
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpServiceStartName =
+                    ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
+                lpStr = lpStr.add(wcslen(lpStr) + 1);
+
+                if !(*lpService).lpDisplayName.is_null() {
+                    wcscpy(lpStr, (*lpService).lpDisplayName);
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpDisplayName =
+                    ((lpStr as usize) - (lpServiceConfig as usize)) as LPWSTR;
+            }
+
+            if !pcbBytesNeeded.is_null() {
+                *pcbBytesNeeded = dwRequiredSize;
+            }
         }
 
-        if !pcbBytesNeeded.is_null() {
-            *pcbBytesNeeded = dwRequiredSize;
-        }
-    }
-
-    ScmUnlockDatabase();
+    });
 
     if !lpImagePath.is_null() {
         HeapFree(GetProcessHeap(), 0, lpImagePath as *mut core::ffi::c_void);
@@ -3806,7 +3795,7 @@ pub unsafe extern "system" fn RQueryServiceConfigA(
     let mut lpDependencies: LPWSTR = core::ptr::null_mut();
     let mut dwDependenciesLength: DWORD = 0;
     let mut dwRequiredSize: DWORD = 0;
-    let mut lpStr: LPSTR;
+    let mut lpStr: LPSTR = core::ptr::null_mut();
 
     if ScmShutdown != 0 {
         return ERROR_SHUTDOWN_IN_PROGRESS;
@@ -3826,184 +3815,184 @@ pub unsafe extern "system" fn RQueryServiceConfigA(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    'done: loop {
-        dwError = ScmOpenServiceKey(
-            (*lpService).lpServiceName,
-            KEY_READ,
-            &mut hServiceKey,
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
+        'done: loop {
+            dwError = ScmOpenServiceKey(
+                (*lpService).lpServiceName,
+                KEY_READ,
+                &mut hServiceKey,
+            );
+            if dwError != ERROR_SUCCESS {
+                break 'done;
+            }
 
-        dwError = ScmReadString(
-            hServiceKey,
-            w!("ImagePath").as_ptr() as LPWSTR,
-            &mut lpImagePath,
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
+            dwError = ScmReadString(
+                hServiceKey,
+                w!("ImagePath").as_ptr() as LPWSTR,
+                &mut lpImagePath,
+            );
+            if dwError != ERROR_SUCCESS {
+                break 'done;
+            }
 
-        ScmReadString(
-            hServiceKey,
-            w!("ObjectName").as_ptr() as LPWSTR,
-            &mut lpServiceStartName,
-        );
+            ScmReadString(
+                hServiceKey,
+                w!("ObjectName").as_ptr() as LPWSTR,
+                &mut lpServiceStartName,
+            );
 
-        ScmReadDependencies(hServiceKey, &mut lpDependencies, &mut dwDependenciesLength);
+            ScmReadDependencies(hServiceKey, &mut lpDependencies, &mut dwDependenciesLength);
 
-        dwRequiredSize = core::mem::size_of::<QUERY_SERVICE_CONFIGA>() as DWORD;
-
-        if !lpImagePath.is_null() {
-            dwRequiredSize += (wcslen(lpImagePath) + 1) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
-        }
-
-        if !(*lpService).lpGroup.is_null() && !(*(*lpService).lpGroup).lpGroupName.is_null() {
-            dwRequiredSize += (wcslen((*(*lpService).lpGroup).lpGroupName) + 1) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
-        }
-
-        if !lpDependencies.is_null() {
-            dwRequiredSize += dwDependenciesLength;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
-        }
-
-        if !lpServiceStartName.is_null() {
-            dwRequiredSize += (wcslen(lpServiceStartName) + 1) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
-        }
-
-        if !(*lpService).lpDisplayName.is_null() {
-            dwRequiredSize += (wcslen((*lpService).lpDisplayName) + 1) as DWORD;
-        } else {
-            dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
-        }
-
-        if lpServiceConfig.is_null() || cbBufSize < dwRequiredSize {
-            dwError = ERROR_INSUFFICIENT_BUFFER;
-        } else {
-            (*lpServiceConfig).dwServiceType = (*lpService).Status.dwServiceType;
-            (*lpServiceConfig).dwStartType = (*lpService).dwStartType;
-            (*lpServiceConfig).dwErrorControl = (*lpService).dwErrorControl;
-            (*lpServiceConfig).dwTagId = (*lpService).dwTag;
-
-            lpStr = lpServiceConfig.add(1) as LPSTR;
+            dwRequiredSize = core::mem::size_of::<QUERY_SERVICE_CONFIGA>() as DWORD;
 
             if !lpImagePath.is_null() {
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    lpImagePath,
-                    -1,
-                    lpStr,
-                    (wcslen(lpImagePath) + 1) as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                );
+                dwRequiredSize += (wcslen(lpImagePath) + 1) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
             }
-
-            (*lpServiceConfig).lpBinaryPathName =
-                (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
-            lpStr = lpStr.add(strlen(lpStr) + 1);
 
             if !(*lpService).lpGroup.is_null() && !(*(*lpService).lpGroup).lpGroupName.is_null() {
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    (*(*lpService).lpGroup).lpGroupName,
-                    -1,
-                    lpStr,
-                    (wcslen((*(*lpService).lpGroup).lpGroupName) + 1) as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                );
+                dwRequiredSize += (wcslen((*(*lpService).lpGroup).lpGroupName) + 1) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
             }
 
-            (*lpServiceConfig).lpLoadOrderGroup =
-                (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
-            lpStr = lpStr.add(strlen(lpStr) + 1);
-
             if !lpDependencies.is_null() {
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    lpDependencies,
-                    dwDependenciesLength as i32,
-                    lpStr,
-                    dwDependenciesLength as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                );
+                dwRequiredSize += dwDependenciesLength;
             } else {
-                *lpStr = 0;
-            }
-
-            (*lpServiceConfig).lpDependencies =
-                (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
-            if !lpDependencies.is_null() {
-                lpStr = lpStr.add(dwDependenciesLength as usize);
-            } else {
-                lpStr = lpStr.add(strlen(lpStr) + 1);
+                dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
             }
 
             if !lpServiceStartName.is_null() {
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    lpServiceStartName,
-                    -1,
-                    lpStr,
-                    (wcslen(lpServiceStartName) + 1) as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                );
+                dwRequiredSize += (wcslen(lpServiceStartName) + 1) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
             }
-
-            (*lpServiceConfig).lpServiceStartName =
-                (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
-            lpStr = lpStr.add(strlen(lpStr) + 1);
 
             if !(*lpService).lpDisplayName.is_null() {
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    (*lpService).lpDisplayName,
-                    -1,
-                    lpStr,
-                    (wcslen((*lpService).lpDisplayName) + 1) as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                );
+                dwRequiredSize += (wcslen((*lpService).lpDisplayName) + 1) as DWORD;
             } else {
-                *lpStr = 0;
+                dwRequiredSize += 2 * core::mem::size_of::<CHAR>() as DWORD;
             }
 
-            (*lpServiceConfig).lpDisplayName =
-                (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
+            if lpServiceConfig.is_null() || cbBufSize < dwRequiredSize {
+                dwError = ERROR_INSUFFICIENT_BUFFER;
+            } else {
+                (*lpServiceConfig).dwServiceType = (*lpService).Status.dwServiceType;
+                (*lpServiceConfig).dwStartType = (*lpService).dwStartType;
+                (*lpServiceConfig).dwErrorControl = (*lpService).dwErrorControl;
+                (*lpServiceConfig).dwTagId = (*lpService).dwTag;
+
+                lpStr = lpServiceConfig.add(1) as LPSTR;
+
+                if !lpImagePath.is_null() {
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        lpImagePath,
+                        -1,
+                        lpStr,
+                        (wcslen(lpImagePath) + 1) as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpBinaryPathName =
+                    (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
+                lpStr = lpStr.add(strlen(lpStr) + 1);
+
+                if !(*lpService).lpGroup.is_null() && !(*(*lpService).lpGroup).lpGroupName.is_null() {
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        (*(*lpService).lpGroup).lpGroupName,
+                        -1,
+                        lpStr,
+                        (wcslen((*(*lpService).lpGroup).lpGroupName) + 1) as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpLoadOrderGroup =
+                    (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
+                lpStr = lpStr.add(strlen(lpStr) + 1);
+
+                if !lpDependencies.is_null() {
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        lpDependencies,
+                        dwDependenciesLength as i32,
+                        lpStr,
+                        dwDependenciesLength as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpDependencies =
+                    (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
+                if !lpDependencies.is_null() {
+                    lpStr = lpStr.add(dwDependenciesLength as usize);
+                } else {
+                    lpStr = lpStr.add(strlen(lpStr) + 1);
+                }
+
+                if !lpServiceStartName.is_null() {
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        lpServiceStartName,
+                        -1,
+                        lpStr,
+                        (wcslen(lpServiceStartName) + 1) as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpServiceStartName =
+                    (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
+                lpStr = lpStr.add(strlen(lpStr) + 1);
+
+                if !(*lpService).lpDisplayName.is_null() {
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        (*lpService).lpDisplayName,
+                        -1,
+                        lpStr,
+                        (wcslen((*lpService).lpDisplayName) + 1) as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                } else {
+                    *lpStr = 0;
+                }
+
+                (*lpServiceConfig).lpDisplayName =
+                    (lpStr as ULONG_PTR - lpServiceConfig as ULONG_PTR) as LPSTR;
+            }
+
+            if !pcbBytesNeeded.is_null() {
+                *pcbBytesNeeded = dwRequiredSize;
+            }
+
+            break 'done;
         }
 
-        if !pcbBytesNeeded.is_null() {
-            *pcbBytesNeeded = dwRequiredSize;
-        }
-
-        break 'done;
-    }
-
-    ScmUnlockDatabase();
+    });
 
     if !lpImagePath.is_null() {
         HeapFree(GetProcessHeap(), 0, lpImagePath as _);
@@ -4325,7 +4314,7 @@ pub unsafe extern "system" fn RI_ScGetCurrentGroupStateW(
     lpState: LPDWORD,
 ) -> DWORD {
     let hManager: PMANAGER_HANDLE;
-    let pServiceGroup: PSERVICE_GROUP;
+    let mut pServiceGroup: PSERVICE_GROUP = core::ptr::null_mut();
     let mut dwError: DWORD = ERROR_SUCCESS;
 
     if ScmShutdown != 0 {
@@ -4345,16 +4334,16 @@ pub unsafe extern "system" fn RI_ScGetCurrentGroupStateW(
         return ERROR_ACCESS_DENIED;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    pServiceGroup = ScmGetServiceGroupByName(lpLoadOrderGroup);
-    if pServiceGroup.is_null() {
-        dwError = ERROR_SERVICE_DOES_NOT_EXIST;
-    } else {
-        *lpState = 0;
-    }
+        pServiceGroup = ScmGetServiceGroupByName(lpLoadOrderGroup);
+        if pServiceGroup.is_null() {
+            dwError = ERROR_SERVICE_DOES_NOT_EXIST;
+        } else {
+            *lpState = 0;
+        }
 
-    ScmUnlockDatabase();
+    });
 
     dwError
 }
@@ -4372,17 +4361,17 @@ pub unsafe extern "system" fn REnumServiceGroupW(
     pszGroupName: LPCWSTR,
 ) -> DWORD {
     let hManager: PMANAGER_HANDLE;
-    let lpService: PSERVICE;
+    let mut lpService: PSERVICE = core::ptr::null_mut();
     let mut dwError: DWORD = ERROR_SUCCESS;
-    let mut ServiceEntry: PLIST_ENTRY;
-    let mut CurrentService: PSERVICE;
-    let mut dwState: DWORD;
-    let mut dwRequiredSize: DWORD;
-    let mut dwServiceCount: DWORD;
-    let mut dwSize: DWORD;
+    let mut ServiceEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut CurrentService: PSERVICE = core::ptr::null_mut();
+    let mut dwState: DWORD = 0;
+    let mut dwRequiredSize: DWORD = 0;
+    let mut dwServiceCount: DWORD = 0;
+    let mut dwSize: DWORD = 0;
     let mut dwLastResumeCount: DWORD = 0;
-    let mut lpStatusPtr: LPENUM_SERVICE_STATUSW;
-    let mut lpStringPtr: LPWSTR;
+    let mut lpStatusPtr: LPENUM_SERVICE_STATUSW = core::ptr::null_mut();
+    let mut lpStringPtr: LPWSTR = core::ptr::null_mut();
 
     if ScmShutdown != 0 {
         return ERROR_SHUTDOWN_IN_PROGRESS;
@@ -4420,205 +4409,205 @@ pub unsafe extern "system" fn REnumServiceGroupW(
         dwLastResumeCount = *lpResumeIndex;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    lpService = ScmGetServiceEntryByResumeCount(dwLastResumeCount);
+        lpService = ScmGetServiceEntryByResumeCount(dwLastResumeCount);
 
-    'done: {
-        if lpService.is_null() {
-            dwError = ERROR_SUCCESS;
-            break 'done;
-        }
-
-        dwRequiredSize = 0;
-        dwServiceCount = 0;
-
-        ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
-        'enum1: while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-            CurrentService = (ServiceEntry as usize
-                - core::mem::offset_of!(SERVICE, ServiceListEntry))
-                as PSERVICE;
-
-            'cont: {
-                if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
-                    break 'cont;
-                }
-
-                dwState = SERVICE_ACTIVE;
-                if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
-                    dwState = SERVICE_INACTIVE;
-                }
-
-                if (dwState & dwServiceState) == 0 {
-                    break 'cont;
-                }
-
-                if !pszGroupName.is_null() {
-                    if *pszGroupName == 0 {
-                        if !(*CurrentService).lpGroup.is_null() {
-                            break 'cont;
-                        }
-                    } else {
-                        if (*CurrentService).lpGroup.is_null()
-                            || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
-                        {
-                            break 'cont;
-                        }
-                    }
-                }
-
-                dwSize = core::mem::size_of::<ENUM_SERVICE_STATUSW>() as DWORD
-                    + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>())
-                        as DWORD
-                    + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>())
-                        as DWORD;
-
-                if dwRequiredSize + dwSize > cbBufSize {
-                    break 'enum1;
-                }
-
-                dwRequiredSize += dwSize;
-                dwServiceCount += 1;
-                dwLastResumeCount = (*CurrentService).dwResumeCount;
+        'done: {
+            if lpService.is_null() {
+                dwError = ERROR_SUCCESS;
+                break 'done;
             }
 
-            ServiceEntry = (*ServiceEntry).Flink;
-        }
+            dwRequiredSize = 0;
+            dwServiceCount = 0;
 
-        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-            CurrentService = (ServiceEntry as usize
-                - core::mem::offset_of!(SERVICE, ServiceListEntry))
-                as PSERVICE;
+            ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
+            'enum1: while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+                CurrentService = (ServiceEntry as usize
+                    - core::mem::offset_of!(SERVICE, ServiceListEntry))
+                    as PSERVICE;
 
-            'cont: {
-                if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
-                    break 'cont;
-                }
+                'cont: {
+                    if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
+                        break 'cont;
+                    }
 
-                dwState = SERVICE_ACTIVE;
-                if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
-                    dwState = SERVICE_INACTIVE;
-                }
+                    dwState = SERVICE_ACTIVE;
+                    if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
+                        dwState = SERVICE_INACTIVE;
+                    }
 
-                if (dwState & dwServiceState) == 0 {
-                    break 'cont;
-                }
+                    if (dwState & dwServiceState) == 0 {
+                        break 'cont;
+                    }
 
-                if !pszGroupName.is_null() {
-                    if *pszGroupName == 0 {
-                        if !(*CurrentService).lpGroup.is_null() {
-                            break 'cont;
-                        }
-                    } else {
-                        if (*CurrentService).lpGroup.is_null()
-                            || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
-                        {
-                            break 'cont;
+                    if !pszGroupName.is_null() {
+                        if *pszGroupName == 0 {
+                            if !(*CurrentService).lpGroup.is_null() {
+                                break 'cont;
+                            }
+                        } else {
+                            if (*CurrentService).lpGroup.is_null()
+                                || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
+                            {
+                                break 'cont;
+                            }
                         }
                     }
+
+                    dwSize = core::mem::size_of::<ENUM_SERVICE_STATUSW>() as DWORD
+                        + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>())
+                            as DWORD
+                        + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>())
+                            as DWORD;
+
+                    if dwRequiredSize + dwSize > cbBufSize {
+                        break 'enum1;
+                    }
+
+                    dwRequiredSize += dwSize;
+                    dwServiceCount += 1;
+                    dwLastResumeCount = (*CurrentService).dwResumeCount;
                 }
 
-                dwRequiredSize += core::mem::size_of::<ENUM_SERVICE_STATUSW>() as DWORD
-                    + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>())
-                        as DWORD
-                    + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>())
-                        as DWORD;
-
-                dwError = ERROR_MORE_DATA;
+                ServiceEntry = (*ServiceEntry).Flink;
             }
 
-            ServiceEntry = (*ServiceEntry).Flink;
-        }
+            while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+                CurrentService = (ServiceEntry as usize
+                    - core::mem::offset_of!(SERVICE, ServiceListEntry))
+                    as PSERVICE;
 
-        if !lpResumeIndex.is_null() {
-            *lpResumeIndex = dwLastResumeCount;
-        }
+                'cont: {
+                    if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
+                        break 'cont;
+                    }
 
-        *lpServicesReturned = dwServiceCount;
-        *pcbBytesNeeded = dwRequiredSize;
+                    dwState = SERVICE_ACTIVE;
+                    if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
+                        dwState = SERVICE_INACTIVE;
+                    }
 
-        lpStatusPtr = lpBuffer as LPENUM_SERVICE_STATUSW;
-        lpStringPtr = (lpBuffer as usize
-            + (dwServiceCount as usize) * core::mem::size_of::<ENUM_SERVICE_STATUSW>())
-            as LPWSTR;
+                    if (dwState & dwServiceState) == 0 {
+                        break 'cont;
+                    }
 
-        dwRequiredSize = 0;
-        ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
-        'enum2: while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-            CurrentService = (ServiceEntry as usize
-                - core::mem::offset_of!(SERVICE, ServiceListEntry))
-                as PSERVICE;
-
-            'cont: {
-                if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
-                    break 'cont;
-                }
-
-                dwState = SERVICE_ACTIVE;
-                if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
-                    dwState = SERVICE_INACTIVE;
-                }
-
-                if (dwState & dwServiceState) == 0 {
-                    break 'cont;
-                }
-
-                if !pszGroupName.is_null() {
-                    if *pszGroupName == 0 {
-                        if !(*CurrentService).lpGroup.is_null() {
-                            break 'cont;
-                        }
-                    } else {
-                        if (*CurrentService).lpGroup.is_null()
-                            || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
-                        {
-                            break 'cont;
+                    if !pszGroupName.is_null() {
+                        if *pszGroupName == 0 {
+                            if !(*CurrentService).lpGroup.is_null() {
+                                break 'cont;
+                            }
+                        } else {
+                            if (*CurrentService).lpGroup.is_null()
+                                || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
+                            {
+                                break 'cont;
+                            }
                         }
                     }
+
+                    dwRequiredSize += core::mem::size_of::<ENUM_SERVICE_STATUSW>() as DWORD
+                        + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>())
+                            as DWORD
+                        + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>())
+                            as DWORD;
+
+                    dwError = ERROR_MORE_DATA;
                 }
 
-                dwSize = core::mem::size_of::<ENUM_SERVICE_STATUSW>() as DWORD
-                    + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>())
-                        as DWORD
-                    + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>())
-                        as DWORD;
-
-                if dwRequiredSize + dwSize > cbBufSize {
-                    break 'enum2;
-                }
-
-                wcscpy(lpStringPtr, (*CurrentService).lpServiceName);
-                (*lpStatusPtr).lpServiceName =
-                    (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
-                lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpServiceName) + 1);
-
-                wcscpy(lpStringPtr, (*CurrentService).lpDisplayName);
-                (*lpStatusPtr).lpDisplayName =
-                    (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
-                lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpDisplayName) + 1);
-
-                memcpy(
-                    core::ptr::addr_of_mut!((*lpStatusPtr).ServiceStatus) as *mut _,
-                    core::ptr::addr_of!((*CurrentService).Status) as *const _,
-                    core::mem::size_of::<SERVICE_STATUS>(),
-                );
-
-                lpStatusPtr = lpStatusPtr.add(1);
-                dwRequiredSize += dwSize;
+                ServiceEntry = (*ServiceEntry).Flink;
             }
 
-            ServiceEntry = (*ServiceEntry).Flink;
-        }
-
-        if dwError == ERROR_SUCCESS {
-            *pcbBytesNeeded = 0;
             if !lpResumeIndex.is_null() {
-                *lpResumeIndex = 0;
+                *lpResumeIndex = dwLastResumeCount;
+            }
+
+            *lpServicesReturned = dwServiceCount;
+            *pcbBytesNeeded = dwRequiredSize;
+
+            lpStatusPtr = lpBuffer as LPENUM_SERVICE_STATUSW;
+            lpStringPtr = (lpBuffer as usize
+                + (dwServiceCount as usize) * core::mem::size_of::<ENUM_SERVICE_STATUSW>())
+                as LPWSTR;
+
+            dwRequiredSize = 0;
+            ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
+            'enum2: while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+                CurrentService = (ServiceEntry as usize
+                    - core::mem::offset_of!(SERVICE, ServiceListEntry))
+                    as PSERVICE;
+
+                'cont: {
+                    if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
+                        break 'cont;
+                    }
+
+                    dwState = SERVICE_ACTIVE;
+                    if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
+                        dwState = SERVICE_INACTIVE;
+                    }
+
+                    if (dwState & dwServiceState) == 0 {
+                        break 'cont;
+                    }
+
+                    if !pszGroupName.is_null() {
+                        if *pszGroupName == 0 {
+                            if !(*CurrentService).lpGroup.is_null() {
+                                break 'cont;
+                            }
+                        } else {
+                            if (*CurrentService).lpGroup.is_null()
+                                || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
+                            {
+                                break 'cont;
+                            }
+                        }
+                    }
+
+                    dwSize = core::mem::size_of::<ENUM_SERVICE_STATUSW>() as DWORD
+                        + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>())
+                            as DWORD
+                        + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>())
+                            as DWORD;
+
+                    if dwRequiredSize + dwSize > cbBufSize {
+                        break 'enum2;
+                    }
+
+                    wcscpy(lpStringPtr, (*CurrentService).lpServiceName);
+                    (*lpStatusPtr).lpServiceName =
+                        (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
+                    lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpServiceName) + 1);
+
+                    wcscpy(lpStringPtr, (*CurrentService).lpDisplayName);
+                    (*lpStatusPtr).lpDisplayName =
+                        (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
+                    lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpDisplayName) + 1);
+
+                    memcpy(
+                        core::ptr::addr_of_mut!((*lpStatusPtr).ServiceStatus) as *mut _,
+                        core::ptr::addr_of!((*CurrentService).Status) as *const _,
+                        core::mem::size_of::<SERVICE_STATUS>(),
+                    );
+
+                    lpStatusPtr = lpStatusPtr.add(1);
+                    dwRequiredSize += dwSize;
+                }
+
+                ServiceEntry = (*ServiceEntry).Flink;
+            }
+
+            if dwError == ERROR_SUCCESS {
+                *pcbBytesNeeded = 0;
+                if !lpResumeIndex.is_null() {
+                    *lpResumeIndex = 0;
+                }
             }
         }
-    }
 
-    ScmUnlockDatabase();
+    });
 
     dwError
 }
@@ -5021,66 +5010,66 @@ pub unsafe extern "system" fn RChangeServiceConfig2W(
         }
     }
 
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    'done: {
-        if (*lpService).bDeleted != 0 {
-            dwError = ERROR_SERVICE_MARKED_FOR_DELETE;
-            break 'done;
-        }
+        'done: {
+            if (*lpService).bDeleted != 0 {
+                dwError = ERROR_SERVICE_MARKED_FOR_DELETE;
+                break 'done;
+            }
 
-        dwError = ScmOpenServiceKey(
-            (*lpService).szServiceName.as_mut_ptr(),
-            KEY_READ | KEY_SET_VALUE,
-            &mut hServiceKey,
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
+            dwError = ScmOpenServiceKey(
+                (*lpService).szServiceName.as_mut_ptr(),
+                KEY_READ | KEY_SET_VALUE,
+                &mut hServiceKey,
+            );
+            if dwError != ERROR_SUCCESS {
+                break 'done;
+            }
 
-        if Info.dwInfoLevel == SERVICE_CONFIG_DESCRIPTION {
-            let lpServiceDescription: LPSERVICE_DESCRIPTIONW =
-                Info.__bindgen_anon_1.psd as LPSERVICE_DESCRIPTIONW;
+            if Info.dwInfoLevel == SERVICE_CONFIG_DESCRIPTION {
+                let lpServiceDescription: LPSERVICE_DESCRIPTIONW =
+                    Info.__bindgen_anon_1.psd as LPSERVICE_DESCRIPTIONW;
 
-            if !lpServiceDescription.is_null()
-                && !(*lpServiceDescription).lpDescription.is_null()
-            {
-                if *(*lpServiceDescription).lpDescription == 0 {
-                    dwError = RegDeleteValueW(
-                        hServiceKey,
-                        w!("Description").as_ptr() as *const u16,
-                    ) as DWORD;
+                if !lpServiceDescription.is_null()
+                    && !(*lpServiceDescription).lpDescription.is_null()
+                {
+                    if *(*lpServiceDescription).lpDescription == 0 {
+                        dwError = RegDeleteValueW(
+                            hServiceKey,
+                            w!("Description").as_ptr() as *const u16,
+                        ) as DWORD;
 
-                    if dwError == ERROR_FILE_NOT_FOUND {
-                        dwError = ERROR_SUCCESS;
+                        if dwError == ERROR_FILE_NOT_FOUND {
+                            dwError = ERROR_SUCCESS;
+                        }
+                    } else {
+                        dwError = RegSetValueExW(
+                            hServiceKey,
+                            w!("Description").as_ptr() as *const u16,
+                            0,
+                            REG_SZ,
+                            (*lpServiceDescription).lpDescription as LPBYTE,
+                            ((wcslen((*lpServiceDescription).lpDescription) + 1)
+                                * core::mem::size_of::<WCHAR>()) as DWORD,
+                        ) as DWORD;
                     }
                 } else {
-                    dwError = RegSetValueExW(
-                        hServiceKey,
-                        w!("Description").as_ptr() as *const u16,
-                        0,
-                        REG_SZ,
-                        (*lpServiceDescription).lpDescription as LPBYTE,
-                        ((wcslen((*lpServiceDescription).lpDescription) + 1)
-                            * core::mem::size_of::<WCHAR>()) as DWORD,
-                    ) as DWORD;
+                    dwError = ERROR_SUCCESS;
                 }
-            } else {
-                dwError = ERROR_SUCCESS;
+            } else if Info.dwInfoLevel == SERVICE_CONFIG_FAILURE_ACTIONS {
+                dwError = ScmSetFailureActions(
+                    hServiceKey,
+                    Info.__bindgen_anon_1.psfa as LPSERVICE_FAILURE_ACTIONSW,
+                );
             }
-        } else if Info.dwInfoLevel == SERVICE_CONFIG_FAILURE_ACTIONS {
-            dwError = ScmSetFailureActions(
-                hServiceKey,
-                Info.__bindgen_anon_1.psfa as LPSERVICE_FAILURE_ACTIONSW,
-            );
         }
-    }
 
-    if !hServiceKey.is_null() {
-        RegCloseKey(hServiceKey);
-    }
+        if !hServiceKey.is_null() {
+            RegCloseKey(hServiceKey);
+        }
 
-    ScmUnlockDatabase();
+    });
 
     dwError
 }
@@ -5129,201 +5118,201 @@ pub unsafe extern "system" fn RQueryServiceConfig2A(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    'done: {
-        dwError = ScmOpenServiceKey(
-            (*lpService).lpServiceName,
-            KEY_READ,
-            core::ptr::addr_of_mut!(hServiceKey),
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        if dwInfoLevel == SERVICE_CONFIG_DESCRIPTION {
-            let lpServiceDescription: LPSERVICE_DESCRIPTIONA = lpBuffer as LPSERVICE_DESCRIPTIONA;
-            let lpStr: LPSTR;
-
-            dwError = ScmReadString(
-                hServiceKey,
-                w!("Description").as_ptr() as LPWSTR,
-                core::ptr::addr_of_mut!(lpDescriptionW),
+        'done: {
+            dwError = ScmOpenServiceKey(
+                (*lpService).lpServiceName,
+                KEY_READ,
+                core::ptr::addr_of_mut!(hServiceKey),
             );
-            if dwError != ERROR_SUCCESS && dwError != ERROR_FILE_NOT_FOUND {
+            if dwError != ERROR_SUCCESS {
                 break 'done;
             }
 
-            *pcbBytesNeeded = core::mem::size_of::<SERVICE_DESCRIPTIONA>() as DWORD;
-            if dwError == ERROR_SUCCESS {
-                *pcbBytesNeeded += ((wcslen(lpDescriptionW) + 1)
-                    * core::mem::size_of::<WCHAR>()) as DWORD;
-            }
+            if dwInfoLevel == SERVICE_CONFIG_DESCRIPTION {
+                let lpServiceDescription: LPSERVICE_DESCRIPTIONA = lpBuffer as LPSERVICE_DESCRIPTIONA;
+                let lpStr: LPSTR;
 
-            if cbBufSize < *pcbBytesNeeded {
-                dwError = ERROR_INSUFFICIENT_BUFFER;
-                break 'done;
-            }
-
-            if dwError == ERROR_SUCCESS {
-                lpStr = lpServiceDescription.add(1) as LPSTR;
-
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    lpDescriptionW,
-                    -1,
-                    lpStr,
-                    wcslen(lpDescriptionW) as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                );
-                (*lpServiceDescription).lpDescription =
-                    (lpStr as ULONG_PTR - lpServiceDescription as ULONG_PTR) as LPSTR;
-            } else {
-                (*lpServiceDescription).lpDescription = core::ptr::null_mut();
-                dwError = ERROR_SUCCESS;
-            }
-        } else if dwInfoLevel == SERVICE_CONFIG_FAILURE_ACTIONS {
-            let lpFailureActions: LPSERVICE_FAILURE_ACTIONSA =
-                lpBuffer as LPSERVICE_FAILURE_ACTIONSA;
-            let mut lpStr: LPSTR;
-
-            dwError = RegQueryValueExW(
-                hServiceKey,
-                w!("FailureActions").as_ptr() as LPWSTR,
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(dwType),
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(dwRequiredSize),
-            ) as DWORD;
-            if dwError != ERROR_SUCCESS
-                && dwError != ERROR_MORE_DATA
-                && dwError != ERROR_FILE_NOT_FOUND
-            {
-                break 'done;
-            }
-
-            dwRequiredSize = if dwType == REG_BINARY {
-                max(
-                    core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD,
-                    dwRequiredSize,
-                )
-            } else {
-                core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD
-            };
-
-            ScmReadString(
-                hServiceKey,
-                w!("FailureCommand").as_ptr() as LPWSTR,
-                core::ptr::addr_of_mut!(lpFailureCommandW),
-            );
-
-            ScmReadString(
-                hServiceKey,
-                w!("RebootMessage").as_ptr() as LPWSTR,
-                core::ptr::addr_of_mut!(lpRebootMessageW),
-            );
-
-            if !lpRebootMessageW.is_null() {
-                dwRequiredSize += ((wcslen(lpRebootMessageW) + 1)
-                    * core::mem::size_of::<WCHAR>()) as DWORD;
-            }
-
-            if !lpFailureCommandW.is_null() {
-                dwRequiredSize += ((wcslen(lpFailureCommandW) + 1)
-                    * core::mem::size_of::<WCHAR>()) as DWORD;
-            }
-
-            if cbBufSize < dwRequiredSize {
-                *pcbBytesNeeded = dwRequiredSize;
-                dwError = ERROR_INSUFFICIENT_BUFFER;
-                break 'done;
-            }
-
-            if dwError != ERROR_FILE_NOT_FOUND && dwType == REG_BINARY {
-                dwError = RegQueryValueExW(
+                dwError = ScmReadString(
                     hServiceKey,
-                    w!("FailureActions").as_ptr() as LPWSTR,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    lpFailureActions as LPBYTE,
-                    core::ptr::addr_of_mut!(dwRequiredSize),
-                ) as DWORD;
+                    w!("Description").as_ptr() as LPWSTR,
+                    core::ptr::addr_of_mut!(lpDescriptionW),
+                );
                 if dwError != ERROR_SUCCESS && dwError != ERROR_FILE_NOT_FOUND {
                     break 'done;
                 }
 
-                if dwRequiredSize < core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD {
-                    dwRequiredSize = core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD;
+                *pcbBytesNeeded = core::mem::size_of::<SERVICE_DESCRIPTIONA>() as DWORD;
+                if dwError == ERROR_SUCCESS {
+                    *pcbBytesNeeded += ((wcslen(lpDescriptionW) + 1)
+                        * core::mem::size_of::<WCHAR>()) as DWORD;
                 }
-            } else {
-                dwError = ERROR_INVALID_DATA;
-            }
 
-            if dwError == ERROR_SUCCESS {
-                (*lpFailureActions).cActions = min(
-                    (*lpFailureActions).cActions,
-                    (dwRequiredSize - core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD)
-                        / core::mem::size_of::<SC_ACTION>() as DWORD,
-                );
+                if cbBufSize < *pcbBytesNeeded {
+                    dwError = ERROR_INSUFFICIENT_BUFFER;
+                    break 'done;
+                }
 
-                (*lpFailureActions).lpsaActions = if (*lpFailureActions).cActions > 0 {
-                    core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as ULONG_PTR as LPSC_ACTION
+                if dwError == ERROR_SUCCESS {
+                    lpStr = lpServiceDescription.add(1) as LPSTR;
+
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        lpDescriptionW,
+                        -1,
+                        lpStr,
+                        wcslen(lpDescriptionW) as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                    (*lpServiceDescription).lpDescription =
+                        (lpStr as ULONG_PTR - lpServiceDescription as ULONG_PTR) as LPSTR;
                 } else {
-                    core::ptr::null_mut()
+                    (*lpServiceDescription).lpDescription = core::ptr::null_mut();
+                    dwError = ERROR_SUCCESS;
+                }
+            } else if dwInfoLevel == SERVICE_CONFIG_FAILURE_ACTIONS {
+                let lpFailureActions: LPSERVICE_FAILURE_ACTIONSA =
+                    lpBuffer as LPSERVICE_FAILURE_ACTIONSA;
+                let mut lpStr: LPSTR;
+
+                dwError = RegQueryValueExW(
+                    hServiceKey,
+                    w!("FailureActions").as_ptr() as LPWSTR,
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(dwType),
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(dwRequiredSize),
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS
+                    && dwError != ERROR_MORE_DATA
+                    && dwError != ERROR_FILE_NOT_FOUND
+                {
+                    break 'done;
+                }
+
+                dwRequiredSize = if dwType == REG_BINARY {
+                    max(
+                        core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD,
+                        dwRequiredSize,
+                    )
+                } else {
+                    core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD
                 };
 
-                lpStr = (lpFailureActions.add(1) as ULONG_PTR
-                    + (*lpFailureActions).cActions as ULONG_PTR
-                        * core::mem::size_of::<SC_ACTION>() as ULONG_PTR)
-                    as LPSTR;
-            } else {
-                (*lpFailureActions).dwResetPeriod = 0;
-                (*lpFailureActions).cActions = 0;
-                (*lpFailureActions).lpsaActions = core::ptr::null_mut();
-                lpStr = lpFailureActions.add(1) as LPSTR;
-            }
-
-            (*lpFailureActions).lpRebootMsg = core::ptr::null_mut();
-            (*lpFailureActions).lpCommand = core::ptr::null_mut();
-
-            if !lpRebootMessageW.is_null() {
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    lpRebootMessageW,
-                    -1,
-                    lpStr,
-                    wcslen(lpRebootMessageW) as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
+                ScmReadString(
+                    hServiceKey,
+                    w!("FailureCommand").as_ptr() as LPWSTR,
+                    core::ptr::addr_of_mut!(lpFailureCommandW),
                 );
-                (*lpFailureActions).lpRebootMsg =
-                    (lpStr as ULONG_PTR - lpFailureActions as ULONG_PTR) as LPSTR;
-                lpStr = lpStr.add(strlen(lpStr) + 1);
-            }
 
-            if !lpFailureCommandW.is_null() {
-                WideCharToMultiByte(
-                    CP_ACP,
-                    0,
-                    lpFailureCommandW,
-                    -1,
-                    lpStr,
-                    wcslen(lpFailureCommandW) as i32,
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
+                ScmReadString(
+                    hServiceKey,
+                    w!("RebootMessage").as_ptr() as LPWSTR,
+                    core::ptr::addr_of_mut!(lpRebootMessageW),
                 );
-                (*lpFailureActions).lpCommand =
-                    (lpStr as ULONG_PTR - lpFailureActions as ULONG_PTR) as LPSTR;
-            }
 
-            dwError = ERROR_SUCCESS;
+                if !lpRebootMessageW.is_null() {
+                    dwRequiredSize += ((wcslen(lpRebootMessageW) + 1)
+                        * core::mem::size_of::<WCHAR>()) as DWORD;
+                }
+
+                if !lpFailureCommandW.is_null() {
+                    dwRequiredSize += ((wcslen(lpFailureCommandW) + 1)
+                        * core::mem::size_of::<WCHAR>()) as DWORD;
+                }
+
+                if cbBufSize < dwRequiredSize {
+                    *pcbBytesNeeded = dwRequiredSize;
+                    dwError = ERROR_INSUFFICIENT_BUFFER;
+                    break 'done;
+                }
+
+                if dwError != ERROR_FILE_NOT_FOUND && dwType == REG_BINARY {
+                    dwError = RegQueryValueExW(
+                        hServiceKey,
+                        w!("FailureActions").as_ptr() as LPWSTR,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                        lpFailureActions as LPBYTE,
+                        core::ptr::addr_of_mut!(dwRequiredSize),
+                    ) as DWORD;
+                    if dwError != ERROR_SUCCESS && dwError != ERROR_FILE_NOT_FOUND {
+                        break 'done;
+                    }
+
+                    if dwRequiredSize < core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD {
+                        dwRequiredSize = core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD;
+                    }
+                } else {
+                    dwError = ERROR_INVALID_DATA;
+                }
+
+                if dwError == ERROR_SUCCESS {
+                    (*lpFailureActions).cActions = min(
+                        (*lpFailureActions).cActions,
+                        (dwRequiredSize - core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as DWORD)
+                            / core::mem::size_of::<SC_ACTION>() as DWORD,
+                    );
+
+                    (*lpFailureActions).lpsaActions = if (*lpFailureActions).cActions > 0 {
+                        core::mem::size_of::<SERVICE_FAILURE_ACTIONSA>() as ULONG_PTR as LPSC_ACTION
+                    } else {
+                        core::ptr::null_mut()
+                    };
+
+                    lpStr = (lpFailureActions.add(1) as ULONG_PTR
+                        + (*lpFailureActions).cActions as ULONG_PTR
+                            * core::mem::size_of::<SC_ACTION>() as ULONG_PTR)
+                        as LPSTR;
+                } else {
+                    (*lpFailureActions).dwResetPeriod = 0;
+                    (*lpFailureActions).cActions = 0;
+                    (*lpFailureActions).lpsaActions = core::ptr::null_mut();
+                    lpStr = lpFailureActions.add(1) as LPSTR;
+                }
+
+                (*lpFailureActions).lpRebootMsg = core::ptr::null_mut();
+                (*lpFailureActions).lpCommand = core::ptr::null_mut();
+
+                if !lpRebootMessageW.is_null() {
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        lpRebootMessageW,
+                        -1,
+                        lpStr,
+                        wcslen(lpRebootMessageW) as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                    (*lpFailureActions).lpRebootMsg =
+                        (lpStr as ULONG_PTR - lpFailureActions as ULONG_PTR) as LPSTR;
+                    lpStr = lpStr.add(strlen(lpStr) + 1);
+                }
+
+                if !lpFailureCommandW.is_null() {
+                    WideCharToMultiByte(
+                        CP_ACP,
+                        0,
+                        lpFailureCommandW,
+                        -1,
+                        lpStr,
+                        wcslen(lpFailureCommandW) as i32,
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                    );
+                    (*lpFailureActions).lpCommand =
+                        (lpStr as ULONG_PTR - lpFailureActions as ULONG_PTR) as LPSTR;
+                }
+
+                dwError = ERROR_SUCCESS;
+            }
         }
-    }
 
-    ScmUnlockDatabase();
+    });
 
     if !lpDescriptionW.is_null() {
         HeapFree(GetProcessHeap(), 0, lpDescriptionW as *mut core::ffi::c_void);
@@ -5388,171 +5377,171 @@ pub unsafe extern "system" fn RQueryServiceConfig2W(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    'done: {
-        dwError = ScmOpenServiceKey(
-            (*lpService).lpServiceName,
-            KEY_READ,
-            core::ptr::addr_of_mut!(hServiceKey),
-        );
-        if dwError != ERROR_SUCCESS {
-            break 'done;
-        }
-
-        if dwInfoLevel == SERVICE_CONFIG_DESCRIPTION {
-            let lpServiceDescription = lpBuffer as LPSERVICE_DESCRIPTIONW;
-            let lpStr: LPWSTR;
-
-            dwError = ScmReadString(
-                hServiceKey,
-                wstr!("Description").as_ptr(),
-                core::ptr::addr_of_mut!(lpDescription),
+        'done: {
+            dwError = ScmOpenServiceKey(
+                (*lpService).lpServiceName,
+                KEY_READ,
+                core::ptr::addr_of_mut!(hServiceKey),
             );
-            if dwError != ERROR_SUCCESS && dwError != ERROR_FILE_NOT_FOUND {
+            if dwError != ERROR_SUCCESS {
                 break 'done;
             }
 
-            *pcbBytesNeeded = core::mem::size_of::<SERVICE_DESCRIPTIONW>() as DWORD;
-            if dwError == ERROR_SUCCESS {
-                *pcbBytesNeeded += ((wcslen(lpDescription) + 1)
-                    * core::mem::size_of::<u16>()) as DWORD;
-            }
+            if dwInfoLevel == SERVICE_CONFIG_DESCRIPTION {
+                let lpServiceDescription = lpBuffer as LPSERVICE_DESCRIPTIONW;
+                let lpStr: LPWSTR;
 
-            if cbBufSize < *pcbBytesNeeded {
-                dwError = ERROR_INSUFFICIENT_BUFFER;
-                break 'done;
-            }
-
-            if dwError == ERROR_SUCCESS {
-                lpStr = lpServiceDescription.add(1) as LPWSTR;
-                wcscpy(lpStr, lpDescription);
-                (*lpServiceDescription).lpDescription =
-                    ((lpStr as usize) - (lpServiceDescription as usize)) as LPWSTR;
-            } else {
-                (*lpServiceDescription).lpDescription = core::ptr::null_mut();
-                dwError = ERROR_SUCCESS;
-            }
-        } else if dwInfoLevel == SERVICE_CONFIG_FAILURE_ACTIONS {
-            let lpFailureActions = lpBuffer as LPSERVICE_FAILURE_ACTIONSW;
-            let mut lpStr: LPWSTR;
-
-            dwError = RegQueryValueExW(
-                hServiceKey,
-                wstr!("FailureActions").as_ptr(),
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(dwType),
-                core::ptr::null_mut(),
-                core::ptr::addr_of_mut!(dwRequiredSize),
-            ) as DWORD;
-            if dwError != ERROR_SUCCESS
-                && dwError != ERROR_MORE_DATA
-                && dwError != ERROR_FILE_NOT_FOUND
-            {
-                break 'done;
-            }
-
-            dwRequiredSize = if dwType == REG_BINARY {
-                max(
-                    core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD,
-                    dwRequiredSize,
-                )
-            } else {
-                core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD
-            };
-
-            ScmReadString(
-                hServiceKey,
-                wstr!("FailureCommand").as_ptr(),
-                core::ptr::addr_of_mut!(lpFailureCommand),
-            );
-
-            ScmReadString(
-                hServiceKey,
-                wstr!("RebootMessage").as_ptr(),
-                core::ptr::addr_of_mut!(lpRebootMessage),
-            );
-
-            if !lpRebootMessage.is_null() {
-                dwRequiredSize +=
-                    ((wcslen(lpRebootMessage) + 1) * core::mem::size_of::<u16>()) as DWORD;
-            }
-
-            if !lpFailureCommand.is_null() {
-                dwRequiredSize +=
-                    ((wcslen(lpFailureCommand) + 1) * core::mem::size_of::<u16>()) as DWORD;
-            }
-
-            if cbBufSize < dwRequiredSize {
-                *pcbBytesNeeded = dwRequiredSize;
-                dwError = ERROR_INSUFFICIENT_BUFFER;
-                break 'done;
-            }
-
-            if dwError != ERROR_FILE_NOT_FOUND && dwType == REG_BINARY {
-                dwError = RegQueryValueExW(
+                dwError = ScmReadString(
                     hServiceKey,
-                    wstr!("FailureActions").as_ptr(),
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    lpFailureActions as LPBYTE,
-                    core::ptr::addr_of_mut!(dwRequiredSize),
-                ) as DWORD;
+                    wstr!("Description").as_ptr(),
+                    core::ptr::addr_of_mut!(lpDescription),
+                );
                 if dwError != ERROR_SUCCESS && dwError != ERROR_FILE_NOT_FOUND {
                     break 'done;
                 }
 
-                if dwRequiredSize < core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD {
-                    dwRequiredSize = core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD;
+                *pcbBytesNeeded = core::mem::size_of::<SERVICE_DESCRIPTIONW>() as DWORD;
+                if dwError == ERROR_SUCCESS {
+                    *pcbBytesNeeded += ((wcslen(lpDescription) + 1)
+                        * core::mem::size_of::<u16>()) as DWORD;
                 }
-            } else {
-                dwError = ERROR_INVALID_DATA;
-            }
 
-            if dwError == ERROR_SUCCESS {
-                (*lpFailureActions).cActions = min(
-                    (*lpFailureActions).cActions,
-                    (dwRequiredSize - core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD)
-                        / core::mem::size_of::<SC_ACTION>() as DWORD,
-                );
+                if cbBufSize < *pcbBytesNeeded {
+                    dwError = ERROR_INSUFFICIENT_BUFFER;
+                    break 'done;
+                }
 
-                (*lpFailureActions).lpsaActions = if (*lpFailureActions).cActions > 0 {
-                    core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as LPSC_ACTION
+                if dwError == ERROR_SUCCESS {
+                    lpStr = lpServiceDescription.add(1) as LPWSTR;
+                    wcscpy(lpStr, lpDescription);
+                    (*lpServiceDescription).lpDescription =
+                        ((lpStr as usize) - (lpServiceDescription as usize)) as LPWSTR;
                 } else {
-                    core::ptr::null_mut()
+                    (*lpServiceDescription).lpDescription = core::ptr::null_mut();
+                    dwError = ERROR_SUCCESS;
+                }
+            } else if dwInfoLevel == SERVICE_CONFIG_FAILURE_ACTIONS {
+                let lpFailureActions = lpBuffer as LPSERVICE_FAILURE_ACTIONSW;
+                let mut lpStr: LPWSTR;
+
+                dwError = RegQueryValueExW(
+                    hServiceKey,
+                    wstr!("FailureActions").as_ptr(),
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(dwType),
+                    core::ptr::null_mut(),
+                    core::ptr::addr_of_mut!(dwRequiredSize),
+                ) as DWORD;
+                if dwError != ERROR_SUCCESS
+                    && dwError != ERROR_MORE_DATA
+                    && dwError != ERROR_FILE_NOT_FOUND
+                {
+                    break 'done;
+                }
+
+                dwRequiredSize = if dwType == REG_BINARY {
+                    max(
+                        core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD,
+                        dwRequiredSize,
+                    )
+                } else {
+                    core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD
                 };
 
-                lpStr = ((lpFailureActions.add(1) as usize)
-                    + (*lpFailureActions).cActions as usize
-                        * core::mem::size_of::<SC_ACTION>()) as LPWSTR;
-            } else {
-                (*lpFailureActions).dwResetPeriod = 0;
-                (*lpFailureActions).cActions = 0;
-                (*lpFailureActions).lpsaActions = core::ptr::null_mut();
-                lpStr = lpFailureActions.add(1) as LPWSTR;
+                ScmReadString(
+                    hServiceKey,
+                    wstr!("FailureCommand").as_ptr(),
+                    core::ptr::addr_of_mut!(lpFailureCommand),
+                );
+
+                ScmReadString(
+                    hServiceKey,
+                    wstr!("RebootMessage").as_ptr(),
+                    core::ptr::addr_of_mut!(lpRebootMessage),
+                );
+
+                if !lpRebootMessage.is_null() {
+                    dwRequiredSize +=
+                        ((wcslen(lpRebootMessage) + 1) * core::mem::size_of::<u16>()) as DWORD;
+                }
+
+                if !lpFailureCommand.is_null() {
+                    dwRequiredSize +=
+                        ((wcslen(lpFailureCommand) + 1) * core::mem::size_of::<u16>()) as DWORD;
+                }
+
+                if cbBufSize < dwRequiredSize {
+                    *pcbBytesNeeded = dwRequiredSize;
+                    dwError = ERROR_INSUFFICIENT_BUFFER;
+                    break 'done;
+                }
+
+                if dwError != ERROR_FILE_NOT_FOUND && dwType == REG_BINARY {
+                    dwError = RegQueryValueExW(
+                        hServiceKey,
+                        wstr!("FailureActions").as_ptr(),
+                        core::ptr::null_mut(),
+                        core::ptr::null_mut(),
+                        lpFailureActions as LPBYTE,
+                        core::ptr::addr_of_mut!(dwRequiredSize),
+                    ) as DWORD;
+                    if dwError != ERROR_SUCCESS && dwError != ERROR_FILE_NOT_FOUND {
+                        break 'done;
+                    }
+
+                    if dwRequiredSize < core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD {
+                        dwRequiredSize = core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD;
+                    }
+                } else {
+                    dwError = ERROR_INVALID_DATA;
+                }
+
+                if dwError == ERROR_SUCCESS {
+                    (*lpFailureActions).cActions = min(
+                        (*lpFailureActions).cActions,
+                        (dwRequiredSize - core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as DWORD)
+                            / core::mem::size_of::<SC_ACTION>() as DWORD,
+                    );
+
+                    (*lpFailureActions).lpsaActions = if (*lpFailureActions).cActions > 0 {
+                        core::mem::size_of::<SERVICE_FAILURE_ACTIONSW>() as LPSC_ACTION
+                    } else {
+                        core::ptr::null_mut()
+                    };
+
+                    lpStr = ((lpFailureActions.add(1) as usize)
+                        + (*lpFailureActions).cActions as usize
+                            * core::mem::size_of::<SC_ACTION>()) as LPWSTR;
+                } else {
+                    (*lpFailureActions).dwResetPeriod = 0;
+                    (*lpFailureActions).cActions = 0;
+                    (*lpFailureActions).lpsaActions = core::ptr::null_mut();
+                    lpStr = lpFailureActions.add(1) as LPWSTR;
+                }
+
+                (*lpFailureActions).lpRebootMsg = core::ptr::null_mut();
+                (*lpFailureActions).lpCommand = core::ptr::null_mut();
+
+                if !lpRebootMessage.is_null() {
+                    wcscpy(lpStr, lpRebootMessage);
+                    (*lpFailureActions).lpRebootMsg =
+                        ((lpStr as usize) - (lpFailureActions as usize)) as LPWSTR;
+                    lpStr = lpStr.add(wcslen(lpStr) + 1);
+                }
+
+                if !lpFailureCommand.is_null() {
+                    wcscpy(lpStr, lpFailureCommand);
+                    (*lpFailureActions).lpCommand =
+                        ((lpStr as usize) - (lpFailureActions as usize)) as LPWSTR;
+                }
+
+                dwError = ERROR_SUCCESS;
             }
-
-            (*lpFailureActions).lpRebootMsg = core::ptr::null_mut();
-            (*lpFailureActions).lpCommand = core::ptr::null_mut();
-
-            if !lpRebootMessage.is_null() {
-                wcscpy(lpStr, lpRebootMessage);
-                (*lpFailureActions).lpRebootMsg =
-                    ((lpStr as usize) - (lpFailureActions as usize)) as LPWSTR;
-                lpStr = lpStr.add(wcslen(lpStr) + 1);
-            }
-
-            if !lpFailureCommand.is_null() {
-                wcscpy(lpStr, lpFailureCommand);
-                (*lpFailureActions).lpCommand =
-                    ((lpStr as usize) - (lpFailureActions as usize)) as LPWSTR;
-            }
-
-            dwError = ERROR_SUCCESS;
         }
-    }
 
-    ScmUnlockDatabase();
+    });
 
     if !lpDescription.is_null() {
         HeapFree(GetProcessHeap(), 0, lpDescription as *mut core::ffi::c_void);
@@ -5581,7 +5570,7 @@ pub unsafe extern "system" fn RQueryServiceStatusEx(
     cbBufSize: DWORD,
     pcbBytesNeeded: LPBOUNDED_DWORD_8K,
 ) -> DWORD {
-    let lpStatus: LPSERVICE_STATUS_PROCESS;
+    let mut lpStatus: LPSERVICE_STATUS_PROCESS = core::ptr::null_mut();
     let hSvc: PSERVICE_HANDLE;
     let lpService: PSERVICE;
 
@@ -5613,25 +5602,25 @@ pub unsafe extern "system" fn RQueryServiceStatusEx(
         return ERROR_INVALID_HANDLE;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    lpStatus = lpBuffer as LPSERVICE_STATUS_PROCESS;
+        lpStatus = lpBuffer as LPSERVICE_STATUS_PROCESS;
 
-    RtlCopyMemory(
-        lpStatus as *mut _,
-        core::ptr::addr_of!((*lpService).Status) as *const _,
-        core::mem::size_of::<SERVICE_STATUS>(),
-    );
+        RtlCopyMemory(
+            lpStatus as *mut _,
+            core::ptr::addr_of!((*lpService).Status) as *const _,
+            core::mem::size_of::<SERVICE_STATUS>(),
+        );
 
-    if (*lpService).Status.dwCurrentState == SERVICE_STOPPED || (*lpService).lpImage.is_null() {
-        (*lpStatus).dwProcessId = 0;
-    } else {
-        (*lpStatus).dwProcessId = (*(*lpService).lpImage).dwProcessId;
-    }
+        if (*lpService).Status.dwCurrentState == SERVICE_STOPPED || (*lpService).lpImage.is_null() {
+            (*lpStatus).dwProcessId = 0;
+        } else {
+            (*lpStatus).dwProcessId = (*(*lpService).lpImage).dwProcessId;
+        }
 
-    (*lpStatus).dwServiceFlags = 0;
+        (*lpStatus).dwServiceFlags = 0;
 
-    ScmUnlockDatabase();
+    });
 
     ERROR_SUCCESS
 }
@@ -5800,17 +5789,17 @@ pub unsafe extern "system" fn REnumServicesStatusExW(
     pszGroupName: LPCWSTR,
 ) -> DWORD {
     let hManager: PMANAGER_HANDLE;
-    let lpService: PSERVICE;
+    let mut lpService: PSERVICE = core::ptr::null_mut();
     let mut dwError: DWORD = ERROR_SUCCESS;
-    let mut ServiceEntry: PLIST_ENTRY;
-    let mut CurrentService: PSERVICE;
-    let mut dwState: DWORD;
-    let mut dwRequiredSize: DWORD;
-    let mut dwServiceCount: DWORD;
-    let mut dwSize: DWORD;
+    let mut ServiceEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut CurrentService: PSERVICE = core::ptr::null_mut();
+    let mut dwState: DWORD = 0;
+    let mut dwRequiredSize: DWORD = 0;
+    let mut dwServiceCount: DWORD = 0;
+    let mut dwSize: DWORD = 0;
     let mut dwLastResumeCount: DWORD = 0;
-    let mut lpStatusPtr: LPENUM_SERVICE_STATUS_PROCESSW;
-    let mut lpStringPtr: LPWSTR;
+    let mut lpStatusPtr: LPENUM_SERVICE_STATUS_PROCESSW = core::ptr::null_mut();
+    let mut lpStringPtr: LPWSTR = core::ptr::null_mut();
 
     if ScmShutdown != 0 {
         return ERROR_SHUTDOWN_IN_PROGRESS;
@@ -5852,221 +5841,221 @@ pub unsafe extern "system" fn REnumServicesStatusExW(
         dwLastResumeCount = *lpResumeIndex;
     }
 
-    ScmLockDatabaseShared();
+    with_database_shared(|| {
 
-    lpService = ScmGetServiceEntryByResumeCount(dwLastResumeCount);
+        lpService = ScmGetServiceEntryByResumeCount(dwLastResumeCount);
 
-    'done: {
-        if lpService.is_null() {
-            dwError = ERROR_SUCCESS;
-            break 'done;
-        }
-
-        dwRequiredSize = 0;
-        dwServiceCount = 0;
-
-        ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
-        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-            CurrentService = (ServiceEntry as usize
-                - core::mem::offset_of!(SERVICE, ServiceListEntry))
-                as PSERVICE;
-
-            if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
-                ServiceEntry = (*ServiceEntry).Flink;
-                continue;
+        'done: {
+            if lpService.is_null() {
+                dwError = ERROR_SUCCESS;
+                break 'done;
             }
 
-            dwState = SERVICE_ACTIVE;
-            if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
-                dwState = SERVICE_INACTIVE;
-            }
+            dwRequiredSize = 0;
+            dwServiceCount = 0;
 
-            if (dwState & dwServiceState) == 0 {
-                ServiceEntry = (*ServiceEntry).Flink;
-                continue;
-            }
+            ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
+            while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+                CurrentService = (ServiceEntry as usize
+                    - core::mem::offset_of!(SERVICE, ServiceListEntry))
+                    as PSERVICE;
 
-            if !pszGroupName.is_null() {
-                if *pszGroupName == 0 {
-                    if !(*CurrentService).lpGroup.is_null() {
-                        ServiceEntry = (*ServiceEntry).Flink;
-                        continue;
-                    }
-                } else {
-                    if (*CurrentService).lpGroup.is_null()
-                        || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
-                    {
-                        ServiceEntry = (*ServiceEntry).Flink;
-                        continue;
-                    }
-                }
-            }
-
-            dwSize = (core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>() as DWORD)
-                + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD
-                + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
-
-            if dwRequiredSize + dwSize <= cbBufSize {
-                dwRequiredSize += dwSize;
-                dwServiceCount += 1;
-                dwLastResumeCount = (*CurrentService).dwResumeCount;
-            } else {
-                break;
-            }
-
-            ServiceEntry = (*ServiceEntry).Flink;
-        }
-
-        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-            CurrentService = (ServiceEntry as usize
-                - core::mem::offset_of!(SERVICE, ServiceListEntry))
-                as PSERVICE;
-
-            if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
-                ServiceEntry = (*ServiceEntry).Flink;
-                continue;
-            }
-
-            dwState = SERVICE_ACTIVE;
-            if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
-                dwState = SERVICE_INACTIVE;
-            }
-
-            if (dwState & dwServiceState) == 0 {
-                ServiceEntry = (*ServiceEntry).Flink;
-                continue;
-            }
-
-            if !pszGroupName.is_null() {
-                if *pszGroupName == 0 {
-                    if !(*CurrentService).lpGroup.is_null() {
-                        ServiceEntry = (*ServiceEntry).Flink;
-                        continue;
-                    }
-                } else {
-                    if (*CurrentService).lpGroup.is_null()
-                        || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
-                    {
-                        ServiceEntry = (*ServiceEntry).Flink;
-                        continue;
-                    }
-                }
-            }
-
-            dwRequiredSize += (core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>() as DWORD)
-                + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD
-                + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
-
-            dwError = ERROR_MORE_DATA;
-
-            ServiceEntry = (*ServiceEntry).Flink;
-        }
-
-        if !lpResumeIndex.is_null() {
-            *lpResumeIndex = dwLastResumeCount;
-        }
-
-        *lpServicesReturned = dwServiceCount;
-        *pcbBytesNeeded = dwRequiredSize;
-
-        if dwServiceCount == 0 && dwError != ERROR_MORE_DATA {
-            dwError = ERROR_SERVICE_DOES_NOT_EXIST;
-            break 'done;
-        }
-
-        lpStatusPtr = lpBuffer as LPENUM_SERVICE_STATUS_PROCESSW;
-        lpStringPtr = (lpBuffer as usize
-            + (dwServiceCount as usize) * core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>())
-            as LPWSTR;
-
-        dwRequiredSize = 0;
-        ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
-        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-            CurrentService = (ServiceEntry as usize
-                - core::mem::offset_of!(SERVICE, ServiceListEntry))
-                as PSERVICE;
-
-            if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
-                ServiceEntry = (*ServiceEntry).Flink;
-                continue;
-            }
-
-            dwState = SERVICE_ACTIVE;
-            if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
-                dwState = SERVICE_INACTIVE;
-            }
-
-            if (dwState & dwServiceState) == 0 {
-                ServiceEntry = (*ServiceEntry).Flink;
-                continue;
-            }
-
-            if !pszGroupName.is_null() {
-                if *pszGroupName == 0 {
-                    if !(*CurrentService).lpGroup.is_null() {
-                        ServiceEntry = (*ServiceEntry).Flink;
-                        continue;
-                    }
-                } else {
-                    if (*CurrentService).lpGroup.is_null()
-                        || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
-                    {
-                        ServiceEntry = (*ServiceEntry).Flink;
-                        continue;
-                    }
-                }
-            }
-
-            dwSize = (core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>() as DWORD)
-                + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD
-                + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
-
-            if dwRequiredSize + dwSize <= cbBufSize {
-                wcscpy(lpStringPtr, (*CurrentService).lpServiceName);
-                (*lpStatusPtr).lpServiceName =
-                    (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
-                lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpServiceName) + 1);
-
-                wcscpy(lpStringPtr, (*CurrentService).lpDisplayName);
-                (*lpStatusPtr).lpDisplayName =
-                    (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
-                lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpDisplayName) + 1);
-
-                memcpy(
-                    core::ptr::addr_of_mut!((*lpStatusPtr).ServiceStatusProcess) as *mut _,
-                    core::ptr::addr_of!((*CurrentService).Status) as *const _,
-                    core::mem::size_of::<SERVICE_STATUS>(),
-                );
-
-                if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED
-                    || (*CurrentService).lpImage.is_null()
-                {
-                    (*lpStatusPtr).ServiceStatusProcess.dwProcessId = 0;
-                } else {
-                    (*lpStatusPtr).ServiceStatusProcess.dwProcessId =
-                        (*(*CurrentService).lpImage).dwProcessId;
+                if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
+                    ServiceEntry = (*ServiceEntry).Flink;
+                    continue;
                 }
 
-                (*lpStatusPtr).ServiceStatusProcess.dwServiceFlags = 0;
+                dwState = SERVICE_ACTIVE;
+                if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
+                    dwState = SERVICE_INACTIVE;
+                }
 
-                lpStatusPtr = lpStatusPtr.add(1);
-                dwRequiredSize += dwSize;
-            } else {
-                break;
+                if (dwState & dwServiceState) == 0 {
+                    ServiceEntry = (*ServiceEntry).Flink;
+                    continue;
+                }
+
+                if !pszGroupName.is_null() {
+                    if *pszGroupName == 0 {
+                        if !(*CurrentService).lpGroup.is_null() {
+                            ServiceEntry = (*ServiceEntry).Flink;
+                            continue;
+                        }
+                    } else {
+                        if (*CurrentService).lpGroup.is_null()
+                            || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
+                        {
+                            ServiceEntry = (*ServiceEntry).Flink;
+                            continue;
+                        }
+                    }
+                }
+
+                dwSize = (core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>() as DWORD)
+                    + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD
+                    + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
+
+                if dwRequiredSize + dwSize <= cbBufSize {
+                    dwRequiredSize += dwSize;
+                    dwServiceCount += 1;
+                    dwLastResumeCount = (*CurrentService).dwResumeCount;
+                } else {
+                    break;
+                }
+
+                ServiceEntry = (*ServiceEntry).Flink;
             }
 
-            ServiceEntry = (*ServiceEntry).Flink;
-        }
+            while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+                CurrentService = (ServiceEntry as usize
+                    - core::mem::offset_of!(SERVICE, ServiceListEntry))
+                    as PSERVICE;
 
-        if dwError == 0 {
-            *pcbBytesNeeded = 0;
+                if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
+                    ServiceEntry = (*ServiceEntry).Flink;
+                    continue;
+                }
+
+                dwState = SERVICE_ACTIVE;
+                if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
+                    dwState = SERVICE_INACTIVE;
+                }
+
+                if (dwState & dwServiceState) == 0 {
+                    ServiceEntry = (*ServiceEntry).Flink;
+                    continue;
+                }
+
+                if !pszGroupName.is_null() {
+                    if *pszGroupName == 0 {
+                        if !(*CurrentService).lpGroup.is_null() {
+                            ServiceEntry = (*ServiceEntry).Flink;
+                            continue;
+                        }
+                    } else {
+                        if (*CurrentService).lpGroup.is_null()
+                            || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
+                        {
+                            ServiceEntry = (*ServiceEntry).Flink;
+                            continue;
+                        }
+                    }
+                }
+
+                dwRequiredSize += (core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>() as DWORD)
+                    + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD
+                    + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
+
+                dwError = ERROR_MORE_DATA;
+
+                ServiceEntry = (*ServiceEntry).Flink;
+            }
+
             if !lpResumeIndex.is_null() {
-                *lpResumeIndex = 0;
+                *lpResumeIndex = dwLastResumeCount;
+            }
+
+            *lpServicesReturned = dwServiceCount;
+            *pcbBytesNeeded = dwRequiredSize;
+
+            if dwServiceCount == 0 && dwError != ERROR_MORE_DATA {
+                dwError = ERROR_SERVICE_DOES_NOT_EXIST;
+                break 'done;
+            }
+
+            lpStatusPtr = lpBuffer as LPENUM_SERVICE_STATUS_PROCESSW;
+            lpStringPtr = (lpBuffer as usize
+                + (dwServiceCount as usize) * core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>())
+                as LPWSTR;
+
+            dwRequiredSize = 0;
+            ServiceEntry = core::ptr::addr_of_mut!((*lpService).ServiceListEntry);
+            while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+                CurrentService = (ServiceEntry as usize
+                    - core::mem::offset_of!(SERVICE, ServiceListEntry))
+                    as PSERVICE;
+
+                if ((*CurrentService).Status.dwServiceType & dwServiceType) == 0 {
+                    ServiceEntry = (*ServiceEntry).Flink;
+                    continue;
+                }
+
+                dwState = SERVICE_ACTIVE;
+                if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED {
+                    dwState = SERVICE_INACTIVE;
+                }
+
+                if (dwState & dwServiceState) == 0 {
+                    ServiceEntry = (*ServiceEntry).Flink;
+                    continue;
+                }
+
+                if !pszGroupName.is_null() {
+                    if *pszGroupName == 0 {
+                        if !(*CurrentService).lpGroup.is_null() {
+                            ServiceEntry = (*ServiceEntry).Flink;
+                            continue;
+                        }
+                    } else {
+                        if (*CurrentService).lpGroup.is_null()
+                            || _wcsicmp(pszGroupName, (*(*CurrentService).lpGroup).lpGroupName) != 0
+                        {
+                            ServiceEntry = (*ServiceEntry).Flink;
+                            continue;
+                        }
+                    }
+                }
+
+                dwSize = (core::mem::size_of::<ENUM_SERVICE_STATUS_PROCESSW>() as DWORD)
+                    + ((wcslen((*CurrentService).lpServiceName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD
+                    + ((wcslen((*CurrentService).lpDisplayName) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
+
+                if dwRequiredSize + dwSize <= cbBufSize {
+                    wcscpy(lpStringPtr, (*CurrentService).lpServiceName);
+                    (*lpStatusPtr).lpServiceName =
+                        (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
+                    lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpServiceName) + 1);
+
+                    wcscpy(lpStringPtr, (*CurrentService).lpDisplayName);
+                    (*lpStatusPtr).lpDisplayName =
+                        (lpStringPtr as usize - lpBuffer as usize) as LPWSTR;
+                    lpStringPtr = lpStringPtr.add(wcslen((*CurrentService).lpDisplayName) + 1);
+
+                    memcpy(
+                        core::ptr::addr_of_mut!((*lpStatusPtr).ServiceStatusProcess) as *mut _,
+                        core::ptr::addr_of!((*CurrentService).Status) as *const _,
+                        core::mem::size_of::<SERVICE_STATUS>(),
+                    );
+
+                    if (*CurrentService).Status.dwCurrentState == SERVICE_STOPPED
+                        || (*CurrentService).lpImage.is_null()
+                    {
+                        (*lpStatusPtr).ServiceStatusProcess.dwProcessId = 0;
+                    } else {
+                        (*lpStatusPtr).ServiceStatusProcess.dwProcessId =
+                            (*(*CurrentService).lpImage).dwProcessId;
+                    }
+
+                    (*lpStatusPtr).ServiceStatusProcess.dwServiceFlags = 0;
+
+                    lpStatusPtr = lpStatusPtr.add(1);
+                    dwRequiredSize += dwSize;
+                } else {
+                    break;
+                }
+
+                ServiceEntry = (*ServiceEntry).Flink;
+            }
+
+            if dwError == 0 {
+                *pcbBytesNeeded = 0;
+                if !lpResumeIndex.is_null() {
+                    *lpResumeIndex = 0;
+                }
             }
         }
-    }
 
-    ScmUnlockDatabase();
+    });
 
     dwError
 }

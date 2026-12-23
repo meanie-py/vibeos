@@ -3095,7 +3095,7 @@ pub unsafe extern "system" fn NtSetInformationFile(
         return STATUS_INFO_LENGTH_MISMATCH;
     }
 
-    if PreviousMode != 0i8 {
+    if PreviousMode != ntkrnl_sys::constants::KernelMode {
         // C: under _SEH2_TRY, whose handler returns the exception code.
         if let Err(status) = probe_user_buffer_write(
             IoStatusBlock as *const core::ffi::c_void,

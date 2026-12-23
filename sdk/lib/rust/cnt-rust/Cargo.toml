@@ -56,7 +56,14 @@ cabi-math = []
 # `__cnt_math_error(type, name, arg1, arg2, retval)`, which each CRT defines (msvcrt's
 # math_error, ucrtbase's _matherr path) -- errno and the user's _matherr live there. The
 # kernel does not enable it and never references the hook.
-crt-math-errors = ["cabi-math"]
+crt-math-errors = []
+# ntdll: its math answers and sets `errno` as msvcrt's does, and so do its conversions
+# (ERANGE), on Windows. The kernel has no errno.
+ntdll-errno = ["msvcrt-math"]
+# msvcrt.dll, msvcrt20, msvcrt40, crtdll and ntdll: Windows' msvcrt where its results (not
+# only its errno) differ from ucrtbase's, most of all on i386, whose `pow` and `fmod` are
+# pre-C99 (a NaN operand is always NaN, fmod(x, inf) is NaN...). Never for ucrtbase.
+msvcrt-math = ["crt-math-errors"]
 # abs/labs/div/ldiv under cabi-math. msvcrt takes them from here; ucrtbase does
 # NOT, because ucrt-rust's stdlib port answers them with Microsoft's contract
 # (a zero divisor traps on x86 and gives sdiv's 0 on arm64, where this body's `/`

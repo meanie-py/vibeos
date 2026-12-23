@@ -74,30 +74,27 @@ pub unsafe extern "system" fn NetrJobAdd(
     );
 
     /* Acquire the job list lock exclusively */
-    RtlAcquireResourceExclusive(
-        core::ptr::addr_of_mut!(JobListLock),
-        TRUE as BOOLEAN,
-    );
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(JobListLock), || {
 
-    /* Assign a new job ID */
-    (*pJob).JobId = dwNextJobId;
-    dwNextJobId = dwNextJobId.wrapping_add(1);
-    dwJobCount = dwJobCount.wrapping_add(1);
+        /* Assign a new job ID */
+        (*pJob).JobId = dwNextJobId;
+        dwNextJobId = dwNextJobId.wrapping_add(1);
+        dwJobCount = dwJobCount.wrapping_add(1);
 
-    /* Append the new job to the job list */
-    InsertTailList(
-        core::ptr::addr_of_mut!(JobListHead),
-        core::ptr::addr_of_mut!((*pJob).JobEntry),
-    );
+        /* Append the new job to the job list */
+        InsertTailList(
+            core::ptr::addr_of_mut!(JobListHead),
+            core::ptr::addr_of_mut!((*pJob).JobEntry),
+        );
 
-    /* Save the job in the registry */
-    SaveJob(pJob);
+        /* Save the job in the registry */
+        SaveJob(pJob);
 
-    /* Calculate the next start time */
-    CalculateNextStartTime(pJob);
+        /* Calculate the next start time */
+        CalculateNextStartTime(pJob);
 
-    /* Release the job list lock */
-    RtlReleaseResource(core::ptr::addr_of_mut!(JobListLock));
+        /* Release the job list lock */
+    });
 
     /* Set the update event */
     if !Events[1 as usize].is_null() {
@@ -140,34 +137,34 @@ pub unsafe extern "system" fn NetrJobDel(mut ServerName: ATSVC_HANDLE, mut MinJo
     }
 
     /* Acquire the job list lock exclusively */
-    RtlAcquireResourceExclusive(&raw mut JobListLock, TRUE as BOOLEAN);
+    seh_lock::with_resource_exclusive(&raw mut JobListLock, || {
 
-    JobEntry = JobListHead.Flink as PLIST_ENTRY;
-    while JobEntry != &raw mut JobListHead {
-        CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
+        JobEntry = JobListHead.Flink as PLIST_ENTRY;
+        while JobEntry != &raw mut JobListHead {
+            CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
 
-        if (*CurrentJob).JobId >= MinJobId && (*CurrentJob).JobId <= MaxJobId {
-            /* Remove the job from the registry */
-            DeleteJob(CurrentJob);
+            if (*CurrentJob).JobId >= MinJobId && (*CurrentJob).JobId <= MaxJobId {
+                /* Remove the job from the registry */
+                DeleteJob(CurrentJob);
 
-            NextEntry = (*JobEntry).Flink as PLIST_ENTRY;
-            if RemoveEntryList(JobEntry) {
-                dwJobCount = dwJobCount.wrapping_sub(1);
-                HeapFree(
-                    GetProcessHeap(),
-                    0,
-                    CurrentJob as PVOID,
-                );
-                JobEntry = NextEntry;
-                continue;
+                NextEntry = (*JobEntry).Flink as PLIST_ENTRY;
+                if RemoveEntryList(JobEntry) {
+                    dwJobCount = dwJobCount.wrapping_sub(1);
+                    HeapFree(
+                        GetProcessHeap(),
+                        0,
+                        CurrentJob as PVOID,
+                    );
+                    JobEntry = NextEntry;
+                    continue;
+                }
             }
+
+            JobEntry = (*JobEntry).Flink as PLIST_ENTRY;
         }
 
-        JobEntry = (*JobEntry).Flink as PLIST_ENTRY;
-    }
-
-    /* Release the job list lock */
-    RtlReleaseResource(&raw mut JobListLock);
+        /* Release the job list lock */
+    });
 
     /* Set the update event */
     if !Events[1 as usize].is_null() {
@@ -208,100 +205,96 @@ pub unsafe extern "system" fn NetrJobEnum(
 
     dwStartIndex = *pResumeHandle;
 
-    'done: {
-        /* Acquire the job list lock exclusively */
-        RtlAcquireResourceShared(core::ptr::addr_of_mut!(JobListLock), TRUE as BOOLEAN);
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!(JobListLock), || {
+        'done: {
+            dwEntriesToRead = 0 as DWORD;
+            dwRequiredSize = 0 as DWORD;
+            dwIndex = 0 as DWORD;
+            JobEntry = JobListHead.Flink;
+            while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
+                CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
 
-        dwEntriesToRead = 0 as DWORD;
-        dwRequiredSize = 0 as DWORD;
-        dwIndex = 0 as DWORD;
-        JobEntry = JobListHead.Flink;
-        while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
-            CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
+                if dwIndex >= dwStartIndex {
+                    dwEntrySize = (core::mem::size_of::<AT_ENUM>() as DWORD).wrapping_add(
+                        ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR) as DWORD)
+                            .wrapping_add(1 as DWORD))
+                            .wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD),
+                    );
 
-            if dwIndex >= dwStartIndex {
-                dwEntrySize = (core::mem::size_of::<AT_ENUM>() as DWORD).wrapping_add(
-                    ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR) as DWORD)
-                        .wrapping_add(1 as DWORD))
-                        .wrapping_mul(core::mem::size_of::<WCHAR>() as DWORD),
-                );
+                    if PreferedMaximumLength != ULONG_MAX as DWORD
+                        && dwRequiredSize.wrapping_add(dwEntrySize) > PreferedMaximumLength
+                    {
+                        break;
+                    }
 
-                if PreferedMaximumLength != ULONG_MAX as DWORD
-                    && dwRequiredSize.wrapping_add(dwEntrySize) > PreferedMaximumLength
-                {
+                    dwRequiredSize = dwRequiredSize.wrapping_add(dwEntrySize);
+                    dwEntriesToRead = dwEntriesToRead.wrapping_add(1);
+                }
+
+                JobEntry = (*JobEntry).Flink;
+                dwIndex = dwIndex.wrapping_add(1);
+            }
+
+            if PreferedMaximumLength != ULONG_MAX as DWORD {
+                dwRequiredSize = PreferedMaximumLength;
+            }
+
+            pEnum = midl_user_allocate(dwRequiredSize as SIZE_T) as PAT_ENUM;
+            if pEnum.is_null() {
+                dwError = ERROR_OUTOFMEMORY as DWORD;
+                break 'done;
+            }
+
+            pString = ((pEnum as usize).wrapping_add(
+                (dwEntriesToRead as usize).wrapping_mul(core::mem::size_of::<AT_ENUM>() as usize),
+            )) as PWSTR;
+
+            dwEntriesRead = 0 as DWORD;
+            dwIndex = 0 as DWORD;
+            JobEntry = JobListHead.Flink;
+            while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
+                CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
+
+                if dwIndex >= dwStartIndex {
+                    (*pEnum.offset(dwIndex as isize)).JobId = (*CurrentJob).JobId;
+                    (*pEnum.offset(dwIndex as isize)).JobTime = (*CurrentJob).JobTime;
+                    (*pEnum.offset(dwIndex as isize)).DaysOfMonth = (*CurrentJob).DaysOfMonth;
+                    (*pEnum.offset(dwIndex as isize)).DaysOfWeek = (*CurrentJob).DaysOfWeek;
+                    (*pEnum.offset(dwIndex as isize)).Flags = (*CurrentJob).Flags;
+                    (*pEnum.offset(dwIndex as isize)).Command = pString;
+                    wcscpy(pString, core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR);
+
+                    pString = ((pString as usize).wrapping_add(
+                        ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR) as usize)
+                            .wrapping_add(1 as usize))
+                            .wrapping_mul(core::mem::size_of::<WCHAR>() as usize),
+                    )) as PWSTR;
+
+                    dwEntriesRead = dwEntriesRead.wrapping_add(1);
+                }
+
+                if dwEntriesRead == dwEntriesToRead {
                     break;
                 }
 
-                dwRequiredSize = dwRequiredSize.wrapping_add(dwEntrySize);
-                dwEntriesToRead = dwEntriesToRead.wrapping_add(1);
+                /* Next job */
+                JobEntry = (*JobEntry).Flink;
+                dwIndex = dwIndex.wrapping_add(1);
             }
 
-            JobEntry = (*JobEntry).Flink;
-            dwIndex = dwIndex.wrapping_add(1);
-        }
+            (*pEnumContainer).EntriesRead = dwEntriesRead;
+            (*pEnumContainer).Buffer = pEnum as LPAT_ENUM;
 
-        if PreferedMaximumLength != ULONG_MAX as DWORD {
-            dwRequiredSize = PreferedMaximumLength;
-        }
+            *pTotalEntries = dwJobCount;
+            *pResumeHandle = dwIndex;
 
-        pEnum = midl_user_allocate(dwRequiredSize as SIZE_T) as PAT_ENUM;
-        if pEnum.is_null() {
-            dwError = ERROR_OUTOFMEMORY as DWORD;
-            break 'done;
-        }
-
-        pString = ((pEnum as usize).wrapping_add(
-            (dwEntriesToRead as usize).wrapping_mul(core::mem::size_of::<AT_ENUM>() as usize),
-        )) as PWSTR;
-
-        dwEntriesRead = 0 as DWORD;
-        dwIndex = 0 as DWORD;
-        JobEntry = JobListHead.Flink;
-        while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
-            CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
-
-            if dwIndex >= dwStartIndex {
-                (*pEnum.offset(dwIndex as isize)).JobId = (*CurrentJob).JobId;
-                (*pEnum.offset(dwIndex as isize)).JobTime = (*CurrentJob).JobTime;
-                (*pEnum.offset(dwIndex as isize)).DaysOfMonth = (*CurrentJob).DaysOfMonth;
-                (*pEnum.offset(dwIndex as isize)).DaysOfWeek = (*CurrentJob).DaysOfWeek;
-                (*pEnum.offset(dwIndex as isize)).Flags = (*CurrentJob).Flags;
-                (*pEnum.offset(dwIndex as isize)).Command = pString;
-                wcscpy(pString, core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR);
-
-                pString = ((pString as usize).wrapping_add(
-                    ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as *mut WCHAR) as usize)
-                        .wrapping_add(1 as usize))
-                        .wrapping_mul(core::mem::size_of::<WCHAR>() as usize),
-                )) as PWSTR;
-
-                dwEntriesRead = dwEntriesRead.wrapping_add(1);
+            if dwEntriesRead.wrapping_add(dwStartIndex) < dwJobCount {
+                dwError = ERROR_MORE_DATA as DWORD;
+            } else {
+                dwError = ERROR_SUCCESS as DWORD;
             }
-
-            if dwEntriesRead == dwEntriesToRead {
-                break;
-            }
-
-            /* Next job */
-            JobEntry = (*JobEntry).Flink;
-            dwIndex = dwIndex.wrapping_add(1);
         }
-
-        (*pEnumContainer).EntriesRead = dwEntriesRead;
-        (*pEnumContainer).Buffer = pEnum as LPAT_ENUM;
-
-        *pTotalEntries = dwJobCount;
-        *pResumeHandle = dwIndex;
-
-        if dwEntriesRead.wrapping_add(dwStartIndex) < dwJobCount {
-            dwError = ERROR_MORE_DATA as DWORD;
-        } else {
-            dwError = ERROR_SUCCESS as DWORD;
-        }
-    }
-
-    /* Release the job list lock */
-    RtlReleaseResource(core::ptr::addr_of_mut!(JobListLock));
+    });
 
     return dwError as NET_API_STATUS;
 }
@@ -318,58 +311,58 @@ pub unsafe extern "system" fn NetrJobGetInfo(
     let mut dwError: DWORD = ERROR_FILE_NOT_FOUND;
 
     /* Acquire the job list lock exclusively */
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(JobListLock), TRUE as BOOLEAN);
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!(JobListLock), || {
 
-    'done: {
-        /* Traverse the job list */
-        JobEntry = JobListHead.Flink;
-        while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
-            CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
+        'done: {
+            /* Traverse the job list */
+            JobEntry = JobListHead.Flink;
+            while JobEntry != core::ptr::addr_of_mut!(JobListHead) {
+                CurrentJob = CONTAINING_RECORD!(JobEntry, JOB, JobEntry);
 
-            /* Do we have the right job? */
-            if (*CurrentJob).JobId == JobId {
-                pInfo = midl_user_allocate(
-                    core::mem::size_of::<AT_INFO>() as SIZE_T,
-                ) as PAT_INFO;
-                if pInfo.is_null() {
-                    dwError = ERROR_OUTOFMEMORY;
+                /* Do we have the right job? */
+                if (*CurrentJob).JobId == JobId {
+                    pInfo = midl_user_allocate(
+                        core::mem::size_of::<AT_INFO>() as SIZE_T,
+                    ) as PAT_INFO;
+                    if pInfo.is_null() {
+                        dwError = ERROR_OUTOFMEMORY;
+                        break 'done;
+                    }
+
+                    (*pInfo).Command = midl_user_allocate(
+                        ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as PWSTR)
+                            as SIZE_T
+                            + 1)
+                            * core::mem::size_of::<WCHAR>() as SIZE_T),
+                    ) as PWSTR;
+                    if (*pInfo).Command.is_null() {
+                        midl_user_free(pInfo as LPVOID);
+                        dwError = ERROR_OUTOFMEMORY;
+                        break 'done;
+                    }
+
+                    (*pInfo).JobTime = (*CurrentJob).JobTime;
+                    (*pInfo).DaysOfMonth = (*CurrentJob).DaysOfMonth;
+                    (*pInfo).DaysOfWeek = (*CurrentJob).DaysOfWeek;
+                    (*pInfo).Flags = (*CurrentJob).Flags;
+                    wcscpy(
+                        (*pInfo).Command,
+                        core::ptr::addr_of_mut!((*CurrentJob).Command) as PWSTR,
+                    );
+
+                    *ppAtInfo = pInfo as LPAT_INFO;
+
+                    dwError = ERROR_SUCCESS;
                     break 'done;
                 }
 
-                (*pInfo).Command = midl_user_allocate(
-                    ((wcslen(core::ptr::addr_of_mut!((*CurrentJob).Command) as PWSTR)
-                        as SIZE_T
-                        + 1)
-                        * core::mem::size_of::<WCHAR>() as SIZE_T),
-                ) as PWSTR;
-                if (*pInfo).Command.is_null() {
-                    midl_user_free(pInfo as LPVOID);
-                    dwError = ERROR_OUTOFMEMORY;
-                    break 'done;
-                }
-
-                (*pInfo).JobTime = (*CurrentJob).JobTime;
-                (*pInfo).DaysOfMonth = (*CurrentJob).DaysOfMonth;
-                (*pInfo).DaysOfWeek = (*CurrentJob).DaysOfWeek;
-                (*pInfo).Flags = (*CurrentJob).Flags;
-                wcscpy(
-                    (*pInfo).Command,
-                    core::ptr::addr_of_mut!((*CurrentJob).Command) as PWSTR,
-                );
-
-                *ppAtInfo = pInfo as LPAT_INFO;
-
-                dwError = ERROR_SUCCESS;
-                break 'done;
+                /* Next job */
+                JobEntry = (*JobEntry).Flink;
             }
-
-            /* Next job */
-            JobEntry = (*JobEntry).Flink;
         }
-    }
 
-    /* Release the job list lock */
-    RtlReleaseResource(core::ptr::addr_of_mut!(JobListLock));
+        /* Release the job list lock */
+    });
 
     return dwError;
 }

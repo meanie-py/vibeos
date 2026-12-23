@@ -22,8 +22,8 @@ FullName="MyName"
 ComputerName="MYCOMPUTERNAME"
 ;AdminPassword="MyPassword"
 
-; TimeZone is set GMT as default
-TimeZoneIndex=85
+; The default time zone is UTC: its Index in hivetz.inf
+TimeZoneIndex=1043
 
 ; enable this setting to disable daylight saving changes
 ; DisableAutoDaylightTimeSet = 1

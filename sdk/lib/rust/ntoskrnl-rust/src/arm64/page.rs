@@ -610,52 +610,77 @@ pub unsafe extern "system" fn MmCreatePhysicalMapping(
 /// mapping-not-in-list, after which MmReleasePageMemoryConsumer hands the
 /// allocator a frame that was never allocated.
 ///
+/// The loader also maps device pages (PL011, GIC, fw_cfg) VA==PA in the System process, and
+/// those entries outlive boot. A reserve followed by a separate commit once met one there.
+///
 /// amd64 carries the same guard per-path in ARM3/sysldr.rs, which is why this
-/// reproduced on arm64 only. Doing it once at memory-area creation covers
-/// VirtualAlloc and section views together instead of path by path.
-pub(crate) unsafe fn MiPurgeStaleUserPtes(StartVa: ULONG_PTR, EndVa: ULONG_PTR) {
-    // ARM64 descriptor bits[1:0]: 0b11 = table/page entry, 0b01 = 2MB block.
+/// reproduced on arm64 only. Two callers cover every reservation: MmCreateMemoryArea for
+/// ReactOS areas, and MiInsertVadEx for ARM3 VADs. Both run before the range is used.
+///
+/// With `IdentityOnly`, only entries whose output address is their own VA go; the boot-time
+/// cleanup in MmFreeLoaderBlock uses that. Returns how many entries were cleared.
+///
+/// Each cleared entry leaves its table's UsedPageTableEntries, so the caller must hold the
+/// process working set lock exclusively. The table keeps the share it was given at boot for the
+/// entry: a stale entry in a recycled table never had one, and the two look alike. One share too
+/// many keeps a table page allocated; one too few frees a table that is still mapped.
+pub(crate) unsafe fn MiPurgeStaleUserPtes(
+    StartVa: ULONG_PTR,
+    EndVa: ULONG_PTR,
+    IdentityOnly: bool,
+) -> u32 {
+    // ARM64 descriptor bits[1:0]: 0b11 = table/page entry, 0b01 = 1GB or 2MB block.
     // HARDWARE_PTE names bit 1 NotLargePage (sdk/include/ndk/arm64/mmtypes.h);
     // there is no shared accessor for it because bit 1 is `Write` on x86.
     const NOT_LARGE_PAGE: ULONG_PTR = 1 << 1;
-    const BLOCK_MASK: ULONG_PTR = 0x1F_FFFF;
+    const OUTPUT_ADDRESS: ULONG_PTR = 0x0000_FFFF_FFFF_F000;
 
-    let mut need_flush = false;
+    let mut cleared = 0u32;
     let mut Va = StartVa;
 
     while Va < EndVa {
-        let PointerPxe = MiAddressToPxe(Va as PVOID);
-        let PointerPpe = MiAddressToPpe(Va as PVOID);
-        let PointerPde = MiAddressToPde(Va as PVOID);
-
-        // Nothing is mapped this far down — skip the whole 2MB instead of
-        // walking it page by page. This runs on every user reservation,
-        // including multi-megabyte section views, so the common case must not
-        // be O(pages).
-        if !(*PointerPxe).valid() || !(*PointerPpe).valid() || !(*PointerPde).valid() {
-            Va = (Va | BLOCK_MASK) + 1;
+        // Nothing is mapped this far down: skip all that the missing entry covers
+        // (512GB, 1GB or 2MB) instead of walking it page by page. This runs on every
+        // user reservation, and those can be many gigabytes.
+        if !(*MiAddressToPxe(Va as PVOID)).valid() {
+            Va = (Va | ((1 << 39) - 1)) + 1;
             continue;
         }
 
-        if ((*PointerPde).Long & NOT_LARGE_PAGE) == 0 {
-            // A 2MB block descriptor: drop it and skip its whole span.
-            (*PointerPde).Long = 0;
-            need_flush = true;
-            Va = (Va | BLOCK_MASK) + 1;
-            continue;
-        }
+        // The entry that maps Va, at whatever level that is, and what it covers.
+        let PointerPpe = MiAddressToPpe(Va as PVOID) as PMMPTE;
+        let PointerPde = MiAddressToPde(Va as PVOID) as PMMPTE;
+        let (Entry, Span): (PMMPTE, ULONG_PTR) =
+            if !(*PointerPpe).valid() || (*PointerPpe).Long & NOT_LARGE_PAGE == 0 {
+                (PointerPpe, 1 << 30)
+            } else if !(*PointerPde).valid() || (*PointerPde).Long & NOT_LARGE_PAGE == 0 {
+                (PointerPde, 1 << 21)
+            } else {
+                (MiAddressToPte(Va as PVOID), PAGE_SIZE as ULONG_PTR)
+            };
 
-        let PointerPte = MiAddressToPte(Va as PVOID);
-        if (*PointerPte).valid() {
-            (*PointerPte).Long = 0;
-            need_flush = true;
+        if (*Entry).valid()
+            && (!IdentityOnly || (*Entry).Long & OUTPUT_ADDRESS == Va & !(Span - 1))
+        {
+            (*Entry).Long = 0;
+            cleared += 1;
+            // Through the self-map, the PTE of an entry's address maps the table it is in.
+            let TablePfn = MiGetPfnEntry(PFN_FROM_PTE(MiAddressToPte(Entry as PVOID)));
+            if !TablePfn.is_null() {
+                let Used = crate::ARM3::helpers::mmpfn_used_page_table_entries(TablePfn);
+                crate::ARM3::helpers::mmpfn_set_used_page_table_entries(
+                    TablePfn,
+                    Used.saturating_sub(1),
+                );
+            }
         }
-        Va += PAGE_SIZE as ULONG_PTR;
+        Va = (Va | (Span - 1)) + 1;
     }
 
-    if need_flush {
+    if cleared != 0 {
         crate::ke::arm64::stubs::KeFlushEntireTb(1, 1);
     }
+    cleared
 }
 
 unsafe fn MmDeleteVirtualMappingEx(

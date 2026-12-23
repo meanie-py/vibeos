@@ -36,10 +36,8 @@
 
 #include "wine/test.h"
 
-#ifndef __REACTOS__ /* CORE-11331 */
 static NTSTATUS (WINAPI *pD3DKMTCreateDCFromMemory)( D3DKMT_CREATEDCFROMMEMORY *desc );
 static NTSTATUS (WINAPI *pD3DKMTDestroyDCFromMemory)( const D3DKMT_DESTROYDCFROMMEMORY *desc );
-#endif
 static BOOL (WINAPI *pGdiAlphaBlend)(HDC,int,int,int,int,HDC,int,int,int,int,BLENDFUNCTION);
 static BOOL (WINAPI *pGdiGradientFill)(HDC,TRIVERTEX*,ULONG,void*,ULONG,ULONG);
 
@@ -5698,7 +5696,6 @@ cleanup:
     free( info );
 }
 
-#ifndef __REACTOS__ /* CORE-11331 */
 static void test_D3DKMTCreateDCFromMemory( void )
 {
     D3DKMT_DESTROYDCFROMMEMORY destroy_desc;
@@ -5992,7 +5989,97 @@ static void test_D3DKMTCreateDCFromMemory( void )
     ret = VirtualFree( alloc_data, 0, MEM_RELEASE );
     ok(ret, "Failed to free memory, error %lu.\n", GetLastError());
 }
-#endif /* __REACTOS__ */
+
+#ifdef __REACTOS__
+/* The caller's color table and the 555 masks, which the ReactOS kernel C ignored, and widths
+ * whose row length wraps, which it accepted. */
+static void test_D3DKMTCreateDCFromMemory_reactos( void )
+{
+    static const struct
+    {
+        D3DDDIFORMAT format;
+        WORD pixel;
+        COLORREF expected;
+    }
+    tests[] =
+    {
+        { D3DDDIFMT_P8,       0x0001, RGB(0x12, 0x34, 0x56) },
+        { D3DDDIFMT_R5G6B5,   0xf800, RGB(0xff, 0x00, 0x00) },
+        { D3DDDIFMT_X1R5G5B5, 0x7c00, RGB(0xff, 0x00, 0x00) },
+        { D3DDDIFMT_A1R5G5B5, 0x03e0, RGB(0x00, 0xff, 0x00) },
+    };
+    /* Width times the bit count is 0 in 32 bits. */
+    static const struct
+    {
+        D3DDDIFORMAT format;
+        UINT width;
+    }
+    wrap_tests[] =
+    {
+        { D3DDDIFMT_P8,       0x20000000 },
+        { D3DDDIFMT_R5G6B5,   0x10000000 },
+        { D3DDDIFMT_A8R8G8B8, 0x08000000 },
+    };
+    D3DKMT_DESTROYDCFROMMEMORY destroy_desc;
+    D3DKMT_CREATEDCFROMMEMORY create_desc;
+    PALETTEENTRY colors[256] = {{ 0 }};
+    WORD data[2];
+    NTSTATUS status;
+    COLORREF color;
+    unsigned int i;
+
+    if (!pD3DKMTCreateDCFromMemory) return;
+
+    for (i = 0; i < ARRAY_SIZE(wrap_tests); ++i)
+    {
+        create_desc.pMemory = data;
+        create_desc.Format = wrap_tests[i].format;
+        create_desc.Width = wrap_tests[i].width;
+        create_desc.Height = 1;
+        create_desc.Pitch = sizeof(data);
+        create_desc.hDeviceDc = CreateCompatibleDC( NULL );
+        create_desc.pColorTable = NULL;
+        status = pD3DKMTCreateDCFromMemory( &create_desc );
+        ok(status == STATUS_INVALID_PARAMETER, "%u: Got unexpected status %#lx.\n", i, status);
+        DeleteDC( create_desc.hDeviceDc );
+        if (!status)
+        {
+            destroy_desc.hDc = create_desc.hDc;
+            destroy_desc.hBitmap = create_desc.hBitmap;
+            pD3DKMTDestroyDCFromMemory( &destroy_desc );
+        }
+    }
+
+    colors[1].peRed = 0x12;
+    colors[1].peGreen = 0x34;
+    colors[1].peBlue = 0x56;
+
+    for (i = 0; i < ARRAY_SIZE(tests); ++i)
+    {
+        data[0] = data[1] = tests[i].pixel;
+        create_desc.pMemory = data;
+        create_desc.Format = tests[i].format;
+        create_desc.Width = 1;
+        create_desc.Height = 1;
+        create_desc.Pitch = sizeof(data);
+        create_desc.hDeviceDc = CreateCompatibleDC( NULL );
+        create_desc.pColorTable = colors;
+        status = pD3DKMTCreateDCFromMemory( &create_desc );
+        ok(!status, "%u: Got unexpected status %#lx.\n", i, status);
+        DeleteDC( create_desc.hDeviceDc );
+        if (status) continue;
+
+        color = GetPixel( create_desc.hDc, 0, 0 );
+        ok(color == tests[i].expected, "%u: Got unexpected color %#lx, expected %#lx.\n",
+           i, color, tests[i].expected);
+
+        destroy_desc.hDc = create_desc.hDc;
+        destroy_desc.hBitmap = create_desc.hBitmap;
+        status = pD3DKMTDestroyDCFromMemory( &destroy_desc );
+        ok(!status, "%u: Got unexpected status %#lx.\n", i, status);
+    }
+}
+#endif
 
 static void test_arcs(void)
 {
@@ -6326,10 +6413,8 @@ START_TEST(bitmap)
     HMODULE hdll;
 
     hdll = GetModuleHandleA("gdi32.dll");
-#ifndef __REACTOS__ /* CORE-11331 */
     pD3DKMTCreateDCFromMemory  = (void *)GetProcAddress( hdll, "D3DKMTCreateDCFromMemory" );
     pD3DKMTDestroyDCFromMemory = (void *)GetProcAddress( hdll, "D3DKMTDestroyDCFromMemory" );
-#endif
     pGdiAlphaBlend             = (void *)GetProcAddress( hdll, "GdiAlphaBlend" );
     pGdiGradientFill           = (void *)GetProcAddress( hdll, "GdiGradientFill" );
 
@@ -6368,8 +6453,9 @@ START_TEST(bitmap)
     test_SetDIBits_RLE8();
     test_SetDIBitsToDevice();
     test_SetDIBitsToDevice_RLE8();
-#ifndef __REACTOS__ /* CORE-11331 */
     test_D3DKMTCreateDCFromMemory();
+#ifdef __REACTOS__
+    test_D3DKMTCreateDCFromMemory_reactos();
 #endif
     test_arcs();
 }

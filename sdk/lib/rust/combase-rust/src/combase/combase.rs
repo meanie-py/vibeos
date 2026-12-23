@@ -689,7 +689,7 @@ unsafe extern "C" fn create_classes_key(
     {
         attr.Attributes = OBJ_CASE_INSENSITIVE as ULONG;
     }
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     {
         attr.Attributes = 0 as ULONG;
     }

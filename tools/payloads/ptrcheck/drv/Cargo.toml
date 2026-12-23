@@ -1,0 +1,44 @@
+# ptrcheck.sys: fails Rust pointer checks on purpose (../payload.yaml).
+[package]
+name = "ptrcheck-drv"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "ptrcheck_drv"
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../../../../sdk/lib/rust/panic-common", features = ["kernel"] }
+ntkrnl-sys = { path = "../../../../sdk/lib/rust/ntkrnl-sys" }
+
+# Only the amd64 kernel exports memcmp; shipping drivers elsewhere link this copy.
+[target.'cfg(not(target_arch = "x86_64"))'.dependencies]
+memcmp-op = { path = "../../../../sdk/lib/rust/memcmp-rust/op" }
+
+[features]
+# Only the panic handler, for the part that a shipping driver's `*-cargo` crate links (build.sh).
+cell = []
+# Each makes the smoke fail, on purpose.
+# Fail one check with no handler: bugcheck 0xE0525354 with its message.
+unhandled = []
+# Fail one check at DISPATCH_LEVEL, inside a handler: the same bugcheck, and nothing is raised.
+dispatch = []
+# Report under a name the harness does not expect: every test passes and the run still fails.
+unexpected = []
+
+# As sdk/lib/rust/Cargo.toml builds fastfat-rust, so the compiler puts in the same checks.
+[profile.release]
+panic = "abort"
+opt-level = 1
+lto = false
+codegen-units = 256
+debug = 1
+[profile.release.package.ptrcheck-drv]
+debug-assertions = true
+overflow-checks = false
+[profile.release.package.ntkrnl-sys]
+debug-assertions = true
+overflow-checks = false
+
+[workspace]

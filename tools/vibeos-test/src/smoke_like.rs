@@ -219,6 +219,8 @@ pub struct Liked {
     /// One line per knob taken, overridden or unknown, for the stage's salient lines.
     pub lines: Vec<String>,
     pub run: PathBuf,
+    /// The image to boot (VIBEOS_BOOT_MEDIA) when that run booted another than the build's.
+    pub boot_media: Option<PathBuf>,
 }
 
 /// Resolve `--like`. `Err((classification, detail, salient))` refuses the boot.
@@ -302,7 +304,23 @@ pub fn resolve(
             _ => {}
         }
     }
-    let media = media_path(root, arch, env);
+    // A run may have booted something else than the build's livecd.iso: `--media`, or the image
+    // the gate masters for a payload lane. Boot that again when it is this tree's own.
+    let mut media = media_path(root, arch, env);
+    let mut boot_media = None;
+    if let Some(m) = merged["media"].as_str().filter(|m| !m.is_empty()) {
+        let m = root.join(m);
+        media = fs::canonicalize(&m).unwrap_or(m);
+    } else if env.get("VIBEOS_BOOT_MEDIA").is_none_or(|m| m.is_empty()) {
+        let theirs = recorded_media
+            .as_ref()
+            .and_then(|m| m["path"].as_str())
+            .map(PathBuf::from);
+        if let Some(theirs) = theirs.filter(|t| *t != media && t.starts_with(root) && t.is_file()) {
+            media = theirs.clone();
+            boot_media = Some(theirs);
+        }
+    }
     let now = identity(&media);
     match recorded_media {
         Some(then) if !then.is_null() => {
@@ -356,6 +374,7 @@ pub fn resolve(
         options: merged,
         lines,
         run,
+        boot_media,
     }))
 }
 
@@ -426,6 +445,47 @@ mod tests {
                 .0,
             "BAD_ARGS"
         );
+    }
+
+    #[test]
+    fn a_payload_lane_boots_the_image_that_run_booted() {
+        let d = dir("lane");
+        let root = &d.0;
+        write(&root.join("build-amd64/livecd.iso"), "stock");
+        let lane = root.join("build-amd64/media-pay/livecd.iso");
+        write(&lane, "payload");
+        let run = root.join("gate/r");
+        let record = |media: Value| {
+            write(
+                &run.join("summary.json"),
+                &json!({"command":"smoke","arch":"amd64",
+                "invocation":{"args":{"payload":"pay"},"media":media}})
+                .to_string(),
+            )
+        };
+        record(identity(&lane));
+        let opts = json!({"arch":"amd64","like":run});
+        let env = BTreeMap::new();
+        let liked = resolve(root, &opts, &env).unwrap().unwrap();
+        assert_eq!(liked.boot_media.as_ref(), Some(&lane));
+        // The environment names another image: that one is compared, and it is not the run's.
+        let named = BTreeMap::from([(
+            "VIBEOS_BOOT_MEDIA".to_string(),
+            root.join("build-amd64/livecd.iso").display().to_string(),
+        )]);
+        let class = |r: Result<std::result::Result<Liked, (String, String, Vec<String>)>>| {
+            r.unwrap().err().unwrap().0
+        };
+        assert_eq!(class(resolve(root, &opts, &named)), "MEDIA_MISMATCH");
+        // Mastered again since.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        write(&lane, "payload2");
+        assert_eq!(class(resolve(root, &opts, &env)), "MEDIA_MISMATCH");
+        // Another worktree's image is never booted from here.
+        let other = dir("lane-other");
+        write(&other.0.join("livecd.iso"), "theirs");
+        record(identity(&other.0.join("livecd.iso")));
+        assert_eq!(class(resolve(root, &opts, &env)), "MEDIA_MISMATCH");
     }
 
     #[test]

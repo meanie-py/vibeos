@@ -32,7 +32,7 @@ def fake_config(tmp_path):
         "min_boot_bytes": 0,
         "env": {
             **os.environ,
-            "FAKE_QEMU_EVENTS": str(events),
+            "VIBEOS_FAKE_QEMU_EVENTS": str(events),
             "VIBEOS_QEMU_LOCK_DIR": str(tmp_path / "locks"),
             "VIBEOS_HOSTLOCK_DIR": str(tmp_path / "host"),
             "VIBEOS_BUILD_POLICY_DIR": str(tmp_path / "policy"),
@@ -74,7 +74,7 @@ def test_native_vm_snapshot_preserves_restored_output(fake_config):
         assert "RESTORED" in session.call(
             "vm_serial_read_until", {"id": vm, "marker": "RESTORED", "timeout": 2}
         )
-        events = Path(fake_config["env"]["FAKE_QEMU_EVENTS"]).read_text().splitlines()
+        events = Path(fake_config["env"]["VIBEOS_FAKE_QEMU_EVENTS"]).read_text().splitlines()
         assert events[events.index("savevm ready") - 1] == "stop"
         assert events[events.index("savevm ready") + 1] == "cont"
         # Never `stop` then `loadvm`: the load would skip QEMU's flush of translated code.
@@ -102,7 +102,7 @@ def test_native_vm_snapshot_preserves_restored_output(fake_config):
 def test_restore_refuses_stale_translated_code(fake_config, tmp_path, info_jit, error):
     script = tmp_path / "qmp-script.json"
     script.write_text(json.dumps({"info jit": info_jit}))
-    fake_config["env"]["FAKE_QMP_SCRIPT"] = str(script)
+    fake_config["env"]["VIBEOS_FAKE_QMP_SCRIPT"] = str(script)
     with DedicatedSession() as session:
         vm = create(session, fake_config)
         session.call("vm_start", {"id": vm})
@@ -113,6 +113,27 @@ def test_restore_refuses_stale_translated_code(fake_config, tmp_path, info_jit, 
                 session.call("vm_restore_snapshot", {"id": vm, "name": "ready"})
         else:
             session.call("vm_restore_snapshot", {"id": vm, "name": "ready"})
+
+
+def test_the_environment_reaches_no_file_and_the_vm_gets_only_what_it_needs(fake_config, tmp_path):
+    marker = "marker-value-5f1c9e"
+    fake_config["env"]["SOME_SESSION_TOKEN"] = marker
+    fake_config["env"]["VIBEOS_WANTED"] = "wanted"
+    with DedicatedSession() as session:
+        vm = create(session, fake_config)
+        pid = session.call("vm_start", {"id": vm})["qemu_pid"]
+        guardian = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        for process in (pid, guardian):
+            given = Path(f"/proc/{process}/environ").read_bytes().split(b"\0")
+            assert b"VIBEOS_WANTED=wanted" in given
+            assert not [v for v in given if v.startswith((b"SOME_SESSION_TOKEN", b"CLAUDE"))]
+        session.call("vm_wait_for_boot", {"id": vm})
+        session.call("vm_stop", {"id": vm})
+        wait_gone(pid)
+    files = [p for p in tmp_path.rglob("*") if p.is_file()]
+    owner = json.loads((tmp_path / "work/native-vm-owner.json").read_text())
+    assert "SOME_SESSION_TOKEN" in owner["env_withheld"] and "env" not in owner
+    assert not [p for p in files if marker.encode() in p.read_bytes()]
 
 
 def test_api_server_death_cleans_vm_independently(fake_config):

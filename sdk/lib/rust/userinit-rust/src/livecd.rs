@@ -155,6 +155,7 @@ pub unsafe extern "C" fn IsLiveCD() -> BOOL {
             &mut ControlKey,
         );
         if rc != ERROR_SUCCESS as LONG {
+            WARN!("RegOpenKeyExW() failed with error %lu\n", rc);
             break 'cleanup;
         }
 
@@ -164,6 +165,7 @@ pub unsafe extern "C" fn IsLiveCD() -> BOOL {
             &mut SystemStartOptions,
         );
         if rc != ERROR_SUCCESS as LONG {
+            WARN!("ReadRegSzKey() failed with error %lu\n", rc);
             break 'cleanup;
         }
 
@@ -948,6 +950,7 @@ pub unsafe extern "C" fn ParseUnattend(UnattendInf: LPCWSTR, pUnattend: *mut LIV
         UnattendInf,
     ) == 0
     {
+        ERR!("Unable to parse Signature\n");
         return;
     }
 
@@ -972,6 +975,7 @@ pub unsafe extern "C" fn ParseUnattend(UnattendInf: LPCWSTR, pUnattend: *mut LIV
         UnattendInf,
     ) == 0
     {
+        ERR!("Unable to parse UnattendSetupEnabled\n");
         return;
     }
 

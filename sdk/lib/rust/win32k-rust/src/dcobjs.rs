@@ -479,7 +479,7 @@ pub unsafe extern "system" fn NtGdiSelectBitmap(
         hbmpOld = (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_BITMAP as usize)) as _;
     }
 
-    if hbmp == hbmpOld {
+    if crate::gdiobj::same_gdi_handle(hbmp, hbmpOld) {
         DC_UnlockDc(pdc);
         return hbmpOld;
     }
@@ -580,7 +580,7 @@ pub unsafe extern "system" fn NtGdiSelectBitmap(
         hbmpOld = (*(*(&raw const StockObjects)).as_ptr().add(DEFAULT_BITMAP as usize)) as _;
     }
 
-    if hbmp == hbmpOld {
+    if crate::gdiobj::same_gdi_handle(hbmp, hbmpOld) {
         DC_UnlockDc(pdc);
         return hbmpOld;
     }

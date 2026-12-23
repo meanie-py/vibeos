@@ -495,22 +495,22 @@ pub unsafe extern "C" fn LoadJobs() -> LONG {
                     (*pJob).Flags = Schedule.Flags;
 
                     /* Acquire the job list lock exclusively */
-                    RtlAcquireResourceExclusive(&raw mut JobListLock, TRUE as BOOLEAN);
+                    seh_lock::with_resource_exclusive(&raw mut JobListLock, || {
 
-                    /* Assign a new job ID */
-                    let fresh_job_id = dwNextJobId;
-                    dwNextJobId = dwNextJobId.wrapping_add(1);
-                    (*pJob).JobId = fresh_job_id;
-                    dwJobCount = dwJobCount.wrapping_add(1);
+                        /* Assign a new job ID */
+                        let fresh_job_id = dwNextJobId;
+                        dwNextJobId = dwNextJobId.wrapping_add(1);
+                        (*pJob).JobId = fresh_job_id;
+                        dwJobCount = dwJobCount.wrapping_add(1);
 
-                    /* Append the new job to the job list */
-                    InsertTailList(&raw mut JobListHead, &raw mut (*pJob).JobEntry);
+                        /* Append the new job to the job list */
+                        InsertTailList(&raw mut JobListHead, &raw mut (*pJob).JobEntry);
 
-                    /* Calculate the next start time */
-                    CalculateNextStartTime(pJob);
+                        /* Calculate the next start time */
+                        CalculateNextStartTime(pJob);
 
-                    /* Release the job list lock */
-                    RtlReleaseResource(&raw mut JobListLock);
+                        /* Release the job list lock */
+                    });
 
                     pJob = core::ptr::null_mut();
                 }

@@ -15,6 +15,11 @@ stage:
 cases:
   - id: folder
     expect:
+      - 'SHGetDesktopFolder hr=00000000'
+      - 'desktop create hr=00000000 00000000 same 1'
+      - 'desktop SHGetDesktopFolder same 1'
+      - 'computer create hr=00000000 00000000 same 1'
+      - 'desktop reused hr=00000000'
       - 'shell hr=00000000'
       - 'scratch made 1'
       - 'namespace systemroot hr=00000000 ok 1'
