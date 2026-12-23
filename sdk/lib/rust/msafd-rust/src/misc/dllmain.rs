@@ -1919,7 +1919,12 @@ pub unsafe extern "system" fn WSPAccept(
             if PendingDataLength != 0 {
                 PendingData = HeapAlloc(GlobalHeap, 0, PendingDataLength as usize);
                 if PendingData.is_null() {
-                    MsafdReturnWithErrno(STATUS_INSUFFICIENT_RESOURCES, lpErrno, 0, core::ptr::null_mut());
+                    MsafdReturnWithErrno(
+                        STATUS_INSUFFICIENT_RESOURCES,
+                        lpErrno,
+                        0,
+                        core::ptr::null_mut(),
+                    );
                     return INVALID_SOCKET;
                 }
 
@@ -1959,7 +1964,12 @@ pub unsafe extern "system" fn WSPAccept(
 
         RemoteAddress = HeapAlloc(GlobalHeap, 0, core::mem::size_of::<SOCKADDR>()) as PSOCKADDR;
         if RemoteAddress.is_null() {
-            MsafdReturnWithErrno(STATUS_INSUFFICIENT_RESOURCES, lpErrno, 0, core::ptr::null_mut());
+            MsafdReturnWithErrno(
+                STATUS_INSUFFICIENT_RESOURCES,
+                lpErrno,
+                0,
+                core::ptr::null_mut(),
+            );
             return INVALID_SOCKET;
         }
 
@@ -1978,7 +1988,12 @@ pub unsafe extern "system" fn WSPAccept(
         if (*(*Socket).SharedData).__bindgen_anon_1.UseDelayedAcceptance() != 0 {
             CalleeDataBuffer = HeapAlloc(GlobalHeap, 0, 4096);
             if CalleeDataBuffer.is_null() {
-                MsafdReturnWithErrno(STATUS_INSUFFICIENT_RESOURCES, lpErrno, 0, core::ptr::null_mut());
+                MsafdReturnWithErrno(
+                    STATUS_INSUFFICIENT_RESOURCES,
+                    lpErrno,
+                    0,
+                    core::ptr::null_mut(),
+                );
                 return INVALID_SOCKET;
             }
             CalleeData.buf = CalleeDataBuffer as *mut i8;
@@ -2096,7 +2111,12 @@ pub unsafe extern "system" fn WSPAccept(
     if AcceptSocketInfo.is_null() {
         NtClose(SockEvent);
         WSPCloseSocket(AcceptSocket, lpErrno);
-        MsafdReturnWithErrno(STATUS_PROTOCOL_NOT_SUPPORTED, lpErrno, 0, core::ptr::null_mut());
+        MsafdReturnWithErrno(
+            STATUS_PROTOCOL_NOT_SUPPORTED,
+            lpErrno,
+            0,
+            core::ptr::null_mut(),
+        );
         return INVALID_SOCKET;
     }
 

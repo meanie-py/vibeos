@@ -276,7 +276,12 @@ pub enum Cmd {
     /// Server-side: bind a fresh socket to the connection's associated local port
     /// and listen; the IRP completes when an inbound connection is established.
     /// TDI_LISTEN; `backlog` is what the program gave listen(), if the client passed it on.
-    Listen { conn_id: u64, irp: usize, ret_info: usize, backlog: Option<i32> },
+    Listen {
+        conn_id: u64,
+        irp: usize,
+        ret_info: usize,
+        backlog: Option<i32>,
+    },
     /// getsockname: report the local address of a connection or address object
     /// into the IRP's MDL (out/out_len), then complete.
     QueryAddress { id: u64, irp: usize, out: usize, out_len: usize },
@@ -595,7 +600,10 @@ const _: () = {
     f[36] = 0x1f;
     f[37] = 0x90; // destination port 8080
     f[47] = 0x02; // SYN
-    assert!(matches!(connection_request(&f), Some(([10, 0, 0, 0], 7, 8080))));
+    assert!(matches!(
+        connection_request(&f),
+        Some(([10, 0, 0, 0], 7, 8080))
+    ));
     f[47] = 0x12; // SYN+ACK: an answer to ours
     assert!(connection_request(&f).is_none());
     f[47] = 0x02;
@@ -607,8 +615,12 @@ const _: () = {
 /// gets a listening socket if there is room for another waiting connection.
 pub fn before_frame(frame: &[u8], sockets: &mut SocketSet<'static>, state: &mut TdiState) {
     use tcp::State;
-    let Some((ip, sport, dport)) = connection_request(frame) else { return };
-    let Some(lp) = state.listen_ports.iter_mut().find(|lp| lp.port == dport) else { return };
+    let Some((ip, sport, dport)) = connection_request(frame) else {
+        return;
+    };
+    let Some(lp) = state.listen_ports.iter_mut().find(|lp| lp.port == dport) else {
+        return;
+    };
     // A request sent again, for a connection that has its socket: a second one would take it.
     let peer = smoltcp::wire::IpEndpoint::new(IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), sport);
     let known = sockets.iter().any(|(_, s)| {
@@ -628,7 +640,10 @@ pub fn before_frame(frame: &[u8], sockets: &mut SocketSet<'static>, state: &mut 
         .count();
     let unaccepted = state.conns.iter().filter(|c| c.unaccepted == dport).count();
     let room = handshakes + lp.ready.len() + unaccepted < lp.cap;
-    let listening = lp.shadows.iter().position(|h| state_of(sockets, *h) == State::Listen);
+    let listening = lp
+        .shadows
+        .iter()
+        .position(|h| state_of(sockets, *h) == State::Listen);
     match (room, listening) {
         (true, None) => {
             let mut sock = tcp::Socket::new(
@@ -814,7 +829,12 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
             }
         }
-        Cmd::Listen { conn_id, irp, ret_info, backlog } => {
+        Cmd::Listen {
+            conn_id,
+            irp,
+            ret_info,
+            backlog,
+        } => {
             // The bound local port comes from the address object AFD associated to
             // this connection before posting TDI_LISTEN (port 0 = no bind = reject).
             let local_port = state
@@ -826,7 +846,11 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             if local_port == 0 || state.conn(conn_id).is_none() {
                 unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
             } else {
-                let lpi = match state.listen_ports.iter().position(|lp| lp.port == local_port) {
+                let lpi = match state
+                    .listen_ports
+                    .iter()
+                    .position(|lp| lp.port == local_port)
+                {
                     Some(i) => i,
                     None => {
                         state.listen_ports.push(ListenPort {
@@ -1490,7 +1514,11 @@ fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState)
         state.conns[ci].listen_irp = 0;
         state.conns[ci].listen_ret = 0;
         state.conns[ci].listen_port = 0;
-        state.conns[ci].unaccepted = if state.conns[ci].counts_as_waiting { port } else { 0 };
+        state.conns[ci].unaccepted = if state.conns[ci].counts_as_waiting {
+            port
+        } else {
+            0
+        };
         state.conns[ci].handle = Some(h);
         state.conns[ci].connected = true;
         if ret_info != 0 {

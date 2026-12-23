@@ -650,7 +650,10 @@ unsafe fn AfdCloseSocket(
         ObDereferenceObject((*Qelt).Object.Object as PVOID);
         ZwClose((*Qelt).Object.Handle);
 
-        ExFreePoolWithTag((*Qelt).ConnInfo as PVOID, TAG_AFD_TDI_CONNECTION_INFORMATION);
+        ExFreePoolWithTag(
+            (*Qelt).ConnInfo as PVOID,
+            TAG_AFD_TDI_CONNECTION_INFORMATION,
+        );
         ExFreePoolWithTag(Qelt as PVOID, TAG_AFD_ACCEPT_QUEUE);
     }
 

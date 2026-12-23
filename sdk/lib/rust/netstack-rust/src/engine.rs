@@ -402,8 +402,23 @@ impl smoltcp::phy::Device for LoopDev<'_> {
         self.peek(ts)?;
         let frame = self.staged.take()?;
         let (mac, local, nlocal) = (self.mac, self.local, self.nlocal);
-        let LoopDev { inner, queue, scratch, .. } = self;
-        Some((frame, LoopTx { inner: inner.transmit(ts), queue, scratch, mac, local, nlocal }))
+        let LoopDev {
+            inner,
+            queue,
+            scratch,
+            ..
+        } = self;
+        Some((
+            frame,
+            LoopTx {
+                inner: inner.transmit(ts),
+                queue,
+                scratch,
+                mac,
+                local,
+                nlocal,
+            },
+        ))
     }
 
     fn transmit(&mut self, ts: smoltcp::time::Instant) -> Option<Self::TxToken<'_>> {
@@ -478,7 +493,15 @@ fn poll_link(
         arp.for_addrs = local;
         arp.next_ms = ms + LOCAL_ARP_REFRESH_MS;
     }
-    let mut dev = LoopDev { inner: phy, queue: loopq, scratch: txbuf, staged: None, mac, local, nlocal };
+    let mut dev = LoopDev {
+        inner: phy,
+        queue: loopq,
+        scratch: txbuf,
+        staged: None,
+        mac,
+        local,
+        nlocal,
+    };
     // `Interface::poll`, one frame at a time.
     iface.poll_maintenance(ts);
     while let Some(frame) = dev.peek(ts) {
@@ -823,8 +846,21 @@ unsafe extern "system" fn worker(_context: PVOID) {
         let ts = now();
         let mut primary_changed = false;
         for (i, link) in links.iter_mut().enumerate() {
-            let set = if i == primary { &mut sockets } else { &mut link.own };
-            poll_link(&mut link.phy, &mut link.iface, &mut link.loopq, &mut link.txbuf, &mut link.local_arp, ts, set, (i == primary).then_some(&mut tdi_state));
+            let set = if i == primary {
+                &mut sockets
+            } else {
+                &mut link.own
+            };
+            poll_link(
+                &mut link.phy,
+                &mut link.iface,
+                &mut link.loopq,
+                &mut link.txbuf,
+                &mut link.local_arp,
+                ts,
+                set,
+                (i == primary).then_some(&mut tdi_state),
+            );
             if let Some(lease) = dhcp_event(&mut link.iface, set, link.dhcp, i) {
                 // A new client reports itself unconfigured once, before any lease.
                 if lease.is_none() && link.lease.is_some() {

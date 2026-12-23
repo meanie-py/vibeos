@@ -837,7 +837,12 @@ unsafe fn handle_tdi(irp: PIRP, stack: PIO_STACK_LOCATION) -> NTSTATUS {
             nsprint!("[NETSTACK] TDI LISTEN conn {}\n", id);
             IoMarkIrpPending(irp);
             if let Some(tok) = tditrans::pend(irp) {
-                tditrans::post(tditrans::Cmd::Listen { conn_id: id, irp: tok, ret_info, backlog });
+                tditrans::post(tditrans::Cmd::Listen {
+                    conn_id: id,
+                    irp: tok,
+                    ret_info,
+                    backlog,
+                });
             }
             STATUS_PENDING
         }

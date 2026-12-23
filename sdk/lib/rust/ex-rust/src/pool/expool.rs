@@ -1043,15 +1043,13 @@ pub unsafe extern "system" fn ExGetPoolTagInfo(
         pool_track_table_size_expansion: 0,
     };
 
-    KeGenericCallDpc(
-        ExpGetPoolTagInfoTarget,
-        &mut context as *mut _ as PVOID,
-    );
+    KeGenericCallDpc(ExpGetPoolTagInfoTarget, &mut context as *mut _ as PVOID);
 
     // Count every entry, so a caller whose buffer is short learns the size to bring.
-    let tag_info_base =
-        core::ptr::addr_of_mut!((*system_information).TagInfo) as *mut ntkrnl_sys::ex::SYSTEM_POOLTAG;
-    let mut required = core::mem::offset_of!(ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION, TagInfo) as ULONG;
+    let tag_info_base = core::ptr::addr_of_mut!((*system_information).TagInfo)
+        as *mut ntkrnl_sys::ex::SYSTEM_POOLTAG;
+    let mut required =
+        core::mem::offset_of!(ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION, TagInfo) as ULONG;
     let mut count = 0usize;
     let mut status = STATUS_SUCCESS;
     for idx in 0..table_size {
@@ -1063,15 +1061,17 @@ pub unsafe extern "system" fn ExGetPoolTagInfo(
         if system_information_length < required {
             status = STATUS_INFO_LENGTH_MISMATCH;
         } else {
-            tag_info_base.add(count).write(ntkrnl_sys::ex::SYSTEM_POOLTAG {
-                Tag: (*entry).Key.to_le_bytes(),
-                PagedAllocs: (*entry).PagedAllocs as ULONG,
-                PagedFrees: (*entry).PagedFrees as ULONG,
-                PagedUsed: (*entry).PagedBytes,
-                NonPagedAllocs: (*entry).NonPagedAllocs as ULONG,
-                NonPagedFrees: (*entry).NonPagedFrees as ULONG,
-                NonPagedUsed: (*entry).NonPagedBytes,
-            });
+            tag_info_base
+                .add(count)
+                .write(ntkrnl_sys::ex::SYSTEM_POOLTAG {
+                    Tag: (*entry).Key.to_le_bytes(),
+                    PagedAllocs: (*entry).PagedAllocs as ULONG,
+                    PagedFrees: (*entry).PagedFrees as ULONG,
+                    PagedUsed: (*entry).PagedBytes,
+                    NonPagedAllocs: (*entry).NonPagedAllocs as ULONG,
+                    NonPagedFrees: (*entry).NonPagedFrees as ULONG,
+                    NonPagedUsed: (*entry).NonPagedBytes,
+                });
         }
         count += 1;
     }
