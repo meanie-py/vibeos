@@ -68,7 +68,7 @@
 @ stdcall -version=0x502 EtwEnableTrace(long long long ptr double)
 @ stdcall -stub -version=0x600+ EtwEnumerateProcessRegGuids(ptr long ptr)
 @ stdcall -stub -version=0x502 EtwEnumerateTraceGuids(ptr long ptr)
-@ stdcall -stub -version=0x600+ EtwEventActivityIdControl(long ptr)
+@ stdcall -version=0x600+ EtwEventActivityIdControl(long ptr)
 @ stdcall EtwEventEnabled(int64 ptr)
 @ stdcall -stub -version=0x600+ EtwEventProviderEnabled(long long long)
 @ stdcall EtwEventRegister(ptr ptr ptr ptr)
@@ -182,7 +182,7 @@
 @ stdcall -stub -version=0x600+ LdrResFindResource(ptr long long long long long long long long)
 @ stdcall -stub -version=0x600+ LdrResFindResourceDirectory(ptr long long long long long long)
 @ stdcall -stub -version=0x600+ LdrResRelease(ptr ptr long long)
-@ stdcall -stub -version=0x600+ LdrResSearchResource(wstr wstr long long long ptr long long)
+@ stdcall -version=0x600+ LdrResSearchResource(ptr ptr long long ptr ptr ptr ptr)
 @ stdcall LdrSetAppCompatDllRedirectionCallback(long ptr ptr)
 @ stdcall LdrSetDllManifestProber(ptr)
 @ stdcall -stub -version=0x600+ LdrSetMUICacheType(long)
@@ -831,7 +831,7 @@
 @ stdcall RtlEqualString(ptr ptr long)
 @ stdcall RtlEqualUnicodeString(ptr ptr long)
 @ stdcall RtlEraseUnicodeString(ptr)
-@ stdcall -stub -version=0x600+ RtlExitUserProcess(long)
+@ stdcall -version=0x600+ RtlExitUserProcess(long)
 @ stdcall RtlExitUserThread(long)
 @ stdcall RtlExpandEnvironmentStrings(long ptr long ptr long ptr)
 @ stdcall RtlExpandEnvironmentStrings_U(ptr ptr ptr ptr)
@@ -1145,7 +1145,7 @@
 @ stdcall RtlRemovePrivileges(ptr ptr long)
 @ stdcall RtlRemoveVectoredContinueHandler(ptr)
 @ stdcall RtlRemoveVectoredExceptionHandler(ptr)
-@ stdcall -stub -version=0x600+ RtlReportException(long long long)
+@ stdcall -version=0x600+ RtlReportException(ptr ptr long)
 @ stdcall -stub -version=0x600+ RtlResetMemoryBlockLookaside(long)
 @ stdcall -stub -version=0x600+ RtlResetMemoryZone(long)
 @ stdcall RtlResetRtlTranslations(ptr)
@@ -1435,13 +1435,13 @@
 @ stdcall -stub -version=0x600+ WerCheckEventEscalation(long ptr) ; doesn't exist in win11
 @ stdcall -stub -version=0x600+ WerReportSQMEvent(long long long)
 @ stdcall -stub -version=0x600+ WerReportWatsonEvent(long long long long) ; doesn't exist in win11
-@ stdcall -stub -version=0x600+ WinSqmAddToStream(ptr long long long) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmEndSession(ptr) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmEventEnabled(long ptr) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmEventWrite(long long long) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmIsOptedIn() ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmSetString(ptr long ptr) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmStartSession(ptr) ; stub on Win11?
+@ stdcall -version=0x600+ WinSqmAddToStream(ptr long long ptr)
+@ stdcall -version=0x600+ WinSqmEndSession(ptr)
+@ stdcall -version=0x600+ WinSqmEventEnabled(long ptr)
+@ stdcall -version=0x600+ WinSqmEventWrite(ptr long ptr)
+@ stdcall -version=0x600+ WinSqmIsOptedIn()
+@ stdcall -version=0x600+ WinSqmSetString(ptr long wstr)
+@ stdcall -version=0x600+ WinSqmStartSession(ptr long long)
 @ stdcall ZwAcceptConnectPort(ptr long ptr long long ptr)
 @ stdcall ZwAccessCheck(ptr long long ptr ptr ptr ptr ptr)
 @ stdcall ZwAccessCheckAndAuditAlarm(ptr long ptr ptr ptr long ptr long ptr ptr ptr)
@@ -2008,7 +2008,7 @@
 @ stub -version=0xA00+ ApiSetQuerySchema
 @ stub -version=0xA00+ DbgUiConvertStateChangeStructureEx
 @ stub -version=0xA00+ EtwCheckCoverage
-@ stub -version=0xA00+ EtwEventWriteNoRegistration
+@ stdcall -version=0xA00+ EtwEventWriteNoRegistration(ptr ptr long ptr)
 @ stub -version=0xA00+ EvtIntReportAuthzEventAndSourceAsync
 @ stub -version=0xA00+ EvtIntReportEventAndSourceAsync
 @ stub -version=0xA00+ LdrAddDllDirectory
@@ -2203,7 +2203,7 @@
 @ stub -version=0xA00+ RtlConstructCrossVmEventPath
 @ stub -version=0xA00+ RtlConstructCrossVmMutexPath
 @ stub -version=0xA00+ RtlContractHashTable
-@ stub -version=0xA00+ RtlConvertDeviceFamilyInfoToString
+@ stdcall -version=0xA00+ RtlConvertDeviceFamilyInfoToString(ptr ptr ptr ptr)
 @ stub -version=0xA00+ RtlConvertHostPerfCounterToPerfCounter
 @ stub -version=0xA00+ RtlConvertSRWLockExclusiveToShared
 @ stub -version=0xA00+ RtlCopyBitMap
@@ -2221,7 +2221,7 @@
 @ stub -version=0xA00+ RtlCreateUserProcessEx
 @ stub -version=0xA00+ RtlCreateVirtualAccountSid
 @ stub -version=0xA00+ RtlDecodeRemotePointer
-@ stub -version=0xA00+ RtlDecompressBufferEx
+@ stdcall -version=0xA00+ RtlDecompressBufferEx(long ptr long ptr long ptr ptr)
 @ stub -version=0xA00+ RtlDelayExecution
 @ stub -version=0xA00+ RtlDeleteElementGenericTableAvlEx
 @ stub -version=0xA00+ RtlDeleteHashTable
@@ -2247,10 +2247,10 @@
 @ stub -arch=win64 -version=0xA00+ RtlEnterUmsSchedulingMode
 @ stub -version=0xA00+ RtlEnumerateEntryHashTable
 @ stub -version=0xA00+ RtlEqualWnfChangeStamps
-@ stub -version=0xA00+ RtlEthernetAddressToStringA
-@ stub -version=0xA00+ RtlEthernetAddressToStringW
-@ stub -version=0xA00+ RtlEthernetStringToAddressA
-@ stub -version=0xA00+ RtlEthernetStringToAddressW
+@ stdcall -version=0xA00+ RtlEthernetAddressToStringA(ptr ptr)
+@ stdcall -version=0xA00+ RtlEthernetAddressToStringW(ptr ptr)
+@ stdcall -version=0xA00+ RtlEthernetStringToAddressA(str ptr ptr)
+@ stdcall -version=0xA00+ RtlEthernetStringToAddressW(wstr ptr ptr)
 @ stub -arch=win64 -version=0xA00+ RtlExecuteUmsThread
 @ stub -version=0xA00+ RtlExpandHashTable
 @ stub -version=0xA00+ RtlExtendCorrelationVector
@@ -2264,7 +2264,7 @@
 @ stub -arch=win64 -version=0xA00+ RtlFindSetBitsAndClearEx
 @ stub -arch=win64 -version=0xA00+ RtlFindSetBitsEx
 @ stub -version=0xA00+ RtlFindUnicodeSubstring
-@ stub -version=0xA00+ RtlFlushHeaps
+@ stdcall -version=0xA00+ RtlFlushHeaps()
 @ stub -arch=win64 -version=0xA00+ RtlFlushNonVolatileMemory
 @ stub -arch=win64 -version=0xA00+ RtlFlushNonVolatileMemoryRanges
 @ stub -arch=win64 -version=0xA00+ RtlFreeNonVolatileToken
@@ -2294,7 +2294,7 @@
 @ stub -version=0xA00+ RtlGetNextEntryHashTable
 @ stub -arch=win64 -version=0xA00+ RtlGetNextUmsListItem
 @ stub -arch=win64 -version=0xA00+ RtlGetNonVolatileToken
-@ stub -version=0xA00+ RtlGetNtSystemRoot
+@ stdcall -version=0xA00+ RtlGetNtSystemRoot()
 @ stub -version=0xA00+ RtlGetPersistedStateLocation
 @ stub -version=0xA00+ RtlGetProcessPreferredUILanguages
 @ stub -version=0xA00+ RtlGetReturnAddressHijackTarget
@@ -2321,7 +2321,7 @@
 @ stub -version=0xA00+ RtlInitializeCorrelationVector
 @ stub -version=0xA00+ RtlInitializeExtendedContext
 @ stub -version=0xA00+ RtlInitializeExtendedContext2
-@ stub -version=0xA00+ RtlInitializeSidEx
+@ varargs -version=0xA00+ RtlInitializeSidEx(ptr ptr long)
 @ stub -version=0xA00+ RtlInsertEntryHashTable
 @ stub -version=0xA00+ RtlInterlockedClearBitRun
 @ stub -arch=win64 -version=0xA00+ RtlInterlockedClearBitRunEx
@@ -2335,7 +2335,7 @@
 @ stub -version=0xA00+ RtlIsElevatedRid
 @ stub -version=0xA00+ RtlIsEnclaveFeaturePresent
 @ stub -version=0xA00+ RtlIsFeatureEnabledForEnterprise
-@ stub -version=0xA00+ RtlIsMultiSessionSku
+@ stdcall -version=0xA00+ RtlIsMultiSessionSku()
 @ stub -version=0xA00+ RtlIsMultiUsersInSessionSku
 @ stub -version=0xA00+ RtlIsNameInUnUpcasedExpression
 @ stub -version=0xA00+ RtlIsNonEmptyDirectoryReparsePointAllowed
@@ -2379,7 +2379,7 @@
 @ stub -version=0xA00+ RtlQueryImageMitigationPolicy
 @ stub -version=0xA00+ RtlQueryInternalFeatureConfiguration
 @ stub -version=0xA00+ RtlQueryPackageClaims
-@ stub -version=0xA00+ RtlQueryPackageIdentity
+@ stdcall -version=0xA00+ RtlQueryPackageIdentity(ptr ptr ptr ptr ptr ptr)
 @ stub -version=0xA00+ RtlQueryPackageIdentityEx
 @ stub -version=0xA00+ RtlQueryPointerMapping
 @ stub -version=0xA00+ RtlQueryProcessPlaceholderCompatibilityMode
@@ -2531,29 +2531,29 @@
 @ stub -version=0xA00+ TpWorkOnBehalfClearTicket
 @ stub -version=0xA00+ TpWorkOnBehalfSetTicket
 @ stub -version=0xA00+ WerReportExceptionWorker
-@ stub -version=0xA00+ WinSqmAddToAverageDWORD
-@ stub -version=0xA00+ WinSqmAddToStreamEx
-@ stub -version=0xA00+ WinSqmCheckEscalationAddToStreamEx
-@ stub -version=0xA00+ WinSqmCheckEscalationSetDWORD
-@ stub -version=0xA00+ WinSqmCheckEscalationSetDWORD64
-@ stub -version=0xA00+ WinSqmCheckEscalationSetString
-@ stub -version=0xA00+ WinSqmCommonDatapointDelete
-@ stub -version=0xA00+ WinSqmCommonDatapointSetDWORD
-@ stub -version=0xA00+ WinSqmCommonDatapointSetDWORD64
-@ stub -version=0xA00+ WinSqmCommonDatapointSetStreamEx
-@ stub -version=0xA00+ WinSqmCommonDatapointSetString
-@ stub -version=0xA00+ WinSqmGetEscalationRuleStatus
-@ stub -version=0xA00+ WinSqmGetInstrumentationProperty
-@ stub -version=0xA00+ WinSqmIncrementDWORD
-@ stub -version=0xA00+ WinSqmIsOptedInEx
-@ stub -version=0xA00+ WinSqmIsSessionDisabled
-@ stub -version=0xA00+ WinSqmSetDWORD
-@ stub -version=0xA00+ WinSqmSetDWORD64
-@ stub -version=0xA00+ WinSqmSetEscalationInfo
-@ stub -version=0xA00+ WinSqmSetIfMaxDWORD
-@ stub -version=0xA00+ WinSqmSetIfMinDWORD
-@ stub -version=0xA00+ WinSqmStartSessionForPartner
-@ stub -version=0xA00+ WinSqmStartSqmOptinListener
+@ stdcall -version=0xA00+ WinSqmAddToAverageDWORD(ptr long long)
+@ stdcall -version=0xA00+ WinSqmAddToStreamEx(ptr long long ptr long)
+@ stdcall -version=0xA00+ WinSqmCheckEscalationAddToStreamEx(ptr long long ptr long)
+@ stdcall -version=0xA00+ WinSqmCheckEscalationSetDWORD(ptr long long long)
+@ stdcall -version=0xA00+ WinSqmCheckEscalationSetDWORD64(ptr long int64 long)
+@ stdcall -version=0xA00+ WinSqmCheckEscalationSetString(ptr long wstr long)
+@ stdcall -version=0xA00+ WinSqmCommonDatapointDelete(long)
+@ stdcall -version=0xA00+ WinSqmCommonDatapointSetDWORD(long long long)
+@ stdcall -version=0xA00+ WinSqmCommonDatapointSetDWORD64(long int64 long)
+@ stdcall -version=0xA00+ WinSqmCommonDatapointSetStreamEx(long long ptr long long)
+@ stdcall -version=0xA00+ WinSqmCommonDatapointSetString(long wstr long)
+@ stdcall -version=0xA00+ WinSqmGetEscalationRuleStatus(long long)
+@ stdcall -version=0xA00+ WinSqmGetInstrumentationProperty(ptr ptr ptr ptr)
+@ stdcall -version=0xA00+ WinSqmIncrementDWORD(ptr long long)
+@ stdcall -version=0xA00+ WinSqmIsOptedInEx(long)
+@ stdcall -version=0xA00+ WinSqmIsSessionDisabled(ptr)
+@ stdcall -version=0xA00+ WinSqmSetDWORD(ptr long long)
+@ stdcall -version=0xA00+ WinSqmSetDWORD64(ptr long int64)
+@ stdcall -version=0xA00+ WinSqmSetEscalationInfo(ptr long ptr ptr)
+@ stdcall -version=0xA00+ WinSqmSetIfMaxDWORD(ptr long long)
+@ stdcall -version=0xA00+ WinSqmSetIfMinDWORD(ptr long long)
+@ stdcall -version=0xA00+ WinSqmStartSessionForPartner(ptr long long ptr)
+@ stdcall -version=0xA00+ WinSqmStartSqmOptinListener()
 @ stub -version=0xA00+ ZwAcquireCrossVmMutant
 @ stub -version=0xA00+ ZwAcquireProcessActivityReference
 @ stub -version=0xA00+ ZwAddAtomEx

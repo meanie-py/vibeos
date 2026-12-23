@@ -154,6 +154,7 @@ list(APPEND SOURCE
     StackOverflow.c
     SystemInfo.c
     UserModeException.c
+    Win10Exports.c
     Timer.c
     precomp.h)
 
