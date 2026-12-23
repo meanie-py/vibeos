@@ -9,6 +9,7 @@ extern "C" {
     fn wcscmp(s1: *const u16, s2: *const u16) -> i32;
     fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16;
     fn wcslen(s: *const WCHAR) -> usize;
+    fn _wcsnicmp(s1: *const u16, s2: *const u16, n: usize) -> i32;
 }
 extern "system" {
     fn SetLastError(dwErrCode: DWORD);
@@ -211,8 +212,15 @@ pub unsafe extern "C" fn CreateDirectoryPath(
 unsafe extern "C" fn RecursiveRemoveDir(lpPath: LPCWSTR) -> i32 {
     let mut szPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
     let mut FindData: WIN32_FIND_DATAW = core::mem::zeroed();
-    let mut hFind: HANDLE;
+    let hFind: HANDLE;
     let mut bResult: i32;
+    let cchPath = wcslen(lpPath);
+
+    // The C appends to its MAX_PATH buffer without looking at the length, here and below.
+    if cchPath + WILDCARD_ALL_W.len() > szPath.len() {
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
+        return 0;
+    }
 
     wcscpy(szPath.as_mut_ptr(), lpPath);
     wcscat(szPath.as_mut_ptr(), WILDCARD_ALL_W.as_ptr() as *const u16);
@@ -227,21 +235,31 @@ unsafe extern "C" fn RecursiveRemoveDir(lpPath: LPCWSTR) -> i32 {
         if wcscmp(FindData.cFileName.as_ptr(), DOT_W.as_ptr() as *const u16) != 0
             && wcscmp(FindData.cFileName.as_ptr(), DOT_DOT_W.as_ptr() as *const u16) != 0
         {
+            if cchPath + 1 + wcslen(FindData.cFileName.as_ptr()) >= szPath.len() {
+                SetLastError(ERROR_FILENAME_EXCED_RANGE);
+                bResult = 0;
+                break;
+            }
+
             wcscpy(szPath.as_mut_ptr(), lpPath);
             wcscat(szPath.as_mut_ptr(), BACKSLASH_W.as_ptr() as *const u16);
             wcscat(szPath.as_mut_ptr(), FindData.cFileName.as_ptr());
 
             if FindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0 {
-                if RecursiveRemoveDir(szPath.as_ptr() as LPCWSTR) == 0 {
-                    bResult = 0;
-                    break;
-                }
+                // A junction or directory link goes itself; what it leads to is not ours. The C
+                // goes through it and empties the target.
+                if FindData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+                    if RecursiveRemoveDir(szPath.as_ptr() as LPCWSTR) == 0 {
+                        bResult = 0;
+                        break;
+                    }
 
-                if FindData.dwFileAttributes & FILE_ATTRIBUTE_READONLY != 0 {
-                    SetFileAttributesW(
-                        szPath.as_ptr() as LPCWSTR,
-                        FindData.dwFileAttributes & !FILE_ATTRIBUTE_READONLY,
-                    );
+                    if FindData.dwFileAttributes & FILE_ATTRIBUTE_READONLY != 0 {
+                        SetFileAttributesW(
+                            szPath.as_ptr() as LPCWSTR,
+                            FindData.dwFileAttributes & !FILE_ATTRIBUTE_READONLY,
+                        );
+                    }
                 }
 
                 if RemoveDirectoryW(szPath.as_ptr() as LPCWSTR) == 0 {
@@ -250,6 +268,7 @@ unsafe extern "C" fn RecursiveRemoveDir(lpPath: LPCWSTR) -> i32 {
                 }
             } else {
                 if FindData.dwFileAttributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM) != 0
+                    && FindData.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0
                 {
                     SetFileAttributesW(szPath.as_ptr() as LPCWSTR, FILE_ATTRIBUTE_NORMAL);
                 }
@@ -276,9 +295,73 @@ unsafe extern "C" fn RecursiveRemoveDir(lpPath: LPCWSTR) -> i32 {
 
     bResult
 }
+
+/// `X:\name...`: a full path that is not a drive root.
+fn IsFullPath(Path: &[u16]) -> bool {
+    Path.len() > 3
+        && (b'a' as u16..=b'z' as u16).contains(&(Path[0] | 0x20))
+        && Path[1] == b':' as u16
+        && Path[2] == b'\\' as u16
+}
+
+/// Is `Path` the folder `Folder`, or somewhere below it? Neither ends in a backslash.
+unsafe fn IsSameOrBelow(Folder: &[u16], Path: &[u16]) -> bool {
+    Path.len() >= Folder.len()
+        && (Path.len() == Folder.len() || Path[Folder.len()] == b'\\' as u16)
+        && _wcsnicmp(Folder.as_ptr(), Path.as_ptr(), Folder.len()) == 0
+}
+
+/// May `lpPathName` be deleted with everything in it, for a caller whose folders all live
+/// below `lpRootPath`? Only plain names may follow the root: no `.`, `..` or empty name (Win32
+/// drops trailing dots and spaces, so none made only of those), no `/`, stream or wildcard.
+unsafe fn IsRemovablePath(lpRootPath: LPCWSTR, lpPathName: LPCWSTR) -> bool {
+    let mut szWindows: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut RootName = core::slice::from_raw_parts(lpRootPath, wcslen(lpRootPath));
+    let PathName = core::slice::from_raw_parts(lpPathName, wcslen(lpPathName));
+
+    if let [Rest @ .., Last] = RootName {
+        if *Last == b'\\' as u16 {
+            RootName = Rest;
+        }
+    }
+
+    if !IsFullPath(RootName)
+        || !IsFullPath(PathName)
+        || PathName.len() < RootName.len() + 2
+        || !IsSameOrBelow(RootName, PathName)
+    {
+        return false;
+    }
+
+    let Plain = PathName[RootName.len() + 1..].split(|c| *c == b'\\' as u16).all(|Name| {
+        Name.iter().any(|c| *c != b'.' as u16 && *c != b' ' as u16)
+            && !Name.iter().any(|c| b"/:*?".iter().any(|Bad| *c == *Bad as u16))
+    });
+    if !Plain {
+        return false;
+    }
+
+    let cchWindows = GetWindowsDirectoryW(szWindows.as_mut_ptr(), MAX_PATH as u32) as usize;
+    cchWindows != 0 && cchWindows < szWindows.len() && !IsSameOrBelow(PathName, &szWindows[..cchWindows])
+}
+
+/// Deletes `lpPathName`, which has to be a folder strictly below `lpRootPath`. The C takes only
+/// the path and deletes whatever it is given; a wrong caller fails here with
+/// ERROR_BAD_PATHNAME before anything is touched.
 #[no_mangle]
-pub unsafe extern "C" fn RemoveDirectoryPath(lpPathName: LPCWSTR) -> BOOL {
-    if RecursiveRemoveDir(lpPathName) == 0 {
+pub unsafe extern "C" fn RemoveDirectoryPath(lpRootPath: LPCWSTR, lpPathName: LPCWSTR) -> BOOL {
+    if !IsRemovablePath(lpRootPath, lpPathName) {
+        DPRINT1!("Refused to delete '%S'\n", lpPathName);
+        SetLastError(ERROR_BAD_PATHNAME);
+        return FALSE;
+    }
+
+    let dwAttributes = GetFileAttributesW(lpPathName);
+    if dwAttributes == u32::MAX {
+        // INVALID_FILE_ATTRIBUTES
+        return FALSE;
+    }
+    if dwAttributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 && RecursiveRemoveDir(lpPathName) == 0 {
         return FALSE;
     }
     return RemoveDirectoryW(lpPathName);
@@ -298,6 +381,8 @@ extern "system" {
     fn DeleteFileW(lpFileName: LPCWSTR) -> i32;
     fn RemoveDirectoryW(lpPathName: LPCWSTR) -> i32;
     fn SetFileAttributesW(lpFileName: LPCWSTR, dwFileAttributes: u32) -> i32;
+    fn GetFileAttributesW(lpFileName: LPCWSTR) -> u32;
+    fn GetWindowsDirectoryW(lpBuffer: LPWSTR, uSize: u32) -> u32;
 }
 
 

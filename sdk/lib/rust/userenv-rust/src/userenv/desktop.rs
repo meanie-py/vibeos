@@ -569,28 +569,30 @@ pub unsafe extern "system" fn DeleteGroupA(mut lpGroupName: LPCSTR, mut bCommonG
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DeleteGroupW(mut lpGroupName: LPCWSTR, mut bCommonGroup: BOOL) -> BOOL {
+pub unsafe extern "system" fn DeleteGroupW(lpGroupName: LPCWSTR, bCommonGroup: BOOL) -> BOOL {
+    let mut szProgramsPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
     let mut szGroupPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
 
-    if lpGroupName.is_null() || *lpGroupName as ::core::ffi::c_int == 0 as ::core::ffi::c_int {
+    if lpGroupName.is_null() || *lpGroupName == 0 {
         return TRUE;
     }
 
-    if GetProgramsPath(bCommonGroup, &raw mut szGroupPath as LPWSTR) == 0 {
+    if GetProgramsPath(bCommonGroup, szProgramsPath.as_mut_ptr()) == 0 {
         DPRINT1!("GetProgramsPath() failed\n");
         return FALSE;
     }
 
-    wcscat(
-        &raw mut szGroupPath as *mut WCHAR,
-        BACKSLASH_W.as_ptr() as *const WCHAR,
-    );
-    wcscat(
-        &raw mut szGroupPath as *mut WCHAR,
-        lpGroupName as *const WCHAR,
-    );
+    // The C appends without looking at the length.
+    if wcslen(szProgramsPath.as_ptr()) + 1 + wcslen(lpGroupName) >= szGroupPath.len() {
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
+        return FALSE;
+    }
 
-    if RemoveDirectoryPath(&raw mut szGroupPath as *mut WCHAR as LPCWSTR) == 0 {
+    wcscpy(szGroupPath.as_mut_ptr(), szProgramsPath.as_ptr());
+    wcscat(szGroupPath.as_mut_ptr(), BACKSLASH_W.as_ptr() as *const WCHAR);
+    wcscat(szGroupPath.as_mut_ptr(), lpGroupName);
+
+    if RemoveDirectoryPath(szProgramsPath.as_ptr(), szGroupPath.as_ptr()) == 0 {
         return FALSE;
     }
 
@@ -918,6 +920,7 @@ pub unsafe extern "system" fn DeleteItemW(
 extern "C" {
     fn memcpy(dest: *mut core::ffi::c_void, src: *const core::ffi::c_void, n: usize) -> *mut core::ffi::c_void;
     fn wcscat(dest: *mut WCHAR, src: *const WCHAR) -> *mut WCHAR;
+    fn wcslen(s: *const u16) -> usize;
     pub fn wcschr(s: *const WCHAR, c: WCHAR) -> *mut WCHAR;
     fn wcsrchr(str_: LPCWSTR, ch: u16) -> LPWSTR;
 }

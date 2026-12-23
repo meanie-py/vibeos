@@ -145,7 +145,7 @@ extern "C" {
     // StringCb*/StringCch* non-variadic are strsafe.h `static inline`s (no symbol) → inline shims
     // below. RemoveDirectoryPath etc. are userenv-internal #[no_mangle] cdecl fns defined in the
     // modules.
-    pub fn RemoveDirectoryPath(lpPathName: LPCWSTR) -> BOOL;
+    pub fn RemoveDirectoryPath(lpRootPath: LPCWSTR, lpPathName: LPCWSTR) -> BOOL;
     pub fn UpdateUsersShellFolderSettings(lpUserProfilePath: LPCWSTR, hUserKey: HKEY) -> BOOL;
     pub fn AppendSystemPostfix(lpName: LPWSTR, dwMaxLength: DWORD) -> BOOL;
 }

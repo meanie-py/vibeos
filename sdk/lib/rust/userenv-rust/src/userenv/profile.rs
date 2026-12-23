@@ -18,7 +18,7 @@ extern "C" {
     fn wcscat(strDestination: *mut u16, strSource: *const u16) -> *mut u16;
     fn wcscpy(strDestination: *mut u16, strSource: *const u16) -> *mut u16;
     fn wcslen(str: *const u16) -> usize;
-    fn RemoveDirectoryPath(lpPath: LPCWSTR) -> i32;
+    fn RemoveDirectoryPath(lpRootPath: LPCWSTR, lpPath: LPCWSTR) -> i32;
     // StringCchCopyW/StringCbCatW/StringCbCopyW → prelude inline shims (strsafe `static inline`s,
     // no linkable symbol). ARRAYSIZE → the array's .len() at the call site (a macro, not a fn).
     fn CopyDirectory(lpExistingDirectory: LPCWSTR, lpNewDirectory: LPCWSTR) -> BOOL;
@@ -1346,118 +1346,116 @@ pub unsafe extern "system" fn DeleteProfileA(
     bResult
 }
 
-macro_rules! goto_done {
-    ($dwError:expr, $hProfilesKey:expr, $hProfileKey:expr, $bRet:expr) => {
-        SetLastError($dwError);
-        if !$hProfileKey.is_null() {
-            RegCloseKey($hProfileKey);
-        }
-        if !$hProfilesKey.is_null() {
-            RegCloseKey($hProfilesKey);
-        }
-        $bRet = 0;
-    };
+/// The profile folder that ProfileList has for `lpSidString`, expanded into `szProfilePath`.
+unsafe fn GetProfileImagePath(
+    lpSidString: LPCWSTR,
+    szProfilePath: &mut [u16; MAX_PATH as usize],
+) -> DWORD {
+    let mut hProfilesKey: HKEY = core::ptr::null_mut();
+    let mut hProfileKey: HKEY = core::ptr::null_mut();
+    // One more than is read, so that the value is terminated whatever the registry holds.
+    let mut szRawProfilePath: [u16; MAX_PATH as usize + 1] = [0; MAX_PATH as usize + 1];
+    let mut dwLength: DWORD = MAX_PATH as DWORD * 2;
+    let mut dwType: DWORD = 0;
+
+    let mut dwError = RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE,
+        PROFILE_LIST_KEY3.as_ptr() as LPCWSTR,
+        0,
+        KEY_QUERY_VALUE,
+        &mut hProfilesKey,
+    ) as u32;
+    if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
+        return dwError;
+    }
+
+    dwError = RegOpenKeyExW(hProfilesKey, lpSidString, 0, KEY_QUERY_VALUE, &mut hProfileKey) as u32;
+    RegCloseKey(hProfilesKey);
+    if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
+        return dwError;
+    }
+
+    dwError = RegQueryValueExW(
+        hProfileKey,
+        REG_PROFILE_IMAGE_PATH.as_ptr() as LPCWSTR,
+        core::ptr::null_mut(),
+        &mut dwType,
+        szRawProfilePath.as_mut_ptr() as LPBYTE,
+        &mut dwLength,
+    ) as u32;
+    RegCloseKey(hProfileKey);
+    if dwError != ERROR_SUCCESS {
+        DPRINT1!("Error: %lu\n", dwError);
+        return dwError;
+    }
+    if dwType != REG_SZ && dwType != REG_EXPAND_SZ {
+        return ERROR_BAD_PATHNAME;
+    }
+
+    let cchPath = ExpandEnvironmentStringsW(
+        szRawProfilePath.as_ptr(),
+        szProfilePath.as_mut_ptr(),
+        MAX_PATH as DWORD,
+    );
+    if cchPath == 0 {
+        dwError = GetLastError();
+        DPRINT1!("Failed to expand the raw profile path (Error %lu)\n", dwError);
+        return dwError;
+    }
+    if cchPath > MAX_PATH as DWORD {
+        return ERROR_FILENAME_EXCED_RANGE;
+    }
+
+    ERROR_SUCCESS
 }
 
+/// The C has the test on lpProfilePath the wrong way round: given a path it looks one up instead,
+/// and given none it copies from the null pointer. Its lookup also opens the SID as a key of
+/// HKEY_LOCAL_MACHINE, not of ProfileList. RemoveDirectoryPath refuses anything that is not a
+/// folder below the profiles folder.
 #[no_mangle]
 pub unsafe extern "system" fn DeleteProfileW(
     lpSidString: LPCWSTR,
     lpProfilePath: LPCWSTR,
-    lpComputerName: LPCWSTR,
+    _lpComputerName: LPCWSTR,
 ) -> i32 {
-    let mut hProfilesKey: HKEY = core::ptr::null_mut();
-    let mut hProfileKey: HKEY = core::ptr::null_mut();
-    let mut szRawProfilePath: [u16; 260] = [0; 260];
-    let mut szProfilePath: [u16; 260] = [0; 260];
-    let mut dwLength: DWORD;
-    let mut dwType: DWORD = 0;
-    let mut dwError: DWORD = ERROR_SUCCESS;
-    let mut bRet: i32 = 0;
+    let mut szProfilesPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szProfilePath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut dwLength: DWORD = MAX_PATH as DWORD;
 
     if lpSidString.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }
 
-    if !lpProfilePath.is_null() {
-        dwError = (RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            PROFILE_LIST_KEY3.as_ptr() as LPCWSTR,
-            0,
-            KEY_QUERY_VALUE,
-            &mut hProfilesKey,
-        )) as u32;
+    if lpProfilePath.is_null() {
+        let dwError = GetProfileImagePath(lpSidString, &mut szProfilePath);
         if dwError != ERROR_SUCCESS {
-            DPRINT1!("Error: %lu\n", dwError);
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
-        }
-
-        dwError = (RegOpenKeyExW(
-            HKEY_LOCAL_MACHINE,
-            lpSidString,
-            0,
-            KEY_QUERY_VALUE,
-            &mut hProfileKey,
-        )) as u32;
-        if dwError != ERROR_SUCCESS {
-            DPRINT1!("Error: %lu\n", dwError);
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
-        }
-
-        dwLength = core::mem::size_of::<[u16; 260]>() as DWORD;
-        dwError = (RegQueryValueExW(
-            hProfileKey,
-            REG_PROFILE_IMAGE_PATH.as_ptr() as LPCWSTR,
-            core::ptr::null_mut(),
-            &mut dwType,
-            szRawProfilePath.as_mut_ptr() as LPBYTE,
-            &mut dwLength,
-        )) as u32;
-        if dwError != ERROR_SUCCESS {
-            DPRINT1!("Error: %lu\n", dwError);
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
-        }
-
-        if ExpandEnvironmentStringsW(
-            szRawProfilePath.as_ptr(),
-            szProfilePath.as_mut_ptr(),
-            260,
-        ) == 0
-        {
-            dwError = GetLastError();
-            DPRINT1!("Failed to expand the raw profile path (Error %lu)\n", dwError);
-            goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-            return bRet;
+            SetLastError(dwError);
+            return 0;
         }
     } else {
-        StringCchCopyW(
-            szProfilePath.as_mut_ptr(),
-            260,
-            lpProfilePath,
-        );
+        if wcslen(lpProfilePath) >= szProfilePath.len() {
+            SetLastError(ERROR_FILENAME_EXCED_RANGE);
+            return 0;
+        }
+        StringCchCopyW(szProfilePath.as_mut_ptr(), szProfilePath.len(), lpProfilePath);
     }
 
-    if RemoveDirectoryPath(szProfilePath.as_ptr()) == 0 {
-        dwError = GetLastError();
+    if GetProfilesDirectoryW(szProfilesPath.as_mut_ptr(), &mut dwLength) == 0 {
+        return 0;
+    }
+
+    if RemoveDirectoryPath(szProfilesPath.as_ptr(), szProfilePath.as_ptr()) == 0 {
+        let dwError = GetLastError();
         DPRINT1!("Error: %lu\n", dwError);
-        goto_done!(dwError, hProfilesKey, hProfileKey, bRet);
-        return bRet;
+        SetLastError(dwError);
+        return 0;
     }
 
-    bRet = 1;
-
-    if !hProfileKey.is_null() {
-        RegCloseKey(hProfileKey);
-    }
-
-    if !hProfilesKey.is_null() {
-        RegCloseKey(hProfilesKey);
-    }
-
-    bRet
+    1
 }
 
 #[no_mangle]
