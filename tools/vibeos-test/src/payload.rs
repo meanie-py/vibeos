@@ -1094,6 +1094,12 @@ fn tcp_hammer(h: &mut dyn Host, a: &Value) -> Result<Value> {
     }
     let mut handles = Vec::new();
     for tid in 0..threads {
+        // QEMU's port forward listens with a backlog of one (libslirp, hostfwd_listen_backlog),
+        // so clients that connect in the same instant are reset on the host and never reach the
+        // guest. Requests take far longer than this, so the clients still run together.
+        if tid > 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let host = host.to_owned();
         let sizes = sizes.clone();
         handles.push(std::thread::spawn(move || {
