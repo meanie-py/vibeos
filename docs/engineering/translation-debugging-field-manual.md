@@ -9864,6 +9864,13 @@ Because amd64's NMI freeze can park a CPU holding the HIGH_LEVEL print lock, `Kd
 takes it by force after a bounded spin once a bugcheck is active. **Verify:** `--tripwire
 FREEZE_SELFTEST=1 --smp 4`: a ticker on the last CPU must stop within one line of the banner.
 
+### A log has two BUGCHECK reports: trust the first
+
+The second is only a consequence. Until 23 Dec 2026 `KiBugCheckDebugBreak` ran its breakpoint
+without the C's `__try`. With no debugger that breakpoint is an exception, so a handler around the
+code that bugchecked took it, cancelled the bugcheck, and the code ran on until something else
+broke. A second report in a later log means a bugcheck was cancelled another way.
+
 ### The ready-list tear: the one real hole, and the false trails `[§9.56]`
 **FIXED** (all three arches; 0 occurrences in every post-fix boot). Full hunt:
 `docs/engineering/archive/smp-bringup-quest.md`. **Symptom.** `Prcb->DispatcherReadyListHead[pri]`
