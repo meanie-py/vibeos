@@ -258,6 +258,24 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
     STATUS_SUCCESS
 }
 
+/// Ask the transport for the next connection. The request's one option is the backlog the
+/// program gave listen(): netstack counts the connections waiting for accept(), those in
+/// PendingConnections included, and refuses more than that.
+unsafe fn PostListen(FCB: PAFD_FCB) -> NTSTATUS {
+    let Request = (*FCB).ListenIrp.ConnectionCallInfo;
+    (*Request).OptionsLength = core::mem::size_of::<ULONG>() as _;
+    (*Request).Options = core::ptr::addr_of_mut!((*FCB).Backlog) as PVOID;
+
+    TdiListen(
+        core::ptr::addr_of_mut!((*FCB).ListenIrp.InFlightRequest),
+        (*FCB).Connection.Object,
+        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionCallInfo),
+        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionReturnInfo),
+        Some(ListenComplete),
+        FCB as PVOID,
+    )
+}
+
 unsafe extern "system" fn ListenComplete(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
@@ -397,14 +415,7 @@ unsafe fn listen_complete_impl(
         );
         ASSERT!(Status == STATUS_SUCCESS);
 
-        Status = TdiListen(
-            core::ptr::addr_of_mut!((*FCB).ListenIrp.InFlightRequest),
-            (*FCB).Connection.Object,
-            core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionCallInfo),
-            core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionReturnInfo),
-            Some(ListenComplete),
-            FCB as PVOID,
-        );
+        Status = PostListen(FCB);
 
         if Status == STATUS_PENDING {
             Status = STATUS_SUCCESS;
@@ -460,6 +471,7 @@ pub unsafe extern "C" fn AfdListenSocket(
     }
 
     (*FCB).DelayedAccept = (*ListenReq).UseDelayedAcceptance;
+    (*FCB).Backlog = (*ListenReq).Backlog;
 
     AFD_DbgPrint!(MID_TRACE, b"ADDRESSFILE: %p\n\0".as_ptr() as PCHAR, (*FCB).AddressFile.Handle);
 
@@ -499,14 +511,7 @@ pub unsafe extern "C" fn AfdListenSocket(
 
     (*FCB).SharedData.State = SOCKET_STATE_LISTENING;
 
-    Status = TdiListen(
-        core::ptr::addr_of_mut!((*FCB).ListenIrp.InFlightRequest),
-        (*FCB).Connection.Object,
-        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionCallInfo),
-        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionReturnInfo),
-        Some(ListenComplete),
-        FCB as PVOID,
-    );
+    Status = PostListen(FCB);
 
     DbgPrint(b"[AFD] ListenSocket TdiListen=0x%x\n\0".as_ptr() as PCHAR, Status);
     if Status == STATUS_PENDING {

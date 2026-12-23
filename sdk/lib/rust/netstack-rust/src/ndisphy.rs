@@ -132,7 +132,7 @@ impl NdisPhy {
 }
 
 pub struct NdisRxToken {
-    data: Vec<u8>,
+    pub(crate) data: Vec<u8>,
 }
 
 impl phy::RxToken for NdisRxToken {

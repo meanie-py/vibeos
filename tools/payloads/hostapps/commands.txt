@@ -40,6 +40,8 @@ cmake\cmake.exe -E capabilities
 cmake\cmake.exe -E make_directory C:\TEMP\gpghome
 # w32sock.c: libassuan's Windows socket setup step by step (gpg-agent's bind fails); Windows' answers in w32sock.win11.txt.
 w32sock\w32sock.exe C:\TEMP\w32sock.sock
+# backlog.c: clients past listen()'s backlog are refused; Windows' answers in backlog.win11.txt.
+backlog\backlog.exe
 # inhlist.c: CreateProcess's PROC_THREAD_ATTRIBUTE_HANDLE_LIST; Windows' answers in inhlist.win11.txt.
 inhlist\inhlist.exe
 # ppid.c: CreateProcess's PROC_THREAD_ATTRIBUTE_PARENT_PROCESS; Windows' answers in ppid.win11.txt.

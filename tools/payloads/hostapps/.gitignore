@@ -3,6 +3,7 @@ regsd-*.exe
 w11api-*.exe
 w11tok-*.exe
 w32sock-*.exe
+backlog-*.exe
 inhlist-*.exe
 ppid-*.exe
 uilang-*.exe

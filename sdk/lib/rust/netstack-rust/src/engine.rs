@@ -145,6 +145,18 @@ enum AnyRxToken {
     Ndis(crate::ndisphy::NdisRxToken),
 }
 
+impl AnyRxToken {
+    fn frame(&self) -> &[u8] {
+        match self {
+            AnyRxToken::Virtio(t) => &t.data,
+            AnyRxToken::E1000(t) => &t.data,
+            AnyRxToken::Genet(t) => &t.data,
+            AnyRxToken::Gem(t) => &t.data,
+            AnyRxToken::Ndis(t) => &t.data,
+        }
+    }
+}
+
 impl smoltcp::phy::RxToken for AnyRxToken {
     fn consume<R, F>(self, f: F) -> R
     where
@@ -290,9 +302,27 @@ struct LoopDev<'a> {
     queue: &'a mut alloc::collections::VecDeque<Vec<u8>>,
     /// The frame being built, reused so a transmit costs no allocation.
     scratch: &'a mut Vec<u8>,
+    /// The next frame to receive, taken from its queue so that it could be looked at first.
+    staged: Option<LoopRx>,
     mac: [u8; 6],
     local: [[u8; 4]; 2],
     nlocal: usize,
+}
+
+impl LoopDev<'_> {
+    /// The frame the next `receive` will return.
+    fn peek(&mut self, ts: smoltcp::time::Instant) -> Option<&[u8]> {
+        if self.staged.is_none() {
+            self.staged = match self.queue.pop_front() {
+                Some(frame) => Some(LoopRx::Looped(frame)),
+                None => smoltcp::phy::Device::receive(self.inner, ts).map(|(r, _)| LoopRx::Dev(r)),
+            };
+        }
+        self.staged.as_ref().map(|r| match r {
+            LoopRx::Dev(t) => t.frame(),
+            LoopRx::Looped(v) => &v[..],
+        })
+    }
 }
 
 struct LoopTx<'a> {
@@ -369,14 +399,11 @@ impl smoltcp::phy::Device for LoopDev<'_> {
     type TxToken<'b> = LoopTx<'b> where Self: 'b;
 
     fn receive(&mut self, ts: smoltcp::time::Instant) -> Option<(Self::RxToken<'_>, Self::TxToken<'_>)> {
+        self.peek(ts)?;
+        let frame = self.staged.take()?;
         let (mac, local, nlocal) = (self.mac, self.local, self.nlocal);
         let LoopDev { inner, queue, scratch, .. } = self;
-        if let Some(frame) = queue.pop_front() {
-            let tx = LoopTx { inner: inner.transmit(ts), queue, scratch, mac, local, nlocal };
-            return Some((LoopRx::Looped(frame), tx));
-        }
-        let (r, t) = inner.receive(ts)?;
-        Some((LoopRx::Dev(r), LoopTx { inner: Some(t), queue, scratch, mac, local, nlocal }))
+        Some((frame, LoopTx { inner: inner.transmit(ts), queue, scratch, mac, local, nlocal }))
     }
 
     fn transmit(&mut self, ts: smoltcp::time::Instant) -> Option<Self::TxToken<'_>> {
@@ -417,7 +444,9 @@ fn local_arp_reply(mac: [u8; 6], ip: [u8; 4]) -> Vec<u8> {
 }
 
 /// Poll a link's interface with `set`, delivering frames for this machine locally. Takes the
-/// link's fields apart because `set` may be the link's own socket set.
+/// link's fields apart because `set` may be the link's own socket set. `tdi` is given with the
+/// set that holds TDI's sockets: a connection request then gets its listening socket before
+/// smoltcp sees it, since smoltcp resets a request that finds none.
 #[inline(never)]
 fn poll_link(
     phy: &mut AnyPhy,
@@ -427,6 +456,7 @@ fn poll_link(
     arp: &mut LocalArp,
     ts: smoltcp::time::Instant,
     set: &mut SocketSet<'static>,
+    mut tdi: Option<&mut crate::tditrans::TdiState>,
 ) {
     let mut local = [[0u8; 4]; 2];
     let mut nlocal = 0;
@@ -448,8 +478,16 @@ fn poll_link(
         arp.for_addrs = local;
         arp.next_ms = ms + LOCAL_ARP_REFRESH_MS;
     }
-    let mut dev = LoopDev { inner: phy, queue: loopq, scratch: txbuf, mac, local, nlocal };
-    iface.poll(ts, &mut dev, set);
+    let mut dev = LoopDev { inner: phy, queue: loopq, scratch: txbuf, staged: None, mac, local, nlocal };
+    // `Interface::poll`, one frame at a time.
+    iface.poll_maintenance(ts);
+    while let Some(frame) = dev.peek(ts) {
+        if let Some(tdi) = tdi.as_deref_mut() {
+            crate::tditrans::before_frame(frame, set, tdi);
+        }
+        iface.poll_ingress_single(ts, &mut dev, set);
+    }
+    while iface.poll_egress(ts, &mut dev, set) != smoltcp::iface::PollResult::None {}
 }
 
 /// Each link has an interface of its own, so each holds its own lease and answers
@@ -786,7 +824,7 @@ unsafe extern "system" fn worker(_context: PVOID) {
         let mut primary_changed = false;
         for (i, link) in links.iter_mut().enumerate() {
             let set = if i == primary { &mut sockets } else { &mut link.own };
-            poll_link(&mut link.phy, &mut link.iface, &mut link.loopq, &mut link.txbuf, &mut link.local_arp, ts, set);
+            poll_link(&mut link.phy, &mut link.iface, &mut link.loopq, &mut link.txbuf, &mut link.local_arp, ts, set, (i == primary).then_some(&mut tdi_state));
             if let Some(lease) = dhcp_event(&mut link.iface, set, link.dhcp, i) {
                 // A new client reports itself unconfigured once, before any lease.
                 if lease.is_none() && link.lease.is_some() {
