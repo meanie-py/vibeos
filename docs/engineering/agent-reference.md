@@ -84,8 +84,8 @@ over a crate also walks its `target/`, which holds generated copies of its own m
 
 **BEFORE, never DURING.** Running any of these — or a build — while the integrator is gating your
 lane starves its smoke: one net test timed out at ~186s against ~44s passing and bounced the
-batch NET_FLAKE, and the gate's three retries all fire inside the same window, so they cannot
-rescue it. `./vibeos-cli host-status`, send the merge request, then leave the host alone. Backgrounding
+batch NET_FLAKE. Only a starved lane's reruns and a net flake's last one wait for the gate's other
+lanes, and none of them waits for yours. `./vibeos-cli host-status`, send the merge request, then leave the host alone. Backgrounding
 `check-tooling` and editing while it runs fails `receipt-validation` with "Tooling inputs changed during
 checks" — which reads exactly like an intermittent flake and is not one.
 
