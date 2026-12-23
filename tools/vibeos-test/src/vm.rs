@@ -629,6 +629,8 @@ pub struct Vm {
     pub serial: SerialClient,
     pub qmp: QmpClient,
     pub boot_output: String,
+    /// `wait_for_boot` ran, so `stop` keeps the debug console for its grader.
+    booted: bool,
     pub launch_timings: BTreeMap<String, f64>,
     pub gdb_host: String,
     pub gdb_port: u16,
@@ -738,6 +740,7 @@ impl Vm {
             serial: SerialClient::new(),
             qmp: QmpClient::new(),
             boot_output: String::new(),
+            booted: false,
             launch_timings: BTreeMap::new(),
             gdb_host: "127.0.0.1".into(),
             gdb_port,
@@ -1722,7 +1725,38 @@ impl Vm {
         }
         Ok(out)
     }
+    /// Wait for the boot marker, and leave what a later grader needs beside the live log:
+    /// `<arch>_boot.json` here and `<arch>_debugcon.bin` at `stop` (payload_boot.rs).
     pub fn wait_for_boot(&mut self) -> Result<String> {
+        let started = Instant::now();
+        let mut silent = None;
+        let result = self.wait_for_boot_marker(&mut silent);
+        let missing: Vec<_> = self
+            .config
+            .required_milestones
+            .iter()
+            .filter(|m| !self.boot_output.contains(m.as_str()))
+            .collect();
+        self.booted = true;
+        // Not fatal here: a grader that finds no record fails the run itself.
+        if let Err(e) = atomic_json(
+            &self.beside_live_log("boot.json"),
+            &json!({"arch":self.config.arch,"reached":result.is_ok(),"seconds":started.elapsed().as_secs_f64(),
+                "silent_seconds":silent,"missing_milestones":missing,
+                "error":result.as_ref().err().map(|e| e.message.clone())}),
+        ) {
+            eprintln!("cannot record the boot: {}", e.message);
+        }
+        result
+    }
+    fn beside_live_log(&self, name: &str) -> PathBuf {
+        self.config
+            .live_log
+            .with_file_name(format!("{}_{name}", self.config.arch))
+    }
+    /// `silent`: how long the guest had printed nothing when the wait failed, read before the
+    /// hang capture spends its own seconds.
+    fn wait_for_boot_marker(&mut self, silent: &mut Option<f64>) -> Result<String> {
         let result = if self.config.boot_marker.is_empty() {
             self.serial.read_until_idle(
                 Duration::from_secs(5),
@@ -1736,6 +1770,7 @@ impl Vm {
         match result {
             Ok(s) => self.boot_output = s,
             Err(e) => {
+                *silent = Some(self.serial.snapshot().1.as_secs_f64());
                 self.boot_output = self.serial.partial_output.clone();
                 if e.message.to_ascii_lowercase().contains("closed") {
                     let deadline = Instant::now() + Duration::from_millis(250);
@@ -2301,6 +2336,15 @@ impl Vm {
         }
         // Before the stop: a confirmed Windows stop removes the staging dir the stick lives in.
         let kept = self.keep_usb_stick();
+        if std::mem::take(&mut self.booted) {
+            // The kernel's last words when it panics are here and nowhere else.
+            if let Err(e) = self
+                .read_debugcon()
+                .and_then(|raw| Ok(fs::write(self.beside_live_log("debugcon.bin"), raw)?))
+            {
+                eprintln!("cannot keep the debug console: {}", e.message);
+            }
+        }
         let result = self.stop_attempt();
         kept?;
         if result.is_ok() {
