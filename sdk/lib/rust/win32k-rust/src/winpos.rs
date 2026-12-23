@@ -1755,21 +1755,25 @@ unsafe fn DropTopmostGroup(Window: PWND) -> Option<HWND> {
             Members += 1;
         }
     }
+    // `Window` itself moves last, so the others can't go after it. Each goes right after the last
+    // topmost window instead, from the bottom up.
     let Itself = UserHMGetHandle(Window);
-    let (mut Previous, mut InsertAfter) = (LastTopmost, LastTopmost);
-    for n in 0..if Any { Members } else { 0 } {
+    let mut InsertAfter = LastTopmost;
+    for n in (0..if Any { Members } else { 0 }).rev() {
         let hWnd = *List.add(n);
-        let Wnd = ValidateHwndNoErr(hWnd);
         if hWnd == Itself {
-            InsertAfter = Previous;
-        } else if Wnd.is_null() {
+            if n > 0 {
+                InsertAfter = *List.add(n - 1);
+            }
             continue;
-        } else {
+        }
+        let Wnd = ValidateHwndNoErr(hWnd);
+        if !Wnd.is_null() {
             let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
             UserRefObjectCo(Wnd, &mut Ref);
             co_WinPosSetWindowPos(
                 Wnd,
-                Previous,
+                LastTopmost,
                 0,
                 0,
                 0,
@@ -1778,7 +1782,6 @@ unsafe fn DropTopmostGroup(Window: PWND) -> Option<HWND> {
             );
             UserDerefObjectCo(Wnd);
         }
-        Previous = hWnd;
     }
     ExFreePoolWithTag(List as *mut _, USERTAG_WINDOWLIST);
     Any.then_some(InsertAfter)
@@ -1792,6 +1795,7 @@ unsafe fn WinPosDoOwnedPopups(Window: PWND, mut hWndInsertAfter: HWND) -> HWND {
     let mut DesktopWindow: PWND;
     let mut ChildObject: PWND;
     let mut i: i32;
+    let BecomeTopmost = hWndInsertAfter == HWND_TOPMOST;
 
     Style = (*Window).style as LONG;
 
@@ -1924,6 +1928,11 @@ unsafe fn WinPosDoOwnedPopups(Window: PWND, mut hWndInsertAfter: HWND) -> HWND {
                     0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_DEFERERASE,
                 );
+                // DIVERGES from the C: only the first popup went after HWND_TOPMOST itself, and
+                // the rest stayed ordinary windows above topmost ones.
+                if BecomeTopmost {
+                    (*Wnd).ExStyle |= WS_EX_TOPMOST;
+                }
 
                 UserDerefObjectCo(Wnd);
                 hWndInsertAfter = *List.offset(i as isize);
