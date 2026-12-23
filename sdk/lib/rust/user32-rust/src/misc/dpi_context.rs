@@ -47,6 +47,22 @@ pub fn decode(handle: isize, system_dpi: u32, must_be_system_dpi: bool) -> Optio
     valid.then_some(context)
 }
 
+/// Which pseudo-handle a thread's or a process's context is, negated: 1 to 5.
+pub const fn kind(context: u32) -> u32 {
+    match context & !FOLLOWS_PROCESS {
+        UNAWARE => 1,
+        PER_MONITOR => 3,
+        PER_MONITOR_V2 => 4,
+        c if c == UNAWARE | GDI_SCALED => 5,
+        _ => 2,
+    }
+}
+
+/// The context of a `kind`; None for 0, a window that was given none.
+pub fn from_kind(kind: u32, system_dpi: u32) -> Option<u32> {
+    decode(-(kind as isize), system_dpi, true)
+}
+
 /// DPI_AWARENESS_*.
 pub const fn awareness(context: u32) -> i32 {
     (context & 3) as i32
