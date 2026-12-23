@@ -124,7 +124,7 @@ static void memory(const char *when)
              when, available, ptes, processes, threads);
 }
 
-#ifdef _WIN64
+#ifdef __x86_64__
 /* The 32-bit build of this program, which goes through WoW64. */
 static int run_32bit(void)
 {
@@ -155,8 +155,10 @@ int main(void)
     memory("start");
     ok = all_kinds();
     memory("after");
-#ifdef _WIN64
+#ifdef __x86_64__
     ok &= run_32bit();
+#endif
+#ifdef _WIN64
     DbgPrint("[NESTDEPTH] done VERDICT=%s\n", ok ? "PASS" : "FAIL");
 #endif
     return !ok;
