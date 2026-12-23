@@ -818,6 +818,7 @@ unsafe fn ExpInitSystemPhase1() -> BOOLEAN {
     if ExpInitializeKeyedEventImplementation() == 0 {
         return 0;
     }
+    crate::wnf::ExpInitializeWnf();
     if ExpWin32kInit() == 0 {
         return 0;
     }

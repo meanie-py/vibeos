@@ -155,6 +155,7 @@ list(APPEND SOURCE
     SystemInfo.c
     UserModeException.c
     Win10Exports.c
+    Wnf.c
     Timer.c
     precomp.h)
 

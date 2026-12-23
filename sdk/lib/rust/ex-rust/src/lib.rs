@@ -89,6 +89,7 @@ pub mod time;
 pub mod timer;
 pub mod uuid;
 pub mod win32k;
+pub mod wnf;
 pub mod work;
 pub mod xipdisp;
 pub mod zone;
