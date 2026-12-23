@@ -428,6 +428,20 @@ pub unsafe extern "C" fn SepRmReferenceLogonSession(LogonLuid: PLUID) -> NTSTATU
     })
 }
 
+/// The object directory that holds the drive letters of one logon session. csrss creates its
+/// parent. Creation and cleanup must agree on this name.
+unsafe fn device_map_directory(id: &LUID) -> [u16; 63] {
+    let mut name = [0u16; 63];
+    dbgprint_rust::swprintf!(
+        name.as_mut_ptr(),
+        name.len(),
+        w!("\\Sessions\\0\\DosDevices\\%08x-%08x"),
+        id.HighPart as ULONG,
+        id.LowPart,
+    );
+    name
+}
+
 unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
     if LogonLuid.is_null() {
         return STATUS_INVALID_PARAMETER;
@@ -444,20 +458,7 @@ unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
         );
     }
 
-    let mut Buffer: [u16; 63] = [0; 63];
-    let written = {
-        let mut pos = 0;
-        let prefix = b"\\Sessions\\0\\DosDevices\\\0";
-        for &ch in prefix {
-            if pos >= 63 {
-                break;
-            }
-            Buffer[pos] = ch as u16;
-            pos += 1;
-        }
-        pos
-    };
-
+    let Buffer = device_map_directory(&*LogonLuid);
     let mut DirectoryName: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut DirectoryName, Buffer.as_ptr());
 
@@ -849,7 +850,7 @@ unsafe fn get_device_map(
     };
 
     let mut LocalMap: PDEVICE_MAP = core::ptr::null_mut();
-    let mut Buffer: [u16; 63] = [0; 63];
+    let Buffer = device_map_directory(&id);
     let mut DirectoryName: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut DirectoryName, Buffer.as_ptr());
 
