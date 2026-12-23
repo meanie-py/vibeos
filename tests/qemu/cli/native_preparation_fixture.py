@@ -45,12 +45,12 @@ def preparation_tree(tmp_path, monkeypatch):
 import fcntl, os, sys, time
 from pathlib import Path
 if len(sys.argv)>1 and sys.argv[1]=="convert":
-    mode=os.environ.get("FAKE_PREPARATION", "normal")
+    mode=os.environ.get("VIBEOS_FAKE_PREPARATION", "normal")
     if mode=="fail":
         print("fixture media staging failed", file=sys.stderr)
         sys.exit(3)
     if mode=="barrier":
-        root=Path(os.environ["FAKE_PREPARATION_TRACE"])
+        root=Path(os.environ["VIBEOS_FAKE_PREPARATION_TRACE"])
         lock=Path(os.environ["VIBEOS_HOSTLOCK_DIR"])/"qemu-port-handshake.lock"
         lock.parent.mkdir(parents=True,exist_ok=True)
         with lock.open("a+") as stream:
@@ -68,8 +68,8 @@ os.execv({real_qemu_img!r},[{real_qemu_img!r},*sys.argv[1:]])
     prefix = f"""#!{sys.executable}
 import fcntl as _fixture_fcntl, os as _fixture_os, time as _fixture_time
 from pathlib import Path as _FixturePath
-if _fixture_os.environ.get("FAKE_PREPARATION")=="barrier":
-    _trace=_FixturePath(_fixture_os.environ["FAKE_PREPARATION_TRACE"])
+if _fixture_os.environ.get("VIBEOS_FAKE_PREPARATION")=="barrier":
+    _trace=_FixturePath(_fixture_os.environ["VIBEOS_FAKE_PREPARATION_TRACE"])
     _lock=_FixturePath(_fixture_os.environ["VIBEOS_HOSTLOCK_DIR"])/"qemu-port-handshake.lock"
     with _lock.open("a+") as _stream:
         try: _fixture_fcntl.flock(_stream,_fixture_fcntl.LOCK_SH|_fixture_fcntl.LOCK_NB)
@@ -80,8 +80,9 @@ if _fixture_os.environ.get("FAKE_PREPARATION")=="barrier":
     # A completion stamp precedes the capabilities reply, hence precedes lease release.
     original = original.replace(
         '        stream.write((json.dumps({"return": result}) + "\\n").encode())',
-        """        if command=="qmp_capabilities" and os.environ.get("FAKE_PREPARATION")=="barrier":
-            (Path(os.environ["FAKE_PREPARATION_TRACE"])/f"launch-end-{os.getpid()}").write_text(str(time.monotonic_ns()))
+        """\
+        if (command,os.environ.get("VIBEOS_FAKE_PREPARATION"))==("qmp_capabilities","barrier"):
+            (Path(os.environ["VIBEOS_FAKE_PREPARATION_TRACE"])/f"launch-end-{os.getpid()}").write_text(str(time.monotonic_ns()))
             time.sleep(.1)
         stream.write((json.dumps({"return": result}) + "\\n").encode())""",
     )
@@ -102,8 +103,8 @@ raise RuntimeError("media preparation selected a Windows port")
         "VIBEOS_BUILD_POLICY_DIR": str(tmp_path / "policy"),
         "VIBEOS_HOST_BROKER": "0",
         "VIBEOS_QEMU_MAX_LIFETIME": "30",
-        "FAKE_QEMU_EVENTS": str(trace / "events"),
-        "FAKE_PREPARATION_TRACE": str(trace),
+        "VIBEOS_FAKE_QEMU_EVENTS": str(trace / "events"),
+        "VIBEOS_FAKE_PREPARATION_TRACE": str(trace),
     }
     for name, value in settings.items():
         monkeypatch.setenv(name, value)
