@@ -1063,15 +1063,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     // Trim reports its outcome as a stage of THIS run, so it must run before finish():
     // a stage added after the run is finalized never reaches summary.json.
-    // trim records its own stage; its time and the gap before it show on the next stage's lap
-    // as "tail" detail, so dedup's own seconds are dedup's alone.
-    let trim_started = std::time::Instant::now();
+    // It records its own stage and time.
     b.mechanism("trim", json!({}))?;
-    let trim_seconds = trim_started.elapsed().as_secs_f64();
     b.lap = std::time::Instant::now();
     let mut dedup = b.mechanism("dedup", json!({}))?;
     dedup["seconds"] = json!(b.lap.elapsed().as_secs_f64());
-    dedup["trim_seconds"] = json!(trim_seconds);
     b.host.call("stage", dedup)?;
     b.lap = std::time::Instant::now();
     if !cold {

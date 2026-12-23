@@ -27723,24 +27723,56 @@ extern "system" {
 // Divergence from the C, which cased through the CRT's towlower/towupper: those leave
 // most of Unicode alone (Greek capital sigma, I/i with ogonek or tilde, every Greek
 // letter with ypogegrammeni). Windows cases with the NLS table l_intl.nls, which ntdll's
-// Rtl{Up,Down}caseUnicodeChar walk. Two exceptions, as Windows does: U+0130 and U+0131
-// map to i and I only under LCMAP_LINGUISTIC_CASING, and under it a Turkic locale (tr,
-// az) cases i <-> U+0130 and I <-> U+0131 instead.
+// Rtl{Up,Down}caseUnicodeChar walk. Only under LCMAP_LINGUISTIC_CASING does it also fold
+// the characters below, which would not come back from the other case (the same set as the
+// linguistic tables in Wine 11.19's sortdefault.nls), and a Turkic locale (tr, az) then
+// cases i <-> U+0130 and I <-> U+0131.
 unsafe fn nls_lower(flags: DWORD, turkic: bool, ch: WCHAR) -> WCHAR {
-    let linguistic = flags & LCMAP_LINGUISTIC_CASING != 0;
-    match ch {
-        0x0049 if linguistic && turkic => 0x0131,
-        0x0130 | 0x0131 if !linguistic => ch,
-        _ => RtlDowncaseUnicodeChar(ch),
+    if flags & LCMAP_LINGUISTIC_CASING != 0 {
+        match ch {
+            0x0049 if turkic => return 0x0131,
+            0x0130 => return 0x0069,                                     // I with dot above
+            0x01c5 | 0x01c8 | 0x01cb | 0x01f2 => return ch + 1,           // titlecase Dz, Lj, Nj
+            0x03f4 => return 0x03b8,                                     // theta symbol
+            0x1e9e => return 0x00df,                                     // capital sharp s
+            0x2126 => return 0x03c9,                                     // ohm sign
+            0x212a => return 0x006b,                                     // kelvin sign
+            0x212b => return 0x00e5,                                     // angstrom sign
+            _ => {}
+        }
     }
+    RtlDowncaseUnicodeChar(ch)
 }
 unsafe fn nls_upper(flags: DWORD, turkic: bool, ch: WCHAR) -> WCHAR {
-    let linguistic = flags & LCMAP_LINGUISTIC_CASING != 0;
-    match ch {
-        0x0069 if linguistic && turkic => 0x0130,
-        0x0130 | 0x0131 if !linguistic => ch,
-        _ => RtlUpcaseUnicodeChar(ch),
+    if flags & LCMAP_LINGUISTIC_CASING != 0 {
+        match ch {
+            0x0069 if turkic => return 0x0130,
+            0x00b5 => return 0x039c,                                     // micro sign
+            0x0131 => return 0x0049,                                     // dotless i
+            0x017f => return 0x0053,                                     // long s
+            0x01c5 | 0x01c8 | 0x01cb | 0x01f2 => return ch - 1,           // titlecase Dz, Lj, Nj
+            0x0345 | 0x1fbe => return 0x0399,                            // iota subscript
+            0x03c2 => return 0x03a3,                                     // final sigma
+            0x03d0 => return 0x0392,                                     // Greek symbol variants
+            0x03d1 => return 0x0398,
+            0x03d5 => return 0x03a6,
+            0x03d6 => return 0x03a0,
+            0x03f0 => return 0x039a,
+            0x03f1 => return 0x03a1,
+            0x03f5 => return 0x0395,
+            0x1c80 => return 0x0412,                                     // Cyrillic variants
+            0x1c81 => return 0x0414,
+            0x1c82 => return 0x041e,
+            0x1c83 => return 0x0421,
+            0x1c84 | 0x1c85 => return 0x0422,
+            0x1c86 => return 0x042a,
+            0x1c87 => return 0x0462,
+            0x1c88 => return 0xa64a,
+            0x1e9b => return 0x1e60,                                     // long s with dot above
+            _ => {}
+        }
     }
+    RtlUpcaseUnicodeChar(ch)
 }
 
 unsafe fn map_to_lowercase(flags: DWORD, turkic: bool, src: *const WCHAR, srclen: i32, dst: *mut WCHAR, dstlen: i32) -> i32 {

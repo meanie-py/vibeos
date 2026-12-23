@@ -764,6 +764,19 @@ pub fn get_char_typeW(ch: WCHAR) -> u16 {
     // list). Patched here, not in the table, which stays Wine's generated data.
     match ch {
         0x0e31 | 0x0e34..=0x0e3a | 0x0e47..=0x0e4e | 0x1885 | 0x1886 => t | C1_ALPHA,
+        // The other way round, as measured on Windows 11: these modifier letters, Kannada
+        // signs and New Tai Lue vowels are defined but not alphabetic...
+        0x02b9 | 0x02ba | 0x02c6..=0x02cf | 0x02ec | 0x0374 | 0x0cf1 | 0x0cf2 | 0x19b0..=0x19c0
+        | 0x19c8 | 0x19c9 | 0x2e2f | 0xa67f | 0xa717..=0xa71f | 0xa788 => t & !C1_ALPHA,
+        // ...the ordinal indicators and the subscript small letters are lowercase...
+        0x00aa | 0x00ba | 0x1d62..=0x1d6a | 0x2c7c => t | C1_LOWER,
+        // ...and these follow the category an older Unicode gave them.
+        0x0f14 | 0x1360 | 0x2308..=0x230b => t & !C1_PUNCT,
+        0x19de | 0x19df => t | C1_PUNCT,
+        0x17b4 | 0x17b5 => t | C1_CNTRL,
+        0x180e => t & !C1_CNTRL | C1_SPACE,
+        // Kept different: Cherokee (U+13A0-13F4) is uppercase here since Unicode 8 gave it
+        // lowercase letters, and some 1,800 characters Windows leaves undefined have a type.
         _ => t,
     }
 }

@@ -368,7 +368,7 @@ unsafe fn StartUserShell(Session: PWLSESSION) -> BOOL {
 pub unsafe extern "C" fn SetDefaultLanguage(Session: PWLSESSION) -> BOOL {
     let mut ret: BOOL = 0;
     let UserProfile: BOOL;
-    let mut rc: i32;
+    let mut rc: i32 = 0;
     let mut UserKey: HKEY = core::ptr::null_mut();
     let mut hKey: HKEY = core::ptr::null_mut();
     let SubKey: LPCWSTR;
@@ -377,7 +377,7 @@ pub unsafe extern "C" fn SetDefaultLanguage(Session: PWLSESSION) -> BOOL {
     let mut dwSize: u32 = 0;
     let mut Value: LPWSTR = core::ptr::null_mut();
     let mut ValueString: _UNICODE_STRING = core::mem::zeroed();
-    let mut Status: i32;
+    let mut Status: i32 = 0;
     let mut Lcid: LCID = 0;
 
     UserProfile = (!Session.is_null() && !(*Session).UserToken.is_null()) as BOOL;
@@ -490,6 +490,10 @@ pub unsafe extern "C" fn SetDefaultLanguage(Session: PWLSESSION) -> BOOL {
 
             ret = 1;
         }
+    }
+
+    if ret == 0 {
+        ERR!("WL: setting the default language failed (Error %ld, Status 0x%08lx)\n", rc, Status);
     }
 
     if !Value.is_null() {
@@ -831,7 +835,13 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         DisplayStatusMessage(Session, (*Session).WinlogonDesktop, IDS_LOADINGYOURPERSONALSETTINGS);
 
         (*Session).hProfileInfo = core::ptr::null_mut();
-        if ((*Session).Options & WLX_LOGON_OPT_NO_PROFILE) == 0 {
+        // The live CD's drive is read-only, so no profile can be made there: the user gets the
+        // default user's settings, as the live CD's desktop without a logon does.
+        let live = crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed);
+        if live {
+            DbgPrint(b"[WINLOGON] live CD: no profile, using the default user's settings\n\0".as_ptr() as *const i8);
+        }
+        if ((*Session).Options & WLX_LOGON_OPT_NO_PROFILE) == 0 && !live {
             let mut hKey: HKEY = core::ptr::null_mut();
             let mut lError: LONG;
             let mut bNoPopups: BOOL = FALSE;
@@ -902,7 +912,7 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         (*Session).Domain = WlStrDup((*Session).MprNotifyInfo.pszDomain);
 
         if CreateUserEnvironment(Session) == 0 {
-            WARN!(b"WL: CreateUserEnvironment() failed\n\0".as_ptr() as *const _);
+            ERR!("WL: CreateUserEnvironment() failed\n");
             break 'cleanup;
         }
 
@@ -910,12 +920,12 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         UpdatePerUserSystemParameters(0, TRUE);
 
         if SetDefaultLanguage(Session) == 0 {
-            WARN!(b"WL: SetDefaultLanguage() failed\n\0".as_ptr() as *const _);
+            ERR!("WL: SetDefaultLanguage() failed\n");
             break 'cleanup;
         }
 
         if AllowAccessOnSession(Session) == 0 {
-            WARN!(b"WL: AllowAccessOnSession() failed to give winsta & desktop access for this session\n\0".as_ptr() as *const _);
+            ERR!("WL: AllowAccessOnSession() failed to give winsta & desktop access for this session\n");
             break 'cleanup;
         }
 
@@ -925,7 +935,7 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
 
         CallNotificationDlls(Session, StartShellHandler);
         if StartUserShell(Session) == 0 {
-            WARN!(b"WL: WlxActivateUserShell() failed\n\0".as_ptr() as *const _);
+            ERR!("WL: WlxActivateUserShell() failed\n");
             break 'cleanup;
         }
         CallNotificationDlls(Session, PostShellHandler);
@@ -978,6 +988,10 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         (*Session).UserToken = core::ptr::null_mut();
         (*Session).LogonId = LuidNone;
     } else {
+        DbgPrint(b"[WINLOGON] logged on as %S, shell started\n\0".as_ptr() as *const i8, (*Session).UserName);
+        if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed) {
+            crate::winlogon::TryStartNetTest();
+        }
         SwitchDesktop((*Session).ApplicationDesktop);
         (*Session).LogonState = STATE_LOGGED_ON;
     }
