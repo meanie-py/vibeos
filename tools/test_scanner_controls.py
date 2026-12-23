@@ -4465,6 +4465,13 @@ UNCOVERED: dict[str, str] = {
         "built on copy_nonoverlapping must be flagged, a ptr::copy helper, a nolint, a comment "
         "naming it, and an ordinary function's own disjoint copy must not."
     ),
+    "scan_checked_copy_in_try": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/checked_copy_in_try.rs: a std copy in a try_except body "
+        "must be flagged; the Rtl copy, a filter's own copy, a try_finally, a comment and a "
+        "nolint must not."
+    ),
     "scan_shadowed_c_define": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

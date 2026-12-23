@@ -7493,7 +7493,9 @@ hal-rust and later crates):
   to `ExRaiseHardError` must raise `STATUS_ACCESS_VIOLATION` into the caller's `__try` (kmtest checks
   both), but `write_bytes`/`copy_nonoverlapping` panic first. Do the C's `memset`/`RtlMoveMemory` through
   the export, which faults like the C. Find these up front by grepping kmtests for a NULL argument inside
-  `_SEH2_TRY`.
+  `_SEH2_TRY`. The same goes for every copy from caller memory in a `try_except` body: use
+  `ntkrnl_sys::rtl::RtlCopyMemory` or `RtlZeroMemory`, which fault (`probe::read_back` for one value). Guard: lint rule
+  `scan_checked_copy_in_try` (at zero).
 - **An i386 trap frame at an odd address.** core's `check_language_ub` is a leaf with a 1-byte local; LLVM
   keeps the x86 stack aligned only in functions that make calls, so it runs at an odd ESP, i386 hardware
   pushes an interrupt frame wherever ESP points (amd64 realigns), and the HAL's checked `KTRAP_FRAME`
