@@ -29,9 +29,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}
-
 // ---- MIMECONTF constants (from mlang.h tagMIMECONTF enum) ----
 pub type MIMECONTF = u32;
 pub const MIMECONTF_MAILNEWS: MIMECONTF = 0x00000001;

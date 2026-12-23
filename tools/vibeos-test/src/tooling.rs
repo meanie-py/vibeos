@@ -124,6 +124,12 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety-loom",
             "--target-dir",".cache/kernel-safety/loom-target","--","--test-threads=1"]}));
+        // The panic texts panic-common matches, against the pinned toolchain's own.
+        checks.push(json!({"label":"rust:panic-messages","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","panic-common","--features","raw",
+            "--target-dir",".cache/panic-common/test-target",
+            "--test","pointer_messages"]}));
         // The misuse test invokes rustc and stays on stable. Run the host
         // models twice, with independent reports and no inherited overrides.
         // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.

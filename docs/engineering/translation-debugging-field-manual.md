@@ -7496,6 +7496,14 @@ hal-rust and later crates):
   `_SEH2_TRY`. The same goes for every copy from caller memory in a `try_except` body: use
   `ntkrnl_sys::rtl::RtlCopyMemory` or `RtlZeroMemory`, which fault (`probe::read_back` for one value). Guard: lint rule
   `scan_checked_copy_in_try` (at zero).
+- **A plain `*p` in a `try_except` body.** rustc tests `p` for NULL and alignment and panics, where
+  the C would fault into its handler. In a 64-bit kernel image panic-common gives those two panics to
+  the handler (`RtlSehRaisePointerFault`) and prints `*** RUST POINTER CHECK in <crate> at <site>`.
+  That line fails the run even when a handler took it: fix the pointer, or use `read_unaligned` where
+  a misaligned one is legal. The checks inside `ptr::copy` and the like still bugcheck.
+- **An exception that recurses or dies while crossing `core` frames.** Precompiled `core` functions
+  such as `panic_nounwind_fmt` have `rust_eh_personality` as their exception handler, and the
+  dispatcher uses what it returns. An empty one returns garbage. Only `eh-personality` defines it.
 - **An i386 trap frame at an odd address.** core's `check_language_ub` is a leaf with a 1-byte local; LLVM
   keeps the x86 stack aligned only in functions that make calls, so it runs at an odd ESP, i386 hardware
   pushes an interrupt frame wherever ESP points (amd64 realigns), and the HAL's checked `KTRAP_FRAME`
@@ -9855,6 +9863,13 @@ still leaves the crash code. Not i386 (its freeze rides a maskable vector with a
 Because amd64's NMI freeze can park a CPU holding the HIGH_LEVEL print lock, `KdbpAcquireLock`
 takes it by force after a bounded spin once a bugcheck is active. **Verify:** `--tripwire
 FREEZE_SELFTEST=1 --smp 4`: a ticker on the last CPU must stop within one line of the banner.
+
+### A log has two BUGCHECK reports: trust the first
+
+The second is only a consequence. Until 23 Dec 2026 `KiBugCheckDebugBreak` ran its breakpoint
+without the C's `__try`. With no debugger that breakpoint is an exception, so a handler around the
+code that bugchecked took it, cancelled the bugcheck, and the code ran on until something else
+broke. A second report in a later log means a bugcheck was cancelled another way.
 
 ### The ready-list tear: the one real hole, and the false trails `[§9.56]`
 **FIXED** (all three arches; 0 occurrences in every post-fix boot). Full hunt:

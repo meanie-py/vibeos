@@ -42,9 +42,6 @@ pub unsafe extern "system" fn vibeos_default_DllMain(
 
 // Required to compile this staticlib standalone; the dup vs crt-startup-rust
 // (and the consumer staticlib) is absorbed by --allow-multiple-definition.
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {

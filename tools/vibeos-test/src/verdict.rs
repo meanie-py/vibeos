@@ -55,6 +55,11 @@ const KERNEL_BASE: &str = r"\[KRNLBASE\] ntoskrnl runtime base=(?:0x)?([0-9a-fA-
 /// Any crate of ours, not a list of names: a list missed ntkrnl-sys, whose inlines ntoskrnl is
 /// built from. The kmtest corpus's own C asserts name a .c file and are not counted.
 const KERNEL_ASSERT: &str = r"\*\*\* ASSERT FAILED: .* at \S+\.rs:\d";
+/// panic-common's report of a failed NULL or alignment check. A handler may have taken it, so the
+/// boot carries on, but the bad pointer is ours to fix. The capture is the crate.
+const POINTER_CHECK: &str = r"\*\*\* RUST POINTER CHECK in (\S+)";
+/// Test crates that fail such checks on purpose.
+const POINTER_CHECK_ON_PURPOSE: [&str; 1] = ["ptrcheck-drv"];
 const CENSUS: &str = r"\[CENSUS\] STUCK\b";
 const LOCKDEP: &str = r"\[LOCKDEP\][^\n]*(?:SELF-DEADLOCK|ABBA)";
 const CSWITCH: &str = r"\[CSWITCH\][^\n]*(?:HIGH_IRQL_AT_SWITCH|IRQL_UNBALANCED_SWITCH|SWAP_IRQL|SWITCH_FROM_DPC|CURTHREAD_INCOHERENT|STACK_OOB)";
@@ -132,9 +137,15 @@ pub fn wedge_evidence(serial: &str) -> Value {
 }
 pub fn kernel_asserts(serial: &str) -> Vec<String> {
     let pattern = re(KERNEL_ASSERT);
+    let pointer = re(POINTER_CHECK);
     py_lines(serial)
         .into_iter()
-        .filter(|l| pattern.is_match(l))
+        .filter(|l| {
+            pattern.is_match(l)
+                || pointer
+                    .captures(l)
+                    .is_some_and(|c| !POINTER_CHECK_ON_PURPOSE.contains(&&c[1]))
+        })
         .map(|l| l.trim().to_owned())
         .collect()
 }

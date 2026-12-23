@@ -1666,9 +1666,3 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     // through the same panic-common body.
     panic_common::panic_common("ntoskrnl", info)
 }
-
-// At opt-level=0, the compiler emits .eh_frame data that references this symbol.
-// Since we use panic=abort, unwinding never occurs, but we still need the symbol.
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

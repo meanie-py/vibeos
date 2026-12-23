@@ -35,6 +35,7 @@ win32-pow = ["cnt-rust/win32-pow"]
 ntdll-errno = ["cnt-rust/ntdll-errno"]
 
 [dependencies]
+eh-personality = { path = "../eh-personality" }
 # default-features=false drops cnt-rust's default `float`; `cabi`
 # alone no longer implies float (decoupled so i386 no-SSE compiles).
 cnt-rust = { path = "../cnt-rust", default-features = false, features = ["cabi"] }

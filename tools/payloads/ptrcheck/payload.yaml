@@ -1,0 +1,21 @@
+# ptrcheck — a failed Rust pointer check in a driver reaches the __try that covers it (amd64,
+# arm64), and a user-mode Rust panic ends its process with status 0xE0525354.
+#   tools/payloads/ptrcheck/build.sh <arch>
+#   VIBEOS_PAYLOAD=ptrcheck ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload ptrcheck
+name: ptrcheck
+description: bad pointers in a Rust driver end in its handler; a user-mode panic ends its process
+
+build_hint: "tools/payloads/ptrcheck/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/ptrcheck/ptrcheck-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/ptrcheck.exe
+  - src: tools/payloads/ptrcheck/ptrcheck-{arch}.sys
+    dest: system32/drivers/ptrcheck.sys
+
+test:
+  launch_marker: "[PTRCHECK] done"
+  pass_marker: "[PTRCHECK] done VERDICT=PASS"
+  launch_drain_secs: 120
