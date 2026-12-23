@@ -1668,12 +1668,6 @@ pub unsafe extern "system" fn CmpAddSubKey(
 
     /* Get the parent node */
     KeyNode = HvGetCell(Hive, Parent) as PCM_KEY_NODE;
-    if KeyNode.is_null() {
-        if IsCompressed {
-            (*Hive).Free.unwrap()(Name.Buffer as *mut c_void, 0);
-        }
-        return 0;
-    }
 
     /* Find out the type of the cell, and check if this is the first subkey */
     Type = HvGetCellType(Child);
@@ -1681,6 +1675,10 @@ pub unsafe extern "system" fn CmpAddSubKey(
     /* The C goes on with HCELL_NIL when a cell can't be allocated ("Not handled"). Leave the
      * block instead: the parent's index is then as it was, or a valid root over the same leaf. */
     let Added = 'Add: {
+        if KeyNode.is_null() {
+            break 'Add false;
+        }
+
     if (*KeyNode).SubKeyCounts[Type as usize] == 0 {
         /* Allocate a fast leaf */
         IndexCell = HvAllocateCell(
@@ -1832,6 +1830,8 @@ pub unsafe extern "system" fn CmpAddSubKey(
     if CellToRelease != HCELL_NIL {
         HvReleaseCell(Hive, CellToRelease);
     }
-    HvReleaseCell(Hive, Parent);
+    if !KeyNode.is_null() {
+        HvReleaseCell(Hive, Parent);
+    }
     Added as u8
 }

@@ -110,15 +110,6 @@ unsafe fn exp_remove_pool_head_list(list_head: PLIST_ENTRY) -> PLIST_ENTRY {
     entry
 }
 
-#[allow(dead_code)]
-unsafe fn exp_remove_pool_tail_list(list_head: PLIST_ENTRY) -> PLIST_ENTRY {
-    let entry = exp_decode_pool_link((*list_head).Blink);
-    let blink = exp_decode_pool_link((*entry).Blink);
-    (*list_head).Blink = exp_encode_pool_link(blink);
-    (*blink).Flink = exp_encode_pool_link(list_head);
-    entry
-}
-
 unsafe fn exp_insert_pool_tail_list(list_head: PLIST_ENTRY, entry: PLIST_ENTRY) {
     exp_check_pool_links(list_head);
     let blink = exp_decode_pool_link((*list_head).Blink);
