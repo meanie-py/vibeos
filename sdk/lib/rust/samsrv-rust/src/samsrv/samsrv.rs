@@ -73,6 +73,7 @@ unsafe fn SampInitHashes() -> NTSTATUS {
         core::ptr::addr_of_mut!(EmptyNtHash) as LPBYTE,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Calculation of the empty NT hash failed (Status 0x%08lx)\n", Status);
         return Status;
     }
 
@@ -80,6 +81,9 @@ unsafe fn SampInitHashes() -> NTSTATUS {
         EmptyLmPassword.as_ptr() as LPSTR,
         core::ptr::addr_of_mut!(EmptyLmHash) as LPSTR,
     );
+    if !NT_SUCCESS(Status) {
+        ERR!("Calculation of the empty LM hash failed (Status 0x%08lx)\n", Status);
+    }
 
     Status
 }
