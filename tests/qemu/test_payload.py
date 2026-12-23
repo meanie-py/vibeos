@@ -34,10 +34,36 @@ def load_spec(name: str) -> dict[str, Any]:
     return call("payload_load_spec", {"name": name})
 
 
+# The spec section each optional check needs. The launch check isn't here: it is the one that
+# boots the VM, so a payload without a marker must still reach it.
+OPTIONAL_CHECKS = {
+    "test_payload_renders": "renders",
+    "test_payload_input_reaches_app": "input",
+    "test_payload_tcp_hammer": "tcp_hammer",
+}
+
+
+def payload_params(test: str, names: list[str]) -> list[Any]:
+    """`names` as parameters, skipped where the payload's spec has no section for `test`.
+
+    Skipped here, before any fixture runs, and not in the test: `restore_vm` rewinds the VM
+    before each test it sets up, and each rewind for nothing costs time and makes the guest's
+    performance counter jump, which reads as a wait of many seconds in the serial log.
+    """
+    section = OPTIONAL_CHECKS.get(test)
+    params = []
+    for name in names:
+        marks = []
+        if section and not (load_spec(name).get("test") or {}).get(section):
+            marks = [pytest.mark.skip(reason=f"payload {name!r} declares no {section} gate")]
+        params.append(pytest.param(name, id=name, marks=marks))
+    return params
+
+
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     if "payload" in metafunc.fixturenames:
         names = _selected_payloads(metafunc.config)
-        metafunc.parametrize("payload", names, ids=names)
+        metafunc.parametrize("payload", payload_params(metafunc.function.__name__, names))
 
 
 @pytest.fixture(scope="session")
