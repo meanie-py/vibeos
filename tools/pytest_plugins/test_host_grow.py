@@ -13,7 +13,8 @@ from pathlib import Path
 PLUGINS = Path(__file__).resolve().parent
 
 # Each test records its worker. Test 5 stands in for the broker: it widens the ticket, first
-# leaving it half written, as a reader can catch it.
+# leaving it half written, as a reader can catch it. Later tests then wait for the workers that
+# should come, so a loaded host makes this slow, never wrong.
 SUITE = """
 import os, time
 import pytest
@@ -28,9 +29,15 @@ def test_one(i):
         time.sleep(1.2)
         with open(ticket, "w") as f:
             f.write('{"cpu_weight":' + os.environ["TOY_WIDTH"] + "}")
-    time.sleep(0.05)
-    with open(os.environ["TOY_LOG"], "a") as f:
+    log = os.environ["TOY_LOG"]
+    with open(log, "a") as f:
         f.write(f"{i} {os.environ['PYTEST_XDIST_WORKER']}\\n")
+    end = time.monotonic() + 120
+    while i > 5 and time.monotonic() < end:
+        with open(log) as f:
+            if len({line.split()[1] for line in f}) >= int(os.environ["TOY_WORKERS"]):
+                break
+        time.sleep(0.1)
 """
 
 
@@ -44,6 +51,7 @@ def run(
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "VIBEOS_HOST"))}
     env |= {"PYTHONPATH": str(PLUGINS), "TOY_TICKET": str(ticket), "TOY_LOG": str(log)}
     env["TOY_WIDTH"] = str(width)
+    env["TOY_WORKERS"] = str(min(width * per_slot, most) if ticketed else 1)
     env["VIBEOS_HOST_JOB_CPUS_REQUESTED"] = str(most)
     if ticketed:
         env["VIBEOS_HOST_JOB_TICKET"] = str(ticket)
@@ -55,7 +63,7 @@ def run(
         env=env,
         capture_output=True,
         text=True,
-        timeout=200,
+        timeout=280,
     )
     assert done.returncode == 0, done.stdout + done.stderr
     rows = [line.split() for line in log.read_text().splitlines()]
