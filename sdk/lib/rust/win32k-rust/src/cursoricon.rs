@@ -489,6 +489,11 @@ pub unsafe extern "C" fn IntDestroyCurIconObject(Object: PVOID) -> BOOLEAN {
 pub unsafe extern "C" fn FreeCurIconObject(Object: PVOID) {
     let CurIcon: PCURICON_OBJECT = Object as PCURICON_OBJECT;
 
+    // A queue that doesn't own the screen cursor can drop it without updating this.
+    if (*IntGetSysCursorInfo()).CurrentCursorObject == CurIcon {
+        (*IntGetSysCursorInfo()).CurrentCursorObject = core::ptr::null_mut();
+    }
+
     if ((*CurIcon).CURSORF_flags & CURSORF_ACON) == 0 {
         let bmpMask: HBITMAP = (*CurIcon).hbmMask;
         let bmpColor: HBITMAP = (*CurIcon).hbmColor;
@@ -1087,14 +1092,19 @@ pub unsafe extern "system" fn NtUserDestroyCursor(hCurIcon: HANDLE, bForce: BOOL
                 break 'leave;
             }
 
-            if ((*CurIcon).CURSORF_flags & CURSORF_CURRENT) != 0 {
-                ret = 0;
+            let Current = ((*CurIcon).CURSORF_flags & CURSORF_CURRENT) != 0;
+            if ((*CurIcon).CURSORF_flags & CURSORF_LRSHARED) != 0 {
+                /* This one is not an error */
+                ret = !Current as BOOL;
                 break 'leave;
             }
 
-            if ((*CurIcon).CURSORF_flags & CURSORF_LRSHARED) != 0 {
-                /* This one is not an error */
-                ret = 1;
+            // DIVERGES from the C, which kept the cursor in use: the call fails, but the handle
+            // is gone (user32:cursoricon test_DestroyCursor). The message queue has a reference
+            // to the object until another cursor is set.
+            if Current {
+                IntDestroyCurIconObject(CurIcon as PVOID);
+                ret = 0;
                 break 'leave;
             }
         }

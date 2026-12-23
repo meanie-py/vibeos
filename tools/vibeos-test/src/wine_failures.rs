@@ -105,7 +105,8 @@ pub fn classify(root: &Path, text: &str) -> Result<Value> {
             order.push(name.clone());
         }
         let row = rows.entry(name).or_default();
-        if todo.contains(&n) {
+        // Newer logs say it themselves; for older ones, go by the source.
+        if m[4].starts_with("(todo in Wine) ") || todo.contains(&n) {
             row.todo += 1;
         } else if conditional.contains(&n) {
             row.conditional += 1;

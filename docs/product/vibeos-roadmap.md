@@ -1379,6 +1379,11 @@ Open items moved out of docs archived that day. None has an owner.
   Gecko. *Source:* `archive/iedlls-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** one modrun suite for shdocvw. **Done when:** both
   have a suite that passes against the C.
+- [ ] **msxml3's xmlview tests need Gecko too.** `XMLView_create` creates a `CLSID_HTMLDocument`, and
+  mshtml refuses it (0x80040111, "Could not load wine-gecko"), so both subtests skip and `xmlview`
+  has an `empty` row. *Source:* run 20261222-163427-H31tNQ.
+  **Owner:** none. **Plan:** this entry. **Next:** decide on an HTML engine for mshtml. **Done when:**
+  `xmlview` runs tests.
 - [ ] **mlang is not registered on the image**, so most of inetcomm's mimeintl test is ungraded. *Source:*
   `archive/winedlls6-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** register mlang in the hive. **Done when:**
@@ -1456,6 +1461,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
     directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
     has a journal and a debug check that pass on native i386 and under WoW64.
+- **An exception caught outside a window procedure can leave the thread in that window's DPI
+  context (OPEN, filed 2026-12-23).** user32 enters the window's context for each call and puts the
+  thread's own back when `InWindowContext` (`user32-rust/src/misc/dpi.rs`) is dropped. If the window
+  procedure raises an exception that a handler further out catches, that frame is abandoned and the
+  drop never runs. Found by the integrator reading the code; no test reproduces it. Only a window
+  whose context differs from its thread's is affected. **Owner:** the fex lane. **Plan:** this entry.
+  **Next:** a test that catches an exception from such a window's procedure and then compares
+  `GetThreadDpiAwarenessContext`; then `ntdll_sys::seh::try_finally` around the call, only when the
+  context was really switched, so that ordinary messages cost nothing extra. **Done when:** that test
+  passes as a 64-bit and a 32-bit program.
 - **UTC default: the interactive time zone page not exercised (OPEN, filed 2026-12-22 by
   upstream-sync).** The default zone is UTC since `1022c49b704`. Unattended amd64 installs were
   read back from their disks on UEFI (`20261222-122447-tBPCMP`) and BIOS (the integrator's
