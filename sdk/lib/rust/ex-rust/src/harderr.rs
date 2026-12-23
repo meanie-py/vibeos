@@ -334,19 +334,11 @@ pub unsafe extern "system" fn ExRaiseHardError(
                         // C's RtlCopyMemory of 0 bytes, UB for copy_nonoverlapping
                         // (kmtest ExHardError trips the armed check on it).
                         if CapturedParams[i].MaximumLength != 0 {
-                            core::ptr::copy(
-                                CapturedParams[i].Buffer as *const u8,
-                                BufferBase as *mut u8,
-                                CapturedParams[i].MaximumLength as usize,
-                            );
+                            ntkrnl_sys::rtl::RtlCopyMemory(BufferBase.cast(), (CapturedParams[i].Buffer).cast(), CapturedParams[i].MaximumLength as usize);
                         }
 
                         CapturedParams[i].Buffer = BufferBase;
-                        core::ptr::copy(
-                            core::ptr::addr_of!(CapturedParams[i]) as *const u8,
-                            core::ptr::addr_of_mut!((*UserParams).Strings[i]) as *mut u8,
-                            core::mem::size_of::<UNICODE_STRING>(),
-                        );
+                        ntkrnl_sys::rtl::RtlCopyMemory(core::ptr::addr_of_mut!((*UserParams).Strings[i]).cast(), core::ptr::addr_of!(CapturedParams[i]).cast(), core::mem::size_of::<UNICODE_STRING>());
 
                         BufferBase = BufferBase.add(CapturedParams[i].MaximumLength as usize);
                     } else {

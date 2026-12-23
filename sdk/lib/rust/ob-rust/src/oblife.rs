@@ -801,11 +801,7 @@ unsafe fn ObQueryTypeInfo(
             (*ObjectTypeInfo).TypeName.MaximumLength = (*ObjectType).Name.MaximumLength;
             (*ObjectTypeInfo).TypeName.Length = (*ObjectType).Name.Length;
 
-            core::ptr::copy_nonoverlapping(
-                (*ObjectType).Name.Buffer as *const u8,
-                InfoBuffer as *mut u8,
-                (*ObjectType).Name.Length as usize,
-            );
+            ntkrnl_sys::rtl::RtlCopyMemory(InfoBuffer.cast(), (*ObjectType).Name.Buffer.cast(), (*ObjectType).Name.Length as usize);
 
             *InfoBuffer.offset(((*ObjectType).Name.Length as usize / core::mem::size_of::<u16>()) as isize) = 0;
         },

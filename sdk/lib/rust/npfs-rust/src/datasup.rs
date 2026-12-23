@@ -405,7 +405,7 @@ pub unsafe extern "system" fn NpAddDataQueueEntry(
                 let src = if !Irp.is_null() { (*Irp).UserBuffer } else { Buffer };
                 let dst = DataEntry.add(1) as *mut u8;
                 if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-                    core::ptr::copy_nonoverlapping(src as *const u8, dst, DataSize as usize)
+                    ntkrnl_sys::rtl::RtlCopyMemory(dst.cast(), src, DataSize as usize)
                 }) {
                     NpFreeClientSecurityContext(ClientContext);
                     ExFreePool(DataEntry as PVOID);
