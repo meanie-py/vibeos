@@ -2109,7 +2109,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
   **Owner:** none. **Plan:** this entry. **Next:** run the `urlcache` subtest alone on amd64, without `http` before it. **Done when:** `CreateUrlCacheEntry` and `CommitUrlCacheEntry` succeed there on i386 and amd64.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
-  2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
+  2026-12-07 by fex; owner: CRT).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
   child exists (sptiprobe's first shape, run `20261207-201231-ceFr84`). ReactOS builds the
   child's PEB and process parameters by hand from the parent, at the PARENT's (32-bit)
@@ -2119,7 +2119,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   sptiprobe now starts its native control from StartUp instead. Owed: a WoW64 arm in
   CreateProcessInternalW (or wow64's thunk of the process-creation calls) that builds the
   64-bit PEB/parameters, plus a spawn32 rung launching a native exe.
-  **Owner:** fex. **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
+  The `inherit` payload reports the
+  same gap as TODO for a 32-bit parent and a 64-bit child, and grades it once the child starts.
+  **Owner:** CRT (taken over from fex 2026-12-23). **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
 - **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
   research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
   fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails

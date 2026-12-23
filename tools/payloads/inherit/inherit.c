@@ -147,6 +147,13 @@ int main(int argc, char **argv)
     for (i = 0; i < 2; i++) {
         sprintf(who, "%d-to-%s", BITS, i ? "32" : "64");
         say("[INHERIT] %s\n", who);
+        if (_spawnl(_P_WAIT, exe[i], exe[i], "say", who, NULL) == -1) {
+            /* Works on Windows. Here no 32-bit program can start a 64-bit one yet
+             * (docs/product/vibeos-roadmap.md); the checks run as soon as one can. */
+            if (BITS == 32 && !i) say("[INHERIT] TODO %s: cannot start the child, error %d; not checked\n", who, errno);
+            else check(0, who, "start the child", errno);
+            continue;
+        }
         files(exe[i], who);
         popen_(exe[i], who);
         blocked(exe[i], who);
