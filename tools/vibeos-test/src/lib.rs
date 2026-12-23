@@ -23,6 +23,7 @@ pub mod launch_policy;
 pub mod lifecycle;
 pub mod media;
 pub mod payload;
+pub mod payload_boot;
 pub mod portlease;
 pub mod protocol;
 pub mod publication;
