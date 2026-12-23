@@ -12,6 +12,7 @@ use ntkrnl_sys::ddk::{
     MiInitializePfnAndMakePteValid,
     PsGetCurrentThread,
 };
+use ntkrnl_sys::driver_ddk::DbgPrint;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "system" {
@@ -75,9 +76,33 @@ struct MI_FREED_SPECIAL_POOL {
 }
 type PMI_FREED_SPECIAL_POOL = *mut MI_FREED_SPECIAL_POOL;
 
+/// Not in the C: an allocation that special pool was asked to cover and didn't used to go to ordinary
+/// pool without a word, so a clean run said nothing about it. Each reason prints its 1st, 2nd, 4th,
+/// 8th... miss; smoke's `special-pool` stage reads these lines (vibeos-test smoke_checks.rs).
+macro_rules! special_pool_miss {
+    ($reason:literal, $tag:expr, $bytes:expr) => {{
+        static MISSES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+        let n = MISSES.fetch_add(1, core::sync::atomic::Ordering::Relaxed).wrapping_add(1);
+        if n.is_power_of_two() {
+            DbgPrint(
+                concat!("[TRIPWIRE] special pool MISS: ", $reason, " (%lu so far; tag %.4s, %Iu bytes)\n\0").as_ptr() as *const _,
+                n,
+                core::ptr::addr_of!($tag) as *const u8,
+                $bytes as SIZE_T,
+            );
+        }
+    }};
+}
+
+/// How many allocations special pool has room for at once: a page and its guard page each.
+pub(crate) static mut MiSpecialPoolCapacity: ULONG = 0;
+
 #[no_mangle]
 pub unsafe extern "system" fn MmUseSpecialPool(NumberOfBytes: SIZE_T, Tag: ULONG) -> BOOLEAN {
     if NumberOfBytes > (PAGE_SIZE - core::mem::size_of::<POOL_HEADER>()) {
+        if MmSpecialPoolTag == '*' as u32 || Tag == MmSpecialPoolTag {
+            special_pool_miss!("a page or more", Tag, NumberOfBytes);
+        }
         return 0;
     }
 
@@ -123,6 +148,9 @@ pub unsafe extern "system" fn MiInitializeSpecialPool() {
         special_pool_ptes = MmNumberOfSystemPtes / 6;
     }
 
+    // The C's limit, 12288 allocations at once. It leaves room for the other users of a 32-bit
+    // system's PTEs; on 64-bit a third of them is enough for that.
+    #[cfg(target_pointer_width = "32")]
     if special_pool_ptes > 0x6000 {
         special_pool_ptes = 0x6000;
     }
@@ -157,6 +185,7 @@ pub unsafe extern "system" fn MiInitializeSpecialPool() {
 
     MiSpecialPoolExtra = pointer_pte as PVOID;
     MiSpecialPoolExtraCount = special_pool_ptes - PTE_PER_PAGE as ULONG;
+    MiSpecialPoolCapacity = special_pool_ptes / 2;
 
     MiSpecialPoolLastPte = pointer_pte.sub(2);
     (*MiSpecialPoolLastPte).set_list_next_entry(MM_EMPTY_PTE_LIST as ULONG_PTR);
@@ -239,10 +268,12 @@ pub unsafe extern "system" fn MmAllocateSpecialPool(
     // live Rust segment allocator (ARM3/section.rs) actually tags 0x744D6D4D, so
     // exclude both the C-intent value and the as-shipped value.
     if Tag == u32::from_be_bytes(*b"tSmM") || Tag == 0x744D6D4D {
+        special_pool_miss!("Mm's own segments", Tag, NumberOfBytes);
         return core::ptr::null_mut();
     }
 
     if (pool_type == NonPagedPool) && (MiSpecialPagesNonPaged > MiSpecialPagesNonPagedMaximum) {
+        special_pool_miss!("nonpaged share used up", Tag, NumberOfBytes);
         return core::ptr::null_mut();
     }
 
@@ -250,12 +281,14 @@ pub unsafe extern "system" fn MmAllocateSpecialPool(
 
     if MmAvailablePages < 0x100 {
         MiReleasePfnLock(irql);
+        special_pool_miss!("memory low", Tag, NumberOfBytes);
         return core::ptr::null_mut();
     }
 
     if (*MiSpecialPoolFirstPte).list_next_entry() == MM_EMPTY_PTE_LIST {
         if MmExpandSpecialPool() < 0 {
             MiReleasePfnLock(irql);
+            special_pool_miss!("special pool full", Tag, NumberOfBytes);
             return core::ptr::null_mut();
         }
     }

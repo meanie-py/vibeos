@@ -13,9 +13,11 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TOOL = ROOT / "tools" / "bench-infra"
+# Only a hang should reach this. At 8 s the tool's own start-up did, on a loaded host.
+HANG_SECONDS = 60
 
 
-def wait_for(predicate, timeout=8):
+def wait_for(predicate, timeout=HANG_SECONDS):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         value = predicate()
@@ -48,7 +50,7 @@ def test_capture_reconnect_input_and_shutdown(tmp_path):
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", 0))
     listener.listen(2)
-    listener.settimeout(8)
+    listener.settimeout(HANG_SECONDS)
     token = b"abcdefghijklmnop"
     token_file = tmp_path / "token"
     token_file.write_bytes(token + b"\r\n")
@@ -66,7 +68,7 @@ def test_capture_reconnect_input_and_shutdown(tmp_path):
     try:
         first, _ = listener.accept()
         with first:
-            first.settimeout(8)
+            first.settimeout(HANG_SECONDS)
             assert recv_line(first) == b"PICOSERIAL 1 " + token + b"\n"
             first.sendall(b"OK\nfirst\x00\xff\n[picousb: 3 console bytes lost]\n")
             current = wait_for(lambda: s if (s := state(tmp_path)) and s["connected"] else None)
@@ -86,7 +88,7 @@ def test_capture_reconnect_input_and_shutdown(tmp_path):
             wait_for(lambda: not send.exists())
         second, _ = listener.accept()
         with second:
-            second.settimeout(8)
+            second.settimeout(HANG_SECONDS)
             assert recv_line(second) == b"PICOSERIAL 1 " + token + b"\n"
             second.sendall(b"OK\nsecond\n")
             expected = b"first\x00\xff\n[picousb: 3 console bytes lost]\nsecond\n"
@@ -99,7 +101,7 @@ def test_capture_reconnect_input_and_shutdown(tmp_path):
             assert all(a[0] < b[0] and a[1] <= b[1] for a, b in itertools.pairwise(rows))
             assert rows[-1][0] < len(expected)
             proc.send_signal(signal.SIGTERM)
-            assert proc.wait(timeout=8) == 0
+            assert proc.wait(timeout=HANG_SECONDS) == 0
             stopped = state(tmp_path)
             assert stopped is not None
             assert stopped["status"] == "STOPPED"
@@ -107,7 +109,7 @@ def test_capture_reconnect_input_and_shutdown(tmp_path):
     finally:
         if proc.poll() is None:
             proc.terminate()
-            proc.wait(timeout=8)
+            proc.wait(timeout=HANG_SECONDS)
         listener.close()
 
 
@@ -117,7 +119,7 @@ def test_auth_rejection_is_terminal_and_redacted(tmp_path):
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", 0))
     listener.listen(1)
-    listener.settimeout(8)
+    listener.settimeout(HANG_SECONDS)
     token = b"abcdefghijklmnop"
     token_file = tmp_path / "token"
     token_file.write_bytes(token)
@@ -136,7 +138,7 @@ def test_auth_rejection_is_terminal_and_redacted(tmp_path):
         with conn:
             assert recv_line(conn) == b"PICOSERIAL 1 " + token + b"\n"
             conn.sendall(b"ERR\n")
-        stdout, stderr = proc.communicate(timeout=8)
+        stdout, stderr = proc.communicate(timeout=HANG_SECONDS)
         assert proc.returncode != 0
         assert token not in stdout + stderr
         current = state(tmp_path)
@@ -149,5 +151,5 @@ def test_auth_rejection_is_terminal_and_redacted(tmp_path):
     finally:
         if proc.poll() is None:
             proc.terminate()
-            proc.wait(timeout=8)
+            proc.wait(timeout=HANG_SECONDS)
         listener.close()
