@@ -542,6 +542,11 @@ pub fn discard_interrupted(repo: &Path, arch: &str) -> Result<usize> {
 /// would both block the seed and, read as another build, keep the sources' new dates and so
 /// rebuild everything. `check` makes it again.
 pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
+    provision_then(repo, arch, root, store, || ())
+}
+
+/// `released` runs once the snapshot is no longer locked: a test publishes the next one there.
+fn provision_then(repo: &Path, arch: &str, root: &Path, store: &Path, released: impl FnOnce()) -> Result<Value> {
     let mut steps = Steps::new();
     let _tree = worktree_lock(repo, false)?;
     discard_partial(repo, arch)?;
@@ -610,8 +615,10 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
         steps.did("store references");
-        // Nothing below reads the snapshot, and a landing waits for this to publish the next.
+        // From here only this worktree is read: its files are its own, its references hold its
+        // archives, and `commit` was read above. A landing waits for this to publish the next.
         drop(held);
+        released();
         let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone)?;
         steps.did("date the sources");
         Ok(json!({"seconds": steps.1, "fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
@@ -859,6 +866,61 @@ mod tests {
         fs::write(&ahead, record.to_string()).unwrap();
         let behind = usable(&b, "i386", &seeds).unwrap_err();
         assert!(behind.contains("is not an ancestor of HEAD"), "{behind}");
+    }
+
+    #[test]
+    fn a_seed_published_while_a_lane_dates_its_sources_changes_nothing_in_the_lane() {
+        // What a lane has after its seed: every output and source, with its date.
+        fn found(b: &Path) -> Vec<(PathBuf, Vec<u8>, Duration)> {
+            let (mut out, mut dirs) = (vec![], vec![b.to_owned()]);
+            while let Some(d) = dirs.pop() {
+                for e in fs::read_dir(&d).unwrap().flatten() {
+                    let (p, kind) = (e.path(), e.file_type().unwrap());
+                    if kind.is_dir() {
+                        dirs.push(p);
+                    } else if kind.is_file() && !p.starts_with(b.join(".cache")) && !p.ends_with(".git") {
+                        out.push((p.strip_prefix(b).unwrap().to_owned(), fs::read(&p).unwrap(), mtime(&p)));
+                    }
+                }
+            }
+            out.sort();
+            out
+        }
+        let lane = |next_seed: bool| {
+            let (_tmp, a, b, seeds) = lanes();
+            let store = seeds.join("store");
+            let output = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+            for built in ["build-i386/a.o", "build-i386/x.d", "sdk/lib/rust/target/cell-link-v1-i386-0/out"] {
+                set_mtime(&a.join(built), output).unwrap();
+            }
+            let first = publish(&a, "i386", &seeds, &store).unwrap();
+            let mut ran = false;
+            let got = provision_then(&b, "i386", &seeds, &store, || {
+                ran = true;
+                // Not `publish` alone: it would wait here for ever if the lane still held it.
+                lock(&seeds, "i386").unwrap().try_lock().expect("the lane still holds the seed");
+                if !next_seed {
+                    return;
+                }
+                write(&a, "src/a.c", "two");
+                write(&a, "build-i386/a.o", "object two");
+                run(&a, &["commit", "-qam", "two"]);
+                let head = git_line(&a, &["rev-parse", "HEAD"]).unwrap();
+                write(&a, "build-i386/.vibeos-build-stamp.json", &json!({"head_sha": head}).to_string());
+                assert_ne!(publish(&a, "i386", &seeds, &store).unwrap()["commit"], first["commit"]);
+                assert_eq!(fs::read_to_string(seeds.join("i386/build-i386/a.o")).unwrap(), "object two");
+            })
+            .unwrap();
+            assert!(ran && got["commit"] == first["commit"], "{got}");
+            assert_eq!(mtime(&b.join("src/a.c")), OLD, "dated by the seed it copied, not by the next one");
+            let place = b.display().to_string();
+            found(&b).into_iter()
+                .map(|(p, text, when)| (p, String::from_utf8_lossy(&text).replace(&place, "LANE"), when))
+                .collect::<Vec<_>>()
+        };
+        let (quiet, raced) = (lane(false), lane(true));
+        assert!(quiet.iter().any(|(p, text, _)| p.ends_with("build-i386/a.o") && text == "object"));
+        assert_eq!(quiet, raced);
     }
 
     #[test]
