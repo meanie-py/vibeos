@@ -10941,6 +10941,10 @@ handles. Fix: compare only the handle's 32 bits (`(h >> 16) as u16`, as `ENTRY_R
 does). **Any kernel test of a user handle's upper bits must truncate first: the 64-bit value of a
 32-bit handle is not unique.** Graded by `tools/payloads/chrome/gdiprobe.c` (both bitnesses); a probe
 for this class must check each delete's return value and run past 128 reuses of a slot (20000 pairs).
+**The same mismatch in a list search comes and goes** (2026-12-22): the DC list compared handles with
+`==`, so `WindowFromDC` and `ReleaseDC` failed for a window's own or class DC on the runs where that DC
+got a slot reused 128 times, while `GetDC` and `GetROP2` still worked. It looked like a stale list
+entry. Compare with `gdiobj::same_gdi_handle`; `tools/payloads/dcwidth` reuses slots until the bit is set.
 
 ### A 32-bit guest goes silent right after `MapViewOfFile` of a DATA section
 Symptom: under FEX on arm64 the guest's last serial line is wow64's `NtMapViewOfSection => 00000000
