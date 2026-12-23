@@ -144,6 +144,18 @@ fn child_exited(pid: u32) -> Result<bool> {
     Ok(unsafe { info.si_pid() } != 0)
 }
 
+/// The variables the VM's guardian and QEMU are given: to find programs and libraries, to open
+/// a display or sound, to reach Windows programs from WSL, and this repo's own settings.
+fn guest_host_needs(name: &str) -> bool {
+    matches!(
+        name,
+        "PATH" | "HOME" | "USER" | "LOGNAME" | "TMPDIR" | "LANG" | "TZ" | "LD_LIBRARY_PATH"
+            | "DISPLAY" | "WAYLAND_DISPLAY" | "XAUTHORITY" | "DBUS_SESSION_BUS_ADDRESS"
+    ) || ["LC_", "XDG_", "PULSE_", "SDL_", "GDK_", "WSL", "QEMU_", "VIBEOS_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
 /// Independent guardian survives API-server SIGTERM/SIGKILL. QEMU is its private
 /// session leader and remains unreaped until group cleanup is complete, reserving
 /// the numeric group identity through signals. Only the recorded UID is touched
@@ -192,13 +204,6 @@ pub fn guardian_worker(descriptor: &Path) -> Result<u8> {
         .stderr(File::create(&stderr)?);
     if let Some(cwd) = config["cwd"].as_str().filter(|s| !s.is_empty()) {
         command.current_dir(cwd);
-    }
-    if let Some(e) = config["env"].as_object() {
-        for (k, v) in e {
-            if let Some(v) = v.as_str() {
-                command.env(k, v);
-            }
-        }
     }
     let guardian = std::process::id();
     unsafe {
@@ -1434,12 +1439,17 @@ impl Vm {
             };
             let owner = self.config.owner_pid;
             let server = std::process::id();
-            let descriptor = json!({"argv":command,"cwd":self.staging.as_ref().map(|p|p.to_string_lossy().into_owned()).unwrap_or_default(),"env":self.config.env,"owner_pid":owner,"owner_tick":tick(owner).ok_or("VM client owner is not alive")?,"server_pid":server,"server_tick":tick(server).ok_or("VM API owner is not alive")?,"deadline":now()+self.config.max_lifetime,"status":self.status,"stderr":self.stderr,"uid":self.uid,"stop":false,"detached":false,"retain_staging_until_release":self.capture_restrict_network || self.retain_staging || !self.checkpoint.is_null(),"staging":self.staging,"lease_fds":self.admission.as_ref().map(Admission::inherited_fds).unwrap_or_default()});
+            let descriptor = json!({"argv":command,"cwd":self.staging.as_ref().map(|p|p.to_string_lossy().into_owned()).unwrap_or_default(),"owner_pid":owner,"owner_tick":tick(owner).ok_or("VM client owner is not alive")?,"server_pid":server,"server_tick":tick(server).ok_or("VM API owner is not alive")?,"deadline":now()+self.config.max_lifetime,"status":self.status,"stderr":self.stderr,"uid":self.uid,"stop":false,"detached":false,"retain_staging_until_release":self.capture_restrict_network || self.retain_staging || !self.checkpoint.is_null(),"staging":self.staging,"lease_fds":self.admission.as_ref().map(Admission::inherited_fds).unwrap_or_default()});
             atomic_json(&self.descriptor, &descriptor)?;
             let mut guard = Command::new(std::env::current_exe()?);
             guard
                 .arg("vm-guardian")
                 .arg(&self.descriptor)
+                // Directly, and never through the descriptor: that file stays in the run
+                // folder, and 3,002 of them held the session's messaging token (2026-12-22).
+                .env_clear()
+                .envs(std::env::vars().filter(|(name, _)| guest_host_needs(name)))
+                .envs(self.config.env.iter().filter(|(name, _)| guest_host_needs(name)))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(

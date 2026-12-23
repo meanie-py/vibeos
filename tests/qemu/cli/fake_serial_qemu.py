@@ -13,10 +13,10 @@ from pathlib import Path
 args = sys.argv[1:]
 qmp = args[args.index("-qmp") + 1].split("unix:", 1)[1].split(",", 1)[0]
 serial = args[args.index("-chardev") + 1].split("path=", 1)[1].split(",", 1)[0]
-events = Path(os.environ["SERIAL_EVENTS"])
+events = Path(os.environ["VIBEOS_FAKE_SERIAL_EVENTS"])
 # Exercise the real native file descriptor selected before the child starts.
-sys.stderr.write(os.environ.get("SERIAL_STDERR", ""))
-sys.stderr.write("x" * int(os.environ.get("SERIAL_STDERR_BYTES", "0")))
+sys.stderr.write(os.environ.get("VIBEOS_FAKE_SERIAL_STDERR", ""))
+sys.stderr.write("x" * int(os.environ.get("VIBEOS_FAKE_SERIAL_STDERR_BYTES", "0")))
 sys.stderr.flush()
 server = socket.socket(socket.AF_UNIX)
 server.bind(qmp)
@@ -35,16 +35,16 @@ def send(text):
         ser.sendall(text.encode("latin1"))
 
 
-send(os.environ.get("SERIAL_INITIAL", "before READY\n"))
-stop_line = os.environ.get("SERIAL_ON_STOP", "")
-load_line = os.environ.get("SERIAL_ON_LOAD", "RESTORED\n")
+send(os.environ.get("VIBEOS_FAKE_SERIAL_INITIAL", "before READY\n"))
+stop_line = os.environ.get("VIBEOS_FAKE_SERIAL_ON_STOP", "")
+load_line = os.environ.get("VIBEOS_FAKE_SERIAL_ON_LOAD", "RESTORED\n")
 
 
 def chat():
-    duration = float(os.environ.get("SERIAL_CHATTY_SECONDS", "0"))
+    duration = float(os.environ.get("VIBEOS_FAKE_SERIAL_CHATTY_SECONDS", "0"))
     chat_started.wait()
     end = time.monotonic() + duration
-    until_stop = os.environ.get("SERIAL_CHATTY_UNTIL_STOP") == "1"
+    until_stop = os.environ.get("VIBEOS_FAKE_SERIAL_CHATTY_UNTIL_STOP") == "1"
     while not chat_stopped.is_set() and (until_stop or time.monotonic() < end):
         if running.is_set():
             send("payload still running\n")
@@ -97,7 +97,7 @@ def monitor():
         stream.write((json.dumps({"return": result}) + "\n").encode())
         if op == "fixture-exit":
             time.sleep(0.02)
-            os._exit(int(os.environ.get("SERIAL_EXIT_CODE", "1")))
+            os._exit(int(os.environ.get("VIBEOS_FAKE_SERIAL_EXIT_CODE", "1")))
 
 
 threading.Thread(target=monitor, daemon=True).start()
