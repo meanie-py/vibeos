@@ -768,6 +768,7 @@ dependencies = [
  "byteswap",
  "compress",
  "crc32",
+ "eh-personality",
  "largeint",
  "mem",
  "random",
@@ -1069,6 +1070,7 @@ dependencies = [
 name = "cardlib-rust"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "panic-common",
 ]
 
@@ -1469,6 +1471,7 @@ dependencies = [
 name = "cmlib-rust"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "ntkrnl-sys",
 ]
 
@@ -1503,6 +1506,7 @@ dependencies = [
  "ci-thunks",
  "cnt-ctype",
  "cnt-rust",
+ "eh-personality",
 ]
 
 [[package]]
@@ -1733,6 +1737,9 @@ dependencies = [
 [[package]]
 name = "cport-rust"
 version = "0.1.0"
+dependencies = [
+ "eh-personality",
+]
 
 [[package]]
 name = "cpprt-delete"
@@ -3884,6 +3891,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh-personality"
+version = "0.1.0"
+
+[[package]]
 name = "encode"
 version = "0.1.0"
 
@@ -4457,6 +4468,7 @@ name = "freeldr-rust"
 version = "0.1.0"
 dependencies = [
  "cmboot-rust",
+ "eh-personality",
  "ntkrnl-sys",
  "va-slots-rust",
  "varargs-rust",
@@ -4755,6 +4767,7 @@ dependencies = [
 name = "hal-rust"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "ntkrnl-sys",
 ]
 
@@ -5743,6 +5756,9 @@ dependencies = [
 [[package]]
 name = "kdstub-rust"
 version = "0.1.0"
+dependencies = [
+ "eh-personality",
+]
 
 [[package]]
 name = "kdvm-cargo"
@@ -9083,6 +9099,9 @@ dependencies = [
 [[package]]
 name = "panic-common"
 version = "0.1.0"
+dependencies = [
+ "eh-personality",
+]
 
 [[package]]
 name = "panic-lean"
@@ -11323,6 +11342,7 @@ dependencies = [
 name = "slist"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "ntkrnl-sys",
 ]
 

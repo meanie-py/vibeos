@@ -59,16 +59,6 @@ mod misc;
 mod intrinsics;
 mod rand_s;
 
-// `rust_eh_personality` stub — the precompiled `core`/`compiler_builtins`
-// rlibs carry panic=unwind objects with an undefined reference to it even
-// though the workspace is panic=abort. Every Rust staticlib in the tree
-// provides the same strong stub; where crt-startup-rust cohabits with the
-// consumer's own staticlib (which also defines it), the duplicate is
-// absorbed by `--allow-multiple-definition` (lld first-match). panic=abort
-// never unwinds, so the body is never called.
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 // Single shared `#[panic_handler]`. Emits "PANIC:<file>:<line>\n" to QEMU
 // debugcon (0xE9) on x86, then loops — same diagnostic body as the other
 // Rust umbrellas (cnt-rust-lib/rtl-rust). A panic in CRT-startup is fatal.

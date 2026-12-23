@@ -118,9 +118,3 @@ mod apisets_table {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common("ntdll", info)
 }
-
-// `core`/`compiler_builtins` emit `.eh_frame` refs to
-// `rust_eh_personality`; panic=abort never unwinds but the symbol must
-// resolve. Same stub as smss-csrss-rust/kdcom-rust/hal-rust/kernel-rust.
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

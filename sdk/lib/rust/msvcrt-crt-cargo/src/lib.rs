@@ -28,9 +28,6 @@ extern crate cnt_rust;
 
 // The dup vs any other Rust staticlib in the module is absorbed by
 // --allow-multiple-definition (mirrors crt-dllmain-rust).
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)

@@ -23,9 +23,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 // arbiter.rs calls KeGetCurrentIrql OUT-OF-LINE. On i386 the kernel exports a real
 // `_KeGetCurrentIrql@0` symbol so this resolves; on amd64/arm64 it's a FORCEINLINE
 // (read cr8 / PCR.Irql) that the kernel materializes only in ntoskrnl-rust/

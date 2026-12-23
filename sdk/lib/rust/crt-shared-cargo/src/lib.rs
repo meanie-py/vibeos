@@ -36,9 +36,6 @@ extern crate ucrt_rust;
 
 // Absorbed by --allow-multiple-definition against any other Rust staticlib in the module
 // (mirrors msvcrt-crt-cargo and crt-dllmain-rust).
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)

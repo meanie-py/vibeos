@@ -30,10 +30,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 // rshell.dll's module lock, exported for the crates linked into it whose objects hold it too:
 // shellbars-rust (atl_rust's `guest-module-lock`). One count per DLL, as C++'s gModule.
 atl_rust::export_module_lock!();

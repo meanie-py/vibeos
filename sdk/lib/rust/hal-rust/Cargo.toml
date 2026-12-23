@@ -13,6 +13,7 @@ crate-type = ["staticlib"]
 # Can be split into rlibs later if/when the surface justifies it.
 
 [dependencies]
+eh-personality = { path = "../eh-personality" }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 
 [features]

@@ -427,5 +427,5 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
+// `rust_eh_personality`, which `core` refers to.
+extern crate eh_personality;

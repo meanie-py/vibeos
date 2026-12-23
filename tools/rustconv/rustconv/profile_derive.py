@@ -6332,16 +6332,13 @@ pub mod {_rust_mod_ident(m.crate_stem)} {{
 {chr(10).join(mods)}
 }}
 
-// staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
+// A no_std staticlib needs a panic handler; std supplies it under test. panic-common brings
+// `rust_eh_personality`: never define another.
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {{
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }}
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {{}}
 """,
     )
 

@@ -29,9 +29,13 @@
 //!     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 //! }
 //! ```
+//!
+//! `rust_eh_personality` comes with this crate; never define another (eh-personality).
 
 #![no_std]
 #![allow(clippy::missing_safety_doc)]
+
+extern crate eh_personality;
 
 use core::fmt::Write;
 use core::panic::PanicInfo;

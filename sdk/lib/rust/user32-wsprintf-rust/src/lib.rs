@@ -178,9 +178,6 @@ pub unsafe extern "C" fn wcstombs(mbstr: *mut u8, wcstr: *const u16, count: usiz
     size as usize
 }
 
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
