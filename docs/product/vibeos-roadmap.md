@@ -2252,6 +2252,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
+- **ntdll's printf family differs from Windows 11 in two ways (OPEN, filed 2026-12-23 by the CRT
+  lane, which takes it next).** (1) A NULL format, or a NULL buffer with a count, faults (`sprintf`
+  in `ntdll_apitest`, at ntdll.dll+0x79c00 reading address 0, which ends the suite before its
+  other checks); Windows returns -1 and leaves errno alone. (2) `%n` stores a count; Windows prints
+  the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
+  boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
+  sprintf` finishes and `crtvalue` grades ntdll's `%n`.
 - **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
   import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
   compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
