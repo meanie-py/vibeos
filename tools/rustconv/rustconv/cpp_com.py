@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ from . import facts
 from .cpp_core import (
     _RUST_SCALARS,
     CppTranslationError,
+    HeaderStamps,
     _abi_c_type_key,
     _abi_types_compatible,
     _argument_c_type,
@@ -42,6 +44,7 @@ from .cpp_core import (
     _numeric_array_constants,
     _sdk_numeric_definitions,
     _split_args,
+    _stamp_headers,
     c_type_to_rust,
     integer_cannot_bind_pointer,
     is_c_integer,
@@ -1822,6 +1825,23 @@ def _window_base_adds_no_state(source: Path, base_name: str) -> bool:
     return True
 
 
+#: A lookahead, so each line start is tried on its own and no match can consume another.
+_WIDE_STRING_DEFINE = re.compile(
+    r'^(?=[ \t]*#[ \t]*define[ \t]+([A-Z][A-Z0-9_]*)[ \t]+(L"(?:\\.|[^"\\])*")[ \t]*$)', re.M
+)
+
+
+@functools.lru_cache(maxsize=4)
+def _wide_string_index(headers: HeaderStamps) -> dict[str, tuple[str, ...]]:
+    """Every `#define NAME L"..."` in ``headers``: name -> the literals, unparsed."""
+    found: dict[str, list[str]] = defaultdict(list)
+    for header, *_stamp in headers:
+        text = header.read_text(encoding="utf-8", errors="replace")
+        for name, token in _WIDE_STRING_DEFINE.findall(text):
+            found[name].append(token)
+    return {name: tuple(tokens) for name, tokens in found.items()}
+
+
 def _sdk_wide_string_macros(source_path: Path, used_words: set[str]) -> dict[str, tuple[int, ...]]:
     """Referenced SDK `#define NAME L"..."` macros, as UTF-16 unit tuples.
 
@@ -1839,21 +1859,18 @@ def _sdk_wide_string_macros(source_path: Path, used_words: set[str]) -> dict[str
     )
     if repo_root is None or not used_words:
         return {}
+    index = _wide_string_index(
+        _stamp_headers(_header_files(repo_root / "sdk" / "include", "*.[hi]"))
+    )
     found: dict[str, tuple[int, ...]] = {}
     for name in sorted(used_words):
         if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
             continue
-        pattern = re.compile(
-            rf'^[ \t]*#[ \t]*define[ \t]+{re.escape(name)}W?[ \t]+(L"(?:\\.|[^"\\])*")[ \t]*$',
-            re.M,
-        )
-        values = set()
-        for header in _header_files(repo_root / "sdk" / "include", "*.[hi]"):
-            text = header.read_text(encoding="utf-8", errors="replace")
-            if name not in text:
-                continue
-            for token in pattern.findall(text):
-                values.add(_wide_literal_units(token))
+        values = {
+            _wide_literal_units(token)
+            for spelling in (name, f"{name}W")
+            for token in index.get(spelling, ())
+        }
         # Every spelling must agree, exactly as for a numeric bound.
         if len(values) == 1:
             found[name] = values.pop()
@@ -5072,26 +5089,19 @@ def _shared_substrate_value_names(repo_root: Path) -> set[str]:
     return names
 
 
-def _sdk_pod_support(source_path: Path, used_words: set[str]) -> str:
-    """Generate the simple referenced SDK POD closure from header authority."""
-    repo_root = next(
-        (parent for parent in source_path.parents if (parent / "sdk/include").is_dir()), None
-    )
-    if repo_root is None:
-        return ""
-    shared = _shared_substrate_type_names(repo_root)
-    variants: dict[str, set[tuple[str, tuple[tuple[str, bool], ...], bool]]] = defaultdict(set)
+_PodRecord = tuple[str, tuple[tuple[str, bool], ...], bool]
+
+
+@functools.lru_cache(maxsize=4)
+def _pod_record_index(headers: HeaderStamps) -> tuple[dict[str, _PodRecord], dict[str, str]]:
+    """The unambiguous `typedef struct` records of ``headers``, and alias -> record name."""
+    variants: dict[str, set[_PodRecord]] = defaultdict(set)
     typedef = re.compile(
         r"typedef\s+struct(?:\s+[A-Za-z_]\w*)?\s*\{(?P<body>[^{}]*)\}\s*"
         r"(?P<aliases>[^;]+);",
         re.S,
     )
-    header_roots = [repo_root / "sdk/include"] + [
-        repo_root / f"build-{arch}" / "sdk" / "include" / "psdk"
-        for arch in ("i386", "amd64", "arm64")
-    ]
-    headers = sorted(path for root in header_roots if root.is_dir() for path in _header_files(root))
-    for header in headers:
+    for header, *_stamp in headers:
         text = header.read_text(encoding="utf-8", errors="replace")
         for match in typedef.finditer(text):
             aliases = []
@@ -5111,7 +5121,7 @@ def _sdk_pod_support(source_path: Path, used_words: set[str]) -> str:
     # Identical repeated declarations are harmless; conflicting layouts or
     # aliases are not. Keep ambiguity visible to the compiler/substrate plan.
     records = {
-        base: (body, list(aliases), packed)
+        base: (body, aliases, packed)
         for base, found in variants.items()
         if len(found) == 1
         for body, aliases, packed in found
@@ -5120,6 +5130,26 @@ def _sdk_pod_support(source_path: Path, used_words: set[str]) -> str:
     alias_to_base = {
         alias: base for base, (_body, aliases, _packed) in records.items() for alias, _ in aliases
     }
+    return records, alias_to_base
+
+
+def _sdk_pod_support(source_path: Path, used_words: set[str]) -> str:
+    """Generate the simple referenced SDK POD closure from header authority."""
+    repo_root = next(
+        (parent for parent in source_path.parents if (parent / "sdk/include").is_dir()), None
+    )
+    if repo_root is None:
+        return ""
+    shared = _shared_substrate_type_names(repo_root)
+    header_roots = [repo_root / "sdk/include"] + [
+        repo_root / f"build-{arch}" / "sdk" / "include" / "psdk"
+        for arch in ("i386", "amd64", "arm64")
+    ]
+    records, alias_to_base = _pod_record_index(
+        _stamp_headers(
+            sorted(path for root in header_roots if root.is_dir() for path in _header_files(root))
+        )
+    )
     selected = {
         alias_to_base[name]
         for name in used_words - shared
@@ -5160,6 +5190,7 @@ def _sdk_pod_support(source_path: Path, used_words: set[str]) -> str:
         name: int(value, 0)
         for name, value in _sdk_numeric_definitions(source_path, all_bounds).items()
     }
+    pod_types = set(records) | _POD_LEAF_TYPES
     chunks = []
     for base in sorted(selected):
         body, aliases, packed = records[base]
@@ -5178,7 +5209,7 @@ def _sdk_pod_support(source_path: Path, used_words: set[str]) -> str:
                 fields.append(
                     _parse_plain_state_field(
                         declaration,
-                        allowed_pod_types=set(records) | _POD_LEAF_TYPES,
+                        allowed_pod_types=pod_types,
                         array_constants=numeric,
                     )
                 )

@@ -187,12 +187,23 @@ pub unsafe extern "system" fn KsecGatherEntropyData(
         MD4Init(core::ptr::addr_of_mut!(Md4Context));
         let ctx = core::ptr::addr_of_mut!(Md4Context);
         let _ = ntkrnl_sys::seh::try_except_all(|| {
-            let env = (*(*Peb).ProcessParameters).Environment as *const u16;
+            use ntkrnl_sys::probe::read_back;
+            let Ok(params) = read_back(core::ptr::addr_of!((*Peb).ProcessParameters)) else {
+                return;
+            };
+            let Ok(env) = read_back(core::ptr::addr_of!((*params).Environment)) else {
+                return;
+            };
+            let env = env as *const u16;
             let mut p = env;
-            while core::ptr::read_volatile(p) != 0 {
-                while core::ptr::read_volatile(p) != 0 {
-                    p = p.add(1);
+            // Each string ends in a zero, and the block in one more. Read every character once.
+            let mut at_start = true;
+            loop {
+                let Ok(ch) = read_back(p) else { return };
+                if ch == 0 && at_start {
+                    break;
                 }
+                at_start = ch == 0;
                 p = p.add(1);
             }
             MD4Update(ctx, env as *const u8, (p as usize - env as usize) as u32);
