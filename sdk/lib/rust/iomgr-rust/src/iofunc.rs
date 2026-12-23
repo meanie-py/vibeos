@@ -3999,9 +3999,11 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    // Answered before the file lock, which the C takes first: these fields don't change, and a
-    // blocked read holds the lock. A child that inherits a pipe its parent is reading asks for
-    // its type at startup (GetFileType) and would wait for that read.
+    // Answered without the file lock, which the C takes first: a blocked read holds it, and a child
+    // that inherits a pipe its parent is reading asks for its type at startup (GetFileType). The
+    // lock never guarded the answer: the open file keeps the device, whose type and characteristics
+    // are fixed, and mounting changes the VPB under its own spin lock, which IopGetMountFlag takes.
+    // Network files still go to their driver, under the lock.
     if FsInformationClass == FileFsDeviceInformation
         && ((*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0
             || (*(*FileObject).DeviceObject).DeviceType != FILE_DEVICE_NETWORK_FILE_SYSTEM)
