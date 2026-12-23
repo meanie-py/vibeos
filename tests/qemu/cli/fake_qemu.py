@@ -10,14 +10,16 @@ import threading
 import time
 from pathlib import Path
 
-attempts = os.environ.get("FAKE_QEMU_ATTEMPTS")
+attempts = os.environ.get("VIBEOS_FAKE_QEMU_ATTEMPTS")
 if attempts:
     attempt_path = Path(attempts)
     attempt = int(attempt_path.read_text()) + 1 if attempt_path.exists() else 1
     attempt_path.write_text(str(attempt))
-    if attempt <= int(os.environ.get("FAKE_QEMU_FAILURES", "0")):
+    if attempt <= int(os.environ.get("VIBEOS_FAKE_QEMU_FAILURES", "0")):
         print(
-            os.environ.get("FAKE_QEMU_FAILURE_MESSAGE", "Could not set up host forwarding rule"),
+            os.environ.get(
+                "VIBEOS_FAKE_QEMU_FAILURE_MESSAGE", "Could not set up host forwarding rule"
+            ),
             file=sys.stderr,
         )
         sys.exit(1)
@@ -25,10 +27,10 @@ if attempts:
 args = sys.argv[1:]
 qmp = args[args.index("-qmp") + 1].split("unix:", 1)[1].split(",", 1)[0]
 serial = args[args.index("-chardev") + 1].split("path=", 1)[1].split(",", 1)[0]
-events = Path(os.environ["FAKE_QEMU_EVENTS"])
+events = Path(os.environ["VIBEOS_FAKE_QEMU_EVENTS"])
 script = (
-    json.loads(Path(os.environ["FAKE_QMP_SCRIPT"]).read_text())
-    if os.environ.get("FAKE_QMP_SCRIPT")
+    json.loads(Path(os.environ["VIBEOS_FAKE_QMP_SCRIPT"]).read_text())
+    if os.environ.get("VIBEOS_FAKE_QMP_SCRIPT")
     else {}
 )
 

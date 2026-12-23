@@ -21,7 +21,7 @@ def serial_config(tmp_path):
     binary.chmod(0o700)
     env = {
         **os.environ,
-        "SERIAL_EVENTS": str(tmp_path / "events"),
+        "VIBEOS_FAKE_SERIAL_EVENTS": str(tmp_path / "events"),
         "VIBEOS_QEMU_LOCK_DIR": str(tmp_path / "locks"),
         "VIBEOS_HOSTLOCK_DIR": str(tmp_path / "host"),
         "VIBEOS_BUILD_POLICY_DIR": str(tmp_path / "policy"),
@@ -55,7 +55,8 @@ def exit_vm(session, vm):
 
 def test_boot_eof_preserves_serial_and_reports_process_exit(serial_config):
     serial_config["env"].update(
-        SERIAL_INITIAL="firmware breadcrumb", SERIAL_STDERR="WHPX fatal error\n"
+        VIBEOS_FAKE_SERIAL_INITIAL="firmware breadcrumb",
+        VIBEOS_FAKE_SERIAL_STDERR="WHPX fatal error\n",
     )
     with DedicatedSession() as session:
         vm, _ = start(session, serial_config)
@@ -69,7 +70,7 @@ def test_boot_eof_preserves_serial_and_reports_process_exit(serial_config):
 
 
 def test_dead_qemu_does_not_drain_serial_for_another_hour(serial_config):
-    serial_config["env"]["SERIAL_INITIAL"] = ""
+    serial_config["env"]["VIBEOS_FAKE_SERIAL_INITIAL"] = ""
     with DedicatedSession() as session:
         vm, _ = start(session, serial_config)
         assert exit_vm(session, vm) == 1
@@ -80,7 +81,9 @@ def test_dead_qemu_does_not_drain_serial_for_another_hour(serial_config):
 
 
 def test_qemu_stderr_cannot_fill_a_pipe_and_stall(serial_config):
-    serial_config["env"].update(SERIAL_STDERR_BYTES="131072", SERIAL_EXIT_CODE="0")
+    serial_config["env"].update(
+        VIBEOS_FAKE_SERIAL_STDERR_BYTES="131072", VIBEOS_FAKE_SERIAL_EXIT_CODE="0"
+    )
     with DedicatedSession() as session:
         vm, handles = start(session, serial_config)
         # Handshake completed after the child wrote 128 KiB to stderr.
@@ -115,8 +118,8 @@ def test_payload_marker_during_settle_survives_snapshot_restore(serial_config, s
     serial_config["desktop_settle_seconds"] = 1 if settle_times_out else 0.02
     serial_config["max_lifetime"] = 120
     serial_config["env"].update(
-        SERIAL_INITIAL="before READY\n[UCRTDIFF] done\n",
-        SERIAL_CHATTY_UNTIL_STOP="1" if settle_times_out else "0",
+        VIBEOS_FAKE_SERIAL_INITIAL="before READY\n[UCRTDIFF] done\n",
+        VIBEOS_FAKE_SERIAL_CHATTY_UNTIL_STOP="1" if settle_times_out else "0",
     )
     with DedicatedSession() as session:
         vm, _ = start(session, serial_config)
@@ -140,7 +143,8 @@ def test_payload_marker_during_settle_survives_snapshot_restore(serial_config, s
 
 def test_marker_around_snapshot_reaches_the_test(serial_config):
     serial_config["env"].update(
-        SERIAL_ON_STOP="[RPMPROBE] done\n", SERIAL_ON_LOAD="[RPMPROBE] done\n"
+        VIBEOS_FAKE_SERIAL_ON_STOP="[RPMPROBE] done\n",
+        VIBEOS_FAKE_SERIAL_ON_LOAD="[RPMPROBE] done\n",
     )
     with DedicatedSession() as session:
         vm, _ = start(session, serial_config)
@@ -152,7 +156,9 @@ def test_marker_around_snapshot_reaches_the_test(serial_config):
             "vm_serial_read_until", {"id": vm, "marker": "[RPMPROBE] done", "timeout": 2}
         )
         assert "[RPMPROBE] done" in output
-        operations = Path(serial_config["env"]["SERIAL_EVENTS"]).read_text().splitlines()
+        operations = (
+            Path(serial_config["env"]["VIBEOS_FAKE_SERIAL_EVENTS"]).read_text().splitlines()
+        )
         assert operations[-8:] == [
             "stop",
             "savevm ready",
@@ -172,7 +178,7 @@ def test_overlapping_native_boots_have_independent_published_serial_streams(
     for index in range(2):
         config = copy.deepcopy(serial_config)
         config["work_dir"] = str(tmp_path / f"boot{index}")
-        config["env"]["SERIAL_INITIAL"] = f"unique-boot-{index} READY\n"
+        config["env"]["VIBEOS_FAKE_SERIAL_INITIAL"] = f"unique-boot-{index} READY\n"
         configs.append(config)
     with DedicatedSession() as first, DedicatedSession() as second:
         sessions = [first, second]
@@ -202,7 +208,7 @@ def test_repeat_summary_selects_first_native_failure_and_keeps_all_logs(
         serial = f"boot {index} complete serial\n" + (
             "*** BUGCHECK: 0x0000001E\n" if index == 1 else "READY\n"
         )
-        config["env"]["SERIAL_INITIAL"] = serial
+        config["env"]["VIBEOS_FAKE_SERIAL_INITIAL"] = serial
         with DedicatedSession() as session:
             vm, handles = start(session, config)
             text = session.call("vm_serial_output", {"id": vm, "timeout": 0.1})
