@@ -747,7 +747,10 @@ mod tests {
             ("=> g()", "= > !g()", "!"),
             ("\"C\"", "\"C", "\""),
         ] {
-            assert_eq!(changed_token(cur, &ok.replace(from, to)).as_deref(), Some(token));
+            assert_eq!(
+                changed_token(cur, &ok.replace(from, to)).as_deref(),
+                Some(token)
+            );
         }
     }
 
