@@ -1643,7 +1643,6 @@ pub unsafe extern "system" fn CmpAddSubKey(
         if Name.Buffer.is_null() {
             /* Release the cell and fail */
             HvReleaseCell(Hive, Child);
-            ASSERT!(false);
             return 0;
         }
 
@@ -1670,12 +1669,18 @@ pub unsafe extern "system" fn CmpAddSubKey(
     /* Get the parent node */
     KeyNode = HvGetCell(Hive, Parent) as PCM_KEY_NODE;
     if KeyNode.is_null() {
-        /* Not handled */
-        ASSERT!(false);
+        if IsCompressed {
+            (*Hive).Free.unwrap()(Name.Buffer as *mut c_void, 0);
+        }
+        return 0;
     }
 
     /* Find out the type of the cell, and check if this is the first subkey */
     Type = HvGetCellType(Child);
+
+    /* The C goes on with HCELL_NIL when a cell can't be allocated ("Not handled"). Leave the
+     * block instead: the parent's index is then as it was, or a valid root over the same leaf. */
+    let Added = 'Add: {
     if (*KeyNode).SubKeyCounts[Type as usize] == 0 {
         /* Allocate a fast leaf */
         IndexCell = HvAllocateCell(
@@ -1685,15 +1690,15 @@ pub unsafe extern "system" fn CmpAddSubKey(
             HCELL_NIL,
         );
         if IndexCell == HCELL_NIL {
-            /* Not handled */
-            ASSERT!(false);
+                break 'Add false;
         }
 
         /* Get the leaf cell */
         Index = HvGetCell(Hive, IndexCell) as PCM_KEY_INDEX;
         if Index.is_null() {
-            /* Shouldn't happen */
-            ASSERT!(false);
+                HvFreeCell(Hive, IndexCell);
+                IndexCell = HCELL_NIL;
+                break 'Add false;
         }
 
         /* Now check what kind of hive we're dealing with */
@@ -1718,8 +1723,7 @@ pub unsafe extern "system" fn CmpAddSubKey(
             (*KeyNode).__bindgen_anon_1.__bindgen_anon_1.SubKeyLists[Type as usize],
         ) as PCM_KEY_INDEX;
         if Index.is_null() {
-            /* Not handled */
-            ASSERT!(false);
+                break 'Add false;
         }
 
         /* Remember to release the cell later */
@@ -1755,15 +1759,15 @@ pub unsafe extern "system" fn CmpAddSubKey(
                 HCELL_NIL,
             );
             if IndexCell == HCELL_NIL {
-                /* Not handled */
-                ASSERT!(false);
+                    break 'Add false;
             }
 
             /* Get the index cell */
             Index = HvGetCell(Hive, IndexCell) as PCM_KEY_INDEX;
             if Index.is_null() {
-                /* Shouldn't happen */
-                ASSERT!(false);
+                    HvFreeCell(Hive, IndexCell);
+                    IndexCell = HCELL_NIL;
+                    break 'Add false;
             }
 
             /* Mark the index as a root, and set the index cell */
@@ -1785,16 +1789,21 @@ pub unsafe extern "system" fn CmpAddSubKey(
          */
         LeafCell = CmpSelectLeaf(Hive, KeyNode, &mut Name, Type as HSTORAGE_TYPE, &mut RootPointer);
         if LeafCell == HCELL_NIL {
-            /* Not handled */
-            ASSERT!(false);
+                break 'Add false;
         }
     }
 
     /* Add our leaf cell */
     LeafCell = CmpAddToLeaf(Hive, LeafCell, Child, &mut Name);
     if LeafCell == HCELL_NIL {
-        /* Not handled */
-        ASSERT!(false);
+            if (*KeyNode).SubKeyCounts[Type as usize] == 0 {
+                /* The leaf made above holds nothing, and the next first subkey makes its own */
+                (*KeyNode).__bindgen_anon_1.__bindgen_anon_1.SubKeyLists[Type as usize] = HCELL_NIL;
+                HvReleaseCell(Hive, IndexCell);
+                HvFreeCell(Hive, IndexCell);
+                IndexCell = HCELL_NIL;
+            }
+            break 'Add false;
     }
 
     /* Update the key counts */
@@ -1808,6 +1817,8 @@ pub unsafe extern "system" fn CmpAddSubKey(
         /* Otherwise, mark it as the list index for the cell */
         (*KeyNode).__bindgen_anon_1.__bindgen_anon_1.SubKeyLists[Type as usize] = LeafCell;
     }
+        true
+    };
 
     /* If the name was compressed, free our copy */
     if IsCompressed {
@@ -1822,5 +1833,5 @@ pub unsafe extern "system" fn CmpAddSubKey(
         HvReleaseCell(Hive, CellToRelease);
     }
     HvReleaseCell(Hive, Parent);
-    1
+    Added as u8
 }
