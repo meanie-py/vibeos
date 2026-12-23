@@ -7315,10 +7315,10 @@ def _fake_pytest(monkeypatch, rc: int, out: str = "", verdict: dict | None = Non
 
 def test_stortest_lane_boots_the_gates_media_with_the_stick(tmp_path, monkeypatch):
     seen = _fake_pytest(monkeypatch, 0, verdict={"classification": "", "salient": ["ALL OK"]})
-    r = gate_mod._stortest_once(tmp_path, "i386", tmp_path / "stor")
-    assert r["ok"] and r["arch"] == "stor:i386" and r["classification"] == ""
+    r = gate_mod._stortest_once(tmp_path, "amd64", tmp_path / "stor")
+    assert r["ok"] and r["arch"] == "stor:amd64" and r["classification"] == ""
     assert seen["env"]["VIBEOS_QEMU_STORTEST"] == "1"
-    assert seen["cmd"][seen["cmd"].index("--arch") + 1] == "i386-uefi"
+    assert seen["cmd"][seen["cmd"].index("--arch") + 1] == "amd64-uefi"
     # Never a rebuild: the gate just built these media and the test checks staleness.
     assert "--skip-clean-build" in seen["cmd"]
     assert "--timeout=0" in seen["cmd"]

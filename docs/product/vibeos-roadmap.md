@@ -1447,6 +1447,19 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **A registry allocation fails while NtDeleteKey creates its 20,000 keys (OPEN, seen once).**
+  In 20261223-093928-mHOWGr (amd64, a full ntdll_apitest sweep) HvAllocateCell found no room for a
+  new volatile key, and the kernel crashed in the cleanup. The crash is fixed (`CmpDoCreateChild`
+  freed a cell it never got); why there was no room is not known, and the log has no pool numbers.
+  It would now show as error 1450 (STATUS_INSUFFICIENT_RESOURCES) from NtCreateKey in that test,
+  which is easy to take for a flaky test. The committed baseline passes all 19 checks.
+  A guess, not checked: HvpAddBin copies the whole block list into one new, larger block each time
+  the hive grows, so it needs contiguous pool. Evidence:
+  `~/vibeos-rust-staging/research/registry-crash-20261223/` (`ntkrnlmp.exe` is the kernel that ran).
+  **Owner:** conformance. **Next:** run the full ntdll_apitest sweep again, not the test alone, and
+  log pool usage and the size asked for when HvpAddBin fails.
+  **Plan:** this entry. **Done when** that log names the cause and it is fixed, or three full sweeps
+  pass NtDeleteKey with no failed allocation.
 - **A 32-bit program's journal and debug hooks don't pass a call to the next hook (OPEN, 2026-12-22).**
   `CallNextHookEx` from a 32-bit WH_JOURNALRECORD, WH_JOURNALPLAYBACK or WH_DEBUG hook with a struct
   in lParam returns 0 and prints `[WOW64] NtUserCallNextHookEx`; the next hook isn't called
