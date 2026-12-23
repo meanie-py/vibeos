@@ -206,6 +206,7 @@ pub mod cohab_census;
 pub mod lint_kernel;
 pub mod null_offset_to_offset_of;
 pub mod scan_boot_media_drift;
+pub mod scan_inf_reg_names;
 pub mod scan_inf_unbuilt_dlls;
 pub mod verify_ffi;
 pub mod verify_lost_exports;
@@ -1007,6 +1008,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // puts up a modal box and an unattended install hangs: syssetup.inf's uiautomationcore.dll
         // after the 2026-10 upstream merge hung every install-smoke on the Finishing page.
         Box::new(scan_inf_unbuilt_dlls::ScanInfUnbuiltDlls),
+        // A registry key with a non-ASCII name in an INF: mkhive and the kernel sort it differently.
+        Box::new(scan_inf_reg_names::ScanInfRegNames),
         // A named constant cast to a type too narrow for it: rustc's overflow lint covers
         // literals only. disk.sys set SRB_CLASS_FLAGS_PERSISTANT `as USHORT` (= 0), classpnp freed
         // an SRB inside the device extension, 0xC2 on the first flush. Gated at zero.

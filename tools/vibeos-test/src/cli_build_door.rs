@@ -287,9 +287,21 @@ impl Door<'_> {
             Some(f) => self.dir_lock = Some(f),
             None => return refused(self, "build-directory admission timed out; refusing unlocked work".into()),
         }
+        let arch = a["arch"].as_str().unwrap_or("").to_owned();
+        match crate::cli_seed::discard_interrupted(self.repo(), &arch) {
+            Ok(0) => {}
+            Ok(n) => {
+                println!("[seed] removed {n} trees of a {arch} --seed that was stopped halfway")
+            }
+            Err(e) => {
+                return refused(
+                    self,
+                    format!("a --seed was stopped halfway, and its copy cannot be removed: {e}"),
+                )
+            }
+        }
         if self.args["seed"] == true {
             // Under the build dir's lock, and before anything configures or compiles.
-            let arch = a["arch"].as_str().unwrap_or("").to_owned();
             let clock = Instant::now();
             match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds, &self.store_root())) {
                 Ok(got) => println!("[seed] build-{arch} from {} in {:.0}s: {got}", got["commit"], clock.elapsed().as_secs_f64()),
