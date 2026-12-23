@@ -449,7 +449,7 @@ unsafe fn copy_or_raise<F: FnOnce()>(src: *const u8, dst: *mut u8, len: ULONG, u
         |_| {
             let copied = ntkrnl_sys::seh::try_except(
                 &mut (),
-                |_| core::ptr::copy_nonoverlapping(src, dst, len as usize),
+                |_| RtlCopyMemory(dst.cast(), src.cast(), len as usize),
                 |_, pointers| CcpCheckInvalidUserBuffer(pointers as PEXCEPTION_POINTERS, user, len),
             );
             if copied.is_err() {

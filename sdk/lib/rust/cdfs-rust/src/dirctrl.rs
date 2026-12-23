@@ -351,7 +351,7 @@ pub unsafe extern "C" fn CdQueryDirectory(
                         |_| {
                                 // Zero the base part of the entry.
                                 let dest = (UserBuffer as *mut u8).add(NextEntry as usize);
-                                core::ptr::write_bytes(dest, 0, BaseLength as usize);
+                                ntkrnl_sys::rtl::RtlZeroMemory(dest.cast(), BaseLength as usize);
                                 // The C fills the fixed part in place, but NtQueryDirectoryFile
                                 // probes the caller's buffer for ULONG alignment only (a WoW64
                                 // caller's is 4-aligned), and these structs are 8-aligned: every
@@ -432,11 +432,7 @@ pub unsafe extern "C" fn CdQueryDirectory(
                                 if FileNameBytes != 0 {
                                     let dest_name = (UserBuffer as *mut u8)
                                         .add(NextEntry as usize + BaseLength as usize);
-                                    core::ptr::copy_nonoverlapping(
-                                        (*ThisDirent).CdFileName.FileName.Buffer as *const u8,
-                                        dest_name,
-                                        FileNameBytes as usize,
-                                    );
+                                    ntkrnl_sys::rtl::RtlCopyMemory(dest_name.cast(), (*ThisDirent).CdFileName.FileName.Buffer.cast(), FileNameBytes as usize);
 
                                     if SeparatorBytes != 0 {
                                         let sep_dest = (UserBuffer as *mut u16)
@@ -448,11 +444,7 @@ pub unsafe extern "C" fn CdQueryDirectory(
                                                 (NextEntry + BaseLength + FileNameBytes + core::mem::size_of::<u16>() as u32)
                                                     as usize,
                                             );
-                                            core::ptr::copy_nonoverlapping(
-                                                (*ThisDirent).CdFileName.VersionString.Buffer as *const u8,
-                                                ver_dest,
-                                                VersionStringBytes as usize,
-                                            );
+                                            ntkrnl_sys::rtl::RtlCopyMemory(ver_dest.cast(), (*ThisDirent).CdFileName.VersionString.Buffer.cast(), VersionStringBytes as usize);
                                         }
                                     }
                                 }
@@ -467,11 +459,7 @@ pub unsafe extern "C" fn CdQueryDirectory(
                                     && ((*ThisDirent).Flags & DIRENT_FLAG_CONSTANT_ENTRY as u8) == 0
                                 {
                                     if FileContext.ShortName.FileName.Length != 0 {
-                                        core::ptr::copy_nonoverlapping(
-                                            FileContext.ShortName.FileName.Buffer as *const u8,
-                                            (*DirInfo).ShortName.as_mut_ptr() as *mut u8,
-                                            FileContext.ShortName.FileName.Length as usize,
-                                        );
+                                        ntkrnl_sys::rtl::RtlCopyMemory((*DirInfo).ShortName.as_mut_ptr().cast(), FileContext.ShortName.FileName.Buffer.cast(), FileContext.ShortName.FileName.Length as usize);
                                         (*DirInfo).ShortNameLength =
                                             FileContext.ShortName.FileName.Length as i8;
                                     } else {
@@ -493,7 +481,7 @@ pub unsafe extern "C" fn CdQueryDirectory(
                                     }
                                 }
 
-                                core::ptr::copy_nonoverlapping(base as *const u8, dest, BaseLength as usize);
+                                ntkrnl_sys::rtl::RtlCopyMemory(dest.cast(), base.cast(), BaseLength as usize);
 
                                 // Advance to the next entry in the buffer.
                                 FileNameBytes += SeparatorBytes + VersionStringBytes;

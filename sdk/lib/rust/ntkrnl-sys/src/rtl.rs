@@ -49,11 +49,19 @@ pub use crate::base::{
     RemoveEntryList, RemoveHeadList, RemoveTailList,
 };
 
+extern "C" {
+    fn memmove(destination: PVOID, source: PCVOID, length: SIZE_T) -> PVOID;
+}
+
 /// RtlCopyMemory — macro in C (`#define RtlCopyMemory memcpy`).
-/// Inline implementation using core::ptr::copy_nonoverlapping.
+///
+/// This is the copy to use on caller memory inside a `seh::try_except` body: it calls the
+/// kernel's `memmove`, so the copy faults inside the handler, as the C's does. The std copies
+/// check their pointers first in a crate built with debug assertions (lint:
+/// `scan_checked_copy_in_try`).
 #[inline]
 pub unsafe fn RtlCopyMemory(destination: PVOID, source: PCVOID, length: SIZE_T) {
-    core::ptr::copy(source as *const u8, destination as *mut u8, length);
+    memmove(destination, source, length);
 }
 
 /// InitializeSListHead — zero out SLIST_HEADER.
