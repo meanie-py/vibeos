@@ -90,35 +90,15 @@ struct PnpDetectIdentifierMap {
     Counter: ULONG,
 }
 
-static mut IdentifierU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 20,
-    MaximumLength: 22,
-    Buffer: w!("Identifier").as_ptr() as *mut u16,
-};
+static mut IdentifierU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("Identifier");
 
-static mut HardwareIDU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 20,
-    MaximumLength: 22,
-    Buffer: w!("HardwareID").as_ptr() as *mut u16,
-};
+static mut HardwareIDU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("HardwareID");
 
-static mut ConfigurationDataU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 34,
-    MaximumLength: 36,
-    Buffer: w!("Configuration Data").as_ptr() as *mut u16,
-};
+static mut ConfigurationDataU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("Configuration Data");
 
-static mut BootConfigU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 20,
-    MaximumLength: 22,
-    Buffer: w!("BootConfig").as_ptr() as *mut u16,
-};
+static mut BootConfigU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("BootConfig");
 
-static mut LogConfU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 14,
-    MaximumLength: 16,
-    Buffer: w!("LogConf").as_ptr() as *mut u16,
-};
+static mut LogConfU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("LogConf");
 
 static mut KeyboardMap: [PnpMapperDeviceId; 16] = [
     PnpMapperDeviceId { TypeName: w!("XT_83KEY").as_ptr() as *const u16, PnPId: w!("*PNP0300").as_ptr() as *mut u16 },
@@ -750,16 +730,8 @@ unsafe fn IopEnumerateDetectedDevices(
 }
 
 unsafe fn IopIsFirmwareMapperDisabled() -> BOOLEAN {
-    let mut KeyPathU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 96,
-        MaximumLength: 98,
-        Buffer: w!("\\Registry\\Machine\\SYSTEM\\CURRENTCONTROLSET\\Control\\Pnp").as_ptr() as *mut u16,
-    };
-    let mut KeyNameU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 42,
-        MaximumLength: 44,
-        Buffer: w!("DisableFirmwareMapper").as_ptr() as *mut u16,
-    };
+    let mut KeyPathU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\SYSTEM\\CURRENTCONTROLSET\\Control\\Pnp");
+    let mut KeyNameU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("DisableFirmwareMapper");
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut hPnpKey: HANDLE = core::ptr::null_mut();
     let mut KeyInformation: PKEY_VALUE_PARTIAL_INFORMATION;
@@ -820,21 +792,9 @@ unsafe fn IopIsFirmwareMapperDisabled() -> BOOLEAN {
 
 #[no_mangle]
 pub unsafe extern "system" fn IopUpdateRootKey() -> NTSTATUS {
-    let mut EnumU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 88,
-        MaximumLength: 90,
-        Buffer: w!("\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Enum").as_ptr() as *mut u16,
-    };
-    let mut RootPathU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: w!("Root").as_ptr() as *mut u16,
-    };
-    let mut MultiKeyPathU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 130,
-        MaximumLength: 132,
-        Buffer: w!("\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter").as_ptr() as *mut u16,
-    };
+    let mut EnumU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Enum");
+    let mut RootPathU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("Root");
+    let mut MultiKeyPathU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter");
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut hEnum: HANDLE = core::ptr::null_mut();
     let mut hRoot: HANDLE = core::ptr::null_mut();
