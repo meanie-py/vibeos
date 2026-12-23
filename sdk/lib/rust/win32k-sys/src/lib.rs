@@ -49,6 +49,8 @@ mod enum_aliases_amd64;
 #[cfg(target_arch = "x86")]
 mod enum_aliases_i386;
 
+pub mod window_dpi;
+
 /// Full internal win32k.sys API — auto-generated bindings with correct
 /// per-arch calling conventions (i386 stdcall/fastcall decoration too).
 ///

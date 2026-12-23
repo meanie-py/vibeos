@@ -745,7 +745,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5652
+win32k-rust 5651
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
