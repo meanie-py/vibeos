@@ -37,6 +37,7 @@ static void query(const char *name, UINT32 flags)
     DISPLAYCONFIG_TARGET_DEVICE_NAME target;
     DISPLAYCONFIG_TARGET_PREFERRED_MODE preferred;
     DISPLAYCONFIG_ADAPTER_NAME adapter;
+    DISPLAY_DEVICEW monitor;
     DEVMODEW dm;
     LONG ret;
 
@@ -55,7 +56,16 @@ static void query(const char *name, UINT32 flags)
     ret = ASK(source, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, paths[0].sourceInfo);
     CHECK("source name", ret == ERROR_SUCCESS && source.viewGdiDeviceName[0], "ret=%ld", ret);
     ret = ASK(target, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, paths[0].targetInfo);
-    CHECK("target name", ret == ERROR_SUCCESS && target.monitorDevicePath[0], "ret=%ld", ret);
+    /* A framebuffer without a monitor device has no path; then both must say so. */
+    ZeroMemory(&monitor, sizeof(monitor));
+    monitor.cb = sizeof(monitor);
+    EnumDisplayDevicesW(source.viewGdiDeviceName, 0, &monitor, EDD_GET_DEVICE_INTERFACE_NAME);
+    CHECK("target name", ret == ERROR_SUCCESS && target.monitorFriendlyDeviceName[0]
+          && !lstrcmpiW(target.monitorDevicePath, monitor.DeviceID), "ret=%ld name=%d path=%d id=%d", ret,
+          lstrlenW(target.monitorFriendlyDeviceName), lstrlenW(target.monitorDevicePath),
+          lstrlenW(monitor.DeviceID));
+    if (ret == ERROR_SUCCESS)
+        SAY("monitor path: %S\n", target.monitorDevicePath[0] ? target.monitorDevicePath : L"none");
     ret = ASK(preferred, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE, paths[0].targetInfo);
     CHECK("preferred mode", ret == ERROR_SUCCESS && preferred.width && preferred.height,
           "ret=%ld %ux%u", ret, preferred.width, preferred.height);

@@ -318,6 +318,7 @@ pub struct DISPLAYCONFIG_TARGET_PREFERRED_MODE {
 // The one adapter / one source / one target this machine has.  The LUID is fixed so that
 // every call agrees on it.
 const ADAPTER_LUID_LOW: u32 = 1;
+const EDD_GET_DEVICE_INTERFACE_NAME: DWORD = 1;
 const SOURCE_ID: UINT32 = 0;
 const TARGET_ID: UINT32 = 0;
 
@@ -573,10 +574,11 @@ pub unsafe extern "system" fn DisplayConfigGetDeviceInfo(
             (*p).connectorInstance = 0;
             (*p).monitorFriendlyDeviceName[0] = 0;
             (*p).monitorDevicePath[0] = 0;
-            // The monitor attached to the primary device (child enumeration).
+            // The monitor attached to the primary device (child enumeration). Its path is the
+            // device interface's, which a display without a monitor device does not have.
             let mut mon: DISPLAY_DEVICEW = core::mem::zeroed();
             mon.cb = core::mem::size_of::<DISPLAY_DEVICEW>() as DWORD;
-            if EnumDisplayDevicesW(dd.DeviceName.as_ptr(), 0, &mut mon, 0) != 0 {
+            if EnumDisplayDevicesW(dd.DeviceName.as_ptr(), 0, &mut mon, EDD_GET_DEVICE_INTERFACE_NAME) != 0 {
                 copy_wstr((*p).monitorFriendlyDeviceName.as_mut_ptr(), 64, mon.DeviceString.as_ptr());
                 copy_wstr((*p).monitorDevicePath.as_mut_ptr(), 128, mon.DeviceID.as_ptr());
             }
