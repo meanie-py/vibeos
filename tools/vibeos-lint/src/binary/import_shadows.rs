@@ -9,7 +9,8 @@
 //!
 //! Per live cell (a build-dir depfile names its `sdk/lib/rust/<cell>-cargo/build.rs`):
 //!   - the link line is the build script's own `output` (`cargo:rustc-link-arg=` lines), in
-//!     the arch's `cell-link-v1-<arch>-*` shard (each cell has exactly one unit there);
+//!     the arch's `cell-link-v1-<arch>-*` shard. A profile change leaves a cell's old unit
+//!     beside its new one, so the unit is the one the image's own record names (`unit`);
 //!   - the image is that shard's linked `<bin>.<ext>`, from the same cargo run, so line and
 //!     image agree by construction. The build-dir copy is post-processed (checksum, build
 //!     id), so it is never compared byte for byte; an exe older than its `output` (the
@@ -136,53 +137,179 @@ fn bin_names(manifest: &str) -> Vec<String> {
     out
 }
 
-/// A cell's link in this arch's shards: (build-script `output`, linked image). Err when the
-/// crate has no unit, or more than one (the premise that a shard holds one unit per crate).
+/// `-<16 hex>`: cargo's hash of a unit, at the end of its directory's name.
+fn unit_hash<'a>(name: &'a str, krate: &str) -> Option<&'a str> {
+    let hash = name.strip_prefix(krate)?.strip_prefix('-')?;
+    (hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hash)
+}
+
+fn entries(dir: &Path) -> Vec<PathBuf> {
+    let list = fs::read_dir(dir).into_iter().flatten().flatten();
+    list.map(|e| e.path()).collect()
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The build-script run cargo linked `image` from, by cargo's own records: the image is a
+/// hard link to (or, in a copied tree, the bytes of) `deps/<bin>-<hash>.<ext>`; the
+/// fingerprint of `<crate>-<hash>` holds that of the build-script run it read; and the
+/// run's own fingerprint is in `.fingerprint/<crate>-<unit>`. Ok(None): cargo has no record
+/// of this image. Err: it has, and the run is not here, or there are two.
+fn linked_unit(
+    release: &Path,
+    krate: &str,
+    bin: &str,
+    image: &Path,
+) -> Result<Option<String>, String> {
+    use std::os::unix::fs::MetadataExt;
+    let prints: Vec<PathBuf> = entries(&release.join(".fingerprint"))
+        .into_iter()
+        .filter(|d| unit_hash(&file_name(d), krate).is_some())
+        .collect();
+    let ext = image.extension().unwrap_or_default().to_string_lossy();
+    let id = |p: &Path| fs::metadata(p).map(|m| (m.dev(), m.ino(), m.len())).ok();
+    let own = id(image);
+    let (mut same, mut equal) = (Vec::new(), Vec::new());
+    for d in &prints {
+        let name = file_name(d);
+        let hash = unit_hash(&name, krate).unwrap_or_default();
+        let built = release.join(format!("deps/{}-{hash}.{ext}", bin.replace('-', "_")));
+        let Some(theirs) = id(&built) else { continue };
+        if Some(theirs) == own {
+            same.push(d);
+        } else if own.is_some_and(|o| o.2 == theirs.2)
+            && fs::read(&built).ok() == fs::read(image).ok()
+        {
+            equal.push(d);
+        }
+    }
+    let mut runs = BTreeSet::new();
+    for d in if same.is_empty() { equal } else { same } {
+        let print = d.join(format!("bin-{bin}.json"));
+        let text = fs::read_to_string(&print).map_err(|e| format!("{}: {e}", print.display()))?;
+        let json: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", print.display()))?;
+        // deps: [[package id, name, public, fingerprint], ...]
+        let run = json["deps"].as_array().into_iter().flatten().find_map(|x| {
+            (x[1] == "build_script_build")
+                .then(|| x[3].as_u64())
+                .flatten()
+        });
+        let run = run.ok_or_else(|| format!("{} names no build-script run", print.display()))?;
+        // Cargo writes a fingerprint's file as the hex of its bytes, lowest first.
+        runs.insert(
+            run.to_le_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>(),
+        );
+    }
+    if runs.is_empty() {
+        return Ok(None);
+    }
+    let units: BTreeSet<String> = prints
+        .iter()
+        .filter(|d| {
+            fs::read_to_string(d.join("run-build-script-build-script-build"))
+                .is_ok_and(|f| runs.contains(f.trim()))
+        })
+        .map(|d| file_name(d))
+        .collect();
+    match units.len() {
+        1 => Ok(units.into_iter().next()),
+        0 => Err("the build-script run its image was linked from is gone".into()),
+        n => Err(format!("{n} build-script units match its image")),
+    }
+}
+
+/// The unit a restored image was linked in, by the depfile its marker holds: the OUT_DIR it
+/// names. Ok(None) when it names none.
+fn restored_unit(marker: &str, krate: &str) -> Result<Option<String>, String> {
+    let named: BTreeSet<&str> = marker
+        .split_whitespace()
+        .filter_map(|w| w.split_once("/release/build/"))
+        .filter_map(|(_, rest)| rest.split('/').next())
+        .filter(|name| unit_hash(name, krate).is_some())
+        .collect();
+    match named.len() {
+        0 => Ok(None),
+        1 => Ok(named.first().map(|s| s.to_string())),
+        n => Err(format!(
+            "restored by the cell cache, and its record names {n} units"
+        )),
+    }
+}
+
+/// A cell's link in this arch's shards: (build-script `output`, linked image). A crate can
+/// have several units there, since a changed profile or cargo gives it a new hash and leaves
+/// the old one, and their dates do not say which one the image came from (a cache hit runs
+/// neither, a switch back reuses the older). So the record decides: cargo's for a linked
+/// image, the marker's for a restored one. Without a record a lone unit is taken, as the
+/// only link there was; several are an Err, never a guess.
 fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, PathBuf), String> {
     let manifest = fs::read_to_string(root.join("sdk/lib/rust").join(krate).join("Cargo.toml"))
         .map_err(|e| format!("{krate}/Cargo.toml: {e}"))?;
     let bins = bin_names(&manifest);
-    let hash = re(&HASH, r"^(.+)-[0-9a-f]{16}$");
-    static HASH: OnceLock<Regex> = OnceLock::new();
-    let mut found = Vec::new();
     let target = root.join("sdk/lib/rust/target");
+    fs::read_dir(&target).map_err(|e| format!("{}: {e}", target.display()))?;
     let shard = format!("cell-link-v1-{arch}-");
-    for s in fs::read_dir(&target)
-        .map_err(|e| format!("{}: {e}", target.display()))?
-        .flatten()
+    let mut found: BTreeMap<PathBuf, BTreeSet<String>> = BTreeMap::new();
+    for s in entries(&target)
+        .iter()
+        .filter(|s| file_name(s).starts_with(&shard))
     {
-        if !s.file_name().to_string_lossy().starts_with(&shard) {
-            continue;
-        }
-        for triple in fs::read_dir(s.path()).into_iter().flatten().flatten() {
-            let release = triple.path().join("release");
-            for u in fs::read_dir(release.join("build"))
-                .into_iter()
-                .flatten()
-                .flatten()
-            {
-                let un = u.file_name().to_string_lossy().into_owned();
-                if hash.captures(&un).is_none_or(|c| &c[1] != krate) {
-                    continue;
-                }
-                let output = u.path().join("output");
-                if fs::metadata(&output).is_ok_and(|m| m.len() > 0) {
-                    found.push((output, release.clone()));
+        for release in entries(s).into_iter().map(|triple| triple.join("release")) {
+            for u in entries(&release.join("build")) {
+                let ran = fs::metadata(u.join("output")).is_ok_and(|m| m.len() > 0);
+                if ran && unit_hash(&file_name(&u), krate).is_some() {
+                    found
+                        .entry(release.clone())
+                        .or_default()
+                        .insert(file_name(&u));
                 }
             }
         }
     }
-    let (output, release) = match found.len() {
-        0 => return Err("no build-script output in any shard".into()),
-        1 => found.pop().unwrap(),
-        n => return Err(format!("{n} build-script units across the shards")),
-    };
-    let image = bins
+    if found.len() > 1 {
+        return Err(format!("build-script units in {} shards", found.len()));
+    }
+    let (release, units) = found
+        .pop_first()
+        .ok_or("no build-script output in any shard")?;
+    let (bin, image) = bins
         .iter()
-        .flat_map(|b| ["exe", "efi", "dll", "sys"].map(|x| release.join(format!("{b}.{x}"))))
-        .find(|p| p.is_file())
+        .flat_map(|b| ["exe", "efi", "dll", "sys"].map(|x| (b, release.join(format!("{b}.{x}")))))
+        .find(|(_, p)| p.is_file())
         .ok_or_else(|| format!("no linked image for bins {bins:?} in {}", release.display()))?;
-    Ok((output, image))
+    let named = match fs::read_to_string(format!("{}.cell-cache", image.display())) {
+        // A lone unit stands in for one that is not here: `scan_cell` takes the restored
+        // image's own bodies, and the rest of the line is the same files.
+        Ok(marker) => {
+            restored_unit(&marker, krate)?.filter(|u| units.len() > 1 || units.contains(u))
+        }
+        Err(_) => linked_unit(&release, krate, bin, &image)?,
+    };
+    let unit = match named {
+        Some(u) if units.contains(&u) => u,
+        Some(u) => {
+            return Err(format!(
+                "its image was linked in {u}, which has no output here"
+            ))
+        }
+        None if units.len() == 1 => units.into_iter().next().unwrap_or_default(),
+        None => {
+            return Err(format!(
+                "{} build-script units, and nothing records which one its image was linked in",
+                units.len()
+            ))
+        }
+    };
+    Ok((release.join("build").join(unit).join("output"), image))
 }
 
 /// The archives on a link line, in order: `cargo:rustc-link-arg=` paths that are archives
@@ -681,6 +808,153 @@ cargo:rustc-link-arg=--entry=DllMain
             ]
         );
     }
+    /// A tree with one cell, `x-cargo`; `link` is a real build in a unit, `hit` a cache hit.
+    struct Tree(PathBuf, u64);
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    impl Tree {
+        const RELEASE: &'static str = "sdk/lib/rust/target/cell-link-v1-i386-3/t/release";
+        fn new() -> Tree {
+            static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let name = format!("import-shadows-{}-{n}", std::process::id());
+            let t = Tree(std::env::temp_dir().join(name), 0);
+            t.put(
+                "sdk/lib/rust/x-cargo/Cargo.toml",
+                "[[bin]]\nname = \"x-y\"\n",
+            );
+            t
+        }
+        fn put(&self, rel: &str, text: &str) -> PathBuf {
+            let p = self.0.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, text).unwrap();
+            p
+        }
+        /// Unit `n`'s script run and the link that read it; the image is a hard link, as cargo's.
+        fn link(&mut self, n: u64, image: &str) {
+            self.1 += 1;
+            let print = n * 0x0102_0304_0506_0708 + self.1;
+            let hex: String = print
+                .to_le_bytes()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            let r = Self::RELEASE;
+            self.put(&format!("{r}/build/x-cargo-{n:016x}/output"), "cargo:x\n");
+            self.put(
+                &format!("{r}/.fingerprint/x-cargo-{n:016x}/run-build-script-build-script-build"),
+                &hex,
+            );
+            let bin = n + 0xb0;
+            self.put(
+                &format!("{r}/.fingerprint/x-cargo-{bin:016x}/bin-x-y.json"),
+                &format!("{{\"deps\":[[1,\"panic_common\",false,7],[2,\"build_script_build\",false,{print}]]}}"),
+            );
+            let built = self.put(&format!("{r}/deps/x_y-{bin:016x}.exe"), image);
+            let out = self.0.join(r).join("x-y.exe");
+            let _ = fs::remove_file(&out);
+            let _ = fs::remove_file(self.0.join(r).join("x-y.exe.cell-cache"));
+            fs::hard_link(built, out).unwrap();
+        }
+        fn hit(&self, image: &str, marker: &str) {
+            let r = self.0.join(Self::RELEASE);
+            let _ = fs::remove_file(r.join("x-y.exe"));
+            self.put(&format!("{}/x-y.exe", Self::RELEASE), image);
+            self.put(&format!("{}/x-y.exe.cell-cache", Self::RELEASE), marker);
+        }
+        fn age(&self, n: u64, secs: u64) {
+            let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+            let p = self
+                .0
+                .join(format!("{}/build/x-cargo-{n:016x}/output", Self::RELEASE));
+            fs::File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        }
+        fn picked(&self) -> Result<u64, String> {
+            let (output, image) = unit(&self.0, "i386", "x-cargo")?;
+            assert!(image.ends_with("x-y.exe"));
+            let dir = file_name(output.parent().unwrap());
+            Ok(u64::from_str_radix(dir.rsplit_once('-').unwrap().1, 16).unwrap())
+        }
+    }
+
+    #[test]
+    fn of_two_units_the_one_the_image_was_linked_in_counts_whatever_their_dates() {
+        let mut t = Tree::new();
+        t.link(1, "old");
+        assert_eq!(t.picked(), Ok(1), "one unit");
+        t.link(2, "new");
+        for (one, two) in [(90, 10), (10, 90)] {
+            t.age(1, one);
+            t.age(2, two);
+            assert_eq!(t.picked(), Ok(2));
+        }
+        // A switch back links in the first unit again; the second stays, newer.
+        t.link(1, "old again");
+        t.age(1, 90);
+        t.age(2, 10);
+        assert_eq!(t.picked(), Ok(1));
+        // A copied tree has the bytes but not the hard link.
+        let image = t.0.join(Tree::RELEASE).join("x-y.exe");
+        let bytes = fs::read(&image).unwrap();
+        fs::remove_file(&image).unwrap();
+        fs::write(&image, bytes).unwrap();
+        assert_eq!(t.picked(), Ok(1));
+        // Bytes no unit here linked: nothing to go by.
+        fs::write(&image, "elsewhere").unwrap();
+        assert!(t
+            .picked()
+            .unwrap_err()
+            .contains("2 build-script units, and nothing records"));
+    }
+
+    #[test]
+    fn an_image_whose_script_run_is_gone_is_not_judged_by_another() {
+        let mut t = Tree::new();
+        t.link(1, "old");
+        t.link(2, "new");
+        let r = t.0.join(Tree::RELEASE);
+        fs::remove_dir_all(r.join("build/x-cargo-0000000000000002")).unwrap();
+        assert!(t.picked().unwrap_err().contains("which has no output here"));
+        fs::remove_dir_all(r.join(".fingerprint/x-cargo-0000000000000002")).unwrap();
+        assert!(t.picked().unwrap_err().contains("is gone"));
+    }
+
+    #[test]
+    fn a_restored_image_is_judged_by_the_unit_its_marker_names() {
+        let mut t = Tree::new();
+        t.link(1, "old");
+        let names = |n: u64| {
+            format!("x.exe: /r/release/build/x-cargo-{n:016x}/out/objs/a.o /r/release/build/xx-cargo-{n:016x}/out/b\n")
+        };
+        // A lone unit stands in, whether the marker names it, another, or none.
+        for marker in [names(1), names(7), "x.exe: /r/a.rs\n".into()] {
+            t.hit("cached", &marker);
+            assert_eq!(t.picked(), Ok(1));
+        }
+        t.link(2, "new");
+        for (one, two) in [(90, 10), (10, 90)] {
+            t.age(1, one);
+            t.age(2, two);
+            for n in [1, 2] {
+                t.hit("cached", &names(n));
+                assert_eq!(t.picked(), Ok(n));
+            }
+        }
+        t.hit("cached", &names(7));
+        assert!(t.picked().unwrap_err().contains("which has no output here"));
+        t.hit("cached", "x.exe: /r/a.rs\n");
+        assert!(t.picked().unwrap_err().contains("nothing records"));
+    }
+
     #[test]
     fn a_depfile_names_its_cell_by_build_script() {
         let dep = "x.dll: /tmp/vibeos/sdk/lib/rust/cnt-rust/build.rs \
