@@ -3999,14 +3999,9 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
-        if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
-            return Status;
-        }
-    }
-
+    // Answered before the file lock, which the C takes first: these fields don't change, and a
+    // blocked read holds the lock. A child that inherits a pipe its parent is reading asks for
+    // its type at startup (GetFileType) and would wait for that read.
     if FsInformationClass == FileFsDeviceInformation
         && ((*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0
             || (*(*FileObject).DeviceObject).DeviceType != FILE_DEVICE_NETWORK_FILE_SYSTEM)
@@ -4033,13 +4028,19 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
             Err(e) => e,
         };
 
-        if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-            IopUnlockFileObject(FileObject);
-        }
-
         ObDereferenceObject(FileObject as PVOID);
         return Status;
-    } else if FsInformationClass == FileFsDriverPathInformation {
+    }
+
+    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject, PreviousMode);
+        if Status != STATUS_SUCCESS {
+            ObDereferenceObject(FileObject as PVOID);
+            return Status;
+        }
+    }
+
+    if FsInformationClass == FileFsDriverPathInformation {
         let mut DriverPathInfo: PVOID = core::ptr::null_mut();
 
         // C: the capture, the DriverInPath store and the IoStatusBlock stores are one
