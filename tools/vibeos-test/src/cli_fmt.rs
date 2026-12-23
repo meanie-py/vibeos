@@ -20,7 +20,10 @@
 //! 3-line edit of cli_front.rs into +136 (`--file-lines` is nightly-only). `--whole-file`
 //! formats everything in the selected files.
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::Write;
+use std::ops::Range;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{
@@ -288,7 +291,8 @@ fn merge(cur: &str, formatted: &str, touched: &[bool]) -> (String, usize, usize)
     let key = |l: &&str| l.chars().filter(|c| !c.is_whitespace()).collect::<String>();
     let (ka, kb): (Vec<String>, Vec<String>) =
         (a.iter().map(key).collect(), b.iter().map(key).collect());
-    let (mut out, mut applied, mut skipped) = (String::new(), 0, 0);
+    // Each unit is replaced or kept whole.
+    let mut units: Vec<(Range<usize>, Range<usize>, bool)> = Vec::new();
     for op in similar::capture_diff_slices(similar::Algorithm::Myers, &ka, &kb) {
         let (old, new) = (op.old_range(), op.new_range());
         // Equal keys (a whitespace-only rewrite, or none) and same-length replacements:
@@ -296,19 +300,7 @@ fn merge(cur: &str, formatted: &str, touched: &[bool]) -> (String, usize, usize)
         let paired = op.tag() == similar::DiffTag::Equal
             || (op.tag() == similar::DiffTag::Replace && old.len() == new.len());
         if paired {
-            for (i, j) in old.zip(new) {
-                if a[i] == b[j] {
-                    out.push_str(a[i]);
-                    continue;
-                }
-                if hit(i) {
-                    applied += 1;
-                    out.push_str(b[j]);
-                } else {
-                    skipped += 1;
-                    out.push_str(a[i]);
-                }
-            }
+            units.extend(old.zip(new).map(|(i, j)| (i..i + 1, j..j + 1, hit(i))));
             continue;
         }
         let take = if old.is_empty() {
@@ -316,7 +308,43 @@ fn merge(cur: &str, formatted: &str, touched: &[bool]) -> (String, usize, usize)
         } else {
             old.clone().any(hit)
         };
-        if take {
+        units.push((old, new, take));
+    }
+    // rustfmt sorts imports, so a line may leave one unit and turn up in another. Taking only
+    // the first loses the line (it ate a `use`, 2026-12-23), only the second doubles it: units
+    // that trade a line go together. Not for lines of punctuation, which are everywhere.
+    let mut gone: HashMap<&str, Vec<usize>> = HashMap::new();
+    let mut came: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (n, (old, new, _)) in units.iter().enumerate() {
+        let (from, to) = (&ka[old.clone()], &kb[new.clone()]);
+        for (lines, others, map) in [(from, to, &mut gone), (to, from, &mut came)] {
+            for k in lines.iter().filter(|k| !others.contains(k)) {
+                if k.contains(char::is_alphanumeric) {
+                    map.entry(k.as_str()).or_default().push(n);
+                }
+            }
+        }
+    }
+    let trades: Vec<Vec<usize>> = gone
+        .iter()
+        .filter_map(|(k, from)| Some([from.as_slice(), came.get(k)?].concat()))
+        .collect();
+    let mut settled = false;
+    while !settled {
+        settled = true;
+        for trade in &trades {
+            let taken = trade.iter().filter(|n| units[**n].2).count();
+            if taken > 0 && taken < trade.len() {
+                trade.iter().for_each(|n| units[*n].2 = true);
+                settled = false;
+            }
+        }
+    }
+    let (mut out, mut applied, mut skipped) = (String::new(), 0, 0);
+    for (old, new, take) in units {
+        if a[old.clone()] == b[new.clone()] {
+            out.extend(a[old].iter().copied());
+        } else if take {
             applied += 1;
             out.extend(b[new].iter().copied());
         } else {
@@ -436,6 +464,47 @@ fn parse(repo: &Path, files: &[PathBuf]) -> Result<u8> {
     Ok(status.code().map_or(2, |c| c.clamp(0, 255) as u8))
 }
 
+/// A token `before` and `after` do not hold equally often, or None: the formatter moves code, it
+/// drops and adds none. Left out is only what it does rewrite: whitespace, commas, semicolons
+/// and brackets (`a::{b}` to `a::b`, a one-expression block), a leading `|` in a match arm, and
+/// the `"C"` it writes into a bare `extern fn`.
+///
+/// It also shortens `use a::B as B`, and that is refused: name such a file's imports by hand
+/// (one of 700 files sampled, 2026-12-23).
+fn changed_token(before: &str, after: &str) -> Option<String> {
+    let mut count: HashMap<String, i64> = HashMap::new();
+    for (text, by) in [(before, 1), (after, -1)] {
+        let mut rest = text;
+        while let Some(c) = rest.chars().next() {
+            let word = |c: char| c.is_alphanumeric() || c == '_';
+            let end = if word(c) {
+                rest.find(|c| !word(c)).unwrap_or(rest.len())
+            } else {
+                c.len_utf8()
+            };
+            if !c.is_whitespace() && !",;{}()".contains(c) {
+                *count.entry(rest[..end].to_owned()).or_default() += by;
+            }
+            rest = &rest[end..];
+        }
+    }
+    let of = |t: &str| count.get(t).copied().unwrap_or(0);
+    let abi = -of("C");
+    let mut changed: Vec<&String> = count
+        .iter()
+        .filter(|(token, n)| match token.as_str() {
+            "C" => **n > 0,
+            "\"" => **n != -2 * abi,
+            "|" => **n < 0,
+            _ => **n != 0,
+        })
+        .map(|(token, _)| token)
+        .collect();
+    // A word says more than a sign.
+    changed.sort_by_key(|t| (!t.contains(char::is_alphanumeric), t.to_string()));
+    changed.first().map(|t| t.to_string())
+}
+
 /// What this file looked like at `base`; None when it was not there (every line is the change).
 fn at_base(repo: &Path, file: &Path, base: &str) -> Option<String> {
     let rel = file.strip_prefix(repo).ok()?;
@@ -498,7 +567,13 @@ pub fn fmt(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
             if text == cur {
                 return Ok(None);
             }
-            // Fail loud on a merge that no longer parses, rather than write it.
+            // Fail loud on a merge that lost or doubled code, or no longer parses, rather than
+            // write it.
+            if let Some(token) = changed_token(&cur, &text) {
+                return Err(Error::new(format!(
+                    "not written: formatting would change how often `{token}` appears"
+                )));
+            }
             rustfmt(repo, file, &edition, text.as_bytes())?;
             if !check {
                 std::fs::write(file, &text)?;
@@ -658,6 +733,59 @@ mod tests {
             parse_worker(root, &names).unwrap()
         };
         assert_eq!((run(&[&ugly]), run(&[&ugly, &broken])), (0, 1));
+    }
+
+    #[test]
+    fn a_lost_or_doubled_token_is_seen_and_reformatting_is_not() {
+        let cur = "use b;\nuse a::{c};\nextern fn  f(x:u8,){ match x {|_=>g()} }\nmod t;\n";
+        let ok = "use a::c;\nuse b;\nextern \"C\" fn f(x: u8) {\n    match x {\n        _ => g(),\n    }\n}\nmod t;\n";
+        assert_eq!(changed_token(cur, ok), None);
+        for (from, to, token) in [
+            ("use b;\n", "", "b"),
+            ("use b;\n", "use b;\nuse b;\n", "b"),
+            ("mod t;\n", "", "mod"),
+            ("=> g()", "= > !g()", "!"),
+            ("\"C\"", "\"C", "\""),
+        ] {
+            assert_eq!(changed_token(cur, &ok.replace(from, to)).as_deref(), Some(token));
+        }
+    }
+
+    /// What rustfmt sorts elsewhere is neither lost nor doubled, whichever end was edited.
+    #[test]
+    fn a_line_the_formatter_moves_is_moved_whole() {
+        let base = "use b;\nuse c;\nuse d;\n\nfn  a(){}\n";
+        let formatted = "use a;\nuse b;\nuse c;\nuse d;\n\nfn a() {}\n";
+        // The new import is far from where it belongs; the lines around neither end changed.
+        for cur in [
+            "use b;\nuse c;\nuse d;\nuse a;\n\nfn  a(){}\n",
+            "use b;\nuse a;\nuse c;\nuse d;\n\nfn  a(){}\n",
+        ] {
+            let (text, applied, _) = merge(cur, formatted, &touched_lines(base, cur));
+            assert_eq!(text, "use a;\nuse b;\nuse c;\nuse d;\n\nfn  a(){}\n");
+            assert!(applied >= 1);
+        }
+        // Edited nowhere near: a badly sorted block stays as it was.
+        let cur = "use d;\nuse b;\n\nfn   x( ){}\n";
+        let sorted = "use b;\nuse d;\n\nfn x() {}\n";
+        let touched = touched_lines("use d;\nuse b;\n\n", cur);
+        assert_eq!(
+            merge(cur, sorted, &touched).0,
+            "use d;\nuse b;\n\nfn x() {}\n"
+        );
+        // Every edited subset of a sorted block keeps each line exactly once.
+        let cur = "use e;\nuse a;\nuse d;\nuse b;\nuse c;\n";
+        for bits in 0..32u32 {
+            let touched: Vec<bool> = (0..5).map(|i| bits >> i & 1 == 1).collect();
+            let text = merge(cur, "use a;\nuse b;\nuse c;\nuse d;\nuse e;\n", &touched).0;
+            let mut lines: Vec<&str> = text.lines().collect();
+            lines.sort();
+            assert_eq!(
+                lines,
+                ["use a;", "use b;", "use c;", "use d;", "use e;"],
+                "{bits:05b}"
+            );
+        }
     }
 
     #[test]
