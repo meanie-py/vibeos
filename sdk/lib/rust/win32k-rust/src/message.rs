@@ -1284,6 +1284,12 @@ unsafe fn IntCallWndProcRet(
     let mut Csw: CREATESTRUCTW = core::mem::zeroed();
     let mut lParam = lParam;
 
+    // A desktop's own window can outlive the desktop while it handles a message, and then has none
+    // (IntDesktopObjectDelete).
+    if (*Window).head.rpdesk.is_null() {
+        return;
+    }
+
     if ISITHOOKED(WH_CALLWNDPROCRET.try_into().unwrap()) == 0
         && ((*(*(*Window).head.rpdesk).pDeskInfo).fsHooks
             & HOOKID_TO_FLAG(WH_CALLWNDPROCRET.try_into().unwrap()))
@@ -2655,7 +2661,9 @@ unsafe fn co_IntSendMessageWithCallBack(
                     hWnd,
                     Msg,
                     CompletionCallbackContext,
-                    Result.try_into().unwrap(),
+                    // An LRESULT is signed and Result holds its bits: the callback receives
+                    // the window's answer unchanged.
+                    Result as LRESULT,
                 );
             }
         }

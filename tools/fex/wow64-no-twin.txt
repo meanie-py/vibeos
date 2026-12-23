@@ -8,3 +8,8 @@ wow64cpu.dll the WoW64 CPU layer: 64-bit by definition (it switches the CPU into
 wpprecorderum.dll built 64-bit only (dll/win32/CMakeLists.txt); no 32-bit WPP consumer exists
 d3d8thk.dll the i386 build is broken: every export forwards to `_gdi32.DdEntryN` (lld prefixes the undecorated forward target), so it cannot bind; roadmap Known bugs, owner upstream-sync
 win32u.dll the 64-bit wow64.dll imports it, and ntdll searches the guest's own directory (syswow64) first, so an i386 copy there gets bound instead and every WoW64 process dies with 0xC0000139; remove this line once LdrpEnterGuestLayer loads the layer from System32 only
+# system32 subfolders with no copy, as `<folder>/`. Any other subfolder is copied whole.
+drivers/ kernel drivers and their control panels: the kernel loads them, never a 32-bit process
+drivers/etc/ one copy for both: WoW64 does not redirect it, as on Windows
+config/ the registry hives, which the kernel opens
+spool/prtprocs/x64/ one spooler for both: WoW64 does not redirect spool, as on Windows

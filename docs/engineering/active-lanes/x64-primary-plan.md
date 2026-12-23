@@ -1054,9 +1054,10 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   daily: 667 s on gate `20261220-202537-uqiE7S`, graded by
   `tools/payloads/wow64winetest/ratchet-amd64.txt` (7 of 21 subtests pass). The gate builds
   user32_winetest in the i386 TEST TREE (`build --test-tree`, build-i386-tests), never in
-  build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
-  WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
-  the payload's build.sh; the 14 failing subtests.
+  build-i386, and wow64cpu stages it from there. user32 msg, sysparams and win were
+  skipped as hangs after gate `20261220-195317-kk5Kc4`; they only take longer than the sweep's
+  120 s (150, 95 and 83 s), and have a boot of their own, `wow64-wine-slow:amd64` (payload
+  `wow64winetest-slow`), daily, in a gate that does not also run this one. Owed: the failing subtests.
 - **P2's tail done (2026-12-21, branch `wow64-p2-tail`):** msxml3 and the 21 `portwinetest`
   suites joined user32 in `wow64-wine:amd64`, as i386 exes in the test tree rather than as
   `build_arch: i386` pair variants: one list, `tools/payloads/wow64winetest/suites.txt`, read
@@ -1103,9 +1104,12 @@ tree built no rostests. So, in order:
     `wow64_layer_binding` fails the build on any such name. **Owner:** research. **Next:** load the
     layer and its imports from System32 only (on hold), then remove the rule and the
     no-twin line together.
-  - **Owed:** `WOW6432Node\CLSID` for in-proc servers that a 32-bit CoCreateInstance looks up.
-    wmiutils `path` executes 0 tests under WoW64 for want of it. Unassigned; `Classes` is one
-    shared key today, so it needs a design first. The FEX ramdisk on arm64 has no twins either.
+  - **COM classes need no 32-bit copy for what we ship (2026-12-22).** payload `comclasses32` asks a
+    32-bit process for every registered class: 520 classes, 473 servers loaded, 364 class objects,
+    the same line for line on native i386 and under WoW64. wmiutils `path` ran 0 tests because
+    `syswow64\wbem` was missing, not for want of a `WOW6432Node\CLSID`. Third-party 32-bit servers
+    are the roadmap's "A 32-bit installer can break the 64-bit version of a COM class".
+    The FEX ramdisk on arm64 has no twins.
 - **P3.** Both lanes run green in the gate for a stretch alongside `smoke:i386`. I propose
   one weekend sprint of landings. Until then `smoke:i386` stays as the fallback.
 

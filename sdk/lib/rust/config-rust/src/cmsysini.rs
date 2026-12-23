@@ -787,10 +787,10 @@ pub unsafe extern "system" fn CmpQueryKeyName(
         (*ObjectNameInfo).Name.MaximumLength = (*KeyName).Length;
         (*ObjectNameInfo).Name.Length = (*KeyName).Length;
 
-        core::ptr::copy_nonoverlapping(
-            (*KeyName).Buffer,
-            (*ObjectNameInfo).Name.Buffer,
-            BytesToCopy as usize / core::mem::size_of::<u16>(),
+        ntkrnl_sys::rtl::RtlCopyMemory(
+            (*ObjectNameInfo).Name.Buffer.cast(),
+            (*KeyName).Buffer.cast(),
+            BytesToCopy as usize,
         );
 
         *((*ObjectNameInfo).Name.Buffer.offset((BytesToCopy / core::mem::size_of::<u16>() as u32) as isize)) = 0u16;

@@ -16,6 +16,64 @@ name: wow64winetest
 description: Wine's user32, msxml3 and portwinetest suites, the i386 builds, under WoW64 on amd64 (the post-i386 32-bit user-mode lane)
 arches: [amd64]
 
+# The files whose changes this lane tests: `vibeos-cli land` reminds a branch that touches one.
+# A directory ends in `/`; vibeos-test fails if a path is gone.
+covers:
+  - sdk/lib/rust/user32-rust/
+  - sdk/lib/rust/user32_vista-rust/
+  - sdk/lib/rust/win32k-rust/
+  - sdk/lib/rust/win32k-kernel-rust/
+  - sdk/lib/rust/wow64-rust/
+  - sdk/lib/rust/wow64cpu-rust/
+  - sdk/include/wine/test.h
+  - sdk/lib/rust/gdi32-rust/
+  - sdk/lib/rust/msxml3-rust/
+  - sdk/lib/rust/pdh-rust/
+  - sdk/lib/rust/wtsapi32-rust/
+  - sdk/lib/rust/imagehlp-rust/
+  - sdk/lib/rust/credui-rust/
+  - sdk/lib/rust/ntdsapi-rust/
+  - sdk/lib/rust/jsproxy-rust/
+  - sdk/lib/rust/sti-rust/
+  - sdk/lib/rust/wmiutils-rust/
+  - sdk/lib/rust/sxs-rust/
+  - sdk/lib/rust/inetmib1-rust/
+  - sdk/lib/rust/twain_32-rust/
+  - sdk/lib/rust/activeds-rust/
+  - sdk/lib/rust/xinput1_3-rust/
+  - sdk/lib/rust/msrle32-rust/
+  - sdk/lib/rust/oledlg-rust/
+  - sdk/lib/rust/propsys-rust/
+  - sdk/lib/rust/cryptnet-rust/
+  - sdk/lib/rust/oleacc-rust/
+  - sdk/lib/rust/hlink-rust/
+  - sdk/lib/rust/shcore-rust/
+  - sdk/lib/rust/mstask-rust/
+  - modules/rostests/winetests/user32/
+  - modules/rostests/winetests/msxml3/
+  - modules/rostests/winetests/pdh/
+  - modules/rostests/winetests/wtsapi32/
+  - modules/rostests/winetests/imagehlp/
+  - modules/rostests/winetests/credui/
+  - modules/rostests/winetests/ntdsapi/
+  - modules/rostests/winetests/jsproxy/
+  - modules/rostests/winetests/sti/
+  - modules/rostests/winetests/wmiutils/
+  - modules/rostests/winetests/sxs/
+  - modules/rostests/winetests/inetmib1/
+  - modules/rostests/winetests/twain_32/
+  - modules/rostests/winetests/activeds/
+  - modules/rostests/winetests/xinput1_3/
+  - modules/rostests/winetests/msrle32/
+  - modules/rostests/winetests/oledlg/
+  - modules/rostests/winetests/propsys/
+  - modules/rostests/winetests/cryptnet/
+  - modules/rostests/winetests/oleacc/
+  - modules/rostests/winetests/hlink/
+  - modules/rostests/winetests/shcore/
+  - modules/rostests/winetests/mstask/
+  - tools/payloads/wow64winetest/
+
 build_hint: "bash tools/payloads/apitest/build.sh i386 && ./vibeos-cli build --arch i386 --test-tree --winetests $(grep -v '^#' tools/payloads/wow64winetest/suites.txt | paste -sd,) && bash tools/payloads/wow64winetest/build.sh amd64"
 # build.sh is a check (it builds nothing): run it on every staging, so a stale test tree is
 # refused rather than shipped.

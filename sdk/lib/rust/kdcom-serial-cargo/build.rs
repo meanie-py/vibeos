@@ -40,16 +40,7 @@ fn main() {
         // compiler-builtins-mem.
         .rust_lib("cport-rust", &[], true)
         .rust_lib("cnt-rust-lib", cnt_feats, true)
-        // ZERO cmake .a: liblibcntpr.a DROPPED. The ONLY symbol this transport
-        // pulled from it is `cnt_va_next_ptr` — cnt-rust-lib's scanf engine's
-        // irreducible va_arg helper, which lives in cnt-rust's own
-        // `cabi/scanf_trampoline.c` (Rust can't DEFINE variadics on stable). We
-        // compile that one C shell in-cargo. WS1 cmake-off (2026-06-21): it uses
-        // only <stdarg.h>/<stddef.h> (toolchain headers, no cmake), so it's a plain
-        // self-contained c_shim now — no compile_commands.json replay. No printf
-        // wrappers needed — this transport doesn't sprintf. kdcom-serial now links
-        // free of cmake's compile_commands.json.
-        .c_shims(&["sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c"])
+        // No C and no cmake .a.
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")
         .rc("drivers/base/kdcom/kdcom.rc", rc_includes, rc_flags, rc_defines)

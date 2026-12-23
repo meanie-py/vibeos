@@ -2483,6 +2483,11 @@ impl Linker {
             }
         }
         if sources.is_empty() {
+            // Meant only when the committed recipe lists none either: arm64's libcntpr has
+            // nothing but Rust objects left. Anything else is a wrong name or a stale recipe.
+            if self.recipe_is_empty(target) {
+                return self.compile_recipe(target, ar);
+            }
             panic!("engine:{target}: compile_commands.json has no sources for cmake target {target}");
         }
         let rels: Vec<&str> = sources.iter().map(|s| s.as_str()).collect();
