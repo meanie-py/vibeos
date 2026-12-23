@@ -100,7 +100,7 @@ class GateBindings(Bindings):
                 not m.canon.is_canonical(self.repo / f"build-{arch}") for arch in a["arches"]
             ),
             "gate_stamp": lambda a: m._write_gate_stamp(
-                self.run, self.repo, a["arches"], tuple(a["gated"])
+                self.run, self.repo, a["arches"], a["built"], tuple(a["gated"])
             ),
         }
 
