@@ -242,9 +242,6 @@ def _docs_only_module(repo: Path):
     return module
 
 
-GATE_ARCHES = _gate_arches()
-
-
 def _warm_preflight(repo: Path, run: Run, args) -> None:
     """Refuse a lane whose code no build has seen, so the gate would compile it cold.
 
@@ -268,7 +265,8 @@ def _warm_preflight(repo: Path, run: Run, args) -> None:
     try:
         tree = _git(repo, "rev-parse", "HEAD^{tree}")
         master = _git(repo, "rev-parse", "origin/master^{tree}")
-        cold = warmth.missing(repo, tree, GATE_ARCHES, module.is_inert, master=master)
+        # Every arch the landing gate BUILDS (i386 included), not only those it boots.
+        cold = warmth.missing(repo, tree, BUILD_ARCHES, module.is_inert, master=master)
     except Exception as exc:
         run.add(Stage("warm", status="warn", detail=f"could not check receipts: {exc}"))
         return

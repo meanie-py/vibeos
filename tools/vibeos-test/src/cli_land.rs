@@ -291,7 +291,9 @@ fn warm_preflight(repo: &Path, args: &Value) -> R<Stage> {
     let probe = || -> R<Vec<String>> {
         let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
         let master = git(repo, &["rev-parse", "origin/master^{tree}"])?;
-        let arches: Vec<String> = vibeos_build::gate_arches()
+        // Every arch the landing gate BUILDS, not only those it boots: it builds i386 for
+        // WoW64/FEX even though i386 no longer boots (gate_run::arches).
+        let arches: Vec<String> = vibeos_build::ARCHES
             .iter()
             .map(|a| a.to_string())
             .collect();

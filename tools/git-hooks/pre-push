@@ -79,7 +79,7 @@ def fail(msg):
     sys.stderr.write(
         "\npre-push: BLOCKED — master requires a green full gate\n"
         f"  {msg}\n"
-        "  fix:   ./vibeos-cli gate        (all 3 arches green mints the stamp)\n"
+        "  fix:   ./vibeos-cli gate        (builds all arches, boots tools/gate-arches.txt; green mints the stamp)\n"
         "  docs:  docs-only pushes pass automatically\n"
         "  skip:  VIBEOS_SKIP_GATE_CHECK=1 git push …  (emergency only — report it)\n\n"
     )

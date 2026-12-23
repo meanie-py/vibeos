@@ -26,11 +26,12 @@ fn warn(detail: &str, text: &str) -> Value {
     json!({"stage":{"name":"stamp","status":"warn","detail":detail},"log":text})
 }
 pub fn write(repo: &Path, a: &Value) -> Result<Value> {
+    // `arches` booted green; `built` was compiled and linted. A push needs both: the gate arches
+    // booted, and every build arch built, because i386 boots nowhere but feeds SysWOW64.
     let arches = a["arches"].as_array().ok_or("missing gate stamp arches")?;
-    if !vibeos_build::gate_arches()
-        .iter()
-        .all(|arch| arches.iter().any(|v| v == arch))
-    {
+    let built = a["built"].as_array().ok_or("missing gate stamp built")?;
+    let covers = |have: &[Value], want: &[&str]| want.iter().all(|w| have.iter().any(|v| v == w));
+    if !covers(arches, &vibeos_build::gate_arches()) || !covers(built, &vibeos_build::ARCHES) {
         return Ok(json!({"log":"gate green but partial arch set — no push stamp minted"}));
     }
     if !git(repo, &["status", "--porcelain", "--untracked-files=no"])?.is_empty() {
@@ -63,7 +64,9 @@ pub fn write(repo: &Path, a: &Value) -> Result<Value> {
     prune(&dir, 86400)?;
     let mut arches = arches.clone();
     arches.sort_by_key(|v| v.to_string());
-    let stamp = json!({"tree":tree,"head":head,"time":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),"arches":arches,"worktree":repo});
+    let mut built = built.clone();
+    built.sort_by_key(|v| v.to_string());
+    let stamp = json!({"tree":tree,"head":head,"time":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),"arches":arches,"built":built,"worktree":repo});
     let mut temp = tempfile::NamedTempFile::new_in(&dir)?;
     serde_json::to_writer_pretty(&mut temp, &stamp)?;
     temp.flush()?;
@@ -110,5 +113,50 @@ pub fn dispatch(repo: &Path, r: &Value) -> Result<Value> {
             )
         })),
         op => Err(Error::new(format!("unknown stamp operation {op}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// i386 is built, never booted (cut step 4): a push stamp needs its build and must not say
+    /// that it booted. A stamp covers one tree, so one minted for another tree proves nothing.
+    #[test]
+    fn a_stamp_needs_every_build_and_names_only_what_booted() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let sh = |args: &[&str]| {
+            let mut c = Command::new("git");
+            c.args(["-c", "user.name=t", "-c", "user.email=t@t"]);
+            c.args(["-c", "core.hooksPath=/dev/null"]);
+            assert!(c.args(args).current_dir(repo).status().unwrap().success());
+        };
+        sh(&["init", "-q"]);
+        fs::write(repo.join("a.rs"), "").unwrap();
+        sh(&["add", "a.rs"]);
+        sh(&["commit", "-q", "-m", "c"]);
+        let gated = tree_state(repo).unwrap();
+        let mint = |booted: &[&str], built: &[&str]| {
+            write(
+                repo,
+                &json!({"arches": booted, "built": built, "gated": gated}),
+            )
+            .unwrap()
+        };
+        let tree = gated[0].as_str().unwrap();
+        let file = repo.join(format!(".git/vibeos-gate-stamps/{tree}.json"));
+
+        mint(&["amd64", "arm64"], &["amd64", "arm64"]);
+        assert!(!file.exists(), "i386 was not built");
+        mint(&["i386", "amd64"], &["i386", "amd64", "arm64"]);
+        assert!(!file.exists(), "arm64 did not boot");
+
+        let r = mint(&["amd64", "arm64"], &["i386", "amd64", "arm64"]);
+        assert_eq!(r["stage"]["status"], "ok", "{r}");
+        let s: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(s["arches"], json!(["amd64", "arm64"]));
+        assert_eq!(s["built"], json!(["amd64", "arm64", "i386"]));
+        assert_eq!(s["tree"], tree);
     }
 }
