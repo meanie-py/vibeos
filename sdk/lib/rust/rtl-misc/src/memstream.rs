@@ -536,7 +536,7 @@ pub unsafe extern "system" fn RtlCopyMappedMemory(
     const STATUS_IN_PAGE_ERROR: NTSTATUS = 0xC0000006u32 as NTSTATUS;
     let copied = ntkrnl_sys::seh::try_except(
         &mut (),
-        |_| core::ptr::copy_nonoverlapping(Source as *const u8, Destination as *mut u8, Size as usize),
+        |_| ntkrnl_sys::rtl::RtlCopyMemory(Destination.cast(), Source.cast(), Size as usize),
         |_, pointers| {
             if ntkrnl_sys::seh::exception_code(pointers) == STATUS_IN_PAGE_ERROR {
                 ntkrnl_sys::seh::EXCEPTION_EXECUTE_HANDLER

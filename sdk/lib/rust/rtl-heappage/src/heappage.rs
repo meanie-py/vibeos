@@ -1219,8 +1219,10 @@ pub unsafe extern "system" fn RtlpDphReportCorruptedBlock(
         // The block is corrupt by definition; its header may not be readable.
         let BlockInfo = (Block as PDPH_BLOCK_INFORMATION).offset(-1);
         let safe = core::ptr::addr_of_mut!(SafeInfo);
-        if ntkrnl_sys::seh::try_except_all(|| core::ptr::copy_nonoverlapping(BlockInfo, safe, 1))
-            .is_err()
+        if ntkrnl_sys::seh::try_except_all(|| {
+            ntkrnl_sys::rtl::RtlCopyMemory(safe.cast(), BlockInfo.cast(), core::mem::size_of::<DPH_BLOCK_INFORMATION>())
+        })
+        .is_err()
         {
             SafeInfo = core::mem::zeroed();
         }

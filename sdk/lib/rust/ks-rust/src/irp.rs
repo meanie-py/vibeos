@@ -1010,7 +1010,7 @@ pub unsafe extern "system" fn KsAllocateExtraData(
         let mut Out = Buffer as *mut u8;
         let mut Index = 0;
         while Index < Count {
-            core::ptr::copy(Header.add(Index as usize) as *const u8, Out, core::mem::size_of::<KSSTREAM_HEADER>());
+            ntkrnl_sys::rtl::RtlCopyMemory(Out.cast(), Header.add(Index as usize).cast(), core::mem::size_of::<KSSTREAM_HEADER>());
             Out = Out.add(core::mem::size_of::<KSSTREAM_HEADER>() + ExtraSize as usize);
             Index += 1;
         }
