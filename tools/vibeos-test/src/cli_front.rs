@@ -744,11 +744,21 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             baseline_note += &format!("    [{rule}] {row}\n");
         }
     }
+    let runs = std::env::var("VIBEOS_ARTIFACT_ROOT").unwrap_or_else(|_| "/tmp/vibeos-cli".into());
+    let lane_note = crate::land_lanes::note(
+        repo,
+        Path::new(&runs),
+        &paths.lines().collect::<Vec<_>>(),
+        &|args| {
+            let out = git(repo, args)?;
+            if out.ok { Ok(out.stdout) } else { Err(Error::new(format!("git {} failed", args.join(" ")))) }
+        },
+    )?;
     println!(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n\
          (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
          the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
-         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{baseline_note}",
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{lane_note}{baseline_note}",
         branch.stdout
     );
     Ok(2)

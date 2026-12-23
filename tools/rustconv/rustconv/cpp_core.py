@@ -18,6 +18,7 @@ it belongs on the other side of the door.
 from __future__ import annotations
 
 import ast
+import functools
 import os
 import re
 from collections import defaultdict
@@ -41,7 +42,7 @@ def _headers_under(root: Path) -> list[Path]:
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from .callgraph import FunctionDep
 
@@ -485,6 +486,48 @@ def _cpp_literal_spans(text: str) -> list[tuple[int, int]]:
     return spans
 
 
+#: A header set as it stood when stamped: what an index over those headers is cached on.
+#: The set is stamped on every lookup, so a header that is added, removed or rewritten
+#: gets a fresh index.
+HeaderStamps = tuple[tuple[Path, int, int, int, int], ...]
+
+
+def _stamp_headers(headers: Iterable[Path]) -> HeaderStamps:
+    out = []
+    for path in headers:
+        st = path.stat()
+        out.append((path, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+    return tuple(out)
+
+
+_NUMERIC_CANDIDATE = re.compile(
+    r"^\s*#\s*define\s+[A-Za-z_]\w*\s+(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*\b"
+    r"|^\s*[A-Za-z_]\w*\s*=\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*\s*,"
+)
+_NUMERIC_DEFINITION = re.compile(
+    r"^\s*(?:#\s*define\s+)?(?P<name>[A-Za-z_]\w*)\s*(?:=\s*|\s+)"
+    r"(?P<value>0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*\b"
+)
+
+
+@functools.lru_cache(maxsize=4)
+def _numeric_index(headers: HeaderStamps) -> dict[str, frozenset[str]]:
+    """Every literal numeric definition in ``headers``: name -> its distinct spellings."""
+    values: dict[str, set[str]] = defaultdict(set)
+    for header, *_stamp in headers:
+        # In Python, not an `rg` shell-out: rg exits 2 when ANY file under a root is unreadable,
+        # and that path returned {} -- every constant silently unresolved. latin-1 decodes every
+        # byte, so a stray cp1252 byte cannot make a header "binary" and drop it either.
+        # Line by line, as rg matched: `^\s*` must not run across blank lines.
+        for line in header.read_bytes().decode("latin-1").splitlines():
+            if not _NUMERIC_CANDIDATE.search(line):
+                continue
+            match = _NUMERIC_DEFINITION.match(line)
+            if match is not None:
+                values[match.group("name")].add(match.group("value"))
+    return {name: frozenset(found) for name, found in values.items()}
+
+
 def _sdk_numeric_definitions(source_path: Path, used_words: set[str]) -> dict[str, str]:
     """Resolve simple referenced SDK numeric facts in one indexed header pass.
 
@@ -497,41 +540,24 @@ def _sdk_numeric_definitions(source_path: Path, used_words: set[str]) -> dict[st
     )
     if repo_root is None:
         return {}
-    pattern = (
-        r"^\s*#\s*define\s+[A-Za-z_]\w*\s+(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*\b"
-        r"|^\s*[A-Za-z_]\w*\s*=\s*(?:0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*\s*,"
-    )
     search_roots = [repo_root / "sdk/include"] + [
         repo_root / f"build-{arch}" / "sdk" / "include" / "psdk"
         for arch in ("i386", "amd64", "arm64")
     ]
-    # In Python, not an `rg` shell-out: rg exits 2 when ANY file under a root is unreadable,
-    # and that path returned {} -- every constant silently unresolved. latin-1 decodes every
-    # byte, so a stray cp1252 byte cannot make a header "binary" and drop it either.
-    candidate = re.compile(pattern)
-    values: dict[str, set[str]] = defaultdict(set)
-    definition = re.compile(
-        r"^\s*(?:#\s*define\s+)?(?P<name>[A-Za-z_]\w*)\s*(?:=\s*|\s+)"
-        r"(?P<value>0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*\b"
+    index = _numeric_index(
+        _stamp_headers(
+            header
+            for root in search_roots
+            if root.is_dir()
+            for header in sorted(_headers_under(root))
+            if header.is_file()
+        )
     )
-    for root in search_roots:
-        if not root.is_dir():
-            continue
-        for header in sorted(_headers_under(root)):
-            if not header.is_file():
-                continue
-            # Line by line, as rg matched: `^\s*` must not run across blank lines.
-            for line in header.read_bytes().decode("latin-1").splitlines():
-                if not candidate.search(line):
-                    continue
-                match = definition.match(line)
-                if (
-                    match is not None
-                    and match.group("name") in used_words
-                    and match.group("name") not in {"false", "true"}
-                ):
-                    values[match.group("name")].add(match.group("value"))
-    return {name: next(iter(found)) for name, found in values.items() if len(found) == 1}
+    return {
+        name: next(iter(found))
+        for name, found in index.items()
+        if len(found) == 1 and name in used_words and name not in {"false", "true"}
+    }
 
 
 _masked_cpp = mask_code

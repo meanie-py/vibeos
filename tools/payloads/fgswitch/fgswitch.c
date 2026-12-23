@@ -22,11 +22,20 @@
  *
  * "deleted":   the window becomes foreground while a third desktop has the input, so its queue is
  *              recorded there. That desktop's last handle here is then closed, and the window is
- *              activated. win32k must not follow the record to freed memory. For now this checks
- *              the activation only: win32k leaks a handle to every desktop it shows, so the
- *              desktop is not deleted (roadmap, "A desktop that has been shown is never deleted").
+ *              activated. win32k must not follow the record to freed memory. Only a boot with the
+ *              tripwire SPECIALPOOL=Desk is sure to catch that; without it this checks the activation.
+ *
+ * "churn":     a desktop is created, shown, used, left and closed, over and over. No one else may
+ *              have a handle to it at the end: win32k leaked one each time it showed a desktop, so
+ *              none was ever deleted.
+ * "senders":   threads that are not on a desktop keep sending messages to its desktop window while it
+ *              is shown, left and closed. One that waits for an answer has a reference on the window,
+ *              which then outlives the desktop. Like "deleted", this needs SPECIALPOOL=Desk.
+ * "orphan":    a process dies while its own desktop has the input. The desktop must live until the
+ *              input is taken back.
  */
 #include <windows.h>
+#include <winternl.h>
 
 ULONG __cdecl DbgPrint(PCSTR Format, ...);
 
@@ -37,6 +46,7 @@ ULONG __cdecl DbgPrint(PCSTR Format, ...);
 struct window {
     HDESK desktop; /* NULL: the process's own */
     HWND hwnd;
+    HWND root; /* the desktop window */
     HANDLE ready, thread;
 };
 
@@ -63,8 +73,11 @@ static DWORD WINAPI window_thread(void *arg)
     MSG msg;
 
     if (!w->desktop || SetThreadDesktop(w->desktop))
+    {
         w->hwnd = CreateWindowA("fgswitch", "fgswitch", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50,
                                 200, 100, NULL, NULL, GetModuleHandleA(NULL), NULL);
+        w->root = GetDesktopWindow();
+    }
     SetEvent(w->ready);
     while (w->hwnd && GetMessageA(&msg, NULL, 0, 0) > 0)
         DispatchMessageA(&msg);
@@ -219,15 +232,181 @@ static int deleted(void)
     return ok;
 }
 
-int main(void)
+#define ROUNDS 12 /* few: win32k does not free a deleted desktop's heap yet */
+
+/* Handles open on the desktop, in every process. */
+static ULONG handles(HDESK desktop)
+{
+    PUBLIC_OBJECT_BASIC_INFORMATION info = { 0 };
+
+    if (NtQueryObject(desktop, ObjectBasicInformation, &info, sizeof info, NULL) < 0)
+        return 0;
+    return info.HandleCount;
+}
+
+/* A desktop can be opened by name until win32k deletes it. */
+static int deleted_by_kernel(const char *name)
+{
+    HDESK desktop = OpenDesktopA(name, 0, FALSE, GENERIC_ALL);
+
+    if (desktop)
+        CloseDesktop(desktop);
+    return !desktop;
+}
+
+/* How many windows and other user objects the process that owns the desktop windows has. The count
+ * goes down only when one is really freed, also after its handle has stopped working. */
+static DWORD desktop_owner_objects(void)
+{
+    DWORD pid = 0, count = 0;
+    HANDLE process;
+
+    GetWindowThreadProcessId(GetDesktopWindow(), &pid);
+    process = OpenProcess(PROCESS_QUERY_INFORMATION, FALSE, pid);
+    if (process)
+    {
+        count = GetGuiResources(process, GR_USEROBJECTS);
+        CloseHandle(process);
+    }
+    return count;
+}
+
+static int churn(void)
+{
+    int round, ok = 1;
+    DWORD before = desktop_owner_objects(), after;
+
+    for (round = 0; round < ROUNDS && ok; round++)
+    {
+        HDESK desktop = CreateDesktopA("fgswitch_churn", NULL, NULL, 0, GENERIC_ALL, NULL);
+        struct window w;
+        ULONG open;
+
+        ok = STEP(desktop != NULL) && STEP(open_window(&w, desktop));
+        if (!ok)
+            break;
+        ok &= STEP(SwitchDesktop(desktop));
+        ok &= STEP(activate(&w) == 1);
+        ok &= STEP(SwitchDesktop(home));
+        close_window(&w);
+        open = handles(desktop);
+        ok &= STEP(open == 1);
+        ok &= STEP(CloseDesktop(desktop));
+        ok &= STEP(deleted_by_kernel("fgswitch_churn"));
+    }
+    /* Each desktop has two windows of its own. Something else in that process may add a few. */
+    after = desktop_owner_objects();
+    DbgPrint("[FGSWITCH] churn: desktop owner's objects %lu, then %lu\n", before, after);
+    ok &= STEP(before != 0 && after < before + ROUNDS / 2);
+    DbgPrint("[FGSWITCH] churn: %d of %d desktops shown and closed (%s)\n", round, ROUNDS,
+             ok ? "PASS" : "FAIL");
+    return ok;
+}
+
+#define SENDERS 4       /* so that one is always waiting while the desktop thread answers another */
+#define SENDER_ROUNDS 4 /* few, as ROUNDS */
+
+static volatile LONG sent;
+
+/* Sends until the window is gone. */
+static DWORD WINAPI sender_thread(void *root)
+{
+    DWORD_PTR result;
+
+    while (IsWindow(root))
+    {
+        SendMessageTimeoutA(root, WM_NULL, 0, 0, SMTO_NORMAL, TIMEOUT_MS, &result);
+        InterlockedIncrement(&sent);
+    }
+    return 0;
+}
+
+static int senders(void)
+{
+    int round, i, ok = 1;
+
+    for (round = 0; round < SENDER_ROUNDS && ok; round++)
+    {
+        HDESK desktop = CreateDesktopA("fgswitch_senders", NULL, NULL, 0, GENERIC_ALL, NULL);
+        HANDLE threads[SENDERS];
+        struct window w;
+
+        ok = STEP(desktop != NULL) && STEP(open_window(&w, desktop)) && STEP(w.root != NULL);
+        if (!ok)
+            break;
+        sent = 0;
+        for (i = 0; i < SENDERS; i++)
+            threads[i] = CreateThread(NULL, 0, sender_thread, w.root, 0, NULL);
+        ok &= STEP(SwitchDesktop(desktop));
+        Sleep(100);
+        ok &= STEP(SwitchDesktop(home));
+        close_window(&w);
+        ok &= STEP(sent > 0);
+        ok &= STEP(CloseDesktop(desktop));
+        ok &= STEP(WaitForMultipleObjects(SENDERS, threads, TRUE, TIMEOUT_MS) == WAIT_OBJECT_0);
+        for (i = 0; i < SENDERS; i++)
+            CloseHandle(threads[i]);
+        ok &= STEP(deleted_by_kernel("fgswitch_senders"));
+        DbgPrint("[FGSWITCH] senders: round %d, %ld sent\n", round, sent);
+    }
+    DbgPrint("[FGSWITCH] senders: %d of %d desktops closed under fire (%s)\n", round, SENDER_ROUNDS,
+             ok ? "PASS" : "FAIL");
+    return ok;
+}
+
+/* The child's half of "orphan": show a desktop of its own and die there. */
+static int show_and_die(void)
+{
+    HDESK desktop = CreateDesktopA("fgswitch_orphan", NULL, NULL, 0, GENERIC_ALL, NULL);
+    struct window w;
+
+    if (STEP(desktop != NULL) && STEP(open_window(&w, desktop)) && STEP(SwitchDesktop(desktop)) &&
+        STEP(activate(&w) == 1))
+        TerminateProcess(GetCurrentProcess(), 42);
+    return 1;
+}
+
+static int orphan(void)
+{
+    char path[MAX_PATH], command[MAX_PATH + 16];
+    STARTUPINFOA startup = { sizeof startup };
+    PROCESS_INFORMATION child;
+    struct window w;
+    DWORD code = 0;
+    int setup, back, ok;
+
+    setup = STEP(open_window(&w, NULL));
+    GetModuleFileNameA(NULL, path, sizeof path);
+    wsprintfA(command, "\"%s\" die", path);
+    if (STEP(CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &child)))
+    {
+        WaitForSingleObject(child.hProcess, 3 * TIMEOUT_MS);
+        GetExitCodeProcess(child.hProcess, &code);
+        CloseHandle(child.hThread);
+        CloseHandle(child.hProcess);
+    }
+    setup &= STEP(code == 42);
+    Sleep(500); /* the dead process's handles are closed after its exit is signalled */
+    DbgPrint("[FGSWITCH] orphan: setup=%d, switching back\n", setup);
+    setup &= STEP(SwitchDesktop(home));
+    back = activate(&w);
+    ok = setup && back == 1 && STEP(deleted_by_kernel("fgswitch_orphan"));
+    DbgPrint("[FGSWITCH] orphan: back home=%d (%s)\n", back, ok ? "PASS" : "FAIL");
+    close_window(&w);
+    return ok;
+}
+
+int main(int argc, char **argv)
 {
     WNDCLASSA wc = { 0 };
-    int first_case, second_case, third_case, fourth_case;
+    int first_case, second_case, third_case, fourth_case, churn_case, senders_case, orphan_case, ok;
 
     wc.lpfnWndProc = proc;
     wc.hInstance = GetModuleHandleA(NULL);
     wc.lpszClassName = "fgswitch";
     RegisterClassA(&wc);
+    if (argc > 1)
+        return show_and_die();
 
     DbgPrint("[FGSWITCH] start: foreground=%p\n", GetForegroundWindow());
     home = OpenInputDesktop(0, FALSE, GENERIC_ALL);
@@ -247,7 +426,11 @@ int main(void)
 #endif
     third_case = hidden();
     fourth_case = deleted();
-    DbgPrint("[FGSWITCH] done VERDICT=%s\n", first_case && second_case && third_case && fourth_case
-                                                    ? "PASS" : "FAIL");
-    return !(first_case && second_case && third_case && fourth_case);
+    churn_case = churn();
+    senders_case = senders();
+    orphan_case = orphan();
+    ok = first_case && second_case && third_case && fourth_case && churn_case && senders_case &&
+         orphan_case;
+    DbgPrint("[FGSWITCH] done VERDICT=%s\n", ok ? "PASS" : "FAIL");
+    return !ok;
 }

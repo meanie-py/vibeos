@@ -1104,9 +1104,12 @@ tree built no rostests. So, in order:
     `wow64_layer_binding` fails the build on any such name. **Owner:** research. **Next:** load the
     layer and its imports from System32 only (on hold), then remove the rule and the
     no-twin line together.
-  - **Owed:** `WOW6432Node\CLSID` for in-proc servers that a 32-bit CoCreateInstance looks up.
-    wmiutils `path` executes 0 tests under WoW64 for want of it. Unassigned; `Classes` is one
-    shared key today, so it needs a design first. The FEX ramdisk on arm64 has no twins either.
+  - **COM classes need no 32-bit copy for what we ship (2026-12-22).** payload `comclasses32` asks a
+    32-bit process for every registered class: 520 classes, 473 servers loaded, 364 class objects,
+    the same line for line on native i386 and under WoW64. wmiutils `path` ran 0 tests because
+    `syswow64\wbem` was missing, not for want of a `WOW6432Node\CLSID`. Third-party 32-bit servers
+    are the roadmap's "A 32-bit installer can break the 64-bit version of a COM class".
+    The FEX ramdisk on arm64 has no twins.
 - **P3.** Both lanes run green in the gate for a stretch alongside `smoke:i386`. I propose
   one weekend sprint of landings. Until then `smoke:i386` stays as the fallback.
 

@@ -19,23 +19,27 @@
 # `lines` rows: the failing subtests, in `Test failed` lines (not Wine's summary, which counts a
 # child process's failures twice). More than the row fails the payload; fewer is reported: lower
 # the row. `N-M` is a count that varies: over N is only noted. Measured on da42ea90aa9 in
-# 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest; dce's 18 is
-# from earlier runs.
+# 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest.
 # `ran` rows: the least number of tests a subtest must execute; fewer fails the payload, because a
 # skipped check leaves no line. The same in 20261222-111523-yXbWqA, 20261222-112232-Ka6aWV and
 # 20261222-124409-QAK7IF, but for mstask (runs in full since 2026-12-22, one run) and input
 # (5625 to 5628, so held at 5600).
+#
+# 2026-12-22, 20261222-132446-7WIExL: raw input and the mouse history work for 32-bit programs
+# (user32 input), and SysWOW64 has the type libraries and wbem files native i386 has (msxml3,
+# wmiutils path). input and path now run as many tests as natively: 5775 and 271. input's count
+# still varies by a few (5774 to 5778 in 20261222-132446-7WIExL, 141341-tgfrql and
+# 181222-EkQ0Pf, with 599 failures in each of the last two), so its row is held at 5750.
 empty msxml3_winetest.exe xmlview
 empty user32_winetest.exe generated
-empty wmiutils_winetest.exe path
 lines cryptnet_winetest.exe cryptnet 11
 lines hlink_winetest.exe hlink 42
 lines imagehlp_winetest.exe image 41
 lines imagehlp_winetest.exe integrity 24
-lines msxml3_winetest.exe domdoc 219
+lines msxml3_winetest.exe domdoc 205
 lines msxml3_winetest.exe httpreq 6
-lines msxml3_winetest.exe saxreader 27
-lines msxml3_winetest.exe schema 8
+lines msxml3_winetest.exe saxreader 25
+lines msxml3_winetest.exe schema 7
 lines msxml3_winetest.exe xmldoc 11
 lines oleacc_winetest.exe main 19
 lines propsys_winetest.exe propsys 22
@@ -44,16 +48,37 @@ lines sti_winetest.exe sti 1
 lines sxs_winetest.exe cache 3
 lines user32_winetest.exe class 3
 lines user32_winetest.exe cursoricon 120
-lines user32_winetest.exe dce 11-18
+# dce: 11 lines in most runs. A window's own DC, or a DC its class shares, sometimes loses its
+# window, and then all the checks on it fail: 7 for an own DC (152 to 159, 216 to 219, 724; 8 of
+# 56 runs on 2026-12-21 and 22), 9 for a class DC (the rest, and 702 then passes; 5 of 56). Both
+# at once: 20261222-194925-1FXcal. One run had two lines more (477, 494), hence 11-13.
+lines user32_winetest.exe dce 11-13
+may user32_winetest.exe dce dce.c:152 1
+may user32_winetest.exe dce dce.c:154 1
+may user32_winetest.exe dce dce.c:159 1
+may user32_winetest.exe dce dce.c:216 1
+may user32_winetest.exe dce dce.c:218 1
+may user32_winetest.exe dce dce.c:219 1
+may user32_winetest.exe dce dce.c:724 1
+may user32_winetest.exe dce dce.c:172 1
+may user32_winetest.exe dce dce.c:174 1
+may user32_winetest.exe dce dce.c:179 1
+may user32_winetest.exe dce dce.c:188 1
+may user32_winetest.exe dce dce.c:222 1
+may user32_winetest.exe dce dce.c:224 1
+may user32_winetest.exe dce dce.c:225 1
+may user32_winetest.exe dce dce.c:689 1
+may user32_winetest.exe dce dce.c:710 1
 lines user32_winetest.exe dde 21
 lines user32_winetest.exe dialog 97
-lines user32_winetest.exe input 260
+lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
 lines user32_winetest.exe menu 16
 lines user32_winetest.exe monitor 130
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36
 lines user32_winetest.exe winstation 4
+lines wmiutils_winetest.exe path 6
 ran activeds_winetest.exe activeds 48
 ran credui_winetest.exe credui 5
 ran cryptnet_winetest.exe cryptnet 141
@@ -93,7 +118,7 @@ ran user32_winetest.exe dce 209
 ran user32_winetest.exe dde 956
 ran user32_winetest.exe dialog 1063
 ran user32_winetest.exe edit 263171
-ran user32_winetest.exe input 5600
+ran user32_winetest.exe input 5750
 ran user32_winetest.exe listbox 1497
 ran user32_winetest.exe menu 13670
 ran user32_winetest.exe monitor 812
@@ -104,6 +129,7 @@ ran user32_winetest.exe text 892
 ran user32_winetest.exe uitools 42
 ran user32_winetest.exe winstation 335
 ran user32_winetest.exe wsprintf 58
+ran wmiutils_winetest.exe path 271
 ran wtsapi32_winetest.exe wtsapi 17
 ran xinput1_3_winetest.exe xinput 138
 result activeds_winetest.exe activeds
