@@ -21,16 +21,55 @@ const NO_MEMORY: NTSTATUS = 0xC000_0017u32 as NTSTATUS;
 const BUFFER_TOO_SMALL: NTSTATUS = 0xC000_0023u32 as NTSTATUS;
 
 extern "system" {
-    fn NtUpdateWnfStateData(Name: *const u64, Data: PVOID, Length: ULONG, Type: *const GUID, Scope: PVOID, Stamp: ULONG, Check: ULONG) -> NTSTATUS;
-    fn NtQueryWnfStateData(Name: *const u64, Type: *const GUID, Scope: PVOID, Stamp: *mut ULONG, Data: PVOID, Size: *mut ULONG) -> NTSTATUS;
-    fn NtSubscribeWnfStateChange(Name: *const u64, Stamp: ULONG, Mask: ULONG, Id: *mut u64) -> NTSTATUS;
+    fn NtUpdateWnfStateData(
+        Name: *const u64,
+        Data: PVOID,
+        Length: ULONG,
+        Type: *const GUID,
+        Scope: PVOID,
+        Stamp: ULONG,
+        Check: ULONG,
+    ) -> NTSTATUS;
+    fn NtQueryWnfStateData(
+        Name: *const u64,
+        Type: *const GUID,
+        Scope: PVOID,
+        Stamp: *mut ULONG,
+        Data: PVOID,
+        Size: *mut ULONG,
+    ) -> NTSTATUS;
+    fn NtSubscribeWnfStateChange(
+        Name: *const u64,
+        Stamp: ULONG,
+        Mask: ULONG,
+        Id: *mut u64,
+    ) -> NTSTATUS;
     fn NtUnsubscribeWnfStateChange(Name: *const u64) -> NTSTATUS;
     fn NtSetWnfProcessNotificationEvent(Event: HANDLE) -> NTSTATUS;
-    fn NtGetCompleteWnfStateSubscription(Name: *const u64, Id: *const u64, Mask: ULONG, Status: ULONG, Next: *mut Delivery, Size: ULONG) -> NTSTATUS;
-    fn RtlRegisterWait(Wait: *mut HANDLE, Object: HANDLE, Callback: unsafe extern "system" fn(PVOID, BOOLEAN), Context: PVOID, Milliseconds: ULONG, Flags: ULONG) -> NTSTATUS;
+    fn NtGetCompleteWnfStateSubscription(
+        Name: *const u64,
+        Id: *const u64,
+        Mask: ULONG,
+        Status: ULONG,
+        Next: *mut Delivery,
+        Size: ULONG,
+    ) -> NTSTATUS;
+    fn RtlRegisterWait(
+        Wait: *mut HANDLE,
+        Object: HANDLE,
+        Callback: unsafe extern "system" fn(PVOID, BOOLEAN),
+        Context: PVOID,
+        Milliseconds: ULONG,
+        Flags: ULONG,
+    ) -> NTSTATUS;
     fn RtlAcquireSRWLockExclusive(Lock: *mut usize);
     fn RtlReleaseSRWLockExclusive(Lock: *mut usize);
-    fn RtlWaitOnAddress(Address: *const u32, Compare: *const u32, Size: usize, Timeout: PVOID) -> NTSTATUS;
+    fn RtlWaitOnAddress(
+        Address: *const u32,
+        Compare: *const u32,
+        Size: usize,
+        Timeout: PVOID,
+    ) -> NTSTATUS;
     fn RtlWakeAddressAll(Address: *const u32);
 }
 
@@ -72,8 +111,13 @@ struct State {
 }
 
 static mut LOCK: usize = 0;
-static mut STATE: State =
-    State { first: null_mut(), round: 0, listening: false, collecting: false, again: false };
+static mut STATE: State = State {
+    first: null_mut(),
+    round: 0,
+    listening: false,
+    collecting: false,
+    again: false,
+};
 /// Counts finished callbacks, for a thread waiting on one.
 static mut FINISHED: u32 = 0;
 
@@ -145,7 +189,13 @@ impl State {
             return SUCCESS;
         }
         let mut event: HANDLE = null_mut();
-        let mut status = NtCreateEvent(&mut event, EVENT_ALL_ACCESS, null_mut(), SYNCHRONIZATION_EVENT as _, 0);
+        let mut status = NtCreateEvent(
+            &mut event,
+            EVENT_ALL_ACCESS,
+            null_mut(),
+            SYNCHRONIZATION_EVENT as _,
+            0,
+        );
         if status < 0 {
             return status;
         }
@@ -154,7 +204,14 @@ impl State {
             // Set once per process, so not tried again if the wait below cannot be made: the
             // subscription fails now, and later ones would too.
             let mut wait: HANDLE = null_mut();
-            status = RtlRegisterWait(&mut wait, event, collect, null_mut(), INFINITE, WT_EXECUTELONGFUNCTION);
+            status = RtlRegisterWait(
+                &mut wait,
+                event,
+                collect,
+                null_mut(),
+                INFINITE,
+                WT_EXECUTELONGFUNCTION,
+            );
         }
         if status < 0 {
             NtClose(event);
@@ -183,11 +240,25 @@ unsafe extern "system" fn collect(_: PVOID, _: BOOLEAN) {
         if delivery.is_null() {
             continue;
         }
-        let mut status = NtGetCompleteWnfStateSubscription(null_mut(), null_mut(), 0, 0, delivery, size_of::<Delivery>() as _);
+        let mut status = NtGetCompleteWnfStateSubscription(
+            null_mut(),
+            null_mut(),
+            0,
+            0,
+            delivery,
+            size_of::<Delivery>() as _,
+        );
         while status == SUCCESS {
             deliver(&*delivery);
             let (name, id, mask) = ((*delivery).name, (*delivery).id, (*delivery).mask);
-            status = NtGetCompleteWnfStateSubscription(&name, &id, mask, 0, delivery, size_of::<Delivery>() as _);
+            status = NtGetCompleteWnfStateSubscription(
+                &name,
+                &id,
+                mask,
+                0,
+                delivery,
+                size_of::<Delivery>() as _,
+            );
         }
     }
     if !delivery.is_null() {
@@ -202,14 +273,21 @@ unsafe fn deliver(d: &Delivery) {
     });
     let me = thread_id();
     let type_id = &raw const d.type_id;
-    let typed = core::slice::from_raw_parts(type_id.cast::<u8>(), size_of::<GUID>()).iter().any(|b| *b != 0);
+    let typed = core::slice::from_raw_parts(type_id.cast::<u8>(), size_of::<GUID>())
+        .iter()
+        .any(|b| *b != 0);
     let type_id = if typed { type_id } else { core::ptr::null() };
-    let data = if d.size == 0 { null_mut() } else { (&raw const d.data).cast_mut().cast() };
+    let data = if d.size == 0 {
+        null_mut()
+    } else {
+        (&raw const d.data).cast_mut().cast()
+    };
     // The list may change during a callback, so each search starts over; `round` marks the seen.
     while let Some(s) = locked(|state| {
         let s = state.each().find(|s| {
             let s = &**s;
-            let due = d.mask & EVENT_NAME_DELETED != 0 || d.mask & EVENT_DATA != 0 && d.stamp > s.stamp;
+            let due =
+                d.mask & EVENT_NAME_DELETED != 0 || d.mask & EVENT_DATA != 0 && d.stamp > s.stamp;
             s.name == d.name && s.round != round && !s.dead && due
         })?;
         (*s).round = round;
@@ -219,7 +297,14 @@ unsafe fn deliver(d: &Delivery) {
         }
         Some(s)
     }) {
-        ((*s).callback)(d.name, d.stamp, type_id, (*s).context, data, d.size as ULONG);
+        ((*s).callback)(
+            d.name,
+            d.stamp,
+            type_id,
+            (*s).context,
+            data,
+            d.size as ULONG,
+        );
         locked(|state| {
             (*s).running = 0;
             if (*s).dead {
@@ -250,7 +335,14 @@ pub unsafe extern "system" fn RtlSubscribeWnfStateChangeNotification(
     if !TypeId.is_null() {
         // The kernel's subscription has no type to check, but a query does.
         let (mut stamp, mut size) = (0, 0);
-        let status = NtQueryWnfStateData(&StateName, TypeId, null_mut(), &mut stamp, null_mut(), &mut size);
+        let status = NtQueryWnfStateData(
+            &StateName,
+            TypeId,
+            null_mut(),
+            &mut stamp,
+            null_mut(),
+            &mut size,
+        );
         if status < 0 && status != BUFFER_TOO_SMALL {
             return status;
         }
@@ -274,7 +366,12 @@ pub unsafe extern "system" fn RtlSubscribeWnfStateChangeNotification(
     let status = locked(|s| {
         let mut status = s.listen();
         if status >= 0 {
-            status = NtSubscribeWnfStateChange(&StateName, ChangeStamp, (EVENT_DATA | EVENT_NAME_DELETED) as _, null_mut());
+            status = NtSubscribeWnfStateChange(
+                &StateName,
+                ChangeStamp,
+                (EVENT_DATA | EVENT_NAME_DELETED) as _,
+                null_mut(),
+            );
         }
         if status >= 0 {
             s.append(new);
@@ -320,13 +417,17 @@ unsafe fn unsubscribe(subscription: *mut Subscription, wait: bool) -> NTSTATUS {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RtlUnsubscribeWnfStateChangeNotification(Subscription: *mut Subscription) -> NTSTATUS {
+pub unsafe extern "system" fn RtlUnsubscribeWnfStateChangeNotification(
+    Subscription: *mut Subscription,
+) -> NTSTATUS {
     unsubscribe(Subscription, false)
 }
 
 /// As above, and its callback is not running any more when this returns.
 #[no_mangle]
-pub unsafe extern "system" fn RtlUnsubscribeWnfNotificationWaitForCompletion(Subscription: *mut Subscription) -> NTSTATUS {
+pub unsafe extern "system" fn RtlUnsubscribeWnfNotificationWaitForCompletion(
+    Subscription: *mut Subscription,
+) -> NTSTATUS {
     unsubscribe(Subscription, true)
 }
 
@@ -351,7 +452,15 @@ pub unsafe extern "system" fn RtlTestAndPublishWnfStateData(
     ExplicitScope: PVOID,
     MatchingChangeStamp: ULONG,
 ) -> NTSTATUS {
-    NtUpdateWnfStateData(&StateName, Buffer, Length, TypeId, ExplicitScope, MatchingChangeStamp, 1)
+    NtUpdateWnfStateData(
+        &StateName,
+        Buffer,
+        Length,
+        TypeId,
+        ExplicitScope,
+        MatchingChangeStamp,
+        1,
+    )
 }
 
 /// Pass the current data to `Callback`, on this thread, and return what that returns.
@@ -373,7 +482,14 @@ pub unsafe extern "system" fn RtlQueryWnfStateDataWithExplicitScope(
     }
     let mut size = MAX_DATA as ULONG;
     let mut stamp = 0;
-    let mut status = NtQueryWnfStateData(&StateName, TypeId, ExplicitScope, &mut stamp, data.cast(), &mut size);
+    let mut status = NtQueryWnfStateData(
+        &StateName,
+        TypeId,
+        ExplicitScope,
+        &mut stamp,
+        data.cast(),
+        &mut size,
+    );
     if status >= 0 {
         *ChangeStamp = stamp;
         let bytes = if size == 0 { null_mut() } else { data.cast() };
@@ -391,5 +507,12 @@ pub unsafe extern "system" fn RtlQueryWnfStateData(
     CallbackContext: PVOID,
     TypeId: *const GUID,
 ) -> NTSTATUS {
-    RtlQueryWnfStateDataWithExplicitScope(ChangeStamp, StateName, Callback, CallbackContext, TypeId, null_mut())
+    RtlQueryWnfStateDataWithExplicitScope(
+        ChangeStamp,
+        StateName,
+        Callback,
+        CallbackContext,
+        TypeId,
+        null_mut(),
+    )
 }

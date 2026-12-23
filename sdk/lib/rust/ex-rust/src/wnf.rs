@@ -24,9 +24,11 @@ use ntkrnl_sys::ddk::{
     SeAssignSecurity, SeCaptureSecurityDescriptor, SeCaptureSubjectContext, SeDeassignSecurity,
     SeQueryInformationToken, SeReleaseSecurityDescriptor, SeReleaseSubjectContext,
     SeSinglePrivilegeCheck, _POOL_TYPE_PagedPool, GUID, HANDLE, KPROCESSOR_MODE, PKEVENT, PVOID,
-    _GENERIC_MAPPING, _KGUARDED_MUTEX, _LUID, _SECURITY_SUBJECT_CONTEXT,
+    _GENERIC_MAPPING, _LUID, _SECURITY_SUBJECT_CONTEXT,
 };
-use ntkrnl_sys::ke::{KeAcquireGuardedMutex, KeInitializeGuardedMutex, KeReleaseGuardedMutex};
+use ntkrnl_sys::ke::{
+    KeAcquireGuardedMutex, KeInitializeGuardedMutex, KeReleaseGuardedMutex, KGUARDED_MUTEX,
+};
 use ntkrnl_sys::ob::ObDereferenceObject;
 use ntkrnl_sys::probe::{
     probe_read_user, probe_user_buffer_write, safe_copy_from_user, safe_copy_to_user, write_user,
@@ -318,7 +320,7 @@ fn signal(listeners: &mut List<Listener>, process: usize) {
     }
 }
 
-static mut LOCK: _KGUARDED_MUTEX = unsafe { zeroed() };
+static mut LOCK: KGUARDED_MUTEX = unsafe { zeroed() };
 static mut STATE: State = State {
     names: List::new(),
     subscriptions: List::new(),
