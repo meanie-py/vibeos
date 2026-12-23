@@ -2313,11 +2313,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   both and nobody saw it. i386's `rtl_unittest` failed to link (a stub missing for the Rust
   dispatcher), and arm64's `kernel32_apitest` failed to compile (the SSE test). Both are fixed.
   On arm64, `ninja -k 0` over the corpus then found 11 more failures in four suites that had
-  never built there. The two still failing are left out on arm64 in
+  never built there. The two still failing are left out on arm64 (ntdll in part) in
   `modules/rostests/apitests/CMakeLists.txt` (each is owed):
   - ~~msvcrt, ucrtbase~~: build and run on arm64 since 64ac7e4f3bf (CRT lane); results in the
     "arm64 CRT" entry.
-  - **ntdll:** `NtContinue` (`CONTEXT_SEGMENTS`), `NtCreateThread` (`CONTEXT_ALL`), `RtlFls`
+  - **ntdll:** `RtlLocale` and `Win10Exports` build and run there since 2026-12-23
+    (`testlist_arm64.c`, payload `ntdllexports`); the rest is owed. Known not to build:
+    `NtContinue` (`CONTEXT_SEGMENTS`), `NtCreateThread` (`CONTEXT_ALL`), `RtlFls`
     (`FlsBadCallback` is defined under an x86 guard but used outside it), `RtlInitializeContext`
     (its non-x86 branch calls `_WARN`, a `debug.h` pragma macro the test never includes),
     `UserModeException` (`__cpuid`).

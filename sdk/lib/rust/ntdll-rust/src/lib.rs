@@ -48,6 +48,10 @@ pub mod etw;
 // trace session exists). Lands in ntdll.dll proper.
 pub mod etw_user;
 
+// winsqm — WinSqm*, which Windows 11 keeps as empty functions. ntdll.dll proper only.
+#[cfg(not(feature = "vista"))]
+pub mod winsqm;
+
 // dbg/ — main ntdll.dll debug-UI native wrappers (dbg/dbgui.c). Always
 // compiled — lands in ntdll.dll proper.
 pub mod dbg;
