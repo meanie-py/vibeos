@@ -424,10 +424,11 @@ fn input_key(list: &[String], roots: &Roots, scope: &Scope, memo: &mut HashMap<P
 
 pub struct Cache {
     pub dir: PathBuf,
+    /// The longest wait for a build whose inputs are not known.
+    pub blind_wait: Duration,
 }
 
-/// The longest wait for a build whose inputs are not known.
-const BLIND_WAIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 120 });
+pub const BLIND_WAIT: Duration = Duration::from_secs(120);
 /// A wait longer than this is told to the build's output.
 const SAY_WAIT: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 5000 });
 
@@ -442,7 +443,7 @@ impl Drop for Building {
         let _ = fs::remove_file(&self.path);
     }
 }
-/// The end of a miss's queueing: the lock, or None after `BLIND_WAIT`, and any wait.
+/// The end of a miss's queueing: the lock, or None after `Cache::blind_wait`, and any wait.
 struct Turn {
     lock: Option<Building>,
     waited: Option<Duration>,
@@ -481,14 +482,14 @@ impl Cache {
             let waited = began.elapsed();
             let other = || fs::read_to_string(&path).ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
                 .unwrap_or_else(|| "another lane".into());
-            if key.is_none() && waited >= BLIND_WAIT {
+            if key.is_none() && waited >= self.blind_wait {
                 return Ok(Turn { lock: None, waited: Some(waited) });
             }
             if !said && waited >= SAY_WAIT {
                 said = true;
                 say(&match key {
                     Some(_) => format!("waits for {}, which builds it from the same inputs", other()),
-                    None => format!("waits up to {} s for {}: no record says what that builds it from", BLIND_WAIT.as_secs(), other()),
+                    None => format!("waits up to {} s for {}: no record says what that builds it from", self.blind_wait.as_secs(), other()),
                 });
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -1314,7 +1315,7 @@ pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
     let Some(store) = store else {
         return run_chain(&spec);
     };
-    let cache = Cache { dir: store.join(DIR) };
+    let cache = Cache { dir: store.join(DIR), blind_wait: BLIND_WAIT };
     let started = std::time::Instant::now();
     let o = serve(&spec, &cache, &roots, &env)?;
     // One line per cell, always: a lane sees what missed and why without opting in.
@@ -1376,7 +1377,7 @@ mod tests {
     fn fixture() -> Fixture {
         let t = tempfile::tempdir().unwrap();
         let (root, spec, runs) = lane(t.path(), "wt", "launcher v1");
-        let cache = Cache { dir: t.path().join("store").join(DIR) };
+        let cache = Cache { dir: t.path().join("store").join(DIR), blind_wait: BLIND_WAIT };
         Fixture { root, cache, spec, runs, _t: t }
     }
 
@@ -2141,9 +2142,9 @@ mod tests {
         lanes[1..].to_vec()
     }
     fn until(what: &str, done: impl Fn() -> bool) {
-        let t = Instant::now();
+        let mut budget = test_budget::fixed(Duration::from_secs(30));
         while !done() {
-            assert!(t.elapsed() < Duration::from_secs(30), "{what}");
+            budget.check(|| what.to_owned());
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -2151,7 +2152,10 @@ mod tests {
     /// Lane a builds and is held; lane b then asks. Returns b's outcome, whether a was still
     /// building when b ended, and what b said meanwhile.
     fn ask_while_another_builds(known: bool, bodies: [&str; 2], let_go: bool) -> (Outcome, Outcome, bool, String) {
-        let f = fixture();
+        let mut f = fixture();
+        if !let_go {
+            f.cache.blind_wait = Duration::from_secs(1);
+        }
         let lanes = held_lanes(&f, known, bodies);
         let (a, b) = (&lanes[0], &lanes[1]);
         let hold = a.0.join("hold");
@@ -2197,10 +2201,10 @@ mod tests {
     fn an_unknown_build_is_waited_for_only_so_long() {
         // It ends in time: its result is used.
         let (b, _, _, said) = ask_while_another_builds(false, ["same", "same"], true);
-        assert!(b.hit && said.contains("waits up to 2 s for") && said.contains("no record says"), "{} | {said}", b.note);
+        assert!(b.hit && said.contains("waits up to 120 s for") && said.contains("no record says"), "{} | {said}", b.note);
         // It does not: build beside it.
         let (b, _, still, _) = ask_while_another_builds(false, ["same", "same"], false);
-        assert!(still && !b.hit && b.note.contains("built after a wait of 2 s"), "{}", b.note);
+        assert!(still && !b.hit && b.note.contains("built after a wait of 1 s"), "{}", b.note);
     }
 
     #[test]

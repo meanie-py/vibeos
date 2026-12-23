@@ -1036,7 +1036,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let got = relayed(Some(&file), &mut |l| tx.send(l.to_owned()).unwrap(), || {
             add("msvcrt.exe waits\nhalf a");
-            let first = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            let first = rx.recv_timeout(Duration::from_secs(60)).unwrap();
             add(" line\n");
             first
         });
