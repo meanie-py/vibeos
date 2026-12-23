@@ -339,7 +339,7 @@ pub unsafe extern "system" fn KiSystemCallHandler(TrapFrame: PKTRAP_FRAME) -> PV
     if Service.is_null() {
         // KiSystemCall64 does `call rax` on what this returns, so a NULL entry is a
         // kernel-mode jump to 0. It happened when the NT table's Limit was a hand-kept
-        // 0x1000 over a 303-entry MainSSDT: umkm_apitest's "invalid syscall 0x0FFF" read
+        // 0x1000 over a 305-entry MainSSDT: umkm_apitest's "invalid syscall 0x0FFF" read
         // past the table, BUGCHECK 0x1E at PC 0 from user mode (2026-12-04; fixed in
         // ke_defs.rs NUMBER_OF_SYSCALLS). A NULL slot inside a correct Limit is a table
         // bug: name the table and fail the call rather than jump.

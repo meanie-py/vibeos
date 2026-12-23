@@ -1435,6 +1435,35 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
     directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
     has a journal and a debug check that pass on native i386 and under WoW64.
+- **UTC default: the interactive time zone page not exercised (OPEN, filed 2026-12-22 by
+  upstream-sync).** The default zone is UTC since `1022c49b704`. Unattended amd64 installs were
+  read back from their disks on UEFI (`20261222-122447-tBPCMP`) and BIOS (the integrator's
+  `20261222-160639-8ZNPgy`): `TimeZoneKeyName` "UTC", `Bias` 0. Nobody has clicked through the time
+  zone page of the setup wizard, whose fallback zone changed in the same commit (syssetup
+  `wizard.rs`). **Owner:** upstream-sync. **Plan:** this entry. **Next:** an install without
+  `unattend.inf` as far as that page. **Done when:** the page opens on UTC.
+- **No test for a 32-bit exe's default stack sizes (OPEN, filed 2026-12-22 by upstream-sync).**
+  kernel32's BaseCreateStack and ntdll's thread pool now read them at the image's own width under
+  WoW64, as does MmCreatePeb for the load config's affinity mask. All three landed in batch 510
+  built and booted, not exercised. **Owner:** upstream-sync. **Plan:** this entry. **Next:** a
+  32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
+  checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
+  WoW64 on amd64.
+- **Character types and case differ from Windows 11 (OPEN, filed 2026-12-22 by upstream-sync,
+  found by CRT).** Table comparisons on the host against CRT's dump of real Windows 11
+  (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
+  generate from it; script `~/vibeos-rust-staging/handoff/ctcmp.py`):
+  - ntdll's `towupper` is a hand-written code page 1252 model (cnt-rust `mbcp::upcase`): 914
+    characters differ. It should use the system case table.
+  - That table, `l_intl.nls`, itself differs in 341 uppercase and 328 lowercase mappings; Wine's
+    current one in 202 and 202. The kernel compares names with it, so check file systems and the
+    registry before replacing it.
+  - GetStringTypeW, and through it msvcrt's `isw*` from U+0100 up: 155 characters typed
+    differently. **Deliberate, keep:** 1,841 more that Windows leaves undefined and we type,
+    because our table covers more of Unicode.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** after the NLS port lands, switch
+  `towupper`, then go through the 155. **Done when:** `towupper` uses the system table and each of
+  the 155 is fixed or listed as deliberate in CRT's crtvalue table.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
