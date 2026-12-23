@@ -1426,6 +1426,15 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **amd64: `httpd`'s `tcp_hammer` loses 30-53% of its requests (OPEN, found 2026-12-23, smp-bringup).**
+  16 host threads send 20 requests each to the guest's threaded winsock server; 95 to 171 of the 320
+  fail, nearly all with a connection reset, in 8 of 8 boots of master `daa7e8e9429` (batch 513) on
+  the windows-host backend, TCG, one vCPU (`20261223-072627-jEiUXB-smoke-amd64` has two of them).
+  It passed 320 of 320 when the listen backlog landed (`cb7e8054c7f`, July). No gate runs this
+  payload, so when it broke is unknown, and so is whether the guest or the host's port forwarding
+  sends the resets. Not tried on i386 or arm64. **Owner:** none. **Plan:** this entry.
+  **Next:** capture the guest's packets during one hammer to see who sends the resets, then bisect
+  from July if it is the guest. **Done when:** 320 of 320 pass and a gate or scheduled run covers it.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
