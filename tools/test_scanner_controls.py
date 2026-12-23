@@ -4372,6 +4372,13 @@ UNCOVERED: dict[str, str] = {
         "be flagged, also right after a guarded function; a try_finally/locked/with_* body, an "
         "[unguarded-lock] reason, an extern declaration and commented-out C must not."
     ),
+    "scan_inf_reg_names": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/scan_inf_reg_names.rs: a Cyrillic key and one through a "
+        "localized string must be flagged; value names, data and comments must not, and no HK "
+        "lines at all is NO_REFERENCE rather than a silent pass."
+    ),
     "scan_inf_unbuilt_dlls": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

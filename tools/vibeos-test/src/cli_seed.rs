@@ -383,6 +383,38 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
     stage
 }
 
+/// Present while a seed of `arch` is being copied in, so left behind by one that was stopped.
+fn partial(repo: &Path, arch: &str) -> PathBuf {
+    repo.join(format!(".cache/vibeos-build/seed-partial-{arch}"))
+}
+
+/// Remove what a stopped `--seed` left: half a build, which the next seed refused to replace and
+/// a plain build would have taken for its own. All of this arch's trees are the seed's, since
+/// it starts only where there are none. Returns how many went.
+fn discard_partial(repo: &Path, arch: &str) -> Result<usize> {
+    let mark = partial(repo, arch);
+    if !mark.is_file() {
+        return Ok(0);
+    }
+    let left = trees(repo, arch)?;
+    for tree in &left {
+        let path = repo.join(tree);
+        at(&path, fs::remove_dir_all(&path))?;
+    }
+    at(&mark, fs::remove_file(&mark))?;
+    Ok(left.len())
+}
+
+/// `discard_partial` for any build, seeded or not. One still copying holds the worktree's lock
+/// and is waited for; its mark is gone by then.
+pub fn discard_interrupted(repo: &Path, arch: &str) -> Result<usize> {
+    if !partial(repo, arch).is_file() {
+        return Ok(0);
+    }
+    let _tree = worktree_lock(repo, false)?;
+    discard_partial(repo, arch)
+}
+
 /// Start this worktree's `arch` build from the published one. The caller holds the build
 /// dir's lock. Every refusal comes before anything is written. Headers-only output, of any
 /// arch, is discarded first: `check` makes it in a worktree that has built nothing, and it
@@ -390,6 +422,7 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
 /// rebuild everything. `check` makes it again.
 pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
     let _tree = worktree_lock(repo, false)?;
+    discard_partial(repo, arch)?;
     let light: Vec<&str> = ARCHES.into_iter().filter(|a| headers_only(repo, a)).collect();
     if let Some(have) = trees(repo, arch)?.first().filter(|_| !light.contains(&arch)) {
         return Err(format!("{} already exists; --seed only starts a build that is not there", have.display()));
@@ -424,6 +457,8 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
     }
     let alone = !others(repo)?;
     let trees = published;
+    let mark = partial(repo, arch);
+    at(&mark, fs::write(&mark, commit))?;
     let made = (|| {
         clone_trees(&seed, repo, &trees)?;
         // That build's receipt: nothing has been built here yet.
@@ -452,10 +487,10 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
         Ok(json!({"fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
     if made.is_err() {
-        // All of it ours: `trees` found none of these before the clone.
-        for tree in &trees {
-            let _ = fs::remove_dir_all(repo.join(tree));
-        }
+        // If this fails too, the mark stays, and the next build tries again.
+        let _ = discard_partial(repo, arch);
+    } else {
+        at(&mark, fs::remove_file(&mark))?;
     }
     made
 }
@@ -842,6 +877,40 @@ mod tests {
         assert!(b.join("build-i386/a.o").exists() && !b.join("build-i386/sdk/x.h").exists());
         assert!(!b.join("build-amd64").exists() && !b.join("sdk/lib/rust/target/cell-link-v1-amd64-0").exists());
         assert_eq!(mtime(&b.join("src/a.c")), OLD, "dated as if nothing else was here");
+    }
+
+    #[test]
+    fn what_a_stopped_seed_left_is_removed_and_the_next_one_works() {
+        let (_tmp, a, b, seeds) = lanes();
+        publish(&a, "i386", &seeds, &seeds.join("store")).unwrap();
+        let half = |b: &Path| {
+            write(b, ".cache/vibeos-build/seed-partial-i386", "");
+            write(b, "build-i386/half", "half");
+            write(b, "sdk/lib/rust/target/cell-link-v1-i386-9/out", "half");
+            write(b, "sdk/lib/rust/target/cell-link-v1-amd64-0/out", "amd64");
+        };
+        half(&b);
+        assert_eq!(
+            discard_interrupted(&b, "amd64").unwrap(),
+            0,
+            "another arch's"
+        );
+        assert_eq!(discard_interrupted(&b, "i386").unwrap(), 2);
+        assert!(!b.join("build-i386").exists() && !partial(&b, "i386").exists());
+        assert!(b
+            .join("sdk/lib/rust/target/cell-link-v1-amd64-0/out")
+            .exists());
+        half(&b);
+        provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
+        assert!(b.join("build-i386/a.o").exists() && !b.join("build-i386/half").exists());
+        assert!(!b.join("sdk/lib/rust/target/cell-link-v1-i386-9").exists());
+        assert!(
+            !partial(&b, "i386").exists(),
+            "a finished seed leaves no mark"
+        );
+        // A build with no mark is somebody's work.
+        assert_eq!(discard_interrupted(&b, "i386").unwrap(), 0);
+        assert!(b.join("build-i386/a.o").exists());
     }
 
     #[test]
