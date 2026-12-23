@@ -44,6 +44,25 @@ static NTSTATUS Create(WNF *Name, ULONG Life, ULONG Scope, ULONG Max, const GUID
     return Status;
 }
 
+/* SYSTEM has these two; an administrator does not */
+static BOOL HasPrivilege(PCWSTR Privilege)
+{
+    PRIVILEGE_SET Set = { 1, PRIVILEGE_SET_ALL_NECESSARY };
+    HANDLE Token;
+    BOOL Held = FALSE;
+
+    OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &Token);
+    if (LookupPrivilegeValueW(NULL, Privilege, &Set.Privilege[0].Luid))
+    {
+        HANDLE Client;
+        DuplicateToken(Token, SecurityIdentification, &Client);
+        PrivilegeCheck(Client, &Set, &Held);
+        CloseHandle(Client);
+    }
+    CloseHandle(Token);
+    return Held;
+}
+
 #define EVERYONE "D:(A;;GA;;;WD)"
 
 static WNF New(ULONG Max)
@@ -80,9 +99,25 @@ static void TestCreate(void)
 
     for (i = 0; i < 2; i++)
         ok_hex(Create(&Name, Bad[i], SCOPE_MACHINE, 16, NULL, EVERYONE), STATUS_INVALID_PARAMETER);
-    /* Names that outlive their process take a privilege administrators do not have */
-    ok_hex(Create(&Name, 1, SCOPE_MACHINE, 16, NULL, EVERYONE), STATUS_PRIVILEGE_NOT_HELD);
-    ok_hex(Create(&Name, 2, SCOPE_MACHINE, 16, NULL, EVERYONE), STATUS_PRIVILEGE_NOT_HELD);
+    /* Names that outlive their process take a privilege */
+    for (i = 1; i < 3; i++)
+    {
+        NTSTATUS Status = Create(&Name, i, SCOPE_MACHINE, 16, NULL, EVERYONE);
+        if (!HasPrivilege(L"SeCreatePermanentPrivilege"))
+        {
+            ok_hex(Status, STATUS_PRIVILEGE_NOT_HELD);
+            continue;
+        }
+        /* We have none that survive a restart, and say so */
+        todo_ros_if(i == 1) ok_hex(Status, STATUS_SUCCESS);
+        if (NT_SUCCESS(Status))
+        {
+            ok(((Name ^ WNF_KEY) & 0x7FF) == (1 | i << 4 | SCOPE_MACHINE << 6), "name %I64x\n", Name);
+            ok_hex(Publish(Name, "x"), STATUS_SUCCESS);
+            CheckData(Name, STATUS_SUCCESS, 1, "x");
+            ok_hex(pNtDeleteWnfStateName(&Name), STATUS_SUCCESS);
+        }
+    }
     for (i = 0; i < 7; i++)
     {
         BOOL Valid = i <= SCOPE_MACHINE && i != SCOPE_PROCESS;
@@ -181,6 +216,12 @@ static void TestType(void)
     ok_hex(pNtDeleteWnfStateName(&Name), STATUS_SUCCESS);
 }
 
+static NTSTATUS QueryScope(WNF Name, const void *Scope)
+{
+    ULONG Stamp, Size = 0;
+    return pNtQueryWnfStateData(&Name, NULL, Scope, &Stamp, NULL, &Size);
+}
+
 static void TestAccess(void)
 {
     static const struct { const char *Sddl; NTSTATUS Update, Query, Delete; } Cases[] =
@@ -193,7 +234,10 @@ static void TestAccess(void)
         { "D:(A;;GX;;;WD)", STATUS_ACCESS_DENIED, STATUS_ACCESS_DENIED, STATUS_SUCCESS },
     };
     DWORD Session = 0, NoSession = 7777, Zero = 0;
-    ULONG i, Value, Stamp, Size = 0;
+    BOOL Privileged = HasPrivilege(L"SeTcbPrivilege");
+    BYTE Sid[SECURITY_MAX_SID_SIZE];
+    ULONG i, Value;
+    DWORD Size;
     WNF Name;
 
     for (i = 0; i < _countof(Cases); i++)
@@ -209,22 +253,27 @@ static void TestAccess(void)
         winetest_pop_context();
     }
 
-    /* Naming the session or user takes a privilege, even for one's own */
+    /* Naming the session or user takes a privilege, even for one's own. This one is of the token,
+     * so SYSTEM gets further than an administrator. */
     ProcessIdToSessionId(GetCurrentProcessId(), &Session);
     ok_hex(Create(&Name, TEMPORARY, SCOPE_SESSION, 16, NULL, EVERYONE), STATUS_SUCCESS);
     ok_hex(Publish(Name, "s"), STATUS_SUCCESS);
     CheckData(Name, STATUS_SUCCESS, 1, "s");
-    ok_hex(pNtQueryWnfStateData(&Name, NULL, &Session, &Stamp, NULL, &Size), STATUS_PRIVILEGE_NOT_HELD);
-    ok_hex(pNtQueryWnfStateData(&Name, NULL, &NoSession, &Stamp, NULL, &Size), STATUS_INVALID_PARAMETER);
-    ok_hex(pNtQueryWnfStateData(&Name, NULL, (void *)8, &Stamp, NULL, &Size), STATUS_ACCESS_VIOLATION);
+    ok_hex(QueryScope(Name, &Session), Privileged ? STATUS_BUFFER_TOO_SMALL : STATUS_PRIVILEGE_NOT_HELD);
+    ok_hex(QueryScope(Name, &NoSession), STATUS_INVALID_PARAMETER);
+    ok_hex(QueryScope(Name, (void *)8), STATUS_ACCESS_VIOLATION);
     pNtDeleteWnfStateName(&Name);
     ok_hex(Create(&Name, TEMPORARY, SCOPE_USER, 16, NULL, EVERYONE), STATUS_SUCCESS);
     ok_hex(Publish(Name, "u"), STATUS_SUCCESS);
     CheckData(Name, STATUS_SUCCESS, 1, "u");
-    ok_hex(pNtQueryWnfStateData(&Name, NULL, &Zero, &Stamp, NULL, &Size), STATUS_INVALID_SID);
+    ok_hex(QueryScope(Name, &Zero), STATUS_INVALID_SID);
+    /* Nobody's data: there is a user LocalService, but they published nothing */
+    Size = sizeof(Sid);
+    CreateWellKnownSid(WinLocalServiceSid, NULL, Sid, &Size);
+    ok_hex(QueryScope(Name, Sid), Privileged ? STATUS_OBJECT_NAME_NOT_FOUND : STATUS_PRIVILEGE_NOT_HELD);
     pNtDeleteWnfStateName(&Name);
     Name = New(16);
-    ok_hex(pNtQueryWnfStateData(&Name, NULL, &Zero, &Stamp, NULL, &Size), STATUS_INVALID_PARAMETER);
+    ok_hex(QueryScope(Name, &Zero), STATUS_INVALID_PARAMETER);
     pNtDeleteWnfStateName(&Name);
 }
 

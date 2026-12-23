@@ -785,6 +785,7 @@ pub unsafe extern "system" fn NtQueryWnfStateData(
         probe_user_buffer_write(ChangeStamp.cast(), 4, 1, mode)?;
         // At most MAX_DATA bytes are ever written.
         probe_user_buffer_write(Buffer, room.min(MAX_DATA), 1, mode)?;
+        let named = !ExplicitScope.is_null();
         let mut subject = Subject::current();
         let scope = explicit_scope(scope, ExplicitScope as *const u8, &subject, mode)?;
         let mut copy = self::Buffer::new(MAX_DATA)?;
@@ -797,6 +798,8 @@ pub unsafe extern "system" fn NtQueryWnfStateData(
                     copy.bytes()[..i.len].copy_from_slice(&i.data.bytes()[..i.len]);
                     (i.visible(), i.len)
                 }
+                // Nobody published there. That is an error only for a caller who named the place.
+                None if named => return Err(STATUS_OBJECT_NAME_NOT_FOUND),
                 None => (0, 0),
             })
         })?;
