@@ -61,7 +61,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qemu import hive_rights
+from tests.qemu import hive_rights, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -118,6 +118,11 @@ os.environ.setdefault("VIBEOS_QEMU_NO_SCRATCH", "1")
 # end of stage 1; the quit line means setup gave up and is about to reboot anyway.
 _SETUP_DONE = "[USETUP] installation succeeded"
 _SETUP_QUIT = "[USETUP] setup quit"
+_SETUP_PAGE = "[USETUP] page "
+# The pages an unattended setup stays on long enough to be seen, whatever the host's speed.
+_PAGES_SEEN = {"file-copy", "registry"}
+# Pages that by keyboard are not reached with a blank disk, or pass too fast.
+_PAGES_NOT_ASKED = {"upgrade-repair", "check", "flush"}
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
 # winlogon's HandleLogon, once the shell runs in the user's token, and explorer once the desktop
@@ -144,6 +149,9 @@ _PERSIST_FAIL = "[SYSFBPROBE] done VERDICT=FAIL"
 # automatic desktop, so that stage is off.
 _PASSWORD = os.environ.get("VIBEOS_INSTALL_PASSWORD", "0") == "1"
 _TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
+# VIBEOS_INSTALL_KEYBOARD=1: text setup asks its questions, and the test answers them by reading the
+# screen and pressing keys. The second (GUI) half still takes its answers from the file.
+_KEYBOARD = os.environ.get("VIBEOS_INSTALL_KEYBOARD", "0") == "1"
 _PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD
 _INSTALLED_BOOTS = 3 if _PERSIST else 2
 
@@ -259,8 +267,9 @@ def _decoy_args(work: Path) -> list[str]:
     ]
 
 
-def _remaster(arch: str, work: Path, setting: str) -> None:
-    """A copy of the CD (_DECOY_CD) whose unattend.inf also has `setting`."""
+def _remaster(arch: str, work: Path, setting: str, ask: bool = False) -> None:
+    """A copy of the CD (_DECOY_CD) whose unattend.inf also has `setting`, or with `ask` one that
+    text setup doesn't follow; the original is left in `work` then."""
     unattend = work / "unattend.inf"
     subprocess.run(
         [
@@ -280,6 +289,10 @@ def _remaster(arch: str, work: Path, setting: str) -> None:
     text = unattend.read_text("latin-1")
     marker = "[Unattend]"
     assert marker in text, f"{_iso(arch)}: unattend.inf has no {marker} section"
+    if ask:
+        (work / "answers.inf").write_text(text, "latin-1")
+        text, changed = re.subn(r"(?mi)^(UnattendSetupEnabled\s*=\s*)yes", r"\1no", text)
+        assert changed == 1, f"{_iso(arch)}: unattend.inf has {changed} UnattendSetupEnabled lines"
     unattend.write_text(text.replace(marker, f"{marker}\r\n{setting}", 1), "latin-1")
     subprocess.run(
         [
@@ -633,6 +646,9 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     if _PASSWORD:
         assert _DECOY == "none" and not _CD, "VIBEOS_INSTALL_PASSWORD remasters the plain CD"
         _remaster(arch, work, f"AdminPassword = {_TEST_PASSWORD}\r\nAutoLogon = yes")
+    if _KEYBOARD:
+        assert _DECOY == "none" and not _CD and not _PASSWORD, "VIBEOS_INSTALL_KEYBOARD is alone"
+        _remaster(arch, work, "; answered by keyboard", ask=True)
     return disk
 
 
@@ -832,9 +848,10 @@ def _wait_marker(vm: QemuVM) -> str:
     deadline = time.monotonic() + config.boot_timeout
     need = getattr(config, "boots_required", 0)  # the CD stage runs usetup, not [SMSS]
     seen = ""  # markers already consumed from boots before the one that counts
+    watch = getattr(config, "watch", None)
     while True:
         try:
-            out = seen + vm.serial.read_until(config.boot_marker, timeout=20)
+            out = seen + vm.serial.read_until(config.boot_marker, timeout=2 if watch else 20)
             # The marker may be a verdict prefix ("... VERDICT="): read the rest of its line,
             # so the caller sees PASS or FAIL, and so a verdict of failure ends the stage on
             # whichever boot printed it -- a persist probe that fails before its reboot leaves
@@ -849,6 +866,10 @@ def _wait_marker(vm: QemuVM) -> str:
         except TimeoutError:
             window = seen + vm.serial.partial_output
             vm._boot_output = window
+            if watch and _SETUP_PAGE in window:
+                page = watch.look(vm)
+                if operator := getattr(config, "operator", None):
+                    operator.act(vm, page)
             fatal = _fatal(window)
             if fatal is not None:
                 # Let the bugcheck banner and flight recorder finish printing.
@@ -1152,7 +1173,12 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     # VIBEOS_INSTALL_STAGE1_DISK: the disk already holds text setup's result (see the fixture).
     if not (root / "stage1-resumed").is_file():
         # --- stage 1: text-mode setup from the CD ------------------------------------------
-        vm, serial, failure = _boot(_stage(arch, install_disk, installed=False), root / "setup")
+        stage = _stage(arch, install_disk, installed=False)
+        watch = setupscreen.Watch(root / "pages")
+        stage.watch = watch  # type: ignore[attr-defined]
+        if _KEYBOARD:
+            stage.operator = setupscreen.Operator(_press)  # type: ignore[attr-defined]
+        vm, serial, failure = _boot(stage, root / "setup")
         installed = failure is None
         try:
             # usetup flushes and calls NtShutdownSystem(ShutdownReboot) next.
@@ -1178,10 +1204,26 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             f"stage 1 (text setup) failed: {failure}\nfatal={_fatal(serial)} pages={pages}\n"
             f"{serial[-6000:]}"
         )
+        print(f"[install] setup pages seen: {', '.join(watch.pages) or 'none'}")
+        # Without this an unattended install passes while nobody could install by hand: both
+        # loaders' graphics modes hid text setup for months.
+        expected = set(setupscreen.PAGES) - _PAGES_NOT_ASKED if _KEYBOARD else _PAGES_SEEN
+        if missing := expected - set(watch.pages):
+            problems.append(
+                f"stage 1: setup's {' and '.join(sorted(missing))} page never showed on the screen "
+                f"in {watch.looks} screenshots; the last one read:\n" + "\n".join(watch.rows)
+            )
+        elif watch.most_blank > 3:
+            problems.append(f"stage 1: {watch.most_blank} screenshots in a row showed no text")
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
         _check_decoy(root, "stage 1 (text setup)")
         _check_intx(serial, "stage 1 (text setup)")
         _check_vbr(arch, install_disk)
+        if _KEYBOARD:
+            _mcopy_into(
+                install_disk,
+                [(str(root / "answers.inf"), "::/ReactOS/system32/$winnt$.inf")],
+            )
 
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:

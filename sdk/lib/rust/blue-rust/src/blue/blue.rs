@@ -8,13 +8,21 @@ pub static RUSTCONV_WSTR_3C4AFF199191: [u16; 19] = [
     0x0075, 0x0065, 0x0053, 0x0063, 0x0072, 0x0065, 0x0065, 0x006E, 0x0000,
 ];
 
+use crate::blue::display;
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{InbvCheckDisplayOwnership, InbvNotifyDisplayOwnershipLost, IoCreateDevice, IoCreateSymbolicLink, IoDeleteDevice, KeDelayExecutionThread, KeSetPriorityThread, LARGE_INTEGER, MmMapIoSpace, MmUnmapIoSpace, _OBJECT_ATTRIBUTES, PDEVICE_OBJECT, PDRIVER_OBJECT, PHYSICAL_ADDRESS, PIO_STACK_LOCATION, PIRP, PUNICODE_STRING, PsCreateSystemThread, UINT32};
-use textscreen_rust::{Cursor, Part, Screen};
 use core::ffi::c_void;
+use ntkrnl_sys::ddk::{
+    InbvCheckDisplayOwnership, InbvNotifyDisplayOwnershipLost, IoCreateDevice,
+    IoCreateSymbolicLink, IoDeleteDevice, KeDelayExecutionThread, KeInitializeMutex,
+    KeReleaseMutex, KeSetPriorityThread, KeWaitForSingleObject, MmMapIoSpace, MmUnmapIoSpace,
+    PsCreateSystemThread, LARGE_INTEGER, PDEVICE_OBJECT, PDRIVER_OBJECT, PHYSICAL_ADDRESS,
+    PIO_STACK_LOCATION, PIRP, PUNICODE_STRING, UINT32, _OBJECT_ATTRIBUTES,
+};
+use textscreen_rust::{Cursor, Part, Screen};
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
+#[cfg(not(target_arch = "aarch64"))]
 static mut VidpMode3Regs: VGA_REGISTERS = _VGA_REGISTERS {
     CRT: [
         0x5f as ::core::ffi::c_int as UCHAR,
@@ -86,6 +94,7 @@ static mut VidpMode3Regs: VGA_REGISTERS = _VGA_REGISTERS {
     Misc: 0x67 as UCHAR,
 };
 
+#[cfg(not(target_arch = "aarch64"))]
 static mut DefaultPalette: [UCHAR; 48] = [
     0 as ::core::ffi::c_int as UCHAR,
     0 as ::core::ffi::c_int as UCHAR,
@@ -143,6 +152,32 @@ static mut ResetDisplayParametersDeviceExtension: PDEVICE_EXTENSION =
 static mut InbvThreadHandle: HANDLE = NULL;
 
 static mut InbvMonitoring: BOOLEAN = FALSE as BOOLEAN;
+
+/// Held by everyone who changes the cells or the display, which take more than one step. Not in
+/// the C. Losing the display to INBV takes no lock: that happens at any IRQL, in a bugcheck too.
+static mut ScreenLock: KMUTEX = unsafe { core::mem::zeroed() };
+
+struct Exclusive;
+
+impl Exclusive {
+    unsafe fn acquire() -> Self {
+        KeWaitForSingleObject(
+            (&raw mut ScreenLock).cast(),
+            _KWAIT_REASON_Executive,
+            0, // KernelMode
+            FALSE as BOOLEAN,
+            core::ptr::null_mut(),
+        );
+        Exclusive
+    }
+}
+
+impl Drop for Exclusive {
+    fn drop(&mut self) {
+        // SAFETY: `acquire` took it on this thread.
+        unsafe { KeReleaseMutex(&raw mut ScreenLock, FALSE as BOOLEAN) };
+    }
+}
 
 pub type PDEVICE_EXTENSION = *mut DEVICE_EXTENSION;
 
@@ -256,6 +291,7 @@ unsafe extern "system" fn InbvMonitorThread(Context: PVOID) {
 
         /* Re-enable the screen, keeping the original screen settings */
         if !ResetDisplayParametersDeviceExtension.is_null() {
+            let _lock = Exclusive::acquire();
             ScrResetScreen(
                 ResetDisplayParametersDeviceExtension,
                 FALSE as BOOLEAN,
@@ -308,67 +344,8 @@ unsafe extern "C" fn ScrInbvCleanup() -> NTSTATUS {
 
     return STATUS_SUCCESS;
 }
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn ScrSetRegisters(Registers: *const VGA_REGISTERS) {
-    let mut i: UINT32;
-
-    /* Update misc output register */
-    WRITE_PORT_UCHAR(MISC, (*Registers).Misc);
-
-    /* Synchronous reset on */
-    WRITE_PORT_UCHAR(SEQ, 0x00);
-    WRITE_PORT_UCHAR(SEQDATA, 0x01);
-
-    /* Write sequencer registers */
-    i = 1;
-    while (i as usize) < core::mem::size_of::<[UCHAR; 5]>() {
-        WRITE_PORT_UCHAR(SEQ, (i) as UCHAR);
-        WRITE_PORT_UCHAR(SEQDATA, (*Registers).Sequencer[i as usize]);
-        i = i.wrapping_add(1);
-    }
-
-    /* Synchronous reset off */
-    WRITE_PORT_UCHAR(SEQ, 0x00);
-    WRITE_PORT_UCHAR(SEQDATA, 0x03);
-
-    /* Deprotect CRT registers 0-7 */
-    WRITE_PORT_UCHAR(CRTC, 0x11);
-    WRITE_PORT_UCHAR(
-        CRTCDATA,
-        (*Registers).CRT[0x11 as usize] & 0x7f,
-    );
-
-    /* Write CRT registers */
-    i = 0;
-    while (i as usize) < core::mem::size_of::<[u8; 24]>() {
-        WRITE_PORT_UCHAR(CRTC, (i) as UCHAR);
-        WRITE_PORT_UCHAR(CRTCDATA, (*Registers).CRT[i as usize]);
-        i = i.wrapping_add(1);
-    }
-
-    /* Write graphics controller registers */
-    i = 0;
-    while (i as usize) < core::mem::size_of::<[UCHAR; 9]>() {
-        WRITE_PORT_UCHAR(GRAPHICS, (i) as UCHAR);
-        WRITE_PORT_UCHAR(GRAPHICSDATA, (*Registers).Graphics[i as usize]);
-        i = i.wrapping_add(1);
-    }
-
-    /* Write attribute controller registers */
-    i = 0;
-    while (i as usize) < core::mem::size_of::<[UCHAR; 21]>() {
-        READ_PORT_UCHAR(STATUS);
-        WRITE_PORT_UCHAR(ATTRIB, (i) as UCHAR);
-        WRITE_PORT_UCHAR(ATTRIB, (*Registers).Attribute[i as usize]);
-        i = i.wrapping_add(1);
-    }
-
-    /* Set the PEL mask */
-    WRITE_PORT_UCHAR(PELMASK, 0xff);
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn ScrSetRegisters(Registers: *const VGA_REGISTERS) {
+#[cfg(not(target_arch = "aarch64"))]
+unsafe fn ScrSetRegisters(Registers: *const VGA_REGISTERS) {
     let mut i: UINT32;
 
     /* Update misc output register */
@@ -425,8 +402,8 @@ unsafe extern "C" fn ScrSetRegisters(Registers: *const VGA_REGISTERS) {
     /* Set the PEL mask */
     WRITE_PORT_UCHAR(PELMASK, 0xff);
 }
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn ScrSetCursor(DeviceExtension: PDEVICE_EXTENSION) {
+#[cfg(not(target_arch = "aarch64"))]
+unsafe fn ScrSetCursor(DeviceExtension: PDEVICE_EXTENSION) {
     let mut Offset: ULONG = 0;
     if (*DeviceExtension).VideoMemory.is_null() {
         return;
@@ -441,25 +418,8 @@ unsafe extern "fastcall" fn ScrSetCursor(DeviceExtension: PDEVICE_EXTENSION) {
     WRITE_PORT_UCHAR(CRTC_DATA, (Offset >> 8) as UCHAR);
     _enable();
 }
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn ScrSetCursor(DeviceExtension: PDEVICE_EXTENSION) {
-    let mut Offset: ULONG = 0;
-    if (*DeviceExtension).VideoMemory.is_null() {
-        return;
-    }
-    Offset = ((*DeviceExtension).CursorY as ULONG)
-        .wrapping_mul((*DeviceExtension).Columns as ULONG)
-        .wrapping_add((*DeviceExtension).CursorX as ULONG);
-    _disable();
-    WRITE_PORT_UCHAR(CRTC_COMMAND, CRTC_CURSORPOSLO as UCHAR);
-    WRITE_PORT_UCHAR(CRTC_DATA, Offset as UCHAR);
-    WRITE_PORT_UCHAR(CRTC_COMMAND, CRTC_CURSORPOSHI as UCHAR);
-    WRITE_PORT_UCHAR(CRTC_DATA, (Offset >> 8) as UCHAR);
-    _enable();
-}
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn ScrSetCursorShape(mut DeviceExtension: PDEVICE_EXTENSION) {
+#[cfg(not(target_arch = "aarch64"))]
+unsafe fn ScrSetCursorShape(mut DeviceExtension: PDEVICE_EXTENSION) {
     let mut size: ULONG = 0;
     let mut height: ULONG = 0;
     let mut data: UCHAR = 0;
@@ -501,57 +461,21 @@ unsafe extern "fastcall" fn ScrSetCursorShape(mut DeviceExtension: PDEVICE_EXTEN
     _enable();
 }
 
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn ScrSetCursorShape(mut DeviceExtension: PDEVICE_EXTENSION) {
-    let mut size: ULONG = 0;
-    let mut height: ULONG = 0;
-    let mut data: UCHAR = 0;
-    let mut value: UCHAR = 0;
-    if (*DeviceExtension).VideoMemory.is_null() {
-        return;
-    }
-    height = (*DeviceExtension).ScanLines as ULONG;
-    data = (if (*DeviceExtension).CursorVisible != 0 {
-        0x00 as ::core::ffi::c_int
-    } else {
-        0x20 as ::core::ffi::c_int
-    }) as UCHAR;
-    size = (*DeviceExtension)
-        .CursorSize
-        .wrapping_mul(height)
-        .wrapping_div(100 as ULONG);
-    if size < 1 as ULONG {
-        size = 1 as ULONG;
-    }
-    data = (data as ::core::ffi::c_int
-        | height.wrapping_sub(size) as UCHAR as ::core::ffi::c_int) as UCHAR;
-    _disable();
-    WRITE_PORT_UCHAR(
-        CRTC_COMMAND,
-        CRTC_CURSORSTART as UCHAR,
-    );
-    WRITE_PORT_UCHAR(CRTC_DATA, data);
-    WRITE_PORT_UCHAR(
-        CRTC_COMMAND,
-        CRTC_CURSOREND as UCHAR,
-    );
-    value = (READ_PORT_UCHAR(CRTC_DATA) as ::core::ffi::c_int
-        & 0xE0 as ::core::ffi::c_int) as UCHAR;
-    WRITE_PORT_UCHAR(
-        CRTC_DATA,
-        (value as ULONG | height.wrapping_sub(1 as ULONG)) as UCHAR,
-    );
-    _enable();
-}
-
+#[cfg(not(target_arch = "aarch64"))]
 /// Columns, rows and scan lines per row, from the CRT registers `read` returns.
 unsafe fn text_size(read: impl Fn(u8) -> UCHAR) -> (USHORT, USHORT, UCHAR) {
     let overflow = read(CRTC_OVERFLOW as u8) as u32;
-    let lines = (read(CRTC_ROWS as u8) as u32 | (overflow & 0x02) << 7 | (overflow & 0x40) << 3) + 1;
+    let lines =
+        (read(CRTC_ROWS as u8) as u32 | (overflow & 0x02) << 7 | (overflow & 0x40) << 3) + 1;
     let scan_lines = (read(CRTC_SCANLINES as u8) & 0x1F) + 1;
-    (read(CRTC_COLUMNS as u8) as USHORT + 1, (lines / scan_lines as u32) as USHORT, scan_lines)
+    (
+        read(CRTC_COLUMNS as u8) as USHORT + 1,
+        (lines / scan_lines as u32) as USHORT,
+        scan_lines,
+    )
 }
 
+#[cfg(not(target_arch = "aarch64"))]
 /// Sets the text size to that of the mode just programmed, and returns what the registers say.
 /// DIVERGES from the C, which believed the registers. Under UEFI the adapter is in a graphics
 /// mode and need not take the text mode's values; the size read back then covered far more than
@@ -568,11 +492,10 @@ unsafe fn ScrSetTextSize(DeviceExtension: PDEVICE_EXTENSION) -> (USHORT, USHORT,
     })
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSION) {
+#[cfg(not(target_arch = "aarch64"))]
+unsafe fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSION) {
     let mut data: UCHAR = 0;
     let mut value: UCHAR = 0;
-    let mut offset: ULONG = 0;
     let mut Index: ULONG = 0;
 
     _disable();
@@ -619,13 +542,6 @@ unsafe extern "fastcall" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSI
 
     let reported = ScrSetTextSize(DeviceExtension);
 
-    /* Retrieve the current output cursor position */
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORPOSLO) as UCHAR);
-    offset = READ_PORT_UCHAR(CRTC_DATA) as ULONG;
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORPOSHI) as UCHAR);
-    offset = offset.wrapping_add((READ_PORT_UCHAR(CRTC_DATA) as ULONG)
-        << 8);
-
     /* Show blinking cursor */
     // FIXME: cursor block? Call ScrSetCursorShape() instead?
     WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORSTART) as UCHAR);
@@ -645,131 +561,23 @@ unsafe extern "fastcall" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSI
 
     _enable();
 
-    let size = ((*DeviceExtension).Columns, (*DeviceExtension).Rows, (*DeviceExtension).ScanLines);
-    if reported != size {
-        DbgPrint(
-            b"[BLUE] VGA reports %u columns, %u rows, %u scan lines; using %u, %u, %u\n\0".as_ptr() as _,
-            reported.0 as ULONG, reported.1 as ULONG, reported.2 as ULONG,
-            size.0 as ULONG, size.1 as ULONG, size.2 as ULONG,
-        );
-    }
-
-    /* Set the cursor position, clipping it to the screen */
-    (*DeviceExtension).CursorX = (offset % ((*DeviceExtension).Columns as ULONG)) as USHORT;
-    (*DeviceExtension).CursorY = (offset / ((*DeviceExtension).Columns as ULONG)) as USHORT;
-    // DeviceExtension->CursorX = min(max(DeviceExtension->CursorX, 0), DeviceExtension->Columns - 1);
-    (*DeviceExtension).CursorY = min(
-        max((*DeviceExtension).CursorY as i32, 0),
-        ((*DeviceExtension).Rows as i32) - 1,
-    ) as USHORT;
-
-    /* Set the font */
-    if !(*DeviceExtension).FontBitfield.is_null() {
-        ScrSetFont((*DeviceExtension).FontBitfield);
-    }
-
-    DPRINT!(
-        "%d Columns  %d Rows %d Scanlines\n",
+    let size = (
         (*DeviceExtension).Columns,
         (*DeviceExtension).Rows,
-        (*DeviceExtension).ScanLines
+        (*DeviceExtension).ScanLines,
     );
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSION) {
-    let mut data: UCHAR = 0;
-    let mut value: UCHAR = 0;
-    let mut offset: ULONG = 0;
-    let mut Index: ULONG = 0;
-
-    _disable();
-
-    ScrSetRegisters(core::ptr::addr_of!(VidpMode3Regs));
-
-    /* Disable screen and enable palette access */
-    READ_PORT_UCHAR(STATUS);
-    WRITE_PORT_UCHAR(ATTRIB, 0x00);
-
-    Index = 0;
-    while (Index as usize) < (core::mem::size_of::<[UCHAR; 48]>() / (3 as usize)) {
-        WRITE_PORT_UCHAR(PELINDEX, Index as UCHAR);
-        WRITE_PORT_UCHAR(
-            PELDATA,
-            DefaultPalette[(Index * 3) as usize] >> 2,
-        );
-        WRITE_PORT_UCHAR(
-            PELDATA,
-            DefaultPalette[(Index * 3 + 1) as usize]
-                >> 2,
-        );
-        WRITE_PORT_UCHAR(
-            PELDATA,
-            DefaultPalette[(Index * 3 + 2) as usize]
-                >> 2,
-        );
-        Index += 1;
-    }
-
-    /* Enable screen and disable palette access */
-    READ_PORT_UCHAR(STATUS);
-    WRITE_PORT_UCHAR(ATTRIB, 0x20);
-
-    /* Switch blinking characters off */
-    READ_PORT_UCHAR(ATTRC_INPST1);
-    value = READ_PORT_UCHAR(ATTRC_WRITEREG);
-    WRITE_PORT_UCHAR(ATTRC_WRITEREG, 0x10);
-    data = READ_PORT_UCHAR(ATTRC_READREG);
-    data = data & !(0x08);
-    WRITE_PORT_UCHAR(ATTRC_WRITEREG, data);
-    WRITE_PORT_UCHAR(ATTRC_WRITEREG, value);
-    READ_PORT_UCHAR(ATTRC_INPST1);
-
-    let reported = ScrSetTextSize(DeviceExtension);
-
-    /* Retrieve the current output cursor position */
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORPOSLO) as UCHAR);
-    offset = READ_PORT_UCHAR(CRTC_DATA) as ULONG;
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORPOSHI) as UCHAR);
-    offset = offset.wrapping_add((READ_PORT_UCHAR(CRTC_DATA) as ULONG)
-        << 8);
-
-    /* Show blinking cursor */
-    // FIXME: cursor block? Call ScrSetCursorShape() instead?
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORSTART) as UCHAR);
-    WRITE_PORT_UCHAR(
-        CRTC_DATA,
-        ((((*DeviceExtension).ScanLines as i32) - 1) & 0x1F)
-            as UCHAR,
-    );
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSOREND) as UCHAR);
-    data = READ_PORT_UCHAR(CRTC_DATA) & 0xE0;
-    WRITE_PORT_UCHAR(
-        CRTC_DATA,
-        ((data as i32)
-            | ((((*DeviceExtension).ScanLines as i32) - 1)
-                & 0x1F)) as UCHAR,
-    );
-
-    _enable();
-
-    let size = ((*DeviceExtension).Columns, (*DeviceExtension).Rows, (*DeviceExtension).ScanLines);
     if reported != size {
         DbgPrint(
-            b"[BLUE] VGA reports %u columns, %u rows, %u scan lines; using %u, %u, %u\n\0".as_ptr() as _,
-            reported.0 as ULONG, reported.1 as ULONG, reported.2 as ULONG,
-            size.0 as ULONG, size.1 as ULONG, size.2 as ULONG,
+            b"[BLUE] VGA reports %u columns, %u rows, %u scan lines; using %u, %u, %u\n\0".as_ptr()
+                as _,
+            reported.0 as ULONG,
+            reported.1 as ULONG,
+            reported.2 as ULONG,
+            size.0 as ULONG,
+            size.1 as ULONG,
+            size.2 as ULONG,
         );
     }
-
-    /* Set the cursor position, clipping it to the screen */
-    (*DeviceExtension).CursorX = (offset % ((*DeviceExtension).Columns as ULONG)) as USHORT;
-    (*DeviceExtension).CursorY = (offset / ((*DeviceExtension).Columns as ULONG)) as USHORT;
-    // DeviceExtension->CursorX = min(max(DeviceExtension->CursorX, 0), DeviceExtension->Columns - 1);
-    (*DeviceExtension).CursorY = min(
-        max((*DeviceExtension).CursorY as i32, 0),
-        ((*DeviceExtension).Rows as i32) - 1,
-    ) as USHORT;
 
     /* Set the font */
     if !(*DeviceExtension).FontBitfield.is_null() {
@@ -789,8 +597,6 @@ unsafe extern "C" fn ScrResetScreen(
     FullReset: BOOLEAN,
     Enable: BOOLEAN,
 ) -> BOOLEAN {
-    let mut BaseAddress: PHYSICAL_ADDRESS = core::mem::zeroed();
-
     /* Allow resets to the same state only for full resets */
     if FullReset == 0 && Enable == (*DeviceExtension).Enabled {
         return FALSE; // STATUS_INVALID_PARAMETER; STATUS_INVALID_DEVICE_REQUEST;
@@ -812,82 +618,44 @@ unsafe extern "C" fn ScrResetScreen(
     }
 
     if Enable != 0 {
-        ScrAcquireOwnership(DeviceExtension);
-
         if FullReset != 0 {
             /*
              * Fully reset the screen and all its settings.
              */
-
-            /* Unmap any previously mapped video memory */
-            if !(*DeviceExtension).VideoMemory.is_null() {
-                ASSERT!((*DeviceExtension).VideoMemorySize != 0);
-                MmUnmapIoSpace((*DeviceExtension).VideoMemory as PVOID, (*DeviceExtension).VideoMemorySize);
+            if display::is_win32k_running() {
+                DPRINT1!("[BLUE] the display belongs to win32k\n");
+                return FALSE;
             }
-            (*DeviceExtension).VideoMemory = core::ptr::null_mut();
-            (*DeviceExtension).VideoMemorySize = 0;
-
-            /* Free any previously allocated backup screenbuffer */
-            if !(*DeviceExtension).ScreenBuffer.is_null() {
-                ASSERT!((*DeviceExtension).ScreenBufferSize != 0);
-                ExFreePoolWithTag((*DeviceExtension).ScreenBuffer as PVOID, TAG_BLUE);
-            }
-            (*DeviceExtension).ScreenBuffer = core::ptr::null_mut();
-            (*DeviceExtension).ScreenBufferSize = 0;
-
-            /* Get a pointer to the video memory */
-            (*DeviceExtension).VideoMemorySize = ((*DeviceExtension).Rows as SIZE_T
-                * (*DeviceExtension).Columns as SIZE_T
-                * 2) as SIZE_T;
-            if (*DeviceExtension).VideoMemorySize == 0 {
-                return FALSE; // STATUS_INVALID_VIEW_SIZE; STATUS_MAPPED_FILE_SIZE_ZERO;
-            }
-
-            /* Map the video memory */
-            BaseAddress.QuadPart = (VIDMEM_BASE as _);
-            (*DeviceExtension).VideoMemory =
-                MmMapIoSpace(BaseAddress, (*DeviceExtension).VideoMemorySize, MmNonCached) as PUCHAR;
+            let size = display::COLUMNS * display::ROWS * 2;
             if (*DeviceExtension).VideoMemory.is_null() {
-                (*DeviceExtension).VideoMemorySize = 0;
-                return FALSE; // STATUS_NONE_MAPPED; STATUS_NOT_MAPPED_VIEW; STATUS_CONFLICTING_ADDRESSES;
+                (*DeviceExtension).VideoMemory =
+                    ExAllocatePoolWithTag(NonPagedPool, size as SIZE_T, TAG_BLUE) as PUCHAR;
+                if (*DeviceExtension).VideoMemory.is_null() {
+                    return FALSE;
+                }
             }
-
-            /* Initialize the backup screenbuffer in non-paged pool (must be accessible at high IRQL) */
-            (*DeviceExtension).ScreenBufferSize = (*DeviceExtension).VideoMemorySize;
-            (*DeviceExtension).ScreenBuffer =
-                ExAllocatePoolWithTag(NonPagedPool, (*DeviceExtension).ScreenBufferSize, TAG_BLUE) as PUCHAR;
-            if (*DeviceExtension).ScreenBuffer.is_null() {
-                DPRINT1!("Could not allocate screenbuffer, ignore...\n");
-                (*DeviceExtension).ScreenBufferSize = 0;
+            (*DeviceExtension).VideoMemorySize = size as SIZE_T;
+            (*DeviceExtension).Columns = display::COLUMNS as USHORT;
+            (*DeviceExtension).Rows = display::ROWS as USHORT;
+            (*DeviceExtension).ScanLines = 8;
+            (*DeviceExtension).CursorX = 0;
+            (*DeviceExtension).CursorY = 0;
+            if let Some(mut screen) = text_screen(DeviceExtension) {
+                let attribute = (*DeviceExtension).CharAttribute as UCHAR;
+                screen.write((0, 0), Part::Character, size, |_| b' ');
+                screen.write((0, 0), Part::Attribute, size, |_| attribute);
             }
+            display::open();
+            ScrTakeDisplay(DeviceExtension);
 
             /* (Re-)initialize INBV */
             ScrInbvInitialize();
         } else {
-            /*
-             * Restore the previously disabled screen.
-             */
-
-            /* Restore the snapshot of the video memory from the backup screenbuffer */
-            if !(*DeviceExtension).ScreenBuffer.is_null() {
-                ASSERT!(!(*DeviceExtension).VideoMemory.is_null());
-                ASSERT!(!(*DeviceExtension).ScreenBuffer.is_null());
-                ASSERT!((*DeviceExtension).ScreenBufferSize != 0);
-                ASSERT!((*DeviceExtension).VideoMemorySize == (*DeviceExtension).ScreenBufferSize);
-
-                RtlCopyMemory!(
-                    (*DeviceExtension).VideoMemory as PVOID,
-                    (*DeviceExtension).ScreenBuffer as PVOID,
-                    (*DeviceExtension).VideoMemorySize,
-                );
-            }
-
-            /* Restore the cursor state */
-            ScrSetCursor(DeviceExtension);
-            ScrSetCursorShape(DeviceExtension);
+            /* Restore the previously disabled screen */
+            ScrTakeDisplay(DeviceExtension);
         }
-        (*DeviceExtension).Enabled = TRUE;
     } else {
+        display::lose();
         (*DeviceExtension).Enabled = FALSE;
         if FullReset != 0 {
             /*
@@ -896,50 +664,57 @@ unsafe extern "C" fn ScrResetScreen(
 
             /* Clean INBV up */
             ScrInbvCleanup();
+            display::close();
 
-            /* Unmap any previously mapped video memory */
             if !(*DeviceExtension).VideoMemory.is_null() {
-                ASSERT!((*DeviceExtension).VideoMemorySize != 0);
-                MmUnmapIoSpace((*DeviceExtension).VideoMemory as PVOID, (*DeviceExtension).VideoMemorySize);
+                ExFreePoolWithTag((*DeviceExtension).VideoMemory as PVOID, TAG_BLUE);
             }
             (*DeviceExtension).VideoMemory = core::ptr::null_mut();
             (*DeviceExtension).VideoMemorySize = 0;
-
-            /* Free any previously allocated backup screenbuffer */
-            if !(*DeviceExtension).ScreenBuffer.is_null() {
-                ASSERT!((*DeviceExtension).ScreenBufferSize != 0);
-                ExFreePoolWithTag((*DeviceExtension).ScreenBuffer as PVOID, TAG_BLUE);
-            }
-            (*DeviceExtension).ScreenBuffer = core::ptr::null_mut();
-            (*DeviceExtension).ScreenBufferSize = 0;
 
             /* Store dummy values */
             (*DeviceExtension).Columns = 1;
             (*DeviceExtension).Rows = 1;
             (*DeviceExtension).ScanLines = 1;
-        } else {
-            /*
-             * Partially disable the screen such that it can be restored later.
-             */
-
-            /* Take a snapshot of the video memory into the backup screenbuffer */
-            if !(*DeviceExtension).ScreenBuffer.is_null() {
-                ASSERT!(!(*DeviceExtension).VideoMemory.is_null());
-                ASSERT!(!(*DeviceExtension).ScreenBuffer.is_null());
-                ASSERT!((*DeviceExtension).ScreenBufferSize != 0);
-                ASSERT!((*DeviceExtension).VideoMemorySize == (*DeviceExtension).ScreenBufferSize);
-
-                RtlCopyMemory!(
-                    (*DeviceExtension).ScreenBuffer as PVOID,
-                    (*DeviceExtension).VideoMemory as PVOID,
-                    (*DeviceExtension).VideoMemorySize,
-                );
-            }
         }
+        /* Otherwise it can be restored later: the cells are still in memory. */
     }
 
     return TRUE; // STATUS_SUCCESS;
 }
+
+/// Puts the display in our mode, and all of the text on it.
+unsafe fn ScrTakeDisplay(DeviceExtension: PDEVICE_EXTENSION) {
+    #[cfg(not(target_arch = "aarch64"))]
+    if display::is_text_mode() {
+        ScrAcquireOwnership(DeviceExtension);
+        ScrSetCursorShape(DeviceExtension);
+    }
+    display::regain();
+    (*DeviceExtension).Enabled = TRUE;
+    ScrShow(DeviceExtension);
+}
+
+/// Brings the display up to date with the cells and the cursor, if it is ours to touch.
+unsafe fn ScrShow(DeviceExtension: PDEVICE_EXTENSION) {
+    if (*DeviceExtension).Enabled == 0 {
+        return;
+    }
+    let Some(screen) = text_screen(DeviceExtension) else {
+        return;
+    };
+    let cursor = Cursor {
+        x: (*DeviceExtension).CursorX as usize,
+        y: (*DeviceExtension).CursorY as usize,
+    };
+    let cursor = ((*DeviceExtension).CursorVisible != 0).then_some(cursor);
+    display::show(&screen, (*DeviceExtension).FontBitfield, cursor);
+    #[cfg(not(target_arch = "aarch64"))]
+    if display::is_text_mode() {
+        ScrSetCursor(DeviceExtension);
+    }
+}
+
 unsafe extern "system" fn ScrCreateClose(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS {
     let stk: PIO_STACK_LOCATION = IoGetCurrentIrpStackLocation(Irp);
 
@@ -955,11 +730,9 @@ unsafe extern "system" fn ScrCreateClose(DeviceObject: PDEVICE_OBJECT, Irp: PIRP
     return STATUS_SUCCESS;
 }
 
-/// The enabled screen's cells; `None` while the display isn't ours to touch.
+/// The cells, in memory; `None` until the screen is first enabled. They change also while the
+/// display isn't ours, and are shown once it is again.
 unsafe fn text_screen(DeviceExtension: PDEVICE_EXTENSION) -> Option<Screen> {
-    if (*DeviceExtension).Enabled == 0 {
-        return None;
-    }
     Screen::new(
         (*DeviceExtension).VideoMemory,
         (*DeviceExtension).VideoMemorySize as usize,
@@ -977,7 +750,7 @@ unsafe extern "system" fn ScrWrite(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> N
     let DeviceExtension: PDEVICE_EXTENSION = (*DeviceObject).DeviceExtension as PDEVICE_EXTENSION;
     let mut PriorityBoost = IO_NO_INCREMENT as CCHAR;
 
-    /* If the display is not enabled, we're not allowed to touch it */
+    let lock = Exclusive::acquire();
     if let Some(mut screen) = text_screen(DeviceExtension) {
         /* The I/O manager's copy of the caller's buffer (DO_BUFFERED_IO) */
         let source = (*Irp).AssociatedIrp.SystemBuffer as PUCHAR;
@@ -999,9 +772,10 @@ unsafe extern "system" fn ScrWrite(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> N
 
         (*DeviceExtension).CursorX = cursor.x as USHORT;
         (*DeviceExtension).CursorY = cursor.y as USHORT;
-        ScrSetCursor(DeviceExtension);
+        ScrShow(DeviceExtension);
         PriorityBoost = IO_VIDEO_INCREMENT as CCHAR;
     }
+    drop(lock);
 
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
     IoCompleteRequest(Irp, PriorityBoost);
@@ -1013,6 +787,7 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
     let stk: PIO_STACK_LOCATION = IoGetCurrentIrpStackLocation(Irp);
     let DeviceExtension: PDEVICE_EXTENSION = (*DeviceObject).DeviceExtension as PDEVICE_EXTENSION;
 
+    let lock = Exclusive::acquire();
     'switch: {
         match (*stk).Parameters.DeviceIoControl.IoControlCode {
             IOCTL_CONSOLE_RESET_SCREEN => {
@@ -1118,10 +893,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 );
                 (*DeviceExtension).CursorX = (*pcsbi).dwCursorPosition.X as USHORT;
                 (*DeviceExtension).CursorY = (*pcsbi).dwCursorPosition.Y as USHORT;
-                if (*DeviceExtension).Enabled != 0 {
-                    ScrSetCursor(DeviceExtension);
-                }
-
                 (*Irp).IoStatus.Information = 0;
                 Status = STATUS_SUCCESS;
                 break 'switch;
@@ -1170,7 +941,8 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
 
                 (*DeviceExtension).CursorSize = (*pcci).dwSize;
                 (*DeviceExtension).CursorVisible = (*pcci).bVisible;
-                if (*DeviceExtension).Enabled != 0 {
+                #[cfg(not(target_arch = "aarch64"))]
+                if (*DeviceExtension).Enabled != 0 && display::is_text_mode() {
                     ScrSetCursorShape(DeviceExtension);
                 }
 
@@ -1247,8 +1019,12 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
 
                 if let Some(mut screen) = text_screen(DeviceExtension) {
                     let value = (*Buf).wAttribute as UCHAR;
-                    (*Buf).dwTransfered =
-                        screen.write(position((*Buf).dwCoord), Part::Attribute, (*Buf).nLength as usize, |_| value) as ULONG;
+                    (*Buf).dwTransfered = screen.write(
+                        position((*Buf).dwCoord),
+                        Part::Attribute,
+                        (*Buf).nLength as usize,
+                        |_| value,
+                    ) as ULONG;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1287,10 +1063,16 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
 
                 if let Some(screen) = text_screen(DeviceExtension) {
                     let size = core::mem::size_of::<USHORT>();
-                    let count = (*stk).Parameters.DeviceIoControl.OutputBufferLength as usize / size;
-                    let count = screen.read(position((*Buf).dwCoord), Part::Attribute, count, |i, value| {
-                        *(pAttr as PUCHAR).add(i * size) = value;
-                    });
+                    let count =
+                        (*stk).Parameters.DeviceIoControl.OutputBufferLength as usize / size;
+                    let count = screen.read(
+                        position((*Buf).dwCoord),
+                        Part::Attribute,
+                        count,
+                        |i, value| {
+                            *(pAttr as PUCHAR).add(i * size) = value;
+                        },
+                    );
                     (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
@@ -1324,7 +1106,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 /* Capture the input info data */
                 dwCoord = *pCoord;
 
-
                 (*Irp).IoStatus.Information = 0;
 
                 if let Some(mut screen) = text_screen(DeviceExtension) {
@@ -1333,7 +1114,9 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                     let count = ((*stk).Parameters.DeviceIoControl.OutputBufferLength as usize
                         - core::mem::size_of::<COORD>())
                         / size;
-                    let count = screen.write(position(dwCoord), Part::Attribute, count, |i| *source.add(i * size));
+                    let count = screen.write(position(dwCoord), Part::Attribute, count, |i| {
+                        *source.add(i * size)
+                    });
                     (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
@@ -1381,8 +1164,12 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
 
                 if let Some(mut screen) = text_screen(DeviceExtension) {
                     let value = (*Buf).cCharacter as UCHAR;
-                    (*Buf).dwTransfered =
-                        screen.write(position((*Buf).dwCoord), Part::Character, (*Buf).nLength as usize, |_| value) as ULONG;
+                    (*Buf).dwTransfered = screen.write(
+                        position((*Buf).dwCoord),
+                        Part::Character,
+                        (*Buf).nLength as usize,
+                        |_| value,
+                    ) as ULONG;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1421,10 +1208,16 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
 
                 if let Some(screen) = text_screen(DeviceExtension) {
                     let size = core::mem::size_of::<CHAR>();
-                    let count = (*stk).Parameters.DeviceIoControl.OutputBufferLength as usize / size;
-                    let count = screen.read(position((*Buf).dwCoord), Part::Character, count, |i, value| {
-                        *(pChar as PUCHAR).add(i * size) = value;
-                    });
+                    let count =
+                        (*stk).Parameters.DeviceIoControl.OutputBufferLength as usize / size;
+                    let count = screen.read(
+                        position((*Buf).dwCoord),
+                        Part::Character,
+                        count,
+                        |i, value| {
+                            *(pChar as PUCHAR).add(i * size) = value;
+                        },
+                    );
                     (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
@@ -1466,7 +1259,9 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                     let count = ((*stk).Parameters.DeviceIoControl.OutputBufferLength as usize
                         - core::mem::size_of::<COORD>())
                         / size;
-                    let count = screen.write(position(dwCoord), Part::Character, count, |i| *source.add(i * size));
+                    let count = screen.write(position(dwCoord), Part::Character, count, |i| {
+                        *source.add(i * size)
+                    });
                     (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
@@ -1516,10 +1311,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                     max(ConsoleDraw.CursorY as i32, 0),
                     (*DeviceExtension).Rows as i32 - 1,
                 ) as USHORT;
-                if (*DeviceExtension).Enabled != 0 {
-                    ScrSetCursor(DeviceExtension);
-                }
-
                 // TODO: For the moment if the ConsoleDraw rectangle has borders
                 // out of the screen-buffer we just bail out. Would it be better
                 // to actually clip the rectangle within its borders instead?
@@ -1569,7 +1360,9 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 );
 
                 /* Set the font if needed */
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
+                display::font_changed();
+                #[cfg(not(target_arch = "aarch64"))]
+                if (*DeviceExtension).Enabled != 0 && display::is_text_mode() {
                     ScrSetFont((*DeviceExtension).FontBitfield);
                 }
 
@@ -1583,6 +1376,9 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
             }
         }
     }
+
+    ScrShow(DeviceExtension);
+    drop(lock);
 
     (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
     IoCompleteRequest(Irp, (IO_VIDEO_INCREMENT as i8));
@@ -1625,6 +1421,8 @@ pub unsafe extern "system" fn DriverEntry(
         Some(ScrWrite);
     (*DriverObject).MajorFunction[IRP_MJ_DEVICE_CONTROL as usize] =
         Some(ScrIoControl);
+
+    KeInitializeMutex(&raw mut ScreenLock, 0);
 
     Status = IoCreateDevice(
         DriverObject,

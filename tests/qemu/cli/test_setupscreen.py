@@ -1,0 +1,61 @@
+"""tests/qemu/setupscreen.py: text drawn the way blue.sys draws it is read back, and other
+pictures are not taken for setup's pages."""
+
+from __future__ import annotations
+
+import pytest
+from PIL import Image
+
+from tests.qemu import setupscreen as screen
+
+FONT = screen.FONT.read_bytes()
+
+
+def drawn(lines: list[str], size: tuple[int, int]) -> Image.Image:
+    """`lines` as white on blue, centred at the largest whole scale."""
+    small = Image.new("RGB", (640, 400), (0, 0, 0xAA))
+    for row, line in enumerate(lines):
+        for column, c in enumerate(line.encode("cp437")):
+            for y in range(8):
+                for x in range(8):
+                    if FONT[c * 8 + y] >> (7 - x) & 1:
+                        small.putpixel((column * 8 + x, row * 8 + y), (0xFF, 0xFF, 0xFF))
+    scale = min(size[0] // 640, size[1] // 400)
+    big = small.resize((640 * scale, 400 * scale), resample=0)
+    image = Image.new("RGB", size)
+    image.paste(big, ((size[0] - big.width) // 2, (size[1] - big.height) // 2))
+    return image
+
+
+@pytest.mark.parametrize("size", [(640, 480), (1024, 768), (1280, 800), (1920, 1080), (3840, 2160)])
+def test_text_is_read_back_at_every_size(size):
+    lines = [
+        "",
+        "  Setup is updating the system configuration.",
+        "\u2551 50% \u2588\u2588",
+        "'\"!|",
+    ]
+    rows = screen.read(drawn(lines, size))
+    # A full block is one colour, as a space is.
+    assert rows[:4] == ["", lines[1], "\u2551 50%", lines[3]]
+    assert len(rows) == 50 and not any(rows[4:])
+    assert screen.page(rows) == "registry"
+
+
+def test_a_line_broken_by_setup_still_names_its_page():
+    rows = [
+        "   the selected partition. Choose a  directory where",
+        "   you want ReactOS to be installed:",
+    ]
+    assert screen.page(rows) == "directory"
+
+
+@pytest.mark.parametrize("lines", [[], ["You need to connect a debugger on port COM1"]])
+def test_leftover_text_is_no_page(lines):
+    assert screen.page(screen.read(drawn(lines, (1024, 768)))) is None
+
+
+def test_a_picture_that_is_not_text_reads_as_none():
+    image = Image.effect_noise((1024, 768), 60).convert("RGB")
+    assert set("".join(screen.read(image))) <= {screen.UNKNOWN, " "}
+    assert screen.read(Image.new("RGB", (320, 200))) == []
