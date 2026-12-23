@@ -792,6 +792,7 @@ dependencies = [
  "ntkrnl-sys",
  "panic-common",
  "strsafe-rust",
+ "textscreen-rust",
  "win32macros-rust",
 ]
 
@@ -12318,6 +12319,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "textscreen-rust"
+version = "0.1.0"
 
 [[package]]
 name = "tftpd-cargo"
