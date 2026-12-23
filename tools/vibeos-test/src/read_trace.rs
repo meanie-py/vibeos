@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::{CString, OsStr};
 use std::io;
-use std::mem::{offset_of, zeroed};
+use std::mem::{offset_of, size_of, zeroed};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -48,6 +48,8 @@ pub struct Trace {
     pub processes: usize,
     pub stops: usize,
     pub exit: i32,
+    /// Every process and thread followed.
+    ours: BTreeSet<i32>,
 }
 
 const TRACED: &[i64] = &[
@@ -59,6 +61,7 @@ const TRACED: &[i64] = &[
     libc::SYS_unlink, libc::SYS_unlinkat, libc::SYS_rmdir, libc::SYS_statfs, libc::SYS_getxattr, libc::SYS_lgetxattr,
     libc::SYS_connect, libc::SYS_mount, libc::SYS_chroot, libc::SYS_pivot_root, libc::SYS_setns,
     libc::SYS_unshare, libc::SYS_open_by_handle_at, libc::SYS_open_tree, libc::SYS_ptrace, libc::SYS_inotify_add_watch,
+    libc::SYS_sendto, libc::SYS_sendmsg, libc::SYS_sendmmsg,
 ];
 /// Reads through a ring no filter sees. Refused as an old kernel would, so programs fall back.
 const REFUSED: &[i64] = &[libc::SYS_io_uring_setup];
@@ -181,7 +184,50 @@ impl Trace {
                 Err(_) => return, // a bad descriptor: the call fails whatever the disk holds
             }
         };
-        self.touch(plain(&full), how);
+        match self.through_proc(pid, plain(&full)) {
+            Ok(p) => self.touch(p, how),
+            Err(why) => self.lost(why),
+        }
+    }
+
+    /// `/proc/<pid>/cwd/x`, `root/x` and `fd/N/x` are files on the disk under another name: the
+    /// name they have there. The rest of a followed process's own directory stays as it is,
+    /// for the reader to ignore; another process's is state no file here shows.
+    fn through_proc(&self, pid: i32, p: PathBuf) -> Result<PathBuf, String> {
+        let Some(mut rest) = p.to_str().and_then(|p| p.strip_prefix("/proc/")) else { return Ok(p) };
+        let mut take = || {
+            let (first, after) = rest.split_once('/').unwrap_or((rest, ""));
+            rest = after;
+            first
+        };
+        let who = match take() {
+            "self" | "thread-self" => pid,
+            n => match n.parse() { Ok(n) => n, Err(_) => return Ok(p) },
+        };
+        if !self.ours.contains(&who) {
+            return Err(format!("another process's state: {}", p.display()));
+        }
+        let mut at = format!("/proc/{who}");
+        let mut link = take();
+        if link == "task" {
+            let tid = take();
+            if tid.is_empty() { return Ok(p) }
+            if !tid.parse().is_ok_and(|t| self.ours.contains(&t)) {
+                return Err(format!("another process's state: {}", p.display()));
+            }
+            at += &format!("/task/{tid}");
+            link = take();
+        }
+        match link {
+            "cwd" | "root" | "exe" => at += &format!("/{link}"),
+            "fd" => match take() { "" => return Ok(p), n => at += &format!("/fd/{n}") },
+            "map_files" => return Err(format!("a file opened through {}", p.display())),
+            _ => return Ok(p),
+        }
+        match std::fs::read_link(&at) {
+            Ok(real) if real.is_absolute() => Ok(plain(&real.join(rest))),
+            _ => Ok(p), // a pipe or socket, or gone
+        }
     }
 
     fn call(&mut self, pid: i32, r: &libc::user_regs_struct) {
@@ -224,6 +270,21 @@ impl Trace {
             libc::SYS_mkdirat => self.at(pid, a as i64, b, Touch::Make),
             libc::SYS_unlink | libc::SYS_rmdir => self.at(pid, CWD, a, Touch::Write),
             libc::SYS_unlinkat => self.at(pid, a as i64, b, Touch::Write),
+            // An address given to a send needs no connect().
+            libc::SYS_sendto => if r.r8 != 0 { self.lost("a message sent to an address") },
+            libc::SYS_sendmsg | libc::SYS_sendmmsg => {
+                // msghdr begins with the address pointer; sendmmsg's messages may differ.
+                let n = if r.orig_rax as i64 == libc::SYS_sendmsg { 1 } else { c as usize };
+                let each = if n == 1 { size_of::<libc::msghdr>() } else { size_of::<libc::mmsghdr>() };
+                for i in 0..n.min(1024) {
+                    let mut to_addr = 0u64;
+                    let to = libc::iovec { iov_base: (&raw mut to_addr).cast(), iov_len: 8 };
+                    let from = libc::iovec { iov_base: (b + (i * each) as u64) as *mut _, iov_len: 8 };
+                    if unsafe { libc::process_vm_readv(pid, &to, 1, &from, 1, 0) } != 8 || to_addr != 0 {
+                        return self.lost("a message sent to an address");
+                    }
+                }
+            }
             libc::SYS_connect => self.connect(pid, b, c),
             libc::SYS_unshare => if a as i32 & libc::CLONE_NEWNS != 0 { self.lost("a private mount namespace") },
             libc::SYS_mount | libc::SYS_chroot | libc::SYS_pivot_root | libc::SYS_setns | libc::SYS_open_tree => self.lost("mounts or roots changed"),
@@ -266,7 +327,7 @@ impl Trace {
     }
 }
 
-/// Run `argv` and report what it read.
+/// Run `argv` and report what it read. An error means that it did not run.
 pub fn run(argv: &[String]) -> io::Result<Trace> {
     let args: Vec<CString> = argv.iter().map(|a| CString::new(a.as_str())).collect::<Result<_, _>>()?;
     let mut ptrs: Vec<*const libc::c_char> = args.iter().map(|a| a.as_ptr()).collect();
@@ -276,11 +337,15 @@ pub fn run(argv: &[String]) -> io::Result<Trace> {
     if ptrs.len() < 2 {
         return Err(io::Error::other("read-trace: no command"));
     }
+    #[cfg(test)]
+    let refuse = tests::REFUSE.get();
+    #[cfg(not(test))]
+    let refuse = false;
     let child = check(unsafe { libc::fork() } as i64)? as i32;
     if child == 0 {
         // Only async-signal-safe calls from here to exec.
         unsafe {
-            if libc::ptrace(libc::PTRACE_TRACEME, 0, 0, 0) != 0 || libc::raise(libc::SIGSTOP) != 0
+            if libc::ptrace(libc::PTRACE_TRACEME, 0, 0, 0) != 0 || refuse || libc::raise(libc::SIGSTOP) != 0
                 || libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
                 || libc::prctl(libc::PR_SET_SECCOMP, libc::SECCOMP_MODE_FILTER, &prog as *const _) != 0
             {
@@ -292,13 +357,18 @@ pub fn run(argv: &[String]) -> io::Result<Trace> {
     }
     let mut t = Trace::default();
     let mut live: HashMap<i32, ()> = HashMap::new();
+    let mut ran = false;
     let mut st = 0;
     check(unsafe { libc::waitpid(child, &mut st, libc::__WALL) } as i64)?;
+    if libc::WIFEXITED(st) {
+        return Err(io::Error::other("ptrace was refused"));
+    }
     let opts = libc::PTRACE_O_TRACESECCOMP | libc::PTRACE_O_TRACEFORK | libc::PTRACE_O_TRACEVFORK
         | libc::PTRACE_O_TRACECLONE | libc::PTRACE_O_TRACEEXEC | libc::PTRACE_O_EXITKILL;
     check(unsafe { libc::ptrace(libc::PTRACE_SETOPTIONS, child, 0, opts) })?;
     check(unsafe { libc::ptrace(libc::PTRACE_CONT, child, 0, 0) })?;
     live.insert(child, ());
+    t.ours.insert(child);
     t.processes = 1;
     loop {
         // This thread's children only: another thread's are not ours to reap.
@@ -313,6 +383,9 @@ pub fn run(argv: &[String]) -> io::Result<Trace> {
         if libc::WIFEXITED(st) || libc::WIFSIGNALED(st) {
             live.remove(&pid);
             if pid == child {
+                if !ran && libc::WIFEXITED(st) && libc::WEXITSTATUS(st) == 125 {
+                    return Err(io::Error::other("ptrace or seccomp was refused"));
+                }
                 t.exit = if libc::WIFEXITED(st) { libc::WEXITSTATUS(st) } else { 128 + libc::WTERMSIG(st) };
             }
             continue;
@@ -329,7 +402,12 @@ pub fn run(argv: &[String]) -> io::Result<Trace> {
                 else if unsafe { libc::ptrace(libc::PTRACE_GETREGS, pid, 0, &mut r) } == 0 { t.call(pid, &r) }
                 else { t.lost("a process died inside a call") }
             }
-            libc::PTRACE_EVENT_EXEC => t.started(pid),
+            libc::PTRACE_EVENT_EXEC => { ran = true; t.started(pid) }
+            libc::PTRACE_EVENT_FORK | libc::PTRACE_EVENT_VFORK | libc::PTRACE_EVENT_CLONE => {
+                let mut new: libc::c_ulong = 0;
+                unsafe { libc::ptrace(libc::PTRACE_GETEVENTMSG, pid, 0, &mut new) };
+                t.ours.insert(new as i32);
+            }
             0 => {
                 // A new process or thread announces itself with a SIGSTOP of its own.
                 if live.insert(pid, ()).is_none() { t.processes += 1; if sig != libc::SIGSTOP { deliver = sig; } }
@@ -351,7 +429,17 @@ pub fn execute(argv: &[String]) -> vibeos_build::Result<i32> {
         [o, f, dash, cmd @ ..] if o == "--out" && dash == "--" => (f, cmd),
         _ => return Err("usage: test-infra read-trace --out <file> -- <command>".into()),
     };
-    let t = run(cmd)?;
+    let t = match run(cmd) {
+        Ok(t) => t,
+        // The check matters more than its receipt: run it plain, and say so in the trace.
+        Err(e) => {
+            std::fs::write(out, serde_json::json!({"incomplete":[format!("not traced: {e}")]}).to_string() + "\n")?;
+            let (program, args) = cmd.split_first().ok_or("read-trace: no command")?;
+            use std::os::unix::process::ExitStatusExt;
+            let st = std::process::Command::new(program).args(args).status()?;
+            return Ok(st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0)));
+        }
+    };
     let mut text = serde_json::json!({"incomplete":t.incomplete,"processes":t.processes,"stops":t.stops,"exit":t.exit}).to_string() + "\n";
     for (p, s) in &t.paths {
         let Some(path) = p.to_str() else { return Err(format!("read-trace: a path is not UTF-8: {}", p.display()).into()) };
@@ -370,6 +458,7 @@ pub fn execute(argv: &[String]) -> vibeos_build::Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    thread_local!(pub static REFUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
     fn sh(dir: &Path, script: &str) -> Trace {
         run(&["/bin/sh".into(), "-c".into(), format!("cd {} && {script}", dir.display())]).unwrap()
@@ -435,6 +524,39 @@ mod tests {
         let t = run(&["python3".into(), "-I".into(), "-c".into(), py]).unwrap();
         assert_eq!((t.exit, t.incomplete.len()), (0, 0), "{:?}", t.incomplete);
         assert_eq!(seen(&t, Path::new("/nonexistent/s")).first, Found::Absent);
+    }
+
+    #[test]
+    fn a_file_reached_through_proc_is_the_file_on_disk() {
+        let d = tempfile::tempdir().unwrap();
+        let d = d.path().canonicalize().unwrap();
+        std::fs::create_dir(d.join("sub")).unwrap();
+        for f in ["cwd", "root", "fd", "bare", "task"] { std::fs::write(d.join("sub").join(f), "x").unwrap(); }
+        let t = sh(&d, &format!("cat < /proc/self/cwd/sub/cwd; cat < /proc/$$/root{0}/sub/root; exec 5<{0}/sub 6<sub/bare; cat < /proc/self/fd/5/fd; cat < /proc/self/fd/6; cat < /proc/self/task/$$/cwd/sub/task; cat < /proc/self/status > /dev/null", d.display()));
+        assert_eq!((t.exit, t.incomplete.len()), (0, 0), "{:?}", t.incomplete);
+        for f in ["cwd", "root", "fd", "bare", "task"] { assert!(seen(&t, &d.join("sub").join(f)).read, "{f}"); }
+        let t = sh(&d, &format!("test -e /proc/{}/status", std::process::id()));
+        assert!(t.incomplete.iter().any(|w| w.contains("another process")), "{:?}", t.incomplete);
+    }
+
+    #[test]
+    fn a_message_to_an_address_is_seen_and_one_on_a_pair_is_not_marked() {
+        let py = |body: &str| run(&["python3".into(), "-I".into(), "-c".into(), format!("import socket\n{body}")]).unwrap();
+        let udp = "u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\n";
+        for send in ["u.sendto(b'x',('127.0.0.1',9))", "u.sendmsg([b'x'],[],0,('127.0.0.1',9))"] {
+            let t = py(&format!("{udp}{send}"));
+            assert!(t.exit == 0 && t.incomplete.iter().any(|w| w.contains("sent to an address")), "{send}: {:?}", t.incomplete);
+        }
+        let t = py("a,b=socket.socketpair()\na.send(b'x')\na.sendmsg([b'y'])\nassert b.recv(9)");
+        assert_eq!((t.exit, t.incomplete.len()), (0, 0), "{:?}", t.incomplete);
+    }
+
+    #[test]
+    fn a_command_runs_plain_where_tracing_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("t").to_string_lossy().into_owned();
+        assert_eq!({ REFUSE.set(true); let rc = execute(&["--out".into(), out.clone(), "--".into(), "/bin/sh".into(), "-c".into(), "exit 6".into()]).unwrap(); REFUSE.set(false); rc }, 6);
+        assert!(std::fs::read_to_string(&out).unwrap().contains("not traced"));
     }
 
     #[test]

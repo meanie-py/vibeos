@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use vibeos_build::Result;
 
-/// The checks traced so far. Each joins once its trace is complete and its cost measured.
+/// The checks traced so far. Each joins once its trace is complete and its cost measured. A
+/// check that compares file times, as make and cargo do, must not join: the receipt holds
+/// contents and modes, not dates.
 const TRACED: &[&str] = &["pyright:tools/rustconv/rustconv"];
 const REPO: &str = "<repo>";
 const MAX_LISTS: usize = 16;
@@ -24,7 +26,8 @@ pub fn traced(label: &str) -> bool {
     TRACED.contains(&label)
 }
 
-/// Not inputs: a process's view of itself, the memory it may size a heap by, and devices with
+/// Not inputs: a followed process's view of itself (read_trace.rs has already turned its cwd/,
+/// root/ and fd/ paths into real ones, and refused any other process's), the memory it may size a heap by, and devices with
 /// no contents of their own. Everything else outside the tree counts.
 fn ignored(p: &str) -> bool {
     let own = p.strip_prefix("/proc/").is_some_and(|r| {
