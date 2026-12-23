@@ -2468,6 +2468,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   0x1E (c0000006) in `memcpy`. The rerun of the same media was clean
   (`20261210-005035-wQYdBg`). Same signature, so the CD read path, not the payload.
   **Owner:** none. **Plan:** this entry. **Next:** log the failing CD request in uniata on the next hit. **Done when:** the failed read is explained and fixed.
+- **amd64 goes quiet for up to 4 s at a time late in boot (OPEN, found 2026-12-23, smp-bringup).**
+  With QEMU's ATAPI trace on, the CD drive gets no commands for 0.3 to 4 s at a stretch after the
+  desktop is up, in 10 of 11 boots of master `41a5e48aa70` (`20261223-010350-q9JftO-smoke-amd64`,
+  one vCPU, TCG). The boots pass. Not known: whether the guest is busy with the start-up test
+  programs, which use most of the CPU then, or is waiting for something. These gaps are in host
+  time, so they are not the snapshot-restore artifact in the field manual ("A wait of many seconds
+  in the last lines of a serial log"). **Owner:** none. **Plan:** this entry. **Next:** log idle and
+  busy CPU time across one gap. **Done when:** the time is accounted for, and fixed if it is a wait.
 - **arm64 kmtest ZwAllocateVirtualMemory: its two system threads now finish in the other order
   (open question, found 2026-10-19, research; benign for the ratchet).** The pass count moved
   576/579/582 on the version-flip + handle-biasing branch, where master reads 581. Thread 1's
