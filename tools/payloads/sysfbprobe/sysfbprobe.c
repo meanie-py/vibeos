@@ -17,11 +17,13 @@
  * outlives a boot) checks that a Device Manager disable survives a reboot. First run: disable
  * the idle root instance, register itself under Run, reboot. Second run: the root must come
  * up stopped with CM_PROB_DISABLED and CONFIGFLAG_DISABLED still set; enable it, clean up.
+ * Both runs also check that the desktop is Administrator's own (check_user).
  * Verdict: "[SYSFBPROBE] done VERDICT=PASS|FAIL". */
 #include <windows.h>
 #include <setupapi.h>
 #include <cfgmgr32.h>
 #include <regstr.h>
+#include <userenv.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -312,6 +314,40 @@ static const char RUN_VALUE[] = "sysfbpersist";
  * boot under TCG (install-smoke 20261219-144833-8irq4I), so the probe never ran its check. */
 static const char BOOT_KEY[] = "Software\\sysfbprobe-reboot-requested";
 
+/* The installed desktop belongs to Administrator: the token, the profile folder, the variables
+ * userinit gave the shell, and a registry hive the user can write (it once had the rights of
+ * the SYSTEM process that made it, which refused the user and left explorer no desktop). */
+static void check_user(void)
+{
+    static const char EXPECT[] = "Administrator", HOME[] = "\\Users\\Administrator";
+    char user[64] = "", profile[MAX_PATH] = "", env[MAX_PATH] = "", home[MAX_PATH] = "", drive[8] = "";
+    DWORD len = sizeof(user);
+    CHECK(GetUserNameA(user, &len) && _stricmp(user, EXPECT) == 0, "user is '%s'\n", user);
+
+    HANDLE token;
+    CHECK(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token), "no token: %lu\n", GetLastError());
+    len = sizeof(profile);
+    CHECK(GetUserProfileDirectoryA(token, profile, &len), "GetUserProfileDirectory: %lu\n", GetLastError());
+    CloseHandle(token);
+    GetEnvironmentVariableA("USERPROFILE", env, sizeof(env));
+    GetEnvironmentVariableA("HOMEPATH", home, sizeof(home));
+    GetEnvironmentVariableA("HOMEDRIVE", drive, sizeof(drive));
+    SAY("user=%s profile=%s USERPROFILE=%s HOMEDRIVE=%s HOMEPATH=%s\n", user, profile, env, drive, home);
+    CHECK(strlen(profile) > 2 && _stricmp(profile + 2, HOME) == 0, "profile folder is '%s'\n", profile);
+    CHECK(_stricmp(env, profile) == 0, "USERPROFILE is '%s', not '%s'\n", env, profile);
+    CHECK(_stricmp(home, HOME) == 0 && _strnicmp(drive, profile, 2) == 0,
+          "HOMEDRIVE '%s', HOMEPATH '%s'\n", drive, home);
+
+    HKEY key;
+    LONG err = RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\sysfbprobe-user", 0, NULL, 0, KEY_ALL_ACCESS,
+                               NULL, &key, NULL);
+    CHECK(err == ERROR_SUCCESS, "creating a key under HKEY_CURRENT_USER: %ld\n", err);
+    if (err == ERROR_SUCCESS) {
+        RegCloseKey(key);
+        RegDeleteKeyA(HKEY_CURRENT_USER, "Software\\sysfbprobe-user");
+    }
+}
+
 static int persist(void)
 {
     char self[MAX_PATH], state[MAX_PATH + 16], cmd[MAX_PATH + 16];
@@ -331,6 +367,7 @@ static int persist(void)
         }
     }
     expect_root_disabled = second;
+    check_user();
 
     wait_plugplay();
     wait_installs();

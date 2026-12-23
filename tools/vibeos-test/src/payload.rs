@@ -671,6 +671,8 @@ fn grade_crashes(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             .collect(),
     )
 }
+/// What wine/test.h puts after `Test failed` when the check is inside a `todo_wine`.
+const WINE_TODO: &str = ": (todo in Wine) ";
 /// The known failures of a sweep, counted in `Test failed` lines: Wine's summary counts a child
 /// process's failures twice, and its exit code stops at 255. A ratchet with at least one
 /// `lines <suite> <subtest> N` row is graded; without one this does nothing. Worse is more lines
@@ -681,6 +683,9 @@ fn grade_crashes(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
 /// tests leave no line, so a subtest that skips half of itself shows nowhere else.
 /// `may <suite> <subtest> <file>:<line> N`: that check fails in some runs only. Up to N failures
 /// of it are left out of the count, so one unsteady check need not widen the whole row.
+/// A failure Wine expects of itself (`todo_wine`, labelled by wine/test.h) counts like any other;
+/// how many there were is noted. That number is a guide: leaving such a block early labels the
+/// rest of the thread's failures, and tests that ask for Wine by hand have no mark.
 /// A death before the summary is grade_crashes', a timeout sweep_problem's. Returns
 /// (notes: better, unsteady or stale rows; what got worse).
 fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
@@ -736,9 +741,11 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
         list.lines().filter_map(|l| l.trim().strip_prefix(kind)).map(str::trim).collect()
     };
     let (empty, crash) = (rows_of("empty "), rows_of("crash "));
-    // Per run of a subtest: failed lines, and tests executed once its summary came.
-    let mut open: std::collections::BTreeMap<&str, (u64, Option<u64>)> = Default::default();
-    let mut runs: std::collections::BTreeMap<&str, Vec<(u64, Option<u64>)>> = Default::default();
+    // Per run of a subtest: failed lines, tests executed once its summary came, and how many of
+    // the failed lines are todo in Wine.
+    type Run = (u64, Option<u64>, u64);
+    let mut open: std::collections::BTreeMap<&str, Run> = Default::default();
+    let mut runs: std::collections::BTreeMap<&str, Vec<Run>> = Default::default();
     // What is left of each `may` row in the subtest's current run.
     let mut left = may.clone();
     for line in out.lines() {
@@ -746,13 +753,16 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             line.split_once("[APITEST:").and_then(|(_, rest)| rest.split_once("] "))
         {
             let run = open.entry(item).or_default();
-            if let Some((before, _)) = text.split_once(": Test failed") {
+            if let Some((before, after)) = text.split_once(": Test failed") {
                 // Another thread's `file:line` may stand before the check's own, or between it
                 // and the message.
                 let mut checks = before.rsplit(' ').map(|word| word.trim_end_matches(':'));
                 match checks.find(|check| left.get(&(item, *check)).is_some_and(|n| *n > 0)) {
                     Some(check) => *left.get_mut(&(item, check)).unwrap() -= 1,
-                    None => run.0 += 1,
+                    None => {
+                        run.0 += 1;
+                        run.2 += u64::from(after.starts_with(WINE_TODO));
+                    }
                 }
             } else if let Some((head, _)) = text.split_once(" tests executed (") {
                 // A child process prints a summary too; the subtest ran if any of them did.
@@ -768,7 +778,10 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
         }
     }
     for (item, runs) in &runs {
-        for (failed, executed) in runs {
+        for (failed, executed, todo) in runs {
+            if *todo > 0 {
+                notes.push(format!("  {item}: {failed} failed lines, {todo} of them todo in Wine"));
+            }
             let Some(executed) = executed else { continue };
             if *executed == 0 && *failed == 0 {
                 if !empty.contains(item) {
@@ -1527,6 +1540,19 @@ mod tests {
         }
         let pass = "[APITEST-SWEEP] result u.exe msg FAIL\n";
         assert!(grade_ratchet(list, pass, "[APITEST-SWEEP] ").1.is_empty(), "not items that must pass");
+    }
+    #[test]
+    fn a_failure_wine_expects_counts_and_is_noted() {
+        let out = "[APITEST:u.exe msg] msg.c:10: Test failed: x\n\
+                   [APITEST:u.exe msg] msg.c:11: Test failed: (todo in Wine) ctx: x\n\
+                   [APITEST:u.exe msg] msg.c:20: Test failed: (todo in Wine) x\n\
+                   [APITEST:u.exe msg] msg: 90 tests executed (0 marked as todo, 3 failures), 0 skipped.\n\
+                   [APITEST-SWEEP] exit u.exe msg code=3\n";
+        let note = "  u.exe msg: 2 failed lines, 1 of them todo in Wine".to_string();
+        let list = "lines u.exe msg 2\nmay u.exe msg msg.c:20 1\n";
+        assert_eq!(grade_lines(list, out), (vec![note], vec![]));
+        let (_, bad) = grade_lines("lines u.exe msg 2\n", out);
+        assert_eq!(bad, vec!["  u.exe msg: 3 failed lines, 2 allowed"]);
     }
     #[test]
     fn a_subtest_may_not_quietly_run_fewer_tests() {

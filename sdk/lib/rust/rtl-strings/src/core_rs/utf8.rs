@@ -18,10 +18,16 @@ pub const STATUS_BUFFER_TOO_SMALL: i32 = 0xC000_0023u32 as i32;
 /// the `uni_bytes / sizeof(WCHAR)` unit view; `dest` is the
 /// `utf8_bytes_max`-sized output (None ⇒ size-query). Returns
 /// `(bytes_written, status)`.
-pub fn unicode_to_utf8(
+pub fn unicode_to_utf8(src: &[u16], dest: Option<&mut [u8]>, max: u32) -> (u32, i32) {
+    mapped_to_utf8(src, dest, max, |c| c)
+}
+
+/// [`unicode_to_utf8`] over `map(unit)` for each unit of `src` (a case mapping).
+pub fn mapped_to_utf8(
     src: &[u16],
     mut dest: Option<&mut [u8]>,
     max: u32,
+    map: impl Fn(u16) -> u16,
 ) -> (u32, i32) {
     let mut written: u32 = 0;
     let mut status = STATUS_SUCCESS;
@@ -31,7 +37,7 @@ pub fn unicode_to_utf8(
     let n = src.len();
     let mut i = 0usize;
     while i < n {
-        let mut ch: u32 = src[i] as u32;
+        let mut ch: u32 = map(src[i]) as u32;
         if (0xDC00..=0xDFFF).contains(&ch) {
             ch = 0xFFFD;
             status = STATUS_SOME_NOT_MAPPED;
@@ -39,7 +45,7 @@ pub fn unicode_to_utf8(
             if i + 1 < n {
                 ch -= 0xD800;
                 ch <<= 10;
-                let lo = src[i + 1] as u32;
+                let lo = map(src[i + 1]) as u32;
                 if (0xDC00..=0xDFFF).contains(&lo) {
                     ch |= lo - 0xDC00;
                     ch += 0x0001_0000;

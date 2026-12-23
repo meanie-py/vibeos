@@ -118,11 +118,6 @@ pub union DISPLAYCONFIG_PATH_TARGET_INFO_DUMMYUNIONNAME {
     pub DUMMYSTRUCTNAME: DISPLAYCONFIG_PATH_TARGET_INFO_DUMMYSTRUCTNAME,
 }
 
-// Diverges from the C: sysparams.c's DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY enum holds both -1
-// and 0xFFFFFFFF, so GNU-mode clang/gcc widen it to 8 bytes (struct 56 bytes). The Windows ABI
-// (MSVC: enums are int) makes it 4, so this struct is 48 and DISPLAYCONFIG_PATH_INFO is 72,
-// the sizes QueryDisplayConfig callers allocate.
-// nolint: struct-vs-clang (C enum widened to 8 bytes by GNU-mode clang; Rust matches the 4-byte Windows ABI enum, 48 bytes)
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DISPLAYCONFIG_PATH_TARGET_INFO {
@@ -161,7 +156,6 @@ pub struct DISPLAYCONFIG_PATH_SOURCE_INFO {
     pub statusFlags: UINT32,
 }
 
-// nolint: struct-vs-clang (embeds DISPLAYCONFIG_PATH_TARGET_INFO, whose C enum GNU-mode clang widens to 8 bytes; 72 bytes is the Windows ABI size)
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct DISPLAYCONFIG_PATH_INFO {
@@ -263,8 +257,9 @@ pub const DISPLAYCONFIG_PATH_ACTIVE: u32 = 0x00000001;
 pub const QDC_ALL_PATHS: u32 = 0x00000001;
 pub const QDC_ONLY_ACTIVE_PATHS: u32 = 0x00000002;
 pub const QDC_DATABASE_CURRENT: u32 = 0x00000004;
-// QDC_VIRTUAL_MODE_AWARE | QDC_INCLUDE_HMD | QDC_VIRTUAL_REFRESH_RATE_AWARE: accepted, no effect.
-const QDC_MODIFIER_MASK: u32 = 0x00000010 | 0x00000020 | 0x00000040;
+const QDC_VIRTUAL_MODE_AWARE: u32 = 0x00000010;
+// With QDC_INCLUDE_HMD | QDC_VIRTUAL_REFRESH_RATE_AWARE: accepted, no effect.
+const QDC_MODIFIER_MASK: u32 = QDC_VIRTUAL_MODE_AWARE | 0x00000020 | 0x00000040;
 /// d3dkmdt.h D3DKMDT_VSS_OTHER (the video standard of a non-analogue signal).
 const D3DKMDT_VSS_OTHER: u32 = 255;
 const ENUM_CURRENT_SETTINGS_DC: u32 = 0xFFFFFFFF;
@@ -317,6 +312,7 @@ pub struct DISPLAYCONFIG_TARGET_PREFERRED_MODE {
 // The one adapter / one source / one target this machine has.  The LUID is fixed so that
 // every call agrees on it.
 const ADAPTER_LUID_LOW: u32 = 1;
+const EDD_GET_DEVICE_INTERFACE_NAME: DWORD = 1;
 const SOURCE_ID: UINT32 = 0;
 const TARGET_ID: UINT32 = 0;
 
@@ -412,6 +408,7 @@ pub unsafe extern "system" fn GetDisplayConfigBufferSizes(
         return ERROR_INVALID_PARAMETER as LONG;
     }
     if check_qdc_flags(flags).is_none() {
+        *numPathArrayElements = 0;
         return ERROR_INVALID_PARAMETER as LONG;
     }
     // One path (source 0 -> target 0), each with a source mode and a target mode.
@@ -433,6 +430,8 @@ pub unsafe extern "system" fn QueryDisplayConfig(
         || numModeInfoArrayElements.is_null()
         || pathArray.is_null()
         || modeInfoArray.is_null()
+        || *numPathArrayElements == 0
+        || *numModeInfoArrayElements == 0
     {
         return ERROR_INVALID_PARAMETER as LONG;
     }
@@ -444,9 +443,7 @@ pub unsafe extern "system" fn QueryDisplayConfig(
     if (base == QDC_DATABASE_CURRENT) == currentTopologyId.is_null() {
         return ERROR_INVALID_PARAMETER as LONG;
     }
-    if *numPathArrayElements < 1 || *numModeInfoArrayElements < 2 {
-        *numPathArrayElements = 1;
-        *numModeInfoArrayElements = 2;
+    if *numModeInfoArrayElements < 2 {
         return ERROR_INSUFFICIENT_BUFFER_DC;
     }
 
@@ -458,14 +455,18 @@ pub unsafe extern "system" fn QueryDisplayConfig(
     let freq = if dm.dmDisplayFrequency > 1 { dm.dmDisplayFrequency } else { 60 };
     let pos = dm.__bindgen_anon_1.__bindgen_anon_2.dmPosition;
 
+    // For a caller that knows virtual modes, the index is the high half, and the low half (the
+    // clone group, the desktop image) says there is none.
+    let mode_index = |index: u32| if flags & QDC_VIRTUAL_MODE_AWARE != 0 { index << 16 | 0xffff } else { index };
+
     let mut path: DISPLAYCONFIG_PATH_INFO = core::mem::zeroed();
     path.sourceInfo.adapterId = adapter_luid();
     path.sourceInfo.id = SOURCE_ID;
-    path.sourceInfo.DUMMYUNIONNAME.modeInfoIdx = 0;
+    path.sourceInfo.DUMMYUNIONNAME.modeInfoIdx = mode_index(0);
     path.sourceInfo.statusFlags = DISPLAYCONFIG_SOURCE_IN_USE;
     path.targetInfo.adapterId = adapter_luid();
     path.targetInfo.id = TARGET_ID;
-    path.targetInfo.DUMMYUNIONNAME.modeInfoIdx = 1;
+    path.targetInfo.DUMMYUNIONNAME.modeInfoIdx = mode_index(1);
     path.targetInfo.outputTechnology = DISPLAYCONFIG_OUTPUT_TECHNOLOGY_OTHER;
     path.targetInfo.rotation = DISPLAYCONFIG_ROTATION_IDENTITY;
     path.targetInfo.scaling = DISPLAYCONFIG_SCALING_IDENTITY;
@@ -497,7 +498,12 @@ pub unsafe extern "system" fn QueryDisplayConfig(
     tgt.infoType = DISPLAYCONFIG_MODE_INFO_TYPE_TARGET;
     tgt.id = TARGET_ID;
     tgt.adapterId = adapter_luid();
-    tgt.DUMMYUNIONNAME.targetMode = target_mode_from(&dm);
+    let mut target_mode = target_mode_from(&dm);
+    // The database holds no timing: its total size is zero (user32:monitor).
+    if base == QDC_DATABASE_CURRENT {
+        target_mode.targetVideoSignalInfo.totalSize = DISPLAYCONFIG_2DREGION { cx: 0, cy: 0 };
+    }
+    tgt.DUMMYUNIONNAME.targetMode = target_mode;
     *modeInfoArray.add(1) = tgt;
 
     *numPathArrayElements = 1;
@@ -514,18 +520,21 @@ pub unsafe extern "system" fn DisplayConfigGetDeviceInfo(
     packet: *mut DISPLAYCONFIG_DEVICE_INFO_HEADER,
 ) -> LONG {
     if packet.is_null() {
-        return ERROR_INVALID_PARAMETER as LONG;
+        return ERROR_GEN_FAILURE_DC;
     }
     let hdr = *packet;
     if (hdr.size as usize) < core::mem::size_of::<DISPLAYCONFIG_DEVICE_INFO_HEADER>() {
-        return ERROR_INVALID_PARAMETER as LONG;
+        return ERROR_GEN_FAILURE_DC;
     }
     let need = match hdr.type_ {
         DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME => core::mem::size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>(),
         DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME => core::mem::size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>(),
         DISPLAYCONFIG_DEVICE_INFO_GET_ADAPTER_NAME => core::mem::size_of::<DISPLAYCONFIG_ADAPTER_NAME>(),
         DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_PREFERRED_MODE => core::mem::size_of::<DISPLAYCONFIG_TARGET_PREFERRED_MODE>(),
-        _ => return ERROR_NOT_SUPPORTED as LONG,
+        DISPLAYCONFIG_DEVICE_INFO_SET_TARGET_PERSISTENCE..=DISPLAYCONFIG_DEVICE_INFO_SET_WCG_STATE => {
+            return ERROR_NOT_SUPPORTED as LONG
+        }
+        _ => return ERROR_INVALID_PARAMETER as LONG,
     };
     if (hdr.size as usize) < need {
         return ERROR_INVALID_PARAMETER as LONG;
@@ -559,10 +568,11 @@ pub unsafe extern "system" fn DisplayConfigGetDeviceInfo(
             (*p).connectorInstance = 0;
             (*p).monitorFriendlyDeviceName[0] = 0;
             (*p).monitorDevicePath[0] = 0;
-            // The monitor attached to the primary device (child enumeration).
+            // The monitor attached to the primary device (child enumeration). Its path is the
+            // device interface's, which a display without a monitor device does not have.
             let mut mon: DISPLAY_DEVICEW = core::mem::zeroed();
             mon.cb = core::mem::size_of::<DISPLAY_DEVICEW>() as DWORD;
-            if EnumDisplayDevicesW(dd.DeviceName.as_ptr(), 0, &mut mon, 0) != 0 {
+            if EnumDisplayDevicesW(dd.DeviceName.as_ptr(), 0, &mut mon, EDD_GET_DEVICE_INTERFACE_NAME) != 0 {
                 copy_wstr((*p).monitorFriendlyDeviceName.as_mut_ptr(), 64, mon.DeviceString.as_ptr());
                 copy_wstr((*p).monitorDevicePath.as_mut_ptr(), 128, mon.DeviceID.as_ptr());
             }

@@ -25,6 +25,7 @@ cpp_quote("#endif")
 
 typedef enum tagTomConstants
 {
+    /* wide-enum: constants only; nothing has this type */
     tomFalse       = 0,
     tomTrue        = -1,
     tomUndefined   = -9999999,

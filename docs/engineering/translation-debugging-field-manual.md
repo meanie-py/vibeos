@@ -7073,6 +7073,12 @@ Further instances of "the C is not the contract":
   `scan_hresult_multi_eval` flags a call handed to `__HRESULT_FROM_WIN32` in C and a Rust
   `macro_rules! HRESULT_FROM_WIN32` that repeats its argument (fltmc and w32time had one). Other
   function-like SDK macros still multi-evaluate as in C.
+- **The C's ENUM WIDTH.** The Microsoft compiler makes every enum an `int`; clang makes one with both a
+  negative value and one above `INT_MAX` 64 bits wide, and the structures that hold it grow. wingdi.h's
+  `OTHER = -1` beside `FORCE_UINT32 = 0xFFFFFFFF` made a C program's DISPLAYCONFIG_PATH_INFO 88 bytes, not
+  72, so our (correct) Rust user32 failed calls from the Wine test with 87, then 31. **31 was also a pass:
+  the test has a `broken(ret == ERROR_GEN_FAILURE) /* Win8 */` under `__REACTOS__`. When failures vanish,
+  check that the call works, not only that the line is gone.** Guard: lint rule `scan_wide_enum`.
 - **The C said `FIXME` and the port kept it as the contract.** Upstream's portable
   `math/arm64/{log10,pow}.c` are placeholders (`log10` divides by ten in a loop; `pow`'s general case is
   `return 0.0; // FIXME`), and cnt-rust ported both "verbatim, so the difftest stays bit-exact", with a
