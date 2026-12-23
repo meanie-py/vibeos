@@ -162,6 +162,8 @@ unsafe extern "C" fn ProcessDeviceInstallEvent(
 pub unsafe extern "system" fn PnpEventThread(
     lpParameter: LPVOID,
 ) -> u32 {
+    // DevicePropertyChangeEvent in ndk/cmtypes.h as ReactOS builds it; the bindings leave it out.
+    const DEVICE_PROPERTY_CHANGE_EVENT: u32 = 9;
     // event.c:241 is `PLUGPLAY_CONTROL_USER_RESPONSE_DATA ResponseData = {0, 0, 0, 0};` — a
     // POSITIONAL zero initializer. The translation named the members instead, and invented the
     // names (the real struct is Unknown1..Unknown4). Note `Unknown4` happens to line up, which
@@ -199,7 +201,7 @@ pub unsafe extern "system" fn PnpEventThread(
         }
 
         if !NT_SUCCESS(Status) {
-            // DPRINT removed
+            DPRINT1!("NtGetPlugPlayEvent() failed (Status 0x%08lx)\n", Status);
             break;
         }
 
@@ -217,8 +219,11 @@ pub unsafe extern "system" fn PnpEventThread(
                 ProcessDeviceInstallEvent(PnpEvent);
             }
 
+            // Quiet in the C too
+            DEVICE_PROPERTY_CHANGE_EVENT => {}
+
             _ => {
-                // DPRINT removed
+                DPRINT1!("Unsupported Event Category: %lu\n", (*PnpEvent).EventCategory);
             }
         }
 
@@ -226,7 +231,7 @@ pub unsafe extern "system" fn PnpEventThread(
                                    &mut ResponseData as *mut _ as LPVOID,
                                    core::mem::size_of::<PLUGPLAY_CONTROL_USER_RESPONSE_DATA>() as u32);
         if !NT_SUCCESS(Status) {
-            // DPRINT removed
+            DPRINT1!("NtPlugPlayControl(PlugPlayControlUserResponse) failed (Status 0x%08lx)\n", Status);
             break;
         }
     }
