@@ -1440,6 +1440,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
     directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
     has a journal and a debug check that pass on native i386 and under WoW64.
+- **An exception caught outside a window procedure can leave the thread in that window's DPI
+  context (OPEN, filed 2026-12-23).** user32 enters the window's context for each call and puts the
+  thread's own back when `InWindowContext` (`user32-rust/src/misc/dpi.rs`) is dropped. If the window
+  procedure raises an exception that a handler further out catches, that frame is abandoned and the
+  drop never runs. Found by the integrator reading the code; no test reproduces it. Only a window
+  whose context differs from its thread's is affected. **Owner:** the fex lane. **Plan:** this entry.
+  **Next:** a test that catches an exception from such a window's procedure and then compares
+  `GetThreadDpiAwarenessContext`; then `ntdll_sys::seh::try_finally` around the call, only when the
+  context was really switched, so that ordinary messages cost nothing extra. **Done when:** that test
+  passes as a 64-bit and a 32-bit program.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in

@@ -6536,45 +6536,59 @@ unsafe extern "C" fn Wow64Manual_NtUserFindExistingCursorIcon(a: *mut ULONG) -> 
     return ((Ret as ULONG_PTR) as ULONG) as NTSTATUS;
 }
 
+fn Wow64pCursorData32to64(C32: &WOW64_CURSORDATA32) -> WOW64_CURSORDATA64 {
+    WOW64_CURSORDATA64 {
+        lpName: C32.lpName as ULONGLONG,
+        lpModName: C32.lpModName as ULONGLONG,
+        rt: C32.rt,
+        dummy: C32.dummy,
+        CURSORF_flags: C32.CURSORF_flags,
+        xHotspot: C32.xHotspot,
+        yHotspot: C32.yHotspot,
+        hbmMask: C32.hbmMask as ULONGLONG,
+        hbmColor: C32.hbmColor as ULONGLONG,
+        hbmAlpha: C32.hbmAlpha as ULONGLONG,
+        rcBounds: C32.rcBounds,
+        hbmUserAlpha: C32.hbmUserAlpha as ULONGLONG,
+        bpp: C32.bpp,
+        cx: C32.cx,
+        cy: C32.cy,
+        cpcur: C32.cpcur,
+        cicur: C32.cicur,
+        aspcur: C32.aspcur as ULONGLONG,
+        aicur: C32.aicur as ULONGLONG,
+        ajifRate: C32.ajifRate as ULONGLONG,
+        iicur: C32.iicur as UINT,
+    }
+}
+
 unsafe extern "C" fn Wow64Manual_NtUserSetCursorIconData(a: *mut ULONG) -> NTSTATUS {
     let mut Mod64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut Rsrc64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
-    let mut C32: *mut WOW64_CURSORDATA32 =
+    let C32: *mut WOW64_CURSORDATA32 =
         (*a.add(3 as usize)) as ULONG_PTR as *mut WOW64_CURSORDATA32;
     let mut C64: WOW64_CURSORDATA64 = core::mem::zeroed();
-    let mut i: i32 = 0;
+    let mut Frames64: *mut WOW64_CURSORDATA64 = core::ptr::null_mut();
 
     if !C32.is_null() {
-        C64.lpName = (*C32).lpName as ULONG_PTR as ULONGLONG;
-        C64.lpModName = (*C32).lpModName as ULONG_PTR as ULONGLONG;
-        C64.rt = (*C32).rt;
-        C64.dummy = (*C32).dummy;
-        C64.CURSORF_flags = (*C32).CURSORF_flags;
-        C64.xHotspot = (*C32).xHotspot;
-        C64.yHotspot = (*C32).yHotspot;
-        C64.hbmMask = (*C32).hbmMask as ULONG_PTR as ULONGLONG;
-        C64.hbmColor = (*C32).hbmColor as ULONG_PTR as ULONGLONG;
-        C64.hbmAlpha = (*C32).hbmAlpha as ULONG_PTR as ULONGLONG;
-        i = 0 as i32;
-        while i < 4 as i32 {
-            C64.rcBounds[i as usize] = (*C32).rcBounds[i as usize];
-            i += 1;
-        }
-        C64.hbmUserAlpha = (*C32).hbmUserAlpha as ULONG_PTR as ULONGLONG;
-        C64.bpp = (*C32).bpp;
-        C64.cx = (*C32).cx;
-        C64.cy = (*C32).cy;
-        C64.cpcur = (*C32).cpcur;
-        C64.cicur = (*C32).cicur;
-        C64.aspcur = (*C32).aspcur as ULONG_PTR as ULONGLONG;
-        C64.aicur = (*C32).aicur as ULONG_PTR as ULONGLONG;
-        C64.ajifRate = (*C32).ajifRate as ULONG_PTR as ULONGLONG;
-        C64.iicur = (*C32).iicur as UINT;
-        if (*C32).CURSORF_flags & WOW64_CURSORF_ACON as ULONG != 0 {
-            DbgPrint(
-                b"[WOW64] NtUserSetCursorIconData: ANIMATED cursor \xE2\x80\x94 frame arrays not re-marshalled (owed)\n\0"
-                    .as_ptr() as PCSTR,
-            );
+        C64 = Wow64pCursorData32to64(&*C32);
+        // An animated cursor has an array of these, one for each frame. The step and rate arrays
+        // are 32-bit values on both sides. win32k refuses more than 1000 frames.
+        let Frames32 = (*C32).aspcur as ULONG_PTR as *const WOW64_CURSORDATA32;
+        let Count = C64.cpcur as usize;
+        if C64.CURSORF_flags & WOW64_CURSORF_ACON as ULONG != 0
+            && !Frames32.is_null()
+            && Count <= 1000
+        {
+            Frames64 = Wow64pIoctlAlloc((Count * core::mem::size_of::<WOW64_CURSORDATA64>()) as _)
+                as *mut WOW64_CURSORDATA64;
+            if Frames64.is_null() {
+                return 0;
+            }
+            for n in 0..Count {
+                Frames64.add(n).write(Wow64pCursorData32to64(&*Frames32.add(n)));
+            }
+            C64.aspcur = Frames64 as ULONG_PTR as ULONGLONG;
         }
     }
 
@@ -6590,7 +6604,7 @@ unsafe extern "C" fn Wow64Manual_NtUserSetCursorIconData(a: *mut ULONG) -> NTSTA
         },
         *a.add(0 as usize),
     );
-    return NtUserSetCursorIconData(
+    let Ret = NtUserSetCursorIconData(
         *a.add(0 as usize) as LONG as LONG_PTR as HANDLE,
         Wow64pUS32to64(*a.add(1 as usize), core::ptr::addr_of_mut!(Mod64)) as PVOID,
         Wow64pUS32to64(*a.add(2 as usize), core::ptr::addr_of_mut!(Rsrc64)) as PVOID,
@@ -6600,6 +6614,10 @@ unsafe extern "C" fn Wow64Manual_NtUserSetCursorIconData(a: *mut ULONG) -> NTSTA
             core::ptr::null_mut()
         },
     ) as NTSTATUS;
+    if !Frames64.is_null() {
+        Wow64pIoctlFree(Frames64 as PVOID);
+    }
+    Ret
 }
 
 unsafe extern "C" fn Wow64pUSUp(U32Ptr: ULONG, U64: *mut WOW64_UNICODE_STRING64_M) {
