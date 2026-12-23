@@ -87,6 +87,9 @@ boot stamp first (its media is no longer current), writes none, and cannot be co
 `--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it. It leaves a
 receipt named `<tree>.i386-usermode.json`, which `build_arch: i386` payloads (appstorm32 and
 the like) accept as "built from this tree"; readers of the full `.i386.json` receipt are unaffected.
+When `build-i386` is older than the tree, a build with a payload that runs 32-bit programs
+(`wow64winetest`, `appstorm32`, …) stops at the `wow64-source` stage with the command that
+refreshes it, because the payload would grade old DLLs. Any other media gets a warning there.
 
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
