@@ -5,7 +5,7 @@ name: hkcr
 description: HKEY_CLASSES_ROOT, 64-bit and under WoW64
 arches: [amd64]
 
-build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests && VIBEOS_PAYLOAD= ./vibeos-cli build --arch {arch} --test-tree --apitests && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=hkcr ./vibeos-cli build --arch {arch}'
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests advapi32 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch {arch} --test-tree --apitests --winetests advapi32 && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=hkcr ./vibeos-cli build --arch {arch}'
 
 binaries:
   - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
