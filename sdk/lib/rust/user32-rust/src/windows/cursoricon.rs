@@ -38,6 +38,7 @@ extern "system" {
     fn LoadLibraryExW(lpLibFileName: LPCWSTR, hFile: HANDLE, dwFlags: DWORD) -> HMODULE;
     fn FreeLibrary(hLibModule: HMODULE) -> BOOL;
     fn MultiByteToWideChar(CodePage: u32, dwFlags: DWORD, lpMultiByteStr: LPCSTR, cbMultiByte: core::ffi::c_int, lpWideCharStr: LPWSTR, cchWideChar: core::ffi::c_int) -> core::ffi::c_int;
+    fn SearchPathW(lpPath: LPCWSTR, lpFileName: LPCWSTR, lpExtension: LPCWSTR, nBufferLength: DWORD, lpBuffer: LPWSTR, lpFilePart: *mut LPWSTR) -> DWORD;
     fn CreateFileW( lpFileName: LPCWSTR, dwDesiredAccess: u32, dwShareMode: u32, lpSecurityAttributes: *mut core::ffi::c_void, dwCreationDisposition: u32, dwFlagsAndAttributes: u32, hTemplateFile: *mut core::ffi::c_void, ) -> *mut core::ffi::c_void;
     fn CreateFileMappingW( hFile: *mut core::ffi::c_void, lpFileMappingAttributes: *mut core::ffi::c_void, flProtect: u32, dwMaximumSizeHigh: u32, dwMaximumSizeLow: u32, lpName: LPCWSTR, ) -> *mut core::ffi::c_void;
     fn MapViewOfFile( hFileMappingObject: *mut core::ffi::c_void, dwDesiredAccess: u32, dwFileOffsetHigh: u32, dwFileOffsetLow: u32, dwNumberOfBytesToMap: usize, ) -> *mut core::ffi::c_void;
@@ -627,15 +628,34 @@ unsafe fn map_fileW(name: LPCWSTR, filesize: LPDWORD) -> *mut core::ffi::c_void 
 
     let mut ptr: LPVOID = core::ptr::null_mut();
 
-    let hFile = CreateFileW(
-        name,
-        GENERIC_READ,
-        FILE_SHARE_READ,
-        core::ptr::null_mut(),
-        OPEN_EXISTING,
-        FILE_FLAG_RANDOM_ACCESS,
-        core::ptr::null_mut(),
-    );
+    let open = |path: LPCWSTR| {
+        CreateFileW(
+            path,
+            GENERIC_READ,
+            FILE_SHARE_READ,
+            core::ptr::null_mut(),
+            OPEN_EXISTING,
+            FILE_FLAG_RANDOM_ACCESS,
+            core::ptr::null_mut(),
+        )
+    };
+    let mut hFile = open(name);
+    // DIVERGES from the C: the file may also be next to the program or on the PATH
+    // (user32:cursoricon test_LoadImage_working_directory).
+    if hFile == INVALID_HANDLE_VALUE as *mut core::ffi::c_void {
+        let mut path = [0u16; 260];
+        let len = SearchPathW(
+            core::ptr::null(),
+            name,
+            core::ptr::null(),
+            path.len() as DWORD,
+            path.as_mut_ptr(),
+            core::ptr::null_mut(),
+        );
+        if len != 0 && (len as usize) < path.len() {
+            hFile = open(path.as_ptr());
+        }
+    }
     if hFile != INVALID_HANDLE_VALUE as *mut core::ffi::c_void {
         let hMapping = CreateFileMappingW(
             hFile,
