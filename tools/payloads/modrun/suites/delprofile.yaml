@@ -1,0 +1,26 @@
+# userenv's DeleteProfileW, on profiles the probe makes for itself. No oracle: the C looks the
+# profile up only when it is given a path, and then in the wrong key.
+module: delprofile
+variants:
+  rust: '%SystemRoot%\bin\modrun\delprofile.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/delprofile-{arch}.exe', dest: bin/modrun/delprofile.exe}
+cases:
+  - id: all
+    expect:
+      - 'setup markers=3 victim=1 keys=0'
+      - 'unknown-sid: ok=0 err=2 victim=1 markers=3'
+      - 'empty-image-path: ok=0 err=161 victim=1 markers=3'
+      - 'empty-path: ok=0 err=161 victim=1 markers=3'
+      - 'relative: ok=0 err=161 victim=1 markers=3'
+      - 'drive-root: ok=0 err=161 victim=1 markers=3'
+      - 'profiles-folder: ok=0 err=161 victim=1 markers=3'
+      - 'profiles-folder-slash: ok=0 err=161 victim=1 markers=3'
+      - 'dot-dot: ok=0 err=161 victim=1 markers=3'
+      - 'windows-folder: ok=0 err=161 victim=1 markers=3'
+      - 'no-path: ok=1 err=0 victim=0 markers=3'
+      - 'with-path: ok=1 err=0 victim=0 markers=3'
+      - 'missing-profile: ok=0 err=2 victim=0 markers=3'
+      - 'group common=0 create=1 delete=1 dot-dot=0 err=161'
+      - 'group common=1 create=1 delete=1 dot-dot=0 err=161'
+      - 'probe done'

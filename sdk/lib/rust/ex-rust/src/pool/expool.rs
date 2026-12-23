@@ -27,19 +27,19 @@ extern "C" {
 
 /// Get pool header from data pointer: (PPOOL_HEADER)((uptr)x - sizeof(POOL_HEADER))
 #[inline]
-unsafe fn pool_entry(x: PVOID) -> PPOOL_HEADER {
+fn pool_entry(x: PVOID) -> PPOOL_HEADER {
     (x as usize - POOL_BLOCK_SIZE) as PPOOL_HEADER
 }
 
 /// Get free block (LIST_ENTRY) from pool header: (PLIST_ENTRY)((uptr)x + sizeof(POOL_HEADER))
 #[inline]
-unsafe fn pool_free_block(x: PPOOL_HEADER) -> PLIST_ENTRY {
+fn pool_free_block(x: PPOOL_HEADER) -> PLIST_ENTRY {
     (x as usize + POOL_BLOCK_SIZE) as PLIST_ENTRY
 }
 
 /// Get block at offset i from header: (PPOOL_HEADER)((uptr)x + i * POOL_BLOCK_SIZE)
 #[inline]
-unsafe fn pool_block(x: PPOOL_HEADER, i: isize) -> PPOOL_HEADER {
+fn pool_block(x: PPOOL_HEADER, i: isize) -> PPOOL_HEADER {
     (x as usize).wrapping_add((i as usize).wrapping_mul(POOL_BLOCK_SIZE)) as PPOOL_HEADER
 }
 

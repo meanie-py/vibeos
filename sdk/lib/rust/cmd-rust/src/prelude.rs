@@ -122,6 +122,7 @@ extern "C" {
     pub fn _getdrive() -> ::core::ffi::c_int; // msvcrt-sys/src/bindgen_i386.rs
     pub fn _pclose(file: *mut FILE) -> i32; // msvcrt-crt-rust/src/msvcrt/process.rs
     pub fn _vswprintf(str_: *mut u16, format: *const u16, args: *mut u8) -> i32; // msvcrt-crt-rust/src/printf_shells.rs
+    pub fn _vsnwprintf(str_: *mut u16, count: usize, format: *const u16, args: *mut u8) -> i32; // msvcrt.spec
     pub fn _wcsdup(arg1: *const wchar_t) -> *mut wchar_t; // msvcrt-sys/src/bindgen_i386.rs
     pub fn _wcsnicmp(a: *const u16, b: *const u16, n: usize) -> c_int; // desk-rust/src/prelude.rs
     pub fn _wcsupr(s: LPWSTR) -> LPWSTR; // shell32-rust/src/prelude.rs

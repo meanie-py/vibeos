@@ -1,0 +1,16 @@
+# nls: native, then the same tests built 32-bit.
+set WINETEST_PLATFORM=reactos
+timeout kernel32_winetest.exe 900
+timeout kernel32_winetest32.exe 900
+ntdll_apitest.exe NtGetNlsSectionPtr
+ntdll_apitest.exe NtSetDefaultLocale
+ntdll_apitest.exe RtlLocale
+kernel32_apitest.exe WideCharToMultiByte
+kernel32_apitest.exe MultiByteToWideChar
+kernel32_winetest.exe codepage
+kernel32_winetest.exe locale
+ntdll_apitest32.exe NtGetNlsSectionPtr
+kernel32_apitest32.exe WideCharToMultiByte
+kernel32_apitest32.exe MultiByteToWideChar
+kernel32_winetest32.exe codepage
+kernel32_winetest32.exe locale

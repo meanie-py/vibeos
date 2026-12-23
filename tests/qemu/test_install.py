@@ -61,6 +61,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.qemu import hive_rights
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -859,6 +860,15 @@ def _wait_marker(vm: QemuVM) -> str:
         return out
 
 
+def _pause(vm: QemuVM) -> None:
+    """Pause a running VM before its disk is copied: vm_stop drains and flushes every block
+    device, so the qcow2 carries the clusters QEMU had allocated but not yet written back."""
+    try:
+        vm.qmp.execute("stop")
+    except Exception:
+        pass
+
+
 def _staged_disk(vm: QemuVM) -> Path:
     """Where QEMU actually wrote the disk: windows-host stages a copy."""
     staging = getattr(vm, "_win_staging", None)
@@ -1042,13 +1052,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             written = _staged_disk(vm)
             if installed and written != install_disk:
                 if vm._proc is not None and vm._proc.poll() is None:
-                    # Still running (it crashed instead of rebooting): pause it first. vm_stop
-                    # drains and flushes every block device, so the qcow2 on disk carries the
-                    # clusters QEMU had allocated but not yet written back.
-                    try:
-                        vm.qmp.execute("stop")
-                    except Exception:
-                        pass
+                    # Still running (it crashed instead of rebooting).
+                    _pause(vm)
                 shutil.copyfile(written, install_disk)
         finally:
             vm.stop()
@@ -1077,6 +1082,10 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
                 )
             except Exception:
                 pass
+        # What the installed system wrote is evidence (its registry, its logs), and a
+        # windows-host boot runs on a staged copy that goes with the VM.
+        _pause(vm)
+        shutil.copyfile(_staged_disk(vm), root / "finished.qcow2")
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
@@ -1102,4 +1111,11 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # was done, or the probe never rebooted); more is a reboot loop.
         stages = "GUI setup, desktop + disable, persist check" if _PERSIST else "GUI setup, desktop"
         problems.append(f"stage 2: expected {_INSTALLED_BOOTS} boots ({stages}), saw {boots}")
+    if failure is None:
+        open_keys = hive_rights.problems(root / "finished.qcow2")
+        if open_keys:
+            problems.append(
+                f"stage 2: {len(open_keys)} registry keys are open to ordinary users:\n"
+                + "\n".join(open_keys[:20])
+            )
     assert not problems, "\n\n".join(problems)

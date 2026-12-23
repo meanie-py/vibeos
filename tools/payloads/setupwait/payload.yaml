@@ -1,0 +1,19 @@
+# setupwait: boot until the LiveCD's own setup (driver installs, then COM registration) is done.
+# It runs no program: the file it stages only names it in the media, which the compiler requires.
+# Every payload that waits for setup sits behind it, so a hang there (such as the thread-open race
+# that ObOpenCreating tests) blocks them all, and this is the shortest boot that can show one.
+#   VIBEOS_PAYLOAD=setupwait ./vibeos-cli build --arch amd64
+#   ./vibeos-cli farm --arches amd64 --payload setupwait --smp 2 --boots 30 --workers 3 --polite
+# umpnpmgr prints one "Installing:" line per device; none for 180 s, and no end, is a stall.
+name: setupwait
+description: does the LiveCD's setup finish
+
+binaries:
+  - src: tools/payloads/setupwait/setupwait.txt
+    dest: bin/setupwait.txt
+
+test:
+  launch_marker: "[SYSSETUP] InstallLiveCD: registration done"
+  progress_marker: "Installing: "
+  progress_stall_secs: 180
+  launch_drain_secs: 900
