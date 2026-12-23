@@ -22,7 +22,7 @@
 //! a hit leaves `<exe>.cell-cache` beside it, and the next miss deletes that .exe first so
 //! cargo relinks instead of trusting it. Anything unexpected is a miss: cargo runs as
 //! before. Side-output requests (IR, link map, link trace) and a verify nonce bypass.
-use vibeos_build::{cargo_unit, Error, Result};
+use vibeos_build::{cell_manifest::cargo_unit, Error, Result};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;

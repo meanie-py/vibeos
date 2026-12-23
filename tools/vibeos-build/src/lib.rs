@@ -184,7 +184,6 @@ pub mod lld_forwarding;
 pub mod media_stage;
 
 pub mod cargo_orchestrate;
-pub mod cargo_unit;
 
 pub mod build_policy;
 pub mod build_reporting;

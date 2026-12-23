@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use vibeos_build::cargo_unit::{linked_unit, unit_hash};
+use vibeos_build::cell_manifest::cargo_unit::{linked_unit, unit_hash};
 
 const RULE: &str = "scan_import_shadows";
 const BASELINE: &str = "tools/lint-baseline/scan_import_shadows.txt";
