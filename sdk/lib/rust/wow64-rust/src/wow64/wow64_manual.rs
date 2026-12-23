@@ -4972,7 +4972,7 @@ unsafe extern "C" fn Wow64Manual_NtUserProcessConnect(a: *mut ULONG) -> NTSTATUS
 }
 
 unsafe extern "C" fn Wow64pMsg32To64(M32: *const WOW64_MSG32, M64: *mut WOW64_MSG64) {
-    (*M64).hwnd = (*M32).hwnd as ULONGLONG; (*M64).message = (*M32).message; (*M64)._pad0 = 0 as ULONG;
+    (*M64).hwnd = handle64((*M32).hwnd); (*M64).message = (*M32).message; (*M64)._pad0 = 0 as ULONG;
     (*M64).wParam = (*M32).wParam as ULONGLONG; (*M64).lParam = (*M32).lParam as ULONGLONG;
     (*M64).time = (*M32).time; (*M64).ptx = (*M32).ptx; (*M64).pty = (*M32).pty;
     (*M64)._pad1 = 0 as ULONG;
@@ -4982,6 +4982,13 @@ unsafe extern "C" fn Wow64pMsg32To64(M32: *const WOW64_MSG32, M64: *mut WOW64_MS
 /// is (HWND)-1 and HWND_MESSAGE (HWND)-3, and win32k compares against the 64-bit values.
 unsafe fn guest_handle(a: *mut ULONG, n: usize) -> PVOID {
     *a.add(n) as LONG as LONG_PTR as PVOID
+}
+
+/// A handle field of a guest struct, for the 64-bit struct's ULONGLONG field. It sign-extends
+/// like [`guest_handle`]: a menu item's HBMMENU_CALLBACK is -1, and win32k compares all 64 bits.
+/// Zero-extended, a 32-bit program was never asked to measure or draw its own menu bitmaps.
+const fn handle64(guest: ULONG) -> ULONGLONG {
+    guest as LONG as LONG_PTR as ULONGLONG
 }
 
 /// Where win32k writes the 64-bit form of a guest out-buffer. A guest NULL stays NULL: win32k
@@ -5186,12 +5193,12 @@ unsafe extern "C" fn Wow64Manual_NtUserRegisterClassExWOW(a: *mut ULONG) -> NTST
     W64.cbClsExtra = (*W32).cbClsExtra;
     W64.cbWndExtra = (*W32).cbWndExtra;
     W64.hInstance = (*W32).hInstance as ULONGLONG;
-    W64.hIcon = (*W32).hIcon as ULONGLONG;
-    W64.hCursor = (*W32).hCursor as ULONGLONG;
-    W64.hbrBackground = (*W32).hbrBackground as ULONGLONG;
+    W64.hIcon = handle64((*W32).hIcon);
+    W64.hCursor = handle64((*W32).hCursor);
+    W64.hbrBackground = handle64((*W32).hbrBackground);
     W64.lpszMenuName = (*W32).lpszMenuName as ULONGLONG;
     W64.lpszClassName = (*W32).lpszClassName as ULONGLONG;
-    W64.hIconSm = (*W32).hIconSm as ULONGLONG;
+    W64.hIconSm = handle64((*W32).hIconSm);
 
     if !CN32.is_null() {
         CN64.Length = (*CN32).Length;
@@ -5526,12 +5533,12 @@ unsafe extern "C" fn Wow64Manual_NtUserGetClassInfo(a: *mut ULONG) -> NTSTATUS {
     W64.cbClsExtra = (*W32).cbClsExtra;
     W64.cbWndExtra = (*W32).cbWndExtra;
     W64.hInstance = (*W32).hInstance as ULONGLONG;
-    W64.hIcon = (*W32).hIcon as ULONGLONG;
-    W64.hCursor = (*W32).hCursor as ULONGLONG;
-    W64.hbrBackground = (*W32).hbrBackground as ULONGLONG;
+    W64.hIcon = handle64((*W32).hIcon);
+    W64.hCursor = handle64((*W32).hCursor);
+    W64.hbrBackground = handle64((*W32).hbrBackground);
     W64.lpszMenuName = (*W32).lpszMenuName as ULONGLONG;
     W64.lpszClassName = (*W32).lpszClassName as ULONGLONG;
-    W64.hIconSm = (*W32).hIconSm as ULONGLONG;
+    W64.hIconSm = handle64((*W32).hIconSm);
 
     Ret = (NtUserGetClassInfo(
         (*a.offset(0 as isize) as ULONG_PTR as PVOID).cast(),
@@ -5598,14 +5605,14 @@ unsafe extern "C" fn Wow64Manual_NtUserThunkedMenuItemInfo(a: *mut ULONG) -> NTS
         M64.fState = (*M32).fState;
         M64.wID = (*M32).wID;
         M64.__pad0 = 0 as ULONG;
-        M64.hSubMenu = (*M32).hSubMenu as ULONGLONG;
-        M64.hbmpChecked = (*M32).hbmpChecked as ULONGLONG;
-        M64.hbmpUnchecked = (*M32).hbmpUnchecked as ULONGLONG;
+        M64.hSubMenu = handle64((*M32).hSubMenu);
+        M64.hbmpChecked = handle64((*M32).hbmpChecked);
+        M64.hbmpUnchecked = handle64((*M32).hbmpUnchecked);
         M64.dwItemData = (*M32).dwItemData as ULONGLONG;
         M64.dwTypeData = (*M32).dwTypeData as ULONGLONG;
         M64.cch = (*M32).cch;
         M64.__pad1 = 0 as ULONG;
-        M64.hbmpItem = (*M32).hbmpItem as ULONGLONG;
+        M64.hbmpItem = handle64((*M32).hbmpItem);
         M64p = core::ptr::addr_of_mut!(M64) as PVOID;
     }
     if !Cap32.is_null() {
@@ -5822,7 +5829,7 @@ unsafe extern "C" fn Wow64Manual_NtUserEndPaint(a: *mut ULONG) -> NTSTATUS {
     if P32.is_null() {
         return NtUserEndPaint(guest_handle(a, 0).cast(), core::ptr::null()) as NTSTATUS;
     }
-    P64.hdc = (*P32).hdc as ULONGLONG;
+    P64.hdc = handle64((*P32).hdc);
     P64.fErase = (*P32).fErase;
     i = 0;
     while i < 4 {
@@ -6552,15 +6559,15 @@ unsafe extern "C" fn Wow64Manual_NtUserSetCursorIconData(a: *mut ULONG) -> NTSTA
         C64.CURSORF_flags = (*C32).CURSORF_flags;
         C64.xHotspot = (*C32).xHotspot;
         C64.yHotspot = (*C32).yHotspot;
-        C64.hbmMask = (*C32).hbmMask as ULONG_PTR as ULONGLONG;
-        C64.hbmColor = (*C32).hbmColor as ULONG_PTR as ULONGLONG;
-        C64.hbmAlpha = (*C32).hbmAlpha as ULONG_PTR as ULONGLONG;
+        C64.hbmMask = handle64((*C32).hbmMask);
+        C64.hbmColor = handle64((*C32).hbmColor);
+        C64.hbmAlpha = handle64((*C32).hbmAlpha);
         i = 0 as i32;
         while i < 4 as i32 {
             C64.rcBounds[i as usize] = (*C32).rcBounds[i as usize];
             i += 1;
         }
-        C64.hbmUserAlpha = (*C32).hbmUserAlpha as ULONG_PTR as ULONGLONG;
+        C64.hbmUserAlpha = handle64((*C32).hbmUserAlpha);
         C64.bpp = (*C32).bpp;
         C64.cx = (*C32).cx;
         C64.cy = (*C32).cy;
@@ -9513,7 +9520,7 @@ unsafe extern "C" fn Wow64Manual_NtUserThunkedMenuInfo(a: *mut ULONG) -> NTSTATU
     M64.fMask = (*M32).fMask;
     M64.dwStyle = (*M32).dwStyle;
     M64.cyMax = (*M32).cyMax;
-    M64.hbrBack = (*M32).hbrBack as ULONGLONG;
+    M64.hbrBack = handle64((*M32).hbrBack);
     M64.dwContextHelpID = (*M32).dwContextHelpID;
     M64.__pad = 0 as ULONG;
     M64.dwMenuData = (*M32).dwMenuData as ULONGLONG;
