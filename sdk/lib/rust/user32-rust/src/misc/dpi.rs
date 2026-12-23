@@ -1,12 +1,15 @@
 //! misc/dpi.rs — per-DPI user32 entry points (Windows 10 surface).
 //!
-//! This machine has one monitor at 96 DPI, so every "for DPI" query is the ordinary system
-//! answer, scaled by `dpi/96` only where Wine scales (the size metrics).  The process DPI
-//! awareness is a single process-wide pseudo-handle, default UNAWARE.
+//! This machine has one monitor at the system DPI, so every "for DPI" query is the ordinary
+//! system answer, scaled by `dpi/96` only where Wine scales (the size metrics). The process sets
+//! its awareness once; a thread may have a context of its own. `dpi_context` has the values.
 //!
-//! NOT here (already exported by sibling crates, duplicating would be a link error):
-//! GetDpiForSystem / GetDpiForWindow / SetProcessDPIAware / SetProcessDpiAwarenessContext /
-//! LogicalToPhysicalPoint live in user32_vista-rust, which also owns the awareness state.
+//! NOT done: a window does not remember the context of the thread that created it; it reports
+//! the process's (user32:sysparams test_dpi_window).
+//!
+//! GetDpiForSystem and GetDpiForWindow live in user32_vista-rust, which user32_vista.dll links
+//! too, and ask the functions here.
+use super::dpi_context as context;
 use win32k_sys::win32k::*;
 use core::sync::atomic::{AtomicU32, Ordering};
 
@@ -21,42 +24,34 @@ extern "system" {
     fn MulDiv(nNumber: INT, nNumerator: INT, nDenominator: INT) -> INT;
 }
 extern "C" {
-    // user32_vista-rust/src/user32_vista/dpi.rs (linked into user32.dll): owns the awareness.
-    fn User32Vista_GetProcessDpiContext() -> isize;
+    // user32_vista-rust/src/user32_vista/dpi.rs (linked into user32.dll).
+    fn User32Vista_GetSystemDpi() -> UINT;
 }
 
 const USER_DEFAULT_SCREEN_DPI: INT = 96;
 // winuser.h (_WIN32_WINNT >= 0x600); absent from the bindgen island.
 const SM_CXPADDEDBORDER: u32 = 92;
 
-// windef.h: DPI_AWARENESS_CONTEXT_* are (HANDLE)-1 .. -5.
-const CTX_UNAWARE: isize = -1;
-const CTX_SYSTEM_AWARE: isize = -2;
-const CTX_PER_MONITOR_AWARE: isize = -3;
-const CTX_PER_MONITOR_AWARE_V2: isize = -4;
-const CTX_UNAWARE_GDISCALED: isize = -5;
+/// The process's encoded context, 0 until it is set.
+static PROCESS_CONTEXT: AtomicU32 = AtomicU32::new(0);
 
-/// Process-wide DPI awareness pseudo-handle (default UNAWARE); set by SetProcessDPIAware /
-/// SetProcessDpiAwarenessContext, which live in user32_vista-rust.
-#[inline]
-fn process_dpi_context() -> isize {
-    unsafe { User32Vista_GetProcessDpiContext() }
+fn process_context() -> u32 {
+    match PROCESS_CONTEXT.load(Ordering::Acquire) {
+        0 => context::UNAWARE,
+        set => set,
+    }
 }
 
-/// Map a context to a canonical kind (0 unaware, 1 system, 2 per-monitor, 3 per-monitor v2,
-/// 4 unaware-gdiscaled).  Accepts the -1..-5 pseudo-handles and the legacy 0x10|awareness form.
-fn normalize(ctx: isize) -> Option<u32> {
-    match ctx {
-        CTX_UNAWARE => Some(0),
-        CTX_SYSTEM_AWARE => Some(1),
-        CTX_PER_MONITOR_AWARE => Some(2),
-        CTX_PER_MONITOR_AWARE_V2 => Some(3),
-        CTX_UNAWARE_GDISCALED => Some(4),
-        0x10 => Some(0),
-        0x11 => Some(1),
-        0x12 => Some(2),
-        _ => None,
-    }
+fn system_dpi() -> u32 {
+    unsafe { User32Vista_GetSystemDpi() }
+}
+
+fn decode(handle: DPI_AWARENESS_CONTEXT) -> Option<u32> {
+    context::decode(handle as isize, system_dpi(), false)
+}
+
+fn encode(value: u32) -> DPI_AWARENESS_CONTEXT {
+    value as usize as DPI_AWARENESS_CONTEXT
 }
 
 #[inline]
@@ -68,26 +63,24 @@ fn scale(v: INT, dpi: INT) -> INT {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn IsValidDpiAwarenessContext(context: DPI_AWARENESS_CONTEXT) -> BOOL {
-    normalize(context as isize).is_some() as BOOL
+pub extern "system" fn IsValidDpiAwarenessContext(context: DPI_AWARENESS_CONTEXT) -> BOOL {
+    decode(context).is_some() as BOOL
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn AreDpiAwarenessContextsEqual(
+pub extern "system" fn AreDpiAwarenessContextsEqual(
     a: DPI_AWARENESS_CONTEXT,
     b: DPI_AWARENESS_CONTEXT,
 ) -> BOOL {
-    match (normalize(a as isize), normalize(b as isize)) {
-        (Some(x), Some(y)) => (x == y) as BOOL,
+    match (decode(a), decode(b)) {
+        (Some(x), Some(y)) => context::same(x, y) as BOOL,
         _ => 0,
     }
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetThreadDpiAwarenessContext() -> DPI_AWARENESS_CONTEXT {
-    // A SetThreadDpiAwarenessContext override wins; otherwise the thread inherits the process.
-    let o = thread_dpi_override();
-    if o != 0 { o as DPI_AWARENESS_CONTEXT } else { process_dpi_context() as DPI_AWARENESS_CONTEXT }
+pub extern "system" fn GetThreadDpiAwarenessContext() -> DPI_AWARENESS_CONTEXT {
+    encode(thread_dpi_override().unwrap_or_else(process_context))
 }
 
 #[no_mangle]
@@ -96,7 +89,7 @@ pub unsafe extern "system" fn GetWindowDpiAwarenessContext(hwnd: HWND) -> DPI_AW
         SetLastError(ERROR_INVALID_WINDOW_HANDLE);
         return core::ptr::null_mut();
     }
-    process_dpi_context() as DPI_AWARENESS_CONTEXT
+    encode(process_context())
 }
 
 #[no_mangle]
@@ -225,10 +218,9 @@ pub unsafe extern "system" fn SystemParametersInfoForDpi(
 }
 
 const TLS_OUT_OF_INDEXES_: DWORD = 0xFFFF_FFFF;
-const DPI_AWARENESS_INVALID_: INT = -1;
 
-/// TLS slot holding this thread's DPI override as a pseudo-handle (-1..-5); NULL = no override
-/// (thread follows the process).  Allocated lazily; a pseudo-handle is never 0, so NULL is free.
+/// TLS slot holding this thread's own encoded context; NULL = none (the thread follows the
+/// process).  Allocated lazily; an encoded context is never 0, so NULL is free.
 static DPI_TLS: AtomicU32 = AtomicU32::new(TLS_OUT_OF_INDEXES_);
 
 fn dpi_tls_index() -> Option<DWORD> {
@@ -249,84 +241,68 @@ fn dpi_tls_index() -> Option<DWORD> {
     }
 }
 
-/// This thread's override pseudo-handle, or 0 when it has none.
-fn thread_dpi_override() -> isize {
+/// This thread's own context, if it has one.
+fn thread_dpi_override() -> Option<u32> {
     let idx = DPI_TLS.load(Ordering::Acquire);
     if idx == TLS_OUT_OF_INDEXES_ {
-        return 0; // nobody has ever set an override
+        return None; // nobody has ever set one
     }
-    unsafe { TlsGetValue(idx) as isize }
-}
-
-/// Canonical pseudo-handle for a normalize() kind.
-fn kind_to_pseudo(kind: u32) -> isize {
-    match kind {
-        0 => CTX_UNAWARE,
-        1 => CTX_SYSTEM_AWARE,
-        2 => CTX_PER_MONITOR_AWARE,
-        3 => CTX_PER_MONITOR_AWARE_V2,
-        _ => CTX_UNAWARE_GDISCALED,
+    match unsafe { TlsGetValue(idx) } as usize as u32 {
+        0 => None,
+        own => Some(own),
     }
 }
 
-/// Returns the PREVIOUS context (the override, else the process awareness); NULL +
-/// ERROR_INVALID_PARAMETER for an invalid context.  Setting the context the process already has
-/// clears the override (Wine clears it on the PROCESS flag, which the previous-context value
-/// returned from Get carries; our pseudo-handles have no such flag).
+/// Returns the PREVIOUS context, flagged if the thread was following the process. Setting a
+/// flagged one goes back to that, whatever its other bits. NULL + ERROR_INVALID_PARAMETER for an
+/// invalid context.
 #[no_mangle]
 pub unsafe extern "system" fn SetThreadDpiAwarenessContext(
     context: DPI_AWARENESS_CONTEXT,
 ) -> DPI_AWARENESS_CONTEXT {
-    let kind = match normalize(context as isize) {
-        Some(k) => k,
-        None => {
-            SetLastError(ERROR_INVALID_PARAMETER);
-            return core::ptr::null_mut();
-        }
+    let Some(new) = context::decode(context as isize, system_dpi(), true) else {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return core::ptr::null_mut();
     };
-    let new = kind_to_pseudo(kind);
-    let prev = match thread_dpi_override() {
-        0 => process_dpi_context(),
-        o => o,
-    };
-    let stored = if new == process_dpi_context() { 0 } else { new };
-    if stored == 0 && thread_dpi_override() == 0 {
-        return prev as DPI_AWARENESS_CONTEXT; // nothing to clear, avoid allocating a slot
+    let own = thread_dpi_override();
+    let prev = encode(own.unwrap_or_else(|| process_context() | context::FOLLOWS_PROCESS));
+    let stored = if new & context::FOLLOWS_PROCESS != 0 { 0 } else { new };
+    if stored == 0 && own.is_none() {
+        return prev; // nothing to clear, avoid allocating a slot
     }
-    let idx = match dpi_tls_index() {
-        Some(i) => i,
-        None => return core::ptr::null_mut(), // LastError set by TlsAlloc
+    let Some(idx) = dpi_tls_index() else {
+        return core::ptr::null_mut(); // LastError set by TlsAlloc
     };
-    if TlsSetValue(idx, stored as PVOID) == 0 {
+    if TlsSetValue(idx, stored as usize as PVOID) == 0 {
         return core::ptr::null_mut();
     }
-    prev as DPI_AWARENESS_CONTEXT
+    prev
 }
 
 /// DPI_AWARENESS_INVALID (-1) for an invalid context; V2 reports PER_MONITOR_AWARE and
 /// GDISCALED reports UNAWARE, as Windows/Wine do.
 #[no_mangle]
-pub unsafe extern "system" fn GetAwarenessFromDpiAwarenessContext(
+pub extern "system" fn GetAwarenessFromDpiAwarenessContext(
     context: DPI_AWARENESS_CONTEXT,
 ) -> DPI_AWARENESS {
-    (match normalize(context as isize) {
-        Some(0) | Some(4) => 0,
-        Some(1) => 1,
-        Some(2) | Some(3) => 2,
-        _ => DPI_AWARENESS_INVALID_,
-    }) as DPI_AWARENESS
+    decode(context).map_or(context::AWARENESS_INVALID, context::awareness) as DPI_AWARENESS
 }
 
-/// 96 for unaware, the system DPI for system-aware (always 96 here: one monitor), 0 for
-/// per-monitor.  DEVIATION: Wine returns the garbage DPI bits of an arbitrary invalid value;
-/// we return 0.
+/// 96 for unaware, the DPI it carries for system-aware, 0 for per-monitor.  DEVIATION: Wine
+/// returns the garbage DPI bits of an arbitrary invalid value; we return 0.
 #[no_mangle]
-pub unsafe extern "system" fn GetDpiFromDpiAwarenessContext(
-    context: DPI_AWARENESS_CONTEXT,
-) -> UINT {
-    match normalize(context as isize) {
-        Some(0) | Some(1) | Some(4) => USER_DEFAULT_SCREEN_DPI as UINT,
-        _ => 0,
+pub extern "system" fn GetDpiFromDpiAwarenessContext(context: DPI_AWARENESS_CONTEXT) -> UINT {
+    decode(context).map_or(0, context::dpi)
+}
+
+/// Whether `process` is this one, or None if it is no process handle.
+unsafe fn is_this_process(process: HANDLE) -> Option<bool> {
+    if process.is_null() || process as isize == -1 {
+        return Some(true);
+    }
+    match GetProcessId(process) {
+        0 => None,
+        pid => Some(pid == GetCurrentProcessId()),
     }
 }
 
@@ -337,16 +313,103 @@ pub unsafe extern "system" fn GetDpiFromDpiAwarenessContext(
 pub unsafe extern "system" fn GetDpiAwarenessContextForProcess(
     hProcess: HANDLE,
 ) -> DPI_AWARENESS_CONTEXT {
-    if hProcess.is_null() || hProcess as isize == -1 {
-        return process_dpi_context() as DPI_AWARENESS_CONTEXT;
+    match is_this_process(hProcess) {
+        Some(true) => encode(process_context()),
+        Some(false) => encode(context::UNAWARE),
+        None => core::ptr::null_mut(),
     }
-    let pid = GetProcessId(hProcess);
-    if pid == 0 {
-        return core::ptr::null_mut();
+}
+
+/// Whether the calling thread is DPI aware, for all the name says.
+#[no_mangle]
+pub extern "system" fn IsProcessDPIAware() -> BOOL {
+    let own = thread_dpi_override().unwrap_or_else(process_context);
+    (context::awareness(own) != context::AWARENESS_UNAWARE) as BOOL
+}
+
+/// Works once per process: after that it is ERROR_ACCESS_DENIED, even for the same context.
+#[no_mangle]
+pub unsafe extern "system" fn SetProcessDpiAwarenessContext(
+    context: DPI_AWARENESS_CONTEXT,
+) -> BOOL {
+    let error = match context::decode(context as isize, system_dpi(), true) {
+        None => ERROR_INVALID_PARAMETER,
+        Some(new) => {
+            let new = new & !context::FOLLOWS_PROCESS;
+            match PROCESS_CONTEXT.compare_exchange(0, new, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => return 1,
+                Err(_) => ERROR_ACCESS_DENIED,
+            }
+        }
+    };
+    SetLastError(error);
+    0
+}
+
+#[no_mangle]
+pub extern "system" fn SetProcessDPIAware() -> BOOL {
+    let new = context::system_aware(system_dpi());
+    let _ = PROCESS_CONTEXT.compare_exchange(0, new, Ordering::AcqRel, Ordering::Acquire);
+    1
+}
+
+/// `awareness` is DPI_AWARENESS_UNAWARE, _SYSTEM_AWARE or _PER_MONITOR_AWARE: 0, 1, 2.
+#[no_mangle]
+pub unsafe extern "system" fn SetProcessDpiAwarenessInternal(awareness: DPI_AWARENESS) -> BOOL {
+    let handle: isize = match awareness as i32 {
+        value @ 0..=2 => -1 - value as isize,
+        _ => 0, // refused as an invalid context
+    };
+    SetProcessDpiAwarenessContext(handle as DPI_AWARENESS_CONTEXT)
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn GetProcessDpiAwarenessInternal(
+    process: HANDLE,
+    awareness: *mut DPI_AWARENESS,
+) -> BOOL {
+    let value = match is_this_process(process) {
+        Some(true) => context::awareness(process_context()),
+        Some(false) => context::AWARENESS_UNAWARE,
+        None => context::AWARENESS_INVALID,
+    };
+    *awareness = value as DPI_AWARENESS;
+    if value == context::AWARENESS_INVALID {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
     }
-    if pid == GetCurrentProcessId() {
-        process_dpi_context() as DPI_AWARENESS_CONTEXT
-    } else {
-        CTX_UNAWARE as DPI_AWARENESS_CONTEXT
+    1
+}
+
+/// `kind` is a MONITOR_DPI_TYPE: effective, angular or raw. There is no scaling, so the first two
+/// are the system DPI. The raw one needs the panel's size, which no driver tells us.
+#[no_mangle]
+pub unsafe extern "system" fn GetDpiForMonitorInternal(
+    monitor: HMONITOR,
+    kind: UINT,
+    x: *mut UINT,
+    y: *mut UINT,
+) -> BOOL {
+    const MDT_RAW_DPI: UINT = 2;
+    if kind > MDT_RAW_DPI {
+        SetLastError(ERROR_BAD_ARGUMENTS);
+        return 0;
     }
+    if x.is_null() || y.is_null() {
+        SetLastError(ERROR_INVALID_ADDRESS);
+        return 0;
+    }
+    let mut info: MONITORINFO = core::mem::zeroed();
+    info.cbSize = size_of::<MONITORINFO>() as DWORD;
+    if crate::misc::display::GetMonitorInfoW(monitor, &mut info) == 0 {
+        return 0; // LastError is ERROR_INVALID_MONITOR_HANDLE
+    }
+    let dpi = if kind == MDT_RAW_DPI { 0 } else { system_dpi() };
+    *x = dpi;
+    *y = dpi;
+    if dpi == 0 {
+        SetLastError(ERROR_NOT_SUPPORTED);
+        return 0;
+    }
+    1
 }

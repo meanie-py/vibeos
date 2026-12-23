@@ -1854,7 +1854,11 @@ fn a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot() {
 /// A `--cpus <cpus> --grow` lint of `class` on an 8-slot host, until `release-<name>` appears.
 /// Its shell writes the width it started at and the ticket it is given to `<name>.width`.
 fn spawn_growing(f: &Fixture, class: &str, cpus: &str, name: &str) -> Child {
-    f.command()
+    growing(f, class, cpus, name).spawn().unwrap()
+}
+fn growing(f: &Fixture, class: &str, cpus: &str, name: &str) -> Command {
+    let mut command = f.command();
+    command
         .env("VIBEOS_HOST_JOB_SLOTS", "8")
         .env("VIBEOS_JOB_CLASS", class)
         .args(["--kind", "lint", "--cpus", cpus, "--grow", "--", "sh", "-c"])
@@ -1863,9 +1867,8 @@ fn spawn_growing(f: &Fixture, class: &str, cpus: &str, name: &str) -> Child {
              while test ! -f '{1}'; do sleep .02; done",
             f.0.join(name).display(),
             f.0.join(format!("release-{name}")).display()
-        ))
-        .spawn()
-        .unwrap()
+        ));
+    command
 }
 /// The width a growing job started at, and the ticket it reads its width from.
 fn growing_ticket(f: &Fixture, name: &str) -> (String, PathBuf) {
@@ -1947,6 +1950,56 @@ fn a_narrowed_job_grows_into_slots_nobody_waits_for() {
     let metrics = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
     let line = metrics.lines().find(|l| l.contains("cpu_grown_from")).expect("the run's record");
     assert_eq!((field(line, "cpu_grown_from"), field(line, "cpu_weight")), (Some(1), Some(4)));
+}
+
+/// A job that starts narrow reserves, from the start, for the width it may grow to: the peak of
+/// its command's wide runs, which narrow runs (and an older broker's record of them) leave alone.
+#[test]
+fn a_narrow_start_reserves_for_the_wide_run_it_may_become() {
+    let f = Fixture::new();
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    assert_eq!(growing_ticket(&f, "lint"), ("4".into(), "none".into()), "alone: full width");
+    f.release("lint", &mut lint);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let key = log.split("\"profile_key\":\"").nth(1).unwrap().split('"').next().unwrap();
+    let profiles = f.0.join("memory-profiles");
+    let wide = profiles.join(".wide").join(key);
+    let line = fs::read_to_string(&wide).unwrap();
+    let [_, width, at, later] = line.trim().split(' ').collect::<Vec<_>>()[..] else {
+        panic!("{line}")
+    };
+    assert_eq!((width, later), ("4", "0"), "{line}");
+    fs::write(&wide, format!("400000 4 {at} 0\n")).unwrap();
+    fs::write(profiles.join(key), "1000\n").unwrap();
+    for name in ["lint", "release-lint", "lint.width"] {
+        fs::remove_file(f.0.join(name)).unwrap();
+    }
+
+    // Not `spawn_class`: any job may dispatch, by its own budget, and those have 128 MiB.
+    let mut others: Vec<Child> =
+        (0..7).map(|i| spawn_growing(&f, "interactive", "1", &format!("o{i}"))).collect();
+    for i in 0..7 {
+        f.wait(&format!("o{i}"));
+    }
+    // By its profile now, not the fixture's fixed estimate.
+    let mut lint = growing(&f, "interactive", "1-4", "lint")
+        .env_remove("VIBEOS_HOST_JOB_MEMORY_MIB")
+        .spawn()
+        .unwrap();
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1");
+    let reserved = 400000 + 400000 / 4 + 64 * 1024;
+    assert_eq!(ticket_field(&ticket, "memory_kib"), Some(reserved));
+    for (i, other) in others.iter_mut().enumerate() {
+        f.release(&format!("o{i}"), other);
+    }
+    wait_weight(&ticket, 4);
+    assert_eq!(ticket_field(&ticket, "memory_kib"), Some(reserved), "grown, on the same reservation");
+    f.release("lint", &mut lint);
+    let after = fs::read_to_string(&wide).unwrap();
+    assert!(after.contains(&format!("400000 4 {at} 0\n")), "a grown run ages nothing: {after}");
 }
 
 /// Beside a gate a lane job grows only as far as a new lane job could start: not into the reserve.
