@@ -42,7 +42,7 @@ extern "system" {
     fn PsGetCurrentProcessSessionId() -> ULONG;
 }
 
-const TAG: ULONG = u32::from_le_bytes(*b"Wnf ");
+const TAG_WNF: ULONG = u32::from_le_bytes(*b"Wnf ");
 const NAME_KEY: u64 = 0x41C6_4E6D_A3BC_0074;
 const MAX_DATA: usize = 4096;
 /// Ours: how many temporary names one process may hold. Nothing else bounds them.
@@ -111,7 +111,7 @@ impl<T> List<T> {
                 link = &mut (*node.as_ptr()).next;
             }
             let node = NonNull::new(
-                ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size_of::<Node<T>>() as _, TAG)
+                ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size_of::<Node<T>>() as _, TAG_WNF)
                     .cast::<Node<T>>(),
             )
             .ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
@@ -146,7 +146,7 @@ impl<T> List<T> {
                 } else {
                     *link = (*node).next;
                     core::ptr::drop_in_place(node);
-                    ExFreePoolWithTag(node.cast(), TAG);
+                    ExFreePoolWithTag(node.cast(), TAG_WNF);
                 }
             }
         }
@@ -170,7 +170,7 @@ impl Buffer {
         // SAFETY: a fresh allocation of at least one byte, filled before use.
         unsafe {
             let data = NonNull::new(
-                ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size.max(1) as _, TAG).cast::<u8>(),
+                ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size.max(1) as _, TAG_WNF).cast::<u8>(),
             )
             .ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
             data.as_ptr().write_bytes(0, size);
@@ -186,7 +186,7 @@ impl Buffer {
 impl Drop for Buffer {
     fn drop(&mut self) {
         // SAFETY: allocated in `new` with this tag, and freed only here.
-        unsafe { ExFreePoolWithTag(self.data.as_ptr().cast(), TAG) }
+        unsafe { ExFreePoolWithTag(self.data.as_ptr().cast(), TAG_WNF) }
     }
 }
 
@@ -558,12 +558,14 @@ unsafe fn explicit_scope(
             if head[0] != 1 || head[1] > 15 {
                 return Err(STATUS_INVALID_SID);
             }
+            // The rest only: the caller may change the count after it was checked.
             let mut sid = [0u8; 68];
-            let len = 8 + 4 * usize::from(head[1]);
-            safe_copy_from_user(sid.as_mut_ptr().cast(), from.cast(), len, 1, mode)?;
-            // The caller may have changed it since: keep the count that was checked.
-            sid[..8].copy_from_slice(&head);
-            Scope::new(&sid[..len])
+            let (start, rest) = sid.split_at_mut(head.len());
+            start.copy_from_slice(&head);
+            let size = 4 * usize::from(head[1]);
+            let more = from.cast::<[u8; 8]>().wrapping_add(1);
+            safe_copy_from_user(rest.as_mut_ptr().cast(), more.cast(), size, 1, mode)?;
+            Scope::new(&sid[..head.len() + size])
         }
         SCOPE_PROCESS => return Err(STATUS_NOT_SUPPORTED),
         _ => return Err(STATUS_INVALID_PARAMETER),
@@ -1035,6 +1037,9 @@ pub unsafe extern "system" fn NtGetCompleteWnfStateSubscription(
                 .iter_mut()
                 .filter(|x| x.process == process && x.pending != 0)
             {
+                if room < HEADER {
+                    return Err(STATUS_BUFFER_TOO_SMALL);
+                }
                 let mut d = Delivery {
                     id: x.id,
                     name: x.name,
@@ -1068,13 +1073,10 @@ pub unsafe extern "system" fn NtGetCompleteWnfStateSubscription(
             }
             Err(STATUS_NO_MORE_ENTRIES)
         })?;
-        if room < HEADER {
-            return Err(STATUS_BUFFER_TOO_SMALL);
-        }
         // `Delivery` has no padding: 8+8+4+4+4+16+4.
         safe_copy_to_user(Descriptor, (&raw const next).cast(), HEADER, 1, mode)?;
         safe_copy_to_user(
-            Descriptor.cast::<u8>().add(HEADER).cast(),
+            Descriptor.cast::<Delivery>().wrapping_add(1).cast(),
             copy.bytes().as_ptr().cast(),
             next.size as usize,
             1,

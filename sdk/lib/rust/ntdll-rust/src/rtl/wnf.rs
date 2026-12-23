@@ -182,7 +182,6 @@ impl State {
     /// Have the kernel wake `collect` when something changes.
     unsafe fn listen(&mut self) -> NTSTATUS {
         const EVENT_ALL_ACCESS: ULONG = 0x1F_0003;
-        const SYNCHRONIZATION_EVENT: u32 = 1;
         const INFINITE: ULONG = u32::MAX as ULONG;
         const WT_EXECUTELONGFUNCTION: ULONG = 0x10;
         if self.listening {
@@ -193,7 +192,7 @@ impl State {
             &mut event,
             EVENT_ALL_ACCESS,
             null_mut(),
-            SYNCHRONIZATION_EVENT as _,
+            _EVENT_TYPE_SynchronizationEvent,
             0,
         );
         if status < 0 {
