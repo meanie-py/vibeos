@@ -268,6 +268,7 @@ unsafe fn ScmCreateNewControlPipe(
             &mut dwKeyDisposition,
         ) as DWORD;
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("RegCreateKeyEx() failed with error %lu\n", dwError);
             return dwError;
         }
 
@@ -283,16 +284,19 @@ unsafe fn ScmCreateNewControlPipe(
         let _ = dwKeyDisposition;
         dwKeySize = core::mem::size_of::<DWORD>() as DWORD;
         let mut dwExisting: DWORD = 0;
-        if RegQueryValueExW(
+        dwError = RegQueryValueExW(
             hServiceCurrentKey,
             wstr!("\0").as_ptr(),
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             &mut dwExisting as *mut DWORD as *mut BYTE,
             &mut dwKeySize,
-        ) as DWORD == ERROR_SUCCESS
-        {
+        ) as DWORD;
+        if dwError == ERROR_SUCCESS {
             dwServiceCurrent = dwExisting + 1;
+        } else if dwError != ERROR_FILE_NOT_FOUND {
+            // The first service finds no value yet; the C sees that as a new key.
+            DPRINT1!("RegQueryValueEx() failed with error %lu\n", dwError);
         }
 
         dwError = RegSetValueExW(
@@ -307,6 +311,7 @@ unsafe fn ScmCreateNewControlPipe(
         RegCloseKey(hServiceCurrentKey);
 
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("RegSetValueExW() failed (Error %lu)\n", dwError);
             return dwError;
         }
     } else {
@@ -342,6 +347,7 @@ unsafe fn ScmCreateNewControlPipe(
     );
 
     if (*pServiceImage).hControlPipe == INVALID_HANDLE_VALUE {
+        DPRINT1!("Failed to create control pipe\n");
         return GetLastError();
     }
 
@@ -533,6 +539,7 @@ unsafe fn ScmEnableBackupRestorePrivileges(
         pTokenPrivileges =
             HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwSize as SIZE_T) as PTOKEN_PRIVILEGES;
         if pTokenPrivileges.is_null() {
+            DPRINT1!("Failed to allocate privilege buffer\n");
             break 'done;
         }
 
@@ -554,7 +561,9 @@ unsafe fn ScmEnableBackupRestorePrivileges(
             core::ptr::null_mut(),
         );
         if bRet == 0 {
+            DPRINT1!("AdjustTokenPrivileges() failed with error %lu\n", GetLastError());
         } else if GetLastError() == ERROR_NOT_ALL_ASSIGNED {
+            DPRINT1!("AdjustTokenPrivileges() succeeded, but with not all privileges assigned\n");
             bRet = 0;
         }
     }
@@ -622,6 +631,7 @@ unsafe fn ScmLogonService(
         ) == 0
         {
             dwError = GetLastError();
+            DPRINT1!("LogonUserW() failed (Error %lu)\n", dwError);
 
             /* Normalize the returned error */
             dwError = ERROR_SERVICE_LOGON_FAILED;
@@ -645,6 +655,7 @@ unsafe fn ScmLogonService(
         ScmEnableBackupRestorePrivileges((*pImage).hToken, FALSE as BOOL);
 
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("LoadUserProfileW() failed (Error %lu)\n", dwError);
             break 'done;
         }
 
@@ -706,6 +717,7 @@ unsafe fn ScmCreateOrReferenceServiceImage(pService: PSERVICE) -> DWORD {
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
+        DPRINT1!("RtlQueryRegistryValues() failed (Status %lx)\n", Status);
         return RtlNtStatusToDosError(Status);
     }
 
@@ -748,6 +760,7 @@ unsafe fn ScmCreateOrReferenceServiceImage(pService: PSERVICE) -> DWORD {
 
             dwError = ScmLogonService(pService, pServiceImage);
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("ScmLogonService() failed (Error %lu)\n", dwError);
                 HeapFree(GetProcessHeap(), 0, pServiceImage as *mut core::ffi::c_void);
                 break 'done;
             }
@@ -756,6 +769,7 @@ unsafe fn ScmCreateOrReferenceServiceImage(pService: PSERVICE) -> DWORD {
 
             dwError = ScmCreateNewControlPipe(pServiceImage, bSecurityService);
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("ScmCreateNewControlPipe() failed (Error %lu)\n", dwError);
                 if !(*pServiceImage).hProfile.is_null() {
                     ScmEnableBackupRestorePrivileges((*pServiceImage).hToken, TRUE as BOOL);
                     UnloadUserProfile((*pServiceImage).hToken, (*pServiceImage).hProfile);
@@ -1004,6 +1018,7 @@ pub unsafe extern "C" fn ScmDeleteService(lpService: PSERVICE) -> DWORD {
         &mut hServicesKey,
     ) as DWORD;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Failed to open services key\n");
         return dwError;
     }
 
@@ -1019,6 +1034,7 @@ pub unsafe extern "C" fn ScmDeleteService(lpService: PSERVICE) -> DWORD {
 
     /* If pcbBytesNeeded returned a value then there are services running that are dependent on this service */
     if pcbBytesNeeded != 0 {
+        DPRINT1!("Deletion failed due to running dependencies\n");
         RegCloseKey(hServicesKey);
         return ERROR_DEPENDENT_SERVICES_RUNNING;
     }
@@ -1029,6 +1045,7 @@ pub unsafe extern "C" fn ScmDeleteService(lpService: PSERVICE) -> DWORD {
     RegCloseKey(hServicesKey);
 
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Failed to delete the Service Registry key\n");
         return dwError;
     }
 
@@ -1253,6 +1270,10 @@ pub unsafe extern "C" fn ScmDeleteMarkedServices() {
                     RemoveEntryList(core::ptr::addr_of_mut!((*CurrentService).ServiceListEntry));
                     HeapFree(GetProcessHeap(), 0, CurrentService as *mut _);
                 }
+            }
+
+            if dwError != ERROR_SUCCESS {
+                DPRINT1!("Delete service failed: %S\n", (*CurrentService).lpServiceName);
             }
         }
     }
@@ -1492,8 +1513,8 @@ pub unsafe extern "C" fn ScmGetBootAndSystemDriverState() {
 #[no_mangle]
 pub unsafe extern "C" fn ScmSendControlPacket(
     hControlPipe: HANDLE,
-    _pServiceName: PCWSTR,
-    _dwControl: DWORD,
+    pServiceName: PCWSTR,
+    dwControl: DWORD,
     dwControlPacketSize: DWORD,
     pControlPacket: PVOID,
 ) -> DWORD {
@@ -1520,14 +1541,18 @@ pub unsafe extern "C" fn ScmSendControlPacket(
             if bResult == 0 {
                 dwError = GetLastError();
                 if dwError != ERROR_IO_PENDING {
+                    DPRINT1!("TransactNamedPipe(%S, %d) failed (Error %lu)\n", pServiceName, dwControl, dwError);
                     break 'done;
                 }
 
                 dwError = WaitForSingleObject(hControlPipe, PipeTimeout);
 
                 if dwError == WAIT_TIMEOUT {
+                    DPRINT1!("WaitForSingleObject(%S, %d) timed out\n", pServiceName, dwControl);
                     bResult = CancelIo(hControlPipe);
-                    let _ = bResult;
+                    if bResult == 0 {
+                        DPRINT1!("CancelIo(%S, %d) failed (Error %lu)\n", pServiceName, dwControl, GetLastError());
+                    }
 
                     dwError = ERROR_SERVICE_REQUEST_TIMEOUT;
                 } else if dwError == WAIT_OBJECT_0 {
@@ -1539,6 +1564,7 @@ pub unsafe extern "C" fn ScmSendControlPacket(
                     );
                     if bResult == 0 {
                         dwError = GetLastError();
+                        DPRINT1!("GetOverlappedResult(%S, %d) failed (Error %lu)\n", pServiceName, dwControl, dwError);
                     }
                 }
             }
@@ -1711,9 +1737,10 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
             if dwError == WAIT_TIMEOUT {
                 bResult = CancelIo((*(*Service).lpImage).hControlPipe);
                 if bResult == FALSE as BOOL {
-                    let _ = GetLastError();
+                    DPRINT1!("CancelIo() failed (Error: %lu)\n", GetLastError());
                 }
 
+                DPRINT1!("Log EVENT_CONNECTION_TIMEOUT by %S\n", (*Service).lpDisplayName);
                 return ERROR_SERVICE_REQUEST_TIMEOUT;
             } else if dwError == WAIT_OBJECT_0 {
                 bResult = GetOverlappedResult(
@@ -1724,10 +1751,12 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
                 );
                 if bResult == FALSE as BOOL {
                     dwError = GetLastError();
+                    DPRINT1!("GetOverlappedResult failed (Error %lu)\n", dwError);
                     return dwError;
                 }
             }
         } else if dwError != ERROR_PIPE_CONNECTED {
+            DPRINT1!("ConnectNamedPipe failed (Error %lu)\n", dwError);
             return dwError;
         }
     }
@@ -1751,9 +1780,10 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
             if dwError == WAIT_TIMEOUT {
                 bResult = CancelIo((*(*Service).lpImage).hControlPipe);
                 if bResult == FALSE as BOOL {
-                    let _ = GetLastError();
+                    DPRINT1!("CancelIo() failed (Error: %lu)\n", GetLastError());
                 }
 
+                DPRINT1!("Log EVENT_READFILE_TIMEOUT by %S\n", (*Service).lpDisplayName);
                 return ERROR_SERVICE_REQUEST_TIMEOUT;
             } else if dwError == WAIT_OBJECT_0 {
                 bResult = GetOverlappedResult(
@@ -1764,10 +1794,14 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
                 );
                 if bResult == FALSE as BOOL {
                     dwError = GetLastError();
+                    DPRINT1!("GetOverlappedResult() failed (Error %lu)\n", dwError);
                     return dwError;
                 }
+            } else {
+                DPRINT1!("WaitForSingleObject() returned %lu\n", dwError);
             }
         } else {
+            DPRINT1!("ReadFile() failed (Error %lu)\n", dwError);
             return dwError;
         }
     }
@@ -1775,6 +1809,7 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
     if (ScmIsSecurityService((*Service).lpImage) == FALSE as BOOL)
         && (dwProcessId != (*(*Service).lpImage).dwProcessId)
     {
+        DPRINT1!("Log EVENT_SERVICE_DIFFERENT_PID_CONNECTED by %S\n", (*Service).lpDisplayName);
     }
 
     ERROR_SUCCESS
@@ -1820,6 +1855,12 @@ unsafe fn ScmStartUserModeService(
                 0,
             ) == 0
             {
+                /* We failed, run the service with the current environment */
+                DPRINT1!(
+                    "CreateEnvironmentBlock() failed with error %d; service '%S' will run with current environment\n",
+                    GetLastError(),
+                    (*Service).lpServiceName
+                );
                 lpEnvironment = core::ptr::null_mut();
             }
 
@@ -1846,6 +1887,7 @@ unsafe fn ScmStartUserModeService(
                 RevertToSelf();
             } else {
                 dwError = GetLastError();
+                DPRINT1!("ImpersonateLoggedOnUser() failed with error %d\n", dwError);
             }
         } else {
             /* No user token: Run the service under the LocalSystem account */
@@ -1856,6 +1898,12 @@ unsafe fn ScmStartUserModeService(
                 1,
             ) == 0
             {
+                /* We failed, run the service with the current environment */
+                DPRINT1!(
+                    "CreateEnvironmentBlock() failed with error %d; service '%S' will run with current environment\n",
+                    GetLastError(),
+                    (*Service).lpServiceName
+                );
                 lpEnvironment = core::ptr::null_mut();
             }
 
@@ -1907,6 +1955,7 @@ unsafe fn ScmStartUserModeService(
         }
 
         if Result == 0 {
+            DPRINT1!("Starting '%S' failed with error %d\n", (*Service).lpServiceName, dwError);
             return dwError;
         }
 
@@ -1925,6 +1974,7 @@ unsafe fn ScmStartUserModeService(
         dwError = ScmWaitForServiceConnect(Service);
         DbgPrint(b"[SERVICES] ScmStartUserModeService(%S): connect result=%lu\n\0".as_ptr() as *const i8, (*Service).lpServiceName, dwError);
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("Connecting control pipe failed! (Error %lu)\n", dwError);
             (*(*Service).lpImage).dwProcessId = 0;
             return dwError;
         }
@@ -2230,6 +2280,7 @@ pub unsafe extern "C" fn ScmAutoStartServices() {
                         (*CurrentService).ServiceVisited = 0;
                     }
                 } else {
+                    DPRINT1!("WARNING: Could not open the associated Safe Boot key\n");
                     (*CurrentService).ServiceVisited = 0;
                 }
             }
