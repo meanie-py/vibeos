@@ -9,6 +9,11 @@
 //! window and failed every 32-bit message-only window, so no 32-bit COM apartment started and
 //! appstorm32's applets opened nothing (20261213-093810-lQJ0U1). This catches the typed
 //! shape, which three more thunks had. Gated at zero.
+//!
+//! It also catches the field copy `M64.hbmpItem = (*M32).hbmpItem as ULONGLONG`, by the field's
+//! name: both sides are plain integers there. That turned HBMMENU_CALLBACK (-1) into
+//! 0xFFFFFFFF, so 32-bit programs were never asked to draw their own menu bitmaps. A module
+//! handle (`hInstance`) is an address and does zero-extend.
 use crate::{Corpus, Rule};
 use regex::Regex;
 use std::sync::OnceLock;
@@ -48,11 +53,22 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
         )
         .unwrap()
     });
+    static FIELD: OnceLock<Regex> = OnceLock::new();
+    let field = FIELD.get_or_init(|| {
+        Regex::new(
+            r"\.h[A-Za-z0-9]* = \(\*\w+\)\.(h[A-Za-z0-9]*) as (?:(?:ULONG_PTR|usize) as )?(?:ULONGLONG|ULONG64|u64)\b",
+        )
+        .unwrap()
+    });
     text.lines()
         .enumerate()
         .filter_map(|(i, line)| {
             let code = line.split("//").next().unwrap_or("");
-            re.find(code).map(|m| {
+            let copied = field
+                .captures_iter(code)
+                .find(|c| !matches!(&c[1], "hInstance" | "hModule"))
+                .and_then(|c| c.get(0));
+            re.find(code).or(copied).map(|m| {
                 (
                     i + 1,
                     m.as_str().split_whitespace().collect::<Vec<_>>().join(" "),
@@ -71,6 +87,21 @@ mod tests {
         let text = "    let hParent: HANDLE = *a.offset(1 as isize) as ULONG_PTR as HANDLE;\n\
                     let w = x as usize as HWND;\n";
         assert_eq!(scan_text(text).len(), 2);
+    }
+    #[test]
+    fn a_zero_extended_handle_field_is_found_by_its_name() {
+        let text = "        M64.hbmpItem = (*M32).hbmpItem as ULONGLONG;\n\
+                    C64.hbmMask = (*C32).hbmMask as ULONG_PTR as ULONGLONG;\n\
+                    (*M64).hwnd = (*M32).hwnd as ULONGLONG; (*M64).message = (*M32).message;\n";
+        assert_eq!(scan_text(text).len(), 3);
+    }
+    #[test]
+    fn module_handles_pointers_and_widened_handles_pass() {
+        let text = "W64.hInstance = (*W32).hInstance as ULONGLONG;\n\
+                    M64.dwTypeData = (*M32).dwTypeData as ULONGLONG;\n\
+                    M64.hbmpItem = handle64((*M32).hbmpItem);\n\
+                    (*W32).hIcon = W64.hIcon as ULONG;\n";
+        assert!(scan_text(text).is_empty(), "{:?}", scan_text(text));
     }
     #[test]
     fn _wow64_handle_zext_good() {

@@ -3825,10 +3825,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   without it). In its RAM the test's child waits in kernel32's console connect, and csrss tid 508
   sits in ConSrvConnect > ConSrvAllocateConsole > ConSrvInitConsole on an event never set.
   Evidence: `~/vibeos-rust-staging/fresh-eyes/MJ2Jzi/` (ram.bin, threads.txt, mj.py).
-  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
-  20261221-194333-cB92CS (`input`, 2 vCPUs). Both logs end while umpnpmgr is installing drivers
-  (at ACPI\FixedButton and ACPI\PNP0303), before the sweeper starts a suite, so they may be the
-  setup stall below instead of this hang.
+  **Probably the same, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
+  20261221-194333-cB92CS (`input`, 2 vCPUs). Neither build has the fix, and both payload logs
+  (`payload/amd64-uefi_serial.log`) stop inside that test, as MJ2Jzi's does. They are not the
+  setup stall below: the run's own `serial.log` ends during driver installs, but that is the
+  smoke boot, which always stops at the desktop marker.
   A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
   lists every thread with its state, wait objects, timer and run-queue place
   (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with

@@ -116,7 +116,7 @@ ran user32_winetest.exe dialog 1092
 ran user32_winetest.exe edit 263171
 ran user32_winetest.exe input 5750
 ran user32_winetest.exe listbox 1497
-ran user32_winetest.exe menu 13670
+ran user32_winetest.exe menu 14538
 ran user32_winetest.exe monitor 812
 ran user32_winetest.exe resource 140
 ran user32_winetest.exe scroll 237

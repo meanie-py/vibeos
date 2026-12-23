@@ -24,12 +24,23 @@ pub fn arches(raw: &str) -> Result<Vec<String>> {
         }
     }
     if out.is_empty() {
-        out = vibeos_build::gate_arches()
-            .iter()
-            .map(|s| s.to_string())
-            .collect()
+        // The gate BUILDS every arch (vibeos_build::ARCHES): build-i386 feeds amd64's
+        // SysWOW64, the FEX media and the 32-bit payload lanes. It BOOTS only the gate arches
+        // (`boot_arches`): i386 is a build arch, not a boot arch (x64-primary-plan.md, cut
+        // step 4).
+        out = vibeos_build::ARCHES.iter().map(|s| s.to_string()).collect()
     }
     Ok(out)
+}
+/// The requested arches the gate boots lanes for: those in `tools/gate-arches.txt`. The rest
+/// are built (and linted) only.
+pub fn boot_arches(requested: &[String]) -> Vec<String> {
+    let boot = vibeos_build::gate_arches();
+    requested
+        .iter()
+        .filter(|a| boot.contains(&a.as_str()))
+        .cloned()
+        .collect()
 }
 pub const RETRYABLE: &[&str] = &[
     "KNOWN_FLAKE",
@@ -177,6 +188,8 @@ struct Task {
 }
 struct Gate<'a> {
     host: &'a mut dyn Host,
+    /// The requested arches that boot lanes (`boot_arches`).
+    boot: BTreeSet<String>,
     args: Value,
     root: String,
     pending: BTreeMap<u64, Task>,
@@ -324,6 +337,21 @@ impl Gate<'_> {
             self.submit("difftest", "", 1, Value::Null)?;
             self.diff_started = true;
         }
+        if !self.boot.contains(arch) {
+            self.stage(
+                &format!("smoke:{arch}"),
+                "skip",
+                "build-only arch: built for WoW64/FEX/payloads, not booted (x64-primary-plan.md D1, cut step 4)".into(),
+                0,
+                0.,
+                vec![],
+            )?;
+        } else {
+            self.boot_lanes(arch)?;
+        }
+        self.after_build(arch)
+    }
+    fn boot_lanes(&mut self, arch: &str) -> Result<()> {
         let (extra, staged, why) = if let Some(v) = self.ladder.get(arch) {
             (v.clone(), None, String::new())
         } else {
@@ -357,6 +385,9 @@ impl Gate<'_> {
         if self.stor {
             self.submit("lane", &format!("stor:{arch}"), 1, json!([]))?;
         }
+        Ok(())
+    }
+    fn after_build(&mut self, arch: &str) -> Result<()> {
         if self.fex && !self.fex_started && FEX_NEEDS.iter().all(|a| self.ready.contains(*a)) {
             self.fex_started = true;
             self.fex_media_pending = true;
@@ -534,6 +565,7 @@ fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
 pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let requested = arches(s(&args, "arches", ""))?;
+    let boot = boot_arches(&requested);
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64());
@@ -542,6 +574,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let retries = args["retries"].as_i64().unwrap_or(2).max(0) as usize;
     let mut g = Gate {
         host,
+        boot: boot.iter().cloned().collect(),
         args: args.clone(),
         root: s(a, "run_dir", "").into(),
         pending: BTreeMap::new(),
@@ -631,7 +664,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
     }
     if g.conf {
-        let provision = g.host.call("gate_kmtest", json!({"arches":requested}))?;
+        let provision = g.host.call("gate_kmtest", json!({"arches":boot}))?;
         if provision[0] != true {
             g.classification("CONFORMANCE_UNAVAILABLE")?;
             g.stage(
@@ -861,18 +894,18 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             g.retry(&t.lane, retries, false)?;
         }
     }
-    let mut presentation = requested.clone();
-    if requested.iter().any(|a| a == "amd64") {
+    let mut presentation = boot.clone();
+    if boot.iter().any(|a| a == "amd64") {
         if g.net {
             presentation.push("net".into())
         }
         presentation.push("amd64-bios".into())
     }
     if g.conf {
-        presentation.extend(requested.iter().map(|a| format!("conf:{a}")))
+        presentation.extend(boot.iter().map(|a| format!("conf:{a}")))
     }
     if g.stor {
-        presentation.extend(requested.iter().map(|a| format!("stor:{a}")))
+        presentation.extend(boot.iter().map(|a| format!("stor:{a}")))
     }
     if g.fex {
         presentation.push(FEX_LANE.into())
@@ -940,14 +973,14 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     recovered_stage(&mut g, &presentation, started)?;
-    let mut needed = requested.clone();
-    if requested.iter().any(|s| s == "amd64") {
+    let mut needed = boot.clone();
+    if boot.iter().any(|s| s == "amd64") {
         if g.net {
             needed.push("net".into())
         }
         needed.push("amd64-bios".into())
     }
-    for a in &requested {
+    for a in &boot {
         if g.conf {
             needed.push(format!("conf:{a}"))
         }
@@ -977,7 +1010,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // The stamp writer independently verifies the complete architecture set.
     if all_ok && do_lint && do_build && g.net && g.conf && g.stor && g.fex {
         g.host
-            .call("gate_stamp", json!({"arches":requested,"gated":gated}))?;
+            .call("gate_stamp", json!({"arches":boot,"built":requested,"gated":gated}))?;
     }
     if g.built.is_empty() && do_build {
         g.classification("BUILD_FAIL")?;
@@ -990,9 +1023,10 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .iter()
         .filter(|a| g.built.contains(*a))
         .collect::<Vec<_>>();
+    let booted: Vec<_> = boot.iter().filter(|a| g.built.contains(*a)).collect();
     g.host.call(
         "finalize",
-        json!({"extra":{"arches":built,"matrix":matrix}}),
+        json!({"extra":{"arches":built,"booted":booted,"matrix":matrix}}),
     )
 }
 /// The batch report's list of every lane that passed only on a retry, with what its first
