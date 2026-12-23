@@ -1316,13 +1316,13 @@ def test_faulting_pc_uses_p2_for_1e():
     assert triage.faulting_pc(serial) == "0xfffff800421c960c"
 
 
-def test_faulting_pc_takes_the_LAST_bugcheck():
-    # A probe boot can log more than one crash; triage the one it died on.
+def test_faulting_pc_takes_the_FIRST_bugcheck():
+    # A second bugcheck is a consequence of the first, so the first names the crash.
     serial = (
         "*** BUGCHECK: 0x0000001E (0x1, 0x1111111111111111, 0x2, 0x0)\n"
         "*** BUGCHECK: 0x0000001E (0x1, 0x2222222222222222, 0x2, 0x0)\n"
     )
-    assert triage.faulting_pc(serial) == "0x2222222222222222"
+    assert triage.faulting_pc(serial) == "0x1111111111111111"
 
 
 def test_faulting_pc_skips_zero_parameter():
