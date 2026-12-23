@@ -207,6 +207,27 @@ pub unsafe extern "system" fn LpcpFreeConMsg(
     section_to_map
 }
 
+/// Runs `print` with a kernel copy of the caller's port name, for a message. A name that cannot
+/// be read prints empty.
+unsafe fn with_port_name(
+    port_name: PUNICODE_STRING,
+    previous_mode: KPROCESSOR_MODE,
+    print: impl FnOnce(*mut ntkrnl_sys::ddk::_UNICODE_STRING),
+) {
+    use ntkrnl_sys::inline::common::{ProbeAndCaptureUnicodeString, ReleaseCapturedUnicodeString};
+
+    let mut name: ntkrnl_sys::ddk::_UNICODE_STRING = core::mem::zeroed();
+    let captured = !port_name.is_null()
+        && ProbeAndCaptureUnicodeString(&mut name, previous_mode, port_name.cast()) >= 0;
+    if !captured {
+        name = core::mem::zeroed();
+    }
+    print(&mut name);
+    if captured {
+        ReleaseCapturedUnicodeString(&mut name, previous_mode);
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn NtSecureConnectPort(
     port_handle: PHANDLE,
@@ -392,6 +413,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
                 &mut captured_server_sid,
             );
             if status < 0 {
+                DPRINT1!("Failed to capture ServerSid!\n");
                 return status;
             }
         }
@@ -448,6 +470,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
     );
 
     if status < 0 {
+        with_port_name(port_name, previous_mode, |name| { DPRINT1!("Failed to reference port '%wZ': 0x%lx\n", name, status); });
         if captured_server_sid != server_sid {
             SepReleaseSid(captured_server_sid, previous_mode, 1u8);
         }
@@ -457,6 +480,10 @@ pub unsafe extern "system" fn NtSecureConnectPort(
     let port = port_obj as PLPCP_PORT_OBJECT;
 
     if ((*port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CONNECTION_PORT {
+        let flags = (*port).Flags;
+        with_port_name(port_name, previous_mode, |name| {
+            DPRINT1!("Port '%wZ' is not a connection port (Flags: 0x%lx)\n", name, flags);
+        });
         ObDereferenceObject(port as PVOID);
         if captured_server_sid != server_sid {
             SepReleaseSid(captured_server_sid, previous_mode, 1u8);
@@ -476,11 +503,13 @@ pub unsafe extern "system" fn NtSecureConnectPort(
 
             if status >= 0 {
                 if RtlEqualSid(captured_server_sid, (*token_user_info).User.Sid) == 0u8 {
+                    with_port_name(port_name, previous_mode, |name| { DPRINT1!("Port '%wZ': server SID mismatch\n", name); });
                     status = STATUS_SERVER_SID_MISMATCH;
                 }
                 ExFreePoolWithTag(token_user_info as PVOID, TAG_SE);
             }
         } else {
+            with_port_name(port_name, previous_mode, |name| { DPRINT1!("Port '%wZ': server SID mismatch\n", name); });
             status = STATUS_SERVER_SID_MISMATCH;
         }
 
@@ -508,6 +537,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
     );
 
     if status < 0 {
+        DPRINT1!("Failed to create Port object: 0x%lx\n", status);
         ObDereferenceObject(port as PVOID);
         return status;
     }
@@ -532,6 +562,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
             core::ptr::addr_of_mut!((*client_port).StaticSecurity) as PVOID,
         );
         if status < 0 {
+            DPRINT1!("SeCreateClientSecurity failed: 0x%lx\n", status);
             ObDereferenceObject(client_port as PVOID);
             return status;
         }
@@ -539,6 +570,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
 
     status = LpcpInitializePortQueue(client_port);
     if status < 0 {
+        DPRINT1!("LpcpInitializePortQueue failed: 0x%lx\n", status);
         ObDereferenceObject(client_port as PVOID);
         return status;
     }
@@ -553,6 +585,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
             core::ptr::null_mut(),
         );
         if status < 0 {
+            DPRINT1!("Failed to reference port section handle: 0x%lx\n", status);
             ObDereferenceObject(client_port as PVOID);
             return status;
         }
@@ -575,6 +608,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
         captured_client_view.SectionOffset = section_offset.__bindgen_anon_1.LowPart;
 
         if status < 0 {
+            DPRINT1!("Failed to map port section: 0x%lx\n", status);
             ObDereferenceObject(section_to_map);
             ObDereferenceObject(client_port as PVOID);
             return status;
@@ -594,6 +628,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
 
     message = LpcpAllocateFromPortZone();
     if message.is_null() {
+        DPRINT1!("LpcpAllocateFromPortZone failed\n");
         if !section_to_map.is_null() {
             ObDereferenceObject(section_to_map);
         }
@@ -672,6 +707,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
             connection_information as *const core::ffi::c_void,
             connection_info_length as usize,
         ) {
+            DPRINT1!("Exception 0x%lx when copying connection info to user mode\n", st);
             LpcpFreeToPortZone(message, 0);
             if !section_to_map.is_null() {
                 ObDereferenceObject(section_to_map);

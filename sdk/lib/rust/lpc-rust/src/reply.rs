@@ -936,6 +936,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference port handle: 0x%lx\n", status);
         return status;
     }
 
@@ -945,6 +946,12 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         core::ptr::addr_of_mut!(client_thread),
     );
     if status < 0 {
+        DPRINT1!(
+            "Failed to lookup client thread for [0x%p:0x%p]: 0x%lx\n",
+            captured_message.__bindgen_anon_1.ClientId.UniqueProcess,
+            captured_message.__bindgen_anon_1.ClientId.UniqueThread,
+            status
+        );
         ObDereferenceObject(port as PVOID);
         return status;
     }
@@ -954,6 +961,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     if ((*client_thread).LpcReplyMessageId != captured_message.MessageId)
         || (captured_message.MessageId == 0)
     {
+        DPRINT1!("LpcReplyMessageId mismatch: 0x%lx/0x%lx.\n", (*client_thread).LpcReplyMessageId, captured_message.MessageId);
         status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -962,6 +970,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     }
 
     if LpcpValidateClientPort(client_thread, port) == 0 {
+        DPRINT1!("LpcpValidateClientPort failed\n");
         status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -975,6 +984,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         captured_message.__bindgen_anon_1.ClientId,
     );
     if info_message.is_null() {
+        DPRINT1!("LpcpFindDataInfoMessage failed\n");
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -985,6 +995,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     data_info = LpcpGetDataInfoFromMessage(core::ptr::addr_of_mut!((*info_message).Request));
 
     if Index >= (*data_info).NumberOfEntries {
+        DPRINT1!("Message data index %lu out of bounds (%lu in msg)\n", Index, (*data_info).NumberOfEntries);
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -1000,6 +1011,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         .add(Index as usize);
 
     if BufferLength > (*entry).DataLength {
+        DPRINT1!("Trying to read more data (%lu) than available (%lu)\n", BufferLength, (*entry).DataLength);
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -1034,6 +1046,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     }
 
     if status < 0 {
+        DPRINT1!("MmCopyVirtualMemory failed: 0x%lx\n", status);
         ObDereferenceObject(client_thread as PVOID);
         ObDereferenceObject(port as PVOID);
         return status;
@@ -1047,16 +1060,18 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         // passes a bad ReturnLength still gets the operation's real status,
         // because the data WAS copied and only the courtesy length write
         // failed. Propagating the error here would turn a successful copy into
-        // a reported failure, which is why `let _ =` is correct rather than
-        // lazy -- the C decided this, not us.
+        // a reported failure, which is why the error is only printed.
         let staged_len = local_return_length as ULONG;
-        let _ = ntkrnl_sys::probe::safe_copy_to_user(
+        let written = ntkrnl_sys::probe::safe_copy_to_user(
             ReturnLength as *mut core::ffi::c_void,
             core::ptr::addr_of!(staged_len) as *const core::ffi::c_void,
             core::mem::size_of::<ULONG>(),
             core::mem::size_of::<ULONG>(),
             previous_mode,
         );
+        if written.is_err() {
+            DPRINT1!("Exception writing ReturnLength, ignoring\n");
+        }
     }
 
     ObDereferenceObject(client_thread as PVOID);
