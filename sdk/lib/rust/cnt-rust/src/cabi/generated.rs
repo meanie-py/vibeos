@@ -16,7 +16,7 @@ mod m_atoi64 {
     pub unsafe extern "C" fn _atoi64(nptr: *const u8) -> i64 {
         let nptr_s = cstr_slice(nptr);
         let r = crate::core_rs::radix::parse_i64_clamped_w(nptr_s, 10);
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value
     }
 
@@ -598,7 +598,7 @@ mod m_strtoi64 {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut u8;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -618,7 +618,7 @@ mod m_strtoi64_l {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut u8;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -638,7 +638,7 @@ mod m_strtoul_l {
         if r.base_ok && !end.is_null() {
             *end = nptr.add(r.end) as *mut u8;
         }
-        super::super::errno_range(r.overflowed || r.value > 4294967295i64 || r.value < -4294967295i64);
+        crate::cabi::errno_range(r.overflowed || r.value > 4294967295i64 || r.value < -4294967295i64);
         let v = if r.value > 4294967295i64 {
             4294967295i64
         } else if r.value < -4294967295i64 {
@@ -874,7 +874,7 @@ mod m_wcstoi64 {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -895,7 +895,7 @@ mod m_wcstoi64_l {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -916,7 +916,7 @@ mod m_wcstoui64 {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as u64
     }
 
@@ -937,7 +937,7 @@ mod m_wcstoui64_l {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as u64
     }
 
@@ -1043,7 +1043,7 @@ mod m_wtoi64 {
     pub unsafe extern "C" fn _wtoi64(str: *const u16) -> i64 {
         let str_s = wcstr_slice(str);
         let r = crate::core_rs::radix::parse_i64_clamped_w(str_s, 10);
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value
     }
 
@@ -1060,7 +1060,7 @@ mod m_wtoi64_l {
     pub unsafe extern "C" fn _wtoi64_l(str: *const u16, _locale: *mut core::ffi::c_void) -> i64 {
         let str_s = wcstr_slice(str);
         let r = crate::core_rs::radix::parse_i64_clamped_w(str_s, 10);
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value
     }
 
@@ -1590,7 +1590,7 @@ mod mstrtol {
         if !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as i32
     }
 
@@ -1610,7 +1610,7 @@ mod mstrtoul {
         if r.base_ok && !end.is_null() {
             *end = nptr.add(r.end) as *mut u8;
         }
-        super::super::errno_range(r.overflowed || r.value > 4294967295i64 || r.value < -4294967295i64);
+        crate::cabi::errno_range(r.overflowed || r.value > 4294967295i64 || r.value < -4294967295i64);
         let v = if r.value > 4294967295i64 {
             4294967295i64
         } else if r.value < -4294967295i64 {
@@ -1977,7 +1977,7 @@ mod mwcstol {
         if !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as i32
     }
 
@@ -2016,7 +2016,7 @@ mod mwcstoul {
         if !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut u16;
         }
-        super::super::errno_range(r.overflowed);
+        crate::cabi::errno_range(r.overflowed);
         r.value as u32
     }
 

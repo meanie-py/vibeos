@@ -83,8 +83,8 @@ cmd-rust 313
 cmd_help-rust 2
 cmlib-rust 122
 cnt-ctype 38
-cnt-difftest 377
-cnt-rust 308
+cnt-difftest 383
+cnt-rust 299
 cnt-rust-lib 2
 combase-rust 630
 comctl32-rust 2155
@@ -111,6 +111,7 @@ crt-shared-rust 225
 crt-startup-rust 93
 crt0-rust 2
 crtheap-rust 6
+crtvalue-difftest 1
 crypt32-rust 1463
 cryptdlg-rust 32
 cryptext-rust 3
@@ -411,9 +412,9 @@ mstask-rust 122
 mstsc-rust 32
 msutb-rust 2081
 msv1_0-rust 72
-msvcrt-crt-rust 1350
-msvcrt-difftest 691
-msvcrt-scanf-difftest 42
+msvcrt-crt-rust 1356
+msvcrt-difftest 697
+msvcrt-scanf-difftest 43
 msvcrt-seh-difftest 19
 msvcrt-sys 1
 msvfw32-rust 73
@@ -456,8 +457,8 @@ notepad-rust 94
 npfs-rust 128
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 331
-ntdll-sys 24
+ntdll-rust 332
+ntdll-sys 20
 ntdsapi-rust 10
 ntkrnl-sys 833
 ntlanman-rust 17
@@ -587,6 +588,7 @@ sdhc-rust 44
 se-rust 263
 seclogon-rust 13
 secur32-rust 187
+seh-lock 4
 sendmail-rust 74
 sensapi-rust 5
 serial-rust 59
