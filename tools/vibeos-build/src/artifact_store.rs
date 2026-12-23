@@ -1909,9 +1909,21 @@ impl Store {
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .ok_or_else(|| corrupt("invalid action filename"))?)?;
+            // Only what the sweep reads. Whole manifests are 147 KB each, six times that
+            // parsed: 28,270 of them took 24.4 GiB during a gate (2026-12-23).
+            let whole = self.manifest_locked(k, false, false, false)?.unwrap();
+            let list = |rows: &Value, field: Option<&str>, label: &str| -> StoreResult<Vec<String>> {
+                array(rows, label)?
+                    .iter()
+                    .map(|v| Ok(text(field.map_or(v, |f| &v[f]), label)?.to_owned()))
+                    .collect()
+            };
             manifests.insert(
                 k.to_owned(),
-                self.manifest_locked(k, false, false, false)?.unwrap(),
+                Kept {
+                    dependencies: list(&whole["dependency_actions"], None, "dependencies")?,
+                    blobs: list(&whole["outputs"], Some("sha256"), "outputs")?,
+                },
             );
             if now - mtime(&fs::metadata(&p)?) < grace_seconds {
                 roots.insert(k.to_owned());
@@ -1933,10 +1945,7 @@ impl Store {
             roots.insert(k.to_owned());
         }
         for m in manifests.values() {
-            if array(&m["dependency_actions"], "dependencies")?
-                .iter()
-                .any(|d| d.as_str().is_none_or(|s| !manifests.contains_key(s)))
-            {
+            if m.dependencies.iter().any(|d| !manifests.contains_key(d)) {
                 return Err(corrupt(
                     "indexed manifest references a missing dependency action",
                 ));
@@ -1949,12 +1958,11 @@ impl Store {
                 continue;
             }
             if let Some(m) = manifests.get(&k) {
-                for d in array(&m["dependency_actions"], "dependencies")? {
-                    let d = text(d, "dependency")?;
+                for d in &m.dependencies {
                     if !manifests.contains_key(d) {
                         return Err(corrupt(format!("missing dependency action {d}")));
                     }
-                    pending.push(d.to_owned());
+                    pending.push(d.clone());
                 }
             }
         }
@@ -1962,12 +1970,11 @@ impl Store {
         let mut keep_blobs = BTreeSet::new();
         for k in &protected {
             if let Some(m) = manifests.get(k) {
-                for o in array(&m["outputs"], "outputs")? {
-                    let digest = text(&o["sha256"], "digest")?;
+                for digest in &m.blobs {
                     if !exists(&self.blob(digest)?) {
                         return Err(corrupt(format!("protected action {k} is missing a blob")));
                     }
-                    keep_blobs.insert(digest.to_owned());
+                    keep_blobs.insert(digest.clone());
                 }
             }
         }
@@ -2081,6 +2088,11 @@ impl Store {
         }
         Ok(report)
     }
+}
+/// What a collection keeps of one manifest.
+struct Kept {
+    dependencies: Vec<String>,
+    blobs: Vec<String>,
 }
 fn mtime(m: &fs::Metadata) -> f64 {
     m.mtime() as f64 + m.mtime_nsec() as f64 / 1_000_000_000.0
