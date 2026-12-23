@@ -116,9 +116,12 @@ fn compared(text: &str, rust: bool, camel_ok: &dyn Fn(&str) -> bool) -> BTreeMap
                 continue;
             }
         }
-        // `f() == CONST` is not a field read: `ASSERT(KeGetCurrentIrql() == IPI_LEVEL)`.
-        if c.name("lcall").is_some() && &c["lpre"] != "." {
-            continue;
+        // `f() == CONST` is not a field read (`ASSERT(KeGetCurrentIrql() == IPI_LEVEL)`), and in
+        // `p.at(q.len()) == CONST` the getter is an argument, not the operand.
+        if let Some(call) = c.name("lcall") {
+            if &c["lpre"] != "." || text[call.end()..].trim_start().starts_with(')') {
+                continue;
+            }
         }
         let rhs = &c["rhs"];
         let rpost = c["rpost"].trim();
@@ -333,6 +336,31 @@ mod tests {
         // Without them it is still a finding.
         let out = scan(&format!("{head}}}\n"), Path::new(P), &index(c));
         assert_eq!(out.len(), 1, "{out:?}");
+    }
+
+    #[test]
+    fn a_swap_behind_a_getter_is_flagged() {
+        let c = "VOID NTAPI LdrpInit(PVOID p)\n{\n    if (SharedUserData->NXSupportPolicy == NX_SUPPORT_POLICY_ALWAYSON)\n        Options = 1;\n}\n";
+        let rust = "pub unsafe extern \"system\" fn LdrpInit(p: PVOID) {\n    if (*S).u.NXSupportPolicy() == NX_SUPPORT_POLICY_OPTIN as UCHAR { Options = 1; }\n}\n";
+        let out = scan(rust, Path::new(P), &index(c));
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(
+            out[0].contains("compares with NX_SUPPORT_POLICY_OPTIN where the C")
+                && out[0].ends_with("compares with NX_SUPPORT_POLICY_ALWAYSON"),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn a_getter_inside_a_call_is_not_an_operand() {
+        // A plain argument (`p.get(i) == X`, C's `NodeType(Fcb) == X`) counts on both sides, as
+        // it did before getters were read; a getter must not add calls the C side would skip.
+        let count = |text: &str| compared(text, true, &|_| true);
+        for call in ["p.at(q.len())", "p.at(f())", "f(p.len())", "Free()", "p.at(&x[0])"] {
+            let got = count(&format!("if {call} == SOME_CONST {{ a(); }}"));
+            assert!(got.is_empty(), "{call}: {got:?}");
+        }
+        assert_eq!(count("if (*p).get() == SOME_CONST { a(); }")["SOME_CONST"], 1);
     }
 
     #[test]
