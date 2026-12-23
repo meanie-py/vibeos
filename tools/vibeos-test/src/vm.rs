@@ -152,7 +152,8 @@ fn child_exited(pid: u32) -> Result<bool> {
 /// - WSL* (WSL_INTEROP, WSLENV) let a WSL process start a Windows one;
 /// - VIBEOS_* are this repo's own.
 ///
-/// No display or sound: every VM runs with `-display none`. The owner file names what was
+/// No display or sound: every VM started here has `-display none` (`winref --show` opens a
+/// window, but starts its QEMU itself). The owner file names what was
 /// withheld, so that a VM that misses a variable can be told from one that fails otherwise.
 fn guest_host_needs(name: &str) -> bool {
     let named = matches!(
@@ -163,6 +164,10 @@ fn guest_host_needs(name: &str) -> bool {
     named && !["TOKEN", "KEY", "SECRET", "PASS", "CREDENTIAL"].iter().any(|word| name.to_ascii_uppercase().contains(word))
 }
 
+/// Independent guardian survives API-server SIGTERM/SIGKILL. QEMU is its private
+/// session leader and remains unreaped until group cleanup is complete, reserving
+/// the numeric group identity through signals. Only the recorded UID is touched
+/// on Windows; an unconfirmed stop retains the global lock/staging evidence.
 pub fn guardian_worker(descriptor: &Path) -> Result<u8> {
     let mut config = read_json(descriptor)?;
     let mut admission_files = Vec::new();
