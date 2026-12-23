@@ -1,0 +1,24 @@
+# msvcrt's math (cnt-rust cabi/math.rs, feature `msvcrt-math`) against what Windows 11's
+# answers, errno included; crtvalue-ucrt-difftest runs the same test over ucrtbase's build. The table is the crtvalue payload's own recording
+# (tools/payloads/crtvalue/win11-x64.txt, win11-x86.txt), so a wrong value fails on the host
+# before it fails in a guest. Its own crate for the reason crtpow-difftest is: cnt-difftest
+# builds cnt-rust without the errno hook and grades Wine's C, which Windows contradicts here.
+[package]
+name = "crtvalue-difftest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[package.metadata.difftest]
+i686 = true
+
+[dependencies]
+cnt-rust = { path = "../cnt-rust", default-features = false, features = ["cabi-math", "msvcrt-math"] }
+
+[features]
+ucrtbase = [] # crtvalue-ucrt-difftest's
+
+[[test]]
+name = "diff"
+path = "tests/diff.rs"
+harness = false

@@ -32,7 +32,7 @@ pub unsafe extern "C" fn LogfListItemByName(Name: LPCWSTR) -> PLOGFILE {
     let mut Item: PLOGFILE = core::ptr::null_mut();
     let mut Result: PLOGFILE = core::ptr::null_mut();
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
 
         CurrentEntry = LogFileListHead.Flink;
         while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) {
@@ -57,7 +57,7 @@ pub unsafe extern "C" fn LogfListItemByIndex(Index: DWORD) -> PLOGFILE {
     let mut Result: PLOGFILE = core::ptr::null_mut();
     let mut i: DWORD = 1 as DWORD;
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
 
         CurrentEntry = (*core::ptr::addr_of_mut!(LogFileListHead)).Flink as PLIST_ENTRY;
         while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) as PLIST_ENTRY {
@@ -80,7 +80,7 @@ pub unsafe extern "C" fn LogfListItemCount() -> DWORD {
     let mut CurrentEntry: PLIST_ENTRY = core::ptr::null_mut();
     let mut i: DWORD = 0;
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
 
         CurrentEntry = (*core::ptr::addr_of_mut!(LogFileListHead)).Flink;
         while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) {
@@ -93,13 +93,13 @@ pub unsafe extern "C" fn LogfListItemCount() -> DWORD {
 }
 
 unsafe extern "C" fn LogfListAddItem(Item: PLOGFILE) {
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
         InsertTailList(core::ptr::addr_of_mut!(LogFileListHead), core::ptr::addr_of_mut!((*Item).ListEntry));
     });
 }
 
 unsafe extern "C" fn LogfListRemoveItem(Item: PLOGFILE) {
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
         RemoveEntryList(core::ptr::addr_of_mut!((*Item).ListEntry));
     });
 }
@@ -468,7 +468,7 @@ pub unsafe extern "C" fn LogfClose(LogFile: PLOGFILE, ForceClose: BOOLEAN) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn LogfCloseAll() {
-    ntdll_sys::seh::with_critsec(&raw mut LogFileListCs, || {
+    seh_lock::with_critsec(&raw mut LogFileListCs, || {
         while IsListEmpty(&raw mut LogFileListHead) == false {
             LogfClose(
                 ((LogFileListHead.Flink as ULONG_PTR)
@@ -488,7 +488,7 @@ pub unsafe extern "C" fn LogfClearFile(
     let mut Status: NTSTATUS = 0;
 
     /* Lock the log file exclusive */
-    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!((*LogFile).Lock), || {
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
         'quit: {
             if (*BackupFileName).Length > 0 {
@@ -520,7 +520,7 @@ pub unsafe extern "C" fn LogfBackupFile(LogFile: PLOGFILE, BackupFileName: PUNIC
     // DPRINT is a no-op under NDEBUG; omitted.
 
     /* Lock the log file shared */
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of_mut!((*LogFile).Lock), || {
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
         // InitializeObjectAttributes(&ObjectAttributes, BackupFileName, OBJ_CASE_INSENSITIVE, NULL, NULL), expanded inline
         ObjectAttributes.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as ULONG;
@@ -852,7 +852,7 @@ pub unsafe extern "C" fn LogfReadEvents(LogFile: PLOGFILE, Flags: ULONG, RecordN
     }
 
     /* Lock the log file shared */
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of_mut!((*LogFile).Lock), || {
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
         /*
          * In sequential read mode, a record number of 0 means we need
@@ -962,7 +962,7 @@ pub unsafe extern "C" fn LogfWriteRecord(mut LogFile: PLOGFILE, mut Record: PEVE
     }
 
     /* Lock the log file exclusive */
-    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!((*LogFile).Lock), || {
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
         /*
          * Retrieve the record written time now, that will also be compared

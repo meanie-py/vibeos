@@ -1546,21 +1546,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
   desktop it asked for and those three checks pass.
 
-- **RPC server routines that fault while holding a lock leave it held (FIX WRITTEN 2026-12-22,
+- **RPC server routines that fault while holding a lock leave it held (FIXED, landed 2026-12-22;
   filed 2026-12-21 by rpi-bringup).** rpcrt4 catches a server routine's exception and answers with
   a fault packet, so the process lives on, but the routine's frames are abandoned without running
   Drop: a lock it held is never released, and the next caller hangs. The C has the same flaw.
   Every direct lock call in services, samsrv, eventlog, schedsvc, rpcss, umpnpmgr, dnsrslvr,
-  lsasrv and dhcpcsvc's RPC routines now goes through `ntdll_sys::seh::{locked, with_critsec,
+  lsasrv and dhcpcsvc's RPC routines now goes through `seh_lock::{locked, with_critsec,
   with_resource_*}`, which release through a termination handler. `scan_rpc_unguarded_lock` keeps
   new ones out. The `lockfault` payload provokes real faults in services and samsrv: on the old
   servers 0 of 4 later services callers got in; on the fixed ones 4 of 4 do, in services and
-  samsrv (i386, `20261222-093622-8BEehu`). It also covers samsrv's `SamrOpenDomain`, which
+  samsrv (i386 `20261222-093622-8BEehu`, amd64 `20261222-154630-xsZgux`, arm64 `20261222-145725-N5WzVP`). It also covers samsrv's `SamrOpenDomain`, which
   returned early with the lock held on an access-denied open, no fault needed.
   **Not converted:** svchost, combase, ole32 and msi (exempt by name in the rule, with reasons);
   their locks were judged by reading, not by a test. `SamrQueryDisplayInformation3` now holds the lock
   exclusively: it fills a global list, and the C let two callers do that at once. **Owner:** msvcrt-homebrew. **Next:** the four exempt
-  crates, only if one turns out to hold a lock across a server routine. **Done when:** the branch lands.
+  crates, only if one turns out to hold a lock across a server routine. **Done when:** they are converted or shown not to need it.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
@@ -2180,12 +2180,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   arm64 vs amd64 on one tree (`~/vibeos-rust-staging/crt-arm64-grade/`):
   - **Default-NaN sign, ~30 assertions:** an invalid operation (`acos(inf)`, `sqrt(-inf)`,
     `_y0(-1)`, ...) gives arm64's default NaN `0x7FF8...` where the tests expect x86's
-    indefinite `0xFFF8...`. Not changed on either side: it needs a Windows-on-arm64 reference
-    for what the real CRT returns. `_j1(DBL_MAX)` is the same shape (the test has x86 and x64
+    indefinite `0xFFF8...`. Kept: the Arm architecture defines that sign. By reasoning, not
+    measured: we have no Windows-on-arm64 reference. `_j1(DBL_MAX)` is the same shape (the test has x86 and x64
     rows only).
   - **CommandLine:** `C:\cmdline.dat` not found on arm64 (8 failures); test data staging.
   - **ucrtbase setjmp.c:97:** an exception escapes the longjmp-through-`__finally` test.
   - **acosf(0):** 1 ulp low (`0x3fc90fda` for `0x3fc90fdb`).
+  - **By value (2026-12-22):** payload `crtvalue` runs 114,981 math, conversion, string, printf
+    and scanf calls in msvcrt, ucrtbase and ntdll against answers recorded on Windows 11 (x64, and
+    32-bit for i386). arm64 and amd64 have no unexplained difference; the ones we keep are in its
+    `known()`.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.

@@ -165,7 +165,7 @@ pub unsafe extern "C" fn IrotRegister(
         (*data).ulCntData as size_t,
     );
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
         hr = S_OK;
 
@@ -222,7 +222,7 @@ pub unsafe extern "C" fn IrotRevoke(
 
     WINE_TRACE!(b"%ld\n\0".as_ptr() as *const i8, cookie);
 
-    let found = ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    let found = seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
         rot_entry = ((RunningObjectTable.next as *mut u8)
             .offset(-(core::mem::offset_of!(rot_entry, entry) as isize)))
             as *mut rot_entry;
@@ -288,7 +288,7 @@ pub unsafe extern "C" fn IrotIsRunning(
 
     WINE_TRACE!(b"\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
         // LIST_FOR_EACH_ENTRY starts at head->next; the translation started at the head itself,
         // so the loop never ran and no moniker was ever found.
@@ -330,7 +330,7 @@ pub unsafe extern "C" fn IrotGetObject(
     *cookie = 0;
 
     // A `return` in here leaves only the closure, so the lock is always released.
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
         // LIST_FOR_EACH_ENTRY starts at head->next; the translation started at the head itself,
         // so the loop never ran and no moniker was ever found.
@@ -388,7 +388,7 @@ pub unsafe extern "C" fn IrotNoteChangeTime(
     WINE_TRACE!("%ld %p\n", cookie, last_modified_time);
 
     // A `return` in here leaves only the closure, so the lock is always released.
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
         rot_entry = ((*core::ptr::addr_of_mut!(RunningObjectTable)).next as *mut u8)
             .sub(core::mem::offset_of!(rot_entry, entry)) as *mut rot_entry;
         while core::ptr::addr_of_mut!((*rot_entry).entry)
@@ -421,7 +421,7 @@ pub unsafe extern "C" fn IrotGetTimeOfLastChange(
         core::mem::size_of::<FILETIME>(),
     );
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
         // LIST_FOR_EACH_ENTRY(rot_entry, &RunningObjectTable, const struct rot_entry, entry)
         rot_entry = ((RunningObjectTable.next as *mut u8)
             .sub(core::mem::offset_of!(rot_entry, entry))) as *const rot_entry;
@@ -462,7 +462,7 @@ pub unsafe extern "C" fn IrotEnumRunning(
 
     WINE_TRACE!(b"\n\0".as_ptr() as *const i8);
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
         rot_entry = ((*core::ptr::addr_of_mut!(RunningObjectTable)).next as *mut u8).offset(
             -(core::mem::offset_of!(rot_entry, entry) as isize),
@@ -538,7 +538,7 @@ pub unsafe extern "C" fn IrotEnumRunning(
 #[no_mangle]
 pub unsafe extern "system" fn IrotContextHandle_rundown(ctxt_handle: IrotContextHandle) {
     let rot_entry: *mut rot_entry = ctxt_handle as *mut rot_entry;
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
         list_remove((core::ptr::addr_of_mut!((*rot_entry).entry)).cast());
     });
     rot_entry_release(rot_entry);

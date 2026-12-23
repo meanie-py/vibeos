@@ -42,6 +42,7 @@
 // grading the artifact.
 extern crate msvcrt_crt_rust;
 
+mod windows_wins;
 use core::ffi::c_void;
 
 // ── the genuine msvcrt C reference (build.rs, from the real string.c) ──
@@ -828,6 +829,10 @@ fn main() {
     let (mut m, mut s, mut d) = (0, 0, 0);
     println!("\n=== msvcrt-crt-rust (SHIPPING) vs GENUINE msvcrt/string.c — flip safety ===\n");
     for r in res {
+        if r.v == V::Diverge && windows_wins::windows_wins(r.name) {
+            println!("  {:<12} WINDOWS   ✓ differs from the C on purpose (tests/windows.rs)", r.name);
+            continue;
+        }
         let tag = match r.v { V::Match => { m += 1; "MATCH     ✓ safe to flip" }
                               V::SignOnly => { s += 1; "SIGN-ONLY ⚠ review" }
                               V::Diverge => { d += 1; "DIVERGE   ✗ DO NOT FLIP" } };
@@ -848,7 +853,7 @@ fn main() {
     // accumulator vs msvcrt's correctly-rounded bignum — measured 14 ULPs apart.)
     let shipped_divergences: Vec<&str> = res
         .iter()
-        .filter(|r| r.v == V::Diverge && !r.name.contains("[PROBE]"))
+        .filter(|r| r.v == V::Diverge && !r.name.contains("[PROBE]") && !windows_wins::windows_wins(r.name))
         .map(|r| r.name)
         .collect();
     if !shipped_divergences.is_empty() {

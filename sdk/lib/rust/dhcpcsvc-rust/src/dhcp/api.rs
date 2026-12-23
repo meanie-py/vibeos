@@ -87,7 +87,7 @@ pub unsafe fn ApiUnlock() {
     LeaveCriticalSection(core::ptr::addr_of_mut!(ApiCriticalSection));
 }
 
-/// `body` with the API lock held, released even if `body` faults (see `ntdll_sys::seh::locked`,
+/// `body` with the API lock held, released even if `body` faults (see `seh_lock::locked`,
 /// which would hide the caller's location from the stall report).
 #[track_caller]
 unsafe fn with_api_lock<R>(body: impl FnOnce() -> R) -> R {

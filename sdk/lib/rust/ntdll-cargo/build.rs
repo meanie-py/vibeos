@@ -48,14 +48,11 @@ fn main() {
         ),
         o => panic!("ntdll-cargo: unsupported arch {o}"),
     };
-    // cnt-rust-lib `float` feature, mirroring libcntpr.cmake EXACTLY: amd64 +
-    // arm64 build the Rust format_float/format_floatw that streamout/wstreamout
-    // call (without it the arm64 link fails `undefined symbol: format_float`).
-    // i386 (x86) omits float — its no-SSE softfloat build takes the C residual
-    // format_float.c/format_floatw.c from liblibcntpr.a instead.
+    // cnt-rust-lib `float` feature, mirroring libcntpr.cmake: the scanf and _fcvt surface,
+    // which i386's no-SSE build omits.
     // i386: `ci` = the five `_CI*` thunks ntdll.spec exports (ci-thunks).
     // `win32-pow` = its `pow` export, Rust with Windows' contract (was math/i386/pow_asm.s).
-    let cnt_feats: &[&str] = if arch == "x86" { &["ci", "win32-pow"] } else { &["float"] };
+    let cnt_feats: &[&str] = if arch == "x86" { &["ci", "win32-pow", "ntdll-errno"] } else { &["float", "ntdll-errno"] };
 
     let stem = match arch.as_str() {
         "x86" => "i386",
