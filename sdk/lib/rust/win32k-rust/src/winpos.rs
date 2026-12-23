@@ -1737,57 +1737,71 @@ unsafe fn co_WinPosDoWinPosChanging_impl(
 /// Not a flag callers may pass: the window's owner and popups are being moved already.
 const SWP_ALONE_IN_GROUP: u32 = 0x0100_0000;
 
-/// HWND_NOTOPMOST for a topmost window. Its topmost owners and everything topmost they own stop
-/// being topmost with it, in the order they had. Moves all but `Window`, and returns what to
-/// insert that after. DIVERGES from the C, which left topmost popups and owners as they were
-/// (user32:win test_topmost).
-unsafe fn DropTopmostGroup(Window: PWND) -> HWND {
-    let topmost = |w: PWND| !w.is_null() && (*w).ExStyle & WS_EX_TOPMOST != 0;
+/// HWND_NOTOPMOST: a window stops being topmost together with its topmost owners and everything
+/// topmost they own, in the order they had. Moves all but `Window`, and returns what to insert
+/// that after, or None if nothing in the group is topmost. DIVERGES from the C, which left
+/// topmost popups and owners as they were (user32:win test_topmost).
+unsafe fn DropTopmostGroup(Window: PWND) -> Option<HWND> {
+    let topmost = |w: PWND| (*w).ExStyle & WS_EX_TOPMOST != 0;
     let mut GroupOwner = Window;
-    while topmost((*GroupOwner).spwndOwner) {
+    while !(*GroupOwner).spwndOwner.is_null() && topmost((*GroupOwner).spwndOwner) {
         GroupOwner = (*GroupOwner).spwndOwner;
     }
     let List = IntWinListChildren(UserGetDesktopWindow());
     if List.is_null() {
-        return HWND_NOTOPMOST;
+        return None;
     }
-    let (GroupOwner, Itself) = (UserHMGetHandle(GroupOwner), UserHMGetHandle(Window));
-    let (mut Previous, mut InsertAfter) = (HWND_NOTOPMOST, HWND_NOTOPMOST);
-    let mut Next = List;
-    while !(*Next).is_null() {
-        let hWnd = *Next;
-        Next = Next.add(1);
-        if hWnd == Itself {
-            InsertAfter = Previous;
-            continue;
-        }
+    // All of them lose the state before any is moved: IntLinkHwnd makes a popup topmost again
+    // when it passes its topmost owner. `List` keeps the group's handles, top to bottom.
+    let (mut Members, mut Any, mut LastTopmost) = (0, false, HWND_TOP);
+    let mut i = 0;
+    while !(*List.add(i)).is_null() {
+        let hWnd = *List.add(i);
+        i += 1;
         let Wnd = ValidateHwndNoErr(hWnd);
-        if !topmost(Wnd) {
+        if Wnd.is_null() || (Wnd != Window && !topmost(Wnd)) {
             continue;
         }
         let mut Owner = Wnd;
-        while !Owner.is_null() && UserHMGetHandle(Owner) != GroupOwner {
+        while !Owner.is_null() && Owner != GroupOwner {
             Owner = (*Owner).spwndOwner;
         }
         if Owner.is_null() {
+            LastTopmost = hWnd;
             continue;
         }
-        let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
-        UserRefObjectCo(Wnd, &mut Ref);
-        co_WinPosSetWindowPos(
-            Wnd,
-            Previous,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_DEFERERASE | SWP_ALONE_IN_GROUP,
-        );
-        UserDerefObjectCo(Wnd);
+        Any |= topmost(Wnd);
+        (*Wnd).ExStyle &= !WS_EX_TOPMOST;
+        *List.add(Members) = hWnd;
+        Members += 1;
+    }
+    let Itself = UserHMGetHandle(Window);
+    let (mut Previous, mut InsertAfter) = (LastTopmost, LastTopmost);
+    for n in 0..if Any { Members } else { 0 } {
+        let hWnd = *List.add(n);
+        let Wnd = ValidateHwndNoErr(hWnd);
+        if hWnd == Itself {
+            InsertAfter = Previous;
+        } else if Wnd.is_null() {
+            continue;
+        } else {
+            let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
+            UserRefObjectCo(Wnd, &mut Ref);
+            co_WinPosSetWindowPos(
+                Wnd,
+                Previous,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING | SWP_DEFERERASE | SWP_ALONE_IN_GROUP,
+            );
+            UserDerefObjectCo(Wnd);
+        }
         Previous = hWnd;
     }
     ExFreePoolWithTag(List as *mut _, USERTAG_WINDOWLIST);
-    InsertAfter
+    Any.then_some(InsertAfter)
 }
 
 fastcall_fn! {
@@ -2266,6 +2280,9 @@ unsafe fn co_WinPosSetWindowPos(
         return 0u8;
     }
 
+    // WinPosFixupFlags drops this for a window that isn't topmost, but its popups may be.
+    let StopsTopmost = (WinPos.flags & SWP_NOZORDER) == 0
+        && (WinPos.hwndInsertAfter == HWND_NOTOPMOST || WinPos.hwndInsertAfter == 0xfffe as HWND);
     if WinPosFixupFlags(&mut WinPos, Window) == 0 {
         return 1u8;
     }
@@ -2273,19 +2290,13 @@ unsafe fn co_WinPosSetWindowPos(
     // WinPosDoOwnedPopups may put a popup's handle in place of HWND_TOPMOST.
     let BecomesTopmost = (WinPos.flags & SWP_NOZORDER) == 0 && WinPos.hwndInsertAfter == HWND_TOPMOST;
     Ancestor = UserGetAncestor(Window, GA_PARENT);
-    if (WinPos.flags & (SWP_NOZORDER | SWP_HIDEWINDOW | SWP_SHOWWINDOW)) != SWP_NOZORDER
-        && !Ancestor.is_null()
-        && UserHMGetHandle(Ancestor) as HWND == IntGetDesktopWindow()
-        && !AloneInGroup
-    {
-        WinPos.hwndInsertAfter = if (WinPos.flags & SWP_NOZORDER) == 0
-            && WinPos.hwndInsertAfter == HWND_NOTOPMOST
-            && ((*Window).ExStyle & WS_EX_TOPMOST) != 0
-        {
-            DropTopmostGroup(Window)
-        } else {
-            WinPosDoOwnedPopups(Window, WinPos.hwndInsertAfter)
-        };
+    if !Ancestor.is_null() && UserHMGetHandle(Ancestor) as HWND == IntGetDesktopWindow() && !AloneInGroup {
+        if let Some(InsertAfter) = StopsTopmost.then(|| DropTopmostGroup(Window)).flatten() {
+            WinPos.flags &= !SWP_NOZORDER;
+            WinPos.hwndInsertAfter = InsertAfter;
+        } else if (WinPos.flags & (SWP_NOZORDER | SWP_HIDEWINDOW | SWP_SHOWWINDOW)) != SWP_NOZORDER {
+            WinPos.hwndInsertAfter = WinPosDoOwnedPopups(Window, WinPos.hwndInsertAfter);
+        }
     }
 
     if (WinPos.flags & SWP_NOREDRAW) == 0 {
