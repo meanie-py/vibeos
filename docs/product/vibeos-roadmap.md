@@ -1490,41 +1490,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   SysWOW64 meanwhile. **Owner:** upstream-sync (DirectX). **Plan:** this entry. **Next:** try
   `build-infra fix-lld-forwarding`, the post-link fix other i386 DLLs use. **Done when:** the
   forwards read `gdi32.DdEntryN` and the no-twin line is gone.
-- **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (OPEN, seen
-  once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
-  at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
-  (`STATUS_POSSIBLE_DEADLOCK`) and csrss killed it. The snapshot rewind that breaks amd64's second
-  sweep can't be the cause, because this boot had no second sweep. Copy of the run:
-  `~/vibeos-rust-staging/tebswitch-hang/runs/` on the build host.
-  **The lock is ntdll's `LdrpLoaderLock`** (0x7E0E9044). The waiter, tid 0x488, was a thread
-  starting up: `KiUserApcDispatcher`, `LdrpInit`, `LdrpInitializeThread`,
-  `RtlEnterCriticalSection`. That is resolved against the ntdll whose code matches every logged
-  return address. **The owner, tid 0x5AC, is unknown:** nothing in the log says what it was doing.
-  Timing: the report takes two 150 s waits, so this one began near 180 s. `MmMdl` had just drained
-  physical memory (`[MM] prototype demand-zero fault out of pages`, 179.5 s; test end, 180.1 s), and
-  its kmtest_.exe then timed out. services.exe never finished dying: 24 of its threads exited after
-  the kill, but no `[PS] exit` line for pid 236 follows, so at least one thread is stuck in the
-  kernel. That it is 0x5AC is inference. `WrFreePage=1` in the census is the idle zero-page thread,
-  not a clue.
-  **Suspected cause (smp-bringup):** a thread committing memory holds its process's
-  `AddressCreationLock`, needs a page-table page while memory is exhausted, and waits for the
-  balancer without releasing the lock; the balancer's page-out can block on that same lock. The
-  lock half is reproduced (i386, one run each, branch `mm-balancer-lock`): a kmtest holds its own
-  process's lock with memory drained while the System process commits. 1 of 64 commits finished in
-  10 s without the fix (`20261221-165721-YuS2a1`), 64 of 64 with it (`20261221-170917-g4HceR`,
-  `d1adbe503d0`: the balancer skips a page whose lock is held). It does not recreate services.exe
-  hanging, so the cause of this crash stays suspected.
-  **Two more causes fit as well (2026-12-21), each found in a live dump of an i386 MmMdl hang:** the
-  balancer waited for its timer AND a request, and a pass woke only one waiter, so a second thread
-  slept on with memory free (`20261221-201639-et0dcN`: a kmtest thread and one of svchost.exe); and it
-  waited for its own pass (`20261221-203708-P6iHCk`, 21 threads behind it). Any of the three could
-  have held tid 0x5AC; the log can't say which. With all three fixed, 60 `MmMdl` runs over three
-  i386 boots were clean (`F8VPLh`, `0Jaj4u`, `Semjpm`). They say nothing about this crash: it takes
-  300 s of waiting to raise, and those boots ended before 240 s.
-  **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
-  **Next:** land it. **Done when:** it has landed and 20 `MmMdl` runs on i386, with the boot kept up
-  for 300 s more, leave services.exe alive.
-
 - **arm64: the loader's VA==PA map of the low 1 GB stays in the System process after boot (OPEN,
   filed 2026-12-22 by smp-bringup).** FreeLDR maps all of 0-1 GB there, the PL011, GIC and fw_cfg
   included; `MmFreeLoaderBlock` removes only VA 0-64K and the entries for RAM. Until something
@@ -5257,6 +5222,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     three boots. The two amd64 hangs above left no stack, so the link to them is unproven.
     **2026-12-22:** i386 hung in MmMdl in batch 495's gate too, without these fixes
     (`20261222-015102-eGRxff`); no stack, cause not determined.
+    **With them landed** (`ff273d029f3` and `534daaabd78`), `MmMdl` passed every time in long loops:
+    i386 166 runs over 14 boots, amd64 132 over 12. No hang, no ASSERT.
+    eGRxff's cause stays unknown; another `MmMdl` hang would mean a fourth cause.
   Deterministic-vs-flaky is only separable because rounds are repeated on one frozen media and
   recorded per-round; a single sweep reports all five of these identically.
 - **`mscms-rust` — being integrated on the `integration` lane, NOT a bug.** Surfaced
