@@ -1197,6 +1197,8 @@ tree built no rostests. So, in order:
      sysparams, menu, mstask and oleacc results explained (control-plane, 2026-12-23). A red
      run counts against the stretch. Extra appstorm32 runs count only with the full list, on an
      unmodified landed commit. research's menu, button and window stack fixes must have landed.
+     If user32 `class` or `input` hangs once on a build with `268318442da`, the probable cause
+     above is wrong: the stretch starts again, and the hang gets a dump before anything else.
    - Steps 4 and 5 landed. The sweeper stall is fixed (roadmap, "LiveCD setup never finishes").
    - Nothing that user-mode i386 or SysWOW64 needs is in the cut: re-derive the list on current
      master, prove each file has no other user, and send it to control-plane. If it is not the
