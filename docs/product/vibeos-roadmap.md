@@ -1452,6 +1452,19 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
+  **Do not take the commit to debug from a program's version text**; take it from the build's
+  `summary.json`. Only the text is wrong. Two causes:
+  - Frozen in the translated source: `cmd.exe` (`ver`, `cmd-rust/src/types_*.rs`) says
+    `0.4.17-dev-8097-g1dde7e8`, of 9 October, in every image; the About text of shell32
+    (`shell32_main.rs`) says `20260628-b2549d2`. `types_*.rs` of other crates hold such constants
+    too (drwtsn32, usetup, welcome, sysdm), but no built program showed them.
+  - Built in, then not rebuilt: the resource of `sysdm.cpl` takes it from `buildno.h`, which each
+    configure writes and the cell does not watch, so it keeps the commit of its last build.
+    Watching the header would rebuild it for every commit, as it did `msvcrt`.
+  - **Owner:** lint-rs. **Plan:** this entry. **Next:** read the revision at run time from one place
+    instead of building it into each program; not urgent. **Done:** all three name the commit of the
+    image they run in, and a new commit rebuilds none of them.
 - **A 32-bit program's journal and debug hooks don't pass a call to the next hook (OPEN, 2026-12-22).**
   `CallNextHookEx` from a 32-bit WH_JOURNALRECORD, WH_JOURNALPLAYBACK or WH_DEBUG hook with a struct
   in lParam returns 0 and prints `[WOW64] NtUserCallNextHookEx`; the next hook isn't called

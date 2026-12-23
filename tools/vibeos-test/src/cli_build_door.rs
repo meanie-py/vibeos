@@ -411,9 +411,11 @@ impl Door<'_> {
             g.progress.log = self.bindings.run().ok().map(|run| run.dir.join("commands"));
         }
         let dir = self.build_dir.clone();
+        let waits = self.bindings.run().ok().map(|run| run.dir.join(crate::cell_cache::WAITS));
         let bindings = &mut self.bindings;
-        let (result, lease, mut g, warnings) =
-            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a));
+        let (result, lease, mut g, warnings) = relayed(waits.as_deref(), &mut |line| println!("{line}"), || {
+            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a))
+        });
         if full {
             g.progress = Progress { left: Some(0), ..Progress::default() };
         }
@@ -930,6 +932,33 @@ fn measured<T>(
     })
 }
 
+/// Run `f` and hand `print` every line that is added to `file` meanwhile, within a second.
+fn relayed<T: Send>(file: Option<&Path>, print: &mut (dyn FnMut(&str) + Send), f: impl FnOnce() -> T) -> T {
+    use std::io::{Read, Seek, SeekFrom};
+    let Some(file) = file else { return f() };
+    let mut at = fs::metadata(file).map_or(0, |m| m.len());
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        s.spawn(move || loop {
+            let last = !matches!(wait.recv_timeout(Duration::from_secs(1)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+            let mut new = String::new();
+            if let Ok(mut from) = fs::File::open(file) {
+                let _ = from.seek(SeekFrom::Start(at)).and_then(|_| from.read_to_string(&mut new));
+            }
+            // A line still being written waits for its end.
+            let whole = new.rfind('\n').map_or(0, |i| i + 1);
+            new[..whole].lines().for_each(&mut *print);
+            at += whole as u64;
+            if last {
+                return;
+            }
+        });
+        let result = f();
+        drop(done);
+        result
+    })
+}
+
 /// The ninja stage whose edge count says what a build has left. In a full build ninja-prime's
 /// edges do not; in a headers-only one they are all there is.
 fn closing_ninja(args: &Value) -> &'static str {
@@ -1006,6 +1035,27 @@ struct Growth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cells_wait_is_printed_while_the_command_still_runs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("cell-waits.log");
+        fs::write(&file, "from an earlier command\n").unwrap();
+        let add = |t: &str| {
+            use std::io::Write;
+            fs::File::options().append(true).open(&file).unwrap().write_all(t.as_bytes()).unwrap();
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let got = relayed(Some(&file), &mut |l| tx.send(l.to_owned()).unwrap(), || {
+            add("msvcrt.exe waits\nhalf a");
+            let first = rx.recv_timeout(Duration::from_secs(60)).unwrap();
+            add(" line\n");
+            first
+        });
+        assert_eq!(got, "msvcrt.exe waits");
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["half a line"]);
+        assert_eq!(relayed(None, &mut |_| panic!(), || 7), 7);
+    }
 
     #[test]
     fn growth_is_recorded_while_a_long_command_runs_not_only_after_it() {
