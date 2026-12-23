@@ -33,13 +33,15 @@ pub extern "system" fn RtlGetNtSystemRoot() -> PCWSTR {
 #[no_mangle]
 pub extern "system" fn RtlIsMultiSessionSku() -> BOOLEAN {
     const MULTI_SESSION_SKU: u32 = 1 << 8;
-    // SharedDataFlags, at 0x2F0 on every architecture.
+    // Windows Server 2003's headers, which ours follow, call SharedDataFlags TraceLogging.
+    const _: () = assert!(offset_of!(_KUSER_SHARED_DATA, TraceLogging) == 0x2F0);
     // SAFETY: the shared page is mapped, readable, in every process.
-    let flags = unsafe { ((shared_user_data() as usize + 0x2F0) as *const u32).read_volatile() };
+    let flags = unsafe { (&raw const (*shared_user_data()).TraceLogging).read_volatile() };
     (flags & MULTI_SESSION_SKU != 0) as BOOLEAN
 }
 
-/// Gives back the memory in the heaps' caches. Ours have none (no low-fragmentation heap).
+/// Gives back the memory in the heaps' caches.
+// EMPTY-BY-DESIGN: our heaps have no such caches (no low-fragmentation heap).
 #[no_mangle]
 pub extern "system" fn RtlFlushHeaps() {}
 
