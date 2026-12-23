@@ -66,12 +66,11 @@ const CSWITCH: &str = r"\[CSWITCH\][^\n]*(?:HIGH_IRQL_AT_SWITCH|IRQL_UNBALANCED_
 const PE_BASE: u64 = 0x400000;
 const MAX_OFFSET: u64 = 0x100000;
 
+/// The documented, auto-retried flakes. Empty: the last entry, i386_mp_win32k_av_0x1e (an
+/// i386 MP win32k AV at winlogon desktop bringup, 1/204), retired with the i386 boot
+/// (x64-primary-plan.md, cut step 4). A new entry needs its measured rate.
 pub fn known_flakes() -> Value {
-    json!([{
-        "name":"i386_mp_win32k_av_0x1e", "when":"bugcheck", "code":"0x0000001E",
-        "any":["win32k.sys+0x65EE1"],
-        "note":"i386 MP boot: win32k AV at winlogon desktop bringup (1/204=0.49%); retry"
-    }])
+    json!([])
 }
 pub fn match_known_flake(
     serial: &str,
@@ -1273,9 +1272,22 @@ mod tests {
             .unwrap()
             .contains("wlmemory.rs:120: misaligned pointer dereference"));
     }
+    /// A catalog for the matcher's own tests, now that the real one is empty: the retired
+    /// i386 win32k signature, pinned to one RVA.
+    fn test_catalog() -> Value {
+        json!([{
+            "name":"win32k_av_0x1e", "when":"bugcheck", "code":"0x0000001E",
+            "any":["win32k.sys+0x65EE1"], "note":"test signature"
+        }])
+    }
+    #[test]
+    fn the_i386_flake_rule_is_retired() {
+        let serial = "*** BUGCHECK: 0x0000001E win32k.sys+0x65EE1";
+        assert!(match_known_flake(serial, Some("0x0000001E"), "bugcheck", &known_flakes()).is_none());
+    }
     #[test]
     fn no_broad_flake_matching() {
-        let c = known_flakes();
+        let c = test_catalog();
         assert_eq!(
             classify(
                 "*** BUGCHECK: 0x0000001E win32k.sys+0x65EE1",
