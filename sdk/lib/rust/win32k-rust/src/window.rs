@@ -1,4 +1,5 @@
 use win32k_sys::win32k::*;
+use win32k_sys::window_dpi;
 use ntkrnl_sys::inline::ke::NtCurrentTeb;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, KeAttachProcess, KeDetachProcess, ObReferenceObjectByPointer, RtlAllocateHeap, RtlFreeHeap};
 use ntkrnl_sys::ob::ObDereferenceObject;
@@ -156,12 +157,18 @@ unsafe fn IS_IMM_MODE() -> BOOL {
 #[inline(always)]
 unsafe fn IntIsDesktopWindow(WndObj: PWND) -> BOOL { ((*WndObj).spwndParent.is_null()) as BOOL }
 #[inline(always)]
-unsafe fn UserIsDesktopWindow(pWnd: PWND) -> BOOL {
+pub(crate) unsafe fn UserIsDesktopWindow(pWnd: PWND) -> BOOL {
     (!pWnd.is_null() && (*pWnd).fnid == FNID_DESKTOP) as BOOL
 }
 #[inline(always)]
-unsafe fn UserIsMessageWindow(pWnd: PWND) -> BOOL {
+pub(crate) unsafe fn UserIsMessageWindow(pWnd: PWND) -> BOOL {
     (!pWnd.is_null() && (*pWnd).fnid == FNID_MESSAGEWND) as BOOL
+}
+
+/// The DPI awareness that `Parent` gives its children: a top-level window keeps its own.
+unsafe fn ParentDpiKind(Parent: PWND) -> Option<u32> {
+    let top_level = UserIsDesktopWindow(Parent) != 0 || UserIsMessageWindow(Parent) != 0;
+    (!top_level).then(|| window_dpi::from_ex_style2((*Parent).ExStyle2))
 }
 #[inline(always)]
 fn IS_WND_CHILD(pwnd: PWND) -> UINT { unsafe { (*pwnd).style & WS_CHILD } }
@@ -2155,6 +2162,9 @@ unsafe fn co_IntSetParent_impl(Wnd: PWND, WndNewParent: PWND) -> PWND {
     (*Wnd).ExStyle2 &= !WS_EX2_LINKED;
 
     WndSetParent(Wnd, WndNewParent);
+    if let Some(kind) = ParentDpiKind(WndNewParent) {
+        (*Wnd).ExStyle2 = window_dpi::set_in_ex_style2((*Wnd).ExStyle2, kind);
+    }
 
     if ((*Wnd).style & WS_CHILD) != 0
         && !(*Wnd).spwndOwner.is_null()
@@ -2774,6 +2784,7 @@ unsafe fn IntCreateWindow(
     let mut MenuChanged: BOOL = 0;
     let bUnicodeWindow: BOOL;
     let pcpd: PCALLPROCDATA;
+    let (dwVer, dpi_kind) = window_dpi::split_version(dwVer);
 
     pti = if !pdeskCreated.is_null() { gptiDesktopThread } else { GetW32ThreadInfo() };
 
@@ -2844,6 +2855,12 @@ unsafe fn IntCreateWindow(
         (*pWnd).hModule = (*Cs).hInstance;
         (*pWnd).style = ((*Cs).style as u32) & !WS_VISIBLE;
         (*pWnd).ExStyle = (*Cs).dwExStyle;
+        let dpi_kind = if ParentWindow.is_null() {
+            window_dpi::KIND_PER_MONITOR // the desktop, or its message window
+        } else {
+            ParentDpiKind(ParentWindow).unwrap_or(dpi_kind)
+        };
+        (*pWnd).ExStyle2 = window_dpi::set_in_ex_style2((*pWnd).ExStyle2, dpi_kind);
         (*pWnd).cbwndExtra = (*(*pWnd).pcls).cbwndExtra as DWORD;
         (*pWnd).pActCtx = acbiBuffer as *mut _;
 
