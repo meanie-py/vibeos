@@ -285,9 +285,12 @@ artifact and that marker, never by a watcher's exit code — and when a watcher 
 - **Output format:** PE-COFF (Windows executables/DLLs), not ELF
 
 **Formatting Rust: `./vibeos-cli fmt`, never `cargo fmt -- <file>`** (which ignores the path and
-formats the whole crate). It formats the changed `.rs` files (`--staged`, `--untracked`, or name
-them), each with its own crate's edition, and applies only rustfmt's hunks that touch lines you
-changed, because many files are not rustfmt-clean on master. `--check` reports; `--whole-file` formats all of it.
+formats the whole crate) **nor `rustfmt <file>`** (which follows every module into the generated types
+files: 17.9G for one crate). It formats the `.rs` files your branch changed, committed or not, against
+`origin/master` (`--untracked` for new ones, or name them), each with its own crate's edition, and
+applies only rustfmt's hunks that touch lines you changed, because many files are not rustfmt-clean on
+master. Generated files are left alone. `--check` reports; `--whole-file` formats all of it. After a
+scripted edit, `--parse` lists every `.rs` file in the tree that no longer parses, and formats nothing.
 
 ### Rust is on PINNED STABLE — write stable Rust (2026-07-12)
 

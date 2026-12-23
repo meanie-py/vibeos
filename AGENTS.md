@@ -174,6 +174,7 @@ bounds its output and triages failures. Full guide: `tests/qemu/cli/README.md`.
 ./vibeos-cli smoke  --arch i386             # the verdict
 ./vibeos-cli check                          # source lints vs tools/lint-baseline/
 ./vibeos-cli check-tooling                  # ruff/pyright/pytest, tooling cargo tests, Miri
+./vibeos-cli fmt [--check | --parse]        # your .rs changes; never raw rustfmt/cargo fmt (17G)
 ./vibeos-cli difftest                       # shipping Rust vs the genuine C, on the host
 ./vibeos-cli gate                           # builds + lint + smoke, all arches
 ./vibeos-cli land                           # prints the merge request for the integrator
