@@ -754,10 +754,11 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
         {
             let run = open.entry(item).or_default();
             if let Some((before, after)) = text.split_once(": Test failed") {
-                // Another thread's output may stand before the check's own `file:line`.
-                let check = before.rsplit(' ').next().unwrap_or("");
-                match left.get_mut(&(item, check)).filter(|n| **n > 0) {
-                    Some(n) => *n -= 1,
+                // Another thread's `file:line` may stand before the check's own, or between it
+                // and the message.
+                let mut checks = before.rsplit(' ').map(|word| word.trim_end_matches(':'));
+                match checks.find(|check| left.get(&(item, *check)).is_some_and(|n| *n > 0)) {
+                    Some(check) => *left.get_mut(&(item, check)).unwrap() -= 1,
                     None => {
                         run.0 += 1;
                         run.2 += u64::from(after.starts_with(WINE_TODO));
@@ -1521,6 +1522,8 @@ mod tests {
         assert_eq!(grade_lines(list, &steady), (vec![], vec![]));
         // The second one has another thread's line in front. Each run has the whole allowance.
         assert_eq!(grade_lines(list, &(shaky.clone() + &shaky)), (vec![], vec![]));
+        // And here between the check's own and the message.
+        assert_eq!(grade_lines(list, &sweep(&["msg.c:10", "msg.c:20: msg.c:7"])), (vec![], vec![]));
         // One more than allowed of that check, and any other check, count.
         for extra in ["msg.c:20", "msg.c:21", "msg.c:120"] {
             let out = sweep(&["msg.c:10", "msg.c:20", "msg.c:20", extra]);
