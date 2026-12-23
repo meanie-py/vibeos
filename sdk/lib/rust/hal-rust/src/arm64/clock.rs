@@ -625,21 +625,23 @@ pub(super) fn read_cntfrq() -> u64 {
     f
 }
 
-/// The deadline after `due`, seen at `now`: one interval after `due`, however late the
-/// interrupt was taken. Counting from `now` instead would add each interrupt's latency to
-/// the tick, and system time would run slow by that much (5% under TCG). A few late ticks
-/// fire back to back until time has caught up; more than a second behind (a debugger held
-/// the machine), start afresh.
+/// The deadline after `due`, for an interrupt taken at `now`: the next multiple of `interval`
+/// after `due` that is still to come. Counting from `now` instead would add each interrupt's
+/// latency to the tick, and system time would run slow by that much (5% under TCG).
+/// Periods that passed whole (interrupts masked, a debugger, a paused machine) are skipped,
+/// not replayed as a burst of ticks: the x86 clock's periodic timer loses them the same way.
 const fn next_deadline(due: u64, now: u64, interval: u64) -> u64 {
-    let next = due.wrapping_add(interval);
-    let behind = now.wrapping_sub(next) as i64;
-    if behind > (interval * TICK_HZ) as i64 { now.wrapping_add(interval) } else { next }
+    let late = now.wrapping_sub(due);
+    if late < interval {
+        return due.wrapping_add(interval);
+    }
+    due.wrapping_add((late / interval + 1).wrapping_mul(interval))
 }
 const _: () = {
     assert!(next_deadline(1000, 1000, 10) == 1010); // on time
     assert!(next_deadline(1000, 1007, 10) == 1010); // late: the period doesn't stretch
-    assert!(next_deadline(1000, 1500, 10) == 1010); // 49 ticks late: catch up
-    assert!(next_deadline(1000, 9000, 10) == 9010); // over a second late: resynchronize
+    assert!(next_deadline(1000, 1010, 10) == 1020); // never a deadline that has passed
+    assert!(next_deadline(1000, 1503, 10) == 1510); // 50 periods missed: one tick, same grid
     assert!(next_deadline(u64::MAX - 4, 2, 10) == 5); // across the counter's wrap
 };
 
