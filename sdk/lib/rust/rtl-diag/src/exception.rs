@@ -8,6 +8,8 @@ use core::ffi::c_void;
 extern "system" {
     fn RtlPcToFileHeader(PcValue: *mut c_void, BaseOfImage: *mut *mut c_void) -> *mut c_void;
     fn RtlEncodePointer(Ptr: *mut core::ffi::c_void) -> *mut core::ffi::c_void;
+    #[cfg(target_arch = "x86_64")]
+    fn RtlpGetStackLimits(LowLimit: *mut usize, HighLimit: *mut usize);
 }
 
 // ---- file-scope preamble (translated) ----
@@ -162,7 +164,13 @@ pub unsafe extern "system" fn RtlRaiseStatus(mut Status: NTSTATUS) {
         let mut found: usize = 0;
         let mut printed = 0u32;
         let mut i = 0usize;
-        while i < 0x400 && printed < 4 {
+        // Never past the top of the stack. ntdll links this too, where no kernel address can
+        // turn up, so the scan always ran its full 8 KB: a status raised by the loader, a few
+        // frames deep, became an access violation and was lost (ntdll_apitest32, 2026-12-22).
+        let (mut low, mut high) = (0usize, 0usize);
+        RtlpGetStackLimits(&mut low, &mut high);
+        let slots = if rsp >= low && rsp < high { ((high - rsp) / 8).min(0x400) } else { 0 };
+        while i < slots && printed < 4 {
             let v = *((rsp + i * 8) as *const usize);
             if v >= 0xFFFF_F800_0000_0000 && v < 0xFFFF_F8FF_FFFF_FFFF && !near_stack(v) {
                 if found == 0 {
@@ -178,6 +186,11 @@ pub unsafe extern "system" fn RtlRaiseStatus(mut Status: NTSTATUS) {
                 printed += 1;
             }
             i += 1;
+        }
+        if found == 0 {
+            let mut caller: *mut core::ffi::c_void = core::ptr::null_mut();
+            RtlCaptureStackBackTrace(1, 1, &mut caller, core::ptr::null_mut());
+            found = caller as usize;
         }
         found
     };

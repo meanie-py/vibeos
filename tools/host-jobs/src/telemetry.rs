@@ -165,6 +165,11 @@ pub fn execute(
     if observed > 0 && records {
         // A learned peak may fall by at most the host's headroom per run (profiles.rs).
         let headroom = super::number(&ticket.meta, "memory_headroom_kib").unwrap_or(0);
+        // `--cpus N`: the peak belongs to the width it ran at.
+        if let Some(to) = super::number(&ticket.meta, "cpu_weight") {
+            let from = super::number(&ticket.meta, "cpu_grown_from").unwrap_or(to);
+            profiles::record_wide(&profiles_root, key, observed, (from, to), now())?;
+        }
         let (before, after) =
             profiles::record_peak(&profiles_root, key, observed, headroom)?;
         profile = (before, Some(after));

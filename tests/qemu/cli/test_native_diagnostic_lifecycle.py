@@ -22,10 +22,10 @@ def diag_config(tmp_path):
         **os.environ,
         "VIBEOS_TEST_DIAGNOSTIC_AUTHORITY": binaries["fake_diagnostic_authority"],
         "VIBEOS_QEMU_PC_SAMPLE": "1",
-        "DIAG_MODE": "none",
-        "DIAG_PID": str(tmp_path / "sidecar.pid"),
-        "DIAG_QEMU_PID": str(tmp_path / "qemu.pid"),
-        "DIAG_EVENTS": str(tmp_path / "events"),
+        "VIBEOS_FAKE_DIAG_MODE": "none",
+        "VIBEOS_FAKE_DIAG_PID": str(tmp_path / "sidecar.pid"),
+        "VIBEOS_FAKE_DIAG_QEMU_PID": str(tmp_path / "qemu.pid"),
+        "VIBEOS_FAKE_DIAG_EVENTS": str(tmp_path / "events"),
         "VIBEOS_QEMU_LOCK_DIR": str(tmp_path / "locks"),
         "VIBEOS_HOSTLOCK_DIR": str(tmp_path / "host"),
         "VIBEOS_BUILD_POLICY_DIR": str(tmp_path / "policy"),
@@ -73,13 +73,13 @@ def wait_gone(pid):
 
 @pytest.mark.parametrize("mode,fired", [("break", False), ("breakfire", True)])
 def test_native_rr_break_is_sent_immediately_when_qmp_ready(diag_config, mode, fired):
-    diag_config["env"]["DIAG_MODE"] = mode
+    diag_config["env"]["VIBEOS_FAKE_DIAG_MODE"] = mode
     with DedicatedSession() as session:
         vm = create(session, diag_config)
         session.call("vm_start", {"id": vm})
         events = [
             json.loads(line)
-            for line in Path(diag_config["env"]["DIAG_EVENTS"]).read_text().splitlines()
+            for line in Path(diag_config["env"]["VIBEOS_FAKE_DIAG_EVENTS"]).read_text().splitlines()
         ]
         assert [event["execute"] for event in events][:2] == ["qmp_capabilities", "replay-break"]
         assert events[1]["arguments"] == {"icount": 200}
@@ -100,7 +100,7 @@ def test_native_ordinary_boot_reports_no_replay_break(diag_config):
 def test_native_rr_watchdog_raises_enabled_budget_and_preserves_disabled(
     diag_config, silence, expected
 ):
-    diag_config["env"]["DIAG_MODE"] = "budgets"
+    diag_config["env"]["VIBEOS_FAKE_DIAG_MODE"] = "budgets"
     diag_config["hang_silence_seconds"] = silence
     with DedicatedSession() as session:
         vm = create(session, diag_config)
@@ -123,11 +123,11 @@ def test_native_x86_rr_demotes_accel_and_host_cpu_before_diagnostic_authority(di
 
 
 def test_native_sidecar_failure_is_a_loud_diagnostic_error(diag_config):
-    diag_config["env"]["DIAG_MODE"] = "fail"
+    diag_config["env"]["VIBEOS_FAKE_DIAG_MODE"] = "fail"
     with DedicatedSession() as session:
         vm = create(session, diag_config)
         session.call("vm_start", {"id": vm})
-        wait_file(Path(diag_config["env"]["DIAG_PID"]))
+        wait_file(Path(diag_config["env"]["VIBEOS_FAKE_DIAG_PID"]))
         deadline = time.monotonic() + 5
         while True:
             try:
@@ -140,12 +140,12 @@ def test_native_sidecar_failure_is_a_loud_diagnostic_error(diag_config):
 
 
 def test_native_owner_death_reaps_diagnostic_and_qemu(diag_config):
-    diag_config["env"]["DIAG_MODE"] = "hold"
+    diag_config["env"]["VIBEOS_FAKE_DIAG_MODE"] = "hold"
     session = DedicatedSession()
     try:
         vm = create(session, diag_config)
         qemu = session.call("vm_start", {"id": vm})["qemu_pid"]
-        sidecar = int(wait_file(Path(diag_config["env"]["DIAG_PID"])))
+        sidecar = int(wait_file(Path(diag_config["env"]["VIBEOS_FAKE_DIAG_PID"])))
         server = session._session.process
         server.kill()
         server.wait(timeout=5)
@@ -172,8 +172,8 @@ def test_real_trace_guard_refuses_changed_media_before_qemu_launch(
         vm = create(session, diag_config)
         with pytest.raises(NativeError, match="CHANGED"):
             session.call("vm_start", {"id": vm})
-    assert not Path(diag_config["env"]["DIAG_QEMU_PID"]).exists()
-    assert not Path(diag_config["env"]["DIAG_EVENTS"]).exists()
+    assert not Path(diag_config["env"]["VIBEOS_FAKE_DIAG_QEMU_PID"]).exists()
+    assert not Path(diag_config["env"]["VIBEOS_FAKE_DIAG_EVENTS"]).exists()
 
 
 def test_real_host_shape_guard_refuses_before_qemu_launch(diag_config, tmp_path, monkeypatch):
@@ -192,7 +192,7 @@ def test_real_host_shape_guard_refuses_before_qemu_launch(diag_config, tmp_path,
         vm = create(session, diag_config)
         with pytest.raises(NativeError, match="HOST-SIDE shape"):
             session.call("vm_start", {"id": vm})
-    assert not Path(diag_config["env"]["DIAG_QEMU_PID"]).exists()
+    assert not Path(diag_config["env"]["VIBEOS_FAKE_DIAG_QEMU_PID"]).exists()
 
 
 @pytest.mark.parametrize("empty", [False, True])
@@ -204,7 +204,7 @@ def test_shipping_native_pc_worker_samples_or_reports_failed_registers(diag_conf
     env["VIBEOS_TEST_PYTHON"] = "/no/python/diagnostic-worker"
     env["VIBEOS_QEMU_PC_SAMPLE"] = "0.05"
     if empty:
-        env["DIAG_EMPTY_REGS"] = "1"
+        env["VIBEOS_FAKE_DIAG_EMPTY_REGS"] = "1"
     with DedicatedSession() as session:
         vm = create(session, diag_config)
         session.call("vm_start", {"id": vm})
@@ -234,7 +234,7 @@ def test_shipping_native_pc_worker_samples_or_reports_failed_registers(diag_conf
 
 
 def test_diagnostic_workers_publish_separate_results(diag_config):
-    diag_config["env"]["DIAG_MODE"] = "two-results"
+    diag_config["env"]["VIBEOS_FAKE_DIAG_MODE"] = "two-results"
     with DedicatedSession() as session:
         vm = create(session, diag_config)
         session.call("vm_start", {"id": vm})
@@ -255,8 +255,8 @@ def test_diagnostic_workers_publish_separate_results(diag_config):
 def test_finite_replay_checker_finishes_before_vm_teardown(diag_config, tmp_path, failed):
     finished = tmp_path / "comparison-finished"
     diag_config["env"].update(
-        DIAG_MODE="finish-fail" if failed else "finish",
-        DIAG_FINISHED=str(finished),
+        VIBEOS_FAKE_DIAG_MODE="finish-fail" if failed else "finish",
+        VIBEOS_FAKE_DIAG_FINISHED=str(finished),
         VIBEOS_QEMU_RR_SAMPLE="check",
     )
     with DedicatedSession() as session:
