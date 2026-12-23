@@ -680,6 +680,13 @@ pub unsafe fn nt_compare_string(lcid: LCID, flags: DWORD, s1: &[u16], s2: &[u16]
     Some(Ok(xp_compare_string(t, lcid, flags, s1, s2)))
 }
 
+/// FindNLSString: the match's position and length. There is no XP fallback: the search needs the
+/// sort engine, so without sortdefault.nls it fails instead of answering by other rules.
+pub unsafe fn nt_find_string(lcid: LCID, flags: DWORD, src: &[u16], value: &[u16]) -> Result<Option<(usize, usize)>, DWORD> {
+    let Some(nls) = tables().and_then(|t| t.nls.as_ref()) else { return Err(ERROR_CALL_NOT_IMPLEMENTED as DWORD) };
+    w10_sort(nls, lcid).find(&ProcessHeap, flags, src, value).map_err(|_| ERROR_NOT_ENOUGH_MEMORY)
+}
+
 unsafe fn xp_compare_string(t: &Tables, lcid: LCID, flags: DWORD, s1: &[u16], s2: &[u16]) -> i32 {
     let loc = Locale::new(t, lcid);
 

@@ -161,6 +161,7 @@ unsafe fn LoadNotifyDll(NotificationDll: PNOTIFICATION_ITEM) -> BOOL {
         &mut hNotifyKey,
     );
     if lError != ERROR_SUCCESS as LONG {
+        ERR!("RegOpenKeyExW(Winlogon\\Notify) failed, Error %lu\n", lError);
         return 0;
     }
 
@@ -174,11 +175,13 @@ unsafe fn LoadNotifyDll(NotificationDll: PNOTIFICATION_ITEM) -> BOOL {
     RegCloseKey(hNotifyKey);
 
     if lError != ERROR_SUCCESS as LONG {
+        ERR!("RegOpenKeyExW(%S) failed, Error %lu\n", (*NotificationDll).pszKeyName, lError);
         return 0;
     }
 
     hModule = LoadLibraryW((*NotificationDll).pszDllName);
     if hModule.is_null() {
+        ERR!("LoadLibraryW(%S) failed, Error %lu\n", (*NotificationDll).pszDllName, GetLastError());
         RegCloseKey(hDllKey);
         return 0;
     }
@@ -256,6 +259,7 @@ unsafe fn AddSfcNotification() {
         hModule = LoadLibraryW(szSfcPath.as_ptr());
         if hModule.is_null() {
             dwError = GetLastError();
+            ERR!("LoadLibraryW(%S) failed, Error %lu\n", szSfcPath.as_ptr(), dwError);
             break 'done;
         }
         (*NotificationDll).hModule = hModule;
@@ -270,6 +274,7 @@ unsafe fn AddSfcNotification() {
             || (*NotificationDll).Handler[LogoffHandler as usize].is_none()
         {
             dwError = ERROR_PROC_NOT_FOUND;
+            ERR!("Couldn't snap SfcWLEventLogon/SfcWLEventLogoff\n");
             break 'done;
         }
 
@@ -612,6 +617,13 @@ unsafe fn CallNotificationDll(
     /* Validate handler pointer — must be within the DLL's address range */
     let handler_addr = core::mem::transmute::<_, usize>(pNotifyHandler);
     if (handler_addr < (*NotificationDll).hModule as usize) || (handler_addr < 0x10000) {
+        ERR!(
+            "WL: Bad notification handler %p for type %d in %S (module %p), skipping\n",
+            handler_addr,
+            Type,
+            (*NotificationDll).pszDllName,
+            (*NotificationDll).hModule,
+        );
         return;
     }
 
@@ -625,6 +637,7 @@ unsafe fn CallNotificationDll(
         core::ptr::null_mut()
     };
     if !UserToken.is_null() && ImpersonateLoggedOnUser(UserToken) == 0 {
+        ERR!("WL: ImpersonateLoggedOnUser() failed with error %lu\n", GetLastError());
         return;
     }
 

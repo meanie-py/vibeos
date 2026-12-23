@@ -301,3 +301,5 @@
     SVC_(CompareObjects, 2)
     SVC_(GetNextProcess, 5)
     SVC_(GetNextThread, 6)
+    SVC_(InitializeNlsFiles, 3)
+    SVC_(GetNlsSectionPtr, 5)

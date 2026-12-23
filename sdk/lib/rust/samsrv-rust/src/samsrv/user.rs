@@ -596,9 +596,14 @@ unsafe fn SampRemoveUserFromDomainAliases(
             KEY_READ as ACCESS_MASK,
             &mut UserSidKeyHandle,
         );
-        if !NT_SUCCESS(Status) {
+        if Status == STATUS_OBJECT_NAME_NOT_FOUND {
             // No key for the user's SID: it is in none of this domain's aliases.
             Status = STATUS_SUCCESS;
+            break 'done;
+        }
+        if !NT_SUCCESS(Status) {
+            // The C takes any failure for "not a member".
+            ERR!("Failed to open the user's key in Members (Status %08lX)\n", Status);
             break 'done;
         }
 

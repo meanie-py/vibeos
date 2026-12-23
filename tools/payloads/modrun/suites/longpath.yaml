@@ -1,0 +1,17 @@
+# Path lengths in advpack's DelNodeW, cmd's `rd /s` and userenv's CreateGroupW: a path that does
+# not fit is an error, never a shortened path, which would name another folder.
+module: longpath
+variants:
+  rust: '%SystemRoot%\bin\modrun\longpath.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/longpath-{arch}.exe', dest: bin/modrun/longpath.exe}
+cases:
+  - id: all
+    expect:
+      - 'tree=1'
+      - 'node-long: exit=0x0 kept=1'
+      - 'node-tree: exit=0x0 kept=1'
+      - 'group: exit=0x0 kept=1'
+      - 'rd: exit=0x91 kept=1'
+      - 'move-percent: exit=0x1 kept=1'
+      - 'probe done'

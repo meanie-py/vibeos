@@ -14,7 +14,13 @@ pub unsafe extern "C" fn ErrorMessage_v(dwErrorCode: DWORD, szFormat: PCWSTR, ap
     *(core::ptr::addr_of_mut!(szMessage) as *mut TCHAR) = 0 as TCHAR;
     if !szFormat.is_null() {
         arg_ptr = *(ap_list as *mut va_list);
-        _vswprintf(core::ptr::addr_of_mut!(szMessage) as *mut TCHAR, szFormat, (arg_ptr).cast());
+        /* The C formats without a limit; the last character stays the terminator */
+        _vsnwprintf(
+            core::ptr::addr_of_mut!(szMessage) as *mut TCHAR,
+            szMessage.len() - 1,
+            szFormat,
+            (arg_ptr).cast(),
+        );
     }
 
     if FormatMessage(

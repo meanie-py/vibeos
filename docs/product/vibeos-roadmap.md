@@ -1024,6 +1024,27 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
 ### Owed work (moved from closed docs)
+- [ ] **Recursive deletes must not go through links** *(filed 2026-12-23)*. A condition for landing
+  the first file system or network client that can report a reparse point (a disk driver, or a
+  mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
+  has links (making a junction on the guest's FAT disk fails with error 1, run
+  20261223-065433-SJJPRC). From reading the code, five deletes recurse into any directory entry
+  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`), the
+  shell (`shlfileop.rs` `SHELL_DeleteDirectoryW`), the recycle bin (`recyclebin_v5.rs`
+  `IntDeleteRecursive`), advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun
+  (`filesystem.rs` `delete_folder`). userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
+  `DeleteGroupW`) has the check, untested; its path check compares text only, so a link between the
+  root and the target still passes. Share one check ("a link: remove only the link") if the callers
+  can. Windows 11 decides the behaviour (`vibeos-cli winref run`), for `rd /s`, the shell's delete
+  and the recycle bin: a junction inside the tree, a junction as the target itself, a directory
+  symlink, a file symlink, and a link that points nowhere; marker files in the linked folder must
+  survive. The `delprofile` modrun suite has the two junction cases ready.
+  **Owner:** whoever lands that file system. **Plan:** this entry.
+- [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
+  scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
+  need none (new Rust code, generated code, C++ methods under another name); how many do is unknown.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** sort them by reason once
+  `scan_dropped_prints` counts lost messages.
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
   boot-CD install has two parts missing (2026-12-22): `txtsetup.sif` has no
   `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
@@ -1435,6 +1456,35 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
     directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
     has a journal and a debug check that pass on native i386 and under WoW64.
+- **UTC default: the interactive time zone page not exercised (OPEN, filed 2026-12-22 by
+  upstream-sync).** The default zone is UTC since `1022c49b704`. Unattended amd64 installs were
+  read back from their disks on UEFI (`20261222-122447-tBPCMP`) and BIOS (the integrator's
+  `20261222-160639-8ZNPgy`): `TimeZoneKeyName` "UTC", `Bias` 0. Nobody has clicked through the time
+  zone page of the setup wizard, whose fallback zone changed in the same commit (syssetup
+  `wizard.rs`). **Owner:** upstream-sync. **Plan:** this entry. **Next:** an install without
+  `unattend.inf` as far as that page. **Done when:** the page opens on UTC.
+- **No test for a 32-bit exe's default stack sizes (OPEN, filed 2026-12-22 by upstream-sync).**
+  kernel32's BaseCreateStack and ntdll's thread pool now read them at the image's own width under
+  WoW64, as does MmCreatePeb for the load config's affinity mask. All three landed in batch 510
+  built and booted, not exercised. **Owner:** upstream-sync. **Plan:** this entry. **Next:** a
+  32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
+  checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
+  WoW64 on amd64.
+- **Character types and case differ from Windows 11 (OPEN, filed 2026-12-22 by upstream-sync,
+  found by CRT).** Table comparisons on the host against CRT's dump of real Windows 11
+  (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
+  generate from it; script `~/vibeos-rust-staging/handoff/ctcmp.py`):
+  - ntdll's `towupper` is a hand-written code page 1252 model (cnt-rust `mbcp::upcase`): 914
+    characters differ. It should use the system case table.
+  - That table, `l_intl.nls`, itself differs in 341 uppercase and 328 lowercase mappings; Wine's
+    current one in 202 and 202. The kernel compares names with it, so check file systems and the
+    registry before replacing it.
+  - GetStringTypeW, and through it msvcrt's `isw*` from U+0100 up: 155 characters typed
+    differently. **Deliberate, keep:** 1,841 more that Windows leaves undefined and we type,
+    because our table covers more of Unicode.
+  **Owner:** upstream-sync. **Plan:** this entry. **Next:** after the NLS port lands, switch
+  `towupper`, then go through the 155. **Done when:** `towupper` uses the system table and each of
+  the 155 is fixed or listed as deliberate in CRT's crtvalue table.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
@@ -2460,6 +2510,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** fix both, and add a 3 TiB `null-co` disk to `tools/payloads/ideprobe`, which grades sizes to
   the sector. **Done when:** ideprobe reads that disk's last sector.
 
+- **amd64: `httpd`'s `tcp_hammer` loses 30-53% of its requests (OPEN, found 2026-12-23, smp-bringup).**
+  16 host threads send 20 requests each to the guest's threaded winsock server; 95 to 171 of the 320
+  fail, nearly all with a connection reset, in 8 of 8 boots of master `daa7e8e9429` (batch 513) on
+  the windows-host backend, TCG, one vCPU (`20261223-072627-jEiUXB-smoke-amd64` has two of them).
+  It passed 320 of 320 when the listen backlog landed (`cb7e8054c7f`, July). No gate runs this
+  payload, so when it broke is unknown, and so is whether the guest or the host's port forwarding
+  sends the resets. Before that fix 170 to 194 of 320 failed the same way, so check first that the
+  backlog still works. Not tried on i386 or arm64. **Owner:** none. **Plan:** this entry.
+  **Next:** capture the guest's packets during one hammer to see who sends the resets, then bisect
+  from July if it is the guest. **Done when:** 320 of 320 pass and a gate or scheduled run covers it.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
