@@ -146,6 +146,20 @@ fn clone_trees(from: &Path, to: &Path, trees: &[PathBuf]) -> Result<()> {
     })
 }
 
+/// Where a seed's time went, for its log line: arm64's took 457 s on 2026-12-23, 340 of them
+/// waiting for a lane that was still copying from the last one, and nothing said so.
+struct Steps(std::time::Instant, serde_json::Map<String, Value>);
+impl Steps {
+    fn new() -> Self {
+        Self(std::time::Instant::now(), serde_json::Map::new())
+    }
+    /// The time since the last step was spent on `step`.
+    fn did(&mut self, step: &str) {
+        self.1.insert(step.into(), json!((self.0.elapsed().as_secs_f64() * 10.0).round() / 10.0));
+        self.0 = std::time::Instant::now();
+    }
+}
+
 fn lock(root: &Path, arch: &str) -> Result<File> {
     at(root, fs::create_dir_all(root))?;
     let path = root.join(format!("{arch}.lock"));
@@ -398,6 +412,7 @@ fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, us
 
 /// Publish this worktree's finished `arch` build. The caller holds the build dir's lock.
 pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
+    let mut steps = Steps::new();
     let commit = clean_commit(repo)?;
     let stamp = repo.join(format!("build-{arch}")).join(vibeos_build::provenance::STAMP_NAME);
     let built: Value = serde_json::from_slice(&at(&stamp, fs::read(&stamp))?).map_err(|e| format!("{}: {e}", stamp.display()))?;
@@ -405,7 +420,9 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
         return Err(format!("build-{arch} was built at {}, not at {commit}", built["head_sha"]));
     }
     let held = lock(root, arch)?;
+    steps.did("check the tree");
     at(root, held.lock())?;
+    steps.did("wait for lanes copying the last seed");
     let (live, new, old) = (root.join(arch), root.join(format!("{arch}.new")), root.join(format!("{arch}.old")));
     for left in [&new, &old] {
         if left.exists() {
@@ -414,6 +431,7 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     }
     let trees = trees(repo, arch)?;
     clone_trees(repo, &new, &trees)?;
+    steps.did("copy");
     let fingerprints_dropped = drop_cargo_fingerprints(&new)?;
     let stamps: Vec<PathBuf> = STAMPS.iter().map(PathBuf::from).collect();
     clone_trees(repo, &new, &stamps)?;
@@ -425,8 +443,10 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     // snapshot, not one whose archives a collection may take.
     let current = live.join("seed.json");
     let withdraw = || if current.exists() { at(&current, fs::remove_file(&current)) } else { Ok(()) };
+    steps.did("drop fingerprints");
     let archives = share_archives(store, repo, &live, arch, withdraw)?;
-    let record = json!({
+    steps.did("store references");
+    let mut record = json!({
         "schema": SCHEMA, "arch": arch, "commit": commit, "toolchain": toolchain(repo)?,
         "worktree": repo, "trees": trees, "archives": archives,
         "livecd_sha256": built["boot_media_sha"],
@@ -443,6 +463,8 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     if old.exists() {
         at(&old, fs::remove_dir_all(&old))?;
     }
+    steps.did("swap in and delete the old one");
+    record["seconds"] = Value::Object(steps.1);
     Ok(record)
 }
 
@@ -473,7 +495,7 @@ pub fn publish_landed(repo: &Path, arch: &str, gated: bool, root: &Path, store: 
                 ),
             )
         }
-        Ok(r) => ("ok", format!("published {} for build --seed", r["commit"])),
+        Ok(r) => ("ok", format!("published {} for build --seed; seconds: {}", r["commit"], r["seconds"])),
         Err(e) if !gated => ("skip", format!("no gate, so the last snapshot stays: {e}")),
         Err(e) => ("warn", format!("landed, but new worktrees still get the last snapshot: {e}")),
     };
@@ -520,6 +542,7 @@ pub fn discard_interrupted(repo: &Path, arch: &str) -> Result<usize> {
 /// would both block the seed and, read as another build, keep the sources' new dates and so
 /// rebuild everything. `check` makes it again.
 pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Value> {
+    let mut steps = Steps::new();
     let _tree = worktree_lock(repo, false)?;
     discard_partial(repo, arch)?;
     let light: Vec<&str> = ARCHES.into_iter().filter(|a| headers_only(repo, a)).collect();
@@ -527,7 +550,9 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
         return Err(format!("{} already exists; --seed only starts a build that is not there", have.display()));
     }
     let held = lock(root, arch)?;
+    steps.did("prepare");
     at(root, held.lock_shared())?;
+    steps.did("wait for the seed being published");
     let seed = root.join(arch);
     let path = seed.join("seed.json");
     if !path.is_file() {
@@ -560,6 +585,7 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
     at(&mark, fs::write(&mark, commit))?;
     let made = (|| {
         clone_trees(&seed, repo, &trees)?;
+        steps.did("copy");
         // That build's receipt: nothing has been built here yet.
         let stamp = repo.join(format!("build-{arch}")).join(vibeos_build::provenance::STAMP_NAME);
         at(&stamp, fs::remove_file(&stamp))?;
@@ -578,12 +604,17 @@ pub fn provision(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<V
                 clone_trees(&seed, repo, &[stamp.into()])?;
             }
         }
+        steps.did("name this worktree");
         let archives = share_archives(store, &seed, repo, arch, || Ok(()))?;
         if json!(archives) != record["archives"] {
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
         }
+        steps.did("store references");
+        // Nothing below reads the snapshot, and a landing waits for this to publish the next.
+        drop(held);
         let (fingerprints, dated, changed) = forget_then_date(repo, commit, alone)?;
-        Ok(json!({"fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
+        steps.did("date the sources");
+        Ok(json!({"seconds": steps.1, "fingerprint_dirs_dropped": fingerprints, "commit": commit, "trees": trees.len(), "archives": archives, "repointed": moved, "unchanged": dated, "changed": changed, "headers_only_discarded": light}))
     })();
     if made.is_err() {
         // If this fails too, the mark stays, and the next build tries again.
@@ -841,6 +872,7 @@ mod tests {
         write(&b, "new/n.c", "untracked");
         let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
         assert_eq!(got["changed"], 3, "edited, deleted, untracked: {got}");
+        assert!(got["seconds"]["date the sources"].is_number(), "{got}");
         let object = mtime(&b.join("build-i386/a.o"));
         assert_eq!(object, mtime(&a.join("build-i386/a.o")), "outputs keep their dates");
         for new in ["src/sub/b.c", "src/sub", "src", "lib", "new/n.c", "new"] {
@@ -870,7 +902,8 @@ mod tests {
         let land = |gated| publish_landed(&a, "i386", gated, &seeds, &seeds.join("store"));
         let seeded = || git_line(&a, &["rev-parse", "HEAD"]).unwrap();
         let first = seeded();
-        assert_eq!(land(true).status, "ok");
+        let ok = land(true);
+        assert!(ok.status == "ok" && ok.detail.contains("\"wait for lanes copying the last seed\":"), "{}", ok.detail);
         // A docs-only landing: the commit moved and nothing was built at it.
         run(&a, &["commit", "-q", "--allow-empty", "-m", "docs"]);
         assert_eq!(land(false).status, "skip");
