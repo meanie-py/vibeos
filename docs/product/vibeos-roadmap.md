@@ -2778,14 +2778,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   conventions. The diagnostics are `~/vibeos-rust-staging/i386-flush-ebp-diag.patch`.
   Still owed besides: deciding whether install-smoke joins a scheduled run (its own verb,
   ~10 min, not a gate stage). arm64 needs a non-IDE disk layout first.
-  **amd64-uefi has slowed to 44-50 min (2026-10-15, from 11m45s on 10-09); OPEN.** It
-  still passes. The setup stage's file copy shows ~245 cdrom `[GAP]` lines (a CD read
-  waiting ~6 s, with as many MCN polls in between) where smoke boots show none. Not the
-  cargo-drive wave 11 driver cells: the same run with cmake's builds of all 36 of them
-  took 49m35s with 247 gaps (`/tmp/vibeos-cli/20261015-112517-etjkvvuq-install-smoke-amd64-uefi`,
-  cargo cells `.../20261015-104049-cwraqy32-...`). Host load during both runs not ruled
-  out; first step is a run on an idle host, then bisect master since 10-09.
-  **Owner:** none. **Plan:** this entry. **Next:** rerun `install-smoke --arch amd64-uefi` on an idle host, then bisect from 10-09 if it is still slow. **Done when:** amd64-uefi is back near 12 min, i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
+  **amd64-uefi took 42-50 min from 2026-10-15; FIXED 2026-12-23, 7m31s**
+  (`20261223-152453-TZpoXU`; text setup 3 min, from 35). 95% of the CPU samples in setup's stalls
+  were in blue.sys, filling the text screen. It programs an 80x50 text mode and then believed the
+  VGA registers, which under UEFI's 1280x800 graphics mode say 160x800: 32 times the cells, far
+  past the end of the text memory. It now uses the size of the mode it programmed.
+  **Owner:** none. **Plan:** this entry. **Next:** decide whether install-smoke joins a scheduled run. **Done when:** i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
+- **Text setup is invisible (OPEN, found 2026-12-23).** blue.sys draws in VGA text memory
+  (0xB8000), which a graphics mode doesn't show, and both loaders hand over in one: UEFI at
+  1280x800, where the screen stays on "Loading ReactOS Setup...", and BIOS at 1024x768, where it
+  shows leftover text (screendumps on QEMU's std VGA). Unattended installs work; nobody can answer
+  a question. From the history: BIOS has done this since it came back (75286adca6a, 2026-10-05,
+  because the kernel's display path is framebuffer-only). install-smoke, four days younger, reads
+  only the serial log and never looked at the screen.
+  **Owner:** the fex lane. **Plan:** this entry. **Next:** a blue.sys back end that draws its cells
+  with a font into the loader's framebuffer, on top of textscreen-rust. **Done when:** screendumps
+  of a UEFI and a BIOS install show every setup page, each can be installed by keyboard, and
+  install-smoke fails when the pages can't be seen.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).
