@@ -219,18 +219,18 @@ unsafe fn CreateStandardProfile(
     // FIXME: Security!
     if CreateDirectoryW(szProfilePath.as_ptr(), core::ptr::null_mut()) == 0 {
         if GetLastError() != ERROR_ALREADY_EXISTS {
-            DPRINT1!("CreateStandardProfile: profile directory", GetLastError());
+            DPRINT1!("CreateStandardProfile: profile directory failed (Error %lu)\n", GetLastError());
             return FALSE;
         }
         if AppendSystemPostfix(szBuffer.as_mut_ptr(), CCH as DWORD) == 0 {
-            DPRINT1!("CreateStandardProfile: AppendSystemPostfix", GetLastError());
+            DPRINT1!("CreateStandardProfile: AppendSystemPostfix failed (Error %lu)\n", GetLastError());
             return FALSE;
         }
         join(&mut szProfilePath, pszProfilesPath, szBuffer.as_ptr());
         if CreateDirectoryW(szProfilePath.as_ptr(), core::ptr::null_mut()) == 0
             && GetLastError() != ERROR_ALREADY_EXISTS
         {
-            DPRINT1!("CreateStandardProfile: postfixed profile directory", GetLastError());
+            DPRINT1!("CreateStandardProfile: postfixed profile directory failed (Error %lu)\n", GetLastError());
             return FALSE;
         }
     }
@@ -250,7 +250,7 @@ unsafe fn CreateStandardProfile(
         if CreateDirectoryRecursive(szBuffer.as_ptr(), core::ptr::null_mut()) == 0
             && GetLastError() != ERROR_ALREADY_EXISTS
         {
-            DPRINT1!("CreateStandardProfile: folder", GetLastError());
+            DPRINT1!("CreateStandardProfile: folder failed (Error %lu)\n", GetLastError());
             return FALSE;
         }
         if (*lpFolderData).bHidden != 0 {
@@ -263,7 +263,7 @@ unsafe fn CreateStandardProfile(
     Error = RegOpenKeyExW((*pProfileParams).hRootKey, (*pProfileParams).pszShellFoldersKey, 0, KEY_SET_VALUE, &mut hKey);
     if Error != ERROR_SUCCESS as LONG {
         SetLastError(Error as DWORD);
-        DPRINT1!("CreateStandardProfile: open Shell Folders", Error);
+        DPRINT1!("CreateStandardProfile: open Shell Folders failed (Error %lu)\n", Error);
         return FALSE;
     }
     lpFolderData = (*pProfileParams).pFolderList;
@@ -275,7 +275,7 @@ unsafe fn CreateStandardProfile(
             if Error != ERROR_SUCCESS as LONG {
                 RegCloseKey(hKey);
                 SetLastError(Error as DWORD);
-                DPRINT1!("CreateStandardProfile: set Shell Folders value", Error);
+                DPRINT1!("CreateStandardProfile: set Shell Folders value failed (Error %lu)\n", Error);
                 return FALSE;
             }
         }
@@ -287,7 +287,7 @@ unsafe fn CreateStandardProfile(
     Error = RegOpenKeyExW((*pProfileParams).hRootKey, (*pProfileParams).pszUserShellFoldersKey, 0, KEY_SET_VALUE, &mut hKey);
     if Error != ERROR_SUCCESS as LONG {
         SetLastError(Error as DWORD);
-        DPRINT1!("CreateStandardProfile: open User Shell Folders", Error);
+        DPRINT1!("CreateStandardProfile: open User Shell Folders failed (Error %lu)\n", Error);
         return FALSE;
     }
     lpFolderData = (*pProfileParams).pFolderList;
@@ -300,7 +300,7 @@ unsafe fn CreateStandardProfile(
             if Error != ERROR_SUCCESS as LONG {
                 RegCloseKey(hKey);
                 SetLastError(Error as DWORD);
-                DPRINT1!("CreateStandardProfile: set User Shell Folders value", Error);
+                DPRINT1!("CreateStandardProfile: set User Shell Folders value failed (Error %lu)\n", Error);
                 return FALSE;
             }
         }
@@ -315,12 +315,12 @@ unsafe fn CreateStandardProfile(
 /// under the ProfileList key (REG_EXPAND_SZ).
 unsafe fn create_root(hKey: HKEY, value: LPCWSTR, unexpanded: LPCWSTR, expanded: &mut [WCHAR; CCH], hidden: bool) -> BOOL {
     if ExpandEnvironmentStringsW(unexpanded, expanded.as_mut_ptr(), CCH as DWORD) == 0 {
-        DPRINT1!("InitializeProfiles: ExpandEnvironmentStringsW", GetLastError());
+        DPRINT1!("InitializeProfiles: ExpandEnvironmentStringsW failed (Error %lu)\n", GetLastError());
         return FALSE;
     }
     // FIXME: Security!
     if CreateDirectoryW(expanded.as_ptr(), core::ptr::null_mut()) == 0 && GetLastError() != ERROR_ALREADY_EXISTS {
-        DPRINT1!("InitializeProfiles: CreateDirectoryW", GetLastError());
+        DPRINT1!("InitializeProfiles: CreateDirectoryW failed (Error %lu)\n", GetLastError());
         return FALSE;
     }
     if hidden {
@@ -329,7 +329,7 @@ unsafe fn create_root(hKey: HKEY, value: LPCWSTR, unexpanded: LPCWSTR, expanded:
     let cb = ((wcslen(unexpanded) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
     let Error = RegSetValueExW(hKey, value, 0, REG_EXPAND_SZ, unexpanded as *const BYTE, cb);
     if Error != ERROR_SUCCESS as LONG {
-        DPRINT1!("InitializeProfiles: RegSetValueExW", Error);
+        DPRINT1!("InitializeProfiles: RegSetValueExW failed (Error %lu)\n", Error);
         SetLastError(Error as DWORD);
         return FALSE;
     }
@@ -350,7 +350,7 @@ pub unsafe extern "system" fn InitializeProfiles() -> BOOL {
         &mut hKey,
     );
     if Error != ERROR_SUCCESS as LONG {
-        DPRINT1!("InitializeProfiles: RegOpenKeyExW(ProfileList)", Error);
+        DPRINT1!("InitializeProfiles: RegOpenKeyExW(ProfileList) failed (Error %lu)\n", Error);
         SetLastError(Error as DWORD);
         return FALSE;
     }
@@ -364,11 +364,11 @@ pub unsafe extern "system" fn InitializeProfiles() -> BOOL {
             break 'init false;
         }
         if CreateStandardProfile(szProfilesPath.as_ptr(), szProgramDataPath.as_ptr(), &StandardProfiles[0]) == 0 {
-            DPRINT1!("CreateStandardProfile(Default)", GetLastError());
+            DPRINT1!("CreateStandardProfile(Default) failed (Error %lu)\n", GetLastError());
             break 'init false;
         }
         if CreateStandardProfile(szProfilesPath.as_ptr(), szProgramDataPath.as_ptr(), &StandardProfiles[1]) == 0 {
-            DPRINT1!("CreateStandardProfile(Public)", GetLastError());
+            DPRINT1!("CreateStandardProfile(Public) failed (Error %lu)\n", GetLastError());
             break 'init false;
         }
         true
@@ -391,6 +391,7 @@ pub unsafe extern "C" fn UpdateUsersShellFolderSettings(lpUserProfilePath: LPCWS
         &mut hFoldersKey,
     );
     if Error != ERROR_SUCCESS as LONG {
+        DPRINT1!("Error: %lu\n", Error);
         SetLastError(Error as DWORD);
         return FALSE;
     }
@@ -402,6 +403,7 @@ pub unsafe extern "C" fn UpdateUsersShellFolderSettings(lpUserProfilePath: LPCWS
             let cb = ((wcslen(szBuffer.as_ptr()) + 1) * core::mem::size_of::<WCHAR>()) as DWORD;
             Error = RegSetValueExW(hFoldersKey, (*lpFolderData).lpValueName, 0, REG_SZ, szBuffer.as_ptr() as *const BYTE, cb);
             if Error != ERROR_SUCCESS as LONG {
+                DPRINT1!("Error: %lu\n", Error);
                 RegCloseKey(hFoldersKey);
                 SetLastError(Error as DWORD);
                 return FALSE;

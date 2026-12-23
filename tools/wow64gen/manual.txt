@@ -200,3 +200,5 @@ NtPrivilegedServiceAuditAlarm
 # routine and context packed into the 64-bit context (wow64_callback.c).
 NtQueueApcThread
 NtSetTimer
+NtGetNlsSectionPtr
+NtInitializeNlsFiles

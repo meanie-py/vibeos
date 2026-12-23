@@ -452,11 +452,20 @@ is a lead.
       zone's names in the 13 languages of `hivesft.inf`, and the `MUI_*` values point at it.
       RegLoadMUIStringW follows Wine's: size returned, flags checked, the module opened at its
       path. Owed: the 56 new names in languages other than English.
-    - Owed as one block, the NLS feature: 7643c12fd8, 71b2fa00c8, 62674d3dca, 324297e43f, the
-      rest of 37986cf6e6, 2324a9e888, with the cleanups that depend on it (ef45d475c5,
-      2136695aef, dd5470a366, e9abfe53ef). The NLS system calls are stubs in ntdll here, and
-      the kernel does not have them.
-    - For the user to decide: 2ef7a87bd2 makes Pacific time the default zone; ours is Greenwich.
+    - The NLS feature, ported 2026-12-22 on `nls-port` (7643c12fd8, 71b2fa00c8, 62674d3dca,
+      324297e43f, the rest of 37986cf6e6, 2324a9e888 and their cleanups): the NLS system calls in
+      the kernel (`ex-rust/src/nlsfile.rs`), ntdll, kernel32 and the WoW64 thunks, with Wine's
+      `locale.nls` and `norm*.nls`. `20261222-174653-arokod`, amd64, 64-bit and 32-bit: no failures
+      in kernel32 codepage and locale, WideCharToMultiByte, MultiByteToWideChar and
+      NtGetNlsSectionPtr (19, 8/4 and 246 failures before in the first three). Unchanged:
+      NtSetDefaultLocale 7, RtlLocale 10. Rerun: the `nls` payload.
+      The 55 32-bit Wine subtests of `wow64winetest` are no worse than the batch 500 baseline
+      (`20261222-223733-3EX0D7`); kmtest 118 of 118 (`20261222-230620-LrV8SG`).
+      Owed: the preferred-UI-language setters, RtlIdn*, NlsValidateLocale, the IsValidNLSVersion
+      and NormalizeString exports, EnumDateFormatsExEx, and upstream's `l_intl.nls` (roadmap,
+      "Character types and case").
+    - Decided by the user 2026-12-22, not upstream's way: 2ef7a87bd2 makes Pacific time the
+      default zone; ours is UTC on the live CD and on every install (`utc-default`).
     - Nothing to port: 995c7663fb and b300d75d2b (MSVC-only ARM64 msvcrt assembly).
     - Not built here, so not synced: ed501b191a, b77e6ea766 and ec1f4c06a9 (acpi_new, the uACPI
       driver; ours is older than all three). f963749e5e (VGA text-mode bootvid) is a new driver
@@ -474,7 +483,7 @@ is a lead.
         (2,178,497 checks, 127 failures, all outside the function and all there before).
       - kernel32 WideCharToMultiByte: 246 failures, almost all WC_ERR_INVALID_CHARS. The test
         now expects the Vista behaviour from ReactOS too, which upstream gets from the Wine 11.18
-        NLS sync (37986cf6e6), the part waiting for the user's decision above.
+        NLS sync (37986cf6e6); fixed by the NLS port above.
       - ntdll RtlUnicodeStringToCountedOemString: 4 failures, all in the ANSI 1252 / OEM 932 row
         the commit did not touch. Windows reports a length of 6 there, we report the real
         double-byte length of 12; not changed.

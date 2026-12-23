@@ -1,0 +1,6 @@
+*.exe
+*.sys
+drv/target/
+drv/target-cell/
+drv/*.a
+usr/target/

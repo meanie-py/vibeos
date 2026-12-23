@@ -39,7 +39,7 @@ pub static mut SampProductType: NT_PRODUCT_TYPE = unsafe { core::mem::zeroed() }
 
 /// SampResource held shared around `body`, and released even if `body` faults.
 pub unsafe fn with_sam_shared<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::locked(
+    seh_lock::locked(
         || {
             RtlAcquireResourceShared(core::ptr::addr_of_mut!(SampResource), 1u8);
         },
@@ -50,7 +50,7 @@ pub unsafe fn with_sam_shared<R>(body: impl FnOnce() -> R) -> R {
 
 /// SampResource held exclusive around `body`, and released even if `body` faults.
 pub unsafe fn with_sam_exclusive<R>(body: impl FnOnce() -> R) -> R {
-    ntdll_sys::seh::locked(
+    seh_lock::locked(
         || {
             RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(SampResource), 1u8);
         },
@@ -73,6 +73,7 @@ unsafe fn SampInitHashes() -> NTSTATUS {
         core::ptr::addr_of_mut!(EmptyNtHash) as LPBYTE,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Calculation of the empty NT hash failed (Status 0x%08lx)\n", Status);
         return Status;
     }
 
@@ -80,6 +81,9 @@ unsafe fn SampInitHashes() -> NTSTATUS {
         EmptyLmPassword.as_ptr() as LPSTR,
         core::ptr::addr_of_mut!(EmptyLmHash) as LPSTR,
     );
+    if !NT_SUCCESS(Status) {
+        ERR!("Calculation of the empty LM hash failed (Status 0x%08lx)\n", Status);
+    }
 
     Status
 }
@@ -169,7 +173,10 @@ pub unsafe extern "system" fn SamIInitialize() -> NTSTATUS {
 
 #[no_mangle]
 pub unsafe extern "system" fn SampInitializeRegistry() -> NTSTATUS {
-    SampInitializeSAM();
+    /* The C ignored a failure here and went on with half a SAM. */
+    if SampInitializeSAM() == 0 {
+        return STATUS_UNSUCCESSFUL;
+    }
 
     STATUS_SUCCESS
 }

@@ -61,6 +61,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.qemu import hive_rights
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -119,13 +120,31 @@ _SETUP_DONE = "[USETUP] installation succeeded"
 _SETUP_QUIT = "[USETUP] setup quit"
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
+# winlogon's HandleLogon, once the shell runs in the user's token, and explorer once the desktop
+# window exists. _EXPLORER alone passed an install whose Administrator was refused their own
+# registry hive, so the desktop was never created (20261223-001503-Zq7ehd).
+_LOGON = "[WINLOGON] logged on as Administrator, shell started"
+_DESKTOP = "[EXPLORER] startup: shell window ready"
+# msgina's logon screen: the Ctrl+Alt+Del notice, the dialog behind it, a refused attempt.
+_LOGON_SCREEN = "[MSGINA] waiting for Ctrl+Alt+Del"
+_LOGON_DIALOG = "[MSGINA] logon dialog up"
+_LOGON_REFUSED = "[MSGINA] logon refused"
+_NO_AUTO_LOGON = "AutoLogon with an Administrator password is not supported yet"
 # sysfbprobe's persist mode (tools/payloads/sysfbprobe): the verdict line, printed on the third
 # boot (or on the second, when it fails before rebooting).
 _PERSIST_DONE = "[SYSFBPROBE] done VERDICT="
 _PERSIST_PASS = "[SYSFBPROBE] done VERDICT=PASS"
 _PERSIST_FAIL = "[SYSFBPROBE] done VERDICT=FAIL"
 # Stage 3 runs unless VIBEOS_INSTALL_PERSIST=0: see the module docstring.
-_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0"
+#
+# VIBEOS_INSTALL_PASSWORD=1: the answer file sets an Administrator password. The second boot must
+# then stop at the logon screen (setup says that AutoLogon, asked for too, is not supported),
+# refuse a wrong and an empty password, and take the right one, and the password must not be on
+# the finished disk in plain text, free space included. The persist probe runs from the first
+# automatic desktop, so that stage is off.
+_PASSWORD = os.environ.get("VIBEOS_INSTALL_PASSWORD", "0") == "1"
+_TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
+_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD
 _INSTALLED_BOOTS = 3 if _PERSIST else 2
 
 
@@ -240,18 +259,8 @@ def _decoy_args(work: Path) -> list[str]:
     ]
 
 
-def _arm_decoy(arch: str, work: Path) -> str:
-    """Create the decoy disk and a copy of the CD whose unattend.inf picks the target by
-    bus; returns the decoy's SHA-256."""
-    if _DECOY not in _DECOYS:
-        raise ValueError(f"VIBEOS_INSTALL_DECOY={_DECOY!r}: expected one of {', '.join(_DECOYS)}")
-    if _TARGET == _DECOY:
-        raise ValueError(f"the decoy ({_DECOY}) cannot share the target's bus ({_TARGET})")
-    decoy = work / _DECOY_DISK
-    with decoy.open("wb") as out:
-        out.write(os.urandom(64 << 20))
-    if _CD:
-        return _sha256(decoy)
+def _remaster(arch: str, work: Path, setting: str) -> None:
+    """A copy of the CD (_DECOY_CD) whose unattend.inf also has `setting`."""
     unattend = work / "unattend.inf"
     subprocess.run(
         [
@@ -271,8 +280,7 @@ def _arm_decoy(arch: str, work: Path) -> str:
     text = unattend.read_text("latin-1")
     marker = "[Unattend]"
     assert marker in text, f"{_iso(arch)}: unattend.inf has no {marker} section"
-    bus = f"DestinationDiskBus = {_TARGET_BUS[_TARGET]}"
-    unattend.write_text(text.replace(marker, f"{marker}\r\n{bus}", 1), "latin-1")
+    unattend.write_text(text.replace(marker, f"{marker}\r\n{setting}", 1), "latin-1")
     subprocess.run(
         [
             "xorriso",
@@ -290,6 +298,20 @@ def _arm_decoy(arch: str, work: Path) -> str:
         check=True,
         capture_output=True,
     )
+
+
+def _arm_decoy(arch: str, work: Path) -> str:
+    """Create the decoy disk and a copy of the CD whose unattend.inf picks the target by
+    bus; returns the decoy's SHA-256."""
+    if _DECOY not in _DECOYS:
+        raise ValueError(f"VIBEOS_INSTALL_DECOY={_DECOY!r}: expected one of {', '.join(_DECOYS)}")
+    if _TARGET == _DECOY:
+        raise ValueError(f"the decoy ({_DECOY}) cannot share the target's bus ({_TARGET})")
+    decoy = work / _DECOY_DISK
+    with decoy.open("wb") as out:
+        out.write(os.urandom(64 << 20))
+    if not _CD:
+        _remaster(arch, work, f"DestinationDiskBus = {_TARGET_BUS[_TARGET]}")
     return _sha256(decoy)
 
 
@@ -380,8 +402,10 @@ def _stage(arch: str, disk: Path, installed: bool) -> ArchConfig:
     config.memory = _MEMORY
     config.temp_disk = False  # the install disk must be disk 0 (unattend.inf)
     if installed:
-        config.boot_marker = _PERSIST_DONE if _PERSIST else _EXPLORER
-        config.desktop_settle_seconds = 0.0 if _PERSIST else 15.0
+        config.boot_marker = (
+            _PERSIST_DONE if _PERSIST else _LOGON_SCREEN if _PASSWORD else _EXPLORER
+        )
+        config.desktop_settle_seconds = 0.0 if _PERSIST or _PASSWORD else 15.0
         # GUI setup runs on the first boot -- with Explorer already up beside it (winlogon
         # spawns the shell without waiting for setup) -- and reboots when it finishes; the
         # marker that counts is the desktop of the SECOND boot -- or, with the persist stage,
@@ -606,6 +630,9 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         _partition_like_a_retail_stick(disk, work)
     if _DECOY != "none":
         (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
+    if _PASSWORD:
+        assert _DECOY == "none" and not _CD, "VIBEOS_INSTALL_PASSWORD remasters the plain CD"
+        _remaster(arch, work, f"AdminPassword = {_TEST_PASSWORD}\r\nAutoLogon = yes")
     return disk
 
 
@@ -859,6 +886,15 @@ def _wait_marker(vm: QemuVM) -> str:
         return out
 
 
+def _pause(vm: QemuVM) -> None:
+    """Pause a running VM before its disk is copied: vm_stop drains and flushes every block
+    device, so the qcow2 carries the clusters QEMU had allocated but not yet written back."""
+    try:
+        vm.qmp.execute("stop")
+    except Exception:
+        pass
+
+
 def _staged_disk(vm: QemuVM) -> Path:
     """Where QEMU actually wrote the disk: windows-host stages a copy."""
     staging = getattr(vm, "_win_staging", None)
@@ -1010,6 +1046,96 @@ def _check_one_storage_owner(serial: str, stage: str) -> None:
         )
 
 
+def _type(vm: QemuVM, text: str) -> None:
+    for c in text:
+        _press(vm, c)
+
+
+def _press(vm: QemuVM, *keys: str) -> None:
+    """Press the keys together (QMP qcodes), then release them."""
+    for down in (True, False):
+        for key in keys if down else reversed(keys):
+            data = {"down": down, "key": {"type": "qcode", "data": key}}
+            reply = vm.qmp.execute("input-send-event", events=[{"type": "key", "data": data}])
+            assert "error" not in reply, f"QMP input-send-event {key}: {reply}"
+        time.sleep(0.05)
+
+
+def _log_on_by_password(vm: QemuVM) -> tuple[str, list[str]]:
+    """From the Ctrl+Alt+Del notice: a wrong password and an empty one are refused, the right
+    one logs on. Returns the serial output and what went wrong."""
+    serial = ""
+
+    def expect(marker: str, step: str) -> None:
+        nonlocal serial
+        try:
+            serial += vm.serial.read_until(marker, timeout=180)
+        except TimeoutError:
+            serial += vm.serial.partial_output
+            raise AssertionError(f"{step}: no {marker!r}") from None
+        time.sleep(3)
+
+    try:
+        time.sleep(3)
+        _press(vm, "ctrl", "alt", "delete")
+        expect(_LOGON_DIALOG, "Ctrl+Alt+Del")
+        for name, text in (("a wrong password", "wrongpw1"), ("an empty password", "")):
+            _type(vm, text)
+            _press(vm, "ret")
+            expect(_LOGON_REFUSED, name)
+            assert _LOGON not in serial, f"{name} logged on"
+            _press(vm, "ret")  # the message box
+            time.sleep(3)
+        _type(vm, _TEST_PASSWORD)
+        _press(vm, "ret")
+        expect(_LOGON, "the right password")
+        expect(_DESKTOP, "the right password")
+    except AssertionError as exc:
+        return serial, [f"logon screen: {exc}\n{serial[-3000:]}"]
+    return serial, []
+
+
+def _plain_text_copies(disk: Path, work: Path) -> list[str]:
+    """Where the test password stands on the whole disk, ASCII or UTF-16, in any case."""
+    raw = work / "search.raw"
+    subprocess.run(["qemu-img", "convert", "-O", "raw", str(disk), str(raw)], check=True)
+    forms = {
+        f"{kind} {name}": form.encode(kind)
+        for kind in ("ascii", "utf-16-le")
+        for name, form in (("as given", _TEST_PASSWORD), ("upper case", _TEST_PASSWORD.upper()))
+    }
+    # So that finding nothing means something: the same search must find a text setup wrote.
+    control = "Administrator".encode("utf-16-le")
+    found, seen_control = [], False
+    chunk, tail, base = 64 << 20, b"", 0
+    with raw.open("rb") as disk_bytes:
+        while data := disk_bytes.read(chunk):
+            window = tail + data
+            seen_control = seen_control or control in window
+            for name, form in forms.items():
+                at = window.find(form)
+                while at >= 0:
+                    if at + len(form) > len(tail):
+                        found.append(f"{name} at byte {base - len(tail) + at}")
+                    at = window.find(form, at + 1)
+            base += len(data)
+            tail = window[-64:]
+    raw.unlink()
+    assert seen_control, f"the search of {disk} finds nothing at all"
+    return found
+
+
+def _missing_logons(serial: str) -> list[str]:
+    """What the boots after GUI setup lack: a logon as Administrator on each, and a desktop on
+    the last. Explorer reports the desktop after the RunOnce programs, and on the boot before
+    the last that is the persist probe, which reboots instead of ending."""
+    boots = serial.split(_SMSS)[1:]
+    missing = [f"boot {n}: no {_LOGON!r}" for n, b in enumerate(boots[1:], 2) if _LOGON not in b]
+    if _DESKTOP not in boots[-1]:
+        missing.append(f"boot {len(boots)}: no {_DESKTOP!r}")
+    return missing
+
+
 def _wait_exit(vm: QemuVM, timeout: float) -> int | None:
     proc = vm._proc
     deadline = time.monotonic() + timeout
@@ -1042,13 +1168,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             written = _staged_disk(vm)
             if installed and written != install_disk:
                 if vm._proc is not None and vm._proc.poll() is None:
-                    # Still running (it crashed instead of rebooting): pause it first. vm_stop
-                    # drains and flushes every block device, so the qcow2 on disk carries the
-                    # clusters QEMU had allocated but not yet written back.
-                    try:
-                        vm.qmp.execute("stop")
-                    except Exception:
-                        pass
+                    # Still running (it crashed instead of rebooting).
+                    _pause(vm)
                 shutil.copyfile(written, install_disk)
         finally:
             vm.stop()
@@ -1077,6 +1198,14 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
                 )
             except Exception:
                 pass
+        elif _PASSWORD:
+            more, refused = _log_on_by_password(vm)
+            serial += more
+            problems += refused
+        # What the installed system wrote is evidence (its registry, its logs), and a
+        # windows-host boot runs on a staged copy that goes with the VM.
+        _pause(vm)
+        shutil.copyfile(_staged_disk(vm), root / "finished.qcow2")
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
@@ -1102,4 +1231,19 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # was done, or the probe never rebooted); more is a reboot loop.
         stages = "GUI setup, desktop + disable, persist check" if _PERSIST else "GUI setup, desktop"
         problems.append(f"stage 2: expected {_INSTALLED_BOOTS} boots ({stages}), saw {boots}")
+    elif missing := _missing_logons(serial):
+        problems.append("stage 2: the installed system did not log on: " + "; ".join(missing))
+    if failure is None and _PASSWORD:
+        if _NO_AUTO_LOGON not in serial:
+            problems.append(f"setup did not say {_NO_AUTO_LOGON!r}")
+        copies = _plain_text_copies(root / "finished.qcow2", root)
+        if copies:
+            problems.append("the Administrator password is on the disk: " + "; ".join(copies))
+    if failure is None:
+        open_keys = hive_rights.problems(root / "finished.qcow2")
+        if open_keys:
+            problems.append(
+                f"stage 2: {len(open_keys)} registry keys are open to ordinary users:\n"
+                + "\n".join(open_keys[:20])
+            )
     assert not problems, "\n\n".join(problems)

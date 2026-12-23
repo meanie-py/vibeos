@@ -3373,6 +3373,7 @@ pub unsafe extern "fastcall" fn co_UserCreateWindowEx(
                     let hKL = (*(*pti).KeyboardLayout).hkl;
                     co_IntSendMessage(hImeWnd, WM_IME_SYSTEM, IMS_ACTIVATELAYOUT as WPARAM, hKL as LPARAM);
                     (*(*pti).pClientInfo).CI_flags &= !(CI_IMMACTIVATE as ULONG_PTR);
+                    crate::wow64::Wow64SyncClientInfo(pti);
                 }
 
                 UserDerefObjectCo(pwndDefaultIme as PVOID);
@@ -3772,6 +3773,7 @@ pub unsafe extern "C" fn co_UserCreateWindowEx(
                     let hKL = (*(*pti).KeyboardLayout).hkl;
                     co_IntSendMessage(hImeWnd, WM_IME_SYSTEM, IMS_ACTIVATELAYOUT as WPARAM, hKL as LPARAM);
                     (*(*pti).pClientInfo).CI_flags &= !(CI_IMMACTIVATE as ULONG_PTR);
+                    crate::wow64::Wow64SyncClientInfo(pti);
                 }
 
                 UserDerefObjectCo(pwndDefaultIme as PVOID);

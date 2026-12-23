@@ -263,10 +263,10 @@ pub struct wine_expanded_ligature_entry {
     pub chars: [WCHAR; 3],
     pub flags: WCHAR,
 }
-unsafe fn to_unicode_digit(ch: WCHAR) -> WCHAR {
+fn to_unicode_digit(ch: WCHAR) -> WCHAR {
     (ch as i32 + wine_digitmap[(wine_digitmap[(ch as i32 >> 8) as usize] as i32 + (ch as i32 & 0xff)) as usize] as i32) as WCHAR
 }
-unsafe fn to_unicode_native(ch: WCHAR) -> WCHAR {
+fn to_unicode_native(ch: WCHAR) -> WCHAR {
     (ch as i32 + wine_compatmap[(wine_compatmap[(ch as i32 >> 8) as usize] as i32 + (ch as i32 & 0xff)) as usize] as i32) as WCHAR
 }
 unsafe fn get_ligature_len(mut wc: WCHAR) -> i32 {

@@ -10,10 +10,12 @@
 # Raising a window that is already on top no longer moves or paints it: 250 fewer in msg, and
 # fewer tests run in win, whose window procedure makes 7 checks per WM_WINDOWPOSCHANGED
 # (171748-uPcWwP).
-lines user32_winetest.exe msg 541
+# 26 fewer in msg since batch 514, the same 515 in three boots (20261223-082853-y1mT3b,
+# 083945-MeGRc7, 091034-OluvWu).
+lines user32_winetest.exe msg 515
 # msg's other failures come and go, by check. The mouse-hover test (msg.c:15022 to 15046) had
 # rows here until a system timer was found by its window and ID; 15036 still fails once in every
-# run and is in the 541. The last three rows are one test that gives another thread 100 ms, seen
+# run and is in the count. The last three rows are one test that gives another thread 100 ms, seen
 # twice (20261222-145912-IrmVU1 and 20261222-163743-PAE004).
 may user32_winetest.exe msg msg.c:11258 1
 may user32_winetest.exe msg msg.c:20371 1
@@ -24,8 +26,10 @@ may user32_winetest.exe msg msg.c:20270 1
 may user32_winetest.exe msg msg.c:20279 1
 # DPI awareness contexts took 368 off (192531-oYjmDs). It runs 347 fewer checks for that: the
 # summary adds the failures of its 13 child processes a second time.
-lines user32_winetest.exe sysparams 68
-lines user32_winetest.exe win 156-158
+lines user32_winetest.exe sysparams 59
+# A group of windows now becomes and stops being topmost together, and activating a window keeps
+# its popups in order: 37 off (20261223-005202-FQ3v06). The same room for two more as before.
+lines user32_winetest.exe win 119-121
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
 ran user32_winetest.exe msg 29600
 ran user32_winetest.exe sysparams 7000

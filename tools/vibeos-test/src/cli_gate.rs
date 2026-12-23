@@ -467,7 +467,22 @@ impl GateHost {
         })();
         let status = status.map_err(|e| Error::new(format!("NativeError: {}", e.message)));
         let admission = diskspace::admission_lines(status, arches.len());
+        let stale = stale_hooks(&repo);
         self.shared.with_run(|run| {
+            if !stale.is_empty() {
+                let detail = format!(
+                    "installed git hooks differ from this tree's: {}",
+                    stale.join(", ")
+                );
+                run.log(
+                    &format!(
+                        "WARNING: {detail}. Unless this batch changes them, install master's: \
+                         `bash tools/install-git-hooks.sh` in a tree at master\n"
+                    ),
+                    None,
+                )?;
+                run.add(Stage::new("git-hooks", "warn", detail));
+            }
             for line in &admission {
                 run.log(&format!("{line}\n"), None)?;
             }
@@ -551,7 +566,7 @@ impl GateHost {
     fn stamp(&mut self, a: &Value) -> Result<Value> {
         let result = crate::gate_stamp::dispatch(
             &self.shared.repo,
-            &json!({"op": "gate_stamp_write", "kwargs": {"arches": a["arches"], "gated": a["gated"]}}),
+            &json!({"op": "gate_stamp_write", "kwargs": {"arches": a["arches"], "built": a["built"], "gated": a["gated"]}}),
         )?;
         self.shared.with_run(|run| {
             if let Some(log) = result["log"].as_str().filter(|l| !l.is_empty()) {
@@ -705,9 +720,66 @@ pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     }
 }
 
+/// The hooks in `tools/git-hooks` whose installed copy is missing or different. The copies are
+/// shared by every worktree and nothing refreshes them: a four-day-old pre-push refused a
+/// green batch (2026-12-23). Only a warning, since a batch that changes a hook differs until
+/// it has landed.
+fn stale_hooks(repo: &Path) -> Vec<String> {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks"])
+        .current_dir(repo)
+        .output();
+    let installed = match out {
+        Ok(o) if o.status.success() => repo.join(String::from_utf8_lossy(&o.stdout).trim()),
+        _ => return Vec::new(),
+    };
+    let ours = std::fs::read_dir(repo.join("tools/git-hooks"));
+    let mut stale: Vec<String> = ours
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            std::fs::read(e.path()).ok() != std::fs::read(installed.join(e.file_name())).ok()
+        })
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    stale.sort();
+    stale
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hooks_that_are_missing_or_old_are_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let git = |args: &[&str]| {
+            let mut c = std::process::Command::new("git");
+            assert!(c.args(args).current_dir(repo).status().unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["config", "core.hooksPath", "installed"]);
+        assert!(
+            stale_hooks(repo).is_empty(),
+            "a tree without hooks of its own"
+        );
+        for d in ["tools/git-hooks", "installed"] {
+            std::fs::create_dir_all(repo.join(d)).unwrap();
+        }
+        for (hook, copy) in [
+            ("pre-push", Some("old")),
+            ("pre-commit", Some("new")),
+            ("post-checkout", None),
+        ] {
+            std::fs::write(repo.join("tools/git-hooks").join(hook), "new").unwrap();
+            if let Some(text) = copy {
+                std::fs::write(repo.join("installed").join(hook), text).unwrap();
+            }
+        }
+        assert_eq!(stale_hooks(repo), ["post-checkout", "pre-push"]);
+    }
 
     fn t(v: Value) -> (String, bool, Value) {
         task(&v).unwrap()

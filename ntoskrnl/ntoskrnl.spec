@@ -788,6 +788,7 @@
 @ stdcall -arch=win64 RtlRecordFeatureUsage()
 @ stdcall RtlRegisterFeatureConfigurationChangeNotification(ptr ptr ptr ptr)
 @ stdcall -arch=win64 RtlRegisterFeatureUsageProvider()
+@ cdecl -arch=x86_64,arm64 RtlSehRaisePointerFault(long ptr)
 @ cdecl RtlSehTryExcept(ptr ptr ptr ptr ptr)
 @ cdecl RtlSehTryFinally(ptr ptr ptr ptr)
 @ stdcall LdrAccessResource(ptr ptr ptr ptr)

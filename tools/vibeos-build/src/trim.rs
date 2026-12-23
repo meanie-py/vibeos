@@ -615,6 +615,35 @@ pub fn default_idle_hours(free: u64) -> f64 {
     }
 }
 
+/// Hours between a build's own trims of one tree. Planning reads every unit's fingerprint
+/// (117 s at worst on a busy disk) for units idle a day, and 962 of 1,137 builds that did it
+/// freed under 0.1 G (21-23 Dec 2026). `prune --trim` plans on its own and always runs.
+pub const EVERY_HOURS: f64 = 6.0;
+/// Free space below which every build trims: above the 150 G at which the integrator trims
+/// the fleet by hand, so the builds start first.
+pub const EVERY_BUILD_FREE: u64 = 200 << 30;
+
+fn finished_path(worktree: &Path) -> PathBuf {
+    worktree.join(".cache/vibeos-build/trim-finished")
+}
+
+/// When this tree's last build trim finished, if that was recent enough to skip one now.
+/// A missing or unreadable stamp, or one from the future, means trim.
+pub fn finished_lately(worktree: &Path, now: f64, free: u64) -> Option<f64> {
+    if free < EVERY_BUILD_FREE {
+        return None;
+    }
+    let last: f64 = fs::read_to_string(finished_path(worktree)).ok()?.trim().parse().ok()?;
+    (0.0..EVERY_HOURS * 3600.0).contains(&(now - last)).then_some(last)
+}
+
+/// Record a trim that finished. Failing to costs one more trim, so it is not an error.
+pub fn record_finished(worktree: &Path, now: f64) {
+    let path = finished_path(worktree);
+    let _ = path.parent().map(fs::create_dir_all);
+    let _ = fs::write(path, format!("{now}\n"));
+}
+
 /// The native tools' cargo trees in a worktree: `.cache/<tool>/{target,test-target}`.
 pub fn tool_target_roots(worktree: &Path) -> Result<Vec<PathBuf>> {
     let cache = worktree.join(".cache");
@@ -808,7 +837,7 @@ fn retired_layouts(worktree: &Path, now: f64, idle: f64) -> Result<Vec<PathBuf>>
 }
 
 /// Whether the shard records a toolchain pin that is not the tree's: reactos-link names a
-/// shard by `<target>|<pin file's bytes>|<flags>` (`.body-storage.config-v1`), so no build of
+/// shard by `<target>|<compiler>|<flags>` (`.body-storage.config-v1`), so no build of
 /// this tree can ask for it again. An edit of rust-toolchain.toml that kept the compiler left
 /// a second full generation (3 to 6 GiB) in every lane for three days (2026-12-20). What the
 /// builds link cannot say which shards are in use: a cell-cache hit links none.
@@ -821,7 +850,21 @@ fn other_pin(shard: &Path, pins: &[String]) -> bool {
         return false;
     };
     // As a build writes it, or this is a layout we do not know.
-    pin.starts_with('[') && pin.ends_with(']') && !pins.iter().any(|p| p == pin)
+    let known = |open, close| pin.starts_with(open) && pin.ends_with(close);
+    (known('[', ']') || known('"', '"')) && !pins.iter().any(|p| p == pin)
+}
+/// The two pins as this tree's own reactos-link records them: the compiler's name, or in a
+/// tree from before that the file's bytes. Told by its source, since `prune` also trims other
+/// worktrees: judged by this tool's form, every shard an older lane uses would go.
+fn tree_pins(worktree: &Path) -> Option<Vec<String>> {
+    let read = |f: &str| fs::read_to_string(worktree.join(f)).ok();
+    let (stable, nightly) = (read("rust-toolchain.toml")?, read(".rust-nightly")?);
+    let storage = read("sdk/lib/rust/reactos-link/src/body_storage.rs")?;
+    if !storage.contains("pub fn compiler(pin: &str)") {
+        return Some([stable, nightly].map(|t| format!("{:?}", t.as_bytes())).into());
+    }
+    let channel = crate::toolchain_pin::parse_channel(&stable)?;
+    Some([channel, nightly.trim()].map(|name| format!("{name:?}")).into())
 }
 /// Nothing left but lock files: what `apply` leaves of a shard.
 fn only_locks(dir: &Path) -> bool {
@@ -837,10 +880,7 @@ fn only_locks(dir: &Path) -> bool {
 fn idle_body_shards(worktree: &Path, target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
     let mut dead = Vec::new();
     // Both, or no shard is judged by its pin.
-    let pins: Option<Vec<String>> = ["rust-toolchain.toml", ".rust-nightly"]
-        .iter()
-        .map(|f| fs::read(worktree.join(f)).ok().map(|b| format!("{b:?}")))
-        .collect();
+    let pins = tree_pins(worktree);
     if !target_root.is_dir() {
         return Ok(dead);
     }
@@ -1493,6 +1533,24 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_trim_spares_the_tree_six_hours_unless_the_disk_is_short() {
+        let t = tempfile::tempdir().unwrap();
+        let (wt, h) = (t.path(), 3600.0);
+        let at = |now: f64, free| finished_lately(wt, now, free);
+        assert_eq!(at(9.0 * h, u64::MAX), None, "never trimmed");
+        record_finished(wt, 9.0 * h);
+        assert_eq!(at(9.0 * h, EVERY_BUILD_FREE), Some(9.0 * h));
+        assert_eq!(at(14.9 * h, EVERY_BUILD_FREE), Some(9.0 * h));
+        assert_eq!(at(15.0 * h, u64::MAX), None, "six hours on");
+        assert_eq!(at(9.1 * h, EVERY_BUILD_FREE - 1), None, "short disk");
+        assert_eq!(at(8.0 * h, u64::MAX), None, "a stamp from the future");
+        for bad in ["", "yesterday", "NaN"] {
+            fs::write(finished_path(wt), bad).unwrap();
+            assert_eq!(at(9.1 * h, u64::MAX), None, "unreadable: {bad:?}");
+        }
+    }
+
+    #[test]
     fn a_planning_error_names_its_path() {
         let t = tempfile::tempdir().unwrap();
         let e = superseded_hashes(&t.path().join("release"), now(), 1.0).unwrap_err();
@@ -1732,6 +1790,9 @@ mod tests {
         let wt = tmp.path();
         fs::write(wt.join("rust-toolchain.toml"), "# new\nchannel = \"1.92.0\"\n").unwrap();
         fs::write(wt.join(".rust-nightly"), "nightly-x\n").unwrap();
+        let storage = wt.join("sdk/lib/rust/reactos-link/src/body_storage.rs");
+        fs::create_dir_all(storage.parent().unwrap()).unwrap();
+        fs::write(&storage, "// keyed on the bytes").unwrap();
         let shard = |n: u32, pin: &str| {
             let s = wt.join(format!(
                 "sdk/lib/rust/target/body-storage-v1-amd64-{n:016x}-0-rustlib"
@@ -1774,6 +1835,51 @@ mod tests {
         assert!(going(4000.0).0.is_empty());
         let after = going(BODY_SHARD_IDLE_SECONDS + 60.0).0;
         assert_eq!(after, [stable, nightly, old, unknown], "the three-day rule is as it was");
+    }
+
+    /// The form is the tree's own, whichever tool trims it.
+    #[test]
+    fn a_tree_that_names_shards_by_compiler_drops_the_older_names_and_only_those() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for f in [
+            "rust-toolchain.toml",
+            ".rust-nightly",
+            "sdk/lib/rust/reactos-link/src/body_storage.rs",
+        ] {
+            fs::create_dir_all(wt.join(f).parent().unwrap()).unwrap();
+            fs::copy(root.join(f), wt.join(f)).unwrap();
+        }
+        let bytes = fs::read(wt.join("rust-toolchain.toml")).unwrap();
+        let nightly = fs::read_to_string(wt.join(".rust-nightly")).unwrap();
+        let names = [
+            format!("{:?}", crate::toolchain_pin::channel()),
+            format!("{:?}", nightly.trim()),
+            format!("{:?}", "1.0.0"),
+            format!("{bytes:?}"),
+        ];
+        let shards: Vec<PathBuf> = names
+            .iter()
+            .enumerate()
+            .map(|(n, pin)| {
+                let name = format!("body-storage-v1-i386-{n:016x}-0-rustlib");
+                let s = wt.join("sdk/lib/rust/target").join(name);
+                fs::create_dir_all(&s).unwrap();
+                fs::write(s.join("libx.rlib"), "x").unwrap();
+                fs::write(s.join(BODY_LOCK), "").unwrap();
+                fs::write(s.join(BODY_CONFIG), format!("[1]|{pin}|[]")).unwrap();
+                s
+            })
+            .collect();
+        let going = || -> Vec<PathBuf> {
+            let plan = plan_worktree(wt, now() + 4000.0, 24.0).unwrap();
+            plan.paths.into_iter().map(|(p, _)| p).collect()
+        };
+        assert_eq!(going(), shards[2..], "another compiler's, and the older name of this one");
+        // A lane that has not merged the naming still uses the bytes.
+        fs::write(wt.join("sdk/lib/rust/reactos-link/src/body_storage.rs"), "").unwrap();
+        assert_eq!(going(), shards[..3]);
     }
 
     #[test]

@@ -2347,7 +2347,8 @@ impl Linker {
         println!("cargo:rerun-if-env-changed=VIBEOS_RUST_BODY_SHARDS");
         let shards = body_storage::parse_shards(env::var("VIBEOS_RUST_BODY_SHARDS").ok().as_deref());
         // Target JSON basenames are not identities: i686-kernel has distinct ABI
-        // variants. Partition by the actual spec and compiler pin. Cargo itself
+        // variants. Partition by the actual spec and the pinned compiler, not the pin
+        // file's bytes: see `body_storage::compiler`. Cargo itself
         // fingerprints features; keep them out of this key to reuse dependencies.
         let target_identity = match (&self.target, kernel) {
             (RustTarget::Json(path), true) => {
@@ -2362,7 +2363,9 @@ impl Linker {
             "rust-toolchain.toml"
         });
         println!("cargo:rerun-if-changed={}", pin_file.display());
-        let pin = std::fs::read(&pin_file).expect("read nested Cargo toolchain pin");
+        let pin = std::fs::read_to_string(&pin_file).expect("read nested Cargo toolchain pin");
+        let pin = body_storage::compiler(&pin)
+            .unwrap_or_else(|| panic!("{}: no exact compiler version", pin_file.display()));
         let flags: Vec<_> = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"]
             .iter()
             .map(|name| {
@@ -2409,7 +2412,7 @@ impl Linker {
                 if *name == "RUSTFLAGS" { (name, Some(rustflags.clone().into())) } else { (name, value) }
             })
             .collect();
-        let configuration = format!("{target_identity:?}|{pin:?}|{flags:?}");
+        let configuration = body_storage::configuration(&target_identity, pin, &flags);
         let emit_ir = env::var("VIBEOS_EMIT_LLVM_IR").as_deref() == Ok("1");
         let shared = body_storage::enabled(shards, emit_ir).then(|| {
             body_storage::Shared::acquire(&workspace, self.arch.name, crate_name,

@@ -2969,8 +2969,6 @@ unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     DestroyProgressBar(CopyContext.MemoryBars[1 as usize]);
     DestroyProgressBar(CopyContext.MemoryBars[2 as usize]);
 
-    InstallSetupInfFile(&mut USetupData as *mut USETUP_DATA);
-
     return REGISTRY_PAGE;
 }
 
@@ -3474,6 +3472,11 @@ unsafe extern "C" fn QuitPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
 
 unsafe extern "C" fn SuccessPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     MUIDisplayPage(SUCCESS_PAGE);
+
+    // The C does this right after the file copy. The answer file can hold a password, so a setup
+    // that is cancelled or fails before this point must not have put it on the disk.
+    InstallSetupInfFile(&mut USetupData as *mut USETUP_DATA);
+
     // Not in the C: stage 1's end marker for the install smoke.
     DPRINT1!(b"[USETUP] installation succeeded\n\0".as_ptr() as *const i8);
 

@@ -22,7 +22,7 @@
 //! a hit leaves `<exe>.cell-cache` beside it, and the next miss deletes that .exe first so
 //! cargo relinks instead of trusting it. Anything unexpected is a miss: cargo runs as
 //! before. Side-output requests (IR, link map, link trace) and a verify nonce bypass.
-use vibeos_build::{Error, Result};
+use vibeos_build::{cell_manifest::cargo_unit, Error, Result};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -30,7 +30,7 @@ use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 // Lives in vibeos-test, not vibeos-build: vibeos-build's lib.rs and main.rs are code in
 // the artifact store's identity, so a module there would rebuild every stored body.
@@ -424,6 +424,29 @@ fn input_key(list: &[String], roots: &Roots, scope: &Scope, memo: &mut HashMap<P
 
 pub struct Cache {
     pub dir: PathBuf,
+    /// The longest wait for a build whose inputs are not known.
+    pub blind_wait: Duration,
+}
+
+pub const BLIND_WAIT: Duration = Duration::from_secs(120);
+/// A wait longer than this is told to the build's output.
+const SAY_WAIT: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 5000 });
+
+/// The lock on one build of a cell. The file goes with it: whoever waited on it finds the
+/// entry, or builds, whether or not the name still exists.
+struct Building {
+    path: PathBuf,
+    _file: fs::File,
+}
+impl Drop for Building {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+/// The end of a miss's queueing: the lock, or None after `Cache::blind_wait`, and any wait.
+struct Turn {
+    lock: Option<Building>,
+    waited: Option<Duration>,
 }
 
 impl Cache {
@@ -433,20 +456,48 @@ impl Cache {
     fn action_dir(&self, a: &str) -> PathBuf {
         self.dir.join("actions").join(&a[..2]).join(a)
     }
-    // Only misses join the queue. The action directory is stable across blob
-    // pruning, and the kernel releases the lock even if its owner dies.
-    fn producer(&self, action: &str) -> std::io::Result<(fs::File, bool)> {
-        let path = self.action_dir(action);
-        fs::create_dir_all(&path)?;
-        let file = fs::File::open(path)?;
-        match file.try_lock() {
-            Ok(()) => Ok((file, false)),
-            Err(std::fs::TryLockError::WouldBlock) => {
-                file.lock()?;
-                Ok((file, true))
+    /// What a miss locks while it builds: the cell and the inputs it builds from, by the
+    /// newest input list. A lane with other inputs takes another lock and builds at once;
+    /// with one lock per cell the integrator's msvcrt waited 7 minutes for a lane at another
+    /// commit, whose result it could never use (gate 20261223-111954). None while no list
+    /// exists: then nothing says what the other lane builds from.
+    fn building_key(&self, action: &str, roots: &Roots, scope: &Scope) -> Option<String> {
+        let (_, list) = self.lists(action).into_iter().next()?;
+        input_key(&list, roots, scope, &mut HashMap::new()).ok().map(|(key, _)| key)
+    }
+    /// Only misses come here. The kernel releases the lock even if its owner dies.
+    fn producer(&self, action: &str, key: Option<&str>, me: &str, say: &dyn Fn(&str)) -> std::io::Result<Turn> {
+        let dir = self.action_dir(action);
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("building-{}", key.unwrap_or("unknown")));
+        let mut file = fs::File::options().create(true).append(true).read(true).open(&path)?;
+        let began = Instant::now();
+        let mut said = false;
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(std::fs::TryLockError::WouldBlock) => {}
+                Err(std::fs::TryLockError::Error(e)) => return Err(e),
             }
-            Err(std::fs::TryLockError::Error(e)) => Err(e),
+            let waited = began.elapsed();
+            let other = || fs::read_to_string(&path).ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())
+                .unwrap_or_else(|| "another lane".into());
+            if key.is_none() && waited >= self.blind_wait {
+                return Ok(Turn { lock: None, waited: Some(waited) });
+            }
+            if !said && waited >= SAY_WAIT {
+                said = true;
+                say(&match key {
+                    Some(_) => format!("waits for {}, which builds it from the same inputs", other()),
+                    None => format!("waits up to {} s for {}: no record says what that builds it from", self.blind_wait.as_secs(), other()),
+                });
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
+        let waited = began.elapsed();
+        file.set_len(0)?;
+        file.write_all(me.as_bytes())?;
+        Ok(Turn { lock: Some(Building { path, _file: file }), waited: (waited >= Duration::from_millis(100)).then_some(waited) })
     }
     // Keep the bytes we verified. Pruning may unlink the name between lookup
     // and publication, and the restored depfile controls future invalidation.
@@ -581,27 +632,61 @@ fn restored_objs(spec: &Spec) -> Option<PathBuf> {
     Some(Path::new(&spec.outs[0]).parent()?.join(format!("{}.cell-objs", cell_crate(spec)?)))
 }
 
-/// The `out/objs/lib*.a` this run linked from: those of the crate's OUT_DIR the depfile names.
-/// Some cells' depfiles name none (dxgthk, kdstub); then it is the one whose script ran last.
-fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
-    let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
-        return Ok(vec![]);
+/// The build-script units of `krate` whose OUT_DIR a depfile names.
+fn named_units<'a>(dep_text: &'a str, krate: &str) -> BTreeSet<&'a str> {
+    dep_text
+        .split("/release/build/")
+        .skip(1)
+        .filter_map(|rest| rest.split('/').next())
+        .filter(|name| cargo_unit::unit_hash(name, krate).is_some())
+        .collect()
+}
+
+/// In an entry whose depfile names no unit: its C archives are from the unit cargo's record
+/// names. Tools before this one took the newest unit's, and a tree at an older commit still
+/// runs such a tool, so an entry without the mark is not served (2026-12-23). An old tool
+/// that serves a marked entry only leaves this file under `cell-objs`, where nothing reads it.
+const BY_RECORD: &str = "linked-unit-by-record";
+
+/// Whether this cell's archives can be told only by the mark.
+fn needs_mark(spec: &Spec, dep_text: &str) -> bool {
+    cell_crate(spec).is_some_and(|krate| named_units(dep_text, krate).is_empty())
+}
+
+/// The build-script unit this run linked the cell in, by the records of the run itself:
+/// cargo's own (cargo_unit::linked_unit), checked against any OUT_DIR the depfile names. Err
+/// when they name none or disagree: the newest unit is not evidence, since a tree that went
+/// back to an older profile reuses the older unit (2026-12-23).
+fn linked_unit(spec: &Spec, krate: &str, release: &Path, dep_text: &str) -> std::result::Result<PathBuf, String> {
+    let image = Path::new(&spec.outs[0]);
+    let bin = image.file_stem().unwrap_or_default().to_string_lossy();
+    let named = named_units(dep_text, krate);
+    let unit = match cargo_unit::linked_unit(release, krate, &bin, image)? {
+        Some(u) if named.is_empty() || named.contains(u.as_str()) => u,
+        Some(u) => return Err(format!("cargo linked it in {u}, but its depfile names another unit")),
+        None if named.len() == 1 => named.into_iter().collect(),
+        None => return Err("nothing records which build-script unit it was linked in".into()),
     };
-    let Ok(units) = fs::read_dir(release.join("build")) else { return Ok(vec![]) };
-    let mut newest: Option<((bool, SystemTime), PathBuf)> = None;
-    for unit in units.flatten().map(|e| e.path()) {
-        let name = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        if name.rsplit_once('-').map(|(c, _)| c) != Some(krate) {
-            continue;
-        }
-        // Cargo writes `output` when the script finishes; the script's own unit has none.
-        let Ok(ran) = fs::metadata(unit.join("output")).and_then(|m| m.modified()) else { continue };
-        let rank = (dep_text.contains(&format!("/release/build/{name}/out/")), ran);
-        if newest.as_ref().is_none_or(|(r, _)| rank > *r) {
-            newest = Some((rank, unit));
-        }
+    let dir = release.join("build").join(unit);
+    match dir.join("output").is_file() {
+        true => Ok(dir),
+        false => Err(format!("{} has no build-script output", dir.display())),
     }
-    let Some(objs) = newest.map(|(_, u)| u.join("out/objs")).filter(|d| d.is_dir()) else { return Ok(vec![]) };
+}
+
+/// The `out/objs/lib*.a` this run linked from. The inner Err says why that is not known: the
+/// caller then records nothing, as a hit would hand the archives to every lane.
+fn linked_objs(spec: &Spec, dep_text: &str) -> Result<std::result::Result<Vec<PathBuf>, String>> {
+    let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
+        return Ok(Ok(vec![]));
+    };
+    let objs = match linked_unit(spec, krate, release, dep_text) {
+        Ok(unit) => unit.join("out/objs"),
+        Err(why) => return Ok(Err(why)),
+    };
+    if !objs.is_dir() {
+        return Ok(Ok(vec![]));
+    }
     let mut found = vec![];
     for e in fs::read_dir(objs)? {
         let p = e?.path();
@@ -611,7 +696,7 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
         }
     }
     found.sort();
-    Ok(found)
+    Ok(Ok(found))
 }
 
 /// The rustc warnings of the bodies a cell built privately, under `cell-objs`.
@@ -931,6 +1016,10 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         if spec.body_archives && !objs.iter().any(|o| o.split_once('\t').is_some_and(|(_, n)| n.starts_with(BODY_DIR))) {
             return Ok(false);
         }
+        // Recorded by a tool that chose the archives' unit by date: build it once more.
+        if needs_mark(spec, &text) && !objs.iter().any(|o| o.ends_with(&format!("\t{BY_RECORD}"))) {
+            return Ok(false);
+        }
         // Recorded before entries carried these warnings: build it once more.
         if text.contains(PRIVATE_BODY) && !objs.iter().any(|o| o.ends_with(&format!("\t{PRIVATE_WARNINGS}"))) {
             return Ok(false);
@@ -985,41 +1074,76 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
     // This runs before host-jobs acquires a CPU slot. Never use another
     // lane's return code: rehash our own inputs after obtaining ownership,
     // even when the previous producer finished just before try_lock().
-    let (guard, waited) = match cache.producer(&action) {
-        Ok(pair) => pair,
-        Err(e) => return Ok(Outcome {
-            hit: false, rc: run_chain(spec)?, note: format!("bypass: cell lock: {e}"),
-        }),
-    };
-    if waited {
-        let current = arg_files(spec, roots).map(|mut files| {
-            files.extend(toolchain_identity(Path::new(&roots.canon)));
-            files
-        });
-        if current.as_ref().ok() != Some(&tools) {
-            drop(guard);
-            return Ok(Outcome {
-                hit: false, rc: run_chain(spec)?, note: "bypass: tools changed while waiting".into(),
+    let me = writer(roots);
+    let say = |what: &str| say_wait(spec, env, what);
+    let mut waits = Duration::ZERO;
+    let guard = loop {
+        let key = cache.building_key(&action, roots, &scope);
+        let turn = match cache.producer(&action, key.as_deref(), &me, &say) {
+            Ok(turn) => turn,
+            Err(e) => return Ok(Outcome {
+                hit: false, rc: run_chain(spec)?, note: format!("bypass: cell lock: {e}"),
+            }),
+        };
+        if let Some(t) = turn.waited {
+            waits += t;
+            let current = arg_files(spec, roots).map(|mut files| {
+                files.extend(toolchain_identity(Path::new(&roots.canon)));
+                files
             });
+            if current.as_ref().ok() != Some(&tools) {
+                drop(turn);
+                return Ok(Outcome {
+                    hit: false, rc: run_chain(spec)?, note: "bypass: tools changed while waiting".into(),
+                });
+            }
         }
-    }
-    match lookup() {
-        Ok(true) => return Ok(hit(if waited { " after wait" } else { " after recheck" })),
-        Ok(false) => {}
-        Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
-    }
+        match lookup() {
+            Ok(true) if waits.is_zero() => return Ok(hit(" after recheck")),
+            Ok(true) => return Ok(hit(&format!(" after a wait of {:.0} s", waits.as_secs_f64()))),
+            Ok(false) => {}
+            Err(e) => eprintln!("cell-cache: restore failed, building: {e}"),
+        }
+        // The first build of this cell is recorded now, so its inputs are known: queue again
+        // with those that share ours, not behind everyone who waited for that one.
+        if key.is_none() && turn.lock.is_some() && cache.building_key(&action, roots, &scope).is_some() {
+            continue;
+        }
+        break turn.lock;
+    };
     let started = SystemTime::now();
     let rc = run_chain(spec)?;
     if rc != 0 {
         return Ok(Outcome { hit: false, rc, note: "miss (failed)".into() });
     }
-    let note = match record(spec, cache, roots, &scope, &action, started) {
+    let mut note = match record(spec, cache, roots, &scope, &action, started) {
         Ok(n) => n,
         Err(e) => format!("miss, not recorded: {e}"),
     };
+    if !waits.is_zero() {
+        note.push_str(&format!("; built after a wait of {:.0} s", waits.as_secs_f64()));
+    }
     drop(guard);
     prune(cache, cap_bytes(env));
     Ok(Outcome { hit: false, rc: 0, note })
+}
+
+/// The file in a run's folder where its cells say that they wait. Ninja holds an edge's own
+/// output back until the edge ends, so the build prints these lines as they come.
+pub const WAITS: &str = "cell-waits.log";
+
+fn say_wait(spec: &Spec, env: &BTreeMap<String, String>, what: &str) {
+    let line = format!("cell-cache: {} {what}\n", cell_name(spec));
+    eprint!("{line}");
+    if let Some(run) = env.get("VIBEOS_JOB_RUN").filter(|r| !r.is_empty()) {
+        // One write per line: cells of the same run append at the same time.
+        let _ = fs::File::options().create(true).append(true).open(Path::new(run).join(WAITS))
+            .and_then(|mut f| f.write_all(line.as_bytes()));
+    }
+}
+
+fn cell_name(spec: &Spec) -> String {
+    Path::new(&spec.outs[0]).file_name().map_or_else(|| spec.outs[0].clone(), |n| n.to_string_lossy().into_owned())
 }
 
 /// A depfile with every path under `dir` dropped. A hit restores the depfile without the
@@ -1120,13 +1244,20 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
         return Ok("miss, not recorded: this tree was seeded by a tool that kept old cargo \
                    fingerprints, so cargo may have linked old code".into());
     }
+    let objs = match linked_objs(spec, &dep_text)? {
+        Ok(objs) => objs,
+        Err(why) => return Ok(format!("miss, not recorded: {why}")),
+    };
     let mut blobs = vec![];
     for o in &spec.outs {
         blobs.push(cache.put_blob(&fs::read(o)?)?);
     }
-    for a in linked_objs(spec, &dep_text)? {
+    for a in objs {
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
         blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
+    }
+    if needs_mark(spec, &dep_text) {
+        blobs.push(format!("{}\t{BY_RECORD}", cache.put_blob(b"cargo\n")?));
     }
     if spec.body_archives {
         let found = body_archives(&dep_text);
@@ -1184,12 +1315,11 @@ pub fn execute(root: &Path, argv: &[String]) -> Result<i32> {
     let Some(store) = store else {
         return run_chain(&spec);
     };
-    let cache = Cache { dir: store.join(DIR) };
+    let cache = Cache { dir: store.join(DIR), blind_wait: BLIND_WAIT };
     let started = std::time::Instant::now();
     let o = serve(&spec, &cache, &roots, &env)?;
     // One line per cell, always: a lane sees what missed and why without opting in.
-    let cell = Path::new(&spec.outs[0]).file_name().map_or_else(|| spec.outs[0].clone(), |n| n.to_string_lossy().into_owned());
-    eprintln!("cell-cache: {cell} {} ({:.1}s)", o.note, started.elapsed().as_secs_f64());
+    eprintln!("cell-cache: {} {} ({:.1}s)", cell_name(&spec), o.note, started.elapsed().as_secs_f64());
     Ok(o.rc)
 }
 
@@ -1247,7 +1377,7 @@ mod tests {
     fn fixture() -> Fixture {
         let t = tempfile::tempdir().unwrap();
         let (root, spec, runs) = lane(t.path(), "wt", "launcher v1");
-        let cache = Cache { dir: t.path().join("store").join(DIR) };
+        let cache = Cache { dir: t.path().join("store").join(DIR), blind_wait: BLIND_WAIT };
         Fixture { root, cache, spec, runs, _t: t }
     }
 
@@ -1587,34 +1717,137 @@ mod tests {
         s.close().unwrap();
     }
 
-    #[test]
-    fn a_hit_restores_the_c_archives_of_the_linked_out_dir() {
+    /// A cell with several build-script units, each leaving `libx_shims.a` holding its number.
+    /// `link` makes the next real build one that links in unit `n`, with cargo's records of it.
+    fn units_fixture() -> Fixture {
         let mut f = fixture();
+        let script = f.spec.cmd[3].clone();
+        f.spec.cmd[3] = format!("{script}; . {}", f.root.join("link").display());
         f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
-        let release = Path::new(&f.spec.outs[0]).parent().unwrap().to_path_buf();
-        let unit = |hash: &str, text: &str, age: u64| {
-            let u = release.join(format!("build/{hash}"));
-            fs::create_dir_all(u.join("out/objs")).unwrap();
-            fs::write(u.join("out/objs/libx_shims.a"), text).unwrap();
-            fs::write(u.join("output"), "").unwrap();
-            let t = SystemTime::now() - Duration::from_secs(age);
-            fs::File::open(u.join("output")).unwrap().set_modified(t).unwrap();
+        fs::write(f.root.join("link"), "").unwrap();
+        f
+    }
+    fn unit(f: &Fixture, n: u64, age: u64) {
+        let at = |rel: String, text: &str| {
+            let p = f.root.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, text).unwrap();
+            p
         };
+        at(format!("build/x-cargo-{n:016x}/out/objs/libx_shims.a"), &n.to_string());
+        let out = at(format!("build/x-cargo-{n:016x}/output"), "");
+        fs::File::open(out).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+        // Cargo writes a fingerprint as the hex of its bytes, lowest first.
+        at(format!(".fingerprint/x-cargo-{n:016x}/run-build-script-build-script-build"), &format!("{n:02x}00000000000000"));
+        at(format!(".fingerprint/x-cargo-{:016x}/bin-out.json", n + 0xb0),
+            &format!("{{\"deps\":[[1,\"build_script_build\",false,{n}]]}}"));
+    }
+    fn link(f: &Fixture, n: u64) {
+        let r = f.root.display();
+        fs::write(f.root.join("link"), format!(
+            "mkdir -p {r}/deps; rm -f {r}/deps/*; ln {r}/out.dll {r}/deps/out-{:016x}.dll", n + 0xb0)).unwrap();
+    }
+    /// A changed input, so the next run is a miss.
+    fn edit(f: &Fixture, text: &str) {
+        fs::write(f.root.join("src/body.rs"), text).unwrap();
+        fs::File::open(f.root.join("src/body.rs")).unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+    }
+
+    #[test]
+    fn a_hit_restores_the_c_archives_of_the_unit_cargo_linked_whatever_their_dates() {
+        let f = units_fixture();
         age(&f.root); // before the units: it would give them all one mtime
-        unit("x-cargo-0000000000000001", "stale", 90);
-        unit("x-cargo-0000000000000002", "linked", 30);
-        unit("xx-cargo-0000000000000003", "another crate", 1);
-        let picked = |dep: &str| fs::read_to_string(&linked_objs(&f.spec, dep).unwrap()[0]).unwrap();
-        assert_eq!(picked("x.exe: /t/release/build/x-cargo-0000000000000001/out/objs/a.o\n"), "stale");
-        assert_eq!(picked("x.exe: /w/build.rs\n"), "linked", "unnamed: the script that ran last");
+        unit(&f, 3, 1);
+        fs::rename(f.root.join("build/x-cargo-0000000000000003"), f.root.join("build/xx-cargo-0000000000000003")).unwrap();
         let objs = restored_objs(&f.spec).unwrap();
-        let first = serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
-        assert!(first.note.contains("miss, recorded"), "{}", first.note);
-        assert!(!objs.exists(), "a real build leaves its own OUT_DIR");
-        assert!(go(&f, &BTreeMap::new()).hit);
-        assert_eq!(fs::read_to_string(objs.join("libx_shims.a")).unwrap(), "linked");
+        // The second round is a tree that went back to an older profile: unit 1 is reused.
+        for (n, ages) in [(2, (90, 30)), (1, (90, 30)), (1, (30, 90)), (2, (30, 90))] {
+            unit(&f, 1, ages.0);
+            unit(&f, 2, ages.1);
+            link(&f, n);
+            edit(&f, &format!("fn body() {{ {n} + {} }}", ages.0));
+            let first = go(&f, &BTreeMap::new());
+            assert!(first.note.contains("miss, recorded"), "{}", first.note);
+            assert!(!objs.exists(), "a real build leaves its own OUT_DIR");
+            assert!(go(&f, &BTreeMap::new()).hit);
+            assert_eq!(fs::read_to_string(objs.join("libx_shims.a")).unwrap(), n.to_string());
+        }
         go(&f, &BTreeMap::from([("VIBEOS_CELL_CACHE".into(), "0".into())]));
         assert!(!objs.exists(), "a real build replaces the restored archives");
+    }
+
+    #[test]
+    fn an_entry_that_only_a_date_tied_to_its_unit_is_built_once_more() {
+        // Drops the mark from every entry, as an older tool would have recorded them.
+        let unmark = |f: &Fixture| {
+            let mut n = 0;
+            for a in fs::read_dir(f.cache.dir.join("actions")).unwrap().flatten() {
+                for d in fs::read_dir(a.path()).unwrap().flatten() {
+                    for e in fs::read_dir(d.path()).unwrap().flatten().map(|e| e.path()) {
+                        let text = fs::read_to_string(&e).unwrap_or_default();
+                        let kept: String = text.lines().filter(|l| !l.ends_with(BY_RECORD)).map(|l| format!("{l}\n")).collect();
+                        n += usize::from(kept != text);
+                        fs::write(&e, kept).unwrap();
+                    }
+                }
+            }
+            n
+        };
+        let f = units_fixture();
+        age(&f.root);
+        unit(&f, 1, 30);
+        link(&f, 1);
+        assert!(go(&f, &BTreeMap::new()).note.contains("miss, recorded"));
+        assert!(go(&f, &BTreeMap::new()).hit, "marked: served");
+        assert_eq!(unmark(&f), 1);
+        let o = go(&f, &BTreeMap::new());
+        assert!(!o.hit && o.note.contains("miss, recorded"), "unmarked: built, and recorded again: {}", o.note);
+        assert!(go(&f, &BTreeMap::new()).hit, "and served from then on");
+
+        // A cell whose depfile names its unit needs no mark and gets none.
+        let mut f = units_fixture();
+        let named = f.root.join("build/x-cargo-0000000000000001/out/objs/a.o").display().to_string().replace("/build/", "/release/build/");
+        f.spec.cmd[3] = format!("{}; sed -i 's|$| {named}|' {}", f.spec.cmd[3], f.spec.depfile);
+        fs::create_dir_all(Path::new(&named).parent().unwrap()).unwrap();
+        fs::write(&named, "").unwrap();
+        age(&f.root);
+        unit(&f, 1, 30);
+        link(&f, 1);
+        let o = go(&f, &BTreeMap::new());
+        assert!(o.note.contains("miss, recorded"), "{}", o.note);
+        assert_eq!(unmark(&f), 0);
+        assert!(go(&f, &BTreeMap::new()).hit);
+    }
+
+    #[test]
+    fn a_cell_whose_unit_nothing_records_is_built_and_not_stored() {
+        let f = units_fixture();
+        age(&f.root);
+        unit(&f, 1, 90);
+        unit(&f, 2, 30);
+        let refused = |why: &str| {
+            for _ in 0..2 {
+                let o = go(&f, &BTreeMap::new());
+                assert!(!o.hit && o.rc == 0, "{}", o.note);
+                assert!(o.note.contains("miss, not recorded") && o.note.contains(why), "{}", o.note);
+            }
+        };
+        refused("nothing records which build-script unit");
+        // The run cargo linked is gone: the other unit is not a stand-in.
+        link(&f, 2);
+        fs::remove_dir_all(f.root.join(".fingerprint/x-cargo-0000000000000002")).unwrap();
+        refused("is gone");
+        // Cargo and the depfile disagree.
+        unit(&f, 2, 30);
+        let named = |n: u64| format!("out.dll: /t/release/build/x-cargo-{n:016x}/out/objs/a.o /t/release/build/xx-cargo-{n:016x}/out/b\n");
+        assert!(linked_objs(&f.spec, &named(1)).unwrap().unwrap_err().contains("names another unit"));
+        assert!(linked_objs(&f.spec, &named(2)).unwrap().is_ok());
+        assert!(go(&f, &BTreeMap::new()).note.contains("miss, recorded"));
+        // Without cargo's record, one unit the depfile names is enough.
+        fs::remove_dir_all(f.root.join("deps")).unwrap();
+        let one = linked_objs(&f.spec, &named(1)).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(&one[0]).unwrap(), "1");
     }
 
     #[test]
@@ -1628,6 +1861,8 @@ mod tests {
         fs::write(&source, "").unwrap();
         let own = target.join("cell-link-v1-i386-1");
         let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
+        fs::create_dir_all(release.join("build/x-cargo-0000000000000001")).unwrap();
+        fs::write(release.join("build/x-cargo-0000000000000001/output"), "").unwrap();
         let old = f.spec.outs[0].clone();
         let new = release.join("x.exe").to_string_lossy().into_owned();
         f.spec.cmd[3] = format!("{}; cp {old} {new}; printf '%s: %s %s %s\\n' {new} {} {}/../Cargo.toml {} > {}",
@@ -1677,6 +1912,8 @@ mod tests {
         fs::write(&source, "").unwrap();
         let own = target.join("cell-link-v1-i386-1");
         let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
+        fs::create_dir_all(release.join("build/x-cargo-0000000000000001")).unwrap();
+        fs::write(release.join("build/x-cargo-0000000000000001/output"), "").unwrap();
         let old = f.spec.outs[0].clone();
         let new = release.join("x.exe").to_string_lossy().into_owned();
         f.spec.body_archives = true;
@@ -1886,6 +2123,116 @@ mod tests {
                 assert!(!root.join("target").exists());
             }
         }
+    }
+
+    /// Two lanes whose builds stop until their own `hold` file is gone, and a third that
+    /// records the cell first when `known`.
+    fn held_lanes(f: &Fixture, known: bool, bodies: [&str; 2]) -> Vec<(PathBuf, Spec, PathBuf)> {
+        let lanes: Vec<_> = ["first", "a", "b"].iter().zip(["seed", bodies[0], bodies[1]]).map(|(name, body)| {
+            let (root, mut spec, runs) = lane(f._t.path(), name, "local");
+            fs::write(root.join("src/body.rs"), body).unwrap();
+            spec.cmd[3] = format!("{}; while [ -e {}/hold ]; do sleep 0.05; done", spec.cmd[3], root.display());
+            age(&root);
+            (root, spec, runs)
+        }).collect();
+        if known {
+            let (root, spec, _) = &lanes[0];
+            assert!(serve(spec, &f.cache, &roots(root, None), &BTreeMap::new()).unwrap().note.contains("miss, recorded"));
+        }
+        lanes[1..].to_vec()
+    }
+    fn until(what: &str, done: impl Fn() -> bool) {
+        let mut budget = test_budget::fixed(Duration::from_secs(30));
+        while !done() {
+            budget.check(|| what.to_owned());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Lane a builds and is held; lane b then asks. Returns b's outcome, whether a was still
+    /// building when b ended, and what b said meanwhile.
+    fn ask_while_another_builds(known: bool, bodies: [&str; 2], let_go: bool) -> (Outcome, Outcome, bool, String) {
+        let mut f = fixture();
+        if !let_go {
+            f.cache.blind_wait = Duration::from_secs(1);
+        }
+        let lanes = held_lanes(&f, known, bodies);
+        let (a, b) = (&lanes[0], &lanes[1]);
+        let hold = a.0.join("hold");
+        fs::write(&hold, "").unwrap();
+        let run = f._t.path().join("run");
+        fs::create_dir_all(&run).unwrap();
+        let env = BTreeMap::from([("VIBEOS_JOB_RUN".to_string(), run.to_string_lossy().into_owned())]);
+        let said = || fs::read_to_string(run.join(WAITS)).unwrap_or_default();
+        std::thread::scope(|s| {
+            let first = s.spawn(|| serve(&a.1, &f.cache, &roots(&a.0, None), &BTreeMap::new()).unwrap());
+            until("lane a never started", || a.2.exists());
+            let second = s.spawn(|| serve(&b.1, &f.cache, &roots(&b.0, None), &env).unwrap());
+            if let_go {
+                until("lane b never said that it waits", || !said().is_empty());
+                assert!(!b.2.exists(), "it built while it said that it waits");
+                fs::remove_file(&hold).unwrap();
+            }
+            let got = second.join().unwrap();
+            let still = hold.exists() && !first.is_finished();
+            let _ = fs::remove_file(&hold);
+            assert_eq!(fs::read_to_string(&b.1.outs[0]).unwrap(), format!("{}mod m;imports", bodies[1]));
+            (got, first.join().unwrap(), still, said())
+        })
+    }
+
+    #[test]
+    fn a_lane_with_the_same_inputs_waits_and_uses_the_result() {
+        let (b, a, _, said) = ask_while_another_builds(true, ["same", "same"], true);
+        assert!(b.hit && b.note.contains("after a wait of") && a.note.contains("miss, recorded"), "{} | {}", b.note, a.note);
+        assert!(said.starts_with("cell-cache: out.dll waits for ") && said.contains("/a @ ") && said.contains("same inputs"), "{said}");
+        assert_eq!(said.lines().count(), 1, "said once");
+    }
+
+    #[test]
+    fn a_lane_with_other_inputs_builds_at_once() {
+        let (b, a, still, said) = ask_while_another_builds(true, ["one", "two"], false);
+        assert!(still, "it ended only after the other build did");
+        assert!(!b.hit && b.note.contains("miss, recorded") && !b.note.contains("wait") && said.is_empty(), "{} | {said}", b.note);
+        assert!(a.note.contains("miss, recorded"), "{}", a.note);
+    }
+
+    #[test]
+    fn an_unknown_build_is_waited_for_only_so_long() {
+        // It ends in time: its result is used.
+        let (b, _, _, said) = ask_while_another_builds(false, ["same", "same"], true);
+        assert!(b.hit && said.contains("waits up to 120 s for") && said.contains("no record says"), "{} | {said}", b.note);
+        // It does not: build beside it.
+        let (b, _, still, _) = ask_while_another_builds(false, ["same", "same"], false);
+        assert!(still && !b.hit && b.note.contains("built after a wait of 1 s"), "{}", b.note);
+    }
+
+    #[test]
+    fn a_waiter_builds_when_the_other_build_dies() {
+        let f = fixture();
+        let lanes = held_lanes(&f, true, ["same", "same"]);
+        let (root, spec, runs) = &lanes[1];
+        let r = roots(root, None);
+        // Another process holds this very lock, as a killed lane's tool would.
+        let action = fs::read_dir(f.cache.dir.join("actions")).unwrap().flatten()
+            .flat_map(|d| fs::read_dir(d.path()).unwrap().flatten()).map(|e| e.file_name().to_string_lossy().into_owned()).next().unwrap();
+        let key = f.cache.building_key(&action, &r, &Scope { store: f.cache.dir.parent().map(|p| p.to_string_lossy().into()), ..Scope::default() }).unwrap();
+        let lock = f.cache.action_dir(&action).join(format!("building-{key}"));
+        let ready = f._t.path().join("ready");
+        let mut other = Command::new("sh")
+            .args(["-c", &format!("exec 9>>{l}; flock 9; echo dead-lane >&9; : > {r}; exec sleep 60", l = lock.display(), r = ready.display())])
+            .spawn().unwrap();
+        until("the other process never took the lock", || ready.exists());
+        std::thread::scope(|s| {
+            let waiter = s.spawn(|| serve(spec, &f.cache, &r, &BTreeMap::new()).unwrap());
+            std::thread::sleep(Duration::from_millis(500));
+            assert!(!waiter.is_finished() && !runs.exists(), "it did not wait");
+            other.kill().unwrap();
+            other.wait().unwrap();
+            let o = waiter.join().unwrap();
+            assert!(!o.hit && o.rc == 0 && o.note.contains("miss, recorded") && o.note.contains("built after a wait"), "{}", o.note);
+        });
+        assert!(runs.exists() && !lock.exists());
     }
 
     #[test]

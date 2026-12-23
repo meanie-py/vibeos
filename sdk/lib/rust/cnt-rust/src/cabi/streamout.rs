@@ -21,22 +21,20 @@
 //! the engine compiles on the i386 no-SSE kernel build (no `float`
 //! feature) too.
 //!
-//! ## The float path
-//! `%f/%e/%g/%a` call out to `format_float`/`format_floatw` (the
-//! genuine streamout's design — "one for kernel one for user mode").
-//! That symbol is the only float-bearing piece:
-//!   * i386 (cabi, no `float`): a C residual (`printf/format_float.c`)
-//!     keeps the genuine x87 path (i386-kernel has no by-value f64 ABI).
-//!   * amd64/arm64 (cabi + `float`): the Rust `format_float` below.
-//! Either way the engine just hands it `(&mut string, &mut prefix,
-//! &mut cursor)` and the implementation peels exactly one float arg.
-
+//! ## Where Windows and streamout.c part
+//! The kernel and ntdll follow what Windows 11's ntdll prints (tools/payloads/crtvalue):
+//!   * No floating point: `%f %e %g %a` print the letter and take no argument, as for any
+//!     unknown conversion. streamout.c formatted them into the 49-character stack buffer
+//!     below, which `%f` of a large value or `%.40f` ran past.
+//!   * An unknown conversion prints its character once; the C read it again as new format.
+//!   * `%#x` and `%#o` of zero have no prefix. `%jd` and `%td` take 64-bit arguments.
+//!
 //! ## Two configurations of one source
 //! This file is also compiled by `user32-wsprintf-rust` (via `#[path]`), whose build.rs sets
 //! `cfg(streamout_user32)`: the C's `-D_USER32_WSPRINTF` build of the same streamout.c, for
 //! user32's wsprintf family. A cfg is per-crate, so unlike a cargo feature it cannot leak into
 //! libcntpr's (the kernel's) build of this engine. The six differences are marked
-//! `streamout_user32` below: no `_IOSTRG`/NULL-base counting stream, one size prefix
+//! `streamout_user32` below, which also keeps the C where the list above departs from it: no `_IOSTRG`/NULL-base counting stream, one size prefix
 //! (USE_MULTISIZE 0), `*` width/precision printed literally, no float conversions, and
 //! `fieldwidth += 2` for a `#` hex prefix.
 
@@ -94,12 +92,6 @@ extern "C" {
     fn mbtowc(wchar: *mut u16, mbchar: *const u8, count: usize) -> i32;
     fn wctomb(mbchar: *mut u8, wchar: u16) -> i32;
 }
-
-// The Rust `format_float`/`format_floatw` below now provide these names
-// on ALL three arches — including the i386 no-SSE kernel, since the float
-// engine (`mod ff` + core_rs::floatcvt) is no-SSE-safe via `extern "C"`
-// x87 returns + the fb64/fb32 transmute shims. (Previously i386 used a
-// C residual `printf/format_float.c`, now REMOVE_ITEM'd in libcntpr.cmake.)
 
 // ── va_arg over a flat pointer cursor ────────────────────────────────
 #[cfg(target_pointer_width = "32")]
@@ -234,16 +226,6 @@ pub trait Unit: Copy + PartialEq {
     const WIDE: bool;
     fn from_u32(v: u32) -> Self;
     fn to_u32(self) -> u32;
-    /// `format_float` / `format_floatw` dispatch for this width.
-    #[cfg(not(streamout_user32))]
-    unsafe fn call_format_float(
-        chr: u32,
-        flags: u32,
-        precision: i32,
-        string: *mut *mut Self,
-        prefix: *mut *const Self,
-        cursor: *mut *mut u8,
-    );
 }
 
 impl Unit for u8 {
@@ -256,18 +238,6 @@ impl Unit for u8 {
     fn to_u32(self) -> u32 {
         self as u32
     }
-    #[cfg(not(streamout_user32))]
-    #[inline]
-    unsafe fn call_format_float(
-        chr: u32,
-        flags: u32,
-        precision: i32,
-        string: *mut *mut u8,
-        prefix: *mut *const u8,
-        cursor: *mut *mut u8,
-    ) {
-        format_float(chr as u8, flags, precision, string, prefix, cursor);
-    }
 }
 
 impl Unit for u16 {
@@ -279,18 +249,6 @@ impl Unit for u16 {
     #[inline]
     fn to_u32(self) -> u32 {
         self as u32
-    }
-    #[cfg(not(streamout_user32))]
-    #[inline]
-    unsafe fn call_format_float(
-        chr: u32,
-        flags: u32,
-        precision: i32,
-        string: *mut *mut u16,
-        prefix: *mut *const u16,
-        cursor: *mut *mut u8,
-    ) {
-        format_floatw(chr as u16, flags, precision, string, prefix, cursor);
     }
 }
 
@@ -454,6 +412,8 @@ unsafe fn streamout_impl<T: Unit>(stream: *mut File, format: *const T, mut curso
                         || n == b'n' as u32)
             } {
                 flags |= FLAG_INTPTR;
+            } else if !cfg!(streamout_user32) && (chr == b'j' as u32 || chr == b't' as u32) {
+                flags |= if chr == b'j' as u32 { FLAG_INT64 } else { FLAG_INTPTR };
             } else if chr == b'l' as u32 {
                 // 2nd 'l' in a row → INT64 (genuine `format[-2] == 'l'`)
                 if (*fmt.sub(2)).to_u32() == b'l' as u32 {
@@ -594,35 +554,6 @@ unsafe fn streamout_impl<T: Unit>(stream: *mut File, format: *const T, mut curso
                 continue;
             }
 
-            #[cfg(not(streamout_user32))]
-            b'G' | b'E' | b'A' | b'g' | b'e' | b'a' | b'f' => {
-                if T::WIDE {
-                    flags |= FLAG_WIDECHAR;
-                } else {
-                    flags &= !FLAG_WIDECHAR;
-                }
-                let mut prefix_mut: *const T = core::ptr::null();
-                T::call_format_float(
-                    chr,
-                    flags,
-                    precision,
-                    &mut string,
-                    &mut prefix_mut,
-                    &mut cursor,
-                );
-                prefix = prefix_mut;
-                len = tlen::<T>(string);
-                precision = 0;
-                emit::<T>(
-                    stream, &mut written, &mut written_all, flags, fieldwidth, precision, prefix,
-                    string, len, digits, &mut pbuf,
-                );
-                if written == -1 {
-                    return -1;
-                }
-                continue;
-            }
-
             b'd' | b'i' => {
                 let v: i64 = if flags & FLAG_INT64 != 0 {
                     va_next::<i64>(&mut cursor)
@@ -663,6 +594,9 @@ unsafe fn streamout_impl<T: Unit>(stream: *mut File, format: *const T, mut curso
                     }
                 }
                 val64 = va_arg_fu::<T>(&mut cursor, flags);
+                if val64 == 0 && !cfg!(streamout_user32) {
+                    prefix = core::ptr::null();
+                }
                 len = case_number::<T>(
                     &mut string, &mut flags, &mut precision, &mut val64, base, digits,
                 );
@@ -701,6 +635,9 @@ unsafe fn streamout_impl<T: Unit>(stream: *mut File, format: *const T, mut curso
                     }
                 }
                 val64 = va_arg_fu::<T>(&mut cursor, flags);
+                if val64 == 0 && !cfg!(streamout_user32) {
+                    prefix = core::ptr::null();
+                }
                 len = case_number::<T>(
                     &mut string, &mut flags, &mut precision, &mut val64, base, digits,
                 );
@@ -715,8 +652,17 @@ unsafe fn streamout_impl<T: Unit>(stream: *mut File, format: *const T, mut curso
             }
 
             _ => {
-                // anything else: re-emit as a normal character
-                fmt = fmt.sub(1);
+                // The end of the format, which the loop then sees; user32 reads any other
+                // character again too.
+                if chr == 0 || cfg!(streamout_user32) {
+                    fmt = fmt.sub(1);
+                    continue;
+                }
+                written = so_char::<T>(stream, chr);
+                if written == 0 {
+                    return -1;
+                }
+                written_all += written;
                 continue;
             }
         }
@@ -925,246 +871,4 @@ pub unsafe extern "C" fn streamout(stream: *mut File, format: *const u8, argptr:
 #[cfg_attr(not(streamout_user32), no_mangle)]
 pub unsafe extern "C" fn wstreamout(stream: *mut File, format: *const u16, argptr: *mut u8) -> i32 {
     streamout_impl::<u16>(stream, format, argptr)
-}
-
-// ── format_float — the Rust float path (amd64/arm64, `float` feature) ─
-// On i386 (no `float`) the C residual `printf/format_float.c` provides
-// these symbols instead (the engine's extern call resolves to it).
-//
-// Faithful port of streamout.c::format_float. The libm primitives
-// (floor/log10/pow) and is_nan/is_finite are taken from
-// `core_rs::floatcvt` so this agrees bit-for-bit with the differential
-// reference, which models the SAME three primitives on both sides (the
-// floatcvt ecvt/gcvt discipline). `long double == double == f64` on the
-// Windows ABI, so `va_arg_ffp` is a single 8-byte read.
-//
-// No longer `float`-gated: the engine is no-SSE-safe (extern "C" x87
-// returns + va_ffp's transmute read + core_rs::floatcvt's fb64 shims),
-// so it owns format_float on i386 too. (`_USER32_WSPRINTF` has no float conversions.)
-#[cfg(not(streamout_user32))]
-mod ff {
-    use super::{slot_of, Unit, FLAG_FORCE_SIGN, FLAG_FORCE_SIGNSP, FLAG_SPECIAL};
-    use crate::core_rs::floatcvt::{fl, is_finite, is_nan};
-
-    /// Per-width sign-prefix statics (the genuine `*prefix = _T("-")`).
-    pub trait FloatUnit: Unit {
-        /// 1 = "-", 2 = "+", 3 = " ".
-        fn sign(which: u8) -> *const Self;
-    }
-    impl FloatUnit for u8 {
-        fn sign(which: u8) -> *const u8 {
-            static M: [u8; 2] = [b'-', 0];
-            static P: [u8; 2] = [b'+', 0];
-            static S: [u8; 2] = [b' ', 0];
-            match which {
-                1 => M.as_ptr(),
-                2 => P.as_ptr(),
-                _ => S.as_ptr(),
-            }
-        }
-    }
-    impl FloatUnit for u16 {
-        fn sign(which: u8) -> *const u16 {
-            static M: [u16; 2] = [b'-' as u16, 0];
-            static P: [u16; 2] = [b'+' as u16, 0];
-            static S: [u16; 2] = [b' ' as u16, 0];
-            match which {
-                1 => M.as_ptr(),
-                2 => P.as_ptr(),
-                _ => S.as_ptr(),
-            }
-        }
-    }
-
-    /// `va_arg_ffp` — read a `double`/`long double` (both f64 on
-    /// Windows) at the cursor, advance by the rounded slot.
-    ///
-    /// `extern "C"` (x87 ST(0) return, not xmm) + read the bits via
-    /// `*const u64` then `transmute` — both the Rust-ABI `-> f64` return
-    /// AND `read_unaligned::<f64>` would otherwise need SSE and hard-error
-    /// on the no-SSE i386 kernel. Pure bit read; value-identical.
-    #[inline]
-    unsafe extern "C" fn va_ffp(cursor: *mut *mut u8, _flags: u32) -> f64 {
-        let v: f64 = core::mem::transmute(core::ptr::read_unaligned(*cursor as *const u64));
-        *cursor = (*cursor).add(slot_of(core::mem::size_of::<f64>()));
-        v
-    }
-
-    /// Write `s` (ASCII bytes) backward-anchored at `*string`: copies
-    /// `s` then a NUL, WITHOUT moving `*string` past the body — i.e.
-    /// `_tcscpy(*string -= n, _lit)` as the genuine does (caller has
-    /// already retracted `*string`).
-    #[inline]
-    unsafe fn tcscpy<T: FloatUnit>(dst: *mut T, s: &[u8]) {
-        let mut i = 0;
-        while i < s.len() {
-            *dst.add(i) = T::from_u32(s[i] as u32);
-            i += 1;
-        }
-        *dst.add(s.len()) = T::from_u32(0);
-    }
-
-    pub unsafe fn format_float_impl<T: FloatUnit>(
-        chr: u32,
-        flags: u32,
-        mut precision: i32,
-        string: *mut *mut T,
-        prefix: *mut *const T,
-        cursor: *mut *mut u8,
-    ) {
-        const DIGITS_L: &[u8; 18] = b"0123456789abcdef0x";
-        const DIGITS_U: &[u8; 18] = b"0123456789ABCDEF0X";
-        const NAN: &[u8; 5] = b"#QNAN";
-        const INF: &[u8; 4] = b"#INF";
-        let mut digits: &[u8; 18] = DIGITS_L;
-        let base: u64 = 10;
-
-        macro_rules! push {
-            ($c:expr) => {{
-                *string = (*string).sub(1);
-                **string = T::from_u32($c as u32);
-            }};
-        }
-
-        // Normalize precision.
-        let mut padding = 0i32;
-        if precision < 0 {
-            precision = 6;
-        } else if precision > 17 {
-            padding = precision - 17;
-            precision = 17;
-        }
-
-        let fpval = va_ffp(cursor, flags);
-        let mut exponent = if fpval == 0.0 { 0 } else { fl::exp10_floor(fpval) };
-        let sign = if fpval < 0.0 { -1.0 } else { 1.0 };
-
-        let spec = if chr <= 0xff { chr as u8 } else { 0 };
-        // 'G'/'E'/'A' use uppercase digits; 'g'/'e'/'a' lowercase.
-        if spec == b'G' || spec == b'E' || spec == b'A' {
-            digits = DIGITS_U;
-        }
-
-        // Pick the form. `emit_exp` = the case_e exponent path; `handled`
-        // = fpval2 already computed (g f-form or case_e).
-        let mut fpval2: f64 = 0.0;
-        let mut emit_exp = false;
-        let mut handled = false;
-        if spec == b'g' || spec == b'G' {
-            if precision > 0 {
-                precision -= 1;
-            }
-            if exponent < -4 || exponent >= precision {
-                emit_exp = true;
-            } else {
-                // g f-form: round + strip trailing zeroes.
-                fpval2 = fl::round(sign * fpval * fl::pow10(precision));
-                while precision != 0 && (fpval2 as u64) % 10 == 0 {
-                    precision -= 1;
-                    fpval2 /= 10.0;
-                }
-                handled = true;
-            }
-        } else if spec == b'e' || spec == b'E' {
-            emit_exp = true;
-        }
-
-        if emit_exp {
-            // case_e — round, exponent compensation, then emit the
-            // 3-digit exponent + sign + 'e'/'E' separator (backward).
-            fpval2 = fl::round(sign * fpval * fl::pow10(precision - exponent));
-            if fpval2 >= fl::pow10(precision + 1) {
-                exponent += 1;
-                fpval2 = fl::round(sign * fpval * fl::pow10(precision - exponent));
-            }
-            let mut val32 = if exponent >= 0 { exponent } else { -exponent };
-            let mut num_digits = 3;
-            while num_digits > 0 {
-                push!(digits[(val32 % 10) as usize]);
-                val32 /= 10;
-                num_digits -= 1;
-            }
-            push!(if exponent >= 0 { b'+' } else { b'-' });
-            push!(digits[0xe]);
-            handled = true;
-        }
-
-        if !handled {
-            // 'f' / 'a' / 'A' / default
-            fpval2 = fl::round(sign * fpval * fl::pow10(precision));
-        }
-
-        // Handle sign prefix.
-        if fpval < 0.0 {
-            *prefix = T::sign(1);
-        } else if flags & FLAG_FORCE_SIGN != 0 {
-            *prefix = T::sign(2);
-        } else if flags & FLAG_FORCE_SIGNSP != 0 {
-            *prefix = T::sign(3);
-        }
-
-        // Special cases.
-        if is_nan(fpval) {
-            *string = (*string).sub(NAN.len());
-            tcscpy::<T>(*string, NAN);
-            fpval2 = 1.0;
-        } else if !is_finite(fpval) {
-            *string = (*string).sub(INF.len());
-            tcscpy::<T>(*string, INF);
-            fpval2 = 1.0;
-        } else {
-            while padding > 0 {
-                push!(b'0');
-                padding -= 1;
-            }
-            let mut num_digits = precision;
-            while num_digits > 0 {
-                push!(digits[((fpval2 as u64) % 10) as usize]);
-                fpval2 /= base as f64;
-                num_digits -= 1;
-            }
-        }
-
-        if precision > 0 || flags & FLAG_SPECIAL != 0 {
-            push!(b'.');
-        }
-
-        // Digits before the decimal point.
-        loop {
-            push!(digits[((fpval2 as u64) % base) as usize]);
-            fpval2 /= base as f64;
-            if (fpval2 as u64) == 0 {
-                break;
-            }
-        }
-    }
-}
-
-/// `void format_float(char, unsigned, int, char**, const char**,
-/// va_list*)` — all 3 arches (Rust, no-SSE-safe on i386).
-#[cfg(not(streamout_user32))]
-#[no_mangle]
-pub unsafe extern "C" fn format_float(
-    chr: u8,
-    flags: u32,
-    precision: i32,
-    string: *mut *mut u8,
-    prefix: *mut *const u8,
-    argptr: *mut *mut u8,
-) {
-    ff::format_float_impl::<u8>(chr as u32, flags, precision, string, prefix, argptr);
-}
-
-/// Wide twin `format_floatw`.
-#[cfg(not(streamout_user32))]
-#[no_mangle]
-pub unsafe extern "C" fn format_floatw(
-    chr: u16,
-    flags: u32,
-    precision: i32,
-    string: *mut *mut u16,
-    prefix: *mut *const u16,
-    argptr: *mut *mut u8,
-) {
-    ff::format_float_impl::<u16>(chr as u32, flags, precision, string, prefix, argptr);
 }

@@ -32,6 +32,5 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
     }
 }
 
-// `core` emits `.eh_frame` refs to `rust_eh_personality`; panic = abort never unwinds.
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
+// `rust_eh_personality`, which `core` refers to.
+extern crate eh_personality;

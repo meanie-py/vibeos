@@ -1332,6 +1332,7 @@ pub const WOW64_MC_FNID_SENDMESSAGEFF: u32 = 0x02B2;
 pub const WOW64_MC_FNID_SENDMESSAGEWTOOPTION: u32 = 0x02B3;
 
 pub const WOW64_MC_FNID_BROADCASTSYSTEMMESSAGE: u32 = 0x02B5;
+pub const WOW64_MC_FNID_SENDMESSAGECALLBACK: u32 = 0x02B8;
 
 pub const WOW64_MC_WM_CREATE: u32 = 0x0001;
 pub const WOW64_MC_WM_COPYDATA: u32 = 0x004A;
@@ -1957,6 +1958,60 @@ unsafe extern "C" fn Wow64Manual_NtGetNextThread(a: *mut ULONG) -> NTSTATUS {
     );
     if St >= 0 as NTSTATUS {
         Wow64pPutHandle(*a.offset(5 as isize), Next);
+    }
+    return St;
+}
+
+/* The kernel maps both of these below 2 GB for a WoW64 process, so the base fits its cell. */
+extern "system" {
+    fn NtGetNlsSectionPtr(Type: ULONG, Id: ULONG, Context: PVOID, Pointer: *mut PVOID, Size: *mut SIZE_T) -> NTSTATUS;
+    fn NtInitializeNlsFiles(Base: *mut PVOID, Locale: *mut ULONG, CasingTable: PLARGE_INTEGER) -> NTSTATUS;
+}
+
+/* Store `Base` and, if given, `Size` in 32-bit cells. A cell that cannot be written is an
+ * error, as it is in the kernel, not a fault in this thunk; the view goes away with it. */
+unsafe fn Wow64pReturnNlsView(Base: PVOID, BaseCell: ULONG, Size: Option<(SIZE_T, ULONG)>) -> NTSTATUS {
+    let Process = -1isize as HANDLE;
+    let Put = |Cell: ULONG, Value: ULONG| {
+        NtWriteVirtualMemory(
+            Process,
+            Cell as usize as PVOID,
+            core::ptr::addr_of!(Value) as *mut core::ffi::c_void,
+            core::mem::size_of::<ULONG>() as SIZE_T,
+            core::ptr::null_mut(),
+        )
+    };
+    let mut St = Put(BaseCell, Base as usize as ULONG);
+    if let (true, Some((Value, Cell))) = (St >= 0, Size) {
+        St = Put(Cell, Value as ULONG);
+    }
+    if St < 0 {
+        NtUnmapViewOfSection(Process, Base);
+        return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+    }
+    0
+}
+
+unsafe extern "C" fn Wow64Manual_NtGetNlsSectionPtr(a: *mut ULONG) -> NTSTATUS {
+    let mut Base: PVOID = core::ptr::null_mut();
+    let mut Size: SIZE_T = 0;
+    let St: NTSTATUS = NtGetNlsSectionPtr(*a, *a.add(1), core::ptr::null_mut(), &mut Base, &mut Size);
+    if St >= 0 {
+        return Wow64pReturnNlsView(Base, *a.add(3), Some((Size, *a.add(4))));
+    }
+    return St;
+}
+
+/* The locale and the LARGE_INTEGER have one layout on both sides: pass them through. */
+unsafe extern "C" fn Wow64Manual_NtInitializeNlsFiles(a: *mut ULONG) -> NTSTATUS {
+    let mut Base: PVOID = core::ptr::null_mut();
+    let St: NTSTATUS = NtInitializeNlsFiles(
+        &mut Base,
+        *a.add(1) as usize as *mut ULONG,
+        *a.add(2) as usize as PLARGE_INTEGER,
+    );
+    if St >= 0 {
+        return Wow64pReturnNlsView(Base, *a, None);
     }
     return St;
 }
@@ -4971,10 +5026,30 @@ unsafe extern "C" fn Wow64Manual_NtUserProcessConnect(a: *mut ULONG) -> NTSTATUS
 }
 
 unsafe extern "C" fn Wow64pMsg32To64(M32: *const WOW64_MSG32, M64: *mut WOW64_MSG64) {
-    (*M64).hwnd = (*M32).hwnd as ULONGLONG; (*M64).message = (*M32).message; (*M64)._pad0 = 0 as ULONG;
+    (*M64).hwnd = handle64((*M32).hwnd); (*M64).message = (*M32).message; (*M64)._pad0 = 0 as ULONG;
     (*M64).wParam = (*M32).wParam as ULONGLONG; (*M64).lParam = (*M32).lParam as ULONGLONG;
     (*M64).time = (*M32).time; (*M64).ptx = (*M32).ptx; (*M64).pty = (*M32).pty;
     (*M64)._pad1 = 0 as ULONG;
+}
+
+/// Guest argument `n`, a handle. Handles sign-extend, as in the generated thunks: HWND_TOPMOST
+/// is (HWND)-1 and HWND_MESSAGE (HWND)-3, and win32k compares against the 64-bit values.
+unsafe fn guest_handle(a: *mut ULONG, n: usize) -> PVOID {
+    *a.add(n) as LONG as LONG_PTR as PVOID
+}
+
+/// A handle field of a guest struct, for the 64-bit struct's ULONGLONG field. It sign-extends
+/// like [`guest_handle`]: a menu item's HBMMENU_CALLBACK is -1, and win32k compares all 64 bits.
+/// Zero-extended, a 32-bit program was never asked to measure or draw its own menu bitmaps.
+const fn handle64(guest: ULONG) -> ULONGLONG {
+    guest as LONG as LONG_PTR as ULONGLONG
+}
+
+/// Where win32k writes the 64-bit form of a guest out-buffer. A guest NULL stays NULL: win32k
+/// does the work and only then fails the copy, so PeekMessage(NULL, PM_REMOVE) still removes
+/// the message and BeginPaint(hwnd, NULL) still validates the window (user32:msg 6080, 13131).
+fn host_out<G, H>(guest: *mut G, host: *mut H) -> PVOID {
+    if guest.is_null() { core::ptr::null_mut() } else { host as PVOID }
 }
 
 unsafe extern "C" fn Wow64pMsg64To32(M64: *const WOW64_MSG64, M32: *mut WOW64_MSG32) {
@@ -5000,7 +5075,7 @@ unsafe extern "C" fn Wow64Manual_NtUserDefSetText(a: *mut ULONG) -> NTSTATUS {
     }
     /* A NULL WindowText is legal — it clears the title. */
     return (NtUserDefSetText(
-        ((*a.add(0 as usize) as ULONG_PTR) as PVOID).cast(),
+        guest_handle(a, 0).cast(),
         (Ls64Ptr).cast(),
     ) as ULONG) as NTSTATUS;
 }
@@ -5172,12 +5247,12 @@ unsafe extern "C" fn Wow64Manual_NtUserRegisterClassExWOW(a: *mut ULONG) -> NTST
     W64.cbClsExtra = (*W32).cbClsExtra;
     W64.cbWndExtra = (*W32).cbWndExtra;
     W64.hInstance = (*W32).hInstance as ULONGLONG;
-    W64.hIcon = (*W32).hIcon as ULONGLONG;
-    W64.hCursor = (*W32).hCursor as ULONGLONG;
-    W64.hbrBackground = (*W32).hbrBackground as ULONGLONG;
+    W64.hIcon = handle64((*W32).hIcon);
+    W64.hCursor = handle64((*W32).hCursor);
+    W64.hbrBackground = handle64((*W32).hbrBackground);
     W64.lpszMenuName = (*W32).lpszMenuName as ULONGLONG;
     W64.lpszClassName = (*W32).lpszClassName as ULONGLONG;
-    W64.hIconSm = (*W32).hIconSm as ULONGLONG;
+    W64.hIconSm = handle64((*W32).hIconSm);
 
     if !CN32.is_null() {
         CN64.Length = (*CN32).Length;
@@ -5267,7 +5342,7 @@ unsafe extern "C" fn Wow64Manual_NtUserGetClassName(a: *mut ULONG) -> NTSTATUS {
     N64.__pad = 0 as ULONG;
     N64.Buffer = (*N32).Buffer as ULONG_PTR as ULONGLONG;
     Ret = (NtUserGetClassName(
-        (*a.offset(0 as isize) as ULONG_PTR as PVOID).cast(),
+        guest_handle(a, 0).cast(),
         (*a.offset(1 as isize)) as i32,
         (core::ptr::addr_of_mut!(N64) as PVOID).cast(),
     )) as u32;
@@ -5512,12 +5587,12 @@ unsafe extern "C" fn Wow64Manual_NtUserGetClassInfo(a: *mut ULONG) -> NTSTATUS {
     W64.cbClsExtra = (*W32).cbClsExtra;
     W64.cbWndExtra = (*W32).cbWndExtra;
     W64.hInstance = (*W32).hInstance as ULONGLONG;
-    W64.hIcon = (*W32).hIcon as ULONGLONG;
-    W64.hCursor = (*W32).hCursor as ULONGLONG;
-    W64.hbrBackground = (*W32).hbrBackground as ULONGLONG;
+    W64.hIcon = handle64((*W32).hIcon);
+    W64.hCursor = handle64((*W32).hCursor);
+    W64.hbrBackground = handle64((*W32).hbrBackground);
     W64.lpszMenuName = (*W32).lpszMenuName as ULONGLONG;
     W64.lpszClassName = (*W32).lpszClassName as ULONGLONG;
-    W64.hIconSm = (*W32).hIconSm as ULONGLONG;
+    W64.hIconSm = handle64((*W32).hIconSm);
 
     Ret = (NtUserGetClassInfo(
         (*a.offset(0 as isize) as ULONG_PTR as PVOID).cast(),
@@ -5584,14 +5659,14 @@ unsafe extern "C" fn Wow64Manual_NtUserThunkedMenuItemInfo(a: *mut ULONG) -> NTS
         M64.fState = (*M32).fState;
         M64.wID = (*M32).wID;
         M64.__pad0 = 0 as ULONG;
-        M64.hSubMenu = (*M32).hSubMenu as ULONGLONG;
-        M64.hbmpChecked = (*M32).hbmpChecked as ULONGLONG;
-        M64.hbmpUnchecked = (*M32).hbmpUnchecked as ULONGLONG;
+        M64.hSubMenu = handle64((*M32).hSubMenu);
+        M64.hbmpChecked = handle64((*M32).hbmpChecked);
+        M64.hbmpUnchecked = handle64((*M32).hbmpUnchecked);
         M64.dwItemData = (*M32).dwItemData as ULONGLONG;
         M64.dwTypeData = (*M32).dwTypeData as ULONGLONG;
         M64.cch = (*M32).cch;
         M64.__pad1 = 0 as ULONG;
-        M64.hbmpItem = (*M32).hbmpItem as ULONGLONG;
+        M64.hbmpItem = handle64((*M32).hbmpItem);
         M64p = core::ptr::addr_of_mut!(M64) as PVOID;
     }
     if !Cap32.is_null() {
@@ -5602,7 +5677,7 @@ unsafe extern "C" fn Wow64Manual_NtUserThunkedMenuItemInfo(a: *mut ULONG) -> NTS
         Cap64p = core::ptr::addr_of_mut!(Cap64) as PVOID;
     }
     return NtUserThunkedMenuItemInfo(
-        (*a.offset(0 as isize) as ULONG_PTR as PVOID).cast(),
+        guest_handle(a, 0).cast(),
         *a.offset(1 as isize),
         (*a.offset(2 as isize)) as i32,
         (*a.offset(3 as isize)) as i32,
@@ -5696,16 +5771,15 @@ unsafe extern "C" fn Wow64Manual_NtUserGetMessage(a: *mut ULONG) -> NTSTATUS {
     let mut M64: WOW64_MSG64 = core::mem::zeroed();
     let mut Ret: LONG = 0;
 
-    if M32.is_null() {
-        return 0;
-    }
     Ret = NtUserGetMessage(
-        (core::ptr::addr_of_mut!(M64) as PVOID).cast(),
-        ((*a.add(1 as usize) as ULONGLONG) as *mut HWND__),
+        host_out(M32, core::ptr::addr_of_mut!(M64)).cast(),
+        guest_handle(a, 1).cast(),
         *a.add(2 as usize),
         *a.add(3 as usize),
     );
-    Wow64pMsg64To32(core::ptr::addr_of_mut!(M64), M32);
+    if !M32.is_null() {
+        Wow64pMsg64To32(core::ptr::addr_of_mut!(M64), M32);
+    }
     return Ret;
 }
 
@@ -5715,17 +5789,14 @@ unsafe extern "C" fn Wow64Manual_NtUserPeekMessage(a: *mut ULONG) -> NTSTATUS {
     let mut M64: WOW64_MSG64 = core::mem::zeroed();
     let mut Ret: LONG;
 
-    if M32.is_null() {
-        return 0;
-    }
     Ret = NtUserPeekMessage(
-        (core::ptr::addr_of_mut!(M64) as PVOID).cast(),
-        ((*a.add(1 as usize) as ULONGLONG) as *mut HWND__),
+        host_out(M32, core::ptr::addr_of_mut!(M64)).cast(),
+        guest_handle(a, 1).cast(),
         *a.add(2 as usize),
         *a.add(3 as usize),
         *a.add(4 as usize),
     );
-    if Ret != 0 {
+    if Ret != 0 && !M32.is_null() {
         Wow64pMsg64To32(
             core::ptr::addr_of_mut!(M64),
             M32,
@@ -5746,6 +5817,11 @@ unsafe extern "C" fn Wow64Manual_NtUserDispatchMessage(a: *mut ULONG) -> NTSTATU
         M32,
         core::ptr::addr_of_mut!(M64),
     );
+    if M64.message == 0x0113 {
+        // WM_TIMER's lParam is the timer's procedure, and NtUserSetTimer's argument sign-extends:
+        // the two must be equal for win32k to call it, at any guest address.
+        M64.lParam = (*M32).lParam as LONG as LONG_PTR as ULONGLONG;
+    }
     return (NtUserDispatchMessage(
         (core::ptr::addr_of_mut!(M64) as PVOID).cast(),
     ) as ULONG) as NTSTATUS;
@@ -5777,10 +5853,10 @@ unsafe extern "C" fn Wow64Manual_NtUserBeginPaint(a: *mut ULONG) -> NTSTATUS {
     let mut Hdc: ULONGLONG = 0;
     let mut i: i32;
 
-    if (P32).is_null() {
-        return 0 as NTSTATUS;
+    Hdc = NtUserBeginPaint(guest_handle(a, 0) as ULONGLONG, host_out(P32, core::ptr::addr_of_mut!(P64)));
+    if P32.is_null() {
+        return Hdc as ULONG as NTSTATUS;
     }
-    Hdc = NtUserBeginPaint(*a.add(0 as usize) as ULONGLONG, core::ptr::addr_of_mut!(P64) as PVOID);
     (*P32).hdc = P64.hdc as ULONG;
     (*P32).fErase = P64.fErase;
     i = 0 as i32;
@@ -5805,9 +5881,9 @@ unsafe extern "C" fn Wow64Manual_NtUserEndPaint(a: *mut ULONG) -> NTSTATUS {
     let mut i: i32 = 0;
 
     if P32.is_null() {
-        return 0;
+        return NtUserEndPaint(guest_handle(a, 0).cast(), core::ptr::null()) as NTSTATUS;
     }
-    P64.hdc = (*P32).hdc as ULONGLONG;
+    P64.hdc = handle64((*P32).hdc);
     P64.fErase = (*P32).fErase;
     i = 0;
     while i < 4 {
@@ -5823,7 +5899,7 @@ unsafe extern "C" fn Wow64Manual_NtUserEndPaint(a: *mut ULONG) -> NTSTATUS {
     }
     P64._pad = 0;
     return NtUserEndPaint(
-        ((*a.offset(0 as isize) as ULONGLONG) as *mut HWND__),
+        guest_handle(a, 0).cast(),
         ((core::ptr::addr_of_mut!(P64) as PVOID) as *const tagPAINTSTRUCT),
     ) as NTSTATUS;
 }
@@ -5857,8 +5933,8 @@ unsafe extern "C" fn Wow64Manual_NtUserFindWindowEx(a: *mut ULONG) -> NTSTATUS {
     let mut Cls64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut Win64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let Ret: HANDLE = (NtUserFindWindowEx(
-        (*a.add(0 as usize) as ULONG_PTR as PVOID).cast(),
-        (*a.add(1 as usize) as ULONG_PTR as PVOID).cast(),
+        guest_handle(a, 0).cast(),
+        guest_handle(a, 1).cast(),
         (Wow64pUS32to64(*a.add(2 as usize), core::ptr::addr_of_mut!(Cls64)) as PVOID).cast(),
         (Wow64pUS32to64(*a.add(3 as usize), core::ptr::addr_of_mut!(Win64)) as PVOID).cast(),
         *a.add(4 as usize),
@@ -6252,8 +6328,8 @@ unsafe extern "C" fn Wow64Manual_NtUserTranslateAccelerator(a: *mut ULONG) -> NT
     }
     Wow64pMsg32To64(M32, &raw mut M64);
     return NtUserTranslateAccelerator(
-        (*a.add(0 as usize) as ULONG_PTR as PVOID).cast(),
-        (*a.add(1 as usize) as ULONG_PTR as PVOID).cast(),
+        guest_handle(a, 0).cast(),
+        guest_handle(a, 1).cast(),
         (&raw mut M64 as PVOID).cast(),
     ) as NTSTATUS;
 }
@@ -6282,18 +6358,15 @@ unsafe extern "C" fn Wow64Manual_NtUserRealInternalGetMessage(a: *mut ULONG) -> 
     let mut M64: WOW64_MSG64 = core::mem::zeroed();
     let mut Ret: LONG = 0;
 
-    if M32.is_null() {
-        return 0;
-    }
     Ret = NtUserRealInternalGetMessage(
-        (core::ptr::addr_of_mut!(M64) as PVOID).cast(),
-        (*a.offset(1 as isize) as ULONG_PTR as PVOID).cast(),
+        host_out(M32, core::ptr::addr_of_mut!(M64)).cast(),
+        guest_handle(a, 1).cast(),
         *a.offset(2 as isize),
         *a.offset(3 as isize),
         *a.offset(4 as isize),
         (*a.offset(5 as isize)) as i32,
     );
-    if Ret != 0 {
+    if Ret != 0 && !M32.is_null() {
         Wow64pMsg64To32(
             core::ptr::addr_of_mut!(M64),
             M32,
@@ -6524,45 +6597,59 @@ unsafe extern "C" fn Wow64Manual_NtUserFindExistingCursorIcon(a: *mut ULONG) -> 
     return ((Ret as ULONG_PTR) as ULONG) as NTSTATUS;
 }
 
+fn Wow64pCursorData32to64(C32: &WOW64_CURSORDATA32) -> WOW64_CURSORDATA64 {
+    WOW64_CURSORDATA64 {
+        lpName: C32.lpName as ULONGLONG,
+        lpModName: C32.lpModName as ULONGLONG,
+        rt: C32.rt,
+        dummy: C32.dummy,
+        CURSORF_flags: C32.CURSORF_flags,
+        xHotspot: C32.xHotspot,
+        yHotspot: C32.yHotspot,
+        hbmMask: handle64(C32.hbmMask),
+        hbmColor: handle64(C32.hbmColor),
+        hbmAlpha: handle64(C32.hbmAlpha),
+        rcBounds: C32.rcBounds,
+        hbmUserAlpha: handle64(C32.hbmUserAlpha),
+        bpp: C32.bpp,
+        cx: C32.cx,
+        cy: C32.cy,
+        cpcur: C32.cpcur,
+        cicur: C32.cicur,
+        aspcur: C32.aspcur as ULONGLONG,
+        aicur: C32.aicur as ULONGLONG,
+        ajifRate: C32.ajifRate as ULONGLONG,
+        iicur: C32.iicur as UINT,
+    }
+}
+
 unsafe extern "C" fn Wow64Manual_NtUserSetCursorIconData(a: *mut ULONG) -> NTSTATUS {
     let mut Mod64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     let mut Rsrc64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
-    let mut C32: *mut WOW64_CURSORDATA32 =
+    let C32: *mut WOW64_CURSORDATA32 =
         (*a.add(3 as usize)) as ULONG_PTR as *mut WOW64_CURSORDATA32;
     let mut C64: WOW64_CURSORDATA64 = core::mem::zeroed();
-    let mut i: i32 = 0;
+    let mut Frames64: *mut WOW64_CURSORDATA64 = core::ptr::null_mut();
 
     if !C32.is_null() {
-        C64.lpName = (*C32).lpName as ULONG_PTR as ULONGLONG;
-        C64.lpModName = (*C32).lpModName as ULONG_PTR as ULONGLONG;
-        C64.rt = (*C32).rt;
-        C64.dummy = (*C32).dummy;
-        C64.CURSORF_flags = (*C32).CURSORF_flags;
-        C64.xHotspot = (*C32).xHotspot;
-        C64.yHotspot = (*C32).yHotspot;
-        C64.hbmMask = (*C32).hbmMask as ULONG_PTR as ULONGLONG;
-        C64.hbmColor = (*C32).hbmColor as ULONG_PTR as ULONGLONG;
-        C64.hbmAlpha = (*C32).hbmAlpha as ULONG_PTR as ULONGLONG;
-        i = 0 as i32;
-        while i < 4 as i32 {
-            C64.rcBounds[i as usize] = (*C32).rcBounds[i as usize];
-            i += 1;
-        }
-        C64.hbmUserAlpha = (*C32).hbmUserAlpha as ULONG_PTR as ULONGLONG;
-        C64.bpp = (*C32).bpp;
-        C64.cx = (*C32).cx;
-        C64.cy = (*C32).cy;
-        C64.cpcur = (*C32).cpcur;
-        C64.cicur = (*C32).cicur;
-        C64.aspcur = (*C32).aspcur as ULONG_PTR as ULONGLONG;
-        C64.aicur = (*C32).aicur as ULONG_PTR as ULONGLONG;
-        C64.ajifRate = (*C32).ajifRate as ULONG_PTR as ULONGLONG;
-        C64.iicur = (*C32).iicur as UINT;
-        if (*C32).CURSORF_flags & WOW64_CURSORF_ACON as ULONG != 0 {
-            DbgPrint(
-                b"[WOW64] NtUserSetCursorIconData: ANIMATED cursor \xE2\x80\x94 frame arrays not re-marshalled (owed)\n\0"
-                    .as_ptr() as PCSTR,
-            );
+        C64 = Wow64pCursorData32to64(&*C32);
+        // An animated cursor has an array of these, one for each frame. The step and rate arrays
+        // are 32-bit values on both sides. win32k refuses more than 1000 frames.
+        let Frames32 = (*C32).aspcur as ULONG_PTR as *const WOW64_CURSORDATA32;
+        let Count = C64.cpcur as usize;
+        if C64.CURSORF_flags & WOW64_CURSORF_ACON as ULONG != 0
+            && !Frames32.is_null()
+            && Count <= 1000
+        {
+            Frames64 = Wow64pIoctlAlloc((Count * core::mem::size_of::<WOW64_CURSORDATA64>()) as _)
+                as *mut WOW64_CURSORDATA64;
+            if Frames64.is_null() {
+                return 0;
+            }
+            for n in 0..Count {
+                Frames64.add(n).write(Wow64pCursorData32to64(&*Frames32.add(n)));
+            }
+            C64.aspcur = Frames64 as ULONG_PTR as ULONGLONG;
         }
     }
 
@@ -6578,7 +6665,7 @@ unsafe extern "C" fn Wow64Manual_NtUserSetCursorIconData(a: *mut ULONG) -> NTSTA
         },
         *a.add(0 as usize),
     );
-    return NtUserSetCursorIconData(
+    let Ret = NtUserSetCursorIconData(
         *a.add(0 as usize) as LONG as LONG_PTR as HANDLE,
         Wow64pUS32to64(*a.add(1 as usize), core::ptr::addr_of_mut!(Mod64)) as PVOID,
         Wow64pUS32to64(*a.add(2 as usize), core::ptr::addr_of_mut!(Rsrc64)) as PVOID,
@@ -6588,6 +6675,10 @@ unsafe extern "C" fn Wow64Manual_NtUserSetCursorIconData(a: *mut ULONG) -> NTSTA
             core::ptr::null_mut()
         },
     ) as NTSTATUS;
+    if !Frames64.is_null() {
+        Wow64pIoctlFree(Frames64 as PVOID);
+    }
+    Ret
 }
 
 unsafe extern "C" fn Wow64pUSUp(U32Ptr: ULONG, U64: *mut WOW64_UNICODE_STRING64_M) {
@@ -7268,23 +7359,6 @@ unsafe extern "C" fn Wow64Manual_NtQueryObject(a: *mut ULONG) -> NTSTATUS {
     return (0xC0000003 as ULONG) as NTSTATUS;
 }
 
-unsafe extern "C" fn Wow64pLpcHeader32To64(
-    In32: *const WOW64_PORT_MESSAGE32,
-    Out64: *mut WOW64_PORT_MESSAGE64,
-    DataLength: ULONG,
-) {
-    (*Out64).u1.s1.DataLength = (*In32).u1.s1.DataLength;
-    (*Out64).u1.s1.TotalLength = (core::mem::size_of::<WOW64_PORT_MESSAGE64>() as usize)
-        .wrapping_add(DataLength as usize) as SHORT;
-    (*Out64).u2.s2.Type = (*In32).u2.s2.Type;
-    (*Out64).u2.s2.DataInfoOffset = (*In32).u2.s2.DataInfoOffset;
-    (*Out64).ClientIdProcess = (*In32).ClientIdProcess as ULONGLONG;
-    (*Out64).ClientIdThread = (*In32).ClientIdThread as ULONGLONG;
-    (*Out64).MessageId = (*In32).MessageId;
-    (*Out64).__pad0 = 0 as ULONG;
-    (*Out64).ClientViewSize = (*In32).ClientViewSize as ULONGLONG;
-}
-
 unsafe extern "C" fn Wow64pLpcHeader64To32(In64: *const WOW64_PORT_MESSAGE64, Out32: *mut WOW64_PORT_MESSAGE32, DataLength: ULONG) {
     (*Out32).u1.s1.DataLength = (*In64).u1.s1.DataLength;
     (*Out32).u1.s1.TotalLength = (core::mem::size_of::<WOW64_PORT_MESSAGE32>() as u32).wrapping_add(DataLength) as SHORT;
@@ -7308,16 +7382,6 @@ unsafe extern "C" fn Wow64pCpy(mut d: *mut u8, mut s: *const u8, mut n: u32) {
 extern "C" fn Wow64pLpcBadArg(Who: *const i8, Why: *const i8) -> NTSTATUS {
     // DbgPrint("[WOW64] %s REFUSED: %s\n", Who, Why);
     WOW64_STATUS_INVALID_PARAMETER
-}
-
-unsafe extern "C" fn Wow64pZeroBytes(mut d: *mut u8, mut n: u32) {
-    while n != 0 {
-        let fresh18 = n;
-        n = n.wrapping_sub(1);
-        let _ = fresh18;
-        *d = 0 as u8;
-        d = d.offset(1);
-    }
 }
 
 unsafe extern "C" fn Wow64pCsrGet32(P: *const u8, Off: ULONG) -> ULONG {
@@ -8876,7 +8940,7 @@ extern "C" fn Wow64pRefuse(Who: *const i8, Why: *const i8) -> NTSTATUS {
     WOW64_STATUS_NOT_IMPLEMENTED
 }
 
-unsafe extern "C" fn Wow64Manual_NtNotifyChangeDirectoryFile(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtNotifyChangeDirectoryFile(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtNotifyChangeDirectoryFile\0" as *const u8 as *const i8,
@@ -8884,7 +8948,7 @@ unsafe extern "C" fn Wow64Manual_NtNotifyChangeDirectoryFile(a: *mut ULONG) -> N
     );
 }
 
-unsafe extern "C" fn Wow64Manual_NtNotifyChangeKey(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtNotifyChangeKey(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtNotifyChangeKey\0" as *const u8 as *const i8,
@@ -8892,7 +8956,7 @@ unsafe extern "C" fn Wow64Manual_NtNotifyChangeKey(a: *mut ULONG) -> NTSTATUS {
     );
 }
 
-unsafe extern "C" fn Wow64Manual_NtNotifyChangeMultipleKeys(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtNotifyChangeMultipleKeys(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtNotifyChangeMultipleKeys\0" as *const u8 as *const i8,
@@ -8900,7 +8964,7 @@ unsafe extern "C" fn Wow64Manual_NtNotifyChangeMultipleKeys(a: *mut ULONG) -> NT
     );
 }
 
-unsafe extern "C" fn Wow64Manual_NtSetSystemInformation(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtSetSystemInformation(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtSetSystemInformation\0" as *const u8 as *const i8,
@@ -8916,7 +8980,68 @@ extern "C" fn Wow64pMcLParamIsPayload(mut FNID: ULONG) -> ::core::ffi::c_int {
         || FNID == WOW64_MC_FNID_SCROLLBAR as ULONG
         || FNID == WOW64_MC_FNID_DESKTOP as ULONG
         || FNID == WOW64_MC_FNID_MENU as ULONG
-        || FNID == WOW64_MC_FNID_MESSAGEWND as ULONG) as ::core::ffi::c_int;
+        || FNID == WOW64_MC_FNID_MESSAGEWND as ULONG
+        || Wow64pMcIsHookChain(FNID)) as ::core::ffi::c_int;
+}
+
+/// CallNextHookEx from a WH_CALLWNDPROC or WH_CALLWNDPROCRET hook.
+fn Wow64pMcIsHookChain(FNID: ULONG) -> bool {
+    FNID == WOW64_MC_FNID_CALLWNDPROC || FNID == WOW64_MC_FNID_CALLWNDPROCRET
+}
+
+/// Offsets of the CLIENTINFO and its fields in each TEB. win32k-rust asserts the same
+/// numbers against the structs themselves (wow64.rs).
+const TEB64_CLIENTINFO: usize = 0x800;
+const TEB32_CLIENTINFO: usize = 0x6CC;
+const CI32_HOOK_DATA: usize = 64;
+const CI_CURTHPRHOOK: ULONG = 0x10;
+
+/// The guest's user32 leaves these two in its own CLIENTINFO for the next
+/// WH_CALLWNDPROC(RET) hook; win32k reads them from the 64-bit one.
+unsafe fn Wow64pPublishHookChainState() {
+    let Teb: *mut u8 = NtCurrentTeb() as *mut u8;
+    let Delta = *(Teb.add(WOW64_TEB_WOWTEBOFFSET as usize) as *const LONG);
+    if Delta == 0 {
+        return;
+    }
+    let Ci32 = Teb.offset(Delta as isize).add(TEB32_CLIENTINFO);
+    let Ci64 = Teb.add(TEB64_CLIENTINFO) as *mut CLIENTINFO;
+    let Flags = *(Ci32 as *const ULONG) & CI_CURTHPRHOOK;
+    (*Ci64).CI_flags = ((*Ci64).CI_flags & !(CI_CURTHPRHOOK as ULONG_PTR)) | Flags as ULONG_PTR;
+    (*Ci64).dwHookData = *(Ci32.add(CI32_HOOK_DATA) as *const LONG) as LONG_PTR as ULONG_PTR;
+}
+
+/// NtUserCallNextHookEx(Code, wParam, lParam, Ansi). What lParam points at depends on the
+/// type of the hook being left, which the caller does not pass: it is the thread's current
+/// hook, a desktop heap object the 64-bit CLIENTINFO names by its kernel address.
+unsafe extern "C" fn Wow64Manual_NtUserCallNextHookEx(a: *mut ULONG) -> NTSTATUS {
+    extern "system" {
+        fn NtUserCallNextHookEx(Code: LONG, wParam: PVOID, lParam: PVOID, Ansi: LONG) -> NTSTATUS;
+    }
+    let Ci = NtCurrentTeb().cast::<u8>().wrapping_add(TEB64_CLIENTINFO).cast::<CLIENTINFO>();
+    let Current = (*Ci).phkCurrent as usize;
+    if Current == 0 {
+        return 0;
+    }
+    let Hook = Current.wrapping_sub((*Ci).ulClientDelta as usize) as *const HOOK;
+    let HookId = (*Hook).HookId;
+    let Code = *a as LONG;
+    let wParam = *a.add(1) as LONG as LONG_PTR as PVOID;
+    let Ansi = *a.add(3) as LONG;
+    match crate::wow64::next_hook::call_next(HookId, Code, *a.add(2), |lParam| {
+        NtUserCallNextHookEx(Code, wParam, lParam as PVOID, Ansi)
+    }) {
+        Ok(Ret) => Ret,
+        Err(Why) => {
+            DbgPrint(
+                b"[WOW64] NtUserCallNextHookEx: hook %d code %d: %s; the chain stops here\n\0" as *const u8 as PCSTR,
+                HookId,
+                Code,
+                Why.as_ptr(),
+            );
+            0
+        }
+    }
 }
 
 extern "C" fn Wow64pMcGoesThroughMsgMemory(FNID: ULONG) -> ::core::ffi::c_int {
@@ -8983,8 +9108,11 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
     let FNID: ULONG = *a.add(5);
     let mut Cbm: Option<&WOW64_CB_MARSHAL> = None;
     let mut Payload64: [u8; WOW64_MC_PAYLOAD64_MAX] = [0; WOW64_MC_PAYLOAD64_MAX];
+    let mut Cwp64 = crate::wow64::next_hook::HostBytes([0u8; crate::wow64::next_hook::CWP64_MAX]);
     let mut Dsm64: WOW64_MC_DSM64 = core::mem::zeroed();
     let mut Bcast64: WOW64_MC_BROADCAST64 = core::mem::zeroed();
+    // CALL_BACK_INFO { SENDASYNCPROC CallBack; ULONG_PTR Context; }, which win32k only reads.
+    let mut CallBack64: [ULONG_PTR; 2] = [0; 2];
     let mut Result64: ULONG_PTR = 0;
     let mut lParamArg: PVOID = *a.add(3) as LONG as LONG_PTR as PVOID;
     let mut ResultArg: PVOID = *a.add(4) as LONG as LONG_PTR as PVOID;
@@ -9043,6 +9171,13 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
             (h.add(16) as *mut u64).write_unaligned(g.add(2).read_unaligned() as u64); // lpData
             lParamArg = h as PVOID;
         }
+        else if Wow64pMcIsHookChain(FNID)
+        {
+            if crate::wow64::next_hook::widen_cwp(Msg, *a.add(2), lp32, &mut Cwp64)
+            {
+                lParamArg = Cwp64.0.as_mut_ptr() as PVOID;
+            }
+        }
         else if Wow64pMcPayloadNeedsPointee(Msg) != 0
             && Wow64pMcGoesThroughMsgMemory(FNID) != 0
         {
@@ -9079,6 +9214,12 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
             };
             ResultArg = core::ptr::addr_of_mut!(Bcast64) as PVOID;
         }
+        else if FNID == WOW64_MC_FNID_SENDMESSAGECALLBACK
+        {
+            let g = (ri32 as ULONG_PTR as *const [ULONG; 2]).read_unaligned();
+            CallBack64 = [g[0] as ULONG_PTR, g[1] as LONG as LONG_PTR as ULONG_PTR];
+            ResultArg = core::ptr::addr_of_mut!(CallBack64) as PVOID;
+        }
         else if FNID == WOW64_MC_FNID_SENDMESSAGEFF ||
                  FNID == WOW64_MC_FNID_SENDMESSAGEWTOOPTION
         {
@@ -9088,6 +9229,11 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
             Dsm64.Result = (*d32).Result as ULONGLONG;
             ResultArg = core::ptr::addr_of_mut!(Dsm64) as PVOID;
         }
+    }
+
+    if Wow64pMcIsHookChain(FNID)
+    {
+        Wow64pPublishHookChainState();
     }
 
     St = NtUserMessageCall(
@@ -9147,6 +9293,10 @@ unsafe extern "C" fn Wow64Manual_NtUserMessageCall(a: *mut ULONG) -> NTSTATUS {
             else if FNID == WOW64_MC_FNID_BROADCASTSYSTEMMESSAGE
             {
                 b"BROADCASTPARM 32->24\0" as *const u8 as *const core::ffi::c_char
+            }
+            else if FNID == WOW64_MC_FNID_SENDMESSAGECALLBACK
+            {
+                b"CALL_BACK_INFO 8->16\0" as *const u8 as *const core::ffi::c_char
             }
             else
             {
@@ -9433,7 +9583,7 @@ unsafe extern "C" fn Wow64Manual_NtUserThunkedMenuInfo(a: *mut ULONG) -> NTSTATU
             != core::mem::size_of::<MI32>() as usize
     {
         return NtUserThunkedMenuInfo(
-            (*a.offset(0 as isize) as ULONG_PTR as PVOID).cast(),
+            guest_handle(a, 0).cast(),
             ((*a.offset(1 as isize) as ULONG_PTR as PVOID) as *const tagMENUINFO),
         ) as NTSTATUS;
     }
@@ -9442,12 +9592,12 @@ unsafe extern "C" fn Wow64Manual_NtUserThunkedMenuInfo(a: *mut ULONG) -> NTSTATU
     M64.fMask = (*M32).fMask;
     M64.dwStyle = (*M32).dwStyle;
     M64.cyMax = (*M32).cyMax;
-    M64.hbrBack = (*M32).hbrBack as ULONGLONG;
+    M64.hbrBack = handle64((*M32).hbrBack);
     M64.dwContextHelpID = (*M32).dwContextHelpID;
     M64.__pad = 0 as ULONG;
     M64.dwMenuData = (*M32).dwMenuData as ULONGLONG;
     return NtUserThunkedMenuInfo(
-        (*a.offset(0 as isize) as ULONG_PTR as PVOID).cast(),
+        guest_handle(a, 0).cast(),
         ((core::ptr::addr_of_mut!(M64) as PVOID) as *const tagMENUINFO),
     ) as NTSTATUS;
 }
@@ -10488,6 +10638,12 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     if Wow64pStrEq(Name, b"NtGetNextThread\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtGetNextThread(Arguments);
     }
+    if Wow64pStrEq(Name, b"NtGetNlsSectionPtr\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtGetNlsSectionPtr(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtInitializeNlsFiles\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtInitializeNlsFiles(Arguments);
+    }
     if Wow64pStrEq(Name, b"NtDuplicateToken\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtDuplicateToken(Arguments);
     }
@@ -10777,6 +10933,9 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtUserProcessConnect\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserProcessConnect(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtUserCallNextHookEx\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtUserCallNextHookEx(Arguments);
     }
     if Wow64pStrEq(Name, b"NtUserMessageCall\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtUserMessageCall(Arguments);

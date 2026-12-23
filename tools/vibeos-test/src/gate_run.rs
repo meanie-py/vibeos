@@ -24,12 +24,23 @@ pub fn arches(raw: &str) -> Result<Vec<String>> {
         }
     }
     if out.is_empty() {
-        out = vibeos_build::gate_arches()
-            .iter()
-            .map(|s| s.to_string())
-            .collect()
+        // The gate BUILDS every arch (vibeos_build::ARCHES): build-i386 feeds amd64's
+        // SysWOW64, the FEX media and the 32-bit payload lanes. It BOOTS only the gate arches
+        // (`boot_arches`): i386 is a build arch, not a boot arch (x64-primary-plan.md, cut
+        // step 4).
+        out = vibeos_build::ARCHES.iter().map(|s| s.to_string()).collect()
     }
     Ok(out)
+}
+/// The requested arches the gate boots lanes for: those in `tools/gate-arches.txt`. The rest
+/// are built (and linted) only.
+pub fn boot_arches(requested: &[String]) -> Vec<String> {
+    let boot = vibeos_build::gate_arches();
+    requested
+        .iter()
+        .filter(|a| boot.contains(&a.as_str()))
+        .cloned()
+        .collect()
 }
 pub const RETRYABLE: &[&str] = &[
     "KNOWN_FLAKE",
@@ -152,6 +163,15 @@ pub fn retryable(cls: &str, summary: &Value) -> bool {
             && summary["hang_kind"] == "slow"
             && summary["wedge_confirmed"] != true)
 }
+/// Whether attempt `next` of a lane that failed as `cls` waits until the gate's other lanes are
+/// done. A rerun used to always wait, so a lane failing early still added its whole length to
+/// the end of the gate (conformance:i386, about 250 s, batch 513). It now starts at once, except
+/// where a busy machine is itself the cause: a starved lane never got its slot, and a failure
+/// under load (the net suite, a guest still printing at its deadline) keeps its last attempt for
+/// a quiet machine.
+pub fn retry_waits(cls: &str, next: usize, retries: usize) -> bool {
+    cls == "HOST_STARVED" || (matches!(cls, "NET_FLAKE" | "HANG_TIMEOUT") && next > retries)
+}
 #[derive(Clone)]
 struct Task {
     kind: String,
@@ -160,6 +180,8 @@ struct Task {
 }
 struct Gate<'a> {
     host: &'a mut dyn Host,
+    /// The requested arches that boot lanes (`boot_arches`).
+    boot: BTreeSet<String>,
     args: Value,
     root: String,
     pending: BTreeMap<u64, Task>,
@@ -260,12 +282,68 @@ impl Gate<'_> {
         );
         Ok(())
     }
+    /// Run `lane` again if its last attempt left it red and a retry may fix that. While the
+    /// gate is `busy`, not when the retry is one that waits (`retry_waits`).
+    fn retry(&mut self, lane: &str, retries: usize, busy: bool) -> Result<()> {
+        let r = &self.results[lane];
+        let next = r["attempts"].as_u64().unwrap_or(1) as usize + 1;
+        let class = r["last_classification"].as_str().unwrap_or(s(r, "classification", ""));
+        if r["ok"] == true
+            || r["retryable"] != true
+            || next > retries + 1
+            || (busy && retry_waits(class, next, retries))
+        {
+            return Ok(());
+        }
+        let extra = self.ladder.get(lane).cloned().unwrap_or(json!([]));
+        self.submit("retry", lane, next, extra)
+    }
+    /// Record a retry's result. A lane red to the end reports its FIRST failure, and one that
+    /// recovers or turns into a failure no retry may touch keeps the first beside the new.
+    fn retried(&mut self, t: &Task, mut r: Value) -> Result<()> {
+        let previous = self
+            .results
+            .get_mut(&t.lane)
+            .ok_or("retry without first attempt")?;
+        if previous.get("first_attempt").is_none() {
+            previous["first_attempt"] = crate::first_attempt::record(previous);
+        }
+        if r["ok"] != true && r["retryable"] == true {
+            previous["attempts"] = json!(t.attempt);
+            previous["last_classification"] = r["classification"].clone();
+            return Ok(());
+        }
+        r["attempts"] = json!(t.attempt);
+        r["arch"] = json!(t.lane);
+        if r["ok"] == true {
+            r["recovered"] = json!(true);
+        }
+        r["first_classification"] = previous["classification"].clone();
+        r["first_attempt"] = previous["first_attempt"].clone();
+        self.results.insert(t.lane.clone(), r);
+        Ok(())
+    }
     fn launch(&mut self, arch: &str) -> Result<()> {
         self.ready.insert(arch.into());
         if self.do_lint && !self.diff_started && self.dependencies.is_subset(&self.ready) {
             self.submit("difftest", "", 1, Value::Null)?;
             self.diff_started = true;
         }
+        if !self.boot.contains(arch) {
+            self.stage(
+                &format!("smoke:{arch}"),
+                "skip",
+                "build-only arch: built for WoW64/FEX/payloads, not booted (x64-primary-plan.md D1, cut step 4)".into(),
+                0,
+                0.,
+                vec![],
+            )?;
+        } else {
+            self.boot_lanes(arch)?;
+        }
+        self.after_build(arch)
+    }
+    fn boot_lanes(&mut self, arch: &str) -> Result<()> {
         let (extra, staged, why) = if let Some(v) = self.ladder.get(arch) {
             (v.clone(), None, String::new())
         } else {
@@ -299,6 +377,9 @@ impl Gate<'_> {
         if self.stor {
             self.submit("lane", &format!("stor:{arch}"), 1, json!([]))?;
         }
+        Ok(())
+    }
+    fn after_build(&mut self, arch: &str) -> Result<()> {
         if self.fex && !self.fex_started && FEX_NEEDS.iter().all(|a| self.ready.contains(*a)) {
             self.fex_started = true;
             self.fex_media_pending = true;
@@ -476,6 +557,7 @@ fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
 pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let requested = arches(s(&args, "arches", ""))?;
+    let boot = boot_arches(&requested);
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64());
@@ -484,6 +566,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let retries = args["retries"].as_i64().unwrap_or(2).max(0) as usize;
     let mut g = Gate {
         host,
+        boot: boot.iter().cloned().collect(),
         args: args.clone(),
         root: s(a, "run_dir", "").into(),
         pending: BTreeMap::new(),
@@ -573,7 +656,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
     }
     if g.conf {
-        let provision = g.host.call("gate_kmtest", json!({"arches":requested}))?;
+        let provision = g.host.call("gate_kmtest", json!({"arches":boot}))?;
         if provision[0] != true {
             g.classification("CONFORMANCE_UNAVAILABLE")?;
             g.stage(
@@ -743,7 +826,12 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     let mut r = r;
                     r["arch"] = json!(t.lane);
                     r["attempts"] = json!(t.attempt);
-                    g.results.insert(t.lane, r);
+                    g.results.insert(t.lane.clone(), r);
+                    g.retry(&t.lane, retries, true)?;
+                }
+                "retry" => {
+                    g.retried(&t, r)?;
+                    g.retry(&t.lane, retries, true)?;
                 }
                 _ => g.collect_check(&t, &r)?,
             }
@@ -787,63 +875,29 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )?;
         }
     }
-    // Retrying lanes remain parallel; each lane has only one attempt alive at a time.
-    let lanes = g.results.keys().cloned().collect::<Vec<_>>();
-    for lane in &lanes {
-        let r = &g.results[lane];
-        if retries > 0 && r["ok"] != true && r["retryable"] == true {
-            let extra = g.ladder.get(lane).cloned().unwrap_or(json!([]));
-            g.submit("retry", lane, 2, extra)?;
-        }
+    // The reruns that waited for a quiet machine. They stay parallel; each lane has only one
+    // attempt alive at a time.
+    for lane in g.results.keys().cloned().collect::<Vec<_>>() {
+        g.retry(&lane, retries, false)?;
     }
     while !g.pending.is_empty() {
-        for (t, mut r) in g.poll()? {
-            let previous = g
-                .results
-                .get_mut(&t.lane)
-                .ok_or("retry without first attempt")?;
-            previous["attempts"] = json!(t.attempt);
-            if r["ok"] == true {
-                r["attempts"] = json!(t.attempt);
-                r["arch"] = json!(t.lane);
-                r["recovered"] = json!(true);
-                r["first_classification"] = previous["classification"].clone();
-                r["first_attempt"] = previous
-                    .get("first_attempt")
-                    .cloned()
-                    .unwrap_or_else(|| crate::first_attempt::record(previous));
-                g.results.insert(t.lane.clone(), r);
-            } else if r["retryable"] != true {
-                r["attempts"] = json!(t.attempt);
-                r["arch"] = json!(t.lane);
-                r["first_classification"] = previous["classification"].clone();
-                r["first_attempt"] = previous
-                    .get("first_attempt")
-                    .cloned()
-                    .unwrap_or_else(|| crate::first_attempt::record(previous));
-                g.results.insert(t.lane.clone(), r);
-            } else if t.attempt <= retries {
-                // A third attempt still reports the FIRST one: keep it before the next retry.
-                if previous.get("first_attempt").is_none() {
-                    previous["first_attempt"] = crate::first_attempt::record(previous);
-                }
-                let extra = g.ladder.get(&t.lane).cloned().unwrap_or(json!([]));
-                g.submit("retry", &t.lane, t.attempt + 1, extra)?;
-            }
+        for (t, r) in g.poll()? {
+            g.retried(&t, r)?;
+            g.retry(&t.lane, retries, false)?;
         }
     }
-    let mut presentation = requested.clone();
-    if requested.iter().any(|a| a == "amd64") {
+    let mut presentation = boot.clone();
+    if boot.iter().any(|a| a == "amd64") {
         if g.net {
             presentation.push("net".into())
         }
         presentation.push("amd64-bios".into())
     }
     if g.conf {
-        presentation.extend(requested.iter().map(|a| format!("conf:{a}")))
+        presentation.extend(boot.iter().map(|a| format!("conf:{a}")))
     }
     if g.stor {
-        presentation.extend(requested.iter().map(|a| format!("stor:{a}")))
+        presentation.extend(boot.iter().map(|a| format!("stor:{a}")))
     }
     if g.fex {
         presentation.push(FEX_LANE.into())
@@ -911,14 +965,14 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     recovered_stage(&mut g, &presentation, started)?;
-    let mut needed = requested.clone();
-    if requested.iter().any(|s| s == "amd64") {
+    let mut needed = boot.clone();
+    if boot.iter().any(|s| s == "amd64") {
         if g.net {
             needed.push("net".into())
         }
         needed.push("amd64-bios".into())
     }
-    for a in &requested {
+    for a in &boot {
         if g.conf {
             needed.push(format!("conf:{a}"))
         }
@@ -948,7 +1002,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // The stamp writer independently verifies the complete architecture set.
     if all_ok && do_lint && do_build && g.net && g.conf && g.stor && g.fex {
         g.host
-            .call("gate_stamp", json!({"arches":requested,"gated":gated}))?;
+            .call("gate_stamp", json!({"arches":boot,"built":requested,"gated":gated}))?;
     }
     if g.built.is_empty() && do_build {
         g.classification("BUILD_FAIL")?;
@@ -961,9 +1015,10 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .iter()
         .filter(|a| g.built.contains(*a))
         .collect::<Vec<_>>();
+    let booted: Vec<_> = boot.iter().filter(|a| g.built.contains(*a)).collect();
     g.host.call(
         "finalize",
-        json!({"extra":{"arches":built,"matrix":matrix}}),
+        json!({"extra":{"arches":built,"booted":booted,"matrix":matrix}}),
     )
 }
 /// The batch report's list of every lane that passed only on a retry, with what its first
@@ -1080,6 +1135,17 @@ mod payload_schedule_tests {
         // The gate looks at the lanes in order, so the one waited for has to come first.
         for (i, p) in PAYLOAD_LANES.iter().enumerate() {
             assert!(p.after.is_none_or(|a| PAYLOAD_LANES[..i].iter().any(|q| q.lane == a)));
+        }
+    }
+    #[test]
+    fn a_rerun_waits_for_a_quiet_machine_only_where_load_is_the_cause() {
+        for class in ["KNOWN_FLAKE", "FLAKY", "LAUNCH_FAIL", "CONFORMANCE_RED", "VM_CLEANUP_FAIL"] {
+            assert!(!retry_waits(class, 2, 2) && !retry_waits(class, 3, 2), "{class}");
+        }
+        assert!(retry_waits("HOST_STARVED", 2, 2));
+        for class in ["NET_FLAKE", "HANG_TIMEOUT"] {
+            assert!(!retry_waits(class, 2, 2), "{class}: the first rerun starts at once");
+            assert!(retry_waits(class, 3, 2) && retry_waits(class, 2, 1), "{class}: the last one waits");
         }
     }
     #[test]

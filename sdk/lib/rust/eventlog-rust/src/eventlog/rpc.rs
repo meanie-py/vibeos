@@ -64,7 +64,7 @@ pub unsafe extern "system" fn RpcThreadRoutine(lpParameter: LPVOID) -> DWORD {
             DPRINT!(b"RpcServerListen() failed (Status %lx)\n\0".as_ptr() as *const i8, Status);
         }
 
-        ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
+        seh_lock::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
             while !IsListEmpty(core::ptr::addr_of_mut!(LogHandleListHead)) {
                 let mut LogHandle: IELF_HANDLE = CONTAINING_RECORD!(LogHandleListHead.Flink, LOGHANDLE, LogHandleListEntry) as IELF_HANDLE;
                 ElfDeleteEventLogHandle(core::ptr::addr_of_mut!(LogHandle));
@@ -206,7 +206,7 @@ unsafe extern "C" fn ElfCreateEventLogHandle(
     /* Done: */
     if NT_SUCCESS!(Status) {
         /* Append log handle */
-        ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
+        seh_lock::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
             InsertTailList(
                 core::ptr::addr_of_mut!(LogHandleListHead),
                 core::ptr::addr_of_mut!((*pLogHandle).LogHandleListEntry),
@@ -296,7 +296,7 @@ unsafe extern "C" fn ElfCreateBackupLogHandle(
 
     if NT_SUCCESS!(Status) {
         /* Append log handle */
-        ntdll_sys::seh::with_critsec(&raw mut LogHandleListCs, || {
+        seh_lock::with_critsec(&raw mut LogHandleListCs, || {
             InsertTailList(
                 &raw mut LogHandleListHead,
                 &raw mut (*pLogHandle).LogHandleListEntry,
@@ -318,7 +318,7 @@ unsafe extern "C" fn ElfGetLogHandleEntryByHandle(EventLogHandle: IELF_HANDLE) -
     let mut CurrentEntry: PLIST_ENTRY = core::ptr::null_mut();
     let mut Handle: PLOGHANDLE = core::ptr::null_mut();
     let mut pLogHandle: PLOGHANDLE = core::ptr::null_mut();
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
         CurrentEntry = (*core::ptr::addr_of_mut!(LogHandleListHead)).Flink;
         while CurrentEntry != core::ptr::addr_of_mut!(LogHandleListHead) {
             Handle = CONTAINING_RECORD!(CurrentEntry, LOGHANDLE, LogHandleListEntry);
@@ -341,7 +341,7 @@ unsafe extern "C" fn ElfDeleteEventLogHandle(LogHandle: PIELF_HANDLE) -> NTSTATU
         return STATUS_INVALID_HANDLE;
     }
 
-    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogHandleListCs), || {
         RemoveEntryList(core::ptr::addr_of_mut!((*pLogHandle).LogHandleListEntry));
     });
 
@@ -430,7 +430,7 @@ pub unsafe extern "system" fn ElfrNumberOfRecords(
     pLogFile = (*pLogHandle).LogFile;
 
     /* Lock the log file shared */
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
 
         OldestRecordNumber = ElfGetOldestRecord(core::ptr::addr_of_mut!((*pLogFile).LogFile));
         CurrentRecordNumber = ElfGetCurrentRecord(core::ptr::addr_of_mut!((*pLogFile).LogFile));
@@ -471,7 +471,7 @@ pub unsafe extern "system" fn ElfrOldestRecord(
     pLogFile = (*pLogHandle).LogFile;
 
     /* Lock the log file shared */
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
 
         *OldestRecordNumber = ElfGetOldestRecord(core::ptr::addr_of_mut!((*pLogFile).LogFile));
 
@@ -1294,7 +1294,7 @@ pub unsafe extern "system" fn ElfrGetLogInformation(
     pLogFile = (*pLogHandle).LogFile;
 
     /* Lock the log file shared */
-    ntdll_sys::seh::with_resource_shared(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
 
         match InfoLevel {
             EVENTLOG_FULL_INFO => {
@@ -1333,7 +1333,7 @@ pub unsafe extern "system" fn ElfrFlushEL(mut LogHandle: IELF_HANDLE) -> NTSTATU
     pLogFile = (*pLogHandle).LogFile;
 
     /* Lock the log file exclusive */
-    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!((*pLogFile).Lock), || {
 
         Status = ElfFlushFile(core::ptr::addr_of_mut!((*pLogFile).LogFile));
 

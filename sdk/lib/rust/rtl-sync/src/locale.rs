@@ -662,7 +662,7 @@ unsafe fn CopyAsciizToUnicodeString(
     1u8
 }
 
-unsafe fn IsNeutralLocale(Lcid: LCID) -> u8 {
+fn IsNeutralLocale(Lcid: LCID) -> u8 {
     if ((Lcid <= MAX_PRIMARY_LANGUAGE) && (Lcid != 0x007F)) ||
         (Lcid == 0x0460) ||
         ((Lcid & 0xFFFF) > MAX_BASIC_LCID)
@@ -928,8 +928,8 @@ pub unsafe extern "system" fn RtlConvertLCIDToString(
 // ---- Rtl*PreferredUILanguages (Vista+; Wine dlls/ntdll/locale.c) --------------------
 // Wine's locale test resolves these from ntdll and calls the Rtl ones without a NULL
 // check, so a missing export was an access violation that ended the whole suite. Like
-// Wine, every list holds one language: the install language for the system list, the
-// default UI language for the user and thread lists. kernel32's Get*PreferredUILanguages
+// Wine, the lists hold one language: the install language for the system list, the default
+// UI language for the user list and, with its neutral parent after it, the thread list. kernel32's Get*PreferredUILanguages
 // answer the same way (kernel32-vista vista.rs).
 #[cfg(feature = "vista")]
 mod preferred_ui {
@@ -943,38 +943,61 @@ mod preferred_ui {
     // winnt.h: LOCALE_NAME_MAX_LENGTH
     const LOCALE_NAME_MAX_LENGTH: usize = 85;
 
-    // Wine's get_dummy_preferred_ui_language: "0409\0\0" or "en-US\0\0", sizes in WCHARs.
-    unsafe fn one_language(flags: ULONG, lang: u16, count: *mut ULONG, buffer: *mut u16, size: *mut ULONG) -> NTSTATUS {
-        let mut name = [0u16; LOCALE_NAME_MAX_LENGTH + 2];
-        let mut len: usize;
+    /// One entry of a language list, "0409" or "en-US", without its NUL; the length in WCHARs.
+    unsafe fn language_entry(flags: ULONG, lang: u16, out: &mut [u16]) -> Result<usize, NTSTATUS> {
         if flags & MUI_LANGUAGE_ID != 0 {
             const HEX: &[u8; 16] = b"0123456789ABCDEF";
             for i in 0..4 {
-                name[i] = HEX[((lang >> (12 - 4 * i)) & 0xF) as usize] as u16;
+                out[i] = HEX[((lang >> (12 - 4 * i)) & 0xF) as usize] as u16;
             }
-            len = 4;
-        } else {
-            let mut str: _UNICODE_STRING = core::mem::zeroed();
-            str.Buffer = name.as_mut_ptr();
-            str.MaximumLength = core::mem::size_of_val(&name) as u16;
-            let status = RtlLcidToLocaleName(lang as LCID, &mut str, 0, 0);
-            if status != STATUS_SUCCESS {
-                return status;
-            }
-            len = (str.Length / 2) as usize;
+            return Ok(4);
         }
-        len += 2;
-        name[len - 2] = 0;
-        name[len - 1] = 0;
+        let mut str: _UNICODE_STRING = core::mem::zeroed();
+        str.Buffer = out.as_mut_ptr();
+        str.MaximumLength = core::mem::size_of_val(out) as u16;
+        // A parent such as "en" is a neutral name.
+        let status = RtlLcidToLocaleName(lang as LCID, &mut str, super::RTL_LOCALE_ALLOW_NEUTRAL_NAMES, 0);
+        if status != STATUS_SUCCESS {
+            return Err(status);
+        }
+        Ok((str.Length / 2) as usize)
+    }
+
+    /// A double-NUL list, sizes in WCHARs: "0409\0\0" or "en-US\0\0" as in Wine's
+    /// get_dummy_preferred_ui_language, and for the thread list its neutral parent after it
+    /// ("0409\0" "0009\0\0"), as Windows 11 and our GetThreadPreferredUILanguages answer.
+    unsafe fn language_list(
+        flags: ULONG,
+        lang: u16,
+        with_parent: bool,
+        count: *mut ULONG,
+        buffer: *mut u16,
+        size: *mut ULONG,
+    ) -> NTSTATUS {
+        let mut list = [0u16; 2 * (LOCALE_NAME_MAX_LENGTH + 1) + 1];
+        let parent = lang & 0x3FF;
+        let languages = [lang, parent];
+        let wanted = if with_parent && parent != lang { 2 } else { 1 };
+        let mut len = 0usize;
+        for &l in &languages[..wanted] {
+            match language_entry(flags, l, &mut list[len..len + LOCALE_NAME_MAX_LENGTH]) {
+                Ok(n) => len += n,
+                Err(status) => return status,
+            }
+            list[len] = 0;
+            len += 1;
+        }
+        list[len] = 0;
+        len += 1;
         if !buffer.is_null() {
             if len as ULONG > *size {
                 *size = len as ULONG;
                 return STATUS_BUFFER_TOO_SMALL;
             }
-            core::ptr::copy_nonoverlapping(name.as_ptr(), buffer, len);
+            core::ptr::copy_nonoverlapping(list.as_ptr(), buffer, len);
         }
         *size = len as ULONG;
-        *count = 1;
+        *count = wanted as ULONG;
         STATUS_SUCCESS
     }
 
@@ -997,7 +1020,7 @@ mod preferred_ui {
         }
         let mut lang: u16 = 0;
         NtQueryInstallUILanguage(&mut lang);
-        one_language(flags, lang, count, buffer, size)
+        language_list(flags, lang, false, count, buffer, size)
     }
 
     #[no_mangle]
@@ -1018,7 +1041,7 @@ mod preferred_ui {
         }
         let mut lang: u16 = 0;
         NtQueryDefaultUILanguage(&mut lang);
-        one_language(flags, lang, count, buffer, size)
+        language_list(flags, lang, false, count, buffer, size)
     }
 
     #[no_mangle]
@@ -1033,6 +1056,6 @@ mod preferred_ui {
         }
         let mut lang: u16 = 0;
         NtQueryDefaultUILanguage(&mut lang);
-        one_language(flags, lang, count, buffer, size)
+        language_list(flags, lang, true, count, buffer, size)
     }
 }

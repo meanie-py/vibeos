@@ -301,3 +301,5 @@ NtFlushProcessWriteBuffers 0
 NtCompareObjects 2
 NtGetNextProcess 5
 NtGetNextThread 6
+NtInitializeNlsFiles 3
+NtGetNlsSectionPtr 5

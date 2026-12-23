@@ -64,6 +64,7 @@ list(APPEND SOURCE
     NtGetCurrentProcessorNumberEx.c
     NtImpersonateAnonymousToken.c
     NtLoadUnloadKey.c
+    NtGetNlsSectionPtr.c
     NtMapViewOfSection.c
     NtMutant.c
     NtNotifyChangeMultipleKeys.c
@@ -146,6 +147,7 @@ list(APPEND SOURCE
     RtlUnicodeStringToAnsiString.c
     RtlUnicodeStringToCountedOemString.c
     RtlUnicodeToOemN.c
+    RtlUpcaseUnicodeChar.c
     RtlUpcaseUnicodeStringToCountedOemString.c
     RtlValidateUnicodeString.c
     RtlxUnicodeStringToAnsiSize.c

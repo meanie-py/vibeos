@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 167 auto, 136 manual. Identical for amd64 and arm64 (the generator
+//! Count: 167 auto, 138 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -29,19 +29,14 @@ pub struct WOW64_THUNK_ENTRY {
 // SAFETY: an immutable table of 'static C strings and function pointers.
 unsafe impl Sync for WOW64_THUNK_ENTRY {}
 
-// One widening per .spec token.
+// One widening per .spec token the table uses.
+
 #[inline(always)]
 unsafe fn long(a: *mut u32, s: usize) -> usize { *a.add(s) as i32 as isize as usize }
-#[inline(always)]
-unsafe fn s_long(a: *mut u32, s: usize) -> isize { *a.add(s) as i32 as isize }
-#[inline(always)]
-unsafe fn word(a: *mut u32, s: usize) -> usize { *a.add(s) as u16 as usize }
 #[inline(always)]
 unsafe fn ptr(a: *mut u32, s: usize) -> *mut c_void { *a.add(s) as i32 as isize as *mut c_void }
 #[inline(always)]
 unsafe fn int64(a: *mut u32, s: usize) -> u64 { *a.add(s) as u64 | (*a.add(s + 1) as u64) << 32 }
-#[inline(always)]
-unsafe fn double(a: *mut u32, s: usize) -> f64 { f64::from_bits(int64(a, s)) }
 
 unsafe extern "system" {
     fn NtAcceptConnectPort(_: *mut c_void, _: usize, _: *mut c_void, _: usize, _: usize, _: *mut c_void) -> i32;
@@ -1484,7 +1479,11 @@ unsafe extern "C" fn wow64_thunk_NtCompareObjects(a: *mut u32) -> i32 {
 
 // NtGetNextThread: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 303] = [
+// NtInitializeNlsFiles: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
+
+// NtGetNlsSectionPtr: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
+
+pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 305] = [
     WOW64_THUNK_ENTRY { Name: c"NtAcceptConnectPort".as_ptr(), Thunk: Some(wow64_thunk_NtAcceptConnectPort), Slots: 6 }, // [0]
     WOW64_THUNK_ENTRY { Name: c"NtAccessCheck".as_ptr(), Thunk: None, Slots: 8 }, // [1] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtAccessCheckAndAuditAlarm".as_ptr(), Thunk: None, Slots: 11 }, // [2] MANUAL: listed in --manual-list (struct layout)
@@ -1788,6 +1787,8 @@ pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 303] = [
     WOW64_THUNK_ENTRY { Name: c"NtCompareObjects".as_ptr(), Thunk: Some(wow64_thunk_NtCompareObjects), Slots: 2 }, // [300]
     WOW64_THUNK_ENTRY { Name: c"NtGetNextProcess".as_ptr(), Thunk: None, Slots: 5 }, // [301] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGetNextThread".as_ptr(), Thunk: None, Slots: 6 }, // [302] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtInitializeNlsFiles".as_ptr(), Thunk: None, Slots: 3 }, // [303] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtGetNlsSectionPtr".as_ptr(), Thunk: None, Slots: 5 }, // [304] MANUAL: listed in --manual-list (struct layout)
 ];
 
-pub const Wow64ThunkCount: u32 = 303;
+pub const Wow64ThunkCount: u32 = 305;

@@ -386,6 +386,7 @@ const ASSOCSTR_EXECUTABLE: DWORD = 2;
 const KEY_READ: DWORD = 0x2_0019;
 const SW_SHOW: INT = 5;
 const HWND_BOTTOM: HWND = 1isize as HWND;
+const HWND_TOPMOST: HWND = -1isize as HWND;
 
 // ---------------------------------------------------------------------------
 // small helpers (guid compare, interlocked exchange, arch-split window longs)
@@ -2366,6 +2367,13 @@ unsafe fn HandleFullScreenApp(this: *mut CTaskSwitchWnd, hwndRude: HWND) {
         let exstyle = get_window_long(hwndRude, GWL_EXSTYLE) as DWORD;
         if exstyle & WS_EX_TOPMOST == 0 && SHELL_IsRudeWindowActive(hwndRude) == 0 {
             SwitchToThisWindow(hwndRude, 1);
+        }
+    } else if (*&raw const g_TaskbarSettings).sr.AlwaysOnTop() != 0 {
+        // DIVERGES from the C, which leaves the taskbar where the branch above put it: the first
+        // full-screen window then cost the taskbar its topmost state for the rest of the session.
+        let hwndTray = tray_get_hwnd((*this).m_Tray);
+        if get_window_long(hwndTray, GWL_EXSTYLE) as DWORD & WS_EX_TOPMOST == 0 {
+            SetWindowPos(hwndTray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 }

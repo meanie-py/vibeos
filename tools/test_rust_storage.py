@@ -110,6 +110,8 @@ def test_body_storage_lock_markers_and_snapshot_independence(tmp_path):
     subprocess.run(
         ["rustc", "--edition=2021", "--test", str(source), "-o", str(binary)],
         check=True,
+        # As cargo sets it: a test reads the tree's two toolchain pins.
+        env={**os.environ, "CARGO_MANIFEST_DIR": str(source.parents[1])},
         capture_output=True,
         timeout=60,
     )

@@ -1068,29 +1068,11 @@ pub unsafe extern "C" fn wcscat(dst: *mut u16, src: *const u16) -> *mut u16 {
     dst
 }
 
-/// ⚠️ An EMPTY HAYSTACK yields NULL — **even for an empty needle** — and that is
-/// NOT what the narrow `strstr` does.
-///
-/// msvcrt's two implementations genuinely disagree on this edge:
-///
-/// ```c
-/// char* strstr(h, n)  { needle_len = strlen(n);
-///                       if (!needle_len) return (char*)h;   /* "" -> "" */
-///                       ... }
-/// wchar_t* wcsstr(s, sub) { while (*s) { ... }              /* never entered */
-///                           return NULL; }                  /* L"" -> NULL  */
-/// ```
-///
-/// So `strstr("", "")` is `""` but `wcsstr(L"", L"")` is `NULL`. cnt's `find_sub`
-/// follows the textbook rule (empty needle matches at 0), so the empty-haystack
-/// case has to be reproduced here. Caught by msvcrt-difftest.
+/// An empty needle is found at the start, in an empty string too, as Windows answers.
+/// (wcs.c's loop never ran for an empty haystack and returned NULL.)
 #[no_mangle]
 pub unsafe extern "C" fn wcsstr(hay: *const u16, sub: *const u16) -> *mut u16 {
-    let h_s = h::wcstr_slice(hay);
-    if h_s.is_empty() {
-        return core::ptr::null_mut();
-    }
-    match cnt_rust::core_rs::string::find_sub(h_s, h::wcstr_slice(sub)) {
+    match cnt_rust::core_rs::string::find_sub(h::wcstr_slice(hay), h::wcstr_slice(sub)) {
         Some(i) => hay.add(i) as *mut u16,
         None => core::ptr::null_mut(),
     }
@@ -1420,17 +1402,9 @@ unsafe fn strtoi64_contract(
     // than msvcrt. The moment ctype.c became a real reference TU, five shipped parsers
     // and `_memicmp` went DIVERGE.
     //
-    // What they were missing: msvcrt folds each digit with `_tolower_l(*nptr, locale)`
-    // — passing a RAW SIGNED `char`, with no `(unsigned char)` cast, unlike the
-    // `_isspace_l` two lines above it. So any byte >= 0x80 sign-extends NEGATIVE, fails
-    // `_tolower_l`'s `(unsigned)c < 256` test, falls into its `c >= 256` NLS arm, and
-    // **sets errno = EILSEQ**. The parse then stops (the folded byte is not a digit), so
-    // the VALUE is unaffected and only the errno betrays it.
-    //
-    // That is msvcrt's behaviour, quirk and all. The only way to be sure of reproducing
-    // it is to call the same functions at the same points — which is the lane's thesis
-    // restated: cnt-rust supplies the ALGORITHM, msvcrt-crt-rust supplies msvcrt's
-    // SEMANTICS. A side effect is not something you can bolt onto a foreign engine.
+    // One thing string.c does is NOT kept: it passed the byte to `_tolower_l` as a signed
+    // char, so a byte above 127 missed the table, took the NLS path and left errno at
+    // EILSEQ. Windows reads the byte as unsigned and leaves errno alone, and so do we.
     // ONE get_locinfo() for the whole parse — see `towlower_li`. The C resolves it per
     // character (it hands `_isspace_l`/`_tolower_l` a NULL locale), which in the real DLL
     // is three Win32 calls PER DIGIT. `hot_path` measured 513 lookups parsing a 512-digit
@@ -1455,11 +1429,9 @@ unsafe fn strtoi64_contract(
         s = s.add(1);
     }
 
-    // `_tolower_l(*(nptr+1), locale)` — NO cast. `*s as i8 as i32` reproduces the
-    // sign-extension exactly; `*s as i32` would not, and would lose the EILSEQ.
     if (base == 0 || base == 16)
         && *s == b'0'
-        && tolower_li(*s.add(1) as i8 as i32, li) == b'x' as i32
+        && tolower_li(*s.add(1) as i32, li) == b'x' as i32
     {
         base = 16;
         s = s.add(2);
@@ -1473,7 +1445,7 @@ unsafe fn strtoi64_contract(
         // `char cur = _tolower_l(*nptr, locale);` — the int result is truncated back
         // into a SIGNED char, so a high-bit fold stays negative and fails both digit
         // tests below. Reproduce the truncation (`as i8`), not just the call.
-        let cur = tolower_li(*s as i8 as i32, li) as i8 as i32;
+        let cur = tolower_li(*s as i32, li) as i8 as i32;
         let mut v: i32;
 
         if cur >= b'0' as i32 && cur <= b'9' as i32 {
@@ -1565,7 +1537,7 @@ unsafe fn strtoui64_contract(
 
     if (base == 0 || base == 16)
         && *s == b'0'
-        && tolower_li(*s.add(1) as i8 as i32, li) == b'x' as i32
+        && tolower_li(*s.add(1) as i32, li) == b'x' as i32
     {
         base = 16;
         s = s.add(2);
@@ -1577,7 +1549,7 @@ unsafe fn strtoui64_contract(
 
     while *s != 0 {
         let raw = *s;
-        let cur = tolower_li(raw as i8 as i32, li) as i8 as i32;
+        let cur = tolower_li(raw as i32, li) as i8 as i32;
         let v: u64;
 
         if cur >= b'0' as i32 && cur <= b'9' as i32 {
@@ -2230,22 +2202,27 @@ pub unsafe extern "C" fn wcsncpy_s(dst: *mut u16, elem: usize, src: *const u16, 
     0
 }
 
-/// `wcscat_s` — the one that NEVER fires the invalid-parameter handler. Every
-/// check is hand-rolled, so errno is not set either: it just returns the code.
-/// Also note it scans for dst's terminator only WITHIN `elem`, and on overflow
-/// truncates dst to "" and returns ERANGE.
+/// `wcscat_s`: every failure sets errno and calls the invalid-parameter handler, as
+/// Windows does and as `wcsncat_s` below does (wcs.c only returned the code).
 #[no_mangle]
 pub unsafe extern "C" fn wcscat_s(dst: *mut u16, elem: usize, src: *const u16) -> i32 {
-    if dst.is_null() || elem == 0 {
-        return EINVAL; // no handler, and NOT even errno — bare return
+    if !check_pmt(!dst.is_null() && elem != 0) {
+        return EINVAL;
     }
     if src.is_null() {
         *dst = 0;
+        invalid_pmt(EINVAL);
         return EINVAL;
     }
     let mut i = 0usize;
     while i < elem && *dst.add(i) != 0 {
         i += 1;
+    }
+    if i == elem {
+        // No terminator inside `elem`: not a string, which is a different error.
+        *dst = 0;
+        invalid_pmt(EINVAL);
+        return EINVAL;
     }
     let mut s = src;
     while i < elem {
@@ -2258,6 +2235,7 @@ pub unsafe extern "C" fn wcscat_s(dst: *mut u16, elem: usize, src: *const u16) -
         }
     }
     *dst = 0;
+    invalid_pmt(ERANGE);
     ERANGE
 }
 
@@ -2642,11 +2620,10 @@ pub unsafe extern "C" fn _stricmp(s1: *const u8, s2: *const u8) -> i32 {
 
 /// `_memicmp_l`.
 ///
-/// Note how this differs from `_strnicmp`: it folds through `_tolower_l`, which
-/// in the C locale passes non-ASCII (including NEGATIVE chars) straight through,
-/// and it returns that difference RAW — no `(unsigned char)` cast. So on high
-/// bytes the two functions return different numbers. They are not the same
-/// comparison with a different bound.
+/// Folds each byte with `_tolower_l` as an `unsigned char`, which leaves bytes above 127
+/// alone in the C locale, and returns the difference. (string.c passed a signed char, so
+/// such a byte missed the table and went through the NLS path: é compared equal to É, and
+/// errno became EILSEQ.)
 #[inline]
 unsafe fn memicmp_core(
     s1: *const core::ffi::c_void,
@@ -2670,21 +2647,10 @@ unsafe fn memicmp_core(
     // hot comparer (`_wcsicmp_l`) hoists too. Caught by `hot_path` (1024 lookups for a
     // 512-byte compare).
     let li = locinfo_of(locale);
-    let (mut p, mut q) = (s1 as *const i8, s2 as *const i8);
+    let (mut p, mut q) = (s1 as *const u8, s2 as *const u8);
     let mut ret = 0i32;
     while len != 0 {
         len -= 1;
-        // WAVE 10. This was `c_lower(*p as i32)` — an ASCII fold — and classify said
-        // MATCH, because refimpl.c's `_tolower_l` stub was an ASCII fold too. The C is:
-        //
-        //     const char *s1 = v1;                                  // SIGNED char
-        //     ret = _tolower_l(*s1, locale) - _tolower_l(*s2, locale);
-        //
-        // No `(unsigned char)` cast. A byte >= 0x80 therefore arrives at `_tolower_l`
-        // as a NEGATIVE int, misses its `(unsigned)c < 256` table path, and takes the
-        // NLS arm — which sets errno = EILSEQ and returns the LCMapString result. So
-        // `_memicmp` on high-bit bytes differs from an ASCII fold in BOTH its return
-        // value and its errno. Call the real thing; do not re-model it.
         ret = tolower_li(*p as i32, li) - tolower_li(*q as i32, li);
         if ret != 0 {
             break;

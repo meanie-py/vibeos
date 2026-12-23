@@ -349,7 +349,7 @@
 @ stdcall -stub -version=0x600+ NtGetMUIRegistryInfo(long ptr ptr)
 @ stdcall NtGetNextProcess(ptr long long long ptr)
 @ stdcall NtGetNextThread(ptr ptr long long long ptr)
-@ stdcall -stub -version=0x600+ NtGetNlsSectionPtr(long long long ptr ptr)
+@ stdcall NtGetNlsSectionPtr(long long ptr ptr ptr)
 @ stdcall -stub -version=0x600+ NtGetNotificationResourceManager(ptr ptr long ptr ptr long long)
 @ stdcall NtGetPlugPlayEvent(long long ptr long)
 @ stdcall NtGetTickCount() RtlGetTickCount
@@ -357,7 +357,7 @@
 @ stdcall NtImpersonateAnonymousToken(ptr)
 @ stdcall NtImpersonateClientOfPort(ptr ptr)
 @ stdcall NtImpersonateThread(ptr ptr ptr)
-@ stdcall -stub -version=0x600+ NtInitializeNlsFiles(ptr ptr)
+@ stdcall NtInitializeNlsFiles(ptr ptr ptr)
 @ stdcall NtInitializeRegistry(long)
 @ stdcall NtInitiatePowerAction (long long long long)
 @ stdcall NtIsProcessInJob(long long)
@@ -1315,8 +1315,11 @@
 # a load failure). ntdll's OWN (ntdll-rust crtexports.rs; atan2/tan the linked
 # CRT math, tan below), NOT forwarders to msvcrt: resolving a forwarder loads
 # msvcrt, and msvcrt's imports load kernel32, into every CPU-layer process.
+# -private: a program that links both ntdll and a CRT must get the CRT's
 @ cdecl -arch=arm64 _errno()
+@ cdecl -arch=i386,x86_64 -private _errno()
 @ cdecl -arch=arm64 atan2(double double)
+@ cdecl -arch=x86_64 -private atan2(double double)
 @ stdcall RtlWow64EnableFsRedirection(long)
 @ stdcall RtlWow64EnableFsRedirectionEx(long ptr)
 # WoW64 syscall dispatch slot (i386 only): every user Nt* stub calls through
@@ -1578,14 +1581,14 @@
 @ stdcall -stub -version=0x600+ ZwGetMUIRegistryInfo(long ptr ptr)
 @ stdcall ZwGetNextProcess(ptr long long long ptr)
 @ stdcall ZwGetNextThread(ptr ptr long long long ptr)
-@ stdcall -stub -version=0x600+ ZwGetNlsSectionPtr(long long ptr ptr ptr)
+@ stdcall ZwGetNlsSectionPtr(long long ptr ptr ptr)
 @ stdcall -stub -version=0x600+ ZwGetNotificationResourceManager(ptr ptr long ptr ptr long ptr)
 @ stdcall ZwGetPlugPlayEvent(long long ptr long)
 @ stdcall ZwGetWriteWatch(long long ptr long ptr ptr ptr)
 @ stdcall ZwImpersonateAnonymousToken(ptr)
 @ stdcall ZwImpersonateClientOfPort(ptr ptr)
 @ stdcall ZwImpersonateThread(ptr ptr ptr)
-@ stdcall -stub -version=0x600+ ZwInitializeNlsFiles(ptr ptr ptr ptr)
+@ stdcall ZwInitializeNlsFiles(ptr ptr ptr)
 @ stdcall ZwInitializeRegistry(long)
 @ stdcall ZwInitiatePowerAction(long long long long)
 @ stdcall ZwIsProcessInJob(long long)
@@ -1902,7 +1905,7 @@
 @ cdecl _wtoi64(wstr)
 @ cdecl _wtol(wstr)
 @ cdecl abs(long)
-@ cdecl -arch=i386,x86_64 atan(double)
+@ cdecl atan(double)
 @ cdecl atoi(str)
 @ cdecl atol(str)
 @ cdecl bsearch(ptr ptr long long ptr)
@@ -1928,7 +1931,7 @@
 @ cdecl iswxdigit(long)
 @ cdecl isxdigit(long)
 @ cdecl labs(long)
-@ cdecl -arch=i386,x86_64 log(double)
+@ cdecl log(double)
 @ cdecl -arch=x86_64 longjmp(ptr)
 @ cdecl mbstowcs(ptr str long)
 @ cdecl memchr(ptr long long)
@@ -1936,11 +1939,11 @@
 @ cdecl memcpy(ptr ptr long) memmove
 @ cdecl memmove(ptr ptr long)
 @ cdecl memset(ptr long long)
-@ cdecl -arch=i386,x86_64,arm pow(double double)
+@ cdecl pow(double double)
 @ cdecl qsort(ptr long long ptr)
 @ cdecl sin(double)
 @ varargs sprintf(ptr str)
-@ cdecl -arch=i386,x86_64 sqrt(double)
+@ cdecl sqrt(double)
 @ varargs sscanf(str str)
 @ cdecl strcat(str str)
 @ cdecl strchr(str long)
@@ -2286,7 +2289,7 @@
 @ stub -version=0xA00+ RtlGetFullPathName_UEx
 @ stub -version=0xA00+ RtlGetImageFileMachines
 @ stub -version=0xA00+ RtlGetInterruptTimePrecise
-@ stub -version=0xA00+ RtlGetLocaleFileMappingAddress
+@ stdcall RtlGetLocaleFileMappingAddress(ptr ptr ptr)
 @ stub -version=0xA00+ RtlGetMultiTimePrecise
 @ stub -version=0xA00+ RtlGetNextEntryHashTable
 @ stub -arch=win64 -version=0xA00+ RtlGetNextUmsListItem

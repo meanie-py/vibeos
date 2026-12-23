@@ -46,7 +46,7 @@ unsafe fn ISITHOOKED(id: INT) -> u32 {
 
 // IS_ATOM(ptr) (atom.h macro): (((ULONG_PTR)(ptr) > 0x0) && ((ULONG_PTR)(ptr) <= MAXWORD)).
 #[inline(always)]
-unsafe fn IS_ATOM<T>(ptr: *const T) -> bool {
+fn IS_ATOM<T>(ptr: *const T) -> bool {
     let v = ptr as usize;
     v > 0 && v <= 0xffff
 }
@@ -458,7 +458,7 @@ unsafe extern "C" fn IntCleanupMessageImpl() -> NTSTATUS {
     STATUS_SUCCESS
 }
 
-unsafe fn is_pointer_message(message: UINT, wparam: WPARAM) -> core::ffi::c_int {
+fn is_pointer_message(message: UINT, wparam: WPARAM) -> core::ffi::c_int {
     if message >= (8 * core::mem::size_of_val(&message_pointer_flags)) as UINT {
         return 0;
     }
@@ -872,6 +872,44 @@ unsafe fn UnpackParam(lParamPacked: LPARAM, Msg: UINT, wParam: WPARAM, lParam: L
     STATUS_INVALID_PARAMETER
 }
 
+/// WM_NCCALCSIZE's struct holds a pointer to a WINDOWPOS. `params` is win32k's copy of it, with
+/// room for the WINDOWPOS after it: bring that in too and point at it, so that everything
+/// after the capture works on win32k's own memory. The C keeps the caller's pointer and takes
+/// the bytes that followed its struct. One that cannot be read becomes an empty WINDOWPOS.
+unsafe fn capture_nccalcsize_pos(params: *mut NCCALCSIZE_PARAMS) {
+    let pos = params.add(1) as PWINDOWPOS;
+    let from = (*params).lppos;
+    if from.is_null()
+        || !NT_SUCCESS(MmCopyFromCaller(pos as PVOID, from as PVOID, core::mem::size_of::<WINDOWPOS>() as _))
+    {
+        *pos = core::mem::zeroed();
+    }
+    (*params).lppos = pos;
+}
+
+/// The other direction: the rectangles, and the WINDOWPOS to where the caller keeps it. The
+/// caller's own `lppos` stays as it was.
+unsafe fn return_nccalcsize(user: *mut NCCALCSIZE_PARAMS, kernel: *const NCCALCSIZE_PARAMS) -> NTSTATUS {
+    let mut to: PWINDOWPOS = core::ptr::null_mut();
+    let Status = MmCopyToCaller(
+        user as PVOID,
+        kernel as PVOID,
+        core::mem::offset_of!(NCCALCSIZE_PARAMS, lppos) as _,
+    );
+    if NT_SUCCESS(Status)
+        && NT_SUCCESS(MmCopyFromCaller(
+            core::ptr::addr_of_mut!(to) as PVOID,
+            core::ptr::addr_of!((*user).lppos) as PVOID,
+            core::mem::size_of::<PWINDOWPOS>() as _,
+        ))
+        && !to.is_null()
+    {
+        // A bad pointer got an empty WINDOWPOS on the way in; there is nowhere to return it.
+        let _ = MmCopyToCaller(to as PVOID, kernel.add(1) as PVOID, core::mem::size_of::<WINDOWPOS>() as _);
+    }
+    Status
+}
+
 fastcall_fn! {
 unsafe fn CopyMsgToKernelMem(
     KernelModeMsg: *mut MSG,
@@ -949,6 +987,9 @@ unsafe fn CopyMsgToKernelMem(
                 ExFreePoolWithTag(KernelMem, TAG_MSG);
                 return Status;
             }
+            if (*UserModeMsg).message == WM_NCCALCSIZE && (*UserModeMsg).wParam != 0 {
+                capture_nccalcsize_pos(KernelMem as *mut NCCALCSIZE_PARAMS);
+            }
         } else {
             core::ptr::write_bytes(KernelMem as *mut u8, 0, Size as usize);
         }
@@ -975,7 +1016,16 @@ unsafe fn CopyMsgToUserMem(
     }
 
     if Size != 0 {
-        if ((*MsgMemoryEntry).Flags & MMS_FLAG_WRITE) != 0 {
+        if (*UserModeMsg).message == WM_NCCALCSIZE && (*UserModeMsg).wParam != 0 {
+            Status = return_nccalcsize(
+                (*UserModeMsg).lParam as *mut NCCALCSIZE_PARAMS,
+                (*KernelModeMsg).lParam as *const NCCALCSIZE_PARAMS,
+            );
+            if !NT_SUCCESS(Status) {
+                ExFreePool((*KernelModeMsg).lParam as PVOID);
+                return Status;
+            }
+        } else if ((*MsgMemoryEntry).Flags & MMS_FLAG_WRITE) != 0 {
             Status = MmCopyToCaller(
                 (*UserModeMsg).lParam as PVOID,
                 (*KernelModeMsg).lParam as PVOID,
@@ -1047,7 +1097,7 @@ pub unsafe extern "C" fn IdlePong() {
     }
 }
 
-unsafe fn is_message_broadcastable(msg: UINT) -> BOOL {
+fn is_message_broadcastable(msg: UINT) -> BOOL {
     (msg < WM_USER || msg >= 0xc000) as BOOL
 }
 
@@ -4209,13 +4259,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     ClientInfo = core::ptr::null_mut();
                 }
 
+                crate::wow64::Wow64SyncClientInfo(pti);
+
                 if ClientInfo.is_null() || NextObj.is_null() {
                     break 'block;
                 }
 
                 (*NextObj).phkNext = IntGetNextHook(NextObj);
 
-                if (*Hook).HookId == WH_CALLWNDPROC.try_into().unwrap() {
+                // Diverges from the C, which calls Hook's own procedure again here, so the
+                // hook that called CallNextHookEx ran twice and the next one never did.
+                // The next hook may unhook itself, and Hook is current again once it returns
+                // (it may call CallNextHookEx a second time).
+                let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
+                UserRefObjectCo(NextObj as _, &mut Ref);
+                (*pti).sphkCurrent = NextObj;
+
+                if (*NextObj).HookId == WH_CALLWNDPROC.try_into().unwrap() {
                     let mut CWP: CWPSTRUCT = core::mem::zeroed();
                     CWP.hwnd = hWnd;
                     CWP.message = Msg;
@@ -4223,7 +4283,7 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     CWP.lParam = lParam;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -4241,11 +4301,11 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWP as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 } else {
                     let mut CWPR: CWPRETSTRUCT = core::mem::zeroed();
@@ -4261,12 +4321,12 @@ pub unsafe extern "system" fn NtUserMessageCall(
                         core::ptr::addr_of!((*ClientInfo).dwHookData) as *const core::ffi::c_void,
                         core::mem::size_of::<ULONG_PTR>(),
                     ) {
-                        break 'block;
+                        dwHookData = 0;
                     }
                     CWPR.lResult = dwHookData as _;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -4284,13 +4344,22 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWPR as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 }
+
+                (*pti).sphkCurrent = Hook;
+                crate::copy::publish_to_user(
+                    core::ptr::addr_of_mut!((*ClientInfo).phkCurrent) as *mut core::ffi::c_void,
+                    core::ptr::addr_of!(Hook) as *const core::ffi::c_void,
+                    core::mem::size_of_val(&Hook),
+                );
+                crate::wow64::Wow64SyncClientInfo(pti);
+                UserDerefObjectCo(NextObj as _);
             }
         }
         _ => {}
@@ -4949,13 +5018,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     ClientInfo = core::ptr::null_mut();
                 }
 
+                crate::wow64::Wow64SyncClientInfo(pti);
+
                 if ClientInfo.is_null() || NextObj.is_null() {
                     break 'block;
                 }
 
                 (*NextObj).phkNext = IntGetNextHook(NextObj);
 
-                if (*Hook).HookId == WH_CALLWNDPROC as i32 {
+                // Diverges from the C, which calls Hook's own procedure again here, so the
+                // hook that called CallNextHookEx ran twice and the next one never did.
+                // The next hook may unhook itself, and Hook is current again once it returns
+                // (it may call CallNextHookEx a second time).
+                let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
+                UserRefObjectCo(NextObj as _, &mut Ref);
+                (*pti).sphkCurrent = NextObj;
+
+                if (*NextObj).HookId == WH_CALLWNDPROC as i32 {
                     let mut CWP: CWPSTRUCT = core::mem::zeroed();
                     CWP.hwnd = hWnd;
                     CWP.message = Msg;
@@ -4963,7 +5042,7 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     CWP.lParam = lParam;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -4981,11 +5060,11 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWP as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 } else {
                     let mut CWPR: CWPRETSTRUCT = core::mem::zeroed();
@@ -5001,12 +5080,12 @@ pub unsafe extern "system" fn NtUserMessageCall(
                         core::ptr::addr_of!((*ClientInfo).dwHookData) as *const core::ffi::c_void,
                         core::mem::size_of::<ULONG_PTR>(),
                     ) {
-                        break 'block;
+                        dwHookData = 0;
                     }
                     CWPR.lResult = dwHookData as _;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -5024,13 +5103,22 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWPR as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 }
+
+                (*pti).sphkCurrent = Hook;
+                crate::copy::publish_to_user(
+                    core::ptr::addr_of_mut!((*ClientInfo).phkCurrent) as *mut core::ffi::c_void,
+                    core::ptr::addr_of!(Hook) as *const core::ffi::c_void,
+                    core::mem::size_of_val(&Hook),
+                );
+                crate::wow64::Wow64SyncClientInfo(pti);
+                UserDerefObjectCo(NextObj as _);
             }
         }
         _ => {}
@@ -5135,6 +5223,7 @@ pub unsafe extern "system" fn NtUserWaitForInputIdle(
     while !pti.is_null() {
         (*pti).TIF_flags |= TIF_WAITFORINPUTIDLE;
         (*(*pti).pClientInfo).dwTIFlags = (*pti).TIF_flags;
+        crate::wow64::Wow64SyncClientInfo(pti);
         pti = (*pti).ptiSibling;
     }
     KeUnstackDetachProcess(&mut ApcState as *mut _ as _);
@@ -5201,6 +5290,7 @@ pub unsafe extern "system" fn NtUserWaitForInputIdle(
     while !pti.is_null() {
         (*pti).TIF_flags &= !TIF_WAITFORINPUTIDLE;
         (*(*pti).pClientInfo).dwTIFlags = (*pti).TIF_flags;
+        crate::wow64::Wow64SyncClientInfo(pti);
         pti = (*pti).ptiSibling;
     }
     (*ppi_w32pf_flags(W32Process)) &= !W32PF_WAITFORINPUTIDLE;

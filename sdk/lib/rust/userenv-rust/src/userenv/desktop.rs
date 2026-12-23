@@ -66,6 +66,7 @@ unsafe extern "C" fn GetDesktopPath(mut bCommonPath: BOOL, mut lpDesktopPath: LP
         &mut hKey,
     );
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("RegOpenKeyExW() failed\n");
         SetLastError(Error as u32);
         return 0;
     }
@@ -84,6 +85,7 @@ unsafe extern "C" fn GetDesktopPath(mut bCommonPath: BOOL, mut lpDesktopPath: LP
         &mut dwLength,
     );
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("RegQueryValueExW() failed\n");
         RegCloseKey(hKey);
         SetLastError(Error as u32);
         return 0;
@@ -118,6 +120,7 @@ unsafe extern "C" fn GetProgramsPath(mut bCommonPath: BOOL, mut lpProgramsPath: 
         &mut hKey,
     );
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("RegOpenKeyExW() failed\n");
         SetLastError(Error as u32);
         return 0;
     }
@@ -136,6 +139,7 @@ unsafe extern "C" fn GetProgramsPath(mut bCommonPath: BOOL, mut lpProgramsPath: 
         &mut dwLength,
     );
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("RegQueryValueExW() failed\n");
         RegCloseKey(hKey);
         SetLastError(Error as u32);
         return 0;
@@ -404,6 +408,7 @@ pub unsafe extern "system" fn AddDesktopItemW(
     let mut dwLength: DWORD;
 
     if GetDesktopPath(bCommonDesktop, core::ptr::addr_of_mut!(szLinkPath[0])) == 0 {
+        DPRINT1!("GetDesktopPath() failed\n");
         return 0;
     }
 
@@ -437,6 +442,7 @@ pub unsafe extern "system" fn AddDesktopItemW(
     }
 
     if LoadDynamicImports(core::ptr::addr_of_mut!(DynOle32), core::ptr::addr_of_mut!(Ole32)) == 0 {
+        DPRINT1!("USERENV: Unable to load OLE32.DLL\n");
         return 0;
     }
 
@@ -480,6 +486,7 @@ pub unsafe extern "system" fn DeleteDesktopItemW(bCommonItem: BOOL, lpItemName: 
     let mut szLinkPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
 
     if GetDesktopPath(bCommonItem, szLinkPath.as_mut_ptr()) == 0 {
+        DPRINT1!("GetDesktopPath() failed\n");
         return 0;
     }
 
@@ -514,20 +521,34 @@ pub unsafe extern "system" fn CreateGroupA(lpGroupName: LPCSTR, bCommonGroup: BO
 pub unsafe extern "system" fn CreateGroupW(lpGroupName: LPCWSTR, bCommonGroup: BOOL) -> BOOL {
     let mut szGroupPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
 
+    DPRINT1!("CreateGroupW() called\n");
+
     if lpGroupName.is_null() || *lpGroupName == 0 {
         return 1;
     }
 
     if GetProgramsPath(bCommonGroup, szGroupPath.as_mut_ptr()) == 0 {
+        DPRINT1!("GetProgramsPath() failed\n");
+        return 0;
+    }
+
+    DPRINT1!("Programs path: '%S'\n", szGroupPath.as_ptr());
+
+    // The C appends without looking at the length.
+    if wcslen(szGroupPath.as_ptr()) + 1 + wcslen(lpGroupName) >= szGroupPath.len() {
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
         return 0;
     }
 
     wcscat(szGroupPath.as_mut_ptr(), win32macros_rust::wide_bytes!(b"\\\0\0\0") as *const u16);
     wcscat(szGroupPath.as_mut_ptr(), lpGroupName);
+    DPRINT1!("Group path: '%S'\n", szGroupPath.as_ptr());
 
     if CreateDirectoryPath(szGroupPath.as_ptr(), core::ptr::null_mut()) == 0 {
         return 0;
     }
+
+    DPRINT1!("CreateGroupW() done\n");
 
     1
 }
@@ -554,27 +575,30 @@ pub unsafe extern "system" fn DeleteGroupA(mut lpGroupName: LPCSTR, mut bCommonG
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn DeleteGroupW(mut lpGroupName: LPCWSTR, mut bCommonGroup: BOOL) -> BOOL {
+pub unsafe extern "system" fn DeleteGroupW(lpGroupName: LPCWSTR, bCommonGroup: BOOL) -> BOOL {
+    let mut szProgramsPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
     let mut szGroupPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
 
-    if lpGroupName.is_null() || *lpGroupName as ::core::ffi::c_int == 0 as ::core::ffi::c_int {
+    if lpGroupName.is_null() || *lpGroupName == 0 {
         return TRUE;
     }
 
-    if GetProgramsPath(bCommonGroup, &raw mut szGroupPath as LPWSTR) == 0 {
+    if GetProgramsPath(bCommonGroup, szProgramsPath.as_mut_ptr()) == 0 {
+        DPRINT1!("GetProgramsPath() failed\n");
         return FALSE;
     }
 
-    wcscat(
-        &raw mut szGroupPath as *mut WCHAR,
-        BACKSLASH_W.as_ptr() as *const WCHAR,
-    );
-    wcscat(
-        &raw mut szGroupPath as *mut WCHAR,
-        lpGroupName as *const WCHAR,
-    );
+    // The C appends without looking at the length.
+    if wcslen(szProgramsPath.as_ptr()) + 1 + wcslen(lpGroupName) >= szGroupPath.len() {
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
+        return FALSE;
+    }
 
-    if RemoveDirectoryPath(&raw mut szGroupPath as *mut WCHAR as LPCWSTR) == 0 {
+    wcscpy(szGroupPath.as_mut_ptr(), szProgramsPath.as_ptr());
+    wcscat(szGroupPath.as_mut_ptr(), BACKSLASH_W.as_ptr() as *const WCHAR);
+    wcscat(szGroupPath.as_mut_ptr(), lpGroupName);
+
+    if RemoveDirectoryPath(szProgramsPath.as_ptr(), szGroupPath.as_ptr()) == 0 {
         return FALSE;
     }
 
@@ -741,6 +765,7 @@ pub unsafe extern "system" fn AddItemW(
     bResult = 0;
 
     if GetProgramsPath(bCommonGroup, core::ptr::addr_of_mut!(szLinkPath[0])) == 0 {
+        DPRINT1!("GetProgramsPath() failed\n");
         return 0;
     }
 
@@ -779,6 +804,7 @@ pub unsafe extern "system" fn AddItemW(
     }
 
     if LoadDynamicImports(core::ptr::addr_of_mut!(DynOle32), core::ptr::addr_of_mut!(Ole32)) == 0 {
+        DPRINT1!("USERENV: Unable to load OLE32.DLL\n");
         return 0;
     }
 
@@ -864,6 +890,7 @@ pub unsafe extern "system" fn DeleteItemW(
     let mut Ptr: LPWSTR;
 
     if GetProgramsPath(bCommonGroup, &mut szItemPath as LPWSTR) == 0 {
+        DPRINT1!("GetProgramsPath() failed\n");
         return 0;
     }
 
@@ -899,6 +926,7 @@ pub unsafe extern "system" fn DeleteItemW(
 extern "C" {
     fn memcpy(dest: *mut core::ffi::c_void, src: *const core::ffi::c_void, n: usize) -> *mut core::ffi::c_void;
     fn wcscat(dest: *mut WCHAR, src: *const WCHAR) -> *mut WCHAR;
+    fn wcslen(s: *const u16) -> usize;
     pub fn wcschr(s: *const WCHAR, c: WCHAR) -> *mut WCHAR;
     fn wcsrchr(str_: LPCWSTR, ch: u16) -> LPWSTR;
 }

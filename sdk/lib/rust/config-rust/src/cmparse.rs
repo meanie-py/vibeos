@@ -500,10 +500,14 @@ unsafe fn CmpDoCreateChild(
     }
 
     if !NT_SUCCESS(Status) {
-        if (*ParseContext).Class.Length > 0 {
+        // The C frees both whichever step failed. When the allocation itself failed there is no
+        // cell, and freeing HCELL_NIL faults.
+        if ClassCell != HCELL_NIL {
             HvFreeCell(Hive, ClassCell);
         }
-        HvFreeCell(Hive, *KeyCell);
+        if *KeyCell != HCELL_NIL {
+            HvFreeCell(Hive, *KeyCell);
+        }
     }
 
     Status
@@ -542,7 +546,6 @@ pub unsafe extern "system" fn CmpDoCreate(
     let mut KeyCell: HCELL_INDEX = 0;
     let ParentType: u32;
     let KeyBody: PCM_KEY_BODY;
-    let SecurityDescriptor: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
     let mut TimeStamp: LARGE_INTEGER = core::mem::zeroed();
     let mut KeyNode: PCM_KEY_NODE;
 
@@ -584,10 +587,14 @@ pub unsafe extern "system" fn CmpDoCreate(
 
         HvMarkCellDirty(Hive, Cell, 0u8);
 
+        /* A new key inherits its parent's inheritable ACEs, as on Windows; the C passed NULL
+         * here, which gives it its creator's default DACL. ParentKcb is locked exclusively,
+         * so its descriptor stays put. */
+        let ParentSecurity = crate::cmse::CmpGetKeySecurity(ParentKcb);
         Status = CmpDoCreateChild(
             Hive,
             Cell,
-            SecurityDescriptor,
+            ParentSecurity,
             AccessState,
             Name,
             AccessMode,
@@ -1101,7 +1108,7 @@ pub unsafe extern "system" fn CmpCreateLinkNode(
          * which is where the `sk` lives. Testing KeyNode->Security looked right, compiled,
          * booted, and changed nothing -- two hive-cell walks that are almost the same is
          * exactly the shape that hides a bug. One walk, one owner. */
-        if crate::cmse::CmpCacheSecurityFromHive((*KeyBody).KeyControlBlock).is_null() {
+        if crate::cmse::CmpGetKeySecurity((*KeyBody).KeyControlBlock).is_null() {
             let mut NewDescriptor: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
             let SecStatus = SeAssignSecurity(
                 core::ptr::null_mut(),

@@ -271,6 +271,13 @@ all included), then auto-triage on failure.
   the desktop-reach North Star stays free of slirp/hostfwd flake; that isolation
   is why it's an extra boot. `--no-net` skips it for fast local boot-only
   iteration (an escape hatch, not the gate default).
+- **`--payload P --payload-only` boots once.** A plain `--payload` run boots to the desktop,
+  checks that boot, and boots again to run the payload. With `--payload-only` the payload's
+  boot is the only one, and it gets every check the first would have had: the desktop
+  marker and `shell ready` (by the time the boot ended, not later), bugchecks, panics,
+  kernel assertions and the device checks over the whole run, the stuck-thread counts, and
+  the `LAUNCH_FAIL` / `HANG_TIMEOUT` classes a retry depends on (`payload_boot.rs`). There is
+  no desktop screenshot. The gate's payload lanes run this way.
 - **Early-hang watchdog:** a boot that emits serial then goes fully silent past a
   safe threshold (`ArchConfig.hang_silence_seconds` — 120s x86 / 240s arm64) is
   declared WEDGED and fails *fast* instead of burning the full `boot_timeout`
@@ -506,9 +513,12 @@ ordinary `check --strict --arch X` still runs both partitions.
 **The parallel pre-land verdict** — the North Star "gate ×3 (all arches green)"
 done concurrently instead of by a serial human loop. It submits every arch's build
 concurrently (`--no-build` to skip), sharing compiler/linker execution slots, then launches each arch's
-smoke as soon as its own build finishes. For any arch
-that fails retryably launches up to `--retries` (default 2) concurrent fresh
-attempts and passes the arch on the first green. Retry-eligible: a *documented*
+smoke as soon as its own build finishes. A lane that fails retryably gets up to
+`--retries` (default 2) fresh attempts, one at a time, and passes on the first green.
+A rerun starts as soon as the attempt before it failed, beside the lanes still running,
+unless load itself is the cause: `HOST_STARVED` always waits for the other lanes to end,
+and `NET_FLAKE` and a slow `HANG_TIMEOUT` keep their last attempt for then
+(`gate_run::retry_waits`). Retry-eligible: a *documented*
 flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), or a
 `HANG_TIMEOUT` that smoke characterized as **slow/contended** (serial still
 flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
@@ -1040,7 +1050,8 @@ caches (`~/vibeos-rust-staging/port/<stem>/target-*`, one per module and arch, s
 every lane; 50 G of them idle on 2026-10-12). Nothing younger than
 `--idle-hours` (default 24, or 3 while the disk has under 150 GiB free) is touched. It needs no quiet fleet or pinned owner
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
-still stops it. `vibeos-cli build` also trims its OWN tree after every green
+still stops it. `vibeos-cli build` also trims its OWN tree (at most every
+6 h, or every time under 200 G free) after a green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
 a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
 (`.cache/vibeos-{lint,codegen}/test-target`, `.cache/vibeos-build/target/debug`) whole

@@ -1024,6 +1024,27 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
 ### Owed work (moved from closed docs)
+- [ ] **Recursive deletes must not go through links** *(filed 2026-12-23)*. A condition for landing
+  the first file system or network client that can report a reparse point (a disk driver, or a
+  mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
+  has links (making a junction on the guest's FAT disk fails with error 1, run
+  20261223-065433-SJJPRC). From reading the code, five deletes recurse into any directory entry
+  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`), the
+  shell (`shlfileop.rs` `SHELL_DeleteDirectoryW`), the recycle bin (`recyclebin_v5.rs`
+  `IntDeleteRecursive`), advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun
+  (`filesystem.rs` `delete_folder`). userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
+  `DeleteGroupW`) has the check, untested; its path check compares text only, so a link between the
+  root and the target still passes. Share one check ("a link: remove only the link") if the callers
+  can. Windows 11 decides the behaviour (`vibeos-cli winref run`), for `rd /s`, the shell's delete
+  and the recycle bin: a junction inside the tree, a junction as the target itself, a directory
+  symlink, a file symlink, and a link that points nowhere; marker files in the linked folder must
+  survive. The `delprofile` modrun suite has the two junction cases ready.
+  **Owner:** whoever lands that file system. **Plan:** this entry.
+- [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
+  scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
+  need none (new Rust code, generated code, C++ methods under another name); how many do is unknown.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** sort them by reason once
+  `scan_dropped_prints` counts lost messages.
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
   boot-CD install has two parts missing (2026-12-22): `txtsetup.sif` has no
   `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
@@ -1358,6 +1379,11 @@ Open items moved out of docs archived that day. None has an owner.
   Gecko. *Source:* `archive/iedlls-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** one modrun suite for shdocvw. **Done when:** both
   have a suite that passes against the C.
+- [ ] **msxml3's xmlview tests need Gecko too.** `XMLView_create` creates a `CLSID_HTMLDocument`, and
+  mshtml refuses it (0x80040111, "Could not load wine-gecko"), so both subtests skip and `xmlview`
+  has an `empty` row. *Source:* run 20261222-163427-H31tNQ.
+  **Owner:** none. **Plan:** this entry. **Next:** decide on an HTML engine for mshtml. **Done when:**
+  `xmlview` runs tests.
 - [ ] **mlang is not registered on the image**, so most of inetcomm's mimeintl test is ungraded. *Source:*
   `archive/winedlls6-grading.md`.
   **Owner:** none. **Plan:** this entry. **Next:** register mlang in the hive. **Done when:**
@@ -1426,6 +1452,75 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
+  **Do not take the commit to debug from a program's version text**; take it from the build's
+  `summary.json`. Only the text is wrong. Two causes:
+  - Frozen in the translated source: `cmd.exe` (`ver`, `cmd-rust/src/types_*.rs`) says
+    `0.4.17-dev-8097-g1dde7e8`, of 9 October, in every image; the About text of shell32
+    (`shell32_main.rs`) says `20260628-b2549d2`. `types_*.rs` of other crates hold such constants
+    too (drwtsn32, usetup, welcome, sysdm), but no built program showed them.
+  - Built in, then not rebuilt: the resource of `sysdm.cpl` takes it from `buildno.h`, which each
+    configure writes and the cell does not watch, so it keeps the commit of its last build.
+    Watching the header would rebuild it for every commit, as it did `msvcrt`.
+  - **Owner:** lint-rs. **Plan:** this entry. **Next:** read the revision at run time from one place
+    instead of building it into each program; not urgent. **Done:** all three name the commit of the
+    image they run in, and a new commit rebuilds none of them.
+- **A 32-bit program's journal and debug hooks don't pass a call to the next hook (OPEN, 2026-12-22).**
+  `CallNextHookEx` from a 32-bit WH_JOURNALRECORD, WH_JOURNALPLAYBACK or WH_DEBUG hook with a struct
+  in lParam returns 0 and prints `[WOW64] NtUserCallNextHookEx`; the next hook isn't called
+  (`next_hook.rs`, wow64-rust). Native i386 calls it: `co_UserCallNextHookEx` (hook.rs, win32k-rust)
+  copies the EVENTMSG in, and back out after a journal hook, and `co_IntCallDebugHook` copies the
+  DEBUGHOOKINFO and what its lParam points at. Every other hook type is passed on (hooks32).
+  - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
+    directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
+    has a journal and a debug check that pass on native i386 and under WoW64.
+- **An exception caught outside a window procedure can leave the thread in that window's DPI
+  context (OPEN, filed 2026-12-23).** user32 enters the window's context for each call and puts the
+  thread's own back when `InWindowContext` (`user32-rust/src/misc/dpi.rs`) is dropped. If the window
+  procedure raises an exception that a handler further out catches, that frame is abandoned and the
+  drop never runs. Found by the integrator reading the code; no test reproduces it. Only a window
+  whose context differs from its thread's is affected. **Owner:** the fex lane. **Plan:** this entry.
+  **Next:** a test that catches an exception from such a window's procedure and then compares
+  `GetThreadDpiAwarenessContext`; then `ntdll_sys::seh::try_finally` around the call, only when the
+  context was really switched, so that ordinary messages cost nothing extra. **Done when:** that test
+  passes as a 64-bit and a 32-bit program.
+- **UTC default: the interactive time zone page not exercised (OPEN, filed 2026-12-22 by
+  upstream-sync).** The default zone is UTC since `1022c49b704`. Unattended amd64 installs were
+  read back from their disks on UEFI (`20261222-122447-tBPCMP`) and BIOS (the integrator's
+  `20261222-160639-8ZNPgy`): `TimeZoneKeyName` "UTC", `Bias` 0. Nobody has clicked through the time
+  zone page of the setup wizard, whose fallback zone changed in the same commit (syssetup
+  `wizard.rs`). **Owner:** upstream-sync. **Plan:** this entry. **Next:** an install without
+  `unattend.inf` as far as that page. **Done when:** the page opens on UTC.
+- **No test for a 32-bit exe's default stack sizes (OPEN, filed 2026-12-22 by upstream-sync).**
+  kernel32's BaseCreateStack and ntdll's thread pool now read them at the image's own width under
+  WoW64, as does MmCreatePeb for the load config's affinity mask. All three landed in batch 510
+  built and booted, not exercised. **Owner:** upstream-sync. **Plan:** this entry. **Next:** a
+  32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
+  checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
+  WoW64 on amd64.
+- **Character types and case differ from Windows 11 (FIXED on nls-chartypes, 2026-12-23, by
+  upstream-sync; found by CRT).** Compared on the host with CRT's dump of real Windows 11
+  (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
+  generate from it).
+  - `l_intl.nls`, the case table the kernel compares names with, folded Cyrillic to the wrong
+    letters (the mappings of U+10428 and up, cut to 16 bits): "и" and "А" were one file name, "а"
+    and "А" were two. It is now Wine 11.19's: no mapping Windows has is missing or different, and
+    202 characters newer than Windows' table fold as well. The change is one commit, so that it
+    can be reverted alone.
+  - **Upgrading a system installed before that change:** a registry key whose name has one of the
+    affected letters may no longer be found, although it is still listed. A hive's subkey lists
+    are sorted and hashed by this table and are not rebuilt; the way to repair such a key is to
+    create it again. Affected: 543 uppercase and 530 lowercase mappings, among them Cyrillic Ш-Я
+    and а-э, and some Latin, Greek, Georgian, Cherokee, Coptic and Glagolitic letters. ASCII is
+    not. Below U+0100 it is only the micro sign (U+00B5), which no longer uppercases to U+039C.
+    No hive we ship has a name with such a letter. FAT directories are not sorted, so files are
+    found as before, except that names which differ only in such letters may now be one name, or two.
+  - `towupper` in ntdll and the kernel uses that table; it knew code page 1252 only.
+  - GetStringTypeW: 70 characters now have Windows' type. **Deliberate, keep:** 85 Cherokee
+    letters are uppercase (Unicode 8 gave them lowercase ones), and 1,841 characters Windows leaves
+    undefined have a type.
+  **Tests:** ntdll_apitest RtlUpcaseUnicodeChar, kernel32_apitest GetStringTypeW, both in the
+  `nls` payload.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
@@ -1542,25 +1637,27 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   passed there only because win32k let a hidden window take the foreground; they fail since that was
   fixed, so the test's count went from 661 to 664. Reading the code, a process of the logged-on user
   goes to WinSta0. Not known: whether Windows sends a SYSTEM process to the service station here
-  too; if it does, only the sweep is wrong. **Owner:** none. **Plan:** this entry. **Next:** settle
-  that, then fix `IntResolveDesktop` or run the sweep as a user. **Done when:** the child is on the
+  too; if it does, only the sweep is wrong. The live CD can now log Administrator on (boot option
+  `/USERLOGON`), which is off by default. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the
+  user decides whether it becomes the default; if so, run the sweep as that user, else settle the
+  Windows question and fix `IntResolveDesktop` if it is wrong. **Done when:** the child is on the
   desktop it asked for and those three checks pass.
 
-- **RPC server routines that fault while holding a lock leave it held (FIX WRITTEN 2026-12-22,
+- **RPC server routines that fault while holding a lock leave it held (FIXED, landed 2026-12-22;
   filed 2026-12-21 by rpi-bringup).** rpcrt4 catches a server routine's exception and answers with
   a fault packet, so the process lives on, but the routine's frames are abandoned without running
   Drop: a lock it held is never released, and the next caller hangs. The C has the same flaw.
   Every direct lock call in services, samsrv, eventlog, schedsvc, rpcss, umpnpmgr, dnsrslvr,
-  lsasrv and dhcpcsvc's RPC routines now goes through `ntdll_sys::seh::{locked, with_critsec,
+  lsasrv and dhcpcsvc's RPC routines now goes through `seh_lock::{locked, with_critsec,
   with_resource_*}`, which release through a termination handler. `scan_rpc_unguarded_lock` keeps
   new ones out. The `lockfault` payload provokes real faults in services and samsrv: on the old
   servers 0 of 4 later services callers got in; on the fixed ones 4 of 4 do, in services and
-  samsrv (i386, `20261222-093622-8BEehu`). It also covers samsrv's `SamrOpenDomain`, which
+  samsrv (i386 `20261222-093622-8BEehu`, amd64 `20261222-154630-xsZgux`, arm64 `20261222-145725-N5WzVP`). It also covers samsrv's `SamrOpenDomain`, which
   returned early with the lock held on an access-denied open, no fault needed.
   **Not converted:** svchost, combase, ole32 and msi (exempt by name in the rule, with reasons);
   their locks were judged by reading, not by a test. `SamrQueryDisplayInformation3` now holds the lock
   exclusively: it fills a global list, and the C let two callers do that at once. **Owner:** msvcrt-homebrew. **Next:** the four exempt
-  crates, only if one turns out to hold a lock across a server routine. **Done when:** the branch lands.
+  crates, only if one turns out to hold a lock across a server routine. **Done when:** they are converted or shown not to need it.
 
 - **amd64 net suite: outbound TCP echo-back sometimes never arrives (OPEN flake, filed 2026-12-21
   by fex).** `tests/qemu/test_net.py::test_outbound_tcp_client` sees the connect and send marker but
@@ -2180,12 +2277,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   arm64 vs amd64 on one tree (`~/vibeos-rust-staging/crt-arm64-grade/`):
   - **Default-NaN sign, ~30 assertions:** an invalid operation (`acos(inf)`, `sqrt(-inf)`,
     `_y0(-1)`, ...) gives arm64's default NaN `0x7FF8...` where the tests expect x86's
-    indefinite `0xFFF8...`. Not changed on either side: it needs a Windows-on-arm64 reference
-    for what the real CRT returns. `_j1(DBL_MAX)` is the same shape (the test has x86 and x64
+    indefinite `0xFFF8...`. Kept: the Arm architecture defines that sign. By reasoning, not
+    measured: we have no Windows-on-arm64 reference. `_j1(DBL_MAX)` is the same shape (the test has x86 and x64
     rows only).
   - **CommandLine:** `C:\cmdline.dat` not found on arm64 (8 failures); test data staging.
   - **ucrtbase setjmp.c:97:** an exception escapes the longjmp-through-`__finally` test.
   - **acosf(0):** 1 ulp low (`0x3fc90fda` for `0x3fc90fdb`).
+  - **By value (2026-12-22):** payload `crtvalue` runs 114,981 math, conversion, string, printf
+    and scanf calls in msvcrt, ucrtbase and ntdll against answers recorded on Windows 11 (x64, and
+    32-bit for i386). arm64 and amd64 have no unexplained difference; the ones we keep are in its
+    `known()`.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
@@ -2424,6 +2525,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   serial capture, third boot.
   **Owner:** none. **Plan:** this entry. **Next:** name the DLL and function at `0x7FFB70376E0` from the saved serial. **Done when:** the fault is explained and fixed and repeated Pi 4 boots show no FAULTLOOP.
 
+- **A bad pointer given to a std copy still bugchecks a driver (OPEN, 2026-12-22).** panic-common
+  hands a failed check on a plain `*p` to the handler that covers it, but `ptr::copy`, `write_bytes`
+  and `from_raw_parts` use one message for NULL, misaligned and overlapping pointers, so those are
+  left as a bugcheck. `scan_checked_copy_in_try` keeps them out of the text of a `try_except` body;
+  it cannot see one in a function the body calls. A text search of the 87 driver crates with the
+  checks on found 1,264 such calls, 42 of them in functions that also name `UserBuffer` or
+  `Type3InputBuffer`. **Owner:** none. **Plan:** this entry. **Next:** read those 42, and use the
+  kernel's `RtlCopyMemory` where the pointer is the caller's. **Done when:** all 42 are read.
+
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
   256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
@@ -2438,6 +2548,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** fix both, and add a 3 TiB `null-co` disk to `tools/payloads/ideprobe`, which grades sizes to
   the sector. **Done when:** ideprobe reads that disk's last sector.
 
+- **amd64: `httpd`'s `tcp_hammer` loses 30-53% of its requests (OPEN, found 2026-12-23, smp-bringup).**
+  16 host threads send 20 requests each to the guest's threaded winsock server; 95 to 171 of the 320
+  fail, nearly all with a connection reset, in 8 of 8 boots of master `daa7e8e9429` (batch 513) on
+  the windows-host backend, TCG, one vCPU (`20261223-072627-jEiUXB-smoke-amd64` has two of them).
+  It passed 320 of 320 when the listen backlog landed (`cb7e8054c7f`, July). No gate runs this
+  payload, so when it broke is unknown, and so is whether the guest or the host's port forwarding
+  sends the resets. Before that fix 170 to 194 of 320 failed the same way, so check first that the
+  backlog still works. Not tried on i386 or arm64. **Owner:** none. **Plan:** this entry.
+  **Next:** capture the guest's packets during one hammer to see who sends the resets, then bisect
+  from July if it is the guest. **Done when:** 320 of 320 pass and a gate or scheduled run covers it.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
@@ -2455,6 +2575,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   0x1E (c0000006) in `memcpy`. The rerun of the same media was clean
   (`20261210-005035-wQYdBg`). Same signature, so the CD read path, not the payload.
   **Owner:** none. **Plan:** this entry. **Next:** log the failing CD request in uniata on the next hit. **Done when:** the failed read is explained and fixed.
+- **amd64 goes quiet for up to 4 s at a time late in boot (OPEN, found 2026-12-23, smp-bringup).**
+  With QEMU's ATAPI trace on, the CD drive gets no commands for 0.3 to 4 s at a stretch after the
+  desktop is up, in 10 of 11 boots of master `41a5e48aa70` (`20261223-010350-q9JftO-smoke-amd64`,
+  one vCPU, TCG). The boots pass. Not known: whether the guest is busy with the start-up test
+  programs, which use most of the CPU then, or is waiting for something. These gaps are in host
+  time, so they are not the snapshot-restore artifact in the field manual ("A wait of many seconds
+  in the last lines of a serial log"). **Owner:** none. **Plan:** this entry. **Next:** log idle and
+  busy CPU time across one gap. **Done when:** the time is accounted for, and fixed if it is a wait.
 - **arm64 kmtest ZwAllocateVirtualMemory: its two system threads now finish in the other order
   (open question, found 2026-10-19, research; benign for the ratchet).** The pass count moved
   576/579/582 on the version-flip + handle-biasing branch, where master reads 581. Thread 1's
@@ -3698,10 +3826,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   without it). In its RAM the test's child waits in kernel32's console connect, and csrss tid 508
   sits in ConSrvConnect > ConSrvAllocateConsole > ConSrvInitConsole on an event never set.
   Evidence: `~/vibeos-rust-staging/fresh-eyes/MJ2Jzi/` (ram.bin, threads.txt, mj.py).
-  **Not explained, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
-  20261221-194333-cB92CS (`input`, 2 vCPUs). Both logs end while umpnpmgr is installing drivers
-  (at ACPI\FixedButton and ACPI\PNP0303), before the sweeper starts a suite, so they may be the
-  setup stall below instead of this hang.
+  **Probably the same, no dump:** 20261221-165628-IwxiJy (`class`, 2 vCPUs) and master's
+  20261221-194333-cB92CS (`input`, 2 vCPUs). Neither build has the fix, and both payload logs
+  (`payload/amd64-uefi_serial.log`) stop inside that test, as MJ2Jzi's does. They are not the
+  setup stall below: the run's own `serial.log` ends during driver installs, but that is the
+  smoke boot, which always stops at the desktop marker.
   A stall now ends the lane after 5 minutes (`progress_stall_secs`), and `hang-cpustate.txt`
   lists every thread with its state, wait objects, timer and run-queue place
   (`vibeos-test/src/thread_dump.rs`); `VIBEOS_HOLD_ON_HANG=<secs>` keeps the VM. Evidence, with

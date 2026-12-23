@@ -11,7 +11,7 @@ for A in $ARCHES; do
     # GUI subsystem + classic msvcrt, same recipe and reasons as ../regdiff/build.sh. The CM_*
     # calls bind to setupapi, which implements them (cfgmgr32 only forwards there).
     "$TC/${CC[$A]}" -O2 -o "$HERE/sysfbprobe-$A.exe" "$HERE/sysfbprobe.c" \
-        -lmsvcrt-os -lsetupapi -ladvapi32 -luser32 -lgdi32 -lntdll -lkernel32 \
+        -lmsvcrt-os -lsetupapi -ladvapi32 -luserenv -luser32 -lgdi32 -lntdll -lkernel32 \
         -Wl,--subsystem,windows -Wl,-e,mainCRTStartup
     python3 "$(dirname "$HERE")/pecheck.py" "$HERE/sysfbprobe-$A.exe" --tag sysfbprobe --forbid-dll api-ms-win-crt
 done

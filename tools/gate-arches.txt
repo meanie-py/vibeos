@@ -1,8 +1,8 @@
 # The architectures the gate BOOTS and a push stamp requires, one per line.
 # Not the build arches (vibeos_build::ARCHES): i386 stays a build arch after the native
 # i386 kernel retires, because amd64's WoW64 closure consumes build-i386
-# (docs/engineering/active-lanes/x64-primary-plan.md, "Cut plan", step 1).
+# (docs/engineering/active-lanes/x64-primary-plan.md, "Cut plan", step 1). The gate still
+# BUILDS i386 by default (gate_run::arches); it boots and stamps these (step 4).
 # Read by tools/vibeos-build (GATE_ARCHES), tests/qemu/cli/land.py and tools/git-hooks/pre-push.
-i386
 amd64
 arm64

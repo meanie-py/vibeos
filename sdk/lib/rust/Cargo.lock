@@ -768,6 +768,7 @@ dependencies = [
  "byteswap",
  "compress",
  "crc32",
+ "eh-personality",
  "largeint",
  "mem",
  "random",
@@ -1069,6 +1070,7 @@ dependencies = [
 name = "cardlib-rust"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "panic-common",
 ]
 
@@ -1469,6 +1471,7 @@ dependencies = [
 name = "cmlib-rust"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "ntkrnl-sys",
 ]
 
@@ -1503,6 +1506,7 @@ dependencies = [
  "ci-thunks",
  "cnt-ctype",
  "cnt-rust",
+ "eh-personality",
 ]
 
 [[package]]
@@ -1733,6 +1737,9 @@ dependencies = [
 [[package]]
 name = "cport-rust"
 version = "0.1.0"
+dependencies = [
+ "eh-personality",
+]
 
 [[package]]
 name = "cpprt-delete"
@@ -1882,6 +1889,20 @@ dependencies = [
 
 [[package]]
 name = "crtpow-difftest"
+version = "0.1.0"
+dependencies = [
+ "cnt-rust",
+]
+
+[[package]]
+name = "crtvalue-difftest"
+version = "0.1.0"
+dependencies = [
+ "cnt-rust",
+]
+
+[[package]]
+name = "crtvalue-ucrt-difftest"
 version = "0.1.0"
 dependencies = [
  "cnt-rust",
@@ -3457,6 +3478,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "winedebug-rust",
 ]
 
@@ -3884,6 +3906,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "eh-personality"
+version = "0.1.0"
+
+[[package]]
 name = "encode"
 version = "0.1.0"
 
@@ -3962,6 +3988,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -4457,6 +4484,7 @@ name = "freeldr-rust"
 version = "0.1.0"
 dependencies = [
  "cmboot-rust",
+ "eh-personality",
  "ntkrnl-sys",
  "va-slots-rust",
  "varargs-rust",
@@ -4755,6 +4783,7 @@ dependencies = [
 name = "hal-rust"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "ntkrnl-sys",
 ]
 
@@ -5743,6 +5772,9 @@ dependencies = [
 [[package]]
 name = "kdstub-rust"
 version = "0.1.0"
+dependencies = [
+ "eh-personality",
+]
 
 [[package]]
 name = "kdvm-cargo"
@@ -6338,6 +6370,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "samsrv-sys",
+ "seh-lock",
  "win32macros-rust",
  "winedebug-rust",
 ]
@@ -9083,6 +9116,9 @@ dependencies = [
 [[package]]
 name = "panic-common"
 version = "0.1.0"
+dependencies = [
+ "eh-personality",
+]
 
 [[package]]
 name = "panic-lean"
@@ -10096,6 +10132,7 @@ dependencies = [
  "conutils-h",
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "strsafe-rust",
  "win32macros-rust",
  "winelist-rust",
@@ -10514,6 +10551,7 @@ dependencies = [
  "ntdll-sys",
  "panic-common",
  "samsrv-sys",
+ "seh-lock",
  "winedebug-rust",
 ]
 
@@ -10588,6 +10626,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -10770,6 +10809,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "seh-lock"
+version = "0.1.0"
+dependencies = [
+ "ntdll-sys",
+]
+
+[[package]]
 name = "seh2-volatile"
 version = "0.1.0"
 
@@ -10874,6 +10920,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "win32macros-rust",
  "winsrv-sys",
 ]
@@ -11323,6 +11370,7 @@ dependencies = [
 name = "slist"
 version = "0.1.0"
 dependencies = [
+ "eh-personality",
  "ntkrnl-sys",
 ]
 
@@ -12682,6 +12730,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "seh-lock",
  "win32macros-rust",
 ]
 
@@ -13066,6 +13115,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "winedebug-rust",
  "winsrv-sys",
 ]
 
