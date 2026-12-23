@@ -12164,6 +12164,22 @@ iterations, a new error, another stopping point. Two greps settle it; skipping t
 diagnoses in a row ("contention" with no control, then "master regressed it", which the thread count
 refuted at once).
 
+### A wait of many seconds in the last lines of a serial log, on a guest that never stalled
+
+**Symptom.** A guest-side timer prints a huge duration as the log ends: three CD commands of
+20.26, 20.34 and 20.41 s in a payload boot, eleven rising by about 45 ms in a net boot. The boot
+takes no longer than its neighbours, and QEMU's own trace shows no gap.
+
+**Cause.** The pytest harness runs `loadvm ready` before every test (`restore_vm` in
+`tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
+guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
+flight at the `savevm` finishes again after each restore, and seems to have lasted since the
+snapshot. A payload boot has one real test and three skipped, hence three lines.
+
+**How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
+a restore. The same start time printed twice, or any line repeated with the same stack address, is
+one too. Evidence: `20261223-033516-n4FhC2-smoke-i386/payload8`.
+
 ### After a `loadvm`, processes run another image's code while RAM is right
 
 **Symptom.** TCG only, and only after a snapshot restore onto a guest that has run on: access
