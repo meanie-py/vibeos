@@ -1,0 +1,1 @@
+This media was built for the setupwait payload, which only watches the serial log.
