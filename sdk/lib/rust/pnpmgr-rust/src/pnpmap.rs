@@ -83,7 +83,7 @@ use mapper_bytes::hardware_id;
 
 /// The size of one descriptor in a resource list.
 const DESCRIPTOR: usize = core::mem::size_of::<CM_PARTIAL_RESOURCE_DESCRIPTOR>();
-const _: () = assert!(core::mem::offset_of!(CM_FULL_RESOURCE_DESCRIPTOR, PartialResourceList.PartialDescriptors) == mapper_bytes::HEADER);
+const _: () = assert!(core::mem::offset_of!(CM_FULL_RESOURCE_DESCRIPTOR, PartialResourceList.PartialDescriptors) == mapper_bytes::LIST_HEADER);
 
 #[repr(C)]
 struct PnpMapperDeviceId {

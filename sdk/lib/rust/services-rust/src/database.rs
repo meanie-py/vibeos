@@ -281,7 +281,6 @@ unsafe fn ScmCreateNewControlPipe(
         // NtControlPipe1 → control-pipe connect cross-talk → intermittent 1053
         // service-connect timeouts → EventLog cascade-wedged the boot (~50% x86).
         // Read the existing value unconditionally; if present, advance past it.
-        let _ = dwKeyDisposition;
         dwKeySize = core::mem::size_of::<DWORD>() as DWORD;
         let mut dwExisting: DWORD = 0;
         dwError = RegQueryValueExW(
@@ -294,8 +293,7 @@ unsafe fn ScmCreateNewControlPipe(
         ) as DWORD;
         if dwError == ERROR_SUCCESS {
             dwServiceCurrent = dwExisting + 1;
-        } else if dwError != ERROR_FILE_NOT_FOUND {
-            // The first service finds no value yet; the C sees that as a new key.
+        } else if dwKeyDisposition == REG_OPENED_EXISTING_KEY {
             DPRINT1!("RegQueryValueEx() failed with error %lu\n", dwError);
         }
 

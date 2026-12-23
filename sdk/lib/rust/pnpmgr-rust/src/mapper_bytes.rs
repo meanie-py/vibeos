@@ -24,7 +24,7 @@ pub(crate) use hardware_id;
 
 /// `CM_FULL_RESOURCE_DESCRIPTOR` up to its first descriptor: interface type and bus number,
 /// then the partial list's version, revision and count.
-pub(crate) const HEADER: usize = 16;
+pub(crate) const LIST_HEADER: usize = 16;
 const COUNT: core::ops::Range<usize> = 12..16;
 /// `CmResourceTypeDeviceSpecific`: data follows such a descriptor, so it must stay last.
 const DEVICE_SPECIFIC: u8 = 5;
@@ -38,7 +38,7 @@ fn count(list: &[u8]) -> u32 {
 /// Whether the parent has a descriptor to add. `descriptor` is the size of one, which differs
 /// between 32 and 64 bits.
 fn adds_nothing(parent: &[u8], descriptor: usize) -> bool {
-    parent.len() < HEADER + descriptor
+    parent.len() < LIST_HEADER + descriptor
 }
 
 /// The bytes [`join`] writes; `None` if `own` is too short to be joined with anything.
@@ -46,7 +46,9 @@ pub(crate) fn joined_len(parent: &[u8], own: &[u8], descriptor: usize) -> Option
     if adds_nothing(parent, descriptor) {
         return Some(own.len());
     }
-    own.len().checked_sub(HEADER)?.checked_add(parent.len())
+    own.len()
+        .checked_sub(LIST_HEADER)?
+        .checked_add(parent.len())
 }
 
 /// Write `own` with the parent's descriptors into `out`, which is [`joined_len`] bytes long.
@@ -56,8 +58,8 @@ pub(crate) fn join(out: &mut [u8], parent: &[u8], own: &[u8], descriptor: usize)
         out.copy_from_slice(own);
         return;
     }
-    let (header, own_list) = own.split_at(HEADER);
-    let parent_list = &parent[HEADER..];
+    let (header, own_list) = own.split_at(LIST_HEADER);
+    let parent_list = &parent[LIST_HEADER..];
     let last = (count(parent) as usize)
         .checked_sub(1)
         .and_then(|n| parent_list.get(n.checked_mul(descriptor)?));
@@ -66,7 +68,7 @@ pub(crate) fn join(out: &mut [u8], parent: &[u8], own: &[u8], descriptor: usize)
     } else {
         (parent_list, own_list)
     };
-    let (out_header, rest) = out.split_at_mut(HEADER);
+    let (out_header, rest) = out.split_at_mut(LIST_HEADER);
     let (out_first, out_second) = rest.split_at_mut(first.len());
     out_header.copy_from_slice(header);
     out_first.copy_from_slice(first);
