@@ -1387,7 +1387,7 @@ unsafe extern "C" fn create_locinfo(
     // Zeroed: `locale_to_sname` fills it, but the C leaves it uninitialized on the
     // failure path where it is still read. Rust forbids `addr_of_mut!` on an
     // uninitialized binding at all.
-    let mut sname_match: u8 = 0;
+    let mut sname_match: BOOL = 0;
     let mut wbuf: [wchar_t; 256] = [0; 256];
     let mut map_buf: [wchar_t; 256] = [0; 256];
     let mut i: i32;
@@ -1419,43 +1419,43 @@ unsafe extern "C" fn create_locinfo(
             if memcmp(
                 locale_mut as *const core::ffi::c_void,
                 collate.as_ptr() as *const core::ffi::c_void,
-                collate.len() - 1,
+                collate.len(),
             ) == 0
             {
                 i = (LC_COLLATE) as i32;
-                locale_mut = locale_mut.add(collate.len() - 1);
+                locale_mut = locale_mut.add(collate.len());
             } else if memcmp(
                 locale_mut as *const core::ffi::c_void,
                 ctype.as_ptr() as *const core::ffi::c_void,
-                ctype.len() - 1,
+                ctype.len(),
             ) == 0
             {
                 i = (LC_CTYPE) as i32;
-                locale_mut = locale_mut.add(ctype.len() - 1);
+                locale_mut = locale_mut.add(ctype.len());
             } else if memcmp(
                 locale_mut as *const core::ffi::c_void,
                 monetary.as_ptr() as *const core::ffi::c_void,
-                monetary.len() - 1,
+                monetary.len(),
             ) == 0
             {
                 i = (LC_MONETARY) as i32;
-                locale_mut = locale_mut.add(monetary.len() - 1);
+                locale_mut = locale_mut.add(monetary.len());
             } else if memcmp(
                 locale_mut as *const core::ffi::c_void,
                 numeric.as_ptr() as *const core::ffi::c_void,
-                numeric.len() - 1,
+                numeric.len(),
             ) == 0
             {
                 i = (LC_NUMERIC) as i32;
-                locale_mut = locale_mut.add(numeric.len() - 1);
+                locale_mut = locale_mut.add(numeric.len());
             } else if memcmp(
                 locale_mut as *const core::ffi::c_void,
                 time.as_ptr() as *const core::ffi::c_void,
-                time.len() - 1,
+                time.len(),
             ) == 0
             {
                 i = (LC_TIME) as i32;
-                locale_mut = locale_mut.add(time.len() - 1);
+                locale_mut = locale_mut.add(time.len());
             } else {
                 break 'fail;
             }
@@ -1480,14 +1480,14 @@ unsafe extern "C" fn create_locinfo(
                     locale_found = (locale_to_sname(
                         buf.as_ptr(),
                         core::ptr::addr_of_mut!(cp[i as usize]),
-                        (core::ptr::addr_of_mut!(sname_match)).cast(),
+                        core::ptr::addr_of_mut!(sname_match),
                         wbuf.as_mut_ptr(),
                     )) as u8;
                 } else {
                     locale_found = (locale_to_sname(
                         locale_mut,
                         core::ptr::addr_of_mut!(cp[i as usize]),
-                        (core::ptr::addr_of_mut!(sname_match)).cast(),
+                        core::ptr::addr_of_mut!(sname_match),
                         wbuf.as_mut_ptr(),
                     )) as u8;
                 }
@@ -1523,7 +1523,7 @@ unsafe extern "C" fn create_locinfo(
         let locale_found = locale_to_sname(
             locale,
             core::ptr::addr_of_mut!(cp[0]),
-            (core::ptr::addr_of_mut!(sname_match)).cast(),
+            core::ptr::addr_of_mut!(sname_match),
             wbuf.as_mut_ptr(),
         );
 
