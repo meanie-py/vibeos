@@ -84,16 +84,19 @@ pub unsafe extern "C" fn SampStartRpcServer() {
         core::ptr::null_mut(),
     );
     if Status != RPC_S_OK {
+        WARN!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
         return;
     }
 
     Status = RpcServerRegisterIf(samr_v1_0_s_ifspec, core::ptr::null_mut(), core::ptr::null_mut());
     if Status != RPC_S_OK {
+        WARN!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
         return;
     }
 
     Status = RpcServerListen(1, 20, 1);
     if Status != RPC_S_OK {
+        WARN!("RpcServerListen() failed (Status %lx)\n", Status);
         return;
     }
 }
@@ -119,7 +122,7 @@ pub unsafe extern "system" fn MIDL_user_free(ptr: *mut core::ffi::c_void) {
 // __RPC_USER (= __stdcall on i386) context-handle rundown → extern "system".
 #[no_mangle]
 pub unsafe extern "system" fn SAMPR_HANDLE_rundown(hHandle: SAMPR_HANDLE) {
-    let _ = hHandle;
+    FIXME!("SAMPR_HANDLE_rundown(%p)\n", hHandle);
 }
 
 #[no_mangle]
@@ -300,6 +303,7 @@ pub unsafe extern "system" fn SamrSetSecurityObject(
         TokenHandle,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("RtlSetSecurityObject failed (Status 0x%08lx)\n", Status);
         if !TokenHandle.is_null() {
             NtClose(TokenHandle);
         }
@@ -316,6 +320,9 @@ pub unsafe extern "system" fn SamrSetSecurityObject(
         RelativeSd,
         RtlLengthSecurityDescriptor(RelativeSd),
     );
+    if !NT_SUCCESS(Status) {
+        ERR!("SampSetObjectAttribute failed (Status 0x%08lx)\n", Status);
+    }
 
     if !TokenHandle.is_null() {
         NtClose(TokenHandle);
@@ -498,7 +505,10 @@ pub unsafe extern "system" fn SamrShutdownSamServer(ServerHandle: SAMPR_HANDLE) 
 
     RpcMgmtStopServerListening(core::ptr::null_mut());
 
-    let _ = SampShutdownDisplayCache();
+    let Status = SampShutdownDisplayCache();
+    if !NT_SUCCESS(Status) {
+        ERR!("SampShutdownDisplayCache() failed (Status 0x%08lx)\n", Status);
+    }
 
     STATUS_SUCCESS
 }
@@ -4549,18 +4559,23 @@ pub unsafe extern "system" fn SamrRemoveMemberFromGroup(
                 &mut UserObject,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("SampOpenUserObject() failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
             /* Remove group membership from the user object */
             Status = SampRemoveGroupMembershipFromUser(UserObject, (*GroupObject).RelativeId);
             if !NT_SUCCESS(Status) {
+                // The C names SampAddGroupMembershipToUser here, copied from the add path.
+                ERR!("SampRemoveGroupMembershipFromUser() failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
             /* Remove the member from the group object */
             Status = SampRemoveMemberFromGroup(GroupObject, MemberId);
-            if !NT_SUCCESS(Status) {}
+            if !NT_SUCCESS(Status) {
+                ERR!("SampRemoveMemberFromGroup() failed (Status 0x%08lx)\n", Status);
+            }
         }
 
         if !UserObject.is_null() {
@@ -9031,15 +9046,27 @@ pub unsafe extern "system" fn SamrCreateUser2InDomain(
 pub unsafe extern "system" fn SamrQueryDisplayInformation3(
     DomainHandle: SAMPR_HANDLE,
     DisplayInformationClass: DOMAIN_DISPLAY_INFORMATION,
-    _Index: ::core::ffi::c_ulong,
-    _EntryCount: ::core::ffi::c_ulong,
-    _PreferredMaximumLength: ::core::ffi::c_ulong,
-    _TotalAvailable: *mut ::core::ffi::c_ulong,
-    _TotalReturned: *mut ::core::ffi::c_ulong,
-    _Buffer: PSAMPR_DISPLAY_INFO_BUFFER,
+    Index: ::core::ffi::c_ulong,
+    EntryCount: ::core::ffi::c_ulong,
+    PreferredMaximumLength: ::core::ffi::c_ulong,
+    TotalAvailable: *mut ::core::ffi::c_ulong,
+    TotalReturned: *mut ::core::ffi::c_ulong,
+    Buffer: PSAMPR_DISPLAY_INFO_BUFFER,
 ) -> NTSTATUS {
     let mut DomainObject: PSAM_DB_OBJECT = core::ptr::null_mut();
     let mut Status: NTSTATUS = 0;
+
+    FIXME!(
+        "SamrQueryDisplayInformation3(%p %lu %lu %lu %lu %p %p %p)\n",
+        DomainHandle,
+        DisplayInformationClass,
+        Index,
+        EntryCount,
+        PreferredMaximumLength,
+        TotalAvailable,
+        TotalReturned,
+        Buffer
+    );
 
     // Exclusive where the C is shared: the first call fills the display cache, a global list,
     // and two calls at once would both insert.
@@ -9053,11 +9080,13 @@ pub unsafe extern "system" fn SamrQueryDisplayInformation3(
                 core::ptr::addr_of_mut!(DomainObject),
             );
             if !NT_SUCCESS(Status) {
+                ERR!("SampValidateDbObject() failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
             Status = SampFillDisplayCache(DomainObject, DisplayInformationClass);
             if !NT_SUCCESS(Status) {
+                ERR!("SampFillDisplayCache() failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 

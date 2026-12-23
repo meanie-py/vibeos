@@ -13,6 +13,10 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(dead_code)]
 
+// ERR!/WARN!/FIXME! over ntdll DbgPrint; WARN and TRACE are off by default, as in the C.
+#[macro_use]
+extern crate winedebug_rust;
+
 // Shared header types (userinit.h structs/enums + LIVECD_UNATTEND), dropped
 // by the per-file translation. Declared first so both modules can `use` them.
 pub mod types;

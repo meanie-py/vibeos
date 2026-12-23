@@ -278,6 +278,8 @@ unsafe extern "system" fn GPNotificationThreadProc(mut lpParameter: LPVOID) -> D
         LeaveCriticalSection(&mut GPNotifyLock);
 
         FreeLibraryAndExitThread(hModule, 0);
+    } else {
+        DPRINT1!("Referencing the library failed!\n");
     }
 
     1
@@ -565,6 +567,7 @@ pub unsafe extern "system" fn GetAppliedGPOListA(
     pGuidExtension: *mut GUID,
     ppGPOList: *mut *mut _GROUP_POLICY_OBJECTA,
 ) -> u32 {
+    DPRINT1!("GetAppliedGPOListA is UNIMPLEMENTED!\n");
     ERROR_CALL_NOT_IMPLEMENTED
 }
 
@@ -576,6 +579,7 @@ pub unsafe extern "system" fn GetAppliedGPOListW(
     pGuidExtension: *mut GUID,
     ppGPOList: *mut *mut _GROUP_POLICY_OBJECTW,
 ) -> u32 {
+    DPRINT1!("GetAppliedGPOListW is UNIMPLEMENTED!\n");
     ERROR_CALL_NOT_IMPLEMENTED
 }
 

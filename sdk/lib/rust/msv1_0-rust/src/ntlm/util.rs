@@ -12,6 +12,7 @@ pub unsafe extern "C" fn NtlmAllocate(
     let mut buffer: *mut core::ffi::c_void = core::ptr::null_mut();
 
     if Size == 0 {
+        ERR!("Allocating 0 bytes!\n");
         return core::ptr::null_mut();
     }
 
@@ -34,7 +35,9 @@ pub unsafe extern "C" fn NtlmAllocate(
         NtlmUserMode => {
             buffer = HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, Size as SIZE_T);
         }
-        _ => {}
+        _ => {
+            ERR!("NtlmState unknown!\n");
+        }
     }
 
     memcpy(buffer, (NTLM_ALLOC_TAG).cast(), NTLM_ALLOC_TAG_SIZE);
@@ -64,8 +67,11 @@ pub unsafe extern "C" fn NtlmFree(
                 HeapFree(GetProcessHeap(), HEAP_ZERO_MEMORY, Buffer as PVOID);
             }
             _ => {
+                ERR!("NtlmState unknown!\n");
             }
         }
+    } else {
+        ERR!("Trying to free NULL!\n");
     }
 }
 #[no_mangle]
@@ -112,10 +118,12 @@ unsafe extern "C" fn NtlmStructWriteStrW(
     }
 
     if (*AbsoluteOffsetPtr as PBYTE) < (DataStart as PBYTE) {
+        ERR!("Invalid offset\n");
         return false;
     }
 
     if (*AbsoluteOffsetPtr as PBYTE).add(SrcDataMaxLen as usize) > (DataStart as PBYTE).add(DataSize as usize) {
+        ERR!("Out of bounds!\n");
         return false;
     }
 
@@ -232,10 +240,14 @@ pub unsafe extern "C" fn NtlmCopyToClientBuffer(
 
     if ClientRequest as HANDLE == INVALID_HANDLE_VALUE {
         if (*Buffer).ClientBaseAddress != (*Buffer).LocalBuffer {
+            ERR!(
+                "Buffer->ClientBaseAddress != Buffer->LocalBuffer (something must be wrong!)\n"
+            );
             return STATUS_INTERNAL_ERROR;
         }
     } else {
         if (*Buffer).ClientBaseAddress.is_null() || (*Buffer).LocalBuffer.is_null() {
+            ERR!("Invalid Buffer - not allocated!\n");
             return STATUS_NO_MEMORY;
         }
         Status = (DispatchTable.CopyToClientBuffer.unwrap_unchecked())(
@@ -259,6 +271,9 @@ pub unsafe extern "C" fn NtlmFreeClientBuffer(
 
     if ClientRequest as HANDLE == INVALID_HANDLE_VALUE {
         if (*Buffer).ClientBaseAddress != (*Buffer).LocalBuffer {
+            ERR!(
+                "Buffer->ClientBaseAddress != Buffer->LocalBuffer (something must be wrong!)\n"
+            );
             return;
         }
         (*Buffer).LocalBuffer = core::ptr::null_mut();

@@ -269,10 +269,12 @@ unsafe extern "C" fn BuildLm20LogonProfileBuffer(
         }
         Status = RtlAppendUnicodeToString(&mut ComputerNameUCS, w!("\\\\") as PWSTR);
         if !NT_SUCCESS(Status) {
+            ERR!("RtlAppendUnicodeToString failed 0x%lx\n", Status);
             break 'done;
         }
         Status = RtlAppendUnicodeStringToString(&mut ComputerNameUCS, (*LogonPwdData).ComputerName);
         if !NT_SUCCESS(Status) {
+            ERR!("RtlAppendUnicodeStringToString failed 0x%lx\n", Status);
             break 'done;
         }
 
@@ -284,7 +286,8 @@ unsafe extern "C" fn BuildLm20LogonProfileBuffer(
         }
 
         LocalBuffer = Buffer.LocalBuffer as PMSV1_0_LM20_LOGON_PROFILE;
-        PtrOffset = (LocalBuffer as usize + 1) as PBYTE;
+        // Past the fixed structure (C: `LocalBuffer + 1`, one element, not one byte).
+        PtrOffset = LocalBuffer.add(1) as PBYTE;
 
         (*LocalBuffer).MessageType = MsV1_0Lm20LogonProfile;
         (*LocalBuffer).KickOffTime.__bindgen_anon_1.LowPart = (*UserInfo).All.AccountExpires.LowPart;
@@ -309,7 +312,7 @@ unsafe extern "C" fn BuildLm20LogonProfileBuffer(
             (MSV1_0_LANMAN_SESSION_KEY_LENGTH) as usize,
         );
 
-        if NtlmUStrWriteToStruct(
+        if !NtlmUStrWriteToStruct(
             LocalBuffer as *mut _,
             BufferLength,
             &mut (*LocalBuffer).LogonServer,
@@ -317,9 +320,16 @@ unsafe extern "C" fn BuildLm20LogonProfileBuffer(
             &mut PtrOffset,
             true,
         ) {
-            Status = (ERROR_INTERNAL_ERROR) as i32;
+            ERR!("NtlmStructWriteUCS failed.\n");
+            // The C returns ERROR_INTERNAL_ERROR, which NT_SUCCESS takes for success.
+            Status = STATUS_INTERNAL_ERROR;
             break 'done;
         }
+        // The client reads this in its own address space. The C leaves the local address here,
+        // though BuildInteractiveProfileBuffer and MsvpGetUserInfo both rebase theirs.
+        (*LocalBuffer).LogonServer.Buffer = (Buffer.ClientBaseAddress as ULONG_PTR
+            + ((*LocalBuffer).LogonServer.Buffer as ULONG_PTR - LocalBuffer as ULONG_PTR))
+            as PWSTR;
 
         RtlInitUnicodeString(&mut (*LocalBuffer).UserParameters, core::ptr::null_mut());
 
@@ -377,6 +387,7 @@ unsafe extern "C" fn BuildTokenUser(
 ) -> i32 {
     (*User).User.Sid = AppendRidToSid(AccountDomainSid, RelativeId);
     if (*User).User.Sid == core::ptr::null_mut() {
+        ERR!("Could not create the user SID\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -394,6 +405,7 @@ unsafe extern "C" fn BuildTokenPrimaryGroup(
         RelativeId,
     );
     if (*PrimaryGroup).PrimaryGroup == core::ptr::null_mut() {
+        ERR!("Could not create the primary group SID\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -511,6 +523,7 @@ unsafe extern "C" fn BuildTokenInformationBuffer(
         core::mem::size_of::<LSA_TOKEN_INFORMATION_V1>() as ULONG,
     ) as PLSA_TOKEN_INFORMATION_V1;
     if Buffer.is_null() {
+        WARN!("Failed to allocate the local buffer!\n");
         Status = STATUS_INSUFFICIENT_RESOURCES;
         loop {
             if !NT_SUCCESS(Status) {
@@ -556,6 +569,7 @@ unsafe extern "C" fn BuildTokenInformationBuffer(
         (*UserInfo).All.UserId,
     );
     if !NT_SUCCESS(Status) {
+        WARN!("BuildTokenUser() failed (Status 0x%08lx)\n", Status);
         loop {
             if !NT_SUCCESS(Status) {
                 if !Buffer.is_null() {
@@ -597,6 +611,7 @@ unsafe extern "C" fn BuildTokenInformationBuffer(
         (*UserInfo).All.PrimaryGroupId,
     );
     if !NT_SUCCESS(Status) {
+        WARN!("BuildTokenPrimaryGroup() failed (Status 0x%08lx)\n", Status);
         loop {
             if !NT_SUCCESS(Status) {
                 if !Buffer.is_null() {
@@ -639,6 +654,7 @@ unsafe extern "C" fn BuildTokenInformationBuffer(
         SpecialAccount,
     );
     if !NT_SUCCESS(Status) {
+        WARN!("BuildTokenGroups() failed (Status 0x%08lx)\n", Status);
         loop {
             if !NT_SUCCESS(Status) {
                 if !Buffer.is_null() {
@@ -755,6 +771,7 @@ unsafe extern "C" fn MsvpChangePassword(
 
     'done: {
         if SubmitBufferLength < core::mem::size_of::<MSV1_0_CHANGEPASSWORD_REQUEST>() as ULONG {
+            ERR!("Invalid SubmitBufferLength %lu\n", SubmitBufferLength);
             return STATUS_INVALID_PARAMETER;
         }
 
@@ -1006,6 +1023,7 @@ unsafe extern "C" fn MsvpEnumerateUsers(
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
     if SubmitBufferLength < core::mem::size_of::<MSV1_0_ENUMUSERS_REQUEST>() as ULONG {
+        ERR!("Invalid SubmitBufferLength %lu\n", SubmitBufferLength);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -1032,6 +1050,7 @@ unsafe extern "C" fn MsvpEnumerateUsers(
     LocalBuffer = (DispatchTable.AllocateLsaHeap.unwrap_unchecked())(BufferLength)
         as PMSV1_0_ENUMUSERS_RESPONSE;
     if LocalBuffer.is_null() {
+        ERR!("Failed to allocate the local buffer!\n");
         Status = STATUS_INSUFFICIENT_RESOURCES;
     } else {
         Status = (DispatchTable.AllocateClientBuffer.unwrap_unchecked())(
@@ -1040,6 +1059,7 @@ unsafe extern "C" fn MsvpEnumerateUsers(
             core::ptr::addr_of_mut!(ClientBaseAddress),
         );
         if !NT_SUCCESS(Status) {
+            ERR!("DispatchTable.AllocateClientBuffer failed (Status 0x%08lx)\n", Status);
         } else {
             (*LocalBuffer).MessageType = MsV1_0EnumerateUsers;
             (*LocalBuffer).NumberOfLoggedOnUsers = LogonCount;
@@ -1084,6 +1104,7 @@ unsafe extern "C" fn MsvpEnumerateUsers(
                 LocalBuffer as PVOID,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("DispatchTable.CopyToClientBuffer failed (Status 0x%08lx)\n", Status);
             } else {
                 *ProtocolReturnBuffer = ClientBaseAddress;
                 *ReturnBufferLength = BufferLength;
@@ -1124,6 +1145,7 @@ unsafe extern "C" fn MsvpGetUserInfo(
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
     if SubmitBufferLength < core::mem::size_of::<MSV1_0_GETUSERINFO_REQUEST>() as ULONG {
+        ERR!("Invalid SubmitBufferLength %lu\n", SubmitBufferLength);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -1133,6 +1155,10 @@ unsafe extern "C" fn MsvpGetUserInfo(
 
     LogonEntry = GetLogonByLogonId(core::ptr::addr_of_mut!((*RequestBuffer).LogonId));
     if LogonEntry.is_null() {
+        ERR!(
+            "No logon found for LogonId %lx\n",
+            (*RequestBuffer).LogonId.LowPart
+        );
         Status = STATUS_INSUFFICIENT_RESOURCES;
         // goto done
         RtlReleaseResource(core::ptr::addr_of_mut!(LogonListResource));
@@ -1157,6 +1183,7 @@ unsafe extern "C" fn MsvpGetUserInfo(
 
     LocalBuffer = (DispatchTable.AllocateLsaHeap.unwrap_unchecked())(BufferLength) as PMSV1_0_GETUSERINFO_RESPONSE;
     if LocalBuffer.is_null() {
+        ERR!("Failed to allocate the local buffer!\n");
         Status = STATUS_INSUFFICIENT_RESOURCES;
         // goto done
         RtlReleaseResource(core::ptr::addr_of_mut!(LogonListResource));
@@ -1180,6 +1207,7 @@ unsafe extern "C" fn MsvpGetUserInfo(
         core::ptr::addr_of_mut!(ClientBaseAddress),
     );
     if !NT_SUCCESS(Status) {
+        ERR!("DispatchTable.AllocateClientBuffer failed (Status 0x%08lx)\n", Status);
         // goto done
         RtlReleaseResource(core::ptr::addr_of_mut!(LogonListResource));
 
@@ -1242,6 +1270,7 @@ unsafe extern "C" fn MsvpGetUserInfo(
         LocalBuffer as PVOID,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("DispatchTable.CopyToClientBuffer failed (Status 0x%08lx)\n", Status);
         // goto done
         RtlReleaseResource(core::ptr::addr_of_mut!(LogonListResource));
 
@@ -1523,6 +1552,7 @@ unsafe extern "C" fn LsaApLogonUserEx2_Network(
     LogonInfo = ProtocolSubmitBuffer as PMSV1_0_LM20_LOGON;
 
     if SubmitBufferSize < core::mem::size_of::<MSV1_0_LM20_LOGON>() as ULONG {
+        ERR!("Invalid SubmitBufferSize %lu\n", SubmitBufferSize);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -1581,6 +1611,7 @@ unsafe extern "C" fn LsaApLogonUserEx2_Network(
         SubStatus,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("SamValidateUser failed with 0x%lx\n", Status);
         return Status;
     }
 
@@ -1593,6 +1624,7 @@ unsafe extern "C" fn LsaApLogonUserEx2_Network(
             LogonProfileSize,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("BuildLm20LogonProfileBuffer failed with 0x%lx\n", Status);
             return Status;
         }
     }
@@ -1646,6 +1678,7 @@ pub unsafe extern "system" fn LsaApLogonUserEx2(
 
     ComputerNameSize = ARRAYSIZE!(ComputerNameData);
     if GetComputerNameW(ComputerNameData.as_mut_ptr(), core::ptr::addr_of_mut!(ComputerNameSize)) == 0 {
+        ERR!("Failed to get Computername.\n");
         return STATUS_INTERNAL_ERROR;
     }
     RtlInitUnicodeString(core::ptr::addr_of_mut!(ComputerName), ComputerNameData.as_mut_ptr());
@@ -1658,6 +1691,7 @@ pub unsafe extern "system" fn LsaApLogonUserEx2(
         let mut PtrOffset: ULONG_PTR;
 
         if SubmitBufferSize < core::mem::size_of::<MSV1_0_INTERACTIVE_LOGON>() as ULONG {
+            ERR!("Invalid SubmitBufferSize %lu\n", SubmitBufferSize);
             return STATUS_INVALID_PARAMETER;
         }
 
@@ -1665,6 +1699,7 @@ pub unsafe extern "system" fn LsaApLogonUserEx2(
 
         if (*LogonInfo).MessageType != MsV1_0InteractiveLogon &&
             (*LogonInfo).MessageType != MsV1_0WorkstationUnlockLogon {
+                ERR!("Invalid MessageType %lu\n", (*LogonInfo).MessageType);
             return STATUS_BAD_VALIDATION_CLASS;
         }
 
@@ -1739,6 +1774,7 @@ pub unsafe extern "system" fn LsaApLogonUserEx2(
             break 'done; // C: goto done
         }
     } else {
+        FIXME!("LogonType %lu is not supported yet!\n", LogonType);
         return STATUS_NOT_IMPLEMENTED;
     }
 

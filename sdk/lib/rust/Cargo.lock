@@ -13095,6 +13095,7 @@ version = "0.1.0"
 dependencies = [
  "ntdll-sys",
  "panic-common",
+ "winedebug-rust",
  "winsrv-sys",
 ]
 

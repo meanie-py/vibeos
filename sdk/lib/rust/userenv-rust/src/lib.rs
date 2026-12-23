@@ -22,13 +22,13 @@ extern "C" {
     pub fn DbgPrint(Format: *const core::ffi::c_char, ...) -> u32;
 }
 
-/// The C's DPRINT1 on the profile path: `[USERENV] profiles: <step> failed (error N)`.
+/// The C's DPRINT1: `(file:line) message`, always on. Arguments go to DbgPrint as C varargs.
 macro_rules! DPRINT1 {
-    ($step:expr, $err:expr) => {
+    ($fmt:literal $(, $arg:expr)* $(,)?) => {
         $crate::DbgPrint(
-            concat!("[USERENV] profiles: ", $step, " failed (error %lu)\n\0").as_ptr()
-                as *const core::ffi::c_char,
-            ($err) as u32,
+            concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_ptr()
+                as *const core::ffi::c_char
+            $(, $arg)*
         )
     };
 }
