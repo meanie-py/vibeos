@@ -1015,7 +1015,9 @@ unsafe fn IntMultiByteToWideCharUTF8(
     let mut StringIsValid: BOOL = 1;
     let InvalidChar: WCHAR = 0xFFFD;
 
-    if Flags != 0 && Flags != MB_ERR_INVALID_CHARS {
+    // Windows 11 takes all four flags here and heeds only MB_ERR_INVALID_CHARS (asked directly,
+    // 2026-12-23). The C refused the others, so MB_PRECOMPOSED converted nothing.
+    if Flags & !MB_FLAGSMASK != 0 {
         SetLastError(ERROR_INVALID_FLAGS);
         return 0;
     }
@@ -1069,7 +1071,7 @@ unsafe fn IntMultiByteToWideCharUTF8(
             StringIsValid = 0;
         }
 
-        if Flags == MB_ERR_INVALID_CHARS && StringIsValid == 0 {
+        if Flags & MB_ERR_INVALID_CHARS != 0 && StringIsValid == 0 {
             SetLastError(ERROR_NO_UNICODE_TRANSLATION);
             return 0;
         }
@@ -1156,7 +1158,7 @@ unsafe fn IntMultiByteToWideCharUTF8(
         return 0;
     }
 
-    if Flags == MB_ERR_INVALID_CHARS && (StringIsValid == 0 || TrailLength != 0) {
+    if Flags & MB_ERR_INVALID_CHARS != 0 && (StringIsValid == 0 || TrailLength != 0) {
         SetLastError(ERROR_NO_UNICODE_TRANSLATION);
         return 0;
     }
@@ -1432,117 +1434,48 @@ unsafe fn IntWideCharToMultiByteSYMBOL(
 unsafe fn IntWideCharToMultiByteUTF8(
     CodePage: UINT,
     Flags: DWORD,
-    mut WideCharString: LPCWSTR,
-    mut WideCharCount: INT,
-    mut MultiByteString: LPSTR,
+    WideCharString: LPCWSTR,
+    WideCharCount: INT,
+    MultiByteString: LPSTR,
     MultiByteCount: INT,
     DefaultChar: LPCSTR,
     UsedDefaultChar: LPBOOL,
 ) -> INT {
-    let mut TempLength: INT;
-    let mut Char: DWORD;
-
-    if Flags != 0 {
+    // Like Windows 11, which takes these flags with UTF-8 and heeds only WC_ERR_INVALID_CHARS
+    // (asked directly, 2026-12-23).
+    if Flags & !WC_FLAGSMASK != 0 {
         SetLastError(ERROR_INVALID_FLAGS);
         return 0;
     }
 
-    /* Does caller query for output buffer size? */
-    if MultiByteCount == 0 {
-        TempLength = 0;
-        while WideCharCount != 0 {
-            TempLength += 1;
-            if *WideCharString as u32 >= 0x80 {
-                TempLength += 1;
-                if *WideCharString as u32 >= 0x800 {
-                    TempLength += 1;
-                    if *WideCharString as u32 >= 0xd800
-                        && (*WideCharString as u32) < 0xdc00
-                        && WideCharCount >= 1
-                        && *WideCharString.offset(1) as u32 >= 0xdc00
-                        && *WideCharString.offset(1) as u32 <= 0xe000
-                    {
-                        WideCharCount -= 1;
-                        WideCharString = WideCharString.offset(1);
-                        TempLength += 1;
-                    }
-                }
+    // Read one at a time, not as a slice: the two buffers may overlap.
+    let Text = (0..WideCharCount.max(0) as usize).map(|i| unsafe { *WideCharString.add(i) });
+    let Room = MultiByteCount as usize;
+    let mut Written = 0usize;
+    let mut Invalid = false;
+    // Half a surrogate pair becomes U+FFFD. The C wrote it out raw, and read past the end of a
+    // string that stopped on one.
+    for Char in char::decode_utf16(Text) {
+        Invalid |= Char.is_err();
+        let mut Bytes = [0u8; 4];
+        let Bytes = Char.unwrap_or(char::REPLACEMENT_CHARACTER).encode_utf8(&mut Bytes).as_bytes();
+        // No room at all asks for the length.
+        if Room != 0 {
+            if Room - Written < Bytes.len() {
+                SetLastError(ERROR_INSUFFICIENT_BUFFER);
+                return 0;
             }
-            WideCharCount -= 1;
-            WideCharString = WideCharString.offset(1);
+            core::ptr::copy_nonoverlapping(Bytes.as_ptr(), (MultiByteString as *mut u8).add(Written), Bytes.len());
         }
-        return TempLength;
+        Written += Bytes.len();
     }
 
-    TempLength = MultiByteCount;
-    while WideCharCount != 0 {
-        Char = *WideCharString as DWORD;
-        if Char < 0x80 {
-            if TempLength == 0 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-            TempLength -= 1;
-            *MultiByteString = Char as CHAR;
-            MultiByteString = MultiByteString.offset(1);
-        } else if Char < 0x800 {
-            /* 0x80-0x7ff: 2 bytes */
-            if TempLength < 2 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-            *MultiByteString.offset(1) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(0) = (0xc0 | Char) as CHAR;
-            MultiByteString = MultiByteString.offset(2);
-            TempLength -= 2;
-        } else if Char >= 0xd800
-            && Char < 0xdc00
-            && WideCharCount >= 1
-            && (*WideCharString.offset(1) as u32) >= 0xdc00
-            && (*WideCharString.offset(1) as u32) < 0xe000
-        {
-            /* surrogate pair 0x10000-0x10ffff: 4 bytes */
-            WideCharCount -= 1;
-            WideCharString = WideCharString.offset(1);
-
-            if TempLength < 4 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-
-            Char = (Char.wrapping_sub(0xd800)) << 10;
-            Char |= (*WideCharString as u32).wrapping_sub(0xdc00);
-            Char = Char.wrapping_add(0x10000);
-
-            *MultiByteString.offset(3) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(2) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(1) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(0) = (0xf0 | Char) as CHAR;
-            MultiByteString = MultiByteString.offset(4);
-            TempLength -= 4;
-        } else {
-            /* 0x800-0xffff: 3 bytes */
-            if TempLength < 3 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-            *MultiByteString.offset(2) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(1) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(0) = (0xe0 | Char) as CHAR;
-            MultiByteString = MultiByteString.offset(3);
-            TempLength -= 3;
-        }
-        WideCharCount -= 1;
-        WideCharString = WideCharString.offset(1);
+    // Reported last: Windows fills the buffer first.
+    if Invalid && Flags & WC_ERR_INVALID_CHARS != 0 {
+        SetLastError(ERROR_NO_UNICODE_TRANSLATION);
+        return 0;
     }
-
-    MultiByteCount - TempLength
+    Written as INT
 }
 unsafe fn IntIsValidSBCSMapping(
     CodePageTable: PCPTABLEINFO,
