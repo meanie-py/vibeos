@@ -126,7 +126,8 @@ so `git merge --no-ff <sha>` works with no fetch from the lane's worktree. If a 
 branch, resolve it with `git rev-parse <branch>` and quote the sha back.
 Always `--no-ff`: a batch's first merge can otherwise fast-forward, and the lane's history becomes
 the first-parent line that `freshness.rs` dates sources by. The lane's own merge of master then
-passed for a source change, and a green gate failed on `verify_ucrtbase_cohab` (batch 510).
+passed for a source change, and a green gate failed on `verify_ucrtbase_cohab` (batch 510). `land --direct`
+refuses such a batch before it builds anything.
 
 Pre-check it with `tools/test-infra batch check <sha> [--queued <sha>]... [--supersedes
 <old>]`: the object exists, a claimed supersede really descends, the stat, the content

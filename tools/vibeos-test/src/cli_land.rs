@@ -259,6 +259,23 @@ fn preflight(repo: &Path) -> R<(String, String)> {
     Ok((branch, git(repo, &["rev-parse", "HEAD"])?))
 }
 
+/// Refuse a batch whose first-parent line is a lane's. `freshness.rs` dates sources by that line:
+/// after a fast-forwarded first merge, the lane's own merge of master passed for a source change,
+/// and a 19-minute gate failed on current archives (20261222-213930-Q1myih).
+fn refuse_lane_history(repo: &Path, remote: &str, head: &str) -> R<()> {
+    let base = git(repo, &["merge-base", remote, head])?;
+    let line = git(repo, &["rev-list", "--first-parent", head])?;
+    if line.lines().any(|c| c == base) {
+        return Ok(());
+    }
+    abort(format!(
+        "origin/master ({}) is not on this branch's first-parent line: a merge into it was a \
+         fast-forward, so the source-date lints would read a lane's history. Start again from \
+         origin/master and merge each lane with `git merge --no-ff <sha>`",
+        short(&base)
+    ))
+}
+
 /// `_warm_preflight`: refuse a lane whose code no build has seen. Fails OPEN.
 fn warm_preflight(repo: &Path, args: &Value) -> R<Stage> {
     if flag(args, "cold") {
@@ -1315,6 +1332,7 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
         ));
         return Ok(());
     }
+    refuse_lane_history(repo, &remote, &head)?;
     let behind = git_ok(repo, &["merge-base", "--is-ancestor", &remote, &head]);
     let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
     let stamp = fresh_full_stamp(repo, &tree, now(), None)?.is_some();
@@ -1442,6 +1460,56 @@ pub fn land_direct(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two batches with the same content: one fast-forwarded onto a lane that had merged master,
+    /// one built with --no-ff.
+    #[test]
+    fn a_batch_on_a_lanes_history_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let sh = |args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.ff=true"])
+                .args(args)
+                .current_dir(repo)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        let commit = |name: &str| {
+            fs::write(repo.join(name), name).unwrap();
+            sh(&["add", name]);
+            sh(&["commit", "-q", "-m", name]);
+        };
+        sh(&["init", "-q", "-b", "master"]);
+        commit("base");
+        sh(&["switch", "-q", "-c", "lane"]);
+        commit("lane-work");
+        sh(&["switch", "-q", "master"]);
+        commit("landed");
+        sh(&["switch", "-q", "lane"]);
+        sh(&["merge", "-q", "--no-edit", "master"]);
+        let check = |head: &str| {
+            let sha = |r: &str| git(repo, &["rev-parse", r]).unwrap();
+            refuse_lane_history(repo, &sha("master"), &sha(head)).is_ok()
+        };
+
+        sh(&["switch", "-q", "-c", "fast-forwarded", "master"]);
+        sh(&["merge", "-q", "lane"]);
+        assert!(!check("fast-forwarded"));
+        sh(&["switch", "-q", "-c", "batch", "master"]);
+        sh(&["merge", "-q", "--no-ff", "--no-edit", "lane"]);
+        assert!(check("batch"));
+        // A commit straight on master, and a batch that master has since moved past.
+        sh(&["switch", "-q", "-c", "own", "master"]);
+        commit("own-work");
+        assert!(check("own"));
+        sh(&["switch", "-q", "master"]);
+        commit("landed-later");
+        assert!(check("batch"));
+    }
 
     #[test]
     fn the_docs_predicate_matches_tools_docs_only_py() {

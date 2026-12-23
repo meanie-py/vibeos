@@ -1573,6 +1573,17 @@ pub unsafe extern "system" fn NtOpenProcess(
 const PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS: ULONG = 0x0000_0001;
 const STATUS_NO_MORE_ENTRIES: NTSTATUS = 0x8000_001A_u32 as i32;
 
+/// Whether an object, a process or thread the caller holds a reference to, is still being created:
+/// listed, but not yet through ObInsertObject. ObOpenObjectByPointer refuses it, and a walk has to
+/// pass over it, or it would end there. Once clear, the bit stays clear.
+macro_rules! being_created {
+    ($object:expr) => {
+        (&raw const (*ntkrnl_sys::macros::OBJECT_TO_OBJECT_HEADER($object as PVOID)).Flags).read_volatile()
+            & OB_FLAG_CREATE_INFO
+            != 0
+    };
+}
+
 /// Opens `object` for the caller and stores the handle through `new_handle`, closing it
 /// again if that store faults. Consumes the caller's reference on `object`.
 unsafe fn PspOpenNextObject(
@@ -1644,7 +1655,10 @@ pub unsafe extern "system" fn NtGetNextProcess(
     }
 
     // Drops the reference on `process`.
-    let next = PsGetNextProcessEx(process, reverse);
+    let mut next = PsGetNextProcessEx(process, reverse);
+    while !next.is_null() && being_created!(next) {
+        next = PsGetNextProcessEx(next, reverse);
+    }
     if next.is_null() {
         return STATUS_NO_MORE_ENTRIES;
     }
@@ -1717,7 +1731,10 @@ pub unsafe extern "system" fn NtGetNextThread(
     }
 
     // Drops the reference on `thread`.
-    let next = PsGetNextProcessThread(process.as_ptr(), thread);
+    let mut next = PsGetNextProcessThread(process.as_ptr(), thread);
+    while !next.is_null() && being_created!(next) {
+        next = PsGetNextProcessThread(process.as_ptr(), next);
+    }
     drop(process);
     if next.is_null() {
         return STATUS_NO_MORE_ENTRIES;
