@@ -61,6 +61,7 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -1098,6 +1099,27 @@ _INTERFACE_DEFS_RE = re.compile(
 _LINK_LIBS_RE = re.compile(r"\btarget_link_libraries\s*\(\s*(\w+)\s+([^)]*)\)")
 
 
+def _cmake_files(repo_root: Path) -> tuple[Path, ...]:
+    """Every CMakeLists.txt, then every *.cmake, under the scan roots.
+
+    A directory holding CACHEDIR.TAG is a cache (cargo tags each target directory it
+    creates) and holds no source, so it is not entered: sdk/lib/rust/target alone is tens of
+    thousands of directories.
+    """
+    lists: list[Path] = []
+    modules: list[Path] = []
+    for top in _INTERFACE_SCAN_ROOTS:
+        for parent, dirs, files in os.walk(repo_root / top):
+            if "CACHEDIR.TAG" in files:
+                dirs.clear()
+                continue
+            dirs.sort()
+            base = Path(parent)
+            lists += [base / name for name in files if name == "CMakeLists.txt"]
+            modules += [base / name for name in sorted(files) if name.endswith(".cmake")]
+    return (*lists, *modules)
+
+
 @functools.lru_cache(maxsize=4)
 def _interface_definition_index(repo_root: Path) -> dict[str, tuple[str, ...]]:
     """`target_compile_definitions(<name> INTERFACE <defs>)` across the tree: name -> -D flags.
@@ -1106,18 +1128,15 @@ def _interface_definition_index(repo_root: Path) -> dict[str, tuple[str, ...]]:
     `_CRT_DECLARE_NONSTDC_NAMES=1` is what declares `wcsicmp` for every Wine TU that links it.
     """
     index: dict[str, list[str]] = {}
-    for top in _INTERFACE_SCAN_ROOTS:
-        for cm in [*(repo_root / top).rglob("CMakeLists.txt"), *(repo_root / top).rglob("*.cmake")]:
-            try:
-                text = _strip_cmake_comments(cm.read_text(errors="replace"))
-            except OSError:
-                continue
-            for m in _INTERFACE_DEFS_RE.finditer(text):
-                for d in m.group(2).split():
-                    if "$" not in d:
-                        index.setdefault(m.group(1), []).append(
-                            d if d.startswith("-D") else f"-D{d}"
-                        )
+    for cm in _cmake_files(repo_root):
+        try:
+            text = _strip_cmake_comments(cm.read_text(errors="replace"))
+        except OSError:
+            continue
+        for m in _INTERFACE_DEFS_RE.finditer(text):
+            for d in m.group(2).split():
+                if "$" not in d:
+                    index.setdefault(m.group(1), []).append(d if d.startswith("-D") else f"-D{d}")
     return {k: tuple(v) for k, v in index.items()}
 
 
@@ -1146,20 +1165,21 @@ def _pre_cargo_link_libs(cmake: Path, target: str) -> tuple[str, ...]:
 def _interface_include_index(repo_root: Path) -> dict[str, tuple[Path, ...]]:
     """`target_include_directories(<name> INTERFACE <dirs>)` across the tree: name -> dirs."""
     index: dict[str, list[Path]] = {}
-    for top in _INTERFACE_SCAN_ROOTS:
-        for cm in (repo_root / top).rglob("CMakeLists.txt"):
-            try:
-                text = _strip_cmake_comments(cm.read_text(errors="replace"))
-            except OSError:
-                continue
-            for m in _INTERFACE_INCLUDE_RE.finditer(text):
-                for d in m.group(2).split():
-                    d = d.replace("${CMAKE_CURRENT_SOURCE_DIR}", str(cm.parent)).replace(
-                        "${REACTOS_SOURCE_DIR}", str(repo_root)
-                    )
-                    if "$" not in d:
-                        path = Path(d) if Path(d).is_absolute() else cm.parent / d
-                        index.setdefault(m.group(1), []).append(path)
+    for cm in _cmake_files(repo_root):
+        if cm.name != "CMakeLists.txt":
+            continue
+        try:
+            text = _strip_cmake_comments(cm.read_text(errors="replace"))
+        except OSError:
+            continue
+        for m in _INTERFACE_INCLUDE_RE.finditer(text):
+            for d in m.group(2).split():
+                d = d.replace("${CMAKE_CURRENT_SOURCE_DIR}", str(cm.parent)).replace(
+                    "${REACTOS_SOURCE_DIR}", str(repo_root)
+                )
+                if "$" not in d:
+                    path = Path(d) if Path(d).is_absolute() else cm.parent / d
+                    index.setdefault(m.group(1), []).append(path)
     return {k: tuple(v) for k, v in index.items()}
 
 
@@ -2492,27 +2512,32 @@ def _foreign_build_flags(
             g = _guard_macro(line)
             if g is not None:
                 guards.add(g[0])
-    out: set[str] = set()
-    for macro in sorted(guards - named):
 
-        def grep(pattern: str, *paths: str) -> bool:
-            r = subprocess.run(
-                ["git", "-C", str(repo_root), "grep", "-qE", "-e", pattern, "--", *paths],
-                capture_output=True,
-            )
-            return r.returncode == 0
+    def grep(flags: str, pattern: str, *paths: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            ["git", "-C", str(repo_root), "grep", flags, "-e", pattern, "--", *paths],
+            capture_output=True,
+        )
 
-        if grep(_DEFINE_DIRECTIVE_RE.format(macro)):
-            continue
-        # An autoconf feature macro has exactly one source, wine's config.h, which this tree
-        # ships; one it never `#define`s (nor `#undef`s: the snapshot predates it) is off.
-        # winhttp's session.c guards `#include <CoreServices/CoreServices.h>` with
-        # HAVE_CORESERVICES_CORESERVICES_H, and the island asked for the macOS header.
-        if macro.startswith("HAVE_") or grep(
-            _FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"
-        ):
-            out.add(macro)
-    return frozenset(out)
+    # Both conditions must hold, so the cheap one (CMake files only) goes first, and the
+    # whole tree is searched once for all the macros it leaves.
+    # An autoconf feature macro has exactly one source, wine's config.h, which this tree
+    # ships; one it never `#define`s (nor `#undef`s: the snapshot predates it) is off.
+    # winhttp's session.c guards `#include <CoreServices/CoreServices.h>` with
+    # HAVE_CORESERVICES_CORESERVICES_H, and the island asked for the macOS header.
+    switches = [
+        macro
+        for macro in sorted(guards - named)
+        if macro.startswith("HAVE_")
+        or grep("-qE", _FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake").returncode
+        == 0
+    ]
+    if not switches:
+        return frozenset()
+    # -a: a header git takes for binary still defines its macros.
+    found = grep("-ahoE", _DEFINE_DIRECTIVE_RE.format(f"({'|'.join(switches)})")).stdout
+    defined = {line.split()[-1] for line in found.decode("ascii", "replace").splitlines()}
+    return frozenset(switches) - defined
 
 
 #: wine/winternl.h prototypes whose return type disagrees with ReactOS ntdll's definition.
