@@ -1212,7 +1212,7 @@ fn main() {
         .unwrap()
         .lines()
         .filter(|l| l.trim() != "#[no_mangle]" && !l.starts_with("//!"))
-        .map(|l| format!("{l}\n"))
+        .map(|l| format!("{}\n", l.replace("crate::core_rs", "rtl_strings::core_rs")))
         .collect();
     fs::write(out.join("nls_tables_port.rs"), port).unwrap();
 

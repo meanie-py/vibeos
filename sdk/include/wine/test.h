@@ -116,6 +116,8 @@ struct winetest_thread_data
     unsigned int todo_level;         /* current todo nesting level */
     unsigned int nocount_level;
     int todo_do_loop;
+    unsigned int wine_todo_level;    /* like todo_level, for the todo_wine marks */
+    int next_wine_todo;              /* the mark of the todo about to start */
     char *str_pos;                   /* position in debug buffer */
     char strings[2000];              /* buffer for debug strings */
     char context[8][128];            /* data to print before messages */
@@ -183,8 +185,8 @@ extern void winetest_wait_child_process( HANDLE process );
 #define todo_wine               todo_ros
 #define todo_wine_if            todo_ros_if
 #else
-#define todo_wine               todo_if(!strcmp(winetest_platform, "wine"))
-#define todo_wine_if(is_todo)   todo_if((is_todo) && !strcmp(winetest_platform, "wine"))
+#define todo_wine               todo_wine_if(TRUE)
+#define todo_wine_if(is_todo)   todo_if(winetest_wine_todo((is_todo) != 0))
 #endif
 
 #ifndef ARRAY_SIZE
@@ -374,7 +376,8 @@ static int winetest_vok( int condition, const char *msg, va_list args )
     {
         if (!condition)
         {
-            winetest_print_context( "Test failed: " );
+            /* Fails in Wine too. Only a label: the check counts as failed either way. */
+            winetest_print_context( data->wine_todo_level ? "Test failed: (todo in Wine) " : "Test failed: " );
             winetest_end_report(msg, args);
             if ((data->nocount_level & 2) == 0)
             InterlockedIncrement(&winetest_failures);
@@ -507,7 +510,17 @@ static inline void winetest_start_todo( int is_todo )
 {
     struct winetest_thread_data *data = winetest_get_thread_data();
     data->todo_level = (data->todo_level << 1) | (is_todo != 0);
+    data->wine_todo_level = (data->wine_todo_level << 1) | data->next_wine_todo;
+    data->next_wine_todo = 0;
     data->todo_do_loop=1;
+}
+
+/* Notes what a todo_wine says and returns whether it is a todo on this platform. A return or goto
+ * out of the block leaves the mark on for the rest of the thread, as it does todo_level. */
+static inline int winetest_wine_todo( int is_todo )
+{
+    winetest_get_thread_data()->next_wine_todo = is_todo;
+    return is_todo && !strcmp( winetest_platform, "wine" );
 }
 
 static inline int winetest_loop_todo(void)
@@ -522,6 +535,7 @@ static inline void winetest_end_todo(void)
 {
     struct winetest_thread_data *data = winetest_get_thread_data();
     data->todo_level >>= 1;
+    data->wine_todo_level >>= 1;
 }
 
 /* Adds a string to be prepended to the test traces and failure messages.

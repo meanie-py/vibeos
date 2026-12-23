@@ -56,6 +56,17 @@ static void TEST_LCMapStringW(void)
     // Test broken reactos behavior
     LCMapStringW(LOCALE_INVARIANT, LCMAP_LOWERCASE, L"\x0104", -1, results, _countof(results));
     ok_wstr(results,L"\x0105");
+
+    // One-way case mappings need LCMAP_LINGUISTIC_CASING: micro sign, dotless i, titlecase Dz,
+    // final sigma; dotted I, ohm and kelvin signs
+    LCMapStringW(LOCALE_INVARIANT, LCMAP_UPPERCASE, L"\x00b5\x0131\x01c5\x03c2", -1, results, _countof(results));
+    ok_wstr(results, L"\x00b5\x0131\x01c5\x03c2");
+    LCMapStringW(LOCALE_INVARIANT, LCMAP_LOWERCASE, L"\x0130\x01c5\x2126\x212a", -1, results, _countof(results));
+    ok_wstr(results, L"\x0130\x01c5\x2126\x212a");
+    LCMapStringW(LOCALE_INVARIANT, LCMAP_UPPERCASE | LCMAP_LINGUISTIC_CASING, L"\x00b5\x0131\x01c5\x03c2", -1, results, _countof(results));
+    ok_wstr(results, L"\x039cI\x01c4\x03a3");
+    LCMapStringW(LOCALE_INVARIANT, LCMAP_LOWERCASE | LCMAP_LINGUISTIC_CASING, L"\x0130\x01c5\x2126\x212a", -1, results, _countof(results));
+    ok_wstr(results, L"i\x01c6\x03c9k");
 }
 
 START_TEST(LCMapString)
