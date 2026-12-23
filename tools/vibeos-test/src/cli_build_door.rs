@@ -620,7 +620,7 @@ impl Door<'_> {
                 Err(e) => Ok(json!({"ok": false, "why": [format!("payloads/compile.py: ERROR: {}", e.message)]})),
             },
             "payload_stamp" => self.op("payload_build_write_stamp", json!({"build_dir": bd, "environ": payload_env()})),
-            "store_gc" => match rt::scheduled_gc(Path::new(a["store"].as_str().unwrap_or("")), None, false) {
+            "store_gc" => match crate::store_gc::after_build(Path::new(a["store"].as_str().unwrap_or(""))) {
                 Ok(v) => Ok(json!(v)),
                 Err(e) => Ok(json!({"error": e.message})),
             },
