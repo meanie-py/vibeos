@@ -50,15 +50,17 @@ fn due(store: &Path, f: &Facts<'_>) -> bool {
     age(store, (f.now)()).is_none_or(|a| a >= every)
 }
 
-/// A gate that is running now, by its run folder: the summary names its process and that
-/// process's start, so a killed gate or a reused pid does not count.
+/// A gate or a landing that is running now, by its run folder. A landing publishes the seeds
+/// right after its gate, when a collection the gate had put off would start: 518's i386 seed
+/// waited 3 minutes for one (2026-12-23). The summary names its process and that process's
+/// start, so a killed gate or a reused pid does not count.
 fn running_gate(runs: &Path) -> Option<String> {
     let mut gates: Vec<PathBuf> = fs::read_dir(runs).ok()?.flatten().map(|e| e.path())
-        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains("-gate-"))).collect();
+        .filter(|p| p.file_name().is_some_and(|n| ["-gate-", "-land-"].iter().any(|k| n.to_string_lossy().contains(k)))).collect();
     gates.sort(); // by the time in the name
     gates.iter().rev().take(64).find_map(|p| {
         let j: Value = serde_json::from_slice(&fs::read(p.join("summary.json")).ok()?).ok()?;
-        if j["command"] != "gate" || j["verdict"] != "RUNNING" {
+        if (j["command"] != "gate" && j["command"] != "land") || j["verdict"] != "RUNNING" {
             return None;
         }
         let stat = fs::read_to_string(format!("/proc/{}/stat", j["pid"].as_u64()?)).ok()?;
@@ -76,7 +78,7 @@ fn needs(store: &Path) -> u64 {
 /// Why it must not start now.
 fn blocked(store: &Path, f: &Facts<'_>) -> Option<String> {
     if let Some(gate) = running_gate(f.runs) {
-        return Some(format!("a gate is running ({gate})"));
+        return Some(format!("a gate or a landing is running ({gate})"));
     }
     let (have, needs) = ((f.available)(), needs(store));
     let gib = |n: u64| n as f64 / GIB as f64;
@@ -194,6 +196,11 @@ mod tests {
         assert_eq!(running_gate(t.path()), None);
         gate(t.path(), "0-a-gate-i386", of("RUNNING", me, started(me)));
         assert_eq!(running_gate(t.path()).as_deref(), Some("0-a-gate-i386"));
+        let land = |verdict: &str| json!({"command": "land", "verdict": verdict, "pid": me, "pid_start_ticks": started(me)});
+        gate(t.path(), "6-a-land-master", land("RUNNING"));
+        assert_eq!(running_gate(t.path()).as_deref(), Some("6-a-land-master"));
+        gate(t.path(), "6-a-land-master", land("OK"));
+        assert_eq!(running_gate(t.path()).as_deref(), Some("0-a-gate-i386"));
     }
 
     #[test]
@@ -234,7 +241,7 @@ mod tests {
         memory.set(LEAST);
         let me = std::process::id();
         gate(&runs, "1-a-gate-i386", json!({"command": "gate", "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)}));
-        assert!(!build() && says("a gate is running (1-a-gate-i386)"));
+        assert!(!build() && says("a gate or a landing is running (1-a-gate-i386)"));
         fs::remove_dir_all(runs.join("1-a-gate-i386")).unwrap();
 
         // Another build is at it: nothing to do or say.
