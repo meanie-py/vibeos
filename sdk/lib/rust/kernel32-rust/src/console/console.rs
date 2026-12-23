@@ -25,7 +25,7 @@ extern "C" {
 
 // winnt.h PtrToUlong: truncate a pointer to a ULONG.
 #[inline]
-unsafe fn PtrToUlong(p: *mut core::ffi::c_void) -> ULONG {
+fn PtrToUlong(p: *mut core::ffi::c_void) -> ULONG {
     (p as usize) as ULONG
 }
 

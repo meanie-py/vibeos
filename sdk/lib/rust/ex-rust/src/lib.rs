@@ -77,6 +77,7 @@ pub mod keyedevt;
 pub mod locale;
 pub mod lookas;
 pub mod mutant;
+pub mod nlsfile;
 pub mod profile;
 pub mod pushlock;
 pub mod resource;

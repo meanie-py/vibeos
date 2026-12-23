@@ -185,6 +185,18 @@ pub unsafe extern "system" fn RtlInitCodePageTable(
     let hdr = table_base as *const NLS_FILE_HEADER;
     let cpt = &mut *code_page_table;
 
+    // UTF-8 has no tables, only a two-word stub that names it; Windows and Wine fill in this.
+    if (*hdr).CodePage == 65001 {
+        *cpt = core::mem::zeroed();
+        cpt.CodePage = 65001;
+        cpt.MaximumCharacterSize = 4;
+        cpt.DefaultChar = b'?' as u16;
+        cpt.UniDefaultChar = 0xFFFD;
+        cpt.TransDefaultChar = b'?' as u16;
+        cpt.TransUniDefaultChar = b'?' as u16;
+        return;
+    }
+
     cpt.CodePage = (*hdr).CodePage;
     cpt.MaximumCharacterSize = (*hdr).MaximumCharacterSize;
     cpt.DefaultChar = (*hdr).DefaultChar;
@@ -314,10 +326,59 @@ pub unsafe extern "system" fn RtlCustomCPToUnicodeN(
             u = u.add(1);
             c = c.add(1);
         }
+    } else {
+        // Wine's cp_mbstowcs; ReactOS asserts here. A lead byte that ends the string stands
+        // for itself, in the single-byte table.
+        let (max, len) = ((unicode_size / 2) as usize, custom_size as usize);
+        let src = custom_string as *const u8;
+        let (mut i, mut out) = (0usize, 0usize);
+        while i < len && out < max {
+            let ch = *src.add(i) as usize;
+            i += 1;
+            let off = *cp.DBCSOffsets.add(ch) as usize;
+            let wide = if off != 0 && i < len {
+                i += 1;
+                *cp.DBCSOffsets.add(off + *src.add(i - 1) as usize)
+            } else {
+                *cp.MultiByteTable.add(ch)
+            };
+            *unicode_string.add(out) = wide;
+            out += 1;
+        }
+        if !result_size.is_null() {
+            *result_size = (out * 2) as u32;
+        }
     }
-    // else: genuine ASSERT(FALSE) — release no-op, fall through.
 
     STATUS_SUCCESS
+}
+
+/// Wine's cp_wcstombs for a double-byte code page, which ReactOS asserts on: a character that
+/// needs two bytes is not split at the end of the buffer. Returns the bytes stored.
+unsafe fn wide_to_dbcs(
+    cp: &CPTABLEINFO,
+    dst: *mut u8,
+    dst_size: u32,
+    src: *const u16,
+    src_size: u32,
+    map: impl Fn(u16) -> u16,
+) -> u32 {
+    let table = cp.WideCharTable as *const u16;
+    let mut out = 0u32;
+    for i in 0..(src_size / 2) as usize {
+        let [lead, trail] = (*table.add(map(*src.add(i)) as usize)).to_be_bytes();
+        let need = if lead != 0 { 2 } else { 1 };
+        if dst_size - out < need {
+            break;
+        }
+        if lead != 0 {
+            *dst.add(out as usize) = lead;
+            out += 1;
+        }
+        *dst.add(out as usize) = trail;
+        out += 1;
+    }
+    out
 }
 
 #[no_mangle]
@@ -350,8 +411,12 @@ pub unsafe extern "system" fn RtlUnicodeToCustomCPN(
             c = c.add(1);
             u = u.add(1);
         }
+    } else {
+        let len = wide_to_dbcs(cp, custom_string as *mut u8, custom_size, unicode_string, unicode_size, |c| c);
+        if !result_size.is_null() {
+            *result_size = len;
+        }
     }
-    // else: genuine ASSERT(FALSE) — release no-op, fall through.
 
     STATUS_SUCCESS
 }
@@ -387,8 +452,12 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeToCustomCPN(
             c = c.add(1);
             u = u.add(1);
         }
+    } else {
+        let len = wide_to_dbcs(cp, custom_string as *mut u8, custom_size, unicode_string, unicode_size, |c| unsafe { RtlpUpcaseUnicodeChar(c) });
+        if !result_size.is_null() {
+            *result_size = len;
+        }
     }
-    // else: genuine ASSERT(FALSE) — release no-op, fall through.
 
     STATUS_SUCCESS
 }

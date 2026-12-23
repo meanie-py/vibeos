@@ -1867,6 +1867,7 @@ pub unsafe extern "C" fn LsapLogonUser(
     let mut Status: NTSTATUS;
     let mut UserName: PUNICODE_STRING = core::ptr::null_mut();
     let mut LogonDomainName: PUNICODE_STRING = core::ptr::null_mut();
+    let UserSid: PSID;
 
     TRACE!(b"LsapLogonUser(%p %p)\n\0".as_ptr() as *const u8, RequestMsg, LogonContext);
 
@@ -2047,7 +2048,7 @@ pub unsafe extern "C" fn LsapLogonUser(
             ObjectAttributes.SecurityDescriptor = core::ptr::null_mut();
             ObjectAttributes.SecurityQualityOfService = &mut Qos as *mut _ as PVOID;
 
-            NtCreateToken(
+            Status = NtCreateToken(
                 &mut TokenHandle,
                 TOKEN_ALL_ACCESS,
                 &mut ObjectAttributes,
@@ -2062,6 +2063,13 @@ pub unsafe extern "C" fn LsapLogonUser(
                 core::ptr::null_mut(),
                 &raw mut (*RequestMsg).__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.LogonUserW.__bindgen_anon_1.Request.SourceContext as *mut _,
             );
+            if !NT_SUCCESS(Status) {
+                ERR!("NtCreateToken failed (Status 0x%08lx)\n", Status);
+                break 'done Status;
+            }
+
+            // The user this token was created for; the C reads TokenInfo1, which only V1 sets.
+            UserSid = LsapWorldSid;
         } else if TokenInformationType == LsaTokenInformationV1 {
             let mut NoPrivileges: TOKEN_PRIVILEGES = TOKEN_PRIVILEGES { PrivilegeCount: 0, Privileges: [LUID_AND_ATTRIBUTES{ Luid: LUID { LowPart: 0, HighPart: 0 }, Attributes: 0}; 1] };
             let mut TokenSd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
@@ -2109,6 +2117,8 @@ pub unsafe extern "C" fn LsapLogonUser(
                 ERR!("NtCreateToken failed (Status 0x%08lx)\n", Status);
                 break 'done Status;
             }
+
+            UserSid = (*TokenInfo1).User.User.Sid;
         } else {
             FIXME!("TokenInformationType %d is not supported!\n", TokenInformationType as u32);
             Status = STATUS_NOT_IMPLEMENTED;
@@ -2130,7 +2140,7 @@ pub unsafe extern "C" fn LsapLogonUser(
             LogonType as ULONG,
             UserName,
             LogonDomainName,
-            (*TokenInfo1).User.User.Sid,
+            UserSid,
         );
         if !NT_SUCCESS(Status) {
             ERR!("LsapSetLogonSessionData failed (Status 0x%08lx)\n", Status);
@@ -2148,6 +2158,9 @@ pub unsafe extern "C" fn LsapLogonUser(
         );
         if !NT_SUCCESS(Status) {
             ERR!("NtDuplicateObject failed (Status 0x%08lx)\n", Status);
+        } else {
+            // DUPLICATE_CLOSE_SOURCE has closed it; the C closes it again below.
+            TokenHandle = core::ptr::null_mut();
         }
 
         // Success path; Status will be the result of the duplicate call.

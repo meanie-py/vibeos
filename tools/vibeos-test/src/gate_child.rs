@@ -435,7 +435,7 @@ pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Valu
     )?;
     Ok(json!({"arch":lane,"ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}))
 }
-/// The boot half of a payload lane: `smoke --arch amd64 --payload <payload>` on the media
+/// The boot half of a payload lane: `smoke --arch amd64 --payload <payload> --payload-only` on the media
 /// payload_media mastered, graded by the payload's own ratchet-amd64.txt (payload.rs).
 pub fn payload_lane(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let lane = s(a, "lane", "").to_owned();
@@ -443,7 +443,8 @@ pub fn payload_lane(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value
     let mut smoke_args = a.clone();
     smoke_args["arch"] = json!("amd64");
     let mut extra = text_lines(&a["extra"]);
-    extra.extend(["--payload".into(), payload.clone()]);
+    // One boot: the payload's own, held to every check the smoke boot makes (payload_boot.rs).
+    extra.extend(["--payload".into(), payload.clone(), "--payload-only".into()]);
     smoke_args["extra"] = json!(extra);
     let mut smoke_env = env(a);
     smoke_env["VIBEOS_BOOT_MEDIA"] = json!(repo.join(payload_media_dir(&payload)).join("livecd.iso"));

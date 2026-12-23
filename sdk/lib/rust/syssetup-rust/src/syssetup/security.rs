@@ -2015,15 +2015,7 @@ pub unsafe extern "C" fn SetAutoAdminLogon() {
                     * (core::mem::size_of::<u16>() as u32) as usize) as u32,
             );
 
-            RegSetValueExW(
-                hKey,
-                w!("DefaultPassword") as LPCWSTR,
-                0,
-                (REG_SZ) as u32,
-                AdminInfo.Password as LPBYTE,
-                ((wcslen(AdminInfo.Password) + 1)
-                    * (core::mem::size_of::<u16>() as u32) as usize) as u32,
-            );
+            // Unlike the C, the password is not written here: this key is no place for secrets.
         }
 
         break 'done;

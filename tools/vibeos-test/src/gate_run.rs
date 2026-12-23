@@ -160,6 +160,15 @@ pub fn retryable(cls: &str, summary: &Value) -> bool {
             && summary["hang_kind"] == "slow"
             && summary["wedge_confirmed"] != true)
 }
+/// Whether attempt `next` of a lane that failed as `cls` waits until the gate's other lanes are
+/// done. A rerun used to always wait, so a lane failing early still added its whole length to
+/// the end of the gate (conformance:i386, about 250 s, batch 513). It now starts at once, except
+/// where a busy machine is itself the cause: a starved lane never got its slot, and a failure
+/// under load (the net suite, a guest still printing at its deadline) keeps its last attempt for
+/// a quiet machine.
+pub fn retry_waits(cls: &str, next: usize, retries: usize) -> bool {
+    cls == "HOST_STARVED" || (matches!(cls, "NET_FLAKE" | "HANG_TIMEOUT") && next > retries)
+}
 #[derive(Clone)]
 struct Task {
     kind: String,
@@ -266,6 +275,47 @@ impl Gate<'_> {
                 attempt,
             },
         );
+        Ok(())
+    }
+    /// Run `lane` again if its last attempt left it red and a retry may fix that. While the
+    /// gate is `busy`, not when the retry is one that waits (`retry_waits`).
+    fn retry(&mut self, lane: &str, retries: usize, busy: bool) -> Result<()> {
+        let r = &self.results[lane];
+        let next = r["attempts"].as_u64().unwrap_or(1) as usize + 1;
+        let class = r["last_classification"].as_str().unwrap_or(s(r, "classification", ""));
+        if r["ok"] == true
+            || r["retryable"] != true
+            || next > retries + 1
+            || (busy && retry_waits(class, next, retries))
+        {
+            return Ok(());
+        }
+        let extra = self.ladder.get(lane).cloned().unwrap_or(json!([]));
+        self.submit("retry", lane, next, extra)
+    }
+    /// Record a retry's result. A lane red to the end reports its FIRST failure, and one that
+    /// recovers or turns into a failure no retry may touch keeps the first beside the new.
+    fn retried(&mut self, t: &Task, mut r: Value) -> Result<()> {
+        let previous = self
+            .results
+            .get_mut(&t.lane)
+            .ok_or("retry without first attempt")?;
+        if previous.get("first_attempt").is_none() {
+            previous["first_attempt"] = crate::first_attempt::record(previous);
+        }
+        if r["ok"] != true && r["retryable"] == true {
+            previous["attempts"] = json!(t.attempt);
+            previous["last_classification"] = r["classification"].clone();
+            return Ok(());
+        }
+        r["attempts"] = json!(t.attempt);
+        r["arch"] = json!(t.lane);
+        if r["ok"] == true {
+            r["recovered"] = json!(true);
+        }
+        r["first_classification"] = previous["classification"].clone();
+        r["first_attempt"] = previous["first_attempt"].clone();
+        self.results.insert(t.lane.clone(), r);
         Ok(())
     }
     fn launch(&mut self, arch: &str) -> Result<()> {
@@ -751,7 +801,12 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     let mut r = r;
                     r["arch"] = json!(t.lane);
                     r["attempts"] = json!(t.attempt);
-                    g.results.insert(t.lane, r);
+                    g.results.insert(t.lane.clone(), r);
+                    g.retry(&t.lane, retries, true)?;
+                }
+                "retry" => {
+                    g.retried(&t, r)?;
+                    g.retry(&t.lane, retries, true)?;
                 }
                 _ => g.collect_check(&t, &r)?,
             }
@@ -795,49 +850,15 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )?;
         }
     }
-    // Retrying lanes remain parallel; each lane has only one attempt alive at a time.
-    let lanes = g.results.keys().cloned().collect::<Vec<_>>();
-    for lane in &lanes {
-        let r = &g.results[lane];
-        if retries > 0 && r["ok"] != true && r["retryable"] == true {
-            let extra = g.ladder.get(lane).cloned().unwrap_or(json!([]));
-            g.submit("retry", lane, 2, extra)?;
-        }
+    // The reruns that waited for a quiet machine. They stay parallel; each lane has only one
+    // attempt alive at a time.
+    for lane in g.results.keys().cloned().collect::<Vec<_>>() {
+        g.retry(&lane, retries, false)?;
     }
     while !g.pending.is_empty() {
-        for (t, mut r) in g.poll()? {
-            let previous = g
-                .results
-                .get_mut(&t.lane)
-                .ok_or("retry without first attempt")?;
-            previous["attempts"] = json!(t.attempt);
-            if r["ok"] == true {
-                r["attempts"] = json!(t.attempt);
-                r["arch"] = json!(t.lane);
-                r["recovered"] = json!(true);
-                r["first_classification"] = previous["classification"].clone();
-                r["first_attempt"] = previous
-                    .get("first_attempt")
-                    .cloned()
-                    .unwrap_or_else(|| crate::first_attempt::record(previous));
-                g.results.insert(t.lane.clone(), r);
-            } else if r["retryable"] != true {
-                r["attempts"] = json!(t.attempt);
-                r["arch"] = json!(t.lane);
-                r["first_classification"] = previous["classification"].clone();
-                r["first_attempt"] = previous
-                    .get("first_attempt")
-                    .cloned()
-                    .unwrap_or_else(|| crate::first_attempt::record(previous));
-                g.results.insert(t.lane.clone(), r);
-            } else if t.attempt <= retries {
-                // A third attempt still reports the FIRST one: keep it before the next retry.
-                if previous.get("first_attempt").is_none() {
-                    previous["first_attempt"] = crate::first_attempt::record(previous);
-                }
-                let extra = g.ladder.get(&t.lane).cloned().unwrap_or(json!([]));
-                g.submit("retry", &t.lane, t.attempt + 1, extra)?;
-            }
+        for (t, r) in g.poll()? {
+            g.retried(&t, r)?;
+            g.retry(&t.lane, retries, false)?;
         }
     }
     let mut presentation = requested.clone();
@@ -1088,6 +1109,17 @@ mod payload_schedule_tests {
         // The gate looks at the lanes in order, so the one waited for has to come first.
         for (i, p) in PAYLOAD_LANES.iter().enumerate() {
             assert!(p.after.is_none_or(|a| PAYLOAD_LANES[..i].iter().any(|q| q.lane == a)));
+        }
+    }
+    #[test]
+    fn a_rerun_waits_for_a_quiet_machine_only_where_load_is_the_cause() {
+        for class in ["KNOWN_FLAKE", "FLAKY", "LAUNCH_FAIL", "CONFORMANCE_RED", "VM_CLEANUP_FAIL"] {
+            assert!(!retry_waits(class, 2, 2) && !retry_waits(class, 3, 2), "{class}");
+        }
+        assert!(retry_waits("HOST_STARVED", 2, 2));
+        for class in ["NET_FLAKE", "HANG_TIMEOUT"] {
+            assert!(!retry_waits(class, 2, 2), "{class}: the first rerun starts at once");
+            assert!(retry_waits(class, 3, 2) && retry_waits(class, 2, 1), "{class}: the last one waits");
         }
     }
     #[test]
