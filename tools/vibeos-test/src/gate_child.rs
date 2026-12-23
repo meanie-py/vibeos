@@ -593,8 +593,6 @@ pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let arch = s(a, "arch", "");
     let vm_arch = if arch == "amd64" {
         "amd64-uefi"
-    } else if arch == "i386" {
-        "i386-uefi"
     } else {
         arch
     };

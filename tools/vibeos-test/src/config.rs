@@ -731,6 +731,9 @@ pub fn timeout_policy(
     }
     Ok((boot_timeout, silence))
 }
+pub(crate) const I386_NO_BOOT: &str =
+    "i386 no longer boots (native i386 retired, x64-primary-plan.md D1): build it with \
+     `build --arch i386 --usermode` and run its programs under WoW64 on amd64";
 fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig> {
     let arch = request["arch"]
         .as_str()
@@ -738,10 +741,7 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
     if arch.starts_with("i386") {
         // D1 (x64-primary-plan.md, cut step 5): i386 is a build arch only. Its user mode
         // runs under WoW64 on amd64 (and FEX on arm64); there is no i386 kernel to boot.
-        return Err(Error::new(
-            "i386 no longer boots (native i386 retired, x64-primary-plan.md D1): build it with \
-             `build --arch i386 --usermode` and run its programs under WoW64 on amd64",
-        ));
+        return Err(Error::new(I386_NO_BOOT));
     }
     let arch = match arch {
         "amd64" => "amd64-uefi",
