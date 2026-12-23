@@ -33,8 +33,6 @@ binaries:
     dest: bin/w11tok/w11tok.exe
   - src: tools/payloads/hostapps/w32sock-{arch}.exe
     dest: bin/w32sock/w32sock.exe
-  - src: tools/payloads/hostapps/backlog-{arch}.exe
-    dest: bin/backlog/backlog.exe
   - src: tools/payloads/hostapps/inhlist-{arch}.exe
     dest: bin/inhlist/inhlist.exe
   - src: tools/payloads/hostapps/kbdload-{arch}.exe

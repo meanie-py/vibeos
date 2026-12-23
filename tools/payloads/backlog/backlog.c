@@ -2,11 +2,13 @@
  * backlog: what a client sees when a listening socket's backlog is full.
  *
  * For each listen(n), 40 non-blocking connects go to a loopback listener that does not
- * accept. Then it accepts what is queued, and one more client connects.
+ * accept. Then it accepts what is queued, and one more client connects. PASS means the
+ * counts are Windows 11's (backlog.win11.txt); how long a refusal takes is only printed.
  */
 #define FD_SETSIZE 128
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <stdarg.h>
 #include <stdio.h>
 
 #define CLIENTS 40
@@ -14,7 +16,33 @@
 #define SOMAXCONN_HINT(b) (-(b)) /* ws2def.h */
 #endif
 
-static int run(int backlog, const char *name)
+ULONG __cdecl DbgPrint(const char *Format, ...);
+LONG NTAPI NtQuerySystemInformation(int Class, void *Buffer, ULONG Length, ULONG *Returned);
+
+static int failures;
+
+static void say(const char *fmt, ...)
+{
+    char buf[400];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    printf("%s", buf);
+    fflush(stdout);
+    DbgPrint("[BACKLOG] %s", buf);
+}
+
+/* SystemPerformanceInformation: AvailablePages at 44, NonPagedPoolPages at 116. */
+static void memory(const char *when)
+{
+    ULONG info[128] = {0}, got = 0;
+    LONG st = NtQuerySystemInformation(2, info, sizeof(info), &got);
+    say("memory %s: available=%lu nonpaged=%lu pages (status %lx)\n", when, info[11], info[29], st);
+}
+
+/* expect: how many of the clients Windows 11 lets wait. */
+static int run(int backlog, const char *name, int expect)
 {
     SOCKET l = socket(AF_INET, SOCK_STREAM, 0), c[CLIENTS], a;
     struct sockaddr_in sa = {0};
@@ -28,7 +56,8 @@ static int run(int backlog, const char *name)
     if (bind(l, (struct sockaddr *)&sa, sizeof(sa)) || getsockname(l, (struct sockaddr *)&sa, &len) ||
         listen(l, backlog))
     {
-        printf("backlog %s: setup failed %d\n", name, WSAGetLastError());
+        failures++;
+        say("backlog %s: setup failed %d\n", name, WSAGetLastError());
         return 1;
     }
     t0 = GetTickCount();
@@ -79,7 +108,8 @@ static int run(int backlog, const char *name)
             }
         }
     }
-    printf("backlog %s: connected=%d refused=%d other=%d (err %d) pending=%d; failures from %lu to %lu ms\n",
+    memory("with the backlog full");
+    say("backlog %s: connected=%d refused=%d other=%d (err %d) pending=%d; failures from %lu to %lu ms\n",
            name, ok, refused, other, last, CLIENTS - ok - refused - other, first, final);
 
     ioctlsocket(l, FIONBIO, &on);
@@ -92,11 +122,12 @@ static int run(int backlog, const char *name)
         closesocket(c[i]);
     a = socket(AF_INET, SOCK_STREAM, 0);
     r = connect(a, (struct sockaddr *)&sa, sizeof(sa));
-    printf("backlog %s: accepted=%d; one more connect after draining: %s\n", name, accepted,
+    if (ok != expect || refused != CLIENTS - expect || accepted != expect || r)
+        failures++;
+    say("backlog %s: accepted=%d; one more connect after draining: %s\n", name, accepted,
            r ? "failed" : "ok");
     closesocket(a);
     closesocket(l);
-    fflush(stdout);
     return 0;
 }
 
@@ -104,13 +135,15 @@ int main(void)
 {
     WSADATA d;
     WSAStartup(MAKEWORD(2, 2), &d);
-    run(-1, "-1");
-    run(0, "0");
-    run(1, "1");
-    run(5, "5");
-    run(16, "16");
-    run(SOMAXCONN, "SOMAXCONN");
-    run(SOMAXCONN_HINT(20), "SOMAXCONN_HINT(20)");
-    printf("backlog: done\n");
+    memory("before");
+    run(-1, "-1", CLIENTS);
+    run(0, "0", 1);
+    run(1, "1", 1);
+    run(5, "5", 5);
+    run(16, "16", 16);
+    run(SOMAXCONN, "SOMAXCONN", CLIENTS);
+    run(SOMAXCONN_HINT(20), "SOMAXCONN_HINT(20)", CLIENTS);
+    memory("after");
+    say("done VERDICT=%s (%d of 7 differ from Windows 11)\n", failures ? "FAIL" : "PASS", failures);
     return 0;
 }

@@ -1,0 +1,21 @@
+# backlog — how many connections wait on a listening socket, and what the next client sees.
+# Clients and server are in the guest, so nothing depends on QEMU's port forwarding.
+# Windows 11's answers: backlog.win11.txt. Its lines also give the free pages and nonpaged pool.
+#
+#   VIBEOS_PAYLOAD=backlog ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload backlog
+name: backlog
+description: fill listen() backlogs of several sizes and count who is refused
+
+build_hint: "tools/payloads/backlog/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/backlog/backlog-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/backlog.exe
+
+test:
+  net: true
+  launch_marker: "[BACKLOG] done"
+  pass_marker: "[BACKLOG] done VERDICT=PASS"
+  launch_drain_secs: 300
