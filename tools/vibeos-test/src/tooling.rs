@@ -178,6 +178,7 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "host_budget".into(),
             ];
             let mut cpus = 1;
+            let mut grow = false;
             // The xdist suites. tests/qemu/cli and test_scanner_controls were measured
             // 2026-12-06 at load 50-99, serial then -n 8 back to back: 860 s -> 103 s and
             // 301 s -> 65 s, with the same pass/fail set both ways (no parallel-unsafe test).
@@ -189,16 +190,22 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             ) || (pkg == "tools/rustconv" && target == "tests")
             {
                 cmd.extend(["-n".into(), "@HOST_JOB_CPUS@".into()]);
+                // One started narrow adds a worker per slot it gains (host_grow.py). The small
+                // chunk leaves tests for them: xdist hands out a quarter of the suite at once.
+                cmd.extend(["-p", "host_grow", "--maxschedchunk", "4"].map(String::from));
                 cpus = wide;
+                grow = true;
             } else if target == "tools/test_lint_findings_cache.py" {
                 // One pytest case drives four whole-tree binary passes. The
                 // native Rayon worker pool follows the broker grant directly.
                 cpus = wide.min(3);
             }
             if target == "tests/qemu/cli" {
+                // Its tests wait for about half their time (timers, sockets, fake VMs).
+                cmd.push("--workers-per-slot=2".into());
                 cmd.push("--ignore=tests/qemu/cli/test_portlease.py".into());
             }
-            checks.push(json!({"label":format!("pytest:{label}"),"receipt_scope":"tools-v1","cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus}));
+            checks.push(json!({"label":format!("pytest:{label}"),"receipt_scope":"tools-v1","cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus,"grow":grow}));
         }
     }
     let mut skipped = vec![];
@@ -226,8 +233,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             json!("lint"),
             json!("--cpus"),
             json!(cpus.to_string()),
-            json!("--"),
         ];
+        if c["grow"] == true {
+            wrapped.push(json!("--grow"));
+        }
+        wrapped.push(json!("--"));
         wrapped.extend(c["cmd"].as_array().ok_or("invalid tooling argv")?.iter().cloned());
         c["cmd"] = json!(wrapped);
     }
