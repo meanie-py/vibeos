@@ -95,3 +95,11 @@
   - A usbstor request-latency probe is parked, unvalidated: it never fired, and its slot table can leak. It is in stash "usb-starve: usbstor iolat probe (unvalidated, parked)" and `~/vibeos-rust-staging/usb-starve-20261210/`.
   - Copy `~/vibeos-rust-staging/flipped-drift-mmio-triage.md` into `flipped-drift-queue.md` (that file is on master now; still owed).
 - **Moved off this lane:** the DX follow-ons (d2d1/dwrite translation, modrun grades, replay-unsafe dwrite edits) are upstream-sync's; `port integrate` refuses d3dwine/ddraw until upstream-sync-dx lands.
+
+## arm64 clock drift: measure it on a Pi (owed, 2026-12-23)
+
+`arm64/clock.rs` used to arm each tick 10 ms after the last interrupt *ran*, so system time lost
+every interrupt's latency: 95 ticks a second under TCG, 100.0 since each tick is due one period
+after the last. The same code runs on the Pi 4 and Pi 5, where the loss should have been much
+smaller, but nobody has measured it before or after. When the bench is reachable: compare
+`KeQueryTickCount` with `KeQueryPerformanceCounter` over a minute (100 ticks a second are due).
