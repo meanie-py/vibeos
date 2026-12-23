@@ -40,9 +40,3 @@ pub mod arm64input;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-// `core` / `compiler_builtins` emit `.eh_frame` refs to
-// `rust_eh_personality`. Panic = abort never unwinds, but the symbol
-// must resolve. Same stub as kdcom-rust / freeldr-rust / hal-rust.
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}

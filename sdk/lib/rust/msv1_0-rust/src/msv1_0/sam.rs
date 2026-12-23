@@ -25,6 +25,7 @@ unsafe extern "C" fn GetAccountDomainSid(
 
     *Sid = (RtlAllocateHeap(RtlGetProcessHeap!(), 0, Length as SIZE_T)).cast();
     if (*Sid).is_null() {
+        ERR!("Failed to allocate SID\n");
         Status = STATUS_INSUFFICIENT_RESOURCES;
         if !PolicyInfo.is_null() {
             LsaIFree_LSAPR_POLICY_INFORMATION(PolicyAccountDomainInformation,
@@ -209,6 +210,7 @@ unsafe extern "C" fn SamValidateNormalUser(
 
     Status = GetAccountDomainSid(&mut AccountDomainSid);
     if !NT_SUCCESS(Status) {
+        ERR!("GetAccountDomainSid() failed (Status 0x%08lx)\n", Status);
         return Status;
     }
 
@@ -230,6 +232,7 @@ unsafe extern "C" fn SamValidateNormalUser(
             &mut DomainHandle,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("SamrOpenDomain failed (Status %08lx)\n", Status);
             break 'done;
         }
 
@@ -245,11 +248,13 @@ unsafe extern "C" fn SamValidateNormalUser(
             &mut Use,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("SamrLookupNamesInDomain failed (Status %08lx)\n", Status);
             Status = STATUS_NO_SUCH_USER;
             break 'done;
         }
 
         if (*Use.Element.offset(0)) != SidTypeUser {
+            ERR!("Account is not a user account!\n");
             Status = STATUS_NO_SUCH_USER;
             break 'done;
         }
@@ -262,29 +267,34 @@ unsafe extern "C" fn SamValidateNormalUser(
             &mut UserHandle,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("SamrOpenUser failed (Status %08lx)\n", Status);
             break 'done;
         }
 
         Status = SamrQueryInformationUser(UserHandle, UserAllInformation, &mut UserInfo);
         if !NT_SUCCESS(Status) {
+            ERR!("SamrQueryInformationUser failed (Status %08lx)\n", Status);
             break 'done;
         }
 
         if ((*UserInfo).All.UserAccountControl & USER_PASSWORD_NOT_REQUIRED) == 0 {
             Status = MsvpCheckPassword(PwdData, UserInfo);
             if !NT_SUCCESS(Status) {
+                ERR!("MsvpCheckPassword failed (Status %08lx)\n", Status);
                 break 'done;
             }
         }
 
         if *RelativeIds.Element.offset(0) != DOMAIN_USER_RID_ADMIN {
             if (*UserInfo).All.UserAccountControl & USER_ACCOUNT_DISABLED != 0 {
+                ERR!("Account disabled!\n");
                 *SubStatus = STATUS_ACCOUNT_DISABLED;
                 Status = STATUS_ACCOUNT_RESTRICTION;
                 break 'done;
             }
 
             if (*UserInfo).All.UserAccountControl & USER_ACCOUNT_AUTO_LOCKED != 0 {
+                ERR!("Account locked!\n");
                 *SubStatus = STATUS_ACCOUNT_LOCKED_OUT;
                 Status = STATUS_ACCOUNT_RESTRICTION;
                 break 'done;
@@ -298,6 +308,7 @@ unsafe extern "C" fn SamValidateNormalUser(
             if LogonTime.QuadPart as UINT64
                 >= *(core::ptr::addr_of!((*UserInfo).All.AccountExpires) as *const UINT64)
             {
+                ERR!("Account expired!\n");
                 *SubStatus = STATUS_ACCOUNT_EXPIRED;
                 Status = STATUS_ACCOUNT_RESTRICTION;
                 break 'done;
@@ -306,6 +317,7 @@ unsafe extern "C" fn SamValidateNormalUser(
             if LogonTime.QuadPart as UINT64
                 >= *(core::ptr::addr_of!((*UserInfo).All.PasswordMustChange) as *const UINT64)
             {
+                ERR!("Password expired!\n");
                 if *(core::ptr::addr_of!((*UserInfo).All.PasswordLastSet) as *const UINT64) == 0 {
                     *SubStatus = STATUS_PASSWORD_MUST_CHANGE;
                 } else {
@@ -316,12 +328,14 @@ unsafe extern "C" fn SamValidateNormalUser(
             }
 
             if !MsvpCheckLogonHours(&mut (*UserInfo).All.LogonHours, LogonTime) {
+                ERR!("Invalid logon hours!\n");
                 *SubStatus = STATUS_INVALID_LOGON_HOURS;
                 Status = STATUS_ACCOUNT_RESTRICTION;
                 break 'done;
             }
 
             if !MsvpCheckWorkstations(&mut (*UserInfo).All.WorkStations, (*ComputerName).Buffer) {
+                ERR!("Invalid workstation!\n");
                 *SubStatus = STATUS_INVALID_WORKSTATION;
                 Status = STATUS_ACCOUNT_RESTRICTION;
                 break 'done;
@@ -370,6 +384,7 @@ unsafe extern "C" fn GetNtAuthorityDomainSid(
     *Sid = RtlAllocateHeap(RtlGetProcessHeap!(), 0, Length as SIZE_T) as PRPC_SID;
     if (*Sid).is_null()
     {
+        ERR!("Failed to allocate SID\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -410,6 +425,7 @@ pub unsafe extern "C" fn SamValidateUser(
 
         Status = GetNtAuthorityDomainSid(AccountDomainSidPtr);
         if !NT_SUCCESS(Status) {
+            ERR!("GetNtAuthorityDomainSid() failed (Status 0x%08lx)\n", Status);
             return Status;
         }
 
@@ -459,6 +475,7 @@ pub unsafe extern "C" fn SamValidateUser(
             SubStatus,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("SamValidateNormalUser() failed (Status 0x%08lx)\n", Status);
             return Status;
         }
     }

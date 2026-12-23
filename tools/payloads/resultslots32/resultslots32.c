@@ -58,11 +58,24 @@ static void *find_stub(const char *module, DWORD number)
 #define WM_ASK (WM_APP + 1)
 #define BROADCAST_DENY 0x424D5144
 static UINT broadcast_msg;
+#define ANSWER 0x87654321
+static struct { int calls; HWND hwnd; UINT msg; ULONG_PTR context; LRESULT result; } async;
+
+static VOID CALLBACK answered(HWND hwnd, UINT msg, ULONG_PTR context, LRESULT result)
+{
+    async.calls++;
+    async.hwnd = hwnd;
+    async.msg = msg;
+    async.context = context;
+    async.result = result;
+}
 
 static LRESULT CALLBACK proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     if (msg == broadcast_msg && broadcast_msg)
         return BROADCAST_DENY;
+    if (msg == WM_ASK)
+        return ANSWER;
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
@@ -108,6 +121,13 @@ int main(void)
     ret = BroadcastSystemMessageExA(BSF_QUERY, &recipients, broadcast_msg, 0, 0, &info);
     CHECK("broadcast", ret == 0 && info.hwnd == window, "ret=%ld hwnd=%p want=%p desktop=%p",
           ret, info.hwnd, window, info.hdesk);
+
+    /* Two pointers go in through that slot, and five words come back through a callback. */
+    ret = SendMessageCallbackA(window, WM_ASK, 0, 0, answered, 0x9ABCDEF0);
+    CHECK("sendmessagecallback", ret && async.calls == 1 && async.hwnd == window && async.msg == WM_ASK &&
+          async.context == 0x9ABCDEF0 && async.result == (LRESULT)ANSWER,
+          "ret=%ld calls=%d hwnd=%p msg=%x context=%lx result=%lx", ret, async.calls, async.hwnd, async.msg,
+          async.context, async.result);
 
     font_info = (GETFONTFILEINFO)GetProcAddress(GetModuleHandleA("gdi32.dll"), "GetFontFileInfo");
     font.needed = UNSET;

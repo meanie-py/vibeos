@@ -12,3 +12,4 @@ crate-type = ["staticlib"]
 # No dependencies: kdstub.dll has no imports (the C module links nothing), so even
 # panic-common's KeBugCheckEx path would be an unresolved import.
 [dependencies]
+eh-personality = { path = "../eh-personality" }

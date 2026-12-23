@@ -93,6 +93,11 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
 
     (*Session).LogonType = LogonType;
 
+    // RtlValidateUnicodeString accepts NULL, but both names are read below.
+    if UserName.is_null() || LogonDomain.is_null() {
+        return STATUS_INVALID_PARAMETER;
+    }
+
     Status = RtlValidateUnicodeString(0u32, UserName as PCUNICODE_STRING);
     if !(Status >= 0) {
         return STATUS_INVALID_PARAMETER;

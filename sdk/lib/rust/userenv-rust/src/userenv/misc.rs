@@ -172,7 +172,7 @@ pub unsafe extern "C" fn CreateDefaultSecurityDescriptor() -> PSECURITY_DESCRIPT
             core::ptr::addr_of_mut!(EveryoneSid),
         ) == 0
     {
-        let _ = 0; // error path
+        DPRINT1!("Failed initializing the SIDs for the default security descriptor (0x%p, 0x%p, 0x%p)\n", LocalSystemSid, AdministratorsSid, EveryoneSid);
     } else {
         DaclSize = (core::mem::size_of::<ACL>() as u32)
             .wrapping_add(
@@ -188,13 +188,13 @@ pub unsafe extern "C" fn CreateDefaultSecurityDescriptor() -> PSECURITY_DESCRIPT
         );
 
         if pSD.is_null() {
-            let _ = 0; // error path
+            DPRINT1!("Failed to allocate the default security descriptor and ACL\n");
         } else if InitializeSecurityDescriptor((pSD).cast(), SECURITY_DESCRIPTOR_REVISION as u32) == 0 {
-            let _ = 0; // error path
+            DPRINT1!("Failed to initialize the default security descriptor\n");
         } else {
             Dacl = ((pSD as usize).wrapping_add(core::mem::size_of::<_SECURITY_DESCRIPTOR>())) as PACL;
             if InitializeAcl(Dacl, DaclSize, ACL_REVISION as u32) == 0 {
-                let _ = 0; // error path
+                DPRINT1!("Failed to initialize the DACL of the default security descriptor\n");
             } else if AddAccessAllowedAce(
                 Dacl,
                 ACL_REVISION as u32,
@@ -202,7 +202,7 @@ pub unsafe extern "C" fn CreateDefaultSecurityDescriptor() -> PSECURITY_DESCRIPT
                 LocalSystemSid,
             ) == 0
             {
-                let _ = 0; // error path
+                DPRINT1!("Failed to add the SYSTEM ACE\n");
             } else if AddAccessAllowedAce(
                 Dacl,
                 ACL_REVISION as u32,
@@ -210,7 +210,7 @@ pub unsafe extern "C" fn CreateDefaultSecurityDescriptor() -> PSECURITY_DESCRIPT
                 AdministratorsSid,
             ) == 0
             {
-                let _ = 0; // error path
+                DPRINT1!("Failed to add the Administrators ACE\n");
             } else if AddAccessAllowedAce(
                 Dacl,
                 ACL_REVISION as u32,
@@ -218,9 +218,9 @@ pub unsafe extern "C" fn CreateDefaultSecurityDescriptor() -> PSECURITY_DESCRIPT
                 EveryoneSid,
             ) == 0
             {
-                let _ = 0; // error path
+                DPRINT1!("Failed to add the Everyone ACE\n");
             } else if SetSecurityDescriptorDacl((pSD).cast(), 1, Dacl, 0) == 0 {
-                let _ = 0; // error path
+                DPRINT1!("Failed to set the DACL of the default security descriptor\n");
             } else {
                 // success path, skip cleanup
                 if !LocalSystemSid.is_null() {

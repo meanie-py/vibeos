@@ -12,11 +12,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-/// core's i386 `.eh_frame` names a personality routine; nothing here unwinds, so it is
-/// never called (the pseh-rust / delayimp-rust pattern).
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 #[no_mangle]
 pub extern "C" fn atan2(y: f64, x: f64) -> f64 {
     libm::atan2(y, x)

@@ -69,8 +69,10 @@ extern "C" {
 
 #[no_mangle]
 pub unsafe extern "C" fn DsSetupInit() {
-    // WARN on failure is release-inert; faithful no-op-on-error control flow.
-    let _status = RpcServerRegisterIf(dssetup_v0_0_s_ifspec, null_mut(), null_mut());
+    let Status = RpcServerRegisterIf(dssetup_v0_0_s_ifspec, null_mut(), null_mut());
+    if Status != 0 {
+        WARN!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
+    }
 }
 
 unsafe fn DsRolepGetBasicInfo(domain_info: *mut PDSROLER_PRIMARY_DOMAIN_INFORMATION) -> u32 {

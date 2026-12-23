@@ -560,8 +560,9 @@ pub fn scanf_engine<E: Elem, S: Sink>(
                             width -= 1;
                         }
                     }
-                    if !suppress {
-                        sink.terminate(); // %[ ALWAYS terminates
+                    // Nothing matched: Windows leaves the buffer alone (scanf.h wrote a NUL).
+                    if !suppress && st != 0 {
+                        sink.terminate();
                     }
                 }
                 // ---- default (incl. %%) -----------------------------

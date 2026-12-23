@@ -161,6 +161,7 @@ unsafe fn IntSetProcessRestricted(ppi: PPROCESSINFO, bRestricted: bool) {
                 &flags as *const u32 as *const core::ffi::c_void,
                 core::mem::size_of::<u32>(),
             );
+            crate::wow64::Wow64SyncClientInfo(pti);
         }
 
         pti = (*pti).ptiSibling;

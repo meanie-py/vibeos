@@ -1130,7 +1130,7 @@ def test_scaffold_writes_the_crate_skeleton(tmp_path):
     assert 'features = ["user"]' in cargo and "ntdll-sys" in cargo
     lib = (out / "src/lib.rs").read_text()
     assert "pub mod main;" in lib and "pub mod helper;" in lib
-    assert "#[panic_handler]" in lib and "rust_eh_personality" in lib
+    assert "#[panic_handler]" in lib and "fn rust_eh_personality" not in lib
     # an ungenerated island must FAIL the build loudly, never compile as an empty module
     assert "compile_error!" in (out / "src/types_i386.rs").read_text()
 

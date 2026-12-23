@@ -996,6 +996,7 @@ pub unsafe extern "system" fn NtUserSetThreadLayoutHandles(
             pNewKL as PVOID,
         );
         (*(*pti).pClientInfo).hKL = (*pNewKL).hkl;
+        crate::wow64::Wow64SyncClientInfo(pti);
     }
 
     UserLeave();

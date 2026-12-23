@@ -160,12 +160,12 @@ extern "C" {
 }
 #[cfg(any(target_arch = "x86", target_arch = "aarch64"))]
 #[inline(always)]
-unsafe fn mm_user_probe_address() -> usize {
+pub(crate) unsafe fn mm_user_probe_address() -> usize {
     MmUserProbeAddress as usize
 }
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
-unsafe fn mm_user_probe_address() -> usize {
+pub(crate) unsafe fn mm_user_probe_address() -> usize {
     *MmUserProbeAddress_imp as usize
 }
 

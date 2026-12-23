@@ -30,6 +30,13 @@
 # wmiutils path). input and path now run as many tests as natively: 5775 and 271. input's count
 # still varies by a few (5774 to 5778 in 20261222-132446-7WIExL, 141341-tgfrql and
 # 181222-EkQ0Pf, with 599 failures in each of the last two), so its row is held at 5750.
+# dialog: CallNextHookEx now calls the next hook in a 32-bit program, which fixes line 805 and lets the
+# test run 29 more checks; line 2229 fails on 2 of those (48, was 46; native i386 fails it 118 times).
+# Two runs agree: 20261223-003617-DluEqZ and 20261223-004510-dw91Zr.
+# httpreq looks up test.winehq.org. Without an answer it skips that part and 6 checks fail once;
+# with one it runs 405 checks, the same 6 fail once more, and so does line 1838
+# (20261223-020520-LqnNdK). Whether the answer comes in time varies, so exactly those may fail,
+# and its `ran` row stays at the 119 of a run without one.
 empty msxml3_winetest.exe xmlview
 empty user32_winetest.exe generated
 lines cryptnet_winetest.exe cryptnet 11
@@ -37,7 +44,14 @@ lines hlink_winetest.exe hlink 42
 lines imagehlp_winetest.exe image 41
 lines imagehlp_winetest.exe integrity 24
 lines msxml3_winetest.exe domdoc 205
-lines msxml3_winetest.exe httpreq 6
+lines msxml3_winetest.exe httpreq 0
+may msxml3_winetest.exe httpreq httpreq.c:1401 2
+may msxml3_winetest.exe httpreq httpreq.c:1405 2
+may msxml3_winetest.exe httpreq httpreq.c:1409 2
+may msxml3_winetest.exe httpreq httpreq.c:1410 2
+may msxml3_winetest.exe httpreq httpreq.c:1415 2
+may msxml3_winetest.exe httpreq httpreq.c:1416 2
+may msxml3_winetest.exe httpreq httpreq.c:1838 1
 lines msxml3_winetest.exe saxreader 25
 lines msxml3_winetest.exe schema 7
 lines msxml3_winetest.exe xmldoc 11
@@ -52,7 +66,7 @@ lines user32_winetest.exe cursoricon 120
 # 689, 710 or 724 fail, win32k again compares a GDI handle at full width: see payloads/dcwidth.
 lines user32_winetest.exe dce 11-13
 lines user32_winetest.exe dde 21
-lines user32_winetest.exe dialog 97
+lines user32_winetest.exe dialog 98
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
 lines user32_winetest.exe menu 16
@@ -98,7 +112,7 @@ ran user32_winetest.exe combo 460
 ran user32_winetest.exe cursoricon 4985
 ran user32_winetest.exe dce 209
 ran user32_winetest.exe dde 956
-ran user32_winetest.exe dialog 1063
+ran user32_winetest.exe dialog 1092
 ran user32_winetest.exe edit 263171
 ran user32_winetest.exe input 5750
 ran user32_winetest.exe listbox 1497

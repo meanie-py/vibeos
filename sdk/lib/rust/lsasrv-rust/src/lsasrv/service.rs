@@ -219,7 +219,10 @@ unsafe extern "system" fn DispatcherThread(pParameter: *mut core::ffi::c_void) -
         );
     }
     if !hEvent.is_null() {
-        let _ = WaitForSingleObject(hEvent, 3000);
+        // 0 = WAIT_OBJECT_0; the C also reports anything else, a timeout included.
+        if WaitForSingleObject(hEvent, 3000) != 0 {
+            ERR!("Wait failed!\n");
+        }
         CloseHandle(hEvent);
     }
 
