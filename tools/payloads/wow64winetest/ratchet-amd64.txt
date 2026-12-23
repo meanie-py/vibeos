@@ -48,33 +48,15 @@ lines sti_winetest.exe sti 1
 lines sxs_winetest.exe cache 3
 lines user32_winetest.exe class 3
 lines user32_winetest.exe cursoricon 120
-# dce: 11 lines in most runs. A window's own DC, or a DC its class shares, sometimes loses its
-# window, and then all the checks on it fail: 7 for an own DC (152 to 159, 216 to 219, 724; 8 of
-# 56 runs on 2026-12-21 and 22), 9 for a class DC (the rest, and 702 then passes; 5 of 56). Both
-# at once: 20261222-194925-1FXcal. One run had two lines more (477, 494), hence 11-13.
+# dce: 11 lines in most runs; one had two more (477, 494), hence 11-13. If checks at 152 to 225,
+# 689, 710 or 724 fail, win32k again compares a GDI handle at full width: see payloads/dcwidth.
 lines user32_winetest.exe dce 11-13
-may user32_winetest.exe dce dce.c:152 1
-may user32_winetest.exe dce dce.c:154 1
-may user32_winetest.exe dce dce.c:159 1
-may user32_winetest.exe dce dce.c:216 1
-may user32_winetest.exe dce dce.c:218 1
-may user32_winetest.exe dce dce.c:219 1
-may user32_winetest.exe dce dce.c:724 1
-may user32_winetest.exe dce dce.c:172 1
-may user32_winetest.exe dce dce.c:174 1
-may user32_winetest.exe dce dce.c:179 1
-may user32_winetest.exe dce dce.c:188 1
-may user32_winetest.exe dce dce.c:222 1
-may user32_winetest.exe dce dce.c:224 1
-may user32_winetest.exe dce dce.c:225 1
-may user32_winetest.exe dce dce.c:689 1
-may user32_winetest.exe dce dce.c:710 1
 lines user32_winetest.exe dde 21
 lines user32_winetest.exe dialog 97
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
 lines user32_winetest.exe menu 16
-lines user32_winetest.exe monitor 130
+lines user32_winetest.exe monitor 58
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36
 lines user32_winetest.exe winstation 4

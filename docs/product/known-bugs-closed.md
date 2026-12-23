@@ -2,6 +2,46 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (CLOSED
+  2026-12-22, seen once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
+  at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194
+  (`STATUS_POSSIBLE_DEADLOCK`) and csrss killed it. The snapshot rewind that breaks amd64's second
+  sweep can't be the cause, because this boot had no second sweep. Copy of the run:
+  `~/vibeos-rust-staging/tebswitch-hang/runs/` on the build host.
+  **The lock is ntdll's `LdrpLoaderLock`** (0x7E0E9044). The waiter, tid 0x488, was a thread
+  starting up: `KiUserApcDispatcher`, `LdrpInit`, `LdrpInitializeThread`,
+  `RtlEnterCriticalSection`. That is resolved against the ntdll whose code matches every logged
+  return address. **The owner, tid 0x5AC, is unknown:** nothing in the log says what it was doing.
+  Timing: the report takes two 150 s waits, so this one began near 180 s. `MmMdl` had just drained
+  physical memory (`[MM] prototype demand-zero fault out of pages`, 179.5 s; test end, 180.1 s), and
+  its kmtest_.exe then timed out. services.exe never finished dying: 24 of its threads exited after
+  the kill, but no `[PS] exit` line for pid 236 follows, so at least one thread is stuck in the
+  kernel. That it is 0x5AC is inference. `WrFreePage=1` in the census is the idle zero-page thread,
+  not a clue.
+  **Suspected cause (smp-bringup):** a thread committing memory holds its process's
+  `AddressCreationLock`, needs a page-table page while memory is exhausted, and waits for the
+  balancer without releasing the lock; the balancer's page-out can block on that same lock. The
+  lock half is reproduced (i386, one run each, branch `mm-balancer-lock`): a kmtest holds its own
+  process's lock with memory drained while the System process commits. 1 of 64 commits finished in
+  10 s without the fix (`20261221-165721-YuS2a1`), 64 of 64 with it (`20261221-170917-g4HceR`,
+  `d1adbe503d0`: the balancer skips a page whose lock is held). It does not recreate services.exe
+  hanging, so the cause of this crash stays suspected.
+  **Two more causes fit as well (2026-12-21), each found in a live dump of an i386 MmMdl hang:** the
+  balancer waited for its timer AND a request, and a pass woke only one waiter, so a second thread
+  slept on with memory free (`20261221-201639-et0dcN`: a kmtest thread and one of svchost.exe); and it
+  waited for its own pass (`20261221-203708-P6iHCk`, 21 threads behind it). Any of the three could
+  have held tid 0x5AC; the log can't say which. With all three fixed, 60 `MmMdl` runs over three
+  i386 boots were clean (`F8VPLh`, `0Jaj4u`, `Semjpm`). They say nothing about this crash: it takes
+  300 s of waiting to raise, and those boots ended before 240 s.
+  **Owner:** smp-bringup (cause and fix), fex (this entry). **Plan:** branch `mm-balancer-lock`.
+  **Next:** land it. **Done when:** it has landed and 20 `MmMdl` runs on i386, with the boot kept up
+  for 300 s more, leave services.exe alive.
+  **Closed:** the balancer fixes landed in batch 506 (`ff273d029f3`), and the done-criterion was met
+  on `534daaabd78`: `20261222-192728-ehgCoS` ran `MmMdl` 20 of 20, ran out of memory on the way
+  (`prototype demand-zero fault out of pages`, 142.6 s), then ran 570 more kmtests over 305 s with
+  no 0xC0000194 and services.exe still starting tests. `20261222-191758-WTjj0s` was as clean but
+  ended 293 s after `MmMdl`. All three suspected causes are fixed; none was proven for this crash.
+  Reopen if services.exe raises 0xC0000194 again.
 - **StgCreateDocfile cannot create a docfile on i386 (RETRACTED 2026-12-21, not a bug;
   filed 2026-12-20, owner: rustconv-speedrun).**
   `StgCreateDocfile(C:\TEMP\x.msi, STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE|STGM_TRANSACTED)`

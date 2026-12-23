@@ -154,6 +154,7 @@ NpfsFileInfo
 NpfsReadWrite
 NpfsVolumeInfo
 ObHandle
+ObOpenCreating
 ObQuery
 ObReference
 ObSecurity
@@ -286,6 +287,7 @@ MmMapLockedPagesSpecifyCache
 NtCreateSection
 NtSystemDebugControl
 PoIrp
+PsExitTeb
 RtlAvlTree
 # WAS QUARANTINED 2026-07-11 (NO-END exit=128, the USER-MODE twin of RtlExceptionKM).
 # UN-QUARANTINED 2026-07-25 by the same -fasync-exceptions fix: now completes with
@@ -337,3 +339,12 @@ TcpIpTdi
 # agreed (row banked in kmtest.txt). The history above is the audit trail.
 TcpIpConnect
 # RtlCaptureContextUM -- amd64-only, see RtlCaptureContextKM above
+# Added 2026-12-22: ReactOS hides these from kmtest's own list, so no sweep had ever run them. The
+# Cc ones load their own file-system driver. The baseline header explains their failing rows.
+ExTimer
+CcSetFileSizes
+CcMapData
+CcPinRead
+CcPinMappedData
+CcCopyRead
+CcCopyWrite

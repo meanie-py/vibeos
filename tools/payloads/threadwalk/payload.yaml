@@ -1,0 +1,19 @@
+# threadwalk: threads and processes are created while another thread opens everything it can find.
+#   tools/payloads/threadwalk/build.sh <arch>
+#   VIBEOS_PAYLOAD=threadwalk ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload threadwalk --allow-stale
+name: threadwalk
+description: "CreateThread and CreateProcess succeed while another thread opens them"
+arches: [amd64, i386, arm64]
+
+build_hint: "tools/payloads/threadwalk/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/threadwalk/threadwalk-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/threadwalk.exe
+
+test:
+  launch_marker: "[THREADWALK] done"
+  pass_marker: "[THREADWALK] done PASS"
+  launch_drain_secs: 240
