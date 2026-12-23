@@ -47,7 +47,7 @@ lines shcore_winetest.exe shcore 4
 lines sti_winetest.exe sti 1
 lines sxs_winetest.exe cache 3
 lines user32_winetest.exe class 3
-lines user32_winetest.exe cursoricon 120
+lines user32_winetest.exe cursoricon 31
 # dce: 11 lines in most runs; one had two more (477, 494), hence 11-13. If checks at 152 to 225,
 # 689, 710 or 724 fail, win32k again compares a GDI handle at full width: see payloads/dcwidth.
 lines user32_winetest.exe dce 11-13
@@ -95,7 +95,7 @@ ran user32_winetest.exe broadcast 32
 ran user32_winetest.exe class 930
 ran user32_winetest.exe clipboard 54904
 ran user32_winetest.exe combo 460
-ran user32_winetest.exe cursoricon 4985
+ran user32_winetest.exe cursoricon 5053
 ran user32_winetest.exe dce 209
 ran user32_winetest.exe dde 956
 ran user32_winetest.exe dialog 1063
