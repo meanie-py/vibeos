@@ -1,0 +1,27 @@
+# Wine's msvcrt and ucrtbase conformance suites against the shipping DLLs, under the apitest sweep
+# runner. The 32-bit builds run on amd64 in payload `wow64winetest`.
+name: crtwinetest
+description: Wine's msvcrt and ucrtbase conformance suites under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests msvcrt,ucrtbase && bash tools/payloads/crtwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/crtwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/crtwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/crtwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/msvcrt/msvcrt_winetest.exe
+    dest: bin/msvcrt_winetest.exe
+  - src: build-{arch}/modules/rostests/winetests/ucrtbase/ucrtbase_winetest.exe
+    dest: bin/ucrtbase_winetest.exe
+
+test:
+  quiet: true
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

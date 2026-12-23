@@ -2228,6 +2228,43 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
+- **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
+  import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
+  compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
+  the 42 that installed programs import are below, the other 599 only Windows' own files. Every
+  import counted here is a load-time one, never delay-loaded: **the program cannot start without
+  it.** Counts are importing files, 32- and 64-bit together: installed programs / Windows' own.
+  Names looked up with `GetProcAddress` are not counted. The Windows version is the one that
+  first had the name, from memory: check it before relying on it. A program that needs a newer
+  Windows than we report may refuse to run whatever we export. Don't add a stub that only
+  returns success: a missing export is easier to diagnose than a wrong answer.
+  - **Kernel objects (conformance).** Wait completion packets, 8: `NtCreateWaitCompletionPacket`
+    6/11, `NtAssociate...` 6/11, `NtCancel...` 6/10. ALPC, Vista: `NtAlpcSendWaitReceivePort`
+    5/72, `NtAlpcConnectPort` 5/55, `NtAlpcAcceptConnectPort` 5/38, `AlpcGetMessageAttribute` 5/32,
+    `NtAlpcCreatePort` 5/32, `AlpcInitializeMessageAttribute` 5/30, `NtAlpcDisconnectPort` 5/23,
+    `NtAlpcQueryInformation` 5/18, `NtAlpcImpersonateClientOfPort` 5/12. Windows 7:
+    `NtAllocateReserveObject` 5/7, `NtSetIoCompletionEx` 5/7. Files: `NtFlushBuffersFileEx` (8)
+    3/8, `NtQueryInformationByName` (10) 1/7.
+  - **WNF, 8 (upstream-sync).** `NtQueryWnfStateData` 11/524, `RtlSubscribeWnfStateChangeNotification`
+    9/595, `RtlUnsubscribeWnfStateChangeNotification` 9/409, `RtlPublishWnfStateData` 5/446,
+    `NtDeleteWnfStateName` 2/43, `RtlUnsubscribeWnfNotificationWaitForCompletion` 1/295,
+    `RtlQueryWnfStateData` 1/217.
+  - **WinSqm, 7 (upstream-sync).** `WinSqmSetDWORD` 20/166, `WinSqmAddToStream` 5/231,
+    `WinSqmIncrementDWORD` 4/177, `WinSqmIsOptedIn` 3/149, `WinSqmAddToStreamEx` 1/92,
+    `WinSqmIsOptedInEx` 1/27.
+  - **Rtl, Ldr and Etw (upstream-sync).** Vista: `LdrResSearchResource` 6/50, `RtlReportException`
+    6/113, `EtwEventActivityIdControl` 3/93, `RtlExitUserProcess` 3/6, `EtwEventWriteNoRegistration`
+    2/48. Windows 8: `RtlDecompressBufferEx` 2/23, `RtlFlushHeaps` 1/7, `RtlQueryPackageIdentity`
+    1/48. Windows 10: `RtlConvertDeviceFamilyInfoToString` 9/23, `RtlInitializeSidEx` 8/9,
+    `RtlIsMultiSessionSku` 5/193, `RtlGetNtSystemRoot` 2/53. Not placed:
+    `RtlEthernetStringToAddressW` 1/7.
+  - **msvcrt (CRT lane).** `__CxxFrameHandler4`, 64-bit, 39/884: the exception handler newer
+    Microsoft compilers emit, with its own table format. Needs a plan, and tests with real
+    binaries from a Microsoft compiler. Nothing else missing from msvcrt has an importer among
+    installed programs once the `_libm_sse2_*_precise` functions are exported; `__ExceptionPtr*`
+    and `_W_Get*` have at most 14 among Windows' own. Nobody imports what ucrtbase lacks.
+  **Owner:** as marked; control-plane assigns. **Next:** the CRT lane's plan for
+  `__CxxFrameHandler4`. **Done when:** each name above is exported and works, or is ruled out here.
 - **The apitest corpus BUILD is ungated on i386 and arm64 (UNOWNED gap; 2026-12-04, found
   by the CRT lane).** The gate's conformance on those arches is kmtest-only, and apitest grading
   (`tools/conformance-baseline/amd64/apitest.txt`) is amd64-only. So `--apitests` had rotted on
