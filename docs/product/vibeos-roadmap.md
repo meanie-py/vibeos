@@ -1452,14 +1452,15 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **Memory is not all back right after 500 window threads end (OPEN, 2026-12-23).** The `nestdepth`
-  payload starts 500 window threads on amd64 and ends them. Just after, 1,430 pages
-  (`20261223-140023-HltrZ2`) and 3,005 pages (`20261223-124236-WRETDz`) fewer are available than
-  before, with 6 and 12 more threads in the system. Nearly all system PTEs are back, so it is not
-  the kernel stacks. Not known: whether it comes back later, or adds up over rounds.
-  - **Owner:** research. **Plan:** this entry. **Next:** repeat the 500 threads ten times in one
-    boot, with a pause and the pool usage after each round. **Done when** the pages level off and
-    what holds them is named, or the leak is fixed.
+- **Each process that has run costs about 2 pages that do not come back (OPEN, 2026-12-23).** In
+  the `threadend` payload, 200 processes one after another leave about 400 fewer pages available,
+  64-bit and 32-bit, whether they return, are killed or never start. Thread and process counts and
+  csrss's handles do go back (`20261223-172534-e9VTVP`), so no process object is left. The threads
+  that stayed after they ended, first seen as memory missing after 500 threads, were csrss's: it
+  never got the message that a thread or process had died, and kept its handle.
+  - **Owner:** research. **Plan:** this entry. **Next:** run `threadend` again once
+    `PspDeleteProcess` tests `HasAddressSpace`, then count pages by owner. **Done when** the pages
+    level off over 200 processes, or what holds them is named.
 - **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
   wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
   `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
