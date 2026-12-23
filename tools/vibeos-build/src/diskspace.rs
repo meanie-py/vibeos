@@ -1351,11 +1351,12 @@ mod tests {
                 let (root, holding, most, dir) = (&root, &holding, &most, tmp.path());
                 s.spawn(move || {
                     use std::sync::atomic::Ordering::SeqCst;
-                    let mut l = reserve(root, "build-warm", || Ok(volume(free)), dir, 60.0, 0.01, &mut |_| {}).unwrap();
                     let class = usize::from(n % 2 == 0);
-                    if class == 1 {
-                        as_class(&mut l, root, "integration");
-                    }
+                    // Claimed as its class, as a real build does. Relabelled afterwards, it was
+                    // not counted by a landing build that raised in between: 50 GiB of 40.
+                    let name = ["interactive", "integration"][class];
+                    let mut l =
+                        reserve_for(root, "build-warm", || Ok(volume(free)), dir, 60.0, 0.01, &mut |_| {}, name).unwrap();
                     let want = [5 * G, 26 * G, 14 * G][n as usize % 3];
                     raise(&mut l, root, want, free, 60.0, 0.02).unwrap();
                     // From here the build writes.

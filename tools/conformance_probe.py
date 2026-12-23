@@ -98,6 +98,24 @@ def quarantined(arch: str) -> list[str]:
     return out
 
 
+def parse_results(text: str) -> dict[str, str]:
+    """{test: status} from a results file (`Name OK pass=9 fail=0 skip=0 exit=0`).
+
+    The harness's OK means that the test ran to its end, also with failed checks. Here a
+    passing test is one without any, so those become FAIL=<count>.
+    """
+    verdicts: dict[str, str] = {}
+    for line in text.splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        failed = re.search(r"\bfail=([1-9]\d*)", line)
+        verdicts[parts[0]] = f"FAIL={failed[1]}" if parts[1] == "OK" and failed else parts[1]
+    return verdicts
+
+
 def run_sweep(arch: str) -> tuple[dict[str, str], str]:
     """Boot the probe list. Returns {test: status} and the raw verdict string."""
     p = subprocess.run(
@@ -122,14 +140,9 @@ def run_sweep(arch: str) -> tuple[dict[str, str], str]:
         )
     summary = json.loads(Path(m.group(1)).read_text())
     results_path = Path(summary["results_file"])
-    verdicts: dict[str, str] = {}
-    for line in results_path.read_text().splitlines():
-        if line.startswith("#") or not line.strip():
-            continue
-        parts = line.split()
-        if len(parts) >= 2:
-            verdicts[parts[0]] = parts[1]
-    return verdicts, str(summary.get("sweep") or summary.get("verdict") or "?")
+    print(f"[probe]   results: {results_path}")
+    sweep = str(summary.get("sweep") or summary.get("verdict") or "?")
+    return parse_results(results_path.read_text()), sweep
 
 
 def main(argv: list[str]) -> int:
