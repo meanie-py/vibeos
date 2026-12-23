@@ -1434,6 +1434,22 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   handler doesn't catch it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** check whether
   the compiled test still has its handler around the call. **Done when:** the subtest runs to its
   summary line in both.
+- **A 32-bit installer can break the 64-bit version of a COM class (OPEN, 2026-12-22).**
+  Both registry views share the whole of `Software\Classes` (`CmpWow64IsSharedKey`, cmwow64.rs), so a
+  32-bit program that registers a class overwrites the 64-bit `InprocServer32`, and 64-bit programs
+  are then pointed at a 32-bit DLL. The reverse happens too. Found by reading the code; no test
+  reproduces it yet. Nothing we ship is affected: comclasses32 gives identical results for all 520
+  classes on native i386 and under WoW64, because our own servers register the same system32 path
+  in both views. Not a condition for retiring the i386 kernel.
+  - **Windows 7 and later** (learn.microsoft.com, "Registry Keys Affected by WOW64"), under both
+    `HKLM\SOFTWARE\Classes` and `HKCU\SOFTWARE\Classes`:
+    - separate per view: `CLSID`, `DirectShow`, `Interface`, `Media Type`, `MediaFoundation`;
+    - shared: `Classes` itself and every other subkey, `AppID` and (HKLM) `HCP` by name.
+      `Wow6432Node\AppId`, `\PROTOCOLS` and `\TypeLib` are links to the shared keys.
+  - **Owner:** unassigned. **Plan:** this entry. **Next:** a second redirect root at `Software\Classes` for those five names, and a build step
+    that fills the 32-bit copy, or every 32-bit class lookup misses.
+  - **Done when:** a test registers one class from a 32-bit and a 64-bit program with different DLLs, and each
+    still loads its own.
 
 - **Out of memory: four places can still wait forever or retry without end (OPEN, filed 2026-12-21
   by smp-bringup; from reading the code, none seen in a run).** Page-out now skips a page when a
@@ -1524,20 +1540,26 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
   print.
 
-- **A desktop that has been shown is never deleted (OPEN, filed 2026-12-22 by rpi-bringup).** The
-  desktop window's `WM_WINDOWPOSCHANGING` handler (win32k `desktop.rs`) opens a handle to the input
-  desktop and passes it to `IntSetThreadDesktop`, which fails because the desktop thread owns
-  windows; the handle is never closed. Each switch therefore leaks one handle and keeps the desktop
-  alive (run `20261222-085713-EWQ5TG`: 1 handle after creation, 2 after one switch to it, and
-  `IntDesktopObjectDelete` did not run on close). From reading the code, closing the handle alone
-  would expose two worse bugs, so fix all three together: `NtUserSwitchDesktop` keeps no reference
-  on `gpdeskInputDesktop`/`ActiveDesktop`; and `IntDesktopObjectDelete` calls
-  `co_UserDestroyWindow`, which refuses a caller that is not the window's thread (nothing sets
-  `DF_DESTROYED`), then frees the heap that still holds the window. bef1e190014 (a deleted desktop
-  lets go of its foreground queue) is unproven until this is fixed: fgswitch's "deleted" case never
-  deletes its desktop. **Owner:** rpi-bringup. **Plan:** this entry. **Next:** the three fixes.
-  **Done when:** fgswitch shows its desktop deleted, and passes under `SPECIALPOOL=*`, also when
-  the owner of the input desktop is killed.
+- **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
+  deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
+  in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
+  Creating and closing desktops in a loop therefore still runs out of session view space in the end;
+  that is why fgswitch's "churn" case does only 12 rounds. Each deleted desktop takes 20 MB of that
+  space on 64-bit, of 512 MB on amd64, and 3 MB of 48 MB on i386 (128 KB on a noninteractive station
+  or for Winlogon); how much memory stays in use behind it wasn't measured. A desktop's own window
+  that outlives it, because a thread still waits on it (`IntDesktopObjectDelete`), lies in that heap,
+  so the heap must not go before the window. **Owner:** rpi-bringup. **Plan:** this entry.
+  **Next:** find out whether `MmUnmapViewInSessionSpace` works now, then enable the C's disabled
+  body. **Done when:** "churn" runs more rounds than session view space has room for.
+
+- **A thread keeps its TEB pointer after the TEB is freed (OPEN, filed 2026-12-22 by
+  rpi-bringup).** `PspExitThread` frees the TEB and clears `Tcb.Teb`, but the CPU's own pointer (gs
+  on amd64, fs on i386, x18 on arm64) stays until the next thread switch. `ObKillProcess` closes the
+  process's handles after that, so any delete routine that reads the TEB follows freed user memory.
+  win32k did, freeing a desktop's window (`UserFreeWindowInfo`, crash in run
+  `20261222-120354-MdcyY2`); that reader is fixed. `EngSetLastError` guards only against null.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** clear the CPU's pointer where `Tcb.Teb` is
+  cleared, on each arch. **Done when:** a TEB read after thread exit gives null on all three.
 
 - **`user32 winstation` line 999: nothing is foreground where the partner's window should be (OPEN,
   filed 2026-12-22 by rpi-bringup).** What is left of "a window that is not on the input desktop can

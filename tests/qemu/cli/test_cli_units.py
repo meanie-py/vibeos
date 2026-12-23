@@ -3326,6 +3326,8 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
     # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.
     monkeypatch.setenv("VIBEOS_GATE_APPSTORM32", "always")
     monkeypatch.setenv("VIBEOS_GATE_WOW64_WINE", "always")
+    # The slow lane keeps its default, even when the gate running these tests forces it on.
+    monkeypatch.delenv("VIBEOS_GATE_WOW64_WINE_SLOW", raising=False)
     monkeypatch.setattr(
         gate_mod,
         "_payload_lane_once",
