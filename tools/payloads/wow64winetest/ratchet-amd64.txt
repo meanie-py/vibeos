@@ -19,8 +19,8 @@
 # `lines` rows: the failing subtests, in `Test failed` lines (not Wine's summary, which counts a
 # child process's failures twice). More than the row fails the payload; fewer is reported: lower
 # the row. `N-M` is a count that varies: over N is only noted. Measured on da42ea90aa9 in
-# 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest; dce's 18 is
-# from earlier runs.
+# 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest; dce's 19 is
+# from 20261222-085434-rL0YkU and 194521-v0DbSH.
 # `ran` rows: the least number of tests a subtest must execute; fewer fails the payload, because a
 # skipped check leaves no line. The same in 20261222-111523-yXbWqA, 20261222-112232-Ka6aWV and
 # 20261222-124409-QAK7IF, but for mstask (runs in full since 2026-12-22, one run) and input
@@ -49,13 +49,13 @@ lines sti_winetest.exe sti 1
 lines sxs_winetest.exe cache 3
 lines user32_winetest.exe class 3
 lines user32_winetest.exe cursoricon 120
-lines user32_winetest.exe dce 11-18
+lines user32_winetest.exe dce 11-19
 lines user32_winetest.exe dde 21
 lines user32_winetest.exe dialog 97
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
 lines user32_winetest.exe menu 16
-lines user32_winetest.exe monitor 130
+lines user32_winetest.exe monitor 58
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36
 lines user32_winetest.exe winstation 4
