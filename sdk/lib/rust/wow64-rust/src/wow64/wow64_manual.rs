@@ -5027,9 +5027,14 @@ unsafe extern "C" fn Wow64Manual_NtUserProcessConnect(a: *mut ULONG) -> NTSTATUS
 }
 
 unsafe extern "C" fn Wow64pMsg32To64(M32: *const WOW64_MSG32, M64: *mut WOW64_MSG64) {
-    (*M64).hwnd = handle64((*M32).hwnd); (*M64).message = (*M32).message; (*M64)._pad0 = 0 as ULONG;
-    (*M64).wParam = (*M32).wParam as ULONGLONG; (*M64).lParam = (*M32).lParam as ULONGLONG;
-    (*M64).time = (*M32).time; (*M64).ptx = (*M32).ptx; (*M64).pty = (*M32).pty;
+    (*M64).hwnd = handle64((*M32).hwnd);
+    (*M64).message = (*M32).message;
+    (*M64)._pad0 = 0 as ULONG;
+    (*M64).wParam = (*M32).wParam as ULONGLONG;
+    (*M64).lParam = (*M32).lParam as ULONGLONG;
+    (*M64).time = (*M32).time;
+    (*M64).ptx = (*M32).ptx;
+    (*M64).pty = (*M32).pty;
     (*M64)._pad1 = 0 as ULONG;
 }
 

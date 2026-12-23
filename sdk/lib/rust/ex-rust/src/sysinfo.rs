@@ -185,6 +185,7 @@ extern "system" {
     fn MmSessionCreate(SessionId: *mut ULONG) -> NTSTATUS;
     fn MmSessionDelete(SessionId: ULONG) -> NTSTATUS;
     static mut PsIdleProcess: PEPROCESS;
+    static MmTotalFreeSystemPtes: [ULONG; 2];
 }
 extern "C" {
     fn ProbeAndCaptureUnicodeString( CapturedString: *mut _UNICODE_STRING, PreviousMode: KPROCESSOR_MODE, String: *const _UNICODE_STRING, ) -> NTSTATUS;
@@ -1351,7 +1352,7 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
         &mut (*Spi).NonPagedPoolFrees,
         &mut (*Spi).NonPagedPoolLookasideHits,
     );
-    (*Spi).FreeSystemPtes = 0;
+    (*Spi).FreeSystemPtes = MmTotalFreeSystemPtes[SystemPteSpace as usize];
     (*Spi).ResidentSystemCodePage = 0;
     (*Spi).TotalSystemDriverPages = 0;
     (*Spi).Spare3Count = 0;
