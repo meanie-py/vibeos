@@ -542,6 +542,11 @@
       ".",
       ".",
       "tools/pytest_plugins/test_host_budget.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/pytest_plugins/test_host_grow.py"
     ]
   ]
 }
