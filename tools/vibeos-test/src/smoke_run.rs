@@ -439,6 +439,8 @@ fn payload_stage(
         "--timeout".into(),
         timeout.to_string(),
         "-q".into(),
+        // A passing payload's notes ("better than N, lower its row") belong in the log too.
+        "-rP".into(),
         "-p".into(),
         "no:cacheprovider".into(),
     ];
