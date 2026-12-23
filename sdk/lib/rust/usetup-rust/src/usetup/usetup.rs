@@ -522,7 +522,7 @@ unsafe extern "C" fn UpdateKBLayout() {
     if newLayout != 0 {
         ListEntry = GetFirstListEntry(USetupData.LayoutList);
         while !ListEntry.is_null() {
-            let pszLayoutId: PCWSTR = (*(*(GetListEntryData(ListEntry) as *mut PGENENTRY))).Id;
+            let pszLayoutId: PCWSTR = (*(GetListEntryData(ListEntry) as PGENENTRY)).Id;
             let LayoutId: KLID = if !pszLayoutId.is_null() {
                 wcstoul(pszLayoutId, core::ptr::null_mut(), 16)
             } else {
@@ -546,7 +546,7 @@ unsafe extern "system" fn GetSettingDescription(
         Buffer,
         cchBufferSize as usize,
         b"%S\0".as_ptr() as *const i8,
-        (*(*(GetListEntryData(Entry) as *mut PGENENTRY))).Value,
+        (*(GetListEntryData(Entry) as PGENENTRY)).Value,
     );
 }
 
@@ -774,10 +774,8 @@ unsafe extern "C" fn LanguagePage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
             }
             RedrawGenericList(&mut ListUi);
         } else if (*Ir).Event.KeyEvent.uChar.AsciiChar == 0x0D {
-            SelectedLanguageId = (*(*(GetListEntryData(
-                GetCurrentListEntry(USetupData.LanguageList),
-            ) as *mut PGENENTRY)))
-                .Id;
+            SelectedLanguageId =
+                (*(GetListEntryData(GetCurrentListEntry(USetupData.LanguageList)) as PGENENTRY)).Id;
 
             USetupData.LanguageId = (wcstol(
                 SelectedLanguageId,
@@ -800,10 +798,8 @@ unsafe extern "C" fn LanguagePage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
         }
 
         if RefreshPage != 0 {
-            NewLanguageId = (*(*(GetListEntryData(
-                GetCurrentListEntry(USetupData.LanguageList),
-            ) as *mut PGENENTRY)))
-                .Id;
+            NewLanguageId =
+                (*(GetListEntryData(GetCurrentListEntry(USetupData.LanguageList)) as PGENENTRY)).Id;
 
             if wcscmp(SelectedLanguageId, NewLanguageId) != 0 {
                 MUIClearPage(LANGUAGE_PAGE);
@@ -960,7 +956,7 @@ unsafe extern "C" fn UpgradeRepairPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
 
                 DPRINT1!(
                     b"Selected installation for repair: \"%S\" ; DiskNumber = %d , PartitionNumber = %d\n\0".as_ptr() as *const i8,
-                    (*CurrentInstallation).InstallationName,
+                    (*CurrentInstallation).InstallationName.as_ptr(),
                     (*CurrentInstallation).DiskNumber,
                     (*CurrentInstallation).PartitionNumber,
                 );
@@ -2368,7 +2364,7 @@ unsafe extern "system" fn FsVolCallback(
                         ERROR_FORMATTING_PARTITION,
                         Ir,
                         POPUP_WAIT_ANY_KEY,
-                        (*(*FmtInfo).Volume).Info.DeviceName,
+                        (*(*FmtInfo).Volume).Info.DeviceName.as_ptr(),
                     );
                     (*FsVolContext).NextPageOnAbort = QUIT_PAGE;
                     return FSVOL_ABORT;
@@ -2386,7 +2382,7 @@ unsafe extern "system" fn FsVolCallback(
                         Buffer.as_mut_ptr(),
                         core::mem::size_of_val(&Buffer),
                         b"Setup is currently unable to check a partition formatted in %S.\n\n  \x07  Press ENTER to continue Setup.\n  \x07  Press F3 to quit Setup.\0".as_ptr() as *const i8,
-                        (*(*ChkInfo).Volume).Info.FileSystem,
+                        (*(*ChkInfo).Volume).Info.FileSystem.as_ptr(),
                     );
 
                     PopupError(
@@ -3164,8 +3160,8 @@ unsafe extern "C" fn BootLoaderRemovableDiskPage(Ir: PINPUT_RECORD) -> i32 {
                     continue;
                 } else if (*Ir).Event.KeyEvent.uChar.AsciiChar as i32 == 0x0D {
                     static mut FloppyDrive: _UNICODE_STRING = _UNICODE_STRING {
-                        Length: 0,
-                        MaximumLength: 0,
+                        Length: 32,
+                        MaximumLength: 34,
                         Buffer: RUSTCONV_WSTR_123946225403.as_ptr() as *mut u16,
                     };
                     Status = InstallBootcodeToRemovable(
@@ -3235,7 +3231,7 @@ unsafe extern "C" fn BootLoaderHardDiskPage(Ir: PINPUT_RECORD) -> BOOLEAN {
             ERROR_WRITE_BOOT,
             Ir,
             POPUP_WAIT_ENTER,
-            (*(*SystemPartition).Volume).Info.FileSystem,
+            (*(*SystemPartition).Volume).Info.FileSystem.as_ptr(),
         );
     } else if (Status) as u32 == ERROR_INSTALL_BOOTCODE {
         MUIDisplayError(
@@ -3246,7 +3242,7 @@ unsafe extern "C" fn BootLoaderHardDiskPage(Ir: PINPUT_RECORD) -> BOOLEAN {
         );
     } else if Status == STATUS_NOT_SUPPORTED {
         PopupError(
-            b"Setup does not currently support installing\n\0".as_ptr() as PCCH,
+            b"Setup does not currently support installing\nthe bootloader on the computer you are using.\nPress ENTER to continue anyway.\0".as_ptr() as PCCH,
             MUIGetString(STRING_CONTINUE),
             Ir,
             POPUP_WAIT_ENTER,
@@ -3261,7 +3257,7 @@ unsafe extern "C" fn BootLoaderHardDiskPage(Ir: PINPUT_RECORD) -> BOOLEAN {
         RtlStringCbPrintfA!(
             Buffer.as_mut_ptr(),
             core::mem::size_of::<[CHAR; (MAX_PATH) as _]>(),
-            b"Setup could not install the bootloader.\n\0".as_ptr() as PCCH,
+            b"Setup could not install the bootloader.\n(Status 0x%08lx).\nPress ENTER to continue anyway.\0".as_ptr() as PCCH,
             Status,
         );
         PopupError(

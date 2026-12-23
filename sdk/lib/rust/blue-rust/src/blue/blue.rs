@@ -1014,8 +1014,7 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 Buf = (*Irp).AssociatedIrp.SystemBuffer as POUTPUT_ATTRIBUTE;
 
                 (*Buf).dwTransfered = 0;
-                (*Irp).IoStatus.Information =
-                    core::mem::size_of::<OUTPUT_ATTRIBUTE>() as ULONG_PTR;
+                (*Irp).IoStatus.Information = core::mem::size_of::<OUTPUT_ATTRIBUTE>() as ULONG_PTR;
 
                 if let Some(mut screen) = text_screen(DeviceExtension) {
                     let value = (*Buf).wAttribute as UCHAR;

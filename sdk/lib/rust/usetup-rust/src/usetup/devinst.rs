@@ -378,13 +378,13 @@ unsafe extern "C" fn InstallDevice(
     mut DeviceId: LPCWSTR,
 ) {
     let mut HardwareIDU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
+        Length: 20,
+        MaximumLength: 22,
         Buffer: RUSTCONV_WSTR_543AB1792386.as_ptr() as PWSTR,
     };
     let mut CompatibleIDsU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
+        Length: 26,
+        MaximumLength: 28,
         Buffer: RUSTCONV_WSTR_5AFC259962D3.as_ptr() as PWSTR,
     };
     let mut DeviceIdU: _UNICODE_STRING = _UNICODE_STRING {

@@ -8,7 +8,10 @@ use crate::prelude::*;
 use bootfb_rust::BootFramebuffer;
 use core::sync::atomic::{AtomicBool, Ordering};
 use ntkrnl_sys::constants::OBJ_CASE_INSENSITIVE;
-use ntkrnl_sys::ddk::{InbvDisplayString, ZwClose, ZwOpenDirectoryObject, MmMapIoSpace, MmUnmapIoSpace, PHYSICAL_ADDRESS};
+use ntkrnl_sys::ddk::{
+    InbvDisplayString, MmMapIoSpace, MmUnmapIoSpace, ZwClose, ZwOpenDirectoryObject,
+    PHYSICAL_ADDRESS,
+};
 use textscreen_rust::{Cursor, Font, Mode, Painter, Screen, Unusable, FONT_437, NOT_SHOWN};
 
 pub const COLUMNS: usize = 80;
@@ -35,8 +38,12 @@ struct Display {
 }
 
 /// Written only with the driver's lock held (blue.rs, `Exclusive`).
-static mut DISPLAY: Display =
-    Display { output: Output::None, mapping: NULL, mapped: 0, shown: [NOT_SHOWN; CELLS] };
+static mut DISPLAY: Display = Display {
+    output: Output::None,
+    mapping: NULL,
+    mapped: 0,
+    shown: [NOT_SHOWN; CELLS],
+};
 
 /// Whether we may draw. Cleared at any IRQL, also by a bugcheck on another processor while
 /// `show` runs: it looks before every cell, and nobody waits for it.
@@ -65,7 +72,11 @@ pub unsafe fn is_win32k_running() -> bool {
     let mut attributes: _OBJECT_ATTRIBUTES =
         RTL_CONSTANT_OBJECT_ATTRIBUTES!(&raw mut name, OBJ_KERNEL_HANDLE | OBJ_CASE_INSENSITIVE);
     let mut directory: HANDLE = NULL;
-    if !NT_SUCCESS(ZwOpenDirectoryObject(&mut directory, DIRECTORY_QUERY, &mut attributes)) {
+    if !NT_SUCCESS(ZwOpenDirectoryObject(
+        &mut directory,
+        DIRECTORY_QUERY,
+        &mut attributes,
+    )) {
         return false;
     }
     ZwClose(directory);
@@ -107,7 +118,11 @@ unsafe fn open_framebuffer(display: &mut Display, found: BootFramebuffer) {
         blue: found.blue,
     };
     // Map the picture only: the rest of the video memory can be hundreds of megabytes.
-    let size = mode.stride.saturating_mul(mode.height).saturating_mul(4).min(found.size as usize);
+    let size = mode
+        .stride
+        .saturating_mul(mode.height)
+        .saturating_mul(4)
+        .min(found.size as usize);
     let page = found.physical & !(PAGE_SIZE as u64 - 1);
     let inside = (found.physical - page) as usize;
     // Write-combined, as bootvid maps it: x86 allows one memory type per page.
@@ -125,7 +140,9 @@ unsafe fn open_framebuffer(display: &mut Display, found: BootFramebuffer) {
         Ok(painter) => {
             DPRINT1!(
                 "[BLUE] text on the %lux%lu framebuffer, %lu times enlarged\n",
-                found.width, found.height, painter.scale() as ULONG,
+                found.width,
+                found.height,
+                painter.scale() as ULONG,
             );
             display.output = Output::Framebuffer(painter);
         }
@@ -150,7 +167,9 @@ unsafe fn refuse(why: &core::ffi::CStr) {
 unsafe fn say_too_small(memory: *mut u8, size: usize, mode: Mode) {
     let columns = (mode.width / 8).clamp(1, TOO_SMALL.len());
     let rows = TOO_SMALL.len().div_ceil(columns);
-    let Ok(painter) = Painter::new(memory, size, mode, (columns, rows)) else { return };
+    let Ok(painter) = Painter::new(memory, size, mode, (columns, rows)) else {
+        return;
+    };
     let mut cells = [0u8; TOO_SMALL.len() * 2 * 2];
     let mut shown = [NOT_SHOWN; TOO_SMALL.len() * 2];
     for (i, cell) in cells.chunks_mut(2).enumerate() {
@@ -207,7 +226,11 @@ pub unsafe fn show(screen: &Screen, font: *const u8, cursor: Option<Cursor>) {
     match output {
         Output::None => {}
         Output::Framebuffer(painter) => {
-            let font = if font.is_null() { &FONT_437 } else { &*font.cast::<Font>() };
+            let font = if font.is_null() {
+                &FONT_437
+            } else {
+                &*font.cast::<Font>()
+            };
             painter.show(screen, shown, font, cursor, || OURS.load(Ordering::Acquire));
         }
         #[cfg(not(target_arch = "aarch64"))]

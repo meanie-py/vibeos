@@ -15,10 +15,22 @@ const CURSOR: u32 = 1 << 16;
 
 /// The 16 text colours, as red, green, blue.
 const PALETTE: [[u8; 3]; 16] = [
-    [0x00, 0x00, 0x00], [0x00, 0x00, 0xAA], [0x00, 0xAA, 0x00], [0x00, 0xAA, 0xAA],
-    [0xAA, 0x00, 0x00], [0xAA, 0x00, 0xAA], [0xAA, 0x55, 0x00], [0xAA, 0xAA, 0xAA],
-    [0x55, 0x55, 0x55], [0x55, 0x55, 0xFF], [0x55, 0xFF, 0x55], [0x55, 0xFF, 0xFF],
-    [0xFF, 0x55, 0x55], [0xFF, 0x55, 0xFF], [0xFF, 0xFF, 0x55], [0xFF, 0xFF, 0xFF],
+    [0x00, 0x00, 0x00],
+    [0x00, 0x00, 0xAA],
+    [0x00, 0xAA, 0x00],
+    [0x00, 0xAA, 0xAA],
+    [0xAA, 0x00, 0x00],
+    [0xAA, 0x00, 0xAA],
+    [0xAA, 0x55, 0x00],
+    [0xAA, 0xAA, 0xAA],
+    [0x55, 0x55, 0x55],
+    [0x55, 0x55, 0xFF],
+    [0x55, 0xFF, 0x55],
+    [0x55, 0xFF, 0xFF],
+    [0xFF, 0x55, 0x55],
+    [0xFF, 0x55, 0xFF],
+    [0xFF, 0xFF, 0x55],
+    [0xFF, 0xFF, 0xFF],
 ];
 
 /// The graphics mode, as the loader describes it. `stride` is in pixels.
@@ -78,14 +90,20 @@ impl Painter {
         else {
             return Err(Unusable::Format);
         };
-        if mode.bits_per_pixel != 32 || mode.red | mode.green | mode.blue != mode.red ^ mode.green ^ mode.blue {
+        if mode.bits_per_pixel != 32
+            || mode.red | mode.green | mode.blue != mode.red ^ mode.green ^ mode.blue
+        {
             return Err(Unusable::Format);
         }
-        let bytes = mode.stride.checked_mul(mode.height).and_then(|pixels| pixels.checked_mul(4));
+        let bytes = mode
+            .stride
+            .checked_mul(mode.height)
+            .and_then(|pixels| pixels.checked_mul(4));
         if memory.is_null() || mode.width > mode.stride || bytes.is_none_or(|bytes| bytes > size) {
             return Err(Unusable::Memory);
         }
-        let (Some(across), Some(down)) = (columns.checked_mul(GLYPH), rows.checked_mul(GLYPH)) else {
+        let (Some(across), Some(down)) = (columns.checked_mul(GLYPH), rows.checked_mul(GLYPH))
+        else {
             return Err(Unusable::Size);
         };
         if across == 0 || down == 0 {
@@ -106,9 +124,8 @@ impl Painter {
             scale,
             columns,
             rows,
-            colours: PALETTE.map(|[r, g, b]| {
-                (r as u32) << red | (g as u32) << green | (b as u32) << blue
-            }),
+            colours: PALETTE
+                .map(|[r, g, b]| (r as u32) << red | (g as u32) << green | (b as u32) << blue),
         })
     }
 
@@ -137,7 +154,11 @@ impl Painter {
         cursor: Option<Cursor>,
         mut ours: impl FnMut() -> bool,
     ) {
-        for (cell, shown) in shown.iter_mut().enumerate().take(screen.cells().min(self.columns * self.rows)) {
+        for (cell, shown) in shown
+            .iter_mut()
+            .enumerate()
+            .take(screen.cells().min(self.columns * self.rows))
+        {
             let (x, y) = (cell % self.columns, cell / self.columns);
             let character = screen.get(cell, Part::Character);
             let attribute = screen.get(cell, Part::Attribute);
@@ -163,11 +184,19 @@ impl Painter {
         let start = self.origin + (y * self.stride + x) * GLYPH * self.scale;
         for (row, &bits) in glyph.iter().enumerate() {
             // The cursor is a steady underline.
-            let bits = if cell & CURSOR != 0 && row == GLYPH - 1 { 0xFF } else { bits };
+            let bits = if cell & CURSOR != 0 && row == GLYPH - 1 {
+                0xFF
+            } else {
+                bits
+            };
             for line in 0..self.scale {
                 let line = start + (row * self.scale + line) * self.stride;
                 for pixel in 0..GLYPH * self.scale {
-                    let colour = if bits << (pixel / self.scale) & 0x80 != 0 { ink } else { paper };
+                    let colour = if bits << (pixel / self.scale) & 0x80 != 0 {
+                        ink
+                    } else {
+                        paper
+                    };
                     // SAFETY: `new` checked that `columns` by `rows` cells at this scale and
                     // origin are inside the memory; `show` gives no other cell.
                     unsafe { self.memory.add(line + pixel).write_volatile(colour) }
@@ -189,8 +218,21 @@ mod tests {
     const RGB: (u32, u32, u32) = (0xFF, 0xFF00, 0xFF_0000);
     const BGR: (u32, u32, u32) = (0xFF_0000, 0xFF00, 0xFF);
 
-    fn mode(width: usize, height: usize, stride: usize, (red, green, blue): (u32, u32, u32)) -> Mode {
-        Mode { width, height, stride, bits_per_pixel: 32, red, green, blue }
+    fn mode(
+        width: usize,
+        height: usize,
+        stride: usize,
+        (red, green, blue): (u32, u32, u32),
+    ) -> Mode {
+        Mode {
+            width,
+            height,
+            stride,
+            bits_per_pixel: 32,
+            red,
+            green,
+            blue,
+        }
     }
 
     /// A framebuffer with untouched pixels before and after it, and the cells to show on it.
@@ -217,9 +259,13 @@ mod tests {
         }
         fn show(&mut self, cursor: Option<Cursor>) -> usize {
             let painter = self.painter().unwrap();
-            let screen = unsafe { Screen::new(self.cells.as_mut_ptr(), self.cells.len(), 80, 50) }.unwrap();
+            let screen =
+                unsafe { Screen::new(self.cells.as_mut_ptr(), self.cells.len(), 80, 50) }.unwrap();
             let mut drawn = 0;
-            painter.show(&screen, &mut self.shown, &FONT_437, cursor, || { drawn += 1; true });
+            painter.show(&screen, &mut self.shown, &FONT_437, cursor, || {
+                drawn += 1;
+                true
+            });
             drawn
         }
         fn pixel(&self, x: usize, y: usize) -> u32 {
@@ -251,12 +297,20 @@ mod tests {
             for y in 0..height {
                 for x in 0..stride {
                     let inside = (left..right).contains(&x) && (top..bottom).contains(&y);
-                    let expected = if inside { blue } else if x < width { 0 } else { UNTOUCHED_PIXEL };
+                    let expected = if inside {
+                        blue
+                    } else if x < width {
+                        0
+                    } else {
+                        UNTOUCHED_PIXEL
+                    };
                     assert_eq!(display.pixel(x, y), expected, "{width}x{height} at {x},{y}");
                 }
             }
             let end = display.pixels.len() - EDGE_PIXELS;
-            assert!(display.pixels[..EDGE_PIXELS].iter().all(|&p| p == UNTOUCHED_PIXEL));
+            assert!(display.pixels[..EDGE_PIXELS]
+                .iter()
+                .all(|&p| p == UNTOUCHED_PIXEL));
             assert!(display.pixels[end..].iter().all(|&p| p == UNTOUCHED_PIXEL));
         }
     }
@@ -270,7 +324,10 @@ mod tests {
             for y in 0..16 {
                 for x in 0..16 {
                     let set = FONT_437[b'A' as usize * 8 + y / 2] >> (7 - x / 2) & 1 != 0;
-                    assert_eq!(display.pixel(2 * 16 + x, 3 * 16 + y), if set { ink } else { paper });
+                    assert_eq!(
+                        display.pixel(2 * 16 + x, 3 * 16 + y),
+                        if set { ink } else { paper }
+                    );
                 }
             }
         }
@@ -294,10 +351,22 @@ mod tests {
     fn drawing_stops_when_the_display_is_taken_away_and_resumes_after() {
         let mut display = Display::new(mode(1024, 768, 1024, BGR));
         let painter = display.painter().unwrap();
-        let screen = unsafe { Screen::new(display.cells.as_mut_ptr(), display.cells.len(), 80, 50) }.unwrap();
+        let screen =
+            unsafe { Screen::new(display.cells.as_mut_ptr(), display.cells.len(), 80, 50) }
+                .unwrap();
         let mut left = 10;
-        painter.show(&screen, &mut display.shown, &FONT_437, None, || { left -= 1; left >= 0 });
-        assert_eq!(display.shown.iter().filter(|&&cell| cell != NOT_SHOWN).count(), 10);
+        painter.show(&screen, &mut display.shown, &FONT_437, None, || {
+            left -= 1;
+            left >= 0
+        });
+        assert_eq!(
+            display
+                .shown
+                .iter()
+                .filter(|&&cell| cell != NOT_SHOWN)
+                .count(),
+            10
+        );
         assert_eq!(display.show(None), 80 * 50 - 10);
     }
 
@@ -310,13 +379,69 @@ mod tests {
         let size = 1024 * 768 * 4;
         assert_eq!(refused(good, size), None);
         assert_eq!(refused(good, size - 1), Some(Unusable::Memory));
-        assert_eq!(refused(Mode { stride: 1000, ..good }, size), Some(Unusable::Memory));
-        assert_eq!(refused(Mode { height: usize::MAX, ..good }, size), Some(Unusable::Memory));
-        assert_eq!(refused(Mode { bits_per_pixel: 24, ..good }, size), Some(Unusable::Format));
-        assert_eq!(refused(Mode { red: 0, ..good }, size), Some(Unusable::Format));
-        assert_eq!(refused(Mode { red: 0xF800, green: 0x7E0, blue: 0x1F, ..good }, size), Some(Unusable::Format));
-        assert_eq!(refused(Mode { red: good.blue, ..good }, size), Some(Unusable::Format));
-        assert_eq!(refused(mode(639, 480, 640, BGR), size), Some(Unusable::Size));
-        assert_eq!(refused(mode(640, 399, 640, BGR), size), Some(Unusable::Size));
+        assert_eq!(
+            refused(
+                Mode {
+                    stride: 1000,
+                    ..good
+                },
+                size
+            ),
+            Some(Unusable::Memory)
+        );
+        assert_eq!(
+            refused(
+                Mode {
+                    height: usize::MAX,
+                    ..good
+                },
+                size
+            ),
+            Some(Unusable::Memory)
+        );
+        assert_eq!(
+            refused(
+                Mode {
+                    bits_per_pixel: 24,
+                    ..good
+                },
+                size
+            ),
+            Some(Unusable::Format)
+        );
+        assert_eq!(
+            refused(Mode { red: 0, ..good }, size),
+            Some(Unusable::Format)
+        );
+        assert_eq!(
+            refused(
+                Mode {
+                    red: 0xF800,
+                    green: 0x7E0,
+                    blue: 0x1F,
+                    ..good
+                },
+                size
+            ),
+            Some(Unusable::Format)
+        );
+        assert_eq!(
+            refused(
+                Mode {
+                    red: good.blue,
+                    ..good
+                },
+                size
+            ),
+            Some(Unusable::Format)
+        );
+        assert_eq!(
+            refused(mode(639, 480, 640, BGR), size),
+            Some(Unusable::Size)
+        );
+        assert_eq!(
+            refused(mode(640, 399, 640, BGR), size),
+            Some(Unusable::Size)
+        );
     }
 }

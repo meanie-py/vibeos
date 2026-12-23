@@ -90,7 +90,8 @@ mod registry {
     use ntkrnl_sys::inline::common::InitializeObjectAttributes;
 
     const TAG: u32 = u32::from_le_bytes(*b"BtFb");
-    const PATH: &[u8] = b"\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter\\";
+    const PATH: &[u8] =
+        b"\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter\\";
     const CONTROLLER: &[u8] = b"\\DisplayController\\";
     const VALUE: &[u8] = b"Configuration Data\0";
 
@@ -102,11 +103,15 @@ mod registry {
 
     impl Name {
         fn new() -> Self {
-            Name { text: [0; 128], length: 0 }
+            Name {
+                text: [0; 128],
+                length: 0,
+            }
         }
         fn push(&mut self, part: &[u8]) {
-            for &c in part {
-                self.text[self.length] = c as u16;
+            let free = self.text.iter_mut().skip(self.length);
+            for (slot, &c) in free.zip(part) {
+                *slot = c as u16;
                 self.length += 1;
             }
         }
@@ -205,7 +210,9 @@ mod tests {
         let mut specific = [0; DESCRIPTOR];
         specific[0] = DEVICE_SPECIFIC;
         data.extend(specific);
-        for field in [0, 0, offset, 1024, 768, stride, 32, 0xFF_0000, 0xFF00, 0xFF, 0] {
+        for field in [
+            0, 0, offset, 1024, 768, stride, 32, 0xFF_0000, 0xFF00, 0xFF, 0,
+        ] {
             data.extend(u32::to_le_bytes(field));
         }
         data
@@ -213,25 +220,52 @@ mod tests {
 
     #[test]
     fn a_framebuffer_above_4_gb_keeps_its_whole_address() {
-        let found = parse(&configuration(0x40_1000_0000, 0x40_0000, 0, 1056), DESCRIPTOR).unwrap();
-        assert_eq!(found, BootFramebuffer {
-            physical: 0x40_1000_0000, size: 0x40_0000, width: 1024, height: 768, stride: 1056,
-            bits_per_pixel: 32, red: 0xFF_0000, green: 0xFF00, blue: 0xFF,
-        });
+        let found = parse(
+            &configuration(0x40_1000_0000, 0x40_0000, 0, 1056),
+            DESCRIPTOR,
+        )
+        .unwrap();
+        assert_eq!(
+            found,
+            BootFramebuffer {
+                physical: 0x40_1000_0000,
+                size: 0x40_0000,
+                width: 1024,
+                height: 768,
+                stride: 1056,
+                bits_per_pixel: 32,
+                red: 0xFF_0000,
+                green: 0xFF00,
+                blue: 0xFF,
+            }
+        );
     }
 
     #[test]
     fn the_picture_can_start_inside_the_video_memory() {
-        let found = parse(&configuration(0xE000_0000, 0x40_0000, 0x1000, 1024), DESCRIPTOR).unwrap();
+        let found = parse(
+            &configuration(0xE000_0000, 0x40_0000, 0x1000, 1024),
+            DESCRIPTOR,
+        )
+        .unwrap();
         assert_eq!((found.physical, found.size), (0xE000_1000, 0x3F_F000));
-        assert_eq!(parse(&configuration(0xE000_0000, 0x1000, 0x1000, 1024), DESCRIPTOR), None);
+        assert_eq!(
+            parse(
+                &configuration(0xE000_0000, 0x1000, 0x1000, 1024),
+                DESCRIPTOR
+            ),
+            None
+        );
     }
 
     #[test]
     fn without_a_length_the_picture_gives_it() {
         let found = parse(&configuration(0xE000_0000, 0, 0, 1024), DESCRIPTOR).unwrap();
         assert_eq!(found.size, 1024 * 768 * 4);
-        assert_eq!(parse(&configuration(0xE000_0000, 0, 0, u32::MAX), DESCRIPTOR), None);
+        assert_eq!(
+            parse(&configuration(0xE000_0000, 0, 0, u32::MAX), DESCRIPTOR),
+            None
+        );
     }
 
     #[test]
@@ -241,6 +275,9 @@ mod tests {
         for length in 0..whole.len() - 4 {
             assert_eq!(parse(&whole[..length], DESCRIPTOR), None, "{length}");
         }
-        assert_eq!(parse(&configuration(0, 0x40_0000, 0, 1024), DESCRIPTOR), None);
+        assert_eq!(
+            parse(&configuration(0, 0x40_0000, 0, 1024), DESCRIPTOR),
+            None
+        );
     }
 }

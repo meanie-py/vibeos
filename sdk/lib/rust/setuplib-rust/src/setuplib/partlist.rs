@@ -3687,8 +3687,8 @@ unsafe extern "C" fn SetMountedDeviceValue(mut Volume: PVOLENTRY) -> BOOLEAN {
         SecurityQualityOfService: core::ptr::null_mut(),
     };
     let mut KeyName: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
+        Length: 42,
+        MaximumLength: 44,
         Buffer: RUSTCONV_WSTR_BFE4472B9CA3.as_ptr() as PWSTR,
     };
     let mut ValueName: _UNICODE_STRING = _UNICODE_STRING {

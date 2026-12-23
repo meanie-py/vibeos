@@ -2361,8 +2361,8 @@ pub unsafe extern "system" fn InstallBootcodeToRemovable(
     Status = GetDeviceInfo_UStr(&mut RootDrive, core::ptr::null_mut(), &mut DeviceInfo);
     if ((NT_SUCCESS!(Status)) == 0) {
         static mut DeviceFloppy: _UNICODE_STRING = _UNICODE_STRING {
-            Length: 0,
-            MaximumLength: 0,
+            Length: 28,
+            MaximumLength: 30,
             Buffer: RUSTCONV_WSTR_CB94D5A2FA8B.as_ptr() as *mut u16,
         };
 
