@@ -981,7 +981,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // The stamp writer independently verifies the complete architecture set.
     if all_ok && do_lint && do_build && g.net && g.conf && g.stor && g.fex {
         g.host
-            .call("gate_stamp", json!({"arches":requested,"gated":gated}))?;
+            .call("gate_stamp", json!({"arches":boot,"built":requested,"gated":gated}))?;
     }
     if g.built.is_empty() && do_build {
         g.classification("BUILD_FAIL")?;
@@ -994,9 +994,10 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .iter()
         .filter(|a| g.built.contains(*a))
         .collect::<Vec<_>>();
+    let booted: Vec<_> = boot.iter().filter(|a| g.built.contains(*a)).collect();
     g.host.call(
         "finalize",
-        json!({"extra":{"arches":built,"matrix":matrix}}),
+        json!({"extra":{"arches":built,"booted":booted,"matrix":matrix}}),
     )
 }
 /// The batch report's list of every lane that passed only on a retry, with what its first
