@@ -1116,6 +1116,29 @@ tree built no rostests. So, in order:
   - **Reviewed 2026-12-23 (control-plane).** appstorm32 was green in every run from
     `20261220-172256-jE3pw8` to `20261223-064415-y7szzD`. wow64-wine's last red was
     `20261222-193114-vCr48B`; it is green in every gate since that ran it.
+  - **Every red wow64-wine gate since 20 Dec, with its cause** (from research, checked against
+    each run's logs). Only the two marked *probable* are not proven.
+    1. `20261220-195317-kk5Kc4`: user32 `msg`, `sysparams` and `win` hit the sweep's 120 s limit.
+       They are slow, not hung. `b4afc1bf03e` skipped them; since `1c52b4527f3` they run in full
+       in wow64-wine-slow.
+    2. `20261221-165628-IwxiJy`, user32 `class`: the sweeper hung, past its own 120 s limit.
+       *Probable:* the console-window request that csrss could lose, fixed by `268318442da`.
+    3. `20261221-173857-2O6OD5`: the lane's media build failed (PAYLOAD_BUILD_FAIL), as the i386
+       test tree held only user32. No test ran. `3e0d516c00d` makes the lane build its own tree.
+    4. `20261221-194333-cB92CS`, user32 `input`: the same hang as 2, the same *probable* cause.
+    5. `20261222-145912-IrmVU1`, wow64-wine-slow, `msg`: 850 failed lines, 846 allowed. Some of
+       its checks depend on timing; `dd39c9fc1f4` and `b4cd0da63b4` name them.
+    6. `20261222-175825-vumeo1`, two failures. wow64-wine-slow, `win`: 259 failed lines, 158
+       allowed, a real regression from that batch's taskbar change. The batch did not land; the
+       rewritten change is `94a8c7eb9d6`. wow64-wine, `input`: 5774 checks ran, 5775 expected.
+       The count varies; `534daaabd78` lowered the floor.
+    7. `20261222-193114-vCr48B`, `dce`: 26 failed lines, 18 allowed, from an intermittent win32k
+       DC bug. `14ce5f006ca` names the checks and `267d0304c27` fixes the bug.
+  - **What would settle 2 and 4.** Neither run left a thread dump, so what is known is indirect:
+    both builds lack the fix, and both logs stop as the log of `20261222-014917-MJ2Jzi` does (also
+    `input`), whose RAM showed this cause. To prove it, loop `class` and `input` with 2 vCPUs on a
+    build from before `268318442da` until one hangs, and find csrss waiting in GuiInitFrontEnd in
+    `hang-cpustate.txt`. A new hang on a build with the fix would disprove it.
   - **Neither red `conformance:i386` gate since 20 Dec was an i386 fault.** In
     `20261220-231702-zz2X3u` a lane reused media without kmtest, so nothing ran. In
     `20261221-024135-MxMpvN` five known TcpIpConnect failures had moved to new lines, on all
