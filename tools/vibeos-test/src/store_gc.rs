@@ -17,8 +17,12 @@ use std::{
 use vibeos_build::{artifact_runtime as rt, artifact_store::Store, Error, Result};
 
 const GIB: u64 = 1 << 30;
-/// Memory that must be available to start: what the largest run took, and a third more.
-const NEEDS: u64 = 32 * GIB;
+/// Memory per action that must be available to start: 24.4 GiB for 28,270 actions
+/// (2026-12-23), and a third more. A fixed 32 GiB, for that store, would often have put it
+/// off on this 47 GiB host with the lanes at work, though the store had shrunk since.
+const PER_ACTION: u64 = 1200 << 10;
+/// And never less than this, however small the store.
+const LEAST: u64 = 16 * GIB;
 /// Below this much free disk it is due every `SHORT_INTERVAL`, not once a day.
 const SHORT_DISK: u64 = 200 * GIB;
 const SHORT_INTERVAL: f64 = 6.0 * 3600.0;
@@ -62,13 +66,20 @@ fn running_gate(runs: &Path) -> Option<String> {
     })
 }
 
+/// What a collection of this store needs to start.
+fn needs(store: &Path) -> u64 {
+    let actions = fs::read_dir(store.join("v1/actions")).map_or(0, |d| d.count() as u64);
+    (actions * PER_ACTION).max(LEAST)
+}
+
 /// Why it must not start now.
-fn blocked(f: &Facts<'_>) -> Option<String> {
+fn blocked(store: &Path, f: &Facts<'_>) -> Option<String> {
     if let Some(gate) = running_gate(f.runs) {
         return Some(format!("a gate is running ({gate})"));
     }
-    let have = (f.available)();
-    (have < NEEDS).then(|| format!("{} GiB of memory available, it needs {}", have / GIB, NEEDS / GIB))
+    let (have, needs) = ((f.available)(), needs(store));
+    let gib = |n: u64| n as f64 / GIB as f64;
+    (have < needs).then(|| format!("{:.1} GiB of memory available, it needs {:.1} for the store's size", gib(have), gib(needs)))
 }
 
 fn put_off(store: &Path, f: &Facts<'_>, why: &str, say: &mut dyn FnMut(String)) {
@@ -98,14 +109,14 @@ fn run(
     if !store.join("v1").is_dir() || store.join("gc-disabled").exists() || !due(store, f) || claimed(store) {
         return Ok(None);
     }
-    if let Some(why) = blocked(f) {
+    if let Some(why) = blocked(store, f) {
         put_off(store, f, &why, say);
         return Ok(None);
     }
     // The wait for the store's lock can be long: look again once it is ours. The collection
     // takes the lock itself, so it is let go just before.
     let held = Store::new(store).and_then(|s| s.gc_lock()).map_err(|e| Error::new(e.to_string()))?;
-    let why = blocked(f);
+    let why = blocked(store, f);
     let still = due(store, f);
     drop(held);
     if !still {
@@ -180,7 +191,7 @@ mod tests {
         let (store, runs) = (t.path().join("store"), t.path().join("runs"));
         Store::new(&store).unwrap();
         fs::create_dir_all(&runs).unwrap();
-        let (hours, memory, free, ran) = (Cell::new(0.0), Cell::new(NEEDS), Cell::new(SHORT_DISK), Cell::new(0));
+        let (hours, memory, free, ran) = (Cell::new(0.0), Cell::new(LEAST), Cell::new(SHORT_DISK), Cell::new(0));
         let said = RefCell::new(Vec::<String>::new());
         let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
         let build = || {
@@ -205,11 +216,11 @@ mod tests {
         free.set(SHORT_DISK);
 
         hours.set(25.0);
-        memory.set(NEEDS - 1);
-        assert!(!build() && says("put off: 31 GiB of memory") && !says("WARNING"));
+        memory.set(LEAST - GIB / 2);
+        assert!(!build() && says("put off: 15.5 GiB of memory available, it needs 16.0") && !says("WARNING"));
         hours.set(49.0);
         assert!(!build() && says("WARNING: put off"), "over two days");
-        memory.set(NEEDS);
+        memory.set(LEAST);
         let me = std::process::id();
         gate(&runs, "1-a-gate-i386", json!({"command": "gate", "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)}));
         assert!(!build() && says("a gate is running (1-a-gate-i386)"));
@@ -224,6 +235,19 @@ mod tests {
     }
 
     #[test]
+    fn what_it_needs_grows_with_the_store() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(needs(t.path()), LEAST, "no store");
+        let actions = t.path().join("v1/actions");
+        fs::create_dir_all(&actions).unwrap();
+        for n in 0..14_500 {
+            fs::File::create(actions.join(format!("{n}.json"))).unwrap();
+        }
+        assert_eq!(needs(t.path()), 14_500 * PER_ACTION);
+        assert!(needs(t.path()) > LEAST && 28_270 * PER_ACTION > 32 * GIB);
+    }
+
+    #[test]
     fn it_looks_again_once_the_stores_lock_is_its_own() {
         let t = tempfile::tempdir().unwrap();
         let store = t.path().join("store");
@@ -232,7 +256,7 @@ mod tests {
         let looks = Cell::new(0);
         let available = || {
             looks.set(looks.get() + 1);
-            if looks.get() == 1 { NEEDS } else { 0 }
+            if looks.get() == 1 { LEAST } else { 0 }
         };
         let facts = Facts { runs: t.path(), now: &|| 0.0, available: &available, free: u64::MAX };
         let mut said = vec![];
