@@ -2767,13 +2767,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   VGA registers, which under UEFI's 1280x800 graphics mode say 160x800: 32 times the cells, far
   past the end of the text memory. It now uses the size of the mode it programmed.
   **Owner:** none. **Plan:** this entry. **Next:** decide whether install-smoke joins a scheduled run. **Done when:** i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
-- **Text setup is invisible under UEFI (OPEN, found 2026-12-23).** blue.sys draws in VGA text
-  memory (0xB8000), which a UEFI machine's graphics mode doesn't show: the screen stays on the
-  loader's "Loading ReactOS Setup..." through all of text setup (screendump on QEMU's std VGA; a
-  real UEFI PC has no other path). Unattended installs work; nobody can answer a question.
-  **Owner:** none. **Plan:** this entry. **Next:** a blue.sys back end that draws its cells with
-  a font into the loader's framebuffer, which sysfb.sys and bootvid already find. **Done when:** a
-  screendump of an amd64-uefi install shows setup's pages, and one can be answered by keyboard.
+- **Text setup is invisible (OPEN, found 2026-12-23).** blue.sys draws in VGA text memory
+  (0xB8000), which a graphics mode doesn't show, and both loaders hand over in one: UEFI at
+  1280x800, where the screen stays on "Loading ReactOS Setup...", and BIOS at 1024x768, where it
+  shows leftover text (screendumps on QEMU's std VGA). Unattended installs work; nobody can answer
+  a question. From the history: BIOS has done this since it came back (75286adca6a, 2026-10-05,
+  because the kernel's display path is framebuffer-only). install-smoke, four days younger, reads
+  only the serial log and never looked at the screen.
+  **Owner:** the fex lane. **Plan:** this entry. **Next:** a blue.sys back end that draws its cells
+  with a font into the loader's framebuffer, on top of textscreen-rust. **Done when:** screendumps
+  of a UEFI and a BIOS install show every setup page, each can be installed by keyboard, and
+  install-smoke fails when the pages can't be seen.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).

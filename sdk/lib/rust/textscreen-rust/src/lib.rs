@@ -200,7 +200,7 @@ impl Screen {
 mod tests {
     use super::*;
 
-    const GUARD: usize = 64;
+    const GUARD_BYTES: usize = 64;
     const UNTOUCHED: u8 = 0xEE;
 
     /// Screen memory with guard bytes on both sides, checked when it is dropped.
@@ -208,22 +208,22 @@ mod tests {
 
     impl Memory {
         fn new(size: usize) -> Self {
-            Memory(vec![UNTOUCHED; size + 2 * GUARD])
+            Memory(vec![UNTOUCHED; size + 2 * GUARD_BYTES])
         }
         fn screen(&mut self, columns: usize, rows: usize) -> Screen {
-            let size = self.0.len() - 2 * GUARD;
-            unsafe { Screen::new(self.0.as_mut_ptr().add(GUARD), size, columns, rows).unwrap() }
+            let size = self.0.len() - 2 * GUARD_BYTES;
+            unsafe { Screen::new(self.0.as_mut_ptr().add(GUARD_BYTES), size, columns, rows).unwrap() }
         }
         fn characters(&self) -> String {
-            let cells = &self.0[GUARD..self.0.len() - GUARD];
+            let cells = &self.0[GUARD_BYTES..self.0.len() - GUARD_BYTES];
             cells.chunks(2).map(|c| if c[0] == UNTOUCHED { '.' } else { c[0] as char }).collect()
         }
     }
 
     impl Drop for Memory {
         fn drop(&mut self) {
-            let end = self.0.len() - GUARD;
-            let guards = self.0[..GUARD].iter().chain(&self.0[end..]);
+            let end = self.0.len() - GUARD_BYTES;
+            let guards = self.0[..GUARD_BYTES].iter().chain(&self.0[end..]);
             assert!(guards.copied().all(|b| b == UNTOUCHED), "written outside the screen");
         }
     }
