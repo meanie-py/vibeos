@@ -1249,6 +1249,16 @@ pub extern "C" fn _hypotf(x: f32, y: f32) -> f32 {
     crt_errf((r, over_if(x.is_finite() && y.is_finite(), r as f64)), c"_hypotf", x, y)
 }
 
+/// 32-bit Windows' ntdll sets EDOM on every NaN result, a quiet NaN passed through included.
+#[cfg(not(cnt_libm))]
+#[inline(always)]
+fn nan_is_edom(_nan: bool) {
+    #[cfg(feature = "ntdll-errno")]
+    if _nan {
+        unsafe { *_errno() = 33 };
+    }
+}
+
 /// The no-SSE i686 build's exports: the AMD ports, which build there because every one
 /// of them is `extern "C"`.
 macro_rules! amd_exports {
@@ -1256,7 +1266,9 @@ macro_rules! amd_exports {
         #[cfg(not(cnt_libm))]
         #[no_mangle]
         pub extern "C" fn $name($($a: $t),*) -> $r {
-            $amd($($a),*)
+            let r = $amd($($a),*);
+            nan_is_edom(r != r);
+            r
         }
     )*};
 }
@@ -1384,7 +1396,13 @@ pub extern "C" fn exp_fdlibm(x: f64) -> f64 {
 #[cfg(not(cnt_libm))]
 #[no_mangle]
 pub extern "C" fn log(x: f64) -> f64 {
-    log_fdlibm(x)
+    let r = log_fdlibm(x);
+    nan_is_edom(r != r);
+    #[cfg(feature = "ntdll-errno")]
+    if x == 0.0 {
+        unsafe { *_errno() = 34 }; // ERANGE: the pole
+    }
+    r
 }
 
 /// The body the no-SSE i686 build exports as `log` (everything else takes musl's);

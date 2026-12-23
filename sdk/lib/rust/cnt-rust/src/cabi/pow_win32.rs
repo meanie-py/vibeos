@@ -27,19 +27,37 @@ fn raise_invalid() {
     core::hint::black_box((super::math::fb64(z) / super::math::fb64(z)).to_bits());
 }
 
+/// ntdll's errno: EDOM for every NaN result, ERANGE for a pole or an overflow.
+fn set_errno(_e: i32) {
+    #[cfg(feature = "ntdll-errno")]
+    {
+        extern "C" {
+            fn _errno() -> *mut i32;
+        }
+        unsafe { *_errno() = _e };
+    }
+}
+
 /// The body, run with the x87 at 53 bits and round-to-nearest. The operands arrive as bits
 /// (the same stack slots): loading a signalling NaN as a double would quiet it.
 /// `cw` is the caller's control word.
 extern "C" fn pow_rn53(x: u64, y: u64, cw: u32) -> f64 {
     if is_nan(x) || is_nan(y) {
         raise_invalid();
+        set_errno(33);
         return super::math::fb64(pick_nan(x, y));
     }
     if x & !F64_SIGN == F64_ONE && y == F64_INF | F64_SIGN {
         raise_invalid();
+        set_errno(33);
         return super::math::fb64(F64_SIGN | F64_INF | F64_QUIET);
     }
     let (r, err) = musl_math::pow(super::math::fb64(x), super::math::fb64(y));
+    match err {
+        musl_math::MathErr::None | musl_math::MathErr::Underflow => {}
+        musl_math::MathErr::Domain => set_errno(33),
+        _ => set_errno(34),
+    }
     if err == musl_math::MathErr::Overflow {
         // The store raises Overflow and Inexact; the caller's mode then picks the value.
         let inf = core::hint::black_box(r.to_bits());
