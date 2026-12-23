@@ -156,7 +156,7 @@ result wtsapi32_winetest.exe wtsapi
 result xinput1_3_winetest.exe xinput
 #
 # msvcrt and ucrtbase, 2026-12-23, 20261223-095827-C0FfN2. The counts match Windows 11's 32-bit
-# DLLs but for cpp +1, locale +1 and printf +2. Why each failing line stays:
+# DLLs but for cpp +1 and locale +1. Why each failing line stays:
 # docs/engineering/crt-kept-differences.md.
 empty msvcrt_winetest.exe headers
 result msvcrt_winetest.exe data
@@ -188,7 +188,7 @@ ran msvcrt_winetest.exe file 1101
 ran msvcrt_winetest.exe heap 646
 ran msvcrt_winetest.exe locale 452
 ran msvcrt_winetest.exe misc 833
-ran msvcrt_winetest.exe printf 994
+ran msvcrt_winetest.exe printf 992
 ran msvcrt_winetest.exe scanf 149
 ran msvcrt_winetest.exe signal 15
 ran msvcrt_winetest.exe string 410063

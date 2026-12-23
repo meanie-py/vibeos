@@ -31,7 +31,7 @@ ran msvcrt_winetest.exe file 1101
 ran msvcrt_winetest.exe heap 635
 ran msvcrt_winetest.exe locale 450
 ran msvcrt_winetest.exe misc 599
-ran msvcrt_winetest.exe printf 994
+ran msvcrt_winetest.exe printf 992
 ran msvcrt_winetest.exe scanf 149
 ran msvcrt_winetest.exe signal 15
 ran msvcrt_winetest.exe string 410063

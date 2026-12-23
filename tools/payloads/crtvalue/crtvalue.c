@@ -526,9 +526,33 @@ ULONG DbgPrint(const char *f, ...)
 }
 int crtvalue_host(void) { run(); return TotBad; }
 #else
+/* printf's %n, asked of Windows 11 on 2026-12-23 (32-bit and 64-bit): msvcrt always refuses it;
+ * ucrtbase until _set_printf_count_output(1). Refused is -1, EINVAL, the text before it, nothing
+ * stored. Not in the recorded table, since the answer depends on that switch. */
+static void percent_n(const char *dll, const char *fn, int switched)
+{
+    static const char *FN[] = { "a%nb", "a%hnb", "a%hhnb", "a%lnb", "a%llnb", "a%I64nb" };
+    int (__cdecl *set)(int); char b[16]; int allowed = 0;
+    H = LoadLibraryA(dll); F = (void *)GetProcAddress(H, fn); Errno = (void *)GetProcAddress(H, "_errno");
+    set = (void *)GetProcAddress(H, "_set_printf_count_output");
+    if (!F || !Errno || !set != !switched) { TotBad++; DbgPrint("[CRTVALUE] FAIL %s: exports for %%n\n", dll); return; }
+    unsigned k = 0; do Name[k] = fn[k]; while (fn[k++]);
+    do {
+        if (switched) set(allowed);
+        for (unsigned i = 0; i < N(FN); i++) {
+            int64_t n = -1; fill(b, sizeof b); *Errno() = 0;
+            int r = vfmt(0, b, sizeof b, FN[i], &n);
+            int good = allowed ? r == 2 && !*Errno() && (n & 0xff) == 1 && b[1] == 'b' : r == -1 && *Errno() == 22 && n == -1;
+            Total++;
+            if (!good || b[0] != 'a') { TotBad++; DbgPrint("[CRTVALUE] FAIL %s %s allowed=%d: %d errno %d\n", dll, FN[i], allowed, r, *Errno()); }
+        }
+    } while (switched && !allowed++);
+    if (switched) set(0);
+}
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
 {
     (void)a, (void)b, (void)c, (void)d; run();
+    percent_n("msvcrt", "_vsnprintf", 0); percent_n("ucrtbase", "__stdio_common_vsprintf", 1);
     DbgPrint("[CRTVALUE] rows=%u bad=%u values=%u diff=%u kept=%u\n", Rows, RowsBad, Total, TotBad, TotKept);
     DbgPrint("[CRTVALUE] done %s\n", TotBad ? "FAIL" : "PASS");
     return TotBad != 0;
