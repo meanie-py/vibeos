@@ -2510,16 +2510,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** fix both, and add a 3 TiB `null-co` disk to `tools/payloads/ideprobe`, which grades sizes to
   the sector. **Done when:** ideprobe reads that disk's last sector.
 
-- **amd64: `httpd`'s `tcp_hammer` loses 30-53% of its requests (OPEN, found 2026-12-23, smp-bringup).**
-  16 host threads send 20 requests each to the guest's threaded winsock server; 95 to 171 of the 320
-  fail, nearly all with a connection reset, in 8 of 8 boots of master `daa7e8e9429` (batch 513) on
-  the windows-host backend, TCG, one vCPU (`20261223-072627-jEiUXB-smoke-amd64` has two of them).
-  It passed 320 of 320 when the listen backlog landed (`cb7e8054c7f`, July). No gate runs this
-  payload, so when it broke is unknown, and so is whether the guest or the host's port forwarding
-  sends the resets. Before that fix 170 to 194 of 320 failed the same way, so check first that the
-  backlog still works. Not tried on i386 or arm64. **Owner:** none. **Plan:** this entry.
-  **Next:** capture the guest's packets during one hammer to see who sends the resets, then bisect
-  from July if it is the guest. **Done when:** 320 of 320 pass and a gate or scheduled run covers it.
+- **`httpd`'s `tcp_hammer` lost 30-53% of its requests: FIXED, no regular run covers it (OPEN for that,
+  smp-bringup, 2026-12-23).** A port kept about two sockets in LISTEN (`fc0ea0d919c`, July) and smoltcp
+  resets a connection request that finds none: 559 of 1,280 requests lost on amd64, 5 with 16 sockets
+  (`20261223-083424-omS3ip`, `20261223-085116-S9doJ3`), 172 of 640 on arm64
+  (`20261223-112950-xGNPnN`). netstack now opens the socket when the request arrives, up to the
+  program's own `listen()` backlog; 960 of 960 pass on amd64 (`20261223-121823-o2nuqX`) and on arm64
+  (`20261223-132310-WV3sRd`). The last few resets were QEMU's: its port forward has a backlog of one.
+  `payloads/backlog` compares full backlogs with Windows 11. **Owner:** smp-bringup. **Plan:** this
+  entry. **Next:** a scheduled or gate run of `backlog`. **Done when:** one covers it.
+- **`getsockopt(SO_ERROR)` is 0 after a non-blocking connect fails (OPEN, found 2026-12-23,
+  smp-bringup).** `select()` puts the socket in `exceptfds`, as Windows does, but msafd's WSPSelect
+  doesn't record why, and AFD's poll reply holds event bits, not the status (`UpdatePollWithFCB`).
+  Windows 11 answers WSAECONNREFUSED (`tools/payloads/backlog/backlog.win11.txt`). The status is in
+  AFD's `PollStatus[FD_CONNECT_BIT]`. **Owner:** none. **Plan:** this entry. **Next:** have msafd
+  fetch it on AFD_EVENT_CONNECT_FAIL. **Done when:** `payloads/backlog` prints `refused`, not `other`.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
