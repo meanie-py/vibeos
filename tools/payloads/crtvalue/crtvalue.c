@@ -114,13 +114,13 @@ static int known(const char *g, const char *w)
     }
     /* ntdll's x87 functions answer alike but set no errno. */
     if (Dll[0] == 'n' && g[0] == 'd' && x == y && (is("sin") || is("cos") || is("tan") || is("atan") || is("log") || is("pow"))) return 1;
-    if (is("_hypotf") && has(Arg, " 0xff7fffff 0x7f7fffff")) return 1; /* ours reports the overflow */
 #endif
 #ifdef __aarch64__
     /* REASONED, not measured, as the table is from x64: a conversion out of range saturates on Arm. */
     if ((is("llrint") || is("llround")) && has(Arg, " 0x43e0000000000000")) return 1;
 #endif
-    /* Windows 11's character tables are from a newer Unicode than our NLS files. */
+    /* Our character types cover more of Unicode than Windows 11's do (deliberate), and 155 characters
+     * have another type there (open). */
     if (Name[0] == 'i' && Name[1] == 's' && Name[2] == 'w') return 1;
     if (Dll[0] == 'n') {
         if (is("towupper")) return 1; /* covers code page 1252 only */

@@ -1026,6 +1026,11 @@ pub extern "C" fn powf(x: f32, y: f32) -> f32 {
             return report(2 | PRE140, c"powf".as_ptr(), x as f64, y as f64, r as f64) as f32;
         }
     }
+    // 32-bit ucrtbase works in double and reports only that overflowing.
+    #[cfg(all(target_arch = "x86", not(feature = "msvcrt-math")))]
+    if matches!(e, MathErr::Overflow) && !matches!(musl_math::pow(x as f64, y as f64).1, MathErr::Overflow) {
+        return r;
+    }
     crt_errf((r, e), c"powf", x, y)
 }
 
@@ -1237,6 +1242,10 @@ pub extern "C" fn _hypotf(x: f32, y: f32) -> f32 {
         return f32::from_bits(if x.is_nan() { x } else { y }.to_bits() | 0x0040_0000);
     }
     let r = libm::hypotf(x, y);
+    // 32-bit ucrtbase works in double, where no two floats overflow.
+    if cfg!(all(target_arch = "x86", not(feature = "msvcrt-math"))) {
+        return r;
+    }
     crt_errf((r, over_if(x.is_finite() && y.is_finite(), r as f64)), c"_hypotf", x, y)
 }
 

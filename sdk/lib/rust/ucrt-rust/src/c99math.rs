@@ -179,8 +179,9 @@ pub extern "C" fn expm1(x: f64) -> f64 {
 #[inline(never)]
 pub extern "C" fn expm1f(x: f32) -> f32 {
     let r = libm::expm1f(x);
-    // 32-bit Windows has no ERANGE here, though its expm1 does.
-    if cfg!(not(target_arch = "x86")) && x.is_finite() && r.is_infinite() {
+    // 32-bit Windows works in double and reports only that overflowing.
+    let over = if cfg!(target_arch = "x86") { libm::expm1(x as f64).is_infinite() } else { r.is_infinite() };
+    if x.is_finite() && over {
         set_errno(ERANGE);
     }
     r
