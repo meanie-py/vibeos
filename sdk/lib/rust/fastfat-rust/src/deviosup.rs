@@ -1966,11 +1966,7 @@ pub unsafe extern "system" fn FatBufferUserBuffer(
         let caught = crate::seh::try_except(
             &mut (),
             |_| {
-                core::ptr::copy_nonoverlapping(
-                    UserBuffer as *const u8,
-                    SystemBuffer,
-                    BufferLength as usize,
-                );
+                ntkrnl_sys::rtl::RtlCopyMemory(SystemBuffer.cast(), UserBuffer.cast(), BufferLength as usize);
             },
             |_, _pointers| crate::seh::EXCEPTION_EXECUTE_HANDLER,
         );
