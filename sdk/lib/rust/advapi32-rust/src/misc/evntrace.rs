@@ -84,15 +84,3 @@ pub extern "system" fn ProcessTrace(
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
-
-// ============================================================================
-// EventActivityIdControl: ntdll keeps the thread's activity id (TEB.ActivityId).
-// ============================================================================
-extern "system" {
-    fn EtwEventActivityIdControl(ControlCode: ULONG, ActivityId: *mut GUID) -> ULONG;
-}
-
-#[no_mangle]
-pub unsafe extern "system" fn EventActivityIdControl(ControlCode: ULONG, ActivityId: *mut GUID) -> ULONG {
-    EtwEventActivityIdControl(ControlCode, ActivityId)
-}
