@@ -23,6 +23,8 @@ const GIB: u64 = 1 << 30;
 const PER_ACTION: u64 = 1200 << 10;
 /// And never less than this, however small the store.
 const LEAST: u64 = 16 * GIB;
+/// When the actions cannot be counted.
+const UNCOUNTED: u64 = 32 * GIB;
 /// Below this much free disk it is due every `SHORT_INTERVAL`, not once a day.
 const SHORT_DISK: u64 = 200 * GIB;
 const SHORT_INTERVAL: f64 = 6.0 * 3600.0;
@@ -66,10 +68,9 @@ fn running_gate(runs: &Path) -> Option<String> {
     })
 }
 
-/// What a collection of this store needs to start.
+/// What a collection of this store needs to start, by the actions it holds now.
 fn needs(store: &Path) -> u64 {
-    let actions = fs::read_dir(store.join("v1/actions")).map_or(0, |d| d.count() as u64);
-    (actions * PER_ACTION).max(LEAST)
+    fs::read_dir(store.join("v1/actions")).map_or(UNCOUNTED, |d| (d.count() as u64 * PER_ACTION).max(LEAST))
 }
 
 /// Why it must not start now.
@@ -100,6 +101,15 @@ fn claimed(store: &Path) -> bool {
     unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) != 0 }
 }
 
+fn ended(seconds: f64, peak: Option<u64>, estimate: u64) -> String {
+    let gib = |n: u64| format!("{:.1} GiB", n as f64 / GIB as f64);
+    let mut line = format!("[store-gc] ended after {seconds:.0} s, this build's peak memory {}", peak.map_or("unknown".into(), gib));
+    if peak.is_some_and(|p| p > estimate) {
+        line += &format!("; WARNING: more than the {} it was started for: raise PER_ACTION in store_gc.rs", gib(estimate));
+    }
+    line
+}
+
 fn run(
     store: &Path,
     f: &Facts<'_>,
@@ -127,12 +137,13 @@ fn run(
         return Ok(None);
     }
     let clock = std::time::Instant::now();
+    let estimate = needs(store);
     say("[store-gc] started: every build waits for the store until it ends".into());
     let got = collect();
     let peak = fs::read_to_string("/proc/self/status").ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok()))
-        .map_or("unknown".into(), |k| format!("{:.1} GiB", k as f64 / (1u64 << 20) as f64));
-    say(format!("[store-gc] ended after {:.0} s, this build's peak memory {peak}", clock.elapsed().as_secs_f64()));
+        .map(|kib| kib << 10);
+    say(ended(clock.elapsed().as_secs_f64(), peak, estimate));
     got
 }
 
@@ -237,14 +248,18 @@ mod tests {
     #[test]
     fn what_it_needs_grows_with_the_store() {
         let t = tempfile::tempdir().unwrap();
-        assert_eq!(needs(t.path()), LEAST, "no store");
+        assert_eq!(needs(t.path()), UNCOUNTED, "nothing to count");
         let actions = t.path().join("v1/actions");
         fs::create_dir_all(&actions).unwrap();
+        assert_eq!(needs(t.path()), LEAST, "a small store");
         for n in 0..14_500 {
             fs::File::create(actions.join(format!("{n}.json"))).unwrap();
         }
         assert_eq!(needs(t.path()), 14_500 * PER_ACTION);
         assert!(needs(t.path()) > LEAST && 28_270 * PER_ACTION > 32 * GIB);
+        // The end line says when a run took more than it was started for.
+        assert!(!ended(1.0, Some(LEAST), LEAST).contains("WARNING") && ended(1.0, None, LEAST).contains("unknown"));
+        assert!(ended(1.0, Some(LEAST + GIB), LEAST).contains("17.0 GiB; WARNING: more than the 16.0 GiB"));
     }
 
     #[test]
