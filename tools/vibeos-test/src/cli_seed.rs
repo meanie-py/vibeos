@@ -205,6 +205,16 @@ const REF_BATCH: usize = 256;
 /// and 21 s with 32, and `Store::bind` 41 ms each (busy host, 2026-12-23).
 const REF_WRITERS: usize = 32;
 
+/// Returns once nobody holds the store's lock, so that a wait for its daily collection, which is
+/// minutes, is a step of its own: 518's log had it as 233 s of "store references" (2026-12-23).
+fn wait_for_store(store: &Path) -> Result<()> {
+    if store.join("v1").is_dir() {
+        let said = |e: vibeos_build::artifact_store::StoreError| format!("artifact store: {e}");
+        drop(vibeos_build::artifact_store::Store::new(store).map_err(said)?.gc_lock().map_err(said)?);
+    }
+    Ok(())
+}
+
 /// Give lane `to` every reference lane `from` holds for its `arch` cells. The store judges
 /// a reference by whether the cell's output dir exists under the lane, so a snapshot, laid
 /// out like a worktree, can be one.
@@ -444,6 +454,8 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     let current = live.join("seed.json");
     let withdraw = || if current.exists() { at(&current, fs::remove_file(&current)) } else { Ok(()) };
     steps.did("drop fingerprints");
+    wait_for_store(store)?;
+    steps.did("wait for the store's lock");
     let archives = share_archives(store, repo, &live, arch, withdraw)?;
     steps.did("store references");
     let mut record = json!({
@@ -610,6 +622,8 @@ fn provision_then(repo: &Path, arch: &str, root: &Path, store: &Path, released: 
             }
         }
         steps.did("name this worktree");
+        wait_for_store(store)?;
+        steps.did("wait for the store's lock");
         let archives = share_archives(store, &seed, repo, arch, || Ok(()))?;
         if json!(archives) != record["archives"] {
             return Err(format!("the snapshot has {} store archives, but only {archives} are still there", record["archives"]));
@@ -1165,7 +1179,14 @@ mod tests {
             store.gc(true, 0.0, Some(&mut alive)).unwrap();
             blob.exists()
         };
-        assert_eq!(publish(&a, "i386", &seeds, &at).unwrap()["archives"], 1, "live cells of this arch only");
+        let collecting = store.gc_lock().unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            drop(collecting);
+        });
+        let record = publish(&a, "i386", &seeds, &at).unwrap();
+        assert_eq!(record["archives"], 1, "live cells of this arch only");
+        assert!(record["seconds"]["wait for the store's lock"].as_f64().unwrap() >= 0.3, "{record}");
         fs::remove_dir_all(a.join("sdk")).unwrap();
         assert!(gc(), "the snapshot holds it without the publisher");
         assert_eq!(provision(&b, "i386", &seeds, &at).unwrap()["archives"], 1);
