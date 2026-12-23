@@ -50,7 +50,9 @@ const OriginalApcEnvironment: u8 = 0;
 pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTSTATUS {
     let CurrentThread: PKTHREAD = KiGetCurrentThread();
 
-    if at_callback_limit((*CurrentThread).CallbackStack) {
+    if at_callback_limit((*CurrentThread).CallbackStack, |frame| {
+        (*frame).CallbackStack as PVOID
+    }) {
         return STATUS_STACK_OVERFLOW;
     }
 

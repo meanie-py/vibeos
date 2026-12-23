@@ -838,19 +838,20 @@ pub unsafe fn kp_ProcessFlags(p: *mut ntkrnl_sys::ddk::_KPROCESS) -> &'static mu
 #[cfg(not(target_arch = "x86"))]
 pub const MAX_CALLBACK_NESTING: usize = 31;
 
-/// Whether the thread's active callbacks, a chain of callout frames from its CallbackStack, are at
-/// [`MAX_CALLBACK_NESTING`].
-///
-/// # Safety
-/// `callback_stack` is the current thread's, so every frame on the chain is live kernel stack.
+/// Whether the current thread's active callbacks are at [`MAX_CALLBACK_NESTING`]. They are a chain
+/// of callout frames from its CallbackStack; `outer` reads the next one from a frame, which is live
+/// kernel stack.
 #[cfg(not(target_arch = "x86"))]
-pub unsafe fn at_callback_limit(callback_stack: *mut core::ffi::c_void) -> bool {
-    let mut frame = callback_stack as ntkrnl_sys::ddk::PKCALLOUT_FRAME;
+pub fn at_callback_limit(
+    callback_stack: *mut core::ffi::c_void,
+    outer: impl Fn(ntkrnl_sys::ddk::PKCALLOUT_FRAME) -> *mut core::ffi::c_void,
+) -> bool {
+    let mut frame = callback_stack;
     for _ in 0..MAX_CALLBACK_NESTING {
         if frame.is_null() {
             return false;
         }
-        frame = (*frame).CallbackStack as ntkrnl_sys::ddk::PKCALLOUT_FRAME;
+        frame = outer(frame.cast());
     }
     true
 }

@@ -224,7 +224,9 @@ unsafe fn KiUserModeCalloutImpl(CalloutFrame: PKCALLOUT_FRAME) -> NTSTATUS {
     ntkrnl_sys::ASSERT!(KeGetCurrentIrql() == PASSIVE_LEVEL);
     ntkrnl_sys::ASSERT!((*CurrentThread).ApcStateIndex == 0 && (*CurrentThread).__bindgen_anon_5.__bindgen_anon_8.__bindgen_anon_1.CombinedApcDisable == 0);
 
-    if at_callback_limit((*CurrentThread).CallbackStack) {
+    if at_callback_limit((*CurrentThread).CallbackStack, |frame| {
+        (*frame).CallbackStack as PVOID
+    }) {
         return STATUS_STACK_OVERFLOW;
     }
 
