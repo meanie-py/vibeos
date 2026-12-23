@@ -2,9 +2,10 @@
 #   tools/payloads/emptycd/build.sh <arch>
 #   VIBEOS_PAYLOAD=emptycd ./vibeos-cli build --arch <arch>
 #   ./vibeos-cli smoke --arch <arch> --payload emptycd
-# qemu_extra_args adds an AHCI controller with one ATAPI drive and no medium in it.
+# qemu_extra_args adds an AHCI controller with two ATAPI drives: one empty, one holding disc.iso
+# (made by build.sh). A drive with a disc must report its size and table of contents.
 name: emptycd
-description: CreateFile, FindFirstFile and GetVolumeInformation on a CD drive with no disc fail with error 21
+description: CreateFile, FindFirstFile and GetVolumeInformation on a CD drive with no disc fail with error 21; a drive with a disc reports its size and TOC
 
 build_hint: "tools/payloads/emptycd/build.sh {arch}"
 
@@ -17,4 +18,4 @@ test:
   launch_marker: "[EMPTYCD] done"
   pass_marker: "[EMPTYCD] done VERDICT=PASS"
   launch_drain_secs: 300
-  qemu_extra_args: "-device ich9-ahci,id=emptycd,addr=0x10 -device ide-cd,bus=emptycd.0"
+  qemu_extra_args: "-device ich9-ahci,id=emptycd,addr=0x10 -device ide-cd,bus=emptycd.0 -drive if=none,id=emptycd_disc,format=raw,media=cdrom,readonly=on,file={root}/tools/payloads/emptycd/disc.iso -device ide-cd,bus=emptycd.1,drive=emptycd_disc"
