@@ -1,4 +1,4 @@
-Wine NLS data files (locale.nls, normidna.nls, normnfc.nls, normnfd.nls, normnfkc.nls, normnfkd.nls) — VENDORED THIRD-PARTY CODE. NOT A TRANSLATION TARGET.
+Wine NLS data files (l_intl.nls, locale.nls, normidna.nls, normnfc.nls, normnfd.nls, normnfkc.nls, normnfkd.nls) — VENDORED THIRD-PARTY CODE. NOT A TRANSLATION TARGET.
 
 This tree is foreign code carried by the project. It is deliberately NOT part of the
 C -> Rust effort and does not count toward translation progress.

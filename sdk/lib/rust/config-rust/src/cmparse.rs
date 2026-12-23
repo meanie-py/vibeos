@@ -500,10 +500,14 @@ unsafe fn CmpDoCreateChild(
     }
 
     if !NT_SUCCESS(Status) {
-        if (*ParseContext).Class.Length > 0 {
+        // The C frees both whichever step failed. When the allocation itself failed there is no
+        // cell, and freeing HCELL_NIL faults.
+        if ClassCell != HCELL_NIL {
             HvFreeCell(Hive, ClassCell);
         }
-        HvFreeCell(Hive, *KeyCell);
+        if *KeyCell != HCELL_NIL {
+            HvFreeCell(Hive, *KeyCell);
+        }
     }
 
     Status

@@ -1050,7 +1050,8 @@ caches (`~/vibeos-rust-staging/port/<stem>/target-*`, one per module and arch, s
 every lane; 50 G of them idle on 2026-10-12). Nothing younger than
 `--idle-hours` (default 24, or 3 while the disk has under 150 GiB free) is touched. It needs no quiet fleet or pinned owner
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
-still stops it. `vibeos-cli build` also trims its OWN tree after every green
+still stops it. `vibeos-cli build` also trims its OWN tree (at most every
+6 h, or every time under 200 G free) after a green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
 a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
 (`.cache/vibeos-{lint,codegen}/test-target`, `.cache/vibeos-build/target/debug`) whole

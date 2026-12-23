@@ -1674,10 +1674,20 @@ mod mtowupper {
     use super::super::{cstr_slice, cstr_slice_bounded, raw_fill, raw_move, raw_mut_slice, raw_slice, wcstr_slice, wcstr_slice_bounded, wraw_mut_slice};
 
     /// `wint_t towupper(wint_t _C)`
-    /// preserved misfeature: NLS upcase = RtlUpcaseUnicodeChar((WCHAR)_C); default-install model = CP1252/Rtl (shared with Wave E2 toupper_nt_mb): a..z & Latin-1 À-range -= 0x20, ÿ→Ÿ, µ→Μ, Š/Œ/Ž ligatures; (WCHAR) truncates _C to 16-bit
+    /// preserved misfeature: RtlUpcaseUnicodeChar((WCHAR)_C): the system case table (code page 1252 rules in the host harness)
     #[no_mangle]
     pub unsafe extern "C" fn towupper(_C: u16) -> u16 {
-        crate::core_rs::mbcp::upcase(_C) as u16
+        #[cfg(windows)]
+        {
+            extern "system" {
+                fn RtlUpcaseUnicodeChar(c: u16) -> u16;
+            }
+            RtlUpcaseUnicodeChar(_C) as u16
+        }
+        #[cfg(not(windows))]
+        {
+            crate::core_rs::mbcp::upcase(_C) as u16
+        }
     }
 
 }

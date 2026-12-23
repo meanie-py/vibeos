@@ -753,7 +753,9 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             let out = git(repo, args)?;
             if out.ok { Ok(out.stdout) } else { Err(Error::new(format!("git {} failed", args.join(" ")))) }
         },
-    )?;
+    )
+    // A reminder: what stops it must not stop the request.
+    .unwrap_or_else(|e| format!("\n\nCOULD NOT CHECK which lanes cover these files: {e}\n"));
     println!(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n\
          (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
