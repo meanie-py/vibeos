@@ -3359,6 +3359,7 @@ pub unsafe extern "system" fn LsarRemoveAccountRights(
             }
 
             if (Size != 0) && (RightsToRemove != 0) {
+                ERR!("Rights: 0x%lx\n", SystemAccess);
                 i = 0;
                 while i < (*UserRights).Entries {
                     Value = LsapLookupAccountRightValue(core::ptr::addr_of_mut!(
@@ -3369,6 +3370,7 @@ pub unsafe extern "system" fn LsarRemoveAccountRights(
                     }
                     i += 1;
                 }
+                ERR!("New Rights: 0x%lx\n", SystemAccess);
 
                 Status = LsapSetObjectAttribute(
                     AccountObject,

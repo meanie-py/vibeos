@@ -395,7 +395,8 @@ unsafe extern "C" fn SetUserEnvironment(
         &mut hEnvKey,
     );
     if Error != ERROR_SUCCESS as LONG {
-        DPRINT1!("RegOpenKeyExW() failed (Error %ld)\n", Error);
+        // The C leaves the key out; "Volatile Environment" may be absent, "Environment" may not.
+        DPRINT1!("RegOpenKeyExW(%S) failed (Error %ld)\n", lpSubKeyName, Error);
         SetLastError(Error as DWORD);
         return 0;
     }

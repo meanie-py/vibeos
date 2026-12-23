@@ -521,6 +521,8 @@ pub unsafe extern "system" fn CreateGroupA(lpGroupName: LPCSTR, bCommonGroup: BO
 pub unsafe extern "system" fn CreateGroupW(lpGroupName: LPCWSTR, bCommonGroup: BOOL) -> BOOL {
     let mut szGroupPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
 
+    DPRINT1!("CreateGroupW() called\n");
+
     if lpGroupName.is_null() || *lpGroupName == 0 {
         return 1;
     }
@@ -530,12 +532,17 @@ pub unsafe extern "system" fn CreateGroupW(lpGroupName: LPCWSTR, bCommonGroup: B
         return 0;
     }
 
+    DPRINT1!("Programs path: '%S'\n", szGroupPath.as_ptr());
+
     wcscat(szGroupPath.as_mut_ptr(), win32macros_rust::wide_bytes!(b"\\\0\0\0") as *const u16);
     wcscat(szGroupPath.as_mut_ptr(), lpGroupName);
+    DPRINT1!("Group path: '%S'\n", szGroupPath.as_ptr());
 
     if CreateDirectoryPath(szGroupPath.as_ptr(), core::ptr::null_mut()) == 0 {
         return 0;
     }
+
+    DPRINT1!("CreateGroupW() done\n");
 
     1
 }

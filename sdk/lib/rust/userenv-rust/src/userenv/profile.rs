@@ -337,6 +337,8 @@ unsafe extern "C" fn IncrementRefCount(
     let mut dwType: DWORD = 0;
     let mut dwError: DWORD = 0;
 
+    DPRINT1!("IncrementRefCount(%S %p)\n", pszSidString, pdwRefCount);
+
     'done: {
     dwError = (RegOpenKeyExW(
         HKEY_LOCAL_MACHINE,
@@ -408,6 +410,8 @@ unsafe extern "C" fn DecrementRefCount(mut pszSidString: PWSTR, mut pdwRefCount:
     let mut dwLength: DWORD = 0;
     let mut dwType: DWORD = 0;
     let mut dwError: DWORD = 0;
+
+    DPRINT1!("DecrementRefCount(%S %p)\n", pszSidString, pdwRefCount);
 
     'done: {
     dwError = (RegOpenKeyExW(
