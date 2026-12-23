@@ -1,6 +1,6 @@
 
 # The full test does not build on arm64: x86-only intrinsics, CONTEXT flags, XState (see the
-# parent's note). These tests do; add each one that comes to build to testlist_arm64.c too.
+# parent's note). These tests do; each one added here needs its line in the arm64 test list.
 if(ARCH STREQUAL "arm64")
     add_executable(ntdll_apitest
         RtlLocale.c
