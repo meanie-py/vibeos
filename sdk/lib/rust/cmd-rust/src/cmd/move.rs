@@ -169,7 +169,7 @@ pub unsafe extern "C" fn cmd_move(param: LPTSTR) -> INT {
 
         hFile = FindFirstFile(*arg.offset(i as isize), core::ptr::addr_of_mut!(findBuffer));
         if hFile == INVALID_HANDLE_VALUE {
-            ErrorMessage(GetLastError(), *arg.offset(i as isize));
+            ErrorMessage(GetLastError(), (&[0x0025, 0x0073, 0x0000u16]).as_ptr() /* _T "%s" */, *arg.offset(i as isize));
             nErrorLevel = 1;
             break 'quit;
         }
@@ -219,7 +219,7 @@ pub unsafe extern "C" fn cmd_move(param: LPTSTR) -> INT {
         /* we have to start again to be sure we don't miss any files or folders*/
         hFile = FindFirstFile(*arg.offset(i as isize), core::ptr::addr_of_mut!(findBuffer));
         if hFile == INVALID_HANDLE_VALUE {
-            ErrorMessage(GetLastError(), *arg.offset(i as isize));
+            ErrorMessage(GetLastError(), (&[0x0025, 0x0073, 0x0000u16]).as_ptr() /* _T "%s" */, *arg.offset(i as isize));
             nErrorLevel = 1;
             break 'quit;
         }

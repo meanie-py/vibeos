@@ -5997,7 +5997,7 @@ extern "system" {
 use path_wave::NtClose;
 
 #[inline]
-unsafe fn round_up_4(n: u32) -> u32 {
+fn round_up_4(n: u32) -> u32 {
     sec::round_up_4(n)
 }
 
