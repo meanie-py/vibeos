@@ -141,7 +141,8 @@ def run_sweep(arch: str) -> tuple[dict[str, str], str]:
     summary = json.loads(Path(m.group(1)).read_text())
     results_path = Path(summary["results_file"])
     print(f"[probe]   results: {results_path}")
-    return parse_results(results_path.read_text()), str(summary.get("sweep") or summary.get("verdict") or "?")
+    sweep = str(summary.get("sweep") or summary.get("verdict") or "?")
+    return parse_results(results_path.read_text()), sweep
 
 
 def main(argv: list[str]) -> int:
