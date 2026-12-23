@@ -62,7 +62,7 @@ pub(crate) unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
 // Returns the ddk ETHREAD ptr type (PsGetThreadId's param) — identical layout to
 // win32k_sys::PETHREAD but a distinct nominal type.
 #[inline(always)]
-unsafe fn pti_pEThread(pti: PTHREADINFO) -> *mut ntkrnl_sys::ddk::_ETHREAD {
+pub(crate) unsafe fn pti_pEThread(pti: PTHREADINFO) -> *mut ntkrnl_sys::ddk::_ETHREAD {
     *(pti as *const *mut ntkrnl_sys::ddk::_ETHREAD)
 }
 

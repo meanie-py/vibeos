@@ -69,7 +69,7 @@ pub unsafe extern "system" fn KsLoadResource(
             if NT_SUCCESS(Status) {
                 Result = AllocateItem(PoolType, Size as usize);
                 if !Result.is_null() {
-                    core::ptr::copy(Data, Result, Size as usize);
+                    ntkrnl_sys::rtl::RtlCopyMemory(Result.cast(), Data.cast(), Size as usize);
                     *Resource = Result;
                     if !ResourceSize.is_null() {
                         *ResourceSize = Size;

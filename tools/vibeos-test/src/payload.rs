@@ -101,6 +101,20 @@ pub fn drive(h: &mut dyn Host, steps: &Value) -> Result<()> {
                 return Err(assertion(format!("unknown focus mode {focus}")));
             }
             click_center(h)?;
+        } else if let Some(by) = step.get("move") {
+            // One relative movement of the machine's own mouse, as a device reports it.
+            let axis = |i: usize| by[i].as_i64().ok_or("payload move must be [x, y]");
+            let (x, y) = (axis(0)?, axis(1)?);
+            send(
+                h,
+                json!([{"type":"rel","data":{"axis":"x","value":x}},{"type":"rel","data":{"axis":"y","value":y}}]),
+            )?;
+            sleep(h, number(step, "gap", 0.05)?)?;
+        } else if let Some(button) = step.get("click") {
+            for down in [true, false] {
+                send(h, json!([{"type":"btn","data":{"button":button,"down":down}}]))?;
+                sleep(h, 0.1)?;
+            }
         } else {
             return Err(assertion(format!(
                 "unknown drive step {step} — add the verb to the native payload interpreter"
@@ -160,10 +174,19 @@ struct Observer<'a> {
     args: &'a Value,
     taken: usize,
     samples: usize,
+    driven: bool,
 }
 impl Observer<'_> {
     fn output(&mut self, h: &mut dyn Host, text: &str) -> Result<()> {
         self.taken = take_shots(h, self.args, text, self.taken)?;
+        // `drive_on`: a payload that needs real device input prints `marker` when it is ready
+        // for it, and gets `steps` once.
+        let on = &self.args["drive_on"];
+        let marker = s(on, "marker");
+        if !self.driven && !marker.is_empty() && text.contains(marker) {
+            self.driven = true;
+            drive(h, &on["steps"])?;
+        }
         Ok(())
     }
     fn silence(&mut self, h: &mut dyn Host, seconds: f64) -> Result<()> {
@@ -363,11 +386,12 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     // (`cobooted_drain_secs`). Counted from boot alone, vdmprobe failed for finishing after
     // appstorm32's 31-minute sweep (20261213-071932-3Y1zKu) though its marker was there.
     let mut out = s(a, "boot_output").to_owned();
-    let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"]});
+    let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"],"drive_on":t["drive_on"]});
     let mut observer = Observer {
         args: &observation,
         taken: 0,
         samples: 0,
+        driven: false,
     };
     observer.output(h, &out)?;
     // `progress_stall_secs` arms the progress watchdog in `drain`; the progress line defaults
@@ -565,7 +589,7 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter(|l| !["crash ", "empty ", "lines ", "ran "].iter().any(|row| l.starts_with(row)))
+        .filter(|l| !["crash ", "empty ", "lines ", "may ", "ran "].iter().any(|row| l.starts_with(row)))
         .collect();
     // An empty subtest exits 0: its PASS is not a win.
     let empty = |item: &str| {
@@ -655,6 +679,8 @@ fn grade_crashes(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
 /// first step must not read as fixed. `N-M` is for a count that varies: over N is noted, over M
 /// is worse. `ran <suite> <subtest> N` is the least number of tests it must execute: passing
 /// tests leave no line, so a subtest that skips half of itself shows nowhere else.
+/// `may <suite> <subtest> <file>:<line> N`: that check fails in some runs only. Up to N failures
+/// of it are left out of the count, so one unsteady check need not widen the whole row.
 /// A death before the summary is grade_crashes', a timeout sweep_problem's. Returns
 /// (notes: better, unsteady or stale rows; what got worse).
 fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
@@ -685,6 +711,24 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             None => worse.push(format!("  cannot read the row `ran {row}`")),
         }
     }
+    let mut may: std::collections::BTreeMap<(&str, &str), u64> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("may ")) {
+        let parsed = row.trim().rsplit_once(' ').and_then(|(rest, n)| {
+            let (item, check) = rest.rsplit_once(' ')?;
+            Some((item, check, n.parse().ok()?))
+        });
+        match parsed {
+            Some((item, check, n)) if rows.contains_key(item) && check.contains(':') => {
+                if may.insert((item, check), n).is_some() {
+                    worse.push(format!("  {item}: two `may` rows for {check}"));
+                }
+            }
+            Some((item, ..)) if !rows.contains_key(item) => {
+                worse.push(format!("  {item}: a `may` row and no `lines` row"))
+            }
+            _ => worse.push(format!("  cannot read the row `may {row}`")),
+        }
+    }
     if rows.is_empty() && least.is_empty() && worse.is_empty() {
         return (notes, worse);
     }
@@ -695,13 +739,20 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
     // Per run of a subtest: failed lines, and tests executed once its summary came.
     let mut open: std::collections::BTreeMap<&str, (u64, Option<u64>)> = Default::default();
     let mut runs: std::collections::BTreeMap<&str, Vec<(u64, Option<u64>)>> = Default::default();
+    // What is left of each `may` row in the subtest's current run.
+    let mut left = may.clone();
     for line in out.lines() {
         if let Some((item, text)) =
             line.split_once("[APITEST:").and_then(|(_, rest)| rest.split_once("] "))
         {
             let run = open.entry(item).or_default();
-            if text.contains(": Test failed") {
-                run.0 += 1;
+            if let Some((before, _)) = text.split_once(": Test failed") {
+                // Another thread's output may stand before the check's own `file:line`.
+                let check = before.rsplit(' ').next().unwrap_or("");
+                match left.get_mut(&(item, check)).filter(|n| **n > 0) {
+                    Some(n) => *n -= 1,
+                    None => run.0 += 1,
+                }
             } else if let Some((head, _)) = text.split_once(" tests executed (") {
                 // A child process prints a summary too; the subtest ran if any of them did.
                 let n = head.rsplit(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
@@ -712,6 +763,7 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             .and_then(|(_, rest)| rest.split_once(" code="))
         {
             runs.entry(item).or_default().push(open.remove(item).unwrap_or_default());
+            left.extend(may.iter().filter(|((i, _), _)| *i == item).map(|(k, n)| (*k, *n)));
         }
     }
     for (item, runs) in &runs {
@@ -1269,10 +1321,11 @@ mod tests {
     }
     #[test]
     fn a_sweep_that_killed_a_suite_for_time_is_not_a_pass() {
-        let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated\n\
+        let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated, silent for 300s\n\
                     [APITEST-SWEEP] done total=30 launched=30 subtests=30 failstart=0 timeouts=1\n";
         let p = sweep_problem(hung, false).unwrap();
         assert!(p.contains("1 of 30 suite(s) timed out") && p.contains("chrome.exe"), "{p}");
+        assert!(p.contains("silent for 300s"), "hung or slow must reach the verdict: {p}");
         assert_eq!(sweep_problem(hung, true), None, "allow_timeouts keeps the old grading");
     }
     #[test]
@@ -1442,6 +1495,31 @@ mod tests {
         assert!(bad.is_empty() && report.ends_with("none"), "{report}");
     }
     #[test]
+    fn a_check_that_may_fail_is_not_counted_up_to_its_own_limit() {
+        let sweep = |checks: &[&str]| {
+            let fails: String =
+                checks.iter().map(|c| format!("[APITEST:u.exe msg] {c}: Test failed: x\n")).collect();
+            fails + "[APITEST:u.exe msg] msg: 90 tests executed (0 marked as todo, 1 failures), 0 \
+                     skipped.\n[APITEST-SWEEP] exit u.exe msg code=1\n"
+        };
+        let list = "lines u.exe msg 1\nmay u.exe msg msg.c:20 2\n";
+        let steady = sweep(&["msg.c:10"]);
+        let shaky = sweep(&["msg.c:10", "msg.c:20", "msg.c:7: msg.c:20"]);
+        assert_eq!(grade_lines(list, &steady), (vec![], vec![]));
+        // The second one has another thread's line in front. Each run has the whole allowance.
+        assert_eq!(grade_lines(list, &(shaky.clone() + &shaky)), (vec![], vec![]));
+        // One more than allowed of that check, and any other check, count.
+        for extra in ["msg.c:20", "msg.c:21", "msg.c:120"] {
+            let out = sweep(&["msg.c:10", "msg.c:20", "msg.c:20", extra]);
+            assert_eq!(grade_lines(list, &out).1, vec!["  u.exe msg: 2 failed lines, 1 allowed"]);
+        }
+        for bad in ["may u.exe msg msg.c:20 x\n", "may u.exe msg 20 1\n", "may u.exe win win.c:1 1\n"] {
+            assert_eq!(grade_lines(&format!("lines u.exe msg 1\n{bad}"), &steady).1.len(), 1, "{bad}");
+        }
+        let pass = "[APITEST-SWEEP] result u.exe msg FAIL\n";
+        assert!(grade_ratchet(list, pass, "[APITEST-SWEEP] ").1.is_empty(), "not items that must pass");
+    }
+    #[test]
     fn a_subtest_may_not_quietly_run_fewer_tests() {
         let sweep = |item: &str, executed: u32| {
             format!(
@@ -1483,6 +1561,25 @@ mod tests {
         };
         assert!(run(0.).is_err(), "alone, its own budget runs out first");
         assert_eq!(run(30.).unwrap()["status"], "pass");
+    }
+    #[test]
+    fn a_payload_gets_its_device_input_once_when_it_says_it_is_ready() {
+        let spec = json!({"test":{"launch_marker":"[RAW] done","launch_drain_secs":30.,"drive_on":{
+            "marker":"[RAW] ready","steps":[{"move":[7,-3]},{"click":"left"}]}}});
+        let sent = |chunks: &[&str]| {
+            let mut host = Script::new(1., chunks);
+            let a = json!({"spec":spec,"arch":"amd64","name":"raw","boot_output":"",
+                           "artifact_dir":"/nonexistent","callback_clock":true});
+            launch(Path::new("."), &mut host, &a).unwrap();
+            let events = host.calls.iter().filter(|(op, _)| op == "payload_qmp");
+            events.map(|(_, a)| a["arguments"]["events"].clone()).collect::<Vec<_>>()
+        };
+        let events = sent(&["[RAW] ready\n", "[RAW] working\n", "[RAW] done\n"]);
+        assert_eq!(events.len(), 3, "one movement, button down, button up: {events:?}");
+        assert_eq!(events[0][0]["data"], json!({"axis":"x","value":7}));
+        assert_eq!(events[0][1]["data"], json!({"axis":"y","value":-3}));
+        assert_eq!(events[2][0]["data"], json!({"button":"left","down":false}));
+        assert!(sent(&["[RAW] done\n"]).is_empty(), "never ready, never driven");
     }
     #[test]
     fn a_payload_that_stops_progressing_fails_fast_though_the_guest_keeps_talking() {

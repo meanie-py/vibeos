@@ -4465,6 +4465,13 @@ UNCOVERED: dict[str, str] = {
         "built on copy_nonoverlapping must be flagged, a ptr::copy helper, a nolint, a comment "
         "naming it, and an ordinary function's own disjoint copy must not."
     ),
+    "scan_checked_copy_in_try": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/checked_copy_in_try.rs: a std copy in a try_except body "
+        "must be flagged; the Rtl copy, a filter's own copy, a try_finally, a comment and a "
+        "nolint must not."
+    ),
     "scan_shadowed_c_define": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
@@ -4603,6 +4610,12 @@ UNCOVERED: dict[str, str] = {
         "`[features]` entry that NAMES a crate without depending on it. Not a fixture-dir "
         "control because the lint reads a dependency GRAPH and an nm'd archive, neither of "
         "which the tree-walking driver above can express"
+    ),
+    "scan_wow64_wide_out": (
+        "a native Rust rule with no Python script for a Control to run. Its controls are the unit "
+        "tests in tools/vibeos-lint/src/rules/wow64_wide_out.rs: positive = an HIMC array and a "
+        "SIZE_T slot behind a flat thunk; negatives = the same array behind a manual thunk, and "
+        "pointers to same-width data"
     ),
     "wow64_thunk_coverage": (
         "a native Rust rule with no Python script for a Control to run. Its controls are the unit "

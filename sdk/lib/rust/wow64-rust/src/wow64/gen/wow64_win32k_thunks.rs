@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 618 auto, 122 manual. Identical for amd64 and arm64 (the generator
+//! Count: 610 auto, 130 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -2163,12 +2163,7 @@ unsafe extern "C" fn wow64_thunk_NtUserBlockInput(a: *mut u32) -> i32 {
     NtUserBlockInput(long(a, 0))
 }
 
-unsafe extern "system" {
-    fn NtUserBuildHimcList(_: usize, _: usize, _: usize, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserBuildHimcList(a: *mut u32) -> i32 {
-    NtUserBuildHimcList(long(a, 0), long(a, 1), long(a, 2), long(a, 3))
-}
+// NtUserBuildHimcList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtUserBuildHwndList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
@@ -2800,12 +2795,7 @@ unsafe extern "C" fn wow64_thunk_NtUserGetMenuItemRect(a: *mut u32) -> i32 {
 
 // NtUserGetMessage: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserGetMouseMovePointsEx(_: usize, _: *mut c_void, _: *mut c_void, _: usize, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetMouseMovePointsEx(a: *mut u32) -> i32 {
-    NtUserGetMouseMovePointsEx(long(a, 0), ptr(a, 1), ptr(a, 2), long(a, 3), long(a, 4))
-}
+// NtUserGetMouseMovePointsEx: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserGetObjectInformation(_: *mut c_void, _: usize, _: *mut c_void, _: usize, _: *mut c_void) -> i32;
@@ -2835,19 +2825,9 @@ unsafe extern "C" fn wow64_thunk_NtUserGetProcessWindowStation(a: *mut u32) -> i
     NtUserGetProcessWindowStation()
 }
 
-unsafe extern "system" {
-    fn NtUserGetRawInputBuffer(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRawInputBuffer(a: *mut u32) -> i32 {
-    NtUserGetRawInputBuffer(ptr(a, 0), ptr(a, 1), long(a, 2))
-}
+// NtUserGetRawInputBuffer: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserGetRawInputData(_: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRawInputData(a: *mut u32) -> i32 {
-    NtUserGetRawInputData(ptr(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3), long(a, 4))
-}
+// NtUserGetRawInputData: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserGetRawInputDeviceInfo(_: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void) -> i32;
@@ -2856,19 +2836,9 @@ unsafe extern "C" fn wow64_thunk_NtUserGetRawInputDeviceInfo(a: *mut u32) -> i32
     NtUserGetRawInputDeviceInfo(ptr(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3))
 }
 
-unsafe extern "system" {
-    fn NtUserGetRawInputDeviceList(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRawInputDeviceList(a: *mut u32) -> i32 {
-    NtUserGetRawInputDeviceList(ptr(a, 0), ptr(a, 1), long(a, 2))
-}
+// NtUserGetRawInputDeviceList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserGetRegisteredRawInputDevices(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRegisteredRawInputDevices(a: *mut u32) -> i32 {
-    NtUserGetRegisteredRawInputDevices(ptr(a, 0), ptr(a, 1), long(a, 2))
-}
+// NtUserGetRegisteredRawInputDevices: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserGetScrollBarInfo(_: *mut c_void, _: usize, _: *mut c_void) -> i32;
@@ -3216,12 +3186,7 @@ unsafe extern "C" fn wow64_thunk_NtUserRegisterHotKey(a: *mut u32) -> i32 {
     NtUserRegisterHotKey(ptr(a, 0), long(a, 1), long(a, 2), long(a, 3))
 }
 
-unsafe extern "system" {
-    fn NtUserRegisterRawInputDevices(_: *mut c_void, _: usize, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserRegisterRawInputDevices(a: *mut u32) -> i32 {
-    NtUserRegisterRawInputDevices(ptr(a, 0), long(a, 1), long(a, 2))
-}
+// NtUserRegisterRawInputDevices: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserRegisterTasklist(_: usize) -> i32;
@@ -4599,12 +4564,7 @@ unsafe extern "C" fn wow64_thunk_NtGdiGetFontFileData(a: *mut u32) -> i32 {
     NtGdiGetFontFileData(long(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3), long(a, 4))
 }
 
-unsafe extern "system" {
-    fn NtGdiGetFontFileInfo(_: usize, _: usize, _: *mut c_void, _: usize, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtGdiGetFontFileInfo(a: *mut u32) -> i32 {
-    NtGdiGetFontFileInfo(long(a, 0), long(a, 1), ptr(a, 2), long(a, 3), ptr(a, 4))
-}
+// NtGdiGetFontFileInfo: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtGdiGetFontRealizationInfo(_: *mut c_void, _: *mut c_void) -> i32;
@@ -4924,7 +4884,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserBeginPaint".as_ptr(), Thunk: None, Slots: 2 }, // [307] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBitBltSysBmp".as_ptr(), Thunk: Some(wow64_thunk_NtUserBitBltSysBmp), Slots: 8 }, // [308]
     WOW64_THUNK_ENTRY { Name: c"NtUserBlockInput".as_ptr(), Thunk: Some(wow64_thunk_NtUserBlockInput), Slots: 1 }, // [309]
-    WOW64_THUNK_ENTRY { Name: c"NtUserBuildHimcList".as_ptr(), Thunk: Some(wow64_thunk_NtUserBuildHimcList), Slots: 4 }, // [310]
+    WOW64_THUNK_ENTRY { Name: c"NtUserBuildHimcList".as_ptr(), Thunk: None, Slots: 4 }, // [310] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildHwndList".as_ptr(), Thunk: None, Slots: 7 }, // [311] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildNameList".as_ptr(), Thunk: Some(wow64_thunk_NtUserBuildNameList), Slots: 4 }, // [312]
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildPropList".as_ptr(), Thunk: None, Slots: 4 }, // [313] MANUAL: listed in --manual-list (struct layout)
@@ -5035,16 +4995,16 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserGetMenuIndex".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetMenuIndex), Slots: 2 }, // [418]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetMenuItemRect".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetMenuItemRect), Slots: 4 }, // [419]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetMessage".as_ptr(), Thunk: None, Slots: 4 }, // [420] MANUAL: listed in --manual-list (struct layout)
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetMouseMovePointsEx".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetMouseMovePointsEx), Slots: 5 }, // [421]
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetMouseMovePointsEx".as_ptr(), Thunk: None, Slots: 5 }, // [421] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetObjectInformation".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetObjectInformation), Slots: 5 }, // [422]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetOpenClipboardWindow".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetOpenClipboardWindow), Slots: 0 }, // [423]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetPriorityClipboardFormat".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetPriorityClipboardFormat), Slots: 2 }, // [424]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetProcessWindowStation".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetProcessWindowStation), Slots: 0 }, // [425]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputBuffer".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputBuffer), Slots: 3 }, // [426]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputData".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputData), Slots: 5 }, // [427]
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputBuffer".as_ptr(), Thunk: None, Slots: 3 }, // [426] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputData".as_ptr(), Thunk: None, Slots: 5 }, // [427] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputDeviceInfo".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputDeviceInfo), Slots: 4 }, // [428]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputDeviceList".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputDeviceList), Slots: 3 }, // [429]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRegisteredRawInputDevices".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRegisteredRawInputDevices), Slots: 3 }, // [430]
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputDeviceList".as_ptr(), Thunk: None, Slots: 3 }, // [429] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRegisteredRawInputDevices".as_ptr(), Thunk: None, Slots: 3 }, // [430] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetScrollBarInfo".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetScrollBarInfo), Slots: 3 }, // [431]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetSystemMenu".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetSystemMenu), Slots: 2 }, // [432]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetThreadDesktop".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetThreadDesktop), Slots: 2 }, // [433]
@@ -5103,7 +5063,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterClassExWOW".as_ptr(), Thunk: None, Slots: 7 }, // [486] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterUserApiHook".as_ptr(), Thunk: None, Slots: 4 }, // [487] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterHotKey".as_ptr(), Thunk: Some(wow64_thunk_NtUserRegisterHotKey), Slots: 4 }, // [488]
-    WOW64_THUNK_ENTRY { Name: c"NtUserRegisterRawInputDevices".as_ptr(), Thunk: Some(wow64_thunk_NtUserRegisterRawInputDevices), Slots: 3 }, // [489]
+    WOW64_THUNK_ENTRY { Name: c"NtUserRegisterRawInputDevices".as_ptr(), Thunk: None, Slots: 3 }, // [489] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterTasklist".as_ptr(), Thunk: Some(wow64_thunk_NtUserRegisterTasklist), Slots: 1 }, // [490]
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterWindowMessage".as_ptr(), Thunk: None, Slots: 1 }, // [491] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRemoveMenu".as_ptr(), Thunk: Some(wow64_thunk_NtUserRemoveMenu), Slots: 3 }, // [492]
@@ -5352,7 +5312,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISignalSynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [735] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIWaitForSynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [736] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileData".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontFileData), Slots: 5 }, // [737]
-    WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileInfo".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontFileInfo), Slots: 5 }, // [738]
+    WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileInfo".as_ptr(), Thunk: None, Slots: 5 }, // [738] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontRealizationInfo".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontRealizationInfo), Slots: 2 }, // [739]
 ];
 
