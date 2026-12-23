@@ -408,6 +408,19 @@ pub const KERNEL_LARGE_STACK_SIZE: usize = 0x12000; // 72KB — matches xdk/amd6
 #[cfg(target_arch = "x86_64")]
 pub const KERNEL_LARGE_STACK_COMMIT: usize = KERNEL_STACK_SIZE; // 48KB — matches xdk/amd64/ke.h
 
+/// Address space reserved for a GUI thread's kernel stack, and MmLargeStackSize's default. Every
+/// callback into user mode needs KERNEL_LARGE_STACK_COMMIT free below it, so what nested window
+/// messages and hooks can use is this minus that. amd64's commit was doubled to 48KB and
+/// ke.h's 72KB was not, which left 24KB: windows creating windows from WM_NCCREATE stopped 9 deep.
+/// This leaves 208KB, 6.7KB for each of the 31 callbacks that may nest (ke's
+/// MAX_CALLBACK_NESTING). The pages are committed only as the stack grows.
+#[cfg(target_arch = "x86_64")]
+pub const GUI_STACK_RESERVE: usize = 0x40000; // 256KB
+/// arm64 commits a thread's whole stack at creation, so a larger reserve there would cost memory
+/// for every thread.
+#[cfg(not(target_arch = "x86_64"))]
+pub const GUI_STACK_RESERVE: usize = KERNEL_LARGE_STACK_SIZE;
+
 #[cfg(target_arch = "x86")]
 pub const KERNEL_STACK_SIZE: usize = 12 * 1024; // 12KB — matches xdk/x86/ke.h
 #[cfg(target_arch = "x86")]
