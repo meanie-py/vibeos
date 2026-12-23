@@ -75,6 +75,20 @@ def test_the_cell_cache_wrapper_is_not_cell_data():
     assert m.parse_cell("drivers/beep/beep.sys ", cached, "i386") == plain
 
 
+def test_the_small_workspace_wrapper_is_not_cell_data():
+    # gcc.cmake puts the small view of the workspace (small_workspace.rs) right before cargo.
+    wrap = "/tmp/vibeos/tools/build-infra small-workspace -- cargo build"
+    launcher = "/tmp/vibeos/.cache/host-jobs/host-jobs --kind edge -- "
+    plain = m.parse_cell("drivers/beep/beep.sys ", COMMAND, "i386")
+    for before in ("", launcher):
+        small = COMMAND.replace("cargo build", before + wrap)
+        assert small != COMMAND
+        assert m.parse_cell("drivers/beep/beep.sys ", small, "i386") == plain
+    odd = COMMAND.replace("cargo build", wrap.replace("small-workspace", "other"))
+    with pytest.raises(m.ManifestError, match="invalid cargo env"):
+        m.parse_cell("drivers/beep/beep.sys ", odd, "i386")
+
+
 def test_private_postlink_candidate_is_not_the_cell_output():
     out = f"{B}/drivers/beep/beep.sys"
     stage = f"{B}/drivers/beep/CMakeFiles/beep.publish"

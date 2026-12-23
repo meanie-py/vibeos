@@ -219,6 +219,13 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   normally. amd64 and arm64 have no published snapshot yet, so build those normally.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
   to re-seed it.
+- **Each cell's cargo sees only its own crates.** `tools/build-infra small-workspace -- cargo …`
+  binds a Cargo.toml and Cargo.lock cut to the cell's crate over the real ones, for that cargo
+  alone: loading all 1,600 members cost about a second per cargo call. Paths and settings stay
+  the same, so the bytes do too. The build script and what it starts read the real files. An
+  error naming `small workspace:` means the workspace holds something the cut doesn't know;
+  teach `tools/vibeos-build/src/small_workspace.rs`. `VIBEOS_SMALL_WORKSPACE=0` shows cargo
+  the whole workspace.
 - **The whole-cell cache** wraps every cargo cell (`tools/test-infra cell-cache`). An
   unchanged cell restores its `.exe` and depfile in about 0.1 s instead of running cargo.
   Each cell prints one stderr line: `cell-cache: <cell>.exe hit <key> (Ns)`, `miss,

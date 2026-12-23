@@ -192,6 +192,7 @@ pub mod prune;
 pub mod repro;
 pub mod retention;
 pub mod run_retention;
+pub mod small_workspace;
 pub mod stage_supervision;
 pub mod trim;
 pub mod warmth;

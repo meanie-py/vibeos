@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex};
 
 mod cmake_config;
 mod ccdb_shard;
+mod small_workspace;
 mod workspace_inputs;
 
 /// One link argument for THIS link: `rustc-link-arg`, or `rustc-link-arg-bin=<bin>=`
@@ -636,6 +637,7 @@ impl Linker {
     /// build-std; builtin targets use stable/precompiled std. Arch is taken from
     /// `CARGO_CFG_TARGET_ARCH` (x86 / x86_64 / aarch64).
     pub fn new(target_spec: &str) -> Linker {
+        small_workspace::leave();
         let target_arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
         let arch = arch_cfg(&target_arch);
         let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -2113,9 +2115,9 @@ impl Linker {
         // compiler under the user-mode siblings.)
         let kernel_build_std = kernel && self.target.is_json();
         let mut cmd = if kernel_build_std {
-            Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            small_workspace::cargo(&self.repo_root, env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         } else {
-            Command::new("cargo")
+            small_workspace::cargo(&self.repo_root, "cargo")
         };
         cmd.arg(if staticlib { "rustc" } else { "build" })
             .arg("--release")
