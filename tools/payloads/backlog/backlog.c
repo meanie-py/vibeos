@@ -87,7 +87,7 @@ static void grown(void)
                 (ULONG)b->NonPagedUsed, (ULONG)n->NonPagedUsed,
                 (long)(b->NonPagedAllocs - b->NonPagedFrees), (long)(n->NonPagedAllocs - n->NonPagedFrees));
         if (!memcmp(&n->Tag, "Af", 2) &&
-            n->NonPagedAllocs - n->NonPagedFrees >= b->NonPagedAllocs - b->NonPagedFrees + CLIENTS)
+            n->NonPagedAllocs - n->NonPagedFrees >= b->NonPagedAllocs - b->NonPagedFrees + CLIENTS / 2)
         {
             say("tag %.4s: LEAK in afd\n", (char *)&n->Tag);
             failures++;
@@ -186,18 +186,117 @@ static int run(int backlog, const char *name, int expect)
     return 0;
 }
 
+static SOCKET listener(struct sockaddr_in *sa, int backlog)
+{
+    SOCKET l = socket(AF_INET, SOCK_STREAM, 0);
+    int len = sizeof(*sa);
+    memset(sa, 0, sizeof(*sa));
+    sa->sin_family = AF_INET;
+    sa->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (bind(l, (struct sockaddr *)sa, sizeof(*sa)) || getsockname(l, (struct sockaddr *)sa, &len) ||
+        listen(l, backlog))
+    {
+        failures++;
+        say("listener: setup failed %d\n", WSAGetLastError());
+    }
+    return l;
+}
+
+/* The ways a connection leaves the queue without an ordinary accept(). `reset`: the clients
+ * reset first and the server then accepts what it is given. Otherwise the listener closes with
+ * all of them waiting. How many accepts succeed after a reset is only printed. */
+static void abandoned(int reset)
+{
+    struct sockaddr_in sa;
+    SOCKET l = listener(&sa, CLIENTS), c[CLIENTS], a;
+    struct linger hard = {1, 0};
+    u_long on = 1;
+    int i, ok = 0, accepted = 0;
+
+    for (i = 0; i < CLIENTS; i++)
+    {
+        c[i] = socket(AF_INET, SOCK_STREAM, 0);
+        ok += !connect(c[i], (struct sockaddr *)&sa, sizeof(sa));
+    }
+    Sleep(1000);
+    if (reset)
+    {
+        for (i = 0; i < CLIENTS; i++)
+        {
+            setsockopt(c[i], SOL_SOCKET, SO_LINGER, (char *)&hard, sizeof(hard));
+            closesocket(c[i]);
+        }
+        Sleep(1000);
+        ioctlsocket(l, FIONBIO, &on);
+        while (accepted < 2 * CLIENTS && (a = accept(l, NULL, NULL)) != INVALID_SOCKET)
+        {
+            accepted++;
+            closesocket(a);
+        }
+    }
+    closesocket(l);
+    if (!reset)
+        for (i = 0; i < CLIENTS; i++)
+            closesocket(c[i]);
+    if (ok != CLIENTS || accepted > CLIENTS)
+        failures++;
+    say("%s: connected=%d accepted=%d\n", reset ? "clients reset before accept" : "listener closed with clients waiting",
+        ok, accepted);
+}
+
+/* AcceptEx cancelled before anyone connects; the next client must still reach accept(). */
+static void cancelled(void)
+{
+    struct sockaddr_in sa;
+    SOCKET l = listener(&sa, 5);
+    int i, ok = 0;
+
+    for (i = 0; i < CLIENTS; i++)
+    {
+        SOCKET a = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0), b;
+        char addrs[2 * (sizeof(sa) + 16)];
+        OVERLAPPED ov = {0};
+        DWORD got = 0;
+        BOOL r;
+
+        ov.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+        r = AcceptEx(l, a, addrs, 0, sizeof(sa) + 16, sizeof(sa) + 16, &got, &ov);
+        if (r || WSAGetLastError() != ERROR_IO_PENDING)
+        {
+            say("cancel %d: AcceptEx error %d\n", i, WSAGetLastError());
+            failures++;
+            break;
+        }
+        CancelIo((HANDLE)l);
+        if (WaitForSingleObject(ov.hEvent, 10000))
+        {
+            /* The request still points at this stack frame: stop here. */
+            say("cancel %d: never completed\n", i);
+            say("done VERDICT=FAIL (cancel)\n");
+            ExitProcess(1);
+        }
+        r = GetOverlappedResult((HANDLE)l, &ov, &got, FALSE);
+        connect(c, (struct sockaddr *)&sa, sizeof(sa));
+        b = accept(l, NULL, NULL);
+        ok += !r && b != INVALID_SOCKET;
+        CloseHandle(ov.hEvent);
+        closesocket(a);
+        closesocket(b);
+        closesocket(c);
+    }
+    closesocket(l);
+    if (ok != CLIENTS)
+        failures++;
+    say("AcceptEx cancelled, then accept(): %d of %d\n", ok, CLIENTS);
+}
+
 /* AcceptEx waiting before each client connects: afd takes these off the queue on another path. */
 static void acceptex(void)
 {
-    SOCKET l = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in sa = {0};
-    int len = sizeof(sa), i, ok = 0;
+    struct sockaddr_in sa;
+    SOCKET l = listener(&sa, 5);
+    int i, ok = 0;
 
-    sa.sin_family = AF_INET;
-    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    bind(l, (struct sockaddr *)&sa, sizeof(sa));
-    getsockname(l, (struct sockaddr *)&sa, &len);
-    listen(l, 5);
     for (i = 0; i < CLIENTS; i++)
     {
         SOCKET a = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0);
@@ -249,6 +348,9 @@ int main(void)
     memory("after");
     tags(&before);
     acceptex();
+    cancelled();
+    abandoned(0);
+    abandoned(1);
     /* A leak grows by the same amount each round; pool kept for reuse levels off. */
     for (i = 0; i < 6; i++)
     {
