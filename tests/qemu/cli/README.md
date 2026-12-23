@@ -358,7 +358,8 @@ all included), then auto-triage on failure.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
-  bugcheck at the corrupting store. Full recipe: field manual §9.18.
+  bugcheck at the corrupting store. The `special-pool` stage says what it did
+  not cover. Full recipe: field manual §9.18.
 - `--timing` stamps every live-log serial line with elapsed seconds
   (`VIBEOS_SERIAL_TIMESTAMPS=1`, serial_client.py tee — never touches the
   marker-matching buffer) and prints a boot-phase report after the boot:

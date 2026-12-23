@@ -637,7 +637,7 @@ pub unsafe extern "system" fn VibeTripwireRead(out: *mut u8, cap: usize) -> usiz
 /// runs the destructive selftest when requested (expected result: BUGCHECK).
 pub unsafe fn vibe_tripwire_post_pool_init() {
     use crate::ARM3::special::{
-        MmAllocateSpecialPool, MmFreeSpecialPool, MmIsSpecialPoolAddress, MmSpecialPoolStart,
+        MmAllocateSpecialPool, MmFreeSpecialPool, MiSpecialPoolCapacity, MmIsSpecialPoolAddress, MmSpecialPoolStart,
     };
 
     if MmSpecialPoolTag == 0 || MmSpecialPoolTag == u32::MAX {
@@ -680,6 +680,12 @@ pub unsafe fn vibe_tripwire_post_pool_init() {
     }
     ExFreePoolWithTag(probe, probe_tag);
     DbgPrint(b"[TRIPWIRE] special pool ACTIVE (routing verified)\n\0".as_ptr());
+    DbgPrint(
+        b"[TRIPWIRE] special pool holds %lu allocations under a page each; what it can't take, and what was\
+          \n[TRIPWIRE] allocated before now, is in ordinary pool. Each MISS line below names a reason.\n\0"
+            .as_ptr(),
+        MiSpecialPoolCapacity,
+    );
 
     match VIBE_SELFTEST {
         1 => {

@@ -11867,6 +11867,13 @@ pointed at `ObfReferenceObject` on garbage.
   glob import silently, no warning); **a selftest that bypasses the production path proves
   nothing about it** (`SPECIALPOOL_SELFTEST` called `MmAllocateSpecialPool` directly and stayed
   green). Any pre-fix "special pool didn't catch it, so it isn't an overrun" is void; re-run it.
+- **A clean armed run only clears what special pool took; read the `special-pool` stage.** `smoke`
+  and `farm` name what went to ordinary pool, from the kernel's `special pool MISS: <reason>` lines
+  (printed at each reason's 1st, 2nd, 4th... miss, so the counts are floors). An allocation of a
+  page or more is never covered. `nonpaged share used up` means an eighth of memory was in use
+  that way (a sixteenth on a small machine): on amd64 with `*` that happens soon after the desktop
+  appears, so what follows is mostly unguarded. Arm the one tag you suspect, or give the VM more
+  memory: with `--vm-memory 3G` an amd64 desktop boot under `*` never ran out. A run that never armed fails as `SPECIALPOOL_NOT_ARMED`.
 
 ### Breakpoints and watchpoints require TCG
 **KVM fires neither gdb breakpoints nor hardware watchpoints** `[§9.1]`. Prepend `VIBEOS_NO_KVM=1` for
