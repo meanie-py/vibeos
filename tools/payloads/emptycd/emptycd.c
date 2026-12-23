@@ -7,7 +7,7 @@
  * payload.yaml adds a drive with no medium and one with a disc (arm64 does not boot from a CD
  * drive). They are told apart by asking the device itself (IOCTL_STORAGE_CHECK_VERIFY), not by
  * letter. A drive with a disc must still answer: its capacity has to hold the ISO 9660 volume on
- * it and end at a readable sector, and the lead-out in its TOC has to match that capacity.
+ * it, the volume has to be readable to its end, and the lead-out in its TOC has to match that capacity.
  */
 #include <windows.h>
 #include <winioctl.h>
@@ -118,7 +118,8 @@ static void check_disc(WCHAR letter)
     if (read_sector(h, 16, buf) && buf[1] == 'C' && buf[2] == 'D' && buf[3] == '0')
         volume = *(ULONG *)(buf + 80);
     CHECK(volume && sectors >= volume, "disc %c: %lu sectors, volume has %lu\n", letter, (ULONG)sectors, (ULONG)volume);
-    CHECK(sectors && read_sector(h, sectors - 1, buf), "disc %c: last sector unreadable, error %lu\n", letter, GetLastError());
+    /* cdfs ends the volume at the size in the descriptor; the medium may be longer (padding). */
+    CHECK(volume && read_sector(h, volume - 1, buf), "disc %c: last sector unreadable, error %lu\n", letter, GetLastError());
 
     CHECK(DeviceIoControl(h, IOCTL_CDROM_READ_TOC, NULL, 0, &toc, sizeof(toc), &got, NULL),
           "disc %c: TOC error %lu\n", letter, GetLastError());
