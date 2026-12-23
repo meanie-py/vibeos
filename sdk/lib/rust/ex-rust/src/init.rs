@@ -1869,7 +1869,7 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
                             if which == 0 {
                                 DbgBreakPoint();
                             } else {
-                                core::ptr::read_volatile(0x10 as *const u32);
+                                core::ptr::read_volatile(0x10 as *const u32); // nolint: checked-copy-in-try (aligned and not NULL on purpose: this self-test wants the fault)
                             }
                             *t |= 8; // must not run
                         },

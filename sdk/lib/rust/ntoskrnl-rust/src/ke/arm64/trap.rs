@@ -323,9 +323,11 @@ unsafe fn KiSvcDispatch(TrapFrame: PKTRAP_FRAME) {
         }
         let ArgsPtr = Args.as_mut_ptr();
         if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-            for i in 0..StackArgs as usize {
-                *ArgsPtr.add(8 + i) = core::ptr::read_volatile(CallerStack.add(i));
-            }
+            ntkrnl_sys::rtl::RtlCopyMemory(
+                ArgsPtr.add(8).cast(),
+                CallerStack.cast(),
+                StackArgs as usize * core::mem::size_of::<ULONG_PTR>(),
+            );
         }) {
             (*TrapFrame).__bindgen_anon_3.X[0] = code as u64;
             return;
