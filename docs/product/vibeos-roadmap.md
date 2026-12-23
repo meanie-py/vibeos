@@ -1470,21 +1470,22 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
   checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
   WoW64 on amd64.
-- **Character types and case differ from Windows 11 (OPEN, filed 2026-12-22 by upstream-sync,
-  found by CRT).** Table comparisons on the host against CRT's dump of real Windows 11
+- **Character types and case differ from Windows 11 (FIXED on nls-chartypes, 2026-12-23, by
+  upstream-sync; found by CRT).** Compared on the host with CRT's dump of real Windows 11
   (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
-  generate from it; script `~/vibeos-rust-staging/handoff/ctcmp.py`):
-  - ntdll's `towupper` is a hand-written code page 1252 model (cnt-rust `mbcp::upcase`): 914
-    characters differ. It should use the system case table.
-  - That table, `l_intl.nls`, itself differs in 341 uppercase and 328 lowercase mappings; Wine's
-    current one in 202 and 202. The kernel compares names with it, so check file systems and the
-    registry before replacing it.
-  - GetStringTypeW, and through it msvcrt's `isw*` from U+0100 up: 155 characters typed
-    differently. **Deliberate, keep:** 1,841 more that Windows leaves undefined and we type,
-    because our table covers more of Unicode.
-  **Owner:** upstream-sync. **Plan:** this entry. **Next:** after the NLS port lands, switch
-  `towupper`, then go through the 155. **Done when:** `towupper` uses the system table and each of
-  the 155 is fixed or listed as deliberate in CRT's crtvalue table.
+  generate from it).
+  - `l_intl.nls`, the case table the kernel compares names with, folded Cyrillic to the wrong
+    letters (the mappings of U+10428 and up, cut to 16 bits): "и" and "А" were one file name, "а"
+    and "А" were two. It is now Wine 11.19's: no mapping Windows has is missing or different, and
+    202 characters newer than Windows' table fold as well. **A registry key with small Cyrillic
+    letters in its name, created before the change on an installed system, may not be found
+    after it:** a hive's subkey lists are sorted by this table.
+  - `towupper` in ntdll and the kernel uses that table; it knew code page 1252 only.
+  - GetStringTypeW: 70 characters now have Windows' type. **Deliberate, keep:** 85 Cherokee
+    letters are uppercase (Unicode 8 gave them lowercase ones), and 1,841 characters Windows leaves
+    undefined have a type.
+  **Tests:** ntdll_apitest RtlUpcaseUnicodeChar, kernel32_apitest GetStringTypeW, both in the
+  `nls` payload.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
