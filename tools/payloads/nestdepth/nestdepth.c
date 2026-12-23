@@ -124,6 +124,50 @@ static void memory(const char *when)
              when, available, ptes, processes, threads);
 }
 
+#ifdef _WIN64
+#define GUI_THREADS 500
+static HANDLE all_started, all_may_end;
+static LONG started;
+
+static DWORD WINAPI gui_thread(void *unused)
+{
+    MSG msg;
+
+    PeekMessageA(&msg, NULL, 0, 0, PM_NOREMOVE); /* gives the thread its large kernel stack */
+    if (InterlockedIncrement(&started) == GUI_THREADS) SetEvent(all_started);
+    WaitForSingleObject(all_may_end, INFINITE);
+    return 0;
+}
+
+/* What a busy desktop's worth of window threads takes. The memory lines show that a kernel
+ * stack's reserve costs kernel mappings, not memory. */
+static int many_threads(void)
+{
+    static HANDLE threads[GUI_THREADS];
+    int i, made = 0, ok;
+
+    all_started = CreateEventA(NULL, TRUE, FALSE, NULL);
+    all_may_end = CreateEventA(NULL, TRUE, FALSE, NULL);
+    memory("before the threads");
+    for (i = 0; i < GUI_THREADS; i++)
+    {
+        threads[made] = CreateThread(NULL, 0x10000, gui_thread, NULL, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+        if (threads[made]) made++;
+    }
+    ok = made == GUI_THREADS && WaitForSingleObject(all_started, 60000) == WAIT_OBJECT_0;
+    memory("with the threads");
+    DbgPrint("[NESTDEPTH] %s %d of %d window threads started\n", ok ? "PASS" : "FAIL", (int)started, GUI_THREADS);
+    SetEvent(all_may_end);
+    for (i = 0; i < made; i++)
+    {
+        WaitForSingleObject(threads[i], 60000);
+        CloseHandle(threads[i]);
+    }
+    memory("without the threads");
+    return ok;
+}
+#endif
+
 #ifdef __x86_64__
 /* The 32-bit build of this program, which goes through WoW64. */
 static int run_32bit(void)
@@ -159,6 +203,7 @@ int main(void)
     ok &= run_32bit();
 #endif
 #ifdef _WIN64
+    ok &= many_threads();
     DbgPrint("[NESTDEPTH] done VERDICT=%s\n", ok ? "PASS" : "FAIL");
 #endif
     return !ok;

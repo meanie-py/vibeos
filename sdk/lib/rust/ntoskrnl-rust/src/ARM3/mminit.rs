@@ -1819,7 +1819,7 @@ pub unsafe extern "system" fn MmArmInitSystem(
             }
         }
 
-        if MmLargeStackSize > ((GUI_STACK_RESERVE / _1KB)) as u32 {
+        if MmLargeStackSize > (GUI_STACK_RESERVE / _1KB) as u32 {
             MmLargeStackSize = (GUI_STACK_RESERVE) as u32;
         } else {
             MmLargeStackSize *= (_1KB) as u32;
