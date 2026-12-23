@@ -443,7 +443,7 @@ CcZeroData OK pass=44 fail=0 skip=0 exit=0
 HalPciConfig OK pass=5 fail=0 skip=0 exit=0
 MmUnmapFlush OK pass=12 fail=0 skip=0 exit=0
 MmFlushImage OK pass=15 fail=0 skip=0 exit=0
-HalDmaExports OK pass=53 fail=0 skip=0 exit=0
+HalDmaExports OK pass=107 fail=0 skip=0 exit=0
 ExTimer OK pass=26 fail=0 skip=0 exit=0
 CcSetFileSizes OK pass=1348 fail=0 skip=0 exit=0
 CcMapData OK pass=405 fail=1 skip=4 exit=0
