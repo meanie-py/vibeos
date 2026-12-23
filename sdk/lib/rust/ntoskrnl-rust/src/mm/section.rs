@@ -929,6 +929,16 @@ unsafe fn MmMakeSegmentResident(
         if RangeEnd > (*Segment).RawLength.QuadPart {
             RangeEnd = (*Segment).RawLength.QuadPart;
         }
+    } else {
+        // No readahead past the file's end: such a page would stay cached with whatever the
+        // file system put there, and answer for the file's data once the file has grown over
+        // it (kmtest CcSetFileSizes). What the caller asked for is still read, wherever it is.
+        let Header = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
+        if !Header.is_null() {
+            let PageEnd = |End: i64| (End + PAGE_SIZE as i64 - 1) & !(PAGE_SIZE as i64 - 1);
+            let Useful = core::cmp::max(PageEnd(Offset + Length as i64), PageEnd((*Header).FileSize.QuadPart));
+            RangeEnd = core::cmp::min(RangeEnd, Useful);
+        }
     }
 
     while RangeStart < RangeEnd {

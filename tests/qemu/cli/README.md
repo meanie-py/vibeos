@@ -585,6 +585,9 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   conservative default (lint 6 GiB, rustc 4 GiB, link 2 GiB) in both directions,
   except for `cargo` and rustc commands, where it can only raise the default:
   their compiler may run in an sccache server the sampler cannot attribute.
+  For a `--cpus` job the peak belongs to the width it ran at: it ages out after five
+  runs that started at least that wide, or a week, so narrow runs never lower what a
+  wide or growing run reserves (`memory-profiles/.wide/`, `profiles.rs`).
   Profiles use command arguments and working directory with the worktree root
   normalized (`VIBEOS_JOB_REPO`, else the cwd's enclosing `.git`), and per-run
   temporaries (`--basetemp`) dropped, so a command learns once for the whole

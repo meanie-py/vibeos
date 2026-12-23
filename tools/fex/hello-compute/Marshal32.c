@@ -1488,8 +1488,15 @@ static int CheckFatMarkHandle(void)
                     FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
     if (h == INVALID_HANDLE_VALUE)
     {
-        ReportHex("[marshal32] markhandle: no temp file on the FAT volume, skipped; error",
-                  GetLastError());
+        DWORD err = GetLastError();
+
+        /* the arm64 FEX media's only FAT volume is write-protected; any other error is a failure */
+        if (err != ERROR_WRITE_PROTECT)
+        {
+            ReportHex("[marshal32] FAIL: markhandle: creating a file, error", err);
+            return M32_FAIL_MARKH;
+        }
+        Report("[marshal32] markhandle: the FAT volume is write-protected, skipped\n");
         return 0;
     }
     ZeroMemory(&in, sizeof(in));
@@ -1688,11 +1695,10 @@ static int CheckTruncatedImage(void)
         DWORD held = i == 0 ? last->SizeOfRawData / 2 - 3 : 0;
 
         h = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
-        if (h == INVALID_HANDLE_VALUE && i == 0)
+        if (h == INVALID_HANDLE_VALUE && i == 0 && GetLastError() == ERROR_WRITE_PROTECT)
         {
             /* the arm64 FEX media's only FAT volume is write-protected */
-            ReportHex("[marshal32] imgtrunc: cannot create a file on the FAT volume, skipped; error",
-                      GetLastError());
+            Report("[marshal32] imgtrunc: the FAT volume is write-protected, skipped\n");
             VirtualFree(seen, 0, MEM_RELEASE);
             VirtualFree(file, 0, MEM_RELEASE);
             return 0;
