@@ -578,6 +578,11 @@ pub unsafe extern "system" fn ChangeDisplaySettingsExW(
     let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
     let mut pDeviceName: PUNICODE_STRING = &mut DeviceName;
 
+    // The size a DEVMODEW had before Windows 95 is the least that Windows takes.
+    if !lpDevMode.is_null() && ((*lpDevMode).dmSize as usize) < FIELD_OFFSET!(DEVMODEW, dmICMMethod) {
+        return DISP_CHANGE_BADMODE;
+    }
+
     if lpszDeviceName != core::ptr::null_mut() {
         RtlInitUnicodeString(pDeviceName, lpszDeviceName as PCWSTR);
     } else {

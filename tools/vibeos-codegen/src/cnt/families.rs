@@ -372,7 +372,21 @@ pub fn render(name: &str, m: &Value, params: &Params, rt: &str) -> Result<Option
                     b
                 }
                 "case_tolower" => vec![format!("    crate::core_rs::casemap::tolower_ascii({p})")],
-                _ => vec![format!("    crate::core_rs::mbcp::upcase({p}) as {rt}")],
+                // towupper_nt.c is a call to RtlUpcaseUnicodeChar, which reads the system case
+                // table. The host has no such table, so there both sides use one small model.
+                _ => vec![
+                    "    #[cfg(windows)]".into(),
+                    "    {".into(),
+                    "        extern \"system\" {".into(),
+                    "            fn RtlUpcaseUnicodeChar(c: u16) -> u16;".into(),
+                    "        }".into(),
+                    format!("        RtlUpcaseUnicodeChar({p}) as {rt}"),
+                    "    }".into(),
+                    "    #[cfg(not(windows))]".into(),
+                    "    {".into(),
+                    format!("        crate::core_rs::mbcp::upcase({p}) as {rt}"),
+                    "    }".into(),
+                ],
             }
         }
         "mut_reverse" | "mut_set" | "mut_nset" => {

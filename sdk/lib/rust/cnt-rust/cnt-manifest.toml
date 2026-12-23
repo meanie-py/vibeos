@@ -1082,7 +1082,7 @@ slice_pattern = "case_towupper"
 core_fn      = "mbcp::upcase"
 return_collapse = "casemap"
 inout_effects = "none (pure scalar)"
-preserved_misfeature = "NLS upcase = RtlUpcaseUnicodeChar((WCHAR)_C); default-install model = CP1252/Rtl (shared with Wave E2 toupper_nt_mb): a..z & Latin-1 À-range -= 0x20, ÿ→Ÿ, µ→Μ, Š/Œ/Ž ligatures; (WCHAR) truncates _C to 16-bit"
+preserved_misfeature = "RtlUpcaseUnicodeChar((WCHAR)_C): the system case table (code page 1252 rules in the host harness)"
 reference    = "sdk/lib/crt/string/towupper_nt.c"
 fuzz_domain  = ["a-z/A-Z", "0x80-0xFF Latin-1 upcase", "ÿ(0xFF→0x178)", "µ(0xB5→0x39C)", "š/œ/ž", "non-alpha", "0", ">0xFFFF _C (WCHAR-trunc)"]
 

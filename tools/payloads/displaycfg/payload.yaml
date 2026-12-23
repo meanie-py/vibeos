@@ -1,0 +1,20 @@
+# displaycfg -- every display-configuration query for the active path succeeds and has an answer.
+#   tools/payloads/displaycfg/build.sh <arch>
+#   VIBEOS_PAYLOAD=displaycfg ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload displaycfg
+# user32:monitor makes the same calls, but its __REACTOS__ branches also accept
+# ERROR_GEN_FAILURE as "Win8", so a call that never works passes there.
+name: displaycfg
+description: QueryDisplayConfig and DisplayConfigGetDeviceInfo succeed, with no error excused
+
+build_hint: "tools/payloads/displaycfg/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/displaycfg/displaycfg-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/displaycfg.exe
+
+test:
+  launch_marker: "[DISPLAYCFG] done"
+  pass_marker: "[DISPLAYCFG] done VERDICT=PASS"
+  launch_drain_secs: 120
