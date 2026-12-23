@@ -2410,7 +2410,7 @@ impl Linker {
                 if *name == "RUSTFLAGS" { (name, Some(rustflags.clone().into())) } else { (name, value) }
             })
             .collect();
-        let configuration = format!("{target_identity:?}|{pin:?}|{flags:?}");
+        let configuration = body_storage::configuration(&target_identity, pin, &flags);
         let emit_ir = env::var("VIBEOS_EMIT_LLVM_IR").as_deref() == Ok("1");
         let shared = body_storage::enabled(shards, emit_ir).then(|| {
             body_storage::Shared::acquire(&workspace, self.arch.name, crate_name,

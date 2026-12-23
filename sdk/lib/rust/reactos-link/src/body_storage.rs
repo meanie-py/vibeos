@@ -72,6 +72,12 @@ pub fn compiler(pin: &str) -> Option<&str> {
     exact.then_some(name)
 }
 
+/// What a storage folder is named by and records beside its lock. Trim reads the middle field
+/// (tools/vibeos-build/src/trim.rs, `other_pin`): the compiler, quoted.
+pub fn configuration(target: &[u8], compiler: &str, flags: &dyn std::fmt::Debug) -> String {
+    format!("{target:?}|{compiler:?}|{flags:?}")
+}
+
 /// The storage lock is held until this value is dropped, including on unwinding.
 #[derive(Debug)]
 pub struct Shared {
@@ -286,6 +292,10 @@ mod tests {
             assert_eq!(compiler(&toml(moving)), None, "{moving}");
             assert_eq!(compiler(moving), None, "{moving}");
         }
+        // A lane whose trim is from before this form also trims trees that write it. It judges
+        // only a pin in brackets (the file's bytes), and leaves any other to the idle rule.
+        let recorded = configuration(b"x|y", "1.92.0", &["-C a|b"]);
+        assert_eq!(recorded.splitn(3, '|').nth(1), Some("\"1.92.0\""), "{recorded}");
         // The tree's own two pins, which must differ: a nightly cell never shares a folder.
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
         let pin = |file: &str| fs::read_to_string(root.join(file)).unwrap();
