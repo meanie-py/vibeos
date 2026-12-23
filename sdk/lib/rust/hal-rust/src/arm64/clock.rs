@@ -421,7 +421,7 @@ unsafe fn vtimer_percpu_arm(interval: u64) {
     if !enable_timer_ppi(VTIMER_INTID) {
         return;
     }
-    vtimer_arm(interval);
+    vtimer_set(interval, true);
     // One-shot by construction (armed flag gates the caller). IRQ context;
     // DbgPrint on arm64 is the polled UART — safe here.
     DbgPrint(
@@ -643,22 +643,16 @@ const _: () = {
     assert!(next_deadline(u64::MAX - 4, 2, 10) == 5); // across the counter's wrap
 };
 
-/// Move this CPU's running virtual timer on to its next deadline (deasserts the PPI).
+/// Set this CPU's EL1 virtual timer to its next deadline and enable it (`CNTV_CTL_EL0` = 1,
+/// IMASK clear). A deadline in the future deasserts the PPI. `first` starts the period now;
+/// otherwise it runs on from the deadline that just passed.
 #[inline(always)]
-unsafe fn vtimer_next(interval: u64) {
+unsafe fn vtimer_set(interval: u64, first: bool) {
     let (due, now): (u64, u64);
     core::arch::asm!("mrs {0}, cntv_cval_el0", "mrs {1}, cntvct_el0", out(reg) due, out(reg) now,
         options(nomem, nostack, preserves_flags));
-    core::arch::asm!("msr cntv_cval_el0, {0}", in(reg) next_deadline(due, now, interval),
-        options(nomem, nostack, preserves_flags));
-}
-
-/// Arm the EL1 virtual timer: program a first deadline `interval` ticks from
-/// *now* (writing TVAL sets CVAL = CNTVCT + interval, which deasserts the PPI),
-/// then enable with IMASK clear (`CNTV_CTL_EL0` = 1).
-#[inline(always)]
-unsafe fn vtimer_arm(interval: u64) {
-    core::arch::asm!("msr cntv_tval_el0, {0}", "msr cntv_ctl_el0, {1}", in(reg) interval, in(reg) 1u64,
+    let next = if first { now.wrapping_add(interval) } else { next_deadline(due, now, interval) };
+    core::arch::asm!("msr cntv_cval_el0, {0}", "msr cntv_ctl_el0, {1}", in(reg) next, in(reg) 1u64,
         options(nomem, nostack, preserves_flags));
 }
 
@@ -717,7 +711,7 @@ pub unsafe extern "system" fn HalInitializeClockArm64(
     let interval = if freq == 0 { 0 } else { freq / TICK_HZ };
     TIMER_INTERVAL.store(interval, Ordering::SeqCst);
     if interval != 0 {
-        vtimer_arm(interval);
+        vtimer_set(interval, true);
         super::halstubs::halp_cpu_state()
             .vtimer_armed
             .store(1, Ordering::SeqCst);
@@ -752,7 +746,7 @@ unsafe fn clock_init_gic3(gicd: usize) {
     let interval = if freq == 0 { 0 } else { freq / TICK_HZ };
     TIMER_INTERVAL.store(interval, Ordering::SeqCst);
     if interval != 0 {
-        vtimer_arm(interval);
+        vtimer_set(interval, true);
         super::halstubs::halp_cpu_state()
             .vtimer_armed
             .store(1, Ordering::SeqCst);
@@ -833,7 +827,7 @@ pub unsafe extern "system" fn HalClockInterruptArm64(trap_frame: *mut core::ffi:
         // before we EOI (otherwise it immediately re-fires).
         let interval = TIMER_INTERVAL.load(Ordering::SeqCst);
         if interval != 0 {
-            vtimer_next(interval);
+            vtimer_set(interval, false);
         }
 
         // Advance the NT system clock.  `Irql` is the interrupted software IRQL
