@@ -831,24 +831,26 @@ unsafe fn co_IntSendActivateMessages_impl(WindowPrev: PWND, Window: PWND, MouseA
 
         if !(*Window).spwndPrev.is_null() {
             let phwndTopLevel: *mut HWND;
-            let mut phwndCurrent: *mut HWND;
-            let mut pwndCurrent: PWND;
             let pwndDesktop: PWND;
 
             pwndDesktop = co_GetDesktopWindow(Window);
             if (*Window).spwndParent == pwndDesktop {
                 phwndTopLevel = IntWinListChildren(pwndDesktop);
-                phwndCurrent = phwndTopLevel;
-                while !(*phwndCurrent).is_null() {
-                    pwndCurrent = UserGetWindowObject(*phwndCurrent);
+                // DIVERGES from the C, which went from top to bottom: each popup landed above the
+                // one before, so every activation turned their order around. The C did not check
+                // for a null list either.
+                if !phwndTopLevel.is_null() {
+                    let Count = (0..).take_while(|n| !(*phwndTopLevel.add(*n)).is_null()).count();
+                    for n in (0..Count).rev() {
+                        let pwndCurrent = UserGetWindowObject(*phwndTopLevel.add(n));
 
-                    if !pwndCurrent.is_null() && (*pwndCurrent).spwndOwner == Window {
-                        co_WinPosSetWindowPos(pwndCurrent, HWND_TOP, 0, 0, 0, 0,
-                            (SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE) as UINT);
+                        if !pwndCurrent.is_null() && (*pwndCurrent).spwndOwner == Window {
+                            co_WinPosSetWindowPos(pwndCurrent, HWND_TOP, 0, 0, 0, 0,
+                                (SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE) as UINT);
+                        }
                     }
-                    phwndCurrent = phwndCurrent.add(1);
+                    ExFreePoolWithTag(phwndTopLevel as *mut core::ffi::c_void, USERTAG_WINDOWLIST);
                 }
-                ExFreePoolWithTag(phwndTopLevel as *mut core::ffi::c_void, USERTAG_WINDOWLIST);
             }
         }
     }
