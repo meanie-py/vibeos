@@ -1024,6 +1024,27 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
 ### Owed work (moved from closed docs)
+- [ ] **Recursive deletes must not go through links** *(filed 2026-12-23)*. A condition for landing
+  the first file system or network client that can report a reparse point (a disk driver, or a
+  mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
+  has links (making a junction on the guest's FAT disk fails with error 1, run
+  20261223-065433-SJJPRC). From reading the code, five deletes recurse into any directory entry
+  without looking at `FILE_ATTRIBUTE_REPARSE_POINT`: cmd `rd /s` (`internal.rs` `DeleteFolder`), the
+  shell (`shlfileop.rs` `SHELL_DeleteDirectoryW`), the recycle bin (`recyclebin_v5.rs`
+  `IntDeleteRecursive`), advpack (`files.rs` `DELNODE_recurse_dirtree`) and scrrun
+  (`filesystem.rs` `delete_folder`). userenv's `RecursiveRemoveDir` (behind `DeleteProfileW` and
+  `DeleteGroupW`) has the check, untested; its path check compares text only, so a link between the
+  root and the target still passes. Share one check ("a link: remove only the link") if the callers
+  can. Windows 11 decides the behaviour (`vibeos-cli winref run`), for `rd /s`, the shell's delete
+  and the recycle bin: a junction inside the tree, a junction as the target itself, a directory
+  symlink, a file symlink, and a link that points nowhere; marker files in the linked folder must
+  survive. The `delprofile` modrun suite has the two junction cases ready.
+  **Owner:** whoever lands that file system. **Plan:** this entry.
+- [ ] **Functions with no C to compare messages against** *(counted 2026-12-23)*: the lost-message
+  scan finds no matching C function for 61,104 Rust functions, so it says nothing about them. Many
+  need none (new Rust code, generated code, C++ methods under another name); how many do is unknown.
+  **Owner:** rustconv-speedrun. **Plan:** this entry. **Next:** sort them by reason once
+  `scan_dropped_prints` counts lost messages.
 - [ ] **SMP leftovers** *(archive/smp-bringup-quest, closed 2026-12-05)*: arm64
   boot-CD install has two parts missing (2026-12-22): `txtsetup.sif` has no
   `[SourceDisksNames.arm64]`, no `[Computer.NTarm64]` and no arm64 kernel/HAL file list (x86 and
