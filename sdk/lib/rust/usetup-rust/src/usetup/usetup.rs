@@ -69,10 +69,6 @@ pub static RUSTCONV_WSTR_0946A42E27B2: [u16; 13] = [
     0x006Du16, 0x0073, 0x006D, 0x0069, 0x006E, 0x0063, 0x0068, 0x006F, 0x002E, 0x0074,
     0x0074, 0x0063, 0x0000,
 ];
-pub static RUSTCONV_WSTR_123946225403: [u16; 17] = [
-    0x005Cu16, 0x0044, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065, 0x005C, 0x0046, 0x006C,
-    0x006F, 0x0070, 0x0070, 0x0079, 0x0030, 0x005C, 0x0000,
-];
 pub static RUSTCONV_WSTR_28AC66B7B537: [u16; 9] = [0x005Cu16, 0x0052, 0x0065, 0x0061, 0x0063, 0x0074, 0x004F, 0x0053, 0x0000];
 pub static RUSTCONV_WSTR_603653C2EA23: [u16; 10] = [0x0067u16, 0x0075, 0x006C, 0x0069, 0x006D, 0x002E, 0x0074, 0x0074, 0x0063, 0x0000];
 pub static RUSTCONV_WSTR_840220BD5E07: [u16; 12] = [
@@ -3165,11 +3161,7 @@ unsafe extern "C" fn BootLoaderRemovableDiskPage(Ir: PINPUT_RECORD) -> i32 {
                     at = 0;
                     continue;
                 } else if (*Ir).Event.KeyEvent.uChar.AsciiChar as i32 == 0x0D {
-                    static mut FloppyDrive: _UNICODE_STRING = _UNICODE_STRING {
-                        Length: 0,
-                        MaximumLength: 0,
-                        Buffer: RUSTCONV_WSTR_123946225403.as_ptr() as *mut u16,
-                    };
+                    static mut FloppyDrive: _UNICODE_STRING = RTL_CONSTANT_STRING!("\\Device\\Floppy0\\");
                     Status = InstallBootcodeToRemovable(
                         USetupData.ArchType,
                         &FloppyDrive,
