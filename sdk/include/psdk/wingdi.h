@@ -1657,8 +1657,10 @@ typedef enum DISPLAYCONFIG_TOPOLOGY_ID
 
 typedef enum
 {
-    DISPLAYCONFIG_DEVICE_INFO_SET_SOURCE_DPI_SCALE           = -4, // Needed for Wine's tests
-    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_DPI_SCALE           = -3, // Needed for Wine's tests
+    // Needed for Wine's tests: -4 and -3. Written unsigned, because clang and gcc make an enum
+    // with both a negative value and 0xFFFFFFFF 64 bits wide.
+    DISPLAYCONFIG_DEVICE_INFO_SET_SOURCE_DPI_SCALE           = 0xFFFFFFFC,
+    DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_DPI_SCALE           = 0xFFFFFFFD,
 
     DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME = 1,
     DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
