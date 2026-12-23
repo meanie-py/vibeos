@@ -1,8 +1,8 @@
 //! When a build may run the artifact store's daily collection (`Store::gc`).
 //!
-//! It parses every action's whole manifest and holds the store's lock, which every lane's
-//! build takes, until it is done: 24.4 GiB and 5 minutes for 28,270 actions, in the middle of
-//! 516's gate (2026-12-23). So it starts only with no gate running and memory to spare. A
+//! It holds the store's lock, which every lane's build takes, until it is done: 2 minutes for
+//! 17,594 actions, and 5 minutes and 24.4 GiB in the middle of 516's gate (2026-12-23), when it
+//! still kept every whole manifest in memory. So it starts only with no gate running and memory to spare. A
 //! build that puts it off leaves the stamp alone, and the next build tries again.
 //!
 //! Here and not in `artifact_runtime::scheduled_gc`, whose file is part of the artifact
@@ -17,10 +17,9 @@ use std::{
 use vibeos_build::{artifact_runtime as rt, artifact_store::Store, Error, Result};
 
 const GIB: u64 = 1 << 30;
-/// Memory per action that must be available to start: 24.4 GiB for 28,270 actions
-/// (2026-12-23), and a third more. A fixed 32 GiB, for that store, would often have put it
-/// off on this 47 GiB host with the lanes at work, though the store had shrunk since.
-const PER_ACTION: u64 = 1200 << 10;
+/// Memory per action that must be available to start: 0.46 GiB for 17,594 actions and their
+/// refs, and a third more. (0.9 MiB each while the collection kept whole manifests.)
+const PER_ACTION: u64 = 40 << 10;
 /// And never less than this, however small the store.
 const LEAST: u64 = 16 * GIB;
 /// When the actions cannot be counted.
@@ -70,7 +69,11 @@ fn running_gate(runs: &Path) -> Option<String> {
 
 /// What a collection of this store needs to start, by the actions it holds now.
 fn needs(store: &Path) -> u64 {
-    fs::read_dir(store.join("v1/actions")).map_or(UNCOUNTED, |d| (d.count() as u64 * PER_ACTION).max(LEAST))
+    fs::read_dir(store.join("v1/actions")).map_or(UNCOUNTED, |d| needed(d.count() as u64))
+}
+
+fn needed(actions: u64) -> u64 {
+    (actions * PER_ACTION).max(LEAST)
 }
 
 /// Why it must not start now.
@@ -252,11 +255,11 @@ mod tests {
         let actions = t.path().join("v1/actions");
         fs::create_dir_all(&actions).unwrap();
         assert_eq!(needs(t.path()), LEAST, "a small store");
-        for n in 0..14_500 {
+        for n in 0..500 {
             fs::File::create(actions.join(format!("{n}.json"))).unwrap();
         }
-        assert_eq!(needs(t.path()), 14_500 * PER_ACTION);
-        assert!(needs(t.path()) > LEAST && 28_270 * PER_ACTION > 32 * GIB);
+        assert_eq!(needs(t.path()), LEAST);
+        assert_eq!(needed(500_000), 500_000 * PER_ACTION);
         // The end line says when a run took more than it was started for.
         assert!(!ended(1.0, Some(LEAST), LEAST).contains("WARNING") && ended(1.0, None, LEAST).contains("unknown"));
         assert!(ended(1.0, Some(LEAST + GIB), LEAST).contains("17.0 GiB; WARNING: more than the 16.0 GiB"));

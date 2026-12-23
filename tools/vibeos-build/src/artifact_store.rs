@@ -1871,8 +1871,31 @@ impl Store {
         &self,
         apply: bool,
         grace_seconds: f64,
+        ref_alive: Option<&mut dyn FnMut(&Value) -> StoreResult<bool>>,
+    ) -> StoreResult<Value> {
+        self.gc_within(GC_MEMORY, apply, grace_seconds, ref_alive)
+    }
+    /// `gc`, failing before it removes anything if reading the store adds `memory` bytes to
+    /// this process.
+    fn gc_within(
+        &self,
+        memory: u64,
+        apply: bool,
+        grace_seconds: f64,
         mut ref_alive: Option<&mut dyn FnMut(&Value) -> StoreResult<bool>>,
     ) -> StoreResult<Value> {
+        let before = resident();
+        let bounded = || {
+            let grown = resident().saturating_sub(before);
+            if grown < memory {
+                return Ok(());
+            }
+            Err(error(format!(
+                "GC stopped before removing anything: it took {} MiB of memory, over its limit of {}",
+                grown >> 20,
+                memory >> 20
+            )))
+        };
         if !grace_seconds.is_finite() || grace_seconds < 0.0 {
             return Err(error("GC grace must be finite and nonnegative"));
         }
@@ -1928,8 +1951,13 @@ impl Store {
             if now - mtime(&fs::metadata(&p)?) < grace_seconds {
                 roots.insert(k.to_owned());
             }
+            if manifests.len() % 256 == 0 {
+                bounded()?;
+            }
         }
-        for (p, reference) in read_refs(self)? {
+        let refs = read_refs(self)?;
+        bounded()?;
+        for (p, reference) in refs {
             if now - mtime(&fs::metadata(&p)?) >= grace_seconds {
                 if let Some(callback) = ref_alive.as_mut() {
                     if !callback(&reference)? {
@@ -2088,6 +2116,16 @@ impl Store {
         }
         Ok(report)
     }
+}
+/// The most memory a collection may add: eight times what 17,594 actions and 323,828 refs took.
+const GC_MEMORY: u64 = 4 << 30;
+/// This process's resident memory, or 0 where /proc does not say.
+fn resident() -> u64 {
+    fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|t| t.split_whitespace().nth(1)?.parse::<u64>().ok())
+        // SAFETY: a query with no pointers.
+        .map_or(0, |pages| pages * unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64)
 }
 /// What a collection keeps of one manifest.
 struct Kept {
@@ -2586,6 +2624,25 @@ mod tests {
         let report = store.gc(true, 0.0, None).unwrap();
         assert!(report["stale_leases"].as_array().unwrap().is_empty());
         assert_eq!(report["lease_anomalies"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn a_collection_over_its_memory_limit_removes_nothing() {
+        let (_t, store) = fixture();
+        let mut session = store.session().unwrap();
+        store
+            .lookup_or_build(&json!({"fixture":1}), |p| build(p, b"dead"), &session, &BuildOptions::default())
+            .unwrap();
+        session.close().unwrap();
+        drop(session);
+        let left = || (sorted_json(&store.base.join("actions")).unwrap(), store.status().unwrap()["roles"].clone());
+        let before = left();
+        let e = store.gc_within(0, true, 0.0, None).unwrap_err();
+        assert!(e.message.contains("before removing anything"), "{}", e.message);
+        assert_eq!(left(), before);
+        // Within it, the same call collects the action nothing refers to.
+        let report = store.gc_within(GC_MEMORY, true, 0.0, None).unwrap();
+        assert_eq!(report["actions"].as_array().unwrap().len(), 1);
+        assert!(resident() > 0 && left() != before);
     }
     #[test]
     fn gc_does_not_wait_for_a_live_producer_and_abort_bounds_scratch_retention() {
