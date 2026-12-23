@@ -1777,6 +1777,7 @@ unsafe fn IntCallWindowProcW_impl(
         WARN!("IntCallWindowsProcW() called with WndProc = NULL!\n");
         return 0;
     }
+    let _context = crate::misc::dpi::InWindowContext::enter(pWnd, hWnd);
 
     if !pWnd.is_null() {
         Dialog = ((*pWnd).fnid == FNID_DIALOG) as BOOL;
@@ -2032,6 +2033,7 @@ unsafe fn IntCallWindowProcA_impl(
     if WndProc.is_none() {
         return 0;
     }
+    let _context = crate::misc::dpi::InWindowContext::enter(pWnd, hWnd);
 
     if !pWnd.is_null() {
         Dialog = ((*pWnd).fnid == FNID_DIALOG) as BOOL;

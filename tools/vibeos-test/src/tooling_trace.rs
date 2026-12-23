@@ -8,7 +8,7 @@
 //! named by the state those paths were in. A check would be skipped when, for some list, the
 //! paths' state now is one that passed. The state is read from the disk, so uncommitted
 //! changes count like any other, and another worktree's pass counts here.
-use crate::read_trace::{found, Found};
+use crate::read_trace::{found, kept, Found};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -18,12 +18,29 @@ use vibeos_build::Result;
 /// The checks traced so far. Each joins once its trace is complete and its cost measured. A
 /// check that compares file times, as make and cargo do, must not join: the receipt holds
 /// contents and modes, not dates.
-const TRACED: &[&str] = &["pyright:tools/rustconv/rustconv"];
+///
+/// With each, the variables it needs besides `ENV`. It is given no others, so it cannot depend
+/// on one the receipt leaves out: a list of what to drop would miss the next session id, and a
+/// missing name here fails the check instead of skipping it wrongly.
+const TRACED: &[(&str, &[&str])] = &[("pyright:tools/rustconv/rustconv", &["PYRIGHT_PYTHON_*", "XDG_CACHE_HOME"])];
+const ENV: &[&str] = &["PATH", "HOME", "TMPDIR", "LANG", "LC_*", "PYTHONPATH", "VIRTUAL_ENV"];
 const REPO: &str = "<repo>";
 const MAX_LISTS: usize = 16;
 
 pub fn traced(label: &str) -> bool {
-    TRACED.contains(&label)
+    TRACED.iter().any(|(l, _)| *l == label)
+}
+
+/// The variables a check is given, as `read_trace::kept` takes them.
+fn names(label: &str) -> Vec<&'static str> {
+    let own = TRACED.iter().find(|(l, _)| *l == label).map_or(&[][..], |(_, own)| own);
+    ENV.iter().chain(own).copied().collect()
+}
+
+/// The part of `env` that a check is given: all that its receipt, and the trial's log, hold.
+pub fn given(label: &str, env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let names = names(label);
+    env.iter().filter(|(k, _)| kept(names.iter().copied(), k)).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
 /// Not inputs: a followed process's view of itself (read_trace.rs has already turned its cwd/,
@@ -161,16 +178,16 @@ pub struct Trial {
 }
 
 /// The action's folder: everything about the check that is not a file.
-fn action(repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>, volatile: &[String]) -> String {
+fn action(repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>) -> String {
     let norm = |s: &str| s.replace(&*repo.to_string_lossy(), REPO);
-    let env: BTreeMap<&str, String> = env.iter().filter(|(k, _)| !volatile.contains(k)).map(|(k, v)| (k.as_str(), norm(v))).collect();
+    let env: BTreeMap<&str, String> = env.iter().map(|(k, v)| (k.as_str(), norm(v))).collect();
     hex(json!([1, label, argv.iter().map(|a| norm(a)).collect::<Vec<_>>(), norm(cwd), env]).to_string().as_bytes())
 }
 
 impl Trial {
-    fn begin(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>, volatile: &[String]) -> Result<Self> {
+    fn begin(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>) -> Result<Self> {
         let at = std::time::Instant::now();
-        let dir = root.join("traced").join(action(repo, label, argv, cwd, env, volatile));
+        let dir = root.join("traced").join(action(repo, label, argv, cwd, &given(label, env)));
         std::fs::create_dir_all(&dir)?;
         let cache = repo.join(".cache/read-trace");
         std::fs::create_dir_all(&cache)?;
@@ -198,17 +215,18 @@ impl Trial {
     fn command(&self, argv: &[String]) -> Result<Vec<String>> {
         let me = vibeos_build::process::self_exe()?;
         let mut v = vec![me.to_string_lossy().into_owned(), "--root".into(), self.repo.to_string_lossy().into_owned(),
-            "read-trace".into(), "--out".into(), self.out.to_string_lossy().into_owned(), "--".into()];
+            "read-trace".into(), "--out".into(), self.out.to_string_lossy().into_owned(),
+            "--env".into(), names(&self.label).join(","), "--".into()];
         v.extend(argv.iter().cloned());
         Ok(v)
     }
 
     /// A trial for a check as check-tooling plans it: behind the slot broker, whose own reads
     /// and slot count are no part of the check. The check's command, traced inside it.
-    pub fn planned(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>, volatile: &[String]) -> Result<(Self, Vec<String>)> {
+    pub fn planned(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>) -> Result<(Self, Vec<String>)> {
         let brokered = argv.first().is_some_and(|a| a.ends_with("/host-jobs"));
         let at = if brokered { argv.iter().position(|a| a == "--").ok_or("a broker command without --")? + 1 } else { 0 };
-        let t = Self::begin(root, repo, label, &argv[at..], cwd, env, volatile)?;
+        let t = Self::begin(root, repo, label, &argv[at..], cwd, env)?;
         let traced = argv[..at].iter().cloned().chain(t.command(&argv[at..])?).collect();
         Ok((t, traced))
     }
@@ -298,7 +316,7 @@ mod tests {
     fn go(l: &Lane, repo: &Path, script: &str, env: &[(&str, &str)]) -> (bool, Value, Option<String>) {
         let argv: Vec<String> = ["/bin/sh", "-c", &format!("cd {} && {{ {script}; }} >/dev/null", repo.display())].map(String::from).into();
         let env = env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        let t = Trial::begin(&l.root, repo, "check", &argv, "", &env, &["SHLVL".into()]).unwrap();
+        let t = Trial::begin(&l.root, repo, "check", &argv, "", &env).unwrap();
         let skip = t.would_skip.is_some();
         let out = t.out.to_string_lossy().into_owned();
         let mut a = vec!["--out".to_string(), out, "--".into()];
@@ -331,7 +349,7 @@ mod tests {
         go(&l, r, READS, &[]);
         for (what, change, back) in changes {
             change(r);
-            let t = Trial::begin(&l.root, r, "check", &argv(r), "", &BTreeMap::new(), &["SHLVL".into()]).unwrap();
+            let t = Trial::begin(&l.root, r, "check", &argv(r), "", &BTreeMap::new()).unwrap();
             assert!(t.would_skip.is_none(), "{what}");
             drop(t);
             back(r);
@@ -347,18 +365,18 @@ mod tests {
     }
 
     #[test]
-    fn the_environment_counts_but_for_the_volatile_names_and_another_tree_shares() {
+    fn the_variables_it_is_given_count_and_another_tree_shares() {
         let l = lane();
-        go(&l, &l.repo, READS, &[("A", "1"), ("SHLVL", "1")]);
-        assert!(go(&l, &l.repo, READS, &[("A", "1"), ("SHLVL", "2")]).0);
-        assert!(!go(&l, &l.repo, READS, &[("A", "2")]).0);
-        assert!(!go(&l, &l.repo, READS, &[("A", "1"), ("B", "")]).0);
+        go(&l, &l.repo, READS, &[("LANG", "1"), ("SESSION", "1")]);
+        assert!(go(&l, &l.repo, READS, &[("LANG", "1"), ("SESSION", "2"), ("NEW", "")]).0);
+        assert!(!go(&l, &l.repo, READS, &[("LANG", "2")]).0);
+        assert!(!go(&l, &l.repo, READS, &[("LANG", "1"), ("LC_ALL", "")]).0);
         let two = l.repo.with_file_name("two");
         fill(&two);
         mode(&two, std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(l.repo.join("src/a")).unwrap().permissions()) & 0o777);
-        assert!(go(&l, &two, READS, &[("A", "1")]).0, "another worktree with the same contents");
+        assert!(go(&l, &two, READS, &[("LANG", "1")]).0, "another worktree with the same contents");
         std::fs::write(two.join("src/a"), "dirty").unwrap();
-        assert!(!go(&l, &two, READS, &[("A", "1")]).0);
+        assert!(!go(&l, &two, READS, &[("LANG", "1")]).0);
     }
 
     #[test]
@@ -381,14 +399,14 @@ mod tests {
         let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         let plan = |cpus| v(&["/x/host-jobs", "--kind", "lint", "--cpus", cpus, "--", "tool", "--", "a"]);
         let env = BTreeMap::new();
-        let (t, one) = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("1"), "", &env, &[]).unwrap();
+        let (t, one) = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("1"), "", &env).unwrap();
         assert_eq!(one[..6], plan("1")[..6]);
         assert_eq!(one[one.len() - 4..], v(&["--", "tool", "--", "a"]));
-        let busy = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("1"), "", &env, &[]).err().unwrap();
+        let busy = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("1"), "", &env).err().unwrap();
         assert!(busy.to_string().contains("another run"), "{busy}");
         let dir = t.dir.clone();
         drop(t);
-        let (t, two) = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("8"), "", &env, &[]).unwrap();
+        let (t, two) = Trial::planned(&l.root, &l.repo, "a:b/c", &plan("8"), "", &env).unwrap();
         assert_eq!((&one[6..], &dir), (&two[6..], &t.dir), "another width is the same check");
     }
 
@@ -401,7 +419,7 @@ mod tests {
         std::fs::write(l.root.join("flag/f"), "1\n").unwrap();
         go(&l, &l.repo, &script, &[]);
         let argv: Vec<String> = ["/bin/sh", "-c", &format!("cd {} && {{ {script}; }} >/dev/null", l.repo.display())].map(String::from).into();
-        let t = Trial::begin(&l.root, &l.repo, "check", &argv, "", &BTreeMap::new(), &["SHLVL".into()]).unwrap();
+        let t = Trial::begin(&l.root, &l.repo, "check", &argv, "", &BTreeMap::new()).unwrap();
         assert!(t.would_skip.is_some());
         std::fs::write(&t.out, "{\"incomplete\":[]}\n").unwrap();
         assert!(t.end(false, 0., Value::Null).unwrap().unwrap().contains("misses an input"));
