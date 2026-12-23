@@ -87,6 +87,9 @@ boot stamp first (its media is no longer current), writes none, and cannot be co
 `--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it. It leaves a
 receipt named `<tree>.i386-usermode.json`, which `build_arch: i386` payloads (appstorm32 and
 the like) accept as "built from this tree"; readers of the full `.i386.json` receipt are unaffected.
+When `build-i386` is older than the tree, a build with a payload that runs 32-bit programs
+(`wow64winetest`, `appstorm32`, …) stops at the `wow64-source` stage with the command that
+refreshes it, because the payload would grade old DLLs. Any other media gets a warning there.
 
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
@@ -358,7 +361,8 @@ all included), then auto-triage on failure.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
-  bugcheck at the corrupting store. Full recipe: field manual §9.18.
+  bugcheck at the corrupting store. The `special-pool` stage says what it did
+  not cover. Full recipe: field manual §9.18.
 - `--timing` stamps every live-log serial line with elapsed seconds
   (`VIBEOS_SERIAL_TIMESTAMPS=1`, serial_client.py tee — never touches the
   marker-matching buffer) and prints a boot-phase report after the boot:
@@ -1153,7 +1157,8 @@ summaries, and a killed run leaves the standard `INCOMPLETE` marker.
 **Traced receipts, on trial.** A receipt that hashes every tool file is almost never valid twice
 (195 of about 15,000 steps, 21-22 Dec 2026). `tools/vibeos-test/src/tooling_trace.rs` runs a listed check under
 `test-infra read-trace`, which records at the kernel every file it reads, folder it lists and path it
-does not find, and keys the receipt on those, the environment and the command. Nothing is skipped yet:
+does not find, and keys the receipt on those, the command and its environment. The check is given
+only the variables listed for it there, so sessions share receipts and no other value is recorded. Nothing is skipped yet:
 each run adds a line to `<git common dir>/vibeos-tooling-receipts/traced/trial.jsonl` with `would_skip`,
 `ok` and, when no receipt was kept, `not_kept`: why. A failing check that would have been skipped is
 reported in its output; the receipt then misses an input.

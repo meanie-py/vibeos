@@ -1827,8 +1827,9 @@ _BUILD_SDK_RE = re.compile(r"^build-[^/]+/sdk/")
 _cond_truth = cond_truth
 
 
-def scan_includes(text: str) -> list[Include]:
-    """Every ``#include`` in a file, in order.
+@functools.lru_cache(maxsize=4096)
+def scan_includes(text: str) -> tuple[Include, ...]:
+    """Every ``#include`` in a file, in order. Cached: one walk meets the same headers per TU.
 
     Over-approximating is the safe direction for an allowlist: an extra header makes the
     island bigger, a missing one makes a ``switch`` silently collapse (§9.112). So BOTH arms
@@ -1880,7 +1881,7 @@ def scan_includes(text: str) -> list[Include]:
         out.append(
             Include(spelling, spelling[1:-1], spelling.startswith("<"), n, conditional=unknown > 0)
         )
-    return out
+    return tuple(out)
 
 
 def _looks_like_include_guard(lines: list[str], directive_line: int) -> bool:
@@ -2517,6 +2518,7 @@ def _foreign_build_flags(
         return subprocess.run(
             ["git", "-C", str(repo_root), "grep", flags, "-e", pattern, "--", *paths],
             capture_output=True,
+            env={**os.environ, "LC_ALL": "C"},
         )
 
     # Both conditions must hold, so the cheap one (CMake files only) goes first, and the
@@ -2534,9 +2536,14 @@ def _foreign_build_flags(
     ]
     if not switches:
         return frozenset()
-    # -a: a header git takes for binary still defines its macros.
-    found = grep("-ahoE", _DEFINE_DIRECTIVE_RE.format(f"({'|'.join(switches)})")).stdout
-    defined = {line.split()[-1] for line in found.decode("ascii", "replace").splitlines()}
+    # -a: a header git takes for binary still defines its macros. PCRE over bytes, because
+    # git's ERE matcher spent 40 s of CPU per search on this tree against 1 s, for the same
+    # 2,608 matches over all 413 guard macros. A git built without PCRE exits above 1.
+    defines = _DEFINE_DIRECTIVE_RE.format(f"({'|'.join(switches)})")
+    done = grep("-ahoP", defines)
+    if done.returncode > 1:
+        done = grep("-ahoE", defines)
+    defined = {line.split()[-1] for line in done.stdout.decode("ascii", "replace").splitlines()}
     return frozenset(switches) - defined
 
 

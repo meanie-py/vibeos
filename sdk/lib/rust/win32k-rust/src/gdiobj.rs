@@ -349,9 +349,16 @@ pub static mut gpaLookasideList: PPAGED_LOOKASIDE_LIST = core::ptr::null_mut();
 #[no_mangle]
 pub static mut GdiHandleTable: PGDI_HANDLE_TABLE = core::ptr::null_mut();
 
-/// Do two GDI handles name the same object? Only their low 32 bits count. win32k builds a handle
-/// zero-extended, but a WoW64 thunk passes a 32-bit program's sign-extended, as Windows does, and
-/// from a slot's 128th reuse on the top bit is set. `==` then misses the handle it was given out as.
+/// The handle for table slot `index` with the entry's `full_unique` in the upper word. From a slot's
+/// 128th reuse on bit 31 is set, and the handle is sign-extended, as 64-bit Windows 11 does for its
+/// DCs and bitmaps. The WoW64 thunks sign-extend what a 32-bit program passes, so its handle and
+/// ours are then the same 64-bit value. The C zero-extends.
+fn gdi_handle(full_unique: u16, index: ULONG) -> HGDIOBJ {
+    ((full_unique as u32) << 16 | index) as i32 as isize as HGDIOBJ
+}
+
+/// Do two GDI handles name the same object? Only their low 32 bits count: a program may keep a
+/// handle in a DWORD and pass it back zero-extended, which Windows accepts too.
 pub fn same_gdi_handle<A, B>(a: *mut A, b: *mut B) -> bool {
     a as usize as u32 == b as usize as u32
 }
@@ -761,7 +768,7 @@ unsafe fn ENTRY_hInsertObject(pentry: PENTRY, pobj: POBJ, objt: UCHAR, ulOwner: 
         (REF_MASK_VALID | 1) as LONG
     );
 
-    (((*pentry).FullUnique as ULONG_PTR) << 16 | ulIndex as ULONG_PTR) as HGDIOBJ
+    gdi_handle((*pentry).FullUnique, ulIndex)
 }
 #[no_mangle]
 pub unsafe extern "system" fn GDIOBJ_AllocateObject(

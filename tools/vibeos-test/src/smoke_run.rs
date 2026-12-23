@@ -591,6 +591,55 @@ fn boot_evidence(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
     }
     c.update(json!({"extra":extra}))
 }
+/// What `SPECIALPOOL=` covered in the VMs of these boots, payload ones too: the worst of their
+/// `smoke_checks::special_pool_check` results, or null when it wasn't asked for.
+pub fn special_pool_evidence(run_dir: &Path, results: &[Value], env: &Env) -> Result<Value> {
+    let mut logs: Vec<PathBuf> = results
+        .iter()
+        .map(|r| text(r, "serial_log"))
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    for idx in 1..=results.len() {
+        let dir = run_dir.join(if idx == 1 {
+            "payload".into()
+        } else {
+            format!("payload{idx}")
+        });
+        if dir.is_dir() {
+            logs.extend(logfiles(&dir)?)
+        }
+    }
+    let rank = |v: &Value| match v["status"].as_str() {
+        Some("fail") => 3,
+        Some("warn") => 2,
+        Some(_) => 1,
+        None => 0,
+    };
+    let mut worst = Value::Null;
+    for path in logs.iter().filter(|p| p.is_file()) {
+        let stage = smoke_checks::special_pool_check(&read_lossy(path)?, env);
+        if rank(&stage) > rank(&worst) {
+            worst = stage
+        }
+    }
+    Ok(worst)
+}
+fn special_pool_stage(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
+    let worst = special_pool_evidence(&c.run_dir, results, &c.env)?;
+    if worst.is_null() {
+        return Ok(());
+    }
+    if worst["status"] == "fail" && c.classification()?.is_empty() {
+        c.class("SPECIALPOOL_NOT_ARMED")?
+    }
+    c.stage(
+        "special-pool",
+        text(&worst, "status"),
+        text(&worst, "detail"),
+        worst["salient"].clone(),
+    )
+}
 fn fail_preflight(
     c: &mut Context<'_>,
     class: &str,
@@ -1189,6 +1238,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )?
         }
     }
+    special_pool_stage(&mut c, &results)?;
     if actual_total > 1 {
         c.update(json!({"extra":{"flake_rate":format!("{passes}/{actual_total}")}}))?;
         if passes > 0 && passes < actual_total {

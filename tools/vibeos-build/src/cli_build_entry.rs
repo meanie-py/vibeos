@@ -92,6 +92,38 @@ fn payload_reads_i386(spec: &Value, arch: &str) -> bool {
         .iter()
         .any(|g| in_i386(g["build_dir"].as_str().unwrap_or("")))
 }
+/// The selected payload whose programs come from an i386 tree (`build-i386` or the test tree
+/// `build-i386-tests`), or None. Its verdict is about the 32-bit DLLs `build-i386` supplies.
+fn i386_payload(repo: &Path, arch: &str, env: &Value) -> Option<String> {
+    crate::payload_build::resolve_env(env).into_iter().find(|name| {
+        crate::payload_spec::load(repo, name).is_ok_and(|spec| {
+            let mut spec = spec;
+            for list in ["binaries", "guest_sets"] {
+                for entry in spec[list].as_array_mut().into_iter().flatten() {
+                    for key in ["src", "build_dir"] {
+                        if let Some(rest) = entry[key]
+                            .as_str()
+                            .and_then(|p| p.strip_prefix("build-i386-tests"))
+                        {
+                            entry[key] = json!(format!("build-i386{rest}"));
+                        }
+                    }
+                }
+            }
+            payload_reads_i386(&spec, arch)
+        })
+    })
+}
+/// Why `source` (build-i386) isn't this tree's build, or None. The stamp describes this very
+/// dir, so it decides when there is one; a `--usermode` build leaves none, and its receipt does.
+fn source_behind(repo: &Path, source: &Path) -> Result<Option<String>> {
+    if source.join(crate::provenance::STAMP_NAME).is_file() {
+        return crate::provenance::sources_moved_since(repo, source);
+    }
+    Ok(crate::payload_build::guest_current(repo, "build-i386", source)
+        .err()
+        .map(|_| "has no stamp, and no i386 build of this tree is on record".into()))
+}
 pub fn hold_source(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = &a["args"];
     let arch = s(a, "arch", "");
@@ -124,17 +156,44 @@ pub fn hold_source(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
         return source_fail(host,"NO_BUILD_DIR","wow64-source",format!("build-i386 missing, and {why}"),json!(["build i386 first (`vibeos-cli build --arch i386`); on amd64, --no-wow64-stage and restage after it also works; `gate` orders this itself"]));
     }
     let elapsed = start.elapsed().as_secs_f64();
-    stage(
-        host,
-        "wow64-source",
-        "ok",
-        if elapsed >= 1. {
-            format!("build-i386 held (waited {elapsed:.0}s for an i386 build)")
-        } else {
-            "build-i386 held".into()
-        },
-        json!([]),
-    )?;
+    let held = if elapsed >= 1. {
+        format!("build-i386 held (waited {elapsed:.0}s for an i386 build)")
+    } else {
+        "build-i386 held".to_owned()
+    };
+    // A payload that runs 32-bit programs grades the DLLs staged from build-i386, so an older
+    // build there tests code this tree no longer has (one lane went red on an imagehlp bug
+    // that was already fixed). Other media only carry those DLLs: say so and go on, or every
+    // amd64 build would need an i386 build first.
+    let fix = "./vibeos-cli build --arch i386";
+    match source_behind(repo, &source) {
+        Ok(None) => stage(host, "wow64-source", "ok", held, json!([]))?,
+        Ok(Some(behind)) => {
+            if let Some(name) = i386_payload(repo, arch, &a["env"]) {
+                return source_fail(
+                    host,
+                    "WOW64_SOURCE_STALE",
+                    "wow64-source",
+                    format!("build-i386 {behind}, and payload {name} tests its 32-bit DLLs"),
+                    json!([format!("fix: {fix}, then this build again")]),
+                );
+            }
+            stage(
+                host,
+                "wow64-source",
+                "warn",
+                format!("{held}, but it {behind}: this media's 32-bit DLLs are older than the tree"),
+                json!([format!("to refresh them: {fix}, then this build again")]),
+            )?;
+        }
+        Err(error) => stage(
+            host,
+            "wow64-source",
+            "warn",
+            format!("{held}; could not tell whether it matches this tree: {error}"),
+            json!([]),
+        )?,
+    }
     Ok(json!(true))
 }
 /// In a build dir that only ever ran `--headers-only`. Minutes to remake, so `--seed` may
@@ -474,6 +533,66 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_stale_build_i386_stops_a_32bit_payload_and_warns_other_media() {
+        #[derive(Default)]
+        struct SourceHost(Vec<Value>);
+        impl Host for SourceHost {
+            fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+                if op == "stage" {
+                    self.0.push(a);
+                }
+                Ok(json!(op == "build_source_acquire"))
+            }
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .current_dir(root)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8(out.stdout).unwrap().trim().to_owned()
+        };
+        let suite = root.join("tools/payloads/suite32");
+        fs::create_dir_all(&suite).unwrap();
+        fs::write(suite.join("payload.yaml"), "name: suite32\narches: [amd64]\nbinaries:\n  - src: build-i386-tests/a.exe\n    dest: a.exe\n").unwrap();
+        fs::write(root.join(".gitignore"), "build-*/\n").unwrap();
+        fs::write(root.join("code.c"), "int x;\n").unwrap();
+        git(&["init", "-q"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "x"]);
+        fs::create_dir_all(root.join("build-i386")).unwrap();
+        let run = |env: Value| {
+            let mut host = SourceHost::default();
+            let go = hold_source(root, &json!({"args":{},"arch":"amd64","env":env}), &mut host);
+            let last = host.0.pop().unwrap();
+            (go.unwrap() == true, last["status"].as_str().unwrap().to_owned(), last.to_string())
+        };
+        let lane = || run(json!({"VIBEOS_PAYLOAD": "suite32"}));
+        // Neither a stamp nor a receipt vouches for the dir.
+        let (go, status, said) = lane();
+        assert!(!go && status == "fail", "{said}");
+        assert!(said.contains("suite32") && said.contains("build --arch i386"), "{said}");
+        let (go, status, said) = run(json!({}));
+        assert!(go && status == "warn", "{said}");
+        // A user-mode build's receipt for this tree does.
+        let receipts = root.join(".git/vibeos-build-receipts");
+        fs::create_dir_all(&receipts).unwrap();
+        let name = format!(
+            "{}.{}.json",
+            git(&["write-tree"]),
+            crate::cli_build::USERMODE_RECEIPT_ARCH
+        );
+        fs::write(receipts.join(name), "{}").unwrap();
+        assert_eq!((lane().0, lane().1.as_str()), (true, "ok"));
+        // And stops doing so at the next source edit.
+        fs::write(root.join("code.c"), "int yy;\n").unwrap();
+        assert_eq!((lane().0, lane().1.as_str()), (false, "fail"));
+    }
     #[test]
     fn every_media_that_reads_build_i386_holds_its_lock() {
         let tmp = tempfile::tempdir().unwrap();
