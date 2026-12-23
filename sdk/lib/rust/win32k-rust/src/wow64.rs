@@ -240,7 +240,12 @@ pub(crate) unsafe fn Wow64SyncClientInfo(pti: PTHREADINFO) {
         core::ptr::addr_of!((*ci32).CI_flags) as *const core::ffi::c_void,
         core::mem::size_of::<u32>(),
     ) {
-        put!(CI_flags, flags & !IMMACTIVATE | (*pci).CI_flags as u32 & IMMACTIVATE);
+        // The thread may be running, and writing back a stale copy would undo a bit that its
+        // user32 set since the read: store only when win32k's own bit has to change.
+        let wanted = flags & !IMMACTIVATE | (*pci).CI_flags as u32 & IMMACTIVATE;
+        if wanted != flags {
+            put!(CI_flags, wanted);
+        }
     }
 }
 

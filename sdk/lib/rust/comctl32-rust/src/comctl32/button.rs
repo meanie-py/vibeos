@@ -701,6 +701,34 @@ unsafe extern "C" fn button_update_uistate(infoPtr: *mut BUTTON_INFO) -> BOOL {
     return FALSE;
 }
 
+/// The left button went down on `hWnd`.
+///
+/// Diverges from the C, which marks the button pressed after `SetFocus`. Windows 11 (user32 and
+/// comctl32 v6) marks it first, so:
+/// - a radio button sees in WM_SETFOCUS that it is being clicked, and reports one BN_CLICKED (on
+///   release), not two;
+/// - a second press while the first is still taking the focus does not take it again. A WH_CBT
+///   hook that clicks a button of the window being activated ran 2 deep on Windows, and until
+///   the stack ran out here (user32:dialog, test_MessageBox).
+///
+/// `SetFocus` runs hooks and window procedures, which may release or destroy the button: only
+/// one that is still pressed is drawn so.
+unsafe fn press_button(hWnd: HWND) {
+    let mut infoPtr = GetWindowLongPtrW(hWnd, 0) as *mut BUTTON_INFO;
+    if infoPtr.is_null() {
+        return;
+    }
+    if (*infoPtr).state & BUTTON_BTNPRESSED == 0 {
+        SetCapture(hWnd);
+        (*infoPtr).state |= BUTTON_BTNPRESSED;
+        SetFocus(hWnd);
+        infoPtr = GetWindowLongPtrW(hWnd, 0) as *mut BUTTON_INFO;
+    }
+    if !infoPtr.is_null() && (*infoPtr).state & BUTTON_BTNPRESSED != 0 {
+        SendMessageW(hWnd, BM_SETSTATE, (TRUE) as WPARAM, 0);
+    }
+}
+
 unsafe extern "system" fn BUTTON_WindowProc(hWnd: HWND, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
     let mut wParam = wParam;
     let mut infoPtr: *mut BUTTON_INFO = GetWindowLongPtrW(hWnd, 0) as *mut BUTTON_INFO;
@@ -885,18 +913,12 @@ unsafe extern "system" fn BUTTON_WindowProc(hWnd: HWND, uMsg: UINT, wParam: WPAR
                     break 'sw;
                 }
                 /* fall through */
-                SetCapture(hWnd);
-                SetFocus(hWnd);
-                (*infoPtr).state |= BUTTON_BTNPRESSED;
-                SendMessageW(hWnd, BM_SETSTATE, (TRUE) as WPARAM, 0);
+                press_button(hWnd);
                 break 'sw;
             }
 
             WM_LBUTTONDOWN => {
-                SetCapture(hWnd);
-                SetFocus(hWnd);
-                (*infoPtr).state |= BUTTON_BTNPRESSED;
-                SendMessageW(hWnd, BM_SETSTATE, (TRUE) as WPARAM, 0);
+                press_button(hWnd);
                 break 'sw;
             }
 
