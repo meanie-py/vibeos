@@ -1452,6 +1452,18 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **The dropped-shim check can't judge 5 of 283 shim sets per arch in a seeded tree (OPEN, 2026-12-23).**
+  `scan_dropped_shim_members` prints `#CANNOT-TELL` for dxapi, dxgthk, kernelbase, uniata and
+  usbxhci, on i386 and amd64 alike (arm64 not measured); its last line counts them as
+  `whose archive nothing names`. The tree the seed was made from holds two build-script outputs for
+  each of these cells, and a seed carries no cargo records, so nothing in the lane says which one
+  was linked. The check used to take the newest by date and count it as checked.
+  - **To get one back in a lane:** build that cell again there. uniata was judged again after a
+    cache hit (i386); a real link writes cargo's record.
+  - **For every lane:** the publishing tree still has the records of all five. Have the publisher
+    leave out of the seed the build-script output that its last link did not use.
+  - **Owner:** lint-rs. **Plan:** this entry. **Next:** the publisher change, in
+    `tools/vibeos-test/src/cli_seed.rs`. **Done:** a freshly seeded tree reports 0 on all three arches.
 - **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
   **Do not take the commit to debug from a program's version text**; take it from the build's
   `summary.json`. Only the text is wrong. Two causes:
