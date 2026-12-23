@@ -78,8 +78,9 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
         return 0;
     }
 
-    // DPRINT removed
-    // DPRINT removed
+    /* ROS HACK (this should never happen...) */
+    DPRINT1!("*** Other devices won't be installed correctly. If something\n");
+    DPRINT1!("*** doesn't work, try to reboot to get a new chance.\n");
 
     // DPRINT removed
 
