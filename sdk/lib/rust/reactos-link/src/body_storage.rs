@@ -43,6 +43,35 @@ pub fn enabled(shards: usize, emit_ir: bool) -> bool {
     shards != 0 && !emit_ir
 }
 
+/// The exact compiler a pin file names: the `channel` of rust-toolchain.toml, or the one line
+/// of `.rust-nightly`. It is all of either file that reaches a body, so it alone is in the
+/// storage key: keyed on the file's bytes, a comment and some host targets renamed every
+/// folder and left each lane a second full generation (2026-12-20).
+///
+/// None for a name that moves (`stable`, `nightly`, `1.92`): one folder would then hold two
+/// compilers' bodies.
+pub fn compiler(pin: &str) -> Option<&str> {
+    let mut lines = pin.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    let name = if pin.contains("[toolchain]") {
+        lines.find_map(|l| {
+            let value = l.strip_prefix("channel")?.trim_start().strip_prefix('=')?;
+            value.trim_start().strip_prefix('"')?.split_once('"').map(|(name, _)| name)
+        })?
+    } else {
+        lines.next().filter(|_| lines.next().is_none())?
+    };
+    let numbers = |text: &str, separator| {
+        let parts: Vec<&str> = text.split(separator).collect();
+        let digits = |p: &&str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
+        parts.len() == 3 && parts.iter().all(digits)
+    };
+    let exact = match name.strip_prefix("nightly-") {
+        Some(date) => numbers(date, '-'),
+        None => numbers(name, '.'),
+    };
+    exact.then_some(name)
+}
+
 /// The storage lock is held until this value is dropped, including on unwinding.
 #[derive(Debug)]
 pub struct Shared {
@@ -243,6 +272,27 @@ fn digest(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_compiler_of_a_pin_file_is_in_the_key() {
+        let toml = |channel: &str| format!("# why\n[toolchain]\nchannel = \"{channel}\"\n");
+        let edited = "# other words, channel = \"9.9.9\"\n[toolchain]\nprofile = \"minimal\"\n\
+            channel = \"1.92.0\" # pinned\ncomponents = [\"rustfmt\"]\ntargets = [\"x\"]\n";
+        assert_eq!(compiler(&toml("1.92.0")), Some("1.92.0"));
+        assert_eq!(compiler(edited), compiler(&toml("1.92.0")), "same compiler, same name");
+        assert_ne!(compiler(&toml("1.100.0")), compiler(&toml("1.92.0")));
+        assert_eq!(compiler("nightly-2025-12-14\n"), Some("nightly-2025-12-14"));
+        for moving in ["stable", "beta", "nightly", "1.92", "1.92.x", ""] {
+            assert_eq!(compiler(&toml(moving)), None, "{moving}");
+            assert_eq!(compiler(moving), None, "{moving}");
+        }
+        // The tree's own two pins, which must differ: a nightly cell never shares a folder.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let pin = |file: &str| fs::read_to_string(root.join(file)).unwrap();
+        let (stable, nightly) = (pin("rust-toolchain.toml"), pin(".rust-nightly"));
+        assert!(compiler(&stable).is_some_and(|c| !c.starts_with("nightly")));
+        assert!(compiler(&nightly).is_some_and(|c| c.starts_with("nightly-")));
+    }
 
     struct TestDirectory(PathBuf);
 
