@@ -75,6 +75,14 @@ pub unsafe fn fill_memory_ulonglong(dest: *mut u64, length: usize, fill: u64) {
 #[cfg(all(not(test), not(target_arch = "x86")))]
 mod ffi {
     use super::*;
+    use core::ffi::c_void;
+
+    // Called directly, not through `core::ptr::copy`/`write_bytes`, which check their pointers
+    // when debug assertions are on: inside a caller's `__try` these must fault, as the C's do.
+    extern "C" {
+        fn memmove(destination: *mut c_void, source: *const c_void, length: usize) -> *mut c_void;
+        fn memset(destination: *mut c_void, fill: i32, length: usize) -> *mut c_void;
+    }
 
     #[no_mangle]
     pub unsafe extern "system" fn RtlCompareMemory(
@@ -95,14 +103,14 @@ mod ffi {
     }
 
     /// RtlFillMemory(Destination, Length, Fill) — note parameter order differs
-    /// from memset(dest, val, len). Calls write_bytes which lowers to memset.
+    /// from memset(dest, val, len).
     #[no_mangle]
     pub unsafe extern "system" fn RtlFillMemory(
         destination: *mut u8,
         length: usize,
         fill: u8,
     ) {
-        core::ptr::write_bytes(destination, fill, length);
+        memset(destination.cast(), fill as i32, length);
     }
 
     #[no_mangle]
@@ -111,7 +119,7 @@ mod ffi {
         source: *const u8,
         length: usize,
     ) {
-        core::ptr::copy(source, destination, length);
+        memmove(destination.cast(), source.cast(), length);
     }
 
     #[no_mangle]
@@ -119,7 +127,7 @@ mod ffi {
         destination: *mut u8,
         length: usize,
     ) {
-        core::ptr::write_bytes(destination, 0, length);
+        memset(destination.cast(), 0, length);
     }
 
     // RtlFillMemoryUlong — arm64 + amd64 (rtl/mem.c was its real home on amd64;

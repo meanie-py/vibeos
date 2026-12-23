@@ -1035,11 +1035,7 @@ pub unsafe extern "system" fn ObQueryNameString(
             status = STATUS_SUCCESS;
         } else {
             object_name = (object_name as usize - (*local_info).Name.Length as usize) as PWCH;
-            core::ptr::copy_nonoverlapping(
-                (*local_info).Name.Buffer as *const u8,
-                object_name as *mut u8,
-                (*local_info).Name.Length as usize,
-            );
+            ntkrnl_sys::rtl::RtlCopyMemory(object_name.cast(), (*local_info).Name.Buffer.cast(), (*local_info).Name.Length as usize);
 
             parent_directory = (*local_info).Directory;
             while !parent_directory.is_null() && parent_directory != ObpRootDirectoryObject {
@@ -1050,20 +1046,12 @@ pub unsafe extern "system" fn ObQueryNameString(
 
                 if !local_info.is_null() && !(*local_info).Name.Buffer.is_null() {
                     object_name = (object_name as usize - (*local_info).Name.Length as usize) as PWCH;
-                    core::ptr::copy_nonoverlapping(
-                        (*local_info).Name.Buffer as *const u8,
-                        object_name as *mut u8,
-                        (*local_info).Name.Length as usize,
-                    );
+                    ntkrnl_sys::rtl::RtlCopyMemory(object_name.cast(), (*local_info).Name.Buffer.cast(), (*local_info).Name.Length as usize);
 
                     parent_directory = (*local_info).Directory;
                 } else {
                     object_name = (object_name as usize - 6) as PWCH;
-                    core::ptr::copy_nonoverlapping(
-                        b".\0.\0.\0".as_ptr(),
-                        object_name as *mut u8,
-                        6,
-                    );
+                    ntkrnl_sys::rtl::RtlCopyMemory(object_name.cast(), (b".\0.\0.\0".as_ptr()).cast(), 6);
                     break;
                 }
             }

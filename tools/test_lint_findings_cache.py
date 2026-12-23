@@ -46,7 +46,20 @@ FREEZE_WITHIN_S = 900.0
 FICLONE = 0x40049409
 # What no binary rule opens under build-<arch>. The rest is copied: a list of what they do open
 # missed the .cpl and .ocx files one of them reads.
-LEFTOVERS = (".obj", ".o", ".d", ".rlib", ".rmeta", ".h", ".c", ".cell-cache", ".timestamp")
+LEFTOVERS = (
+    ".obj",
+    ".o",
+    ".d",
+    ".rlib",
+    ".rmeta",
+    ".h",
+    ".c",
+    ".cell-cache",
+    ".timestamp",
+    # A running build writes these the whole time, which would keep the test waiting.
+    ".ninja_log",
+    ".ninja_deps",
+)
 # The images flex scans outside it, as the build graph names them (binary/flex.rs).
 DECLARED = re.compile(
     r"sdk/lib/rust/target/[\w-]+/[\w.-]+/release/[\w.-]+\.(?:exe|dll|sys|efi)\b", re.ASCII
