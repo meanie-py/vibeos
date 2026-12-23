@@ -2133,6 +2133,7 @@ pub unsafe extern "C" fn AllocInputContextObject(
     (*ObjHead).rpdesk = pDesk;
     set_head_pti(ObjHead, pti);
     IntReferenceThreadInfo(pti);
+    ntkrnl_sys::ob::ObReferenceObject(pDesk as PVOID);
     core::ptr::write_volatile(HandleOwner, pti as PVOID);
     (*ppi_w32((*pti).ppi)).UserHandleCount += 1;
 
@@ -2162,6 +2163,7 @@ pub unsafe extern "C" fn UserFreeInputContext(Object: PVOID) {
     }
 
     DesktopHeapFree(pDesk, Object);
+    crate::object::ReleaseObjectDesktop(pDesk);
 
     (*ppi_w32((*pti).ppi)).UserHandleCount -= 1;
     IntDereferenceThreadInfo(pti);

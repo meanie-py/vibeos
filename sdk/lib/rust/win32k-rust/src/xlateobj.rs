@@ -4,14 +4,14 @@ use ntkrnl_sys::interlocked::InterlockedIncrement;
 // ---- C macro/intrinsic expansions (wingdi.h, palette.h, msvc intrinsics) ----
 // GetRValue/GetGValue/GetBValue/RGB are wingdi.h macros — inline-expand.
 #[inline(always)]
-unsafe fn GetRValue(rgb: ULONG) -> ULONG { rgb & 0xFF }
+fn GetRValue(rgb: ULONG) -> ULONG { rgb & 0xFF }
 #[inline(always)]
-unsafe fn GetGValue(rgb: ULONG) -> ULONG { (rgb >> 8) & 0xFF }
+fn GetGValue(rgb: ULONG) -> ULONG { (rgb >> 8) & 0xFF }
 #[inline(always)]
-unsafe fn GetBValue(rgb: ULONG) -> ULONG { (rgb >> 16) & 0xFF }
+fn GetBValue(rgb: ULONG) -> ULONG { (rgb >> 16) & 0xFF }
 // RGB(r,g,b) = ((BYTE)(r)|((WORD)(BYTE)(g)<<8)|((DWORD)(BYTE)(b)<<16))
 #[inline(always)]
-unsafe fn RGB(r: ULONG, g: ULONG, b: ULONG) -> ULONG {
+fn RGB(r: ULONG, g: ULONG, b: ULONG) -> ULONG {
     (r & 0xFF) | ((g & 0xFF) << 8) | ((b & 0xFF) << 16)
 }
 // _rotl — MSVC intrinsic: left-rotate u32 by `shift` (bit count).
@@ -38,7 +38,7 @@ unsafe fn CalculateShift(ulMask1: ULONG, ulMask2: ULONG) -> ULONG {
 // `min` is a C macro / stdlib helper; use core::cmp::min via a thin shim
 // to keep the call sites byte-for-byte identical with the C.
 #[inline(always)]
-unsafe fn min(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
+fn min(a: u32, b: u32) -> u32 { if a < b { a } else { b } }
 
 // ---- file-scope preamble (translated) ----
 // gexloTrivial is exported (declared `extern static mut gexloTrivial` in win32k-sys).
