@@ -34,7 +34,7 @@ can use again:
     (13 G of shards in one lane on 2026-10-16). Its `.body-storage.lock` mtime is the
     last use (reactos-link stamps it on every acquire); a shard locked right now is
     never a candidate. One whose recorded toolchain pin is not the tree's goes after an
-    hour: its name covers the pin file's bytes, so no build here can ask for it again.
+    hour: its name covers the pinned compiler, so no build here can ask for it again.
 
 Unlike `prune`, this never costs a warm build: everything it removes is unreachable by the
 current build configuration, so it can run on live lanes. Two guards keep that true:
