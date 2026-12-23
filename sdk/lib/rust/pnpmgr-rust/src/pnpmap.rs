@@ -793,13 +793,26 @@ unsafe fn IopIsFirmwareMapperDisabled() -> BOOLEAN {
                 );
                 if Status >= 0 && (*KeyInformation).DataLength == core::mem::size_of::<ULONG>() as ULONG {
                     KeyValue = *((*KeyInformation).Data.as_ptr() as *const ULONG);
+                } else {
+                    DPRINT1!("ZwQueryValueKey(%wZ%wZ) failed\n", core::ptr::addr_of!(KeyPathU), core::ptr::addr_of!(KeyNameU));
                 }
 
                 ExFreePool(KeyInformation as PVOID);
+            } else {
+                DPRINT1!("Failed to allocate memory for registry query\n");
             }
+        } else {
+            DPRINT1!(
+                "ZwQueryValueKey(%wZ%wZ) failed with status 0x%08lx\n",
+                core::ptr::addr_of!(KeyPathU),
+                core::ptr::addr_of!(KeyNameU),
+                Status
+            );
         }
 
         ZwClose(hPnpKey);
+    } else {
+        DPRINT1!("ZwOpenKey(%wZ) failed with status 0x%08lx\n", core::ptr::addr_of!(KeyPathU), Status);
     }
 
     if KeyValue != 0 { 1u8 } else { 0u8 }
@@ -830,6 +843,7 @@ pub unsafe extern "system" fn IopUpdateRootKey() -> NTSTATUS {
     InitializeObjectAttributes(&mut ObjectAttributes, &mut EnumU, OBJ_KERNEL_HANDLE | OBJ_CASE_INSENSITIVE, core::ptr::null_mut(), core::ptr::null_mut());
     Status = ZwCreateKey(&mut hEnum, KEY_CREATE_SUB_KEY, &mut ObjectAttributes, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, core::ptr::null_mut());
     if Status < 0 {
+        DPRINT1!("ZwCreateKey() failed with status 0x%08lx\n", Status);
         return Status;
     }
 
@@ -837,6 +851,7 @@ pub unsafe extern "system" fn IopUpdateRootKey() -> NTSTATUS {
     Status = ZwCreateKey(&mut hRoot, KEY_CREATE_SUB_KEY, &mut ObjectAttributes, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, core::ptr::null_mut());
     ZwClose(hEnum);
     if Status < 0 {
+        DPRINT1!("ZwOpenKey() failed with status 0x%08lx\n", Status);
         return Status;
     }
 

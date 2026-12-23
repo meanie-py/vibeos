@@ -687,6 +687,7 @@ unsafe fn PiControlInitializeDevice(
 
     DeviceObject = IopGetDeviceObjectFromDeviceInstance(&mut DeviceInstance);
     if !DeviceObject.is_null() {
+        DPRINT1!("Device %wZ already exists!\n", core::ptr::addr_of!(DeviceInstance));
         ObDereferenceObject(DeviceObject as PVOID);
         Status = STATUS_SUCCESS;
         if !DeviceInstance.Buffer.is_null() {
@@ -697,6 +698,7 @@ unsafe fn PiControlInitializeDevice(
 
     Status = PnpRootCreateDeviceObject(&mut DeviceObject);
     if Status < 0 {
+        DPRINT1!("IoCreateDevice() failed (Status 0x%08lx)\n", Status);
         if !DeviceInstance.Buffer.is_null() {
             ExFreePool(DeviceInstance.Buffer as PVOID);
         }
@@ -705,6 +707,7 @@ unsafe fn PiControlInitializeDevice(
 
     DeviceNode = PipAllocateDeviceNode(DeviceObject);
     if DeviceNode.is_null() {
+        DPRINT1!("Failed to allocate a device node!\n");
         IoDeleteDevice(DeviceObject);
         Status = STATUS_INSUFFICIENT_RESOURCES;
         if !DeviceInstance.Buffer.is_null() {
@@ -720,6 +723,7 @@ unsafe fn PiControlInitializeDevice(
     );
     
     if Status < 0 {
+        DPRINT1!("RtlDuplicateUnicodeString() failed (Status 0x%08lx)\n", Status);
         IopFreeDeviceNode(DeviceNode);
         IoDeleteDevice(DeviceObject);
         if !DeviceInstance.Buffer.is_null() {
@@ -739,6 +743,7 @@ unsafe fn PiControlInitializeDevice(
     );
     
     if Status < 0 {
+        DPRINT1!("Failed to create the instance key! (Status %lx)\n", Status);
         IopFreeDeviceNode(DeviceNode);
         IoDeleteDevice(DeviceObject);
         if !DeviceInstance.Buffer.is_null() {
@@ -1342,8 +1347,12 @@ unsafe fn IopDeviceStatus(
             DeviceStatus = IopGetDeviceNodeStatus(DeviceNode);
             DeviceProblem = (*DeviceNode).Problem;
         }
-        PNP_SET_DEVICE_STATUS => {}
-        PNP_CLEAR_DEVICE_STATUS => {}
+        PNP_SET_DEVICE_STATUS => {
+            DPRINT1!("Set status data is NOT SUPPORTED\n");
+        }
+        PNP_CLEAR_DEVICE_STATUS => {
+            DPRINT1!("FIXME: Clear status data!\n");
+        }
         _ => {}
     }
 
@@ -1413,11 +1422,13 @@ unsafe fn IopGetDeviceRelations(
         core::ptr::addr_of_mut!((*RelationsData).DeviceInstance) as PUNICODE_STRING,
     );
     if Status < 0 {
+        DPRINT1!("IopCaptureUnicodeString() failed (Status 0x%08lx)\n", Status);
         return Status;
     }
 
     DeviceObject = IopGetDeviceObjectFromDeviceInstance(&mut DeviceInstance);
     if DeviceObject.is_null() {
+        DPRINT1!("IopGetDeviceObjectFromDeviceInstance() returned NULL\n");
         Status = STATUS_NO_SUCH_DEVICE;
         if !DeviceInstance.Buffer.is_null() {
             ExFreePool(DeviceInstance.Buffer as PVOID);
@@ -1453,6 +1464,7 @@ unsafe fn IopGetDeviceRelations(
     );
     
     if Status < 0 {
+        DPRINT1!("IopInitiatePnpIrp() failed (Status 0x%08lx)\n", Status);
         if !DeviceRelations.is_null() {
             ExFreePool(DeviceRelations as PVOID);
         }
@@ -1881,10 +1893,12 @@ pub unsafe extern "system" fn NtGetPlugPlayEvent(
     let mut Status: NTSTATUS;
 
     if KeGetPreviousMode() == 0i8 {
+        DPRINT1!("NtGetPlugPlayEvent cannot be called from kernel mode!\n");
         return STATUS_ACCESS_DENIED;
     }
 
     if SeSinglePrivilegeCheck(SeTcbPrivilege, 1i8) == 0 {
+        DPRINT1!("NtGetPlugPlayEvent: Caller does not hold the SeTcbPrivilege privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 
@@ -1916,6 +1930,7 @@ pub unsafe extern "system" fn NtGetPlugPlayEvent(
     }
 
     if BufferSize < (*Entry).Event.TotalSize {
+        DPRINT1!("Buffer is too small for the pnp-event\n");
         return STATUS_BUFFER_TOO_SMALL;
     }
 
@@ -1940,10 +1955,12 @@ pub unsafe extern "system" fn NtPlugPlayControl(
 ) -> NTSTATUS {
     let Buffer = opaque_ptr(Buffer);
     if KeGetPreviousMode() == 0i8 {
+        DPRINT1!("NtGetPlugPlayEvent cannot be called from kernel mode!\n");
         return STATUS_ACCESS_DENIED;
     }
 
     if SeSinglePrivilegeCheck(SeTcbPrivilege, 1i8) == 0 {
+        DPRINT1!("NtGetPlugPlayEvent: Caller does not hold the SeTcbPrivilege privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 
