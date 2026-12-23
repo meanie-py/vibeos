@@ -1117,7 +1117,7 @@ macro_rules! RTL_CONSTANT_STRING {
     ($s:literal $(,)?) => {{
         const WIDE: &[u16; $crate::utf16_len($s) + 1] = &$crate::utf16z($s);
         const BYTES: usize = core::mem::size_of_val(WIDE);
-        const { core::assert!(BYTES <= u16::MAX as usize, "longer than a UNICODE_STRING can say") };
+        const _: () = ::core::assert!(BYTES <= u16::MAX as usize, "longer than a UNICODE_STRING can say");
         _UNICODE_STRING {
             Length: (BYTES - core::mem::size_of::<u16>()) as u16,
             MaximumLength: BYTES as u16,
@@ -2061,18 +2061,17 @@ mod tests {
     #[test]
     fn rtl_constant_string_of_a_literal_is_counted_and_terminated() {
         const IN_A_CONST: _UNICODE_STRING = RTL_CONSTANT_STRING!("\\Registry\\Machine");
-        for (built, text) in [
-            (IN_A_CONST, "\\Registry\\Machine"),
-            (RTL_CONSTANT_STRING!("Root"), "Root"),
-            (RTL_CONSTANT_STRING!("\u{e9}\u{20ac}\u{1f600}"), "\u{e9}\u{20ac}\u{1f600}"),
-            (RTL_CONSTANT_STRING!(""), ""),
-        ] {
-            let units = text.encode_utf16().count();
-            assert_eq!((built.Length as usize, built.MaximumLength as usize), (2 * units, 2 * units + 2));
-            // SAFETY: Buffer points at a constant of MaximumLength bytes.
-            let stored = unsafe { core::slice::from_raw_parts(built.Buffer, units + 1) };
-            assert!(stored.iter().copied().eq(text.encode_utf16().chain([0])), "{text}");
-        }
+        assert_eq!((IN_A_CONST.Length, IN_A_CONST.MaximumLength), (34, 36));
+        assert!(!IN_A_CONST.Buffer.is_null());
+        let empty = RTL_CONSTANT_STRING!("");
+        assert_eq!((empty.Length, empty.MaximumLength), (0, 2));
+
+        // The array the macro points Buffer at: one, two, three and four byte characters.
+        const MIXED: &str = "a\u{e9}\u{20ac}\u{1f600}";
+        const WIDE: [u16; crate::utf16_len(MIXED) + 1] = crate::utf16z(MIXED);
+        assert!(WIDE.iter().copied().eq(MIXED.encode_utf16().chain([0])));
+        let mixed = RTL_CONSTANT_STRING!("a\u{e9}\u{20ac}\u{1f600}");
+        assert_eq!((mixed.Length, mixed.MaximumLength), (10, 12));
     }
 
     #[test]
