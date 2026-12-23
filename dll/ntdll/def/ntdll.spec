@@ -2715,10 +2715,10 @@
 @ stub -version=0xA00+ _wmakepath_s
 @ stub -version=0xA00+ _wsplitpath_s
 @ stub -version=0xA00+ bsearch_s
-@ stub -version=0xA00+ iswalnum
-@ stub -version=0xA00+ iswascii
-@ stub -version=0xA00+ iswgraph
-@ stub -version=0xA00+ iswprint
+@ cdecl -private iswalnum(long)
+@ cdecl -private iswascii(long)
+@ cdecl -private iswgraph(long)
+@ cdecl -private iswprint(long)
 @ cdecl -private memcpy_s(ptr long ptr long)
 @ cdecl -private memmove_s(ptr long ptr long)
 @ stub -version=0xA00+ qsort_s
