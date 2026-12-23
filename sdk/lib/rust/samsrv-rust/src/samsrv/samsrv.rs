@@ -173,7 +173,10 @@ pub unsafe extern "system" fn SamIInitialize() -> NTSTATUS {
 
 #[no_mangle]
 pub unsafe extern "system" fn SampInitializeRegistry() -> NTSTATUS {
-    SampInitializeSAM();
+    /* The C ignored a failure here and went on with half a SAM. */
+    if SampInitializeSAM() == 0 {
+        return STATUS_UNSUCCESSFUL;
+    }
 
     STATUS_SUCCESS
 }

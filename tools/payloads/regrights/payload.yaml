@@ -1,0 +1,21 @@
+# regrights — who may read and write the registry's sensitive keys, and what a new key inherits.
+# Runs in the live CD's SYSTEM shell and tries the keys with an ordinary user's token. The same
+# program passes on Windows 11 (`vibeos-cli winref run`), which is where its expectations come from.
+#   tools/payloads/regrights/build.sh
+#   VIBEOS_PAYLOAD=regrights ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload regrights
+name: regrights
+description: Registry keys inherit their parent's rights, and SAM, SECURITY and HKLM stay closed to ordinary users
+arches: [amd64]
+
+build_hint: "tools/payloads/regrights/build.sh"
+
+binaries:
+  - src: tools/payloads/regrights/regrights-amd64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/regrights.exe
+
+test:
+  launch_marker: "[REGRIGHTS] done"
+  pass_marker: "[REGRIGHTS] done VERDICT=PASS"
+  launch_drain_secs: 600

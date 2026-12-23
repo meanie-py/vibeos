@@ -1275,6 +1275,7 @@ pub unsafe extern "system" fn CreateUserProfileExW(
 
                 if CreateUserHive(SidString, szUserProfilePath.as_mut_ptr()) == 0 {
                     Error = GetLastError() as i32;
+                    DPRINT1!("CreateUserHive failed (Error %lu)\n", Error);
                     bRet = 0;
                 }
 

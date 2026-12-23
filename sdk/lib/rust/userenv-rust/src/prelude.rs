@@ -101,12 +101,17 @@ pub unsafe fn ZeroMemory(dst: PVOID, len: usize) {
 // Win32 = stdcall (extern "system"), CRT + strsafe (as the translation calls them) and
 // the #[no_mangle] extern "C" userenv-internal helpers = cdecl. ----
 extern "system" {
+    pub fn GetLastError() -> DWORD;
     pub fn SetLastError(dwErrCode: DWORD);
     pub fn RegOpenKeyExW(hKey: HKEY, lpSubKey: LPCWSTR, ulOptions: DWORD, samDesired: DWORD, phkResult: *mut HKEY) -> LONG;
     pub fn RegCloseKey(hKey: HKEY) -> LONG;
     pub fn RegQueryValueExW(hKey: HKEY, lpValueName: LPCWSTR, lpReserved: *mut DWORD, lpType: *mut DWORD, lpData: LPBYTE, lpcbData: *mut DWORD) -> LONG;
     pub fn RegFlushKey(hKey: HKEY) -> LONG;
     pub fn RegDeleteKeyW(hKey: HKEY, lpSubKey: LPCWSTR) -> LONG;
+    pub fn RegCreateKeyExW(hKey: HKEY, lpSubKey: LPCWSTR, Reserved: DWORD, lpClass: LPWSTR, dwOptions: DWORD, samDesired: DWORD, lpSecurityAttributes: *mut SECURITY_ATTRIBUTES, phkResult: *mut HKEY, lpdwDisposition: *mut DWORD) -> LONG;
+    pub fn RegEnumKeyExW(hKey: HKEY, dwIndex: DWORD, lpName: LPWSTR, lpcchName: *mut DWORD, lpReserved: *mut DWORD, lpClass: LPWSTR, lpcchClass: *mut DWORD, lpftLastWriteTime: *mut c_void) -> LONG;
+    pub fn RegSetKeySecurity(hKey: HKEY, SecurityInformation: DWORD, pSecurityDescriptor: PSECURITY_DESCRIPTOR) -> LONG;
+    pub fn ConvertStringSecurityDescriptorToSecurityDescriptorW(StringSecurityDescriptor: LPCWSTR, StringSDRevision: DWORD, SecurityDescriptor: *mut PSECURITY_DESCRIPTOR, SecurityDescriptorSize: *mut DWORD) -> BOOL;
     pub fn RegCopyTreeW(hKeySrc: HKEY, lpSubKey: LPCWSTR, hKeyDest: HKEY) -> LONG;
     pub fn FreeSid(pSid: PSID) -> PVOID;
     pub fn GetLengthSid(pSid: PSID) -> DWORD;
