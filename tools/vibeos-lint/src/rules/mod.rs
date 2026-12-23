@@ -100,6 +100,7 @@ pub mod call_arg_swap;
 pub mod comment_swallowed_code;
 pub mod guard_drop_late;
 pub mod rpc_unguarded_lock;
+pub mod wide_enum;
 pub mod extern_arity;
 pub mod formatless_printf;
 pub mod ptr_typedef_cast_read;
@@ -964,6 +965,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
         // __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
         Box::new(hresult_multi_eval::HresultMultiEval),
+        // An enum with a negative value and one above INT_MAX, which clang makes 64 bits wide
+        // (native Rust rule, tools/vibeos-lint/src/rules/wide_enum.rs): wingdi.h's grew
+        // DISPLAYCONFIG_PATH_INFO to 88 bytes, and user32 refused its own adapter ids.
+        Box::new(wide_enum::WideEnum),
         // A `while` comparison over locals the body never changes (native Rust rule,
         // tools/vibeos-lint/src/rules/loop_invariant_cond.rs): strmbase's
         // enum_media_types_Next lost C's `++i` and hung the quartz winetests.

@@ -4435,6 +4435,13 @@ UNCOVERED: dict[str, str] = {
         "must be flagged; a step, a &mut / &raw mut borrow, a macro naming the counter, the "
         "other operand moving, and conditions over derefs, fields, calls or statics must not."
     ),
+    "scan_wide_enum": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/wide_enum.rs: an enum with -1 beside 0x80000000 or "
+        "0xFFFFFFFF must be flagged, also across #if lines; an all-unsigned enum, an (int) "
+        "cast, a commented-out value and a `wide-enum:` reason must not."
+    ),
     "scan_hresult_multi_eval": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "
