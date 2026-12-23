@@ -349,6 +349,13 @@ pub static mut gpaLookasideList: PPAGED_LOOKASIDE_LIST = core::ptr::null_mut();
 #[no_mangle]
 pub static mut GdiHandleTable: PGDI_HANDLE_TABLE = core::ptr::null_mut();
 
+/// Do two GDI handles name the same object? Only their low 32 bits count. win32k builds a handle
+/// zero-extended, but a WoW64 thunk passes a 32-bit program's sign-extended, as Windows does, and
+/// from a slot's 128th reuse on the top bit is set. `==` then misses the handle it was given out as.
+pub fn same_gdi_handle<A, B>(a: *mut A, b: *mut B) -> bool {
+    a as usize as u32 == b as usize as u32
+}
+
 pub const REF_MASK_REUSE: u32 = 0xff000000;
 pub const REF_INC_REUSE: u32 = 0x01000000;
 pub const REF_MASK_VALID: u32 = 0x00800000;
