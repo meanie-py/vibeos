@@ -138,8 +138,12 @@ int main(int argc, char **argv)
     GetWindowsDirectoryA(dir, sizeof dir); strcpy(dir + 3, "inherit");
     if (GetFileAttributesA(dir) == INVALID_FILE_ATTRIBUTES) { GetModuleFileNameA(NULL, dir, sizeof dir); *strrchr(dir, '\\') = 0; }
     for (i = 0; i < 2; i++) sprintf(exe[i], "%s\\inherit%s.exe", dir, i ? "32" : "64");
-    GetTempPathA(sizeof dir, dir); SetCurrentDirectoryA(dir);
+    /* The live CD's own TEMP is on a read-only image; C:\TEMP is a disk. */
+    if (!SetCurrentDirectoryA("C:\\TEMP")) { GetTempPathA(sizeof dir, dir); SetCurrentDirectoryA(dir); }
     if (BITS == 64) DeleteFileA("inherit.log");
+    i = _open("bin.tmp", _O_CREAT | _O_TRUNC | _O_RDWR, _S_IREAD | _S_IWRITE);
+    if (i == -1) { GetCurrentDirectoryA(sizeof dir, dir); say("[INHERIT] cannot write in %s\n[INHERIT] done FAIL\n", dir); return 1; }
+    _close(i);
     for (i = 0; i < 2; i++) {
         sprintf(who, "%d-to-%s", BITS, i ? "32" : "64");
         say("[INHERIT] %s\n", who);
