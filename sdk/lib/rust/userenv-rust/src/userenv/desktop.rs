@@ -534,6 +534,12 @@ pub unsafe extern "system" fn CreateGroupW(lpGroupName: LPCWSTR, bCommonGroup: B
 
     DPRINT1!("Programs path: '%S'\n", szGroupPath.as_ptr());
 
+    // The C appends without looking at the length.
+    if wcslen(szGroupPath.as_ptr()) + 1 + wcslen(lpGroupName) >= szGroupPath.len() {
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
+        return 0;
+    }
+
     wcscat(szGroupPath.as_mut_ptr(), win32macros_rust::wide_bytes!(b"\\\0\0\0") as *const u16);
     wcscat(szGroupPath.as_mut_ptr(), lpGroupName);
     DPRINT1!("Group path: '%S'\n", szGroupPath.as_ptr());
