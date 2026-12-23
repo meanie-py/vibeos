@@ -214,16 +214,8 @@ pub unsafe extern "system" fn FindBitmapResource(
     ResourceId: ULONG,
 ) -> PVOID {
     let LoaderBlock = opaque_ptr(LoaderBlock);
-    let mut UpString = _UNICODE_STRING {
-        Length: 24,
-        MaximumLength: 26,
-        Buffer: w!("ntoskrnl.exe").as_ptr() as *mut u16,
-    };
-    let mut MpString = _UNICODE_STRING {
-        Length: 26,
-        MaximumLength: 28,
-        Buffer: w!("ntkrnlmp.exe").as_ptr() as *mut u16,
-    };
+    let mut UpString = win32macros_rust::RTL_CONSTANT_STRING!("ntoskrnl.exe");
+    let mut MpString = win32macros_rust::RTL_CONSTANT_STRING!("ntkrnlmp.exe");
     let mut NextEntry: PLIST_ENTRY;
     let ListHead: PLIST_ENTRY;
     let mut LdrEntry: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();

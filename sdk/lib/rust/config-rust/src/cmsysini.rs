@@ -522,12 +522,6 @@ unsafe fn KeBugCheck(code: u32) -> ! {
 }
 
 
-// RTL_CONSTANT_STRING: const-eval a UNICODE_STRING from a literal.
-#[inline(always)]
-unsafe fn RTL_CONSTANT_STRING(_s: *const u16) -> _UNICODE_STRING {
-    core::mem::zeroed()
-}
-
 // CmpAcquireKcbLockShared shim: in upstream this is a macro that ultimately
 // calls CmpAcquireKcbLockSharedByIndex.
 extern "C" {
@@ -1438,11 +1432,7 @@ pub unsafe extern "system" fn CmpInitializeSystemHive(
     LoaderBlock: PLOADER_PARAMETER_BLOCK,
 ) -> BOOLEAN {
     let LoaderBlock = opaque_ptr(LoaderBlock);
-    static mut HIVE_NAME: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 14,
-        MaximumLength: 16,
-        Buffer: w!("SYSTEM").as_ptr() as *mut u16,
-    };
+    static mut HIVE_NAME: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("SYSTEM");
 
     let mut HiveBase: PVOID;
     let mut LoadString: ANSI_STRING = core::mem::zeroed();
