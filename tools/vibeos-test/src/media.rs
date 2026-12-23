@@ -199,7 +199,13 @@ pub fn smp_selected_iso(iso: &Path, work: &Path) -> Result<PathBuf> {
     sparse_image(&out, &data)?;
     Ok(out)
 }
-pub fn stortest_selected_iso(iso: &Path, work: &Path) -> Result<PathBuf> {
+/// A copy of the media with boot option `name` on every loader entry, in place of the 16 bytes of
+/// `/BAUDRATE=115200` (the default rate). Holds one option: a second finds no room, and fails.
+pub fn boot_option_iso(iso: &Path, work: &Path, name: &str) -> Result<PathBuf> {
+    let option = format!("/{name}").into_bytes();
+    if option.len() > 16 {
+        return Err(Error::new(format!("boot option {name} is longer than 15 characters")));
+    }
     let mut data = fs::read(iso)?;
     let mut patched = 0;
     for at in find_all(&data, b"Options=") {
@@ -208,10 +214,10 @@ pub fn stortest_selected_iso(iso: &Path, work: &Path) -> Result<PathBuf> {
         }
         let end = line_end(&data, at);
         let line = &data[at..end];
-        if find_all(line, b"/STORTEST").len() > 0 {
+        if find_all(line, &option).len() > 0 {
             patched += 1;
         } else if let Some(offset) = find_all(line, b"/BAUDRATE=115200").first() {
-            let mut replacement = b"/STORTEST".to_vec();
+            let mut replacement = option.clone();
             replacement.resize(16, b' ');
             let pos = at + offset;
             data[pos..pos + 16].copy_from_slice(&replacement);
@@ -219,10 +225,11 @@ pub fn stortest_selected_iso(iso: &Path, work: &Path) -> Result<PathBuf> {
         }
     }
     if patched == 0 {
-        return Err(Error::new(format!("{}: no line-initial Options= line holds /BAUDRATE=115200, so STORTEST cannot be added in place",iso.display())));
+        return Err(Error::new(format!("{}: no line-initial Options= line holds /BAUDRATE=115200, so {name} cannot be added in place",iso.display())));
     }
     let out = work.join(format!(
-        "stortest-{}",
+        "{}-{}",
+        name.to_ascii_lowercase(),
         iso.file_name()
             .ok_or("boot media has no basename")?
             .to_string_lossy()

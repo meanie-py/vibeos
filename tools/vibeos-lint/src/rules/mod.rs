@@ -101,6 +101,7 @@ pub mod call_arg_swap;
 pub mod comment_swallowed_code;
 pub mod guard_drop_late;
 pub mod rpc_unguarded_lock;
+pub mod wide_enum;
 pub mod extern_arity;
 pub mod formatless_printf;
 pub mod ptr_typedef_cast_read;
@@ -205,6 +206,7 @@ pub mod cohab_census;
 pub mod lint_kernel;
 pub mod null_offset_to_offset_of;
 pub mod scan_boot_media_drift;
+pub mod scan_inf_reg_names;
 pub mod scan_inf_unbuilt_dlls;
 pub mod verify_ffi;
 pub mod verify_lost_exports;
@@ -969,6 +971,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tools/vibeos-lint/src/rules/hresult_multi_eval.rs): a call through the constant-context
         // __HRESULT_FROM_WIN32 macro, or a per-crate Rust lowering that repeats its argument.
         Box::new(hresult_multi_eval::HresultMultiEval),
+        // An enum with a negative value and one above INT_MAX, which clang makes 64 bits wide
+        // (native Rust rule, tools/vibeos-lint/src/rules/wide_enum.rs): wingdi.h's grew
+        // DISPLAYCONFIG_PATH_INFO to 88 bytes, and user32 refused its own adapter ids.
+        Box::new(wide_enum::WideEnum),
         // A `while` comparison over locals the body never changes (native Rust rule,
         // tools/vibeos-lint/src/rules/loop_invariant_cond.rs): strmbase's
         // enum_media_types_Next lost C's `++i` and hung the quartz winetests.
@@ -1002,6 +1008,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // puts up a modal box and an unattended install hangs: syssetup.inf's uiautomationcore.dll
         // after the 2026-10 upstream merge hung every install-smoke on the Finishing page.
         Box::new(scan_inf_unbuilt_dlls::ScanInfUnbuiltDlls),
+        // A registry key with a non-ASCII name in an INF: mkhive and the kernel sort it differently.
+        Box::new(scan_inf_reg_names::ScanInfRegNames),
         // A named constant cast to a type too narrow for it: rustc's overflow lint covers
         // literals only. disk.sys set SRB_CLASS_FLAGS_PERSISTANT `as USHORT` (= 0), classpnp freed
         // an SRB inside the device extension, 0xC2 on the first flush. Gated at zero.

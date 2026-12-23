@@ -23,6 +23,7 @@ list(APPEND SOURCE
     GetFinalPathNameByHandle.c
     GetLocaleInfo.c
     GetModuleFileName.c
+    GetStringTypeW.c
     GetVolumeInformation.c
     InitOnce.c
     IoCancelEx.c

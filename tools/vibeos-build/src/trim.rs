@@ -615,6 +615,35 @@ pub fn default_idle_hours(free: u64) -> f64 {
     }
 }
 
+/// Hours between a build's own trims of one tree. Planning reads every unit's fingerprint
+/// (117 s at worst on a busy disk) for units idle a day, and 962 of 1,137 builds that did it
+/// freed under 0.1 G (21-23 Dec 2026). `prune --trim` plans on its own and always runs.
+pub const EVERY_HOURS: f64 = 6.0;
+/// Free space below which every build trims: above the 150 G at which the integrator trims
+/// the fleet by hand, so the builds start first.
+pub const EVERY_BUILD_FREE: u64 = 200 << 30;
+
+fn finished_path(worktree: &Path) -> PathBuf {
+    worktree.join(".cache/vibeos-build/trim-finished")
+}
+
+/// When this tree's last build trim finished, if that was recent enough to skip one now.
+/// A missing or unreadable stamp, or one from the future, means trim.
+pub fn finished_lately(worktree: &Path, now: f64, free: u64) -> Option<f64> {
+    if free < EVERY_BUILD_FREE {
+        return None;
+    }
+    let last: f64 = fs::read_to_string(finished_path(worktree)).ok()?.trim().parse().ok()?;
+    (0.0..EVERY_HOURS * 3600.0).contains(&(now - last)).then_some(last)
+}
+
+/// Record a trim that finished. Failing to costs one more trim, so it is not an error.
+pub fn record_finished(worktree: &Path, now: f64) {
+    let path = finished_path(worktree);
+    let _ = path.parent().map(fs::create_dir_all);
+    let _ = fs::write(path, format!("{now}\n"));
+}
+
 /// The native tools' cargo trees in a worktree: `.cache/<tool>/{target,test-target}`.
 pub fn tool_target_roots(worktree: &Path) -> Result<Vec<PathBuf>> {
     let cache = worktree.join(".cache");
@@ -1501,6 +1530,24 @@ mod tests {
     fn a_short_disk_shortens_the_idle_window() {
         assert_eq!(default_idle_hours(PRESSURE_FREE), 24.0);
         assert_eq!(default_idle_hours(PRESSURE_FREE - 1), 3.0);
+    }
+
+    #[test]
+    fn a_finished_trim_spares_the_tree_six_hours_unless_the_disk_is_short() {
+        let t = tempfile::tempdir().unwrap();
+        let (wt, h) = (t.path(), 3600.0);
+        let at = |now: f64, free| finished_lately(wt, now, free);
+        assert_eq!(at(9.0 * h, u64::MAX), None, "never trimmed");
+        record_finished(wt, 9.0 * h);
+        assert_eq!(at(9.0 * h, EVERY_BUILD_FREE), Some(9.0 * h));
+        assert_eq!(at(14.9 * h, EVERY_BUILD_FREE), Some(9.0 * h));
+        assert_eq!(at(15.0 * h, u64::MAX), None, "six hours on");
+        assert_eq!(at(9.1 * h, EVERY_BUILD_FREE - 1), None, "short disk");
+        assert_eq!(at(8.0 * h, u64::MAX), None, "a stamp from the future");
+        for bad in ["", "yesterday", "NaN"] {
+            fs::write(finished_path(wt), bad).unwrap();
+            assert_eq!(at(9.1 * h, u64::MAX), None, "unreadable: {bad:?}");
+        }
     }
 
     #[test]

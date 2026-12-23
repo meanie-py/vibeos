@@ -30,11 +30,18 @@
 use core::ffi::c_void;
 use core::ptr;
 
+use crate::core_rs::utf8;
+
 
 const STATUS_SUCCESS: i32 = 0x0000_0000;
 const STATUS_BUFFER_OVERFLOW: i32 = 0x8000_0005u32 as i32;
 
 const MAXIMUM_LEADBYTES: usize = 12;
+
+/// The table RtlInitCodePageTable fills in for this code page has null pointers, so the
+/// RtlCustomCP functions convert it by rule, as the ANSI and OEM ones do in Wine. Wine's
+/// RtlCustomCP functions index the null tables; what Windows does is not known.
+const CP_UTF8: u16 = 65001;
 
 /// `CPTABLEINFO` (ddk/ntnls.h == wine/winternl.h — identical layout).
 #[repr(C)]
@@ -186,9 +193,9 @@ pub unsafe extern "system" fn RtlInitCodePageTable(
     let cpt = &mut *code_page_table;
 
     // UTF-8 has no tables, only a two-word stub that names it; Windows and Wine fill in this.
-    if (*hdr).CodePage == 65001 {
+    if (*hdr).CodePage == CP_UTF8 {
         *cpt = core::mem::zeroed();
-        cpt.CodePage = 65001;
+        cpt.CodePage = CP_UTF8;
         cpt.MaximumCharacterSize = 4;
         cpt.DefaultChar = b'?' as u16;
         cpt.UniDefaultChar = 0xFFFD;
@@ -308,7 +315,18 @@ pub unsafe extern "system" fn RtlCustomCPToUnicodeN(
 ) -> i32 {
     let cp = &*custom_cp;
 
-    if cp.DBCSCodePage == 0 {
+    if cp.CodePage == CP_UTF8 {
+        let units = if custom_size == 0 || unicode_size < 2 {
+            0
+        } else {
+            let src = core::slice::from_raw_parts(custom_string as *const u8, custom_size as usize);
+            let dst = core::slice::from_raw_parts_mut(unicode_string, (unicode_size / 2) as usize);
+            utf8::utf8_to_unicode(src, Some(dst), unicode_size).0
+        };
+        if !result_size.is_null() {
+            *result_size = units * 2;
+        }
+    } else if cp.DBCSCodePage == 0 {
         let size = if custom_size > unicode_size / 2 {
             unicode_size / 2
         } else {
@@ -392,7 +410,18 @@ pub unsafe extern "system" fn RtlUnicodeToCustomCPN(
 ) -> i32 {
     let cp = &*custom_cp;
 
-    if cp.DBCSCodePage == 0 {
+    if cp.CodePage == CP_UTF8 {
+        let len = if custom_size == 0 || unicode_size < 2 {
+            0
+        } else {
+            let src = core::slice::from_raw_parts(unicode_string, (unicode_size / 2) as usize);
+            let dst = core::slice::from_raw_parts_mut(custom_string as *mut u8, custom_size as usize);
+            utf8::mapped_to_utf8(src, Some(dst), custom_size, |c| c).0
+        };
+        if !result_size.is_null() {
+            *result_size = len;
+        }
+    } else if cp.DBCSCodePage == 0 {
         let size = if unicode_size > custom_size * 2 {
             custom_size
         } else {
@@ -432,7 +461,18 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeToCustomCPN(
 ) -> i32 {
     let cp = &*custom_cp;
 
-    if cp.DBCSCodePage == 0 {
+    if cp.CodePage == CP_UTF8 {
+        let len = if custom_size == 0 || unicode_size < 2 {
+            0
+        } else {
+            let src = core::slice::from_raw_parts(unicode_string, (unicode_size / 2) as usize);
+            let dst = core::slice::from_raw_parts_mut(custom_string as *mut u8, custom_size as usize);
+            utf8::mapped_to_utf8(src, Some(dst), custom_size, |c| unsafe { RtlpUpcaseUnicodeChar(c) }).0
+        };
+        if !result_size.is_null() {
+            *result_size = len;
+        }
+    } else if cp.DBCSCodePage == 0 {
         let size = if unicode_size > custom_size * 2 {
             custom_size
         } else {
