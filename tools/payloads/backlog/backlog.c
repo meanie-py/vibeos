@@ -41,6 +41,52 @@ static void memory(const char *when)
     say("memory %s: available=%lu nonpaged=%lu pages (status %lx)\n", when, info[11], info[29], st);
 }
 
+/* SystemPoolTagInformation. The rest of the boot allocates too, so the total alone can't
+ * say whether the sockets are what grew. */
+typedef struct
+{
+    ULONG Tag, PagedAllocs, PagedFrees;
+    SIZE_T PagedUsed;
+    ULONG NonPagedAllocs, NonPagedFrees;
+    SIZE_T NonPagedUsed;
+} POOLTAG;
+typedef struct
+{
+    ULONG Count;
+    POOLTAG TagInfo[4000];
+} POOLTAGS;
+
+static POOLTAGS before, now;
+
+static void tags(POOLTAGS *t)
+{
+    ULONG got = 0;
+    LONG st = NtQuerySystemInformation(22, t, sizeof(*t), &got);
+    if (st)
+    {
+        t->Count = 0;
+        say("pool tags: status %lx, %lu bytes\n", st, got);
+    }
+}
+
+/* Tags whose nonpaged use grew by 8 KB or more since `before`. */
+static void grown(void)
+{
+    ULONG i, j;
+    tags(&now);
+    for (i = 0; i < now.Count; i++)
+    {
+        POOLTAG *n = &now.TagInfo[i], none = {0}, *b = &none;
+        for (j = 0; j < before.Count; j++)
+            if (before.TagInfo[j].Tag == n->Tag)
+                b = &before.TagInfo[j];
+        if (n->NonPagedUsed >= b->NonPagedUsed + 8192)
+            say("tag %.4s: nonpaged %lu -> %lu bytes, %ld -> %ld blocks\n", (char *)&n->Tag,
+                (ULONG)b->NonPagedUsed, (ULONG)n->NonPagedUsed,
+                (long)(b->NonPagedAllocs - b->NonPagedFrees), (long)(n->NonPagedAllocs - n->NonPagedFrees));
+    }
+}
+
 /* expect: how many of the clients Windows 11 lets wait. */
 static int run(int backlog, const char *name, int expect)
 {
@@ -146,6 +192,7 @@ int main(void)
     run(SOMAXCONN, "SOMAXCONN", CLIENTS);
     run(SOMAXCONN_HINT(20), "SOMAXCONN_HINT(20)", CLIENTS);
     memory("after");
+    tags(&before);
     /* A leak grows by the same amount each round; pool kept for reuse levels off. */
     for (i = 0; i < 6; i++)
     {
@@ -153,6 +200,7 @@ int main(void)
         Sleep(5000);
         memory("5 s after another 40");
     }
+    grown();
     say("done VERDICT=%s (%d of 13 differ from Windows 11)\n", failures ? "FAIL" : "PASS", failures);
     return 0;
 }
