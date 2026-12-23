@@ -454,25 +454,7 @@ unsafe fn IntScreenToClientImpl(Wnd: PWND, lpPoint: LPPOINT) -> u8 {
     1u8
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IsChildVisible(mut pWnd: PWND) -> BOOL {
-    loop {
-        if ((*pWnd).style & (WS_POPUP | WS_CHILD)) != WS_CHILD {
-            return TRUE as BOOL;
-        }
-        pWnd = (*pWnd).spwndParent;
-        if pWnd.is_null() {
-            return FALSE as BOOL;
-        }
-        if (*pWnd).style & WS_VISIBLE == 0 {
-            break;
-        }
-    }
-    FALSE as BOOL
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IsChildVisible(mut pWnd: PWND) -> BOOL {
+unsafe fn IsChildVisible(mut pWnd: PWND) -> BOOL {
     loop {
         if ((*pWnd).style & (WS_POPUP | WS_CHILD)) != WS_CHILD {
             return TRUE as BOOL;
@@ -1917,6 +1899,13 @@ unsafe fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
     }
 }
 
+/// Whether HWND_TOP would leave this window where it is, below the topmost ones. Not if its owner
+/// is topmost: IntLinkHwnd then makes the window topmost too.
+unsafe fn IsRightBelowTopmost(Wnd: PWND) -> bool {
+    let topmost = |w: PWND| !w.is_null() && (*w).ExStyle & (WS_EX_TOPMOST as u32) != 0;
+    !topmost(Wnd) && topmost((*Wnd).spwndPrev) && !topmost((*Wnd).spwndOwner)
+}
+
 fastcall_fn! {
 unsafe fn WinPosFixupFlags(WinPos: *mut WINDOWPOS, Wnd: PWND) -> u8 {
     let Parent: PWND;
@@ -1988,7 +1977,13 @@ unsafe fn WinPosFixupFlags(WinPos: *mut WINDOWPOS, Wnd: PWND) -> u8 {
                 (*WinPos).hwndInsertAfter = HWND_TOPMOST;
             }
 
-            if IntGetWindow((*WinPos).hwnd, GW_HWNDFIRST as u32) == (*WinPos).hwnd {
+            // DIVERGES from the C, which only looks for the very first window. With the taskbar or
+            // another topmost window above, raising a window that is already on top then counted
+            // as a move: it was repainted and got WM_WINDOWPOSCHANGED in the middle of its
+            // activation, before WM_ACTIVATEAPP (user32:msg).
+            if IntGetWindow((*WinPos).hwnd, GW_HWNDFIRST as u32) == (*WinPos).hwnd
+                || IsRightBelowTopmost(Wnd)
+            {
                 (*WinPos).flags |= SWP_NOZORDER as u32;
             }
         } else if (*WinPos).hwndInsertAfter == HWND_BOTTOM {
@@ -2631,7 +2626,11 @@ unsafe fn co_WinPosSetWindowPos(
 
     if (flags & SWP_DEFERERASE) == 0 {
         if (flags & SWP_HIDEWINDOW) != 0
+            // DIVERGES from the C, which also erased when nothing had changed at all. Activating a
+            // window that is just being shown raises it once more; that painted it before
+            // WM_ACTIVATEAPP instead of after WM_SETFOCUS (user32:msg).
             || ((flags & SWP_SHOWWINDOW) == 0
+                && (WinPos.flags & SWP_AGG_STATUSFLAGS) != SWP_AGG_NOPOSCHANGE
                 && (WinPos.flags & SWP_AGG_STATUSFLAGS) != SWP_AGG_NOGEOMETRYCHANGE)
         {
             let mut Parent: PWND = (*Window).spwndParent;

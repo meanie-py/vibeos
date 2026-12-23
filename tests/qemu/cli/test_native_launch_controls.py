@@ -31,9 +31,9 @@ def test_native_gdb_is_loopback_and_wait_is_explicit(fake_config, gdb, wait):
 
 def test_native_early_exit_reports_real_stderr_without_full_accept_wait(fake_config, tmp_path):
     fake_config["env"].update(
-        FAKE_QEMU_ATTEMPTS=str(tmp_path / "attempts"),
-        FAKE_QEMU_FAILURES="1",
-        FAKE_QEMU_FAILURE_MESSAGE="bad emulator configuration",
+        VIBEOS_FAKE_QEMU_ATTEMPTS=str(tmp_path / "attempts"),
+        VIBEOS_FAKE_QEMU_FAILURES="1",
+        VIBEOS_FAKE_QEMU_FAILURE_MESSAGE="bad emulator configuration",
     )
     with DedicatedSession() as session:
         vm = create(session, fake_config)
@@ -47,7 +47,8 @@ def test_native_retry_controller_uses_fresh_owned_sessions(
     fake_config, tmp_path, monkeypatch, failures, expected
 ):
     fake_config["env"].update(
-        FAKE_QEMU_ATTEMPTS=str(tmp_path / "attempts"), FAKE_QEMU_FAILURES=str(failures)
+        VIBEOS_FAKE_QEMU_ATTEMPTS=str(tmp_path / "attempts"),
+        VIBEOS_FAKE_QEMU_FAILURES=str(failures),
     )
     monkeypatch.setattr(vm_module, "LAUNCH_RETRY_SECONDS", 0.0)
     instances = []

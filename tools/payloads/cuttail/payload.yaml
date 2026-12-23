@@ -1,0 +1,18 @@
+# cuttail — does a file keep its last bytes when it is closed after growing?
+#   tools/payloads/cuttail/build.sh <arch>
+#   VIBEOS_PAYLOAD=cuttail ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload cuttail
+name: cuttail
+description: a grown file's last page, written through a view, survives the close
+
+build_hint: "tools/payloads/cuttail/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/cuttail/cuttail-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/cuttail.exe
+
+test:
+  launch_marker: "[CUTTAIL] done"
+  pass_marker: "[CUTTAIL] done VERDICT=PASS"
+  launch_drain_secs: 120
