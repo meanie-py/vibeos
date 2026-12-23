@@ -662,7 +662,7 @@ unsafe fn CopyAsciizToUnicodeString(
     1u8
 }
 
-unsafe fn IsNeutralLocale(Lcid: LCID) -> u8 {
+fn IsNeutralLocale(Lcid: LCID) -> u8 {
     if ((Lcid <= MAX_PRIMARY_LANGUAGE) && (Lcid != 0x007F)) ||
         (Lcid == 0x0460) ||
         ((Lcid & 0xFFFF) > MAX_BASIC_LCID)

@@ -26179,7 +26179,7 @@ unsafe fn get_lcid_codepage(mut lcid: LCID) -> UINT {
     ret
 }
 
-unsafe fn get_default_sublang(mut lang: LANGID) -> LANGID {
+fn get_default_sublang(mut lang: LANGID) -> LANGID {
     match lang as i32 {
         10 => {
             return ((SUBLANG_SPANISH_MODERN as u16 as i32) << 10
@@ -26347,7 +26347,7 @@ unsafe fn convert_default_lcid(mut lcid: LCID, lctype: LCTYPE) -> LCID {
     ConvertDefaultLocale(lcid)
 }
 
-unsafe fn is_genitive_name_supported(lctype: LCTYPE) -> BOOL {
+fn is_genitive_name_supported(lctype: LCTYPE) -> BOOL {
     match lctype & 0xffff {
         LOCALE_SMONTHNAME1 |
         LOCALE_SMONTHNAME2 |
@@ -26706,7 +26706,7 @@ pub unsafe extern "system" fn GetLocaleInfoA(
     return ret;
 }
 
-unsafe fn get_value_base_by_lctype(lctype: LCTYPE) -> i32 {
+fn get_value_base_by_lctype(lctype: LCTYPE) -> i32 {
     if lctype == LOCALE_ILANGUAGE || lctype == LOCALE_IDEFAULTLANGUAGE {
         16
     } else {
@@ -28463,7 +28463,7 @@ pub unsafe extern "system" fn CompareStringW(
     compare_string_lcid(lcid, flags, str1, len1, str2, len2)
 }
 #[no_mangle]
-pub unsafe extern "system" fn CompareStringEx(
+pub unsafe extern "system" fn CompareStringEx( // nolint: dropped-print (it said "not supported yet"; it is now)
     locale: PCWSTR,
     flags: DWORD,
     str1: PCWSTR,
@@ -29205,7 +29205,7 @@ pub unsafe extern "system" fn InvalidateNLSCache() -> BOOL {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetUserGeoID(GeoClass: GEOCLASS) -> GEOID {
+pub unsafe extern "system" fn GetUserGeoID(GeoClass: GEOCLASS) -> GEOID { // nolint: dropped-print (it said "not supported yet"; it is now)
     // 39070, the world, when nothing is set (upstream 37986cf6e6a).
     let mut ret: GEOID = 39070;
     static mut geoW: [WCHAR; 4] = [

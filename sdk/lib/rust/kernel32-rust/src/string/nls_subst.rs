@@ -515,7 +515,7 @@ extern "C" {
 /// real macro builds a CFString from a C literal. Returns the raw pointer
 /// unchanged so the (never-executed) call sites type-check.
 #[inline]
-pub unsafe fn CFSTR(s: *const i8) -> CFStringRef {
+pub fn CFSTR(s: *const i8) -> CFStringRef {
     s as CFStringRef
 }
 
@@ -756,7 +756,7 @@ extern "system" {
 // get_char_typeW — Wine `unicode.h` static-inline over wine_wctype_table, which is this
 // crate's own copy (string/wine_wctype_table.rs) rather than libwine's wctype.c.
 #[inline]
-pub unsafe fn get_char_typeW(ch: WCHAR) -> u16 {
+pub fn get_char_typeW(ch: WCHAR) -> u16 {
     use super::wine_wctype_table::WINE_WCTYPE_TABLE as T;
     let t = T[T[(ch >> 8) as usize] as usize + (ch & 0xff) as usize];
     // Windows types these Thai and Mongolian combining marks C1_ALPHA as well, though
@@ -825,18 +825,18 @@ extern "C" {
 // dead under no-logging builds.  debugstr_w (with one arg) is already declared
 // in locale.rs's own extern block, so only wine_dbgstr_w is provided here.
 #[inline]
-pub unsafe fn wine_dbgstr_w(_s: *const WCHAR) -> *const u8 {
+pub fn wine_dbgstr_w(_s: *const WCHAR) -> *const u8 {
     b"\0".as_ptr()
 }
 
 // debugstr_an / debugstr_wn — Wine TRACE() debug helpers (wine/debug.h forwards
 // to wine_dbgstr_an/_wn). Dead under no logging — return an empty string.
 #[inline]
-pub unsafe fn debugstr_an(_s: *const i8, _n: i32) -> *const i8 {
+pub fn debugstr_an(_s: *const i8, _n: i32) -> *const i8 {
     b"\0".as_ptr() as *const i8
 }
 #[inline]
-pub unsafe fn debugstr_wn(_s: *const WCHAR, _n: i32) -> *const u8 {
+pub fn debugstr_wn(_s: *const WCHAR, _n: i32) -> *const u8 {
     b"\0".as_ptr()
 }
 
@@ -1004,7 +1004,7 @@ unsafe fn strcasecmp(s1: *const i8, s2: *const i8) -> i32 {
 
 // get_default_sublang — locale.c (also private in locale.rs; duplicated here
 // for find_locale_id_callback. Pure logic, no exported symbol → no clash).
-unsafe fn get_default_sublang(mut lang: LANGID) -> LANGID {
+fn get_default_sublang(mut lang: LANGID) -> LANGID {
     let span = LANG_SPANISH as WORD;
     let zh = LANG_CHINESE as WORD;
     match PRIMARYLANGID(lang) {

@@ -8930,7 +8930,7 @@ extern "C" fn Wow64pRefuse(Who: *const i8, Why: *const i8) -> NTSTATUS {
     WOW64_STATUS_NOT_IMPLEMENTED
 }
 
-unsafe extern "C" fn Wow64Manual_NtNotifyChangeDirectoryFile(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtNotifyChangeDirectoryFile(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtNotifyChangeDirectoryFile\0" as *const u8 as *const i8,
@@ -8938,7 +8938,7 @@ unsafe extern "C" fn Wow64Manual_NtNotifyChangeDirectoryFile(a: *mut ULONG) -> N
     );
 }
 
-unsafe extern "C" fn Wow64Manual_NtNotifyChangeKey(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtNotifyChangeKey(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtNotifyChangeKey\0" as *const u8 as *const i8,
@@ -8946,7 +8946,7 @@ unsafe extern "C" fn Wow64Manual_NtNotifyChangeKey(a: *mut ULONG) -> NTSTATUS {
     );
 }
 
-unsafe extern "C" fn Wow64Manual_NtNotifyChangeMultipleKeys(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtNotifyChangeMultipleKeys(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtNotifyChangeMultipleKeys\0" as *const u8 as *const i8,
@@ -8954,7 +8954,7 @@ unsafe extern "C" fn Wow64Manual_NtNotifyChangeMultipleKeys(a: *mut ULONG) -> NT
     );
 }
 
-unsafe extern "C" fn Wow64Manual_NtSetSystemInformation(a: *mut ULONG) -> NTSTATUS {
+extern "C" fn Wow64Manual_NtSetSystemInformation(a: *mut ULONG) -> NTSTATUS {
     let _ = a;
     return Wow64pRefuse(
         b"NtSetSystemInformation\0" as *const u8 as *const i8,

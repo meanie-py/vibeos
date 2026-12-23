@@ -1871,7 +1871,7 @@ pub unsafe extern "system" fn MultiByteToWideChar(
         }
     }
 }
-unsafe fn utf7_can_directly_encode(codepoint: WCHAR) -> BOOL {
+fn utf7_can_directly_encode(codepoint: WCHAR) -> BOOL {
     static DIRECTLY_ENCODABLE_TABLE: [BOOL; 123] = [
         1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,

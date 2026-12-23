@@ -75,7 +75,7 @@ pub unsafe fn GetProcessHeap() -> *mut c_void {
 // winnt.h LongToPtr(l) = (PVOID)(LONG_PTR)(LONG)l
 #[inline(always)]
 #[allow(non_snake_case)]
-pub unsafe fn LongToPtr(l: i32) -> *mut c_void {
+pub fn LongToPtr(l: i32) -> *mut c_void {
     l as isize as *mut c_void
 }
 

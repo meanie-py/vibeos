@@ -169,57 +169,6 @@ unsafe fn map_file(mut path: Path) -> Result<(PVOID, SIZE_T), NTSTATUS> {
     Ok((base, size))
 }
 
-/// Check that `ptr` can be written before anything is mapped. No alignment is required.
-unsafe fn preflight<T>(ptr: *mut T, mode: KPROCESSOR_MODE) -> Result<(), NTSTATUS> {
-    probe_user_buffer_write(ptr.cast(), core::mem::size_of::<T>(), 1, mode)
-}
-
-/// Store without an alignment requirement.
-unsafe fn store<const N: usize>(ptr: PVOID, bytes: [u8; N], mode: KPROCESSOR_MODE) -> Result<(), NTSTATUS> {
-    write_user(ptr as *mut [u8; N], bytes, mode)
-}
-
-unsafe fn get_nls_section(
-    section_type: ULONG,
-    id: ULONG,
-    pointer: *mut PVOID,
-    size: *mut SIZE_T,
-    mode: KPROCESSOR_MODE,
-) -> Result<(), NTSTATUS> {
-    let path = nls_file(section_type, id)?;
-    preflight(pointer, mode)?;
-    preflight(size, mode)?;
-    let (base, view_size) = map_file(path)?;
-    let stored = store(pointer.cast(), (base as usize).to_ne_bytes(), mode)
-        .and_then(|()| store(size.cast(), (view_size as usize).to_ne_bytes(), mode));
-    if stored.is_err() {
-        ZwUnmapViewOfSection(NtCurrentProcess(), base);
-    }
-    stored
-}
-
-unsafe fn initialize_nls_files(
-    base_address: *mut PVOID,
-    locale: *mut LCID,
-    casing_table: *mut _LARGE_INTEGER,
-    mode: KPROCESSOR_MODE,
-) -> Result<(), NTSTATUS> {
-    preflight(base_address, mode)?;
-    preflight(locale, mode)?;
-    preflight(casing_table, mode)?;
-    let (base, _) = map_file(Path::new("locale.nls"))?;
-    // The view is in the caller's address space, where another thread can unmap it.
-    let stored = probe_read_user((base as *const ULONG).add(4), mode).and_then(|offset| {
-        store(base_address.cast(), (base as usize).to_ne_bytes(), mode)?;
-        store(locale.cast(), crate::locale::PsDefaultSystemLocaleId.to_ne_bytes(), mode)?;
-        store(casing_table.cast(), i64::from(offset).to_ne_bytes(), mode)
-    });
-    if stored.is_err() {
-        ZwUnmapViewOfSection(NtCurrentProcess(), base);
-    }
-    stored
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn NtGetNlsSectionPtr(
     SectionType: ULONG,
@@ -235,7 +184,24 @@ pub unsafe extern "system" fn NtGetNlsSectionPtr(
     if mode == 0 {
         return STATUS_INVALID_PARAMETER;
     }
-    get_nls_section(SectionType, SectionId, SectionPointer, SectionSize, mode).err().unwrap_or(STATUS_SUCCESS)
+    let mapped = nls_file(SectionType, SectionId).and_then(|path| {
+        // Both outputs must be writable before anything is mapped. No alignment is required,
+        // here or in the byte-array stores below.
+        probe_user_buffer_write(SectionPointer.cast(), core::mem::size_of::<PVOID>(), 1, mode)?;
+        probe_user_buffer_write(SectionSize.cast(), core::mem::size_of::<SIZE_T>(), 1, mode)?;
+        map_file(path)
+    });
+    let (base, size) = match mapped {
+        Ok(view) => view,
+        Err(status) => return status,
+    };
+    let stored = write_user(SectionPointer.cast(), (base as usize).to_ne_bytes(), mode)
+        .and_then(|()| write_user(SectionSize.cast(), (size as usize).to_ne_bytes(), mode));
+    if let Err(status) = stored {
+        ZwUnmapViewOfSection(NtCurrentProcess(), base);
+        return status;
+    }
+    STATUS_SUCCESS
 }
 
 #[no_mangle]
@@ -251,5 +217,25 @@ pub unsafe extern "system" fn NtInitializeNlsFiles(
     if mode == 0 {
         return STATUS_INVALID_PARAMETER;
     }
-    initialize_nls_files(BaseAddress, DefaultLocaleId, DefaultCasingTableSize, mode).err().unwrap_or(STATUS_SUCCESS)
+    let mapped = probe_user_buffer_write(BaseAddress.cast(), core::mem::size_of::<PVOID>(), 1, mode)
+        .and_then(|()| probe_user_buffer_write(DefaultLocaleId.cast(), core::mem::size_of::<LCID>(), 1, mode))
+        .and_then(|()| {
+            probe_user_buffer_write(DefaultCasingTableSize.cast(), core::mem::size_of::<_LARGE_INTEGER>(), 1, mode)
+        })
+        .and_then(|()| map_file(Path::new("locale.nls")));
+    let (base, _) = match mapped {
+        Ok(view) => view,
+        Err(status) => return status,
+    };
+    // The view is in the caller's address space, where another thread can unmap it.
+    let stored = probe_read_user((base as *const ULONG).add(4), mode).and_then(|offset| {
+        write_user(BaseAddress.cast(), (base as usize).to_ne_bytes(), mode)?;
+        write_user(DefaultLocaleId.cast(), crate::locale::PsDefaultSystemLocaleId.to_ne_bytes(), mode)?;
+        write_user(DefaultCasingTableSize.cast(), i64::from(offset).to_ne_bytes(), mode)
+    });
+    if let Err(status) = stored {
+        ZwUnmapViewOfSection(NtCurrentProcess(), base);
+        return status;
+    }
+    STATUS_SUCCESS
 }

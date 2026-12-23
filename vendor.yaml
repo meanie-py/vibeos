@@ -513,6 +513,7 @@ trees:
     translate: keep  # data, not code
     upstream: https://gitlab.winehq.org/wine/wine/-/tree/master/nls
     license: LGPL-2.1-or-later
+    license_file: COPYING.LIB  # the repo's copy of LGPL-2.1, the text Wine ships
     modified: no
     version:
       literal: wine-11.19 (locale.nls is identical through wine-11.21, the norm files through wine-11.23)
