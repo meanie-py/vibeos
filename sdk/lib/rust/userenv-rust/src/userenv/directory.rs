@@ -9,7 +9,6 @@ extern "C" {
     fn wcscmp(s1: *const u16, s2: *const u16) -> i32;
     fn wcscpy(dst: *mut u16, src: *const u16) -> *mut u16;
     fn wcslen(s: *const WCHAR) -> usize;
-    fn _wcsnicmp(s1: *const u16, s2: *const u16, n: usize) -> i32;
 }
 extern "system" {
     fn SetLastError(dwErrCode: DWORD);
@@ -304,45 +303,31 @@ fn IsFullPath(Path: &[u16]) -> bool {
         && Path[2] == b'\\' as u16
 }
 
-/// Is `Path` the folder `Folder`, or somewhere below it? Neither ends in a backslash.
-unsafe fn IsSameOrBelow(Folder: &[u16], Path: &[u16]) -> bool {
+/// Is `Path` the folder `Folder`, or somewhere below it? Neither ends in a backslash. Only
+/// ASCII letters match in either case: a path that differs in others is refused, not deleted.
+fn IsSameOrBelow(Folder: &[u16], Path: &[u16]) -> bool {
+    let Lower = |c: u16| u8::try_from(c).map_or(c, |b| b.to_ascii_lowercase() as u16);
     Path.len() >= Folder.len()
         && (Path.len() == Folder.len() || Path[Folder.len()] == b'\\' as u16)
-        && _wcsnicmp(Folder.as_ptr(), Path.as_ptr(), Folder.len()) == 0
+        && Folder.iter().zip(Path).all(|(a, b)| Lower(*a) == Lower(*b))
 }
 
-/// May `lpPathName` be deleted with everything in it, for a caller whose folders all live
-/// below `lpRootPath`? Only plain names may follow the root: no `.`, `..` or empty name (Win32
-/// drops trailing dots and spaces, so none made only of those), no `/`, stream or wildcard.
-unsafe fn IsRemovablePath(lpRootPath: LPCWSTR, lpPathName: LPCWSTR) -> bool {
-    let mut szWindows: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
-    let mut RootName = core::slice::from_raw_parts(lpRootPath, wcslen(lpRootPath));
-    let PathName = core::slice::from_raw_parts(lpPathName, wcslen(lpPathName));
+/// May `PathName` be deleted with everything in it, for a caller whose folders all live below
+/// `RootName`? Only plain names may follow the root: no `.`, `..` or empty name (Win32 drops
+/// trailing dots and spaces, so none made only of those), no slash, stream or wildcard.
+fn IsRemovablePath(RootName: &[u16], PathName: &[u16], Windows: &[u16]) -> bool {
+    let RootName = RootName.strip_suffix(&[b'\\' as u16]).unwrap_or(RootName);
 
-    if let [Rest @ .., Last] = RootName {
-        if *Last == b'\\' as u16 {
-            RootName = Rest;
-        }
-    }
-
-    if !IsFullPath(RootName)
-        || !IsFullPath(PathName)
-        || PathName.len() < RootName.len() + 2
-        || !IsSameOrBelow(RootName, PathName)
-    {
-        return false;
-    }
-
-    let Plain = PathName[RootName.len() + 1..].split(|c| *c == b'\\' as u16).all(|Name| {
-        Name.iter().any(|c| *c != b'.' as u16 && *c != b' ' as u16)
-            && !Name.iter().any(|c| b"/:*?".iter().any(|Bad| *c == *Bad as u16))
-    });
-    if !Plain {
-        return false;
-    }
-
-    let cchWindows = GetWindowsDirectoryW(szWindows.as_mut_ptr(), MAX_PATH as u32) as usize;
-    cchWindows != 0 && cchWindows < szWindows.len() && !IsSameOrBelow(PathName, &szWindows[..cchWindows])
+    IsFullPath(RootName)
+        && IsFullPath(PathName)
+        && IsFullPath(Windows)
+        && PathName.len() > RootName.len() + 1
+        && IsSameOrBelow(RootName, PathName)
+        && !IsSameOrBelow(PathName, Windows)
+        && PathName[RootName.len() + 1..].split(|c| *c == b'\\' as u16).all(|Name| {
+            Name.iter().any(|c| *c != b'.' as u16 && *c != b' ' as u16)
+                && !Name.iter().any(|c| [b'/', b':', b'*', b'?'].iter().any(|Bad| *c == *Bad as u16))
+        })
 }
 
 /// Deletes `lpPathName`, which has to be a folder strictly below `lpRootPath`. The C takes only
@@ -350,7 +335,15 @@ unsafe fn IsRemovablePath(lpRootPath: LPCWSTR, lpPathName: LPCWSTR) -> bool {
 /// ERROR_BAD_PATHNAME before anything is touched.
 #[no_mangle]
 pub unsafe extern "C" fn RemoveDirectoryPath(lpRootPath: LPCWSTR, lpPathName: LPCWSTR) -> BOOL {
-    if !IsRemovablePath(lpRootPath, lpPathName) {
+    let mut szWindows: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let cchWindows = GetWindowsDirectoryW(szWindows.as_mut_ptr(), MAX_PATH as u32) as usize;
+
+    // A folder that did not fit gives an empty name, which IsRemovablePath refuses.
+    if !IsRemovablePath(
+        core::slice::from_raw_parts(lpRootPath, wcslen(lpRootPath)),
+        core::slice::from_raw_parts(lpPathName, wcslen(lpPathName)),
+        szWindows.get(..cchWindows).unwrap_or(&[]),
+    ) {
         DPRINT1!("Refused to delete '%S'\n", lpPathName);
         SetLastError(ERROR_BAD_PATHNAME);
         return FALSE;
