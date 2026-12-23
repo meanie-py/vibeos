@@ -11243,6 +11243,22 @@ or set the `SuppressNewHWUI` policy. **Lesson.** A process a service starts for 
 the user's desktop. When a wait has no visible owner, take a screenshot first, then ask which window
 station the process is on.
 
+### CreateThread fails now and then with ERROR_INVALID_PARAMETER, and a service never answers
+
+**Symptom.** Setup stops for good at one `Installing:` line, in a rare boot. The serial has
+`[EXIT-THR] image=svchost.exe exit_status=0xc000004b` for a thread that never ran. rundll32 waits
+for an RPC answer from umpnpmgr, whose pipe exists but whose listener thread does not.
+**Cause.** PspCreateThread puts a thread on the process's list and in the ID table before
+ObInsertObject. The first handle opened on an object takes its create information, and
+ObInsertObject then fails with 0xC000000D. ntdll opens every thread of the process
+(`LdrpHandleDynamicTls`, NtGetNextThread) when a DLL with thread-local storage loads, so a service
+that starts threads and loads DLLs at once can hit it. **Fix.** ObOpenObjectByPointer refuses a
+thread or process that is not inserted yet, and the NtGetNext* walks pass over it. Tokens must stay
+openable: SeCopyClientToken's copy is opened without ever being inserted.
+**Lesson.** A loop that opens threads as fast as it can never hit the window in thousands of tries.
+Sleeping inside it, for one process, and printing who comes by hung setup the first time that
+process's listener was the thread held. For a race you can already name, widen it.
+
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
 HwInitialize done`, with `[SCSIPORT] connect intr: level=10` where the livecd shows `level=18`;

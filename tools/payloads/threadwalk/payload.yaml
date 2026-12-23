@@ -1,4 +1,4 @@
-# threadwalk: threads and processes are created while other threads open everything they can find.
+# threadwalk: threads and processes are created while another thread opens everything it can find.
 #   tools/payloads/threadwalk/build.sh <arch>
 #   VIBEOS_PAYLOAD=threadwalk ./vibeos-cli build --arch <arch>
 #   ./vibeos-cli smoke --arch <arch> --payload threadwalk --allow-stale

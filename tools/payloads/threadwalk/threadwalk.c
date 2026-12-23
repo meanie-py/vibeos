@@ -1,17 +1,16 @@
 /*
- * threadwalk: a thread or process that is still being created cannot be opened, so opening it
- * never makes its creation fail.
+ * threadwalk: creating threads and processes works while another thread opens them, and so does
+ * opening them.
  *
- * ntdll walks the process's threads with NtGetNextThread when a DLL with thread-local storage
- * loads. When that met a thread its creator had not finished, the creator's CreateThread failed
- * with ERROR_INVALID_PARAMETER. Setup hung that way in a rare boot: the plug and play service
- * lost its RPC listener.
+ * It does NOT catch the bug it was written for: a thread opened before its creator had inserted it
+ * failed to be created. That window is too short to hit from here, and the kernel with the bug
+ * passes. The ObReference kernel test covers that; this checks that refusing such an open breaks
+ * nothing else.
  *
  * Each round creates threads or processes on the first processor while a thread on the second
  * opens them. "listed" keeps the last one open and asks for the one after it, over and over, so it
- * meets each new one as soon as it is on the list. "by ID" guesses the next ID. Walking the whole
- * list each time, or waiting for each thread before making the next, passed on the unfixed kernel.
- * On one processor the test means little.
+ * meets each new one as soon as it is on the list. "by ID" guesses the next ID. On one processor
+ * the test means little.
  *
  * Output: "[THREADWALK] <what>: ... PASS|FAIL" lines, then "[THREADWALK] done PASS|FAIL".
  */
