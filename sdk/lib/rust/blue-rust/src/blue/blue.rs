@@ -10,6 +10,7 @@ pub static RUSTCONV_WSTR_3C4AFF199191: [u16; 19] = [
 
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{InbvCheckDisplayOwnership, InbvNotifyDisplayOwnershipLost, IoCreateDevice, IoCreateSymbolicLink, IoDeleteDevice, KeDelayExecutionThread, KeSetPriorityThread, LARGE_INTEGER, MmMapIoSpace, MmUnmapIoSpace, _OBJECT_ATTRIBUTES, PDEVICE_OBJECT, PDRIVER_OBJECT, PHYSICAL_ADDRESS, PIO_STACK_LOCATION, PIRP, PUNICODE_STRING, PsCreateSystemThread, UINT32};
+use textscreen_rust::{Cursor, Part, Screen};
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
@@ -954,162 +955,59 @@ unsafe extern "system" fn ScrCreateClose(DeviceObject: PDEVICE_OBJECT, Irp: PIRP
     return STATUS_SUCCESS;
 }
 
+/// The enabled screen's cells; `None` while the display isn't ours to touch.
+unsafe fn text_screen(DeviceExtension: PDEVICE_EXTENSION) -> Option<Screen> {
+    if (*DeviceExtension).Enabled == 0 {
+        return None;
+    }
+    Screen::new(
+        (*DeviceExtension).VideoMemory,
+        (*DeviceExtension).VideoMemorySize as usize,
+        (*DeviceExtension).Columns as usize,
+        (*DeviceExtension).Rows as usize,
+    )
+}
+
+fn position(at: COORD) -> (i32, i32) {
+    (at.X as i32, at.Y as i32)
+}
+
 unsafe extern "system" fn ScrWrite(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS {
-    let mut Status: NTSTATUS = 0;
     let stk: PIO_STACK_LOCATION = IoGetCurrentIrpStackLocation(Irp);
     let DeviceExtension: PDEVICE_EXTENSION = (*DeviceObject).DeviceExtension as PDEVICE_EXTENSION;
-    let mut pch: PCHAR = (*Irp).UserBuffer as PCHAR;
-    let mut vidmem: PUCHAR = core::ptr::null_mut();
-    let mut i: ULONG = 0;
-    let mut j: ULONG = 0;
-    let mut offset: ULONG = 0;
-    let mut cursorx: USHORT = 0;
-    let mut cursory: USHORT = 0;
-    let mut rows: USHORT = 0;
-    let mut columns: USHORT = 0;
-    let processed: BOOLEAN = (((*DeviceExtension).Mode & ENABLE_PROCESSED_OUTPUT) != 0) as BOOLEAN;
+    let mut PriorityBoost = IO_NO_INCREMENT as CCHAR;
 
-    if (*DeviceExtension).Enabled == 0 || (*DeviceExtension).VideoMemory.is_null() {
-        /* Display is not enabled, we're not allowed to touch it */
-        Status = STATUS_SUCCESS;
+    /* If the display is not enabled, we're not allowed to touch it */
+    if let Some(mut screen) = text_screen(DeviceExtension) {
+        /* The I/O manager's copy of the caller's buffer (DO_BUFFERED_IO) */
+        let source = (*Irp).AssociatedIrp.SystemBuffer as PUCHAR;
+        let length = (*stk).Parameters.Write.Length as usize;
+        let mut cursor = Cursor {
+            x: (*DeviceExtension).CursorX as usize,
+            y: (*DeviceExtension).CursorY as usize,
+        };
 
-        (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-        IoCompleteRequest(Irp, (IO_NO_INCREMENT as i8));
-
-        return Status;
-    }
-
-    vidmem = (*DeviceExtension).VideoMemory;
-    rows = (*DeviceExtension).Rows;
-    columns = (*DeviceExtension).Columns;
-    cursorx = (*DeviceExtension).CursorX;
-    cursory = (*DeviceExtension).CursorY;
-
-    if processed == 0 {
-        /* Raw output mode */
-
-        /* Calculate the offset from the cursor position */
-        offset = (cursorx as ULONG + cursory as ULONG * columns as ULONG) as ULONG;
-
-        // FIXME: Does the buffer only contains chars? or chars + attributes?
-        // FIXME2: Fix buffer overflow.
-        RtlCopyMemory!(
-            vidmem.add((offset * 2) as usize) as PVOID,
-            pch as PVOID,
-            (*stk).Parameters.Write.Length as SIZE_T,
-        );
-        offset += ((*stk).Parameters.Write.Length / 2) as ULONG;
-
-        /* Set the cursor position, clipping it to the screen */
-        cursorx = (offset % columns as ULONG) as USHORT;
-        cursory = (offset / columns as ULONG) as USHORT;
-        // cursorx = min(max(cursorx, 0), columns - 1);
-        cursory = min(max(cursory, 0), rows - 1);
-    } else {
-        /* Cooked output mode */
-        i = 0;
-        while i < (*stk).Parameters.Write.Length {
-            match *pch as u8 {
-                b'\x08' => {
-                    if cursorx > 0 {
-                        cursorx -= 1;
-                    } else if cursory > 0 {
-                        cursory -= 1;
-                        cursorx = columns - 1;
-                    }
-                    offset = (cursorx as ULONG + cursory as ULONG * columns as ULONG) as ULONG;
-                    *vidmem.add((offset * 2) as usize) = b' ';
-                    *vidmem.add((offset * 2 + 1) as usize) =
-                        (*DeviceExtension).CharAttribute as u8;
-                }
-
-                b'\n' => {
-                    cursory += 1;
-                    /* Fall back */
-                    cursorx = 0;
-                }
-                b'\r' => {
-                    cursorx = 0;
-                }
-
-                b'\t' => {
-                    offset = (TAB_WIDTH - (cursorx % (TAB_WIDTH as u16)) as ULONG) as ULONG;
-                    while {
-                        let fresh = offset;
-                        offset = offset.wrapping_sub(1);
-                        fresh != 0
-                    } {
-                        *vidmem.add(((cursorx as ULONG + cursory as ULONG * columns as ULONG)
-                            * 2) as usize) = b' ';
-                        cursorx += 1;
-                        if cursorx >= columns {
-                            cursorx = 0;
-                            cursory += 1;
-                            /* We jumped to the next line, stop there */
-                            break;
-                        }
-                    }
-                }
-
-                _ => {
-                    offset = (cursorx as ULONG + cursory as ULONG * columns as ULONG) as ULONG;
-                    *vidmem.add((offset * 2) as usize) = *pch as u8;
-                    *vidmem.add((offset * 2 + 1) as usize) =
-                        (*DeviceExtension).CharAttribute as u8;
-                    cursorx += 1;
-                    if cursorx >= columns {
-                        cursorx = 0;
-                        cursory += 1;
-                    }
-                }
+        if ((*DeviceExtension).Mode & ENABLE_PROCESSED_OUTPUT) == 0 {
+            // FIXME: Does the buffer only contains chars? or chars + attributes?
+            cursor = screen.write_raw(cursor, length, |i| *source.add(i));
+        } else {
+            let attribute = (*DeviceExtension).CharAttribute as UCHAR;
+            for i in 0..length {
+                cursor = screen.write_processed(cursor, attribute, *source.add(i));
             }
-
-            /* Scroll up the contents of the screen if we are at the end */
-            if cursory >= rows {
-                let mut LinePtr: PUSHORT = core::ptr::null_mut();
-
-                RtlCopyMemory!(
-                    vidmem as PVOID,
-                    vidmem.add((columns * 2) as usize) as PVOID,
-                    (columns * (rows - 1) * 2) as SIZE_T,
-                );
-
-                LinePtr = vidmem.add((columns * (rows - 1) * 2) as usize) as PUSHORT;
-
-                j = 0;
-                while j < columns as ULONG {
-                    *LinePtr.add(j as usize) = ((*DeviceExtension).CharAttribute << 8) as USHORT;
-                    j += 1;
-                }
-                cursory = rows - 1;
-                j = 0;
-                while j < columns as ULONG {
-                    offset = j + (cursory as ULONG * columns as ULONG);
-                    *vidmem.add((offset * 2) as usize) = b' ';
-                    *vidmem.add((offset * 2 + 1) as usize) =
-                        (*DeviceExtension).CharAttribute as u8;
-                    j += 1;
-                }
-            }
-            i += 1;
-            pch = pch.add(1);
         }
+
+        (*DeviceExtension).CursorX = cursor.x as USHORT;
+        (*DeviceExtension).CursorY = cursor.y as USHORT;
+        ScrSetCursor(DeviceExtension);
+        PriorityBoost = IO_VIDEO_INCREMENT as CCHAR;
     }
 
-    /* Set the cursor position */
-    ASSERT!(cursorx < (*DeviceExtension).Columns); // C also tests 0 <= (a USHORT): always true
-    ASSERT!(cursory < (*DeviceExtension).Rows);
-    (*DeviceExtension).CursorX = cursorx;
-    (*DeviceExtension).CursorY = cursory;
-    ScrSetCursor(DeviceExtension);
-
-    Status = STATUS_SUCCESS;
-
-    (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
-    IoCompleteRequest(Irp, (IO_VIDEO_INCREMENT as i8));
-
-    return Status;
+    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
+    IoCompleteRequest(Irp, PriorityBoost);
+    return STATUS_SUCCESS;
 }
+
 unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> NTSTATUS {
     let mut Status: NTSTATUS = 0;
     let stk: PIO_STACK_LOCATION = IoGetCurrentIrpStackLocation(Irp);
@@ -1329,10 +1227,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
 
             IOCTL_CONSOLE_FILL_OUTPUT_ATTRIBUTE => {
                 let mut Buf: POUTPUT_ATTRIBUTE = core::ptr::null_mut();
-                let mut vidmem: PUCHAR = core::ptr::null_mut();
-                let mut offset: ULONG = 0;
-                let mut dwCount: ULONG = 0;
-                let mut nMaxLength: ULONG = 0;
 
                 /* Validate input and output buffers */
                 if ((*stk).Parameters.DeviceIoControl.InputBufferLength as usize)
@@ -1346,47 +1240,15 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 ASSERT!((*Irp).AssociatedIrp.SystemBuffer);
 
                 Buf = (*Irp).AssociatedIrp.SystemBuffer as POUTPUT_ATTRIBUTE;
-                nMaxLength = (*Buf).nLength;
 
                 (*Buf).dwTransfered = 0;
                 (*Irp).IoStatus.Information =
                     core::mem::size_of::<OUTPUT_ATTRIBUTE>() as ULONG_PTR;
 
-                if ((*Buf).dwCoord.X as i32) < 0
-                    || ((*Buf).dwCoord.X as i32) >= ((*DeviceExtension).Columns as i32)
-                    || ((*Buf).dwCoord.Y as i32) < 0
-                    || ((*Buf).dwCoord.Y as i32) >= ((*DeviceExtension).Rows as i32)
-                    || nMaxLength == 0
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
-                    let mut attr: UCHAR = ((*Buf).wAttribute) as u8;
-
-                    vidmem = (*DeviceExtension).VideoMemory;
-                    offset = (((*Buf).dwCoord.X as i32
-                        + (*Buf).dwCoord.Y as i32 * (*DeviceExtension).Columns as i32)
-                        * 2
-                        + 1) as ULONG;
-
-                    nMaxLength = min(
-                        nMaxLength,
-                        (((*DeviceExtension).Rows as i32 - (*Buf).dwCoord.Y as i32)
-                            * (*DeviceExtension).Columns as i32
-                            - (*Buf).dwCoord.X as i32) as ULONG,
-                    );
-
-                    dwCount = 0;
-                    while dwCount < nMaxLength {
-                        *vidmem.offset(
-                            offset.wrapping_add(dwCount.wrapping_mul(2 as ULONG))
-                                as isize,
-                        ) = attr;
-                        dwCount = dwCount.wrapping_add(1);
-                    }
-                    (*Buf).dwTransfered = dwCount;
+                if let Some(mut screen) = text_screen(DeviceExtension) {
+                    let value = (*Buf).wAttribute as UCHAR;
+                    (*Buf).dwTransfered =
+                        screen.write(position((*Buf).dwCoord), Part::Attribute, (*Buf).nLength as usize, |_| value) as ULONG;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1396,10 +1258,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
             IOCTL_CONSOLE_READ_OUTPUT_ATTRIBUTE => {
                 let mut Buf: POUTPUT_ATTRIBUTE = core::ptr::null_mut();
                 let mut pAttr: PUSHORT = core::ptr::null_mut();
-                let mut vidmem: PUCHAR = core::ptr::null_mut();
-                let mut offset: ULONG = 0;
-                let mut dwCount: ULONG = 0;
-                let mut nMaxLength: ULONG = 0;
 
                 /* Validate input buffer */
                 if ((*stk).Parameters.DeviceIoControl.InputBufferLength as usize)
@@ -1427,44 +1285,13 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                     break 'switch;
                 }
 
-                if ((*Buf).dwCoord.X as i32) < 0
-                    || ((*Buf).dwCoord.X as i32) >= ((*DeviceExtension).Columns as i32)
-                    || ((*Buf).dwCoord.Y as i32) < 0
-                    || ((*Buf).dwCoord.Y as i32) >= ((*DeviceExtension).Rows as i32)
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-
-                nMaxLength = (*stk).Parameters.DeviceIoControl.OutputBufferLength;
-                nMaxLength /= core::mem::size_of::<USHORT>() as ULONG;
-
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
-                    vidmem = (*DeviceExtension).VideoMemory;
-                    offset = (((*Buf).dwCoord.X as i32
-                        + (*Buf).dwCoord.Y as i32 * (*DeviceExtension).Columns as i32)
-                        * 2
-                        + 1) as ULONG;
-
-                    nMaxLength = min(
-                        nMaxLength,
-                        (((*DeviceExtension).Rows as i32 - (*Buf).dwCoord.Y as i32)
-                            * (*DeviceExtension).Columns as i32
-                            - (*Buf).dwCoord.X as i32) as ULONG,
-                    );
-
-                    dwCount = 0;
-                    while dwCount < nMaxLength {
-                        *(pAttr as PCHAR) = (*vidmem.offset(
-                            offset.wrapping_add(dwCount.wrapping_mul(2 as ULONG))
-                                as isize,
-                        )) as i8;
-                        dwCount = dwCount.wrapping_add(1);
-                        pAttr = pAttr.offset(1);
-                    }
-                    (*Irp).IoStatus.Information = (dwCount as usize)
-                        .wrapping_mul(core::mem::size_of::<USHORT>())
-                        as ULONG_PTR;
+                if let Some(screen) = text_screen(DeviceExtension) {
+                    let size = core::mem::size_of::<USHORT>();
+                    let count = (*stk).Parameters.DeviceIoControl.OutputBufferLength as usize / size;
+                    let count = screen.read(position((*Buf).dwCoord), Part::Attribute, count, |i, value| {
+                        *(pAttr as PUCHAR).add(i * size) = value;
+                    });
+                    (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1474,11 +1301,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
             IOCTL_CONSOLE_WRITE_OUTPUT_ATTRIBUTE => {
                 let mut dwCoord: COORD;
                 let mut pCoord: PCOORD = core::ptr::null_mut();
-                let mut pAttr: PUSHORT = core::ptr::null_mut();
-                let mut vidmem: PUCHAR = core::ptr::null_mut();
-                let mut offset: ULONG = 0;
-                let mut dwCount: ULONG = 0;
-                let mut nMaxLength: ULONG = 0;
 
                 //
                 // NOTE: For whatever reason no OUTPUT_ATTRIBUTE structure
@@ -1502,51 +1324,17 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 /* Capture the input info data */
                 dwCoord = *pCoord;
 
-                nMaxLength = ((*stk).Parameters.DeviceIoControl.OutputBufferLength as usize)
-                    .wrapping_sub(core::mem::size_of::<COORD>())
-                    as ULONG;
-                nMaxLength /= core::mem::size_of::<USHORT>() as ULONG;
 
                 (*Irp).IoStatus.Information = 0;
 
-                if (dwCoord.X as i32) < 0
-                    || (dwCoord.X as i32) >= ((*DeviceExtension).Columns as i32)
-                    || (dwCoord.Y as i32) < 0
-                    || (dwCoord.Y as i32) >= ((*DeviceExtension).Rows as i32)
-                    || nMaxLength == 0
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-
-                pAttr = pCoord.offset(1 as isize) as PUSHORT;
-
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
-                    vidmem = (*DeviceExtension).VideoMemory;
-                    offset = ((dwCoord.X as i32
-                        + dwCoord.Y as i32 * (*DeviceExtension).Columns as i32)
-                        * 2
-                        + 1) as ULONG;
-
-                    nMaxLength = min(
-                        nMaxLength,
-                        (((*DeviceExtension).Rows as i32 - dwCoord.Y as i32)
-                            * (*DeviceExtension).Columns as i32
-                            - dwCoord.X as i32) as ULONG,
-                    );
-
-                    dwCount = 0;
-                    while dwCount < nMaxLength {
-                        *vidmem.offset(
-                            offset.wrapping_add(dwCount.wrapping_mul(2 as ULONG))
-                                as isize,
-                        ) = (*(pAttr as PCHAR)) as u8;
-                        dwCount = dwCount.wrapping_add(1);
-                        pAttr = pAttr.offset(1);
-                    }
-                    (*Irp).IoStatus.Information = (dwCount as usize)
-                        .wrapping_mul(core::mem::size_of::<USHORT>())
-                        as ULONG_PTR;
+                if let Some(mut screen) = text_screen(DeviceExtension) {
+                    let size = core::mem::size_of::<USHORT>();
+                    let source = pCoord.add(1) as PUCHAR;
+                    let count = ((*stk).Parameters.DeviceIoControl.OutputBufferLength as usize
+                        - core::mem::size_of::<COORD>())
+                        / size;
+                    let count = screen.write(position(dwCoord), Part::Attribute, count, |i| *source.add(i * size));
+                    (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1573,10 +1361,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
 
             IOCTL_CONSOLE_FILL_OUTPUT_CHARACTER => {
                 let mut Buf: POUTPUT_CHARACTER = core::ptr::null_mut();
-                let mut vidmem: PUCHAR = core::ptr::null_mut();
-                let mut offset: ULONG = 0;
-                let mut dwCount: ULONG = 0;
-                let mut nMaxLength: ULONG = 0;
 
                 /* Validate input and output buffers */
                 if ((*stk).Parameters.DeviceIoControl.InputBufferLength as usize)
@@ -1590,46 +1374,15 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 ASSERT!((*Irp).AssociatedIrp.SystemBuffer);
 
                 Buf = (*Irp).AssociatedIrp.SystemBuffer as POUTPUT_CHARACTER;
-                nMaxLength = (*Buf).nLength;
 
                 (*Buf).dwTransfered = 0;
                 (*Irp).IoStatus.Information =
                     core::mem::size_of::<OUTPUT_CHARACTER>() as ULONG_PTR;
 
-                if ((*Buf).dwCoord.X as i32) < 0
-                    || ((*Buf).dwCoord.X as i32) >= ((*DeviceExtension).Columns as i32)
-                    || ((*Buf).dwCoord.Y as i32) < 0
-                    || ((*Buf).dwCoord.Y as i32) >= ((*DeviceExtension).Rows as i32)
-                    || nMaxLength == 0
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
-                    let mut ch: UCHAR = ((*Buf).cCharacter) as u8;
-
-                    vidmem = (*DeviceExtension).VideoMemory;
-                    offset = (((*Buf).dwCoord.X as i32
-                        + (*Buf).dwCoord.Y as i32 * (*DeviceExtension).Columns as i32)
-                        * 2) as ULONG;
-
-                    nMaxLength = min(
-                        nMaxLength,
-                        (((*DeviceExtension).Rows as i32 - (*Buf).dwCoord.Y as i32)
-                            * (*DeviceExtension).Columns as i32
-                            - (*Buf).dwCoord.X as i32) as ULONG,
-                    );
-
-                    dwCount = 0;
-                    while dwCount < nMaxLength {
-                        *vidmem.offset(
-                            offset.wrapping_add(dwCount.wrapping_mul(2 as ULONG))
-                                as isize,
-                        ) = ch;
-                        dwCount = dwCount.wrapping_add(1);
-                    }
-                    (*Buf).dwTransfered = dwCount;
+                if let Some(mut screen) = text_screen(DeviceExtension) {
+                    let value = (*Buf).cCharacter as UCHAR;
+                    (*Buf).dwTransfered =
+                        screen.write(position((*Buf).dwCoord), Part::Character, (*Buf).nLength as usize, |_| value) as ULONG;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1639,10 +1392,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
             IOCTL_CONSOLE_READ_OUTPUT_CHARACTER => {
                 let mut Buf: POUTPUT_CHARACTER = core::ptr::null_mut();
                 let mut pChar: PCHAR = core::ptr::null_mut();
-                let mut vidmem: PUCHAR = core::ptr::null_mut();
-                let mut offset: ULONG = 0;
-                let mut dwCount: ULONG = 0;
-                let mut nMaxLength: ULONG = 0;
 
                 /* Validate input buffer */
                 if ((*stk).Parameters.DeviceIoControl.InputBufferLength as usize)
@@ -1670,42 +1419,13 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                     break 'switch;
                 }
 
-                if ((*Buf).dwCoord.X as i32) < 0
-                    || ((*Buf).dwCoord.X as i32) >= ((*DeviceExtension).Columns as i32)
-                    || ((*Buf).dwCoord.Y as i32) < 0
-                    || ((*Buf).dwCoord.Y as i32) >= ((*DeviceExtension).Rows as i32)
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-
-                nMaxLength = (*stk).Parameters.DeviceIoControl.OutputBufferLength;
-
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
-                    vidmem = (*DeviceExtension).VideoMemory;
-                    offset = (((*Buf).dwCoord.X as i32
-                        + (*Buf).dwCoord.Y as i32 * (*DeviceExtension).Columns as i32)
-                        * 2) as ULONG;
-
-                    nMaxLength = min(
-                        nMaxLength,
-                        (((*DeviceExtension).Rows as i32 - (*Buf).dwCoord.Y as i32)
-                            * (*DeviceExtension).Columns as i32
-                            - (*Buf).dwCoord.X as i32) as ULONG,
-                    );
-
-                    dwCount = 0;
-                    while dwCount < nMaxLength {
-                        *pChar = *vidmem.offset(
-                            offset.wrapping_add(dwCount.wrapping_mul(2 as ULONG))
-                                as isize,
-                        ) as CHAR;
-                        dwCount = dwCount.wrapping_add(1);
-                        pChar = pChar.offset(1);
-                    }
-                    (*Irp).IoStatus.Information = (dwCount as usize)
-                        .wrapping_mul(core::mem::size_of::<CHAR>())
-                        as ULONG_PTR;
+                if let Some(screen) = text_screen(DeviceExtension) {
+                    let size = core::mem::size_of::<CHAR>();
+                    let count = (*stk).Parameters.DeviceIoControl.OutputBufferLength as usize / size;
+                    let count = screen.read(position((*Buf).dwCoord), Part::Character, count, |i, value| {
+                        *(pChar as PUCHAR).add(i * size) = value;
+                    });
+                    (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1715,11 +1435,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
             IOCTL_CONSOLE_WRITE_OUTPUT_CHARACTER => {
                 let mut dwCoord: COORD;
                 let mut pCoord: PCOORD = core::ptr::null_mut();
-                let mut pChar: PCHAR = core::ptr::null_mut();
-                let mut vidmem: PUCHAR = core::ptr::null_mut();
-                let mut offset: ULONG = 0;
-                let mut dwCount: ULONG = 0;
-                let mut nMaxLength: ULONG = 0;
 
                 //
                 // NOTE: For whatever reason no OUTPUT_CHARACTER structure
@@ -1743,48 +1458,16 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 /* Capture the input info data */
                 dwCoord = *pCoord;
 
-                nMaxLength = ((*stk).Parameters.DeviceIoControl.OutputBufferLength as usize)
-                    .wrapping_sub(core::mem::size_of::<COORD>())
-                    as ULONG;
                 (*Irp).IoStatus.Information = 0;
 
-                if (dwCoord.X as i32) < 0
-                    || (dwCoord.X as i32) >= ((*DeviceExtension).Columns as i32)
-                    || (dwCoord.Y as i32) < 0
-                    || (dwCoord.Y as i32) >= ((*DeviceExtension).Rows as i32)
-                    || nMaxLength == 0
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-
-                pChar = pCoord.offset(1 as isize) as PCHAR;
-
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
-                    vidmem = (*DeviceExtension).VideoMemory;
-                    offset = ((dwCoord.X as i32
-                        + dwCoord.Y as i32 * (*DeviceExtension).Columns as i32)
-                        * 2) as ULONG;
-
-                    nMaxLength = min(
-                        nMaxLength,
-                        (((*DeviceExtension).Rows as i32 - dwCoord.Y as i32)
-                            * (*DeviceExtension).Columns as i32
-                            - dwCoord.X as i32) as ULONG,
-                    );
-
-                    dwCount = 0;
-                    while dwCount < nMaxLength {
-                        *vidmem.offset(
-                            offset.wrapping_add(dwCount.wrapping_mul(2 as ULONG))
-                                as isize,
-                        ) = *pChar as UCHAR;
-                        dwCount = dwCount.wrapping_add(1);
-                        pChar = pChar.offset(1);
-                    }
-                    (*Irp).IoStatus.Information = (dwCount as usize)
-                        .wrapping_mul(core::mem::size_of::<CHAR>())
-                        as ULONG_PTR;
+                if let Some(mut screen) = text_screen(DeviceExtension) {
+                    let size = core::mem::size_of::<CHAR>();
+                    let source = pCoord.add(1) as PUCHAR;
+                    let count = ((*stk).Parameters.DeviceIoControl.OutputBufferLength as usize
+                        - core::mem::size_of::<COORD>())
+                        / size;
+                    let count = screen.write(position(dwCoord), Part::Character, count, |i| *source.add(i * size));
+                    (*Irp).IoStatus.Information = (count * size) as ULONG_PTR;
                 }
 
                 Status = STATUS_SUCCESS;
@@ -1794,11 +1477,6 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
             IOCTL_CONSOLE_DRAW => {
                 let mut ConsoleDraw: CONSOLE_DRAW;
                 let mut pConsoleDraw: PCONSOLE_DRAW = core::ptr::null_mut();
-                let mut Src: PUCHAR = core::ptr::null_mut();
-                let mut Dest: PUCHAR = core::ptr::null_mut();
-                let mut SrcDelta: UINT32 = 0;
-                let mut DestDelta: UINT32 = 0;
-                let mut i: UINT32 = 0;
 
                 /* Validate output buffer */
                 if ((*stk).Parameters.DeviceIoControl.OutputBufferLength as usize)
@@ -1845,41 +1523,13 @@ unsafe extern "system" fn ScrIoControl(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) 
                 // TODO: For the moment if the ConsoleDraw rectangle has borders
                 // out of the screen-buffer we just bail out. Would it be better
                 // to actually clip the rectangle within its borders instead?
-                if (ConsoleDraw.X as i32) < 0
-                    || (ConsoleDraw.X as i32) >= ((*DeviceExtension).Columns as i32)
-                    || (ConsoleDraw.Y as i32) < 0
-                    || (ConsoleDraw.Y as i32) >= ((*DeviceExtension).Rows as i32)
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-                if (ConsoleDraw.SizeX as i32)
-                    > ((*DeviceExtension).Columns as i32 - ConsoleDraw.X as i32)
-                    || (ConsoleDraw.SizeY as i32)
-                        > ((*DeviceExtension).Rows as i32 - ConsoleDraw.Y as i32)
-                {
-                    Status = STATUS_SUCCESS;
-                    break 'switch;
-                }
-
-                if (*DeviceExtension).Enabled != 0 && !(*DeviceExtension).VideoMemory.is_null() {
-                    Src = pConsoleDraw.offset(1 as isize) as PUCHAR;
-                    SrcDelta = (ConsoleDraw.SizeX as UINT32).wrapping_mul(2 as UINT32);
-                    Dest = (*DeviceExtension).VideoMemory.offset(
-                        ((ConsoleDraw.X as i32 + ConsoleDraw.Y as i32 * (*DeviceExtension).Columns as i32)
-                            * 2) as isize,
+                if let Some(mut screen) = text_screen(DeviceExtension) {
+                    let source = pConsoleDraw.add(1) as PUCHAR;
+                    screen.draw(
+                        (ConsoleDraw.X as i32, ConsoleDraw.Y as i32),
+                        (ConsoleDraw.SizeX as usize, ConsoleDraw.SizeY as usize),
+                        |i| *source.add(i),
                     );
-                    DestDelta = ((*DeviceExtension).Columns as UINT32).wrapping_mul(2 as UINT32);
-                    /* 2 == sizeof(CHAR) + sizeof(BYTE) */
-
-                    /* Copy each line */
-                    i = 0 as UINT32;
-                    while i < ConsoleDraw.SizeY as UINT32 {
-                        RtlCopyMemory!(Dest as PVOID, Src as PVOID, SrcDelta as SIZE_T);
-                        Src = Src.offset(SrcDelta as isize);
-                        Dest = Dest.offset(DestDelta as isize);
-                        i = i.wrapping_add(1);
-                    }
                 }
 
                 Status = STATUS_SUCCESS;
@@ -2003,6 +1653,8 @@ pub unsafe extern "system" fn DriverEntry(
         /* Now set ResetDisplayParametersDeviceExtension to enable synchronizing with INBV */
         ResetDisplayParametersDeviceExtension =
             (*DeviceObject).DeviceExtension as PDEVICE_EXTENSION;
+        /* DIVERGES from the C, which read the caller's buffer directly in ScrWrite */
+        (*DeviceObject).Flags |= DO_BUFFERED_IO as ULONG;
         (*DeviceObject).Flags &= !(DO_DEVICE_INITIALIZING as ULONG);
     } else {
         IoDeleteDevice(DeviceObject);

@@ -44,7 +44,7 @@ beep-rust 12
 beepmidi-rust 12
 bitmap 52
 blrtl-rust 10
-blue-rust 38
+blue-rust 39
 bluetoothapis-rust 31
 bmfd-rust 39
 bootok-rust 1
@@ -670,6 +670,7 @@ telnetd-rust 25
 testchild-rust 1
 testgui-rust 3
 text3d-rust 12
+textscreen-rust 5
 tftpd-rust 142
 time 10
 timedate-rust 65
