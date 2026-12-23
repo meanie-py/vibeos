@@ -11,7 +11,6 @@ pub unsafe extern "system" fn HvpAddBin(
     let Bin: PHBIN;
     let BinSize: u32;
     let mut i: u32;
-    let BitmapSize: u32;
     let BlockCount: u32;
     let OldBlockListSize: u32;
     let Block: PHCELL;
@@ -19,6 +18,7 @@ pub unsafe extern "system" fn HvpAddBin(
     BinSize = round_up(Size + core::mem::size_of::<HBIN>() as u32, HBLOCK_SIZE);
     BlockCount = BinSize / HBLOCK_SIZE;
 
+    let Free = (*RegistryHive).Free.unwrap();
     Bin = ((*RegistryHive).Allocate.unwrap())(BinSize as _, 1u8, TAG_CM) as PHBIN;
     if Bin.is_null() {
         return core::ptr::null_mut();
@@ -36,8 +36,25 @@ pub unsafe extern "system" fn HvpAddBin(
         TAG_CM,
     ) as PHMAP_ENTRY;
     if BlockList.is_null() {
-        ((*RegistryHive).Free.unwrap())(Bin as *mut core::ffi::c_void, 0);
+        Free(Bin as *mut core::ffi::c_void, 0);
         return core::ptr::null_mut();
+    }
+
+    // The C allocates this after the hive has taken the new bin, and does not check it. Allocate
+    // it first: a failure then leaves the hive as it was.
+    let mut BitmapBuffer: *mut u32 = core::ptr::null_mut();
+    let BitmapSize = round_up(
+        OldBlockListSize + BlockCount,
+        core::mem::size_of::<u32>() as u32 * 8,
+    ) / 8;
+    if Storage == Stable && BitmapSize > (*RegistryHive).DirtyVector.SizeOfBitMap / 8 {
+        BitmapBuffer =
+            ((*RegistryHive).Allocate.unwrap())(BitmapSize as _, 1u8, TAG_CM) as *mut u32;
+        if BitmapBuffer.is_null() {
+            Free(BlockList as *mut core::ffi::c_void, 0);
+            Free(Bin as *mut core::ffi::c_void, 0);
+            return core::ptr::null_mut();
+        }
     }
 
     if OldBlockListSize > 0 {
@@ -46,7 +63,7 @@ pub unsafe extern "system" fn HvpAddBin(
             BlockList,
             OldBlockListSize as usize,
         );
-        ((*RegistryHive).Free.unwrap())(
+        Free(
             (*RegistryHive).Storage[Storage as usize].BlockList as *mut core::ffi::c_void,
             0,
         );
@@ -71,15 +88,7 @@ pub unsafe extern "system" fn HvpAddBin(
     (*Block).Size = (BinSize - core::mem::size_of::<HBIN>() as u32) as i32;
 
     if Storage == Stable {
-        BitmapSize = round_up(
-            (*RegistryHive).Storage[Stable as usize].Length,
-            core::mem::size_of::<u32>() as u32 * 8,
-        ) / 8;
-
-        if BitmapSize > (*RegistryHive).DirtyVector.SizeOfBitMap / 8 {
-            let BitmapBuffer: *mut u32;
-
-            BitmapBuffer = ((*RegistryHive).Allocate.unwrap())(BitmapSize as _, 1u8, TAG_CM) as *mut u32;
+        if !BitmapBuffer.is_null() {
             core::ptr::write_bytes(BitmapBuffer as *mut u8, 0, BitmapSize as usize); // BYTES
             if (*RegistryHive).DirtyVector.SizeOfBitMap > 0 {
                 core::ptr::copy_nonoverlapping(
@@ -87,7 +96,7 @@ pub unsafe extern "system" fn HvpAddBin(
                     BitmapBuffer,
                     ((*RegistryHive).DirtyVector.SizeOfBitMap / 8) as usize / core::mem::size_of::<u32>(),
                 );
-                ((*RegistryHive).Free.unwrap())(
+                Free(
                     (*RegistryHive).DirtyVector.Buffer as *mut core::ffi::c_void,
                     0,
                 );
