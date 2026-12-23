@@ -1452,6 +1452,20 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Setup files still install two drivers that are gone: parport and fdc (OPEN, small, 2026-12-23).**
+  `dc52225e248` removed `parport.sys` and `fdc.sys`, but `media/inf/ports.inf` and `media/inf/fdc.inf`
+  still add their services, so PnP tries to load them for ACPI\PNP0400 and ACPI\PNP0700 and says
+  `Failed to load driver "parport"` (or `"fdc"`) `(status c0000034)`, on the live CD and installed.
+  Nothing else fails. Owner: rustconv-speedrun. Next: take both services out of the INFs, and check
+  that the two devices then have no driver without an error. Done: neither message in a boot.
+- **Three messages of the PnP and I/O managers that are normal (2026-12-23).** They are real
+  failures, printed again since the lost messages came back, and need no fix:
+  - `Driver 'buslogic.sys' load failed, status (c0000365)`, and the same for `vioblk.sys` on a
+    machine without a virtio disk: a boot driver that found no adapter.
+  - `Failed to open class key "{4D36E97B-...}"` (SCSI adapters) and `"{4D36E96A-...}"` (IDE)
+    `(status c0000034)`: PnP starts these devices before the class installers have made the keys.
+    An installed system has both keys afterwards.
+
 - **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
   **Do not take the commit to debug from a program's version text**; take it from the build's
   `summary.json`. Only the text is wrong. Two causes:
