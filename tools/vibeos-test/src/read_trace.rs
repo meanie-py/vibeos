@@ -10,7 +10,7 @@
 //! asked over a socket, a private mount, a 32-bit program) makes the trace incomplete, with
 //! the reason; an incomplete trace must never justify a skip.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::ffi::{CString, OsStr};
+use std::ffi::{CString, OsStr, OsString};
 use std::io;
 use std::mem::{offset_of, size_of, zeroed};
 use std::os::unix::ffi::OsStrExt;
@@ -124,6 +124,22 @@ fn text(pid: i32, addr: u64) -> Option<PathBuf> {
     None
 }
 
+/// `/dev/fd` and the standard streams are links to the reader's own descriptors: followed from
+/// here they would name this process's.
+fn descriptor(p: PathBuf) -> PathBuf {
+    let own = Path::new("/proc/self/fd");
+    match p.to_str() {
+        Some("/dev/stdin") => own.join("0"),
+        Some("/dev/stdout") => own.join("1"),
+        Some("/dev/stderr") => own.join("2"),
+        _ => match p.strip_prefix("/dev/fd") {
+            Ok(rest) if rest.as_os_str().is_empty() => own.into(),
+            Ok(rest) => own.join(rest),
+            Err(_) => p,
+        },
+    }
+}
+
 /// Absolute, without `.` and empty parts. `..` stays when what precedes it is a symlink,
 /// because there it does not mean the parent of the name.
 fn plain(p: &Path) -> PathBuf {
@@ -184,7 +200,7 @@ impl Trace {
                 Err(_) => return, // a bad descriptor: the call fails whatever the disk holds
             }
         };
-        match self.through_proc(pid, plain(&full)) {
+        match self.through_proc(pid, descriptor(plain(&full))) {
             Ok(p) => self.touch(p, how),
             Err(why) => self.lost(why),
         }
@@ -329,6 +345,14 @@ impl Trace {
 
 /// Run `argv` and report what it read. An error means that it did not run.
 pub fn run(argv: &[String]) -> io::Result<Trace> {
+    run_in(argv, &std::env::vars_os().collect::<Vec<_>>())
+}
+
+/// `run` with only the variables in `env`.
+fn run_in(argv: &[String], env: &[(OsString, OsString)]) -> io::Result<Trace> {
+    let vars: Vec<CString> = env.iter().map(|(k, v)| CString::new([k.as_bytes(), b"=", v.as_bytes()].concat())).collect::<Result<_, _>>()?;
+    let mut envp: Vec<*const libc::c_char> = vars.iter().map(|v| v.as_ptr()).collect();
+    envp.push(std::ptr::null());
     let args: Vec<CString> = argv.iter().map(|a| CString::new(a.as_str())).collect::<Result<_, _>>()?;
     let mut ptrs: Vec<*const libc::c_char> = args.iter().map(|a| a.as_ptr()).collect();
     ptrs.push(std::ptr::null());
@@ -351,7 +375,7 @@ pub fn run(argv: &[String]) -> io::Result<Trace> {
             {
                 libc::_exit(125);
             }
-            libc::execvp(ptrs[0], ptrs.as_ptr());
+            libc::execvpe(ptrs[0], ptrs.as_ptr(), envp.as_ptr());
             libc::_exit(127);
         }
     }
@@ -410,7 +434,8 @@ pub fn run(argv: &[String]) -> io::Result<Trace> {
             }
             0 => {
                 // A new process or thread announces itself with a SIGSTOP of its own.
-                if live.insert(pid, ()).is_none() { t.processes += 1; if sig != libc::SIGSTOP { deliver = sig; } }
+                // Its parent's fork event may come after it.
+                if live.insert(pid, ()).is_none() { t.ours.insert(pid); t.processes += 1; if sig != libc::SIGSTOP { deliver = sig; } }
                 else if matches!(sig, libc::SIGSTOP | libc::SIGTSTP | libc::SIGTTIN | libc::SIGTTOU) {
                     // Job control needs PTRACE_SEIZE to model; nothing we record uses it.
                     t.lost("a process was stopped by a signal");
@@ -423,20 +448,27 @@ pub fn run(argv: &[String]) -> io::Result<Trace> {
     Ok(t)
 }
 
+/// Whether `names`, each a variable or a prefix ending in `*`, hold `var`.
+pub fn kept<'a>(mut names: impl Iterator<Item = &'a str>, var: &str) -> bool {
+    names.any(|n| n.strip_suffix('*').map_or(n == var, |prefix| var.starts_with(prefix)))
+}
+
 /// `test-infra read-trace --out F -- <command>`: run it, write what it read as JSON lines.
 pub fn execute(argv: &[String]) -> vibeos_build::Result<i32> {
-    let (out, cmd) = match argv {
-        [o, f, dash, cmd @ ..] if o == "--out" && dash == "--" => (f, cmd),
-        _ => return Err("usage: test-infra read-trace --out <file> -- <command>".into()),
+    let (out, keep, cmd) = match argv {
+        [o, f, dash, cmd @ ..] if o == "--out" && dash == "--" => (f, None, cmd),
+        [o, f, e, keep, dash, cmd @ ..] if o == "--out" && e == "--env" && dash == "--" => (f, Some(keep), cmd),
+        _ => return Err("usage: test-infra read-trace --out <file> [--env <NAME,PREFIX*,...>] -- <command>".into()),
     };
-    let t = match run(cmd) {
+    let env: Vec<_> = std::env::vars_os().filter(|(k, _)| keep.is_none_or(|names| k.to_str().is_some_and(|k| kept(names.split(','), k)))).collect();
+    let t = match run_in(cmd, &env) {
         Ok(t) => t,
         // The check matters more than its receipt: run it plain, and say so in the trace.
         Err(e) => {
             std::fs::write(out, serde_json::json!({"incomplete":[format!("not traced: {e}")]}).to_string() + "\n")?;
             let (program, args) = cmd.split_first().ok_or("read-trace: no command")?;
             use std::os::unix::process::ExitStatusExt;
-            let st = std::process::Command::new(program).args(args).status()?;
+            let st = std::process::Command::new(program).args(args).env_clear().envs(env).status()?;
             return Ok(st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0)));
         }
     };
@@ -531,12 +563,29 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let d = d.path().canonicalize().unwrap();
         std::fs::create_dir(d.join("sub")).unwrap();
-        for f in ["cwd", "root", "fd", "bare", "task"] { std::fs::write(d.join("sub").join(f), "x").unwrap(); }
-        let t = sh(&d, &format!("cat < /proc/self/cwd/sub/cwd; cat < /proc/$$/root{0}/sub/root; exec 5<{0}/sub 6<sub/bare; cat < /proc/self/fd/5/fd; cat < /proc/self/fd/6; cat < /proc/self/task/$$/cwd/sub/task; cat < /proc/self/status > /dev/null", d.display()));
+        for f in ["cwd", "root", "fd", "bare", "task", "dev", "in"] { std::fs::write(d.join("sub").join(f), "x").unwrap(); }
+        let t = sh(&d, &format!("cat < /proc/self/cwd/sub/cwd; cat < /proc/$$/root{0}/sub/root; exec 5<{0}/sub 6<sub/bare < {0}/sub/in; cat < /proc/self/fd/5/fd; cat < /proc/self/fd/6; cat < /proc/self/task/$$/cwd/sub/task; cat < /dev/fd/5/dev; cat < /dev/stdin; cat < /proc/self/status > /dev/null", d.display()));
         assert_eq!((t.exit, t.incomplete.len()), (0, 0), "{:?}", t.incomplete);
-        for f in ["cwd", "root", "fd", "bare", "task"] { assert!(seen(&t, &d.join("sub").join(f)).read, "{f}"); }
+        for f in ["cwd", "root", "fd", "bare", "task", "dev", "in"] { assert!(seen(&t, &d.join("sub").join(f)).read, "{f}"); }
         let t = sh(&d, &format!("test -e /proc/{}/status", std::process::id()));
         assert!(t.incomplete.iter().any(|w| w.contains("another process")), "{:?}", t.incomplete);
+    }
+
+    #[test]
+    fn a_command_gets_only_the_variables_named_for_it() {
+        let d = tempfile::tempdir().unwrap();
+        let (out, got) = (d.path().join("t"), d.path().join("env"));
+        for refuse in [false, true] {
+            REFUSE.set(refuse);
+            let argv = ["--out", out.to_str().unwrap(), "--env", "PATH,CARGO_MANIFEST_*", "--", "sh", "-c", &format!("env > {}", got.display())];
+            let rc = execute(&argv.map(String::from)).unwrap();
+            REFUSE.set(false);
+            let env = std::fs::read_to_string(&got).unwrap();
+            // The shell sets a few of its own.
+            let names: Vec<&str> = env.lines().filter_map(|l| l.split_once('=')).map(|l| l.0).filter(|n| !matches!(*n, "PWD" | "OLDPWD" | "SHLVL" | "_")).collect();
+            assert!(rc == 0 && names.contains(&"PATH") && names.contains(&"CARGO_MANIFEST_DIR"), "{names:?}");
+            assert!(names.iter().all(|n| *n == "PATH" || n.starts_with("CARGO_MANIFEST_")), "{names:?}");
+        }
     }
 
     #[test]
