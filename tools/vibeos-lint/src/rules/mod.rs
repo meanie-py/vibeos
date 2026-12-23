@@ -28,6 +28,7 @@ pub mod read_after_clear;
 pub mod shadowed_c_define;
 pub mod move_vs_nonoverlapping;
 pub mod copy_helper_nonoverlapping;
+pub mod checked_copy_in_try;
 pub mod assert_negated_vs_c;
 pub mod sizeof_vs_c;
 pub mod compare_const_vs_c;
@@ -38,6 +39,7 @@ pub mod variadic_array_arg;
 pub mod assert_to_ub;
 pub mod bindgen_padding_index;
 pub mod bare_pushf;
+pub mod empty_export;
 pub mod empty_lock_primitive;
 pub mod prcb_unpinned;
 pub mod stubbed_condition;
@@ -97,6 +99,7 @@ pub mod wide_byte_copy;
 pub mod call_arg_swap;
 pub mod comment_swallowed_code;
 pub mod guard_drop_late;
+pub mod rpc_unguarded_lock;
 pub mod extern_arity;
 pub mod formatless_printf;
 pub mod ptr_typedef_cast_read;
@@ -173,6 +176,7 @@ pub mod const_within_crate;
 
 pub mod call_literal_vs_c;
 pub mod cfg_vs_c;
+pub mod dead_gate_vs_c;
 pub mod undeclared_cfg;
 pub mod duplicate_conditions;
 pub mod place_over_nullable;
@@ -219,6 +223,7 @@ pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
 pub mod gen_ctype_tables;
 pub mod wow64_thunk_coverage;
+pub mod wow64_wide_out;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
 pub mod scan_cmake_linked_rust;
@@ -408,6 +413,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // A WoW64 syscall table entry left `None` with no Wow64ManualDispatch case fails every
         // 32-bit caller at runtime, and nothing before a guest's call notices. Ratcheted.
         Box::new(wow64_thunk_coverage::Wow64ThunkCoverage),
+        Box::new(wow64_wide_out::Wow64WideOut),
         // A cohab flip that DROPS a function removes the DLL's export silently: rustc is happy
         // (nothing calls it), the link is happy (a .spec export with no impl is not an error —
         // the DLL just ships a smaller export table), and the boot is happy unless the boot path
@@ -938,6 +944,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // memcpy survives, and the Rust UB check panics. win32k's identity-XFORM point copy BSODed
         // amd64 from user mode this way. Baseline empty; any new helper of this shape fails.
         Box::new(copy_helper_nonoverlapping::CopyHelperNonoverlapping),
+        // A std copy that checks its pointers inside a try_except body (native Rust rule,
+        // tools/vibeos-lint/src/rules/checked_copy_in_try.rs): copies from caller memory must
+        // fault inside the handler. Baseline empty.
+        Box::new(checked_copy_in_try::CheckedCopyInTry),
         // A translated ASSERT whose condition is the NEGATION of its C twin's (native Rust rule,
         // tools/vibeos-lint/src/rules/assert_negated_vs_c.rs). fastfat's FatCommonRead wrapped the
         // C's VerifyThread assert in `!( )`, so it fired on every legitimate I/O failure once armed.
@@ -970,6 +980,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // (native Rust rule, tools/vibeos-lint/src/rules/guard_drop_late.rs): rmap.rs freed pool
         // under the PFN lock the C had released, an i386 SPECIALPOOL=* 0x0F. Gated at zero.
         Box::new(guard_drop_late::GuardDropLate),
+        // A lock an RPC server takes with no termination handler to release it (native Rust rule,
+        // tools/vibeos-lint/src/rules/rpc_unguarded_lock.rs): rpcrt4 swallows the fault and drops
+        // the frame, so services and samsrv kept their database locks and every later caller hung.
+        Box::new(rpc_unguarded_lock::RpcUnguardedLock),
         // KeQuerySystemTime expanded as a typed u64 read of KUSER_SHARED_DATA.SystemTime (+0x14,
         // 4-aligned), or through an invented zeroed `SharedSystemTime` global (native Rust rule,
         // tools/vibeos-lint/src/rules/shared_system_time.rs). Armed usb/ksecdd bugchecked on it.
@@ -1297,6 +1311,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // A kernel lock primitive with an empty body. hal pcibus.rs shadowed
         // KeAcquireSpinLockAtDpcLevel with one, so halmp never took HalpPCIConfigLock. Baseline EMPTY.
         Box::new(empty_lock_primitive::EmptyLockPrimitive),
+        // An exported function translated to `{}` with no reason given. MmFreeDriverInitialization and
+        // EngCreateWnd shipped that way; `EMPTY-BY-DESIGN: <reason>` accepts a deliberate one.
+        Box::new(empty_export::EmptyExport),
         // `if (!len) return E_X;` translated as `if len == E_X as u32 { return E_X; }`, so the empty
         // case is never rejected. Five shipped (d3dx9, combase, jscript, netcfgx, setupapi).
         // Baseline EMPTY.
@@ -1397,6 +1414,10 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // which on arm64 turns a no-access protection mask into Valid=1 on a
         // descriptor the MMU rejects (task #39).
         Box::new(dropped_asserts::DroppedAsserts),
+        // `#[cfg(any())]` with no reason, or on a match arm whose case the C compiles. mstask's
+        // DllMain never ran its DLL_PROCESS_ATTACH: the gate was left over from the Wine-only
+        // case above it. Gated at zero.
+        Box::new(dead_gate_vs_c::DeadGateVsC),
         // Every rule above (and this one) needs a scanner control or an UNCOVERED reason in
         // tools/test_scanner_controls.py; check says so before the gate does.
         Box::new(lint_rules_accounted::LintRulesAccounted),

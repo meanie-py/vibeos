@@ -44,10 +44,45 @@ static BOOL exists(const WCHAR *rel, BOOL dir)
     return a != INVALID_FILE_ATTRIBUTES && (!dir || (a & FILE_ATTRIBUTE_DIRECTORY));
 }
 
+/* CDesktopFolder and CDrivesFolder are DECLARE_CENTRAL_INSTANCE_NOT_AGGREGATABLE: every
+ * request in a process gets the same object (apitest CShellDesktop checks the Desktop). The
+ * last line asks again after everything here was released: the instance has to outlive that. */
+static void shared(const char *tag, REFCLSID clsid, IShellFolder *also)
+{
+    IShellFolder *a = NULL, *b = NULL;
+    HRESULT ha = CoCreateInstance(clsid, NULL, CLSCTX_INPROC_SERVER, &IID_IShellFolder, (void **)&a);
+    HRESULT hb = CoCreateInstance(clsid, NULL, CLSCTX_INPROC_SERVER, &IID_IShellFolder, (void **)&b);
+    printf("%s create hr=%08lx %08lx same %d\n", tag, (unsigned long)ha, (unsigned long)hb, a && a == b);
+    if (also)
+        printf("%s SHGetDesktopFolder same %d\n", tag, a == also);
+    if (a) IShellFolder_Release(a);
+    if (b) IShellFolder_Release(b);
+}
+
+static void shared_folders(void)
+{
+    IShellFolder *desk = NULL;
+    IEnumIDList *items = NULL;
+    HRESULT hr = SHGetDesktopFolder(&desk);
+    printf("SHGetDesktopFolder hr=%08lx\n", (unsigned long)hr);
+    shared("desktop", &CLSID_ShellDesktop, desk);
+    shared("computer", &CLSID_MyComputer, NULL);
+    if (desk) IShellFolder_Release(desk);
+    desk = NULL;
+    hr = SHGetDesktopFolder(&desk);
+    if (SUCCEEDED(hr)) {
+        hr = IShellFolder_EnumObjects(desk, NULL, SHCONTF_FOLDERS, &items);
+        if (items) IEnumIDList_Release(items);
+        IShellFolder_Release(desk);
+    }
+    printf("desktop reused hr=%08lx\n", (unsigned long)hr);
+}
+
 int main(void)
 {
     HRESULT hr;
     CoInitialize(NULL);
+    shared_folders();
     hr = CoCreateInstance(&CLSID_Shell, NULL, CLSCTX_INPROC_SERVER, &IID_IShellDispatch,
                           (void **)&shell);
     printf("shell hr=%08lx\n", (unsigned long)hr);

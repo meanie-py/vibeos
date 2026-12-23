@@ -201,7 +201,12 @@ if(_wow64_guest_ok)
                 # tree built the winetest, so boot/media/amd64.json is the same either way;
                 # without it the committed manifest was stale for one kind of tree or the other
                 # (gate 20261220-205045-AE6rhG). Always built: system32 ships it.
-                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/hid/hid.dll)
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/hid/hid.dll
+                # The legacy CRTs: nothing here imports them, but Windows ships all three in
+                # SysWOW64 and old 32-bit programs link them (tools/payloads/crtmath loads them).
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/crtdll/crtdll.dll
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt20/msvcrt20.dll
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt40/msvcrt40.dll)
     execute_process(
         COMMAND python3 ${_wow64_closure_args}
         OUTPUT_VARIABLE _wow64_closure
@@ -229,6 +234,7 @@ if(_wow64_guest_ok)
     list(LENGTH _wow64_lines _wow64_n)
     message(STATUS "WOW64 E4: staging ${_wow64_n} i386 SysWOW64 modules + hello32/gui32 onto livecd")
     set(_wow64_has_comctl32 FALSE)
+    set(_wow64_has_gdiplus FALSE)
     set(_wow64_staged_names "")
     foreach(_line ${_wow64_lines})
         string(REPLACE "\t" ";" _kv "${_line}")
@@ -238,6 +244,8 @@ if(_wow64_guest_ok)
         add_cd_file(FILE ${_path} DESTINATION reactos/syswow64 NAME_ON_CD ${_name} FOR livecd)
         if(_name STREQUAL "comctl32.dll")
             set(_wow64_has_comctl32 ${_path})
+        elseif(_name STREQUAL "gdiplus.dll")
+            set(_wow64_has_gdiplus ${_path})
         endif()
     endforeach()
     # The x86 side-by-side assemblies. A 64-bit Windows carries both
@@ -250,6 +258,17 @@ if(_wow64_guest_ok)
             add_cd_file(FILE ${_wow64_has_comctl32} DESTINATION reactos/winsxs/${_asm}
                         NAME_ON_CD comctl32.dll FOR livecd)
             add_cd_file(FILE ${REACTOS_SOURCE_DIR}/dll/win32/comctl32/${_asm}.manifest
+                        DESTINATION reactos/winsxs/manifests FOR livecd)
+        endforeach()
+    endif()
+    # And GDI+, which many 32-bit programs name in their manifest: without these the lookup
+    # fails and they run on whatever gdiplus.dll the search path finds.
+    if(_wow64_has_gdiplus)
+        foreach(_v 1.0.14393.0 1.1.7601.23038)
+            set(_asm x86_microsoft.windows.gdiplus_6595b64144ccf1df_${_v}_none_deadbeef)
+            add_cd_file(FILE ${_wow64_has_gdiplus} DESTINATION reactos/winsxs/${_asm}
+                        NAME_ON_CD gdiplus.dll FOR livecd)
+            add_cd_file(FILE ${REACTOS_SOURCE_DIR}/dll/win32/gdiplus/${_asm}.manifest
                         DESTINATION reactos/winsxs/manifests FOR livecd)
         endforeach()
     endif()

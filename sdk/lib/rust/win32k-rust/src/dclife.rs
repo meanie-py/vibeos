@@ -1317,7 +1317,17 @@ pub unsafe extern "system" fn NtGdiDeleteObjectApp(hobj: HANDLE) -> BOOL {
         return 1;
     }
 
-    if GreGetObjectOwner(hobj) != GDI_OBJ_HMGR_POWNED {
+    let owner = GreGetObjectOwner(hobj);
+
+    // A bitmap or palette the system has taken over, such as one on the clipboard, stays as
+    // it is, and the call succeeds as it does for a stock object. The C fails here.
+    if owner == GDI_OBJ_HMGR_PUBLIC
+        && matches!(GDI_HANDLE_GET_TYPE(hobj), GDI_OBJECT_TYPE_BITMAP | GDI_OBJECT_TYPE_PALETTE)
+    {
+        return 1;
+    }
+
+    if owner != GDI_OBJ_HMGR_POWNED {
         EngSetLastError(ERROR_INVALID_HANDLE);
         return 0;
     }

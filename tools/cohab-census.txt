@@ -733,7 +733,6 @@ boot/freeldr/freeldr/CMakeLists.txt	1	# lib/mm/mm.c # replaced by Rust (freeldr-
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/peloader.c # replaced by Rust (sdk/lib/rust/freeldr-rust)
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/rtl/libsupp.c # replaced by Rust (freeldr-rust/src/libsupp.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/rtl/libsupp.c → Rust (freeldr-rust/src/libsupp.rs). Completing
-boot/freeldr/freeldr/CMakeLists.txt	1	# lib/strsafe_shim.c — variadic RtlStringCbPrintfA out-of-line shim. The
 boot/freeldr/freeldr/CMakeLists.txt	1	# misc.S now assembled by reactos-link from uefildr-cargo's .asm().
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/arch/amd64/winldr.c → Rust (freeldr-rust/src/winldr_amd64.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/arch/arm64/winldr.c → Rust (freeldr-rust/src/winldr_arm64.rs)
@@ -759,7 +758,6 @@ boot/freeldr/freeldr/rosload.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmb
 boot/freeldr/freeldr/rosload.cmake	1	# (linux.S + amd64 misc.S were flipped to Rust global_asm! in freeldr-rust,
 boot/freeldr/freeldr/rosload.cmake	1	# (rosload-cargo .asm()); it needs only asm.inc + pcbios.h (REGS_*).
 boot/freeldr/freeldr/rosload.cmake	1	# .S in rosload-cargo's build.rs (.asm() — they need only asm.inc + pcbios.h).
-boot/freeldr/freeldr/rosload.cmake	1	# .objs, but strsafe_shim.c + cmboot are gone (Rust / reactos-link c_shims) and
 boot/freeldr/freeldr/rosload.cmake	1	# arch/amd64/misc.S + arch/amd64/linux.S → reactos-link (rosload-cargo .asm())
 boot/freeldr/freeldr/rosload.cmake	1	# arch/i386/halstub.c # replaced by Rust (freeldr-rust/src/halstub.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# arch/i386/linux.S → reactos-link
@@ -771,7 +769,6 @@ boot/freeldr/freeldr/rosload.cmake	1	# disk/scsiport.c — DELETED: SCSI emulati
 boot/freeldr/freeldr/rosload.cmake	1	# drvmap.S is 16-bit (.code16) — clang can't assemble it, so it stays a
 boot/freeldr/freeldr/rosload.cmake	1	# gcc-built object (reused directly by rosload-cargo). linux.S → reactos-link
 boot/freeldr/freeldr/rosload.cmake	1	# lib/rtl/libsupp.c # replaced by Rust (freeldr-rust/src/libsupp.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# lib/strsafe_shim.c
 boot/freeldr/freeldr/rosload.cmake	1	# linuxboot.c # replaced by Rust (freeldr-rust/src/linuxboot.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
 boot/freeldr/freeldr/rosload.cmake	1	# miscboot.c # replaced by Rust (freeldr-rust/src/miscboot.rs)
@@ -790,7 +787,6 @@ boot/freeldr/freeldr/rosload.cmake	1	# ntoskrnl/ke/config.c — upstream factore
 boot/freeldr/freeldr/rosload.cmake	1	# options.c # replaced by Rust (freeldr-rust/src/options.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# oslist.c # replaced by Rust (freeldr-rust/src/oslist.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# rosload's asm (linux.S/misc.S) is assembled by reactos-link from raw .S now;
-boot/freeldr/freeldr/rosload.cmake	1	# strsafe_shim.c (variadic RtlStringCbPrintfA shim) is now compiled directly
 boot/freeldr/freeldr/rosload.cmake	1	# the per-arch asm (linux.S/misc.S) is now assembled by reactos-link from raw
 boot/freeldr/freeldr/rosload.cmake	1	# upstream from ntldropts.c + options.c, both of which are Rust here
 boot/freeldr/freeldr/uefi.cmake	1	# above), and its only remaining content — the per-arch asm (uefiasm.S +
@@ -809,8 +805,6 @@ boot/freeldr/freeldr/uefi.cmake	1	# cargo:rerun-if-changed then re-runs the link
 boot/freeldr/freeldr/uefi.cmake	1	# from uefildr-cargo's build.rs `.asm()` (those files only ever needed asm.inc,
 boot/freeldr/freeldr/uefi.cmake	1	# i386:i386trap.S + amd64:misc.S) — is now assembled DIRECTLY by reactos-link
 boot/freeldr/freeldr/uefi.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
-boot/freeldr/freeldr/uefi.cmake	1	# strsafe_shim.c (the variadic RtlStringCb* shim Rust stable can't host) is now
-boot/freeldr/freeldr/uefi.cmake	1	# via libfreeldr_rust_uefi.a, strsafe_shim.c via c_shims, the per-arch asm via
 boot/freeldr/install/CMakeLists.txt	1	# install.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/install.rs)
 boot/freeldr/install/CMakeLists.txt	1	# volume.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/volume.rs)
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/assert.c ## Requires a local implementation.
@@ -3584,11 +3578,9 @@ modules/rostests/winetests/user32/CMakeLists.txt	1	# (`CONTROL ... ,10,10,100,50
 ntoskrnl/CMakeLists.txt	1	# define only keeps the dead-mirror C copies (traphandler.c/traphdlr.c,
 ntoskrnl/CMakeLists.txt	1	# guid.c — replaced by Rust (ntoskrnl-rust/src/guid.rs)
 ntoskrnl/CMakeLists.txt	1	# guid.c)
-ntoskrnl/CMakeLists.txt	1	# kdbg_rust_shims.c is only built on i386/amd64 (KDBG is disabled on ARM64).
 ntoskrnl/CMakeLists.txt	1	# traphdlr.rs, feature-gated) and ke/amd64/trap.S is cargo-assembled by
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/amd64/mproc.c)
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/mproc.c)
-ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# kdbg_rust_shims.c is only built on i386/amd64 (KDBG is disabled on ARM64).
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# mproc.c is now translated to Rust (ke/i386/mproc.rs, ke/amd64/mproc.rs)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/sysinfo.c # Replaced by Rust ex/sysinfo.rs
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/pnpres.c # Replaced by Rust pnpres.rs
@@ -3670,7 +3662,6 @@ ntoskrnl/ntos.cmake	1	# kd64/i386/kdx86.c — replaced by Rust (ntoskrnl-rust/sr
 ntoskrnl/ntos.cmake	1	# kd_rust_shims.c removed — KdComPortInUse is now set directly from
 ntoskrnl/ntos.cmake	1	# kdbg/amd64/kdb_help.S — replaced by Rust global_asm! (kdbg/kdb_help.rs)
 ntoskrnl/ntos.cmake	1	# kdbg/i386/kdb_help.S — replaced by Rust global_asm! (kdbg/kdb_help.rs)
-ntoskrnl/ntos.cmake	1	# kdbg_rust_shims.c provides variadic KdbPrintf/KdbpPrint that
 ntoskrnl/ntos.cmake	1	# ke/arm64/stubs_asm.S + boot.S — REMOVED 2026-05-07. Translated to
 ntoskrnl/ntos.cmake	2	# ke/x86x64/cpuinfo.c — new upstream shared x86/x64 CPU-info TU (post-fork).
 ntoskrnl/ntos.cmake	1	# mm/ARM3/virtual.c — Rust on all 3 arches (ntoskrnl-rust/src/ARM3/virtual.rs).
@@ -3679,7 +3670,6 @@ ntoskrnl/ntos.cmake	1	# mm/section_pe.c — replaced by Rust (ntoskrnl-rust/src/
 ntoskrnl/ntos.cmake	1	# ob_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/ob.rs + shim_exports.rs)
 ntoskrnl/ntos.cmake	1	# pnpnotify.c: Rust version on all arches
 ntoskrnl/ntos.cmake	1	# ps_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/ps.rs + shim_exports.rs)
-ntoskrnl/ntos.cmake	1	# the C kdb_cli.c that Rust references via extern decls.
 ntoskrnl/ntos.cmake	1	# tier1_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/tier1.rs + shim_exports.rs)
 ntoskrnl/ntos.cmake	1	#$<$<STREQUAL:${ARCH},i386>:${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/arb/arbbus.c>
 ntoskrnl/ntos.cmake	1	#$<$<STREQUAL:${ARCH},i386>:${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/arb/arbdma.c>
@@ -3969,14 +3959,12 @@ sdk/lib/crt/libcntpr.cmake	1	# (i386 uses *_asm.s, REMOVE_ITEM'd from the asm li
 sdk/lib/crt/libcntpr.cmake	1	# (iswctype) + is_wctype.c (is_wctype).
 sdk/lib/crt/libcntpr.cmake	1	# + mem/memicmp.c + stdlib/rand_nt.c + string/ctype.c + iswctype_nt.c +
 sdk/lib/crt/libcntpr.cmake	1	# NOT 80-bit here: gcc.cmake passes -mlong-double-64.) div.c is NOT here — it's
-sdk/lib/crt/libcntpr.cmake	1	# Wave SCANF: the kernel's variadic scanf shell. scanf.c (full C engine)
 sdk/lib/crt/libcntpr.cmake	1	# Wave WCS flips the kernel (_LIBCNT_) slice of wcs.c — the 8 pure wide
 sdk/lib/crt/libcntpr.cmake	1	# amd64/arm64; i386 keeps its x87 atan_asm.s / atan2_asm.s — modf is not in
 sdk/lib/crt/libcntpr.cmake	1	# amd64/arm64; i386 keeps tan_asm.s). Uniform sin/cos quotient per the
 sdk/lib/crt/libcntpr.cmake	1	# appends printf/format_float.c + format_floatw.c — the Rust
 sdk/lib/crt/libcntpr.cmake	1	# arm64/{ldexp,logb}.c (logb.c holds both _logb and _logbf).
 sdk/lib/crt/libcntpr.cmake	1	# cabi/wcs.rs. The rest of wcs.c is #ifndef _LIBCNT_ (msvcrt-only:
-sdk/lib/crt/libcntpr.cmake	1	# cnt_v*scanf in libcntpr_rust.a. (CRT/msvcrt keeps the full C scanf.c.)
 sdk/lib/crt/libcntpr.cmake	1	# codegen unit, hence objects. (wctype.c, the wine_wctype_table data, is gone.)
 sdk/lib/crt/libcntpr.cmake	1	# compiled them; the C streamout.c/wstreamout.c are already Rust above.)
 sdk/lib/crt/libcntpr.cmake	1	# ctype.c (tables _ctype/_wctype + _pctype/_pwctype + _isctype + narrow
@@ -3990,9 +3978,9 @@ sdk/lib/crt/libcntpr.cmake	1	# in libcntpr. Faithful port of the AMD-libm math/l
 sdk/lib/crt/libcntpr.cmake	1	# is*/_tolower/_toupper/toupper + wide isw*/towlower) + iswctype_nt.c
 sdk/lib/crt/libcntpr.cmake	1	# is_wctype.c are all-arch (Wave MEM2/RAND/CTYPE, cnt-difftest-gated).
 sdk/lib/crt/libcntpr.cmake	1	# math/*f.c in a different archive). The Rust reuses the f64 foundation
+sdk/lib/crt/libcntpr.cmake	1	# scanf.c (the full C engine) is REMOVE_ITEM'd above: sscanf & co. are cnt-rust's cabi/manual.rs.
 sdk/lib/crt/libcntpr.cmake	1	# the i386 libm_sse2.c SSE-register wrappers, nexttowardf.c (an f32 return,
 sdk/lib/crt/libcntpr.cmake	1	# the portable math/sqrt.c fast-invsqrt approximation) — cnt-rust replaces
-sdk/lib/crt/libcntpr.cmake	1	# tiny scanf_trampoline.c — Rust can't DEFINE variadics on stable. It
 sdk/lib/crt/libcntpr.cmake	1	# uses *_asm.s, so REMOVE_ITEM is a harmless no-op there); mem/memccpy.c
 sdk/lib/crt/libcntpr.cmake	1	# wctype.c (wine_wctype_table, 17,152 u16 of generated data): nothing the kernel links reads
 sdk/lib/crt/libcntpr.cmake	1	# which the no-SSE kernel cell cannot compile), exp2f.c (f32

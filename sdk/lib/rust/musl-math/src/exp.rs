@@ -38,7 +38,7 @@ fn specialcase(tmp: f64, mut sbits: u64, ki: u64, scale_down: u64, mul: f64) -> 
             y = 0.0;
         }
         // The underflow exception, signalled explicitly.
-        core::hint::black_box(barrier(p2(-1022)) * p2(-1022));
+        crate::barrier(barrier(p2(-1022)) * p2(-1022));
         return (p2(-1022) * y, MathErr::Underflow);
     }
     ok(p2(-1022) * y)

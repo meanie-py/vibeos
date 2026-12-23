@@ -2105,6 +2105,19 @@ pub unsafe extern "system" fn ObOpenObjectByPointer(
 
     header = OBJECT_TO_OBJECT_HEADER(object);
 
+    // A process or thread is on its list and in the CID table before its creator inserts it, and
+    // the first handle opened on an object takes its create information. If that is not the
+    // creator's own handle, ObInsertObject fails and the new thread dies unstarted, so nobody else
+    // can open one before then; an unknown ID gives the same status. (The C opens it.) Other types
+    // are not refused: SeCopyClientToken's copy is opened here without ever being inserted.
+    let object_flags = (&raw const (*header).Flags).read_volatile();
+    if object_flags & OB_FLAG_CREATE_INFO != 0
+        && ((*header).Type == PsThreadType || (*header).Type == PsProcessType)
+    {
+        ObDereferenceObject(object);
+        return STATUS_INVALID_PARAMETER;
+    }
+
     if passed_access_state.is_null() {
         passed_access_state = &mut access_state as *mut _;
         status = SeCreateAccessState(

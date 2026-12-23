@@ -937,12 +937,6 @@ pub unsafe extern "system" fn StrDupA(lpszStr: LPCSTR) -> LPSTR {
             return ::core::ptr::null_mut();
         }
     }
-    #[cfg(any())]
-    {
-        if lpszStr.is_null() {
-            return ::core::ptr::null_mut();
-        }
-    }
     iLen = if !lpszStr.is_null() {
         strlen(lpszStr as *const ::core::ffi::c_char) as ::core::ffi::c_int
             + 1

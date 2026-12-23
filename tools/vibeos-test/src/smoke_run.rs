@@ -261,7 +261,10 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
     let stdout = text(&proc, "stdout");
     let stderr = text(&proc, "stderr");
     c.log("network pytest", &format!("{stdout}{stderr}"))?;
-    let summary = summary(stdout);
+    let mut summary = summary(stdout).to_string();
+    for note in crate::vm::guestfwd_notes(&c.run_dir.join("net")) {
+        summary.push_str(&format!("; {note}"));
+    }
     if proc["returncode"].as_i64() == Some(0) {
         return c.stage("net", "ok", summary, json!([]));
     }
@@ -372,8 +375,10 @@ fn payload_plan(
         // smoke's one vCPU those applets take most of the CPU for the whole boot (osk and
         // magnify blitting in win32k), which a long payload measures as its own slowness.
         p.quiet |= spec_truthy(&test["quiet"]);
+        // `{root}` is this tree: QEMU needs an absolute path to a payload's own disk image.
         if spec_truthy(&test["qemu_extra_args"]) {
-            p.extra.push(spec_string(&test["qemu_extra_args"]))
+            let extra = spec_string(&test["qemu_extra_args"]);
+            p.extra.push(extra.replace("{root}", &root.to_string_lossy()))
         }
         if spec_truthy(&test["net"]) && !p.pytest_arch.ends_with("-net") {
             if p.pytest_arch == "amd64-bios" {
@@ -434,6 +439,8 @@ fn payload_stage(
         "--timeout".into(),
         timeout.to_string(),
         "-q".into(),
+        // A passing payload's notes ("better than N, lower its row") belong in the log too.
+        "-rP".into(),
         "-p".into(),
         "no:cacheprovider".into(),
     ];
@@ -584,6 +591,55 @@ fn boot_evidence(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
     }
     c.update(json!({"extra":extra}))
 }
+/// What `SPECIALPOOL=` covered in the VMs of these boots, payload ones too: the worst of their
+/// `smoke_checks::special_pool_check` results, or null when it wasn't asked for.
+pub fn special_pool_evidence(run_dir: &Path, results: &[Value], env: &Env) -> Result<Value> {
+    let mut logs: Vec<PathBuf> = results
+        .iter()
+        .map(|r| text(r, "serial_log"))
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    for idx in 1..=results.len() {
+        let dir = run_dir.join(if idx == 1 {
+            "payload".into()
+        } else {
+            format!("payload{idx}")
+        });
+        if dir.is_dir() {
+            logs.extend(logfiles(&dir)?)
+        }
+    }
+    let rank = |v: &Value| match v["status"].as_str() {
+        Some("fail") => 3,
+        Some("warn") => 2,
+        Some(_) => 1,
+        None => 0,
+    };
+    let mut worst = Value::Null;
+    for path in logs.iter().filter(|p| p.is_file()) {
+        let stage = smoke_checks::special_pool_check(&read_lossy(path)?, env);
+        if rank(&stage) > rank(&worst) {
+            worst = stage
+        }
+    }
+    Ok(worst)
+}
+fn special_pool_stage(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
+    let worst = special_pool_evidence(&c.run_dir, results, &c.env)?;
+    if worst.is_null() {
+        return Ok(());
+    }
+    if worst["status"] == "fail" && c.classification()?.is_empty() {
+        c.class("SPECIALPOOL_NOT_ARMED")?
+    }
+    c.stage(
+        "special-pool",
+        text(&worst, "status"),
+        text(&worst, "detail"),
+        worst["salient"].clone(),
+    )
+}
 fn fail_preflight(
     c: &mut Context<'_>,
     class: &str,
@@ -608,6 +664,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     format!("booting like {}", l.run.display()),
                     json!(l.lines),
                 )?;
+                if let Some(media) = l.boot_media {
+                    c.set_env("VIBEOS_BOOT_MEDIA", media.to_string_lossy())?;
+                }
                 liked = l.options;
                 options = &liked;
             }
@@ -1179,6 +1238,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )?
         }
     }
+    special_pool_stage(&mut c, &results)?;
     if actual_total > 1 {
         c.update(json!({"extra":{"flake_rate":format!("{passes}/{actual_total}")}}))?;
         if passes > 0 && passes < actual_total {
@@ -1379,14 +1439,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("tools/payloads/load");
         fs::create_dir_all(&p).unwrap();
-        fs::write(p.join("payload.yaml"),"test:\n  launch_drain_secs: 7200\n  vm_memory: 2G\n  qemu_extra_args: '-device e1000'\n  net: true\n").unwrap();
+        fs::write(p.join("payload.yaml"),"test:\n  launch_drain_secs: 7200\n  vm_memory: 2G\n  qemu_extra_args: '-device e1000 -drive file={root}/d.img'\n  net: true\n").unwrap();
         let plan = payload_plan(dir.path(), "load", "amd64", Some("amd64-bios"), "").unwrap();
         assert!(plan.refusal.is_some());
         let plan = payload_plan(dir.path(), "load", "amd64", None, "768M").unwrap();
         assert_eq!(plan.drain, 7200.);
         assert_eq!(plan.memory, "768M");
         assert_eq!(plan.pytest_arch, "amd64-uefi-net");
-        assert_eq!(plan.extra, vec!["-device e1000"]);
+        assert_eq!(
+            plan.extra,
+            vec![format!("-device e1000 -drive file={}/d.img", dir.path().display())]
+        );
     }
     #[test]
     fn payload_quiet_reaches_the_plan() {

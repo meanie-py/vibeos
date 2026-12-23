@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from conformance_probe import POISONING, split_at_wedge
+from conformance_probe import POISONING, parse_results, split_at_wedge
 
 
 def test_no_wedge_keeps_every_verdict() -> None:
@@ -88,3 +88,13 @@ def test_timeout_is_the_poisoning_verdict() -> None:
     assert "TIMEOUT" in POISONING
     assert "NO-END" not in POISONING
     assert "CRASH" not in POISONING
+
+
+def test_a_finished_test_with_failed_checks_is_not_passing():
+    # 20261222-163355-gLqE3l: PsExitTeb caught a stale pointer, and the summary said NOW PASSING.
+    text = """# header
+PsExitTeb OK pass=8 fail=1 skip=0 exit=1
+PsNotify OK pass=26 fail=0 skip=0 exit=0
+ExFastMutex CRASH pass=0 fail=10 skip=0
+"""
+    assert parse_results(text) == {"PsExitTeb": "FAIL=1", "PsNotify": "OK", "ExFastMutex": "CRASH"}

@@ -3326,6 +3326,8 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
     # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.
     monkeypatch.setenv("VIBEOS_GATE_APPSTORM32", "always")
     monkeypatch.setenv("VIBEOS_GATE_WOW64_WINE", "always")
+    # The slow lane keeps its default, even when the gate running these tests forces it on.
+    monkeypatch.delenv("VIBEOS_GATE_WOW64_WINE_SLOW", raising=False)
     monkeypatch.setattr(
         gate_mod,
         "_payload_lane_once",
@@ -7777,13 +7779,14 @@ def test_kernel_assert_check_keeps_the_old_bugcheck_verdict():
     bad = smoke_mod._kernel_assert_check("boot noise\n" + fired)
     assert bad and bad["classification"] == "KERNEL_ASSERT"
     assert "1 kernel assertion(s) failed" in bad["salient"][0]
-    # Drivers' and ntkrnl-sys's asserts printed before this change too; they keep their own checks.
-    assert (
-        smoke_mod._kernel_assert_check("*** ASSERT FAILED: x at fastfat-rust/src/a.rs:1\n") is None
-    )
-    assert (
-        smoke_mod._kernel_assert_check("*** ASSERT FAILED: y at ntkrnl-sys/src/mm.rs:954\n") is None
-    )
+    # Any crate counts. Leaving ntkrnl-sys out passed an i386 boot whose page table counts had
+    # overflowed (20261222-123832-xndDam).
+    for where in ("ntkrnl-sys/src/inline/mm.rs:1304", "fastfat-rust/src/a.rs:1"):
+        bad = smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: y at {where}\n")
+        assert bad and bad["classification"] == "KERNEL_ASSERT"
+    # The kmtest launcher's own C assert follows a hang that has its own verdict.
+    launcher = r"\modules\rostests\kmtests\kmtest\support.c:52"
+    assert smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: x at {launcher}\n") is None
     assert smoke_mod._kernel_assert_check("") is None
 
 

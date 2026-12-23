@@ -13,7 +13,8 @@
 //!   `<name>.json` (215 dirs / 27 G after the i386 kernel cells left `i686-kernel.json`).
 //! * RETIRED LAYOUTS: `build-<arch>/**/rust-*-target` dirs build.ninja no longer names, the
 //!   private `-cargo-link` / `-rustlib` dirs an arch stops reading once its cache enables
-//!   link/body shards, and body-storage shards no build has acquired for three days.
+//!   link/body shards, and body-storage shards no build has acquired for three days, or
+//!   for an hour when the toolchain pin they record is no longer the tree's (`other_pin`).
 //!
 //! Nothing younger than the idle window (default 24h) is touched. Idle is NOT unused: cargo
 //! never rewrites a fresh unit, so a unit only some cells link reads as idle whenever those
@@ -99,6 +100,9 @@ const IDENTITY: [&str; 5] = ["target", "path", "profile", "features", "compile_k
 const HASHED_SUBDIRS: [&str; 4] = ["deps", "build", "incremental", ".fingerprint"];
 const MODULE_DIR_OTHER: [&str; 4] = ["release", "debug", "CACHEDIR.TAG", "tmp"];
 pub const BODY_SHARD_IDLE_SECONDS: f64 = 72.0 * 3600.0;
+/// reactos-link's body_storage.rs: a shard's lock, and the configuration it was built for.
+const BODY_LOCK: &str = ".body-storage.lock";
+const BODY_CONFIG: &str = ".body-storage.config-v1";
 /// How long a whole cargo dir whose locks are all free must be untouched (CARGO LIVENESS).
 /// The lock says no cargo is running; this covers the gap between two runs of a loop.
 pub const CARGO_IDLE_FLOOR: f64 = 3600.0;
@@ -345,12 +349,12 @@ fn cargo_idle(dir: &Path, now: f64, idle: f64) -> Result<bool> {
     idle_for(dir, now, idle.min(CARGO_IDLE_FLOOR))
 }
 
-/// Remove everything in `dir` but its `.cargo-lock` files (and the dirs that hold them),
+/// Remove everything in `dir` but its lock files (and the dirs that hold them),
 /// which the caller holds: deleting a held lock would let a new cargo lock a fresh inode.
 fn empty_but_locks(dir: &Path) -> io::Result<()> {
     for e in fs::read_dir(dir)? {
         let p = e?.path();
-        if name_of(&p) == ".cargo-lock" {
+        if [BODY_LOCK, ".cargo-lock"].contains(&name_of(&p).as_str()) {
             continue;
         }
         let r = if real_dir(&p) {
@@ -784,7 +788,7 @@ fn retired_layouts(worktree: &Path, now: f64, idle: f64) -> Result<Vec<PathBuf>>
             }
         }
     }
-    dead.extend(idle_body_shards(&target, now)?);
+    dead.extend(idle_body_shards(worktree, &target, now)?);
     if !builds.is_empty()
         && target.is_dir()
         && builds
@@ -803,10 +807,40 @@ fn retired_layouts(worktree: &Path, now: f64, idle: f64) -> Result<Vec<PathBuf>>
     Ok(dead)
 }
 
-/// Body-storage shards whose `.body-storage.lock` (stamped on every acquire) is three days
-/// old and which no build holds right now.
-fn idle_body_shards(target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
+/// Whether the shard records a toolchain pin that is not the tree's: reactos-link names a
+/// shard by `<target>|<pin file's bytes>|<flags>` (`.body-storage.config-v1`), so no build of
+/// this tree can ask for it again. An edit of rust-toolchain.toml that kept the compiler left
+/// a second full generation (3 to 6 GiB) in every lane for three days (2026-12-20). What the
+/// builds link cannot say which shards are in use: a cell-cache hit links none.
+fn other_pin(shard: &Path, pins: &[String]) -> bool {
+    let Ok(config) = fs::read_to_string(shard.join(BODY_CONFIG)) else {
+        return false;
+    };
+    let mut parts = config.splitn(3, '|');
+    let (Some(_), Some(pin), Some(_)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    // As a build writes it, or this is a layout we do not know.
+    pin.starts_with('[') && pin.ends_with(']') && !pins.iter().any(|p| p == pin)
+}
+/// Nothing left but lock files: what `apply` leaves of a shard.
+fn only_locks(dir: &Path) -> bool {
+    each_below(dir, &mut |p| {
+        let lock = [BODY_LOCK, ".cargo-lock"].contains(&name_of(p).as_str());
+        if lock || real_dir(p) { Ok(()) } else { Err(io::Error::other("a file")) }
+    })
+    .is_ok()
+}
+
+/// Body-storage shards no build holds right now and whose `.body-storage.lock` (stamped on
+/// every acquire) is three days old, or an hour for one of another toolchain pin.
+fn idle_body_shards(worktree: &Path, target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
     let mut dead = Vec::new();
+    // Both, or no shard is judged by its pin.
+    let pins: Option<Vec<String>> = ["rust-toolchain.toml", ".rust-nightly"]
+        .iter()
+        .map(|f| fs::read(worktree.join(f)).ok().map(|b| format!("{b:?}")))
+        .collect();
     if !target_root.is_dir() {
         return Ok(dead);
     }
@@ -814,13 +848,15 @@ fn idle_body_shards(target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
         if !BODY_SHARD.is_match(&name_of(&entry)) || !real_dir(&entry) {
             continue;
         }
-        let lock = entry.join(".body-storage.lock");
+        let lock = entry.join(BODY_LOCK);
         let meta = match fs::metadata(&lock) {
             Ok(m) => m,
             Err(e) if not_found(&e) => continue, // no lock yet: not ours to judge
             Err(e) => return Err(e.into()),
         };
-        if now - mtime(&meta) < BODY_SHARD_IDLE_SECONDS {
+        let unreachable = pins.as_ref().is_some_and(|pins| other_pin(&entry, pins));
+        let idle = if unreachable { CARGO_IDLE_FLOOR } else { BODY_SHARD_IDLE_SECONDS };
+        if now - mtime(&meta) < idle || only_locks(&entry) {
             continue;
         }
         let handle = match fs::File::open(&lock) {
@@ -1120,7 +1156,10 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
             continue;
         }
         let whole = if real_dir(p) && unit_profile(p).is_none() {
-            cargo_locks(p)
+            let mut locks = cargo_locks(p);
+            // A build holds the shard's own lock before cargo takes any.
+            locks.extend(Some(p.join(BODY_LOCK)).filter(|l| l.is_file()));
+            locks
         } else {
             vec![]
         };
@@ -1685,6 +1724,56 @@ mod tests {
             going.contains(&shards[1]),
             "the unreferenced idle shard still goes: {going:?}"
         );
+    }
+
+    #[test]
+    fn a_shard_of_another_toolchain_pin_goes_after_an_hour_and_never_under_a_build() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path();
+        fs::write(wt.join("rust-toolchain.toml"), "# new\nchannel = \"1.92.0\"\n").unwrap();
+        fs::write(wt.join(".rust-nightly"), "nightly-x\n").unwrap();
+        let shard = |n: u32, pin: &str| {
+            let s = wt.join(format!(
+                "sdk/lib/rust/target/body-storage-v1-amd64-{n:016x}-0-rustlib"
+            ));
+            fs::create_dir_all(s.join("release/deps")).unwrap();
+            fs::write(s.join("release/deps/libx.rlib"), "x").unwrap();
+            fs::write(s.join("release/.cargo-lock"), "").unwrap();
+            fs::write(s.join(BODY_LOCK), "").unwrap();
+            let config = format!("{:?}|{:?}|[]", b"a|b", pin.as_bytes());
+            fs::write(s.join(BODY_CONFIG), config).unwrap();
+            s
+        };
+        let stable = shard(1, "# new\nchannel = \"1.92.0\"\n");
+        let nightly = shard(2, "nightly-x\n");
+        let old = shard(3, "channel = \"1.92.0\"\n");
+        let unknown = shard(4, "");
+        fs::write(unknown.join(BODY_CONFIG), "another layout").unwrap();
+        let going = |at: f64| {
+            let plan = plan_worktree(wt, now() + at, 24.0).unwrap();
+            (plan.paths.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), plan)
+        };
+        assert!(going(1800.0).0.is_empty(), "used half an hour ago");
+        let (paths, plan) = going(4000.0);
+        assert_eq!(paths, [old.clone()], "only the one no build here can ask for");
+        // A build that takes the shard after the plan keeps it whole.
+        let held = fs::File::open(old.join(BODY_LOCK)).unwrap();
+        held.lock().unwrap();
+        assert!(going(4000.0).0.is_empty(), "not planned while held");
+        let done = apply(wt, &plan).unwrap();
+        assert_eq!((done.freed, done.busy.len()), (0, 1), "{:?}", done.failures);
+        assert!(old.join("release/deps/libx.rlib").exists());
+        held.unlock().unwrap();
+        assert!(apply(wt, &plan).unwrap().freed > 0);
+        assert!(!old.join("release/deps").exists() && old.join(BODY_LOCK).exists());
+        assert!(!old.join(BODY_CONFIG).exists());
+        // What is left is not planned again, and without a pin to compare nothing goes early.
+        assert!(going(4000.0).0.is_empty());
+        let old = shard(3, "channel = \"1.92.0\"\n");
+        fs::remove_file(wt.join(".rust-nightly")).unwrap();
+        assert!(going(4000.0).0.is_empty());
+        let after = going(BODY_SHARD_IDLE_SECONDS + 60.0).0;
+        assert_eq!(after, [stable, nightly, old, unknown], "the three-day rule is as it was");
     }
 
     #[test]

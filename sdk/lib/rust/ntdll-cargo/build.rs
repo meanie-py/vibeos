@@ -54,7 +54,8 @@ fn main() {
     // i386 (x86) omits float — its no-SSE softfloat build takes the C residual
     // format_float.c/format_floatw.c from liblibcntpr.a instead.
     // i386: `ci` = the five `_CI*` thunks ntdll.spec exports (ci-thunks).
-    let cnt_feats: &[&str] = if arch == "x86" { &["ci"] } else { &["float"] };
+    // `win32-pow` = its `pow` export, Rust with Windows' contract (was math/i386/pow_asm.s).
+    let cnt_feats: &[&str] = if arch == "x86" { &["ci", "win32-pow"] } else { &["float"] };
 
     let stem = match arch.as_str() {
         "x86" => "i386",
@@ -101,9 +102,6 @@ fn main() {
     //   - the thin variadic printf shells (Rust stable can't DEFINE C variadics):
     //     sprintf/swprintf/vsprintf + the _sn*/_vsn*/_vscwprintf family — each a
     //     `va_start; streamout(...); va_end` shell over the Rust engine,
-    //   - the scanf variadic trampolines (sscanf/swscanf/… → cnt_v*scanf),
-    //     cnt-rust's own cabi/scanf_trampoline.c (REMOVE'd from libcntpr.cmake and
-    //     re-added here for the cargo drive).
     // __chkstk is NOT listed: it comes from the clang_rt.builtins the engine links
     // (the canonical clang stack probe), same as ntoskrnl-cargo amd64. i386/arm64
     // keep liblibcntpr.a — their residue (i386: _CIxxx + integer asm → asm_archive)
@@ -114,7 +112,6 @@ fn main() {
     //   - i386 _CIxxx math wrappers + amd64 SEH personality + _fltused (LEAF batch);
     //   - the C-variadic printf shells + _swprintf + _vscwprintf (printf batch,
     //     -DCRT_PRINTF_HEADERLESS);
-    //   - scanf_trampoline.c (stdarg/stddef only — toolchain headers, no cmake).
     // So ntdll no longer calls c_from_compile_db — its cargo link is free of
     // cmake's compile_commands.json. (i386 integer/ftol/chkstk asm: cntpr_asm.)
     let cntpr_residue: Vec<&str> = Vec::new();
@@ -135,10 +132,6 @@ fn main() {
             "sdk/lib/crt/math/i386/aullrem_asm.s",
             "sdk/lib/crt/math/i386/aullshr_asm.s",
             "sdk/lib/crt/math/i386/ftol_asm.s",
-            // x87 pow/fmod (ntdll exports pow): this cell's cnt-rust-lib is the builtin
-            // no-SSE i686 build, which leaves them to the asm (cnt-rust/src/cabi/math.rs).
-            "sdk/lib/crt/math/i386/pow_asm.s",
-            "sdk/lib/crt/math/i386/fmod_asm.s",
             "sdk/lib/crt/except/i386/chkstk_asm.s",
         ]
     } else {
@@ -222,10 +215,8 @@ fn main() {
     // disasm-identical vs the header build (WS1 harness). Moving them empties
     // cntpr_residue → ntdll drops c_from_compile_db entirely.
     // The printf shells, va_list and `...` alike, are Rust now: cnt-rust
-    // cabi/printf_shells.rs (the `...` ones as varargs-rust va_entry! thunks, 2026-12-10).
-    ndll_shims.extend_from_slice(&[
-        "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
-    ]);
+    // cabi/printf_shells.rs (the `...` ones as varargs-rust va_entry! thunks, 2026-12-10),
+    // and so are the scanf ones (cabi/manual.rs, 2026-12-22).
 
     let mut linker = Linker::new(target_json);
     linker = linker

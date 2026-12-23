@@ -850,7 +850,7 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | The 32-bit shell stack loads and draws: explorer → shell32, comctl32, browseui, shdocvw, ole32, oleaut32 | Staged in syswow64, never run by a graded guest | A graded guest or app that opens shell32 UI: a file dialog, a folder view. appstorm32 does this. |
 | Stock i386 apps and control-panel applets run | Launched after the graded program but neither graded nor captured | **Gap 2.** appstorm32 grades ~55 apps and applets as an x86 process, so every launch resolves to the i386 copy. **Measured on amd64 (2026-12-13): 31 pass, 24 fail** (runs `20261213-071932-3Y1zKu`, `20261213-093810-lQJ0U1`), against 55/55 for the same sweep on native i386 from the same tree (`20261213-084123-zAk0mB`): the 24 are WoW64 gaps, not regressions. It gates as a ratchet, `tools/payloads/appstorm32/ratchet-amd64.txt`: no listed item may stop passing. **Then 50/55** (`20261213-141359-iE418P`) after two thunk fixes: HWND_MESSAGE sign-extends, and SystemProcessInformation is converted for 32-bit callers. The 5 left are owed, below. |
 | Wine suites graded natively on i386 against the 32-bit DLL build: msxml3, the ~20 `portwinetest` modules, others in `rust-port-status.md` | Only `user32_winetest`, and not in the gate | **Gap 1**, plus one payload variant per suite: the test exe at `build_arch: i386`, its module staged into syswow64 (appstorm32's `guest_sets` is the mechanism) |
-| i386-only code paths in user mode: stdcall/thiscall decoration, the x87 CRT, `except_i386` SEH, i386 asm thunks | They run under WoW64, but only when a guest reaches them | fault32 (SEH) and selfmod32 cover some; the x87 CRT paths have no 32-bit guest. The CRT lane's `crtmath`/`fenv`/`matherrs` payloads are the candidates, at `build_arch: i386`. |
+| i386-only code paths in user mode: stdcall/thiscall decoration, the x87 CRT, `except_i386` SEH, i386 asm thunks | They run under WoW64, but only when a guest reaches them | fault32 (SEH) and selfmod32 cover some. **The x87 CRT is covered since 2026-12-21:** payloads `crtmath`, `fenv32`, `matherrs32` and `ntpow` run as 32-bit guests on amd64. Their first run found syswow64 had no crtdll, msvcrt20 or msvcrt40 (Windows ships all three); they are closure roots now. |
 | A 32-bit process can start a batch file, `cmd /c`, or any system program (reg, regsvr32, rundll32, msiexec, xcopy...) | **Failed** until the closure tool's `--system32-twins`: none of the 132 system32 programs had an i386 copy in syswow64 except ~20 hand-picked applets, so `CreateProcess("x.bat")` from a 32-bit process returned error 2 (vdmprobe, below). The same call from 64-bit runs it. | **Closed** on the amd64 livecd: every Win32 system32 program now gets an i386 twin, derived from the media manifests, and configure fails if an amd64 system32 program has no i386 build. spawn32 rung 15 grades `system32\cmd.exe /c exit 7`: it passes for both widths, with all 26 ladder guests PASS (run `20261212-185320-WPiBiP`, payload boot). **Owed:** the FEX ramdisk stages only cmd.exe, since all twins there would cost ~250 MB of guest RAM. |
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
 | Every NT syscall a 32-bit program makes reaches the kernel natively | Through the WoW64 syscall tables: a generated thunk, or a hand marshaller (`Wow64ManualDispatch`) for an entry left `None` | **4 of 303** nt entries have neither: NtQueryQuotaInformationFile, NtSetQuotaInformationFile, NtReadFileScatter, NtWriteFileGather. Each fails loud by name at runtime (STATUS_INVALID_SYSTEM_SERVICE), never passes through. Ratchet: lint `wow64_thunk_coverage`, baseline `tools/lint-baseline/wow64_thunk_coverage.txt` (2026-12-20). **Owner:** wow64-amd64 (fex). |
@@ -1054,9 +1054,10 @@ ladder guests, `mkramdisk.sh`'s FEX staging for arm64, and the `build_arch: i386
   daily: 667 s on gate `20261220-202537-uqiE7S`, graded by
   `tools/payloads/wow64winetest/ratchet-amd64.txt` (7 of 21 subtests pass). The gate builds
   user32_winetest in the i386 TEST TREE (`build --test-tree`, build-i386-tests), never in
-  build-i386, and wow64cpu stages it from there. Owed: user32 msg, sysparams and win hang under
-  WoW64 (each hit the sweep's 120 s kill on gate `20261220-195317-kk5Kc4`) and are skipped in
-  the payload's build.sh; the 14 failing subtests.
+  build-i386, and wow64cpu stages it from there. user32 msg, sysparams and win were
+  skipped as hangs after gate `20261220-195317-kk5Kc4`; they only take longer than the sweep's
+  120 s (150, 95 and 83 s), and have a boot of their own, `wow64-wine-slow:amd64` (payload
+  `wow64winetest-slow`), daily, in a gate that does not also run this one. Owed: the failing subtests.
 - **P2's tail done (2026-12-21, branch `wow64-p2-tail`):** msxml3 and the 21 `portwinetest`
   suites joined user32 in `wow64-wine:amd64`, as i386 exes in the test tree rather than as
   `build_arch: i386` pair variants: one list, `tools/payloads/wow64winetest/suites.txt`, read
@@ -1081,6 +1082,34 @@ tree built no rostests. So, in order:
   into SysWOW64 and is graded under WoW64 against a committed ratchet. msxml3 and the
   `portwinetest` set follow as `build_arch: i386` pair variants (`winetest-pairs.toml` has
   none yet).
+  - **P2 status, 2026-12-22: SysWOW64 carries the whole 32-bit user mode.** It was the import
+    closure of a few roots, so a DLL that a 32-bit app imports or loads by name was often missing
+    (inetmib1, oledlg, shcore...). `payload_closure::system32_twins` now twins every Win32 module
+    amd64 ships in system32, less `tools/fex/wow64-no-twin.txt` (a name and a reason per line).
+    In 23 suites (`20261222-073133-ZhlLvS`, against `20261222-043019-aHFua3`), inetmib1 `main` and
+    oledlg `main` now pass; shcore ran 0 tests before and now runs 226 with 4 failures, as it
+    does natively. Paired with the native run `20261222-070605-1c8CLE`
+    (payload `winetest64`), msrle32 `msrle` was the only subtest that failed only under WoW64 (fixed since, below).
+    Cost: amd64 livecd.iso 626.0 to 696.3 MB, syswow64 659 to 835 files; time to the desktop
+    marker is unchanged (18.9-19.9 s before, 18.2-20.1 s after, three boots each).
+  - **msrle32 was a registry-view bug, not a missing registration; fixed 2026-12-22 (fex,
+    `4170d3cf5c9`).** Once a 32-bit program had created a key under
+    `Wow6432Node\Microsoft\Windows NT\CurrentVersion`, winmm's CurrentVersion handle was the
+    32-bit key and its relative open of `drivers32` missed: the fallback to the 64-bit view covered
+    only opens that cross SOFTWARE (trace `20261222-060812-T9USk5`). Relative opens now fall back
+    too, and the subtest passes (`20261222-071940-eMqTEv`).
+  - **win32u.dll has no twin yet.** ntdll's `LdrpEnterGuestLayer` finds the 64-bit layer's imports
+    through the 32-bit program's own directory first, so an i386 win32u.dll in syswow64 is bound
+    into wow64.dll and every 32-bit program dies at start (0xC0000139). The post-build rule
+    `wow64_layer_binding` fails the build on any such name. **Owner:** research. **Next:** load the
+    layer and its imports from System32 only (on hold), then remove the rule and the
+    no-twin line together.
+  - **COM classes need no 32-bit copy for what we ship (2026-12-22).** payload `comclasses32` asks a
+    32-bit process for every registered class: 520 classes, 473 servers loaded, 364 class objects,
+    the same line for line on native i386 and under WoW64. wmiutils `path` ran 0 tests because
+    `syswow64\wbem` was missing, not for want of a `WOW6432Node\CLSID`. Third-party 32-bit servers
+    are the roadmap's "A 32-bit installer can break the 64-bit version of a COM class".
+    The FEX ramdisk on arm64 has no twins.
 - **P3.** Both lanes run green in the gate for a stretch alongside `smoke:i386`. I propose
   one weekend sprint of landings. Until then `smoke:i386` stays as the fallback.
 
@@ -1121,6 +1150,20 @@ tree built no rostests. So, in order:
    arms; the kernel-only `-sse,-sse2` sites (the 84 above); check-tooling's 4 i686
    escape-hatch rows (`tooling.rs:299-314`); and the lint-baseline lines for the deleted files.
    Kept: `hal/halx86` (shared with amd64, only its i386 arms go).
+
+   **Approved by the user, 2026-12-21 (via control-plane), with conditions; not met yet.** The
+   approval covers the 27 hand-translated `.rs` files only the i386 kernel uses, their generated
+   bindings and the matching `cfg(x86)` arms. All of these come first:
+   - `appstorm32` and `wow64-wine` green in the gate for a stretch, counted in days. appstorm32
+     day 1: 2026-12-22, gate `20261222-061212-YrJglp`. wow64-wine: no day yet.
+   - Steps 4 and 5 landed, and the open sweeper stall (roadmap, "LiveCD setup never finishes")
+     explained or fixed, not merely failing to recur.
+   - Nothing that user-mode i386 or SysWOW64 needs is in the cut: re-derive the list on current
+     master, prove each file has no other user, and send it to control-plane. If it is not the
+     27, say how; anything extra goes back to the user.
+
+   Paid `.responses` banks are not covered: park them. The cut is its own merge request and
+   gate, with all three builds.
 7. **(D2) Drop `-sse,-sse2` from i386 user mode**, at the 13 shared sites, and move
    spec-stubs-core to the stable builtin triple. That retires `.rust-nightly` and makes
    `scan_nightly_surface`'s exemption comment moot. Then replace `i386_abi`'s
@@ -1165,6 +1208,21 @@ tree built no rostests. So, in order:
      tanh, `_hypot`, and the `f` forms) must not also come from x87 asm in any user link;
      crtmath still lists several, but no DLL links it (msvcrt is `msvcrt-crt-cargo` alone),
      and the build linked clean with only the ntdll fix.
+     *ntdll part done 2026-12-21 (msvcrt-homebrew):* a scan of every i386 PE for x87
+     transcendental opcodes found one user-mode user, ntdll (`pow`, plus an unexported `fmod`
+     nothing needed). Its `pow` is now Rust (`cnt-rust/src/cabi/pow_win32.rs`, feature
+     `win32-pow`), builds with or without SSE2 and defines `_pow` once either way; both asm files
+     are out of `ntdll-cargo/build.rs`. win32k's pair still goes with step 6. The integer helpers
+     (alldiv..., ftol, chkstk) stay asm.
+     Graded against Windows 11's 32-bit ntdll (26300.9457, 2,524 rows): every NaN, zero and
+     infinity case matches to the bit, 73 rows differ by one last digit (ours is the correctly
+     rounded one on 99.7% of ordinary rows, Windows' on 96%, the old asm's on 49%), and Windows
+     raises a spurious Inexact on 128. The rounding mode changes only an overflow, in both.
+     Pinned by `ntpow-difftest` (host, i686) and `tools/payloads/ntpow` (guest).
+     **For the flag flip:** with SSE2 the body's exception flags land in MXCSR, not the x87
+     status word, and the wrapper pins only the x87 rounding mode. The `ntpow` payload reads the
+     x87 word, so its flag check goes red then: decide where Windows' caller would look, and
+     change the wrapper or the check.
    - **Finding 2, a cut-step-2 gap (fixed in `ebf7bc2b0a5`):** `build_arch: i386` payloads
      refused a `--usermode` build-i386 ("not built from this tree"), since only a full build
      wrote a receipt. A usermode build now records `<tree>.i386-usermode.json`.

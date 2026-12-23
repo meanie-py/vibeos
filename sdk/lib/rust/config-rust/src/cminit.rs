@@ -696,7 +696,7 @@ unsafe fn _wcsnicmp(s1: *const u16, s2: *const u16, n: usize) -> i32 {
     0
 }
 
-unsafe fn max(a: u32, b: u32) -> u32 {
+fn max(a: u32, b: u32) -> u32 {
     if a > b { a } else { b }
 }
 

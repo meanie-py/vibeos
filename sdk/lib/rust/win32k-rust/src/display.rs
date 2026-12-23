@@ -753,27 +753,31 @@ pub unsafe extern "system" fn UserOpenDisplaySettingsKey(
     pustrDevice: PUNICODE_STRING,
     bGlobal: BOOL,
 ) -> NTSTATUS {
-    let mut hkey: HKEY = core::ptr::null_mut();
-    let mut dispdev: DISPLAY_DEVICEW = core::mem::zeroed();
-    let mut Status: NTSTATUS;
+    // The C finds the key through UserEnumDisplayDevices, which for a named device looks up its
+    // first MONITOR and fails when none is registered. The mode is saved under the adapter, so
+    // open the adapter's key: a display without a monitor (sysfb) still has a saved mode.
+    // Without this, leaving Direct3D fullscreen failed with DXGI_ERROR_NOT_CURRENTLY_AVAILABLE.
+    if pustrDevice.is_null() {
+        EngpUpdateGraphicsDeviceList();
+    }
 
-    Status = UserEnumDisplayDevices(pustrDevice, 0, &mut dispdev, 0);
-    if !NT_SUCCESS(Status) {
-        return Status;
+    let pGraphicsDevice: PGRAPHICS_DEVICE = EngpFindGraphicsDevice(pustrDevice, 0);
+    if pGraphicsDevice.is_null() {
+        return STATUS_UNSUCCESSFUL;
     }
 
     if bGlobal != 0 {
         // FIXME: Need to fix the registry key somehow
     }
 
-    Status = RegOpenKey(dispdev.DeviceKey.as_mut_ptr(), &mut hkey);
-    if !NT_SUCCESS(Status) {
-        return Status;
+    let hkey: HKEY = crate::device::EngpGetRegistryHandleFromDeviceMap(pGraphicsDevice);
+    if hkey.is_null() {
+        return STATUS_UNSUCCESSFUL;
     }
 
     core::ptr::write_volatile(phkey, hkey);
 
-    Status
+    STATUS_SUCCESS
 }
 
 #[no_mangle]

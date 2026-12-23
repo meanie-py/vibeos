@@ -1,0 +1,21 @@
+# comclasses32: which registered COM classes a 32-bit process can load, on native i386 and
+# under WoW64. A measurement: compare two runs with compare.py.
+#   tools/payloads/comclasses32/build.sh
+#   VIBEOS_PAYLOAD=comclasses32 ./vibeos-cli build --arch <amd64|i386>
+#   ./vibeos-cli smoke --arch <arch> --payload comclasses32 --allow-stale
+name: comclasses32
+description: "COM: every registered in-proc class, loaded from a 32-bit process"
+arches: [amd64, i386]
+
+build_hint: "tools/payloads/comclasses32/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/comclasses32/comclasses32-i386.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/comclasses32.exe
+
+test:
+  launch_marker: "[COMCLASSES] done"
+  pass_marker: "[COMCLASSES] done classes="
+  launch_drain_secs: 900

@@ -9,7 +9,10 @@ use std::{
     os::{fd::AsRawFd, unix::fs::MetadataExt},
     path::{Path, PathBuf},
     process::Command,
-    sync::{LazyLock, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        LazyLock, Mutex,
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 static POLICY: LazyLock<Value> =
@@ -79,6 +82,40 @@ pub fn file(path: &Path) -> Result<Value> {
     }
     Ok(json!([m.mode(), format!("{:x}", hash.finalize())]))
 }
+/// `file` of each path, in order, on several threads: one thread spent 14 s of
+/// check-tooling's start waiting on the disk for 51,905 small files (2026-12-22).
+fn files(paths: &[PathBuf]) -> Result<Vec<Value>> {
+    const THREADS: usize = 16;
+    if paths.len() < 2 * THREADS {
+        return paths.iter().map(|p| file(p)).collect();
+    }
+    let next = AtomicUsize::new(0);
+    // Small shares, so one large file holds up only its own thread.
+    let shares: Vec<_> = paths.chunks(64).collect();
+    let mut done = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..THREADS)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = vec![];
+                    while let Some((i, share)) = {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        shares.get(i).map(|s| (i, s))
+                    } {
+                        mine.push((i, share.iter().map(|p| file(p)).collect::<Result<Vec<_>>>()));
+                    }
+                    mine
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap()).collect::<Vec<_>>()
+    });
+    done.sort_by_key(|(i, _)| *i);
+    let mut out = Vec::with_capacity(paths.len());
+    for (_, share) in done {
+        out.extend(share?);
+    }
+    Ok(out)
+}
 pub fn tree(root: &Path) -> Result<Value> {
     for p in root.ancestors().skip(1) {
         if p.is_symlink() {
@@ -90,7 +127,7 @@ pub fn tree(root: &Path) -> Result<Value> {
     if first[1] == "missing" {
         return Ok(json!(out));
     }
-    fn walk(base: &Path, dir: &Path, out: &mut Vec<Value>) -> Result<()> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
         let mut entries = fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
         entries.sort_by_key(|x| x.file_name());
         let mut dirs = vec![];
@@ -106,16 +143,20 @@ pub fn tree(root: &Path) -> Result<Value> {
             } else {
                 let n = p.to_string_lossy();
                 if !n.ends_with(".pyc") && !n.ends_with(".pyo") {
-                    out.push(json!([p.strip_prefix(base).unwrap(), file(&p)?]))
+                    out.push(p)
                 }
             }
         }
         for d in dirs {
-            walk(base, &d, out)?
+            walk(&d, out)?
         }
         Ok(())
     }
-    walk(root, root, &mut out)?;
+    let mut paths = vec![];
+    walk(root, &mut paths)?;
+    for (path, row) in paths.iter().zip(files(&paths)?) {
+        out.push(json!([path.strip_prefix(root).unwrap(), row]));
+    }
     Ok(json!(out))
 }
 fn git(repo: &Path, args: &[&str]) -> Result<Vec<u8>> {
@@ -150,10 +191,9 @@ pub fn source_scopes(repo: &Path) -> Result<(String, String)> {
             }
         }
     }
-    let mut rows = names
-        .into_iter()
-        .map(|n| Ok(json!([n, file(&repo.join(&n))?])))
-        .collect::<Result<Vec<_>>>()?;
+    let paths: Vec<_> = names.iter().map(|n| repo.join(n)).collect();
+    let mut rows: Vec<_> =
+        names.iter().zip(files(&paths)?).map(|(n, row)| json!([n, row])).collect();
     let all = digest(&rows);
     // The audited checks use tools and tests. Keep configs, package layout, ignore files
     // and their symlink identities, excluding only OS Rust implementation files.
@@ -187,17 +227,16 @@ pub fn runtime(a: &Value) -> Result<String> {
             *v = json!(s.replace(repo, "<repo>"))
         }
     }
-    let mut files = vec![];
-    for p in a["files"].as_array().ok_or("missing runtime files")? {
-        files.push(json!([
-            p[0],
-            if let Some(path) = p[1].as_str() {
-                file(Path::new(path))?
-            } else {
-                Value::Null
-            }
-        ]))
-    }
+    // About 11,000 package files. Read one by one they took 95 s of a gate's check-tooling,
+    // waiting on the disk three builds were using (batch 497), and 0.6 s from memory.
+    let listed = a["files"].as_array().ok_or("missing runtime files")?;
+    let paths: Vec<PathBuf> =
+        listed.iter().filter_map(|p| p[1].as_str()).map(PathBuf::from).collect();
+    let mut read = files(&paths)?.into_iter();
+    let files: Vec<Value> = listed
+        .iter()
+        .map(|p| json!([p[0], p[1].as_str().and_then(|_| read.next())]))
+        .collect();
     let mut trees = vec![];
     for p in a["trees"].as_array().ok_or("missing runtime trees")? {
         trees.push(json!([
@@ -221,14 +260,15 @@ pub struct Session {
     generated_keys: BTreeSet<String>,
     hits: BTreeSet<String>,
 }
+/// Shared by every worktree.
+pub fn root(repo: &Path) -> Result<PathBuf> {
+    let common = String::from_utf8(git(repo, &["rev-parse", "--git-common-dir"])?)
+        .map_err(|e| Error::new(e.to_string()))?;
+    Ok(repo.join(common.trim()).canonicalize()?.join("vibeos-tooling-receipts"))
+}
 impl Session {
     pub fn new(repo: &Path, before: Value) -> Result<Self> {
-        let common = String::from_utf8(git(repo, &["rev-parse", "--git-common-dir"])?)
-            .map_err(|e| Error::new(e.to_string()))?;
-        let root = repo
-            .join(common.trim())
-            .canonicalize()?
-            .join("vibeos-tooling-receipts");
+        let root = root(repo)?;
         fs::create_dir_all(&root)?;
 
         let key = digest(&json!([1, before]));
@@ -518,5 +558,26 @@ mod scope_tests {
         ] {
             assert!(tools_input(path));
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rows are hashed into the receipt key, so their order is part of it.
+    #[test]
+    fn files_read_on_several_threads_come_back_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut paths: Vec<_> = (0..1000).map(|i| dir.path().join(format!("f{i}"))).collect();
+        for (i, p) in paths.iter().enumerate() {
+            fs::write(p, vec![b'x'; (i * 37) % 5000]).unwrap();
+        }
+        paths.insert(500, dir.path().join("missing"));
+        let one_by_one: Vec<_> = paths.iter().map(|p| file(p).unwrap()).collect();
+        assert_eq!(files(&paths).unwrap(), one_by_one);
+        // An error anywhere is an error, not a shorter list.
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("dir-link")).unwrap();
+        paths.insert(700, dir.path().join("dir-link"));
+        assert!(files(&paths).is_err());
     }
 }

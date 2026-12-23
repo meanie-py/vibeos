@@ -2950,7 +2950,7 @@ unsafe extern "C" fn dwarf2_parse_subprogram(
      * (not the case for stabs), we just drop Wine's thunks here...
      * Actual thunks will be created in elf_module from the symbol table
      */
-    #[cfg(any())]
+    #[cfg(any())] // C: #ifndef __REACTOS__
     {
         if elf_is_in_thunk_area((*ctx).load_offset.wrapping_add(low_pc), (*ctx).thunks)
             >= 0

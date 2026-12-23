@@ -12,3 +12,4 @@ crate-type = ["rlib"]
 
 [dependencies]
 ntkrnl-sys = { path = "../ntkrnl-sys" }
+varargs-rust = { path = "../varargs-rust" }

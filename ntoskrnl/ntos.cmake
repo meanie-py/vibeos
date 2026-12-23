@@ -324,7 +324,6 @@ list(APPEND SOURCE
     # Split-out minimal trampolines — see docs/engineering/shim-elimination.md.
     # Each has narrowly-scoped headers and survives the future cargo-driven
     # cc-rs build path.
-    ${REACTOS_SOURCE_DIR}/ntoskrnl/variadic_shims.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/lto_workaround.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/mm_lock_outlines.c
     # arm64_uart.c retired — ARM64_UART_TRACE / _HEX now in shim_exports.rs.
@@ -487,14 +486,7 @@ if(NOT _WINKD_)
         #list(APPEND SOURCE ${REACTOS_SOURCE_DIR}/ntoskrnl/kd/arm64/kdserial.c)
     endif()
 
-    if(KDBG AND NOT ARCH STREQUAL "arm64")
-        # kdbg generic — replaced by Rust (ntoskrnl-rust/src/kdbg/)
-        # kdbg_rust_shims.c provides variadic KdbPrintf/KdbpPrint that
-        # Rust can't define on stable, plus file-private statics from
-        # the C kdb_cli.c that Rust references via extern decls.
-        list(APPEND SOURCE
-            ${REACTOS_SOURCE_DIR}/ntoskrnl/kdbg/kdbg_rust_shims.c)
-    endif()
+    # kdbg generic — replaced by Rust (kdbg-rust), with no C left
 
     # kd/ generic — replaced by Rust (ntoskrnl-rust/src/kd/)
     #list(APPEND SOURCE

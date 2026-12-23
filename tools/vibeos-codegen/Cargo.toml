@@ -32,5 +32,10 @@ tree-sitter-cpp = "=0.23.4"
 # Test binaries spawn the cargo worker directly (cargo_orchestrate::cargo_worker_command).
 vibeos-build = { path = "../vibeos-build", features = ["direct-worker"] }
 
+# Line numbers in a backtrace, without the full debug info that made the binary 237 MB:
+# tools/codegen keeps several per host.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 2

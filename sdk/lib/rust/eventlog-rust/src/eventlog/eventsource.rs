@@ -33,20 +33,20 @@ unsafe extern "C" fn DumpEventSourceList() {
     let mut EventSource: PEVENTSOURCE = core::ptr::null_mut();
 
     DPRINT!(b"DumpEventSourceList()\n\0".as_ptr() as *const i8);
-    EnterCriticalSection(core::ptr::addr_of_mut!(EventSourceListCs));
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(EventSourceListCs), || {
 
-    CurrentEntry = (*core::ptr::addr_of_mut!(EventSourceListHead)).Flink;
-    while CurrentEntry != core::ptr::addr_of_mut!(EventSourceListHead) {
-        EventSource = (CurrentEntry as ULONG_PTR).wrapping_sub(
-            core::mem::offset_of!(EVENTSOURCE, EventSourceListEntry) as ULONG_PTR,
-        ) as PEVENTSOURCE;
+        CurrentEntry = (*core::ptr::addr_of_mut!(EventSourceListHead)).Flink;
+        while CurrentEntry != core::ptr::addr_of_mut!(EventSourceListHead) {
+            EventSource = (CurrentEntry as ULONG_PTR).wrapping_sub(
+                core::mem::offset_of!(EVENTSOURCE, EventSourceListEntry) as ULONG_PTR,
+            ) as PEVENTSOURCE;
 
-        DPRINT!(b"EventSource->szName: %S\n\0".as_ptr() as *const i8, (*EventSource).szName);
+            DPRINT!(b"EventSource->szName: %S\n\0".as_ptr() as *const i8, (*EventSource).szName);
 
-        CurrentEntry = (*CurrentEntry).Flink;
-    }
+            CurrentEntry = (*CurrentEntry).Flink;
+        }
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(EventSourceListCs));
+    });
 
     DPRINT!(b"Done\n\0".as_ptr() as *const i8);
 }
@@ -67,12 +67,12 @@ unsafe extern "C" fn AddNewEventSource(mut pLogFile: PLOGFILE, mut lpSourceName:
         );
         (*lpEventSource).LogFile = pLogFile;
 
-        EnterCriticalSection(&raw mut EventSourceListCs);
-        InsertTailList(
-            &raw mut EventSourceListHead,
-            &raw mut (*lpEventSource).EventSourceListEntry,
-        );
-        LeaveCriticalSection(&raw mut EventSourceListCs);
+        ntdll_sys::seh::with_critsec(&raw mut EventSourceListCs, || {
+            InsertTailList(
+                &raw mut EventSourceListHead,
+                &raw mut (*lpEventSource).EventSourceListEntry,
+            );
+        });
     }
 
     return (lpEventSource != core::ptr::null_mut()) as BOOL;
@@ -248,17 +248,17 @@ pub unsafe extern "C" fn GetEventSourceByName(Name: LPCWSTR) -> PEVENTSOURCE {
     let mut CurrentEntry: PLIST_ENTRY = core::ptr::null_mut();
     let mut Item: PEVENTSOURCE = core::ptr::null_mut();
     let mut Result: PEVENTSOURCE = core::ptr::null_mut();
-    EnterCriticalSection(core::ptr::addr_of_mut!(EventSourceListCs));
-    CurrentEntry = (*core::ptr::addr_of_mut!(EventSourceListHead)).Flink;
-    while CurrentEntry != core::ptr::addr_of_mut!(EventSourceListHead) {
-        Item = CONTAINING_RECORD!(CurrentEntry, EVENTSOURCE, EventSourceListEntry);
-        if _wcsicmp(core::ptr::addr_of_mut!((*Item).szName) as *mut WCHAR, Name as *const WCHAR) == 0
-        {
-            Result = Item;
-            break;
+    ntdll_sys::seh::with_critsec(core::ptr::addr_of_mut!(EventSourceListCs), || {
+        CurrentEntry = (*core::ptr::addr_of_mut!(EventSourceListHead)).Flink;
+        while CurrentEntry != core::ptr::addr_of_mut!(EventSourceListHead) {
+            Item = CONTAINING_RECORD!(CurrentEntry, EVENTSOURCE, EventSourceListEntry);
+            if _wcsicmp(core::ptr::addr_of_mut!((*Item).szName) as *mut WCHAR, Name as *const WCHAR) == 0
+            {
+                Result = Item;
+                break;
+            }
+            CurrentEntry = (*CurrentEntry).Flink;
         }
-        CurrentEntry = (*CurrentEntry).Flink;
-    }
-    LeaveCriticalSection(core::ptr::addr_of_mut!(EventSourceListCs));
+    });
     return Result;
 }

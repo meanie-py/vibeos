@@ -14,7 +14,8 @@ use core::ffi::c_void;
 // ERR/FIXME debug-channel macros — no-ops (WINE_DEFAULT_DEBUG_CHANNEL).
 
 const CP_ACP: UINT = 0;
-const GMEM_MOVEABLE: UINT = 0x0002;
+// Windows hands out the memory it made for clipboard data as fixed (Wine's clipboard test).
+const GMEM_FIXED: UINT = 0x0000;
 const GMEM_DDESHARE: UINT = 0x2000;
 
 // kernel32 / gdi32 imports (extern "system" = stdcall on i386).
@@ -23,12 +24,16 @@ extern "system" {
     fn GdiConvertMetaFilePict(h: HANDLE) -> HANDLE;
     fn GdiCreateLocalEnhMetaFile(h: HANDLE) -> HANDLE;
     fn GdiCreateLocalMetaFilePict(h: HANDLE) -> HANDLE;
+    fn DeleteEnhMetaFile(h: HANDLE) -> BOOL;
+    fn DeleteMetaFile(h: HANDLE) -> BOOL;
     fn GlobalLock(h: HANDLE) -> LPVOID;
     fn GlobalSize(h: HANDLE) -> SIZE_T;
     fn GlobalUnlock(h: HANDLE) -> i32;
     fn GlobalFree(h: HANDLE) -> HANDLE;
     fn GlobalHandle(pMem: LPCVOID) -> HANDLE;
     fn SetLastError(dwErrCode: DWORD);
+    fn GetCurrentProcessId() -> DWORD;
+    fn GetWindowThreadProcessId(hWnd: HWND, lpdwProcessId: *mut DWORD) -> DWORD;
     fn OemToCharBuffA(lpszSrc: LPCSTR, lpszDst: LPSTR, cchDstLength: DWORD) -> BOOL;
     fn CharToOemBuffA(lpszSrc: LPCSTR, lpszDst: LPSTR, cchDstLength: DWORD) -> BOOL;
     fn WideCharToMultiByte( CodePage: UINT, dwFlags: DWORD, lpWideCharStr: LPCWSTR, cchWideChar: core::ffi::c_int, lpMultiByteStr: LPSTR, cbMultiByte: core::ffi::c_int, lpDefaultChar: LPCSTR, lpUsedDefaultChar: *mut core::ffi::c_int, ) -> core::ffi::c_int;
@@ -43,7 +48,26 @@ pub type GdiCreateLocalMetaFilePictFn = unsafe extern "system" fn(HANDLE) -> HAN
 
 #[no_mangle]
 pub unsafe extern "system" fn OpenClipboard(hWndNewOwner: HWND) -> BOOL {
-    NtUserOpenClipboard(hWndNewOwner, 0)
+    let bRet = NtUserOpenClipboard(hWndNewOwner, 0);
+    if bRet != 0 {
+        // The handles this process gave to or got from the clipboard stay valid until it next
+        // opens a clipboard that belongs to another process.
+        let mut owner_pid: DWORD = 0;
+        let owner = NtUserGetClipboardOwner();
+        if !owner.is_null() {
+            GetWindowThreadProcessId(owner, &mut owner_pid);
+        }
+        if owner_pid != GetCurrentProcessId() {
+            let cache = core::ptr::addr_of_mut!(CACHED_FORMATS) as *mut CachedFormat;
+            for i in 0..CACHE_LEN {
+                if (*cache.add(i)).format != 0 {
+                    (*cache.add(i)).owned = true;
+                    cache_drop(cache.add(i));
+                }
+            }
+        }
+    }
+    bRet
 }
 
 #[no_mangle]
@@ -149,8 +173,6 @@ unsafe fn IntSynthesizeMultiByte(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOI
 
     const CP_ACP: UINT = 0;
     const CP_OEMCP: UINT = 1;
-    const GMEM_DDESHARE: UINT = 0x2000;
-    const GMEM_MOVEABLE: UINT = 0x0002;
 
     let hGlobal: HANDLE;
     let pGlobal: PVOID;
@@ -167,7 +189,7 @@ unsafe fn IntSynthesizeMultiByte(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOI
         core::ptr::null_mut(),
     );
 
-    hGlobal = GlobalAlloc(GMEM_DDESHARE | GMEM_MOVEABLE, cbGlobal as SIZE_T);
+    hGlobal = GlobalAlloc(GMEM_DDESHARE | GMEM_FIXED, cbGlobal as SIZE_T);
     if hGlobal.is_null() {
         return core::ptr::null_mut();
     }
@@ -183,6 +205,10 @@ unsafe fn IntSynthesizeMultiByte(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOI
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );
+    // Terminated even where the conversion was not: half a character can end up last.
+    if cbGlobal > 0 && !pGlobal.is_null() {
+        *(pGlobal as *mut u8).add(cbGlobal as usize - 1) = 0;
+    }
     pGlobal
 }
 
@@ -190,8 +216,6 @@ unsafe fn IntSynthesizeWideChar(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOID
 
     const CP_ACP: UINT = 0;
     const CP_OEMCP: UINT = 1;
-    const GMEM_MOVEABLE: UINT = 0x0002;
-    const GMEM_DDESHARE: UINT = 0x2000;
 
     let codepage = if bOem != 0 { CP_OEMCP } else { CP_ACP };
 
@@ -204,7 +228,7 @@ unsafe fn IntSynthesizeWideChar(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOID
         0,
     ) * core::mem::size_of::<u16>() as core::ffi::c_int;
 
-    let hGlobal: HANDLE = GlobalAlloc(GMEM_DDESHARE | GMEM_MOVEABLE, cbGlobal as SIZE_T);
+    let hGlobal: HANDLE = GlobalAlloc(GMEM_DDESHARE | GMEM_FIXED, cbGlobal as SIZE_T);
     if hGlobal.is_null() {
         return core::ptr::null_mut();
     }
@@ -216,7 +240,7 @@ unsafe fn IntSynthesizeWideChar(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOID
         pwStr as LPCSTR,
         cbStr as core::ffi::c_int,
         pGlobal as LPWSTR,
-        cbGlobal,
+        cbGlobal / core::mem::size_of::<u16>() as core::ffi::c_int,
     );
     pGlobal
 }
@@ -230,8 +254,9 @@ unsafe fn IntSynthesizeWideChar(pwStr: PVOID, cbStr: DWORD, bOem: BOOL) -> PVOID
 // the data changes, which ole32's clipboard test checks (h == hblob, before and after
 // OleFlushClipboard). Key each format by the win32k handle it currently holds: a new
 // SetClipboardData or an EmptyClipboard gives the format a new server handle, and the
-// stale local copy is freed if we made it. A handle the APPLICATION passed in is never
-// freed here, as before.
+// stale local copy is freed if we made it. A handle the APPLICATION passed in belongs to
+// the clipboard from then on: it is freed when this process replaces it, or opens a
+// clipboard another process owns (OpenClipboard), as on Windows.
 //
 // No lock: every update follows a successful NtUser{Get,Set}ClipboardData, and win32k
 // fails those unless the calling thread has the clipboard open, which serialises them.
@@ -263,9 +288,40 @@ unsafe fn cache_slot(format: UINT) -> *mut CachedFormat {
     core::ptr::null_mut()
 }
 
+#[repr(C)]
+struct MetaFilePict {
+    mm: i32,
+    xExt: i32,
+    yExt: i32,
+    hMF: HANDLE,
+}
+
+/// Frees the data of `format`. The application may have freed it already.
+unsafe fn free_local(format: UINT, local: HANDLE) {
+    match format {
+        CF_DSPENHMETAFILE | CF_ENHMETAFILE => {
+            DeleteEnhMetaFile(local);
+        }
+        CF_DSPMETAFILEPICT | CF_METAFILEPICT => {
+            if GlobalSize(local) < core::mem::size_of::<MetaFilePict>() as SIZE_T {
+                return;
+            }
+            let pict = GlobalLock(local) as *const MetaFilePict;
+            if !pict.is_null() {
+                DeleteMetaFile((*pict).hMF);
+                GlobalUnlock(local);
+            }
+            GlobalFree(local);
+        }
+        _ => {
+            GlobalFree(local);
+        }
+    }
+}
+
 unsafe fn cache_drop(slot: *mut CachedFormat) {
     if (*slot).owned {
-        GlobalFree((*slot).local);
+        free_local((*slot).format, (*slot).local);
     }
     *slot = EMPTY_SLOT;
 }
@@ -300,6 +356,30 @@ unsafe fn cache_store(format: UINT, server: HANDLE, local: HANDLE, owned: bool) 
     *slot = CachedFormat { format, server, local, owned };
 }
 
+/// The application handed `local` to the clipboard: GetClipboardData returns that same handle,
+/// and the one it replaces is the clipboard's to free.
+unsafe fn cache_set(format: UINT, server: HANDLE, local: HANDLE) {
+    let old = cache_slot(format);
+    if !old.is_null() && (*old).local != local {
+        (*old).owned = true;
+    }
+    cache_store(format, server, local, false);
+}
+
+/// Text on the clipboard always ends in a NUL, over its last character if need be. False for
+/// Unicode text too short to hold one.
+fn terminate_text(format: UINT, text: &mut [u8]) -> bool {
+    let nul = match format {
+        CF_TEXT | CF_OEMTEXT => 1,
+        CF_UNICODETEXT if text.len() < 2 => return false,
+        CF_UNICODETEXT => 2,
+        _ => return true,
+    };
+    let end = text.len();
+    text[end.saturating_sub(nul)..].fill(0);
+    true
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn GetClipboardData(uFormat: UINT) -> HANDLE {
     let mut hData: HANDLE = core::ptr::null_mut();
@@ -312,28 +392,35 @@ pub unsafe extern "system" fn GetClipboardData(uFormat: UINT) -> HANDLE {
         return core::ptr::null_mut();
     }
 
-    match uFormat {
-        CF_DSPMETAFILEPICT | CF_METAFILEPICT => {
-            return GdiCreateLocalMetaFilePict(hData);
-        }
-        CF_DSPENHMETAFILE | CF_ENHMETAFILE => {
-            return GdiCreateLocalEnhMetaFile(hData);
-        }
-        _ => {}
-    }
+    let is_metafile =
+        matches!(uFormat, CF_DSPMETAFILEPICT | CF_METAFILEPICT | CF_DSPENHMETAFILE | CF_ENHMETAFILE);
 
-    if gcd.fGlobalHandle != 0 && gcd.uFmtRet == uFormat {
+    // Keyed by the handle win32k returned, so it also serves a metafile converted from the
+    // other kind.
+    if is_metafile || (gcd.fGlobalHandle != 0 && gcd.uFmtRet == uFormat) {
         let cached = cache_lookup(uFormat, hData);
         if !cached.is_null() {
             return cached;
         }
     }
 
+    if is_metafile {
+        let local = if matches!(uFormat, CF_DSPMETAFILEPICT | CF_METAFILEPICT) {
+            GdiCreateLocalMetaFilePict(hData)
+        } else {
+            GdiCreateLocalEnhMetaFile(hData)
+        };
+        if !local.is_null() {
+            cache_store(uFormat, hData, local, true);
+        }
+        return local;
+    }
+
     if gcd.fGlobalHandle != 0 {
         let hGlobal: HANDLE;
 
         NtUserCreateLocalMemHandle(hData, core::ptr::null_mut(), 0, &mut cbData);
-        hGlobal = GlobalAlloc(GMEM_DDESHARE | GMEM_MOVEABLE, cbData as SIZE_T);
+        hGlobal = GlobalAlloc(GMEM_DDESHARE | GMEM_FIXED, cbData as SIZE_T);
         pData = GlobalLock(hGlobal);
         NtUserCreateLocalMemHandle(hData, pData, cbData, core::ptr::null_mut());
         if gcd.uFmtRet == uFormat {
@@ -428,48 +515,50 @@ pub unsafe extern "system" fn SetClipboardData(uFormat: UINT, hMem: HANDLE) -> H
         hRet = NtUserSetClipboardData(uFormat, hMem, &mut scd);
     } else if uFormat == CF_DSPMETAFILEPICT || uFormat == CF_METAFILEPICT {
         hTemp = GdiConvertMetaFilePict(hMem);
-        hRet = NtUserSetClipboardData(uFormat, hTemp, &mut scd);
-        if hRet == hTemp {
+        // NULL would promise to render the format later. The C did that, and reported success.
+        if !hTemp.is_null() {
+            hRet = NtUserSetClipboardData(uFormat, hTemp, &mut scd);
+        }
+        if !hRet.is_null() && hRet == hTemp {
+            cache_set(uFormat, hTemp, hMem);
             hRet = hMem;
         }
     } else if uFormat == CF_DSPENHMETAFILE || uFormat == CF_ENHMETAFILE {
         hTemp = GdiConvertEnhMetaFile(hMem);
-        hRet = NtUserSetClipboardData(uFormat, hTemp, &mut scd);
-        if hRet == hTemp {
+        // NULL would promise to render the format later. The C did that, and reported success.
+        if !hTemp.is_null() {
+            hRet = NtUserSetClipboardData(uFormat, hTemp, &mut scd);
+        }
+        if !hRet.is_null() && hRet == hTemp {
+            cache_set(uFormat, hTemp, hMem);
             hRet = hMem;
         }
     } else {
         pMem = GlobalLock(hMem);
         dwSize = GlobalSize(hMem) as DWORD; // the C truncates into its DWORD dwSize too
 
+        // Every other format is global memory: a handle that cannot be locked is refused.
         if !pMem.is_null()
-            || uFormat == CF_DIB
-            || uFormat == CF_DIBV5
-            || uFormat == CF_DSPTEXT
-            || uFormat == CF_LOCALE
-            || uFormat == CF_OEMTEXT
-            || uFormat == CF_TEXT
-            || uFormat == CF_UNICODETEXT
+            && !terminate_text(uFormat, core::slice::from_raw_parts_mut(pMem as *mut u8, dwSize as usize))
         {
-            if !pMem.is_null() {
-                hGlobal = NtUserConvertMemHandle(pMem, dwSize);
+            GlobalUnlock(hMem);
+            SetLastError(ERROR_INVALID_PARAMETER);
+        } else if !pMem.is_null() {
+            hGlobal = NtUserConvertMemHandle(pMem, dwSize);
 
-                GlobalUnlock(hMem);
+            GlobalUnlock(hMem);
 
-                if !hGlobal.is_null() {
-                    scd.fGlobalHandle = 1;
-                    hRet = NtUserSetClipboardData(uFormat, hGlobal, &mut scd);
-                }
+            if !hGlobal.is_null() {
+                scd.fGlobalHandle = 1;
+                hRet = NtUserSetClipboardData(uFormat, hGlobal, &mut scd);
+            }
 
-                if !hRet.is_null() && hRet == hGlobal {
-                    cache_store(uFormat, hGlobal, hMem, false);
-                    hRet = hMem;
-                }
-            } else {
-                SetLastError(ERROR_INVALID_HANDLE);
+            if !hRet.is_null() && hRet == hGlobal {
+                cache_set(uFormat, hGlobal, hMem);
+                hRet = hMem;
             }
         } else {
-            hRet = NtUserSetClipboardData(uFormat, hMem, &mut scd);
+            SetLastError(ERROR_INVALID_HANDLE);
         }
     }
 

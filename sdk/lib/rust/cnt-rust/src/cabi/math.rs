@@ -37,7 +37,7 @@
 /// the lint is suppressed deliberately.
 #[allow(unnecessary_transmutes)]
 #[inline]
-extern "C" fn fb64(b: u64) -> f64 { unsafe { core::mem::transmute(b) } }
+pub(super) extern "C" fn fb64(b: u64) -> f64 { unsafe { core::mem::transmute(b) } }
 /// Bits → `f32`, no-SSE twin of [`fb64`].
 #[allow(unnecessary_transmutes)]
 #[inline]
@@ -1358,9 +1358,9 @@ pub extern "C" fn log_fdlibm(x: f64) -> f64 {
 //
 // Now: the `libm` crate (musl's, MIT) wherever it can build -- including the i386 kernel
 // cells, whose `x86-softfloat` json passes f64 in integer registers. The one place it cannot
-// is the BUILTIN i686 triple with -sse,-sse2 (i386 msvcrt.dll), where rustc refuses libm's
-// Rust-ABI f64 functions outright; there nothing is defined here, and crtmath's x87
-// `pow_asm.s`/`log10_asm.s`/`fmod_asm.s` link, as the original port intended for i386.
+// is the BUILTIN i686 triple with -sse,-sse2, where rustc refuses libm's Rust-ABI f64 functions
+// outright. There i386 ntdll takes `pow` from `pow_win32.rs`, and win32k still links the x87
+// `pow_asm.s`/`fmod_asm.s`. (i386 msvcrt.dll is a cell of its own, all Rust.)
 
 /// `double log10(double)`.
 #[cfg(cnt_libm)]
@@ -1378,16 +1378,42 @@ pub extern "C" fn log10(x: f64) -> f64 {
     crt_err((r, e), c"log10", x, 0.0)
 }
 
-/// `double pow(double, double)`.
-#[cfg(cnt_libm)]
+/// `double pow(double, double)`. i386 ntdll has its own (`pow_win32.rs`).
+#[cfg(all(cnt_libm, not(all(target_arch = "x86", feature = "win32-pow"))))]
 #[no_mangle]
 pub extern "C" fn pow(base: f64, exponent: f64) -> f64 {
-    crt_err(musl_math::pow(base, exponent), c"pow", base, exponent)
+    // Measured per DLL on Windows 11 (docs: tools/payloads/ntpow). 32-bit msvcrt and its
+    // older siblings predate C99: any NaN operand, and (+-1)^-inf, is a domain error.
+    #[cfg(all(target_arch = "x86", feature = "msvcrt-math"))]
+    {
+        use super::x87_nan::{is_nan, pick_nan};
+        let (x, y) = (base.to_bits(), exponent.to_bits());
+        if is_nan(x) || is_nan(y) {
+            return report(1, c"pow".as_ptr(), base, exponent, f64::from_bits(pick_nan(x, y)));
+        }
+        if base.abs() == 1.0 && exponent == f64::NEG_INFINITY {
+            return report(1, c"pow".as_ptr(), base, exponent, f64::from_bits(0xFFF8_0000_0000_0000));
+        }
+    }
+    let (r, e) = musl_math::pow(base, exponent);
+    // msvcrt reports what ucrtbase passes over: a NaN result from a NaN operand and, on
+    // 64-bit, 0^-inf as a pole.
+    if matches!(e, MathErr::None) {
+        if r.is_nan() {
+            return report(1 | PRE140, c"pow".as_ptr(), base, exponent, r);
+        }
+        #[cfg(not(target_arch = "x86"))]
+        if base == 0.0 && exponent == f64::NEG_INFINITY {
+            return report(2 | PRE140, c"pow".as_ptr(), base, exponent, r);
+        }
+    }
+    crt_err((r, e), c"pow", base, exponent)
 }
 
-#[cfg(not(cnt_libm))]
+// The no-SSE i386 kernel-side cells (win32k, libcntpr) still take math/i386/{pow,fmod}_asm.s;
+// they retire with the i386 kernel.
+#[cfg(all(not(cnt_libm), not(all(target_arch = "x86", feature = "win32-pow"))))]
 extern "C" {
-    // math/i386/{pow,fmod}_asm.s (crtmath).
     fn pow(base: f64, exponent: f64) -> f64;
     fn fmod(x: f64, y: f64) -> f64;
 }
@@ -1396,13 +1422,29 @@ extern "C" {
 /// returns for a normal `x` and a subnormal `y` (its normalisation puts the two in different
 /// binades and its `while (!(xi >> 52))` loop then spins; cnt-difftest had to fence the case
 /// out of its domain). `fmod` is exact, so libm's is bit-identical to it everywhere it
-/// terminated. i386 msvcrt.dll links `math/i386/fmod_asm.s`, as for `pow`.
+/// terminated.
 #[cfg(cnt_libm)]
 #[no_mangle]
 pub extern "C" fn fmod(x: f64, y: f64) -> f64 {
-    // Wine's fmod.c reports only an infinite dividend; fmod(x, 0) is a quiet NaN.
-    let r = libm::fmod(x, y);
-    crt_err((r, if x.is_infinite() { MathErr::Domain } else { MathErr::None }), c"fmod", x, y)
+    // Measured per DLL on Windows 11. Every CRT reports an infinite dividend and a zero divisor
+    // (Wine's fmod.c only the former); msvcrt also reports a NaN operand.
+    if x.is_nan() || y.is_nan() {
+        return report(1 | PRE140, c"fmod".as_ptr(), x, y, x + y);
+    }
+    if x.is_infinite() || y == 0.0 {
+        return report(1, c"fmod".as_ptr(), x, y, f64::from_bits(0xFFF8_0000_0000_0000));
+    }
+    // 32-bit msvcrt: an infinite divisor is a domain error too, and a zero dividend gives +0.
+    #[cfg(all(target_arch = "x86", feature = "msvcrt-math"))]
+    {
+        if y.is_infinite() {
+            return report(1, c"fmod".as_ptr(), x, y, f64::from_bits(0xFFF8_0000_0000_0000));
+        }
+        if x == 0.0 {
+            return 0.0;
+        }
+    }
+    libm::fmod(x, y)
 }
 
 // ===========================================================================
@@ -3969,18 +4011,17 @@ pub extern "C" fn log10f(x: f32) -> f32 {
     log10(x as f64) as f32
 }
 
-/// `float powf(float, float)` — `math/powf.c`.
-#[cfg(not(cnt_libm))]
+/// `float powf(float, float)` — `math/powf.c`. ntdll exports no float forms, so its build
+/// (feature `win32-pow`) has neither this nor `fmodf`, and needs no `fmod`.
+#[cfg(all(not(cnt_libm), not(all(target_arch = "x86", feature = "win32-pow"))))]
 #[no_mangle]
-#[allow(unused_unsafe)] // `pow` is an extern (x87 asm) only in i386 msvcrt.dll
 pub extern "C" fn powf(x: f32, y: f32) -> f32 {
     unsafe { pow(x as f64, y as f64) as f32 }
 }
 
 /// `float fmodf(float, float)` — `math/fmodf.c`.
-#[cfg(not(cnt_libm))]
+#[cfg(all(not(cnt_libm), not(all(target_arch = "x86", feature = "win32-pow"))))]
 #[no_mangle]
-#[allow(unused_unsafe)] // `fmod` is an extern (x87 asm) only in i386 msvcrt.dll
 pub extern "C" fn fmodf(x: f32, y: f32) -> f32 {
     unsafe { fmod(x as f64, y as f64) as f32 }
 }

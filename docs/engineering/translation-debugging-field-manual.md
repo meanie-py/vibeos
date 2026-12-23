@@ -1006,6 +1006,12 @@ float pointers, float struct fields. Fixes:
   winetest builds EXPECTED values with `pow(10, n)`). `sdk/lib/rust/musl-math` ports musl's
   ARM-routine versions, graded bit-exact (`musl-math-difftest`). Check a crate's `origin:`
   header before calling it "the same code as X".
+- **glibc's x87 asm needs 64-bit precision; Windows runs every process at 53** (control word
+  0x027F, `fninit`'s is 0x037F). `math/i386/pow_asm.s` was 99% correctly rounded on a Linux host
+  and 49% in a guest, with errors up to 1e16 ulp when `|y|` is large. Grade x87 code with the
+  control word a process really has, and not against itself: 32-bit Windows also has its own
+  special cases (`pow(NaN, 0)` and `pow(1, NaN)` are NaN), so take the expected table from
+  `vibeos-cli winref` (`tools/payloads/ntpow` is the pattern).
 - **Generating coefficient tables from C: diff the generated values against the compiled C
   object, not your reading of the source.** Two generator bugs shipped wrong tables that
   compiled and ran: matching C designated initializers by POSITION (exp_data.c initialises
@@ -1450,9 +1456,11 @@ through it). `scan_list_walk_freed_step` (`vibeos-cli check`) flags a top-level 
   break;` inside a `for`/`while` leaves the SWITCH; as a `match` arm ending in `break;` it
   leaves the LOOP, skipping the rest of the iteration and every later element. Fix: delete the
   `break;` (a match arm never falls through). Not the once-through `loop { match .. }` idiom
-  some translations use for a switch, where leaving the loop is leaving the switch. Guard: lint
-  rule `match_arm_break` (rules/match_arm_break.rs); baseline is 19 sites triaged as deliberate
-  (C had a `goto` to the function exit, or hand-written Rust).
+  some translations use for a switch, where leaving the loop is leaving the switch. A `break`
+  under an `if` in the arm is the same bug and needs `continue`, or the `if` inverted (msxml3's
+  SAX reader ended at the first DOCTYPE or comment before the root element and returned S_OK).
+  Guard: lint rule `match_arm_break` (rules/match_arm_break.rs), both forms; its baseline holds
+  the sites triaged as deliberate (C had a `goto` to the function exit, or hand-written Rust).
 - **A counted `for` lowered to a `while` that lost its step.** Symptom: a hang with the PC in
   the allocator or a callee under a loop that should run `count` times (strmbase's
   enum_media_types_Next re-filled `mts[0]` forever whenever the pin had media types, hanging
@@ -4990,7 +4998,7 @@ Each bullet is a distinct way a function exists but does nothing useful.
   freeldr's `RtlStringCbPrintfW` made setupldr register every bootcd boot driver as `"%S\%S"`,
   then panic stripping `.sys` from the two-character `"%S"` (`len - 4`); classpnp's
   `RtlStringCbPrintfW`/`RtlStringCchPrintfA` wrote `""`, leaving the `DEVICEMAP\Scsi` key empty.
-  Fix: a C shim over `_vsnprintf`/`_vsnwprintf` (`boot/freeldr/freeldr/lib/strsafe_shim.c`),
+  Fix: a `va_entry!` thunk over `_vsnprintf`/`_vsnwprintf` (freeldr-rust/src/strsafe.rs),
   strsafe-rust's macros, or fixed slots. Guard: lint rule `formatless_printf`
   (tools/vibeos-lint/src/rules/formatless_printf.rs, empty baseline).
 - **A statement a bulk edit folded into a trailing comment.** Replacing each `DPRINT1` with
@@ -5477,7 +5485,9 @@ build, boot and smoke, and are found by diffing against the C or by a differenti
   `!(ChannelBitmap & (1 << i))` made QUERY_BUS_RELATIONS report zero channels (0x6B); atapi
   `IsNewDevice = !(Flags & 0x400) as BOOLEAN` kept the complement's low byte (0xFF for every
   value). The toggle form `x = !x` on a BOOL (access's keyboard preference could never be
-  switched off) is the same bug and is NOT caught, because `!x` on a bool is right.
+  switched off; nor could browseui's status bar) is the same bug. It is caught when x is a
+  struct field its crate declares as a C int, not for a local, because `!x` on a bool is right.
+  A flag at -2 can also read as an error: msxml3's `not()` failed every query over it.
   Guard: lint rule `bitwise_not_bool` (tools/vibeos-lint/src/rules/bitwise_not_bool.rs), baseline
   empty; `port integrate` repairs `!(E) != 0` against the C (`logical_not.py`). Scanner traps: a
   keyword before the `!` (`if !x`, `while !x`, `return !x`) must not read as a macro bang (a
@@ -7483,7 +7493,9 @@ hal-rust and later crates):
   to `ExRaiseHardError` must raise `STATUS_ACCESS_VIOLATION` into the caller's `__try` (kmtest checks
   both), but `write_bytes`/`copy_nonoverlapping` panic first. Do the C's `memset`/`RtlMoveMemory` through
   the export, which faults like the C. Find these up front by grepping kmtests for a NULL argument inside
-  `_SEH2_TRY`.
+  `_SEH2_TRY`. The same goes for every copy from caller memory in a `try_except` body: use
+  `ntkrnl_sys::rtl::RtlCopyMemory` or `RtlZeroMemory`, which fault (`probe::read_back` for one value). Guard: lint rule
+  `scan_checked_copy_in_try` (at zero).
 - **An i386 trap frame at an odd address.** core's `check_language_ub` is a leaf with a 1-byte local; LLVM
   keeps the x86 stack aligned only in functions that make calls, so it runs at an odd ESP, i386 hardware
   pushes an interrupt frame wherever ESP points (amd64 realigns), and the HAL's checked `KTRAP_FRAME`
@@ -9282,6 +9294,9 @@ where it bites because `KERNEL_STACK_SIZE` is **12 KB on i386 and arm64, 48 KB o
 **Diagnose with no DWARF:** walk the frame chain off `Fp` (x29): `lr = *(fp+8)`, `next = *(fp)`;
 a short cycle of the **same 3-5 return addresses** *is* the bug. Symbolicate with
 `aarch64-w64-mingw32-nm`.
+**On amd64** it is a `0x7F` with parameter 1 = 8. The banner says the Rsp is not mapped and lists the
+`tfstack` return addresses above it; look for the repeating cycle there. Builds before 2026-12-22
+faulted on that read instead: a `0x50` in `KeBugCheckWithTf` right after the `0x7F` is the reporter.
 
 ### Wild control transfer INTO a mapped DATA view `[§9.17]`
 A rare amd64 post-marker `0x50` whose PC is in a driver region but **symbolicates to garbage**
@@ -10926,6 +10941,13 @@ handles. Fix: compare only the handle's 32 bits (`(h >> 16) as u16`, as `ENTRY_R
 does). **Any kernel test of a user handle's upper bits must truncate first: the 64-bit value of a
 32-bit handle is not unique.** Graded by `tools/payloads/chrome/gdiprobe.c` (both bitnesses); a probe
 for this class must check each delete's return value and run past 128 reuses of a slot (20000 pairs).
+**The same mismatch in a list search comes and goes** (2026-12-22): the DC list compared handles with
+`==`, so `WindowFromDC` and `ReleaseDC` failed for a window's own or class DC on the runs where that DC
+got a slot reused 128 times, while `GetDC` and `GetROP2` still worked. It looked like a stale list
+entry. Compare with `gdiobj::same_gdi_handle`; `tools/payloads/dcwidth` reuses slots until the bit is set.
+**Now settled where handles are made:** `gdiobj::gdi_handle` sign-extends, as Windows 11 (26300) was measured to
+for DCs and bitmaps, and a USER slot's count wraps at 0x8000, so `==` on a handle WoW64 passed is right. The
+helper stays for a program that zero-extends a handle itself, which Windows also accepts.
 
 ### A 32-bit guest goes silent right after `MapViewOfFile` of a DATA section
 Symptom: under FEX on arm64 the guest's last serial line is wow64's `NtMapViewOfSection => 00000000
@@ -11229,6 +11251,22 @@ The wizard still waits for an answer, by design: an unattended run must cancel i
 or set the `SuppressNewHWUI` policy. **Lesson.** A process a service starts for the user must name
 the user's desktop. When a wait has no visible owner, take a screenshot first, then ask which window
 station the process is on.
+
+### CreateThread fails now and then with ERROR_INVALID_PARAMETER, and a service never answers
+
+**Symptom.** Setup stops for good at one `Installing:` line, in a rare boot. The serial has
+`[EXIT-THR] image=svchost.exe exit_status=0xc000004b` for a thread that never ran. rundll32 waits
+for an RPC answer from umpnpmgr, whose pipe exists but whose listener thread does not.
+**Cause.** PspCreateThread puts a thread on the process's list and in the ID table before
+ObInsertObject. The first handle opened on an object takes its create information, and
+ObInsertObject then fails with 0xC000000D. ntdll opens every thread of the process
+(`LdrpHandleDynamicTls`, NtGetNextThread) when a DLL with thread-local storage loads, so a service
+that starts threads and loads DLLs at once can hit it. **Fix.** ObOpenObjectByPointer refuses a
+thread or process that is not inserted yet, and the NtGetNext* walks pass over it. Tokens must stay
+openable: SeCopyClientToken's copy is opened without ever being inserted.
+**Lesson.** A loop that opens threads as fast as it can never hit the window in thousands of tries.
+Sleeping inside it, for one process, and printing who comes by hung setup the first time that
+process's listener was the thread held. For a race you can already name, widen it.
 
 ### A boot driver never gets devices enumerated before it loaded: setup hangs on a real PCH
 **Symptom.** Text setup on a real Intel board (OptiPlex 9020) wedges right after `[UNIATA]
@@ -11854,6 +11892,13 @@ pointed at `ObfReferenceObject` on garbage.
   glob import silently, no warning); **a selftest that bypasses the production path proves
   nothing about it** (`SPECIALPOOL_SELFTEST` called `MmAllocateSpecialPool` directly and stayed
   green). Any pre-fix "special pool didn't catch it, so it isn't an overrun" is void; re-run it.
+- **A clean armed run only clears what special pool took; read the `special-pool` stage.** `smoke`
+  and `farm` name what went to ordinary pool, from the kernel's `special pool MISS: <reason>` lines
+  (printed at each reason's 1st, 2nd, 4th... miss, so the counts are floors). An allocation of a
+  page or more is never covered. `nonpaged share used up` means an eighth of memory was in use
+  that way (a sixteenth on a small machine): on amd64 with `*` that happens soon after the desktop
+  appears, so what follows is mostly unguarded. Arm the one tag you suspect, or give the VM more
+  memory: with `--vm-memory 3G` an amd64 desktop boot under `*` never ran out. A run that never armed fails as `SPECIALPOOL_NOT_ARMED`.
 
 ### Breakpoints and watchpoints require TCG
 **KVM fires neither gdb breakpoints nor hardware watchpoints** `[§9.1]`. Prepend `VIBEOS_NO_KVM=1` for

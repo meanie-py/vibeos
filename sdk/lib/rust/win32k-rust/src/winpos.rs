@@ -454,25 +454,7 @@ unsafe fn IntScreenToClientImpl(Wnd: PWND, lpPoint: LPPOINT) -> u8 {
     1u8
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn IsChildVisible(mut pWnd: PWND) -> BOOL {
-    loop {
-        if ((*pWnd).style & (WS_POPUP | WS_CHILD)) != WS_CHILD {
-            return TRUE as BOOL;
-        }
-        pWnd = (*pWnd).spwndParent;
-        if pWnd.is_null() {
-            return FALSE as BOOL;
-        }
-        if (*pWnd).style & WS_VISIBLE == 0 {
-            break;
-        }
-    }
-    FALSE as BOOL
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn IsChildVisible(mut pWnd: PWND) -> BOOL {
+unsafe fn IsChildVisible(mut pWnd: PWND) -> BOOL {
     loop {
         if ((*pWnd).style & (WS_POPUP | WS_CHILD)) != WS_CHILD {
             return TRUE as BOOL;
@@ -813,6 +795,30 @@ unsafe fn WinPosInitInternalPos_impl(Wnd: PWND, RestoreRect: *mut RECTL) {
     }
 }
 
+/// The maximized position GetWindowPlacement reports and the next maximize uses is (-1,-1), the
+/// default, unless a top-level window is maximized and leaves part of the work area free.
+/// DIVERGES from the C, which kept the last position (with the frame outside the work area, so
+/// (-4,-4)) even after the window was restored. user32:win test_window_placement.
+unsafe fn UpdateMaximizedPos(Wnd: PWND) {
+    if !(*Wnd).spwndParent.is_null() && UserIsDesktopWindow((*Wnd).spwndParent) == 0 {
+        return;
+    }
+    if (*Wnd).style & WS_MAXIMIZE != 0 {
+        let rc = (*Wnd).rcWindow;
+        let pmonitor: PMONITOR =
+            UserMonitorFromRect(core::ptr::addr_of_mut!((*Wnd).rcWindow) as PRECTL, MONITOR_DEFAULTTOPRIMARY);
+        if pmonitor.is_null() {
+            return;
+        }
+        let work = (*pmonitor).rcWork;
+        if rc.left > work.left || rc.top > work.top || rc.right < work.right || rc.bottom < work.bottom {
+            return;
+        }
+    }
+    (*Wnd).InternalPos.MaxPos.x = -1;
+    (*Wnd).InternalPos.MaxPos.y = -1;
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn IntGetWindowPlacement(Wnd: PWND, lpwndpl: *mut WINDOWPLACEMENT) -> u8 {
     if Wnd.is_null() {
@@ -826,6 +832,7 @@ pub unsafe extern "C" fn IntGetWindowPlacement(Wnd: PWND, lpwndpl: *mut WINDOWPL
     (*lpwndpl).flags = 0;
 
     WinPosInitInternalPos(Wnd, core::ptr::addr_of_mut!((*Wnd).rcWindow));
+    UpdateMaximizedPos(Wnd);
 
     (*lpwndpl).showCmd = SW_HIDE;
 
@@ -948,7 +955,10 @@ unsafe fn IntSetWindowPlacement(Wnd: PWND, wpl: *mut WINDOWPLACEMENT, Flags: UIN
     }
 
     if (Flags & PLACE_MIN) != 0 { (*Wnd).InternalPos.IconPos = (*wpl).ptMinPosition; }
-    if (Flags & PLACE_MAX) != 0 { (*Wnd).InternalPos.MaxPos = (*wpl).ptMaxPosition; }
+    if (Flags & PLACE_MAX) != 0 {
+        (*Wnd).InternalPos.MaxPos = (*wpl).ptMaxPosition;
+        UpdateMaximizedPos(Wnd);
+    }
     if (Flags & PLACE_RECT) != 0 { (*Wnd).InternalPos.NormalRect = (*wpl).rcNormalPosition; }
 
     SWP_Flags = SWP_NOZORDER | SWP_NOACTIVATE | (if ((*wpl).flags & WPF_ASYNCWINDOWPLACEMENT) != 0 { SWP_ASYNCWINDOWPOS } else { 0 });
@@ -1869,17 +1879,7 @@ unsafe fn WinPosDoOwnedPopups(Window: PWND, mut hWndInsertAfter: HWND) -> HWND {
 }
 }
 
-#[cfg(target_arch = "x86")]
-unsafe extern "fastcall" fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
-    WinPosInternalMoveWindow_impl(Window, MoveX, MoveY)
-}
-
-#[cfg(not(target_arch = "x86"))]
-unsafe extern "C" fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
-    WinPosInternalMoveWindow_impl(Window, MoveX, MoveY)
-}
-
-unsafe fn WinPosInternalMoveWindow_impl(Window: PWND, MoveX: i32, MoveY: i32) {
+unsafe fn WinPosInternalMoveWindow(Window: PWND, MoveX: i32, MoveY: i32) {
     let mut Child: PWND;
 
     (*Window).rcWindow.left += MoveX;
@@ -1897,6 +1897,13 @@ unsafe fn WinPosInternalMoveWindow_impl(Window: PWND, MoveX: i32, MoveY: i32) {
         WinPosInternalMoveWindow(Child, MoveX, MoveY);
         Child = (*Child).spwndNext;
     }
+}
+
+/// Whether HWND_TOP would leave this window where it is, below the topmost ones. Not if its owner
+/// is topmost: IntLinkHwnd then makes the window topmost too.
+unsafe fn IsRightBelowTopmost(Wnd: PWND) -> bool {
+    let topmost = |w: PWND| !w.is_null() && (*w).ExStyle & (WS_EX_TOPMOST as u32) != 0;
+    !topmost(Wnd) && topmost((*Wnd).spwndPrev) && !topmost((*Wnd).spwndOwner)
 }
 
 fastcall_fn! {
@@ -1970,7 +1977,13 @@ unsafe fn WinPosFixupFlags(WinPos: *mut WINDOWPOS, Wnd: PWND) -> u8 {
                 (*WinPos).hwndInsertAfter = HWND_TOPMOST;
             }
 
-            if IntGetWindow((*WinPos).hwnd, GW_HWNDFIRST as u32) == (*WinPos).hwnd {
+            // DIVERGES from the C, which only looks for the very first window. With the taskbar or
+            // another topmost window above, raising a window that is already on top then counted
+            // as a move: it was repainted and got WM_WINDOWPOSCHANGED in the middle of its
+            // activation, before WM_ACTIVATEAPP (user32:msg).
+            if IntGetWindow((*WinPos).hwnd, GW_HWNDFIRST as u32) == (*WinPos).hwnd
+                || IsRightBelowTopmost(Wnd)
+            {
                 (*WinPos).flags |= SWP_NOZORDER as u32;
             }
         } else if (*WinPos).hwndInsertAfter == HWND_BOTTOM {
@@ -2613,7 +2626,11 @@ unsafe fn co_WinPosSetWindowPos(
 
     if (flags & SWP_DEFERERASE) == 0 {
         if (flags & SWP_HIDEWINDOW) != 0
+            // DIVERGES from the C, which also erased when nothing had changed at all. Activating a
+            // window that is just being shown raises it once more; that painted it before
+            // WM_ACTIVATEAPP instead of after WM_SETFOCUS (user32:msg).
             || ((flags & SWP_SHOWWINDOW) == 0
+                && (WinPos.flags & SWP_AGG_STATUSFLAGS) != SWP_AGG_NOPOSCHANGE
                 && (WinPos.flags & SWP_AGG_STATUSFLAGS) != SWP_AGG_NOGEOMETRYCHANGE)
         {
             let mut Parent: PWND = (*Window).spwndParent;

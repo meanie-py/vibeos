@@ -3,7 +3,7 @@
 #
 # Usage: build-and-test.sh [i386|amd64|arm64]   (default i386)
 #
-# 1. Run cmake/ninja once so the prebuilt strsafe_shim.c.obj + sibling
+# 1. Run cmake/ninja once so the sibling
 #    static libs + libfreeldr_rust_uefi.a exist (cmake does the heavy
 #    lifting; cargo just drives the final EFI link).
 # 2. Drive the cargo build of `uefildr-cargo` against the custom per-arch

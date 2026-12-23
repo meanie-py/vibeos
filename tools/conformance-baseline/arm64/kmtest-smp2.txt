@@ -280,3 +280,31 @@ TcpIpConnect OK pass=33 fail=5 skip=0 exit=0
     assert connect.c:311
 MmUnmapFlush OK pass=12 fail=0 skip=0 exit=0
 MmFlushImage OK pass=15 fail=0 skip=0 exit=0
+WmiTraceMessage OK pass=4 fail=0 skip=0 exit=0
+SscanfS OK pass=4 fail=0 skip=0 exit=0
+# 2026-12-22: 9 rows (20261222-220950-A6JRdV-conformance-arm64), the same as with one CPU; kmtest.txt says why the
+# Cc ones with failures differ from Windows.
+HalDmaExports OK pass=101 fail=0 skip=0 exit=0
+PsExitTeb OK pass=9 fail=0 skip=0 exit=0
+ExTimer OK pass=26 fail=0 skip=0 exit=0
+CcSetFileSizes OK pass=1348 fail=0 skip=0 exit=0
+CcMapData OK pass=405 fail=0 skip=5 exit=0
+CcPinRead OK pass=875 fail=2 skip=6 exit=0
+    assert CcPinRead_drv.c:662
+    assert CcPinRead_drv.c:719
+CcPinMappedData OK pass=171 fail=0 skip=0 exit=0
+CcCopyRead OK pass=234 fail=10 skip=0 exit=0
+    assert CcCopyRead_drv.c:223
+    assert CcCopyRead_drv.c:249
+    assert CcCopyRead_drv.c:251
+    assert CcCopyRead_drv.c:252
+    assert CcCopyRead_drv.c:253
+    assert CcCopyRead_drv.c:264
+CcCopyWrite OK pass=221 fail=13 skip=0 exit=0
+    assert CcCopyWrite_drv.c:238
+    assert CcCopyWrite_drv.c:258
+    assert CcCopyWrite_drv.c:260
+    assert CcCopyWrite_drv.c:270
+    assert CcCopyWrite_drv.c:449
+    assert CcCopyWrite_drv.c:450
+ObOpenCreating OK pass=11 fail=0 skip=0 exit=0

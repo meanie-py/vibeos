@@ -1,5 +1,5 @@
 # vehprobe — does user mode call vectored exception handlers (fault, order, continue handlers,
-# removal, a continued RaiseException) on every arch?
+# removal, a continued RaiseException, a bad handle under strict checks) on every arch?
 #   tools/payloads/vehprobe/build.sh <arch>
 #   VIBEOS_PAYLOAD=vehprobe ./vibeos-cli build --arch <arch>
 #   ./vibeos-cli smoke --arch <arch> --payload vehprobe

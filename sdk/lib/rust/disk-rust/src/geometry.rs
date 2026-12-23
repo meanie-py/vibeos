@@ -58,7 +58,7 @@ extern "C" {
 }
 #[no_mangle]
 pub unsafe extern "C" fn __int2c() {
-    // debug-break intrinsic stub — empty body is correct
+    core::arch::asm!("int 0x2c", options(nomem, nostack));
 }
 
 extern "C" {

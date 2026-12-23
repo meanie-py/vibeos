@@ -266,13 +266,8 @@ const _: () = {
 // winsrv-sys — don't redefine them locally (avoids shadowing the canonical
 // bindgen values and the E0659 ambiguity in modules that glob both).
 
-// database.c internal helpers (no WINAPI in services.h → cdecl → `extern "C"`,
-// i386 symbol `_ScmLockDatabaseExclusive` etc.; they stay C for now).
-extern "C" {
-    pub fn ScmLockDatabaseExclusive() -> BOOL;
-    pub fn ScmLockDatabaseShared() -> BOOL;
-    pub fn ScmUnlockDatabase();
-}
+// The database lock is reached only through these, so no routine can leave it held.
+pub use crate::database::{with_database_exclusive, with_database_shared};
 
 // msvcrt exports `time` as _time32 on win32 and _time64 on win64, so it is declared over
 // time_t (__time32_t on i386 user mode). The old `-> i64` read EDX as the high half on

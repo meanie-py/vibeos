@@ -50,7 +50,7 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
     if Status == RPC_S_OK {
         RegisteredProtSeq = (TRUE) as u8;
     } else {
-        // DPRINT removed
+        DPRINT1!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
     }
 
     if RegisteredProtSeq == (FALSE) as u8 {
@@ -63,7 +63,7 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
         core::ptr::null_mut(),
     );
     if Status != RPC_S_OK {
-        // DPRINT removed
+        DPRINT1!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
         return 0;
     }
 
@@ -73,12 +73,14 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
         FALSE,
     );
     if Status != RPC_S_OK {
-        // DPRINT removed
+        // The pipe exists by now, so a client can connect and will wait for ever.
+        DPRINT1!("RpcServerListen() failed (Status %lx): no plug and play request will be answered\n", Status);
         return 0;
     }
 
-    // DPRINT removed
-    // DPRINT removed
+    /* ROS HACK (this should never happen...) */
+    DPRINT1!("*** Other devices won't be installed correctly. If something\n");
+    DPRINT1!("*** doesn't work, try to reboot to get a new chance.\n");
 
     // DPRINT removed
 
@@ -5283,15 +5285,12 @@ pub unsafe extern "system" fn PNP_RegisterNotification(
                 );
             }
 
-            RtlAcquireResourceExclusive(
-                core::ptr::addr_of_mut!(NotificationListLock),
-                (TRUE) as u8,
-            );
-            InsertTailList(
-                core::ptr::addr_of_mut!(NotificationListHead),
-                core::ptr::addr_of_mut!((*pNotifyData).ListEntry),
-            );
-            RtlReleaseResource(core::ptr::addr_of_mut!(NotificationListLock));
+            ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+                InsertTailList(
+                    core::ptr::addr_of_mut!(NotificationListHead),
+                    core::ptr::addr_of_mut!((*pNotifyData).ListEntry),
+                );
+            });
 
             // DPRINT removed
             *pNotifyHandle = pNotifyData as PNP_NOTIFY_HANDLE;
@@ -5356,12 +5355,9 @@ pub unsafe extern "system" fn PNP_UnregisterNotification(
         return (CR_INVALID_DATA) as u32;
     }
 
-    RtlAcquireResourceExclusive(
-        core::ptr::addr_of_mut!(NotificationListLock),
-        (TRUE) as u8,
-    );
-    RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
-    RtlReleaseResource(core::ptr::addr_of_mut!(NotificationListLock));
+    ntdll_sys::seh::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+        RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
+    });
 
     if !(*pEntry).pszName.is_null() {
         RtlFreeHeap(RtlGetProcessHeap!(), 0, (*pEntry).pszName as PVOID);

@@ -35,7 +35,7 @@ pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 11] = [
+pub const BINARY_RULES: [&str; 12] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
@@ -47,6 +47,7 @@ pub const BINARY_RULES: [&str; 11] = [
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
     "boot_drivers_installed",
+    "wow64_layer_binding",
 ];
 
 /// Post-link rules that run ONLY in `check --strict --scope arch` (the gate's arch lint lane),
@@ -65,8 +66,9 @@ const STRICT_BINARY_WIDTH: usize = 4;
 /// FAILS on them instead of warning (the Python door's ALWAYS_STRICT_BINARY, which the port
 /// dropped). freeldr_size: an image over MAX_FREELDR_PE_SIZE bug-checks every BIOS boot;
 /// boot_drivers_installed: an uncopied boot-start driver stops the installed disk's first
-/// boot at a message box.
-const ALWAYS_STRICT_BINARY: [&str; 2] = ["freeldr_size", "boot_drivers_installed"];
+/// boot at a message box; wow64_layer_binding: every 32-bit program dies at start.
+const ALWAYS_STRICT_BINARY: [&str; 3] =
+    ["freeldr_size", "boot_drivers_installed", "wow64_layer_binding"];
 
 /// A finished process, as the verdict protocol carries it.
 #[derive(Clone, Debug, PartialEq)]
@@ -1139,17 +1141,26 @@ fn lint_cpus_arg(argv: &[String], cpus: usize) -> String {
 pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    Ok(lint_ticket(broker.display().to_string(), argv, cpus))
+}
+
+fn lint_ticket(broker: String, argv: Vec<String>, cpus: usize) -> Vec<String> {
     let width = lint_cpus_arg(&argv, cpus);
     let mut full = vec![
-        broker.display().to_string(),
+        broker,
         "--kind".into(),
         "lint".into(),
         "--cpus".into(),
         width,
-        "--".into(),
     ];
+    // The whole-tree lint runs for minutes, so one started narrow widens as slots free up
+    // (vibeos-lint's `width`). A binary rule is over too soon.
+    if !argv.iter().any(|a| a == "--binary-rules") {
+        full.push("--grow".into());
+    }
+    full.push("--".into());
     full.extend(argv);
-    Ok(full)
+    full
 }
 
 /// `rustlints.run_binary`.
@@ -1822,4 +1833,8 @@ fn the_binary_rules_take_an_elastic_ticket_and_the_source_lint_a_fixed_one() {
     assert_eq!(lint_cpus_arg(&binary, 1), "1", "one CPU: nothing to stretch");
     let source = v(&["vibeos-lint", "--root", "/r"]);
     assert_eq!(lint_cpus_arg(&source, 18), "8");
+    // Only the lint that reads its width again from the ticket may be given more slots.
+    let ticket = |argv| lint_ticket("host-jobs".into(), argv, 18).join(" ");
+    assert!(ticket(source).starts_with("host-jobs --kind lint --cpus 8 --grow -- vibeos-lint"));
+    assert!(ticket(binary).starts_with("host-jobs --kind lint --cpus 1-3 -- vibeos-lint"));
 }

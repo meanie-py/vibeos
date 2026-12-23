@@ -27,7 +27,7 @@
 //!
 //! reactos-link builds everything uefildr-specific from source: the freeldr-rust
 //! body comes from `libfreeldr_rust_uefi.a` (the EfiEntry entry, built `--features
-//! uefi,uefildr-rust-entry`), strsafe_shim.c via `.c_shims()`, and the per-arch
+//! uefi,uefildr-rust-entry`), and the per-arch
 //! asm (uefiasm.S + i386:i386trap.S + amd64:misc.S) via `.asm()`. The old
 //! `uefifreeldr_common` cmake aggregate is retired (all its C is Rust, its asm
 //! moved here). Only genuinely-shared leaf libs (blcmlib/blrtl/libcntpr/cport/…)
@@ -43,12 +43,6 @@ const BLRTL_RUST_DEPS: &[&str] =
 fn main() {
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
 
-    // strsafe_shim.c — the variadic RtlStringCbPrintfA shim Rust stable can't
-    // host. Despite living under freeldr's 30-include compile env in cmake, it
-    // is a self-contained LEAF: zero #includes (it self-defines NTSTATUS /
-    // va_list / STATUS_* and only externs libcntpr's `_vsnprintf`). So
-    // reactos-link compiles it directly via .c_shims() below — no cmake OBJECT
-    // lib (`uefildr_shim`), no fragile reused-.obj path into the freeldr env.
     let mut libs: Vec<&str> = Vec::new();
 
     // Per-arch link knobs (verbatim from each build-<arch>/build.ninja's
@@ -138,26 +132,8 @@ fn main() {
         _ => &[],
     };
 
-    // libcntpr (cntpr C floor, sdk/lib/crt/libcntpr.cmake) compiled in-cargo via
-    // c_from_compile_db — was the reused cmake liblibcntpr.a (cmake-off WS1 DEEP).
-    // The common C set is scanf_trampoline alone: libcntpr's other plain-C members are Rust objects (sdk/lib/rust/libcntpr-objects) that no loader pulls, and atol comes from cnt-rust; amd64 adds
-    // ehandler.c. Source
-    // list is a subset of the cmake `libcntpr` target's objects (with no cmake build,
-    // their lines of clibs/<arch>/libcntpr.recipe). asm intrinsics are
-    // GC'd (gnu target) — no asm_archive.
-    let mut libcntpr_c: Vec<&str> = vec![
-        "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
-    ];
-    match arch.as_str() {
-        // i386: nothing. nexttowardf is a libcntpr Rust object now
-        // (sdk/lib/rust/libcntpr-objects/nexttowardf.rs), and no loader calls it; ci*.c and
-        // libm_sse2.c were dropped earlier (clang never emits `_CI*`/`__libm_sse2_*`).
-        "x86" => {}
-        // amd64: ehandler.c dropped. No boot-loader code references __C_specific_handler
-        // (no SEH here; the link resolves without it, 2026-11-02); the OS gets the Rust
-        // one from rtl-except.
-        _ => {}
-    }
+    // libcntpr's C is all Rust: cnt-rust-lib, below. What is left of the cmake target is asm
+    // that no loader references.
 
     // cnt-rust-lib features mirror sdk/lib/crt/libcntpr.cmake: i386 builds
     // WITHOUT `float` (no-SSE pre-boot, no by-value f64 ABI); amd64/arm64 with
@@ -190,9 +166,6 @@ fn main() {
         // blrtl C compiled in-cargo (target `blrtl` disambiguates the shared
         // rtl sources) — drops the cmake boot/rtl/libblrtl.a reuse.
         .rust_lib("blrtl-rust", &[], true)
-        // libcntpr C compiled in-cargo — drops the cmake liblibcntpr.a reuse
-        // (cmake-off WS1 DEEP). cmake-off path uses its lines of clibs/<arch>/libcntpr.recipe.
-        .c_from_compile_db("libcntpr", &libcntpr_c)
         // cnt cohabitation twin built directly (was reused cmake libcntpr_rust.a).
         .rust_lib("cnt-rust-lib", cnt_feats, true)
         // cport-rust (NS16550 serial) built directly (was reused cmake
@@ -201,7 +174,6 @@ fn main() {
         .rust_lib("cport-rust", &[], true)
         .static_libs(&libs)
         .c_shims(&[
-            "boot/freeldr/freeldr/lib/strsafe_shim.c",
             "boot/freeldr/freeldr/lib/cmlib_loader_stubs.c",
         ]);
     // i386 freeldr runs in protected mode before CR4.OSFXSR — no SSE. Build
@@ -221,7 +193,7 @@ fn main() {
     if !blrtl_asm.is_empty() {
         linker = linker.asm_archive("blrtl_asm", blrtl_asm);
     }
-    // strsafe_shim.c: an emitted movaps pre-boot would #UD. Match
+    // cmlib_loader_stubs.c: an emitted movaps pre-boot would #UD. Match
     // uefifreeldr_common's -mno-sse (x86 only; invalid on aarch64).
     if arch == "x86" || arch == "x86_64" {
         linker = linker.c_shim_flags(&["-mno-sse"]);

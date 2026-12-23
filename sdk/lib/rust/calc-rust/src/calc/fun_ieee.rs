@@ -266,7 +266,7 @@ pub unsafe extern "C" fn rpn_not(mut c: *mut calc_number_t) {
         n.i = logic_dbl2int(c) as INT64;
         (*c).f = ((!n.i) as f64);
     } else {
-        (*c).i = !(*c).i;
+        (*c).i = !(*c).i; // nolint: bitwise-not-bool the calculator's NOT key (C: ~)
     }
 }
 

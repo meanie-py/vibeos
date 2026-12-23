@@ -8,7 +8,7 @@ pub const NAMES: &[&str] = &["apitest-suites", "winetest-suites", "winetest-pair
 /// `winetest-pair MODULE [--com] [--dll-dir DIR] [--also-stage DIR]... [--check]`: write (or check) the
 /// `<m>winetest` / `<m>winetestc` payload pair (vibeos_codegen::payload::pair).
 fn winetest_pair(raw: Vec<String>) -> Result<u8, String> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = vibeos_codegen::checkout();
     let usage = format!(
         "usage: winetest-pair (MODULE...|--all) [--check]  (each MODULE an entry of {})",
         pair::MANIFEST
@@ -66,7 +66,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     if raw.iter().any(|a| a == "winetest-pair") {
         return winetest_pair(raw);
     }
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut name, mut arch, mut build, mut out, mut quarantine) = (None, None, None, None, None);
     let (mut discover, mut ignore, mut check) = (false, false, false);
     let (mut only, mut skip, mut repeat, mut timeout, mut global) =
