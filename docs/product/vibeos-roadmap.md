@@ -1433,6 +1433,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   zone page of the setup wizard, whose fallback zone changed in the same commit (syssetup
   `wizard.rs`). **Owner:** upstream-sync. **Plan:** this entry. **Next:** an install without
   `unattend.inf` as far as that page. **Done when:** the page opens on UTC.
+- **No test for a 32-bit exe's default stack sizes (OPEN, filed 2026-12-22 by upstream-sync).**
+  kernel32's BaseCreateStack and ntdll's thread pool now read them at the image's own width under
+  WoW64, as does MmCreatePeb for the load config's affinity mask. All three landed in batch 510
+  built and booted, not exercised. **Owner:** upstream-sync. **Plan:** this entry. **Next:** a
+  32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
+  checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
+  WoW64 on amd64.
 - **Character types and case differ from Windows 11 (OPEN, filed 2026-12-22 by upstream-sync,
   found by CRT).** Table comparisons on the host against CRT's dump of real Windows 11
   (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or

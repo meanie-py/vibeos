@@ -459,6 +459,8 @@ is a lead.
       in kernel32 codepage and locale, WideCharToMultiByte, MultiByteToWideChar and
       NtGetNlsSectionPtr (19, 8/4 and 246 failures before in the first three). Unchanged:
       NtSetDefaultLocale 7, RtlLocale 10. Rerun: the `nls` payload.
+      The 55 32-bit Wine subtests of `wow64winetest` are no worse than the batch 500 baseline
+      (`20261222-223733-3EX0D7`); kmtest 118 of 118 (`20261222-230620-LrV8SG`).
       Owed: the preferred-UI-language setters, RtlIdn*, NlsValidateLocale, the IsValidNLSVersion
       and NormalizeString exports, EnumDateFormatsExEx, and upstream's `l_intl.nls` (roadmap,
       "Character types and case").
