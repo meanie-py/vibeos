@@ -51,7 +51,7 @@ pub fn HIWORD(l: usize) -> u16 {
     ((l >> 16) & 0xFFFF) as u16
 }
 #[inline]
-pub unsafe fn PtrToUlong(p: *mut c_void) -> ULONG {
+pub fn PtrToUlong(p: *mut c_void) -> ULONG {
     (p as usize) as ULONG
 }
 

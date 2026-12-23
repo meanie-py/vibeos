@@ -1962,6 +1962,60 @@ unsafe extern "C" fn Wow64Manual_NtGetNextThread(a: *mut ULONG) -> NTSTATUS {
     return St;
 }
 
+/* The kernel maps both of these below 2 GB for a WoW64 process, so the base fits its cell. */
+extern "system" {
+    fn NtGetNlsSectionPtr(Type: ULONG, Id: ULONG, Context: PVOID, Pointer: *mut PVOID, Size: *mut SIZE_T) -> NTSTATUS;
+    fn NtInitializeNlsFiles(Base: *mut PVOID, Locale: *mut ULONG, CasingTable: PLARGE_INTEGER) -> NTSTATUS;
+}
+
+/* Store `Base` and, if given, `Size` in 32-bit cells. A cell that cannot be written is an
+ * error, as it is in the kernel, not a fault in this thunk; the view goes away with it. */
+unsafe fn Wow64pReturnNlsView(Base: PVOID, BaseCell: ULONG, Size: Option<(SIZE_T, ULONG)>) -> NTSTATUS {
+    let Process = -1isize as HANDLE;
+    let Put = |Cell: ULONG, Value: ULONG| {
+        NtWriteVirtualMemory(
+            Process,
+            Cell as usize as PVOID,
+            core::ptr::addr_of!(Value) as *mut core::ffi::c_void,
+            core::mem::size_of::<ULONG>() as SIZE_T,
+            core::ptr::null_mut(),
+        )
+    };
+    let mut St = Put(BaseCell, Base as usize as ULONG);
+    if let (true, Some((Value, Cell))) = (St >= 0, Size) {
+        St = Put(Cell, Value as ULONG);
+    }
+    if St < 0 {
+        NtUnmapViewOfSection(Process, Base);
+        return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+    }
+    0
+}
+
+unsafe extern "C" fn Wow64Manual_NtGetNlsSectionPtr(a: *mut ULONG) -> NTSTATUS {
+    let mut Base: PVOID = core::ptr::null_mut();
+    let mut Size: SIZE_T = 0;
+    let St: NTSTATUS = NtGetNlsSectionPtr(*a, *a.add(1), core::ptr::null_mut(), &mut Base, &mut Size);
+    if St >= 0 {
+        return Wow64pReturnNlsView(Base, *a.add(3), Some((Size, *a.add(4))));
+    }
+    return St;
+}
+
+/* The locale and the LARGE_INTEGER have one layout on both sides: pass them through. */
+unsafe extern "C" fn Wow64Manual_NtInitializeNlsFiles(a: *mut ULONG) -> NTSTATUS {
+    let mut Base: PVOID = core::ptr::null_mut();
+    let St: NTSTATUS = NtInitializeNlsFiles(
+        &mut Base,
+        *a.add(1) as usize as *mut ULONG,
+        *a.add(2) as usize as PLARGE_INTEGER,
+    );
+    if St >= 0 {
+        return Wow64pReturnNlsView(Base, *a, None);
+    }
+    return St;
+}
+
 unsafe extern "C" fn Wow64Manual_NtDuplicateObject(a: *mut ULONG) -> NTSTATUS {
     let mut Target: HANDLE = core::ptr::null_mut();
     /* TargetHandle is _Out_opt_ — a DUPLICATE_CLOSE_SOURCE-only call passes
@@ -10576,6 +10630,12 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtGetNextThread\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtGetNextThread(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtGetNlsSectionPtr\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtGetNlsSectionPtr(Arguments);
+    }
+    if Wow64pStrEq(Name, b"NtInitializeNlsFiles\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
+        return Wow64Manual_NtInitializeNlsFiles(Arguments);
     }
     if Wow64pStrEq(Name, b"NtDuplicateToken\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtDuplicateToken(Arguments);

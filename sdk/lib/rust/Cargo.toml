@@ -2274,6 +2274,12 @@ overflow-checks = false
 debug = 0
 strip = "debuginfo"
 
+# spec2def runs inside every cell's build script, once per DLL the cell imports from.
+# Unoptimized (cargo's default for build scripts) the specs of kernel32, ntdll, user32
+# and msvcrt take 1.2 s of each cell; at opt-level 1, 0.14 s.
+[profile.release.package.spec2def]
+opt-level = 1
+
 [profile.release.package.aclayers-rust]
 codegen-units = 1
 

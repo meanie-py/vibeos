@@ -3650,6 +3650,63 @@ def test_gate_a_lanes_retries_never_run_concurrently(tmp_path, monkeypatch):
     assert live["max"] == 1, f"a lane ran {live['max']} attempts at once"
 
 
+def _gate_order(tmp_path, monkeypatch, mapping, slow, slow_until, **kw):
+    """Run a fake gate whose `slow` lane finishes only once `slow_until` has started (or after
+    3 s), and return the order in which attempts started, `slow`'s end included."""
+    import threading
+
+    order: list[str] = []
+    seen = threading.Event()
+    inner = _fake_smoke(mapping)
+
+    def smoke(repo, arch, root, extra):
+        order.append(root.name)
+        if root.name == slow_until:
+            seen.set()
+        if arch == slow:
+            seen.wait(3)
+            order.append("slow lane done")
+        return inner(repo, arch, root, extra)
+
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    monkeypatch.setattr(gate_mod, "_smoke_once", smoke)
+    rc = gate_mod.gate(_gate_args(**kw), tmp_path)
+    return rc, order
+
+
+def test_gate_reruns_a_flake_while_other_lanes_still_run(tmp_path, monkeypatch):
+    # The rerun of a lane that failed early used to start only after the longest lane, adding
+    # its whole length to the gate (conformance:i386, about 250 s, batch 513).
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["KNOWN_FLAKE", "OK"]}, "i386", "smoke-amd64-r1"
+    )
+    assert rc == 0
+    assert order.index("smoke-amd64-r1") < order.index("slow lane done"), order
+    # A quick rerun hides nothing: the gate says WARN and keeps the first failure.
+    (summary_path,) = tmp_path.glob("*-gate-*/summary.json")
+    summary = json.loads(summary_path.read_text())
+    assert summary["verdict"] == "WARN", summary["verdict"]
+    first = summary["matrix"]["amd64"]["first_attempt"]
+    assert first["classification"] == "KNOWN_FLAKE" and first["run_dir"].endswith("-a1"), first
+
+
+def test_gate_starved_lane_waits_for_the_others_before_its_rerun(tmp_path, monkeypatch):
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["HOST_STARVED", "OK"]}, "i386", "smoke-amd64-a1"
+    )
+    assert rc == 0
+    assert order.index("smoke-amd64-r1") > order.index("slow lane done"), order
+
+
+def test_gate_a_load_flake_keeps_its_last_rerun_for_a_quiet_machine(tmp_path, monkeypatch):
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["NET_FLAKE", "NET_FLAKE", "OK"]}, "i386", "smoke-amd64-r1"
+    )
+    assert rc == 0
+    first, last = order.index("smoke-amd64-r1"), order.index("smoke-amd64-r2")
+    assert first < order.index("slow lane done") < last, order
+
+
 def test_gate_retries_zero_disables_retry(tmp_path, monkeypatch):
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
     fake = _fake_smoke({"i386": ["KNOWN_FLAKE", "OK"]})
@@ -6320,9 +6377,8 @@ def test_faulting_module_offset_only_from_a_pc_parameter():
     assert triage.faulting_module_offset(p3) is None
 
 
-def test_faulting_module_offset_takes_the_LAST_bugcheck():
-    """Same rule as faulting_pc: the crash being triaged is the one the boot died
-    on, not the first the log happens to mention."""
+def test_faulting_module_offset_takes_the_last_line_of_one_bugcheck():
+    """With no second bugcheck in the log, the last offset line counts."""
     serial = "***   P2 = ntoskrnl.exe+0x1111\n***   P2 = ntoskrnl.exe+0x2222\n"
     assert triage.faulting_module_offset(serial) == ("ntoskrnl.exe", 0x2222)
 
