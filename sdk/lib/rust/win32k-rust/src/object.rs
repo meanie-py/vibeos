@@ -737,9 +737,13 @@ unsafe fn UserAllocHandle(
     core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).flags), 0);
     core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).__bindgen_anon_1.pi), HandleOwner);
     // C: if (++entry->generation >= 0xffff) entry->generation = 1;
+    // Wrapped at 0x8000 instead, so no USER handle has bit 31 set. WoW64 sign-extends a 32-bit
+    // program's handles, and with that bit the result would no longer equal the zero-extended
+    // handle win32k compares it with. 0 and 0xffff stay unused: handle_to_entry takes either to
+    // mean "any generation". The price is a stale handle matching again after half as many reuses.
     let g = entry_generation(entry).wrapping_add(1);
     core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).generation), g);
-    if g >= 0xffff {
+    if g >= 0x8000 {
         core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).generation), 1);
     }
 

@@ -1,12 +1,10 @@
 //! windows/paint.c → Rust. user32 update-region / window-region / frame-draw client.
 //!
 //! Faithful port of win32ss/user/user32/windows/paint.c. Cohab-linked into
-//! user32.dll via libuser32_rust.a; the user32-internal C helpers it references
-//! (ValidateHwnd, the UserApiHook trio, guah, gpsi, gfServerProcess, …) still
-//! live in the surviving C objects of the same DLL, so they are declared here as
-//! plain extern imports with their C calling conventions.
+//! user32.dll via libuser32_rust.a.
 
 use crate::ntwrapper::*;
+use crate::internal::{guah, BeginIfHookedUserApiHook, EndUserApiHook, LoadUserApiHook, ValidateHwnd};
 use win32k_sys::win32k::*;
 
 // ---------------------------------------------------------------------------
@@ -41,51 +39,12 @@ extern "system" {
 // ---------------------------------------------------------------------------
 extern "system" {
     fn SetLastError(dwErrCode: DWORD);
-    fn RtlIsThreadWithinLoaderCallout() -> BOOLEAN; // ntdll, NTAPI (stdcall on i386)
-}
-
-// ---------------------------------------------------------------------------
-// user32-internal C symbols (still in the cohab C objects of this DLL).
-// `FASTCALL` → `extern "fastcall"` on i386; data globals → plain extern statics.
-// ---------------------------------------------------------------------------
-#[cfg(target_arch = "x86")]
-extern "fastcall" {
-    fn ValidateHwnd(hwnd: HWND) -> PWND;
-    fn BeginIfHookedUserApiHook() -> BOOL;
-    fn EndUserApiHook() -> BOOL;
-    fn IsInsideUserApiHook() -> BOOL;
-}
-#[cfg(not(target_arch = "x86"))]
-extern "C" {
-    fn ValidateHwnd(hwnd: HWND) -> PWND;
-    fn BeginIfHookedUserApiHook() -> BOOL;
-    fn EndUserApiHook() -> BOOL;
-    fn IsInsideUserApiHook() -> BOOL;
-}
-
-extern "C" {
-    static mut guah: USERAPIHOOK;
-    static gfServerProcess: BOOLEAN;
 }
 
 // RGB macro: (BYTE r) | (BYTE g << 8) | (BYTE b << 16)
 #[inline]
 unsafe fn RGB(r: u32, g: u32, b: u32) -> COLORREF {
     ((r & 0xff) | ((g & 0xff) << 8) | ((b & 0xff) << 16)) as COLORREF
-}
-
-// `static __inline void LoadUserApiHook()` from include/user_x.h — reproduced
-// faithfully (it has no exported symbol to link against).
-#[inline]
-unsafe fn LoadUserApiHook() {
-    if gfServerProcess == 0
-        && IsInsideUserApiHook() == 0
-        && !gpsi.is_null()
-        && ((*gpsi).dwSRVIFlags & SRVINFO_APIHOOK) != 0
-        && RtlIsThreadWithinLoaderCallout() == 0
-    {
-        NtUserCallNoParam(NOPARAM_ROUTINE_LOADUSERAPIHOOK as DWORD);
-    }
 }
 
 // ---- file-scope statics (translated) ----

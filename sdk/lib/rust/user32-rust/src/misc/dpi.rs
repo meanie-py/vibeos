@@ -4,13 +4,14 @@
 //! system answer, scaled by `dpi/96` only where Wine scales (the size metrics). The process sets
 //! its awareness once; a thread may have a context of its own. `dpi_context` has the values.
 //!
-//! NOT done: a window does not remember the context of the thread that created it; it reports
-//! the process's (user32:sysparams test_dpi_window).
+//! A window keeps the context of the thread that created it, or its parent's
+//! (`win32k_sys::window_dpi`), and its procedure runs in that context.
 //!
 //! GetDpiForSystem and GetDpiForWindow live in user32_vista-rust, which user32_vista.dll links
 //! too, and ask the functions here.
 use super::dpi_context as context;
 use win32k_sys::win32k::*;
+use win32k_sys::window_dpi;
 use core::sync::atomic::{AtomicU32, Ordering};
 
 extern "system" {
@@ -20,6 +21,7 @@ extern "system" {
     fn TlsSetValue(dwTlsIndex: DWORD, lpTlsValue: PVOID) -> BOOL;
     fn GetProcessId(Process: HANDLE) -> DWORD;
     fn GetCurrentProcessId() -> DWORD;
+    fn GetLastError() -> DWORD;
     fn SetLastError(dwErrCode: DWORD);
     fn MulDiv(nNumber: INT, nNumerator: INT, nDenominator: INT) -> INT;
 }
@@ -80,16 +82,54 @@ pub extern "system" fn AreDpiAwarenessContextsEqual(
 
 #[no_mangle]
 pub extern "system" fn GetThreadDpiAwarenessContext() -> DPI_AWARENESS_CONTEXT {
-    encode(thread_dpi_override().unwrap_or_else(process_context))
+    encode(thread_context())
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn GetWindowDpiAwarenessContext(hwnd: HWND) -> DPI_AWARENESS_CONTEXT {
-    if crate::windows::window::IsWindow(hwnd) == 0 {
-        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
-        return core::ptr::null_mut();
+    let window = crate::internal::ValidateHwnd(hwnd);
+    if window.is_null() {
+        return core::ptr::null_mut(); // LastError is ERROR_INVALID_WINDOW_HANDLE
     }
-    encode(process_context())
+    let kind = window_dpi::from_ex_style2((*window).ExStyle2);
+    encode(context::from_kind(kind, system_dpi()).unwrap_or_else(process_context))
+}
+
+/// What this thread passes to NtUserCreateWindowEx as the version it expects.
+pub fn create_window_version(version: DWORD) -> DWORD {
+    window_dpi::with_version(version, context::kind(thread_context()))
+}
+
+/// The thread is in a window's context until this is dropped, which puts back the thread's own
+/// even if the window procedure changed it.
+pub struct InWindowContext(Option<u32>);
+
+impl InWindowContext {
+    /// `window` may be null: a 32-bit process gets none with a message from the kernel.
+    pub unsafe fn enter(window: PWND, hwnd: HWND) -> Self {
+        let own = thread_dpi_override();
+        let window = if window.is_null() { crate::internal::ValidateHwndNoErr(hwnd) } else { window };
+        if !window.is_null() {
+            let kind = window_dpi::from_ex_style2((*window).ExStyle2);
+            // Asking for the system DPI takes a DC: only for a window that differs.
+            if kind != 0 && kind != context::kind(thread_context()) {
+                let error = GetLastError();
+                if let Some(new) = context::from_kind(kind, system_dpi()) {
+                    set_thread_dpi_override(Some(new));
+                }
+                SetLastError(error);
+            }
+        }
+        Self(own)
+    }
+}
+
+impl Drop for InWindowContext {
+    fn drop(&mut self) {
+        if thread_dpi_override() != self.0 {
+            set_thread_dpi_override(self.0);
+        }
+    }
 }
 
 #[no_mangle]
@@ -247,10 +287,24 @@ fn thread_dpi_override() -> Option<u32> {
     if idx == TLS_OUT_OF_INDEXES_ {
         return None; // nobody has ever set one
     }
-    match unsafe { TlsGetValue(idx) } as usize as u32 {
-        0 => None,
-        own => Some(own),
-    }
+    // TlsGetValue clears the last error, which a window procedure's caller may still want.
+    let own = unsafe {
+        let error = GetLastError();
+        let own = TlsGetValue(idx) as usize as u32;
+        SetLastError(error);
+        own
+    };
+    (own != 0).then_some(own)
+}
+
+fn set_thread_dpi_override(own: Option<u32>) -> bool {
+    dpi_tls_index()
+        .is_some_and(|idx| unsafe { TlsSetValue(idx, own.unwrap_or(0) as usize as PVOID) } != 0)
+}
+
+/// The context this thread is in.
+fn thread_context() -> u32 {
+    thread_dpi_override().unwrap_or_else(process_context)
 }
 
 /// Returns the PREVIOUS context, flagged if the thread was following the process. Setting a
@@ -266,17 +320,12 @@ pub unsafe extern "system" fn SetThreadDpiAwarenessContext(
     };
     let own = thread_dpi_override();
     let prev = encode(own.unwrap_or_else(|| process_context() | context::FOLLOWS_PROCESS));
-    let stored = if new & context::FOLLOWS_PROCESS != 0 { 0 } else { new };
-    if stored == 0 && own.is_none() {
-        return prev; // nothing to clear, avoid allocating a slot
+    let stored = (new & context::FOLLOWS_PROCESS == 0).then_some(new);
+    if stored == own || set_thread_dpi_override(stored) {
+        prev
+    } else {
+        core::ptr::null_mut() // LastError set by TlsAlloc or TlsSetValue
     }
-    let Some(idx) = dpi_tls_index() else {
-        return core::ptr::null_mut(); // LastError set by TlsAlloc
-    };
-    if TlsSetValue(idx, stored as usize as PVOID) == 0 {
-        return core::ptr::null_mut();
-    }
-    prev
 }
 
 /// DPI_AWARENESS_INVALID (-1) for an invalid context; V2 reports PER_MONITOR_AWARE and
@@ -323,8 +372,7 @@ pub unsafe extern "system" fn GetDpiAwarenessContextForProcess(
 /// Whether the calling thread is DPI aware, for all the name says.
 #[no_mangle]
 pub extern "system" fn IsProcessDPIAware() -> BOOL {
-    let own = thread_dpi_override().unwrap_or_else(process_context);
-    (context::awareness(own) != context::AWARENESS_UNAWARE) as BOOL
+    (context::awareness(thread_context()) != context::AWARENESS_UNAWARE) as BOOL
 }
 
 /// Works once per process: after that it is ERROR_ACCESS_DENIED, even for the same context.
