@@ -10945,6 +10945,9 @@ for this class must check each delete's return value and run past 128 reuses of 
 `==`, so `WindowFromDC` and `ReleaseDC` failed for a window's own or class DC on the runs where that DC
 got a slot reused 128 times, while `GetDC` and `GetROP2` still worked. It looked like a stale list
 entry. Compare with `gdiobj::same_gdi_handle`; `tools/payloads/dcwidth` reuses slots until the bit is set.
+**Now settled where handles are made:** `gdiobj::gdi_handle` sign-extends, as Windows 11 (26300) was measured to
+for DCs and bitmaps, and a USER slot's count wraps at 0x8000, so `==` on a handle WoW64 passed is right. The
+helper stays for a program that zero-extends a handle itself, which Windows also accepts.
 
 ### A 32-bit guest goes silent right after `MapViewOfFile` of a DATA section
 Symptom: under FEX on arm64 the guest's last serial line is wow64's `NtMapViewOfSection => 00000000
@@ -11889,6 +11892,13 @@ pointed at `ObfReferenceObject` on garbage.
   glob import silently, no warning); **a selftest that bypasses the production path proves
   nothing about it** (`SPECIALPOOL_SELFTEST` called `MmAllocateSpecialPool` directly and stayed
   green). Any pre-fix "special pool didn't catch it, so it isn't an overrun" is void; re-run it.
+- **A clean armed run only clears what special pool took; read the `special-pool` stage.** `smoke`
+  and `farm` name what went to ordinary pool, from the kernel's `special pool MISS: <reason>` lines
+  (printed at each reason's 1st, 2nd, 4th... miss, so the counts are floors). An allocation of a
+  page or more is never covered. `nonpaged share used up` means an eighth of memory was in use
+  that way (a sixteenth on a small machine): on amd64 with `*` that happens soon after the desktop
+  appears, so what follows is mostly unguarded. Arm the one tag you suspect, or give the VM more
+  memory: with `--vm-memory 3G` an amd64 desktop boot under `*` never ran out. A run that never armed fails as `SPECIALPOOL_NOT_ARMED`.
 
 ### Breakpoints and watchpoints require TCG
 **KVM fires neither gdb breakpoints nor hardware watchpoints** `[§9.1]`. Prepend `VIBEOS_NO_KVM=1` for

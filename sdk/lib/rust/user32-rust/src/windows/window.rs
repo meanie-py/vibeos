@@ -494,7 +494,7 @@ pub unsafe extern "system" fn User32CreateWindowEx(
                 hMenu,
                 hInstance,
                 lpParam,
-                dwFlagsVer,
+                crate::misc::dpi::create_window_version(dwFlagsVer),
                 pCtx,
             );
             if !Handle.is_null() {
