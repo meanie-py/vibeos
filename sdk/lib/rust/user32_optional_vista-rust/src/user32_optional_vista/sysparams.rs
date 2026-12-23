@@ -503,7 +503,12 @@ pub unsafe extern "system" fn QueryDisplayConfig(
     tgt.infoType = DISPLAYCONFIG_MODE_INFO_TYPE_TARGET;
     tgt.id = TARGET_ID;
     tgt.adapterId = adapter_luid();
-    tgt.DUMMYUNIONNAME.targetMode = target_mode_from(&dm);
+    let mut target_mode = target_mode_from(&dm);
+    // The database holds no timing: its total size is zero (user32:monitor).
+    if base == QDC_DATABASE_CURRENT {
+        target_mode.targetVideoSignalInfo.totalSize = DISPLAYCONFIG_2DREGION { cx: 0, cy: 0 };
+    }
+    tgt.DUMMYUNIONNAME.targetMode = target_mode;
     *modeInfoArray.add(1) = tgt;
 
     *numPathArrayElements = 1;
