@@ -169,29 +169,6 @@ unsafe fn set_button_state(hwnd: HWND, state: LONG) {
     crate::windows::class::SetWindowLongW(hwnd, STATE_GWL_OFFSET as i32, state as core::ffi::c_long);
 }
 
-/// The left button went down on `hWnd`.
-///
-/// Diverges from the C, which marks the button pressed after `SetFocus`. Windows 11 (user32 and
-/// comctl32 v6) marks it first, so:
-/// - a radio button sees in WM_SETFOCUS that it is being clicked, and reports one BN_CLICKED (on
-///   release), not two;
-/// - a second press while the first is still taking the focus does not take it again. A WH_CBT
-///   hook that clicks a button of the window being activated ran 2 deep on Windows, and until
-///   the stack ran out here (user32:dialog, test_MessageBox).
-///
-/// `SetFocus` runs hooks and window procedures, which may release or destroy the button: only
-/// one that is still pressed is drawn so.
-unsafe fn press_button(hWnd: HWND) {
-    if get_button_state(hWnd) & BUTTON_BTNPRESSED as LONG == 0 {
-        SetCapture(hWnd);
-        set_button_state(hWnd, get_button_state(hWnd) | BUTTON_BTNPRESSED as LONG);
-        SetFocus(hWnd);
-    }
-    if get_button_state(hWnd) & BUTTON_BTNPRESSED as LONG != 0 {
-        SendMessageW(hWnd, BM_SETSTATE, TRUE as WPARAM, 0);
-    }
-}
-
 unsafe fn set_ui_state(hwnd: HWND, flags: LONG) {
     SetWindowLongPtrW(hwnd, BUTTON_UISTATE_GWL_OFFSET as i32, flags as LONG_PTR);
 }
@@ -379,19 +356,33 @@ pub unsafe extern "system" fn ButtonWndProc_common(
             }
         }
 
-        WM_LBUTTONDBLCLK => {
+        WM_LBUTTONDBLCLK
             if (style & BS_NOTIFY as LONG) != 0
                 || btn_type == BS_RADIOBUTTON
                 || btn_type == BS_USERBUTTON
-                || btn_type == BS_OWNERDRAW
-            {
-                BUTTON_NOTIFY_PARENT(hWnd, BN_DOUBLECLICKED);
-            } else {
-                /* fall through to WM_LBUTTONDOWN */
-                press_button(hWnd);
+                || btn_type == BS_OWNERDRAW =>
+        {
+            BUTTON_NOTIFY_PARENT(hWnd, BN_DOUBLECLICKED);
+        }
+        WM_LBUTTONDBLCLK | WM_LBUTTONDOWN => {
+            /* Diverges from the C, which marks the button pressed after SetFocus. Windows 11 (user32 and
+             * comctl32 v6) marks it first, so:
+             * - a radio button sees in WM_SETFOCUS that it is being clicked, and reports one
+             *   BN_CLICKED (on release), not two;
+             * - a second press while the first is still taking the focus does not take it again. A
+             *   WH_CBT hook that clicks a button of the window being activated ran 2 deep on Windows,
+             *   and until the stack ran out here (user32:dialog, test_MessageBox).
+             * SetFocus runs hooks and window procedures, which may release or destroy the button: only
+             * one that is still pressed is drawn so. */
+            if get_button_state(hWnd) & BUTTON_BTNPRESSED as LONG == 0 {
+                SetCapture(hWnd);
+                set_button_state(hWnd, get_button_state(hWnd) | BUTTON_BTNPRESSED as LONG);
+                SetFocus(hWnd);
+            }
+            if get_button_state(hWnd) & BUTTON_BTNPRESSED as LONG != 0 {
+                SendMessageW(hWnd, BM_SETSTATE, TRUE as WPARAM, 0);
             }
         }
-        WM_LBUTTONDOWN => press_button(hWnd),
 
         WM_KEYUP | WM_LBUTTONUP => {
             if uMsg == WM_KEYUP && wParam != VK_SPACE as WPARAM {
