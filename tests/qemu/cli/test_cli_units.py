@@ -3690,7 +3690,7 @@ def test_gate_reruns_a_flake_while_other_lanes_still_run(tmp_path, monkeypatch):
     # The rerun of a lane that failed early used to start only after the longest lane, adding
     # its whole length to the gate (conformance:i386, about 250 s, batch 513).
     rc, order = _gate_order(
-        tmp_path, monkeypatch, {"amd64": ["KNOWN_FLAKE", "OK"]}, "i386", "smoke-amd64-r1"
+        tmp_path, monkeypatch, {"amd64": ["KNOWN_FLAKE", "OK"]}, "arm64", "smoke-amd64-r1"
     )
     assert rc == 0
     assert order.index("smoke-amd64-r1") < order.index("slow lane done"), order
@@ -3704,7 +3704,7 @@ def test_gate_reruns_a_flake_while_other_lanes_still_run(tmp_path, monkeypatch):
 
 def test_gate_starved_lane_waits_for_the_others_before_its_rerun(tmp_path, monkeypatch):
     rc, order = _gate_order(
-        tmp_path, monkeypatch, {"amd64": ["HOST_STARVED", "OK"]}, "i386", "smoke-amd64-a1"
+        tmp_path, monkeypatch, {"amd64": ["HOST_STARVED", "OK"]}, "arm64", "smoke-amd64-a1"
     )
     assert rc == 0
     assert order.index("smoke-amd64-r1") > order.index("slow lane done"), order
@@ -3712,7 +3712,11 @@ def test_gate_starved_lane_waits_for_the_others_before_its_rerun(tmp_path, monke
 
 def test_gate_a_load_flake_keeps_its_last_rerun_for_a_quiet_machine(tmp_path, monkeypatch):
     rc, order = _gate_order(
-        tmp_path, monkeypatch, {"amd64": ["NET_FLAKE", "NET_FLAKE", "OK"]}, "i386", "smoke-amd64-r1"
+        tmp_path,
+        monkeypatch,
+        {"amd64": ["NET_FLAKE", "NET_FLAKE", "OK"]},
+        "arm64",
+        "smoke-amd64-r1",
     )
     assert rc == 0
     first, last = order.index("smoke-amd64-r1"), order.index("smoke-amd64-r2")
