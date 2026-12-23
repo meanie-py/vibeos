@@ -571,21 +571,33 @@ pub unsafe extern "system" fn MmCreatePeb(
         let mut ConfigAffinityMask: ULONG_PTR = 0;
         if !ImageConfigData.is_null() {
             // C ProbeForRead checks unconditionally: UserMode (1).
-            let captured = ntkrnl_sys::probe::probe_user_buffer(
-                ImageConfigData as PVOID,
-                pointee_size(ImageConfigData),
-                core::mem::size_of::<ULONG>(),
-                1,
-            )
-            .and_then(|()| ntkrnl_sys::probe::probe_read_generic(
-                core::ptr::addr_of!((*ImageConfigData).CSDVersion), 1, 1))
-            .and_then(|csd| ntkrnl_sys::probe::probe_read_generic(
-                core::ptr::addr_of!((*ImageConfigData).ProcessAffinityMask), 1, 1)
-                .map(|mask| (csd, mask)));
+            macro_rules! capture {
+                ($config:expr) => {{
+                    let config = $config;
+                    ntkrnl_sys::probe::probe_user_buffer(
+                        config as PVOID,
+                        pointee_size(config),
+                        core::mem::size_of::<ULONG>(),
+                        1,
+                    )
+                    .and_then(|()| ntkrnl_sys::probe::probe_read_generic(
+                        core::ptr::addr_of!((*config).CSDVersion), 1, 1))
+                    .and_then(|csd| ntkrnl_sys::probe::probe_read_generic(
+                        core::ptr::addr_of!((*config).ProcessAffinityMask), 1, 1)
+                        .map(|mask| (csd as USHORT, mask as ULONG_PTR)))
+                }};
+            }
+            // At the width the image declares. Through the 64-bit layout a PE32's
+            // ProcessAffinityMask is its SEHandlerTable and SEHandlerCount.
+            let captured = if Nt.OptionalHeader.Magic == 0x10b {
+                capture!(ImageConfigData as *const ntkrnl_sys::ddk::IMAGE_LOAD_CONFIG_DIRECTORY32)
+            } else {
+                capture!(ImageConfigData)
+            };
             match captured {
                 Ok((csd, mask)) => {
-                    ConfigCSDVersion = csd as USHORT;
-                    ConfigAffinityMask = mask as ULONG_PTR;
+                    ConfigCSDVersion = csd;
+                    ConfigAffinityMask = mask;
                 }
                 Err(_) => {
                     KeDetachProcess();

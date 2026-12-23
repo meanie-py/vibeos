@@ -411,12 +411,25 @@ pub unsafe extern "system" fn BaseCreateStack(
     let mut StackReserve = StackReserve;
     let mut StackCommit = StackCommit;
 
+    // At the width the image declares: under WoW64 this (64-bit) kernel32 runs in a process whose
+    // image is a PE32, where the 64-bit view reads reserve and commit as one number.
+    let Headers32 = Headers as PIMAGE_NT_HEADERS32;
+    let Pe32 = (*Headers32).OptionalHeader.Magic as u32 == IMAGE_NT_OPTIONAL_HDR32_MAGIC;
+
     if StackReserve == 0 {
-        StackReserve = (*Headers).OptionalHeader.SizeOfStackReserve as SIZE_T;
+        StackReserve = if Pe32 {
+            (*Headers32).OptionalHeader.SizeOfStackReserve as SIZE_T
+        } else {
+            (*Headers).OptionalHeader.SizeOfStackReserve as SIZE_T
+        };
     }
 
     if StackCommit == 0 {
-        StackCommit = (*Headers).OptionalHeader.SizeOfStackCommit as SIZE_T;
+        StackCommit = if Pe32 {
+            (*Headers32).OptionalHeader.SizeOfStackCommit as SIZE_T
+        } else {
+            (*Headers).OptionalHeader.SizeOfStackCommit as SIZE_T
+        };
     } else if StackCommit >= StackReserve {
         /* Grow the reserve beyond the commit, up to 1MB alignment */
         StackReserve = ROUND_UP(StackCommit, 1024 * 1024);
