@@ -585,7 +585,7 @@ unsafe fn UserGetDCEx_impl(Wnd: PWND, mut ClipRegion: HANDLE, mut Flags: ULONG) 
                 if (*Dce).hwndCurrent == UserHMGetHandle(Wnd) {
                     bUpdateVisRgn = 0;
                     break;
-                } else if (*Dce).hDC == hDC {
+                } else if crate::gdiobj::same_gdi_handle((*Dce).hDC, hDC) {
                     break;
                 }
             }
@@ -990,7 +990,7 @@ unsafe fn IntWindowFromDC_impl(hDc: HDC) -> HWND {
             .offset(-(core::mem::offset_of!(DCE, List) as isize))
             as *mut DCE;
         ListEntry = (*ListEntry).Flink;
-        if (*Dce).hDC == hDc {
+        if crate::gdiobj::same_gdi_handle((*Dce).hDC, hDc) {
             if (*Dce).DCXFlags & DCX_INDESTROY != 0 {
                 Ret = core::ptr::null_mut();
             } else {
@@ -1025,7 +1025,7 @@ unsafe fn UserReleaseDC_impl(Window: PWND, hDc: HDC, EndPaint: BOOL) -> INT {
         dce = (ListEntry as *mut u8)
             .offset(-(core::mem::offset_of!(DCE, List) as isize)) as PDCE;
         ListEntry = (*ListEntry).Flink;
-        if (*dce).hDC == hDc {
+        if crate::gdiobj::same_gdi_handle((*dce).hDC, hDc) {
             Hit = 1;
             break;
         }
