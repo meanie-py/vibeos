@@ -6377,9 +6377,8 @@ def test_faulting_module_offset_only_from_a_pc_parameter():
     assert triage.faulting_module_offset(p3) is None
 
 
-def test_faulting_module_offset_takes_the_LAST_bugcheck():
-    """Same rule as faulting_pc: the crash being triaged is the one the boot died
-    on, not the first the log happens to mention."""
+def test_faulting_module_offset_takes_the_last_line_of_one_bugcheck():
+    """With no second bugcheck in the log, the last offset line counts."""
     serial = "***   P2 = ntoskrnl.exe+0x1111\n***   P2 = ntoskrnl.exe+0x2222\n"
     assert triage.faulting_module_offset(serial) == ("ntoskrnl.exe", 0x2222)
 
