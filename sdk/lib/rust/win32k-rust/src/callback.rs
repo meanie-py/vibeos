@@ -684,6 +684,39 @@ pub unsafe extern "system" fn co_IntLoadDefaultCursors() -> BOOL {
 
     1
 }
+/// Packs the memory a WH_CALLWNDPROC(RET) hook's message points at into the callback block,
+/// `false` when it cannot be read. The C copies it raw, but a same-thread send and
+/// CallNextHookEx both leave the program's own address in `lParam`.
+///
+/// WM_NCCALCSIZE's struct points at a WINDOWPOS, which goes after it; the C copies whatever
+/// follows the struct. `lppos` goes out empty: user32 points it at the hook's copy.
+unsafe fn pack_cwp_payload(to: *mut u8, message: UINT, wParam: WPARAM, lParam: LPARAM, size: usize) -> bool {
+    let from_program = (lParam as usize) < crate::class::mm_user_probe_address();
+    // An address found in the program's memory is the program's too, whatever its value.
+    let read = |to: PVOID, from: PVOID, n: usize| {
+        if from_program {
+            NT_SUCCESS(crate::copy::_MmCopyFromCaller(to, from, n as UINT))
+        } else {
+            RtlCopyMemory(to, from, n as SIZE_T);
+            true
+        }
+    };
+    if message != WM_NCCALCSIZE as UINT || wParam == 0 {
+        return read(to as PVOID, lParam as PVOID, size);
+    }
+    let params = to as *mut NCCALCSIZE_PARAMS;
+    if !read(params as PVOID, lParam as PVOID, core::mem::size_of::<NCCALCSIZE_PARAMS>()) {
+        return false;
+    }
+    let from = core::ptr::addr_of!((*params).lppos).read_unaligned();
+    let pos = params.add(1) as PWINDOWPOS;
+    if from.is_null() || !read(pos as PVOID, from as PVOID, core::mem::size_of::<WINDOWPOS>()) {
+        core::ptr::write_bytes(pos as *mut u8, 0, core::mem::size_of::<WINDOWPOS>());
+    }
+    core::ptr::addr_of_mut!((*params).lppos).write_unaligned(core::ptr::null_mut());
+    true
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn co_IntCallHookProc(
     HookId: INT,
@@ -900,11 +933,15 @@ pub unsafe extern "system" fn co_IntCallHookProc(
                     core::mem::size_of::<CWPSTRUCT>() as SIZE_T,
                 );
                 if lParamSize != 0 {
-                    RtlCopyMemory(
-                        core::ptr::addr_of_mut!((*pcwps).Extra) as PVOID,
-                        (*pCWP).lParam as PVOID,
-                        lParamSize as SIZE_T,
-                    );
+                    if !pack_cwp_payload(
+                        core::ptr::addr_of_mut!((*pcwps).Extra) as *mut u8,
+                        (*pCWP).message,
+                        (*pCWP).wParam,
+                        (*pCWP).lParam,
+                        lParamSize as usize,
+                    ) {
+                        break 'fault;
+                    }
                 }
             }
             x if x == WH_CALLWNDPROCRET as INT => {
@@ -915,11 +952,15 @@ pub unsafe extern "system" fn co_IntCallHookProc(
                     core::mem::size_of::<CWPRETSTRUCT>() as SIZE_T,
                 );
                 if lParamSize != 0 {
-                    RtlCopyMemory(
-                        core::ptr::addr_of_mut!((*pcwprs).Extra) as PVOID,
-                        (*pCWPR).lParam as PVOID,
-                        lParamSize as SIZE_T,
-                    );
+                    if !pack_cwp_payload(
+                        core::ptr::addr_of_mut!((*pcwprs).Extra) as *mut u8,
+                        (*pCWPR).message,
+                        (*pCWPR).wParam,
+                        (*pCWPR).lParam,
+                        lParamSize as usize,
+                    ) {
+                        break 'fault;
+                    }
                 }
             }
             x if x == WH_MSGFILTER as INT

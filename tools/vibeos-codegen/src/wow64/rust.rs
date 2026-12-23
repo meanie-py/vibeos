@@ -31,6 +31,16 @@ fn rust_kind(token: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// The widening helpers: name, return type, body.
+const HELPERS: [(&str, &str, &str); 6] = [
+    ("long", "usize", "*a.add(s) as i32 as isize as usize"),
+    ("s_long", "isize", "*a.add(s) as i32 as isize"),
+    ("word", "usize", "*a.add(s) as u16 as usize"),
+    ("ptr", "*mut c_void", "*a.add(s) as i32 as isize as *mut c_void"),
+    ("int64", "u64", "*a.add(s) as u64 | (*a.add(s + 1) as u64) << 32"),
+    ("double", "f64", "f64::from_bits(*a.add(s) as u64 | (*a.add(s + 1) as u64) << 32)"),
+];
+
 /// Emit the Rust table. `table` names the `AUDIT_TABLES` row; the text carries no paths,
 /// so it is byte-identical whichever checkout (or canonical mount) generated it.
 pub fn emit_rs(syscalls: &[Syscall], table: &str, symbol_prefix: &str) -> Result<String, String> {
@@ -70,21 +80,11 @@ pub fn emit_rs(syscalls: &[Syscall], table: &str, symbol_prefix: &str) -> Result
          // SAFETY: an immutable table of 'static C strings and function pointers.\n\
          unsafe impl Sync for WOW64_THUNK_ENTRY {}\n\
          \n\
-         // One widening per .spec token.\n\
-         #[inline(always)]\n\
-         unsafe fn long(a: *mut u32, s: usize) -> usize { *a.add(s) as i32 as isize as usize }\n\
-         #[inline(always)]\n\
-         unsafe fn s_long(a: *mut u32, s: usize) -> isize { *a.add(s) as i32 as isize }\n\
-         #[inline(always)]\n\
-         unsafe fn word(a: *mut u32, s: usize) -> usize { *a.add(s) as u16 as usize }\n\
-         #[inline(always)]\n\
-         unsafe fn ptr(a: *mut u32, s: usize) -> *mut c_void { *a.add(s) as i32 as isize as *mut c_void }\n\
-         #[inline(always)]\n\
-         unsafe fn int64(a: *mut u32, s: usize) -> u64 { *a.add(s) as u64 | (*a.add(s + 1) as u64) << 32 }\n\
-         #[inline(always)]\n\
-         unsafe fn double(a: *mut u32, s: usize) -> f64 { f64::from_bits(int64(a, s)) }\n"
+         // One widening per .spec token the table uses.\n"
             .to_owned(),
     );
+    let mut used = std::collections::BTreeSet::new();
+    let helpers_at = b.len();
     for sc in syscalls {
         if sc.needs_manual() {
             b.push(format!(
@@ -100,6 +100,7 @@ pub fn emit_rs(syscalls: &[Syscall], table: &str, symbol_prefix: &str) -> Result
             let (ty, helper) = rust_kind(tok)
                 .ok_or_else(|| format!("{}: manual argument '{tok}' in auto thunk", sc.name))?;
             params.push(format!("_: {ty}"));
+            used.insert(helper);
             args.push(format!("{helper}(a, {slot})"));
             slot += k.dwords;
         }
@@ -111,6 +112,10 @@ pub fn emit_rs(syscalls: &[Syscall], table: &str, symbol_prefix: &str) -> Result
             a = args.join(", ")
         ));
     }
+    let helpers = HELPERS.iter().filter(|(name, ..)| used.contains(name)).map(|(name, ty, body)| {
+        format!("#[inline(always)]\nunsafe fn {name}(a: *mut u32, s: usize) -> {ty} {{ {body} }}\n")
+    });
+    b.insert(helpers_at, helpers.collect());
     b.push(format!(
         "pub static {symbol_prefix}Table: [WOW64_THUNK_ENTRY; {}] = [",
         syscalls.len()

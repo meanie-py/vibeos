@@ -1426,6 +1426,15 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **A 32-bit program's journal and debug hooks don't pass a call to the next hook (OPEN, 2026-12-22).**
+  `CallNextHookEx` from a 32-bit WH_JOURNALRECORD, WH_JOURNALPLAYBACK or WH_DEBUG hook with a struct
+  in lParam returns 0 and prints `[WOW64] NtUserCallNextHookEx`; the next hook isn't called
+  (`next_hook.rs`, wow64-rust). Native i386 calls it: `co_UserCallNextHookEx` (hook.rs, win32k-rust)
+  copies the EVENTMSG in, and back out after a journal hook, and `co_IntCallDebugHook` copies the
+  DEBUGHOOKINFO and what its lParam points at. Every other hook type is passed on (hooks32).
+  - **Owner:** research. **Plan:** this entry. **Next:** an EVENTMSG layout (its HWND widens) in both
+    directions, then DEBUGHOOKINFO with the struct of the hook it describes. **Done when** hooks32
+    has a journal and a debug check that pass on native i386 and under WoW64.
 - **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
   upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
   32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in

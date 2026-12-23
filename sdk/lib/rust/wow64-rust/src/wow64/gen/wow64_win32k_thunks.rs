@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 610 auto, 130 manual. Identical for amd64 and arm64 (the generator
+//! Count: 609 auto, 131 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -29,19 +29,12 @@ pub struct WOW64_THUNK_ENTRY {
 // SAFETY: an immutable table of 'static C strings and function pointers.
 unsafe impl Sync for WOW64_THUNK_ENTRY {}
 
-// One widening per .spec token.
+// One widening per .spec token the table uses.
+
 #[inline(always)]
 unsafe fn long(a: *mut u32, s: usize) -> usize { *a.add(s) as i32 as isize as usize }
 #[inline(always)]
-unsafe fn s_long(a: *mut u32, s: usize) -> isize { *a.add(s) as i32 as isize }
-#[inline(always)]
-unsafe fn word(a: *mut u32, s: usize) -> usize { *a.add(s) as u16 as usize }
-#[inline(always)]
 unsafe fn ptr(a: *mut u32, s: usize) -> *mut c_void { *a.add(s) as i32 as isize as *mut c_void }
-#[inline(always)]
-unsafe fn int64(a: *mut u32, s: usize) -> u64 { *a.add(s) as u64 | (*a.add(s + 1) as u64) << 32 }
-#[inline(always)]
-unsafe fn double(a: *mut u32, s: usize) -> f64 { f64::from_bits(int64(a, s)) }
 
 unsafe extern "system" {
     fn NtGdiAbortDoc(_: *mut c_void) -> i32;
@@ -2213,12 +2206,7 @@ unsafe extern "C" fn wow64_thunk_NtUserCallHwndParamLock(a: *mut u32) -> i32 {
 
 // NtUserCallMsgFilter: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserCallNextHookEx(_: usize, _: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserCallNextHookEx(a: *mut u32) -> i32 {
-    NtUserCallNextHookEx(long(a, 0), ptr(a, 1), ptr(a, 2), long(a, 3))
-}
+// NtUserCallNextHookEx: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserCallNoParam(_: usize) -> i32;
@@ -4894,7 +4882,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserCallHwndParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallHwndParam), Slots: 3 }, // [317]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallHwndParamLock".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallHwndParamLock), Slots: 3 }, // [318]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallMsgFilter".as_ptr(), Thunk: None, Slots: 2 }, // [319] MANUAL: listed in --manual-list (struct layout)
-    WOW64_THUNK_ENTRY { Name: c"NtUserCallNextHookEx".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallNextHookEx), Slots: 4 }, // [320]
+    WOW64_THUNK_ENTRY { Name: c"NtUserCallNextHookEx".as_ptr(), Thunk: None, Slots: 4 }, // [320] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserCallNoParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallNoParam), Slots: 1 }, // [321]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallOneParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallOneParam), Slots: 2 }, // [322]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallTwoParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallTwoParam), Slots: 3 }, // [323]
