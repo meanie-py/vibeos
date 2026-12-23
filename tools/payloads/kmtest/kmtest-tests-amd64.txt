@@ -293,3 +293,12 @@ TcpIpTdi
 # agreed (row banked in kmtest.txt). The history above is the audit trail.
 TcpIpConnect
 RtlCaptureContextUM
+# Added 2026-12-22: ReactOS hides these from kmtest's own list, so no sweep had ever run them. The
+# Cc ones load their own file-system driver. The baseline header explains their failing rows.
+ExTimer
+CcSetFileSizes
+CcMapData
+CcPinRead
+CcPinMappedData
+CcCopyRead
+CcCopyWrite
