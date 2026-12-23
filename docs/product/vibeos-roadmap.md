@@ -3744,17 +3744,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** research. **Next:** keep the two unexplained sightings open until the wow64-wine
   lane has run clean for a while; the next one leaves a thread dump.
 
-- **LiveCD setup never finishes: a driver installer stops for good (OPEN, 2026-12-22, rare).**
-  20261222-032116-APxymG (wow64-wine, amd64, 2 vCPUs, commit 1986796a628, has the console fix).
-  umpnpmgr waits for its rundll32 (ClientSideInstall, ACPI\ACPI0010) to exit; that process's
-  one thread waits, with no timeout, on an event nobody sets, its switch count fixed at 198 from
-  30 s to 300 s. setup.exe waits behind it, and so does every payload that waits for setup.
-  Ruled out there: the LsarOpenPolicy lock leak (its fix is in the build), snapshot restore.
-  Not known: whose event it is, and whether it is the older Root\RamDisk stall too.
-  Evidence: `~/vibeos-rust-staging/research/sweeper-stall-20261222/`, and
-  `~/vibeos-rust-staging/fresh-eyes/setup-stall/findings.md`.
-  **Owner:** research. **Next:** catch one with its RAM saved (branch `stall-ram`), then read
-  rundll32's user stack. **Done when:** the event's owner is known and the cause fixed.
+- **LiveCD setup never finishes: a driver installer stops for good (CAUSE FOUND and FIXED,
+  2026-12-22).** A thread could be opened between PspCreateThread listing it and inserting it; the
+  open took its create information, so the creation failed and the thread died unstarted (exit
+  status 0xC000004B). The plug and play service lost its RPC listener that way, and rundll32
+  waited for its answer for ever. The opener was the service's own DeviceInstallThread: starting
+  rundll32 loads a DLL with thread-local storage, and ntdll then opens every thread of the process.
+  ObOpenObjectByPointer now refuses a thread or process that is not inserted yet.
+  Seen in 20261222-174257-MuEv1K (RAM image) and 20261222-032116-APxymG (same exit status, no RAM
+  image). Holding the window open for 5 s hung setup in 20261222-200312-3LORLe and named the opener.
+  Test: the ObOpenCreating kernel test. Field manual: "CreateThread fails now and then with
+  ERROR_INVALID_PARAMETER". Not known: whether the older Root\RamDisk stall was this too.
+  Evidence: `~/vibeos-rust-staging/research/sweeper-stall-20261222/` and
+  `~/vibeos-rust-staging/research/thread-open-proof-20261222/`.
+  Left over: see what Windows and Wine do when a service cannot create its RPC listener thread (we
+  log it and the service runs on without one). Also, srvsvc logs `RpcServerListen() failed (Status
+  6b1)` (RPC_S_ALREADY_LISTENING) in every setup boot looked at; the C logs it and returns just the
+  same, so it is probably harmless, but who listens first has not been checked.
 
   The previous entry here claimed the cluster was a 120s `WaitForSingleObject` failing to
   expire, and unified it with the winlogon hang as one kernel bug. **One isolated boot

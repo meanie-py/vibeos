@@ -154,6 +154,7 @@ NpfsFileInfo
 NpfsReadWrite
 NpfsVolumeInfo
 ObHandle
+ObOpenCreating
 ObQuery
 ObReference
 ObSecurity
