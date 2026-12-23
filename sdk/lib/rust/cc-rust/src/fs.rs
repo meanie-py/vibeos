@@ -228,10 +228,11 @@ pub unsafe extern "system" fn CcPurgeCacheSection(
 }
 
 /// Where to purge from when a file is cut to `size`: the first page holding none of what is left.
-/// MmPurgeSegment rounds its start DOWN, right for a caller that wants a range gone, but here
-/// that page still has the file's last bytes, and purging it drops them if they are dirty
-/// (fastfat passes the true, unaligned size when it closes a file that was extended). The C
-/// passes the raw size.
+/// MmPurgeSegment rounds its start DOWN and drops dirty pages unasked, right for a caller that
+/// wants a range gone. Here that page still holds the file's last bytes (fastfat passes the true,
+/// unaligned size when it closes a file that was extended). A safeguard: unmapping a view writes
+/// its dirty pages, so the page is normally clean by now (payload cuttail). The C passes the raw
+/// size.
 fn first_page_past(size: i64) -> LARGE_INTEGER {
     let page = PAGE_SIZE as i64;
     LARGE_INTEGER { QuadPart: size.saturating_add(page - 1) & !(page - 1) }

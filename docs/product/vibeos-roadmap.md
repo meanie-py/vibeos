@@ -2429,6 +2429,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   serial capture, third boot.
   **Owner:** none. **Plan:** this entry. **Next:** name the DLL and function at `0x7FFB70376E0` from the saved serial. **Done when:** the fault is explained and fixed and repeated Pi 4 boots show no FAULTLOOP.
 
+- **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
+  returns success for a range longer than one cache view, but pins and marks dirty only the first
+  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
+  checked whether a file system here asks for that much. **Owner:** none. **Plan:** this entry.
+  **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
+  **Done when:** CcPinRead_drv.c:662 passes.
+
 - **uniata reports a disk over 2 TiB wrongly in one answer (OPEN, found by reading 2026-12-22).**
   `SCSIOP_READ_CAPACITY` and `IdeVerify` (`uniata-rust` `id_ata_part3.rs`) cut the sector count to 32
   bits. The first should answer `0xFFFFFFFF`, which tells the disk class to ask with

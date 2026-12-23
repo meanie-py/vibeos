@@ -23,16 +23,8 @@ TESTLISTS = (
 )
 ARCH_MACROS = {"i386": {"_M_IX86"}, "amd64": {"_M_AMD64"}, "arm64": {"_M_ARM64"}}
 
-_FS_CACHE = "never run here: hidden by ReactOS; loads its own file-system driver to test the cache"
 # Built tests that no sweep runs, and why. A name may carry an arch: "RtlException@i386".
 NOT_SWEPT = {
-    "CcCopyRead": f"{_FS_CACHE}; marked as crashing on Windows Home Server",
-    "CcCopyWrite": f"{_FS_CACHE}; marked as crashing on Windows Home Server",
-    "CcMapData": _FS_CACHE,
-    "CcPinMappedData": _FS_CACHE,
-    "CcPinRead": _FS_CACHE,
-    "CcSetFileSizes": _FS_CACHE,
-    "ExTimer": "never run here: hidden by ReactOS, which does not say why",
     "ObTypeClean": "half of ObType, which is swept: only removes what ObTypeNoClean left",
     "ObTypeNoClean": "half of ObType, which is swept: leaves its object types behind",
     "FltMgrLoad": "never run here: ReactOS marks it unfinished, untested and crashing",
@@ -86,7 +78,9 @@ def listed(arch: str) -> list[str]:
 
 @pytest.mark.parametrize("arch", sorted(ARCH_MACROS))
 def test_every_listed_test_is_built_for_the_arch(arch: str) -> None:
-    missing = sorted(set(listed(arch)) - built_tests(arch))
+    # A leading "-" only hides a test from kmtest's own list: it runs by its plain name.
+    built = built_tests(arch)
+    missing = sorted(set(listed(arch)) - built - {name.removeprefix("-") for name in built})
     assert not missing, f"{arch} list names tests kmtest does not build there: {missing}"
 
 
@@ -96,7 +90,6 @@ def exempt(arch: str) -> set[str]:
 
 @pytest.mark.parametrize("arch", sorted(ARCH_MACROS))
 def test_every_built_test_is_swept_or_exempt(arch: str) -> None:
-    # kmtest hides a name with a leading "-" from its own list but still runs it by name.
     built = {name.removeprefix("-") for name in built_tests(arch)}
     swept = {name.removeprefix("-") for name in listed(arch)}
     unrun = sorted(built - swept - exempt(arch))
