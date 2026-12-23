@@ -1377,7 +1377,7 @@ pub unsafe extern "system" fn DeleteProfileW(
 
     if !lpProfilePath.is_null() {
         dwError = (RegOpenKeyExW(
-            core::ptr::null_mut(),
+            HKEY_LOCAL_MACHINE,
             PROFILE_LIST_KEY3.as_ptr() as LPCWSTR,
             0,
             KEY_QUERY_VALUE,
@@ -1390,7 +1390,7 @@ pub unsafe extern "system" fn DeleteProfileW(
         }
 
         dwError = (RegOpenKeyExW(
-            core::ptr::null_mut(),
+            HKEY_LOCAL_MACHINE,
             lpSidString,
             0,
             KEY_QUERY_VALUE,
@@ -1772,7 +1772,7 @@ pub unsafe extern "system" fn GetProfileType(pdwFlags: PDWORD) -> BOOL {
         b'l' as u16, b'e' as u16, b'L' as u16, b'i' as u16, b's' as u16, b't' as u16, 0,
     ];
     dwError = (RegOpenKeyExW(
-        core::ptr::null_mut(),
+        HKEY_LOCAL_MACHINE,
         PROFILE_LIST_KEY_BUF.as_ptr() as *const u16 as LPCWSTR,
         0,
         KEY_QUERY_VALUE,
@@ -1927,7 +1927,7 @@ pub unsafe extern "system" fn GetUserProfileDirectoryW(
     RtlFreeUnicodeString(core::ptr::addr_of_mut!(SidString));
 
     Error = RegOpenKeyExW(
-        0 as HKEY,
+        HKEY_LOCAL_MACHINE,
         core::ptr::addr_of_mut!(szKeyName) as *mut u16,
         0,
         KEY_QUERY_VALUE,
