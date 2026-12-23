@@ -1957,6 +1957,9 @@ pub unsafe extern "C" fn SetAdministratorPassword(Password: LPCWSTR) -> NTSTATUS
 
     Status
 }
+/// The answer file has `AutoLogon = yes`.
+pub static AUTO_LOGON_ASKED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 #[no_mangle]
 pub unsafe extern "C" fn SetAutoAdminLogon() {
     let mut szAutoAdminLogon: [u16; 2] = [0; 2];
@@ -2016,6 +2019,23 @@ pub unsafe extern "C" fn SetAutoAdminLogon() {
             );
 
             // Unlike the C, the password is not written here: this key is no place for secrets.
+            // So with a password there is nothing to log on with, and the user gets the logon
+            // screen, filled in with the name above.
+            if !AdminInfo.Password.is_null() && *AdminInfo.Password != 0 {
+                RegSetValueExW(
+                    hKey,
+                    w!("AutoAdminLogon") as LPCWSTR,
+                    0,
+                    (REG_SZ) as u32,
+                    w!("0") as LPBYTE,
+                    2 * core::mem::size_of::<u16>() as u32,
+                );
+                if AUTO_LOGON_ASKED.load(core::sync::atomic::Ordering::Relaxed) {
+                    let note = w!("AutoLogon with an Administrator password is not supported yet: showing the logon screen");
+                    LogItem!(core::ptr::null_mut(), note as PCWSTR);
+                    DPRINT1!("%S\n", note as PCWSTR);
+                }
+            }
         }
 
         break 'done;

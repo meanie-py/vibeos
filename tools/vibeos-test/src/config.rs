@@ -302,7 +302,11 @@ fn media_for(
         media = media::smp_selected_iso(&media, work)?;
     }
     if enabled(env, "VIBEOS_QEMU_STORTEST") {
-        media = media::stortest_selected_iso(&media, work)?;
+        media = media::boot_option_iso(&media, work, "STORTEST")?;
+    }
+    // The live CD logs Administrator on instead of starting the shell as SYSTEM.
+    if enabled(env, "VIBEOS_QEMU_USERLOGON") {
+        media = media::boot_option_iso(&media, work, "USERLOGON")?;
     }
     Ok(media)
 }
@@ -1024,9 +1028,10 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
             Path::new(a["iso"].as_str().ok_or("missing iso")?),
             Path::new(a["work_dir"].as_str().ok_or("missing work_dir")?)
         )?),
-        "vm_stortest_selected_iso" => json!(media::stortest_selected_iso(
+        "vm_stortest_selected_iso" => json!(media::boot_option_iso(
             Path::new(a["iso"].as_str().ok_or("missing iso")?),
-            Path::new(a["work_dir"].as_str().ok_or("missing work_dir")?)
+            Path::new(a["work_dir"].as_str().ok_or("missing work_dir")?),
+            "STORTEST"
         )?),
         "vm_testkernel_boot_img" => json!(media::testkernel_boot_img(
             Path::new(a["src"].as_str().ok_or("missing src")?),

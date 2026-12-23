@@ -23,67 +23,22 @@ fn main() {
 
     // The module's part of cmake's windres command; reactos-link adds what every
     // module shares from reactos-link/cflags/rc.<arch>.flags (Linker::rc).
-    let rc_includes: &[&str] = match arch.as_str() {
-        "x86" => &[
-            "@build/dll/win32/msvcrt",
-            "dll/win32/msvcrt",
-            "sdk/include/wine",
-            "sdk/include",
-            "sdk/include/ddk",
-            "sdk/include/ndk",
-            "sdk/include/psdk",
-            "sdk/include/reactos",
-            "sdk/include/reactos/libs",
-            "sdk/include/vcruntime",
-            "sdk/include/winrt",
-            "@build/sdk/include",
-            "@build/sdk/include/psdk",
-            "@build/sdk/include/ddk",
-            "@build/sdk/include/dxsdk",
-            "@build/sdk/include/reactos",
-            "@build/sdk/include/reactos/mc",
-            "sdk/include/dxsdk",
-            "sdk/lib/pseh/include",
-            "vendor/opengl-headers/include",
-            "vendor/libdxg/include",
-            "dll/win32/msvcrt/include",
-        ],
-        "x86_64" => &[
-            "@build/dll/win32/msvcrt",
-            "dll/win32/msvcrt",
-            "sdk/include/wine",
-            "sdk/include",
-            "sdk/include/ddk",
-            "sdk/include/ndk",
-            "sdk/include/psdk",
-            "sdk/include/reactos",
-            "sdk/include/reactos/libs",
-            "sdk/include/vcruntime",
-            "sdk/include/winrt",
-            "@build/sdk/include",
-            "@build/sdk/include/psdk",
-            "@build/sdk/include/ddk",
-            "@build/sdk/include/dxsdk",
-            "@build/sdk/include/reactos",
-            "@build/sdk/include/reactos/mc",
-            "sdk/include/dxsdk",
-            "sdk/lib/pseh/include",
-            "vendor/opengl-headers/include",
-            "vendor/libdxg/include",
-            "dll/win32/msvcrt/include",
-        ],
-        "aarch64" => &[
-            "@build/dll/win32/msvcrt",
-            "dll/win32/msvcrt",
-            "sdk/include/wine",
-            "@std",
-            "sdk/lib/pseh/include",
-            "vendor/opengl-headers/include",
-            "vendor/libdxg/include",
-            "dll/win32/msvcrt/include",
-        ],
-        _ => unreachable!(),
-    };
+    // `@std`, not the folders it stands for: a generated folder named here is watched file
+    // by file, and buildno.h holds the commit, so this cell was rebuilt for every commit.
+    // The resource uses only the version numbers of it, which come from version.cmake.
+    let rc_includes: &[&str] = &[
+        "@build/dll/win32/msvcrt",
+        "dll/win32/msvcrt",
+        "sdk/include/wine",
+        "@std",
+        "sdk/lib/pseh/include",
+        "vendor/opengl-headers/include",
+        "vendor/libdxg/include",
+        "dll/win32/msvcrt/include",
+    ];
+    let manifest_dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+    let repo = std::path::Path::new(&manifest_dir).ancestors().nth(4).expect("repo root");
+    println!("cargo:rerun-if-changed={}", repo.join("sdk/include/reactos/version.cmake").display());
     let rc_flags: &[&str] = &[];
     let rc_defines: &[&str] = match arch.as_str() {
         "x86" => &[

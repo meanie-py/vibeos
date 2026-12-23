@@ -287,9 +287,21 @@ impl Door<'_> {
             Some(f) => self.dir_lock = Some(f),
             None => return refused(self, "build-directory admission timed out; refusing unlocked work".into()),
         }
+        let arch = a["arch"].as_str().unwrap_or("").to_owned();
+        match crate::cli_seed::discard_interrupted(self.repo(), &arch) {
+            Ok(0) => {}
+            Ok(n) => {
+                println!("[seed] removed {n} trees of a {arch} --seed that was stopped halfway")
+            }
+            Err(e) => {
+                return refused(
+                    self,
+                    format!("a --seed was stopped halfway, and its copy cannot be removed: {e}"),
+                )
+            }
+        }
         if self.args["seed"] == true {
             // Under the build dir's lock, and before anything configures or compiles.
-            let arch = a["arch"].as_str().unwrap_or("").to_owned();
             let clock = Instant::now();
             match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds, &self.store_root())) {
                 Ok(got) => println!("[seed] build-{arch} from {} in {:.0}s: {got}", got["commit"], clock.elapsed().as_secs_f64()),
@@ -399,9 +411,11 @@ impl Door<'_> {
             g.progress.log = self.bindings.run().ok().map(|run| run.dir.join("commands"));
         }
         let dir = self.build_dir.clone();
+        let waits = self.bindings.run().ok().map(|run| run.dir.join(crate::cell_cache::WAITS));
         let bindings = &mut self.bindings;
-        let (result, lease, mut g, warnings) =
-            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a));
+        let (result, lease, mut g, warnings) = relayed(waits.as_deref(), &mut |line| println!("{line}"), || {
+            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a))
+        });
         if full {
             g.progress = Progress { left: Some(0), ..Progress::default() };
         }
@@ -620,7 +634,7 @@ impl Door<'_> {
                 Err(e) => Ok(json!({"ok": false, "why": [format!("payloads/compile.py: ERROR: {}", e.message)]})),
             },
             "payload_stamp" => self.op("payload_build_write_stamp", json!({"build_dir": bd, "environ": payload_env()})),
-            "store_gc" => match rt::scheduled_gc(Path::new(a["store"].as_str().unwrap_or("")), None, false) {
+            "store_gc" => match crate::store_gc::after_build(Path::new(a["store"].as_str().unwrap_or(""))) {
                 Ok(v) => Ok(json!(v)),
                 Err(e) => Ok(json!({"error": e.message})),
             },
@@ -918,6 +932,33 @@ fn measured<T>(
     })
 }
 
+/// Run `f` and hand `print` every line that is added to `file` meanwhile, within a second.
+fn relayed<T: Send>(file: Option<&Path>, print: &mut (dyn FnMut(&str) + Send), f: impl FnOnce() -> T) -> T {
+    use std::io::{Read, Seek, SeekFrom};
+    let Some(file) = file else { return f() };
+    let mut at = fs::metadata(file).map_or(0, |m| m.len());
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        s.spawn(move || loop {
+            let last = !matches!(wait.recv_timeout(Duration::from_secs(1)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+            let mut new = String::new();
+            if let Ok(mut from) = fs::File::open(file) {
+                let _ = from.seek(SeekFrom::Start(at)).and_then(|_| from.read_to_string(&mut new));
+            }
+            // A line still being written waits for its end.
+            let whole = new.rfind('\n').map_or(0, |i| i + 1);
+            new[..whole].lines().for_each(&mut *print);
+            at += whole as u64;
+            if last {
+                return;
+            }
+        });
+        let result = f();
+        drop(done);
+        result
+    })
+}
+
 /// The ninja stage whose edge count says what a build has left. In a full build ninja-prime's
 /// edges do not; in a headers-only one they are all there is.
 fn closing_ninja(args: &Value) -> &'static str {
@@ -994,6 +1035,27 @@ struct Growth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cells_wait_is_printed_while_the_command_still_runs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("cell-waits.log");
+        fs::write(&file, "from an earlier command\n").unwrap();
+        let add = |t: &str| {
+            use std::io::Write;
+            fs::File::options().append(true).open(&file).unwrap().write_all(t.as_bytes()).unwrap();
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let got = relayed(Some(&file), &mut |l| tx.send(l.to_owned()).unwrap(), || {
+            add("msvcrt.exe waits\nhalf a");
+            let first = rx.recv_timeout(Duration::from_secs(60)).unwrap();
+            add(" line\n");
+            first
+        });
+        assert_eq!(got, "msvcrt.exe waits");
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["half a line"]);
+        assert_eq!(relayed(None, &mut |_| panic!(), || 7), 7);
+    }
 
     #[test]
     fn growth_is_recorded_while_a_long_command_runs_not_only_after_it() {

@@ -706,6 +706,7 @@ unsafe fn WelcomeDialogProc(
             if pDlgData.is_null() {
                 return 0;
             }
+            DbgPrint(b"[MSGINA] waiting for Ctrl+Alt+Del\n\0".as_ptr() as *const i8);
             return 1;
         }
         WM_DRAWITEM => {
@@ -1476,6 +1477,13 @@ unsafe fn DoLogon(
         }
 
         status = DoLoginTasks(pgContext, UserName, Domain, Password, &mut SubStatus as *mut NTSTATUS);
+        if !NT_SUCCESS(status) {
+            DbgPrint(
+                b"[MSGINA] logon refused (Status 0x%08lx, SubStatus 0x%08lx)\n\0".as_ptr() as *const i8,
+                status,
+                SubStatus,
+            );
+        }
         if status == STATUS_LOGON_FAILURE {
             ResourceMessageBox(
                 pgContext,
@@ -1692,6 +1700,7 @@ unsafe fn LogonDialogProc(
                 return 0;
             }
             SetWelcomeText(hwndDlg);
+            DbgPrint(b"[MSGINA] logon dialog up\n\0".as_ptr() as *const i8);
 
             let pgContext = (*pDlgData).pgContext;
             if (*pgContext).bAutoAdminLogon != 0 || (*pgContext).bDontDisplayLastUserName == 0 {
