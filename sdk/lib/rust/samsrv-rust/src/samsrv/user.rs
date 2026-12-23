@@ -580,6 +580,11 @@ unsafe fn SampRemoveUserFromDomainAliases(
             (KEY_READ | KEY_WRITE) as ACCESS_MASK,
             &mut AliasesMembersKeyHandle,
         );
+        if Status == STATUS_OBJECT_NAME_NOT_FOUND {
+            // No alias of this domain has a member, so the user is in none of them.
+            Status = STATUS_SUCCESS;
+            break 'done;
+        }
         if !NT_SUCCESS(Status) {
             ERR!("Failed to open the Members key (Status %08lX)\n", Status);
             break 'done;

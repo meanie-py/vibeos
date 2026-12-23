@@ -1473,6 +1473,9 @@ pub unsafe extern "system" fn LsaApInitializePackage(
     DispatchTable.CopyToClientBuffer = (*LsaDispatchTable).CopyToClientBuffer;
     DispatchTable.CopyFromClientBuffer = (*LsaDispatchTable).CopyFromClientBuffer;
 
+    // Only the LSA calls this, so NtlmAllocate and NtlmFree use its heap from here on.
+    NtlmMode = NtlmLsaMode;
+
     NameString = (DispatchTable.AllocateLsaHeap.unwrap_unchecked())(
         core::mem::size_of::<LSA_STRING>() as ULONG,
     ) as PANSI_STRING;
