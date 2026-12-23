@@ -496,7 +496,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // (reactos-link's build_dir), not this one. A Wine suite's closure has no link cell; its
     // CRT staticlibs build with target dirs inside the test tree.
     if tests {
-        let targets = test_tree_targets(&s(&args, "winetests", ""));
+        let targets = test_tree_targets(&s(&args, "winetests", ""), args["apitests"] == true);
         let cp = b.ninja(targets.clone(), "ninja-tests", timeout, false)?;
         if cp["returncode"] != 0 {
             b.fail_command("ninja-tests", &cp, "")?;
@@ -1287,12 +1287,15 @@ pub const TEST_TREE_STAMP: &str = "test-tree.json";
 pub fn test_tree_dir(repo: &Path, arch: &str) -> PathBuf {
     repo.join(format!("build-{arch}-tests"))
 }
-/// The ninja targets a test tree builds: one `<suite>_winetest` per `--winetests` suite.
-pub fn test_tree_targets(raw: &str) -> Vec<String> {
+/// The ninja targets a test tree builds: one `<suite>_winetest` per `--winetests` suite, and
+/// with `--apitests` that module's `<suite>_apitest` too. A suite without one is ninja's
+/// "unknown target": until 2026-12-22 the flag was accepted and the apitests never built.
+pub fn test_tree_targets(raw: &str, apitests: bool) -> Vec<String> {
+    let kinds: &[&str] = if apitests { &["winetest", "apitest"] } else { &["winetest"] };
     winetest_suites(raw)
         .split(' ')
         .filter(|x| !x.is_empty())
-        .map(|x| format!("{x}_winetest"))
+        .flat_map(|x| kinds.iter().map(move |k| format!("{x}_{k}")))
         .collect()
 }
 fn winetest_suites(raw: &str) -> String {
@@ -1311,7 +1314,8 @@ mod winetest_suites_tests {
     }
     #[test]
     fn a_test_tree_builds_one_target_per_suite_in_its_own_dir() {
-        assert_eq!(super::test_tree_targets("user32, msxml3"), ["user32_winetest", "msxml3_winetest"]);
+        assert_eq!(super::test_tree_targets("user32, msxml3", false), ["user32_winetest", "msxml3_winetest"]);
+        assert_eq!(super::test_tree_targets("ntdll", true), ["ntdll_winetest", "ntdll_apitest"]);
         assert_eq!(
             super::test_tree_dir(std::path::Path::new("/w"), "i386"),
             std::path::Path::new("/w/build-i386-tests")

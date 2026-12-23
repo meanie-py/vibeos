@@ -2,7 +2,7 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::mm::*;
-use ntkrnl_sys::ddk::{FILE_COMPLETION_INFORMATION, _FILE_INFORMATION_CLASS_FileCompletionInformation as FileCompletionInformation, IMAGE_NT_HEADERS, _IO_STATUS_BLOCK, LARGE_INTEGER, NtClose, NtCreateEvent, NtDuplicateObject, NtCreateIoCompletion, NtQuerySystemTime, NtReleaseMutant, NtReleaseSemaphore, NtRemoveIoCompletion, NtSetEvent, NtSetInformationFile, NtSetInformationThread, NtSetIoCompletion, NtWaitForMultipleObjects, PTHREAD_START_ROUTINE, RTL_CONDITION_VARIABLE, RTL_CRITICAL_SECTION, RtlAllocateHeap, RtlCreateUserThread, RtlDeleteCriticalSection, RtlEnterCriticalSection, RtlExitUserThread, RtlFreeHeap, RtlImageNtHeader, RtlInitUnicodeString, RtlInitializeConditionVariable, RtlInitializeCriticalSection, RtlLeaveCriticalSection, RtlSleepConditionVariableCS, RtlWakeAllConditionVariable, RtlWakeConditionVariable, _EVENT_TYPE_SynchronizationEvent, THREAD_NAME_INFORMATION, _THREADINFOCLASS_ThreadNameInformation as ThreadNameInformation};
+use ntkrnl_sys::ddk::{FILE_COMPLETION_INFORMATION, _FILE_INFORMATION_CLASS_FileCompletionInformation as FileCompletionInformation, IMAGE_NT_HEADERS, IMAGE_NT_HEADERS32, _IO_STATUS_BLOCK, LARGE_INTEGER, NtClose, NtCreateEvent, NtDuplicateObject, NtCreateIoCompletion, NtQuerySystemTime, NtReleaseMutant, NtReleaseSemaphore, NtRemoveIoCompletion, NtSetEvent, NtSetInformationFile, NtSetInformationThread, NtSetIoCompletion, NtWaitForMultipleObjects, PTHREAD_START_ROUTINE, RTL_CONDITION_VARIABLE, RTL_CRITICAL_SECTION, RtlAllocateHeap, RtlCreateUserThread, RtlDeleteCriticalSection, RtlEnterCriticalSection, RtlExitUserThread, RtlFreeHeap, RtlImageNtHeader, RtlInitUnicodeString, RtlInitializeConditionVariable, RtlInitializeCriticalSection, RtlLeaveCriticalSection, RtlSleepConditionVariableCS, RtlWakeAllConditionVariable, RtlWakeConditionVariable, _EVENT_TYPE_SynchronizationEvent, THREAD_NAME_INFORMATION, _THREADINFOCLASS_ThreadNameInformation as ThreadNameInformation};
 // crate substrate: win32 aliases, public TP_* types, WT_* flags,
 // RtlGetProcessHeap / GetCurrent* helpers (NtCurrentTeb impl), and the
 // wine intrusive-list port + LIST_ENTRY! macro.
@@ -1107,8 +1107,16 @@ unsafe fn tp_threadpool_alloc(out: *mut *mut threadpool) -> NTSTATUS {
     (*pool).min_workers = 0;
     (*pool).num_workers = 0;
     (*pool).num_busy_workers = 0;
-    (*pool).stack_info.StackReserve = (*nt).OptionalHeader.SizeOfStackReserve as usize;
-    (*pool).stack_info.StackCommit = (*nt).OptionalHeader.SizeOfStackCommit as usize;
+    // At the width the image declares: in a WoW64 process the image is a PE32, where the 64-bit
+    // view reads reserve and commit as one number.
+    let nt32 = nt as *mut IMAGE_NT_HEADERS32;
+    if (*nt32).OptionalHeader.Magic == 0x10b {
+        (*pool).stack_info.StackReserve = (*nt32).OptionalHeader.SizeOfStackReserve as usize;
+        (*pool).stack_info.StackCommit = (*nt32).OptionalHeader.SizeOfStackCommit as usize;
+    } else {
+        (*pool).stack_info.StackReserve = (*nt).OptionalHeader.SizeOfStackReserve as usize;
+        (*pool).stack_info.StackCommit = (*nt).OptionalHeader.SizeOfStackCommit as usize;
+    }
 
     TRACE!(b"allocated threadpool %p\n\0".as_ptr() as *const i8, pool);
 
