@@ -101,6 +101,17 @@ def test_every_built_test_is_swept_or_exempt(arch: str) -> None:
     assert not stale, f"NOT_SWEPT names tests that {arch} sweeps or does not build: {stale}"
 
 
+@pytest.mark.parametrize("arch", sorted(ARCH_MACROS))
+def test_every_swept_test_has_a_row_in_the_gates_baseline(arch: str) -> None:
+    # The gate boots two CPUs and compares with kmtest-smp2.txt. A test without a row there is
+    # only a "new pass", and nothing notices when it breaks. Nine landed that way on 2026-12-22,
+    # with rows in kmtest.txt (one CPU) alone.
+    text = (ROOT / f"tools/conformance-baseline/{arch}/kmtest-smp2.txt").read_text()
+    rows = {ln.split()[0] for ln in text.splitlines() if ln.strip() and not ln.startswith(("#", " "))}
+    missing = sorted(set(listed(arch)) - rows)
+    assert not missing, f"no row in {arch}/kmtest-smp2.txt for {missing}: the gate doesn't grade them"
+
+
 def test_parser_sees_the_arch_gated_entries() -> None:
     # Guards the parser itself: if it stopped honouring #ifdef, the check above would
     # pass vacuously on every arch.
