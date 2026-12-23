@@ -1754,10 +1754,8 @@ unsafe fn DropTopmostGroup(Window: PWND) -> Option<HWND> {
     // All of them lose the state before any is moved: IntLinkHwnd makes a popup topmost again
     // when it passes its topmost owner. `List` keeps the group's handles, top to bottom.
     let (mut Members, mut Any, mut LastTopmost) = (0, false, HWND_TOP);
-    let mut i = 0;
-    while !(*List.add(i)).is_null() {
-        let hWnd = *List.add(i);
-        i += 1;
+    let handles = (0..).map(|i| *List.add(i)).take_while(|hWnd| !hWnd.is_null());
+    for hWnd in handles {
         let Wnd = ValidateHwndNoErr(hWnd);
         if Wnd.is_null() || (Wnd != Window && !topmost(Wnd)) {
             continue;
@@ -1768,12 +1766,12 @@ unsafe fn DropTopmostGroup(Window: PWND) -> Option<HWND> {
         }
         if Owner.is_null() {
             LastTopmost = hWnd;
-            continue;
+        } else {
+            Any |= topmost(Wnd);
+            (*Wnd).ExStyle &= !WS_EX_TOPMOST;
+            *List.add(Members) = hWnd;
+            Members += 1;
         }
-        Any |= topmost(Wnd);
-        (*Wnd).ExStyle &= !WS_EX_TOPMOST;
-        *List.add(Members) = hWnd;
-        Members += 1;
     }
     let Itself = UserHMGetHandle(Window);
     let (mut Previous, mut InsertAfter) = (LastTopmost, LastTopmost);
