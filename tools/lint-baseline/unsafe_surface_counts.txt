@@ -44,7 +44,7 @@ beep-rust 12
 beepmidi-rust 12
 bitmap 52
 blrtl-rust 10
-blue-rust 36
+blue-rust 38
 bluetoothapis-rust 31
 bmfd-rust 39
 bootok-rust 1

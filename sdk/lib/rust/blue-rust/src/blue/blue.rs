@@ -542,6 +542,31 @@ unsafe extern "C" fn ScrSetCursorShape(mut DeviceExtension: PDEVICE_EXTENSION) {
     );
     _enable();
 }
+
+/// Columns, rows and scan lines per row, from the CRT registers `read` returns.
+unsafe fn text_size(read: impl Fn(u8) -> UCHAR) -> (USHORT, USHORT, UCHAR) {
+    let overflow = read(CRTC_OVERFLOW as u8) as u32;
+    let lines = (read(CRTC_ROWS as u8) as u32 | (overflow & 0x02) << 7 | (overflow & 0x40) << 3) + 1;
+    let scan_lines = (read(CRTC_SCANLINES as u8) & 0x1F) + 1;
+    (read(CRTC_COLUMNS as u8) as USHORT + 1, (lines / scan_lines as u32) as USHORT, scan_lines)
+}
+
+/// Sets the text size to that of the mode just programmed, and returns what the registers say.
+/// DIVERGES from the C, which believed the registers. Under UEFI the adapter is in a graphics
+/// mode and need not take the text mode's values; the size read back then covered far more than
+/// the text memory, and every fill of the screen wrote all of it.
+unsafe fn ScrSetTextSize(DeviceExtension: PDEVICE_EXTENSION) -> (USHORT, USHORT, UCHAR) {
+    let mode = &*core::ptr::addr_of!(VidpMode3Regs);
+    let (columns, rows, scan_lines) = text_size(|register| mode.CRT[register as usize]);
+    (*DeviceExtension).Columns = columns;
+    (*DeviceExtension).Rows = rows;
+    (*DeviceExtension).ScanLines = scan_lines;
+    text_size(|register| {
+        WRITE_PORT_UCHAR(CRTC_COMMAND, register);
+        READ_PORT_UCHAR(CRTC_DATA)
+    })
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "fastcall" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSION) {
     let mut data: UCHAR = 0;
@@ -591,22 +616,7 @@ unsafe extern "fastcall" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSI
     WRITE_PORT_UCHAR(ATTRC_WRITEREG, value);
     READ_PORT_UCHAR(ATTRC_INPST1);
 
-    /* Read screen information from CRT controller */
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_COLUMNS) as UCHAR);
-    (*DeviceExtension).Columns = ((READ_PORT_UCHAR(CRTC_DATA) as ULONG)
-        + 1) as USHORT;
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_ROWS) as UCHAR);
-    (*DeviceExtension).Rows = READ_PORT_UCHAR(CRTC_DATA) as USHORT;
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_OVERFLOW) as UCHAR);
-    data = READ_PORT_UCHAR(CRTC_DATA);
-    (*DeviceExtension).Rows = (((*DeviceExtension).Rows as ULONG)
-        | ((((data as ULONG) & 0x02) << 7)
-            | (((data as ULONG) & 0x40) << 3))) as USHORT;
-    (*DeviceExtension).Rows = (*DeviceExtension).Rows.wrapping_add(1);
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_SCANLINES) as UCHAR);
-    (*DeviceExtension).ScanLines = ((((READ_PORT_UCHAR(CRTC_DATA) as ULONG)
-        & 0x1F)
-        + 1) as UCHAR);
+    let reported = ScrSetTextSize(DeviceExtension);
 
     /* Retrieve the current output cursor position */
     WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORPOSLO) as UCHAR);
@@ -634,9 +644,14 @@ unsafe extern "fastcall" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSI
 
     _enable();
 
-    /* Calculate number of text rows */
-    (*DeviceExtension).Rows = (((*DeviceExtension).Rows as i32)
-        / ((*DeviceExtension).ScanLines as i32)) as USHORT;
+    let size = ((*DeviceExtension).Columns, (*DeviceExtension).Rows, (*DeviceExtension).ScanLines);
+    if reported != size {
+        DbgPrint(
+            b"[BLUE] VGA reports %u columns, %u rows, %u scan lines; using %u, %u, %u\n\0".as_ptr() as _,
+            reported.0 as ULONG, reported.1 as ULONG, reported.2 as ULONG,
+            size.0 as ULONG, size.1 as ULONG, size.2 as ULONG,
+        );
+    }
 
     /* Set the cursor position, clipping it to the screen */
     (*DeviceExtension).CursorX = (offset % ((*DeviceExtension).Columns as ULONG)) as USHORT;
@@ -709,22 +724,7 @@ unsafe extern "C" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSION) {
     WRITE_PORT_UCHAR(ATTRC_WRITEREG, value);
     READ_PORT_UCHAR(ATTRC_INPST1);
 
-    /* Read screen information from CRT controller */
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_COLUMNS) as UCHAR);
-    (*DeviceExtension).Columns = ((READ_PORT_UCHAR(CRTC_DATA) as ULONG)
-        + 1) as USHORT;
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_ROWS) as UCHAR);
-    (*DeviceExtension).Rows = READ_PORT_UCHAR(CRTC_DATA) as USHORT;
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_OVERFLOW) as UCHAR);
-    data = READ_PORT_UCHAR(CRTC_DATA);
-    (*DeviceExtension).Rows = (((*DeviceExtension).Rows as ULONG)
-        | ((((data as ULONG) & 0x02) << 7)
-            | (((data as ULONG) & 0x40) << 3))) as USHORT;
-    (*DeviceExtension).Rows = (*DeviceExtension).Rows.wrapping_add(1);
-    WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_SCANLINES) as UCHAR);
-    (*DeviceExtension).ScanLines = ((((READ_PORT_UCHAR(CRTC_DATA) as ULONG)
-        & 0x1F)
-        + 1) as UCHAR);
+    let reported = ScrSetTextSize(DeviceExtension);
 
     /* Retrieve the current output cursor position */
     WRITE_PORT_UCHAR(CRTC_COMMAND, (CRTC_CURSORPOSLO) as UCHAR);
@@ -752,9 +752,14 @@ unsafe extern "C" fn ScrAcquireOwnership(DeviceExtension: PDEVICE_EXTENSION) {
 
     _enable();
 
-    /* Calculate number of text rows */
-    (*DeviceExtension).Rows = (((*DeviceExtension).Rows as i32)
-        / ((*DeviceExtension).ScanLines as i32)) as USHORT;
+    let size = ((*DeviceExtension).Columns, (*DeviceExtension).Rows, (*DeviceExtension).ScanLines);
+    if reported != size {
+        DbgPrint(
+            b"[BLUE] VGA reports %u columns, %u rows, %u scan lines; using %u, %u, %u\n\0".as_ptr() as _,
+            reported.0 as ULONG, reported.1 as ULONG, reported.2 as ULONG,
+            size.0 as ULONG, size.1 as ULONG, size.2 as ULONG,
+        );
+    }
 
     /* Set the cursor position, clipping it to the screen */
     (*DeviceExtension).CursorX = (offset % ((*DeviceExtension).Columns as ULONG)) as USHORT;
