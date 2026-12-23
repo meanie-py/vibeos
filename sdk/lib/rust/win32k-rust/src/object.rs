@@ -1,6 +1,7 @@
 use win32k_sys::win32k::*;
 use core::ffi::{c_int, c_char};
 use ntkrnl_sys::interlocked::{InterlockedIncrement, InterlockedDecrement};
+use ntkrnl_sys::ob::{ObDereferenceObject, ObReferenceObject};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -137,14 +138,14 @@ unsafe fn DesktopHeapFree(Desktop: PDESKTOP, lpMem: PVOID) -> BOOL {
 /// UserHeapAlloc — usrheap.h static __inline:
 /// `RtlAllocateHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, Bytes)`.
 #[inline(always)]
-unsafe fn UserHeapAlloc(Bytes: SIZE_T) -> PVOID {
+pub(crate) unsafe fn UserHeapAlloc(Bytes: SIZE_T) -> PVOID {
     RtlAllocateHeap(GlobalUserHeap as PVOID, HEAP_NO_SERIALIZE, Bytes)
 }
 
 /// UserHeapFree — usrheap.h static __inline:
 /// `RtlFreeHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, lpMem)`.
 #[inline(always)]
-unsafe fn UserHeapFree(lpMem: PVOID) -> BOOL {
+pub(crate) unsafe fn UserHeapFree(lpMem: PVOID) -> BOOL {
     RtlFreeHeap(GlobalUserHeap as PVOID, HEAP_NO_SERIALIZE, lpMem) as BOOL
 }
 
@@ -316,6 +317,8 @@ unsafe extern "C" fn AllocDeskThreadObject(
     // the THROBJHEAD view since bindgen collapses the anon member.
     (*(ObjHead as PTHROBJHEAD)).pti = pti as *mut _THREADINFO;
     IntReferenceThreadInfo(pti);
+    // Not in the C: rpdesk is followed until the object is freed, so it keeps the desktop alive.
+    ObReferenceObject(pDesk as PVOID);
     *HandleOwner = pti as PVOID;
     let c = ppi_user_handle_count((*pti).ppi);
     *c = (*c).wrapping_add(1);
@@ -323,12 +326,26 @@ unsafe extern "C" fn AllocDeskThreadObject(
     ObjHead as PVOID
 }
 
+/// Drops the reference that an object on a desktop holds on it, once the object is freed. The
+/// desktop's own two windows hold none (IntCreateDesktop gives theirs up), and they are the only
+/// objects left when IntDesktopObjectDelete has set DF_DESTROYED.
+pub(crate) unsafe fn ReleaseObjectDesktop(pDesk: PDESKTOP) {
+    if (*pDesk).dwDTFlags & DF_DESTROYED == 0 {
+        ObDereferenceObject(pDesk as PVOID);
+    }
+}
+
 unsafe extern "C" fn FreeDeskThreadObject(Object: PVOID) {
     let ObjHead = Object as PTHRDESKHEAD;
     let pDesk = (*ObjHead).rpdesk as PDESKTOP;
     let pti = (*(ObjHead as PTHROBJHEAD)).pti as PTHREADINFO;
 
-    DesktopHeapFree(pDesk, Object);
+    // No desktop: one of its own windows, which outlived it (see IntDesktopObjectDelete). The block
+    // is part of the desktop's heap.
+    if !pDesk.is_null() {
+        DesktopHeapFree(pDesk, Object);
+        ReleaseObjectDesktop(pDesk);
+    }
 
     let c = ppi_user_handle_count((*pti).ppi);
     *c = (*c).wrapping_sub(1);
@@ -354,6 +371,7 @@ unsafe extern "C" fn AllocDeskProcObject(
     (*ObjHead).pSelf = ObjHead as PVOID;
     (*ObjHead).rpdesk = pDesk as *mut _DESKTOP;
     (*ObjHead).hTaskWow = ppi as DWORD_PTR;
+    ObReferenceObject(pDesk as PVOID);
     let c = ppi_user_handle_count(ppi);
     *c = (*c).wrapping_add(1);
     IntReferenceProcessInfo(ppi);
@@ -372,6 +390,7 @@ unsafe extern "C" fn FreeDeskProcObject(Object: PVOID) {
     IntDereferenceProcessInfo(ppi);
 
     DesktopHeapFree(pDesk, Object);
+    ReleaseObjectDesktop(pDesk);
 }
 
 unsafe extern "C" fn AllocProcMarkObject(
@@ -718,9 +737,13 @@ unsafe fn UserAllocHandle(
     core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).flags), 0);
     core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).__bindgen_anon_1.pi), HandleOwner);
     // C: if (++entry->generation >= 0xffff) entry->generation = 1;
+    // Wrapped at 0x8000 instead, so no USER handle has bit 31 set. WoW64 sign-extends a 32-bit
+    // program's handles, and with that bit the result would no longer equal the zero-extended
+    // handle win32k compares it with. 0 and 0xffff stay unused: handle_to_entry takes either to
+    // mean "any generation". The price is a stale handle matching again after half as many reuses.
     let g = entry_generation(entry).wrapping_add(1);
     core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).generation), g);
-    if g >= 0xffff {
+    if g >= 0x8000 {
         core::ptr::write_volatile(core::ptr::addr_of_mut!((*entry).generation), 1);
     }
 

@@ -71,6 +71,7 @@
 // meaningless MATCH. `assert_shims_live()` proves the binding at run time.
 extern crate msvcrt_crt_rust;
 
+mod windows_wins;
 use core::ffi::{c_char, c_int, c_void};
 
 /// `_locale_t`. Every row passes NULL: that is the case that resolves the AMBIENT locale,
@@ -2557,6 +2558,10 @@ fn main() {
     let (mut m, mut d, mut u) = (0, 0, 0);
     println!("\n=== wave 16: msvcrt-crt-rust (SHIPPING) vs GENUINE msvcrt string.c + wcs.c ===\n");
     for r in res {
+        if matches!(r.v, V::Diverge) && windows_wins::windows_wins(&r.name) {
+            println!("  {:<26} WINDOWS     ✓ differs from the C on purpose (tests/windows.rs)", r.name);
+            continue;
+        }
         let tag = match r.v {
             V::Match => {
                 m += 1;

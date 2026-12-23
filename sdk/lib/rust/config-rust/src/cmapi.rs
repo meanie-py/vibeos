@@ -23,6 +23,7 @@ pub type KUSER_SHARED_DATA = u8;  // opaque - only used through pointer
 pub type VALUE_SEARCH_RETURN_TYPE = u32;
 
 // Registry constants
+pub const KEY_HIVE_EXIT: u32 = 0x00000002;
 pub const KEY_HIVE_ENTRY: u32 = 0x00000004;
 pub const KEY_NO_DELETE: u32 = 0x00000008;
 pub const KEY_SYM_LINK: u32 = 0x00000010;
@@ -87,7 +88,7 @@ use crate::inlines::{CMP_ASSERT_FLUSH_LOCK, HvGetCell, HvReleaseCell, HvSyncHive
 // UNIMPLEMENTED_DBGBREAK: debug-only no-op stub
 #[allow(non_snake_case)]
 #[inline]
-unsafe fn UNIMPLEMENTED_DBGBREAK(_msg: *const i8) {}
+fn UNIMPLEMENTED_DBGBREAK(_msg: *const i8) {}
 
 extern "C" {
     fn CmpAcquireKcbLockShared(Kcb: PCM_KEY_CONTROL_BLOCK);
@@ -825,7 +826,7 @@ pub unsafe extern "system" fn CmSetValueKey(
             // C: __try — the data can be the caller's; a fault fails the set.
             let Small = core::ptr::addr_of_mut!(SmallData) as *mut u8;
             if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-                core::ptr::copy_nonoverlapping(Data as *const u8, Small, DataLength as usize)
+                ntkrnl_sys::rtl::RtlCopyMemory(Small.cast(), Data.cast(), DataLength as usize)
             }) {
                 Status = code;
                 break 'Quickie;
@@ -1423,11 +1424,7 @@ unsafe fn CmpQueryNameInformation(
                 );
             } else {
                 NameLength = (*(*CurrentKcb).NameBlock).__bindgen_anon_1.__bindgen_anon_1.NameLength as u32;
-                core::ptr::copy_nonoverlapping(
-                    (*(*CurrentKcb).NameBlock).__bindgen_anon_1.__bindgen_anon_1.Name.as_ptr() as *const u8,
-                    NameBuf.add(((NeededLength - NameLength) / WCHAR_SIZE) as usize) as *mut u8,
-                    NameLength as usize,
-                );
+                ntkrnl_sys::rtl::RtlCopyMemory((NameBuf.add(((NeededLength - NameLength) / WCHAR_SIZE) as usize)).cast(), (*(*CurrentKcb).NameBlock).__bindgen_anon_1.__bindgen_anon_1.Name.as_ptr().cast(), NameLength as usize);
             }
 
             NeededLength -= NameLength;

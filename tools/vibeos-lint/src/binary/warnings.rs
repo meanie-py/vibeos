@@ -293,6 +293,29 @@ fn ref_facts(p: &Path, lane: &str) -> Result<RefFacts, String> {
     )))
 }
 
+/// `read` a file that other lanes' builds may replace meanwhile: again if its stamp moved under
+/// the read, and an error only if it never holds still.
+fn settled<T>(
+    p: &Path,
+    what: &str,
+    mut read: impl FnMut(&crate::binary::Stamp) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut before = crate::binary::stamp(p)?;
+    for _ in 0..10 {
+        let found = read(&before);
+        // Removed meanwhile: what was read (or that it is gone) is the answer.
+        let Ok(after) = crate::binary::stamp(p) else {
+            return found;
+        };
+        if after == before {
+            return found;
+        }
+        before = after;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    Err(format!("{what} {} kept changing while it was read", p.display()))
+}
+
 fn store_served_indexed(
     lane: &Path,
     build: &Path,
@@ -345,18 +368,16 @@ fn store_served_indexed(
             .par_iter()
             .map(|p| -> Result<(String, Option<Value>, RefFacts), String> {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                let stamp = crate::binary::stamp(p)?;
-                let record = stamp.record();
-                if let Some((s, known)) = index.get(&name) {
-                    if *s == record {
-                        return Ok((name, Some(record), known.clone()));
+                settled(p, "store ref", |stamp| {
+                    let record = stamp.record();
+                    if let Some((s, known)) = index.get(&name) {
+                        if *s == record {
+                            return Ok((name.clone(), Some(record), known.clone()));
+                        }
                     }
-                }
-                let found = ref_facts(p, &lane_s)?;
-                if crate::binary::stamp(p)? != stamp {
-                    return Err(format!("store ref {} changed while it was read", p.display()));
-                }
-                Ok((name, (!stamp.racy()).then_some(record), found))
+                    let found = ref_facts(p, &lane_s)?;
+                    Ok((name.clone(), (!stamp.racy()).then_some(record), found))
+                })
             })
             .collect::<Result<_, String>>()?
     };
@@ -498,38 +519,36 @@ fn action_facts(store: &Path, facts: Option<&Path>) -> Result<Vec<(String, Actio
         .par_iter()
         .map(|path| -> Result<Option<(String, Option<Value>, ActionFacts)>, String> {
             let key = path.file_stem().unwrap().to_string_lossy().into_owned();
-            let stamp = match fs::metadata(path) {
-                Err(e) if gone(&e) => return Ok(None), // collected meanwhile
-                _ => crate::binary::stamp(path)?,
-            };
-            let record = stamp.record();
-            if let Some((s, known)) = index.get(&key) {
-                if *s == record {
-                    return Ok(Some((key, Some(record), known.clone())));
+            if fs::metadata(path).is_err_and(|e| gone(&e)) {
+                return Ok(None); // collected meanwhile
+            }
+            settled(path, "store action", |stamp| {
+                let record = stamp.record();
+                if let Some((s, known)) = index.get(&key) {
+                    if *s == record {
+                        return Ok(Some((key.clone(), Some(record), known.clone())));
+                    }
                 }
-            }
-            let text = match fs::read_to_string(path) {
-                Ok(t) => t,
-                Err(e) if gone(&e) => return Ok(None),
-                Err(e) => return Err(format!("store action {}: {e}", path.display())),
-            };
-            let action: Value = serde_json::from_str(&text)
-                .map_err(|e| format!("store action {}: {e}", path.display()))?;
-            let sha = |role: &str| {
-                let o = action["outputs"].as_array()?.iter().find(|o| o["role"] == role)?;
-                Some(o["sha256"].as_str()?.to_string())
-            };
-            let body = action["configuration"]["effective_config"]["argv"]
-                .as_array()
-                .and_then(|a| {
-                    let at = a.iter().position(|w| w == "-p")?;
-                    Some(a.get(at + 1)?.as_str()?.to_string())
-                });
-            let found = (sha("archive"), body, sha("diagnostics"));
-            if crate::binary::stamp(path)? != stamp {
-                return Err(format!("store action {} changed while it was read", path.display()));
-            }
-            Ok(Some((key, (!stamp.racy()).then_some(record), found)))
+                let text = match fs::read_to_string(path) {
+                    Ok(t) => t,
+                    Err(e) if gone(&e) => return Ok(None),
+                    Err(e) => return Err(format!("store action {}: {e}", path.display())),
+                };
+                let action: Value = serde_json::from_str(&text)
+                    .map_err(|e| format!("store action {}: {e}", path.display()))?;
+                let sha = |role: &str| {
+                    let o = action["outputs"].as_array()?.iter().find(|o| o["role"] == role)?;
+                    Some(o["sha256"].as_str()?.to_string())
+                };
+                let body = action["configuration"]["effective_config"]["argv"]
+                    .as_array()
+                    .and_then(|a| {
+                        let at = a.iter().position(|w| w == "-p")?;
+                        Some(a.get(at + 1)?.as_str()?.to_string())
+                    });
+                let found = (sha("archive"), body, sha("diagnostics"));
+                Ok(Some((key.clone(), (!stamp.racy()).then_some(record), found)))
+            })
         })
         .collect::<Result<Vec<_>, String>>()?
         .into_iter()
@@ -916,6 +935,33 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_replaced_under_the_read_is_read_again() {
+        let dir = std::env::temp_dir().join(format!("vibeos-lint-settled-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("ref.json");
+        fs::write(&p, "old").unwrap();
+        let mut reads = 0;
+        let got = settled(&p, "store ref", |_| {
+            reads += 1;
+            let text = fs::read_to_string(&p).unwrap();
+            if reads == 1 {
+                fs::write(&p, "newer").unwrap(); // another lane's build
+                return Err("half a record".into());
+            }
+            Ok(text)
+        });
+        assert_eq!((got, reads), (Ok("newer".into()), 2));
+        let mut n = 0;
+        let never = settled(&p, "store ref", |_| {
+            n += 1;
+            fs::write(&p, "x".repeat(n)).unwrap();
+            Ok(())
+        });
+        assert!(never.unwrap_err().contains("kept changing"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
     use std::time::{SystemTime, UNIX_EPOCH};
     use vibeos_codegen::cargo_units::{dep_info, resolve_dep, unit_staleness};
 

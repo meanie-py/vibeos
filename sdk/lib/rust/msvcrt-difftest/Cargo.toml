@@ -237,3 +237,9 @@ harness = false
 name = "cpp"
 path = "tests/cpp.rs"
 harness = false
+
+# Windows 11's recorded answers, where the suites above have ReactOS's C.
+[[test]]
+name = "windows"
+path = "tests/windows.rs"
+harness = false

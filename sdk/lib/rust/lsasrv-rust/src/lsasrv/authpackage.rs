@@ -2119,7 +2119,10 @@ pub unsafe extern "C" fn LsapLogonUser(
             UserName = &mut (*(LocalAuthInfo as *mut _MSV1_0_INTERACTIVE_LOGON)).UserName;
             LogonDomainName = &mut (*(LocalAuthInfo as *mut _MSV1_0_INTERACTIVE_LOGON)).LogonDomainName;
         } else {
-            FIXME!("LogonType %lu is not supported yet!\n", LogonType as u32);
+            // The submit buffer's layout is the package's own business for the other types, so use
+            // the names the package reports. The C has only a FIXME here.
+            UserName = AccountName;
+            LogonDomainName = AuthenticatingAuthority;
         }
 
         Status = LsapSetLogonSessionData(

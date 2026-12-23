@@ -1,4 +1,6 @@
-//! C-runtime exports of arm64 ntdll, for the FEX CPU layers (`libwow64fex`,
+//! ntdll's `errno`. Windows' ntdll exports `_errno` too, and its math and conversions set it.
+//!
+//! It began as an arm64 export, for the FEX CPU layers (`libwow64fex`,
 //! `libwowx64fex`). Their mini-CRT takes `_errno`, `atan2` and `tan` from
 //! ntdll, as Wine's ntdll provides them. Those were forwarders to msvcrt, and
 //! resolving a forwarder LOADS its target: so every WoW64 and x86-64 guest
@@ -27,4 +29,22 @@ pub const NTDLL_TLS_ERRNO: u32 = 19;
 #[no_mangle]
 pub unsafe extern "C" fn _errno() -> *mut i32 {
     core::ptr::addr_of_mut!((*NtCurrentTeb()).TlsSlots[NTDLL_TLS_ERRNO as usize]) as *mut i32
+}
+
+/// cnt-rust's math reports a domain, pole or range error here, where the CRTs also call the
+/// program's `_matherr`; ntdll has none. `0x100` marks what ucrtbase would not report.
+#[no_mangle]
+pub unsafe extern "C" fn __cnt_math_error(
+    kind: i32,
+    _name: *const core::ffi::c_char,
+    _arg1: f64,
+    _arg2: f64,
+    retval: f64,
+) -> f64 {
+    match kind & 0xff {
+        1 => *_errno() = 33,     // _DOMAIN: EDOM
+        2 | 3 => *_errno() = 34, // _SING, _OVERFLOW: ERANGE
+        _ => {}
+    }
+    retval
 }

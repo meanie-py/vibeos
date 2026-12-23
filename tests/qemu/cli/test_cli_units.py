@@ -1328,13 +1328,13 @@ def test_faulting_pc_uses_p2_for_1e():
     assert triage.faulting_pc(serial) == "0xfffff800421c960c"
 
 
-def test_faulting_pc_takes_the_LAST_bugcheck():
-    # A probe boot can log more than one crash; triage the one it died on.
+def test_faulting_pc_takes_the_FIRST_bugcheck():
+    # A second bugcheck is a consequence of the first, so the first names the crash.
     serial = (
         "*** BUGCHECK: 0x0000001E (0x1, 0x1111111111111111, 0x2, 0x0)\n"
         "*** BUGCHECK: 0x0000001E (0x1, 0x2222222222222222, 0x2, 0x0)\n"
     )
-    assert triage.faulting_pc(serial) == "0x2222222222222222"
+    assert triage.faulting_pc(serial) == "0x1111111111111111"
 
 
 def test_faulting_pc_skips_zero_parameter():
@@ -3338,6 +3338,8 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
     # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.
     monkeypatch.setenv("VIBEOS_GATE_APPSTORM32", "always")
     monkeypatch.setenv("VIBEOS_GATE_WOW64_WINE", "always")
+    # The slow lane keeps its default, even when the gate running these tests forces it on.
+    monkeypatch.delenv("VIBEOS_GATE_WOW64_WINE_SLOW", raising=False)
     monkeypatch.setattr(
         gate_mod,
         "_payload_lane_once",
@@ -7793,13 +7795,23 @@ def test_kernel_assert_check_keeps_the_old_bugcheck_verdict():
     bad = smoke_mod._kernel_assert_check("boot noise\n" + fired)
     assert bad and bad["classification"] == "KERNEL_ASSERT"
     assert "1 kernel assertion(s) failed" in bad["salient"][0]
-    # Drivers' and ntkrnl-sys's asserts printed before this change too; they keep their own checks.
-    assert (
-        smoke_mod._kernel_assert_check("*** ASSERT FAILED: x at fastfat-rust/src/a.rs:1\n") is None
+    # Any crate counts. Leaving ntkrnl-sys out passed an i386 boot whose page table counts had
+    # overflowed (20261222-123832-xndDam).
+    for where in ("ntkrnl-sys/src/inline/mm.rs:1304", "fastfat-rust/src/a.rs:1"):
+        bad = smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: y at {where}\n")
+        assert bad and bad["classification"] == "KERNEL_ASSERT"
+    # A failed pointer check counts even when a handler took it, except in the crate that
+    # fails them on purpose.
+    line = (
+        "*** RUST POINTER CHECK in {} at src/a.rs:1:2: null pointer dereference occurred; "
+        "raising 0xc0000005\n"
     )
-    assert (
-        smoke_mod._kernel_assert_check("*** ASSERT FAILED: y at ntkrnl-sys/src/mm.rs:954\n") is None
-    )
+    bad = smoke_mod._kernel_assert_check(line.format("fastfat-rust"))
+    assert bad and bad["classification"] == "KERNEL_ASSERT"
+    assert smoke_mod._kernel_assert_check(line.format("ptrcheck-drv")) is None
+    # The kmtest launcher's own C assert follows a hang that has its own verdict.
+    launcher = r"\modules\rostests\kmtests\kmtest\support.c:52"
+    assert smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: x at {launcher}\n") is None
     assert smoke_mod._kernel_assert_check("") is None
 
 

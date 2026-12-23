@@ -101,6 +101,20 @@ pub fn drive(h: &mut dyn Host, steps: &Value) -> Result<()> {
                 return Err(assertion(format!("unknown focus mode {focus}")));
             }
             click_center(h)?;
+        } else if let Some(by) = step.get("move") {
+            // One relative movement of the machine's own mouse, as a device reports it.
+            let axis = |i: usize| by[i].as_i64().ok_or("payload move must be [x, y]");
+            let (x, y) = (axis(0)?, axis(1)?);
+            send(
+                h,
+                json!([{"type":"rel","data":{"axis":"x","value":x}},{"type":"rel","data":{"axis":"y","value":y}}]),
+            )?;
+            sleep(h, number(step, "gap", 0.05)?)?;
+        } else if let Some(button) = step.get("click") {
+            for down in [true, false] {
+                send(h, json!([{"type":"btn","data":{"button":button,"down":down}}]))?;
+                sleep(h, 0.1)?;
+            }
         } else {
             return Err(assertion(format!(
                 "unknown drive step {step} — add the verb to the native payload interpreter"
@@ -160,10 +174,19 @@ struct Observer<'a> {
     args: &'a Value,
     taken: usize,
     samples: usize,
+    driven: bool,
 }
 impl Observer<'_> {
     fn output(&mut self, h: &mut dyn Host, text: &str) -> Result<()> {
         self.taken = take_shots(h, self.args, text, self.taken)?;
+        // `drive_on`: a payload that needs real device input prints `marker` when it is ready
+        // for it, and gets `steps` once.
+        let on = &self.args["drive_on"];
+        let marker = s(on, "marker");
+        if !self.driven && !marker.is_empty() && text.contains(marker) {
+            self.driven = true;
+            drive(h, &on["steps"])?;
+        }
         Ok(())
     }
     fn silence(&mut self, h: &mut dyn Host, seconds: f64) -> Result<()> {
@@ -363,11 +386,12 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     // (`cobooted_drain_secs`). Counted from boot alone, vdmprobe failed for finishing after
     // appstorm32's 31-minute sweep (20261213-071932-3Y1zKu) though its marker was there.
     let mut out = s(a, "boot_output").to_owned();
-    let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"]});
+    let observation = json!({"prefix":t["shot_prefix"],"artifact_dir":a["artifact_dir"],"drive_on":t["drive_on"]});
     let mut observer = Observer {
         args: &observation,
         taken: 0,
         samples: 0,
+        driven: false,
     };
     observer.output(h, &out)?;
     // `progress_stall_secs` arms the progress watchdog in `drain`; the progress line defaults
@@ -485,6 +509,18 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
                 crashed.join("\n")
             )));
         }
+        let (notes, worse) = grade_lines(&list, &out);
+        if !notes.is_empty() {
+            say(h, format!("[payload] {name} failed-line counts:\n{}", notes.join("\n")))?;
+        }
+        if !worse.is_empty() {
+            return Err(assertion(format!(
+                "--payload {name}: {} subtest(s) got worse than {}:\n{}",
+                worse.len(),
+                ratchet.display(),
+                worse.join("\n")
+            )));
+        }
     } else if let Some(pass) = t["pass_marker"].as_str().filter(|v| !v.is_empty()) {
         if !out.contains(pass) {
             return Err(assertion(format!(
@@ -552,8 +588,15 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
     let listed: Vec<&str> = list
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("crash "))
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|l| !["crash ", "empty ", "lines ", "may ", "ran "].iter().any(|row| l.starts_with(row)))
         .collect();
+    // An empty subtest exits 0: its PASS is not a win.
+    let empty = |item: &str| {
+        list.lines().any(|l| {
+            l.trim().strip_prefix("empty ").is_some_and(|e| item.strip_prefix("result ") == Some(e))
+        })
+    };
     let mut regressions = Vec::new();
     for item in &listed {
         match seen.get(*item) {
@@ -564,7 +607,7 @@ fn grade_ratchet(list: &str, out: &str, tag: &str) -> (String, Vec<String>) {
     }
     let wins: Vec<&str> = seen
         .iter()
-        .filter(|(k, (p, f))| *p && !*f && !listed.contains(&k.as_str()))
+        .filter(|(k, (p, f))| *p && !*f && !listed.contains(&k.as_str()) && !empty(k))
         .map(|(k, _)| k.as_str())
         .collect();
     let report = format!(
@@ -627,6 +670,142 @@ fn grade_crashes(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             .map(|r| r.to_string())
             .collect(),
     )
+}
+/// The known failures of a sweep, counted in `Test failed` lines: Wine's summary counts a child
+/// process's failures twice, and its exit code stops at 255. A ratchet with at least one
+/// `lines <suite> <subtest> N` row is graded; without one this does nothing. Worse is more lines
+/// than the row allows, failures in a subtest with no row, a subtest with a row that never ran,
+/// and one that ran 0 tests without an `empty <suite> <subtest>` row: a suite that stops at its
+/// first step must not read as fixed. `N-M` is for a count that varies: over N is noted, over M
+/// is worse. `ran <suite> <subtest> N` is the least number of tests it must execute: passing
+/// tests leave no line, so a subtest that skips half of itself shows nowhere else.
+/// `may <suite> <subtest> <file>:<line> N`: that check fails in some runs only. Up to N failures
+/// of it are left out of the count, so one unsteady check need not widen the whole row.
+/// A death before the summary is grade_crashes', a timeout sweep_problem's. Returns
+/// (notes: better, unsteady or stale rows; what got worse).
+fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
+    let (mut notes, mut worse) = (Vec::new(), Vec::new());
+    let mut rows: std::collections::BTreeMap<&str, (u64, u64)> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("lines ")) {
+        let parsed = row.trim().rsplit_once(' ').and_then(|(item, n)| {
+            let (lo, hi) = n.split_once('-').unwrap_or((n, n));
+            Some((item, (lo.parse().ok()?, hi.parse().ok()?)))
+        });
+        match parsed {
+            Some((item, (lo, hi))) if lo <= hi => {
+                if rows.insert(item, (lo, hi)).is_some() {
+                    worse.push(format!("  {item}: two `lines` rows"));
+                }
+            }
+            _ => worse.push(format!("  cannot read the row `lines {row}`")),
+        }
+    }
+    let mut least: std::collections::BTreeMap<&str, u64> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("ran ")) {
+        match row.trim().rsplit_once(' ').and_then(|(item, n)| Some((item, n.parse().ok()?))) {
+            Some((item, n)) => {
+                if least.insert(item, n).is_some() {
+                    worse.push(format!("  {item}: two `ran` rows"));
+                }
+            }
+            None => worse.push(format!("  cannot read the row `ran {row}`")),
+        }
+    }
+    let mut may: std::collections::BTreeMap<(&str, &str), u64> = Default::default();
+    for row in list.lines().filter_map(|l| l.trim().strip_prefix("may ")) {
+        let parsed = row.trim().rsplit_once(' ').and_then(|(rest, n)| {
+            let (item, check) = rest.rsplit_once(' ')?;
+            Some((item, check, n.parse().ok()?))
+        });
+        match parsed {
+            Some((item, check, n)) if rows.contains_key(item) && check.contains(':') => {
+                if may.insert((item, check), n).is_some() {
+                    worse.push(format!("  {item}: two `may` rows for {check}"));
+                }
+            }
+            Some((item, ..)) if !rows.contains_key(item) => {
+                worse.push(format!("  {item}: a `may` row and no `lines` row"))
+            }
+            _ => worse.push(format!("  cannot read the row `may {row}`")),
+        }
+    }
+    if rows.is_empty() && least.is_empty() && worse.is_empty() {
+        return (notes, worse);
+    }
+    let rows_of = |kind: &str| -> std::collections::BTreeSet<&str> {
+        list.lines().filter_map(|l| l.trim().strip_prefix(kind)).map(str::trim).collect()
+    };
+    let (empty, crash) = (rows_of("empty "), rows_of("crash "));
+    // Per run of a subtest: failed lines, and tests executed once its summary came.
+    let mut open: std::collections::BTreeMap<&str, (u64, Option<u64>)> = Default::default();
+    let mut runs: std::collections::BTreeMap<&str, Vec<(u64, Option<u64>)>> = Default::default();
+    // What is left of each `may` row in the subtest's current run.
+    let mut left = may.clone();
+    for line in out.lines() {
+        if let Some((item, text)) =
+            line.split_once("[APITEST:").and_then(|(_, rest)| rest.split_once("] "))
+        {
+            let run = open.entry(item).or_default();
+            if let Some((before, _)) = text.split_once(": Test failed") {
+                // Another thread's `file:line` may stand before the check's own, or between it
+                // and the message.
+                let mut checks = before.rsplit(' ').map(|word| word.trim_end_matches(':'));
+                match checks.find(|check| left.get(&(item, *check)).is_some_and(|n| *n > 0)) {
+                    Some(check) => *left.get_mut(&(item, check)).unwrap() -= 1,
+                    None => run.0 += 1,
+                }
+            } else if let Some((head, _)) = text.split_once(" tests executed (") {
+                // A child process prints a summary too; the subtest ran if any of them did.
+                let n = head.rsplit(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
+                run.1 = Some(run.1.unwrap_or(0).max(n));
+            }
+        } else if let Some((item, _)) = line
+            .split_once("[APITEST-SWEEP] exit ")
+            .and_then(|(_, rest)| rest.split_once(" code="))
+        {
+            runs.entry(item).or_default().push(open.remove(item).unwrap_or_default());
+            left.extend(may.iter().filter(|((i, _), _)| *i == item).map(|(k, n)| (*k, *n)));
+        }
+    }
+    for (item, runs) in &runs {
+        for (failed, executed) in runs {
+            let Some(executed) = executed else { continue };
+            if *executed == 0 && *failed == 0 {
+                if !empty.contains(item) {
+                    worse.push(format!("  {item}: ran 0 tests, and has no `empty` row"));
+                }
+                continue;
+            }
+            if empty.contains(item) {
+                notes.push(format!("  {item}: runs {executed} tests now (drop its `empty` row)"));
+            }
+            if let Some(least) = least.get(item) {
+                if executed < least {
+                    worse.push(format!("  {item}: ran {executed} tests, at least {least} expected"));
+                } else if *executed > least + least / 20 {
+                    notes.push(format!("  {item}: ran {executed} tests, well over {least} (raise its `ran` row)"));
+                }
+            }
+            let (lo, hi) = rows.get(item).copied().unwrap_or((0, 0));
+            if *failed > hi {
+                worse.push(format!("  {item}: {failed} failed lines, {hi} allowed"));
+            } else if *failed > lo {
+                notes.push(format!("  {item}: {failed} failed lines, within its {lo}-{hi}"));
+            } else if *failed < lo {
+                notes.push(format!("  {item}: {failed} failed lines, better than {lo} (lower its row)"));
+            }
+        }
+    }
+    for item in rows.keys().filter(|i| !runs.contains_key(*i)) {
+        worse.push(format!("  {item}: has a `lines` row but never ran"));
+    }
+    for item in least.keys().filter(|i| !runs.contains_key(*i) && !rows.contains_key(*i)) {
+        worse.push(format!("  {item}: has a `ran` row but never ran"));
+    }
+    for item in rows.keys().filter(|i| crash.contains(*i) || empty.contains(*i)) {
+        worse.push(format!("  {item}: a `lines` row and a `crash` or `empty` row"));
+    }
+    (notes, worse)
 }
 /// The apitest sweep's own verdict on whether it ran anything. Its completion line
 /// (`[APITEST-SWEEP] done total= launched= subtests= failstart= timeouts=`) is the launch
@@ -1143,10 +1322,11 @@ mod tests {
     }
     #[test]
     fn a_sweep_that_killed_a_suite_for_time_is_not_a_pass() {
-        let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated\n\
+        let hung = "[APITEST-SWEEP] TIMEOUT chrome\\chrome.exe --headless (420s) - terminated, silent for 300s\n\
                     [APITEST-SWEEP] done total=30 launched=30 subtests=30 failstart=0 timeouts=1\n";
         let p = sweep_problem(hung, false).unwrap();
         assert!(p.contains("1 of 30 suite(s) timed out") && p.contains("chrome.exe"), "{p}");
+        assert!(p.contains("silent for 300s"), "hung or slow must reach the verdict: {p}");
         assert_eq!(sweep_problem(hung, true), None, "allow_timeouts keeps the old grading");
     }
     #[test]
@@ -1276,6 +1456,100 @@ mod tests {
         assert!(grade_ratchet("crash u.exe dialog\n", out, "[APITEST-SWEEP] ").1.is_empty());
     }
     #[test]
+    fn a_known_failure_may_not_grow_or_go_empty() {
+        let sweep = |item: &str, failed: usize, executed: u32| {
+            let fails = format!("[APITEST:{item}] a.c:1: Test failed: x\n").repeat(failed);
+            format!(
+                "[APITEST-SWEEP] launch {item}\n{fails}[APITEST:{item}] t: {executed} tests \
+                 executed (0 marked as todo, 999 failures), 0 skipped.\n\
+                 [APITEST-SWEEP] exit {item} code=255\n"
+            )
+        };
+        let list = "result u.exe edit\nlines u.exe input 3\nlines u.exe dce 1-4\nempty u.exe gen\n";
+        let ok = |input, dce| {
+            sweep("u.exe input", input, 50) + &sweep("u.exe dce", dce, 9)
+                + &sweep("u.exe gen", 0, 0) + &sweep("u.exe edit", 0, 7)
+        };
+        // The same count, whatever the summary's own figure says.
+        assert_eq!(grade_lines(list, &ok(3, 1)), (vec![], vec![]));
+        let (_, bad) = grade_lines(list, &ok(4, 1));
+        assert_eq!(bad, vec!["  u.exe input: 4 failed lines, 3 allowed"]);
+        // Fewer, and more within a range, are reported and pass.
+        let (notes, bad) = grade_lines(list, &ok(2, 4));
+        assert!(bad.is_empty() && notes.len() == 2, "{notes:?} {bad:?}");
+        assert!(notes[0].contains("within its 1-4") && notes[1].contains("better than 3"));
+        assert_eq!(grade_lines(list, &ok(3, 5)).1.len(), 1);
+        // From failing to empty, a subtest with no row that fails, and one that never ran.
+        let gone = ok(3, 1).replace(&sweep("u.exe input", 3, 50), &sweep("u.exe input", 0, 0));
+        assert_eq!(grade_lines(list, &gone).1, vec!["  u.exe input: ran 0 tests, and has no `empty` row"]);
+        assert_eq!(grade_lines(list, &(ok(3, 1) + &sweep("u.exe new", 1, 5))).1.len(), 1);
+        let never = ok(3, 1).replace(&sweep("u.exe dce", 1, 9), "");
+        assert_eq!(grade_lines(list, &never).1, vec!["  u.exe dce: has a `lines` row but never ran"]);
+        // A repeat of the sweep is graded run by run, not summed.
+        assert!(grade_lines(list, &(ok(3, 1) + &ok(3, 1))).1.is_empty());
+        // Lists without `lines` rows, as appstorm32's, are not graded here; a bad row is an error.
+        assert_eq!(grade_lines("app notepad\n", &ok(9, 9)), (vec![], vec![]));
+        assert_eq!(grade_lines("lines u.exe input many\n", "").1.len(), 1);
+        // These rows are not items that must pass, and an empty subtest's PASS is not a win.
+        let pass = "[APITEST-SWEEP] result u.exe gen PASS\n";
+        let (report, bad) = grade_ratchet("lines u.exe input 3\nempty u.exe gen\n", pass, "[APITEST-SWEEP] ");
+        assert!(bad.is_empty() && report.ends_with("none"), "{report}");
+    }
+    #[test]
+    fn a_check_that_may_fail_is_not_counted_up_to_its_own_limit() {
+        let sweep = |checks: &[&str]| {
+            let fails: String =
+                checks.iter().map(|c| format!("[APITEST:u.exe msg] {c}: Test failed: x\n")).collect();
+            fails + "[APITEST:u.exe msg] msg: 90 tests executed (0 marked as todo, 1 failures), 0 \
+                     skipped.\n[APITEST-SWEEP] exit u.exe msg code=1\n"
+        };
+        let list = "lines u.exe msg 1\nmay u.exe msg msg.c:20 2\n";
+        let steady = sweep(&["msg.c:10"]);
+        let shaky = sweep(&["msg.c:10", "msg.c:20", "msg.c:7: msg.c:20"]);
+        assert_eq!(grade_lines(list, &steady), (vec![], vec![]));
+        // The second one has another thread's line in front. Each run has the whole allowance.
+        assert_eq!(grade_lines(list, &(shaky.clone() + &shaky)), (vec![], vec![]));
+        // And here between the check's own and the message.
+        assert_eq!(grade_lines(list, &sweep(&["msg.c:10", "msg.c:20: msg.c:7"])), (vec![], vec![]));
+        // One more than allowed of that check, and any other check, count.
+        for extra in ["msg.c:20", "msg.c:21", "msg.c:120"] {
+            let out = sweep(&["msg.c:10", "msg.c:20", "msg.c:20", extra]);
+            assert_eq!(grade_lines(list, &out).1, vec!["  u.exe msg: 2 failed lines, 1 allowed"]);
+        }
+        for bad in ["may u.exe msg msg.c:20 x\n", "may u.exe msg 20 1\n", "may u.exe win win.c:1 1\n"] {
+            assert_eq!(grade_lines(&format!("lines u.exe msg 1\n{bad}"), &steady).1.len(), 1, "{bad}");
+        }
+        let pass = "[APITEST-SWEEP] result u.exe msg FAIL\n";
+        assert!(grade_ratchet(list, pass, "[APITEST-SWEEP] ").1.is_empty(), "not items that must pass");
+    }
+    #[test]
+    fn a_subtest_may_not_quietly_run_fewer_tests() {
+        let sweep = |item: &str, executed: u32| {
+            format!(
+                "[APITEST:{item}] t: {executed} tests executed (0 marked as todo, 0 failures), 0 \
+                 skipped.\n[APITEST-SWEEP] exit {item} code=0\n"
+            )
+        };
+        let list = "result u.exe dialog\nran u.exe dialog 1063\n";
+        assert_eq!(grade_lines(list, &sweep("u.exe dialog", 1063)), (vec![], vec![]));
+        let (notes, bad) = grade_lines(list, &sweep("u.exe dialog", 1062));
+        assert!(notes.is_empty());
+        assert_eq!(bad, vec!["  u.exe dialog: ran 1062 tests, at least 1063 expected"]);
+        // More is fine, and worth a note once it is a lot more.
+        assert_eq!(grade_lines(list, &sweep("u.exe dialog", 1070)), (vec![], vec![]));
+        let (notes, bad) = grade_lines(list, &sweep("u.exe dialog", 2072));
+        assert!(bad.is_empty() && notes.len() == 1 && notes[0].contains("raise its `ran` row"), "{notes:?}");
+        assert_eq!(grade_lines(list, "").1, vec!["  u.exe dialog: has a `ran` row but never ran"]);
+        // A child's own, smaller summary does not count against the subtest.
+        let child = "[APITEST:u.exe dialog] t: 4 tests executed (0 marked as todo, 0 failures), 0 skipped.\n";
+        assert!(grade_lines(list, &(child.to_owned() + &sweep("u.exe dialog", 1063))).1.is_empty());
+        assert_eq!(grade_lines("ran u.exe dialog lots\n", "").1.len(), 1);
+        assert_eq!(grade_lines("ran u.exe a 1\nran u.exe a 2\n", &sweep("u.exe a", 2)).1.len(), 1);
+        let pass = "[APITEST-SWEEP] result u.exe dialog PASS\n";
+        let (report, bad) = grade_ratchet(list, pass, "[APITEST-SWEEP] ");
+        assert!(bad.is_empty() && report.ends_with("none"), "{report}");
+    }
+    #[test]
     fn a_payload_booted_with_others_waits_for_their_runs_too() {
         let spec = json!({"test":{"launch_marker":"[LATE] done","launch_drain_secs":5.}});
         // The marker comes after 8 s of another payload's output: past its own 5 s.
@@ -1290,6 +1564,25 @@ mod tests {
         };
         assert!(run(0.).is_err(), "alone, its own budget runs out first");
         assert_eq!(run(30.).unwrap()["status"], "pass");
+    }
+    #[test]
+    fn a_payload_gets_its_device_input_once_when_it_says_it_is_ready() {
+        let spec = json!({"test":{"launch_marker":"[RAW] done","launch_drain_secs":30.,"drive_on":{
+            "marker":"[RAW] ready","steps":[{"move":[7,-3]},{"click":"left"}]}}});
+        let sent = |chunks: &[&str]| {
+            let mut host = Script::new(1., chunks);
+            let a = json!({"spec":spec,"arch":"amd64","name":"raw","boot_output":"",
+                           "artifact_dir":"/nonexistent","callback_clock":true});
+            launch(Path::new("."), &mut host, &a).unwrap();
+            let events = host.calls.iter().filter(|(op, _)| op == "payload_qmp");
+            events.map(|(_, a)| a["arguments"]["events"].clone()).collect::<Vec<_>>()
+        };
+        let events = sent(&["[RAW] ready\n", "[RAW] working\n", "[RAW] done\n"]);
+        assert_eq!(events.len(), 3, "one movement, button down, button up: {events:?}");
+        assert_eq!(events[0][0]["data"], json!({"axis":"x","value":7}));
+        assert_eq!(events[0][1]["data"], json!({"axis":"y","value":-3}));
+        assert_eq!(events[2][0]["data"], json!({"button":"left","down":false}));
+        assert!(sent(&["[RAW] done\n"]).is_empty(), "never ready, never driven");
     }
     #[test]
     fn a_payload_that_stops_progressing_fails_fast_though_the_guest_keeps_talking() {

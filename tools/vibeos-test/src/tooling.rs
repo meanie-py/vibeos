@@ -47,8 +47,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
         checks.push(json!({"label":format!("{prefix}:tools/*.py"),"receipt_scope":"tools-v1","cmd":cmd}));
     }
     if a["no_types"] != true {
+        // Its wrapper otherwise asks pypi.org for the newest version, on every run, to print
+        // an upgrade notice; the version here is pinned.
         for root in p["_PYRIGHT_ROOTS"].as_array().unwrap() {
-            checks.push(json!({"label":format!("pyright:{}",root.as_str().unwrap()),"cmd":[pyright,"--pythonpath",python,root]}));
+            checks.push(json!({"label":format!("pyright:{}",root.as_str().unwrap()),"cmd":["env","PYRIGHT_PYTHON_IGNORE_WARNINGS=1",pyright,"--pythonpath",python,root]}));
         }
     }
     checks.push(json!({"label":"generated:ddk_enum_constants","cmd":[python,"tools/rustconv/gen_enum_constants.py","--check"]}));
@@ -122,6 +124,12 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "cargo","test","--offline","--locked","--jobs","1","--lib",
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","kernel-safety-loom",
             "--target-dir",".cache/kernel-safety/loom-target","--","--test-threads=1"]}));
+        // The panic texts panic-common matches, against the pinned toolchain's own.
+        checks.push(json!({"label":"rust:panic-messages","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","panic-common","--features","raw",
+            "--target-dir",".cache/panic-common/test-target",
+            "--test","pointer_messages"]}));
         // The misuse test invokes rustc and stays on stable. Run the host
         // models twice, with independent reports and no inherited overrides.
         // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.
@@ -176,6 +184,7 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
                 "host_budget".into(),
             ];
             let mut cpus = 1;
+            let mut grow = false;
             // The xdist suites. tests/qemu/cli and test_scanner_controls were measured
             // 2026-12-06 at load 50-99, serial then -n 8 back to back: 860 s -> 103 s and
             // 301 s -> 65 s, with the same pass/fail set both ways (no parallel-unsafe test).
@@ -187,16 +196,22 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             ) || (pkg == "tools/rustconv" && target == "tests")
             {
                 cmd.extend(["-n".into(), "@HOST_JOB_CPUS@".into()]);
+                // One started narrow adds a worker per slot it gains (host_grow.py). The small
+                // chunk leaves tests for them: xdist hands out a quarter of the suite at once.
+                cmd.extend(["-p", "host_grow", "--maxschedchunk", "4"].map(String::from));
                 cpus = wide;
+                grow = true;
             } else if target == "tools/test_lint_findings_cache.py" {
                 // One pytest case drives four whole-tree binary passes. The
                 // native Rayon worker pool follows the broker grant directly.
                 cpus = wide.min(3);
             }
             if target == "tests/qemu/cli" {
+                // Its tests wait for about half their time (timers, sockets, fake VMs).
+                cmd.push("--workers-per-slot=2".into());
                 cmd.push("--ignore=tests/qemu/cli/test_portlease.py".into());
             }
-            checks.push(json!({"label":format!("pytest:{label}"),"receipt_scope":"tools-v1","cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus}));
+            checks.push(json!({"label":format!("pytest:{label}"),"receipt_scope":"tools-v1","cmd":cmd,"cwd":repo.join(pkg),"env_pp":pp,"cpus":cpus,"grow":grow}));
         }
     }
     let mut skipped = vec![];
@@ -224,8 +239,11 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             json!("lint"),
             json!("--cpus"),
             json!(cpus.to_string()),
-            json!("--"),
         ];
+        if c["grow"] == true {
+            wrapped.push(json!("--grow"));
+        }
+        wrapped.push(json!("--"));
         wrapped.extend(c["cmd"].as_array().ok_or("invalid tooling argv")?.iter().cloned());
         c["cmd"] = json!(wrapped);
     }
@@ -318,6 +336,20 @@ pub const ESCAPE_HATCH_FLAVORS: &[(&str, &str, &str)] = &[
     ("kernel-rust", "i686-pc-windows-gnu", "smp,cswitchdep"),
 ];
 
+/// The trial for one check, its command traced, and its environment as short hashes: enough to
+/// see which variable made two runs differ.
+type Started = (crate::tooling_trace::Trial, Vec<String>, BTreeMap<String, String>);
+fn start_trial(root: &Path, repo: &Path, label: &str, a: &Value, args: &Value) -> Result<Started> {
+    let argv: Vec<String> = serde_json::from_value(args["argv"].clone())?;
+    let env: BTreeMap<String, String> = match [&args["env"], &a["environment"]].into_iter().find(|e| e.is_object()) {
+        Some(e) => serde_json::from_value(e.clone())?,
+        None => std::env::vars().collect(),
+    };
+    let (t, traced) = crate::tooling_trace::Trial::planned(root, repo, label, &argv, s(args, "cwd", ""), &env)?;
+    let env = crate::tooling_trace::given(label, &env);
+    Ok((t, traced, env.into_iter().map(|(k, v)| (k, crate::tooling_trace::short(&v))).collect()))
+}
+
 pub fn check(repo: &Path, a: &Value) -> Result<Value> {
     let label = s(a, "label", "");
     let mut cmd = a["cmd"].clone();
@@ -353,7 +385,29 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         );
         args["env"] = json!(env);
     }
+    // On trial: the check runs traced, and its receipt only says whether it would be skipped.
+    // A fault of the trial's own never fails the check: it is said in the output instead.
+    let mut trial = None;
+    let mut fault = None;
+    if let Some(root) = a["trace_root"].as_str().filter(|_| crate::tooling_trace::traced(label)) {
+        match start_trial(Path::new(root), repo, label, a, &args) {
+            Ok((t, argv, env)) => {
+                args["argv"] = json!(argv);
+                trial = Some((t, Instant::now(), env));
+            }
+            Err(e) => fault = Some(e.to_string()),
+        }
+    }
     let mut out = artifacts::command(&args)?;
+    if let Some((t, at, env)) = trial {
+        match t.end(out["returncode"] == 0, at.elapsed().as_secs_f64(), json!({"env":env})) {
+            Ok(said) => fault = said,
+            Err(e) => fault = Some(e.to_string()),
+        }
+    }
+    if let Some(why) = fault {
+        out["stderr"] = json!(format!("{}\ntraced receipt: {why}", s(&out, "stderr", "")));
+    }
     let mut output = format!("{}{}", s(&out, "stdout", ""), s(&out, "stderr", ""))
         .trim()
         .to_owned();
@@ -373,6 +427,9 @@ fn log(dir: &Path, header: &str, text: &str) -> Result<()> {
 }
 fn snapshot(repo: &Path, host: &mut dyn Host) -> Result<Value> {
     let (source, tools_scope) = receipts::source_scopes(repo)?;
+    snapshot_of(repo, host, source, tools_scope)
+}
+fn snapshot_of(repo: &Path, host: &mut dyn Host, source: String, tools_scope: String) -> Result<Value> {
     let runtime = host.call("tooling_runtime", json!({"repo":repo}))?;
     Ok(json!({"source":source,"tools_scope":tools_scope,"runtime":runtime}))
 }
@@ -487,8 +544,21 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let cache = a["cache"] != false
         && a["environment"]["VIBEOS_C_ORACLE_ROOT"].is_null()
         && std::env::var_os("VIBEOS_C_ORACLE_ROOT").is_none();
+    // What passes before the first check starts, by part. One run took 652 s to get there
+    // and nothing said on what (20261222-004155).
+    let mut startup = serde_json::Map::new();
+    let mut since = std::time::Instant::now();
+    let mut part = |name: &str| {
+        startup.insert(name.into(), json!(since.elapsed().as_secs_f64()));
+        since = std::time::Instant::now();
+    };
     let mut session = if cache {
-        Some(receipts::Session::new(repo, snapshot(repo, host)?)?)
+        let (source, tools_scope) = receipts::source_scopes(repo)?;
+        part("hash_sources");
+        let before = snapshot_of(repo, host, source, tools_scope)?;
+        part("hash_toolchain");
+        // Waits here for another check-tooling run with the same inputs.
+        Some(receipts::Session::new(repo, before)?)
     } else {
         None
     };
@@ -500,24 +570,36 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             None => Ok(json!({"eligible":false})),
         })
         .collect::<Result<Vec<_>>>()?;
+    part("receipts");
     let session = Mutex::new(session);
     let (lint, generator) = helper_needs(checks, &lookups);
-    // Provision once, before the parallel checks, outside individual test budgets.
-    if lint {
-        host.call("tooling_provision_lint", json!({"repo":repo}))?;
-    }
     // Same for the native generator. A dozen pytest files shell out to tools/codegen under a
     // 120 s subprocess timeout, so the first run after a vibeos-codegen change paid its cold
     // compile inside some test's budget: three timeout reds on 2026-12-04, all 67 green warm.
     // A failed build fails here, loudly, instead of as a misleading test timeout.
-    if generator {
-        let out = std::process::Command::new("bash")
-            .arg(repo.join("tools/codegen"))
-            .arg("--help")
-            .current_dir(repo)
-            .stdout(std::process::Stdio::null())
-            .output()
-            .map_err(|e| Error::new(format!("check-tooling: cannot run tools/codegen: {e}")))?;
+    // It builds beside the linter: they share no target directory.
+    let generator = generator
+        .then(|| {
+            std::process::Command::new("bash")
+                .arg(repo.join("tools/codegen"))
+                .arg("--help")
+                .current_dir(repo)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .map_err(|e| Error::new(format!("check-tooling: cannot run tools/codegen: {e}")))
+        })
+        .transpose()?;
+    // Provision once, before the parallel checks, outside individual test budgets.
+    let linter = lint.then(|| host.call("tooling_provision_lint", json!({"repo":repo})));
+    part("linter");
+    if let Some(child) = generator {
+        // Before the linter's own error: never leave a build running behind us.
+        let out = child
+            .wait_with_output()
+            .map_err(|e| Error::new(format!("check-tooling: tools/codegen: {e}")))?;
+        part("generator_after_linter");
         if !out.status.success() {
             return Err(Error::new(format!(
                 "check-tooling: provisioning tools/codegen failed ({}):\n{}",
@@ -526,6 +608,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )));
         }
     }
+    linter.transpose()?;
     let batches = check_batches(repo, checks)?;
     let next = AtomicUsize::new(0);
     let outputs = Mutex::new(vec![]);
@@ -650,7 +733,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     Ok(
-        json!({"code":if failed.is_empty(){0}else{1},"stages":stages,"command_timings":timings,"checks":{"total":rows.len(),"passed":rows.iter().filter(|r|r["stage"]["status"]=="ok").count(),"failed":rows.iter().filter(|r|r["stage"]["status"]!="ok").count(),"skipped":plan["skipped"],"reused":hits},"output":lines}),
+        json!({"code":if failed.is_empty(){0}else{1},"stages":stages,"command_timings":timings,"checks":{"total":rows.len(),"passed":rows.iter().filter(|r|r["stage"]["status"]=="ok").count(),"failed":rows.iter().filter(|r|r["stage"]["status"]!="ok").count(),"skipped":plan["skipped"],"reused":hits},"startup_seconds":startup,"output":lines}),
     )
 }
 fn execute(
@@ -678,6 +761,9 @@ fn execute(
         args["dir"] = json!(dir);
         args["run_start"] = a["run_start"].clone();
         args["environment"] = a["environment"].clone();
+        if session.lock().unwrap().is_some() {
+            args["trace_root"] = json!(receipts::root(repo)?);
+        }
         let out = check(repo, &args)?;
         if lookup["eligible"] == true {
             session
@@ -716,5 +802,25 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "tooling_check" => check(repo, &r["kwargs"]),
         "tooling_run" => run(repo, &r["kwargs"], host),
         op => Err(Error::new(format!("unknown tooling operation {op}"))),
+    }
+}
+
+#[cfg(test)]
+mod trial_tests {
+    use super::*;
+
+    /// Through the real settings: a wrong policy name once failed every check-tooling run.
+    #[test]
+    fn a_planned_check_gets_a_trial_and_only_the_listed_one_does() {
+        let t = tempfile::tempdir().unwrap();
+        let repo = t.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        let args = json!({"argv":["true"],"cwd":repo});
+        let a = json!({"environment":{"HOME":"/h","CLAUDE_CODE_MESSAGING_TOKEN":"x"}});
+        let (_t, argv, env) = start_trial(t.path(), &repo, "pyright:tools/rustconv/rustconv", &a, &args).unwrap();
+        assert!(argv.iter().any(|x| x == "read-trace") && env.keys().eq(["HOME"]) && env["HOME"].len() == 8, "{argv:?}");
+        let roots = policy()["_PYRIGHT_ROOTS"].clone();
+        let traced = |r: &&Value| crate::tooling_trace::traced(&format!("pyright:{}", r.as_str().unwrap()));
+        assert_eq!(roots.as_array().unwrap().iter().filter(traced).count(), 1);
     }
 }

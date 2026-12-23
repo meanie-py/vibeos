@@ -281,7 +281,7 @@ pub unsafe extern "C" fn FlipRotator_Create(fliprotator: *mut *mut IWICBitmapFli
     {
         InitializeCriticalSection(&raw mut (*This).lock);
     }
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     {
         InitializeCriticalSectionEx(&raw mut (*This).lock, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
     }

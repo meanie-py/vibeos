@@ -11,6 +11,8 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -18,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from tests.qemu.cli import rustlints
+from tools.source_walk import source_files
 
 REPO = Path(__file__).resolve().parents[1]
 CRATES = ("vibeos-build", "vibeos-bench", "vibeos-codegen", "vibeos-lint", "vibeos-test")
@@ -41,7 +44,7 @@ def set_answer(repo: Path, answer: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    for name in ("VIBEOS_LINT_BIN_STORE", "VIBEOS_TEST_BIN_STORE"):
+    for name in ("VIBEOS_LINT_BIN_STORE", "VIBEOS_TEST_BIN_STORE", "VIBEOS_CODEGEN_BIN_STORE"):
         monkeypatch.setenv(name, str(tmp_path / "store" / name))
     monkeypatch.delenv("CARGO_TARGET_DIR", raising=False)
     root = tmp_path / "repo"
@@ -168,6 +171,112 @@ def test_the_linter_is_rebuilt_and_a_store_entry_from_other_sources_is_refused(
     with pytest.raises(RuntimeError, match="was not built from these sources"):
         rustlints.ensure(repo)
     assert not linter.exists()
+
+
+def no_cargo(tmp_path: Path) -> dict[str, str]:
+    """An environment in which building anything fails."""
+    stub = tmp_path / "no-cargo/cargo"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\necho 'cargo ran' >&2\nexit 1\n")
+    stub.chmod(0o755)
+    return dict(os.environ, PATH=f"{stub.parent}:{os.environ['PATH']}")
+
+
+def test_a_worktree_takes_the_generator_another_built(repo: Path, tmp_path: Path) -> None:
+    assert answer(repo / "tools/codegen") == "old"
+    other = tmp_path / "other"
+    shutil.copytree(repo, other, ignore=shutil.ignore_patterns(".cache"))
+    cp = subprocess.run(
+        [other / "tools/codegen"], env=no_cargo(tmp_path), capture_output=True, text=True
+    )
+    assert (cp.returncode, cp.stdout.strip()) == (0, "old"), cp.stderr
+
+
+def test_the_generator_is_not_rebuilt_for_newer_dates_alone(repo: Path, tmp_path: Path) -> None:
+    """Switching a branch away and back dates its files now; the sources are the same."""
+    tool = repo / "tools/codegen"
+    assert answer(tool) == "old"
+    for path in source_files(repo / "tools"):
+        os.utime(path)
+    env = no_cargo(tmp_path) | {"VIBEOS_CODEGEN_BIN_STORE": "0"}
+    cp = subprocess.run([tool], env=env, capture_output=True, text=True)
+    assert (cp.returncode, cp.stdout.strip()) == (0, "old"), cp.stderr
+
+
+def test_a_generator_store_entry_that_is_wrong_is_refused(repo: Path) -> None:
+    tool, store = repo / "tools/codegen", Path(os.environ["VIBEOS_CODEGEN_BIN_STORE"])
+    answer(tool)
+    (old_key,) = (p.name for p in store.iterdir())
+    set_answer(repo, "new")
+    answer(tool)
+    (new_key,) = (p.name for p in store.iterdir() if p.name != old_key)
+    for name in ("vibeos-codegen", "vibeos-codegen.sha256"):
+        (store / new_key / name).write_bytes((store / old_key / name).read_bytes())
+    for path in (repo / ".cache/vibeos-codegen/bin").iterdir():
+        path.unlink()
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode == 2 and "was not built from the sources it is filed under" in cp.stderr
+    (store / new_key / "vibeos-codegen").write_bytes(b"cut short")
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode == 2 and "does not match its digest" in cp.stderr
+
+
+def test_a_generator_store_entry_pruned_while_it_is_copied_is_built_instead(
+    repo: Path, tmp_path: Path
+) -> None:
+    tool, store = repo / "tools/codegen", Path(os.environ["VIBEOS_CODEGEN_BIN_STORE"])
+    answer(tool)
+    (key,) = (p.name for p in store.iterdir())
+    (copy,) = (repo / ".cache/vibeos-codegen/bin").iterdir()
+    copy.unlink()
+    # Another worktree's pruning, between the launcher's look at the entry and its copy.
+    stub, ran = tmp_path / "pruned/cp", tmp_path / "pruned/ran"
+    stub.parent.mkdir()
+    stub.write_text(
+        f"#!/bin/sh\nif [ ! -e '{ran}' ]; then touch '{ran}'; rm -r '{store / key}'; fi\n"
+        f'exec {shutil.which("cp")} "$@"\n'
+    )
+    stub.chmod(0o755)
+    env = dict(os.environ, PATH=f"{stub.parent}:{os.environ['PATH']}")
+    cp = subprocess.run([tool], env=env, capture_output=True, text=True)
+    assert (cp.returncode, cp.stdout.strip()) == (0, "old"), cp.stderr
+    assert ran.exists() and (store / key / "vibeos-codegen").is_file(), "published again"
+
+
+def test_a_generator_source_missing_from_the_key_is_an_error(repo: Path) -> None:
+    tool = repo / "tools/codegen"
+    answer(tool)
+    (repo / "tools/vibeos-build/Cargo.lock").unlink()
+    cp = subprocess.run([tool], capture_output=True, text=True)
+    assert cp.returncode != 0 and "vibeos-build/Cargo.lock" in cp.stderr
+
+
+def test_the_real_generator_serves_the_checkout_that_calls_it(tmp_path: Path) -> None:
+    """A stored copy was compiled in some other worktree, whose path is baked into it. Every
+    command must read the caller's files, `winetest-pair` too, which ignored `--root`."""
+    subprocess.run([REPO / "tools/codegen", "--help"], check=True, capture_output=True, timeout=900)
+    (binary,) = (REPO / ".cache/vibeos-codegen/bin").glob("vibeos-codegen-*")
+    pairs = tmp_path / "tools/payloads/winetest-pairs.toml"
+    pairs.parent.mkdir(parents=True)
+    pairs.write_text("this is not toml: it is the caller's own file")
+    env = dict(os.environ, VIBEOS_CODEGEN_CHECKOUT=str(tmp_path))
+    cp = subprocess.run(
+        [binary, "winetest-pair", "--all", "--check"], env=env, capture_output=True, text=True
+    )
+    assert cp.returncode != 0 and "winetest-pairs.toml" in cp.stderr, cp.stdout + cp.stderr
+
+
+def test_no_generator_command_falls_back_to_the_worktree_that_compiled_it() -> None:
+    """Outside tests, only `checkout` may name the compile-time path."""
+    found = []
+    for path in sorted(source_files(REPO / "tools/vibeos-codegen/src")):
+        if path.name == "tests.rs":
+            continue
+        text = re.split(
+            r"#\[cfg\(test\)\]\n(?:#\[.*\]\n)*(?:mod|(?:pub(?:\(crate\))? )?fn) ", path.read_text()
+        )[0]
+        found += [path.name] * text.count('env!("CARGO_MANIFEST_DIR")')
+    assert found == ["lib.rs"]
 
 
 def test_a_harness_store_entry_from_other_sources_is_refused(repo: Path) -> None:

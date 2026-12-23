@@ -165,42 +165,42 @@ pub unsafe extern "C" fn IrotRegister(
         (*data).ulCntData as size_t,
     );
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
-    hr = S_OK;
+        hr = S_OK;
 
-    // LIST_FOR_EACH_ENTRY(existing_rot_entry, &RunningObjectTable, struct rot_entry, entry)
-    existing_rot_entry = (RunningObjectTable.next as *mut u8)
-        .sub(core::mem::offset_of!(rot_entry, entry)) as *mut rot_entry;
-    while core::ptr::addr_of_mut!((*existing_rot_entry).entry)
-        != core::ptr::addr_of_mut!(RunningObjectTable)
-    {
-        if (*(*existing_rot_entry).moniker_data).ulCntData == (*data).ulCntData
-            && memcmp(
-                core::ptr::addr_of!((*data).abData) as *const core::ffi::c_void,
-                core::ptr::addr_of_mut!((*(*existing_rot_entry).moniker_data).abData)
-                    as *const core::ffi::c_void,
-                (*data).ulCntData as size_t,
-            ) == 0
+        // LIST_FOR_EACH_ENTRY(existing_rot_entry, &RunningObjectTable, struct rot_entry, entry)
+        existing_rot_entry = (RunningObjectTable.next as *mut u8)
+            .sub(core::mem::offset_of!(rot_entry, entry)) as *mut rot_entry;
+        while core::ptr::addr_of_mut!((*existing_rot_entry).entry)
+            != core::ptr::addr_of_mut!(RunningObjectTable)
         {
-            hr = MK_S_MONIKERALREADYREGISTERED;
-            WINE_TRACE!(
-                "moniker already registered with cookie %ld\n",
-                (*existing_rot_entry).cookie,
-            );
-            break;
-        } else {
-            existing_rot_entry = ((*existing_rot_entry).entry.next as *mut u8)
-                .sub(core::mem::offset_of!(rot_entry, entry)) as *mut rot_entry;
+            if (*(*existing_rot_entry).moniker_data).ulCntData == (*data).ulCntData
+                && memcmp(
+                    core::ptr::addr_of!((*data).abData) as *const core::ffi::c_void,
+                    core::ptr::addr_of_mut!((*(*existing_rot_entry).moniker_data).abData)
+                        as *const core::ffi::c_void,
+                    (*data).ulCntData as size_t,
+                ) == 0
+            {
+                hr = MK_S_MONIKERALREADYREGISTERED;
+                WINE_TRACE!(
+                    "moniker already registered with cookie %ld\n",
+                    (*existing_rot_entry).cookie,
+                );
+                break;
+            } else {
+                existing_rot_entry = ((*existing_rot_entry).entry.next as *mut u8)
+                    .sub(core::mem::offset_of!(rot_entry, entry)) as *mut rot_entry;
+            }
         }
-    }
 
-    list_add_tail(
-        core::ptr::addr_of_mut!(RunningObjectTable),
-        (core::ptr::addr_of_mut!((*rot_entry).entry)).cast(),
-    );
+        list_add_tail(
+            core::ptr::addr_of_mut!(RunningObjectTable),
+            (core::ptr::addr_of_mut!((*rot_entry).entry)).cast(),
+        );
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    });
 
     /* gives a registration identifier to the registered object */
     (*rot_entry).cookie = InterlockedIncrement(core::ptr::addr_of_mut!(last_cookie)) as DWORD;
@@ -222,59 +222,61 @@ pub unsafe extern "C" fn IrotRevoke(
 
     WINE_TRACE!(b"%ld\n\0".as_ptr() as *const i8, cookie);
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-    rot_entry = ((RunningObjectTable.next as *mut u8)
-        .offset(-(core::mem::offset_of!(rot_entry, entry) as isize)))
-        as *mut rot_entry;
-    while core::ptr::addr_of_mut!((*rot_entry).entry)
-        != core::ptr::addr_of_mut!(RunningObjectTable)
-    {
-        if (*rot_entry).cookie == cookie {
-            let mut hr: HRESULT = S_OK;
-
-            list_remove((core::ptr::addr_of_mut!((*rot_entry).entry)).cast());
-            LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-
-            *obj = MIDL_user_allocate(
-                (core::mem::offset_of!(InterfaceData, abData)
-                    + (*(*rot_entry).object).ulCntData as usize
-                        * core::mem::size_of::<BYTE>()) as SIZE_T,
-            ) as PInterfaceData;
-            *mk = MIDL_user_allocate(
-                (core::mem::offset_of!(InterfaceData, abData)
-                    + (*(*rot_entry).moniker).ulCntData as usize
-                        * core::mem::size_of::<BYTE>()) as SIZE_T,
-            ) as PInterfaceData;
-            if !(*obj).is_null() && !(*mk).is_null() {
-                (**obj).ulCntData = (*(*rot_entry).object).ulCntData;
-                memcpy(
-                    core::ptr::addr_of_mut!((**obj).abData) as *mut core::ffi::c_void,
-                    core::ptr::addr_of!((*(*rot_entry).object).abData) as *const core::ffi::c_void,
-                    (**obj).ulCntData as usize,
-                );
-                (**mk).ulCntData = (*(*rot_entry).moniker).ulCntData;
-                memcpy(
-                    core::ptr::addr_of_mut!((**mk).abData) as *mut core::ffi::c_void,
-                    core::ptr::addr_of!((*(*rot_entry).moniker).abData) as *const core::ffi::c_void,
-                    (**mk).ulCntData as usize,
-                );
-            } else {
-                MIDL_user_free(*obj as *mut core::ffi::c_void);
-                MIDL_user_free(*mk as *mut core::ffi::c_void);
-                hr = E_OUTOFMEMORY;
-            }
-
-            rot_entry_release(rot_entry);
-            *ctxt_handle = core::ptr::null_mut();
-            return hr;
-        }
-        rot_entry = (((*rot_entry).entry.next as *mut u8)
+    let found = seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+        rot_entry = ((RunningObjectTable.next as *mut u8)
             .offset(-(core::mem::offset_of!(rot_entry, entry) as isize)))
             as *mut rot_entry;
+        while core::ptr::addr_of_mut!((*rot_entry).entry)
+            != core::ptr::addr_of_mut!(RunningObjectTable)
+        {
+            if (*rot_entry).cookie == cookie {
+                list_remove((core::ptr::addr_of_mut!((*rot_entry).entry)).cast());
+                return true;
+            }
+            rot_entry = (((*rot_entry).entry.next as *mut u8)
+                .offset(-(core::mem::offset_of!(rot_entry, entry) as isize)))
+                as *mut rot_entry;
+        }
+        false
+    });
+    if !found {
+        return E_INVALIDARG;
     }
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
 
-    return E_INVALIDARG;
+    let mut hr: HRESULT = S_OK;
+
+    *obj = MIDL_user_allocate(
+        (core::mem::offset_of!(InterfaceData, abData)
+            + (*(*rot_entry).object).ulCntData as usize
+                * core::mem::size_of::<BYTE>()) as SIZE_T,
+    ) as PInterfaceData;
+    *mk = MIDL_user_allocate(
+        (core::mem::offset_of!(InterfaceData, abData)
+            + (*(*rot_entry).moniker).ulCntData as usize
+                * core::mem::size_of::<BYTE>()) as SIZE_T,
+    ) as PInterfaceData;
+    if !(*obj).is_null() && !(*mk).is_null() {
+        (**obj).ulCntData = (*(*rot_entry).object).ulCntData;
+        memcpy(
+            core::ptr::addr_of_mut!((**obj).abData) as *mut core::ffi::c_void,
+            core::ptr::addr_of!((*(*rot_entry).object).abData) as *const core::ffi::c_void,
+            (**obj).ulCntData as usize,
+        );
+        (**mk).ulCntData = (*(*rot_entry).moniker).ulCntData;
+        memcpy(
+            core::ptr::addr_of_mut!((**mk).abData) as *mut core::ffi::c_void,
+            core::ptr::addr_of!((*(*rot_entry).moniker).abData) as *const core::ffi::c_void,
+            (**mk).ulCntData as usize,
+        );
+    } else {
+        MIDL_user_free(*obj as *mut core::ffi::c_void);
+        MIDL_user_free(*mk as *mut core::ffi::c_void);
+        hr = E_OUTOFMEMORY;
+    }
+
+    rot_entry_release(rot_entry);
+    *ctxt_handle = core::ptr::null_mut();
+    return hr;
 }
 #[no_mangle]
 pub unsafe extern "C" fn IrotIsRunning(
@@ -286,31 +288,31 @@ pub unsafe extern "C" fn IrotIsRunning(
 
     WINE_TRACE!(b"\n\0".as_ptr() as *const ::core::ffi::c_char);
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
-    // LIST_FOR_EACH_ENTRY starts at head->next; the translation started at the head itself,
-    // so the loop never ran and no moniker was ever found.
-    rot_entry = (RunningObjectTable.next as *mut u8)
-        .sub(core::mem::offset_of!(rot_entry, entry)) as *const rot_entry;
-    while core::ptr::addr_of!((*rot_entry).entry)
-        != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
-    {
-        if (*(*rot_entry).moniker_data).ulCntData == (*data).ulCntData
-            && memcmp(
-                core::ptr::addr_of!((*data).abData) as *const ::core::ffi::c_void,
-                core::ptr::addr_of!((*(*rot_entry).moniker_data).abData) as *const ::core::ffi::c_void,
-                (*data).ulCntData as usize,
-            ) == 0
+        // LIST_FOR_EACH_ENTRY starts at head->next; the translation started at the head itself,
+        // so the loop never ran and no moniker was ever found.
+        rot_entry = (RunningObjectTable.next as *mut u8)
+            .sub(core::mem::offset_of!(rot_entry, entry)) as *const rot_entry;
+        while core::ptr::addr_of!((*rot_entry).entry)
+            != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
         {
-            hr = S_OK;
-            break;
-        } else {
-            rot_entry = ((*rot_entry).entry.next as *mut u8)
-                .sub(core::mem::offset_of!(rot_entry, entry)) as *const rot_entry;
+            if (*(*rot_entry).moniker_data).ulCntData == (*data).ulCntData
+                && memcmp(
+                    core::ptr::addr_of!((*data).abData) as *const ::core::ffi::c_void,
+                    core::ptr::addr_of!((*(*rot_entry).moniker_data).abData) as *const ::core::ffi::c_void,
+                    (*data).ulCntData as usize,
+                ) == 0
+            {
+                hr = S_OK;
+                break;
+            } else {
+                rot_entry = ((*rot_entry).entry.next as *mut u8)
+                    .sub(core::mem::offset_of!(rot_entry, entry)) as *const rot_entry;
+            }
         }
-    }
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    });
 
     return hr;
 }
@@ -327,55 +329,53 @@ pub unsafe extern "C" fn IrotGetObject(
 
     *cookie = 0;
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    // A `return` in here leaves only the closure, so the lock is always released.
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
-    // LIST_FOR_EACH_ENTRY starts at head->next; the translation started at the head itself,
-    // so the loop never ran and no moniker was ever found.
-    rot_entry = (RunningObjectTable.next as *mut u8)
-        .offset(-(core::mem::offset_of!(rot_entry, entry) as isize))
-        as *const rot_entry;
-    while core::ptr::addr_of!((*rot_entry).entry)
-        != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
-    {
-        let mut hr: HRESULT = S_OK;
-        if (*(*rot_entry).moniker_data).ulCntData == (*moniker_data).ulCntData
-            && memcmp(
-                core::ptr::addr_of!((*moniker_data).abData) as *const core::ffi::c_void,
-                core::ptr::addr_of_mut!((*(*rot_entry).moniker_data).abData)
-                    as *const core::ffi::c_void,
-                (*moniker_data).ulCntData as usize,
-            ) == 0
-        {
-            *obj = MIDL_user_allocate(FIELD_OFFSET!(
-                InterfaceData,
-                abData[(*(*rot_entry).object).ulCntData as usize]
-            ) as SIZE_T) as PInterfaceData;
-            if !(*obj).is_null() {
-                (**obj).ulCntData = (*(*rot_entry).object).ulCntData;
-                memcpy(
-                    core::ptr::addr_of_mut!((**obj).abData) as *mut core::ffi::c_void,
-                    core::ptr::addr_of_mut!((*(*rot_entry).object).abData)
-                        as *const core::ffi::c_void,
-                    (**obj).ulCntData as usize,
-                );
-
-                *cookie = (*rot_entry).cookie;
-            } else {
-                hr = E_OUTOFMEMORY;
-            }
-
-            LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-
-            return hr;
-        }
-        rot_entry = ((*rot_entry).entry.next as *mut u8)
+        // LIST_FOR_EACH_ENTRY starts at head->next; the translation started at the head itself,
+        // so the loop never ran and no moniker was ever found.
+        rot_entry = (RunningObjectTable.next as *mut u8)
             .offset(-(core::mem::offset_of!(rot_entry, entry) as isize))
             as *const rot_entry;
-    }
+        while core::ptr::addr_of!((*rot_entry).entry)
+            != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
+        {
+            let mut hr: HRESULT = S_OK;
+            if (*(*rot_entry).moniker_data).ulCntData == (*moniker_data).ulCntData
+                && memcmp(
+                    core::ptr::addr_of!((*moniker_data).abData) as *const core::ffi::c_void,
+                    core::ptr::addr_of_mut!((*(*rot_entry).moniker_data).abData)
+                        as *const core::ffi::c_void,
+                    (*moniker_data).ulCntData as usize,
+                ) == 0
+            {
+                *obj = MIDL_user_allocate(FIELD_OFFSET!(
+                    InterfaceData,
+                    abData[(*(*rot_entry).object).ulCntData as usize]
+                ) as SIZE_T) as PInterfaceData;
+                if !(*obj).is_null() {
+                    (**obj).ulCntData = (*(*rot_entry).object).ulCntData;
+                    memcpy(
+                        core::ptr::addr_of_mut!((**obj).abData) as *mut core::ffi::c_void,
+                        core::ptr::addr_of_mut!((*(*rot_entry).object).abData)
+                            as *const core::ffi::c_void,
+                        (**obj).ulCntData as usize,
+                    );
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+                    *cookie = (*rot_entry).cookie;
+                } else {
+                    hr = E_OUTOFMEMORY;
+                }
 
-    return MK_E_UNAVAILABLE;
+                return hr;
+            }
+            rot_entry = ((*rot_entry).entry.next as *mut u8)
+                .offset(-(core::mem::offset_of!(rot_entry, entry) as isize))
+                as *const rot_entry;
+        }
+
+        MK_E_UNAVAILABLE
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn IrotNoteChangeTime(
@@ -387,23 +387,22 @@ pub unsafe extern "C" fn IrotNoteChangeTime(
 
     WINE_TRACE!("%ld %p\n", cookie, last_modified_time);
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-    rot_entry = ((*core::ptr::addr_of_mut!(RunningObjectTable)).next as *mut u8)
-        .sub(core::mem::offset_of!(rot_entry, entry)) as *mut rot_entry;
-    while core::ptr::addr_of_mut!((*rot_entry).entry)
-        != core::ptr::addr_of_mut!(RunningObjectTable)
-    {
-        if (*rot_entry).cookie == cookie {
-            (*rot_entry).last_modified = *last_modified_time;
-            LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-            return S_OK;
+    // A `return` in here leaves only the closure, so the lock is always released.
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+        rot_entry = ((*core::ptr::addr_of_mut!(RunningObjectTable)).next as *mut u8)
+            .sub(core::mem::offset_of!(rot_entry, entry)) as *mut rot_entry;
+        while core::ptr::addr_of_mut!((*rot_entry).entry)
+            != core::ptr::addr_of_mut!(RunningObjectTable)
+        {
+            if (*rot_entry).cookie == cookie {
+                (*rot_entry).last_modified = *last_modified_time;
+                return S_OK;
+            }
+            rot_entry = (((*rot_entry).entry.next as *mut u8)
+                .sub(core::mem::offset_of!(rot_entry, entry))) as *mut rot_entry;
         }
-        rot_entry = (((*rot_entry).entry.next as *mut u8)
-            .sub(core::mem::offset_of!(rot_entry, entry))) as *mut rot_entry;
-    }
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-
-    return E_INVALIDARG;
+        E_INVALIDARG
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn IrotGetTimeOfLastChange(
@@ -422,32 +421,32 @@ pub unsafe extern "C" fn IrotGetTimeOfLastChange(
         core::mem::size_of::<FILETIME>(),
     );
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-    // LIST_FOR_EACH_ENTRY(rot_entry, &RunningObjectTable, const struct rot_entry, entry)
-    rot_entry = ((RunningObjectTable.next as *mut u8)
-        .sub(core::mem::offset_of!(rot_entry, entry))) as *const rot_entry;
-    while core::ptr::addr_of!((*rot_entry).entry)
-        != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
-    {
-        if (*(*rot_entry).moniker_data).ulCntData == (*moniker_data).ulCntData
-            && memcmp(
-                core::ptr::addr_of!((*moniker_data).abData) as *const core::ffi::c_void,
-                core::ptr::addr_of!((*(*rot_entry).moniker_data).abData)
-                    as *const core::ffi::c_void,
-                (*moniker_data).ulCntData as usize,
-            ) == 0
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+        // LIST_FOR_EACH_ENTRY(rot_entry, &RunningObjectTable, const struct rot_entry, entry)
+        rot_entry = ((RunningObjectTable.next as *mut u8)
+            .sub(core::mem::offset_of!(rot_entry, entry))) as *const rot_entry;
+        while core::ptr::addr_of!((*rot_entry).entry)
+            != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
         {
-            *time = (*rot_entry).last_modified;
-            hr = S_OK;
-            break;
-        } else {
-            rot_entry = (((*rot_entry).entry.next as *mut u8)
-                .sub(core::mem::offset_of!(rot_entry, entry)))
-                as *const rot_entry;
+            if (*(*rot_entry).moniker_data).ulCntData == (*moniker_data).ulCntData
+                && memcmp(
+                    core::ptr::addr_of!((*moniker_data).abData) as *const core::ffi::c_void,
+                    core::ptr::addr_of!((*(*rot_entry).moniker_data).abData)
+                        as *const core::ffi::c_void,
+                    (*moniker_data).ulCntData as usize,
+                ) == 0
+            {
+                *time = (*rot_entry).last_modified;
+                hr = S_OK;
+                break;
+            } else {
+                rot_entry = (((*rot_entry).entry.next as *mut u8)
+                    .sub(core::mem::offset_of!(rot_entry, entry)))
+                    as *const rot_entry;
+            }
         }
-    }
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    });
 
     return hr;
 }
@@ -463,85 +462,85 @@ pub unsafe extern "C" fn IrotEnumRunning(
 
     WINE_TRACE!(b"\n\0".as_ptr() as *const i8);
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
 
-    rot_entry = ((*core::ptr::addr_of_mut!(RunningObjectTable)).next as *mut u8).offset(
-        -(core::mem::offset_of!(rot_entry, entry) as isize),
-    ) as *const rot_entry;
-    while core::ptr::addr_of!((*rot_entry).entry)
-        != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
-    {
-        moniker_count += 1;
-        rot_entry = (((*rot_entry).entry.next) as *mut u8).offset(
-            -(core::mem::offset_of!(rot_entry, entry) as isize),
-        ) as *const rot_entry;
-    }
-
-    *list = MIDL_user_allocate(
-        (core::mem::offset_of!(InterfaceList, interfaces)
-            + (moniker_count as usize) * core::mem::size_of::<InterfaceData>())
-            as SIZE_T,
-    ) as PInterfaceList;
-    if !(*list).is_null() {
-        (**list).size = moniker_count;
         rot_entry = ((*core::ptr::addr_of_mut!(RunningObjectTable)).next as *mut u8).offset(
             -(core::mem::offset_of!(rot_entry, entry) as isize),
         ) as *const rot_entry;
         while core::ptr::addr_of!((*rot_entry).entry)
             != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
         {
-            *(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
-                .offset(i as isize) = MIDL_user_allocate(
-                (core::mem::offset_of!(InterfaceData, abData)
-                    + (*(*rot_entry).moniker).ulCntData as usize) as SIZE_T,
-            ) as PInterfaceData;
-            if (*(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
-                .offset(i as isize))
-            .is_null()
-            {
-                let end: ULONG = i.wrapping_sub(1);
-                i = 0;
-                while i < end {
-                    MIDL_user_free(
-                        *(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
-                            .offset(i as isize) as *mut core::ffi::c_void,
-                    );
-                    i = i.wrapping_add(1);
-                }
-                MIDL_user_free(*list as *mut core::ffi::c_void);
-                hr = E_OUTOFMEMORY;
-                break;
-            }
-            (**(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
-                .offset(i as isize))
-            .ulCntData = (*(*rot_entry).moniker).ulCntData;
-            memcpy(
-                core::ptr::addr_of_mut!(
-                    (**(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
-                        .offset(i as isize))
-                    .abData
-                ) as *mut u8 as *mut core::ffi::c_void,
-                core::ptr::addr_of_mut!((*(*rot_entry).moniker).abData) as *mut u8
-                    as *const core::ffi::c_void,
-                (*(*rot_entry).moniker).ulCntData as usize,
-            );
-            i = i.wrapping_add(1);
+            moniker_count += 1;
             rot_entry = (((*rot_entry).entry.next) as *mut u8).offset(
                 -(core::mem::offset_of!(rot_entry, entry) as isize),
             ) as *const rot_entry;
         }
-    } else {
-        hr = E_OUTOFMEMORY;
-    }
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+
+        *list = MIDL_user_allocate(
+            (core::mem::offset_of!(InterfaceList, interfaces)
+                + (moniker_count as usize) * core::mem::size_of::<InterfaceData>())
+                as SIZE_T,
+        ) as PInterfaceList;
+        if !(*list).is_null() {
+            (**list).size = moniker_count;
+            rot_entry = ((*core::ptr::addr_of_mut!(RunningObjectTable)).next as *mut u8).offset(
+                -(core::mem::offset_of!(rot_entry, entry) as isize),
+            ) as *const rot_entry;
+            while core::ptr::addr_of!((*rot_entry).entry)
+                != (core::ptr::addr_of_mut!(RunningObjectTable) as *const list).cast()
+            {
+                *(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
+                    .offset(i as isize) = MIDL_user_allocate(
+                    (core::mem::offset_of!(InterfaceData, abData)
+                        + (*(*rot_entry).moniker).ulCntData as usize) as SIZE_T,
+                ) as PInterfaceData;
+                if (*(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
+                    .offset(i as isize))
+                .is_null()
+                {
+                    let end: ULONG = i.wrapping_sub(1);
+                    i = 0;
+                    while i < end {
+                        MIDL_user_free(
+                            *(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
+                                .offset(i as isize) as *mut core::ffi::c_void,
+                        );
+                        i = i.wrapping_add(1);
+                    }
+                    MIDL_user_free(*list as *mut core::ffi::c_void);
+                    hr = E_OUTOFMEMORY;
+                    break;
+                }
+                (**(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
+                    .offset(i as isize))
+                .ulCntData = (*(*rot_entry).moniker).ulCntData;
+                memcpy(
+                    core::ptr::addr_of_mut!(
+                        (**(core::ptr::addr_of_mut!((**list).interfaces) as *mut PInterfaceData)
+                            .offset(i as isize))
+                        .abData
+                    ) as *mut u8 as *mut core::ffi::c_void,
+                    core::ptr::addr_of_mut!((*(*rot_entry).moniker).abData) as *mut u8
+                        as *const core::ffi::c_void,
+                    (*(*rot_entry).moniker).ulCntData as usize,
+                );
+                i = i.wrapping_add(1);
+                rot_entry = (((*rot_entry).entry.next) as *mut u8).offset(
+                    -(core::mem::offset_of!(rot_entry, entry) as isize),
+                ) as *const rot_entry;
+            }
+        } else {
+            hr = E_OUTOFMEMORY;
+        }
+    });
     return hr;
 }
 #[no_mangle]
 pub unsafe extern "system" fn IrotContextHandle_rundown(ctxt_handle: IrotContextHandle) {
     let rot_entry: *mut rot_entry = ctxt_handle as *mut rot_entry;
-    EnterCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
-    list_remove((core::ptr::addr_of_mut!((*rot_entry).entry)).cast());
-    LeaveCriticalSection(core::ptr::addr_of_mut!(csRunningObjectTable));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(csRunningObjectTable), || {
+        list_remove((core::ptr::addr_of_mut!((*rot_entry).entry)).cast());
+    });
     rot_entry_release(rot_entry);
 }
 #[no_mangle]

@@ -247,6 +247,7 @@ unsafe fn LsapHandlePortConnection(RequestMsg: *mut _LSA_API_MSG) -> NTSTATUS {
         &raw mut RemotePortView,
     );
     if !(Status >= 0) {
+        ERR!("NtAcceptConnectPort failed (Status 0x%lx)\n", Status);
         return Status;
     }
 
@@ -260,6 +261,7 @@ unsafe fn LsapHandlePortConnection(RequestMsg: *mut _LSA_API_MSG) -> NTSTATUS {
         }
         Status = NtCompleteConnectPort(ConnectionHandle);
         if !(Status >= 0) {
+            ERR!("NtCompleteConnectPort failed (Status 0x%lx)\n", Status);
             return Status;
         }
     }

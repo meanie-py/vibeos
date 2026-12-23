@@ -28,27 +28,27 @@ pub unsafe extern "C" fn LogfListInitialize() {
 }
 #[no_mangle]
 pub unsafe extern "C" fn LogfListItemByName(Name: LPCWSTR) -> PLOGFILE {
-    let mut CurrentEntry: PLIST_ENTRY;
-    let mut Item: PLOGFILE;
+    let mut CurrentEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut Item: PLOGFILE = core::ptr::null_mut();
     let mut Result: PLOGFILE = core::ptr::null_mut();
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
 
-    CurrentEntry = LogFileListHead.Flink;
-    while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) {
-        Item = ((CurrentEntry as ULONG_PTR)
-            .wrapping_sub(core::mem::offset_of!(LOGFILE, ListEntry) as ULONG_PTR))
-            as PLOGFILE;
+        CurrentEntry = LogFileListHead.Flink;
+        while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) {
+            Item = ((CurrentEntry as ULONG_PTR)
+                .wrapping_sub(core::mem::offset_of!(LOGFILE, ListEntry) as ULONG_PTR))
+                as PLOGFILE;
 
-        if !(*Item).LogName.is_null() && _wcsicmp((*Item).LogName, Name) == 0 {
-            Result = Item;
-            break;
+            if !(*Item).LogName.is_null() && _wcsicmp((*Item).LogName, Name) == 0 {
+                Result = Item;
+                break;
+            }
+
+            CurrentEntry = (*CurrentEntry).Flink;
         }
 
-        CurrentEntry = (*CurrentEntry).Flink;
-    }
-
-    LeaveCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    });
     return Result;
 }
 #[no_mangle]
@@ -57,22 +57,22 @@ pub unsafe extern "C" fn LogfListItemByIndex(Index: DWORD) -> PLOGFILE {
     let mut Result: PLOGFILE = core::ptr::null_mut();
     let mut i: DWORD = 1 as DWORD;
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
 
-    CurrentEntry = (*core::ptr::addr_of_mut!(LogFileListHead)).Flink as PLIST_ENTRY;
-    while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) as PLIST_ENTRY {
-        if i == Index {
-            Result = (CurrentEntry as *mut u8)
-                .wrapping_sub(core::mem::offset_of!(LOGFILE, ListEntry))
-                as PLOGFILE;
-            break;
+        CurrentEntry = (*core::ptr::addr_of_mut!(LogFileListHead)).Flink as PLIST_ENTRY;
+        while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) as PLIST_ENTRY {
+            if i == Index {
+                Result = (CurrentEntry as *mut u8)
+                    .wrapping_sub(core::mem::offset_of!(LOGFILE, ListEntry))
+                    as PLOGFILE;
+                break;
+            }
+
+            CurrentEntry = (*CurrentEntry).Flink as PLIST_ENTRY;
+            i = i.wrapping_add(1);
         }
 
-        CurrentEntry = (*CurrentEntry).Flink as PLIST_ENTRY;
-        i = i.wrapping_add(1);
-    }
-
-    LeaveCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    });
     return Result;
 }
 #[no_mangle]
@@ -80,28 +80,28 @@ pub unsafe extern "C" fn LogfListItemCount() -> DWORD {
     let mut CurrentEntry: PLIST_ENTRY = core::ptr::null_mut();
     let mut i: DWORD = 0;
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
 
-    CurrentEntry = (*core::ptr::addr_of_mut!(LogFileListHead)).Flink;
-    while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) {
-        CurrentEntry = (*CurrentEntry).Flink;
-        i += 1;
-    }
+        CurrentEntry = (*core::ptr::addr_of_mut!(LogFileListHead)).Flink;
+        while CurrentEntry != core::ptr::addr_of_mut!(LogFileListHead) {
+            CurrentEntry = (*CurrentEntry).Flink;
+            i += 1;
+        }
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    });
     return i;
 }
 
 unsafe extern "C" fn LogfListAddItem(Item: PLOGFILE) {
-    EnterCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
-    InsertTailList(core::ptr::addr_of_mut!(LogFileListHead), core::ptr::addr_of_mut!((*Item).ListEntry));
-    LeaveCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
+        InsertTailList(core::ptr::addr_of_mut!(LogFileListHead), core::ptr::addr_of_mut!((*Item).ListEntry));
+    });
 }
 
 unsafe extern "C" fn LogfListRemoveItem(Item: PLOGFILE) {
-    EnterCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
-    RemoveEntryList(core::ptr::addr_of_mut!((*Item).ListEntry));
-    LeaveCriticalSection(core::ptr::addr_of_mut!(LogFileListCs));
+    seh_lock::with_critsec(core::ptr::addr_of_mut!(LogFileListCs), || {
+        RemoveEntryList(core::ptr::addr_of_mut!((*Item).ListEntry));
+    });
 }
 
 unsafe extern "system" fn LogfpAlloc(Size: SIZE_T, Flags: ULONG, Tag: ULONG) -> PVOID {
@@ -450,6 +450,8 @@ pub unsafe extern "C" fn LogfClose(LogFile: PLOGFILE, ForceClose: BOOLEAN) {
         return;
     }
 
+    // [unguarded-lock] never released: this waits for the last user, then deletes the resource
+    // and frees the log it belongs to.
     RtlAcquireResourceExclusive(&raw mut (*LogFile).Lock, TRUE as BOOLEAN);
 
     LogfListRemoveItem(LogFile);
@@ -466,16 +468,16 @@ pub unsafe extern "C" fn LogfClose(LogFile: PLOGFILE, ForceClose: BOOLEAN) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn LogfCloseAll() {
-    EnterCriticalSection(&raw mut LogFileListCs);
-    while IsListEmpty(&raw mut LogFileListHead) == false {
-        LogfClose(
-            ((LogFileListHead.Flink as ULONG_PTR)
-                .wrapping_sub(core::mem::offset_of!(LOGFILE, ListEntry) as ULONG_PTR))
-                as PLOGFILE,
-            TRUE as BOOLEAN,
-        );
-    }
-    LeaveCriticalSection(&raw mut LogFileListCs);
+    seh_lock::with_critsec(&raw mut LogFileListCs, || {
+        while IsListEmpty(&raw mut LogFileListHead) == false {
+            LogfClose(
+                ((LogFileListHead.Flink as ULONG_PTR)
+                    .wrapping_sub(core::mem::offset_of!(LOGFILE, ListEntry) as ULONG_PTR))
+                    as PLOGFILE,
+                TRUE as BOOLEAN,
+            );
+        }
+    });
     DeleteCriticalSection(&raw mut LogFileListCs);
 }
 #[no_mangle]
@@ -483,34 +485,34 @@ pub unsafe extern "C" fn LogfClearFile(
     LogFile: PLOGFILE,
     BackupFileName: PUNICODE_STRING,
 ) -> NTSTATUS {
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
 
     /* Lock the log file exclusive */
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!((*LogFile).Lock), TRUE as BOOLEAN);
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
-    'quit: {
-        if (*BackupFileName).Length > 0 {
-            /* Write a backup file */
-            Status = LogfBackupFile(LogFile, BackupFileName);
+        'quit: {
+            if (*BackupFileName).Length > 0 {
+                /* Write a backup file */
+                Status = LogfBackupFile(LogFile, BackupFileName);
+                if !NT_SUCCESS!(Status) {
+                    DPRINT1!("LogfBackupFile failed (Status 0x%08lx)\n", Status);
+                    break 'quit;
+                }
+            }
+
+            Status = ElfReCreateFile(core::ptr::addr_of_mut!((*LogFile).LogFile));
             if !NT_SUCCESS!(Status) {
-                DPRINT1!("LogfBackupFile failed (Status 0x%08lx)\n", Status);
-                break 'quit;
+                DPRINT1!("LogfInitializeNew failed (Status 0x%08lx)\n", Status);
             }
         }
 
-        Status = ElfReCreateFile(core::ptr::addr_of_mut!((*LogFile).LogFile));
-        if !NT_SUCCESS!(Status) {
-            DPRINT1!("LogfInitializeNew failed (Status 0x%08lx)\n", Status);
-        }
-    }
-
-    /* Unlock the log file */
-    RtlReleaseResource(core::ptr::addr_of_mut!((*LogFile).Lock));
+        /* Unlock the log file */
+    });
     return Status;
 }
 #[no_mangle]
 pub unsafe extern "C" fn LogfBackupFile(LogFile: PLOGFILE, BackupFileName: PUNICODE_STRING) -> NTSTATUS {
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
     let mut BackupLogFile: LOGFILE = core::mem::zeroed();
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
@@ -518,49 +520,49 @@ pub unsafe extern "C" fn LogfBackupFile(LogFile: PLOGFILE, BackupFileName: PUNIC
     // DPRINT is a no-op under NDEBUG; omitted.
 
     /* Lock the log file shared */
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!((*LogFile).Lock), TRUE as BOOLEAN);
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
-    // InitializeObjectAttributes(&ObjectAttributes, BackupFileName, OBJ_CASE_INSENSITIVE, NULL, NULL), expanded inline
-    ObjectAttributes.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as ULONG;
-    ObjectAttributes.RootDirectory = core::ptr::null_mut();
-    ObjectAttributes.ObjectName = BackupFileName;
-    ObjectAttributes.Attributes = OBJ_CASE_INSENSITIVE;
-    ObjectAttributes.SecurityDescriptor = core::ptr::null_mut();
-    ObjectAttributes.SecurityQualityOfService = core::ptr::null_mut();
+        // InitializeObjectAttributes(&ObjectAttributes, BackupFileName, OBJ_CASE_INSENSITIVE, NULL, NULL), expanded inline
+        ObjectAttributes.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as ULONG;
+        ObjectAttributes.RootDirectory = core::ptr::null_mut();
+        ObjectAttributes.ObjectName = BackupFileName;
+        ObjectAttributes.Attributes = OBJ_CASE_INSENSITIVE;
+        ObjectAttributes.SecurityDescriptor = core::ptr::null_mut();
+        ObjectAttributes.SecurityQualityOfService = core::ptr::null_mut();
 
-    Status = NtCreateFile(
-        core::ptr::addr_of_mut!(BackupLogFile.FileHandle),
-        GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE,
-        core::ptr::addr_of_mut!(ObjectAttributes),
-        core::ptr::addr_of_mut!(IoStatusBlock),
-        core::ptr::null_mut(),
-        FILE_ATTRIBUTE_NORMAL,
-        FILE_SHARE_READ,
-        FILE_CREATE,
-        FILE_WRITE_THROUGH | FILE_SYNCHRONOUS_IO_NONALERT,
-        core::ptr::null_mut(),
-        0,
-    );
+        Status = NtCreateFile(
+            core::ptr::addr_of_mut!(BackupLogFile.FileHandle),
+            GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE,
+            core::ptr::addr_of_mut!(ObjectAttributes),
+            core::ptr::addr_of_mut!(IoStatusBlock),
+            core::ptr::null_mut(),
+            FILE_ATTRIBUTE_NORMAL,
+            FILE_SHARE_READ,
+            FILE_CREATE,
+            FILE_WRITE_THROUGH | FILE_SYNCHRONOUS_IO_NONALERT,
+            core::ptr::null_mut(),
+            0,
+        );
 
-    'quit: {
-        if !NT_SUCCESS!(Status) {
-            // DPRINT("Cannot create backup file ...") omitted under NDEBUG
-            break 'quit;
+        'quit: {
+            if !NT_SUCCESS!(Status) {
+                // DPRINT("Cannot create backup file ...") omitted under NDEBUG
+                break 'quit;
+            }
+
+            Status = ElfBackupFile(
+                core::ptr::addr_of_mut!((*LogFile).LogFile),
+                core::ptr::addr_of_mut!(BackupLogFile.LogFile),
+            );
         }
 
-        Status = ElfBackupFile(
-            core::ptr::addr_of_mut!((*LogFile).LogFile),
-            core::ptr::addr_of_mut!(BackupLogFile.LogFile),
-        );
-    }
+        /* Close the backup file */
+        if !BackupLogFile.FileHandle.is_null() {
+            NtClose(BackupLogFile.FileHandle);
+        }
 
-    /* Close the backup file */
-    if !BackupLogFile.FileHandle.is_null() {
-        NtClose(BackupLogFile.FileHandle);
-    }
-
-    /* Unlock the log file */
-    RtlReleaseResource(core::ptr::addr_of_mut!((*LogFile).Lock));
+        /* Unlock the log file */
+    });
 
     return Status;
 }
@@ -816,11 +818,11 @@ unsafe extern "C" fn ReadRecord(
 }
 #[no_mangle]
 pub unsafe extern "C" fn LogfReadEvents(LogFile: PLOGFILE, Flags: ULONG, RecordNumber: PULONG, BufSize: ULONG, Buffer: PBYTE, BytesRead: PULONG, BytesNeeded: PULONG, Ansi: BOOLEAN) -> NTSTATUS {
-    let mut Status: NTSTATUS;
-    let mut RecNum: ULONG;
+    let mut Status: NTSTATUS = 0;
+    let mut RecNum: ULONG = 0;
     let mut ReadLength: SIZE_T = core::mem::zeroed();
     let mut NeededSize: SIZE_T = core::mem::zeroed();
-    let mut BufferUsage: ULONG;
+    let mut BufferUsage: ULONG = 0;
 
     /* EVENTLOG_SEQUENTIAL_READ and EVENTLOG_SEEK_READ are mutually exclusive */
     if (Flags & EVENTLOG_SEQUENTIAL_READ) != 0 && (Flags & EVENTLOG_SEEK_READ) != 0 {
@@ -850,93 +852,93 @@ pub unsafe extern "C" fn LogfReadEvents(LogFile: PLOGFILE, Flags: ULONG, RecordN
     }
 
     /* Lock the log file shared */
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!((*LogFile).Lock), (TRUE) as BOOLEAN);
+    seh_lock::with_resource_shared(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
-    /*
-     * In sequential read mode, a record number of 0 means we need
-     * to determine where to start the read operation. Otherwise
-     * we just use the provided record number.
-     */
-    if (Flags & EVENTLOG_SEQUENTIAL_READ) != 0 && *RecordNumber == 0 {
-        if (Flags & EVENTLOG_FORWARDS_READ) != 0 {
-            *RecordNumber = ElfGetOldestRecord(core::ptr::addr_of_mut!((*LogFile).LogFile));
-        } else {
-            *RecordNumber = ElfGetCurrentRecord(core::ptr::addr_of_mut!((*LogFile).LogFile))
-                .wrapping_sub(1);
-        }
-    }
-
-    RecNum = *RecordNumber;
-
-    *BytesRead = 0;
-    *BytesNeeded = 0;
-
-    BufferUsage = 0;
-
-    'quit: {
-        loop {
-            Status = ReadRecord(
-                core::ptr::addr_of_mut!((*LogFile).LogFile),
-                RecNum,
-                Buffer.add(BufferUsage as usize) as PEVENTLOGRECORD,
-                BufSize.wrapping_sub(BufferUsage) as SIZE_T,
-                core::ptr::addr_of_mut!(ReadLength),
-                core::ptr::addr_of_mut!(NeededSize),
-                Ansi,
-            );
-            if Status == STATUS_NOT_FOUND {
-                if BufferUsage == 0 {
-                    Status = STATUS_END_OF_FILE;
-                    break 'quit;
-                } else {
-                    break;
-                }
-            } else if Status == STATUS_BUFFER_TOO_SMALL {
-                if BufferUsage == 0 {
-                    *BytesNeeded = NeededSize as ULONG;
-                    // Status = STATUS_BUFFER_TOO_SMALL;
-                    break 'quit;
-                } else {
-                    break;
-                }
-            } else if !NT_SUCCESS!(Status) {
-                DbgPrint(
-                    b"(%s:%d) ElfReadRecord failed (Status 0x%08lx)\n\0" as *const u8 as PCSTR,
-                    b"base/services/eventlog/file.c\0"
-                        as *const u8 as *const ::core::ffi::c_char,
-                    822 as ::core::ffi::c_int,
-                    Status,
-                );
-                break 'quit;
-            }
-
-            /* Go to the next event record */
-            /*
-             * NOTE: This implicitly supposes that all the other record numbers
-             * are consecutive (and do not jump than more than one unit); but if
-             * it is not the case, then we would prefer here to call some
-             * "get_next_record_number" function.
-             */
+        /*
+         * In sequential read mode, a record number of 0 means we need
+         * to determine where to start the read operation. Otherwise
+         * we just use the provided record number.
+         */
+        if (Flags & EVENTLOG_SEQUENTIAL_READ) != 0 && *RecordNumber == 0 {
             if (Flags & EVENTLOG_FORWARDS_READ) != 0 {
-                RecNum = RecNum.wrapping_add(1);
+                *RecordNumber = ElfGetOldestRecord(core::ptr::addr_of_mut!((*LogFile).LogFile));
             } else {
-                RecNum = RecNum.wrapping_sub(1);
-            }
-
-            BufferUsage = (BufferUsage as SIZE_T).wrapping_add(ReadLength) as ULONG;
-            if !(BufferUsage <= BufSize) {
-                break;
+                *RecordNumber = ElfGetCurrentRecord(core::ptr::addr_of_mut!((*LogFile).LogFile))
+                    .wrapping_sub(1);
             }
         }
 
-        *BytesRead = BufferUsage;
-        *RecordNumber = RecNum;
+        RecNum = *RecordNumber;
 
-        Status = STATUS_SUCCESS;
-    }
+        *BytesRead = 0;
+        *BytesNeeded = 0;
 
-    /* Unlock the log file */
-    RtlReleaseResource(core::ptr::addr_of_mut!((*LogFile).Lock));
+        BufferUsage = 0;
+
+        'quit: {
+            loop {
+                Status = ReadRecord(
+                    core::ptr::addr_of_mut!((*LogFile).LogFile),
+                    RecNum,
+                    Buffer.add(BufferUsage as usize) as PEVENTLOGRECORD,
+                    BufSize.wrapping_sub(BufferUsage) as SIZE_T,
+                    core::ptr::addr_of_mut!(ReadLength),
+                    core::ptr::addr_of_mut!(NeededSize),
+                    Ansi,
+                );
+                if Status == STATUS_NOT_FOUND {
+                    if BufferUsage == 0 {
+                        Status = STATUS_END_OF_FILE;
+                        break 'quit;
+                    } else {
+                        break;
+                    }
+                } else if Status == STATUS_BUFFER_TOO_SMALL {
+                    if BufferUsage == 0 {
+                        *BytesNeeded = NeededSize as ULONG;
+                        // Status = STATUS_BUFFER_TOO_SMALL;
+                        break 'quit;
+                    } else {
+                        break;
+                    }
+                } else if !NT_SUCCESS!(Status) {
+                    DbgPrint(
+                        b"(%s:%d) ElfReadRecord failed (Status 0x%08lx)\n\0" as *const u8 as PCSTR,
+                        b"base/services/eventlog/file.c\0"
+                            as *const u8 as *const ::core::ffi::c_char,
+                        822 as ::core::ffi::c_int,
+                        Status,
+                    );
+                    break 'quit;
+                }
+
+                /* Go to the next event record */
+                /*
+                 * NOTE: This implicitly supposes that all the other record numbers
+                 * are consecutive (and do not jump than more than one unit); but if
+                 * it is not the case, then we would prefer here to call some
+                 * "get_next_record_number" function.
+                 */
+                if (Flags & EVENTLOG_FORWARDS_READ) != 0 {
+                    RecNum = RecNum.wrapping_add(1);
+                } else {
+                    RecNum = RecNum.wrapping_sub(1);
+                }
+
+                BufferUsage = (BufferUsage as SIZE_T).wrapping_add(ReadLength) as ULONG;
+                if !(BufferUsage <= BufSize) {
+                    break;
+                }
+            }
+
+            *BytesRead = BufferUsage;
+            *RecordNumber = RecNum;
+
+            Status = STATUS_SUCCESS;
+        }
+
+        /* Unlock the log file */
+    });
 
     if !NT_SUCCESS!(Status) {
         DbgPrint(
@@ -952,7 +954,7 @@ pub unsafe extern "C" fn LogfReadEvents(LogFile: PLOGFILE, Flags: ULONG, RecordN
 }
 #[no_mangle]
 pub unsafe extern "C" fn LogfWriteRecord(mut LogFile: PLOGFILE, mut Record: PEVENTLOGRECORD, mut BufSize: SIZE_T) -> NTSTATUS {
-    let mut Status: NTSTATUS;
+    let mut Status: NTSTATUS = 0;
     let mut SystemTime: LARGE_INTEGER = core::mem::zeroed();
 
     if Record.is_null() || BufSize < core::mem::size_of::<EVENTLOGRECORD>() as SIZE_T {
@@ -960,48 +962,45 @@ pub unsafe extern "C" fn LogfWriteRecord(mut LogFile: PLOGFILE, mut Record: PEVE
     }
 
     /* Lock the log file exclusive */
-    RtlAcquireResourceExclusive(
-        core::ptr::addr_of_mut!((*LogFile).Lock),
-        TRUE as BOOLEAN,
-    );
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!((*LogFile).Lock), || {
 
-    /*
-     * Retrieve the record written time now, that will also be compared
-     * with the existing events timestamps in case the log is wrapping.
-     */
-    NtQuerySystemTime(core::ptr::addr_of_mut!(SystemTime));
-    RtlTimeToSecondsSince1970(
-        core::ptr::addr_of_mut!(SystemTime),
-        core::ptr::addr_of_mut!((*Record).TimeWritten),
-    );
+        /*
+         * Retrieve the record written time now, that will also be compared
+         * with the existing events timestamps in case the log is wrapping.
+         */
+        NtQuerySystemTime(core::ptr::addr_of_mut!(SystemTime));
+        RtlTimeToSecondsSince1970(
+            core::ptr::addr_of_mut!(SystemTime),
+            core::ptr::addr_of_mut!((*Record).TimeWritten),
+        );
 
-    Status = ElfWriteRecord(
-        core::ptr::addr_of_mut!((*LogFile).LogFile),
-        Record,
-        BufSize as usize,
-    );
-    if Status == STATUS_LOG_FILE_FULL {
-        /* The event log file is full, queue a message box for the user and exit */
-        // TODO!
-        if DbgPrint(
-            b"(%s:%d) Log file `%S' is full!\n\0".as_ptr() as PCSTR,
-            b"base/services/eventlog/file.c\0"
-                .as_ptr() as *const core::ffi::c_char,
-            885 as core::ffi::c_int,
-            (*LogFile).LogName,
-        ) != 0
-        {
-            DbgPrint(
-                b"(%s:%d) DbgPrint() failed!\n\0".as_ptr() as PCSTR,
+        Status = ElfWriteRecord(
+            core::ptr::addr_of_mut!((*LogFile).LogFile),
+            Record,
+            BufSize as usize,
+        );
+        if Status == STATUS_LOG_FILE_FULL {
+            /* The event log file is full, queue a message box for the user and exit */
+            // TODO!
+            if DbgPrint(
+                b"(%s:%d) Log file `%S' is full!\n\0".as_ptr() as PCSTR,
                 b"base/services/eventlog/file.c\0"
                     .as_ptr() as *const core::ffi::c_char,
                 885 as core::ffi::c_int,
-            );
+                (*LogFile).LogName,
+            ) != 0
+            {
+                DbgPrint(
+                    b"(%s:%d) DbgPrint() failed!\n\0".as_ptr() as PCSTR,
+                    b"base/services/eventlog/file.c\0"
+                        .as_ptr() as *const core::ffi::c_char,
+                    885 as core::ffi::c_int,
+                );
+            }
         }
-    }
 
-    /* Unlock the log file */
-    RtlReleaseResource(core::ptr::addr_of_mut!((*LogFile).Lock));
+        /* Unlock the log file */
+    });
 
     return Status;
 }

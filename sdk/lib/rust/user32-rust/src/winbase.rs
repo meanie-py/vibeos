@@ -96,6 +96,21 @@ pub struct CRITICAL_SECTION {
     pub LockSemaphore: HANDLE,
     pub SpinCount: ULONG_PTR,
 }
+impl CRITICAL_SECTION {
+    /// A zero-filled static, as C gives a file-scope CRITICAL_SECTION. It still
+    /// needs InitializeCriticalSection.
+    pub const ZEROED: Self = Self {
+        DebugInfo: core::ptr::null_mut(),
+        LockCount: 0,
+        RecursionCount: 0,
+        OwningThread: core::ptr::null_mut(),
+        LockSemaphore: core::ptr::null_mut(),
+        SpinCount: 0,
+    };
+    /// A static that is a free lock from the start, as C's `{ &debug, -1, 0, 0, 0, 0 }`,
+    /// without the debug record (ntdll accepts NULL).
+    pub const UNLOCKED: Self = Self { LockCount: -1, ..Self::ZEROED };
+}
 pub type LPCRITICAL_SECTION = *mut CRITICAL_SECTION;
 
 // ---- NT/Rtl helpers the translation calls function-style ----

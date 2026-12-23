@@ -2960,7 +2960,7 @@ pub unsafe extern "C" fn FormatConverter_CreateInstance(iid: *const IID, ppv: *m
     {
         InitializeCriticalSection(core::ptr::addr_of_mut!((*This).lock));
     }
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     {
         InitializeCriticalSectionEx(core::ptr::addr_of_mut!((*This).lock), 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO);
     }

@@ -137,6 +137,10 @@ fn rust_table_widens_like_the_c_and_keeps_manual_rows() {
     assert!(rs.contains("Name: c\"NtB\".as_ptr(), Thunk: None, Slots: 1 }, // [1] MANUAL:"));
     assert!(!rs.contains("fn wow64_thunk_NtB"));
     assert!(rs.contains("pub const FixCount: u32 = 2;"));
+    // A table carries only the helpers it calls.
+    let rows = order_by_sysfuncs(&[("NtB".into(), 1)], &parse_spec(spec, "amd64", &HashSet::new()));
+    let rs = rust::emit_rs(&rows, "fixture", "Fix").unwrap();
+    assert!(rs.contains("unsafe fn ptr(") && !rs.contains("unsafe fn long("));
 }
 
 #[test]

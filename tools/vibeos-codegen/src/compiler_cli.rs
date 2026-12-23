@@ -3,7 +3,7 @@ use vibeos_codegen::{crt_probes, ctype, ucrt_cases};
 pub const NAMES: &[&str] = &["ctype-tables", "msvcrt-consts", "seh-layout", "ucrt-cases"];
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut name, mut output, mut dir, mut arch, mut cache) = (None, None, None, None, None);
     let (mut check, mut stdout, mut stats, mut reverse, mut ast_json, mut recipe_json) =
         (false, false, false, false, false, false);

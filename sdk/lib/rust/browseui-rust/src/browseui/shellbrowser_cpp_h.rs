@@ -4186,7 +4186,7 @@ impl CShellBrowser {
     }
     pub unsafe fn OnToggleStatusBarVisible(&mut self, wNotifyCode: WORD, wID: WORD, hWndCtl: HWND, bHandled: &mut BOOL) -> LRESULT {
         let this_: *mut Self = self;
-        (*this_).m_settings.fStatusBarVisible = !(*this_).m_settings.fStatusBarVisible;
+        (*this_).m_settings.fStatusBarVisible = ((*this_).m_settings.fStatusBarVisible == 0) as BOOL;
         (*this_).m_settings.Save();
         (*this_).__base0.SendMessageW__0(BWM_SETTINGCHANGE, 0, core::ptr::addr_of_mut!((*this_).m_settings) as LPARAM);
         return 0;

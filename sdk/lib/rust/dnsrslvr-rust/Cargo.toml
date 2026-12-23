@@ -21,3 +21,4 @@ crate-type = ["staticlib"]
 winedebug-rust = { path = "../winedebug-rust" }
 panic-common = { path = "../panic-common", features = ["user"] }
 ntdll-sys = { path = "../ntdll-sys" }
+seh-lock = { path = "../seh-lock" }

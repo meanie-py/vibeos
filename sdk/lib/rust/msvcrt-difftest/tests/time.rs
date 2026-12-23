@@ -1218,6 +1218,29 @@ unsafe fn grade_strftime(cfg: &str, secs: i64) {
         }
     }
 
+    for pic in QUOTED {
+        let cpic = std::ffi::CString::new(*pic).unwrap();
+        let mut td = TimeData { strs: [c"Name".as_ptr(); 43], rest: [0; 64] };
+        td.strs[SHORT_DATE] = cpic.as_ptr();
+        let td = &mut td as *mut TimeData as *mut c_void;
+        for max in [0usize, 1, 3, 5, 64] {
+            let what = format!("_Strftime(%x of {pic:?}, max={max})");
+            let (mut sb, mut rb) = (poisoned(96), poisoned(96));
+            both(
+                &format!("{what} ret"),
+                cfg,
+                _Strftime(sb.as_mut_ptr() as *mut c_char, max, c"%x|".as_ptr(), &tm, td),
+                ref__Strftime(rb.as_mut_ptr() as *mut c_char, max, c"%x|".as_ptr(), &tm, td),
+            );
+            // Not only equal: this picture must have been the one read, and read to its end.
+            if *pic == "yyyy''MM" && max == 64 {
+                let want = format!("{:04}{:02}|\0", tm.tm_year + 1900, tm.tm_mon + 1);
+                assert_eq!(&rb[..want.len()], want.as_bytes(), "{cfg}: {what}");
+            }
+            both(&format!("{what} buf"), cfg, sb, rb);
+        }
+    }
+
     // The two NULL arms, which return 0 with EINVAL rather than formatting.
     let cfmt = std::ffi::CString::new("%Y").unwrap();
     let (mut sb, mut rb) = (poisoned(96), poisoned(96));
@@ -1252,6 +1275,26 @@ unsafe fn grade_strftime(cfg: &str, secs: i64) {
     both("strftime(tm=NULL) buf", cfg, sb, rb);
     both("strftime(tm=NULL) side", cfg, s_side, r_side);
 }
+
+/// `__lc_time_data` (msvcrt.h) up to its narrow pictures, which is all `_Strftime` reads.
+#[repr(C)]
+struct TimeData {
+    /// short_wday[7], wday[7], short_mon[12], mon[12], am, pm, then three pictures: short_date
+    /// (`%x`), date (`%#x`) and time (`%X`).
+    strs: [*const c_char; 43],
+    /// The rest of the struct (lcid, refcount, the wide pictures): present, never read.
+    rest: [usize; 64],
+}
+const SHORT_DATE: usize = 40;
+
+/// Quotes in a date picture: `'text'` copies text, an even run of quotes is empty text, and the
+/// walk goes on after either. The C locale's own pictures have no quotes, so only a caller's
+/// `time_data` gets here. The C's `break` on an even run leaves the `switch`; translated as a
+/// Rust `break` it left the loop and dropped the rest of the picture.
+const QUOTED: &[&str] = &[
+    "''", "yyyy''MM", "yyyy''''MM", "''yyyy", "yyyy''", "'at 'yyyy", "yyyy' MM 'dd", "yyyy'''x'dd",
+    "yyyy'''dd", "yyyy'dd", "d 'de' MMMM 'de' yyyy", "'''", "'",
+];
 
 /// A dense sweep of one year, at three-hour steps, comparing only `_localtime64` and
 /// `_ftime64`.

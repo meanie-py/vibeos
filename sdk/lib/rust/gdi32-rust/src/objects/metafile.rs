@@ -11,7 +11,7 @@
 //    the gdi32 wine/ sublib. They appear here only as cross-file `extern` callees.)
 //
 // NEEDS-IMPORT (constants absent from win32k_sys bindgen → local consts, psdk/ntgdityp.h values):
-//   GHND (GMEM_MOVEABLE|GMEM_ZEROINIT = 0x0042), GMEM_SHARE (0x2000), LPTR (0x0040);
+//   GPTR (GMEM_FIXED|GMEM_ZEROINIT = 0x0040), GMEM_SHARE (0x2000), LPTR (0x0040);
 //   GDITAG_TYPE_EMF ('XEFM' = 0x5845464D), GDITAG_TYPE_MFP ('_PFM' = 0x5F50464D)
 //   from win32ss/include/ntgdityp.h (multi-char DWORD tags; big-endian char order).
 // NEEDS-CHECK: cross-file ABI — gdihelp::GdiGetDcAttr (in-crate). GdiGetLDC is gdi32-private
@@ -30,7 +30,7 @@ const FALSE: BOOL = 0;
 const TRUE: BOOL = 1;
 
 // ── GlobalAlloc/LocalAlloc flags (winbase.h) — absent from win32k_sys bindgen ────
-const GHND: UINT = 0x0042; // GMEM_MOVEABLE | GMEM_ZEROINIT
+const GPTR: UINT = 0x0040; // GMEM_FIXED | GMEM_ZEROINIT
 const GMEM_SHARE: UINT = 0x2000;
 const LPTR: UINT = 0x0040; // LMEM_FIXED | LMEM_ZEROINIT
 
@@ -160,7 +160,8 @@ pub unsafe extern "system" fn GdiCreateLocalMetaFilePict(hmo: HANDLE) -> HGLOBAL
     //       the global heap. GlobalAlloc and LocalAlloc have same effect.
 
     // allocate for METAFILEPICT
-    hMetaFilePict = GlobalAlloc(GHND | GMEM_SHARE, core::mem::size_of::<METAFILEPICT>() as SIZE_T);
+    // Fixed, as on Windows (Wine's clipboard test); the C allocates it moveable.
+    hMetaFilePict = GlobalAlloc(GPTR | GMEM_SHARE, core::mem::size_of::<METAFILEPICT>() as SIZE_T);
     pInfo = GlobalLock(hMetaFilePict) as *mut METAFILEPICT;
 
     'exit: {

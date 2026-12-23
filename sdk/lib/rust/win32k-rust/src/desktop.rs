@@ -1,6 +1,7 @@
 use ntkrnl_sys::driver_ddk::*;
+use crate::object::{UserHeapAlloc, UserHeapFree};
 use win32k_sys::win32k::*;
-use ntkrnl_sys::ddk::{KeAttachProcess, KeDetachProcess, KeInitializeEvent, MmMapViewOfSection, MmUnmapViewOfSection, ObCloseHandle, ObCreateObject, ObFindHandleForObject, ObOpenObjectByName, ObOpenObjectByPointer, ObReferenceObjectByHandle, PsGetCurrentProcessId, PsGetCurrentProcessSessionId, PsGetCurrentProcessWin32Process, PsGetCurrentThreadId, PsGetCurrentThreadWin32Thread, PsGetProcessWin32Process, RtlAllocateHeap, RtlEqualUnicodeString, RtlGetVersion, RtlInitUnicodeString, RtlQueryRegistryValues, ZwAllocateVirtualMemory, ZwDuplicateObject, ZwFreeVirtualMemory};
+use ntkrnl_sys::ddk::{KeAttachProcess, KeDetachProcess, KeInitializeEvent, MmMapViewOfSection, MmUnmapViewOfSection, ObCloseHandle, ObCreateObject, ObFindHandleForObject, ObOpenObjectByName, ObOpenObjectByPointer, ObReferenceObjectByHandle, ObReferenceObjectSafe, PsGetCurrentProcessId, PsGetCurrentProcessSessionId, PsGetCurrentProcessWin32Process, PsGetCurrentThreadId, PsGetCurrentThreadWin32Thread, PsGetProcessWin32Process, PsSetThreadWin32Thread, RtlAllocateHeap, RtlEqualUnicodeString, RtlGetVersion, RtlInitUnicodeString, RtlQueryRegistryValues, ZwAllocateVirtualMemory, ZwDuplicateObject, ZwFreeVirtualMemory};
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, KeSetEvent, RtlFreeHeap};
 use ntkrnl_sys::ob::{ObDereferenceObject, ObReferenceObject};
 use ntkrnl_sys::ps::PsGetCurrentProcess;
@@ -294,14 +295,6 @@ unsafe fn RemoveEntryList(entry: PLIST_ENTRY) {
 
 // --- Heap allocation inlines (usrheap.h / desktop.h) ---
 #[inline(always)]
-unsafe fn UserHeapAlloc(Bytes: usize) -> PVOID {
-    RtlAllocateHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, Bytes as SIZE_T)
-}
-#[inline(always)]
-unsafe fn UserHeapFree(lpMem: *mut c_void) -> u8 {
-    RtlFreeHeap(GlobalUserHeap, HEAP_NO_SERIALIZE, lpMem)
-}
-#[inline(always)]
 unsafe fn DesktopHeapAlloc(Desktop: PDESKTOP, Bytes: usize) -> PVOID {
     RtlAllocateHeap((*Desktop).pheapDesktop as PVOID, HEAP_NO_SERIALIZE, Bytes as SIZE_T)
 }
@@ -453,9 +446,12 @@ pub unsafe extern "system" fn IntDesktopObjectParse(
                 Status = STATUS_SUCCESS;
             }
 
-            ObReferenceObject(Desktop as *mut core::ffi::c_void);
-            *Object = Desktop as *mut core::ffi::c_void;
-            return Status;
+            // DIVERGES from the C's plain ObReferenceObject: a desktop whose last reference is
+            // gone stays on the list until IntDesktopObjectDelete gets the lock.
+            if ObReferenceObjectSafe(Desktop as *mut core::ffi::c_void) != 0 {
+                *Object = Desktop as *mut core::ffi::c_void;
+                return Status;
+            }
         }
 
         NextEntry = (*NextEntry).Flink;
@@ -510,12 +506,71 @@ pub unsafe extern "system" fn IntDesktopObjectDelete(Parameters: PVOID) -> NTSTA
 
     TRACE!(b"Deleting desktop object 0x%p\n\0".as_ptr() as PCHAR, pdesk);
 
-    if !(*pdesk).pDeskInfo.is_null() && !(*(*pdesk).pDeskInfo).spwnd.is_null() {
-        co_UserDestroyWindow((*(*pdesk).pDeskInfo).spwnd as _);
+    // The last reference can go from any thread, also one that win32k has already cleaned up.
+    UserEnterExclusive();
+    (*pdesk).dwDTFlags |= DF_DESTROYED;
+
+    // DIVERGES from the C, which calls co_UserDestroyWindow: that refuses a caller other than the
+    // desktop thread, so both windows outlived the desktop that they point to. Every other object
+    // holds a reference on the desktop, so nothing else is left on it, and no message is needed.
+    //
+    // Freeing a window needs win32k data for the thread and its process, and a thread that closes
+    // the last handle as its process exits has neither: it stands in for the desktop thread, which
+    // owns both windows and cannot run in win32k while the lock is held.
+    let Borrowed: bool = PsGetCurrentThreadWin32Thread().is_null();
+    let mut ApcState: ntkrnl_sys::ddk::_KAPC_STATE = core::mem::zeroed();
+    if Borrowed {
+        let DesktopThread = crate::focus::pti_pEThread(gptiDesktopThread);
+        ntkrnl_sys::ddk::KeStackAttachProcess(
+            (*DesktopThread).ThreadsProcess as _,
+            core::ptr::addr_of_mut!(ApcState) as _,
+        );
+        PsSetThreadWin32Thread(
+            ntkrnl_sys::ddk::PsGetCurrentThread() as _,
+            gptiDesktopThread as PVOID,
+            core::ptr::null_mut(),
+        );
     }
 
-    if !(*pdesk).spwndMessage.is_null() {
-        co_UserDestroyWindow((*pdesk).spwndMessage as _);
+    let DesktopWindow: PWND = if (*pdesk).pDeskInfo.is_null() {
+        core::ptr::null_mut()
+    } else {
+        (*(*pdesk).pDeskInfo).spwnd
+    };
+    for Window in [(*pdesk).spwndMessage, DesktopWindow] {
+        if !Window.is_null() {
+            let pti: PTHREADINFO = crate::focus::head_pti(core::ptr::addr_of!((*Window).head));
+            crate::object::UserReferenceObject(Window as PVOID);
+            crate::window::co_UserFreeWindow(Window, (*pti).ppi, pti, 0u8);
+            // A thread that waits for an answer from the window, with the lock released, still has
+            // a reference on it. The window then outlives the desktop and must not lead back to it.
+            if (*(Window as *mut _HEAD)).cLockObj > 1 {
+                (*Window).head.rpdesk = core::ptr::null_mut();
+            }
+            crate::object::UserDereferenceObject(Window as PVOID);
+        }
+    }
+    if Borrowed {
+        PsSetThreadWin32Thread(
+            ntkrnl_sys::ddk::PsGetCurrentThread() as _,
+            core::ptr::null_mut(),
+            gptiDesktopThread as PVOID,
+        );
+        ntkrnl_sys::ddk::KeUnstackDetachProcess(core::ptr::addr_of_mut!(ApcState) as _);
+    }
+
+    // Not in the C: the queue recorded here must not keep a pointer to a freed desktop, which
+    // IntSetFocusMessageQueue and MsqDestroyMessageQueue write through.
+    let Queue: PUSER_MESSAGE_QUEUE = InterlockedExchangePointer(
+        core::ptr::addr_of_mut!((*pdesk).ActiveMessageQueue) as *mut PVOID,
+        core::ptr::null_mut(),
+    ) as PUSER_MESSAGE_QUEUE;
+    if !Queue.is_null() {
+        InterlockedExchangePointer(
+            core::ptr::addr_of_mut!((*Queue).Desktop) as *mut PVOID,
+            core::ptr::null_mut(),
+        );
+        IntDereferenceMessageQueue(Queue);
     }
 
     /* Remove the desktop from the window station's list of associated desktops */
@@ -523,6 +578,7 @@ pub unsafe extern "system" fn IntDesktopObjectDelete(Parameters: PVOID) -> NTSTA
 
     /* Free the heap */
     IntFreeDesktopHeap(pdesk);
+    UserLeave();
 
     ObDereferenceObject((*pdesk).rpwinstaParent as PVOID);
 
@@ -1539,10 +1595,32 @@ unsafe fn IntSetFocusMessageQueueImpl(NewQueue: PUSER_MESSAGE_QUEUE) {
         return;
     }
     if !NewQueue.is_null() {
-        if !(*NewQueue).Desktop.is_null() {
+        // DIVERGES from the C, which returns whenever the queue is recorded as the active queue
+        // of any desktop. That record outlives a desktop switch, so gpqForeground could stay
+        // with another queue, and co_WinPosSetWindowPos, seeing the window's queue still not
+        // foreground, asked again until the kernel stack was gone (0x7F, parameter 1 = 8).
+        // The caller must find NewQueue foreground on return.
+        let Recorded: PDESKTOP = (*NewQueue).Desktop as PDESKTOP;
+        if Recorded == pdo {
+            if gpqForeground != NewQueue {
+                gpqForegroundPrev = gpqForeground;
+                gpqForeground = NewQueue;
+            }
             return;
         }
-        IntReferenceMessageQueue(NewQueue);
+        if Recorded.is_null() {
+            IntReferenceMessageQueue(NewQueue);
+        } else {
+            // Move it here from the other desktop, along with that record's reference.
+            InterlockedExchangePointer(
+                core::ptr::addr_of_mut!((*Recorded).ActiveMessageQueue) as *mut PVOID,
+                core::ptr::null_mut(),
+            );
+            // It was not foreground here, so the caller must not take this for no change.
+            if gpqForegroundPrev == NewQueue {
+                gpqForegroundPrev = core::ptr::null_mut();
+            }
+        }
         InterlockedExchangePointer(
             core::ptr::addr_of_mut!((*NewQueue).Desktop) as *mut PVOID,
             pdo as PVOID,
@@ -1843,7 +1921,14 @@ unsafe fn DesktopWindowProc_impl(
             let pWindowPos: PWINDOWPOS = lParam as PWINDOWPOS;
             if ((*pWindowPos).flags as u32 & SWP_SHOWWINDOW) != 0 {
                 let hdesk: HDESK = UserOpenInputDesktop(0, 0, DESKTOP_ALL_ACCESS);
-                IntSetThreadDesktop(hdesk, 0);
+                if !hdesk.is_null() {
+                    IntSetThreadDesktop(hdesk, 0);
+                    // DIVERGES from the C, which leaks the handle when it is not taken, as it
+                    // never is while this thread owns a window: no shown desktop was ever deleted.
+                    if (*(PsGetCurrentThreadWin32Thread() as PTHREADINFO)).hdesk != hdesk {
+                        ObCloseHandle(hdesk as _, 1i32 as KPROCESSOR_MODE);
+                    }
+                }
             }
         }
 
@@ -2105,6 +2190,8 @@ pub unsafe extern "fastcall" fn IntHideDesktop(Desktop: PDESKTOP) -> NTSTATUS {
         return ERROR_INVALID_WINDOW_HANDLE as NTSTATUS;
     }
     (*DesktopWnd).style &= !(WS_VISIBLE as u32);
+    // Not in the C, which kept the lookup's reference each time a desktop was left.
+    crate::object::UserDereferenceObject(DesktopWnd as PVOID);
 
     STATUS_SUCCESS
 }
@@ -2117,6 +2204,8 @@ pub unsafe extern "C" fn IntHideDesktop(Desktop: PDESKTOP) -> NTSTATUS {
         return ERROR_INVALID_WINDOW_HANDLE as NTSTATUS;
     }
     (*DesktopWnd).style &= !(WS_VISIBLE as u32);
+    // Not in the C, which kept the lookup's reference each time a desktop was left.
+    crate::object::UserDereferenceObject(DesktopWnd as PVOID);
 
     STATUS_SUCCESS
 }
@@ -2837,6 +2926,7 @@ unsafe fn IntCreateDesktop_impl(
     NoHooks = ((*ptiCurrent).TIF_flags & TIF_DISABLEHOOKS as u32) as BOOL;
     (*ptiCurrent).TIF_flags |= TIF_DISABLEHOOKS as u32;
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     'quit: loop {
         Status = ObOpenObjectByName(
@@ -2913,9 +3003,14 @@ unsafe fn IntCreateDesktop_impl(
         crate::window::IntFixCreateStyles(pWnd);
 
         (*pdesk).dwSessionId = PsGetCurrentProcessSessionId();
+        // The desktop's own windows must not keep it alive: see ReleaseObjectDesktop.
+        ObDereferenceObject(pdesk as *mut core::ffi::c_void);
         (*pdesk).DesktopWindow = UserHMGetHandle(pWnd) as _;
         (*(*pdesk).pDeskInfo).spwnd = pWnd;
         (*pWnd).fnid = FNID_DESKTOP as _;
+        // Not in the C: creating a window leaves the caller a reference besides the handle's. Keeping
+        // it left both of the desktop's windows, and their handles, behind when the desktop went.
+        crate::object::UserDereferenceObject(pWnd as PVOID);
 
         ClassName.Buffer =
             MAKEINTATOM((*gpsi).atomSysClass[ICLS_HWNDMESSAGE as usize]) as *mut u16;
@@ -2958,8 +3053,10 @@ unsafe fn IntCreateDesktop_impl(
         // here, where IntCreateWindow used to.
         crate::window::IntFixCreateStyles(pWnd);
 
+        ObDereferenceObject(pdesk as *mut core::ffi::c_void);
         (*pdesk).spwndMessage = pWnd;
         (*pWnd).fnid = FNID_MESSAGEWND as _;
+        crate::object::UserDereferenceObject(pWnd as PVOID);
 
         Status = STATUS_SUCCESS;
         break 'quit;
@@ -2975,6 +3072,7 @@ unsafe fn IntCreateDesktop_impl(
     if NoHooks == 0 {
         (*ptiCurrent).TIF_flags &= !(TIF_DISABLEHOOKS as u32);
         (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+        crate::wow64::Wow64SyncClientInfo(ptiCurrent);
     }
 
     if NT_SUCCESS(Status) {
@@ -3309,7 +3407,20 @@ pub unsafe extern "system" fn NtUserSwitchDesktop(hdesk: HDESK) -> BOOL {
 
         (*InputWindowStation).ActiveDesktop = pdesk;
 
+        // Not in the C: gpdeskInputDesktop and ActiveDesktop hold the reference taken above, as
+        // the desktop's owner may exit while it is shown.
+        let pdeskHidden: PDESKTOP = gpdeskInputDesktop;
         gpdeskInputDesktop = pdesk;
+
+        // Not in the C, which leaves the hidden desktop's queue foreground: the foreground is now
+        // whatever this desktop had when it was last shown.
+        gpqForeground = (*pdesk).ActiveMessageQueue as PUSER_MESSAGE_QUEUE;
+        gpqForegroundPrev = core::ptr::null_mut();
+        gptiForeground = if gpqForeground.is_null() || (*gpqForeground).spwndActive.is_null() {
+            core::ptr::null_mut()
+        } else {
+            crate::focus::head_pti(core::ptr::addr_of!((*(*gpqForeground).spwndActive).head))
+        };
 
         co_IntShowDesktop(
             pdesk,
@@ -3317,7 +3428,9 @@ pub unsafe extern "system" fn NtUserSwitchDesktop(hdesk: HDESK) -> BOOL {
             UserGetSystemMetrics(SM_CYSCREEN as i32 as _) as ULONG,
             bRedrawDesktop,
         );
-        ObDereferenceObject(pdesk as *mut _);
+        if !pdeskHidden.is_null() {
+            ObDereferenceObject(pdeskHidden as *mut _);
+        }
 
         DbgPrint(b"[KERNEL] SwitchDesktop OK\n\0".as_ptr() as *const i8);
         Ret = 1;
@@ -3390,6 +3503,30 @@ pub unsafe extern "system" fn NtUserGetThreadDesktop(dwThreadId: DWORD, hConsole
 
     UserLeave();
     hDesk
+}
+
+/// An entry after the first in a process's HeapMappings: a view of a desktop's heap. Desktop is not
+/// in the C, which cannot tell from an entry which desktop it holds a reference on.
+#[repr(C)]
+struct DesktopHeapMapping {
+    Mapping: _W32HEAP_USER_MAPPING,
+    Desktop: PDESKTOP,
+}
+
+/// Drops the desktop references of an exiting process's heap views. Not in the C: the process's
+/// handles are closed after its win32k data is gone, so IntDesktopObjectClose does nothing for
+/// them, and a desktop that a process died with was never deleted. The views themselves go with
+/// the address space.
+pub(crate) unsafe fn ReleaseProcessDesktopViews(ppi: PPROCESSINFO) {
+    let mut Next = (*ppi).HeapMappings.Next;
+    (*ppi).HeapMappings.Next = core::ptr::null_mut();
+    while !Next.is_null() {
+        let Entry = Next as *mut DesktopHeapMapping;
+        let Desktop = (*Entry).Desktop;
+        Next = (*Entry).Mapping.Next;
+        UserHeapFree(Entry as _);
+        ObDereferenceObject(Desktop as PVOID);
+    }
 }
 
 unsafe fn IntUnmapDesktopView(pdesk: PDESKTOP) -> NTSTATUS {
@@ -3467,7 +3604,7 @@ unsafe fn IntMapDesktopView(pdesk: PDESKTOP) -> NTSTATUS {
         return Status;
     }
 
-    HeapMapping = UserHeapAlloc(core::mem::size_of::<_W32HEAP_USER_MAPPING>()) as PW32HEAP_USER_MAPPING;
+    HeapMapping = UserHeapAlloc(core::mem::size_of::<DesktopHeapMapping>() as SIZE_T) as PW32HEAP_USER_MAPPING;
     if HeapMapping == core::ptr::null_mut() {
         MmUnmapViewOfSection(PsGetCurrentProcess() as _, UserBase);
         return STATUS_NO_MEMORY;
@@ -3478,6 +3615,7 @@ unsafe fn IntMapDesktopView(pdesk: PDESKTOP) -> NTSTATUS {
     (*HeapMapping).UserMapping = UserBase;
     (*HeapMapping).Limit = ViewSize as _;
     (*HeapMapping).Count = 1;
+    (*(HeapMapping as *mut DesktopHeapMapping)).Desktop = pdesk;
     *PrevLink = HeapMapping;
 
     ObReferenceObject(pdesk as *mut core::ffi::c_void);

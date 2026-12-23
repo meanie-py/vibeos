@@ -700,7 +700,7 @@ pub(crate) unsafe fn fast_strncmp(a: *const u8, b: *const u8, n: usize) -> i32 {
     if i == n {
         return 0;
     }
-    (*a.add(i) as i8 as i32) - (*b.add(i) as i8 as i32)
+    (*a.add(i) as i32) - (*b.add(i) as i32) // unsigned, as Windows and C have it
 }
 
 pub(crate) unsafe fn fast_wcscmp(a: *const u16, b: *const u16) -> i32 {
@@ -728,9 +728,7 @@ pub(crate) unsafe fn fast_strnicmp(a: *const u8, b: *const u8, n: usize) -> i32 
     if i == n {
         return 0;
     }
-    // A fold moves only A..Z, which are positive as signed char, so folding the signed value
-    // is the C's `chr1 - chr2` after its own fold.
-    fold(*a.add(i) as i8 as i32) - fold(*b.add(i) as i8 as i32)
+    fold(*a.add(i) as i32) - fold(*b.add(i) as i32)
 }
 
 pub(crate) unsafe fn fast_wcsicmp(a: *const u16, b: *const u16) -> i32 {
@@ -1181,10 +1179,13 @@ pub(crate) unsafe fn fast_strstr(hay: *const u8, needle: *const u8) -> *mut u8 {
     }
 }
 
-/// wcsstr: as strstr, except an empty or NULL needle → NULL (`find_sub_strict`).
+/// wcsstr: as strstr: an empty needle is found at the start (wcsstr.c returned NULL for it).
 pub(crate) unsafe fn fast_wcsstr(hay: *const u16, needle: *const u16) -> *mut u16 {
-    if needle.is_null() || *needle == 0 || hay.is_null() {
+    if needle.is_null() || hay.is_null() {
         return core::ptr::null_mut();
+    }
+    if *needle == 0 {
+        return hay as *mut u16;
     }
     let rest = needle.add(1);
     let rlen = str_len16(rest);
@@ -1637,7 +1638,7 @@ pub(crate) unsafe fn fast_memcmp(
     *a.add(i) as i32 - *b.add(i) as i32
 }
 
-/// _memicmp: compares folded, returns the RAW unsigned difference (`mem::icmp`); a NULL side
+/// _memicmp: compares and subtracts folded, as Windows (memicmp.c returned the raw difference); a NULL side
 /// → _NLSCMPERROR when n != 0.
 pub(crate) unsafe fn fast_memicmp(
     s1: *const core::ffi::c_void,
@@ -1652,7 +1653,7 @@ pub(crate) unsafe fn fast_memicmp(
     if i == n {
         return 0;
     }
-    *a.add(i) as i32 - *b.add(i) as i32
+    fold(*a.add(i) as i32) - fold(*b.add(i) as i32)
 }
 
 /// The case maps: ASCII only, in place, return the argument. Every shim returned NULL for NULL,

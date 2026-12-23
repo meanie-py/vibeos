@@ -952,7 +952,7 @@ unsafe extern "system" fn HTMLDocument_put_bgColor(
     let mut This: *mut HTMLDocument = impl_from_IHTMLDocument2(iface);
     WINE_FIXME!("(%p)->(%s)\n", This, debugstr_variant(core::ptr::addr_of_mut!(v)));
     return S_OK;
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     return E_NOTIMPL;
 }
 unsafe extern "system" fn HTMLDocument_get_bgColor(

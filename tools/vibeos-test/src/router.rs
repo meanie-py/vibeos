@@ -53,6 +53,7 @@ impl Host for Router<'_> {
             | "build_resources_open"
             | "build_source_acquire"
             | "build_reservation_open"
+            | "build_reservation_size"
             | "build_reservation_close"
             | "build_resources_close"
             | "build_locked"

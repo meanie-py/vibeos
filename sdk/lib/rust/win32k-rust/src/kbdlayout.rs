@@ -813,6 +813,7 @@ unsafe extern "system" fn IntImmActivateLayout(pti: PTHREADINFO, pKL: PKL) {
     );
     (*(*pti).pClientInfo).hKL = (*pKL).hkl;
     (*(*pti).pClientInfo).CodePage = (*pKL).CodePage;
+    crate::wow64::Wow64SyncClientInfo(pti);
 }
 
 unsafe fn co_IntSetKeyboardLayoutForProcess(ppi: PPROCESSINFO, pKL: PKL) {
@@ -838,6 +839,7 @@ unsafe fn co_IntSetKeyboardLayoutForProcess(ppi: PPROCESSINFO, pKL: PKL) {
             let pClientInfo = (*ptiNode).pClientInfo;
             (*pClientInfo).CodePage = (*pKL).CodePage;
             (*pClientInfo).hKL = (*pKL).hkl;
+            crate::wow64::Wow64SyncClientInfo(ptiNode);
         }
 
         IntDereferenceThreadInfo(ptiNode);
@@ -893,6 +895,7 @@ pub unsafe extern "system" fn co_UserActivateKeyboardLayout(
         );
         (*ClientInfo).CodePage = (*pKL).CodePage;
         (*ClientInfo).hKL = (*pKL).hkl;
+        crate::wow64::Wow64SyncClientInfo(pti);
     } else if bSetForProcess != 0 {
         co_IntSetKeyboardLayoutForProcess((*pti).ppi, pKL);
     } else {
@@ -907,6 +910,7 @@ pub unsafe extern "system" fn co_UserActivateKeyboardLayout(
 
         (*ClientInfo).CodePage = (*pKL).CodePage;
         (*ClientInfo).hKL = (*pKL).hkl;
+        crate::wow64::Wow64SyncClientInfo(pti);
     }
 
     if !gptiForeground.is_null()

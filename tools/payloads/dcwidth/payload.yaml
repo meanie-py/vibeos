@@ -1,0 +1,24 @@
+# dcwidth — GDI and USER handles whose slots were reused until bit 31 of the handle is, or would be, set.
+# WoW64 sign-extends a 32-bit program's handles; win32k must know them again. A 64-bit program runs
+# the cases, then starts a 32-bit build of itself.
+#   tools/payloads/dcwidth/build.sh
+#   VIBEOS_PAYLOAD=dcwidth ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload dcwidth
+name: dcwidth
+description: GDI and USER handles still name their object after many reuses of a slot, 64-bit and WoW64
+arches: [amd64]
+
+build_hint: "tools/payloads/dcwidth/build.sh"
+
+binaries:
+  - src: tools/payloads/dcwidth/dcwidth-amd64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/dcwidth.exe
+  - src: tools/payloads/dcwidth/dcwidth-i386.exe
+    root: image
+    dest: dcwidth/dcwidth32.exe
+
+test:
+  launch_marker: "[DCWIDTH] done"
+  pass_marker: "[DCWIDTH] done VERDICT=PASS"
+  launch_drain_secs: 240

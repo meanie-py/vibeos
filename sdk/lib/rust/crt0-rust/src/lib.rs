@@ -44,9 +44,6 @@ pub unsafe extern "C" fn wmain(_flags: i32, _cmdline: *mut *mut u16, _inst: *mut
     )
 }
 
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {

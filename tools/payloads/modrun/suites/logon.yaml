@@ -14,8 +14,18 @@ cases:
       - 'logon wrong-password type=2 ok=0 err=1326'
       - 'logon wrong-password type=4 ok=0 err=1326'
       - 'logon empty-password type=2 ok=0 err=1326'
+      - 'logon wrong-password type=3 ok=0 err=1326'
       - 'userdel status=0'
       - 'logon unknown-user type=2 ok=0 err=1326'
       - 'probe done'
   - id: accepts
-    expect: ['logon right-password type=2 ok=1 err=0']
+    expect:
+      - 'logon right-password type=2 ok=1 err=0'
+      - 'logon right-password type=3 ok=1 err=0'
+  # A network logon that asks for its profile, built in lsass and copied to the caller.
+  - id: netprofile
+    expect:
+      - 'netprofile connect status=0x00000000'
+      - 'netprofile logon status=0x00000000 sub=0x00000000'
+      - 'netprofile type=3 inside=1'
+      - 'netprofile server-matches=1'

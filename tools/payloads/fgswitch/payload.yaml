@@ -1,0 +1,19 @@
+# fgswitch — activating a window after the input desktop switched away and back. Before the fix
+# in win32k's IntSetFocusMessageQueue this overflowed the kernel stack (bugcheck 0x7F).
+#   tools/payloads/fgswitch/build.sh <arch>
+#   VIBEOS_PAYLOAD=fgswitch ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload fgswitch
+name: fgswitch
+description: a window takes the foreground again after a desktop switch; the bug was a kernel stack overflow
+
+build_hint: "tools/payloads/fgswitch/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/fgswitch/fgswitch-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/fgswitch.exe
+
+test:
+  launch_marker: "[FGSWITCH] done"
+  pass_marker: "[FGSWITCH] done VERDICT=PASS"
+  launch_drain_secs: 120

@@ -4066,6 +4066,12 @@ CONTROLS: list[Control] = [
         good={"sdk/lib/rust/x-rust/src/lib.rs": _PLACE_NULL_GOOD},
     ),
     Control(
+        name="scan_dead_gate_vs_c",
+        script="tools/vibeos-lint/src/rules/dead_gate_vs_c.rs",
+        bad={"sdk/lib/rust/x-rust/src/lib.rs": "#[cfg(any())]\nfn f() {}\n"},
+        good={"sdk/lib/rust/x-rust/src/lib.rs": "#[cfg(any())] // C: #if 0\nfn f() {}\n"},
+    ),
+    Control(
         name="scan_entry_point_cc",
         script="tools/vibeos-lint/src/rules/entry_point_cc.rs",
         bad={"bad.rs": _ENTRYCC_BAD},
@@ -4290,6 +4296,19 @@ CONTROLS: list[Control] = [
             "pcibus.rs": "unsafe fn KeAcquireSpinLockAtDpcLevel(l: *mut usize) { kx_acquire(l) }\n"
         },
     ),
+    Control(
+        # MmFreeDriverInitialization (2026-12-21): translated to an empty body, so no driver's INIT
+        # pages were ever freed, and nothing said so.
+        name="scan_empty_export",
+        script="tools/vibeos-lint/src/rules/empty_export.rs",
+        bad={
+            "sysldr.rs": "#[no_mangle]\npub unsafe fn MmFreeDriverInitialization(_e: *mut u8) {}\n"
+        },
+        good={
+            "sysldr.rs": "// EMPTY-BY-DESIGN: the C is empty too\n"
+            "#[no_mangle]\npub unsafe fn MmFreeDriverInitialization(_e: *mut u8) {}\n"
+        },
+    ),
 ]
 
 # Lints deliberately NOT fixture-driven, each with the reason. Anything absent
@@ -4345,6 +4364,13 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/guard_drop_late.rs: rmap.rs's pool free and pagfault.rs's "
         "rebalance wait after a [guard-drop] marker must be flagged; a drop(), a return/"
         "continue, a macro statement, a tail expression and the block's end must not."
+    ),
+    "scan_rpc_unguarded_lock": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/rpc_unguarded_lock.rs: samsrv's bare SamrCloseHandle must "
+        "be flagged, also right after a guarded function; a try_finally/locked/with_* body, an "
+        "[unguarded-lock] reason, an extern declaration and commented-out C must not."
     ),
     "scan_inf_unbuilt_dlls": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
@@ -4438,6 +4464,20 @@ UNCOVERED: dict[str, str] = {
         "tools/vibeos-lint/src/rules/copy_helper_nonoverlapping.rs: an RtlCopyMemory helper "
         "built on copy_nonoverlapping must be flagged, a ptr::copy helper, a nolint, a comment "
         "naming it, and an ordinary function's own disjoint copy must not."
+    ),
+    "scan_own_eh_personality": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/own_eh_personality.rs: a definition under either "
+        "no_mangle spelling or an export_name must be flagged; the shared crate, an extern "
+        "crate line and a comment must not."
+    ),
+    "scan_checked_copy_in_try": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/checked_copy_in_try.rs: a std copy in a try_except body "
+        "must be flagged; the Rtl copy, a filter's own copy, a try_finally, a comment and a "
+        "nolint must not."
     ),
     "scan_shadowed_c_define": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
@@ -4577,6 +4617,12 @@ UNCOVERED: dict[str, str] = {
         "`[features]` entry that NAMES a crate without depending on it. Not a fixture-dir "
         "control because the lint reads a dependency GRAPH and an nm'd archive, neither of "
         "which the tree-walking driver above can express"
+    ),
+    "scan_wow64_wide_out": (
+        "a native Rust rule with no Python script for a Control to run. Its controls are the unit "
+        "tests in tools/vibeos-lint/src/rules/wow64_wide_out.rs: positive = an HIMC array and a "
+        "SIZE_T slot behind a flat thunk; negatives = the same array behind a manual thunk, and "
+        "pointers to same-width data"
     ),
     "wow64_thunk_coverage": (
         "a native Rust rule with no Python script for a Control to run. Its controls are the unit "

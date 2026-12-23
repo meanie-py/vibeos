@@ -9,7 +9,7 @@ from pathlib import Path
 
 request = json.load(sys.stdin)
 op = sys.argv[-1]
-mode = os.environ.get("DIAG_MODE", "none")
+mode = os.environ.get("VIBEOS_FAKE_DIAG_MODE", "none")
 if op == "vm_diagnostic_prepare":
     value = {"argv": request["argv"], "sidecars": []}
     if mode in ("break", "breakfire"):
@@ -24,10 +24,10 @@ if op == "vm_diagnostic_prepare":
         value["sidecars"] = [{"kind": "fixture"}]
     print(json.dumps({"ok": value}), flush=True)
 else:
-    Path(os.environ["DIAG_PID"]).write_text(str(os.getpid()))
+    Path(os.environ["VIBEOS_FAKE_DIAG_PID"]).write_text(str(os.getpid()))
     if mode in ("finish", "finish-fail") and request["kind"] == "rr":
         time.sleep(0.3)
-        Path(os.environ["DIAG_FINISHED"]).write_text("complete")
+        Path(os.environ["VIBEOS_FAKE_DIAG_FINISHED"]).write_text("complete")
         if mode == "finish-fail":
             print(
                 json.dumps(

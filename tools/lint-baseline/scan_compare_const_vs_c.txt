@@ -1,7 +1,5 @@
 sdk/lib/rust/arp-rust/src/arp/arp.rs:317: compare-const-vs-c Addhost: Rust compares with SEPARATOR where the C (base/applications/network/arp/arp.c:349) compares with EOF
-sdk/lib/rust/cdrom-rust/src/sense.rs:260: compare-const-vs-c DeviceErrorHandlerForMmc: Rust compares with SCSI_SENSE_NOT_READY, SCSI_SENSE_UNIT_ATTENTION where the C (drivers/storage/class/cdrom/sense.c:87) compares with DvdSetRpcKey, STATUS_MEDIA_CHANGED
 sdk/lib/rust/comctl32-rust/src/comctl32/button.rs:706: compare-const-vs-c BUTTON_WindowProc: Rust compares with WM_KEYUP where the C (dll/win32/comctl32/button.c:602) compares with BST_CHECKED
-sdk/lib/rust/fastfat-rust/src/verfysup.rs:530: compare-const-vs-c FatVerifyFcb: Rust compares with FcbGood, FcbNeedsToBeVerified where the C (drivers/filesystems/fastfat/verfysup.c:362) compares with FAT_NTC_ROOT_DCB
 sdk/lib/rust/freeldr-rust/src/partition.rs:265: compare-const-vs-c DiskGetBrfrPartitionEntry: Rust compares with XBOX_SIGNATURE where the C (boot/freeldr/freeldr/disk/part_brfr.c:47) compares with FATX_DATA_PARTITION
 sdk/lib/rust/ftp-rust/src/ftp/fake.rs:56: compare-const-vs-c fgetcSocket: Rust compares with SOCKET_ERROR where the C (base/applications/network/ftp/fake.c:65) compares with INVALID_SOCKET
 sdk/lib/rust/kernel32-rust/src/string/locale.rs:29603: compare-const-vs-c GetGeoInfoW: Rust compares with LOCATION_NATION where the C (dll/win32/kernel32/winnls/string/locale.c:5401) compares with GEO_ISO2

@@ -294,6 +294,16 @@ pub unsafe extern "system" fn CallMsgFilterW(lpMsg: LPMSG, nCode: i32) -> i32 {
     0
 }
 
+/// win32k packs WM_NCCALCSIZE's WINDOWPOS right after its struct. The hook's copy of the struct
+/// must point at the hook's copy of the WINDOWPOS, as User32CallWindowProcFromKernel does for a
+/// window procedure.
+unsafe fn own_window_pos(message: UINT, wParam: WPARAM, lParam: LPARAM) {
+    if message == WM_NCCALCSIZE as UINT && wParam != 0 {
+        let Params = lParam as *mut NCCALCSIZE_PARAMS;
+        (*Params).lppos = Params.add(1) as PWINDOWPOS;
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CallNextHookEx(
     Hook: HHOOK,
@@ -304,27 +314,19 @@ pub unsafe extern "system" fn CallNextHookEx(
     let ClientInfo: PCLIENTINFO;
     let Flags: ULONG_PTR;
     let Save: ULONG_PTR;
-    let pHook: PHOOK;
-    let phkNext: PHOOK;
     let mut lResult: LRESULT = 0;
 
     ClientInfo = GetWin32ClientInfo();
 
-    if (*ClientInfo).phkCurrent.is_null() {
+    let Some(pHook) = crate::wow64::read_hook((*ClientInfo).phkCurrent as _) else {
         return 0;
-    }
-
-    crate::wow64::wow64_unsupported("HOOK");
-    pHook = DesktopPtrToUser((*ClientInfo).phkCurrent as _) as PHOOK;
-
-    if (*pHook).phkNext.is_null() {
+    };
+    let Some(phkNext) = crate::wow64::read_hook(pHook.phkNext) else {
         return 0;
-    }
+    };
 
-    phkNext = DesktopPtrToUser((*pHook).phkNext as _) as PHOOK;
-
-    if (*phkNext).HookId == WH_CALLWNDPROC as _
-        || (*phkNext).HookId == WH_CALLWNDPROCRET as _
+    if phkNext.HookId == WH_CALLWNDPROC as i32
+        || phkNext.HookId == WH_CALLWNDPROCRET as i32
     {
         Save = (*ClientInfo).dwHookData;
         Flags = (*ClientInfo).CI_flags & CI_CURTHPRHOOK as ULONG_PTR;
@@ -335,7 +337,7 @@ pub unsafe extern "system" fn CallNextHookEx(
             (*ClientInfo).CI_flags &= !(CI_CURTHPRHOOK as ULONG_PTR);
         }
 
-        if (*phkNext).HookId == WH_CALLWNDPROC as _ {
+        if phkNext.HookId == WH_CALLWNDPROC as i32 {
             let pCWP: PCWPSTRUCT = lParam as PCWPSTRUCT;
 
             NtUserMessageCall(
@@ -345,7 +347,7 @@ pub unsafe extern "system" fn CallNextHookEx(
                 (*pCWP).lParam,
                 core::ptr::addr_of_mut!(lResult) as ULONG_PTR,
                 FNID_CALLWNDPROC,
-                (*phkNext).Ansi as BOOL,
+                phkNext.Ansi,
             );
         } else {
             let pCWPR: PCWPRETSTRUCT = lParam as PCWPRETSTRUCT;
@@ -359,13 +361,13 @@ pub unsafe extern "system" fn CallNextHookEx(
                 (*pCWPR).lParam,
                 core::ptr::addr_of_mut!(lResult) as ULONG_PTR,
                 FNID_CALLWNDPROCRET,
-                (*phkNext).Ansi as BOOL,
+                phkNext.Ansi,
             );
         }
         (*ClientInfo).CI_flags ^= ((*ClientInfo).CI_flags ^ Flags) & CI_CURTHPRHOOK as ULONG_PTR;
         (*ClientInfo).dwHookData = Save;
     } else {
-        lResult = NtUserCallNextHookEx(Code, wParam, lParam, (*pHook).Ansi as BOOL);
+        lResult = NtUserCallNextHookEx(Code, wParam, lParam, pHook.Ansi);
     }
 
     lResult
@@ -759,6 +761,7 @@ pub unsafe extern "system" fn User32CallHookProcFromKernel(
                     (pCWP_local as *mut u8).add(core::mem::size_of::<CWPSTRUCT>()),
                     (*Common).lParamSize as usize,
                 );
+                own_window_pos((*pCWP_local).message, (*pCWP_local).wParam, (*pCWP_local).lParam);
             }
             Result = (Proc.unwrap())((*Common).Code, (*Common).wParam, pCWP_local as LPARAM);
             HeapFree(GetProcessHeap(), 0, pCWP_local as *mut core::ffi::c_void);
@@ -784,6 +787,7 @@ pub unsafe extern "system" fn User32CallHookProcFromKernel(
                     (pCWPR_local as *mut u8).add(core::mem::size_of::<CWPRETSTRUCT>()),
                     (*Common).lParamSize as usize,
                 );
+                own_window_pos((*pCWPR_local).message, (*pCWPR_local).wParam, (*pCWPR_local).lParam);
             }
             Result = (Proc.unwrap())((*Common).Code, (*Common).wParam, pCWPR_local as LPARAM);
             HeapFree(GetProcessHeap(), 0, pCWPR_local as *mut core::ffi::c_void);

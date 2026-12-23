@@ -138,7 +138,7 @@ unsafe fn IntGetModifiers_impl(pKeyState: PBYTE) -> UINT {
     fModifiers
 }
 
-unsafe fn IntSwapModHKF(Input: UINT) -> UCHAR {
+fn IntSwapModHKF(Input: UINT) -> UCHAR {
     ((Input & 2) | ((Input & 1) << 2) | ((Input >> 2) & 1)) as UCHAR
 }
 

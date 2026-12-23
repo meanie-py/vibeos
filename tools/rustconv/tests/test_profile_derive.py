@@ -292,6 +292,24 @@ def test_interface_definitions_are_indexed_from_dot_cmake_files_too(tmp_path):
     assert index["oldnames"] == ("-D_CRT_DECLARE_NONSTDC_NAMES=1", "-D_CRT_NONSTDC_NO_DEPRECATE")
 
 
+def test_the_cmake_walk_skips_cache_directories_wherever_they_are(tmp_path):
+    """Cargo tags each target directory with CACHEDIR.TAG; a directory merely NAMED target is
+    source."""
+    from rustconv.profile_derive import _cmake_files
+
+    want = []
+    for rel, tagged in (("sdk/lib/a", False), ("dll/target", False), ("sdk/lib/out/x", True)):
+        d = tmp_path / rel
+        d.mkdir(parents=True)
+        if tagged:
+            (d.parent / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
+        for name in ("CMakeLists.txt", "extra.cmake"):
+            (d / name).write_text("")
+            if not tagged:
+                want.append(d / name)
+    assert sorted(_cmake_files(tmp_path)) == sorted(want)
+
+
 def test_arch_conditional_sources_resolve_against_the_requested_arch(tmp_path):
     cmake = (
         "list(APPEND SOURCE main.c)\n"
@@ -1112,7 +1130,7 @@ def test_scaffold_writes_the_crate_skeleton(tmp_path):
     assert 'features = ["user"]' in cargo and "ntdll-sys" in cargo
     lib = (out / "src/lib.rs").read_text()
     assert "pub mod main;" in lib and "pub mod helper;" in lib
-    assert "#[panic_handler]" in lib and "rust_eh_personality" in lib
+    assert "#[panic_handler]" in lib and "fn rust_eh_personality" not in lib
     # an ungenerated island must FAIL the build loudly, never compile as an empty module
     assert "compile_error!" in (out / "src/types_i386.rs").read_text()
 

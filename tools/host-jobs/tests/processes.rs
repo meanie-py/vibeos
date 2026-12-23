@@ -1850,3 +1850,232 @@ fn a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot() {
         "every child ran on its waiting parent's slot:\n{log}"
     );
 }
+
+/// A `--cpus <cpus> --grow` lint of `class` on an 8-slot host, until `release-<name>` appears.
+/// Its shell writes the width it started at and the ticket it is given to `<name>.width`.
+fn spawn_growing(f: &Fixture, class: &str, cpus: &str, name: &str) -> Child {
+    growing(f, class, cpus, name).spawn().unwrap()
+}
+fn growing(f: &Fixture, class: &str, cpus: &str, name: &str) -> Command {
+    let mut command = f.command();
+    command
+        .env("VIBEOS_HOST_JOB_SLOTS", "8")
+        .env("VIBEOS_JOB_CLASS", class)
+        .args(["--kind", "lint", "--cpus", cpus, "--grow", "--", "sh", "-c"])
+        .arg(format!(
+            "echo \"$VIBEOS_HOST_JOB_CPUS ${{VIBEOS_HOST_JOB_TICKET:-none}}\" > '{0}.width'; touch '{0}'; \
+             while test ! -f '{1}'; do sleep .02; done",
+            f.0.join(name).display(),
+            f.0.join(format!("release-{name}")).display()
+        ));
+    command
+}
+/// The width a growing job started at, and the ticket it reads its width from.
+fn growing_ticket(f: &Fixture, name: &str) -> (String, PathBuf) {
+    let line = fs::read_to_string(f.0.join(format!("{name}.width"))).unwrap();
+    let (width, ticket) = line.trim().split_once(' ').unwrap();
+    (width.into(), ticket.into())
+}
+/// The number at the start of `key`'s value, or of its list.
+fn field(body: &str, key: &str) -> Option<usize> {
+    let value = body.split_once(&format!("\"{key}\":"))?.1.trim_start_matches('[');
+    value.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+/// None too while the ticket is half written: it is rewritten in place.
+fn ticket_field(ticket: &PathBuf, key: &str) -> Option<usize> {
+    let body = fs::read_to_string(ticket).ok()?;
+    body.ends_with('}').then(|| field(&body, key))?
+}
+fn wait_weight(ticket: &PathBuf, want: usize) {
+    let mut end = test_budget::fixed(Duration::from_secs(20));
+    while ticket_field(ticket, "cpu_weight") != Some(want) {
+        end.check(|| format!("weight {want}: {:?}", fs::read_to_string(ticket)));
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+/// Which of the 8 slot files somebody holds, whatever the tickets say.
+fn locked_slots(f: &Fixture) -> Vec<usize> {
+    unsafe extern "C" {
+        fn flock(fd: i32, op: i32) -> i32;
+    }
+    use std::os::fd::AsRawFd;
+    (0..8)
+        .filter(|i| {
+            fs::File::open(f.0.join(format!("job-cpu-{i:03}")))
+                .is_ok_and(|file| unsafe { flock(file.as_raw_fd(), 2 | 4) } != 0)
+        })
+        .collect()
+}
+
+/// A narrowed job takes the slots that free up while it runs, after the jobs that wait for them,
+/// and its ticket never names a slot it has not locked.
+#[test]
+fn a_narrowed_job_grows_into_slots_nobody_waits_for() {
+    let f = Fixture::new();
+    let mut others: Vec<Child> =
+        (0..7).map(|i| spawn_class(&f, "interactive", "compile", "1", &format!("o{i}"))).collect();
+    for i in 0..7 {
+        f.wait(&format!("o{i}"));
+    }
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1");
+    // Two jobs wait for the first two slots that free up: they get them, not the lint.
+    let mut next: Vec<Child> =
+        (0..2).map(|i| spawn_class(&f, "interactive", "compile", "1", &format!("n{i}"))).collect();
+    thread::sleep(Duration::from_millis(200));
+    f.release("o0", &mut others[0]);
+    f.release("o1", &mut others[1]);
+    f.wait("n0");
+    f.wait("n1");
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(1), "no slot was left over");
+    // Nobody waits for these five; it asked for four in all.
+    for i in 2..7 {
+        f.release(&format!("o{i}"), &mut others[i]);
+    }
+    wait_weight(&ticket, 4);
+    let body = fs::read_to_string(&ticket).unwrap();
+    let slots = body.split_once("\"cpu_slots\":[").unwrap().1.split_once(']').unwrap().0;
+    let slots: Vec<usize> = slots.split(',').map(|s| s.parse().unwrap()).collect();
+    let locked = locked_slots(&f);
+    assert_eq!(slots.len(), 4);
+    assert!(slots.iter().all(|slot| locked.contains(slot)), "{slots:?} of {locked:?}");
+    assert_eq!(locked.len(), 6, "its four and the two that waited: {locked:?}");
+    f.release("lint", &mut lint);
+    f.release("n0", &mut next[0]);
+    f.release("n1", &mut next[1]);
+    assert_eq!(locked_slots(&f), Vec::<usize>::new());
+    let metrics = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let line = metrics.lines().find(|l| l.contains("cpu_grown_from")).expect("the run's record");
+    assert_eq!((field(line, "cpu_grown_from"), field(line, "cpu_weight")), (Some(1), Some(4)));
+}
+
+/// A job that starts narrow reserves, from the start, for the width it may grow to: the peak of
+/// its command's wide runs, which narrow runs (and an older broker's record of them) leave alone.
+#[test]
+fn a_narrow_start_reserves_for_the_wide_run_it_may_become() {
+    let f = Fixture::new();
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    assert_eq!(growing_ticket(&f, "lint"), ("4".into(), "none".into()), "alone: full width");
+    f.release("lint", &mut lint);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let key = log.split("\"profile_key\":\"").nth(1).unwrap().split('"').next().unwrap();
+    let profiles = f.0.join("memory-profiles");
+    let wide = profiles.join(".wide").join(key);
+    let line = fs::read_to_string(&wide).unwrap();
+    let [_, width, at, later] = line.trim().split(' ').collect::<Vec<_>>()[..] else {
+        panic!("{line}")
+    };
+    assert_eq!((width, later), ("4", "0"), "{line}");
+    fs::write(&wide, format!("400000 4 {at} 0\n")).unwrap();
+    fs::write(profiles.join(key), "1000\n").unwrap();
+    for name in ["lint", "release-lint", "lint.width"] {
+        fs::remove_file(f.0.join(name)).unwrap();
+    }
+
+    // Not `spawn_class`: any job may dispatch, by its own budget, and those have 128 MiB.
+    let mut others: Vec<Child> =
+        (0..7).map(|i| spawn_growing(&f, "interactive", "1", &format!("o{i}"))).collect();
+    for i in 0..7 {
+        f.wait(&format!("o{i}"));
+    }
+    // By its profile now, not the fixture's fixed estimate.
+    let mut lint = growing(&f, "interactive", "1-4", "lint")
+        .env_remove("VIBEOS_HOST_JOB_MEMORY_MIB")
+        .spawn()
+        .unwrap();
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1");
+    let reserved = 400000 + 400000 / 4 + 64 * 1024;
+    assert_eq!(ticket_field(&ticket, "memory_kib"), Some(reserved));
+    for (i, other) in others.iter_mut().enumerate() {
+        f.release(&format!("o{i}"), other);
+    }
+    wait_weight(&ticket, 4);
+    assert_eq!(ticket_field(&ticket, "memory_kib"), Some(reserved), "grown, on the same reservation");
+    f.release("lint", &mut lint);
+    let after = fs::read_to_string(&wide).unwrap();
+    assert!(after.contains(&format!("400000 4 {at} 0\n")), "a grown run ages nothing: {after}");
+}
+
+/// Beside a gate a lane job grows only as far as a new lane job could start: not into the reserve.
+#[test]
+fn a_lane_job_does_not_grow_into_the_landing_reserve() {
+    let f = Fixture::new();
+    let mut gate = spawn_class(&f, "integration", "compile", "1", "gate");
+    let mut lanes: Vec<Child> =
+        (0..3).map(|i| spawn_class(&f, "interactive", "compile", "1", &format!("l{i}"))).collect();
+    f.wait("gate");
+    for i in 0..3 {
+        f.wait(&format!("l{i}"));
+    }
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1", "lanes hold four of eight, their most beside a gate");
+    thread::sleep(Duration::from_millis(2500));
+    assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(1), "three slots free, all reserved");
+    f.release("l0", &mut lanes[0]);
+    wait_weight(&ticket, 2);
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(2), "one lane slot came free");
+    f.release("gate", &mut gate);
+    wait_weight(&ticket, 4);
+    for i in 1..3 {
+        f.release(&format!("l{i}"), &mut lanes[i]);
+    }
+    f.release("lint", &mut lint);
+}
+
+/// Killed at any moment, a grown job leaves nothing behind: its guardian holds every slot, so the
+/// first pass after its death finds them all free and its ticket gone.
+#[test]
+fn a_grown_job_killed_gives_every_slot_back() {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    // Spread over a growth step (one a second), so some kills land before it and some after.
+    for delay in [0, 300, 900, 1000, 1100, 1700] {
+        let f = Fixture::new();
+        let mut other = spawn_class(&f, "interactive", "lint", "4", "other");
+        let mut fill = spawn_class(&f, "interactive", "lint", "3", "fill");
+        f.wait("other");
+        f.wait("fill");
+        let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+        f.wait("lint");
+        let (width, ticket) = growing_ticket(&f, "lint");
+        assert_eq!(width, "1");
+        f.release("other", &mut other);
+        thread::sleep(Duration::from_millis(delay));
+        let guardian = loop {
+            if let Some(pid) = ticket_field(&ticket, "guardian_pid") {
+                break pid as i32;
+            }
+        };
+        assert_eq!(unsafe { kill(guardian, 9) }, 0);
+        let _ = lint.wait();
+        // Four slots only a dead lint could still hold, beside `fill`'s three.
+        let mut after = spawn_class(&f, "interactive", "lint", "4", "after");
+        f.wait("after");
+        assert_eq!(locked_slots(&f).len(), 7, "killed after {delay} ms");
+        assert!(!ticket.exists(), "killed after {delay} ms");
+        fs::write(f.0.join("release-lint"), "").unwrap();
+        f.release("after", &mut after);
+        f.release("fill", &mut fill);
+    }
+}
+
+/// A job that got its full width, or never asked to grow, is told of no ticket to follow.
+#[test]
+fn only_a_narrowed_growing_job_is_given_its_ticket() {
+    let f = Fixture::new();
+    let mut full = spawn_growing(&f, "interactive", "4", "full");
+    f.wait("full");
+    let line = fs::read_to_string(f.0.join("full.width")).unwrap();
+    assert_eq!(line.trim(), "4 none");
+    f.release("full", &mut full);
+}

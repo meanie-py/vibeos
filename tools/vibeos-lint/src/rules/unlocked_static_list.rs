@@ -44,6 +44,13 @@ static LOCK: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
+/// A shared hold keeps writers out but lets another inserter in beside this one: samsrv filled its
+/// display cache that way.
+static SHARED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Shared|_shared$").unwrap());
+/// User mode's guards over a closure, the last argument: `seh_lock::with_critsec` and
+/// `with_resource_exclusive`, and the wrappers the RPC servers build on them.
+static CLOSURE_GUARD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^with_(?:critsec|\w+_exclusive|\w+_lock)$").unwrap());
 /// Boot-phase init: `IopInitPlugPlayEvents`, `PnpInitPhase0`, `IoInitSystem`, `DriverEntry`.
 /// NOT `Initialize`: `PiInitializeDevNode` initializes an object at runtime, under SMP, and
 /// excusing it hid one of plugplay.rs's five real inserters.
@@ -142,6 +149,10 @@ fn lock_ranges(nodes: &[Node<'_>], src: &str) -> Vec<std::ops::Range<usize>> {
             {
                 ranges.push(body.byte_range());
             }
+        } else if CLOSURE_GUARD.is_match(text(callee, src).rsplit("::").next().unwrap_or("")) {
+            let mut cursor = args.walk();
+            let last = args.named_children(&mut cursor).filter(|p| !p.is_extra()).last();
+            ranges.extend(last.filter(|p| p.kind() == "closure_expression").map(|p| p.byte_range()));
         } else if text(callee, src).rsplit("::").next() == Some("enter_loader_section") {
             // Only the serialized loader initialization path can skip entry.
             if !args.named_child(0).is_some_and(|arg| {
@@ -226,7 +237,7 @@ fn functions(root: Node<'_>, src: &str, file: &str, heads: &BTreeSet<String>) ->
             if MUTATORS.contains(&id) && !guarded {
                 func.mutates = true;
             }
-            if LOCK.is_match(id) {
+            if LOCK.is_match(id) && !SHARED.is_match(id) {
                 func.locks = true;
             }
             // A call through a plain name or a path: `foo(..)`, `m::foo(..)`.
@@ -426,6 +437,22 @@ mod tests {
             unsafe fn a() { ExAcquireFastMutex(&M); helper(); }\n\
             unsafe fn b() { let _g = L.lock(); helper(); }\n";
         assert!(scan(src).is_empty(), "{:?}", scan(src));
+    }
+
+    #[test]
+    fn the_rpc_servers_guards_cover_their_closure_only_when_exclusive() {
+        let src = "static mut Q: LIST_ENTRY = zeroed();
+            unsafe fn helper() { RemoveHeadList(&raw mut Q); }
+            unsafe fn a() { seh_lock::with_critsec(cs, || InsertTailList(&raw mut Q, e)); }
+            unsafe fn b() { with_sam_exclusive(|| { helper(); }) }";
+        assert!(scan(src).is_empty());
+        // samsrv's display cache: two shared holders filled the list at once.
+        assert_eq!(scan(&src.replace("_exclusive", "_shared")).len(), 1);
+        assert_eq!(scan(&src.replace("helper(); })", "}); helper();")).len(), 1);
+        let bare = "static mut Q: LIST_ENTRY = zeroed();
+            unsafe fn a() { RtlAcquireResourceShared(r, 1); InsertTailList(&raw mut Q, e); }";
+        assert_eq!(scan(bare).len(), 1);
+        assert!(scan(&bare.replace("Shared", "Exclusive")).is_empty());
     }
 
     #[test]

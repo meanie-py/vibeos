@@ -10,7 +10,7 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::ex::*;
 
-use ntkrnl_sys::ddk::{ACCESS_MASK, ANSI_STRING, ERESOURCE, ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite, ExInitializeResourceLite, ExReleaseResourceLite, FILE_STANDARD_INFORMATION, HANDLE, IMAGE_INFO, IMAGE_LOAD_CONFIG_DIRECTORY, IMAGE_THUNK_DATA, KMUTANT, KPROCESSOR_MODE, KeAcquireSpinLockRaiseToSynch, KeEnterCriticalRegion, KeFlushCurrentTb, KeFlushQueuedDpcs, KeInitializeSpinLock, KeLeaveCriticalRegion, KeQueryPerformanceCounter, KeReleaseMutant, KeStackAttachProcess, KeUnstackDetachProcess, KeWaitForSingleObject, LARGE_INTEGER, LDR_DATA_TABLE_ENTRY, LIST_ENTRY, LOAD_IMPORTS, LOGICAL, LdrRelocateImageWithBias, LdrVerifyMappedImageMatchesChecksum, OBJECT_ATTRIBUTES, OB_OPEN_REASON, ObReferenceObjectByHandle, PEPROCESS, PETHREAD, PHANDLE_TABLE, PHANDLE_TABLE_ENTRY, PIMAGE_EXPORT_DIRECTORY, PIMAGE_IMPORT_DESCRIPTOR, PIMAGE_NT_HEADERS, PIMAGE_SECTION_HEADER, POBJECT_HEADER, POBJECT_TYPE, PSECTION, ZwClose, ZwCreateSection, ZwOpenFile, _EPROCESS, _ETHREAD, _HANDLE_TABLE_ENTRY, _IMAGE_NT_HEADERS, _IO_STATUS_BLOCK, _KAPC_STATE, _LDR_DATA_TABLE_ENTRY, _MM_IMAGE_SECTION_OBJECT, _MMPTE, _OBJECT_HEADER, _OBJECT_TYPE, _UNICODE_STRING};
+use ntkrnl_sys::ddk::{ACCESS_MASK, ANSI_STRING, ERESOURCE, ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite, ExInitializeResourceLite, ExReleaseResourceLite, FILE_STANDARD_INFORMATION, HANDLE, IMAGE_INFO, IMAGE_LOAD_CONFIG_DIRECTORY, IMAGE_SECTION_HEADER, IMAGE_THUNK_DATA, KMUTANT, KPROCESSOR_MODE, KeAcquireSpinLockRaiseToSynch, KeEnterCriticalRegion, KeFlushCurrentTb, KeFlushQueuedDpcs, KeInitializeSpinLock, KeLeaveCriticalRegion, KeQueryPerformanceCounter, KeReleaseMutant, KeStackAttachProcess, KeUnstackDetachProcess, KeWaitForSingleObject, LARGE_INTEGER, LDR_DATA_TABLE_ENTRY, LIST_ENTRY, LOAD_IMPORTS, LOGICAL, LdrRelocateImageWithBias, LdrVerifyMappedImageMatchesChecksum, MiDecrementShareCount, OBJECT_ATTRIBUTES, OB_OPEN_REASON, ObReferenceObjectByHandle, PEPROCESS, PETHREAD, PHANDLE_TABLE, PHANDLE_TABLE_ENTRY, PIMAGE_EXPORT_DIRECTORY, PIMAGE_IMPORT_DESCRIPTOR, PIMAGE_NT_HEADERS, PIMAGE_SECTION_HEADER, POBJECT_HEADER, POBJECT_TYPE, PSECTION, ZwClose, ZwCreateSection, ZwOpenFile, _EPROCESS, _ETHREAD, _HANDLE_TABLE_ENTRY, _IMAGE_NT_HEADERS, _IO_STATUS_BLOCK, _KAPC_STATE, _LDR_DATA_TABLE_ENTRY, _MM_IMAGE_SECTION_OBJECT, _MMPTE, _OBJECT_HEADER, _OBJECT_TYPE, _UNICODE_STRING};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 use super::helpers::*;
 
@@ -641,12 +641,47 @@ unsafe fn MiProcessLoaderEntry(ldr_entry: *mut LDR_DATA_TABLE_ENTRY, insert: BOO
     }
 }
 
+/// Repoint every boot module's imports from a driver's old address range to its new one.
 unsafe fn MiUpdateThunks(
-    _loader_block: *mut LOADER_PARAMETER_BLOCK,
-    _old_base: PVOID,
-    _new_base: PVOID,
-    _size: ULONG,
+    loader_block: *mut LOADER_PARAMETER_BLOCK,
+    old_base: PVOID,
+    new_base: PVOID,
+    size: ULONG,
 ) {
+    let old_start = old_base as ULONG_PTR;
+    let old_end = old_start + size as ULONG_PTR;
+    let delta = (new_base as ULONG_PTR).wrapping_sub(old_start);
+
+    let head = core::ptr::addr_of_mut!((*loader_block).LoadOrderListHead);
+    let mut next = (*head).Flink;
+    while next != head {
+        let ldr_entry = (next as *mut u8)
+            .sub(core::mem::offset_of!(LDR_DATA_TABLE_ENTRY, InLoadOrderLinks))
+            as *mut LDR_DATA_TABLE_ENTRY;
+        next = (*next).Flink;
+
+        let mut import_size: ULONG = 0;
+        let mut descriptor = RtlImageDirectoryEntryToData(
+            (*ldr_entry).DllBase,
+            1,
+            IMAGE_DIRECTORY_ENTRY_IMPORT,
+            &mut import_size,
+        ) as PIMAGE_IMPORT_DESCRIPTOR;
+        if descriptor.is_null() {
+            continue;
+        }
+        while (*descriptor).Name != 0 && (*descriptor).__bindgen_anon_1.OriginalFirstThunk != 0 {
+            let mut thunk = ((*ldr_entry).DllBase as ULONG_PTR
+                + (*descriptor).FirstThunk as ULONG_PTR) as *mut ULONG_PTR;
+            while *thunk != 0 {
+                if *thunk >= old_start && *thunk < old_end {
+                    *thunk = (*thunk).wrapping_add(delta);
+                }
+                thunk = thunk.add(1);
+            }
+            descriptor = descriptor.add(1);
+        }
+    }
 }
 
 extern "system" {
@@ -1017,9 +1052,8 @@ pub unsafe extern "system" fn MmUnloadSystemImage(image_handle: PVOID) -> NTSTAT
     MiClearImports(ldr_entry);
 
     // Delete the image mapping and return its system PTEs (upstream 6c515f5aa66; the C
-    // used to say "FIXME: Free the driver" and leak it). Only images MmLoadSystemImage
-    // put into system PTE space carry LDRP_SYSTEM_MAPPED -- the boot drivers still sit
-    // wherever the loader placed them, and are left alone.
+    // used to say "FIXME: Free the driver" and leak it). Only images in system PTE space
+    // carry LDRP_SYSTEM_MAPPED; one that MiReloadBootLoadedDrivers could not move is left alone.
     if ((*ldr_entry).Flags & LDRP_SYSTEM_MAPPED) != 0 {
         MiUnmapSystemImage((*ldr_entry).DllBase, (*ldr_entry).SizeOfImage);
     } else {
@@ -1061,10 +1095,83 @@ pub unsafe extern "system" fn MiFreeInitializationCode(init_start: PVOID, init_e
     MiDeleteSystemPageableVm(pointer_pte, pages_freed as PFN_NUMBER, 0, core::ptr::null_mut());
 }
 
+/// The pages of the discardable sections at the end of an image, as (start, end) addresses.
+/// Walks back from the last section and stops at the first that has to stay; a page shared with
+/// that one stays too.
+fn discardable_tail(
+    dll_base: PVOID,
+    size_of_image: ULONG,
+    sections: &[IMAGE_SECTION_HEADER],
+) -> Option<(PVOID, PVOID)> {
+    let page_mask = PAGE_SIZE as ULONG_PTR - 1;
+    let first = sections
+        .iter()
+        .rev()
+        .take_while(|section| section.Characteristics & IMAGE_SCN_MEM_DISCARDABLE != 0)
+        .last()?;
+    let base = dll_base as ULONG_PTR;
+    let start = (base + first.VirtualAddress as ULONG_PTR + page_mask) & !page_mask;
+    let end = base + (size_of_image as ULONG_PTR & !page_mask);
+    (start < end).then_some((start as PVOID, end as PVOID))
+}
+
+/// Free the discardable sections of the images the loader brought in: the kernel, the HAL and
+/// the boot drivers. Later drivers were done by MmFreeDriverInitialization, and so were the boot
+/// drivers with a DriverEntry; their PTEs are already zero, which the free skips.
+///
+/// The C also takes a section named INIT anywhere in the image, and returns the range holding
+/// its own code for the caller to free after it. No image here has an INIT section: the Rust
+/// code all lives in .text, this function included, so nothing is returned.
 #[no_mangle]
-pub unsafe extern "system" fn MiFindInitializationCode(_start_va: *mut PVOID, _end_va: *mut PVOID) {
-    let _start_va = opaque_ptr(_start_va);
-    let _end_va = opaque_ptr(_end_va);
+pub unsafe extern "system" fn MiFindInitializationCode(start_va: *mut PVOID, end_va: *mut PVOID) {
+    extern "system" {
+        fn RtlImageNtHeader(base: PVOID) -> PVOID;
+    }
+    let start_va = opaque_ptr(start_va);
+    let end_va = opaque_ptr(end_va);
+    core::ptr::write_volatile(start_va, core::ptr::null_mut());
+    core::ptr::write_volatile(end_va, core::ptr::null_mut());
+
+    KeEnterCriticalRegion();
+    KeWaitForSingleObject(
+        core::ptr::addr_of_mut!(MmSystemLoadLock) as _,
+        WrVirtualMemory as _,
+        0,
+        0,
+        core::ptr::null_mut(),
+    );
+    ExAcquireResourceExclusiveLite(core::ptr::addr_of_mut!(PsLoadedModuleResource), 1);
+
+    let head = core::ptr::addr_of_mut!(PsLoadedModuleList);
+    let mut next = (*head).Flink;
+    while next != head {
+        let ldr_entry = (next as *mut u8)
+            .sub(core::mem::offset_of!(LDR_DATA_TABLE_ENTRY, InLoadOrderLinks))
+            as *mut LDR_DATA_TABLE_ENTRY;
+        next = (*next).Flink;
+        if (*ldr_entry).Flags & LDRP_MM_LOADED != 0 {
+            continue;
+        }
+        let nt_headers = RtlImageNtHeader((*ldr_entry).DllBase) as PIMAGE_NT_HEADERS;
+        if nt_headers.is_null() {
+            continue;
+        }
+        let sections = core::slice::from_raw_parts(
+            (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+                .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+                as *const IMAGE_SECTION_HEADER,
+            (*nt_headers).FileHeader.NumberOfSections as usize,
+        );
+        if let Some((start, end)) =
+            discardable_tail((*ldr_entry).DllBase, (*ldr_entry).SizeOfImage, sections)
+        {
+            MiFreeInitializationCode(start, end);
+        }
+    }
+
+    ExReleaseResourceLite(core::ptr::addr_of_mut!(PsLoadedModuleResource));
+    KeReleaseMutant(core::ptr::addr_of_mut!(MmSystemLoadLock), MUTANT_INCREMENT, 0, 0);
+    KeLeaveCriticalRegion();
 }
 
 #[no_mangle]
@@ -1074,51 +1181,158 @@ pub unsafe extern "system" fn MmFreeDriverInitialization(ldr_entry: *mut LDR_DAT
     }
     let ldr_entry = opaque_ptr(ldr_entry);
 
-    // The boot drivers still sit where the loader placed them, because
-    // MiReloadBootLoadedDrivers is not translated: those pages are not ours to delete
-    // (MmUnloadSystemImage leaves them alone for the same reason).
+    // An image MiReloadBootLoadedDrivers left where the loader placed it: those pages are not
+    // ours to delete (MmUnloadSystemImage leaves them alone for the same reason).
     if ((*ldr_entry).Flags & LDRP_SYSTEM_MAPPED) == 0 {
         return;
     }
-
-    let dll_base = (*ldr_entry).DllBase;
-    let end_pte = MiAddressToPte(dll_base).add(((*ldr_entry).SizeOfImage >> PAGE_SHIFT) as usize);
-    let nt_headers = RtlImageNtHeader(dll_base) as PIMAGE_NT_HEADERS;
+    let nt_headers = RtlImageNtHeader((*ldr_entry).DllBase) as PIMAGE_NT_HEADERS;
     if nt_headers.is_null() {
         return;
     }
-    let sections = (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
-        .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
-        as PIMAGE_SECTION_HEADER;
-
-    // Only the discardable sections at the end of the image go: walk back from the last one
-    // and stop at the first that has to stay.
-    let mut discard: PIMAGE_SECTION_HEADER = core::ptr::null_mut();
-    for i in (0..(*nt_headers).FileHeader.NumberOfSections as usize).rev() {
-        let section = sections.add(i);
-        if (*section).Characteristics & IMAGE_SCN_MEM_DISCARDABLE == 0 {
-            break;
-        }
-        discard = section;
+    let sections = core::slice::from_raw_parts(
+        (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+            .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+            as *const IMAGE_SECTION_HEADER,
+        (*nt_headers).FileHeader.NumberOfSections as usize,
+    );
+    if let Some((start, end)) =
+        discardable_tail((*ldr_entry).DllBase, (*ldr_entry).SizeOfImage, sections)
+    {
+        MiFreeInitializationCode(start, end);
     }
-    if discard.is_null() {
-        return;
-    }
-
-    // Round up: a page shared with the section before it stays.
-    let page_mask = PAGE_SIZE as ULONG_PTR - 1;
-    let start = (dll_base as ULONG_PTR + (*discard).VirtualAddress as ULONG_PTR + page_mask) & !page_mask;
-    let start_pte = MiAddressToPte(start as PVOID);
-    if start_pte >= end_pte {
-        return;
-    }
-    let page_count = (end_pte as usize - start_pte as usize) / core::mem::size_of::<MMPTE>();
-    MiDeleteSystemPageableVm(start_pte, page_count as PFN_NUMBER, 0, core::ptr::null_mut());
 }
 
+/// Move the boot drivers out of the loader's memory into system PTEs: same pages, new
+/// addresses. From then on they are ordinary system-mapped images, so their pages can be freed.
+///
+/// Two differences from the C:
+/// - It skips "the first 4" modules, meaning the kernel, HAL, KDCOM and BOOTVID. Here WDFLDR is
+///   fourth and BOOTVID fifth, so the last two are matched by name.
+/// - It leaves the loader's mapping in place and the PFNs pointing at it ("FIXME: We'll need to
+///   fixup the PFN linkage"). The page would then stay mapped at its old address after it is
+///   freed and reused. Here each page is handed over to its new PTE and the old one is erased,
+///   so a pointer into the old range faults.
 #[no_mangle]
-pub unsafe extern "system" fn MiReloadBootLoadedDrivers(_loader_block: *mut LOADER_PARAMETER_BLOCK) {
-    let _loader_block = opaque_ptr(_loader_block);
+pub unsafe extern "system" fn MiReloadBootLoadedDrivers(loader_block: *mut LOADER_PARAMETER_BLOCK) {
+    extern "system" {
+        fn RtlImageNtHeader(base: PVOID) -> PVOID;
+    }
+    extern "C" {
+        fn DbgPrint(Format: *const i8, ...) -> u32;
+    }
+    let loader_block = opaque_ptr(loader_block);
+
+    let head = core::ptr::addr_of_mut!((*loader_block).LoadOrderListHead);
+    let mut next = (*head).Flink;
+    let mut index = 0;
+    while next != head {
+        let ldr_entry = (next as *mut u8)
+            .sub(core::mem::offset_of!(LDR_DATA_TABLE_ENTRY, InLoadOrderLinks))
+            as *mut LDR_DATA_TABLE_ENTRY;
+        next = (*next).Flink;
+        index += 1;
+
+        // The kernel and HAL come first. The debugger transport and boot video are already in
+        // use, with pointers into them held elsewhere.
+        let name = core::ptr::addr_of!((*ldr_entry).BaseDllName);
+        if index <= 2
+            || unicode_string_eq_ascii_ci(name, b"kdcom.dll\0".as_ptr() as *const i8)
+            || unicode_string_eq_ascii_ci(name, b"bootvid.dll\0".as_ptr() as *const i8)
+        {
+            continue;
+        }
+
+        let old_base = (*ldr_entry).DllBase;
+        let nt_header = RtlImageNtHeader(old_base) as PIMAGE_NT_HEADERS;
+        if nt_header.is_null()
+            || (*nt_header).FileHeader.Characteristics & IMAGE_FILE_RELOCS_STRIPPED != 0
+            || (*nt_header).OptionalHeader.NumberOfRvaAndSizes <= IMAGE_DIRECTORY_ENTRY_BASERELOC as ULONG
+        {
+            continue;
+        }
+        let directory =
+            (*nt_header).OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_BASERELOC];
+        let has_relocs = directory.VirtualAddress != 0;
+        if has_relocs
+            && directory.VirtualAddress as usize + directory.Size as usize
+                > (*ldr_entry).SizeOfImage as usize
+        {
+            continue;
+        }
+
+        let old_pte = MiAddressToPte(old_base);
+        let pte_count = ROUND_TO_PAGES((*ldr_entry).SizeOfImage as usize) >> PAGE_SHIFT;
+        // ASSERT in the C: the loader maps the whole image with small pages.
+        if !(0..pte_count).all(|i| (*old_pte.add(i)).valid()) {
+            DbgPrint(
+                b"[Mm0]: %wZ is not fully mapped, leaving it where it is\n\0".as_ptr() as *const i8,
+                name,
+            );
+            continue;
+        }
+
+        let new_pte = MiReserveSystemPtes(pte_count as ULONG, SystemPteSpace);
+        if new_pte.is_null() {
+            DbgPrint(b"[Mm0]: Couldn't allocate driver section!\n\0".as_ptr() as *const i8);
+            return;
+        }
+        let new_base = MiPteToAddress(new_pte);
+
+        let old_irql = MiAcquirePfnLock();
+        let mut temp_pte = ValidKernelPte;
+        for i in 0..pte_count {
+            let from = old_pte.add(i);
+            let to = new_pte.add(i);
+            let page = PFN_FROM_PTE(from);
+            temp_pte.set_page_frame_number(page);
+            MI_WRITE_VALID_PTE(to, temp_pte);
+
+            // The page now belongs to the new PTE, and counts in that PTE's page table.
+            let pfn = MiGetPfnEntry(page);
+            let new_table = PFN_FROM_PTE(MiAddressToPte(to as PVOID));
+            let old_table = PFN_FROM_PTE(MiAddressToPte(from as PVOID));
+            let pfn_table = MiGetPfnEntry(new_table);
+            (*pfn_table).set_share_count((*pfn_table).share_count() + 1);
+            (*pfn).set_pte_address(to);
+            (*pfn).set_pte_frame(new_table);
+            (*pfn).set_modified(true);
+
+            MI_ERASE_PTE(from);
+            MiDecrementShareCount(MiGetPfnEntry(old_table) as _, old_table as _);
+        }
+        MiReleasePfnLock(old_irql);
+        KeFlushEntireTb(1, 1);
+
+        // Relocate from where the loader put the image, not from its preferred base.
+        let nt_header = RtlImageNtHeader(new_base) as PIMAGE_NT_HEADERS;
+        (*nt_header).OptionalHeader.ImageBase = old_base as ULONG_PTR as _;
+        if has_relocs {
+            let status = LdrRelocateImageWithBias(
+                new_base,
+                0,
+                b"SYSLDR\0".as_ptr() as _,
+                STATUS_SUCCESS as _,
+                STATUS_CONFLICTING_ADDRESSES as _,
+                STATUS_INVALID_IMAGE_FORMAT as _,
+            );
+            if status as NTSTATUS != STATUS_SUCCESS {
+                // ERROR_FATAL in the C. The image is half relocated, so nothing can run it.
+                KeBugCheckEx(MEMORY_MANAGEMENT, 0x1236, old_base as _, new_base as _, status as _);
+            }
+        }
+
+        (*ldr_entry).DllBase = new_base;
+        MiUpdateThunks(loader_block, old_base, new_base, (*ldr_entry).SizeOfImage);
+        (*ldr_entry).Flags |= LDRP_SYSTEM_MAPPED;
+        (*ldr_entry).EntryPoint = (new_base as ULONG_PTR
+            + (*nt_header).OptionalHeader.AddressOfEntryPoint as ULONG_PTR) as PVOID;
+        (*ldr_entry).SizeOfImage = (pte_count << PAGE_SHIFT) as ULONG;
+
+        // The relocated code went through the D-cache; see the same sweep in MmLoadSystemImage.
+        #[cfg(target_arch = "aarch64")]
+        ntkrnl_sys::inline::ke::KeSweepICache(new_base, (*ldr_entry).SizeOfImage as ULONG_PTR);
+    }
 }
 
 /// Give every boot-loaded module its LoadCount and LoadedImports, as MmLoadSystemImage does
@@ -1309,7 +1523,39 @@ unsafe fn MiBuildImportsForBootDrivers() -> NTSTATUS {
     STATUS_SUCCESS
 }
 
-unsafe fn MiLocateKernelSections(_ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
+/// Remember where the kernel's resources and pool code are. A bugcheck later makes the
+/// resources writable, to format the bugcheck text in place.
+unsafe fn MiLocateKernelSections(ldr_entry: *mut LDR_DATA_TABLE_ENTRY) {
+    extern "system" {
+        fn RtlImageNtHeader(base: PVOID) -> PVOID;
+    }
+    let base = (*ldr_entry).DllBase as ULONG_PTR;
+    let nt_headers = RtlImageNtHeader(base as PVOID) as PIMAGE_NT_HEADERS;
+    let sections = (core::ptr::addr_of!((*nt_headers).OptionalHeader) as *const u8)
+        .add((*nt_headers).FileHeader.SizeOfOptionalHeader as usize)
+        as PIMAGE_SECTION_HEADER;
+    for i in 0..(*nt_headers).FileHeader.NumberOfSections as usize {
+        let section = sections.add(i);
+        let size = core::cmp::max((*section).SizeOfRawData, (*section).Misc.VirtualSize) as ULONG_PTR;
+        let start = base + (*section).VirtualAddress as ULONG_PTR;
+        let name: [u8; 8] = core::ptr::read(core::ptr::addr_of!((*section).Name) as *const [u8; 8]);
+        // The C compares only as many bytes as it shows here.
+        if name.starts_with(b".rsr") {
+            let page = PAGE_SIZE as ULONG_PTR;
+            MiKernelResourceStartPte = MiAddressToPte(start as PVOID);
+            MiKernelResourceEndPte =
+                MiAddressToPte(((start + size + page - 1) & !(page - 1)) as PVOID);
+        } else if name == *b"POOLCODE" {
+            ExPoolCodeStart = start;
+            ExPoolCodeEnd = start + size;
+        } else if name.starts_with(b"POOLMI") {
+            MmPoolCodeStart = start;
+            MmPoolCodeEnd = start + size;
+        } else if name == *b"MISYSPTE" {
+            MmPteCodeStart = start;
+            MmPteCodeEnd = start + size;
+        }
+    }
 }
 
 #[no_mangle]
@@ -1467,12 +1713,47 @@ pub unsafe extern "system" fn MiInitializeLoadedModuleList(loader_block: *mut LO
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn MmChangeKernelResourceSectionProtection(_protection_mask: ULONG_PTR) -> BOOLEAN {
-    0u8
+pub unsafe extern "system" fn MmChangeKernelResourceSectionProtection(protection_mask: ULONG_PTR) -> BOOLEAN {
+    // arm64 keeps its image pages as mapped; see MiWriteProtectSystemImage.
+    #[cfg(target_arch = "aarch64")]
+    {
+        let _ = protection_mask;
+        0
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        let (start, end) = (MiKernelResourceStartPte, MiKernelResourceEndPte);
+        // NULL: made writable for good.
+        if start.is_null() || end.is_null() {
+            return 0;
+        }
+        // Mapped by a large page: no PTEs to change. (ntkrnl_sys's MI_IS_PHYSICAL_ADDRESS
+        // tests the nonpaged pool range, not this.)
+        const LARGE_PAGE: ULONG_PTR = 1 << 7;
+        if (*MiAddressToPde(MiPteToAddress(start))).Long as ULONG_PTR & LARGE_PAGE != 0 {
+            return 0;
+        }
+        let writable = protection_mask == MM_READWRITE as ULONG_PTR;
+        let mut pte = start;
+        while pte < end {
+            let mut temp = *pte;
+            temp.set_write(writable);
+            super::section::MI_UPDATE_VALID_PTE(pte, temp);
+            pte = pte.add(1);
+        }
+        // This CPU only, as in the C: in a bugcheck the others no longer answer.
+        KeFlushCurrentTb();
+        1
+    }
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn MmMakeKernelResourceSectionWritable() {
+    if MmChangeKernelResourceSectionProtection(MM_READWRITE as ULONG_PTR) != 0 {
+        // Forget the section, so nothing makes it read-only again.
+        MiKernelResourceStartPte = core::ptr::null_mut();
+        MiKernelResourceEndPte = core::ptr::null_mut();
+    }
 }
 
 unsafe fn MiUseLargeDriverPage(
@@ -2831,6 +3112,8 @@ const ViewUnmap: u32 = 0x02;
 const WrVirtualMemory: u32 = 0x00000012;
 const MUTANT_INCREMENT: i32 = 1;
 const IMAGE_SCN_MEM_DISCARDABLE: ULONG = 0x0200_0000;
+const IMAGE_FILE_RELOCS_STRIPPED: u16 = 0x0001;
+const IMAGE_DIRECTORY_ENTRY_BASERELOC: usize = 5;
 const LDRP_DEBUG_SYMBOLS_LOADED: ULONG = 0x100000;
 const LDRP_LOAD_IN_PROGRESS: ULONG = 0x1000;
 const LDRP_SYSTEM_MAPPED: ULONG = 0x1000000;

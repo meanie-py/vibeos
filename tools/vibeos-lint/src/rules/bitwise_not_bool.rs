@@ -1,5 +1,6 @@
 use crate::{Corpus, Rule};
 use regex::Regex;
+use std::collections::{HashMap, HashSet};
 pub struct BitwiseNotBool;
 const KEYWORDS: &[&str] = &[
     "if", "while", "return", "match", "in", "else", "let", "break", "mut", "as", "move",
@@ -8,6 +9,8 @@ struct Patterns {
     nolint: Regex,
     string: Regex,
     word: Regex,
+    int_field: Regex,
+    assign_not: Regex,
 }
 impl Patterns {
     fn new() -> Self {
@@ -16,6 +19,10 @@ impl Patterns {
             nolint: re(r"//\s*nolint(?::\s*bitwise-not-bool\b|\s*$|:?\s*\()"),
             string: re(r#"b?"(?:\\.|[^"\\])*""#),
             word: re(r"[A-Za-z0-9_]+$"),
+            int_field: re(
+                r"^\s*(?:pub(?:\([^)]*\))?\s+)?(\w+)\s*:\s*(?:BOOL|INT|i32|(?:::)?(?:core::ffi::)?c_int)\s*,",
+            ),
+            assign_not: re(r"^\s*([^=!]*\.\s*(\w+))\s*=\s*!([^=].*?);"),
         }
     }
 }
@@ -148,6 +155,29 @@ fn scan(text: &str, p: &Patterns) -> Vec<usize> {
     }
     out
 }
+/// The names of struct fields declared with a C int type. `BOOLEAN` is left out: it is u8, where
+/// `!1` is 254, but nothing in the tree toggles one this way.
+fn int_fields(text: &str, p: &Patterns) -> HashSet<String> {
+    let fields = text.lines().filter_map(|l| p.int_field.captures(l));
+    fields.map(|c| c[1].to_string()).collect()
+}
+/// Lines that toggle a C int field with `x.f = !x.f`. That is C's `!` on a flag, and in Rust it
+/// turns 1 into -2: still true, and an error to a caller that tests `< 0` (msxml3's `not()`).
+fn scan_toggles(text: &str, fields: &HashSet<String>, p: &Patterns) -> Vec<usize> {
+    let bare = |s: &str| s.replace(|c: char| c.is_whitespace() || "()".contains(c), "");
+    let mut out = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if line.trim_start().starts_with("//") || p.nolint.is_match(line) {
+            continue;
+        }
+        if let Some(c) = p.assign_not.captures(line) {
+            if fields.contains(&c[2]) && bare(&c[1]) == bare(&c[3]) {
+                out.push(i + 1);
+            }
+        }
+    }
+    out
+}
 impl Rule for BitwiseNotBool {
     fn name(&self) -> &'static str {
         "scan_bitwise_not_bool"
@@ -156,9 +186,23 @@ impl Rule for BitwiseNotBool {
         let p = Patterns::new();
         let mut files: Vec<_> = corpus.rust_files().collect();
         files.sort_by(|a, b| a.path.cmp(&b.path));
+        let crate_of = |path: &std::path::Path| {
+            let path = path.to_string_lossy();
+            path.split("/src/").next().unwrap_or("").to_string()
+        };
+        // A field's type is looked up within its own crate.
+        let mut fields: HashMap<String, HashSet<String>> = HashMap::new();
+        for f in &files {
+            let names = int_fields(&f.text, &p);
+            fields.entry(crate_of(&f.path)).or_default().extend(names);
+        }
         let mut out = Vec::new();
         for f in files {
-            for line in scan(&f.text, &p) {
+            let mut lines = scan(&f.text, &p);
+            lines.extend(scan_toggles(&f.text, &fields[&crate_of(&f.path)], &p));
+            lines.sort_unstable();
+            lines.dedup();
+            for line in lines {
                 out.push(format!("{}:{line}: bitwise-not-bool", f.path.display()));
             }
         }
@@ -219,6 +263,27 @@ mod tests {
         .is_empty());
         assert!(scan("// @generated\nif !!value {}", &p).is_empty());
         assert_eq!(scan("\nif !!value {}", &p), vec![2]);
+    }
+    #[test]
+    fn an_int_flag_toggled_with_not() {
+        let p = Patterns::new();
+        let decl = "    pub boolval: ::core::ffi::c_int,\n    pub shown: BOOL,\n    pub i: INT64,\n    pub up: bool,";
+        let fields = int_fields(decl, &p);
+        for line in [
+            "    (*(*ctxt).value).boolval = !(*(*ctxt).value).boolval;",
+            "    (*this_).settings.shown = !(*this_).settings.shown;",
+        ] {
+            assert_eq!(scan_toggles(line, &fields, &p), vec![1], "{line}");
+        }
+        for line in [
+            "    (*c).i = !(*c).i;",
+            "    (*c).up = !(*c).up;",
+            "    (*c).shown = !(*c).i;",
+            "    (*c).shown = ((*c).shown == 0) as BOOL;",
+            "    (*c).shown = !(*c).shown; // nolint: bitwise-not-bool a mask",
+        ] {
+            assert!(scan_toggles(line, &fields, &p).is_empty(), "{line}");
+        }
     }
     #[test]
     fn a_call_split_over_lines_is_joined() {

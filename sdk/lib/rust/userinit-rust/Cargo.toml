@@ -25,3 +25,4 @@ panic-common = { path = "../panic-common", features = ["user"] }
 # …) is added as the build reveals it.
 ntdll-sys = { path = "../ntdll-sys" }
 winsrv-sys = { path = "../winsrv-sys" }
+winedebug-rust = { path = "../winedebug-rust" }

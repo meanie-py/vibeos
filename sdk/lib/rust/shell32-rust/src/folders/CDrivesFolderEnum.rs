@@ -113,14 +113,7 @@ unsafe fn CDrivesFolderEnum_Release(this: *mut CDrivesFolderEnum) -> ULONG {
     refs as ULONG
 }
 
-#[inline]
-unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
-    !left.is_null() && !right.is_null()
-        && (*left).Data1 == (*right).Data1
-        && (*left).Data2 == (*right).Data2
-        && (*left).Data3 == (*right).Data3
-        && (*left).Data4 == (*right).Data4
-}
+use crate::prelude::cpp_com_iid_equal;
 
 // Internal activation: shellutils.h ShellObjectCreator<T> uses this non-aggregating factory.
 pub unsafe fn CDrivesFolderEnum_CreateInstance(
