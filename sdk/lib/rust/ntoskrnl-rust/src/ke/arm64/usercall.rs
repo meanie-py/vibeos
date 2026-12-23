@@ -50,6 +50,10 @@ const OriginalApcEnvironment: u8 = 0;
 pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTSTATUS {
     let CurrentThread: PKTHREAD = KiGetCurrentThread();
 
+    if at_callback_limit((*CurrentThread).CallbackStack) {
+        return STATUS_STACK_OVERFLOW;
+    }
+
     let TrapFrameSize = core::mem::size_of::<KTRAP_FRAME>() as ULONG_PTR;
     let InitialStack: ULONG_PTR = ALIGN_DOWN_BY(CalloutFrame as ULONG_PTR, 16);
 

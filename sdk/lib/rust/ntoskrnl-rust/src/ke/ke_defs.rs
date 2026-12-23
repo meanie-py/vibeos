@@ -831,3 +831,26 @@ pub unsafe fn kt_ThreadFlags_bitfield(t: *mut _KTHREAD) -> *mut core::ffi::c_voi
 pub unsafe fn kp_ProcessFlags(p: *mut ntkrnl_sys::ddk::_KPROCESS) -> &'static mut i32 {
     &mut (*p).__bindgen_anon_1.ProcessFlags
 }
+
+/// The most callbacks into user mode that may be active on one thread. Windows 11 refuses the 32nd,
+/// whatever the callback and however much stack each level uses (its KTHREAD has
+/// CallbackNestingLevel for this), so a window procedure that recurses forever ends the same way.
+#[cfg(not(target_arch = "x86"))]
+pub const MAX_CALLBACK_NESTING: usize = 31;
+
+/// Whether the thread's active callbacks, a chain of callout frames from its CallbackStack, are at
+/// [`MAX_CALLBACK_NESTING`].
+///
+/// # Safety
+/// `callback_stack` is the current thread's, so every frame on the chain is live kernel stack.
+#[cfg(not(target_arch = "x86"))]
+pub unsafe fn at_callback_limit(callback_stack: *mut core::ffi::c_void) -> bool {
+    let mut frame = callback_stack as ntkrnl_sys::ddk::PKCALLOUT_FRAME;
+    for _ in 0..MAX_CALLBACK_NESTING {
+        if frame.is_null() {
+            return false;
+        }
+        frame = (*frame).CallbackStack as ntkrnl_sys::ddk::PKCALLOUT_FRAME;
+    }
+    true
+}

@@ -200,7 +200,7 @@ pub static mut MmSecondaryColors: ULONG = 0;
 pub static mut MmSecondaryColorMask: ULONG = 0;
 
 #[no_mangle]
-pub static mut MmLargeStackSize: ULONG = (KERNEL_LARGE_STACK_SIZE) as u32;
+pub static mut MmLargeStackSize: ULONG = (GUI_STACK_RESERVE) as u32;
 
 #[no_mangle]
 pub static mut MxFreeDescriptor: PMEMORY_ALLOCATION_DESCRIPTOR = core::ptr::null_mut();
@@ -1819,8 +1819,8 @@ pub unsafe extern "system" fn MmArmInitSystem(
             }
         }
 
-        if MmLargeStackSize > ((KERNEL_LARGE_STACK_SIZE / _1KB)) as u32 {
-            MmLargeStackSize = (KERNEL_LARGE_STACK_SIZE) as u32;
+        if MmLargeStackSize > ((GUI_STACK_RESERVE / _1KB)) as u32 {
+            MmLargeStackSize = (GUI_STACK_RESERVE) as u32;
         } else {
             MmLargeStackSize *= (_1KB) as u32;
 
