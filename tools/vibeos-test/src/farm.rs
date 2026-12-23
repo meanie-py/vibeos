@@ -524,6 +524,17 @@ fn sample_record(boot: &Boot, sha: &str, dirty: bool, env: &BTreeMap<String, Str
     {
         rec[k] = v.clone();
     }
+    // A green boot that special pool covered only in part, or not at all, must not read as clean.
+    let results = std::slice::from_ref(r);
+    let covered = crate::smoke_run::special_pool_evidence(&boot.run_dir, results, env)
+        .unwrap_or_else(|e| json!({"status":"warn","detail":format!("special pool evidence unreadable: {e}")}));
+    if !covered.is_null() {
+        if covered["status"] == "fail" && flag(&rec, "ok") {
+            rec["ok"] = json!(false);
+            rec["classification"] = json!("SPECIALPOOL_NOT_ARMED");
+        }
+        rec["special_pool"] = covered;
+    }
     rec
 }
 pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -764,6 +775,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     drop(tx);
     let (mut done, mut total, mut fails) = (0, 0u64, 0u64);
+    let (mut uncovered, mut uncovered_why) = (0u64, String::new());
     let mut by: BTreeMap<String, u64> = BTreeMap::new();
     // Every polite check that said "wait", by reason (the text before its detail). A soak
     // that yields its whole budget must not finish reading like a clean empty run.
@@ -831,6 +843,10 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                         s(&rec, "outcome")
                     };
                     *by.entry(state.into()).or_default() += 1;
+                    if matches!(rec["special_pool"]["status"].as_str(), Some("warn" | "fail")) {
+                        uncovered += 1;
+                        uncovered_why = s(&rec["special_pool"], "detail").to_owned();
+                    }
                     say(
                         host,
                         format!(
@@ -874,6 +890,12 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             serde_json::to_string(&by)?
         ),
     )?;
+    if uncovered > 0 {
+        say(
+            host,
+            format!("[farm] special pool: {uncovered} of {total} boots not fully covered; the last: {uncovered_why}"),
+        )?;
+    }
     let yields: u64 = yielded.values().sum();
     if yields > 0 {
         say(
@@ -1241,6 +1263,35 @@ mod tests {
             .contains("0x00000000000d0b1e"));
         assert!(kept.join("payload-pytest.log").is_file());
         assert!(!kept.join("payload-amd64-bios_launch.json").exists());
+    }
+    #[test]
+    fn a_green_boot_with_special_pool_unarmed_is_recorded_as_a_failure() {
+        let d = tempfile::tempdir().unwrap();
+        let log = d.path().join("serial.log");
+        let env = BTreeMap::from([("VIBEOS_TRIPWIRE".to_string(), "SPECIALPOOL=*".to_string())]);
+        let record = |serial: &str| {
+            fs::write(&log, serial).unwrap();
+            let boot = Boot {
+                arch: "amd64".into(),
+                worker: 0,
+                index: 1,
+                result: json!({"ok":true,"serial_log":log}),
+                run_dir: d.path().into(),
+                duration: 1.0,
+                log: log.clone(),
+            };
+            sample_record(&boot, "sha", false, &env)
+        };
+        let unarmed = record("shell ready\n");
+        assert_eq!(unarmed["ok"], false);
+        assert_eq!(unarmed["classification"], "SPECIALPOOL_NOT_ARMED");
+        let partial = record(
+            "[TRIPWIRE] special pool ACTIVE (routing verified)\n\
+             [TRIPWIRE] special pool holds 80666 allocations\n\
+             [TRIPWIRE] special pool MISS: memory low (4 so far; tag Desk, 64 bytes)\n",
+        );
+        assert_eq!(partial["ok"], true);
+        assert_eq!(partial["special_pool"]["status"], "warn");
     }
     #[test]
     fn report_separates_tripwire_signals_from_red_boots() {

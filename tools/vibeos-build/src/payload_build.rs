@@ -531,7 +531,7 @@ fn reachable_python(root: &Path) -> Option<HashSet<String>> {
     }
     Some(found)
 }
-fn guest_current(root: &Path, name: &str, build: &Path) -> Result<()> {
+pub(crate) fn guest_current(root: &Path, name: &str, build: &Path) -> Result<()> {
     let leaf = build.file_name().and_then(|x| x.to_str()).unwrap_or("");
     let arch = leaf
         .strip_prefix("build-")
