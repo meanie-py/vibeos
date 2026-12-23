@@ -56,11 +56,12 @@ static void query(const char *name, UINT32 flags)
     ret = ASK(source, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, paths[0].sourceInfo);
     CHECK("source name", ret == ERROR_SUCCESS && source.viewGdiDeviceName[0], "ret=%ld", ret);
     ret = ASK(target, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, paths[0].targetInfo);
-    /* A framebuffer without a monitor device has no path; then both must say so. */
+    /* A framebuffer without a monitor device has no name or path; then both must say so. */
     ZeroMemory(&monitor, sizeof(monitor));
     monitor.cb = sizeof(monitor);
     EnumDisplayDevicesW(source.viewGdiDeviceName, 0, &monitor, EDD_GET_DEVICE_INTERFACE_NAME);
-    CHECK("target name", ret == ERROR_SUCCESS && target.monitorFriendlyDeviceName[0]
+    CHECK("target name", ret == ERROR_SUCCESS
+          && !lstrcmpW(target.monitorFriendlyDeviceName, monitor.DeviceString)
           && !lstrcmpiW(target.monitorDevicePath, monitor.DeviceID), "ret=%ld name=%d path=%d id=%d", ret,
           lstrlenW(target.monitorFriendlyDeviceName), lstrlenW(target.monitorDevicePath),
           lstrlenW(monitor.DeviceID));
