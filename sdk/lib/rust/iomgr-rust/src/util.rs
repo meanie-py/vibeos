@@ -247,6 +247,11 @@ pub unsafe extern "system" fn IoSetHardErrorOrVerifyDevice(
     let Irp = opaque_ptr(Irp);
     let DeviceObject = opaque_ptr(DeviceObject);
     if (*Irp).Tail.Overlay.Thread.is_null() {
+        DPRINT1!(
+            "IoSetHardErrorOrVerifyDevice(0x%p, 0x%p): IRP has no thread, ignoring.\n",
+            Irp,
+            DeviceObject
+        );
         return;
     }
 

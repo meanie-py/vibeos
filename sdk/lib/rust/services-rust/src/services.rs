@@ -144,6 +144,7 @@ unsafe fn CheckForLiveCD() -> DWORD {
 
         /* Check for the '-mini' option */
         if !wcsstr(CommandLine.as_ptr(), wstr!(" -mini").as_ptr()).is_null() {
+            DPRINT1!("Running on LiveCD\n");
             ScmLiveSetup = 1; // TRUE
         }
 
@@ -231,10 +232,11 @@ pub unsafe extern "C" fn ScmLogEvent(
 
     let hLog: HANDLE = RegisterEventSourceW(null(), wstr!("Service Control Manager").as_ptr());
     if hLog.is_null() {
+        DPRINT1!("ScmLogEvent: RegisterEventSourceW failed %lu\n", GetLastError());
         return;
     }
 
-    ReportEventW(
+    if ReportEventW(
         hLog,
         wType,
         0,
@@ -244,7 +246,10 @@ pub unsafe extern "C" fn ScmLogEvent(
         0,
         lpStrings as *const LPCWSTR,
         null_mut(),
-    );
+    ) == 0
+    {
+        DPRINT1!("ScmLogEvent: ReportEventW failed %lu\n", GetLastError());
+    }
 
     DeregisterEventSource(hLog);
 }
@@ -252,7 +257,9 @@ pub unsafe extern "C" fn ScmLogEvent(
 #[no_mangle]
 pub unsafe extern "C" fn ScmWaitForLsa() {
     let hEvent: HANDLE = CreateEventW(null_mut(), 1, 0, wstr!("LSA_RPC_SERVER_ACTIVE").as_ptr());
-    if !hEvent.is_null() {
+    if hEvent.is_null() {
+        DPRINT1!("Failed to create or open the notification event (Error %lu)\n", GetLastError());
+    } else {
         WaitForSingleObject(hEvent, INFINITE);
         CloseHandle(hEvent);
     }
