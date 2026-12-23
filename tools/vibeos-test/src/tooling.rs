@@ -47,8 +47,10 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
         checks.push(json!({"label":format!("{prefix}:tools/*.py"),"receipt_scope":"tools-v1","cmd":cmd}));
     }
     if a["no_types"] != true {
+        // Its wrapper otherwise asks pypi.org for the newest version, on every run, to print
+        // an upgrade notice; the version here is pinned.
         for root in p["_PYRIGHT_ROOTS"].as_array().unwrap() {
-            checks.push(json!({"label":format!("pyright:{}",root.as_str().unwrap()),"cmd":[pyright,"--pythonpath",python,root]}));
+            checks.push(json!({"label":format!("pyright:{}",root.as_str().unwrap()),"cmd":["env","PYRIGHT_PYTHON_IGNORE_WARNINGS=1",pyright,"--pythonpath",python,root]}));
         }
     }
     checks.push(json!({"label":"generated:ddk_enum_constants","cmd":[python,"tools/rustconv/gen_enum_constants.py","--check"]}));
@@ -318,6 +320,19 @@ pub const ESCAPE_HATCH_FLAVORS: &[(&str, &str, &str)] = &[
     ("kernel-rust", "i686-pc-windows-gnu", "smp,cswitchdep"),
 ];
 
+/// The trial for one check, its command traced, and its environment as short hashes: enough to
+/// see which variable made two runs differ.
+type Started = (crate::tooling_trace::Trial, Vec<String>, BTreeMap<String, String>);
+fn start_trial(root: &Path, repo: &Path, label: &str, a: &Value, args: &Value) -> Result<Started> {
+    let argv: Vec<String> = serde_json::from_value(args["argv"].clone())?;
+    let env: BTreeMap<String, String> = match [&args["env"], &a["environment"]].into_iter().find(|e| e.is_object()) {
+        Some(e) => serde_json::from_value(e.clone())?,
+        None => std::env::vars().collect(),
+    };
+    let (t, traced) = crate::tooling_trace::Trial::planned(root, repo, label, &argv, s(args, "cwd", ""), &env, &receipts::volatile_env())?;
+    Ok((t, traced, env.into_iter().map(|(k, v)| (k, crate::tooling_trace::short(&v))).collect()))
+}
+
 pub fn check(repo: &Path, a: &Value) -> Result<Value> {
     let label = s(a, "label", "");
     let mut cmd = a["cmd"].clone();
@@ -353,7 +368,29 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         );
         args["env"] = json!(env);
     }
+    // On trial: the check runs traced, and its receipt only says whether it would be skipped.
+    // A fault of the trial's own never fails the check: it is said in the output instead.
+    let mut trial = None;
+    let mut fault = None;
+    if let Some(root) = a["trace_root"].as_str().filter(|_| crate::tooling_trace::traced(label)) {
+        match start_trial(Path::new(root), repo, label, a, &args) {
+            Ok((t, argv, env)) => {
+                args["argv"] = json!(argv);
+                trial = Some((t, Instant::now(), env));
+            }
+            Err(e) => fault = Some(e.to_string()),
+        }
+    }
     let mut out = artifacts::command(&args)?;
+    if let Some((t, at, env)) = trial {
+        match t.end(out["returncode"] == 0, at.elapsed().as_secs_f64(), json!({"env":env})) {
+            Ok(said) => fault = said,
+            Err(e) => fault = Some(e.to_string()),
+        }
+    }
+    if let Some(why) = fault {
+        out["stderr"] = json!(format!("{}\ntraced receipt: {why}", s(&out, "stderr", "")));
+    }
     let mut output = format!("{}{}", s(&out, "stdout", ""), s(&out, "stderr", ""))
         .trim()
         .to_owned();
@@ -707,6 +744,9 @@ fn execute(
         args["dir"] = json!(dir);
         args["run_start"] = a["run_start"].clone();
         args["environment"] = a["environment"].clone();
+        if session.lock().unwrap().is_some() {
+            args["trace_root"] = json!(receipts::root(repo)?);
+        }
         let out = check(repo, &args)?;
         if lookup["eligible"] == true {
             session
@@ -745,5 +785,25 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "tooling_check" => check(repo, &r["kwargs"]),
         "tooling_run" => run(repo, &r["kwargs"], host),
         op => Err(Error::new(format!("unknown tooling operation {op}"))),
+    }
+}
+
+#[cfg(test)]
+mod trial_tests {
+    use super::*;
+
+    /// Through the real settings: a wrong policy name once failed every check-tooling run.
+    #[test]
+    fn a_planned_check_gets_a_trial_and_only_the_listed_one_does() {
+        let t = tempfile::tempdir().unwrap();
+        let repo = t.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        let args = json!({"argv":["true"],"cwd":repo});
+        let a = json!({"environment":{"A":"1","SHLVL":"3"}});
+        let (_t, argv, env) = start_trial(t.path(), &repo, "pyright:tools/rustconv/rustconv", &a, &args).unwrap();
+        assert!(argv.iter().any(|x| x == "read-trace") && env["A"].len() == 8, "{argv:?}");
+        let roots = policy()["_PYRIGHT_ROOTS"].clone();
+        let traced = |r: &&Value| crate::tooling_trace::traced(&format!("pyright:{}", r.as_str().unwrap()));
+        assert_eq!(roots.as_array().unwrap().iter().filter(traced).count(), 1);
     }
 }
