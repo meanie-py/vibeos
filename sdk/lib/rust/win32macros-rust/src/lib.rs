@@ -1060,12 +1060,70 @@ impl WideSource for *mut u16 {
     }
 }
 
+/// The number of UTF-16 units in `s`.
+pub const fn utf16_len(s: &str) -> usize {
+    let bytes = s.as_bytes();
+    let (mut i, mut units) = (0, 0);
+    while i < bytes.len() {
+        // One unit per leading byte, two for the four-byte forms (a surrogate pair).
+        if bytes[i] & 0xC0 != 0x80 {
+            units += if bytes[i] >= 0xF0 { 2 } else { 1 };
+        }
+        i += 1;
+    }
+    units
+}
+
+/// `s` in UTF-16 with a terminating NUL: `N` is `utf16_len(s) + 1`.
+pub const fn utf16z<const N: usize>(s: &str) -> [u16; N] {
+    let bytes = s.as_bytes();
+    let mut out = [0u16; N];
+    let (mut i, mut units) = (0, 0);
+    while i < bytes.len() {
+        let (mut c, extra) = match bytes[i] {
+            b if b < 0x80 => (b as u32, 0),
+            b if b < 0xE0 => ((b & 0x1F) as u32, 1),
+            b if b < 0xF0 => ((b & 0x0F) as u32, 2),
+            b => ((b & 0x07) as u32, 3),
+        };
+        let mut k = 1;
+        while k <= extra {
+            c = (c << 6) | (bytes[i + k] & 0x3F) as u32;
+            k += 1;
+        }
+        i += extra + 1;
+        if c >= 0x1_0000 {
+            c -= 0x1_0000;
+            out[units] = 0xD800 + (c >> 10) as u16;
+            units += 1;
+            c = 0xDC00 + (c & 0x3FF);
+        }
+        out[units] = c as u16;
+        units += 1;
+    }
+    core::assert!(units + 1 == N);
+    out
+}
+
 /// `ntdef.h` — `RTL_CONSTANT_STRING(s)` = `{ sizeof(s) - sizeof((s)[0]), sizeof(s), (PWSTR)(s) }`.
 /// `Length` excludes the terminator and `MaximumLength` includes it: a hand-inlined copy in
 /// setuplib counted the NUL in both. Builds the CALLER's `_UNICODE_STRING` (bindgen's struct
 /// tag, emitted into every island) — the one type this crate cannot share, see "The boundary".
+///
+/// Given a literal, `RTL_CONSTANT_STRING!("\\Registry\\Machine")`, it is a constant expression
+/// and needs no `w!`, so it also initialises a `static`. Prefer it to writing the numbers.
 #[macro_export]
 macro_rules! RTL_CONSTANT_STRING {
+    ($s:literal $(,)?) => {{
+        const WIDE: &[u16; $crate::utf16_len($s) + 1] = &$crate::utf16z($s);
+        const BYTES: usize = core::mem::size_of_val(WIDE);
+        const { core::assert!(BYTES <= u16::MAX as usize, "longer than a UNICODE_STRING can say") };
+        _UNICODE_STRING {
+            Length: (BYTES - core::mem::size_of::<u16>()) as u16,
+            MaximumLength: BYTES as u16,
+            Buffer: WIDE.as_ptr() as *mut u16 as _,
+        }
+    }};
     ($s:expr $(,)?) => {{
         // BORROW the place: `let src = $s;` would copy an array argument, and Buffer would
         // point at that stack copy (the known-answer test below caught exactly that).
@@ -1998,6 +2056,23 @@ mod tests {
         // The pointer form the translations pass (`X.as_ptr()`) measures the same.
         let p = RTL_CONSTANT_STRING!(W.as_ptr());
         assert_eq!((p.Length, p.MaximumLength), (4, 6));
+    }
+
+    #[test]
+    fn rtl_constant_string_of_a_literal_is_counted_and_terminated() {
+        const IN_A_CONST: _UNICODE_STRING = RTL_CONSTANT_STRING!("\\Registry\\Machine");
+        for (built, text) in [
+            (IN_A_CONST, "\\Registry\\Machine"),
+            (RTL_CONSTANT_STRING!("Root"), "Root"),
+            (RTL_CONSTANT_STRING!("\u{e9}\u{20ac}\u{1f600}"), "\u{e9}\u{20ac}\u{1f600}"),
+            (RTL_CONSTANT_STRING!(""), ""),
+        ] {
+            let units = text.encode_utf16().count();
+            assert_eq!((built.Length as usize, built.MaximumLength as usize), (2 * units, 2 * units + 2));
+            // SAFETY: Buffer points at a constant of MaximumLength bytes.
+            let stored = unsafe { core::slice::from_raw_parts(built.Buffer, units + 1) };
+            assert!(stored.iter().copied().eq(text.encode_utf16().chain([0])), "{text}");
+        }
     }
 
     #[test]

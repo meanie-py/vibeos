@@ -214,6 +214,7 @@ dependencies = [
  "advapi32-sys",
  "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
  "winedebug-rust",
 ]
 
@@ -4485,6 +4486,7 @@ name = "fsrtl-rust"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -5250,6 +5252,7 @@ name = "inbv-rust"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -10375,6 +10378,7 @@ name = "rtlk-rust"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
