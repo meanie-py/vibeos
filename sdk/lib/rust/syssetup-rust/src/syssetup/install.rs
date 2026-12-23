@@ -3,6 +3,51 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
+/// Blank every `Key=value` line's value in an answer file, in place and at its own length, so
+/// the bytes on disk are overwritten and nothing after them moves. `wide`: the file is UTF-16LE.
+/// Returns whether anything changed.
+fn BlankInfValue(File: &mut [u8], Key: &str, wide: bool) -> bool {
+    let w = if wide { 2 } else { 1 };
+    let unit = |f: &[u8], i: usize| if wide { u16::from_le_bytes([f[i], f[i + 1]]) } else { f[i] as u16 };
+    let blank = |c: u16| c == b' ' as u16 || c == b'\t' as u16;
+    let len = File.len() / w * w;
+    let mut changed = false;
+    let mut line = if wide { 2.min(len) } else { 0 }; // past the byte order mark
+    while line < len {
+        let mut end = line;
+        while end < len && !matches!(unit(File, end), 10 | 13) {
+            end += w;
+        }
+        let mut at = line;
+        while at < end && blank(unit(File, at)) {
+            at += w;
+        }
+        let mut key = Key.bytes();
+        while at < end && key.clone().next().is_some_and(|k| unit(File, at) < 128 && k.eq_ignore_ascii_case(&(unit(File, at) as u8))) {
+            key.next();
+            at += w;
+        }
+        while at < end && blank(unit(File, at)) {
+            at += w;
+        }
+        if key.next().is_none() && at < end && unit(File, at) == b'=' as u16 {
+            at += w;
+            while at < end {
+                if !blank(unit(File, at)) {
+                    File[at] = b' ';
+                    if wide {
+                        File[at + 1] = 0;
+                    }
+                    changed = true;
+                }
+                at += w;
+            }
+        }
+        line = end + w;
+    }
+    changed
+}
+
 #[no_mangle]
 pub static mut hSysSetupInf: HINF = INVALID_HANDLE_VALUE;
 #[no_mangle]
@@ -2126,6 +2171,53 @@ unsafe extern "C" fn SaveDefaultUserHive() -> u32 {
     dwError
 }
 unsafe extern "C" fn InstallReactOS() -> u32 {
+    // Overwrite the Administrator password in setup's answer file. Setup needs it until it has
+    // finished: one that is interrupted starts again from the answer file. So the "setup is done"
+    // mark goes to the disk first. Not in the C, which leaves the password there.
+    let ClearAnswerFilePassword = || {
+        let mut hKey: HKEY = core::ptr::null_mut();
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, w!("SYSTEM\\Setup") as PCWSTR, 0, KEY_READ, &mut hKey) == ERROR_SUCCESS as LSTATUS {
+            RegFlushKey(hKey);
+            RegCloseKey(hKey);
+        }
+
+        let mut szPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        crate::syssetup::wizard::GetSetupInfPath(szPath.as_mut_ptr(), MAX_PATH as UINT);
+        let hFile = CreateFileW(
+            szPath.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            core::ptr::null_mut(),
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            core::ptr::null_mut(),
+        );
+        let mut done = false;
+        if hFile != INVALID_HANDLE_VALUE {
+            let len = GetFileSize(hFile, core::ptr::null_mut());
+            let mut cb: DWORD = 0;
+            let buf = RtlAllocateHeap(RtlGetProcessHeap(), 0, len as SIZE_T) as *mut u8;
+            if !buf.is_null() && ReadFile(hFile, buf as LPVOID, len, &mut cb, core::ptr::null_mut()) != 0 && cb == len {
+                let File = core::slice::from_raw_parts_mut(buf, len as usize);
+                let wide = File.starts_with(&[0xFF, 0xFE]);
+                done = !BlankInfValue(File, "AdminPassword", wide)
+                    || (SetFilePointer(hFile, 0, core::ptr::null_mut(), FILE_BEGIN) == 0
+                        && WriteFile(hFile, buf as LPCVOID, len, &mut cb, core::ptr::null_mut()) != 0
+                        && FlushFileBuffers(hFile) != 0);
+                for byte in File {
+                    core::ptr::write_volatile(byte, 0);
+                }
+            }
+            if !buf.is_null() {
+                RtlFreeHeap(RtlGetProcessHeap(), 0, buf as LPVOID);
+            }
+            CloseHandle(hFile);
+        }
+        if !done {
+            DPRINT1!("Could not clear the answer file's password (error %lu)\n", GetLastError());
+        }
+    };
+
     let mut szBuffer: [u16; (MAX_PATH) as usize] = [0; (MAX_PATH) as usize];
     let mut hKey: HKEY = core::ptr::null_mut();
     let hHotkeyThread: *mut core::ffi::c_void;
@@ -2225,6 +2317,7 @@ unsafe extern "C" fn InstallReactOS() -> u32 {
 
         SetupCloseInfFile(hSysSetupInf);
         SetSetupType(0);
+        ClearAnswerFilePassword();
 
         if !hHotkeyThread.is_null() {
             PostThreadMessage(GetThreadId(hHotkeyThread), (WM_QUIT) as u32, 0, 0);

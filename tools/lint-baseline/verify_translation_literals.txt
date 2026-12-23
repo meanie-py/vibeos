@@ -15,12 +15,19 @@ EXTRA: sdk/lib/rust/osk-rust/src/osk/main.rs: 'OSKMainWindow' appears 1x here an
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/advanced.rs: 'http://jira.reactos.org/' appears 1x here and 0x in advanced.c
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'ABIT' appears 3x here and 2x in smbios.c
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'http://www.abit.com.tw/' appears 1x here and 0x in smbios.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'AdminPassword' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'SYSTEM\\\\Setup' appears 2x here and 1x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'SeBackupPrivilege' appears 2x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'USERLOGON' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: '0' appears 1x here and 0x in security.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: 'AutoAdminLogon' appears 2x here and 1x in security.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: 'AutoLogon with an Administrator password is not supported yet: showing the logon screen' appears 1x here and 0x in security.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'AutoLogon' appears 1x here and 0x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'END_SECTION' appears 3x here and 1x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'InstallWizard' appears 4x here and 2x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'Installation Sources' appears 5x here and 3x in wizard.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'Terminal Server' appears 3x here and 2x in wizard.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/wizard.rs: 'yes' appears 3x here and 2x in wizard.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/install.rs: 'WinSta0\\\\Default' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'MININT' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SYSTEM\\\\CurrentControlSet\\\\Control' appears 1x here and 0x in umpnpmgr.c
