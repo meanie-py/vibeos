@@ -20,7 +20,7 @@
 //! 3-line edit of cli_front.rs into +136 (`--file-lines` is nightly-only). `--whole-file`
 //! formats everything in the selected files.
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::ops::Range;
 use std::os::unix::process::CommandExt;
@@ -389,7 +389,9 @@ fn parse_error(repo: &Path, file: &Path) -> Result<Option<String>> {
 }
 
 /// `test-infra fmt-parse [files]`: every tracked .rs file (or those), on as many threads as the
-/// broker granted. Prints the errors and a count.
+/// broker granted. Prints the errors and a count. In the whole tree only a file this change
+/// touched fails the run: master holds three `.rs` files that are not Rust we build (two Shift-JIS
+/// ones from upstream, a kept raw draft), and a check that always fails is one nobody reads.
 pub fn parse_worker(repo: &Path, given: &[String]) -> Result<u8> {
     let repo = &std::fs::canonicalize(repo)?;
     let files: Vec<PathBuf> = if given.is_empty() {
@@ -406,6 +408,17 @@ pub fn parse_worker(repo: &Path, given: &[String]) -> Result<u8> {
             .collect()
     } else {
         given.iter().map(PathBuf::from).collect()
+    };
+    let old: HashSet<String> = if given.is_empty() {
+        let mut old: HashSet<String> = git_names(repo, &["ls-files", "*.rs"])?
+            .into_iter()
+            .collect();
+        for changed in git_names(repo, &["diff", "--name-only", &change_base(repo)])? {
+            old.remove(&changed);
+        }
+        old
+    } else {
+        HashSet::new()
     };
     let width = std::env::var("VIBEOS_HOST_JOB_CPUS")
         .ok()
@@ -427,22 +440,32 @@ pub fn parse_worker(repo: &Path, given: &[String]) -> Result<u8> {
                         .unwrap_or(file)
                         .display()
                         .to_string();
-                    bad.lock().unwrap().push(format!("{rel}: {why}"));
+                    bad.lock().unwrap().push((rel, why));
                 }
             });
         }
     });
     let mut bad = bad.into_inner().unwrap();
     bad.sort();
-    for line in &bad {
-        println!("{line}");
+    let mut ours = 0;
+    for (rel, why) in &bad {
+        let theirs = old.contains(rel);
+        ours += usize::from(!theirs);
+        println!(
+            "{rel}{}: {why}",
+            if theirs {
+                " (not touched by this change)"
+            } else {
+                ""
+            }
+        );
     }
     println!(
-        "fmt --parse: {} of {} .rs file(s) do not parse",
+        "fmt --parse: {} of {} .rs file(s) do not parse, {ours} of them touched by this change or named",
         bad.len(),
         files.len()
     );
-    Ok(u8::from(!bad.is_empty()))
+    Ok(u8::from(ours > 0))
 }
 
 /// The whole tree is minutes of work, so it waits for its turn; a few named files do not.
@@ -789,6 +812,39 @@ mod tests {
                 "{bits:05b}"
             );
         }
+    }
+
+    #[test]
+    fn the_whole_tree_fails_only_for_what_this_change_broke() {
+        let tmp = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let id = ["-c", "user.name=t", "-c", "user.email=t@t"];
+            let mut c = Command::new("git");
+            assert!(c
+                .current_dir(tmp.path())
+                .args(id)
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success());
+        };
+        let put = |name: &str, text: &[u8]| std::fs::write(tmp.path().join(name), text).unwrap();
+        git(&["init", "-q"]);
+        put("draft.rs", b"fn a() { x.type; }\n");
+        put("sjis.rs", b"// \x83\x65\n");
+        put("good.rs", b"fn a() {}\n");
+        git(&["add", "."]);
+        git(&["commit", "-qm", "old"]);
+        assert_eq!(parse_worker(tmp.path(), &[]).unwrap(), 0);
+        // Named, a file is judged whoever wrote it.
+        let named = tmp.path().join("draft.rs").display().to_string();
+        assert_eq!(parse_worker(tmp.path(), &[named]).unwrap(), 1);
+        put("good.rs", b"fn a() {\n");
+        assert_eq!(parse_worker(tmp.path(), &[]).unwrap(), 1);
+        put("good.rs", b"fn a() {}\n");
+        put("new.rs", b"fn (\n");
+        assert_eq!(parse_worker(tmp.path(), &[]).unwrap(), 1);
     }
 
     #[test]
