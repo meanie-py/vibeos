@@ -20,21 +20,21 @@ use core::ptr::{addr_of_mut, null_mut, NonNull};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::{
-    ExAllocatePoolWithTag, ExFreePoolWithTag, KeSetEvent, ObReferenceObjectByHandle,
-    SeAccessCheck, SeAssignSecurity, SeCaptureSecurityDescriptor, SeCaptureSubjectContext,
-    SeDeassignSecurity, SeQueryInformationToken, SeReleaseSecurityDescriptor,
-    SeReleaseSubjectContext, SeSinglePrivilegeCheck, GUID, HANDLE, KPROCESSOR_MODE, PKEVENT, PVOID,
-    _GENERIC_MAPPING, _KGUARDED_MUTEX, _LUID, _POOL_TYPE_PagedPool, _SECURITY_SUBJECT_CONTEXT,
+    ExAllocatePoolWithTag, ExFreePoolWithTag, KeSetEvent, ObReferenceObjectByHandle, SeAccessCheck,
+    SeAssignSecurity, SeCaptureSecurityDescriptor, SeCaptureSubjectContext, SeDeassignSecurity,
+    SeQueryInformationToken, SeReleaseSecurityDescriptor, SeReleaseSubjectContext,
+    SeSinglePrivilegeCheck, _POOL_TYPE_PagedPool, GUID, HANDLE, KPROCESSOR_MODE, PKEVENT, PVOID,
+    _GENERIC_MAPPING, _KGUARDED_MUTEX, _LUID, _SECURITY_SUBJECT_CONTEXT,
 };
+use ntkrnl_sys::ke::{KeAcquireGuardedMutex, KeInitializeGuardedMutex, KeReleaseGuardedMutex};
 use ntkrnl_sys::ob::ObDereferenceObject;
-use ntkrnl_sys::probe::{probe_read_user, probe_user_buffer_write, safe_copy_from_user, safe_copy_to_user, write_user};
+use ntkrnl_sys::probe::{
+    probe_read_user, probe_user_buffer_write, safe_copy_from_user, safe_copy_to_user, write_user,
+};
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "system" {
     fn KeGetPreviousMode() -> KPROCESSOR_MODE;
-    fn KeInitializeGuardedMutex(Mutex: *mut _KGUARDED_MUTEX);
-    fn KeAcquireGuardedMutex(Mutex: *mut _KGUARDED_MUTEX);
-    fn KeReleaseGuardedMutex(Mutex: *mut _KGUARDED_MUTEX);
     fn MmGetSessionById(SessionId: ULONG) -> PVOID;
     fn MmQuitNextSession(SessionEntry: PVOID);
     fn PsGetCurrentProcessSessionId() -> ULONG;
@@ -108,8 +108,11 @@ impl<T> List<T> {
             while let Some(node) = link {
                 link = &mut (*node.as_ptr()).next;
             }
-            let node = NonNull::new(ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size_of::<Node<T>>() as _, TAG).cast::<Node<T>>())
-                .ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
+            let node = NonNull::new(
+                ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size_of::<Node<T>>() as _, TAG)
+                    .cast::<Node<T>>(),
+            )
+            .ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
             node.as_ptr().write(Node { next: None, value });
             *link = Some(node);
             Ok(&mut (*node.as_ptr()).value)
@@ -164,8 +167,10 @@ impl Buffer {
     fn new(size: usize) -> Result<Self, NTSTATUS> {
         // SAFETY: a fresh allocation of at least one byte, filled before use.
         unsafe {
-            let data = NonNull::new(ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size.max(1) as _, TAG).cast::<u8>())
-                .ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
+            let data = NonNull::new(
+                ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size.max(1) as _, TAG).cast::<u8>(),
+            )
+            .ok_or(STATUS_INSUFFICIENT_RESOURCES)?;
             data.as_ptr().write_bytes(0, size);
             Ok(Buffer { data, size })
         }
@@ -212,7 +217,11 @@ struct Instance {
 
 impl Instance {
     fn visible(&self) -> u32 {
-        if self.present { self.stamp } else { 0 }
+        if self.present {
+            self.stamp
+        } else {
+            0
+        }
     }
 }
 
@@ -231,9 +240,17 @@ impl Name {
         // Looked up twice: one lookup would hold its borrow over the insertion.
         if self.instances.find(|i| i.scope == *scope).is_none() {
             let data = Buffer::new(self.max)?;
-            self.instances.push(Instance { scope: *scope, stamp: 0, present: false, len: 0, data })?;
+            self.instances.push(Instance {
+                scope: *scope,
+                stamp: 0,
+                present: false,
+                len: 0,
+                data,
+            })?;
         }
-        self.instances.find(|i| i.scope == *scope).ok_or(STATUS_INSUFFICIENT_RESOURCES)
+        self.instances
+            .find(|i| i.scope == *scope)
+            .ok_or(STATUS_INSUFFICIENT_RESOURCES)
     }
 }
 
@@ -272,7 +289,9 @@ struct State {
 
 impl State {
     fn name(&mut self, value: u64) -> Result<&mut Name, NTSTATUS> {
-        self.names.find(|n| n.value == value).ok_or(STATUS_OBJECT_NAME_NOT_FOUND)
+        self.names
+            .find(|n| n.value == value)
+            .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)
     }
 
     /// Mark `event` for the name's subscribers that asked for it, in one scope or in all.
@@ -334,7 +353,11 @@ pub unsafe extern "system" fn ExpWnfExitProcess(Process: PVOID) {
             s.delete_name(name);
         }
         let own = Scope::new(&process.to_ne_bytes());
-        for n in s.names.iter_mut().filter(|n| decode(n.value).is_ok_and(|(_, scope)| scope == SCOPE_PROCESS)) {
+        for n in s
+            .names
+            .iter_mut()
+            .filter(|n| decode(n.value).is_ok_and(|(_, scope)| scope == SCOPE_PROCESS))
+        {
             n.instances.retain(|i| i.scope != own);
         }
     });
@@ -369,7 +392,12 @@ impl Subject {
         }
     }
 
-    fn check(&mut self, security: &Security, access: ULONG, mode: KPROCESSOR_MODE) -> Result<(), NTSTATUS> {
+    fn check(
+        &mut self,
+        security: &Security,
+        access: ULONG,
+        mode: KPROCESSOR_MODE,
+    ) -> Result<(), NTSTATUS> {
         let mut granted = 0;
         let mut status = STATUS_ACCESS_DENIED;
         // SAFETY: a descriptor SeAssignSecurity made, and this thread's captured context.
@@ -387,12 +415,20 @@ impl Subject {
                 &mut status,
             )
         };
-        if ok != 0 { Ok(()) } else { Err(status) }
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err(status)
+        }
     }
 
     /// The SID of the user this thread acts as.
     fn user(&self) -> Result<Scope, NTSTATUS> {
-        let token = if self.0.ClientToken.is_null() { self.0.PrimaryToken } else { self.0.ClientToken };
+        let token = if self.0.ClientToken.is_null() {
+            self.0.PrimaryToken
+        } else {
+            self.0.ClientToken
+        };
         let mut user: PVOID = null_mut();
         // SAFETY: on success `user` is a pool TOKEN_USER, whose first field points to the SID.
         unsafe {
@@ -401,7 +437,10 @@ impl Subject {
                 return Err(status);
             }
             let sid = *user.cast::<*const u8>();
-            let scope = Scope::new(core::slice::from_raw_parts(sid, 8 + 4 * usize::from(*sid.add(1))));
+            let scope = Scope::new(core::slice::from_raw_parts(
+                sid,
+                8 + 4 * usize::from(*sid.add(1)),
+            ));
             ExFreePoolWithTag(user, 0);
             Ok(scope)
         }
@@ -424,7 +463,8 @@ impl Security {
             return Err(STATUS_ACCESS_VIOLATION);
         }
         let mut captured = null_mut();
-        let status = SeCaptureSecurityDescriptor(from, mode, _POOL_TYPE_PagedPool, 1, &mut captured);
+        let status =
+            SeCaptureSecurityDescriptor(from, mode, _POOL_TYPE_PagedPool, 1, &mut captured);
         if status < 0 {
             return Err(status);
         }
@@ -440,7 +480,11 @@ impl Security {
             _POOL_TYPE_PagedPool,
         );
         SeReleaseSecurityDescriptor(captured, mode, 1);
-        if status < 0 { Err(status) } else { Ok(Security(assigned)) }
+        if status < 0 {
+            Err(status)
+        } else {
+            Ok(Security(assigned))
+        }
     }
 }
 
@@ -455,8 +499,20 @@ impl Drop for Security {
 
 fn privileged(luid: ULONG, mode: KPROCESSOR_MODE) -> Result<(), NTSTATUS> {
     // SAFETY: no pointers.
-    let held = unsafe { SeSinglePrivilegeCheck(_LUID { LowPart: luid, HighPart: 0 }, mode) };
-    if held != 0 { Ok(()) } else { Err(STATUS_PRIVILEGE_NOT_HELD) }
+    let held = unsafe {
+        SeSinglePrivilegeCheck(
+            _LUID {
+                LowPart: luid,
+                HighPart: 0,
+            },
+            mode,
+        )
+    };
+    if held != 0 {
+        Ok(())
+    } else {
+        Err(STATUS_PRIVILEGE_NOT_HELD)
+    }
 }
 
 /// The caller's own instance of a name with this data scope.
@@ -472,7 +528,12 @@ fn own_scope(scope: ULONG, subject: &Subject) -> Result<Scope, NTSTATUS> {
 
 /// The instance a caller names itself. That takes a privilege, even for its own; the machine and
 /// system scopes have nothing to name.
-unsafe fn explicit_scope(scope: ULONG, from: *const u8, subject: &Subject, mode: KPROCESSOR_MODE) -> Result<Scope, NTSTATUS> {
+unsafe fn explicit_scope(
+    scope: ULONG,
+    from: *const u8,
+    subject: &Subject,
+    mode: KPROCESSOR_MODE,
+) -> Result<Scope, NTSTATUS> {
     const TCB: ULONG = 7;
     if from.is_null() {
         return own_scope(scope, subject);
@@ -590,16 +651,26 @@ pub unsafe extern "system" fn NtCreateWnfStateName(
         let security = Security::capture(SecurityDescriptor, mode)?;
         let creator = if temporary { current_process() } else { 0 };
         let value = with_state(|s| {
-            if temporary && s.names.iter_mut().filter(|n| n.creator == creator).count() >= MAX_TEMPORARY {
+            if temporary
+                && s.names.iter_mut().filter(|n| n.creator == creator).count() >= MAX_TEMPORARY
+            {
                 return Err(STATUS_QUOTA_EXCEEDED);
             }
             s.last_name += 1;
             let value = encode(NameLifetime, DataScope, s.last_name);
             let max = MaximumStateSize as usize;
-            s.names.push(Name { value, type_id, max, security, creator, instances: List::new() })?;
+            s.names.push(Name {
+                value,
+                type_id,
+                max,
+                security,
+                creator,
+                instances: List::new(),
+            })?;
             Ok(value)
         })?;
-        write_user(StateName.cast(), value.to_ne_bytes(), mode).inspect_err(|_| with_state(|s| s.delete_name(value)))
+        write_user(StateName.cast(), value.to_ne_bytes(), mode)
+            .inspect_err(|_| with_state(|s| s.delete_name(value)))
     })())
 }
 
@@ -670,7 +741,10 @@ pub unsafe extern "system" fn NtUpdateWnfStateData(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NtDeleteWnfStateData(StateName: *const u64, ExplicitScope: PVOID) -> NTSTATUS {
+pub unsafe extern "system" fn NtDeleteWnfStateData(
+    StateName: *const u64,
+    ExplicitScope: PVOID,
+) -> NTSTATUS {
     let mode = KeGetPreviousMode();
     status((|| {
         let name = read_name(StateName, mode)?;
@@ -763,7 +837,10 @@ pub unsafe extern "system" fn NtQueryWnfStateNameInformation(
                 return Ok(found.is_ok());
             }
             subject.check(&found?.security, WNF_PUBLISH, mode)?;
-            let mut subscribers = s.subscriptions.iter_mut().filter(|x| x.name == name && x.scope == scope);
+            let mut subscribers = s
+                .subscriptions
+                .iter_mut()
+                .filter(|x| x.name == name && x.scope == scope);
             Ok(match NameInfoClass {
                 SUBSCRIBERS_PRESENT => subscribers.next().is_some(),
                 // Windows said 1 in every state I could make, including right after a publish to
@@ -804,9 +881,15 @@ pub unsafe extern "system" fn NtSubscribeWnfStateChange(
             let n = s.name(name)?;
             subject.check(&n.security, WNF_SUBSCRIBE, mode)?;
             let type_id = n.type_id.unwrap_or(guid(&[0; 16]));
-            let newer = n.instances.find(|i| i.scope == scope).is_some_and(|i| i.visible() > ChangeStamp);
+            let newer = n
+                .instances
+                .find(|i| i.scope == scope)
+                .is_some_and(|i| i.visible() > ChangeStamp);
             let pending = if newer { EVENT_DATA & EventMask } else { 0 };
-            let id = match s.subscriptions.find(|x| x.process == process && x.name == name) {
+            let id = match s
+                .subscriptions
+                .find(|x| x.process == process && x.name == name)
+            {
                 Some(x) => {
                     x.mask = EventMask;
                     x.pending |= pending;
@@ -816,7 +899,14 @@ pub unsafe extern "system" fn NtSubscribeWnfStateChange(
                     s.last_id += 1;
                     let id = s.last_id;
                     s.subscriptions.push(Subscription {
-                        process, id, name, scope, type_id, mask: EventMask, pending, outstanding: 0,
+                        process,
+                        id,
+                        name,
+                        scope,
+                        type_id,
+                        mask: EventMask,
+                        pending,
+                        outstanding: 0,
                     })?;
                     id
                 }
@@ -847,13 +937,19 @@ pub unsafe extern "system" fn NtUnsubscribeWnfStateChange(StateName: *const u64)
                 found |= this;
                 !this
             });
-            if found { Ok(()) } else { Err(STATUS_OBJECT_NAME_NOT_FOUND) }
+            if found {
+                Ok(())
+            } else {
+                Err(STATUS_OBJECT_NAME_NOT_FOUND)
+            }
         })
     })())
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NtSetWnfProcessNotificationEvent(NotificationEvent: HANDLE) -> NTSTATUS {
+pub unsafe extern "system" fn NtSetWnfProcessNotificationEvent(
+    NotificationEvent: HANDLE,
+) -> NTSTATUS {
     const EVENT_MODIFY_STATE: ULONG = 2;
     let mut event: PVOID = null_mut();
     let found = ObReferenceObjectByHandle(
@@ -870,7 +966,10 @@ pub unsafe extern "system" fn NtSetWnfProcessNotificationEvent(NotificationEvent
     let process = current_process();
     // From here the reference is the listener's, which gives it back when it is dropped. That is
     // after the lock is released if it is refused, so that a last reference is not dropped under it.
-    let mut listener = Some(Listener { process, event: event.cast() });
+    let mut listener = Some(Listener {
+        process,
+        event: event.cast(),
+    });
     status(with_state(|s| {
         if s.listeners.find(|l| l.process == process).is_some() {
             return Err(STATUS_ALREADY_REGISTERED);
@@ -878,7 +977,10 @@ pub unsafe extern "system" fn NtSetWnfProcessNotificationEvent(NotificationEvent
         if let Some(listener) = listener.take() {
             s.listeners.push(listener)?;
         }
-        if s.subscriptions.find(|x| x.process == process && x.pending != 0).is_some() {
+        if s.subscriptions
+            .find(|x| x.process == process && x.pending != 0)
+            .is_some()
+        {
             signal(&mut s.listeners, process);
         }
         Ok(())
@@ -901,7 +1003,10 @@ pub unsafe extern "system" fn NtGetCompleteWnfStateSubscription(
         let answered = if OldStateName.is_null() || OldSubscriptionId.is_null() {
             None
         } else {
-            Some((read_name(OldStateName, mode)?, read_name(OldSubscriptionId, mode)?))
+            Some((
+                read_name(OldStateName, mode)?,
+                read_name(OldSubscriptionId, mode)?,
+            ))
         };
         let room = (DescriptorSize as usize).min(HEADER + MAX_DATA);
         probe_user_buffer_write(Descriptor, room, 1, mode)?;
@@ -909,7 +1014,9 @@ pub unsafe extern "system" fn NtGetCompleteWnfStateSubscription(
         let process = current_process();
         let next = with_state(|s| {
             if let Some((name, id)) = answered {
-                let known = s.subscriptions.find(|x| x.process == process && x.name == name && x.id == id);
+                let known = s
+                    .subscriptions
+                    .find(|x| x.process == process && x.name == name && x.id == id);
                 match known {
                     Some(x) if x.outstanding & OldEventMask != 0 => x.outstanding &= !OldEventMask,
                     // Unsubscribed while its callback ran.
@@ -918,14 +1025,28 @@ pub unsafe extern "system" fn NtGetCompleteWnfStateSubscription(
                 }
             }
             let names = &mut s.names;
-            for x in s.subscriptions.iter_mut().filter(|x| x.process == process && x.pending != 0) {
-                let mut d = Delivery { id: x.id, name: x.name, stamp: 0, size: 0, mask: EVENT_DATA, type_id: x.type_id, offset: HEADER as u32 };
+            for x in s
+                .subscriptions
+                .iter_mut()
+                .filter(|x| x.process == process && x.pending != 0)
+            {
+                let mut d = Delivery {
+                    id: x.id,
+                    name: x.name,
+                    stamp: 0,
+                    size: 0,
+                    mask: EVENT_DATA,
+                    type_id: x.type_id,
+                    offset: HEADER as u32,
+                };
                 if x.pending & EVENT_NAME_DELETED != 0 {
                     // Whatever else was pending went with the name.
                     d.mask = EVENT_NAME_DELETED;
                     x.pending = 0;
                 } else {
-                    let current = names.find(|n| n.value == x.name).and_then(|n| n.instances.find(|i| i.scope == x.scope));
+                    let current = names
+                        .find(|n| n.value == x.name)
+                        .and_then(|n| n.instances.find(|i| i.scope == x.scope));
                     let Some(i) = current.filter(|i| i.present) else {
                         x.pending = 0; // Deleted before it was collected.
                         continue;
@@ -947,6 +1068,12 @@ pub unsafe extern "system" fn NtGetCompleteWnfStateSubscription(
         }
         // `Delivery` has no padding: 8+8+4+4+4+16+4.
         safe_copy_to_user(Descriptor, (&raw const next).cast(), HEADER, 1, mode)?;
-        safe_copy_to_user(Descriptor.cast::<u8>().add(HEADER).cast(), copy.bytes().as_ptr().cast(), next.size as usize, 1, mode)
+        safe_copy_to_user(
+            Descriptor.cast::<u8>().add(HEADER).cast(),
+            copy.bytes().as_ptr().cast(),
+            next.size as usize,
+            1,
+            mode,
+        )
     })())
 }
