@@ -281,14 +281,6 @@ unsafe extern "system" fn ListenComplete(
     Irp: PIRP,
     Context: PVOID,
 ) -> NTSTATUS {
-    listen_complete_impl(DeviceObject, Irp, Context)
-}
-
-unsafe fn listen_complete_impl(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
     let mut Status: NTSTATUS;
     let FCB = Context as PAFD_FCB;
     // Listen-path breadcrumb (see AfdListenSocket).

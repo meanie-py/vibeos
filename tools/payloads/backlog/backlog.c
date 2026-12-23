@@ -135,6 +135,7 @@ static int run(int backlog, const char *name, int expect)
 int main(void)
 {
     WSADATA d;
+    int i;
     WSAStartup(MAKEWORD(2, 2), &d);
     memory("before");
     run(-1, "-1", CLIENTS);
@@ -145,6 +146,13 @@ int main(void)
     run(SOMAXCONN, "SOMAXCONN", CLIENTS);
     run(SOMAXCONN_HINT(20), "SOMAXCONN_HINT(20)", CLIENTS);
     memory("after");
-    say("done VERDICT=%s (%d of 7 differ from Windows 11)\n", failures ? "FAIL" : "PASS", failures);
+    /* A leak grows by the same amount each round; pool kept for reuse levels off. */
+    for (i = 0; i < 6; i++)
+    {
+        run(CLIENTS, "again", CLIENTS);
+        Sleep(5000);
+        memory("5 s after another 40");
+    }
+    say("done VERDICT=%s (%d of 13 differ from Windows 11)\n", failures ? "FAIL" : "PASS", failures);
     return 0;
 }
