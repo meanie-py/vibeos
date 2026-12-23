@@ -124,8 +124,6 @@ fn text(pid: i32, addr: u64) -> Option<PathBuf> {
     None
 }
 
-/// Absolute, without `.` and empty parts. `..` stays when what precedes it is a symlink,
-/// because there it does not mean the parent of the name.
 /// `/dev/fd` and the standard streams are links to the reader's own descriptors: followed from
 /// here they would name this process's.
 fn descriptor(p: PathBuf) -> PathBuf {
@@ -142,6 +140,8 @@ fn descriptor(p: PathBuf) -> PathBuf {
     }
 }
 
+/// Absolute, without `.` and empty parts. `..` stays when what precedes it is a symlink,
+/// because there it does not mean the parent of the name.
 fn plain(p: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in p.components() {
