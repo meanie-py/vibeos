@@ -1493,8 +1493,9 @@ fn holds_slots(want: usize, nested: bool, fits_memory: bool) -> bool {
     want > 1 && !nested && fits_memory
 }
 /// Dispatch order: nested tickets (their parents hold grants and wait on them), then by
-/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then a
-/// learned-short ticket ahead of others of the same rank, then oldest first. Landing already
+/// effective rank, then a landing ticket ahead of lane tickets of the same rank, then the
+/// gate's builds ahead of its lints, then a learned-short ticket ahead of others of the same
+/// rank, then oldest first. Landing already
 /// ranks 0, but so does every AGED lane ticket, and by age alone an older aged lane ticket
 /// that memory held back became the memory head in front of the gate.
 ///
@@ -1503,12 +1504,19 @@ fn holds_slots(want: usize, nested: bool, fits_memory: bool) -> bool {
 /// lint tickets. It never crosses a rank, so the gate keeps its place, and a long ticket that
 /// has waited 120 s ages to rank 0, ahead of every short lane ticket: it waits no longer
 /// than it did before this tie-break existed, plus what is already running.
-fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, bool, u64) {
+///
+/// Builds before lints (2026-12-23): a gate files its tooling tests in its first seconds, its
+/// builds' first jobs up to minutes later. Oldest first, those waited a median 93 s (34-194 over
+/// 14 gates) behind tests that held 12 of the 18 slots. Every boot waits for the builds, and
+/// nothing for the tests: they were never the last stage of a gate. Replayed over the same 14
+/// gates, the builds end 140 s sooner and lanes wait as long as before.
+fn dispatch_order(body: &str, rank: u8, born: u64, at: u64) -> (bool, u8, bool, bool, bool, u64) {
     let rank = effective_rank(rank, born, at);
     (
         !is_nested(body),
         rank,
         !is_landing(body),
+        is_landing(body) && body.contains("\"kind\":\"lint\""),
         // An aged ticket is already ahead by rank; among aged ones, oldest first.
         !(rank != 0 && is_short(body)),
         born,
@@ -1982,6 +1990,22 @@ mod tests {
         assert!(new_gate < old_lane);
         // A fresh lane ticket still sorts after an aged one.
         assert!(old_lane < dispatch_order(lane, 1, at - 1_000, at));
+        // Within the gate a build job passes a lint that has waited longer, aged or not. Between
+        // lanes the kind says nothing.
+        let ticket = |class: &str, kind: &str| {
+            format!("\"job_class\":\"{class}\",\"kind\":\"{kind}\",\"state\":\"waiting\"")
+        };
+        let gate_lint = ticket("integration", "lint");
+        for kind in ["edge", "compile", "link"] {
+            let build = dispatch_order(&ticket("integration", kind), 0, at - 1_000, at);
+            assert!(build < dispatch_order(&gate_lint, 0, at - 60_000, at));
+            assert!(build < dispatch_order(&gate_lint, 0, at - 300_000, at));
+        }
+        assert!(dispatch_order(&gate_lint, 0, at - 1_000, at) < old_lane);
+        assert!(
+            dispatch_order(&ticket("interactive", "lint"), 1, at - 60_000, at)
+                < dispatch_order(&ticket("interactive", "edge"), 1, at - 1_000, at)
+        );
         let drain = DRAIN_AFTER_S as u64 * 1000;
         assert!(holds_memory_head(true, 0, drain));
         // A lane ticket aged past 2 min ranks first but does not yet drain the fleet.
