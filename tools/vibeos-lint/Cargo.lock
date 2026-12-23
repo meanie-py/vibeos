@@ -666,6 +666,7 @@ dependencies = [
  "sha2",
  "tree-sitter",
  "tree-sitter-rust",
+ "vibeos-build",
  "vibeos-codegen",
  "yaml-rust",
  "zstd",
