@@ -586,7 +586,7 @@ pub unsafe extern "system" fn FatQueryDirectory(
                     }
 
                     NT_ASSERT!((BytesRemainingInBuffer >= BaseLength) as u8);
-                    core::ptr::write_bytes(Buffer.add(NextEntry as usize), 0, BaseLength as usize);
+                    ntkrnl_sys::rtl::RtlZeroMemory(Buffer.add(NextEntry as usize).cast(), BaseLength as usize);
                     // The C fills the entry in place, but NtQueryDirectoryFile probes the caller's
                     // buffer for ULONG alignment only (a WoW64 caller's is 4-aligned) and these
                     // structs are 8-aligned, so a typed reference into it is a misaligned deref.
@@ -648,7 +648,7 @@ pub unsafe extern "system" fn FatQueryDirectory(
                             FatBugCheck((FileInformationClass) as ULONG_PTR, 0, 0);
                         }
                     }
-                    core::ptr::copy_nonoverlapping(stage_base as *const u8, Buffer.add(NextEntry as usize), BaseLength as usize);
+                    ntkrnl_sys::rtl::RtlCopyMemory(Buffer.add(NextEntry as usize).cast(), stage_base.cast(), BaseLength as usize);
 
                     BytesConverted = 0;
                     *p_Status = RtlOemToUnicodeN(
@@ -692,7 +692,7 @@ pub unsafe extern "system" fn FatQueryDirectory(
                     }
 
                     NT_ASSERT!((BytesRemainingInBuffer >= BaseLength) as u8);
-                    core::ptr::write_bytes(Buffer.add(NextEntry as usize), 0, BaseLength as usize);
+                    ntkrnl_sys::rtl::RtlZeroMemory(Buffer.add(NextEntry as usize).cast(), BaseLength as usize);
                     // The C fills the entry in place, but NtQueryDirectoryFile probes the caller's
                     // buffer for ULONG alignment only (a WoW64 caller's is 4-aligned) and these
                     // structs are 8-aligned, so a typed reference into it is a misaligned deref.
@@ -772,7 +772,7 @@ pub unsafe extern "system" fn FatQueryDirectory(
                             FatBugCheck((FileInformationClass) as ULONG_PTR, 0, 0);
                         }
                     }
-                    core::ptr::copy_nonoverlapping(stage_base as *const u8, Buffer.add(NextEntry as usize), BaseLength as usize);
+                    ntkrnl_sys::rtl::RtlCopyMemory(Buffer.add(NextEntry as usize).cast(), stage_base.cast(), BaseLength as usize);
 
                     BytesConverted = if BytesRemainingInBuffer - BaseLength >= FileNameLength {
                         FileNameLength
@@ -783,11 +783,7 @@ pub unsafe extern "system" fn FatQueryDirectory(
                     // twice the bytes, reading past LongFileName and writing past the entry.
                     // It faulted (BUGCHECK 0x50) once a long name's overread crossed an
                     // unmapped page, first seen enumerating %windir%\winsxs.
-                    core::ptr::copy_nonoverlapping(
-                        (*p_LongFileName).Buffer as *const u8,
-                        Buffer.add(NextEntry as usize + BaseLength as usize),
-                        BytesConverted as usize,
-                    );
+                    ntkrnl_sys::rtl::RtlCopyMemory(Buffer.add(NextEntry as usize + BaseLength as usize).cast(), (*p_LongFileName).Buffer.cast(), BytesConverted as usize);
 
                     *(Buffer.add(LastEntry as usize) as *mut u32) = NextEntry - LastEntry;
                     (*Irp).IoStatus.Information = (QuadAlign((*Irp).IoStatus.Information as u32) as usize)
@@ -807,14 +803,14 @@ pub unsafe extern "system" fn FatQueryDirectory(
                     FIC_ID_BOTH_DIRECTORY => {
                         // Straight into the caller's buffer: unaligned (see the staging note above).
                         IdBothDirInfo = Buffer.add(NextEntry as usize) as *mut FILE_ID_BOTH_DIR_INFORMATION;
-                        core::ptr::addr_of_mut!((*IdBothDirInfo).FileId.QuadPart).write_unaligned(
+                        core::ptr::addr_of_mut!((*IdBothDirInfo).FileId.QuadPart).write_unaligned( // nolint: checked-copy-in-try (this entry was just copied there, so it isn't NULL)
                             crate::fileid::fat_generate_file_id_from_dirent_and_offset(
                                 Dcb, Dirent as *const c_void, NextVbo as u32));
                     }
                     FIC_ID_FULL_DIRECTORY => {
                         // Straight into the caller's buffer: unaligned (see the staging note above).
                         IdFullDirInfo = Buffer.add(NextEntry as usize) as *mut FILE_ID_FULL_DIR_INFORMATION;
-                        core::ptr::addr_of_mut!((*IdFullDirInfo).FileId.QuadPart).write_unaligned(
+                        core::ptr::addr_of_mut!((*IdFullDirInfo).FileId.QuadPart).write_unaligned( // nolint: checked-copy-in-try (this entry was just copied there, so it isn't NULL)
                             crate::fileid::fat_generate_file_id_from_dirent_and_offset(
                                 Dcb, Dirent as *const c_void, NextVbo as u32));
                     }

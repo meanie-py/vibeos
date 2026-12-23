@@ -375,8 +375,10 @@ fn payload_plan(
         // smoke's one vCPU those applets take most of the CPU for the whole boot (osk and
         // magnify blitting in win32k), which a long payload measures as its own slowness.
         p.quiet |= spec_truthy(&test["quiet"]);
+        // `{root}` is this tree: QEMU needs an absolute path to a payload's own disk image.
         if spec_truthy(&test["qemu_extra_args"]) {
-            p.extra.push(spec_string(&test["qemu_extra_args"]))
+            let extra = spec_string(&test["qemu_extra_args"]);
+            p.extra.push(extra.replace("{root}", &root.to_string_lossy()))
         }
         if spec_truthy(&test["net"]) && !p.pytest_arch.ends_with("-net") {
             if p.pytest_arch == "amd64-bios" {
@@ -1435,14 +1437,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("tools/payloads/load");
         fs::create_dir_all(&p).unwrap();
-        fs::write(p.join("payload.yaml"),"test:\n  launch_drain_secs: 7200\n  vm_memory: 2G\n  qemu_extra_args: '-device e1000'\n  net: true\n").unwrap();
+        fs::write(p.join("payload.yaml"),"test:\n  launch_drain_secs: 7200\n  vm_memory: 2G\n  qemu_extra_args: '-device e1000 -drive file={root}/d.img'\n  net: true\n").unwrap();
         let plan = payload_plan(dir.path(), "load", "amd64", Some("amd64-bios"), "").unwrap();
         assert!(plan.refusal.is_some());
         let plan = payload_plan(dir.path(), "load", "amd64", None, "768M").unwrap();
         assert_eq!(plan.drain, 7200.);
         assert_eq!(plan.memory, "768M");
         assert_eq!(plan.pytest_arch, "amd64-uefi-net");
-        assert_eq!(plan.extra, vec!["-device e1000"]);
+        assert_eq!(
+            plan.extra,
+            vec![format!("-device e1000 -drive file={}/d.img", dir.path().display())]
+        );
     }
     #[test]
     fn payload_quiet_reaches_the_plan() {

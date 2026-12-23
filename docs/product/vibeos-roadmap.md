@@ -1426,6 +1426,14 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **`ntdll_apitest RtlImageRvaToVa` crashes instead of running (OPEN, filed 2026-12-22 by
+  upstream-sync).** It exits 0xC0000005 as a 64-bit program (run `20261222-010249-kG6225`) and as a
+  32-bit one under WoW64 (`20261222-173419-Kxvwvr`), where the fault is a read of address 6 in
+  32-bit ntdll. That is the NumberOfSections field of a NULL header, and the test's first call
+  passes NULL on purpose and expects to catch the fault. So the open question is why the test's
+  handler doesn't catch it. **Owner:** upstream-sync. **Plan:** this entry. **Next:** check whether
+  the compiled test still has its handler around the call. **Done when:** the subtest runs to its
+  summary line in both.
 - **A 32-bit installer can break the 64-bit version of a COM class (OPEN, 2026-12-22).**
   Both registry views share the whole of `Software\Classes` (`CmpWow64IsSharedKey`, cmwow64.rs), so a
   32-bit program that registers a class overwrites the 64-bit `InprocServer32`, and 64-bit programs
@@ -1544,14 +1552,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** find out whether `MmUnmapViewInSessionSpace` works now, then enable the C's disabled
   body. **Done when:** "churn" runs more rounds than session view space has room for.
 
-- **A thread keeps its TEB pointer after the TEB is freed (OPEN, filed 2026-12-22 by
-  rpi-bringup).** `PspExitThread` frees the TEB and clears `Tcb.Teb`, but the CPU's own pointer (gs
-  on amd64, fs on i386, x18 on arm64) stays until the next thread switch. `ObKillProcess` closes the
-  process's handles after that, so any delete routine that reads the TEB follows freed user memory.
-  win32k did, freeing a desktop's window (`UserFreeWindowInfo`, crash in run
-  `20261222-120354-MdcyY2`); that reader is fixed. `EngSetLastError` guards only against null.
-  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** clear the CPU's pointer where `Tcb.Teb` is
-  cleared, on each arch. **Done when:** a TEB read after thread exit gives null on all three.
+- **Explorer starts Startup folder programs one after another (OPEN, filed 2026-12-22 by
+  rpi-bringup).** `AutoStartupApplications` (explorer-rust `startup.rs`) calls `runCmd` with
+  `wait` = 1, as the C does, so the second program starts only when the first has exited: one that
+  keeps running holds up all the others. Explorer handles messages meanwhile. Test payloads start
+  from that folder, so a fix also moves `taskbar: entering message loop` to before the payload runs.
+  **Owner:** none. **Plan:** this entry. **Next:** pass `wait` = 0 for that folder and rerun the
+  payload smokes. **Done when:** two programs in the folder run at the same time.
 
 - **`user32 winstation` line 999: nothing is foreground where the partner's window should be (OPEN,
   filed 2026-12-22 by rpi-bringup).** What is left of "a window that is not on the input desktop can
@@ -2451,6 +2458,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `0x7FFB7...` DLL as the null write above. PTE `0x00C0000034BB0743` is valid when reported. Same
   serial capture, third boot.
   **Owner:** none. **Plan:** this entry. **Next:** name the DLL and function at `0x7FFB70376E0` from the saved serial. **Done when:** the fault is explained and fixed and repeated Pi 4 boots show no FAULTLOOP.
+
+- **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
+  returns success for a range longer than one cache view, but pins and marks dirty only the first
+  256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
+  checked whether a file system here asks for that much. **Owner:** none. **Plan:** this entry.
+  **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
+  **Done when:** CcPinRead_drv.c:662 passes.
+
+- **uniata reports a disk over 2 TiB wrongly in one answer (OPEN, found by reading 2026-12-22).**
+  `SCSIOP_READ_CAPACITY` and `IdeVerify` (`uniata-rust` `id_ata_part3.rs`) cut the sector count to 32
+  bits. The first should answer `0xFFFFFFFF`, which tells the disk class to ask with
+  `READ_CAPACITY16`; that one is right. The C has the same bug. **Owner:** none. **Plan:** this entry.
+  **Next:** fix both, and add a 3 TiB `null-co` disk to `tools/payloads/ideprobe`, which grades sizes to
+  the sector. **Done when:** ideprobe reads that disk's last sector.
 
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:

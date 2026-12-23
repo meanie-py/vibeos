@@ -586,6 +586,9 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   conservative default (lint 6 GiB, rustc 4 GiB, link 2 GiB) in both directions,
   except for `cargo` and rustc commands, where it can only raise the default:
   their compiler may run in an sccache server the sampler cannot attribute.
+  For a `--cpus` job the peak belongs to the width it ran at: it ages out after five
+  runs that started at least that wide, or a week, so narrow runs never lower what a
+  wide or growing run reserves (`memory-profiles/.wide/`, `profiles.rs`).
   Profiles use command arguments and working directory with the worktree root
   normalized (`VIBEOS_JOB_REPO`, else the cwd's enclosing `.git`), and per-run
   temporaries (`--basetemp`) dropped, so a command learns once for the whole
@@ -1147,6 +1150,14 @@ durations, executed/reused results and receipt-validation failures. Full output 
 retained beyond the console tail, with actual subprocess timings in `commands.jsonl`.
 A retry gets a separate directory; runner exceptions and interrupts retain failed
 summaries, and a killed run leaves the standard `INCOMPLETE` marker.
+
+**Traced receipts, on trial.** A receipt that hashes every tool file is almost never valid twice
+(195 of about 15,000 steps, 21-22 Dec 2026). `tools/vibeos-test/src/tooling_trace.rs` runs a listed check under
+`test-infra read-trace`, which records at the kernel every file it reads, folder it lists and path it
+does not find, and keys the receipt on those, the environment and the command. Nothing is skipped yet:
+each run adds a line to `<git common dir>/vibeos-tooling-receipts/traced/trial.jsonl` with `would_skip`,
+`ok` and, when no receipt was kept, `not_kept`: why. A failing check that would have been skipped is
+reported in its output; the receipt then misses an input.
 
 ### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T] [--arch host|i686|all]`
 `--arch i686` grades the harnesses ported to 32-bit x86, i386 user mode (`i686 = true` in

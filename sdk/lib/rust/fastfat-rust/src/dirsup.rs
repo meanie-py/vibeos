@@ -1780,7 +1780,7 @@ pub unsafe extern "system" fn FatUpdateDirentFromFcb(
 
                     if UpdateLastWriteTime != 0 {
                         (*FcbOrDcb).LastWriteTime = CurrentTime;
-                        core::ptr::write_unaligned(
+                        core::ptr::write_unaligned( // nolint: checked-copy-in-try (a dirent in the cache)
                             core::ptr::addr_of_mut!((*Dirent).LastWriteTime),
                             core::ptr::read(core::ptr::addr_of!(CurrentFatTime)),
                         );
@@ -1795,7 +1795,7 @@ pub unsafe extern "system" fn FatUpdateDirentFromFcb(
                             core::ptr::addr_of!((*FcbOrDcb).LastAccessTime),
                             core::ptr::addr_of_mut!((*FcbOrDcb).LastAccessTime),
                         );
-                        core::ptr::write_unaligned(
+                        core::ptr::write_unaligned( // nolint: checked-copy-in-try (a dirent in the cache)
                             core::ptr::addr_of_mut!((*Dirent).LastAccessDate),
                             core::ptr::read(core::ptr::addr_of!(CurrentFatTime.Date)),
                         );

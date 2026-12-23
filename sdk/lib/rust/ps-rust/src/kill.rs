@@ -809,6 +809,15 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
 
         MmDeleteTeb(current_process, teb as PTEB);
         (*(thread as *mut _ETHREAD)).Tcb.Teb = core::ptr::null_mut();
+        // Not in the C: NtCurrentTeb reads the CPU's own copy, which only a thread switch sets from
+        // Tcb.Teb. Left alone, it points to the freed TEB while ObKillProcess closes the process's
+        // handles, and their delete routines follow it. This thread never returns to user mode.
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("mov dword ptr fs:[0x18], 0", options(nostack, preserves_flags));
+        #[cfg(target_arch = "x86_64")]
+        core::arch::asm!("mov qword ptr gs:[0x30], 0", options(nostack, preserves_flags));
+        #[cfg(target_arch = "aarch64")]
+        core::arch::asm!("mov x18, xzr", options(nomem, nostack, preserves_flags));
     }
 
     ARM64_UART_TRACE(b"[PS] PspExitThread: about to call LpcExitThread\r\n\0".as_ptr() as PCSTR);

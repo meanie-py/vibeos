@@ -1,5 +1,6 @@
 """Deterministic C++/ATL COM-class pipeline."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -3966,3 +3967,42 @@ def test_cpp_delete_licenses_free_and_never_Box():
     assert any(
         "deallocator" in f for f in audit_worker_body(c_plain, rust_free_invented, "C_Quiet_body")
     )
+
+
+def test_sdk_header_indexes_follow_the_headers(tmp_path):
+    """The three SDK lookups share per-process indexes. Rewriting a header with the same size
+    and mtime, adding one and removing one must each be seen by the next lookup."""
+    from rustconv.cpp_com import _sdk_pod_support, _sdk_wide_string_macros
+    from rustconv.cpp_core import _sdk_numeric_definitions
+
+    include = tmp_path / "sdk" / "include"
+    include.mkdir(parents=True)
+    source = tmp_path / "a.cpp"
+    header = include / "x.h"
+
+    def write(n: int) -> None:
+        header.write_text(
+            f'#define AAA {n}\n#define SSSW L"{n}"\ntypedef struct _P {{ int a{n}; }} POD;\n'
+        )
+
+    def look() -> tuple[dict, dict, str]:
+        return (
+            _sdk_numeric_definitions(source, {"AAA", "BBB"}),
+            _sdk_wide_string_macros(source, {"SSS"}),
+            _sdk_pod_support(source, {"POD"}),
+        )
+
+    def expected(n: int) -> tuple[dict, dict, str]:
+        pod = f"#[repr(C)]\npub struct POD {{\n    pub a{n}: i32,\n}}"
+        return {"AAA": str(n)}, {"SSS": (ord(str(n)), 0)}, pod
+
+    write(1)
+    assert look() == expected(1)
+    before = header.stat()
+    write(2)
+    os.utime(header, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert look() == expected(2)
+    (include / "y.h").write_text("#define BBB 7\n")
+    assert look()[0] == {"AAA": "2", "BBB": "7"}
+    header.unlink()
+    assert look() == ({"BBB": "7"}, {}, "")
