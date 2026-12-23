@@ -108,8 +108,12 @@ static void TestCreate(void)
             ok_hex(Status, STATUS_PRIVILEGE_NOT_HELD);
             continue;
         }
-        /* We have none that survive a restart, and say so */
-        todo_ros_if(i == 1) ok_hex(Status, STATUS_SUCCESS);
+        if (i == 1 && Status == STATUS_NOT_SUPPORTED)
+        {
+            skip("no names that survive a restart\n");
+            continue;
+        }
+        ok_hex(Status, STATUS_SUCCESS);
         if (NT_SUCCESS(Status))
         {
             ok(((Name ^ WNF_KEY) & 0x7FF) == (1 | i << 4 | SCOPE_MACHINE << 6), "name %I64x\n", Name);
