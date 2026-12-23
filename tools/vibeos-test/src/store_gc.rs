@@ -27,6 +27,10 @@ const UNCOUNTED: u64 = 32 * GIB;
 /// Below this much free disk it is due every `SHORT_INTERVAL`, not once a day.
 const SHORT_DISK: u64 = 200 * GIB;
 const SHORT_INTERVAL: f64 = 6.0 * 3600.0;
+/// Holds the error of a collection that failed, until one succeeds. It would most likely fail
+/// again, with every build waiting for the lock meanwhile, so it is tried every
+/// `SHORT_INTERVAL` and not after every build.
+const FAILED: &str = "gc-failed";
 /// After this long without one, a build that puts it off says so as a warning.
 const OVERDUE: f64 = 2.0 * 86400.0;
 
@@ -40,11 +44,18 @@ struct Facts<'a> {
 
 /// Seconds since the last collection finished, or None if there never was one.
 fn age(store: &Path, now: f64) -> Option<f64> {
-    let at = fs::metadata(store.join("last-gc")).and_then(|m| m.modified()).ok()?;
+    since(&store.join("last-gc"), now)
+}
+
+fn since(stamp: &Path, now: f64) -> Option<f64> {
+    let at = fs::metadata(stamp).and_then(|m| m.modified()).ok()?;
     Some(now - at.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64())
 }
 
 fn due(store: &Path, f: &Facts<'_>) -> bool {
+    if since(&store.join(FAILED), (f.now)()).is_some_and(|a| a < SHORT_INTERVAL) {
+        return false;
+    }
     let every = if f.free < SHORT_DISK { SHORT_INTERVAL } else { rt::GC_INTERVAL_SECONDS };
     age(store, (f.now)()).is_none_or(|a| a >= every)
 }
@@ -147,7 +158,39 @@ fn run(
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok()))
         .map(|kib| kib << 10);
     say(ended(clock.elapsed().as_secs_f64(), peak, estimate));
+    let marker = store.join(FAILED);
+    match &got {
+        Err(e) => fs::write(marker, &e.message)?,
+        Ok(Some(_)) if marker.exists() => fs::remove_file(marker)?,
+        Ok(_) => {}
+    }
     got
+}
+
+/// What every build's summary warns of while the last collection is one that failed: the
+/// store then only grows, and a line in one build's log is easily missed.
+pub fn failing(store: &Path) -> Option<String> {
+    let why = fs::read_to_string(store.join(FAILED)).ok()?;
+    let files = |dir: &str| walkdir(&store.join("v1").join(dir));
+    let (actions, _) = files("actions");
+    let (_, bytes) = files("blobs");
+    Some(format!(
+        "the artifact store's clean-up fails, so the store only grows: {actions} actions, {} GiB of blobs in {}: {why}",
+        bytes / GIB,
+        store.display()
+    ))
+}
+
+/// The files under `dir`, and their bytes.
+fn walkdir(dir: &Path) -> (u64, u64) {
+    fs::read_dir(dir).into_iter().flatten().flatten().fold((0, 0), |(n, size), e| match e.metadata() {
+        Ok(m) if m.is_dir() => {
+            let (more, bytes) = walkdir(&e.path());
+            (n + more, size + bytes)
+        }
+        Ok(m) => (n + 1, size + m.len()),
+        Err(_) => (n, size),
+    })
 }
 
 /// The collection as a build's last step runs it: its report, or None when it did not run.
@@ -263,6 +306,33 @@ mod tests {
         // The end line says when a run took more than it was started for.
         assert!(!ended(1.0, Some(LEAST), LEAST).contains("WARNING") && ended(1.0, None, LEAST).contains("unknown"));
         assert!(ended(1.0, Some(LEAST + GIB), LEAST).contains("17.0 GiB; WARNING: more than the 16.0 GiB"));
+    }
+
+    #[test]
+    fn a_failure_is_warned_of_until_one_succeeds_and_not_retried_by_every_build() {
+        let t = tempfile::tempdir().unwrap();
+        let store = t.path().join("store");
+        Store::new(&store).unwrap();
+        fs::write(store.join("v1/actions/a.json"), "{}").unwrap();
+        let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        let (hours, fails, tries) = (Cell::new(0.0), Cell::new(true), Cell::new(0));
+        let build = || {
+            let facts = Facts { runs: t.path(), now: &|| start + hours.get() * H + 60.0, available: &|| u64::MAX, free: u64::MAX };
+            run(&store, &facts, &mut || {
+                tries.set(tries.get() + 1);
+                if fails.get() { Err(Error::new("over its limit")) } else { Ok(Some(json!({}))) }
+            }, &mut |_| {})
+        };
+        assert!(failing(&store).is_none());
+        assert!(build().is_err());
+        assert!(build().unwrap().is_none() && tries.get() == 1, "not by the next build");
+        let warned = failing(&store).unwrap();
+        assert!(warned.contains("1 actions") && warned.ends_with(": over its limit"), "{warned}");
+        hours.set(7.0);
+        assert!(build().is_err() && tries.get() == 2 && failing(&store).is_some());
+        // The marker's date is the real clock's, so 7 hours on it is due again.
+        fails.set(false);
+        assert!(build().unwrap().is_some() && failing(&store).is_none());
     }
 
     #[test]

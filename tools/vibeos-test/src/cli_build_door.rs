@@ -379,6 +379,14 @@ impl Door<'_> {
         }
     }
 
+    /// While the store's last clean-up is one that failed, every build's summary says so.
+    fn warn_of_store_gc(&mut self) {
+        let store = self.store_root();
+        if let (Some(why), Ok(run)) = (crate::store_gc::failing(&store), self.bindings.run()) {
+            run.add(crate::cli_run::Stage::new("store-gc", "warn", why));
+        }
+    }
+
     fn overrun(&mut self, detail: String) {
         if let Ok(run) = self.bindings.run() {
             run.add(crate::cli_run::Stage::new("disk-overrun", "warn", detail));
@@ -620,10 +628,15 @@ impl Door<'_> {
                 Err(e) => Ok(json!({"ok": false, "why": [format!("payloads/compile.py: ERROR: {}", e.message)]})),
             },
             "payload_stamp" => self.op("payload_build_write_stamp", json!({"build_dir": bd, "environ": payload_env()})),
-            "store_gc" => match crate::store_gc::after_build(Path::new(a["store"].as_str().unwrap_or(""))) {
-                Ok(v) => Ok(json!(v)),
-                Err(e) => Ok(json!({"error": e.message})),
-            },
+            "store_gc" => {
+                let store = Path::new(a["store"].as_str().unwrap_or(""));
+                let got = crate::store_gc::after_build(store);
+                // This build's summary is written by now; the next ones carry it (`finalize`).
+                if let Some(why) = crate::store_gc::failing(store) {
+                    println!("[store-gc] WARNING: {why}");
+                }
+                Ok(got.map_or_else(|e| json!({"error": e.message}), |v| json!(v)))
+            }
             other => Err(Error::new(format!("unknown build fact {other}"))),
         }
     }
@@ -831,6 +844,7 @@ impl Host for Door<'_> {
                 }
                 self.settle_supervisor()?;
                 self.record_disk();
+                self.warn_of_store_gc();
                 self.bindings.call(op, a)
             }
             "command" => self.command_measured(op, a),
@@ -1111,6 +1125,41 @@ mod tests {
     /// A supervisor that fails at close, settled inside `finalize`: the failure reaches
     /// summary.json and the exit code, the build loses its stamp, and a call that still comes
     /// after finalize names itself instead of exiting 1 with a bare message.
+    #[test]
+    fn a_builds_summary_says_that_the_stores_last_clean_up_failed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = tmp.path().join("store");
+        fs::create_dir_all(store.join("v1")).unwrap();
+        let summary = || {
+            let run = Run::new("door-test", "amd64").unwrap();
+            let dir = run.dir.clone();
+            let mut door = Door {
+                bindings: Bindings { repo: tmp.path(), run: Some(run) },
+                args: json!({"artifact_store": store}),
+                arch: "amd64".into(),
+                cfg: json!({}),
+                build_dir: tmp.path().join("build-amd64"),
+                cold: false,
+                hooks: Vec::new(),
+                policy_lock: None,
+                dir_lock: None,
+                source_locks: Vec::new(),
+                reservation: None,
+                growth: None,
+                supervisor: None,
+                supervisor_settled: false,
+            };
+            door.call("finalize", json!({})).unwrap();
+            let text = fs::read_to_string(dir.join("summary.json")).unwrap();
+            let _ = fs::remove_dir_all(&dir);
+            text
+        };
+        assert!(!summary().contains("store-gc"));
+        fs::write(store.join("gc-failed"), "over its limit").unwrap();
+        let text = summary();
+        assert!(text.contains("store-gc") && text.contains("over its limit") && text.contains("\"WARN\""), "{text}");
+    }
+
     #[test]
     fn a_supervisor_failure_settled_in_finalize_fails_the_run_it_belongs_to() {
         let tmp = tempfile::tempdir().unwrap();
