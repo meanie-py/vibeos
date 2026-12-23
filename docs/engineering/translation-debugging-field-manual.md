@@ -10945,6 +10945,9 @@ for this class must check each delete's return value and run past 128 reuses of 
 `==`, so `WindowFromDC` and `ReleaseDC` failed for a window's own or class DC on the runs where that DC
 got a slot reused 128 times, while `GetDC` and `GetROP2` still worked. It looked like a stale list
 entry. Compare with `gdiobj::same_gdi_handle`; `tools/payloads/dcwidth` reuses slots until the bit is set.
+**Now settled where handles are made:** `gdiobj::gdi_handle` sign-extends, as Windows 11 (26300) was measured to
+for DCs and bitmaps, and a USER slot's count wraps at 0x8000, so `==` on a handle WoW64 passed is right. The
+helper stays for a program that zero-extends a handle itself, which Windows also accepts.
 
 ### A 32-bit guest goes silent right after `MapViewOfFile` of a DATA section
 Symptom: under FEX on arm64 the guest's last serial line is wow64's `NtMapViewOfSection => 00000000
