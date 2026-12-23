@@ -20,12 +20,18 @@ pub unsafe extern "C" fn NtlmAllocate(
 
     match NtlmMode {
         NtlmLsaMode => {
+            // The shared heap comes from the table LsaApInitializePackage was given. LsaFunctions
+            // would arrive through SpInitialize, which lsasrv doesn't call.
             if UsePrivateLsaHeap {
+                if LsaFunctions.is_null() {
+                    ERR!("No private heap: SpInitialize was not called\n");
+                    return core::ptr::null_mut();
+                }
                 // AllocatePrivateHeap takes SIZE_T, AllocateLsaHeap below takes ULONG
                 // (ntsecpkg.h:282 vs :246) — the C's implicit conversions differ per arm.
                 buffer = ((*LsaFunctions).AllocatePrivateHeap.unwrap_unchecked())(Size as SIZE_T);
             } else {
-                buffer = ((*LsaFunctions).AllocateLsaHeap.unwrap_unchecked())(Size as ULONG);
+                buffer = (DispatchTable.AllocateLsaHeap.unwrap_unchecked())(Size as ULONG);
             }
 
             if !buffer.is_null() {
@@ -38,6 +44,11 @@ pub unsafe extern "C" fn NtlmAllocate(
         _ => {
             ERR!("NtlmState unknown!\n");
         }
+    }
+
+    // Unlike the C, check the allocation before tagging it.
+    if buffer.is_null() {
+        return core::ptr::null_mut();
     }
 
     memcpy(buffer, (NTLM_ALLOC_TAG).cast(), NTLM_ALLOC_TAG_SIZE);
@@ -56,14 +67,14 @@ pub unsafe extern "C" fn NtlmFree(
         *(Buffer as *mut i8) = b'D' as i8;
 
         match NtlmMode {
-            _NTLM_MODE_NtlmLsaMode => {
+            NtlmLsaMode => {
                 if FromPrivateLsaHeap {
                     ((*LsaFunctions).FreePrivateHeap.unwrap_unchecked())(Buffer as PVOID);
                 } else {
-                    ((*LsaFunctions).FreeLsaHeap.unwrap_unchecked())(Buffer as PVOID);
+                    (DispatchTable.FreeLsaHeap.unwrap_unchecked())(Buffer as PVOID);
                 }
             }
-            _NTLM_MODE_NtlmUserMode => {
+            NtlmUserMode => {
                 HeapFree(GetProcessHeap(), HEAP_ZERO_MEMORY, Buffer as PVOID);
             }
             _ => {
