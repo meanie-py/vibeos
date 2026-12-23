@@ -4,7 +4,7 @@
  *
  * It does NOT catch the bug it was written for: a thread opened before its creator had inserted it
  * failed to be created. That window is too short to hit from here, and the kernel with the bug
- * passes. The ObReference kernel test covers that; this checks that refusing such an open breaks
+ * passes. The ObOpenCreating kernel test covers that; this checks that refusing such an open breaks
  * nothing else.
  *
  * Each round creates threads or processes on the first processor while a thread on the second

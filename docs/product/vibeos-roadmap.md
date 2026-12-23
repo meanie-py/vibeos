@@ -3732,7 +3732,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   ObOpenObjectByPointer now refuses a thread or process that is not inserted yet.
   Seen in 20261222-174257-MuEv1K (RAM image) and 20261222-032116-APxymG (same exit status, no RAM
   image). Holding the window open for 5 s hung setup in 20261222-200312-3LORLe and named the opener.
-  Test: the ObReference kernel test. Field manual: "CreateThread fails now and then with
+  Test: the ObOpenCreating kernel test. Field manual: "CreateThread fails now and then with
   ERROR_INVALID_PARAMETER". Not known: whether the older Root\RamDisk stall was this too.
   Evidence: `~/vibeos-rust-staging/research/sweeper-stall-20261222/` and
   `~/vibeos-rust-staging/research/thread-open-proof-20261222/`.
