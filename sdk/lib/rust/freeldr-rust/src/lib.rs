@@ -280,8 +280,6 @@ pub mod wlmemory;
 pub mod ntldropts;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub mod ntoskrnl;
-#[cfg(target_arch = "x86")]
-pub mod winldr_i386;
 #[cfg(target_arch = "x86_64")]
 pub mod winldr_amd64;
 #[cfg(target_arch = "aarch64")]

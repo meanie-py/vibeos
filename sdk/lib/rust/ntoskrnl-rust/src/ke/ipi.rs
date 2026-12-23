@@ -538,28 +538,10 @@ pub unsafe extern "system" fn KiIpiServiceRoutine(
     {
         let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
-        // Freeze dispatch — STATE-based, not a request bit (see KiIpiSend's
-        // IPI_FREEZE special case). amd64 delivers freeze via NMI; i386 rides
-        // this same 0xE1 vector, so check the staged state here, FIRST (the
-        // owner is spinning in KxFreezeExecution until we flip to FROZEN).
-        // Needs the real TrapFrame for KiSaveProcessorState — the packet
-        // self-service path (KiIpiSendPacket self-target) passes NULL and a
-        // freeze never self-targets, so skipping there loses nothing: the
-        // interrupt stays pending in the LAPIC and the real ISR delivers it.
-        // Known gap vs NT (accepted until i386 gets an NMI path): a CPU
-        // parked at IPI_LEVEL (e.g. inside a generic-call worker) can't take
-        // 0xE1 and freezes only after it returns below IPI_LEVEL.
-        #[cfg(target_arch = "x86")] // nolint: cfg-vs-c (i386 IPI freeze handler (SMP), Rust-only)
-        {
-            if !TrapFrame.is_null()
-                && core::ptr::read_volatile(core::ptr::addr_of!((*Prcb).IpiFrozen))
-                    == IPI_FROZEN_STATE_TARGET_FREEZE as _
-            {
-                crate::ke::i386::freeze::KiProcessorFreezeHandler(TrapFrame, ExceptionFrame);
-            }
-        }
-        // arm64: the same staged state, delivered on the IPI SGI (no NMI here).
-        #[cfg(target_arch = "aarch64")] // nolint: cfg-vs-c (arm64 freeze target, Rust-only; i386 has its own arm above)
+        // Freeze dispatch is STATE-based, not a request bit (see KiIpiSend's
+        // IPI_FREEZE special case). amd64 delivers freeze via NMI, so only arm64
+        // checks the staged state here, delivered on the IPI SGI (no NMI here).
+        #[cfg(target_arch = "aarch64")] // nolint: cfg-vs-c (arm64 freeze target, Rust-only)
         {
             crate::ke::arm64::stubs::KiArm64FreezeHandler();
         }

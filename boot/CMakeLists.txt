@@ -2,8 +2,8 @@
 include(boot_images.cmake)
 
 add_subdirectory(bootdata)
+add_subdirectory(freeldr)
 if(NOT ARCH STREQUAL "i386")
-    add_subdirectory(freeldr)
     add_subdirectory(rtl)
 endif()
 
