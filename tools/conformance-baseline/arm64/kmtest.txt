@@ -236,7 +236,7 @@ FsRtlLegal OK pass=2528 fail=0 skip=0 exit=0
 FsRtlMcb OK pass=36213 fail=0 skip=0 exit=0
 FsRtlRemoveDotsFromPath OK pass=7 fail=0 skip=0 exit=0
 FsRtlTunnel OK pass=108 fail=0 skip=0 exit=0
-HalDmaExports OK pass=101 fail=0 skip=0 exit=0
+HalDmaExports OK pass=107 fail=0 skip=0 exit=0
 HalSystemInfo OK pass=0 fail=2 skip=1 exit=0
     assert HalSystemInfo.c:52
     assert HalSystemInfo.c:53
