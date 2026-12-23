@@ -7496,6 +7496,14 @@ hal-rust and later crates):
   `_SEH2_TRY`. The same goes for every copy from caller memory in a `try_except` body: use
   `ntkrnl_sys::rtl::RtlCopyMemory` or `RtlZeroMemory`, which fault (`probe::read_back` for one value). Guard: lint rule
   `scan_checked_copy_in_try` (at zero).
+- **A plain `*p` in a `try_except` body.** rustc tests `p` for NULL and alignment and panics, where
+  the C would fault into its handler. In a 64-bit kernel image panic-common gives those two panics to
+  the handler (`RtlSehRaisePointerFault`) and prints `*** RUST POINTER CHECK in <crate> at <site>`.
+  That line fails the run even when a handler took it: fix the pointer, or use `read_unaligned` where
+  a misaligned one is legal. The checks inside `ptr::copy` and the like still bugcheck.
+- **An exception that recurses or dies while crossing `core` frames.** Precompiled `core` functions
+  such as `panic_nounwind_fmt` have `rust_eh_personality` as their exception handler, and the
+  dispatcher uses what it returns. An empty one returns garbage. Only `eh-personality` defines it.
 - **An i386 trap frame at an odd address.** core's `check_language_ub` is a leaf with a 1-byte local; LLVM
   keeps the x86 stack aligned only in functions that make calls, so it runs at an odd ESP, i386 hardware
   pushes an interrupt frame wherever ESP points (amd64 realigns), and the HAL's checked `KTRAP_FRAME`

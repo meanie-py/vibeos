@@ -463,7 +463,7 @@ ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2304
+ntoskrnl-rust 2305
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
@@ -487,7 +487,7 @@ olesvr32-rust 11
 opengl32-rust 509
 openglcfg-rust 10
 osk-rust 24
-panic-common 6
+panic-common 8
 panic-lean 2
 partmgr-rust 49
 pci-rust 71

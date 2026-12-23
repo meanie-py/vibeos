@@ -2424,6 +2424,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   serial capture, third boot.
   **Owner:** none. **Plan:** this entry. **Next:** name the DLL and function at `0x7FFB70376E0` from the saved serial. **Done when:** the fault is explained and fixed and repeated Pi 4 boots show no FAULTLOOP.
 
+- **A bad pointer given to a std copy still bugchecks a driver (OPEN, 2026-12-22).** panic-common
+  hands a failed check on a plain `*p` to the handler that covers it, but `ptr::copy`, `write_bytes`
+  and `from_raw_parts` use one message for NULL, misaligned and overlapping pointers, so those are
+  left as a bugcheck. `scan_checked_copy_in_try` keeps them out of the text of a `try_except` body;
+  it cannot see one in a function the body calls. A text search of the 87 driver crates with the
+  checks on found 1,264 such calls, 42 of them in functions that also name `UserBuffer` or
+  `Type3InputBuffer`. **Owner:** none. **Plan:** this entry. **Next:** read those 42, and use the
+  kernel's `RtlCopyMemory` where the pointer is the caller's. **Done when:** all 42 are read.
+
 - **A pin of more than 256 KB is cut short (OPEN, found by kmtest CcPinRead 2026-12-22).** `CcPinRead`
   returns success for a range longer than one cache view, but pins and marks dirty only the first
   256 KB, as the C does; Windows pins all of it (CcPinRead_drv.c:662). Nobody has
