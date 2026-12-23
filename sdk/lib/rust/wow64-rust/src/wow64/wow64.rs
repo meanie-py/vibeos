@@ -3,6 +3,7 @@ use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+use crate::wow64::runtime_data;
 pub static RUSTCONV_WSTR_80073828D8A0: [u16; 10] = [0x006Eu16, 0x0074, 0x0064, 0x006C, 0x006C, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000];
 pub static RUSTCONV_WSTR_86A7B64C8DDA: [u16; 16] = [
     0x0043u16, 0x003A, 0x005C, 0x0052, 0x0065, 0x0061, 0x0063, 0x0074, 0x004F, 0x0053,
@@ -252,6 +253,10 @@ pub const UPP64_ENVIRONMENT_OFF: usize = 0x80;
 pub const UPP64_WINDOWTITLE_OFF: usize = 0xB0;
 
 pub const UPP64_DESKTOPINFO_OFF: usize = 0xC0;
+
+pub const UPP64_SHELLINFO_OFF: usize = 0xD0;
+
+pub const UPP64_RUNTIMEDATA_OFF: usize = 0xE0;
 
 pub const UPP64_CONSOLEHANDLE_OFF: usize = 0x10;
 
@@ -1598,11 +1603,12 @@ const fn ustr32_room(Length: USHORT) -> SIZE_T {
 
 /// Bytes for the 32-bit process parameters and the strings copied in after them, given the
 /// strings' lengths. A command line alone can be 64 KB.
-fn params32_bytes(Lengths: [USHORT; 6]) -> SIZE_T {
+fn params32_bytes(Lengths: [USHORT; 7], RuntimeData: USHORT) -> SIZE_T {
     let Fixed = core::mem::size_of::<WOW64_RTL_USER_PROCESS_PARAMETERS32>() as SIZE_T + 3;
     let Strings: SIZE_T = Lengths.into_iter().map(ustr32_room).sum();
     /* The current directory may grow to its full buffer, and an empty DllPath gets a default. */
-    let Size = Fixed + Strings + CURDIR_BUFFER_BYTES as SIZE_T + DEFAULT_DLL_PATH_ROOM;
+    let Size = Fixed + Strings + CURDIR_BUFFER_BYTES as SIZE_T + DEFAULT_DLL_PATH_ROOM
+        + runtime_data::room(RuntimeData as usize) as SIZE_T;
     Size.max(PARAMS32_MIN_BYTES)
 }
 
@@ -1635,8 +1641,10 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
             UPP64_COMMANDLINE_OFF,
             UPP64_WINDOWTITLE_OFF,
             UPP64_DESKTOPINFO_OFF,
+            UPP64_SHELLINFO_OFF,
         ]
         .map(|Offset| *(Upp64.add(Offset as usize) as *const USHORT)),
+        *(Upp64.add(UPP64_RUNTIMEDATA_OFF) as *const USHORT),
     );
     Block = Wow64pAllocBelow2G(
         Size,
@@ -1720,6 +1728,11 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         Upp64.offset(UPP64_DESKTOPINFO_OFF as isize),
         core::ptr::addr_of_mut!(Arena),
     );
+    Wow64pCopyUstr32(
+        core::ptr::addr_of_mut!((*Upp32).ShellInfo),
+        Upp64.add(UPP64_SHELLINFO_OFF),
+        core::ptr::addr_of_mut!(Arena),
+    );
     Wow64pCopyEnvironment32(Upp32, Upp64);
 
     if (*Upp32).DllPath.Length as ::core::ffi::c_int == 0 as ::core::ffi::c_int {
@@ -1744,6 +1757,22 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
             ((core::mem::size_of::<[u16; 40]>() + 3 as usize)
                 & !(3 as usize)) as isize,
         );
+    }
+
+    /* The files a C runtime parent left open for this child, with 32-bit handles. */
+    let Data = Upp64.add(UPP64_RUNTIMEDATA_OFF);
+    let Bytes = *(Data as *const USHORT) as usize;
+    let Source = *(Data.add(8) as *const *const u8);
+    if Bytes != 0 && !Source.is_null() {
+        let Written = runtime_data::convert(
+            core::slice::from_raw_parts(Source, Bytes),
+            8,
+            core::slice::from_raw_parts_mut(Arena, runtime_data::room(Bytes)),
+            4,
+        );
+        (*Upp32).RuntimeData.Length = Written as USHORT;
+        (*Upp32).RuntimeData.MaximumLength = Written as USHORT;
+        (*Upp32).RuntimeData.Buffer = Arena as ULONG_PTR as ULONG;
     }
 
     *((Peb32 as PBYTE).offset(PEB32_PROCESS_PARAMETERS_OFF as isize) as *mut ULONG) =

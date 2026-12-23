@@ -314,6 +314,8 @@ pub(crate) mod loader_resources;
 pub(crate) mod fs_redirect;
 #[path = "../../../wow64-rust/src/wow64/raw_input.rs"]
 pub(crate) mod raw_input;
+#[path = "../../../wow64-rust/src/wow64/runtime_data.rs"]
+pub(crate) mod runtime_data;
 #[path = "../../../wow64-rust/src/wow64/wait_handles.rs"]
 pub(crate) mod wait_handles;
 

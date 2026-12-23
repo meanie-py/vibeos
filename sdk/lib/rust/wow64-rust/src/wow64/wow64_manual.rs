@@ -5,6 +5,7 @@ use crate::wow64::wow64_automarshal::Wow64AutoMarshalDispatch;
 use crate::wow64::wow64_cb_automarshal::{cb_down, cb_up, Wow64CbFindMarshal};
 use crate::wow64::csr_layout::CsrLayout;
 use crate::wow64::csr_marshal;
+use crate::wow64::runtime_data;
 use crate::wow64::wow64_pfnmap::Wow64pMapClientProc;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetGuest;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetPsi;
@@ -7191,6 +7192,14 @@ unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
     }
 }
 
+/// A Wow64pIoctlAlloc block, freed when dropped.
+struct HeapBlock(PVOID);
+impl Drop for HeapBlock {
+    fn drop(&mut self) {
+        unsafe { Wow64pIoctlFree(self.0) }
+    }
+}
+
 unsafe extern "C" fn Wow64Manual_NtQueryObject(a: *mut ULONG) -> NTSTATUS {
     let Obj: HANDLE = *a.add(0 as usize) as LONG as LONG_PTR as HANDLE;
     let Class: ULONG = *a.add(1 as usize);
@@ -9897,6 +9906,9 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
     let mut Remote64: ULONGLONG;
     let mut St: NTSTATUS;
     let mut i: u32;
+    let mut Heap = HeapBlock(core::ptr::null_mut());
+    let mut RuntimeData: PVOID = core::ptr::null_mut();
+    let mut RuntimeDataBytes = 0usize;
 
     /* Where the guest put its own block. */
     St = NtReadVirtualMemory(
@@ -10125,6 +10137,36 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
             } else {
                 0u64
             };
+        /* The handles in it widen too; the copy goes after this block. */
+        let Bytes = Blk64[0xe0] as usize | (Blk64[0xe1] as usize) << 8;
+        if _b != 0 && Bytes != 0 {
+            /* The 32-bit bytes, then room for the wide ones. */
+            Heap.0 = Wow64pIoctlAlloc((Bytes + runtime_data::room(Bytes)) as SIZE_T);
+            if Heap.0.is_null() {
+                return 0xC0000017 as u32 as NTSTATUS; /* STATUS_NO_MEMORY */
+            }
+            St = NtReadVirtualMemory(
+                Process,
+                (_b as ULONG_PTR).wrapping_add(StrBase) as PVOID,
+                Heap.0,
+                Bytes as SIZE_T,
+                &raw mut Done,
+            );
+            if St < 0 {
+                return St;
+            }
+            let Both = core::slice::from_raw_parts_mut(
+                Heap.0 as *mut u8,
+                Bytes + runtime_data::room(Bytes),
+            );
+            let (Narrow, Wide) = Both.split_at_mut(Bytes);
+            RuntimeDataBytes = runtime_data::convert(Narrow, 4, Wide, 8);
+            if RuntimeDataBytes > USHORT::MAX as usize {
+                return 0xC000000D as u32 as NTSTATUS; /* STATUS_INVALID_PARAMETER */
+            }
+            RuntimeData = Wide.as_mut_ptr() as PVOID;
+            Size += RuntimeDataBytes as SIZE_T;
+        }
     }
 
     St = NtAllocateVirtualMemory(
@@ -10141,6 +10183,23 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
             St,
         );
         return St;
+    }
+
+    if RuntimeDataBytes != 0 {
+        let At = (Remote as *mut u8).wrapping_add(core::mem::size_of_val(&Blk64));
+        *((&raw mut Blk64 as *mut u8).offset(0xe0) as *mut USHORT) = RuntimeDataBytes as USHORT;
+        *((&raw mut Blk64 as *mut u8).offset(0xe2) as *mut USHORT) = RuntimeDataBytes as USHORT;
+        *((&raw mut Blk64 as *mut u8).offset(0xe8) as *mut ULONGLONG) = At as ULONGLONG;
+        St = NtWriteVirtualMemory(
+            Process,
+            At as PVOID,
+            RuntimeData as PVOID,
+            RuntimeDataBytes as SIZE_T,
+            &raw mut Done,
+        );
+        if St < 0 {
+            return St;
+        }
     }
 
     St = NtWriteVirtualMemory(
