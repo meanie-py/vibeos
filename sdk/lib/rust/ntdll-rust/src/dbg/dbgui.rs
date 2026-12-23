@@ -26,7 +26,7 @@ const DBG_RIPEXCEPTION: u32 = 0x4001_0007;
 
 /// `PtrToUlong` (winnt.h macro): truncate a pointer to ULONG.
 #[inline(always)]
-unsafe fn ptr_to_ulong(p: *mut core::ffi::c_void) -> ULONG {
+fn ptr_to_ulong(p: *mut core::ffi::c_void) -> ULONG {
     p as usize as ULONG
 }
 

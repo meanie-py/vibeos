@@ -749,7 +749,7 @@ unsafe fn ExpLoadInitialProcess(
     *ProcessEnvironment = EnvironmentPtr as *mut i8;
 }
 
-unsafe fn ExComputeTickCountMultiplier(ClockIncrement: ULONG) -> ULONG {
+fn ExComputeTickCountMultiplier(ClockIncrement: ULONG) -> ULONG {
     let mut MsRemainder: ULONG = 0;
     let mut MsIncrement: ULONG;
     let mut IncrementRemainder: ULONG;
