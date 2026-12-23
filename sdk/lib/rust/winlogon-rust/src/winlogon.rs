@@ -283,41 +283,6 @@ unsafe fn UpdateTcpIpInformation() {
     RegCloseKey(hKey);
 }
 
-/// True on a net-test boot. netstack.sys writes
-/// `HKLM\SYSTEM\CurrentControlSet\Services\netstack\NicPresent` = 1 in its
-/// DriverEntry iff a virtio-net NIC exists (the amd64-uefi-net / arm64-net
-/// configs). Plain smokes have no NIC → the value is 0/absent → this returns
-/// false and nettest.exe is never spawned, keeping its process creation off
-/// explorer's timing-critical csrss/win32k handoff (the `nettest_explorer_race`
-/// flake). netstack is a system-start driver, so the value is committed long
-/// before winlogon runs here.
-unsafe fn NetTestBootEnabled() -> bool {
-    let mut hKey: HKEY = null_mut();
-    if RegOpenKeyExW(
-        HKEY_LOCAL_MACHINE,
-        wstr!("SYSTEM\\CurrentControlSet\\Services\\netstack").as_ptr(),
-        0,
-        KEY_QUERY_VALUE,
-        &mut hKey,
-    ) != ERROR_SUCCESS as LONG
-    {
-        return false;
-    }
-    let mut dwType: DWORD = 0;
-    let mut dwValue: DWORD = 0;
-    let mut dwSize: DWORD = size_of::<DWORD>() as DWORD;
-    let lError = RegQueryValueExW(
-        hKey,
-        wstr!("NicPresent").as_ptr(),
-        null_mut(),
-        &mut dwType,
-        &mut dwValue as *mut DWORD as LPBYTE,
-        &mut dwSize,
-    );
-    RegCloseKey(hKey);
-    lError == ERROR_SUCCESS as LONG && dwType == REG_DWORD && dwValue == 1
-}
-
 /// True when the loader was given the `STORTEST` boot option.
 ///
 /// stortest.exe hunts for its test volume for two minutes, opening every volume
@@ -2981,6 +2946,116 @@ unsafe extern "system" fn ReportLogonToPnpThread(lpParameter: LPVOID) -> u32 {
     0
 }
 
+/// Start nettest.exe, the network check's guest half, when the boot asked for it: with a
+/// logon and without one.
+pub unsafe fn TryStartNetTest() {
+    // True on a net-test boot. netstack.sys writes
+    // `HKLM\SYSTEM\CurrentControlSet\Services\netstack\NicPresent` = 1 in its
+    // DriverEntry iff a virtio-net NIC exists (the amd64-uefi-net / arm64-net
+    // configs). Plain smokes have no NIC → the value is 0/absent → this returns
+    // false and nettest.exe is never spawned, keeping its process creation off
+    // explorer's timing-critical csrss/win32k handoff (the `nettest_explorer_race`
+    // flake). netstack is a system-start driver, so the value is committed long
+    // before winlogon runs here.
+    let NetTestBootEnabled = || -> bool {
+        let mut hKey: HKEY = null_mut();
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            wstr!("SYSTEM\\CurrentControlSet\\Services\\netstack").as_ptr(),
+            0,
+            KEY_QUERY_VALUE,
+            &mut hKey,
+        ) != ERROR_SUCCESS as LONG
+        {
+            return false;
+        }
+        let mut dwType: DWORD = 0;
+        let mut dwValue: DWORD = 0;
+        let mut dwSize: DWORD = size_of::<DWORD>() as DWORD;
+        let lError = RegQueryValueExW(
+            hKey,
+            wstr!("NicPresent").as_ptr(),
+            null_mut(),
+            &mut dwType,
+            &mut dwValue as *mut DWORD as LPBYTE,
+            &mut dwSize,
+        );
+        RegCloseKey(hKey);
+        lError == ERROR_SUCCESS as LONG && dwType == REG_DWORD && dwValue == 1
+    };
+
+    /* netstack (smoltcp) usermode winsock proof: spawn nettest.exe directly here
+     * rather than via explorer's HKCU..\Run / Startup-folder processing, which on
+     * amd64 doesn't reliably reach ProcessStartupItems() (the shell startup is
+     * slow/fragile — unrelated to the network stack). winlogon is the earliest
+     * guaranteed usermode launch point. nettest does a real ws2_32 -> msafd ->
+     * AFD -> netstack TCP+UDP round-trip and emits [NETTEST] markers to the debug
+     * serial; tests/qemu/test_net.py asserts on them. It retries briefly then
+     * exits, so it is harmless on boots with no NIC. We do not wait on it.
+     *
+     * Gated on NicPresent: even the process CREATION (loader + csrss handoff)
+     * contends with explorer's own csrss/win32k handoff, and on plain smoke
+     * explorer sometimes lost that race and never reached _tWinMain (the
+     * `nettest_explorer_race` flake). netstack.sys publishes NicPresent=1 only
+     * when a virtio-net NIC exists (net-test configs), so plain smokes — which
+     * have no NIC and no use for nettest anyway — never spawn it. */
+    if NetTestBootEnabled() {
+        let mut Si: STARTUPINFOW = zeroed();
+        let mut Pi: PROCESS_INFORMATION = zeroed();
+        let mut NetTestPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        let mut NetTestLine: [u16; 12] = wstr_arr!("nettest.exe");
+
+        GetWindowsDirectoryW(NetTestPath.as_mut_ptr(), MAX_PATH);
+        wcscat(NetTestPath.as_mut_ptr(), wstr!("\\system32\\nettest.exe").as_ptr());
+
+        Si.cb = size_of::<STARTUPINFOW>() as DWORD;
+        Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
+
+        // DETACHED_PROCESS (0x8): nettest is a console (win32cui) app, but winlogon
+        // has no console to inherit and the desktop console server isn't a sane
+        // parent here — without this, kernel32's PROCESS_ATTACH hangs connecting to
+        // CSRSS to allocate a console (observed: process stalls before main). The
+        // same flag is used for services.exe/lsass.exe. nettest emits only via
+        // OutputDebugStringA, so it needs no console.
+        const DETACHED_PROCESS: DWORD = 0x0000_0008;
+        let bResult = CreateProcessW(
+            NetTestPath.as_ptr(),
+            NetTestLine.as_mut_ptr(),
+            null_mut(),
+            null_mut(),
+            0,
+            DETACHED_PROCESS,
+            null_mut(),
+            null(),
+            &mut Si,
+            &mut Pi,
+        );
+
+        if bResult != 0 {
+            DbgPrint(
+                b"[WINLOGON] nettest.exe created (PID %lu)\n\0".as_ptr() as *const i8,
+                Pi.dwProcessId,
+            );
+            CloseHandle(Pi.hThread);
+            CloseHandle(Pi.hProcess);
+        } else {
+            DbgPrint(
+                b"[WINLOGON] CreateProcessW(nettest.exe) FAILED (error %lu)\n\0".as_ptr()
+                    as *const i8,
+                GetLastError(),
+            );
+        }
+    } else {
+        DbgPrint(
+            b"[WINLOGON] no NIC (NicPresent!=1); skipping nettest.exe spawn\n\0".as_ptr()
+                as *const i8,
+        );
+    }
+}
+
+/// Booted with /USERLOGON: the live CD logs a user on.
+pub static LIVE_LOGON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 #[no_mangle]
 pub unsafe extern "system" fn WinMain(
     hInstance: HINSTANCE,
@@ -2988,6 +3063,37 @@ pub unsafe extern "system" fn WinMain(
     _lpCmdLine: LPSTR,
     _nShowCmd: i32,
 ) -> i32 {
+    // The SAS window's message loop (the C's, at the end of WinMain): the logon, and LN_LOGOFF from
+    // win32k, which becomes HandleShutdown. Without a logged-on user (`user_logon` false) the idle
+    // screensaver notification is not dispatched: it would start GINA's screensaver path on a
+    // desktop no one is logged on to.
+    let RunSasMessageLoop = |user_logon: bool| {
+        if (*WLSession).SASWindow.is_null() {
+            return;
+        }
+        let mut Msg: MSG = zeroed();
+        while GetMessageW(&mut Msg, (*WLSession).SASWindow, 0, 0) > 0 {
+            if !user_logon && Msg.message == WM_LOGONNOTIFY && Msg.wParam == LN_START_SCREENSAVE as WPARAM {
+                continue;
+            }
+            TranslateMessage(&Msg);
+            DispatchMessageW(&Msg);
+        }
+    };
+
+    // Block on a never-signaled event, so a winlogon whose loop ends (or that has no SAS window)
+    // still holds: it is a critical process.
+    let WaitForever = || -> ! {
+        let mut oa: OBJECT_ATTRIBUTES = zeroed();
+        oa.Length = size_of::<OBJECT_ATTRIBUTES>() as u32;
+        let mut hSleepEvent: HANDLE = null_mut();
+        NtCreateEvent(&mut hSleepEvent, EVENT_ALL_ACCESS, &mut oa, NotificationEvent, 0);
+        NtWaitForSingleObject(hSleepEvent, 0, null_mut());
+        loop {
+            SleepEx(INFINITE, 0);
+        }
+    };
+
     let mut HardErrorResponse: ULONG = 0;
 
     hAppInstance = hInstance;
@@ -3248,6 +3354,40 @@ pub unsafe extern "system" fn WinMain(
         }
     }
 
+    /* An installed system logs a user on, as the C does: Ctrl+Alt+Del posted to our own SAS
+     * window makes msgina log on (by itself when AutoAdminLogon is set), and HandleLogon loads
+     * the profile and starts userinit as that user, which starts the shell. SetupType is
+     * nonzero for the live CD and during GUI setup; those take the shortcut below, which runs
+     * explorer as SYSTEM, unless the live CD was booted with /USERLOGON. Without a SAS window
+     * no logon can start, so that falls back too. */
+    let mut Options: [u16; 512] = [0; 512];
+    let mut cbOptions = size_of::<[u16; 512]>() as DWORD;
+    let mut logon = crate::setup::GetSetupType() == 0;
+    if RegGetValueW(
+        HKEY_LOCAL_MACHINE,
+        wstr!("SYSTEM\\CurrentControlSet\\Control").as_ptr(),
+        wstr!("SystemStartOptions").as_ptr(),
+        RRF_RT_REG_SZ as _,
+        null_mut(),
+        Options.as_mut_ptr() as *mut _,
+        &mut cbOptions,
+    ) == ERROR_SUCCESS as LONG
+    {
+        let live = Options
+            .split(|c| *c == b' ' as u16 || *c == 0)
+            .any(|word| word.iter().copied().eq("USERLOGON".encode_utf16()));
+        LIVE_LOGON.store(live, core::sync::atomic::Ordering::Relaxed);
+        logon |= live;
+    }
+    if logon && !(*WLSession).SASWindow.is_null() {
+        crate::notify::CallNotificationDlls(WLSession, StartupHandler);
+        RemoveStatusMessage(WLSession);
+        DbgPrint(b"[WINLOGON] Init complete. Starting the logon\n\0".as_ptr() as *const i8);
+        PostMessageW((*WLSession).SASWindow, WLX_WM_SAS, WLX_SAS_TYPE_CTRL_ALT_DEL as WPARAM, 0);
+        RunSasMessageLoop(true);
+        WaitForever();
+    }
+
     DbgPrint(b"[WINLOGON] Init complete. Spawning explorer.exe...\n\0".as_ptr() as *const i8);
 
     /* Spawn explorer.exe (shell — creates desktop, taskbar) */
@@ -3330,73 +3470,7 @@ pub unsafe extern "system" fn WinMain(
         }
     }
 
-    /* netstack (smoltcp) usermode winsock proof: spawn nettest.exe directly here
-     * rather than via explorer's HKCU..\Run / Startup-folder processing, which on
-     * amd64 doesn't reliably reach ProcessStartupItems() (the shell startup is
-     * slow/fragile — unrelated to the network stack). winlogon is the earliest
-     * guaranteed usermode launch point. nettest does a real ws2_32 -> msafd ->
-     * AFD -> netstack TCP+UDP round-trip and emits [NETTEST] markers to the debug
-     * serial; tests/qemu/test_net.py asserts on them. It retries briefly then
-     * exits, so it is harmless on boots with no NIC. We do not wait on it.
-     *
-     * Gated on NicPresent: even the process CREATION (loader + csrss handoff)
-     * contends with explorer's own csrss/win32k handoff, and on plain smoke
-     * explorer sometimes lost that race and never reached _tWinMain (the
-     * `nettest_explorer_race` flake). netstack.sys publishes NicPresent=1 only
-     * when a virtio-net NIC exists (net-test configs), so plain smokes — which
-     * have no NIC and no use for nettest anyway — never spawn it. */
-    if NetTestBootEnabled() {
-        let mut Si: STARTUPINFOW = zeroed();
-        let mut Pi: PROCESS_INFORMATION = zeroed();
-        let mut NetTestPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
-        let mut NetTestLine: [u16; 12] = wstr_arr!("nettest.exe");
-
-        GetWindowsDirectoryW(NetTestPath.as_mut_ptr(), MAX_PATH);
-        wcscat(NetTestPath.as_mut_ptr(), wstr!("\\system32\\nettest.exe").as_ptr());
-
-        Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-        Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
-
-        // DETACHED_PROCESS (0x8): nettest is a console (win32cui) app, but winlogon
-        // has no console to inherit and the desktop console server isn't a sane
-        // parent here — without this, kernel32's PROCESS_ATTACH hangs connecting to
-        // CSRSS to allocate a console (observed: process stalls before main). The
-        // same flag is used for services.exe/lsass.exe. nettest emits only via
-        // OutputDebugStringA, so it needs no console.
-        const DETACHED_PROCESS: DWORD = 0x0000_0008;
-        let bResult = CreateProcessW(
-            NetTestPath.as_ptr(),
-            NetTestLine.as_mut_ptr(),
-            null_mut(),
-            null_mut(),
-            0,
-            DETACHED_PROCESS,
-            null_mut(),
-            null(),
-            &mut Si,
-            &mut Pi,
-        );
-
-        if bResult != 0 {
-            DbgPrint(
-                b"[WINLOGON] nettest.exe created (PID %lu)\n\0".as_ptr() as *const i8,
-                Pi.dwProcessId,
-            );
-            CloseHandle(Pi.hThread);
-            CloseHandle(Pi.hProcess);
-        } else {
-            DbgPrint(
-                b"[WINLOGON] CreateProcessW(nettest.exe) FAILED (error %lu)\n\0".as_ptr()
-                    as *const i8,
-                GetLastError(),
-            );
-        }
-    } else {
-        DbgPrint(
-            b"[WINLOGON] no NIC (NicPresent!=1); skipping nettest.exe spawn\n\0".as_ptr()
-                as *const i8,
-        );
-    }
+    TryStartNetTest();
 
     /* USB mass-storage usermode proof: spawn stortest.exe (same pattern and
      * rationale as nettest above). Only with the STORTEST boot option (see
@@ -3938,42 +4012,6 @@ pub unsafe extern "system" fn WinMain(
     #[cfg(not(target_arch = "aarch64"))]
     TryStartDoom();
 
-    /* The SAS window's message loop (the C's, at the end of WinMain): LN_LOGOFF from
-     * win32k becomes HandleShutdown here. Divergence: this boot never logs a user on, so the
-     * idle screensaver notification is not dispatched -- it would start GINA's screensaver
-     * path on a desktop no one is logged on to. */
-    if !(*WLSession).SASWindow.is_null() {
-        let mut Msg: MSG = zeroed();
-        while GetMessageW(&mut Msg, (*WLSession).SASWindow, 0, 0) > 0 {
-            if Msg.message == WM_LOGONNOTIFY && Msg.wParam == LN_START_SCREENSAVE as WPARAM {
-                continue;
-            }
-            TranslateMessage(&Msg);
-            DispatchMessageW(&Msg);
-        }
-    }
-
-    /* Fallback: block on a never-signaled event, so a winlogon whose loop ends (or that
-     * has no SAS window) still holds -- it is a critical process. */
-    {
-        let mut oa: OBJECT_ATTRIBUTES = zeroed();
-        oa.Length = size_of::<OBJECT_ATTRIBUTES>() as u32;
-        let mut hSleepEvent: HANDLE = null_mut();
-        NtCreateEvent(
-            &mut hSleepEvent,
-            EVENT_ALL_ACCESS,
-            &mut oa,
-            NotificationEvent,
-            0,
-        );
-        NtWaitForSingleObject(hSleepEvent, 0, null_mut());
-        /* Never reaches here */
-    }
-
-    /* We never go there */
-    #[allow(unreachable_code)]
-    {
-        SleepEx(INFINITE, 0);
-        0
-    }
+    RunSasMessageLoop(false);
+    WaitForever()
 }

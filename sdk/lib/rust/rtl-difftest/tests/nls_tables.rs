@@ -246,6 +246,38 @@ fn nls_c_vs_table_driven_port() {
     let mut b = [0u8; 1];
     let w = [0x2554u16];
     run("1252/437 again", "c_1252", "c_437");
-    unsafe { port::RtlUnicodeToOemN(b.as_mut_ptr(), 1, std::ptr::null_mut(), w.as_ptr(), 2) };
-    assert_eq!(b[0], 0xC9);
+    unsafe {
+        port::RtlUnicodeToOemN(b.as_mut_ptr(), 1, std::ptr::null_mut(), w.as_ptr(), 2);
+        assert_eq!(b[0], 0xC9);
+
+        // A UTF-8 table has null pointers: the custom code page functions must not read them.
+        // Every output size, against std's own UTF-8; what does not fit ends the output.
+        let mut stub = [0u16, 65001];
+        let mut cp: CPTABLEINFO = zeroed();
+        port::RtlInitCodePageTable(stub.as_mut_ptr(), &mut cp);
+        assert_eq!((cp.CodePage, cp.MaximumCharacterSize, cp.MultiByteTable.is_null()), (65001, 4, true));
+        let text = "aZ\u{e9}\u{20ac}\u{1f600}z";
+        let mut wide: Vec<u16> = text.encode_utf16().collect();
+        type FromCustom = unsafe extern "system" fn(*mut CPTABLEINFO, *mut i8, u32, *mut u32, *mut u16, u32) -> i32;
+        let from_wide: [(FromCustom, &str); 2] = [
+            (port::RtlUnicodeToCustomCPN, text),
+            (port::RtlUpcaseUnicodeToCustomCPN, "AZ\u{c9}\u{20ac}\u{1f600}Z"),
+        ];
+        for (convert, want) in from_wide {
+            for room in 0..=want.len() + 1 {
+                let fits: String = want.chars().scan(0, |n, c| { *n += c.len_utf8(); (*n <= room).then_some(c) }).collect();
+                let (mut out, mut len) = (vec![CANARY_B; room + 1], u32::MAX);
+                let r = convert(&mut cp, out.as_mut_ptr().cast(), room as u32, &mut len, wide.as_mut_ptr(), 2 * wide.len() as u32);
+                assert_eq!((r, len as usize, &out[..fits.len()]), (0, fits.len(), fits.as_bytes()), "room {room}");
+                assert!(out[fits.len()..].iter().all(|&b| b == CANARY_B), "room {room}: wrote past the result");
+            }
+        }
+        for room in 0..=wide.len() + 1 {
+            let (mut out, mut len) = (vec![CANARY_W; room + 1], u32::MAX);
+            let r = port::RtlCustomCPToUnicodeN(&mut cp, out.as_mut_ptr(), 2 * room as u32, &mut len, text.as_ptr().cast(), text.len() as u32);
+            let n = room.min(wide.len());
+            assert_eq!((r, len as usize, &out[..n]), (0, 2 * n, &wide[..n]), "room {room}");
+            assert!(out[n..].iter().all(|&w| w == CANARY_W), "room {room}: wrote past the result");
+        }
+    }
 }
