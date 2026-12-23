@@ -131,7 +131,8 @@ def test_the_environment_reaches_no_file_and_the_vm_gets_only_what_it_needs(fake
         session.call("vm_stop", {"id": vm})
         wait_gone(pid)
     files = [p for p in tmp_path.rglob("*") if p.is_file()]
-    assert tmp_path / "work/native-vm-owner.json" in files
+    owner = json.loads((tmp_path / "work/native-vm-owner.json").read_text())
+    assert "SOME_SESSION_TOKEN" in owner["env_withheld"] and "env" not in owner
     assert not [p for p in files if marker.encode() in p.read_bytes()]
 
 

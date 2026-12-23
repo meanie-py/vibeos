@@ -144,22 +144,25 @@ fn child_exited(pid: u32) -> Result<bool> {
     Ok(unsafe { info.si_pid() } != 0)
 }
 
-/// The variables the VM's guardian and QEMU are given: to find programs and libraries, to open
-/// a display or sound, to reach Windows programs from WSL, and this repo's own settings.
+/// The variables the VM's guardian and QEMU are given, each for a reason:
+/// - PATH and LD_LIBRARY_PATH find QEMU, its libraries and powershell.exe, which the guardian
+///   runs to end a Windows QEMU; HOME and TMPDIR are where QEMU puts temporary overlays;
+/// - G_MESSAGES_DEBUG and QEMU_* (QEMU_MODULE_DIR) are what the QEMU binaries name themselves;
+/// - LANG and LC_* decide how Windows programs' output is decoded;
+/// - WSL* (WSL_INTEROP, WSLENV) let a WSL process start a Windows one;
+/// - VIBEOS_* are this repo's own.
+///
+/// No display or sound: every VM runs with `-display none`. The owner file names what was
+/// withheld, so that a VM that misses a variable can be told from one that fails otherwise.
 fn guest_host_needs(name: &str) -> bool {
-    matches!(
+    let named = matches!(
         name,
-        "PATH" | "HOME" | "USER" | "LOGNAME" | "TMPDIR" | "LANG" | "TZ" | "LD_LIBRARY_PATH"
-            | "DISPLAY" | "WAYLAND_DISPLAY" | "XAUTHORITY" | "DBUS_SESSION_BUS_ADDRESS"
-    ) || ["LC_", "XDG_", "PULSE_", "SDL_", "GDK_", "WSL", "QEMU_", "VIBEOS_"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+        "PATH" | "LD_LIBRARY_PATH" | "HOME" | "TMPDIR" | "LANG" | "G_MESSAGES_DEBUG"
+    ) || ["LC_", "QEMU_", "WSL", "VIBEOS_"].iter().any(|prefix| name.starts_with(prefix));
+    // Whatever a later name is for, a secret is never a VM's business.
+    named && !["TOKEN", "KEY", "SECRET", "PASS", "CREDENTIAL"].iter().any(|word| name.to_ascii_uppercase().contains(word))
 }
 
-/// Independent guardian survives API-server SIGTERM/SIGKILL. QEMU is its private
-/// session leader and remains unreaped until group cleanup is complete, reserving
-/// the numeric group identity through signals. Only the recorded UID is touched
-/// on Windows; an unconfirmed stop retains the global lock/staging evidence.
 pub fn guardian_worker(descriptor: &Path) -> Result<u8> {
     let mut config = read_json(descriptor)?;
     let mut admission_files = Vec::new();
@@ -1439,7 +1442,11 @@ impl Vm {
             };
             let owner = self.config.owner_pid;
             let server = std::process::id();
-            let descriptor = json!({"argv":command,"cwd":self.staging.as_ref().map(|p|p.to_string_lossy().into_owned()).unwrap_or_default(),"owner_pid":owner,"owner_tick":tick(owner).ok_or("VM client owner is not alive")?,"server_pid":server,"server_tick":tick(server).ok_or("VM API owner is not alive")?,"deadline":now()+self.config.max_lifetime,"status":self.status,"stderr":self.stderr,"uid":self.uid,"stop":false,"detached":false,"retain_staging_until_release":self.capture_restrict_network || self.retain_staging || !self.checkpoint.is_null(),"staging":self.staging,"lease_fds":self.admission.as_ref().map(Admission::inherited_fds).unwrap_or_default()});
+            let mut given: BTreeMap<String, String> = std::env::vars().collect();
+            given.extend(self.config.env.clone());
+            let withheld: Vec<String> = given.keys().filter(|name| !guest_host_needs(name)).cloned().collect();
+            given.retain(|name, _| guest_host_needs(name));
+            let descriptor = json!({"env_withheld":withheld,"argv":command,"cwd":self.staging.as_ref().map(|p|p.to_string_lossy().into_owned()).unwrap_or_default(),"owner_pid":owner,"owner_tick":tick(owner).ok_or("VM client owner is not alive")?,"server_pid":server,"server_tick":tick(server).ok_or("VM API owner is not alive")?,"deadline":now()+self.config.max_lifetime,"status":self.status,"stderr":self.stderr,"uid":self.uid,"stop":false,"detached":false,"retain_staging_until_release":self.capture_restrict_network || self.retain_staging || !self.checkpoint.is_null(),"staging":self.staging,"lease_fds":self.admission.as_ref().map(Admission::inherited_fds).unwrap_or_default()});
             atomic_json(&self.descriptor, &descriptor)?;
             let mut guard = Command::new(std::env::current_exe()?);
             guard
@@ -1448,8 +1455,7 @@ impl Vm {
                 // Directly, and never through the descriptor: that file stays in the run
                 // folder, and 3,002 of them held the session's messaging token (2026-12-22).
                 .env_clear()
-                .envs(std::env::vars().filter(|(name, _)| guest_host_needs(name)))
-                .envs(self.config.env.iter().filter(|(name, _)| guest_host_needs(name)))
+                .envs(&given)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(
@@ -2746,6 +2752,16 @@ fn monitor_words(body: &str) -> Vec<u64> {
 #[cfg(test)]
 mod echo_log_tests {
     use super::*;
+
+    #[test]
+    fn a_vm_is_given_what_it_needs_and_never_a_secret() {
+        for name in ["PATH", "TMPDIR", "WSL_INTEROP", "WSLENV", "LC_ALL", "QEMU_MODULE_DIR", "VIBEOS_QEMU_RR"] {
+            assert!(guest_host_needs(name), "{name}");
+        }
+        for name in ["CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID", "VIBEOS_X_TOKEN", "VIBEOS_API_KEY", "QEMU_SECRET", "WSL_PASSWORD", "VIBEOS_token", "LC_CREDENTIALS", "PATHS"] {
+            assert!(!guest_host_needs(name), "{name}");
+        }
+    }
 
     #[test]
     fn a_guestfwd_reconnects_when_its_connection_is_dropped() {
