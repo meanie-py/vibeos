@@ -113,8 +113,8 @@ static unsigned allowed(char why)
     }
     return 0;
 }
-/* Differences we know of, each with the letter known.inc counts it under. Deliberate: s b l h x a c f.
- * Open: w (ntdll's towupper covers code page 1252 only), m (an export we lack), p, and part of c. */
+/* Differences we know of, each with the letter known.inc counts it under. Deliberate: s b l h x a c f w.
+ * Open: m (an export we lack) and p. */
 static char known(const char *g, const char *w)
 {
     int num = g[0] == w[0] && (g[0] == 'd' || g[0] == 'f');
@@ -141,11 +141,11 @@ static char known(const char *g, const char *w)
     /* REASONED, not measured, as the table is from x64: a conversion out of range saturates on Arm. */
     if ((is("llrint") || is("llround")) && has(Arg, " 0x43e0000000000000")) return 'a';
 #endif
-    /* Our character types cover more of Unicode than Windows 11's do (deliberate), and 155 characters
-     * have another type there (open). */
-    if (Name[0] == 'i' && Name[1] == 's' && Name[2] == 'w') return 'c';
+    /* Our character types cover more of Unicode than Windows 11's do, and 85 Cherokee letters are
+     * uppercase here (docs/engineering/crt-kept-differences.md). iswascii uses no table. */
+    if (!is("iswascii") && Name[0] == 'i' && Name[1] == 's' && Name[2] == 'w') return 'c';
     if (Dll[0] == 'n') {
-        if (is("towupper")) return 'w'; /* covers code page 1252 only */
+        if (is("towupper")) return 'w'; /* ours has newer characters */
         if (g[0] == 'A' && g[1] == 'B') return 'm'; /* exported for newer Windows versions than we report */
         if (is("sscanf") && (w[0] == 'd' || w[0] == 'f')) return 'f'; /* Windows' ntdll cannot scan a float at all */
         if (is("sscanf") && has(Arg, "0x %x")) return 'p'; /* -1 there, 0 here: the kernel's engine too */
