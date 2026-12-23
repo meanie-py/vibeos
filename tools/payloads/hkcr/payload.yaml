@@ -1,0 +1,28 @@
+# hkcr -- HKEY_CLASSES_ROOT reads and writes land in the right key, for a 64-bit and a 32-bit
+# program. advapi32 merges HKCU\Software\Classes over HKLM\Software\Classes and decides by
+# comparing key names, so the test checks the name of every key it opens or creates.
+name: hkcr
+description: HKEY_CLASSES_ROOT, 64-bit and under WoW64
+arches: [amd64]
+
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests && VIBEOS_PAYLOAD= ./vibeos-cli build --arch {arch} --test-tree --apitests && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=hkcr ./vibeos-cli build --arch {arch}'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/hkcr/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/hkcr/skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/hkcr/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}-tests/modules/rostests/apitests/advapi32/advapi32_apitest.exe
+    dest: bin/advapi32_apitest.exe
+  - src: build-i386-tests/modules/rostests/apitests/advapi32/advapi32_apitest.exe
+    dest: bin/advapi32_apitest32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 900
+  launch_idle_secs: 300
