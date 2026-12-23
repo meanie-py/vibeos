@@ -340,6 +340,8 @@ pub unsafe extern "system" fn AdvInstallFileW(
 
     HRESULT_FROM_WIN32!(dwLastError)
 }
+/// `fname` is a buffer of MAX_PATH characters. The C appends to it without looking at the length;
+/// a name that does not fit fails here, before anything in that folder is deleted.
 unsafe extern "C" fn DELNODE_recurse_dirtree(fname: LPWSTR, flags: DWORD) -> HRESULT {
     let fattrs: DWORD = GetFileAttributesW(fname as LPCWSTR);
     let mut ret: HRESULT = E_FAIL;
@@ -351,6 +353,12 @@ unsafe extern "C" fn DELNODE_recurse_dirtree(fname: LPWSTR, flags: DWORD) -> HRE
         let mut fname_len: i32 = lstrlenW(fname as LPCWSTR);
         'body: {
             if flags & ADN_DEL_IF_EMPTY != 0 {
+                break 'body;
+            }
+
+            /* Room for a separator, the wildcard and the terminator */
+            if fname_len + 3 > MAX_PATH as i32 {
+                done = (FALSE) as BOOL;
                 break 'body;
             }
 
@@ -369,6 +377,9 @@ unsafe extern "C" fn DELNODE_recurse_dirtree(fname: LPWSTR, flags: DWORD) -> HRE
                     if lstrcmpW(RUSTCONV_WSTR_C245AFF91259.as_ptr(), w32fd.cFileName.as_ptr()) != 0
                         && lstrcmpW(RUSTCONV_WSTR_77ECA80E282A.as_ptr(), w32fd.cFileName.as_ptr()) != 0
                     {
+                        if fname_len + lstrlenW(w32fd.cFileName.as_ptr()) >= MAX_PATH as i32 {
+                            break; /* Failure */
+                        }
                         lstrcpyW(fname.offset(fname_len as isize), w32fd.cFileName.as_ptr());
                         if DELNODE_recurse_dirtree(fname, flags) != S_OK {
                             break; /* Failure */
@@ -431,7 +442,10 @@ pub unsafe extern "system" fn DelNodeW(pszFileOrDirName: LPCWSTR, dwFlags: DWORD
         FIXME!("Flags %#x ignored!\n", dwFlags & !ADN_DEL_IF_EMPTY);
     }
 
-    if !pszFileOrDirName.is_null() && *pszFileOrDirName != 0 {
+    if !pszFileOrDirName.is_null()
+        && *pszFileOrDirName != 0
+        && lstrlenW(pszFileOrDirName) < MAX_PATH as i32
+    {
         lstrcpyW(&raw mut fname as LPWSTR, pszFileOrDirName);
 
         ret = DELNODE_recurse_dirtree(&raw mut fname as LPWSTR, dwFlags);

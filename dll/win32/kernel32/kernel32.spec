@@ -330,8 +330,8 @@
 @ stdcall FindFirstVolumeMountPointA(str ptr long)
 @ stdcall FindFirstVolumeMountPointW(wstr ptr long)
 @ stdcall FindFirstVolumeW(ptr long)
-@ stub -version=0x600+ FindNLSString
-@ stub -version=0x600+ FindNLSStringEx
+@ stdcall FindNLSString(long long wstr long wstr long ptr)
+@ stdcall FindNLSStringEx(wstr long wstr long wstr long ptr ptr ptr long)
 @ stdcall FindNextChangeNotification(long)
 @ stdcall FindNextFileA(long ptr)
 @ stub -version=0x600+ FindNextFileNameW
@@ -1559,7 +1559,7 @@
 @ stub -arch=win64 -version=0xA00+ ExecuteUmsThread
 @ stub -version=0xA00+ FindActCtxSectionGuidWorker
 @ stub -version=0xA00+ FindActCtxSectionStringWWorker
-@ stub -version=0xA00+ FindStringOrdinal
+@ stdcall FindStringOrdinal(long wstr long wstr long long)
 @ stub -version=0xA00+ FormatApplicationUserModelId # -> kernelbase.FormatApplicationUserModelId
 @ stub -version=0xA00+ FreeMemoryJobObject
 @ stub -version=0xA00+ GetAppContainerAce
@@ -1577,7 +1577,7 @@
 @ stub -version=0xA00+ GetDiskSpaceInformationW # -> api-ms-win-core-file-l1-2-3.GetDiskSpaceInformationW
 @ stub -version=0xA00+ GetEncryptedFileVersionExt
 @ stub -version=0xA00+ GetEraNameCountedString
-@ stub -version=0xA00+ GetGeoInfoEx
+@ stdcall GetGeoInfoEx(wstr long ptr long)
 @ stub -version=0xA00+ GetIoRingInfo # -> api-ms-win-core-ioring-l1-1-0.GetIoRingInfo
 @ stub -version=0xA00+ GetMachineTypeAttributes # -> api-ms-win-core-processthreads-l1-1-7.GetMachineTypeAttributes
 @ stub -version=0xA00+ GetMemoryErrorHandlingCapabilities
@@ -1604,7 +1604,7 @@
 @ stub -version=0xA00+ GetTimeFormatWWorker
 @ stub -arch=win64 -version=0xA00+ GetUmsCompletionListEvent
 @ stub -arch=win64 -version=0xA00+ GetUmsSystemThreadInformation
-@ stub -version=0xA00+ GetUserDefaultGeoName
+@ stdcall GetUserDefaultGeoName(ptr long)
 @ stub -version=0xA00+ GlobalAddAtomExA
 @ stub -version=0xA00+ GlobalAddAtomExW
 @ stub -version=0xA00+ InitializeEnclave # -> api-ms-win-core-enclave-l1-1-0.InitializeEnclave
@@ -1691,7 +1691,7 @@
 @ stub -version=0xA00+ SetThreadpoolTimerEx # -> NTDLL.TpSetTimerEx
 @ stub -version=0xA00+ SetThreadpoolWaitEx # -> NTDLL.TpSetWaitEx
 @ stub -arch=win64 -version=0xA00+ SetUmsThreadInformation
-@ stub -version=0xA00+ SetUserGeoName
+@ stdcall SetUserGeoName(wstr)
 @ stub -version=0xA00+ SetVolumeMountPointWStub
 @ stub -version=0xA00+ SortCloseHandle
 @ stub -version=0xA00+ SortGetHandle

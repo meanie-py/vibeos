@@ -38,6 +38,8 @@ extern "C" {
 // i386 decoration/stack-cleanup matches advapi32/kernel32 imports.
 extern "system" {
     fn ConvertSidToStringSidW(Sid: PSID, StringSid: *mut LPWSTR) -> BOOL;
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorW( StringSecurityDescriptor: LPCWSTR, StringSDRevision: DWORD, SecurityDescriptor: *mut PSECURITY_DESCRIPTOR, SecurityDescriptorSize: *mut ULONG, ) -> BOOL;
+    fn RegSetKeySecurity(hKey: HKEY, SecurityInformation: DWORD, pSecurityDescriptor: PSECURITY_DESCRIPTOR) -> LONG;
     fn LocalFree(hMem: LPVOID) -> LPVOID;
     fn RegCloseKey(hKey: HKEY) -> LONG;
     fn RegCreateKeyExW( hKey: HKEY, lpSubKey: LPCWSTR, Reserved: DWORD, lpClass: LPWSTR, dwOptions: DWORD, samDesired: DWORD, lpSecurityAttributes: LPVOID, phkResult: *mut HKEY, lpdwDisposition: *mut DWORD, ) -> LONG;
@@ -1064,13 +1066,60 @@ unsafe fn SampSetupCreateServer(hSamKey: HANDLE, lpServerKey: *mut HANDLE) -> NT
     let mut SdSize: ULONG = 0;
     let mut Status: NTSTATUS;
 
-    Status = SampRegCreateKey(hSamKey,
-                              wide!("SAM").as_ptr(),
-                              KEY_ALL_ACCESS,
-                              &mut hServerKey);
-    if !NT_SUCCESS(Status) {
-        return Status;
+    // SAM\SAM gets the rights it has on Windows: SYSTEM everything, Administrators only reading
+    // and changing the rights. The keys below inherit these.
+    const SDDL_REVISION_1: DWORD = 1; // sddl.h
+    const DACL_SECURITY_INFORMATION: DWORD = 4; // winnt.h
+    #[repr(C)]
+    struct SecurityAttributes {
+        nLength: DWORD,
+        lpSecurityDescriptor: PSECURITY_DESCRIPTOR,
+        bInheritHandle: BOOL,
     }
+
+    let mut hKey: HKEY = core::ptr::null_mut();
+    let mut Sa = SecurityAttributes {
+        nLength: core::mem::size_of::<SecurityAttributes>() as DWORD,
+        lpSecurityDescriptor: core::ptr::null_mut(),
+        bInheritHandle: 0,
+    };
+
+    if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        w!("D:(A;CI;KA;;;SY)(A;CI;RCWD;;;BA)").as_ptr() as LPCWSTR,
+        SDDL_REVISION_1,
+        &mut Sa.lpSecurityDescriptor,
+        core::ptr::null_mut(),
+    ) == 0
+    {
+        ERR!("Failed to build the rights of the SAM key\n");
+        return STATUS_UNSUCCESSFUL;
+    }
+
+    let mut lError = RegCreateKeyExW(
+        hSamKey as HKEY,
+        w!("SAM").as_ptr() as LPCWSTR,
+        0,
+        core::ptr::null_mut(),
+        REG_OPTION_NON_VOLATILE,
+        KEY_ALL_ACCESS as DWORD,
+        &raw mut Sa as LPVOID,
+        &mut hKey,
+        core::ptr::null_mut(),
+    );
+    if lError == 0 {
+        /* A key that was there already keeps its old rights through the create. */
+        lError = RegSetKeySecurity(hKey, DACL_SECURITY_INFORMATION, Sa.lpSecurityDescriptor);
+        if lError != 0 {
+            RegCloseKey(hKey);
+        }
+    }
+    LocalFree(Sa.lpSecurityDescriptor as LPVOID);
+
+    if lError != 0 {
+        ERR!("Failed to create the SAM key with its rights (Error %ld)\n", lError);
+        return STATUS_UNSUCCESSFUL;
+    }
+    hServerKey = hKey as HANDLE;
 
     'done: {
         Status = SampRegCreateKey(hServerKey,

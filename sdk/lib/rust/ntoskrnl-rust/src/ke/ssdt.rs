@@ -26,7 +26,7 @@
 /// the bytes.
 pub type SSDTEntry = *const ();
 
-pub const MAIN_SYSCALL_COUNT: usize = 303;
+pub const MAIN_SYSCALL_COUNT: usize = 305;
 
 extern "system" {
     pub fn NtAcceptConnectPort(_: usize, _: usize, _: usize, _: usize, _: usize, _: usize);
@@ -332,6 +332,8 @@ extern "system" {
     pub fn NtCompareObjects(_: usize, _: usize);
     pub fn NtGetNextProcess(_: usize, _: usize, _: usize, _: usize, _: usize);
     pub fn NtGetNextThread(_: usize, _: usize, _: usize, _: usize, _: usize, _: usize);
+    pub fn NtInitializeNlsFiles(_: usize, _: usize, _: usize);
+    pub fn NtGetNlsSectionPtr(_: usize, _: usize, _: usize, _: usize, _: usize);
 }
 
 // `static mut` (not `static`) so consumers can `addr_of_mut!` to match
@@ -641,6 +643,8 @@ pub static mut MainSSDT: [SSDTEntry; MAIN_SYSCALL_COUNT] = [
     NtCompareObjects as SSDTEntry,
     NtGetNextProcess as SSDTEntry,
     NtGetNextThread as SSDTEntry,
+    NtInitializeNlsFiles as SSDTEntry,
+    NtGetNlsSectionPtr as SSDTEntry,
 ];
 
 // `argcount * sizeof(void*)` per entry — pointer size differs per arch
@@ -950,6 +954,8 @@ pub static mut MainSSPT: [u8; MAIN_SYSCALL_COUNT] = [
     (2 * core::mem::size_of::<usize>()) as u8,
     (5 * core::mem::size_of::<usize>()) as u8,
     (6 * core::mem::size_of::<usize>()) as u8,
+    (3 * core::mem::size_of::<usize>()) as u8,
+    (5 * core::mem::size_of::<usize>()) as u8,
 ];
 
 #[no_mangle]

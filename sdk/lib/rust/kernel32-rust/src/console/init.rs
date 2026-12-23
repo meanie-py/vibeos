@@ -17,7 +17,7 @@ extern "system" {
 
 // winnt.h HandleToUlong: truncate a handle to a ULONG.
 #[inline]
-unsafe fn HandleToUlong(h: HANDLE) -> ULONG {
+fn HandleToUlong(h: HANDLE) -> ULONG {
     (h as usize) as ULONG
 }
 

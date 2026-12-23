@@ -988,7 +988,8 @@ Done:
 ## Cut plan: what still needs the i386 kernel, and the order to cut it (2026-12-18)
 
 **Status: D1 and D2 APPROVED by the user, 2026-12-18 (via control-plane). Nothing deleted yet.**
-Order fixed: steps 1-2 first, then P1-P3; step 4 waits on control-plane reviewing the P3 evidence.
+Order fixed: steps 1-2 first, then P1-P3; control-plane reviewed the P3 evidence on
+2026-12-23 and approved step 4.
 The bump plan's §3a prep goes to CRT. Owner:
 the `research` lane (user, 2026-12-20; it was the conformance lane's from 2026-12-18). It is on the critical path: Rust 1.100
 hard-errors on `-C target-feature=-sse,-sse2` (`rust-1.100-bump-plan.md` §3b), and the bump
@@ -1112,6 +1113,13 @@ tree built no rostests. So, in order:
     The FEX ramdisk on arm64 has no twins.
 - **P3.** Both lanes run green in the gate for a stretch alongside `smoke:i386`. I propose
   one weekend sprint of landings. Until then `smoke:i386` stays as the fallback.
+  - **Reviewed 2026-12-23 (control-plane).** appstorm32 was green in every run from
+    `20261220-172256-jE3pw8` to `20261223-064415-y7szzD`. wow64-wine's last red was
+    `20261222-193114-vCr48B`; it is green in every gate since that ran it.
+  - **Neither red `conformance:i386` gate since 20 Dec was an i386 fault.** In
+    `20261220-231702-zz2X3u` a lane reused media without kmtest, so nothing ran. In
+    `20261221-024135-MxMpvN` five known TcpIpConnect failures had moved to new lines, on all
+    three arches (`6e92a299396`).
 
 ### Cut order (each step its own landing, through the gate)
 
@@ -1131,12 +1139,13 @@ tree built no rostests. So, in order:
    `ladder:i386`, `conformance:i386` (kmtest-smp2) and `stortest:i386`, plus the i386
    kmtest provisioning (`gate_child.rs:527-531, 640-700`) and `verdict.rs`'s
    `i386_mp_win32k_av_0x1e` flake rule. The integrator's gate time drops by one arch's boots.
-   *Prepared (branch `i386-cut-4`, sent after step 3):* `gate-arches.txt` is amd64+arm64.
+   *Done:* `gate-arches.txt` is amd64+arm64.
    The gate still BUILDS all of `vibeos_build::ARCHES` by default and boots only the
    gate arches (`gate_run::boot_arches`; i386 gets a `smoke:i386` skip stage), so
    `arm64-fex`, `appstorm32` and `wow64-wine` keep their build-i386 guests. kmtest is
    provisioned for the boot arches only. `land`'s warmth check covers every build arch,
    because the landing gate still compiles build-i386. `known_flakes()` is empty.
+   A push stamp names the arches that booted and those that were built, and needs every build arch.
 5. **Delete the i386 boot path.**
    - CLI/QEMU: the i386 VM configs (`config.rs:471-476, 574-584, 718, 762-771, 879-880, 900`),
      `smoke_run.rs` i386 arms, `--isa-ide`, gdb/verdict/checkpoint/rr i386 kernel addresses,
@@ -1160,10 +1169,12 @@ tree built no rostests. So, in order:
    **Approved by the user, 2026-12-21 (via control-plane), with conditions; not met yet.** The
    approval covers the 27 hand-translated `.rs` files only the i386 kernel uses, their generated
    bindings and the matching `cfg(x86)` arms. All of these come first:
-   - `appstorm32` and `wow64-wine` green in the gate for a stretch, counted in days. appstorm32
-     day 1: 2026-12-22, gate `20261222-061212-YrJglp`. wow64-wine: no day yet.
-   - Steps 4 and 5 landed, and the open sweeper stall (roadmap, "LiveCD setup never finishes")
-     explained or fixed, not merely failing to recur.
+   - `appstorm32` and `wow64-wine` green in the gate for a stretch, counted in days: both on at
+     least six landed master commits from batch 511 on, over at least three days, and the
+     sysparams, menu, mstask and oleacc results explained (control-plane, 2026-12-23). A red
+     run counts against the stretch. Extra appstorm32 runs count only with the full list, on an
+     unmodified landed commit. research's menu, button and window stack fixes must have landed.
+   - Steps 4 and 5 landed. The sweeper stall is fixed (roadmap, "LiveCD setup never finishes").
    - Nothing that user-mode i386 or SysWOW64 needs is in the cut: re-derive the list on current
      master, prove each file has no other user, and send it to control-plane. If it is not the
      27, say how; anything extra goes back to the user.

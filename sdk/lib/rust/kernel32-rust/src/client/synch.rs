@@ -19,7 +19,7 @@ extern "system" {
     fn BasepGetNamedObjectDirectory() -> HANDLE;
 }
 #[inline]
-unsafe fn IsConsoleHandle(h: HANDLE) -> BOOL { ((h as usize & 0x1000_0003) == 0x3) as BOOL }
+fn IsConsoleHandle(h: HANDLE) -> BOOL { ((h as usize & 0x1000_0003) == 0x3) as BOOL }
 
 // ---- file-scope preamble (translated) ----
 #[repr(C)]

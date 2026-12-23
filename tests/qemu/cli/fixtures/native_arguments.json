@@ -8023,6 +8023,50 @@
     "argv": [
       "smoke",
       "--arch",
+      "amd64",
+      "--payload",
+      "fixture",
+      "--payload-only"
+    ],
+    "arguments": {
+      "cmd": "smoke",
+      "arch": "amd64",
+      "allow_stale": false,
+      "media": null,
+      "timing": false,
+      "attach_on_fail": false,
+      "repeat": 1,
+      "until": "",
+      "fail_on": null,
+      "tripwire": "",
+      "require_probe": null,
+      "smp": 0,
+      "ahci": false,
+      "gic": null,
+      "smmu": false,
+      "cpu": null,
+      "headless": false,
+      "boot_nvme": false,
+      "xhci": null,
+      "nvme": false,
+      "nvme_bridge": false,
+      "nvme_segment": false,
+      "no_net": false,
+      "payload": "fixture",
+      "payload_only": true,
+      "vm_memory": "",
+      "doom": false,
+      "ladder": false,
+      "fn": {
+        "callable": "tests.qemu.cli.smoke:smoke"
+      },
+      "like": ""
+    }
+  },
+  {
+    "argv": [
+      "smoke",
+      "--arch",
       "i386",
       "--arch",
       "i386"
@@ -13968,6 +14012,7 @@
       "nvme_segment": false,
       "no_net": false,
       "payload": "",
+      "payload_only": false,
       "vm_memory": "",
       "doom": false,
       "ladder": false,

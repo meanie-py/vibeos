@@ -272,7 +272,7 @@ pub(crate) fn drain_replay(
         json!({"reason":reason,"read":max_pos,"total":total,"complete":reason == "consumed"}),
     ))
 }
-fn debug_text(value: &Value) -> String {
+pub(crate) fn debug_text(value: &Value) -> String {
     if let Some(text) = value.as_str() {
         return text.into();
     }
@@ -336,7 +336,7 @@ fn merge_failure(outcome: &str, failure: Value, shot: &Option<String>) -> Value 
     }
     with_shot(out, shot)
 }
-fn checks(
+pub(crate) fn checks(
     host: &mut dyn Host,
     serial: &str,
     arch: &str,

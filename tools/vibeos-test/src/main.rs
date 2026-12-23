@@ -54,6 +54,12 @@ fn run() -> Result<u8> {
                 let rc = vibeos_test::cell_cache::execute(&root, &args.collect::<Vec<_>>())?;
                 return Ok(rc.clamp(0, 255) as u8);
             }
+            "fmt-parse" => {
+                return Ok(vibeos_test::cli_fmt::parse_worker(
+                    &root,
+                    &args.collect::<Vec<_>>(),
+                )?);
+            }
             // What a check reads, for its receipt.
             "read-trace" => {
                 let rc = vibeos_test::read_trace::execute(&args.collect::<Vec<_>>())?;

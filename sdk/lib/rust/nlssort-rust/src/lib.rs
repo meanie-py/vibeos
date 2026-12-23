@@ -54,6 +54,10 @@ pub const NORM_IGNOREKANATYPE: u32 = 0x0001_0000;
 pub const NORM_IGNOREWIDTH: u32 = 0x0002_0000;
 pub const NORM_LINGUISTIC_CASING: u32 = 0x0800_0000;
 
+pub const FIND_STARTSWITH: u32 = 0x0010_0000;
+pub const FIND_ENDSWITH: u32 = 0x0020_0000;
+pub const FIND_FROMSTART: u32 = 0x0040_0000;
+
 pub const MAGIC: u32 = u32::from_le_bytes(*b"SORT");
 pub const LAYOUT_VERSION: u32 = 1;
 const HEADER_FIELDS: usize = 17;
@@ -451,6 +455,24 @@ impl<'h> State<'h> {
             extra: [k(if nonspace { srclen } else { 0 }), k(if nonspace { srclen } else { 0 }), k(srclen), k(srclen)],
             primary_pos: 0,
         }
+    }
+
+    /// Empty every section, keeping the buffers.
+    fn reset(&mut self) {
+        for key in [&mut self.primary, &mut self.diacritic, &mut self.case, &mut self.special].into_iter().chain(&mut self.extra) {
+            key.len = 0;
+        }
+        self.primary_pos = 0;
+    }
+
+    /// Whether everything below the primaries is equal. Both must be finished; `x1` and `x2`
+    /// are what `finish` returned.
+    fn same_details(&self, x1: bool, other: &State, x2: bool) -> bool {
+        self.diacritic.data() == other.diacritic.data()
+            && self.case.data() == other.case.data()
+            && x1 == x2
+            && (!x1 || self.extra.iter().zip(&other.extra).all(|(a, b)| a.data() == b.data()))
+            && self.special.data() == other.special.data()
     }
 
     fn failed(&self) -> bool {
@@ -919,6 +941,56 @@ impl<'a> Sort<'a> {
             return Err(Error::NoMemory);
         }
         Ok(ret.signum())
+    }
+
+    /// FindNLSString (Wine's find_substring): where in `src` a run equal to `value` starts, and
+    /// how many units it covers. Without FIND_FROMSTART or FIND_STARTSWITH the last one wins.
+    /// For each start the run grows a unit at a time until its primaries are the value's; the
+    /// other levels then decide, and a longer run gets its turn when they differ (a combining
+    /// mark after the last base character changes only those).
+    pub fn find(&self, heap: &dyn Heap, flags: u32, src: &[u16], value: &[u16]) -> Result<Option<(usize, usize)>, Error> {
+        let cx = Ctx::new(self, flags);
+        let mut wanted = State::new(heap, flags, value.len());
+        let mut pos = 0;
+        while pos < value.len() {
+            pos += cx.append(value, pos, &mut wanted, true);
+        }
+        let wanted_extra = wanted.finish(self);
+        let mut s = State::new(heap, flags, src.len());
+        let mut found = None;
+        for start in 0..src.len() {
+            s.reset();
+            let mut pos = start;
+            'grow: for end in start + 1..=src.len() {
+                while pos < end && s.primary_pos <= wanted.primary.len {
+                    while pos < end && s.primary.len == 0 {
+                        pos += cx.append(src, pos, &mut s, true);
+                    }
+                    if !wanted.primary.data()[s.primary_pos..].starts_with(s.primary.data()) {
+                        break 'grow;
+                    }
+                    s.primary_pos += s.primary.len;
+                    s.primary.len = 0;
+                }
+                if s.primary_pos < wanted.primary.len {
+                    continue;
+                }
+                let extra = s.finish(self);
+                if s.same_details(extra, &wanted, wanted_extra) {
+                    found = Some((start, pos - start));
+                    break;
+                }
+                s.reset();
+                pos = start;
+            }
+            if flags & FIND_STARTSWITH != 0 || (flags & FIND_FROMSTART != 0 && found.is_some()) {
+                break;
+            }
+        }
+        if s.failed() || wanted.failed() {
+            return Err(Error::NoMemory);
+        }
+        Ok(found.filter(|(at, len)| flags & FIND_ENDSWITH == 0 || at + len == src.len()))
     }
 }
 

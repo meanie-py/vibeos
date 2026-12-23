@@ -9,7 +9,7 @@ extern "system" {
 
 // UlongToPtr — winnt.h inline (zero-extend a ULONG to a pointer-sized value).
 #[inline]
-unsafe fn UlongToPtr(ul: u32) -> PVOID {
+fn UlongToPtr(ul: u32) -> PVOID {
     ul as usize as PVOID
 }
 
