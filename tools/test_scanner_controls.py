@@ -2780,6 +2780,16 @@ _SILENT_UNIMPLEMENTED_GOOD = """\
 #[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
 fn f() { UNIMPLEMENTED!(); }
 """
+_STRING_LENGTH_BAD = """\
+static mut NAME: UNICODE_STRING = UNICODE_STRING {
+    Length: 6,
+    MaximumLength: 8,
+    Buffer: w!("Root").as_ptr() as *mut u16,
+};
+"""
+_STRING_LENGTH_GOOD = _STRING_LENGTH_BAD.replace(" Length: 6", " Length: 8").replace(
+    "MaximumLength: 8", "MaximumLength: 10"
+)
 _EXPORT_NAME_PREFIX_BAD = """\
 #[export_name = "\\u{1}__ZplRK8CHStringS1_@8"]
 pub unsafe extern "stdcall" fn op_add(a: *const u8, b: *const u8) {}
@@ -3859,6 +3869,12 @@ CONTROLS: list[Control] = [
         argv=["--lint"],
         bad={"cpp_exports.rs": _EXPORT_NAME_PREFIX_BAD},
         good={"cpp_exports.rs": _EXPORT_NAME_PREFIX_GOOD},
+    ),
+    Control(
+        name="scan_string_length",
+        script="tools/vibeos-lint/src/rules/string_length.rs",
+        bad={"sdk/lib/rust/x-rust/src/a.rs": _STRING_LENGTH_BAD},
+        good={"sdk/lib/rust/x-rust/src/a.rs": _STRING_LENGTH_GOOD},
     ),
     Control(
         name="scan_unsafe_surface",
