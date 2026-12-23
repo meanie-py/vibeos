@@ -579,6 +579,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
     'cleanup: {
         {
             if crate::security::CreateWinstaSecurity(&mut WlWinstaSD) == 0 {
+                ERR!("WL: Failed to create winsta security!\n");
                 return ret;
             }
             WinstaSecurity.nLength = size_of::<SECURITY_ATTRIBUTES>() as DWORD;
@@ -586,6 +587,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
             WinstaSecurity.bInheritHandle = 1; // TRUE
 
             if crate::security::CreateApplicationDesktopSecurity(&mut WlApplicationDesktopSD) == 0 {
+                ERR!("WL: Failed to create application desktop security!\n");
                 break 'cleanup;
             }
             ApplicationDesktopSecurity.nLength = size_of::<SECURITY_ATTRIBUTES>() as DWORD;
@@ -593,6 +595,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
             ApplicationDesktopSecurity.bInheritHandle = 1;
 
             if crate::security::CreateWinlogonDesktopSecurity(&mut WlWinlogonDesktopSD) == 0 {
+                ERR!("WL: Failed to create winlogon desktop security!\n");
                 break 'cleanup;
             }
             WinlogonDesktopSecurity.nLength = size_of::<SECURITY_ATTRIBUTES>() as DWORD;
@@ -600,6 +603,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
             WinlogonDesktopSecurity.bInheritHandle = 0; // FALSE
 
             if crate::security::CreateScreenSaverSecurity(&mut WlScreenSaverDesktopSD) == 0 {
+                ERR!("WL: Failed to create winlogon desktop security!\n");
                 break 'cleanup;
             }
             ScreenSaverDesktopSecurity.nLength = size_of::<SECURITY_ATTRIBUTES>() as DWORD;
@@ -613,10 +617,12 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
         (*Session).InteractiveWindowStation =
             CreateWindowStationW((*Session).InteractiveWindowStationName, 0, MAXIMUM_ALLOWED, winsta_sa);
         if (*Session).InteractiveWindowStation.is_null() {
+            ERR!("WL: Failed to create window station (%lu)\n", GetLastError());
             break 'cleanup;
         }
 
         if SetProcessWindowStation((*Session).InteractiveWindowStation) == 0 {
+            ERR!("WL: SetProcessWindowStation() failed (error %lu)\n", GetLastError());
             break 'cleanup;
         }
 
@@ -640,6 +646,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
             app_sa,
         );
         if (*Session).ApplicationDesktop.is_null() {
+            ERR!("WL: Failed to create Default desktop (%lu)\n", GetLastError());
             break 'cleanup;
         }
 
@@ -653,6 +660,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
             wl_sa,
         );
         if (*Session).WinlogonDesktop.is_null() {
+            ERR!("WL: Failed to create Winlogon desktop (%lu)\n", GetLastError());
             break 'cleanup;
         }
 
@@ -667,6 +675,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
                 ss_sa,
             );
             if (*Session).ScreenSaverDesktop.is_null() {
+                ERR!("WL: Failed to create Screen-Saver desktop (%lu)\n", GetLastError());
                 break 'cleanup;
             }
 
@@ -674,6 +683,7 @@ pub unsafe extern "C" fn CreateWindowStationAndDesktops(Session: PWLSESSION) -> 
             if SetThreadDesktop((*Session).WinlogonDesktop) == 0
                 || SwitchDesktop((*Session).WinlogonDesktop) == 0
             {
+                ERR!("WL: Cannot switch to Winlogon desktop (%lu)\n", GetLastError());
                 break 'cleanup;
             }
         }

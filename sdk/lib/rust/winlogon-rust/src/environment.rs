@@ -59,7 +59,7 @@ unsafe fn BuildVolatileEnvironment(Session: PWLSESSION, hKeyCurrentUser: HKEY) {
         &mut dwDisp,
     );
     if lError != ERROR_SUCCESS as LONG {
-        // WARN: failed to create the volatile environment key
+        WARN!("WL: RegCreateKeyExW() failed to create the volatile environment key (Error: %ld)\n", lError);
         return;
     }
 
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn CreateUserEnvironment(Session: PWLSESSION) -> BOOL {
 
     /* Impersonate the new user */
     if ImpersonateLoggedOnUser((*Session).UserToken) == 0 {
-        // ERR: ImpersonateLoggedOnUser() failed
+        ERR!("ImpersonateLoggedOnUser() failed with error %lu\n", GetLastError());
         return FALSE as BOOL;
     }
 
