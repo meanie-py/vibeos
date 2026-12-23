@@ -22,7 +22,7 @@
 //! a hit leaves `<exe>.cell-cache` beside it, and the next miss deletes that .exe first so
 //! cargo relinks instead of trusting it. Anything unexpected is a miss: cargo runs as
 //! before. Side-output requests (IR, link map, link trace) and a verify nonce bypass.
-use vibeos_build::{Error, Result};
+use vibeos_build::{cargo_unit, Error, Result};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -581,27 +581,61 @@ fn restored_objs(spec: &Spec) -> Option<PathBuf> {
     Some(Path::new(&spec.outs[0]).parent()?.join(format!("{}.cell-objs", cell_crate(spec)?)))
 }
 
-/// The `out/objs/lib*.a` this run linked from: those of the crate's OUT_DIR the depfile names.
-/// Some cells' depfiles name none (dxgthk, kdstub); then it is the one whose script ran last.
-fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
-    let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
-        return Ok(vec![]);
+/// The build-script units of `krate` whose OUT_DIR a depfile names.
+fn named_units<'a>(dep_text: &'a str, krate: &str) -> BTreeSet<&'a str> {
+    dep_text
+        .split("/release/build/")
+        .skip(1)
+        .filter_map(|rest| rest.split('/').next())
+        .filter(|name| cargo_unit::unit_hash(name, krate).is_some())
+        .collect()
+}
+
+/// In an entry whose depfile names no unit: its C archives are from the unit cargo's record
+/// names. Tools before this one took the newest unit's, and a tree at an older commit still
+/// runs such a tool, so an entry without the mark is not served (2026-12-23). An old tool
+/// that serves a marked entry only leaves this file under `cell-objs`, where nothing reads it.
+const BY_RECORD: &str = "linked-unit-by-record";
+
+/// Whether this cell's archives can be told only by the mark.
+fn needs_mark(spec: &Spec, dep_text: &str) -> bool {
+    cell_crate(spec).is_some_and(|krate| named_units(dep_text, krate).is_empty())
+}
+
+/// The build-script unit this run linked the cell in, by the records of the run itself:
+/// cargo's own (cargo_unit::linked_unit), checked against any OUT_DIR the depfile names. Err
+/// when they name none or disagree: the newest unit is not evidence, since a tree that went
+/// back to an older profile reuses the older unit (2026-12-23).
+fn linked_unit(spec: &Spec, krate: &str, release: &Path, dep_text: &str) -> std::result::Result<PathBuf, String> {
+    let image = Path::new(&spec.outs[0]);
+    let bin = image.file_stem().unwrap_or_default().to_string_lossy();
+    let named = named_units(dep_text, krate);
+    let unit = match cargo_unit::linked_unit(release, krate, &bin, image)? {
+        Some(u) if named.is_empty() || named.contains(u.as_str()) => u,
+        Some(u) => return Err(format!("cargo linked it in {u}, but its depfile names another unit")),
+        None if named.len() == 1 => named.into_iter().collect(),
+        None => return Err("nothing records which build-script unit it was linked in".into()),
     };
-    let Ok(units) = fs::read_dir(release.join("build")) else { return Ok(vec![]) };
-    let mut newest: Option<((bool, SystemTime), PathBuf)> = None;
-    for unit in units.flatten().map(|e| e.path()) {
-        let name = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        if name.rsplit_once('-').map(|(c, _)| c) != Some(krate) {
-            continue;
-        }
-        // Cargo writes `output` when the script finishes; the script's own unit has none.
-        let Ok(ran) = fs::metadata(unit.join("output")).and_then(|m| m.modified()) else { continue };
-        let rank = (dep_text.contains(&format!("/release/build/{name}/out/")), ran);
-        if newest.as_ref().is_none_or(|(r, _)| rank > *r) {
-            newest = Some((rank, unit));
-        }
+    let dir = release.join("build").join(unit);
+    match dir.join("output").is_file() {
+        true => Ok(dir),
+        false => Err(format!("{} has no build-script output", dir.display())),
     }
-    let Some(objs) = newest.map(|(_, u)| u.join("out/objs")).filter(|d| d.is_dir()) else { return Ok(vec![]) };
+}
+
+/// The `out/objs/lib*.a` this run linked from. The inner Err says why that is not known: the
+/// caller then records nothing, as a hit would hand the archives to every lane.
+fn linked_objs(spec: &Spec, dep_text: &str) -> Result<std::result::Result<Vec<PathBuf>, String>> {
+    let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
+        return Ok(Ok(vec![]));
+    };
+    let objs = match linked_unit(spec, krate, release, dep_text) {
+        Ok(unit) => unit.join("out/objs"),
+        Err(why) => return Ok(Err(why)),
+    };
+    if !objs.is_dir() {
+        return Ok(Ok(vec![]));
+    }
     let mut found = vec![];
     for e in fs::read_dir(objs)? {
         let p = e?.path();
@@ -611,7 +645,7 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<Vec<PathBuf>> {
         }
     }
     found.sort();
-    Ok(found)
+    Ok(Ok(found))
 }
 
 /// The rustc warnings of the bodies a cell built privately, under `cell-objs`.
@@ -931,6 +965,10 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
         if spec.body_archives && !objs.iter().any(|o| o.split_once('\t').is_some_and(|(_, n)| n.starts_with(BODY_DIR))) {
             return Ok(false);
         }
+        // Recorded by a tool that chose the archives' unit by date: build it once more.
+        if needs_mark(spec, &text) && !objs.iter().any(|o| o.ends_with(&format!("\t{BY_RECORD}"))) {
+            return Ok(false);
+        }
         // Recorded before entries carried these warnings: build it once more.
         if text.contains(PRIVATE_BODY) && !objs.iter().any(|o| o.ends_with(&format!("\t{PRIVATE_WARNINGS}"))) {
             return Ok(false);
@@ -1120,13 +1158,20 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
         return Ok("miss, not recorded: this tree was seeded by a tool that kept old cargo \
                    fingerprints, so cargo may have linked old code".into());
     }
+    let objs = match linked_objs(spec, &dep_text)? {
+        Ok(objs) => objs,
+        Err(why) => return Ok(format!("miss, not recorded: {why}")),
+    };
     let mut blobs = vec![];
     for o in &spec.outs {
         blobs.push(cache.put_blob(&fs::read(o)?)?);
     }
-    for a in linked_objs(spec, &dep_text)? {
+    for a in objs {
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
         blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
+    }
+    if needs_mark(spec, &dep_text) {
+        blobs.push(format!("{}\t{BY_RECORD}", cache.put_blob(b"cargo\n")?));
     }
     if spec.body_archives {
         let found = body_archives(&dep_text);
@@ -1587,34 +1632,137 @@ mod tests {
         s.close().unwrap();
     }
 
-    #[test]
-    fn a_hit_restores_the_c_archives_of_the_linked_out_dir() {
+    /// A cell with several build-script units, each leaving `libx_shims.a` holding its number.
+    /// `link` makes the next real build one that links in unit `n`, with cargo's records of it.
+    fn units_fixture() -> Fixture {
         let mut f = fixture();
+        let script = f.spec.cmd[3].clone();
+        f.spec.cmd[3] = format!("{script}; . {}", f.root.join("link").display());
         f.spec.cmd.extend(["-p".into(), "x-cargo".into()]);
-        let release = Path::new(&f.spec.outs[0]).parent().unwrap().to_path_buf();
-        let unit = |hash: &str, text: &str, age: u64| {
-            let u = release.join(format!("build/{hash}"));
-            fs::create_dir_all(u.join("out/objs")).unwrap();
-            fs::write(u.join("out/objs/libx_shims.a"), text).unwrap();
-            fs::write(u.join("output"), "").unwrap();
-            let t = SystemTime::now() - Duration::from_secs(age);
-            fs::File::open(u.join("output")).unwrap().set_modified(t).unwrap();
+        fs::write(f.root.join("link"), "").unwrap();
+        f
+    }
+    fn unit(f: &Fixture, n: u64, age: u64) {
+        let at = |rel: String, text: &str| {
+            let p = f.root.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, text).unwrap();
+            p
         };
+        at(format!("build/x-cargo-{n:016x}/out/objs/libx_shims.a"), &n.to_string());
+        let out = at(format!("build/x-cargo-{n:016x}/output"), "");
+        fs::File::open(out).unwrap().set_modified(SystemTime::now() - Duration::from_secs(age)).unwrap();
+        // Cargo writes a fingerprint as the hex of its bytes, lowest first.
+        at(format!(".fingerprint/x-cargo-{n:016x}/run-build-script-build-script-build"), &format!("{n:02x}00000000000000"));
+        at(format!(".fingerprint/x-cargo-{:016x}/bin-out.json", n + 0xb0),
+            &format!("{{\"deps\":[[1,\"build_script_build\",false,{n}]]}}"));
+    }
+    fn link(f: &Fixture, n: u64) {
+        let r = f.root.display();
+        fs::write(f.root.join("link"), format!(
+            "mkdir -p {r}/deps; rm -f {r}/deps/*; ln {r}/out.dll {r}/deps/out-{:016x}.dll", n + 0xb0)).unwrap();
+    }
+    /// A changed input, so the next run is a miss.
+    fn edit(f: &Fixture, text: &str) {
+        fs::write(f.root.join("src/body.rs"), text).unwrap();
+        fs::File::open(f.root.join("src/body.rs")).unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(60)).unwrap();
+    }
+
+    #[test]
+    fn a_hit_restores_the_c_archives_of_the_unit_cargo_linked_whatever_their_dates() {
+        let f = units_fixture();
         age(&f.root); // before the units: it would give them all one mtime
-        unit("x-cargo-0000000000000001", "stale", 90);
-        unit("x-cargo-0000000000000002", "linked", 30);
-        unit("xx-cargo-0000000000000003", "another crate", 1);
-        let picked = |dep: &str| fs::read_to_string(&linked_objs(&f.spec, dep).unwrap()[0]).unwrap();
-        assert_eq!(picked("x.exe: /t/release/build/x-cargo-0000000000000001/out/objs/a.o\n"), "stale");
-        assert_eq!(picked("x.exe: /w/build.rs\n"), "linked", "unnamed: the script that ran last");
+        unit(&f, 3, 1);
+        fs::rename(f.root.join("build/x-cargo-0000000000000003"), f.root.join("build/xx-cargo-0000000000000003")).unwrap();
         let objs = restored_objs(&f.spec).unwrap();
-        let first = serve(&f.spec, &f.cache, &roots(&f.root, None), &BTreeMap::new()).unwrap();
-        assert!(first.note.contains("miss, recorded"), "{}", first.note);
-        assert!(!objs.exists(), "a real build leaves its own OUT_DIR");
-        assert!(go(&f, &BTreeMap::new()).hit);
-        assert_eq!(fs::read_to_string(objs.join("libx_shims.a")).unwrap(), "linked");
+        // The second round is a tree that went back to an older profile: unit 1 is reused.
+        for (n, ages) in [(2, (90, 30)), (1, (90, 30)), (1, (30, 90)), (2, (30, 90))] {
+            unit(&f, 1, ages.0);
+            unit(&f, 2, ages.1);
+            link(&f, n);
+            edit(&f, &format!("fn body() {{ {n} + {} }}", ages.0));
+            let first = go(&f, &BTreeMap::new());
+            assert!(first.note.contains("miss, recorded"), "{}", first.note);
+            assert!(!objs.exists(), "a real build leaves its own OUT_DIR");
+            assert!(go(&f, &BTreeMap::new()).hit);
+            assert_eq!(fs::read_to_string(objs.join("libx_shims.a")).unwrap(), n.to_string());
+        }
         go(&f, &BTreeMap::from([("VIBEOS_CELL_CACHE".into(), "0".into())]));
         assert!(!objs.exists(), "a real build replaces the restored archives");
+    }
+
+    #[test]
+    fn an_entry_that_only_a_date_tied_to_its_unit_is_built_once_more() {
+        // Drops the mark from every entry, as an older tool would have recorded them.
+        let unmark = |f: &Fixture| {
+            let mut n = 0;
+            for a in fs::read_dir(f.cache.dir.join("actions")).unwrap().flatten() {
+                for d in fs::read_dir(a.path()).unwrap().flatten() {
+                    for e in fs::read_dir(d.path()).unwrap().flatten().map(|e| e.path()) {
+                        let text = fs::read_to_string(&e).unwrap_or_default();
+                        let kept: String = text.lines().filter(|l| !l.ends_with(BY_RECORD)).map(|l| format!("{l}\n")).collect();
+                        n += usize::from(kept != text);
+                        fs::write(&e, kept).unwrap();
+                    }
+                }
+            }
+            n
+        };
+        let f = units_fixture();
+        age(&f.root);
+        unit(&f, 1, 30);
+        link(&f, 1);
+        assert!(go(&f, &BTreeMap::new()).note.contains("miss, recorded"));
+        assert!(go(&f, &BTreeMap::new()).hit, "marked: served");
+        assert_eq!(unmark(&f), 1);
+        let o = go(&f, &BTreeMap::new());
+        assert!(!o.hit && o.note.contains("miss, recorded"), "unmarked: built, and recorded again: {}", o.note);
+        assert!(go(&f, &BTreeMap::new()).hit, "and served from then on");
+
+        // A cell whose depfile names its unit needs no mark and gets none.
+        let mut f = units_fixture();
+        let named = f.root.join("build/x-cargo-0000000000000001/out/objs/a.o").display().to_string().replace("/build/", "/release/build/");
+        f.spec.cmd[3] = format!("{}; sed -i 's|$| {named}|' {}", f.spec.cmd[3], f.spec.depfile);
+        fs::create_dir_all(Path::new(&named).parent().unwrap()).unwrap();
+        fs::write(&named, "").unwrap();
+        age(&f.root);
+        unit(&f, 1, 30);
+        link(&f, 1);
+        let o = go(&f, &BTreeMap::new());
+        assert!(o.note.contains("miss, recorded"), "{}", o.note);
+        assert_eq!(unmark(&f), 0);
+        assert!(go(&f, &BTreeMap::new()).hit);
+    }
+
+    #[test]
+    fn a_cell_whose_unit_nothing_records_is_built_and_not_stored() {
+        let f = units_fixture();
+        age(&f.root);
+        unit(&f, 1, 90);
+        unit(&f, 2, 30);
+        let refused = |why: &str| {
+            for _ in 0..2 {
+                let o = go(&f, &BTreeMap::new());
+                assert!(!o.hit && o.rc == 0, "{}", o.note);
+                assert!(o.note.contains("miss, not recorded") && o.note.contains(why), "{}", o.note);
+            }
+        };
+        refused("nothing records which build-script unit");
+        // The run cargo linked is gone: the other unit is not a stand-in.
+        link(&f, 2);
+        fs::remove_dir_all(f.root.join(".fingerprint/x-cargo-0000000000000002")).unwrap();
+        refused("is gone");
+        // Cargo and the depfile disagree.
+        unit(&f, 2, 30);
+        let named = |n: u64| format!("out.dll: /t/release/build/x-cargo-{n:016x}/out/objs/a.o /t/release/build/xx-cargo-{n:016x}/out/b\n");
+        assert!(linked_objs(&f.spec, &named(1)).unwrap().unwrap_err().contains("names another unit"));
+        assert!(linked_objs(&f.spec, &named(2)).unwrap().is_ok());
+        assert!(go(&f, &BTreeMap::new()).note.contains("miss, recorded"));
+        // Without cargo's record, one unit the depfile names is enough.
+        fs::remove_dir_all(f.root.join("deps")).unwrap();
+        let one = linked_objs(&f.spec, &named(1)).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(&one[0]).unwrap(), "1");
     }
 
     #[test]
@@ -1628,6 +1776,8 @@ mod tests {
         fs::write(&source, "").unwrap();
         let own = target.join("cell-link-v1-i386-1");
         let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
+        fs::create_dir_all(release.join("build/x-cargo-0000000000000001")).unwrap();
+        fs::write(release.join("build/x-cargo-0000000000000001/output"), "").unwrap();
         let old = f.spec.outs[0].clone();
         let new = release.join("x.exe").to_string_lossy().into_owned();
         f.spec.cmd[3] = format!("{}; cp {old} {new}; printf '%s: %s %s %s\\n' {new} {} {}/../Cargo.toml {} > {}",
@@ -1677,6 +1827,8 @@ mod tests {
         fs::write(&source, "").unwrap();
         let own = target.join("cell-link-v1-i386-1");
         let body = release.join("build/x-cargo-0000000000000001/out/body-storage/ab/libuuid_rust.a");
+        fs::create_dir_all(release.join("build/x-cargo-0000000000000001")).unwrap();
+        fs::write(release.join("build/x-cargo-0000000000000001/output"), "").unwrap();
         let old = f.spec.outs[0].clone();
         let new = release.join("x.exe").to_string_lossy().into_owned();
         f.spec.body_archives = true;
