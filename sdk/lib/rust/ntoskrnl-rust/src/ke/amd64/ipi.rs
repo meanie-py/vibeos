@@ -134,33 +134,8 @@ static KiTbUnlisted: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU
 #[cfg(feature = "smp")]
 static KiTbUnlistedRuns: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
-/// Load `new`'s page tables in place of `old`'s, and keep both sets right: this processor is in a
-/// process's set for as long as it has that process's page tables loaded. The bit is set before the
-/// load, so that whoever reads the set without it knows that the load, which empties the TLB of user
-/// addresses, comes after their change to the page tables. The C toggles with XOR, and only on
-/// attach and detach; a processor that came to the process through a thread switch was missing.
-///
-/// Runs at DISPATCH_LEVEL or above, and `old` can't go away: on a thread switch the old thread still
-/// has SwapBusy set, on attach and detach the caller holds both.
-#[cfg(feature = "smp")]
-#[inline(always)]
-pub unsafe fn ki_load_process(
-    new: *mut ntkrnl_sys::ddk::_KPROCESS,
-    old: *mut ntkrnl_sys::ddk::_KPROCESS,
-) {
-    use core::sync::atomic::{AtomicU64, Ordering};
-    let me = (*ntkrnl_sys::cpu::pinned_prcb()).SetMember;
-    AtomicU64::from_ptr(core::ptr::addr_of_mut!((*new).ActiveProcessors) as *mut u64)
-        .fetch_or(me, Ordering::SeqCst);
-    core::arch::asm!("mov cr3, {}", in(reg) (*new).DirectoryTableBase[0], options(nostack, preserves_flags));
-    if old != new {
-        AtomicU64::from_ptr(core::ptr::addr_of_mut!((*old).ActiveProcessors) as *mut u64)
-            .fetch_and(!me, Ordering::SeqCst);
-    }
-}
-
 /// Run by each processor for itself, so it needs no care about processors that are just switching:
-/// a switch sets the bit before it loads CR3 and clears it after it has loaded another.
+/// KiSwapProcess sets the bit before it loads CR3 and clears it after it has loaded another.
 #[cfg(feature = "smp")]
 #[inline(always)]
 unsafe fn ki_tb_check_listed(me: u64) {
@@ -189,33 +164,6 @@ unsafe fn ki_tb_check_listed(me: u64) {
             Ordering::SeqCst,
         );
         KiTbUnlisted.fetch_or(me, Ordering::SeqCst);
-    }
-}
-
-/// Report a processor that wasn't in the set, once for each process whose address was flushed.
-#[cfg(feature = "smp")]
-#[cold]
-unsafe fn ki_tb_report_unlisted(owner: usize, unlisted: u64, runs: usize) {
-    use core::sync::atomic::{AtomicUsize, Ordering};
-    static REPORTED: [AtomicUsize; 16] = [const { AtomicUsize::new(0) }; 16];
-    for slot in &REPORTED {
-        match slot.compare_exchange(0, owner, Ordering::Relaxed, Ordering::Relaxed) {
-            Ok(_) => {
-                let owner = owner as *mut ntkrnl_sys::ddk::_EPROCESS;
-                crate::dbg_print!(
-                    b"[TBSET] %.15s (%p) set=%llx: processors %llx have its page tables loaded and are not in it; one runs in process %p\n\0",
-                    core::ptr::addr_of!((*owner).ImageFileName),
-                    owner,
-                    (*owner).Pcb.ActiveProcessors as u64,
-                    unlisted,
-                    runs
-                );
-                ntkrnl_sys::ASSERT!(unlisted == 0);
-                return;
-            }
-            Err(seen) if seen == owner => return,
-            Err(_) => {}
-        }
     }
 }
 
@@ -504,14 +452,32 @@ unsafe fn ki_tb_shootdown(va: u64) {
         KeLowerIrql(prev);
     }
     if unlisted != 0 {
-        ki_tb_report_unlisted(owner, unlisted, runs);
+        // Once for each process whose address was flushed.
+        static REPORTED: [core::sync::atomic::AtomicUsize; 16] =
+            [const { core::sync::atomic::AtomicUsize::new(0) }; 16];
+        let new = REPORTED
+            .iter()
+            .map(|slot| slot.compare_exchange(0, owner, Ordering::Relaxed, Ordering::Relaxed))
+            .find(|old| old.is_ok() || *old == Err(owner));
+        if let Some(Ok(_)) = new {
+            let owner = owner as *mut ntkrnl_sys::ddk::_EPROCESS;
+            crate::dbg_print!(
+                b"[TBSET] %.15s (%p) set=%llx: processors %llx have its page tables loaded and are not in it; one runs in process %p\n\0",
+                core::ptr::addr_of!((*owner).ImageFileName),
+                owner,
+                (*owner).Pcb.ActiveProcessors as u64,
+                unlisted,
+                runs
+            );
+            ntkrnl_sys::ASSERT!(unlisted == 0);
+        }
     }
 }
 
 /// UP build: trap.S still references the symbol; 0xE1 never fires there.
 #[cfg(not(feature = "smp"))]
 #[no_mangle]
-pub unsafe extern "C" fn KiIpiHandlerAmd64() {}
+pub extern "C" fn KiIpiHandlerAmd64() {}
 
 // ---------------------------------------------------------------------------
 // M3 visibility ("[SMP] CPUn scheduling live") — HOISTED to ke/ipi.rs

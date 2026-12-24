@@ -42,7 +42,6 @@ extern "C" {
     fn KiServiceExit3();
     fn KiSaveXState(SaveArea: *mut _XSAVE_AREA, Mask: u64);
     fn KiRestoreXState(SaveArea: *mut _XSAVE_AREA, Mask: u64);
-    fn __writecr3(value: u64);
     fn __writemsr(msr: ULONG, value: u64);
 }
 
@@ -219,10 +218,7 @@ pub unsafe extern "system" fn KiSwapContextResume(
     OldProcess = (*OldThread).__bindgen_anon_1.ApcState.Process;
     NewProcess = (*NewThread).__bindgen_anon_1.ApcState.Process;
     if OldProcess != NewProcess {
-        #[cfg(feature = "smp")]
-        crate::ke::amd64::ipi::ki_load_process(NewProcess as *mut _, OldProcess as *mut _);
-        #[cfg(not(feature = "smp"))]
-        __writecr3((*NewProcess).DirectoryTableBase[0]);
+        crate::ke::amd64::stubs::KiSwapProcess(NewProcess, OldProcess);
     }
 
     (*Pcr).__bindgen_anon_1.NtTib.Self_ = (*NewThread).Teb as *mut ntkrnl_sys::ddk::_NT_TIB;

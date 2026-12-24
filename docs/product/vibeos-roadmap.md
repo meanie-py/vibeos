@@ -3248,8 +3248,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     (`mm/rmap.rs`) used the same flush; payload `reclaimtlb` didn't show it in two boots that
     reached the kernel's low-memory path, and stays as a stress test. csrss running a zeroed code
     page at 1 GB (`20261223-234120-sYmqrW`) is possible from this, not measured.
-    The set is right now: every CR3 load sets the bit before and clears the old one after
-    (`ki_load_process`), and `ki_tb_check_listed` asserts it at each flush of a user address. On
+    The set is right now: `KiSwapProcess`, which thread switches use too, sets the bit before it
+    loads CR3 and clears the old one after, and `ki_tb_check_listed` asserts it at each flush of a user address. On
     the old handling that check names 16 user processes in one boot
     (`20261224-035333-WJCRW5`). Nothing but the flush ever read the set.
     **The broadcast stays.** It costs nothing measurable at two processors: gate 521 against 520,
