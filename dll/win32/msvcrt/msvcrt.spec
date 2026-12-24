@@ -1,6 +1,5 @@
 # msvcrt.dll - MS VC++ Run Time Library
 
-@ cdecl -version=0x502 -arch=x86_64 -norelay $I10_OUTPUT(double long long ptr) I10_OUTPUT
 @ cdecl -arch=arm ??0__non_rtti_object@@QAA@ABV0@@Z(ptr ptr) __non_rtti_object_copy_ctor
 @ thiscall -arch=i386 ??0__non_rtti_object@@QAE@ABV0@@Z(ptr ptr) __non_rtti_object_copy_ctor
 @ cdecl -arch=win64 ??0__non_rtti_object@@QEAA@AEBV0@@Z(ptr ptr) __non_rtti_object_copy_ctor
@@ -1626,17 +1625,17 @@
 @ stub -version=0xA00+ _ismbbkpunct_l
 @ stub -version=0xA00+ _ismbbprint_l
 @ stub -version=0xA00+ _ismbbpunct_l
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_acos_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_asin_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_atan_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_cos_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_exp_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_log10_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_log_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_pow_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_sin_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_sqrt_precise
-@ stub -arch=win32 -version=0xA00+ _libm_sse2_tan_precise
+@ cdecl -arch=i386 -norelay _libm_sse2_acos_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_asin_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_atan_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_cos_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_exp_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_log10_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_log_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_pow_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_sin_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_sqrt_precise()
+@ cdecl -arch=i386 -norelay _libm_sse2_tan_precise()
 @ stub -version=0xA00+ _lsearch_s
 @ stub -version=0xA00+ _mbsnbset_s
 @ stub -version=0xA00+ _mbsnbset_s_l

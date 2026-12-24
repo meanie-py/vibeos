@@ -264,9 +264,9 @@ va_entry!(_swprintf_p => |a| -> i32 { crate::printf_shells::_vswprintf_p_l(a.get
 // int _swprintf_p_l(wchar_t *buffer, size_t length, const wchar_t *format, _locale_t locale, ...)
 va_entry!(_swprintf_p_l => |a| -> i32 { crate::printf_shells::_vswprintf_p_l(a.get(0) as _, a.get(1) as _, a.get(2) as _, a.get(3) as _, a.va(4) as _) as _ });
 // int _scwprintf(const wchar_t *format, ...)
-va_entry!(_scwprintf => |a| -> i32 { crate::printf_shells::_vsnwprintf(core::ptr::null_mut(), i32::MAX as _, a.get(0) as _, a.va(1) as _) as _ });
+va_entry!(_scwprintf => |a| -> i32 { crate::printf_shells::_vscwprintf(a.get(0) as _, a.va(1) as _) as _ });
 // int _scwprintf_l(const wchar_t *format, _locale_t locale, ...)
-va_entry!(_scwprintf_l => |a| -> i32 { crate::printf_shells::_vsnwprintf_l(core::ptr::null_mut(), i32::MAX as _, a.get(0) as _, a.get(1) as _, a.va(2) as _) as _ });
+va_entry!(_scwprintf_l => |a| -> i32 { crate::printf_shells::_vscwprintf_l(a.get(0) as _, a.get(1) as _, a.va(2) as _) as _ });
 // _scwprintf_p: `_MSVCR_VER >= 80` in wcs.c, absent at `_MSVCR_VER=0` (see _sprintf_p).
 // int _scwprintf_p_l(const wchar_t *format, _locale_t locale, ...)
 va_entry!(_scwprintf_p_l => |a| -> i32 { crate::printf_shells::_vscwprintf_p_l(a.get(0) as _, a.get(1) as _, a.va(2) as _) as _ });
