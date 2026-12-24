@@ -602,14 +602,14 @@ mcopy -o -i qemu/boot.img qemu/ramdisk.img ::/ramdisk.img
 source .venv/bin/activate
 
 # Full test (clean Rust rebuild + boot + static analysis) — ~5 min per arch
-pytest tests/qemu/test_smoke.py -v --arch i386 --timeout 600
 pytest tests/qemu/test_smoke.py -v --arch amd64 --timeout 600
+pytest tests/qemu/test_smoke.py -v --arch arm64 --timeout 600
 
 # Fast iteration (skip nuclear rebuild) — ~30s per arch
-pytest tests/qemu/test_smoke.py -v --arch i386 --timeout 300 --skip-clean-build
+pytest tests/qemu/test_smoke.py -v --arch amd64 --timeout 300 --skip-clean-build
 
 # Static analysis only (no QEMU boot)
-pytest tests/qemu/test_smoke.py -v --arch i386 -k "sacred_primitives or no_unexpected_ud2" --skip-clean-build
+pytest tests/qemu/test_smoke.py -v --arch amd64 -k "sacred_primitives or no_unexpected_ud2" --skip-clean-build
 ```
 
 **IMPORTANT:** Cargo's incremental cache can mask regressions. Always run WITHOUT `--skip-clean-build` for final verification before committing. The clean build nukes `rust-kernel-target/` to ensure deterministic results.

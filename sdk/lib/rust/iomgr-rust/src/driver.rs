@@ -588,6 +588,7 @@ unsafe fn with_driver_text<R>(
 ) -> Result<R, NTSTATUS> {
     with_driver_value(handle, name, |kind, data, bytes| {
         if bytes < 2 || (kind != REG_SZ && !(expand && kind == REG_EXPAND_SZ)) {
+            DPRINT1!("ObjectName invalid (Type = %lu, DataLength = %lu)\n", kind, bytes);
             return Err(STATUS_ILL_FORMED_SERVICE_ENTRY);
         }
         with_query_text(data.cast(), bytes, |text| {
@@ -907,6 +908,7 @@ unsafe fn IopInitializeBuiltinDriver(BootLdrEntry: PLDR_DATA_TABLE_ENTRY) -> BOO
 
     if Status < 0 {
         ARM64_UART_TRACE!("[DRV] DriverEntry FAILED\r\n");
+        DPRINT1!("Driver '%wZ' load failed, status (%x)\n", ModuleName, Status);
         ZwClose(serviceHandle);
         return 0u8;
     }
@@ -965,6 +967,7 @@ unsafe fn IopInitializeBuiltinDriver(BootLdrEntry: PLDR_DATA_TABLE_ENTRY) -> BOO
                 || (*kvInfo).DataLength > UNICODE_STRING_MAX_BYTES as ULONG
                 || ((*kvInfo).DataLength % core::mem::size_of::<u16>() as ULONG) != 0
             {
+                DPRINT1!("ObjectName invalid (Type = %lu, DataLength = %lu)\n", (*kvInfo).Type, (*kvInfo).DataLength);
                 ExFreePool(kvInfo as PVOID);
                 continue;
             }
@@ -985,6 +988,11 @@ unsafe fn IopInitializeBuiltinDriver(BootLdrEntry: PLDR_DATA_TABLE_ENTRY) -> BOO
                     PiQueueDeviceAction(pdo, PiActionAddBootDevices, core::ptr::null_mut(), core::ptr::null_mut());
                     ObDereferenceObject(pdo as PVOID);
                     deviceAdded = 1u8;
+                } else {
+                    DPRINT1!(
+                        "No device node found matching instance path '%wZ'\n",
+                        core::ptr::addr_of!(instancePath)
+                    );
                 }
             }
 
@@ -1228,6 +1236,7 @@ unsafe fn IopUnloadDriver(
 ) -> NTSTATUS {
     let mode = ExGetPreviousMode();
     if SeSinglePrivilegeCheck(SeLoadDriverPrivilege, mode) == 0 {
+        DPRINT1!("No unload privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 
@@ -1248,8 +1257,9 @@ unsafe fn IopUnloadDriver(
         Err(error) => return name_status(error),
     };
     let mut raw: PDRIVER_OBJECT = core::ptr::null_mut();
+    let mut object_name = descriptor(object.parts());
     let status = ObReferenceObjectByName(
-        &mut descriptor(object.parts()),
+        &mut object_name,
         0,
         core::ptr::null_mut(),
         0,
@@ -1258,35 +1268,42 @@ unsafe fn IopUnloadDriver(
         core::ptr::null_mut(),
         (&raw mut raw).cast(),
     );
-    drop(object);
     if status < 0 {
+        DPRINT1!("Can't locate driver object for %wZ\n", core::ptr::addr_of!(object_name));
         return status;
     }
+    drop(object);
     // One lookup reference covers the checks, worker and teardown.
     let Some(driver) = DRIVER_REFS.adopt(raw) else {
         return STATUS_UNSUCCESSFUL;
     };
     let DriverObject = driver.as_ptr();
     if ((*DriverObject).Flags & DRVO_UNLOAD_INVOKED) != 0 {
+        DPRINT1!("Driver deletion pending\n");
         return STATUS_DELETE_PENDING;
     }
 
     // Use the same counted key open and typed query as load. A direct
     // RTL query interprets the output layout according to the registry
     // type. Only REG_SZ and REG_EXPAND_SZ here describe image paths.
+    let mut image = Ok(());
     let status = with_service_key(&captured, |key| {
-        let image = match with_driver_text(key, &IMAGE_PATH_STR, true, |path| normalized_image(path, service))
-        {
-            // The optional unload query defaults a missing value too.
+        let path = with_driver_text(key, &IMAGE_PATH_STR, true, |path| Ok(normalized_image(path, service)));
+        image = match path {
+            Ok(image) => image,
+            // No ImagePath value: the default is the service's own name in the drivers folder.
             Err(STATUS_OBJECT_NAME_NOT_FOUND) => normalized_image(&[], service),
-            result => result,
-        };
-        match image {
-            Ok(_) => STATUS_SUCCESS,
-            Err(status) => status,
+            Err(status) => return status,
         }
+        .map(drop);
+        STATUS_SUCCESS
     });
     if status < 0 {
+        DPRINT1!("RtlQueryRegistryValues() failed (Status %x)\n", status);
+        return status;
+    }
+    if let Err(status) = image {
+        DPRINT1!("IopNormalizeImagePath() failed (Status %x)\n", status);
         return status;
     }
     drop(captured);
@@ -1314,6 +1331,7 @@ unsafe fn IopUnloadDriver(
             return STATUS_SUCCESS;
         }
 
+        DPRINT1!("Unloading driver '%wZ' (manual)\n", core::ptr::addr_of!((*DriverObject).DriverName));
         (*DriverObject).Flags |= DRVO_UNLOAD_INVOKED;
         let status = DriverJob::Unload(&driver).run(token);
         ObMakeTemporaryObject(DriverObject as PVOID);
@@ -1513,6 +1531,11 @@ pub unsafe extern "system" fn IoCreateDriver(
 
     Status = (InitializationFunction.unwrap())(DriverObject, core::ptr::null_mut());
     if Status < 0 {
+        DPRINT1!(
+            "'%wZ' initialization failed, status (0x%08lx)\n",
+            core::ptr::addr_of!(LocalDriverName),
+            Status
+        );
         ObMakeTemporaryObject(DriverObject as PVOID);
         ObDereferenceObject(DriverObject as PVOID);
         return Status;
@@ -1523,6 +1546,11 @@ pub unsafe extern "system" fn IoCreateDriver(
 
     for j in 0..=IRP_MJ_MAXIMUM_FUNCTION {
         if (*DriverObject).MajorFunction[j as usize].is_none() {
+            DPRINT1!(
+                "Driver <%wZ> set DriverObject->MajorFunction[%lu] to NULL!\n",
+                core::ptr::addr_of!((*DriverObject).DriverName),
+                j
+            );
             (*DriverObject).MajorFunction[j as usize] = core::mem::transmute(Some(IopInvalidDeviceRequest as unsafe extern "system" fn(*mut DEVICE_OBJECT, PIRP) -> NTSTATUS));
         }
     }
@@ -2054,7 +2082,11 @@ unsafe fn load_driver(
                     Ok(())
                 });
                 let mut entry_status = STATUS_SUCCESS;
-                IopInitializeDriverModule(module, ServiceHandle, DriverObject, &mut entry_status)
+                let status = IopInitializeDriverModule(module, ServiceHandle, DriverObject, &mut entry_status);
+                if status < 0 {
+                    DPRINT1!("IopInitializeDriverModule() failed (Status %lx)\n", status);
+                }
+                status
             },
         )
         .unwrap_or(STATUS_UNSUCCESSFUL)
@@ -2124,6 +2156,7 @@ pub unsafe extern "system" fn NtLoadDriver(DriverServiceName: PUNICODE_STRING) -
     let DriverServiceName = opaque_ptr(DriverServiceName);
     let mode = KeGetPreviousMode();
     if SeSinglePrivilegeCheck(SeLoadDriverPrivilege, mode) == 0 {
+        DPRINT1!("No load privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
     match probe_and_capture_unicode_string(DriverServiceName, mode) {

@@ -78,7 +78,7 @@ unsafe extern "system" fn ServiceControlHandler(
 
     match dwControl {
         SERVICE_CONTROL_STOP => {
-            // DPRINT removed
+            DPRINT1!("  SERVICE_CONTROL_STOP received\n");
             UpdateServiceStatus(SERVICE_STOP_PENDING, 1);
             RpcMgmtStopServerListening(core::ptr::null_mut());
             UpdateServiceStatus(SERVICE_STOPPED, 0);
@@ -86,19 +86,19 @@ unsafe extern "system" fn ServiceControlHandler(
         }
 
         SERVICE_CONTROL_PAUSE => {
-            // DPRINT removed
+            DPRINT1!("  SERVICE_CONTROL_PAUSE received\n");
             UpdateServiceStatus(SERVICE_PAUSED, 0);
             return ERROR_SUCCESS;
         }
 
         SERVICE_CONTROL_CONTINUE => {
-            // DPRINT removed
+            DPRINT1!("  SERVICE_CONTROL_CONTINUE received\n");
             UpdateServiceStatus(SERVICE_RUNNING, 0);
             return ERROR_SUCCESS;
         }
 
         SERVICE_CONTROL_INTERROGATE => {
-            // DPRINT removed
+            DPRINT1!("  SERVICE_CONTROL_INTERROGATE received\n");
             SetServiceStatus(
                 ServiceStatusHandle,
                 core::ptr::addr_of_mut!(ServiceStatus),
@@ -107,7 +107,7 @@ unsafe extern "system" fn ServiceControlHandler(
         }
 
         SERVICE_CONTROL_SHUTDOWN => {
-            // DPRINT removed
+            DPRINT1!("  SERVICE_CONTROL_SHUTDOWN received\n");
             UpdateServiceStatus(SERVICE_STOP_PENDING, 1);
             RpcMgmtStopServerListening(core::ptr::null_mut());
             UpdateServiceStatus(SERVICE_STOPPED, 0);
@@ -115,7 +115,7 @@ unsafe extern "system" fn ServiceControlHandler(
         }
 
         _ => {
-            // DPRINT removed
+            DPRINT1!("  Control %lu received\n", dwControl);
             return ERROR_CALL_NOT_IMPLEMENTED;
         }
     }
@@ -266,7 +266,7 @@ pub unsafe extern "system" fn ServiceMain(argc: u32, argv: *mut LPTSTR) {
         core::ptr::null_mut(),
     );
     if ServiceStatusHandle.is_null() {
-        // DPRINT removed
+        DPRINT1!("RegisterServiceCtrlHandlerExW() failed! (Error %lu)\n", GetLastError());
         return;
     }
 
@@ -327,7 +327,7 @@ unsafe extern "C" fn InitializePnPManager() -> u32 {
     hInstallEvent = CreateEventW(core::ptr::null_mut(), (TRUE) as i32, (SetupIsActive()) as i32, core::ptr::null_mut());
     if hInstallEvent == core::ptr::null_mut() {
         dwError = GetLastError();
-        // DPRINT removed
+        DPRINT1!("Could not create the Install Event! (Error %lu)\n", dwError);
         return dwError;
     }
 
@@ -337,21 +337,21 @@ unsafe extern "C" fn InitializePnPManager() -> u32 {
                                       w!("Global\\PnP_No_Pending_Install_Events") as PCWSTR);
     if hNoPendingInstalls == core::ptr::null_mut() {
         dwError = GetLastError();
-        // DPRINT removed
+        DPRINT1!("Could not create the Pending-Install Event! (Error %lu)\n", dwError);
         return dwError;
     }
 
     hDeviceInstallListNotEmpty = CreateEventW(core::ptr::null_mut(), (FALSE) as i32, (FALSE) as i32, core::ptr::null_mut());
     if hDeviceInstallListNotEmpty == core::ptr::null_mut() {
         dwError = GetLastError();
-        // DPRINT removed
+        DPRINT1!("Could not create the List Event! (Error %lu)\n", dwError);
         return dwError;
     }
 
     hDeviceInstallListMutex = CreateMutexW(core::ptr::null_mut(), (FALSE) as i32, core::ptr::null_mut());
     if hDeviceInstallListMutex == core::ptr::null_mut() {
         dwError = GetLastError();
-        // DPRINT removed
+        DPRINT1!("Could not create the List Mutex! (Error %lu)\n", dwError);
         return dwError;
     }
     InitializeListHead(&mut DeviceInstallListHead);
@@ -370,7 +370,7 @@ unsafe extern "C" fn InitializePnPManager() -> u32 {
                             KEY_ALL_ACCESS,
                             &mut hEnumKey)) as u32;
     if dwError != ERROR_SUCCESS {
-        // DPRINT removed
+        DPRINT1!("Could not open the Enum Key! (Error %lu)\n", dwError);
         return dwError;
     }
 
@@ -380,7 +380,7 @@ unsafe extern "C" fn InitializePnPManager() -> u32 {
                             KEY_ALL_ACCESS,
                             &mut hClassKey)) as u32;
     if dwError != ERROR_SUCCESS {
-        // DPRINT removed
+        DPRINT1!("Could not open the Class Key! (Error %lu)\n", dwError);
         return dwError;
     }
 

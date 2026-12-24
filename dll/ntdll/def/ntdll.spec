@@ -68,7 +68,7 @@
 @ stdcall -version=0x502 EtwEnableTrace(long long long ptr double)
 @ stdcall -stub -version=0x600+ EtwEnumerateProcessRegGuids(ptr long ptr)
 @ stdcall -stub -version=0x502 EtwEnumerateTraceGuids(ptr long ptr)
-@ stdcall -stub -version=0x600+ EtwEventActivityIdControl(long ptr)
+@ stdcall EtwEventActivityIdControl(long ptr)
 @ stdcall EtwEventEnabled(int64 ptr)
 @ stdcall -stub -version=0x600+ EtwEventProviderEnabled(long long long)
 @ stdcall EtwEventRegister(ptr ptr ptr ptr)
@@ -182,7 +182,7 @@
 @ stdcall -stub -version=0x600+ LdrResFindResource(ptr long long long long long long long long)
 @ stdcall -stub -version=0x600+ LdrResFindResourceDirectory(ptr long long long long long long)
 @ stdcall -stub -version=0x600+ LdrResRelease(ptr ptr long long)
-@ stdcall -stub -version=0x600+ LdrResSearchResource(wstr wstr long long long ptr long long)
+@ stdcall LdrResSearchResource(ptr ptr long long ptr ptr ptr ptr)
 @ stdcall LdrSetAppCompatDllRedirectionCallback(long ptr ptr)
 @ stdcall LdrSetDllManifestProber(ptr)
 @ stdcall -stub -version=0x600+ LdrSetMUICacheType(long)
@@ -831,7 +831,7 @@
 @ stdcall RtlEqualString(ptr ptr long)
 @ stdcall RtlEqualUnicodeString(ptr ptr long)
 @ stdcall RtlEraseUnicodeString(ptr)
-@ stdcall -stub -version=0x600+ RtlExitUserProcess(long)
+@ stdcall RtlExitUserProcess(long)
 @ stdcall RtlExitUserThread(long)
 @ stdcall RtlExpandEnvironmentStrings(long ptr long ptr long ptr)
 @ stdcall RtlExpandEnvironmentStrings_U(ptr ptr ptr ptr)
@@ -1145,7 +1145,7 @@
 @ stdcall RtlRemovePrivileges(ptr ptr long)
 @ stdcall RtlRemoveVectoredContinueHandler(ptr)
 @ stdcall RtlRemoveVectoredExceptionHandler(ptr)
-@ stdcall -stub -version=0x600+ RtlReportException(long long long)
+@ stdcall RtlReportException(ptr ptr long)
 @ stdcall -stub -version=0x600+ RtlResetMemoryBlockLookaside(long)
 @ stdcall -stub -version=0x600+ RtlResetMemoryZone(long)
 @ stdcall RtlResetRtlTranslations(ptr)
@@ -1435,13 +1435,13 @@
 @ stdcall -stub -version=0x600+ WerCheckEventEscalation(long ptr) ; doesn't exist in win11
 @ stdcall -stub -version=0x600+ WerReportSQMEvent(long long long)
 @ stdcall -stub -version=0x600+ WerReportWatsonEvent(long long long long) ; doesn't exist in win11
-@ stdcall -stub -version=0x600+ WinSqmAddToStream(ptr long long long) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmEndSession(ptr) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmEventEnabled(long ptr) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmEventWrite(long long long) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmIsOptedIn() ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmSetString(ptr long ptr) ; stub on Win11?
-@ stdcall -stub -version=0x600+ WinSqmStartSession(ptr) ; stub on Win11?
+@ stdcall WinSqmAddToStream(ptr long long ptr)
+@ stdcall WinSqmEndSession(ptr)
+@ stdcall WinSqmEventEnabled(long ptr)
+@ stdcall WinSqmEventWrite(ptr long ptr)
+@ stdcall WinSqmIsOptedIn()
+@ stdcall WinSqmSetString(ptr long wstr)
+@ stdcall WinSqmStartSession(ptr long long)
 @ stdcall ZwAcceptConnectPort(ptr long ptr long long ptr)
 @ stdcall ZwAccessCheck(ptr long long ptr ptr ptr ptr ptr)
 @ stdcall ZwAccessCheckAndAuditAlarm(ptr long ptr ptr ptr long ptr long ptr ptr ptr)
@@ -1997,6 +1997,70 @@
 @ stdcall -arch=arm __rt_udiv64()
 @ stdcall -arch=arm __rt_srsh()
 
+# Newer than Server 2003, behaving as on Windows 11 (ntdll_apitest Win10Exports).
+@ stdcall EtwEventWriteNoRegistration(ptr ptr long ptr)
+@ stdcall RtlConvertDeviceFamilyInfoToString(ptr ptr ptr ptr)
+@ stdcall RtlDecompressBufferEx(long ptr long ptr long ptr ptr)
+@ stdcall RtlEthernetAddressToStringA(ptr ptr)
+@ stdcall RtlEthernetAddressToStringW(ptr ptr)
+@ stdcall RtlEthernetStringToAddressA(str ptr ptr)
+@ stdcall RtlEthernetStringToAddressW(wstr ptr ptr)
+@ stdcall RtlFlushHeaps()
+@ stdcall RtlGetNtSystemRoot()
+@ varargs RtlInitializeSidEx(ptr ptr long)
+@ stdcall RtlIsMultiSessionSku()
+@ stdcall RtlQueryPackageIdentity(ptr ptr ptr ptr ptr ptr)
+@ stdcall WinSqmAddToAverageDWORD(ptr long long)
+@ stdcall WinSqmAddToStreamEx(ptr long long ptr long)
+@ stdcall WinSqmCheckEscalationAddToStreamEx(ptr long long ptr long)
+@ stdcall WinSqmCheckEscalationSetDWORD(ptr long long long)
+@ stdcall WinSqmCheckEscalationSetDWORD64(ptr long int64 long)
+@ stdcall WinSqmCheckEscalationSetString(ptr long wstr long)
+@ stdcall WinSqmCommonDatapointDelete(long)
+@ stdcall WinSqmCommonDatapointSetDWORD(long long long)
+@ stdcall WinSqmCommonDatapointSetDWORD64(long int64 long)
+@ stdcall WinSqmCommonDatapointSetStreamEx(long long ptr long long)
+@ stdcall WinSqmCommonDatapointSetString(long wstr long)
+@ stdcall WinSqmGetEscalationRuleStatus(long long)
+@ stdcall WinSqmGetInstrumentationProperty(ptr ptr ptr ptr)
+@ stdcall WinSqmIncrementDWORD(ptr long long)
+@ stdcall WinSqmIsOptedInEx(long)
+@ stdcall WinSqmIsSessionDisabled(ptr)
+@ stdcall WinSqmSetDWORD(ptr long long)
+@ stdcall WinSqmSetDWORD64(ptr long int64)
+@ stdcall WinSqmSetEscalationInfo(ptr long ptr ptr)
+@ stdcall WinSqmSetIfMaxDWORD(ptr long long)
+@ stdcall WinSqmSetIfMinDWORD(ptr long long)
+@ stdcall WinSqmStartSessionForPartner(ptr long long ptr)
+@ stdcall WinSqmStartSqmOptinListener()
+
+@ stdcall NtCreateWnfStateName(ptr long long long ptr long ptr)
+@ stdcall NtDeleteWnfStateData(ptr ptr)
+@ stdcall NtDeleteWnfStateName(ptr)
+@ stdcall NtGetCompleteWnfStateSubscription(ptr ptr long long ptr long)
+@ stdcall NtQueryWnfStateData(ptr ptr ptr ptr ptr ptr)
+@ stdcall NtQueryWnfStateNameInformation(ptr long ptr ptr long)
+@ stdcall NtSetWnfProcessNotificationEvent(long)
+@ stdcall NtSubscribeWnfStateChange(ptr long long ptr)
+@ stdcall NtUnsubscribeWnfStateChange(ptr)
+@ stdcall NtUpdateWnfStateData(ptr ptr long ptr ptr long long)
+@ stdcall RtlPublishWnfStateData(int64 ptr ptr long ptr)
+@ stdcall RtlQueryWnfStateData(ptr int64 ptr ptr ptr)
+@ stdcall RtlQueryWnfStateDataWithExplicitScope(ptr int64 ptr ptr ptr ptr)
+@ stdcall RtlSubscribeWnfStateChangeNotification(ptr int64 long ptr ptr ptr long long)
+@ stdcall RtlTestAndPublishWnfStateData(int64 ptr ptr long ptr long)
+@ stdcall RtlUnsubscribeWnfNotificationWaitForCompletion(ptr)
+@ stdcall RtlUnsubscribeWnfStateChangeNotification(ptr)
+@ stdcall ZwCreateWnfStateName(ptr long long long ptr long ptr)
+@ stdcall ZwDeleteWnfStateData(ptr ptr)
+@ stdcall ZwDeleteWnfStateName(ptr)
+@ stdcall ZwGetCompleteWnfStateSubscription(ptr ptr long long ptr long)
+@ stdcall ZwQueryWnfStateData(ptr ptr ptr ptr ptr ptr)
+@ stdcall ZwQueryWnfStateNameInformation(ptr long ptr ptr long)
+@ stdcall ZwSetWnfProcessNotificationEvent(long)
+@ stdcall ZwSubscribeWnfStateChange(ptr long long ptr)
+@ stdcall ZwUnsubscribeWnfStateChange(ptr)
+@ stdcall ZwUpdateWnfStateData(ptr ptr long ptr ptr long long)
 # BEGIN win10-surface stubs
 # Generated by tools/win10_surface.py from Windows 10.0.26100.9457; do not edit by hand.
 # Names that build exports and this spec does not declare. Dormant below
@@ -2008,7 +2072,6 @@
 @ stub -version=0xA00+ ApiSetQuerySchema
 @ stub -version=0xA00+ DbgUiConvertStateChangeStructureEx
 @ stub -version=0xA00+ EtwCheckCoverage
-@ stub -version=0xA00+ EtwEventWriteNoRegistration
 @ stub -version=0xA00+ EvtIntReportAuthzEventAndSourceAsync
 @ stub -version=0xA00+ EvtIntReportEventAndSourceAsync
 @ stub -version=0xA00+ LdrAddDllDirectory
@@ -2079,9 +2142,6 @@
 @ stub -version=0xA00+ NtCreateTimer2
 @ stub -version=0xA00+ NtCreateTokenEx
 @ stub -version=0xA00+ NtCreateWaitCompletionPacket
-@ stub -version=0xA00+ NtCreateWnfStateName
-@ stub -version=0xA00+ NtDeleteWnfStateData
-@ stub -version=0xA00+ NtDeleteWnfStateName
 @ stub -version=0xA00+ NtDirectGraphicsCall
 @ stub -version=0xA00+ NtDisableLastKnownGood
 @ stub -version=0xA00+ NtDrawText
@@ -2090,7 +2150,6 @@
 @ stub -version=0xA00+ NtFilterTokenEx
 @ stub -version=0xA00+ NtFlushBuffersFileEx
 @ stub -version=0xA00+ NtGetCachedSigningLevel
-@ stub -version=0xA00+ NtGetCompleteWnfStateSubscription
 @ stub -version=0xA00+ NtInitializeEnclave
 @ stub -version=0xA00+ NtLoadEnclaveData
 @ stub -version=0xA00+ NtLoadKey3
@@ -2111,8 +2170,6 @@
 @ stub -version=0xA00+ NtQueryIoRingCapabilities
 @ stub -version=0xA00+ NtQuerySecurityAttributesToken
 @ stub -version=0xA00+ NtQuerySecurityPolicy
-@ stub -version=0xA00+ NtQueryWnfStateData
-@ stub -version=0xA00+ NtQueryWnfStateNameInformation
 @ stub -version=0xA00+ NtQueueApcThreadEx
 @ stub -version=0xA00+ NtQueueApcThreadEx2
 @ stub -version=0xA00+ NtReadVirtualMemoryEx
@@ -2130,14 +2187,10 @@
 @ stub -version=0xA00+ NtSetIoCompletionEx
 @ stub -version=0xA00+ NtSetTimer2
 @ stub -version=0xA00+ NtSetTimerEx
-@ stub -version=0xA00+ NtSetWnfProcessNotificationEvent
 @ stub -version=0xA00+ NtSubmitIoRing
-@ stub -version=0xA00+ NtSubscribeWnfStateChange
 @ stub -version=0xA00+ NtTerminateEnclave
 @ stub -version=0xA00+ NtUmsThreadYield
 @ stub -version=0xA00+ NtUnmapViewOfSectionEx
-@ stub -version=0xA00+ NtUnsubscribeWnfStateChange
-@ stub -version=0xA00+ NtUpdateWnfStateData
 @ stub -version=0xA00+ NtWaitForAlertByThreadId
 @ stub -arch=win32 -version=0xA00+ NtWow64AllocateVirtualMemory64
 @ stub -arch=win32 -version=0xA00+ NtWow64CallFunction64
@@ -2203,7 +2256,6 @@
 @ stub -version=0xA00+ RtlConstructCrossVmEventPath
 @ stub -version=0xA00+ RtlConstructCrossVmMutexPath
 @ stub -version=0xA00+ RtlContractHashTable
-@ stub -version=0xA00+ RtlConvertDeviceFamilyInfoToString
 @ stub -version=0xA00+ RtlConvertHostPerfCounterToPerfCounter
 @ stub -version=0xA00+ RtlConvertSRWLockExclusiveToShared
 @ stub -version=0xA00+ RtlCopyBitMap
@@ -2221,7 +2273,6 @@
 @ stub -version=0xA00+ RtlCreateUserProcessEx
 @ stub -version=0xA00+ RtlCreateVirtualAccountSid
 @ stub -version=0xA00+ RtlDecodeRemotePointer
-@ stub -version=0xA00+ RtlDecompressBufferEx
 @ stub -version=0xA00+ RtlDelayExecution
 @ stub -version=0xA00+ RtlDeleteElementGenericTableAvlEx
 @ stub -version=0xA00+ RtlDeleteHashTable
@@ -2247,10 +2298,6 @@
 @ stub -arch=win64 -version=0xA00+ RtlEnterUmsSchedulingMode
 @ stub -version=0xA00+ RtlEnumerateEntryHashTable
 @ stub -version=0xA00+ RtlEqualWnfChangeStamps
-@ stub -version=0xA00+ RtlEthernetAddressToStringA
-@ stub -version=0xA00+ RtlEthernetAddressToStringW
-@ stub -version=0xA00+ RtlEthernetStringToAddressA
-@ stub -version=0xA00+ RtlEthernetStringToAddressW
 @ stub -arch=win64 -version=0xA00+ RtlExecuteUmsThread
 @ stub -version=0xA00+ RtlExpandHashTable
 @ stub -version=0xA00+ RtlExtendCorrelationVector
@@ -2264,7 +2311,6 @@
 @ stub -arch=win64 -version=0xA00+ RtlFindSetBitsAndClearEx
 @ stub -arch=win64 -version=0xA00+ RtlFindSetBitsEx
 @ stub -version=0xA00+ RtlFindUnicodeSubstring
-@ stub -version=0xA00+ RtlFlushHeaps
 @ stub -arch=win64 -version=0xA00+ RtlFlushNonVolatileMemory
 @ stub -arch=win64 -version=0xA00+ RtlFlushNonVolatileMemoryRanges
 @ stub -arch=win64 -version=0xA00+ RtlFreeNonVolatileToken
@@ -2294,7 +2340,6 @@
 @ stub -version=0xA00+ RtlGetNextEntryHashTable
 @ stub -arch=win64 -version=0xA00+ RtlGetNextUmsListItem
 @ stub -arch=win64 -version=0xA00+ RtlGetNonVolatileToken
-@ stub -version=0xA00+ RtlGetNtSystemRoot
 @ stub -version=0xA00+ RtlGetPersistedStateLocation
 @ stub -version=0xA00+ RtlGetProcessPreferredUILanguages
 @ stub -version=0xA00+ RtlGetReturnAddressHijackTarget
@@ -2321,7 +2366,6 @@
 @ stub -version=0xA00+ RtlInitializeCorrelationVector
 @ stub -version=0xA00+ RtlInitializeExtendedContext
 @ stub -version=0xA00+ RtlInitializeExtendedContext2
-@ stub -version=0xA00+ RtlInitializeSidEx
 @ stub -version=0xA00+ RtlInsertEntryHashTable
 @ stub -version=0xA00+ RtlInterlockedClearBitRun
 @ stub -arch=win64 -version=0xA00+ RtlInterlockedClearBitRunEx
@@ -2335,7 +2379,6 @@
 @ stub -version=0xA00+ RtlIsElevatedRid
 @ stub -version=0xA00+ RtlIsEnclaveFeaturePresent
 @ stub -version=0xA00+ RtlIsFeatureEnabledForEnterprise
-@ stub -version=0xA00+ RtlIsMultiSessionSku
 @ stub -version=0xA00+ RtlIsMultiUsersInSessionSku
 @ stub -version=0xA00+ RtlIsNameInUnUpcasedExpression
 @ stub -version=0xA00+ RtlIsNonEmptyDirectoryReparsePointAllowed
@@ -2369,7 +2412,6 @@
 @ stub -arch=win64 -version=0xA00+ RtlOpenCrossProcessEmulatorWorkConnection
 @ stub -version=0xA00+ RtlOsDeploymentState
 @ stub -version=0xA00+ RtlOverwriteFeatureConfigurationBuffer
-@ stub -version=0xA00+ RtlPublishWnfStateData
 @ stub -version=0xA00+ RtlQueryAllFeatureConfigurations
 @ stub -version=0xA00+ RtlQueryAllInternalFeatureConfigurations
 @ stub -version=0xA00+ RtlQueryAllInternalRuntimeFeatureConfigurations
@@ -2379,7 +2421,6 @@
 @ stub -version=0xA00+ RtlQueryImageMitigationPolicy
 @ stub -version=0xA00+ RtlQueryInternalFeatureConfiguration
 @ stub -version=0xA00+ RtlQueryPackageClaims
-@ stub -version=0xA00+ RtlQueryPackageIdentity
 @ stub -version=0xA00+ RtlQueryPackageIdentityEx
 @ stub -version=0xA00+ RtlQueryPointerMapping
 @ stub -version=0xA00+ RtlQueryProcessPlaceholderCompatibilityMode
@@ -2395,8 +2436,6 @@
 @ stub -version=0xA00+ RtlQueryUnbiasedInterruptTime
 @ stub -version=0xA00+ RtlQueryValidationRunlevel
 @ stub -version=0xA00+ RtlQueryWnfMetaNotification
-@ stub -version=0xA00+ RtlQueryWnfStateData
-@ stub -version=0xA00+ RtlQueryWnfStateDataWithExplicitScope
 @ stub -version=0xA00+ RtlRaiseCustomSystemEventTrigger
 @ stub -arch=win64 -version=0xA00+ RtlRaiseExceptionForReturnAddressHijack
 @ stub -arch=win64 -version=0xA00+ RtlRaiseNoncontinuableException
@@ -2448,9 +2487,7 @@
 @ stub -version=0xA00+ RtlStringFromGUIDEx
 @ stub -version=0xA00+ RtlStronglyEnumerateEntryHashTable
 @ stub -version=0xA00+ RtlSubscribeForFeatureUsageNotification
-@ stub -version=0xA00+ RtlSubscribeWnfStateChangeNotification
 @ stub -version=0xA00+ RtlSwitchedVVI
-@ stub -version=0xA00+ RtlTestAndPublishWnfStateData
 @ stub -arch=win64 -version=0xA00+ RtlTestBitEx
 @ stub -version=0xA00+ RtlTestProtectedAccess
 @ stub -version=0xA00+ RtlTlsAlloc
@@ -2463,9 +2500,7 @@
 @ stub -version=0xA00+ RtlUnicodeStringToUTF8String
 @ stub -version=0xA00+ RtlUnregisterFeatureConfigurationChangeNotification
 @ stub -version=0xA00+ RtlUnsubscribeFromFeatureUsageNotifications
-@ stub -version=0xA00+ RtlUnsubscribeWnfNotificationWaitForCompletion
 @ stub -version=0xA00+ RtlUnsubscribeWnfNotificationWithCompletionCallback
-@ stub -version=0xA00+ RtlUnsubscribeWnfStateChangeNotification
 @ stub -version=0xA00+ RtlUserFiberStart
 @ stub -version=0xA00+ RtlValidProcessProtection
 @ stub -version=0xA00+ RtlValidateCorrelationVector
@@ -2531,29 +2566,6 @@
 @ stub -version=0xA00+ TpWorkOnBehalfClearTicket
 @ stub -version=0xA00+ TpWorkOnBehalfSetTicket
 @ stub -version=0xA00+ WerReportExceptionWorker
-@ stub -version=0xA00+ WinSqmAddToAverageDWORD
-@ stub -version=0xA00+ WinSqmAddToStreamEx
-@ stub -version=0xA00+ WinSqmCheckEscalationAddToStreamEx
-@ stub -version=0xA00+ WinSqmCheckEscalationSetDWORD
-@ stub -version=0xA00+ WinSqmCheckEscalationSetDWORD64
-@ stub -version=0xA00+ WinSqmCheckEscalationSetString
-@ stub -version=0xA00+ WinSqmCommonDatapointDelete
-@ stub -version=0xA00+ WinSqmCommonDatapointSetDWORD
-@ stub -version=0xA00+ WinSqmCommonDatapointSetDWORD64
-@ stub -version=0xA00+ WinSqmCommonDatapointSetStreamEx
-@ stub -version=0xA00+ WinSqmCommonDatapointSetString
-@ stub -version=0xA00+ WinSqmGetEscalationRuleStatus
-@ stub -version=0xA00+ WinSqmGetInstrumentationProperty
-@ stub -version=0xA00+ WinSqmIncrementDWORD
-@ stub -version=0xA00+ WinSqmIsOptedInEx
-@ stub -version=0xA00+ WinSqmIsSessionDisabled
-@ stub -version=0xA00+ WinSqmSetDWORD
-@ stub -version=0xA00+ WinSqmSetDWORD64
-@ stub -version=0xA00+ WinSqmSetEscalationInfo
-@ stub -version=0xA00+ WinSqmSetIfMaxDWORD
-@ stub -version=0xA00+ WinSqmSetIfMinDWORD
-@ stub -version=0xA00+ WinSqmStartSessionForPartner
-@ stub -version=0xA00+ WinSqmStartSqmOptinListener
 @ stub -version=0xA00+ ZwAcquireCrossVmMutant
 @ stub -version=0xA00+ ZwAcquireProcessActivityReference
 @ stub -version=0xA00+ ZwAddAtomEx
@@ -2595,9 +2607,6 @@
 @ stub -version=0xA00+ ZwCreateTimer2
 @ stub -version=0xA00+ ZwCreateTokenEx
 @ stub -version=0xA00+ ZwCreateWaitCompletionPacket
-@ stub -version=0xA00+ ZwCreateWnfStateName
-@ stub -version=0xA00+ ZwDeleteWnfStateData
-@ stub -version=0xA00+ ZwDeleteWnfStateName
 @ stub -version=0xA00+ ZwDirectGraphicsCall
 @ stub -version=0xA00+ ZwDisableLastKnownGood
 @ stub -version=0xA00+ ZwDrawText
@@ -2606,7 +2615,6 @@
 @ stub -version=0xA00+ ZwFilterTokenEx
 @ stub -version=0xA00+ ZwFlushBuffersFileEx
 @ stub -version=0xA00+ ZwGetCachedSigningLevel
-@ stub -version=0xA00+ ZwGetCompleteWnfStateSubscription
 @ stub -version=0xA00+ ZwInitializeEnclave
 @ stub -version=0xA00+ ZwLoadEnclaveData
 @ stub -version=0xA00+ ZwLoadKey3
@@ -2629,8 +2637,6 @@
 @ stub -version=0xA00+ ZwQuerySecurityAttributesToken
 @ stub -version=0xA00+ ZwQuerySecurityPolicy
 @ stub -version=0xA00+ ZwQuerySystemInformationEx
-@ stub -version=0xA00+ ZwQueryWnfStateData
-@ stub -version=0xA00+ ZwQueryWnfStateNameInformation
 @ stub -version=0xA00+ ZwQueueApcThreadEx
 @ stub -version=0xA00+ ZwQueueApcThreadEx2
 @ stub -version=0xA00+ ZwReadVirtualMemoryEx
@@ -2648,14 +2654,10 @@
 @ stub -version=0xA00+ ZwSetIoCompletionEx
 @ stub -version=0xA00+ ZwSetTimer2
 @ stub -version=0xA00+ ZwSetTimerEx
-@ stub -version=0xA00+ ZwSetWnfProcessNotificationEvent
 @ stub -version=0xA00+ ZwSubmitIoRing
-@ stub -version=0xA00+ ZwSubscribeWnfStateChange
 @ stub -version=0xA00+ ZwTerminateEnclave
 @ stub -version=0xA00+ ZwUmsThreadYield
 @ stub -version=0xA00+ ZwUnmapViewOfSectionEx
-@ stub -version=0xA00+ ZwUnsubscribeWnfStateChange
-@ stub -version=0xA00+ ZwUpdateWnfStateData
 @ stub -version=0xA00+ ZwWaitForAlertByThreadId
 @ stub -arch=win32 -version=0xA00+ ZwWow64AllocateVirtualMemory64
 @ stub -arch=win32 -version=0xA00+ ZwWow64CallFunction64

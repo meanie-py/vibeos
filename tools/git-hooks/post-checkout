@@ -14,7 +14,7 @@ for d in "$top"/build-*/; do
     [ -d "$d" ] || continue
     f="$lockdir/builddir-$(printf '%s' "$(realpath "${d%/}")" | sha1sum | cut -c1-16)"
     [ -f "$f" ] || continue
-    if ! flock -n -s "$f" true 2>/dev/null; then
+    if ! flock -w 1 -s "$f" true 2>/dev/null; then
         echo "git-guard: WARNING — you just moved HEAD in $top while a build there holds" >&2
         echo "           $f. That build will likely die BUILD_INPUTS_MOVED." >&2
         echo "           If this is not your worktree, check out what you had back and tell its owner." >&2

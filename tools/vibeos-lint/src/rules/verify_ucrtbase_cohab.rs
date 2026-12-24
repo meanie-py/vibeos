@@ -446,6 +446,29 @@ fn built_elsewhere(
         if changed.len() > 1 { ", ..." } else { "" }
     ))
 }
+/// Why `archive` cannot be judged against this tree, or None: by the contents its cell recorded,
+/// and only for an archive without a record by the build stamp and dates. A rebuild that gives
+/// the same bytes keeps an archive's old date, and no build can then make it newer.
+fn unjudgeable(
+    root: &Path,
+    build: &Path,
+    files: &BTreeMap<PathBuf, &SourceFile>,
+    archive: &Path,
+) -> Result<Option<String>, String> {
+    use crate::binary::cohab::{provenance, Provenance};
+    let crates: Vec<String> = archive_crates(files)
+        .iter()
+        .map(|c| format!("sdk/lib/rust/{c}/"))
+        .collect();
+    Ok(match provenance(root, archive, "ucrtbase", &crates)? {
+        Provenance::Current => None,
+        Provenance::Differs(rel) => Some(format!("was built from other contents of {rel}")),
+        Provenance::Unknown => built_elsewhere(root, build, files).or_else(|| {
+            stale_against(root, build, files, archive)
+                .map(|what| format!("is older than {what}, so it was built from a different tree"))
+        }),
+    })
+}
 fn stale_against(
     root: &Path,
     build: &Path,
@@ -539,20 +562,20 @@ fn check_archive(
         if !build.is_dir() {
             continue;
         }
+        // Refuse loudly instead of skipping (a silent skip is a green nobody earned: i386 and
+        // amd64 went unjudged whenever ucrtbase came from the cell cache) or judging another
+        // tree's archive (a false finding that sends someone hunting a phantom).
+        let refuse = |why: String| {
+            format!("build-{arch}: cannot judge: libcrt_shared_cargo.a {why}. fix: ./vibeos-cli build --arch {arch}")
+        };
         let Some(archive) = archive_path(root, &build) else {
+            if build.join("dll/win32/ucrtbase/ucrtbase.dll").is_file() {
+                findings.push(refuse("is not here, though ucrtbase.dll is built".into()));
+            }
             continue;
         };
-        if let Some(why) = built_elsewhere(root, &build, files) {
-            findings.push(format!(
-                "build-{arch}: cannot judge: libcrt_shared_cargo.a {why}. fix: ./vibeos-cli build --arch {arch}"
-            ));
-            continue;
-        }
-        if let Some(what) = stale_against(root, &build, files, &archive) {
-            // A verdict about an archive older than its sources is a verdict about another
-            // tree: refuse it loudly instead of skipping (a silent skip is a green nobody
-            // earned) or judging (a false finding that sends someone hunting a phantom).
-            findings.push(format!("build-{arch}: cannot judge: libcrt_shared_cargo.a is older than {what}, so it was built from a different tree. fix: ./vibeos-cli build --arch {arch}"));
+        if let Some(why) = unjudgeable(root, &build, files, &archive)? {
+            findings.push(refuse(why));
             continue;
         }
         let live = graph_objects(&build);
@@ -771,11 +794,8 @@ fn burndown_stale(
     let Some(archive) = archive_path(root, &build) else {
         return Some("no libcrt_shared_cargo.a in the build".into());
     };
-    if let Some(why) = built_elsewhere(root, &build, files) {
+    if let Some(why) = unjudgeable(root, &build, files, &archive).unwrap_or_else(Some) {
         return Some(format!("libcrt_shared_cargo.a {why}"));
-    }
-    if let Some(why) = stale_against(root, &build, files, &archive) {
-        return Some(why);
     }
     let Some(mut defs) = nm_defined(root, &[archive]) else {
         return Some("nm cannot read the archive".into());
@@ -904,6 +924,88 @@ mod tests {
         assert_eq!(check_burndown(&c, &fs).unwrap(), Vec::<String>::new());
         assert_eq!(check_export_imports(&c, &fs).unwrap(), Vec::<String>::new());
         let _ = std::fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn a_restored_archive_is_judged_by_its_recorded_contents_whatever_the_dates() {
+        use sha2::{Digest, Sha256};
+        let t = std::env::temp_dir().join(format!("ucrt-cohab-restored-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let write = |rel: &str, text: &str| {
+            let p = t.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, text).unwrap();
+            p
+        };
+        let src = "sdk/lib/rust/crt-shared-cargo/src/lib.rs";
+        let fs = files(&[(
+            "sdk/lib/rust/crt-shared-cargo/Cargo.toml",
+            "[package]\nname = \"crt-shared-cargo\"\n",
+        )]);
+        let c = Corpus::new(t.clone(), vec![]);
+        // A hit's DLL: its depfile names no archive, and nothing was restored.
+        write("build-amd64/dll/win32/ucrtbase/ucrtbase.dll", "MZ");
+        write(
+            "build-amd64/dll/win32/ucrtbase/ucrtbase.dll.d",
+            "ucrtbase.dll: /tmp/vibeos/x.c\n",
+        );
+        let found = check_archive(&c, &fs).unwrap();
+        assert!(
+            matches!(&found[..], [f] if f.contains("cannot judge") && f.contains("is not here")),
+            "{found:?}"
+        );
+        let release = "sdk/lib/rust/target/cell-link-v1-amd64-4/t/release";
+        let archive = write(
+            &format!("{release}/ucrtbase-cargo.cell-objs/body/libcrt_shared_cargo.a"),
+            "archive",
+        );
+        let stubs = write(
+            &format!("{release}/ucrtbase-cargo.cell-objs/body/module_stubs.o"),
+            "o",
+        );
+        let build = t.join("build-amd64");
+        assert_eq!(
+            archive_path(&t, &build),
+            None,
+            "no marker: not a hit's copy"
+        );
+        write(&format!("{release}/ucrtbase.exe.cell-cache"), "");
+        assert_eq!(archive_path(&t, &build), Some(archive.clone()));
+        assert_eq!(cell_own_objects(&t, &build), vec![stubs]);
+        assert_eq!(
+            archive_path(&t, &t.join("build-i386")),
+            None,
+            "another arch's hit"
+        );
+        // The source is dated after the archive, with the contents it was built from.
+        write(src, "// v1");
+        let sha = |x: &str| format!("{:x}", Sha256::digest(x.as_bytes()));
+        let record = format!(
+            "vibeos-body-sources-v1\narchive\t{}\n{}\t{src}\n",
+            sha("archive"),
+            sha("// v1")
+        );
+        write(&format!("{release}/ucrtbase.exe.body-sources"), &record);
+        std::fs::File::options()
+            .write(true)
+            .open(&archive)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+            .unwrap();
+        assert_eq!(unjudgeable(&t, &build, &fs, &archive).unwrap(), None);
+        write(src, "// v2");
+        let why = unjudgeable(&t, &build, &fs, &archive).unwrap().unwrap();
+        assert!(why.contains(src), "{why}");
+        // No record of this archive: the stamp and the dates decide, and there is no stamp.
+        write(
+            &format!("{release}/ucrtbase.exe.body-sources"),
+            &record.replace(&sha("archive"), "0"),
+        );
+        assert!(unjudgeable(&t, &build, &fs, &archive)
+            .unwrap()
+            .unwrap()
+            .contains("no build stamp"));
+        std::fs::remove_dir_all(&t).unwrap();
     }
 
     fn files(items: &[(&str, &str)]) -> BTreeMap<PathBuf, &'static SourceFile> {

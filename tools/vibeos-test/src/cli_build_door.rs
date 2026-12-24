@@ -291,7 +291,7 @@ impl Door<'_> {
         match crate::cli_seed::discard_interrupted(self.repo(), &arch) {
             Ok(0) => {}
             Ok(n) => {
-                println!("[seed] removed {n} trees of a {arch} --seed that was stopped halfway")
+                println!("[seed] removed {n} trees of an {arch} --seed that was stopped halfway")
             }
             Err(e) => {
                 return refused(

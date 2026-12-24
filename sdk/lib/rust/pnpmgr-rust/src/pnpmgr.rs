@@ -780,6 +780,7 @@ pub unsafe extern "system" fn IopCreateDeviceKeyPath(
 
     Status = IopOpenRegistryKeyEx(&mut hParent, core::ptr::null_mut(), &EnumU as *const _ as *mut _, KEY_CREATE_SUB_KEY);
     if Status < 0 {
+        DPRINT1!("ZwOpenKey('%wZ') failed with status 0x%08lx\n", core::ptr::addr_of!(EnumU), Status);
         return Status;
     }
 
@@ -823,6 +824,7 @@ pub unsafe extern "system" fn IopCreateDeviceKeyPath(
         }
 
         if Status < 0 {
+            DPRINT1!("ZwCreateKey('%wZ') failed with status 0x%08lx\n", core::ptr::addr_of!(KeyName), Status);
             return Status;
         }
 
@@ -1014,6 +1016,7 @@ pub unsafe extern "C" fn IopGetParentIdPrefix(
     let mut Status: NTSTATUS;
 
     if (*(*DeviceNode).Parent).InstancePath.Length == 0 {
+        DPRINT1!("Parent of %wZ has NULL Instance path, please report!\n", core::ptr::addr_of!((*DeviceNode).InstancePath));
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -1824,6 +1827,7 @@ pub unsafe extern "system" fn IoOpenDeviceRegistryKey(
     let mut Status: NTSTATUS;
 
     if (DevInstKeyType & (PLUGPLAY_REGKEY_DEVICE | PLUGPLAY_REGKEY_DRIVER)) == 0 {
+        DPRINT1!("IoOpenDeviceRegistryKey(): got wrong params, exiting...\n");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -1887,6 +1891,7 @@ pub unsafe extern "system" fn IoOpenDeviceRegistryKey(
             &mut DriverKeyLength,
         );
         if Status < 0 {
+            DPRINT1!("Call to IoGetDeviceProperty() failed with Status 0x%08lx\n", Status);
             ExFreePool(KeyNameBuffer as PVOID);
             return Status;
         }
@@ -1902,6 +1907,11 @@ pub unsafe extern "system" fn IoOpenDeviceRegistryKey(
 
     Status = IopOpenRegistryKeyEx(DevInstRegKey, core::ptr::null_mut(), &mut KeyName, DesiredAccess);
     if Status < 0 {
+        DPRINT1!(
+            "IoOpenDeviceRegistryKey(%wZ): Base key doesn't exist, exiting... (Status 0x%08lx)\n",
+            core::ptr::addr_of!(KeyName),
+            Status
+        );
         ExFreePool(KeyNameBuffer as PVOID);
         return Status;
     }
@@ -1962,9 +1972,11 @@ pub unsafe extern "system" fn IoSynchronousInvalidateDeviceRelations(
     }
 
     match Type {
-        0 => PiPerformSyncDeviceAction(DeviceObject, PiActionEnumDeviceTree),
-        1 => STATUS_NOT_IMPLEMENTED,
-        2 => STATUS_SUCCESS,
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_BusRelations => {
+            PiPerformSyncDeviceAction(DeviceObject, PiActionEnumDeviceTree)
+        }
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_PowerRelations => STATUS_NOT_IMPLEMENTED,
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_TargetDeviceRelation => STATUS_SUCCESS,
         _ => STATUS_NOT_SUPPORTED,
     }
 }

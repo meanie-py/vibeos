@@ -97,14 +97,13 @@ pub unsafe extern "system" fn ConsoleControlDispatcher(
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST as i32);
 
     match nCode {
-        0 => {
-            // CTRL_C_EVENT
+        CTRL_C_EVENT | CTRL_BREAK_EVENT => {
             if IsDebuggerPresent() != 0 {
                 // ntstatus.h's cast #defines, which bindgen drops; the translation had put
                 // the event numbers 0/1 here, so a debugger saw an unknown exception code.
                 const DBG_CONTROL_C: DWORD = 0x4001_0005;
                 const DBG_CONTROL_BREAK: DWORD = 0x4001_0008;
-                erException.ExceptionCode = if nCode == 0 { DBG_CONTROL_C } else { DBG_CONTROL_BREAK };
+                erException.ExceptionCode = if nCode == CTRL_C_EVENT { DBG_CONTROL_C } else { DBG_CONTROL_BREAK };
                 erException.ExceptionFlags = 0;
                 erException.ExceptionRecord = core::ptr::null_mut();
                 erException.ExceptionAddress = DefaultConsoleCtrlHandler as *mut core::ffi::c_void;
@@ -124,7 +123,7 @@ pub unsafe extern "system" fn ConsoleControlDispatcher(
                 {
                     RtlEnterCriticalSection(&raw mut ConsoleLock);
 
-                    if (nCode != 0) ||
+                    if (nCode != CTRL_C_EVENT) ||
                         ((*(*(NtCurrentPeb())).ProcessParameters).ConsoleFlags != 1)
                     {
                         i = NrCtrlHandlers;
@@ -144,13 +143,10 @@ pub unsafe extern "system" fn ConsoleControlDispatcher(
             }
         }
 
-        1 | 2 | 5 => {
-            // CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT
-            // break - do nothing
-        }
+        CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT => {}
 
-        6 => {
-            // CTRL_LAST_CLOSE_EVENT
+        // A program that did not register for the last close is not to be killed by it.
+        CTRL_LAST_CLOSE_EVENT => {
             if LastCloseNotify == 0 {
                 ExitThread(0);
             }
@@ -170,12 +166,12 @@ pub unsafe extern "system" fn ConsoleControlDispatcher(
     RtlEnterCriticalSection(&raw mut ConsoleLock);
 
     nExitCode = 0;
-    if (nCode != 0) || ((*(*(NtCurrentPeb())).ProcessParameters).ConsoleFlags != 1) {
+    if (nCode != CTRL_C_EVENT) || ((*(*(NtCurrentPeb())).ProcessParameters).ConsoleFlags != 1) {
         i = NrCtrlHandlers;
         while i > 0 {
             if (i == 1) &&
                 ((CodeAndFlag & MINLONG) != 0) &&
-                ((nCode == 2) || (nCode == 5))
+                ((nCode == CTRL_LOGOFF_EVENT) || (nCode == CTRL_SHUTDOWN_EVENT))
             {
                 // DPRINT("Skipping system/service apps\n");
                 break;
@@ -183,8 +179,8 @@ pub unsafe extern "system" fn ConsoleControlDispatcher(
 
             if (*CtrlHandlers.add((i - 1) as usize)).map_or(0, |h| h(nCode)) != 0 {
                 match nCode {
-                    1 | 6 | 2 | 5 => {
-                        // CTRL_CLOSE_EVENT, CTRL_LAST_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT
+                    CTRL_CLOSE_EVENT | CTRL_LAST_CLOSE_EVENT | CTRL_LOGOFF_EVENT
+                    | CTRL_SHUTDOWN_EVENT => {
                         nExitCode = CodeAndFlag;
                     }
                     _ => {}

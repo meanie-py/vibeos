@@ -810,6 +810,9 @@ members = [
     # Windows-10 sort keys / CompareString over media/nls/sortdefault.nls (a port of Wine's
     # kernelbase get_sortkey); kernel32's ntsort uses it. Host tests run Wine's sorting pairs.
     "nlssort-rust",
+    # The character cells of blue.sys's text screen: every write clipped to the memory it has.
+    "textscreen-rust",
+    "bootfb-rust",
     "wcwidth-rust",
     "conutils-h",
     "atlclasses-rust",

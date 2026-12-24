@@ -14,7 +14,7 @@ use std::{
 
 mod bindall;
 mod boot_drivers;
-mod cohab;
+pub(crate) mod cohab;
 mod drift;
 mod flex;
 mod freeldr;
@@ -929,7 +929,7 @@ mod tests {
             .success();
         assert!(ok, "could not write the fixture tool");
     }
-    fn fixture() -> (PathBuf, BinaryContext, PathBuf) {
+    fn fixture() -> (crate::TestDir, BinaryContext, PathBuf) {
         let root = std::env::temp_dir().join(format!(
             "vibeos-binary-{}-{}",
             std::process::id(),
@@ -939,7 +939,7 @@ mod tests {
         let ctx = BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
         let tool = root.join("objdump");
         write_tool(&tool, "#!/bin/sh\nprintf x >> \"$1.calls\"\ncat \"$1\"\n");
-        (root, ctx, tool)
+        (crate::TestDir(root), ctx, tool)
     }
     /// A later process takes a recorded digest while the stamp holds, and hashes again the
     /// moment anything about the file changes, even with its old length and mtime.
@@ -969,7 +969,6 @@ mod tests {
         set(old);
         let (_, _, again) = fresh().digest(&file).unwrap();
         assert_eq!(again, hex("bbbb"));
-        let _ = fs::remove_dir_all(root);
     }
 
     /// Two worktrees with byte-identical images share one store: the second neither runs the
@@ -1031,9 +1030,6 @@ mod tests {
         let before = fs::read_dir(&ctx_a.facts).unwrap().count();
         assert!(ctx_b.command(tool_s, &odd).unwrap().ends_with(ROOT_TOKEN));
         assert_eq!(fs::read_dir(&ctx_a.facts).unwrap().count(), before + 1, "only its lock");
-        let _ = fs::remove_dir_all(a);
-        let _ = fs::remove_dir_all(b);
-        let _ = fs::remove_dir_all(shared);
     }
 
     /// A findings memo reruns its computation exactly when something it read changed: an
@@ -1172,7 +1168,6 @@ mod tests {
         fs::write(&bin, clean).unwrap();
         File::options().write(true).open(&bin).unwrap().set_modified(old).unwrap();
         assert_ne!(scan(&fresh(), "rule v1", t, &bin), found, "a changed binary rescans");
-        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -1232,7 +1227,6 @@ mod tests {
             fresh.command(tool.to_str().unwrap(), &args).unwrap(),
             "changed"
         );
-        let _ = fs::remove_dir_all(root);
     }
     #[test]
     fn the_cache_sweep_evicts_unused_then_oldest_and_spares_held_records() {
@@ -1314,7 +1308,6 @@ mod tests {
             records, 1,
             "the second call hit, so there is still one record"
         );
-        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -1340,7 +1333,6 @@ mod tests {
             .command(tool.to_str().unwrap(), &args)
             .unwrap_err()
             .contains("invalid PE"));
-        let _ = fs::remove_dir_all(root);
     }
     #[test]
     fn corpus_prunes_before_descent_and_keeps_each_scanners_policy() {
@@ -1361,6 +1353,5 @@ mod tests {
         let default = ctx.binaries(SUFFIXES, STAGING).unwrap();
         assert_eq!(default.len(), 3);
         assert!(default.iter().any(|p| p.ends_with("boot/staging/copy.exe")));
-        let _ = fs::remove_dir_all(root);
     }
 }

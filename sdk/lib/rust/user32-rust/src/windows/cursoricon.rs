@@ -1092,7 +1092,34 @@ unsafe fn create_alpha_bitmap(
     alpha
 }
 
+/// Whether the bitmap of `entry` lies inside its file.
+unsafe fn icon_file_entry_is_usable(entry: *const CURSORICONFILEDIRENTRY, dwFileSize: DWORD) -> bool {
+    let dib_end = (*entry).dwDIBOffset as u64 + (*entry).dwDIBSize as u64;
+    dib_end <= dwFileSize as u64
+        && (*entry).dwDIBSize as usize >= core::mem::size_of::<BITMAPCOREHEADER>()
+}
+
+/// The entry that fits best, or NULL if its bitmap is not inside the file. Another entry does not
+/// take its place, as on Windows 11 (user32_apitest IconFileEntries). DIVERGES from the C, which
+/// refused the whole file for any such entry.
 unsafe fn get_best_icon_file_entry(
+    dir: *const CURSORICONFILEDIR,
+    dwFileSize: DWORD,
+    cxDesired: core::ffi::c_int,
+    cyDesired: core::ffi::c_int,
+    bIcon: BOOL,
+    fuLoad: DWORD,
+) -> *const CURSORICONFILEDIRENTRY {
+    let entry = choose_icon_file_entry(dir, dwFileSize, cxDesired, cyDesired, bIcon, fuLoad);
+    if !entry.is_null() && !icon_file_entry_is_usable(entry, dwFileSize) {
+        WARN!(b"The icon that fits best is not inside its file\n\0".as_ptr());
+        return core::ptr::null();
+    }
+    entry
+}
+
+/// The entry that fits best by its directory entry, whether or not its bitmap is in the file.
+unsafe fn choose_icon_file_entry(
     dir: *const CURSORICONFILEDIR,
     dwFileSize: DWORD,
     cxDesired: core::ffi::c_int,
@@ -1103,7 +1130,6 @@ unsafe fn get_best_icon_file_entry(
     let fakeDir: *mut CURSORICONDIR;
     let mut fakeEntry: *mut CURSORICONDIRENTRY;
     let mut i: WORD;
-    let mut valid: WORD = 0;
     let mut entry: *const CURSORICONFILEDIRENTRY;
 
     if (dwFileSize as usize) < core::mem::size_of::<CURSORICONFILEDIR>() {
@@ -1138,19 +1164,8 @@ unsafe fn get_best_icon_file_entry(
     (*fakeDir).idType = (*dir).idType;
     i = 0;
     while (i as usize) < idCount {
-        fakeEntry = (core::ptr::addr_of_mut!((*fakeDir).idEntries) as *mut CURSORICONDIRENTRY).add(valid as usize);
+        fakeEntry = (core::ptr::addr_of_mut!((*fakeDir).idEntries) as *mut CURSORICONDIRENTRY).add(i as usize);
         entry = (core::ptr::addr_of!((*dir).idEntries) as *const CURSORICONFILEDIRENTRY).add(i as usize);
-
-        // DIVERGES from the C, which refused the whole file for one such entry
-        // (user32:cursoricon test_PrivateExtractIcons).
-        let dib_end = (*entry).dwDIBOffset as u64 + (*entry).dwDIBSize as u64;
-        if dib_end > dwFileSize as u64
-            || ((*entry).dwDIBSize as usize) < core::mem::size_of::<BITMAPCOREHEADER>()
-        {
-            WARN!(b"Skipping an icon that is not inside its file\n\0".as_ptr());
-            i += 1;
-            continue;
-        }
 
         if bIcon != 0 {
             (*fakeEntry).ResInfo.icon.bWidth = (*entry).bWidth;
@@ -1159,13 +1174,16 @@ unsafe fn get_best_icon_file_entry(
             (*fakeEntry).ResInfo.icon.bReserved = 0;
         } else {
             (*fakeEntry).ResInfo.cursor.wWidth = (*entry).bWidth as WORD;
-            (*fakeEntry).ResInfo.cursor.wHeight = (*entry).bHeight as WORD;
+            /* A cursor's resource directory counts the mask as well, a file's doesn't */
+            (*fakeEntry).ResInfo.cursor.wHeight = (*entry).bHeight as WORD * 2;
         }
 
         (*fakeEntry).wPlanes = 1;
 
         let pHeader = (dir as *const u8).add((*entry).dwDIBOffset as usize) as *const BITMAPINFOHEADER;
-        if (*pHeader).biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>() {
+        if !icon_file_entry_is_usable(entry, dwFileSize) {
+            (*fakeEntry).wBitCount = 0;
+        } else if (*pHeader).biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>() {
             let pCore = (dir as *const u8).add((*entry).dwDIBOffset as usize) as *const BITMAPCOREHEADER;
             (*fakeEntry).wBitCount = (*pCore).bcBitCount;
         } else {
@@ -1175,10 +1193,9 @@ unsafe fn get_best_icon_file_entry(
         (*fakeEntry).dwBytesInRes = (*entry).dwDIBSize;
         (*fakeEntry).wResId = i + 1;
 
-        valid += 1;
         i += 1;
     }
-    (*fakeDir).idCount = valid;
+    (*fakeDir).idCount = (*dir).idCount;
 
     i = LookupIconIdFromDirectoryEx(
         fakeDir as PBYTE,
@@ -2198,18 +2215,24 @@ unsafe fn CURSORICON_LoadFromFileW(
         }
 
         dir = bits as *const CURSORICONFILEDIR;
+
+        /* No size means that of the first entry, as on Windows 11 (user32_apitest
+         * IconFileEntries); the C took the largest. 0 in the entry means 256. */
+        if filesize as usize >= core::mem::size_of::<CURSORICONFILEDIR>() {
+            let first = core::ptr::addr_of!((*dir).idEntries) as *const CURSORICONFILEDIRENTRY;
+            let size = |side: BYTE| if side == 0 { 256 } else { side as core::ffi::c_int };
+            if cxDesired == 0 {
+                cxDesired = size((*first).bWidth);
+            }
+            if cyDesired == 0 {
+                cyDesired = size((*first).bHeight);
+            }
+        }
         entry = get_best_icon_file_entry(dir, filesize, cxDesired, cyDesired, bIcon, fuLoad);
         if entry.is_null() {
             break 'end;
         }
 
-        /* Fix dimensions */
-        if cxDesired == 0 {
-            cxDesired = (*entry).bWidth as core::ffi::c_int;
-        }
-        if cyDesired == 0 {
-            cyDesired = (*entry).bHeight as core::ffi::c_int;
-        }
         /* A bit of preparation */
         if bIcon == 0 {
             cursorData.xHotspot = (*entry).__bindgen_anon_1.xHotspot as SHORT;
@@ -2357,8 +2380,8 @@ unsafe fn CURSORICON_LoadImageW(
         }
     }
 
-    /* LDR_IS_RESOURCE: low two bits set */
-    if (hinst as usize) & 3 == 3 {
+    /* LDR_IS_RESOURCE: mapped as a data file (bit 0) or as an image resource (bit 1) */
+    if (hinst as usize) & 3 != 0 {
         // C: fakeNameFmt = (sizeof(void*) > 4) ? L"\1%016IX" : L"\1%08IX"
         // Emit as static NUL-terminated UTF-16 arrays (no heap, no dangling Vec).
         static FMT64: [u16; 9] = [
@@ -2865,10 +2888,8 @@ unsafe fn CURSORICON_CopyImage(
             break 'leave;
         }
 
-        if (fuFlags & LR_SHARED) != 0 {
-            CursorData.CURSORF_flags |= CURSORF_LRSHARED;
-        }
-
+        // DIVERGES from the C, which marked an LR_SHARED copy as shared, so nothing could destroy
+        // it. On Windows 11 only a copy made from the resource is shared.
         ret = NtUserxCreateEmptyCurObject(0) as HICON;
         if ret.is_null() {
             break 'leave;

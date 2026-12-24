@@ -522,12 +522,6 @@ unsafe fn KeBugCheck(code: u32) -> ! {
 }
 
 
-// RTL_CONSTANT_STRING: const-eval a UNICODE_STRING from a literal.
-#[inline(always)]
-unsafe fn RTL_CONSTANT_STRING(_s: *const u16) -> _UNICODE_STRING {
-    core::mem::zeroed()
-}
-
 // CmpAcquireKcbLockShared shim: in upstream this is a macro that ultimately
 // calls CmpAcquireKcbLockSharedByIndex.
 extern "C" {
@@ -837,6 +831,8 @@ pub unsafe extern "system" fn CmpInitHiveFromFile(
     let mut Operation: u32;
     let mut FileType: u32;
     let mut NewHive: PCMHIVE = core::ptr::null_mut();
+    let mut Access: u32 = 0;
+    let mut IoStatusBlock: ntkrnl_sys::ddk::_IO_STATUS_BLOCK = core::mem::zeroed();
 
     *Hive = core::ptr::null_mut();
 
@@ -905,6 +901,19 @@ pub unsafe extern "system" fn CmpInitHiveFromFile(
             ZwClose(LogHandle);
         }
         return Status;
+    }
+
+    // Not in the C: a hive opened for reading only (see may_open_read_only) is never written back,
+    // like the live CD's system hives.
+    Status = ntkrnl_sys::ddk::ZwQueryInformationFile(
+        FileHandle,
+        &mut IoStatusBlock,
+        &mut Access as *mut u32 as *mut core::ffi::c_void,
+        core::mem::size_of::<u32>() as u32,
+        ntkrnl_sys::ddk::_FILE_INFORMATION_CLASS_FileAccessInformation as _,
+    );
+    if NT_SUCCESS(Status) && Access & 0x0002 == 0 {
+        (*NewHive).Hive.HiveFlags |= HIVE_VOLATILE;
     }
 
     *Hive = NewHive;
@@ -1438,11 +1447,7 @@ pub unsafe extern "system" fn CmpInitializeSystemHive(
     LoaderBlock: PLOADER_PARAMETER_BLOCK,
 ) -> BOOLEAN {
     let LoaderBlock = opaque_ptr(LoaderBlock);
-    static mut HIVE_NAME: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 14,
-        MaximumLength: 16,
-        Buffer: w!("SYSTEM").as_ptr() as *mut u16,
-    };
+    static mut HIVE_NAME: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("SYSTEM");
 
     let mut HiveBase: PVOID;
     let mut LoadString: ANSI_STRING = core::mem::zeroed();
