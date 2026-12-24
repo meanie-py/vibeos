@@ -148,10 +148,11 @@ macro_rules! dbg_print {
     ($fmt:expr $(,)?) => {
         $crate::dbg_print_impl($fmt, &[])
     };
-    ($fmt:expr, $($arg:expr),+ $(,)?) => {{
-        let slots: &[u64] = &[$($crate::IntoSlot::into_slot($arg)),+];
-        $crate::dbg_print_impl($fmt, slots)
-    }};
+    ($fmt:expr, $($arg:expr),+ $(,)?) => {
+        match &[$($crate::IntoSlot::into_slot($arg)),+] {
+            slots => $crate::dbg_print_impl($fmt, slots),
+        }
+    };
 }
 
 // csrss.exe `_main` — clean rustconv translation after the P1a
