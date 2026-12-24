@@ -292,12 +292,52 @@ OomProtoFaultWorker(
 #define OOM_MAX_MDLS 8192
 static PMDL OomMdls[OOM_MAX_MDLS];
 
+/* Take every page the allocator will give, big chunks first; returns the new MDL count */
+static
+ULONG
+DrainPages(
+    _In_ ULONG Count)
+{
+    static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
+    PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
+    ULONG c;
+
+    LowAddress.QuadPart = 0;
+    HighAddress.QuadPart = -1;
+    SkipBytes.QuadPart = 0;
+    for (c = 0; c < RTL_NUMBER_OF(ChunkSizes); c++)
+    {
+        while (Count < OOM_MAX_MDLS)
+        {
+            OomMdls[Count] = MmAllocatePagesForMdl(LowAddress, HighAddress, SkipBytes, ChunkSizes[c]);
+            if (OomMdls[Count] == NULL)
+                break;
+            Count++;
+        }
+    }
+    return Count;
+}
+
+static
+VOID
+GiveBackPages(
+    _In_ ULONG First,
+    _In_ ULONG Count)
+{
+    ULONG i;
+
+    for (i = First; i < Count; i++)
+    {
+        MmFreePagesFromMdl(OomMdls[i]);
+        ExFreePoolWithTag(OomMdls[i], 0);
+        OomMdls[i] = NULL;
+    }
+}
+
 static
 VOID
 TestProtoFaultOutOfMemory(VOID)
 {
-    static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
-    PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
     OBJECT_ATTRIBUTES ObjectAttributes;
     LARGE_INTEGER MaximumSize, Timeout;
     OOM_PROTO_FAULT_CONTEXT Ctx;
@@ -306,12 +346,8 @@ TestProtoFaultOutOfMemory(VOID)
     SIZE_T ViewSize = 0;
     PKTHREAD Threads[OOM_PROTO_WRITERS];
     NTSTATUS Status;
-    ULONG Count = 0, i, c;
+    ULONG Count, i;
     LONG DoneWhileDrained;
-
-    LowAddress.QuadPart = 0;
-    HighAddress.QuadPart = -1;
-    SkipBytes.QuadPart = 0;
 
     InitializeObjectAttributes(&ObjectAttributes, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
     MaximumSize.QuadPart = OOM_PROTO_WRITERS * PAGE_SIZE;
@@ -353,17 +389,7 @@ TestProtoFaultOutOfMemory(VOID)
     for (i = 0; i < OOM_PROTO_WRITERS; i++)
         Threads[i] = KmtStartThread(OomProtoFaultWorker, &Ctx);
 
-    /* Take every page the allocator will give, big chunks first */
-    for (c = 0; c < sizeof(ChunkSizes) / sizeof(ChunkSizes[0]); c++)
-    {
-        while (Count < OOM_MAX_MDLS)
-        {
-            OomMdls[Count] = MmAllocatePagesForMdl(LowAddress, HighAddress, SkipBytes, ChunkSizes[c]);
-            if (OomMdls[Count] == NULL)
-                break;
-            Count++;
-        }
-    }
+    Count = DrainPages(0);
     {
         ULONG Pages = 0;
         for (i = 0; i < Count; i++)
@@ -378,12 +404,7 @@ TestProtoFaultOutOfMemory(VOID)
     DoneWhileDrained = Ctx.Done;
     trace("%ld of %d writes completed while memory was drained\n", DoneWhileDrained, OOM_PROTO_WRITERS);
 
-    for (i = 0; i < Count; i++)
-    {
-        MmFreePagesFromMdl(OomMdls[i]);
-        ExFreePoolWithTag(OomMdls[i], 0);
-        OomMdls[i] = NULL;
-    }
+    GiveBackPages(0, Count);
 
     /* Every write must now complete (the fault retried) and stick. Report a stuck one before
      * KmtFinishThread waits for it without a limit. */
@@ -472,18 +493,12 @@ static
 VOID
 TestTrimWithLockedProcess(VOID)
 {
-    static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
     PKGUARDED_MUTEX Lock = &PsGetCurrentProcess()->AddressCreationLock;
-    PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
     LARGE_INTEGER Timeout;
     PKTHREAD Thread;
     NTSTATUS Status;
-    ULONG Count = 0, First = 0, i, c, Round;
+    ULONG Count = 0, First = 0, Round;
     LONG CommittedWhileDrained, CommittedWhileLocked;
-
-    LowAddress.QuadPart = 0;
-    HighAddress.QuadPart = -1;
-    SkipBytes.QuadPart = 0;
 
     RtlZeroMemory(&OomCommit, sizeof(OomCommit));
     OomCommit.Status = STATUS_PENDING;
@@ -498,16 +513,7 @@ TestTrimWithLockedProcess(VOID)
      * page list until it has met pages this process maps */
     for (Round = 0; Round < OOM_DRAIN_ROUNDS; Round++)
     {
-        for (c = 0; c < sizeof(ChunkSizes) / sizeof(ChunkSizes[0]); c++)
-        {
-            while (Count < OOM_MAX_MDLS)
-            {
-                OomMdls[Count] = MmAllocatePagesForMdl(LowAddress, HighAddress, SkipBytes, ChunkSizes[c]);
-                if (OomMdls[Count] == NULL)
-                    break;
-                Count++;
-            }
-        }
+        Count = DrainPages(Count);
         if (Round == 0)
             First = Count;
         Timeout.QuadPart = -50 * 10 * 1000; /* 50 ms */
@@ -519,23 +525,14 @@ TestTrimWithLockedProcess(VOID)
     KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
     CommittedWhileDrained = OomCommit.Committed;
     if (Count != 0)
-    {
-        MmFreePagesFromMdl(OomMdls[0]); /* a 32 MB one */
-        ExFreePoolWithTag(OomMdls[0], 0);
-        OomMdls[0] = NULL;
-    }
+        GiveBackPages(0, 1); /* a 32 MB one */
     Timeout.QuadPart = -10LL * 1000 * 10 * 1000;
     Status = KeWaitForSingleObject(Thread, Executive, KernelMode, FALSE, &Timeout);
     CommittedWhileLocked = OomCommit.Committed;
 
     KeReleaseGuardedMutex(Lock);
 
-    for (i = 1; i < Count; i++)
-    {
-        MmFreePagesFromMdl(OomMdls[i]);
-        ExFreePoolWithTag(OomMdls[i], 0);
-        OomMdls[i] = NULL;
-    }
+    GiveBackPages(1, Count);
 
     trace("Drained into %lu MDLs, %lu of them refills; %ld commits while drained, %ld while locked\n",
           Count, Count - First, CommittedWhileDrained, CommittedWhileLocked);
@@ -549,10 +546,271 @@ TestTrimWithLockedProcess(VOID)
     ok_eq_hex(OomCommit.Status, STATUS_SUCCESS);
 }
 
+/*
+ * vibeos: creating a thread or a process returns an error when no page is free, every thread
+ * that was created has a stack of its own, and the pages come back afterwards.
+ *
+ * The creating happens in its own thread, because it may touch paged memory and then waits
+ * until pages come back. Each new thread keeps a mark on its stack while the others run.
+ *
+ * Processes with a program are created from user mode while the pages come back one by one.
+ * With none free the address space is refused already; so some get further, up to the PEB.
+ */
+#define NO_PAGE_PROGRAMS 48
+/* Exported, but in no header */
+NTKERNELAPI
+NTSTATUS
+NTAPI
+PsCreateSystemProcess(
+    _Out_ PHANDLE ProcessHandle,
+    _In_ ACCESS_MASK DesiredAccess,
+    _In_opt_ POBJECT_ATTRIBUTES ObjectAttributes);
+
+#define NO_PAGE_THREADS 64
+#define NO_PAGE_PROCESSES 16
+
+typedef struct _NO_PAGE_CONTEXT
+{
+    KEVENT Go;
+    KEVENT SystemDone;
+    KEVENT Release;
+    PKTHREAD Threads[NO_PAGE_THREADS];
+    HANDLE Processes[NO_PAGE_PROCESSES];
+    ULONG ThreadCount;
+    ULONG ProcessCount;
+    NTSTATUS ThreadStatus;
+    NTSTATUS ProcessStatus;
+    BOOLEAN ProgramsAnswered;
+    ULONG ProgramsCreated;
+    ULONG ProgramsRefused;
+    NTSTATUS ProgramStatus;
+    volatile LONG OnPageZero;
+    volatile LONG Damaged;
+} NO_PAGE_CONTEXT, *PNO_PAGE_CONTEXT;
+
+static NO_PAGE_CONTEXT NoPage;
+
+static KSTART_ROUTINE NoPageThread;
+static
+VOID
+NTAPI
+NoPageThread(
+    _In_ PVOID Context)
+{
+    PNO_PAGE_CONTEXT Ctx = Context;
+    volatile ULONG_PTR Mark[8];
+    ULONG i;
+
+    for (i = 0; i < RTL_NUMBER_OF(Mark); i++)
+        Mark[i] = (ULONG_PTR)&Mark[i];
+    if ((MmGetPhysicalAddress((PVOID)Mark).QuadPart >> PAGE_SHIFT) == 0)
+        InterlockedIncrement(&Ctx->OnPageZero);
+
+    KeWaitForSingleObject(&Ctx->Release, Executive, KernelMode, FALSE, NULL);
+
+    for (i = 0; i < RTL_NUMBER_OF(Mark); i++)
+    {
+        if (Mark[i] != (ULONG_PTR)&Mark[i])
+        {
+            InterlockedIncrement(&Ctx->Damaged);
+            break;
+        }
+    }
+}
+
+static KSTART_ROUTINE NoPageCreator;
+static
+VOID
+NTAPI
+NoPageCreator(
+    _In_ PVOID Context)
+{
+    PNO_PAGE_CONTEXT Ctx = Context;
+    PKMT_RESPONSE Response;
+    OBJECT_ATTRIBUTES ObjectAttributes;
+    HANDLE Handle;
+    NTSTATUS Status = STATUS_SUCCESS;
+
+    InitializeObjectAttributes(&ObjectAttributes, NULL, OBJ_KERNEL_HANDLE, NULL, NULL);
+    KeWaitForSingleObject(&Ctx->Go, Executive, KernelMode, FALSE, NULL);
+
+    while (Ctx->ThreadCount < NO_PAGE_THREADS)
+    {
+        Status = PsCreateSystemThread(&Handle, SYNCHRONIZE, &ObjectAttributes, NULL, NULL,
+                                      NoPageThread, Ctx);
+        if (!NT_SUCCESS(Status))
+            break;
+        Status = ObReferenceObjectByHandle(Handle, SYNCHRONIZE, NULL, KernelMode,
+                                           (PVOID *)&Ctx->Threads[Ctx->ThreadCount], NULL);
+        ZwClose(Handle);
+        if (!NT_SUCCESS(Status))
+            break;
+        Ctx->ThreadCount++;
+    }
+    Ctx->ThreadStatus = Status;
+
+    while (Ctx->ProcessCount < NO_PAGE_PROCESSES)
+    {
+        Status = PsCreateSystemProcess(&Handle, PROCESS_ALL_ACCESS, &ObjectAttributes);
+        if (!NT_SUCCESS(Status))
+            break;
+        Ctx->Processes[Ctx->ProcessCount++] = Handle;
+    }
+    Ctx->ProcessStatus = Status;
+    KeSetEvent(&Ctx->SystemDone, IO_NO_INCREMENT, FALSE);
+
+    Response = KmtUserModeCallback(CreatePrograms, (PVOID)(ULONG_PTR)NO_PAGE_PROGRAMS);
+    if (Response != NULL)
+    {
+        Ctx->ProgramsAnswered = TRUE;
+        Ctx->ProgramsCreated = Response->Programs.Created;
+        Ctx->ProgramsRefused = Response->Programs.Refused;
+        Ctx->ProgramStatus = Response->Programs.LastError;
+        KmtFreeCallbackResponse(Response);
+    }
+}
+
+/* Free pages, or 0 if the query fails */
+static
+ULONG
+AvailablePages(VOID)
+{
+    static SYSTEM_PERFORMANCE_INFORMATION Info;
+
+    if (!NT_SUCCESS(ZwQuerySystemInformation(SystemPerformanceInformation, &Info, sizeof(Info), NULL)))
+        return 0;
+    return Info.AvailablePages;
+}
+
+/* The number of free pages once it holds still: a worker cleans up exited threads and processes */
+static
+ULONG
+SettledPages(VOID)
+{
+    LARGE_INTEGER Timeout;
+    ULONG Last = AvailablePages(), Now, Still = 0, i;
+
+    for (i = 0; i < 40 && Still < 5; i++)
+    {
+        Timeout.QuadPart = -100 * 10 * 1000; /* 100 ms */
+        KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
+        Now = AvailablePages();
+        Still = (Now >= Last ? Now - Last : Last - Now) <= 8 ? Still + 1 : 0;
+        Last = Now;
+    }
+    return Last;
+}
+
+/* Creates threads and processes, with no page free or with all of them, and ends them again.
+ * Returns the number of processes created. */
+static
+ULONG
+CreateRound(
+    _In_ BOOLEAN Drained)
+{
+    LARGE_INTEGER Timeout;
+    PKTHREAD Creator;
+    NTSTATUS Status;
+    ULONG Count = 0, Round, i;
+
+    RtlZeroMemory(&NoPage, sizeof(NoPage));
+    KeInitializeEvent(&NoPage.Go, NotificationEvent, FALSE);
+    KeInitializeEvent(&NoPage.SystemDone, NotificationEvent, FALSE);
+    KeInitializeEvent(&NoPage.Release, NotificationEvent, FALSE);
+    Creator = KmtStartThread(NoPageCreator, &NoPage);
+    if (skip(Creator != NULL, "No thread\n"))
+        return 0;
+
+    if (Drained)
+    {
+        /* Until the balancer has nothing left to give */
+        for (Round = 0; Round < OOM_DRAIN_ROUNDS; Round++)
+        {
+            Count = DrainPages(Count);
+            Timeout.QuadPart = -50 * 10 * 1000; /* 50 ms */
+            KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
+        }
+        Count = DrainPages(Count);
+    }
+
+    KeSetEvent(&NoPage.Go, IO_NO_INCREMENT, FALSE);
+    Timeout.QuadPart = -2LL * 1000 * 10 * 1000;
+    Status = KeWaitForSingleObject(&NoPage.SystemDone, Executive, KernelMode, FALSE, &Timeout);
+    trace("%s free pages: %lu threads, then 0x%08lx; %lu processes, then 0x%08lx; creator %s\n",
+          Drained ? "Without" : "With",
+          NoPage.ThreadCount, NoPage.ThreadStatus, NoPage.ProcessCount, NoPage.ProcessStatus,
+          Status == STATUS_SUCCESS ? "done" : "waiting");
+
+    /* The last ones taken are single pages */
+    for (Round = 0; Round < NO_PAGE_PROGRAMS && Count != 0; Round++)
+    {
+        Count--;
+        GiveBackPages(Count, Count + 1);
+        Timeout.QuadPart = -25 * 10 * 1000; /* 25 ms */
+        KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
+    }
+    GiveBackPages(0, Count);
+    KmtFinishThread(Creator, NULL);
+    trace("%s free pages: %lu programs, %lu refused, last 0x%08lx\n",
+          Drained ? "Without" : "With",
+          NoPage.ProgramsCreated, NoPage.ProgramsRefused, NoPage.ProgramStatus);
+    KeSetEvent(&NoPage.Release, IO_NO_INCREMENT, FALSE);
+    for (i = 0; i < NoPage.ThreadCount; i++)
+        KmtFinishThread(NoPage.Threads[i], NULL);
+    for (i = 0; i < NoPage.ProcessCount; i++)
+        ZwClose(NoPage.Processes[i]);
+
+    ok(NoPage.ProgramsAnswered, "No answer from user mode\n");
+    if (Drained)
+    {
+        ok(!NT_SUCCESS(NoPage.ThreadStatus), "%lu threads and no refusal\n", NoPage.ThreadCount);
+        ok(!NT_SUCCESS(NoPage.ProcessStatus), "%lu processes and no refusal\n", NoPage.ProcessCount);
+    }
+    else
+    {
+        ok_eq_ulong(NoPage.ThreadCount, NO_PAGE_THREADS);
+        ok_eq_ulong(NoPage.ProcessCount, NO_PAGE_PROCESSES);
+        ok_eq_ulong(NoPage.ProgramsCreated, NO_PAGE_PROGRAMS);
+    }
+    ok_eq_long(NoPage.OnPageZero, 0L);
+    ok_eq_long(NoPage.Damaged, 0L);
+    return NoPage.ProcessCount + NoPage.ProgramsCreated;
+}
+
+/* The first round fills the caches (stacks kept for reuse, pool that grew). After that the
+ * number of free pages must hold, but for what other programs do meanwhile. */
+#define NO_PAGE_ROUNDS 6
+#define NO_PAGE_NOISE 64
+#define PAGES_KEPT_PER_PROCESS 2
+
+static
+VOID
+TestCreateWithoutPages(VOID)
+{
+    ULONG Free[NO_PAGE_ROUNDS], Processes = 0, Created, Round, Allowed;
+
+    for (Round = 0; Round < NO_PAGE_ROUNDS; Round++)
+    {
+        Created = CreateRound(TRUE);
+        Created += CreateRound(FALSE);
+        if (Round >= 2)
+            Processes += Created;
+        Free[Round] = SettledPages();
+        trace("Round %lu: %lu pages free\n", Round + 1, Free[Round]);
+    }
+
+    /* From the end of round 2 to the end of the last one */
+    Allowed = NO_PAGE_NOISE + Processes * PAGES_KEPT_PER_PROCESS;
+    ok(Free[1] != 0 && Free[NO_PAGE_ROUNDS - 1] + Allowed >= Free[1],
+       "%lu pages free after round 2, %lu after round %u, %lu allowed\n",
+       Free[1], Free[NO_PAGE_ROUNDS - 1], NO_PAGE_ROUNDS, Allowed);
+}
+
 START_TEST(MmMdl)
 {
     TestMmAllocatePagesForMdl();
     TestMmBuildMdlForNonPagedPool();
     TestProtoFaultOutOfMemory();
     TestTrimWithLockedProcess();
+    TestCreateWithoutPages();
 }
