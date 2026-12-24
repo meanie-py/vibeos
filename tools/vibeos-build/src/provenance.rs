@@ -2452,7 +2452,13 @@ mod no_boot_media {
         let tmp = tempfile::tempdir().unwrap();
         let repo = tmp.path();
         let git = |args: &[&str]| {
-            assert!(std::process::Command::new("git").arg("-C").arg(repo).args(args).status().unwrap().success());
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
         };
         git(&["init", "-q"]);
         git(&["config", "user.email", "t@t"]);
@@ -2465,10 +2471,18 @@ mod no_boot_media {
         let build = repo.join("build-i386");
         fs::create_dir_all(&build).unwrap();
         fs::write(build.join("build.ninja"), "").unwrap();
-        let cfg = |rel: &str| Config { boot_media_rel: rel.into(), staged_bins_rel: vec![], needs_mkramdisk: false };
+        let cfg = |rel: &str| Config {
+            boot_media_rel: rel.into(),
+            staged_bins_rel: vec![],
+            needs_mkramdisk: false,
+        };
         let judge = |c: &Config| check_staleness(repo, "i386", c, &repo.join("store"));
         let unbuilt = judge(&cfg(""));
-        assert!(!unbuilt.fresh && !unbuilt.media_missing, "{:?}", unbuilt.reasons);
+        assert!(
+            !unbuilt.fresh && !unbuilt.media_missing,
+            "{:?}",
+            unbuilt.reasons
+        );
         let stamp = make_stamp(repo, "i386", true, 0, &cfg("")).unwrap();
         fs::write(build.join(STAMP_NAME), serde_json::to_vec(&stamp).unwrap()).unwrap();
         let built = judge(&cfg(""));

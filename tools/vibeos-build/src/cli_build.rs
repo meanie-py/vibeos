@@ -1047,7 +1047,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     b.stage(
         "artifact-check",
         "ok",
-        if makes_media { "media present + fresh" } else { "build fresh; this arch makes no boot media" },
+        if makes_media {
+            "media present + fresh"
+        } else {
+            "build fresh; this arch makes no boot media"
+        },
         0,
         json!([]),
     )?;
