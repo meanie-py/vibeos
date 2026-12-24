@@ -1545,15 +1545,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** CRT. **Plan:** this entry. **Next:** the third, since it fails in a Wine test; the
     static control already reads both forms. **Done when** `ctlansi` lists no known gap and the two
     lines pass.
-- **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
-  wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
-  `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
-  before an unmapped page and found no NUL. The last check printed was msg.c:16110
-  (CreateDialogParam_3); that dialog and the next hold one EDIT each. The caller is not known: the
-  fault print shows 8 stack words. No other `msg` run found on that day's disk had it (46 logs).
-  - **Owner:** research. **Plan:** this entry. **Next:** print more of the guest stack at a guest
-    fault (`[FEX-WOW64C]`), then run `msg` with page heap. **Done when** the caller is named and
-    fixed.
 - **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
   **Do not take the commit to debug from a program's version text**; take it from the build's
   `summary.json`. Only the text is wrong. Two causes:
