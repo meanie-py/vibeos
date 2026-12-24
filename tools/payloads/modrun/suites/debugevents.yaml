@@ -1,0 +1,18 @@
+# The debug events of a process that starts two threads (dbgk-rust, DbgkCreateThread). No oracle:
+# the expectations are what Windows 11 (build 26300) reports to the same probe, 64-bit and
+# 32-bit alike. Windows counts one thread more there, which the probe doesn't start itself.
+module: debugevents
+variants:
+  rust: '%SystemRoot%\bin\modrun\debugevents.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/debugevents-{arch}.exe', dest: bin/modrun/debugevents.exe}
+cases:
+  - id: threads
+    expect:
+      - 'process created: first-event=1 main-thread=1 image=1'
+      - 'thread created: after-process=1 main-thread=0'
+      - 'processes=1 threads=2 dlls=1'
+      - 'thread ended code=1'
+      - 'thread ended code=2'
+      - 'process ended code=7'
+      - 'probe done'

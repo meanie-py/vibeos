@@ -10,10 +10,6 @@ const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::rtl::RtlCopyMemory;
 
-extern "C" {
-    fn abs(n: i64) -> i64;
-}
-
 // FLOATOBJ constants (identity-matrix cells) — per-arch (struct on i386, f32 else).
 #[cfg(target_arch = "x86")] const FLOATOBJ_0: FLOATOBJ = FLOATOBJ { ul1: 0x00000000, ul2: 0x00000000 };
 #[cfg(target_arch = "x86")] const FLOATOBJ_1: FLOATOBJ = FLOATOBJ { ul1: 0x40000000, ul2: 0x00000002 };
@@ -156,8 +152,9 @@ unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
         return;
     }
 
-    let fx: i64 = abs(szlWindowExt.cx as i64 * szlViewportExt.cy as i64);
-    let fy: i64 = abs(szlWindowExt.cy as i64 * szlViewportExt.cx as i64);
+    // The C takes `abs`, for an int, of these LONG64 products and so cuts large ones off.
+    let fx: i64 = (szlWindowExt.cx as i64 * szlViewportExt.cy as i64).abs();
+    let fy: i64 = (szlWindowExt.cy as i64 * szlViewportExt.cx as i64).abs();
 
     if fx < fy {
         let s: i64 = if (szlWindowExt.cy ^ szlViewportExt.cx) > 0 { 1 } else { -1 };

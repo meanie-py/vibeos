@@ -310,6 +310,23 @@ static void Test_GradientCaptions(void)
     CloseHandle(g_hSemDisplayChange);
 }
 
+/* Whether the low-power phase is on is not how long the power-off phase waits. */
+static void Test_LowPowerActive(void)
+{
+    INT Timeout = 0;
+    BOOL Active = 0xcccc;
+
+    if (!SystemParametersInfoW(SPI_GETPOWEROFFTIMEOUT, 0, &Timeout, 0) ||
+        !SystemParametersInfoW(SPI_SETPOWEROFFTIMEOUT, 1234, NULL, 0))
+    {
+        skip("no power-off timeout here, error %lu\n", GetLastError());
+        return;
+    }
+    ok(SystemParametersInfoW(SPI_GETLOWPOWERACTIVE, 0, &Active, 0), "error %lu\n", GetLastError());
+    ok(Active == FALSE || Active == TRUE, "got %d\n", Active);
+    SystemParametersInfoW(SPI_SETPOWEROFFTIMEOUT, Timeout, NULL, 0);
+}
+
 START_TEST(SystemParametersInfo)
 {
     RegisterSimpleClass(SysParamsTestProc, L"sysparamstest");
@@ -323,6 +340,7 @@ START_TEST(SystemParametersInfo)
     Test_NonClientMetricsSizes();
     Test_MouseSpeed();
     Test_GradientCaptions();
+    Test_LowPowerActive();
 
     DestroyWindow(hWnd1);
     DestroyWindow(hWnd2);
