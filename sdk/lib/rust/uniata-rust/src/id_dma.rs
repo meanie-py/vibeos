@@ -2547,7 +2547,6 @@ pub unsafe extern "system" fn hpt_timing(
     let HwDeviceExtension = deviceExtension as PVOID;
     let slotNumber: ULONG = (*deviceExtension).slotNumber;
     let SystemIoBusNumber: ULONG = (*deviceExtension).SystemIoBusNumber;
-    macro_rules! get_pci { ($o:expr,$v:expr,$s:expr) => {{ ScsiPortGetBusDataByOffset(HwDeviceExtension, PCIConfiguration, SystemIoBusNumber, slotNumber, &mut $v as *mut _ as PVOID, $o as ULONG, $s); }}; }
     macro_rules! set_pci { ($o:expr,$val:expr,$ty:ty,$s:expr) => {{ let mut _a: $ty = $val as $ty; ScsiPortSetBusDataByOffset(HwDeviceExtension, PCIConfiguration as ULONG, SystemIoBusNumber, slotNumber, &mut _a as *mut _ as PVOID, $o as ULONG, $s); }}; }
 
     let ChipType: ULONG = (*deviceExtension).HwFlags & CHIPTYPE_MASK;
@@ -2598,9 +2597,25 @@ pub unsafe extern "system" fn hpt_timing(
             };
         }
         x if x == HPT370 => {
-            // C: HPT370 has no break and falls through to HPT366, so its own table is never used.
-            // fall through to HPT366
-            timing = hpt366_timing(deviceExtension, dev, m, slotNumber, SystemIoBusNumber, HwDeviceExtension);
+            // The C lacks a break here, so the HPT366 value replaces this one.
+            // Upstream's chipset/hpt.c uses the HPT370 table.
+            timing = match m {
+                v if v == ATA_PIO0 => 0x06914e57,
+                v if v == ATA_PIO1 => 0x06914e43,
+                v if v == ATA_PIO2 => 0x06514e33,
+                v if v == ATA_PIO3 => 0x06514e22,
+                v if v == ATA_PIO4 => 0x06514e21,
+                v if v == ATA_WDMA0 => 0x26514e97,
+                v if v == ATA_WDMA1 => 0x26514e33,
+                v if v == ATA_WDMA2 => 0x26514e21,
+                v if v == ATA_UDMA0 => 0x16514e31,
+                v if v == ATA_UDMA1 => 0x164d4e31,
+                v if v == ATA_UDMA2 => 0x16494e31,
+                v if v == ATA_UDMA3 => 0x166d4e31,
+                v if v == ATA_UDMA4 => 0x16454e31,
+                v if v == ATA_UDMA5 => 0x16454e31,
+                _ => 0x06514e57,
+            };
         }
         x if x == HPT366 => {
             timing = hpt366_timing(deviceExtension, dev, m, slotNumber, SystemIoBusNumber, HwDeviceExtension);
@@ -2611,7 +2626,7 @@ pub unsafe extern "system" fn hpt_timing(
     set_pci!(0x40 + (dev << 2), timing, ULONG, 4);
 } // end hpt_timing()
 
-// HPT366 sub-table (also the fall-through target of HPT370).
+// HPT366 sub-table.
 unsafe fn hpt366_timing(
     _deviceExtension: PHW_DEVICE_EXTENSION,
     dev: ULONG,
