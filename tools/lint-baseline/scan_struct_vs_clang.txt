@@ -65,8 +65,6 @@ sdk/lib/rust/freeldr-rust/src/uefidisk.rs:84: struct-vs-clang freeldr-rust DISKC
 sdk/lib/rust/freeldr-rust/src/uefidisk.rs:94: struct-vs-clang freeldr-rust INTERNAL_UEFI_DISK: not checked: its Rust did not compile in the probe
 sdk/lib/rust/freeldr-rust/src/uefisetup.rs:18: struct-vs-clang freeldr-rust MACHVTBL: not checked: its Rust did not compile in the probe
 sdk/lib/rust/freeldr-rust/src/vidfb.rs:51: struct-vs-clang freeldr-rust _FRAMEBUFFER_INFO: not checked: its Rust did not compile in the probe
-sdk/lib/rust/hal-rust/src/x86/legacy_halpnpdd.rs:63: struct-vs-clang hal-rust FDO_EXTENSION: not checked: its Rust did not compile in the probe
-sdk/lib/rust/hal-rust/src/x86/legacy_halpnpdd.rs:72: struct-vs-clang hal-rust PDO_EXTENSION: not checked: its Rust did not compile in the probe
 sdk/lib/rust/menuband-rust/src/menu_focus_manager.rs:46: struct-vs-clang menuband-rust CMenuFocusManager: not checked: its C TU has errors of its own
 sdk/lib/rust/mlang-rust/src/mlang/mlang.rs:332: struct-vs-clang mlang-rust SCRIPTINFO: not checked: its C TU has errors of its own
 sdk/lib/rust/msgina-rust/src/dimmedwindow.rs:178: struct-vs-clang msgina-rust CDimmedWindow: not checked: its C TU has errors of its own

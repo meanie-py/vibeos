@@ -31,28 +31,9 @@ fn main() {
     // chkstk_asm.s — which PUBLICs all 4 stack-probe symbols __chkstk/
     // __alloca_probe/__alloca_probe_16/___alloca — and clang_rt.builtins covers
     // __chkstk on amd64/arm64, so the ReactOS libchkstk.a was redundant.)
-    let (rust_target, res, entry, asm, cnt_float): (
-        &str,
-        &str,
-        &str,
-        Vec<&str>,
-        bool,
-    ) = match arch.as_str() {
-        "x86" => (
-            "i686-kernel.json",
-            "ntoskrnl-i386.rc.res",
-            "_KiSystemStartup@4",
-            vec![
-                "ntoskrnl/ex/zw.S",
-                "ntoskrnl/ex/i386/fastinterlck_asm.S",
-                "ntoskrnl/ex/i386/ioport.S",
-                "ntoskrnl/ke/i386/ctxswitch.S",
-                "ntoskrnl/ke/i386/trap.s",
-                "ntoskrnl/ke/i386/usercall_asm.S",
-            ],
-            false,
-        ),
-        "x86_64" => (
+    let (rust_target, res, entry, asm, cnt_float): (&str, &str, &str, Vec<&str>, bool) =
+        match arch.as_str() {
+            "x86_64" => (
             "x86_64-pc-windows-gnu",
             "ntoskrnl-amd64.rc.res",
             "KiSystemStartup",

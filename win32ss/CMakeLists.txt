@@ -217,20 +217,6 @@ else()
         )
 endif()
 
-if(ARCH STREQUAL "i386")
-list(APPEND ASM_SOURCE
-    gdi/dib/i386/dib24bpp_hline.s
-    gdi/dib/i386/dib32bpp_hline.s
-    gdi/dib/i386/dib32bpp_colorfill.s
-    gdi/eng/i386/floatobj.S)
-# gdi/eng/i386/floatobj.c  # replaced by Rust (win32k-rust/src/floatobj.rs FLOATOBJ_GetLong) — cohabitation
-else()
-list(APPEND SOURCE
-    # gdi/dib/dib24bppc.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib24bppc.rs) — cohabitation [Phase 2b dib wave 1, non-x86]
-    # gdi/dib/dib32bppc.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib32bppc.rs) — cohabitation [Phase 2b dib wave 1, non-x86]
-    )
-endif()
-
 if(KDBG)
     add_definitions(-DKDBG)
     # list(APPEND SOURCE gdi/ntgdi/gdikdbgext.c)  # replaced by Rust (sdk/lib/rust/win32k-rust/src/gdikdbgext.rs) — cohabitation [Phase 2c wave 26]

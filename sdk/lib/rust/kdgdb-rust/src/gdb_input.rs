@@ -61,9 +61,7 @@ use crate::utils::{find_process, find_thread};
 // Disambiguate consts that live in both globals + constants.
 use ntkrnl_sys::constants::{PACKET_TYPE_KD_STATE_MANIPULATE, DbgKdExceptionStateChange};
 
-// arch_sup.c exports (i386_sup.rs / amd64_sup.rs).
-#[cfg(target_arch = "x86")]
-use crate::i386_sup::{gdb_send_register, gdb_send_registers};
+// arch_sup.c exports (amd64_sup.rs).
 #[cfg(target_arch = "x86_64")]
 use crate::amd64_sup::{gdb_send_register, gdb_send_registers};
 
