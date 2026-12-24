@@ -697,8 +697,8 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
     if ApphelpCacheEnabled == 0 {
         return status;
     }
-    match Service {
-        0 => {
+    match Service as u32 {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceLookup => {
             status = ApphelpValidateData(
                 ServiceData,
                 core::ptr::addr_of_mut!(image_name),
@@ -708,7 +708,7 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 status = ApphelpCacheLookupEntry(core::ptr::addr_of_mut!(image_name), handle);
             }
         }
-        1 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceRemove => {
             status = ApphelpValidateData(
                 ServiceData,
                 core::ptr::addr_of_mut!(image_name),
@@ -718,7 +718,7 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 status = ApphelpCacheRemoveEntry(core::ptr::addr_of_mut!(image_name));
             }
         }
-        2 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceUpdate => {
             status = ApphelpCacheAccessCheck();
             if status >= 0 {
                 status = ApphelpValidateData(
@@ -731,13 +731,13 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 }
             }
         }
-        3 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceFlush => {
             status = ApphelpCacheFlush();
         }
-        4 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceDump => {
             status = ApphelpCacheDump();
         }
-        5 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpDBGReadRegistry => {
             ApphelpCacheFlush();
             status = if ApphelpCacheRead() != 0 {
                 STATUS_SUCCESS
@@ -745,7 +745,7 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 STATUS_NOT_FOUND
             };
         }
-        6 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpDBGWriteRegistry => {
             status = if ApphelpCacheWrite() != 0 {
                 STATUS_SUCCESS
             } else {
