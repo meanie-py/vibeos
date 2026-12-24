@@ -172,7 +172,7 @@ unsafe fn say_too_small(memory: *mut u8, size: usize, mode: Mode) {
     };
     let mut cells = [0u8; TOO_SMALL.len() * 2 * 2];
     let mut shown = [NOT_SHOWN; TOO_SMALL.len() * 2];
-    for (i, cell) in cells.chunks_mut(2).enumerate() {
+    for (i, cell) in cells.chunks_exact_mut(2).enumerate() {
         cell[0] = TOO_SMALL.get(i).copied().unwrap_or(b' ');
         cell[1] = 0x0F;
     }
