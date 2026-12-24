@@ -43,8 +43,8 @@
 //!
 //! * TOOL TARGETS: the native tools' own cargo trees, `.cache/<tool>/target` and
 //!   `.cache/<tool>/test-target` (vibeos-lint, -codegen, -build, -test, -bench, ...), while
-//!   IN USE. Only two classes apply there. Superseded units, by the same identity and
-//!   transitive-reference rules as above. And incremental dirs idle past the window: rustc
+//!   IN USE. Only two classes apply there. Superseded units, by the transitive-reference
+//!   rule above and the same identity less the profile (`TOOL_IDENTITY`). And incremental dirs idle past the window: rustc
 //!   names them `<crate>-<base36 stable crate id>`, never the unit hash, so the superseded
 //!   rule cannot see them, and every edit-test cycle leaves one behind (vibeos-research's
 //!   lint test-target held 23 for vibeos_lint, 7.4 of its 9.3G outside the newest per
@@ -98,6 +98,10 @@ const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 // Left out on purpose: rustc, deps, rustflags, config, local — exactly what changes when a
 // unit is superseded.
 const IDENTITY: [&str; 5] = ["target", "path", "profile", "features", "compile_kind"];
+// In a tool's own tree the profile is a version too: editing `[profile.dev]` leaves the whole
+// old set beside the new one. A dependency built once for a build script and once for the
+// tool also differs only there; there the unit that links each keeps it (`keep_referenced`).
+const TOOL_IDENTITY: [&str; 4] = ["target", "path", "features", "compile_kind"];
 const HASHED_SUBDIRS: [&str; 4] = ["deps", "build", "incremental", ".fingerprint"];
 const MODULE_DIR_OTHER: [&str; 4] = ["release", "debug", "CACHEDIR.TAG", "tmp"];
 pub const BODY_SHARD_IDLE_SECONDS: f64 = 72.0 * 3600.0;
@@ -390,6 +394,9 @@ fn idle_for(path: &Path, now: f64, seconds: f64) -> Result<bool> {
 /// Canonical identity of one `.fingerprint/<pkg>-<hash>` dir, or None when it holds no
 /// readable fingerprint json (cargo mid-write, or a layout we do not know).
 pub fn unit_identity(fp_dir: &Path) -> Option<String> {
+    identity(fp_dir, &IDENTITY)
+}
+fn identity(fp_dir: &Path, fields: &[&str]) -> Option<String> {
     let name = name_of(fp_dir);
     let pkg = name.rsplit_once('-').map_or(name.as_str(), |(p, _)| p);
     let mut files: Vec<PathBuf> = fs::read_dir(fp_dir)
@@ -404,8 +411,8 @@ pub fn unit_identity(fp_dir: &Path) -> Option<String> {
         let data: Value = serde_json::from_str(&fs::read_to_string(&js).ok()?).ok()?;
         let obj = data.as_object()?;
         let mut key = vec![name_of(&js)];
-        for k in IDENTITY {
-            key.push(serde_json::to_string(obj.get(k)?).ok()?);
+        for k in fields {
+            key.push(serde_json::to_string(obj.get(*k)?).ok()?);
         }
         keys.push(key);
     }
@@ -419,6 +426,9 @@ pub fn unit_identity(fp_dir: &Path) -> Option<String> {
 /// Unit hashes in one profile dir that a newer unit with the same identity replaced and
 /// that are older than the idle window.
 pub fn superseded_hashes(profile: &Path, now: f64, idle: f64) -> Result<BTreeSet<String>> {
+    replaced(profile, now, idle, &IDENTITY)
+}
+fn replaced(profile: &Path, now: f64, idle: f64, fields: &[&str]) -> Result<BTreeSet<String>> {
     let mut groups: BTreeMap<String, Vec<(f64, String)>> = BTreeMap::new();
     let units = profile.join(".fingerprint");
     for e in fs::read_dir(&units).map_err(at(&units))?.flatten() {
@@ -428,7 +438,7 @@ pub fn superseded_hashes(profile: &Path, now: f64, idle: f64) -> Result<BTreeSet
         if !fs::metadata(&fp).is_ok_and(|m| m.is_dir()) {
             continue;
         }
-        let Some(id) = unit_identity(&fp) else {
+        let Some(id) = identity(&fp, fields) else {
             continue;
         };
         match newest_mtime(&fp) {
@@ -602,7 +612,7 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
         .into_iter()
         .filter(|prof| !adhoc.iter().any(|d| prof == d || under(prof, d))) // going whole
         .collect();
-    plan_superseded(&profiles, now, idle, &mut plan)?;
+    plan_superseded(&profiles, now, idle, &IDENTITY, &mut plan)?;
     Ok(plan)
 }
 
@@ -674,7 +684,7 @@ pub fn plan_tool_target(target_root: &Path, now: f64, idle_hours: f64) -> Result
     }
     let idle = idle_hours * 3600.0;
     let profiles = profile_dirs(target_root);
-    plan_superseded(&profiles, now, idle, &mut plan)?;
+    plan_superseded(&profiles, now, idle, &TOOL_IDENTITY, &mut plan)?;
     for prof in &profiles {
         let inc = prof.join("incremental");
         if !real_dir(&inc) {
@@ -691,10 +701,16 @@ pub fn plan_tool_target(target_root: &Path, now: f64, idle_hours: f64) -> Result
 }
 
 /// The superseded units of `profiles` (identity groups, minus whatever a survivor links).
-fn plan_superseded(profiles: &[PathBuf], now: f64, idle: f64, plan: &mut TrimPlan) -> Result<()> {
+fn plan_superseded(
+    profiles: &[PathBuf],
+    now: f64,
+    idle: f64,
+    fields: &[&str],
+    plan: &mut TrimPlan,
+) -> Result<()> {
     let mut superseded = BTreeMap::new();
     for prof in profiles {
-        let dead = superseded_hashes(prof, now, idle)?;
+        let dead = replaced(prof, now, idle, fields)?;
         if !dead.is_empty() {
             superseded.insert(prof.clone(), dead);
         }
@@ -1483,6 +1499,49 @@ mod tests {
         let lint_root = wt.join(".cache/vibeos-lint/test-target");
         assert!(plan.paths.iter().any(|(p, _)| *p == lint_root));
         assert!(!plan.paths.iter().any(|(p, _)| under(p, &lint_root)));
+    }
+
+    #[test]
+    fn a_tool_whose_profile_changed_loses_the_old_set_and_a_build_scripts_twin_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let prof = wt.join(".cache/vibeos-lint/test-target/debug");
+        let old = |pkg: &str, dir: &str, kind: &str| {
+            let js = prof.join(format!(".fingerprint/{pkg}-{dir}/{kind}-{pkg}.json"));
+            let at = fs::metadata(&js).unwrap().modified().unwrap();
+            let text = fs::read_to_string(&js).unwrap();
+            fs::write(&js, text.replace("\"profile\":3", "\"profile\":4")).unwrap();
+            fs::File::options().write(true).open(&js).unwrap().set_modified(at).unwrap();
+        };
+        let [d, e] = ["dddddddddddddddd", "eeeeeeeeeeeeeeee"];
+        // Before the edit: the tool and its dependency. After it: both again.
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 3.0 * DAY);
+        unit(&prof, "t", DIR_B, 0x22, "bin", &[0x11], 3.0 * DAY);
+        old("l", DIR_A, "lib");
+        old("t", DIR_B, "bin");
+        unit(&prof, "l", DIR_C, 0x33, "lib", &[], 0.0);
+        unit(&prof, "t", d, 0x44, "bin", &[0x33, 0x66], 0.0);
+        // The dependency as the build script links it, untouched by the edit.
+        unit(&prof, "l", e, 0x55, "lib", &[], 3.0 * DAY);
+        old("l", e, "lib");
+        unit(&prof, "s", "ffffffffffffffff", 0x66, "build-script", &[0x55], 3.0 * DAY);
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        let mut got: Vec<String> = plan.paths.iter().map(|(p, _)| name_of(p)).collect();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                format!("l-{DIR_A}"),
+                format!("libl-{DIR_A}.rlib"),
+                format!("libt-{DIR_B}.rlib"),
+                format!("t-{DIR_B}"),
+            ]
+        );
+        // The OS's target keeps both: its cells build one crate under two profiles.
+        assert!(superseded_hashes(&prof, now(), DAY)
+            .unwrap()
+            .iter()
+            .all(|h| h != DIR_B));
     }
 
     #[test]
