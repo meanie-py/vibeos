@@ -1600,6 +1600,7 @@ unsafe fn PspOpenNextObject(
     desired_access: ACCESS_MASK,
     previous_mode: KPROCESSOR_MODE,
     new_handle: PHANDLE,
+    kind: &core::ffi::CStr,
 ) -> NTSTATUS {
     let mut handle: HANDLE = core::ptr::null_mut();
     let status = ObOpenObjectByPointer(
@@ -1613,10 +1614,12 @@ unsafe fn PspOpenNextObject(
     );
     ObDereferenceObject(object);
     if status < 0 {
+        DPRINT1!("Failed to open next %s object\n", kind.as_ptr());
         return status;
     }
 
     if let Err(s) = probe_write_user(new_handle, handle, previous_mode) {
+        DPRINT1!("Exception while accessing the new %s handle\n", kind.as_ptr());
         ObCloseHandle(handle, previous_mode);
         return s;
     }
@@ -1637,10 +1640,12 @@ pub unsafe extern "system" fn NtGetNextProcess(
     let mut process: PEPROCESS = core::ptr::null_mut();
 
     if let Err(s) = probe_write_user(NewProcessHandle, core::ptr::null_mut(), previous_mode) {
+        DPRINT1!("Exception while accessing NewProcessHandle\n");
         return s;
     }
 
     if Flags & !PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS != 0 {
+        DPRINT1!("Invalid flags %lx\n", Flags);
         return STATUS_INVALID_PARAMETER;
     }
     let reverse = Flags & PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS != 0;
@@ -1657,6 +1662,7 @@ pub unsafe extern "system" fn NtGetNextProcess(
             core::ptr::null_mut(),
         );
         if status < 0 {
+            DPRINT1!("Failed to reference process handle 0x%p\n", ProcessHandle);
             return status;
         }
     }
@@ -1677,6 +1683,7 @@ pub unsafe extern "system" fn NtGetNextProcess(
         DesiredAccess,
         previous_mode,
         NewProcessHandle,
+        c"process",
     )
 }
 
@@ -1696,11 +1703,13 @@ pub unsafe extern "system" fn NtGetNextThread(
     let mut thread: PETHREAD = core::ptr::null_mut();
 
     if let Err(s) = probe_write_user(NewThreadHandle, core::ptr::null_mut(), previous_mode) {
+        DPRINT1!("Exception while accessing NewThreadHandle\n");
         return s;
     }
 
     // Reserved, must be 0.
     if Flags != 0 {
+        DPRINT1!("Warning: NtGetNextThread Flags %lx\n", Flags);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -1715,6 +1724,7 @@ pub unsafe extern "system" fn NtGetNextThread(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference process handle 0x%p\n", ProcessHandle);
         return status;
     }
 
@@ -1732,6 +1742,7 @@ pub unsafe extern "system" fn NtGetNextThread(
             core::ptr::null_mut(),
         );
         if status < 0 {
+            DPRINT1!("Failed to reference thread handle 0x%p\n", ThreadHandle);
             drop(process);
             return status;
         }
@@ -1754,6 +1765,7 @@ pub unsafe extern "system" fn NtGetNextThread(
         DesiredAccess,
         previous_mode,
         NewThreadHandle,
+        c"thread",
     )
 }
 
