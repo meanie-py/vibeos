@@ -2234,6 +2234,12 @@ pub unsafe extern "system" fn NtSetInformationThread(
                 return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
             };
 
+            // The capture below reads a string without a buffer as empty; Windows refuses one that has a length.
+            match ntkrnl_sys::probe::read_back(ThreadInformation as *const UNICODE_STRING) {
+                Ok(Name) if Name.Length != 0 && Name.Buffer.is_null() => return ntkrnl_sys::constants::STATUS_ACCESS_VIOLATION,
+                Ok(_) => {}
+                Err(s) => return s,
+            }
             let mut Captured: UNICODE_STRING = core::mem::zeroed();
             Status = ProbeAndCaptureUnicodeString(&mut Captured, PreviousMode, ThreadInformation as *const UNICODE_STRING);
             if Status < 0 {
