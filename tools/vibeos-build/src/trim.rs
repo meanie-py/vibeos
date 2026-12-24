@@ -36,14 +36,15 @@
 //!   check-tooling's other `cargo test` trees go the same way: `.cache/vibeos-codegen/
 //!   test-target`, and `.cache/vibeos-build/target/debug` (vibeos-test and vibeos-build
 //!   test there; build-infra builds only `release/` in that target and execs a copy).
+//!   So do the databases of Python lints the tree no longer has (`retired_lint_dbs`).
 //!   Across 35 worktrees on 2026-12-09, test-targets came to 168G apparent and the tool
 //!   targets' debug/ profiles to 424G. NOT `.cache/vibeos-bench/target`: bench-infra
 //!   provisions a live tool from it.
 //!
 //! * TOOL TARGETS: the native tools' own cargo trees, `.cache/<tool>/target` and
 //!   `.cache/<tool>/test-target` (vibeos-lint, -codegen, -build, -test, -bench, ...), while
-//!   IN USE. Only two classes apply there. Superseded units, by the same identity and
-//!   transitive-reference rules as above. And incremental dirs idle past the window: rustc
+//!   IN USE. Only two classes apply there. Superseded units, by the transitive-reference
+//!   rule above and the same identity less the profile (`TOOL_IDENTITY`). And incremental dirs idle past the window: rustc
 //!   names them `<crate>-<base36 stable crate id>`, never the unit hash, so the superseded
 //!   rule cannot see them, and every edit-test cycle leaves one behind (vibeos-research's
 //!   lint test-target held 23 for vibeos_lint, 7.4 of its 9.3G outside the newest per
@@ -97,6 +98,10 @@ const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 // Left out on purpose: rustc, deps, rustflags, config, local — exactly what changes when a
 // unit is superseded.
 const IDENTITY: [&str; 5] = ["target", "path", "profile", "features", "compile_kind"];
+// In a tool's own tree the profile is a version too: editing `[profile.dev]` leaves the whole
+// old set beside the new one. A dependency built once for a build script and once for the
+// tool also differs only there; there the unit that links each keeps it (`keep_referenced`).
+const TOOL_IDENTITY: [&str; 4] = ["target", "path", "features", "compile_kind"];
 const HASHED_SUBDIRS: [&str; 4] = ["deps", "build", "incremental", ".fingerprint"];
 const MODULE_DIR_OTHER: [&str; 4] = ["release", "debug", "CACHEDIR.TAG", "tmp"];
 pub const BODY_SHARD_IDLE_SECONDS: f64 = 72.0 * 3600.0;
@@ -121,6 +126,9 @@ static CELL_LINK: LazyLock<Regex> =
 static CELL_RUSTLIB: LazyLock<Regex> = LazyLock::new(|| re(r"^(?P<cell>.+?-cargo)-.+-rustlib$"));
 static BODY_SHARD: LazyLock<Regex> =
     LazyLock::new(|| re(r"^body-storage-v1-(?:i386|amd64|arm64)-[0-9a-f]{16}-\d+-rustlib$"));
+/// A facts database `tools/lint_facts.py` keeps for the Python lint of the same name.
+static LINT_DB: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^((?:scan|verify|fix)_[a-z0-9_]+)\.sqlite3(?:-wal|-shm|-journal)?$"));
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TrimPlan {
@@ -386,6 +394,9 @@ fn idle_for(path: &Path, now: f64, seconds: f64) -> Result<bool> {
 /// Canonical identity of one `.fingerprint/<pkg>-<hash>` dir, or None when it holds no
 /// readable fingerprint json (cargo mid-write, or a layout we do not know).
 pub fn unit_identity(fp_dir: &Path) -> Option<String> {
+    identity(fp_dir, &IDENTITY)
+}
+fn identity(fp_dir: &Path, fields: &[&str]) -> Option<String> {
     let name = name_of(fp_dir);
     let pkg = name.rsplit_once('-').map_or(name.as_str(), |(p, _)| p);
     let mut files: Vec<PathBuf> = fs::read_dir(fp_dir)
@@ -400,8 +411,8 @@ pub fn unit_identity(fp_dir: &Path) -> Option<String> {
         let data: Value = serde_json::from_str(&fs::read_to_string(&js).ok()?).ok()?;
         let obj = data.as_object()?;
         let mut key = vec![name_of(&js)];
-        for k in IDENTITY {
-            key.push(serde_json::to_string(obj.get(k)?).ok()?);
+        for k in fields {
+            key.push(serde_json::to_string(obj.get(*k)?).ok()?);
         }
         keys.push(key);
     }
@@ -415,6 +426,9 @@ pub fn unit_identity(fp_dir: &Path) -> Option<String> {
 /// Unit hashes in one profile dir that a newer unit with the same identity replaced and
 /// that are older than the idle window.
 pub fn superseded_hashes(profile: &Path, now: f64, idle: f64) -> Result<BTreeSet<String>> {
+    replaced(profile, now, idle, &IDENTITY)
+}
+fn replaced(profile: &Path, now: f64, idle: f64, fields: &[&str]) -> Result<BTreeSet<String>> {
     let mut groups: BTreeMap<String, Vec<(f64, String)>> = BTreeMap::new();
     let units = profile.join(".fingerprint");
     for e in fs::read_dir(&units).map_err(at(&units))?.flatten() {
@@ -424,7 +438,7 @@ pub fn superseded_hashes(profile: &Path, now: f64, idle: f64) -> Result<BTreeSet
         if !fs::metadata(&fp).is_ok_and(|m| m.is_dir()) {
             continue;
         }
-        let Some(id) = unit_identity(&fp) else {
+        let Some(id) = identity(&fp, fields) else {
             continue;
         };
         match newest_mtime(&fp) {
@@ -598,7 +612,7 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
         .into_iter()
         .filter(|prof| !adhoc.iter().any(|d| prof == d || under(prof, d))) // going whole
         .collect();
-    plan_superseded(&profiles, now, idle, &mut plan)?;
+    plan_superseded(&profiles, now, idle, &IDENTITY, &mut plan)?;
     Ok(plan)
 }
 
@@ -670,7 +684,7 @@ pub fn plan_tool_target(target_root: &Path, now: f64, idle_hours: f64) -> Result
     }
     let idle = idle_hours * 3600.0;
     let profiles = profile_dirs(target_root);
-    plan_superseded(&profiles, now, idle, &mut plan)?;
+    plan_superseded(&profiles, now, idle, &TOOL_IDENTITY, &mut plan)?;
     for prof in &profiles {
         let inc = prof.join("incremental");
         if !real_dir(&inc) {
@@ -687,10 +701,16 @@ pub fn plan_tool_target(target_root: &Path, now: f64, idle_hours: f64) -> Result
 }
 
 /// The superseded units of `profiles` (identity groups, minus whatever a survivor links).
-fn plan_superseded(profiles: &[PathBuf], now: f64, idle: f64, plan: &mut TrimPlan) -> Result<()> {
+fn plan_superseded(
+    profiles: &[PathBuf],
+    now: f64,
+    idle: f64,
+    fields: &[&str],
+    plan: &mut TrimPlan,
+) -> Result<()> {
     let mut superseded = BTreeMap::new();
     for prof in profiles {
-        let dead = superseded_hashes(prof, now, idle)?;
+        let dead = replaced(prof, now, idle, fields)?;
         if !dead.is_empty() {
             superseded.insert(prof.clone(), dead);
         }
@@ -980,6 +1000,11 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
             plan.idle_caches += 1;
         }
     }
+    for db in retired_lint_dbs(worktree, now - idle_hours * 3600.0)? {
+        let sz = size(&db)?;
+        plan.paths.push((db, sz));
+        plan.idle_caches += 1;
+    }
     // Tool targets still in use: whatever is not already going whole as an idle cache.
     let whole: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
     for root in tool_target_roots(worktree)? {
@@ -999,6 +1024,32 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
     let linked = linked_inputs(worktree);
     plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
     Ok(plan)
+}
+
+/// Facts databases of Python lints this tree no longer has: they became Rust rules, and nothing
+/// opens the files again (24 GB in 8 trees, untouched since 2026-10-17). One whose
+/// `tools/<name>.py` is still there stays, and so does every other database in that folder.
+fn retired_lint_dbs(worktree: &Path, cutoff: f64) -> Result<Vec<PathBuf>> {
+    let dir = worktree.join(".cache/vibeos-lint");
+    let mut dead = Vec::new();
+    if !dir.is_dir() {
+        return Ok(dead);
+    }
+    for f in sorted_entries(&dir)? {
+        let name = name_of(&f);
+        let Some(lint) = LINT_DB.captures(&name).map(|c| c[1].to_owned()) else {
+            continue;
+        };
+        let meta = match fs::symlink_metadata(&f) {
+            Ok(m) => m,
+            Err(e) if not_found(&e) => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if meta.is_file() && mtime(&meta) < cutoff && !worktree.join(format!("tools/{lint}.py")).exists() {
+            dead.push(f);
+        }
+    }
+    Ok(dead)
 }
 
 /// Cargo-target paths that the cargo link depfiles in this worktree's build dirs
@@ -1451,6 +1502,49 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_whose_profile_changed_loses_the_old_set_and_a_build_scripts_twin_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let prof = wt.join(".cache/vibeos-lint/test-target/debug");
+        let old = |pkg: &str, dir: &str, kind: &str| {
+            let js = prof.join(format!(".fingerprint/{pkg}-{dir}/{kind}-{pkg}.json"));
+            let at = fs::metadata(&js).unwrap().modified().unwrap();
+            let text = fs::read_to_string(&js).unwrap();
+            fs::write(&js, text.replace("\"profile\":3", "\"profile\":4")).unwrap();
+            fs::File::options().write(true).open(&js).unwrap().set_modified(at).unwrap();
+        };
+        let [d, e] = ["dddddddddddddddd", "eeeeeeeeeeeeeeee"];
+        // Before the edit: the tool and its dependency. After it: both again.
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 3.0 * DAY);
+        unit(&prof, "t", DIR_B, 0x22, "bin", &[0x11], 3.0 * DAY);
+        old("l", DIR_A, "lib");
+        old("t", DIR_B, "bin");
+        unit(&prof, "l", DIR_C, 0x33, "lib", &[], 0.0);
+        unit(&prof, "t", d, 0x44, "bin", &[0x33, 0x66], 0.0);
+        // The dependency as the build script links it, untouched by the edit.
+        unit(&prof, "l", e, 0x55, "lib", &[], 3.0 * DAY);
+        old("l", e, "lib");
+        unit(&prof, "s", "ffffffffffffffff", 0x66, "build-script", &[0x55], 3.0 * DAY);
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        let mut got: Vec<String> = plan.paths.iter().map(|(p, _)| name_of(p)).collect();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                format!("l-{DIR_A}"),
+                format!("libl-{DIR_A}.rlib"),
+                format!("libt-{DIR_B}.rlib"),
+                format!("t-{DIR_B}"),
+            ]
+        );
+        // The OS's target keeps both: its cells build one crate under two profiles.
+        assert!(superseded_hashes(&prof, now(), DAY)
+            .unwrap()
+            .iter()
+            .all(|h| h != DIR_B));
+    }
+
+    #[test]
     fn a_twin_another_cell_still_links_is_kept_and_an_orphan_twin_goes() {
         // The 2026-12-03 flake: cells a and b share a shard; b's `l` differs from a's only in
         // deps, so it shares a's identity, and b went unrebuilt for three days.
@@ -1741,6 +1835,43 @@ mod tests {
         let plan = plan_worktree(wt, now, 24.0).unwrap();
         assert_eq!(plan.idle_caches, 3, "the facts cache is in use");
         assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 3);
+    }
+
+    #[test]
+    fn the_databases_of_python_lints_the_tree_dropped_go_and_no_other() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let dir = wt.join(".cache/vibeos-lint");
+        fs::create_dir_all(dir.join("scan_dir.sqlite3")).unwrap();
+        fs::create_dir_all(wt.join("tools")).unwrap();
+        fs::write(wt.join("tools/scan_still_here.py"), "").unwrap();
+        for f in [
+            "scan_extern_arity.sqlite3",
+            "scan_extern_arity.sqlite3-wal",
+            "verify_match_consts.sqlite3",
+            "scan_still_here.sqlite3",
+            "rust_module_tree.sqlite3",
+            "rust_module_tree.sqlite3-wal",
+            "scan_x.sqlite3.bak",
+            "history-1-v1.json",
+        ] {
+            fs::write(dir.join(f), b"db").unwrap();
+        }
+        let planned = |at: f64| -> Vec<String> {
+            plan_worktree(wt, at, 24.0).unwrap().paths.iter().map(|(p, _)| name_of(p)).collect()
+        };
+        assert!(planned(now()).is_empty(), "written today");
+        let later = now() + 3.0 * 86400.0;
+        assert_eq!(
+            planned(later),
+            ["scan_extern_arity.sqlite3", "scan_extern_arity.sqlite3-wal", "verify_match_consts.sqlite3"]
+        );
+        let plan = plan_worktree(wt, later, 24.0).unwrap();
+        apply(wt, &plan).unwrap();
+        assert!(!dir.join("scan_extern_arity.sqlite3").exists());
+        for kept in ["rust_module_tree.sqlite3", "rust_module_tree.sqlite3-wal", "scan_still_here.sqlite3", "scan_dir.sqlite3"] {
+            assert!(dir.join(kept).exists(), "{kept}");
+        }
     }
 
     #[test]
