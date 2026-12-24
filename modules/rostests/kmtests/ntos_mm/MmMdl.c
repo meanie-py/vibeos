@@ -540,6 +540,7 @@ typedef struct _NO_PAGE_CONTEXT
     ULONG ProgramsCreated;
     ULONG ProgramsRefused;
     NTSTATUS ProgramStatus;
+    ULONG PagesTaken;
     volatile LONG OnPageZero;
     volatile LONG Damaged;
 } NO_PAGE_CONTEXT, *PNO_PAGE_CONTEXT;
@@ -687,6 +688,8 @@ CreateRound(
             KeDelayExecutionThread(KernelMode, FALSE, &Timeout);
         }
         Count = DrainPages(Count);
+        for (i = 0; i < Count; i++)
+            NoPage.PagesTaken += MmGetMdlByteCount(OomMdls[i]) >> PAGE_SHIFT;
     }
 
     KeSetEvent(&NoPage.Go, IO_NO_INCREMENT, FALSE);
@@ -737,34 +740,50 @@ CreateRound(
  * pages"). Whoever fixes that makes this 0. */
 #define KNOWN_LEAK 2
 
-/* The first round fills the caches (stacks kept for reuse, pool that grew). After that a round
- * must give back what it took, but for KNOWN_LEAK. Other programs start and end meanwhile and
- * move the count by hundreds of pages either way, so rounds go on until one is quiet. With
- * another leak none is. */
-#define NO_PAGE_ROUNDS 20
+/* A round is measured by the pages that could be taken in all, at its start and at the start of
+ * the next. Free pages say little: the file cache fills and empties by hundreds, but it is
+ * empty once everything is taken. The first round does not count, since it fills other caches
+ * (stacks kept for reuse, pool that grew). Other programs still move the number a little, so
+ * rounds go on until the loss per round, over all of them, is below NO_PAGE_NOISE. One page lost
+ * for each process or thread is more than 60 a round. */
+#define NO_PAGE_MIN_ROUNDS 5
+#define NO_PAGE_MAX_ROUNDS 20
 #define NO_PAGE_NOISE 16
 
 static
 VOID
 TestCreateWithoutPages(VOID)
 {
-    ULONG Free, Last = 0, Processes, Round;
-    LONG Lost;
-    BOOLEAN Quiet = FALSE;
+    ULONG First = 0, Processes = 0, Round;
+    LONG Lost = 0, PerRound = MAXLONG;
 
-    for (Round = 1; Round <= NO_PAGE_ROUNDS && !Quiet; Round++)
+    for (Round = 1; Round <= NO_PAGE_MAX_ROUNDS; Round++)
     {
-        Processes = CreateRound(TRUE);
-        Processes += CreateRound(FALSE);
-        Free = SettledPages();
-        ok(Free != 0, "No page count\n");
-        Lost = (LONG)(Last - Free - KNOWN_LEAK * Processes);
-        trace("Round %lu: %lu pages free, %lu processes\n", Round, Free, Processes);
-        Quiet = Round > 2 && Lost >= -NO_PAGE_NOISE && Lost <= NO_PAGE_NOISE;
-        Last = Free;
+        ULONG Created = CreateRound(TRUE);
+
+        ok(NoPage.PagesTaken != 0, "No page taken\n");
+        if (Round == 2)
+            First = NoPage.PagesTaken;
+        if (Round > 2)
+        {
+            Lost = (LONG)(First - NoPage.PagesTaken - KNOWN_LEAK * Processes);
+            PerRound = Lost / (LONG)(Round - 2);
+        }
+        trace("Round %lu: %lu pages taken; since round 2 %lu processes, %ld pages lost besides the known leak\n",
+              Round, NoPage.PagesTaken, Processes, Lost);
+        if (Round >= NO_PAGE_MIN_ROUNDS && PerRound < NO_PAGE_NOISE)
+            break;
+
+        Created += CreateRound(FALSE);
+        /* A worker still cleans up the last ones */
+        SettledPages();
+        if (Round >= 2)
+            Processes += Created;
     }
 
-    ok(Quiet, "No round gave back the pages it took\n");
+    ok(PerRound < NO_PAGE_NOISE, "%ld pages lost in each round\n", PerRound);
+    if (PerRound < -NO_PAGE_NOISE)
+        trace("More pages than expected: if the known leak is fixed, set KNOWN_LEAK to 0\n");
 }
 
 START_TEST(MmMdl)

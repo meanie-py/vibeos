@@ -3,9 +3,9 @@
  * LICENSE:     LGPL-2.1+ (https://spdx.org/licenses/LGPL-2.1+)
  * PURPOSE:     Test for a kernel stack that has to grow while no page is free
  *
- * The first callback into a window thread needs more stack than the thread starts with on
- * amd64. With no page free it returns an error and the stack stays as it is; once pages are
- * back the same callback works. arm64 gives a window thread its whole stack at once.
+ * On amd64 the driver calls back into this thread from so far down that the stack has to grow.
+ * With no page free the callback returns an error and the stack stays as it is; once pages
+ * are back the same callback works. arm64 gives a window thread its whole stack at once.
  */
 
 #include <kmt_test.h>
