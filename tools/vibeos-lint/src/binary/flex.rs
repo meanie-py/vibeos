@@ -298,7 +298,8 @@ fn images_in(ninja: &str, arch: &str) -> Result<Vec<(String, String)>, String> {
 }
 
 /// The output of `statement` that `bin` is published as: its only one, or the one of that
-/// name (the keyboard layouts are linked by one statement).
+/// name (the keyboard layouts are linked by one statement). The copy with symbols that a boot
+/// loader keeps does not count: freeldr's own output is `freeldr_pe.exe`.
 fn shipped(statement: &str, bin: &str) -> Result<String, String> {
     let outputs: Vec<&str> = statement
         .lines()
@@ -307,6 +308,7 @@ fn shipped(statement: &str, bin: &str) -> Result<String, String> {
         .and_then(|l| l.split([':', '|']).next())
         .unwrap_or_default()
         .split_whitespace()
+        .filter(|o| !o.ends_with(".unstripped"))
         .collect();
     let named = || {
         outputs
@@ -1067,7 +1069,7 @@ build dll/a.acm/a.acm: CUSTOM_COMMAND x
   COMMAND = cargo build -p a_acm-cargo --bin a_acm && cp /x/sdk/lib/rust/target/cell-link-v1-i386-7/i686-pc-windows-gnu/release/a_acm.exe y
 build kbd/kbdus.dll kbd/kbdgr.dll | z: CUSTOM_COMMAND x
   COMMAND = cargo build -p kbd-cargo && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdgr.exe y && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdus.exe y
-build boot/loader.efi | boot/loader.efi.unstripped ${cmake_ninja_workdir}boot/loader.efi ${cmake_ninja_workdir}boot/loader.efi.unstripped: CUSTOM_COMMAND x
+build boot/loader_pe.efi boot/loader_pe.efi.unstripped | ${cmake_ninja_workdir}boot/loader_pe.efi ${cmake_ninja_workdir}boot/loader_pe.efi.unstripped: CUSTOM_COMMAND x
   COMMAND = cargo build -p loader-cargo --bin loader && cp /x/sdk/lib/rust/target/cell-link-v1-i386-3/t/release/loader.exe y
 build other.exe: C x
   COMMAND = cp /x/sdk/lib/rust/target/cell-link-v1-amd64-1/t/release/other.exe y && cargo build -p other-cargo --release
@@ -1077,7 +1079,7 @@ build other.exe: C x
             images_in(ninja, "i386").unwrap(),
             [
                 row("calc-cargo", "base/calc/calc.exe"),
-                row("loader-cargo", "boot/loader.efi.unstripped"),
+                row("loader-cargo", "boot/loader_pe.efi.unstripped"),
                 row("a_acm-cargo", "dll/a.acm/a.acm"),
                 row("kbd-cargo", "kbd/kbdgr.dll"),
                 row("kbd-cargo", "kbd/kbdus.dll"),

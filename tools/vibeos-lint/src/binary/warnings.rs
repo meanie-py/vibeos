@@ -817,7 +817,9 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         units.extend(read_units(dir, &ctx.root, &packages)?);
     }
     phase("units");
-    if units.is_empty() {
+    // A tree served whole from the shared caches has no unit of its own; the store has them, and
+    // the count at the end says so if it has none either.
+    if units.is_empty() && !ctx.build_dir.join("build.ninja").is_file() {
         return Ok(CheckOutput {
             coverage: None,
             stdout: String::new(),
