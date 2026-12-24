@@ -192,4 +192,7 @@ under "A vendor Wi-Fi driver starts only when tracing slows it down". Where an i
 
 - Audio: an HD Audio codec function driver for the ALC280, and the HDMI audio verb timeouts.
 - USB: no SuperSpeed hub support in usbhub.
+- IDE mode: never tried. If the firmware can put the SATA controller in IDE mode (nobody has checked
+  whether this Libreboot build has the setting), boot with `/IDEDMA` and run `tools/payloads/idesum` on a
+  SATA disk with nothing important on it. A pass gives uniata's `TESTED_IDE` its first real chip.
 - The netboot pull: freeldr reads 62 KB per INT 13h call; bigger reads would cut it.

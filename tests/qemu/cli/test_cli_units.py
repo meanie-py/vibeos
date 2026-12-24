@@ -4374,6 +4374,7 @@ def test_check_partitions_preserve_full_coverage(tmp_path, monkeypatch, scope, f
     monkeypatch.setattr(lints, "run_source_lints", source)
     monkeypatch.setattr(lints, "run_committed_drift_guard", guard("drift"))
     monkeypatch.setattr(lints, "run_binary_lints", guard("binary"))
+    monkeypatch.setattr(lints, "run_strict_binary_lints", guard("strict"))
     assert debugcmd_mod.check(Namespace(scope=scope, strict=True, arch="amd64"), tmp_path) == int(
         fail
     )
@@ -4381,8 +4382,8 @@ def test_check_partitions_preserve_full_coverage(tmp_path, monkeypatch, scope, f
         seen
         == {
             "source": ["source"],
-            "arch": ["drift", "binary"],
-            None: ["source", "drift", "binary"],
+            "arch": ["drift", "binary", "strict"],
+            None: ["source", "drift", "binary", "strict"],
         }[scope]
     )
     command = f"check-{scope}" if scope else "check"

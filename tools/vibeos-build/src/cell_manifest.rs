@@ -19,6 +19,28 @@ pub fn build_rel(path: &str, arch: &str) -> Result<String> {
         .map(str::to_owned)
         .ok_or_else(|| Error::new(format!("cell output outside build-{arch}: {path}")))
 }
+/// The post-link step that copies a boot loader before it is stripped (gcc.cmake
+/// add_cargo_module), and where the copy goes.
+pub const KEEP_UNSTRIPPED: &str = "keep_unstripped";
+pub fn unstripped(out: &Path) -> PathBuf {
+    let mut name = out.as_os_str().to_owned();
+    name.push(".unstripped");
+    name.into()
+}
+/// The copy's path if `step` is that step for the candidate `out`.
+fn kept<'a>(step: &'a [String], out: &str) -> Option<&'a str> {
+    match step {
+        [cmake, e, copy, from, to]
+            if cmake == "/usr/bin/cmake"
+                && e == "-E"
+                && copy == "copy_if_different"
+                && from == out =>
+        {
+            Some(to)
+        }
+        _ => None,
+    }
+}
 pub fn post(cmd: &[String], out: &str, _arch: &str) -> Result<String> {
     if cmd.last().map(String::as_str) != Some(out) {
         return Err(Error::new(format!(
@@ -176,6 +198,7 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
     }
     let staged = !publications.is_empty();
     let mut outputs = Vec::new();
+    let mut copies = Vec::new();
     let mut i = 2;
     while i < steps.len() {
         let s = &steps[i];
@@ -183,12 +206,19 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
             let src = &s[3];
             let dst = &s[4];
             let mut posts = Vec::new();
+            let mut copy = None;
             i += 1;
-            while i < steps.len()
-                && steps[i].last() == Some(dst)
-                && !(steps[i].len() >= 3 && steps[i][..3] == ["/usr/bin/cmake", "-E", "copy"])
-            {
-                posts.push(post(&steps[i], dst, arch)?);
+            while i < steps.len() {
+                if let Some(to) = kept(&steps[i], dst) {
+                    copy = Some(to);
+                    posts.push(KEEP_UNSTRIPPED.to_owned());
+                } else if steps[i].last() == Some(dst)
+                    && !(steps[i].len() >= 3 && steps[i][..3] == ["/usr/bin/cmake", "-E", "copy"])
+                {
+                    posts.push(post(&steps[i], dst, arch)?);
+                } else {
+                    break;
+                }
                 i += 1;
             }
             let dst = if staged {
@@ -196,6 +226,14 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
             } else {
                 dst.as_str()
             };
+            if let Some(copy) = copy {
+                if Path::new(copy) != unstripped(Path::new(dst)) {
+                    return Err(Error::new(format!(
+                        "{krate}: {copy} is not {dst}.unstripped"
+                    )));
+                }
+                copies.push(build_rel(copy, arch)?);
+            }
             outputs.push(json!({"bin":Path::new(src).file_stem().unwrap_or_default().to_string_lossy(),"out":build_rel(dst,arch)?,"post":posts}));
         } else {
             i += 1;
@@ -212,6 +250,7 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
     let mut actual: Vec<_> = outputs
         .iter()
         .filter_map(|v| v["out"].as_str().map(str::to_owned))
+        .chain(copies)
         .collect();
     actual.sort();
     if !publications.is_empty() || declared != actual {
@@ -275,6 +314,43 @@ pub fn derive(arch_name: &str, root: &Path) -> Result<Vec<Value>> {
     }
     cells.sort_by(|a, b| a["crate"].as_str().cmp(&b["crate"].as_str()));
     Ok(cells)
+}
+/// Every file that a build step running cargo publishes into `build`, relative to it, and
+/// what lies beside each: its depfiles and its private staging folder. Read from the
+/// configured graph, archives and cells alike, so a new cell needs no list.
+pub fn cargo_outputs(build: &Path, root: &Path) -> Result<(BTreeSet<String>, BTreeSet<PathBuf>)> {
+    let (mut outs, mut beside) = (BTreeSet::new(), BTreeSet::new());
+    let ninja = build.join("build.ninja");
+    if !ninja.is_file() {
+        return Ok((outs, beside));
+    }
+    let text = read(&ninja)?;
+    let step = Regex::new(r"(?m)^build ([^\n]*?): CUSTOM_COMMAND[^\n]*\n  COMMAND = ([^\n]*)$")?;
+    let staging = Regex::new(r"--publish-dir (\S+)")?;
+    let own = |p: &str| {
+        let p = p.strip_prefix(&format!("{CANON}/")).map_or_else(|| PathBuf::from(p), |r| root.join(r));
+        if p.is_absolute() { p } else { build.join(p) }
+    };
+    for c in step.captures_iter(&text) {
+        // CMake spills a long recipe into a script.
+        let script = c[2].strip_prefix("/bin/sh ").and_then(|r| r.split(' ').next());
+        let command = match script {
+            Some(p) => read(&own(p))?,
+            None => c[2].to_owned(),
+        };
+        if !command.contains("CARGO_TARGET_DIR=") {
+            continue;
+        }
+        // The second spelling of each output is ninja's absolute alias of the first.
+        for out in c[1].split_whitespace().filter(|o| *o != "|" && !o.starts_with('$')) {
+            for side in ["d", "cargo.d"] {
+                beside.insert(own(&format!("{out}.{side}")));
+            }
+            outs.insert(out.to_owned());
+        }
+        beside.extend(staging.captures_iter(&command).map(|m| own(&m[1])));
+    }
+    Ok((outs, beside))
 }
 pub fn render(cells: &[Value]) -> String {
     cells

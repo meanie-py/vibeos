@@ -96,7 +96,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let found = found(ctx, memo_identity(), &obj, &pe)?;
     let (stdout, returncode): (String, i32) = serde_json::from_value(found)
         .map_err(|e| format!("findings cache for sacred_primitives: {e}"))?;
-    let mut output = CheckOutput::new(stdout, returncode);
+    let mut output = CheckOutput::new(stdout, returncode).reading(1, vec![]);
     output.stdout = format!(
         "Checking {} ({}) with {obj}...\n\n{}",
         pe.display(),
