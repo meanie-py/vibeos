@@ -1230,22 +1230,15 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   [`immutable-build-artifacts.md`](../engineering/immutable-build-artifacts.md). **Next:** wait for
   the broader caching pass. **Done when:** the four crates are cached, or the user drops this.
 
-- [ ] **A cell-cache hit leaves the unit's own body archives stale, so scan_import_shadows can't judge it** *(research, 2026-12-21)*:
-  a hit restores the linked image but not `out/body-storage/<hash>/lib<x>_rust.a`, which keeps
-  whatever the unit's last real build script wrote, at the same path whatever its content. Read
-  against those, 20 hit-restored drivers in one incremental tree showed false NEW import shadows
-  (cdfs, classpnp, mountmgr... vs a `KeInitializeSpinLock` copy ccbffe45b54 had removed on amd64;
-  gates 20261221-010645-cvLdow, 20261220-235004-IyJjYL). The lint now reads a hit's
-  content-addressed body blobs from its marker, and SKIPS, with the reason, a hit whose body is
-  unit-local: 152-174 cells per arch in that tree. **Owner:** lint-rs (taken over from research,
-  2026-12-24). **Plan:** generalise
-  lint-rs's msvcrt `archives` cell-cache fact (record each unit-local `*_rust.a`, restore it into
-  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. **Done when:** a
-  hit-heavy tree scans every cell, with 0 cache-skips.
-  A tree that never linked the cell has no link line either: after `build --seed`, or `--clean` with
-  the cell cache on, 0 of about 707 cells can be judged, so the cache must keep that line too. Until
-  then the lint fails below half and otherwise says "judged only N of M" (`too_few`); that limit goes
-  with this entry. The test: such a tree, a hit, and a planted shadow that must be reported.
+- [ ] **scan_import_shadows can't judge a cell that an older cell-cache entry restored** *(research, 2026-12-21)*:
+  a hit brings back neither the cell's link line nor the archives it read. Since 2026-12-24 a real
+  link records an extract of them with the image (`link-facts.tsv`, build-system.md "Whole-cell
+  cache") and the lint judges a restored cell by it; an entry recorded before that has none, and
+  its cell counts as not judged. So **after `build --clean` with the cell cache on, the lint fails**
+  until the cells have been linked once by a tool that records it: don't use `--clean` ahead of a
+  gate before then. The Rust 1.100 bump links every cell. **Owner:** lint-rs. **Done when:** the
+  first gate after the bump has recorded them, a `--clean` tree judges every cell, and a cell that
+  isn't judged is an error (drop `too_few` in import_shadows.rs, the limit of one half).
 - [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
   it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
   second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the
