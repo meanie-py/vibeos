@@ -208,7 +208,7 @@ static void compatibility_cache(void)
     check("compatibility cache, SeTcbPrivilege", status, 0);
     if (status) return;
     /* The shutdown before this boot saved number 9999, if this disk has run the program before. */
-    DbgPrint(TAG "INFO compatibility cache, entry from an earlier boot: %s\n",
+    DbgPrint(TAG "%s INFO compatibility cache, entry from an earlier boot: %s\n",
              BITS, cached(CACHE_LOOKUP, 9999) ? "none" : "found");
 
     NtApphelpCacheControl(CACHE_FLUSH, NULL);
