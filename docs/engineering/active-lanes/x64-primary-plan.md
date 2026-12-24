@@ -1179,10 +1179,10 @@ tree built no rostests. So, in order:
      `conformance_run.rs:1284-1285`), `kmtest-tests-i386.txt`, and the tracked
      `fusionwinetestc/mscoree_c-i386.dll`. Payloads with no `arches:` field (154 of 163)
      simply stop being bootable on i386; no edit is needed.
-6. **Delete the i386 kernel build.** The 17 `build_std` cells (`cells/i386.jsonl`: ntoskrnl,
+6. **Delete the i386 kernel build.** The 15 `build_std` cells (`cells/i386.jsonl`: ntoskrnl,
    ntkrnlmp, hal, halmp, win32k, uefildr, rosload, kdcom, bootvid, framebuf, lfbbvid,
-   classpnp, hidparse, netstack, vioblk, csrss, smss); the 21 `i686-kernel.json` (4 look
-   stale already); the `gcc.cmake` i386 kernel-kind arm (:802-833, :1102-1111) and
+   classpnp, hidparse, netstack, vioblk; csrss and smss build on the user triple since
+   2026-12-23); the 19 `i686-kernel.json` of the cells (4 look stale already); the `gcc.cmake` i386 kernel-kind arm (:802-833, :1102-1111) and
    `cargo-cell-args.sh:15,52-57`; `.cargo/config.toml`'s `[target.i686-kernel]`; the
    `ntoskrnl/*/i386` and `boot/freeldr/*/i386` trees and their `if(ARCH STREQUAL "i386")`
    arms; the kernel-only `-sse,-sse2` sites (the 84 above); check-tooling's 4 i686

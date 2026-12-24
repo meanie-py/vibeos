@@ -28,7 +28,7 @@ use std::env;
 fn main() {
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
     let (target_json, entry, image_base): (&str, &str, u64) = match arch.as_str() {
-        "x86" => ("i686-kernel.json", "_NtProcessStartup@4", 0x40_0000),
+        "x86" => ("i686-pc-windows-gnu", "_NtProcessStartup@4", 0x40_0000),
         "x86_64" => ("x86_64-pc-windows-gnu", "NtProcessStartup", 0x1_4000_0000),
         "aarch64" => ("aarch64-pc-windows-gnullvm", "NtProcessStartup", 0x1_4000_0000),
         o => panic!("smss-cargo: unsupported arch {o}"),
@@ -40,8 +40,7 @@ fn main() {
         // basesrv. ntddi_ws03 stays on as the default (additive) → matches
         // cmake's `--no-default-features --features smss_exe_only,ntddi_ws03`.
         .rust_features(&["smss_exe_only"])
-        // User-mode native app: standard hardfloat target (like lsass), NOT the
-        // kernel json — NativeExe would otherwise build the kernel json.
+        // User-mode native app: its body builds on the user target (like lsass).
         .rust_user_target()
         .import_lib("dll/ntdll/def/ntdll.spec", "ntdll.dll", "ntdll")
         // ZERO cmake .a. All previously-reused archives proved INERT via the
