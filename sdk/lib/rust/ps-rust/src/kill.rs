@@ -489,6 +489,11 @@ pub unsafe extern "system" fn PspDeleteThread(object_body: PVOID) {
 
     PspDeleteThreadSecurity(thread);
 
+    let name = core::mem::replace(&mut (*(thread as *mut _ETHREAD)).ThreadName, core::ptr::null_mut());
+    if !name.is_null() {
+        ExFreePoolWithTag(name as PVOID, crate::query::TAG_THREAD_NAME);
+    }
+
     if process.is_null() {
         return;
     }
