@@ -18,6 +18,8 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 #[allow(clippy::module_inception)]
 pub mod blue {
     pub mod blue;
+    pub mod display;
+    #[cfg(not(target_arch = "aarch64"))]
     pub mod font;
 }
 

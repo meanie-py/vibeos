@@ -34,6 +34,8 @@ use core::ffi::c_void;
 // keep compiling.
 pub type MOUNTMGR_DRIVE_LETTER_TARGET = _MOUNTMGR_DRIVE_LETTER_TARGET;
 
+const PARTITION_FAT_16: u8 = 0x04; // ntdddisk.h
+
 // PARTITION_TYPE — local enum from disksup.c (not in bindgen).
 #[allow(non_camel_case_types, dead_code)]
 pub type PARTITION_TYPE = i32;
@@ -1754,7 +1756,6 @@ pub unsafe extern "fastcall" fn xHalIoReadPartitionTable(
     const PARTITION_EZDRIVE: u32 = 0x55;
     const PARTITION_ENTRY_UNUSED: u8 = 0x00;
     const EFI_PMBR_OSTYPE_EFI: u8 = 0xEE;
-    const PARTITION_FAT_16: u8 = 0x4;
     const TAG_FILE_SYSTEM: u32 = u32::from_be_bytes(*b"SYSF");
     const IRP_MJ_READ: u8 = 0x03;
     const SL_OVERRIDE_VERIFY_VOLUME: u8 = 0x02;
@@ -2119,7 +2120,6 @@ pub unsafe extern "C" fn xHalIoReadPartitionTable(
     const PARTITION_ENTRY_UNUSED: u8 = 0x00;
     const EFI_PMBR_OSTYPE_EFI: u8 = 0xEE;
     // ntdddisk.h:270 -- PARTITION_FAT_16 is 0x04; 0x06 is PARTITION_HUGE.
-    const PARTITION_FAT_16: u8 = 0x04;
     const TAG_FILE_SYSTEM: u32 = u32::from_be_bytes(*b"SYSF");
     const IRP_MJ_READ: u8 = 0x03;
     const SL_OVERRIDE_VERIFY_VOLUME: u8 = 0x02;
@@ -2718,9 +2718,10 @@ pub unsafe extern "fastcall" fn xHalIoWritePartitionTable(
            (*PartitionInfo.offset(0)).HiddenSectors == 0 {
             IsSuperFloppy = 1u8;
 
-            if (*PartitionInfo.offset(0)).PartitionNumber != 0 ||
-               (*PartitionInfo.offset(0)).PartitionType != 0x06 ||
-               (*PartitionInfo.offset(0)).BootIndicator != 0 {
+            if (*PartitionInfo.offset(0)).PartitionNumber != 0
+                || (*PartitionInfo.offset(0)).PartitionType != PARTITION_FAT_16
+                || (*PartitionInfo.offset(0)).BootIndicator != 0
+            {
                 return 0xC000000Du32 as NTSTATUS;
             }
 
@@ -2967,9 +2968,10 @@ pub unsafe extern "C" fn xHalIoWritePartitionTable(
            (*PartitionInfo.offset(0)).HiddenSectors == 0 {
             IsSuperFloppy = 1u8;
 
-            if (*PartitionInfo.offset(0)).PartitionNumber != 0 ||
-               (*PartitionInfo.offset(0)).PartitionType != 0x06 ||
-               (*PartitionInfo.offset(0)).BootIndicator != 0 {
+            if (*PartitionInfo.offset(0)).PartitionNumber != 0
+                || (*PartitionInfo.offset(0)).PartitionType != PARTITION_FAT_16
+                || (*PartitionInfo.offset(0)).BootIndicator != 0
+            {
                 return 0xC000000Du32 as NTSTATUS;
             }
 

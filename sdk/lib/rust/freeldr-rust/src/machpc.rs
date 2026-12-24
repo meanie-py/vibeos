@@ -1136,7 +1136,7 @@ unsafe fn DetectParallelPorts(BusKey: PCONFIGURATION_COMPONENT_DATA) {
         PartialDescriptor = core::ptr::addr_of_mut!((*PartialResourceList).PartialDescriptors[0]);
         (*PartialDescriptor).Type = 1;
         (*PartialDescriptor).ShareDisposition = (CmResourceShareDeviceExclusive) as u8 ;
-        (*PartialDescriptor).Flags = 0x100;
+        (*PartialDescriptor).Flags = CM_RESOURCE_PORT_IO;
         (*PartialDescriptor).u.Port.Start.u.LowPart = Base;
         (*PartialDescriptor).u.Port.Start.u.HighPart = 0;
         (*PartialDescriptor).u.Port.Length = 3;
@@ -1719,6 +1719,17 @@ unsafe fn DetectBusMouse(
     }
 }
 
+/// The resources of the node below, null without one.
+static mut FramebufferResources: PCM_PARTIAL_RESOURCE_LIST = core::ptr::null_mut();
+
+/// Withdraws the description of the framebuffer, when the BIOS stays in text mode after all: the
+/// kernel, bootvid and blue.sys take a described framebuffer for the mode the machine is in.
+pub unsafe fn ForgetFramebufferDisplay() {
+    if !FramebufferResources.is_null() {
+        (*FramebufferResources).Count = 0;
+    }
+}
+
 /// The DisplayController node for a VBE linear framebuffer: one memory range
 /// plus CM_FRAMEBUF_DEVICE_DATA, byte-for-byte the layout uefihw.rs builds for GOP.
 unsafe fn CreateFramebufferDisplayKey(
@@ -1757,6 +1768,7 @@ unsafe fn CreateFramebufferDisplayKey(
     (*PartialDescriptor).u.DeviceSpecificData.DataSize =
         core::mem::size_of::<CM_FRAMEBUF_DEVICE_DATA>() as u32;
     core::ptr::write_unaligned(PartialDescriptor.add(1) as *mut CM_FRAMEBUF_DEVICE_DATA, Fb.Data);
+    FramebufferResources = PartialResourceList;
 
     FldrCreateComponentKey(
         BusKey,

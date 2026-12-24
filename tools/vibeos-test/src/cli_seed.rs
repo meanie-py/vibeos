@@ -39,7 +39,7 @@ pub(crate) const OLD: Duration = Duration::from_secs(1_000_000_000);
 /// Written once a seed has dropped every cargo fingerprint, before it dates a source `OLD`.
 /// A tree with such dates and no marker was seeded by a tool that kept them, so cargo there
 /// may link old code: the cell cache records nothing from it (cell_cache.rs `record`).
-pub(crate) const FORGOTTEN: &str = ".cache/vibeos-seed/fingerprints-dropped";
+pub(crate) const FORGOTTEN: &str = vibeos_build::trim::REGISTER_DROPPED;
 /// Files cells watch by mtime and no ninja edge makes; the build refreshes them by content.
 const STAMPS: [&str; 2] = [
     ".cache/vibeos-build/artifact-identity.json",

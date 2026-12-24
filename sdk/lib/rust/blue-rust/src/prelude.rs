@@ -236,6 +236,7 @@ pub const NormalPagePriority: _MM_PAGE_PRIORITY = _MM_PAGE_PRIORITY_NormalPagePr
 // ==== end port resolve ====
 
 // ==== port resolve: cross-TU definitions (generated) ====
+#[cfg(not(target_arch = "aarch64"))]
 pub use crate::blue::font::ScrSetFont;
 // ==== end cross-TU definitions ====
 
@@ -306,11 +307,11 @@ pub type VGA_REGISTERS = _VGA_REGISTERS;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _DEVICE_EXTENSION {
+    /// The cells, in pool. DIVERGES from the C, where this is the mapped VGA text memory and
+    /// ScreenBuffer its copy while the screen is disabled (now blue/display.rs).
     pub VideoMemory: PUCHAR,
     pub VideoMemorySize: SIZE_T,
     pub Enabled: BOOLEAN,
-    pub ScreenBuffer: PUCHAR,
-    pub ScreenBufferSize: SIZE_T,
     pub CursorSize: ULONG,
     pub CursorVisible: INT,
     pub CharAttribute: USHORT,

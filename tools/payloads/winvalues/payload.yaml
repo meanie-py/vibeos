@@ -1,0 +1,31 @@
+# winvalues: values the system gives a program that were once the wrong number (a flag bit or an
+# enum value typed by hand): memory queries, console events, a socket's device type, the program
+# compatibility cache, partition tables, and writes through ks.sys (a small driver, ksdrv.c). The memory and console parts run again in a 32-bit program. It also prints every
+# hardware resource list ([RES] lines), to compare two builds.
+# amd64 only: the toolchain has no arm64 driver headers.
+#   tools/payloads/winvalues/build.sh
+#   VIBEOS_PAYLOAD=winvalues ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload winvalues
+name: winvalues
+description: flag bits and enum values a program gets from the system match the Windows headers
+arches: [amd64]
+
+build_hint: "tools/payloads/winvalues/build.sh"
+
+binaries:
+  - src: tools/payloads/winvalues/winvalues-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/winvalues.exe
+  - src: tools/payloads/winvalues/winvalues-i386.exe
+    root: image
+    dest: winvalues/winvalues32.exe
+  - src: tools/payloads/winvalues/winvalues-{arch}.sys
+    dest: system32/drivers/winvalues.sys
+
+test:
+  quiet: true
+  launch_marker: "[WINVALUES] done"
+  pass_marker: "[WINVALUES] done VERDICT=PASS"
+  launch_drain_secs: 600
+  # The empty disk build.sh makes. The fixed high slot is ideprobe's, for the reason given there.
+  qemu_extra_args: "-drive if=none,id=wvdisk,format=raw,snapshot=on,file={root}/tools/payloads/winvalues/disk.img -device ich9-ahci,id=winvalues,addr=0x10 -device ide-hd,bus=winvalues.0,drive=wvdisk"
