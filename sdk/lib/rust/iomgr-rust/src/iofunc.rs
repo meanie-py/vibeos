@@ -3688,8 +3688,9 @@ pub unsafe extern "system" fn NtWriteFile(
                 if (*DeviceObject).SectorSize != 0
                     && (CapturedByteOffset.QuadPart % (*DeviceObject).SectorSize as i64 != 0)
                 {
-                    if CapturedByteOffset.QuadPart != FILE_WRITE_TO_END_OF_FILE as i64
-                        && (CapturedByteOffset.QuadPart != FILE_USE_FILE_POINTER_POSITION as i64
+                    // Sign-extended: as in the C, neither value ever matched the 64-bit offset.
+                    if CapturedByteOffset.QuadPart != FILE_WRITE_TO_END_OF_FILE as i32 as i64
+                        && (CapturedByteOffset.QuadPart != FILE_USE_FILE_POINTER_POSITION as i32 as i64
                             || (*FileObject).Flags & FO_SYNCHRONOUS_IO == 0)
                     {
                         ObDereferenceObject(FileObject as PVOID);
@@ -3715,14 +3716,18 @@ pub unsafe extern "system" fn NtWriteFile(
         }
     }
 
+    // Before the offset is checked: with the right to append alone, Windows ignores even an
+    // offset it would refuse.
+    let AppendOnly =
+        (ObjectHandleInfo.GrantedAccess & (FILE_APPEND_DATA | FILE_WRITE_DATA)) == FILE_APPEND_DATA;
+    if AppendOnly {
+        CapturedByteOffset.u.LowPart = FILE_WRITE_TO_END_OF_FILE;
+        CapturedByteOffset.u.HighPart = -1;
+    }
+
     if CapturedByteOffset.QuadPart < -2 {
         ObDereferenceObject(FileObject as PVOID);
         return STATUS_INVALID_PARAMETER;
-    }
-
-    if (ObjectHandleInfo.GrantedAccess & (FILE_APPEND_DATA | FILE_WRITE_DATA)) == FILE_APPEND_DATA {
-        CapturedByteOffset.u.LowPart = FILE_WRITE_TO_END_OF_FILE;
-        CapturedByteOffset.u.HighPart = -1;
     }
 
     if !Event.is_null() {
@@ -3751,9 +3756,12 @@ pub unsafe extern "system" fn NtWriteFile(
             return Status;
         }
 
-        if ByteOffset.is_null()
-            || (CapturedByteOffset.u.LowPart == FILE_USE_FILE_POINTER_POSITION
-                && CapturedByteOffset.u.HighPart == -1)
+        // The C uses the file position here even with the right to append alone, and so
+        // writes over the file's start. Windows appends.
+        if !AppendOnly
+            && (ByteOffset.is_null()
+                || (CapturedByteOffset.u.LowPart == FILE_USE_FILE_POINTER_POSITION
+                    && CapturedByteOffset.u.HighPart == -1))
         {
             CapturedByteOffset = (*FileObject).CurrentByteOffset;
         }
@@ -3798,7 +3806,10 @@ pub unsafe extern "system" fn NtWriteFile(
         }
 
         Synchronous = 1u8;
-    } else if ByteOffset.is_null()
+    } else if (ByteOffset.is_null()
+        // An asynchronous file has no position to write at. The C passes -2 on as an offset,
+        // which FAT answers with "disk full"; Windows refuses it here too.
+        || CapturedByteOffset.QuadPart == FILE_USE_FILE_POINTER_POSITION as i32 as i64)
         && ((*FileObject).Flags & (FO_NAMED_PIPE | FO_MAILSLOT)) == 0
     {
         if !EventObject.is_null() {
