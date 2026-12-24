@@ -2108,6 +2108,11 @@ unsafe fn timed_request(lun: *mut SCSI_PORT_LUN_EXTENSION) -> *mut SCSI_REQUEST_
 /// Two disks on an IDE channel take turns, so a request of one can run out of time while the
 /// other is still flushing, for which it has far longer. A reset would fail that flush. If so,
 /// the request waits for the flush's own limit; that one resets the bus if nothing comes.
+///
+/// The price, on purpose: beside a disk that really hangs in a flush, the other one waits for
+/// up to about 42 seconds (13 before). uniata then fails that disk's flushes for five minutes,
+/// so it happens at most once in that time.
+///
 /// The caller holds the port's spin lock.
 unsafe fn more_time_for_flush(bus: *mut SCSI_BUS_INFO, late: *mut SCSI_PORT_LUN_EXTENSION) -> bool {
     let is_flush = |srb: *mut SCSI_REQUEST_BLOCK| {
