@@ -63,7 +63,8 @@ static void kind(int k)
     if (k == UNMAP || k == UNMAPFILE) {
         char dir[MAX_PATH] = "", name[MAX_PATH] = "";
         if (k == UNMAPFILE) {
-            GetTempPathA(sizeof dir, dir); GetTempFileNameA(dir, "tlb", 0, name);
+            /* x86 boots have %TEMP% on the read-only live CD, and a scratch disk as C:. */
+            if (!GetTempFileNameA("C:\\TEMP", "tlb", 0, name)) { GetTempPathA(sizeof dir, dir); GetTempFileNameA(dir, "tlb", 0, name); }
             file = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
             if (file == INVALID_HANDLE_VALUE) { say("[STALETLB] FAIL %s: no file %s, error %lu\n", names[k], name, GetLastError()); failed = 1; return; }
         }
