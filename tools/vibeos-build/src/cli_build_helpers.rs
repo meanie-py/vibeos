@@ -731,13 +731,26 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
     let mut targets = strings(&c.fact("rust_targets", json!({}))?);
     targets.extend(strings(&c.fact("workspace_targets", json!({}))?));
     let archives = strings(&c.fact("rust_archives", json!({}))?);
-    let outputs = strings(&c.fact("module_outputs", json!({}))?);
+    // What those target dirs feed. Left in place, ninja takes it as current and never runs
+    // cargo again: until 2026-12-24 a hand-kept list of names stood here, and a "clean" i386
+    // build kept about 690 of its 711 cells' images (20261223-233844-LDNdz6).
+    let (made, beside) = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?;
+    let mut outputs = strings(&c.fact("module_outputs", json!({}))?);
+    outputs.extend(made.iter().map(|o| c.build.join(o).to_string_lossy().into_owned()));
+    outputs.sort();
+    outputs.dedup();
+    outputs.retain(|p| Path::new(p).is_file());
     for p in &targets {
         if Path::new(p).exists() {
             fs::remove_dir_all(p)?;
         }
     }
-    for p in archives.iter().chain(&outputs) {
+    let beside: Vec<String> = beside.iter().filter(|p| p.exists()).map(|p| p.to_string_lossy().into_owned()).collect();
+    for p in archives.iter().chain(&outputs).chain(&beside) {
+        if Path::new(p).is_dir() {
+            fs::remove_dir_all(p)?;
+            continue;
+        }
         match fs::remove_file(p) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -756,6 +769,40 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
         json!([]),
     )?;
     Ok(Value::Null)
+}
+/// Why a file that cargo makes may be older than the clean build that just ended: its path in
+/// the build dir, and the reason.
+const KEPT_BY_CLEAN: &[(&str, &str)] = &[];
+
+/// After a clean build: how many cells were built and how many the cell cache restored, and
+/// that nothing cargo makes is older than the build's start (`a.since`, seconds).
+fn clean_check(c: &mut Context<'_>, a: &Value) -> Result<Value> {
+    let since = a["since"].as_f64().ok_or("clean_check needs the build's start")?;
+    let state = c.host.call("get_run", json!({}))?;
+    let log = fs::read(Path::new(s(&state, "dir", "")).join("full.log")).unwrap_or_default();
+    let (mut built, mut restored) = (0, 0);
+    for line in String::from_utf8_lossy(&log).lines() {
+        let Some((_, note)) = line.split_once("cell-cache: ").and_then(|(_, r)| r.split_once(' ')) else { continue };
+        match note.split([' ', ':', ',']).next() {
+            Some("hit") => restored += 1,
+            Some("miss" | "bypass") => built += 1,
+            _ => {} // a cell saying that it waits
+        }
+    }
+    let old: Vec<String> = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?.0.into_iter()
+        .filter(|o| !KEPT_BY_CLEAN.iter().any(|(k, _)| k == o))
+        .filter(|o| {
+            let made = fs::metadata(c.build.join(o)).and_then(|m| m.modified());
+            made.is_ok_and(|t| t.duration_since(std::time::UNIX_EPOCH).is_ok_and(|t| t.as_secs_f64() < since))
+        })
+        .collect();
+    let detail = format!("{built} cells built, {restored} restored by the cell cache, {} files left from before", old.len());
+    if !old.is_empty() {
+        c.classify("CLEAN_INCOMPLETE")?;
+    }
+    c.stage("clean-check", if old.is_empty() { "ok" } else { "fail" }, detail, i64::from(!old.is_empty()),
+        json!(old.iter().take(8).collect::<Vec<_>>()))?;
+    Ok(json!(old.is_empty()))
 }
 fn stage_payloads(c: &mut Context<'_>) -> Result<Value> {
     let wanted = strings(&c.fact("payload_resolve", json!({}))?);
@@ -1097,6 +1144,7 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
         "trim" => trim(&mut c),
         "store_gc" => store_gc(&mut c, a),
         "clean" => clean(&mut c),
+        "clean_check" => clean_check(&mut c, a),
         "stage_payloads" => stage_payloads(&mut c),
         "environment" => build_environment(&mut c, a),
         "inputs_moved" => inputs_moved(&mut c, a),
@@ -1110,6 +1158,71 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
     Ok((result, c.env))
 }
 
+#[cfg(test)]
+mod clean_tests {
+    use super::*;
+
+    struct Run(PathBuf, Vec<Value>);
+    impl Host for Run {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            if op == "stage" {
+                self.1.push(a);
+            }
+            Ok(if op == "get_run" { json!({"dir": self.0}) } else { Value::Null })
+        }
+    }
+
+    /// A cell, an archive, a spilled recipe with two images, and a C image, on a real tree.
+    #[test]
+    fn a_clean_build_leaves_nothing_that_cargo_makes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (repo, build) = (dir.path(), dir.path().join("build-i386"));
+        let put = |p: &str, text: &str| {
+            let p = build.join(p);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        let cargo = "cd /tmp/vibeos/sdk/lib/rust && /usr/bin/cmake -E env CARGO_TARGET_DIR=/tmp/vibeos/t cargo build";
+        put("build.ninja", &format!("rule X\n\
+            build dll/a/a.dll | ${{cmake_ninja_workdir}}dll/a/a.dll: CUSTOM_COMMAND x\n  COMMAND = {cargo} && t --publish-dir /tmp/vibeos/build-i386/dll/a/CMakeFiles/a.publish /tmp/vibeos/build-i386/dll/a/a.dll\n  DESC = Cargo-linking a\n\
+            build sdk/libb_rust.a: CUSTOM_COMMAND\n  COMMAND = {cargo}\n\
+            build kbd/one.dll kbd/two.dll | ${{cmake_ninja_workdir}}kbd/one.dll: CUSTOM_COMMAND y\n  COMMAND = /bin/sh /tmp/vibeos/build-i386/CMakeFiles/k.sh 12ab\n\
+            build c/c.dll: CUSTOM_COMMAND\n  COMMAND = cc -o c/c.dll\n"));
+        put("CMakeFiles/k.sh", &format!("set -e\n\n{cargo}\n"));
+        let made = ["dll/a/a.dll", "sdk/libb_rust.a", "kbd/one.dll", "kbd/two.dll"];
+        let kept = ["c/c.dll", "dll/a/a.cell-cache"]; // the latter is cmake's, the cell's spec
+        for p in made.iter().chain(&kept).chain(&["dll/a/a.dll.d", "dll/a/CMakeFiles/a.publish/a.dll"]) {
+            put(p, "old");
+        }
+        let mut host = Run(repo.join("run"), vec![]);
+        let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
+        clean(&mut c).unwrap();
+        for p in made.iter().chain(&["dll/a/a.dll.d", "dll/a/CMakeFiles/a.publish"]) {
+            assert!(!build.join(p).exists(), "{p} was left");
+        }
+        assert!(kept.iter().all(|p| build.join(p).is_file()));
+
+        // All of it made again but one, which a step put back with its old date.
+        let since = 2_000_000_000.;
+        let date = |p: &str, t: f64| {
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(t);
+            fs::File::options().write(true).open(build.join(p)).unwrap().set_modified(t).unwrap();
+        };
+        for p in made {
+            put(p, "new");
+            date(p, since + 1.);
+        }
+        fs::create_dir_all(repo.join("run")).unwrap();
+        fs::write(repo.join("run/full.log"), "cell-cache: a.dll hit 12 by x (0.1s)\ncell-cache: one.dll waits for the build in y\n\
+            cell-cache: one.dll miss, recorded 34 (2.0s)\ncell-cache: b.dll bypass: VIBEOS_CELL_CACHE=0 (3.0s)\n").unwrap();
+        assert_eq!(clean_check(&mut c, &json!({"since": since})).unwrap(), true);
+        date("kbd/two.dll", since - 1.);
+        assert_eq!(clean_check(&mut c, &json!({"since": since})).unwrap(), false);
+        let said = &host.1[host.1.len() - 2..];
+        assert_eq!(said[0]["detail"], "2 cells built, 1 restored by the cell cache, 0 files left from before");
+        assert_eq!((&said[1]["status"], &said[1]["salient"]), (&json!("fail"), &json!(["kbd/two.dll"])));
+    }
+}
 #[cfg(test)]
 mod trim_tests {
     use super::*;

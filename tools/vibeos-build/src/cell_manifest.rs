@@ -276,6 +276,43 @@ pub fn derive(arch_name: &str, root: &Path) -> Result<Vec<Value>> {
     cells.sort_by(|a, b| a["crate"].as_str().cmp(&b["crate"].as_str()));
     Ok(cells)
 }
+/// Every file that a build step running cargo publishes into `build`, relative to it, and
+/// what lies beside each: its depfiles and its private staging folder. Read from the
+/// configured graph, archives and cells alike, so a new cell needs no list.
+pub fn cargo_outputs(build: &Path, root: &Path) -> Result<(BTreeSet<String>, BTreeSet<PathBuf>)> {
+    let (mut outs, mut beside) = (BTreeSet::new(), BTreeSet::new());
+    let ninja = build.join("build.ninja");
+    if !ninja.is_file() {
+        return Ok((outs, beside));
+    }
+    let text = read(&ninja)?;
+    let step = Regex::new(r"(?m)^build ([^\n]*?): CUSTOM_COMMAND[^\n]*\n  COMMAND = ([^\n]*)$")?;
+    let staging = Regex::new(r"--publish-dir (\S+)")?;
+    let own = |p: &str| {
+        let p = p.strip_prefix(&format!("{CANON}/")).map_or_else(|| PathBuf::from(p), |r| root.join(r));
+        if p.is_absolute() { p } else { build.join(p) }
+    };
+    for c in step.captures_iter(&text) {
+        // CMake spills a long recipe into a script.
+        let script = c[2].strip_prefix("/bin/sh ").and_then(|r| r.split(' ').next());
+        let command = match script {
+            Some(p) => read(&own(p))?,
+            None => c[2].to_owned(),
+        };
+        if !command.contains("CARGO_TARGET_DIR=") {
+            continue;
+        }
+        // The second spelling of each output is ninja's absolute alias of the first.
+        for out in c[1].split_whitespace().filter(|o| *o != "|" && !o.starts_with('$')) {
+            for side in ["d", "cargo.d"] {
+                beside.insert(own(&format!("{out}.{side}")));
+            }
+            outs.insert(out.to_owned());
+        }
+        beside.extend(staging.captures_iter(&command).map(|m| own(&m[1])));
+    }
+    Ok((outs, beside))
+}
 pub fn render(cells: &[Value]) -> String {
     cells
         .iter()
