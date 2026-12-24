@@ -1633,6 +1633,20 @@ pub unsafe extern "system" fn MapError(
                 (*sb).AdditionalSenseCodeQualifier = 0;
                 srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
             }
+        } else {
+            // The request failed and the drive gives no reason: the link or the controller
+            // did. The C left the status at success here, and whoever asked took the buffer
+            // for the disk's data. ABORTED COMMAND makes the class driver repeat it.
+            srbStatus = SRB_STATUS_ERROR as UCHAR;
+            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
+            if !(*Srb).SenseInfoBuffer.is_null() {
+                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
+                sense_prefix(sb);
+                (*sb).set_SenseKey(SCSI_SENSE_ABORTED_COMMAND as UCHAR);
+                (*sb).AdditionalSenseCode = 0;
+                (*sb).AdditionalSenseCodeQualifier = 0;
+                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
+            }
         }
 
         if (*LunExt).ErrorCount >= MAX_ERRORS {
