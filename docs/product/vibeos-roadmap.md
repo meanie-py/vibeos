@@ -1026,6 +1026,14 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
 ### Owed work (moved from closed docs)
+- [ ] **`repro verify`, run for real** *(filed 2026-12-24)*. Whether two builds of one commit give the
+  same bytes is unproven: until this date `build --clean` left most cells' images in place, so the
+  comparison could be of an image with itself. The command is fixed and unit-tested, not yet run on
+  a whole arch. **Owed:** `./vibeos-cli repro verify --arch amd64`, then `arm64` (it knows no i386),
+  each two builds without a cache, in a quiet stretch and agreed with the integrator, **before the
+  Rust 1.100 bump**, or nobody can tell which differences the bump brought; one real image
+  made different on purpose, which it must report; the time such a build takes.
+  **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Recursive deletes must not go through links** *(filed 2026-12-23)*. A condition for landing
   the first file system or network client that can report a reparse point (a disk driver, or a
   mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
