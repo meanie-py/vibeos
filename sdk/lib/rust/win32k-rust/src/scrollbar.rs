@@ -825,6 +825,13 @@ unsafe fn co_IntGetScrollBarInfo_impl(
     IntGetScrollBarRect(Window, Bar, core::ptr::addr_of_mut!((*sbi).rcScrollBar));
     IntCalculateThumb(Window, Bar, sbi, pSBData);
 
+    // First the copy, then the bar's own state: the window's data never has it.
+    RtlCopyMemory(
+        psbi as *mut core::ffi::c_void,
+        sbi as *const core::ffi::c_void,
+        core::mem::size_of::<SCROLLBARINFO>() as usize,
+    );
+
     (*psbi).rgstate[0] = 0;
     if (Bar == SB_HORZ as INT && ((*Window).style & WS_HSCROLL as ULONG) == 0)
         || (Bar == SB_VERT as INT && ((*Window).style & WS_VSCROLL as ULONG) == 0)
@@ -838,15 +845,9 @@ unsafe fn co_IntGetScrollBarInfo_impl(
             (*psbi).rgstate[0] |= STATE_SYSTEM_OFFSCREEN as u32;
         }
     }
-    if Bar == SB_CTL as INT && ((*Window).style & WS_DISABLED as ULONG) == 0 {
+    if Bar == SB_CTL as INT && ((*Window).style & WS_DISABLED as ULONG) != 0 {
         (*psbi).rgstate[0] |= STATE_SYSTEM_UNAVAILABLE as u32;
     }
-
-    RtlCopyMemory(
-        psbi as *mut core::ffi::c_void,
-        sbi as *const core::ffi::c_void,
-        core::mem::size_of::<SCROLLBARINFO>() as usize,
-    );
 
     1
 }
