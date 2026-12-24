@@ -1,0 +1,46 @@
+# Wine's msvcrt and ucrtbase tests, 64-bit, 2026-12-23, 20261223-094938-MMtzVP. The kinds of row are
+# explained in ../wow64winetest/ratchet-amd64.txt, the failing lines in
+# docs/engineering/crt-kept-differences.md.
+empty msvcrt_winetest.exe headers
+result msvcrt_winetest.exe data
+result msvcrt_winetest.exe dir
+result msvcrt_winetest.exe environ
+result msvcrt_winetest.exe locale
+result msvcrt_winetest.exe misc
+result msvcrt_winetest.exe printf
+result msvcrt_winetest.exe scanf
+result msvcrt_winetest.exe signal
+result msvcrt_winetest.exe time
+result ucrtbase_winetest.exe cpp
+result ucrtbase_winetest.exe environ
+result ucrtbase_winetest.exe file
+result ucrtbase_winetest.exe misc
+result ucrtbase_winetest.exe printf
+result ucrtbase_winetest.exe scanf
+result ucrtbase_winetest.exe string
+result ucrtbase_winetest.exe thread
+lines msvcrt_winetest.exe cpp 1
+lines msvcrt_winetest.exe file 1
+lines msvcrt_winetest.exe heap 1
+lines msvcrt_winetest.exe string 2
+ran msvcrt_winetest.exe cpp 624
+ran msvcrt_winetest.exe data 15
+ran msvcrt_winetest.exe dir 367
+ran msvcrt_winetest.exe environ 101
+ran msvcrt_winetest.exe file 1101
+ran msvcrt_winetest.exe heap 635
+ran msvcrt_winetest.exe locale 450
+ran msvcrt_winetest.exe misc 599
+ran msvcrt_winetest.exe printf 992
+ran msvcrt_winetest.exe scanf 149
+ran msvcrt_winetest.exe signal 15
+ran msvcrt_winetest.exe string 410063
+ran msvcrt_winetest.exe time 325
+ran ucrtbase_winetest.exe cpp 33
+ran ucrtbase_winetest.exe environ 123
+ran ucrtbase_winetest.exe file 119
+ran ucrtbase_winetest.exe misc 198585
+ran ucrtbase_winetest.exe printf 1950
+ran ucrtbase_winetest.exe scanf 363
+ran ucrtbase_winetest.exe string 787359
+ran ucrtbase_winetest.exe thread 60

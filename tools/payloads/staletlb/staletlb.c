@@ -3,6 +3,10 @@
  * Once that call has returned, the writer must fault on its next write. A writer that carries on
  * is using a stale address translation, and writes into a page that may have a new owner.
  *
+ * Copy-on-write takes a page away as well: the first write to a private view of a file puts a copy in
+ * its place. There a thread reads on processor 1, and must see what processor 0 has written. The same
+ * goes for a program's own global variables, whose pages come from its file.
+ *
  * Each kind runs in several new processes: what the kernel knows about where a process runs is kept
  * per process, and can be right by accident in one of them (a kernel with the bug passed one boot in
  * three when all of this ran in one process). */
@@ -59,19 +63,80 @@ static int busy(void)
     return 1;
 }
 
-enum { PROTECT, UNMAP, UNMAPFILE, DECOMMIT };
-static const char *const names[] = { "protect", "unmap", "unmap a file", "decommit" };
+enum { PROTECT, UNMAP, UNMAPFILE, DECOMMIT, COPY, GLOBAL };
+static const char *const names[] = { "protect", "unmap", "unmap a file", "decommit", "copy on write", "global variable" };
+
+static volatile LONG reads, oldreads, wrote;     /* the reader's counts; the first write is done */
+
+static DWORD WINAPI reader(void *unused)
+{
+    while (!stop) {
+        volatile LONG *p = page; LONG after, v;
+        if (!p) { InterlockedIncrement(&reads); continue; }
+        after = wrote; MemoryBarrier();
+        v = *p;
+        if (after && v != 2) oldreads++;
+        reads++;
+    }
+    return 0;
+}
+
+/* The reader has started and finished at least one more loop, so it has seen the last change. */
+static int reader_on(LONG more)
+{
+    LONG n = reads; double t = ms();
+    while (reads - n < more) if (ms() - t > 10000) return 0;
+    return 1;
+}
+
+static HANDLE scratch(char *name)
+{
+    char dir[MAX_PATH] = "";
+    /* x86 boots have %TEMP% on the read-only live CD, and a scratch disk as C:. */
+    if (!GetTempFileNameA("C:\\TEMP", "tlb", 0, name)) { GetTempPathA(sizeof dir, dir); GetTempFileNameA(dir, "tlb", 0, name); }
+    return CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+}
+
+/* A page of initialised data for each round: only the first write to it copies it. */
+#define P1 { 1 }
+#define P5 P1, P1, P1, P1, P1
+static __attribute__((aligned(4096))) volatile LONG globals[ROUNDS][1024] = { P5, P5, P5, P5, P5 };
+
+static void copy(int k)
+{
+    static LONG first[1024] = { 1 }; char name[MAX_PATH] = ""; DWORD n; int i, bad = 0; LONG most = 0; HANDLE section, thread;
+    HANDLE file = scratch(name);
+    if (file == INVALID_HANDLE_VALUE || !WriteFile(file, first, sizeof first, &n, NULL)) { say("[STALETLB] FAIL copy on write: no file %s, error %lu\n", name, GetLastError()); failed = 1; return; }
+    section = CreateFileMappingA(file, NULL, PAGE_WRITECOPY, 0, 0, NULL);
+    thread = CreateThread(NULL, 0, reader, NULL, CREATE_SUSPENDED, NULL);
+    if (!section || !thread || !SetThreadAffinityMask(thread, 2)) { say("[STALETLB] FAIL copy on write: no section or reader, error %lu\n", GetLastError()); failed = 1; return; }
+    ResumeThread(thread);
+    for (i = 0; i < ROUNDS; i++) {
+        volatile LONG *p = k == GLOBAL ? globals[i] : MapViewOfFile(section, FILE_MAP_COPY, 0, 0, 0); double t;
+        if (!p || *p != 1) { say("[STALETLB] FAIL copy on write: no fresh view, error %lu\n", GetLastError()); failed = 1; break; }
+        oldreads = 0; wrote = 0; page = p;
+        if (!reader_on(1000)) { say("[STALETLB] FAIL copy on write: the reader stopped\n"); failed = 1; break; }
+        *p = 2; MemoryBarrier(); wrote = 1;
+        for (t = ms(); ms() - t < 50; ) ;
+        page = NULL;
+        if (!reader_on(1000)) { say("[STALETLB] FAIL copy on write: the reader stopped\n"); failed = 1; break; }
+        if (oldreads) { bad++; if (oldreads > most) most = oldreads; }
+        if (k == COPY) UnmapViewOfFile((void *)p);
+    }
+    say("[STALETLB] %s %s: %d of %d rounds read the old page after the write, %ld reads at most\n", bad ? "FAIL" : "ok", names[k], bad, i, most);
+    if (bad) failed = 1;
+    stop = 1; WaitForSingleObject(thread, 10000);
+}
 
 static void kind(int k)
 {
     HANDLE section = NULL, file = INVALID_HANDLE_VALUE, thread; void *at; DWORD old; int i, bad = 0; LONG most = 0; BOOL ok = TRUE;
 
+    if (k == COPY || k == GLOBAL) { copy(k); return; }
     if (k == UNMAP || k == UNMAPFILE) {
-        char dir[MAX_PATH] = "", name[MAX_PATH] = "";
+        char name[MAX_PATH] = "";
         if (k == UNMAPFILE) {
-            /* x86 boots have %TEMP% on the read-only live CD, and a scratch disk as C:. */
-            if (!GetTempFileNameA("C:\\TEMP", "tlb", 0, name)) { GetTempPathA(sizeof dir, dir); GetTempFileNameA(dir, "tlb", 0, name); }
-            file = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+            file = scratch(name);
             if (file == INVALID_HANDLE_VALUE) { say("[STALETLB] FAIL %s: no file %s, error %lu\n", names[k], name, GetLastError()); failed = 1; return; }
         }
         section = CreateFileMappingA(file, NULL, PAGE_READWRITE, 0, 4096, NULL);
@@ -141,7 +206,7 @@ int main(int argc, char **argv)
         ExitProcess(failed);
     }
     GetModuleFileNameA(NULL, self, sizeof self);
-    for (k = PROTECT; k <= DECOMMIT; k++) for (i = 0; i < PROCESSES; i++) child(self, k);
+    for (k = PROTECT; k <= GLOBAL; k++) for (i = 0; i < PROCESSES; i++) child(self, k);
     say("[STALETLB] done %s\n", failed ? "FAIL" : "PASS");
     ExitProcess(failed);
 }

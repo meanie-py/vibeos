@@ -125,6 +125,11 @@ _PAGES_SEEN = {"file-copy", "registry"}
 _PAGES_NOT_ASKED = {"upgrade-repair", "check", "flush"}
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
+# The Command Prompt's icon on the installed desktop (1024x768), and what its end prints.
+_CMD_ICON = (36, 318)
+_CMD_ENDED = "[EXIT-THR] image=cmd.exe exit_status="
+# A fault that took the shell down, and one that user32 swallowed: the menu then never opens.
+_SHELL_FAULTS = ("Unhandled exception", "Got exception in hooked DefWindowProc")
 # winlogon's HandleLogon, once the shell runs in the user's token, and explorer once the desktop
 # window exists. _EXPLORER alone passed an install whose Administrator was refused their own
 # registry hive, so the desktop was never created (20261223-001503-Zq7ehd).
@@ -167,6 +172,10 @@ def _by_keyboard(arch: str) -> bool:
     )
 
 
+# VIBEOS_QEMU_IDENODMA=1: setup and the installed system boot with /IDENODMA, as somebody would
+# whose disk fails with DMA. Both stages must then say that they keep the drives in PIO.
+_IDE_NO_DMA = os.environ.get("VIBEOS_QEMU_IDENODMA", "0") == "1"
+_IDE_NO_DMA_MARKER = "[UNIATA] /IDENODMA"
 _PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD
 _INSTALLED_BOOTS = 3 if _PERSIST else 2
 
@@ -670,6 +679,12 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     if _by_keyboard(arch):
         assert _DECOY == "none" and not _CD and not _PASSWORD, "VIBEOS_INSTALL_KEYBOARD is alone"
         _remaster(arch, work, "; answered by keyboard", ask=True)
+    if _IDE_NO_DMA and not _CD:
+        cd = work / _DECOY_CD
+        data = (cd if cd.is_file() else _iso(arch)).read_bytes()
+        old, option = b"/BAUDRATE=115200", b"/IDENODMA"  # in place, as media.rs does
+        assert old in data, f"{_iso(arch)}: no loader entry has {old.decode()}"
+        cd.write_bytes(data.replace(old, option.ljust(len(old))))
     return disk
 
 
@@ -823,6 +838,25 @@ def _arm_persist_probe(arch: str, disk: Path, work: Path) -> None:
             (str(script), "::/ReactOS/bin/regtest.cmd"),
         ],
     )
+
+
+def _add_boot_option(disk: Path, work: Path, option: str) -> None:
+    """Add `option` to every entry of the installed disk's freeldr.ini."""
+    ini = work / "freeldr.ini"
+
+    def run(image: str, env: dict[str, str]) -> None:
+        subprocess.run(
+            ["mcopy", "-n", "-i", image, "::/freeldr.ini", str(ini)], check=True, env=env
+        )
+        text = ini.read_bytes()
+        entries, count = re.subn(rb"(?m)^(Options=[^\r\n]*)", rb"\1 " + option.encode(), text)
+        assert count, f"the installed freeldr.ini has no Options= line:\n{text!r}"
+        ini.write_bytes(entries)
+        subprocess.run(
+            ["mcopy", "-o", "-i", image, str(ini), "::/freeldr.ini"], check=True, env=env
+        )
+
+    _mtools(disk, run, write=True)
 
 
 def _boot(config: ArchConfig, work: Path) -> tuple[QemuVM, str, str | None]:
@@ -1145,6 +1179,68 @@ def _press(vm: QemuVM, *keys: str) -> None:
         time.sleep(0.05)
 
 
+def _input(vm: QemuVM, *events: dict) -> None:
+    reply = vm.qmp.execute("input-send-event", events=list(events))
+    assert "error" not in reply, f"QMP input-send-event: {reply}"
+    time.sleep(0.03)
+
+
+def _point_at(vm: QemuVM, x: int, y: int, size: tuple[int, int]) -> None:
+    """Put the pointer at (x, y) of a screen of this size, with the mouse or the tablet it has."""
+
+    def move(kind: str, dx: int, dy: int) -> None:
+        axes = (("x", dx), ("y", dy))
+        _input(vm, *({"type": kind, "data": {"axis": a, "value": v}} for a, v in axes))
+
+    if any(m["current"] and m["absolute"] for m in vm.qmp.execute("query-mice")["return"]):
+        move("abs", x * 0x7FFF // size[0], y * 0x7FFF // size[1])
+        return
+    # A mouse only moves by steps, and Windows accelerates large ones: the corner, then small ones.
+    for _ in range(60):
+        move("rel", -40, -40)
+    for _ in range(x // 2):
+        move("rel", 2, 0)
+    for _ in range(y // 2):
+        move("rel", 0, 2)
+
+
+def _click(vm: QemuVM, button: str, times: int = 1) -> None:
+    for _ in range(times):
+        for down in (True, False):
+            _input(vm, {"type": "btn", "data": {"down": down, "button": button}})
+
+
+def _use_desktop(vm: QemuVM, root: Path) -> tuple[str, list[str]]:
+    """Open an icon's menu, then start its program with a double-click and end that. Every other
+    check stops when the desktop appears, and a desktop that died at the first click passed them
+    all. Returns the serial output and what went wrong."""
+    time.sleep(20)  # the icons come after the shell's marker
+    vm.screendump(root / "icons.ppm")
+    size = tuple(int(n) for n in (root / "icons.ppm").read_bytes().split(maxsplit=3)[1:3])
+    _point_at(vm, *_CMD_ICON, (size[0], size[1]))
+    time.sleep(0.5)
+    _click(vm, "right")
+    time.sleep(10)
+    vm.screendump(root / "icon-menu.ppm")
+    _press(vm, "esc")
+    time.sleep(1)
+    _click(vm, "left", times=2)
+    time.sleep(15)
+    vm.screendump(root / "icon-opened.ppm")
+    _type(vm, "exit")
+    _press(vm, "ret")
+    problems = []
+    try:
+        serial = vm.serial.read_until(_CMD_ENDED, timeout=60)
+    except TimeoutError:
+        serial = vm.serial.partial_output
+        problems.append("a double-click on the Command Prompt icon did not start it")
+    problems += [f"using the desktop: {f!r}" for f in _SHELL_FAULTS if f in serial]
+    if problems:
+        problems.append(f"screenshots: {root}/icon*.ppm\n{serial[-3000:]}")
+    return serial, problems
+
+
 def _log_on_by_password(vm: QemuVM) -> tuple[str, list[str]]:
     """From the Ctrl+Alt+Del notice: a wrong password and an empty one are refused, the right
     one logs on. Returns the serial output and what went wrong."""
@@ -1279,6 +1375,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         elif watch.most_blank > 3:
             problems.append(f"stage 1: {watch.most_blank} screenshots in a row showed no text")
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
+        if _IDE_NO_DMA and _IDE_NO_DMA_MARKER not in serial:
+            problems.append("stage 1: setup did not boot with /IDENODMA")
         _check_decoy(root, "stage 1 (text setup)")
         _check_intx(serial, "stage 1 (text setup)")
         _check_vbr(arch, install_disk)
@@ -1288,6 +1386,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
         _arm_persist_probe(arch, install_disk, root)
+    if _IDE_NO_DMA:
+        _add_boot_option(install_disk, root, "/IDENODMA")
     vm, serial, failure = _boot(_stage(arch, install_disk, installed=True), root / "installed")
     try:
         if failure is not None:
@@ -1304,6 +1404,10 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             more, refused = _log_on_by_password(vm)
             serial += more
             problems += refused
+        if failure is None:
+            more, broken = _use_desktop(vm, root)
+            serial += more
+            problems += broken
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
@@ -1311,6 +1415,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
+    if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
+        problems.append("stage 2: an installed boot ran without /IDENODMA")
     _check_decoy(root, "stage 2 (installed boots)")
     _check_intx(serial, "stage 2 (installed boots)")
     _check_one_storage_owner(serial, "stage 2 (installed boots)")

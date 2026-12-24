@@ -80,6 +80,33 @@ def test_dead_qemu_does_not_drain_serial_for_another_hour(serial_config):
         assert time.monotonic() - began < 2
 
 
+def test_a_broken_serial_line_is_said_at_once_while_qemu_runs(serial_config):
+    serial_config["env"].update(
+        VIBEOS_FAKE_SERIAL_CHATTY_UNTIL_STOP="1", VIBEOS_FAKE_SERIAL_LAST="cut in the mid"
+    )
+    with DedicatedSession() as session:
+        vm, _ = start(session, serial_config)
+        session.call("vm_wait_for_boot", {"id": vm})
+        qmp = {"id": vm, "arguments": {}}
+        session.call("vm_qmp_execute", {**qmp, "command": "fixture-start-chat"})
+        session.call("vm_qmp_execute", {**qmp, "command": "fixture-close-serial"})
+        seen = ""
+        with pytest.raises(NativeError, match="serial reader stopped") as error:
+            while True:  # ends with the error; pytest's own limit bounds a reader that stays silent
+                seen += session.call("vm_serial_output", {"id": vm, "timeout": 0.05})
+        # Everything that did arrive is handed over first, and QEMU's side is named.
+        assert seen.endswith("cut in the mid")
+        assert error.value.kind == "SerialLost"
+        assert "the connection was closed (end of stream) at " in str(error.value)
+        assert "disconnected:unix:ser0" in str(error.value)
+        state = session.call("vm_save_hang_state", {"id": vm, "phase": "test"})
+        assert "serial: reader the connection was closed" in state
+        # Once QEMU is gone, its exit is the news again.
+        assert exit_vm(session, vm) == 1
+        with pytest.raises(NativeError, match="QEMU exited with code 1"):
+            session.call("vm_serial_output", {"id": vm, "timeout": 0.01})
+
+
 def test_qemu_stderr_cannot_fill_a_pipe_and_stall(serial_config):
     serial_config["env"].update(
         VIBEOS_FAKE_SERIAL_STDERR_BYTES="131072", VIBEOS_FAKE_SERIAL_EXIT_CODE="0"

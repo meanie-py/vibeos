@@ -622,6 +622,54 @@ unsafe fn can_activate_window_impl(Wnd: PWND) -> u8 {
     1u8
 }
 
+/// The window that was active just before `Wnd`, of whichever program, if it can become active
+/// again; else null.
+unsafe fn window_active_before(Wnd: PWND) -> PWND {
+    let Queue: PUSER_MESSAGE_QUEUE = (*head_pti(Wnd)).MessageQueue;
+    let PrevQueue: PUSER_MESSAGE_QUEUE = gpqForegroundPrev;
+
+    if PrevQueue.is_null() {
+        return core::ptr::null_mut();
+    }
+    // Another program may not have handled its deactivation yet: then the window is still active.
+    let Prev: PWND = if PrevQueue != Queue && !(*PrevQueue).spwndActive.is_null() {
+        (*PrevQueue).spwndActive
+    } else {
+        (*PrevQueue).spwndActivePrev
+    };
+    if Prev == Wnd
+        || VerifyWnd(Prev).is_null()
+        || (*Prev).head.rpdesk != (*Wnd).head.rpdesk
+        || ((*Prev).style & WS_DISABLED) != 0
+        || can_activate_window(Prev) == 0
+    {
+        return core::ptr::null_mut();
+    }
+    Prev
+}
+
+/// The topmost window that can become active, tool windows left out, other than these two.
+unsafe fn topmost_window_except(Wnd: PWND, Front: PWND) -> PWND {
+    let Desktop: PWND = (*Wnd).spwndParent;
+    let mut Next: PWND = if Desktop.is_null() {
+        core::ptr::null_mut()
+    } else {
+        (*Desktop).spwndChild
+    };
+    while !Next.is_null() {
+        if Next != Wnd
+            && Next != Front
+            && ((*Next).ExStyle & WS_EX_TOOLWINDOW) == 0
+            && ((*Next).style & WS_DISABLED) == 0
+            && can_activate_window(Next) != 0
+        {
+            break;
+        }
+        Next = (*Next).spwndNext;
+    }
+    Next
+}
+
 fastcall_fn! {
 #[no_mangle]
 unsafe fn co_WinPosActivateOtherWindow(Wnd: PWND) {
@@ -646,16 +694,46 @@ unsafe fn co_WinPosActivateOtherWindow(Wnd: PWND) {
             }
         }
 
-        /* Pick a next top-level window. */
+        // DIVERGES from the C, which looks among all programs here and then activates none of them.
+        // Windows 11 gives a program that is not in front the topmost window on the desktop, the
+        // front one not counted, if that one is its own (tools/payloads/nextwin).
+        let Queue: PUSER_MESSAGE_QUEUE = (*head_pti(Wnd)).MessageQueue;
+        if !gpqForeground.is_null() && gpqForeground != Queue && !(*gpqForeground).spwndActive.is_null() {
+            WndTo = topmost_window_except(Wnd, (*gpqForeground).spwndActive);
+            if WndTo.is_null() || (*head_pti(WndTo)).MessageQueue != Queue {
+                return;
+            }
+            break 'done;
+        }
+
+        // DIVERGES from the C, which takes the next window below, the taskbar included. Windows 11
+        // goes back to the window that was active before, wherever it is and whoever owns it, and
+        // then to the next one below (tools/payloads/nextwin).
+        WndTo = window_active_before(Wnd);
+        if !WndTo.is_null() {
+            break 'done;
+        }
+
+        /* Pick a next top-level window, a tool window only if there is no other. */
+        let mut ToolWindow: PWND = core::ptr::null_mut();
         WndTo = Wnd;
         loop {
             WndTo = (*WndTo).spwndNext;
             if WndTo.is_null() {
                 break;
             }
-            if can_activate_window(WndTo) != 0 {
-                break 'done;
+            if can_activate_window(WndTo) != 0 && ((*WndTo).style & WS_DISABLED) == 0 {
+                if ((*WndTo).ExStyle & WS_EX_TOOLWINDOW) == 0 {
+                    break 'done;
+                }
+                if ToolWindow.is_null() {
+                    ToolWindow = WndTo;
+                }
             }
+        }
+        if !ToolWindow.is_null() {
+            WndTo = ToolWindow;
+            break 'done;
         }
 
         if !Wnd.is_null() {
@@ -1010,7 +1088,12 @@ unsafe fn IntSetWindowPlacement(Wnd: PWND, wpl: *mut WINDOWPLACEMENT, Flags: UIN
 const ARW_STARTRIGHT: INT = ARW_BOTTOMRIGHT as INT;
 const ARW_STARTTOP: INT = ARW_TOPLEFT as INT;
 
-unsafe fn first_minimized_child_pos(parent: &RECTL, mm: &MINIMIZEDMETRICS, width: INT, height: INT) -> POINT {
+fn first_minimized_child_pos(
+    parent: &RECTL,
+    mm: &MINIMIZEDMETRICS,
+    width: INT,
+    height: INT,
+) -> POINT {
     POINT {
         x: if mm.iArrange & ARW_STARTRIGHT != 0 {
             parent.right - mm.iHorzGap - width
@@ -3288,7 +3371,11 @@ unsafe fn co_WinPosShowWindow(Wnd: PWND, mut Cmd: INT) -> BOOLEAN {
         if Wnd == (*(*pti).MessageQueue).spwndActive
             && (*pti).MessageQueue == IntGetFocusMessageQueue()
         {
-            if UserIsDesktopWindow((*Wnd).spwndParent) != 0 {
+            // DIVERGES from the C, which treats hiding as minimizing: see
+            // co_WinPosActivateOtherWindow.
+            if Cmd == SW_HIDE as i32 {
+                co_WinPosActivateOtherWindow(Wnd);
+            } else if UserIsDesktopWindow((*Wnd).spwndParent) != 0 {
                 if ActivateOtherWindowMin(Wnd) == 0 {
                     co_WinPosActivateOtherWindow(Wnd);
                 }

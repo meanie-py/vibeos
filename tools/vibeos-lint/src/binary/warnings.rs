@@ -366,10 +366,9 @@ fn store_served_indexed(
         use rayon::prelude::*;
         paths
             .par_iter()
-            .filter_map(
-                |p| -> Option<Result<(String, Option<Value>, RefFacts), String>> {
+            .map(|p| -> Result<(String, Option<Value>, RefFacts), String> {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                    let read = settled(p, "store ref", |stamp| {
+                let read = settled(p, "store ref", |stamp| {
                     let record = stamp.record();
                     if let Some((s, known)) = index.get(&name) {
                         if *s == record {
@@ -378,14 +377,17 @@ fn store_served_indexed(
                     }
                     let found = ref_facts(p, &lane_s)?;
                     Ok((name.clone(), (!stamp.racy()).then_some(record), found))
-                    });
-                    // Another lane can drop a ref between the listing and this read; it then
-                    // serves nothing. One known to be this lane's must not go missing silently.
-                    let ours = index.get(&name).is_some_and(|(_, facts)| facts.is_some());
-                    if read.is_err() && !ours && matches!(p.try_exists(), Ok(false)) {
-                        return None;
-                    }
-                    Some(read)
+                });
+                // Removed since the folder was listed: any lane's build or a clean-up does that.
+                // Nothing refers to it any more, unless the index knows it as this lane's: then
+                // its action is still read, and says so if it is gone too.
+                if read.is_err()
+                    && fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                {
+                    let known = index.get(&name).and_then(|(_, known)| known.clone());
+                    return Ok((name, None, known));
+                }
+                read
             })
             .collect::<Result<_, String>>()?
     };
@@ -792,6 +794,19 @@ fn write_baseline(
     fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// A seed carries no cargo records and a cache hit makes none, so a real build can have no units.
+fn no_units(build: &Path) -> String {
+    if build.join("build.ninja").is_file() {
+        format!(
+            "NOT JUDGED: cargo has compiled nothing in this tree yet, so there are no warnings to read \
+             for {}; a crate is judged here once it is compiled here\n",
+            build.display()
+        )
+    } else {
+        format!("NO CARGO UNITS under {}: not a build dir?\n", build.display())
+    }
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     run_with(ctx, &store_root())
 }
@@ -815,13 +830,13 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         units.extend(read_units(dir, &ctx.root, &packages)?);
     }
     phase("units");
-    if units.is_empty() {
+    // A tree served whole from the shared caches has no unit of its own; the store has them, and
+    // the count at the end says so if it has none either.
+    if units.is_empty() && !ctx.build_dir.join("build.ninja").is_file() {
         return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
-            stderr: format!(
-                "NO CARGO UNITS under {}: not a build dir?\n",
-                ctx.build_dir.display()
-            ),
+            stderr: no_units(&ctx.build_dir),
             returncode: 2,
         });
     }
@@ -874,7 +889,7 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
             by_arch.insert(arch.clone(), current.clone());
         }
         write_baseline(&baseline_path, &header, &by_arch)?;
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: format!(
                 "rust_ub_deny: {BASELINE}: {arch} now {} site(s) (was {before}); other arches untouched\n",
                 hits.len()
@@ -937,12 +952,26 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         stdout,
         stderr,
         returncode: if new > 0 { 1 } else { 0 },
-    })
+        coverage: None,
+    }
+    .reading(fresh.len() + served_units + private_units, vec![]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seeded_build_without_cargo_records_is_not_called_a_wrong_folder() {
+        let root = temp();
+        let build = root.join("build-i386");
+        fs::create_dir_all(&build).unwrap();
+        assert!(no_units(&build).contains("not a build dir?"));
+        fs::write(build.join("build.ninja"), "").unwrap();
+        let said = no_units(&build);
+        assert!(said.starts_with("NOT JUDGED") && !said.contains("not a build dir"), "{said}");
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_file_replaced_under_the_read_is_read_again() {
@@ -1071,6 +1100,24 @@ mod tests {
         assert_eq!(indexed(&facts), 0);
         // Rewriting the ref moves its stamp, so it is read again.
         reference("served", &lane, 1, "beep", &key('a'));
+        assert_eq!(indexed(&facts), 1);
+        // A ref that is listed and gone when it is read, as another lane's build leaves it (a
+        // dangling link does the same): no error. One the index knows as this lane's still counts.
+        reference("served", &lane, 1, "beep", &key('a'));
+        let gone = store.join("v1/refs/gone.json");
+        std::os::unix::fs::symlink(root.join("nowhere"), &gone).unwrap();
+        assert_eq!(indexed(&facts), 1);
+        let ours: RefFacts = Some((
+            format!("cargo:nod-cargo|{}|nod-rust|[]|true|false", out(3, "nod")),
+            Some(key('b')),
+        ));
+        fs::write(
+            &index,
+            serde_json::json!({"gone.json": (Value::Null, ours)}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(indexed(&facts), 2);
+        fs::remove_file(&gone).unwrap();
         assert_eq!(indexed(&facts), 1);
         assert_eq!(sites.len(), 1);
         assert_eq!(

@@ -1043,7 +1043,9 @@ pub fn main() {
         // static table; everything else is SIG_ERR. The sweep runs well past NSIG on purpose:
         // an implementation that bounds-checked with `<=` instead of `<`, or that accepted
         // every signal glibc has, differs from the C only outside the seven.
+        // 6, SIGABRT_COMPAT, is an eighth: Windows takes it and the C does not. Graded alone.
         let sigs: Vec<c_int> = (-2..=26)
+            .filter(|&s| s != 6)
             .chain([sys::SIGABRT as c_int, sys::NSIG as c_int, 100, c_int::MAX])
             .collect();
 
@@ -1116,6 +1118,22 @@ pub fn main() {
                 tag(ps.map_or(0, |f| f as usize), handler_for(sig, true)),
                 tag(pr.map_or(0, |f| f as usize), handler_for(sig, false)),
             );
+        }
+
+        // SIGABRT_COMPAT shares SIGABRT's slot, and its handler is told 6.
+        {
+            let compat = 6;
+            let h = core::mem::transmute::<usize, SigHandler>(handler_for(compat, true));
+            let dfl = core::mem::transmute::<usize, SigHandler>(SIG_DFL);
+            log_reset();
+            signal(compat, h);
+            let shared = signal(sys::SIGABRT as c_int, h);
+            assert_eq!(shared.map_or(0, |f| f as usize), handler_for(compat, true));
+            assert_eq!(raise(compat), 0);
+            assert!(!log_get(0).is_empty(), "raise(6) must call SIGABRT's handler");
+            assert_eq!(signal(sys::SIGABRT as c_int, dfl).map_or(0, |f| f as usize), SIG_DFL);
+            log_reset();
+            row();
         }
 
         // The signals `raise` refuses.

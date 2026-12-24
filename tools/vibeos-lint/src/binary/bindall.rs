@@ -490,6 +490,7 @@ fn run_inner(ctx: &BinaryContext, quiet: bool) -> Result<CheckOutput, String> {
         groups.len()
     );
     Ok(CheckOutput {
+        coverage: None,
         stdout,
         stderr,
         returncode: if findings.is_empty() { 0 } else { 1 },

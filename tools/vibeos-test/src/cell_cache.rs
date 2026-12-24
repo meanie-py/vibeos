@@ -22,7 +22,7 @@
 //! a hit leaves `<exe>.cell-cache` beside it, and the next miss deletes that .exe first so
 //! cargo relinks instead of trusting it. Anything unexpected is a miss: cargo runs as
 //! before. Side-output requests (IR, link map, link trace) and a verify nonce bypass.
-use vibeos_build::{cell_manifest::cargo_unit, Error, Result};
+use vibeos_build::{cell_manifest::{cargo_unit, link_facts}, Error, Result};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -716,6 +716,23 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<std::result::Result<Vec<Pa
     Ok(Ok(found))
 }
 
+/// The extract scan_import_shadows judges a restored cell by, from the archives this link read
+/// (vibeos-build's link_facts). Err says why there is none: the cell is recorded without it,
+/// and a tree that restores it cannot judge that rule.
+fn import_facts(spec: &Spec, roots: &Roots, dep_text: &str) -> std::result::Result<String, String> {
+    let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
+        return Err("no crate named".into());
+    };
+    let output = linked_unit(spec, krate, release, dep_text)?.join("output");
+    let line = fs::read_to_string(&output).map_err(|e| format!("{}: {e}", output.display()))?;
+    let archives: Vec<PathBuf> =
+        link_facts::link_archives(&line).map(|a| roots.expand(&roots.norm(a)).into()).collect();
+    let nm = Path::new(&roots.canon).join(".build-tools/llvm-mingw/bin/llvm-nm");
+    let defs = link_facts::of_archives(&nm, &archives)?;
+    let image = fs::read(&spec.outs[0]).map_err(|e| e.to_string())?;
+    Ok(link_facts::write(&defs, &image))
+}
+
 /// The rustc warnings of the bodies a cell built privately, under `cell-objs`.
 const PRIVATE_WARNINGS: &str = "private-warnings.jsonl";
 
@@ -1298,6 +1315,13 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     if let Some(rows) = store_refs(&dep_text, scope)? {
         blobs.push(format!("{}\t{STORE_REFS}", cache.put_blob(&rows)?));
     }
+    let no_facts = match import_facts(spec, roots, &dep_text) {
+        Ok(facts) => {
+            blobs.push(format!("{}\t{}", cache.put_blob(facts.as_bytes())?, link_facts::FILE));
+            String::new()
+        }
+        Err(why) => format!(", without link facts: {why}"),
+    };
     blobs.push(cache.put_blob(roots.norm(&dep_text).as_bytes())?);
     let dir = cache.action_dir(action);
     fs::create_dir_all(&dir)?;
@@ -1307,7 +1331,7 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     // Before the entry: an entry without it is not served.
     write_replace(&dir.join(format!("by-{ik}")), format!("{by}\n").as_bytes())?;
     write_replace(&dir.join(format!("entry-{ik}")), (blobs.join("\n") + "\n").as_bytes())?;
-    Ok(format!("miss, recorded {} ({} inputs), entry {} by {by}", &action[..12], list.len(), &ik[..12]))
+    Ok(format!("miss, recorded {} ({} inputs), entry {} by {by}{no_facts}", &action[..12], list.len(), &ik[..12]))
 }
 
 fn write_replace(p: &Path, bytes: &[u8]) -> Result<()> {
@@ -1796,6 +1820,26 @@ mod tests {
         }
         go(&f, &BTreeMap::from([("VIBEOS_CELL_CACHE".into(), "0".into())]));
         assert!(!objs.exists(), "a real build replaces the restored archives");
+    }
+
+    #[test]
+    fn a_hit_restores_the_link_facts_of_its_image_or_the_record_says_why_not() {
+        let f = units_fixture();
+        age(&f.root);
+        unit(&f, 1, 30);
+        fs::write(f.root.join("build/x-cargo-0000000000000001/output"), "cargo:rustc-link-arg=/k/libk.a\n").unwrap();
+        link(&f, 1);
+        let o = go(&f, &BTreeMap::new());
+        assert!(o.note.contains("miss, recorded") && o.note.contains("without link facts: "), "{}", o.note);
+        let nm = f.root.join(".build-tools/llvm-mingw/bin/llvm-nm");
+        fs::create_dir_all(nm.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("/bin/true", nm).unwrap();
+        edit(&f, "fn body() { 2 }");
+        let o = go(&f, &BTreeMap::new());
+        assert!(o.note.contains("miss, recorded") && !o.note.contains("link facts"), "{}", o.note);
+        assert!(go(&f, &BTreeMap::new()).hit);
+        let text = fs::read_to_string(restored_objs(&f.spec).unwrap().join(link_facts::FILE)).unwrap();
+        assert!(link_facts::read(&text, &fs::read(&f.spec.outs[0]).unwrap()).is_ok());
     }
 
     #[test]

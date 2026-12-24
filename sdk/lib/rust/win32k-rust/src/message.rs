@@ -1111,7 +1111,7 @@ unsafe extern "C" fn GetWakeMask(first: UINT, last: UINT) -> UINT {
     GetWakeMask_impl(first, last)
 }
 
-unsafe fn GetWakeMask_impl(first: UINT, last: UINT) -> UINT {
+fn GetWakeMask_impl(first: UINT, last: UINT) -> UINT {
     let mut mask: UINT = QS_POSTMESSAGE | QS_SENDMESSAGE;
 
     if first != 0 || last != 0 {
@@ -1628,6 +1628,29 @@ unsafe fn GotMessage(pti: PTHREADINFO, Msg: PMSG, RemoveMessages: BOOL) -> BOOL 
     1
 }
 
+/// Handles one queued internal event (window activation and the like); false when there is none.
+unsafe fn dispatch_internal_event(pti: PTHREADINFO, Window: PWND) -> bool {
+    let mut eExtraInfo: LONG_PTR = 0;
+    let mut eMsg: MSG = core::mem::zeroed();
+    let mut dwQEvent: DWORD = 0;
+    if MsqPeekMessage(
+        pti,
+        1,
+        Window,
+        0,
+        0,
+        QS_EVENT,
+        &mut eExtraInfo,
+        &mut dwQEvent,
+        &mut eMsg,
+    ) == 0
+    {
+        return false;
+    }
+    handle_internal_events(pti, Window, dwQEvent, eExtraInfo, &mut eMsg);
+    true
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn co_IntPeekMessage(
     Msg: PMSG,
@@ -1711,6 +1734,12 @@ pub unsafe extern "system" fn co_IntPeekMessage(
             return GotMessage(pti, Msg, RemoveMessages);
         }
 
+        // DIVERGES from the C, which looks at the input first: a key without a window waits until this
+        // thread has made its window active (see co_IntProcessKeyboardMessage).
+        if crate::msgqueue::next_key_has_no_window(pti) && dispatch_internal_event(pti, Window) {
+            continue;
+        }
+
         if ((ProcessMask & QS_INPUT) != 0 || (ProcessMask & QS_RAWINPUT) != 0)
             && co_MsqPeekHardwareMessage(
                 pti,
@@ -1725,25 +1754,8 @@ pub unsafe extern "system" fn co_IntPeekMessage(
             return GotMessage(pti, Msg, RemoveMessages);
         }
 
-        {
-            let mut eExtraInfo: LONG_PTR = 0;
-            let mut eMsg: MSG = core::mem::zeroed();
-            let mut dwQEvent: DWORD = 0;
-            if MsqPeekMessage(
-                pti,
-                1,
-                Window,
-                0,
-                0,
-                QS_EVENT,
-                &mut eExtraInfo,
-                &mut dwQEvent,
-                &mut eMsg,
-            ) != 0
-            {
-                handle_internal_events(pti, Window, dwQEvent, eExtraInfo, &mut eMsg);
-                continue;
-            }
+        if dispatch_internal_event(pti, Window) {
+            continue;
         }
 
         while co_MsqDispatchOneSentMessage(pti) != 0 {
@@ -1757,14 +1769,7 @@ pub unsafe extern "system" fn co_IntPeekMessage(
 
         if (ProcessMask & QS_PAINT) != 0
             && (*pti).cPaintsReady != 0
-            && IntGetPaintMessage(
-                Window,
-                MsgFilterMin,
-                MsgFilterMax,
-                pti,
-                Msg,
-                RemoveMessages,
-            ) != 0
+            && IntGetPaintMessage(Window, MsgFilterMin, MsgFilterMax, pti, Msg, RemoveMessages) != 0
         {
             return GotMessage(pti, Msg, RemoveMessages);
         }

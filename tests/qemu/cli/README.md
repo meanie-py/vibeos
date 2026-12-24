@@ -102,12 +102,16 @@ provenance stamp.
   what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
-  differs. After merging master, build warm; don't delete a build dir to seed again.
+  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  It is worth that where a tree's build output has grown by tens of GB that no other tree
+  shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
+  and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.
   Headers-only output (what `check` makes for an arch that was never built) does not block
   it: the seed discards that, and the next `check` makes the other arches' again.
 - **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
-  tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
-  is proven, so amd64 and arm64 are not published. Snapshots live in
+  tree. You rarely need it: `land --direct` publishes all three arches after every
+  gated push. Publish from a tree that linked its own cells: one that was
+  seeded itself has cargo's records only of what it has linked since. Snapshots live in
   `~/.local/share/vibeos/seeds/<arch>`; `VIBEOS_SEED_DIR` moves them, and must name a
   directory on the worktrees' filesystem. Design and proofs: `docs/engineering/build-cost-plan.md`.
 
@@ -129,8 +133,11 @@ provenance stamp.
   `canonize` stage, one-time full rebuild). Raw ninja against a canonical dir:
   `bash ../tools/canon-run.sh ninja <target>` from inside it.
   `--seed` provisions it from the published snapshot instead.
-- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: nukes
-  **every** discovered rust target dir + every `lib*_rust.a`, then rebuilds. The
+- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: it removes
+  every rust target dir, **every file cargo publishes from one** (read from `build.ninja`, not a
+  list) **and every other PE image** in the build dir, so each cell is linked again or restored by the cell cache, whose key covers its inputs.
+  The `clean-check` stage says how many of each, and fails if any image is older than the build.
+  `VIBEOS_CELL_CACHE=0` links them all. C objects stay. The
   stamp records which mode was used; warm builds are flagged because cargo
   incremental *can mask regressions*.
 - **Cache is MANDATORY** (disable with `--no-cache` / `VIBEOS_BUILD_CACHE=0`):
@@ -519,7 +526,9 @@ A rerun starts as soon as the attempt before it failed, beside the lanes still r
 unless load itself is the cause: `HOST_STARVED` always waits for the other lanes to end,
 and `NET_FLAKE` and a slow `HANG_TIMEOUT` keep their last attempt for then
 (`gate_run::retry_waits`). Retry-eligible: a *documented*
-flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), or a
+flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), a serial line
+that broke while QEMU ran on (`SERIAL_LOST`: the rest of the guest's output is lost, and
+nothing before it shows a crash; repeated once, a second break stays red), or a
 `HANG_TIMEOUT` that smoke characterized as **slow/contended** (serial still
 flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
 
@@ -613,7 +622,8 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `./vibeos-cli build-bench --arches i386 amd64 arm64 --repeat 2` runs the build
   matrix alongside early source checks, then runs deferred source and architecture
   checks after the artifacts exist. Add `--clean` for clean build outputs; it does
-  **not** clear shared compiler caches. A clean committed tree is required, and
+  **not** clear shared compiler caches, nor the cell cache (`VIBEOS_CELL_CACHE=0`). Clean times
+  from before 2026-12-24 left about 700 cells an arch unbuilt. A clean committed tree is required, and
   input changes fail the benchmark. This measures resource use, not boot correctness.
   Summaries and per-child artifacts live under `.cache/build-bench/` by default
   (`--output` selects a new summary path). Independent `/proc` samples stream every
@@ -654,7 +664,9 @@ Lanes land by messaging the integration session (`merge <branch> @ <sha> — <wh
 `docs/engineering/active-lanes/integration.md`). Plain `land` prints that message
 with the branch, sha, subjects and touched paths filled in, and exits 2 without
 pushing anything. It refuses a dirty tree or detached HEAD first, so the sha it
-prints always holds the work it describes.
+prints always holds the work it describes. It also refuses while a lint on built files has an
+open finding in this tree: a build or `check --strict --scope arch` of one of the branch's commits
+found it, and none has been clean since. The request names what nobody has judged for this commit.
 
 The merge train `land` used to start (a queue under `$GIT_COMMON_DIR/vibeos-queue/`,
 conducted by whichever lane found the land lock free, with batch splitting, base
@@ -669,6 +681,7 @@ The integrator's landing: one serialized critical section under the fleet-wide
 FIFO land lock, `fetch → merge origin/master → gate → push HEAD:master`.
 The integrator runs it as `land --direct --cold --skip-lint`: the gate builds from
 scratch and runs every lint itself, so the preflights below would only repeat it.
+It refuses at once a commit whose lints on built files already have an open finding.
 After a gated push, and with the land lock released, it publishes the i386 build for other
 worktrees' `build --seed` (stage `seed:i386`). A failure there is a warning: the push stands.
 

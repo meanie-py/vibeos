@@ -1111,8 +1111,14 @@ pub unsafe extern "system" fn KeBugCheckWithTf(
                         }
                         qk += 1;
                     }
-                    if best_sp != 0 {
-                        let tf0 = (best_sp + 8) as *const ntkrnl_sys::ddk::_KTRAP_FRAME;
+                    let tf0 = (best_sp + 8) as *const ntkrnl_sys::ddk::_KTRAP_FRAME;
+                    // Without a recursion the match is any equal value, and one just below the
+                    // top of the stack leaves no room for a frame: reading it there cost a
+                    // nested 0x0A. The frame is smaller than a page, so its two ends tell.
+                    if best_sp != 0
+                        && MmIsAddressValid(tf0 as PVOID) != 0
+                        && MmIsAddressValid((tf0.wrapping_add(1) as u64 - 1) as PVOID) != 0
+                    {
                         crate::dbg_print!(
                             b"***   FIRST-FAULT KTRAP_FRAME @0x%p: Rip=0x%p FaultAddress=0x%p Rsp=0x%p\n\0",
                             tf0 as PVOID,
