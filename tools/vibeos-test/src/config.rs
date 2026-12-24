@@ -1140,7 +1140,11 @@ mod usb_stick_tests {
         assert!(!work.path().join("usbdisk.qcow2").exists());
 
         for (fat, mib) in [("12", "64"), ("32", "32")] {
-            let odd = env(&[("VIBEOS_QEMU_USB_DISK", "1"), ("VIBEOS_QEMU_USB_STICK_FAT", fat), ("VIBEOS_QEMU_USB_STICK_MIB", mib)]);
+            let odd = env(&[
+                ("VIBEOS_QEMU_USB_DISK", "1"),
+                ("VIBEOS_QEMU_USB_STICK_FAT", fat),
+                ("VIBEOS_QEMU_USB_STICK_MIB", mib),
+            ]);
             let err = devices("arm64", work.path(), &odd).unwrap_err().to_string();
             assert!(err.contains("VIBEOS_QEMU_USB_STICK_FAT"), "{err}");
         }

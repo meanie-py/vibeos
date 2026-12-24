@@ -3577,7 +3577,7 @@ pub unsafe extern "system" fn NtUnlockFile(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn NtWriteFile(
+pub unsafe extern "system" fn NtWriteFile( // nolint: compare-const-vs-c (refuses -2 on an asynchronous file, which the C passes on)
     FileHandle: HANDLE,
     Event: HANDLE,
     ApcRoutine: PIO_APC_ROUTINE,
@@ -3690,7 +3690,8 @@ pub unsafe extern "system" fn NtWriteFile(
                 {
                     // Sign-extended: as in the C, neither value ever matched the 64-bit offset.
                     if CapturedByteOffset.QuadPart != FILE_WRITE_TO_END_OF_FILE as i32 as i64
-                        && (CapturedByteOffset.QuadPart != FILE_USE_FILE_POINTER_POSITION as i32 as i64
+                        && (CapturedByteOffset.QuadPart
+                            != FILE_USE_FILE_POINTER_POSITION as i32 as i64
                             || (*FileObject).Flags & FO_SYNCHRONOUS_IO == 0)
                     {
                         ObDereferenceObject(FileObject as PVOID);
