@@ -174,7 +174,14 @@ unsafe fn SURFACE_AllocSurface_impl(
 
     if iFormat <= BMF_32BPP {
         if !NT_SUCCESS(RtlULongMult(cjWidth, cy, &mut cjBits)) {
-            return core::ptr::null_mut();
+            // Windows takes any size for a surface whose memory isn't ours, and some drivers
+            // pass bogus ones (Radeon IGP 320M, CORE-13036). Upstream lets every surface
+            // without a buffer through; we allocate a bitmap's bits from this number.
+            let allocates = iType == STYPE_BITMAP as u16 && pvBits.is_null();
+            if allocates || (!pvBits.is_null() && cjBufSize != 0) {
+                return core::ptr::null_mut();
+            }
+            cjBits = cjWidth.wrapping_mul(cy);
         }
 
         if !pvBits.is_null() && cjBufSize != 0 {
