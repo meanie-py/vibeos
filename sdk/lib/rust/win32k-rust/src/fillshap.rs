@@ -725,7 +725,14 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
                     Status = STATUS_ACCESS_VIOLATION;
                     break;
                 }
-                if count_val < 2 {
+                // The "To" calls start at the current position, which the kernel adds: one
+                // point is a line, and a curve needs three for each segment.
+                let count_ok = match iFunc {
+                    4 => count_val >= 1,
+                    5 => count_val != 0 && count_val % 3 == 0,
+                    _ => count_val >= 2,
+                };
+                if !count_ok {
                     nInvalid += 1;
                 }
                 nPoints = nPoints.wrapping_add(count_val);

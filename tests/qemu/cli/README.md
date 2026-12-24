@@ -527,7 +527,7 @@ unless load itself is the cause: `HOST_STARVED` always waits for the other lanes
 and `NET_FLAKE` and a slow `HANG_TIMEOUT` keep their last attempt for then
 (`gate_run::retry_waits`). Retry-eligible: a *documented*
 flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), a serial line
-that broke while QEMU ran on (`SERIAL_LOST`: the rest of the guest's output is lost, and
+that broke while QEMU ran on (`SERIAL_LOST`: QEMU's own copy of it was no help either, and
 nothing before it shows a crash; repeated once, a second break stays red), or a
 `HANG_TIMEOUT` that smoke characterized as **slow/contended** (serial still
 flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
