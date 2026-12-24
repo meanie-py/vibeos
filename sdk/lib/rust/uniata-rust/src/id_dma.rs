@@ -42,8 +42,6 @@ const PCIBus: ULONG = 5;
 // File-scope const tables (id_dma.cpp top-of-file, near line 50).
 // ---------------------------------------------------------------------------
 pub static valid_udma: [ULONG; 7] = [0, 0, 2, 0, 4, 5, 6];
-pub static retry_Wdma: [CHAR; (MAX_RETRIES + 1) as usize] = [2, 2, 2, -1, -1, -1, -1];
-pub static retry_Udma: [CHAR; (MAX_RETRIES + 1) as usize] = [6, 2, -1, -1, -1, -1, -1];
 
 // PHYSICAL_ADDRESS ph4gb = {{0xFFFFFFFF, 0}};  (LowPart=0xFFFFFFFF, HighPart=0)
 #[inline(always)]
@@ -634,6 +632,7 @@ pub unsafe extern "system" fn AtapiDmaStart(
     }
 
     // set flag
+    (*chan).ChannelCtrlFlags &= !transfer_end::CTRFLAGS_DMA_ERROR;
     (*chan).ChannelCtrlFlags |= CTRFLAGS_DMA_ACTIVE;
 
     match VendorID {
@@ -726,7 +725,7 @@ pub unsafe extern "system" fn AtapiDmaDone(
     AtapiWritePort1(chan, IDX_BM_Status as ULONG_PTR, (BM_STATUS_ERR | BM_STATUS_INTR) as UCHAR);
     // clear flag
     (*chan).ChannelCtrlFlags &= !CTRFLAGS_DMA_ACTIVE;
-
+    transfer_end::engine_stopped(&mut (*chan).ChannelCtrlFlags, dma_status);
     dma_status
 } // end AtapiDmaDone()
 
@@ -810,11 +809,11 @@ pub unsafe extern "system" fn AtapiDmaReinit(
                 (*(*LunExt).chan).lChannel,
                 apiomode,
                 min_c(
-                    retry_Wdma[(*dma_req_core(AtaReq)).retry as usize],
+                    transfer_end::RETRY_WDMA[(*dma_req_core(AtaReq)).retry as usize],
                     AtaWmode(&mut (*LunExt).IdentifyData as PIDENTIFY_DATA) as CHAR,
                 ),
                 min_c(
-                    retry_Udma[(*dma_req_core(AtaReq)).retry as usize],
+                    transfer_end::RETRY_UDMA[(*dma_req_core(AtaReq)).retry as usize],
                     AtaUmode(&mut (*LunExt).IdentifyData as PIDENTIFY_DATA) as CHAR,
                 ),
             );
