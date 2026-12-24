@@ -1285,7 +1285,7 @@ pub unsafe extern "system" fn MiQueryMemoryBasicInformation(
         } else {
             MemoryInfo.AllocationBase = (MM_HIGHEST_VAD_ADDRESS + 1) as PVOID;
             MemoryInfo.State = MEM_RESERVE;
-            MemoryInfo.Protect = 0;
+            MemoryInfo.Protect = PAGE_NOACCESS;
             MemoryInfo.RegionSize = ((MM_HIGHEST_USER_ADDRESS + 1) - (Address as ULONG_PTR)) as ntkrnl_sys::ddk::SIZE_T;
         }
 
@@ -1368,7 +1368,7 @@ pub unsafe extern "system" fn MiQueryMemoryBasicInformation(
         MemoryInfo.AllocationBase = core::ptr::null_mut();
         MemoryInfo.AllocationProtect = 0;
         MemoryInfo.State = MEM_FREE;
-        MemoryInfo.Protect = 0;
+        MemoryInfo.Protect = PAGE_NOACCESS;
         MemoryInfo.Type = 0;
 
         Status = mbi_store(MemoryInformation, ReturnLength, &MemoryInfo, PreviousMode, Status);

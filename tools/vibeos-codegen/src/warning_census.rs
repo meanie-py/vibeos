@@ -583,7 +583,11 @@ pub fn lane_actions(
         if f.extension().is_none_or(|x| x != "json") {
             continue;
         }
-        let r = read_json(&f, "store ref")?;
+        let r = match read_json(&f, "store ref") {
+            // Another lane dropped it after the listing.
+            Err(_) if matches!(f.try_exists(), Ok(false)) => continue,
+            r => r?,
+        };
         if r.get("lane").and_then(Value::as_str) != Some(lane_s.as_str()) {
             continue;
         }
