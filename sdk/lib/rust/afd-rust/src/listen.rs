@@ -166,6 +166,7 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
 
         Status = TdiQueryInformation((*Qelt).Object.Object as PFILE_OBJECT, TDI_QUERY_ADDRESS_INFO as LONG, Mdl);
         if !NT_SUCCESS(Status) {
+            ExFreePoolWithTag(Buffer as PVOID, TAG_BUFT);
             break 'end;
         }
 
@@ -258,15 +259,25 @@ unsafe fn SatisfySuperAccept(FCB: PAFD_FCB, Irp: PIRP, Qelt: PAFD_TDI_OBJECT_QEL
     STATUS_SUCCESS
 }
 
-unsafe extern "system" fn ListenComplete(
-    DeviceObject: PDEVICE_OBJECT,
-    Irp: PIRP,
-    Context: PVOID,
-) -> NTSTATUS {
-    listen_complete_impl(DeviceObject, Irp, Context)
+/// Ask the transport for the next connection. The request's one option is the backlog the
+/// program gave listen(): netstack counts the connections waiting for accept(), those in
+/// PendingConnections included, and refuses more than that.
+unsafe fn PostListen(FCB: PAFD_FCB) -> NTSTATUS {
+    let Request = (*FCB).ListenIrp.ConnectionCallInfo;
+    (*Request).OptionsLength = core::mem::size_of::<ULONG>() as _;
+    (*Request).Options = core::ptr::addr_of_mut!((*FCB).Backlog) as PVOID;
+
+    TdiListen(
+        core::ptr::addr_of_mut!((*FCB).ListenIrp.InFlightRequest),
+        (*FCB).Connection.Object,
+        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionCallInfo),
+        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionReturnInfo),
+        Some(ListenComplete),
+        FCB as PVOID,
+    )
 }
 
-unsafe fn listen_complete_impl(
+unsafe extern "system" fn ListenComplete(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     Context: PVOID,
@@ -362,6 +373,8 @@ unsafe fn listen_complete_impl(
                 core::ptr::addr_of_mut!((*FCB).PendingConnections),
                 core::ptr::addr_of_mut!((*Qelt).ListEntry),
             );
+        } else {
+            ExFreePoolWithTag(Qelt as PVOID, TAG_AFD_ACCEPT_QUEUE);
         }
     }
 
@@ -377,6 +390,11 @@ unsafe fn listen_complete_impl(
         {
             RemoveEntryList(PendingConn);
             SatisfySuperAccept(FCB, PendingIrpPtr, ConnectionData);
+            ExFreePoolWithTag(
+                (*ConnectionData).ConnInfo as PVOID,
+                TAG_AFD_TDI_CONNECTION_INFORMATION,
+            );
+            ExFreePoolWithTag(ConnectionData as PVOID, TAG_AFD_ACCEPT_QUEUE);
         } else {
             SatisfyPreAccept(PendingIrpPtr, ConnectionData);
         }
@@ -397,14 +415,7 @@ unsafe fn listen_complete_impl(
         );
         ASSERT!(Status == STATUS_SUCCESS);
 
-        Status = TdiListen(
-            core::ptr::addr_of_mut!((*FCB).ListenIrp.InFlightRequest),
-            (*FCB).Connection.Object,
-            core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionCallInfo),
-            core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionReturnInfo),
-            Some(ListenComplete),
-            FCB as PVOID,
-        );
+        Status = PostListen(FCB);
 
         if Status == STATUS_PENDING {
             Status = STATUS_SUCCESS;
@@ -460,6 +471,7 @@ pub unsafe extern "C" fn AfdListenSocket(
     }
 
     (*FCB).DelayedAccept = (*ListenReq).UseDelayedAcceptance;
+    (*FCB).Backlog = (*ListenReq).Backlog;
 
     AFD_DbgPrint!(MID_TRACE, b"ADDRESSFILE: %p\n\0".as_ptr() as PCHAR, (*FCB).AddressFile.Handle);
 
@@ -499,14 +511,7 @@ pub unsafe extern "C" fn AfdListenSocket(
 
     (*FCB).SharedData.State = SOCKET_STATE_LISTENING;
 
-    Status = TdiListen(
-        core::ptr::addr_of_mut!((*FCB).ListenIrp.InFlightRequest),
-        (*FCB).Connection.Object,
-        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionCallInfo),
-        core::ptr::addr_of_mut!((*FCB).ListenIrp.ConnectionReturnInfo),
-        Some(ListenComplete),
-        FCB as PVOID,
-    );
+    Status = PostListen(FCB);
 
     DbgPrint(b"[AFD] ListenSocket TdiListen=0x%x\n\0".as_ptr() as PCHAR, Status);
     if Status == STATUS_PENDING {
@@ -618,7 +623,15 @@ pub unsafe extern "C" fn AfdAccept(
 
             AFD_DbgPrint!(MID_TRACE, b"Completed a wait for accept\n\0".as_ptr() as PCHAR);
 
-            ExFreePoolWithTag(PendingConnObj as *mut core::ffi::c_void, TAG_AFD_ACCEPT_QUEUE);
+            // The C leaks ConnInfo here and at the other places that free a queue entry.
+            ExFreePoolWithTag(
+                (*PendingConnObj).ConnInfo as PVOID,
+                TAG_AFD_TDI_CONNECTION_INFORMATION,
+            );
+            ExFreePoolWithTag(
+                PendingConnObj as *mut core::ffi::c_void,
+                TAG_AFD_ACCEPT_QUEUE,
+            );
 
             if !IsListEmpty(core::ptr::addr_of_mut!((*FCB).PendingConnections)) {
                 (*FCB).PollState |= AFD_EVENT_ACCEPT;
