@@ -188,7 +188,8 @@ pub static PsThreadInfoClass: [INFORMATION_CLASS_INFO; 39] = [
     /* 14 ThreadPriorityBoost                  */ iqs_same::<ULONG, ULONG>(ICIF_QUERY | ICIF_SET),
     /* 15 ThreadSetTlsArrayAddress             */ iqs_same::<*const u8, ULONG>(ICIF_SET | ICIF_SIZE_VARIABLE),
     /* 16 ThreadIsIoPending                    */ iqs_same::<ULONG, ULONG>(ICIF_QUERY),
-    /* 17 ThreadHideFromDebugger               */ iqs_same::<C_CHAR, ULONG>(ICIF_SET | ICIF_SET_SIZE_VARIABLE),
+    // 17 can be queried on Windows 11, not in 2003: exactly one byte, at any address.
+    /* 17 ThreadHideFromDebugger               */ iqs::<C_BOOLEAN, C_BOOLEAN, C_CHAR, ULONG>(ICIF_QUERY | ICIF_SET | ICIF_SET_SIZE_VARIABLE),
     /* 18 ThreadBreakOnTermination             */ iqs_same::<ULONG, ULONG>(ICIF_QUERY | ICIF_SET),
     /* 19 ThreadSwitchLegacyState              */ iqs_same::<ULONG, ULONG>(ICIF_SET),
     /* 20 ThreadIsTerminated                   */ iqs_same::<ULONG, ULONG>(ICIF_QUERY),

@@ -9483,10 +9483,10 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationThread(a: *mut ULONG) -> NTST
             return St;
         }
 
-        /* Width-identical info classes: LARGE_INTEGERs / ULONGs only. */
-        1 | 11 | 12 | 14 | 16 => {
+        /* Width-identical info classes: LARGE_INTEGERs, ULONGs and one BOOLEAN. */
+        1 | 11 | 12 | 14 | 16 | 17 => {
             /* 1: ThreadTimes, 11: ThreadPerformanceCount, 12: ThreadAmILastThread,
-             * 14: ThreadPriorityBoost, 16: ThreadIsIoPending */
+             * 14: ThreadPriorityBoost, 16: ThreadIsIoPending, 17: ThreadHideFromDebugger */
             return NtQueryInformationThread(Thread, Class, Buf32, Len32, RetLen32 as PULONG);
         }
 

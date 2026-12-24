@@ -2596,6 +2596,36 @@ pub unsafe extern "system" fn NtQueryInformationThread(
             }
         }
 
+        // Not in the C (Windows 2003 has only the set).
+        ThreadHideFromDebugger => {
+            Length = core::mem::size_of::<BOOLEAN>() as ULONG;
+
+            if ThreadInformationLength != Length {
+                Status = STATUS_INFO_LENGTH_MISMATCH;
+            } else {
+                Status = ObReferenceObjectByHandle(
+                    ThreadHandle,
+                    Access,
+                    PsThreadType,
+                    PreviousMode,
+                    &mut Thread as *mut _ as *mut PVOID,
+                    core::ptr::null_mut(),
+                );
+                if Status >= 0 {
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let hidden = (*(Thread.as_ptr() as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.HideFromDebugger();
+                    if let Err(s) = probe_write_user::<BOOLEAN>(ThreadInformation as *mut BOOLEAN, (hidden != 0) as BOOLEAN, InfoMode) {
+                        return s;
+                    }
+
+                    drop(Thread);
+                }
+            }
+        }
+
         ThreadIsTerminated => {
             Length = core::mem::size_of::<ULONG>() as ULONG;
 
