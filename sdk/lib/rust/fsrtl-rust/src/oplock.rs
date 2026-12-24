@@ -16,7 +16,6 @@ use ntkrnl_sys::ddk::{
     IoMarkIrpPending,
     IoReleaseCancelSpinLock,
     IoSetCancelRoutine,
-    IofCompleteRequest,
     KEVENT,
     KeInitializeEvent,
     KeWaitForSingleObject,
@@ -30,6 +29,7 @@ use ntkrnl_sys::ddk::{
     _ETHREAD,
     PFILE_OBJECT,
 };
+use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::ke::KeSetEvent;
 use ntkrnl_sys::mm::{NonPagedPool, PagedPool};
@@ -39,11 +39,6 @@ use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 extern "system" {
     fn KeGetCurrentThread() -> ntkrnl_sys::ddk::PKTHREAD;
-}
-
-#[inline(always)]
-unsafe fn IoCompleteRequest(Irp: PIRP, PriorityBoost: i32) {
-    IofCompleteRequest(Irp, PriorityBoost as i8);
 }
 
 const IRP_PAGING_IO: ULONG = 0x2; // xdk/iotypes.h
@@ -72,7 +67,7 @@ const BROKEN_TO_CLOSE_PENDING: ULONG = 0x800;
 const BROKEN_ANY: ULONG = BROKEN_TO_LEVEL_2 | BROKEN_TO_NONE | BROKEN_TO_NONE_FROM_LEVEL_2 | BROKEN_TO_CLOSE_PENDING;
 
 const TAG_OPLOCK: ULONG = 0x6F725346;
-const IO_DISK_INCREMENT: i32 = 1;
+const IO_DISK_INCREMENT: i8 = 1;
 const IO_NO_INCREMENT: i32 = 0;
 
 #[repr(C)]
@@ -370,12 +365,12 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
         }
     } else if ((*oplock).Flags & (BROKEN_TO_NONE | BROKEN_TO_LEVEL_2)) != 0 {
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-        IofCompleteRequest(irp, IO_DISK_INCREMENT as i8);
+        IoCompleteRequest(irp, IO_DISK_INCREMENT);
         (*oplock).Flags = NO_OPLOCK;
     } else if ((*oplock).Flags & BROKEN_TO_NONE_FROM_LEVEL_2) != 0 {
         (*irp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
-        IofCompleteRequest(irp, IO_DISK_INCREMENT as i8);
+        IoCompleteRequest(irp, IO_DISK_INCREMENT);
         (*oplock).Flags = NO_OPLOCK;
     }
 
