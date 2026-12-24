@@ -1,0 +1,112 @@
+/* A page taken away on one processor must be gone on the others too. One thread writes to a page
+ * without pause on processor 1; the main thread, on processor 0, protects, unmaps or decommits it.
+ * Once that call has returned, the writer must fault on its next write. A writer that carries on
+ * is using a stale address translation, and writes into a page that may have a new owner. */
+#include <windows.h>
+#include <stdio.h>
+#include <stdarg.h>
+
+#define ROUNDS 50               /* of each kind */
+
+static volatile LONG *page;     /* what the writer writes to */
+static volatile LONG written;   /* the writer's count, in a page that stays */
+static volatile LONG faulted, stop;
+static HANDLE resume;
+static int failed;
+
+static void say(const char *fmt, ...)
+{
+    char b[300]; va_list ap;
+    va_start(ap, fmt); vsnprintf(b, sizeof b, fmt, ap); va_end(ap); b[sizeof b - 1] = 0;
+    OutputDebugStringA(b);
+    fputs(b, stdout); fflush(stdout);
+}
+
+static LONG CALLBACK fault(EXCEPTION_POINTERS *e)
+{
+    EXCEPTION_RECORD *r = e->ExceptionRecord;
+    if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || (r->ExceptionInformation[1] & ~(ULONG_PTR)4095) != (ULONG_PTR)page)
+        return EXCEPTION_CONTINUE_SEARCH;
+    faulted = 1;
+    WaitForSingleObject(resume, INFINITE);  /* the page is back: write again */
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+static DWORD WINAPI writer(void *unused)
+{
+    LONG n = 0;
+    while (!stop) { page[0] = ++n; written = n; }
+    return 0;
+}
+
+static double ms(void)
+{
+    LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
+    return t.QuadPart * 1000.0 / f.QuadPart;
+}
+
+/* The writer is at work again. */
+static int busy(void)
+{
+    LONG n = written; double t = ms();
+    while (written - n < 1000) if (ms() - t > 10000) return 0;
+    return 1;
+}
+
+enum { PROTECT, UNMAP, DECOMMIT };
+static const char *const names[] = { "protect", "unmap", "decommit" };
+
+static void kind(int k)
+{
+    HANDLE section = NULL, thread; void *at; DWORD old; int i, bad = 0; LONG most = 0; BOOL ok = TRUE;
+
+    if (k == UNMAP) {
+        section = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, NULL);
+        at = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, 0);
+    } else at = VirtualAlloc(NULL, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!at) { say("[STALETLB] FAIL %s: no page, error %lu\n", names[k], GetLastError()); failed = 1; return; }
+    page = at; stop = 0; faulted = 0;
+    thread = CreateThread(NULL, 0, writer, NULL, CREATE_SUSPENDED, NULL);
+    if (!thread || !SetThreadAffinityMask(thread, 2)) { say("[STALETLB] FAIL %s: no writer, error %lu\n", names[k], GetLastError()); failed = 1; return; }
+    ResumeThread(thread);
+
+    for (i = 0; i < ROUNDS; i++) {
+        LONG n, more; double t;
+        if (!busy()) { say("[STALETLB] FAIL %s: the writer stopped in round %d\n", names[k], i); failed = 1; break; }
+        if (k == PROTECT) ok = VirtualProtect(at, 4096, PAGE_NOACCESS, &old);
+        else if (k == UNMAP) ok = UnmapViewOfFile(at);
+        else ok = VirtualFree(at, 4096, MEM_DECOMMIT);
+        n = written;
+        if (!ok) { say("[STALETLB] FAIL %s: error %lu\n", names[k], GetLastError()); failed = 1; break; }
+        for (t = ms(); !faulted && ms() - t < 200; ) ;
+        more = written - n;
+        /* A write from before the call may still be waiting to be counted. */
+        if (more > 1) { bad++; if (more > most) most = more; }
+        /* A thread switch on its processor ends the stale translation at the latest. */
+        for (t = ms(); !faulted && ms() - t < 10000; ) Sleep(1);
+        if (!faulted) { say("[STALETLB] FAIL %s: the writer never faulted\n", names[k]); failed = 1; break; }
+        if (k == PROTECT) ok = VirtualProtect(at, 4096, PAGE_READWRITE, &old);
+        else if (k == UNMAP) ok = MapViewOfFileEx(section, FILE_MAP_WRITE, 0, 0, 0, at) == at;
+        else ok = VirtualAlloc(at, 4096, MEM_COMMIT, PAGE_READWRITE) == at;
+        if (!ok) { say("[STALETLB] FAIL %s: the page did not come back, error %lu\n", names[k], GetLastError()); failed = 1; break; }
+        faulted = 0; SetEvent(resume);
+    }
+    say("[STALETLB] %s %s: %d of %d rounds wrote on after the page was gone, %ld writes at most\n",
+        bad ? "FAIL" : "ok", names[k], bad, i, most);
+    if (bad) failed = 1;
+    if (i < ROUNDS) return;     /* the writer may be stuck in its fault: leave it */
+    stop = 1; WaitForSingleObject(thread, 10000); CloseHandle(thread);
+}
+
+int main(void)
+{
+    SYSTEM_INFO si; int k;
+    GetSystemInfo(&si);
+    if (si.dwNumberOfProcessors < 2) { say("[STALETLB] FAIL needs two processors (--smp 2)\n[STALETLB] done FAIL\n"); return 1; }
+    SetThreadAffinityMask(GetCurrentThread(), 1);
+    resume = CreateEventA(NULL, FALSE, FALSE, NULL);
+    AddVectoredExceptionHandler(1, fault);
+    for (k = PROTECT; k <= DECOMMIT; k++) kind(k);
+    say("[STALETLB] done %s\n", failed ? "FAIL" : "PASS");
+    ExitProcess(failed);
+}
