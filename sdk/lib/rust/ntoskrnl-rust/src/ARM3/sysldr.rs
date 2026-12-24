@@ -1751,6 +1751,7 @@ pub unsafe extern "system" fn MmMakeKernelResourceSectionWritable() {
     }
 }
 
+// EMPTY-BY-DESIGN: the C looks the driver up in a list, then answers FALSE either way.
 unsafe fn MiUseLargeDriverPage(
     _number_of_ptes: ULONG,
     _image_base_address: *mut PVOID,

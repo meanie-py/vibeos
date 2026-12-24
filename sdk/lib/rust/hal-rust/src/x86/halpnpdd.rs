@@ -395,6 +395,7 @@ pub unsafe extern "system" fn HalpAddDevice(
 // HalpQueryInterface — stub (logged UNIMPLEMENTED in C).
 // ---------------------------------------------------------------------------
 
+// EMPTY-BY-DESIGN: the C logs which interface it was, then says no as well.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn HalpQueryInterface(
     _DeviceObject: PDEVICE_OBJECT,
