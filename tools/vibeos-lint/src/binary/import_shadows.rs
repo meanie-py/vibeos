@@ -210,21 +210,27 @@ fn unit_of(root: &Path, arch: &str, krate: &str, pes: &[PathBuf]) -> Result<(Pat
         }
     }
     if found.len() > 1 {
-        let depfiles: String = pes
+        // Beside an image: the depfiles name the unit of its link (not after a hit), and
+        // cmake's spec of the cell names the .exe it builds now.
+        let beside: String = pes
             .iter()
-            .flat_map(|p| ["d", "cargo.d"].map(|x| format!("{}.{x}", p.display())))
+            .flat_map(|p| {
+                let image = p.display();
+                [format!("{image}.d"), format!("{image}.cargo.d"), format!("{}.cell-cache", p.with_extension("").display())]
+            })
             .filter_map(|p| fs::read_to_string(p).ok())
             .collect();
         let named = |release: &Path| {
-            let dir = release.strip_prefix(&target).unwrap_or(release);
-            depfiles.contains(&format!("/{}/build/{krate}-", dir.display()))
+            let dir = release.strip_prefix(&target).unwrap_or(release).display();
+            beside.contains(&format!("/{dir}/build/{krate}-"))
+                || beside.lines().any(|l| l.starts_with("out\t") && l.contains(&format!("/{dir}/")))
         };
         if found.keys().filter(|r| named(r)).count() == 1 {
             found.retain(|r, _| named(r));
         }
     }
     if found.len() > 1 {
-        return Err(format!("build-script units for {} targets, and no depfile names one of them", found.len()));
+        return Err(format!("build-script units for {} targets, and nothing beside its image names one of them", found.len()));
     }
     let (release, units) = found
         .pop_first()
@@ -920,6 +926,11 @@ cargo:rustc-link-arg=--entry=DllMain
         let new = format!("{}/build/x-cargo-0000000000000001/output", Tree::RELEASE);
         t.put("build-i386/x.dll.d", &format!("x.dll: /tmp/vibeos/{new} /tmp/vibeos/sdk/lib/rust/x-cargo/build.rs\n"));
         assert_eq!(picked(), Ok(t.0.join(new)));
+        // After a hit the depfile names no unit; cmake's spec still names the current target.
+        t.put("build-i386/x.dll.d", "x.dll: /tmp/vibeos/sdk/lib/rust/x-cargo/build.rs\n");
+        assert!(picked().is_err());
+        t.put("build-i386/x.cell-cache", &format!("s\nout\t/tmp/vibeos/{}/x-y.exe\n", Tree::RELEASE));
+        assert!(picked().unwrap().starts_with(t.0.join(Tree::RELEASE)));
         // A depfile without its image is what a retired module leaves.
         assert_eq!(live_cells(&t.0.join("build-i386")).len(), 1);
         fs::remove_file(&pe).unwrap();
