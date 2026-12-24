@@ -1213,16 +1213,12 @@ pub unsafe extern "system" fn UniataFindBusMasterController(
             // both branches set found = FALSE in C
             found = FALSE as BOOLEAN;
         }
+        // UniataChipDetect knows this chip, so its own setup applies.
+        _ if found != 0 => {}
+        // Unknown chip: try generic DMA if it seems possible.
         _ => {
-            if found != 0 {
-                // break
-            } else if Ata_is_supported_dev(&pciData) {
-                found = TRUE as BOOLEAN;
-            } else if ((*deviceExtension).HwFlags & UNIATA_AHCI) != 0 {
-                found = TRUE as BOOLEAN;
-            } else {
-                found = FALSE as BOOLEAN;
-            }
+            found = (Ata_is_supported_dev(&pciData)
+                || ((*deviceExtension).HwFlags & UNIATA_AHCI) != 0) as BOOLEAN;
             (*deviceExtension).UnknownDev = TRUE as BOOLEAN;
         }
     }

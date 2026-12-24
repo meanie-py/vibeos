@@ -1262,7 +1262,7 @@ unsafe fn dma_init_vendor(
                 if wdmamode >= 2 && apiomode >= 4 {
                     if setmode(ATA_WDMA2) != 0 {
                         let mut a: UCHAR = 0; get_pci!(0x54, a, 1);
-                        set_pci!(0x54, a as ULONG | (0x01 << dev) | (((udmamode as ULONG)+1) << (dev*2)), UCHAR, 1);
+                        set_pci!(0x54, a as ULONG | (0x01 << dev), UCHAR, 1); // UDMA field stays 0: this is WDMA2
                         set_pci!(0x4a, reg4a, UCHAR, 1);
                         set_pci!(reg, reg4x2, USHORT, 2);
                         ret!(true);
@@ -1286,7 +1286,7 @@ unsafe fn dma_init_vendor(
                 if wdmamode >= 2 && apiomode >= 4 {
                     if setmode(ATA_WDMA2) != 0 {
                         let mut a: USHORT = 0; get_pci!(0x44, a, 2);
-                        set_pci!(0x44, (a as ULONG & !(0x000f << (dev*4))) | (((udmamode as ULONG)+1) << (dev*4)), USHORT, 2);
+                        set_pci!(0x44, a as ULONG & !(0x000f << (dev*4)), USHORT, 2); // UDMA field 0: this is WDMA2
                         set_pci!(0x4a, reg4a, UCHAR, 1);
                         set_pci!(reg, reg4x, UCHAR, 1);
                         ret!(true);
@@ -1353,7 +1353,7 @@ unsafe fn dma_init_vendor(
                     }
                     i -= 1;
                 }
-                ret!(false);
+                ret!(true); // the C returns here; it never tries generic DMA
             }
         }
         x if x == ATA_AMD_ID || x == ATA_NVIDIA_ID || x == ATA_VIA_ID => {
