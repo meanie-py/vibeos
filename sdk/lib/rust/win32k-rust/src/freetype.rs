@@ -99,7 +99,7 @@ static mut g_FontListHead: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mu
 static mut g_FontCacheListHead: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
 static mut g_FontLinkCache: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
 static mut g_FontSubstListHead: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
-
+static mut s_FontLookupCacheList: _LIST_ENTRY = _LIST_ENTRY { Flink: core::ptr::null_mut(), Blink: core::ptr::null_mut() };
 
 // --- long-tail consts / helpers / dropped globals ---
 pub const STATUS_UNSUCCESSFUL: NTSTATUS = 0xC0000001u32 as NTSTATUS;
@@ -381,6 +381,20 @@ pub static mut s_fFontLinkUseSymbol: BOOL = 0;
 pub const MAX_FONTLINK_CACHE: i32 = 128;
 
 pub static mut g_nFontLinkCacheCount: LONG = 0;
+
+#[repr(C)]
+pub struct _FONT_LOOKUP_CACHE {
+    pub ListEntry: _LIST_ENTRY,
+    pub LogFont: LOGFONTW,
+    pub SharedFace: PSHARED_FACE,
+    pub pFontObj: *mut FONTOBJ,
+}
+pub type FONT_LOOKUP_CACHE = _FONT_LOOKUP_CACHE;
+pub type PFONT_LOOKUP_CACHE = *mut _FONT_LOOKUP_CACHE;
+
+pub const MAX_FONT_LOOKUP_CACHE: i32 = 64;
+
+pub static mut s_FontLookupCacheCount: ULONG = 0;
 
 pub static identityMat: FT_Matrix = FT_Matrix {
     xx: (1 << 16) as FT_Fixed,
@@ -1234,6 +1248,52 @@ unsafe fn IntLoadFontSubstList_impl(pHead: PLIST_ENTRY) -> BOOL {
     NT_SUCCESS(Status) as BOOL
 }
 
+unsafe fn FontLookUp_Destroy(pCache: PFONT_LOOKUP_CACHE) {
+    SharedFace_Release((*pCache).SharedFace, 0);
+    ExFreePoolWithTag(pCache as *mut core::ffi::c_void, TAG_FONT);
+}
+
+unsafe fn FontLookUp_Cleanup(bDoLock: BOOL, SharedFace: PSHARED_FACE) {
+    if bDoLock != 0 {
+        IntLockFreeType();
+    }
+
+    let pHead: PLIST_ENTRY = core::ptr::addr_of_mut!(s_FontLookupCacheList);
+    let mut pEntry: PLIST_ENTRY;
+    let mut pCache: PFONT_LOOKUP_CACHE;
+
+    if !SharedFace.is_null() {
+        pEntry = (*pHead).Flink;
+        while pEntry != pHead {
+            pCache = (pEntry as *mut u8)
+                .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry))
+                as PFONT_LOOKUP_CACHE;
+            // Step BEFORE destroying: the C reads `pEntry->Flink` after FontLookUp_Destroy has
+            // freed the entry that holds it. Unreachable while font removal never matched.
+            let pNext: PLIST_ENTRY = (*pEntry).Flink;
+            if (*pCache).SharedFace == SharedFace {
+                RemoveEntryList(core::ptr::addr_of_mut!((*pCache).ListEntry));
+                FontLookUp_Destroy(pCache);
+                s_FontLookupCacheCount -= 1;
+            }
+            pEntry = pNext;
+        }
+    } else {
+        while IsListEmpty(pHead) == 0 {
+            pEntry = RemoveHeadList(pHead);
+            pCache = (pEntry as *mut u8)
+                .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry))
+                as PFONT_LOOKUP_CACHE;
+            FontLookUp_Destroy(pCache);
+        }
+        s_FontLookupCacheCount = 0;
+    }
+
+    if bDoLock != 0 {
+        IntUnLockFreeType();
+    }
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn InitFontSupport() -> BOOL {
@@ -1254,6 +1314,7 @@ unsafe fn InitFontSupport_impl() -> BOOL {
     InitializeListHead(core::ptr::addr_of_mut!(g_FontCacheListHead));
     InitializeListHead(core::ptr::addr_of_mut!(g_FontLinkCache));
     InitializeListHead(core::ptr::addr_of_mut!(g_FontSubstListHead));
+    InitializeListHead(core::ptr::addr_of_mut!(s_FontLookupCacheList));
 
     g_FontCacheNumEntries = 0;
 
@@ -1309,6 +1370,9 @@ unsafe fn FreeFontSupport_impl() {
 
     // Cleanup the FontLink cache
     FontLink_CleanupCache();
+
+    // Cleanup FONT_LOOKUP_CACHE
+    FontLookUp_Cleanup(0, core::ptr::null_mut());
 
     // Free font cache list
     pHead = core::ptr::addr_of_mut!(g_FontCacheListHead);
@@ -2795,8 +2859,9 @@ unsafe fn IntGdiRemoveFontResourceSingle_impl(
             }
             !Stored.is_null() && _wcsicmp(Stored, pszFileTitle) == 0
         } {
-            // Only UNLINK here. The C cleans up in place, but CleanupFontEntry (via
-            // SharedFace_Release(.., TRUE)) takes the FreeType lock this loop already holds -- a non-recursive fast mutex, so the first match self-deadlocks.
+            // Only UNLINK here. The C cleans up in place, but FontLookUp_Cleanup(TRUE, ..) and
+            // CleanupFontEntry (via SharedFace_Release(.., TRUE)) each take the FreeType lock this
+            // loop already holds -- a non-recursive fast mutex, so the first match self-deadlocks.
             // The C never matched (the comparison above), so it never hung; once it matched,
             // gdi32_apitest GetFontResourceInfoW hung in NtGdiRemoveFontResourceW.
             RemoveEntryList(core::ptr::addr_of_mut!((*FontEntry).ListEntry));
@@ -2816,6 +2881,7 @@ unsafe fn IntGdiRemoveFontResourceSingle_impl(
         CurrentEntry = RemoveHeadList(&mut Removed);
         FontEntry = (CurrentEntry as *mut u8)
             .sub(core::mem::offset_of!(_FONT_ENTRY, ListEntry)) as PFONT_ENTRY;
+        FontLookUp_Cleanup(1, (*(*FontEntry).Font).SharedFace);
         CleanupFontEntry(FontEntry);
         if dwFlags & AFRX_WRITE_REGISTRY != 0 {
             IntDeleteRegFontEntries(pszFileTitle, dwFlags);
@@ -6690,6 +6756,61 @@ pub unsafe extern "C" fn IntPopulateFontGdi(
     }
 }
 
+unsafe fn FontLookUp_LookUp(pLogFont: *const LOGFONTW) -> PFONT_LOOKUP_CACHE {
+    let pHead: PLIST_ENTRY = core::ptr::addr_of_mut!(s_FontLookupCacheList);
+    let mut Entry: PLIST_ENTRY = (*pHead).Flink;
+    while Entry != pHead {
+        let pEntry = (Entry as *mut u8)
+            .offset(-(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry) as isize))
+            as *mut _FONT_LOOKUP_CACHE;
+        if RtlEqualMemory(
+            core::ptr::addr_of!((*pEntry).LogFont) as *const core::ffi::c_void,
+            pLogFont as *const core::ffi::c_void,
+            core::mem::size_of::<LOGFONTW>(),
+        ) {
+            RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
+            InsertHeadList(
+                core::ptr::addr_of_mut!(s_FontLookupCacheList),
+                core::ptr::addr_of_mut!((*pEntry).ListEntry),
+            );
+            return pEntry;
+        }
+        Entry = (*Entry).Flink;
+    }
+    core::ptr::null_mut()
+}
+
+unsafe fn FontLookUp_Add(LogFont: *const LOGFONTW, SharedFace: PSHARED_FACE, pFontObj: *mut FONTOBJ) {
+    if s_FontLookupCacheCount >= (MAX_FONT_LOOKUP_CACHE as _) {
+        let OldestEntry = RemoveTailList(core::ptr::addr_of_mut!(s_FontLookupCacheList));
+        let pOldCache = (OldestEntry as *mut u8)
+            .sub(core::mem::offset_of!(_FONT_LOOKUP_CACHE, ListEntry)) as PFONT_LOOKUP_CACHE;
+        FontLookUp_Destroy(pOldCache);
+        s_FontLookupCacheCount -= 1;
+    }
+
+    let pEntry = ExAllocatePoolWithTag(
+        PagedPool,
+        core::mem::size_of::<_FONT_LOOKUP_CACHE>() as SIZE_T as _ ,
+        TAG_FONT,
+    ) as PFONT_LOOKUP_CACHE;
+    if !pEntry.is_null() {
+        core::ptr::copy_nonoverlapping(
+            LogFont,
+            core::ptr::addr_of_mut!((*pEntry).LogFont),
+            1,
+        );
+        (*pEntry).SharedFace = SharedFace;
+        SharedFace_AddRef(SharedFace);
+        (*pEntry).pFontObj = pFontObj;
+        InsertHeadList(
+            core::ptr::addr_of_mut!(s_FontLookupCacheList),
+            core::ptr::addr_of_mut!((*pEntry).ListEntry),
+        );
+        s_FontLookupCacheCount += 1;
+    }
+}
+
 unsafe fn IntRealizeFont(mut pLogFont: *const LOGFONTW, TextObj: PTEXTOBJ) -> PSHARED_FACE {
     let mut LogFont: LOGFONTW = *pLogFont;
     RtlZeroMemory(
@@ -6707,27 +6828,29 @@ unsafe fn IntRealizeFont(mut pLogFont: *const LOGFONTW, TextObj: PTEXTOBJ) -> PS
     SubstituteFontRecurse(&mut SubstitutedLogFont);
 
     let mut pFontObj: *mut FONTOBJ = core::ptr::null_mut();
-    // Searched every time: the answer changes with every font that comes or goes, and a
-    // process sees its own private fonts first. A list keyed by the LOGFONT alone gave one
-    // process's private font to the others, and the old choice after a new font was added.
-    let mut MatchPenalty: ULONG = 0xFFFFFFFF;
-    let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
+    let pLookUp: PFONT_LOOKUP_CACHE = FontLookUp_LookUp(pLogFont);
+    if !pLookUp.is_null() {
+        pFontObj = (*pLookUp).pFontObj;
+    } else {
+        let mut MatchPenalty: ULONG = 0xFFFFFFFF;
+        let Win32Process: PPROCESSINFO = PsGetCurrentProcessWin32Process() as _ ;
 
-    IntLockProcessPrivateFonts(Win32Process as _ );
-    FindBestFontFromList(
-        &mut pFontObj,
-        &mut MatchPenalty,
-        &SubstitutedLogFont,
-        core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead),
-    );
-    IntUnLockProcessPrivateFonts(Win32Process as _ );
+        IntLockProcessPrivateFonts(Win32Process as _ );
+        FindBestFontFromList(
+            &mut pFontObj,
+            &mut MatchPenalty,
+            &SubstitutedLogFont,
+            core::ptr::addr_of_mut!((*Win32Process).PrivateFontListHead),
+        );
+        IntUnLockProcessPrivateFonts(Win32Process as _ );
 
-    FindBestFontFromList(
-        &mut pFontObj,
-        &mut MatchPenalty,
-        &SubstitutedLogFont,
-        core::ptr::addr_of_mut!(g_FontListHead),
-    );
+        FindBestFontFromList(
+            &mut pFontObj,
+            &mut MatchPenalty,
+            &SubstitutedLogFont,
+            core::ptr::addr_of_mut!(g_FontListHead),
+        );
+    }
 
     if pFontObj.is_null() {
         static mut s_NoFontWarned: LONG = 0;
@@ -6742,6 +6865,10 @@ unsafe fn IntRealizeFont(mut pLogFont: *const LOGFONTW, TextObj: PTEXTOBJ) -> PS
     }
 
     IntPopulateFontGdi(pFontGDI, pFontObj, pLogFont);
+
+    if pLookUp.is_null() {
+        FontLookUp_Add(pLogFont, (*pFontGDI).SharedFace, pFontObj);
+    }
 
     (*pFontGDI).SharedFace
 }
