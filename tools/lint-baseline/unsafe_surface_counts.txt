@@ -210,7 +210,7 @@ eventlog-rust 76
 eventvwr-rust 86
 evr-rust 668
 evtlib-rust 20
-ex-rust 624
+ex-rust 661
 expand-rust 5
 explorer-rust 782
 explorer-sys 24
@@ -457,14 +457,14 @@ notepad-rust 94
 npfs-rust 128
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 344
+ntdll-rust 362
 ntdll-sys 20
 ntdsapi-rust 10
 ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2305
+ntoskrnl-rust 2304
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
@@ -792,7 +792,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1131
+wow64-rust 1141
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

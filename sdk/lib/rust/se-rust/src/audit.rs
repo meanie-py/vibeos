@@ -328,6 +328,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
     if (audit_type != AuditEventObjectAccess)
         && (audit_type != AuditEventDirectoryServiceAccess)
     {
+        DPRINT1!("Invalid audit type: %u\n", audit_type);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -336,12 +337,14 @@ unsafe fn SepAccessCheckAndAuditAlarm(
     if client_token_handle.is_null() {
         if subject_context.ClientToken.is_null() {
             status = STATUS_NO_IMPERSONATION_TOKEN;
+            DPRINT1!("No token\n");
             SeReleaseSubjectContext(&mut subject_context);
             return status;
         }
 
         if subject_context.ImpersonationLevel < SecurityIdentification {
             status = STATUS_BAD_IMPERSONATION_LEVEL;
+            DPRINT1!("Invalid impersonation level 0x%lx\n", subject_context.ImpersonationLevel);
             SeReleaseSubjectContext(&mut subject_context);
             return status;
         }
@@ -351,6 +354,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         result_list_length = object_type_list_length;
         if (result_list_length == 0) || (result_list_length > 0x1000) {
             status = STATUS_INVALID_PARAMETER;
+            DPRINT1!("Invalid ResultListLength: 0x%lx\n", result_list_length);
             SeReleaseSubjectContext(&mut subject_context);
             return status;
         }
@@ -362,6 +366,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         ) as PACCESS_MASK;
         if safe_granted_access_list.is_null() {
             status = STATUS_INSUFFICIENT_RESOURCES;
+            DPRINT1!("Failed to allocate access lists\n");
             SeReleaseSubjectContext(&mut subject_context);
             return status;
         }
@@ -380,6 +385,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         core::mem::size_of::<NTSTATUS>(),
         UserMode,
     ) {
+        DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
         if allocated_result_lists != 0 {
             ExFreePoolWithTag(safe_granted_access_list as PVOID, TAG_SEPA);
         }
@@ -393,6 +399,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         core::mem::size_of::<ACCESS_MASK>(),
         UserMode,
     ) {
+        DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
         if allocated_result_lists != 0 {
             ExFreePoolWithTag(safe_granted_access_list as PVOID, TAG_SEPA);
         }
@@ -406,6 +413,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         core::mem::size_of::<ULONG>(),
         UserMode,
     ) {
+        DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
         if allocated_result_lists != 0 {
             ExFreePoolWithTag(safe_granted_access_list as PVOID, TAG_SEPA);
         }
@@ -417,6 +425,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
     local_generic_mapping = match read_back(generic_mapping as *const _GENERIC_MAPPING) {
         Ok(v) => v,
         Err(s) => {
+            DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
             if allocated_result_lists != 0 {
                 ExFreePoolWithTag(safe_granted_access_list as PVOID, TAG_SEPA);
             }
@@ -435,6 +444,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
             core::ptr::null_mut(),
         );
         if status < 0 {
+            DPRINT1!("Failed to reference token handle %p: %lx\n", *client_token_handle, status);
             if allocated_result_lists != 0 {
                 ExFreePoolWithTag(safe_granted_access_list as PVOID, TAG_SEPA);
             }
@@ -448,6 +458,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
 
     have_audit_privilege = SeCheckAuditPrivilege(&mut subject_context, UserMode);
     if have_audit_privilege == 0 && (flags & AUDIT_ALLOW_NO_PRIVILEGE) == 0 {
+        DPRINT1!("Caller does not have SeAuditPrivilege\n");
         status = STATUS_PRIVILEGE_NOT_HELD;
         if !client_token.is_null() {
             ObDereferenceObject(client_token as PVOID);
@@ -461,6 +472,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
     }
 
     if (desired_access & (GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | GENERIC_ALL)) != 0 {
+        DPRINT1!("Generic access rights requested: 0x%lx\n", desired_access);
         status = STATUS_GENERIC_NOT_MAPPED;
         if !client_token.is_null() {
             ObDereferenceObject(client_token as PVOID);
@@ -481,6 +493,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         &mut captured_security_descriptor,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture security descriptor!\n");
         if !client_token.is_null() {
             ObDereferenceObject(client_token as PVOID);
             subject_context.ClientToken = subject_context_token as PACCESS_TOKEN;
@@ -496,6 +509,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         || SepGetGroupFromDescriptor(captured_security_descriptor).is_null()
     {
         status = STATUS_INVALID_SECURITY_DESCR;
+        DPRINT1!("Invalid security descriptor\n");
         if !captured_security_descriptor.is_null() {
             SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
         }
@@ -516,6 +530,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         subsystem_name,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture subsystem name!\n");
         if !captured_security_descriptor.is_null() {
             SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
         }
@@ -536,6 +551,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         object_type_name,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture object type name!\n");
         if !captured_subsystem_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_subsystem_name, UserMode);
         }
@@ -559,6 +575,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         object_name,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture object name!\n");
         if !captured_object_type_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_object_type_name, UserMode);
         }
@@ -588,6 +605,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
             &mut captured_principal_self_sid,
         );
         if status < 0 {
+            DPRINT1!("Failed to capture PrincipalSelfSid!\n");
             if !captured_object_name.Buffer.is_null() {
                 ReleaseCapturedUnicodeString(&mut captured_object_name, UserMode);
             }
@@ -619,6 +637,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
         &mut captured_object_type_list,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture object type list!\n");
         if !captured_principal_self_sid.is_null() {
             SepReleaseSid(captured_principal_self_sid, UserMode, 0u8);
         }
@@ -678,6 +697,7 @@ unsafe fn SepAccessCheckAndAuditAlarm(
                     access_status_list.offset(i as isize),
                     *safe_access_status_list.offset(i as isize),
                 ) {
+                    DPRINT1!("Exception while copying back data: 0x%lx\n", s);
                     status = s;
                     break 'writeback;
                 }
@@ -685,12 +705,14 @@ unsafe fn SepAccessCheckAndAuditAlarm(
                     granted_access_list.offset(i as isize),
                     *safe_granted_access_list.offset(i as isize),
                 ) {
+                    DPRINT1!("Exception while copying back data: 0x%lx\n", s);
                     status = s;
                     break 'writeback;
                 }
             }
             // Write-back to user-mode pointer
             if let Err(s) = probe_write_user(generate_on_close, local_generate_on_close, UserMode) {
+                DPRINT1!("Exception while copying back data: 0x%lx\n", s);
                 status = s;
             }
         }
@@ -892,6 +914,7 @@ pub unsafe extern "system" fn NtCloseObjectAuditAlarm(
     SeCaptureSubjectContext(&mut subject_context);
 
     if SeCheckAuditPrivilege(&mut subject_context, previous_mode) == 0 {
+        DPRINT1!("Caller does not have SeAuditPrivilege\n");
         status = STATUS_PRIVILEGE_NOT_HELD;
         SeReleaseSubjectContext(&mut subject_context);
         return status;
@@ -903,6 +926,7 @@ pub unsafe extern "system" fn NtCloseObjectAuditAlarm(
         subsystem_name,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture subsystem name!\n");
         SeReleaseSubjectContext(&mut subject_context);
         return status;
     }
@@ -1016,6 +1040,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference token handle %p: %lx\n", client_token_handle, status);
         return status;
     }
 
@@ -1026,12 +1051,14 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
     if ((*client_token).TokenType == TokenImpersonation)
         && ((*client_token).ImpersonationLevel < SecurityIdentification)
     {
+        DPRINT1!("Invalid impersonation level (%u)\n", (*client_token).ImpersonationLevel);
         status = STATUS_BAD_IMPERSONATION_LEVEL;
         SeReleaseSubjectContext(&mut subject_context);
         return status;
     }
 
     if SeCheckAuditPrivilege(&mut subject_context, UserMode) == 0 {
+        DPRINT1!("Caller does not have SeAuditPrivilege\n");
         status = STATUS_PRIVILEGE_NOT_HELD;
         SeReleaseSubjectContext(&mut subject_context);
         return status;
@@ -1051,6 +1078,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         &mut captured_security_descriptor,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture security descriptor!\n");
         SeReleaseSubjectContext(&mut subject_context);
         return status;
     }
@@ -1062,6 +1090,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             core::mem::size_of::<ULONG>(),
             UserMode,
         ) {
+            DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
             if !captured_security_descriptor.is_null() {
                 SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
             }
@@ -1073,6 +1102,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         privilege_count = match read_back(core::ptr::addr_of!((*privilege_set).PrivilegeCount)) {
             Ok(v) => v,
             Err(s) => {
+                DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
                 if !captured_security_descriptor.is_null() {
                     SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
                 }
@@ -1098,6 +1128,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             core::mem::size_of::<ULONG>(),
             UserMode,
         ) {
+            DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
             if !captured_security_descriptor.is_null() {
                 SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
             }
@@ -1111,6 +1142,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             TAG_PRIVILEGE_SET,
         ) as PPRIVILEGE_SET;
         if captured_privilege_set.is_null() {
+            DPRINT1!("Failed to allocate %u bytes\n", privilege_set_size);
             status = STATUS_INSUFFICIENT_RESOURCES;
             if !captured_security_descriptor.is_null() {
                 SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
@@ -1128,6 +1160,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             core::mem::align_of::<ULONG>(),
             UserMode,
         ) {
+            DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
             if !captured_security_descriptor.is_null() {
                 SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
             }
@@ -1147,6 +1180,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
                 core::mem::size_of::<PVOID>(),
                 UserMode,
             ) {
+                DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
                 if !captured_security_descriptor.is_null() {
                     SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
                 }
@@ -1157,6 +1191,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             captured_handle_id = match read_back(handle_id as *const PVOID) {
                 Ok(v) => v,
                 Err(s) => {
+                    DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
                     if !captured_security_descriptor.is_null() {
                         SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
                     }
@@ -1172,6 +1207,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             core::mem::size_of::<BOOLEAN>(),
             UserMode,
         ) {
+            DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
             if !captured_security_descriptor.is_null() {
                 SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
             }
@@ -1185,6 +1221,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             subsystem_name,
         );
         if status < 0 {
+            DPRINT1!("Failed to capture subsystem name!\n");
             if !captured_security_descriptor.is_null() {
                 SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
             }
@@ -1198,6 +1235,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             object_type_name,
         );
         if status < 0 {
+            DPRINT1!("Failed to capture object type name!\n");
             if !captured_subsystem_name.Buffer.is_null() {
                 ReleaseCapturedUnicodeString(&mut captured_subsystem_name, UserMode);
             }
@@ -1214,6 +1252,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             object_name,
         );
         if status < 0 {
+            DPRINT1!("Failed to capture object name!\n");
             if !captured_object_type_name.Buffer.is_null() {
                 ReleaseCapturedUnicodeString(&mut captured_object_type_name, UserMode);
             }
@@ -1247,6 +1286,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
 
         // Write-back to user-mode pointer
         if let Err(s) = probe_write_user(generate_on_close, local_generate_on_close, UserMode) {
+            DPRINT1!("Exception while copying back data: 0x%lx\n", s);
             status = s;
         }
 
@@ -1277,6 +1317,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
             core::mem::size_of::<PVOID>(),
             UserMode,
         ) {
+            DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
             if !captured_security_descriptor.is_null() {
                 SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
             }
@@ -1287,6 +1328,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         captured_handle_id = match read_back(handle_id as *const PVOID) {
             Ok(v) => v,
             Err(s) => {
+                DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
                 if !captured_security_descriptor.is_null() {
                     SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
                 }
@@ -1302,6 +1344,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         core::mem::size_of::<BOOLEAN>(),
         UserMode,
     ) {
+        DPRINT1!("Exception while probing parameters: 0x%lx\n", s);
         if !captured_security_descriptor.is_null() {
             SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
         }
@@ -1315,6 +1358,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         subsystem_name,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture subsystem name!\n");
         if !captured_security_descriptor.is_null() {
             SeReleaseSecurityDescriptor(captured_security_descriptor, UserMode, 0u8);
         }
@@ -1328,6 +1372,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         object_type_name,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture object type name!\n");
         if !captured_subsystem_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_subsystem_name, UserMode);
         }
@@ -1344,6 +1389,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
         object_name,
     );
     if status < 0 {
+        DPRINT1!("Failed to capture object name!\n");
         if !captured_object_type_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_object_type_name, UserMode);
         }
@@ -1377,6 +1423,7 @@ pub unsafe extern "system" fn NtOpenObjectAuditAlarm(
 
     // Write-back to user-mode pointer
     if let Err(s) = probe_write_user(generate_on_close, local_generate_on_close, UserMode) {
+        DPRINT1!("Exception while copying back data: 0x%lx\n", s);
         status = s;
     }
 
@@ -1431,6 +1478,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference client token: 0x%lx\n", status);
         return status;
     }
 
@@ -1439,12 +1487,14 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
     if ((*client_token).TokenType == TokenImpersonation)
         && ((*client_token).ImpersonationLevel < SecurityIdentification)
     {
+        DPRINT1!("Invalid impersonation level (%u)\n", (*client_token).ImpersonationLevel);
         return STATUS_BAD_IMPERSONATION_LEVEL;
     }
 
     SeCaptureSubjectContext(&mut subject_context);
 
     if SeCheckAuditPrivilege(&mut subject_context, previous_mode) == 0 {
+        DPRINT1!("Caller does not have SeAuditPrivilege\n");
         status = STATUS_PRIVILEGE_NOT_HELD;
         SeReleaseSubjectContext(&mut subject_context);
         return status;
@@ -1457,6 +1507,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
             subsystem_name,
         );
         if status < 0 {
+            DPRINT1!("Failed to capture subsystem name!\n");
             SeReleaseSubjectContext(&mut subject_context);
             return status;
         }
@@ -1469,6 +1520,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
             service_name,
         );
         if status < 0 {
+            DPRINT1!("Failed to capture service name!\n");
             if !captured_subsystem_name.Buffer.is_null() {
                 ReleaseCapturedUnicodeString(&mut captured_subsystem_name, previous_mode);
             }
@@ -1483,6 +1535,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
         core::mem::size_of::<ULONG>(),
         previous_mode,
     ) {
+        DPRINT1!("Got exception 0x%lx\n", s);
         if !captured_service_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_service_name, previous_mode);
         }
@@ -1497,6 +1550,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
     privilege_count = match read_back(core::ptr::addr_of!((*privileges).PrivilegeCount)) {
         Ok(v) => v,
         Err(s) => {
+            DPRINT1!("Got exception 0x%lx\n", s);
             if !captured_service_name.Buffer.is_null() {
                 ReleaseCapturedUnicodeString(&mut captured_service_name, previous_mode);
             }
@@ -1528,6 +1582,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
         core::mem::size_of::<ULONG>(),
         previous_mode,
     ) {
+        DPRINT1!("Got exception 0x%lx\n", s);
         if !captured_service_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_service_name, previous_mode);
         }
@@ -1544,6 +1599,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
         TAG_PRIVILEGE_SET,
     ) as PPRIVILEGE_SET;
     if captured_privileges.is_null() {
+        DPRINT1!("Failed to allocate %u bytes\n", privileges_size);
         status = STATUS_INSUFFICIENT_RESOURCES;
         if !captured_service_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_service_name, previous_mode);
@@ -1564,6 +1620,7 @@ pub unsafe extern "system" fn NtPrivilegedServiceAuditAlarm(
         core::mem::align_of::<ULONG>(),
         previous_mode,
     ) {
+        DPRINT1!("Got exception 0x%lx\n", s);
         if !captured_service_name.Buffer.is_null() {
             ReleaseCapturedUnicodeString(&mut captured_service_name, previous_mode);
         }

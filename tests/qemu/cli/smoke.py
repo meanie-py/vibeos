@@ -56,10 +56,6 @@ def _kernel_assert_check(text: str) -> dict | None:
     return native.call("smoke_check_kernel_assert", {"text": text, "env": dict(os.environ)})
 
 
-def _legide_check(text: str) -> dict | None:
-    return native.call("smoke_check_legide", {"text": text, "env": dict(os.environ)})
-
-
 def _ahci_irq_check(stderr_text: str) -> dict | None:
     return native.call(
         "smoke_check_ahci_irq", {"stderr_text": stderr_text, "env": dict(os.environ)}
