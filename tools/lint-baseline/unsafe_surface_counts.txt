@@ -729,7 +729,8 @@ vdm-rust 19
 verifier-rust 9
 version-rust 44
 vf-rust 4
-vfatlib-rust 21
+vfatlib-difftest 3
+vfatlib-rust 22
 vfatxlib-rust 10
 vioblk-rust 58
 virtdisk-rust 15
