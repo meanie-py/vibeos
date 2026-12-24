@@ -30,12 +30,7 @@ fn raise_invalid() {
 /// ntdll's errno: EDOM for every NaN result, ERANGE for a pole or an overflow.
 fn set_errno(_e: i32) {
     #[cfg(feature = "ntdll-errno")]
-    {
-        extern "C" {
-            fn _errno() -> *mut i32;
-        }
-        unsafe { *_errno() = _e };
-    }
+    super::math::set_errno(_e);
 }
 
 /// The body, run with the x87 at 53 bits and round-to-nearest. The operands arrive as bits

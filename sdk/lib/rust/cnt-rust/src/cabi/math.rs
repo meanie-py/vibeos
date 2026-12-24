@@ -321,12 +321,19 @@ pub extern "C" fn roundf(arg: f32) -> f32 {
 // consumer and they do not affect the return value, so they are omitted.
 // Windows: msvcrt reports a NaN operand; ucrtbase a step onto a subnormal, zero or infinity (ERANGE).
 
+/// The image's errno, where it has one: the C runtimes and ntdll.
+#[cfg(any(feature = "crt-math-errors", feature = "ntdll-errno"))]
+#[allow(dead_code)] // each image uses its own subset of the callers
+pub(super) fn set_errno(e: i32) {
+    unsafe { *_errno() = e };
+}
+
 /// ERANGE for ucrtbase's `nextafter`, when `out` says the step left the normals.
 #[inline(always)]
 fn nextafter_range(out: bool) {
     #[cfg(all(feature = "crt-math-errors", not(feature = "msvcrt-math")))]
     if out {
-        unsafe { *_errno() = 34 };
+        set_errno(34);
     }
     let _ = out;
 }
@@ -969,7 +976,7 @@ pub extern "C" fn exp2(x: f64) -> f64 {
     let (v, _e) = musl_math::exp2(x);
     #[cfg(feature = "crt-math-errors")]
     if _e == MathErr::Overflow || (_e == MathErr::Underflow && x > -2147483648.0) {
-        unsafe { *_errno() = 34 }; // ERANGE
+        set_errno(34); // ERANGE
     }
     v
 }
@@ -983,7 +990,7 @@ pub extern "C" fn exp2f(x: f32) -> f32 {
     let (v, _e) = musl_math::exp2f(x);
     #[cfg(feature = "crt-math-errors")]
     if _e == MathErr::Overflow || (_e == MathErr::Underflow && x > -2147483648.0) {
-        unsafe { *_errno() = 34 }; // ERANGE
+        set_errno(34); // ERANGE
     }
     v
 }
@@ -1255,7 +1262,7 @@ pub extern "C" fn _hypotf(x: f32, y: f32) -> f32 {
 fn nan_is_edom(_nan: bool) {
     #[cfg(feature = "ntdll-errno")]
     if _nan {
-        unsafe { *_errno() = 33 };
+        set_errno(33);
     }
 }
 
@@ -1400,7 +1407,7 @@ pub extern "C" fn log(x: f64) -> f64 {
     nan_is_edom(r != r);
     #[cfg(feature = "ntdll-errno")]
     if x == 0.0 {
-        unsafe { *_errno() = 34 }; // ERANGE: the pole
+        set_errno(34); // ERANGE: the pole
     }
     r
 }

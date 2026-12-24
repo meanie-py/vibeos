@@ -10339,9 +10339,11 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
 
     if RuntimeDataBytes != 0 {
         let At = (Remote as *mut u8).wrapping_add(core::mem::size_of_val(&Blk64));
-        *((&raw mut Blk64 as *mut u8).offset(0xe0) as *mut USHORT) = RuntimeDataBytes as USHORT;
-        *((&raw mut Blk64 as *mut u8).offset(0xe2) as *mut USHORT) = RuntimeDataBytes as USHORT;
-        *((&raw mut Blk64 as *mut u8).offset(0xe8) as *mut ULONGLONG) = At as ULONGLONG;
+        /* RuntimeData: Length, MaximumLength, Buffer. */
+        let Length = (RuntimeDataBytes as USHORT).to_le_bytes();
+        Blk64[0xe0..0xe2].copy_from_slice(&Length);
+        Blk64[0xe2..0xe4].copy_from_slice(&Length);
+        Blk64[0xe8..0xf0].copy_from_slice(&(At as ULONGLONG).to_le_bytes());
         St = NtWriteVirtualMemory(
             Process,
             At as PVOID,
