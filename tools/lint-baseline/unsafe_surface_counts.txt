@@ -235,7 +235,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1105
+freeldr-rust 1069
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -465,7 +465,7 @@ ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2305
+ntoskrnl-rust 2110
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
