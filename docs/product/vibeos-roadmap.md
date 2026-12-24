@@ -2212,6 +2212,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   still has the address space loaded or in its TLB; run with special pool and several CPUs. Then
   `KNOWN_LEAK` in `nothread.c` becomes 0, and the payload passes on amd64 and arm64. **Owner:**
   smp-bringup.
+- **Session creation should return an error when no page is free** (2026-12-24). Creating stacks,
+  processes and page tables does; `ARM3/session.rs` still takes its pages in five places without
+  checking the result. **Plan:** check that enough pages are free under the PFN lock before the
+  first is taken, or give back what was taken. **Done when:** kmtest `MmMdl`, or one like it,
+  creates a session with no page free, gets an error, and the page count recovers.
+  **Owner:** conformance.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
   2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
