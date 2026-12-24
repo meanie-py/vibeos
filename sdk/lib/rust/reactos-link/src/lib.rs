@@ -359,8 +359,13 @@ const ARM64_ARCH_DEFINES: &[(&str, Option<&str>)] = &[
 /// The date that `__DATE__` and `__TIME__` give in everything this cell compiles. The build
 /// sets the commit's date, which no cell keys on: netkvm.sys, the one module that uses it,
 /// was other bytes at every commit, and a cached copy named another commit's date.
+///
+/// The build tells ccache to overlook these two macros (`CCACHE_SLOPPINESS=time_macros`), so it
+/// would hand back an object that holds the date of whichever commit compiled it first. Without
+/// that, only a source that uses them is keyed on the date; every other one hits as before.
 fn fix_compile_date() {
     env::set_var("SOURCE_DATE_EPOCH", "0");
+    env::set_var("CCACHE_SLOPPINESS", "");
 }
 
 fn arch_cfg(target_arch: &str) -> ArchCfg {
