@@ -1682,7 +1682,7 @@ unsafe fn dma_init_vendor(
             i = udmamode as LONG;
             while i >= 0 {
                 if setmode(ATA_UDMA0 + i as ULONG) != 0 {
-                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_udmatiming[udmamode as usize]);
+                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_udmatiming[i as usize]);
                     ret!(true);
                 }
                 i -= 1;
@@ -1690,7 +1690,7 @@ unsafe fn dma_init_vendor(
             i = wdmamode as LONG;
             while i >= 0 {
                 if setmode(ATA_WDMA0 + i as ULONG) != 0 {
-                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_wdmatiming[wdmamode as usize]);
+                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_wdmatiming[i as usize]);
                     ret!(true);
                 }
                 i -= 1;
@@ -1705,7 +1705,7 @@ unsafe fn dma_init_vendor(
             i = wdmamode as LONG;
             while i >= 0 { if setmode(ATA_WDMA0 + i as ULONG) != 0 { ret!(true); } i -= 1; }
             if setmode(ATA_PIO0 + apiomode as ULONG) != 0 {
-                timing = ((6 - apiomode as LONG) as UCHAR) | cyr_piotiming_old[i as usize];
+                timing = ((6 - apiomode as LONG) as UCHAR) | cyr_piotiming_old[apiomode as usize]; // the C indexes with i, which is -1 here
                 set_pci!(0x62 + Channel, timing, UCHAR, 1);
                 set_pci!(0x64 + Channel * 4 + dev, timing, UCHAR, 1);
                 set_pci!(0x66 + Channel * 4 + dev, timing, UCHAR, 1);
