@@ -269,14 +269,14 @@ void fs_dismount(void)
 
 #ifdef __REACTOS__
 /* The checker reads directories one 32-byte entry at a time. Each such read used to go to the
-   disk, which made 40 seconds of a check that needs less than one. */
-#define CACHE_BLOCK 4096
+   disk, which made 40 seconds of a check that needs less than one. 32K is a large cluster. */
+#define CACHE_BLOCK 32768
 static struct
 {
     char data[CACHE_BLOCK];
     off_t pos;
     BOOLEAN valid;
-} cache[32];
+} cache[16];
 
 static void cache_forget(void)
 {

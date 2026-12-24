@@ -274,7 +274,7 @@ fn few_reads() {
             .nth(1)
             .and_then(|t| t.split(' ').next());
         let reads: u32 = reads.unwrap().parse().unwrap();
-        assert!(text.contains(OK) && reads < 100, "{text}");
+        assert!(text.contains(OK) && reads < 30, "{text}");
     });
 }
 
