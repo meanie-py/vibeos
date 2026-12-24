@@ -3126,15 +3126,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   belongs in win32k, not in msgina's timer.
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a window that repaints on a timer on a second
   desktop, then a switch away from it. **Done when:** no pixel of it reaches the screen.
-- **No disk is checked at boot (OPEN, found 2026-12-24).** hivesys.inf's BootExecute is
-  `autocheck autochk`, without the volume or `*` that autochk needs, so it exits with 1 at once. With
-  `autochk *` patched into an installed disk it ran on C:, and its text was readable on the 1280x800
-  framebuffer, though strips of the boot logo's background stay behind it (so already before setup
-  became visible). That FAT32 volume had its "clean" bit cleared in both FATs by hand, yet autochk did not
-  offer a repair. Likely reason, from the code: `VfatChkdsk` returns FALSE for a dirty volume when it
-  only looks, as the C does, and autochk offers a repair only after TRUE.
-  **Owner:** fex. **Plan:** this entry. **Next:** correct that, show on a damaged volume that the repair
-  loses no files, then add the `*`. **Done when:** a volume left dirty is checked and repaired at the next boot.
+- **A dirty disk is checked at boot, but not repaired (OPEN, found 2026-12-24).** BootExecute is
+  `autocheck autochk *`. A clean FAT volume adds no measurable time; a dirty one is read whole and
+  reported on, and nothing on it is changed (fresh install, 1685 files: about 4 s). Volumes that are
+  not FAT get one line. fastfat keeps the dirty bit until a repair clears it, so after one power cut
+  this happens at every boot. `autochk /R *` and `chkdsk D: /F` repair a volume that can be locked;
+  tried on a second partition with lost clusters: fsck.fat was satisfied, the other files were
+  unchanged and the lost one came back whole. C: cannot be locked, at boot either (`c0000022`), and
+  is refused. `chkdsk` without `/F` exits with 0 even when it finds damage.
+  The entry's first test had set the wrong mark: what counts is bit 0 of byte 0x41 (FAT32) or 0x25
+  (FAT12/16) of the boot sector, not the "clean" bits in the FATs.
+  **Owner:** fex. **Plan:** this entry. **Next:** repair C: before the paging file and the registry are
+  written, flush, and restart at once; then cut the power under a write load many times and compare
+  the files. **Done when:** that has lost no file and the user has decided whether repairs are on by
+  default.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).
