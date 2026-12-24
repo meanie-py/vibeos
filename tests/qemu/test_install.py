@@ -295,7 +295,7 @@ def _check_flushes(arch: str, work: Path, stage: str, one_shutdown: bool) -> lis
     if "w" not in seen:
         return [f"{stage}: QEMU's trace {_DISK_TRACE[_TARGET]} shows no write: check its format"]
     if one_shutdown and "fw" not in seen:
-        return [f"{stage}: no flush reached the disk before the shutdown"]
+        return [f"{stage}: text setup sent no flush while it ran"]
     if one_shutdown and not seen.endswith("f"):
         return [f"{stage}: the last write was not flushed"]
     return []

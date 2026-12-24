@@ -139,3 +139,25 @@ fn a_disk_is_flushed_with_the_command_it_has() {
     assert_eq!(flush_command(true, false, false), Some(0xE7));
     assert_eq!(flush_command(false, false, true), None);
 }
+
+#[test]
+fn a_disk_that_never_answers_a_flush_costs_one_time_limit() {
+    const S: u64 = 10_000_000;
+    let mut disk = Flushes::default();
+    assert!(disk.send(100 * S, false));
+    disk.reset(140 * S);
+    assert!(!disk.send(141 * S, false), "fails at once");
+    assert!(!disk.send(439 * S, false));
+    assert!(disk.send(200 * S, true), "the last flush is always tried");
+    assert!(disk.send(440 * S, false), "it gets another chance");
+    assert!(disk.send(441 * S, false), "and the disk answered");
+}
+
+#[test]
+fn a_reset_for_another_reason_is_not_held_against_the_disk() {
+    const S: u64 = 10_000_000;
+    let mut disk = Flushes::default();
+    assert!(disk.send(100 * S, false));
+    disk.reset(101 * S);
+    assert!(disk.send(102 * S, false));
+}

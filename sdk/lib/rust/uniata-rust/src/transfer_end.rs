@@ -53,6 +53,38 @@ pub fn flush_command(flush: bool, flush48: bool, address48: bool) -> Option<u8> 
     }
 }
 
+/// What a disk's flushes say about the next one. Times are in 100 ns, from boot.
+#[derive(Clone, Copy, Default)]
+pub struct Flushes {
+    sent: u64,
+    silent_until: u64,
+}
+
+const SECOND: u64 = 10_000_000;
+/// A reset this soon after the flush was sent has some other cause than its time limit.
+const UNANSWERED: u64 = 5 * SECOND;
+/// Each try costs the caller the whole time limit, 40 seconds, so don't try every time.
+const SILENCE: u64 = 300 * SECOND;
+
+impl Flushes {
+    /// Whether to send a flush. If not, it has to fail: the disk let an earlier one run into
+    /// the time limit. The flush at shutdown is the last chance, so it is always sent.
+    pub fn send(&mut self, now: u64, shutdown: bool) -> bool {
+        let send = shutdown || now >= self.silent_until;
+        if send {
+            self.sent = now;
+        }
+        send
+    }
+
+    /// The channel was reset while the disk was working on a flush.
+    pub fn reset(&mut self, now: u64) {
+        if now.saturating_sub(self.sent) >= UNANSWERED {
+            self.silent_until = now + SILENCE;
+        }
+    }
+}
+
 /// A request that failed.
 #[derive(Clone, Copy)]
 pub struct Failed {

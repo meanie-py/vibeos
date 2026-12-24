@@ -627,6 +627,14 @@ unsafe fn ide_flush_cache(
     ) else {
         return SRB_STATUS_SUCCESS as ULONG;
     };
+    let shutdown = (*Srb).Function as ULONG == SRB_FUNCTION_SHUTDOWN;
+    let now = ntkrnl_sys::ke::KeQueryInterruptTime();
+    if !(*(*chan).lun[DeviceNumber as usize])
+        .Flushes
+        .send(now, shutdown)
+    {
+        return flush_failed(Srb);
+    }
 
     (*ata_req_core(AtaReq)).DataBuffer = core::ptr::null_mut();
     (*ata_req_core(AtaReq)).WordsLeft = 0;
@@ -670,7 +678,7 @@ unsafe fn ide_flush_cache(
     // Busy, or not there: the command was not sent.
     if statusByte & (IDE_STATUS_ERROR | IDE_STATUS_BUSY) as UCHAR != 0 {
         UniataExpectChannelInterrupt(chan, FALSE as BOOLEAN);
-        return SRB_STATUS_ERROR as ULONG;
+        return flush_failed(Srb);
     }
     SRB_STATUS_PENDING as ULONG
 }

@@ -1032,6 +1032,12 @@ pub unsafe extern "system" fn AtapiResetController__(
         ChannelCtrlFlags = (*chan).ChannelCtrlFlags;
 
         if CompleteType != RESET_COMPLETE_NONE {
+            // Only the first request has been sent; the others were waiting.
+            let first = UniataGetCurRequest(chan);
+            if !first.is_null() && (*first).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE {
+                let lun = (*chan).lun[(*first).TargetId as usize];
+                (*lun).Flushes.reset(ntkrnl_sys::ke::KeQueryInterruptTime());
+            }
             while let Some(mut CurSrb) = {
                 let p = UniataGetCurRequest(chan);
                 if p.is_null() { None } else { Some(p) }
@@ -1411,6 +1417,21 @@ unsafe fn sense_prefix(sb: PSENSE_DATA) {
     (*sb).AdditionalSenseLength = 0xb;
 }
 
+/// A failed flush is a hardware error. As ABORTED COMMAND, which is all that a disk reports, the
+/// class driver would call it a timeout.
+pub(crate) unsafe fn flush_failed(Srb: PSCSI_REQUEST_BLOCK) -> ULONG {
+    (*Srb).ScsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
+    if (*Srb).SenseInfoBuffer.is_null() {
+        return SRB_STATUS_ERROR as ULONG;
+    }
+    let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
+    sense_prefix(sb);
+    (*sb).set_SenseKey(SCSI_SENSE_HARDWARE_ERROR as UCHAR);
+    (*sb).AdditionalSenseCode = 0;
+    (*sb).AdditionalSenseCodeQualifier = 0;
+    (SRB_STATUS_ERROR | SRB_STATUS_AUTOSENSE_VALID) as ULONG
+}
+
 // ============================================================================
 // MapError — map ATAPI/IDE errors to SRB statuses.
 // ============================================================================
@@ -1491,6 +1512,9 @@ pub unsafe extern "system" fn MapError(
         // Save errorByte, to be used by SCSIOP_REQUEST_SENSE.
         (*chan).ReturningMediaStatus = errorByte;
 
+        if (*Srb).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE {
+            return flush_failed(Srb);
+        }
         if errorByte as u32 & IDE_ERROR_MEDIA_CHANGE_REQ != 0 {
             scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
             srbStatus = SRB_STATUS_ERROR as UCHAR;
