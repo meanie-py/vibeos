@@ -273,17 +273,17 @@ pub mod vidfb;
 // 🟢 sweep — winldr kernel-handoff unit (ntldr/{winldr,registry,wlregistry,
 // wlmemory,ntldropts}.c + ntldr/arch/<a>/winldr.c + arch/i386/ntoskrnl.c).
 // arch winldr.c are per-arch in C (CMakeLists FREELDR_NTLDR_SOURCE) → cfg-gate.
-pub mod winldr;
-pub mod registry;
-pub mod wlregistry;
-pub mod wlmemory;
 pub mod ntldropts;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub mod ntoskrnl;
+pub mod registry;
+pub mod winldr;
 #[cfg(target_arch = "x86_64")]
 pub mod winldr_amd64;
 #[cfg(target_arch = "aarch64")]
 pub mod winldr_arm64;
+pub mod wlmemory;
+pub mod wlregistry;
 
 // 🟢 sweep — setup/legacy unit (ntldr/{setupldr,inffile,headless}.c +
 // arch/i386/{drivemap,i386bug}.c + lib/fs/pxe.c). setupldr/inffile/
