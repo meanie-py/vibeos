@@ -12,7 +12,13 @@ from pathlib import Path
 
 args = sys.argv[1:]
 qmp = args[args.index("-qmp") + 1].split("unix:", 1)[1].split(",", 1)[0]
-serial = args[args.index("-chardev") + 1].split("path=", 1)[1].split(",", 1)[0]
+chardev = args[args.index("-chardev") + 1]
+serial = chardev.split("path=", 1)[1].split(",", 1)[0]
+# QEMU's own log of the line; it goes on when the connection is gone.
+copy_path = os.devnull
+if os.environ.get("VIBEOS_FAKE_SERIAL_COPY") == "1":
+    copy_path = chardev.split("logfile=", 1)[1].split(",", 1)[0]
+copy = os.open(copy_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 events = Path(os.environ["VIBEOS_FAKE_SERIAL_EVENTS"])
 # Exercise the real native file descriptor selected before the child starts.
 sys.stderr.write(os.environ.get("VIBEOS_FAKE_SERIAL_STDERR", ""))
@@ -32,7 +38,9 @@ chat_stopped = threading.Event()
 
 def send(text):
     with serial_lock:
-        ser.sendall(text.encode("latin1"))
+        if ser.fileno() >= 0:
+            ser.sendall(text.encode("latin1"))
+        os.write(copy, text.encode("latin1"))
 
 
 send(os.environ.get("VIBEOS_FAKE_SERIAL_INITIAL", "before READY\n"))
@@ -91,9 +99,9 @@ def monitor():
                 send(load_line)
         elif op == "fixture-close-serial":
             with serial_lock:
-                chat_stopped.set()
-                send_last = os.environ.get("VIBEOS_FAKE_SERIAL_LAST", "")
-                ser.sendall(send_last.encode("latin1"))
+                last = os.environ.get("VIBEOS_FAKE_SERIAL_LAST", "").encode("latin1")
+                ser.sendall(last)
+                os.write(copy, last)
                 ser.close()
         elif op == "query-chardev":
             name = "disconnected:unix:ser0" if ser.fileno() < 0 else "unix:ser0"

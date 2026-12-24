@@ -12,7 +12,9 @@
 # (171748-uPcWwP).
 # 26 fewer in msg since batch 514, the same 515 in three boots (20261223-082853-y1mT3b,
 # 083945-MeGRc7, 091034-OluvWu).
-lines user32_winetest.exe msg 515
+# WM_NCPAINT comes to windows without a frame too, and brings what needs painting: 508, 508 and 503
+# (20261224-083235-Q1WirB, 095409-aOVRgf, 115925-n6qAEv).
+lines user32_winetest.exe msg 508
 # msg's other failures come and go, by check. The mouse-hover test (msg.c:15022 to 15046) had
 # rows here until a system timer was found by its window and ID; 15036 still fails once in every
 # run and is in the count. The last three rows are one test that gives another thread 100 ms, seen
@@ -32,5 +34,6 @@ lines user32_winetest.exe sysparams 59
 lines user32_winetest.exe win 119-121
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
 ran user32_winetest.exe msg 29600
-ran user32_winetest.exe sysparams 7000
-ran user32_winetest.exe win 61000
+ran user32_winetest.exe sysparams 6954
+# (failures in child processes are left out: 46 in sysparams, 6 in win)
+ran user32_winetest.exe win 60994
