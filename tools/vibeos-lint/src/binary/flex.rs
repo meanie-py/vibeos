@@ -230,50 +230,97 @@ fn artifact_index(build: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     walk(build, &mut out)?;
     Ok(out)
 }
-fn declared_images(
-    build: &Path,
-    root: &Path,
-    arch: &str,
-) -> Result<Vec<(String, PathBuf)>, String> {
+/// Every image a cargo cell links, as (crate, the file in the build tree that ships). Ninja
+/// tracks that file, so a missing one is built again; cargo's own copy under
+/// sdk/lib/rust/target is a by-product no build step looks for. The one between them runs
+/// only `pefixup`, which keeps code and symbols.
+fn declared_images(build: &Path, arch: &str) -> Result<Vec<(String, PathBuf)>, String> {
     let p = build.join("build.ninja");
     if !p.is_file() {
         return Ok(vec![]);
     }
     let t = fs::read_to_string(&p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
-    let pattern = format!(
-        r"sdk/lib/rust/target/([A-Za-z0-9_-]+)-{}-cargo-link/[A-Za-z0-9_.-]+/release/[A-Za-z0-9_.-]+\.(?:exe|dll|sys|efi)\b",
-        regex::escape(arch)
-    );
-    let re = Regex::new(&pattern).unwrap();
-    let shared=Regex::new(&format!(r"sdk/lib/rust/target/cell-link-v1-{}-[0-9]+/[A-Za-z0-9_.-]+/release/[A-Za-z0-9_.-]+\.(?:exe|dll|sys|efi)\b",regex::escape(arch))).unwrap();
+    images_in(&t, arch).map(|v| v.into_iter().map(|(c, rel)| (c, build.join(rel))).collect())
+}
+
+/// Whether a PE has a COFF symbol table. Without one nothing in it can be named or graded.
+fn has_symbols(image: &Path) -> Result<bool, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let read = |f: &mut fs::File, at: u64| -> std::io::Result<u32> {
+        let mut b = [0; 4];
+        f.seek(SeekFrom::Start(at))?;
+        f.read_exact(&mut b)?;
+        Ok(u32::from_le_bytes(b))
+    };
+    fs::File::open(image)
+        .and_then(|mut f| {
+            let pe = u64::from(read(&mut f, 0x3c)?);
+            Ok(read(&mut f, pe + 16)? != 0) // IMAGE_FILE_HEADER.NumberOfSymbols
+        })
+        .map_err(|e| format!("cannot read {}: {e}", image.display()))
+}
+
+fn images_in(ninja: &str, arch: &str) -> Result<Vec<(String, String)>, String> {
+    let linked = Regex::new(&format!(
+        r"sdk/lib/rust/target/(?:([A-Za-z0-9_-]+)-{a}-cargo-link|cell-link-v1-{a}-[0-9]+)/[A-Za-z0-9_.-]+/release/([A-Za-z0-9_.-]+)\.(?:exe|dll|sys|efi)\b",
+        a = regex::escape(arch)
+    ))
+    .unwrap();
     let crate_re = rx(r" -p ([A-Za-z0-9_-]+-cargo) ");
-    let mut found: BTreeMap<String, String> = BTreeMap::new();
-    for c in re.captures_iter(&t) {
-        found.insert(c[0].to_string(), c[1].to_string());
-    }
-    let mut statements = Vec::new();
+    let mut found = BTreeMap::new();
     let mut statement = String::new();
-    for line in t.lines() {
+    for line in ninja.lines().chain(["build :"]) {
         if line.starts_with("build ") && !statement.is_empty() {
-            statements.push(std::mem::take(&mut statement));
+            let named = crate_re.captures(&statement).map(|c| c[1].to_owned());
+            for m in linked.captures_iter(&statement) {
+                let Some(krate) = m
+                    .get(1)
+                    .map(|c| c.as_str().to_owned())
+                    .or_else(|| named.clone())
+                else {
+                    continue;
+                };
+                let out = shipped(&statement, &m[2])?;
+                // The boot loaders ship stripped, and keep a copy with symbols beside.
+                let named = format!("{out}.unstripped");
+                let kept = statement.lines().next().is_some_and(|l| {
+                    l.split_whitespace()
+                        .any(|w| w.trim_end_matches(':') == named)
+                });
+                found.insert(if kept { named } else { out }, krate);
+            }
+            statement.clear();
         }
         statement.push_str(line);
         statement.push('\n');
     }
-    if !statement.is_empty() {
-        statements.push(statement);
+    Ok(found.into_iter().map(|(rel, c)| (c, rel)).collect())
+}
+
+/// The output of `statement` that `bin` is published as: its only one, or the one of that
+/// name (the keyboard layouts are linked by one statement). The copy with symbols that a boot
+/// loader keeps does not count: freeldr's own output is `freeldr_pe.exe`.
+fn shipped(statement: &str, bin: &str) -> Result<String, String> {
+    let outputs: Vec<&str> = statement
+        .lines()
+        .next()
+        .and_then(|l| l.strip_prefix("build "))
+        .and_then(|l| l.split([':', '|']).next())
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter(|o| !o.ends_with(".unstripped"))
+        .collect();
+    let named = || {
+        outputs
+            .iter()
+            .find(|o| Path::new(o).file_stem().is_some_and(|s| s == bin))
+    };
+    match outputs.as_slice() {
+        [one] => Some(one),
+        _ => named(),
     }
-    for stmt in statements {
-        if let Some(c) = crate_re.captures(&stmt) {
-            for m in shared.find_iter(&stmt) {
-                found.entry(m.as_str().into()).or_insert(c[1].into());
-            }
-        }
-    }
-    Ok(found
-        .into_iter()
-        .map(|(rel, c)| (c, root.join(rel)))
-        .collect())
+    .map(|o| (*o).to_owned())
+    .ok_or_else(|| format!("build.ninja: no output of the statement that links {bin} has its name"))
 }
 
 fn member_name(line: &str) -> Option<String> {
@@ -878,9 +925,9 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
         ));
     }
     let corpus = declared_corpus(&ctx.root)?;
-    let images = declared_images(&ctx.build_dir, &ctx.root, &ctx.arch)?;
+    let images = declared_images(&ctx.build_dir, &ctx.arch)?;
     let index = artifact_index(&ctx.build_dir)?;
-    let mut missing = Vec::new();
+    let (mut missing, mut gone) = (Vec::new(), Vec::new());
     let mut work = Vec::<(String, PathBuf)>::new();
     for crate_name in &corpus {
         let f = format!("lib{}.a", crate_name.replace('-', "_"));
@@ -891,16 +938,16 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
         }
     }
     for (c, p) in &images {
-        if p.is_file() {
-            work.push((c.clone(), p.clone()))
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        if !p.is_file() {
+            gone.push(name.into_owned());
+        } else if has_symbols(p)? {
+            work.push((c.clone(), p.clone()));
         } else {
-            missing.push(format!(
-                "{}({})",
-                c,
-                p.file_name().unwrap_or_default().to_string_lossy()
-            ));
+            gone.push(format!("{name}(no symbols)"));
         }
     }
+    let blind = crate::binary::owed(ctx, "scan_flex_array_panic", &gone)?;
     let allow = parse_allowlist(&ctx.root.join("tools/flex_array_allowlist.txt"), &ctx.arch);
     // Match the legacy scanner's bounded parallel sweep; BinaryContext memoizes each
     // objdump extraction by its complete tool/input identity.
@@ -971,14 +1018,19 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
         .cloned()
         .collect::<Vec<_>>();
     let mut stderr = String::new();
+    // An entry can only be called stale by a reader that saw the images.
+    let stale = if blind { Vec::new() } else { stale };
     if !stale.is_empty() {
         stderr.push_str(&format!("STALE ALLOWLIST ENTRIES on {} (no longer found — remove them, scope them to the arches that still have the site, or find out why the reader went blind): {}\n",ctx.arch,stale.iter().map(|(c,s)|format!("{c}: {s}")).collect::<Vec<_>>().join(", ")));
     }
     let modules = seen.iter().map(|(c, _)| c).collect::<BTreeSet<_>>().len();
-    stderr.push_str(&format!("\n{}: {} site(s) in {} module(s); corpus {} staticlibs + {} cargo-linked images declared, {} not built\n",ctx.arch,seen.len(),modules,corpus.len(),images.len(),missing.len()));
+    stderr.push_str(&format!("\n{}: {} site(s) in {} module(s); corpus {} staticlibs + {} cargo-linked images declared, {} not built\n",ctx.arch,seen.len(),modules,corpus.len(),images.len(),missing.len()+gone.len()));
     if !missing.is_empty() {
         missing.sort();
-        stderr.push_str(&format!("NOT BUILT (no coverage): {}\n", missing.join(" ")));
+        stderr.push_str(&format!(
+            "static libraries NOT BUILT (no coverage; most are never made): {}\n",
+            missing.join(" ")
+        ));
     }
     // This scanner is wired into the native post-link gate, whose invocation is the
     // equivalent of the legacy CLI's --lint mode.
@@ -991,7 +1043,9 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
         stdout,
         stderr,
         returncode: rc,
-    })
+        coverage: None,
+    }
+    .reading(images.len() - gone.len(), gone))
 }
 
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
@@ -1005,6 +1059,48 @@ pub fn explain(ctx: &BinaryContext, substring: &str) -> Result<CheckOutput, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_image_is_read_where_it_ships() {
+        let ninja = "\
+build base/calc/calc.exe | ${cmake_ninja_workdir}base/calc/calc.exe: CUSTOM_COMMAND x
+  COMMAND = cargo build -p calc-cargo --bin calc && cp /tmp/vibeos/sdk/lib/rust/target/cell-link-v1-i386-40/i686-pc-windows-gnu/release/calc.exe y
+build dll/a.acm/a.acm: CUSTOM_COMMAND x
+  COMMAND = cargo build -p a_acm-cargo --bin a_acm && cp /x/sdk/lib/rust/target/cell-link-v1-i386-7/i686-pc-windows-gnu/release/a_acm.exe y
+build kbd/kbdus.dll kbd/kbdgr.dll | z: CUSTOM_COMMAND x
+  COMMAND = cargo build -p kbd-cargo && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdgr.exe y && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdus.exe y
+build boot/loader_pe.efi boot/loader_pe.efi.unstripped | ${cmake_ninja_workdir}boot/loader_pe.efi ${cmake_ninja_workdir}boot/loader_pe.efi.unstripped: CUSTOM_COMMAND x
+  COMMAND = cargo build -p loader-cargo --bin loader && cp /x/sdk/lib/rust/target/cell-link-v1-i386-3/t/release/loader.exe y
+build other.exe: C x
+  COMMAND = cp /x/sdk/lib/rust/target/cell-link-v1-amd64-1/t/release/other.exe y && cargo build -p other-cargo --release
+";
+        let row = |c: &str, p: &str| (c.to_owned(), p.to_owned());
+        assert_eq!(
+            images_in(ninja, "i386").unwrap(),
+            [
+                row("calc-cargo", "base/calc/calc.exe"),
+                row("loader-cargo", "boot/loader_pe.efi.unstripped"),
+                row("a_acm-cargo", "dll/a.acm/a.acm"),
+                row("kbd-cargo", "kbd/kbdgr.dll"),
+                row("kbd-cargo", "kbd/kbdus.dll"),
+            ]
+        );
+        assert!(shipped("build a.dll b.dll: C x\n", "c").is_err());
+    }
+    #[test]
+    fn a_stripped_image_is_not_a_read_one() {
+        let p = std::env::temp_dir().join(format!("flex-symbols-{}.exe", std::process::id()));
+        let mut pe = vec![0u8; 0x100];
+        pe[0x3c] = 0x80;
+        fs::write(&p, &pe).unwrap();
+        assert!(!has_symbols(&p).unwrap());
+        pe[0x90] = 7;
+        fs::write(&p, &pe).unwrap();
+        assert!(has_symbols(&p).unwrap());
+        fs::write(&p, "MZ").unwrap();
+        assert!(has_symbols(&p).is_err());
+        let _ = fs::remove_file(p);
+    }
     const FLEX:&str="\n00001000 <_Victim@8>:\n    1000: 68 70 05 00 00               \tpushl\t$0x570                  # imm = 0x570\n\t\t\t00001001:  IMAGE_REL_I386_DIR32\t.rdata\n    1005: 6a 01                        \tpushl\t$0x1\n    1007: 6a 01                        \tpushl\t$0x1\n    1009: e8 00 00 00 00               \tcalll\t0x100e\n\t\t\t0000100a:  IMAGE_REL_I386_REL32\t__ZN4core9panicking18panic_bounds_checkE\n";
     #[test]
     fn i386_middle_push_is_len() {
@@ -1062,7 +1158,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("flex-ninja-{}", std::process::id()));
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("build.ninja"), "build sdk/lib/rust/target/smss-cargo-amd64-cargo-link/x64/release/smss.exe: X\nbuild sdk/lib/rust/target/smss-cargo-i386-cargo-link/x86/release/smss.exe: X\n").unwrap();
-        let got = declared_images(&d, &d, "amd64").unwrap();
+        let got = declared_images(&d, "amd64").unwrap();
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].0, "smss-cargo");
         assert!(got[0]

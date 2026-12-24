@@ -107,7 +107,7 @@ pub unsafe extern "C" fn DetectAcpiBios(SystemKey: PCONFIGURATION_COMPONENT_DATA
         (*PartialResourceList).Count = 1;
 
         PartialDescriptor = core::ptr::addr_of_mut!((*PartialResourceList).PartialDescriptors[0]);
-        (*PartialDescriptor).Type = 8u8;
+        (*PartialDescriptor).Type = CmResourceTypeDeviceSpecific;
         (*PartialDescriptor).ShareDisposition = (CmResourceShareUndetermined) as u8 ;
         (*PartialDescriptor).u.DeviceSpecificData.DataSize = TableSize;
 

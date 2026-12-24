@@ -1,0 +1,23 @@
+# oplocks: opportunistic locks between two programs on the FAT scratch disk. It asks for each kind,
+# has a second program open or use the file, answers the break in every way, closes with a break
+# unanswered, and lets two programs count in one file. expected.h holds what Windows 11 prints for
+# the same cases (winref.cmd), and every line must match it.
+#   tools/payloads/oplocks/build.sh
+#   VIBEOS_PAYLOAD=oplocks ./vibeos-cli build --arch amd64
+#   VIBEOS_QEMU_SMP=2 ./vibeos-cli smoke --arch amd64 --payload oplocks
+name: oplocks
+description: opportunistic locks between two programs behave as on Windows 11
+arches: [amd64]
+
+build_hint: "tools/payloads/oplocks/build.sh"
+
+binaries:
+  - src: tools/payloads/oplocks/oplocks-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/oplocks.exe
+
+test:
+  quiet: true
+  launch_marker: "[OPLOCKS] done"
+  pass_marker: "[OPLOCKS] done VERDICT=PASS"
+  launch_drain_secs: 900

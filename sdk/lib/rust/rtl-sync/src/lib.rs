@@ -37,6 +37,8 @@ pub mod name;
 #[cfg(feature = "cabi")]
 pub mod critical;
 #[cfg(feature = "cabi")]
+mod cs_debug_slots;
+#[cfg(feature = "cabi")]
 pub mod wait;
 
 // waitaddr — RtlWaitOnAddress / RtlWakeAddress{All,Single}, backing Win32

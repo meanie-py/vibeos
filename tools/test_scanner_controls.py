@@ -4433,6 +4433,27 @@ UNCOVERED: dict[str, str] = {
         "NT_ASSERT must be flagged, the faithful one must not, and neither must another "
         "module's same-named C function."
     ),
+    "scan_case_vs_c": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/case_vs_c.rs: ConsoleControlDispatcher's arms 0, 2, 5 and 6 "
+        "with none for CTRL_LAST_CLOSE_EVENT must be flagged; every case by number or by name "
+        "must not."
+    ),
+    "scan_mask_vs_c": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/mask_vs_c.rs: PspDeleteProcess's Flags & 0x1 where the C "
+        "reads HasAddressSpace must be flagged; 0x40000, a mask of unknown value and a field "
+        "that is not flags must not."
+    ),
+    "scan_assign_literal_vs_c": (
+        "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
+        "and known-good fixtures are the unit tests in "
+        "tools/vibeos-lint/src/rules/assign_literal_vs_c.rs: PspExitThread's Type = 0x04 where "
+        "the C has LPC_CLIENT_DIED must be flagged; 6, the name itself, a C variable and a `let` "
+        "must not."
+    ),
     "scan_compare_const_vs_c": (
         "it is a native Rust rule with no Python script for a Control to run. Its known-bad "
         "and known-good fixtures are the unit tests in "

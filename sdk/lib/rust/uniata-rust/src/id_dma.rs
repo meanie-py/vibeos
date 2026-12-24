@@ -42,8 +42,6 @@ const PCIBus: ULONG = 5;
 // File-scope const tables (id_dma.cpp top-of-file, near line 50).
 // ---------------------------------------------------------------------------
 pub static valid_udma: [ULONG; 7] = [0, 0, 2, 0, 4, 5, 6];
-pub static retry_Wdma: [CHAR; (MAX_RETRIES + 1) as usize] = [2, 2, 2, -1, -1, -1, -1];
-pub static retry_Udma: [CHAR; (MAX_RETRIES + 1) as usize] = [6, 2, -1, -1, -1, -1, -1];
 
 // PHYSICAL_ADDRESS ph4gb = {{0xFFFFFFFF, 0}};  (LowPart=0xFFFFFFFF, HighPart=0)
 #[inline(always)]
@@ -634,6 +632,7 @@ pub unsafe extern "system" fn AtapiDmaStart(
     }
 
     // set flag
+    (*chan).ChannelCtrlFlags &= !transfer_end::CTRFLAGS_DMA_ERROR;
     (*chan).ChannelCtrlFlags |= CTRFLAGS_DMA_ACTIVE;
 
     match VendorID {
@@ -726,7 +725,7 @@ pub unsafe extern "system" fn AtapiDmaDone(
     AtapiWritePort1(chan, IDX_BM_Status as ULONG_PTR, (BM_STATUS_ERR | BM_STATUS_INTR) as UCHAR);
     // clear flag
     (*chan).ChannelCtrlFlags &= !CTRFLAGS_DMA_ACTIVE;
-
+    transfer_end::engine_stopped(&mut (*chan).ChannelCtrlFlags, dma_status);
     dma_status
 } // end AtapiDmaDone()
 
@@ -810,11 +809,11 @@ pub unsafe extern "system" fn AtapiDmaReinit(
                 (*(*LunExt).chan).lChannel,
                 apiomode,
                 min_c(
-                    retry_Wdma[(*dma_req_core(AtaReq)).retry as usize],
+                    transfer_end::RETRY_WDMA[(*dma_req_core(AtaReq)).retry as usize],
                     AtaWmode(&mut (*LunExt).IdentifyData as PIDENTIFY_DATA) as CHAR,
                 ),
                 min_c(
-                    retry_Udma[(*dma_req_core(AtaReq)).retry as usize],
+                    transfer_end::RETRY_UDMA[(*dma_req_core(AtaReq)).retry as usize],
                     AtaUmode(&mut (*LunExt).IdentifyData as PIDENTIFY_DATA) as CHAR,
                 ),
             );
@@ -1005,7 +1004,8 @@ pub unsafe extern "system" fn AtapiDmaInit(
     (*LunExt).DeviceFlags &= !DFLAGS_REINIT_DMA;
     // set our most pessimistic default mode
     (*LunExt).TransferMode = ATA_PIO as UCHAR;
-    if (*deviceExtension).BusMaster == 0 {
+    let chip = crate::dma_choice::Chip { id: (*deviceExtension).DevID, ahci: ChipFlags & UNIATA_AHCI != 0 };
+    if (*deviceExtension).BusMaster == 0 || !chip.dma(g_opt_BootDma) {
         udmamode = -1;
         wdmamode = -1;
     }
@@ -1197,7 +1197,8 @@ unsafe fn dma_init_vendor(
     wdmamode_io: &mut SCHAR,
     udmamode_io: &mut SCHAR,
 ) -> bool {
-    let mut apiomode = *apiomode_io;
+    // A drive that reports no PIO mode gets PIO0; every table below is indexed by it.
+    let mut apiomode = core::cmp::max(*apiomode_io, 0);
     let mut wdmamode = *wdmamode_io;
     let mut udmamode = *udmamode_io;
     let mut i: LONG;
@@ -1262,7 +1263,7 @@ unsafe fn dma_init_vendor(
                 if wdmamode >= 2 && apiomode >= 4 {
                     if setmode(ATA_WDMA2) != 0 {
                         let mut a: UCHAR = 0; get_pci!(0x54, a, 1);
-                        set_pci!(0x54, a as ULONG | (0x01 << dev) | (((udmamode as ULONG)+1) << (dev*2)), UCHAR, 1);
+                        set_pci!(0x54, a as ULONG | (0x01 << dev), UCHAR, 1); // UDMA field stays 0: this is WDMA2
                         set_pci!(0x4a, reg4a, UCHAR, 1);
                         set_pci!(reg, reg4x2, USHORT, 2);
                         ret!(true);
@@ -1286,7 +1287,7 @@ unsafe fn dma_init_vendor(
                 if wdmamode >= 2 && apiomode >= 4 {
                     if setmode(ATA_WDMA2) != 0 {
                         let mut a: USHORT = 0; get_pci!(0x44, a, 2);
-                        set_pci!(0x44, (a as ULONG & !(0x000f << (dev*4))) | (((udmamode as ULONG)+1) << (dev*4)), USHORT, 2);
+                        set_pci!(0x44, a as ULONG & !(0x000f << (dev*4)), USHORT, 2); // UDMA field 0: this is WDMA2
                         set_pci!(0x4a, reg4a, UCHAR, 1);
                         set_pci!(reg, reg4x, UCHAR, 1);
                         ret!(true);
@@ -1353,8 +1354,13 @@ unsafe fn dma_init_vendor(
                     }
                     i -= 1;
                 }
-                ret!(false);
+                ret!(true); // the C returns here; it never tries generic DMA
             }
+        }
+        // The CS5535 keeps its timings in MSRs. The chip list marks it CYRIX_35, whose
+        // code sets only the drive's mode; the AMD registers aren't there.
+        x if x == ATA_AMD_ID && ChipType == CYRIX_35 => {
+            goto_dma_cs55xx = true;
         }
         x if x == ATA_AMD_ID || x == ATA_NVIDIA_ID || x == ATA_VIA_ID => {
             if VendorID == ATA_AMD_ID {
@@ -1404,12 +1410,21 @@ unsafe fn dma_init_vendor(
                 reg = 0xb3;
                 reg2 = 0xab;
             }
-            let reg_val = &via_modes[ChipType as usize];
+            // The chip list gives AMD and nVidia type 0, but their timings are the
+            // AMD/nVIDIA row (upstream's chipset/amd.c has the same values).
+            // Row 0 has none above UDMA2.
+            let reg_val = if VendorID == ATA_VIA_ID {
+                &via_modes[ChipType as usize]
+            } else {
+                &via_modes[4]
+            };
             if VendorID == ATA_NVIDIA_ID {
                 reg = reg.wrapping_add(0x10);
                 reg2 = reg2.wrapping_add(0x10);
             }
             i = udmamode as LONG;
+            // 0 in the table: this chip type has no timing for the mode.
+            while i >= 0 && reg_val[i as usize] == 0 { i -= 1; }
             while i >= 0 {
                 if setmode(ATA_UDMA0 + i as ULONG) != 0 {
                     set_pci!(reg2, via_pio[8 + i as usize], UCHAR, 1);
@@ -1667,7 +1682,7 @@ unsafe fn dma_init_vendor(
             i = udmamode as LONG;
             while i >= 0 {
                 if setmode(ATA_UDMA0 + i as ULONG) != 0 {
-                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_udmatiming[udmamode as usize]);
+                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_udmatiming[i as usize]);
                     ret!(true);
                 }
                 i -= 1;
@@ -1675,7 +1690,7 @@ unsafe fn dma_init_vendor(
             i = wdmamode as LONG;
             while i >= 0 {
                 if setmode(ATA_WDMA0 + i as ULONG) != 0 {
-                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_wdmatiming[wdmamode as usize]);
+                    AtapiWritePortEx4(chan, (&(*deviceExtension).BaseIoAddressBM_0) as *const _ as ULONG_PTR, mode_reg, cyr_wdmatiming[i as usize]);
                     ret!(true);
                 }
                 i -= 1;
@@ -1690,7 +1705,7 @@ unsafe fn dma_init_vendor(
             i = wdmamode as LONG;
             while i >= 0 { if setmode(ATA_WDMA0 + i as ULONG) != 0 { ret!(true); } i -= 1; }
             if setmode(ATA_PIO0 + apiomode as ULONG) != 0 {
-                timing = ((6 - apiomode as LONG) as UCHAR) | cyr_piotiming_old[i as usize];
+                timing = ((6 - apiomode as LONG) as UCHAR) | cyr_piotiming_old[apiomode as usize]; // the C indexes with i, which is -1 here
                 set_pci!(0x62 + Channel, timing, UCHAR, 1);
                 set_pci!(0x64 + Channel * 4 + dev, timing, UCHAR, 1);
                 set_pci!(0x66 + Channel * 4 + dev, timing, UCHAR, 1);
@@ -2150,7 +2165,7 @@ unsafe fn dma_init_sii(
             i -= 1;
         }
         setmode(ATA_PIO0 + apiomode as ULONG);
-        set_pci!(treg, cmd_pio_modes[apiomode as usize], UCHAR, 1);
+        set_pci!(treg, cmd_pio_modes[min_c(apiomode, 4) as usize], UCHAR, 1);
         let mut a: UCHAR = 0; get_pci!(if Channel != 0 { 0x7b } else { 0x73 }, a, 1);
         set_pci!(if Channel != 0 { 0x7b } else { 0x73 }, a & !(if DeviceNumber & 1 == 0 { 0x35 } else { 0xca }), UCHAR, 1);
         ret!(true);
@@ -2391,6 +2406,9 @@ unsafe fn dma_init_ite(
             }
             i -= 1;
         }
+        // The clock bits follow the mode that was set. The C compares the mode's index
+        // with the ATA_UDMAn constants, which is never true.
+        let udma_set = i;
         i = wdmamode as LONG;
         while ok == 0 && i >= 0 {
             if setmode(ATA_WDMA0 + i as ULONG) != 0 {
@@ -2410,8 +2428,8 @@ unsafe fn dma_init_ite(
             let mut a2: USHORT = 0; get_pci!(0x4a, a2, 2);
             set_pci!(0x4a, a2 as ULONG & !(0x3 << (dev << 2)), USHORT, 2);
         }
-        if udma_ok != 0 && udmamode as ULONG >= ATA_UDMA2 { reg54 |= 0x1 << dev; } else { reg54 &= !(0x1 << dev); }
-        if udma_ok != 0 && udmamode as ULONG >= ATA_UDMA5 { reg54 |= 0x1000 << dev; } else { reg54 &= !(0x1000 << dev); }
+        if udma_ok != 0 && udma_set >= 2 { reg54 |= 0x1 << dev; } else { reg54 &= !(0x1 << dev); }
+        if udma_ok != 0 && udma_set >= 5 { reg54 |= 0x1000 << dev; } else { reg54 &= !(0x1000 << dev); }
         set_pci!(0x54, reg54, USHORT, 2);
         reg40 &= 0xff00;
         reg40 |= 0x4033;
@@ -2532,7 +2550,6 @@ pub unsafe extern "system" fn hpt_timing(
     let HwDeviceExtension = deviceExtension as PVOID;
     let slotNumber: ULONG = (*deviceExtension).slotNumber;
     let SystemIoBusNumber: ULONG = (*deviceExtension).SystemIoBusNumber;
-    macro_rules! get_pci { ($o:expr,$v:expr,$s:expr) => {{ ScsiPortGetBusDataByOffset(HwDeviceExtension, PCIConfiguration, SystemIoBusNumber, slotNumber, &mut $v as *mut _ as PVOID, $o as ULONG, $s); }}; }
     macro_rules! set_pci { ($o:expr,$val:expr,$ty:ty,$s:expr) => {{ let mut _a: $ty = $val as $ty; ScsiPortSetBusDataByOffset(HwDeviceExtension, PCIConfiguration as ULONG, SystemIoBusNumber, slotNumber, &mut _a as *mut _ as PVOID, $o as ULONG, $s); }}; }
 
     let ChipType: ULONG = (*deviceExtension).HwFlags & CHIPTYPE_MASK;
@@ -2583,9 +2600,25 @@ pub unsafe extern "system" fn hpt_timing(
             };
         }
         x if x == HPT370 => {
-            // C: HPT370 has no break and falls through to HPT366, so its own table is never used.
-            // fall through to HPT366
-            timing = hpt366_timing(deviceExtension, dev, m, slotNumber, SystemIoBusNumber, HwDeviceExtension);
+            // The C lacks a break here, so the HPT366 value replaces this one.
+            // Upstream's chipset/hpt.c uses the HPT370 table.
+            timing = match m {
+                v if v == ATA_PIO0 => 0x06914e57,
+                v if v == ATA_PIO1 => 0x06914e43,
+                v if v == ATA_PIO2 => 0x06514e33,
+                v if v == ATA_PIO3 => 0x06514e22,
+                v if v == ATA_PIO4 => 0x06514e21,
+                v if v == ATA_WDMA0 => 0x26514e97,
+                v if v == ATA_WDMA1 => 0x26514e33,
+                v if v == ATA_WDMA2 => 0x26514e21,
+                v if v == ATA_UDMA0 => 0x16514e31,
+                v if v == ATA_UDMA1 => 0x164d4e31,
+                v if v == ATA_UDMA2 => 0x16494e31,
+                v if v == ATA_UDMA3 => 0x166d4e31,
+                v if v == ATA_UDMA4 => 0x16454e31,
+                v if v == ATA_UDMA5 => 0x16454e31,
+                _ => 0x06514e57,
+            };
         }
         x if x == HPT366 => {
             timing = hpt366_timing(deviceExtension, dev, m, slotNumber, SystemIoBusNumber, HwDeviceExtension);
@@ -2596,7 +2629,7 @@ pub unsafe extern "system" fn hpt_timing(
     set_pci!(0x40 + (dev << 2), timing, ULONG, 4);
 } // end hpt_timing()
 
-// HPT366 sub-table (also the fall-through target of HPT370).
+// HPT366 sub-table.
 unsafe fn hpt366_timing(
     _deviceExtension: PHW_DEVICE_EXTENSION,
     dev: ULONG,

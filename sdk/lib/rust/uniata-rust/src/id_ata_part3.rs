@@ -723,7 +723,20 @@ pub unsafe extern "system" fn AtapiSendCommand(
         // check if DMA read/write. The C control-flow with several gotos
         // (call_dma_setup / setup_dma) is flattened with a `do_setup_dma` flag.
         let mut do_setup_dma = false;
-        if g_opt_AtapiNoDma != 0 {
+        // The same request ended in a bus reset last time: repeat it in PIO. The C notes
+        // the request for CD drives as well, but looks at the note only for disks.
+        let mut pio_retry = false;
+        if (*deviceExtension).HwFlags & UNIATA_AHCI == 0
+            && (*LunExt).errRetry != 0
+            && (*ata_req_core(AtaReq)).bcount != 0
+            && (*ata_req_core(AtaReq)).lba as ULONGLONG == (*LunExt).errLastLba
+            && (*ata_req_core(AtaReq)).bcount == (*LunExt).errBCount
+        {
+            pio_retry = true;
+            (*ata_req_core(AtaReq)).Flags |= REQ_FLAG_FORCE_DOWNRATE as UCHAR;
+            (*LunExt).errRetry = 0;
+        }
+        if g_opt_AtapiNoDma != 0 || pio_retry {
             use_dma = FALSE as BOOLEAN;
         } else if (*deviceExtension).HwFlags & UNIATA_AHCI != 0 {
             use_dma = TRUE as BOOLEAN;
@@ -3762,6 +3775,14 @@ pub unsafe extern "system" fn DriverEntry(
         if AtapiRegCheckDevValue(core::ptr::null_mut(), CHAN_NOT_SPECIFIED, DEVNUM_NOT_SPECIFIED, L_VBOX.as_ptr(), (g_opt_VirtualMachine == VM_VBOX) as ULONG) != 0 {
             g_opt_VirtualMachine = VM_VBOX;
         }
+        g_opt_BootDma = crate::dma_choice::Options {
+            no_dma: ntkrnl_sys::bootopt::boot_option(b"IDENODMA", &mut []).is_some(),
+            dma: ntkrnl_sys::bootopt::boot_option(b"IDEDMA", &mut []).is_some(),
+        };
+        if g_opt_BootDma.no_dma {
+            DbgPrint(b"[UNIATA] /IDENODMA: IDE drives stay in PIO\n\0".as_ptr().cast());
+        }
+
         if IgnoreIsaCompatiblePci == 0 || IgnoreNativePci == 0 {
             UniataEnumBusMasterController(DriverObject, RegistryPath as PVOID);
         }

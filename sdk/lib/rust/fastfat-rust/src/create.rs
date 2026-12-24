@@ -3238,7 +3238,7 @@ pub unsafe extern "system" fn FatCreateNewFile(
 ) -> _IO_STATUS_BLOCK {
     let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
     Iosb.__bindgen_anon_1.Status = 0;
-    Iosb.Information = 0;
+    Iosb.Information = 0; // nolint: assign-literal-vs-c (the first value; the C clears it in a macro)
     let mut Fcb: *mut FCB = core::ptr::null_mut();
     let mut Dirent: *mut DIRENT = core::ptr::null_mut();
     let mut DirentBcb: *mut BCB = core::ptr::null_mut();

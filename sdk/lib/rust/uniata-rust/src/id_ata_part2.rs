@@ -1652,6 +1652,18 @@ pub unsafe extern "system" fn AtapiHwInitialize(HwDeviceExtension: PVOID) -> BOO
     TRUE
 }
 
+/// A transfer mode as people write it: UDMA and 5.
+fn mode_name(mode: ULONG) -> (&'static core::ffi::CStr, ULONG) {
+    match mode {
+        ATA_SA150.. => (c"SATA", mode - ATA_SA150 + 1),
+        ATA_UDMA0.. => (c"UDMA", mode - ATA_UDMA0),
+        ATA_WDMA0.. => (c"WDMA", mode - ATA_WDMA0),
+        ATA_SDMA0.. => (c"SDMA", mode - ATA_SDMA0),
+        ATA_PIO0.. => (c"PIO", mode - ATA_PIO0),
+        _ => (c"PIO", mode),
+    }
+}
+
 pub unsafe extern "system" fn AtapiHwInitialize__(
     deviceExtension: PHW_DEVICE_EXTENSION,
     lChannel: ULONG,
@@ -1832,6 +1844,15 @@ pub unsafe extern "system" fn AtapiHwInitialize__(
         AtapiDmaInit__(deviceExtension, LunExt);
 
         (*LunExt).LimitedTransferMode = (*LunExt).TransferMode;
+        // So that a report from a real machine names the chip and the mode.
+        let (name, number) = mode_name((*LunExt).TransferMode as ULONG);
+        let id = (*deviceExtension).DevID; // device in the high half, vendor in the low
+        let chip = crate::dma_choice::Chip { id, ahci: (*deviceExtension).HwFlags & UNIATA_AHCI != 0 };
+        DbgPrint(
+            c"[UNIATA] ch=%u dev=%u: %s%u on chip %04x:%04x (%s)\n".as_ptr().cast(),
+            lChannel, i, name.as_ptr(), number, id & 0xffff, id >> 16,
+            chip.note(g_opt_BootDma).as_ptr(),
+        );
 
         // get the device ready for action.
         if (*LunExt).DeviceFlags & DFLAGS_ATAPI_DEVICE != 0 {
@@ -2716,7 +2737,8 @@ pub unsafe extern "system" fn AtapiCheckInterrupt__(
                     if dma_status as u32 & BM_STATUS_INTR == 0 {
                         return INTERRUPT_REASON_IGNORE as BOOLEAN;
                     }
-                    AtapiWritePort1(chan, IDX_BM_Status, dma_status | BM_STATUS_INTR as UCHAR);
+                    // ERR is cleared by writing it too: leave it for AtapiDmaDone.
+                    AtapiWritePort1(chan, IDX_BM_Status, (dma_status & !(BM_STATUS_ERR as UCHAR)) | BM_STATUS_INTR as UCHAR);
                     ScsiPortStallExecution(1);
                     AtapiWritePort1(chan, IDX_BM_Command,
                         AtapiReadPort1(chan, IDX_BM_Command) & !(BM_COMMAND_START_STOP as UCHAR));
@@ -3156,7 +3178,8 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                 }
 
                 // Check for error conditions.
-                if (statusByte as u32 & IDE_STATUS_ERROR != 0) || (dma_status as u32 & BM_STATUS_ERR != 0) {
+                dma_status = transfer_end::engine_status(&mut (*chan).ChannelCtrlFlags, DmaTransfer != 0, dma_status);
+                if transfer_end::failed(statusByte, dma_status) {
                     if (*deviceExtension).HwFlags & UNIATA_AHCI != 0 {
                         error = (*ata_req_ahci(AtaReq)).in_error;
                         if UniataAhciAbortOperation(chan) == 0 {}
@@ -3183,8 +3206,7 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                     (*deviceExtension).HbaCtrlFlags |= HBAFLAGS_DMA_DISABLED_LBA48;
                 } else if (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE != 0 {
                     // IO_STATISTICS on
-                    (*LunExt).RecoverCount[(*ata_req_core(AtaReq)).retry as usize] += 1;
-                    if (*LunExt).RecoverCount[(*ata_req_core(AtaReq)).retry as usize] >= (*LunExt).BlockIoCount / 3
+                    if transfer_end::stay_lower(&mut (*LunExt).RecoverCount, (*ata_req_core(AtaReq)).retry, (*LunExt).BlockIoCount, atapiDev != 0)
                         || ((*deviceExtension).HwFlags & UNIATA_NO80CHK) != 0
                     {
                         (*LunExt).LimitedTransferMode = (*LunExt).TransferMode;
@@ -3210,26 +3232,7 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                     }
                 }
 
-                if atapiDev == 0 {
-                    (*ata_req_core(AtaReq)).retry += 1;
-                    if ((*ata_req_core(AtaReq)).retry as u32) < MAX_RETRIES {
-                        // IO_STATISTICS
-                        (*LunExt).ModeErrorCount[(*ata_req_core(AtaReq)).retry as usize] += 1;
-                        if DmaTransfer != 0 {
-                            if ((*ata_req_core(AtaReq)).retry as u32) < MAX_RETRIES {
-                                if (*deviceExtension).HwFlags & UNIATA_AHCI == 0 {
-                                    (*ata_req_core(AtaReq)).Flags |= REQ_FLAG_FORCE_DOWNRATE as UCHAR;
-                                }
-                                (*ata_req_core(AtaReq)).ReqState = REQ_STATE_QUEUED as UCHAR;
-                                pc = Pc::ReenqueueReq; continue 'sm;
-                            }
-                        } else {
-                            if (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE == 0 {
-                                (*ata_req_core(AtaReq)).retry += 1;
-                            }
-                        }
-                    }
-                } else {
+                if atapiDev != 0 {
                     interruptReason = AtapiReadPort1(chan, IDX_ATAPI_IO1_i_InterruptReason) & ATAPI_IR_Mask as UCHAR;
 
                     if UniataIsSATARangeAvailable(deviceExtension, lChannel as ULONG) != 0 {
@@ -3238,22 +3241,37 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                             UniataSataClearErr(HwDeviceExtension, lChannel as ULONG, UNIATA_SATA_IGNORE_CONNECT as BOOLEAN, 0);
                         }
                     }
+                }
 
-                    if DmaTransfer != 0
-                        && ((*(*chan).lun[DeviceNumber as usize]).TransferMode as u32 > ATA_UDMA2)
-                        && ((error >> 4) as u32 == SCSI_SENSE_HARDWARE_ERROR)
-                    {
-                        if ((*ata_req_core(AtaReq)).retry as u32) < MAX_RETRIES {
-                            (*ata_req_core(AtaReq)).Flags &= !(REQ_FLAG_DMA_OPERATION as UCHAR);
-                            (*ata_req_core(AtaReq)).Flags |= REQ_FLAG_FORCE_DOWNRATE as UCHAR;
-                            (*ata_req_core(AtaReq)).ReqState = REQ_STATE_QUEUED as UCHAR;
-                            pc = Pc::ReenqueueReq; continue 'sm;
-                        }
-                    } else {
-                        if (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE == 0 {
-                            (*ata_req_core(AtaReq)).retry += 1;
-                        }
+                let ahci = (*deviceExtension).HwFlags & UNIATA_AHCI != 0;
+                let (next, retry) = transfer_end::after_error(&transfer_end::Failed {
+                    atapi: atapiDev != 0,
+                    ahci,
+                    dma: DmaTransfer != 0,
+                    sectors: (*ata_req_core(AtaReq)).bcount != 0,
+                    lowered: (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE != 0,
+                    retry: (*ata_req_core(AtaReq)).retry,
+                    mode: (*LunExt).TransferMode,
+                    error,
+                    engine_status: dma_status,
+                });
+                (*ata_req_core(AtaReq)).retry = retry;
+                if atapiDev == 0 {
+                    // IO_STATISTICS
+                    if let Some(n) = (*LunExt).ModeErrorCount.get_mut(retry as usize) {
+                        *n += 1;
                     }
+                }
+                if next != transfer_end::Next::Fail {
+                    if next == transfer_end::Next::Pio {
+                        (*ata_req_core(AtaReq)).Flags &= !(REQ_FLAG_DMA_OPERATION as UCHAR);
+                    }
+                    // An AHCI disk has no lower mode here; AtapiDmaReinit slows its link.
+                    if atapiDev != 0 || !ahci {
+                        (*ata_req_core(AtaReq)).Flags |= REQ_FLAG_FORCE_DOWNRATE as UCHAR;
+                    }
+                    (*ata_req_core(AtaReq)).ReqState = REQ_STATE_QUEUED as UCHAR;
+                    pc = Pc::ReenqueueReq; continue 'sm;
                 }
 
                 if (*srb).Cdb[0] as u32 != SCSIOP_REQUEST_SENSE {
@@ -3889,7 +3907,8 @@ unsafe fn service_after_busy(
         }
     }
 
-    if (*statusByte as u32 & IDE_STATUS_ERROR != 0) || (*dma_status as u32 & BM_STATUS_ERR != 0) {
+    *dma_status = transfer_end::engine_status(&mut (*chan).ChannelCtrlFlags, DmaTransfer != 0, *dma_status);
+    if transfer_end::failed(*statusByte, *dma_status) {
         if (*deviceExtension).HwFlags & UNIATA_AHCI != 0 {
             *error = (*ata_req_ahci(AtaReq)).in_error;
             if UniataAhciAbortOperation(chan) == 0 {}
@@ -3914,8 +3933,7 @@ unsafe fn service_after_busy(
     } else if (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE_LBA48 != 0 {
         (*deviceExtension).HbaCtrlFlags |= HBAFLAGS_DMA_DISABLED_LBA48;
     } else if (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE != 0 {
-        (*LunExt).RecoverCount[(*ata_req_core(AtaReq)).retry as usize] += 1;
-        if (*LunExt).RecoverCount[(*ata_req_core(AtaReq)).retry as usize] >= (*LunExt).BlockIoCount / 3
+        if transfer_end::stay_lower(&mut (*LunExt).RecoverCount, (*ata_req_core(AtaReq)).retry, (*LunExt).BlockIoCount, atapiDev != 0)
             || ((*deviceExtension).HwFlags & UNIATA_NO80CHK) != 0
         {
             (*LunExt).LimitedTransferMode = (*LunExt).TransferMode;

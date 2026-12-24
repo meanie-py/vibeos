@@ -382,6 +382,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
     /* STARTUPINFOEXW: STARTUPINFOW, then lpAttributeList. */
     let AttributeList: *mut core::ffi::c_void =
         if dwCreationFlags & 0x0008_0000u32 != 0 && !lpStartupInfo.is_null() {
+            // nolint: mask-vs-c (EXTENDED_STARTUPINFO_PRESENT, which the C does not handle)
             *((lpStartupInfo as *const u8).add(core::mem::size_of::<STARTUPINFOW>())
                 as *const *mut core::ffi::c_void)
         } else {
@@ -420,7 +421,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
             return FALSE;
         }
     }
-    dwCreationFlags &= !0x0008_0000u32;
+    dwCreationFlags &= !0x0008_0000u32; // nolint: mask-vs-c (EXTENDED_STARTUPINFO_PRESENT, which the C does not handle)
 
     NoWindow = dwCreationFlags & CREATE_NO_WINDOW;
     dwCreationFlags &= !CREATE_NO_WINDOW;

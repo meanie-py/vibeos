@@ -1646,7 +1646,10 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
      * rejected the guest's length with STATUS_INFO_LENGTH_MISMATCH and GlobalMemoryStatusEx
      * failed in every 32-bit process: 32-bit dxdiag showed no memory or page file. Query the
      * native record and narrow each SIZE_T (saturating, as Windows' WoW64 does for sizes). */
-    if Class == 1 /* ProcessQuotaLimits */ {
+    if Class == 1
+    /* ProcessQuotaLimits */
+    {
+        // nolint: assign-literal-vs-c (ProcessQuotaLimits, which the C lacks)
         #[repr(C)]
         struct Quota64 { f: [SIZE_T; 5], time: i64 }
         #[repr(C)]
@@ -1678,7 +1681,10 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
         }
         return St;
     }
-    if Class == 3 /* ProcessVmCounters */ {
+    if Class == 3
+    /* ProcessVmCounters */
+    {
+        // nolint: assign-literal-vs-c (the C lacks this class)
         /* VM_COUNTERS_EX: PeakVirtualSize, VirtualSize, PageFaultCount (ULONG), then nine
          * SIZE_Ts; the plain VM_COUNTERS is the same minus the last (PrivateUsage). */
         #[repr(C)]

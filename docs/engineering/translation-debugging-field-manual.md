@@ -11259,6 +11259,28 @@ uniata, finding no PnP device, legacy-probed the same AHCI registers. Legacy IDE
 `VIBEOS_ATA_STACK` is on. install-smoke's `_check_one_storage_owner` fails any boot that starts
 uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd64-bios --target sata`.
 
+### IDE disks and the CD run in PIO, or data read by DMA is in doubt
+
+**Symptom.** The CD or an IDE disk is several times slower than the controller allows, or you suspect the
+transfer mode behind bad data. **Look first** at the line each drive prints at boot:
+`[UNIATA] ch=0 dev=1: WDMA2 on chip 8086:7010 (tested chip)`. PIO there means no DMA at all. "chip not
+tested, PIO" is on purpose: that controller's timing code has only been read, never run, so its drives
+stay in PIO. The boot option `/IDEDMA` (`VIBEOS_QEMU_IDEDMA=1` for a smoke) tries DMA there; use a disk
+with nothing important on it. Once `idesum` passes, add the chip to `TESTED_IDE` (uniata `dma_choice.rs`).
+**Cause, 2026-12.** A `break` lost in translation sent every known controller on into the "unknown chip"
+case, which leaves the drive in PIO. Nothing failed, so only a QEMU trace showed it
+(`-trace enable=ide_dma_cb` prints nothing in PIO). **Switch it off.** The boot option `/IDENODMA`
+keeps IDE drives in PIO and wins over `/IDEDMA`; `VIBEOS_QEMU_IDENODMA=1` sets it for a smoke, and for setup and the installed
+disk in install-smoke. AHCI is not affected. **Check the data.** The `idesum` payload writes and reads a
+raw disk with odd sizes and page-crossing buffers and reads the CD; boot the same disk with DMA, with
+`/IDENODMA`, and with DMA again, then let the host read it: `tools/payloads/idesum/mkdisk.py check`.
+**Error paths.** QEMU's `blkdebug` fails one request on a chosen sector: put the disk behind
+`driver=raw,file.driver=blkdebug,file.inject-error.0.event=read_aio,file.inject-error.0.errno=5,file.inject-error.0.sector=N,file.inject-error.0.once=on,file.image.driver=file,file.image.filename=...`
+with `rerror=report,werror=report`. **Lesson.** A passing run proves nothing until the trace shows the
+error fired: a first write test aimed at a sector that is only ever read, and passed.
+The PIIX4 needs `-machine x-south-bridge=piix4-isa`; a second IDE controller next to the PIIX3 claims the
+same ports, and the firmware then finds no CD.
+
 ### One driverless device stops every later device install: its wizard is on a hidden desktop
 
 **Symptom.** `CMP_WaitNoPendingInstallEvents` never returns on an installed system. umpnpmgr logs a

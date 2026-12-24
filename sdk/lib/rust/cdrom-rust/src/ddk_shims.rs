@@ -390,6 +390,7 @@ pub unsafe extern "C" fn IsVolumeMounted(DeviceObject: PDEVICE_OBJECT) -> BOOLEA
 }
 // CompareStorageDuids: its only caller feeds the result to a no-op NT_ASSERT, so the value is
 // discarded — return DuidExactMatch(0). (Full sub-id comparison is unnecessary for boot.)
+// EMPTY-BY-DESIGN: only an assertion that is compiled out reads the answer.
 #[no_mangle]
 pub unsafe extern "C" fn CompareStorageDuids(
     _Duid1: *const STORAGE_DEVICE_UNIQUE_IDENTIFIER,

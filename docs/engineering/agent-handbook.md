@@ -233,6 +233,11 @@ while your lane sits in its queue.
   edit (body crate, `c_from_compile_db`, link order) makes the generated cell manifest stale,
   which no build or smoke can see: `tools/build-infra cell-manifest --write` (and
   `media-manifest --write` for a media change), then `check`.
+- **`./vibeos-cli check --strict --scope arch --arch <a>` after the build** of the arch you built.
+  It runs the lints on built files, which plain `check` leaves out and names in its last line. A
+  build runs most of them but only warns; its last line then says that the gate will fail (gate 522
+  went red on such a warning, 2026-12-24). `land` reads these results: it refuses while a finding is
+  open, and names the rules that nobody has judged for this commit.
 - **`./vibeos-cli check --arch i386` when you add translated `.rs`.** An unbuilt crate is covered
   only by `verify_c_signatures`; it caught a dropped `*` and an `INT_PTR`-for-`INT` that no
   compiler had read. A signature fix usually needs the body's casts fixed with it.

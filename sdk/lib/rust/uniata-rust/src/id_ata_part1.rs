@@ -66,6 +66,11 @@ pub static mut g_opt_DriveSelectNanoDelay: ULONG = 0; // 400; // ns
 pub static mut g_opt_AtapiSendDisableIntr: BOOLEAN = 0; // 0
 pub static mut g_opt_AtapiDmaRawRead: BOOLEAN = 1; // 0
 pub static mut g_opt_AtapiNoDma: BOOLEAN = FALSE as BOOLEAN;
+/// Boot options /IDENODMA and /IDEDMA, for IDE and for SATA controllers in IDE mode. The
+/// registry has settings for this too, but they are out of reach when a wrong mode on the
+/// boot disk keeps the system from starting. AHCI has no PIO to fall back on.
+pub static mut g_opt_BootDma: crate::dma_choice::Options =
+    crate::dma_choice::Options { no_dma: false, dma: false };
 pub static mut g_opt_BochsDmaReadWorkaround: BOOLEAN = FALSE as BOOLEAN;
 pub static mut hasPCI: BOOLEAN = FALSE as BOOLEAN;
 

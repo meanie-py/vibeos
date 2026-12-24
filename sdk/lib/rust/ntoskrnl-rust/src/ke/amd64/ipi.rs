@@ -122,6 +122,51 @@ const KI_TB_FLUSH_FULL: u64 = u64::MAX;
 static KiTbFlushVa: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(KI_TB_FLUSH_FULL);
 
+/// Check of `KPROCESS.ActiveProcessors`: a processor that has a process's page tables loaded must be
+/// in that process's set, or a flush sent only to the set would miss it. Part of the descriptor
+/// above: the process that `KiTbFlushVa` belongs to (0: a system address or everything), and the
+/// processors that found themselves missing from its set.
+#[cfg(feature = "smp")]
+static KiTbFlushOwner: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+#[cfg(feature = "smp")]
+static KiTbUnlisted: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// The process one of those processors runs in, for the report.
+#[cfg(feature = "smp")]
+static KiTbUnlistedRuns: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Run by each processor for itself, so it needs no care about processors that are just switching:
+/// KiSwapProcess sets the bit before it loads CR3 and clears it after it has loaded another.
+#[cfg(feature = "smp")]
+#[inline(always)]
+unsafe fn ki_tb_check_listed(me: u64) {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    let owner = KiTbFlushOwner.load(Ordering::Acquire) as *mut ntkrnl_sys::ddk::_KPROCESS;
+    if owner.is_null() {
+        return;
+    }
+    // The idle process and System are two processes with the same page tables, so one's set says
+    // nothing about processors that run in the other.
+    let shared = (*core::ptr::addr_of!(crate::ke::krnlinit::KiInitialProcess))
+        .Pcb
+        .DirectoryTableBase[0];
+    if (*owner).DirectoryTableBase[0] == shared {
+        return;
+    }
+    let cr3: u64;
+    core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nostack, nomem));
+    let set = AtomicU64::from_ptr(core::ptr::addr_of_mut!((*owner).ActiveProcessors) as *mut u64);
+    if cr3 >> 12 == (*owner).DirectoryTableBase[0] as u64 >> 12
+        && set.load(Ordering::SeqCst) & me == 0
+    {
+        let thread = ntkrnl_sys::inline::tier1::KeGetCurrentThread();
+        KiTbUnlistedRuns.store(
+            (*thread).__bindgen_anon_1.ApcState.Process as usize,
+            Ordering::SeqCst,
+        );
+        KiTbUnlisted.fetch_or(me, Ordering::SeqCst);
+    }
+}
+
 // Generic-call (KeIpiGenericCall) descriptor — same single-writer-under-
 // KiTbFlushLock discipline as the TLB descriptor above.
 #[cfg(feature = "smp")]
@@ -160,6 +205,7 @@ unsafe fn KiTbFlushServiceSelf(me: u64) {
             // showed the identical failure rate, and the M3b-HEAD control
             // reproduced the flake with none of this code present.)
             let va = KiTbFlushVa.load(Ordering::Acquire);
+            ki_tb_check_listed(me);
             if va == KI_TB_FLUSH_FULL {
                 KiTbFlushLocal();
                 flushed_full = true;
@@ -326,8 +372,9 @@ unsafe fn ki_tb_shootdown(va: u64) {
         core::arch::asm!("invlpg [{}]", in(reg) va, options(nostack, preserves_flags));
     }
 
-    // Every processor, for a user address too: KPROCESS.ActiveProcessors cannot narrow this down,
-    // because KiSwapContextResume loads CR3 without updating it. Payload staletlb checks this.
+    // Every processor, for a user address too. KPROCESS.ActiveProcessors is kept right by
+    // KiSwapProcess and checked below, but idle and System share page tables and have a set each, so
+    // it can't be used for those. What must be measured before narrowing is in the roadmap.
     let me = (*ntkrnl_sys::cpu::pinned_prcb()).SetMember;
     let targets = core::ptr::read_volatile(core::ptr::addr_of!(KeActiveProcessors)) & !me;
     if targets == 0 {
@@ -351,6 +398,19 @@ unsafe fn ki_tb_shootdown(va: u64) {
 
     // Publish the descriptor under the lock, before any pending bit is set.
     KiTbFlushVa.store(va, Ordering::SeqCst);
+    // A user address is changed through the page tables that are loaded, so its process is the one
+    // this thread runs in or is attached to.
+    const USER_LIMIT: u64 = 0x0000_8000_0000_0000; // canonical lower half
+    let owner = if va < USER_LIMIT {
+        (*ntkrnl_sys::inline::tier1::KeGetCurrentThread())
+            .__bindgen_anon_1
+            .ApcState
+            .Process as usize
+    } else {
+        0
+    };
+    KiTbFlushOwner.store(owner, Ordering::SeqCst);
+    ki_tb_check_listed(me);
 
     // Recompute under the lock — the active set may have grown.
     let targets = core::ptr::read_volatile(core::ptr::addr_of!(KeActiveProcessors)) & !me;
@@ -386,16 +446,39 @@ unsafe fn ki_tb_shootdown(va: u64) {
         }
     }
 
+    let unlisted = KiTbUnlisted.swap(0, Ordering::SeqCst);
+    let runs = KiTbUnlistedRuns.load(Ordering::SeqCst);
     KiTbFlushLock.store(0, Ordering::Release);
     if raised {
         KeLowerIrql(prev);
+    }
+    if unlisted != 0 {
+        // Once for each process whose address was flushed.
+        static REPORTED: [core::sync::atomic::AtomicUsize; 16] =
+            [const { core::sync::atomic::AtomicUsize::new(0) }; 16];
+        let new = REPORTED
+            .iter()
+            .map(|slot| slot.compare_exchange(0, owner, Ordering::Relaxed, Ordering::Relaxed))
+            .find(|old| old.is_ok() || *old == Err(owner));
+        if let Some(Ok(_)) = new {
+            let owner = owner as *mut ntkrnl_sys::ddk::_EPROCESS;
+            crate::dbg_print!(
+                b"[TBSET] %.15s (%p) set=%llx: processors %llx have its page tables loaded and are not in it; one runs in process %p\n\0",
+                core::ptr::addr_of!((*owner).ImageFileName),
+                owner,
+                (*owner).Pcb.ActiveProcessors as u64,
+                unlisted,
+                runs
+            );
+            ntkrnl_sys::ASSERT!(unlisted == 0);
+        }
     }
 }
 
 /// UP build: trap.S still references the symbol; 0xE1 never fires there.
 #[cfg(not(feature = "smp"))]
 #[no_mangle]
-pub unsafe extern "C" fn KiIpiHandlerAmd64() {}
+pub extern "C" fn KiIpiHandlerAmd64() {}
 
 // ---------------------------------------------------------------------------
 // M3 visibility ("[SMP] CPUn scheduling live") — HOISTED to ke/ipi.rs

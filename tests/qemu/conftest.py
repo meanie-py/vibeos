@@ -283,6 +283,11 @@ def vm(
                 "tests share one live VM sequentially"
             )
             vm.no_ready_snapshot = True
+        elif "does not support snapshots" in str(e):
+            # A raw disk added through VIBEOS_QEMU_EXTRA_ARGS, which the host reads after
+            # the run (tools/payloads/idesum). QEMU refuses before it saves anything.
+            print(f"[pytest] no `ready` snapshot ({e}); tests share one live VM")
+            vm.no_ready_snapshot = True
         else:
             raise
 

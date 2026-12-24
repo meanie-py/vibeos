@@ -926,6 +926,7 @@ pub unsafe extern "system" fn RegLoadMUIStringW(
 }
 
 /// Not implemented on Windows either.
+// EMPTY-BY-DESIGN: as the line above says; the C does more than Windows here.
 #[no_mangle]
 pub extern "system" fn RegLoadMUIStringA(
     _hKey: HKEY,
