@@ -55,6 +55,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let dir = ctx.build_dir.join(OBJECT_DIR);
     if !ctx.build_dir.is_dir() {
         return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!("scan_mem_self_calls: no such build dir: {}\n", ctx.build_dir.display()),
             returncode: 2,
@@ -73,6 +74,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         .collect();
     if !missing.is_empty() {
         return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_mem_self_calls: {} has no {} -- the object this scan guards was not built, \
@@ -111,7 +113,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                 core::ptr::copy*/write_bytes, slice copy/fill/==, or anything else that lowers \
                 to an llvm.mem* intrinsic.\n";
     }
-    Ok(CheckOutput::new(out, i32::from(bad > 0)))
+    Ok(CheckOutput::new(out, i32::from(bad > 0)).reading(objects.len(), vec![]))
 }
 
 fn objdump(ctx: &BinaryContext, obj: &Path) -> Result<String, String> {
