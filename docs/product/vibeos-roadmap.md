@@ -2237,6 +2237,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
   advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
   **Owner:** none. **Plan:** this entry. **Next:** run the special-pool farm soak of the advpack payload named above. **Done when:** the cause is found and fixed and the soak is clean.
+- **dbghelp's symbol search takes over five minutes when nobody is logged on (OPEN, 2026-12-24).**
+  modrun `dbghelp.logic-x64`, Rust variant only: it runs into the 300 s limit at the first `from-name`
+  line, in runs `20261224-080315-keaZp9` and `20261224-092953-kWPWt6`. With Administrator logged on
+  (`20261224-100404-cjhmPt`) it passes, and so did two runs of another lane that logs on by default. The
+  thread samples show it opening and mapping one file after another:
+  `path_find_symbol_file` -> `do_searchW` -> `module_find_cb` -> `pdb_fetch_file_info`. The Rust of these
+  functions reads like the C, so the difference is probably in what they are given. **Owner:** none.
+  **Plan:** this entry. **Next:** print `full_path` and the directories `path_find_symbol_file` searches, in
+  both variants, without a logon. **Done when:** `dbghelp.logic-x64` passes on a boot without a logon.
 - **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
   found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
   (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
