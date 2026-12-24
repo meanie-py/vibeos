@@ -36,6 +36,7 @@
 //!   check-tooling's other `cargo test` trees go the same way: `.cache/vibeos-codegen/
 //!   test-target`, and `.cache/vibeos-build/target/debug` (vibeos-test and vibeos-build
 //!   test there; build-infra builds only `release/` in that target and execs a copy).
+//!   So do the databases of Python lints the tree no longer has (`retired_lint_dbs`).
 //!   Across 35 worktrees on 2026-12-09, test-targets came to 168G apparent and the tool
 //!   targets' debug/ profiles to 424G. NOT `.cache/vibeos-bench/target`: bench-infra
 //!   provisions a live tool from it.
@@ -121,6 +122,9 @@ static CELL_LINK: LazyLock<Regex> =
 static CELL_RUSTLIB: LazyLock<Regex> = LazyLock::new(|| re(r"^(?P<cell>.+?-cargo)-.+-rustlib$"));
 static BODY_SHARD: LazyLock<Regex> =
     LazyLock::new(|| re(r"^body-storage-v1-(?:i386|amd64|arm64)-[0-9a-f]{16}-\d+-rustlib$"));
+/// A facts database `tools/lint_facts.py` keeps for the Python lint of the same name.
+static LINT_DB: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^((?:scan|verify|fix)_[a-z0-9_]+)\.sqlite3(?:-wal|-shm|-journal)?$"));
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TrimPlan {
@@ -980,6 +984,11 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
             plan.idle_caches += 1;
         }
     }
+    for db in retired_lint_dbs(worktree, now - idle_hours * 3600.0)? {
+        let sz = size(&db)?;
+        plan.paths.push((db, sz));
+        plan.idle_caches += 1;
+    }
     // Tool targets still in use: whatever is not already going whole as an idle cache.
     let whole: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
     for root in tool_target_roots(worktree)? {
@@ -999,6 +1008,32 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
     let linked = linked_inputs(worktree);
     plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
     Ok(plan)
+}
+
+/// Facts databases of Python lints this tree no longer has: they became Rust rules, and nothing
+/// opens the files again (24 GB in 8 trees, untouched since 2026-10-17). One whose
+/// `tools/<name>.py` is still there stays, and so does every other database in that folder.
+fn retired_lint_dbs(worktree: &Path, cutoff: f64) -> Result<Vec<PathBuf>> {
+    let dir = worktree.join(".cache/vibeos-lint");
+    let mut dead = Vec::new();
+    if !dir.is_dir() {
+        return Ok(dead);
+    }
+    for f in sorted_entries(&dir)? {
+        let name = name_of(&f);
+        let Some(lint) = LINT_DB.captures(&name).map(|c| c[1].to_owned()) else {
+            continue;
+        };
+        let meta = match fs::symlink_metadata(&f) {
+            Ok(m) => m,
+            Err(e) if not_found(&e) => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if meta.is_file() && mtime(&meta) < cutoff && !worktree.join(format!("tools/{lint}.py")).exists() {
+            dead.push(f);
+        }
+    }
+    Ok(dead)
 }
 
 /// Cargo-target paths that the cargo link depfiles in this worktree's build dirs
@@ -1741,6 +1776,43 @@ mod tests {
         let plan = plan_worktree(wt, now, 24.0).unwrap();
         assert_eq!(plan.idle_caches, 3, "the facts cache is in use");
         assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 3);
+    }
+
+    #[test]
+    fn the_databases_of_python_lints_the_tree_dropped_go_and_no_other() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let dir = wt.join(".cache/vibeos-lint");
+        fs::create_dir_all(dir.join("scan_dir.sqlite3")).unwrap();
+        fs::create_dir_all(wt.join("tools")).unwrap();
+        fs::write(wt.join("tools/scan_still_here.py"), "").unwrap();
+        for f in [
+            "scan_extern_arity.sqlite3",
+            "scan_extern_arity.sqlite3-wal",
+            "verify_match_consts.sqlite3",
+            "scan_still_here.sqlite3",
+            "rust_module_tree.sqlite3",
+            "rust_module_tree.sqlite3-wal",
+            "scan_x.sqlite3.bak",
+            "history-1-v1.json",
+        ] {
+            fs::write(dir.join(f), b"db").unwrap();
+        }
+        let planned = |at: f64| -> Vec<String> {
+            plan_worktree(wt, at, 24.0).unwrap().paths.iter().map(|(p, _)| name_of(p)).collect()
+        };
+        assert!(planned(now()).is_empty(), "written today");
+        let later = now() + 3.0 * 86400.0;
+        assert_eq!(
+            planned(later),
+            ["scan_extern_arity.sqlite3", "scan_extern_arity.sqlite3-wal", "verify_match_consts.sqlite3"]
+        );
+        let plan = plan_worktree(wt, later, 24.0).unwrap();
+        apply(wt, &plan).unwrap();
+        assert!(!dir.join("scan_extern_arity.sqlite3").exists());
+        for kept in ["rust_module_tree.sqlite3", "rust_module_tree.sqlite3-wal", "scan_still_here.sqlite3", "scan_dir.sqlite3"] {
+            assert!(dir.join(kept).exists(), "{kept}");
+        }
     }
 
     #[test]

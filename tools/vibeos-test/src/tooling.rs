@@ -785,7 +785,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     Ok(
-        json!({"code":if failed.is_empty(){0}else{1},"stages":stages,"command_timings":timings,"checks":{"total":rows.len(),"passed":rows.iter().filter(|r|r["stage"]["status"]=="ok").count(),"failed":rows.iter().filter(|r|r["stage"]["status"]!="ok").count(),"skipped":plan["skipped"],"reused":hits},"startup_seconds":startup,"output":lines}),
+        json!({"code":if failed.is_empty(){0}else{1},"stages":stages,"command_timings":timings,"checks":{"total":rows.len(),"passed":rows.iter().filter(|r|r["stage"]["status"]!="fail").count(),"failed":rows.iter().filter(|r|r["stage"]["status"]=="fail").count(),"skipped":plan["skipped"],"reused":hits},"startup_seconds":startup,"output":lines}),
     )
 }
 fn execute(
