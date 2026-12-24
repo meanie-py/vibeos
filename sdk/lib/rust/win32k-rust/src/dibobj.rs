@@ -854,6 +854,15 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             break 'done;
         }
 
+        // Only the format query takes a bitmap that couldn't be selected into the DC.
+        if bpp != 0
+            && ((*psurf).flags & API_BITMAP) != 0
+            && crate::dcobjs::DC_bIsBitmapCompatible(pDC, psurf) == 0
+        {
+            ScanLines = 0;
+            break 'done;
+        }
+
         if !Bits.is_null() || bpp != 0 {
             if (height == 0 || width == 0)
                 || (compr != 0 && compr != BI_BITFIELDS && compr != BI_RGB)
@@ -893,6 +902,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                 if (*Info).bmiHeader.biBitCount <= 8 && (*Info).bmiHeader.biClrUsed == 0 {
                     (*Info).bmiHeader.biClrUsed = 1u32 << (*Info).bmiHeader.biBitCount;
                 }
+                (*Info).bmiHeader.biClrImportant = (*Info).bmiHeader.biClrUsed;
 
                 ScanLines = 1;
                 break 'done;
