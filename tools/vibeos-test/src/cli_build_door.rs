@@ -181,6 +181,17 @@ fn py_list(argv: &Value) -> String {
     format!("[{}]", items.join(", "))
 }
 
+/// Why this seeded build would stop for want of build-i386 once the clone is made, minutes
+/// later (`cli_build_entry::hold_source`).
+fn seed_needs_i386(repo: &Path, arch: &str, args: &Value) -> Option<String> {
+    if repo.join("build-i386").is_dir() {
+        return None;
+    }
+    let env: Environment = std::env::vars().collect();
+    let why = vibeos_build::cli_build_entry::i386_reader(repo, arch, args, &json!(env))?;
+    Some(format!("--seed: build-i386 is missing, and {why}: seed i386 first (./vibeos-cli build --arch i386 --seed)"))
+}
+
 impl Door<'_> {
     fn repo(&self) -> &Path {
         self.bindings.repo
@@ -291,7 +302,7 @@ impl Door<'_> {
         match crate::cli_seed::discard_interrupted(self.repo(), &arch) {
             Ok(0) => {}
             Ok(n) => {
-                println!("[seed] removed {n} trees of a {arch} --seed that was stopped halfway")
+                println!("[seed] removed {n} trees of an {arch} --seed that was stopped halfway")
             }
             Err(e) => {
                 return refused(
@@ -301,6 +312,9 @@ impl Door<'_> {
             }
         }
         if self.args["seed"] == true {
+            if let Some(why) = seed_needs_i386(self.repo(), &arch, &self.args) {
+                return refused(self, why);
+            }
             // Under the build dir's lock, and before anything configures or compiles.
             let clock = Instant::now();
             match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds, &self.store_root())) {
@@ -1035,6 +1049,17 @@ struct Growth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seeded_amd64_build_asks_for_i386_before_it_copies_anything() {
+        let repo = tempfile::tempdir().unwrap();
+        let why = |arch: &str, args: Value| seed_needs_i386(repo.path(), arch, &args);
+        assert!(why("amd64", json!({})).unwrap().contains("build --arch i386 --seed"));
+        assert!(why("amd64", json!({"no_wow64_stage": true})).is_none());
+        assert!(why("i386", json!({})).is_none());
+        std::fs::create_dir(repo.path().join("build-i386")).unwrap();
+        assert!(why("amd64", json!({})).is_none());
+    }
 
     #[test]
     fn a_cells_wait_is_printed_while_the_command_still_runs() {

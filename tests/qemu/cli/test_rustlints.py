@@ -405,6 +405,19 @@ def _native_binary(tmp_path, rule, arch="amd64"):
     return json.loads(cp.stdout)[rule]
 
 
+def test_an_arch_without_a_kernel_is_not_a_pass(tmp_path, monkeypatch):
+    def statuses(**kwargs):
+        run = Run("t", "i386")
+        lints.run_binary_lints(run, tmp_path, "i386", strict=True, **kwargs)
+        return {s.status for s in run.stages}
+
+    monkeypatch.delenv("VIBEOS_GATE_UNBUILT", raising=False)
+    assert statuses(asked=True) == {"fail"}
+    assert statuses() == {"skip"}  # a build that makes no kernel
+    monkeypatch.setenv("VIBEOS_GATE_UNBUILT", "i386")
+    assert statuses(asked=True) == {"skip"}  # the gate already reported that build
+
+
 def test_binary_architecture_coverage_is_explicit():
     assert "scan_export_thunks" in rustlints.binary_names("amd64")
     assert "scan_export_thunks" not in rustlints.binary_names("arm64")

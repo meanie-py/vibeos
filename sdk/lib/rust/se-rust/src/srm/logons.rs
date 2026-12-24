@@ -72,9 +72,13 @@ impl LogonDb {
     ) -> Result<PSEP_LOGON_SESSION_REFERENCES, NTSTATUS> {
         // SAFETY: the mutex keeps the incoming link stable through prepare.
         unsafe {
-            let link = self.find_link(luid).ok_or(STATUS_NO_SUCH_LOGON_SESSION)?;
+            let Some(link) = self.find_link(luid) else {
+                DPRINT1!("SepRmDeleteLogonSession(): The logon session with this LUID doesn't exist!\n");
+                return Err(STATUS_NO_SUCH_LOGON_SESSION);
+            };
             let session = *link;
             if (*session).ReferenceCount != 0 {
+                DPRINT1!("SepRmDeleteLogonSession(): The logon session is still in use!\n");
                 return Err(STATUS_BAD_LOGON_SESSION_STATE);
             }
             prepare((*session).pDeviceMap)?;

@@ -405,7 +405,8 @@ fn once(
 ) -> Result<i64> {
     let raw = s(args, "arch");
     let arch = raw.split('-').next().unwrap_or("");
-    if !matches!(arch, "i386" | "amd64" | "arm64") {
+    // kmtest is kernel-mode: i386 has no kernel to run it (x64-primary-plan.md D1).
+    if !matches!(arch, "amd64" | "arm64") {
         return Err(Error::new(format!("unsupported conformance arch {raw}")));
     }
     let pa = pytest_arch(raw);
@@ -507,7 +508,7 @@ fn once(
         run.to_string_lossy().into_owned(),
     );
     e.insert("VIBEOS_SERIAL_TIMESTAMPS".into(), "1".into());
-    if matches!(arch, "i386" | "amd64") {
+    if arch == "amd64" {
         e.entry("VIBEOS_WRITABLE_ROOT".into()).or_insert("1".into());
     }
     let quiet = parse(
@@ -1088,7 +1089,7 @@ mod tests {
     #[test]
     fn missing_and_non_payload_media_refused() {
         let d = tempfile::tempdir().unwrap();
-        assert!(media_payload_gap(d.path(), "i386", false)
+        assert!(media_payload_gap(d.path(), "arm64", false)
             .unwrap()
             .contains("missing"));
         fs::write(
@@ -1096,7 +1097,7 @@ mod tests {
             r#"{"payloads":[]}"#,
         )
         .unwrap();
-        assert!(media_payload_gap(d.path(), "i386", false)
+        assert!(media_payload_gap(d.path(), "arm64", false)
             .unwrap()
             .contains("not 'kmtest'"));
         fs::write(
@@ -1109,7 +1110,7 @@ mod tests {
             "ENABLE_ROSTESTS:BOOL=OFF\nENABLE_ROSTESTS_KMTESTS:BOOL=OFF\n",
         )
         .unwrap();
-        assert!(media_payload_gap(d.path(), "i386", false)
+        assert!(media_payload_gap(d.path(), "arm64", false)
             .unwrap()
             .contains("without the kmtest corpus"));
     }
@@ -1125,7 +1126,6 @@ mod tests {
             media_payload_gap(d.path(), arch, gate)
         };
         assert_eq!(conformance_payloads("amd64"), "kmtest,tebswitch32");
-        assert_eq!(conformance_payloads("i386"), "kmtest");
         assert_eq!(conformance_payloads("arm64"), "kmtest");
         assert!(with(r#"["kmtest","tebswitch32"]"#, "amd64", true).is_none());
         assert!(with(r#"["tebswitch32","kmtest"]"#, "amd64", true).is_none());
@@ -1134,10 +1134,9 @@ mod tests {
         // A bare kmtest image is fine by hand, but the gate must carry the guard.
         assert!(with(r#"["kmtest"]"#, "amd64", false).is_none());
         assert!(with(r#"["kmtest"]"#, "amd64", true).is_some());
-        // Never a superset, and never the amd64 probe on i386.
+        // Never a superset.
         assert!(with(r#"["kmtest","tebswitch32","doom"]"#, "amd64", false).is_some());
         assert!(with(r#"["kmtest","doom"]"#, "amd64", false).is_some());
-        assert!(with(r#"["kmtest","tebswitch32"]"#, "i386", false).is_some());
     }
     #[test]
     fn the_sweep_drains_every_cobooted_probe_on_the_media() {
@@ -1235,7 +1234,6 @@ mod tests {
 // `let pa = pytest_arch(raw);`. Replaces Python _PYTEST_ARCH implementation tests.
 fn pytest_arch(raw: &str) -> &str {
     match raw {
-        "i386" => "i386-uefi",
         "amd64" => "amd64-uefi",
         _ => raw,
     }
@@ -1246,10 +1244,8 @@ mod arch_policy_controls {
     #[test]
     fn pytest_arch_normalization_preserves_explicit_variants() {
         assert_eq!(pytest_arch("amd64"), "amd64-uefi");
-        assert_eq!(pytest_arch("i386"), "i386-uefi");
         assert_eq!(pytest_arch("arm64"), "arm64");
         assert_eq!(pytest_arch("amd64-uefi"), "amd64-uefi");
-        assert_eq!(pytest_arch("i386-bios"), "i386-bios");
     }
 }
 
@@ -1611,8 +1607,8 @@ mod controller_fixture_tests {
         assert_eq!(smp_of(&json!({"smp": 0})), 0);
         assert_eq!(smp_of(&json!({"smp": 4})), 4);
         let root = Path::new("/r");
-        assert!(baseline(root, &json!({}), &json!({"arch": "i386"})).ends_with("i386/kmtest-smp2.txt"));
-        assert!(baseline(root, &json!({}), &json!({"arch": "i386", "smp": 0})).ends_with("i386/kmtest.txt"));
+        assert!(baseline(root, &json!({}), &json!({"arch": "amd64"})).ends_with("amd64/kmtest-smp2.txt"));
+        assert!(baseline(root, &json!({}), &json!({"arch": "amd64", "smp": 0})).ends_with("amd64/kmtest.txt"));
     }
 
     #[test]

@@ -593,8 +593,6 @@ pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let arch = s(a, "arch", "");
     let vm_arch = if arch == "amd64" {
         "amd64-uefi"
-    } else if arch == "i386" {
-        "i386-uefi"
     } else {
         arch
     };
@@ -767,7 +765,12 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         cmd.push("--keep-going".into())
     }
     let mut env = Value::Null;
-    if args["no_conformance"] != true {
+    if crate::gate_run::boot_arches(&[arch.to_owned()]).is_empty() {
+        // No kernel of this arch boots, so nothing runs the kmtests, and a payload named in
+        // the caller's environment is for the arches that do.
+        env = self::env(a);
+        env["VIBEOS_PAYLOAD"] = json!("");
+    } else if args["no_conformance"] != true {
         cmd.push("--kmtests".into());
         env = self::env(a);
         // kmtest plus the arch's co-booted probes (tebswitch32 on amd64), graded by
@@ -1263,6 +1266,41 @@ mod wow64_suites_tests {
         assert!(suites.starts_with("user32,"));
         assert_eq!(super::payload_suites(&root, "crtwinetest").unwrap(), "msvcrt,ucrtbase");
         assert_eq!(super::test_tree_command(&root, "i386", &suites)[1..], ["build", "--arch", "i386", "--test-tree", "--winetests", &suites]);
+    }
+}
+#[cfg(test)]
+mod build_line_tests {
+    use super::*;
+    struct Lines(Vec<Value>);
+    impl Host for Lines {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            self.0.push(a);
+            Ok(json!({"returncode":0,"stdout":"","stderr":""}))
+        }
+    }
+    fn lines(arch: &str) -> Vec<Value> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut host = Lines(vec![]);
+        build(&root, &json!({"arch":arch,"args":{},"env":{"VIBEOS_PAYLOAD":"kmtest"}}), &mut host).unwrap();
+        host.0
+    }
+    #[test]
+    fn only_an_arch_that_boots_builds_the_kmtests_and_their_payload() {
+        for arch in vibeos_build::ARCHES {
+            let boots = vibeos_build::gate_arches().contains(&arch);
+            let line = &lines(arch)[0];
+            let argv = line["argv"].as_array().unwrap();
+            assert_eq!(argv.contains(&json!("--kmtests")), boots, "{arch}: {line}");
+            assert!(argv.contains(&json!("--reconcile-sticky")), "{arch}: {line}");
+            assert_eq!(line["env"]["VIBEOS_PAYLOAD"] != json!(""), boots, "{arch}: {line}");
+        }
+    }
+    #[test]
+    fn i386_still_builds_the_test_tree_the_wow64_suites_come_from() {
+        let all = lines("i386");
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!(all[1]["stage"], "build:i386:tests");
+        assert!(all[1]["argv"].as_array().unwrap().contains(&json!("--test-tree")));
     }
 }
 #[cfg(test)]

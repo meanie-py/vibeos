@@ -1972,9 +1972,11 @@ pub unsafe extern "system" fn IoSynchronousInvalidateDeviceRelations(
     }
 
     match Type {
-        0 => PiPerformSyncDeviceAction(DeviceObject, PiActionEnumDeviceTree),
-        1 => STATUS_NOT_IMPLEMENTED,
-        2 => STATUS_SUCCESS,
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_BusRelations => {
+            PiPerformSyncDeviceAction(DeviceObject, PiActionEnumDeviceTree)
+        }
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_PowerRelations => STATUS_NOT_IMPLEMENTED,
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_TargetDeviceRelation => STATUS_SUCCESS,
         _ => STATUS_NOT_SUPPORTED,
     }
 }

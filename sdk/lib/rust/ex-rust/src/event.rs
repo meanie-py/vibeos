@@ -172,6 +172,7 @@ pub unsafe extern "system" fn NtCreateEvent(
         &mut Event as *mut _ as *mut PVOID,
     );
     if Status < 0 {
+        DPRINT1!("ObCreateObject failed: 0x%X\n", Status);
         return Status;
     }
 
@@ -186,6 +187,7 @@ pub unsafe extern "system" fn NtCreateEvent(
         &mut hEvent,
     );
     if Status < 0 {
+        DPRINT1!("ObInsertObject failed: 0x%X\n", Status);
         return Status;
     }
 

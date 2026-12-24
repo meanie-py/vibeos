@@ -64,7 +64,12 @@ deps↔final internally). Fleet disk maintenance is delete-only (`vibeos-cli pru
 *(The archived build-cache doc still advertises an automated `dedup-build-cache.sh` — that
 tool is retired; this section is the current truth.)*
 
-## Determinism / reproducible builds — essentially done
+## Determinism / reproducible builds — to be shown again
+
+**Unproven since 2026-12-24.** Until then `build --clean` left most cells' images in place, so
+`vibeos-cli repro verify` could compare an image with itself. It now builds twice with no cache and
+says NOT PROVEN about a file that either build did not make, but it has not been run that way for a
+whole arch yet (roadmap, "Owed work"). Read the results below with that in mind.
 
 Byte-identical kernel artifacts across worktrees on all three arches (gauge:
 `vibeos-cli repro`). The rung ladder is effectively complete:
