@@ -24,6 +24,11 @@ unsafe fn RtlEqualLuid(a: *const LUID, b: *const LUID) -> u8 {
     unsafe { u8::from(*a == *b) }
 }
 
+/// The kernel prints here; these tests check only the chain.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {{ $(let _ = $arg;)* }};
+}
+
 #[path = "../../../se-rust/src/srm/logons.rs"]
 mod logons;
 

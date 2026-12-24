@@ -355,7 +355,6 @@ pub(crate) fn checks(
         "ahci_irq",
         "ata_health",
         "kernel_assert",
-        "legide",
     ] {
         let result = request(
             host,
@@ -480,7 +479,6 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let arch = text(a, "arch");
     let boot_arch = if text(a, "boot_arch").is_empty() {
         match arch {
-            "i386" => "i386-uefi",
             "amd64" => "amd64-uefi",
             _ => arch,
         }

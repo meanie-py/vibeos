@@ -60,7 +60,6 @@ fn boot_request(lane: &str, env: &BTreeMap<String, String>) -> (String, Value, V
     let arch = base_arch(lane);
     let boot_arch = match lane {
         "amd64-bios" => "amd64-bios",
-        "i386" => "i386-uefi",
         "amd64" => "amd64-uefi",
         other => other,
     };
@@ -557,6 +556,9 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     } else {
         arches
     };
+    if arches.iter().any(|a| a == "i386") {
+        return Err(crate::config::I386_NO_BOOT.into());
+    }
     let minutes = args.get("minutes").and_then(Value::as_f64).unwrap_or(0.0);
     if !minutes.is_finite() || minutes < 0.0 {
         return Err("farm minutes must be finite and nonnegative".into());
@@ -1196,6 +1198,15 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn i386_is_refused_before_any_boot() {
+        let tmp = tempfile::tempdir().unwrap();
+        for arches in ["i386", "amd64,i386-uefi"] {
+            let args = json!({"args": {"arches": arches, "boots": 1}});
+            let error = run(tmp.path(), &args, &mut Output(Vec::new())).unwrap_err();
+            assert!(error.to_string().contains("i386 no longer boots"), "{error}");
+        }
+    }
     struct Output(Vec<String>);
     impl Host for Output {
         fn call(&mut self, op: &str, args: Value) -> Result<Value> {

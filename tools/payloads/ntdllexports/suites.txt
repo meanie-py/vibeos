@@ -1,3 +1,4 @@
 # ntdllexports: the ntdll_apitest tests that build on arm64.
 ntdll_apitest.exe RtlLocale
 ntdll_apitest.exe Win10Exports
+ntdll_apitest.exe Wnf

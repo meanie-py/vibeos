@@ -24,7 +24,8 @@ SINGLE_ARCH=""
 for arg in "$@"; do
     case "$arg" in
         --json) JSON_MODE=1 ;;
-        i386|amd64|arm64) SINGLE_ARCH="$arg" ;;
+        amd64|arm64) SINGLE_ARCH="$arg" ;;
+        i386) echo "i386 no longer boots (native i386 retired, x64-primary-plan.md D1)" >&2; exit 2 ;;
         --help|-h)
             sed -n '2,11p' "$0"
             exit 0
@@ -78,7 +79,7 @@ check_dwarf_tool() {
         return 0
     fi
     if command -v objdump >/dev/null 2>&1; then
-        # Acceptable for i386/amd64 only; arm64 will fail later.
+        # Acceptable for amd64 only; arm64 will fail later.
         record_pass host "objdump (x86 only — install llvm-dwarfdump for arm64 support)"
         return 0
     fi
@@ -91,7 +92,6 @@ check_qemu() {
     local arch="$1"
     local bin
     case "$arch" in
-        i386)  bin="qemu-system-i386" ;;
         amd64) bin="qemu-system-x86_64" ;;
         arm64) bin="qemu-system-aarch64" ;;
     esac
@@ -232,7 +232,9 @@ if [ -n "$SINGLE_ARCH" ]; then
     arch_validate "$SINGLE_ARCH"
     ARCHES=("$SINGLE_ARCH")
 else
-    ARCHES=("${SUPPORTED_ARCHES[@]}")
+    # The BOOT arches: common.sh's SUPPORTED_ARCHES still lists i386 for the symbol tools
+    # (its user DLLs run under WoW64), but nothing boots it (x64-primary-plan.md D1).
+    ARCHES=(amd64 arm64)
 fi
 
 # Host-level checks, run once.

@@ -252,6 +252,11 @@ pub fn parse_kmtest(text: &str) -> Result<(Vec<TestResult>, Option<String>, Opti
             }
         }
     }
+    // The rows end at the first done line, but the guest runs on (a co-booted probe, a second
+    // sweep): a bugcheck after it is still this run's bugcheck.
+    if bugcheck.is_none() {
+        bugcheck = bug.captures(text).map(|c| c[1].to_owned());
+    }
     close_incomplete(&mut results, current);
     fn rank(s: Option<&str>) -> u8 {
         match s {
@@ -1327,8 +1332,6 @@ mod tests {
         for text in [
             include_str!("../../conformance-baseline/amd64/kmtest.txt"),
             include_str!("../../conformance-baseline/amd64/kmtest-smp2.txt"),
-            include_str!("../../conformance-baseline/i386/kmtest.txt"),
-            include_str!("../../conformance-baseline/i386/kmtest-smp2.txt"),
             include_str!("../../conformance-baseline/arm64/kmtest.txt"),
             include_str!("../../conformance-baseline/arm64/kmtest-smp2.txt"),
         ] {
@@ -1434,6 +1437,14 @@ mod tests {
         assert_eq!(r[0].pass, 30);
         assert_eq!(r[1].status.as_deref(), Some("INCOMPLETE"));
         assert!(done.is_none() && bug.is_none());
+    }
+    #[test]
+    fn a_bugcheck_after_the_sweep_is_still_the_runs_bugcheck() {
+        let log = "[KMTEST-SWEEP] launch A\n[KMTEST:END A pass=1 fail=0 skip=0]\n[KMTEST-SWEEP] exit A code=0\n[KMTEST-SWEEP] done total=1\n[TEBSWITCH] start workers=8\n*** BUGCHECK: 0x0000001E (0x0)\n";
+        let (r, done, bug) = parse_kmtest(log).unwrap();
+        assert_eq!(r[0].status.as_deref(), Some("OK"));
+        assert_eq!(done.as_deref(), Some("total=1"));
+        assert_eq!(bug.as_deref(), Some("0x0000001E"));
     }
     #[test]
     fn identities_cannot_be_offset_by_equal_counts() {

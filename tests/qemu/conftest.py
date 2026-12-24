@@ -21,14 +21,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--arch",
         default="arm64",
-        # BIOS boot is gone: x86 is UEFI-only (i386-uefi / amd64-uefi). The
-        # legacy "i386"/"amd64" BIOS arches were dropped with the BIOS prune.
+        # x86 boots amd64 only: i386 is a build arch with no kernel
+        # (x64-primary-plan.md D1). amd64-bios is the legacy-BIOS boot.
         choices=[
             "arm64",
             "arm64-test",
             "arm64-net",
-            "i386-uefi",
-            "i386-uefi-net",
             "amd64-uefi",
             "amd64-uefi-net",
             "amd64-bios",
@@ -101,7 +99,7 @@ def _ensure_clean_rust_build(arch: str) -> None:
     def _wrap(cmd: list[str]) -> list[str]:
         return canon.wrap(PROJECT_DIR, cmd) if canon.is_canonical(build_dir) else cmd
 
-    build_target = "livecd" if _base_arch(arch) in ("i386", "amd64") else "ntoskrnl"
+    build_target = "livecd" if _base_arch(arch) == "amd64" else "ntoskrnl"
     ninja = subprocess.run(
         _wrap(["ninja", build_target]),
         cwd=build_dir,

@@ -22,19 +22,23 @@ unsafe fn SepValidateObjectTypeList( // nolint: dropped-probe (SeCaptureObjectTy
     for ObjectTypeIndex in 0..ObjectTypeListLength {
         Level = (*ObjectTypeList.offset(ObjectTypeIndex as isize)).Level;
         if Level > ACCESS_MAX_LEVEL {
+            DPRINT1!("Invalid object level found (level %u, at index %lu)\n", Level, ObjectTypeIndex);
             return STATUS_INVALID_PARAMETER;
         }
 
         if ObjectTypeIndex != 0 {
             if Level == ACCESS_OBJECT_GUID {
+                DPRINT1!("This list has two roots (at index %lu)\n", ObjectTypeIndex);
                 return STATUS_INVALID_PARAMETER;
             }
 
             if Level > PrevLevel + 1 {
+                DPRINT1!("The object levels are not consistent (current level %u, previous level %u, at index %lu)\n", Level, PrevLevel, ObjectTypeIndex);
                 return STATUS_INVALID_PARAMETER;
             }
         } else {
             if Level != ACCESS_OBJECT_GUID {
+                DPRINT1!("The object is not the root at first index!\n");
                 return STATUS_INVALID_PARAMETER;
             }
         }
@@ -120,6 +124,7 @@ pub unsafe extern "C" fn SeCaptureObjectTypeList(
     }
 
     if ObjectTypeList.is_null() {
+        DPRINT1!("The caller did not provide a list of object types!\n");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -128,7 +133,10 @@ pub unsafe extern "C" fn SeCaptureObjectTypeList(
     // and capture.
     let ListSize = match (ObjectTypeListLength as usize).checked_mul(core::mem::size_of::<OBJECT_TYPE_LIST>()) {
         Some(size) => size,
-        None => return STATUS_INVALID_PARAMETER,
+        None => {
+            DPRINT1!("The object type list is too big, integer overflow alert!\n");
+            return STATUS_INVALID_PARAMETER;
+        }
     };
     let ListCopy = ExAllocatePoolWithTag(PagedPool, ListSize as SIZE_T, TAG_SEPA) as POBJECT_TYPE_LIST;
     if ListCopy.is_null() {
@@ -142,12 +150,14 @@ pub unsafe extern "C" fn SeCaptureObjectTypeList(
 
     let status = SepValidateObjectTypeList(ObjectTypeList, ObjectTypeListLength);
     if status < 0 {
+        DPRINT1!("SepValidateObjectTypeList failed (Status 0x%08lx)\n", status);
         return status;
     }
 
     Size = (ObjectTypeListLength as SIZE_T) * (core::mem::size_of::<OBJECT_TYPE_LIST_INTERNAL>() as SIZE_T);
     InternalTypeList = ExAllocatePoolWithTag(PagedPool, Size, TAG_SEPA) as POBJECT_TYPE_LIST_INTERNAL;
     if InternalTypeList.is_null() {
+        DPRINT1!("Failed to allocate pool memory for the object type list!\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 

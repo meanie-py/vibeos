@@ -12,6 +12,7 @@
 name: kmtest-pnpstorm
 description: PnP event queue SMP stress (kmtest IoPnpEventStorm), off the conformance lists
 
+arches: [amd64, arm64]
 build_hint: "tools/payloads/kmtest/build.sh {arch}"
 
 binaries:

@@ -23,6 +23,13 @@
 pub use dbgprint_rust::dbgprint;
 pub use dbgprint_rust::dbg_print;
 
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        crate::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 pub mod global_barrier;
 
 // The 20 module files from se/mod.rs (mod.rs itself becomes this lib.rs).

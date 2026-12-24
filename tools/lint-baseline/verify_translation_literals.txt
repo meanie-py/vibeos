@@ -33,7 +33,9 @@ EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'MININT' appears 1x 
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SYSTEM\\\\CurrentControlSet\\\\Control' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/umpnpmgr.rs: 'SystemStartOptions' appears 1x here and 0x in umpnpmgr.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/environment.rs: '.DEFAULT' appears 1x here and 0x in environment.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/profile.rs: 'SYSTEM\\\\CurrentControlSet\\\\Control\\\\MiniNT' appears 1x here and 0x in profile.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/profile.rs: 'SeRestorePrivilege' appears 1x here and 0x in profile.c
+EXTRA: sdk/lib/rust/userenv-rust/src/userenv/profile.rs: '\\\\AppData\\\\Local\\\\Temp' appears 1x here and 0x in profile.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/registry.rs: ')' appears 1x here and 0x in registry.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/registry.rs: 'D:' appears 1x here and 0x in registry.c
 EXTRA: sdk/lib/rust/userenv-rust/src/userenv/registry.rs: 'D:P' appears 1x here and 0x in registry.c

@@ -71,6 +71,7 @@ pub unsafe extern "system" fn NtAddAtom(
         }
 
         if AtomNameLength > (RTL_MAXIMUM_ATOM_LENGTH * core::mem::size_of::<u16>() as ULONG) {
+            DPRINT1!("Atom name too long\n");
             return Ok(STATUS_INVALID_PARAMETER);
         }
 
@@ -173,6 +174,7 @@ pub unsafe extern "system" fn NtFindAtom(
         }
 
         if AtomNameLength > (RTL_MAXIMUM_ATOM_LENGTH * core::mem::size_of::<u16>() as ULONG) {
+            DPRINT1!("Atom name too long\n");
             return Ok(STATUS_INVALID_PARAMETER);
         }
 
@@ -294,6 +296,7 @@ pub unsafe extern "system" fn NtQueryInformationAtom(
             AtomBasicInformation => {
                 RequiredLength = core::mem::offset_of!(_ATOM_BASIC_INFORMATION, Name) as ULONG;
                 if RequiredLength > AtomInformationLength {
+                    DPRINT1!("Buffer too small\n");
                     Status = STATUS_INFO_LENGTH_MISMATCH;
                 } else {
                     UsageCount = 0;
@@ -320,6 +323,7 @@ pub unsafe extern "system" fn NtQueryInformationAtom(
             AtomTableInformation => {
                 RequiredLength = core::mem::offset_of!(_ATOM_TABLE_INFORMATION, Atoms) as ULONG;
                 if RequiredLength > AtomInformationLength {
+                    DPRINT1!("Buffer too small\n");
                     Status = STATUS_INFO_LENGTH_MISMATCH;
                 } else {
                     Status = RtlQueryAtomListInAtomTable(

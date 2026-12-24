@@ -312,7 +312,10 @@ fn runs_root(f: &Fleet) -> PathBuf {
 }
 
 fn runs_delete(plan: &Value) -> Vec<(PathBuf, u64)> {
-    plan["delete"].as_array().into_iter().flatten()
+    planned(plan, "delete")
+}
+fn planned(plan: &Value, what: &str) -> Vec<(PathBuf, u64)> {
+    plan[what].as_array().into_iter().flatten()
         .map(|d| (PathBuf::from(d[0].as_str().unwrap_or("")), d[1].as_u64().unwrap_or(0))).collect()
 }
 
@@ -341,7 +344,32 @@ fn delete_runs(f: &Fleet, root: &Path, delete: &[(PathBuf, u64)]) -> Option<(u64
     Some((freed, failures))
 }
 
-/// `prune --runs`: CLI run dirs past the retention window.
+/// The disk images of kept installs that passed (`run_retention::install_images`), under the
+/// same guards as `delete_runs`.
+fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (run, _) in runs {
+        if f.kill_switch() {
+            println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+            return None;
+        }
+        if run.is_symlink() || run.parent() != Some(root) {
+            failures += 1;
+            println!("  FAILED {}: not a run dir directly under {}", run.display(), root.display());
+            continue;
+        }
+        let (bytes, failed) = vibeos_build::run_retention::retire_install_images(run);
+        freed += bytes;
+        failures += failed.len();
+        for line in failed {
+            println!("  FAILED {line}");
+        }
+    }
+    Some((freed, failures))
+}
+
+/// `prune --runs`: CLI run dirs past the retention window, and the disk images of passed
+/// installs after half a day.
 fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let root = runs_root(f);
     let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
@@ -359,6 +387,10 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     }
     let mark = if apply { "PRUNE " } else { "would " };
     println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
+    let images = planned(&plan, "images");
+    if !images.is_empty() {
+        println!("  {mark} {}  {:5} passed installs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
+    }
     if !apply {
         println!("\n  → re-run with --apply to delete.");
         return Ok(0);
@@ -366,8 +398,11 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
     let Some((freed, failures)) = delete_runs(f, &root, &delete) else {
         return Ok(2);
     };
-    println!("\n  freed {} ({} runs).", fmt_size(freed), delete.len() - failures);
-    Ok(u8::from(failures > 0))
+    let Some((image_bytes, image_failures)) = delete_images(f, &root, &images) else {
+        return Ok(2);
+    };
+    println!("\n  freed {} ({} runs, the disk images of {} more).", fmt_size(freed + image_bytes), delete.len() - failures, images.len());
+    Ok(u8::from(failures + image_failures > 0))
 }
 
 /// The trim plan of every worktree that has one, and how many could not be planned. A tree
@@ -455,18 +490,23 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     }
     // And the CLI's run dirs past their retention (`prune --runs`, same plan and keep rules):
     // nothing else runs it, and 9,738 of them had regrown to 38.5G (2026-12-13).
-    let mut old_runs = Vec::new();
+    let (mut old_runs, mut old_images) = (Vec::new(), Vec::new());
     let runs_dir = runs_root(f);
     if only.is_empty() {
         if let Ok(plan) = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null})) {
             old_runs = runs_delete(&plan);
+            old_images = planned(&plan, "images");
+            if !old_images.is_empty() {
+                println!("  {}  {}  (disk images of {} passed installs)", fmt_size(old_images.iter().map(|(_, s)| s).sum()),
+                    runs_dir.display(), old_images.len());
+            }
             if !old_runs.is_empty() {
                 println!("  {}  {}  ({} CLI runs older than {}d)", fmt_size(old_runs.iter().map(|(_, s)| s).sum()),
                     runs_dir.display(), old_runs.len(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
             }
         }
     }
-    let runs_total: u64 = old_runs.iter().map(|(_, s)| s).sum();
+    let runs_total: u64 = old_runs.iter().chain(&old_images).map(|(_, s)| s).sum();
     println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum::<u64>() + runs_total));
     if !apply {
         println!("\n  → re-run with --apply to delete.");
@@ -501,8 +541,11 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     let Some((runs_freed, runs_failed)) = delete_runs(f, &runs_dir, &old_runs) else {
         return Ok(2);
     };
-    freed += runs_freed;
-    failures += runs_failed;
+    let Some((image_bytes, image_failures)) = delete_images(f, &runs_dir, &old_images) else {
+        return Ok(2);
+    };
+    freed += runs_freed + image_bytes;
+    failures += runs_failed + image_failures;
     println!("  freed {}.", fmt_size(freed));
     Ok(u8::from(failures > 0))
 }

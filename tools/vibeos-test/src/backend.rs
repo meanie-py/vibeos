@@ -124,13 +124,8 @@ pub fn stage_readonly_file(src: &Path, staging: &Path) -> Result<String> {
     win_path(&crate::publication::stage_readonly_file(src, staging)?)
 }
 
-pub fn windows_qemu_bin(native: &str, dir: &Path, accel: &str) -> String {
-    let name = if accel == "whpx" && native == "qemu-system-i386" {
-        "qemu-system-x86_64"
-    } else {
-        native
-    };
-    dir.join(format!("{name}.exe"))
+pub fn windows_qemu_bin(native: &str, dir: &Path, _accel: &str) -> String {
+    dir.join(format!("{native}.exe"))
         .to_string_lossy()
         .into_owned()
 }
@@ -177,7 +172,7 @@ pub fn whpx_available() -> Option<bool> {
 pub fn rewrite_accel(
     args: &[String],
     accel: &str,
-    arch: &str,
+    _arch: &str,
     env: &BTreeMap<String, String>,
 ) -> Vec<String> {
     let mut out = Vec::new();
@@ -190,11 +185,7 @@ pub fn rewrite_accel(
                     "whpx,kernel-irqchip={}",
                     env.get("VIBEOS_WHPX_IRQCHIP")
                         .map(String::as_str)
-                        .unwrap_or(if arch.starts_with("i386") {
-                            "off"
-                        } else {
-                            "on"
-                        })
+                        .unwrap_or("on")
                 )
             } else {
                 accel.into()
@@ -517,8 +508,8 @@ mod tests {
         assert!(win_path(Path::new("/tmp/no")).is_err());
         let args = vec!["-accel".into(), "kvm".into(), "-cpu".into(), "host".into()];
         assert_eq!(
-            rewrite_accel(&args, "whpx", "i386", &BTreeMap::new()),
-            vec!["-accel", "whpx,kernel-irqchip=off"]
+            rewrite_accel(&args, "whpx", "amd64", &BTreeMap::new()),
+            vec!["-accel", "whpx,kernel-irqchip=on"]
         );
         assert_eq!(resolve_accel("arm64", "whpx", Some(true)), "tcg");
         let (a, ids) = rewrite_netdev(

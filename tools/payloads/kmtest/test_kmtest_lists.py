@@ -21,9 +21,9 @@ TESTLISTS = (
     ROOT / "modules/rostests/kmtests/kmtest_drv/testlist.c",
     ROOT / "modules/rostests/kmtests/kmtest/testlist.c",
 )
-ARCH_MACROS = {"i386": {"_M_IX86"}, "amd64": {"_M_AMD64"}, "arm64": {"_M_ARM64"}}
+ARCH_MACROS = {"amd64": {"_M_AMD64"}, "arm64": {"_M_ARM64"}}
 
-# Built tests that no sweep runs, and why. A name may carry an arch: "RtlException@i386".
+# Built tests that no sweep runs, and why. A name may carry an arch: "Name@arm64".
 NOT_SWEPT = {
     "ObTypeClean": "half of ObType, which is swept: only removes what ObTypeNoClean left",
     "ObTypeNoClean": "half of ObType, which is swept: leaves its object types behind",
@@ -34,7 +34,6 @@ NOT_SWEPT = {
     "KernelType": "an example: prints the kernel type and checks nothing",
     "IoPnpEventStorm": "a soak, run by the kmtest-pnpstorm payload",
     "IoPnpEventStormPaced": "a soak, run by the kmtest-pnpstorm payload",
-    "RtlException@i386": "a compiler limit loses its results; kmtest-tests-i386.txt has the detail",
 }
 _ENTRY = re.compile(r'^\s*\{\s*"([^"]+)"\s*,')
 
@@ -117,5 +116,5 @@ def test_parser_sees_the_arch_gated_entries() -> None:
     # pass vacuously on every arch.
     assert "RtlCaptureContextKM" in built_tests("amd64")
     assert "RtlCaptureContextKM" not in built_tests("arm64")
-    assert "HalPortIo" in built_tests("i386")
+    assert "HalPortIo" in built_tests("amd64")
     assert "HalPortIo" not in built_tests("arm64")

@@ -47,16 +47,17 @@ The QEMU shots are from `appstorm`, the payload that opens, screenshots and clos
 
 ## Status (December 2026)
 
-**All three architectures boot to a graphical desktop, and the core OS is entirely Rust.**
+**amd64 and ARM64 boot to a graphical desktop, and the core OS is entirely Rust.** The native
+i386 boot is retired: 32-bit programs run under WoW64.
 No C is compiled into anything a boot image links, apart from the vendored libraries and
-varargs shims listed below. One smoke harness boots i386, amd64 and ARM64 with
+varargs shims listed below. One smoke harness boots amd64 and ARM64 with
 two CPUs each and requires the same real marker on every arch: explorer's `_tWinMain` entered
 and `shell ready` (no idle-detection proxies, no per-arch shortcuts). ARM64 gets there in about
 40 seconds under QEMU.
 
 | Platform | State |
 |---|---|
-| **QEMU i386, amd64, ARM64** | Desktop on all three, `-smp 2`, gated on every merge. amd64 boots under both UEFI and SeaBIOS, and installs from the boot CD onto a blank disk. The native i386 boot is being retired: 32-bit programs move to WoW64 on amd64. |
+| **QEMU amd64, ARM64** | Desktop on both, `-smp 2`, gated on every merge. amd64 boots under both UEFI and SeaBIOS, and installs from the boot CD onto a blank disk. 32-bit programs run under WoW64; the native i386 boot is retired. |
 | **Raspberry Pi 4B** (physical) | Desktop on all four cores; USB keyboard, mouse and mass storage; Ethernet and Wi-Fi at once; SD card writes. Network-booted from the build host in about 100 s. |
 | **Raspberry Pi 5** (physical) | Desktop at 1080p over HDMI; USB, SD card, Ethernet through the RP1 southbridge, and Wi-Fi beside it. |
 | **Dell OptiPlex 9020** (physical x86) | Desktop; Realtek's own Windows 10 Wi-Fi driver joins a WPA2 network through a from-scratch Rust supplicant. |
@@ -113,7 +114,7 @@ vibeos keeps ReactOS's compatibility target and measures it rather than assuming
 - 🦀 **The core OS is 100% Rust**: 76% on December 9, and the last C file became Rust on December 20 (`e68be63cb28`). What is left is vendored libraries and varargs shims.
 - 🌐 **Chrome paints a page in a normal window**: the real Chrome 157 binary, multi-process, fetching HTTPS pages through the guest's own Rust network stack. The sandbox over the network is the next rung.
 - 🪟 **32-bit Windows programs on amd64 through WoW64**: every system32 program has a 32-bit twin in SysWOW64, and `appstorm32` passes 50 of 55.
-- 🪦 **Retiring the native i386 boot has begun**: approved on December 18; the gate and build arch lists are split, and i386 has a user-mode-only build target. `smoke:i386` keeps gating until its replacement lanes are green.
+- 🪦 **The native i386 boot is retired**: the gate still builds i386, for WoW64, but no longer boots it. Two lanes that run 32-bit programs on amd64, `appstorm32` and `wow64-wine`, take its place. Deleting the i386 kernel is the next step.
 - ⚡ **Faster builds**: an unchanged cargo cell is skipped whole (0.1 s instead of 15.6 s, byte-identical output), and a new worktree seeds itself from a published green build (usable in 210 s, against 110 minutes cold).
 - 🧠 **Per-CPU reads a migrating thread could misdirect are fixed**, and a lint keeps new ones out.
 - 🧹 **The last build-time C generators are gone**: d3dcompiler's shader assembler is hand-ported Rust, so flex and bison retired.

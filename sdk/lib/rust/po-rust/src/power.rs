@@ -568,6 +568,7 @@ pub unsafe extern "system" fn PopSetSystemPowerState(
     let mut dev_obj = core::mem::MaybeUninit::uninit();
     Status = IopGetSystemPowerDeviceObject(dev_obj.as_mut_ptr());
     if Status < 0 {
+        DPRINT1!("No system power driver available\n");
         Fdo = core::ptr::null_mut();
     } else {
         DeviceObject = dev_obj.assume_init();
@@ -589,6 +590,9 @@ pub unsafe extern "system" fn PopSetSystemPowerState(
     );
 
     let status = IopTraverseDeviceTree(core::ptr::addr_of_mut!(Context));
+    if status < 0 {
+        DPRINT1!("Query system power state failed; changing state anyway\n");
+    }
 
     IopInitDeviceTreeTraverseContext(
         core::ptr::addr_of_mut!(Context),
@@ -1036,6 +1040,7 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         FILE_SYNCHRONOUS_IO_NONALERT,
     );
     if Status < 0 {
+        DPRINT1!("Failed to open CompositeBattery device: Status: 0x%08lX\n", Status);
         return Status;
     }
 
@@ -1053,6 +1058,7 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         core::mem::size_of_val(&BatteryQueryInfo.BatteryTag) as ULONG,
     );
     if status < 0 {
+        DPRINT1!("Failed to query battery tag: Status: 0x%08lX\n", status);
         ZwClose(CompBattHandle);
         return status;
     }
@@ -1070,6 +1076,9 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         core::ptr::addr_of_mut!(BatteryInfo) as PVOID,
         core::mem::size_of::<BATTERY_INFORMATION>() as ULONG,
     );
+    if status < 0 {
+        DPRINT1!("Failed to query battery information: Status: 0x%08lX\n", status);
+    }
 
     let mut BatteryWait: BATTERY_WAIT_STATUS = core::mem::zeroed();
     BatteryWait.BatteryTag = BatteryQueryInfo.BatteryTag;
@@ -1088,6 +1097,7 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         core::mem::size_of::<BATTERY_STATUS>() as ULONG,
     );
     if status < 0 {
+        DPRINT1!("Failed to query battery status: Status: 0x%08lX\n", status);
         ZwClose(CompBattHandle);
         return status;
     }
@@ -1155,6 +1165,7 @@ pub unsafe extern "system" fn NtPowerInformation(
             if PopCapabilities.SystemBatteriesPresent != 0 {
                 Status = PopQueryBatteryState(core::ptr::addr_of_mut!(BatteryState));
                 if Status < 0 {
+                    DPRINT1!("Failed to query battery state: Status: 0x%08X\n", Status);
                     return Status;
                 }
             } else {
@@ -1228,6 +1239,7 @@ pub unsafe extern "system" fn NtPowerInformation(
 
         _ => {
             Status = STATUS_NOT_IMPLEMENTED;
+            DPRINT1!("PowerInformationLevel 0x%x is UNIMPLEMENTED! Have a nice day.\n", PowerInformationLevel);
         }
     }
 
@@ -1323,11 +1335,16 @@ pub unsafe extern "system" fn NtSetSystemPowerState(
                    POWER_ACTION_DISABLE_WAKES |
                    POWER_ACTION_CRITICAL)) != 0
     {
+        DPRINT1!("NtSetSystemPowerState: Bad parameters!\n");
+        DPRINT1!("                       SystemAction: 0x%x\n", SystemAction);
+        DPRINT1!("                       MinSystemState: 0x%x\n", MinSystemState);
+        DPRINT1!("                       Flags: 0x%x\n", Flags);
         return STATUS_INVALID_PARAMETER;
     }
 
     if PreviousMode != KernelMode {
         if SeSinglePrivilegeCheck(core::ptr::read(&SeShutdownPrivilege), PreviousMode) == 0 {
+            DPRINT1!("ERROR: Privilege not held for shutdown\n");
             return STATUS_PRIVILEGE_NOT_HELD;
         }
 
@@ -1404,6 +1421,10 @@ pub unsafe extern "system" fn NtSetSystemPowerState(
             }
         }
 
+        DPRINT1!(
+            "System is still up and running, you may not have chosen a yet supported power option: %u\n",
+            PopAction.Action
+        );
         break;
     }
 

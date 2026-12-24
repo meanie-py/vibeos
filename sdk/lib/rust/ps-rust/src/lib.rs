@@ -18,12 +18,20 @@
 pub use dbgprint_rust::dbgprint;
 pub use dbgprint_rust::dbg_print;
 
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        crate::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 #[cfg(target_arch = "x86")]
 pub mod i386;
 #[cfg(target_arch = "x86_64")]
 pub mod amd64;
 
 pub mod apphelp;
+mod class_names;
 pub mod debug;
 pub mod info_class;
 pub mod job;

@@ -278,7 +278,7 @@ fn touched_lines(base: &str, cur: &str) -> Vec<bool> {
 
 /// `cur` with only those of `formatted`'s hunks that overlap (or, for a pure insertion, border)
 /// a touched line; returns the text and (applied, skipped) hunk counts.
-fn merge(cur: &str, formatted: &str, touched: &[bool]) -> (String, usize, usize) {
+fn merge(cur: &str, formatted: &str, touched: &[bool], wide: bool) -> (String, usize, usize) {
     let (a, b): (Vec<&str>, Vec<&str>) = (
         cur.split_inclusive('\n').collect(),
         formatted.split_inclusive('\n').collect(),
@@ -312,7 +312,9 @@ fn merge(cur: &str, formatted: &str, touched: &[bool]) -> (String, usize, usize)
     }
     // rustfmt sorts imports, so a line may leave one unit and turn up in another. Taking only
     // the first loses the line (it ate a `use`, 2026-12-23), only the second doubles it: units
-    // that trade a line go together. Not for lines of punctuation, which are everywhere.
+    // that trade a line go together. Not for lines of punctuation, which are everywhere, nor,
+    // unless `wide`, for one that several units lose or gain, like `core::ptr::null_mut(),`: such
+    // lines tied 52 untouched hunks of userenv's profile.rs to one edit.
     let mut gone: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut came: HashMap<&str, Vec<usize>> = HashMap::new();
     for (n, (old, new, _)) in units.iter().enumerate() {
@@ -327,7 +329,10 @@ fn merge(cur: &str, formatted: &str, touched: &[bool]) -> (String, usize, usize)
     }
     let trades: Vec<Vec<usize>> = gone
         .iter()
-        .filter_map(|(k, from)| Some([from.as_slice(), came.get(k)?].concat()))
+        .filter_map(|(k, from)| {
+            let to = came.get(k)?;
+            (wide || (from.len() == 1 && to.len() == 1)).then(|| [&from[..], &to[..]].concat())
+        })
         .collect();
     let mut settled = false;
     while !settled {
@@ -585,7 +590,12 @@ pub fn fmt(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
                     Some(base) => touched_lines(base, &cur),
                     None => vec![true; cur.split_inclusive('\n').count()],
                 };
-                merge(&cur, &formatted, &touched)
+                let narrow = merge(&cur, &formatted, &touched, false);
+                if changed_token(&cur, &narrow.0).is_some() {
+                    merge(&cur, &formatted, &touched, true)
+                } else {
+                    narrow
+                }
             };
             if text == cur {
                 return Ok(None);
@@ -661,7 +671,7 @@ mod tests {
         let formatted = "fn a() {}\nfn b2() {}\nfn c() {}\n";
         let touched = touched_lines(base, cur);
         assert_eq!(touched, vec![false, true, false]);
-        let (text, applied, skipped) = merge(cur, formatted, &touched);
+        let (text, applied, skipped) = merge(cur, formatted, &touched, false);
         assert_eq!(text, "fn  a(){}\nfn b2() {}\nfn  c(){}\n");
         assert_eq!((applied, skipped), (1, 2));
         // A reflow that joins changed lines is one hunk, taken whole.
@@ -669,7 +679,7 @@ mod tests {
         let formatted = "fn a() {}\nfn f(x: u8) {}\n";
         let touched = touched_lines("fn  a(){}\n", cur);
         assert_eq!(
-            merge(cur, formatted, &touched).0,
+            merge(cur, formatted, &touched, false).0,
             "fn  a(){}\nfn f(x: u8) {}\n"
         );
     }
@@ -759,6 +769,18 @@ mod tests {
     }
 
     #[test]
+    fn a_line_that_many_hunks_share_does_not_tie_them_together() {
+        // The change adds line 1; the calls below it lose their `x,` lines to a reflow, too.
+        let cur = "new(x, y);\nold(\n    x,\n);\nkeep();\nolder(\n    x,\n);\n";
+        let formatted = "new(\n    x,\n    y,\n);\nold(x);\nkeep();\nolder(x);\n";
+        let mut touched = vec![false; 8];
+        touched[0] = true;
+        let (text, applied, _) = merge(cur, formatted, &touched, false);
+        assert!(text.ends_with("keep();\nolder(\n    x,\n);\n"), "{text}");
+        assert_eq!(applied, 1);
+    }
+
+    #[test]
     fn a_lost_or_doubled_token_is_seen_and_reformatting_is_not() {
         let cur = "use b;\nuse a::{c};\nextern fn  f(x:u8,){ match x {|_=>g()} }\nmod t;\n";
         let ok = "use a::c;\nuse b;\nextern \"C\" fn f(x: u8) {\n    match x {\n        _ => g(),\n    }\n}\nmod t;\n";
@@ -787,7 +809,7 @@ mod tests {
             "use b;\nuse c;\nuse d;\nuse a;\n\nfn  a(){}\n",
             "use b;\nuse a;\nuse c;\nuse d;\n\nfn  a(){}\n",
         ] {
-            let (text, applied, _) = merge(cur, formatted, &touched_lines(base, cur));
+            let (text, applied, _) = merge(cur, formatted, &touched_lines(base, cur), false);
             assert_eq!(text, "use a;\nuse b;\nuse c;\nuse d;\n\nfn  a(){}\n");
             assert!(applied >= 1);
         }
@@ -796,14 +818,20 @@ mod tests {
         let sorted = "use b;\nuse d;\n\nfn x() {}\n";
         let touched = touched_lines("use d;\nuse b;\n\n", cur);
         assert_eq!(
-            merge(cur, sorted, &touched).0,
+            merge(cur, sorted, &touched, false).0,
             "use d;\nuse b;\n\nfn x() {}\n"
         );
         // Every edited subset of a sorted block keeps each line exactly once.
         let cur = "use e;\nuse a;\nuse d;\nuse b;\nuse c;\n";
         for bits in 0..32u32 {
             let touched: Vec<bool> = (0..5).map(|i| bits >> i & 1 == 1).collect();
-            let text = merge(cur, "use a;\nuse b;\nuse c;\nuse d;\nuse e;\n", &touched).0;
+            let text = merge(
+                cur,
+                "use a;\nuse b;\nuse c;\nuse d;\nuse e;\n",
+                &touched,
+                false,
+            )
+            .0;
             let mut lines: Vec<&str> = text.lines().collect();
             lines.sort();
             assert_eq!(

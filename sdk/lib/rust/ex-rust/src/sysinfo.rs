@@ -602,6 +602,7 @@ unsafe fn ExpGetRawSMBiosTable(
         &mut DataBlockObject as *mut PVOID,
     );
     if Status < 0 {
+        DPRINT1!("IoWMIOpenBlock failed: 0x%08lx\n", Status);
         return Status;
     }
 
@@ -612,6 +613,7 @@ unsafe fn ExpGetRawSMBiosTable(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("IoWMIOpenBlock failed: 0x%08lx\n", Status);
         return Status;
     }
 
@@ -621,11 +623,13 @@ unsafe fn ExpGetRawSMBiosTable(
         u32::from_le_bytes(*b"Sfti"),
     );
     if AllData.is_null() {
+        DPRINT1!("Failed to allocate %lu bytes for SMBIOS tables\n", WMIBufSize);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     let Status = IoWMIQueryAllData(DataBlockObject, &mut WMIBufSize as *mut ULONG, AllData);
     if Status < 0 {
+        DPRINT1!("IoWMIOpenBlock failed: 0x%08lx\n", Status);
         ExFreePoolWithTag(AllData, u32::from_le_bytes(*b"Sfti"));
         return Status;
     }
@@ -1106,6 +1110,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
     }
 
     if SeSinglePrivilegeCheck(SeSystemEnvironmentPrivilege, PreviousMode) == 0u8 {
+        DPRINT1!("NtQuerySystemEnvironmentValue: Caller requires the SeSystemEnvironmentPrivilege privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 
@@ -1185,6 +1190,7 @@ pub unsafe extern "system" fn NtSetSystemEnvironmentValue(
                     }
                 }
             } else {
+                DPRINT1!("NtSetSystemEnvironmentValue: Caller requires the SeSystemEnvironmentPrivilege privilege!\n");
                 Status = STATUS_PRIVILEGE_NOT_HELD;
             }
             ReleaseCapturedUnicodeString(&CapturedValue, PreviousMode);

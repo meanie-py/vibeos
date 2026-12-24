@@ -159,16 +159,26 @@ unsafe fn ExpWorkerThreadEntryPoint_impl(Context: PVOID) {
             if let Some(routine) = callback {
                 routine(parameter);
             }
+            let apcs_disabled = || {
+                DPRINT1!(
+                    "Warning: Broken Worker Thread: %p %p %p came back with APCs disabled!\n",
+                    callback.map_or(0, |routine| routine as ULONG_PTR),
+                    parameter,
+                    WorkItem
+                );
+            };
 
             #[cfg(target_arch = "x86")]
             {
                 if (*(Thread as *mut _ETHREAD)).Tcb.__bindgen_anon_4.CombinedApcDisable != 0 {
+                    apcs_disabled();
                     (*(Thread as *mut _ETHREAD)).Tcb.__bindgen_anon_4.CombinedApcDisable = 0;
                 }
             }
             #[cfg(not(target_arch = "x86"))]
             {
                 if (*(Thread as *mut _ETHREAD)).Tcb.__bindgen_anon_5.__bindgen_anon_8.__bindgen_anon_1.CombinedApcDisable != 0 {
+                    apcs_disabled();
                     (*(Thread as *mut _ETHREAD)).Tcb.__bindgen_anon_5.__bindgen_anon_8.__bindgen_anon_1.CombinedApcDisable = 0;
                 }
             }
@@ -226,7 +236,8 @@ unsafe fn ExpCreateWorkerThread(WorkQueueType: WORK_QUEUE_TYPE, Dynamic: BOOLEAN
         Context |= EX_DYNAMIC_WORK_THREAD;
     }
 
-    let mut start = || PsCreateSystemThread(
+    let mut start = || {
+        let status = PsCreateSystemThread(
         &mut hThread,
         0x1FFFFF,
         core::ptr::null_mut(),
@@ -234,7 +245,12 @@ unsafe fn ExpCreateWorkerThread(WorkQueueType: WORK_QUEUE_TYPE, Dynamic: BOOLEAN
         core::ptr::null_mut(),
         Some(ExpWorkerThreadEntryPoint),
         Context as PVOID,
-    ) >= 0;
+        );
+        if status < 0 {
+            DPRINT1!("Failed to create worker thread: 0x%08x\n", status);
+        }
+        status >= 0
+    };
 
     let started = if Dynamic != 0 {
         counts(&raw mut ExWorkerQueue[WorkQueueType as usize]).start_dynamic(start)
@@ -280,7 +296,9 @@ unsafe fn ExpDetectWorkerThreadDeadlock() {
             && (counters.processed() == (*Queue).WorkItemsProcessedLastPass)
             && counters.room()
         {
+            DPRINT1!("EX: Work Queue Deadlock detected: %lu\n", i);
             ExpCreateWorkerThread(i as WORK_QUEUE_TYPE, 1u8);
+            DPRINT1!("Dynamic threads queued %d\n", (*Queue).DynamicThreadCount);
         }
 
         (*Queue).WorkItemsProcessedLastPass = counters.processed();
@@ -301,6 +319,7 @@ unsafe fn ExpCheckDynamicThreadCount() {
             && ((*Queue).WorkerQueue.CurrentCount < (*Queue).WorkerQueue.MaximumCount)
             && counters.room()
         {
+            DPRINT1!("EX: Creating new dynamic thread as requested\n");
             ExpCreateWorkerThread(i as WORK_QUEUE_TYPE, 1u8);
         }
     }
@@ -546,6 +565,7 @@ pub unsafe extern "system" fn ExQueueWorkItem(
         && ((*WorkQueue).WorkerQueue.CurrentCount < (*WorkQueue).WorkerQueue.MaximumCount)
         && counters.room()
     {
+        DPRINT1!("Requesting a new thread. CurrentCount: %lu. MaxCount: %lu\n", (*WorkQueue).WorkerQueue.CurrentCount, (*WorkQueue).WorkerQueue.MaximumCount);
         KeSetEvent(&raw mut ExpThreadSetManagerEvent as *mut KEVENT as PVOID, 0, 0u8);
     }
 }

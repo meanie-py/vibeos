@@ -567,7 +567,9 @@ pub unsafe extern "system" fn SepGetSidFromAce(
             }
             Sid = (core::ptr::addr_of!((*(Ace as PKNOWN_OBJECT_ACE)).SidStart) as usize + GuidSize as usize) as PSID;
         }
-        _ => {}
+        _ => {
+            DPRINT1!("SepGetSidFromAce(): Unknown ACE type (Ace 0x%p, Type %u)\n", Ace, (*Ace).Header.AceType as ULONG);
+        }
     }
 
     Sid
@@ -608,6 +610,7 @@ pub unsafe extern "system" fn SeCaptureSidAndAttributesArray(
     }
 
     if AttributeCount > SE_MAXIMUM_GROUP_LIMIT {
+        DPRINT1!("SeCaptureSidAndAttributesArray(): Maximum group limit exceeded!\n");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -687,11 +690,13 @@ pub unsafe extern "system" fn SeCaptureSidAndAttributesArray(
         if AllocatedMem.is_null() {
             SidAndAttributes = ExAllocatePoolWithTag(PoolType, RequiredLength as SIZE_T, TAG_SID_AND_ATTRIBUTES) as PSID_AND_ATTRIBUTES;
             if SidAndAttributes.is_null() {
+                DPRINT1!("SeCaptureSidAndAttributesArray(): Failed to allocate memory for SID and attributes array (requested size -> %lu)!\n", RequiredLength);
                 return STATUS_INSUFFICIENT_RESOURCES;
             }
         } else if AllocatedLength >= RequiredLength {
             SidAndAttributes = AllocatedMem as PSID_AND_ATTRIBUTES;
         } else {
+            DPRINT1!("SeCaptureSidAndAttributesArray(): The provided buffer is small (expected size -> %lu || current size -> %lu)!\n", RequiredLength, AllocatedLength);
             return STATUS_BUFFER_TOO_SMALL;
         }
 
@@ -719,16 +724,27 @@ pub unsafe extern "system" fn SeCaptureSidAndAttributesArray(
             Sid = (*SidAndAttributes.offset(i as isize)).Sid as PISID;
 
             if (*ValidateArray.offset(i as isize)).SubAuthorityCount != (*Sid).SubAuthorityCount {
+                DPRINT1!(
+                    "SeCaptureSidAndAttributesArray(): The subauthority counts have changed (captured count -> %u || current count -> %u)\n",
+                    (*ValidateArray.offset(i as isize)).SubAuthorityCount as ULONG,
+                    (*Sid).SubAuthorityCount as ULONG
+                );
                 Status = STATUS_INVALID_SID;
                 break;
             }
 
             if SidLength != RtlLengthSid(Sid as PSID) {
+                DPRINT1!(
+                    "SeCaptureSidAndAttributesArray(): The SID lengths have changed (captured length -> %lu || current length -> %lu)\n",
+                    SidLength,
+                    RtlLengthSid(Sid as PSID)
+                );
                 Status = STATUS_INVALID_SID;
                 break;
             }
 
             if RtlValidSid(Sid as PSID) == 0 {
+                DPRINT1!("SeCaptureSidAndAttributesArray(): The SID is not valid!\n");
                 Status = STATUS_INVALID_SID;
                 break;
             }
@@ -760,12 +776,14 @@ pub unsafe extern "system" fn SeCaptureSidAndAttributesArray(
         if AllocatedMem.is_null() {
             SidAndAttributes = ExAllocatePoolWithTag(PoolType, RequiredLength as SIZE_T, TAG_SID_AND_ATTRIBUTES) as PSID_AND_ATTRIBUTES;
             if SidAndAttributes.is_null() {
+                DPRINT1!("SeCaptureSidAndAttributesArray(): Failed to allocate memory for SID and attributes array (requested size -> %lu)!\n", RequiredLength);
                 Status = STATUS_INSUFFICIENT_RESOURCES;
                 SidAndAttributes = core::ptr::null_mut();
             }
         } else if AllocatedLength >= RequiredLength {
             SidAndAttributes = AllocatedMem as PSID_AND_ATTRIBUTES;
         } else {
+            DPRINT1!("SeCaptureSidAndAttributesArray(): The provided buffer is small (expected size -> %lu || current size -> %lu)!\n", RequiredLength, AllocatedLength);
             Status = STATUS_BUFFER_TOO_SMALL;
             SidAndAttributes = core::ptr::null_mut();
         }
