@@ -28,6 +28,7 @@ list(APPEND SOURCE
     GetSystemMetrics.c
     GetUserObjectInformation.c
     GetWindowPlacement.c
+    IconFileEntries.c
     GW_ENABLEDPOPUP.c
     InitializeLpkHooks.c
     IsServerSideWindow.c
