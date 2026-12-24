@@ -1,13 +1,14 @@
-# kmtest-lowmem: kmtest MmMdl twice on a small machine. The test takes every free page and
-# creates threads, processes and programs meanwhile; with 1 GB it gets there in a few seconds,
-# and the second run starts from what the first one left. The sweep lists run MmMdl too, among
-# ~100 others and with the arch's normal memory. It reuses the kmtest payload's sweep runner
+# kmtest-lowmem: kmtest MmGrowStack and MmMdl twice on a small machine. They take every free page
+# and grow a kernel stack, or create threads, processes and programs, meanwhile; with 1 GB they
+# get there in a few seconds, and the second run starts from what the first one left. The sweep
+# lists run both too, among ~100 others and with the arch's normal memory. It reuses the kmtest
+# payload's sweep runner
 # (tools/payloads/kmtest/build.sh {arch}).
 #
 #   VIBEOS_PAYLOAD=kmtest-lowmem ./vibeos-cli build --arch amd64 --kmtests
 #   ./vibeos-cli smoke --arch amd64 --payload kmtest-lowmem --payload-only
 name: kmtest-lowmem
-description: kmtest MmMdl on a 1 GB machine, off the conformance lists
+description: kmtest MmGrowStack and MmMdl on a 1 GB machine, off the conformance lists
 
 build_hint: "tools/payloads/kmtest/build.sh {arch}"
 

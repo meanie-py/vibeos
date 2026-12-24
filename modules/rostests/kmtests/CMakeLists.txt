@@ -342,6 +342,7 @@ list(APPEND KMTEST_SOURCE
     ntos_io/IoDeviceObject_user.c
     ntos_io/IoReadWrite_user.c
     ntos_kd/NtSystemDebugControl.c
+    ntos_mm/MmGrowStack_user.c
     ntos_mm/MmMapLockedPagesSpecifyCache_user.c
     ntos_mm/NtCreateSection_user.c
     ntos_po/PoIrp_user.c
@@ -393,6 +394,7 @@ add_dependencies(kmtest_drivers
     iohelper_drv
     ioreadwrite_drv
     kernel32_drv
+    mmgrowstack_drv
     mmmaplockedpagesspecifycache_drv
     ntcreatesection_drv
     poirp_drv

@@ -101,6 +101,7 @@ KeSpinLock
 KeTimer
 MmMapIoSpaceEx
 MmMdl
+MmGrowStack
 MmSection
 MmUnmapFlush
 MmFlushImage

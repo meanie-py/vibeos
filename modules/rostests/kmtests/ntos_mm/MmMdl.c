@@ -8,6 +8,8 @@
 
 #include <kmt_test.h>
 
+#include "DrainPages.h"
+
 static
 VOID
 TestMmAllocatePagesForMdl(VOID)
@@ -289,51 +291,6 @@ OomProtoFaultWorker(
     InterlockedIncrement(&Ctx->Done);
 }
 
-#define OOM_MAX_MDLS 8192
-static PMDL OomMdls[OOM_MAX_MDLS];
-
-/* Take every page the allocator will give, big chunks first; returns the new MDL count */
-static
-ULONG
-DrainPages(
-    _In_ ULONG Count)
-{
-    static const SIZE_T ChunkSizes[] = { 32 * 1024 * 1024, 64 * 1024, PAGE_SIZE };
-    PHYSICAL_ADDRESS LowAddress, HighAddress, SkipBytes;
-    ULONG c;
-
-    LowAddress.QuadPart = 0;
-    HighAddress.QuadPart = -1;
-    SkipBytes.QuadPart = 0;
-    for (c = 0; c < RTL_NUMBER_OF(ChunkSizes); c++)
-    {
-        while (Count < OOM_MAX_MDLS)
-        {
-            OomMdls[Count] = MmAllocatePagesForMdl(LowAddress, HighAddress, SkipBytes, ChunkSizes[c]);
-            if (OomMdls[Count] == NULL)
-                break;
-            Count++;
-        }
-    }
-    return Count;
-}
-
-static
-VOID
-GiveBackPages(
-    _In_ ULONG First,
-    _In_ ULONG Count)
-{
-    ULONG i;
-
-    for (i = First; i < Count; i++)
-    {
-        MmFreePagesFromMdl(OomMdls[i]);
-        ExFreePoolWithTag(OomMdls[i], 0);
-        OomMdls[i] = NULL;
-    }
-}
-
 static
 VOID
 TestProtoFaultOutOfMemory(VOID)
@@ -443,7 +400,6 @@ TestProtoFaultOutOfMemory(VOID)
  */
 #define OOM_COMMIT_STRIDE (4 * 1024 * 1024) /* a new page table on every arch */
 #define OOM_COMMIT_COUNT 64
-#define OOM_DRAIN_ROUNDS 8
 
 typedef struct _OOM_COMMIT_CONTEXT
 {
