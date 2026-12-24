@@ -59,3 +59,24 @@ def test_a_picture_that_is_not_text_reads_as_none():
     image = Image.effect_noise((1024, 768), 60).convert("RGB")
     assert set("".join(screen.read(image))) <= {screen.UNKNOWN, " "}
     assert screen.read(Image.new("RGB", (320, 200))) == []
+
+
+def test_the_operator_answers_each_visit_and_waits_for_the_page_to_react():
+    pressed = []
+    operator = screen.Operator(lambda _vm, key: pressed.append(key))
+    looks = ["language", "language", None, "welcome", "license", "welcome", "file-copy"]
+    for page in looks:
+        operator.act(None, page)
+    assert pressed == ["ret", "l", "ret", "ret"]
+
+
+def test_the_operator_tries_again_when_its_keys_were_lost():
+    pressed = []
+    operator = screen.Operator(lambda _vm, key: pressed.append(key))
+    for _ in range(6):
+        operator.act(None, "directory")
+    assert pressed == ["ret", "ret"]
+
+
+def test_only_pages_that_exist_have_keys():
+    assert set(screen.KEYS) <= set(screen.PAGES)

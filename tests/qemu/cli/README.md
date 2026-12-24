@@ -812,6 +812,12 @@ every other boot starts from the livecd. Drives `tests/qemu/test_install.py`; on
 stage fails within seconds, with the loader's debugcon tail and the serial attached. About an
 hour under TCG, so it is its own verb and not a gate stage.
 
+**Setup's pages.** The test takes screenshots during text setup, reads their text back, and fails
+when the screen stays blank or a page never appears. The pictures are in `<run>/pytest/install0/
+pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
+page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
+always unattended.
+
 **The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
 boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
 disk on its own qemu-xhci (`usb` is amd64-bios only); `--input xhci` takes the i8042 away and
