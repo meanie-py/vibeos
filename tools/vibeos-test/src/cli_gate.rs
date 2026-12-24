@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
-use vibeos_build::{build_policy::Environment, cli_artifacts, Error, Result};
+use vibeos_build::{build_policy::Environment, cli_artifacts, warmth, Error, Result};
 
 /// What every host (the coordinator's and each child's) shares.
 struct Shared {
@@ -669,6 +669,15 @@ pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let run = Run::new("gate", &label)?;
     let run_dir = run.dir.clone();
     let (tx, rx) = mpsc::channel();
+    let mut env = env.clone();
+    env.remove(warmth::GATE_TREE);
+    match warmth::worktree_tree(repo) {
+        Ok(tree) => {
+            env.insert(warmth::GATE_TREE.into(), warmth::gate_tree(repo, &tree));
+        }
+        Err(e) => eprintln!("[gate] no name for the source tree, so each lane asks git itself: {e}"),
+    }
+    let env = &env;
     let shared = Arc::new(Shared {
         repo: repo.to_owned(),
         python: crate::cli_tooling::wrapper_python(repo, env),

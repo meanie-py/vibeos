@@ -342,7 +342,8 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let usermode = args["usermode"] == true;
     let artifact_env = &a["artifact_env"];
     // The tree `git add -A` would commit; None when git cannot say (never fatal here).
-    let start = match crate::warmth::worktree_tree(b.repo) {
+    let name = if tests { crate::warmth::test_tree_name } else { crate::warmth::worktree_tree };
+    let start = match name(b.repo) {
         Ok(tree) => json!(tree),
         Err(e) => {
             eprintln!("[build] the source tree has no name: {e}");
@@ -512,7 +513,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
         b.stage("ninja-tests", "ok", targets.join("+"), 0, json!([]))?;
         // What a payload checks before staging from this dir: the source tree the suites
-        // were built from (crate::warmth::worktree_tree, taken before the build started) and
+        // were built from (crate::warmth::test_tree_name, taken before the build started) and
         // which suites. Any later source change makes it stale; the payload refuses then.
         if let Some(tree) = start.as_str() {
             std::fs::write(

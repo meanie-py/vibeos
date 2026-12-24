@@ -105,6 +105,28 @@ pub fn worktree_tree(repo: &Path) -> Result<String> {
     git_with(repo, &["write-tree"], Some(&scratch))
 }
 
+/// Set by a gate for its lanes: the name of the tree it started from, a space, and the
+/// repository. Tests inherit it, so it counts for that repository only.
+pub const GATE_TREE: &str = "VIBEOS_GATE_TREE";
+
+pub fn gate_tree(repo: &Path, tree: &str) -> String {
+    format!("{tree} {}", crate::prune::resolve(repo).display())
+}
+
+/// The name a test tree is stamped with and checked against. A gate's lanes make files here
+/// that live for milliseconds; one that `git add` caught gave two lanes different names for the
+/// same sources, and the payload refused its test tree as stale. So a gate names its tree once.
+/// It hides no edit: a gate whose checkout moved gets no push stamp (vibeos-test gate_stamp).
+pub fn test_tree_name(repo: &Path) -> Result<String> {
+    named(repo, std::env::var(GATE_TREE).ok().as_deref())
+}
+fn named(repo: &Path, given: Option<&str>) -> Result<String> {
+    match given.and_then(|g| g.split_once(' ')) {
+        Some((tree, of)) if !tree.is_empty() && Path::new(of) == crate::prune::resolve(repo) => Ok(tree.into()),
+        _ => worktree_tree(repo),
+    }
+}
+
 /// Leave a receipt for a SUCCESSFUL build of `arch`. Returns the tree it names.
 pub fn record(repo: &Path, arch: &str, now: f64) -> Result<String> {
     let tree = worktree_tree(repo)?;
@@ -355,6 +377,7 @@ pub fn dispatch(request: &Value) -> Result<Value> {
     let tree = || a["tree"].as_str().ok_or_else(|| Error::new("missing tree"));
     match request["op"].as_str().unwrap_or("") {
         "warmth_worktree_tree" => Ok(json!(worktree_tree(&path_arg(a, "repo")?)?)),
+        "warmth_test_tree_name" => Ok(json!(test_tree_name(&path_arg(a, "repo")?)?)),
         "warmth_record" => Ok(json!(record(
             &path_arg(a, "repo")?,
             a["arch"]
@@ -448,6 +471,27 @@ mod tests {
         // Not vacuous: an ordinary new file still moves it.
         fs::write(r.join("b.c"), "int b;\n").unwrap();
         assert_ne!(worktree_tree(r).unwrap(), before);
+    }
+
+    #[test]
+    fn a_gates_name_for_the_tree_holds_for_its_repository_only() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a b"), d.path().join("other"));
+        for r in [&a, &b] {
+            fs::create_dir(r).unwrap();
+            git(r, &["init", "-q"]).unwrap();
+            fs::write(r.join("a.c"), "int a;\n").unwrap();
+        }
+        let start = worktree_tree(&a).unwrap();
+        let given = gate_tree(&a, &start);
+        fs::write(a.join(".x.tmp"), "another lane's").unwrap();
+        assert_ne!(named(&a, None).unwrap(), start);
+        assert_eq!(named(&a, Some(&given)).unwrap(), start);
+        fs::write(b.join("b.c"), "int b;\n").unwrap();
+        assert_eq!(named(&b, Some(&given)).unwrap(), worktree_tree(&b).unwrap());
+        for bad in ["", "x", " "] {
+            assert_eq!(named(&b, Some(bad)).unwrap(), worktree_tree(&b).unwrap());
+        }
     }
 
     /// A file that `git add` cannot read at first, as one that is just being replaced.
