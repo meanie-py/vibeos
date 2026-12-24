@@ -1,7 +1,11 @@
-//! Receipts keyed on what a check was seen to read (read_trace.rs). ON TRIAL: nothing is
-//! skipped. Each traced check runs, and a line in `trial.jsonl` says whether its receipt would
-//! have skipped it and whether it then passed. A failure on a would-be skip means the receipt
-//! misses an input.
+//! Receipts keyed on what a check was seen to read (read_trace.rs). Each run of a traced check
+//! adds a line to `trial.jsonl` that says whether its receipt would have skipped it and whether
+//! it then passed. A failure on a would-be skip means the receipt misses an input.
+//!
+//! A lane skips a check in `SKIPPED` whose receipt matches, and says which receipt it used. The
+//! integrator's tree always runs it. If it ever fails there, or anywhere, although its receipt
+//! matches, `OFF` is written beside the receipts and nobody skips until a person has explained
+//! it and removed that file.
 //!
 //! A receipt belongs to an action: the check's name, command, folder and environment. Under
 //! it, like the cell cache: `list-*`, the paths one passing run touched and how, and `pass-*`,
@@ -23,6 +27,10 @@ use vibeos_build::Result;
 /// on one the receipt leaves out: a list of what to drop would miss the next session id, and a
 /// missing name here fails the check instead of skipping it wrongly.
 const TRACED: &[(&str, &[&str])] = &[("pyright:tools/rustconv/rustconv", &["PYRIGHT_PYTHON_*", "XDG_CACHE_HOME"])];
+/// The traced checks a lane may skip. One joins after about 30 would-be skips without a wrong
+/// one, and with a test that every kind of input it has ends its receipt.
+const SKIPPED: &[&str] = &["pyright:tools/rustconv/rustconv"];
+const OFF: &str = "skipping-off";
 const ENV: &[&str] = &["PATH", "HOME", "TMPDIR", "LANG", "LC_*", "PYTHONPATH", "VIRTUAL_ENV"];
 const REPO: &str = "<repo>";
 const MAX_LISTS: usize = 16;
@@ -184,6 +192,10 @@ fn action(repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<S
     hex(json!([1, label, argv.iter().map(|a| norm(a)).collect::<Vec<_>>(), norm(cwd), env]).to_string().as_bytes())
 }
 
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()
+}
+
 impl Trial {
     fn begin(root: &Path, repo: &Path, label: &str, argv: &[String], cwd: &str, env: &BTreeMap<String, String>) -> Result<Self> {
         let at = std::time::Instant::now();
@@ -248,6 +260,33 @@ impl Trial {
         Ok(None)
     }
 
+    /// The line that stands in for the check when this lane may skip it.
+    pub fn skips(&self) -> Option<String> {
+        let key = self.would_skip.as_ref()?;
+        let name = self.repo.file_name()?.to_str()?;
+        // At the canonical path a tree does not say whose it is.
+        let whose = !vibeos_build::prune::is_integration_dirname(name) && self.repo != Path::new("/tmp/vibeos");
+        if !SKIPPED.contains(&self.label.as_str()) || !whose || self.off().exists() {
+            return None;
+        }
+        let pass = std::fs::read_to_string(self.dir.join(format!("pass-{key}"))).ok()?;
+        let by = if pass.is_empty() { "an earlier run" } else { pass.trim() };
+        Some(format!("skipped: receipt {} of {by} covers these inputs; VIBEOS_TOOLING_CACHE=0 runs it", &key[..12]))
+    }
+    fn off(&self) -> PathBuf {
+        self.dir.with_file_name(OFF)
+    }
+    fn log(&self, line: &Value) -> Result<()> {
+        use std::io::Write;
+        std::fs::OpenOptions::new().create(true).append(true).open(self.dir.with_file_name("trial.jsonl"))?
+            .write_all((line.to_string() + "\n").as_bytes())?;
+        Ok(())
+    }
+    /// Notes in the log that the check was skipped.
+    pub fn skipped(self) -> Result<()> {
+        self.log(&json!({"label":self.label,"repo":self.repo,"skipped":self.would_skip,"lookup_seconds":self.lookup_s,"at":now()}))
+    }
+
     /// After the check ran: keep its receipt if it passed and was followed throughout, and
     /// write down what the trial learned. The line to show if the receipt was wrong.
     pub fn end(self, ok: bool, seconds: f64, facts: Value) -> Result<Option<String>> {
@@ -265,11 +304,14 @@ impl Trial {
         let line = json!({"label":self.label,"repo":self.repo,"would_skip":self.would_skip,"ok":ok,"wrong":wrong,"seconds":seconds,
             "lookup_seconds":self.lookup_s,"kept":key,"not_kept":kept,"stops":head["stops"],"processes":head["processes"],
             "action":self.dir.file_name().map(|n| n.to_string_lossy().into_owned()),"facts":facts,
-            "at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()});
-        use std::io::Write;
-        std::fs::OpenOptions::new().create(true).append(true).open(self.dir.parent().unwrap().join("trial.jsonl"))?
-            .write_all((line.to_string() + "\n").as_bytes())?;
-        Ok(wrong.then(|| format!("{}: its receipt would have skipped this failing check: the receipt misses an input (tooling_trace.rs)", self.label)))
+            "at":now()});
+        self.log(&line)?;
+        if !wrong {
+            return Ok(None);
+        }
+        std::fs::write(self.off(), format!("{line}\n"))?;
+        Ok(Some(format!("{}: its receipt would have skipped this failing check: the receipt misses an input (tooling_trace.rs). \
+            No tree skips a check until that is explained and {} is removed", self.label, self.off().display())))
     }
 
     fn keep(&self, rows: &[Row]) -> Result<String> {
@@ -283,7 +325,8 @@ impl Trial {
             Ok(())
         };
         put(format!("list-{}", &hex(text.as_bytes())[..16]), &text)?;
-        put(format!("pass-{key}"), "")?;
+        put(format!("pass-{key}"), &format!("{} at {}", self.repo.file_name().unwrap_or_default().to_string_lossy(),
+            chrono::Local::now().format("%d %b %H:%M")))?;
         let mut lists: Vec<_> = std::fs::read_dir(&self.dir)?.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("list-"))
             .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
         lists.sort();
@@ -424,5 +467,166 @@ mod tests {
         std::fs::write(&t.out, "{\"incomplete\":[]}\n").unwrap();
         assert!(t.end(false, 0., Value::Null).unwrap().unwrap().contains("misses an input"));
         assert!(std::fs::read_to_string(l.root.join("traced/trial.jsonl")).unwrap().lines().last().unwrap().contains("\"wrong\":true"));
+    }
+
+    #[test]
+    fn a_lane_skips_a_listed_check_until_a_receipt_was_wrong_and_the_integrator_never_does() {
+        let l = lane();
+        let begin = |repo: &Path, label: &str| Trial::begin(&l.root, repo, label, &argv(repo), "", &BTreeMap::new()).unwrap();
+        let pass = |repo: &Path, label: &str| {
+            let t = begin(repo, label);
+            let mut a = vec!["--out".to_string(), t.out.to_string_lossy().into_owned(), "--".into()];
+            a.extend(argv(repo));
+            assert_eq!(crate::read_trace::execute(&a).unwrap(), 0);
+            t.end(true, 0., Value::Null).unwrap();
+        };
+        let listed = SKIPPED[0];
+        assert!(begin(&l.repo, listed).skips().is_none(), "no receipt yet");
+        pass(&l.repo, listed);
+        let said = begin(&l.repo, listed).skips().unwrap();
+        assert!(said.contains(" of one at ") && said.contains("VIBEOS_TOOLING_CACHE=0"), "{said}");
+        pass(&l.repo, "another");
+        assert!(begin(&l.repo, "another").would_skip.is_some() && begin(&l.repo, "another").skips().is_none());
+        let integrator = l.repo.with_file_name("vibeos-integration");
+        fill(&integrator);
+        let t = begin(&integrator, listed);
+        assert!(t.would_skip.is_some() && t.skips().is_none());
+        // It fails there although the receipt matches: no tree skips any more.
+        std::fs::write(&t.out, "{\"incomplete\":[]}\n").unwrap();
+        assert!(t.end(false, 0., Value::Null).unwrap().unwrap().contains(OFF));
+        let t = begin(&l.repo, listed);
+        assert!(t.would_skip.is_some() && t.skips().is_none());
+    }
+
+    #[test]
+    fn a_run_that_was_killed_or_never_finished_keeps_no_receipt() {
+        let l = lane();
+        let (_, line, _) = go(&l, &l.repo, "cat src/a; kill -9 $$", &[]);
+        assert!(line["ok"] == false && line["kept"].is_null(), "{line}");
+        // check-tooling's own time limit kills the recorder, or check-tooling dies with it: the
+        // trace is empty or cut off, whatever status is reported.
+        let env = BTreeMap::new();
+        for left in ["", "{\"incomplete\":[],\"proc"] {
+            let t = Trial::begin(&l.root, &l.repo, "check", &argv(&l.repo), "", &env).unwrap();
+            std::fs::write(&t.out, left).unwrap();
+            t.end(true, 0., Value::Null).unwrap();
+        }
+        drop(Trial::begin(&l.root, &l.repo, "check", &argv(&l.repo), "", &env).unwrap());
+        let t = Trial::begin(&l.root, &l.repo, "check", &argv(&l.repo), "", &env).unwrap();
+        assert!(t.would_skip.is_none());
+        let kept = std::fs::read_dir(&t.dir).unwrap().flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).count();
+        assert_eq!(kept, 0, "nothing was kept for this check");
+    }
+
+    /// Real pyright on a small copy of the real check: a package, a module outside it that it
+    /// imports through the config in the root, and an environment of its own. Every kind of input
+    /// that can change its answer must end the receipt; where the change is an error, pyright
+    /// must say so, or this would prove nothing.
+    #[test]
+    fn every_input_of_pyright_ends_its_receipt() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+        let python = PathBuf::from(crate::cli_controller::python(source, &std::env::vars().collect()));
+        let site = "lib/python3.10/site-packages";
+        let installed = python.parent().unwrap().parent().unwrap().join(site);
+        assert!(installed.join("pyright").is_dir(), "no pyright beside {}", python.display());
+        let l = lane();
+        let r = &l.repo;
+        let write = |p: &str, text: &str| {
+            let p = r.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        for (p, text) in [
+            ("pyproject.toml", "[tool.pyright]\ninclude = [\"rc\"]\nextraPaths = [\"shared\"]\npythonVersion = \"3.10\"\ntypeCheckingMode = \"basic\"\nreportMissingImports = true\n"),
+            ("rc/__init__.py", ""),
+            ("rc/util.py", "def f() -> int:\n    return 1\n"),
+            ("rc/main.py", "from helper import h\nfrom rc.util import f\nfrom third import t\nfrom gen import g  # pyright: ignore[reportMissingImports]\n\na: int = f()\nb: int = h()\nc: int = t()\nd: int = g\n"),
+            ("shared/helper.py", "def h() -> int:\n    return 1\n"),
+            (".gitignore", "gen.py\n"),
+            ("venv/pyvenv.cfg", "home = /usr/bin\ninclude-system-site-packages = false\n"),
+            (&format!("venv/{site}/third/__init__.py"), "def t():\n    return 1\n"),
+            (&format!("venv/{site}/third/__init__.pyi"), "def t() -> int: ...\n"),
+        ] {
+            write(p, text);
+        }
+        let copied = std::process::Command::new("cp").args(["-a", "--reflink=auto"])
+            .args(["pyright", "nodeenv.py", "typing_extensions.py"].map(|n| installed.join(n)))
+            .arg(r.join("venv").join(site)).status().unwrap();
+        assert!(copied.success());
+        std::fs::create_dir(r.join("venv/bin")).unwrap();
+        std::os::unix::fs::symlink(python.canonicalize().unwrap(), r.join("venv/bin/python")).unwrap();
+        write("other-python", &format!("#!/bin/sh\nexec {} \"$@\"\n", r.join("venv/bin/python").display()));
+
+        let py = r.join("venv/bin/python").display().to_string();
+        let given = |k: &str| format!("{k}={}", std::env::var(k).unwrap());
+        // Started in the tree's root, as check-tooling does: that is where its config is found.
+        let at_root = format!("cd {} && exec \"$@\"", r.display());
+        let argv: Vec<String> = ["/bin/sh", "-c", &at_root, "sh", "env", "-i", &given("PATH"), &given("HOME"), "PYTHONDONTWRITEBYTECODE=1",
+            "PYRIGHT_PYTHON_IGNORE_WARNINGS=1", &py, "-m", "pyright", "--pythonpath", &py, "rc"]
+            .map(String::from).into();
+        let begin = || Trial::begin(&l.root, r, "check", &argv, "", &BTreeMap::new()).unwrap();
+        let run = || {
+            let t = begin();
+            let mut a = vec!["--out".to_string(), t.out.to_string_lossy().into_owned(), "--".into()];
+            a.extend(argv.iter().cloned());
+            let ok = crate::read_trace::execute(&a).unwrap() == 0;
+            t.end(ok, 0., Value::Null).unwrap();
+            let log = std::fs::read_to_string(l.root.join("traced/trial.jsonl")).unwrap();
+            (ok, serde_json::from_str::<Value>(log.lines().last().unwrap()).unwrap())
+        };
+        let (ok, line) = run();
+        assert!(ok && line["not_kept"] == "", "{line}");
+        assert!(begin().would_skip.is_some(), "nothing changed");
+
+        // What changes, to what (None: it goes), and whether pyright must then fail.
+        let third = format!("venv/{site}/third/__init__.pyi");
+        let appears = format!("venv/{site}/gen.py");
+        let version = format!("venv/{site}/pyright/_version.py");
+        let text = |p: &str| std::fs::read_to_string(r.join(p)).unwrap();
+        let config = text("pyproject.toml");
+        let strings = "def h() -> str:\n    return ''\n";
+        let changes: Vec<(&str, &str, Option<String>, bool)> = vec![
+            ("a file it checks", "rc/util.py", Some("def f() -> str:\n    return ''\n".into()), true),
+            ("a file outside that it imports", "shared/helper.py", Some(strings.into()), true),
+            ("a new file", "rc/new.py", Some("x: int = ''\n".into()), true),
+            ("a deleted file", "rc/util.py", None, true),
+            ("a file git ignores", "shared/gen.py", Some("g: str = ''\n".into()), true),
+            ("a new file that hides an import", "helper.py", Some(strings.into()), true),
+            ("the config", "pyproject.toml", Some(config.replace("extraPaths = [\"shared\"]\n", "")), true),
+            ("a config that wins over it", "pyrightconfig.json", Some("{\"include\":[\"rc\"]}".into()), true),
+            ("an installed stub", &third, Some("def t() -> str: ...\n".into()), true),
+            ("a removed package", &third, None, false),
+            ("a package that appears", &appears, Some("g: str = ''\n".into()), true),
+            ("pyright's version", &version, Some(text(&version) + "\n# other\n"), false),
+            ("the environment's settings", "venv/pyvenv.cfg", Some(text("venv/pyvenv.cfg") + "version = 3.11.0\n"), false),
+        ];
+        for (what, path, new, red) in changes {
+            let at = r.join(path);
+            let old = std::fs::read(&at).ok();
+            match new {
+                Some(new) => write(path, &new),
+                None => std::fs::remove_file(&at).unwrap(),
+            }
+            assert!(begin().would_skip.is_none(), "{what}: the receipt still matched");
+            if red {
+                // Untraced, which is most of the cost; the first one shows what a red run keeps.
+                let plain = || std::process::Command::new(&argv[0]).args(&argv[1..]).output().unwrap().status.success();
+                if what == "a file it checks" {
+                    let (ok, line) = run();
+                    assert!(!ok && line["kept"].is_null() && line["wrong"] == false, "{what}: {line}");
+                    assert!(begin().would_skip.is_none(), "{what}: a red run left a receipt");
+                } else {
+                    assert!(!plain(), "{what}: pyright did not fail");
+                }
+            }
+            match old {
+                Some(old) => std::fs::write(&at, old).unwrap(),
+                None => std::fs::remove_file(&at).unwrap(),
+            }
+        }
+        assert!(begin().would_skip.is_some(), "all of it undone");
+        std::fs::remove_file(r.join("venv/bin/python")).unwrap();
+        std::os::unix::fs::symlink(r.join("other-python"), r.join("venv/bin/python")).unwrap();
+        assert!(begin().would_skip.is_none(), "another Python");
     }
 }

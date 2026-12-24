@@ -110,7 +110,7 @@ def verify(vm: RestoredVM, pause_seconds: int) -> dict:
     restore(vm)
     base_registers = registers(vm)
     base_disk = disk(vm)
-    shared_data = 0xFFDF0000 if vm.config.arch.startswith("i386") else 0xFFFFF78000000000
+    shared_data = 0xFFFFF78000000000  # KUSER_SHARED_DATA (amd64 and arm64 alike)
     # A known data field, never firmware code/page tables: GDB code writes also
     # invalidate TCG translations, which is a separate debugger/JIT operation.
     address = shared_data + 0x14  # SharedSystemTime

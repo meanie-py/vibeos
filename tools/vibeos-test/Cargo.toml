@@ -29,3 +29,13 @@ chrono = { version = "=0.4.42", default-features = false, features = ["clock", "
 # Test binaries spawn the cargo worker directly (cargo_orchestrate::cargo_worker_command).
 vibeos-build = { path = "../vibeos-build", features = ["direct-worker"] }
 test-budget = { path = "../test-budget" }
+
+# A backtrace needs file and line only. Full debug info made every tree's test build
+# 2.1 GB, this 1.4 (2026-12-23); without incremental it would
+# shrink further, but an edit then costs 19 s, not 4.
+[profile.dev]
+debug = "line-tables-only"
+
+# Tests of the receipts hash whole tools, node among them; unoptimized that took most of 4 minutes.
+[profile.dev.package.sha2]
+opt-level = 3

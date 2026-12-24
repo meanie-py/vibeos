@@ -1850,7 +1850,8 @@ pub unsafe extern "system" fn WSPAccept(
             return (SOCKET_ERROR as _);
         }
 
-        if (*ReadSet.fd_array.as_ptr().add(0)) != (*Socket).Handle {
+        // Not fd_array[0]: FD_ZERO clears only the count, so the handle is still in it.
+        if ReadSet.fd_count == 0 {
             NtClose(SockEvent);
             if !lpErrno.is_null() {
                 *lpErrno = (WSAEWOULDBLOCK as i32);
@@ -1879,7 +1880,9 @@ pub unsafe extern "system" fn WSPAccept(
 
     if !NT_SUCCESS(Status) {
         NtClose(SockEvent);
-        return MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut()) as _;
+        // Its DWORD result, widened, is a plausible socket on 64-bit, not INVALID_SOCKET.
+        MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut());
+        return INVALID_SOCKET;
     }
 
     if lpfnCondition.is_some() {
@@ -1907,7 +1910,8 @@ pub unsafe extern "system" fn WSPAccept(
 
             if !NT_SUCCESS(Status) {
                 NtClose(SockEvent);
-                return MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut()) as _;
+                MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut());
+                return INVALID_SOCKET;
             }
 
             PendingDataLength = IOSB.Information as ULONG;
@@ -1915,7 +1919,13 @@ pub unsafe extern "system" fn WSPAccept(
             if PendingDataLength != 0 {
                 PendingData = HeapAlloc(GlobalHeap, 0, PendingDataLength as usize);
                 if PendingData.is_null() {
-                    return MsafdReturnWithErrno(STATUS_INSUFFICIENT_RESOURCES, lpErrno, 0, core::ptr::null_mut()) as _;
+                    MsafdReturnWithErrno(
+                        STATUS_INSUFFICIENT_RESOURCES,
+                        lpErrno,
+                        0,
+                        core::ptr::null_mut(),
+                    );
+                    return INVALID_SOCKET;
                 }
 
                 PendingAcceptData.ReturnSize = (0u8 as u32);
@@ -1940,7 +1950,8 @@ pub unsafe extern "system" fn WSPAccept(
 
                 if !NT_SUCCESS(Status) {
                     NtClose(SockEvent);
-                    return MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut()) as _;
+                    MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut());
+                    return INVALID_SOCKET;
                 }
             }
         }
@@ -1953,7 +1964,13 @@ pub unsafe extern "system" fn WSPAccept(
 
         RemoteAddress = HeapAlloc(GlobalHeap, 0, core::mem::size_of::<SOCKADDR>()) as PSOCKADDR;
         if RemoteAddress.is_null() {
-            return MsafdReturnWithErrno(STATUS_INSUFFICIENT_RESOURCES, lpErrno, 0, core::ptr::null_mut()) as _;
+            MsafdReturnWithErrno(
+                STATUS_INSUFFICIENT_RESOURCES,
+                lpErrno,
+                0,
+                core::ptr::null_mut(),
+            );
+            return INVALID_SOCKET;
         }
 
         RtlCopyMemory(
@@ -1971,7 +1988,13 @@ pub unsafe extern "system" fn WSPAccept(
         if (*(*Socket).SharedData).__bindgen_anon_1.UseDelayedAcceptance() != 0 {
             CalleeDataBuffer = HeapAlloc(GlobalHeap, 0, 4096);
             if CalleeDataBuffer.is_null() {
-                return MsafdReturnWithErrno(STATUS_INSUFFICIENT_RESOURCES, lpErrno, 0, core::ptr::null_mut()) as _;
+                MsafdReturnWithErrno(
+                    STATUS_INSUFFICIENT_RESOURCES,
+                    lpErrno,
+                    0,
+                    core::ptr::null_mut(),
+                );
+                return INVALID_SOCKET;
             }
             CalleeData.buf = CalleeDataBuffer as *mut i8;
             CalleeData.len = 4096;
@@ -2024,7 +2047,8 @@ pub unsafe extern "system" fn WSPAccept(
             NtClose(SockEvent);
 
             if !NT_SUCCESS(Status) {
-                return MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut()) as _;
+                MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut());
+                return INVALID_SOCKET;
             }
 
             if CallBack == CF_REJECT {
@@ -2079,14 +2103,21 @@ pub unsafe extern "system" fn WSPAccept(
     if !NT_SUCCESS(Status) {
         NtClose(SockEvent);
         WSPCloseSocket(AcceptSocket, lpErrno);
-        return MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut()) as _;
+        MsafdReturnWithErrno(Status, lpErrno, 0, core::ptr::null_mut());
+        return INVALID_SOCKET;
     }
 
     AcceptSocketInfo = GetSocketStructure(AcceptSocket);
     if AcceptSocketInfo.is_null() {
         NtClose(SockEvent);
         WSPCloseSocket(AcceptSocket, lpErrno);
-        return MsafdReturnWithErrno(STATUS_PROTOCOL_NOT_SUPPORTED, lpErrno, 0, core::ptr::null_mut()) as _;
+        MsafdReturnWithErrno(
+            STATUS_PROTOCOL_NOT_SUPPORTED,
+            lpErrno,
+            0,
+            core::ptr::null_mut(),
+        );
+        return INVALID_SOCKET;
     }
 
     (*(*AcceptSocketInfo).SharedData).State = SocketConnected;

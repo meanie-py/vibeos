@@ -1,0 +1,28 @@
+# iconfiles -- which picture user32 loads from an icon or cursor file with damaged entries, as a
+# 64-bit program and as a 32-bit one under WoW64. user32_apitest IconFileEntries also passes on
+# Windows 11. The 32-bit test comes from build-i386-tests and the DLLs it loads from build-i386:
+# rebuild both first, or the 32-bit half grades old code. Graded by ratchet-amd64.txt.
+name: iconfiles
+description: user32 icon and cursor files with damaged entries, 64-bit and 32-bit
+arches: [amd64]
+
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests user32 && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=iconfiles ./vibeos-cli build --arch {arch} --apitests'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/iconfiles/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/iconfiles/skip.txt
+    dest: bin/apitest-skip.txt
+  # `@scratch`: %TEMP% on the live CD is read-only, and the tests write their icon files there.
+  - src: tools/payloads/iconfiles/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386-tests/modules/rostests/apitests/user32/user32_apitest.exe
+    dest: bin/user32_apitest32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 600
+  launch_idle_secs: 300

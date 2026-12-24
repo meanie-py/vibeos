@@ -827,6 +827,7 @@ unsafe fn ExpInitSystemPhase1() -> BOOLEAN {
         DPRINT1!("Executive: Keyed event initialization failed\n");
         return 0;
     }
+    crate::wnf::ExpInitializeWnf();
     if ExpWin32kInit() == 0 {
         DPRINT1!("Executive: Win32 initialization failed\n");
         return 0;

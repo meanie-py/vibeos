@@ -45,20 +45,25 @@ fn age(store: &Path, now: f64) -> Option<f64> {
     Some(now - at.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64())
 }
 
-fn due(store: &Path, f: &Facts<'_>) -> bool {
-    let every = if f.free < SHORT_DISK { SHORT_INTERVAL } else { rt::GC_INTERVAL_SECONDS };
-    age(store, (f.now)()).is_none_or(|a| a >= every)
+fn every(f: &Facts<'_>) -> f64 {
+    if f.free < SHORT_DISK { SHORT_INTERVAL } else { rt::GC_INTERVAL_SECONDS }
 }
 
-/// A gate that is running now, by its run folder: the summary names its process and that
-/// process's start, so a killed gate or a reused pid does not count.
+fn due(store: &Path, f: &Facts<'_>) -> bool {
+    age(store, (f.now)()).is_none_or(|a| a >= every(f))
+}
+
+/// A gate or a landing that is running now, by its run folder. A landing publishes the seeds
+/// right after its gate, when a collection the gate had put off would start: 518's i386 seed
+/// waited 3 minutes for one (2026-12-23). The summary names its process and that process's
+/// start, so a killed gate or a reused pid does not count.
 fn running_gate(runs: &Path) -> Option<String> {
     let mut gates: Vec<PathBuf> = fs::read_dir(runs).ok()?.flatten().map(|e| e.path())
-        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().contains("-gate-"))).collect();
+        .filter(|p| p.file_name().is_some_and(|n| ["-gate-", "-land-"].iter().any(|k| n.to_string_lossy().contains(k)))).collect();
     gates.sort(); // by the time in the name
     gates.iter().rev().take(64).find_map(|p| {
         let j: Value = serde_json::from_slice(&fs::read(p.join("summary.json")).ok()?).ok()?;
-        if j["command"] != "gate" || j["verdict"] != "RUNNING" {
+        if (j["command"] != "gate" && j["command"] != "land") || j["verdict"] != "RUNNING" {
             return None;
         }
         let stat = fs::read_to_string(format!("/proc/{}/stat", j["pid"].as_u64()?)).ok()?;
@@ -73,10 +78,14 @@ fn needs(store: &Path) -> u64 {
     fs::read_dir(store.join("v1/actions")).map_or(UNCOUNTED, |d| (d.count() as u64 * PER_ACTION).max(LEAST))
 }
 
-/// Why it must not start now.
+/// Why it must not start now. Gates and landings run one after another for hours, so they put it
+/// off only until it is twice as old as when it was due (12 h on a short disk, else 2 days):
+/// it holds one of them up for some minutes, but a store never collected fills the disk. Short
+/// memory puts it off for as long as it lasts.
 fn blocked(store: &Path, f: &Facts<'_>) -> Option<String> {
-    if let Some(gate) = running_gate(f.runs) {
-        return Some(format!("a gate is running ({gate})"));
+    let waited_enough = age(store, (f.now)()).is_some_and(|a| a >= 2.0 * every(f));
+    if let Some(gate) = running_gate(f.runs).filter(|_| !waited_enough) {
+        return Some(format!("a gate or a landing is running ({gate})"));
     }
     let (have, needs) = ((f.available)(), needs(store));
     let gib = |n: u64| n as f64 / GIB as f64;
@@ -194,6 +203,17 @@ mod tests {
         assert_eq!(running_gate(t.path()), None);
         gate(t.path(), "0-a-gate-i386", of("RUNNING", me, started(me)));
         assert_eq!(running_gate(t.path()).as_deref(), Some("0-a-gate-i386"));
+        let land = |verdict: &str| json!({"command": "land", "verdict": verdict, "pid": me, "pid_start_ticks": started(me)});
+        gate(t.path(), "6-a-land-master", land("RUNNING"));
+        assert_eq!(running_gate(t.path()).as_deref(), Some("6-a-land-master"));
+        // One that was killed, or whose machine restarted, says RUNNING for ever.
+        for (pid, start) in [(u32::MAX, 1), (me, started(me) + 1)] {
+            let dead = json!({"command": "land", "verdict": "RUNNING", "pid": pid, "pid_start_ticks": start});
+            gate(t.path(), "6-a-land-master", dead);
+            assert_eq!(running_gate(t.path()).as_deref(), Some("0-a-gate-i386"), "only the live gate");
+        }
+        gate(t.path(), "6-a-land-master", land("OK"));
+        assert_eq!(running_gate(t.path()).as_deref(), Some("0-a-gate-i386"));
     }
 
     #[test]
@@ -233,9 +253,24 @@ mod tests {
         assert!(!build() && says("WARNING: put off"), "over two days");
         memory.set(LEAST);
         let me = std::process::id();
-        gate(&runs, "1-a-gate-i386", json!({"command": "gate", "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)}));
-        assert!(!build() && says("a gate is running (1-a-gate-i386)"));
-        fs::remove_dir_all(runs.join("1-a-gate-i386")).unwrap();
+        for command in ["gate", "land"] {
+            let name = format!("1-a-{command}-x");
+            gate(&runs, &name, json!({"command": command, "verdict": "RUNNING", "pid": me, "pid_start_ticks": started(me)}));
+            hours.set(47.0);
+            assert!(!build() && says(&format!("a gate or a landing is running ({name})")));
+            free.set(SHORT_DISK - 1);
+            hours.set(11.0);
+            assert!(!build() && says("is running"), "12 h on a short disk");
+            free.set(SHORT_DISK);
+            hours.set(49.0);
+            let collected = fs::metadata(store.join("last-gc")).unwrap().modified().unwrap();
+            memory.set(LEAST - 1);
+            assert!(!build() && says("of memory available"), "short memory still puts it off");
+            memory.set(LEAST);
+            assert!(build(), "they put it off for two days at most");
+            fs::File::options().write(true).open(store.join("last-gc")).unwrap().set_modified(collected).unwrap();
+            fs::remove_dir_all(runs.join(&name)).unwrap();
+        }
 
         // Another build is at it: nothing to do or say.
         let other = fs::File::create(store.join("gc-claim.lock")).unwrap();

@@ -275,7 +275,13 @@ pub enum Cmd {
     Connect { conn_id: u64, ip: [u8; 4], port: u16, irp: usize },
     /// Server-side: bind a fresh socket to the connection's associated local port
     /// and listen; the IRP completes when an inbound connection is established.
-    Listen { conn_id: u64, irp: usize, ret_info: usize },
+    /// TDI_LISTEN; `backlog` is what the program gave listen(), if the client passed it on.
+    Listen {
+        conn_id: u64,
+        irp: usize,
+        ret_info: usize,
+        backlog: Option<i32>,
+    },
     /// getsockname: report the local address of a connection or address object
     /// into the IRP's MDL (out/out_len), then complete.
     QueryAddress { id: u64, irp: usize, out: usize, out_len: usize },
@@ -491,6 +497,11 @@ struct Conn {
     /// Port this conn's pending TDI_LISTEN waits on (0 = none) — consumed
     /// from the ListenPort ready queue by the bridge.
     listen_port: u16,
+    /// The listener gave a backlog, so its connections count against it until accepted.
+    counts_as_waiting: bool,
+    /// The port whose backlog this connection still fills: from its delivery to a TDI_LISTEN
+    /// until its first TDI_RECEIVE, which AFD posts when the program accepts it. 0 = none.
+    unaccepted: u16,
     recv: Vec<(usize, usize, usize)>, // (irp, buf_va, buf_len)
     /// Pended TDI_SEND IRPs: (irp, data_va, len, offset-already-queued).
     /// TDI semantics: a send completes only when the transport has consumed
@@ -519,37 +530,138 @@ struct PendingPing {
     deadline_ms: i64,
 }
 
-/// Server-side listen backlog for one local port (the httpd/tcp_hammer find,
-/// 2026-07-08). smoltcp has no SYN queue — one listening socket absorbs ONE
-/// connection — and AFD keeps a single TDI_LISTEN in flight, re-posting only
-/// after usermode accept()s. Under concurrent connect load every SYN landing
-/// in that window got RST (194/320 hammer failures). Real Windows covers this
-/// with a kernel-side backlog; ours: keep BACKLOG shadow sockets listening on
-/// the port, park completed handshakes in `ready`, and satisfy TDI_LISTEN
-/// IRPs from `ready` instantly. Request bytes arriving before the accept sit
-/// in the shadow socket's rx buffer — nothing is dropped.
+/// The connections waiting on one listened port. smoltcp has no SYN queue: a listening socket
+/// takes one connection, and a request that finds no listening socket is reset. So a socket is
+/// put in LISTEN when a request arrives (`before_frame`), while fewer than `cap` connections
+/// wait, and an idle port holds none. Waiting are those in handshake, those in `ready`, and
+/// those a TDI_LISTEN delivered that the program has not accepted (`Conn::unaccepted`), which
+/// AFD queues without a limit of its own. Past `cap` the request is reset, as on Windows 11
+/// (tools/payloads/hostapps/backlog.win11.txt).
 struct ListenPort {
     port: u16,
-    /// Sockets currently in LISTEN / mid-handshake.
+    cap: usize,
+    /// Sockets in LISTEN or in handshake.
     shadows: Vec<SocketHandle>,
-    /// ESTABLISHED, awaiting a TDI_LISTEN to claim them (FIFO).
+    /// Established, awaiting a TDI_LISTEN to claim them (FIFO). What the peer has sent waits
+    /// in the socket's buffer.
     ready: Vec<SocketHandle>,
 }
 
-/// Upper bound on shadow listeners per port. 16 matches the deliberate stress
-/// gate (tcp_hammer threads=16). This is only a CAP — the live count is armed
-/// to DEMAND (pended accepts + 1 spare), not eagerly filled. Eagerly holding 16
-/// idle sockets on a port nobody is hammering (2×2KiB ×16 ≈ 64KiB nonpaged) put
-/// enough pressure on arm64 Mm to trigger a registry hive shrink that calls the
-/// unimplemented arm64 fastfat `FatOpenExistingDirectory` stub → BUGCHECK 0x23
-/// (field manual §9.43 follow-up). Demand-tied arming keeps an idle listen port
-/// at ~2 sockets, so the kernel TDI-server self-test (one pended LISTEN, no peer)
-/// no longer bloats the pool.
-const LISTEN_BACKLOG: usize = 16;
-/// Per-shadow socket buffer (rx==tx). 2KiB holds a request; larger responses
-/// stream via the pended-send path across pumps. Kept small to bound the
-/// nonpaged footprint a burst of shadows adds (see LISTEN_BACKLOG).
+/// The most a program can have waiting on a port; SOMAXCONN means this.
+const BACKLOG_MAX: usize = 200;
+
+/// How many connections may wait for a `listen(asked)`. Windows holds one for 0, and reads a
+/// negative number as SOMAXCONN_HINT.
+const fn backlog_cap(asked: i32) -> usize {
+    match asked {
+        0 => 1,
+        n if n < 0 || n as usize > BACKLOG_MAX => BACKLOG_MAX,
+        n => n as usize,
+    }
+}
+const _: () = {
+    assert!(backlog_cap(0) == 1 && backlog_cap(1) == 1 && backlog_cap(16) == 16);
+    assert!(backlog_cap(-1) == BACKLOG_MAX && backlog_cap(i32::MAX) == BACKLOG_MAX);
+};
+
+/// A handshake the peer never finishes gives its place back after this long.
+const HANDSHAKE_TIMEOUT: smoltcp::time::Duration = smoltcp::time::Duration::from_secs(20);
+
+/// Per-connection buffer (rx and tx each). 2KiB holds a request; larger responses stream via
+/// the pended-send path across pumps.
 const SHADOW_BUF: usize = 2048;
+
+/// The peer and local port of an Ethernet frame that asks for a TCP connection (SYN, no ACK).
+const fn connection_request(f: &[u8]) -> Option<([u8; 4], u16, u16)> {
+    // Ethernet 14, IPv4 with its header length in words, TCP protocol, first fragment.
+    if f.len() < 34 || f[12] != 0x08 || f[13] != 0x00 || f[14] >> 4 != 4 || f[23] != 6 {
+        return None;
+    }
+    if f[20] & 0x1f != 0 || f[21] != 0 {
+        return None;
+    }
+    let t = 14 + (f[14] & 0xf) as usize * 4;
+    if t < 34 || f.len() < t + 20 || f[t + 13] & 0x17 != 0x02 {
+        return None;
+    }
+    Some((
+        [f[26], f[27], f[28], f[29]],
+        u16::from_be_bytes([f[t], f[t + 1]]),
+        u16::from_be_bytes([f[t + 2], f[t + 3]]),
+    ))
+}
+const _: () = {
+    let mut f = [0u8; 54];
+    f[12] = 0x08;
+    f[14] = 0x45;
+    f[23] = 6;
+    f[26] = 10;
+    f[35] = 7; // source port
+    f[36] = 0x1f;
+    f[37] = 0x90; // destination port 8080
+    f[47] = 0x02; // SYN
+    assert!(matches!(
+        connection_request(&f),
+        Some(([10, 0, 0, 0], 7, 8080))
+    ));
+    f[47] = 0x12; // SYN+ACK: an answer to ours
+    assert!(connection_request(&f).is_none());
+    f[47] = 0x02;
+    f[14] = 0x4f; // options past the end of the frame
+    assert!(connection_request(&f).is_none());
+};
+
+/// Called with each frame before smoltcp processes it: a connection request to a listened port
+/// gets a listening socket if there is room for another waiting connection.
+pub fn before_frame(frame: &[u8], sockets: &mut SocketSet<'static>, state: &mut TdiState) {
+    use tcp::State;
+    let Some((ip, sport, dport)) = connection_request(frame) else {
+        return;
+    };
+    let Some(lp) = state.listen_ports.iter_mut().find(|lp| lp.port == dport) else {
+        return;
+    };
+    // A request sent again, for a connection that has its socket: a second one would take it.
+    let peer = smoltcp::wire::IpEndpoint::new(IpAddress::v4(ip[0], ip[1], ip[2], ip[3]), sport);
+    let known = sockets.iter().any(|(_, s)| {
+        matches!(s, smoltcp::socket::Socket::Tcp(t)
+            if t.remote_endpoint() == Some(peer)
+                && t.local_endpoint().is_some_and(|l| l.port == dport)
+                && !matches!(t.state(), State::Closed | State::TimeWait))
+    });
+    if known {
+        return;
+    }
+    let state_of = |sockets: &SocketSet<'static>, h| sockets.get::<tcp::Socket>(h).state();
+    let handshakes = lp
+        .shadows
+        .iter()
+        .filter(|h| !matches!(state_of(sockets, **h), State::Listen | State::Closed))
+        .count();
+    let unaccepted = state.conns.iter().filter(|c| c.unaccepted == dport).count();
+    let room = handshakes + lp.ready.len() + unaccepted < lp.cap;
+    let listening = lp
+        .shadows
+        .iter()
+        .position(|h| state_of(sockets, *h) == State::Listen);
+    match (room, listening) {
+        (true, None) => {
+            let mut sock = tcp::Socket::new(
+                tcp::SocketBuffer::new(vec![0u8; SHADOW_BUF]),
+                tcp::SocketBuffer::new(vec![0u8; SHADOW_BUF]),
+            );
+            sock.set_timeout(Some(HANDSHAKE_TIMEOUT));
+            if sock.listen(dport).is_ok() {
+                lp.shadows.push(sockets.add(sock));
+            }
+        }
+        // Left by a request smoltcp dropped (a bad checksum): it must not take this one.
+        (false, Some(i)) => {
+            sockets.remove(lp.shadows.swap_remove(i));
+        }
+        _ => {}
+    }
+}
 
 pub struct TdiState {
     addrs: Vec<Addr>,
@@ -659,6 +771,8 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 listen_irp: 0,
                 listen_ret: 0,
                 listen_port: 0,
+                counts_as_waiting: false,
+                unaccepted: 0,
                 recv: Vec::new(),
                 send_q: Vec::new(),
                 connected: false,
@@ -715,7 +829,12 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                 unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
             }
         }
-        Cmd::Listen { conn_id, irp, ret_info } => {
+        Cmd::Listen {
+            conn_id,
+            irp,
+            ret_info,
+            backlog,
+        } => {
             // The bound local port comes from the address object AFD associated to
             // this connection before posting TDI_LISTEN (port 0 = no bind = reject).
             let local_port = state
@@ -727,12 +846,16 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
             if local_port == 0 || state.conn(conn_id).is_none() {
                 unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
             } else {
-                // Ensure the port's shadow-listener backlog exists (see ListenPort).
-                let lpi = match state.listen_ports.iter().position(|lp| lp.port == local_port) {
+                let lpi = match state
+                    .listen_ports
+                    .iter()
+                    .position(|lp| lp.port == local_port)
+                {
                     Some(i) => i,
                     None => {
                         state.listen_ports.push(ListenPort {
                             port: local_port,
+                            cap: BACKLOG_MAX,
                             shadows: Vec::new(),
                             ready: Vec::new(),
                         });
@@ -740,15 +863,16 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
                         state.listen_ports.len() - 1
                     }
                 };
-                // Arm a minimal floor now (this listen + one spare); the bridge
-                // refines the count to demand once the IRP is parked below.
-                top_up_shadows(&mut state.listen_ports[lpi], sockets, 2);
+                if let Some(asked) = backlog {
+                    state.listen_ports[lpi].cap = backlog_cap(asked);
+                }
                 // Park the TDI_LISTEN; the bridge satisfies it from `ready`
                 // (possibly this same pump iteration). conn checked non-None above.
                 if let Some(c) = state.conn(conn_id) {
                     c.listen_irp = irp;
                     c.listen_ret = ret_info;
                     c.listen_port = local_port;
+                    c.counts_as_waiting = backlog.is_some();
                 }
                 nsprint!("[NETSTACK] TDI LISTEN conn {} on :{}\n", conn_id, local_port);
             }
@@ -802,6 +926,7 @@ fn apply(cmd: Cmd, iface: &mut Interface, sockets: &mut SocketSet<'static>, stat
         }
         Cmd::Receive { conn_id, irp, buf, len } => {
             if let Some(c) = state.conn(conn_id) {
+                c.unaccepted = 0;
                 c.recv.push((irp, buf, len));
             } else {
                 unsafe { complete(irp, STATUS_CONNECTION_REFUSED, 0) };
@@ -1319,55 +1444,15 @@ fn deliver_datagrams_irp(s: &mut udp::Socket, recv_dg: &mut Vec<(usize, usize, u
     }
 }
 
-/// Keep a ListenPort's shadow-listener pool at LISTEN_BACKLOG sockets.
-fn top_up_shadows(lp: &mut ListenPort, sockets: &mut SocketSet<'static>, desired: usize) {
-    // At most ONE new socket per call — a full 16-deep top-up in one pump
-    // iteration allocated 256KiB in a burst and faulted the arm64 worker.
-    // The bridge runs every poll, so the pool refills within a few polls.
-    // `desired` is demand-tied (pended accepts + 1), capped at LISTEN_BACKLOG,
-    // so an idle port never bloats past ~2 sockets (see LISTEN_BACKLOG).
-    if lp.shadows.len() < desired {
-        let sock = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0u8; SHADOW_BUF]),
-            tcp::SocketBuffer::new(vec![0u8; SHADOW_BUF]),
-        );
-        let h = sockets.add(sock);
-        if sockets.get_mut::<tcp::Socket>(h).listen(lp.port).is_ok() {
-            lp.shadows.push(h);
-        } else {
-            sockets.remove(h);
-        }
-    }
-}
-
-/// Backlog bridge pass: harvest established shadow listeners into `ready`,
-/// re-arm replacements, purge aborted handshakes, then satisfy pended
-/// TDI_LISTEN IRPs FIFO from `ready`.
+/// Backlog bridge pass: move finished handshakes into `ready`, drop dead ones, then satisfy
+/// pended TDI_LISTEN IRPs FIFO from `ready`.
 fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState) {
     use tcp::State;
-    // Demand-tied shadow target per port: one listening socket per pended
-    // TDI_LISTEN (accept) plus one spare to absorb a SYN while an accept is
-    // being satisfied, capped at LISTEN_BACKLOG. An idle port (no pended
-    // accept) still keeps 1 spare so the first inbound SYN isn't RST'd.
-    // Computed up front under an immutable borrow (disjoint from the mutable
-    // shadow work below). Keeps arm64 Mm pressure minimal (see LISTEN_BACKLOG).
-    let desired: Vec<(u16, usize)> = state
-        .listen_ports
-        .iter()
-        .map(|lp| {
-            let pended = state
-                .conns
-                .iter()
-                .filter(|c| c.listen_port == lp.port && c.listen_irp != 0)
-                .count();
-            (lp.port, (pended + 1).min(LISTEN_BACKLOG))
-        })
-        .collect();
     for lp in state.listen_ports.iter_mut() {
         let mut i = 0;
         while i < lp.shadows.len() {
             let h = lp.shadows[i];
-            let sock = sockets.get::<tcp::Socket>(h);
+            let sock = sockets.get_mut::<tcp::Socket>(h);
             match sock.state() {
                 // A real inbound accept has a genuine peer endpoint. Require it:
                 // an Established socket whose remote is absent/unspecified is NOT
@@ -1379,11 +1464,13 @@ fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState)
                 // (field manual §9.43 follow-up). Leave it a shadow until a real
                 // peer arrives; when none does, the LISTEN pends — the correct
                 // behavior, matching the pre-backlog path.
-                State::Established
+                // CloseWait: it also sent all it had and closed its side already.
+                State::Established | State::CloseWait
                     if sock
                         .remote_endpoint()
                         .is_some_and(|ep| ep.port != 0 && !ep.addr.is_unspecified()) =>
                 {
+                    sock.set_timeout(None);
                     lp.shadows.swap_remove(i);
                     lp.ready.push(h);
                 }
@@ -1408,12 +1495,6 @@ fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState)
                 _ => j += 1,
             }
         }
-        let want = desired
-            .iter()
-            .find(|(p, _)| *p == lp.port)
-            .map(|(_, n)| *n)
-            .unwrap_or(1);
-        top_up_shadows(lp, sockets, want);
     }
     // Satisfy pended TDI_LISTENs from ready queues (FIFO by conn order).
     for ci in 0..state.conns.len() {
@@ -1433,6 +1514,11 @@ fn bridge_listen_backlog(sockets: &mut SocketSet<'static>, state: &mut TdiState)
         state.conns[ci].listen_irp = 0;
         state.conns[ci].listen_ret = 0;
         state.conns[ci].listen_port = 0;
+        state.conns[ci].unaccepted = if state.conns[ci].counts_as_waiting {
+            port
+        } else {
+            0
+        };
         state.conns[ci].handle = Some(h);
         state.conns[ci].connected = true;
         if ret_info != 0 {
