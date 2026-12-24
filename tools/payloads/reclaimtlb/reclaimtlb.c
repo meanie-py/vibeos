@@ -2,9 +2,12 @@
  * processor that is running the program must stop using such a page before it is reused.
  *
  * One process on processor 1 keeps reading a mapped file and running code from another; both have
- * known contents in every page. This process, on processor 0, uses up memory with a pattern of its
- * own and gives it back, again and again. A wrong value, or a fault, is a page used after it was
- * taken away. */
+ * known contents in every page. This process, on processor 0, fills memory with a pattern of its own,
+ * page by page. The kernel spares pages in recent use until less than 1 MB is free, so this has to
+ * stay below that: it waits only when almost nothing is left, and goes on as soon as the kernel has
+ * taken pages from somewhere. It doesn't free memory in between, because that would make every
+ * processor forget its old pages and hide the bug. A wrong value, or a fault, is a page used after it
+ * was taken away; c0000006 only means that there was no page to read the file into. */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,8 +15,7 @@
 #define PAGE 4096u
 #define PAGES 1024u             /* of each file */
 #define SECONDS 180
-#define CHUNK (1u << 20)
-#define CHUNKS 4096
+#define FLOOR (96u * PAGE)      /* wait below this */
 #define FILL 0xA5A5A5A5A5A5A5A5ull
 
 static void say(const char *f, ...)
@@ -21,12 +23,13 @@ static void say(const char *f, ...)
     char b[400]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); OutputDebugStringA(b);
 }
 
-static const char *what = "start"; static volatile LONG at_page;
+static const char *what = "start"; static volatile LONG at_page, retries;
 
 static LONG CALLBACK fault(EXCEPTION_POINTERS *e)
 {
     DWORD c = e->ExceptionRecord->ExceptionCode;
     if (c < 0xC0000000) return EXCEPTION_CONTINUE_SEARCH;
+    if (c == EXCEPTION_IN_PAGE_ERROR && ++retries < 200000) { Sleep(1); return EXCEPTION_CONTINUE_EXECUTION; }
     say("[RECLAIMTLB] FAIL exception %08lx at %p, %s, page %ld\n", c, e->ExceptionRecord->ExceptionAddress, what, at_page);
     ExitProcess(2);
 }
@@ -64,7 +67,8 @@ static BYTE *map(int is_code)
 
 static int reader(HANDLE ready, HANDLE stop)
 {
-    ULONGLONG passes = 0, got; unsigned p, i, bad = 0; BYTE *data, *text;
+    ULONGLONG passes = 0, got, slow = 0; unsigned p, i, bad = 0; BYTE *data, *text; LARGE_INTEGER hz, a, b;
+    QueryPerformanceFrequency(&hz);
     SetThreadAffinityMask(GetCurrentThread(), 2);
     AddVectoredExceptionHandler(1, fault);
     data = map(0); text = map(1);
@@ -72,7 +76,8 @@ static int reader(HANDLE ready, HANDLE stop)
     while (WaitForSingleObject(stop, 0) != WAIT_OBJECT_0) {
         for (p = 0; p < PAGES; p++) {
             at_page = p; what = "reading"; i = (unsigned)(passes % (PAGE / 8));
-            got = ((volatile ULONGLONG *)(data + p * PAGE))[i];
+            QueryPerformanceCounter(&a); got = ((volatile ULONGLONG *)(data + p * PAGE))[i]; QueryPerformanceCounter(&b);
+            if ((b.QuadPart - a.QuadPart) * 20000 > hz.QuadPart) slow++;     /* over 50 us: probably a page fault */
             if (got != word(p, i) && ++bad <= 8)
                 say("[RECLAIMTLB] FAIL page %u of the data reads %016I64x, not %016I64x%s\n", p, got, word(p, i), got == FILL ? " (the other process's memory)" : "");
             what = "running"; got = ((DWORD (*)(void))(text + p * PAGE))();
@@ -80,15 +85,15 @@ static int reader(HANDLE ready, HANDLE stop)
         }
         passes++;
     }
-    say("[RECLAIMTLB] reader: %I64u passes over %u pages, %u wrong\n", passes, 2 * PAGES, bad);
+    say("[RECLAIMTLB] reader: %I64u passes over %u pages, %I64u slow reads, %ld without a free page, %u wrong\n", passes, 2 * PAGES, slow, retries, bad);
     return bad != 0;
 }
 
 int main(int argc, char **argv)
 {
-    static BYTE *mem[CHUNKS]; SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE }; STARTUPINFOA si = { sizeof si };
+    BYTE *mem; SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, TRUE }; STARTUPINFOA si = { sizeof si };
     PROCESS_INFORMATION pi; MEMORYSTATUSEX ms = { sizeof ms }; SYSTEM_INFO info; HANDLE ready, stop;
-    char self[MAX_PATH], cmd[MAX_PATH + 60]; DWORD code = 99, t0; int n, rounds = 0; unsigned i; ULONGLONG low = ~0ull;
+    char self[MAX_PATH], cmd[MAX_PATH + 60]; DWORD code = 99, t0, wait; int rounds = 0; unsigned i; SIZE_T size, n; ULONGLONG low = ~0ull, below = 0;
 
     if (argc > 2) ExitProcess(reader((HANDLE)(ULONG_PTR)_strtoui64(argv[1], 0, 16), (HANDLE)(ULONG_PTR)_strtoui64(argv[2], 0, 16)));
     GetSystemInfo(&info);
@@ -102,17 +107,26 @@ int main(int argc, char **argv)
     }
     { HANDLE h[2] = { ready, pi.hProcess }; WaitForMultipleObjects(2, h, FALSE, 120000); }
     for (t0 = GetTickCount(); GetTickCount() - t0 < SECONDS * 1000 && WaitForSingleObject(pi.hProcess, 0) != WAIT_OBJECT_0; rounds++) {
-        for (n = 0; n < CHUNKS && (mem[n] = VirtualAlloc(NULL, CHUNK, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)); n++) {
-            for (i = 0; i < CHUNK / 8; i++) ((volatile ULONGLONG *)mem[n])[i] = FILL;
+        GlobalMemoryStatusEx(&ms);
+        for (size = (SIZE_T)ms.ullAvailPhys + (64u << 20), mem = NULL; !mem && size > 32u << 20; size -= 8u << 20)
+            mem = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!mem) { say("[RECLAIMTLB] cannot commit, error %lu\n", GetLastError()); Sleep(1000); continue; }
+        size += 8u << 20;
+        for (n = 0, wait = 0; n < size && wait < 3000; ) {
             GlobalMemoryStatusEx(&ms); if (ms.ullAvailPhys < low) low = ms.ullAvailPhys;
-            if (ms.ullAvailPhys < 2u << 20) { n++; break; }
+            if (ms.ullAvailPhys < FLOOR) { Sleep(1); wait++; continue; }
+            if (ms.ullAvailPhys < 1u << 20) below++;
+            for (wait = 0, i = 0; i < 16 && n < size; i++, n += PAGE) {
+                ULONGLONG *w = (ULONGLONG *)(mem + n); unsigned k;
+                for (k = 0; k < PAGE / 8; k++) w[k] = FILL;
+            }
         }
-        Sleep(300);
-        while (n--) VirtualFree(mem[n], 0, MEM_RELEASE);
+        VirtualFree(mem, 0, MEM_RELEASE);
     }
     SetEvent(stop);
     if (WaitForSingleObject(pi.hProcess, 60000) != WAIT_OBJECT_0) { say("[RECLAIMTLB] FAIL the reader hangs\n"); TerminateProcess(pi.hProcess, 98); }
     else GetExitCodeProcess(pi.hProcess, &code);
-    say("[RECLAIMTLB] %d rounds, %I64u KB free at the lowest\n[RECLAIMTLB] done %s\n", rounds, low >> 10, code ? "FAIL" : "PASS");
+    if (!below) { say("[RECLAIMTLB] FAIL never below 1 MB free, so this proves nothing\n"); code = 1; }
+    say("[RECLAIMTLB] %d rounds, %I64u KB free at the lowest, %I64u pages written below 1 MB\n[RECLAIMTLB] done %s\n", rounds, low >> 10, below * 16, code ? "FAIL" : "PASS");
     ExitProcess(code != 0);
 }
