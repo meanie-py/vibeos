@@ -893,6 +893,9 @@ unsafe fn get_device_map(
         ZwClose(DirectoryHandle);
     }
 
+    if Status < 0 {
+        DPRINT1!("The drive letter directory of logon session %08lx-%08lx could not be made (Status: 0x%lx)\n", id.HighPart, id.LowPart, Status);
+    }
     LOGONS.with(run, |_| {
         if Status >= 0 {
             if !(*session).pDeviceMap.is_null() {

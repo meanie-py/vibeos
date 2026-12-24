@@ -146,7 +146,8 @@ static void try_drives(const wchar_t *user, const wchar_t *password)
     if (!ImpersonateLoggedOnUser(token))
         printf("drives impersonate err=%lu\n", GetLastError());
     /* Without the impersonate privilege the call succeeds, but only for identification (1), and
-     * the caller keeps its own drive letters. */
+     * the caller keeps its own drive letters. Opening the token as self must leave the thread
+     * impersonating, or the lookup below uses the wrong drive letters. */
     if (OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &object))
     {
         GetTokenInformation(object, TokenImpersonationLevel, &level, sizeof(level), &size);
