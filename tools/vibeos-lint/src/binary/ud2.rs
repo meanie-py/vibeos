@@ -496,7 +496,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     } else {
         stdout.push_str("\nPASSED: All findings are in expected or known-CGU locations.\n");
     }
-    Ok(CheckOutput::new(stdout, if failed { 1 } else { 0 }))
+    Ok(CheckOutput::new(stdout, if failed { 1 } else { 0 }).reading(corpus_count, vec![]))
 }
 
 #[cfg(test)]

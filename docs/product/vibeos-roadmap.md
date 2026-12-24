@@ -1001,6 +1001,8 @@ and 48 have no C function of that name. Of the rows whose C has a body, these ar
   `FREE_PORT_ALLOCATED_SENSE_BUFFER`, with their `_EX` forms). No port driver in the tree allocates one.
   `classpnp`'s `SrbSetSenseInfoBuffer` and its length twin must first handle extended requests, which they ignore.
 - `RtlCheckForOrphanedCriticalSections` (rtl-sync): off by default in the C, and no caller found.
+- `NtPowerInformation` has no `PlatformInformation` (0x42), which `cdrom` asks for at every start. The C lacks it
+  too; the kernel prints "PowerInformationLevel 0x42 is UNIMPLEMENTED" and the driver carries on.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
@@ -1024,6 +1026,14 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
 ### Owed work (moved from closed docs)
+- [ ] **`repro verify`, run for real** *(filed 2026-12-24)*. Whether two builds of one commit give the
+  same bytes is unproven: until this date `build --clean` left most cells' images in place, so the
+  comparison could be of an image with itself. The command is fixed and unit-tested, not yet run on
+  a whole arch. **Owed:** `./vibeos-cli repro verify --arch amd64`, then `arm64` (it knows no i386),
+  each two builds without a cache, in a quiet stretch and agreed with the integrator, **before the
+  Rust 1.100 bump**, or nobody can tell which differences the bump brought; one real image
+  made different on purpose, which it must report; the time such a build takes.
+  **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Recursive deletes must not go through links** *(filed 2026-12-23)*. A condition for landing
   the first file system or network client that can report a reparse point (a disk driver, or a
   mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
@@ -1231,8 +1241,12 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   content-addressed body blobs from its marker, and SKIPS, with the reason, a hit whose body is
   unit-local: 152-174 cells per arch in that tree. **Owner:** research. **Plan:** generalise
   lint-rs's msvcrt `archives` cell-cache fact (record each unit-local `*_rust.a`, restore it into
-  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. **Done when:** a
-  hit-heavy tree scans every cell, with 0 cache-skips.
+  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. A tree that never
+  linked a cell has no link line for it either (the build script's `output`): one filled from
+  the cache scanned 0 of 709 arm64 cells and failed (20261224-062540-1b79yF), so the cache has
+  to record that line too. Once hits can be read, a skipped cell should count as missing: today
+  the rule passes on 4 of 708. **Done when:** a hit-heavy tree scans every cell, with 0
+  cache-skips.
 - [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
   it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
   second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the
@@ -2701,6 +2715,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
   **Done when:** CcPinRead_drv.c:662 passes.
 
+- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
+  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
+  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
+  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
+  **Done when:** `idesum` prints no `flush: error`.
+- **IDE disks stay in PIO on every untested chip (OPEN, 2026-12-24).** Only the PIIX3 and PIIX4 IDE
+  controllers have run, so only they use DMA (`TESTED_IDE`, `uniata-rust` `dma_choice.rs`). The
+  AMD/nVidia, VIA, HPT, Cyrix, CMD, ITE and SiI code has only been read (AMD and HPT timings compared
+  with ReactOS's newer ATA driver), and so have the PIO timings in it, so those drives keep the timing
+  the firmware set. SATA controllers in IDE mode count as untested, too. The boot line says
+  "chip not tested, PIO", and `/IDEDMA` tries DMA. AHCI is not affected. **Owner:** none. **Plan:** this
+  entry. **Next:** run `idesum` with `/IDEDMA` on any such board, on a disk with nothing important
+  (`optiplex-bench.md`, "Known gaps", has the first candidate). **Done when:** each chip a user reports is
+  in `TESTED_IDE`.
 - **uniata reports a disk over 2 TiB wrongly in one answer (OPEN, found by reading 2026-12-22).**
   `SCSIOP_READ_CAPACITY` and `IdeVerify` (`uniata-rust` `id_ata_part3.rs`) cut the sector count to 32
   bits. The first should answer `0xFFFFFFFF`, which tells the disk class to ask with
