@@ -1213,8 +1213,14 @@ pub unsafe extern "system" fn UniataFindBusMasterController(
             // both branches set found = FALSE in C
             found = FALSE as BOOLEAN;
         }
-        // UniataChipDetect knows this chip, so its own setup applies.
-        _ if found != 0 => {}
+        // UniataChipDetect knows this chip, so its own setup applies, if somebody has tested it.
+        _ if found != 0 => {
+            let chip = crate::dma_choice::Chip {
+                id: dev_id,
+                ahci: ((*deviceExtension).HwFlags & UNIATA_AHCI) != 0,
+            };
+            (*deviceExtension).UnknownDev = !chip.own_setup(g_opt_BootDma) as BOOLEAN;
+        }
         // Unknown chip: try generic DMA if it seems possible.
         _ => {
             found = (Ata_is_supported_dev(&pciData)

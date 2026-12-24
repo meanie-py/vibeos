@@ -11263,12 +11263,14 @@ uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd
 
 **Symptom.** The CD or an IDE disk is several times slower than the controller allows, or you suspect the
 transfer mode behind bad data. **Look first** at the line each drive prints at boot:
-`[UNIATA] ch=0 dev=1: WDMA2 on chip 8086:7010 (tested chip)`. PIO there means no DMA at all; "chip not
-tested" means its timing code has only been read, never run (`TESTED_CHIPS`, uniata `id_ata_part2.rs`).
+`[UNIATA] ch=0 dev=1: WDMA2 on chip 8086:7010 (tested chip)`. PIO there means no DMA at all. "chip not
+tested, PIO" is on purpose: that controller's timing code has only been read, never run, so its drives
+stay in PIO. The boot option `/IDEDMA` (`VIBEOS_QEMU_IDEDMA=1` for a smoke) tries DMA there; use a disk
+with nothing important on it. Once `idesum` passes, add the chip to `TESTED_IDE` (uniata `dma_choice.rs`).
 **Cause, 2026-12.** A `break` lost in translation sent every known controller on into the "unknown chip"
 case, which leaves the drive in PIO. Nothing failed, so only a QEMU trace showed it
 (`-trace enable=ide_dma_cb` prints nothing in PIO). **Switch it off.** The boot option `/IDENODMA`
-keeps IDE drives in PIO; `VIBEOS_QEMU_IDENODMA=1` sets it for a smoke, and for setup and the installed
+keeps IDE drives in PIO and wins over `/IDEDMA`; `VIBEOS_QEMU_IDENODMA=1` sets it for a smoke, and for setup and the installed
 disk in install-smoke. AHCI is not affected. **Check the data.** The `idesum` payload writes and reads a
 raw disk with odd sizes and page-crossing buffers and reads the CD; boot the same disk with DMA, with
 `/IDENODMA`, and with DMA again, then let the host read it: `tools/payloads/idesum/mkdisk.py check`.

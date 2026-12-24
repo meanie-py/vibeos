@@ -1652,10 +1652,6 @@ pub unsafe extern "system" fn AtapiHwInitialize(HwDeviceExtension: PVOID) -> BOO
     TRUE
 }
 
-/// Controllers whose setup code has run, not only been read: QEMU's PIIX3, PIIX4 and ICH9
-/// AHCI. Add a chip here when a machine with it has passed the disk tests.
-const TESTED_CHIPS: [ULONG; 3] = [0x7010_8086, 0x7111_8086, 0x2922_8086];
-
 /// A transfer mode as people write it: UDMA and 5.
 fn mode_name(mode: ULONG) -> (&'static core::ffi::CStr, ULONG) {
     match mode {
@@ -1851,10 +1847,11 @@ pub unsafe extern "system" fn AtapiHwInitialize__(
         // So that a report from a real machine names the chip and the mode.
         let (name, number) = mode_name((*LunExt).TransferMode as ULONG);
         let id = (*deviceExtension).DevID; // device in the high half, vendor in the low
+        let chip = crate::dma_choice::Chip { id, ahci: (*deviceExtension).HwFlags & UNIATA_AHCI != 0 };
         DbgPrint(
             c"[UNIATA] ch=%u dev=%u: %s%u on chip %04x:%04x (%s)\n".as_ptr().cast(),
             lChannel, i, name.as_ptr(), number, id & 0xffff, id >> 16,
-            if TESTED_CHIPS.contains(&id) { c"tested chip" } else { c"chip not tested" }.as_ptr(),
+            chip.note(g_opt_BootDma).as_ptr(),
         );
 
         // get the device ready for action.

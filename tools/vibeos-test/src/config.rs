@@ -312,6 +312,10 @@ fn media_for(
     if enabled(env, "VIBEOS_QEMU_IDENODMA") {
         media = media::boot_option_iso(&media, work, "IDENODMA")?;
     }
+    // uniata uses DMA on IDE controllers that nobody has tested yet, too.
+    if enabled(env, "VIBEOS_QEMU_IDEDMA") {
+        media = media::boot_option_iso(&media, work, "IDEDMA")?;
+    }
     Ok(media)
 }
 fn firmware(src: &Path, out: &Path) -> Result<()> {

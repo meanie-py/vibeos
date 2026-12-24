@@ -53,6 +53,7 @@ pub mod regidx;
 // Centralized shim layer (kernel names outside ddk, SMART consts, header-inlines).
 pub mod compat;
 pub mod transfer_end;
+pub mod dma_choice;
 pub use compat::*;
 
 // Translated modules — flat re-export so any uniata fn is `crate::Name`.
