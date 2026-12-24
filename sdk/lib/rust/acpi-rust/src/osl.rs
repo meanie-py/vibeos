@@ -548,6 +548,7 @@ pub unsafe extern "C" fn AcpiOsFree(Memory: *mut c_void) {
     ExFreePoolWithTag(Memory as PVOID, TAG_ACPI);
 }
 
+// EMPTY-BY-DESIGN: the C probes the address, which only user addresses pass; ours is below.
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsReadable(_Pointer: *mut c_void, _Length: ACPI_SIZE) -> BOOLEAN {
     // nolint(dead_seh): the C's handler catches its own ProbeFor*, which raises
@@ -560,6 +561,7 @@ pub unsafe extern "C" fn AcpiOsReadable(_Pointer: *mut c_void, _Length: ACPI_SIZ
     TRUE as BOOLEAN
 }
 
+// EMPTY-BY-DESIGN: as AcpiOsReadable.
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsWritable(_Pointer: *mut c_void, _Length: ACPI_SIZE) -> BOOLEAN {
     // nolint(dead_seh): the C's handler catches its own ProbeFor*, which raises

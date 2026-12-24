@@ -80,6 +80,7 @@ pub mod cli_gdb;
 pub mod cli_gate;
 pub mod cli_land;
 pub mod land_lanes;
+pub mod land_lints;
 pub mod land_queue;
 pub mod cli_report;
 pub mod cli_run;

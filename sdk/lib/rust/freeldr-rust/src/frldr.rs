@@ -1099,6 +1099,7 @@ pub const TAG_HW_RESOURCE_LIST: ULONG = u32::from_be_bytes(*b"lRwH");
 // the CM_FRAMEBUF_DEVICE_DATA (ScreenWidth stayed 0), failed discovery, and
 // bugchecked 0xB4 VIDEO_DRIVER_INIT_FAILURE. machpc.rs already had it right.
 pub const CmResourceTypeDeviceSpecific: u8 = 5; // CM_RESOURCE_TYPE
+pub const CmResourceTypeDma: u8 = 4; // CM_RESOURCE_TYPE
 // arc.h IDENTIFIER_FLAG bits not already pulled from ddk by consumers.
 pub const IDENTIFIER_FLAG_Input: i32 = 0x20;
 pub const IDENTIFIER_FLAG_Output: i32 = 0x40;

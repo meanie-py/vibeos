@@ -455,9 +455,10 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
     for (wt, p) in &plans {
         if p["paths"].as_array().is_some_and(|a| !a.is_empty()) {
-            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches, {} stale incremental)",
+            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches, {} stale incremental, {} unregistered)",
                 fmt_size(total(p)), name(wt), n(p, "superseded_units"), n(p, "adhoc_dirs"), n(p, "dead_targets"),
-                n(p, "retired_dirs"), n(p, "idle_caches"), n(p, "stale_incremental"));
+                n(p, "retired_dirs"), n(p, "idle_caches"), n(p, "stale_incremental"),
+                p["unregistered"].as_array().map_or(0, Vec::len));
         }
     }
     // The rustconv port staging root is shared by every lane, so it is outside any --only.
@@ -508,6 +509,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     }
     let runs_total: u64 = old_runs.iter().chain(&old_images).map(|(_, s)| s).sum();
     println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum::<u64>() + runs_total));
+    println!("  (hard-linked and shared files count in full: expect about two thirds of that on the disk)");
     if !apply {
         println!("\n  → re-run with --apply to delete.");
         return Ok(u8::from(unreadable > 0));
@@ -518,10 +520,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     }
     let (mut freed, mut failures) = (0u64, unreadable);
     for (wt, p) in &plans {
-        let plan = json!({"paths": p["paths"], "superseded_units": n(p, "superseded_units"), "adhoc_dirs": n(p, "adhoc_dirs"),
-            "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches"),
-            "stale_incremental": n(p, "stale_incremental")});
-        let r = match op(f.repo, "trim_apply", json!({"root": wt, "plan": plan})) {
+        let r = match op(f.repo, "trim_apply", json!({"root": wt, "plan": p})) {
             Ok(r) => r,
             Err(_) if vanished(wt) => {
                 println!("  SKIPPED {}: worktree removed during the trim", name(wt));

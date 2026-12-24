@@ -104,6 +104,8 @@ const MAXIMUM_PAGEFILE_SIZE: u64 = (1u64 * 1024 * 1024 - 1) * PAGE_SIZE as u64;
 ))]
 const MAXIMUM_PAGEFILE_SIZE: u64 = (4u64 * 1024 * 1024 * 1024 - 2) * PAGE_SIZE as u64;
 
+const DO_SYSTEM_BOOT_PARTITION: ULONG = 0x0000_0100; // xdk/iotypes.h
+
 static mut MmPageFileCreationLock: KGUARDED_MUTEX = unsafe { core::mem::zeroed() };
 
 #[no_mangle]
@@ -806,7 +808,9 @@ pub unsafe extern "system" fn NtCreatePagingFile(
 
     MmSwapSpaceMessage = 0;
 
-    if MmSystemPageFileLocated == 0 && ((*(*file_object).DeviceObject).Flags & 0x00000010) != 0 {
+    if MmSystemPageFileLocated == 0
+        && ((*(*file_object).DeviceObject).Flags & DO_SYSTEM_BOOT_PARTITION) != 0
+    {
         MmSystemPageFileLocated = IoInitializeCrashDump(file_handle) as BOOLEAN;
     }
 

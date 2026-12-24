@@ -1,0 +1,17 @@
+# cslot — threads that set up and delete critical sections: no two may share a debug entry.
+#   ./vibeos-cli smoke --arch {arch} --payload cslot --smp 4
+# The race needs more than one processor.
+name: cslot
+description: "critical sections set up by several threads each get their own debug entry"
+
+build_hint: "tools/payloads/cslot/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/cslot/cslot-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/cslot.exe
+
+test:
+  launch_marker: "[CSLOT] done"
+  pass_marker: "[CSLOT] done PASS"
+  launch_drain_secs: 300
