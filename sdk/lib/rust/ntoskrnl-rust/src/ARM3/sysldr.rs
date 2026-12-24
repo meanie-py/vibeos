@@ -131,6 +131,14 @@ pub unsafe extern "system" fn MiLoadImageSection(
 
     old_irql = MiAcquirePfnLock();
 
+    // The load fails when there are not enough free pages for the image.
+    if MmAvailablePages < pte_count as PFN_NUMBER {
+        MiReleasePfnLock(old_irql);
+        MiReleaseSystemPtes(pointer_pte, pte_count, SystemPteSpace);
+        *image_base = core::ptr::null_mut();
+        return STATUS_INSUFFICIENT_RESOURCES;
+    }
+
     temp_pte = ValidKernelPte;
     while pointer_pte < last_pte {
         ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_DRIVER_PAGE);

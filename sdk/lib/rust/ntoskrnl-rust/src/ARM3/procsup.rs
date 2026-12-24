@@ -356,6 +356,15 @@ pub unsafe extern "system" fn MmCreateKernelStack(GuiStack: BOOLEAN, Node: UCHAR
 
     let OldIrql = MiAcquirePfnLock();
 
+    // Null when there are not enough free pages for the whole stack; every caller handles it.
+    if MmAvailablePages < StackPages as PFN_NUMBER {
+        let Available = MmAvailablePages;
+        MiReleasePfnLock(OldIrql);
+        MiReleaseSystemPtes(StackPte, (StackPtes + 1) as u32, SystemPteSpace);
+        crate::dbg_print!(b"[MM] no kernel stack: %Iu pages free, %lu needed\n\0", Available, StackPages as ULONG);
+        return core::ptr::null_mut();
+    }
+
     i = 0;
     while i < (StackPages) as u32 {
         PointerPte = PointerPte.add(1);
@@ -405,6 +414,16 @@ unsafe fn MmGrowKernelStackEx(StackPointer: PVOID, GrowSize: ULONG) -> NTSTATUS 
     MI_MAKE_SOFTWARE_PTE(&mut *core::ptr::addr_of_mut!(InvalidPte), MM_NOACCESS);
 
     let OldIrql = MiAcquirePfnLock();
+
+    // All or nothing: StackLimit stays as it was when the pages are not there.
+    let Needed = (LimitPte as usize + core::mem::size_of::<MMPTE>()).saturating_sub(NewLimitPte as usize)
+        / core::mem::size_of::<MMPTE>();
+    if MmAvailablePages < Needed as PFN_NUMBER {
+        let Available = MmAvailablePages;
+        MiReleasePfnLock(OldIrql);
+        crate::dbg_print!(b"[MM] kernel stack cannot grow: %Iu pages free, %lu needed\n\0", Available, Needed as ULONG);
+        return STATUS_NO_MEMORY;
+    }
 
     while (LimitPte as ULONG_PTR) >= (NewLimitPte as ULONG_PTR) {
         ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_KERNEL_STACK_EXPANSION);
@@ -1132,6 +1151,35 @@ pub unsafe extern "system" fn MmInitializeHandBuiltProcess2(Process: PEPROCESS) 
     STATUS_SUCCESS
 }
 
+/// A zeroed page for a process that is being created, or 0 when no page is free.
+pub(crate) unsafe fn MiTakeZeroedProcessPage(Process: PEPROCESS) -> PFN_NUMBER {
+    let OldIrql = MiAcquirePfnLock();
+    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
+    let mut Page = MiRemoveZeroPageSafe(Color) as PFN_NUMBER;
+    let Zeroed = Page != 0;
+    if !Zeroed {
+        Page = MiRemoveAnyPage(Color);
+    }
+    MiReleasePfnLock(OldIrql);
+    if Page == 0 {
+        crate::dbg_print!(b"[MM] no page for a new process\n\0");
+    } else if !Zeroed {
+        MiZeroPhysicalPage(Page);
+    }
+    Page
+}
+
+/// Undo [`MiTakeZeroedProcessPage`]; a 0 entry is a page that was never taken.
+pub(crate) unsafe fn MiGiveBackProcessPages(Pages: &[PFN_NUMBER]) {
+    let OldIrql = MiAcquirePfnLock();
+    for &Page in Pages {
+        if Page != 0 {
+            MiInsertPageInFreeList(Page);
+        }
+    }
+    MiReleasePfnLock(OldIrql);
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MmCreateProcessAddressSpace(
     MinWs: ULONG,
@@ -1140,45 +1188,17 @@ pub unsafe extern "system" fn MmCreateProcessAddressSpace(
 ) -> BOOLEAN {
     let Process = opaque_ptr(Process);
     let DirectoryTableBase = opaque_ptr(DirectoryTableBase);
-    let mut OldIrql: KIRQL;
-    let mut TableBaseIndex: PFN_NUMBER;
-    let mut HyperIndex: PFN_NUMBER;
-    let mut WsListIndex: PFN_NUMBER;
-    let Color: ULONG;
-
     (*(Process as *mut _EPROCESS)).NextPageColor = RtlRandom(core::ptr::addr_of_mut!(MmProcessColorSeed)) as USHORT;
 
     KeInitializeSpinLock(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).HyperSpaceLock));
 
-    OldIrql = MiAcquirePfnLock();
-
-    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
-    ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGE_DIRECTORY);
-    TableBaseIndex = (MiRemoveZeroPageSafe(Color)) as usize;
-    if TableBaseIndex == 0 {
-        TableBaseIndex = MiRemoveAnyPage(Color);
-        MiReleasePfnLock(OldIrql);
-        MiZeroPhysicalPage(TableBaseIndex);
-        OldIrql = MiAcquirePfnLock();
-    }
-    ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGE_DIRECTORY);
-    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
-    HyperIndex = (MiRemoveZeroPageSafe(Color)) as usize;
-    if HyperIndex == 0 {
-        HyperIndex = MiRemoveAnyPage(Color);
-        MiReleasePfnLock(OldIrql);
-        MiZeroPhysicalPage(HyperIndex);
-        OldIrql = MiAcquirePfnLock();
-    }
-    ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGE_TABLE);
-    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
-    WsListIndex = (MiRemoveZeroPageSafe(Color)) as usize;
-    if WsListIndex == 0 {
-        WsListIndex = MiRemoveAnyPage(Color);
-        MiReleasePfnLock(OldIrql);
-        MiZeroPhysicalPage(WsListIndex);
-    } else {
-        MiReleasePfnLock(OldIrql);
+    // One page each for the page directory, hyperspace and the working set list.
+    let TableBaseIndex = MiTakeZeroedProcessPage(Process);
+    let HyperIndex = MiTakeZeroedProcessPage(Process);
+    let WsListIndex = MiTakeZeroedProcessPage(Process);
+    if TableBaseIndex == 0 || HyperIndex == 0 || WsListIndex == 0 {
+        MiGiveBackProcessPages(&[WsListIndex, HyperIndex, TableBaseIndex]);
+        return 0u8;
     }
 
     (*(Process as *mut _EPROCESS)).WorkingSetPage = (WsListIndex) as _;
@@ -1190,11 +1210,7 @@ pub unsafe extern "system" fn MmCreateProcessAddressSpace(
         MmTraceIrql(b"CreateProcAS-before-MiArch\0".as_ptr() as *const i8);
     }
     if MiArchCreateProcessAddressSpace(Process, DirectoryTableBase as *mut _ as *mut _) == 0 {
-        OldIrql = MiAcquirePfnLock();
-        MiInsertPageInFreeList(WsListIndex);
-        MiInsertPageInFreeList(HyperIndex);
-        MiInsertPageInFreeList(TableBaseIndex);
-        MiReleasePfnLock(OldIrql);
+        MiGiveBackProcessPages(&[WsListIndex, HyperIndex, TableBaseIndex]);
         (*(Process as *mut _EPROCESS)).WorkingSetPage = 0;
         *DirectoryTableBase.add(0) = 0;
         *DirectoryTableBase.add(1) = 0;
