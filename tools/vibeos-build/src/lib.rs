@@ -71,21 +71,6 @@ pub const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 pub fn gate_arches() -> Vec<&'static str> {
     parse_gate_arches(include_str!("../../gate-arches.txt"))
 }
-/// Whether `arch` has a kernel of its own: exactly the arches that boot. i386 is user mode only.
-#[must_use]
-pub fn has_kernel(arch: &str) -> bool {
-    gate_arches().contains(&arch)
-}
-/// The image, relative to `build-<arch>`, that says an arch is built as far as the post-link
-/// lints need: its kernel, or ntdll for an arch that has none.
-#[must_use]
-pub fn built_image(arch: &str) -> &'static str {
-    if has_kernel(arch) {
-        "ntoskrnl/ntoskrnl.exe"
-    } else {
-        "dll/ntdll/ntdll.dll"
-    }
-}
 /// The arch lines of a gate-arches.txt, failing CLOSED: an empty list, or one naming an arch
 /// outside [`ARCHES`], gives all of [`ARCHES`]. An empty set would make every gate and push
 /// stamp pass vacuously.

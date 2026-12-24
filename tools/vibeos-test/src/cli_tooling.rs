@@ -142,8 +142,11 @@ fn tooling(repo: &Path, env: &Environment, run: &mut Run, options: &Value) -> Re
 /// A tree a binary lint can read: some arch's `built_image`, which `build --headers-only` never makes.
 fn has_built_tree(repo: &Path) -> bool {
     ["i386", "amd64", "arm64"].iter().any(|a| {
-        repo.join(format!("build-{a}/{}", vibeos_build::built_image(a)))
-            .is_file()
+        repo.join(format!(
+            "build-{a}/{}",
+            vibeos_build::provenance::built_image(a)
+        ))
+        .is_file()
     })
 }
 

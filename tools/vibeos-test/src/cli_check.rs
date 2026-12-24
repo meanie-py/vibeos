@@ -1080,7 +1080,7 @@ pub fn source_lints(
 fn binary_names(arch: &str) -> Vec<String> {
     BINARY_RULES
         .iter()
-        .filter(|n| vibeos_build::has_kernel(arch) || !KERNEL_RULES.contains(n))
+        .filter(|n| vibeos_build::provenance::has_kernel(arch) || !KERNEL_RULES.contains(n))
         .filter(|n| {
             (**n != "scan_export_thunks" || arch == "amd64")
                 && (**n != "scan_xchg_ebx_deref" || arch == "i386")
@@ -1309,9 +1309,12 @@ fn unbuilt_arches(env: &Environment) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-/// `vibeos_build::built_image`, relative to the repo.
+/// `vibeos_build::provenance::built_image`, relative to the repo.
 fn built_image(arch: &str) -> String {
-    format!("build-{arch}/{}", vibeos_build::built_image(arch))
+    format!(
+        "build-{arch}/{}",
+        vibeos_build::provenance::built_image(arch)
+    )
 }
 
 /// The post-link rules of an arch that is not built (`built_image`). `check --strict` was asked
@@ -1347,9 +1350,10 @@ pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool,
     let results = run_binary(run, repo, arch, &names, python, "lint:binary:shared");
     for name in BINARY_RULES {
         let Some(cp) = results.get(name) else {
-            let reason = if !vibeos_build::has_kernel(arch) && KERNEL_RULES.contains(&name) {
-                "this arch has no kernel"
-            } else if name == "scan_export_thunks" {
+            let reason =
+                if !vibeos_build::provenance::has_kernel(arch) && KERNEL_RULES.contains(&name) {
+                    "this arch has no kernel"
+                } else if name == "scan_export_thunks" {
                 "amd64-only scan"
             } else {
                 "i386-only scan"

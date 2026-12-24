@@ -565,7 +565,9 @@ fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
         {
             return false;
         }
-        built |= build.join(vibeos_build::built_image(arch)).is_file();
+        built |= build
+            .join(vibeos_build::provenance::built_image(arch))
+            .is_file();
     }
     built
 }

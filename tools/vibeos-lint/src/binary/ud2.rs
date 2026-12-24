@@ -344,7 +344,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let arch = ctx.arch.as_str();
     let kernel = ctx.build_dir.join("ntoskrnl/ntoskrnl.exe");
     // An arch without a kernel has only the sweep over its programs and DLLs.
-    let has_kernel = vibeos_build::has_kernel(arch);
+    let has_kernel = vibeos_build::provenance::has_kernel(arch);
     if has_kernel && !kernel.exists() {
         return Err(format!("ERROR: {} not found", kernel.display()));
     }

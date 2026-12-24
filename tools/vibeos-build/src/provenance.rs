@@ -28,6 +28,23 @@ fn request_env() -> BTreeMap<String, String> {
         .unwrap_or_else(|| std::env::vars().collect())
 }
 pub const STAMP_NAME: &str = ".vibeos-build-stamp.json";
+
+/// Whether `arch` has a kernel of its own: exactly the arches that boot. i386 is user mode only.
+#[must_use]
+pub fn has_kernel(arch: &str) -> bool {
+    crate::gate_arches().contains(&arch)
+}
+/// The image, relative to `build-<arch>`, that says an arch is built as far as the post-link
+/// lints need: its kernel, or ntdll for an arch that has none.
+#[must_use]
+pub fn built_image(arch: &str) -> &'static str {
+    if has_kernel(arch) {
+        "ntoskrnl/ntoskrnl.exe"
+    } else {
+        "dll/ntdll/ntdll.dll"
+    }
+}
+
 pub const NON_BUILD_PATHSPEC: &[&str] = &[
     ":(exclude)docs",
     ":(exclude)*.md",
