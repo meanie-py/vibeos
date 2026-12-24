@@ -1862,6 +1862,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   [`arm64-kernel-preemption-plan.md`](../engineering/arm64-kernel-preemption-plan.md). **Next:** clear
   the `PCR_FETCH_ARM64` rows. **Done when:** none is left in the baseline.
 
+- **amd64: on a processor without XSAVE, a thread switch keeps no floating-point state (OPEN, found
+  2026-12-24).** `KiSwapContextResume` (`ke/amd64/thrdini.rs`) saves and restores the x87/SSE state
+  only when the thread's `NpxState` isn't 0. It is set from `XState.EnabledFeatures`, which by
+  reading stays 0 without XSAVE, so one thread's state can reach another. The C has the same
+  condition. The TCG lanes run on QEMU's default processor, which has no XSAVE; KVM boots with
+  `-cpu host` are affected only if the host has none. Suspected effect, not proven: ucrtbase's 32-bit
+  `misc` test failed once in the gate's wow64-wine lane at two processors
+  (`20261224-050817-7drkHU`, misc.c:1455 "expected 3, got 13": one floating-point exception flag
+  too many, 1 of 198,593 checks). **Owner:** smp-bringup; CRT measures how often the test fails.
+  **Plan:** this entry. **Next:** a test with two threads that hold different floating-point state on
+  one processor, with and without XSAVE. **Done when:** that test passes without XSAVE, and the
+  failure in `misc` is explained or stays away in CRT's repeated runs.
+
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`; unowned).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
