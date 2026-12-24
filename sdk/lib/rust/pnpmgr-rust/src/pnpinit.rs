@@ -156,26 +156,31 @@ pub unsafe extern "system" fn IopInitializeArbiters() -> NTSTATUS {
 
     Status = IopArbPortInitialize();
     if Status < 0 {
+        DPRINT1!("IopArbPortInitialize() return %X\n", Status);
         return Status;
     }
 
     Status = IopArbMemInitialize();
     if Status < 0 {
+        DPRINT1!("IopArbMemInitialize() return %X\n", Status);
         return Status;
     }
 
     Status = IopArbDmaInitialize();
     if Status < 0 {
+        DPRINT1!("IopArbDmaInitialize() return %X\n", Status);
         return Status;
     }
 
     Status = IopArbIrqInitialize();
     if Status < 0 {
+        DPRINT1!("IopArbIrqInitialize() return %X\n", Status);
         return Status;
     }
 
     Status = IopArbBusNumberInitialize();
     if Status < 0 {
+        DPRINT1!("IopArbBusNumberInitialize() return %X\n", Status);
         return Status;
     }
 
@@ -527,6 +532,7 @@ pub unsafe extern "system" fn IopInitializePlugPlayServices() -> NTSTATUS {
     );
     Status = IoCreateDriver(&mut PnpManagerDriverName, Some(PnpRootDriverEntry));
     if Status < 0 {
+        DPRINT1!("IoCreateDriverObject() failed\n");
         KeBugCheckEx(PHASE1_INITIALIZATION_FAILED, Status as ULONG_PTR, 0, 0, 0);
     }
 
@@ -540,6 +546,7 @@ pub unsafe extern "system" fn IopInitializePlugPlayServices() -> NTSTATUS {
         &mut Pdo,
     );
     if Status < 0 {
+        DPRINT1!("IoCreateDevice() failed\n");
         KeBugCheckEx(PHASE1_INITIALIZATION_FAILED, Status as ULONG_PTR, 0, 0, 0);
     }
 
@@ -554,6 +561,7 @@ pub unsafe extern "system" fn IopInitializePlugPlayServices() -> NTSTATUS {
         REGSTR_VAL_ROOT_DEVNODE.as_ptr() as *mut u16,
     ) == 0
     {
+        DPRINT1!("RtlCreateUnicodeString() failed\n");
         KeBugCheckEx(PHASE1_INITIALIZATION_FAILED, Status as ULONG_PTR, 0, 0, 0);
     }
 

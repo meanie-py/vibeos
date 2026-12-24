@@ -97,6 +97,23 @@ fn body_archives(dep_text: &str) -> Vec<PathBuf> {
     v
 }
 
+/// The object spec2def's stubs compiled to, in the OUT_DIR of the cell that has `archive`:
+/// `objs/*-module_stubs.o`, or `native-<hash>.o` beside a depfile that names their source.
+fn stubs_object(archive: &Path) -> Option<PathBuf> {
+    let out = archive.ancestors().nth(3)?;
+    let list = |d: PathBuf| fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    list(out.join("objs")).find(|p| name(p).ends_with("-module_stubs.o")).or_else(|| {
+        list(out.into())
+            .filter(|p| name(p).starts_with("native-") && p.extension().is_some_and(|e| e == "d"))
+            .find(|p| fs::read_to_string(p).is_ok_and(|t| t.contains("/spec-gen/module_stubs.c")))
+            .map(|p| p.with_extension("o"))
+            .filter(|p| p.is_file())
+    })
+}
+/// Where a hit puts it: `tools/codegen ucrt-burndown` reads it there.
+const STUBS_OBJECT: &str = "body/module_stubs.o";
+
 /// `key\tvalue` lines: out, depfile, input, env.
 pub fn parse_spec(text: &str) -> Result<Spec> {
     let mut s = Spec::default();
@@ -928,6 +945,7 @@ fn record_body_sources(spec: &Spec, roots: &Roots, env: &BTreeMap<String, String
     let archives = if hit {
         let dir = restored_objs(spec).ok_or("no crate in the cell's command")?.join(BODY_DIR);
         let mut v = fs::read_dir(dir)?.map(|e| e.map(|e| e.path())).collect::<std::io::Result<Vec<_>>>()?;
+        v.retain(|p| p.extension().is_some_and(|e| e == "a"));
         v.sort();
         v
     } else {
@@ -1265,6 +1283,9 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
             // Recording it anyway would make every later lookup miss without a word.
             return Ok("miss, not recorded: body-archives asked for, but the depfile names no \
                        out/body-storage archive".into());
+        }
+        if let Some(stubs) = stubs_object(&found[0]) {
+            blobs.push(format!("{}\t{STUBS_OBJECT}", cache.put_blob(&fs::read(stubs)?)?));
         }
         for a in found {
             let name = a.file_name().unwrap().to_string_lossy().into_owned();
@@ -1917,7 +1938,8 @@ mod tests {
         let old = f.spec.outs[0].clone();
         let new = release.join("x.exe").to_string_lossy().into_owned();
         f.spec.body_archives = true;
-        f.spec.cmd[3] = format!("{}; mkdir -p {bd}; printf archive > {b}; cp {old} {new}; printf '%s: %s %s %s\\n' {new} {} {}/../Cargo.toml {} > {}",
+        f.spec.cmd[3] = format!("{}; mkdir -p {bd}; printf archive > {b}; \
+            echo x: /spec-gen/module_stubs.c > {bd}/../../native-1.d; printf stubs > {bd}/../../native-1.o; cp {old} {new}; printf '%s: %s %s %s\\n' {new} {} {}/../Cargo.toml {} > {}",
             f.spec.cmd[3], source.display(), source.parent().unwrap().display(), body.display(), f.spec.depfile,
             bd = body.parent().unwrap().display(), b = body.display());
         f.spec.outs[0] = new;
@@ -1952,6 +1974,7 @@ mod tests {
         assert!(run().hit);
         let objs = restored_objs(&f.spec).unwrap();
         assert_eq!(fs::read_to_string(objs.join("body/libuuid_rust.a")).unwrap(), "archive");
+        assert_eq!(fs::read_to_string(objs.join(STUBS_OBJECT)).unwrap(), "stubs");
         // Not where the dropped-shim lint looks for a member archive (lib<shims>.a).
         assert!(!objs.join("libuuid_rust.a").exists());
         // Both the run and the hit say which sources the archive holds.
