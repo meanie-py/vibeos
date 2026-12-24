@@ -1448,6 +1448,19 @@ Open items moved out of docs archived that day. None has an owner.
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **0x1A `MmDeleteRmap mapping-not-in-list` again, with 0x19, 0x0A, 0x1E and 0x26 (REOPENED 2026-12-23,
+  one cause fixed, smp-bringup).** `PspDeleteProcess` tested CreateReported where the C tests
+  HasAddressSpace, so a process that never ran a thread was freed with its pages, reverse-map
+  entries and working-set links in place; later writes landed in freed pool. CRT's `inherit` payload
+  makes one (a 32-bit program fails to start a 64-bit one): master `a934cf5345c` bugchecked in 2 of
+  3 boots (`20261223-180107-5qp9OY`, `20261223-180442-NvhZiq`); with the fix, 0 of 12
+  (`20261223-182748-gOVvBM` to `20261223-191048-sPmXbh`). The 0x26 in cdfs
+  (`20261223-135130-keOC3w`) faulted 14 bytes from the 0x0A, in the queued-spinlock code: probably the
+  same damage, not proven. The entry closed 2026-12-21 (`known-bugs-closed.md`) was in `gui32`,
+  which had run threads, so this may not explain it. **Owner:** smp-bringup. **Plan:** this entry.
+  **Next:** have the `MmDeleteRmap` guard print the page's whole list before the bugcheck. **Done
+  when:** a recurrence is explained, or a soak with this fix is clean.
+
 The committed home for open bugs (was: agent MEMORY.md, which other agents never see).
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
