@@ -15,9 +15,15 @@ from pathlib import PurePosixPath
 
 ARCHES = ("i386", "amd64", "arm64")  # base arches (build side)
 
-# CLI --arch choices. Plain i386/amd64 are ALIASES that resolve to the UEFI config;
-# amd64-bios is the legacy-BIOS boot of the same build (restored 2026-10-05).
-ACCEPTED_ARCHES = ("i386", "i386-uefi", "amd64", "amd64-uefi", "amd64-bios", "arm64")
+# Boot-command --arch choices. Plain amd64 is an ALIAS that resolves to the UEFI config;
+# amd64-bios is the legacy-BIOS boot of the same build (restored 2026-10-05). i386 is a
+# build arch only (x64-primary-plan.md D1): it has no kernel, so it is no boot choice.
+ACCEPTED_ARCHES = ("amd64", "amd64-uefi", "amd64-bios", "arm64")
+
+I386_NO_BOOT = (
+    "i386 no longer boots (native i386 retired, x64-primary-plan.md D1): build it with "
+    "`build --arch i386 --usermode` and run its programs under WoW64 on amd64"
+)
 
 
 def base_arch(arch: str) -> str:
@@ -30,12 +36,14 @@ def base_arch(arch: str) -> str:
 
 
 def vm_arch(arch: str) -> str:
-    """Runtime/boot config name as registered in vm.py:ARCH_CONFIGS. x86 boots
-    UEFI by default, so i386/amd64 resolve to i386-uefi/amd64-uefi; the legacy-BIOS
-    boot is asked for by name."""
+    """Runtime/boot config name as registered in vm.py:ARCH_CONFIGS. amd64 boots
+    UEFI by default, so amd64 resolves to amd64-uefi; the legacy-BIOS boot is asked
+    for by name. i386 refuses: it no longer boots."""
     if arch == "amd64-bios":
         return arch
-    return {"i386": "i386-uefi", "amd64": "amd64-uefi", "arm64": "arm64"}[base_arch(arch)]
+    if base_arch(arch) == "i386":
+        raise ValueError(I386_NO_BOOT)
+    return {"amd64": "amd64-uefi", "arm64": "arm64"}[base_arch(arch)]
 
 
 @dataclass(frozen=True)

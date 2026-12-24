@@ -117,6 +117,12 @@ unsafe fn ExpWin32SessionCallout(
 
         Status = MmAttachSession(SessionEntry, &mut ApcState as *mut _KAPC_STATE);
         if Status < 0 {
+            DPRINT1!(
+                "Could not attach to 0x%p, object %p, callout 0x%p\n",
+                SessionEntry,
+                Win32ObjectHeader,
+                CalloutProcedure.map_or(0, |callout| callout as ULONG_PTR)
+            );
             MmQuitNextSession(SessionEntry);
             return Status;
         }

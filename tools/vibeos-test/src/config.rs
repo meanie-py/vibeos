@@ -476,19 +476,11 @@ fn boot_args(
         return Ok(machine);
     }
     if arch != "amd64-bios" {
-        let (code, vars_src, vars_name) = if arch.starts_with("i386") {
-            (
-                root.join("qemu/OVMF32_CODE.fd"),
-                root.join("qemu/OVMF32_VARS.fd"),
-                "ovmf32_vars.qcow2",
-            )
-        } else {
-            (
-                PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd"),
-                PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd"),
-                "ovmf_vars.qcow2",
-            )
-        };
+        let (code, vars_src, vars_name) = (
+            PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd"),
+            PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd"),
+            "ovmf_vars.qcow2",
+        );
         let vars = work.join(vars_name);
         firmware(&vars_src, &vars)?;
         machine.extend([
@@ -579,17 +571,16 @@ pub fn devices(
     env: &BTreeMap<String, String>,
 ) -> Result<(Vec<String>, Vec<String>)> {
     let arm = arch.starts_with("arm64");
-    let i386 = arch.starts_with("i386");
     let scratch = work.join("scratch.qcow2");
     media::empty_qcow2(&scratch)?;
     let mut disks = vec![
         "-drive".into(),
         format!("file={},format=qcow2,if=none,id=scratch", scratch.display()),
     ];
-    // VIBEOS_QEMU_NO_SCRATCH leaves it unattached, as on i386: a disk that enumerates after
+    // VIBEOS_QEMU_NO_SCRATCH leaves it unattached: a disk that enumerates after
     // virtio-blk (USB mass storage) is otherwise not disk 0, and the install rehearsal's
     // unattend.inf installs onto disk 0 (it partitioned the 64 MB scratch disk instead).
-    if !i386 && !enabled(env, "VIBEOS_QEMU_NO_SCRATCH") {
+    if !enabled(env, "VIBEOS_QEMU_NO_SCRATCH") {
         disks.extend([
             "-device".into(),
             if arm {
@@ -723,20 +714,6 @@ pub fn devices(
             ]);
         }
     }
-    if i386 && enabled(env, "VIBEOS_QEMU_ISA_IDE") {
-        let d = work.join("isaidedisk.qcow2");
-        stick(&d, 16, 64, false)?;
-        disks.extend([
-            "-drive".into(),
-            format!("file={},format=qcow2,if=none,id=isaidehd", d.display()),
-        ]);
-        common.extend([
-            "-device".into(),
-            "isa-ide,iobase=0x1e8,iobase2=0x3ee,irq=11,id=isaide".into(),
-            "-device".into(),
-            "ide-hd,bus=isaide.0,drive=isaidehd".into(),
-        ]);
-    }
     disks.extend(temp_disk_args(arch, work, env)?);
     Ok((disks, common))
 }
@@ -762,12 +739,19 @@ pub fn timeout_policy(
     }
     Ok((boot_timeout, silence))
 }
+pub(crate) const I386_NO_BOOT: &str =
+    "i386 no longer boots (native i386 retired, x64-primary-plan.md D1): build it with \
+     `build --arch i386 --usermode` and run its programs under WoW64 on amd64";
 fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig> {
     let arch = request["arch"]
         .as_str()
         .ok_or("VM requires explicit arch")?;
+    if arch.starts_with("i386") {
+        // D1 (x64-primary-plan.md, cut step 5): i386 is a build arch only. Its user mode
+        // runs under WoW64 on amd64 (and FEX on arm64); there is no i386 kernel to boot.
+        return Err(Error::new(I386_NO_BOOT));
+    }
     let arch = match arch {
-        "i386" => "i386-uefi",
         "amd64" => "amd64-uefi",
         v => v,
     };
@@ -775,8 +759,6 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         "arm64",
         "arm64-test",
         "arm64-net",
-        "i386-uefi",
-        "i386-uefi-net",
         "amd64-uefi",
         "amd64-uefi-net",
         "amd64-bios",
@@ -884,8 +866,6 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         arch: arch.into(),
         qemu_bin: if arm {
             "qemu-system-aarch64"
-        } else if arch.starts_with("i386") {
-            "qemu-system-i386"
         } else {
             "qemu-system-x86_64"
         }
@@ -905,8 +885,6 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         qmp_timeout: if arm { 60.0 } else { 10.0 },
         min_boot_bytes: if arm {
             5000
-        } else if arch.starts_with("i386") {
-            500
         } else {
             1000
         },

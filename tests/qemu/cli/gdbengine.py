@@ -81,7 +81,8 @@ HELPER_FILES = [
 ]
 
 # gdb `set architecture` name per base arch (mirror qemu/lib/common.sh arch_gdb_name).
-_GDB_ARCH = {"i386": "i386", "amd64": "i386:x86-64", "arm64": "aarch64"}
+# No i386: it is a build arch only and has no kernel to debug (x64-primary-plan.md D1).
+_GDB_ARCH = {"amd64": "i386:x86-64", "arm64": "aarch64"}
 
 # --then / inspect verb -> the gdb command the helpers register (mirror run-until.sh
 # expand_then + inspect.sh). `{rest}` is the forwarded argument tail.
@@ -129,7 +130,7 @@ def _now_iso() -> str:
 @dataclass
 class DebugRun:
     run_id: str
-    arch: str  # base arch (i386/amd64/arm64) — for gdb arch + kernel image
+    arch: str  # base arch (amd64/arm64) — for gdb arch + kernel image
     backend: str
     gdb_host: str
     gdb_port: int
@@ -140,8 +141,7 @@ class DebugRun:
     staging: str = ""
     start_time: str = ""
     kernel_runtime_base: str = ""  # cached kbase (filled by run_until on first find)
-    accel: str = "tcg"  # resolved accelerator; an i386 guest under whpx runs on
-    # qemu-system-x86_64.exe whose gdbstub speaks i386:x86-64 (see _run_gdb)
+    accel: str = "tcg"  # resolved accelerator
 
     # ---- persistence ----
     @property
@@ -311,12 +311,7 @@ def _run_gdb(run: DebugRun, verb_ex: list[str], *, timeout: float, relocate: boo
     """Core: one `gdb-multiarch -batch` invocation — connect, source helpers, find
     kbase (relocate symbols), then the caller's verb -ex commands, always detach+quit.
     Returns combined stdout/stderr. The host timeout is a hard safety net."""
-    # An i386 guest under whpx runs on the 64-bit emulator (whpx lives only in
-    # qemu-system-x86_64.exe) — its gdbstub reports i386:x86-64 and sends 64-bit
-    # 'g' packets, so the i386 arch name would fail every register read.
-    gdb_arch = (
-        "i386:x86-64" if (run.arch == "i386" and run.accel == "whpx") else _gdb_arch(run.arch)
-    )
+    gdb_arch = _gdb_arch(run.arch)
     ex = [
         "-ex",
         f"set architecture {gdb_arch}",
@@ -426,38 +421,6 @@ def _await_kernel_base(run: DebugRun, timeout: float) -> bool:
     return True
 
 
-def _decorated(run: DebugRun, brk: str) -> str:
-    """The breakpoint spec for `brk`. i386 PE symbols are decorated (`_KeBugCheckEx@20`) and
-    gdb does not load them as minimal symbols, while the Rust DWARF names the function
-    `ntoskrnl_rust::ke::bug::KeBugCheckEx` — so a bare `--break KeBugCheckEx` was "not
-    defined" and never armed. Resolve it from the image's own table instead and break on
-    the relocated address (file VA - PE ImageBase + runtime base)."""
-    import re
-
-    if not run.arch.startswith("i386") or not re.fullmatch(r"[A-Za-z_]\w*", brk):
-        return brk
-    nm = PROJECT_DIR / ".build-tools/llvm-mingw/bin/llvm-nm"
-    try:
-        out = subprocess.run(
-            [str(nm), run.kernel_image], capture_output=True, text=True, timeout=60
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
-        return brk
-    text = {}
-    for ln in out.splitlines():
-        parts = ln.split()
-        if len(parts) == 3 and parts[1] in ("T", "t"):
-            text[parts[2]] = int(parts[0], 16)
-    exact = [f"_{brk}", *sorted(n for n in text if n.startswith(f"_{brk}@"))]
-    hit = next((n for n in exact if n in text), None)
-    if hit is None or not run.kernel_runtime_base:
-        return brk
-    return f"*{text[hit] - _PE_IMAGE_BASE + int(run.kernel_runtime_base, 16):#x}"
-
-
-_PE_IMAGE_BASE = 0x400000
-
-
 def run_until(
     run: DebugRun, brk: str, *, timeout: float = 180.0, then: list[str] | None = None
 ) -> str:
@@ -468,7 +431,7 @@ def run_until(
             "=== BREAKPOINT NOT SET: the kernel never printed [KRNLBASE] within "
             f"{timeout:.0f}s, so a symbol would resolve to its unrelocated link address ==="
         )
-    verb_ex = ["-ex", f"break {_decorated(run, brk)}", "-ex", f"bounded-continue {timeout}"]
+    verb_ex = ["-ex", f"break {brk}", "-ex", f"bounded-continue {timeout}"]
     for t in then or []:
         if not t:
             continue
@@ -501,11 +464,7 @@ def probe(run: DebugRun, script: Path, *, timeout: float) -> dict:
         "result = scope['VIBEOS_PROBE_RESULT']\n"
         f"pathlib.Path({str(result_path)!r}).write_text(json.dumps(result))\n"
     )
-    gdb_arch = (
-        "i386:x86-64"
-        if run.arch.startswith("i386") and run.accel == "whpx"
-        else _gdb_arch(archcfg.base_arch(run.arch))
-    )
+    gdb_arch = _gdb_arch(archcfg.base_arch(run.arch))
     command = [
         _gdb_bin(),
         "-q",
