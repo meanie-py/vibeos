@@ -57,9 +57,11 @@ import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageChops
 
 from tests.qemu import hive_rights, ovmf, setupscreen
 from tests.qemu import vm as vm_mod
@@ -1210,31 +1212,63 @@ def _click(vm: QemuVM, button: str, times: int = 1) -> None:
             _input(vm, {"type": "btn", "data": {"down": down, "button": button}})
 
 
+def _difference(a: Image.Image, b: Image.Image) -> int:
+    """How many pixels differ."""
+    return sum(ImageChops.difference(a, b).convert("L").histogram()[1:])
+
+
+def _wait_for_picture(vm: QemuVM, path: Path, done: Callable[[Image.Image], bool]) -> bool:
+    """Take pictures until `done` accepts one and the screen has settled (but for a clock
+    or a blinking cursor). The last one is in `path`."""
+    end, last = time.monotonic() + 120, None
+    while time.monotonic() < end:
+        vm.screendump(path)
+        with Image.open(path) as picture:
+            now = picture.convert("RGB")
+        if last is not None and done(now) and _difference(last, now) < 500:
+            return True
+        last = now
+        time.sleep(1)
+    return False
+
+
 def _use_desktop(vm: QemuVM, root: Path) -> tuple[str, list[str]]:
     """Open an icon's menu, then start its program with a double-click and end that. Every other
     check stops when the desktop appears, and a desktop that died at the first click passed them
     all. Returns the serial output and what went wrong."""
-    time.sleep(20)  # the icons come after the shell's marker
-    vm.screendump(root / "icons.ppm")
-    size = tuple(int(n) for n in (root / "icons.ppm").read_bytes().split(maxsplit=3)[1:3])
-    _point_at(vm, *_CMD_ICON, (size[0], size[1]))
+    x, y = _CMD_ICON
+    icon = (x - 16, y - 16, x + 16, y + 16)
+    beside = (x + 40, y, x + 200, y + 200)  # the desktop, until a menu or a window covers it
+
+    def changed(picture: Image.Image) -> bool:
+        return _difference(plain.crop(beside), picture.crop(beside)) > 5000
+
+    # The icons come after the shell's marker.
+    if not _wait_for_picture(
+        vm, root / "icons.ppm", lambda p: len(p.crop(icon).getcolors(1024) or []) > 8
+    ):
+        return "", [f"no icon at {_CMD_ICON} of the desktop: {root}/icons.ppm"]
+    with Image.open(root / "icons.ppm") as picture:
+        plain = picture.convert("RGB")
+    _point_at(vm, x, y, plain.size)
     time.sleep(0.5)
+    problems = []
     _click(vm, "right")
-    time.sleep(10)
-    vm.screendump(root / "icon-menu.ppm")
+    if not _wait_for_picture(vm, root / "icon-menu.ppm", changed):
+        problems.append("a right-click on the Command Prompt icon opened no menu")
     _press(vm, "esc")
-    time.sleep(1)
+    if not _wait_for_picture(vm, root / "icon-menu-closed.ppm", lambda p: not changed(p)):
+        problems.append("Esc did not close the icon's menu")
     _click(vm, "left", times=2)
-    time.sleep(15)
-    vm.screendump(root / "icon-opened.ppm")
+    if not _wait_for_picture(vm, root / "icon-opened.ppm", changed):
+        problems.append("a double-click on the Command Prompt icon opened no window")
     _type(vm, "exit")
     _press(vm, "ret")
-    problems = []
     try:
         serial = vm.serial.read_until(_CMD_ENDED, timeout=60)
     except TimeoutError:
         serial = vm.serial.partial_output
-        problems.append("a double-click on the Command Prompt icon did not start it")
+        problems.append("the Command Prompt did not end at `exit`")
     problems += [f"using the desktop: {f!r}" for f in _SHELL_FAULTS if f in serial]
     if problems:
         problems.append(f"screenshots: {root}/icon*.ppm\n{serial[-3000:]}")
@@ -1393,8 +1427,6 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         if failure is not None:
             try:
                 vm.screendump(root / "fail.ppm")
-                from PIL import Image
-
                 Image.open(root / "fail.ppm").save(
                     PROJECT_DIR / "qemu" / f"{arch}_install.png", "PNG"
                 )
