@@ -21,6 +21,8 @@ binaries:
 
 test:
   vm_memory: 1G
+  # Winlogon's applets would start during the test and take 5,000 pages while it counts them
+  quiet: true
   launch_marker: "[KMTEST-SWEEP] done"
   launch_drain_secs: 900
   kmtests_must_pass: true

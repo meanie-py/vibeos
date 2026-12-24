@@ -808,6 +808,14 @@ TestCreateWithoutPages(VOID)
     ULONG First = 0, Processes = 0, Round;
     LONG Lost = 0, PerRound = MAXLONG;
     ULONGLONG Start = KeQueryInterruptTime();
+    PKMT_RESPONSE Response;
+
+    /* The user part opens what it needs while there is memory for it */
+    Response = KmtUserModeCallback(CreatePrograms, (PVOID)0);
+    if (skip(Response != NULL, "No answer from user mode\n"))
+        return;
+    ok_eq_hex(Response->Programs.LastError, STATUS_SUCCESS);
+    KmtFreeCallbackResponse(Response);
 
     for (Round = 1; Round <= NO_PAGE_MAX_ROUNDS; Round++)
     {
@@ -817,6 +825,9 @@ TestCreateWithoutPages(VOID)
         Created = CreateRound(TRUE);
         DbgPrint("[MmMdl] round %lu: %lu taken\n", Round, NoPage.PagesTaken);
         ok(NoPage.PagesTaken != 0, "No page taken\n");
+        /* Without its user part the rest only waits for time limits */
+        if (!NoPage.ProgramsAnswered)
+            return;
         if (Round == 2)
             First = NoPage.PagesTaken;
         if (Round > 2)
