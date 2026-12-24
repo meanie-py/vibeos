@@ -216,6 +216,15 @@ START_TEST(NcPaintRgn)
     RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
     ok(g_cNcPaint == 1 && g_bWholeWindow, "whole: %d WM_NCPAINT\n", g_cNcPaint);
 
+    /* All that is on the screen is the whole window. */
+    SetWindowPos(hWnd, NULL, -10, -10, 10000, 10000, SWP_NOZORDER | SWP_NOACTIVATE);
+    UpdateWindow(hWnd);
+    PumpMessages();
+    ResetNcPaint();
+    RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+    ok(g_cNcPaint == 1 && g_bWholeWindow, "past the screen: %d WM_NCPAINT\n", g_cNcPaint);
+    ExpectPart(hWnd, 50, 50, 80, 80, "inside, past the screen");
+
     DestroyWindow(hWnd);
     PumpMessages();
 
