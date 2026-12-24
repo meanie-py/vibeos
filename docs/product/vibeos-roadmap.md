@@ -1556,7 +1556,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
   checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
   WoW64 on amd64.
-- **Character types and case differ from Windows 11 (FIXED on nls-chartypes, 2026-12-23, by
+- **WNF has no permanent and no well-known names (OPEN, filed 2026-12-23 by upstream-sync).** The
+  notification facility works for names a program makes itself (ex-rust `wnf.rs`, ntdll
+  `rtl/wnf.rs`, ntdll_apitest `Wnf`). Missing:
+  - names that survive a restart (lifetime 1) or keep their data in the registry: refused with
+    STATUS_NOT_SUPPORTED;
+  - the `WNF_*` names Windows defines and its components publish (network state, quiet hours,
+    power): STATUS_OBJECT_NAME_NOT_FOUND, so a program that subscribes to one gets an error;
+  - `RtlUnsubscribeWnfNotificationWithCompletionCallback`, the kernel's `Ex*Wnf*` exports, and
+    notice of subscribers coming and going (event masks 2, 4 and 8);
+  - a test for the delivery that a buffer without room for its header does not lose: only ntdll
+    may collect deliveries, so it needs a kernel-mode test;
+  - a real limit on a process's paged pool. Its names are charged to its quota, as on Windows, but
+    our default quota block has no limit, so `wnf.rs` also refuses more than 4 MB (`MAX_HELD`).
+  **Owner:** upstream-sync. **Next:** find out which `WNF_*` names real programs subscribe to, and
+  publish those we have the state for. **Done when:** such a program gets its notifications.
+- **NtSetDefaultLocale refuses locale ids that Windows 10 accepts (OPEN, filed 2026-12-23 by
+  upstream-sync).** ntdll_apitest `NtSetDefaultLocale` expects STATUS_SUCCESS from Windows 10 on
+  for invalid ids such as 0xffffffff as the user's default; we return STATUS_INVALID_PARAMETER.
+  7 failures in the `nls` payload (20261223-112939-PMJmuQ). **Next:** ask Windows 11 what it
+  stores and what GetUserDefaultLCID then returns, before accepting any. **Done when:** the
+  test passes, or its expectation is shown to be wrong.
+- **Character types and case differ from Windows 11 (FIXED in batch 517, 2026-12-23, by
   upstream-sync; found by CRT).** Compared on the host with CRT's dump of real Windows 11
   (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
   generate from it).

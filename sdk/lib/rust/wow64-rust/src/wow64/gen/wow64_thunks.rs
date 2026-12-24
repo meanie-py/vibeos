@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 167 auto, 138 manual. Identical for amd64 and arm64 (the generator
+//! Count: 176 auto, 139 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -1483,7 +1483,72 @@ unsafe extern "C" fn wow64_thunk_NtCompareObjects(a: *mut u32) -> i32 {
 
 // NtGetNlsSectionPtr: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 305] = [
+// NtCreateWnfStateName: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
+
+unsafe extern "system" {
+    fn NtDeleteWnfStateData(_: *mut c_void, _: *mut c_void) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtDeleteWnfStateData(a: *mut u32) -> i32 {
+    NtDeleteWnfStateData(ptr(a, 0), ptr(a, 1))
+}
+
+unsafe extern "system" {
+    fn NtDeleteWnfStateName(_: *mut c_void) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtDeleteWnfStateName(a: *mut u32) -> i32 {
+    NtDeleteWnfStateName(ptr(a, 0))
+}
+
+unsafe extern "system" {
+    fn NtGetCompleteWnfStateSubscription(_: *mut c_void, _: *mut c_void, _: usize, _: usize, _: *mut c_void, _: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtGetCompleteWnfStateSubscription(a: *mut u32) -> i32 {
+    NtGetCompleteWnfStateSubscription(ptr(a, 0), ptr(a, 1), long(a, 2), long(a, 3), ptr(a, 4), long(a, 5))
+}
+
+unsafe extern "system" {
+    fn NtQueryWnfStateData(_: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtQueryWnfStateData(a: *mut u32) -> i32 {
+    NtQueryWnfStateData(ptr(a, 0), ptr(a, 1), ptr(a, 2), ptr(a, 3), ptr(a, 4), ptr(a, 5))
+}
+
+unsafe extern "system" {
+    fn NtQueryWnfStateNameInformation(_: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void, _: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtQueryWnfStateNameInformation(a: *mut u32) -> i32 {
+    NtQueryWnfStateNameInformation(ptr(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3), long(a, 4))
+}
+
+unsafe extern "system" {
+    fn NtSetWnfProcessNotificationEvent(_: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtSetWnfProcessNotificationEvent(a: *mut u32) -> i32 {
+    NtSetWnfProcessNotificationEvent(long(a, 0))
+}
+
+unsafe extern "system" {
+    fn NtSubscribeWnfStateChange(_: *mut c_void, _: usize, _: usize, _: *mut c_void) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtSubscribeWnfStateChange(a: *mut u32) -> i32 {
+    NtSubscribeWnfStateChange(ptr(a, 0), long(a, 1), long(a, 2), ptr(a, 3))
+}
+
+unsafe extern "system" {
+    fn NtUnsubscribeWnfStateChange(_: *mut c_void) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtUnsubscribeWnfStateChange(a: *mut u32) -> i32 {
+    NtUnsubscribeWnfStateChange(ptr(a, 0))
+}
+
+unsafe extern "system" {
+    fn NtUpdateWnfStateData(_: *mut c_void, _: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void, _: usize, _: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtUpdateWnfStateData(a: *mut u32) -> i32 {
+    NtUpdateWnfStateData(ptr(a, 0), ptr(a, 1), long(a, 2), ptr(a, 3), ptr(a, 4), long(a, 5), long(a, 6))
+}
+
+pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 315] = [
     WOW64_THUNK_ENTRY { Name: c"NtAcceptConnectPort".as_ptr(), Thunk: Some(wow64_thunk_NtAcceptConnectPort), Slots: 6 }, // [0]
     WOW64_THUNK_ENTRY { Name: c"NtAccessCheck".as_ptr(), Thunk: None, Slots: 8 }, // [1] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtAccessCheckAndAuditAlarm".as_ptr(), Thunk: None, Slots: 11 }, // [2] MANUAL: listed in --manual-list (struct layout)
@@ -1789,6 +1854,16 @@ pub static Wow64ThunkTable: [WOW64_THUNK_ENTRY; 305] = [
     WOW64_THUNK_ENTRY { Name: c"NtGetNextThread".as_ptr(), Thunk: None, Slots: 6 }, // [302] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtInitializeNlsFiles".as_ptr(), Thunk: None, Slots: 3 }, // [303] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGetNlsSectionPtr".as_ptr(), Thunk: None, Slots: 5 }, // [304] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtCreateWnfStateName".as_ptr(), Thunk: None, Slots: 7 }, // [305] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtDeleteWnfStateData".as_ptr(), Thunk: Some(wow64_thunk_NtDeleteWnfStateData), Slots: 2 }, // [306]
+    WOW64_THUNK_ENTRY { Name: c"NtDeleteWnfStateName".as_ptr(), Thunk: Some(wow64_thunk_NtDeleteWnfStateName), Slots: 1 }, // [307]
+    WOW64_THUNK_ENTRY { Name: c"NtGetCompleteWnfStateSubscription".as_ptr(), Thunk: Some(wow64_thunk_NtGetCompleteWnfStateSubscription), Slots: 6 }, // [308]
+    WOW64_THUNK_ENTRY { Name: c"NtQueryWnfStateData".as_ptr(), Thunk: Some(wow64_thunk_NtQueryWnfStateData), Slots: 6 }, // [309]
+    WOW64_THUNK_ENTRY { Name: c"NtQueryWnfStateNameInformation".as_ptr(), Thunk: Some(wow64_thunk_NtQueryWnfStateNameInformation), Slots: 5 }, // [310]
+    WOW64_THUNK_ENTRY { Name: c"NtSetWnfProcessNotificationEvent".as_ptr(), Thunk: Some(wow64_thunk_NtSetWnfProcessNotificationEvent), Slots: 1 }, // [311]
+    WOW64_THUNK_ENTRY { Name: c"NtSubscribeWnfStateChange".as_ptr(), Thunk: Some(wow64_thunk_NtSubscribeWnfStateChange), Slots: 4 }, // [312]
+    WOW64_THUNK_ENTRY { Name: c"NtUnsubscribeWnfStateChange".as_ptr(), Thunk: Some(wow64_thunk_NtUnsubscribeWnfStateChange), Slots: 1 }, // [313]
+    WOW64_THUNK_ENTRY { Name: c"NtUpdateWnfStateData".as_ptr(), Thunk: Some(wow64_thunk_NtUpdateWnfStateData), Slots: 7 }, // [314]
 ];
 
-pub const Wow64ThunkCount: u32 = 305;
+pub const Wow64ThunkCount: u32 = 315;
