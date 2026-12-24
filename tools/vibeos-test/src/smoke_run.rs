@@ -158,7 +158,33 @@ impl<'a> Context<'a> {
         }
         self.call(op, Value::Object(a))
     }
+    /// One warning per VM whose serial line broke and was read on from QEMU's copy: nothing is
+    /// missing, but the count shows how often the connection fails.
+    fn serial_copy_stage(&mut self) -> Result<()> {
+        let mut notes = Vec::new();
+        let mut dirs = vec![self.run_dir.clone()];
+        for entry in fs::read_dir(&self.run_dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                dirs.push(path);
+            }
+        }
+        for dir in dirs {
+            for entry in fs::read_dir(dir)? {
+                let path = entry?.path();
+                if path.to_string_lossy().ends_with("_serial-copy.json") {
+                    let note: Value = serde_json::from_slice(&fs::read(&path)?)?;
+                    notes.push(json!(format!("{}: {}; {}", text(&note, "arch"), text(&note, "why"), text(&note, "qemu"))));
+                }
+            }
+        }
+        if notes.is_empty() {
+            return Ok(());
+        }
+        self.stage("serial-copy", "warn", "serial connection lost, continued from QEMU's copy", json!(notes))
+    }
     fn finish(&mut self) -> Result<Value> {
+        self.serial_copy_stage()?;
         self.call("finalize", json!({}))
     }
     fn python(&self) -> String {

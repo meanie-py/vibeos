@@ -8777,8 +8777,12 @@ prints and says nothing, and the guest runs on (its port still accepts every byt
 line and reported PAYLOAD_STALL. It was 1 of 933 kept boots, and who closed the connection
 was not recorded.
 
-The harness now says `serial reader stopped` at once, with the cause (end of stream or a
-socket error), the time and QEMU's own view of the line, and classes the boot `SERIAL_LOST`.
+The harness now reads on from `serial.copy`, which QEMU itself writes beside the staged
+media (`logfile=`; it goes on when the connection is gone), so nothing is missing. The run
+gets a `serial-copy` warning with the cause and the time; count those to see how often the
+connection fails. QEMU on Windows writes that file in text mode, one `\r` before each `\n`,
+which the reader takes out. Only if the copy cannot be used does the boot fail, at once, with
+`serial reader stopped` and the class `SERIAL_LOST`.
 `hang-cpustate.txt` has a `serial:` line for every hang: `reader running` with
 `tcp:... <-> ...` means the line stood and the silence is the guest's; `disconnected:` means
 it broke. By hand, ask QMP `query-chardev`. The debugcon file is no sign of life: it is
