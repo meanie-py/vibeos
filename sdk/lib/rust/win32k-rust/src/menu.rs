@@ -7796,7 +7796,8 @@ pub unsafe extern "system" fn NtUserMenuItemFromPoint(
             mi = mi.add(1);
         }
 
-        Ret = if !mi.is_null() {
+        // `mi` is never null: past the last item means no hit.
+        Ret = if (i as u32) < (*Menu).cItems as u32 {
             i as ::core::ffi::c_int
         } else {
             NO_SELECTED_ITEM as ::core::ffi::c_int
@@ -7857,7 +7858,8 @@ pub unsafe extern "system" fn NtUserMenuItemFromPoint(
             mi = mi.add(1);
         }
 
-        Ret = if !mi.is_null() {
+        // `mi` is never null: past the last item means no hit.
+        Ret = if (i as u32) < (*Menu).cItems as u32 {
             i as ::core::ffi::c_int
         } else {
             NO_SELECTED_ITEM as ::core::ffi::c_int
