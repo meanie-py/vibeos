@@ -105,8 +105,8 @@ static void Speed(void)
         }
     }
     trace("choosing a font: %lu ns, drawing six lines with it: %lu ns\n",
-          (ULONG)(Choose * 1000000000 / Freq.QuadPart / (20 * _countof(Faces))),
-          (ULONG)(Draw * 1000000000 / Freq.QuadPart / (20 * _countof(Faces))));
+          (ULONG)(Choose * 1e9 / Freq.QuadPart / (20 * _countof(Faces))),
+          (ULONG)(Draw * 1e9 / Freq.QuadPart / (20 * _countof(Faces))));
     SelectObject(hdc, hOld);
     DeleteObject(hbm);
     DeleteDC(hdc);
