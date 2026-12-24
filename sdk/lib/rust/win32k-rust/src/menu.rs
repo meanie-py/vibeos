@@ -7800,7 +7800,7 @@ pub unsafe extern "system" fn NtUserMenuItemFromPoint(
         Ret = if (i as u32) < (*Menu).cItems as u32 {
             i as ::core::ffi::c_int
         } else {
-            NO_SELECTED_ITEM as ::core::ffi::c_int
+            -1 // not NO_SELECTED_ITEM, which is 0xFFFF
         };
     }
 
@@ -7862,7 +7862,7 @@ pub unsafe extern "system" fn NtUserMenuItemFromPoint(
         Ret = if (i as u32) < (*Menu).cItems as u32 {
             i as ::core::ffi::c_int
         } else {
-            NO_SELECTED_ITEM as ::core::ffi::c_int
+            -1 // not NO_SELECTED_ITEM, which is 0xFFFF
         };
     }
 
