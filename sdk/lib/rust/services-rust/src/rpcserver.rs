@@ -318,6 +318,7 @@ pub unsafe extern "C" fn ScmStartRpcServer() {
         core::ptr::null_mut(),
     );
     if Status != RPC_S_OK as RPC_STATUS {
+        DPRINT1!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
         return;
     }
 
@@ -327,11 +328,13 @@ pub unsafe extern "C" fn ScmStartRpcServer() {
         core::ptr::null_mut(),
     );
     if Status != RPC_S_OK as RPC_STATUS {
+        DPRINT1!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
         return;
     }
 
     Status = RpcServerListen(1, 20, 1u8 as i32);
     if Status != RPC_S_OK as RPC_STATUS {
+        DPRINT1!("RpcServerListen() failed (Status %lx)\n", Status);
         return;
     }
 }
@@ -560,6 +563,12 @@ pub unsafe extern "C" fn ScmAssignNewTag(lpService: PSERVICE) -> DWORD {
     if dwFreeTag != 0 {
         (*lpService).dwTag = dwFreeTag;
         dwError = ERROR_SUCCESS;
+    } else {
+        DPRINT1!(
+            "Failed to assign new tag to service %S, error=%lu\n",
+            (*lpService).lpServiceName,
+            dwError
+        );
     }
 
     dwError
@@ -1033,11 +1042,13 @@ pub unsafe extern "system" fn RControlService(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
     lpService = (*hSvc).ServiceEntry;
     if lpService.is_null() {
+        DPRINT1!("lpService == NULL\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -1227,6 +1238,7 @@ pub unsafe extern "system" fn RDeleteService(hService: SC_RPC_HANDLE) -> DWORD {
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -1268,6 +1280,7 @@ pub unsafe extern "system" fn RLockServiceDatabase(
 
     hMgr = ScmGetServiceManagerFromHandle(hSCManager);
     if hMgr.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -1295,6 +1308,7 @@ pub unsafe extern "system" fn RQueryServiceObjectSecurity(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -1364,6 +1378,7 @@ pub unsafe extern "system" fn RSetServiceObjectSecurity(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -1407,11 +1422,13 @@ pub unsafe extern "system" fn RSetServiceObjectSecurity(
     }
 
     if RtlAreAllAccessesGranted((*hSvc).Handle.DesiredAccess, DesiredAccess) == 0 {
+        DPRINT1!("Insufficient access rights! 0x%lx\n", (*hSvc).Handle.DesiredAccess);
         return ERROR_ACCESS_DENIED;
     }
 
     lpService = (*hSvc).ServiceEntry;
     if lpService.is_null() {
+        DPRINT1!("lpService == NULL\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -1471,6 +1488,7 @@ pub unsafe extern "system" fn RQueryServiceStatus(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -1662,8 +1680,15 @@ pub unsafe extern "system" fn RSetServiceStatus(
                 &mut dwStopThreadId,
             );
             if hStopThread.is_null() {
+                DPRINT1!("Failed to create thread to complete service stop\n");
                 /* We can't leave without releasing the reference.
                  * We also can't remove it without holding the lock. */
+                /* The C prints this afterwards, but the last reference can free the service */
+                DPRINT1!(
+                    "Service %S has %d references after stop\n",
+                    (*lpService).lpServiceName,
+                    (*lpService).RefCount - 1
+                );
                 ScmDereferenceService(lpService as *mut c_void);
             } else {
                 CloseHandle(hStopThread);
@@ -1823,6 +1848,7 @@ pub unsafe extern "system" fn RChangeServiceConfigW(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -2070,6 +2096,7 @@ pub unsafe extern "system" fn RChangeServiceConfigW(
                             &mut lpClearTextPassword,
                         );
                         if dwError != ERROR_SUCCESS {
+                            DPRINT1!("ScmDecryptPassword failed (Error %lu)\n", dwError);
                             break 'done;
                         }
 
@@ -2078,6 +2105,7 @@ pub unsafe extern "system" fn RChangeServiceConfigW(
                             lpClearTextPassword,
                         );
                         if dwError != ERROR_SUCCESS {
+                            DPRINT1!("ScmSetServicePassword failed (Error %lu)\n", dwError);
                             break 'done;
                         }
                     } else {
@@ -2090,6 +2118,7 @@ pub unsafe extern "system" fn RChangeServiceConfigW(
                         }
 
                         if dwError != ERROR_SUCCESS {
+                            DPRINT1!("ScmSetServicePassword failed (Error %lu)\n", dwError);
                             break 'done;
                         }
                     }
@@ -2183,6 +2212,7 @@ pub unsafe extern "system" fn RCreateServiceW(
 
     hManager = ScmGetServiceManagerFromHandle(hSCManager);
     if hManager.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -2547,6 +2577,7 @@ pub unsafe extern "system" fn REnumDependentServicesW(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -2591,6 +2622,7 @@ pub unsafe extern "system" fn REnumDependentServicesW(
             ((dwServicesReturned + 1) as usize) * core::mem::size_of::<PSERVICE>(),
         ) as *mut PSERVICE;
         if lpServicesArray.is_null() {
+            DPRINT1!("Could not allocate buffer\n");
             dwError = ERROR_NOT_ENOUGH_MEMORY;
             break 'done;
         }
@@ -2728,6 +2760,7 @@ pub unsafe extern "system" fn ROpenServiceW(
 
     hManager = ScmGetServiceManagerFromHandle(hSCManager);
     if hManager.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -2794,6 +2827,7 @@ pub unsafe extern "system" fn RQueryServiceConfigW(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -2985,6 +3019,7 @@ pub unsafe extern "system" fn RQueryServiceLockStatusW(
 
     hMgr = ScmGetServiceManagerFromHandle(hSCManager);
     if hMgr.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -3021,6 +3056,7 @@ pub unsafe extern "system" fn RStartServiceW(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -3468,6 +3504,7 @@ pub unsafe extern "system" fn REnumDependentServicesA(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -3803,6 +3840,7 @@ pub unsafe extern "system" fn RQueryServiceConfigA(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -4030,6 +4068,7 @@ pub unsafe extern "system" fn RQueryServiceLockStatusA(
 
     hMgr = ScmGetServiceManagerFromHandle(hSCManager);
     if hMgr.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -4073,6 +4112,7 @@ pub unsafe extern "system" fn RStartServiceA(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -4323,6 +4363,7 @@ pub unsafe extern "system" fn RI_ScGetCurrentGroupStateW(
 
     hManager = ScmGetServiceManagerFromHandle(hSCManager);
     if hManager.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -4379,6 +4420,7 @@ pub unsafe extern "system" fn REnumServiceGroupW(
 
     hManager = ScmGetServiceManagerFromHandle(hSCManager);
     if hManager.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -5106,6 +5148,7 @@ pub unsafe extern "system" fn RQueryServiceConfig2A(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -5365,6 +5408,7 @@ pub unsafe extern "system" fn RQueryServiceConfig2W(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -5590,6 +5634,7 @@ pub unsafe extern "system" fn RQueryServiceStatusEx(
 
     hSvc = ScmGetServiceFromHandle(hService);
     if hSvc.is_null() {
+        DPRINT1!("Invalid service handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -5811,6 +5856,7 @@ pub unsafe extern "system" fn REnumServicesStatusExW(
 
     hManager = ScmGetServiceManagerFromHandle(hSCManager);
     if hManager.is_null() {
+        DPRINT1!("Invalid service manager handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -6315,6 +6361,7 @@ pub unsafe extern "system" fn RI_ScValidatePnPService(
 
     hManager = ScmGetServiceManagerFromHandle(hSCManager);
     if hManager.is_null() {
+        DPRINT1!("Invalid handle\n");
         return ERROR_INVALID_HANDLE;
     }
 
@@ -6323,6 +6370,7 @@ pub unsafe extern "system" fn RI_ScValidatePnPService(
         SC_MANAGER_CONNECT,
     ) == 0
     {
+        DPRINT1!("No SC_MANAGER_CONNECT access\n");
         return ERROR_ACCESS_DENIED;
     }
 

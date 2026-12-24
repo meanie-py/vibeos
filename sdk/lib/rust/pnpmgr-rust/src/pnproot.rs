@@ -424,6 +424,7 @@ pub unsafe extern "C" fn PnpRootCreateDevice(
         TAG_PNP_ROOT,
     ) as PWSTR;
     if DevicePath.Buffer.is_null() {
+        DPRINT1!("ExAllocatePoolWithTag() failed\n");
         Status = STATUS_NO_MEMORY;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!((*DeviceExtension).DeviceListLock));
         return Status;
@@ -468,6 +469,7 @@ pub unsafe extern "C" fn PnpRootCreateDevice(
     }
 
     if Status < 0 {
+        DPRINT1!("Failed to open registry key\n");
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*Device).DeviceID));
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*Device).InstanceID));
         ExFreePoolWithTag(Device as PVOID, TAG_PNP_ROOT);
@@ -515,6 +517,7 @@ pub unsafe extern "C" fn PnpRootCreateDevice(
         }
 
         if NextInstance > 9999 {
+            DPRINT1!("Too many legacy devices reported for service '%wZ'\n", ServiceName);
             Status = STATUS_INSUFFICIENT_RESOURCES;
             break 'tryagain;
         }
@@ -532,6 +535,7 @@ pub unsafe extern "C" fn PnpRootCreateDevice(
             core::ptr::null_mut(),
         );
         if Status != STATUS_NO_SUCH_DEVICE || NextInstance > 9999 {
+            DPRINT1!("NextInstance value is corrupt! (%lu)\n", NextInstance);
             RtlDeleteRegistryValue(
                 RTL_REGISTRY_HANDLE,
                 DeviceKeyHandle as PWSTR,
@@ -550,6 +554,7 @@ pub unsafe extern "C" fn PnpRootCreateDevice(
             core::mem::size_of::<ULONG>() as ULONG,
         );
         if Status < 0 {
+            DPRINT1!("Failed to write new NextInstance value! (0x%x)\n", Status);
             break 'tryagain;
         }
 
@@ -627,6 +632,8 @@ pub unsafe extern "C" fn PnpRootCreateDevice(
                         Device = core::ptr::null_mut();
                     }
                 }
+            } else {
+                DPRINT1!("Failed to create instance path (0x%x)\n", Status);
             }
         }
     }
@@ -730,6 +737,7 @@ unsafe fn CreateDeviceFromRegistry(
     (*Device).DeviceID = *DevicePath;
     RtlInitEmptyUnicodeString(DevicePath, core::ptr::null_mut(), 0);
     if RtlCreateUnicodeString(core::ptr::addr_of_mut!((*Device).InstanceID), InstanceId) == 0 {
+        DPRINT1!("RtlCreateUnicodeString() failed\n");
         Status = STATUS_NO_MEMORY;
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*Device).DeviceID));
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*Device).InstanceID));
@@ -744,6 +752,8 @@ unsafe fn CreateDeviceFromRegistry(
         KEY_READ,
     );
     if Status < 0 {
+        // The key can go away while its parent is being enumerated.
+        DPRINT1!("IopOpenRegistryKeyEx() failed for '%wZ' with status 0x%lx\n", core::ptr::addr_of!((*Device).InstanceID), Status);
         Status = STATUS_SUCCESS;
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*Device).DeviceID));
         RtlFreeUnicodeString(core::ptr::addr_of_mut!((*Device).InstanceID));
@@ -786,13 +796,17 @@ unsafe fn CreateDeviceFromRegistry(
     QueryTable[2].Name = W_BOOT_CONFIG.as_ptr();
     QueryTable[2].EntryContext = core::ptr::addr_of_mut!(Buffer2) as PVOID;
 
-    RtlQueryRegistryValues(
+    if RtlQueryRegistryValues(
         RTL_REGISTRY_HANDLE,
         DeviceKeyHandle as PCWSTR,
         QueryTable.as_mut_ptr(),
         core::ptr::null_mut(),
         core::ptr::null_mut(),
-    );
+    ) < 0
+    {
+        // Not fatal: the device is created without its resources.
+        DPRINT1!("Failed to read the LogConf key for %wZ\\%S\n", core::ptr::addr_of!((*Device).DeviceID), InstanceId);
+    }
 
     InsertTailList(
         core::ptr::addr_of_mut!((*DeviceExtension).DeviceListHead) as PLIST_ENTRY,
@@ -998,6 +1012,7 @@ unsafe fn EnumerateDevices(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
                 TAG_PNP_ROOT,
             ) as PKEY_BASIC_INFORMATION;
             if KeyInfo.is_null() {
+                DPRINT1!("ExAllocatePoolWithTag(%lu) failed\n", KeyInfoSize);
                 Status = STATUS_NO_MEMORY;
                 break;
             }
@@ -1040,6 +1055,7 @@ unsafe fn EnumerateDevices(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
                     TAG_PNP_ROOT,
                 ) as PKEY_BASIC_INFORMATION;
                 if SubKeyInfo.is_null() {
+                    DPRINT1!("ExAllocatePoolWithTag(%lu) failed\n", SubKeyInfoSize);
                     Status = STATUS_NO_MEMORY;
                     break;
                 }
@@ -1061,6 +1077,7 @@ unsafe fn EnumerateDevices(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
                 TAG_PNP_ROOT,
             ) as PWSTR;
             if DevicePath.Buffer.is_null() {
+                DPRINT1!("ExAllocatePoolWithTag() failed\n");
                 Status = STATUS_NO_MEMORY;
                 break;
             }
@@ -1558,6 +1575,8 @@ pub unsafe extern "system" fn PnpRootDriverEntry(
         );
         if Status >= 0 {
             (*IopPfnDumpDeviceObject).Flags &= !DO_DEVICE_INITIALIZING;
+        } else {
+            DPRINT1!("Creating PFN Dump device failed with %lx\n", Status);
         }
     }
 

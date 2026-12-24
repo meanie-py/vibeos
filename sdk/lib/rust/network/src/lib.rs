@@ -930,6 +930,107 @@ pub unsafe extern "system" fn RtlIpv4StringToAddressExW(
     ipv4_string_to_address_ex(string, strict, addr, port)
 }
 
+// ───────────────────────── Ethernet ──────────────────────────────────
+/// Six groups of exactly two hex digits, with `-` or `:` between them. Err: where it stopped
+/// (measured on Windows 11, which steps over the separator after a short group).
+fn parse_ethernet<C: pure::IpChar>(s: &[C]) -> Result<([u8; 6], usize), usize> {
+    let mut address = [0u8; 6];
+    let mut i = 0;
+    for group in 0..6 {
+        let mut digits = 0;
+        loop {
+            let c = s.get(i).map_or(0, |c| c.code());
+            let separator = c == b'-' as u32 || c == b':' as u32;
+            if let Some(digit) = char::from_u32(c).and_then(|c| c.to_digit(16)) {
+                if digits == 2 {
+                    return Err(i);
+                }
+                address[group] = address[group] << 4 | digit as u8;
+                digits += 1;
+                i += 1;
+            } else if separator && group < 5 {
+                i += 1;
+                if digits != 2 {
+                    return Err(i);
+                }
+                break;
+            } else if group == 5 && digits == 2 && !separator {
+                return Ok((address, i));
+            } else {
+                return Err(i);
+            }
+        }
+    }
+    Err(i)
+}
+
+unsafe fn ethernet_string_to_address<C: pure::IpChar>(
+    string: *const C,
+    terminator: *mut *const C,
+    addr: *mut [u8; 6],
+) -> i32 {
+    let (end, status) = match parse_ethernet(cstr(string)) {
+        Ok((address, end)) => {
+            addr.write_unaligned(address);
+            (end, STATUS_SUCCESS)
+        }
+        Err(end) => (end, STATUS_INVALID_PARAMETER),
+    };
+    core::ptr::write_volatile(terminator, string.add(end));
+    status
+}
+
+/// `NTSTATUS RtlEthernetStringToAddressA(PCSTR, PCSTR*, DL_EUI48*)`.
+#[no_mangle]
+pub unsafe extern "system" fn RtlEthernetStringToAddressA(
+    s: *const u8,
+    terminator: *mut *const u8,
+    addr: *mut [u8; 6],
+) -> i32 {
+    ethernet_string_to_address(s, terminator, addr)
+}
+
+/// `NTSTATUS RtlEthernetStringToAddressW(PCWSTR, PCWSTR*, DL_EUI48*)`.
+#[no_mangle]
+pub unsafe extern "system" fn RtlEthernetStringToAddressW(
+    s: *const u16,
+    terminator: *mut *const u16,
+    addr: *mut [u8; 6],
+) -> i32 {
+    ethernet_string_to_address(s, terminator, addr)
+}
+
+/// `01-23-45-67-89-AB` and a terminator.
+fn ethernet_text(address: [u8; 6]) -> [u8; 18] {
+    let mut text = [b'-'; 18];
+    for (i, byte) in address.iter().enumerate() {
+        text[3 * i] = b"0123456789ABCDEF"[(byte >> 4) as usize];
+        text[3 * i + 1] = b"0123456789ABCDEF"[(byte & 15) as usize];
+    }
+    text[17] = 0;
+    text
+}
+
+/// `PSTR RtlEthernetAddressToStringA(const DL_EUI48*, PSTR)`: returns the end of the string.
+#[no_mangle]
+pub unsafe extern "system" fn RtlEthernetAddressToStringA(
+    addr: *const [u8; 6],
+    s: *mut u8,
+) -> *mut u8 {
+    (s as *mut [u8; 18]).write(ethernet_text(addr.read()));
+    s.add(17)
+}
+
+/// `PWSTR RtlEthernetAddressToStringW(const DL_EUI48*, PWSTR)`: returns the end of the string.
+#[no_mangle]
+pub unsafe extern "system" fn RtlEthernetAddressToStringW(
+    addr: *const [u8; 6],
+    s: *mut u16,
+) -> *mut u16 {
+    (s as *mut [u16; 18]).write_unaligned(ethernet_text(addr.read()).map(|c| c as u16));
+    s.add(17)
+}
+
 // ───────────────────────── IPv6 ──────────────────────────────────────
 /// max length of `RtlIpv6AddressToString` output (incl NUL). The Ex
 /// form (scope + port) maxes at 65; the Ex shim uses an 80-char stack

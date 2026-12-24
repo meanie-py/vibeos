@@ -1,0 +1,24 @@
+# ntdllexports -- the ntdll_apitest tests that build on arm64, run natively. RtlInitializeSidEx is
+# assembly of its own on each arch; exports32 runs the same tests on amd64, 64-bit and 32-bit
+# (arm64 base media has no syswow64).
+name: ntdllexports
+description: ntdll's newer exports, native arm64
+arches: [arm64]
+
+build_hint: 'bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=ntdllexports ./vibeos-cli build --arch {arch} --apitests'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/ntdllexports/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/ntdllexports/skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/ntdllexports/cwd.txt
+    dest: bin/apitest-cwd.txt
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 900
+  launch_idle_secs: 300
