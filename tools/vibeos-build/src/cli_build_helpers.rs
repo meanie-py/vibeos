@@ -746,6 +746,32 @@ fn images(dir: &Path) -> Result<Vec<PathBuf>> {
     }
     Ok(found)
 }
+/// Refuse `paths`, read from build.ninja and about to be deleted, unless each one that exists
+/// lies inside `build`, links in its folders followed.
+fn inside(build: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+    let root = fs::canonicalize(build)?;
+    for p in paths {
+        if fs::symlink_metadata(&p).is_err() {
+            continue;
+        }
+        // The path itself may be a link, which is deleted and not followed. One with no file
+        // name ends in `..`.
+        let real = match (p.parent(), p.file_name()) {
+            (Some(dir), Some(name)) => fs::canonicalize(dir)?.join(name),
+            _ => fs::canonicalize(&p)?,
+        };
+        if real == root || !real.starts_with(&root) {
+            return Err(format!(
+                "--clean: build.ninja names {} as cargo's output, which is not inside {}; nothing was deleted",
+                p.display(),
+                root.display()
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
 fn clean(c: &mut Context<'_>) -> Result<Value> {
     let mut targets = strings(&c.fact("rust_targets", json!({}))?);
     targets.extend(strings(&c.fact("workspace_targets", json!({}))?));
@@ -754,6 +780,7 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
     // cargo again: until 2026-12-24 a hand-kept list of names stood here, and a "clean" i386
     // build kept about 690 of its 711 cells' images (20261223-233844-LDNdz6).
     let (made, beside) = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?;
+    inside(&c.build, made.iter().map(|o| c.build.join(o)).chain(beside.iter().cloned()))?;
     let mut outputs = strings(&c.fact("module_outputs", json!({}))?);
     outputs.extend(made.iter().map(|o| c.build.join(o).to_string_lossy().into_owned()));
     // And every other image. A copy that only a target outside the boot media refreshes was 17
@@ -1196,6 +1223,33 @@ mod clean_tests {
                 self.1.push(a);
             }
             Ok(if op == "get_run" { json!({"dir": self.0}) } else { Value::Null })
+        }
+    }
+
+    /// A path in build.ninja that leads out of the build dir stops the clean before it deletes.
+    #[test]
+    fn a_clean_build_deletes_nothing_outside_the_build_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let (repo, build) = (dir.path(), dir.path().join("build-i386"));
+        fs::create_dir_all(build.join("dll")).unwrap();
+        fs::create_dir_all(repo.join("src/a.publish")).unwrap();
+        fs::write(repo.join("src/a.dll"), "kept").unwrap();
+        std::os::unix::fs::symlink(repo.join("src"), build.join("link")).unwrap();
+        let mut host = Run(repo.join("run"), vec![]);
+        for (out, publish) in [
+            ("dll/a.dll", "/tmp/vibeos/src/a.publish"),
+            ("dll/a.dll", "../src/a.publish"),
+            ("dll/a.dll", "link/a.publish"),
+            ("dll/a.dll", "/tmp/vibeos/build-i386"),
+            ("dll/a.dll", "dll/.."),
+            ("../src/a.dll", "dll/a.publish"),
+        ] {
+            fs::write(build.join("dll/a.dll"), "MZ").unwrap();
+            fs::write(build.join("build.ninja"), format!("build {out}: CUSTOM_COMMAND\n  COMMAND = CARGO_TARGET_DIR=t cargo && t --publish-dir {publish} x\n")).unwrap();
+            let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
+            let e = clean(&mut c).unwrap_err().to_string();
+            assert!(e.contains("not inside"), "{out} {publish}: {e}");
+            assert!(build.join("dll/a.dll").is_file() && repo.join("src/a.dll").is_file() && repo.join("src/a.publish").is_dir());
         }
     }
 
