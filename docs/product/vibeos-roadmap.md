@@ -1489,6 +1489,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     cache hit (i386); a real link writes cargo's record.
   - **For every lane:** the publisher now leaves out of a seed the build-script output that its last
     link did not use (`drop_unlinked_units` in `tools/vibeos-test/src/cli_seed.rs`).
+  - **Tried on i386 (2026-12-24):** a seed published without 520 such outputs built green in another
+    worktree, and the check could judge every set there. A publisher that was itself seeded passes
+    on what it cannot judge; the integration tree has cargo's records and judges all of them.
   - **Owner:** lint-rs. **Plan:** this entry. **Next:** run the check in a tree seeded by a landing
     that has the change. **Done:** such a tree reports 0 on all three arches.
 - **Paged pool on 64-bit is 32 MB whatever the RAM, and a full apitest sweep fills it (cause known,

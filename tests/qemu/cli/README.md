@@ -102,12 +102,16 @@ provenance stamp.
   what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
-  differs. After merging master, build warm; don't delete a build dir to seed again.
+  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  It is worth that where a tree's build output has grown by tens of GB that no other tree
+  shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
+  and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.
   Headers-only output (what `check` makes for an arch that was never built) does not block
   it: the seed discards that, and the next `check` makes the other arches' again.
 - **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
-  tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
-  is proven, so amd64 and arm64 are not published. Snapshots live in
+  tree. You rarely need it: `land --direct` publishes all three arches after every
+  gated push. Publish from a tree that linked its own cells: one that was
+  seeded itself has cargo's records only of what it has linked since. Snapshots live in
   `~/.local/share/vibeos/seeds/<arch>`; `VIBEOS_SEED_DIR` moves them, and must name a
   directory on the worktrees' filesystem. Design and proofs: `docs/engineering/build-cost-plan.md`.
 
