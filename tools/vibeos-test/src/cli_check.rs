@@ -1381,7 +1381,14 @@ fn record_binary(run: &mut Run, repo: &Path, name: &str, cp: &Done, strict: bool
             false,
         )],
     )?;
-    let v = v.as_array().cloned().unwrap_or_default();
+    let mut v = v.as_array().cloned().unwrap_or_default();
+    // A rule that read only part of its input and found nothing: `land` passes this on.
+    let part = splitlines(&cp.stdout).iter().find_map(|l| l.strip_prefix("JUDGED ONLY ").map(str::to_owned));
+    if let (Some(part), Some(v)) = (part, v.first_mut().filter(|v| v["status"] == "ok")) {
+        v["detail"] = json!(format!("judged only {part}"));
+        let notes = run.extra["notes"].as_array().cloned().unwrap_or_default();
+        run.extra["notes"] = notes.into_iter().chain([json!(format!("{name}: judged only {part}"))]).collect();
+    }
     record(run, &[name.to_owned()], &v, &BTreeSet::new());
     Ok(())
 }
@@ -1696,6 +1703,8 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             )?;
             if strict {
                 strict_arch_checks(&mut run, repo, env, arch, &python)?;
+            } else {
+                run.extra["notes"] = json!([crate::land_lints::after_check()]);
             }
         }
     }
