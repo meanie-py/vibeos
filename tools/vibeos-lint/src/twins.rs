@@ -276,7 +276,7 @@ pub fn defined_names(text: &str) -> Vec<String> {
     }
     out
 }
-fn crate_of(path: &Path) -> String {
+pub fn crate_of(path: &Path) -> String {
     let mut parts = path.components();
     while let Some(part) = parts.next() {
         if part.as_os_str() == "rust" {
@@ -345,6 +345,16 @@ pub fn same_module(rust_path: &Path, twin: &Function) -> bool {
         crate_words.insert("halx86".into());
     }
     !crate_words.is_disjoint(&twin_words)
+}
+/// The one twin to compare with: of the ones in the same module, the one whose path shares the
+/// most words. `freeldr/arch/i386/hwacpi.c` and `arch/uefi/uefihw.c` both have a DetectAcpiBios;
+/// two that share equally many settle nothing.
+pub fn closest<'a>(rust_path: &Path, twins: &'a [Function]) -> Option<&'a Function> {
+    let here: Vec<_> = twins.iter().filter(|t| same_module(rust_path, t)).collect();
+    let most = here.iter().map(|t| affinity(rust_path, t)).max()?;
+    let mut best = here.into_iter().filter(|t| affinity(rust_path, t) == most);
+    let one = best.next()?;
+    best.next().is_none().then_some(one)
 }
 /// The repo root the corpus was loaded from, for reading a twin's CMakeLists.txt.
 static ROOT: OnceLock<PathBuf> = OnceLock::new();

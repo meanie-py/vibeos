@@ -21,6 +21,7 @@ const _WIN32_WINNT_WIN7: u32 = 0x0601;
 const RTL_CRITSECT_TYPE: u32 = 0;
 const STATUS_RESOURCE_NOT_OWNED: NTSTATUS = 0xC000_0264u32 as NTSTATUS;
 
+use crate::cs_debug_slots::Slots;
 use crate::shared::{LongToPtr, NtCurrentTeb, RtlGetProcessHeap};
 
 // ntdll-internal shutdown state — defined in ntdll ldr/ldrinit.c, referenced here exactly
@@ -46,8 +47,8 @@ pub static mut RtlpCritSectInitialized: BOOLEAN = 0u8;
 pub static mut RtlpStaticDebugInfo: [RTL_CRITICAL_SECTION_DEBUG; MAX_STATIC_CS_DEBUG_OBJECTS] =
     unsafe { core::mem::zeroed() };
 
-pub static mut RtlpDebugInfoFreeList: [BOOLEAN; MAX_STATIC_CS_DEBUG_OBJECTS] =
-    [0u8; MAX_STATIC_CS_DEBUG_OBJECTS];
+/// Set for an entry of RtlpStaticDebugInfo that is in use.
+static RtlpDebugInfoFreeList: Slots<MAX_STATIC_CS_DEBUG_OBJECTS> = Slots::new();
 
 // Cross-DLL globals: ntdll ldrinit writes these from the registry CriticalSectionTimeout,
 // so they must export the C symbol name.
@@ -213,14 +214,8 @@ pub unsafe extern "system" fn RtlpInitDeferredCriticalSection() {
 
 #[no_mangle]
 pub unsafe extern "system" fn RtlpAllocateDebugInfo() -> PRTL_CRITICAL_SECTION_DEBUG {
-    let mut i: ULONG = 0;
-
-    while i < MAX_STATIC_CS_DEBUG_OBJECTS as ULONG {
-        if RtlpDebugInfoFreeList[i as usize] == 0 {
-            RtlpDebugInfoFreeList[i as usize] = 1u8;
-            return core::ptr::addr_of_mut!(RtlpStaticDebugInfo[i as usize]);
-        }
-        i += 1;
+    if let Some(i) = RtlpDebugInfoFreeList.take() {
+        return core::ptr::addr_of_mut!(RtlpStaticDebugInfo[i]);
     }
 
     RtlAllocateHeap(
@@ -239,7 +234,7 @@ pub unsafe extern "system" fn RtlpFreeDebugInfo(DebugInfo: PRTL_CRITICAL_SECTION
         RtlZeroMemory(DebugInfo as *mut _, core::mem::size_of::<RTL_CRITICAL_SECTION_DEBUG>() as _);
 
         EntryId = (DebugInfo as usize - (&raw const RtlpStaticDebugInfo).cast::<RTL_CRITICAL_SECTION_DEBUG>() as usize) / core::mem::size_of::<RTL_CRITICAL_SECTION_DEBUG>();
-        RtlpDebugInfoFreeList[EntryId] = 0u8;
+        RtlpDebugInfoFreeList.give(EntryId);
     }
     else if (*DebugInfo).__bindgen_anon_1.__bindgen_anon_1.Flags == 0
     {

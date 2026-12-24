@@ -647,7 +647,7 @@ unsafe fn FsRtlOplockBreakToNone(
         IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
         if (*(*oplock).ExclusiveIrp).Cancel != 0 {
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = 0;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = 0; // nolint: assign-literal-vs-c (cancelled, not broken)
             (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
             IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
 
@@ -743,7 +743,7 @@ unsafe fn FsRtlOplockBreakToII(
         IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
         if (*(*oplock).ExclusiveIrp).Cancel != 0 {
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = 0;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = 0; // nolint: assign-literal-vs-c (cancelled, not broken)
             (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
             IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
 
