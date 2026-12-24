@@ -33,6 +33,18 @@ extern "C" {
 /// it — see nlsimpl.c).
 pub static CODEPAGES: &[u32] = &[932, 936, 949, 950, 1361, 1252, 20127];
 
+/// Windows' CRT counts 0x81-0x83 and 0xd8 as Johab lead bytes; the C takes the code page's
+/// own ranges, without them (Wine marks its check of this `todo_wine`). Adds them to a C table.
+/// # Safety
+/// `table` is an `mbctype` of 257 bytes.
+pub unsafe fn windows_johab(cp: u32, table: *mut u8) {
+    if cp == 1361 {
+        for b in [0x81, 0x82, 0x83, 0xd8] {
+            *table.add(b + 1) |= msvcrt_sys::_M1 as u8;
+        }
+    }
+}
+
 /// Initial `mbstate_t` values every restartable-conversion case sweeps.
 ///
 /// msvcrt types `mbstate_t` as a plain `int` holding the pending LEAD BYTE, so 0 means

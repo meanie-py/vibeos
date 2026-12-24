@@ -283,38 +283,42 @@ pub unsafe fn KiSetGdtDescriptorLimit(entry: *mut ddk::_KGDTENTRY64, limit: ULON
 }
 
 // ============================================================================
-// XState save/restore (FORCEINLINE from internal/amd64/intrin_i.h)
+// XState save/restore
 // ============================================================================
 
-/// KiSaveXState — save extended state (xsave or fxsave).
+/// Save this processor's user floating point state: the features in `component_mask`, or x87 and SSE if
+/// it is 0 (a processor without XSAVE).
+///
+/// XSAVE writes the standard layout, which KeXStateLength is computed for (the C's XSAVES writes the
+/// compacted one). The 64-bit forms keep the whole x87 instruction and data pointers.
 #[inline]
 pub unsafe fn KiSaveXState(buffer: PVOID, component_mask: u64) {
     if component_mask != 0 {
         asm!(
-            "xsave [{}]",
+            "xsave64 [{}]",
             in(reg) buffer,
             in("eax") component_mask as u32,
             in("edx") (component_mask >> 32) as u32,
             options(nostack),
         );
     } else {
-        asm!("fxsave [{}]", in(reg) buffer, options(nostack));
+        asm!("fxsave64 [{}]", in(reg) buffer, options(nostack));
     }
 }
 
-/// KiRestoreXState — restore extended state (xrstor or fxrstor).
+/// Load what KiSaveXState saved, or what KiInitializeContextThread set up for a new thread.
 #[inline]
 pub unsafe fn KiRestoreXState(buffer: PVOID, component_mask: u64) {
     if component_mask != 0 {
         asm!(
-            "xrstor [{}]",
+            "xrstor64 [{}]",
             in(reg) buffer,
             in("eax") component_mask as u32,
             in("edx") (component_mask >> 32) as u32,
             options(nostack),
         );
     } else {
-        asm!("fxrstor [{}]", in(reg) buffer, options(nostack));
+        asm!("fxrstor64 [{}]", in(reg) buffer, options(nostack));
     }
 }
 

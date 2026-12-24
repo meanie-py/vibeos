@@ -2682,16 +2682,16 @@
 @ stub -arch=win32 -version=0xA00+ _except_handler4_common
 @ stub -arch=win32 -version=0xA00+ _ftol2
 @ stub -arch=win32 -version=0xA00+ _ftol2_sse
-@ stub -version=0xA00+ _i64toa_s
-@ stub -version=0xA00+ _i64tow_s
-@ stub -version=0xA00+ _itoa_s
-@ stub -version=0xA00+ _itow_s
+@ cdecl -private _i64toa_s(int64 ptr long long)
+@ cdecl -private _i64tow_s(int64 ptr long long)
+@ cdecl -private _itoa_s(long ptr long long)
+@ cdecl -private _itow_s(long ptr long long)
 @ stub -arch=win32 -version=0xA00+ _libm_sse2_cos_precise
 @ stub -arch=win32 -version=0xA00+ _libm_sse2_sin_precise
 @ stub -arch=win32 -version=0xA00+ _libm_sse2_sqrt_precise
 @ stub -arch=win32 -version=0xA00+ _local_unwind4
-@ stub -version=0xA00+ _ltoa_s
-@ stub -version=0xA00+ _ltow_s
+@ cdecl -private _ltoa_s(long ptr long long)
+@ cdecl -private _ltow_s(long ptr long long)
 @ stub -version=0xA00+ _makepath_s
 @ stub -version=0xA00+ _snprintf_s
 @ stub -version=0xA00+ _snscanf_s
@@ -2702,45 +2702,45 @@
 @ stub -version=0xA00+ _strnset_s
 @ stub -version=0xA00+ _strset_s
 @ stub -version=0xA00+ _strupr_s
-@ stub -version=0xA00+ _ui64toa_s
-@ stub -version=0xA00+ _ui64tow_s
+@ cdecl -private _ui64toa_s(int64 ptr long long)
+@ cdecl -private _ui64tow_s(int64 ptr long long)
 @ stub -version=0xA00+ _ultoa_s
 @ stub -version=0xA00+ _ultow_s
-@ stub -version=0xA00+ _vscprintf
+@ cdecl -private _vscprintf(str ptr)
 @ stub -version=0xA00+ _vsnprintf_s
-@ stub -version=0xA00+ _vsnwprintf_s
+@ cdecl -private _vsnwprintf_s(ptr long long wstr ptr)
 @ stub -version=0xA00+ _wcslwr_s
 @ stub -version=0xA00+ _wcsnset_s
 @ stub -version=0xA00+ _wcsset_s
-@ stub -version=0xA00+ _wcstoi64
+@ cdecl -private -ret64 _wcstoi64(wstr ptr long)
 @ stub -version=0xA00+ _wcsupr_s
 @ stub -version=0xA00+ _wmakepath_s
 @ stub -version=0xA00+ _wsplitpath_s
 @ stub -version=0xA00+ bsearch_s
-@ stub -version=0xA00+ iswalnum
-@ stub -version=0xA00+ iswascii
-@ stub -version=0xA00+ iswgraph
-@ stub -version=0xA00+ iswprint
-@ stub -version=0xA00+ memcpy_s
-@ stub -version=0xA00+ memmove_s
+@ cdecl -private iswalnum(long)
+@ cdecl -private iswascii(long)
+@ cdecl -private iswgraph(long)
+@ cdecl -private iswprint(long)
+@ cdecl -private memcpy_s(ptr long ptr long)
+@ cdecl -private memmove_s(ptr long ptr long)
 @ stub -version=0xA00+ qsort_s
 @ stub -version=0xA00+ sprintf_s
 @ stub -version=0xA00+ sscanf_s
-@ stub -version=0xA00+ strcat_s
-@ stub -version=0xA00+ strcpy_s
+@ cdecl -private strcat_s(str long str)
+@ cdecl -private strcpy_s(ptr long str)
 @ stub -version=0xA00+ strncat_s
-@ stub -version=0xA00+ strncpy_s
-@ stub -version=0xA00+ strnlen
-@ stub -version=0xA00+ strtok_s
+@ cdecl -private strncpy_s(ptr long str long)
+@ cdecl -private strnlen(str long)
+@ cdecl -private strtok_s(ptr str ptr)
 @ stub -version=0xA00+ swprintf_s
 @ stub -version=0xA00+ swscanf_s
 @ stub -version=0xA00+ vsprintf_s
 @ stub -version=0xA00+ vswprintf_s
-@ stub -version=0xA00+ wcscat_s
-@ stub -version=0xA00+ wcscpy_s
-@ stub -version=0xA00+ wcsncat_s
-@ stub -version=0xA00+ wcsncpy_s
-@ stub -version=0xA00+ wcsnlen
+@ cdecl -private wcscat_s(wstr long wstr)
+@ cdecl -private wcscpy_s(ptr long wstr)
+@ cdecl -private wcsncat_s(wstr long wstr long)
+@ cdecl -private wcsncpy_s(ptr long wstr long)
+@ cdecl -private wcsnlen(wstr long)
 @ stub -version=0xA00+ wcstok_s
 # Data exports (need an `extern`, not a code stub):
 #   KiUserInvertedFunctionTable

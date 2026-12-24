@@ -40,8 +40,6 @@ extern "C" {
     fn KiInvalidSystemThreadStartupExit();
     fn KiUserThreadStartupExit();
     fn KiServiceExit3();
-    fn KiSaveXState(SaveArea: *mut _XSAVE_AREA, Mask: u64);
-    fn KiRestoreXState(SaveArea: *mut _XSAVE_AREA, Mask: u64);
     fn __writemsr(msr: ULONG, value: u64);
 }
 
@@ -68,8 +66,8 @@ const INITIAL_FPCSR: USHORT = 0x27f;
 // ndk/amd64/ketypes.h: the bits amd64 cpu.rs KiGetFeatureBits actually sets. These were
 // 1 << 25 / 1 << 26, bits nothing sets, so a new thread never got an XSAVE-format FPU area.
 const KF_XSTATE: u64 = 0x0080_0000;
-const KF_XSAVES: u64 = 0x0000_0040_0000_0000;
 const XSTATE_MASK_LEGACY_FLOATING_POINT: u64 = 1 << 0;
+const XSTATE_MASK_LEGACY: u8 = 3; // x87 and SSE
 const RPL_MASK: USHORT = 3;
 const CONTEXT_AMD64: ULONG = 0x00100000;
 const CONTEXT_CONTROL: ULONG = 0x00100001;
@@ -108,11 +106,7 @@ pub unsafe extern "system" fn KiInitializeContextThread(
     if (KeFeatureBits & KF_XSTATE) != 0 {
         let XSaveArea = (*Thread).StateSaveArea as *mut _XSAVE_AREA;
         (*XSaveArea).Header.Mask |= XSTATE_MASK_LEGACY_FLOATING_POINT;
-
-        if (KeFeatureBits & KF_XSAVES) != 0 {
-            (*XSaveArea).Header.CompactionMask |= 0x8000000000000000u64 |
-                                                  XSTATE_MASK_LEGACY_FLOATING_POINT;
-        }
+        // CompactionMask stays 0: KiSaveXState uses the standard layout.
     }
 
     if !Context.is_null() {
@@ -123,7 +117,10 @@ pub unsafe extern "system" fn KiInitializeContextThread(
         (*Thread).KernelStack = InitFrame as PVOID;
         (*Thread).__bindgen_anon_5.__bindgen_anon_2.PreviousMode = 1i8;
 
-        (*Thread).__bindgen_anon_5.__bindgen_anon_6.NpxState = (*SharedUserData).XState.EnabledFeatures as u8;
+        // Not 0 means that the switch saves and loads the thread's floating point state. Without
+        // XSAVE no features are enabled, but every processor has x87 and SSE.
+        (*Thread).__bindgen_anon_5.__bindgen_anon_6.NpxState =
+            (*SharedUserData).XState.EnabledFeatures as u8 | XSTATE_MASK_LEGACY;
         (*Thread).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.NpxIrql = PASSIVE_LEVEL as u8;
 
         let ContextFlags = (*Context).ContextFlags & !CONTEXT_DEBUG_REGISTERS;
@@ -206,13 +203,18 @@ pub unsafe extern "system" fn KiSwapContextResume(
     (*(*Pcr).__bindgen_anon_1.__bindgen_anon_1.TssBase).Rsp0 = (*NewThread).InitialStack as u64;
     (*Pcr).Prcb.RspBase = (*(*Pcr).__bindgen_anon_1.__bindgen_anon_1.TssBase).Rsp0;
 
-    // xstate save/restore — using forced fxsave64/fxrstor64 in C shim
-    // to avoid xsaves64/xrstors64 crash on KVM
+    // Kernel threads have no floating point state (NpxState is 0).
     if (*OldThread).__bindgen_anon_5.__bindgen_anon_6.NpxState != 0 {
-        KiSaveXState((*OldThread).StateSaveArea as *mut _XSAVE_AREA, (*OldThread).__bindgen_anon_5.__bindgen_anon_6.NpxState as u64);
+        ntkrnl_sys::inline::ke_amd64::KiSaveXState(
+            (*OldThread).StateSaveArea as PVOID,
+            (*SharedUserData).XState.EnabledFeatures,
+        );
     }
     if (*NewThread).__bindgen_anon_5.__bindgen_anon_6.NpxState != 0 {
-        KiRestoreXState((*NewThread).StateSaveArea as *mut _XSAVE_AREA, (*NewThread).__bindgen_anon_5.__bindgen_anon_6.NpxState as u64);
+        ntkrnl_sys::inline::ke_amd64::KiRestoreXState(
+            (*NewThread).StateSaveArea as PVOID,
+            (*SharedUserData).XState.EnabledFeatures,
+        );
     }
 
     OldProcess = (*OldThread).__bindgen_anon_1.ApcState.Process;

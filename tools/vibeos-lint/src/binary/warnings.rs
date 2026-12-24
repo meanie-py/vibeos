@@ -794,6 +794,19 @@ fn write_baseline(
     fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// A seed carries no cargo records and a cache hit makes none, so a real build can have no units.
+fn no_units(build: &Path) -> String {
+    if build.join("build.ninja").is_file() {
+        format!(
+            "NOT JUDGED: cargo has compiled nothing in this tree yet, so there are no warnings to read \
+             for {}; a crate is judged here once it is compiled here\n",
+            build.display()
+        )
+    } else {
+        format!("NO CARGO UNITS under {}: not a build dir?\n", build.display())
+    }
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     run_with(ctx, &store_root())
 }
@@ -823,10 +836,7 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         return Ok(CheckOutput {
             coverage: None,
             stdout: String::new(),
-            stderr: format!(
-                "NO CARGO UNITS under {}: not a build dir?\n",
-                ctx.build_dir.display()
-            ),
+            stderr: no_units(&ctx.build_dir),
             returncode: 2,
         });
     }
@@ -950,6 +960,18 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seeded_build_without_cargo_records_is_not_called_a_wrong_folder() {
+        let root = temp();
+        let build = root.join("build-i386");
+        fs::create_dir_all(&build).unwrap();
+        assert!(no_units(&build).contains("not a build dir?"));
+        fs::write(build.join("build.ninja"), "").unwrap();
+        let said = no_units(&build);
+        assert!(said.starts_with("NOT JUDGED") && !said.contains("not a build dir"), "{said}");
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_file_replaced_under_the_read_is_read_again() {

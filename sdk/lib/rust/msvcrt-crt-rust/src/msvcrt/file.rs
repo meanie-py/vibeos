@@ -302,6 +302,8 @@ pub const TEXTMODE_UTF16LE: i32 = 2;
 pub const MSVCRT_MAX_FILES: usize = 2048;
 pub const MSVCRT_FD_BLOCK_SIZE: usize = 32;
 
+/// Programs index `__pioinfo` themselves, so the size counts as much as the fields: the
+/// text mode lives in `exflag`, as msvcrt.dll has it. Only _MSVCR_VER >= 80 adds fields.
 #[repr(C)]
 pub struct ioinfo {
     pub handle: HANDLE,
@@ -309,12 +311,6 @@ pub struct ioinfo {
     pub lookahead: [u8; 3],
     pub exflag: i32,
     pub crit: CRITICAL_SECTION,
-    pub textmode: u8,
-    pub pipech2: [u8; 2],
-    pub startpos: i64,
-    pub utf8translations: BOOL,
-    pub dbcsBuffer: [u8; 1],
-    pub dbcsBufferUsed: BOOL,
 }
 
 #[no_mangle]
@@ -331,12 +327,6 @@ pub static mut MSVCRT___badioinfo: ioinfo = ioinfo {
         LockSemaphore: core::ptr::null_mut(),
         SpinCount: 0,
     },
-    textmode: 0,
-    pipech2: [0; 2],
-    startpos: 0,
-    utf8translations: 0,
-    dbcsBuffer: [0; 1],
-    dbcsBufferUsed: 0,
 };
 
 #[no_mangle]

@@ -110,6 +110,7 @@ extern "C" {
     pub fn fs_changed() -> ::core::ffi::c_int; // vfatlib.c
     pub fn fs_close(write: ::core::ffi::c_int) -> ::core::ffi::c_int; // vfatlib.c
     pub fn fs_dismount(); // vfatlib.c
+    pub fn fs_flush(); // vendor/dosfstools/io.c
     pub fn fs_isdirty() -> BOOLEAN; // vfatlib.c
     pub fn fs_lock(LockVolume: BOOLEAN) -> NTSTATUS; // vfatlib.c
     pub fn fs_open(DriveRoot: PUNICODE_STRING, read_write: ::core::ffi::c_int) -> NTSTATUS; // vfatlib.c

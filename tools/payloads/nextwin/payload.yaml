@@ -1,0 +1,22 @@
+# nextwin: which window becomes active when the active one is destroyed, hidden or minimized, with
+# windows of the same thread, another thread and two other programs in different orders. expected.h
+# holds what Windows 11 does (winref.cmd runs the same program there).
+#   tools/payloads/nextwin/build.sh
+#   VIBEOS_PAYLOAD=nextwin ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload nextwin
+name: nextwin
+description: the next active window is the one Windows 11 chooses
+arches: [amd64]
+
+build_hint: "tools/payloads/nextwin/build.sh"
+
+binaries:
+  - src: tools/payloads/nextwin/nextwin-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/nextwin.exe
+
+test:
+  quiet: true
+  launch_marker: "[NEXTWIN] done"
+  pass_marker: "[NEXTWIN] done VERDICT=PASS"
+  launch_drain_secs: 300

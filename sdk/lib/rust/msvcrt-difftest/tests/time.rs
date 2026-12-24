@@ -301,7 +301,8 @@ fn instants() -> Vec<(&'static str, i64)> {
         ("2024-04-06T16:00:00Z (AU DST end)", unix_at(2024, 4, 6, 16, 0, 0)),
         ("2038-01-19T03:14:07Z (INT32_MAX)", 2_147_483_647),
         ("2038-01-19T03:14:08Z (INT32_MAX+1)", 2_147_483_648),
-        ("3000-12-31T23:59:59Z (_MAX__TIME64_T)", 32_535_215_999),
+        ("3000-12-31T23:59:59Z", 32_535_215_999),
+        ("3001-01-01T07:59:59Z (_MAX__TIME64_T)", MAX_TIME64),
     ]
 }
 
@@ -336,6 +337,9 @@ const TZ_VALUES: [&str; 8] = [
     "ABC",
     "ABC0:0:0",
 ];
+
+/// 3001-01-01T07:59:59Z.
+const MAX_TIME64: i64 = msvcrt_sys::_MAX__TIME64_T as i64;
 
 // ── row plumbing ─────────────────────────────────────────────────────────────
 
@@ -557,6 +561,42 @@ unsafe fn grade_difftime() {
     }
 }
 
+/// Windows 11's msvcrt.dll takes 12 hours before 1970 and 13 after `_MAX__TIME64_T`; the C, built
+/// for version 0, refuses both. `grade_windows_gmtime` covers those instants.
+fn gmtime_both<T: PartialEq + core::fmt::Debug>(secs: i64, what: &str, cfg: &str, s: T, r: T) {
+    let max = MAX_TIME64;
+    if !(-43_200..0).contains(&secs) && !(max + 1..=max + 46_800).contains(&secs) {
+        both(what, cfg, s, r);
+    }
+}
+
+/// The answers Wine's msvcrt `time` test expects at those limits, which it gets on Windows 11.
+/// Order: sec, min, hour, mday, mon, year, wday, yday, isdst.
+unsafe fn grade_windows_gmtime() {
+    let max = MAX_TIME64;
+    for (secs, want) in [
+        (-1, Some([59, 59, 23, 31, 11, 69, 3, 364, 0])),
+        (-43_200, Some([0, 0, 12, 31, 11, 69, 3, 364, 0])),
+        (-43_201, None),
+        (max + 46_800, Some([59, 59, 20, 1, 0, 1101, 4, 0, 0])),
+        (max + 46_801, None),
+    ] {
+        let mut out = CTm::default();
+        let rc = _gmtime64_s(&mut out, &secs);
+        assert_eq!(rc == 0, want.is_some(), "_gmtime64_s({secs}) rc {rc}");
+        assert_eq!(out.nine(), want.unwrap_or([-1; 9]), "_gmtime64_s({secs})");
+        let p = _gmtime64(&secs);
+        assert_eq!((!p.is_null()).then(|| (*p).nine()), want, "_gmtime64({secs})");
+        row();
+    }
+    // The 32-bit form counts back from 1 January 1970 instead.
+    let (secs, mut out) = (-43_200i32, CTm::default());
+    assert_eq!(_gmtime32_s(&mut out, &secs), 0);
+    assert_eq!(out.nine(), [0, 0, -12, 1, 0, 70, 4, 0, 0]);
+    assert_eq!((*_gmtime32(&secs)).nine(), out.nine());
+    row();
+}
+
 /// The broken-down-time family: `_gmtime*` and `_localtime*`, both the pointer-returning
 /// and the `_s` forms.
 ///
@@ -575,9 +615,9 @@ unsafe fn grade_broken_down(cfg: &str, secs: i64) {
     let r_g = ref__gmtime64(&secs);
     let r_g_val = if r_g.is_null() { None } else { Some((*r_g).nine()) };
     let r_side = take_ref();
-    both("_gmtime64", cfg, s_g_val, r_g_val);
-    both("_gmtime64 side", cfg, s_side, r_side);
-    both("_gmtime64 null-ness", cfg, s_g.is_null(), r_g.is_null());
+    gmtime_both(secs, "_gmtime64", cfg, s_g_val, r_g_val);
+    gmtime_both(secs, "_gmtime64 side", cfg, s_side, r_side);
+    gmtime_both(secs, "_gmtime64 null-ness", cfg, s_g.is_null(), r_g.is_null());
 
     arm_subj();
     let s_l = _localtime64(&secs);
@@ -604,9 +644,9 @@ unsafe fn grade_broken_down(cfg: &str, secs: i64) {
     arm_ref();
     let r_rc = ref__gmtime64_s(&mut r_out, &secs);
     let r_side = take_ref();
-    both("_gmtime64_s rc", cfg, s_rc, r_rc);
-    both("_gmtime64_s out", cfg, s_out.nine(), r_out.nine());
-    both("_gmtime64_s side", cfg, s_side, r_side);
+    gmtime_both(secs, "_gmtime64_s rc", cfg, s_rc, r_rc);
+    gmtime_both(secs, "_gmtime64_s out", cfg, s_out.nine(), r_out.nine());
+    gmtime_both(secs, "_gmtime64_s side", cfg, s_side, r_side);
 
     let (mut s_out, mut r_out) = (CTm::default(), CTm::default());
     arm_subj();
@@ -651,8 +691,8 @@ unsafe fn grade_broken_down(cfg: &str, secs: i64) {
     let r_g = ref__gmtime32(&secs32);
     let r_g_val = if r_g.is_null() { None } else { Some((*r_g).nine()) };
     let r_side = take_ref();
-    both("_gmtime32", cfg, s_g_val, r_g_val);
-    both("_gmtime32 side", cfg, s_side, r_side);
+    gmtime_both(secs32 as i64, "_gmtime32", cfg, s_g_val, r_g_val);
+    gmtime_both(secs32 as i64, "_gmtime32 side", cfg, s_side, r_side);
 
     arm_subj();
     let s_l = _localtime32(&secs32);
@@ -672,9 +712,9 @@ unsafe fn grade_broken_down(cfg: &str, secs: i64) {
     arm_ref();
     let r_rc = ref__gmtime32_s(&mut r_out, &secs32);
     let r_side = take_ref();
-    both("_gmtime32_s rc", cfg, s_rc, r_rc);
-    both("_gmtime32_s out", cfg, s_out.nine(), r_out.nine());
-    both("_gmtime32_s side", cfg, s_side, r_side);
+    gmtime_both(secs32 as i64, "_gmtime32_s rc", cfg, s_rc, r_rc);
+    gmtime_both(secs32 as i64, "_gmtime32_s out", cfg, s_out.nine(), r_out.nine());
+    gmtime_both(secs32 as i64, "_gmtime32_s side", cfg, s_side, r_side);
 
     let (mut s_out, mut r_out) = (CTm::default(), CTm::default());
     arm_subj();
@@ -1433,6 +1473,7 @@ fn main() {
         // Absolute checks first: if the substrate is not producing real output, the
         // 375k differential rows below are 375k comparisons of nothing against nothing.
         canaries();
+        grade_windows_gmtime();
 
         for (zone_name, zone) in ZONES {
             grade_clock(zone);

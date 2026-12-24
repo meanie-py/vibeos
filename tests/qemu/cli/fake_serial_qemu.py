@@ -89,6 +89,15 @@ def monitor():
                 result = "Error: fixture load on running guest"
             else:
                 send(load_line)
+        elif op == "fixture-close-serial":
+            with serial_lock:
+                chat_stopped.set()
+                send_last = os.environ.get("VIBEOS_FAKE_SERIAL_LAST", "")
+                ser.sendall(send_last.encode("latin1"))
+                ser.close()
+        elif op == "query-chardev":
+            name = "disconnected:unix:ser0" if ser.fileno() < 0 else "unix:ser0"
+            result = [{"label": "ser0", "filename": name, "frontend-open": True}]
         elif op == "query-status":
             result = {
                 "status": "running" if running.is_set() else "paused",

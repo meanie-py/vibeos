@@ -2542,6 +2542,30 @@ unsafe extern "C" fn co_IntProcessKeyboardMessage(Msg: *mut MSG, RemoveMessages:
     let mut Ret: BOOL = TRUE as BOOL;
     let mut bKeyUpDown: BOOL = FALSE as BOOL;
     let pti: PTHREADINFO = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+
+    // DIVERGES from the C: a key pressed right after the front window changed was queued before this
+    // thread had made its window active, so it names no window and counts as a system key. It goes to
+    // the window that has the focus now, as an ordinary key unless it is Alt or F10, as on Windows 11
+    // (tools/payloads/nextwin). The C handed it out without a window and it was lost.
+    if (*Msg).hwnd.is_null() {
+        let Focus: PWND = (*(*pti).MessageQueue).spwndFocus;
+        if !Focus.is_null() && head_pti(Focus) == pti {
+            (*Msg).hwnd = UserHMGetHandle(Focus);
+            let Key = (*Msg).wParam as i32;
+            let IsSystemKey = (HIWORD((*Msg).lParam as DWORD) & KF_ALTDOWN) != 0
+                || Key == VK_F10 as i32
+                || Key == VK_MENU as i32
+                || Key == VK_LMENU as i32
+                || Key == VK_RMENU as i32;
+            if !IsSystemKey {
+                if (*Msg).message == WM_SYSKEYDOWN {
+                    (*Msg).message = WM_KEYDOWN;
+                } else if (*Msg).message == WM_SYSKEYUP {
+                    (*Msg).message = WM_KEYUP;
+                }
+            }
+        }
+    }
     let uMsg: UINT = (*Msg).message;
 
     if uMsg == VK_PACKET as UINT {
@@ -2721,12 +2745,26 @@ unsafe extern "C" fn filter_contains_hw_range(first: UINT, mut last: UINT) -> IN
     1
 }
 
-unsafe fn is_mouse_message(message: UINT) -> BOOL {
+fn is_mouse_message(message: UINT) -> BOOL {
     ((message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)
         || (message >= WM_XBUTTONDOWN && message <= WM_XBUTTONDBLCLK)
         || (message >= WM_MBUTTONDOWN && message <= WM_MBUTTONDBLCLK)
         || (message >= WM_LBUTTONDOWN && message <= WM_RBUTTONDBLCLK)) as BOOL
 }
+/// The next hardware message is a key that was queued while its program had no active window.
+pub unsafe fn next_key_has_no_window(pti: PTHREADINFO) -> bool {
+    let Head: PLIST_ENTRY =
+        core::ptr::addr_of_mut!((*(*pti).MessageQueue).HardwareMessagesListHead);
+    let First: PLIST_ENTRY = (*Head).Flink;
+    if First == Head {
+        return false;
+    }
+    let Message = (First as *mut u8)
+        .offset(-(core::mem::offset_of!(USER_MESSAGE, ListEntry) as isize))
+        as PUSER_MESSAGE;
+    (*Message).Msg.hwnd.is_null() && IS_KBD_MESSAGE((*Message).Msg.message) != 0
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn co_MsqPeekHardwareMessage(
     pti: PTHREADINFO,

@@ -62,6 +62,12 @@ void fs_write(off_t pos, int size, void *data);
    starting at POS. If write_immed is zero, the change is added to a list in
    memory. */
 
+#ifdef __REACTOS__
+void fs_flush(void);
+
+/* Writes the queued changes. The volume must be locked. */
+
+#endif
 int fs_close(int write);
 
 /* Closes the filesystem, performs all pending changes if WRITE is non-zero

@@ -4948,7 +4948,10 @@ pub unsafe fn CDefView_InvokeContextMenuCommand_body(this: *mut CDefView, pCM: &
     );
 
     IUnknown_SetSite(pContext.cast(), core::ptr::null_mut());
-    ((*(**pCM).lpVtbl).Release)(*pCM);
+    // CComPtr::Release also clears the pointer, and the callers' clean-up relies on it: left set,
+    // it would use and release the menu a second time.
+    *pCM = core::ptr::null_mut();
+    ((*(*pContext).lpVtbl).Release)(pContext);
 
     if FAILED_UNEXPECTEDLY!(hr) {
         return hr;

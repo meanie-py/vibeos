@@ -878,6 +878,12 @@ pub unsafe extern "C" fn msvcrt_init_signals() {
 pub unsafe extern "C" fn msvcrt_free_signals() {
     SetConsoleCtrlHandler(Some(msvcrt_console_handler), FALSE as BOOL);
 }
+/// SIGABRT_COMPAT (6), the number other compilers' headers give SIGABRT, shares SIGABRT's
+/// handler on Windows. The handler is still passed the number that was raised.
+#[cfg(not(feature = "ucrtsupport"))]
+fn signal_slot(sig: i32) -> i32 {
+    if sig == 6 { SIGABRT as i32 } else { sig }
+}
 #[cfg(not(feature = "ucrtsupport"))]
 #[no_mangle]
 pub unsafe extern "C" fn signal(sig: i32, func: __sighandler_t) -> __sighandler_t {
@@ -887,6 +893,7 @@ pub unsafe extern "C" fn signal(sig: i32, func: __sighandler_t) -> __sighandler_
         return SIG_ERR();
     }
 
+    let sig = signal_slot(sig);
     match sig as u32 {
         SIGABRT | SIGFPE | SIGILL | SIGSEGV | SIGINT | SIGTERM | SIGBREAK => {
             ret = sighandlers[sig as usize];
@@ -903,8 +910,9 @@ pub unsafe extern "C" fn signal(sig: i32, func: __sighandler_t) -> __sighandler_
 #[no_mangle]
 pub unsafe extern "C" fn raise(sig: i32) -> i32 {
     let handler: __sighandler_t;
+    let slot = signal_slot(sig);
 
-    match sig as u32 {
+    match slot as u32 {
         SIGFPE | SIGILL | SIGSEGV => {
             handler = sighandlers[sig as usize];
             if sig_addr(handler) == 0 {
@@ -930,12 +938,12 @@ pub unsafe extern "C" fn raise(sig: i32) -> i32 {
             }
         }
         SIGABRT | SIGINT | SIGTERM | SIGBREAK => {
-            handler = sighandlers[sig as usize];
+            handler = sighandlers[slot as usize];
             if sig_addr(handler) == 0 {
                 _exit(3);
             }
             if sig_addr(handler) != SIG_IGN_ADDR {
-                sighandlers[sig as usize] = SIG_DFL;
+                sighandlers[slot as usize] = SIG_DFL;
                 if let Some(h) = handler {
                     h(sig);
                 }

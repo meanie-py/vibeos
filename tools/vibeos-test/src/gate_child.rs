@@ -374,20 +374,20 @@ pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Valu
     if payload.is_empty() {
         return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 1, "no payload named".into()));
     }
-    if payload.starts_with("wow64winetest") {
-        // Its binaries come from the i386 test tree. `build` makes that in a building gate, but
+    if let Some((arch, dir)) = payload_test_tree(&payload) {
+        // Its binaries come from a test tree. `build` makes the i386 one in a building gate, but
         // not under --no-build, and a later `--test-tree --winetests user32` narrows it: the
         // lane then failed on a stale tree (20261221-173857-2O6OD5). A no-op when current.
-        let suites = match wow64_suites(repo) {
+        let suites = match payload_suites(repo, dir) {
             Ok(s) => s,
-            Err(e) => return Ok(fail("PAYLOAD_BUILD_FAIL", "wow64winetest's suite list", 1, e.to_string())),
+            Err(e) => return Ok(fail("PAYLOAD_BUILD_FAIL", "the payload's suite list", 1, e.to_string())),
         };
-        let tests = test_tree_command(repo, &suites);
+        let tests = test_tree_command(repo, arch, &suites);
         let cp = execute(host, repo, &root, json!(tests), env(a), Value::Null)?;
         let rc = cp["returncode"].as_i64().unwrap_or(1);
         if rc != 0 {
             let why = format!("`{}` exited {rc}: {}", tests[1..].join(" "), last_words(&console(&cp), 240));
-            return Ok(fail("PAYLOAD_BUILD_FAIL", "i386 test tree", rc, why));
+            return Ok(fail("PAYLOAD_BUILD_FAIL", "test tree", rc, why));
         }
     }
     if let Err(e) = vibeos_build::ops::api(
@@ -792,7 +792,7 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         // suite in wow64winetest/suites.txt whole. 23 targets, not the corpus: ~5 min cold,
         // a no-op warm.
         let suites = wow64_suites(repo)?;
-        let tests = test_tree_command(repo, &suites);
+        let tests = test_tree_command(repo, "i386", &suites);
         let tp = host.call(
             "command",
             json!({"argv":tests,"cwd":repo,"stage":"build:i386:tests","env":self::env(a)}),
@@ -1223,14 +1223,26 @@ mod run_door_tests {
     }
 }
 
-/// The build of the i386 test tree wow64winetest stages from.
-fn test_tree_command(repo: &Path, suites: &str) -> Vec<String> {
+/// The test tree a payload stages from: its arch, and the payload directory listing its suites.
+fn payload_test_tree(payload: &str) -> Option<(&'static str, &'static str)> {
+    match payload {
+        "wow64winetest" | "wow64winetest-slow" => Some(("i386", "wow64winetest")),
+        "crtwinetest" => Some(("amd64", "crtwinetest")),
+        _ => None,
+    }
+}
+/// The build of that test tree.
+fn test_tree_command(repo: &Path, arch: &str, suites: &str) -> Vec<String> {
     let cli = repo.join("vibeos-cli").to_string_lossy().into_owned();
-    [&cli, "build", "--arch", "i386", "--test-tree", "--winetests", suites].map(String::from).to_vec()
+    [&cli, "build", "--arch", arch, "--test-tree", "--winetests", suites].map(String::from).to_vec()
 }
 /// wow64winetest/suites.txt, comma-joined: the suites the gate's i386 test tree builds.
 pub fn wow64_suites(repo: &Path) -> Result<String> {
-    let p = repo.join("tools/payloads/wow64winetest/suites.txt");
+    payload_suites(repo, "wow64winetest")
+}
+/// tools/payloads/<payload>/suites.txt, comma-joined.
+fn payload_suites(repo: &Path, payload: &str) -> Result<String> {
+    let p = repo.join("tools/payloads").join(payload).join("suites.txt");
     let text = fs::read_to_string(&p).map_err(|e| Error::new(format!("{}: {e}", p.display())))?;
     let list = parse_suites(&text);
     if list.is_empty() {
@@ -1252,7 +1264,8 @@ mod wow64_suites_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let suites = super::wow64_suites(&root).unwrap();
         assert!(suites.starts_with("user32,"));
-        assert_eq!(super::test_tree_command(&root, &suites)[1..], ["build", "--arch", "i386", "--test-tree", "--winetests", &suites]);
+        assert_eq!(super::payload_suites(&root, "crtwinetest").unwrap(), "msvcrt,ucrtbase");
+        assert_eq!(super::test_tree_command(&root, "i386", &suites)[1..], ["build", "--arch", "i386", "--test-tree", "--winetests", &suites]);
     }
 }
 #[cfg(test)]

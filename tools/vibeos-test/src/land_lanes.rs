@@ -257,7 +257,7 @@ mod tests {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
         for p in PAYLOAD_LANES {
             let covers = covers(repo, p).unwrap();
-            assert_eq!(covers.is_empty(), !p.lane.starts_with("wow64-wine"), "{}", p.lane);
+            assert_eq!(covers.is_empty(), p.lane == "appstorm32", "{}", p.lane);
         }
     }
     #[test]

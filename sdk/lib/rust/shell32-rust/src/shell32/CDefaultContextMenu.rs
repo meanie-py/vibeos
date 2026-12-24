@@ -1389,38 +1389,31 @@ pub unsafe fn CDefaultContextMenu_LoadDynamicContextMenuHandler_body(this: *mut 
         return S_OK;
     }
 
-    let mut pcm: *mut IContextMenu = core::ptr::null_mut();
-    let _pcm_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pcm));
-    let mut pcm_refcount = 0u32;
+    // Owning pointers: every return releases what it holds, and the entry takes `pcm` over.
+    let mut pcm = atl::CComPtr::<IContextMenu>::new();
     hr = SHCoCreateInstance(
         core::ptr::null_mut(),
-        (clsid).cast(),
+        clsid.cast(),
         core::ptr::null_mut(),
-        (core::ptr::addr_of!(IID_IContextMenu)).cast(), core::ptr::addr_of_mut!(pcm).cast(),
+        core::ptr::addr_of!(IID_IContextMenu).cast(),
+        pcm.GetAddressOf().cast(),
     );
     if hr < 0 {
         return hr;
     }
-    pcm_refcount += 1;
 
-    let mut pExtInit: *mut IShellExtInit = core::ptr::null_mut();
-    let _pExtInit_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pExtInit));
-    let mut pExtInit_refcount = 0u32;
-    hr = ((*(*pcm).lpVtbl).QueryInterface)(
-        pcm,
-        core::ptr::addr_of!(IID_IShellExtInit), core::ptr::addr_of_mut!(pExtInit).cast(),
+    let mut pExtInit = atl::CComPtr::<IShellExtInit>::new();
+    hr = ((*(*pcm.p).lpVtbl).QueryInterface)(
+        pcm.p,
+        core::ptr::addr_of!(IID_IShellExtInit),
+        pExtInit.GetAddressOf().cast(),
     );
     if hr < 0 {
-        if pcm_refcount > 0 {
-            ((*(*pcm).lpVtbl).Release)(pcm);
-            pcm = core::ptr::null_mut();
-        }
         return hr;
     }
-    pExtInit_refcount += 1;
 
-    hr = ((*(*pExtInit).lpVtbl).Initialize)(
-        pExtInit,
+    hr = ((*(*pExtInit.p).lpVtbl).Initialize)(
+        pExtInit.p,
         if !(*this).m_pDataObj.is_null() {
             core::ptr::null_mut()
         } else {
@@ -1430,37 +1423,19 @@ pub unsafe fn CDefaultContextMenu_LoadDynamicContextMenuHandler_body(this: *mut 
         hKey,
     );
     if hr < 0 {
-        if pExtInit_refcount > 0 {
-            ((*(*pExtInit).lpVtbl).Release)(pExtInit);
-            pExtInit = core::ptr::null_mut();
-        }
-        if pcm_refcount > 0 {
-            ((*(*pcm).lpVtbl).Release)(pcm);
-            pcm = core::ptr::null_mut();
-        }
         return hr;
     }
 
     if !(*this).m_site.is_null() {
-        IUnknown_SetSite(pcm.cast(), (*this).m_site.cast());
+        IUnknown_SetSite(pcm.p.cast(), (*this).m_site.cast());
     }
 
     (*this).m_DynamicEntries.AddTail(DynamicShellEntry {
         iIdCmdFirst: 0,
         NumIds: 0,
         ClassID: *clsid.cast(),
-        pCM: atl::CComPtr { p: pcm },
+        pCM: pcm,
     });
-    pcm_refcount += 1;
-
-    if pExtInit_refcount > 0 {
-        ((*(*pExtInit).lpVtbl).Release)(pExtInit);
-        pExtInit = core::ptr::null_mut();
-    }
-    if pcm_refcount > 0 {
-        ((*(*pcm).lpVtbl).Release)(pcm);
-        pcm = core::ptr::null_mut();
-    }
 
     S_OK
 }

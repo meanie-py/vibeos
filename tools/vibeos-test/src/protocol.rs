@@ -124,6 +124,8 @@ struct SerialBuffer {
     bytes: Vec<u8>,
     last: Instant,
     dead: bool,
+    /// What ended the reader and when, if it was the connection.
+    end: Option<(String, chrono::DateTime<chrono::Local>)>,
     error: Option<String>,
 }
 pub struct SerialClient {
@@ -154,6 +156,7 @@ impl SerialClient {
                 bytes: Vec::new(),
                 last: Instant::now(),
                 dead: false,
+                end: None,
                 error: None,
             })),
             closed: Arc::new(AtomicBool::new(false)),
@@ -302,6 +305,7 @@ impl SerialClient {
                         }
                         if let Ok(mut b) = shared.lock() {
                             b.dead = true;
+                            b.end = Some(("the connection was closed (end of stream)".into(), chrono::Local::now()));
                         }
                         break;
                     }
@@ -364,6 +368,15 @@ impl SerialClient {
                         ) => {}
                     Err(e) => {
                         if closed.load(Ordering::Acquire) {
+                            break;
+                        }
+                        // A connection does not come back from an error. The text so far is
+                        // still handed over; `stopped` then gives the reason.
+                        if stream.is_some() {
+                            if let Ok(mut b) = shared.lock() {
+                                b.dead = true;
+                                b.end = Some((format!("the connection failed ({e})"), chrono::Local::now()));
+                            }
                             break;
                         }
                         if let Ok(mut b) = shared.lock() {
@@ -517,6 +530,21 @@ impl SerialClient {
             let _ = h.join();
         }
         self.listener = None;
+    }
+    /// Why nothing can arrive any more: the reader has ended, though nobody closed this client.
+    /// None while it reads, and as long as text it did read is still to be taken.
+    pub fn stopped(&self) -> Option<String> {
+        let reader = self.reader.as_ref()?;
+        let b = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        if self.closed.load(Ordering::Acquire) || b.bytes.len() > self.pos {
+            return None;
+        }
+        let why = match &b.end {
+            Some((why, at)) => format!("{why} at {}", at.format("%H:%M:%S%.3f")),
+            None if reader.is_finished() => "the reader thread ended".into(),
+            None => return None,
+        };
+        Some(format!("{why}, after {} bytes, the last one {:.1}s ago", b.bytes.len(), b.last.elapsed().as_secs_f64()))
     }
     pub fn consumed_position(&self) -> usize {
         self.pos
@@ -797,6 +825,96 @@ mod tests {
     fn latin1_is_byte_preserving() {
         assert_eq!(latin1(&[b'a', 255]), "aÿ");
         assert_eq!(unicode_offset("aÿ", 2), 3);
+    }
+    /// The boot wait takes the text up to the marker, then the payload wait goes on reading,
+    /// while the guest never pauses. On a busy machine, 40 times: nothing may be missing.
+    /// (200 rounds with twice as many burners as CPUs passed as well, 2026-12-24.)
+    #[test]
+    fn no_byte_is_lost_between_the_boot_wait_and_the_next_reader() {
+        let busy = Arc::new(AtomicBool::new(true));
+        let burners: Vec<_> = (0..8)
+            .map(|_| {
+                let busy = busy.clone();
+                thread::spawn(move || {
+                    while busy.load(Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+            })
+            .collect();
+        for round in 0..40 {
+            let mut client = SerialClient::new();
+            let port = client.listen_tcp("127.0.0.1", 0).unwrap();
+            let guest = thread::spawn(move || {
+                let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                let mut sent = String::new();
+                for n in 0..400 {
+                    let text = if n == 100 + round % 7 { "shell ready\n".into() } else { format!("line {n}\n") };
+                    line.write_all(text.as_bytes()).unwrap();
+                    sent += &text;
+                }
+                sent
+            });
+            client.accept(Duration::from_secs(60)).unwrap();
+            let mut got = client.read_until("shell ready", Duration::from_secs(60)).unwrap();
+            assert!(got.ends_with("shell ready"));
+            while client.stopped().is_none() {
+                got += &client.read_available(Duration::from_millis(20)).unwrap();
+            }
+            assert_eq!(got, guest.join().unwrap(), "round {round}");
+        }
+        busy.store(false, Ordering::Relaxed);
+        for burner in burners {
+            burner.join().unwrap();
+        }
+    }
+    #[test]
+    fn a_reader_that_ended_says_so_only_after_its_text_is_taken() {
+        let mut client = SerialClient::new();
+        assert!(client.stopped().is_none(), "nothing was ever connected");
+        let port = client.listen_tcp("127.0.0.1", 0).unwrap();
+        let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.accept(Duration::from_secs(60)).unwrap();
+        assert!(client.stopped().is_none());
+        line.write_all(b"cut in the mid").unwrap();
+        drop(line);
+        while !client.snapshot().2 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(client.stopped().is_none(), "there is text to take");
+        assert_eq!(client.read_available(Duration::ZERO).unwrap(), "cut in the mid");
+        let why = client.stopped().unwrap();
+        assert!(why.starts_with("the connection was closed (end of stream) at "), "{why}");
+        assert!(why.contains(", after 14 bytes, "), "{why}");
+        client.close();
+        assert!(client.stopped().is_none(), "closed on purpose");
+    }
+    #[test]
+    fn a_connection_that_fails_is_told_from_one_that_was_closed() {
+        let mut client = SerialClient::new();
+        let port = client.listen_tcp("127.0.0.1", 0).unwrap();
+        let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.accept(Duration::from_secs(60)).unwrap();
+        line.write_all(b"text").unwrap();
+        while client.snapshot().0 != "text" {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // Closing with no linger resets the connection.
+        let linger = libc::linger { l_onoff: 1, l_linger: 0 };
+        // SAFETY: a live socket, and a linger of the size given.
+        let set = unsafe {
+            libc::setsockopt(std::os::fd::AsRawFd::as_raw_fd(&line), libc::SOL_SOCKET, libc::SO_LINGER,
+                std::ptr::from_ref(&linger).cast(), std::mem::size_of::<libc::linger>() as u32)
+        };
+        assert_eq!(set, 0);
+        drop(line);
+        while !client.snapshot().2 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(client.read_available(Duration::ZERO).unwrap(), "text");
+        let why = client.stopped().unwrap();
+        assert!(why.starts_with("the connection failed (Connection reset by peer"), "{why}");
+        assert_eq!(client.read_available(Duration::ZERO).unwrap(), "", "not an I/O error of our own log");
     }
     #[test]
     fn events_are_bounded() {

@@ -1571,8 +1571,6 @@ mod _force_shim_symbols {
             fn KiGetGdtDescriptorBase();
             fn KiGetGdtEntry();
             fn KiInitGdtEntry();
-            fn KiRestoreXState();
-            fn KiSaveXState();
             fn KiSendEOI();
             fn KiSetGdtDescriptorBase();
             fn KiSetGdtDescriptorLimit();
@@ -1617,7 +1615,7 @@ mod _force_shim_symbols {
             KfRaiseIrql,
         ];
         #[used]
-        static REFS_C: [unsafe extern "C" fn(); 34] = [
+        static REFS_C: [unsafe extern "C" fn(); 32] = [
             KeGetPcr,
             KeMemoryBarrier,
             KeQueryInterruptHandler,
@@ -1625,8 +1623,6 @@ mod _force_shim_symbols {
             KiGetGdtDescriptorBase,
             KiGetGdtEntry,
             KiInitGdtEntry,
-            KiRestoreXState,
-            KiSaveXState,
             KiSendEOI,
             KiSetGdtDescriptorBase,
             KiSetGdtDescriptorLimit,

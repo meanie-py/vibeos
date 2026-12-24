@@ -1,0 +1,29 @@
+# The references shell32 keeps on other objects: a context menu's shell extensions
+# (CDefaultContextMenu.cpp) and the folder browser's parent folders (brfolder.cpp), and the lists
+# that browseui's autocomplete worker copies (CAutoComplete.cpp). No oracle:
+# shell32 is the system's, so the expectations state what the C++ computes (probes/shellrefs.c).
+# The probe runs under page heap, where a use of a freed object faults at the use.
+module: shell32_refs
+variants:
+  rust: '%SystemRoot%\bin\modrun\shellrefs.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/shellrefs-{arch}.exe', dest: bin/modrun/shellrefs.exe}
+cases:
+  - id: refs
+    expect:
+      - 'desktop hr=00000000 page heap 1'
+      - 'menu register hr=00000000'
+      - 'menu create hr=00000000'
+      - 'menu query ok 1 items 1 held 1'
+      - 'menu invoke hr=00000000'
+      - 'menu lowest when called 1 left 0'
+      - 'menu failed init query ok 1 items 0 held 0'
+      - 'menu failed init lowest when called 2 left 0'
+      - 'file menu hr=00000000'
+      - 'file menu query ok 1 filled 1'
+      - 'browse 3 times: desktop folder references +0'
+      - 'autocomplete hr=00000000'
+      - 'autocomplete round 2 typed 1'
+      - 'probe done'
+      - 'exit 00000000'
+    timeout: 240

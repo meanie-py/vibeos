@@ -13331,6 +13331,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "vfatlib-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "vfatlib-rust"
 version = "0.1.0"
 dependencies = [

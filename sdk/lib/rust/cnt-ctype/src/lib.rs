@@ -96,10 +96,12 @@ pub mod pure {
         (CTYPE[1 + (c as u8) as usize] as i32) & flags
     }
 
-    /// `__isascii(c)` = `(unsigned char)c <= 0x7f` (low byte only).
+    /// `__isascii(c)` = `(unsigned)c < 0x80`.
     #[inline]
     pub fn isascii(c: i32) -> i32 {
-        (((c as u8) as i32) <= 0x7f) as i32
+        // The C function compares only the low 8 bits, so U+0100 is ASCII there. The C header's
+        // macro and Windows 11 (crtvalue, ntdll iswascii) compare the whole value.
+        ((c as u32) < 0x80) as i32
     }
     /// `__toascii(c)` = `(unsigned int)c & 0x7f`.
     #[inline]

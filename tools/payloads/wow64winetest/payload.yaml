@@ -49,6 +49,12 @@ covers:
   - sdk/lib/rust/hlink-rust/
   - sdk/lib/rust/shcore-rust/
   - sdk/lib/rust/mstask-rust/
+  - sdk/lib/rust/msvcrt-crt-rust/
+  - sdk/lib/rust/crt-shared-rust/
+  - sdk/lib/rust/cnt-rust/
+  - sdk/lib/rust/ucrt-rust/
+  - modules/rostests/winetests/msvcrt/
+  - modules/rostests/winetests/ucrtbase/
   - modules/rostests/winetests/user32/
   - modules/rostests/winetests/msxml3/
   - modules/rostests/winetests/pdh/
@@ -136,6 +142,10 @@ binaries:
     dest: bin/shcore_winetest.exe
   - src: build-i386-tests/modules/rostests/winetests/mstask/mstask_winetest.exe
     dest: bin/mstask_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/msvcrt/msvcrt_winetest.exe
+    dest: bin/msvcrt_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/ucrtbase/ucrtbase_winetest.exe
+    dest: bin/ucrtbase_winetest.exe
 
 test:
   # Without this, winlogon's tour of stock i386 applets runs beside the suites: clipbrd reopens the

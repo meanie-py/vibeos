@@ -85,7 +85,7 @@ cmd_help-rust 2
 cmlib-rust 122
 cnt-ctype 38
 cnt-difftest 383
-cnt-rust 299
+cnt-rust 301
 cnt-rust-lib 2
 combase-rust 630
 comctl32-rust 2155
@@ -413,8 +413,8 @@ mstask-rust 122
 mstsc-rust 32
 msutb-rust 2081
 msv1_0-rust 72
-msvcrt-crt-rust 1356
-msvcrt-difftest 697
+msvcrt-crt-rust 1358
+msvcrt-difftest 701
 msvcrt-scanf-difftest 43
 msvcrt-seh-difftest 19
 msvcrt-sys 1
@@ -710,7 +710,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2059
+user32-rust 2060
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 5
@@ -729,7 +729,8 @@ vdm-rust 19
 verifier-rust 9
 version-rust 44
 vf-rust 4
-vfatlib-rust 21
+vfatlib-difftest 3
+vfatlib-rust 22
 vfatxlib-rust 10
 vioblk-rust 58
 virtdisk-rust 15
@@ -793,7 +794,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1140
+wow64-rust 1143
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

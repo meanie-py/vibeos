@@ -32,7 +32,7 @@
 extern crate msvcrt_crt_rust;
 
 use core::ffi::c_void;
-use msvcrt_difftest::fixture::CODEPAGES;
+use msvcrt_difftest::fixture::{windows_johab, CODEPAGES};
 
 extern "C" {
     /// The shipping Rust, and the genuine C compiled by build.rs.
@@ -42,6 +42,7 @@ extern "C" {
     /// LCMapStringW, so this has to be set first or both sides build the wrong table —
     /// identically, and the case would pass having graded the wrong codepage.
     fn nls_set_active_codepage(cp: u32);
+    fn mbcinfo_mbctype(mbcinfo: *const c_void) -> *const u8;
     fn mbcinfo_diff(a: *const c_void, b: *const c_void, out: *mut u8, n: usize) -> i32;
 }
 
@@ -76,6 +77,7 @@ fn main() {
              supposed to be buildable — a pair of NULLs here is agreement about nothing."
         );
 
+        unsafe { windows_johab(cp, mbcinfo_mbctype(reference) as *mut u8) };
         let mut msg = [0u8; 160];
         let differs =
             unsafe { mbcinfo_diff(subject, reference, msg.as_mut_ptr(), msg.len()) } != 0;
