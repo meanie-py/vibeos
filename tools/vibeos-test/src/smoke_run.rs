@@ -521,6 +521,14 @@ fn payload_stage(
         c.class(text(&crash, "classification"))?
     }
     let mut salient = crash["salient"].as_array().cloned().unwrap_or_default();
+    // pytest prints it more than once; the exception's own line is enough.
+    let lost = text(&proc, "stdout").lines().find_map(|l| l.find(crate::vm::SERIAL_LOST).map(|at| l[at..].to_owned()));
+    if let Some(lost) = lost {
+        if crash.is_null() && matches!(c.classification()?.as_str(), "" | "NET_FLAKE") {
+            c.class("SERIAL_LOST")?
+        }
+        salient.push(json!(lost));
+    }
     salient.extend([
         json!(summary),
         json!(format!(
