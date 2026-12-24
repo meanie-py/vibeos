@@ -312,6 +312,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let arch = s(a, "arch", "").to_owned();
     crate::arch(&arch)?;
+    if args["hal_pic"] == true {
+        return Err(
+            "--hal-pic built the i386 kernel's PIC HAL, and the i386 kernel is gone".into(),
+        );
+    }
     let dir = a["build_dir"]
         .as_str()
         .map(PathBuf::from)

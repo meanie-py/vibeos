@@ -72,15 +72,16 @@ def project(tmp_path):
 
 def test_binary_write_check_stale_and_stdout(project):
     target = project / "output.res"
-    result = run(project, "win32k-res", "--arch", "amd64", "--output", target)
+    generate = ["win32k-res", "--arch", "amd64", "--output", target]
+    result = run(project, *generate)
     assert result.returncode == 0, result.stderr
     assert target.read_bytes() == b"\0RESOURCE\0"
     stamp = target.stat().st_mtime_ns
-    assert run(project, "win32k-res", "--arch", "amd64", "--output", target).returncode == 0
+    assert run(project, *generate).returncode == 0
     assert target.stat().st_mtime_ns == stamp
-    assert run(project, "win32k-res", "--arch", "amd64", "--output", target, "--check").returncode == 0
+    assert run(project, *generate, "--check").returncode == 0
     target.write_bytes(b"stale")
-    assert run(project, "win32k-res", "--arch", "amd64", "--output", target, "--check").returncode == 1
+    assert run(project, *generate, "--check").returncode == 1
     assert target.read_bytes() == b"stale"
     result = run(project, "win32k-res", "--arch", "amd64", "--stdout")
     assert result.returncode == 0 and result.stdout == b"\0RESOURCE\0", result.stderr
