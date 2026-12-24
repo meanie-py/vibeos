@@ -5857,8 +5857,8 @@ one is why to check all by hand (first seen in `brfolder.cpp`).
 - **`CComPtr` operations that lose half of what they do** (Explorer died at every double-click and at
   the Run box, 2026-12-24; each bug hid the next). In C++ a copy adds a reference, `Release()`
   also clears the pointer, and a container's `operator=` copies its storage. Written out by hand
-  they became: `CComPtr { p: raw }` for a copy (no AddRef: the menu kept freed extensions; use
-  `CComPtr::from_addref`, or move the owner), `Release(*pCM)` without `*pCM = null` (the caller's
+  they became: `CComPtr { p: raw }` for a copy (no AddRef: the menu kept freed extensions; call
+  AddRef first, or move the owner), `Release(*pCM)` without `*pCM = null` (the caller's
   guard released the menu again), and `ptr::read(&list)` for `=` (two owners of one buffer; use
   `clone()`). `CStringW s(MAKEINTRESOURCEW(id))` is the same kind of loss: it loads the string, while
   `id as *mut u16` is a pointer to nothing. A ported `CStringW` must load from its own module

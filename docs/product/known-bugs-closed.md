@@ -11,7 +11,8 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   the string (`send_to_menu.rs`), and `InvokeContextMenuCommand` released the menu without clearing
   the caller's pointer (`CDefView.rs`). At the Run box, autocomplete's worker shared its list's
   buffer with the list (`CAutoComplete_cpp_h.rs`): Explorer died in 4 of 6 boots before and in none
-  of 12 after; that this list is the cause is inferred from the logs, not traced. Every test stopped
+  of 12 after. Under page heap, two discs that differ only in that fix: 4 of 4 boots die in
+  `CStringW`'s destructor without it, none of 4 with it. Every test stopped
   when the desktop appeared, so none saw it; `install-smoke` now opens an icon's menu and
   double-clicks it, and modrun has `shell32_refs`. Manual: "`CComPtr` operations that lose half of
   what they do". The other uses of these types: the open entry in `vibeos-roadmap.md`.
