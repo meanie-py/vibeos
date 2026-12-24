@@ -11,8 +11,10 @@ NTSYSAPI NTSTATUS NTAPI NtCreateSection(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES
 NTSYSAPI NTSTATUS NTAPI NtCreateProcessEx(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, HANDLE, ULONG, HANDLE, HANDLE, HANDLE, BOOLEAN);
 
 #define ROUNDS 200              /* processes in a batch */
-#define BATCHES 8               /* the loss falls over the first ones: see where it settles */
+#define BATCHES 4
 #define TOUCHED 16              /* pages written in each process */
+#define KNOWN_LEAK 2            /* pages every process keeps on vibeos (docs/product/vibeos-roadmap.md) */
+#define SLACK (ROUNDS / 2)      /* pages in a batch that may be other programs' */
 
 static int failed;
 
@@ -85,12 +87,9 @@ static void image(const char *path, const char *bits)
         if (left < fewest) fewest = left;
         if (before < 0 || objects < 1) { say("[NOTHREAD] FAIL no count of pages or processes\n"); failed = 1; }
     }
-    /* A process that keeps what was written into it, or more, was never cleaned up. A few pages
-     * are a known leak of every process on vibeos (docs/product/vibeos-roadmap.md): once that is
-     * fixed, one page per process must fail here. */
-    if (least >= ROUNDS * TOUCHED) { say("[NOTHREAD] FAIL %s-bit: each process keeps about %ld pages\n", bits, least / ROUNDS); failed = 1; }
-    else if (least >= ROUNDS) say("[NOTHREAD] TODO %s-bit: each process keeps about %ld pages\n", bits, least / ROUNDS);
-    else say("[NOTHREAD] NOTE %s-bit: the known leak did not show: if it is fixed, one page per process must fail\n", bits);
+    if (least > ROUNDS * KNOWN_LEAK + SLACK) { say("[NOTHREAD] FAIL %s-bit: at best %ld pages lost in %d processes\n", bits, least, ROUNDS); failed = 1; }
+    else if (least > SLACK) say("[NOTHREAD] TODO %s-bit: at best %ld pages lost in %d processes, the known leak\n", bits, least, ROUNDS);
+    else say("[NOTHREAD] NOTE %s-bit: the known leak did not show: if it is fixed, set KNOWN_LEAK to 0\n", bits);
     if (fewest >= ROUNDS / 10) { say("[NOTHREAD] FAIL %s-bit: %ld process objects left\n", bits, fewest); failed = 1; }
     CloseHandle(section); CloseHandle(file);
 }
