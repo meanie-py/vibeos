@@ -974,6 +974,10 @@ land; date every addition.** Source docs live in `docs/engineering/archive/`.
   **Owner:** none. **Plan:** this entry. **Next:** call PSCI `SYSTEM_RESET` from
   `HalReturnToFirmware`. **Done when:** a guest reboot restarts arm64.
 
+### Oplocks: what is not tested (2026-12-24)
+
+`tools/payloads/oplocks` runs on FAT, on amd64. Not tested: oplocks on NTFS, and `FILE_RESERVE_OPFILTER`.
+
 ### Rust bodies that do nothing where the C does work (audit 2026-12-21)
 
 Every fn in hal-rust, win32k-rust and the crates kernel-rust links whose body is empty or only returns
@@ -992,8 +996,9 @@ Not covered: a body that does only part of the work, and calls the Rust dropped.
 All 17 functions are written; the last was `MiFindInitializationCode` (2026-12-22).
 
 `scan_empty_export` now fails `check` on a new exported function that does nothing and gives no
-`EMPTY-BY-DESIGN: <reason>`. It does not see a body that only logs or returns a constant, and the empty
-exports already in the tree are its baseline, grouped by why each is empty. A script matched those 715
+`EMPTY-BY-DESIGN: <reason>`, and on any function that only logs or returns a constant while the C of that
+name in the tree does work (2026-12-24). The ones already in the tree are its baseline, the empty exports
+grouped by why each is empty. A script matched those 715
 by name against the C: 550 are empty or `UNIMPLEMENTED` there too (a random 20 checked by hand, all right)
 and 48 have no C function of that name. Of the rows whose C has a body, these are left:
 
@@ -1001,6 +1006,31 @@ and 48 have no C function of that name. Of the rows whose C has a body, these ar
   `FREE_PORT_ALLOCATED_SENSE_BUFFER`, with their `_EX` forms). No port driver in the tree allocates one.
   `classpnp`'s `SrbSetSenseInfoBuffer` and its length twin must first handle extended requests, which they ignore.
 - `RtlCheckForOrphanedCriticalSections` (rtl-sync): off by default in the C, and no caller found.
+
+Of the ones that only return a constant, these are left. Upstream wrote the first four after we had
+translated the stubs, so the C to translate is in the tree:
+
+- `pcix`: remove, stop, power and device state (#9637; `pdo.rs`, `fdo.rs`, `power.rs`).
+- `acpi`: `AcpiOsInitialize` and `AcpiOsTerminate`, the root pointer the boot loader hands over (#8980).
+- `shell32`: `DAD_SetDragImage`, `DAD_DragEnterEx`, `DAD_DragLeave` (#9256).
+- `shell32`: `PathIsSlowW`.
+- `classpnp`: three sense-data helpers of `scsi.h`, `ScsiValidateBlockCommandSenseDescriptor`,
+  `ScsiValidateInformationSenseDescriptor` and `ScsiConvertToFixedSenseFormat`; and the names its debug
+  output prints for commands, sense codes and SRB states.
+- `NtAreMappedFilesTheSame`, `NtExtendSection` and `MmCommitSessionMappedView` (`ARM3/section.rs`).
+- `cdrom`: `BootEnvironmentIsWinPE` always says no. `freeldr`: `MsgBoxPrint` shows nothing.
+
+A wider one-off search, which also counts C that is deleted from the tree, found 259 such functions;
+39 have been read, 220 have not.
+
+### Kernel requests the Rust does not answer (2026-12-24)
+
+- `NtSetInformationThread` and `NtQueryInformationThread` have no `ThreadNameInformation` (upstream #8484, C
+  in `ntoskrnl/ps/query.c`), so `SetThreadDescription` and `GetThreadDescription` fail. The query for
+  `ThreadHideFromDebugger` is missing too.
+- `SystemParametersInfo` refuses the numbers that came with Vista and later, among them
+  `SPI_GETCLIENTAREAANIMATION`, `SPI_GETCLEARTYPE` and `SPI_GETWHEELSCROLLCHARS`: the C has them behind
+  `_WIN32_WINNT >= 0x0600`, and we build with 0x502. We present ourselves as Windows 11, so they belong in.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a

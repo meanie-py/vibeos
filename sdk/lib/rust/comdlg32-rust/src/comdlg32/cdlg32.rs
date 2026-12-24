@@ -156,6 +156,7 @@ unsafe extern "system" fn CDLGCF_LockServer(
     S_OK
 }
 
+// EMPTY-BY-DESIGN: the class factories are only built for Vista and later; see below.
 #[no_mangle]
 pub unsafe extern "system" fn DllGetClassObject(rclsid: *const CLSID, riid: *const IID, ppv: *mut *mut ::core::ffi::c_void) -> HRESULT {
     // cdlg32.c guards the FileOpenDialog/FileSaveDialog factories with
