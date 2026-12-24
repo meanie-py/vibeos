@@ -149,7 +149,6 @@ KEYS: dict[str, list[list[str]]] = {
     "format": [["ret"]],
     "directory": [["ret"]],
     "boot-loader": [["ret"]],
-    "success": [["ret"]],
 }
 
 

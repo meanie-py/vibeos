@@ -281,7 +281,7 @@ def _decoy_args(work: Path) -> list[str]:
 
 def _remaster(arch: str, work: Path, setting: str, ask: bool = False) -> None:
     """A copy of the CD (_DECOY_CD) whose unattend.inf also has `setting`, or with `ask` one that
-    text setup doesn't follow; the original is left in `work` then."""
+    text setup doesn't follow (_answer_gui_setup)."""
     unattend = work / "unattend.inf"
     subprocess.run(
         [
@@ -302,7 +302,6 @@ def _remaster(arch: str, work: Path, setting: str, ask: bool = False) -> None:
     marker = "[Unattend]"
     assert marker in text, f"{_iso(arch)}: unattend.inf has no {marker} section"
     if ask:
-        (work / "answers.inf").write_text(text, "latin-1")
         text, changed = re.subn(r"(?mi)^(UnattendSetupEnabled\s*=\s*)yes", r"\1no", text)
         assert changed == 1, f"{_iso(arch)}: unattend.inf has {changed} UnattendSetupEnabled lines"
     unattend.write_text(text.replace(marker, f"{marker}\r\n{setting}", 1), "latin-1")
@@ -766,6 +765,25 @@ def _mcopy_into(disk: Path, copies: list[tuple[str, str]]) -> None:
     _mtools(disk, run, write=True)
 
 
+def _answer_gui_setup(disk: Path, work: Path) -> None:
+    """Have GUI setup take its answers from the answer file after a text setup by keyboard.
+
+    Text setup leaves $winnt$.inf: a section of its own, which says where the CD is, then the
+    answer file from the CD. Only the two switches change."""
+    target, local = "::/ReactOS/system32/$winnt$.inf", work / "winnt.inf"
+
+    def fetch(image: str, env: dict[str, str]) -> None:
+        subprocess.run(["mcopy", "-n", "-i", image, target, str(local)], check=True, env=env)
+
+    _mtools(disk, fetch, write=False)
+    text = local.read_bytes().decode("latin-1")
+    for switch in ("UnattendedInstall", "UnattendSetupEnabled"):
+        text, changed = re.subn(rf'(?mi)^({switch}\s*=\s*"?)no\b', r"\1yes", text)
+        assert changed == 1, f"$winnt$.inf has {changed} lines '{switch} = no':\n{text}"
+    local.write_bytes(text.encode("latin-1"))
+    _mcopy_into(disk, [(str(local), target)])
+
+
 def _arm_persist_probe(arch: str, disk: Path, work: Path) -> None:
     """Stage 3's setup: `sysfbprobe persist` in ReactOS\\bin, started by regtest.cmd.
 
@@ -903,6 +921,8 @@ def _wait_marker(vm: QemuVM) -> str:
                     print(note)
                 raise
             continue
+        if watch and getattr(config, "operator", None):
+            _see_the_end(vm, watch)
         if config.desktop_settle_seconds > 0:
             try:
                 out += vm.serial.read_until_idle(
@@ -917,6 +937,18 @@ def _wait_marker(vm: QemuVM) -> str:
                 pass
         vm._boot_output = out
         return out
+
+
+def _see_the_end(vm: QemuVM, watch: setupscreen.Watch) -> None:
+    """Setup prints its marker while it shows its last page, and that page stays for 15 seconds
+    when nobody presses a key."""
+    end = time.monotonic() + 12
+    while time.monotonic() < end and "success" not in watch.pages:
+        try:
+            watch.look(vm)
+        except (TimeoutError, ConnectionError, RuntimeError, OSError):
+            return  # setup has rebooted; the missing page is reported with the others
+        time.sleep(0.5)
 
 
 def _pause(vm: QemuVM) -> None:
@@ -1232,10 +1264,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         _check_vbr(arch, install_disk)
         if _by_keyboard(arch):
-            _mcopy_into(
-                install_disk,
-                [(str(root / "answers.inf"), "::/ReactOS/system32/$winnt$.inf")],
-            )
+            _answer_gui_setup(install_disk, root)
 
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
