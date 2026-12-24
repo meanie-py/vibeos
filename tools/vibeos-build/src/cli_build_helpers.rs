@@ -727,6 +727,25 @@ fn verify_flags(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     }
     Ok(json!(ok))
 }
+/// Every PE image under `dir`, whatever step made it and whatever it is called.
+fn images(dir: &Path) -> Result<Vec<PathBuf>> {
+    let (mut found, mut todo) = (vec![], vec![dir.to_owned()]);
+    while let Some(d) = todo.pop() {
+        for e in fs::read_dir(&d)? {
+            let e = e?;
+            let kind = e.file_type()?;
+            if kind.is_dir() {
+                todo.push(e.path());
+            } else if kind.is_file() {
+                let mut head = [0; 2];
+                if std::io::Read::read_exact(&mut fs::File::open(e.path())?, &mut head).is_ok() && head == *b"MZ" {
+                    found.push(e.path());
+                }
+            }
+        }
+    }
+    Ok(found)
+}
 fn clean(c: &mut Context<'_>) -> Result<Value> {
     let mut targets = strings(&c.fact("rust_targets", json!({}))?);
     targets.extend(strings(&c.fact("workspace_targets", json!({}))?));
@@ -737,6 +756,10 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
     let (made, beside) = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?;
     let mut outputs = strings(&c.fact("module_outputs", json!({}))?);
     outputs.extend(made.iter().map(|o| c.build.join(o).to_string_lossy().into_owned()));
+    // And every other image. A copy that only a target outside the boot media refreshes was 17
+    // days older than its original (filebrowser/browseui.dll), and boot/stripped keeps a copy of
+    // each image ever put on media.
+    outputs.extend(images(&c.build)?.iter().map(|p| p.to_string_lossy().into_owned()));
     outputs.sort();
     outputs.dedup();
     outputs.retain(|p| Path::new(p).is_file());
@@ -760,7 +783,7 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
     let mut paths = targets.clone();
     paths.extend(archives.clone());
     paths.extend(outputs.clone());
-    c.host.call("log",json!({"header":"clean","text":format!("--clean removed {} rust target dirs + {} lib*_rust.a + {} cargo-module outputs:\n{}",targets.len(),archives.len(),outputs.len(),paths.join("\n"))}))?;
+    c.host.call("log",json!({"header":"clean","text":format!("--clean removed {} rust target dirs + {} lib*_rust.a + {} images and cargo outputs:\n{}",targets.len(),archives.len(),outputs.len(),paths.join("\n"))}))?;
     c.stage(
         "clean",
         "ok",
@@ -770,12 +793,12 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
     )?;
     Ok(Value::Null)
 }
-/// Why a file that cargo makes may be older than the clean build that just ended: its path in
+/// Why an image, or a file that cargo makes, may be older than the clean build that just ended: its path in
 /// the build dir, and the reason.
 const KEPT_BY_CLEAN: &[(&str, &str)] = &[];
 
 /// After a clean build: how many cells were built and how many the cell cache restored, and
-/// that nothing cargo makes is older than the build's start (`a.since`, seconds).
+/// that no image and nothing cargo makes is older than the build's start (`a.since`, seconds).
 fn clean_check(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     let since = a["since"].as_f64().ok_or("clean_check needs the build's start")?;
     let state = c.host.call("get_run", json!({}))?;
@@ -789,7 +812,11 @@ fn clean_check(c: &mut Context<'_>, a: &Value) -> Result<Value> {
             _ => {} // a cell saying that it waits
         }
     }
-    let old: Vec<String> = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?.0.into_iter()
+    let mut made = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?.0;
+    for p in images(&c.build)? {
+        made.insert(p.strip_prefix(&c.build).map_err(|e| Error::new(e.to_string()))?.to_string_lossy().into_owned());
+    }
+    let old: Vec<String> = made.into_iter()
         .filter(|o| !KEPT_BY_CLEAN.iter().any(|(k, _)| k == o))
         .filter(|o| {
             let made = fs::metadata(c.build.join(o)).and_then(|m| m.modified());
@@ -1172,9 +1199,9 @@ mod clean_tests {
         }
     }
 
-    /// A cell, an archive, a spilled recipe with two images, and a C image, on a real tree.
+    /// A cell, an archive, a spilled recipe with two images, a C image and copies, on a real tree.
     #[test]
-    fn a_clean_build_leaves_nothing_that_cargo_makes() {
+    fn a_clean_build_leaves_no_image_and_nothing_that_cargo_makes() {
         let dir = tempfile::tempdir().unwrap();
         let (repo, build) = (dir.path(), dir.path().join("build-i386"));
         let put = |p: &str, text: &str| {
@@ -1190,14 +1217,18 @@ mod clean_tests {
             build c/c.dll: CUSTOM_COMMAND\n  COMMAND = cc -o c/c.dll\n"));
         put("CMakeFiles/k.sh", &format!("set -e\n\n{cargo}\n"));
         let made = ["dll/a/a.dll", "sdk/libb_rust.a", "kbd/one.dll", "kbd/two.dll"];
-        let kept = ["c/c.dll", "dll/a/a.cell-cache"]; // the latter is cmake's, the cell's spec
+        let images = ["c/c.dll", "boot/stripped/12ab-a.dll", "base/copy/a.ime"];
+        for p in images {
+            put(p, "MZ old");
+        }
+        let kept = ["c/c.o", "dll/a/a.cell-cache"]; // the latter is cmake's, the cell's spec
         for p in made.iter().chain(&kept).chain(&["dll/a/a.dll.d", "dll/a/CMakeFiles/a.publish/a.dll"]) {
             put(p, "old");
         }
         let mut host = Run(repo.join("run"), vec![]);
         let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
         clean(&mut c).unwrap();
-        for p in made.iter().chain(&["dll/a/a.dll.d", "dll/a/CMakeFiles/a.publish"]) {
+        for p in made.iter().chain(&images).chain(&["dll/a/a.dll.d", "dll/a/CMakeFiles/a.publish"]) {
             assert!(!build.join(p).exists(), "{p} was left");
         }
         assert!(kept.iter().all(|p| build.join(p).is_file()));
@@ -1221,6 +1252,13 @@ mod clean_tests {
         let said = &host.1[host.1.len() - 2..];
         assert_eq!(said[0]["detail"], "2 cells built, 1 restored by the cell cache, 0 files left from before");
         assert_eq!((&said[1]["status"], &said[1]["salient"]), (&json!("fail"), &json!(["kbd/two.dll"])));
+        // An image of any step counts, under any name.
+        date("kbd/two.dll", since + 1.);
+        put("base/copy/a.ime", "MZ");
+        date("base/copy/a.ime", since - 1.);
+        let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
+        assert_eq!(clean_check(&mut c, &json!({"since": since})).unwrap(), false);
+        assert_eq!(host.1.last().unwrap()["salient"], json!(["base/copy/a.ime"]));
     }
 }
 #[cfg(test)]

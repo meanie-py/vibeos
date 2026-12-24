@@ -130,9 +130,9 @@ provenance stamp.
   `bash ../tools/canon-run.sh ninja <target>` from inside it.
   `--seed` provisions it from the published snapshot instead.
 - **Warm by default** (incremental — fast iteration). `--clean` is *cold*: it removes
-  every rust target dir **and every file cargo publishes from one** (read from `build.ninja`, not
-  a list), so each cell is linked again or restored by the cell cache, whose key covers its inputs.
-  The `clean-check` stage says how many of each, and fails if one is older than the build.
+  every rust target dir, **every file cargo publishes from one** (read from `build.ninja`, not a
+  list) **and every other PE image** in the build dir, so each cell is linked again or restored by the cell cache, whose key covers its inputs.
+  The `clean-check` stage says how many of each, and fails if any image is older than the build.
   `VIBEOS_CELL_CACHE=0` links them all. C objects stay. The
   stamp records which mode was used; warm builds are flagged because cargo
   incremental *can mask regressions*.
