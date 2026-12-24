@@ -1,4 +1,5 @@
 # win32kapi: the gdi32 and user32 subtests that ports of upstream win32k changes are graded by.
+gdi32_apitest.exe CreateDIBSection
 gdi32_apitest.exe CreateHalftonePalette
 gdi32_apitest.exe GetDIBits
 gdi32_apitest.exe PolyTo

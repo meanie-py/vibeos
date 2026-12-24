@@ -84,6 +84,7 @@ list(APPEND SOURCE
 list(APPEND GDI32_APITEST_NATIVE_SEH
     AddFontResourceEx.c
     CreateDIBitmap.c
+    CreateDIBSection.c
     ExtCreatePen.c
     GetObject.c
     SetBrushOrgEx.c
