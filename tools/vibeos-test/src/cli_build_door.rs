@@ -701,6 +701,9 @@ impl Door<'_> {
             "binary_lints" => {
                 let run = self.bindings.run()?;
                 crate::cli_check::binary_lints(run, &repo, &arch, a["strict"] == true, &python)?;
+                if let Some(line) = crate::land_lints::after_build(&run.state()["stages"]) {
+                    run.extra["notes"] = json!([line]);
+                }
                 Ok(Value::Null)
             }
             "source_lints" => {

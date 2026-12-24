@@ -1659,6 +1659,8 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             )?;
             if strict {
                 strict_arch_checks(&mut run, repo, arch, &python)?;
+            } else {
+                run.extra["notes"] = json!([crate::land_lints::after_check()]);
             }
         }
     }
