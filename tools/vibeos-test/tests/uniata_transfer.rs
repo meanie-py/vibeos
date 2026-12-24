@@ -125,3 +125,17 @@ fn a_drive_stays_in_the_lower_mode_once_that_is_common() {
     stay_lower(&mut n, TRIES, 100, false);
     assert_eq!(n, [0, 0, 0, 0, 0, 1]);
 }
+
+#[test]
+fn a_disk_is_flushed_with_the_command_it_has() {
+    // flush, flush48, address48
+    assert_eq!(flush_command(true, true, true), Some(0xEA));
+    assert_eq!(flush_command(true, false, true), Some(0xE7));
+    assert_eq!(
+        flush_command(true, true, false),
+        Some(0xE7),
+        "no 48-bit commands"
+    );
+    assert_eq!(flush_command(true, false, false), Some(0xE7));
+    assert_eq!(flush_command(false, false, true), None);
+}

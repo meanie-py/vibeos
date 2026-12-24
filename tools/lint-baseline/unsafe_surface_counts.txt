@@ -692,7 +692,7 @@ ufatx-rust 1
 uiautomationcore-rust 780
 umandlg-rust 17
 umpnpmgr-rust 131
-uniata-rust 295
+uniata-rust 296
 uniprefix 20
 unorm-rust 7
 updspapi-rust 3

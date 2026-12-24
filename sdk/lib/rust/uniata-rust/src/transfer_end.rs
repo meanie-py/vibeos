@@ -42,6 +42,17 @@ pub fn failed(drive_status: u8, engine_status: u8) -> bool {
     drive_status & DRIVE_ERROR != 0 || engine_status & ENGINE_ERROR != 0
 }
 
+/// The command that writes a disk's cache to its medium; `None` if it has none. The arguments
+/// are IDENTIFY's word 83: bits 12, 13 and 10. The 48-bit command can also name a bad sector
+/// past 2^28.
+pub fn flush_command(flush: bool, flush48: bool, address48: bool) -> Option<u8> {
+    match (flush48 && address48, flush) {
+        (true, _) => Some(0xEA),
+        (false, true) => Some(0xE7),
+        (false, false) => None,
+    }
+}
+
 /// A request that failed.
 #[derive(Clone, Copy)]
 pub struct Failed {
