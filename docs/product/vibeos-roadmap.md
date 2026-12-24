@@ -2908,6 +2908,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   launches in the same minute succeed. Field manual: "`L:no-guest-serial`: the guest never ran".
   **Owner:** none. **Plan:** this entry. **Next:** log the WSL interop state when all three attempts of a round fail. **Done when:** the launch failure is explained, and such rounds stop.
 
+- **kmtest ExTimer.c:136, "Incorrect count of TimerApcRoutine calls: 0, should be 1" (FLAKE, count 1, seen
+  2026-12-24).** arm64 conformance in gate 523, run 20261224-091622-a2oT6l; the repeat passed. Likely
+  reason, not proven: the timer is signalled first, and its DPC queues the APC only after that, so with
+  several processors the waiting thread can count 0 calls and cancel the timer in between.
+  **Owner:** smp-bringup, if it comes back. **Plan:** this entry. **Next:** find out whether Windows 11 has
+  the same order. If it does, the test must wait for the APC; if not, the kernel is wrong. **Done when:** the
+  order is known and the test or the kernel follows it.
 - **`apc32.exe` rung 4 "APC to a waiting thread lost" (FLAKE, open).** The WoW64 ladder's
   32-bit APC guest sometimes sees an APC queued to a thread in an alertable wait never run:
   the sleeper returns 0 and the guest exits 0xBA41. Seen 2026-10-10 in one amd64 queue gate
