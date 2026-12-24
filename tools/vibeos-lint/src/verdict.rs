@@ -800,7 +800,6 @@ mod tests {
         assert_eq!(v["salient"][0], "real mismatch");
         item["new_fail"] = json!(false);
         assert_eq!(classify(&dir, &item).unwrap()["status"], "warn");
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -852,7 +851,7 @@ mod tests {
         assert_eq!(splitlines("a\n\nb"), vec!["a", "", "b"]);
         assert!(splitlines("").is_empty());
     }
-    fn tempdir() -> std::path::PathBuf {
+    fn tempdir() -> crate::TestDir {
         let p = std::env::temp_dir().join(format!(
             "vibeos-verdict-{}-{:?}",
             std::process::id(),
@@ -860,7 +859,7 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).unwrap();
-        p
+        crate::TestDir(p)
     }
 }
 

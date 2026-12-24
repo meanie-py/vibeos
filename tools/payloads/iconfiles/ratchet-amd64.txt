@@ -1,0 +1,7 @@
+# Every test of suites.txt must pass, but for one line: SysWOW64 has no autochk.exe here.
+result user32_apitest.exe IconFileEntries
+result user32_apitest.exe PrivateExtractIcons
+result user32_apitest.exe LoadImage
+result user32_apitest32.exe IconFileEntries
+lines user32_apitest32.exe PrivateExtractIcons 1
+result user32_apitest32.exe LoadImage
