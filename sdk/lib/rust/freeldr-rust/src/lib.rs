@@ -284,6 +284,8 @@ pub mod ntoskrnl;
 pub mod winldr_i386;
 #[cfg(target_arch = "x86_64")]
 pub mod winldr_amd64;
+#[cfg(target_arch = "x86_64")]
+pub mod x2apic;
 #[cfg(target_arch = "aarch64")]
 pub mod winldr_arm64;
 

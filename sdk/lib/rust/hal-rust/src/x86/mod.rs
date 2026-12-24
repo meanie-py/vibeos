@@ -20,6 +20,8 @@
 // amd64 is always APIC; i386 is APIC with the `apic` feature (i386-apic-hal lane).
 #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
 pub mod apic;
+#[cfg(all(target_arch = "x86_64", not(feature = "minihal")))]
+pub mod x2apic;
 #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
 pub mod apic_halinit;
 #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]

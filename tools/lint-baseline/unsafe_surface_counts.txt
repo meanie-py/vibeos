@@ -234,7 +234,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1104
+freeldr-rust 1111
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -250,7 +250,7 @@ gendib-difftest 13
 generictable 51
 getopt-rust 16
 getuname-rust 2
-hal-rust 1057
+hal-rust 1060
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21
