@@ -186,7 +186,7 @@ unsafe fn ISITHOOKED(hook: INT) -> BOOL {
     (((*pti).fsHooks & HOOKID_TO_FLAG(hook)) != 0) as BOOL
 }
 #[inline(always)]
-unsafe fn IntIsBroadcastHwnd(hWnd: HWND) -> BOOL {
+fn IntIsBroadcastHwnd(hWnd: HWND) -> BOOL {
     (hWnd == HWND_BROADCAST as HWND || hWnd == HWND_TOPMOST) as BOOL
 }
 #[inline(always)]
@@ -4243,7 +4243,9 @@ unsafe extern "C" fn co_UserDestroyWindow(Object: PVOID) -> BOOLEAN {
         }
     }
 
-    if (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndActive == Window {
+    let WasActive =
+        (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndActive == Window;
+    if WasActive {
         (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndActive = core::ptr::null_mut();
     }
     if (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndFocus == Window {
@@ -4254,6 +4256,11 @@ unsafe extern "C" fn co_UserDestroyWindow(Object: PVOID) -> BOOLEAN {
     }
     if (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndCapture == Window {
         (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndCapture = core::ptr::null_mut();
+    }
+    // DIVERGES from the C, which leaves a program that is not in front without an active window. In
+    // front, IntSendDestroyMsg below sees to it.
+    if WasActive && !gpqForeground.is_null() && (*ti).MessageQueue != gpqForeground {
+        co_WinPosActivateOtherWindow(Window);
     }
 
     if !(*ti).pDeskInfo.is_null() {
