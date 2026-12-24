@@ -1475,6 +1475,15 @@ Open items moved out of docs archived that day. None has an owner.
   **Next:** have the `MmDeleteRmap` guard print the page's whole list before the bugcheck. **Done
   when:** a recurrence is explained, or a soak with this fix is clean.
 
+- **C++ smart pointers translated with half their effect: the shell's other places (OPEN 2026-12-24,
+  rpi-bringup).** Explorer's crash on a double-click, its missing context menus and its crash at the
+  Run box are fixed (`known-bugs-closed.md`). About 50 crates and 230 files use the same C++ types
+  (shell32 72 files, browseui 14, menuband 11, explorer 10). **Owner:** rpi-bringup, with research.
+  **Plan:** Explorer under page heap with clicks through the Start menu, every context menu, Send To,
+  New, Properties, drag and drop, Browse for Folder, the file dialogs and the Control Panel; then
+  AddRef/Release/QueryInterface counts per function, C against Rust, reading only where they differ.
+  **Next:** the clicks. **Done when:** both passes are clean and the clicks are a regular lane.
+
 The committed home for open bugs (was: agent MEMORY.md, which other agents never see).
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.

@@ -295,6 +295,16 @@ impl<T> CComPtr<T> {
         Self { p }
     }
 
+    /// ATL's `CComPtr(T* lp)` and `operator=(T*)`: hold `p` with a reference of its own. Use
+    /// this for a pointer that the caller keeps (`x.member = lp;` in the C++).
+    pub unsafe fn from_addref(p: *mut T) -> Self {
+        if !p.is_null() {
+            let u = p as *mut IUnknown;
+            ((*(*u).lpVtbl).AddRef)(u);
+        }
+        Self { p }
+    }
+
     /// ATL's `Attach(T*)`: release the current interface, then adopt `p` without AddRef'ing.
     pub unsafe fn Attach(&mut self, p: *mut T) {
         if !self.p.is_null() {

@@ -2,6 +2,19 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **Explorer crashed at a double-click on a desktop icon, showed no context menus, and crashed at the
+  Run box (FIXED 2026-12-24, rpi-bringup; found by research).** On the live CD with and without a
+  logon and on an installed amd64 system, at every double-click. The program started; Explorer
+  died, and without a logon nothing restarted it. Three bugs, each hiding the next, all from C++
+  smart pointers translated with half their effect: the context menu held its shell extensions
+  without a reference (`CDefaultContextMenu.rs`), "Send To" passed its string's resource number as
+  the string (`send_to_menu.rs`), and `InvokeContextMenuCommand` released the menu without clearing
+  the caller's pointer (`CDefView.rs`). At the Run box, autocomplete's worker shared its list's
+  buffer with the list (`CAutoComplete_cpp_h.rs`): Explorer died in 4 of 6 boots before and in none
+  of 12 after; that this list is the cause is inferred from the logs, not traced. Every test stopped
+  when the desktop appeared, so none saw it; `install-smoke` now opens an icon's menu and
+  double-clicks it, and modrun has `shell32_refs`. Manual: "`CComPtr` operations that lose half of
+  what they do". The other uses of these types: the open entry in `vibeos-roadmap.md`.
 - **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (CLOSED
   2026-12-22, seen once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
   at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194

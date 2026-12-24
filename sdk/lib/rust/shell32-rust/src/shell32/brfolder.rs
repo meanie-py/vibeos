@@ -434,7 +434,7 @@ unsafe extern "C" fn BrFolder_InsertItem(
         ILClone(pidlChild)
     };
 
-    (*pItemData).lpsfParent = CComPtr { p: lpsf };
+    (*pItemData).lpsfParent = CComPtr::from_addref(lpsf);
     ((*pItemData).pidlFull).Attach(pidlFull);
     (*pItemData).pidlChild = ILFindLastID((*pItemData).pidlFull.as_ptr());
     BrFolder_GetIconPair(pItemData, core::ptr::addr_of_mut!(item));
