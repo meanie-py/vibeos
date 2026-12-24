@@ -829,7 +829,8 @@ impl CAutoComplete {
         if (*pThread).m_bExpand != 0 || (*this_).m_innerList.GetSize() == 0 {
             (*this_).ReLoadInnerList(pThread);
         } else {
-            (*pThread).m_innerList = core::ptr::read(core::ptr::addr_of!((*this_).m_innerList));
+            // A copy with its own storage, as the C++'s operator=: `pThread` is deleted on its own.
+            (*pThread).m_innerList = (*this_).m_innerList.clone();
         }
 
         if (*this_).m_pThread.is_null() == false || (*this_).m_hThread.is_null() {
