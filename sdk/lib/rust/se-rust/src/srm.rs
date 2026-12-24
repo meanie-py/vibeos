@@ -430,15 +430,16 @@ pub unsafe extern "C" fn SepRmReferenceLogonSession(LogonLuid: PLUID) -> NTSTATU
 
 /// The object directory that holds the drive letters of one logon session. csrss creates its
 /// parent. Creation and cleanup must agree on this name.
-unsafe fn device_map_directory(id: &LUID) -> [u16; 63] {
-    let mut name = [0u16; 63];
-    dbgprint_rust::swprintf!(
-        name.as_mut_ptr(),
-        name.len(),
-        w!("\\Sessions\\0\\DosDevices\\%08x-%08x"),
-        id.HighPart as ULONG,
-        id.LowPart,
-    );
+fn device_map_directory(id: &LUID) -> [u16; 63] {
+    let hex = |value: ULONG, digit: u32| b"0123456789abcdef"[(value >> (28 - 4 * digit)) as usize & 15];
+    let text = b"\\Sessions\\0\\DosDevices\\".iter().copied()
+        .chain((0..8).map(|d| hex(id.HighPart as ULONG, d)))
+        .chain([b'-'])
+        .chain((0..8).map(|d| hex(id.LowPart, d)));
+    let mut name = [0u16; 63]; // 40 characters, so the rest stays zero
+    for (to, from) in name.iter_mut().zip(text) {
+        *to = from.into();
+    }
     name
 }
 
