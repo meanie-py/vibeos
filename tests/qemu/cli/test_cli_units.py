@@ -1357,21 +1357,21 @@ def test_symbolicate_pc_refuses_an_absurd_offset(tmp_path, monkeypatch):
     assert "KTRAP_FRAME_LENGTH" not in out
 
 
-def test_symbolicate_pc_passes_reloc_for_i386_only(tmp_path):
+def test_symbolicate_pc_passes_reloc_only_with_a_reported_base(tmp_path):
     # The index holds FILE VAs, a bugcheck reports RUNTIME VAs. Without --reloc
-    # every i386 kernel PC lands past the end of the index and the offset guard
-    # (correctly) declines — so the fix that stopped it LYING also made it unable
-    # to ANSWER until the reloc was wired through. arm64's base is unknown, so it
-    # must NOT get one and must keep declining.
+    # every kernel PC lands past the end of the index and the offset guard
+    # (correctly) declines. The reloc comes from the boot's [KRNLBASE] line; with no
+    # base reported there is none to pass, and it must keep declining.
     tool = tmp_path / "qemu" / "addr2sym.sh"
     tool.parent.mkdir(parents=True)
     # Echo the argv so the test can assert what was passed.
     tool.write_text('#!/bin/sh\necho "ARGS:$*"\n')
-    serial = "*** BUGCHECK: 0x0000001E (0x1, 0x805148fd, 0x2, 0x0)\n"
+    serial = "*** BUGCHECK: 0x0000001E (0x1, 0xfffff800004f8e5e, 0x2, 0x0)\n"
+    based = "[KRNLBASE] ntoskrnl runtime base=fffff80000400000\n" + serial
 
-    out_i386 = triage.symbolicate_pc(tmp_path, "i386", serial)
-    assert out_i386 is not None
-    assert "--reloc 0x800c3000" in out_i386, out_i386
+    out_amd64 = triage.symbolicate_pc(tmp_path, "amd64", based)
+    assert out_amd64 is not None
+    assert "--reloc 0xfffff80000000000" in out_amd64, out_amd64
 
     out_arm64 = triage.symbolicate_pc(tmp_path, "arm64", serial)
     assert out_arm64 is not None
@@ -1522,7 +1522,8 @@ def test_symbolication_uses_this_boot_kernel_base(tmp_path):
 
 def test_kernel_relocation_prefers_latest_boot_and_preserves_legacy_behavior():
     assert triage.kernel_relocation("arm64", "") is None
-    assert triage.kernel_relocation("i386", "") == "0x800c3000"
+    # No i386 kernel (x64-primary-plan.md D1), so no fixed i386 base either.
+    assert triage.kernel_relocation("i386", "") is None
     assert (
         triage.kernel_relocation("amd64", "[KRNLBASE] ntoskrnl runtime base=fffff80000400000\n")
         == "0xfffff80000000000"
@@ -2220,7 +2221,6 @@ class _Reader:
 
 def test_gdbengine_gdb_arch_map():
     assert ge_mod._gdb_arch("amd64") == "i386:x86-64"
-    assert ge_mod._gdb_arch("i386") == "i386"
     assert ge_mod._gdb_arch("arm64") == "aarch64"
 
 
@@ -2526,12 +2526,12 @@ def test_gdbengine_run_until_builds_break_and_then(monkeypatch):
 
 
 def test_repro_verify_parser_wires_arch_and_dispatch():
-    # rung 5: `repro verify --arch i386` routes to repro_mod.repro with repro_cmd=verify
+    # rung 5: `repro verify --arch amd64` routes to repro_mod.repro with repro_cmd=verify
     from .__main__ import build_parser
 
-    ns = build_parser().parse_args(["repro", "verify", "--arch", "i386"])
+    ns = build_parser().parse_args(["repro", "verify", "--arch", "amd64"])
     assert ns.repro_cmd == "verify"
-    assert ns.arch == "i386"
+    assert ns.arch == "amd64"
     assert ns.fn is repro.repro
 
 
@@ -2673,10 +2673,10 @@ def test_backend_win_path():
 
 def test_backend_windows_qemu_bin():
     d = "/mnt/c/Program Files/qemu"
-    # tcg keeps the per-arch exe
-    assert be_mod.windows_qemu_bin("qemu-system-i386", d, "tcg").endswith("qemu-system-i386.exe")
-    # whpx only exists in the x86_64 emulator → i386 guest uses it
-    assert be_mod.windows_qemu_bin("qemu-system-i386", d, "whpx").endswith("qemu-system-x86_64.exe")
+    # The per-arch exe, whatever the accelerator.
+    assert be_mod.windows_qemu_bin("qemu-system-x86_64", d, "whpx").endswith(
+        "qemu-system-x86_64.exe"
+    )
     assert be_mod.windows_qemu_bin("qemu-system-x86_64", d, "tcg").endswith(
         "qemu-system-x86_64.exe"
     )
@@ -2715,24 +2715,15 @@ def test_backend_rewrite_accel():
     base = ["-M", "pc", "-accel", "kvm", "-cpu", "host", "-m", "512M"]
     # tcg: kvm->tcg AND drop the paired -cpu host
     assert be_mod.rewrite_accel(base, "tcg") == ["-M", "pc", "-accel", "tcg", "-m", "512M"]
-    # whpx: kvm->whpx with PER-ARCH kernel-irqchip (amd64 needs the Hyper-V in-kernel
+    # whpx: kvm->whpx with kernel-irqchip=on (amd64 needs the Hyper-V in-kernel
     # APIC — QEMU's userspace APIC under irqchip=off zeroes guest CR8/IRQL on every VM
-    # exit, bugchecking amd64; i386's PIC HAL needs irqchip=off) and ALSO drop -cpu
-    # host — it faults OVMF on FXSAVE in early firmware, so whpx must fall back to
-    # qemu's default cpu model.
+    # exit, bugchecking amd64) and ALSO drop -cpu host — it faults OVMF on FXSAVE in early
+    # firmware, so whpx must fall back to qemu's default cpu model.
     assert be_mod.rewrite_accel(base, "whpx", "amd64") == [
         "-M",
         "pc",
         "-accel",
         "whpx,kernel-irqchip=on",
-        "-m",
-        "512M",
-    ]
-    assert be_mod.rewrite_accel(base, "whpx", "i386-uefi") == [
-        "-M",
-        "pc",
-        "-accel",
-        "whpx,kernel-irqchip=off",
         "-m",
         "512M",
     ]
@@ -5674,7 +5665,8 @@ def test_gate_builds_are_submitted_concurrently(tmp_path, monkeypatch):
     assert peak == 3, f"builds did not overlap (peak={peak})"
 
 
-def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monkeypatch):
+@pytest.mark.parametrize("broken", ["arm64", "i386"])
+def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monkeypatch, broken):
     """A build failure is fatal for ITS arch only — the rest must still build+smoke so the
     matrix is complete, and the failed arch must never be smoked on stale media."""
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
@@ -5683,8 +5675,8 @@ def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monk
         "_build_once",
         lambda repo, run, arch, args, **kw: {
             "arch": arch,
-            "ok": arch != "arm64",
-            "exit": 0 if arch != "arm64" else 1,
+            "ok": arch != broken,
+            "exit": 0 if arch != broken else 1,
             "seconds": 0.01,
         },
     )
@@ -5692,10 +5684,10 @@ def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monk
     monkeypatch.setattr(gate_mod, "_smoke_once", fake)
     rc = gate_mod.gate(_gate_args(no_build=False, no_net=True), tmp_path)
     assert rc == 1, "a build failure must fail the gate"
-    assert not any(k.startswith("arm64:") for k in fake.calls), fake.calls
-    # i386 builds but never boots (x64-primary-plan.md, cut step 4).
-    assert not any(k.startswith("i386:") for k in fake.calls), fake.calls
-    assert any(k.startswith("amd64:") for k in fake.calls), fake.calls
+    # i386 builds but never boots (x64-primary-plan.md, cut step 4), so no smoke lane goes red
+    # when its build breaks: the failed build itself has to.
+    booted = {k.split(":")[0] for k in fake.calls} & {"i386", "amd64", "arm64"}
+    assert booted == {"amd64", "arm64"} - {broken}, fake.calls
 
 
 @pytest.mark.parametrize("gated_tree", ["0" * 40, ""])
@@ -7324,10 +7316,10 @@ def _fake_pytest(monkeypatch, rc: int, out: str = "", verdict: dict | None = Non
 
 def test_stortest_lane_boots_the_gates_media_with_the_stick(tmp_path, monkeypatch):
     seen = _fake_pytest(monkeypatch, 0, verdict={"classification": "", "salient": ["ALL OK"]})
-    r = gate_mod._stortest_once(tmp_path, "i386", tmp_path / "stor")
-    assert r["ok"] and r["arch"] == "stor:i386" and r["classification"] == ""
+    r = gate_mod._stortest_once(tmp_path, "amd64", tmp_path / "stor")
+    assert r["ok"] and r["arch"] == "stor:amd64" and r["classification"] == ""
     assert seen["env"]["VIBEOS_QEMU_STORTEST"] == "1"
-    assert seen["cmd"][seen["cmd"].index("--arch") + 1] == "i386-uefi"
+    assert seen["cmd"][seen["cmd"].index("--arch") + 1] == "amd64-uefi"
     # Never a rebuild: the gate just built these media and the test checks staleness.
     assert "--skip-clean-build" in seen["cmd"]
     assert "--timeout=0" in seen["cmd"]
@@ -7916,22 +7908,6 @@ def test_ata_health_check_fails_a_lost_interrupt():
     assert bad and bad["classification"] == "ATA_ASSERT"
     # Someone else's assert is not the ATA stack's.
     assert smoke_mod._ata_health_check("*** ASSERT FAILED: x at fastfat-rust/src/a.rs:1\n") is None
-
-
-def test_legide_check_needs_a_detected_channel(monkeypatch):
-    from . import smoke as smoke_mod
-
-    monkeypatch.setenv("VIBEOS_QEMU_ISA_IDE", "1")
-    forced = "(legide-rust/src/legide/legide.rs:770) LEGIDE_DETECT: probing the channels\n"
-    found = "[DA] PiEnumerateDevice Root\\legide\\0000: 1 children (cs=0x0)\n"
-    assert smoke_mod._legide_check(forced + found) is None
-    bad = smoke_mod._legide_check(found)
-    assert bad and bad["classification"] == "LEGIDE_NOT_ENGAGED"
-    empty = "[DA] PiEnumerateDevice Root\\legide\\0000: 0 children (cs=0x0)\n"
-    bad = smoke_mod._legide_check(forced + empty)
-    assert bad and bad["classification"] == "LEGIDE_NOT_ENGAGED"
-    monkeypatch.delenv("VIBEOS_QEMU_ISA_IDE")
-    assert smoke_mod._legide_check("") is None
 
 
 def test_nvme_boot_must_show_the_namespace_published(monkeypatch):
@@ -9635,11 +9611,11 @@ def test_smoke_payload_boots_the_smokes_firmware_variant(tmp_path):
     spec.parent.mkdir(parents=True)
     spec.write_text("test:\n  launch_drain_secs: 10\n")
     seen = []
-    for arch, boot_arch in (("amd64", "amd64-bios"), ("amd64", "amd64-uefi"), ("i386", None)):
+    for arch, boot_arch in (("amd64", "amd64-bios"), ("amd64", "amd64-uefi"), ("amd64", None)):
         out = _payload_fixture(tmp_path, payloads="p", arch=arch, boot_arch=boot_arch)
         cmd = next(c["kwargs"]["argv"] for c in out["calls"] if c["op"] == "command")
         seen.append(cmd[cmd.index("--arch") + 1])
-    assert seen == ["amd64-bios", "amd64-uefi", "i386-uefi"]
+    assert seen == ["amd64-bios", "amd64-uefi", "amd64-uefi"]
 
 
 def test_smoke_net_payload_refuses_the_bios_boot(tmp_path):
