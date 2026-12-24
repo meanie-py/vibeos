@@ -11,9 +11,13 @@ or (b) stop blocking a real rewind — the guard moved master exactly once, duri
 its own development, when the carve-out over-reached into the caller's shell.
 """
 
+import fcntl
+import hashlib
 import os
 import shutil
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -105,3 +109,51 @@ def test_escape_hatch_allows_rewind(repo):
     )
     assert r.returncode == 0
     assert _master(repo) == par  # intentional rewind honored
+
+
+@pytest.fixture
+def leased(repo, tmp_path):
+    """A build dir in `repo`, its open lease file, and the env the hook finds it by."""
+    build = repo / "build-i386"
+    build.mkdir()
+    locks = tmp_path / "locks"
+    locks.mkdir()
+    slug = hashlib.sha1(str(build.resolve()).encode()).hexdigest()[:16]
+    env = {**os.environ, "VIBEOS_HOSTLOCK_DIR": str(locks)}
+    env.pop("VIBEOS_ALLOW_BUSY_CHECKOUT", None)
+    with (locks / f"builddir-{slug}").open("w") as lease:
+        fcntl.flock(lease, fcntl.LOCK_EX)
+        yield lease, env
+
+
+def test_head_does_not_move_while_a_build_holds_its_lease(repo, leased):
+    _, env = leased
+    head = _git(repo, "rev-parse", "HEAD").stdout
+    start = time.monotonic()
+    r = _git(repo, "checkout", "-q", "--detach", "HEAD~1", env=env)
+    assert r.returncode != 0 and "git-guard: BLOCKED" in r.stderr
+    assert time.monotonic() - start >= 1, "it gave the holder no second"
+    assert _git(repo, "rev-parse", "HEAD").stdout == head
+
+
+def test_head_moves_when_the_lease_was_only_looked_at(repo, leased):
+    lease, env = leased
+    threading.Timer(0.2, fcntl.flock, (lease, fcntl.LOCK_UN)).start()
+    r = _git(repo, "checkout", "-q", "--detach", "HEAD~1", env=env)
+    assert r.returncode == 0, r.stderr
+
+
+def test_the_warning_after_a_checkout_names_only_a_lease_that_is_kept(repo, leased):
+    lease, env = leased
+    hook = HOOK_SRC.with_name("post-checkout")
+
+    def warned():
+        r = subprocess.run(
+            ["bash", hook, "a", "b", "1"], cwd=repo, env=env, capture_output=True, text=True
+        )
+        assert r.returncode == 0
+        return "git-guard: WARNING" in r.stderr
+
+    assert warned()
+    threading.Timer(0.2, fcntl.flock, (lease, fcntl.LOCK_UN)).start()
+    assert not warned()

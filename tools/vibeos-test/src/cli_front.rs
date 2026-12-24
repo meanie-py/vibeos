@@ -1669,7 +1669,8 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     run.finalize(repo)
 }
 
-/// Take one flock without waiting; `busy` is the refusal when someone else holds it.
+/// Take one flock; `busy` is the refusal when someone else still holds it after a second. Not
+/// after one try: a process its last holder was starting has a copy of it until its exec.
 pub(crate) fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
     use std::os::unix::io::AsRawFd;
     if let Some(dir) = path.parent() {
@@ -1680,8 +1681,12 @@ pub(crate) fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs:
         .append(true)
         .create(true)
         .open(path)?;
-    if unsafe { libc::flock(f.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
-        return Err(Error::classified("maintenance", busy));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    while unsafe { libc::flock(f.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
+        if std::time::Instant::now() >= end {
+            return Err(Error::classified("maintenance", busy));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     Ok(f)
 }
@@ -2644,7 +2649,38 @@ mod tests {
     }
 
     #[test]
-    fn a_held_exclusive_lock_refuses_the_command_at_once() {
+    fn a_lock_that_is_let_go_within_the_second_is_taken_and_a_kept_one_is_refused() {
+        let host = tempfile::tempdir().unwrap();
+        let path = host.path().join("maintenance.lock");
+        let brief = flock_nb(&path, libc::LOCK_EX, "x").unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            brief.unlock().unwrap();
+        });
+        let kept = flock_nb(&path, libc::LOCK_EX, "it was let go").unwrap();
+        for mode in [libc::LOCK_SH, libc::LOCK_EX] {
+            let began = std::time::Instant::now();
+            let refused = flock_nb(&path, mode, "still held").unwrap_err();
+            assert_eq!((refused.kind.as_deref(), refused.message.as_str()), (Some("maintenance"), "still held"));
+            assert!(began.elapsed() >= std::time::Duration::from_secs(1));
+        }
+        drop(kept);
+    }
+
+    #[test]
+    fn a_worktree_being_cleaned_refuses_a_command_there_and_a_busy_one_its_cleanup() {
+        let (host, repo) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let cleaning = flock_nb(&worktree_lock(host.path(), repo.path()), libc::LOCK_EX, "x").unwrap();
+        let refused = activity(host.path(), repo.path()).unwrap_err();
+        assert!(refused.message.contains("cleanup of") && refused.message.contains("in progress"), "{}", refused.message);
+        cleaning.unlock().unwrap();
+        let _command = activity(host.path(), repo.path()).unwrap();
+        assert!(flock_nb(&worktree_lock(host.path(), repo.path()), libc::LOCK_EX, "x").is_err());
+        assert!(flock_nb(&host.path().join("maintenance.lock"), libc::LOCK_EX, "x").is_err());
+    }
+
+    #[test]
+    fn a_held_exclusive_lock_refuses_the_command() {
         let host = tempfile::tempdir().unwrap();
         let repo = tempfile::tempdir().unwrap();
         let cleanup = flock_nb(&host.path().join("maintenance.lock"), libc::LOCK_EX, "x").unwrap();

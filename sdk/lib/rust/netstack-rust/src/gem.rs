@@ -863,7 +863,7 @@ impl GemPhy {
 }
 
 pub struct GemRxToken {
-    data: Vec<u8>,
+    pub(crate) data: Vec<u8>,
 }
 
 impl phy::RxToken for GemRxToken {
