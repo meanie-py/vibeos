@@ -1272,14 +1272,15 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   (cdfs, classpnp, mountmgr... vs a `KeInitializeSpinLock` copy ccbffe45b54 had removed on amd64;
   gates 20261221-010645-cvLdow, 20261220-235004-IyJjYL). The lint now reads a hit's
   content-addressed body blobs from its marker, and SKIPS, with the reason, a hit whose body is
-  unit-local: 152-174 cells per arch in that tree. **Owner:** research. **Plan:** generalise
+  unit-local: 152-174 cells per arch in that tree. **Owner:** lint-rs (taken over from research,
+  2026-12-24). **Plan:** generalise
   lint-rs's msvcrt `archives` cell-cache fact (record each unit-local `*_rust.a`, restore it into
-  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. A tree that never
-  linked a cell has no link line for it either (the build script's `output`): one filled from
-  the cache scanned 0 of 709 arm64 cells and failed (20261224-062540-1b79yF), so the cache has
-  to record that line too. Once hits can be read, a skipped cell should count as missing: today
-  the rule passes on 4 of 708. **Done when:** a hit-heavy tree scans every cell, with 0
-  cache-skips.
+  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. **Done when:** a
+  hit-heavy tree scans every cell, with 0 cache-skips.
+  A tree that never linked the cell has no link line either: after `build --seed`, or `--clean` with
+  the cell cache on, 0 of about 707 cells can be judged, so the cache must keep that line too. Until
+  then the lint fails below half and otherwise says "judged only N of M" (`too_few`); that limit goes
+  with this entry. The test: such a tree, a hit, and a planted shadow that must be reported.
 - [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
   it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
   second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the

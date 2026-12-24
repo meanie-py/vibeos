@@ -469,6 +469,10 @@ pub fn render(state: &Value, dir: &Path, seconds: f64) -> String {
         }
     }
     output.push_str(&format!("full log:  {}\n", dir.join("full.log").display()));
+    // What must not be missed, last.
+    for note in state["extra"]["notes"].as_array().into_iter().flatten() {
+        output.push_str(&format!("{}\n", note.as_str().unwrap_or("")));
+    }
     for key in ["serial_log", "live_log", "screenshot"] {
         if let Some(value) = state["extra"].get(key) {
             output.push_str(&format!(
