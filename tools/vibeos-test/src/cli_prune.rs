@@ -469,6 +469,7 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[Str
     }
     let runs_total: u64 = old_runs.iter().map(|(_, s)| s).sum();
     println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum::<u64>() + runs_total));
+    println!("  (hard-linked and shared files count in full: expect about two thirds of that on the disk)");
     if !apply {
         println!("\n  → re-run with --apply to delete.");
         return Ok(u8::from(unreadable > 0));
