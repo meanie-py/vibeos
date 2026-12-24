@@ -40,7 +40,6 @@ extern "C" {
     fn KiInvalidSystemThreadStartupExit();
     fn KiUserThreadStartupExit();
     fn KiServiceExit3();
-    fn __writecr3(value: u64);
     fn __writemsr(msr: ULONG, value: u64);
 }
 
@@ -221,7 +220,7 @@ pub unsafe extern "system" fn KiSwapContextResume(
     OldProcess = (*OldThread).__bindgen_anon_1.ApcState.Process;
     NewProcess = (*NewThread).__bindgen_anon_1.ApcState.Process;
     if OldProcess != NewProcess {
-        __writecr3((*NewProcess).DirectoryTableBase[0]);
+        crate::ke::amd64::stubs::KiSwapProcess(NewProcess, OldProcess);
     }
 
     (*Pcr).__bindgen_anon_1.NtTib.Self_ = (*NewThread).Teb as *mut ntkrnl_sys::ddk::_NT_TIB;
