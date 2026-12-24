@@ -23,14 +23,6 @@ pub static RUSTCONV_WSTR_3FD882EDA4E3: [u16; 25] = [
     0x004C, 0x006F, 0x0061, 0x0064, 0x0000,
 ];
 pub static RUSTCONV_WSTR_5388575BAEC1: [u16; 10] = [0x0053u16, 0x0043, 0x0053, 0x0049, 0x002E, 0x004C, 0x006F, 0x0061, 0x0064, 0x0000];
-pub static RUSTCONV_WSTR_543AB1792386: [u16; 11] = [
-    0x0048u16, 0x0061, 0x0072, 0x0064, 0x0077, 0x0061, 0x0072, 0x0065, 0x0049, 0x0044,
-    0x0000,
-];
-pub static RUSTCONV_WSTR_5AFC259962D3: [u16; 14] = [
-    0x0043u16, 0x006F, 0x006D, 0x0070, 0x0061, 0x0074, 0x0069, 0x0062, 0x006C, 0x0065,
-    0x0049, 0x0044, 0x0073, 0x0000,
-];
 pub static RUSTCONV_WSTR_89DEE4CE5426: [u16; 14] = [
     0x004Bu16, 0x0065, 0x0079, 0x0062, 0x006F, 0x0061, 0x0072, 0x0064, 0x002E, 0x004C,
     0x006F, 0x0061, 0x0064, 0x0000,
@@ -377,16 +369,8 @@ unsafe extern "C" fn InstallDevice(
     mut hServices: HANDLE,
     mut DeviceId: LPCWSTR,
 ) {
-    let mut HardwareIDU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
-        Buffer: RUSTCONV_WSTR_543AB1792386.as_ptr() as PWSTR,
-    };
-    let mut CompatibleIDsU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
-        Buffer: RUSTCONV_WSTR_5AFC259962D3.as_ptr() as PWSTR,
-    };
+    let mut HardwareIDU: _UNICODE_STRING = RTL_CONSTANT_STRING!("HardwareID");
+    let mut CompatibleIDsU: _UNICODE_STRING = RTL_CONSTANT_STRING!("CompatibleIDs");
     let mut DeviceIdU: _UNICODE_STRING = _UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,

@@ -452,6 +452,11 @@ pub unsafe extern "system" fn IoRegisterPlugPlayNotification(
             KeReleaseGuardedMutex(core::ptr::addr_of_mut!(PiNotifyTargetDeviceLock));
         }
         _ => {
+            DPRINT1!(
+                "%s: unknown EventCategory 0x%x UNIMPLEMENTED\n",
+                b"IoRegisterPlugPlayNotification\0".as_ptr(),
+                EventCategory
+            );
             ObDereferenceObject(DriverObject as PVOID);
             ExFreePoolWithTag(Entry as PVOID, TAG_PNP_NOTIFY);
             return STATUS_NOT_SUPPORTED;

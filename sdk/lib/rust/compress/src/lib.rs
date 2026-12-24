@@ -101,6 +101,30 @@ mod ffi {
         }
     }
 
+    /// RtlDecompressBuffer with a workspace, which only the XPRESS Huffman format needs. That
+    /// and plain XPRESS answer STATUS_UNSUPPORTED_COMPRESSION, as from RtlDecompressBuffer.
+    #[no_mangle]
+    pub unsafe extern "system" fn RtlDecompressBufferEx(
+        compression_format: u16,
+        uncompressed_buffer: *mut u8,
+        uncompressed_buffer_size: u32,
+        compressed_buffer: *const u8,
+        compressed_buffer_size: u32,
+        final_uncompressed_size: *mut u32,
+        _workspace: *mut u8,
+    ) -> u32 {
+        unsafe {
+            RtlDecompressBuffer(
+                compression_format,
+                uncompressed_buffer,
+                uncompressed_buffer_size,
+                compressed_buffer,
+                compressed_buffer_size,
+                final_uncompressed_size,
+            )
+        }
+    }
+
     #[no_mangle]
     pub unsafe extern "system" fn RtlDecompressFragment(
         format: u16,

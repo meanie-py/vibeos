@@ -1,0 +1,3 @@
+# hkcr: the same subtest as a 64-bit and as a 32-bit program.
+advapi32_apitest.exe HKEY_CLASSES_ROOT
+advapi32_apitest32.exe HKEY_CLASSES_ROOT

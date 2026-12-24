@@ -14,7 +14,7 @@ use std::{
 
 mod bindall;
 mod boot_drivers;
-mod cohab;
+pub(crate) mod cohab;
 mod drift;
 mod flex;
 mod freeldr;

@@ -8,6 +8,7 @@ use ntkrnl_sys::ddk::{
 
 
     CM_FULL_RESOURCE_DESCRIPTOR,
+    CM_PARTIAL_RESOURCE_DESCRIPTOR,
     ExAllocatePool,
     ExFreePool,
     IopOpenRegistryKeyEx,
@@ -76,6 +77,14 @@ const REG_OPTION_VOLATILE: ULONG = 0x00000001;
 const REG_FULL_RESOURCE_DESCRIPTOR: ULONG = 9;
 const REG_RESOURCE_LIST: ULONG = 8;
 
+#[path = "mapper_bytes.rs"]
+mod mapper_bytes;
+use mapper_bytes::hardware_id;
+
+/// The size of one descriptor in a resource list.
+const DESCRIPTOR: usize = core::mem::size_of::<CM_PARTIAL_RESOURCE_DESCRIPTOR>();
+const _: () = assert!(core::mem::offset_of!(CM_FULL_RESOURCE_DESCRIPTOR, PartialResourceList.PartialDescriptors) == mapper_bytes::LIST_HEADER);
+
 #[repr(C)]
 struct PnpMapperDeviceId {
     TypeName: *const u16,
@@ -90,75 +99,55 @@ struct PnpDetectIdentifierMap {
     Counter: ULONG,
 }
 
-static mut IdentifierU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 20,
-    MaximumLength: 22,
-    Buffer: w!("Identifier").as_ptr() as *mut u16,
-};
+static mut IdentifierU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("Identifier");
 
-static mut HardwareIDU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 20,
-    MaximumLength: 22,
-    Buffer: w!("HardwareID").as_ptr() as *mut u16,
-};
+static mut HardwareIDU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("HardwareID");
 
-static mut ConfigurationDataU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 34,
-    MaximumLength: 36,
-    Buffer: w!("Configuration Data").as_ptr() as *mut u16,
-};
+static mut ConfigurationDataU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("Configuration Data");
 
-static mut BootConfigU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 20,
-    MaximumLength: 22,
-    Buffer: w!("BootConfig").as_ptr() as *mut u16,
-};
+static mut BootConfigU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("BootConfig");
 
-static mut LogConfU: _UNICODE_STRING = _UNICODE_STRING {
-    Length: 14,
-    MaximumLength: 16,
-    Buffer: w!("LogConf").as_ptr() as *mut u16,
-};
+static mut LogConfU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("LogConf");
 
 static mut KeyboardMap: [PnpMapperDeviceId; 16] = [
-    PnpMapperDeviceId { TypeName: w!("XT_83KEY").as_ptr() as *const u16, PnPId: w!("*PNP0300").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("PCAT_86KEY").as_ptr() as *const u16, PnPId: w!("*PNP0301").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("PCXT_84KEY").as_ptr() as *const u16, PnPId: w!("*PNP0302").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("XT_84KEY").as_ptr() as *const u16, PnPId: w!("*PNP0302").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("101-KEY").as_ptr() as *const u16, PnPId: w!("*PNP0303").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("OLI_83KEY").as_ptr() as *const u16, PnPId: w!("*PNP0304").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("ATT_301").as_ptr() as *const u16, PnPId: w!("*PNP0304").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("OLI_102KEY").as_ptr() as *const u16, PnPId: w!("*PNP0305").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("OLI_86KEY").as_ptr() as *const u16, PnPId: w!("*PNP0306").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("OLI_A101_102KEY").as_ptr() as *const u16, PnPId: w!("*PNP0309").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("ATT_302").as_ptr() as *const u16, PnPId: w!("*PNP030a").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("PCAT_ENHANCED").as_ptr() as *const u16, PnPId: w!("*PNP030b").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("PC98_106KEY").as_ptr() as *const u16, PnPId: w!("*nEC1300").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("PC98_LaptopKEY").as_ptr() as *const u16, PnPId: w!("*nEC1300").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("PC98_N106KEY").as_ptr() as *const u16, PnPId: w!("*PNP0303").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("XT_83KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0300").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("PCAT_86KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0301").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("PCXT_84KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0302").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("XT_84KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0302").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("101-KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0303").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("OLI_83KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0304").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("ATT_301").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0304").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("OLI_102KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0305").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("OLI_86KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0306").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("OLI_A101_102KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0309").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("ATT_302").as_ptr() as *const u16, PnPId: hardware_id!("*PNP030a").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("PCAT_ENHANCED").as_ptr() as *const u16, PnPId: hardware_id!("*PNP030b").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("PC98_106KEY").as_ptr() as *const u16, PnPId: hardware_id!("*nEC1300").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("PC98_LaptopKEY").as_ptr() as *const u16, PnPId: hardware_id!("*nEC1300").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("PC98_N106KEY").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0303").as_ptr() as *mut u16 },
     PnpMapperDeviceId { TypeName: core::ptr::null(), PnPId: core::ptr::null_mut() },
 ];
 
 static mut PointerMap: [PnpMapperDeviceId; 11] = [
-    PnpMapperDeviceId { TypeName: w!("PS2 MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F0E").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("SERIAL MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F0C").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("MICROSOFT PS2 MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F03").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("LOGITECH PS2 MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F12").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("MICROSOFT INPORT MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F02").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("MICROSOFT SERIAL MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F01").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("MICROSOFT BALLPOINT SERIAL MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F09").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("LOGITECH SERIAL MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F08").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("MICROSOFT BUS MOUSE").as_ptr() as *const u16, PnPId: w!("*PNP0F00").as_ptr() as *mut u16 },
-    PnpMapperDeviceId { TypeName: w!("NEC PC-9800 BUS MOUSE").as_ptr() as *const u16, PnPId: w!("*nEC1F00").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("PS2 MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F0E").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("SERIAL MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F0C").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("MICROSOFT PS2 MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F03").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("LOGITECH PS2 MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F12").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("MICROSOFT INPORT MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F02").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("MICROSOFT SERIAL MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F01").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("MICROSOFT BALLPOINT SERIAL MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F09").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("LOGITECH SERIAL MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F08").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("MICROSOFT BUS MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0F00").as_ptr() as *mut u16 },
+    PnpMapperDeviceId { TypeName: w!("NEC PC-9800 BUS MOUSE").as_ptr() as *const u16, PnPId: hardware_id!("*nEC1F00").as_ptr() as *mut u16 },
     PnpMapperDeviceId { TypeName: core::ptr::null(), PnPId: core::ptr::null_mut() },
 ];
 
 static mut PnPMap: [PnpDetectIdentifierMap; 8] = [
-    PnpDetectIdentifierMap { DetectId: w!("SerialController").as_ptr() as *const u16, PnPId: w!("*PNP0501").as_ptr() as *mut u16, PeripheralMap: core::ptr::null_mut(), Counter: 0 },
-    PnpDetectIdentifierMap { DetectId: w!("KeyboardPeripheral").as_ptr() as *const u16, PnPId: core::ptr::null_mut(), PeripheralMap: core::ptr::null_mut(), Counter: 0 },
-    PnpDetectIdentifierMap { DetectId: w!("PointerPeripheral").as_ptr() as *const u16, PnPId: core::ptr::null_mut(), PeripheralMap: core::ptr::null_mut(), Counter: 0 },
-    PnpDetectIdentifierMap { DetectId: w!("ParallelController").as_ptr() as *const u16, PnPId: w!("*PNP0400").as_ptr() as *mut u16, PeripheralMap: core::ptr::null_mut(), Counter: 0 },
-    PnpDetectIdentifierMap { DetectId: w!("FloppyDiskPeripheral").as_ptr() as *const u16, PnPId: w!("*PNP0700").as_ptr() as *mut u16, PeripheralMap: core::ptr::null_mut(), Counter: 0 },
+    PnpDetectIdentifierMap { DetectId: w!("SerialController").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0501").as_ptr() as *mut u16, PeripheralMap: core::ptr::null_mut(), Counter: 0 },
+    PnpDetectIdentifierMap { DetectId: w!("KeyboardPeripheral").as_ptr() as *const u16, PnPId: core::ptr::null_mut(), PeripheralMap: (&raw mut KeyboardMap).cast(), Counter: 0 },
+    PnpDetectIdentifierMap { DetectId: w!("PointerPeripheral").as_ptr() as *const u16, PnPId: core::ptr::null_mut(), PeripheralMap: (&raw mut PointerMap).cast(), Counter: 0 },
+    PnpDetectIdentifierMap { DetectId: w!("ParallelController").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0400").as_ptr() as *mut u16, PeripheralMap: core::ptr::null_mut(), Counter: 0 },
+    PnpDetectIdentifierMap { DetectId: w!("FloppyDiskPeripheral").as_ptr() as *const u16, PnPId: hardware_id!("*PNP0700").as_ptr() as *mut u16, PeripheralMap: core::ptr::null_mut(), Counter: 0 },
     PnpDetectIdentifierMap { DetectId: core::ptr::null(), PnPId: core::ptr::null_mut(), PeripheralMap: core::ptr::null_mut(), Counter: 0 },
     PnpDetectIdentifierMap { DetectId: core::ptr::null(), PnPId: core::ptr::null_mut(), PeripheralMap: core::ptr::null_mut(), Counter: 0 },
     PnpDetectIdentifierMap { DetectId: core::ptr::null(), PnPId: core::ptr::null_mut(), PeripheralMap: core::ptr::null_mut(), Counter: 0 },
@@ -411,65 +400,28 @@ unsafe fn IopEnumerateDetectedDevices(
             ZwClose(hDeviceKey);
             continue;
         } else {
-            const HEADER: usize = core::mem::offset_of!(CM_FULL_RESOURCE_DESCRIPTOR, PartialResourceList);
-
-            if ParentBootResourcesLength == 0 {
-                LocalBootResourcesLength = (*pValueInformation).DataLength;
+            // SAFETY: the value's data and the parent's list are that many bytes long, and
+            // the parent's pointer is only read when it has a length.
+            let own = core::slice::from_raw_parts((*pValueInformation).Data.as_ptr(), (*pValueInformation).DataLength as usize);
+            let parent: &[u8] = if ParentBootResourcesLength == 0 {
+                &[]
             } else {
-                LocalBootResourcesLength = ParentBootResourcesLength + (*pValueInformation).DataLength - HEADER as ULONG;
+                core::slice::from_raw_parts(ParentBootResources as *const u8, ParentBootResourcesLength as usize)
+            };
+            LocalBootResources = core::ptr::null_mut();
+            if let Some(length) = mapper_bytes::joined_len(parent, own, DESCRIPTOR) {
+                LocalBootResourcesLength = length as ULONG;
+                LocalBootResources = ExAllocatePool(PagedPool, length as SIZE_T) as PCM_FULL_RESOURCE_DESCRIPTOR;
             }
-
-            LocalBootResources = ExAllocatePool(PagedPool, LocalBootResourcesLength as SIZE_T) as PCM_FULL_RESOURCE_DESCRIPTOR;
             if LocalBootResources.is_null() {
                 ExFreePool(pValueInformation as PVOID);
                 ZwClose(hDeviceKey);
                 continue;
             }
-
-            if (ParentBootResourcesLength as usize) < core::mem::size_of::<CM_FULL_RESOURCE_DESCRIPTOR>() {
-                core::ptr::copy_nonoverlapping(
-                    (*pValueInformation).Data.as_ptr(),
-                    LocalBootResources as *mut u8,
-                    (*pValueInformation).DataLength as usize,
-                );
-                // (Next arm.) PartialDescriptors is a C flexible array (`PartialDescriptors[1]`,
-                // xdk/cmtypes.h:350) of Count descriptors. Indexing bindgen's [_; 1] at
-                // Count - 1 panicked -- in the kernel, during device enumeration -- for any
-                // parent whose boot resources hold two descriptors or more.
-            } else if (*(&raw const (*ParentBootResources).PartialResourceList.PartialDescriptors[0])
-                .add((*ParentBootResources).PartialResourceList.Count as usize - 1))
-            .Type
-                == 4
-            {
-                core::ptr::copy_nonoverlapping(
-                    (*pValueInformation).Data.as_ptr(),
-                    LocalBootResources as *mut u8,
-                    (*pValueInformation).DataLength as usize,
-                );
-                core::ptr::copy_nonoverlapping(
-                    (ParentBootResources as *const u8).add(HEADER), // nolint: magic-offset (offset_of!-derived const)
-                    (LocalBootResources as *mut u8).add((*pValueInformation).DataLength as usize),
-                    ParentBootResourcesLength as usize - HEADER,
-                );
-                (*LocalBootResources).PartialResourceList.Count += (*ParentBootResources).PartialResourceList.Count;
-            } else {
-                core::ptr::copy_nonoverlapping(
-                    (*pValueInformation).Data.as_ptr(),
-                    LocalBootResources as *mut u8,
-                    HEADER,
-                );
-                core::ptr::copy_nonoverlapping(
-                    (ParentBootResources as *const u8).add(HEADER), // nolint: magic-offset (offset_of!-derived const)
-                    (LocalBootResources as *mut u8).add(HEADER), // nolint: magic-offset (offset_of!-derived const)
-                    ParentBootResourcesLength as usize - HEADER,
-                );
-                core::ptr::copy_nonoverlapping(
-                    (*pValueInformation).Data.as_ptr().add(HEADER), // nolint: magic-offset (offset_of!-derived const)
-                    (LocalBootResources as *mut u8).add(ParentBootResourcesLength as usize),
-                    (*pValueInformation).DataLength as usize - HEADER,
-                );
-                (*LocalBootResources).PartialResourceList.Count += (*ParentBootResources).PartialResourceList.Count;
-            }
+            // SAFETY: the pool block just allocated, written whole before it is read.
+            core::ptr::write_bytes(LocalBootResources as *mut u8, 0, LocalBootResourcesLength as usize);
+            let joined = core::slice::from_raw_parts_mut(LocalBootResources as *mut u8, LocalBootResourcesLength as usize);
+            mapper_bytes::join(joined, parent, own, DESCRIPTOR);
         }
 
         if EnumerateSubKeys != 0 {
@@ -750,16 +702,8 @@ unsafe fn IopEnumerateDetectedDevices(
 }
 
 unsafe fn IopIsFirmwareMapperDisabled() -> BOOLEAN {
-    let mut KeyPathU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 96,
-        MaximumLength: 98,
-        Buffer: w!("\\Registry\\Machine\\SYSTEM\\CURRENTCONTROLSET\\Control\\Pnp").as_ptr() as *mut u16,
-    };
-    let mut KeyNameU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 42,
-        MaximumLength: 44,
-        Buffer: w!("DisableFirmwareMapper").as_ptr() as *mut u16,
-    };
+    let mut KeyPathU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\SYSTEM\\CURRENTCONTROLSET\\Control\\Pnp");
+    let mut KeyNameU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("DisableFirmwareMapper");
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut hPnpKey: HANDLE = core::ptr::null_mut();
     let mut KeyInformation: PKEY_VALUE_PARTIAL_INFORMATION;
@@ -793,13 +737,26 @@ unsafe fn IopIsFirmwareMapperDisabled() -> BOOLEAN {
                 );
                 if Status >= 0 && (*KeyInformation).DataLength == core::mem::size_of::<ULONG>() as ULONG {
                     KeyValue = *((*KeyInformation).Data.as_ptr() as *const ULONG);
+                } else {
+                    DPRINT1!("ZwQueryValueKey(%wZ%wZ) failed\n", core::ptr::addr_of!(KeyPathU), core::ptr::addr_of!(KeyNameU));
                 }
 
                 ExFreePool(KeyInformation as PVOID);
+            } else {
+                DPRINT1!("Failed to allocate memory for registry query\n");
             }
+        } else {
+            DPRINT1!(
+                "ZwQueryValueKey(%wZ%wZ) failed with status 0x%08lx\n",
+                core::ptr::addr_of!(KeyPathU),
+                core::ptr::addr_of!(KeyNameU),
+                Status
+            );
         }
 
         ZwClose(hPnpKey);
+    } else {
+        DPRINT1!("ZwOpenKey(%wZ) failed with status 0x%08lx\n", core::ptr::addr_of!(KeyPathU), Status);
     }
 
     if KeyValue != 0 { 1u8 } else { 0u8 }
@@ -807,21 +764,9 @@ unsafe fn IopIsFirmwareMapperDisabled() -> BOOLEAN {
 
 #[no_mangle]
 pub unsafe extern "system" fn IopUpdateRootKey() -> NTSTATUS {
-    let mut EnumU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 88,
-        MaximumLength: 90,
-        Buffer: w!("\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Enum").as_ptr() as *mut u16,
-    };
-    let mut RootPathU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: w!("Root").as_ptr() as *mut u16,
-    };
-    let mut MultiKeyPathU: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 130,
-        MaximumLength: 132,
-        Buffer: w!("\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter").as_ptr() as *mut u16,
-    };
+    let mut EnumU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Enum");
+    let mut RootPathU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("Root");
+    let mut MultiKeyPathU: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter");
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut hEnum: HANDLE = core::ptr::null_mut();
     let mut hRoot: HANDLE = core::ptr::null_mut();
@@ -830,6 +775,7 @@ pub unsafe extern "system" fn IopUpdateRootKey() -> NTSTATUS {
     InitializeObjectAttributes(&mut ObjectAttributes, &mut EnumU, OBJ_KERNEL_HANDLE | OBJ_CASE_INSENSITIVE, core::ptr::null_mut(), core::ptr::null_mut());
     Status = ZwCreateKey(&mut hEnum, KEY_CREATE_SUB_KEY, &mut ObjectAttributes, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, core::ptr::null_mut());
     if Status < 0 {
+        DPRINT1!("ZwCreateKey() failed with status 0x%08lx\n", Status);
         return Status;
     }
 
@@ -837,6 +783,7 @@ pub unsafe extern "system" fn IopUpdateRootKey() -> NTSTATUS {
     Status = ZwCreateKey(&mut hRoot, KEY_CREATE_SUB_KEY, &mut ObjectAttributes, 0, core::ptr::null_mut(), REG_OPTION_NON_VOLATILE, core::ptr::null_mut());
     ZwClose(hEnum);
     if Status < 0 {
+        DPRINT1!("ZwOpenKey() failed with status 0x%08lx\n", Status);
         return Status;
     }
 
