@@ -320,6 +320,8 @@ unsafe fn SepAnalyzeAcesFromDacl(
                             );
                         }
                     }
+                } else {
+                    DPRINT1!("Unsupported ACE type 0x%lx\n", (*CurrentAce).Header.AceType as ULONG);
                 }
             }
 
@@ -423,6 +425,8 @@ unsafe fn SepAnalyzeAcesFromDacl(
                             );
                         }
                     }
+                } else {
+                    DPRINT1!("Unsupported ACE type 0x%lx\n", (*CurrentAce).Header.AceType as ULONG);
                 }
             }
 
@@ -540,6 +544,7 @@ unsafe fn SepAccessCheckWorkerDacl(
 
     if DesiredAccess == 0 {
         if PreviouslyGrantedAccess == 0 {
+            DPRINT1!("The caller has no previously granted access gained!\n");
             Status = STATUS_ACCESS_DENIED;
             if UseResultList == 0 {
                 *GrantedAccessList = PreviouslyGrantedAccess;
@@ -671,6 +676,7 @@ unsafe fn SepAccessCheckWorkerDacl(
         if RemainingAccess == MAXIMUM_ALLOWED && previously_granted_access != 0 {
             Status = STATUS_SUCCESS;
         } else {
+            DPRINT1!("The DACL has no ACEs and the caller has no previously granted access!\n");
             previously_granted_access = 0;
             Status = STATUS_ACCESS_DENIED;
         }
@@ -1024,6 +1030,7 @@ unsafe fn SepAccessCheck(
 
     if UseResultList != 0 {
         if ObjectTypeListLength == 0 {
+            DPRINT1!("The object type list is empty\n");
             return STATUS_INVALID_PARAMETER;
         }
 
@@ -1081,6 +1088,7 @@ unsafe fn SepAccessCheck(
     };
 
     if DesiredAccess & (GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | GENERIC_ALL) != 0 {
+        DPRINT1!("Some generic rights are not mapped\n");
         return STATUS_GENERIC_NOT_MAPPED;
     }
 
@@ -1093,6 +1101,7 @@ unsafe fn SepAccessCheck(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to reference token (Status 0x%08lx)\n", Status);
         return Status;
     }
 
@@ -1102,6 +1111,7 @@ unsafe fn SepAccessCheck(
     }
 
     if (*Token).ImpersonationLevel < 1 {
+        DPRINT1!("Impersonation level < SecurityIdentification\n");
         ObDereferenceObject(Token as PVOID);
         return STATUS_BAD_IMPERSONATION_LEVEL;
     }
@@ -1113,6 +1123,7 @@ unsafe fn SepAccessCheck(
         &mut CapturedObjectTypeList as *mut POBJECT_TYPE_LIST_INTERNAL,
     );
     if Status < 0 {
+        DPRINT1!("Failed to capture the object type list (Status 0x%08lx)\n", Status);
         ObDereferenceObject(Token as PVOID);
         return Status;
     }
@@ -1126,6 +1137,7 @@ unsafe fn SepAccessCheck(
         PreviousMode,
     );
     if Status < 0 {
+        DPRINT1!("SePrivilegePolicyCheck failed (Status 0x%08lx)\n", Status);
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
 
@@ -1200,12 +1212,14 @@ unsafe fn SepAccessCheck(
         &mut CapturedSecurityDescriptor as *mut PSECURITY_DESCRIPTOR,
     );
     if Status < 0 {
+        DPRINT1!("Failed to capture the Security Descriptor\n");
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
         return Status;
     }
 
     if CapturedSecurityDescriptor.is_null() {
+        DPRINT1!("Security Descriptor is NULL\n");
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
         return STATUS_INVALID_SECURITY_DESCR;
@@ -1214,6 +1228,7 @@ unsafe fn SepAccessCheck(
     if SepGetOwnerFromDescriptor(CapturedSecurityDescriptor).is_null()
         || SepGetGroupFromDescriptor(CapturedSecurityDescriptor).is_null()
     {
+        DPRINT1!("Security Descriptor does not have a valid group or owner\n");
         SeReleaseSecurityDescriptor(CapturedSecurityDescriptor, PreviousMode, 0u8);
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
@@ -1229,6 +1244,7 @@ unsafe fn SepAccessCheck(
             &mut CapturedPrincipalSelfSid as *mut PSID,
         );
         if Status < 0 {
+            DPRINT1!("Failed to capture the principal self SID (Status 0x%08lx)\n", Status);
             SeReleaseSecurityDescriptor(CapturedSecurityDescriptor, PreviousMode, 0u8);
             SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
             ObDereferenceObject(Token as PVOID);
@@ -1372,6 +1388,7 @@ pub unsafe extern "system" fn SeAccessCheck(
     if DesiredAccess == 0 {
         *GrantedAccess = previously_granted_access;
         if previously_granted_access == 0 {
+            DPRINT1!("Request for zero access to an object. Denying.\n");
             *AccessStatus = STATUS_ACCESS_DENIED;
             ret = 0u8;
         } else {

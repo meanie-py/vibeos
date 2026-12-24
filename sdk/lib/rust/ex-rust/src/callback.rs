@@ -216,6 +216,7 @@ pub unsafe extern "system" fn ExReferenceCallBackBlock(
     }
 
     if Count == 0 {
+        DPRINT1!("Unhandled callback race condition\n");
         return core::ptr::null_mut();
     }
 
