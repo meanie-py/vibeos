@@ -203,11 +203,11 @@ unsafe extern "system" fn ApphelpShimCacheCompareRoutine(
         1u8,
     );
     if result < 0 {
-        0
+        ntkrnl_sys::ddk::_RTL_GENERIC_COMPARE_RESULTS_GenericLessThan
     } else if result == 0 {
-        1
+        ntkrnl_sys::ddk::_RTL_GENERIC_COMPARE_RESULTS_GenericEqual
     } else {
-        2
+        ntkrnl_sys::ddk::_RTL_GENERIC_COMPARE_RESULTS_GenericGreaterThan
     }
 }
 
