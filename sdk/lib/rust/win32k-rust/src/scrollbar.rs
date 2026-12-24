@@ -831,6 +831,8 @@ unsafe fn co_IntGetScrollBarInfo_impl(
         sbi as *const core::ffi::c_void,
         core::mem::size_of::<SCROLLBARINFO>() as usize,
     );
+    // A control's own data has no size filled in.
+    (*psbi).cbSize = core::mem::size_of::<SCROLLBARINFO>() as DWORD;
 
     (*psbi).rgstate[0] = 0;
     if (Bar == SB_HORZ as INT && ((*Window).style & WS_HSCROLL as ULONG) == 0)
