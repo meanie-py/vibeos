@@ -2647,6 +2647,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
   **Done when:** CcPinRead_drv.c:662 passes.
 
+- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
+  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
+  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
+  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
+  **Done when:** `idesum` prints no `flush: error`.
+- **uniata's DMA setup is untested on most chips (OPEN, 2026-12-24).** Only the PIIX3 and PIIX4 IDE
+  controllers have run (ICH9 through AHCI); the AMD/nVidia, VIA, HPT, Cyrix, CMD, ITE and SiI code has
+  only been read (AMD and HPT timings compared with ReactOS's newer ATA driver). Their boot line says
+  "chip not tested", and `/IDENODMA` turns DMA off. **Owner:** none. **Plan:** this entry. **Next:** run
+  `idesum` on any such board that turns up. **Done when:** each chip a user reports is in `TESTED_CHIPS`.
 - **uniata reports a disk over 2 TiB wrongly in one answer (OPEN, found by reading 2026-12-22).**
   `SCSIOP_READ_CAPACITY` and `IdeVerify` (`uniata-rust` `id_ata_part3.rs`) cut the sector count to 32
   bits. The first should answer `0xFFFFFFFF`, which tells the disk class to ask with
