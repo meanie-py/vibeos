@@ -266,6 +266,9 @@ pub unsafe fn DIB_BitmapInfoSize(
     if (*info).bmiHeader.biSize == core::mem::size_of::<BITMAPCOREHEADER>() as DWORD {
         let core: *const BITMAPCOREHEADER = info as *const BITMAPCOREHEADER;
         let mut size = core::mem::size_of::<BITMAPCOREHEADER>() as UINT;
+        if (*core).bcBitCount == 0 {
+            return size as INT;
+        }
         if (*core).bcBitCount <= 8 {
             let colors = 1u32 << (*core).bcBitCount;
             if coloruse as UINT == DIB_RGB_COLORS {
@@ -278,6 +281,10 @@ pub unsafe fn DIB_BitmapInfoSize(
     } else
     /* assume BITMAPINFOHEADER */
     {
+        // Only the header counts when it asks for the bitmap's own format.
+        if (*info).bmiHeader.biBitCount == 0 {
+            return (*info).bmiHeader.biSize as INT;
+        }
         let mut colors = if max != 0 {
             1u32 << (*info).bmiHeader.biBitCount
         } else {
@@ -622,7 +629,7 @@ pub unsafe extern "system" fn GetDIBits(
     lpbmi: LPBITMAPINFO,
     uUsage: UINT,
 ) -> INT {
-    let cjBmpScanSize: UINT;
+    let cjMaxBits: UINT;
     let cjInfoSize: UINT;
 
     if hDC.is_null() || GdiValidateHandle(hDC as HGDIOBJ) == FALSE || lpbmi.is_null() {
@@ -630,7 +637,6 @@ pub unsafe extern "system" fn GetDIBits(
         return 0;
     }
 
-    cjBmpScanSize = DIB_BitmapMaxBitsSize(lpbmi, cScanLines);
     /* Caller must provide maximum size possible */
     cjInfoSize = DIB_BitmapInfoSize(lpbmi, uUsage as WORD, TRUE) as UINT;
 
@@ -643,6 +649,10 @@ pub unsafe extern "system" fn GetDIBits(
                 return 0;
             }
         }
+        cjMaxBits = DIB_BitmapMaxBitsSize(lpbmi, cScanLines);
+    } else {
+        // The rest of the header may be unset when only the format is wanted.
+        cjMaxBits = 0;
     }
 
     NtGdiGetDIBitsInternal(
@@ -653,7 +663,7 @@ pub unsafe extern "system" fn GetDIBits(
         lpvBits as LPBYTE,
         lpbmi,
         uUsage,
-        cjBmpScanSize,
+        cjMaxBits,
         cjInfoSize,
     )
 }

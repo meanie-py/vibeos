@@ -36,7 +36,7 @@ extern "system" {
 }
 extern "C" {
 
-    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG);
+    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
     fn KeGetExceptionFrame(Thread: *mut _KTHREAD) -> PKEXCEPTION_FRAME;
     fn KeGetTrapFrame(Thread: *mut _KTHREAD) -> PKTRAP_FRAME;
 }

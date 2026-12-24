@@ -535,7 +535,7 @@ unsafe extern "system" fn POLYGONFILL_FillScanLineWinding(
             if (newx1 >= x1 && newx1 <= x2) ||
                (newx2 >= x1 && newx2 <= x2) ||
                (x1 >= newx1 && x1 <= newx2) ||
-               (x2 >= newx2 && x2 <= newx2)
+               (x2 >= newx1 && x2 <= newx2)
             {
                 x1 = if x1 < newx1 { x1 } else { newx1 };
                 x2 = if x2 > newx2 { x2 } else { newx2 };

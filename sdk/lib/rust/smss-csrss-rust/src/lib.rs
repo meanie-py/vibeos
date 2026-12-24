@@ -15,6 +15,26 @@
 
 use ntprintf::{format_into, Writer};
 
+// A string literal as a 'static NUL-terminated UTF-16 string.
+// Inputs are ASCII; converted at const-eval time.
+#[allow(unused_macros)] // some of the crate's binaries use none
+macro_rules! wstr {
+    ($s:literal) => {{
+        const BYTES: &[u8] = $s.as_bytes();
+        const N: usize = BYTES.len() + 1;
+        static ARR: [u16; N] = {
+            let mut arr = [0u16; N];
+            let mut i = 0;
+            while i < BYTES.len() {
+                arr[i] = BYTES[i] as u16;
+                i += 1;
+            }
+            arr
+        };
+        ARR.as_ptr() as *mut u16
+    }};
+}
+
 pub trait IntoSlot {
     fn into_slot(self) -> u64;
 }
