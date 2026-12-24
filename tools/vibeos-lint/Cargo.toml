@@ -28,5 +28,11 @@ zstd = { version = "=0.13.1", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 mimalloc = { version = "=0.1.52", optional = true, features = ["override"] }
 
+# A backtrace needs file and line only. Full debug info made every tree's test build
+# 4.6 GB, this 2.7 (2026-12-23); without incremental it would
+# shrink further, but an edit then costs 32 s, not 8.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "thin"

@@ -1448,6 +1448,19 @@ Open items moved out of docs archived that day. None has an owner.
 
 > **Closed entries (FIXED / RESOLVED / DONE / RETRACTED) live in [`known-bugs-closed.md`](known-bugs-closed.md)** (moved verbatim 2026-12-10). This section holds open, owed, partly-fixed and unproven entries only; when one closes, move it there.
 
+- **0x1A `MmDeleteRmap mapping-not-in-list` again, with 0x19, 0x0A, 0x1E and 0x26 (REOPENED 2026-12-23,
+  one cause fixed, smp-bringup).** `PspDeleteProcess` tested CreateReported where the C tests
+  HasAddressSpace, so a process that never ran a thread was freed with its pages, reverse-map
+  entries and working-set links in place; later writes landed in freed pool. CRT's `inherit` payload
+  makes one (a 32-bit program fails to start a 64-bit one): master `a934cf5345c` bugchecked in 2 of
+  3 boots (`20261223-180107-5qp9OY`, `20261223-180442-NvhZiq`); with the fix, 0 of 12
+  (`20261223-182748-gOVvBM` to `20261223-191048-sPmXbh`). The 0x26 in cdfs
+  (`20261223-135130-keOC3w`) faulted 14 bytes from the 0x0A, in the queued-spinlock code: probably the
+  same damage, not proven. The crash of 2026-11-01 (`20261101-180225-j0r39m3x`, closed 2026-12-21 in
+  `known-bugs-closed.md`) was in `gui32`, which had run threads, so this may not explain it. **Owner:** smp-bringup. **Plan:** this entry.
+  **Next:** have the `MmDeleteRmap` guard print the page's whole list before the bugcheck. **Done
+  when:** a recurrence is explained, or a soak with this fix is clean.
+
 The committed home for open bugs (was: agent MEMORY.md, which other agents never see).
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
@@ -2153,6 +2166,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `http` before it. If it passes, chase handle cleanup on process termination; if it still
   fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
   **Owner:** none. **Plan:** this entry. **Next:** run the `urlcache` subtest alone on amd64, without `http` before it. **Done when:** `CreateUrlCacheEntry` and `CommitUrlCacheEntry` succeed there on i386 and amd64.
+- **Every process that ends keeps a few pages** (found 2026-12-23 by CRT with the `nothread`
+  payload, and by research before that). 2 pages per process on amd64: 400 per 200
+  processes. Ordinary processes lose the same: 376 to 400
+  per 200, 32-bit and 64-bit (`threadend`, `20261223-172534-e9VTVP`). Cause of those 2, from
+  reading: on amd64 and arm64 `MiArchCreateProcessAddressSpace` takes a page directory and a page
+  table for hyperspace that `MmDeleteProcessAddressSpace` never gives back; the C does the same.
+  Winlogon's applets add to the loss while they start: with `quiet: true` it is exactly 400 per 200
+  in batch after batch (`20261223-195919-M51dwc`).
+  **For the fix:** `MmInitializeProcessAddressSpace` initialises table, directory and PDPT in that
+  order, and `MiInitializePfn` sets the share count to 1, which overwrites the reference the child
+  just added. The counts are then table 2, directory 1, PDPT 1, so releasing child and parent all
+  the way up would take the PDPT below zero. **Before freeing them:** show that no CPU
+  still has the address space loaded or in its TLB; run with special pool and several CPUs. Then
+  `KNOWN_LEAK` in `nothread.c` becomes 0, and the payload passes on amd64 and arm64. **Owner:**
+  smp-bringup.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
   2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
@@ -2595,16 +2623,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** fix both, and add a 3 TiB `null-co` disk to `tools/payloads/ideprobe`, which grades sizes to
   the sector. **Done when:** ideprobe reads that disk's last sector.
 
-- **amd64: `httpd`'s `tcp_hammer` loses 30-53% of its requests (OPEN, found 2026-12-23, smp-bringup).**
-  16 host threads send 20 requests each to the guest's threaded winsock server; 95 to 171 of the 320
-  fail, nearly all with a connection reset, in 8 of 8 boots of master `daa7e8e9429` (batch 513) on
-  the windows-host backend, TCG, one vCPU (`20261223-072627-jEiUXB-smoke-amd64` has two of them).
-  It passed 320 of 320 when the listen backlog landed (`cb7e8054c7f`, July). No gate runs this
-  payload, so when it broke is unknown, and so is whether the guest or the host's port forwarding
-  sends the resets. Before that fix 170 to 194 of 320 failed the same way, so check first that the
-  backlog still works. Not tried on i386 or arm64. **Owner:** none. **Plan:** this entry.
-  **Next:** capture the guest's packets during one hammer to see who sends the resets, then bisect
-  from July if it is the guest. **Done when:** 320 of 320 pass and a gate or scheduled run covers it.
+- **`httpd`'s `tcp_hammer` lost 30-53% of its requests: FIXED, no regular run covers it (OPEN for that,
+  smp-bringup, 2026-12-23).** A port kept about two sockets in LISTEN (`fc0ea0d919c`, July) and smoltcp
+  resets a connection request that finds none: 559 of 1,280 requests lost on amd64, 5 with 16 sockets
+  (`20261223-083424-omS3ip`, `20261223-085116-S9doJ3`), 172 of 640 on arm64
+  (`20261223-112950-xGNPnN`). netstack now opens the socket when the request arrives, up to the
+  program's own `listen()` backlog; 960 of 960 pass on amd64 (`20261223-121823-o2nuqX`) and on arm64
+  (`20261223-132310-WV3sRd`). The last few resets were QEMU's: its port forward has a backlog of one.
+  `payloads/backlog` compares full backlogs with Windows 11. **Owner:** smp-bringup. **Plan:** this
+  entry. **Next:** a scheduled or gate run of `backlog`. **Done when:** one covers it.
+- **`getsockopt(SO_ERROR)` is 0 after a non-blocking connect fails (OPEN, found 2026-12-23,
+  smp-bringup).** `select()` puts the socket in `exceptfds`, as Windows does, but msafd's WSPSelect
+  doesn't record why, and AFD's poll reply holds event bits, not the status (`UpdatePollWithFCB`).
+  Windows 11 answers WSAECONNREFUSED (`tools/payloads/backlog/backlog.win11.txt`). The status is in
+  AFD's `PollStatus[FD_CONNECT_BIT]`. **Owner:** none. **Plan:** this entry. **Next:** have msafd
+  fetch it on AFD_EVENT_CONNECT_FAIL. **Done when:** `payloads/backlog` prints `refused`, not `other`.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
   (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,

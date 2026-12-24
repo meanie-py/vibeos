@@ -280,7 +280,7 @@ START_TEST(LoadImage)
         hCopy = CopyImage(arg, IMAGE_CURSOR, 0, 0, LR_SHARED);
         ok(hCopy != NULL, "\n");
         ok(DestroyIcon(hCopy), "DestroyIcon should succeed.\n");
-        /* This one is shared */
+        /* LR_SHARED counts only together with LR_COPYFROMRESOURCE */
         ok(DestroyIcon(hCopy) == 0, "DestroyIcon should fail.\n");
 
         /* Try various usual functions */
@@ -315,7 +315,9 @@ START_TEST(LoadImage)
     memset( &si, 0, sizeof(si) );
     si.cb = sizeof(si);
     CreateProcessA( NULL, path, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi );
-    WaitForSingleObject (pi.hProcess, INFINITE);
+    winetest_wait_child_process( pi.hProcess );
+    CloseHandle( pi.hThread );
+    CloseHandle( pi.hProcess );
 
     test_LoadIcon_SystemIds();
     test_LoadImage_1bpp();
