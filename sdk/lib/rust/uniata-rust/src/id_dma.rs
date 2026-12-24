@@ -1357,6 +1357,11 @@ unsafe fn dma_init_vendor(
                 ret!(true); // the C returns here; it never tries generic DMA
             }
         }
+        // The CS5535 keeps its timings in MSRs. The chip list marks it CYRIX_35, whose
+        // code sets only the drive's mode; the AMD registers aren't there.
+        x if x == ATA_AMD_ID && ChipType == CYRIX_35 => {
+            goto_dma_cs55xx = true;
+        }
         x if x == ATA_AMD_ID || x == ATA_NVIDIA_ID || x == ATA_VIA_ID => {
             if VendorID == ATA_AMD_ID {
                 // Two AMD rules from upstream's chipset/amd.c that UniATA lacks.
@@ -1405,7 +1410,14 @@ unsafe fn dma_init_vendor(
                 reg = 0xb3;
                 reg2 = 0xab;
             }
-            let reg_val = &via_modes[ChipType as usize];
+            // The chip list gives AMD and nVidia type 0, but their timings are the
+            // AMD/nVIDIA row (upstream's chipset/amd.c has the same values).
+            // Row 0 has none above UDMA2.
+            let reg_val = if VendorID == ATA_VIA_ID {
+                &via_modes[ChipType as usize]
+            } else {
+                &via_modes[4]
+            };
             if VendorID == ATA_NVIDIA_ID {
                 reg = reg.wrapping_add(0x10);
                 reg2 = reg2.wrapping_add(0x10);
