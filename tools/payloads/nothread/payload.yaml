@@ -17,4 +17,5 @@ binaries:
 test:
   launch_marker: "[NOTHREAD] done"
   pass_marker: "[NOTHREAD] done PASS"
-  launch_drain_secs: 600
+  launch_drain_secs: 1200
+  quiet: true                     # no applets opening beside it: they take memory too

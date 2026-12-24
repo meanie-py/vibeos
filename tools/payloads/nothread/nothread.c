@@ -1,7 +1,6 @@
 /* A process that never had a thread must give its memory back when its last handle closes, and
  * must not break what starts after it. A CreateProcess that fails halfway leaves such a process.
- * Fails on lost pages and on
- * process objects left over, so a kernel that leaks without crashing fails too. */
+ * Fails on lost pages and on process objects left over, so a kernel that leaks without crashing fails too. */
 #include <windows.h>
 #include <winternl.h>
 #include <stdio.h>
@@ -12,7 +11,7 @@ NTSYSAPI NTSTATUS NTAPI NtCreateSection(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES
 NTSYSAPI NTSTATUS NTAPI NtCreateProcessEx(PHANDLE, ACCESS_MASK, POBJECT_ATTRIBUTES, HANDLE, ULONG, HANDLE, HANDLE, HANDLE, BOOLEAN);
 
 #define ROUNDS 200              /* processes in a batch */
-#define BATCHES 3
+#define BATCHES 8               /* the loss falls over the first ones: see where it settles */
 #define TOUCHED 16              /* pages written in each process */
 
 static int failed;
@@ -91,6 +90,7 @@ static void image(const char *path, const char *bits)
      * fixed, one page per process must fail here. */
     if (least >= ROUNDS * TOUCHED) { say("[NOTHREAD] FAIL %s-bit: each process keeps about %ld pages\n", bits, least / ROUNDS); failed = 1; }
     else if (least >= ROUNDS) say("[NOTHREAD] TODO %s-bit: each process keeps about %ld pages\n", bits, least / ROUNDS);
+    else say("[NOTHREAD] NOTE %s-bit: the known leak did not show: if it is fixed, one page per process must fail\n", bits);
     if (fewest >= ROUNDS / 10) { say("[NOTHREAD] FAIL %s-bit: %ld process objects left\n", bits, fewest); failed = 1; }
     CloseHandle(section); CloseHandle(file);
 }
