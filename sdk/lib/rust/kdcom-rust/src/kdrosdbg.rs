@@ -45,6 +45,7 @@ unsafe fn unimplemented(msg: &'static [u8]) {
     DbgPrint(msg.as_ptr() as *const c_char);
 }
 
+// EMPTY-BY-DESIGN: this is kdrosdbg.c, whose function is this one line; kdcom.c is not built.
 /// @unimplemented
 #[no_mangle]
 pub unsafe extern "system" fn KdDebuggerInitialize0(_loader_block: *mut c_void) -> NTSTATUS {
