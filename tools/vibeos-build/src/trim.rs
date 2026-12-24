@@ -53,6 +53,16 @@
 //!   triple dirs ARE these trees' live profiles. The 2026-12-09 fleet trim of the idle tool
 //!   caches freed 75G real of 84G apparent, so these bytes are not shared by extent dedup.
 //!
+//! * UNREGISTERED TOOL OUTPUT: under `.cache`, files in a profile's `deps/` and `build/` whose
+//!   unit has no `.fingerprint/<pkg>-<hash>` any more. Cargo rebuilds such a unit whatever is
+//!   there, so they are dead, and the superseded rule cannot see them: it reads the register.
+//!   `build --seed` drops the whole register (cli_seed `drop_cargo_fingerprints`), tools/codegen
+//!   its own units'. 37.9 of 201G in 36 worktrees, 15.6 of them in one freshly seeded tree
+//!   (2026-12-24). No register, an empty one or a layout not recognised here (cargo 1.100's
+//!   `build/<pkg>/<hash>/`) means nothing goes, not everything: only the seed's own marker says
+//!   that the register is gone on purpose, and then only output older than the marker goes.
+//!   `apply` looks the unit up again under cargo's lock.
+//!
 //! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
 //!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
 //!   `.cargo-lock`s and nothing in it changed for `CARGO_IDLE_FLOOR`, not the full idle
@@ -108,6 +118,8 @@ pub const BODY_SHARD_IDLE_SECONDS: f64 = 72.0 * 3600.0;
 /// reactos-link's body_storage.rs: a shard's lock, and the configuration it was built for.
 const BODY_LOCK: &str = ".body-storage.lock";
 const BODY_CONFIG: &str = ".body-storage.config-v1";
+/// Written by `build --seed` once it has dropped every `.fingerprint` of the tree.
+pub const REGISTER_DROPPED: &str = ".cache/vibeos-seed/fingerprints-dropped";
 /// How long a whole cargo dir whose locks are all free must be untouched (CARGO LIVENESS).
 /// The lock says no cargo is running; this covers the gap between two runs of a loop.
 pub const CARGO_IDLE_FLOOR: f64 = 3600.0;
@@ -140,6 +152,8 @@ pub struct TrimPlan {
     pub idle_caches: usize,
     /// Tool-target incremental dirs idle past the window (TOOL TARGETS above).
     pub stale_incremental: usize,
+    /// Those of `paths` that are UNREGISTERED TOOL OUTPUT; `apply` checks each once more.
+    pub unregistered: BTreeSet<PathBuf>,
     /// Superseded-by-identity candidates kept anyway, because a surviving unit still links
     /// them (or a torn fingerprint json made links unknowable). Reported so a trim that
     /// deletes nothing still says why: "kept 57" and "found nothing" are different news.
@@ -158,6 +172,7 @@ impl TrimPlan {
             "retired_dirs": self.retired_dirs,
             "idle_caches": self.idle_caches,
             "stale_incremental": self.stale_incremental,
+            "unregistered": self.unregistered,
             "kept_units": self.kept_units,
             "total": self.total(),
         })
@@ -184,6 +199,12 @@ impl TrimPlan {
             retired_dirs: n("retired_dirs"),
             idle_caches: n("idle_caches"),
             stale_incremental: n("stale_incremental"),
+            unregistered: v["unregistered"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p.as_str().map(PathBuf::from))
+                .collect(),
         })
     }
 }
@@ -700,6 +721,70 @@ pub fn plan_tool_target(target_root: &Path, now: f64, idle_hours: f64) -> Result
     Ok(plan)
 }
 
+/// The unit hashes a profile's `.fingerprint` holds, or None when it says nothing we can rely
+/// on: it is missing, empty, unreadable, or holds an entry that is no `<pkg>-<hash>`.
+fn registered(profile: &Path) -> Option<BTreeSet<String>> {
+    let mut have = BTreeSet::new();
+    for e in fs::read_dir(profile.join(".fingerprint")).ok()? {
+        have.insert(HASH.captures(&name_of(&e.ok()?.path()))?[1].to_owned());
+    }
+    (!have.is_empty()).then_some(have)
+}
+
+/// UNREGISTERED TOOL OUTPUT of every cargo profile under the worktree's `.cache`.
+fn plan_unregistered(worktree: &Path, now: f64, idle_hours: f64) -> Result<Vec<(PathBuf, u64)>> {
+    // By the entries' own type, not `walk`'s stat of each: `.cache` holds up to ~10^6 files,
+    // and this runs after every build.
+    let mut profiles = Vec::new();
+    let mut todo = vec![worktree.join(".cache")];
+    while let Some(dir) = todo.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let mut dirs: Vec<PathBuf> =
+            entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
+        if dirs.iter().any(|d| name_of(d) == "deps") && dir.join(".cargo-lock").is_file() {
+            dirs.retain(|d| !HASHED_SUBDIRS.contains(&name_of(d).as_str()));
+            profiles.push(dir);
+        }
+        dirs.retain(|d| !name_of(d).starts_with("binary-facts"));
+        todo.append(&mut dirs);
+    }
+    profiles.sort();
+    let dropped = fs::symlink_metadata(worktree.join(REGISTER_DROPPED)).ok().filter(|m| m.is_file()).map(|m| mtime(&m));
+    let idle = (idle_hours * 3600.0).min(CARGO_IDLE_FLOOR);
+    let mut out = Vec::new();
+    for prof in profiles {
+        // Cargo 1.92's layout only: `build/<pkg>-<hash>`.
+        let build = prof.join("build");
+        let known = !build.exists() || sorted_entries(&build)?.iter().all(|p| HASH.is_match(&name_of(p)));
+        let have = registered(&prof);
+        // Without a register, what the seed that dropped it found there: anything older.
+        let before = match (&have, dropped) {
+            _ if !known => continue,
+            (Some(_), _) => now - idle,
+            (None, Some(t)) if !prof.join(".fingerprint").exists() => t,
+            (None, _) => continue,
+        };
+        for sub in ["deps", "build"].map(|s| prof.join(s)).iter().filter(|d| real_dir(d)) {
+            for p in sorted_entries(sub)? {
+                let name = name_of(&p);
+                let Some(hash) = HASH.captures(&name) else { continue };
+                if have.as_ref().is_some_and(|h| h.contains(&hash[1])) {
+                    continue;
+                }
+                let last = match newest_mtime(&p) {
+                    Err(e) if not_found(&e) => continue,
+                    t => t?,
+                };
+                if last < before {
+                    let sz = size(&p)?;
+                    out.push((p, sz));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The superseded units of `profiles` (identity groups, minus whatever a survivor links).
 fn plan_superseded(
     profiles: &[PathBuf],
@@ -1021,6 +1106,12 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
         plan.stale_incremental += sub.stale_incremental;
         plan.kept_units += sub.kept_units;
     }
+    for (p, sz) in plan_unregistered(worktree, now, idle_hours)? {
+        if !whole.iter().any(|g| under(&p, g)) {
+            plan.unregistered.insert(p.clone());
+            plan.paths.push((p, sz));
+        }
+    }
     let linked = linked_inputs(worktree);
     plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
     Ok(plan)
@@ -1229,6 +1320,19 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
             if lock.is_none() {
                 continue;
             }
+            // Registered since the plan was made: a cargo has built it again.
+            if plan.unregistered.contains(p) {
+                let name = name_of(p);
+                let hash = HASH.captures(&name).map(|m| m[1].to_owned());
+                let again = fs::read_dir(prof.join(".fingerprint"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|e| HASH.captures(&name_of(&e.path())).map(|m| m[1].to_owned()) == hash);
+                if again {
+                    continue;
+                }
+            }
         }
         let resolved = match fs::canonicalize(p) {
             Ok(r) => r,
@@ -1427,6 +1531,85 @@ mod tests {
     const DIR_A: &str = "aaaaaaaaaaaaaaaa";
     const DIR_B: &str = "bbbbbbbbbbbbbbbb";
     const DIR_C: &str = "cccccccccccccccc";
+
+    /// The names planned from `deps/` and `build/`, after checking the plan survives JSON.
+    fn unregistered(wt: &Path) -> Vec<String> {
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap(), plan);
+        plan.unregistered.iter().map(|p| name_of(p)).collect()
+    }
+    fn age(p: &Path, seconds: f64) {
+        let at = SystemTime::now() - std::time::Duration::from_secs_f64(seconds);
+        fs::File::open(p).unwrap().set_modified(at).unwrap();
+    }
+
+    #[test]
+    fn output_that_cargos_register_no_longer_names_goes_and_registered_output_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        // Not one of the named tool targets: every cargo profile under .cache counts.
+        let prof = wt.join(".cache/vibeos-lint/flavor-target/i686-pc-windows-gnu/release");
+        unit(&prof, "live", DIR_A, 0x11, "lib", &[], 5.0 * DAY);
+        unit(&prof, "dead", DIR_B, 0x22, "lib", &[], 5.0 * DAY);
+        unit(&prof, "new", DIR_C, 0x33, "lib", &[], 60.0);
+        for (pkg, dir) in [("dead", DIR_B), ("new", DIR_C)] {
+            fs::remove_dir_all(prof.join(format!(".fingerprint/{pkg}-{dir}"))).unwrap();
+        }
+        for (dir, old) in [(DIR_A, 5.0), (DIR_B, 5.0)] {
+            let b = prof.join(format!("build/x-{dir}"));
+            fs::create_dir_all(&b).unwrap();
+            age(&b, old * DAY);
+        }
+        fs::write(prof.join("deps/no-hash.txt"), "").unwrap();
+        let want = [format!("x-{DIR_B}"), format!("libdead-{DIR_B}.rlib")];
+        assert_eq!(unregistered(wt), want);
+
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        let dead = prof.join(format!("deps/libdead-{DIR_B}.rlib"));
+        // A cargo at work in the profile: nothing goes.
+        let lock = fs::File::options().write(true).open(prof.join(".cargo-lock")).unwrap();
+        lock.lock().unwrap();
+        assert_eq!(apply(wt, &plan).unwrap().busy.len(), 1);
+        assert!(dead.exists());
+        lock.unlock().unwrap();
+        // Built again between the plan and the deletion: it stays.
+        let back = prof.join(format!(".fingerprint/dead-{DIR_B}"));
+        fs::create_dir_all(&back).unwrap();
+        apply(wt, &plan).unwrap();
+        assert!(dead.exists());
+        fs::remove_dir_all(back).unwrap();
+        assert!(apply(wt, &plan).unwrap().failures.is_empty());
+        assert!(!dead.exists() && prof.join(format!("deps/liblive-{DIR_A}.rlib")).exists());
+        assert!(unregistered(wt).is_empty());
+    }
+
+    #[test]
+    fn without_a_register_only_what_a_seed_left_behind_goes() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let prof = wt.join(".cache/vibeos-codegen/target/debug");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 5.0 * DAY);
+        let reg = prof.join(".fingerprint");
+        assert!(unregistered(wt).is_empty(), "registered");
+        // An entry this rule cannot read, an empty register, none at all: nothing goes.
+        fs::rename(reg.join(format!("l-{DIR_A}")), reg.join("l")).unwrap();
+        assert!(unregistered(wt).is_empty(), "unreadable");
+        fs::remove_dir(reg.join("l")).or_else(|_| fs::remove_dir_all(reg.join("l"))).unwrap();
+        assert!(unregistered(wt).is_empty(), "empty");
+        fs::remove_dir(&reg).unwrap();
+        assert!(unregistered(wt).is_empty(), "missing, and no seed says why");
+        // The seed says so, for what was there before it.
+        let marker = wt.join(REGISTER_DROPPED);
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        fs::write(&marker, "commit").unwrap();
+        age(&marker, 6.0 * DAY);
+        assert!(unregistered(wt).is_empty(), "newer than the seed");
+        age(&marker, 60.0);
+        assert_eq!(unregistered(wt), [format!("libl-{DIR_A}.rlib")]);
+        // Cargo 1.100's build/<pkg>/<hash>/: not a layout this rule knows.
+        fs::create_dir_all(prof.join("build/l").join(DIR_A)).unwrap();
+        assert!(unregistered(wt).is_empty(), "unknown layout");
+    }
 
     #[test]
     fn a_live_tool_target_loses_only_superseded_units_and_idle_incremental_dirs() {

@@ -515,7 +515,7 @@ unsafe fn MiBalancerThreadInner() {
 pub unsafe extern "system" fn MiInitBalancerThread() {
     KeInitializeEvent(
         core::ptr::addr_of_mut!(MiBalancerEvent) as *mut _,
-        1,
+        ntkrnl_sys::ddk::_EVENT_TYPE_SynchronizationEvent as _,
         0u8,
     );
     // The C makes this a synchronization event, so a finished pass wakes one waiter and the
@@ -543,7 +543,7 @@ pub unsafe extern "system" fn MiInitBalancerThread() {
 
     let status = PsCreateSystemThread(
         core::ptr::addr_of_mut!(MiBalancerThreadHandle) as *mut _,
-        0x1F03FF,
+        THREAD_ALL_ACCESS,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
         core::ptr::addr_of_mut!(MiBalancerThreadId),
@@ -557,7 +557,7 @@ pub unsafe extern "system" fn MiInitBalancerThread() {
     let mut priority: KPRIORITY = LOW_REALTIME_PRIORITY as KPRIORITY + 1;
     NtSetInformationThread(
         MiBalancerThreadHandle,
-        0,
+        ntkrnl_sys::ddk::_THREADINFOCLASS_ThreadPriority as _,
         &mut priority as *mut _ as PVOID,
         core::mem::size_of::<KPRIORITY>() as ULONG,
     );
