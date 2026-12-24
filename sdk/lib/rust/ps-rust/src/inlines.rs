@@ -21,21 +21,21 @@ use ntkrnl_sys::opaque_ptr;
 
 #[no_mangle]
 #[inline(never)]
-pub unsafe extern "C" fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG) {
+pub unsafe extern "C" fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG) -> LONG {
     let thread = opaque_ptr(thread);
     ntkrnl_sys::inline::ps::PspSetCrossThreadFlag(thread, flag)
 }
 
 #[no_mangle]
 #[inline(never)]
-pub unsafe extern "C" fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG) {
+pub unsafe extern "C" fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG) -> LONG {
     let process = opaque_ptr(process);
     ntkrnl_sys::inline::ps::PspSetProcessFlag(process, flag)
 }
 
 #[no_mangle]
 #[inline(never)]
-pub unsafe extern "C" fn PspClearProcessFlag(process: PEPROCESS, flag: ULONG) {
+pub unsafe extern "C" fn PspClearProcessFlag(process: PEPROCESS, flag: ULONG) -> LONG {
     let process = opaque_ptr(process);
     ntkrnl_sys::inline::ps::PspClearProcessFlag(process, flag)
 }
