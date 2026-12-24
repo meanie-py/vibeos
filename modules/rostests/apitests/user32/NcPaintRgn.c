@@ -241,9 +241,18 @@ START_TEST(NcPaintRgn)
     ShowWindow(hWnd, SW_HIDE);
     PumpMessages();
     ResetNcPaint();
-    ShowWindow(hWnd, SW_SHOWNOACTIVATE);
+    /* Right below the cover: hiding it may have brought another window to the front. */
+    SetWindowPos(hWnd, hCover, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     UpdateWindow(hWnd);
     PumpMessages();
+    {
+        POINT pt = { 110, 110 };
+        HWND hFront = WindowFromPoint(pt);
+        WCHAR szClass[64] = L"";
+
+        GetClassNameW(hFront, szClass, _countof(szClass));
+        ok(hFront == hWnd, "shown: a %S window is in front\n", szClass);
+    }
     ok(g_cNcPaint > 0 && g_bWholeWindow, "shown: %d WM_NCPAINT\n", g_cNcPaint);
     DestroyWindow(hCover);
 
