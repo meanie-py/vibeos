@@ -1079,6 +1079,8 @@ pub unsafe extern "system" fn MmInitializeProcessAddressSpace(
     {
         Status = MiInsertSharedUserPageVad(Process);
         if Status < 0 {
+            // The caller deletes the process, so the thread must not stay attached to it.
+            KeDetachProcess();
             return Status;
         }
     }
@@ -1209,6 +1211,24 @@ pub(crate) unsafe fn MiGiveBackProcessPages(Pages: &[PFN_NUMBER]) {
     MiReleasePfnLock(OldIrql);
 }
 
+/// The page directory and the page table that `MiArchCreateProcessAddressSpace` takes for
+/// hyperspace, found through the top table in `HyperIndex`. The process need not be attached.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+pub(crate) unsafe fn MiHyperSpaceTablePages(HyperIndex: PFN_NUMBER) -> [PFN_NUMBER; 2] {
+    // Each table maps the next one with its first entry.
+    let First = |Table: PFN_NUMBER| {
+        let mut OldIrql: KIRQL = 0;
+        let Process = PsGetCurrentProcess() as PEPROCESS;
+        let Entries =
+            super::hypermap::MiMapPageInHyperSpace(Process as _, Table, &mut OldIrql) as PMMPTE;
+        let Next = PFN_FROM_PTE(Entries);
+        super::hypermap::MiUnmapPageInHyperSpace(Process as _, Entries as PVOID, OldIrql);
+        Next
+    };
+    let Directory = First(HyperIndex);
+    [Directory, First(Directory)]
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MmCreateProcessAddressSpace(
     MinWs: ULONG,
@@ -1220,7 +1240,9 @@ pub unsafe extern "system" fn MmCreateProcessAddressSpace(
     (*(Process as *mut _EPROCESS)).NextPageColor =
         RtlRandom(core::ptr::addr_of_mut!(MmProcessColorSeed)) as USHORT;
 
-    KeInitializeSpinLock(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).HyperSpaceLock));
+    KeInitializeSpinLock(core::ptr::addr_of_mut!(
+        (*(Process as *mut _EPROCESS)).HyperSpaceLock
+    ));
 
     // One page each for the page directory, hyperspace and the working set list.
     let TableBaseIndex = MiTakeZeroedProcessPage(Process);
@@ -1347,6 +1369,25 @@ pub unsafe extern "system" fn MmDeleteProcessAddressSpace(Process: PEPROCESS) {
         RemoveEntryList(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Vm.WorkingSetExpansionLinks) as *mut _);
     }
     MiReleaseExpansionLock(OldIrql);
+
+    // Creation failed before MmInitializeProcessAddressSpace: the pages were never entered in
+    // the PFN database, so they go straight back.
+    if (*(Process as *mut _EPROCESS))
+        .__bindgen_anon_2
+        .__bindgen_anon_1
+        .AddressSpaceInitialized()
+        == 1
+    {
+        let Tables = (*(Process as *mut _EPROCESS)).Pcb.DirectoryTableBase;
+        let HyperIndex = (Tables[1] >> PAGE_SHIFT) as PFN_NUMBER;
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+        MiGiveBackProcessPages(&MiHyperSpaceTablePages(HyperIndex));
+        MiGiveBackProcessPages(&[
+            (*(Process as *mut _EPROCESS)).WorkingSetPage as PFN_NUMBER,
+            HyperIndex,
+            (Tables[0] >> PAGE_SHIFT) as PFN_NUMBER,
+        ]);
+    }
 
     OldIrql = MiAcquirePfnLock();
 
