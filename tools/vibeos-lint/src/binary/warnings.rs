@@ -316,16 +316,6 @@ fn settled<T>(
     Err(format!("{what} {} kept changing while it was read", p.display()))
 }
 
-/// `read`'s answer, or None when the file is gone: another lane's build or the store's cleanup may
-/// remove a file between the listing and the read, and a listing made now would not name it.
-fn unless_removed<T>(p: &Path, read: Result<T, String>) -> Result<Option<T>, String> {
-    let gone = || fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-    match read {
-        Err(_) if gone() => Ok(None),
-        other => other.map(Some),
-    }
-}
-
 fn store_served_indexed(
     lane: &Path,
     build: &Path,
@@ -376,9 +366,10 @@ fn store_served_indexed(
         use rayon::prelude::*;
         paths
             .par_iter()
-            .map(|p| -> Result<Option<(String, Option<Value>, RefFacts)>, String> {
+            .filter_map(
+                |p| -> Option<Result<(String, Option<Value>, RefFacts), String>> {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                let read = settled(p, "store ref", |stamp| {
+                    let read = settled(p, "store ref", |stamp| {
                     let record = stamp.record();
                     if let Some((s, known)) = index.get(&name) {
                         if *s == record {
@@ -387,13 +378,16 @@ fn store_served_indexed(
                     }
                     let found = ref_facts(p, &lane_s)?;
                     Ok((name.clone(), (!stamp.racy()).then_some(record), found))
-                });
-                unless_removed(p, read)
+                    });
+                    // Another lane can drop a ref between the listing and this read; it then
+                    // serves nothing. One known to be this lane's must not go missing silently.
+                    let ours = index.get(&name).is_some_and(|(_, facts)| facts.is_some());
+                    if read.is_err() && !ours && matches!(p.try_exists(), Ok(false)) {
+                        return None;
+                    }
+                    Some(read)
             })
-            .collect::<Result<Vec<_>, String>>()?
-            .into_iter()
-            .flatten()
-            .collect()
+            .collect::<Result<_, String>>()?
     };
     if let Some(path) = &index_path {
         let fresh: HashMap<&String, (&Value, &RefFacts)> = read
@@ -1033,8 +1027,6 @@ mod tests {
         reference("served", &lane, 1, "beep", &key('a'));
         reference("unlinked", &lane, 2, "old", &key('b')); // an old shard: not linked now
         reference("other-lane", &root.join("elsewhere"), 1, "beep", &key('b'));
-        // Listed, but gone when it is read, as when another lane's build removes it meanwhile.
-        std::os::unix::fs::symlink(root.join("gone"), store.join("v1/refs/removed.json")).unwrap();
         let packages: BTreeMap<String, PathBuf> = ["beep-rust", "nod-rust", "old-rust"]
             .iter()
             .map(|p| (p.to_string(), lane.join(p)))
@@ -1042,6 +1034,14 @@ mod tests {
         let (sites, units, actions) =
             store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap();
         assert_eq!((units, actions), (2, 1));
+
+        // A ref that another lane drops between the listing and the read serves nothing; a
+        // dangling link stands for it here.
+        std::os::unix::fs::symlink("dropped", store.join("v1/refs/dropped.json")).unwrap();
+        let served =
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap();
+        assert_eq!((served.1, served.2), (2, 1));
+        fs::remove_file(store.join("v1/refs/dropped.json")).unwrap();
 
         // The ref index: refs newer than two seconds are read and not indexed; older ones
         // are answered from it while their stamp holds, and read again once it moves.
