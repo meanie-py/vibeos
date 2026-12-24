@@ -2406,6 +2406,9 @@ unsafe fn dma_init_ite(
             }
             i -= 1;
         }
+        // The clock bits follow the mode that was set. The C compares the mode's index
+        // with the ATA_UDMAn constants, which is never true.
+        let udma_set = i;
         i = wdmamode as LONG;
         while ok == 0 && i >= 0 {
             if setmode(ATA_WDMA0 + i as ULONG) != 0 {
@@ -2425,8 +2428,8 @@ unsafe fn dma_init_ite(
             let mut a2: USHORT = 0; get_pci!(0x4a, a2, 2);
             set_pci!(0x4a, a2 as ULONG & !(0x3 << (dev << 2)), USHORT, 2);
         }
-        if udma_ok != 0 && udmamode as ULONG >= ATA_UDMA2 { reg54 |= 0x1 << dev; } else { reg54 &= !(0x1 << dev); }
-        if udma_ok != 0 && udmamode as ULONG >= ATA_UDMA5 { reg54 |= 0x1000 << dev; } else { reg54 &= !(0x1000 << dev); }
+        if udma_ok != 0 && udma_set >= 2 { reg54 |= 0x1 << dev; } else { reg54 &= !(0x1 << dev); }
+        if udma_ok != 0 && udma_set >= 5 { reg54 |= 0x1000 << dev; } else { reg54 &= !(0x1000 << dev); }
         set_pci!(0x54, reg54, USHORT, 2);
         reg40 &= 0xff00;
         reg40 |= 0x4033;
