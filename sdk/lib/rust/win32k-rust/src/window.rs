@@ -2925,18 +2925,6 @@ unsafe fn IntCreateWindow(
             (*pWnd).lpfnWndProc = (*(*pWnd).pcls).lpfnWndProc;
         }
 
-        if (*(*pWnd).pcls).fnid <= FNID_GHOST && (*(*pWnd).pcls).fnid >= FNID_BUTTON {
-            if bUnicodeWindow != 0 {
-                if GETPFNCLIENTA((*(*pWnd).pcls).fnid as INT) == (*pWnd).lpfnWndProc {
-                    (*pWnd).lpfnWndProc = GETPFNCLIENTW((*(*pWnd).pcls).fnid as INT);
-                }
-            } else {
-                if GETPFNCLIENTW((*(*pWnd).pcls).fnid as INT) == (*pWnd).lpfnWndProc {
-                    (*pWnd).lpfnWndProc = GETPFNCLIENTA((*(*pWnd).pcls).fnid as INT);
-                }
-            }
-        }
-
         if bUnicodeWindow == 0 {
             (*pWnd).state |= WNDS_ANSICREATOR;
         }
@@ -2961,6 +2949,22 @@ unsafe fn IntCreateWindow(
             } else {
                 (*pWnd).state &= !WNDS_ANSIWINDOWPROC;
                 (*pWnd).set_Unicode(1);
+            }
+        }
+
+        /* A control has an ANSI and a wide procedure, and the window gets the one that its flag
+         * says. The C goes by the creator here, so a wide window of a class whose procedure was
+         * put back with SetClassLongPtrA got the wide one with the ANSI flag: it read ANSI
+         * messages as wide text, past their end. 64-bit Windows 11 still garbles the text of such
+         * a window; 32-bit programs there get the ANSI procedure, as here. */
+        if (*(*pWnd).pcls).fnid <= FNID_GHOST && (*(*pWnd).pcls).fnid >= FNID_BUTTON {
+            let fnid = (*(*pWnd).pcls).fnid as INT;
+            if ((*pWnd).state & WNDS_ANSIWINDOWPROC) != 0 {
+                if GETPFNCLIENTW(fnid) == (*pWnd).lpfnWndProc {
+                    (*pWnd).lpfnWndProc = GETPFNCLIENTA(fnid);
+                }
+            } else if GETPFNCLIENTA(fnid) == (*pWnd).lpfnWndProc {
+                (*pWnd).lpfnWndProc = GETPFNCLIENTW(fnid);
             }
         }
 

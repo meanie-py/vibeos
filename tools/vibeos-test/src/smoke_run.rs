@@ -59,6 +59,23 @@ pub(crate) fn logfiles(dir: &Path) -> Result<Vec<PathBuf>> {
 fn read_lossy(p: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
 }
+/// What a payload could not check yet: its `[TAG] TODO <what>` lines. A pass shows them in the
+/// result, where a line in the serial log would be missed.
+fn todo_lines(serial: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in serial.lines() {
+        let Some((tag, what)) = line.trim().split_once("] TODO ") else {
+            continue;
+        };
+        let known = tag.strip_prefix('[').is_some_and(|t| {
+            !t.is_empty() && t.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'-')
+        });
+        if known && !found.iter().any(|f| f == what) {
+            found.push(what.to_string());
+        }
+    }
+    found
+}
 struct Context<'a> {
     root: &'a Path,
     a: &'a Value,
@@ -509,6 +526,14 @@ fn payload_stage(
         );
     }
     if passed {
+        let mut todo = Vec::new();
+        for path in logfiles(&dir)? {
+            todo.extend(todo_lines(&read_lossy(&path)?));
+        }
+        if !todo.is_empty() {
+            let detail = format!("{summary}; not checked yet: {}", todo.join("; "));
+            return c.stage(&stage, "warn", detail, json!(todo));
+        }
         return c.stage(&stage, "ok", summary, json!([]));
     }
     let catalog =
@@ -1450,6 +1475,13 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_payloads_todo_lines_reach_the_result_once() {
+        let serial = "[INHERIT] TODO 32-to-64: not checked\r\n[INHERIT] TODO 32-to-64: not checked\n\
+                      [INHERIT] done PASS\nerr:[x] TODO no\n[a b] TODO no\n";
+        assert_eq!(todo_lines(serial), ["32-to-64: not checked"]);
+        assert!(todo_lines("[INHERIT] done PASS").is_empty());
+    }
     #[test]
     fn launch_failures_do_not_discard_payload_coverage() {
         assert!(guest_reached_desktop(&[

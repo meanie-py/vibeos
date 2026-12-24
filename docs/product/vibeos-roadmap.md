@@ -1591,15 +1591,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   the page back: once in 69 `dde` runs of the 32-bit lane (`20261224-112654-St0qnm`, c0000005 at
   DdeQueryConvInfo+0x29). The handle now has to be one of the thread's open conversations.
   - **Owner:** research. If `dde` crashes again, it is something else.
-- **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
-  wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
-  `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
-  before an unmapped page and found no NUL. The last check printed was msg.c:16110
-  (CreateDialogParam_3); that dialog and the next hold one EDIT each. The caller is not known: the
-  fault print shows 8 stack words. No other `msg` run found on that day's disk had it (46 logs).
-  - **Owner:** research. **Plan:** this entry. **Next:** print more of the guest stack at a guest
-    fault (`[FEX-WOW64C]`), then run `msg` with page heap. **Done when** the caller is named and
-    fixed.
+- **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
+  with the `ctlansi` payload (`tools/payloads/ctlansi`, which lists the first two as known gaps and
+  fails once one comes right) and Wine's user32 `dialog` test. Nothing reads past a text's end:
+  - A scroll bar's window stays wide after its class procedure was set with SetClassLongPtrA, or a
+    window of it was subclassed and put back with SetWindowLongPtrA. Windows says ANSI. The scroll
+    bar's procedure is one of those that win32k runs itself, and setting one of them always marks
+    the class or window wide (`IntSetClassWndProc` and `IntSetWindowProc`, win32k-rust).
+  - 32-bit programs only: a class of the program's own that borrows the static control's ANSI
+    procedure, where a wide caller reads the class's procedure (a handle) and puts it back. New
+    windows are then wide with the ANSI procedure, as on Windows, but "abc" is cut to "a". 64-bit
+    Windows cuts it too; 32-bit Windows doesn't.
+  - A dialog control named by a resource number gets "#24832" as its name in WM_NCCREATE, where
+    Windows passes 0xFFFF and the number (dialog.c:2422 and 2434). The template reader builds that
+    text (`DIALOG_GetControl32`, user32-rust), and the conversion to ANSI has no case for the other form.
+  - **Owner:** CRT. **Plan:** this entry. **Next:** the third, since it fails in a Wine test; the
+    static control already reads both forms. **Done when** `ctlansi` lists no known gap and the two
+    lines pass.
 - **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
   **Do not take the commit to debug from a program's version text**; take it from the build's
   `summary.json`. Only the text is wrong. Two causes:
@@ -2341,7 +2349,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `KNOWN_LEAK` in `nothread.c` becomes 0, and the payload passes on amd64 and arm64. **Owner:**
   smp-bringup.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
-  2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
+  2026-12-07 by fex; owner: CRT).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
   child exists (sptiprobe's first shape, run `20261207-201231-ceFr84`). ReactOS builds the
   child's PEB and process parameters by hand from the parent, at the PARENT's (32-bit)
@@ -2351,7 +2359,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   sptiprobe now starts its native control from StartUp instead. Owed: a WoW64 arm in
   CreateProcessInternalW (or wow64's thunk of the process-creation calls) that builds the
   64-bit PEB/parameters, plus a spawn32 rung launching a native exe.
-  **Owner:** fex. **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
+  The `inherit` payload reports the
+  same gap as TODO for a 32-bit parent and a 64-bit child, and grades it once the child starts.
+  **Owner:** CRT (taken over from fex 2026-12-23). **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
 - **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
   research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
   fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails
@@ -2522,6 +2532,50 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
+- **ntdll's printf family differs from Windows 11 in two ways (OPEN, filed 2026-12-23 by the CRT
+  lane, which takes it next).** (1) A NULL format, or a NULL buffer with a count, faults (`sprintf`
+  in `ntdll_apitest`, at ntdll.dll+0x79c00 reading address 0, which ends the suite before its
+  other checks); Windows returns -1 and leaves errno alone. (2) `%n` stores a count; Windows prints
+  the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
+  boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
+  sprintf` finishes and `crtvalue` grades ntdll's `%n`.
+- **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
+  import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
+  compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
+  the 42 that installed programs import are below, the other 599 only Windows' own files. Every
+  import counted here is a load-time one, never delay-loaded: **the program cannot start without
+  it.** Counts are importing files, 32- and 64-bit together: installed programs / Windows' own.
+  Names looked up with `GetProcAddress` are not counted. The Windows version is the one that
+  first had the name, from memory: check it before relying on it. A program that needs a newer
+  Windows than we report may refuse to run whatever we export. Don't add a stub that only
+  returns success: a missing export is easier to diagnose than a wrong answer.
+  - **Kernel objects (conformance).** Wait completion packets, 8: `NtCreateWaitCompletionPacket`
+    6/11, `NtAssociate...` 6/11, `NtCancel...` 6/10. ALPC, Vista: `NtAlpcSendWaitReceivePort`
+    5/72, `NtAlpcConnectPort` 5/55, `NtAlpcAcceptConnectPort` 5/38, `AlpcGetMessageAttribute` 5/32,
+    `NtAlpcCreatePort` 5/32, `AlpcInitializeMessageAttribute` 5/30, `NtAlpcDisconnectPort` 5/23,
+    `NtAlpcQueryInformation` 5/18, `NtAlpcImpersonateClientOfPort` 5/12. Windows 7:
+    `NtAllocateReserveObject` 5/7, `NtSetIoCompletionEx` 5/7. Files: `NtFlushBuffersFileEx` (8)
+    3/8, `NtQueryInformationByName` (10) 1/7.
+  - **WNF, 8 (upstream-sync).** `NtQueryWnfStateData` 11/524, `RtlSubscribeWnfStateChangeNotification`
+    9/595, `RtlUnsubscribeWnfStateChangeNotification` 9/409, `RtlPublishWnfStateData` 5/446,
+    `NtDeleteWnfStateName` 2/43, `RtlUnsubscribeWnfNotificationWaitForCompletion` 1/295,
+    `RtlQueryWnfStateData` 1/217.
+  - **WinSqm, 7 (upstream-sync).** `WinSqmSetDWORD` 20/166, `WinSqmAddToStream` 5/231,
+    `WinSqmIncrementDWORD` 4/177, `WinSqmIsOptedIn` 3/149, `WinSqmAddToStreamEx` 1/92,
+    `WinSqmIsOptedInEx` 1/27.
+  - **Rtl, Ldr and Etw (upstream-sync).** Vista: `LdrResSearchResource` 6/50, `RtlReportException`
+    6/113, `EtwEventActivityIdControl` 3/93, `RtlExitUserProcess` 3/6, `EtwEventWriteNoRegistration`
+    2/48. Windows 8: `RtlDecompressBufferEx` 2/23, `RtlFlushHeaps` 1/7, `RtlQueryPackageIdentity`
+    1/48. Windows 10: `RtlConvertDeviceFamilyInfoToString` 9/23, `RtlInitializeSidEx` 8/9,
+    `RtlIsMultiSessionSku` 5/193, `RtlGetNtSystemRoot` 2/53. Not placed:
+    `RtlEthernetStringToAddressW` 1/7.
+  - **msvcrt (CRT lane).** `__CxxFrameHandler4`, 64-bit, 39/884: the exception handler newer
+    Microsoft compilers emit, with its own table format. Needs a plan, and tests with real
+    binaries from a Microsoft compiler. Nothing else missing from msvcrt has an importer among
+    installed programs once the `_libm_sse2_*_precise` functions are exported; `__ExceptionPtr*`
+    and `_W_Get*` have at most 14 among Windows' own. Nobody imports what ucrtbase lacks.
+  **Owner:** as marked; control-plane assigns. **Next:** the CRT lane's plan for
+  `__CxxFrameHandler4`. **Done when:** each name above is exported and works, or is ruled out here.
 - **The apitest corpus BUILD is ungated on i386 and arm64 (UNOWNED gap; 2026-12-04, found
   by the CRT lane).** The gate's conformance on those arches is kmtest-only, and apitest grading
   (`tools/conformance-baseline/amd64/apitest.txt`) is amd64-only. So `--apitests` had rotted on

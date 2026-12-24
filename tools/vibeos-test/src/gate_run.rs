@@ -97,6 +97,14 @@ pub const PAYLOAD_LANES: &[PayloadLane] = &[
         period_secs: 24 * 3600,
         after: Some("wow64-wine"),
     },
+    // Wine's 64-bit C runtime tests; wow64-wine runs the 32-bit ones.
+    PayloadLane {
+        lane: "crt-wine",
+        stage: "crt-wine:amd64",
+        payload: "crtwinetest",
+        period_secs: 24 * 3600,
+        after: None,
+    },
 ];
 pub const PAYLOAD_LANE_NEEDS: &[&str] = &["i386", "amd64"];
 pub fn payload_lane(lane: &str) -> Option<&'static PayloadLane> {
