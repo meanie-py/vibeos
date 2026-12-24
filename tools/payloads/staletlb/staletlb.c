@@ -53,15 +53,22 @@ static int busy(void)
     return 1;
 }
 
-enum { PROTECT, UNMAP, DECOMMIT };
-static const char *const names[] = { "protect", "unmap", "decommit" };
+enum { PROTECT, UNMAP, UNMAPFILE, DECOMMIT };
+static const char *const names[] = { "protect", "unmap", "unmap a file", "decommit" };
 
 static void kind(int k)
 {
-    HANDLE section = NULL, thread; void *at; DWORD old; int i, bad = 0; LONG most = 0; BOOL ok = TRUE;
+    HANDLE section = NULL, file = INVALID_HANDLE_VALUE, thread; void *at; DWORD old; int i, bad = 0; LONG most = 0; BOOL ok = TRUE;
 
-    if (k == UNMAP) {
-        section = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, 4096, NULL);
+    if (k == UNMAP || k == UNMAPFILE) {
+        char dir[MAX_PATH] = "", name[MAX_PATH] = "";
+        if (k == UNMAPFILE) {
+            /* x86 boots have %TEMP% on the read-only live CD, and a scratch disk as C:. */
+            if (!GetTempFileNameA("C:\\TEMP", "tlb", 0, name)) { GetTempPathA(sizeof dir, dir); GetTempFileNameA(dir, "tlb", 0, name); }
+            file = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+            if (file == INVALID_HANDLE_VALUE) { say("[STALETLB] FAIL %s: no file %s, error %lu\n", names[k], name, GetLastError()); failed = 1; return; }
+        }
+        section = CreateFileMappingA(file, NULL, PAGE_READWRITE, 0, 4096, NULL);
         at = MapViewOfFile(section, FILE_MAP_WRITE, 0, 0, 0);
     } else at = VirtualAlloc(NULL, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     if (!at) { say("[STALETLB] FAIL %s: no page, error %lu\n", names[k], GetLastError()); failed = 1; return; }
@@ -74,7 +81,7 @@ static void kind(int k)
         LONG n, more; double t;
         if (!busy()) { say("[STALETLB] FAIL %s: the writer stopped in round %d\n", names[k], i); failed = 1; break; }
         if (k == PROTECT) ok = VirtualProtect(at, 4096, PAGE_NOACCESS, &old);
-        else if (k == UNMAP) ok = UnmapViewOfFile(at);
+        else if (section) ok = UnmapViewOfFile(at);
         else ok = VirtualFree(at, 4096, MEM_DECOMMIT);
         n = written;
         if (!ok) { say("[STALETLB] FAIL %s: error %lu\n", names[k], GetLastError()); failed = 1; break; }
@@ -86,7 +93,7 @@ static void kind(int k)
         for (t = ms(); !faulted && ms() - t < 10000; ) Sleep(1);
         if (!faulted) { say("[STALETLB] FAIL %s: the writer never faulted\n", names[k]); failed = 1; break; }
         if (k == PROTECT) ok = VirtualProtect(at, 4096, PAGE_READWRITE, &old);
-        else if (k == UNMAP) ok = MapViewOfFileEx(section, FILE_MAP_WRITE, 0, 0, 0, at) == at;
+        else if (section) ok = MapViewOfFileEx(section, FILE_MAP_WRITE, 0, 0, 0, at) == at;
         else ok = VirtualAlloc(at, 4096, MEM_COMMIT, PAGE_READWRITE) == at;
         if (!ok) { say("[STALETLB] FAIL %s: the page did not come back, error %lu\n", names[k], GetLastError()); failed = 1; break; }
         faulted = 0; SetEvent(resume);
@@ -96,6 +103,8 @@ static void kind(int k)
     if (bad) failed = 1;
     if (i < ROUNDS) return;     /* the writer may be stuck in its fault: leave it */
     stop = 1; WaitForSingleObject(thread, 10000); CloseHandle(thread);
+    if (section) { UnmapViewOfFile(at); CloseHandle(section); }
+    if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
 }
 
 int main(void)
