@@ -203,14 +203,13 @@ static void compatibility_cache(void)
     check("compatibility cache, no such service", (ULONG)NtApphelpCacheControl(6, NULL), 0xC000000D);
     if (sizeof(void *) == 4) return; /* the rest passes a structure: once, from the 64-bit program */
 
-    if (RtlAdjustPrivilege(7 /* SeTcbPrivilege */, TRUE, FALSE, &was))
-    {
-        printf("[WINVALUES] SKIP a filled compatibility cache: no SeTcbPrivilege\n");
-        return;
-    }
+    /* Without it nothing below can run: a failure, so that a skipped part cannot pass. */
+    ULONG status = RtlAdjustPrivilege(7 /* SeTcbPrivilege */, TRUE, FALSE, &was);
+    check("compatibility cache, SeTcbPrivilege", status, 0);
+    if (status) return;
     /* The shutdown before this boot saved number 9999, if this disk has run the program before. */
-    printf("[WINVALUES] INFO compatibility cache, entry from an earlier boot: %s\n",
-           cached(CACHE_LOOKUP, 9999) ? "none" : "found");
+    DbgPrint(TAG "INFO compatibility cache, entry from an earlier boot: %s\n",
+             BITS, cached(CACHE_LOOKUP, 9999) ? "none" : "found");
 
     NtApphelpCacheControl(CACHE_FLUSH, NULL);
     for (n = 0; n < CACHE_MAX + 10; n++) cached(CACHE_UPDATE, n);
