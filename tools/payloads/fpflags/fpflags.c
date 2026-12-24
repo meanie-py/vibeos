@@ -276,12 +276,15 @@ static void cost(void)
 {
     LARGE_INTEGER f, a, b; HANDLE t[2]; int i, n; LONG was; double best = 1e12, ns;
     for (i = 0; i < 2; i++) turn_of[i] = CreateEventA(NULL, FALSE, FALSE, NULL);
+    /* On one processor for this: the counter can differ between processors. */
+    DWORD_PTR all = SetThreadAffinityMask(GetCurrentThread(), 1);
     QueryPerformanceFrequency(&f); stop = 0; for (i = 0; i < 2; i++) on_cpu0(hand_over, i, &t[i]);
     for (n = 0; n < 10; n++) {
         was = handovers; QueryPerformanceCounter(&a); Sleep(1000); QueryPerformanceCounter(&b);
         ns = (double)(b.QuadPart - a.QuadPart) * 1e9 / (double)f.QuadPart / (double)(handovers - was ? handovers - was : 1); if (ns < best) best = ns;
     }
     stop = 1; WaitForMultipleObjects(2, t, TRUE, 60000); for (i = 0; i < 2; i++) { CloseHandle(t[i]); CloseHandle(turn_of[i]); }
+    SetThreadAffinityMask(GetCurrentThread(), all);
     say("[FPFLAGS] %d-bit, a wake-up with a switch takes %ld ns (best second of 10)\n", (int)sizeof(void *) * 8, (long)best);
 }
 /* The 64-bit program is in the Startup folder and starts the 32-bit one, which gets an argument. */
