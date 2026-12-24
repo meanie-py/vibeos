@@ -438,7 +438,7 @@ fastcall_fn! {
 unsafe fn IntGetNCUpdateRgn(Window: PWND, Validate: i32) -> HRGN {
     let hRgnNonClient: HRGN;
     let hRgnWindow: HRGN;
-    let RgnType: u32;
+    let mut RgnType: u32;
     let NcType: u32;
     let mut update: RECT = core::mem::zeroed();
 
@@ -457,9 +457,14 @@ unsafe fn IntGetNCUpdateRgn(Window: PWND, Validate: i32) -> HRGN {
             return HRGN_WINDOW;
         }
 
-        NcType = IntGdiGetRgnBox(hRgnNonClient, &mut update as *mut _ as _ ) as u32;
+        // The box of what needs painting, not of the whole window: a full match below
+        // repaints the entire frame.
+        NcType = IntGdiGetRgnBox((*Window).hrgnUpdate, &mut update as *mut _ as _ ) as u32;
 
         RgnType = NtGdiCombineRgn(hRgnNonClient, hRgnNonClient, hRgnWindow, RGN_DIFF as i32) as u32;
+        if RgnType != ERROR && RgnType != NULLREGION {
+            RgnType = NtGdiCombineRgn(hRgnNonClient, hRgnNonClient, (*Window).hrgnUpdate, RGN_AND as i32) as u32;
+        }
 
         if RgnType == ERROR {
             GreDeleteObject(hRgnWindow as _ );
