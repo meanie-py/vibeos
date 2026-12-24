@@ -572,6 +572,15 @@ def test_the_native_check_door_lists_the_same_partition_and_binary_rules():
 
     assert set(array("EARLY_SOURCE_CHECKS")) == set(lints.EARLY_SOURCE_CHECKS)
     assert array("BINARY_RULES") == list(rustlints.BINARY_RULES)
+    assert array("KERNEL_RULES") == list(rustlints.KERNEL_RULES)
+
+
+def test_an_arch_without_a_kernel_is_judged_by_its_programs():
+    assert rustlints.built_image("i386") == "dll/ntdll/ntdll.dll"
+    assert rustlints.built_image("amd64") == "ntoskrnl/ntoskrnl.exe"
+    assert not set(rustlints.KERNEL_RULES) & set(rustlints.binary_names("i386"))
+    assert set(rustlints.KERNEL_RULES) <= set(rustlints.binary_names("arm64"))
+    assert "scan_ud2" in rustlints.binary_names("i386")
 
 
 def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
