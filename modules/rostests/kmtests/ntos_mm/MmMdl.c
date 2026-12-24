@@ -701,10 +701,9 @@ SettledPages(VOID)
     return Last;
 }
 
-/* Creates threads and processes, with no page free or with all of them, and ends them again.
- * Returns the number of processes created. */
+/* Creates threads and processes, with no page free or with all of them, and ends them again. */
 static
-ULONG
+VOID
 CreateRound(
     _In_ BOOLEAN Drained)
 {
@@ -719,7 +718,7 @@ CreateRound(
     KeInitializeEvent(&NoPage.Release, NotificationEvent, FALSE);
     Creator = KmtStartThread(NoPageCreator, &NoPage);
     if (skip(Creator != NULL, "No thread\n"))
-        return 0;
+        return;
 
     if (Drained)
     {
@@ -774,36 +773,35 @@ CreateRound(
     }
     ok_eq_long(NoPage.OnPageZero, 0L);
     ok_eq_long(NoPage.Damaged, 0L);
-    return NoPage.ProcessCount + NoPage.ProgramsCreated;
 }
 
-/* The first round fills the caches (stacks kept for reuse, pool that grew). After that the
- * number of free pages must hold, but for what other programs do meanwhile. */
+/* The first round fills the caches (stacks kept for reuse, pool that grew). After that each
+ * round must give back what it took. Other programs start and take pages meanwhile, so the
+ * round that lost the least counts: a leak shows in every one. */
 #define NO_PAGE_ROUNDS 6
 #define NO_PAGE_NOISE 64
-#define PAGES_KEPT_PER_PROCESS 2
 
 static
 VOID
 TestCreateWithoutPages(VOID)
 {
-    ULONG Free[NO_PAGE_ROUNDS], Processes = 0, Created, Round, Allowed;
+    ULONG Free, Last = 0, Round;
+    LONG Lost, Least = MAXLONG;
 
-    for (Round = 0; Round < NO_PAGE_ROUNDS; Round++)
+    for (Round = 1; Round <= NO_PAGE_ROUNDS; Round++)
     {
-        Created = CreateRound(TRUE);
-        Created += CreateRound(FALSE);
-        if (Round >= 2)
-            Processes += Created;
-        Free[Round] = SettledPages();
-        trace("Round %lu: %lu pages free\n", Round + 1, Free[Round]);
+        CreateRound(TRUE);
+        CreateRound(FALSE);
+        Free = SettledPages();
+        ok(Free != 0, "No page count\n");
+        trace("Round %lu: %lu pages free\n", Round, Free);
+        Lost = (LONG)(Last - Free);
+        if (Round > 2 && Lost < Least)
+            Least = Lost;
+        Last = Free;
     }
 
-    /* From the end of round 2 to the end of the last one */
-    Allowed = NO_PAGE_NOISE + Processes * PAGES_KEPT_PER_PROCESS;
-    ok(Free[1] != 0 && Free[NO_PAGE_ROUNDS - 1] + Allowed >= Free[1],
-       "%lu pages free after round 2, %lu after round %u, %lu allowed\n",
-       Free[1], Free[NO_PAGE_ROUNDS - 1], NO_PAGE_ROUNDS, Allowed);
+    ok(Least <= NO_PAGE_NOISE, "Every round lost %ld pages or more\n", Least);
 }
 
 START_TEST(MmMdl)

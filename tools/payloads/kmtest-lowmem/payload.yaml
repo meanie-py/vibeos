@@ -22,3 +22,4 @@ test:
   vm_memory: 1G
   launch_marker: "[KMTEST-SWEEP] done"
   launch_drain_secs: 900
+  kmtests_must_pass: true

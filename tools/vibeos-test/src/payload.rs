@@ -462,6 +462,11 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
     if let Some(problem) = sweep_problem(&out, allow_timeouts) {
         return Err(assertion(format!("--payload {name}: {problem}")));
     }
+    if t["kmtests_must_pass"].as_bool() == Some(true) {
+        if let Some(problem) = kmtest_problem(&out) {
+            return Err(assertion(format!("--payload {name}: {problem}")));
+        }
+    }
     let ratchet = root
         .join("tools/payloads")
         .join(name)
@@ -888,6 +893,26 @@ fn sweep_problem(out: &str, allow_timeouts: bool) -> Option<String> {
         ));
     }
     None
+}
+/// For a payload that declares `kmtests_must_pass: true`: a kernel test that failed a check, or
+/// that began and never ended. The sweep's launch marker only says that the runner finished.
+fn kmtest_problem(out: &str) -> Option<String> {
+    let begun = out.matches("[KMTEST:BEGIN ").count();
+    let ends: Vec<&str> = out.lines().filter(|l| l.contains("[KMTEST:END ")).collect();
+    if begun == 0 || ends.len() != begun {
+        return Some(format!(
+            "{begun} kernel test(s) began and {} ended",
+            ends.len()
+        ));
+    }
+    let bad: Vec<&str> = out
+        .lines()
+        .filter(|l| {
+            l.contains(": Test failed: ") || (l.contains("[KMTEST:END ") && !l.contains(" fail=0 "))
+        })
+        .map(str::trim)
+        .collect();
+    (!bad.is_empty()).then(|| format!("kernel tests failed:\n{}", bad.join("\n")))
 }
 fn renders(h: &mut dyn Host, a: &Value) -> Result<Value> {
     let r = &a["spec"]["test"]["renders"];
@@ -1326,6 +1351,18 @@ mod tests {
         assert!(sweep_problem(empty, false).unwrap().contains("empty"));
         assert_eq!(sweep_problem("no sweep here\n", false), None, "non-sweep payloads are untouched");
         assert!(sweep_problem("[APITEST-SWEEP] done garbled\n", false).unwrap().contains("unparseable"));
+    }
+    #[test]
+    fn a_kernel_test_must_end_without_a_failure() {
+        let ok = "[KMTEST:BEGIN MmMdl]\n[KMTEST:END MmMdl pass=9 fail=0 skip=0]\n";
+        assert_eq!(kmtest_problem(ok), None);
+        let bad = "[KMTEST:BEGIN MmMdl]\nMmMdl.c:8: Test failed: 3 pages\n[KMTEST:END MmMdl pass=9 fail=1 skip=0]\n";
+        let p = kmtest_problem(&format!("{ok}{bad}")).unwrap();
+        assert!(p.contains("3 pages") && p.contains("fail=1"), "{p}");
+        assert!(kmtest_problem(&format!("{ok}[KMTEST:BEGIN MmMdl]\n"))
+            .unwrap()
+            .contains("2 kernel test(s) began and 1 ended"));
+        assert!(kmtest_problem("").is_some());
     }
     #[test]
     fn a_test_that_exited_0_in_silence_is_not_a_pass() {

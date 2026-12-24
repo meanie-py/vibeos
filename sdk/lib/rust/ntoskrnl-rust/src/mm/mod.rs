@@ -2,6 +2,7 @@
 
 // Tier 1+2
 pub mod balance;
+pub mod fault_reserve;
 pub mod freelist;
 pub mod marea;
 pub mod mmfault;

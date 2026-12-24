@@ -1786,6 +1786,7 @@ pub unsafe extern "system" fn KiDispatchException(
                 }
             }
         }
+        crate::mm::fault_reserve::bugcheck_if_no_page(ExceptionRecord);
         KeBugCheckEx(
             KMODE_EXCEPTION_NOT_HANDLED,
             (*ExceptionRecord).ExceptionCode as ULONG_PTR,
