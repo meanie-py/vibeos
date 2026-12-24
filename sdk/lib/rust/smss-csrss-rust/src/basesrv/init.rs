@@ -942,8 +942,8 @@ pub unsafe extern "system" fn BaseInitializeStaticServerData(LoadedServerDll: PC
         core::mem::size_of_val(&Buffer) as USHORT,
     );
     Status = RtlQueryRegistryValues(
-        1,
-        core::ptr::null_mut(),
+        RTL_REGISTRY_WINDOWS_NT,
+        [0u16].as_ptr(),
         BaseServerRegistryConfigurationTable.as_mut_ptr(),
         core::ptr::null_mut(),
         core::ptr::null_mut(),
