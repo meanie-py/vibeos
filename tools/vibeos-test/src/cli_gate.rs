@@ -566,7 +566,8 @@ impl GateHost {
     fn stamp(&mut self, a: &Value) -> Result<Value> {
         let result = crate::gate_stamp::dispatch(
             &self.shared.repo,
-            &json!({"op": "gate_stamp_write", "kwargs": {"arches": a["arches"], "built": a["built"], "gated": a["gated"]}}),
+            &json!({"op": "gate_stamp_write", "kwargs": {"arches": a["arches"], "built": a["built"], "gated": a["gated"],
+                "named": self.shared.env.get(warmth::GATE_TREE)}}),
         )?;
         self.shared.with_run(|run| {
             if let Some(log) = result["log"].as_str().filter(|l| !l.is_empty()) {
