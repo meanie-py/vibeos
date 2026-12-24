@@ -5291,7 +5291,7 @@
         },
         "install-smoke": {
           "prog": "vibeos-cli install-smoke",
-          "help": "usage: vibeos-cli install-smoke [-h] --arch\n                                {amd64,amd64-uefi,amd64-bios,arm64}\n                                [--target {ide,nvme,usb,sata}]\n                                [--input {ps2,xhci}] [--decoy {none,nvme}]\n                                [--memory MEMORY] [--smp SMP]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --target {ide,nvme,usb,sata}\n                        the disk setup installs onto and the firmware boots: IDE\n                        (default), NVMe, USB mass storage on an xHCI, or SATA\n                        on a q35's AHCI (INTx routed as on the board)\n  --input {ps2,xhci}    ps2 (default), or xHCI only: USB keyboard and tablet, no\n                        i8042 (the OptiPlex 9020's layout)\n  --decoy {none,nvme}   also attach a random-filled NVMe as disk 0 (the board's\n                        netboot NVMe); setup must pick the target by its bus\n                        and leave the decoy byte-identical\n  --memory MEMORY       guest RAM, QEMU syntax (default 1G)\n  --smp SMP             guest CPUs (default: the usual smoke count)\n",
+          "help": "usage: vibeos-cli install-smoke [-h] --arch\n                                {amd64,amd64-uefi,amd64-bios,arm64}\n                                [--target {ide,nvme,usb,sata}]\n                                [--input {ps2,xhci}] [--decoy {none,nvme}]\n                                [--memory MEMORY] [--smp SMP] [--keep-disk]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --target {ide,nvme,usb,sata}\n                        the disk setup installs onto and the firmware boots: IDE\n                        (default), NVMe, USB mass storage on an xHCI, or SATA\n                        on a q35's AHCI (INTx routed as on the board)\n  --input {ps2,xhci}    ps2 (default), or xHCI only: USB keyboard and tablet, no\n                        i8042 (the OptiPlex 9020's layout)\n  --decoy {none,nvme}   also attach a random-filled NVMe as disk 0 (the board's\n                        netboot NVMe); setup must pick the target by its bus\n                        and leave the decoy byte-identical\n  --memory MEMORY       guest RAM, QEMU syntax (default 1G)\n  --smp SMP             guest CPUs (default: the usual smoke count)\n  --keep-disk           keep the run's disk images and CD copies although it\n                        passed (a failed or pinned run always keeps them)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.installsmoke:install_smoke"
@@ -5391,6 +5391,19 @@
               "required": false,
               "choices": null,
               "type": "int"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "keep_disk",
+              "options": [
+                "--keep-disk"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
             }
           ],
           "exclusive": []

@@ -405,6 +405,8 @@ def _stage(arch: str, disk: Path, installed: bool) -> ArchConfig:
             _PERSIST_DONE if _PERSIST else _LOGON_SCREEN if _PASSWORD else _EXPLORER
         )
         config.desktop_settle_seconds = 0.0 if _PERSIST or _PASSWORD else 15.0
+        if not (_PERSIST or _PASSWORD):
+            config.then_marker = _DESKTOP  # type: ignore[attr-defined]
         # GUI setup runs on the first boot -- with Explorer already up beside it (winlogon
         # spawns the shell without waiting for setup) -- and reboots when it finishes; the
         # marker that counts is the desktop of the SECOND boot -- or, with the persist stage,
@@ -869,6 +871,15 @@ def _wait_marker(vm: QemuVM) -> str:
                     print(note)
                 raise
             continue
+        # `_missing_logons` wants the desktop, which a loaded host reached after the settle time
+        # had ended (20261223-222018-wNbscC). Its own bound, so a desktop that never comes costs
+        # five minutes and not the stage's hour.
+        then = getattr(config, "then_marker", None)
+        if then and then not in out.split(_SMSS)[-1]:
+            try:
+                out += vm.serial.read_until(then, timeout=300)
+            except (TimeoutError, ConnectionError):
+                pass  # `_missing_logons` says so
         if config.desktop_settle_seconds > 0:
             try:
                 out += vm.serial.read_until_idle(

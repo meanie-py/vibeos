@@ -231,6 +231,7 @@ unsafe fn PspLookupKernelUserEntryPoints() -> NTSTATUS {
             &raw mut KeUserPopEntrySListEnd,
         );
         if status < 0 {
+            DPRINT1!("this not found\n");
             return status;
         }
 
@@ -239,6 +240,7 @@ unsafe fn PspLookupKernelUserEntryPoints() -> NTSTATUS {
             &raw mut KeUserPopEntrySListFault,
         );
         if status < 0 {
+            DPRINT1!("this not found\n");
             return status;
         }
 
@@ -247,6 +249,7 @@ unsafe fn PspLookupKernelUserEntryPoints() -> NTSTATUS {
             &raw mut KeUserPopEntrySListResume,
         );
         if status < 0 {
+            DPRINT1!("this not found\n");
             return status;
         }
     }

@@ -1941,6 +1941,9 @@ pub unsafe extern "system" fn CmUnloadKey(
 
     (*Hive).HiveFlags |= HIVE_IS_UNLOADING;
 
+    // Drop the references that keys closed a moment ago have queued.
+    crate::cmdelay::CmpDelayDerefKCBWorker(Hive as *mut core::ffi::c_void);
+
     if (*Kcb).RefCount > 1 {
         if Flags != REG_FORCE_UNLOAD {
             if CmpEnumerateOpenSubKeys(Kcb, 1, 0) != 0 {
@@ -2025,6 +2028,8 @@ pub unsafe extern "system" fn CmpEnumerateOpenSubKeys(
 
     let CacheTable = CmpCacheTable as *mut ntkrnl_sys::ddk::_CM_KEY_HASH_TABLE_ENTRY;
 
+    let mut Dropped = false;
+
     i = 0;
     while i < CmpHashTableSize {
         Entry = (*CacheTable.offset(i as isize)).Entry;
@@ -2066,6 +2071,7 @@ pub unsafe extern "system" fn CmpEnumerateOpenSubKeys(
                         CmpRemoveFromDelayedClose(CachedKcb);
 
                         CmpCleanUpKcbCacheWithLock(CachedKcb, 1u8);
+                        Dropped = true;
 
                         Entry = (*CacheTable.offset(i as isize)).Entry;
                         continue;
@@ -2077,6 +2083,12 @@ pub unsafe extern "system" fn CmpEnumerateOpenSubKeys(
         }
 
         i += 1;
+    }
+
+    // Not in the C: a cached key holds a reference to its parent, so a parent met first counted as
+    // open although nothing used it. Look again, one level of keys further up each time.
+    if SubKeys > 0 && Dropped {
+        return CmpEnumerateOpenSubKeys(RootKcb, RemoveEmptyCacheEntries, DereferenceOpenedEntries);
     }
 
     if SubKeys > 0 {

@@ -1,0 +1,7 @@
+# iconfiles: native, then the same tests built 32-bit.
+user32_apitest.exe IconFileEntries
+user32_apitest.exe PrivateExtractIcons
+user32_apitest.exe LoadImage
+user32_apitest32.exe IconFileEntries
+user32_apitest32.exe PrivateExtractIcons
+user32_apitest32.exe LoadImage

@@ -1781,6 +1781,7 @@
    ["/freeldr.ini", "repo:boot/bootdata/livecd.ini"],
    ["reactos/unattend.inf", "repo:boot/bootdata/livecd/unattend.inf"],
    ["Users/Default/Documents/livecd_start.cmd", "repo:boot/bootdata/livecd_start.cmd"],
+   ["Users/Default/ntuser.dat", "build:boot/bootdata/default"],
    ["Users/Public/Desktop/Read Me.lnk", "build:boot/bootdata/Read Me.lnk"],
    ["Users/Public/Desktop/Command Prompt.lnk", "build:boot/bootdata/Command Prompt.lnk"],
    ["ProgramData/Microsoft/Windows/Start Menu/Programs/Administrative Tools/Device Manager.lnk", "build:boot/bootdata/Device Manager.lnk"],

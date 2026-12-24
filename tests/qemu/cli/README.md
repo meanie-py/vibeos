@@ -823,8 +823,9 @@ mapped above 4 GiB, which SeaBIOS's NVMe driver refuses ("Can not map memory bar
 4Gig"), so it boots nothing. A bridge's non-prefetchable window is 32-bit, which keeps it low.
 
 Iterating on the installed system (GUI setup, userenv, winlogon, ...) without replaying text
-setup: every run leaves the disk exactly as setup left it at `<basetemp>/install0/
-install.qcow2` (copy it before the next run). `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
+setup: a run with `--keep-disk` leaves the disk exactly as setup left it at `<basetemp>/install0/
+install.qcow2` (copy it before the next run). Without it a run that passes removes its disk
+images and CD copies and keeps its logs; a failed or pinned one keeps everything. `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
 stage 2 from it, and `VIBEOS_INSTALL_REFRESH=syssetup.dll,winlogon.exe` first copies this
 build's outputs for those names over every installed copy (CD files and reactos.cab files
 alike), the kernel and drivers included. Only a change to text setup itself needs a full run.
@@ -1165,14 +1166,16 @@ retained beyond the console tail, with actual subprocess timings in `commands.js
 A retry gets a separate directory; runner exceptions and interrupts retain failed
 summaries, and a killed run leaves the standard `INCOMPLETE` marker.
 
-**Traced receipts, on trial.** A receipt that hashes every tool file is almost never valid twice
+**Traced receipts.** A receipt that hashes every tool file is almost never valid twice
 (195 of about 15,000 steps, 21-22 Dec 2026). `tools/vibeos-test/src/tooling_trace.rs` runs a listed check under
 `test-infra read-trace`, which records at the kernel every file it reads, folder it lists and path it
 does not find, and keys the receipt on those, the command and its environment. The check is given
-only the variables listed for it there, so sessions share receipts and no other value is recorded. Nothing is skipped yet:
-each run adds a line to `<git common dir>/vibeos-tooling-receipts/traced/trial.jsonl` with `would_skip`,
+only the variables listed for it there, so sessions share receipts and no other value is recorded. A lane
+skips a check listed in `SKIPPED` (pyright on rustconv, so far) when a receipt matches; its line says whose
+receipt, and `VIBEOS_TOOLING_CACHE=0` runs everything. The integrator's tree never skips. Each run adds a line to `<git common dir>/vibeos-tooling-receipts/traced/trial.jsonl` with `would_skip`,
 `ok` and, when no receipt was kept, `not_kept`: why. A failing check that would have been skipped is
-reported in its output; the receipt then misses an input.
+reported in its output; the receipt then misses an input, and no tree skips until someone has explained it
+and removed `traced/skipping-off`.
 
 ### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T] [--arch host|i686|all]`
 `--arch i686` grades the harnesses ported to 32-bit x86, i386 user mode (`i686 = true` in
