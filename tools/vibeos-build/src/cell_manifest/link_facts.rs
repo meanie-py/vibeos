@@ -101,8 +101,10 @@ pub fn write(defs: &Defs, image: &[u8]) -> String {
     for (sym, dll) in &defs.thunks {
         out += &format!("i\t{sym}\t{dll}\n");
     }
-    // A member by number: its archive's path says nothing in another tree.
-    for (krate, syms) in defs.members.values() {
+    // By content, without its archive: that path, and so the order, differs between trees.
+    let mut members: Vec<_> = defs.members.values().collect();
+    members.sort();
+    for (krate, syms) in members {
         out += &format!("m\t{krate}\n");
         for sym in syms {
             out += &format!("s\t{sym}\n");
@@ -197,6 +199,14 @@ mod tests {
             )]
         );
         assert!(!text.contains("/s/") && !text.contains("unrelated"));
+        // Two members whose archives sort the other way round in another tree.
+        let of = |a: &str, b: &str| {
+            let mut defs = Defs::default();
+            add_defs("/t/libk.a:k.dll: 0 T Foo\n", &mut defs);
+            add_defs(&format!("{a}:x.rcgu.o: 0 T Foo\n{b}:y.rcgu.o: 0 T Foo\n"), &mut defs);
+            write(&defs, b"image")
+        };
+        assert_eq!(of("/a/1", "/b/2"), of("/b/1", "/a/2"));
     }
 
     #[test]

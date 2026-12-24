@@ -15,6 +15,8 @@
 //!     image agree by construction. The build-dir copy is post-processed (checksum, build
 //!     id), so it is never compared byte for byte; an exe older than its `output` (the
 //!     script ran, the link did not finish) is reported, not scanned;
+//!   - a cell that the cell cache restored has neither line nor archives. It is judged by the
+//!     extract its real link recorded (vibeos-build's link_facts), bound to the image's hash;
 //!   - Rust definitions are the strong (T/D/B/R) externals of archive members that rustc
 //!     produced (`*.rcgu.o`), by the crate their member name carries, counted only for a
 //!     member the link LOADED (one of its other symbols is in the image's symbol table);
@@ -587,6 +589,12 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     }
     if !skipped.is_empty() {
         head.push_str(&format!("JUDGED ONLY {scanned} of {} cells\n", scanned + skipped.len()));
+        if too_few(scanned, skipped.len()) {
+            head.push_str(
+                "Nothing to do in a lane: the gate judges them. A cell the cell cache restored can be \
+                 judged once it has been linked by a tool that records link facts.\n",
+            );
+        }
     }
     let out = CheckOutput::new(format!("{head}{out}"), if new > 0 { 1 } else { 0 });
     let missing = if too_few(scanned, skipped.len()) { skipped } else { vec![] };
@@ -595,12 +603,12 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 
 /// Whether so few cells were judged that finding nothing means nothing: fewer than half.
 ///
-/// The skipped ones are nearly all cells that the cell cache restored, whose link line and
-/// unit-local body archives it does not keep. The gates of 23 and 24 December 2026 judged 67
-/// to 99% of them, a green one among those at 69%, so a stricter limit would stop good
-/// batches; 0 of 708 passed, and 4 of 708 did in a seeded tree.
-/// Planned end: once a restored cell can be judged (roadmap, "A cell-cache hit leaves the
-/// unit's own body archives stale"), every skipped cell is missing, and this goes.
+/// The skipped ones are nearly all cells that the cell cache restored from an entry without
+/// link facts, which real links record since 24 December 2026. The gates of the two days before
+/// judged 67 to 99% of them, a green one among those at 69%, so a stricter limit would stop
+/// good batches; a seeded tree passed with 4 of 708.
+/// Planned end: once every entry has them (roadmap, "scan_import_shadows can't judge a cell
+/// that an older cell-cache entry restored"), every skipped cell is missing, and this goes.
 fn too_few(scanned: usize, skipped: usize) -> bool {
     scanned < skipped
 }
