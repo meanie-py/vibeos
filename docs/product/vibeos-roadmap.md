@@ -1905,6 +1905,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   through the address again after `invlpg`: that tells a stale mapping from a wrong page.
   **Done when:** a recurrence is explained, or conformance's two-processor sweeps since batch 521
   stay clean for a month.
+
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`; unowned).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
