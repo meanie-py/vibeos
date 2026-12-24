@@ -131,8 +131,8 @@ extern "C" {
         BufferLength: ULONG,
         PreviousMode: KPROCESSOR_MODE,
     ) -> NTSTATUS;
-    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> ULONG;
-    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flags: ULONG) -> ULONG;
+    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> LONG;
+    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flags: ULONG) -> LONG;
     fn NtCurrentProcess() -> HANDLE;
 }
 extern "system" {

@@ -428,6 +428,21 @@ pub unsafe extern "C" fn SepRmReferenceLogonSession(LogonLuid: PLUID) -> NTSTATU
     })
 }
 
+/// The object directory that holds the drive letters of one logon session. csrss creates its
+/// parent. Creation and cleanup must agree on this name.
+fn device_map_directory(id: &LUID) -> [u16; 63] {
+    let hex = |value: ULONG, digit: u32| b"0123456789abcdef"[(value >> (28 - 4 * digit)) as usize & 15];
+    let text = b"\\Sessions\\0\\DosDevices\\".iter().copied()
+        .chain((0..8).map(|d| hex(id.HighPart as ULONG, d)))
+        .chain([b'-'])
+        .chain((0..8).map(|d| hex(id.LowPart, d)));
+    let mut name = [0u16; 63]; // 40 characters, so the rest stays zero
+    for (to, from) in name.iter_mut().zip(text) {
+        *to = from.into();
+    }
+    name
+}
+
 unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
     if LogonLuid.is_null() {
         return STATUS_INVALID_PARAMETER;
@@ -444,20 +459,7 @@ unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
         );
     }
 
-    let mut Buffer: [u16; 63] = [0; 63];
-    let written = {
-        let mut pos = 0;
-        let prefix = b"\\Sessions\\0\\DosDevices\\\0";
-        for &ch in prefix {
-            if pos >= 63 {
-                break;
-            }
-            Buffer[pos] = ch as u16;
-            pos += 1;
-        }
-        pos
-    };
-
+    let Buffer = device_map_directory(&*LogonLuid);
     let mut DirectoryName: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut DirectoryName, Buffer.as_ptr());
 
@@ -849,7 +851,7 @@ unsafe fn get_device_map(
     };
 
     let mut LocalMap: PDEVICE_MAP = core::ptr::null_mut();
-    let mut Buffer: [u16; 63] = [0; 63];
+    let Buffer = device_map_directory(&id);
     let mut DirectoryName: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut DirectoryName, Buffer.as_ptr());
 
@@ -891,6 +893,9 @@ unsafe fn get_device_map(
         ZwClose(DirectoryHandle);
     }
 
+    if Status < 0 {
+        DPRINT1!("The drive letter directory of logon session %08lx-%08lx could not be made (Status: 0x%lx)\n", id.HighPart, id.LowPart, Status);
+    }
     LOGONS.with(run, |_| {
         if Status >= 0 {
             if !(*session).pDeviceMap.is_null() {

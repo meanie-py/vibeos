@@ -75,10 +75,10 @@ pub unsafe fn ExInitializeResource(resource: ddk::PERESOURCE) -> NTSTATUS {
 /// PspClearCrossThreadFlag — atomically clear a cross-thread flag.
 /// C: `InterlockedAnd((PLONG)&Thread->CrossThreadFlags, ~Flag)`
 #[inline]
-pub unsafe fn PspClearCrossThreadFlag(thread: ddk::PETHREAD, flag: ULONG) {
+pub unsafe fn PspClearCrossThreadFlag(thread: ddk::PETHREAD, flag: ULONG) -> i32 {
     use core::sync::atomic::{AtomicI32, Ordering};
     let ptr = core::ptr::addr_of_mut!((*thread).__bindgen_anon_7.CrossThreadFlags) as *const AtomicI32;
-    (*ptr).fetch_and(!(flag as i32), Ordering::SeqCst);
+    (*ptr).fetch_and(!(flag as i32), Ordering::SeqCst)
 }
 
 // ============================================================================

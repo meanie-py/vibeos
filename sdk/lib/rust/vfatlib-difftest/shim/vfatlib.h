@@ -21,6 +21,7 @@ typedef struct { PUNICODE_STRING ObjectName; } OBJECT_ATTRIBUTES;
 typedef struct { NTSTATUS Status; SIZE_T Information; } IO_STATUS_BLOCK;
 typedef struct { SHORT Year, Month, Day, Hour, Minute, Second, Milliseconds, Weekday; } TIME_FIELDS;
 #define InitializeObjectAttributes(p, n, a, r, s) ((p)->ObjectName = (n))
+#define STATUS_SUCCESS 0
 #define TRUE 1
 #define FALSE 0
 #define DBG 1
@@ -49,6 +50,7 @@ NTSTATUS NtOpenFile(HANDLE *, ULONG, OBJECT_ATTRIBUTES *, IO_STATUS_BLOCK *, ULO
 NTSTATUS NtClose(HANDLE);
 NTSTATUS NtReadFile(HANDLE, HANDLE, PVOID, PVOID, IO_STATUS_BLOCK *, PVOID, ULONG, LARGE_INTEGER *, ULONG *);
 NTSTATUS NtWriteFile(HANDLE, HANDLE, PVOID, PVOID, IO_STATUS_BLOCK *, PVOID, ULONG, LARGE_INTEGER *, ULONG *);
+NTSTATUS NtFlushBuffersFile(HANDLE, IO_STATUS_BLOCK *);
 NTSTATUS NtFsControlFile(HANDLE, HANDLE, PVOID, PVOID, IO_STATUS_BLOCK *, ULONG, PVOID, ULONG, PVOID, ULONG);
 NTSTATUS NtTerminateProcess(HANDLE, NTSTATUS);
 PVOID RtlAllocateHeap(PVOID, ULONG, SIZE_T);
