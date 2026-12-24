@@ -598,9 +598,7 @@ def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
         )
 
 
-def run_binary_lints(
-    run: Run, repo: Path, arch: str, *, strict: bool, asked: bool = False
-) -> None:
+def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool, asked: bool = False) -> None:
     """Run post-link plugins in one native invocation with shared binary facts.
 
     Preserve architecture exclusions and the existing per-stage exit-code policy.
