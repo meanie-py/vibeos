@@ -2077,6 +2077,7 @@ pub struct _AFD_FCB {
     pub FileObject: PFILE_OBJECT,
     pub DeviceExt: PAFD_DEVICE_EXTENSION,
     pub DelayedAccept: BOOLEAN,
+    pub Backlog: ULONG,
     pub ConnSeq: UINT,
     pub DisconnectFlags: USHORT,
     pub DisconnectPending: BOOLEAN,
