@@ -637,8 +637,9 @@ unsafe fn ide_flush_cache(
         Flush::Send => {}
         Flush::SendAgain => {
             DbgPrint(
-                b"uniata: disk %lu:%lu gets another flush\n\0".as_ptr() as _,
-                lChannel,
+                b"uniata: disk %lu:%lu:%lu gets another flush\n\0".as_ptr() as _,
+                (*deviceExtension).DevIndex,
+                (*deviceExtension).Channel + lChannel,
                 DeviceNumber,
             );
         }

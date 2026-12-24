@@ -1039,9 +1039,10 @@ pub unsafe extern "system" fn AtapiResetController__(
                 let now = ntkrnl_sys::ke::KeQueryInterruptTime();
                 if (*(*chan).lun[disk as usize]).Flushes.reset(now) {
                     ntkrnl_sys::driver_ddk::DbgPrint(
-                        b"uniata: disk %lu:%lu did not answer a flush: its flushes fail for %lu s\n\0"
+                        b"uniata: disk %lu:%lu:%lu did not answer a flush: its flushes fail for %lu s\n\0"
                             .as_ptr() as _,
-                        j,
+                        (*deviceExtension).DevIndex,
+                        (*deviceExtension).Channel + j,
                         disk as ULONG,
                         crate::transfer_end::SILENCE_SECONDS,
                     );
