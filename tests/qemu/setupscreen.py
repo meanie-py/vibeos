@@ -138,13 +138,8 @@ KEYS: dict[str, list[list[str]]] = {
     "license": [["ret"]],
     "version-status": [["ret"]],
     "upgrade-repair": [["esc"]],
-    "device-settings": [
-        ["up", "ret"],
-        ["up", "up", "ret"],
-        ["up", "up", "up", "ret"],
-        ["up", "up", "up", "up", "ret"],
-        ["ret"],
-    ],
+    # The bar starts on "Accept" and stays where it was between visits: up through all four.
+    "device-settings": [["up", "ret"]] * 4 + [["down"] * 4 + ["ret"]],
     "computer": [["esc"]],
     "display": [["esc"]],
     "keyboard": [["esc"]],

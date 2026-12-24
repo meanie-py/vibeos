@@ -366,9 +366,10 @@ fn store_served_indexed(
         use rayon::prelude::*;
         paths
             .par_iter()
-            .filter_map(|p| -> Option<Result<(String, Option<Value>, RefFacts), String>> {
+            .filter_map(
+                |p| -> Option<Result<(String, Option<Value>, RefFacts), String>> {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                let read = settled(p, "store ref", |stamp| {
+                    let read = settled(p, "store ref", |stamp| {
                     let record = stamp.record();
                     if let Some((s, known)) = index.get(&name) {
                         if *s == record {
@@ -377,14 +378,14 @@ fn store_served_indexed(
                     }
                     let found = ref_facts(p, &lane_s)?;
                     Ok((name.clone(), (!stamp.racy()).then_some(record), found))
-                });
-                // Another lane can drop a ref between the listing and this read; it then
-                // serves nothing. One known to be this lane's must not go missing silently.
-                let ours = index.get(&name).is_some_and(|(_, facts)| facts.is_some());
-                if read.is_err() && !ours && matches!(p.try_exists(), Ok(false)) {
-                    return None;
-                }
-                Some(read)
+                    });
+                    // Another lane can drop a ref between the listing and this read; it then
+                    // serves nothing. One known to be this lane's must not go missing silently.
+                    let ours = index.get(&name).is_some_and(|(_, facts)| facts.is_some());
+                    if read.is_err() && !ours && matches!(p.try_exists(), Ok(false)) {
+                        return None;
+                    }
+                    Some(read)
             })
             .collect::<Result<_, String>>()?
     };

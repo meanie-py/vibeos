@@ -149,9 +149,21 @@ _PERSIST_FAIL = "[SYSFBPROBE] done VERDICT=FAIL"
 # automatic desktop, so that stage is off.
 _PASSWORD = os.environ.get("VIBEOS_INSTALL_PASSWORD", "0") == "1"
 _TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
-# VIBEOS_INSTALL_KEYBOARD=1: text setup asks its questions, and the test answers them by reading the
-# screen and pressing keys. The second (GUI) half still takes its answers from the file.
-_KEYBOARD = os.environ.get("VIBEOS_INSTALL_KEYBOARD", "0") == "1"
+# Text setup asks its questions, and the test answers them by reading the screen and pressing keys;
+# the second (GUI) half still takes its answers from the file. The default for a plain UEFI install,
+# so that a gate, which also installs under BIOS, runs setup both ways. VIBEOS_INSTALL_KEYBOARD=0/1
+# decides it for any arch.
+_KEYBOARD_SET = os.environ.get("VIBEOS_INSTALL_KEYBOARD")
+
+
+def _by_keyboard(arch: str) -> bool:
+    if _KEYBOARD_SET is not None:
+        return _KEYBOARD_SET == "1"
+    return (
+        arch == "amd64-uefi" and _TARGET == "ide" and _DECOY == "none" and not _CD and not _PASSWORD
+    )
+
+
 _PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD
 _INSTALLED_BOOTS = 3 if _PERSIST else 2
 
@@ -646,7 +658,7 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     if _PASSWORD:
         assert _DECOY == "none" and not _CD, "VIBEOS_INSTALL_PASSWORD remasters the plain CD"
         _remaster(arch, work, f"AdminPassword = {_TEST_PASSWORD}\r\nAutoLogon = yes")
-    if _KEYBOARD:
+    if _by_keyboard(arch):
         assert _DECOY == "none" and not _CD and not _PASSWORD, "VIBEOS_INSTALL_KEYBOARD is alone"
         _remaster(arch, work, "; answered by keyboard", ask=True)
     return disk
@@ -1176,7 +1188,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         stage = _stage(arch, install_disk, installed=False)
         watch = setupscreen.Watch(root / "pages")
         stage.watch = watch  # type: ignore[attr-defined]
-        if _KEYBOARD:
+        if _by_keyboard(arch):
             stage.operator = setupscreen.Operator(_press)  # type: ignore[attr-defined]
         vm, serial, failure = _boot(stage, root / "setup")
         installed = failure is None
@@ -1207,7 +1219,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         print(f"[install] setup pages seen: {', '.join(watch.pages) or 'none'}")
         # Without this an unattended install passes while nobody could install by hand: both
         # loaders' graphics modes hid text setup for months.
-        expected = set(setupscreen.PAGES) - _PAGES_NOT_ASKED if _KEYBOARD else _PAGES_SEEN
+        expected = set(setupscreen.PAGES) - _PAGES_NOT_ASKED if _by_keyboard(arch) else _PAGES_SEEN
         if missing := expected - set(watch.pages):
             problems.append(
                 f"stage 1: setup's {' and '.join(sorted(missing))} page never showed on the screen "
@@ -1219,7 +1231,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_decoy(root, "stage 1 (text setup)")
         _check_intx(serial, "stage 1 (text setup)")
         _check_vbr(arch, install_disk)
-        if _KEYBOARD:
+        if _by_keyboard(arch):
             _mcopy_into(
                 install_disk,
                 [(str(root / "answers.inf"), "::/ReactOS/system32/$winnt$.inf")],

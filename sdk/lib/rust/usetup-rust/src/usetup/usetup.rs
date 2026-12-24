@@ -1448,8 +1448,11 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                  * Check whether the user wants to install ReactOS on a disk that
                  * is not recognized by the computer's firmware and if so, display
                  * a warning since such disks may not be bootable.
+                 * Not in the C: UEFI firmware gives no such list of disks (see setuplib's
+                 * GetSystemDisk), so there the warning would come up for every disk.
                  */
-                if (*(*CurrentPartition).DiskEntry).MediaType == FixedMedia
+                if USetupData.ArchType != _ARCHITECTURE_TYPE_ARCH_Efi
+                    && (*(*CurrentPartition).DiskEntry).MediaType == FixedMedia
                     && (*(*CurrentPartition).DiskEntry).BiosFound == 0
                 {
                     PopupError(
