@@ -776,7 +776,8 @@ def test_an_unbuilt_tree_says_unknown_not_unsupported(tmp_path):
 
 def test_media_without_a_cpu_layer_still_reads_as_unsupported(tmp_path):
     """The positive control: media whose manifest lists no WoW64 CPU layer, so the
-    probe answers honestly and the verdict is final rather than fixable. Turning the no-media case into None must not soften this one."""
+    probe answers honestly and the verdict is final rather than fixable. Turning
+    the no-media case into None must not soften this one."""
     repo = _manifest(tmp_path, [], arch="amd64", cpu_layer=False)
     assert ladder.supports_wow64(repo, "amd64") is False
     _, staged, why = ladder.gate_decision(repo, "amd64")
