@@ -283,49 +283,6 @@ unsafe fn UpdateTcpIpInformation() {
     RegCloseKey(hKey);
 }
 
-/// True when the loader was given the `STORTEST` boot option.
-///
-/// stortest.exe hunts for its test volume for two minutes, opening every volume
-/// every 2 s (and each open of an unmountable one tries every file system), and
-/// on a Pi 4 it writes to the boot card. It used to start whenever
-/// `Enum\USBSTOR` existed, which on the bench boards is every boot: the Pico's
-/// disk is always attached. So it is opt-in: put `STORTEST` in the loader's
-/// options. The kernel publishes those options, without slashes, as
-/// `Control\SystemStartOptions`.
-unsafe fn StorTestBootEnabled() -> bool {
-    let mut hKey: HKEY = null_mut();
-    if RegOpenKeyExW(
-        HKEY_LOCAL_MACHINE,
-        wstr!("SYSTEM\\CurrentControlSet\\Control").as_ptr(),
-        0,
-        KEY_QUERY_VALUE,
-        &mut hKey,
-    ) != ERROR_SUCCESS as LONG
-    {
-        return false;
-    }
-    let mut options: [u16; 512] = [0; 512];
-    let mut dwType: DWORD = 0;
-    // One element short of the buffer, so the string always stays terminated.
-    let mut dwSize: DWORD = (size_of::<[u16; 512]>() - size_of::<u16>()) as DWORD;
-    let lError = RegQueryValueExW(
-        hKey,
-        wstr!("SystemStartOptions").as_ptr(),
-        null_mut(),
-        &mut dwType,
-        options.as_mut_ptr() as LPBYTE,
-        &mut dwSize,
-    );
-    RegCloseKey(hKey);
-    if lError != ERROR_SUCCESS as LONG || dwType != REG_SZ {
-        return false;
-    }
-    let len = options.iter().position(|&c| c == 0).unwrap_or(options.len());
-    options[..len]
-        .split(|&c| c == b' ' as u16 || c == b'/' as u16)
-        .any(|word| word.len() == 8 && word.iter().zip(b"STORTEST").all(|(&c, &b)| c < 0x80 && (c as u8).eq_ignore_ascii_case(&b)))
-}
-
 // Loads the user's preloaded keyboard layouts. Called on all arches now —
 // the x86 `#if 0` (Rust-MM SEC_IMAGE deadlock) was obsoleted by the 2026-07-05
 // Mm fixes (field manual §9.13).
@@ -493,7 +450,7 @@ unsafe fn TryStartDoom() {
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
     Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
-    let bDoom = CreateProcessW(
+    let bDoom = StartProgram(
         DoomPath.as_ptr(),
         DoomLine.as_mut_ptr(),
         null_mut(),
@@ -542,7 +499,7 @@ unsafe fn TryStartFexProbe() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -595,7 +552,7 @@ unsafe fn TryStartWow64Probe() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -677,7 +634,7 @@ unsafe fn TryStartWow64Hello() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -803,7 +760,7 @@ unsafe fn TryStartGuestIn(Dir: *const u16, Name: &[u16], Ascii: &[u8], Kind: &[u
      * under FEX, which is how it was told apart from an emulation bug. */
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -891,7 +848,7 @@ unsafe fn TryStartWow64File() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -949,7 +906,7 @@ unsafe fn TryStartWow64Async() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1011,7 +968,7 @@ unsafe fn TryStartWow64Win32() {
      * winlogon's own threads are on the Winlogon desktop. */
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1086,7 +1043,7 @@ unsafe fn TryStartWow64Marshal() {
     /* EnumDisplayMonitors needs a user32 connect on the input desktop. */
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1153,7 +1110,7 @@ unsafe fn TryStartWow64Fault() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1224,7 +1181,7 @@ unsafe fn TryStartWow64Thread() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1293,7 +1250,7 @@ unsafe fn TryStartWow64Selfmod() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1366,7 +1323,7 @@ unsafe fn TryStartWow64Reg() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1433,7 +1390,7 @@ unsafe fn TryStartWow64Spawn() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1501,7 +1458,7 @@ unsafe fn TryStartWow64Sqlite() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1570,7 +1527,7 @@ unsafe fn TryStartWow64Lua() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1652,7 +1609,7 @@ unsafe fn TryStartWow64Doom() {
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    if CreateProcessW(
+    if StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1728,7 +1685,7 @@ unsafe fn TryStartNativeTestGui() {
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    if CreateProcessW(
+    if StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1811,7 +1768,7 @@ unsafe fn TryStartWow64TestGui() {
     /* Must live on the INPUT desktop or the pump starves (§9.22 class). */
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -1886,7 +1843,7 @@ unsafe fn TryStartWow64StockApp(Name: *const u16, Label: *const i8, TimeoutMs: D
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    if CreateProcessW(
+    if StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -2120,7 +2077,7 @@ unsafe fn TryStartWinetest(
     } else {
         null()
     };
-    if CreateProcessW(
+    if StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -2430,10 +2387,6 @@ unsafe fn QuietBootRequested() -> bool {
  * between sqlite32's and the sweep's -- each time failing, or silently not
  * grading, a guest that was about to run. One line closes the whole class.
  * `tests/qemu/cli/ladder.py` PROGRAM_DONE must match this text. */
-unsafe fn LadderProgramComplete() {
-    DbgPrint(b"[WINLOGON] graded program complete\n\0".as_ptr() as *const i8);
-}
-
 /* Run EVERY subtest of one suite, enumerated from the binary itself.
  *
  * The subtest list comes from `<exe> --list`, not from a table here and not
@@ -2794,7 +2747,7 @@ unsafe fn TryStartWow64WinMine() {
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
     let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
     Si.lpDesktop = Desk.as_mut_ptr();
-    if CreateProcessW(
+    if StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -2862,7 +2815,7 @@ unsafe fn TryStartWow64Gui() {
     let mut Si: STARTUPINFOW = zeroed();
     let mut Pi: PROCESS_INFORMATION = zeroed();
     Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-    let ok = CreateProcessW(
+    let ok = StartProgram(
         Path.as_ptr(),
         Line.as_mut_ptr(),
         null_mut(),
@@ -2948,7 +2901,7 @@ unsafe extern "system" fn ReportLogonToPnpThread(lpParameter: LPVOID) -> u32 {
 
 /// Start nettest.exe, the network check's guest half, when the boot asked for it: with a
 /// logon and without one.
-pub unsafe fn TryStartNetTest() {
+unsafe fn TryStartNetTest() {
     // True on a net-test boot. netstack.sys writes
     // `HKLM\SYSTEM\CurrentControlSet\Services\netstack\NicPresent` = 1 in its
     // DriverEntry iff a virtio-net NIC exists (the amd64-uefi-net / arm64-net
@@ -3018,7 +2971,7 @@ pub unsafe fn TryStartNetTest() {
         // same flag is used for services.exe/lsass.exe. nettest emits only via
         // OutputDebugStringA, so it needs no console.
         const DETACHED_PROCESS: DWORD = 0x0000_0008;
-        let bResult = CreateProcessW(
+        let bResult = StartProgram(
             NetTestPath.as_ptr(),
             NetTestLine.as_mut_ptr(),
             null_mut(),
@@ -3053,422 +3006,103 @@ pub unsafe fn TryStartNetTest() {
     }
 }
 
-/// Booted with /USERLOGON: the live CD logs a user on.
-pub static LIVE_LOGON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-
-#[no_mangle]
-pub unsafe extern "system" fn WinMain(
-    hInstance: HINSTANCE,
-    _hPrevInstance: HINSTANCE,
-    _lpCmdLine: LPSTR,
-    _nShowCmd: i32,
-) -> i32 {
-    // The SAS window's message loop (the C's, at the end of WinMain): the logon, and LN_LOGOFF from
-    // win32k, which becomes HandleShutdown. Without a logged-on user (`user_logon` false) the idle
-    // screensaver notification is not dispatched: it would start GINA's screensaver path on a
-    // desktop no one is logged on to.
-    let RunSasMessageLoop = |user_logon: bool| {
-        if (*WLSession).SASWindow.is_null() {
-            return;
-        }
-        let mut Msg: MSG = zeroed();
-        while GetMessageW(&mut Msg, (*WLSession).SASWindow, 0, 0) > 0 {
-            if !user_logon && Msg.message == WM_LOGONNOTIFY && Msg.wParam == LN_START_SCREENSAVE as WPARAM {
-                continue;
-            }
-            TranslateMessage(&Msg);
-            DispatchMessageW(&Msg);
-        }
-    };
-
-    // Block on a never-signaled event, so a winlogon whose loop ends (or that has no SAS window)
-    // still holds: it is a critical process.
-    let WaitForever = || -> ! {
-        let mut oa: OBJECT_ATTRIBUTES = zeroed();
-        oa.Length = size_of::<OBJECT_ATTRIBUTES>() as u32;
-        let mut hSleepEvent: HANDLE = null_mut();
-        NtCreateEvent(&mut hSleepEvent, EVENT_ALL_ACCESS, &mut oa, NotificationEvent, 0);
-        NtWaitForSingleObject(hSleepEvent, 0, null_mut());
-        loop {
-            SleepEx(INFINITE, 0);
-        }
-    };
-
-    let mut HardErrorResponse: ULONG = 0;
-
-    hAppInstance = hInstance;
-
-    DbgPrint(
-        b"[WINLOGON] WinMain entered (PID=%lu)\n\0".as_ptr() as *const i8,
-        GetCurrentProcessId(),
-    );
-
-    /* Make us critical */
-    RtlSetProcessIsCritical(1, null_mut(), 0);
-    RtlSetThreadIsCritical(1, null_mut(), 0);
-
-    /* Update the cached TCP/IP Information in the registry */
-    UpdateTcpIpInformation();
-
-    DbgPrint(
-        b"[WINLOGON] Calling RegisterLogonProcess(%lu)\n\0".as_ptr() as *const i8,
-        GetCurrentProcessId(),
-    );
-    if RegisterLogonProcess(GetCurrentProcessId(), 1) == 0 {
-        // _USE_DUMMY_PSEH: log and continue (the stock path raises a hard error).
-        DbgPrint(
-            b"[WINLOGON] RegisterLogonProcess failed (error %lu), continuing\n\0".as_ptr()
-                as *const i8,
-            GetLastError(),
+/// CreateProcessW for a test program: as the logged-on user when there is one, else as winlogon.
+/// A program that names no desktop gets the user's, as winlogon's own is closed to the user.
+unsafe fn StartProgram(
+    Path: LPCWSTR,
+    Line: LPWSTR,
+    ProcessSd: LPSECURITY_ATTRIBUTES,
+    ThreadSd: LPSECURITY_ATTRIBUTES,
+    Inherit: BOOL,
+    Flags: DWORD,
+    Env: LPVOID,
+    Dir: LPCWSTR,
+    Si: *mut STARTUPINFOW,
+    Pi: *mut PROCESS_INFORMATION,
+) -> BOOL {
+    if (*WLSession).LogonState != STATE_LOGGED_ON || (*WLSession).UserToken.is_null() {
+        return CreateProcessW(
+            Path, Line, ProcessSd, ThreadSd, Inherit, Flags, Env, Dir, Si, Pi,
         );
     }
-
-    WLSession = HeapAlloc(GetProcessHeap(), 0, size_of::<WLSESSION>() as _) as PWLSESSION;
-    if WLSession.is_null() {
-        NtRaiseHardError(
-            STATUS_SYSTEM_PROCESS_TERMINATED,
-            0,
-            0,
-            null_mut(),
-            OptionOk as u32,
-            &mut HardErrorResponse,
-        );
-        ExitProcess(1);
+    let mut Desk: [u16; 16] = wstr_arr!("WinSta0\\Default");
+    if (*Si).lpDesktop.is_null() {
+        (*Si).lpDesktop = Desk.as_mut_ptr();
     }
+    CreateProcessAsUserW(
+        (*WLSession).UserToken,
+        Path,
+        Line,
+        ProcessSd,
+        ThreadSd,
+        Inherit,
+        Flags,
+        Env,
+        Dir,
+        Si,
+        Pi,
+    )
+}
 
-    write_bytes(WLSession as *mut u8, 0, size_of::<WLSESSION>());
-    (*WLSession).DialogTimeout = 120; /* 2 minutes */
-
-    /* Initialize the dialog tracking list */
-    InitDialogListHead();
-
-    #[cfg(target_arch = "aarch64")]
-    {
-        // Create \Windows\WindowStations directory if it doesn't exist (normally
-        // created by NtUserInitialize via winsrv in csrss, which ARM64 skips).
-        let mut DirName: UNICODE_STRING = zeroed();
-        RtlInitUnicodeString(&mut DirName, wstr!("\\Windows\\WindowStations").as_ptr());
-        let mut DirOa: OBJECT_ATTRIBUTES = zeroed();
-        DirOa.Length = size_of::<OBJECT_ATTRIBUTES>() as u32;
-        DirOa.ObjectName = &mut DirName;
-        DirOa.Attributes = OBJ_CASE_INSENSITIVE;
-        let mut hWinStaDir: HANDLE = null_mut();
-        let DirStatus = NtCreateDirectoryObject(&mut hWinStaDir, DIRECTORY_ALL_ACCESS, &mut DirOa);
-        DbgPrint(
-            b"[WINLOGON] ARM64: NtCreateDirectoryObject(\\Windows\\WindowStations) = 0x%lx\n\0"
-                .as_ptr() as *const i8,
-            DirStatus,
-        );
-        /* Keep hWinStaDir open — directory must persist */
-        let _ = hWinStaDir;
-    }
-
-    DbgPrint(b"[WINLOGON] Calling CreateWindowStationAndDesktops\n\0".as_ptr() as *const i8);
-    if CreateWindowStationAndDesktops(WLSession) == 0 {
-        DbgPrint(
-            b"[WINLOGON] CreateWindowStationAndDesktops FAILED (error %lu), continuing\n\0".as_ptr()
-                as *const i8,
-            GetLastError(),
-        );
-    }
-
-    /* LockWorkstation(WLSession) — empty macro */
-
-    /* One path on every arch. arm64 used to skip winlogon's RPC server, notifications
-     * and GINA ("nothing on arm64 consumes them yet"), not wait for lsass, and load the
-     * keyboard layout from a block of its own; the media now carries msgina and the rest,
-     * so it runs what x86 runs. Without a layout win32k drops every key at
-     * "NO keyboard layout" (gspklBaseLayout null). */
-    if InitKeyboardLayouts() == 0 {
-        DbgPrint(b"[WINLOGON] InitKeyboardLayouts failed (non-fatal)\n\0".as_ptr() as *const i8);
-    } else {
-        DbgPrint(b"[WINLOGON] InitKeyboardLayouts OK\n\0".as_ptr() as *const i8);
-    }
-
-    /* System fonts are win32k's job: IntLoadSystemFonts loads every file in
-     * \\SystemRoot\\Fonts at InitFontSupport, on every arch, as upstream does.
-     * winlogon used to AddFontResourceW eight fonts by name here because the
-     * kernel skipped that load on x86. The list lacked the console's "VGA" face,
-     * so no console window could be created. */
-
-    DbgPrint(b"[WINLOGON] Calling StartRpcServer\n\0".as_ptr() as *const i8);
-    if crate::rpcserver::StartRpcServer() == 0 {
-        DbgPrint(b"[WINLOGON] StartRpcServer failed (non-fatal)\n\0".as_ptr() as *const i8);
-    } else {
-        DbgPrint(b"[WINLOGON] StartRpcServer OK\n\0".as_ptr() as *const i8);
-    }
-
-    DbgPrint(b"[WINLOGON] Calling StartServicesManager\n\0".as_ptr() as *const i8);
-    if StartServicesManager() == 0 {
-        DbgPrint(
-            b"[WINLOGON] StartServicesManager failed (non-fatal)\n\0".as_ptr() as *const i8,
-        );
-    } else {
-        DbgPrint(b"[WINLOGON] StartServicesManager OK\n\0".as_ptr() as *const i8);
-    }
-
-    DbgPrint(b"[WINLOGON] Calling StartLsass\n\0".as_ptr() as *const i8);
-    if StartLsass() == 0 {
-        DbgPrint(
-            b"[WINLOGON] StartLsass failed (error %lu, non-fatal)\n\0".as_ptr() as *const i8,
-            GetLastError(),
-        );
-    } else {
-        DbgPrint(
-            b"[WINLOGON] StartLsass OK, calling WaitForLsass\n\0".as_ptr() as *const i8,
-        );
-        /* Wait for the LSA server */
-        WaitForLsass();
-        DbgPrint(b"[WINLOGON] WaitForLsass returned\n\0".as_ptr() as *const i8);
-    }
-
-    /* Init Notifications */
-    DbgPrint(b"[WINLOGON] Calling InitNotifications\n\0".as_ptr() as *const i8);
-    crate::notify::InitNotifications();
-    DbgPrint(
-        b"[WINLOGON] InitNotifications done, calling GinaInit\n\0".as_ptr() as *const i8,
-    );
-
-    /* Load and initialize gina */
-    if GinaInit(WLSession) == 0 {
-        DbgPrint(b"[WINLOGON] GinaInit failed (non-fatal)\n\0".as_ptr() as *const i8);
-    }
-
-    DisplayStatusMessage(WLSession, (*WLSession).WinlogonDesktop, IDS_REACTOSISSTARTINGUP);
-
-    // --- customized boot path (#if _M_ARM64 || _USE_DUMMY_PSEH: every arch) ---
-
-    /* Tell kernel that CurrentControlSet is good */
-    NtInitializeRegistry(CM_BOOT_FLAG_ACCEPTED | 1);
-
-    /* Create minimal HKCU registry keys needed by explorer.exe (normally done by
-     * userinit/profile loading, which we skip). */
-    {
+/// The boot-time test programs, for a live CD: the network and storage checks, the WoW64 and x64
+/// guests, the Wine subtests, the stock applets, DOOM, and arm64's notepad and cmd. A thread
+/// routine: after a logon it runs beside the SAS loop (HandleLogon), and without one before it.
+pub unsafe extern "system" fn RunTestPrograms(_Parameter: LPVOID) -> DWORD {
+    // True when the loader was given the `STORTEST` boot option.
+    //
+    // stortest.exe hunts for its test volume for two minutes, opening every volume
+    // every 2 s (and each open of an unmountable one tries every file system), and
+    // on a Pi 4 it writes to the boot card. It used to start whenever
+    // `Enum\USBSTOR` existed, which on the bench boards is every boot: the Pico's
+    // disk is always attached. So it is opt-in: put `STORTEST` in the loader's
+    // options. The kernel publishes those options, without slashes, as
+    // `Control\SystemStartOptions`.
+    let StorTestBootEnabled = || -> bool {
         let mut hKey: HKEY = null_mut();
-        if RegCreateKeyExW(
-            HKEY_CURRENT_USER,
-            wstr!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer").as_ptr(),
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            wstr!("SYSTEM\\CurrentControlSet\\Control").as_ptr(),
             0,
-            null_mut(),
-            0,
-            KEY_WRITE,
-            null_mut(),
+            KEY_QUERY_VALUE,
             &mut hKey,
-            null_mut(),
-        ) == ERROR_SUCCESS as LONG
+        ) != ERROR_SUCCESS as LONG
         {
-            RegCloseKey(hKey);
-            DbgPrint(b"[WINLOGON] Created HKCU\\...\\Explorer key\n\0".as_ptr() as *const i8);
+            return false;
         }
-        /* Shell Folders — explorer checks this for desktop/start menu paths */
-        if RegCreateKeyExW(
-            HKEY_CURRENT_USER,
-            wstr!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders").as_ptr(),
-            0,
+        let mut options: [u16; 512] = [0; 512];
+        let mut dwType: DWORD = 0;
+        // One element short of the buffer, so the string always stays terminated.
+        let mut dwSize: DWORD = (size_of::<[u16; 512]>() - size_of::<u16>()) as DWORD;
+        let lError = RegQueryValueExW(
+            hKey,
+            wstr!("SystemStartOptions").as_ptr(),
             null_mut(),
-            0,
-            KEY_WRITE,
-            null_mut(),
-            &mut hKey,
-            null_mut(),
-        ) == ERROR_SUCCESS as LONG
-        {
-            RegCloseKey(hKey);
-        }
-    }
-
-    /* The hidden SAS window, as the C's full path creates it: win32k posts every
-     * ExitWindowsEx to it (WM_LOGONNOTIFY / LN_LOGOFF), and it is the only way this process
-     * hears that the system should shut down or reboot. This fast path skipped it, so
-     * NotifyLogon had no window, every Win32 shutdown/reboot was dropped -- GUI setup's
-     * reboot among them -- and the caller was still told STATUS_PENDING. Created before
-     * RunSetup so setup's reboot cannot race it. Non-fatal here: the boot below does not
-     * depend on it, and the fallback wait at the end still holds the process. */
-    if crate::sas::InitializeSAS(WLSession) != 0 {
-        (*WLSession).LogonState = STATE_INIT;
-        DbgPrint(b"[WINLOGON] SAS window up\n\0".as_ptr() as *const i8);
-    } else {
-        DbgPrint(b"[WINLOGON] InitializeSAS failed (error %lu)\n\0".as_ptr() as *const i8, GetLastError());
-    }
-
-    /* Check for pending setup */
-    if crate::setup::GetSetupType() != 0 {
-        DbgPrint(b"[WINLOGON] Setup mode detected, launching setup...\n\0".as_ptr() as *const i8);
-        crate::setup::RunSetup();
-    }
-
-    /* crash-value: fire-and-forget the user-mode SEH boot self-test
-     * (base/system/sehtest, the userland sibling of ntoskrnl/seh_poc.c).
-     * Lives HERE because this boot path skips userinit entirely. Its
-     * [SEH-USER] PASS/FAIL serial lines prove hardware-fault ->
-     * KiUserExceptionDispatcher -> ntdll dispatch -> __except delivery
-     * end-to-end, on all three arches (i386 builds it for -windows-msvc,
-     * the env in which clang lowers frame-based SEH; see its CMakeLists). */
-    {
-        let mut Si: STARTUPINFOW = zeroed();
-        let mut Pi: PROCESS_INFORMATION = zeroed();
-        let mut SehTestPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
-        let mut SehTestLine: [u16; 12] = wstr_arr!("sehtest.exe");
-
-        GetWindowsDirectoryW(SehTestPath.as_mut_ptr(), MAX_PATH);
-        wcscat(SehTestPath.as_mut_ptr(), wstr!("\\system32\\sehtest.exe").as_ptr());
-
-        Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-        Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
-
-        let ok = CreateProcessW(
-            SehTestPath.as_ptr(),
-            SehTestLine.as_mut_ptr(),
-            null_mut(),
-            null_mut(),
-            0,
-            0x00000008, /* DETACHED_PROCESS — no console: a win32cui child
-                         * spawned this early wedges in console allocation
-                         * (observed: WAIT_TIMEOUT + STILL_ACTIVE, no output).
-                         * DbgPrint needs no console. */
-            null_mut(),
-            null(),
-            &mut Si,
-            &mut Pi,
+            &mut dwType,
+            options.as_mut_ptr() as LPBYTE,
+            &mut dwSize,
         );
-        if ok != 0 {
-            DbgPrint(b"[WINLOGON] sehtest.exe spawned\n\0".as_ptr() as *const i8);
-            // Wait + report the exit code: a silent death classifies itself
-            // (0xC0000135 DLL-not-found, 0xC0000139 entrypoint-not-found,
-            // 0xC0000005 unhandled AV, 0/1 = the test's own verdict).
-            let wait = WaitForSingleObject(Pi.hProcess, 10_000);
-            let mut code: DWORD = 0;
-            GetExitCodeProcess(Pi.hProcess, &mut code);
-            DbgPrint(
-                b"[WINLOGON] sehtest.exe wait=%lu exit=0x%lx\n\0".as_ptr() as *const i8,
-                wait,
-                code,
-            );
-            CloseHandle(Pi.hThread);
-            CloseHandle(Pi.hProcess);
-        } else {
-            DbgPrint(
-                b"[WINLOGON] sehtest.exe spawn FAILED (error %lu)\n\0".as_ptr() as *const i8,
-                GetLastError(),
-            );
+        RegCloseKey(hKey);
+        if lError != ERROR_SUCCESS as LONG || dwType != REG_SZ {
+            return false;
         }
-    }
+        let len = options
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(options.len());
+        options[..len]
+            .split(|&c| c == b' ' as u16 || c == b'/' as u16)
+            .any(|word| {
+                word.len() == 8
+                    && word
+                        .iter()
+                        .zip(b"STORTEST")
+                        .all(|(&c, &b)| c < 0x80 && (c as u8).eq_ignore_ascii_case(&b))
+            })
+    };
 
-    /* An installed system logs a user on, as the C does: Ctrl+Alt+Del posted to our own SAS
-     * window makes msgina log on (by itself when AutoAdminLogon is set), and HandleLogon loads
-     * the profile and starts userinit as that user, which starts the shell. SetupType is
-     * nonzero for the live CD and during GUI setup; those take the shortcut below, which runs
-     * explorer as SYSTEM, unless the live CD was booted with /USERLOGON. Without a SAS window
-     * no logon can start, so that falls back too. */
-    let mut Options: [u16; 512] = [0; 512];
-    let mut cbOptions = size_of::<[u16; 512]>() as DWORD;
-    let mut logon = crate::setup::GetSetupType() == 0;
-    if RegGetValueW(
-        HKEY_LOCAL_MACHINE,
-        wstr!("SYSTEM\\CurrentControlSet\\Control").as_ptr(),
-        wstr!("SystemStartOptions").as_ptr(),
-        RRF_RT_REG_SZ as _,
-        null_mut(),
-        Options.as_mut_ptr() as *mut _,
-        &mut cbOptions,
-    ) == ERROR_SUCCESS as LONG
-    {
-        let live = Options
-            .split(|c| *c == b' ' as u16 || *c == 0)
-            .any(|word| word.iter().copied().eq("USERLOGON".encode_utf16()));
-        LIVE_LOGON.store(live, core::sync::atomic::Ordering::Relaxed);
-        logon |= live;
-    }
-    if logon && !(*WLSession).SASWindow.is_null() {
-        crate::notify::CallNotificationDlls(WLSession, StartupHandler);
-        RemoveStatusMessage(WLSession);
-        DbgPrint(b"[WINLOGON] Init complete. Starting the logon\n\0".as_ptr() as *const i8);
-        PostMessageW((*WLSession).SASWindow, WLX_WM_SAS, WLX_SAS_TYPE_CTRL_ALT_DEL as WPARAM, 0);
-        RunSasMessageLoop(true);
-        WaitForever();
-    }
-
-    DbgPrint(b"[WINLOGON] Init complete. Spawning explorer.exe...\n\0".as_ptr() as *const i8);
-
-    /* Spawn explorer.exe (shell — creates desktop, taskbar) */
-    {
-        let mut Si: STARTUPINFOW = zeroed();
-        let mut Pi: PROCESS_INFORMATION = zeroed();
-        let mut ExplorerPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
-        let mut ExplorerLine: [u16; 13] = wstr_arr!("explorer.exe");
-
-        /* Build full path: %SystemRoot%\explorer.exe */
-        GetWindowsDirectoryW(ExplorerPath.as_mut_ptr(), MAX_PATH);
-        wcscat(ExplorerPath.as_mut_ptr(), wstr!("\\explorer.exe").as_ptr());
-        DbgPrint(
-            b"[WINLOGON] Trying explorer path: %S\n\0".as_ptr() as *const i8,
-            ExplorerPath.as_ptr(),
-        );
-
-        Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-        Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
-
-        let bResult = CreateProcessW(
-            ExplorerPath.as_ptr(),
-            ExplorerLine.as_mut_ptr(),
-            null_mut(),
-            null_mut(),
-            0,
-            0,
-            null_mut(),
-            null(),
-            &mut Si,
-            &mut Pi,
-        );
-
-        if bResult != 0 {
-            DbgPrint(
-                b"[WINLOGON] explorer.exe created (PID %lu, TID %lu)\n\0".as_ptr() as *const i8,
-                Pi.dwProcessId,
-                Pi.dwThreadId,
-            );
-            ReportLogonToPnp(Pi.dwProcessId);
-            CloseHandle(Pi.hThread);
-            CloseHandle(Pi.hProcess);
-        } else {
-            DbgPrint(
-                b"[WINLOGON] CreateProcessW(explorer.exe) FAILED (error %lu)\n\0".as_ptr()
-                    as *const i8,
-                GetLastError(),
-            );
-        }
-    }
-
-    /* ALL ARCHES: make the shell's desktop (WinSta0\Default, where explorer's
-     * tray/taskbar windows live) the ACTIVE INPUT DESKTOP. A normal logon
-     * reaches this via userinit -> WlxSwitchDesktopToUser, but the customized
-     * boot path (every arch under USE_DUMMY_PSEH) skips GINA/logon entirely
-     * and RunSetup's async thread can leave the input desktop stranded on
-     * "Winlogon". When gpdeskInputDesktop != the shell's desktop:
-     *  - win32k's IntGetPaintMessage walks the wrong desktop tree and never
-     *    finds explorer's dirty windows -> nothing repaints (the arm64 §9.21
-     *    freeze, root-caused 2026-07-06 via a live gpdeskInputDesktop poke);
-     *  - keyboard/mouse routing dead-ends: keys reach kbdclass and win32k but
-     *    the foreground lookup happens on the stranded desktop, so no app
-     *    ever sees them (found on amd64 2026-07-06 by the Doom playable gate:
-     *    fresh boots beat RunSetup's async switch and worked, snapshot-restore
-     *    runs captured the post-steal state and F1 never reached the game).
-     * Was #[cfg(aarch64)] on the §9.22 fix; x86 needs it for the same reason.
-     * SwitchDesktop also drives co_IntShowDesktop (desktop mapped to display). */
-    if !(*WLSession).ApplicationDesktop.is_null() {
-        if SwitchDesktop((*WLSession).ApplicationDesktop) != 0 {
-            DbgPrint(
-                b"[WINLOGON] switched active input desktop to Default (shell)\n\0".as_ptr()
-                    as *const i8,
-            );
-        } else {
-            DbgPrint(
-                b"[WINLOGON] SwitchDesktop(Default) FAILED (error %lu)\n\0".as_ptr()
-                    as *const i8,
-                GetLastError(),
-            );
-        }
-    }
+    let LadderProgramComplete = || {
+        DbgPrint(b"[WINLOGON] graded program complete\n\0".as_ptr() as *const i8);
+    };
 
     TryStartNetTest();
 
@@ -3492,7 +3126,7 @@ pub unsafe extern "system" fn WinMain(
 
         // DETACHED_PROCESS: same console-less-parent reasoning as nettest above.
         const DETACHED_PROCESS: DWORD = 0x0000_0008;
-        let bResult = CreateProcessW(
+        let bResult = StartProgram(
             StorTestPath.as_ptr(),
             StorTestLine.as_mut_ptr(),
             null_mut(),
@@ -3545,7 +3179,7 @@ pub unsafe extern "system" fn WinMain(
             let mut NoteLine: [u16; 12] = wstr_arr!("notepad.exe");
             Si.cb = size_of::<STARTUPINFOW>() as DWORD;
             Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
-            let bResult = CreateProcessW(
+            let bResult = StartProgram(
                 wstr!("notepad.exe").as_ptr(),
                 NoteLine.as_mut_ptr(),
                 null_mut(),
@@ -3692,7 +3326,7 @@ pub unsafe extern "system" fn WinMain(
             let mut Pi: PROCESS_INFORMATION = zeroed();
             let mut CmdLine: [u16; 8] = wstr_arr!("cmd.exe");
             Si.cb = size_of::<STARTUPINFOW>() as DWORD;
-            let bResult = CreateProcessW(
+            let bResult = StartProgram(
                 wstr!("cmd.exe").as_ptr(),
                 CmdLine.as_mut_ptr(),
                 null_mut(),
@@ -4011,6 +3645,445 @@ pub unsafe extern "system" fn WinMain(
      * an arm64 cmd.exe exit can't double-launch. */
     #[cfg(not(target_arch = "aarch64"))]
     TryStartDoom();
+
+    0
+}
+
+/// Booted with /USERLOGON: the live CD logs a user on.
+pub static LIVE_LOGON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+#[no_mangle]
+pub unsafe extern "system" fn WinMain(
+    hInstance: HINSTANCE,
+    _hPrevInstance: HINSTANCE,
+    _lpCmdLine: LPSTR,
+    _nShowCmd: i32,
+) -> i32 {
+    // The SAS window's message loop (the C's, at the end of WinMain): the logon, and LN_LOGOFF from
+    // win32k, which becomes HandleShutdown. Without a logged-on user (`user_logon` false) the idle
+    // screensaver notification is not dispatched: it would start GINA's screensaver path on a
+    // desktop no one is logged on to.
+    let RunSasMessageLoop = |user_logon: bool| {
+        if (*WLSession).SASWindow.is_null() {
+            return;
+        }
+        let mut Msg: MSG = zeroed();
+        while GetMessageW(&mut Msg, (*WLSession).SASWindow, 0, 0) > 0 {
+            if !user_logon
+                && Msg.message == WM_LOGONNOTIFY
+                && Msg.wParam == LN_START_SCREENSAVE as WPARAM
+            {
+                continue;
+            }
+            TranslateMessage(&Msg);
+            DispatchMessageW(&Msg);
+        }
+    };
+
+    // Block on a never-signaled event, so a winlogon whose loop ends (or that has no SAS window)
+    // still holds: it is a critical process.
+    let WaitForever = || -> ! {
+        let mut oa: OBJECT_ATTRIBUTES = zeroed();
+        oa.Length = size_of::<OBJECT_ATTRIBUTES>() as u32;
+        let mut hSleepEvent: HANDLE = null_mut();
+        NtCreateEvent(
+            &mut hSleepEvent,
+            EVENT_ALL_ACCESS,
+            &mut oa,
+            NotificationEvent,
+            0,
+        );
+        NtWaitForSingleObject(hSleepEvent, 0, null_mut());
+        loop {
+            SleepEx(INFINITE, 0);
+        }
+    };
+
+    let mut HardErrorResponse: ULONG = 0;
+
+    hAppInstance = hInstance;
+
+    DbgPrint(
+        b"[WINLOGON] WinMain entered (PID=%lu)\n\0".as_ptr() as *const i8,
+        GetCurrentProcessId(),
+    );
+
+    /* Make us critical */
+    RtlSetProcessIsCritical(1, null_mut(), 0);
+    RtlSetThreadIsCritical(1, null_mut(), 0);
+
+    /* Update the cached TCP/IP Information in the registry */
+    UpdateTcpIpInformation();
+
+    DbgPrint(
+        b"[WINLOGON] Calling RegisterLogonProcess(%lu)\n\0".as_ptr() as *const i8,
+        GetCurrentProcessId(),
+    );
+    if RegisterLogonProcess(GetCurrentProcessId(), 1) == 0 {
+        // _USE_DUMMY_PSEH: log and continue (the stock path raises a hard error).
+        DbgPrint(
+            b"[WINLOGON] RegisterLogonProcess failed (error %lu), continuing\n\0".as_ptr()
+                as *const i8,
+            GetLastError(),
+        );
+    }
+
+    WLSession = HeapAlloc(GetProcessHeap(), 0, size_of::<WLSESSION>() as _) as PWLSESSION;
+    if WLSession.is_null() {
+        NtRaiseHardError(
+            STATUS_SYSTEM_PROCESS_TERMINATED,
+            0,
+            0,
+            null_mut(),
+            OptionOk as u32,
+            &mut HardErrorResponse,
+        );
+        ExitProcess(1);
+    }
+
+    write_bytes(WLSession as *mut u8, 0, size_of::<WLSESSION>());
+    (*WLSession).DialogTimeout = 120; /* 2 minutes */
+
+    /* Initialize the dialog tracking list */
+    InitDialogListHead();
+
+    #[cfg(target_arch = "aarch64")]
+    {
+        // Create \Windows\WindowStations directory if it doesn't exist (normally
+        // created by NtUserInitialize via winsrv in csrss, which ARM64 skips).
+        let mut DirName: UNICODE_STRING = zeroed();
+        RtlInitUnicodeString(&mut DirName, wstr!("\\Windows\\WindowStations").as_ptr());
+        let mut DirOa: OBJECT_ATTRIBUTES = zeroed();
+        DirOa.Length = size_of::<OBJECT_ATTRIBUTES>() as u32;
+        DirOa.ObjectName = &mut DirName;
+        DirOa.Attributes = OBJ_CASE_INSENSITIVE;
+        let mut hWinStaDir: HANDLE = null_mut();
+        let DirStatus = NtCreateDirectoryObject(&mut hWinStaDir, DIRECTORY_ALL_ACCESS, &mut DirOa);
+        DbgPrint(
+            b"[WINLOGON] ARM64: NtCreateDirectoryObject(\\Windows\\WindowStations) = 0x%lx\n\0"
+                .as_ptr() as *const i8,
+            DirStatus,
+        );
+        /* Keep hWinStaDir open — directory must persist */
+        let _ = hWinStaDir;
+    }
+
+    DbgPrint(b"[WINLOGON] Calling CreateWindowStationAndDesktops\n\0".as_ptr() as *const i8);
+    if CreateWindowStationAndDesktops(WLSession) == 0 {
+        DbgPrint(
+            b"[WINLOGON] CreateWindowStationAndDesktops FAILED (error %lu), continuing\n\0".as_ptr()
+                as *const i8,
+            GetLastError(),
+        );
+    }
+
+    /* LockWorkstation(WLSession) — empty macro */
+
+    /* One path on every arch. arm64 used to skip winlogon's RPC server, notifications
+     * and GINA ("nothing on arm64 consumes them yet"), not wait for lsass, and load the
+     * keyboard layout from a block of its own; the media now carries msgina and the rest,
+     * so it runs what x86 runs. Without a layout win32k drops every key at
+     * "NO keyboard layout" (gspklBaseLayout null). */
+    if InitKeyboardLayouts() == 0 {
+        DbgPrint(b"[WINLOGON] InitKeyboardLayouts failed (non-fatal)\n\0".as_ptr() as *const i8);
+    } else {
+        DbgPrint(b"[WINLOGON] InitKeyboardLayouts OK\n\0".as_ptr() as *const i8);
+    }
+
+    /* System fonts are win32k's job: IntLoadSystemFonts loads every file in
+     * \\SystemRoot\\Fonts at InitFontSupport, on every arch, as upstream does.
+     * winlogon used to AddFontResourceW eight fonts by name here because the
+     * kernel skipped that load on x86. The list lacked the console's "VGA" face,
+     * so no console window could be created. */
+
+    DbgPrint(b"[WINLOGON] Calling StartRpcServer\n\0".as_ptr() as *const i8);
+    if crate::rpcserver::StartRpcServer() == 0 {
+        DbgPrint(b"[WINLOGON] StartRpcServer failed (non-fatal)\n\0".as_ptr() as *const i8);
+    } else {
+        DbgPrint(b"[WINLOGON] StartRpcServer OK\n\0".as_ptr() as *const i8);
+    }
+
+    DbgPrint(b"[WINLOGON] Calling StartServicesManager\n\0".as_ptr() as *const i8);
+    if StartServicesManager() == 0 {
+        DbgPrint(b"[WINLOGON] StartServicesManager failed (non-fatal)\n\0".as_ptr() as *const i8);
+    } else {
+        DbgPrint(b"[WINLOGON] StartServicesManager OK\n\0".as_ptr() as *const i8);
+    }
+
+    DbgPrint(b"[WINLOGON] Calling StartLsass\n\0".as_ptr() as *const i8);
+    if StartLsass() == 0 {
+        DbgPrint(
+            b"[WINLOGON] StartLsass failed (error %lu, non-fatal)\n\0".as_ptr() as *const i8,
+            GetLastError(),
+        );
+    } else {
+        DbgPrint(b"[WINLOGON] StartLsass OK, calling WaitForLsass\n\0".as_ptr() as *const i8);
+        /* Wait for the LSA server */
+        WaitForLsass();
+        DbgPrint(b"[WINLOGON] WaitForLsass returned\n\0".as_ptr() as *const i8);
+    }
+
+    /* Init Notifications */
+    DbgPrint(b"[WINLOGON] Calling InitNotifications\n\0".as_ptr() as *const i8);
+    crate::notify::InitNotifications();
+    DbgPrint(b"[WINLOGON] InitNotifications done, calling GinaInit\n\0".as_ptr() as *const i8);
+
+    /* Load and initialize gina */
+    if GinaInit(WLSession) == 0 {
+        DbgPrint(b"[WINLOGON] GinaInit failed (non-fatal)\n\0".as_ptr() as *const i8);
+    }
+
+    DisplayStatusMessage(
+        WLSession,
+        (*WLSession).WinlogonDesktop,
+        IDS_REACTOSISSTARTINGUP,
+    );
+
+    // --- customized boot path (#if _M_ARM64 || _USE_DUMMY_PSEH: every arch) ---
+
+    /* Tell kernel that CurrentControlSet is good */
+    NtInitializeRegistry(CM_BOOT_FLAG_ACCEPTED | 1);
+
+    /* Create minimal HKCU registry keys needed by explorer.exe (normally done by
+     * userinit/profile loading, which we skip). */
+    {
+        let mut hKey: HKEY = null_mut();
+        if RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            wstr!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer").as_ptr(),
+            0,
+            null_mut(),
+            0,
+            KEY_WRITE,
+            null_mut(),
+            &mut hKey,
+            null_mut(),
+        ) == ERROR_SUCCESS as LONG
+        {
+            RegCloseKey(hKey);
+            DbgPrint(b"[WINLOGON] Created HKCU\\...\\Explorer key\n\0".as_ptr() as *const i8);
+        }
+        /* Shell Folders — explorer checks this for desktop/start menu paths */
+        if RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            wstr!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders").as_ptr(),
+            0,
+            null_mut(),
+            0,
+            KEY_WRITE,
+            null_mut(),
+            &mut hKey,
+            null_mut(),
+        ) == ERROR_SUCCESS as LONG
+        {
+            RegCloseKey(hKey);
+        }
+    }
+
+    /* The hidden SAS window, as the C's full path creates it: win32k posts every
+     * ExitWindowsEx to it (WM_LOGONNOTIFY / LN_LOGOFF), and it is the only way this process
+     * hears that the system should shut down or reboot. This fast path skipped it, so
+     * NotifyLogon had no window, every Win32 shutdown/reboot was dropped -- GUI setup's
+     * reboot among them -- and the caller was still told STATUS_PENDING. Created before
+     * RunSetup so setup's reboot cannot race it. Non-fatal here: the boot below does not
+     * depend on it, and the fallback wait at the end still holds the process. */
+    if crate::sas::InitializeSAS(WLSession) != 0 {
+        (*WLSession).LogonState = STATE_INIT;
+        DbgPrint(b"[WINLOGON] SAS window up\n\0".as_ptr() as *const i8);
+    } else {
+        DbgPrint(
+            b"[WINLOGON] InitializeSAS failed (error %lu)\n\0".as_ptr() as *const i8,
+            GetLastError(),
+        );
+    }
+
+    /* Check for pending setup */
+    if crate::setup::GetSetupType() != 0 {
+        DbgPrint(b"[WINLOGON] Setup mode detected, launching setup...\n\0".as_ptr() as *const i8);
+        crate::setup::RunSetup();
+    }
+
+    /* crash-value: fire-and-forget the user-mode SEH boot self-test
+     * (base/system/sehtest, the userland sibling of ntoskrnl/seh_poc.c).
+     * Lives HERE because this boot path skips userinit entirely. Its
+     * [SEH-USER] PASS/FAIL serial lines prove hardware-fault ->
+     * KiUserExceptionDispatcher -> ntdll dispatch -> __except delivery
+     * end-to-end, on all three arches (i386 builds it for -windows-msvc,
+     * the env in which clang lowers frame-based SEH; see its CMakeLists). */
+    {
+        let mut Si: STARTUPINFOW = zeroed();
+        let mut Pi: PROCESS_INFORMATION = zeroed();
+        let mut SehTestPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        let mut SehTestLine: [u16; 12] = wstr_arr!("sehtest.exe");
+
+        GetWindowsDirectoryW(SehTestPath.as_mut_ptr(), MAX_PATH);
+        wcscat(
+            SehTestPath.as_mut_ptr(),
+            wstr!("\\system32\\sehtest.exe").as_ptr(),
+        );
+
+        Si.cb = size_of::<STARTUPINFOW>() as DWORD;
+        Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
+
+        let ok = CreateProcessW(
+            SehTestPath.as_ptr(),
+            SehTestLine.as_mut_ptr(),
+            null_mut(),
+            null_mut(),
+            0,
+            0x00000008, /* DETACHED_PROCESS — no console: a win32cui child
+                         * spawned this early wedges in console allocation
+                         * (observed: WAIT_TIMEOUT + STILL_ACTIVE, no output).
+                         * DbgPrint needs no console. */
+            null_mut(),
+            null(),
+            &mut Si,
+            &mut Pi,
+        );
+        if ok != 0 {
+            DbgPrint(b"[WINLOGON] sehtest.exe spawned\n\0".as_ptr() as *const i8);
+            // Wait + report the exit code: a silent death classifies itself
+            // (0xC0000135 DLL-not-found, 0xC0000139 entrypoint-not-found,
+            // 0xC0000005 unhandled AV, 0/1 = the test's own verdict).
+            let wait = WaitForSingleObject(Pi.hProcess, 10_000);
+            let mut code: DWORD = 0;
+            GetExitCodeProcess(Pi.hProcess, &mut code);
+            DbgPrint(
+                b"[WINLOGON] sehtest.exe wait=%lu exit=0x%lx\n\0".as_ptr() as *const i8,
+                wait,
+                code,
+            );
+            CloseHandle(Pi.hThread);
+            CloseHandle(Pi.hProcess);
+        } else {
+            DbgPrint(
+                b"[WINLOGON] sehtest.exe spawn FAILED (error %lu)\n\0".as_ptr() as *const i8,
+                GetLastError(),
+            );
+        }
+    }
+
+    /* An installed system logs a user on, as the C does: Ctrl+Alt+Del posted to our own SAS
+     * window makes msgina log on (by itself when AutoAdminLogon is set), and HandleLogon loads
+     * the profile and starts userinit as that user, which starts the shell. SetupType is
+     * nonzero for the live CD and during GUI setup; those take the shortcut below, which runs
+     * explorer as SYSTEM, unless the live CD was booted with /USERLOGON. Without a SAS window
+     * no logon can start, so that falls back too. */
+    let mut Options: [u16; 512] = [0; 512];
+    let mut cbOptions = size_of::<[u16; 512]>() as DWORD;
+    let mut logon = crate::setup::GetSetupType() == 0;
+    if RegGetValueW(
+        HKEY_LOCAL_MACHINE,
+        wstr!("SYSTEM\\CurrentControlSet\\Control").as_ptr(),
+        wstr!("SystemStartOptions").as_ptr(),
+        RRF_RT_REG_SZ as _,
+        null_mut(),
+        Options.as_mut_ptr() as *mut _,
+        &mut cbOptions,
+    ) == ERROR_SUCCESS as LONG
+    {
+        let live = Options
+            .split(|c| *c == b' ' as u16 || *c == 0)
+            .any(|word| word.iter().copied().eq("USERLOGON".encode_utf16()));
+        LIVE_LOGON.store(live, core::sync::atomic::Ordering::Relaxed);
+        logon |= live;
+    }
+    if logon && !(*WLSession).SASWindow.is_null() {
+        crate::notify::CallNotificationDlls(WLSession, StartupHandler);
+        RemoveStatusMessage(WLSession);
+        DbgPrint(b"[WINLOGON] Init complete. Starting the logon\n\0".as_ptr() as *const i8);
+        PostMessageW(
+            (*WLSession).SASWindow,
+            WLX_WM_SAS,
+            WLX_SAS_TYPE_CTRL_ALT_DEL as WPARAM,
+            0,
+        );
+        RunSasMessageLoop(true);
+        WaitForever();
+    }
+
+    DbgPrint(b"[WINLOGON] Init complete. Spawning explorer.exe...\n\0".as_ptr() as *const i8);
+
+    /* Spawn explorer.exe (shell — creates desktop, taskbar) */
+    {
+        let mut Si: STARTUPINFOW = zeroed();
+        let mut Pi: PROCESS_INFORMATION = zeroed();
+        let mut ExplorerPath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        let mut ExplorerLine: [u16; 13] = wstr_arr!("explorer.exe");
+
+        /* Build full path: %SystemRoot%\explorer.exe */
+        GetWindowsDirectoryW(ExplorerPath.as_mut_ptr(), MAX_PATH);
+        wcscat(ExplorerPath.as_mut_ptr(), wstr!("\\explorer.exe").as_ptr());
+        DbgPrint(
+            b"[WINLOGON] Trying explorer path: %S\n\0".as_ptr() as *const i8,
+            ExplorerPath.as_ptr(),
+        );
+
+        Si.cb = size_of::<STARTUPINFOW>() as DWORD;
+        Si.lpDesktop = wstr!("WinSta0\\Default").as_ptr() as PWSTR;
+
+        let bResult = CreateProcessW(
+            ExplorerPath.as_ptr(),
+            ExplorerLine.as_mut_ptr(),
+            null_mut(),
+            null_mut(),
+            0,
+            0,
+            null_mut(),
+            null(),
+            &mut Si,
+            &mut Pi,
+        );
+
+        if bResult != 0 {
+            DbgPrint(
+                b"[WINLOGON] explorer.exe created (PID %lu, TID %lu)\n\0".as_ptr() as *const i8,
+                Pi.dwProcessId,
+                Pi.dwThreadId,
+            );
+            ReportLogonToPnp(Pi.dwProcessId);
+            CloseHandle(Pi.hThread);
+            CloseHandle(Pi.hProcess);
+        } else {
+            DbgPrint(
+                b"[WINLOGON] CreateProcessW(explorer.exe) FAILED (error %lu)\n\0".as_ptr()
+                    as *const i8,
+                GetLastError(),
+            );
+        }
+    }
+
+    /* ALL ARCHES: make the shell's desktop (WinSta0\Default, where explorer's
+     * tray/taskbar windows live) the ACTIVE INPUT DESKTOP. A normal logon
+     * reaches this via userinit -> WlxSwitchDesktopToUser, but the customized
+     * boot path (every arch under USE_DUMMY_PSEH) skips GINA/logon entirely
+     * and RunSetup's async thread can leave the input desktop stranded on
+     * "Winlogon". When gpdeskInputDesktop != the shell's desktop:
+     *  - win32k's IntGetPaintMessage walks the wrong desktop tree and never
+     *    finds explorer's dirty windows -> nothing repaints (the arm64 §9.21
+     *    freeze, root-caused 2026-07-06 via a live gpdeskInputDesktop poke);
+     *  - keyboard/mouse routing dead-ends: keys reach kbdclass and win32k but
+     *    the foreground lookup happens on the stranded desktop, so no app
+     *    ever sees them (found on amd64 2026-07-06 by the Doom playable gate:
+     *    fresh boots beat RunSetup's async switch and worked, snapshot-restore
+     *    runs captured the post-steal state and F1 never reached the game).
+     * Was #[cfg(aarch64)] on the §9.22 fix; x86 needs it for the same reason.
+     * SwitchDesktop also drives co_IntShowDesktop (desktop mapped to display). */
+    if !(*WLSession).ApplicationDesktop.is_null() {
+        if SwitchDesktop((*WLSession).ApplicationDesktop) != 0 {
+            DbgPrint(
+                b"[WINLOGON] switched active input desktop to Default (shell)\n\0".as_ptr()
+                    as *const i8,
+            );
+        } else {
+            DbgPrint(
+                b"[WINLOGON] SwitchDesktop(Default) FAILED (error %lu)\n\0".as_ptr() as *const i8,
+                GetLastError(),
+            );
+        }
+    }
+
+    RunTestPrograms(null_mut());
 
     RunSasMessageLoop(false);
     WaitForever()
