@@ -33,6 +33,7 @@ extern void func_GW_ENABLEDPOPUP(void);
 extern void func_InitializeLpkHooks(void);
 extern void func_IsServerSideWindow(void);
 extern void func_KbdLayout(void);
+extern void func_KeyMenu(void);
 extern void func_keybd_event(void);
 extern void func_LoadImage(void);
 extern void func_LoadImageGCC(void);
@@ -103,6 +104,7 @@ const struct test winetest_testlist[] =
     { "InitializeLpkHooks", func_InitializeLpkHooks },
     { "IsServerSideWindow", func_IsServerSideWindow },
     { "KbdLayout", func_KbdLayout },
+    { "KeyMenu", func_KeyMenu },
     { "keybd_event", func_keybd_event },
     { "LoadImage", func_LoadImage },
     { "LoadImageGCC", func_LoadImageGCC },
