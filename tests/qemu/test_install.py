@@ -167,6 +167,10 @@ def _by_keyboard(arch: str) -> bool:
     )
 
 
+# VIBEOS_QEMU_IDENODMA=1: setup and the installed system boot with /IDENODMA, as somebody would
+# whose disk fails with DMA. Both stages must then say that they keep the drives in PIO.
+_IDE_NO_DMA = os.environ.get("VIBEOS_QEMU_IDENODMA", "0") == "1"
+_IDE_NO_DMA_MARKER = "[UNIATA] /IDENODMA"
 _PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD
 _INSTALLED_BOOTS = 3 if _PERSIST else 2
 
@@ -670,6 +674,12 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
     if _by_keyboard(arch):
         assert _DECOY == "none" and not _CD and not _PASSWORD, "VIBEOS_INSTALL_KEYBOARD is alone"
         _remaster(arch, work, "; answered by keyboard", ask=True)
+    if _IDE_NO_DMA and not _CD:
+        cd = work / _DECOY_CD
+        data = (cd if cd.is_file() else _iso(arch)).read_bytes()
+        old, option = b"/BAUDRATE=115200", b"/IDENODMA"  # in place, as media.rs does
+        assert old in data, f"{_iso(arch)}: no loader entry has {old.decode()}"
+        cd.write_bytes(data.replace(old, option.ljust(len(old))))
     return disk
 
 
@@ -823,6 +833,25 @@ def _arm_persist_probe(arch: str, disk: Path, work: Path) -> None:
             (str(script), "::/ReactOS/bin/regtest.cmd"),
         ],
     )
+
+
+def _add_boot_option(disk: Path, work: Path, option: str) -> None:
+    """Add `option` to every entry of the installed disk's freeldr.ini."""
+    ini = work / "freeldr.ini"
+
+    def run(image: str, env: dict[str, str]) -> None:
+        subprocess.run(
+            ["mcopy", "-n", "-i", image, "::/freeldr.ini", str(ini)], check=True, env=env
+        )
+        text = ini.read_bytes()
+        entries, count = re.subn(rb"(?m)^(Options=[^\r\n]*)", rb"\1 " + option.encode(), text)
+        assert count, f"the installed freeldr.ini has no Options= line:\n{text!r}"
+        ini.write_bytes(entries)
+        subprocess.run(
+            ["mcopy", "-o", "-i", image, str(ini), "::/freeldr.ini"], check=True, env=env
+        )
+
+    _mtools(disk, run, write=True)
 
 
 def _boot(config: ArchConfig, work: Path) -> tuple[QemuVM, str, str | None]:
@@ -1279,6 +1308,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         elif watch.most_blank > 3:
             problems.append(f"stage 1: {watch.most_blank} screenshots in a row showed no text")
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
+        if _IDE_NO_DMA and _IDE_NO_DMA_MARKER not in serial:
+            problems.append("stage 1: setup did not boot with /IDENODMA")
         _check_decoy(root, "stage 1 (text setup)")
         _check_intx(serial, "stage 1 (text setup)")
         _check_vbr(arch, install_disk)
@@ -1288,6 +1319,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
         _arm_persist_probe(arch, install_disk, root)
+    if _IDE_NO_DMA:
+        _add_boot_option(install_disk, root, "/IDENODMA")
     vm, serial, failure = _boot(_stage(arch, install_disk, installed=True), root / "installed")
     try:
         if failure is not None:
@@ -1311,6 +1344,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
+    if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
+        problems.append("stage 2: an installed boot ran without /IDENODMA")
     _check_decoy(root, "stage 2 (installed boots)")
     _check_intx(serial, "stage 2 (installed boots)")
     _check_one_storage_owner(serial, "stage 2 (installed boots)")

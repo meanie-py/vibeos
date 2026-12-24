@@ -24,6 +24,10 @@ ntkrnl_sys = { package = "rtl-sync-fake-nt", path = "fake-nt" }
 libc = "0.2"
 
 [[test]]
+name = "cs_debug_slots"
+path = "tests/cs_debug_slots.rs"
+
+[[test]]
 name = "srw"
 path = "tests/srw.rs"
 harness = false

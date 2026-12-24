@@ -101,6 +101,26 @@ def test_private_postlink_candidate_is_not_the_cell_output():
         m.parse_cell(outputs, cmd.replace(f"--publish-dir {stage}", "--publish-dir /oops"), "i386")
 
 
+def test_the_unstripped_copy_of_a_boot_loader_is_a_step_and_an_output():
+    out = f"{B}/drivers/beep/beep.sys"
+    fix = f"/tmp/vibeos/tools/build-infra fix-lld-forwarding {out}"
+    keep = f"/usr/bin/cmake -E copy_if_different {out} {out}.unstripped"
+    cmd = COMMAND.replace(fix, f"{keep} && /x/bin/llvm-strip --strip-all {out}")
+    assert cmd != COMMAND
+    outputs = "drivers/beep/beep.sys drivers/beep/beep.sys.unstripped "
+    cell = m.parse_cell(outputs, cmd, "i386")["outputs"]
+    assert [c["out"] for c in cell] == ["drivers/beep/beep.sys"]
+    assert cell[0]["post"] == [
+        "pefixup --kernelmodedriver",
+        "keep_unstripped",
+        "strip --strip-all",
+    ]
+    with pytest.raises(m.ManifestError, match="declared outputs"):
+        m.parse_cell("drivers/beep/beep.sys ", cmd, "i386")
+    with pytest.raises(m.ManifestError, match=r"is not .*unstripped"):
+        m.parse_cell(outputs, cmd.replace(".unstripped", ".copy"), "i386")
+
+
 def test_an_unknown_post_link_step_is_refused():
     bad = COMMAND.replace("/tmp/vibeos/tools/build-infra fix-lld", "mystery")
     with pytest.raises(m.ManifestError, match="unmodelled post-link"):

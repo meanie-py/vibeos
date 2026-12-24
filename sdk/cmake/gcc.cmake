@@ -1072,8 +1072,11 @@ function(add_cargo_module _target _crate _output)
         endif()
     elseif(_acm_KIND STREQUAL "efi" OR _acm_KIND STREQUAL "biosloader")
         # Strip rossym + all (matches uefi.cmake's uefildr POST_BUILD, and the
-        # old pcat.cmake freeldr_pe POST_BUILD for the BIOS loader).
+        # old pcat.cmake freeldr_pe POST_BUILD for the BIOS loader). The copy keeps the
+        # symbols: scan_flex_array_panic names what it finds by them.
+        set(_unstripped "${_out}.unstripped")
         set(_postlink
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different __ACM_OUT__ "${_unstripped}"
             COMMAND ${CMAKE_STRIP} --remove-section=.rossym __ACM_OUT__
             COMMAND ${CMAKE_STRIP} --strip-all __ACM_OUT__)
     elseif(_acm_KIND STREQUAL "native")
@@ -1225,6 +1228,7 @@ function(add_cargo_module _target _crate _output)
     set(_cell_cache "${REACTOS_SOURCE_DIR}/tools/test-infra" cell-cache --spec "${_cell_spec}" --)
     add_custom_command(
         OUTPUT ${_outs}
+        BYPRODUCTS ${_unstripped}
         # cargo drive of the reactos-link manifest: build.rs links the cmake-built
         # leaf libs / reused objects + self-built rust staticlib into the final PE,
         # then the kind post-link runs. amd64/arm64 and i386 user-mode: stable +
