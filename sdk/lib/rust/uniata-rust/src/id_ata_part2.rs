@@ -3335,6 +3335,13 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                     } else {
                         wordsThisInterrupt = DEV_BSIZE / 2;
                     }
+                } else if (*deviceExtension).HwFlags & UNIATA_AHCI != 0
+                    && (*srb).SrbFlags & (SRB_FLAGS_DATA_IN | SRB_FLAGS_DATA_OUT) == 0
+                {
+                    // A command without data (a cache flush) is over once the disk has
+                    // reported. The C pretended DRQ for it too, as for a transfer, found no
+                    // direction and ended every such command on AHCI as failed.
+                    interruptReason = (ATAPI_IR_IO_toHost | ATAPI_IR_COD_Cmd) as UCHAR;
                 } else {
                     if DmaTransfer != 0 {
                         statusByte |= IDE_STATUS_DRQ as UCHAR;
