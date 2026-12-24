@@ -2138,6 +2138,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `http` before it. If it passes, chase handle cleanup on process termination; if it still
   fails 5, chase the cache's CreateFile/CreateFileMapping/mutex calls on i386.
   **Owner:** none. **Plan:** this entry. **Next:** run the `urlcache` subtest alone on amd64, without `http` before it. **Done when:** `CreateUrlCacheEntry` and `CommitUrlCacheEntry` succeed there on i386 and amd64.
+- **Every process that ends keeps a few pages** (found 2026-12-23 by CRT with the `nothread`
+  payload, and by research before that). At least 2 pages per process on amd64: 400 per 200
+  processes in the quietest batches, more in others. Probable cause, from reading: on amd64 and
+  arm64 `MiArchCreateProcessAddressSpace` takes a page directory and a page table for hyperspace
+  that `MmDeleteProcessAddressSpace` never gives back. **Before freeing them:** show that no CPU
+  still has the address space loaded or in its TLB; run with special pool and several CPUs. Then
+  `nothread` must fail at one page per process, and pass, on amd64 and arm64. **Owner:** to be
+  agreed between CRT and smp-bringup.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
   2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
