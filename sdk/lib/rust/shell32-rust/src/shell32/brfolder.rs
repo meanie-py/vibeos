@@ -434,6 +434,10 @@ unsafe extern "C" fn BrFolder_InsertItem(
         ILClone(pidlChild)
     };
 
+    // The C++ assignment takes a reference; `lpsf` stays the caller's.
+    if !lpsf.is_null() {
+        ((*(*lpsf).lpVtbl).AddRef)(lpsf);
+    }
     (*pItemData).lpsfParent = CComPtr { p: lpsf };
     ((*pItemData).pidlFull).Attach(pidlFull);
     (*pItemData).pidlChild = ILFindLastID((*pItemData).pidlFull.as_ptr());
