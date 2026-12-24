@@ -10,7 +10,7 @@ Each row is a flipped C file (Rust owns its symbols; the C may be deleted) that 
 changed AFTER its Rust was translated. **commits** are those upstream changes, newest first;
 **lines** counts their changed lines, ignoring whitespace, blank lines and comments.
 Comment- and whitespace-only commits are already filtered out (52 of them).
-`<sha>(cited)` marks a commit the Rust cites by SHA as ported (375 of them): a claim
+`<sha>(cited)` marks a commit the Rust cites by SHA as ported (378 of them): a claim
 someone looked, not proof the port is complete. Verify before setting `mirrored`.
 **dated** says how the Rust was found: `rust` (the registry or `<stem>.rs`) or `symbols`
 (the crate files that define the C's functions); either way the port point is the commit
@@ -18,7 +18,7 @@ that last rewrote that `.rs`. UNLOCATED flips (no Rust found, so no port point) 
 at the end for someone to map by hand.
 Method and caveats: the docstring of `tools/flipped_upstream_drift.py`.
 
-Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
+Upstream merge-base: `539b424a612`. 563 files, 53136 changed lines.
 
 
 ## Tier 1: Shell and UI (user-visible) (204 files, 14051 lines)
@@ -306,7 +306,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `drivers/storage/port/storport/ioctl.c` | `storport-rust/src/storport/ioctl.rs` | 0375a3de742(cited) | 2 | rust | mirrored | rpi-bringup |
 | `drivers/usb/usbport/roothub.c` | `usbport-rust/src/roothub.rs` | da13f3ca820(cited) | 2 | rust |  |  |
 
-## Tier 3: Kernel and core runtime (198 files, 12811 lines)
+## Tier 3: Kernel and core runtime (203 files, 12879 lines)
 
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
@@ -357,6 +357,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `ntoskrnl/io/iomgr/device.c` | `iomgr-rust/src/device.rs` | 3cc9aa99292(cited) 9174dcbd615 1cf31524d50 9a6dfe313d3 b364f702d2f(cited) +2 | 49 | rust |  |  |
 | `ntoskrnl/mm/ARM3/i386/init.c` | `ntoskrnl-rust/src/amd64/init.rs`<br>`ntoskrnl-rust/src/arm/init.rs`<br>`ntoskrnl-rust/src/i386/init.rs` | 4cba65d760a(cited) | 49 | rust |  |  |
 | `win32ss/gdi/gdi32/objects/painting.c` | `gdi32-rust/src/objects/painting.rs` | 049085f1060 | 49 | rust |  |  |
+| `hal/halx86/minihal/halinit.c` | `hal-rust/src/x86/halinit.rs` | d4a3ad83961 | 44 | rust | nothing to port: d4a3ad83961 removes its stubs and leaves the C file empty | upstream-sync |
 | `ntoskrnl/cc/view.c` | `cc-rust/src/view.rs` | 7877f5bc0b8 55c4c525b49 | 44 | rust |  |  |
 | `ntoskrnl/mm/ARM3/virtual.c` | `ntoskrnl-rust/src/ARM3/virtual.rs` | 01cd8ae0e12 fca332046ed(cited) | 41 | rust |  |  |
 | `ntoskrnl/ke/thrdobj.c` | `ntoskrnl-rust/src/ke/thrdobj.rs` | 55090b34806 | 40 | rust |  |  |
@@ -416,6 +417,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `win32ss/user/ntuser/metric.c` | `win32k-rust/src/metric.rs` | 447673979ce 8e0dc5178d2 | 12 | rust |  |  |
 | `hal/halx86/generic/halinit.c` | `hal-rust/src/x86/halinit.rs` | 229f7891a1c | 11 | rust |  |  |
 | `sdk/lib/conutils/utils.c` | `conutils-rust/src/conutils/utils.rs` | 2d07d8a7cdc | 11 | rust |  |  |
+| `win32ss/gdi/eng/surface.c` | `win32k-rust/src/surface.rs` | 5e76d075f10 | 10 | rust |  |  |
 | `win32ss/gdi/ntgdi/bitblt.c` | `win32k-rust/src/ntbitblt.rs` | 7f459b49f0a(cited) | 10 | rust |  |  |
 | `win32ss/user/ntuser/nonclient.c` | `win32k-rust/src/nonclient.rs` | cf470941031(cited) | 10 | rust |  |  |
 | `win32ss/user/ntuser/winpos.c` | `win32k-rust/src/winpos.rs` | d09a3600606(cited) 6e95a132bd8 | 10 | rust |  |  |
@@ -424,6 +426,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `win32ss/gdi/ntgdi/fillshap.c` | `win32k-rust/src/fillshap.rs` | 049085f1060 | 9 | rust |  |  |
 | `win32ss/user/ntuser/scrollbar.c` | `win32k-rust/src/scrollbar.rs` | e7e1465812a(cited) b82e2884fca | 9 | rust |  |  |
 | `hal/halx86/acpi/busemul.c` | `hal-rust/src/x86/busemul.rs` | d4a3ad83961 | 8 | rust |  |  |
+| `hal/halx86/generic/spinlock.c` | `hal-rust/src/x86/spinlock.rs` | d4a3ad83961 | 8 | rust | cosmetic: d4a3ad83961 | upstream-sync |
 | `ntoskrnl/ex/init.c` | `ntoskrnl-rust/src/amd64/init.rs`<br>`ntoskrnl-rust/src/arm/init.rs`<br>`ntoskrnl-rust/src/i386/init.rs` | 3cc9aa99292 77b88c48a4b | 8 | rust |  |  |
 | `ntoskrnl/io/pnpmgr/devnode.c` | `pnpmgr-rust/src/devnode.rs` | 9a6dfe313d3 | 8 | rust |  |  |
 | `ntoskrnl/ps/psmgr.c` | `ps-rust/src/psmgr.rs` | f71318e5d6a 4b4063a01d6 55563444377 | 8 | rust |  |  |
@@ -460,6 +463,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `ntoskrnl/kd64/kdinit.c` | `kd64-rust/src/kdinit.rs` | 9336919fec3 | 4 | rust |  |  |
 | `ntoskrnl/lpc/close.c` | `lpc-rust/src/close.rs` | 9675f756cea | 4 | rust |  |  |
 | `sdk/lib/rtl/heap.c` | `rtl-heap/src/heap.rs` | 0e640488129 | 4 | rust |  |  |
+| `win32ss/gdi/eng/transblt.c` | `win32k-rust/src/transblt.rs` | a94352ba486 | 4 | rust |  |  |
 | `win32ss/user/ntuser/caret.c` | `win32k-rust/src/caret.rs` | 7f79e1c9483(cited) 7a505166b9f | 4 | rust |  |  |
 | `win32ss/user/ntuser/painting.c` | `win32k-rust/src/painting.rs` | b38db9dd238 | 4 | rust |  |  |
 | `win32ss/user/rtl/text.c` | `win32k-rust/src/rtl_text.rs` | 64f1cf3b6d4(cited) | 4 | rust |  |  |
@@ -488,6 +492,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `subsystems/csr/csrlib/connect.c` | `smss-csrss-rust/src/csrlib/connect.rs` | 9b8bca32f0e | 2 | rust |  |  |
 | `win32ss/gdi/dib/stretchblt.c` | `win32k-rust/src/dib_stretchblt.rs` | c0f18d059af(cited) | 2 | rust |  |  |
 | `win32ss/gdi/eng/mouse.c` | `win32k-rust/src/ntmouse.rs` | 984657bdf02(cited) | 2 | rust |  |  |
+| `win32ss/gdi/eng/pdevobj.c` | `win32k-rust/src/pdevobj.rs` | 6e95a132bd8 | 2 | rust |  |  |
 | `win32ss/gdi/ntgdi/dclife.c` | `win32k-rust/src/dclife.rs` | aaab5f01981 | 2 | rust |  |  |
 | `win32ss/gdi/ntgdi/polyfill.c` | `win32k-rust/src/polyfill.rs` | d3ed29ef065 | 2 | rust |  |  |
 | `win32ss/user/ntuser/class.c` | `win32k-rust/src/class.rs` | a45e91cb3db | 2 | rust |  |  |
@@ -509,7 +514,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `sdk/lib/drivers/hidparser/hidp.c` | `hidparser-rust/src/hidp.rs` | 60a3898b735(cited) | 1 | rust |  |  |
 | `win32ss/user/winsrv/consrv/init.c` | `winsrv-rust/src/consrv/init.rs`<br>`winsrv-rust/src/init.rs`<br>`winsrv-rust/src/usersrv/init.rs` | 40252ff7354 | 1 | rust |  |  |
 
-## Tier 4: Boot loader (31 files, 3037 lines)
+## Tier 4: Boot loader (32 files, 3071 lines)
 
 | file | rust | commits | lines | dated | status | owner |
 |---|---|---|---|---|---|---|
@@ -527,6 +532,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `boot/freeldr/freeldr/bootmgr.c` | `freeldr-rust/src/bootmgr.rs` | f83eb2fba71 bf26ae38a54(cited) 9ff4e4b9ef4 | 81 | rust |  |  |
 | `boot/freeldr/freeldr/lib/comm/rs232.c` | `freeldr-rust/src/rs232.rs` | 6c532e771e8 3012af5e303 | 71 | rust |  |  |
 | `boot/freeldr/freeldr/arch/archwsup.c` | `freeldr-rust/src/archwsup.rs` | 7779fb44597(cited) 56481e1b8d4 | 61 | rust |  |  |
+| `boot/freeldr/freeldr/arch/uefi/uefildr.c` | `freeldr-rust/src/uefildr.rs` | f9943c75564 2a74f5e794d(cited) 7a80c49e561(cited) c8907598f58(cited) | 34 | rust | mirrored in part: 2a74f5e794d cold reset (freeldr-rust uefildr.rs); 7a80c49e561 loader-stack allocation check (same file) | upstream-sync |
 | `boot/freeldr/freeldr/ui/tui.c` | `freeldr-rust/src/tui.rs` | f83eb2fba71 | 28 | rust |  |  |
 | `boot/freeldr/freeldr/custom.c` | `freeldr-rust/src/custom.rs` | bac97c58e25 | 26 | rust |  |  |
 | `boot/freeldr/freeldr/ui/minitui.c` | `freeldr-rust/src/minitui.rs` | 5b7a4c948c1 | 25 | rust |  |  |
@@ -603,7 +609,7 @@ Upstream merge-base: `539b424a612`. 557 files, 53034 changed lines.
 | `dll/win32/ole32/ole2stubs.c` | `ole32-rust/src/ring/ole2stubs.rs` | 5f6b295cb90 | 9 | rust | cosmetic: 0 fns changed after wine-10.0 (`wine_pin baseline`) | upstream-sync |
 | `dll/win32/cabinet/cabinet_main.c` | `cabinet-rust/src/cabinet/cabinet_main.rs` | 4681b3e473a | 2 | rust |  |  |
 
-## UNLOCATED: no Rust found (334 files)
+## UNLOCATED: no Rust found (327 files)
 
 Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the flip names found the Rust, so there is no port point. The commits are every upstream change since the first Rust landed, so some may predate the port; files with none are left out. Map each by hand (fix its flip comment or the registry) and regenerate.
 
@@ -629,11 +635,10 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `boot/freeldr/freeldr/arch/i386/pc98/pc98hw.c` | none | a97929d2e61 4c2fa234c4c c25c527c254 | 63 |  |  |
 | `boot/freeldr/freeldr/arch/i386/xbox/machxbox.c` | none | a97929d2e61 c7a64abb535 c25c527c254 | 18 |  |  |
 | `boot/freeldr/freeldr/arch/i386/xbox/xboxdisk.c` | none | d2cbec0b5f7 9f42210478d | 41 |  |  |
-| `boot/freeldr/freeldr/arch/uefi/uefildr.c` | none | f9943c75564 2a74f5e794d 7a80c49e561 c8907598f58 | 34 | mirrored in part: 2a74f5e794d cold reset (freeldr-rust uefildr.rs); 7a80c49e561 loader-stack allocation check (same file) | upstream-sync |
 | `boot/freeldr/freeldr/disk/part_brfr.c` | `disk-rust` | e2c92c0ffb7 1490f34da2f | 88 |  |  |
 | `boot/freeldr/freeldr/disk/part_gpt.c` | `disk-rust` | e2c92c0ffb7 00ed55bcbac | 89 |  |  |
 | `boot/freeldr/freeldr/disk/part_mbr.c` | `disk-rust` | e2c92c0ffb7 1490f34da2f | 244 |  |  |
-| `boot/freeldr/freeldr/lib/fs/ntfs.c` | none | 23d38f4b64d | 167 |  |  |
+| `boot/freeldr/freeldr/lib/fs/ntfs.c` | `freeldr-rust` | 23d38f4b64d | 167 |  |  |
 | `boot/freeldr/freeldr/ntldr/advopts.c` | `cmboot-rust` | bac97c58e25 03de1f932f7 9ff4e4b9ef4 | 360 | mirrored: f448e65f6bd (freeldr-rust advopts.rs), read against bac97c58e25 | upstream-sync |
 | `dll/appcompat/shims/genral/msys2.c` | none | 23c4ed174f7 | 30 |  |  |
 | `dll/directx/bdaplgin/controlnode.cpp` | none | 1cf31524d50 | 8 |  |  |
@@ -845,10 +850,8 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `hal/halx86/apic/apic.c` | `hal-rust` | 4e98ffc52b0 | 300 | mirrored: 4e98ffc52b0 (69368bf7fcb, hal-rust x86/apic.rs) | upstream-sync |
 | `hal/halx86/apic/apicsmp.c` | none | cae3c053d47 e34b04c3037 23de82ff1e1 | 10 |  |  |
 | `hal/halx86/apic/rtctimer.c` | `hal-rust` | 7b2cd533bb0 | 5 | mirrored: 7b2cd533bb0 (hal-rust x86/rtctimer.rs) | upstream-sync |
-| `hal/halx86/generic/spinlock.c` | none | d4a3ad83961 | 8 | cosmetic: d4a3ad83961 | upstream-sync |
 | `hal/halx86/generic/x86bios.c` | `hal-rust` | 8ed77cbfa64 71a55320b94 229f7891a1c | 15 |  |  |
 | `hal/halx86/legacy/pir/legacypcirqarb.c` | none | cf89458d9e2 | 128 |  |  |
-| `hal/halx86/minihal/halinit.c` | none | d4a3ad83961 | 44 | nothing to port: d4a3ad83961 removes its stubs and leaves the C file empty | upstream-sync |
 | `hal/halx86/pc98/delay.c` | none | 82ef7e5d04b 45e6d49a29d 6eaae6d7297 | 89 |  |  |
 | `hal/halx86/smp/i386/spinup.c` | none | cae3c053d47 | 1 |  |  |
 | `hal/halx86/smp/mps/mps.c` | none | cae3c053d47 | 3 |  |  |
@@ -868,7 +871,6 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `ntoskrnl/io/pnpmgr/arb/arbmem.c` | none | 1500a353099 d0e71de116a 4c4e341d923 9ffc373bf62 | 179 |  |  |
 | `ntoskrnl/io/pnpmgr/arb/arbport.c` | none | 1500a353099 d0e71de116a 4c4e341d923 9ffc373bf62 | 268 |  |  |
 | `ntoskrnl/io/pnpmgr/pnpprop.c` | `pnpmgr-rust` | 3cc9aa99292 | 1510 | mirrored: translated from 3cc9aa99292 (8d10b0b5ed7, ntoskrnl-rust pnpmgr/pnpprop.rs) | upstream-sync |
-| `ntoskrnl/ke/x86x64/cacheinfo.c` | none | 83a6af0773b | 331 | mirrored: 83a6af0773b (ke/x86x64/cacheinfo.rs) | upstream-sync |
 | `ntoskrnl/mm/arm/page.c` | none | 94969114c0f | 14 |  |  |
 | `ntoskrnl/mm/arm/stubs.c` | none | 94969114c0f | 14 |  |  |
 | `ntoskrnl/mm/i386/pagepae.c` | none | 94969114c0f | 112 |  |  |
@@ -937,9 +939,6 @@ Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the fl
 | `win32ss/drivers/videoprt/registry.c` | none | 1cf31524d50 | 2 |  |  |
 | `win32ss/drivers/videoprt/resource.c` | none | 47cbb082e27 03b1e240bf6 | 23 |  |  |
 | `win32ss/drivers/videoprt/videoprt.c` | none | 6ce607eb9e9 2c196847957 6670ed52cc9 1cf31524d50 03b1e240bf6 +2 | 126 |  |  |
-| `win32ss/gdi/eng/pdevobj.c` | none | 6e95a132bd8 | 2 |  |  |
-| `win32ss/gdi/eng/surface.c` | none | 5e76d075f10 | 10 |  |  |
-| `win32ss/gdi/eng/transblt.c` | none | a94352ba486 | 4 |  |  |
 | `win32ss/user/ntuser/rawinput.c` | none | 7a922dc4127 c864b270e06 | 706 |  |  |
 | `win32ss/user/user32_vista/wine/sysparams.c` | `user32_optional_vista-rust`, `wine-rust`, `user32_vista-rust` | 629981105ad 020b5b7b0a3 | 16 |  |  |
 | `win32ss/user/winsrv/consrv/frontends/terminal.c` | `wcwidth-rust` | 9533ad790a9 | 6 | REAL, ported: 9533ad790a9 CJK redraw (winsrv-rust consrv/frontends/terminal.rs) | upstream-sync |

@@ -183,6 +183,27 @@ def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
     assert f.rust_files(c, [cm.read_text()], {}, str) == (want, "rust")
 
 
+def test_a_block_header_names_the_crate_and_a_short_rs_path_the_owner(tmp_path, monkeypatch):
+    """ntos.cmake's `ke/i386/` block: only its first line says whose Rust the files became."""
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    rs = "sdk/lib/rust/ntoskrnl-rust/src/ke/i386/patpge.rs"
+    (tmp_path / rs).parent.mkdir(parents=True)
+    (tmp_path / rs).write_text("// rust\n")
+    (tmp_path / "sdk/lib/rust/other-rust").mkdir()
+    c = "ntoskrnl/ke/i386/patpge.c"
+    block = (
+        "# other.c (other-rust)\nlist(APPEND SOURCE\n"
+        "  # ke/i386/ - replaced by Rust (ntoskrnl-rust/src/ke/i386/)\n"
+        "  #ke/i386/cpu.c\n  #ke/i386/patpge.c\n"
+    )
+    assert f.rust_files(c, [block], {}, str) == ([rs], "rust")
+    # A header above real CMake code belongs to another block.
+    assert f.header_crates(c, block.replace("  #ke/i386/cpu.c", "  live.c")) == []
+    line = "# ke/i386/patpge.c - replaced by Rust (ntoskrnl-rust/src/ke/i386/patpge.rs)\n"
+    assert f.rust_files(c, [line], {}, str) == ([rs], "rust")
+    assert f.rust_files("ntoskrnl/ke/i386/ge.c", [line], {}, str) == ([], "unlocated")
+
+
 def test_a_targets_only_body_crate_is_searched_last(tmp_path, monkeypatch):
     """pciidex's flip block names the crate in its header comment, not beside each file."""
     monkeypatch.setattr(f, "REPO", tmp_path)

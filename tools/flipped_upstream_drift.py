@@ -241,7 +241,7 @@ def c_text(c: str, c_tag: str | None, base: str) -> str:
 REWRITE_FRACTION = 0.5
 _COMMENT_LINE_RE = re.compile(r"^\s*(//|/\*|\*|\*/|#\s*if\s+0\b)|^\s*$")
 _CRATE_RE = re.compile(r"\b([\w-]+-rust)\b")
-_NAMED_RS_RE = re.compile(r"\((sdk/lib/rust/[^\s()]+\.rs)\)")
+_NAMED_RS_RE = re.compile(r"\((?:sdk/lib/rust/)?([\w.-]+/src/[^\s()]+\.rs)\)")
 _BODY_CRATE_RE = re.compile(r"^\s*BODY_CRATE\s+([\w-]+)", re.M)
 _CRATE_PATH_RE = re.compile(r"sdk/lib/rust/([\w.-]+)")
 
@@ -258,6 +258,28 @@ def registry() -> dict[str, dict]:
     return json.loads(run.stdout)
 
 
+def names_file(c: str, line: str) -> bool:
+    """Whether the line has `c`'s whole file name: `ramdisk.c` does not name `disk.c`."""
+    return re.search(rf"(?<![\w.+-]){re.escape(Path(c).name)}(?!\w)", line) is not None
+
+
+def header_crates(c: str, text: str) -> list[str]:
+    """The crate the nearest line above names, in the comment block that lists `c`:
+    `# ke/i386/ — replaced by Rust (ntoskrnl-rust/src/ke/i386/)`, then one path a line."""
+    lines = [line.strip() for line in text.splitlines()]
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if not (line.startswith("#") and names_file(c, line)):
+            continue
+        for above in reversed(lines[:i]):
+            if not above.startswith("#"):
+                break
+            if found := _CRATE_RE.findall(above):
+                out += found
+                break
+    return out
+
+
 def candidate_crates(c: str, texts: list[str], reg: dict[str, dict]) -> list[Path]:
     """The crate the flip comment (or registry) names, then the one named after the C's
     directory: ntoskrnl's ps/ moved out to ps-rust, and the flip comment (and so the
@@ -267,8 +289,10 @@ def candidate_crates(c: str, texts: list[str], reg: dict[str, dict]) -> list[Pat
     # Every crate the flip comment names, `-rust` or a bare `sdk/lib/rust/<dir>/` path:
     # rtl's comments say `sdk/lib/rust/rtl-heap/`, and the registry guesses rtl-rust.
     for line in (line for text in texts for line in text.splitlines()):
-        if line.lstrip().startswith("#") and Path(c).name in line:
+        if line.lstrip().startswith("#") and names_file(c, line):
             named += _CRATE_RE.findall(line) + _CRATE_PATH_RE.findall(line)
+    if not named:  # the registry reads these headers too, but only in today's CMake files
+        named = [crate for text in texts for crate in header_crates(c, text)]
     # Last, the crate the target links as its body, when the CMake file has only one: a flip
     # block that names its crate in a header comment (pciidex's 17 chipset/*.c) matches above
     # by neither line nor directory.
@@ -298,9 +322,9 @@ def rust_files(
     # the flip comment names the owner outright, as every port-cppapp module does. Without
     # this, rapps' certificate-pinning rework (7772194f8f2) went unlisted.
     for line in (line for text_ in texts for line in text_.splitlines()):
-        m = _NAMED_RS_RE.search(line) if Path(c).name in line else None
-        if m and (REPO / m.group(1)).is_file():
-            return [m.group(1)], "rust"
+        m = _NAMED_RS_RE.search(line) if names_file(c, line) else None
+        if m and (REPO / (rs := f"sdk/lib/rust/{m.group(1)}")).is_file():
+            return [rs], "rust"
     roots = candidate_crates(c, texts, reg)
     stem = Path(c).stem.lower()
     suffix = Path(c).suffix[1:]
