@@ -1,0 +1,29 @@
+# fsredir: which files a 32-bit program's paths name (system32, sysnative, regedit.exe), with
+# redirection on and off, how DLLs load meanwhile, and renames. The program compares its log with
+# windows11.txt.
+#   tools/payloads/fsredir/build.sh
+#   VIBEOS_PAYLOAD=fsredir ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload fsredir
+# windows11.txt is the [FSREDIR] output of Windows 11 x64: winref run a folder with fsredir.exe and
+# a run.cmd that starts it and prints %TEMP%\fsredir.log. With the argument "windows" it also
+# writes to system32 and lists the folders there that Windows does not redirect: on 2026-12-24
+# catroot, catroot2, drivers\etc, driverstore, logfiles and spool, and no others.
+name: fsredir
+description: "WoW64: file paths of a 32-bit program lead where they do on Windows 11"
+arches: [amd64]
+
+build_hint: "tools/payloads/fsredir/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/fsredir/fsredir.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/fsredir.exe
+  - src: tools/payloads/fsredir/windows11.txt
+    root: image
+    dest: fsredir/windows11.txt
+
+test:
+  launch_marker: "[FSREDIR] done"
+  pass_marker: "[FSREDIR] done PASS"
+  launch_drain_secs: 300
