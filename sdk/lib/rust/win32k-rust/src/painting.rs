@@ -436,71 +436,61 @@ unsafe fn IntCalcWindowRgn_impl(Wnd: PWND, Client: i32) -> HRGN {
 
 fastcall_fn! {
 unsafe fn IntGetNCUpdateRgn(Window: PWND, Validate: i32) -> HRGN {
-    let hRgnNonClient: HRGN;
-    let hRgnWindow: HRGN;
-    let RgnType: u32;
-    let NcType: u32;
-    let mut update: RECT = core::mem::zeroed();
-
-    if (*Window).hrgnUpdate != core::ptr::null_mut()
-        && (*Window).hrgnUpdate != HRGN_WINDOW
-    {
-        hRgnNonClient = IntCalcWindowRgn(Window, 0);
-
-        if hRgnNonClient == core::ptr::null_mut() {
-            return HRGN_WINDOW;
-        }
-
-        hRgnWindow = IntCalcWindowRgn(Window, 1);
-        if hRgnWindow == core::ptr::null_mut() {
-            GreDeleteObject(hRgnNonClient as _ );
-            return HRGN_WINDOW;
-        }
-
-        NcType = IntGdiGetRgnBox(hRgnNonClient, &mut update as *mut _ as _ ) as u32;
-
-        RgnType = NtGdiCombineRgn(hRgnNonClient, hRgnNonClient, hRgnWindow, RGN_DIFF as i32) as u32;
-
-        if RgnType == ERROR {
-            GreDeleteObject(hRgnWindow as _ );
-            GreDeleteObject(hRgnNonClient as _ );
-            return HRGN_WINDOW;
-        } else if RgnType == NULLREGION {
-            GreDeleteObject(hRgnWindow as _ );
-            GreDeleteObject(hRgnNonClient as _ );
-            (*Window).state &= !WNDS_UPDATEDIRTY;
-            return core::ptr::null_mut();
-        }
-
-        if Validate != 0 {
-            if NtGdiCombineRgn((*Window).hrgnUpdate, (*Window).hrgnUpdate, hRgnWindow, RGN_AND as i32) as u32 == NULLREGION {
-                IntGdiSetRegionOwner((*Window).hrgnUpdate, GDI_OBJ_HMGR_POWNED);
-                GreDeleteObject((*Window).hrgnUpdate as _ );
-                (*Window).state &= !WNDS_UPDATEDIRTY;
-                (*Window).hrgnUpdate = core::ptr::null_mut();
-                if (*Window).state & WNDS_INTERNALPAINT == 0 {
-                    MsqDecPaintCountQueue(head_pti(Window));
-                }
-            }
-        }
-
-        if NcType == SIMPLEREGION {
-            let mut window: RECT = core::mem::zeroed();
-            IntGetWindowRect(Window, &mut window as *mut _ as _ );
-
-            if IntEqualRect(&mut window as *mut _ as _, &mut update as *mut _ as _) != 0 {
-                GreDeleteObject(hRgnNonClient as _ );
-                GreDeleteObject(hRgnWindow as _ );
-                return HRGN_WINDOW;
-            }
-        }
-
-        GreDeleteObject(hRgnWindow as _ );
-
-        return hRgnNonClient;
-    } else {
+    if (*Window).hrgnUpdate.is_null() || (*Window).hrgnUpdate == HRGN_WINDOW {
         return (*Window).hrgnUpdate;
     }
+
+    // WM_NCPAINT gets what needs painting, inside the client area too and whether or not the
+    // window has a frame; HRGN_WINDOW only where that is all of the window, with what other
+    // windows or the edge of the screen hide (Windows 11: user32_apitest NcPaintRgn). Upstream
+    // passes the frame's part alone, and sends no message where that is empty.
+    let hRgnPaint: HRGN = IntCalcWindowRgn(Window, 0);
+    if hRgnPaint.is_null() {
+        return HRGN_WINDOW;
+    }
+    let hRgnClient: HRGN = IntCalcWindowRgn(Window, 1);
+    if hRgnClient.is_null() {
+        GreDeleteObject(hRgnPaint as _ );
+        return HRGN_WINDOW;
+    }
+
+    let mut update: RECT = core::mem::zeroed();
+    let UpdateType = IntGdiGetRgnBox((*Window).hrgnUpdate, &mut update as *mut _ as _ ) as u32;
+    let PaintType = NtGdiCombineRgn(hRgnPaint, hRgnPaint, (*Window).hrgnUpdate, RGN_AND as i32) as u32;
+    if PaintType == ERROR || PaintType == NULLREGION {
+        GreDeleteObject(hRgnClient as _ );
+        GreDeleteObject(hRgnPaint as _ );
+        if PaintType == ERROR {
+            return HRGN_WINDOW;
+        }
+        (*Window).state &= !WNDS_UPDATEDIRTY;
+        return core::ptr::null_mut();
+    }
+
+    if Validate != 0 {
+        if NtGdiCombineRgn((*Window).hrgnUpdate, (*Window).hrgnUpdate, hRgnClient, RGN_AND as i32) as u32 == NULLREGION {
+            IntGdiSetRegionOwner((*Window).hrgnUpdate, GDI_OBJ_HMGR_POWNED);
+            GreDeleteObject((*Window).hrgnUpdate as _ );
+            (*Window).state &= !WNDS_UPDATEDIRTY;
+            (*Window).hrgnUpdate = core::ptr::null_mut();
+            if (*Window).state & WNDS_INTERNALPAINT == 0 {
+                MsqDecPaintCountQueue(head_pti(Window));
+            }
+        }
+    }
+    GreDeleteObject(hRgnClient as _ );
+
+    if UpdateType == SIMPLEREGION {
+        let mut window: RECT = core::mem::zeroed();
+        IntGetWindowRect(Window, &mut window as *mut _ as _ );
+
+        if IntEqualRect(&mut window as *mut _ as _, &mut update as *mut _ as _) != 0 {
+            GreDeleteObject(hRgnPaint as _ );
+            return HRGN_WINDOW;
+        }
+    }
+
+    hRgnPaint
 }
 }
 

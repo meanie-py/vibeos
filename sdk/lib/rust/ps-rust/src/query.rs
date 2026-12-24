@@ -163,9 +163,9 @@ extern "C" {
         previous_mode: KPROCESSOR_MODE,
     ) -> NTSTATUS;
 
-    fn PspSetProcessFlag(process: *mut _EPROCESS, flag: ULONG);
-    fn PspClearProcessFlag(process: *mut _EPROCESS, flag: ULONG);
-    fn PspSetCrossThreadFlag(thread: *mut _ETHREAD, flag: ULONG);
+    fn PspSetProcessFlag(process: *mut _EPROCESS, flag: ULONG) -> LONG;
+    fn PspClearProcessFlag(process: *mut _EPROCESS, flag: ULONG) -> LONG;
+    fn PspSetCrossThreadFlag(thread: *mut _ETHREAD, flag: ULONG) -> LONG;
     fn PspClearCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
 }
 unsafe extern "system" {
