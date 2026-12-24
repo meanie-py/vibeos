@@ -104,34 +104,6 @@ pub fn read_stamp(dir: &Path) -> Result<Vec<String>> {
         ))
     })
 }
-fn supports(spec: &Value, arch: &str) -> bool {
-    spec.get("arches")
-        .and_then(Value::as_array)
-        .is_none_or(|a| a.iter().any(|x| x.as_str() == Some(arch)))
-}
-/// The stamp of `build-<arch>`, less what no longer runs on that arch: nobody asked for it this
-/// time, so it is dropped with a line saying so. One asked for by name is refused instead.
-fn remembered(root: &Path, dir: &Path) -> Result<Vec<String>> {
-    let mut selected = read_stamp(dir)?;
-    let arch = dir
-        .file_name()
-        .and_then(|n| n.to_str())
-        .and_then(|n| n.strip_prefix("build-"))
-        .and_then(|n| n.split('-').next())
-        .unwrap_or("");
-    if ["i386", "amd64", "arm64"].contains(&arch) {
-        let mut keep = Vec::new();
-        for name in selected {
-            if supports(&payload_spec::load(root, &name)?, arch) {
-                keep.push(name);
-            } else {
-                eprintln!("payloads: {} remembers {name:?}, which does not support {arch}; dropped", dir.display());
-            }
-        }
-        selected = keep;
-    }
-    Ok(selected)
-}
 /// The payload's source files: everything under its directory that is not a build output
 /// (gitignored, or a binary extension), plus the shared `tools/payloads/*.h`.
 fn payload_sources(root: &Path, name: &str) -> Result<Vec<PathBuf>> {
@@ -648,10 +620,12 @@ fn manifest(root: &Path, selected: &[String], arch: &str) -> Result<Value> {
     let mut owners = HashMap::new();
     for name in selected {
         let spec = payload_spec::load(root, name)?;
-        if !supports(&spec, arch) {
-            return Err(err(format!(
-                "payload {name:?} does not support arch {arch:?}"
-            )));
+        if let Some(a) = spec.get("arches").and_then(Value::as_array) {
+            if !a.iter().any(|x| x.as_str() == Some(arch)) {
+                return Err(err(format!(
+                    "payload {name:?} does not support arch {arch:?}"
+                )));
+            }
         }
         let hint = spec
             .get("build_hint")
@@ -770,7 +744,7 @@ pub fn media_manifest(root: &Path, output: &Path, env: &Value) -> Result<Value> 
         if env.get("VIBEOS_PAYLOAD").is_some() || env["VIBEOS_DOOM"].as_str() == Some("1") {
             resolve_env(env)
         } else if let Some(cap) = &captures {
-            remembered(root, Path::new(&cap[1]))?
+            read_stamp(Path::new(&cap[1]))?
         } else {
             Vec::new()
         };
@@ -892,7 +866,7 @@ pub fn dispatch(root: &Path, req: &Value) -> Result<Value> {
             {
                 Ok(json!(resolve_env(env)))
             } else if let Some(p) = kw.get("build_dir").and_then(Value::as_str) {
-                Ok(json!(remembered(root, Path::new(p))?))
+                Ok(json!(read_stamp(Path::new(p))?))
             } else {
                 Ok(json!([]))
             }
@@ -1003,25 +977,6 @@ mod tests {
         assert_eq!(result, json!([]));
         fs::write(tmp.path().join("payload-selection.json"), "broken").unwrap();
         assert!(read_stamp(tmp.path()).is_err());
-    }
-    #[test]
-    fn a_remembered_payload_its_arch_lost_is_dropped() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        let spec = root.join("tools/payloads/kt");
-        fs::create_dir_all(&spec).unwrap();
-        fs::write(spec.join("payload.yaml"), "name: kt\ndescription: d\narches: [amd64]\nbinaries:\n  - src: tools/payloads/kt/x.txt\n    dest: bin/x.txt\n").unwrap();
-        for (arch, want) in [("i386", json!([])), ("amd64", json!(["kt"]))] {
-            let build = root.join(format!("build-{arch}"));
-            fs::create_dir_all(&build).unwrap();
-            fs::write(build.join("payload-selection.json"), r#"{"payloads":["kt"]}"#).unwrap();
-            let ask = |env: Value| {
-                dispatch(root, &json!({"op":"payload_build_resolve_payloads","kwargs":{"build_dir":build,"environ":env}})).unwrap()
-            };
-            assert_eq!(ask(json!({})), want, "{arch}");
-            assert_eq!(ask(json!({"VIBEOS_PAYLOAD":"kt"})), json!(["kt"]), "{arch}: asked by name");
-        }
-        assert!(manifest(root, &["kt".into()], "i386").is_err());
     }
     #[test]
     fn no_build_records_prove_nothing() {

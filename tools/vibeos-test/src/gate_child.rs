@@ -766,8 +766,8 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut env = Value::Null;
     if crate::gate_run::boot_arches(&[arch.to_owned()]).is_empty() {
-        // No kernel of this arch boots, so nothing here runs the kmtests, and an earlier
-        // build's payload is not carried over either.
+        // No kernel of this arch boots, so nothing runs the kmtests, and a payload named in
+        // the caller's environment is for the arches that do.
         env = self::env(a);
         env["VIBEOS_PAYLOAD"] = json!("");
     } else if args["no_conformance"] != true {
