@@ -4,6 +4,7 @@ gdi32_apitest.exe CreateHalftonePalette
 gdi32_apitest.exe GetDIBits
 gdi32_apitest.exe PolyTo
 user32_apitest.exe GetScrollBarInfo
+user32_apitest.exe KeyMenu
 user32_apitest.exe MenuItemFromPoint
 user32_apitest.exe NcPaintRgn
 user32_apitest.exe SystemParametersInfo
