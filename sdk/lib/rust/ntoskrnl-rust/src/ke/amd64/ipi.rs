@@ -305,8 +305,8 @@ pub unsafe extern "C" fn KiTbShootdownSingle(Address: u64) {
 
 #[cfg(feature = "smp")]
 unsafe fn ki_tb_shootdown(va: u64) {
-    use core::sync::atomic::Ordering;
     use crate::ke::processor::KeActiveProcessors;
+    use core::sync::atomic::Ordering;
 
     // Pin to this CPU BEFORE deciding who "me" is, and for the whole protocol. Callers
     // (KeInvalidateTlbEntry / KeFlushProcessTb) flush their local TLB and then come here at
@@ -414,8 +414,8 @@ pub unsafe extern "system" fn KeIpiGenericCall(
 ) -> ULONG_PTR {
     #[cfg(feature = "smp")]
     {
-        use core::sync::atomic::Ordering;
         use crate::ke::processor::KeActiveProcessors;
+        use core::sync::atomic::Ordering;
 
         let old_irql = KeGetCurrentIrql();
         let raised = old_irql < DISPATCH_LEVEL;
