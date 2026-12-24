@@ -775,33 +775,33 @@ CreateRound(
     ok_eq_long(NoPage.Damaged, 0L);
 }
 
-/* The first round fills the caches (stacks kept for reuse, pool that grew). After that each
- * round must give back what it took. Other programs start and take pages meanwhile, so the
- * round that lost the least counts: a leak shows in every one. */
-#define NO_PAGE_ROUNDS 6
-#define NO_PAGE_NOISE 64
+/* The first round fills the caches (stacks kept for reuse, pool that grew). After that a round
+ * must give back what it took. Other programs start and end meanwhile and move the count by
+ * hundreds of pages either way, so rounds go on until one is quiet. With a leak none is. */
+#define NO_PAGE_ROUNDS 20
+#define NO_PAGE_NOISE 48
 
 static
 VOID
 TestCreateWithoutPages(VOID)
 {
     ULONG Free, Last = 0, Round;
-    LONG Lost, Least = MAXLONG;
+    LONG Lost;
+    BOOLEAN Quiet = FALSE;
 
-    for (Round = 1; Round <= NO_PAGE_ROUNDS; Round++)
+    for (Round = 1; Round <= NO_PAGE_ROUNDS && !Quiet; Round++)
     {
         CreateRound(TRUE);
         CreateRound(FALSE);
         Free = SettledPages();
         ok(Free != 0, "No page count\n");
-        trace("Round %lu: %lu pages free\n", Round, Free);
         Lost = (LONG)(Last - Free);
-        if (Round > 2 && Lost < Least)
-            Least = Lost;
+        trace("Round %lu: %lu pages free\n", Round, Free);
+        Quiet = Round > 2 && Lost >= -NO_PAGE_NOISE && Lost <= NO_PAGE_NOISE;
         Last = Free;
     }
 
-    ok(Least <= NO_PAGE_NOISE, "Every round lost %ld pages or more\n", Least);
+    ok(Quiet, "No round gave back the pages it took\n");
 }
 
 START_TEST(MmMdl)
