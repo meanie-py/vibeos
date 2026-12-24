@@ -1865,3 +1865,21 @@ pub fn memory_note() -> String {
         _ => String::new(),
     }
 }
+
+/// A test's folder, removed when the test ends, also when it fails. Without it every run left its
+/// folders in /tmp: 8,600 by 2026-12-23.
+#[cfg(test)]
+pub(crate) struct TestDir(pub(crate) std::path::PathBuf);
+#[cfg(test)]
+impl std::ops::Deref for TestDir {
+    type Target = std::path::PathBuf;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+#[cfg(test)]
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}

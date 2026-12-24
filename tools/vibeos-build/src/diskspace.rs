@@ -818,11 +818,11 @@ fn claim_lease_for(root: &Path, kind: &str, volumes: &[Value], worktree: &Path, 
         written: length,
         meta: meta.clone(),
     };
-    if !try_lock(&file).map_err(unavailable)? {
-        return Err(Error::classified(
-            "admission",
-            format!("disk reservation unavailable: {} is locked", path.display()),
-        ));
+    // Waits: nobody else owns this file, but a `status` that lists the leases just now holds it
+    // for a moment, and the command was refused for that.
+    // SAFETY: flock on a descriptor we own.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(unavailable(io::Error::last_os_error()));
     }
     let written = file
         .write_all(meta.to_string().as_bytes())
@@ -1230,6 +1230,29 @@ mod tests {
     const BUILD: u64 = (REQUESTS[0].1 as u64) << 30;
     /// Room for exactly one build plus a check-tooling job, and not two builds.
     const ONE_BUILD: u64 = BUILD + ((20 + 4 + 1) << 30);
+
+    #[test]
+    fn a_status_that_looks_at_a_new_lease_does_not_refuse_its_owner() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        // What it says of a lease half written does not matter here.
+                        let _ = live(root, false);
+                    }
+                });
+            }
+            let refused: Vec<String> = (0..300)
+                .filter_map(|_| claim_lease(root, "build", &volume(ONE_BUILD), root).err())
+                .map(|e| e.message)
+                .collect();
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert!(refused.is_empty(), "{} of 300: {}", refused.len(), refused[0]);
+        });
+    }
 
     fn hold(root: &Path, kind: &str, volumes: &[Value]) -> crate::trim::Held {
         let meta = claim_for(root, kind, volumes, "interactive").unwrap();

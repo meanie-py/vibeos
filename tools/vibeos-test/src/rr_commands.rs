@@ -111,7 +111,7 @@ impl Context<'_> {
         let arch = s(&self.options, "arch", "").to_owned();
         if !matches!(
             arch.as_str(),
-            "i386" | "i386-uefi" | "amd64" | "amd64-uefi" | "amd64-bios" | "arm64"
+            "amd64" | "amd64-uefi" | "amd64-bios" | "arm64"
         ) {
             return Err("record requires an explicit valid architecture".into());
         }

@@ -69,7 +69,8 @@ busy_lease() {
         slug="$(printf '%s' "$key" | sha1sum | cut -c1-16)"
         f="$lockdir/builddir-$slug"
         [ -f "$f" ] || continue
-        if ! flock -n -s "$f" true 2>/dev/null; then
+        # For a second, not once: `host-status` holds the lock for a moment to look at it.
+        if ! flock -w 1 -s "$f" true 2>/dev/null; then
             printf '%s' "$f"
             return 0
         fi

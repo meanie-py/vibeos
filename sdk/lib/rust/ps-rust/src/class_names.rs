@@ -14,8 +14,13 @@ impl ClassName {
     fn new(name: Option<&'static CStr>, class: u32) -> Self {
         let mut number = [0; 11];
         if name.is_none() {
-            // SAFETY: the buffer's size is passed with it, and the format is terminated.
-            unsafe { crate::rtl_string_cb_printf_a!(number.as_mut_ptr(), number.len(), b"%lu\0", class) };
+            // The last byte stays 0. A u32 has at most ten digits.
+            let digits = class.checked_ilog10().unwrap_or(0) as usize + 1;
+            let mut rest = class;
+            for digit in number[..digits].iter_mut().rev() {
+                *digit = b'0' + (rest % 10) as u8;
+                rest /= 10;
+            }
         }
         Self { name, number }
     }

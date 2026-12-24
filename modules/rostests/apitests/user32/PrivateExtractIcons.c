@@ -112,6 +112,11 @@ BOOL ResourceToFile(INT i, PCWSTR FileName)
     }
 
     fout = _wfopen(FileName, L"wb");
+    if (fout == NULL)
+    {
+        ok(FALSE, "Could not create '%S'. Exiting now\n", FileName);
+        return FALSE;
+    }
     fwrite(pResLock, iSize, 1, fout);
     fclose(fout);
     return TRUE;

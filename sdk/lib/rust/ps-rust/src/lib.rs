@@ -17,7 +17,6 @@
 // re-exported so ps's `crate::dbg_print!` / `crate::dbgprint::…` sites resolve.
 pub use dbgprint_rust::dbgprint;
 pub use dbgprint_rust::dbg_print;
-pub use dbgprint_rust::rtl_string_cb_printf_a;
 
 /// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
 macro_rules! DPRINT1 {

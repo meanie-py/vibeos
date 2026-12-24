@@ -5,7 +5,7 @@
 
 use core::ptr::null_mut;
 use ntkrnl_sys::base::*;
-use ntkrnl_sys::constants::STATUS_INVALID_PARAMETER;
+use ntkrnl_sys::constants::{STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_PARAMETER};
 use ntkrnl_sys::ex::ExRaiseStatus;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ke::*;
@@ -1005,6 +1005,7 @@ pub unsafe extern "system" fn ExpGetPoolTagInfoTarget(
         );
     }
 
+    KeSignalCallDpcSynchronize(system_argument2);
     KeSignalCallDpcDone(_system_argument1);
 }
 
@@ -1015,52 +1016,63 @@ pub unsafe extern "system" fn ExGetPoolTagInfo(
     return_length: *mut ULONG,
 ) -> NTSTATUS {
     let table_size = PoolTrackTableSize;
-    let required = core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION>() as ULONG
-        + (table_size as ULONG - 1) * core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG>() as ULONG;
-
-    if !return_length.is_null() {
-        *return_length = required;
-    }
-
-    if system_information_length < required {
+    // Nonpaged: the DPC copies into it at DISPATCH_LEVEL, where the caller's buffer may be
+    // paged out.
+    let snapshot = ExAllocatePoolWithTag(
+        NonPagedPool,
+        table_size * core::mem::size_of::<POOL_TRACKER_TABLE>(),
+        u32::from_le_bytes(*b"Info"),
+    ) as PPOOL_TRACKER_TABLE;
+    if snapshot.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    // Snapshot the pool track table via DPC
     let mut context = super::types::PoolDpcContext {
-        pool_track_table: system_information.add(1) as PPOOL_TRACKER_TABLE, // past the header
+        pool_track_table: snapshot,
         pool_track_table_size: table_size,
         pool_track_table_expansion: null_mut(),
         pool_track_table_size_expansion: 0,
     };
 
-    KeGenericCallDpc(
-        ExpGetPoolTagInfoTarget,
-        &mut context as *mut _ as PVOID,
-    );
+    KeGenericCallDpc(ExpGetPoolTagInfoTarget, &mut context as *mut _ as PVOID);
 
-    // Count non-empty entries
-    let mut count = 0u32;
-    let tag_info_base = &mut (*system_information).TagInfo[0] as *mut ntkrnl_sys::ex::SYSTEM_POOLTAG;
-    let track_snapshot = tag_info_base as PPOOL_TRACKER_TABLE;
-
+    // Count every entry, so a caller whose buffer is short learns the size to bring.
+    let tag_info_base = core::ptr::addr_of_mut!((*system_information).TagInfo)
+        as *mut ntkrnl_sys::ex::SYSTEM_POOLTAG;
+    let mut required =
+        core::mem::offset_of!(ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION, TagInfo) as ULONG;
+    let mut count = 0usize;
+    let mut status = STATUS_SUCCESS;
     for idx in 0..table_size {
-        let entry = track_snapshot.add(idx);
-        if (*entry).Key != 0 && (*entry).Key != u32::from_le_bytes(*b" GIB") {
-            let tag = tag_info_base.add(count as usize);
-            (*tag).Tag = (*entry).Key.to_le_bytes();
-            (*tag).PagedAllocs = (*entry).PagedAllocs as ULONG;
-            (*tag).PagedFrees = (*entry).PagedFrees as ULONG;
-            (*tag).PagedUsed = (*entry).PagedBytes;
-            (*tag).NonPagedAllocs = (*entry).NonPagedAllocs as ULONG;
-            (*tag).NonPagedFrees = (*entry).NonPagedFrees as ULONG;
-            (*tag).NonPagedUsed = (*entry).NonPagedBytes;
-            count += 1;
+        let entry = snapshot.add(idx);
+        if (*entry).Key == 0 {
+            continue;
         }
+        required += core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG>() as ULONG;
+        if system_information_length < required {
+            status = STATUS_INFO_LENGTH_MISMATCH;
+        } else {
+            tag_info_base
+                .add(count)
+                .write(ntkrnl_sys::ex::SYSTEM_POOLTAG {
+                    Tag: (*entry).Key.to_le_bytes(),
+                    PagedAllocs: (*entry).PagedAllocs as ULONG,
+                    PagedFrees: (*entry).PagedFrees as ULONG,
+                    PagedUsed: (*entry).PagedBytes,
+                    NonPagedAllocs: (*entry).NonPagedAllocs as ULONG,
+                    NonPagedFrees: (*entry).NonPagedFrees as ULONG,
+                    NonPagedUsed: (*entry).NonPagedBytes,
+                });
+        }
+        count += 1;
     }
+    ExFreePoolWithTag(snapshot as PVOID, u32::from_le_bytes(*b"Info"));
 
-    (*system_information).Count = count;
-    STATUS_SUCCESS
+    (*system_information).Count = count as ULONG;
+    if !return_length.is_null() {
+        *return_length = required;
+    }
+    status
 }
 
 // ============================================================================

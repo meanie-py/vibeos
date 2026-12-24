@@ -12195,7 +12195,8 @@ takes no longer than its neighbours, and QEMU's own trace shows no gap.
 `tests/qemu/conftest.py`), skipped ones included. That puts back RAM and the tick count, but the
 guest's TSC, and so `KeQueryPerformanceCounter`, reads as if it had kept running. Whatever was in
 flight at the `savevm` finishes again after each restore, and seems to have lasted since the
-snapshot. A payload boot has one real test and three skipped, hence three lines.
+snapshot. Tests skipped for a check the payload doesn't declare no longer restore (`224efd066e2`).
+x86 only: on arm64 the counter goes back with RAM and the ticks (measured under TCG, 2026-12-23).
 
 **How to tell.** Log `KeQueryTickCount` beside the performance counter: 20480 ms against 2 ticks is
 a restore. The same start time printed twice, or any line repeated with the same stack address, is
