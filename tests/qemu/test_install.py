@@ -378,7 +378,7 @@ def _vga_args() -> list[str]:
     return ["-vga", "std", *(["-global", "VGA.vgamem_mb=64"] if _RESOLUTION else [])]
 
 
-def _installed_args(self, work_dir: Path) -> list[str]:
+def _setup_args(self, work_dir: Path) -> list[str]:
     """Stage 1: boot the regtest CD with the blank install disk attached."""
     cd = Path(_CD) if _CD else self.disk.parent / _DECOY_CD
     return [
