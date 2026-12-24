@@ -343,9 +343,10 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::process_class(ProcessInformationClass as u32);
         DPRINT1!(
             "NtQueryInformationProcess(ProcessInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
-            class_names::process_class(ProcessInformationClass as u32).as_ptr(),
+            class.as_ptr(),
             Status
         );
         return Status;
@@ -1209,7 +1210,8 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
         }
 
         _ => {
-            DPRINT1!("Unsupported info class: %s\n", class_names::process_class(ProcessInformationClass as u32).as_ptr());
+            let class = class_names::process_class(ProcessInformationClass as u32);
+            DPRINT1!("Unsupported info class: %s\n", class.as_ptr());
             Status = STATUS_INVALID_INFO_CLASS;
         }
     }
@@ -1298,9 +1300,10 @@ unsafe fn set_process_information(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::process_class(ProcessInformationClass as u32);
         DPRINT1!(
             "NtSetInformationProcess(ProcessInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
-            class_names::process_class(ProcessInformationClass as u32).as_ptr(),
+            class.as_ptr(),
             Status
         );
         return Status;
@@ -1730,7 +1733,8 @@ unsafe fn set_process_information(
         }
 
         _ => {
-            DPRINT1!("Invalid Server 2003 Info Class: %s\n", class_names::process_class(ProcessInformationClass as u32).as_ptr());
+            let class = class_names::process_class(ProcessInformationClass as u32);
+            DPRINT1!("Invalid Server 2003 Info Class: %s\n", class.as_ptr());
             Status = STATUS_INVALID_INFO_CLASS;
         }
     } }
@@ -1796,9 +1800,10 @@ pub unsafe extern "system" fn NtSetInformationThread(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::thread_class(ThreadInformationClass as u32);
         DPRINT1!(
             "NtSetInformationThread(ThreadInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
-            class_names::thread_class(ThreadInformationClass as u32).as_ptr(),
+            class.as_ptr(),
             Status
         );
         return Status;
@@ -2203,7 +2208,8 @@ pub unsafe extern "system" fn NtSetInformationThread(
         }
 
         _ => {
-            DPRINT1!("Not implemented: %s\n", class_names::thread_class(ThreadInformationClass as u32).as_ptr());
+            let class = class_names::thread_class(ThreadInformationClass as u32);
+            DPRINT1!("Not implemented: %s\n", class.as_ptr());
             Status = STATUS_NOT_IMPLEMENTED;
         }
     } }
@@ -2242,9 +2248,10 @@ pub unsafe extern "system" fn NtQueryInformationThread(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::thread_class(ThreadInformationClass as u32);
         DPRINT1!(
             "NtQueryInformationThread(ThreadInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
-            class_names::thread_class(ThreadInformationClass as u32).as_ptr(),
+            class.as_ptr(),
             Status
         );
         return Status;
@@ -2560,7 +2567,8 @@ pub unsafe extern "system" fn NtQueryInformationThread(
         }
 
         _ => {
-            DPRINT1!("Not implemented: %s\n", class_names::thread_class(ThreadInformationClass as u32).as_ptr());
+            let class = class_names::thread_class(ThreadInformationClass as u32);
+            DPRINT1!("Not implemented: %s\n", class.as_ptr());
             Status = STATUS_NOT_IMPLEMENTED;
         }
     }
