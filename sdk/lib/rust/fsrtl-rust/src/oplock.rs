@@ -46,6 +46,16 @@ unsafe fn IoCompleteRequest(Irp: PIRP, PriorityBoost: i32) {
     IofCompleteRequest(Irp, PriorityBoost as i8);
 }
 
+const IRP_PAGING_IO: ULONG = 0x2; // xdk/iotypes.h
+const FSCTL_SET_ZERO_DATA: ULONG = 0x000980C8; // CTL_CODE(9, 50, METHOD_BUFFERED, FILE_WRITE_DATA)
+
+// FILE_INFORMATION_CLASS
+const FILE_RENAME_INFORMATION: u32 = 10;
+const FILE_LINK_INFORMATION: u32 = 11;
+const FILE_ALLOCATION_INFORMATION: u32 = 19;
+const FILE_END_OF_FILE_INFORMATION: u32 = 20;
+const FILE_SHORT_NAME_INFORMATION: u32 = 40;
+
 const NO_OPLOCK: ULONG = 0x1;
 const LEVEL_1_OPLOCK: ULONG = 0x2;
 const BATCH_OPLOCK: ULONG = 0x4;
@@ -272,7 +282,7 @@ unsafe fn FsRtlRemoveAndCompleteIrp(irp: PIRP) {
 
     RemoveEntryList(core::ptr::addr_of_mut!((*irp).Tail.Overlay.__bindgen_anon_2.ListEntry) as PLIST_ENTRY);
 
-    (*irp).IoStatus.Information = 3;
+    (*irp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
     (*irp).IoStatus.__bindgen_anon_1.Status = if (*irp).Cancel != 0 {
         STATUS_CANCELLED
     } else {
@@ -363,7 +373,7 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
         IofCompleteRequest(irp, IO_DISK_INCREMENT as i8);
         (*oplock).Flags = NO_OPLOCK;
     } else if ((*oplock).Flags & BROKEN_TO_NONE_FROM_LEVEL_2) != 0 {
-        (*irp).IoStatus.Information = 3;
+        (*irp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         IofCompleteRequest(irp, IO_DISK_INCREMENT as i8);
         (*oplock).Flags = NO_OPLOCK;
@@ -614,7 +624,7 @@ unsafe fn FsRtlOplockCleanup(oplock: PINTERNAL_OPLOCK, stack: PIO_STACK_LOCATION
                     IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
                     (*(*oplock).ExclusiveIrp).IoStatus.Information =
-                        3;
+                        FILE_OPLOCK_BROKEN_TO_NONE as _;
                     (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
                     IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
@@ -658,7 +668,7 @@ unsafe fn FsRtlOplockBreakToNone(
         IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
         if (*(*oplock).ExclusiveIrp).Cancel != 0 {
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = 3;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
             (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
             IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
 
@@ -675,7 +685,7 @@ unsafe fn FsRtlOplockBreakToNone(
             return STATUS_SUCCESS;
         }
 
-        (*(*oplock).ExclusiveIrp).IoStatus.Information = 3;
+        (*(*oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
         (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
 
@@ -705,7 +715,7 @@ unsafe fn FsRtlOplockBreakToNone(
     }
 
     if (*stack).MajorFunction != 0x00
-        || ((*stack).Parameters.Create.Options & 0x00000400) == 0
+        || ((*stack).Parameters.Create.Options & FILE_COMPLETE_IF_OPLOCKED) == 0
     {
         return FsRtlWaitOnIrp(
             oplock,
@@ -754,7 +764,7 @@ unsafe fn FsRtlOplockBreakToII(
         IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
         if (*(*oplock).ExclusiveIrp).Cancel != 0 {
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = 3;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
             (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
             IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
 
@@ -773,17 +783,17 @@ unsafe fn FsRtlOplockBreakToII(
         (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         if ((*oplock).Flags & (BATCH_OPLOCK | LEVEL_1_OPLOCK)) != 0 {
             (*oplock).Flags |= BROKEN_TO_LEVEL_2;
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = 2;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_LEVEL_2 as _;
         } else {
             (*oplock).Flags |= BROKEN_TO_NONE;
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = 3;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
         }
         IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
         (*oplock).ExclusiveIrp = core::ptr::null_mut();
     }
 
     if (*stack).MajorFunction != 0x00
-        || ((*stack).Parameters.Create.Options & 0x00000400) == 0
+        || ((*stack).Parameters.Create.Options & FILE_COMPLETE_IF_OPLOCKED) == 0
     {
         return FsRtlWaitOnIrp(
             oplock,
@@ -815,7 +825,7 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
         return STATUS_SUCCESS;
     }
 
-    if ((*Irp).Flags & 0x00000001) != 0 {
+    if ((*Irp).Flags & IRP_PAGING_IO) != 0 {
         return STATUS_SUCCESS;
     }
 
@@ -841,7 +851,7 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
 
         return STATUS_SUCCESS;
     } else if (*stack).MajorFunction == 0x0D {
-        if (*stack).Parameters.FileSystemControl.FsControlCode != 0x00098098 {
+        if (*stack).Parameters.FileSystemControl.FsControlCode != FSCTL_SET_ZERO_DATA {
             return STATUS_SUCCESS;
         }
 
@@ -876,7 +886,7 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
         let desired_access = (*(*stack).Parameters.Create.SecurityContext).DesiredAccess;
 
         if ((desired_access & !(0x00100000 | 0x00000100 | 0x00000080 | 0x00000001)) == 0
-            && ((*stack).Parameters.Create.Options & 0x10000000) == 0)
+            && ((*stack).Parameters.Create.Options & FILE_RESERVE_OPFILTER) == 0)
             || (((*int_oplock).Flags & FILTER_OPLOCK) != 0
                 && (desired_access & !(0x00100000 | 0x00020000 | 0x00000100 | 0x00000080 | 0x00000020 | 0x00000008 | 0x00000002)) == 0
                 && ((*stack).Parameters.Create.ShareAccess & 0x00000001) != 0)
@@ -888,7 +898,7 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
         if create_disposition == 0
             || create_disposition == 4
             || create_disposition == 5
-            || ((*stack).Parameters.Create.Options & 0x10000000) != 0
+            || ((*stack).Parameters.Create.Options & FILE_RESERVE_OPFILTER) != 0
         {
             if (*int_oplock).Flags == LEVEL_2_OPLOCK
                 || (*int_oplock).FileObject != (*stack).FileObject
@@ -916,9 +926,9 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
         return STATUS_SUCCESS;
     } else if (*stack).MajorFunction == 0x06 {
         let file_info = (*stack).Parameters.SetFile.FileInformationClass;
-        if file_info == 10
-            || file_info == 11
-            || file_info == 64
+        if file_info == FILE_RENAME_INFORMATION
+            || file_info == FILE_LINK_INFORMATION
+            || file_info == FILE_SHORT_NAME_INFORMATION
         {
             if ((*int_oplock).Flags & (FILTER_OPLOCK | BATCH_OPLOCK)) == 0 {
                 return STATUS_SUCCESS;
@@ -931,7 +941,7 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
 
                 return STATUS_SUCCESS;
             }
-        } else if file_info == 19 {
+        } else if file_info == FILE_ALLOCATION_INFORMATION {
             if (*int_oplock).Flags == LEVEL_2_OPLOCK
                 || (*int_oplock).FileObject != (*stack).FileObject
             {
@@ -939,7 +949,7 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
             }
 
             return STATUS_SUCCESS;
-        } else if file_info == 20 {
+        } else if file_info == FILE_END_OF_FILE_INFORMATION {
             if (*stack).Parameters.SetFile.__bindgen_anon_1.__bindgen_anon_1.AdvanceOnly != 0 {
                 return STATUS_SUCCESS;
             }
@@ -983,16 +993,16 @@ pub unsafe extern "system" fn FsRtlOplockFsctrl(
 
     if (*stack).MajorFunction != 0x00 {
         match (*stack).Parameters.FileSystemControl.FsControlCode {
-            0x00090098 => {
+            FSCTL_OPLOCK_BREAK_NOTIFY => {
                 return FsRtlOplockBreakNotify(int_oplock, stack, Irp);
             }
-            0x00090084 => {
+            FSCTL_OPLOCK_BREAK_ACK_NO_2 => {
                 return FsRtlAcknowledgeOplockBreak(int_oplock, stack, Irp, 0u8);
             }
-            0x00090090 => {
+            FSCTL_OPBATCH_ACK_CLOSE_PENDING => {
                 return FsRtlOpBatchBreakClosePending(int_oplock, stack, Irp);
             }
-            0x00090000 => {
+            FSCTL_REQUEST_OPLOCK_LEVEL_1 => {
                 if OpenCount == 1
                     && IoIsOperationSynchronous(Irp) == 0
                     && ((*Irp).Flags & 0x00000040) == 0
@@ -1005,7 +1015,7 @@ pub unsafe extern "system" fn FsRtlOplockFsctrl(
                     return STATUS_OPLOCK_NOT_GRANTED;
                 }
             }
-            0x00090008 => {
+            FSCTL_REQUEST_OPLOCK_LEVEL_2 => {
                 if OpenCount == 0
                     && IoIsOperationSynchronous(Irp) == 0
                     && ((*Irp).Flags & 0x00000040) == 0
@@ -1018,10 +1028,10 @@ pub unsafe extern "system" fn FsRtlOplockFsctrl(
                     return STATUS_OPLOCK_NOT_GRANTED;
                 }
             }
-            0x00090094 => {
+            FSCTL_OPLOCK_BREAK_ACKNOWLEDGE => {
                 return FsRtlAcknowledgeOplockBreak(int_oplock, stack, Irp, 1u8);
             }
-            0x00090004 => {
+            FSCTL_REQUEST_BATCH_OPLOCK => {
                 if OpenCount == 1
                     && IoIsOperationSynchronous(Irp) == 0
                     && ((*Irp).Flags & 0x00000040) == 0
@@ -1034,7 +1044,7 @@ pub unsafe extern "system" fn FsRtlOplockFsctrl(
                     return STATUS_OPLOCK_NOT_GRANTED;
                 }
             }
-            0x0009008C => {
+            FSCTL_REQUEST_FILTER_OPLOCK => {
                 if OpenCount == 1
                     && IoIsOperationSynchronous(Irp) == 0
                     && ((*Irp).Flags & 0x00000040) == 0
@@ -1128,7 +1138,7 @@ pub unsafe extern "system" fn FsRtlUninitializeOplock(Oplock: POPLOCK) {
         let stack = IoGetCurrentIrpStackLocation(irp);
         ObDereferenceObject((*stack).FileObject as PVOID);
 
-        (*irp).IoStatus.Information = 3;
+        (*irp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         IoCompleteRequest(irp, IO_DISK_INCREMENT);
 
@@ -1141,7 +1151,7 @@ pub unsafe extern "system" fn FsRtlUninitializeOplock(Oplock: POPLOCK) {
         IoSetCancelRoutine(irp, None);
         IoReleaseCancelSpinLock((*irp).CancelIrql);
 
-        (*irp).IoStatus.Information = 3;
+        (*irp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         IoCompleteRequest(irp, IO_DISK_INCREMENT);
         (*int_oplock).ExclusiveIrp = core::ptr::null_mut();
