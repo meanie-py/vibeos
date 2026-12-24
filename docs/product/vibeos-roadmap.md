@@ -1658,6 +1658,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
   print.
 
+- **Programs on the amd64 and i386 live CD can't save files: no writable `%TEMP%` or `%APPDATA%`
+  (OPEN, filed 2026-12-23 by rpi-bringup).** The volume is a CD, so creating a file fails with error
+  5, or 3 where the folder isn't on the CD. This is so with and without a logon (livehive payload,
+  20261223-221154-58EKEu and 221707-PY7K22). Settings in the registry do work for the session. arm64
+  is not affected: it runs from a RAM disk that can be written, and all three folders work there
+  (224957-rbfizG). Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
+  decision: a small RAM disk only for TEMP and the user's profile. It would take its whole size from
+  memory on every live boot (32 MB, say; what programs need has not been measured). **Owner:** none.
+  **Plan:** this entry. **Next:** measure what a session writes, then decide on the RAM disk and its
+  size. **Done when:** livehive creates a file in `%TEMP%` and `%APPDATA%` on the amd64 live CD.
 - **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
   deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
   in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
