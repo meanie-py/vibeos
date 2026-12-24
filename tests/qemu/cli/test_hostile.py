@@ -45,7 +45,7 @@ def test_console_uart_moves_only_under_the_serial_hazard(monkeypatch: pytest.Mon
         "isa-serial,chardev=ser0,iobase=0x5000,irq=5",
     ]
     # Other configs keep COM1: the hazard is an amd64-uefi profile.
-    assert vm.console_uart_args("i386-uefi", "ser0") == ["-serial", "chardev:ser0"]
+    assert vm.console_uart_args("amd64-bios", "ser0") == ["-serial", "chardev:ser0"]
 
 
 def test_acpitable_path_has_no_drive_colon() -> None:

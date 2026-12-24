@@ -1,4 +1,4 @@
-"""Unattended-install smoke (amd64-bios, amd64-uefi, i386-uefi): `bootcdregtest.iso`
+"""Unattended-install smoke (amd64-bios, amd64-uefi): `bootcdregtest.iso`
 installs onto a blank disk, and the installed disk then boots to the desktop with no CD
 attached. Under BIOS setup writes FreeLdr's MBR and VBR; under UEFI it copies uefildr.efi
 to the system partition's removable-media path (`\\EFI\\BOOT\\BOOT<arch>.EFI`), which the
@@ -69,7 +69,7 @@ from tests.qemu.cli.provenance import check_staleness
 from tests.qemu.test_smoke import _FATAL_MARKERS
 from tests.qemu.vm import PROJECT_DIR, QEMU_DIR, ArchConfig, QemuVM, launch_with_retry
 
-INSTALL_ARCHES = ("amd64-bios", "amd64-uefi", "i386-uefi")
+INSTALL_ARCHES = ("amd64-bios", "amd64-uefi")
 
 # OVMF (code, vars template) per UEFI arch -- the same images their smoke configs boot.
 _OVMF = {
@@ -77,10 +77,9 @@ _OVMF = {
         Path("/usr/share/OVMF/OVMF_CODE_4M.fd"),
         Path("/usr/share/OVMF/OVMF_VARS_4M.fd"),
     ),
-    "i386-uefi": (QEMU_DIR / "OVMF32_CODE.fd", QEMU_DIR / "OVMF32_VARS.fd"),
 }
 # txtsetup.sif's per-arch [SourceDisksFiles.<arch>] section.
-_SIF_ARCH = {"amd64": "amd64", "i386": "x86"}
+_SIF_ARCH = {"amd64": "amd64"}
 
 
 def _build(arch: str) -> Path:
@@ -406,6 +405,8 @@ def _stage(arch: str, disk: Path, installed: bool) -> ArchConfig:
             _PERSIST_DONE if _PERSIST else _LOGON_SCREEN if _PASSWORD else _EXPLORER
         )
         config.desktop_settle_seconds = 0.0 if _PERSIST or _PASSWORD else 15.0
+        if not (_PERSIST or _PASSWORD):
+            config.then_marker = _DESKTOP  # type: ignore[attr-defined]
         # GUI setup runs on the first boot -- with Explorer already up beside it (winlogon
         # spawns the shell without waiting for setup) -- and reboots when it finishes; the
         # marker that counts is the desktop of the SECOND boot -- or, with the persist stage,
@@ -450,12 +451,12 @@ def _missing_computer_files(arch: str) -> list[str]:
     """[Files.<computer>] rows, for every computer type this arch offers, naming a source the
     CD does not carry. Setup picks the type by hardware detection and copies that row's
     kernel and HAL; a missing source is logged and skipped, so the install "succeeds" with
-    no hal.dll (i386's rows named upstream's halacpi/halapic flavors, which this tree never
-    builds) and the installed disk cannot boot.
+    no hal.dll (the retired i386 rows named upstream's halacpi/halapic flavors, which this
+    tree never built) and the installed disk cannot boot.
     """
     listing = (_build(arch) / "boot" / "bootcdregtest.stripped.lst").read_text().lower()
     on_cd = set(re.findall(r"/([^/=\n]+)=", listing))
-    nt = {"amd64": "ntamd64", "i386": "ntx86"}[base_arch(arch)]
+    nt = {"amd64": "ntamd64"}[base_arch(arch)]
     section, types, files = "", set(), {}
     for raw in (
         (PROJECT_DIR / "boot" / "bootdata" / "txtsetup.sif").read_text("latin-1").splitlines()
@@ -870,6 +871,15 @@ def _wait_marker(vm: QemuVM) -> str:
                     print(note)
                 raise
             continue
+        # `_missing_logons` wants the desktop, which a loaded host reached after the settle time
+        # had ended (20261223-222018-wNbscC). Its own bound, so a desktop that never comes costs
+        # five minutes and not the stage's hour.
+        then = getattr(config, "then_marker", None)
+        if then and then not in out.split(_SMSS)[-1]:
+            try:
+                out += vm.serial.read_until(then, timeout=300)
+            except (TimeoutError, ConnectionError):
+                pass  # `_missing_logons` says so
         if config.desktop_settle_seconds > 0:
             try:
                 out += vm.serial.read_until_idle(

@@ -3,7 +3,7 @@
 Bypasses the savevm snapshot harness (which flakes on amd64 QMP) to directly
 answer the only question that matters: does an injected keystroke / mouse event
 reach kbdclass / mouclass. Usage: python verify_input_direct.py <arch>
-  arch = i386-uefi | amd64-uefi
+  arch = amd64-uefi
 """
 
 import sys
