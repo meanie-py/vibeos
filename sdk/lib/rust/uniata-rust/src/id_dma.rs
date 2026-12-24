@@ -2165,7 +2165,7 @@ unsafe fn dma_init_sii(
             i -= 1;
         }
         setmode(ATA_PIO0 + apiomode as ULONG);
-        set_pci!(treg, cmd_pio_modes[apiomode as usize], UCHAR, 1);
+        set_pci!(treg, cmd_pio_modes[min_c(apiomode, 4) as usize], UCHAR, 1);
         let mut a: UCHAR = 0; get_pci!(if Channel != 0 { 0x7b } else { 0x73 }, a, 1);
         set_pci!(if Channel != 0 { 0x7b } else { 0x73 }, a & !(if DeviceNumber & 1 == 0 { 0x35 } else { 0xca }), UCHAR, 1);
         ret!(true);
