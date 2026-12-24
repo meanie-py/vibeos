@@ -138,8 +138,8 @@ unsafe fn KiEnterInterruptTrap(TrapFrame: PKTRAP_FRAME) {
     (*TrapFrame).PreviousPreviousMode = 0xFFFFFFFF; // (ULONG)-1
 }
 
-// KiEoiHelper is fastcall on i386 (defined as `extern "fastcall"` in
-// ntoskrnl-rust/src/ke/i386/traphdlr.rs:199).  Resolve via libntoskrnl.a like
+// KiEoiHelper is fastcall on i386 (`extern "fastcall"` in the retired i386 kernel).
+// Resolve via libntoskrnl.a like
 // KeUpdateSystemTime above — dlltool sets the IAT import-name to the bare
 // export `KiEoiHelper` (matching what ntoskrnl.exe actually exports), even
 // though rustc's local link symbol is the decorated `@KiEoiHelper@4`.

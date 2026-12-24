@@ -11,7 +11,7 @@
 //    (it was written for a stale 4-arg "Synchronize BOOLEAN" KiIpiSendPacket
 //    that no longer matches the real 5-arg PKIPI_WORKER-based signature
 //    used by the only two real callers in the tree today: KeIpiGenericCall
-//    and i386/cpu.rs's KiFlushTargetEntireTb).
+//    and the retired i386 kernel's KiFlushTargetEntireTb).
 //  - Why the outer cfg for KiIpiServiceRoutine was widened from
 //    `any(x86, arm)` to `not(x86_64)` (it silently didn't exist at all for
 //    aarch64 before, which is wrong: ipi.c's `#if defined(_M_ARM) ||
@@ -207,8 +207,8 @@ pub unsafe extern "fastcall" fn KiIpiSend(
 ) {
     #[cfg(feature = "smp")]
     {
-        // IPI_FREEZE is NOT a request bit: the freeze protocol (i386/freeze.rs
-        // KxFreezeExecution) stages Prcb->IpiFrozen = IPI_FROZEN_STATE_TARGET_
+        // IPI_FREEZE is NOT a request bit: the freeze protocol
+        // (KxFreezeExecution) stages Prcb->IpiFrozen = IPI_FROZEN_STATE_TARGET_
         // FREEZE (5) on every target BEFORE this call, and KiIpiServiceRoutine
         // dispatches on that exact STATE. OR-ing bit 4 here turned the staged
         // 5 into 0x15, the handler's exact-state compare rejected its own
@@ -279,7 +279,7 @@ pub unsafe extern "C" fn KiIpiSend(
 // inline if we're one of our own targets) -- adapted from the historical
 // 4-arg/"Synchronize BOOLEAN" shape to the real 5-arg PKIPI_WORKER-based
 // signature that's actually declared today and actually used by
-// KeIpiGenericCall and i386/cpu.rs's KiFlushTargetEntireTb:
+// KeIpiGenericCall (and by the retired i386 KiFlushTargetEntireTb):
 //
 //   CurrentPrcb->WorkerRoutine  = WorkerFunction   (the PKIPI_WORKER meta-fn,
 //                                                    e.g. KiIpiGenericCallTarget
@@ -517,11 +517,11 @@ pub unsafe extern "C" fn KiIpiSignalPacketDoneAndStall(
 // CurrentPacket[1], CurrentPacket[2])`). The 1-arg version was written to
 // match ipi.c's dead/`#if 0` 4-parameter "Synchronize BOOLEAN" KiIpiSendPacket,
 // which is NOT the signature actually declared or actually called anywhere in
-// this tree -- the real callers (KeIpiGenericCall, i386/cpu.rs's
-// KiFlushTargetEntireTb) both use the 5-parameter PKIPI_WORKER-based
+// this tree -- the real callers (KeIpiGenericCall, and the
+// retired i386 KiFlushTargetEntireTb) use the 5-parameter PKIPI_WORKER-based
 // KiIpiSendPacket, whose WorkerFunction parameter IS a real
 // `fn(PacketContext, Parameter1, Parameter2, Parameter3)` (see
-// KiFlushTargetEntireTb's own declared signature in i386/cpu.rs -- it takes
+// KiFlushTargetEntireTb's declared signature -- it took
 // exactly these 4 parameters). Calling it with only 1 argument supplied was
 // undefined behavior (the callee would read uninitialized register/stack
 // slots for its other 3 parameters). This is the "must change" case per

@@ -103,7 +103,7 @@ if(ARCH STREQUAL "i386")
     #     arch/i386/i386bug.c)   # replaced by Rust (freeldr-rust/src/i386bug.rs)
     # list(APPEND FREELDR_NTLDR_SOURCE
     #     ntldr/headless.c)      # replaced by Rust (freeldr-rust/src/headless.rs)
-        # ntldr/arch/i386/winldr.c  # replaced by Rust (freeldr-rust/src/winldr_i386.rs)
+        # ntldr/arch/i386/winldr.c  # its Rust port went with the i386 kernel
 
 elseif(ARCH STREQUAL "amd64")
     # misc.S now assembled by reactos-link from uefildr-cargo's .asm().

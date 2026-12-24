@@ -47,7 +47,7 @@ if(ARCH STREQUAL "i386")
         # disk/scsiport.c — DELETED: SCSI emulation (ScsiPort* exports for
         #   ntbootdd.sys SCSI/RAID boot). Unused on our targets; exports
         #   removed from rosload.spec too.
-        # ntldr/arch/i386/winldr.c   # replaced by Rust (freeldr-rust/src/winldr_i386.rs)
+        # ntldr/arch/i386/winldr.c   # its Rust port went with the i386 kernel
         # ntldr/headless.c           # replaced by Rust (freeldr-rust/src/headless.rs)
     )
 
