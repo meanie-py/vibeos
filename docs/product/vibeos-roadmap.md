@@ -3176,9 +3176,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     another thread of the process kept its old translation: after `VirtualProtect(PAGE_NOACCESS)`
     a second thread wrote on (payload `staletlb`, `--smp 2`: 24 of 24 processes in 4 boots,
     `20261223-222641-LmludW`; with the broadcast back 0 of 24, `20261223-222706-M6cXaw`). Unmap
-    and decommit never failed; copy-on-write is untested.
+    and decommit never failed. By reading, copy-on-write (`mm/section.rs`) and pages the balancer
+    takes from another process (`mm/rmap.rs`) used the same scoped flush; both are untested. It
+    may explain csrss running a zeroed code page at 1 GB, `-smp 2` (`20261223-234120-sYmqrW`, one
+    crash, not proven).
     **Next (smp-bringup):** set the new process's bit before every CR3 load and clear the old one's
-    after it, with OR and AND, plus a debug check; then scope again, with `staletlb` green.
+    after it, with OR and AND, plus a debug check that the current CPU's bit is set. **Scope again
+    only when:** the flush is told which process the address belongs to, and broadcasts when the
+    caller can't say; every caller that changes another process's page tables has been read;
+    `staletlb` and a low-memory reclaim test (written, not run yet) pass, and the reclaim test
+    fails on the old code.
     **Still owed:** the kernel-VA broadcasts (system-PTE reserve ~25%, zero-space wrap
     ~18%) need batching rather than scoping, and i386's packet transport has no scoping yet.
     Runs 20261009-212808-1of2ir0n (before), 20261009-214354-tejagsx_ (after).
