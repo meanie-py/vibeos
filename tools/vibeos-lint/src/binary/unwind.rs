@@ -416,6 +416,7 @@ fn run_internal(ctx: &BinaryContext, check: bool) -> Result<CheckOutput, String>
     let objdump = ctx.objdump();
     if crate::binary::executable(&objdump).is_none() {
         return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: "verify_arm64_unwind: no llvm-objdump found (.build-tools/llvm-mingw/bin)\n"
                 .into(),
@@ -433,6 +434,7 @@ fn run_internal(ctx: &BinaryContext, check: bool) -> Result<CheckOutput, String>
     };
     if ctx.build_dir.is_dir() && paths.is_empty() {
         return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "verify_arm64_unwind: no ARM64 PEs found under {}\n",
@@ -513,6 +515,7 @@ fn run_internal(ctx: &BinaryContext, check: bool) -> Result<CheckOutput, String>
         0
     };
     Ok(CheckOutput {
+        coverage: None,
         stdout,
         stderr: String::new(),
         returncode: rc,

@@ -30,7 +30,7 @@ extern crate msvcrt_crt_rust;
 
 use core::ffi::c_void;
 use core::ptr::{addr_of, addr_of_mut};
-use msvcrt_difftest::fixture::CODEPAGES;
+use msvcrt_difftest::fixture::{windows_johab, CODEPAGES};
 use msvcrt_sys::thread_data_t;
 
 /// `msvcrt.h:172-173` and `errno.h`, THROUGH THE ISLAND — not retyped here. A hand-written
@@ -153,6 +153,7 @@ fn main() {
 
             let subj_installed = (*subj).mbcinfo as *mut c_void;
             let ref_installed = ref_get_thread_mbcinfo();
+            windows_johab(cp, mbcinfo_mbctype(ref_installed) as *mut u8);
             diff_or_panic("thread arm", cp, subj_installed, ref_installed);
 
             // The `old_mbcinfo` create_mbcinfo was handed is each side's fixture slot,
@@ -234,6 +235,8 @@ fn main() {
 
             let subj_installed = locale_mbcinfo(subj_locale);
             let ref_installed = locale_mbcinfo(ref_locale);
+            windows_johab(cp, mbcinfo_mbctype(ref_installed) as *mut u8);
+            windows_johab(cp, addr_of_mut!(ref_MSVCRT_mbctype) as *mut u8);
             diff_or_panic("global arm", cp, subj_installed, ref_installed);
             assert_eq!(
                 subj_table(n),

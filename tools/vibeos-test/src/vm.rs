@@ -360,6 +360,8 @@ fn default_boot_timeout() -> f64 {
 pub const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(600);
 /// A snapshot name no image holds; see `Vm::load_snapshot`.
 const FLUSH_SNAPSHOT: &str = "vibeos-tb-flush";
+/// How the error of a broken serial line starts; smoke finds a payload boot's class by it.
+pub const SERIAL_LOST: &str = "serial reader stopped";
 
 /// Judge `info jit` taken on the stopped guest right after a loadvm: TCG must hold no
 /// translated code, since all of it was made from the RAM that loadvm just replaced.
@@ -461,9 +463,11 @@ pub struct VmConfig {
     pub required_milestones: Vec<String>,
 }
 /// The host side of one guestfwd. Windows' localhost relay sometimes accepts QEMU's connection
-/// and drops it without it ever reaching the listener in WSL. QEMU connects once, at launch, so
-/// that guestfwd was dead for the whole boot; `reconnect-ms` makes it try again. It also makes the
-/// first connection in the background, and QEMU drops what the guest sends before there is one:
+/// and drops it without it ever reaching the listener in WSL, or takes 100 s over it, so QEMU
+/// gets this VM's own address (`backend::own_ip`). QEMU connects once, at launch, and a lost
+/// connection left the guestfwd dead for the whole boot; `reconnect-ms` makes it try again. It
+/// also makes the first connection in the background, and QEMU drops what the guest sends before
+/// there is one:
 /// `Vm::release_guest` keeps the guest paused until then.
 ///
 /// Windows launches only: `reconnect-ms` needs QEMU 9.2, and the Linux QEMU here (8.2.2) refuses
@@ -1044,13 +1048,22 @@ impl Vm {
         }
         let (arch, ids) = backend::rewrite_netdev(&arch, "gf")?;
         let mut echo = Vec::new();
+        // Straight to this VM, not through the relay behind 127.0.0.1, which loses connections.
+        let echo_host = if host == "127.0.0.1" {
+            backend::own_ip()?
+        } else {
+            host.clone()
+        };
         for id in ids {
             let log = self
                 .config
                 .live_log
                 .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
             let server = EchoServer::new(&log)?;
-            echo.extend(["-chardev".into(), guestfwd_chardev(&id, &host, server.port)]);
+            echo.extend([
+                "-chardev".into(),
+                guestfwd_chardev(&id, &echo_host, server.port),
+            ]);
             self.echo.push(server);
         }
         let mut cmd = vec![
@@ -1722,8 +1735,37 @@ impl Vm {
                     None => Error::new(format!("QEMU exited with code {code}")),
                 });
             }
+            if let Some(why) = self.serial.stopped() {
+                return Err(self.serial_lost(&why)?);
+            }
         }
         Ok(out)
+    }
+    /// QEMU's own view of the serial line: `disconnected:tcp:...` once the connection is gone.
+    fn serial_line(&mut self) -> Result<String> {
+        let all = self.qmp.execute("query-chardev", json!({}))?;
+        let line = all["return"].as_array().into_iter().flatten().find(|c| c["label"] == "ser0");
+        Ok(line.and_then(|c| c["filename"].as_str()).unwrap_or("not listed").to_owned())
+    }
+    /// The error for a reader that ended. An exiting QEMU closes the serial line too, but its
+    /// monitor first: one that still answers there runs on, and what its guest prints is lost
+    /// (QEMU drops it without a word). Batch 524's appstorm32 then looked like a hung guest for
+    /// five minutes, while the sweep went on.
+    fn serial_lost(&mut self, why: &str) -> Result<Error> {
+        let line = self.serial_line();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while line.is_err() && Instant::now() < deadline {
+            if let Some(code) = self.poll_exit()? {
+                return Ok(Error::new(format!("QEMU exited with code {code}")));
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let qemu = match line {
+            Ok(line) => format!("QEMU still runs and has the line as {line}"),
+            Err(e) => format!("QEMU has not exited, and its monitor does not answer ({})", e.message),
+        };
+        Ok(Error::new(format!("{SERIAL_LOST}: {why}; {qemu}. What the guest printed since is lost, so this says nothing about the guest"))
+            .with_kind("SerialLost"))
     }
     /// Wait for the boot marker, and leave what a later grader needs beside the live log:
     /// `<arch>_boot.json` here and `<arch>_debugcon.bin` at `stop` (payload_boot.rs).
@@ -2161,7 +2203,6 @@ impl Vm {
         let first = self
             .capture_cpu_state()
             .unwrap_or_else(|e| format!("<capture failed: {}>\n", e.message));
-        self.hang_cpu_state = first.clone();
         let threads1 = self.capture_guest_threads();
         thread::sleep(Duration::from_secs(5));
         let second = self
@@ -2197,7 +2238,14 @@ impl Vm {
         } else {
             format!("FAULT-LOOP — kernel execution at user PC {faults:?}; {verdict}")
         };
-        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{verdict}\n\n=== first sample ===\n{first}{threads1}\n=== resample (5s later) ===\n{second}{threads2}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
+        let serial = {
+            let (text, age, _) = self.serial.snapshot();
+            let reader = self.serial.stopped().unwrap_or_else(|| "running".into());
+            let line = self.serial_line().unwrap_or_else(|e| format!("<{}>", e.message));
+            format!("serial: reader {reader}; {} bytes, the last {:.0}s ago; QEMU has the line as {line}", text.chars().count(), age.as_secs_f64())
+        };
+        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{serial}\n{verdict}\n\n=== first sample ===\n{first}{threads1}\n=== resample (5s later) ===\n{second}{threads2}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
+        self.hang_cpu_state = format!("{serial}\n{first}");
         let mut dirs = vec![self.config.work_dir.clone()];
         if let Some(dir) = self.env("VIBEOS_ARTIFACT_DIR") {
             dirs.push(PathBuf::from(dir));
@@ -2221,7 +2269,7 @@ impl Vm {
             let _ = fs::write(dir.join("guest-ram.txt"), note + "\n");
         }
         self.hold_on_hang(&dir);
-        Ok(first)
+        Ok(self.hang_cpu_state.clone())
     }
     pub fn read_debugcon(&self) -> Result<Vec<u8>> {
         let path = if self.config.backend == "windows-host" {
@@ -2907,6 +2955,18 @@ mod echo_log_tests {
         let arg = guestfwd_chardev("gf2", "127.0.0.1", 34369);
         assert!(arg.starts_with("socket,id=gf2,host=127.0.0.1,port=34369,server=off"), "{arg}");
         assert!(arg.contains(",reconnect-ms="), "{arg}");
+    }
+
+    #[test]
+    fn an_echo_server_answers_on_the_address_windows_gets() {
+        let Ok(ip) = backend::own_ip() else {
+            return; // a host without a default route
+        };
+        assert!(!ip.starts_with("127."), "{ip}");
+        let dir = tempfile::tempdir().unwrap();
+        let echo = [EchoServer::new(&dir.path().join("echo.log")).unwrap()];
+        let _client = std::net::TcpStream::connect((ip.as_str(), echo[0].port)).unwrap();
+        assert!(all_connected(&echo, Duration::from_secs(20)));
     }
 
     #[test]

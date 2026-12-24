@@ -342,7 +342,13 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let usermode = args["usermode"] == true;
     let artifact_env = &a["artifact_env"];
     // The tree `git add -A` would commit; None when git cannot say (never fatal here).
-    let start = json!(crate::warmth::worktree_tree(b.repo).ok());
+    let start = match crate::warmth::worktree_tree(b.repo) {
+        Ok(tree) => json!(tree),
+        Err(e) => {
+            eprintln!("[build] the source tree has no name: {e}");
+            Value::Null
+        }
+    };
     b.helper("failure_hook", json!({"tree":start}))?;
     let iso = crate::cli_build_checks::isolation_verdict(b.repo, &b.dir);
     if iso["ok"] != true {
@@ -437,6 +443,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
         }
     }
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |t| t.as_secs_f64());
     if cold {
         b.mechanism("clean", json!({}))?;
         if artifact_env.is_object() {
@@ -456,9 +463,10 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return b.finish();
     }
     b.env = setup["env"].clone();
-    // A clean body-store session only sees requests that reach Cargo. A cell
-    // hit would skip it entirely and let repro verify compare two cached PEs.
-    if cold || args["artifact_store_verify"] == true {
+    // A verifying body-store session only sees requests that reach Cargo, and a cell hit would
+    // skip it. A plain clean build may take hits: their key covers every input. `repro verify`
+    // must not, and passes VIBEOS_CELL_CACHE=0 itself.
+    if args["artifact_store_verify"] == true {
         b.env["VIBEOS_CELL_CACHE"] = json!("0");
     }
     let cache = setup["cache"].clone();
@@ -965,6 +973,9 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             0,
             json!([]),
         )?;
+    }
+    if cold && !partial && b.mechanism("clean_check", json!({"since": since}))? != true {
+        return b.finish();
     }
     if args["no_check"] == true {
         b.stage(
