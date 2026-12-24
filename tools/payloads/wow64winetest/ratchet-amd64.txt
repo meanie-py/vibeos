@@ -126,7 +126,9 @@ ran user32_winetest.exe listbox 1497
 ran user32_winetest.exe menu 14538
 ran user32_winetest.exe monitor 849
 ran user32_winetest.exe resource 140
-ran user32_winetest.exe scroll 237
+# 237 before: a child process fails one check less, now that a hidden bar reports its state, and
+# Wine counts every failure in a child as one more test (20261224-065716-q9bwfF).
+ran user32_winetest.exe scroll 236
 ran user32_winetest.exe static 443
 ran user32_winetest.exe text 892
 ran user32_winetest.exe uitools 42

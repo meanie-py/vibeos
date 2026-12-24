@@ -89,6 +89,9 @@ ExpectWholeFrameRepainted(
 
     /* The non-client frame is what the window covers but the client area does not. */
     CombineRgn(hrgnFrame, hrgnFrame, hrgnClient, RGN_DIFF);
+    /* A maximized window reaches past the screen, and nothing is painted there. */
+    SetRectRgn(hrgnClient, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+    CombineRgn(hrgnFrame, hrgnFrame, hrgnClient, RGN_AND);
     type = CombineRgn(hrgnMissing, hrgnFrame, g_hrgnNcUpdate, RGN_DIFF);
 
     ok(g_cNcPaint > 0, "%s: no WM_NCPAINT was sent\n", pszStage);
@@ -106,6 +109,37 @@ ExpectWholeFrameRepainted(
     DeleteObject(hrgnMissing);
     DeleteObject(hrgnClient);
     DeleteObject(hrgnFrame);
+}
+
+/* Redraw a part, in window coordinates, and see which region WM_NCPAINT brings. */
+static
+VOID
+ExpectPart(
+    _In_ HWND hWnd,
+    _In_ INT left,
+    _In_ INT top,
+    _In_ INT right,
+    _In_ INT bottom,
+    _In_ PCSTR pszPart)
+{
+    RECT rcWindow, rcWant, rcClient, rcGot;
+    INT type;
+
+    GetWindowRect(hWnd, &rcWindow);
+    SetRect(&rcWant, left, top, right, bottom);
+    OffsetRect(&rcWant, rcWindow.left, rcWindow.top);
+    rcClient = rcWant;
+    MapWindowPoints(NULL, hWnd, (PPOINT)&rcClient, 2);
+    ResetNcPaint();
+    RedrawWindow(hWnd, &rcClient, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+    PumpMessages();
+    ok(g_cNcPaint == 1, "%s: %d WM_NCPAINT\n", pszPart, g_cNcPaint);
+    ok(!g_bWholeWindow, "%s: the whole window is to be painted\n", pszPart);
+    type = GetRgnBox(g_hrgnNcUpdate, &rcGot);
+    ok(type == SIMPLEREGION && EqualRect(&rcGot, &rcWant),
+       "%s: region type %d, %ld,%ld to %ld,%ld in the window\n", pszPart, type,
+       rcGot.left - rcWindow.left, rcGot.top - rcWindow.top,
+       rcGot.right - rcWindow.left, rcGot.bottom - rcWindow.top);
 }
 
 START_TEST(NcPaintRgn)
@@ -168,25 +202,19 @@ START_TEST(NcPaintRgn)
     PumpMessages();
     ExpectWholeFrameRepainted(hWnd, "restore");
 
-    /* A strip across the left border: only that part of the frame needs painting. */
-    {
-        RECT rcWindow, rcStrip, rcGot;
-
-        GetWindowRect(hWnd, &rcWindow);
-        SetRect(&rcStrip, 0, 50, 40, 90);
-        OffsetRect(&rcStrip, rcWindow.left, rcWindow.top);
-        MapWindowPoints(NULL, hWnd, (PPOINT)&rcStrip, 2);
-        ResetNcPaint();
-        RedrawWindow(hWnd, &rcStrip, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
-        PumpMessages();
-        ok(g_cNcPaint > 0, "strip: no WM_NCPAINT was sent\n");
-        ok(!g_bWholeWindow, "strip: the whole window is to be painted\n");
-        GetRgnBox(g_hrgnNcUpdate, &rcGot);
-        ok(rcGot.top >= rcWindow.top + 50 && rcGot.bottom <= rcWindow.top + 90 && rcGot.right <= rcWindow.left + 40,
-           "strip: the region reaches %ld,%ld to %ld,%ld in the window\n",
-           rcGot.left - rcWindow.left, rcGot.top - rcWindow.top,
-           rcGot.right - rcWindow.left, rcGot.bottom - rcWindow.top);
-    }
+    /* The message brings what needs painting, whether or not that touches the frame. */
+    ExpectPart(hWnd, 0, 50, 40, 90, "strip across the left border");
+    ExpectPart(hWnd, 100, 100, 130, 130, "inside");
+    DestroyWindow(hWnd);
+    hWnd = CreateWindowExW(0, wc.lpszClassName, L"NcPaintRgn", WS_POPUP,
+                           100, 100, 200, 200, NULL, NULL, wc.hInstance, NULL);
+    ShowWindow(hWnd, SW_SHOWNOACTIVATE);
+    UpdateWindow(hWnd);
+    PumpMessages();
+    ExpectPart(hWnd, 50, 50, 80, 80, "no frame");
+    ResetNcPaint();
+    RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+    ok(g_cNcPaint == 1 && g_bWholeWindow, "whole: %d WM_NCPAINT\n", g_cNcPaint);
 
     DestroyWindow(hWnd);
     PumpMessages();
