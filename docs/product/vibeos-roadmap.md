@@ -2934,21 +2934,32 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   shown it yet. A whole page takes 73 ms to draw at 3840x2160 under TCG and 12 ms at 1280x800;
   during the file copy, drawing takes about 1% of the time at both. Text at 1024x768 can only grow if
   the BIOS loader picks a mode of at least 1280x800; that is not planned.
-- **NMIDebug's callback jumps into data, so an NMI hangs amd64 (OPEN, found 2026-12-24).** As in the
-  C, `NmiDbgCallback` (nmidebug-rust) calls the address of `KiBugCheckData[4]` as a function. That
-  page can't be executed: with an NMI injected through QMP during text setup, the CPU was found in
-  KiPageFault again and again, and neither HalHandleNMI's message nor a bugcheck appeared. The driver
-  is a boot driver on every install.
-  **Owner:** none. **Plan:** this entry. **Next:** decide what the callback should do (or drop the
-  driver), then inject an NMI on amd64. **Done when:** an NMI ends in a readable screen.
+- **An NMI ended in the wrong bugcheck, or hung (FIXED 2026-12-24, amd64).** nmidebug.sys, a boot driver
+  on every install, called the address of `KiBugCheckData[4]` as a function, as the C does, and claimed
+  every NMI. On 521's CD an NMI at the desktop became bugcheck 0xFC, as if software had failed; during
+  text setup the processor faulted again and again without a message. Now nmidebug claims an NMI only
+  to break into an attached debugger, and one that no callback claims is bugcheck 0x80, "Hardware
+  malfunction" (parameter 2 is port 0x61). One processor at a time offers its NMI to the callbacks:
+  two that bugchecked from their NMI handlers would wait for each other's freeze forever. Tests:
+  `tests/qemu/test_nmi.py` (unclaimed, 1 and 4 processors; by hand, no gate lane runs it) and the
+  kmtest `KeNmi` (claimed). Not tried: an attached debugger, a real machine.
+- **A window on a desktop that isn't shown still draws on the screen (OPEN, found 2026-12-24).** In the
+  arm64 gate pictures a coloured line lies across Notepad at rows 318-322; sometimes msgina's whole
+  logon status dialog is there (rows 213-322). Earliest evidence of the line alone:
+  20261222-010316-55Rpt1, smoke-arm64-a1. **Cause not reproduced yet:** msgina repaints that line from
+  a 20 ms timer (msgina-rust gui.rs) on the Winlogon desktop, after the switch to Default. The fix
+  belongs in win32k, not in msgina's timer.
+  **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a window that repaints on a timer on a second
+  desktop, then a switch away from it. **Done when:** no pixel of it reaches the screen.
 - **No disk is checked at boot (OPEN, found 2026-12-24).** hivesys.inf's BootExecute is
   `autocheck autochk`, without the volume or `*` that autochk needs, so it exits with 1 at once. With
   `autochk *` patched into an installed disk it ran on C:, and its text was readable on the 1280x800
   framebuffer, though strips of the boot logo's background stay behind it (so already before setup
   became visible). That FAT32 volume had its "clean" bit cleared in both FATs by hand, yet autochk did not
-  offer a repair: either the mark was wrong or the check misses it.
-  **Owner:** none. **Plan:** this entry. **Next:** find out why the mark was not seen, then add the
-  `*`. **Done when:** a volume left dirty is checked and repaired at the next boot.
+  offer a repair. Likely reason, from the code: `VfatChkdsk` returns FALSE for a dirty volume when it
+  only looks, as the C does, and autochk offers a repair only after TRUE.
+  **Owner:** fex. **Plan:** this entry. **Next:** correct that, show on a damaged volume that the repair
+  loses no files, then add the `*`. **Done when:** a volume left dirty is checked and repaired at the next boot.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).
