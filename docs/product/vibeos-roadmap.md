@@ -1501,6 +1501,33 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** repeat the 500 threads ten times in one
     boot, with a pause and the pool usage after each round. **Done when** the pages level off and
     what holds them is named, or the leak is fixed.
+- **Console programs hear "logoff" at a shutdown, never "shutdown" (OPEN, 2026-12-23).** csrss's
+  `NotifyConsoleProcessForShutdown` always sends CTRL_LOGOFF_EVENT, whatever the user asked for, as
+  the C does ("In reality this should be way more complex"). Windows sends CTRL_SHUTDOWN_EVENT when
+  the system goes down. A service skips the default handler for both, but a program that saves its
+  state only at a shutdown never does. It matters more now that kernel32 runs handlers for both.
+  - **Owner:** research. **Plan:** this entry. **Next:** pick the event from the shutdown flags in
+    `consrv/shutdown.c`'s Rust twin. **Done when** a handler sees 5 at a logoff and 6 at a shutdown.
+- **Writing a partition table always reports success (OPEN, 2026-12-24).** partmgr's
+  IOCTL_DISK_SET_DRIVE_LAYOUT_EX drops the status of IoWritePartitionTableEx, as the C does, so a
+  partitioning tool is told a refused or failed write worked.
+  - **Owner:** research. **Plan:** this entry. **Next:** return the status, and check what the
+    installer and mountmgr do with a failure. **Done when** a refused table gives the program an error.
+- **Constants passed as call arguments are checked in a sixth of the files (OPEN, 2026-12-23).**
+  `scan_call_literal_vs_c` compares with the C copy inside a Rust file, and 1,251 of 7,818 have one.
+  Against the real C, about 100,000 functions have one match, and about 9,600 have several.
+  - **Owner:** research. **Plan:** this entry. **Next:** make the lint read the real C, as
+    `scan_assign_literal_vs_c` does; then choose the match for the 9,600. **Done when** both are in
+    the lint.
+- **A thread that ends in a running 32-bit program leaves about 3.5 pages behind (OPEN,
+  2026-12-23).** In the `threadend` payload, 1,000 threads that return cost a 32-bit program 3,547
+  pages and a 64-bit one none (`20261223-172534-e9VTVP`). The pages come back when the program ends,
+  and no thread object or csrss handle is left, so it is memory of the process: perhaps the thread's
+  64-bit stack or its emulator state, which is not checked. A 32-bit program that keeps starting
+  threads keeps growing.
+  - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
+    before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
+    as the 64-bit one.
 - **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
   wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
   `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
