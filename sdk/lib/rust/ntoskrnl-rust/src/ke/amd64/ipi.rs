@@ -130,6 +130,9 @@ static KiTbFlushVa: core::sync::atomic::AtomicU64 =
 static KiTbFlushOwner: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 #[cfg(feature = "smp")]
 static KiTbUnlisted: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// The process one of those processors runs in, for the report.
+#[cfg(feature = "smp")]
+static KiTbUnlistedRuns: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 /// Load `new`'s page tables in place of `old`'s, and keep both sets right: this processor is in a
 /// process's set for as long as it has that process's page tables loaded. The bit is set before the
@@ -166,13 +169,53 @@ unsafe fn ki_tb_check_listed(me: u64) {
     if owner.is_null() {
         return;
     }
+    // The idle process and System are two processes with the same page tables, so one's set says
+    // nothing about processors that run in the other.
+    let shared = (*core::ptr::addr_of!(crate::ke::krnlinit::KiInitialProcess))
+        .Pcb
+        .DirectoryTableBase[0];
+    if (*owner).DirectoryTableBase[0] == shared {
+        return;
+    }
     let cr3: u64;
     core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nostack, nomem));
     let set = AtomicU64::from_ptr(core::ptr::addr_of_mut!((*owner).ActiveProcessors) as *mut u64);
     if cr3 >> 12 == (*owner).DirectoryTableBase[0] as u64 >> 12
         && set.load(Ordering::SeqCst) & me == 0
     {
+        let thread = ntkrnl_sys::inline::tier1::KeGetCurrentThread();
+        KiTbUnlistedRuns.store(
+            (*thread).__bindgen_anon_1.ApcState.Process as usize,
+            Ordering::SeqCst,
+        );
         KiTbUnlisted.fetch_or(me, Ordering::SeqCst);
+    }
+}
+
+/// Report a processor that wasn't in the set, once for each process whose address was flushed.
+#[cfg(feature = "smp")]
+#[cold]
+unsafe fn ki_tb_report_unlisted(owner: usize, unlisted: u64, runs: usize) {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    static REPORTED: [AtomicUsize; 16] = [const { AtomicUsize::new(0) }; 16];
+    for slot in &REPORTED {
+        match slot.compare_exchange(0, owner, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => {
+                let owner = owner as *mut ntkrnl_sys::ddk::_EPROCESS;
+                crate::dbg_print!(
+                    b"[TBSET] %.15s (%p) set=%llx: processors %llx have its page tables loaded and are not in it; one runs in process %p\n\0",
+                    core::ptr::addr_of!((*owner).ImageFileName),
+                    owner,
+                    (*owner).Pcb.ActiveProcessors as u64,
+                    unlisted,
+                    runs
+                );
+                ntkrnl_sys::ASSERT!(unlisted == 0);
+                return;
+            }
+            Err(seen) if seen == owner => return,
+            Err(_) => {}
+        }
     }
 }
 
@@ -455,16 +498,13 @@ unsafe fn ki_tb_shootdown(va: u64) {
     }
 
     let unlisted = KiTbUnlisted.swap(0, Ordering::SeqCst);
+    let runs = KiTbUnlistedRuns.load(Ordering::SeqCst);
     KiTbFlushLock.store(0, Ordering::Release);
     if raised {
         KeLowerIrql(prev);
     }
     if unlisted != 0 {
-        static REPORTED: core::sync::atomic::AtomicBool =
-            core::sync::atomic::AtomicBool::new(false);
-        if !REPORTED.swap(true, Ordering::Relaxed) {
-            ntkrnl_sys::ASSERT!(unlisted == 0);
-        }
+        ki_tb_report_unlisted(owner, unlisted, runs);
     }
 }
 
