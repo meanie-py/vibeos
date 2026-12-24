@@ -350,16 +350,61 @@ fn start_trial(root: &Path, repo: &Path, label: &str, a: &Value, args: &Value) -
     Ok((t, traced, env.into_iter().map(|(k, v)| (k, crate::tooling_trace::short(&v))).collect()))
 }
 
+/// A pytest run's `--basetemp` folder, removed when dropped. Some tests copy a source tree and make
+/// the copy read-only, and a plain removal stops at the first such folder and says nothing: 1,668
+/// folders of 18 GB were left in /tmp that way (2026-12-23).
+struct BaseTemp(Option<tempfile::TempDir>);
+impl BaseTemp {
+    fn new() -> Result<Self> {
+        Ok(Self(Some(tempfile::Builder::new().prefix("pytest-tooling-").tempdir()?)))
+    }
+    fn run(&self) -> PathBuf {
+        self.0.as_ref().expect("closed only by value").path().join("run")
+    }
+    /// Removes it, or says why that failed.
+    fn close(mut self) -> std::io::Result<()> {
+        self.0.take().map_or(Ok(()), remove)
+    }
+}
+impl Drop for BaseTemp {
+    fn drop(&mut self) {
+        if let Some(t) = self.0.take() {
+            let at = t.path().to_owned();
+            if let Err(e) = remove(t) {
+                eprintln!("WARNING: check-tooling left {} behind: {e}", at.display());
+            }
+        }
+    }
+}
+fn remove(t: tempfile::TempDir) -> std::io::Result<()> {
+    writable(t.path())?;
+    t.close()
+}
+/// Gives the owner access to every folder under `dir`. Links are left alone, not followed: tests
+/// make some that point outside.
+fn writable(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::symlink_metadata(dir)?.permissions().mode();
+    if mode & 0o700 != 0o700 {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode | 0o700))?;
+    }
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        if e.file_type()?.is_dir() {
+            writable(&e.path())?;
+        }
+    }
+    Ok(())
+}
+
 pub fn check(repo: &Path, a: &Value) -> Result<Value> {
     let label = s(a, "label", "");
     let mut cmd = a["cmd"].clone();
     let temp = if label.starts_with("pytest:") {
-        let t = tempfile::Builder::new()
-            .prefix("pytest-tooling-")
-            .tempdir()?;
+        let t = BaseTemp::new()?;
         cmd.as_array_mut()
             .ok_or("invalid tooling argv")?
-            .extend([json!("--basetemp"), json!(t.path().join("run"))]);
+            .extend([json!("--basetemp"), json!(t.run())]);
         Some(t)
     } else {
         None
@@ -415,7 +460,12 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         output.push_str("\nFor a missing Miri toolchain or sysroot, see docs/engineering/kernel-safety-design.md#host-checks.");
     }
     out["result"] = json!([label, out["returncode"] == 0, output]);
-    drop(temp);
+    if let Some(t) = temp {
+        let at = t.run();
+        if let Err(e) = t.close() {
+            out["left_behind"] = json!(format!("{} was not removed: {e}", at.display()));
+        }
+    }
     Ok(out)
 }
 fn log(dir: &Path, header: &str, text: &str) -> Result<()> {
@@ -678,10 +728,12 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     for r in &rows {
         let st = &r["stage"];
         let label = s(st, "name", "");
-        let ok = st["status"] == "ok";
+        let warned = st["status"] == "warn";
+        let ok = warned || st["status"] == "ok";
         lines.push_str(&format!(
-            "  {} {label:width$}\n",
-            if ok { "✓" } else { "✗" }
+            "  {} {label:width$}{}\n",
+            if warned { "⚠" } else if ok { "✓" } else { "✗" },
+            if warned { format!("  {}", s(st, "detail", "")) } else { String::new() }
         ));
         if !ok {
             failed.push((
@@ -790,6 +842,13 @@ fn execute(
             .collect()
     };
     let mut value = json!({"stage":{"name":if revalidate{format!("{label}:revalidation")}else{label.into()},"exit":out["returncode"].as_i64().unwrap_or(if ok{0}else{1}),"seconds":started.elapsed().as_secs_f64(),"status":if ok{"ok"}else{"fail"},"detail":if revalidate{"revalidated"}else if reused{"reused"}else{"executed"},"salient":salient},"output":output});
+    // A check that passed is not failed for it, but it must be seen: every run would leave more.
+    if let Some(why) = out["left_behind"].as_str() {
+        if ok {
+            value["stage"]["status"] = json!("warn");
+        }
+        value["stage"]["detail"] = json!(why);
+    }
     if !out["timing"].is_null() {
         value["timing"] = out["timing"].clone()
     }
@@ -808,6 +867,35 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
 #[cfg(test)]
 mod trial_tests {
     use super::*;
+
+    /// A test that leaves a read-only copy of a tree, with links out of it.
+    #[test]
+    fn a_pytest_run_leaves_nothing_in_tmp_and_what_its_links_name_is_untouched() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let outside = t.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("kept"), "x").unwrap();
+        let mode = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(&outside, 0o555);
+        let temp = BaseTemp::new().unwrap();
+        let (run, inner) = (temp.run(), temp.run().join("a/b"));
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::write(inner.join("f"), "x").unwrap();
+        std::os::unix::fs::symlink(&outside, run.join("a/dir")).unwrap();
+        std::os::unix::fs::symlink(outside.join("kept"), run.join("a/file")).unwrap();
+        mode(&inner, 0o555);
+        mode(&run.join("a"), 0o555);
+        temp.close().unwrap();
+        assert!(!run.parent().unwrap().exists(), "{run:?}");
+        assert_eq!(std::fs::metadata(&outside).unwrap().permissions().mode() & 0o777, 0o555);
+        assert!(outside.join("kept").exists());
+        mode(&outside, 0o755);
+        // One that cannot be removed is said, not swallowed.
+        let gone = BaseTemp::new().unwrap();
+        std::fs::remove_dir_all(gone.run().parent().unwrap()).unwrap();
+        assert!(gone.close().is_err());
+    }
 
     /// Through the real settings: a wrong policy name once failed every check-tooling run.
     #[test]
