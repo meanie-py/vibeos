@@ -53,7 +53,10 @@ pub fn land_boot_reserve(leases: i64, override_: Option<&str>) -> Result<i64> {
     Ok(want.min(leases - 1).max(0))
 }
 
-/// Whether anyone holds `path`'s flock: take it non-blocking and drop it at once.
+/// Whether anyone holds `path`'s flock: take it non-blocking and drop it at once. Whoever tries
+/// the lock in that moment finds it taken, so one who would refuse or give up must try longer.
+/// /proc/locks would disturb nobody, but it leaves out a lock whose taker has ended while a
+/// child still holds it (WSL's pid namespace), and that is a holder this has to show.
 pub fn is_held(path: &Path) -> bool {
     let Ok(f) = std::fs::OpenOptions::new()
         .read(true)

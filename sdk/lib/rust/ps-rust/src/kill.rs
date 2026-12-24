@@ -417,7 +417,9 @@ pub unsafe extern "system" fn PspDeleteProcess(object_body: PVOID) {
         KeUnstackDetachProcess(core::ptr::addr_of_mut!(apc_state));
     }
 
-    if (*(process as *mut _EPROCESS)).__bindgen_anon_2.Flags & 0x1 != 0 {
+    // True as well for a process that never ran a thread: its pages, reverse-map entries and
+    // working-set links must go before the EPROCESS does.
+    if (*(process as *mut _EPROCESS)).__bindgen_anon_2.__bindgen_anon_1.HasAddressSpace() != 0 {
         KeStackAttachProcess(
             core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).Pcb),
             core::ptr::addr_of_mut!(apc_state),

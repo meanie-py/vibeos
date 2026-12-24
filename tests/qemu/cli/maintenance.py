@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import hashlib
+import time
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
@@ -60,10 +61,15 @@ def worktree_lock(worktree: Path) -> Path:
 def _flock(stack: contextlib.ExitStack, path: Path, mode: int, busy: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     stream = stack.enter_context(path.open("a+"))
-    try:
-        fcntl.flock(stream, mode | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        raise MaintenanceError(busy) from exc
+    # For a second, not once: a process its last holder was starting has a copy until its exec.
+    end = time.monotonic() + 1
+    while True:
+        try:
+            return fcntl.flock(stream, mode | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            if time.monotonic() >= end:
+                raise MaintenanceError(busy) from exc
+        time.sleep(0.02)
 
 
 @contextlib.contextmanager

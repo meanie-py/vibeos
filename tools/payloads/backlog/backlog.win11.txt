@@ -1,0 +1,32 @@
+# backlog on Windows 11 (winref 20261223-082656-X4oMt1-winref-run-x64), two runs: the queue holds
+# exactly what listen() asked for, at least 1, and the rest are refused after about 2 s.
+backlog -1: connected=40 refused=0 other=0 (err 0) pending=0; failures from 0 to 0 ms
+backlog -1: accepted=40; one more connect after draining: ok
+backlog 0: connected=1 refused=39 other=0 (err 0) pending=0; failures from 2032 to 2032 ms
+backlog 0: accepted=1; one more connect after draining: ok
+backlog 1: connected=1 refused=39 other=0 (err 0) pending=0; failures from 2015 to 2015 ms
+backlog 1: accepted=1; one more connect after draining: ok
+backlog 5: connected=5 refused=35 other=0 (err 0) pending=0; failures from 2032 to 2032 ms
+backlog 5: accepted=5; one more connect after draining: ok
+backlog 16: connected=16 refused=24 other=0 (err 0) pending=0; failures from 2015 to 2031 ms
+backlog 16: accepted=16; one more connect after draining: ok
+backlog SOMAXCONN: connected=40 refused=0 other=0 (err 0) pending=0; failures from 0 to 0 ms
+backlog SOMAXCONN: accepted=40; one more connect after draining: ok
+backlog SOMAXCONN_HINT(20): connected=40 refused=0 other=0 (err 0) pending=0; failures from 0 to 0 ms
+backlog SOMAXCONN_HINT(20): accepted=40; one more connect after draining: ok
+backlog: done
+backlog -1: connected=40 refused=0 other=0 (err 0) pending=0; failures from 0 to 0 ms
+backlog -1: accepted=40; one more connect after draining: ok
+backlog 0: connected=1 refused=39 other=0 (err 0) pending=0; failures from 2031 to 2031 ms
+backlog 0: accepted=1; one more connect after draining: ok
+backlog 1: connected=1 refused=39 other=0 (err 0) pending=0; failures from 2016 to 2016 ms
+backlog 1: accepted=1; one more connect after draining: ok
+backlog 5: connected=5 refused=35 other=0 (err 0) pending=0; failures from 2031 to 2047 ms
+backlog 5: accepted=5; one more connect after draining: ok
+backlog 16: connected=16 refused=24 other=0 (err 0) pending=0; failures from 2046 to 2046 ms
+backlog 16: accepted=16; one more connect after draining: ok
+backlog SOMAXCONN: connected=40 refused=0 other=0 (err 0) pending=0; failures from 0 to 0 ms
+backlog SOMAXCONN: accepted=40; one more connect after draining: ok
+backlog SOMAXCONN_HINT(20): connected=40 refused=0 other=0 (err 0) pending=0; failures from 0 to 0 ms
+backlog SOMAXCONN_HINT(20): accepted=40; one more connect after draining: ok
+backlog: done
