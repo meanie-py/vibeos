@@ -372,8 +372,9 @@ unsafe fn ki_tb_shootdown(va: u64) {
         core::arch::asm!("invlpg [{}]", in(reg) va, options(nostack, preserves_flags));
     }
 
-    // Every processor, for a user address too: KPROCESS.ActiveProcessors cannot narrow this down,
-    // because KiSwapContextResume loads CR3 without updating it. Payload staletlb checks this.
+    // Every processor, for a user address too. KPROCESS.ActiveProcessors is kept right by
+    // KiSwapProcess and checked below, but idle and System share page tables and have a set each, so
+    // it can't be used for those. What must be measured before narrowing is in the roadmap.
     let me = (*ntkrnl_sys::cpu::pinned_prcb()).SetMember;
     let targets = core::ptr::read_volatile(core::ptr::addr_of!(KeActiveProcessors)) & !me;
     if targets == 0 {
