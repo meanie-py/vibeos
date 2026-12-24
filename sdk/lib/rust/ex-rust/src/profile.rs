@@ -176,6 +176,7 @@ pub unsafe extern "system" fn NtCreateProfile(
     }
 
     if BucketSize > 31 || BucketSize < 2 {
+        DPRINT1!("Bucket size invalid\n");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -184,10 +185,12 @@ pub unsafe extern "system" fn NtCreateProfile(
         BucketsRequired += 1;
     }
     if BucketsRequired > (BufferSize / core::mem::size_of::<ULONG>() as ULONG) as usize {
+        DPRINT1!("Bucket size too small\n");
         return STATUS_BUFFER_TOO_SMALL;
     }
 
     if ((RangeBase as ULONG_PTR).wrapping_add(RangeSize)) < RangeSize {
+        DPRINT1!("Range too big\n");
         return STATUS_BUFFER_OVERFLOW;
     }
 
@@ -231,6 +234,7 @@ pub unsafe extern "system" fn NtCreateProfile(
         pProcess = core::ptr::null_mut();
 
         if SeSinglePrivilegeCheck(SeSystemProfilePrivilege, PreviousMode) == 0 {
+            DPRINT1!("NtCreateProfile: Caller requires the SeSystemProfilePrivilege privilege!\n");
             return STATUS_PRIVILEGE_NOT_HELD;
         }
     }

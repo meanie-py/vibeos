@@ -17,6 +17,8 @@ use ntkrnl_sys::macros::NtCurrentProcess;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 // PROCESSINFOCLASS / THREADINFOCLASS type aliases
+use crate::class_names;
+
 type PROCESSINFOCLASS = _PROCESSINFOCLASS;
 type THREADINFOCLASS = _THREADINFOCLASS;
 
@@ -346,6 +348,12 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::process_class(ProcessInformationClass as u32);
+        DPRINT1!(
+            "NtQueryInformationProcess(ProcessInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
+            class.as_ptr(),
+            Status
+        );
         return Status;
     }
 
@@ -1083,6 +1091,7 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
         }
 
         ProcessHandleTracing => {
+            DPRINT1!("Handle tracing not implemented: %lu\n", ProcessInformationClass);
             Status = STATUS_NOT_IMPLEMENTED;
         }
 
@@ -1190,11 +1199,24 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
             }
         }
 
-        ProcessLdtInformation | ProcessWorkingSetWatch | ProcessPooledUsageAndLimits => {
+        ProcessLdtInformation => {
+            DPRINT1!("VDM/16-bit not implemented: %lu\n", ProcessInformationClass);
+            Status = STATUS_NOT_IMPLEMENTED;
+        }
+
+        ProcessWorkingSetWatch => {
+            DPRINT1!("WS Watch not implemented: %lu\n", ProcessInformationClass);
+            Status = STATUS_NOT_IMPLEMENTED;
+        }
+
+        ProcessPooledUsageAndLimits => {
+            DPRINT1!("Pool limits not implemented: %lu\n", ProcessInformationClass);
             Status = STATUS_NOT_IMPLEMENTED;
         }
 
         _ => {
+            let class = class_names::process_class(ProcessInformationClass as u32);
+            DPRINT1!("Unsupported info class: %s\n", class.as_ptr());
             Status = STATUS_INVALID_INFO_CLASS;
         }
     }
@@ -1283,6 +1305,12 @@ unsafe fn set_process_information(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::process_class(ProcessInformationClass as u32);
+        DPRINT1!(
+            "NtSetInformationProcess(ProcessInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
+            class.as_ptr(),
+            Status
+        );
         return Status;
     }
 
@@ -1315,6 +1343,7 @@ unsafe fn set_process_information(
                 VdmPower = match ntkrnl_sys::probe::read_back(ProcessInformation as PULONG) { Ok(v) => v, Err(s) => { Status = s; break 'class; } };
 
                 if SeSinglePrivilegeCheck(SeTcbPrivilege, PreviousMode) == 0 {
+                    DPRINT1!("Need TCB privilege\n");
                     Status = STATUS_PRIVILEGE_NOT_HELD;
                 } else {
                     if VdmPower != 0 {
@@ -1421,12 +1450,14 @@ unsafe fn set_process_information(
                             PreviousMode,
                         );
                         if HasPrivilege == 0 {
+                            DPRINT1!("Privilege to change priority to realtime lacking\n");
                             ObDereferenceObject(Process as PVOID);
                             return STATUS_PRIVILEGE_NOT_HELD;
                         }
                     }
 
                     if !(*process).Job.is_null() {
+                        DPRINT1!("Jobs not yet supported\n");
                     }
 
                     (*process).PriorityClass = PriorityClass.PriorityClass;
@@ -1488,6 +1519,11 @@ unsafe fn set_process_information(
                         PreviousMode,
                     );
                     if HasPrivilege == 0 {
+                        DPRINT1!(
+                            "Privilege to change priority from %lx to %lx lacking\n",
+                            (*process).Pcb.BasePriority as KPRIORITY,
+                            BasePriority
+                        );
                         ObDereferenceObject(Process as PVOID);
                         return STATUS_PRIVILEGE_NOT_HELD;
                     }
@@ -1632,6 +1668,7 @@ unsafe fn set_process_information(
 
         ProcessUserModeIOPL => {
             if SeSinglePrivilegeCheck(SeTcbPrivilege, PreviousMode) == 0 {
+                DPRINT1!("Need TCB to set IOPL\n");
                 Status = STATUS_PRIVILEGE_NOT_HELD;
             } else {
                 #[cfg(target_arch = "x86")]
@@ -1676,6 +1713,7 @@ unsafe fn set_process_information(
         }
 
         ProcessLdtInformation | ProcessLdtSize | ProcessIoPortHandlers => {
+            DPRINT1!("VDM/16-bit Request not implemented: %lu\n", ProcessInformationClass);
             Status = STATUS_NOT_IMPLEMENTED;
         }
 
@@ -1689,11 +1727,19 @@ unsafe fn set_process_information(
             );
         }
 
-        ProcessWorkingSetWatch | ProcessHandleTracing => {
+        ProcessWorkingSetWatch => {
+            DPRINT1!("WS watch not implemented\n");
+            Status = STATUS_NOT_IMPLEMENTED;
+        }
+
+        ProcessHandleTracing => {
+            DPRINT1!("Handle tracing not implemented\n");
             Status = STATUS_NOT_IMPLEMENTED;
         }
 
         _ => {
+            let class = class_names::process_class(ProcessInformationClass as u32);
+            DPRINT1!("Invalid Server 2003 Info Class: %s\n", class.as_ptr());
             Status = STATUS_INVALID_INFO_CLASS;
         }
     } }
@@ -1753,6 +1799,12 @@ pub unsafe extern "system" fn NtSetInformationThread(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::thread_class(ThreadInformationClass as u32);
+        DPRINT1!(
+            "NtSetInformationThread(ThreadInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
+            class.as_ptr(),
+            Status
+        );
         return Status;
     }
 
@@ -1782,6 +1834,7 @@ pub unsafe extern "system" fn NtSetInformationThread(
                             PreviousMode,
                         );
                         if HasPrivilege == 0 {
+                            DPRINT1!("Privilege to change priority to %lx lacking\n", Priority);
                             return STATUS_PRIVILEGE_NOT_HELD;
                         }
                     }
@@ -2215,6 +2268,8 @@ pub unsafe extern "system" fn NtSetInformationThread(
         }
 
         _ => {
+            let class = class_names::thread_class(ThreadInformationClass as u32);
+            DPRINT1!("Not implemented: %s\n", class.as_ptr());
             Status = STATUS_NOT_IMPLEMENTED;
         }
     } }
@@ -2254,6 +2309,12 @@ pub unsafe extern "system" fn NtQueryInformationThread(
         PreviousMode,
     );
     if Status < 0 {
+        let class = class_names::thread_class(ThreadInformationClass as u32);
+        DPRINT1!(
+            "NtQueryInformationThread(ThreadInformationClass: %s): Class validation failed! (Status: 0x%lx)\n",
+            class.as_ptr(),
+            Status
+        );
         return Status;
     }
 
@@ -2611,6 +2672,8 @@ pub unsafe extern "system" fn NtQueryInformationThread(
         }
 
         _ => {
+            let class = class_names::thread_class(ThreadInformationClass as u32);
+            DPRINT1!("Not implemented: %s\n", class.as_ptr());
             Status = STATUS_NOT_IMPLEMENTED;
         }
     }

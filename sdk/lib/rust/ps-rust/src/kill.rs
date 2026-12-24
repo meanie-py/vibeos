@@ -84,6 +84,7 @@ extern "C" {
 }
 
 extern "system" {
+    fn ExpWnfExitProcess(Process: PVOID);
     fn DbgPrompt(prompt: PCHAR, response: PCHAR, length: ULONG) -> ULONG;
     fn KeBugCheck(code: ULONG);
     fn ExFreePool(ptr: PVOID);
@@ -847,6 +848,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
 
         if !(*(current_process as *mut _EPROCESS)).VdmObjects.is_null() {}
 
+        ExpWnfExitProcess(current_process.cast());
         ObKillProcess(current_process);
 
         if !(*(current_process as *mut _EPROCESS)).SectionObject.is_null() {
