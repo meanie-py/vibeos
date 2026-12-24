@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flipped_upstream_drift as f
@@ -174,10 +177,10 @@ def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
     c = "base/applications/rapps/loaddlg.cpp"
     (tmp_path / c).write_text("void f(void) {}\n")
     want = ["sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"]
-    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == (want, "rust")
+    assert f.rust_files(c, ("base/applications/rapps/CMakeLists.txt",), {}, str) == (want, "rust")
     # Without the path in the comment, the crate search still finds `<stem>_cpp_h.rs`.
     cm.write_text("# loaddlg.cpp  # replaced by Rust (rapps-rust)\n")
-    assert f.rust_files(c, "base/applications/rapps/CMakeLists.txt", {}) == (want, "rust")
+    assert f.rust_files(c, ("base/applications/rapps/CMakeLists.txt",), {}, str) == (want, "rust")
 
 
 def test_a_targets_only_body_crate_is_searched_last(tmp_path, monkeypatch):
@@ -187,11 +190,11 @@ def test_a_targets_only_body_crate_is_searched_last(tmp_path, monkeypatch):
         (tmp_path / "sdk/lib/rust" / crate).mkdir(parents=True)
     cmake = tmp_path / "CMakeLists.txt"
     cmake.write_text("#     chipset/hpt.c\nrust_cell(pciidex\n    BODY_CRATE pciidex-rust\n)\n")
-    found = f.candidate_crates("chipset/hpt.c", "CMakeLists.txt", {})
+    found = f.candidate_crates("chipset/hpt.c", ("CMakeLists.txt",), {})
     assert [r.name for r in found] == ["pciidex-rust"]
     # Two targets in one file: nothing says which one owns the C.
     cmake.write_text(cmake.read_text() + "rust_cell(o\n    BODY_CRATE other-rust\n)\n")
-    assert f.candidate_crates("chipset/hpt.c", "CMakeLists.txt", {}) == []
+    assert f.candidate_crates("chipset/hpt.c", ("CMakeLists.txt",), {}) == []
 
 
 def test_an_unlocated_flip_counts_changes_since_the_first_rust(monkeypatch):
@@ -206,7 +209,114 @@ def test_an_unlocated_flip_counts_changes_since_the_first_rust(monkeypatch):
         return revs[args[-1]]
 
     monkeypatch.setattr(f, "git", git)
-    row = f.drift("CMakeLists.txt", "a.c", "base", {})
+    row = f.drift(("CMakeLists.txt",), "a.c", "base", {})
     assert row and (row["commits"], row["lines"], row["cosmetic"]) == ([("real", 7)], 7, 1)
-    assert f.drift("CMakeLists.txt", "b.c", "base", {}) is None
-    assert f.drift("CMakeLists.txt", "c.c", "base", {}) is None
+    assert f.drift(("CMakeLists.txt",), "b.c", "base", {}) is None
+    assert f.drift(("CMakeLists.txt",), "c.c", "base", {}) is None
+
+
+def _commit(repo, message, files):
+    """Write (or, for None, delete) `files` and commit them; returns the commit."""
+    for name, text in files.items():
+        path = repo / name
+        if text is None:
+            path.unlink()
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+    for args in (["add", "-A"], [*who, "commit", "-q", "--no-verify", "-m", message]):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+    return f.git("rev-parse", "HEAD")
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    monkeypatch.setattr(f, "QUEUE", Path("queue.md"))
+    monkeypatch.setattr(f, "_WINE_SYNCED", set())
+    monkeypatch.setattr(f, "registry", dict)
+    monkeypatch.setattr(
+        f.cohab_census, "cmake_files", lambda: sorted(tmp_path.rglob("CMakeLists.txt"))
+    )
+    for cache in (f.first_rust, f.deleted_sources, f._CRATE_INDEX):
+        cache.clear() if isinstance(cache, dict) else cache.cache_clear()
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, capture_output=True)
+    yield tmp_path
+    f.first_rust.cache_clear()
+    f.deleted_sources.cache_clear()
+    f._CRATE_INDEX.clear()
+
+
+def _run(monkeypatch, *argv):
+    monkeypatch.setattr(sys, "argv", ["drift", "--upstream", "up", *argv])
+    return f.main()
+
+
+def test_a_row_survives_the_deletion_of_its_c_and_of_the_comment(repo, monkeypatch, capsys):
+    """8d3c33ee41e deleted win32k's C; its files left the queue that day, and no test failed."""
+    body = "int KeInit(int a)\n{\n    return a;\n}\n"
+    rust = "pub fn KeInit(a: i32) -> i32 {\n    a\n}\n"
+    _commit(repo, "start", {"ke/cpu.c": body, "ke/CMakeLists.txt": "# cpu.c (Rust)\n"})
+    # Found by symbols: the file has another name, so the C's text is needed.
+    _commit(repo, "port", {"sdk/lib/rust/ke-rust/src/processor.rs": rust})
+    fix = _commit(repo, "upstream fix", {"ke/cpu.c": body.replace("return a", "return a + 1")})
+    subprocess.run(["git", "-C", str(repo), "branch", "up"], check=True, capture_output=True)
+    assert _run(monkeypatch, "--doc", "queue.md") == 0
+    before = [x for x in (repo / "queue.md").read_text().splitlines() if x.startswith("| `ke/")]
+    assert len(before) == 1 and fix[:11] in before[0] and "| symbols |" in before[0]
+
+    kept = f.git("rev-parse", "HEAD")
+    _commit(repo, "retire the C", {"ke/cpu.c": None, "ke/CMakeLists.txt": "# all Rust\n"})
+    for tag in ([], ["--c-tag", kept]):
+        f.deleted_sources.cache_clear()
+        assert _run(monkeypatch, "--doc", "queue.md", *tag) == 0
+        after = [x for x in (repo / "queue.md").read_text().splitlines() if x.startswith("| `ke/")]
+        assert after == before
+    assert "1 of the sources are no longer in our tree" in capsys.readouterr().out
+
+
+def test_a_queue_row_that_would_vanish_is_an_error_and_nothing_is_written(
+    repo, monkeypatch, capsys
+):
+    _commit(repo, "start", {"a.c": "int a;\n", "sdk/lib/rust/x/lib.rs": "\n"})
+    subprocess.run(["git", "-C", str(repo), "branch", "up"], check=True, capture_output=True)
+    old = "| `ke/nowhere.c` | `x.rs` | abc | 3 | rust |  |  |\n"
+    (repo / "queue.md").write_text(old)
+    for argv in ([], ["--doc", "queue.md"]):
+        assert _run(monkeypatch, *argv) == 2
+        assert "ke/nowhere.c" in capsys.readouterr().err
+    assert (repo / "queue.md").read_text() == old
+
+
+def test_a_failing_git_or_an_unknown_tag_is_an_error_not_an_empty_answer(repo, monkeypatch, capsys):
+    _commit(repo, "start", {"a.c": "int a;\n", "sdk/lib/rust/x/lib.rs": "\n"})
+    assert _run(monkeypatch) == 2  # no such upstream
+    subprocess.run(["git", "-C", str(repo), "branch", "up"], check=True, capture_output=True)
+    assert _run(monkeypatch, "--c-tag", "no-such-tag") == 2
+    assert "no-such-tag" in capsys.readouterr().err
+    with pytest.raises(f.DriftError, match=r"gone\.c"):
+        f.c_text("gone.c", None, "HEAD")
+
+
+def test_third_party_and_comment_prose_are_left_out_but_counted(repo):
+    _commit(repo, "start", {"a.c": "int a;\n"})
+    upstream = {"a.c", "ke/lost.c", "sdk/lib/3rdparty/ft/b.c"}
+    commented = {"gen_s.c": ["CMakeLists.txt"], "ke/lost.c": ["CMakeLists.txt"]}
+    sources, third_party, prose = f.flipped_sources(
+        commented, ["reg/r.c"], upstream, set(), ({"a.c"}, set())
+    )
+    assert sources == {"ke/lost.c": ("CMakeLists.txt",), "reg/r.c": ()}
+    assert third_party == ["sdk/lib/3rdparty/ft/b.c"] and prose == ["gen_s.c"]
+
+
+def test_c_on_disk_that_no_live_cmake_line_names_is_a_source(repo):
+    """ntoskrnl/io/pnpmgr: on disk, compiled by nothing, mentioned by no comment."""
+    files = ["io/pnp/devnode.c", "io/built.c", "net/built.c", "lib/x.c", "lib/y.c"]
+    cmake = "add_library(a\n    built.c # devnode.c is Rust\n    ${XDIR}/x.c)\n"
+    _commit(repo, "start", {**dict.fromkeys(files, "int a;\n"), "io/CMakeLists.txt": cmake})
+    live = f.live_sources()
+    assert live == ({"io/built.c"}, {"x.c"})
+    sources, _, _ = f.flipped_sources({}, [], set(files), set(), live)
+    # Not net/built.c's namesake; x.c's directory is a variable, so any x.c may be the one.
+    assert list(sources) == ["io/pnp/devnode.c", "lib/y.c", "net/built.c"]

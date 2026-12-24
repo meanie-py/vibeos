@@ -33,7 +33,7 @@ from collections import Counter
 
 FP = "5213cf717cff6946945922e6a7e03d87b0a58e4f"
 UPSTREAM = "upstream/master"
-REPO = "/home/curi/Projects/os-playground/vibeos-upstream-sync"
+REPO = pathlib.Path(__file__).resolve().parent.parent
 
 KNOWN_SHAS_SHORT = set(["39ea28d4c6", "c0f18d059a", "ae0e4ee305", "e1bf662d9a", "e7e1465812"])
 
@@ -41,7 +41,7 @@ KNOWN_SHAS_SHORT = set(["39ea28d4c6", "c0f18d059a", "ae0e4ee305", "e1bf662d9a", 
 
 
 def run(*args):
-    p = subprocess.run(["git", "-C", REPO, *args], capture_output=True, check=True)
+    p = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, check=True)
     return p.stdout.decode("utf-8", errors="replace")
 
 
