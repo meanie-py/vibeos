@@ -1027,10 +1027,13 @@ A wider one-off search, which also counts C that is deleted from the tree, found
 
 - `NtSetInformationThread` and `NtQueryInformationThread` have no `ThreadNameInformation` (upstream #8484, C
   in `ntoskrnl/ps/query.c`), so `SetThreadDescription` and `GetThreadDescription` fail. The query for
-  `ThreadHideFromDebugger` is missing too.
+  `ThreadHideFromDebugger` is missing too. Owner: rustconv-speedrun.
 - `SystemParametersInfo` refuses the numbers that came with Vista and later, among them
   `SPI_GETCLIENTAREAANIMATION`, `SPI_GETCLEARTYPE` and `SPI_GETWHEELSCROLLCHARS`: the C has them behind
   `_WIN32_WINNT >= 0x0600`, and we build with 0x502. We present ourselves as Windows 11, so they belong in.
+  Windows 11 answers (measured, no change made to the machine): client area animation 1, ClearType 1,
+  wheel scroll characters 3, disable overlapped content 0, speech recognition 0, hung-application timeout
+  5000, message duration 5, caret timeout 5000. The on/off ones are set through `pvParam`.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
