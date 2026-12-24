@@ -442,7 +442,7 @@ def test_controller_sigkill_stops_a_stubborn_grandchild(tmp_path, late, families
                 time.sleep(0.01)
             family[2] = json.loads(pidfile.read_text())
         stopped = []
-        runners = [int(_process_stat(identity["pid"])[2]) for _, _, identity in started]
+        runners = [os.getpgid(identity["pid"]) for _, _, identity in started]
         for (process, _, _), runner in zip(started, runners, strict=True):
             if late:
                 # Waiting before the controller dies: the runner's weak moment comes within
@@ -456,7 +456,7 @@ def test_controller_sigkill_stops_a_stubborn_grandchild(tmp_path, late, families
                     ["bash", "-c", loop], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
                 )
                 senders.append(sender)
-                assert sender.stdout.readline() == b"\n"
+                assert sender.stdout and sender.stdout.readline() == b"\n"
             process.kill()
             process.wait()
         for (_, _, identity), runner in zip(started, runners, strict=True):
