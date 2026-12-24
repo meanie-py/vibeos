@@ -1,0 +1,16 @@
+# bootfb-rust: the framebuffer the loader left on, read from the registry's hardware tree.
+# An rlib, shared by the drivers that draw into it (sysfb.sys, blue.sys).
+[package]
+name = "bootfb-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+path = "src/lib.rs"
+
+[package.metadata.difftest]
+host-tests = true
+
+# The parser's tests run on the host, where there is no registry to read.
+[target.'cfg(windows)'.dependencies]
+ntkrnl-sys = { path = "../ntkrnl-sys" }
