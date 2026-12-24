@@ -214,6 +214,7 @@ dependencies = [
  "advapi32-sys",
  "ntdll-sys",
  "panic-common",
+ "win32macros-rust",
  "winedebug-rust",
 ]
 
@@ -792,6 +793,7 @@ dependencies = [
  "ntkrnl-sys",
  "panic-common",
  "strsafe-rust",
+ "textscreen-rust",
  "win32macros-rust",
 ]
 
@@ -4513,6 +4515,7 @@ name = "fsrtl-rust"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -5279,6 +5282,7 @@ name = "inbv-rust"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -10412,6 +10416,7 @@ name = "rtlk-rust"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+ "win32macros-rust",
 ]
 
 [[package]]
@@ -12318,6 +12323,10 @@ dependencies = [
  "strsafe-rust",
  "win32macros-rust",
 ]
+
+[[package]]
+name = "textscreen-rust"
+version = "0.1.0"
 
 [[package]]
 name = "tftpd-cargo"

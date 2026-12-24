@@ -547,6 +547,7 @@ unsafe fn IopValidateID(
         MaxSeparators = MAX_SEPARATORS_DEVICEID;
         IsMultiSz = 1;
     } else {
+        DPRINT1!("IopValidateID: Not handled QueryType - %x\n", QueryType);
         return 0;
     }
 
@@ -561,6 +562,11 @@ unsafe fn IopValidateID(
                 if MaxSeparators == SeparatorsCount || IsMultiSz != 0 {
                     return 1;
                 }
+                DPRINT1!(
+                    "IopValidateID: SeparatorsCount - %lu, MaxSeparators - %lu\n",
+                    SeparatorsCount,
+                    MaxSeparators
+                );
                 return 0;
             }
 
@@ -568,6 +574,7 @@ unsafe fn IopValidateID(
             PtrPrevChar = PtrChar;
             SeparatorsCount = 0;
         } else if Char < b' ' as u16 || Char > 0x7F || Char == b',' as u16 {
+            DPRINT1!("IopValidateID: Invalid character - %04X\n", Char);
             return 0;
         } else if Char == b' ' as u16 {
             *PtrChar = b'_' as u16;
@@ -575,6 +582,11 @@ unsafe fn IopValidateID(
             SeparatorsCount += 1;
 
             if SeparatorsCount > MaxSeparators {
+                DPRINT1!(
+                    "IopValidateID: SeparatorsCount - %lu, MaxSeparators - %lu\n",
+                    SeparatorsCount,
+                    MaxSeparators
+                );
                 return 0;
             }
         }
@@ -582,6 +594,7 @@ unsafe fn IopValidateID(
         PtrChar = PtrChar.add(1);
     }
 
+    DPRINT1!("IopValidateID: Not terminated ID\n");
     0
 }
 
@@ -606,6 +619,7 @@ unsafe fn IopCreateDeviceInstancePath(
         &mut Stack as *mut _,
     );
     if Status < 0 {
+        DPRINT1!("IopInitiatePnpIrp(BusQueryDeviceID) failed (Status %x)\n", Status);
         crate::dbg_print!(
             b"[DA]   CreateDeviceInstancePath: QUERY_ID(DeviceID) -> 0x%x\r\n\0",
             Status as u32
@@ -615,6 +629,7 @@ unsafe fn IopCreateDeviceInstancePath(
 
     IsValidID = IopValidateID(IoStatusBlock.Information as PWCHAR, BusQueryDeviceID);
     if IsValidID == 0 {
+        DPRINT1!("Invalid DeviceID. DeviceNode - %p\n", DeviceNode);
     }
 
     RtlInitUnicodeString(&mut DeviceId as *mut _, IoStatusBlock.Information as PWSTR);
@@ -631,6 +646,7 @@ unsafe fn IopCreateDeviceInstancePath(
             Status as u32
         );
         if Status != STATUS_NOT_SUPPORTED {
+            DPRINT1!("IopQueryDeviceCapabilities() failed (Status 0x%08lx)\n", Status);
         }
         RtlFreeUnicodeString(&mut DeviceId as *mut _);
         return Status;
@@ -644,6 +660,7 @@ unsafe fn IopCreateDeviceInstancePath(
     if DeviceCapabilities.UniqueID() == 0 {
         Status = IopGetParentIdPrefix(DeviceNode, &mut ParentIdPrefix as *mut _);
         if Status < 0 {
+            DPRINT1!("IopGetParentIdPrefix() failed (Status 0x%08lx)\n", Status);
             RtlFreeUnicodeString(&mut DeviceId as *mut _);
             return Status;
         }
@@ -662,6 +679,7 @@ unsafe fn IopCreateDeviceInstancePath(
     if IoStatusBlock.Information != 0 {
         IsValidID = IopValidateID(IoStatusBlock.Information as PWCHAR, BusQueryInstanceID);
         if IsValidID == 0 {
+            DPRINT1!("Invalid InstanceID. DeviceNode - %p\n", DeviceNode);
         }
     }
 
@@ -747,6 +765,7 @@ unsafe extern "system" fn PiAttachFilterDriversCallback(
         KEY_READ,
     );
     if Status < 0 {
+        DPRINT1!("Failed to open a registry key for \"%wZ\" (status %x)\n", core::ptr::addr_of!(serviceName), Status);
         return Status;
     }
 
@@ -758,6 +777,7 @@ unsafe extern "system" fn PiAttachFilterDriversCallback(
     );
     ZwClose(ccsServicesHandle);
     if Status < 0 {
+        DPRINT1!("Failed to open a registry key for \"%wZ\" (status %x)\n", core::ptr::addr_of!(serviceName), Status);
         return Status;
     }
 
@@ -768,6 +788,7 @@ unsafe extern "system" fn PiAttachFilterDriversCallback(
     ) as PADD_DEV_DRIVERS_LIST;
 
     if driverEntry.is_null() {
+        DPRINT1!("Failed to allocate driverEntry for \"%wZ\"\n", core::ptr::addr_of!(serviceName));
         ZwClose(serviceHandle);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -804,6 +825,7 @@ unsafe extern "system" fn PiAttachFilterDriversCallback(
     let mut driverName: _UNICODE_STRING = core::mem::zeroed();
     Status = IopGetDriverNames(serviceHandle, &mut driverName as *mut _, core::ptr::null_mut());
     if Status < 0 {
+        DPRINT1!("Unable to obtain the driver name for \"%wZ\"\n", core::ptr::addr_of!(serviceName));
         ExFreePoolWithTag(driverEntry as PVOID, TAG_PNP_DEVACTION);
         if !serviceHandle.is_null() {
             ZwClose(serviceHandle);
@@ -859,6 +881,12 @@ unsafe extern "system" fn PiAttachFilterDriversCallback(
                 }
             }
         }
+        DPRINT1!(
+            "Failed to load driver \"%wZ\" for %wZ (status %x)\n",
+            core::ptr::addr_of!(serviceName),
+            core::ptr::addr_of!((*(*context).DeviceNode).InstancePath),
+            Status
+        );
     }
 
     ExFreePoolWithTag(driverEntry as PVOID, TAG_PNP_DEVACTION);
@@ -954,12 +982,14 @@ unsafe fn PiCallDriverAddDevice(
 
     Status = IopOpenRegistryKeyEx(&mut EnumRootKey as *mut _, core::ptr::null_mut(), &mut EnumRoot as *mut _, KEY_READ);
     if Status < 0 {
+        DPRINT1!("IopOpenRegistryKeyEx() failed for \"%wZ\" (status %x)\n", core::ptr::addr_of!(EnumRoot), Status);
         return Status;
     }
 
     Status = IopOpenRegistryKeyEx(&mut SubKey as *mut _, EnumRootKey, &mut (*DeviceNode).InstancePath as *mut _, KEY_READ);
     ZwClose(EnumRootKey);
     if Status < 0 {
+        DPRINT1!("Failed to open a devnode instance key for \"%wZ\" (status %x)\n", core::ptr::addr_of!((*DeviceNode).InstancePath), Status);
         return Status;
     }
 
@@ -990,7 +1020,12 @@ unsafe fn PiCallDriverAddDevice(
             Status = IopOpenRegistryKeyEx(&mut ccsControlHandle as *mut _, core::ptr::null_mut(), &ccsControlClass as *const _ as *mut _, KEY_READ);
             if Status >= 0 {
                 Status = IopOpenRegistryKeyEx(&mut ClassKey as *mut _, ccsControlHandle, &classGUID as *const _ as *mut _, KEY_READ);
+                if Status < 0 {
+                    DPRINT1!("Failed to open class key \"%wZ\" (status %x)\n", core::ptr::addr_of!(classGUID), Status);
+                }
                 ZwClose(ccsControlHandle);
+            } else {
+                DPRINT1!("IopOpenRegistryKeyEx() failed for \"%wZ\" (status %x)\n", core::ptr::addr_of!(ccsControlClass), Status);
             }
 
             if !ClassKey.is_null() {
@@ -1202,6 +1237,9 @@ pub unsafe extern "system" fn IopQueryDeviceCapabilities(
         &mut Stack as PIO_STACK_LOCATION,
     );
     if Status < 0 {
+        if Status != STATUS_NOT_SUPPORTED {
+            DPRINT1!("IRP_MN_QUERY_CAPABILITIES failed with status 0x%lx\n", Status);
+        }
         return Status;
     }
 
@@ -1312,6 +1350,7 @@ unsafe fn IopQueryHardwareIds(
         IsValidID = IopValidateID(IoStatusBlock.Information as PWCHAR, BusQueryHardwareIDs);
 
         if IsValidID == 0 {
+            DPRINT1!("Invalid HardwareIDs. DeviceNode - %p\n", DeviceNode);
         }
 
         TotalLength = 0;
@@ -1334,6 +1373,7 @@ unsafe fn IopQueryHardwareIds(
             (TotalLength + 1) * core::mem::size_of::<WCHAR>() as ULONG,
         );
         if Status < 0 {
+            DPRINT1!("ZwSetValueKey() failed (Status %lx)\n", Status);
         }
     } else {
     }
@@ -1366,6 +1406,7 @@ unsafe fn IopQueryCompatibleIds(
         IsValidID = IopValidateID(IoStatusBlock.Information as PWCHAR, BusQueryCompatibleIDs);
 
         if IsValidID == 0 {
+            DPRINT1!("Invalid CompatibleIDs. DeviceNode - %p\n", DeviceNode);
         }
 
         TotalLength = 0;
@@ -1388,6 +1429,7 @@ unsafe fn IopQueryCompatibleIds(
             (TotalLength + 1) * core::mem::size_of::<WCHAR>() as ULONG,
         );
         if Status < 0 {
+            DPRINT1!("ZwSetValueKey() failed (Status %lx) or no Compatible ID returned\n", Status);
         }
     } else {
     }
@@ -1414,6 +1456,7 @@ pub unsafe extern "C" fn PiSetDevNodeText(
     let mut localeId: LCID = 0;
     let mut status: NTSTATUS = ZwQueryDefaultLocale(0, &mut localeId);
     if status < 0 {
+        DPRINT1!("ZwQueryDefaultLocale() failed with status %x\n", status);
         return;
     }
 
@@ -1458,7 +1501,7 @@ pub unsafe extern "C" fn PiSetDevNodeText(
 
         if !deviceDesc.is_null() && *deviceDesc != 0 {
             let bytes = ((wcslen(deviceDesc) + 1) * 2) as ULONG;
-            ZwSetValueKey(
+            status = ZwSetValueKey(
                 InstanceKey,
                 &mut valDeviceDesc,
                 0,
@@ -1467,7 +1510,7 @@ pub unsafe extern "C" fn PiSetDevNodeText(
                 bytes,
             );
         } else {
-            ZwSetValueKey(
+            status = ZwSetValueKey(
                 InstanceKey,
                 &mut valDeviceDesc,
                 0,
@@ -1475,6 +1518,10 @@ pub unsafe extern "C" fn PiSetDevNodeText(
                 UNKNOWN_DEVICE.as_ptr() as PVOID,
                 (UNKNOWN_DEVICE.len() * 2) as ULONG,
             );
+        }
+
+        if status < 0 {
+            DPRINT1!("ZwSetValueKey() failed (Status %x)\n", status);
         }
 
         if !deviceDesc.is_null() {
@@ -1499,7 +1546,7 @@ pub unsafe extern "C" fn PiSetDevNodeText(
             Buffer: LOCATION_INFO_NAME.as_ptr() as *mut u16,
         };
         let bytes = ((wcslen(deviceLocationInfo) + 1) * 2) as ULONG;
-        ZwSetValueKey(
+        status = ZwSetValueKey(
             InstanceKey,
             &mut valLocationInfo,
             0,
@@ -1507,6 +1554,9 @@ pub unsafe extern "C" fn PiSetDevNodeText(
             deviceLocationInfo as PVOID,
             bytes,
         );
+        if status < 0 {
+            DPRINT1!("ZwSetValueKey() failed (Status %x)\n", status);
+        }
     }
 
     if !deviceLocationInfo.is_null() {
@@ -1531,6 +1581,7 @@ unsafe fn PiInitializeDevNode(
             Status as u32
         );
         if Status != STATUS_PLUGPLAY_NO_DEVICE {
+            DPRINT1!("IopCreateDeviceInstancePath() failed with status 0x%lx\n", Status);
         }
         return Status;
     }
@@ -1539,6 +1590,9 @@ unsafe fn PiInitializeDevNode(
     if !OldDeviceObject.is_null() {
         let OldDeviceNode = IopGetDeviceNode(OldDeviceObject);
 
+        DPRINT1!("Duplicate device instance '%wZ'\n", core::ptr::addr_of!(InstancePathU));
+        DPRINT1!("Current instance parent: '%wZ'\n", core::ptr::addr_of!((*(*DeviceNode).Parent).InstancePath));
+        DPRINT1!("Old instance parent: '%wZ'\n", core::ptr::addr_of!((*(*OldDeviceNode).Parent).InstancePath));
         KeBugCheckEx(
             PNP_DETECTED_FATAL_ERROR,
             0x01 as _,
@@ -1552,6 +1606,7 @@ unsafe fn PiInitializeDevNode(
 
     Status = IopCreateDeviceKeyPath(&mut (*DeviceNode).InstancePath as *mut _, REG_OPTION_NON_VOLATILE, &mut InstanceKey as *mut _);
     if Status < 0 {
+        DPRINT1!("Failed to create the instance key! (Status %lx)\n", Status);
         return STATUS_SUCCESS;
     }
 
@@ -1662,6 +1717,7 @@ unsafe fn IopSetServiceEnumData(
         || ((*kvInfo2).DataLength > UNICODE_STRING_MAX_BYTES)
         || (((*kvInfo2).DataLength % core::mem::size_of::<WCHAR>() as ULONG) != 0)
     {
+        DPRINT1!("ObjectName invalid (Type = %lu, DataLength = %lu)\n", (*kvInfo2).Type, (*kvInfo2).DataLength);
         ExFreePool(kvInfo2 as PVOID);
         return STATUS_UNSUCCESSFUL;
     }
@@ -1674,6 +1730,7 @@ unsafe fn IopSetServiceEnumData(
     ServiceKeyName.Length = 0;
     ServiceKeyName.Buffer = ExAllocatePool(PagedPool, ServiceKeyName.MaximumLength as _) as PWSTR;
     if ServiceKeyName.Buffer.is_null() {
+        DPRINT1!("No ServiceKeyName.Buffer!\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -1903,12 +1960,14 @@ unsafe fn PiStartDeviceFinal(
 
         Status = IopOpenRegistryKeyEx(&mut enumRootHandle as *mut _, core::ptr::null_mut(), &mut enumRoot as *mut _, KEY_READ);
         if Status < 0 {
+            DPRINT1!("IopOpenRegistryKeyEx() failed for \"%wZ\" (status %x)\n", core::ptr::addr_of!(enumRoot), Status);
             return Status;
         }
 
         Status = IopOpenRegistryKeyEx(&mut instanceHandle as *mut _, enumRootHandle, &mut (*DeviceNode).InstancePath as *mut _, KEY_READ);
         ZwClose(enumRootHandle);
         if Status < 0 {
+            DPRINT1!("Failed to open a devnode instance key for \"%wZ\" (status %x)\n", core::ptr::addr_of!((*DeviceNode).InstancePath), Status);
             return Status;
         }
 
@@ -2142,6 +2201,7 @@ unsafe extern "system" fn IopQueryRemoveDevice(DeviceObject: PDEVICE_OBJECT) -> 
     PiNotifyTargetDeviceChange(&GUID_TARGET_DEVICE_QUERY_REMOVE as *const _ as *mut _, DeviceObject, core::ptr::null_mut());
 
     if Status < 0 {
+        DPRINT1!("Removal vetoed by %wZ\n", core::ptr::addr_of!((*DeviceNode).InstancePath));
         IopQueueTargetDeviceEvent(
             &GUID_DEVICE_REMOVAL_VETOED as *const _ as *mut _,
             &mut (*DeviceNode).InstancePath as *mut _,
@@ -2243,6 +2303,7 @@ pub unsafe extern "C" fn IopPrepareDeviceForRemoval(DeviceObject: PDEVICE_OBJECT
     let DeviceNode = IopGetDeviceNode(DeviceObject);
 
     if ((*DeviceNode).UserFlags & DNUF_NOT_DISABLEABLE) != 0 && Force == 0 {
+        DPRINT1!("Removal not allowed for %wZ\n", core::ptr::addr_of!((*DeviceNode).InstancePath));
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -2253,6 +2314,7 @@ pub unsafe extern "C" fn IopPrepareDeviceForRemoval(DeviceObject: PDEVICE_OBJECT
         return Status;
     }
     if Force == 0 && !PiAskRemovalSet(&List, &mut Status).is_null() {
+        DPRINT1!("Removal vetoed by failing the query remove request\n");
         List.release();
         return Status;
     }
@@ -2643,6 +2705,7 @@ unsafe fn PiEnumerateDevice(
                 (*ChildDeviceNode).Flags |= DNF_ENUMERATED;
                 (*ChildDeviceObject).Flags |= DO_BUS_ENUMERATED_DEVICE;
             } else {
+                DPRINT1!("PipAllocateDeviceNode() failed. Skipping PDO %u\n", i);
                 ObDereferenceObject(ChildDeviceObject as PVOID);
             }
         } else {
@@ -3021,6 +3084,7 @@ pub unsafe extern "system" fn PipDeviceActionWorker(
                 status = STATUS_SUCCESS;
             }
             _ => {
+                DPRINT1!("Unimplemented device action %u\n", (*Request).Action);
                 status = STATUS_NOT_IMPLEMENTED;
             }
         }

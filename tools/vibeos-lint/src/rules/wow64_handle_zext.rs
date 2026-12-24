@@ -10,10 +10,11 @@
 //! appstorm32's applets opened nothing (20261213-093810-lQJ0U1). This catches the typed
 //! shape, which three more thunks had. Gated at zero.
 //!
-//! It also catches the field copy `M64.hbmpItem = (*M32).hbmpItem as ULONGLONG`, by the field's
-//! name: both sides are plain integers there. That turned HBMMENU_CALLBACK (-1) into
-//! 0xFFFFFFFF, so 32-bit programs were never asked to draw their own menu bitmaps. A module
-//! handle (`hInstance`) is an address and does zero-extend.
+//! It also catches the field copy `M64.hbmpItem = (*M32).hbmpItem as ULONGLONG`, or
+//! `hbmpItem: M32.hbmpItem as ULONGLONG` in a struct literal, by the field's name: both sides
+//! are plain integers there. That turned HBMMENU_CALLBACK (-1) into 0xFFFFFFFF, so 32-bit
+//! programs were never asked to draw their own menu bitmaps. A module handle (`hInstance`) is
+//! an address and does zero-extend.
 use crate::{Corpus, Rule};
 use regex::Regex;
 use std::sync::OnceLock;
@@ -55,9 +56,12 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
     });
     static FIELD: OnceLock<Regex> = OnceLock::new();
     let field = FIELD.get_or_init(|| {
-        Regex::new(
-            r"\.h[A-Za-z0-9]* = \(\*\w+\)\.(h[A-Za-z0-9]*) as (?:(?:ULONG_PTR|usize) as )?(?:ULONGLONG|ULONG64|u64)\b",
-        )
+        const NAME: &str = r"(h(?:[A-Z]|bm|br|cur|dc|font|icon|menu|pal|rgn|wnd)[A-Za-z0-9]*)";
+        // `n.hFile as usize as ULONGLONG` stores a 64-bit handle of our own, so the pointer-sized
+        // hop is a guest's only through a pointer or from a struct whose name ends in 32.
+        Regex::new(&format!(
+            r"\bh[A-Za-z0-9]*(?: = |: )(?:(?:\(\*\w+\)|\w*32)\.{NAME} as (?:(?:ULONG_PTR|usize) as )?|\w+\.{NAME} as )(?:ULONGLONG|ULONG64|u64)\b",
+        ))
         .unwrap()
     });
     text.lines()
@@ -66,7 +70,10 @@ fn scan_text(text: &str) -> Vec<(usize, String)> {
             let code = line.split("//").next().unwrap_or("");
             let copied = field
                 .captures_iter(code)
-                .find(|c| !matches!(&c[1], "hInstance" | "hModule"))
+                .find(|c| {
+                    let name = c.get(1).or(c.get(2)).map_or("", |m| m.as_str());
+                    !matches!(name, "hInstance" | "hModule")
+                })
                 .and_then(|c| c.get(0));
             re.find(code).or(copied).map(|m| {
                 (
@@ -94,6 +101,20 @@ mod tests {
                     C64.hbmMask = (*C32).hbmMask as ULONG_PTR as ULONGLONG;\n\
                     (*M64).hwnd = (*M32).hwnd as ULONGLONG; (*M64).message = (*M32).message;\n";
         assert_eq!(scan_text(text).len(), 3);
+    }
+    #[test]
+    fn a_zero_extended_handle_field_of_a_struct_literal_is_found() {
+        let text = "        hbmMask: C32.hbmMask as ULONGLONG,\n\
+                    Self { hbmColor: (*C32).hbmColor as u64, x: C32.x as u64 }\n\
+                    M64.hbmpItem = M32.hbmpItem as ULONGLONG;\n";
+        assert_eq!(scan_text(text).len(), 3);
+        let good = "        hInstance: W32.hInstance as ULONGLONG,\n\
+                    hModule: W32.hModule as ULONGLONG,\n\
+                    hbmMask: handle64(C32.hbmMask),\n\
+                    height: C32.height as ULONGLONG,\n\
+                    hash: C32.hash as u64,\n\
+                    M64.hFile = n.hFile as usize as ULONGLONG;\n";
+        assert!(scan_text(good).is_empty(), "{:?}", scan_text(good));
     }
     #[test]
     fn module_handles_pointers_and_widened_handles_pass() {

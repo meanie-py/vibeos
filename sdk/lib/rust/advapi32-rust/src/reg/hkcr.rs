@@ -35,11 +35,7 @@ extern "system" {
 #[repr(transparent)]
 struct SyncUnicodeString(_UNICODE_STRING);
 unsafe impl Sync for SyncUnicodeString {}
-pub static HKLM_ClassesPath: SyncUnicodeString = SyncUnicodeString(_UNICODE_STRING {
-    Length: 64,
-    MaximumLength: 66,
-    Buffer: w!("\\Registry\\Machine\\Software\\Classes").as_ptr() as *mut u16,
-});
+pub static HKLM_ClassesPath: SyncUnicodeString = SyncUnicodeString(win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\Software\\Classes"));
 
 unsafe fn ValueExists(hNormalKey: HKEY, Name: PUNICODE_STRING) -> BOOL {
     let mut kvi: KEY_VALUE_PARTIAL_INFORMATION = core::mem::zeroed();

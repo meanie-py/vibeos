@@ -44,7 +44,7 @@ beep-rust 12
 beepmidi-rust 12
 bitmap 52
 blrtl-rust 10
-blue-rust 36
+blue-rust 39
 bluetoothapis-rust 31
 bmfd-rust 39
 bootok-rust 1
@@ -95,7 +95,7 @@ compress 9
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 337
+config-rust 336
 conime-rust 82
 console-rust 44
 control-rust 8
@@ -670,6 +670,7 @@ telnetd-rust 25
 testchild-rust 1
 testgui-rust 3
 text3d-rust 12
+textscreen-rust 5
 tftpd-rust 142
 time 10
 timedate-rust 65

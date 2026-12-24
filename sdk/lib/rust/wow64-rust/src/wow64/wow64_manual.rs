@@ -5040,9 +5040,14 @@ unsafe extern "C" fn Wow64Manual_NtUserProcessConnect(a: *mut ULONG) -> NTSTATUS
 }
 
 unsafe extern "C" fn Wow64pMsg32To64(M32: *const WOW64_MSG32, M64: *mut WOW64_MSG64) {
-    (*M64).hwnd = handle64((*M32).hwnd); (*M64).message = (*M32).message; (*M64)._pad0 = 0 as ULONG;
-    (*M64).wParam = (*M32).wParam as ULONGLONG; (*M64).lParam = (*M32).lParam as ULONGLONG;
-    (*M64).time = (*M32).time; (*M64).ptx = (*M32).ptx; (*M64).pty = (*M32).pty;
+    (*M64).hwnd = handle64((*M32).hwnd);
+    (*M64).message = (*M32).message;
+    (*M64)._pad0 = 0 as ULONG;
+    (*M64).wParam = (*M32).wParam as ULONGLONG;
+    (*M64).lParam = (*M32).lParam as ULONGLONG;
+    (*M64).time = (*M32).time;
+    (*M64).ptx = (*M32).ptx;
+    (*M64).pty = (*M32).pty;
     (*M64)._pad1 = 0 as ULONG;
 }
 
@@ -6971,8 +6976,6 @@ unsafe extern "C" fn Wow64Manual_NtCreateMutant(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtCreateKey(a: *mut ULONG) -> NTSTATUS {
-    let Handle32: *mut ULONG =
-        *a.offset(0 as isize) as ULONG_PTR as *mut ULONG;
     let Disp32: *mut ULONG =
         *a.offset(6 as isize) as ULONG_PTR as *mut ULONG;
     let mut Oa64: MarshalledOa64 = core::mem::zeroed();
@@ -7007,9 +7010,8 @@ unsafe extern "C" fn Wow64Manual_NtCreateKey(a: *mut ULONG) -> NTSTATUS {
         *a.offset(5 as isize),
         core::ptr::addr_of_mut!(Disposition),
     );
-    if St >= 0 as NTSTATUS && !Handle32.is_null() {
-        *Handle32 = Handle as ULONG_PTR as ULONG;
-    }
+    // On failure too: NtCreateKey clears the caller's handle before it does anything else.
+    Wow64pPutHandle(*a, Handle);
     if !Disp32.is_null() {
         *Disp32 = Disposition;
     }
@@ -10623,7 +10625,12 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
         return Wow64Manual_NtQuerySystemInformation(Arguments);
     }
     if Wow64pStrEq(Name, b"NtOpenKey\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
-        return Wow64pOpenByOa(Some(core::mem::transmute::<*const (), _>(NtOpenKey as *const ())), Arguments);
+        let Status = Wow64pOpenByOa(Some(core::mem::transmute::<*const (), _>(NtOpenKey as *const ())), Arguments);
+        if Status < 0 {
+            // NtOpenKey and NtCreateKey, alone among the opens, clear the caller's handle first.
+            Wow64pPutHandle(*Arguments, core::ptr::null_mut());
+        }
+        return Status;
     }
     if Wow64pStrEq(Name, b"NtOpenDirectoryObject\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64pOpenByOa(Some(core::mem::transmute::<*const (), _>(NtOpenDirectoryObject as *const ())), Arguments);

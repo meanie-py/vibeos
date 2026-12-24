@@ -247,7 +247,7 @@ fn restored_archive(root: &Path, build: &Path) -> Option<PathBuf> {
 }
 /// What the cell recorded of the archive's sources, judged against this tree.
 #[derive(Debug, PartialEq, Eq)]
-enum Provenance {
+pub(crate) enum Provenance {
     Current,
     /// The source whose contents are not the ones the archive was built from.
     Differs(String),
@@ -261,11 +261,12 @@ fn sha256(path: &Path) -> Result<String, String> {
         .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(format!("{:x}", hash.finalize()))
 }
-/// Reads `<release>/msvcrt.exe.body-sources` (vibeos-test's cell_cache.rs writes it on every
-/// good run or hit of the cell): the archive's hash and the hash of every source it was built
-/// from. Only the archive's own crates count; the rest of the list is the link's.
-fn provenance(root: &Path, archive: &Path) -> Result<Provenance, String> {
-    let name = format!("{LINK_TARGET}.exe.body-sources");
+/// Reads `<release>/<target>.exe.body-sources` (vibeos-test's cell_cache.rs writes it on every
+/// good run or hit of a RESTORE_BODY_ARCHIVES cell): the archive's hash and the hash of every
+/// source it was built from. Only the archive's own `crates` (repo-relative directories, each
+/// ending in `/`) count; the rest of the list is the link's.
+pub(crate) fn provenance(root: &Path, archive: &Path, target: &str, crates: &[String]) -> Result<Provenance, String> {
+    let name = format!("{target}.exe.body-sources");
     let Some(record) = archive.ancestors().map(|d| d.join(&name)).find(|p| p.is_file()) else {
         return Ok(Provenance::Unknown);
     };
@@ -274,12 +275,7 @@ fn provenance(root: &Path, archive: &Path) -> Result<Provenance, String> {
     if lines.next() != Some(BODY_SOURCES) {
         return Ok(Provenance::Unknown);
     }
-    let own = |rel: &str| {
-        ARCHIVE_SOURCES.iter().any(|src| {
-            let krate = src.strip_suffix("src").unwrap_or(src);
-            rel.starts_with(krate)
-        })
-    };
+    let own = |rel: &str| crates.iter().any(|c| rel.starts_with(c.as_str()));
     let rows: Vec<(&str, &str)> = lines.filter_map(|l| l.split_once('\t')).collect();
     let built = sha256(archive)?;
     if !rows.contains(&("archive", built.as_str())) {
@@ -317,7 +313,9 @@ fn require_fresh(ctx: &BinaryContext, build: &Path) -> Result<(), String> {
     if !archive.is_file() {
         return Err(format!("verify_cohab_coverage: {} missing — cannot tell what the Rust side defines.\n  fix: ./vibeos-cli build --arch {}", archive.display(), ctx.arch));
     }
-    match provenance(&ctx.root, &archive)? {
+    let crates: Vec<String> =
+        ARCHIVE_SOURCES.iter().map(|src| src.strip_suffix("src").unwrap_or(src).to_owned()).collect();
+    match provenance(&ctx.root, &archive, LINK_TARGET, &crates)? {
         Provenance::Current => return Ok(()),
         Provenance::Differs(rel) => {
             return Err(format!("verify_cohab_coverage: {} for {} was built from other contents of {rel} — every finding would be staleness, not a missing symbol.\n  fix: ./vibeos-cli build --arch {} (if it stays, the file is dated before the last build: touch it)", archive.file_name().unwrap_or_default().to_string_lossy(), ctx.arch, ctx.arch));

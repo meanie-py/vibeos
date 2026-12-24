@@ -306,6 +306,7 @@ pub unsafe extern "C" fn ScmCreateLastKnownGoodControlSet() -> DWORD {
         }
 
         if dwNewControlSet >= 1000 {
+            DPRINT1!("Too many control sets\n");
             return ERROR_NO_MORE_ITEMS;
         }
 
@@ -335,6 +336,7 @@ pub unsafe extern "C" fn ScmAcceptBoot() -> DWORD {
     let mut dwError: DWORD;
 
     if bBootAccepted != 0 {
+        DPRINT1!("Boot has already been accepted\n");
         return ERROR_BOOT_ALREADY_ACCEPTED;
     }
 
@@ -362,6 +364,7 @@ pub unsafe extern "C" fn ScmAcceptBoot() -> DWORD {
     }
 
     if dwNewControlSet >= 1000 {
+        DPRINT1!("Too many control sets\n");
         return ERROR_NO_MORE_ITEMS;
     }
 
@@ -391,6 +394,7 @@ pub unsafe extern "C" fn ScmAcceptBoot() -> DWORD {
 #[no_mangle]
 pub unsafe extern "C" fn ScmRunLastKnownGood() -> DWORD {
     if bBootAccepted != 0 {
+        DPRINT1!("Boot has already been accepted\n");
         return ERROR_BOOT_ALREADY_ACCEPTED;
     }
 

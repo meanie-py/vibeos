@@ -258,6 +258,9 @@ unsafe fn IopConnectInterruptExFullySpecific(
         (*Parameters).__bindgen_anon_1.FullySpecified.ProcessorEnableMask,
         (*Parameters).__bindgen_anon_1.FullySpecified.FloatingSave,
     );
+    if Status < 0 {
+        DPRINT1!("IopConnectInterruptExFullySpecific() failed: 0x%lx\n", Status);
+    }
     Status
 }
 
