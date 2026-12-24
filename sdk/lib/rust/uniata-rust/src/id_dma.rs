@@ -1423,6 +1423,8 @@ unsafe fn dma_init_vendor(
                 reg2 = reg2.wrapping_add(0x10);
             }
             i = udmamode as LONG;
+            // 0 in the table: this chip type has no timing for the mode.
+            while i >= 0 && reg_val[i as usize] == 0 { i -= 1; }
             while i >= 0 {
                 if setmode(ATA_UDMA0 + i as ULONG) != 0 {
                     set_pci!(reg2, via_pio[8 + i as usize], UCHAR, 1);
