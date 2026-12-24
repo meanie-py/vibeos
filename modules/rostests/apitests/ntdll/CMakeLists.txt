@@ -5,6 +5,7 @@ if(ARCH STREQUAL "arm64")
     add_executable(ntdll_apitest
         RtlLocale.c
         Win10Exports.c
+        Wnf.c
         testlist_arm64.c)
     set_source_files_properties(RtlLocale.c PROPERTIES COMPILE_OPTIONS "-Wno-format")
     target_link_libraries(ntdll_apitest wine ${PSEH_LIB})

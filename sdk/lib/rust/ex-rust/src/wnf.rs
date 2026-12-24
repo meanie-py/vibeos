@@ -40,13 +40,17 @@ extern "system" {
     fn MmGetSessionById(SessionId: ULONG) -> PVOID;
     fn MmQuitNextSession(SessionEntry: PVOID);
     fn PsGetCurrentProcessSessionId() -> ULONG;
+    fn PsChargeProcessPagedPoolQuota(Process: PVOID, Amount: usize) -> NTSTATUS;
+    fn PsReturnProcessPagedPoolQuota(Process: PVOID, Amount: usize);
 }
 
 const TAG_WNF: ULONG = u32::from_le_bytes(*b"Wnf ");
 const NAME_KEY: u64 = 0x41C6_4E6D_A3BC_0074;
 const MAX_DATA: usize = 4096;
-/// Ours: how many temporary names one process may hold. Nothing else bounds them.
-const MAX_TEMPORARY: usize = 4096;
+/// Ours: how much paged pool the temporary names of one process may take. Windows 11 only
+/// charges it to the process, and took 20000 names of 4096 bytes. We charge it too, but our
+/// default quota has no limit, and the whole pool may be 32 MB.
+const MAX_HELD: usize = 4 << 20;
 
 const LIFE_PERMANENT: ULONG = 1;
 const LIFE_TEMPORARY: ULONG = 3;
@@ -208,8 +212,41 @@ impl Scope {
     }
 }
 
+/// Paged pool charged to the process that made a temporary name, returned on drop.
+struct Charge {
+    process: usize,
+    bytes: usize,
+}
+
+impl Charge {
+    /// `held` is what the process has already. Names that outlive their maker (0) are free.
+    fn new(process: usize, held: usize, bytes: usize) -> Result<Self, NTSTATUS> {
+        if process != 0 {
+            if held + bytes > MAX_HELD {
+                return Err(STATUS_QUOTA_EXCEEDED);
+            }
+            // SAFETY: a process with names has not gone through ExpWnfExitProcess, so it exists.
+            let charged = unsafe { PsChargeProcessPagedPoolQuota(process as PVOID, bytes) };
+            if charged < 0 {
+                return Err(charged);
+            }
+        }
+        Ok(Charge { process, bytes })
+    }
+}
+
+impl Drop for Charge {
+    fn drop(&mut self) {
+        if self.process != 0 {
+            // SAFETY: as in `new`; ExpWnfExitProcess drops the last of them.
+            unsafe { PsReturnProcessPagedPoolQuota(self.process as PVOID, self.bytes) }
+        }
+    }
+}
+
 struct Instance {
     scope: Scope,
+    charge: Charge,
     /// The last stamp given out, and whether its data is still there.
     stamp: u32,
     present: bool,
@@ -234,16 +271,20 @@ struct Name {
     security: Security,
     /// The process whose exit ends a temporary name, 0 for others. Only ever compared.
     creator: usize,
+    charge: Charge,
     instances: List<Instance>,
 }
 
 impl Name {
-    fn instance(&mut self, scope: &Scope) -> Result<&mut Instance, NTSTATUS> {
+    /// `held` is what the name's creator has already.
+    fn instance(&mut self, scope: &Scope, held: usize) -> Result<&mut Instance, NTSTATUS> {
         // Looked up twice: one lookup would hold its borrow over the insertion.
         if self.instances.find(|i| i.scope == *scope).is_none() {
+            let charge = Charge::new(self.creator, held, size_of::<Node<Instance>>() + self.max)?;
             let data = Buffer::new(self.max)?;
             self.instances.push(Instance {
                 scope: *scope,
+                charge,
                 stamp: 0,
                 present: false,
                 len: 0,
@@ -294,6 +335,21 @@ impl State {
         self.names
             .find(|n| n.value == value)
             .ok_or(STATUS_OBJECT_NAME_NOT_FOUND)
+    }
+
+    /// The pool charged for the temporary names of `creator`.
+    fn held(&mut self, creator: usize) -> usize {
+        self.names
+            .iter_mut()
+            .filter(|n| n.creator == creator)
+            .map(|n| {
+                n.charge.bytes
+                    + n.instances
+                        .iter_mut()
+                        .map(|i| i.charge.bytes)
+                        .sum::<usize>()
+            })
+            .sum()
     }
 
     /// Mark `event` for the name's subscribers that asked for it, in one scope or in all.
@@ -488,6 +544,11 @@ impl Security {
             Ok(Security(assigned))
         }
     }
+
+    fn size(&self) -> usize {
+        // SAFETY: made by SeAssignSecurity, and never changed.
+        unsafe { ntkrnl_sys::ddk::RtlLengthSecurityDescriptor(self.0) as usize }
+    }
 }
 
 impl Drop for Security {
@@ -654,12 +715,9 @@ pub unsafe extern "system" fn NtCreateWnfStateName(
         }
         let security = Security::capture(SecurityDescriptor, mode)?;
         let creator = if temporary { current_process() } else { 0 };
-        let value = with_state(|s| {
-            if temporary
-                && s.names.iter_mut().filter(|n| n.creator == creator).count() >= MAX_TEMPORARY
-            {
-                return Err(STATUS_QUOTA_EXCEEDED);
-            }
+        let value = with_state(|s| -> Result<u64, NTSTATUS> {
+            let held = if temporary { s.held(creator) } else { 0 };
+            let charge = Charge::new(creator, held, size_of::<Node<Name>>() + security.size())?;
             s.last_name += 1;
             let value = encode(NameLifetime, DataScope, s.last_name);
             let max = MaximumStateSize as usize;
@@ -669,6 +727,7 @@ pub unsafe extern "system" fn NtCreateWnfStateName(
                 max,
                 security,
                 creator,
+                charge,
                 instances: List::new(),
             })?;
             Ok(value)
@@ -723,13 +782,15 @@ pub unsafe extern "system" fn NtUpdateWnfStateData(
         let mut subject = Subject::current();
         let scope = explicit_scope(scope, ExplicitScope as *const u8, &subject, mode)?;
         with_state(|s| {
+            let creator = s.name(name)?.creator;
+            let held = if creator != 0 { s.held(creator) } else { 0 };
             let n = s.name(name)?;
             subject.check(&n.security, WNF_PUBLISH, mode)?;
             check_type(n, type_id.as_ref())?;
             if len > n.max {
                 return Err(STATUS_INVALID_PARAMETER);
             }
-            let i = n.instance(&scope)?;
+            let i = n.instance(&scope, held)?;
             if CheckStamp != 0 && MatchingChangeStamp != i.visible() {
                 return Err(STATUS_UNSUCCESSFUL);
             }

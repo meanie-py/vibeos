@@ -1537,7 +1537,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - the `WNF_*` names Windows defines and its components publish (network state, quiet hours,
     power): STATUS_OBJECT_NAME_NOT_FOUND, so a program that subscribes to one gets an error;
   - `RtlUnsubscribeWnfNotificationWithCompletionCallback`, the kernel's `Ex*Wnf*` exports, and
-    notice of subscribers coming and going (event masks 2, 4 and 8).
+    notice of subscribers coming and going (event masks 2, 4 and 8);
+  - a test for the delivery that a buffer without room for its header does not lose: only ntdll
+    may collect deliveries, so it needs a kernel-mode test;
+  - a real limit on a process's paged pool. Its names are charged to its quota, as on Windows, but
+    our default quota block has no limit, so `wnf.rs` also refuses more than 4 MB (`MAX_HELD`).
   **Owner:** upstream-sync. **Next:** find out which `WNF_*` names real programs subscribe to, and
   publish those we have the state for. **Done when:** such a program gets its notifications.
 - **NtSetDefaultLocale refuses locale ids that Windows 10 accepts (OPEN, filed 2026-12-23 by

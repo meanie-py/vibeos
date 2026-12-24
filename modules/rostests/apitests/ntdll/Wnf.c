@@ -141,6 +141,49 @@ static void TestCreate(void)
     LocalFree(Sd);
 }
 
+static SIZE_T PoolCharged(void)
+{
+    VM_COUNTERS Counters = { 0 };
+    NTSTATUS Status = NtQueryInformationProcess(NtCurrentProcess(), ProcessVmCounters, &Counters, sizeof(Counters), NULL);
+    ok_hex(Status, STATUS_SUCCESS);
+    return Counters.QuotaPagedPoolUsage;
+}
+
+/* The process pays for its names with its paged pool quota, and gets it back. Windows 11 took
+   20000 names with 4096 bytes each; we refuse a process more than 4 MB. */
+static void TestQuota(void)
+{
+    static WNF Names[2000];
+    static const char Data[4096];
+    SIZE_T Before = PoolCharged(), Used;
+    NTSTATUS Status = STATUS_SUCCESS;
+    int Round, i, Count = 0;
+
+    for (Round = 0; Round < 2; Round++)
+    {
+        int Made = 0, Published = 0;
+        for (i = 0; i < _countof(Names); i++)
+        {
+            Status = Create(&Names[i], TEMPORARY, SCOPE_MACHINE, sizeof(Data), NULL, EVERYONE);
+            if (Status != STATUS_SUCCESS) break;
+            Made++;
+            Status = pNtUpdateWnfStateData(&Names[i], Data, sizeof(Data), NULL, NULL, 0, 0);
+            if (Status != STATUS_SUCCESS) break;
+            Published++;
+        }
+        ok(Status == STATUS_SUCCESS || Status == STATUS_QUOTA_EXCEEDED, "status 0x%lx\n", Status);
+        ok(Published >= 900, "only %d names\n", Published);
+        ok(Round == 0 || Published == Count, "%d names, then %d\n", Count, Published);
+        Count = Published;
+        Used = PoolCharged() - Before;
+        ok(Used >= Published * sizeof(Data), "%d names cost %lu bytes\n", Published, (ULONG)Used);
+        trace("%d names of 4096 bytes: status 0x%lx, %lu bytes charged\n", Published, Status, (ULONG)Used);
+        for (i = 0; i < Made; i++) pNtDeleteWnfStateName(&Names[i]);
+        Used = PoolCharged();
+        ok(Used < Before + 0x10000, "%lu bytes charged before, %lu after\n", (ULONG)Before, (ULONG)Used);
+    }
+}
+
 static void TestData(void)
 {
     WNF Name = New(16), Zero = 0, Unknown = WNF_KEY ^ 0xFFFFFFFF00000101ull;
@@ -480,6 +523,7 @@ START_TEST(Wnf)
         return;
     }
     TestCreate();
+    TestQuota();
     TestData();
     TestType();
     TestAccess();
