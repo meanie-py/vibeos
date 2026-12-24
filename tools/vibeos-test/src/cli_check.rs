@@ -1030,10 +1030,7 @@ pub fn source_lints(
     let names: Vec<String> = todo.iter().map(|s| s.name.clone()).collect();
     // A gate whose build of an arch failed names it here (gate_child::check), so a rule
     // that cannot judge that build is not a second, misleading red (verdict::classify).
-    let unbuilt: Vec<&str> = env
-        .get("VIBEOS_GATE_UNBUILT")
-        .map(|v| v.split(',').filter(|a| !a.is_empty()).collect())
-        .unwrap_or_default();
+    let unbuilt = unbuilt_arches(env);
     let items: Vec<Value> = todo
         .iter()
         .map(|s| {
@@ -1300,15 +1297,43 @@ fn committed_drift(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str)
     run.add(st);
 }
 
+/// The arches whose build this gate already reported as failed (gate_child::check).
+fn unbuilt_arches(env: &Environment) -> Vec<&str> {
+    env.get("VIBEOS_GATE_UNBUILT")
+        .map(|v| v.split(',').filter(|a| !a.is_empty()).collect())
+        .unwrap_or_default()
+}
+
+/// The post-link rules of an arch without a kernel image. `check --strict` was asked to judge
+/// that arch, so this fails, unless the gate says its build failed: that is one red, not two.
+/// A build that makes no kernel (`--usermode`, a test tree) skips them.
+fn no_kernel(run: &mut Run, arch: &str, names: &[&str], strict: bool, unbuilt: bool) {
+    let kernel = format!("build-{arch}/ntoskrnl/ntoskrnl.exe");
+    for name in names {
+        run.add(if !strict {
+            Stage::new(name, "skip", format!("no {kernel}"))
+        } else if unbuilt {
+            Stage::new(name, "skip", format!("the gate's {arch} build failed"))
+        } else {
+            let mut st = Stage::new(
+                name,
+                "fail",
+                format!("no {kernel}: nothing was judged. fix: ./vibeos-cli build --arch {arch}"),
+            );
+            st.exit = 2;
+            st
+        });
+    }
+}
+
 /// `run_binary_lints`: post-link plugins in one invocation, judged by their exit codes.
 pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool, python: &str) -> Result<()> {
     if !repo
         .join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe"))
         .is_file()
     {
-        for name in BINARY_RULES {
-            run.add(Stage::new(name, "skip", "no binary"));
-        }
+        // A build knows what it made; only `check --strict` was asked to judge the arch.
+        no_kernel(run, arch, &BINARY_RULES, false, false);
         return Ok(());
     }
     let names = binary_names(arch);
@@ -1402,29 +1427,32 @@ fn spawn_strict_binary(
     })
 }
 
-fn strict_arch_checks(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str) -> Result<()> {
+fn strict_arch_checks(
+    run: &mut Run,
+    repo: &Path,
+    env: &Environment,
+    arch: Option<&str>,
+    python: &str,
+) -> Result<()> {
     committed_drift(run, repo, arch, python);
     if let Some(arch) = arch {
         let built = repo.join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe")).is_file();
-        let strict_only = built.then(|| spawn_strict_binary(repo, arch, python));
+        if !built {
+            let unbuilt = unbuilt_arches(env).contains(&arch);
+            no_kernel(run, arch, &BINARY_RULES, true, unbuilt);
+            no_kernel(run, arch, &STRICT_BINARY_RULES, true, unbuilt);
+            return Ok(());
+        }
+        let strict_only = spawn_strict_binary(repo, arch, python);
         binary_lints(run, repo, arch, true, python)?;
-        match strict_only {
-            Some(handle) => {
-                let results = handle
-                    .join()
-                    .map_err(|_| Error::new("strict binary lints: worker panicked"))?;
-                for name in STRICT_BINARY_RULES {
-                    let cp = results.get(name).cloned().unwrap_or_else(|| {
-                        Done::fatal(format!("FATAL: vibeos-lint returned no {name} result"))
-                    });
-                    record_binary(run, repo, name, &cp, true)?;
-                }
-            }
-            None => {
-                for name in STRICT_BINARY_RULES {
-                    run.add(Stage::new(name, "skip", "no binary"));
-                }
-            }
+        let results = strict_only
+            .join()
+            .map_err(|_| Error::new("strict binary lints: worker panicked"))?;
+        for name in STRICT_BINARY_RULES {
+            let cp = results.get(name).cloned().unwrap_or_else(|| {
+                Done::fatal(format!("FATAL: vibeos-lint returned no {name} result"))
+            });
+            record_binary(run, repo, name, &cp, true)?;
         }
     }
     Ok(())
@@ -1626,7 +1654,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                 }
             }
             "source" => source_lints(&mut run, repo, env, &specs, true, None, None, &python, false)?,
-            _ => strict_arch_checks(&mut run, repo, arch, &python)?,
+            _ => strict_arch_checks(&mut run, repo, env, arch, &python)?,
         },
         "partial" => {
             let only = names_of(&plan["only"]);
@@ -1658,7 +1686,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                 true,
             )?;
             if strict {
-                strict_arch_checks(&mut run, repo, arch, &python)?;
+                strict_arch_checks(&mut run, repo, env, arch, &python)?;
             }
         }
     }
@@ -1667,6 +1695,29 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 
 #[cfg(test)]
 mod tests {
+    /// An arch that was to be judged and has no kernel is a failure, never a quiet skip.
+    #[test]
+    fn an_arch_without_a_kernel_is_not_a_pass() {
+        let status = |strict, unbuilt| {
+            let mut run = Run::new("check-test", "i386").unwrap();
+            no_kernel(&mut run, "i386", &["scan_ud2"], strict, unbuilt);
+            run.state()["stages"][0]["status"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(status(true, false), "fail");
+        assert_eq!(
+            status(true, true),
+            "skip",
+            "the gate already reported that build"
+        );
+        assert_eq!(status(false, false), "skip", "a build that makes no kernel");
+        let env: Environment = [("VIBEOS_GATE_UNBUILT".to_owned(), "arm64,i386".to_owned())].into();
+        assert_eq!(unbuilt_arches(&env), ["arm64", "i386"]);
+        assert!(unbuilt_arches(&Environment::default()).is_empty());
+    }
+
     /// The whole step, with a real lock that no build holds: gone after half a second.
     #[test]
     fn a_stale_configure_is_regenerated_though_its_lock_was_taken_for_a_moment() {

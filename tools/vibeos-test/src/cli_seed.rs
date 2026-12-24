@@ -376,7 +376,12 @@ pub fn untracked_glob_inputs(repo: &Path, arch: &str) -> Result<Vec<String>> {
 ///
 /// Without fingerprints cargo rebuilds what it is next asked for, from the lane's sources; a
 /// cell cache hit never runs cargo. Cell compiles still come from sccache.
-fn drop_cargo_fingerprints(root: &Path) -> Result<usize> {
+///
+/// Under `tools` (the lane's own `.cache`) the compiled units go too: cargo can never use them
+/// again, and 15.6G of them stayed in one lane (vibeos-lint, 2026-12-24). The finished tools
+/// beside them stay, and so does `incremental/`, which rustc checks by content. A profile a
+/// cargo holds keeps its units; `prune --trim` finds them later.
+fn drop_cargo_fingerprints(root: &Path, tools: Option<&Path>) -> Result<usize> {
     let mut dropped = 0;
     let mut todo = vec![root.to_path_buf()];
     while let Some(dir) = todo.pop() {
@@ -396,6 +401,9 @@ fn drop_cargo_fingerprints(root: &Path) -> Result<usize> {
             }
             if entry.file_name() == ".fingerprint" {
                 at(&entry.path(), fs::remove_dir_all(entry.path()))?;
+                if tools.is_some_and(|t| dir.starts_with(t)) {
+                    drop_units(&dir)?;
+                }
                 dropped += 1;
                 profile = true;
             } else {
@@ -468,6 +476,23 @@ fn drop_unlinked_units(repo: &Path, new: &Path, trees: &[PathBuf]) -> Result<usi
     Ok(dropped)
 }
 
+/// Remove a cargo profile's compiled units, unless a cargo holds the profile.
+fn drop_units(profile: &Path) -> Result<()> {
+    let lock = profile.join(".cargo-lock");
+    let Ok(held) = File::options().read(true).write(true).open(&lock) else {
+        return Ok(());
+    };
+    if held.try_lock().is_err() {
+        return Ok(());
+    }
+    for units in ["deps", "build"].map(|d| profile.join(d)) {
+        if fs::symlink_metadata(&units).is_ok_and(|m| m.is_dir()) {
+            at(&units, fs::remove_dir_all(&units))?;
+        }
+    }
+    at(&lock, held.unlock())
+}
+
 /// Fingerprints go before any date moves: a seed that stops between the two must not leave
 /// 2001 dates beside old fingerprints. A cargo running after this compiles the lane's own
 /// sources, which dating does not change. Beside another build (`alone` false) no source is
@@ -475,7 +500,7 @@ fn drop_unlinked_units(repo: &Path, new: &Path, trees: &[PathBuf]) -> Result<usi
 fn forget_then_date(repo: &Path, commit: &str, alone: bool) -> Result<(usize, usize, usize)> {
     let mut dropped = 0;
     if alone {
-        dropped = drop_cargo_fingerprints(repo)?;
+        dropped = drop_cargo_fingerprints(repo, Some(&repo.join(".cache")))?;
         let marker = repo.join(FORGOTTEN);
         at(&marker, fs::create_dir_all(marker.parent().unwrap()))?;
         at(&marker, fs::write(&marker, format!("{commit}\n")))?;
@@ -507,7 +532,7 @@ pub fn publish(repo: &Path, arch: &str, root: &Path, store: &Path) -> Result<Val
     clone_trees(repo, &new, &trees)?;
     steps.did("copy");
     let units_dropped = drop_unlinked_units(repo, &new, &trees)?;
-    let fingerprints_dropped = drop_cargo_fingerprints(&new)?;
+    let fingerprints_dropped = drop_cargo_fingerprints(&new, None)?;
     let stamps: Vec<PathBuf> = STAMPS.iter().map(PathBuf::from).collect();
     clone_trees(repo, &new, &stamps)?;
     if clean_commit(repo)? != commit {
@@ -1140,12 +1165,22 @@ mod tests {
         let own = ".cache/vibeos-lint/target/release";
         write(&b, &format!("{own}/.fingerprint/vibeos-lint-1/bin-vibeos-lint"), "before the merge");
         write(&b, &format!("{own}/vibeos-lint"), "binary");
+        for f in ["deps/libx-0123456789abcdef.rlib", "build/x-0123456789abcdef/out/y", "incremental/x/z", ".cargo-lock"] {
+            write(&b, &format!("{own}/{f}"), "before the merge");
+            write(&b, &format!(".cache/held/release/{f}"), "a cargo is at work here");
+        }
+        write(&b, ".cache/held/release/.fingerprint/x-1/lib-x", "before the merge");
+        let held = File::options().write(true).open(b.join(".cache/held/release/.cargo-lock")).unwrap();
+        held.lock().unwrap();
         write(tmp.path(), "elsewhere/release/.fingerprint/y", "another tree's");
         std::os::unix::fs::symlink(tmp.path().join("elsewhere"), b.join(".cache/link")).unwrap();
         let got = provision(&b, "i386", &seeds, &seeds.join("store")).unwrap();
-        assert_eq!(got["fingerprint_dirs_dropped"], 1, "the snapshot brought none");
+        assert_eq!(got["fingerprint_dirs_dropped"], 2, "the snapshot brought none");
         assert!(b.join(FORGOTTEN).is_file(), "the cell cache may record from here");
         assert!(!b.join(own).join(".fingerprint").exists() && b.join(own).join("vibeos-lint").exists());
+        assert!(!b.join(own).join("deps").exists() && !b.join(own).join("build").exists());
+        assert!(b.join(own).join("incremental/x/z").exists());
+        assert!(b.join(".cache/held/release/deps").exists());
         assert!(b.join(body).join("librtl_diag.a").exists() && !b.join(body).join(".fingerprint").exists());
         assert!(tmp.path().join("elsewhere/release/.fingerprint/y").exists());
     }
