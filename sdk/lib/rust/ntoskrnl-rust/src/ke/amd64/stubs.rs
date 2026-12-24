@@ -205,24 +205,10 @@ pub unsafe extern "system" fn KiSwapProcess(
     let Pcr = KeGetPcr() as PKIPCR;
     
     #[cfg(feature = "smp")]
-    {
-        // C: InterlockedXor64(&Process->ActiveProcessors, Pcr->Prcb.SetMember)
-        // (Prcb is a direct embedded field of amd64 KIPCR).
-        use core::sync::atomic::{AtomicU64, Ordering};
-        let set_member = (*Pcr).Prcb.SetMember as u64;
-        AtomicU64::from_ptr(
-            core::ptr::addr_of_mut!((*(NewProcess as *mut _KPROCESS)).ActiveProcessors) as *mut u64,
-        )
-        .fetch_xor(set_member, Ordering::SeqCst);
-        AtomicU64::from_ptr(
-            core::ptr::addr_of_mut!((*(OldProcess as *mut _KPROCESS)).ActiveProcessors) as *mut u64,
-        )
-        .fetch_xor(set_member, Ordering::SeqCst);
-    }
-    
-    core::arch::x86_64::_mm_mfence();
+    crate::ke::amd64::ipi::ki_load_process(NewProcess as *mut _, OldProcess as *mut _);
+    #[cfg(not(feature = "smp"))]
     core::arch::asm!("mov cr3, {}", in(reg) (*(NewProcess as *mut _KPROCESS)).DirectoryTableBase[0]);
-    
+
     (*(*Pcr).__bindgen_anon_1.__bindgen_anon_1.TssBase).IoMapBase = (*(NewProcess as *mut _KPROCESS)).IopmOffset;
 }
 

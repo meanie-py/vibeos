@@ -131,6 +131,31 @@ static KiTbFlushOwner: core::sync::atomic::AtomicUsize = core::sync::atomic::Ato
 #[cfg(feature = "smp")]
 static KiTbUnlisted: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// Load `new`'s page tables in place of `old`'s, and keep both sets right: this processor is in a
+/// process's set for as long as it has that process's page tables loaded. The bit is set before the
+/// load, so that whoever reads the set without it knows that the load, which empties the TLB of user
+/// addresses, comes after their change to the page tables. The C toggles with XOR, and only on
+/// attach and detach; a processor that came to the process through a thread switch was missing.
+///
+/// Runs at DISPATCH_LEVEL or above, and `old` can't go away: on a thread switch the old thread still
+/// has SwapBusy set, on attach and detach the caller holds both.
+#[cfg(feature = "smp")]
+#[inline(always)]
+pub unsafe fn ki_load_process(
+    new: *mut ntkrnl_sys::ddk::_KPROCESS,
+    old: *mut ntkrnl_sys::ddk::_KPROCESS,
+) {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    let me = (*ntkrnl_sys::cpu::pinned_prcb()).SetMember;
+    AtomicU64::from_ptr(core::ptr::addr_of_mut!((*new).ActiveProcessors) as *mut u64)
+        .fetch_or(me, Ordering::SeqCst);
+    core::arch::asm!("mov cr3, {}", in(reg) (*new).DirectoryTableBase[0], options(nostack, preserves_flags));
+    if old != new {
+        AtomicU64::from_ptr(core::ptr::addr_of_mut!((*old).ActiveProcessors) as *mut u64)
+            .fetch_and(!me, Ordering::SeqCst);
+    }
+}
+
 /// Run by each processor for itself, so it needs no care about processors that are just switching:
 /// a switch sets the bit before it loads CR3 and clears it after it has loaded another.
 #[cfg(feature = "smp")]
@@ -144,7 +169,9 @@ unsafe fn ki_tb_check_listed(me: u64) {
     let cr3: u64;
     core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nostack, nomem));
     let set = AtomicU64::from_ptr(core::ptr::addr_of_mut!((*owner).ActiveProcessors) as *mut u64);
-    if cr3 >> 12 == (*owner).DirectoryTableBase[0] as u64 >> 12 && set.load(Ordering::SeqCst) & me == 0 {
+    if cr3 >> 12 == (*owner).DirectoryTableBase[0] as u64 >> 12
+        && set.load(Ordering::SeqCst) & me == 0
+    {
         KiTbUnlisted.fetch_or(me, Ordering::SeqCst);
     }
 }
@@ -383,7 +410,10 @@ unsafe fn ki_tb_shootdown(va: u64) {
     // this thread runs in or is attached to.
     const USER_LIMIT: u64 = 0x0000_8000_0000_0000; // canonical lower half
     let owner = if va < USER_LIMIT {
-        (*ntkrnl_sys::inline::tier1::KeGetCurrentThread()).__bindgen_anon_1.ApcState.Process as usize
+        (*ntkrnl_sys::inline::tier1::KeGetCurrentThread())
+            .__bindgen_anon_1
+            .ApcState
+            .Process as usize
     } else {
         0
     };
@@ -430,7 +460,8 @@ unsafe fn ki_tb_shootdown(va: u64) {
         KeLowerIrql(prev);
     }
     if unlisted != 0 {
-        static REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        static REPORTED: core::sync::atomic::AtomicBool =
+            core::sync::atomic::AtomicBool::new(false);
         if !REPORTED.swap(true, Ordering::Relaxed) {
             ntkrnl_sys::ASSERT!(unlisted == 0);
         }
