@@ -17,9 +17,11 @@
  * outlives a boot) checks that a Device Manager disable survives a reboot. First run: disable
  * the idle root instance, register itself under Run, reboot. Second run: the root must come
  * up stopped with CM_PROB_DISABLED and CONFIGFLAG_DISABLED still set; enable it, clean up.
+ * It also checks that text setup's screen driver can't take the display from the desktop.
  * Both runs also check that the desktop is Administrator's own (check_user).
  * Verdict: "[SYSFBPROBE] done VERDICT=PASS|FAIL". */
 #include <windows.h>
+#include <winioctl.h>
 #include <setupapi.h>
 #include <cfgmgr32.h>
 #include <regstr.h>
@@ -348,6 +350,28 @@ static void check_user(void)
     }
 }
 
+/* Text setup's screen driver starts on installed systems too, and any program can open it. It
+ * must not take the display while win32k has it. */
+static void check_text_screen_refused(void)
+{
+    HANDLE screen = CreateFileA("\\\\.\\BlueScreen", GENERIC_READ | GENERIC_WRITE,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    CHECK(screen != INVALID_HANDLE_VALUE, "opening the text screen failed: %lu\n", GetLastError());
+    if (screen == INVALID_HANDLE_VALUE)
+        return;
+    const DWORD reset_screen = CTL_CODE(FILE_DEVICE_SCREEN, 0x800, METHOD_BUFFERED, FILE_WRITE_ACCESS);
+    ULONG enable = 1;
+    DWORD got = 0;
+    BOOL taken = DeviceIoControl(screen, reset_screen, &enable, sizeof(enable), NULL, 0, &got, NULL);
+    CHECK(!taken, "the text screen took the display from the desktop\n");
+    /* Written text is kept by the driver and must not reach the picture. */
+    WriteFile(screen, "text setup", 10, &got, NULL);
+    CloseHandle(screen);
+    check_screen("text screen");
+    if (!taken)
+        SAY("text screen: refused while the desktop runs\n");
+}
+
 static int persist(void)
 {
     char self[MAX_PATH], state[MAX_PATH + 16], cmd[MAX_PATH + 16];
@@ -425,6 +449,7 @@ static int persist(void)
         SAY("persist: root enabled: started=%d problem=%lu ConfigFlags=0x%lx\n", up, problem, flags);
         CHECK(up && problem == 0 && !(flags & CONFIGFLAG_DISABLED), "re-enable after the reboot failed\n");
         check_screen("persist");
+        check_text_screen_refused();
         HKEY run;
         if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, RUN_KEY, 0, KEY_SET_VALUE, &run) == ERROR_SUCCESS) {
             RegDeleteValueA(run, RUN_VALUE);
