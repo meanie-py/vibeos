@@ -1,0 +1,18 @@
+# textscreen-rust: the character cells of blue.sys's text screen. See src/lib.rs.
+[package]
+name = "textscreen-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+
+[package.metadata.difftest]
+# Run the #[test]s in `vibeos-cli difftest` (and so in the gate).
+host-tests = true

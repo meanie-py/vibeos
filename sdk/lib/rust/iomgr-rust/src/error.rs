@@ -779,6 +779,7 @@ pub unsafe extern "system" fn IoRaiseInformationalHardError(
 ) -> BOOLEAN {
     let _String = opaque_ptr(_String);
     let _Thread = opaque_ptr(_Thread);
+    DPRINT1!("IoRaiseInformationalHardError: %lx, '%wZ'\n", _ErrorStatus, _String);
     0u8
 }
 

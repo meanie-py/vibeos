@@ -128,6 +128,7 @@ pub unsafe extern "system" fn IopBootLog(DriverName: PUNICODE_STRING, Success: B
         core::ptr::addr_of_mut!(ObjectAttributes),
     );
     if Status < 0 {
+        DPRINT1!("ZwOpenKey() failed (Status %lx)\n", Status);
         ExReleaseResourceLite(core::ptr::addr_of_mut!(IopBootLogResource));
         return;
     }
@@ -153,6 +154,7 @@ pub unsafe extern "system" fn IopBootLog(DriverName: PUNICODE_STRING, Success: B
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("ZwCreateKey() failed (Status %lx)\n", Status);
         ZwClose(ControlSetKey);
         ExReleaseResourceLite(core::ptr::addr_of_mut!(IopBootLogResource));
         return;
@@ -175,6 +177,8 @@ pub unsafe extern "system" fn IopBootLog(DriverName: PUNICODE_STRING, Success: B
 
     if Status >= 0 {
         IopLogEntryCount += 1;
+    } else {
+        DPRINT1!("NtSetValueKey() failed (Status %lx)\n", Status);
     }
 
     ExReleaseResourceLite(core::ptr::addr_of_mut!(IopBootLogResource));
@@ -214,6 +218,7 @@ unsafe fn IopWriteLogFile(LogText: PWSTR) -> NTSTATUS {
         0,
     );
     if Status < 0 {
+        DPRINT1!("ZwCreateFile() failed (Status %lx)\n", Status);
         return Status;
     }
 
@@ -230,6 +235,7 @@ unsafe fn IopWriteLogFile(LogText: PWSTR) -> NTSTATUS {
             core::ptr::null_mut(),
         );
         if Status < 0 {
+            DPRINT1!("ZwWriteFile() failed (Status %lx)\n", Status);
             ZwClose(FileHandle);
             return Status;
         }
@@ -248,6 +254,10 @@ unsafe fn IopWriteLogFile(LogText: PWSTR) -> NTSTATUS {
     );
 
     ZwClose(FileHandle);
+
+    if Status < 0 {
+        DPRINT1!("ZwWriteFile() failed (Status %lx)\n", Status);
+    }
 
     Status
 }
@@ -289,6 +299,7 @@ unsafe fn IopCreateLogFile() -> NTSTATUS {
         0,
     );
     if Status < 0 {
+        DPRINT1!("ZwCreateFile() failed (Status %lx)\n", Status);
         return Status;
     }
 
@@ -305,6 +316,10 @@ unsafe fn IopCreateLogFile() -> NTSTATUS {
         core::ptr::addr_of_mut!(ByteOffset),
         core::ptr::null_mut(),
     );
+
+    if Status < 0 {
+        DPRINT1!("ZwWriteKey() failed (Status %lx)\n", Status);
+    }
 
     ZwClose(FileHandle);
 
@@ -332,12 +347,15 @@ pub unsafe extern "system" fn IopSaveBootLogToFile() {
 
     Status = IopCreateLogFile();
     if Status < 0 {
+        DPRINT1!("IopCreateLogFile() failed (Status %lx)\n", Status);
+        DPRINT1!("IopWriteLogFile() failed (Status %lx)\n", Status);
         ExReleaseResourceLite(core::ptr::addr_of_mut!(IopBootLogResource));
         return;
     }
 
     Status = IopWriteLogFile(core::ptr::null_mut());
     if Status < 0 {
+        DPRINT1!("IopWriteLogFile() failed (Status %lx)\n", Status);
         ExReleaseResourceLite(core::ptr::addr_of_mut!(IopBootLogResource));
         return;
     }
