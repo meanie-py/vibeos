@@ -107,7 +107,8 @@ fn live_cells(build: &Path) -> BTreeMap<String, Vec<PathBuf>> {
                 continue;
             };
             let cells = cells_named(&text);
-            if cells.len() == 1 {
+            // The image of a retired module goes, its depfile stays (libtirpc, 2026-12-24).
+            if cells.len() == 1 && dir.join(pe).is_file() {
                 let krate = cells.into_iter().next().unwrap();
                 out.entry(krate).or_default().push(dir.join(pe));
             }
@@ -175,6 +176,13 @@ fn restored_unit(marker: &str, krate: &str) -> Result<Option<String>, String> {
 /// image, the marker's for a restored one. Without a record a lone unit is taken, as the
 /// only link there was; several are an Err, never a guess.
 pub(super) fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, PathBuf), String> {
+    unit_of(root, arch, krate, &[])
+}
+
+/// `unit`, for a cell whose build-dir images are `pes`. A cell that moved to another target
+/// triple leaves its old unit beside the new one, and the images' depfiles name the one in
+/// use: lfbbvid on i386 was in both, and no gate had judged it until 2026-12-24.
+fn unit_of(root: &Path, arch: &str, krate: &str, pes: &[PathBuf]) -> Result<(PathBuf, PathBuf), String> {
     let manifest = fs::read_to_string(root.join("sdk/lib/rust").join(krate).join("Cargo.toml"))
         .map_err(|e| format!("{krate}/Cargo.toml: {e}"))?;
     let bins = bin_names(&manifest);
@@ -199,7 +207,21 @@ pub(super) fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, Pat
         }
     }
     if found.len() > 1 {
-        return Err(format!("build-script units in {} shards", found.len()));
+        let depfiles: String = pes
+            .iter()
+            .flat_map(|p| ["d", "cargo.d"].map(|x| format!("{}.{x}", p.display())))
+            .filter_map(|p| fs::read_to_string(p).ok())
+            .collect();
+        let named = |release: &Path| {
+            let dir = release.strip_prefix(&target).unwrap_or(release);
+            depfiles.contains(&format!("/{}/build/{krate}-", dir.display()))
+        };
+        if found.keys().filter(|r| named(r)).count() == 1 {
+            found.retain(|r, _| named(r));
+        }
+    }
+    if found.len() > 1 {
+        return Err(format!("build-script units for {} targets, and no depfile names one of them", found.len()));
     }
     let (release, units) = found
         .pop_first()
@@ -408,7 +430,7 @@ enum Scan {
 }
 
 fn scan_cell(ctx: &BinaryContext, nm: &str, krate: &str, pes: &[PathBuf]) -> Result<Scan, String> {
-    let (output, image) = match unit(&ctx.root, &ctx.arch, krate) {
+    let (output, image) = match unit_of(&ctx.root, &ctx.arch, krate, pes) {
         Ok(u) => u,
         Err(e) => return Ok(Scan::Skipped(format!("{krate}: {e}"))),
     };
@@ -564,10 +586,24 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if scanned == 0 {
         return Err(format!("{head}{RULE}: no cell could be scanned"));
     }
-    Ok(CheckOutput::new(
-        format!("{head}{out}"),
-        if new > 0 { 1 } else { 0 },
-    ))
+    if !skipped.is_empty() {
+        head.push_str(&format!("JUDGED ONLY {scanned} of {} cells\n", scanned + skipped.len()));
+    }
+    let out = CheckOutput::new(format!("{head}{out}"), if new > 0 { 1 } else { 0 });
+    let missing = if too_few(scanned, skipped.len()) { skipped } else { vec![] };
+    Ok(out.reading(scanned, missing))
+}
+
+/// Whether so few cells were judged that finding nothing means nothing: fewer than half.
+///
+/// The skipped ones are nearly all cells that the cell cache restored, whose link line and
+/// unit-local body archives it does not keep. The gates of 23 and 24 December 2026 judged 67
+/// to 99% of them, a green one among those at 69%, so a stricter limit would stop good
+/// batches; 0 of 708 passed, and 4 of 708 did in a seeded tree.
+/// Planned end: once a restored cell can be judged (roadmap, "A cell-cache hit leaves the
+/// unit's own body archives stale"), every skipped cell is missing, and this goes.
+fn too_few(scanned: usize, skipped: usize) -> bool {
+    scanned < skipped
 }
 
 #[cfg(test)]
@@ -837,6 +873,30 @@ cargo:rustc-link-arg=--entry=DllMain
             .picked()
             .unwrap_err()
             .contains("2 build-script units, and nothing records"));
+    }
+
+    #[test]
+    fn of_two_targets_the_one_the_images_depfile_names_counts() {
+        let mut t = Tree::new();
+        t.link(1, "new");
+        let old = "sdk/lib/rust/target/cell-link-v1-i386-3/old/release/build/x-cargo-0000000000000009";
+        t.put(&format!("{old}/output"), "cargo:x\n");
+        let pe = t.put("build-i386/x.dll", "MZ");
+        let picked = || unit_of(&t.0, "i386", "x-cargo", std::slice::from_ref(&pe)).map(|(o, _)| o);
+        assert!(picked().unwrap_err().contains("for 2 targets"));
+        let new = format!("{}/build/x-cargo-0000000000000001/output", Tree::RELEASE);
+        t.put("build-i386/x.dll.d", &format!("x.dll: /tmp/vibeos/{new} /tmp/vibeos/sdk/lib/rust/x-cargo/build.rs\n"));
+        assert_eq!(picked(), Ok(t.0.join(new)));
+        // A depfile without its image is what a retired module leaves.
+        assert_eq!(live_cells(&t.0.join("build-i386")).len(), 1);
+        fs::remove_file(&pe).unwrap();
+        assert!(live_cells(&t.0.join("build-i386")).is_empty());
+    }
+
+    #[test]
+    fn fewer_than_half_the_cells_is_too_few() {
+        assert!(too_few(4, 704) && too_few(0, 708));
+        assert!(!too_few(474, 234) && !too_few(709, 0) && !too_few(354, 354));
     }
 
     #[test]

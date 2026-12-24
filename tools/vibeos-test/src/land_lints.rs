@@ -31,7 +31,8 @@ pub fn command(arch: &str) -> String {
 /// One rule's result in one run.
 #[derive(Clone, Debug, PartialEq)]
 enum Verdict {
-    Clean,
+    /// Nothing found, and what it says about input that it did not read (or nothing).
+    Clean(String),
     Found(String),
     /// It could not judge: what it said.
     Unjudged(String),
@@ -47,7 +48,11 @@ fn verdict(stage: &Value) -> Option<Verdict> {
         stage["status"].as_str()?,
         stage["exit"].as_i64().unwrap_or(0),
     ) {
-        ("ok", _) => Some(Verdict::Clean),
+        // Any other detail is a count that says all is well (committed_drift).
+        ("ok", _) => Some(Verdict::Clean(match text(&stage["detail"]) {
+            part if part.starts_with("judged only ") => part,
+            _ => String::new(),
+        })),
         // No such rule for this arch, or no kernel.
         ("skip", _) => None,
         (_, 1) => Some(Verdict::Found(said())),
@@ -174,7 +179,8 @@ fn known(runs: &[LintRun], head: &str) -> String {
             .filter(|r| r.arch == *arch && r.id >= built.id)
             .filter_map(|r| r.results.get(rule));
         match said.next() {
-            Some(Verdict::Clean) => clean += 1,
+            Some(Verdict::Clean(part)) if part.is_empty() => clean += 1,
+            Some(Verdict::Clean(part)) => missing.push(format!("{rule}: found nothing, but {part}")),
             Some(Verdict::Unjudged(why) | Verdict::Found(why)) => {
                 missing.push(format!("{rule}: {why}"))
             }
@@ -349,6 +355,11 @@ mod tests {
                 && !note.contains("scan_xchg_ebx_deref"),
             "{note}"
         );
+        // One that read only part of its input is not counted as clean.
+        let mut part = stage("scan_import_shadows", 0);
+        part["detail"] = json!("judged only 487 of 709 cells");
+        let note = land(&[run("1", "build", "c", flex(0)), run("2", "check-arch", "c", vec![part])]).unwrap();
+        assert!(note.contains("2 clean") && note.contains("found nothing, but judged only 487 of 709 cells"), "{note}");
         // The check that follows the build judges what the build could not.
         let all = rules().map(|r| stage(r, 0)).collect();
         let note = land(&[
