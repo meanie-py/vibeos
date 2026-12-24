@@ -463,8 +463,9 @@ pub struct VmConfig {
 /// The host side of one guestfwd. Windows' localhost relay sometimes accepts QEMU's connection
 /// and drops it without it ever reaching the listener in WSL, or takes 100 s over it, so QEMU
 /// gets this VM's own address (`backend::own_ip`). QEMU connects once, at launch, and a lost
-/// connection left the guestfwd dead for the whole boot; `reconnect-ms` makes it try again. It also makes the
-/// first connection in the background, and QEMU drops what the guest sends before there is one:
+/// connection left the guestfwd dead for the whole boot; `reconnect-ms` makes it try again. It
+/// also makes the first connection in the background, and QEMU drops what the guest sends before
+/// there is one:
 /// `Vm::release_guest` keeps the guest paused until then.
 ///
 /// Windows launches only: `reconnect-ms` needs QEMU 9.2, and the Linux QEMU here (8.2.2) refuses
@@ -1057,7 +1058,10 @@ impl Vm {
                 .live_log
                 .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
             let server = EchoServer::new(&log)?;
-            echo.extend(["-chardev".into(), guestfwd_chardev(&id, &echo_host, server.port)]);
+            echo.extend([
+                "-chardev".into(),
+                guestfwd_chardev(&id, &echo_host, server.port),
+            ]);
             self.echo.push(server);
         }
         let mut cmd = vec![

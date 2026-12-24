@@ -1728,6 +1728,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   had sent its one-shot probes by then, and QEMU drops data for a socket that is not connected. So
   the harness starts QEMU paused and lets the guest run once every echo server has its connection
   (`Vm::release_guest`, 90 s at most).
+  That was not enough either: in `20261223-220010-syk663` (logs in the same folder) the guest was let
+  go after 90 s and the connections arrived at 102.2 and 103.3 s. QEMU went to 127.0.0.1, where
+  Windows' localhost relay passes connections on to WSL. It now gets WSL's own address
+  (`backend::own_ip`), which leaves the relay out. The first five smokes with that all passed, with
+  every connection there within 1.2 s (`20261224-025419-aRsOM3` to `20261224-030255-v5CgjK`). The
+  count to 50 starts again with them.
   **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
   `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
   `smoke:net`). **Done when:** 50 net runs in a row pass.
