@@ -1,4 +1,4 @@
-//! UEFI firmware blobs (`qemu/QEMU_EFI.fd`, `efivars.fd`, `OVMF32_{CODE,VARS}.fd`).
+//! UEFI firmware blobs (`qemu/QEMU_EFI.fd`, `efivars.fd`).
 //!
 //! They are NOT tracked in git (2026-12-10: the repo is public, and shipping third-party
 //! firmware binaries in it was never the intent). The exact bytes every boot has used since
@@ -103,8 +103,6 @@ pub fn ensure(root: &Path, name: &str) -> Result<PathBuf> {
 pub fn names_for(arch: &str) -> &'static [&'static str] {
     if arch.starts_with("arm64") {
         &["QEMU_EFI.fd", "efivars.fd"]
-    } else if arch.starts_with("i386") {
-        &["OVMF32_CODE.fd", "OVMF32_VARS.fd"]
     } else {
         &[]
     }

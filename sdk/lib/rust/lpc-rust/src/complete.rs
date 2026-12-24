@@ -361,6 +361,7 @@ pub unsafe extern "system" fn NtAcceptConnectPort(
     }
 
     if accept_connection == 0 {
+        DPRINT1!("LPC connection was refused\n");
         // Connection refused - go to cleanup
         if !client_section_to_map.is_null() {
             ObDereferenceObject(client_section_to_map);
@@ -448,6 +449,7 @@ pub unsafe extern "system" fn NtAcceptConnectPort(
             (*server_port).__bindgen_anon_1.MappingProcess = PsGetCurrentProcess();
             ObReferenceObject((*server_port).__bindgen_anon_1.MappingProcess as PVOID);
         } else {
+            DPRINT1!("Client section mapping failed: %lx\n", status);
             ObDereferenceObject(server_port as PVOID);
             if !client_section_to_map.is_null() {
                 ObDereferenceObject(client_section_to_map);
