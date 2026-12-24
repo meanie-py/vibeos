@@ -365,7 +365,7 @@ pub unsafe fn RedrawWindow(hWnd: HWND, lprcUpdate: *const RECT, hrgnUpdate: HRGN
 
 #[inline]
 pub unsafe fn DestroyWindow(hWnd: HWND) -> BOOL {
-    NtUserDestroyWindow(hWnd) as BOOL
+    NtUserDestroyWindow(hWnd)
 }
 
 #[inline]
@@ -380,7 +380,7 @@ pub unsafe fn GetGUIThreadInfo(idThread: DWORD, lpgui: LPGUITHREADINFO) -> BOOL 
 
 #[inline]
 pub unsafe fn GetTitleBarInfo(hwnd: HWND, pti: PTITLEBARINFO) -> BOOL {
-    NtUserGetTitleBarInfo(hwnd, pti) as BOOL
+    NtUserGetTitleBarInfo(hwnd, pti)
 }
 
 #[inline]

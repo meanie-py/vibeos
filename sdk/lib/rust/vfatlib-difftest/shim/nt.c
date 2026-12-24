@@ -6,6 +6,8 @@
 #include <unistd.h>
 #include <fcntl.h>
 int shim_refuse_lock;
+static int reads;
+int shim_fail_write; /* the n-th write fails, from 1 */
 static int locked, dismounted;
 
 void shim_print(const char *text) { fputs(text, stdout); fflush(stdout); }
@@ -23,15 +25,18 @@ NTSTATUS NtOpenFile(HANDLE *h, ULONG access, OBJECT_ATTRIBUTES *o, IO_STATUS_BLO
     *h = (HANDLE)(intptr_t)fd; printf("NT: open %s\n", access & FILE_GENERIC_WRITE ? "rw" : "ro");
     return 0;
 }
-NTSTATUS NtClose(HANDLE h) { printf("NT: close\n"); return close((int)(intptr_t)h) ? 0xC0000008 : 0; }
+NTSTATUS NtClose(HANDLE h) { printf("NT: close after %d reads\n", reads); return close((int)(intptr_t)h) ? 0xC0000008 : 0; }
 NTSTATUS NtReadFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, PVOID b, ULONG n, LARGE_INTEGER *o, ULONG *k)
 {
+    reads++;
     ssize_t got = pread((int)(intptr_t)h, b, n, o->QuadPart);
     return got == (ssize_t)n ? 0 : 0xC0000011;
 }
 NTSTATUS NtWriteFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, PVOID b, ULONG n, LARGE_INTEGER *o, ULONG *k)
 {
-    printf("NT: write %s\n", locked && !dismounted ? "locked" : "UNLOCKED");
+    static int writes;
+    printf("NT: write %s%s\n", locked && !dismounted ? "locked" : "UNLOCKED", o->QuadPart ? "" : " boot");
+    if (++writes == shim_fail_write) return 0xC0000185;
     return pwrite((int)(intptr_t)h, b, n, o->QuadPart) == (ssize_t)n ? 0 : 0xC0000022;
 }
 NTSTATUS NtFsControlFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, ULONG code, PVOID in, ULONG il, PVOID out, ULONG ol)
@@ -52,3 +57,4 @@ PVOID RtlAllocateHeap(PVOID h, ULONG f, SIZE_T n) { return f & HEAP_ZERO_MEMORY 
 BOOLEAN RtlFreeHeap(PVOID h, ULONG f, PVOID p) { free(p); return 1; }
 void RtlTimeToTimeFields(LARGE_INTEGER *t, TIME_FIELDS *f) { memset(f, 0, sizeof *f); f->Year = 2026; f->Month = f->Day = 1; }
 void RtlSecondsSince1970ToTime(ULONG s, LARGE_INTEGER *t) { t->QuadPart = s; }
+NTSTATUS NtFlushBuffersFile(HANDLE h, IO_STATUS_BLOCK *i) { printf("NT: flush\n"); return 0; }

@@ -2675,6 +2675,11 @@ unsafe fn co_WinPosSetWindowPos(
                         IntInvalidateWindows(Parent, DirtyRgn, RDW_ERASE | RDW_INVALIDATE);
                         co_IntPaintWindows(Parent, RDW_NOCHILDREN, 0);
                     }
+                    if (WinPos.flags & SWP_SHOWWINDOW) != 0 && VisBefore.is_null() {
+                        // Shown anew: its frame is painted whole, though DirtyRgn has only what
+                        // the screen and other windows leave of it.
+                        (*Window).state2 |= WNDS2_FORCEFULLNCPAINTCLIPRGN;
+                    }
                     IntInvalidateWindows(
                         Window,
                         DirtyRgn,

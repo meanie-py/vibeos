@@ -4336,9 +4336,9 @@ unsafe extern "C" fn co_UserDestroyWindow(Object: PVOID) -> BOOLEAN {
     1u8
 }
 #[no_mangle]
-pub unsafe extern "system" fn NtUserDestroyWindow(Wnd: HWND) -> BOOLEAN {
+pub unsafe extern "system" fn NtUserDestroyWindow(Wnd: HWND) -> BOOL {
     let Window: PWND;
-    let mut ret: BOOLEAN = 0u8;
+    let mut ret: BOOL = 0;
 
     UserEnterExclusive();
 
@@ -4347,7 +4347,7 @@ pub unsafe extern "system" fn NtUserDestroyWindow(Wnd: HWND) -> BOOLEAN {
         ret = crate::scoped::with_window(
             Wnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
             |_| co_UserDestroyWindow(Window as PVOID),
-        );
+        ) as BOOL;
     }
 
     UserLeave();

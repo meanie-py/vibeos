@@ -18,5 +18,5 @@ pub const HWNDPARAM_ROUTINE_KILLSYSTEMTIMER: DWORD = 78;
 
 extern "system" {
     /// win32k: dispatch a (HWND, param) call by `routine` selector.
-    pub fn NtUserCallHwndParam(hWnd: HWND, Param: DWORD_PTR, Routine: DWORD) -> DWORD_PTR;
+    pub fn NtUserCallHwndParam(hWnd: HWND, Param: DWORD_PTR, Routine: DWORD) -> DWORD;
 }

@@ -1,0 +1,25 @@
+# win32kapi32 -- user32 apitests as 32-bit programs, for a change in how a 32-bit system call's
+# arguments reach the 64-bit win32k. win32kapi runs the same tests as 64-bit programs.
+name: win32kapi32
+description: user32 apitests as 32-bit programs, for the thunks of win32k's system calls
+arches: [amd64]
+
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=win32kapi32 ./vibeos-cli build --arch {arch} --apitests'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/win32kapi32/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/win32kapi32/skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/win32kapi32/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386-tests/modules/rostests/apitests/user32/user32_apitest.exe
+    dest: bin/user32_apitest32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 900
+  launch_idle_secs: 300

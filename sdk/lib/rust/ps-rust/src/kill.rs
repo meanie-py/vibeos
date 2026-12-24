@@ -102,8 +102,8 @@ extern "system" {
     fn PsGetCurrentProcess() -> PEPROCESS;
 }
 extern "C" {
-    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG);
-    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG);
+    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG) -> LONG;
+    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG) -> LONG;
 }
 
 // PspW32ProcessCallout and PspW32ThreadCallout are function pointer VARIABLES

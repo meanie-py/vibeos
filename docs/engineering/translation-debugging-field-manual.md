@@ -479,7 +479,10 @@ itself a translation), the in-crate definition, or the C prototype. **Guards:** 
 definition: vs the in-crate `#[no_mangle]` definition, the island, and for C returns the
 cohab/stub definitions; reports `RETURN NARROWED` for a pointer/8-byte definition read
 narrower and for a non-boolean word read as one byte; a merely narrower read elsewhere is not
-reported, since little-endian takes the low bytes), `extern_static_width` (statics over C
+reported, since little-endian takes the low bytes; `LINKED RETURN WIDTH` and `RETURN OF
+NOTHING` compare with the definition in ANOTHER crate of the same image, or of a DLL that
+exports the name, and say whether a caller reads the result: ps-rust tested a LONG that
+ntoskrnl-rust's PspClearCrossThreadFlag never returned), `extern_static_width` (statics over C
 `__asm__`-labelled data), `extern_arity` (parameter COUNT), `bool_width`, `varargs_spec_arity`.
 Scope the oracle to what the crate LINKS: kernel and user mode each have a `RegEnumValueW` and
 they are not the same function (win32k's takes 7 parameters, the Win32 one 8 — a global
@@ -8791,8 +8794,12 @@ prints and says nothing, and the guest runs on (its port still accepts every byt
 line and reported PAYLOAD_STALL. It was 1 of 933 kept boots, and who closed the connection
 was not recorded.
 
-The harness now says `serial reader stopped` at once, with the cause (end of stream or a
-socket error), the time and QEMU's own view of the line, and classes the boot `SERIAL_LOST`.
+The harness now reads on from `serial.copy`, which QEMU itself writes beside the staged
+media (`logfile=`; it goes on when the connection is gone), so nothing is missing. The run
+gets a `serial-copy` warning with the cause and the time; count those to see how often the
+connection fails. QEMU on Windows writes that file in text mode, one `\r` before each `\n`,
+which the reader takes out. Only if the copy cannot be used does the boot fail, at once, with
+`serial reader stopped` and the class `SERIAL_LOST`.
 `hang-cpustate.txt` has a `serial:` line for every hang: `reader running` with
 `tcp:... <-> ...` means the line stood and the silence is the guest's; `disconnected:` means
 it broke. By hand, ask QMP `query-chardev`. The debugcon file is no sign of life: it is

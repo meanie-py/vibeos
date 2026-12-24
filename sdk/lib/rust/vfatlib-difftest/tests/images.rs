@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const CORRUPT: &str = "ANSWER 1 c0000032";
+const DIRTY: &str = "ANSWER 1 c0000806";
 const OK: &str = "ANSWER 1 00000000";
+const WRITE_FAILED: &str = "ANSWER 0 c0000185";
 const LOCK_REFUSED: &str = "ANSWER 0 c0000022";
 
 fn run(program: &str, args: &[&str]) -> (i32, String) {
@@ -19,7 +21,10 @@ fn run(program: &str, args: &[&str]) -> (i32, String) {
 
 /// The bytes of file `n`: several clusters, different everywhere.
 fn content(n: u32) -> Vec<u8> {
-    (0..20_000 + n * 3000).flat_map(|i| (i.wrapping_mul(2654435761) ^ n).to_le_bytes()).take(20_000 + n as usize * 3000).collect()
+    (0..20_000 + n * 3000)
+        .flat_map(|i| (i.wrapping_mul(2654435761) ^ n).to_le_bytes())
+        .take(20_000 + n as usize * 3000)
+        .collect()
 }
 
 struct Volume {
@@ -43,13 +48,25 @@ impl Volume {
         let size = if bits == 32 { 40 << 20 } else { 16 << 20 };
         std::fs::File::create(&path).unwrap().set_len(size).unwrap();
         let image = path.to_str().unwrap();
-        let (code, text) = run("mkfs.fat", &["-F", &bits.to_string(), "-s", if bits == 32 { "1" } else { "4" }, image]);
+        let (code, text) = run(
+            "mkfs.fat",
+            &[
+                "-F",
+                &bits.to_string(),
+                "-s",
+                if bits == 32 { "1" } else { "4" },
+                image,
+            ],
+        );
         assert_eq!(code, 0, "{text}");
         assert_eq!(run("mmd", &["-i", image, "::SUB"]).0, 0);
         for (n, name) in FILES.iter().enumerate() {
             let source = dir.join("source");
             std::fs::write(&source, content(n as u32)).unwrap();
-            let (code, text) = run("mcopy", &["-i", image, source.to_str().unwrap(), &format!("::{name}")]);
+            let (code, text) = run(
+                "mcopy",
+                &["-i", image, source.to_str().unwrap(), &format!("::{name}")],
+            );
             assert_eq!(code, 0, "{text}");
         }
         let b = std::fs::read(&path).unwrap();
@@ -60,8 +77,20 @@ impl Volume {
         let fat_size = if word(22) != 0 { word(22) } else { long(36) } * sector;
         let after_fats = fat + fat_size * b[16] as usize;
         let data = after_fats + word(17) * 32;
-        let root = if bits == 32 { data + (long(44) - 2) * cluster } else { after_fats };
-        Volume { path, bits, fat, fat_size, data, cluster, root }
+        let root = if bits == 32 {
+            data + (long(44) - 2) * cluster
+        } else {
+            after_fats
+        };
+        Volume {
+            path,
+            bits,
+            fat,
+            fat_size,
+            data,
+            cluster,
+            root,
+        }
     }
     fn bytes(&self) -> Vec<u8> {
         std::fs::read(&self.path).unwrap()
@@ -98,7 +127,11 @@ impl Volume {
     }
     /// Offset of a directory entry by its 8.3 name in the root directory's first cluster.
     fn entry(&self, b: &[u8], name: &[u8; 11]) -> usize {
-        (self.root..).step_by(32).take(16).find(|&o| &b[o..o + 11] == name).unwrap()
+        (self.root..)
+            .step_by(32)
+            .take(16)
+            .find(|&o| &b[o..o + 11] == name)
+            .unwrap()
     }
     fn start(&self, b: &[u8], entry: usize) -> usize {
         u16::from_le_bytes([b[entry + 26], b[entry + 27]]) as usize
@@ -109,42 +142,89 @@ impl Volume {
         all.extend(args);
         let (code, text) = run(env!("CARGO_BIN_EXE_vfchk"), &all);
         assert_eq!(code, 0, "vfchk {args:?} did not finish:\n{text}");
-        assert!(!text.contains("UNLOCKED"), "wrote to a volume it had not locked:\n{text}");
+        assert!(
+            !text.contains("UNLOCKED"),
+            "wrote to a volume it had not locked:\n{text}"
+        );
         text
     }
     fn intact(&self, name: &str) -> bool {
         let n = FILES.iter().position(|f| *f == name).unwrap();
         let out = self.path.with_file_name("out");
         let _ = std::fs::remove_file(&out);
-        run("mcopy", &["-n", "-i", self.image(), &format!("::{name}"), out.to_str().unwrap()]);
+        run(
+            "mcopy",
+            &[
+                "-n",
+                "-i",
+                self.image(),
+                &format!("::{name}"),
+                out.to_str().unwrap(),
+            ],
+        );
         std::fs::read(&out).is_ok_and(|b| b == content(n as u32))
     }
 }
 
 /// Checks that looking finds the damage and writes nothing, that a repair satisfies fsck.fat
 /// and our own second look, and that the files outside the damage are byte for byte the same.
-fn damaged(v: &Volume, lost: &[&str]) {
+fn damaged(v: &Volume, found: &str, lost: &[&str]) {
     let before = v.bytes();
     let (reference, text) = run("fsck.fat", &["-n", v.image()]);
     assert_eq!(reference, 1, "fsck.fat finds no damage:\n{text}");
 
     let look = v.vfchk(&["check"]);
-    assert!(look.contains(CORRUPT), "fsck.fat finds damage, VfatChkdsk does not:\n{look}\n{text}");
-    assert!(!look.contains("NT: write") && !look.contains("open rw"), "{look}");
+    assert!(
+        look.contains(found),
+        "fsck.fat finds damage, VfatChkdsk answers otherwise:\n{look}\n{text}"
+    );
+    assert!(
+        !look.contains("NT: write") && !look.contains("open rw"),
+        "{look}"
+    );
     assert!(before == v.bytes(), "a check changed the volume");
 
     let refused = v.vfchk(&["fix", "nolock"]);
-    assert!(refused.contains(LOCK_REFUSED) && refused.contains("callback VOLUMEINUSE"), "{refused}");
-    assert!(before == v.bytes(), "a repair without the lock changed the volume");
+    assert!(
+        refused.contains(LOCK_REFUSED) && refused.contains("callback VOLUMEINUSE"),
+        "{refused}"
+    );
+    assert!(
+        before == v.bytes(),
+        "a repair without the lock changed the volume"
+    );
+
+    // Whichever write fails: no claim of a repair, and the volume stays marked.
+    v.edit(|b| v.set_dirty(b));
+    let marked = v.bytes();
+    for n in 1.. {
+        std::fs::write(&v.path, &marked).unwrap();
+        let text = v.vfchk(&["fix", &format!("failwrite={n}")]);
+        if text.contains(OK) {
+            assert!(n > 1 && !v.is_dirty(), "{text}");
+            break;
+        }
+        assert!(
+            text.contains(WRITE_FAILED) && v.is_dirty(),
+            "write {n} failed:\n{text}"
+        );
+    }
+    std::fs::write(&v.path, &before).unwrap();
 
     let fix = v.vfchk(&["fix"]);
-    assert!(fix.contains(OK) && fix.contains("NT: write locked"), "{fix}");
+    assert!(
+        fix.contains(OK) && fix.contains("NT: write locked"),
+        "{fix}"
+    );
     let again = v.vfchk(&["check"]);
     assert!(again.contains(OK), "after the repair:\n{fix}\n{again}");
     let (code, text) = run("fsck.fat", &["-n", v.image()]);
     assert_eq!(code, 0, "fsck.fat after the repair:\n{fix}\n{text}");
     for name in FILES {
-        assert!(lost.contains(&name) || v.intact(name), "{name} changed:\n{fix}");
+        assert!(
+            lost.contains(&name) || v.intact(name),
+            "{name} changed:\n{fix}"
+        );
     }
 }
 
@@ -159,12 +239,42 @@ fn clean() {
     each("clean", |v| {
         let before = v.bytes();
         assert_eq!(run("fsck.fat", &["-n", v.image()]).0, 0);
-        for args in [&["check"][..], &["check", "ifdirty"], &["fix"], &["fix", "ifdirty"]] {
+        for args in [
+            &["check"][..],
+            &["check", "ifdirty"],
+            &["fix"],
+            &["fix", "ifdirty"],
+        ] {
             let text = v.vfchk(args);
-            assert!(text.contains(OK) && !text.contains("NT: write"), "{args:?}\n{text}");
+            assert!(
+                text.contains(OK) && !text.contains("NT: write"),
+                "{args:?}\n{text}"
+            );
         }
         assert!(before == v.bytes());
-        assert!(!v.vfchk(&["check", "ifdirty"]).contains("Starting"), "a clean volume was scanned");
+        assert!(
+            !v.vfchk(&["check", "ifdirty"]).contains("Starting"),
+            "a clean volume was scanned"
+        );
+    });
+}
+
+/// At boot every read waits for the disk. One read for each 32-byte entry made the check of a
+/// fresh install take 40 seconds.
+#[test]
+fn few_reads() {
+    each("reads", |v| {
+        for n in 0..40 {
+            let dir = format!("::SUB/a directory with a long name {n}");
+            assert_eq!(run("mmd", &["-i", v.image(), &dir]).0, 0);
+        }
+        let text = v.vfchk(&["check"]);
+        let reads = text
+            .split("after ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next());
+        let reads: u32 = reads.unwrap().parse().unwrap();
+        assert!(text.contains(OK) && reads < 30, "{text}");
     });
 }
 
@@ -173,8 +283,11 @@ fn dirty_bit_only() {
     each("dirty", |v| {
         v.edit(|b| v.set_dirty(b));
         let quick = v.vfchk(&["check", "ifdirty"]);
-        assert!(quick.contains(CORRUPT) && !quick.contains("Starting"), "{quick}");
-        damaged(&v, &[]);
+        assert!(
+            quick.contains(CORRUPT) && !quick.contains("Starting"),
+            "{quick}"
+        );
+        damaged(&v, DIRTY, &[]);
         assert!(!v.is_dirty());
     });
 }
@@ -187,10 +300,19 @@ fn lost_clusters() {
             let entry = v.entry(b, b"A       BIN");
             b[entry] = 0xE5;
         });
-        damaged(&v, &["A.BIN"]);
+        damaged(&v, CORRUPT, &["A.BIN"]);
         // They come back as a file, whole.
         let out = v.path.with_file_name("rec");
-        run("mcopy", &["-n", "-i", v.image(), "::FSCK0000.REC", out.to_str().unwrap()]);
+        run(
+            "mcopy",
+            &[
+                "-n",
+                "-i",
+                v.image(),
+                "::FSCK0000.REC",
+                out.to_str().unwrap(),
+            ],
+        );
         assert!(std::fs::read(&out).unwrap().starts_with(&content(0)));
     });
 }
@@ -199,12 +321,15 @@ fn lost_clusters() {
 fn cross_linked() {
     each("crosslink", |v| {
         v.edit(|b| {
-            let (a, c) = (v.start(b, v.entry(b, b"A       BIN")), v.start(b, v.entry(b, b"B       BIN")));
+            let (a, c) = (
+                v.start(b, v.entry(b, b"A       BIN")),
+                v.start(b, v.entry(b, b"B       BIN")),
+            );
             let (from, to) = (v.next(b, c), v.next(b, a));
             v.set_next(b, from, to, 2);
         });
         // Both claim the same clusters: only one of the two can stay whole.
-        damaged(&v, &["A.BIN", "B.BIN"]);
+        damaged(&v, CORRUPT, &["A.BIN", "B.BIN"]);
     });
 }
 
@@ -217,7 +342,7 @@ fn fats_differ() {
             let o = v.fat + v.fat_size + a * v.bits as usize / 8;
             b[o..o + v.bits as usize / 8].fill(0);
         });
-        damaged(&v, &[]);
+        damaged(&v, CORRUPT, &[]);
     });
 }
 
@@ -232,7 +357,7 @@ fn damaged_directory() {
             b[o + 64 + 28..o + 96].copy_from_slice(&0x7FFF_FFFFu32.to_le_bytes());
             b[o + 64 + 26..o + 64 + 28].copy_from_slice(&[0, 0]);
         });
-        damaged(&v, &["SUB/C.BIN"]);
+        damaged(&v, CORRUPT, &["SUB/C.BIN"]);
     });
 }
 
@@ -240,12 +365,15 @@ fn damaged_directory() {
 fn free_count_wrong() {
     let v = Volume::new("freecount", 32);
     v.edit(|b| b[512 + 488] ^= 0x55);
-    damaged(&v, &[]);
+    damaged(&v, DIRTY, &[]);
 }
 
 #[test]
 fn cannot_be_opened() {
     let (code, text) = run(env!("CARGO_BIN_EXE_vfchk"), &["/nonexistent", "check"]);
     assert_eq!(code, 0, "the checker ended the whole process:\n{text}");
-    assert!(text.contains("ANSWER 0 c0000034") && !text.contains("NT: close"), "{text}");
+    assert!(
+        text.contains("ANSWER 0 c0000034") && !text.contains("NT: close"),
+        "{text}"
+    );
 }

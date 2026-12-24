@@ -8,7 +8,9 @@ fn main() {
     let mut cc = cc::Build::new();
     cc.warnings(false).define("__REACTOS__", None);
     // shim/ first: vfatlib has a vfatlib.h of its own beside dosfsck.h.
-    cc.include("shim").include(glue.parent().unwrap()).include(root.join("vendor"));
+    cc.include("shim")
+        .include(glue.parent().unwrap())
+        .include(root.join("vendor"));
     for f in ["boot", "check", "common", "fat", "file", "io", "lfn"] {
         cc.file(checker.join(format!("{f}.c")));
     }

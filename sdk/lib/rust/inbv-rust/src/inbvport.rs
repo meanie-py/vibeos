@@ -8,13 +8,13 @@ type PCPPORT = *mut CPPORT;
 
 extern "system" {
     fn CpEnableFifo(Address: PUCHAR, Enable: BOOLEAN);
-    fn CpGetByte(Port: PCPPORT, Byte: *mut UCHAR, Wait: BOOLEAN, Poll: BOOLEAN) -> ULONG;
+    fn CpGetByte(Port: PCPPORT, Byte: *mut UCHAR, Wait: BOOLEAN, Poll: BOOLEAN) -> USHORT;
     fn CpInitialize(Port: PCPPORT, Address: PUCHAR, BaudRate: ULONG);
     fn CpDoesPortExist(Address: PUCHAR) -> BOOLEAN;
     fn CpPutByte(Port: PCPPORT, Byte: UCHAR);
 }
 
-const CP_GET_SUCCESS: ULONG = 0;
+const CP_GET_SUCCESS: USHORT = 0;
 
 #[no_mangle]
 pub static mut Port: [CPPORT; 4] = [

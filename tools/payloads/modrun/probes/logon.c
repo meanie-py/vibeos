@@ -101,6 +101,89 @@ static void try_network_profile(const wchar_t *user, const wchar_t *password)
         LsaDeregisterLogonProcess(lsa);
 }
 
+typedef NTSTATUS (NTAPI *OPEN_OBJECT)(HANDLE *, ACCESS_MASK, LSA_OBJECT_ATTRIBUTES *);
+typedef NTSTATUS (NTAPI *QUERY_LINK)(HANDLE, UNICODE_STRING *, ULONG *);
+
+static NTSTATUS open_named(const char *function, const wchar_t *path, HANDLE *handle)
+{
+    OPEN_OBJECT open = (OPEN_OBJECT)(void *)GetProcAddress(GetModuleHandleW(L"ntdll"), function);
+    UNICODE_STRING name = { (USHORT)(wcslen(path) * sizeof(wchar_t)),
+                            (USHORT)(wcslen(path) * sizeof(wchar_t)), (PWSTR)path };
+    LSA_OBJECT_ATTRIBUTES attributes = { sizeof(attributes), NULL, &name, 0x40 /* OBJ_CASE_INSENSITIVE */ };
+
+    *handle = NULL;
+    return open(handle, 1 /* DIRECTORY_QUERY, SYMBOLIC_LINK_QUERY */, &attributes);
+}
+
+/* Each logon session has its own drive letters, in \Sessions\0\DosDevices\<logon id>. The
+ * kernel makes that directory when the session first uses a drive letter, and removes it when
+ * the last token of the session is closed. */
+static void try_drives(const wchar_t *user, const wchar_t *password)
+{
+    QUERY_LINK query = (QUERY_LINK)(void *)GetProcAddress(GetModuleHandleW(L"ntdll"),
+                                                          "NtQuerySymbolicLinkObject");
+    wchar_t windows[MAX_PATH], directory[80], link[96], text[64];
+    UNICODE_STRING target = { 0, sizeof(text), text };
+    TOKEN_STATISTICS statistics;
+    SECURITY_IMPERSONATION_LEVEL level = SecurityAnonymous;
+    HANDLE token = NULL, object;
+    DWORD size, attributes;
+    NTSTATUS st;
+    int tries;
+
+    if (!LogonUserW(user, L".", password, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, &token))
+    {
+        printf("drives logon err=%lu\n", GetLastError());
+        return;
+    }
+    if (!GetTokenInformation(token, TokenStatistics, &statistics, sizeof(statistics), &size))
+        printf("drives token err=%lu\n", GetLastError());
+    _snwprintf(directory, ARRAYSIZE(directory), L"\\Sessions\\0\\DosDevices\\%08lx-%08lx",
+               statistics.AuthenticationId.HighPart, statistics.AuthenticationId.LowPart);
+    _snwprintf(link, ARRAYSIZE(link), L"%ls\\Global", directory);
+
+    GetWindowsDirectoryW(windows, ARRAYSIZE(windows));
+    if (!ImpersonateLoggedOnUser(token))
+        printf("drives impersonate err=%lu\n", GetLastError());
+    /* Without the impersonate privilege the call succeeds, but only for identification (1), and
+     * the caller keeps its own drive letters. Opening the token as self must leave the thread
+     * impersonating, or the lookup below uses the wrong drive letters. */
+    if (OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, TRUE, &object))
+    {
+        GetTokenInformation(object, TokenImpersonationLevel, &level, sizeof(level), &size);
+        CloseHandle(object);
+    }
+    attributes = GetFileAttributesW(windows);
+    RevertToSelf();
+    printf("drives level=%d\n", (int)level);
+    printf("drives windows-found=%d\n", attributes != INVALID_FILE_ATTRIBUTES);
+
+    st = open_named("NtOpenDirectoryObject", directory, &object);
+    printf("drives directory status=0x%08lx\n", (ULONG)st);
+    if (st >= 0)
+        CloseHandle(object);
+    st = open_named("NtOpenSymbolicLinkObject", link, &object);
+    if (st >= 0)
+    {
+        st = query(object, &target, NULL);
+        CloseHandle(object);
+    }
+    printf("drives global status=0x%08lx target=%.*ls\n", (ULONG)st,
+           (int)(target.Length / sizeof(wchar_t)), text);
+
+    CloseHandle(token);
+    /* lsass may hold its own handle to the token a moment longer. */
+    for (tries = 0; tries < 50; tries++)
+    {
+        st = open_named("NtOpenDirectoryObject", directory, &object);
+        if (st < 0)
+            break;
+        CloseHandle(object);
+        Sleep(100);
+    }
+    printf("drives after-logoff status=0x%08lx\n", (ULONG)st);
+}
+
 int main(void)
 {
     USER_INFO_1 ui = { 0 };
@@ -123,6 +206,7 @@ int main(void)
         try_logon("wrong-password", USER, L"definitely-not-it", LOGON32_LOGON_NETWORK);
         try_logon("right-password", USER, PASSWORD, LOGON32_LOGON_NETWORK);
         try_network_profile(USER, PASSWORD);
+        try_drives(USER, PASSWORD);
         printf("userdel status=%lu\n", NetUserDel(NULL, USER));
     }
     try_logon("unknown-user", L"NoSuchUser9", L"whatever", LOGON32_LOGON_INTERACTIVE);

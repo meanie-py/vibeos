@@ -195,7 +195,7 @@ pub unsafe extern "C" fn ExInitializeResource(resource: PERESOURCE) {
 
 #[no_mangle]
 #[inline(never)]
-pub unsafe extern "C" fn PspClearCrossThreadFlag(thread: PETHREAD, flag: ULONG) {
+pub unsafe extern "C" fn PspClearCrossThreadFlag(thread: PETHREAD, flag: ULONG) -> i32 {
     let thread = opaque_ptr(thread);
     ntkrnl_sys::inline::common::PspClearCrossThreadFlag(thread, flag)
 }

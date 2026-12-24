@@ -161,6 +161,10 @@ static KiNmiFreezeLatched: AtomicU64 = AtomicU64::new(0);
 /// further NMIs masked until its iretq, and a freeze is an NMI: two processors that bugchecked
 /// or broke into the debugger from here would wait for each other forever. The ones that wait
 /// poll for the freeze instead.
+///
+/// A freeze request cannot arrive late and pass for an unclaimed NMI: its sender waits until this
+/// processor reports itself frozen. It does so either in the handler of that very NMI or in the
+/// loop below, and [`KiNmiFreezeLatched`] covers the second case.
 unsafe fn KiDispatchNmi(TrapFrame: PKTRAP_FRAME, ExceptionFrame: PKEXCEPTION_FRAME) {
     let ProcessorBit = 1u64 << ((*ntkrnl_sys::cpu::pinned_prcb()).Number as u32 & 63);
 

@@ -14,7 +14,7 @@ pub static BaseArray: [ULONG; 5] = [0, 0x3F8, 0x2F8, 0x3E8, 0x2E8];
 extern "system" {
     fn CpDoesPortExist(Address: PVOID) -> BOOLEAN;
     fn CpInitialize(PortInformation: PCPPORT, Address: PVOID, BaudRate: ULONG) -> NTSTATUS;
-    fn CpGetByte( PortInformation: PCPPORT, ByteReceived: PUCHAR, Wait: BOOLEAN, Poll: BOOLEAN, ) -> ULONG;
+    fn CpGetByte( PortInformation: PCPPORT, ByteReceived: PUCHAR, Wait: BOOLEAN, Poll: BOOLEAN, ) -> USHORT;
 }
 
 // UlongToPtr is a DDK macro in basetsd.h, not a real function.
@@ -73,7 +73,7 @@ pub unsafe extern "system" fn KdPortGetByteEx(
     ByteReceived: PUCHAR,
 ) -> BOOLEAN {
     
-    const CP_GET_SUCCESS: ULONG = 0;
+    const CP_GET_SUCCESS: USHORT = 0;
     
     (CpGetByte(PortInformation, ByteReceived, 0u8, 0u8) == CP_GET_SUCCESS) as BOOLEAN
 }

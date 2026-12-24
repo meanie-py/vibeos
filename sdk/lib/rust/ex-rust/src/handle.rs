@@ -2778,7 +2778,7 @@ pub unsafe extern "system" fn ExEnumHandleTable(
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 extern "system" {
     fn KdbpGetHexNumber(s: *mut core::ffi::c_char, out: *mut core::ffi::c_void)
-        -> ntkrnl_sys::base::ULONG;
+        -> ntkrnl_sys::base::BOOLEAN;
     static mut IoFileObjectType: ntkrnl_sys::ddk::POBJECT_TYPE;
     static CmpKeyObjectType: ntkrnl_sys::ddk::POBJECT_TYPE;
     // NTAPI on i386 (stdcall) — wrong ABI here breaks i386 boot via the
