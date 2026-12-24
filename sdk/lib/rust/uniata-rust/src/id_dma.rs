@@ -1197,7 +1197,8 @@ unsafe fn dma_init_vendor(
     wdmamode_io: &mut SCHAR,
     udmamode_io: &mut SCHAR,
 ) -> bool {
-    let mut apiomode = *apiomode_io;
+    // A drive that reports no PIO mode gets PIO0; every table below is indexed by it.
+    let mut apiomode = core::cmp::max(*apiomode_io, 0);
     let mut wdmamode = *wdmamode_io;
     let mut udmamode = *udmamode_io;
     let mut i: LONG;
