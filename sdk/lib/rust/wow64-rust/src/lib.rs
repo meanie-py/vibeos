@@ -27,6 +27,7 @@ pub mod wow64 {
     pub mod csr_layout;
     pub mod csr_marshal;
     mod fs_redirect;
+    mod new_name;
     mod raw_input;
     pub(crate) mod runtime_data;
     mod security_descriptor;

@@ -14,7 +14,7 @@ use crate::wow64::wow64_pfnmap::Wow64pUnmapClientProc;
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 
-use super::security_descriptor;
+use super::{new_name, security_descriptor};
 use super::wait_handles::{capture_args, widen_handle};
 use core::ffi::c_void;
 
@@ -3019,9 +3019,26 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationFile(a: *mut ULONG) -> NTSTATUS
         Information: 0,
     };
     let mut St: NTSTATUS;
-    if Class == WOW64_FileRenameInformation as ULONG
-        || Class == WOW64_FileLinkInformation as ULONG
-        || Class == WOW64_FileCompletionInformation as ULONG
+    if Class == WOW64_FileRenameInformation as ULONG || Class == WOW64_FileLinkInformation as ULONG {
+        /* The new path is redirected like the path of any file. */
+        let mut Scratch: [WCHAR; (WOW64_REDIR_MAX) as _] = [0; (WOW64_REDIR_MAX) as _];
+        let Info = match new_name::widen(*a.add(2), *a.add(3), |Name| {
+            Wow64pRedirectPath(Name, Scratch.as_mut_ptr());
+        }) {
+            Ok(Info) => Info,
+            Err(Status) => return Status,
+        };
+        let (Buffer, Length) = Info.buffer();
+        St = NtSetInformationFile(File, (&raw mut Iosb64 as PVOID).cast(), Buffer, Length, Class);
+        return Wow64pFinishIosb(
+            St,
+            File,
+            &raw mut Iosb64,
+            *a.add(1),
+            b"NtSetInformationFile\0" as *const u8 as *const ::core::ffi::c_char,
+        );
+    }
+    if Class == WOW64_FileCompletionInformation as ULONG
         || Class == WOW64_FileMoveClusterInformation as ULONG
     {
         DbgPrint(
@@ -7275,11 +7292,11 @@ unsafe extern "C" fn Wow64Manual_NtSetEaFile(a: *mut ULONG) -> NTSTATUS {
     return St;
 }
 
-unsafe extern "C" fn Wow64pIoctlAlloc(Size: SIZE_T) -> PVOID {
+pub(super) unsafe extern "C" fn Wow64pIoctlAlloc(Size: SIZE_T) -> PVOID {
     return RtlAllocateHeap(Wow64pProcessHeap(), 0x00000008 as ULONG, Size);
 }
 
-unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
+pub(super) unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
     if !P.is_null() {
         RtlFreeHeap(Wow64pProcessHeap(), 0, P);
     }
