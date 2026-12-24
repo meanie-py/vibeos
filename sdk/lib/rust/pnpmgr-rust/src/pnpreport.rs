@@ -153,7 +153,10 @@ unsafe fn IopGetInterfaceTypeString(IfType: INTERFACE_TYPE) -> *mut u16 {
         14 /* PNPISABus */ => IFACE_PNPISABUS.as_ptr() as *mut u16,
         15 /* PNPBus */ => IFACE_PNPBUS.as_ptr() as *mut u16,
         16 /* Vmcs */ => IFACE_VMCS.as_ptr() as *mut u16,
-        _ => core::ptr::null_mut(),
+        _ => {
+            DPRINT1!("Invalid bus type: %d\n", IfType);
+            core::ptr::null_mut()
+        }
     }
 }
 
@@ -357,6 +360,13 @@ pub unsafe extern "system" fn IoReportDetectedDevice(
             core::mem::size_of::<ULONG>() as ULONG,
         );
         ZwClose(ControlKey);
+    }
+    if Status < 0 {
+        DPRINT1!(
+            "Failed to set ReportedDevice=1 for device %wZ (status 0x%08lx)\n",
+            core::ptr::addr_of!(instancePath),
+            Status
+        );
     }
 
     let mut HardwareId: [u16; 256] = [0; 256];

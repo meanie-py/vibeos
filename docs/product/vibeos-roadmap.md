@@ -1452,6 +1452,20 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Setup files still install two drivers that are gone: parport and fdc (OPEN, small, 2026-12-23).**
+  `dc52225e248` removed `parport.sys` and `fdc.sys`, but `media/inf/ports.inf` and `media/inf/fdc.inf`
+  still add their services, so PnP tries to load them for ACPI\PNP0400 and ACPI\PNP0700 and says
+  `Failed to load driver "parport"` (or `"fdc"`) `(status c0000034)`, on the live CD and installed.
+  Nothing else fails. Owner: rustconv-speedrun. Next: take both services out of the INFs, and check
+  that the two devices then have no driver without an error. Done: neither message in a boot.
+- **Three messages of the PnP and I/O managers that are normal (2026-12-23).** They are real
+  failures, printed again since the lost messages came back, and need no fix:
+  - `Driver 'buslogic.sys' load failed, status (c0000365)`, and the same for `vioblk.sys` on a
+    machine without a virtio disk: a boot driver that found no adapter.
+  - `Failed to open class key "{4D36E97B-...}"` (SCSI adapters) and `"{4D36E96A-...}"` (IDE)
+    `(status c0000034)`: PnP starts these devices before the class installers have made the keys.
+    An installed system has both keys afterwards.
+
 - **Memory is not all back right after 500 window threads end (OPEN, 2026-12-23).** The `nestdepth`
   payload starts 500 window threads on amd64 and ends them. Just after, 1,430 pages
   (`20261223-140023-HltrZ2`) and 3,005 pages (`20261223-124236-WRETDz`) fewer are available than
@@ -2359,11 +2373,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   both and nobody saw it. i386's `rtl_unittest` failed to link (a stub missing for the Rust
   dispatcher), and arm64's `kernel32_apitest` failed to compile (the SSE test). Both are fixed.
   On arm64, `ninja -k 0` over the corpus then found 11 more failures in four suites that had
-  never built there. The two still failing are left out on arm64 in
+  never built there. The two still failing are left out on arm64 (ntdll in part) in
   `modules/rostests/apitests/CMakeLists.txt` (each is owed):
   - ~~msvcrt, ucrtbase~~: build and run on arm64 since 64ac7e4f3bf (CRT lane); results in the
     "arm64 CRT" entry.
-  - **ntdll:** `NtContinue` (`CONTEXT_SEGMENTS`), `NtCreateThread` (`CONTEXT_ALL`), `RtlFls`
+  - **ntdll:** `RtlLocale` and `Win10Exports` build and run there since 2026-12-23
+    (`testlist_arm64.c`, payload `ntdllexports`); the rest is owed. Known not to build:
+    `NtContinue` (`CONTEXT_SEGMENTS`), `NtCreateThread` (`CONTEXT_ALL`), `RtlFls`
     (`FlsBadCallback` is defined under an x86 guard but used outside it), `RtlInitializeContext`
     (its non-x86 branch calls `_WARN`, a `debug.h` pragma macro the test never includes),
     `UserModeException` (`__cpuid`).

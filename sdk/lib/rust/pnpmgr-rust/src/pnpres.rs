@@ -202,6 +202,7 @@ unsafe fn IopFindPortResource(
         Start += (*IoDesc).u.Port.Alignment as ULONGLONG;
     }
 
+    DPRINT1!("IopFindPortResource failed!\n");
     0u8
 }
 
@@ -337,6 +338,11 @@ unsafe fn IopFindInterruptResource(
         Vector += 1;
     }
 
+    DPRINT1!(
+        "Failed to satisfy interrupt requirement with IRQ 0x%x-0x%x\n",
+        (*IoDesc).u.Interrupt.MinimumVector,
+        (*IoDesc).u.Interrupt.MaximumVector,
+    );
     0u8
 }
 
@@ -514,6 +520,7 @@ pub unsafe extern "system" fn IopFixupResourceListWithRequirements(
             }
 
             if AlternateRequired != 0 && ((*IoDesc).Option & 0x08) == 0 {
+                DPRINT1!("Unable to satisfy preferred resource or alternates in list %lu\n", i);
                 break;
             }
 
@@ -546,35 +553,65 @@ pub unsafe extern "system" fn IopFixupResourceListWithRequirements(
                 match (*IoDesc).Type as u32 {
                     2 => { // CmResourceTypeInterrupt
                         if IopFindInterruptResource(IoDesc, &mut NewDesc) == 0 {
+                            DPRINT1!(
+                                "Failed to find an available interrupt resource (0x%x to 0x%x)\n",
+                                (*IoDesc).u.Interrupt.MinimumVector,
+                                (*IoDesc).u.Interrupt.MaximumVector,
+                            );
                             FoundResource = 0u8;
                         }
                     }
                     1 => { // CmResourceTypePort
                         if IopFindPortResource(IoDesc, &mut NewDesc) == 0 {
+                            DPRINT1!(
+                                "Failed to find an available port resource (0x%I64x to 0x%I64x length: 0x%x)\n",
+                                (*IoDesc).u.Port.MinimumAddress.QuadPart,
+                                (*IoDesc).u.Port.MaximumAddress.QuadPart,
+                                (*IoDesc).u.Port.Length,
+                            );
                             FoundResource = 0u8;
                         }
                     }
                     3 => { // CmResourceTypeMemory
                         if IopFindMemoryResource(IoDesc, &mut NewDesc) == 0 {
+                            DPRINT1!(
+                                "Failed to find an available memory resource (0x%I64x to 0x%I64x length: 0x%x)\n",
+                                (*IoDesc).u.Memory.MinimumAddress.QuadPart,
+                                (*IoDesc).u.Memory.MaximumAddress.QuadPart,
+                                (*IoDesc).u.Memory.Length,
+                            );
                             FoundResource = 0u8;
                         }
                     }
                     6 => { // CmResourceTypeBusNumber
                         if IopFindBusNumberResource(IoDesc, &mut NewDesc) == 0 {
+                            DPRINT1!(
+                                "Failed to find an available bus number resource (0x%x to 0x%x length: 0x%x)\n",
+                                (*IoDesc).u.BusNumber.MinBusNumber,
+                                (*IoDesc).u.BusNumber.MaxBusNumber,
+                                (*IoDesc).u.BusNumber.Length,
+                            );
                             FoundResource = 0u8;
                         }
                     }
                     4 => { // CmResourceTypeDma
                         if IopFindDmaResource(IoDesc, &mut NewDesc) == 0 {
+                            DPRINT1!(
+                                "Failed to find an available dma resource (0x%x to 0x%x)\n",
+                                (*IoDesc).u.Dma.MinimumChannel,
+                                (*IoDesc).u.Dma.MaximumChannel,
+                            );
                             FoundResource = 0u8;
                         }
                     }
                     _ => {
+                        DPRINT1!("Unsupported resource type: %x\n", (*IoDesc).Type);
                         FoundResource = 0u8;
                     }
                 }
 
                 if FoundResource == 0 && (*IoDesc).Option == 0 {
+                    DPRINT1!("Unable to satisfy required resource in list %lu\n", i);
                     break;
                 } else if FoundResource == 0 {
                     AlternateRequired = 1u8;
@@ -636,6 +673,7 @@ pub unsafe extern "system" fn IopFixupResourceListWithRequirements(
         }
 
         if AlternateRequired != 0 {
+            DPRINT1!("Unable to satisfy preferred resource or alternates in list %lu\n", i);
             ResList = IopGetNextResourceList(ResList);
             i += 1;
             continue;
@@ -644,6 +682,8 @@ pub unsafe extern "system" fn IopFixupResourceListWithRequirements(
         IopOrderLikeRequirements(ResList, *ResourceList);
         return STATUS_SUCCESS;
     }
+
+    DPRINT1!("Out of alternate lists!\n");
 
     if !(*ResourceList).is_null() {
         ExFreePool(*ResourceList as PVOID);
@@ -663,14 +703,6 @@ unsafe fn IopCheckResourceDescriptor(
     let mut ii: ULONG;
     let mut Result: BOOLEAN = 0u8;
     let mut FullDescriptor: PCM_FULL_RESOURCE_DESCRIPTOR;
-
-    // The C code returns `Silent ? Result : FALSE`, so when Silent=FALSE
-    // the return value is always FALSE regardless of conflicts found.
-    // Short-circuit here to avoid iterating potentially unvalidated registry data
-    // that can contain garbage descriptor counts.
-    if Silent == 0 {
-        return 0u8;
-    }
 
     FullDescriptor = core::ptr::addr_of_mut!((*ResourceList).List[0]);
     i = 0;
@@ -704,6 +736,15 @@ unsafe fn IopCheckResourceDescriptor(
                         + (*ResDesc2).u.Memory.Length as UINT64;
 
                     if rStart < r2End && r2Start < rEnd {
+                        if Silent == 0 {
+                            DPRINT1!(
+                                "Resource conflict: Memory (0x%I64x to 0x%I64x vs. 0x%I64x to 0x%I64x)\n",
+                                rStart,
+                                rEnd,
+                                r2Start,
+                                r2End,
+                            );
+                        }
                         Result = 1u8;
                         break;
                     }
@@ -717,6 +758,15 @@ unsafe fn IopCheckResourceDescriptor(
                         (*ResDesc2).u.Port.Start.QuadPart as UINT64 + (*ResDesc2).u.Port.Length as UINT64;
 
                     if rStart < r2End && r2Start < rEnd {
+                        if Silent == 0 {
+                            DPRINT1!(
+                                "Resource conflict: Port (0x%I64x to 0x%I64x vs. 0x%I64x to 0x%I64x)\n",
+                                rStart,
+                                rEnd,
+                                r2Start,
+                                r2End,
+                            );
+                        }
                         Result = 1u8;
                         break;
                     }
@@ -726,6 +776,15 @@ unsafe fn IopCheckResourceDescriptor(
                     // each its own vector, so they never conflict.
                     let message = ((*ResDesc).Flags | (*ResDesc2).Flags) & CM_RESOURCE_INTERRUPT_MESSAGE;
                     if message == 0 && (*ResDesc).u.Interrupt.Vector == (*ResDesc2).u.Interrupt.Vector {
+                        if Silent == 0 {
+                            DPRINT1!(
+                                "Resource conflict: IRQ (0x%x 0x%x vs. 0x%x 0x%x)\n",
+                                (*ResDesc).u.Interrupt.Vector,
+                                (*ResDesc).u.Interrupt.Level,
+                                (*ResDesc2).u.Interrupt.Vector,
+                                (*ResDesc2).u.Interrupt.Level,
+                            );
+                        }
                         Result = 1u8;
                         break;
                     }
@@ -737,12 +796,30 @@ unsafe fn IopCheckResourceDescriptor(
                     let r2End = (*ResDesc2).u.BusNumber.Start + (*ResDesc2).u.BusNumber.Length;
 
                     if rStart < r2End && r2Start < rEnd {
+                        if Silent == 0 {
+                            DPRINT1!(
+                                "Resource conflict: Bus number (0x%x to 0x%x vs. 0x%x to 0x%x)\n",
+                                rStart,
+                                rEnd,
+                                r2Start,
+                                r2End,
+                            );
+                        }
                         Result = 1u8;
                         break;
                     }
                 }
                 4 => { // CmResourceTypeDma
                     if (*ResDesc).u.Dma.Channel == (*ResDesc2).u.Dma.Channel {
+                        if Silent == 0 {
+                            DPRINT1!(
+                                "Resource conflict: Dma (0x%x 0x%x vs. 0x%x 0x%x)\n",
+                                (*ResDesc).u.Dma.Channel,
+                                (*ResDesc).u.Dma.Port,
+                                (*ResDesc2).u.Dma.Channel,
+                                (*ResDesc2).u.Dma.Port,
+                            );
+                        }
                         Result = 1u8;
                         break;
                     }
@@ -875,6 +952,7 @@ unsafe fn IopFilterResourceRequirements(DeviceNode: PDEVICE_NODE) -> NTSTATUS {
         &mut Stack,
     );
     if Status < 0 && Status != STATUS_NOT_SUPPORTED {
+        DPRINT1!("IopInitiatePnpIrp(IRP_MN_FILTER_RESOURCE_REQUIREMENTS) failed\n");
         return Status;
     } else if Status >= 0 && IoStatusBlock.Information != 0 {
         (*DeviceNode).ResourceRequirements =
@@ -1150,6 +1228,7 @@ unsafe fn IopTranslateDeviceResources(DeviceNode: PDEVICE_NODE) -> NTSTATUS {
                         core::ptr::addr_of_mut!((*DescriptorTranslated).u.Port.Start),
                     ) == 0
                     {
+                        DPRINT1!("Failed to translate port resource (Start: 0x%I64x)\n", (*DescriptorRaw).u.Port.Start.QuadPart);
                         Status = 0xC0000001u32 as i32;
                         ExFreePool((*DeviceNode).ResourceList as PVOID);
                         (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1191,6 +1270,11 @@ unsafe fn IopTranslateDeviceResources(DeviceNode: PDEVICE_NODE) -> NTSTATUS {
                     };
                     (*DescriptorTranslated).u.Interrupt.Level = Irql as ULONG;
                     if (*DescriptorTranslated).u.Interrupt.Vector == 0 {
+                        DPRINT1!(
+                            "Failed to translate interrupt resource (Vector: 0x%x | Level: 0x%x)\n",
+                            (*DescriptorRaw).u.Interrupt.Vector,
+                            (*DescriptorRaw).u.Interrupt.Level,
+                        );
                         Status = 0xC0000001u32 as i32;
                         ExFreePool((*DeviceNode).ResourceList as PVOID);
                         (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1215,6 +1299,11 @@ unsafe fn IopTranslateDeviceResources(DeviceNode: PDEVICE_NODE) -> NTSTATUS {
                         Irql as u32
                     );
                     if (*DescriptorTranslated).u.Interrupt.Vector == 0 {
+                        DPRINT1!(
+                            "Failed to translate interrupt resource (Vector: 0x%x | Level: 0x%x)\n",
+                            (*DescriptorRaw).u.Interrupt.Vector,
+                            (*DescriptorRaw).u.Interrupt.Level,
+                        );
                         Status = 0xC0000001u32 as i32;
                         ExFreePool((*DeviceNode).ResourceList as PVOID);
                         (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1232,6 +1321,7 @@ unsafe fn IopTranslateDeviceResources(DeviceNode: PDEVICE_NODE) -> NTSTATUS {
                         core::ptr::addr_of_mut!((*DescriptorTranslated).u.Memory.Start),
                     ) == 0
                     {
+                        DPRINT1!("Failed to translate memory resource (Start: 0x%I64x)\n", (*DescriptorRaw).u.Memory.Start.QuadPart);
                         Status = 0xC0000001u32 as i32;
                         ExFreePool((*DeviceNode).ResourceList as PVOID);
                         (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1240,12 +1330,14 @@ unsafe fn IopTranslateDeviceResources(DeviceNode: PDEVICE_NODE) -> NTSTATUS {
                     }
 
                     if AddressSpace != 0 {
+                        DPRINT1!("Guessed incorrect address space: 0 -> 1\n");
                         ntkrnl_sys::ASSERT!(false);
                     }
                 }
 
                 4 | 6 | 129 | 5 => {} // Dma, BusNumber, DevicePrivate, DeviceSpecific
                 _ => {
+                    DPRINT1!("Unknown resource descriptor type 0x%x\n", (*DescriptorRaw).Type);
                     Status = STATUS_NOT_IMPLEMENTED;
                     ExFreePool((*DeviceNode).ResourceList as PVOID);
                     (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1310,6 +1402,7 @@ pub unsafe extern "system" fn IopAssignDeviceResources(DeviceNode: PDEVICE_NODE)
         Status = IopDetectResourceConflict((*DeviceNode).ResourceList, 0u8, core::ptr::null_mut());
         crate::dbg_print!(b"PNPRES: conflict=0x%x\n\0", Status);
         if Status < 0 {
+            DPRINT1!("Boot resources for %wZ cause a resource conflict!\n", core::ptr::addr_of!((*DeviceNode).InstancePath));
             ExFreePool((*DeviceNode).ResourceList as PVOID);
             (*DeviceNode).ResourceList = core::ptr::null_mut();
         }
@@ -1321,6 +1414,7 @@ pub unsafe extern "system" fn IopAssignDeviceResources(DeviceNode: PDEVICE_NODE)
         Status = IopTranslateDeviceResources(DeviceNode);
         if Status < 0 {
             (*DeviceNode).Problem = 0x21; // CM_PROB_TRANSLATION_FAILED
+            DPRINT1!("Failed to translate resources for %wZ\n", core::ptr::addr_of!((*DeviceNode).InstancePath));
             if !(*DeviceNode).ResourceList.is_null() {
                 ExFreePool((*DeviceNode).ResourceList as PVOID);
                 (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1363,6 +1457,7 @@ pub unsafe extern "system" fn IopAssignDeviceResources(DeviceNode: PDEVICE_NODE)
     crate::dbg_print!(b"PNPRES: Fixup returned 0x%x\n\0", Status);
     if Status < 0 {
         (*DeviceNode).Problem = 12;
+        DPRINT1!("Failed to fixup a resource list from supplied resources for %wZ\n", core::ptr::addr_of!((*DeviceNode).InstancePath));
         if !(*DeviceNode).ResourceList.is_null() {
             ExFreePool((*DeviceNode).ResourceList as PVOID);
             (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1379,6 +1474,7 @@ pub unsafe extern "system" fn IopAssignDeviceResources(DeviceNode: PDEVICE_NODE)
     crate::dbg_print!(b"PNPRES: translate=0x%x\n\0", Status);
     if Status < 0 {
         (*DeviceNode).Problem = 0x21; // CM_PROB_TRANSLATION_FAILED
+        DPRINT1!("Failed to translate resources for %wZ\n", core::ptr::addr_of!((*DeviceNode).InstancePath));
         if !(*DeviceNode).ResourceList.is_null() {
             ExFreePool((*DeviceNode).ResourceList as PVOID);
             (*DeviceNode).ResourceList = core::ptr::null_mut();
@@ -1455,12 +1551,6 @@ pub unsafe extern "system" fn IopDetectResourceConflict(
     Silent: BOOLEAN,
     ConflictingDescriptor: PCM_PARTIAL_RESOURCE_DESCRIPTOR,
 ) -> NTSTATUS {
-    // When Silent=FALSE, the C code's IopCheckResourceDescriptor always returns FALSE
-    // (due to `return Silent ? Result : FALSE` hack), so IopDetectResourceConflict
-    // never finds conflicts. Short-circuit to avoid expensive registry enumeration.
-    if Silent == 0 {
-        return STATUS_SUCCESS;
-    }
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut KeyName: _UNICODE_STRING = core::mem::zeroed();
     let mut ResourceMapKey: HANDLE = core::ptr::null_mut();
