@@ -43,6 +43,7 @@ list(APPEND SOURCE
     MessageStateAnalyzer.c
     NcPaintRgn.c
     NextDlgItem.c
+    PointArguments.c
     PrivateExtractIcons.c
     RealGetWindowClass.c
     RedrawWindow.c

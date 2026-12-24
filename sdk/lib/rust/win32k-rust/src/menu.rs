@@ -6894,10 +6894,10 @@ pub unsafe extern "system" fn NtUserSetSystemMenu(hWnd: HWND, hMenu: HMENU) -> B
 pub unsafe extern "system" fn NtUserGetTitleBarInfo(
     hwnd: HWND,
     bti: PTITLEBARINFO,
-) -> BOOLEAN {
+) -> BOOL {
     let WindowObject: PWND;
     let mut bartitleinfo: TITLEBARINFO = core::mem::zeroed();
-    let mut retValue: BOOLEAN = 0u8;
+    let mut retValue: BOOL = 0;
     let Status: NTSTATUS;
 
     UserEnterExclusive();
@@ -6930,7 +6930,7 @@ pub unsafe extern "system" fn NtUserGetTitleBarInfo(
             break 'exit;
         }
 
-        retValue = intGetTitleBarInfo(WindowObject, &mut bartitleinfo as *mut TITLEBARINFO);
+        retValue = intGetTitleBarInfo(WindowObject, &mut bartitleinfo as *mut TITLEBARINFO) as BOOL;
         if retValue == 0 {
             break 'exit;
         }
@@ -6950,7 +6950,7 @@ pub unsafe extern "system" fn NtUserGetTitleBarInfo(
             )
         {
             EngSetLastError(ERROR_INVALID_PARAMETER);
-            retValue = 0u8;
+            retValue = 0;
         }
     }
 

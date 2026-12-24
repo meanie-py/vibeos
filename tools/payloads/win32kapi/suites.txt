@@ -6,3 +6,4 @@ user32_apitest.exe GetScrollBarInfo
 user32_apitest.exe MenuItemFromPoint
 user32_apitest.exe NcPaintRgn
 user32_apitest.exe SystemParametersInfo
+user32_apitest.exe PointArguments
