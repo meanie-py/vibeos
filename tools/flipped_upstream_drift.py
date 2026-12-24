@@ -96,19 +96,25 @@ SOURCE_SUFFIXES = (".c", ".cpp", ".cc")
 THIRD_PARTY_RE = re.compile(r"(^|/)3rdparty/|^sdk/lib/vkd3d/")
 
 
+def named_source(cmake: str, line: str) -> str | None:
+    """The path a comment line of `cmake` (relative to the repo) names, if it names one."""
+    m = PATH_RE.match(line.strip())
+    if not m:
+        return None
+    return os.path.normpath(m.group(2) if m.group(1) else Path(cmake).parent / m.group(2))
+
+
 def commented_sources() -> dict[str, list[str]]:
     """{path a CMake comment names: the CMake files that do}, whether or not it exists."""
     out: dict[str, list[str]] = {}
     for cm in cohab_census.cmake_files():
         rel = str(cm.relative_to(REPO))
         for line in cm.read_text(errors="replace").splitlines():
-            m = PATH_RE.match(line.strip())
-            if not m:
+            path = named_source(rel, line)
+            if path is None:
                 continue
-            c = (REPO / m.group(2)) if m.group(1) else (cm.parent / m.group(2))
-            path = os.path.relpath(c, REPO)
-            if c.is_file():
-                path = str(c.resolve().relative_to(REPO))
+            if (REPO / path).is_file():
+                path = str((REPO / path).resolve().relative_to(REPO))
             if rel not in out.setdefault(path, []):
                 out[path].append(rel)
     return out
@@ -181,6 +187,42 @@ def flipped_sources(
     return dict(sorted(out.items())), sorted(third_party), sorted(prose)
 
 
+def last_revs(c: str, c_tag: str | None) -> list[str]:
+    """Where a source that is gone from disk can still be read: the tag, then the last commit
+    of ours that had it."""
+    places = [c_tag] if c_tag else []
+    if c in deleted_sources():
+        gone = git("log", "-1", "--no-renames", "--diff-filter=D", "--format=%H", "--", c)
+        places.append(f"{gone}^")
+    return places
+
+
+def flip_texts(c: str, cmakes: tuple[str, ...], c_tag: str | None) -> list[str]:
+    """The CMake files whose comment names `c`. Deleting a C file usually deletes its flip
+    comment too, and with it the only link to the crate: read those from history."""
+    if cmakes:
+        return [(REPO / cmake).read_text(errors="replace") for cmake in cmakes]
+    if (REPO / c).is_file():
+        return []
+    for rev in last_revs(c, c_tag):
+        run = subprocess.run(
+            ["git", "-C", str(REPO), "grep", "-zF", "-e", Path(c).name, rev, "--",
+             "*CMakeLists.txt", "*.cmake"],
+            capture_output=True, text=True, errors="replace",
+        )  # fmt: skip
+        if run.returncode > 1:  # 1 is "no match"
+            raise DriftError(f"git grep {Path(c).name} {rev}: {run.stderr.strip()}")
+        hits = (hit.split("\0", 1) for hit in run.stdout.splitlines() if "\0" in hit)
+        named = {
+            path
+            for path, line in ((where.removeprefix(f"{rev}:"), line) for where, line in hits)
+            if named_source(path, line) == c
+        }
+        if named:
+            return [git("show", f"{rev}:{path}") for path in sorted(named)]
+    return []
+
+
 def c_text(c: str, c_tag: str | None, base: str) -> str:
     """The C our Rust was translated from: on disk, in the tag, in the last commit of ours
     that had it, or upstream's."""
@@ -188,11 +230,7 @@ def c_text(c: str, c_tag: str | None, base: str) -> str:
         return (REPO / c).read_text(errors="replace")
     except OSError:
         pass
-    places = [c_tag] if c_tag else []
-    if c in deleted_sources():
-        gone = git("log", "-1", "--no-renames", "--diff-filter=D", "--format=%H", "--", c)
-        places.append(f"{gone}^")
-    for rev in [*places, base]:
+    for rev in [*last_revs(c, c_tag), base]:
         try:
             return git("show", f"{rev}:{c}")
         except DriftError:
@@ -220,7 +258,7 @@ def registry() -> dict[str, dict]:
     return json.loads(run.stdout)
 
 
-def candidate_crates(c: str, cmakes: tuple[str, ...], reg: dict[str, dict]) -> list[Path]:
+def candidate_crates(c: str, texts: list[str], reg: dict[str, dict]) -> list[Path]:
     """The crate the flip comment (or registry) names, then the one named after the C's
     directory: ntoskrnl's ps/ moved out to ps-rust, and the flip comment (and so the
     registry) still says ntoskrnl-rust. Never the whole tree: four crates have a job.rs."""
@@ -228,7 +266,6 @@ def candidate_crates(c: str, cmakes: tuple[str, ...], reg: dict[str, dict]) -> l
     named: list[str] = [entry["rust_crate"]] if entry.get("rust_crate") else []
     # Every crate the flip comment names, `-rust` or a bare `sdk/lib/rust/<dir>/` path:
     # rtl's comments say `sdk/lib/rust/rtl-heap/`, and the registry guesses rtl-rust.
-    texts = [(REPO / cmake).read_text(errors="replace") for cmake in cmakes]
     for line in (line for text in texts for line in text.splitlines()):
         if line.lstrip().startswith("#") and Path(c).name in line:
             named += _CRATE_RE.findall(line) + _CRATE_PATH_RE.findall(line)
@@ -246,7 +283,7 @@ def candidate_crates(c: str, cmakes: tuple[str, ...], reg: dict[str, dict]) -> l
 
 
 def rust_files(
-    c: str, cmakes: tuple[str, ...], reg: dict[str, dict], text: Callable[[], str]
+    c: str, texts: list[str], reg: dict[str, dict], text: Callable[[], str]
 ) -> tuple[list[str], str]:
     """The `.rs` that owns `c` and how it was found: the registry's (`rust`), else
     `<stem>.rs` in a candidate crate (`rust`), else the files of a candidate crate that
@@ -260,12 +297,11 @@ def rust_files(
     # `# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)`:
     # the flip comment names the owner outright, as every port-cppapp module does. Without
     # this, rapps' certificate-pinning rework (7772194f8f2) went unlisted.
-    texts = [(REPO / cmake).read_text(errors="replace") for cmake in cmakes]
     for line in (line for text_ in texts for line in text_.splitlines()):
         m = _NAMED_RS_RE.search(line) if Path(c).name in line else None
         if m and (REPO / m.group(1)).is_file():
             return [m.group(1)], "rust"
-    roots = candidate_crates(c, cmakes, reg)
+    roots = candidate_crates(c, texts, reg)
     stem = Path(c).stem.lower()
     suffix = Path(c).suffix[1:]
     names = {f"{stem}.rs", f"{stem}_{suffix}.rs", f"{stem}_{suffix}_h.rs"}
@@ -447,7 +483,8 @@ def first_rust() -> str:
 def drift(
     cmakes: tuple[str, ...], c: str, base: str, reg: dict[str, dict], c_tag: str | None = None
 ) -> dict | None:
-    rs, dated = rust_files(c, cmakes, reg, lambda: c_text(c, c_tag, base))
+    texts = flip_texts(c, cmakes, c_tag)
+    rs, dated = rust_files(c, texts, reg, lambda: c_text(c, c_tag, base))
     points = [p for p in (port_point(f) for f in rs) if p]
     if not points:
         # No Rust found, or none with a rewrite in its history: say so instead of dating
@@ -462,7 +499,7 @@ def drift(
             "c": c,
             "rs": rs,
             "dated": "UNLOCATED",
-            "crates": [p.name for p in candidate_crates(c, cmakes, reg)],
+            "crates": [p.name for p in candidate_crates(c, texts, reg)],
             "point": None,
             "commits": kept,
             "cosmetic": len(commits) - len(kept),

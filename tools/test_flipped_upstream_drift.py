@@ -177,10 +177,10 @@ def test_a_flip_comment_naming_its_rs_is_the_owner(tmp_path, monkeypatch):
     c = "base/applications/rapps/loaddlg.cpp"
     (tmp_path / c).write_text("void f(void) {}\n")
     want = ["sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs"]
-    assert f.rust_files(c, ("base/applications/rapps/CMakeLists.txt",), {}, str) == (want, "rust")
+    assert f.rust_files(c, [cm.read_text()], {}, str) == (want, "rust")
     # Without the path in the comment, the crate search still finds `<stem>_cpp_h.rs`.
     cm.write_text("# loaddlg.cpp  # replaced by Rust (rapps-rust)\n")
-    assert f.rust_files(c, ("base/applications/rapps/CMakeLists.txt",), {}, str) == (want, "rust")
+    assert f.rust_files(c, [cm.read_text()], {}, str) == (want, "rust")
 
 
 def test_a_targets_only_body_crate_is_searched_last(tmp_path, monkeypatch):
@@ -190,11 +190,11 @@ def test_a_targets_only_body_crate_is_searched_last(tmp_path, monkeypatch):
         (tmp_path / "sdk/lib/rust" / crate).mkdir(parents=True)
     cmake = tmp_path / "CMakeLists.txt"
     cmake.write_text("#     chipset/hpt.c\nrust_cell(pciidex\n    BODY_CRATE pciidex-rust\n)\n")
-    found = f.candidate_crates("chipset/hpt.c", ("CMakeLists.txt",), {})
+    found = f.candidate_crates("chipset/hpt.c", [cmake.read_text()], {})
     assert [r.name for r in found] == ["pciidex-rust"]
     # Two targets in one file: nothing says which one owns the C.
     cmake.write_text(cmake.read_text() + "rust_cell(o\n    BODY_CRATE other-rust\n)\n")
-    assert f.candidate_crates("chipset/hpt.c", ("CMakeLists.txt",), {}) == []
+    assert f.candidate_crates("chipset/hpt.c", [cmake.read_text()], {}) == []
 
 
 def test_an_unlocated_flip_counts_changes_since_the_first_rust(monkeypatch):
@@ -254,12 +254,13 @@ def _run(monkeypatch, *argv):
 
 
 def test_a_row_survives_the_deletion_of_its_c_and_of_the_comment(repo, monkeypatch, capsys):
-    """8d3c33ee41e deleted win32k's C; its files left the queue that day, and no test failed."""
+    """8d3c33ee41e deleted win32k's C; its files left the queue that day, and no test failed.
+    Only the comment links this C to its crate, which isn't named after its directory."""
     body = "int KeInit(int a)\n{\n    return a;\n}\n"
     rust = "pub fn KeInit(a: i32) -> i32 {\n    a\n}\n"
-    _commit(repo, "start", {"ke/cpu.c": body, "ke/CMakeLists.txt": "# cpu.c (Rust)\n"})
+    _commit(repo, "start", {"ke/cpu.c": body, "ke/CMakeLists.txt": "# cpu.c (kernel-rust)\n"})
     # Found by symbols: the file has another name, so the C's text is needed.
-    _commit(repo, "port", {"sdk/lib/rust/ke-rust/src/processor.rs": rust})
+    _commit(repo, "port", {"sdk/lib/rust/kernel-rust/src/processor.rs": rust})
     fix = _commit(repo, "upstream fix", {"ke/cpu.c": body.replace("return a", "return a + 1")})
     subprocess.run(["git", "-C", str(repo), "branch", "up"], check=True, capture_output=True)
     assert _run(monkeypatch, "--doc", "queue.md") == 0
