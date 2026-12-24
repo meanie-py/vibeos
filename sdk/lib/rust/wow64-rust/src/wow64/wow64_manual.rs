@@ -2257,10 +2257,7 @@ unsafe extern "C" fn Wow64Manual_NtDeleteValueKey(a: *mut ULONG) -> NTSTATUS {
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtDeleteValueKey(
         widen_handle(args[0]) as HANDLE,
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(Name),
-            args[1],
-        )).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), args[1])).cast(),
     );
 }
 
@@ -2568,6 +2565,35 @@ unsafe extern "C" fn Wow64Manual_NtSetSecurityObject(a: *mut ULONG) -> NTSTATUS 
     NtSetSecurityObject(widen_handle(args[0]), args[1], Descriptor as usize)
 }
 
+/* Only the descriptor's layout differs; the kernel reads the name and the type unaligned. */
+unsafe extern "C" fn Wow64Manual_NtCreateWnfStateName(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtCreateWnfStateName(
+            Name: usize,
+            Lifetime: ULONG,
+            Scope: ULONG,
+            Persist: u8,
+            Type: usize,
+            Maximum: ULONG,
+            Descriptor: usize,
+        ) -> NTSTATUS;
+    }
+    let Some(args) = capture_args::<7>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let mut Sd = security_descriptor::SecurityDescriptor64::default();
+    let Descriptor = security_descriptor::marshal(&raw mut Sd, args[6]);
+    NtCreateWnfStateName(
+        args[0] as usize,
+        args[1],
+        args[2],
+        args[3] as u8,
+        args[4] as usize,
+        args[5],
+        Descriptor as usize,
+    )
+}
+
 unsafe extern "C" fn Wow64Manual_NtAccessCheck(a: *mut ULONG) -> NTSTATUS {
     unsafe extern "system" {
         fn NtAccessCheck(
@@ -2612,14 +2638,8 @@ unsafe extern "C" fn Wow64Manual_NtAccessCheckAndAuditAlarm(a: *mut ULONG) -> NT
             args[0],
         )).cast(),
         args[1] as ULONG_PTR as PVOID,
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(TypeName),
-            args[2],
-        )).cast(),
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(ObjName),
-            args[3],
-        )).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(TypeName), args[2])).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(ObjName), args[3])).cast(),
         security_descriptor::marshal(&raw mut Sd, args[4]) as ULONG_PTR as PVOID,
         args[5] as ACCESS_MASK,
         (args[6] as ULONG_PTR as PVOID).cast(),
@@ -2659,14 +2679,8 @@ unsafe extern "C" fn Wow64Manual_NtOpenObjectAuditAlarm(a: *mut ULONG) -> NTSTAT
             args[0],
         )).cast(),
         args[1] as ULONG_PTR as PVOID,
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(TypeName),
-            args[2],
-        )).cast(),
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(ObjName),
-            args[3],
-        )).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(TypeName), args[2])).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(ObjName), args[3])).cast(),
         security_descriptor::marshal(&raw mut Sd, args[4]) as ULONG_PTR as PVOID,
         widen_handle(args[5]) as HANDLE,
         args[6] as ACCESS_MASK,
@@ -6962,8 +6976,6 @@ unsafe extern "C" fn Wow64Manual_NtCreateMutant(a: *mut ULONG) -> NTSTATUS {
 }
 
 unsafe extern "C" fn Wow64Manual_NtCreateKey(a: *mut ULONG) -> NTSTATUS {
-    let Handle32: *mut ULONG =
-        *a.offset(0 as isize) as ULONG_PTR as *mut ULONG;
     let Disp32: *mut ULONG =
         *a.offset(6 as isize) as ULONG_PTR as *mut ULONG;
     let mut Oa64: MarshalledOa64 = core::mem::zeroed();
@@ -6998,9 +7010,8 @@ unsafe extern "C" fn Wow64Manual_NtCreateKey(a: *mut ULONG) -> NTSTATUS {
         *a.offset(5 as isize),
         core::ptr::addr_of_mut!(Disposition),
     );
-    if St >= 0 as NTSTATUS && !Handle32.is_null() {
-        *Handle32 = Handle as ULONG_PTR as ULONG;
-    }
+    // On failure too: NtCreateKey clears the caller's handle before it does anything else.
+    Wow64pPutHandle(*a, Handle);
     if !Disp32.is_null() {
         *Disp32 = Disposition;
     }
@@ -10614,7 +10625,12 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
         return Wow64Manual_NtQuerySystemInformation(Arguments);
     }
     if Wow64pStrEq(Name, b"NtOpenKey\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
-        return Wow64pOpenByOa(Some(core::mem::transmute::<*const (), _>(NtOpenKey as *const ())), Arguments);
+        let Status = Wow64pOpenByOa(Some(core::mem::transmute::<*const (), _>(NtOpenKey as *const ())), Arguments);
+        if Status < 0 {
+            // NtOpenKey and NtCreateKey, alone among the opens, clear the caller's handle first.
+            Wow64pPutHandle(*Arguments, core::ptr::null_mut());
+        }
+        return Status;
     }
     if Wow64pStrEq(Name, b"NtOpenDirectoryObject\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64pOpenByOa(Some(core::mem::transmute::<*const (), _>(NtOpenDirectoryObject as *const ())), Arguments);
@@ -10767,6 +10783,13 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtSetSecurityObject\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtSetSecurityObject(Arguments);
+    }
+    if Wow64pStrEq(
+        Name,
+        b"NtCreateWnfStateName\0" as *const u8 as *const ::core::ffi::c_char,
+    ) != 0
+    {
+        return Wow64Manual_NtCreateWnfStateName(Arguments);
     }
     if Wow64pStrEq(Name, b"NtAccessCheck\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtAccessCheck(Arguments);

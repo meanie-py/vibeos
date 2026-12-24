@@ -89,6 +89,7 @@ unsafe fn ScmLoadDriver(lpService: PSERVICE) -> DWORD {
         &mut WasPrivilegeEnabled,
     );
     if !nt_success(Status) {
+        DPRINT1!("SERVICES: Cannot acquire driver-loading privilege, Status = 0x%08lx\n", Status);
         /* We encountered a failure, exit properly */
         HeapFree(GetProcessHeap(), 0, pszDriverPath as PVOID);
         return RtlNtStatusToDosError(Status);
@@ -136,6 +137,7 @@ unsafe fn ScmUnloadDriver(lpService: PSERVICE) -> DWORD {
         &mut WasPrivilegeEnabled,
     );
     if !nt_success(Status) {
+        DPRINT1!("SERVICES: Cannot acquire driver-unloading privilege, Status = 0x%08lx\n", Status);
         HeapFree(GetProcessHeap(), 0, pszDriverPath as PVOID);
         return RtlNtStatusToDosError(Status);
     }
@@ -198,6 +200,7 @@ unsafe fn ScmGetDriverStatus(lpService: PSERVICE, lpServiceStatus: LPSERVICE_STA
         &mut ObjectAttributes,
     );
     if !nt_success(Status) {
+        DPRINT1!("NtOpenDirectoryObject() failed\n");
         return RtlNtStatusToDosError(Status);
     }
 
@@ -246,6 +249,7 @@ unsafe fn ScmGetDriverStatus(lpService: PSERVICE, lpServiceStatus: LPSERVICE_STA
      * It means the driver was registered as a service, but not loaded
      */
     if !nt_success(Status) && Status != STATUS_NO_MORE_ENTRIES {
+        DPRINT1!("Status: %lx\n", Status);
         return RtlNtStatusToDosError(Status);
     }
 
@@ -300,6 +304,8 @@ unsafe fn ScmGetDriverStatus(lpService: PSERVICE, lpServiceStatus: LPSERVICE_STA
             1,
         );
     }
+
+    DPRINT1!("ScmGetDriverStatus() done (Error: %lu)\n", dwError);
 
     dwError
 }

@@ -11,7 +11,7 @@ acpi-rust 283
 acppage-rust 146
 activeds-rust 68
 actxprxy-rust 32
-advapi32-rust 706
+advapi32-rust 701
 advapi32_vista-rust 1
 advpack-rust 95
 afd-rust 112
@@ -44,9 +44,10 @@ beep-rust 12
 beepmidi-rust 12
 bitmap 52
 blrtl-rust 10
-blue-rust 39
+blue-rust 51
 bluetoothapis-rust 31
 bmfd-rust 39
+bootfb-rust 3
 bootok-rust 1
 bootvid-rust 51
 browser-rust 21
@@ -91,11 +92,11 @@ comctl32-rust 2155
 comdlg32-rust 379
 comdlg32_autocomp-rust 62
 comp-rust 3
-compress 8
+compress 9
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 337
+config-rust 336
 conime-rust 82
 console-rust 44
 control-rust 8
@@ -210,7 +211,7 @@ eventlog-rust 76
 eventvwr-rust 86
 evr-rust 668
 evtlib-rust 20
-ex-rust 624
+ex-rust 661
 expand-rust 5
 explorer-rust 782
 explorer-sys 24
@@ -234,7 +235,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1104
+freeldr-rust 1105
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -448,7 +449,7 @@ netstack-rust 279
 netstat-rust 14
 nettest-rust 6
 netutils-rust 4
-network 35
+network 40
 newdev-rust 44
 nlssort-rust 8
 nmidebug-rust 6
@@ -457,14 +458,14 @@ notepad-rust 94
 npfs-rust 128
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 330
+ntdll-rust 362
 ntdll-sys 20
 ntdsapi-rust 10
 ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2305
+ntoskrnl-rust 2304
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
@@ -670,7 +671,7 @@ telnetd-rust 25
 testchild-rust 1
 testgui-rust 3
 text3d-rust 12
-textscreen-rust 5
+textscreen-rust 13
 tftpd-rust 142
 time 10
 timedate-rust 65
@@ -709,7 +710,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2057
+user32-rust 2059
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 5
@@ -792,7 +793,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1130
+wow64-rust 1140
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

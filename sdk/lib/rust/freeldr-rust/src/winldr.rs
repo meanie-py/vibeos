@@ -1320,6 +1320,7 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
     KiSystemStartup = core::mem::transmute((*KernelDTE).EntryPoint);
     LoaderBlockVA = PaToVa(LoaderBlock as *mut core::ffi::c_void) as PLOADER_PARAMETER_BLOCK;
 
+    #[cfg(feature = "uefi")]
     MachPrepareForReactOS();
 
     if NtLdrGetOption(BootOptions, b"CRASHDEBUG\0".as_ptr() as PCSTR).is_null() &&
@@ -1349,6 +1350,11 @@ pub unsafe extern "C" fn LoadAndBootWindowsCommon(
             );
         }
     }
+
+    /* DIVERGES from the C, which printed the message above after this. On BIOS this leaves text
+     * mode, and what is written to the text memory then shows as coloured dots. */
+    #[cfg(not(feature = "uefi"))]
+    MachPrepareForReactOS();
 
     WinLdrSetupMachineDependent(LoaderBlock);
 

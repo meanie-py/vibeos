@@ -512,6 +512,7 @@ unsafe fn IopEditDeviceList(
             } else {
                 while (*Previous).NextDevice != DeviceObject {
                     if (*Previous).NextDevice.is_null() {
+                        DPRINT1!("Failed to remove PDO %p (not found)\n", DeviceObject);
                         KeReleaseQueuedSpinLock(LockQueueIoDatabaseLock, OldIrql);
                         return;
                     }
@@ -566,6 +567,10 @@ pub unsafe extern "system" fn IopUnloadDevice(DeviceObject: PDEVICE_OBJECT) {
     }
 
     if (*DriverObject).DriverUnload.is_none() {
+        DPRINT1!(
+            "No DriverUnload function on PnP driver! '%wZ' will not be unloaded!\n",
+            core::ptr::addr_of!((*DriverObject).DriverName)
+        );
         return;
     }
 
@@ -716,7 +721,8 @@ pub unsafe extern "system" fn IopGetRelatedTargetDevice(
 
     Stack.MajorFunction = IRP_MJ_PNP;
     Stack.MinorFunction = IRP_MN_QUERY_DEVICE_RELATIONS;
-    Stack.Parameters.QueryDeviceRelations.Type = 0;
+    Stack.Parameters.QueryDeviceRelations.Type =
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_TargetDeviceRelation;
     Stack.FileObject = FileObject;
 
     let mut DeviceRelations: PVOID = core::ptr::null_mut();

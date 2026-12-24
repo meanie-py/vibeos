@@ -650,6 +650,10 @@ unsafe fn AfdCloseSocket(
         ObDereferenceObject((*Qelt).Object.Object as PVOID);
         ZwClose((*Qelt).Object.Handle);
 
+        ExFreePoolWithTag(
+            (*Qelt).ConnInfo as PVOID,
+            TAG_AFD_TDI_CONNECTION_INFORMATION,
+        );
         ExFreePoolWithTag(Qelt as PVOID, TAG_AFD_ACCEPT_QUEUE);
     }
 
@@ -1022,7 +1026,7 @@ pub unsafe extern "system" fn AfdQueryFsDeviceInfo(
 ) -> i32 {
     if *Length >= core::mem::size_of::<FILE_FS_DEVICE_INFORMATION>() as u32 {
         (*Buffer).Characteristics = 0;
-        (*Buffer).DeviceType = 0x00000012;
+        (*Buffer).DeviceType = FILE_DEVICE_NAMED_PIPE;
 
         *Length -= core::mem::size_of::<FILE_FS_DEVICE_INFORMATION>() as u32;
 

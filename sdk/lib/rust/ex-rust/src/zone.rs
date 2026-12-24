@@ -30,6 +30,7 @@ pub unsafe extern "system" fn ExExtendZone(
        ((SegmentSize & 7) != 0) ||
        ((*Zone).BlockSize > SegmentSize)
     {
+        DPRINT1!("Invalid ExExtendZone Alignment and/or Size\n");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -91,6 +92,7 @@ pub unsafe extern "system" fn ExInitializeZone(
        ((InitialSegmentSize & 7) != 0) ||
        (BlockSize > InitialSegmentSize)
     {
+        DPRINT1!("Invalid ExInitializeZone Alignment and/or Size\n");
         return STATUS_INVALID_PARAMETER;
     }
 
