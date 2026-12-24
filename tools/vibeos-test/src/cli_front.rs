@@ -1771,6 +1771,13 @@ fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// Removes the disk images of an install run that passed, unless it is pinned or was asked to
+/// keep them: what that freed, and what could not be removed.
+fn drop_install_images(run: &Path, passed: bool, keep: bool) -> Option<(u64, Vec<String>)> {
+    (passed && !keep && !run.join(".pin").exists())
+        .then(|| vibeos_build::run_retention::remove_install_images(run))
+}
+
 /// `vibeos-cli install-smoke` (`tests/qemu/cli/installsmoke.py`): install from the bootcd
 /// onto a blank disk, then boot the disk, by driving tests/qemu/test_install.py (two VMs
 /// over one disk image). Setup itself runs in no other gate. Under TCG the install runs
@@ -1853,9 +1860,8 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     // Every reader of the disks is in that pytest run. A failed run's are evidence, and so is
     // what else a passed one wrote (its serial logs, setup's pages).
     run.extra["keep_disk"] = json!(args["keep_disk"] == true);
-    if ok && args["keep_disk"] != true && !run.dir.join(".pin").exists() {
-        use vibeos_build::run_retention::{remove_install_images, IMAGES_REMOVED};
-        let (freed, failures) = remove_install_images(&run.dir);
+    if let Some((freed, failures)) = drop_install_images(&run.dir, ok, args["keep_disk"] == true) {
+        use vibeos_build::run_retention::IMAGES_REMOVED;
         if freed > 0 {
             run.extra["install_images"] = json!(IMAGES_REMOVED);
             println!("install-smoke: {IMAGES_REMOVED} ({:.1} GB)", freed as f64 / 1e9);
@@ -2389,6 +2395,22 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_passed_unpinned_install_not_asked_to_keep_its_disks_loses_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let disk = dir.path().join("pytest/install0/finished.qcow2");
+        fs::create_dir_all(disk.parent().unwrap()).unwrap();
+        fs::write(&disk, "disk").unwrap();
+        assert!(drop_install_images(dir.path(), false, false).is_none(), "failed");
+        assert!(drop_install_images(dir.path(), true, true).is_none(), "--keep-disk");
+        fs::write(dir.path().join(".pin"), "").unwrap();
+        assert!(drop_install_images(dir.path(), true, false).is_none(), "pinned");
+        assert!(disk.exists());
+        fs::remove_file(dir.path().join(".pin")).unwrap();
+        assert!(drop_install_images(dir.path(), true, false).unwrap().1.is_empty());
+        assert!(!disk.exists());
+    }
+
     #[test]
     fn land_names_only_what_the_branch_itself_brings() {
         let dir = tempfile::tempdir().unwrap();

@@ -35,3 +35,7 @@ test-budget = { path = "../test-budget" }
 # shrink further, but an edit then costs 19 s, not 4.
 [profile.dev]
 debug = "line-tables-only"
+
+# Tests of the receipts hash whole tools, node among them; unoptimized that took most of 4 minutes.
+[profile.dev.package.sha2]
+opt-level = 3
