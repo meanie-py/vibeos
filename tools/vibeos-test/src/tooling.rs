@@ -516,7 +516,7 @@ fn helper_needs(checks: &[Value], lookups: &[Value]) -> (bool, bool) {
 
 /// One worker per Cargo target directory. Keep the individual broker calls,
 /// results and output order, but never hold a slot waiting for our own Cargo.
-fn check_batches(repo: &Path, checks: &[Value]) -> Result<Vec<Vec<usize>>> {
+fn check_batches(repo: &Path, checks: &[Value], times: &Times) -> Result<Vec<Vec<usize>>> {
     let mut by_target = BTreeMap::new();
     let mut batches: Vec<Vec<usize>> = vec![];
     for (i, check) in checks.iter().enumerate() {
@@ -538,56 +538,94 @@ fn check_batches(repo: &Path, checks: &[Value]) -> Result<Vec<Vec<usize>>> {
         batches[index].push(i);
     }
     // The long ones first, or the run ends on one that a worker only reached after the short
-    // ones. The result collector restores plan order independently of the worker schedule.
-    batches.sort_by_key(|batch| {
-        batch
-            .iter()
-            .filter_map(|&i| LONGEST_FIRST.iter().position(|l| checks[i]["label"] == *l))
-            .min()
-            .unwrap_or(LONGEST_FIRST.len())
-    });
+    // ones: two of the five longest stood at places 123 and 130 of 136 (2026-12-24). One that
+    // nobody has timed goes ahead of them all, once. The result collector restores plan order
+    // independently of the worker schedule.
+    let seconds = |batch: &Vec<usize>| -> f64 {
+        batch.iter().map(|&i| usual(times, s(&checks[i], "label", "")).unwrap_or(f64::INFINITY)).sum()
+    };
+    batches.sort_by(|a, b| seconds(b).total_cmp(&seconds(a)));
     Ok(batches)
 }
 
-/// The checks that take minutes, longest first: medians of 510 s down to 152 s over 129 green
-/// runs of 23 and 24 December 2026, waiting for slots included; the other 118 took 59 s or
-/// less. Two of the five longest stood at places 123 and 130 of 136. A new long check belongs
-/// here; one that is missing only starts later.
-const LONGEST_FIRST: [&str; 18] = [
-    "pytest:tools/rustconv/tests",
-    "pytest:tests/qemu/cli",
-    "pytest:tools/test_lint_findings_cache.py",
-    "pytest:tools/test_build_invalidation.py",
-    "pytest:tools/test_scanner_controls.py",
-    "pyright:tools/rustconv/rustconv",
-    "rust:vibeos-test",
-    "rust:vibeos-lint",
-    "rust:vibeos-build",
-    "pytest:tools/test_vendored.py",
-    "rust:kernel-safety",
-    "pytest:tools/test_host_jobs.py",
-    "rust:kernel-safety-miri-tree",
-    "pytest:tools/test_artifact_runtime_real.py",
-    "pytest:tools/test_nested_cargo_deps.py",
-    "rust:vibeos-codegen",
-    "rust:kernel-safety-miri-stacked",
-    "rust:escape-hatch-flavors",
-];
+/// The last seconds that each check took when it ran and passed, newest last, waiting for a
+/// slot included. Only the order of the checks comes from it, never whether one runs.
+type Times = BTreeMap<String, Vec<f64>>;
+const TIMES_KEPT: usize = 9;
 
-/// Every name in the list is a check of the plan, and they start in its order.
+/// Beside the receipts, so all worktrees of the clone share it.
+fn times_file(repo: &Path) -> Result<PathBuf> {
+    Ok(receipts::root(repo)?.join("check-times"))
+}
+
+/// No file, or one that does not read, is no times: the checks then start in plan order.
+fn read_times(repo: &Path) -> Times {
+    let text = times_file(repo).ok().and_then(|p| std::fs::read(p).ok());
+    text.and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default()
+}
+
+/// The median of what `label` took lately.
+fn usual(times: &Times, label: &str) -> Option<f64> {
+    let mut v = times.get(label)?.clone();
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
+/// Adds this run's checks. Two runs that end together can lose one's times, which costs
+/// nothing but a sample; the file itself is always whole.
+fn keep_times(repo: &Path, stages: &[Value]) -> Result<()> {
+    let mut times = read_times(repo);
+    for st in stages.iter().filter(|st| st["detail"] == "executed" && st["status"] == "ok") {
+        let (Some(label), Some(seconds)) = (st["name"].as_str(), st["seconds"].as_f64()) else { continue };
+        let kept = times.entry(label.into()).or_default();
+        kept.push(seconds);
+        let old = kept.len().saturating_sub(TIMES_KEPT);
+        kept.drain(..old);
+    }
+    let path = times_file(repo)?;
+    let dir = path.parent().unwrap();
+    std::fs::create_dir_all(dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut tmp, &times).map_err(|e| Error::new(e.to_string()))?;
+    tmp.persist(path).map_err(|e| Error::new(e.to_string()))?;
+    Ok(())
+}
+
 #[test]
-fn the_long_checks_start_first() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let plan = plan(&repo, &json!({"jobs": 8})).unwrap();
-    let checks = plan["checks"].as_array().unwrap();
-    let batches = check_batches(&repo, checks).unwrap();
-    let place = |label: &str| batches.iter().position(|b| b.iter().any(|&i| checks[i]["label"] == label));
-    let places: Vec<usize> =
-        LONGEST_FIRST.iter().map(|l| place(l).unwrap_or_else(|| panic!("no check named {l}"))).collect();
-    // Checks that share a target dir run in one batch, so a place can repeat.
-    assert!(places.iter().all(|p| *p < LONGEST_FIRST.len()), "{places:?}");
-    assert_eq!(places[..6], [0, 1, 2, 3, 4, 5]);
-    assert_eq!(batches.iter().map(Vec::len).sum::<usize>(), checks.len());
+fn checks_start_longest_first_by_what_they_took_lately() {
+    let t = tempfile::tempdir().unwrap();
+    let repo = t.path();
+    assert!(std::process::Command::new("git").args(["init", "-q"]).current_dir(repo).status().unwrap().success());
+    let checks = [
+        json!({"label":"short","cmd":["a"]}),
+        json!({"label":"half","cmd":["cargo","--target-dir","t"]}),
+        json!({"label":"long","cmd":["b"]}),
+        json!({"label":"other half","cmd":["cargo","--target-dir","t"]}),
+    ];
+    let order = || check_batches(repo, &checks, &read_times(repo)).unwrap();
+    assert_eq!(order(), [vec![0], vec![1, 3], vec![2]], "nothing timed: plan order");
+    let run = |rows: &[(&str, f64, &str, &str)]| {
+        let rows: Vec<Value> = rows.iter()
+            .map(|(n, t, detail, status)| json!({"name":n,"seconds":t,"detail":detail,"status":status}))
+            .collect();
+        keep_times(repo, &rows).unwrap()
+    };
+    let ran = |n, t| (n, t, "executed", "ok");
+    run(&[ran("short", 2.), ran("half", 60.), ran("other half", 60.)]);
+    assert_eq!(order(), [vec![2], vec![1, 3], vec![0]], "one nobody timed comes first");
+    // Neither a reused result nor a failed run says how long the check takes.
+    run(&[ran("long", 100.), ("short", 900., "reused", "ok"), ("short", 900., "executed", "fail")]);
+    assert_eq!(order(), [vec![1, 3], vec![2], vec![0]], "a batch counts as the sum of its checks");
+    run(&[ran("half", 900.)]);
+    run(&[ran("half", 60.)]);
+    assert_eq!(usual(&read_times(repo), "half"), Some(60.), "one slow run does not move it");
+    for _ in 0..TIMES_KEPT {
+        run(&[ran("long", 300.)]);
+    }
+    assert_eq!(read_times(repo)["long"], [300.; TIMES_KEPT]);
+    assert_eq!(order(), [vec![2], vec![1, 3], vec![0]], "the check got longer");
+    std::fs::write(times_file(repo).unwrap(), "torn").unwrap();
+    assert_eq!(order(), [vec![0], vec![1, 3], vec![2]]);
 }
 
 #[test]
@@ -611,7 +649,7 @@ fn cargo_batches_resolve_aliases_and_leave_other_jobs_independent() {
         json!({"cmd":["cargo", "test", "--target-dir",repo.join("src/../target")]}),
         json!({"cmd":["ruff", "check"]}),
     ];
-    assert_eq!(check_batches(repo, &checks).unwrap(), vec![vec![0, 2], vec![1], vec![3]]);
+    assert_eq!(check_batches(repo, &checks, &Times::new()).unwrap(), vec![vec![0, 2], vec![1], vec![3]]);
 }
 
 #[test]
@@ -709,7 +747,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     linter.transpose()?;
-    let batches = check_batches(repo, checks)?;
+    let batches = check_batches(repo, checks, &read_times(repo))?;
     let next = AtomicUsize::new(0);
     let outputs = Mutex::new(vec![]);
     std::thread::scope(|scope| {
@@ -795,6 +833,10 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if let Some(t) = r.get("timing") {
             timings.push(t.clone())
         }
+    }
+    // An order that cannot be kept is no reason to fail a check.
+    if let Err(e) = keep_times(repo, &stages) {
+        lines.push_str(&format!("The checks' times were not kept, so their order is older: {e}\n"));
     }
     if let Some(error) = receipt_error {
         log(&dir, "receipt-validation", &error)?;
