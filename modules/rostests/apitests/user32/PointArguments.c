@@ -9,17 +9,36 @@
 
 #include "precomp.h"
 
-static BOOL Drag(HWND hWnd, LONG x, LONG y, LONG xMove, LONG yMove)
+static void Pump(void)
 {
-    POINT pt = { x, y };
     MSG msg;
+    int i;
+
+    for (i = 0; i < 10; i++)
+    {
+        while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE))
+            DispatchMessageW(&msg);
+        Sleep(10);
+    }
+}
+
+/* Presses the button at x, y, moves by dx, dy and releases it; pt is where DragDetect is told it
+ * was pressed. */
+static BOOL Drag(HWND hWnd, LONG x, LONG y, LONG dx, LONG dy, POINT pt)
+{
     BOOL Ret;
 
-    PostMessageW(hWnd, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(xMove, yMove));
-    PostMessageW(hWnd, WM_LBUTTONUP, 0, MAKELPARAM(xMove, yMove));
+    SetCursorPos(x, y);
+    Pump();
+    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+    Pump();
+    ok(GetKeyState(VK_LBUTTON) < 0, "the button is not down\n");
+    SetCursorPos(x + dx, y + dy);
+    Sleep(30); /* Windows needs it to see the move and the release as two events. */
+    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+    Sleep(30);
     Ret = DragDetect(hWnd, pt);
-    while (PeekMessageW(&msg, NULL, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE))
-        ;
+    Pump();
     return Ret;
 }
 
@@ -30,8 +49,9 @@ START_TEST(PointArguments)
     POINT pt;
     BOOL Ret;
 
-    hWnd = CreateWindowW(L"static", L"", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                         50, 50, 500, 400, NULL, NULL, NULL, NULL);
+    /* A static control lets the mouse through to the window below it; a dialog doesn't. */
+    hWnd = CreateWindowExW(WS_EX_TOPMOST, L"#32770", L"", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                           50, 50, 500, 400, NULL, NULL, NULL, NULL);
     ok(hWnd != NULL, "no window\n");
     hChild = CreateWindowW(L"button", L"", WS_CHILD | WS_VISIBLE,
                            20, 200, 100, 50, hWnd, NULL, NULL, NULL);
@@ -48,11 +68,18 @@ START_TEST(PointArguments)
     ok(MonitorFromPoint(pt, MONITOR_DEFAULTTONULL) == NULL, "-5000,10 is on a monitor\n");
     ok(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST) != NULL, "-5000,10: no nearest monitor\n");
 
-    /* The mouse stays, moves in one direction only, then the button goes up. */
-    ok(Drag(hWnd, 300, 200, 300, 200) == FALSE, "a drag without moving\n");
-    ok(Drag(hWnd, 300, 200, 300, 260) == TRUE, "no drag after moving down\n");
-    ok(Drag(hWnd, 300, 200, 360, 200) == TRUE, "no drag after moving right\n");
-    ok(Drag(hWnd, 300, -200, 300, -200) == FALSE, "a drag without moving, above the window\n");
+    /* pt is on the screen, not in the window. The mouse stays, then moves in one direction only,
+     * then pt is off in one direction only. */
+    pt.x = 300; pt.y = 200;
+    ok(Drag(hWnd, 300, 200, 0, 0, pt) == FALSE, "a drag without moving\n");
+    ok(Drag(hWnd, 300, 200, 0, 60, pt) == TRUE, "no drag after moving down\n");
+    ok(Drag(hWnd, 300, 200, 60, 0, pt) == TRUE, "no drag after moving right\n");
+    ok(Drag(hWnd, 300, 200, 2, 2, pt) == FALSE, "a drag after moving a little\n");
+    pt.y = 260;
+    ok(Drag(hWnd, 300, 200, 0, 60, pt) == FALSE, "a drag after moving down to pt\n");
+    ok(Drag(hWnd, 300, 200, 1, 0, pt) == TRUE, "no drag far above pt\n");
+    ok(DragDetect(hWnd, pt) == FALSE, "a drag with the button up\n");
+    ok(GetCapture() != hWnd, "the window still has the mouse\n");
 
     pt.x = 30; pt.y = 210;
     ok(ChildWindowFromPoint(hWnd, pt) == hChild, "ChildWindowFromPoint: not the child\n");
