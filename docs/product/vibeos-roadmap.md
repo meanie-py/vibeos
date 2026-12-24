@@ -1465,6 +1465,20 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Paged pool on 64-bit is 32 MB whatever the RAM, and a full apitest sweep fills it (cause known,
+  fix on a branch, 2026-12-23).** In 20261223-093928-mHOWGr (amd64, about 315 subtests into the
+  sweep) a new registry key found no room and the kernel crashed in the cleanup. With the WoW64
+  stage and a pool dump, 20261223-142957-voTNs8 was refused at 8185 of 8192 paged pool pages, with
+  34125 of 115769 pages committed. A full pool shows as error 1450
+  (STATUS_INSUFFICIENT_RESOURCES), for example from NtCreateKey in NtDeleteKey, which is easy to
+  take for a flaky test.
+  - **The crash** is fixed (517 for a new key, 519 for the parent's index and a loaded hive's
+    link), and a full pool now logs who holds it. The kernel test ExPools fills the pool on purpose:
+    its `[POOL] no room` lines name tag `KmPa` and are no shortage.
+  - **The size:** branch `paged-pool-from-ram`. The same sweep on it had no refused allocation and
+    passed NtDeleteKey (20261223-162402-gDIrxG).
+  - **Owner:** conformance. **Next:** land `paged-pool-from-ram`. **Done when** it is on master
+    and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
 - **Setup files still install two drivers that are gone: parport and fdc (OPEN, small, 2026-12-23).**
   `dc52225e248` removed `parport.sys` and `fdc.sys`, but `media/inf/ports.inf` and `media/inf/fdc.inf`
   still add their services, so PnP tries to load them for ACPI\PNP0400 and ACPI\PNP0700 and says
@@ -1542,7 +1556,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   32-bit exe with unusual stack sizes in its header that starts a thread with default sizes and
   checks what it got; the `exports32` payload is the place. **Done when:** that test passes under
   WoW64 on amd64.
-- **Character types and case differ from Windows 11 (FIXED on nls-chartypes, 2026-12-23, by
+- **WNF has no permanent and no well-known names (OPEN, filed 2026-12-23 by upstream-sync).** The
+  notification facility works for names a program makes itself (ex-rust `wnf.rs`, ntdll
+  `rtl/wnf.rs`, ntdll_apitest `Wnf`). Missing:
+  - names that survive a restart (lifetime 1) or keep their data in the registry: refused with
+    STATUS_NOT_SUPPORTED;
+  - the `WNF_*` names Windows defines and its components publish (network state, quiet hours,
+    power): STATUS_OBJECT_NAME_NOT_FOUND, so a program that subscribes to one gets an error;
+  - `RtlUnsubscribeWnfNotificationWithCompletionCallback`, the kernel's `Ex*Wnf*` exports, and
+    notice of subscribers coming and going (event masks 2, 4 and 8);
+  - a test for the delivery that a buffer without room for its header does not lose: only ntdll
+    may collect deliveries, so it needs a kernel-mode test;
+  - a real limit on a process's paged pool. Its names are charged to its quota, as on Windows, but
+    our default quota block has no limit, so `wnf.rs` also refuses more than 4 MB (`MAX_HELD`).
+  **Owner:** upstream-sync. **Next:** find out which `WNF_*` names real programs subscribe to, and
+  publish those we have the state for. **Done when:** such a program gets its notifications.
+- **NtSetDefaultLocale refuses locale ids that Windows 10 accepts (OPEN, filed 2026-12-23 by
+  upstream-sync).** ntdll_apitest `NtSetDefaultLocale` expects STATUS_SUCCESS from Windows 10 on
+  for invalid ids such as 0xffffffff as the user's default; we return STATUS_INVALID_PARAMETER.
+  7 failures in the `nls` payload (20261223-112939-PMJmuQ). **Next:** ask Windows 11 what it
+  stores and what GetUserDefaultLCID then returns, before accepting any. **Done when:** the
+  test passes, or its expectation is shown to be wrong.
+- **Character types and case differ from Windows 11 (FIXED in batch 517, 2026-12-23, by
   upstream-sync; found by CRT).** Compared on the host with CRT's dump of real Windows 11
   (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
   generate from it).
@@ -1644,6 +1679,16 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Done when:** no such entry is left after boot, and a forced bugcheck and a KD break-in still
   print.
 
+- **Programs on the amd64 and i386 live CD can't save files: no writable `%TEMP%` or `%APPDATA%`
+  (OPEN, filed 2026-12-23 by rpi-bringup).** The volume is a CD, so creating a file fails with error
+  5, or 3 where the folder isn't on the CD. This is so with and without a logon (livehive payload,
+  20261223-221154-58EKEu and 221707-PY7K22). Settings in the registry do work for the session. arm64
+  is not affected: it runs from a RAM disk that can be written, and all three folders work there
+  (224957-rbfizG). Windows PE runs from a writable RAM disk too, so its TEMP works. An option, not a
+  decision: a small RAM disk only for TEMP and the user's profile. It would take its whole size from
+  memory on every live boot (32 MB, say; what programs need has not been measured). **Owner:** none.
+  **Plan:** this entry. **Next:** measure what a session writes, then decide on the RAM disk and its
+  size. **Done when:** livehive creates a file in `%TEMP%` and `%APPDATA%` on the amd64 live CD.
 - **A deleted desktop's heap is never freed (OPEN, filed 2026-12-22 by rpi-bringup).** Desktops are
   deleted since `win32k-desktop-delete`, but `IntFreeDesktopHeap` (win32k `desktop.rs`) is a stub, as
   in the C ("Disable until unmapping works in mm"), so each one leaks its session view and section.
@@ -3169,10 +3214,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     it is a local CR3 reload). Two vCPUs sharing a host core pay a host timeslice per round
     trip, since `pause` does not yield under TCG. Callers (stack-scan sampler): user-mapping
     teardown `MmDeleteVirtualMappingEx` ~46%, `MiMapPagesInZeroSpace` ~16%,
-    `MiReserveAlignedSystemPtes` ~9%. **Partly fixed:** single-VA flushes of USER addresses now
-    go only to the current process's `ActiveProcessors` (`ki_tb_scope`, amd64); the starved
-    boot went 711-760 s -> 480 s and teardown's share fell to ~14%, 8/8 green at a core per
-    vCPU. **Still owed:** the kernel-VA broadcasts (system-PTE reserve ~25%, zero-space wrap
+    `MiReserveAlignedSystemPtes` ~9%. **Withdrawn 2026-12-23:** since 10-09
+    (`367e1bf85fe`) single-VA flushes of USER addresses went only to the process's
+    `ActiveProcessors`; the starved boot went 711-760 s -> 480 s. But only `KiSwapProcess` updates
+    that set, with XOR, and `KiSwapContextResume` loads CR3 without it, so a processor running
+    another thread of the process kept its old translation: after `VirtualProtect(PAGE_NOACCESS)`
+    a second thread wrote on (payload `staletlb`, `--smp 2`: 24 of 24 processes in 4 boots,
+    `20261223-222641-LmludW`; with the broadcast back 0 of 24, `20261223-222706-M6cXaw`). Unmap
+    and decommit never failed. By reading, copy-on-write (`mm/section.rs`) and pages the balancer
+    takes from another process (`mm/rmap.rs`) used the same scoped flush; both are untested. It
+    may explain csrss running a zeroed code page at 1 GB, `-smp 2` (`20261223-234120-sYmqrW`, one
+    crash, not proven).
+    **Next (smp-bringup):** set the new process's bit before every CR3 load and clear the old one's
+    after it, with OR and AND, plus a debug check that the current CPU's bit is set. **Scope again
+    only when:** the flush is told which process the address belongs to, and broadcasts when the
+    caller can't say; every caller that changes another process's page tables has been read;
+    `staletlb` and a low-memory reclaim test (written, not run yet) pass, and the reclaim test
+    fails on the old code.
+    **Still owed:** the kernel-VA broadcasts (system-PTE reserve ~25%, zero-space wrap
     ~18%) need batching rather than scoping, and i386's packet transport has no scoping yet.
     Runs 20261009-212808-1of2ir0n (before), 20261009-214354-tejagsx_ (after).
   - **amd64 `-smp 2`: BUGCHECK 0x1E in win32k `ProcessTimers`** (FIXED 2026-10-10). The fault is

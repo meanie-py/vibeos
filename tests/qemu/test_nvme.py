@@ -26,7 +26,7 @@ _LETTERS = "CDEFG"
 def nvme_preflight(arch: str) -> None:
     if os.environ.get("VIBEOS_QEMU_NVME") != "1":
         pytest.skip("requires the explicit NVMe rig (VIBEOS_QEMU_NVME=1)")
-    media_arch = {"i386-uefi": "i386", "amd64-uefi": "amd64"}.get(arch, arch)
+    media_arch = {"amd64-uefi": "amd64"}.get(arch, arch)
     freshness = check_staleness(PROJECT_DIR, media_arch)
     assert freshness.fresh, f"Rebuild {media_arch} media: {freshness.reasons}"
     # A quiet boot: without it winlogon spends minutes after the desktop launching

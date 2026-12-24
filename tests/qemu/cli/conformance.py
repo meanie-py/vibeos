@@ -79,7 +79,7 @@ def round_shape(bugcheck, results: list, done_line, regressions: list, serial_te
 FARM_DIR = Path.home() / "vibeos-flake-farm"
 LEDGER = FARM_DIR / "conformance.jsonl"
 _ROUNDS: list[dict] = []
-WRITABLE_ROOT_ARCHES = {"amd64", "i386"}
+WRITABLE_ROOT_ARCHES = {"amd64"}
 QUIET_TOKEN = "QUIET"
 
 

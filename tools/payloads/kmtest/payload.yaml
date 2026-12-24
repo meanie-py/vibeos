@@ -9,14 +9,14 @@
 #     native GUI-subsystem exe — a .cmd there dies silently, ShellExecuteExW
 #     on scripts from the startup walk never spawns cmd.exe)
 #   * kmtest-tests-{arch}.txt (the PER-ARCH sweep list) staged in-guest as
-#     bin/kmtest-tests.txt. Per-arch because i386 runs kmtest_drv under
-#     DUMMY_PSEH (native SEH is amd64/arm64-only) → a strictly larger set of
-#     structural crashers than amd64, so quarantines diverge by arch.
+#     bin/kmtest-tests.txt. Per-arch because the quarantines differ. No i386: these
+#     are kernel-mode tests, and no i386 kernel boots.
 # Booting a rostests-less build with this payload fails loudly on serial
 # ([KMTEST-SWEEP] launch FAILED) — no silent degradation.
 name: kmtest
 description: kernel-mode NT API conformance tests (kmtests) — serial-teed sweep autostart
 
+arches: [amd64, arm64]
 build_hint: "tools/payloads/kmtest/build.sh {arch}"
 
 binaries:
