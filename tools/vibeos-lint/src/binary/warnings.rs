@@ -368,7 +368,7 @@ fn store_served_indexed(
             .par_iter()
             .map(|p| -> Result<(String, Option<Value>, RefFacts), String> {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
-                settled(p, "store ref", |stamp| {
+                let read = settled(p, "store ref", |stamp| {
                     let record = stamp.record();
                     if let Some((s, known)) = index.get(&name) {
                         if *s == record {
@@ -377,7 +377,15 @@ fn store_served_indexed(
                     }
                     let found = ref_facts(p, &lane_s)?;
                     Ok((name.clone(), (!stamp.racy()).then_some(record), found))
-                })
+                });
+                // Removed since the folder was listed: any lane's build or a clean-up does that.
+                // Nothing refers to it any more, unless the index knows it as this lane's: then
+                // its action is still read, and says so if it is gone too.
+                if read.is_err() && fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                    let known = index.get(&name).and_then(|(_, known)| known.clone());
+                    return Ok((name, None, known));
+                }
+                read
             })
             .collect::<Result<_, String>>()?
     };
@@ -1057,6 +1065,17 @@ mod tests {
         assert_eq!(indexed(&facts), 0);
         // Rewriting the ref moves its stamp, so it is read again.
         reference("served", &lane, 1, "beep", &key('a'));
+        assert_eq!(indexed(&facts), 1);
+        // A ref that is listed and gone when it is read, as another lane's build leaves it (a
+        // dangling link does the same): no error. One the index knows as this lane's still counts.
+        reference("served", &lane, 1, "beep", &key('a'));
+        let gone = store.join("v1/refs/gone.json");
+        std::os::unix::fs::symlink(root.join("nowhere"), &gone).unwrap();
+        assert_eq!(indexed(&facts), 1);
+        let ours: RefFacts = Some((format!("cargo:nod-cargo|{}|nod-rust|[]|true|false", out(3, "nod")), Some(key('b'))));
+        fs::write(&index, serde_json::json!({"gone.json": (Value::Null, ours)}).to_string()).unwrap();
+        assert_eq!(indexed(&facts), 2);
+        fs::remove_file(&gone).unwrap();
         assert_eq!(indexed(&facts), 1);
         assert_eq!(sites.len(), 1);
         assert_eq!(
