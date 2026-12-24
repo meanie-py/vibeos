@@ -141,10 +141,10 @@ static void TestCreate(void)
     LocalFree(Sd);
 }
 
-static SIZE_T PoolCharged(void)
+static SIZE_T PoolCharged(HANDLE Process)
 {
     VM_COUNTERS Counters = { 0 };
-    NTSTATUS Status = NtQueryInformationProcess(NtCurrentProcess(), ProcessVmCounters, &Counters, sizeof(Counters), NULL);
+    NTSTATUS Status = NtQueryInformationProcess(Process, ProcessVmCounters, &Counters, sizeof(Counters), NULL);
     ok_hex(Status, STATUS_SUCCESS);
     return Counters.QuotaPagedPoolUsage;
 }
@@ -155,7 +155,7 @@ static void TestQuota(void)
 {
     static WNF Names[2000];
     static const char Data[4096];
-    SIZE_T Before = PoolCharged(), Used;
+    SIZE_T Before = PoolCharged(NtCurrentProcess()), Used;
     NTSTATUS Status = STATUS_SUCCESS;
     int Round, i, Count = 0;
 
@@ -175,11 +175,11 @@ static void TestQuota(void)
         ok(Published >= 900, "only %d names\n", Published);
         ok(Round == 0 || Published == Count, "%d names, then %d\n", Count, Published);
         Count = Published;
-        Used = PoolCharged() - Before;
+        Used = PoolCharged(NtCurrentProcess()) - Before;
         ok(Used >= Published * sizeof(Data), "%d names cost %lu bytes\n", Published, (ULONG)Used);
         trace("%d names of 4096 bytes: status 0x%lx, %lu bytes charged\n", Published, Status, (ULONG)Used);
         for (i = 0; i < Made; i++) pNtDeleteWnfStateName(&Names[i]);
-        Used = PoolCharged();
+        Used = PoolCharged(NtCurrentProcess());
         ok(Used < Before + 0x10000, "%lu bytes charged before, %lu after\n", (ULONG)Before, (ULONG)Used);
     }
 }
@@ -444,6 +444,8 @@ static void TestSubscribe(void)
 }
 
 /* A name belongs to the process that made it, and ends with it */
+#define LEFT_BEHIND 100
+
 static void TestProcesses(void)
 {
     static const char MapName[] = "Local\\WnfApitest";
@@ -469,7 +471,10 @@ static void TestProcesses(void)
     ok(Ret, "error %lu\n", GetLastError());
     if (Ret)
     {
+        SIZE_T Left;
         winetest_wait_child_process(Process.hProcess);
+        Left = PoolCharged(Process.hProcess);
+        ok(Left < LEFT_BEHIND * 4096, "%lu bytes still charged to the ended child\n", (ULONG)Left);
         CloseHandle(Process.hThread);
         CloseHandle(Process.hProcess);
         Expect(&Seen, 1, 1, 'k');
@@ -488,16 +493,26 @@ static void Child(void)
     HANDLE Map = OpenFileMappingA(FILE_MAP_WRITE, FALSE, "Local\\WnfApitest");
     WNF *Shared = MapViewOfFile(Map, FILE_MAP_WRITE, 0, 0, 0);
     SEEN Seen = { 0 };
+    static const char Data[4096];
+    SIZE_T Before = PoolCharged(NtCurrentProcess()), Used;
     void *Sub;
+    int i;
 
     ok(Shared != NULL, "error %lu\n", GetLastError());
     if (!Shared)
         return;
+    for (i = 0; i < LEFT_BEHIND; i++)
+    {
+        WNF Name = New(sizeof(Data));
+        ok_hex(pNtUpdateWnfStateData(&Name, Data, sizeof(Data), NULL, NULL, 0, 0), STATUS_SUCCESS);
+    }
+    Used = PoolCharged(NtCurrentProcess()) - Before;
+    ok(Used >= LEFT_BEHIND * sizeof(Data), "%d names cost %lu bytes\n", LEFT_BEHIND, (ULONG)Used);
     CheckData(Shared[0], STATUS_SUCCESS, 0, "");
     ok_hex(Publish(Shared[0], "k"), STATUS_SUCCESS);
     ok_hex(pNtDeleteWnfStateName(&Shared[0]), STATUS_ACCESS_DENIED);
     Shared[1] = New(16);
-    /* Left behind on purpose: the process's exit has to clean up both */
+    /* Left behind on purpose: the process's exit has to clean up both, and the names above */
     ok_hex(pRtlSubscribeWnfStateChangeNotification(&Sub, Shared[1], 0, Callback, &Seen, NULL, 0, 0), STATUS_SUCCESS);
     ok_hex(Publish(Shared[1], "c"), STATUS_SUCCESS);
     Expect(&Seen, 1, 1, 'c');
