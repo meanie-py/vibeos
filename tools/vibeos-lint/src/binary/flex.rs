@@ -243,6 +243,23 @@ fn declared_images(build: &Path, arch: &str) -> Result<Vec<(String, PathBuf)>, S
     images_in(&t, arch).map(|v| v.into_iter().map(|(c, rel)| (c, build.join(rel))).collect())
 }
 
+/// Whether a PE has a COFF symbol table. Without one nothing in it can be named or graded.
+fn has_symbols(image: &Path) -> Result<bool, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let read = |f: &mut fs::File, at: u64| -> std::io::Result<u32> {
+        let mut b = [0; 4];
+        f.seek(SeekFrom::Start(at))?;
+        f.read_exact(&mut b)?;
+        Ok(u32::from_le_bytes(b))
+    };
+    fs::File::open(image)
+        .and_then(|mut f| {
+            let pe = u64::from(read(&mut f, 0x3c)?);
+            Ok(read(&mut f, pe + 16)? != 0) // IMAGE_FILE_HEADER.NumberOfSymbols
+        })
+        .map_err(|e| format!("cannot read {}: {e}", image.display()))
+}
+
 fn images_in(ninja: &str, arch: &str) -> Result<Vec<(String, String)>, String> {
     let linked = Regex::new(&format!(
         r"sdk/lib/rust/target/(?:([A-Za-z0-9_-]+)-{a}-cargo-link|cell-link-v1-{a}-[0-9]+)/[A-Za-z0-9_.-]+/release/([A-Za-z0-9_.-]+)\.(?:exe|dll|sys|efi)\b",
@@ -260,7 +277,11 @@ fn images_in(ninja: &str, arch: &str) -> Result<Vec<(String, String)>, String> {
                 else {
                     continue;
                 };
-                found.insert(shipped(&statement, &m[2])?, krate);
+                let out = shipped(&statement, &m[2])?;
+                // The boot loaders ship stripped, and keep a copy with symbols beside.
+                let named = format!("{out}.unstripped");
+                let kept = statement.lines().next().is_some_and(|l| l.split_whitespace().any(|w| w.trim_end_matches(':') == named));
+                found.insert(if kept { named } else { out }, krate);
             }
             statement.clear();
         }
@@ -907,10 +928,13 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
         }
     }
     for (c, p) in &images {
-        if p.is_file() {
-            work.push((c.clone(), p.clone()))
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        if !p.is_file() {
+            gone.push(name.into_owned());
+        } else if has_symbols(p)? {
+            work.push((c.clone(), p.clone()));
         } else {
-            gone.push(p.file_name().unwrap_or_default().to_string_lossy().into_owned());
+            gone.push(format!("{name}(no symbols)"));
         }
     }
     let blind = crate::binary::owed(ctx, "scan_flex_array_panic", &gone)?;
@@ -1032,6 +1056,8 @@ build dll/a.acm/a.acm: CUSTOM_COMMAND x
   COMMAND = cargo build -p a_acm-cargo --bin a_acm && cp /x/sdk/lib/rust/target/cell-link-v1-i386-7/i686-pc-windows-gnu/release/a_acm.exe y
 build kbd/kbdus.dll kbd/kbdgr.dll | z: CUSTOM_COMMAND x
   COMMAND = cargo build -p kbd-cargo && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdgr.exe y && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdus.exe y
+build boot/loader.efi | boot/loader.efi.unstripped ${cmake_ninja_workdir}boot/loader.efi ${cmake_ninja_workdir}boot/loader.efi.unstripped: CUSTOM_COMMAND x
+  COMMAND = cargo build -p loader-cargo --bin loader && cp /x/sdk/lib/rust/target/cell-link-v1-i386-3/t/release/loader.exe y
 build other.exe: C x
   COMMAND = cp /x/sdk/lib/rust/target/cell-link-v1-amd64-1/t/release/other.exe y && cargo build -p other-cargo --release
 ";
@@ -1040,12 +1066,27 @@ build other.exe: C x
             images_in(ninja, "i386").unwrap(),
             [
                 row("calc-cargo", "base/calc/calc.exe"),
+                row("loader-cargo", "boot/loader.efi.unstripped"),
                 row("a_acm-cargo", "dll/a.acm/a.acm"),
                 row("kbd-cargo", "kbd/kbdgr.dll"),
                 row("kbd-cargo", "kbd/kbdus.dll"),
             ]
         );
         assert!(shipped("build a.dll b.dll: C x\n", "c").is_err());
+    }
+    #[test]
+    fn a_stripped_image_is_not_a_read_one() {
+        let p = std::env::temp_dir().join(format!("flex-symbols-{}.exe", std::process::id()));
+        let mut pe = vec![0u8; 0x100];
+        pe[0x3c] = 0x80;
+        fs::write(&p, &pe).unwrap();
+        assert!(!has_symbols(&p).unwrap());
+        pe[0x90] = 7;
+        fs::write(&p, &pe).unwrap();
+        assert!(has_symbols(&p).unwrap());
+        fs::write(&p, "MZ").unwrap();
+        assert!(has_symbols(&p).is_err());
+        let _ = fs::remove_file(p);
     }
     const FLEX:&str="\n00001000 <_Victim@8>:\n    1000: 68 70 05 00 00               \tpushl\t$0x570                  # imm = 0x570\n\t\t\t00001001:  IMAGE_REL_I386_DIR32\t.rdata\n    1005: 6a 01                        \tpushl\t$0x1\n    1007: 6a 01                        \tpushl\t$0x1\n    1009: e8 00 00 00 00               \tcalll\t0x100e\n\t\t\t0000100a:  IMAGE_REL_I386_REL32\t__ZN4core9panicking18panic_bounds_checkE\n";
     #[test]
