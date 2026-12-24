@@ -1570,6 +1570,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
     before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
     as the 64-bit one.
+- **A program that asks about a DDE conversation it has closed reads freed memory (FIXED,
+  2026-12-24).** `user32_winetest dde` calls `DdeQueryConvInfo` after `DdeDisconnect` on purpose,
+  and `WDML_GetConv` read the freed conversation, as the C does. It crashed when the heap had given
+  the page back: once in 69 `dde` runs of the 32-bit lane (`20261224-112654-St0qnm`, c0000005 at
+  DdeQueryConvInfo+0x29). The handle now has to be one of the thread's open conversations.
+  - **Owner:** research. If `dde` crashes again, it is something else.
 - **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
   wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
   `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
