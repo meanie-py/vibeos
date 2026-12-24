@@ -63,10 +63,20 @@ void fs_write(off_t pos, int size, void *data);
    memory. */
 
 #ifdef __REACTOS__
-NTSTATUS fs_flush(void);
+#define FS_STATE_DIRTY 0x01
+#define FS_STATE_TRIED 0x80	/* ours: a repair has begun. No one else uses the bit. */
 
-/* Writes the queued changes, the boot sector's last. The volume must be locked. After a
-   failure the rest is dropped, and the volume keeps its dirty bit. */
+NTSTATUS fs_flush(int state_byte);
+
+/* Writes the queued changes. The volume must be locked. state_byte is where the boot sector
+   keeps the two bits above; both are clear once everything is written. After a failure the
+   rest is dropped, and they stay set. */
+
+void fs_safe(int on);
+int fs_risky(void);
+
+/* Repairs queued after fs_safe(1), and until fs_safe(0), lose nothing. fs_risky tells whether
+   any other was queued. */
 
 int fs_changed_from(off_t pos);
 
