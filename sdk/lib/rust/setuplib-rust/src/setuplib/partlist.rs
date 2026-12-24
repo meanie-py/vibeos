@@ -52,11 +52,6 @@ pub static RUSTCONV_WSTR_BB53EE05898F: [u16; 6] = [0x0046u16, 0x0041, 0x0054, 0x
 pub static RUSTCONV_WSTR_BE0DEB469A7B: [u16; 6] = [0x0042u16, 0x0054, 0x0052, 0x0046, 0x0053, 0x0000];
 /// L"NTFS": hand-restored, the translation dropped the C's NTFS arm (see IsSupportedActivePartition).
 pub static WSTR_NTFS: [u16; 5] = [0x004Eu16, 0x0054, 0x0046, 0x0053, 0x0000];
-pub static RUSTCONV_WSTR_BFE4472B9CA3: [u16; 22] = [
-    0x0053u16, 0x0059, 0x0053, 0x0054, 0x0045, 0x004D, 0x005C, 0x004D, 0x006F, 0x0075,
-    0x006E, 0x0074, 0x0065, 0x0064, 0x0044, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065,
-    0x0073, 0x0000,
-];
 pub static RUSTCONV_WSTR_CE946429FAFD: [u16; 46] = [
     0x005Cu16, 0x0052, 0x0065, 0x0067, 0x0069, 0x0073, 0x0074, 0x0072, 0x0079, 0x005C,
     0x004D, 0x0061, 0x0063, 0x0068, 0x0069, 0x006E, 0x0065, 0x005C, 0x0048, 0x0041,
@@ -3686,11 +3681,7 @@ unsafe extern "C" fn SetMountedDeviceValue(mut Volume: PVOLENTRY) -> BOOLEAN {
         SecurityDescriptor: core::ptr::null_mut(),
         SecurityQualityOfService: core::ptr::null_mut(),
     };
-    let mut KeyName: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
-        Buffer: RUSTCONV_WSTR_BFE4472B9CA3.as_ptr() as PWSTR,
-    };
+    let mut KeyName: _UNICODE_STRING = RTL_CONSTANT_STRING!("SYSTEM\\MountedDevices");
     let mut ValueName: _UNICODE_STRING = _UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,

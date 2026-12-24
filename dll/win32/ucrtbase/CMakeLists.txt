@@ -41,10 +41,14 @@ add_compile_definitions(
 # as is every MSVC-built program that loads it. It is also the only way to use the `libm`
 # crate: under -sse rustc refuses a Rust-ABI function that passes an f64, and libm is all
 # Rust-ABI.
+#
+# RESTORE_BODY_ARCHIVES: verify_ucrtbase_cohab and `tools/codegen ucrt-burndown` read the body
+# archive and the stub object this link read, which a cell-cache hit otherwise leaves out.
 add_cargo_module(ucrtbase ucrtbase-cargo ucrtbase.dll
     KIND win32dll
     BODY_CRATE crt-shared-cargo
-    DESTINATION reactos/system32)
+    DESTINATION reactos/system32
+    RESTORE_BODY_ARCHIVES)
 # Build-order only, nothing is linked: the verify_ucrtbase_cohab lint and `tools/codegen ucrt-burndown` read these
 # libraries' OBJECTS as the reference surface (OURS_REFERENCE), and a build only makes what
 # `livecd` depends on. Off the link line, nothing else would build them in a fresh tree --

@@ -63,6 +63,7 @@ pub mod inert_crate_allow;
 pub mod kernel_feature_mode;
 pub mod swallowing_debug_macro;
 pub mod export_name_prefix;
+pub mod string_length;
 pub mod missing_c_twin;
 pub mod foreign_enum;
 pub mod unsafe_surface;
@@ -910,6 +911,9 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // seven i386 stdcall exports vanished (2026-12-13). Definitions only; link_name
         // imports are fine. Gated at zero.
         Box::new(export_name_prefix::ExportNamePrefix),
+        // A hand-written UNICODE_STRING length that disagrees with its constant string names a
+        // different object, silently: sixteen were wrong (2026-12-23). Gated at zero.
+        Box::new(string_length::StringLength),
         // Per-crate unsafe fns + outermost unsafe blocks outside unsafe fns may only go
         // down (counts in tools/lint-baseline/unsafe_surface_counts.txt). The metric is
         // neutral to an unsafe_op_in_unsafe_fn rollout.
