@@ -145,7 +145,7 @@ pub unsafe fn ack_interrupt(dev: *mut NetDev) -> u32 {
 }
 
 pub struct VirtioRxToken {
-    data: Vec<u8>,
+    pub(crate) data: Vec<u8>,
 }
 
 pub struct RxBuffer {
