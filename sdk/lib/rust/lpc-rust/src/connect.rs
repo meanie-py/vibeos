@@ -207,27 +207,6 @@ pub unsafe extern "system" fn LpcpFreeConMsg(
     section_to_map
 }
 
-/// Runs `print` with a kernel copy of the caller's port name, for a message. A name that cannot
-/// be read prints empty.
-unsafe fn with_port_name(
-    port_name: PUNICODE_STRING,
-    previous_mode: KPROCESSOR_MODE,
-    print: impl FnOnce(*mut ntkrnl_sys::ddk::_UNICODE_STRING),
-) {
-    use ntkrnl_sys::inline::common::{ProbeAndCaptureUnicodeString, ReleaseCapturedUnicodeString};
-
-    let mut name: ntkrnl_sys::ddk::_UNICODE_STRING = core::mem::zeroed();
-    let captured = !port_name.is_null()
-        && ProbeAndCaptureUnicodeString(&mut name, previous_mode, port_name.cast()) >= 0;
-    if !captured {
-        name = core::mem::zeroed();
-    }
-    print(&mut name);
-    if captured {
-        ReleaseCapturedUnicodeString(&mut name, previous_mode);
-    }
-}
-
 #[no_mangle]
 pub unsafe extern "system" fn NtSecureConnectPort(
     port_handle: PHANDLE,
@@ -248,6 +227,22 @@ pub unsafe extern "system" fn NtSecureConnectPort(
     let connection_information_length = opaque_ptr(connection_information_length);
     let mut status = STATUS_SUCCESS;
     let previous_mode = KeGetPreviousMode();
+    // Runs `print` with a kernel copy of the caller's port name, for a message. A name that
+    // cannot be read prints empty.
+    let with_port_name = |print: &dyn Fn(*mut ntkrnl_sys::ddk::_UNICODE_STRING)| {
+        use ntkrnl_sys::inline::common::{ProbeAndCaptureUnicodeString, ReleaseCapturedUnicodeString};
+
+        let mut name: ntkrnl_sys::ddk::_UNICODE_STRING = core::mem::zeroed();
+        let captured = !port_name.is_null()
+            && ProbeAndCaptureUnicodeString(&mut name, previous_mode, port_name.cast()) >= 0;
+        if !captured {
+            name = core::mem::zeroed();
+        }
+        print(&mut name);
+        if captured {
+            ReleaseCapturedUnicodeString(&mut name, previous_mode);
+        }
+    };
     let thread = PsGetCurrentThread();
     let mut captured_qos: SECURITY_QUALITY_OF_SERVICE;
     let mut captured_client_view: PORT_VIEW = core::mem::zeroed();
@@ -470,7 +465,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
     );
 
     if status < 0 {
-        with_port_name(port_name, previous_mode, |name| { DPRINT1!("Failed to reference port '%wZ': 0x%lx\n", name, status); });
+        with_port_name(&|name| { DPRINT1!("Failed to reference port '%wZ': 0x%lx\n", name, status); });
         if captured_server_sid != server_sid {
             SepReleaseSid(captured_server_sid, previous_mode, 1u8);
         }
@@ -481,7 +476,7 @@ pub unsafe extern "system" fn NtSecureConnectPort(
 
     if ((*port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CONNECTION_PORT {
         let flags = (*port).Flags;
-        with_port_name(port_name, previous_mode, |name| {
+        with_port_name(&|name| {
             DPRINT1!("Port '%wZ' is not a connection port (Flags: 0x%lx)\n", name, flags);
         });
         ObDereferenceObject(port as PVOID);
@@ -503,13 +498,13 @@ pub unsafe extern "system" fn NtSecureConnectPort(
 
             if status >= 0 {
                 if RtlEqualSid(captured_server_sid, (*token_user_info).User.Sid) == 0u8 {
-                    with_port_name(port_name, previous_mode, |name| { DPRINT1!("Port '%wZ': server SID mismatch\n", name); });
+                    with_port_name(&|name| { DPRINT1!("Port '%wZ': server SID mismatch\n", name); });
                     status = STATUS_SERVER_SID_MISMATCH;
                 }
                 ExFreePoolWithTag(token_user_info as PVOID, TAG_SE);
             }
         } else {
-            with_port_name(port_name, previous_mode, |name| { DPRINT1!("Port '%wZ': server SID mismatch\n", name); });
+            with_port_name(&|name| { DPRINT1!("Port '%wZ': server SID mismatch\n", name); });
             status = STATUS_SERVER_SID_MISMATCH;
         }
 

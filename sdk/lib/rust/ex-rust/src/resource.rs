@@ -502,31 +502,6 @@ unsafe fn ExpBoostOwnerThread(Thread: PKTHREAD, OwnerThread: PKTHREAD) {
     }
 }
 
-/// Prints who holds a resource that a thread has waited a very long time for. The C does this in
-/// debug builds only. The caller holds the resource's lock.
-unsafe fn ExpPrintResourceOwners(Resource: PERESOURCE) {
-    let flag = |set: bool, name: &'static [u8]| if set { name.as_ptr() } else { c"".as_ptr().cast() };
-    DPRINT1!("Resource @ %p\n", Resource);
-    DPRINT1!(
-        " ActiveEntries = %04lx  Flags = %s%s%s\n",
-        (*Resource).ActiveEntries as ULONG,
-        flag(IsOwnedExclusive(Resource), b"IsOwnedExclusive \0"),
-        flag(IsSharedWaiting(Resource), b"SharedWaiter \0"),
-        flag(IsExclusiveWaiting(Resource), b"ExclusiveWaiter \0")
-    );
-    DPRINT1!(" NumberOfExclusiveWaiters = %04lx\n", (*Resource).NumberOfExclusiveWaiters as ULONG);
-    let print_owner = |entry: *const _OWNER_ENTRY| {
-        DPRINT1!("   Thread = %p, Count = %02x\n", (*entry).OwnerThread, owner_get_count(entry));
-    };
-    print_owner(&raw const (*Resource).OwnerEntry);
-    let table = (*Resource).OwnerTable;
-    if !table.is_null() {
-        for i in 1..owner_get_table_size(table) {
-            print_owner(table.add(i as usize));
-        }
-    }
-}
-
 unsafe fn ExpWaitForResource(Resource: PERESOURCE, Object: PVOID) {
     (*Resource).ContentionCount += 1;
     let mut Timeout = core::mem::transmute(500i64 * -10000i64);
@@ -545,7 +520,27 @@ unsafe fn ExpWaitForResource(Resource: PERESOURCE, Object: PVOID) {
             WaitCount = 0;
             let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
             ExAcquireResourceLock(Resource, &mut LockHandle);
-            ExpPrintResourceOwners(Resource);
+            // Who holds the resource. The C prints this in debug builds only.
+            let flag = |set: bool, name: &'static [u8]| if set { name.as_ptr() } else { c"".as_ptr().cast() };
+            DPRINT1!("Resource @ %p\n", Resource);
+            DPRINT1!(
+                " ActiveEntries = %04lx  Flags = %s%s%s\n",
+                (*Resource).ActiveEntries as ULONG,
+                flag(IsOwnedExclusive(Resource), b"IsOwnedExclusive \0"),
+                flag(IsSharedWaiting(Resource), b"SharedWaiter \0"),
+                flag(IsExclusiveWaiting(Resource), b"ExclusiveWaiter \0")
+            );
+            DPRINT1!(" NumberOfExclusiveWaiters = %04lx\n", (*Resource).NumberOfExclusiveWaiters as ULONG);
+            let print_owner = |entry: *const _OWNER_ENTRY| {
+                DPRINT1!("   Thread = %p, Count = %02x\n", (*entry).OwnerThread, owner_get_count(entry));
+            };
+            print_owner(&raw const (*Resource).OwnerEntry);
+            let table = (*Resource).OwnerTable;
+            if !table.is_null() {
+                for i in 1..owner_get_table_size(table) {
+                    print_owner(table.add(i as usize));
+                }
+            }
             #[cfg(debug_assertions)]
             DbgBreakPoint();
             DPRINT1!("EX - Rewaiting\n");
