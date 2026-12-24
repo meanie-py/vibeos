@@ -69,7 +69,11 @@ fn descriptor_codes(sense: &[u8]) -> Option<Codes> {
     if sense.len() < THROUGH_ADDITIONAL_LENGTH {
         return None;
     }
-    Some(Codes { key: sense[1] & 0x0f, asc: sense[2], ascq: sense[3] })
+    Some(Codes {
+        key: sense[1] & 0x0f,
+        asc: sense[2],
+        ascq: sense[3],
+    })
 }
 
 fn codes(sense: &[u8], options: ULONG) -> Option<Codes> {
@@ -131,7 +135,11 @@ fn is_valid_information(descriptor: &[u8]) -> bool {
 }
 
 fn is_valid_block_command(descriptor: &[u8]) -> bool {
-    is_whole_descriptor(descriptor, TYPE_BLOCK_COMMAND, BLOCK_COMMAND_DESCRIPTOR_SIZE)
+    is_whole_descriptor(
+        descriptor,
+        TYPE_BLOCK_COMMAND,
+        BLOCK_COMMAND_DESCRIPTOR_SIZE,
+    )
 }
 
 /// Descriptor-format sense data rewritten in the fixed format, without the information field.
@@ -141,7 +149,11 @@ fn to_fixed(sense: &[u8]) -> Option<[u8; FIXED_SENSE_SIZE]> {
     }
     let codes = codes(sense, 0)?;
     let mut fixed = [0u8; FIXED_SENSE_SIZE];
-    fixed[0] = if error_code(sense) == DESCRIPTOR_CURRENT { FIXED_CURRENT } else { FIXED_DEFERRED };
+    fixed[0] = if error_code(sense) == DESCRIPTOR_CURRENT {
+        FIXED_CURRENT
+    } else {
+        FIXED_DEFERRED
+    };
     fixed[2] = codes.key;
     fixed[7] = (FIXED_SENSE_SIZE - THROUGH_ADDITIONAL_LENGTH) as u8;
     fixed[12] = codes.asc;
@@ -154,7 +166,10 @@ unsafe fn bytes<'a>(buffer: PVOID, length: UCHAR) -> Option<&'a [u8]> {
     if buffer.is_null() || length == 0 {
         return None;
     }
-    Some(core::slice::from_raw_parts(buffer as *const u8, length as usize))
+    Some(core::slice::from_raw_parts(
+        buffer as *const u8,
+        length as usize,
+    ))
 }
 
 unsafe fn store<T>(to: *mut T, value: T) {
@@ -233,7 +248,12 @@ pub unsafe fn ScsiGetFixedSenseKeyAndCodes(
     AdditionalSenseCodeQualifier: *mut UCHAR,
 ) -> BOOLEAN {
     let codes = bytes(SenseInfoBuffer, SenseInfoBufferLength).and_then(fixed_codes);
-    store_codes(codes, SenseKey, AdditionalSenseCode, AdditionalSenseCodeQualifier)
+    store_codes(
+        codes,
+        SenseKey,
+        AdditionalSenseCode,
+        AdditionalSenseCodeQualifier,
+    )
 }
 
 /// # Safety
@@ -247,7 +267,12 @@ pub unsafe fn ScsiGetSenseKeyAndCodes(
     AdditionalSenseCodeQualifier: *mut UCHAR,
 ) -> BOOLEAN {
     let codes = bytes(SenseInfoBuffer, SenseInfoBufferLength).and_then(|s| codes(s, Options));
-    store_codes(codes, SenseKey, AdditionalSenseCode, AdditionalSenseCodeQualifier)
+    store_codes(
+        codes,
+        SenseKey,
+        AdditionalSenseCode,
+        AdditionalSenseCodeQualifier,
+    )
 }
 
 /// # Safety
@@ -258,7 +283,9 @@ pub unsafe fn ScsiGetSenseDescriptor(
     DescriptorBuffer: *mut PVOID,
     DescriptorBufferLength: *mut UCHAR,
 ) -> BOOLEAN {
-    let Some(sense) = bytes(SenseInfoBuffer, SenseInfoBufferLength) else { return 0 };
+    let Some(sense) = bytes(SenseInfoBuffer, SenseInfoBufferLength) else {
+        return 0;
+    };
     if DescriptorBuffer.is_null() || DescriptorBufferLength.is_null() {
         return 0;
     }
@@ -280,7 +307,9 @@ pub unsafe fn ScsiGetNextSenseDescriptorByType(
     OutBuffer: *mut PVOID,
     OutBufferLength: *mut UCHAR,
 ) -> BOOLEAN {
-    let Some(list) = bytes(Buffer, BufferLength) else { return 0 };
+    let Some(list) = bytes(Buffer, BufferLength) else {
+        return 0;
+    };
     if TypeList.is_null()
         || TypeListCount == 0
         || OutType.is_null()
@@ -324,12 +353,17 @@ pub unsafe fn ScsiConvertToFixedSenseFormat(
     OutBuffer: PVOID,
     OutBufferLength: UCHAR,
 ) -> BOOLEAN {
-    let Some(sense) = bytes(SenseInfoBuffer, SenseInfoBufferLength) else { return 0 };
-    if OutBuffer.is_null() || (OutBufferLength as usize) < FIXED_SENSE_SIZE || !is_descriptor(sense) {
+    let Some(sense) = bytes(SenseInfoBuffer, SenseInfoBufferLength) else {
+        return 0;
+    };
+    if OutBuffer.is_null() || (OutBufferLength as usize) < FIXED_SENSE_SIZE || !is_descriptor(sense)
+    {
         return 0;
     }
     core::ptr::write_bytes(OutBuffer as *mut u8, 0, OutBufferLength as usize);
-    let Some(fixed) = to_fixed(sense) else { return 0 };
+    let Some(fixed) = to_fixed(sense) else {
+        return 0;
+    };
     core::ptr::copy_nonoverlapping(fixed.as_ptr(), OutBuffer as *mut u8, FIXED_SENSE_SIZE);
     1
 }
@@ -359,11 +393,20 @@ mod tests {
         let (mut at, mut left) = (core::ptr::null_mut(), 0u8);
         let mut seen = vec![];
         unsafe {
-            assert_eq!(ScsiGetSenseDescriptor(ptr(&s), s.len() as u8, &mut at, &mut left), 1);
+            assert_eq!(
+                ScsiGetSenseDescriptor(ptr(&s), s.len() as u8, &mut at, &mut left),
+                1
+            );
             assert_eq!(left as usize, s.len() - 8);
             let (mut kind, mut found, mut length) = (0xffu8, core::ptr::null_mut(), 0u8);
             while ScsiGetNextSenseDescriptorByType(
-                at, left, [0u8, 5].as_ptr(), 2, &mut kind, &mut found, &mut length,
+                at,
+                left,
+                [0u8, 5].as_ptr(),
+                2,
+                &mut kind,
+                &mut found,
+                &mut length,
             ) != 0
             {
                 seen.push((
@@ -376,9 +419,18 @@ mod tests {
                 left = length - size as u8;
             }
             // Nothing of that type: the outputs are cleared.
-            assert_eq!(ScsiGetSenseDescriptor(ptr(&s), s.len() as u8, &mut at, &mut left), 1);
+            assert_eq!(
+                ScsiGetSenseDescriptor(ptr(&s), s.len() as u8, &mut at, &mut left),
+                1
+            );
             let none = ScsiGetNextSenseDescriptorByType(
-                at, left, [3u8].as_ptr(), 1, &mut kind, &mut found, &mut length,
+                at,
+                left,
+                [3u8].as_ptr(),
+                1,
+                &mut kind,
+                &mut found,
+                &mut length,
             );
             assert_eq!((none, kind, found.is_null(), length), (0, 0, true, 0));
         }
@@ -425,15 +477,32 @@ mod tests {
 
     #[test]
     fn codes_come_from_the_right_bytes_and_only_from_valid_ones() {
-        let expected = Codes { key: 0x0a, asc: 0x0d, ascq: 0x04 };
+        let expected = Codes {
+            key: 0x0a,
+            asc: 0x0d,
+            ascq: 0x04,
+        };
         assert_eq!(codes(&sense(), 0), Some(expected));
         assert_eq!(codes(&sense()[..7], 0), None);
         let mut f = [0u8; 18];
         (f[0], f[2], f[7], f[12], f[13]) = (0x70, 0xea, 10, 0x0d, 0x04);
         assert_eq!(codes(&f, 0), Some(expected));
-        assert_eq!(codes(&f[..13], 0), Some(Codes { ascq: 0, ..expected }));
+        assert_eq!(
+            codes(&f[..13], 0),
+            Some(Codes {
+                ascq: 0,
+                ..expected
+            })
+        );
         f[7] = 4;
-        assert_eq!(codes(&f, 0), Some(Codes { key: 0x0a, asc: 0, ascq: 0 }));
+        assert_eq!(
+            codes(&f, 0),
+            Some(Codes {
+                key: 0x0a,
+                asc: 0,
+                ascq: 0
+            })
+        );
         f[0] = 0x7f;
         assert_eq!(codes(&f, 0), None);
         assert!(codes(&f, 1).is_some());
@@ -445,11 +514,23 @@ mod tests {
         let mut out = [0xffu8; 20];
         let to = out.as_mut_ptr() as PVOID;
         unsafe {
-            assert_eq!(ScsiConvertToFixedSenseFormat(ptr(&s), s.len() as u8, to, 17), 0);
+            assert_eq!(
+                ScsiConvertToFixedSenseFormat(ptr(&s), s.len() as u8, to, 17),
+                0
+            );
             assert_eq!(out, [0xff; 20]);
-            assert_eq!(ScsiConvertToFixedSenseFormat(ptr(&s), s.len() as u8, to, 20), 1);
-            assert_eq!(out, [0x70, 0, 0x0a, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0x0d, 4, 0, 0, 0, 0, 0, 0]);
-            assert_eq!(ScsiConvertToFixedSenseFormat(to, 20, out.as_mut_ptr() as PVOID, 20), 0);
+            assert_eq!(
+                ScsiConvertToFixedSenseFormat(ptr(&s), s.len() as u8, to, 20),
+                1
+            );
+            assert_eq!(
+                out,
+                [0x70, 0, 0x0a, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0x0d, 4, 0, 0, 0, 0, 0, 0]
+            );
+            assert_eq!(
+                ScsiConvertToFixedSenseFormat(to, 20, out.as_mut_ptr() as PVOID, 20),
+                0
+            );
         }
         let mut deferred = s;
         deferred[0] = 0x73;
