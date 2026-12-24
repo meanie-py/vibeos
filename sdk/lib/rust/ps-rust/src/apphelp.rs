@@ -233,6 +233,14 @@ unsafe fn ApphelpCacheParse(Data: *mut u8, DataLength: ULONG) -> NTSTATUS {
     }
 
     let num_entries = (*header).NumEntries;
+    let names = SHIM_CACHE_HEADER_SIZE as u64
+        + num_entries as u64 * SHIM_PERSISTENT_CACHE_ENTRY_SIZE as u64;
+    if names > DataLength as u64 {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    // The table and its list change under the cache's lock.
+    ApphelpCacheAcquireLock();
     for cur in 0..num_entries {
         let persistent = (Data as usize
             + SHIM_CACHE_HEADER_SIZE as usize
@@ -242,7 +250,16 @@ unsafe fn ApphelpCacheParse(Data: *mut u8, DataLength: ULONG) -> NTSTATUS {
         let mut string: _UNICODE_STRING = core::mem::zeroed();
         string.Length = (*persistent).ImageName.Length;
         string.MaximumLength = (*persistent).ImageName.MaximumLength;
-        string.Buffer = ((*persistent).ImageName.Buffer as usize + Data as usize) as *mut u16;
+        let name = (*persistent).ImageName.Buffer as u64;
+        if name < names
+            || name > DataLength as u64
+            || string.MaximumLength as u64 > DataLength as u64 - name
+            || string.Length > string.MaximumLength
+        {
+            ApphelpCacheReleaseLock();
+            return STATUS_INVALID_PARAMETER;
+        }
+        string.Buffer = (name as usize + Data as usize) as *mut u16;
 
         let mut entry: SHIM_CACHE_ENTRY = core::mem::zeroed();
         entry.Persistent = *persistent;
@@ -251,21 +268,29 @@ unsafe fn ApphelpCacheParse(Data: *mut u8, DataLength: ULONG) -> NTSTATUS {
             core::ptr::addr_of_mut!(string) as PCUNICODE_STRING,
         );
 
+        let mut new_element: BOOLEAN = 0;
         let result = RtlInsertElementGenericTableAvl(
             core::ptr::addr_of_mut!(ApphelpShimCache),
             core::ptr::addr_of_mut!(entry) as PVOID,
             core::mem::size_of::<SHIM_CACHE_ENTRY>() as ULONG,
-            core::ptr::null_mut(),
+            core::ptr::addr_of_mut!(new_element),
         ) as PSHIM_CACHE_ENTRY;
         if result.is_null() {
             ApphelpFreeUnicodeString(core::ptr::addr_of_mut!(entry.Persistent.ImageName));
+            ApphelpCacheReleaseLock();
             return STATUS_INVALID_PARAMETER;
+        }
+        if new_element == 0 {
+            // Already in the table: keep the entry in use.
+            ApphelpFreeUnicodeString(core::ptr::addr_of_mut!(entry.Persistent.ImageName));
+            continue;
         }
         InsertTailList(
             core::ptr::addr_of_mut!(ApphelpShimCacheAge) as PLIST_ENTRY,
             core::ptr::addr_of_mut!((*result).List) as PLIST_ENTRY,
         );
     }
+    ApphelpCacheReleaseLock();
     STATUS_SUCCESS
 }
 
@@ -346,6 +371,10 @@ unsafe fn ApphelpCacheWrite() -> BOOLEAN {
     length = (length + 7) & !7;
 
     let buffer = ApphelpAlloc(length) as *mut u8;
+    if buffer.is_null() {
+        ApphelpCacheReleaseLock();
+        return 0u8;
+    }
     let mut buffer_name_pos = buffer.add(length as usize);
     let header = buffer as PSHIM_PERSISTENT_CACHE_HEADER;
     let mut write_entry =
