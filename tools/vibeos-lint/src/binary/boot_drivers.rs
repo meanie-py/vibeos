@@ -131,13 +131,15 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         return Ok(CheckOutput::new(
             "SKIP: no cab manifest built (reactos.dff.*.dyn)\n".into(),
             0,
-        ));
+        )
+        .reading(0, vec!["reactos.dff.*.dyn".into()]));
     };
     if !registry.is_file() {
         return Ok(CheckOutput::new(
             format!("SKIP: {} not built\n", registry.display()),
             0,
-        ));
+        )
+        .reading(0, vec!["registry.inf".into()]));
     }
     let sif_arch = match ctx.arch.as_str() {
         "i386" => "x86",
@@ -179,7 +181,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                 services.len()
             ),
             0,
-        ));
+        )
+        .reading(services.len(), vec![]));
     }
     let mut out = String::new();
     for (service, file) in &missing {

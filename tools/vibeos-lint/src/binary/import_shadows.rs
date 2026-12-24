@@ -567,7 +567,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     Ok(CheckOutput::new(
         format!("{head}{out}"),
         if new > 0 { 1 } else { 0 },
-    ))
+    )
+    .reading(scanned, vec![]))
 }
 
 #[cfg(test)]

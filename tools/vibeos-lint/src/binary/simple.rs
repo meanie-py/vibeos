@@ -236,7 +236,7 @@ fn write_self_baseline(
 
 pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !ctx.build_dir.is_dir() {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_self_recursive: no such build dir: {}\n",
@@ -255,7 +255,7 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         scanned += 1;
     }
     if scanned == 0 {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_self_recursive: no PE inputs in {} (corpus basis: {BASIS})\n",
@@ -283,7 +283,8 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                 found.len()
             ),
             0,
-        ));
+        )
+        .reading(scanned, vec![]));
     }
     let base = by_arch.remove(&ctx.arch).unwrap_or_default();
     let new: Vec<String> = found.difference(&base).cloned().collect();
@@ -294,7 +295,8 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                 ctx.build_dir.display()
             ),
             0,
-        ));
+        )
+        .reading(scanned, vec![]));
     }
     let mut out = format!(
         "scan_self_recursive: {} self-jump function(s) ({} NEW, {} baselined):\n\n",
@@ -315,7 +317,7 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !new.is_empty() {
         out.push_str(&format!("\n{} NEW INFINITE SELF-JUMP(S) — these hang the CPU silently (no bugcheck, no output).\nA Rust `#[no_mangle] fn memcpy/memset/...` whose body uses `copy_nonoverlapping`/`write_bytes`\nis the usual cause: LLVM lowers the body back into a call to the function ITSELF.\nDon't define mem* in Rust — import ntoskrnl's exports. See this file's docstring.\n", new.len()));
     }
-    Ok(CheckOutput::new(out, if !new.is_empty() { 1 } else { 0 }))
+    Ok(CheckOutput::new(out, if !new.is_empty() { 1 } else { 0 }).reading(scanned, vec![]))
 }
 
 /// Exported name -> the RVA it resolves to.
@@ -462,7 +464,7 @@ fn scan_export_pe(ctx: &BinaryContext, pe: &Path) -> Result<Vec<(String, String)
 
 pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !ctx.build_dir.is_dir() {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_export_thunks: no such build dir: {}\n",
@@ -472,7 +474,7 @@ pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         });
     }
     if ctx.arch != "amd64" {
-        return Ok(CheckOutput { stdout: String::new(), stderr: format!("scan_export_thunks: {} is not an amd64 build; the IAT-name annotation this scan reads exists only there (see the docstring)\n", ctx.build_dir.display()), returncode: 2 });
+        return Ok(CheckOutput { coverage: None, stdout: String::new(), stderr: format!("scan_export_thunks: {} is not an amd64 build; the IAT-name annotation this scan reads exists only there (see the docstring)\n", ctx.build_dir.display()), returncode: 2 });
     }
     let paths = corpus(ctx, PE_SUFFIXES)?;
     let mut hits = Vec::new();
@@ -484,7 +486,7 @@ pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         scanned += 1;
     }
     if scanned == 0 {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_export_thunks: no PE inputs in {} (corpus basis: {BASIS})\n",
@@ -500,7 +502,8 @@ pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         return Ok(CheckOutput::new(
             format!("scan_export_thunks: {} — clean\n", ctx.build_dir.display()),
             0,
-        ));
+        )
+        .reading(scanned, vec![]));
     }
     let mut out = format!(
         "scan_export_thunks: {} export(s) that are an import thunk of themselves ({} NEW):\n\n",
@@ -520,7 +523,7 @@ pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !new.is_empty() {
         out.push_str("\nA NEW export resolves to another module's same-named import. If the module was\nmeant to define it (a Rust #[no_mangle] body, say), an import library won the\nlink: force the local one with LINKER:--require-defined=<sym> (not -u, which lld\nmaps to -includeoptional). If the re-export is deliberate, add it to the baseline.\n");
     }
-    Ok(CheckOutput::new(out, if !new.is_empty() { 1 } else { 0 }))
+    Ok(CheckOutput::new(out, if !new.is_empty() { 1 } else { 0 }).reading(scanned, vec![]))
 }
 
 fn xchg_findings(disasm: &str) -> Vec<(String, String)> {
@@ -569,7 +572,7 @@ fn xchg_findings(disasm: &str) -> Vec<(String, String)> {
 
 pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !ctx.build_dir.is_dir() {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_xchg_ebx_deref: no such build dir: {}\n",
@@ -579,7 +582,7 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         });
     }
     if ctx.arch != "i386" {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_xchg_ebx_deref: {} is not an i386 build; the defect needs an allocatable ebx (see the docstring)\n",
@@ -609,7 +612,7 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         scanned += 1;
     }
     if scanned == 0 {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_xchg_ebx_deref: no PE inputs in {} (corpus basis: {BASIS})\n",
@@ -626,7 +629,8 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                 scanned
             ),
             0,
-        ));
+        )
+        .reading(scanned, vec![]));
     }
     let count = hits.len();
     let found: BTreeSet<String> = hits
@@ -641,7 +645,7 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         out.push_str(&format!("  {h}\n"));
     }
     out.push_str("\nThe instruction dereferences ebx after ebx was swapped out, so it uses the\nswapped-in VALUE as the address. In Rust inline asm this means LLVM allocated\nthe pointer operand to ebx: pin it to a fixed register (in(\"edi\") addr) and\nname that register in the template.\n");
-    Ok(CheckOutput::new(out, 1))
+    Ok(CheckOutput::new(out, 1).reading(scanned, vec![]))
 }
 
 #[cfg(test)]

@@ -268,7 +268,7 @@ fn expand_ll(inputs: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
 pub fn captures(ctx: &BinaryContext, inputs: &[PathBuf]) -> Result<CheckOutput, String> {
     let paths = expand_ll(inputs)?;
     if paths.is_empty() {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: "scan_captures: no .ll files found — emit with RUSTFLAGS=--emit=llvm-ir\n"
                 .into(),
@@ -302,7 +302,7 @@ pub fn captures(ctx: &BinaryContext, inputs: &[PathBuf]) -> Result<CheckOutput, 
         }
     }
     let stderr=format!("scan_captures: {scanned} CGU files; {} POISON_ARG ({} benign), {} UNREACHABLE_BODY, {} READNONE_OUTPARAM\n",findings.poison.len(),findings.poison_benign.len(),findings.unreachable.len(),findings.readnone.len());
-    Ok(CheckOutput {
+    Ok(CheckOutput { coverage: None,
         stdout,
         stderr,
         returncode: if !findings.poison.is_empty() || !findings.unreachable.is_empty() {
@@ -652,7 +652,7 @@ pub fn mismatch(
     include_all: bool,
 ) -> Result<CheckOutput, String> {
     if inputs.is_empty() {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: "scan_ir_mismatch: no .ll inputs; it cannot run without them. Emit IR \
                      (RUSTFLAGS=--emit=llvm-ir cargo build ...) and pass each with --path FILE.ll\n"
@@ -665,7 +665,7 @@ pub fn mismatch(
     for path in inputs {
         if !path.is_file() {
             stdout.push_str(&format!("ERROR: {} not found\n", path.display()));
-            return Ok(CheckOutput {
+            return Ok(CheckOutput { coverage: None,
                 stdout,
                 stderr: String::new(),
                 returncode: 2,

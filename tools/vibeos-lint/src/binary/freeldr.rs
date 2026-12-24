@@ -48,11 +48,12 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !pe.is_file() {
         return Ok(CheckOutput::new(
             format!(
-                "SKIP: {} not built (no BIOS loader on this arch)\n",
+                "SKIP: {} not built\n",
                 pe.display()
             ),
             0,
-        ));
+        )
+        .reading(0, vec![]));
     }
     let limit = limit(
         &fs::read_to_string(
@@ -75,7 +76,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
             ),
             0,
         )
-    })
+    }
+    .reading(1, vec![]))
 }
 #[cfg(test)]
 mod tests {

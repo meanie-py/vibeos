@@ -57,7 +57,8 @@ pub fn layer_imports(
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let list = ctx.build_dir.join("boot/livecd.cmake.lst");
     if !list.is_file() {
-        return Ok(CheckOutput::new(format!("SKIP: {} not built\n", list.display()), 0));
+        return Ok(CheckOutput::new(format!("SKIP: {} not built\n", list.display()), 0)
+            .reading(0, vec!["livecd.cmake.lst".into()]));
     }
     let text = fs::read_to_string(&list).map_err(|e| format!("{}: {e}", list.display()))?;
     let native = staged(&text, "system32");
@@ -68,7 +69,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     }
     let guest = staged(&text, "syswow64");
     if guest.is_empty() {
-        return Ok(CheckOutput::new("SKIP: this media stages no syswow64\n".into(), 0));
+        return Ok(CheckOutput::new("OK: this media stages no syswow64\n".into(), 0)
+            .reading(1, vec![]));
     }
     let imports = layer_imports(|module| {
         let source = native.get(module).ok_or_else(|| {
@@ -92,7 +94,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
                 guest.len()
             ),
             0,
-        ));
+        )
+        .reading(1, vec![]));
     }
     let mut out = String::new();
     for (name, importer) in bad {

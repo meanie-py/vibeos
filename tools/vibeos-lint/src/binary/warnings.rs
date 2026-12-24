@@ -808,7 +808,7 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     }
     phase("units");
     if units.is_empty() {
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "NO CARGO UNITS under {}: not a build dir?\n",
@@ -866,7 +866,7 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
             by_arch.insert(arch.clone(), current.clone());
         }
         write_baseline(&baseline_path, &header, &by_arch)?;
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: format!(
                 "rust_ub_deny: {BASELINE}: {arch} now {} site(s) (was {before}); other arches untouched\n",
                 hits.len()
@@ -929,7 +929,9 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         stdout,
         stderr,
         returncode: if new > 0 { 1 } else { 0 },
-    })
+        coverage: None,
+    }
+    .reading(fresh.len() + served_units + private_units, vec![]))
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
 from tools import build_infra_compat
@@ -563,13 +564,27 @@ def _record_committed_drift(run: Run, cp: subprocess.CompletedProcess) -> None:
 ALWAYS_STRICT_BINARY = frozenset({"freeldr_size", "boot_drivers_installed", "wow64_layer_binding"})
 
 
+def _no_kernel(run: Run, arch: str, names: Iterable[str], *, strict: bool) -> None:
+    """The post-link rules of an arch without a kernel image (cli_check.rs `no_kernel`): a
+    failure when the arch was to be judged, unless the gate says its build failed."""
+    kernel = f"build-{arch}/ntoskrnl/ntoskrnl.exe"
+    unbuilt = arch in os.environ.get("VIBEOS_GATE_UNBUILT", "").split(",")
+    for name in names:
+        if not strict:
+            run.add(Stage(name, status="skip", detail=f"no {kernel}"))
+        elif unbuilt:
+            run.add(Stage(name, status="skip", detail=f"the gate's {arch} build failed"))
+        else:
+            detail = f"no {kernel}: nothing was judged. fix: ./vibeos-cli build --arch {arch}"
+            run.add(Stage(name, exit=2, status="fail", detail=detail))
+
+
 def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
     """The strict-only post-link rules (rustlints.STRICT_BINARY_RULES), which `check
     --strict --scope arch` runs and build's post-build step does not. The native door
     overlaps them with the shared invocation; this fallback runs them after it."""
     if not (repo / f"build-{arch}" / "ntoskrnl/ntoskrnl.exe").is_file():
-        for name in rustlints.STRICT_BINARY_RULES:
-            run.add(Stage(name, status="skip", detail="no binary"))
+        _no_kernel(run, arch, rustlints.STRICT_BINARY_RULES, strict=True)
         return
     names: list[str] = list(rustlints.STRICT_BINARY_RULES)
     results = rustlints.run_binary(
@@ -583,16 +598,17 @@ def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
         )
 
 
-def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool) -> None:
+def run_binary_lints(
+    run: Run, repo: Path, arch: str, *, strict: bool, asked: bool = False
+) -> None:
     """Run post-link plugins in one native invocation with shared binary facts.
 
     Preserve architecture exclusions and the existing per-stage exit-code policy.
-    Missing kernel images remain explicitly unverified, as before.
+    `asked`: `check --strict` was told to judge this arch, so no kernel image is a failure.
     """
     ntos = repo / f"build-{arch}" / "ntoskrnl/ntoskrnl.exe"
     if not ntos.is_file():
-        for name in rustlints.BINARY_RULES:
-            run.add(Stage(name, status="skip", detail="no binary"))
+        _no_kernel(run, arch, rustlints.BINARY_RULES, strict=asked)
         return
     names = rustlints.binary_names(arch)
     results = rustlints.run_binary(
