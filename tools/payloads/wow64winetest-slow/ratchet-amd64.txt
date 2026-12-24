@@ -32,5 +32,6 @@ lines user32_winetest.exe sysparams 59
 lines user32_winetest.exe win 119-121
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
 ran user32_winetest.exe msg 29600
-ran user32_winetest.exe sysparams 7000
-ran user32_winetest.exe win 61000
+ran user32_winetest.exe sysparams 6954
+# (failures in child processes are left out: 46 in sysparams, 6 in win)
+ran user32_winetest.exe win 60994
