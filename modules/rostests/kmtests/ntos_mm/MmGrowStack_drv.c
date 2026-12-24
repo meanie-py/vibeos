@@ -49,34 +49,33 @@ StackLimit(VOID)
     return Low;
 }
 
-/* A callback needs 48 KB of stack below its caller. win32k's callbacks while it sets up a
- * window thread have grown the stack that far on amd64, so 24 KB further down it has to grow
- * again. On the others the whole stack is there from the start, and has no 24 KB to spare. */
+/* A callback needs 48 KB of stack below its caller. On amd64 this goes down until less than that
+ * is there, so that the stack has to grow. (win32k's own callbacks have grown it before, by
+ * how much depends on user32.) On the others the whole stack is there from the start. */
 #ifdef _M_AMD64
-#define LEVELS 12
+#define STACK_TO_LEAVE (40 * 1024)
 #else
-#define LEVELS 0
+#define STACK_TO_LEAVE MAXULONG_PTR
 #endif
 
-/* Calls entry 0 of the caller's own callback table, Levels * 2 KB further down the stack */
+/* Calls entry 0 of the caller's own callback table */
 static
 DECLSPEC_NOINLINE
 NTSTATUS
-CallBack(
-    _In_ ULONG Levels)
+CallBack(VOID)
 {
     volatile UCHAR Frame[2048];
     PVOID Output;
     ULONG OutputLength;
     NTSTATUS Status;
 
-    Frame[0] = (UCHAR)Levels;
-    if (Levels != 0)
-        Status = CallBack(Levels - 1);
+    Frame[0] = 1;
+    if (IoGetRemainingStackSize() > STACK_TO_LEAVE)
+        Status = CallBack();
     else
         Status = KeUserModeCallback(0, NULL, 0, &Output, &OutputLength);
     /* Keeps the frame until the call is back */
-    return Frame[0] == (UCHAR)Levels ? Status : STATUS_STACK_BUFFER_OVERRUN;
+    return Frame[0] ? Status : STATUS_UNSUCCESSFUL;
 }
 
 static
@@ -113,12 +112,12 @@ TestMessageHandler(
     }
     Count = DrainPages(Count);
 
-    Result->StatusWithoutPages = CallBack(LEVELS);
+    Result->StatusWithoutPages = CallBack();
     Result->LimitWithoutPages = StackLimit();
 
     GiveBackPages(0, Count);
 
-    Result->StatusWithPages = CallBack(LEVELS);
+    Result->StatusWithPages = CallBack();
     Result->LimitWithPages = StackLimit();
     return STATUS_SUCCESS;
 }
