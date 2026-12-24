@@ -170,7 +170,7 @@ static const struct { int bits; const char *start, *why; } known[] = {
     { 0, "scrollbar, put back with A, made with W", "the same" },
     { 0, "scrollbar, the W one set with A, made with A", "the same" },
     { 0, "scrollbar, the W one set with A, made with W", "the same" },
-    { 32, "static-a, put back with W, made with A", "the wide caller is told the control's ANSI procedure" },
+    { 32, "static-a, put back with W, made with A", "a wide window with the ANSI procedure: the text is cut, as on 64-bit Windows" },
     { 32, "static-a, put back with W, made with W", "the same" },
     { 32, "static-a, the A one set with W, made with A", "the same" },
     { 32, "static-a, the A one set with W, made with W", "the same" },

@@ -1528,6 +1528,23 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
     before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
     as the 64-bit one.
+- **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
+  with the `ctlansi` payload (`tools/payloads/ctlansi`, which lists the first two as known gaps and
+  fails once one comes right) and Wine's user32 `dialog` test. Nothing reads past a text's end:
+  - A scroll bar's window stays wide after its class procedure was set with SetClassLongPtrA, or a
+    window of it was subclassed and put back with SetWindowLongPtrA. Windows says ANSI. The scroll
+    bar's procedure is one of those that win32k runs itself, and setting one of them always marks
+    the class or window wide (`IntSetClassWndProc` and `IntSetWindowProc`, win32k-rust).
+  - 32-bit programs only: a class of the program's own that borrows the static control's ANSI
+    procedure, where a wide caller reads the class's procedure (a handle) and puts it back. New
+    windows are then wide with the ANSI procedure, as on Windows, but "abc" is cut to "a". 64-bit
+    Windows cuts it too; 32-bit Windows doesn't.
+  - A dialog control named by a resource number gets "#24832" as its name in WM_NCCREATE, where
+    Windows passes 0xFFFF and the number (dialog.c:2422 and 2434). The template reader builds that
+    text (`DIALOG_GetControl32`, user32-rust), and the conversion to ANSI has no case for the other form.
+  - **Owner:** CRT. **Plan:** this entry. **Next:** the third, since it fails in a Wine test; the
+    static control already reads both forms. **Done when** `ctlansi` lists no known gap and the two
+    lines pass.
 - **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
   wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
   `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
