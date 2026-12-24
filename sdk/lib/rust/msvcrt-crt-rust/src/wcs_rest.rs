@@ -892,6 +892,12 @@ pub unsafe extern "C" fn wcrtomb(dst: *mut c_char, ch: wchar_t, s: *mut mbstate_
     if !s.is_null() {
         *s = 0;
     }
+    // Windows answers a null `dst` with the character's length; wctomb says 0, "no state".
+    let codepage = (*get_locinfo()).lc_codepage;
+    if dst.is_null() && codepage != 0 {
+        let n = WideCharToMultiByte(codepage, 0, &ch, 1, null_mut(), 0, null(), null_mut());
+        return if n == 0 { MINUS_ONE } else { n as size_t };
+    }
     wctomb(dst, ch) as size_t
 }
 

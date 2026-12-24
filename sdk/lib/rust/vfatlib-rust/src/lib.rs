@@ -3,7 +3,7 @@
 //! (usermode module type `None`).
 //!
 //! Module map mirrors the CMakeLists source list exactly — the 5 TU(s)
-//! the build actually compiles. The 7 vendored dosfstools TUs (check/*.c, vendor.yaml)
+//! the build actually compiles, but for `chkdsk`, split off vfatlib.c. The 7 vendored dosfstools TUs (check/*.c, vendor.yaml)
 //! stay C and link alongside.
 #![cfg_attr(not(test), no_std)]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
@@ -17,6 +17,7 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 
 #[allow(clippy::module_inception)]
 pub mod vfatlib {
+    pub mod chkdsk;
     pub mod common;
     pub mod fat12;
     pub mod fat16;

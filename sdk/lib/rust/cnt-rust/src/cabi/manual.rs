@@ -902,6 +902,65 @@ pub unsafe extern "C" fn strcpy_s(dst: *mut u8, elem: usize, src: *const u8) -> 
     invalid(ERANGE)
 }
 
+/// `errno_t strcat_s(char *dst, size_t elem, const char *src)`
+#[cfg(feature = "ntdll-errno")]
+#[no_mangle]
+pub unsafe extern "C" fn strcat_s(dst: *mut u8, elem: usize, src: *const u8) -> i32 {
+    if dst.is_null() || elem == 0 {
+        return invalid(EINVAL);
+    }
+    let len = if src.is_null() { elem } else { (0..elem).find(|&i| *dst.add(i) == 0).unwrap_or(elem) };
+    if len == elem {
+        *dst = 0; // no source, or no terminator within the buffer
+        return invalid(EINVAL);
+    }
+    for i in 0..elem - len {
+        let c = *src.add(i);
+        *dst.add(len + i) = c;
+        if c == 0 {
+            return 0;
+        }
+    }
+    *dst = 0;
+    invalid(ERANGE)
+}
+
+/// `errno_t memcpy_s(void *dst, size_t size, const void *src, size_t count)`
+#[cfg(feature = "ntdll-errno")]
+#[no_mangle]
+pub unsafe extern "C" fn memcpy_s(dst: *mut u8, size: usize, src: *const u8, count: usize) -> i32 {
+    if count == 0 {
+        return 0;
+    }
+    if dst.is_null() {
+        return invalid(EINVAL);
+    }
+    if src.is_null() || size < count {
+        core::ptr::write_bytes(dst, 0, size);
+        return invalid(if src.is_null() { EINVAL } else { ERANGE });
+    }
+    core::ptr::copy(src, dst, count);
+    0
+}
+
+/// `errno_t memmove_s(void *dst, size_t size, const void *src, size_t count)`: unlike
+/// memcpy_s, a refused call leaves the destination alone.
+#[cfg(feature = "ntdll-errno")]
+#[no_mangle]
+pub unsafe extern "C" fn memmove_s(dst: *mut u8, size: usize, src: *const u8, count: usize) -> i32 {
+    if count == 0 {
+        return 0;
+    }
+    if dst.is_null() || src.is_null() {
+        return invalid(EINVAL);
+    }
+    if size < count {
+        return invalid(ERANGE);
+    }
+    core::ptr::copy(src, dst, count);
+    0
+}
+
 /// `errno_t strncpy_s(char *dst, size_t elem, const char *src, size_t count)`
 #[no_mangle]
 pub unsafe extern "C" fn strncpy_s(dst: *mut u8, elem: usize, src: *const u8, count: usize) -> i32 {

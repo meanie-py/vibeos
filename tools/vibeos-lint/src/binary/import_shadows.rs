@@ -15,6 +15,8 @@
 //!     image agree by construction. The build-dir copy is post-processed (checksum, build
 //!     id), so it is never compared byte for byte; an exe older than its `output` (the
 //!     script ran, the link did not finish) is reported, not scanned;
+//!   - a cell that the cell cache restored has neither line nor archives. It is judged by the
+//!     extract its real link recorded (vibeos-build's link_facts), bound to the image's hash;
 //!   - Rust definitions are the strong (T/D/B/R) externals of archive members that rustc
 //!     produced (`*.rcgu.o`), by the crate their member name carries, counted only for a
 //!     member the link LOADED (one of its other symbols is in the image's symbol table);
@@ -46,6 +48,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use vibeos_build::cell_manifest::cargo_unit::{linked_unit, unit_hash};
+use vibeos_build::cell_manifest::link_facts::{self, add_defs, Defs};
 
 const RULE: &str = "scan_import_shadows";
 const BASELINE: &str = "tools/lint-baseline/scan_import_shadows.txt";
@@ -107,7 +110,8 @@ fn live_cells(build: &Path) -> BTreeMap<String, Vec<PathBuf>> {
                 continue;
             };
             let cells = cells_named(&text);
-            if cells.len() == 1 {
+            // The image of a retired module goes, its depfile stays (libtirpc, 2026-12-24).
+            if cells.len() == 1 && dir.join(pe).is_file() {
                 let krate = cells.into_iter().next().unwrap();
                 out.entry(krate).or_default().push(dir.join(pe));
             }
@@ -175,6 +179,13 @@ fn restored_unit(marker: &str, krate: &str) -> Result<Option<String>, String> {
 /// image, the marker's for a restored one. Without a record a lone unit is taken, as the
 /// only link there was; several are an Err, never a guess.
 pub(super) fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, PathBuf), String> {
+    unit_of(root, arch, krate, &[])
+}
+
+/// `unit`, for a cell whose build-dir images are `pes`. A cell that moved to another target
+/// triple leaves its old unit beside the new one, and the images' depfiles name the one in
+/// use: lfbbvid on i386 was in both, and no gate had judged it until 2026-12-24.
+fn unit_of(root: &Path, arch: &str, krate: &str, pes: &[PathBuf]) -> Result<(PathBuf, PathBuf), String> {
     let manifest = fs::read_to_string(root.join("sdk/lib/rust").join(krate).join("Cargo.toml"))
         .map_err(|e| format!("{krate}/Cargo.toml: {e}"))?;
     let bins = bin_names(&manifest);
@@ -199,7 +210,27 @@ pub(super) fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, Pat
         }
     }
     if found.len() > 1 {
-        return Err(format!("build-script units in {} shards", found.len()));
+        // Beside an image: the depfiles name the unit of its link (not after a hit), and
+        // cmake's spec of the cell names the .exe it builds now.
+        let beside: String = pes
+            .iter()
+            .flat_map(|p| {
+                let image = p.display();
+                [format!("{image}.d"), format!("{image}.cargo.d"), format!("{}.cell-cache", p.with_extension("").display())]
+            })
+            .filter_map(|p| fs::read_to_string(p).ok())
+            .collect();
+        let named = |release: &Path| {
+            let dir = release.strip_prefix(&target).unwrap_or(release).display();
+            beside.contains(&format!("/{dir}/build/{krate}-"))
+                || beside.lines().any(|l| l.starts_with("out\t") && l.contains(&format!("/{dir}/")))
+        };
+        if found.keys().filter(|r| named(r)).count() == 1 {
+            found.retain(|r, _| named(r));
+        }
+    }
+    if found.len() > 1 {
+        return Err(format!("build-script units for {} targets, and nothing beside its image names one of them", found.len()));
     }
     let (release, units) = found
         .pop_first()
@@ -235,15 +266,9 @@ pub(super) fn unit(root: &Path, arch: &str, krate: &str) -> Result<(PathBuf, Pat
     Ok((release.join("build").join(unit).join("output"), image))
 }
 
-/// The archives on a link line, in order: `cargo:rustc-link-arg=` paths that are archives
-/// (`.a`, `.lib`, or a content-addressed blob), canonical paths mapped into `root`.
+/// The archives on a link line, in order, with canonical paths mapped into `root`.
 fn link_archives(output: &str, root: &Path) -> Vec<PathBuf> {
-    output
-        .lines()
-        .filter_map(|l| l.strip_prefix("cargo:rustc-link-arg="))
-        .map(str::trim)
-        .filter(|a| !a.starts_with('-'))
-        .filter(|a| a.ends_with(".a") || a.ends_with(".lib") || a.contains("/blobs/"))
+    link_facts::link_archives(output)
         .map(|a| match a.strip_prefix(CANON) {
             Some(rest) if rest.starts_with('/') => root.join(&rest[1..]),
             _ => PathBuf::from(a),
@@ -272,52 +297,6 @@ fn with_restored_blobs(archives: Vec<PathBuf>, marker: &str) -> Vec<PathBuf> {
         }
     }
     out
-}
-
-/// What the link line's archives contribute, from `llvm-nm -A --defined-only --extern-only`:
-/// each rustc member's strong definitions (`<archive>:<member>` -> its crate and symbols)
-/// and the short-import thunks (symbol -> DLL).
-#[derive(Default)]
-struct Defs {
-    members: BTreeMap<String, (String, BTreeSet<String>)>,
-    thunks: BTreeMap<String, String>,
-}
-
-fn is_dll_member(member: &str) -> bool {
-    let lower = member.to_ascii_lowercase();
-    [
-        ".dll", ".sys", ".exe", ".drv", ".cpl", ".ocx", ".efi", ".acm", ".ax", ".tsp",
-    ]
-    .iter()
-    .any(|x| lower.ends_with(x))
-}
-
-fn add_defs(nm: &str, into: &mut Defs) {
-    for line in nm.lines() {
-        let Some((head, rest)) = line.rsplit_once(": ") else {
-            continue;
-        };
-        let member = head.rsplit_once(':').map_or(head, |(_, m)| m);
-        let mut f = rest.split_whitespace();
-        let (Some(_addr), Some(kind), Some(sym), None) = (f.next(), f.next(), f.next(), f.next())
-        else {
-            continue;
-        };
-        if is_dll_member(member) {
-            if kind == "T" {
-                into.thunks
-                    .entry(sym.to_string())
-                    .or_insert_with(|| member.to_string());
-            }
-        } else if member.ends_with(".rcgu.o") && matches!(kind, "T" | "D" | "B" | "R") {
-            let krate = member.split('-').next().unwrap_or(member).to_string();
-            let entry = into
-                .members
-                .entry(head.to_string())
-                .or_insert_with(|| (krate, BTreeSet::new()));
-            entry.1.insert(sym.to_string());
-        }
-    }
 }
 
 /// The import-table name of a thunk symbol: i386 drops the cdecl/stdcall `_` or fastcall
@@ -407,8 +386,47 @@ enum Scan {
     Skipped(String),
 }
 
+/// The images of `krate` that the cell cache restored with link facts, and what these say.
+fn restored_facts(root: &Path, arch: &str, krate: &str) -> Vec<(PathBuf, Result<Defs, String>)> {
+    let manifest = root.join("sdk/lib/rust").join(krate).join("Cargo.toml");
+    let bins = bin_names(&fs::read_to_string(manifest).unwrap_or_default());
+    let shard = format!("cell-link-v1-{arch}-");
+    let shards = entries(&root.join("sdk/lib/rust/target"));
+    let mut out = Vec::new();
+    for triple in shards.iter().filter(|s| file_name(s).starts_with(&shard)).flat_map(|s| entries(s)) {
+        let release = triple.join("release");
+        let facts = release.join(format!("{krate}.cell-objs")).join(link_facts::FILE);
+        let Ok(text) = fs::read_to_string(facts) else {
+            continue;
+        };
+        let mut read: Vec<_> = bins
+            .iter()
+            .flat_map(|b| ["exe", "efi", "dll", "sys"].map(|x| release.join(format!("{b}.{x}"))))
+            .filter(|p| p.is_file() && Path::new(&format!("{}.cell-cache", p.display())).is_file())
+            .map(|image| {
+                let defs = fs::read(&image)
+                    .map_err(|e| e.to_string())
+                    .and_then(|bytes| link_facts::read(&text, &bytes));
+                (image, defs)
+            })
+            .collect();
+        // A crate can have several images, and the facts are of one.
+        read.sort_by_key(|(_, defs)| defs.is_err());
+        out.extend(read.into_iter().next());
+    }
+    out
+}
+
 fn scan_cell(ctx: &BinaryContext, nm: &str, krate: &str, pes: &[PathBuf]) -> Result<Scan, String> {
-    let (output, image) = match unit(&ctx.root, &ctx.arch, krate) {
+    // What the cell cache recorded of the link that made the image it restored.
+    let mut restored = restored_facts(&ctx.root, &ctx.arch, krate);
+    if restored.len() == 1 {
+        return match restored.remove(0) {
+            (image, Ok(defs)) => judge_image(ctx, nm, krate, pes, &defs, &image),
+            (_, Err(why)) => Ok(Scan::Skipped(format!("{krate}: {why}"))),
+        };
+    }
+    let (output, image) = match unit_of(&ctx.root, &ctx.arch, krate, pes) {
         Ok(u) => u,
         Err(e) => return Ok(Scan::Skipped(format!("{krate}: {e}"))),
     };
@@ -464,7 +482,18 @@ fn scan_cell(ctx: &BinaryContext, nm: &str, krate: &str, pes: &[PathBuf]) -> Res
         )?;
         add_defs(&text, &mut defs);
     }
-    let data = fs::read(&image).map_err(|e| format!("{}: {e}", image.display()))?;
+    judge_image(ctx, nm, krate, pes, &defs, &image)
+}
+
+fn judge_image(
+    ctx: &BinaryContext,
+    nm: &str,
+    krate: &str,
+    pes: &[PathBuf],
+    defs: &Defs,
+    image: &Path,
+) -> Result<Scan, String> {
+    let data = fs::read(image).map_err(|e| format!("{}: {e}", image.display()))?;
     let imports = Pe::new(&data)
         .and_then(|pe| pe.imports())
         .map_err(|e| format!("{}: {e}", image.display()))?;
@@ -477,7 +506,7 @@ fn scan_cell(ctx: &BinaryContext, nm: &str, krate: &str, pes: &[PathBuf]) -> Res
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| krate.to_string());
     Ok(Scan::Found(
-        shadows(&defs, &imports, image_syms, &ctx.arch)
+        shadows(defs, &imports, image_syms, &ctx.arch)
             .into_iter()
             .map(|s| (shown.clone(), s))
             .collect(),
@@ -564,8 +593,31 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if scanned == 0 {
         return Err(format!("{head}{RULE}: no cell could be scanned"));
     }
+    if !skipped.is_empty() {
+        head.push_str(&format!("JUDGED ONLY {scanned} of {} cells\n", scanned + skipped.len()));
+        if too_few(scanned, skipped.len()) {
+            head.push_str(
+                "Nothing to do in a lane: the gate judges them. A cell the cell cache restored can be \
+                 judged once it has been linked by a tool that records link facts.\n",
+            );
+        }
+    }
     let out = CheckOutput::new(format!("{head}{out}"), if new > 0 { 1 } else { 0 });
-    Ok(out.reading(scanned, vec![]))
+    let missing = if too_few(scanned, skipped.len()) { skipped } else { vec![] };
+    Ok(out.reading(scanned, missing))
+}
+
+/// Whether so few cells were judged that finding nothing means nothing: fewer than half.
+///
+/// The skipped ones are nearly all cells that the cell cache restored from an entry without
+/// link facts, which real links record since 24 December 2026. Of those only the ones with a
+/// unit-local body, up to about 230 an arch, cannot be judged in a tree that linked them once:
+/// 45 of the 46 gates of 22 to 24 December judged 66 to 99% of the cells and one none, so a
+/// stricter limit would stop good batches. A seeded tree passed with 4 of 708.
+/// Planned end: once every entry has them (roadmap, "scan_import_shadows can't judge a cell
+/// that an older cell-cache entry restored"), every skipped cell is missing, and this goes.
+fn too_few(scanned: usize, skipped: usize) -> bool {
+    scanned < skipped
 }
 
 #[cfg(test)]
@@ -835,6 +887,61 @@ cargo:rustc-link-arg=--entry=DllMain
             .picked()
             .unwrap_err()
             .contains("2 build-script units, and nothing records"));
+    }
+
+    #[test]
+    fn a_restored_cell_is_judged_by_its_facts_only_beside_their_image() {
+        // A tree that never linked the cell: no build-script unit at all.
+        let t = Tree::new();
+        let nm = "/t/libk.a:k.dll: 0 T Foo\n/b/libx_rust.a:x_rust-1.x.0.rcgu.o: 0 T Foo\n\
+                  /b/libx_rust.a:x_rust-1.x.0.rcgu.o: 1 T own\n";
+        let mut linked = Defs::default();
+        add_defs(nm, &mut linked);
+        let facts = format!("{}/x-cargo.cell-objs/{}", Tree::RELEASE, link_facts::FILE);
+        t.put(&facts, &link_facts::write(&linked, b"image"));
+        t.hit("image", "x-y.exe: a\n");
+        assert!(unit(&t.0, "i386", "x-cargo").is_err());
+        let restored = |t: &Tree| restored_facts(&t.0, "i386", "x-cargo");
+        let defs = restored(&t).remove(0).1.unwrap();
+        let imports = BTreeMap::from([("k.dll".to_string(), vec!["Foo".to_string()])]);
+        let symbols = BTreeSet::from(["own".to_string()]);
+        let found = shadows(&defs, &imports, Some(&symbols), "i386");
+        assert_eq!(found, shadows(&linked, &imports, Some(&symbols), "i386"));
+        assert_eq!(found.len(), 1, "the planted duplicate");
+        t.hit("another image", "x-y.exe: a\n");
+        assert!(restored(&t).remove(0).1.unwrap_err().contains("another image"));
+        // Linked since: the facts are not of this link, whatever is left of them.
+        fs::remove_file(t.0.join(Tree::RELEASE).join("x-y.exe.cell-cache")).unwrap();
+        assert!(restored(&t).is_empty());
+    }
+
+    #[test]
+    fn of_two_targets_the_one_the_images_depfile_names_counts() {
+        let mut t = Tree::new();
+        t.link(1, "new");
+        let old = "sdk/lib/rust/target/cell-link-v1-i386-3/old/release/build/x-cargo-0000000000000009";
+        t.put(&format!("{old}/output"), "cargo:x\n");
+        let pe = t.put("build-i386/x.dll", "MZ");
+        let picked = || unit_of(&t.0, "i386", "x-cargo", std::slice::from_ref(&pe)).map(|(o, _)| o);
+        assert!(picked().unwrap_err().contains("for 2 targets"));
+        let new = format!("{}/build/x-cargo-0000000000000001/output", Tree::RELEASE);
+        t.put("build-i386/x.dll.d", &format!("x.dll: /tmp/vibeos/{new} /tmp/vibeos/sdk/lib/rust/x-cargo/build.rs\n"));
+        assert_eq!(picked(), Ok(t.0.join(new)));
+        // After a hit the depfile names no unit; cmake's spec still names the current target.
+        t.put("build-i386/x.dll.d", "x.dll: /tmp/vibeos/sdk/lib/rust/x-cargo/build.rs\n");
+        assert!(picked().is_err());
+        t.put("build-i386/x.cell-cache", &format!("s\nout\t/tmp/vibeos/{}/x-y.exe\n", Tree::RELEASE));
+        assert!(picked().unwrap().starts_with(t.0.join(Tree::RELEASE)));
+        // A depfile without its image is what a retired module leaves.
+        assert_eq!(live_cells(&t.0.join("build-i386")).len(), 1);
+        fs::remove_file(&pe).unwrap();
+        assert!(live_cells(&t.0.join("build-i386")).is_empty());
+    }
+
+    #[test]
+    fn fewer_than_half_the_cells_is_too_few() {
+        assert!(too_few(4, 704) && too_few(0, 708));
+        assert!(!too_few(474, 234) && !too_few(709, 0) && !too_few(354, 354));
     }
 
     #[test]
