@@ -28,6 +28,10 @@ extern "system" {
 
 const HYDRA_PROCESS: PEPROCESS = 1 as PEPROCESS;
 
+/// How long a fault that must not fail waits for a free page: 30 seconds,
+/// in 100 ns units.
+const VITAL_FAULT_WAIT: i64 = 30 * 10_000_000;
+
 #[cfg(feature = "MI_TRACE_PFNS")]
 static mut UserPdeFault: BOOLEAN = 0;
 
@@ -2704,6 +2708,37 @@ pub unsafe extern "system" fn MmArmAccessFault(
             MmRebalanceMemoryConsumersAndWait();
             if MmAvailablePages > 4 * crate::ARM3::mminit::MmMinimumFreePages {
                 return STATUS_SUCCESS;
+            }
+        }
+
+        // Kernel code that touches a program's memory retries, as in the C: win32k draws
+        // from a program's bitmap without an exception handler, so failing its fault would
+        // stop the system. So would the end of a critical process (csrss, winlogon), whose
+        // faults wait too. Other programs' faults fail, which frees their pages.
+        // The wait has an end because the thread may hold a lock that an exiting program
+        // needs. Calls without a trap frame report the failure to a caller that handles it.
+        let critical = (*(CurrentProcess as *mut _EPROCESS))
+            .__bindgen_anon_2
+            .__bindgen_anon_1
+            .BreakOnTermination()
+            != 0;
+        if (Mode == 0 || critical) && MiFaultingPc(TrapInformation) != 0 {
+            // Two clock ticks: a relative wait under one tick has stalled amd64 for seconds.
+            let tick = 2 * i64::from(crate::ke::clock::KeMaximumIncrement);
+            let mut interval: LARGE_INTEGER = core::mem::zeroed();
+            interval.QuadPart = -tick;
+            let mut left = VITAL_FAULT_WAIT;
+            while left > 0 {
+                if MmAvailablePages != 0 {
+                    return STATUS_SUCCESS;
+                }
+                MmRebalanceMemoryConsumers();
+                ntkrnl_sys::ddk::KeDelayExecutionThread(
+                    0i8,
+                    0u8,
+                    core::ptr::addr_of_mut!(interval).cast(),
+                );
+                left -= tick;
             }
         }
     }
