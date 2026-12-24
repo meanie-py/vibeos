@@ -2,32 +2,12 @@ use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::{
-    ACCESS_MASK,
-    ExAcquireFastMutex,
-    ExAcquireFastMutexUnsafe,
-    ExInitializeFastMutex,
-    ExReleaseFastMutex,
-    ExReleaseFastMutexUnsafe,
-    FAST_MUTEX,
-    IRP,
-    IoAcquireCancelSpinLock,
-    IoGetCurrentIrpStackLocation,
-    IoIsOperationSynchronous,
-    IoMarkIrpPending,
-    IoReleaseCancelSpinLock,
-    IoSetCancelRoutine,
-    KEVENT,
-    KeInitializeEvent,
-    KeWaitForSingleObject,
-    PDEVICE_OBJECT,
-    PIO_STACK_LOCATION,
-    PIRP,
-    PKEVENT,
-    POPLOCK,
-    POPLOCK_FS_PREPOST_IRP,
-    POPLOCK_WAIT_COMPLETE_ROUTINE,
-    _ETHREAD,
-    PFILE_OBJECT,
+    ExAcquireFastMutex, ExAcquireFastMutexUnsafe, ExInitializeFastMutex, ExReleaseFastMutex,
+    ExReleaseFastMutexUnsafe, IoAcquireCancelSpinLock, IoGetCurrentIrpStackLocation,
+    IoIsOperationSynchronous, IoMarkIrpPending, IoReleaseCancelSpinLock, IoSetCancelRoutine,
+    KeInitializeEvent, KeWaitForSingleObject, ACCESS_MASK, FAST_MUTEX, IRP, KEVENT, PDEVICE_OBJECT,
+    PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT, POPLOCK, POPLOCK_FS_PREPOST_IRP,
+    POPLOCK_WAIT_COMPLETE_ROUTINE, _ETHREAD,
 };
 use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 use ntkrnl_sys::ex::{ExAllocatePoolWithTag, ExFreePoolWithTag};
@@ -44,12 +24,23 @@ extern "system" {
 const IRP_PAGING_IO: ULONG = 0x2; // xdk/iotypes.h
 const FSCTL_SET_ZERO_DATA: ULONG = 0x000980C8; // CTL_CODE(9, 50, METHOD_BUFFERED, FILE_WRITE_DATA)
 
+// The dispositions that empty the file (xdk/iotypes.h).
+const FILE_SUPERSEDE: ULONG = 0;
+const FILE_OVERWRITE: ULONG = 4;
+const FILE_OVERWRITE_IF: ULONG = 5;
+
 // FILE_INFORMATION_CLASS
 const FILE_RENAME_INFORMATION: u32 = 10;
 const FILE_LINK_INFORMATION: u32 = 11;
 const FILE_ALLOCATION_INFORMATION: u32 = 19;
 const FILE_END_OF_FILE_INFORMATION: u32 = 20;
 const FILE_SHORT_NAME_INFORMATION: u32 = 40;
+
+/// An open for no more than this leaves every oplock alone.
+const OPEN_KEEPS_ANY: ULONG = SYNCHRONIZE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES;
+/// An open for no more than this, that shares reading, leaves a filter oplock alone.
+const OPEN_KEEPS_FILTER: ULONG =
+    OPEN_KEEPS_ANY | READ_CONTROL | FILE_READ_DATA | FILE_READ_EA | FILE_EXECUTE;
 
 const NO_OPLOCK: ULONG = 0x1;
 const LEVEL_1_OPLOCK: ULONG = 0x2;
@@ -239,7 +230,7 @@ unsafe fn FsRtlOplockBreakNotify(
     }
 
     ExAcquireFastMutexUnsafe((*oplock).IntLock);
-    if ((*oplock).Flags & BROKEN_TO_LEVEL_2) == 0 {
+    if ((*oplock).Flags & BROKEN_ANY) == 0 {
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         IoCompleteRequest(irp, IO_DISK_INCREMENT);
         ExReleaseFastMutexUnsafe((*oplock).IntLock);
@@ -327,7 +318,6 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
     }
 
     ExAcquireFastMutexUnsafe((*oplock).IntLock);
-    let mut locked = true;
     if (*oplock).FileObject != (*stack).FileObject
         || ((*oplock).Flags & (BROKEN_TO_LEVEL_2 | BROKEN_TO_NONE | BROKEN_TO_NONE_FROM_LEVEL_2))
             == 0
@@ -338,31 +328,30 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
         return STATUS_INVALID_OPLOCK_PROTOCOL;
     }
 
-    let mut deref = true;
-    let mut status = STATUS_SUCCESS;
-
     if switch_to_level2 != 0 && ((*oplock).Flags & BROKEN_TO_LEVEL_2) != 0 {
+        // The shared lock keeps the reference on the file object.
         IoMarkIrpPending(irp);
-        status = STATUS_PENDING;
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         InsertTailList(
             core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY,
             core::ptr::addr_of_mut!((*irp).Tail.Overlay.__bindgen_anon_2.ListEntry) as PLIST_ENTRY,
         );
 
-        deref = false;
         (*oplock).Flags = LEVEL_2_OPLOCK;
+        (*oplock).FileObject = core::ptr::null_mut();
+        complete_waiters(oplock);
         (*irp).IoStatus.Information = oplock as _;
 
         IoAcquireCancelSpinLock(core::ptr::addr_of_mut!((*irp).CancelIrql));
         if (*irp).Cancel != 0 {
             ExReleaseFastMutexUnsafe((*oplock).IntLock);
-            locked = false;
             FsRtlCancelOplockIIIrp(core::ptr::null_mut(), irp);
         } else {
             IoSetCancelRoutine(irp, Some(FsRtlCancelOplockIIIrp));
             IoReleaseCancelSpinLock((*irp).CancelIrql);
+            ExReleaseFastMutexUnsafe((*oplock).IntLock);
         }
+        return STATUS_PENDING;
     } else if ((*oplock).Flags & (BROKEN_TO_NONE | BROKEN_TO_LEVEL_2)) != 0 {
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         IoCompleteRequest(irp, IO_DISK_INCREMENT);
@@ -376,16 +365,11 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
 
     complete_waiters(oplock);
 
-    if deref {
-        ObDereferenceObject((*oplock).FileObject as PVOID);
-    }
+    ObDereferenceObject((*oplock).FileObject as PVOID);
     (*oplock).FileObject = core::ptr::null_mut();
+    ExReleaseFastMutexUnsafe((*oplock).IntLock);
 
-    if locked {
-        ExReleaseFastMutexUnsafe((*oplock).IntLock);
-    }
-
-    status
+    STATUS_SUCCESS
 }
 
 unsafe fn FsRtlOpBatchBreakClosePending(
@@ -459,7 +443,7 @@ unsafe extern "system" fn FsRtlCancelExclusiveIrp(DeviceObject: PDEVICE_OBJECT, 
 
     ExAcquireFastMutex((*int_oplock).IntLock);
     if !(*int_oplock).ExclusiveIrp.is_null() && (*(*int_oplock).ExclusiveIrp).Cancel != 0 {
-        (*(*int_oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
+        (*(*int_oplock).ExclusiveIrp).IoStatus.Information = 0;
         (*(*int_oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
         IoCompleteRequest((*int_oplock).ExclusiveIrp, IO_DISK_INCREMENT);
         (*int_oplock).ExclusiveIrp = core::ptr::null_mut();
@@ -663,7 +647,7 @@ unsafe fn FsRtlOplockBreakToNone(
         IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
         if (*(*oplock).ExclusiveIrp).Cancel != 0 {
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = 0;
             (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
             IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
 
@@ -759,7 +743,7 @@ unsafe fn FsRtlOplockBreakToII(
         IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
         if (*(*oplock).ExclusiveIrp).Cancel != 0 {
-            (*(*oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
+            (*(*oplock).ExclusiveIrp).IoStatus.Information = 0;
             (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
             IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
 
@@ -880,21 +864,25 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
     } else if (*stack).MajorFunction == 0x00 {
         let desired_access = (*(*stack).Parameters.Create.SecurityContext).DesiredAccess;
 
-        if ((desired_access & !(0x00100000 | 0x00000100 | 0x00000080 | 0x00000001)) == 0
-            && ((*stack).Parameters.Create.Options & FILE_RESERVE_OPFILTER) == 0)
-            || (((*int_oplock).Flags & FILTER_OPLOCK) != 0
-                && (desired_access & !(0x00100000 | 0x00020000 | 0x00000100 | 0x00000080 | 0x00000020 | 0x00000008 | 0x00000002)) == 0
-                && ((*stack).Parameters.Create.ShareAccess & 0x00000001) != 0)
+        let create_disposition = ((*stack).Parameters.Create.Options >> 24) & 0xFF;
+        let to_none = create_disposition == FILE_SUPERSEDE
+            || create_disposition == FILE_OVERWRITE
+            || create_disposition == FILE_OVERWRITE_IF
+            || ((*stack).Parameters.Create.Options & FILE_RESERVE_OPFILTER) != 0;
+
+        // As Windows 11 does (tools/payloads/oplocks/expected.h). The C also lets an open for
+        // FILE_READ_DATA pass an exclusive lock, one for FILE_WRITE_DATA a filter lock, and one
+        // for attributes that overwrites the file any lock.
+        if !to_none
+            && ((desired_access & !OPEN_KEEPS_ANY) == 0
+                || (((*int_oplock).Flags & FILTER_OPLOCK) != 0
+                    && (desired_access & !OPEN_KEEPS_FILTER) == 0
+                    && ((*stack).Parameters.Create.ShareAccess as ULONG & FILE_SHARE_READ) != 0))
         {
             return STATUS_SUCCESS;
         }
 
-        let create_disposition = ((*stack).Parameters.Create.Options >> 24) & 0xFF;
-        if create_disposition == 0
-            || create_disposition == 4
-            || create_disposition == 5
-            || ((*stack).Parameters.Create.Options & FILE_RESERVE_OPFILTER) != 0
-        {
+        if to_none {
             if (*int_oplock).Flags == LEVEL_2_OPLOCK
                 || (*int_oplock).FileObject != (*stack).FileObject
             {
