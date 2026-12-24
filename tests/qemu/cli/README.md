@@ -823,8 +823,9 @@ mapped above 4 GiB, which SeaBIOS's NVMe driver refuses ("Can not map memory bar
 4Gig"), so it boots nothing. A bridge's non-prefetchable window is 32-bit, which keeps it low.
 
 Iterating on the installed system (GUI setup, userenv, winlogon, ...) without replaying text
-setup: every run leaves the disk exactly as setup left it at `<basetemp>/install0/
-install.qcow2` (copy it before the next run). `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
+setup: a run with `--keep-disk` leaves the disk exactly as setup left it at `<basetemp>/install0/
+install.qcow2` (copy it before the next run). Without it a run that passes removes its disk
+images and CD copies and keeps its logs; a failed or pinned one keeps everything. `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
 stage 2 from it, and `VIBEOS_INSTALL_REFRESH=syssetup.dll,winlogon.exe` first copies this
 build's outputs for those names over every installed copy (CD files and reactos.cab files
 alike), the kernel and drivers included. Only a change to text setup itself needs a full run.

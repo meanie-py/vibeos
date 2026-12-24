@@ -88,6 +88,9 @@ def install_smoke(args, repo: Path) -> int:
     ]
     cp = run.run(cmd, cwd=repo, stage="install", timeout=_TIMEOUT, env=env)
     ok = cp.returncode == 0
+    # The native door removes a passed run's disks here; this fallback leaves them to
+    # `prune --runs`, which reads this.
+    run.extra["keep_disk"] = bool(getattr(args, "keep_disk", False))
     run.add(
         Stage(
             "install",

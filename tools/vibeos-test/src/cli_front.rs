@@ -652,6 +652,19 @@ fn land_baseline_additions(diff: &str) -> Vec<(String, String)> {
     out
 }
 
+/// The two ends of the diff that landing HEAD makes to origin/master: master and the merge of
+/// both. `origin/master...HEAD` compares with ONE merge base, and a branch that merged another
+/// lane has several, so it named what others had landed since as this lane's, baseline rows
+/// included (trim-old-lints, 2026-12-23). A branch that conflicts has no merge to compare, so
+/// it falls back to that.
+fn land_range(repo: &Path) -> Result<Vec<String>> {
+    let merged = git(repo, &["merge-tree", "--write-tree", "origin/master", "HEAD"])?;
+    Ok(match merged.stdout.lines().next() {
+        Some(tree) if merged.ok => vec!["origin/master".into(), tree.into()],
+        _ => vec!["origin/master...HEAD".into()],
+    })
+}
+
 /// `vibeos-cli land` without `--direct`: print the merge request for this lane's tip and
 /// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
 /// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
@@ -704,7 +717,14 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     }
     let subjects = git(repo, &["log", "--format=%s", "origin/master..HEAD"])?.stdout;
     let subjects: Vec<&str> = subjects.lines().collect();
-    let paths = git(repo, &["diff", "--name-only", "origin/master...HEAD"])?.stdout;
+    let range = land_range(repo)?;
+    let diff = |options: &[&str], paths: &[&str]| -> Result<String> {
+        let ends = range.iter().map(String::as_str);
+        let args: Vec<&str> = ["diff"].into_iter().chain(options.iter().copied()).chain(ends)
+            .chain(["--"]).chain(paths.iter().copied()).collect();
+        Ok(git(repo, &args)?.stdout)
+    };
+    let paths = diff(&["--name-only"], &[])?;
     let tops: std::collections::BTreeSet<String> = paths.lines().map(land_top).collect();
     let tops: Vec<&String> = tops.iter().collect();
     let mut what = subjects
@@ -727,11 +747,7 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if touches.is_empty() {
         touches = "nothing".into();
     }
-    let baseline_diff = git(
-        repo,
-        &["diff", "-U0", "origin/master...HEAD", "--", "tools/lint-baseline/"],
-    )?
-    .stdout;
+    let baseline_diff = diff(&["-U0"], &["tools/lint-baseline/"])?;
     let added = land_baseline_additions(&baseline_diff);
     let mut baseline_note = String::new();
     if !added.is_empty() {
@@ -1834,6 +1850,20 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         .filter(|l| l.starts_with("E  ") || l.contains("live serial"))
         .map(|l| l.trim().to_owned())
         .collect();
+    // Every reader of the disks is in that pytest run. A failed run's are evidence, and so is
+    // what else a passed one wrote (its serial logs, setup's pages).
+    run.extra["keep_disk"] = json!(args["keep_disk"] == true);
+    if ok && args["keep_disk"] != true && !run.dir.join(".pin").exists() {
+        use vibeos_build::run_retention::{remove_install_images, IMAGES_REMOVED};
+        let (freed, failures) = remove_install_images(&run.dir);
+        if freed > 0 {
+            run.extra["install_images"] = json!(IMAGES_REMOVED);
+            println!("install-smoke: {IMAGES_REMOVED} ({:.1} GB)", freed as f64 / 1e9);
+        }
+        if !failures.is_empty() {
+            run.add(Stage::new("disk-images", "warn", format!("not removed: {}", failures.join("; "))));
+        }
+    }
     let mut stage = Stage::new(
         "install",
         if ok { "ok" } else { "fail" },
@@ -2359,6 +2389,53 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn land_names_only_what_the_branch_itself_brings() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let run = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(args).current_dir(repo).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        let commit = |file: &str| {
+            fs::write(repo.join(file), file).unwrap();
+            run(&["add", "-A"]);
+            run(&["commit", "-qm", file]);
+        };
+        let names = |range: &[String]| {
+            let args: Vec<&str> =
+                ["diff", "--name-only"].into_iter().chain(range.iter().map(String::as_str)).collect();
+            git(repo, &args).unwrap().stdout
+        };
+        run(&["init", "-q", "-b", "master"]);
+        commit("base");
+        run(&["checkout", "-qb", "other"]);
+        commit("others-work");
+        run(&["checkout", "-qb", "lane", "master"]);
+        run(&["merge", "-q", "--no-ff", "-m", "m", "other"]);
+        // Master moves on, lands `other`, and the lane picks up the master from before that.
+        run(&["checkout", "-q", "master"]);
+        commit("later");
+        run(&["checkout", "-q", "lane"]);
+        run(&["merge", "-q", "--no-ff", "-m", "m", "master"]);
+        commit("own");
+        run(&["checkout", "-q", "master"]);
+        run(&["merge", "-q", "--no-ff", "-m", "m", "other"]);
+        run(&["update-ref", "refs/remotes/origin/master", "master"]);
+        run(&["checkout", "-q", "lane"]);
+        assert_ne!(names(&["origin/master...HEAD".into()]), "own", "one merge base is enough here");
+        assert_eq!(names(&land_range(repo).unwrap()), "own");
+        // A branch that conflicts still gets an answer.
+        run(&["checkout", "-q", "master"]);
+        fs::write(repo.join("own"), "theirs").unwrap();
+        run(&["add", "-A"]);
+        run(&["commit", "-qm", "clash"]);
+        run(&["update-ref", "refs/remotes/origin/master", "master"]);
+        run(&["checkout", "-q", "lane"]);
+        assert_eq!(land_range(repo).unwrap(), ["origin/master...HEAD"]);
+    }
     #[test]
     fn land_names_the_baseline_rows_a_lane_adds() {
         let diff = "diff --git a/tools/lint-baseline/scan_x.txt b/tools/lint-baseline/scan_x.txt\n\
