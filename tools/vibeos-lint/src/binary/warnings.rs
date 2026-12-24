@@ -381,7 +381,9 @@ fn store_served_indexed(
                 // Removed since the folder was listed: any lane's build or a clean-up does that.
                 // Nothing refers to it any more, unless the index knows it as this lane's: then
                 // its action is still read, and says so if it is gone too.
-                if read.is_err() && fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                if read.is_err()
+                    && fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                {
                     let known = index.get(&name).and_then(|(_, known)| known.clone());
                     return Ok((name, None, known));
                 }
@@ -816,7 +818,8 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     }
     phase("units");
     if units.is_empty() {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "NO CARGO UNITS under {}: not a build dir?\n",
@@ -1072,8 +1075,15 @@ mod tests {
         let gone = store.join("v1/refs/gone.json");
         std::os::unix::fs::symlink(root.join("nowhere"), &gone).unwrap();
         assert_eq!(indexed(&facts), 1);
-        let ours: RefFacts = Some((format!("cargo:nod-cargo|{}|nod-rust|[]|true|false", out(3, "nod")), Some(key('b'))));
-        fs::write(&index, serde_json::json!({"gone.json": (Value::Null, ours)}).to_string()).unwrap();
+        let ours: RefFacts = Some((
+            format!("cargo:nod-cargo|{}|nod-rust|[]|true|false", out(3, "nod")),
+            Some(key('b')),
+        ));
+        fs::write(
+            &index,
+            serde_json::json!({"gone.json": (Value::Null, ours)}).to_string(),
+        )
+        .unwrap();
         assert_eq!(indexed(&facts), 2);
         fs::remove_file(&gone).unwrap();
         assert_eq!(indexed(&facts), 1);

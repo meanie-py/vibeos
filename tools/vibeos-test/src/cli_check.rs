@@ -1701,10 +1701,17 @@ mod tests {
         let status = |strict, unbuilt| {
             let mut run = Run::new("check-test", "i386").unwrap();
             no_kernel(&mut run, "i386", &["scan_ud2"], strict, unbuilt);
-            run.state()["stages"][0]["status"].as_str().unwrap().to_owned()
+            run.state()["stages"][0]["status"]
+                .as_str()
+                .unwrap()
+                .to_owned()
         };
         assert_eq!(status(true, false), "fail");
-        assert_eq!(status(true, true), "skip", "the gate already reported that build");
+        assert_eq!(
+            status(true, true),
+            "skip",
+            "the gate already reported that build"
+        );
         assert_eq!(status(false, false), "skip", "a build that makes no kernel");
         let env: Environment = [("VIBEOS_GATE_UNBUILT".to_owned(), "arm64,i386".to_owned())].into();
         assert_eq!(unbuilt_arches(&env), ["arm64", "i386"]);

@@ -901,10 +901,16 @@ fn parse_exceptions(text: &str) -> Result<Vec<Exception>, String> {
         let reason = words.collect::<Vec<_>>().join(" ");
         let (Some(rule), Some(arches), Some(file), false) = (rule, arches, file, reason.is_empty())
         else {
-            return Err(format!("{EXCEPTIONS}:{}: want `<rule> <arches> <file or -> <reason>`", i + 1));
+            return Err(format!(
+                "{EXCEPTIONS}:{}: want `<rule> <arches> <file or -> <reason>`",
+                i + 1
+            ));
         };
         if !COUNTED.contains(&rule) {
-            return Err(format!("{EXCEPTIONS}:{}: {rule} is not a rule that counts its files", i + 1));
+            return Err(format!(
+                "{EXCEPTIONS}:{}: {rule} is not a rule that counts its files",
+                i + 1
+            ));
         }
         rows.push(Exception {
             rule: rule.into(),
@@ -925,16 +931,22 @@ fn exceptions(root: &Path) -> Result<Vec<Exception>, String> {
 }
 
 /// The row that excuses one file (or, for None, the whole rule) on this arch.
-fn excuse<'a>(rows: &'a [Exception], name: &str, arch: &str, file: Option<&str>) -> Option<&'a Exception> {
-    rows.iter().find(|r| {
-        r.rule == name && r.arches.iter().any(|a| a == arch) && r.file.as_deref() == file
-    })
+fn excuse<'a>(
+    rows: &'a [Exception],
+    name: &str,
+    arch: &str,
+    file: Option<&str>,
+) -> Option<&'a Exception> {
+    rows.iter()
+        .find(|r| r.rule == name && r.arches.iter().any(|a| a == arch) && r.file.as_deref() == file)
 }
 
 /// Whether a file `name` could not find is one it should have: not excused by a row.
 pub fn owed(ctx: &BinaryContext, name: &str, missing: &[String]) -> Result<bool, String> {
     let rows = exceptions(&ctx.root)?;
-    Ok(missing.iter().any(|f| excuse(&rows, name, &ctx.arch, Some(f)).is_none()))
+    Ok(missing
+        .iter()
+        .any(|f| excuse(&rows, name, &ctx.arch, Some(f)).is_none()))
 }
 
 /// A pass is a pass only if the rule read what it was to read. A rule that already failed
@@ -944,7 +956,8 @@ fn judge(name: &str, arch: &str, mut out: CheckOutput, rows: &[Exception]) -> Ch
         return out;
     }
     let fail = |out: &mut CheckOutput, why: String| {
-        out.stderr.push_str(&format!("COVERAGE: {name} on {arch}: {why}\n"));
+        out.stderr
+            .push_str(&format!("COVERAGE: {name} on {arch}: {why}\n"));
         out.returncode = 2;
     };
     let Some(seen) = out.coverage.clone() else {
@@ -960,14 +973,23 @@ fn judge(name: &str, arch: &str, mut out: CheckOutput, rows: &[Exception]) -> Ch
         .collect();
     if seen.read == 0 {
         match row(None) {
-            Some(r) => out.stdout.push_str(&format!("NOT APPLICABLE on {arch}: {}\n", r.reason)),
+            Some(r) => out
+                .stdout
+                .push_str(&format!("NOT APPLICABLE on {arch}: {}\n", r.reason)),
             None => fail(
                 &mut out,
-                format!("nothing to read, so nothing was judged. fix: ./vibeos-cli build --arch {arch}"),
+                format!(
+                    "nothing to read, so nothing was judged. fix: ./vibeos-cli build --arch {arch}"
+                ),
             ),
         }
     } else if !missing.is_empty() {
-        let shown = missing.iter().take(20).copied().collect::<Vec<_>>().join(", ");
+        let shown = missing
+            .iter()
+            .take(20)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
         fail(
             &mut out,
             format!(
@@ -1066,7 +1088,10 @@ mod tests {
         let out = judge("scan_ud2", "i386", pass().reading(0, vec![]), &[]);
         assert_eq!(out.returncode, 2);
         assert!(out.stderr.contains("nothing to read"), "{}", out.stderr);
-        assert_eq!(judge("scan_ud2", "i386", pass().reading(1, vec![]), &[]).returncode, 0);
+        assert_eq!(
+            judge("scan_ud2", "i386", pass().reading(1, vec![]), &[]).returncode,
+            0
+        );
     }
 
     #[test]
@@ -1081,10 +1106,17 @@ mod tests {
         let gone = || pass().reading(705, vec!["calc.exe".into()]);
         let out = judge("scan_flex_array_panic", "i386", gone(), &[]);
         assert_eq!(out.returncode, 2);
-        assert!(out.stderr.contains("705 of 706") && out.stderr.contains("calc.exe"), "{}", out.stderr);
+        assert!(
+            out.stderr.contains("705 of 706") && out.stderr.contains("calc.exe"),
+            "{}",
+            out.stderr
+        );
         let mut found = gone();
         found.returncode = 1;
-        assert_eq!(judge("scan_flex_array_panic", "i386", found, &[]).returncode, 1);
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", found, &[]).returncode,
+            1
+        );
     }
 
     #[test]
@@ -1096,12 +1128,25 @@ mod tests {
         let none = || pass().reading(0, vec![]);
         let out = judge("freeldr_size", "i386", none(), &rows);
         assert_eq!(out.returncode, 0);
-        assert!(out.stdout.contains("NOT APPLICABLE on i386: amd64 only"), "{}", out.stdout);
+        assert!(
+            out.stdout.contains("NOT APPLICABLE on i386: amd64 only"),
+            "{}",
+            out.stdout
+        );
         assert_eq!(judge("freeldr_size", "amd64", none(), &rows).returncode, 2);
         let lacks = |f: &str| pass().reading(9, vec![f.into()]);
-        assert_eq!(judge("scan_flex_array_panic", "i386", lacks("bmfd.dll"), &rows).returncode, 0);
-        assert_eq!(judge("scan_flex_array_panic", "i386", lacks("calc.exe"), &rows).returncode, 2);
-        assert_eq!(judge("scan_flex_array_panic", "arm64", lacks("bmfd.dll"), &rows).returncode, 2);
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", lacks("bmfd.dll"), &rows).returncode,
+            0
+        );
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", lacks("calc.exe"), &rows).returncode,
+            2
+        );
+        assert_eq!(
+            judge("scan_flex_array_panic", "arm64", lacks("bmfd.dll"), &rows).returncode,
+            2
+        );
     }
 
     #[test]

@@ -236,7 +236,8 @@ fn write_self_baseline(
 
 pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !ctx.build_dir.is_dir() {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_self_recursive: no such build dir: {}\n",
@@ -255,7 +256,8 @@ pub fn self_recursive(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         scanned += 1;
     }
     if scanned == 0 {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_self_recursive: no PE inputs in {} (corpus basis: {BASIS})\n",
@@ -464,7 +466,8 @@ fn scan_export_pe(ctx: &BinaryContext, pe: &Path) -> Result<Vec<(String, String)
 
 pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !ctx.build_dir.is_dir() {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_export_thunks: no such build dir: {}\n",
@@ -486,7 +489,8 @@ pub fn export_thunks(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         scanned += 1;
     }
     if scanned == 0 {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_export_thunks: no PE inputs in {} (corpus basis: {BASIS})\n",
@@ -572,7 +576,8 @@ fn xchg_findings(disasm: &str) -> Vec<(String, String)> {
 
 pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if !ctx.build_dir.is_dir() {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_xchg_ebx_deref: no such build dir: {}\n",
@@ -612,7 +617,8 @@ pub fn xchg_ebx_deref(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         scanned += 1;
     }
     if scanned == 0 {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_xchg_ebx_deref: no PE inputs in {} (corpus basis: {BASIS})\n",

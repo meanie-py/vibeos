@@ -54,7 +54,8 @@ pub fn assess(disassembly: &str) -> (Vec<String>, Vec<String>) {
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let dir = ctx.build_dir.join(OBJECT_DIR);
     if !ctx.build_dir.is_dir() {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!("scan_mem_self_calls: no such build dir: {}\n", ctx.build_dir.display()),
             returncode: 2,
@@ -72,7 +73,8 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         .filter(|r| !objects.iter().any(|o| o.file_name().is_some_and(|n| n == *r)))
         .collect();
     if !missing.is_empty() {
-        return Ok(CheckOutput { coverage: None,
+        return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
             stderr: format!(
                 "scan_mem_self_calls: {} has no {} -- the object this scan guards was not built, \

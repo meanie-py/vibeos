@@ -46,14 +46,9 @@ pub fn size(data: &[u8]) -> Result<u32, String> {
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let pe = ctx.build_dir.join("boot/freeldr/freeldr/freeldr_pe.exe");
     if !pe.is_file() {
-        return Ok(CheckOutput::new(
-            format!(
-                "SKIP: {} not built\n",
-                pe.display()
-            ),
-            0,
-        )
-        .reading(0, vec![]));
+        return Ok(
+            CheckOutput::new(format!("SKIP: {} not built\n", pe.display()), 0).reading(0, vec![]),
+        );
     }
     let limit = limit(
         &fs::read_to_string(

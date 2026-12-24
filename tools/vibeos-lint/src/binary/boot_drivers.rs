@@ -135,11 +135,10 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         .reading(0, vec!["reactos.dff.*.dyn".into()]));
     };
     if !registry.is_file() {
-        return Ok(CheckOutput::new(
-            format!("SKIP: {} not built\n", registry.display()),
-            0,
-        )
-        .reading(0, vec!["registry.inf".into()]));
+        return Ok(
+            CheckOutput::new(format!("SKIP: {} not built\n", registry.display()), 0)
+                .reading(0, vec!["registry.inf".into()]),
+        );
     }
     let sif_arch = match ctx.arch.as_str() {
         "i386" => "x86",

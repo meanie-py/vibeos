@@ -183,6 +183,12 @@ fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), Stri
         }
         let p = if let Some(s) = src.strip_prefix(&canon) {
             build.join(s)
+        } else if src.starts_with("/tmp/vibeos/build-") {
+            // amd64 media stage the i386 build's modules in syswow64: that arch's run reads
+            // them, against that arch's exports.
+            continue;
+        } else if let Some(s) = src.strip_prefix("/tmp/vibeos/") {
+            build.parent().unwrap_or(build).join(s)
         } else {
             PathBuf::from(src)
         };
@@ -307,6 +313,28 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_media_file_that_is_not_there_is_named() {
+        let root = std::env::temp_dir().join(format!("imports-corpus-{}", std::process::id()));
+        let build = root.join("build-amd64");
+        fs::create_dir_all(build.join("boot")).unwrap();
+        fs::write(
+            build.join("boot/livecd.Debug.lst"),
+            "reactos/system32/a.dll=/tmp/vibeos/build-amd64/a.dll\n\
+             reactos/system32/gone.dll=/tmp/vibeos/build-amd64/gone.dll\n\
+             reactos/syswow64/b.dll=/tmp/vibeos/build-i386/b.dll\n\
+             reactos/bin/test.dll=/tmp/vibeos/tests/test.dll\n\
+             reactos/a.txt=/tmp/vibeos/build-amd64/a.txt\n",
+        )
+        .unwrap();
+        fs::create_dir_all(root.join("tests")).unwrap();
+        fs::write(build.join("a.dll"), "").unwrap();
+        fs::write(root.join("tests/test.dll"), "").unwrap();
+        let (files, missing) = corpus(&build).unwrap();
+        assert_eq!(files.keys().collect::<Vec<_>>(), ["a.dll", "test.dll"]);
+        assert_eq!(missing, ["gone.dll"]);
+        let _ = fs::remove_dir_all(root);
+    }
     #[test]
     fn kernel_variants() {
         let imports = BTreeMap::from([(

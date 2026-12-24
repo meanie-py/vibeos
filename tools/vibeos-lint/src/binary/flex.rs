@@ -273,14 +273,20 @@ fn images_in(ninja: &str, arch: &str) -> Result<Vec<(String, String)>, String> {
         if line.starts_with("build ") && !statement.is_empty() {
             let named = crate_re.captures(&statement).map(|c| c[1].to_owned());
             for m in linked.captures_iter(&statement) {
-                let Some(krate) = m.get(1).map(|c| c.as_str().to_owned()).or_else(|| named.clone())
+                let Some(krate) = m
+                    .get(1)
+                    .map(|c| c.as_str().to_owned())
+                    .or_else(|| named.clone())
                 else {
                     continue;
                 };
                 let out = shipped(&statement, &m[2])?;
                 // The boot loaders ship stripped, and keep a copy with symbols beside.
                 let named = format!("{out}.unstripped");
-                let kept = statement.lines().next().is_some_and(|l| l.split_whitespace().any(|w| w.trim_end_matches(':') == named));
+                let kept = statement.lines().next().is_some_and(|l| {
+                    l.split_whitespace()
+                        .any(|w| w.trim_end_matches(':') == named)
+                });
                 found.insert(if kept { named } else { out }, krate);
             }
             statement.clear();
@@ -303,7 +309,9 @@ fn shipped(statement: &str, bin: &str) -> Result<String, String> {
         .split_whitespace()
         .collect();
     let named = || {
-        outputs.iter().find(|o| Path::new(o).file_stem().is_some_and(|s| s == bin))
+        outputs
+            .iter()
+            .find(|o| Path::new(o).file_stem().is_some_and(|s| s == bin))
     };
     match outputs.as_slice() {
         [one] => Some(one),
@@ -1017,7 +1025,10 @@ fn run_internal(ctx: &BinaryContext, explain: Option<&str>) -> Result<CheckOutpu
     stderr.push_str(&format!("\n{}: {} site(s) in {} module(s); corpus {} staticlibs + {} cargo-linked images declared, {} not built\n",ctx.arch,seen.len(),modules,corpus.len(),images.len(),missing.len()+gone.len()));
     if !missing.is_empty() {
         missing.sort();
-        stderr.push_str(&format!("static libraries NOT BUILT (no coverage; most are never made): {}\n", missing.join(" ")));
+        stderr.push_str(&format!(
+            "static libraries NOT BUILT (no coverage; most are never made): {}\n",
+            missing.join(" ")
+        ));
     }
     // This scanner is wired into the native post-link gate, whose invocation is the
     // equivalent of the legacy CLI's --lint mode.
