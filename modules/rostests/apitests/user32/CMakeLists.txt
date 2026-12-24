@@ -24,6 +24,7 @@ list(APPEND SOURCE
     GetKeyState.c
     GetMessageTime.c
     GetPeekMessage.c
+    GetScrollBarInfo.c
     GetSetWindowInt.c
     GetSystemMetrics.c
     GetUserObjectInformation.c
@@ -36,6 +37,7 @@ list(APPEND SOURCE
     LoadImage.c
     LoadImageGCC.c
     LookupIconIdFromDirectoryEx.c
+    MenuItemFromPoint.c
     MenuUI.c
     MessageStateAnalyzer.c
     NcPaintRgn.c

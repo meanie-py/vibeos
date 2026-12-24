@@ -1,0 +1,9 @@
+# win32kapi: the gdi32 and user32 subtests that ports of upstream win32k changes are graded by.
+gdi32_apitest.exe CreateHalftonePalette
+gdi32_apitest.exe FontChoice
+gdi32_apitest.exe GetDIBits
+gdi32_apitest.exe PolyTo
+user32_apitest.exe GetScrollBarInfo
+user32_apitest.exe MenuItemFromPoint
+user32_apitest.exe NcPaintRgn
+user32_apitest.exe SystemParametersInfo

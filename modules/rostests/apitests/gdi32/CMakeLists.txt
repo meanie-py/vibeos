@@ -24,6 +24,7 @@ list(APPEND SOURCE
     EnumFontFamilies.c
     ExcludeClipRect.c
     ExtCreateRegion.c
+    FontChoice.c
     FrameRgn.c
     GdiConvertBitmap.c
     GdiConvertBrush.c
@@ -59,6 +60,7 @@ list(APPEND SOURCE
     OffsetRgn.c
     PaintRgn.c
     PatBlt.c
+    PolyTo.c
     Rectangle.c
     RealizePalette.c
     SelectObject.c

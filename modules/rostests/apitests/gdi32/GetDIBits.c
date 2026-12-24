@@ -152,9 +152,10 @@ void Test_GetDIBits()
     ok_eq_int(pbi->bmiHeader.biYPelsPerMeter, 0);
     ok_eq_int(pbi->bmiHeader.biClrUsed, 0);
     ok_eq_int(pbi->bmiHeader.biClrImportant, 0);
-    ok_eq_int(*(PULONG)&pbi->bmiColors[0], 0x00FF0000);
-    ok_eq_int(*(PULONG)&pbi->bmiColors[1], 0x0000FF00);
-    ok_eq_int(*(PULONG)&pbi->bmiColors[2], 0x000000FF);
+    /* Only the header is filled, without the masks (Windows 11, build 26300). */
+    ok_eq_int(*(PULONG)&pbi->bmiColors[0], 0xCCCCCCCC);
+    ok_eq_int(*(PULONG)&pbi->bmiColors[1], 0xCCCCCCCC);
+    ok_eq_int(*(PULONG)&pbi->bmiColors[2], 0xCCCCCCCC);
     ok_eq_int(*(PULONG)&pbi->bmiColors[3], 0xCCCCCCCC);
     ok_eq_int(*(PULONG)&pbi->bmiColors[255], 0xCCCCCCCC);
     DeleteObject(hbm);

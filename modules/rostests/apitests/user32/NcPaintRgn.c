@@ -168,6 +168,26 @@ START_TEST(NcPaintRgn)
     PumpMessages();
     ExpectWholeFrameRepainted(hWnd, "restore");
 
+    /* A strip across the left border: only that part of the frame needs painting. */
+    {
+        RECT rcWindow, rcStrip, rcGot;
+
+        GetWindowRect(hWnd, &rcWindow);
+        SetRect(&rcStrip, 0, 50, 40, 90);
+        OffsetRect(&rcStrip, rcWindow.left, rcWindow.top);
+        MapWindowPoints(NULL, hWnd, (PPOINT)&rcStrip, 2);
+        ResetNcPaint();
+        RedrawWindow(hWnd, &rcStrip, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+        PumpMessages();
+        ok(g_cNcPaint > 0, "strip: no WM_NCPAINT was sent\n");
+        ok(!g_bWholeWindow, "strip: the whole window is to be painted\n");
+        GetRgnBox(g_hrgnNcUpdate, &rcGot);
+        ok(rcGot.top >= rcWindow.top + 50 && rcGot.bottom <= rcWindow.top + 90 && rcGot.right <= rcWindow.left + 40,
+           "strip: the region reaches %ld,%ld to %ld,%ld in the window\n",
+           rcGot.left - rcWindow.left, rcGot.top - rcWindow.top,
+           rcGot.right - rcWindow.left, rcGot.bottom - rcWindow.top);
+    }
+
     DestroyWindow(hWnd);
     PumpMessages();
 
