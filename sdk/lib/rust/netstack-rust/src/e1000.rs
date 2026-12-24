@@ -482,7 +482,7 @@ impl E1000Phy {
 }
 
 pub struct E1000RxToken {
-    data: Vec<u8>,
+    pub(crate) data: Vec<u8>,
 }
 
 impl phy::RxToken for E1000RxToken {
