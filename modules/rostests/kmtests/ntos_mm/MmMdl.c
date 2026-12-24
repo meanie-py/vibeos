@@ -750,17 +750,72 @@ CreateRound(
 #define NO_PAGE_MAX_ROUNDS 20
 #define NO_PAGE_NOISE 16
 
+/* The kmtest sweep ends a test after 180 s; no round starts after this many */
+#define NO_PAGE_SECONDS 110
+
+/* Says at once who holds memory: what is committed in all, both pools, and the private and
+ * resident pages of all living processes, with the three largest */
+static
+VOID
+PrintHolders(
+    _In_ ULONG Round)
+{
+    static SYSTEM_PERFORMANCE_INFORMATION Info;
+    const ULONG Size = 512 * 1024;
+    PSYSTEM_PROCESS_INFORMATION Process, Top[3] = { NULL };
+    SIZE_T Private = 0, Resident = 0;
+    ULONG Count = 0, i, j;
+    PVOID Buffer;
+
+    if (!NT_SUCCESS(ZwQuerySystemInformation(SystemPerformanceInformation, &Info, sizeof(Info), NULL)))
+        return;
+    Buffer = ExAllocatePoolWithTag(PagedPool, Size, 'dMmK');
+    if (Buffer == NULL)
+        return;
+    if (NT_SUCCESS(ZwQuerySystemInformation(SystemProcessInformation, Buffer, Size, NULL)))
+    {
+        for (Process = Buffer; ; Process = (PVOID)((PUCHAR)Process + Process->NextEntryOffset))
+        {
+            Count++;
+            Private += Process->PrivatePageCount >> PAGE_SHIFT;
+            Resident += Process->WorkingSetSize >> PAGE_SHIFT;
+            for (i = 0; i < RTL_NUMBER_OF(Top); i++)
+            {
+                if (Top[i] == NULL || Process->PrivatePageCount > Top[i]->PrivatePageCount)
+                {
+                    for (j = RTL_NUMBER_OF(Top) - 1; j > i; j--)
+                        Top[j] = Top[j - 1];
+                    Top[i] = Process;
+                    break;
+                }
+            }
+            if (Process->NextEntryOffset == 0)
+                break;
+        }
+        DbgPrint("[MmMdl] round %lu: %lu free, %lu committed, pools %lu + %lu, %lu processes with %Iu private and %Iu resident\n",
+                 Round, Info.AvailablePages, Info.CommittedPages, Info.PagedPoolPages,
+                 Info.NonPagedPoolPages, Count, Private, Resident);
+        for (i = 0; i < RTL_NUMBER_OF(Top) && Top[i] != NULL; i++)
+            DbgPrint("[MmMdl]   %wZ: %Iu private\n", &Top[i]->ImageName, Top[i]->PrivatePageCount >> PAGE_SHIFT);
+    }
+    ExFreePoolWithTag(Buffer, 'dMmK');
+}
+
 static
 VOID
 TestCreateWithoutPages(VOID)
 {
     ULONG First = 0, Processes = 0, Round;
     LONG Lost = 0, PerRound = MAXLONG;
+    ULONGLONG Start = KeQueryInterruptTime();
 
     for (Round = 1; Round <= NO_PAGE_MAX_ROUNDS; Round++)
     {
-        ULONG Created = CreateRound(TRUE);
+        ULONG Created;
 
+        PrintHolders(Round);
+        Created = CreateRound(TRUE);
+        DbgPrint("[MmMdl] round %lu: %lu taken\n", Round, NoPage.PagesTaken);
         ok(NoPage.PagesTaken != 0, "No page taken\n");
         if (Round == 2)
             First = NoPage.PagesTaken;
@@ -773,6 +828,11 @@ TestCreateWithoutPages(VOID)
               Round, NoPage.PagesTaken, Processes, Lost);
         if (Round >= NO_PAGE_MIN_ROUNDS && PerRound < NO_PAGE_NOISE)
             break;
+        if (Round >= NO_PAGE_MIN_ROUNDS &&
+            KeQueryInterruptTime() - Start > NO_PAGE_SECONDS * 10000000ULL)
+        {
+            break;
+        }
 
         Created += CreateRound(FALSE);
         /* A worker still cleans up the last ones */
