@@ -430,12 +430,17 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         );
         args["env"] = json!(env);
     }
-    // On trial: the check runs traced, and its receipt only says whether it would be skipped.
+    // The check runs traced, unless this lane may skip it on a receipt (tooling_trace.rs).
     // A fault of the trial's own never fails the check: it is said in the output instead.
     let mut trial = None;
     let mut fault = None;
     if let Some(root) = a["trace_root"].as_str().filter(|_| crate::tooling_trace::traced(label)) {
         match start_trial(Path::new(root), repo, label, a, &args) {
+            Ok((t, ..)) if t.skips().is_some() => {
+                let said = t.skips().unwrap_or_default();
+                t.skipped()?;
+                return Ok(json!({"returncode":0,"result":[label, true, said],"skipped":said}));
+            }
             Ok((t, argv, env)) => {
                 args["argv"] = json!(argv);
                 trial = Some((t, Instant::now(), env));
@@ -733,7 +738,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         lines.push_str(&format!(
             "  {} {label:width$}{}\n",
             if warned { "⚠" } else if ok { "✓" } else { "✗" },
-            if warned { format!("  {}", s(st, "detail", "")) } else { String::new() }
+            if warned || st["skipped"] == true { format!("  {}", s(st, "detail", "")) } else { String::new() }
         ));
         if !ok {
             failed.push((
@@ -842,6 +847,10 @@ fn execute(
             .collect()
     };
     let mut value = json!({"stage":{"name":if revalidate{format!("{label}:revalidation")}else{label.into()},"exit":out["returncode"].as_i64().unwrap_or(if ok{0}else{1}),"seconds":started.elapsed().as_secs_f64(),"status":if ok{"ok"}else{"fail"},"detail":if revalidate{"revalidated"}else if reused{"reused"}else{"executed"},"salient":salient},"output":output});
+    if out["skipped"].is_string() {
+        value["stage"]["detail"] = out["skipped"].clone();
+        value["stage"]["skipped"] = json!(true);
+    }
     // A check that passed is not failed for it, but it must be seen: every run would leave more.
     if let Some(why) = out["left_behind"].as_str() {
         if ok {

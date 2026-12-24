@@ -94,12 +94,11 @@ pub(crate) struct Vm {
     pub(crate) handles: Value,
     backend: String,
     work_dir: PathBuf,
-    arch: String,
     stopped: bool,
 }
 
 impl Vm {
-    pub(crate) fn create(repo: &Path, request: Value, backend: &str, work_dir: &Path, arch: &str) -> Result<Self> {
+    pub(crate) fn create(repo: &Path, request: Value, backend: &str, work_dir: &Path, _arch: &str) -> Result<Self> {
         let mut vms = crate::vm::VmManager::default();
         let created = vms.handle(repo, &json!({"op": "vm_create", "kwargs": request}))?;
         Ok(Self {
@@ -109,7 +108,6 @@ impl Vm {
             vms,
             backend: backend.into(),
             work_dir: work_dir.to_path_buf(),
-            arch: arch.into(),
             stopped: false,
         })
     }
@@ -288,7 +286,7 @@ fn verify(vm: &mut Vm, manifest: &Value, pause_seconds: i64) -> Result<Value> {
     restore(vm)?;
     let base_registers = vm.call("checkpoint_registers", json!({}))?;
     let base_disk = disk(vm)?;
-    let shared: u64 = if vm.arch.starts_with("i386") { 0xFFDF_0000 } else { 0xFFFF_F780_0000_0000 };
+    let shared: u64 = 0xFFFF_F780_0000_0000;
     // A known data field (SharedSystemTime), never firmware code or page tables.
     let address = shared + 0x14;
     let mut probe = Probe::open(vm)?;

@@ -1919,11 +1919,7 @@ impl Vm {
             .into()
     }
     fn guest_clock(&mut self) -> String {
-        let base: u64 = if self.config.arch.starts_with("i386") {
-            0xffdf0000
-        } else {
-            0xfffff78000000000
-        };
+        let base: u64 = 0xfffff78000000000;
         let body = self.diagnostic_hmp(&format!("x /3wx 0x{:x}", base + 8));
         let words = monitor_words(&body);
         if words.len() < 3 {
