@@ -168,6 +168,7 @@ fn refusal_error(message: &str) -> bool {
 }
 fn refusal_output(message: String) -> CheckOutput {
     CheckOutput {
+        coverage: None,
         stdout: String::new(),
         stderr: format!("{message}\n"),
         returncode: 1,
@@ -580,6 +581,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if pairs == 0 {
         stderr.push_str("verify_cohab_coverage: --check with 0 pairs compared — the build layout moved or no arch was built, so this run proves nothing.\n  fix: ./vibeos-cli build --arch i386\n");
         return Ok(CheckOutput {
+            coverage: None,
             stdout,
             stderr,
             returncode: 1,
@@ -587,6 +589,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     }
     let _ = FAMILY_NAME; // retained as named family metadata for report/debug contexts
     Ok(CheckOutput {
+        coverage: None,
         stdout,
         stderr,
         returncode: if findings.is_empty() { 0 } else { 1 },
