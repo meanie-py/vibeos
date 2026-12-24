@@ -556,7 +556,7 @@ pub unsafe extern "system" fn MiInitBalancerThread() {
     let mut priority: KPRIORITY = LOW_REALTIME_PRIORITY as KPRIORITY + 1;
     NtSetInformationThread(
         MiBalancerThreadHandle,
-        0,
+        ntkrnl_sys::ddk::_THREADINFOCLASS_ThreadPriority as _,
         &mut priority as *mut _ as PVOID,
         core::mem::size_of::<KPRIORITY>() as ULONG,
     );
