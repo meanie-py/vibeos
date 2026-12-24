@@ -118,6 +118,28 @@ unsafe fn FsRtlRemoveAndCompleteWaitIrp(wait_ctx: PWAIT_CONTEXT) {
     ExFreePoolWithTag(wait_ctx as PVOID, TAG_OPLOCK);
 }
 
+/// Complete every IRP that waits for the oplock. The caller holds IntLock.
+unsafe fn complete_waiters(oplock: PINTERNAL_OPLOCK) {
+    let head = core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY;
+    while !IsListEmpty(head) {
+        let wait_ctx = (((*head).Flink as usize)
+            - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry))
+            as PWAIT_CONTEXT;
+        FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
+    }
+}
+
+/// Complete every IRP that holds a shared (level 2) oplock. The caller holds IntLock.
+unsafe fn complete_shared(oplock: PINTERNAL_OPLOCK) {
+    let head = core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY;
+    while !IsListEmpty(head) {
+        let irp = (((*head).Flink as usize)
+            - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry))
+            as PIRP;
+        FsRtlRemoveAndCompleteIrp(irp);
+    }
+}
+
 unsafe extern "system" fn FsRtlCancelWaitIrp(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) {
     let oplock = (*Irp).IoStatus.Information as PINTERNAL_OPLOCK;
 
@@ -127,13 +149,14 @@ unsafe extern "system" fn FsRtlCancelWaitIrp(DeviceObject: PDEVICE_OBJECT, Irp: 
     ExAcquireFastMutex((*oplock).IntLock);
     let mut next_entry = (*oplock).WaitListHead.Flink;
     while next_entry != core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY {
+        let following = (*next_entry).Flink;
         let wait_ctx = ((next_entry as usize) - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry)) as PWAIT_CONTEXT;
 
         if (*(*wait_ctx).Irp).Cancel != 0 {
             FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
         }
 
-        next_entry = (*next_entry).Flink;
+        next_entry = following;
     }
     ExReleaseFastMutex((*oplock).IntLock);
 }
@@ -145,9 +168,7 @@ unsafe fn FsRtlWaitOnIrp(
     completion_routine: POPLOCK_WAIT_COMPLETE_ROUTINE,
     post_irp_routine: POPLOCK_FS_PREPOST_IRP,
     wait_event: PKEVENT,
-) {
-    let mut locked = true;
-
+) -> NTSTATUS {
     let wait_ctx = ExAllocatePoolWithTag(
         PagedPool | POOL_RAISE_IF_ALLOCATION_FAILURE,
         core::mem::size_of::<WAIT_CONTEXT>(),
@@ -170,44 +191,35 @@ unsafe fn FsRtlWaitOnIrp(
     }
 
     (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
+    let pending = completion_routine.is_some();
+    if pending {
+        // Before the IRP is on the list, from where another thread can complete it.
+        IoMarkIrpPending(irp);
+    }
 
     InsertHeadList(
         core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY,
         core::ptr::addr_of_mut!((*wait_ctx).WaitListEntry) as PLIST_ENTRY,
     );
 
+    // The cancel routine finds the oplock here.
     IoAcquireCancelSpinLock(core::ptr::addr_of_mut!((*irp).CancelIrql));
     (*irp).IoStatus.Information = oplock as _;
-
     if (*irp).Cancel != 0 {
         ExReleaseFastMutexUnsafe((*oplock).IntLock);
-        locked = false;
-
-        if completion_routine.is_some() {
-            IoMarkIrpPending(irp);
-        }
         FsRtlCancelWaitIrp(core::ptr::null_mut(), irp);
     } else {
         IoSetCancelRoutine(irp, Some(FsRtlCancelWaitIrp));
         IoReleaseCancelSpinLock((*irp).CancelIrql);
-        if completion_routine.is_some() {
-            IoMarkIrpPending(irp);
-        } else {
-            ExReleaseFastMutexUnsafe((*oplock).IntLock);
-            locked = false;
-            KeWaitForSingleObject(
-                wait_event as PVOID,
-                0,
-                0i8,
-                0u8,
-                core::ptr::null_mut(),
-            );
-        }
-    }
-
-    if locked {
         ExReleaseFastMutexUnsafe((*oplock).IntLock);
     }
+
+    if pending {
+        return STATUS_PENDING;
+    }
+    // Also after a cancel: the event is the caller's, and whoever completes the wait sets it.
+    KeWaitForSingleObject(wait_event as PVOID, 0, 0i8, 0u8, core::ptr::null_mut());
+    (*irp).IoStatus.__bindgen_anon_1.Status
 }
 
 unsafe fn FsRtlOplockBreakNotify(
@@ -246,8 +258,7 @@ unsafe fn FsRtlOplockBreakNotify(
         Some(FsRtlNotifyCompletion),
         None,
         core::ptr::null_mut(),
-    );
-    STATUS_SUCCESS
+    )
 }
 
 unsafe fn FsRtlRemoveAndCompleteIrp(irp: PIRP) {
@@ -281,6 +292,7 @@ unsafe extern "system" fn FsRtlCancelOplockIIIrp(DeviceObject: PDEVICE_OBJECT, I
     ExAcquireFastMutex((*oplock).IntLock);
     let mut next_entry = (*oplock).SharedListHead.Flink;
     while next_entry != core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY {
+        let following = (*next_entry).Flink;
         let list_irp = ((next_entry as usize) - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)) as PIRP;
 
         if (*list_irp).Cancel != 0 {
@@ -288,7 +300,7 @@ unsafe extern "system" fn FsRtlCancelOplockIIIrp(DeviceObject: PDEVICE_OBJECT, I
             removed = true;
         }
 
-        next_entry = (*next_entry).Flink;
+        next_entry = following;
     }
 
     if removed && IsListEmpty(core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY) {
@@ -311,7 +323,10 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
 
     ExAcquireFastMutexUnsafe((*oplock).IntLock);
     let mut locked = true;
-    if (*oplock).FileObject != (*stack).FileObject {
+    if (*oplock).FileObject != (*stack).FileObject
+        || ((*oplock).Flags & (BROKEN_TO_LEVEL_2 | BROKEN_TO_NONE | BROKEN_TO_NONE_FROM_LEVEL_2))
+            == 0
+    {
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_INVALID_OPLOCK_PROTOCOL;
         IoCompleteRequest(irp, IO_DISK_INCREMENT);
         ExReleaseFastMutexUnsafe((*oplock).IntLock);
@@ -319,9 +334,11 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
     }
 
     let mut deref = true;
+    let mut status = STATUS_SUCCESS;
 
     if switch_to_level2 != 0 && ((*oplock).Flags & BROKEN_TO_LEVEL_2) != 0 {
         IoMarkIrpPending(irp);
+        status = STATUS_PENDING;
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
         InsertTailList(
             core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY,
@@ -352,12 +369,7 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
         (*oplock).Flags = NO_OPLOCK;
     }
 
-    let mut next_entry = (*oplock).WaitListHead.Flink;
-    while next_entry != core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY {
-        let wait_ctx = ((next_entry as usize) - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry)) as PWAIT_CONTEXT;
-        FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
-        next_entry = (*next_entry).Flink;
-    }
+    complete_waiters(oplock);
 
     if deref {
         ObDereferenceObject((*oplock).FileObject as PVOID);
@@ -368,7 +380,7 @@ unsafe fn FsRtlAcknowledgeOplockBreak(
         ExReleaseFastMutexUnsafe((*oplock).IntLock);
     }
 
-    STATUS_SUCCESS
+    status
 }
 
 unsafe fn FsRtlOpBatchBreakClosePending(
@@ -396,12 +408,7 @@ unsafe fn FsRtlOpBatchBreakClosePending(
             (*oplock).Flags = NO_OPLOCK;
             (*oplock).FileObject = core::ptr::null_mut();
 
-            let mut next_entry = (*oplock).WaitListHead.Flink;
-            while next_entry != core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY {
-                let wait_ctx = ((next_entry as usize) - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry)) as PWAIT_CONTEXT;
-                FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
-                next_entry = (*next_entry).Flink;
-            }
+            complete_waiters(oplock);
         } else {
             (*oplock).Flags &= !BROKEN_ANY;
             (*oplock).Flags |= BROKEN_TO_CLOSE_PENDING;
@@ -447,6 +454,7 @@ unsafe extern "system" fn FsRtlCancelExclusiveIrp(DeviceObject: PDEVICE_OBJECT, 
 
     ExAcquireFastMutex((*int_oplock).IntLock);
     if !(*int_oplock).ExclusiveIrp.is_null() && (*(*int_oplock).ExclusiveIrp).Cancel != 0 {
+        (*(*int_oplock).ExclusiveIrp).IoStatus.Information = FILE_OPLOCK_BROKEN_TO_NONE as _;
         (*(*int_oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_CANCELLED;
         IoCompleteRequest((*int_oplock).ExclusiveIrp, IO_DISK_INCREMENT);
         (*int_oplock).ExclusiveIrp = core::ptr::null_mut();
@@ -455,15 +463,10 @@ unsafe extern "system" fn FsRtlCancelExclusiveIrp(DeviceObject: PDEVICE_OBJECT, 
         (*int_oplock).FileObject = core::ptr::null_mut();
         (*int_oplock).Flags = NO_OPLOCK;
 
-        let mut next_entry = (*int_oplock).WaitListHead.Flink;
-        while next_entry != core::ptr::addr_of_mut!((*int_oplock).WaitListHead) as PLIST_ENTRY {
-            let wait_ctx = ((next_entry as usize) - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry)) as PWAIT_CONTEXT;
-            FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
-            next_entry = (*next_entry).Flink;
-        }
+        complete_waiters(int_oplock);
     }
 
-    ExReleaseFastMutexUnsafe((*int_oplock).IntLock);
+    ExReleaseFastMutex((*int_oplock).IntLock);
 }
 
 unsafe fn FsRtlRequestExclusiveOplock(
@@ -491,17 +494,16 @@ unsafe fn FsRtlRequestExclusiveOplock(
     } else {
         if ((*int_oplock).Flags & (LEVEL_2_OPLOCK | PENDING_LOCK | NO_OPLOCK)) != 0 {
             if (*int_oplock).Flags == LEVEL_2_OPLOCK {
-                let list_irp = (((*int_oplock).SharedListHead.Flink as usize)
-                    - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry))
-                    as PIRP;
-                FsRtlRemoveAndCompleteIrp(list_irp);
+                complete_shared(int_oplock);
             }
 
             (*int_oplock).ExclusiveIrp = irp;
             (*int_oplock).FileObject = (*stack).FileObject;
             (*int_oplock).Flags = flags;
 
+            // Whoever breaks the lock completes the IRP, a cancel too.
             IoMarkIrpPending(irp);
+            status = STATUS_PENDING;
             ObReferenceObject((*stack).FileObject as PVOID);
             (*irp).IoStatus.Information = int_oplock as _;
 
@@ -510,7 +512,6 @@ unsafe fn FsRtlRequestExclusiveOplock(
                 ExReleaseFastMutexUnsafe((*int_oplock).IntLock);
                 locked = false;
                 FsRtlCancelExclusiveIrp(core::ptr::null_mut(), irp);
-                status = STATUS_CANCELLED;
             } else {
                 IoSetCancelRoutine(irp, Some(FsRtlCancelExclusiveIrp));
                 IoReleaseCancelSpinLock((*irp).CancelIrql);
@@ -545,7 +546,9 @@ unsafe fn FsRtlRequestOplockII(oplock: POPLOCK, stack: PIO_STACK_LOCATION, irp: 
     locked = true;
 
     if ((*int_oplock).Flags & (LEVEL_2_OPLOCK | NO_OPLOCK)) != 0 {
+        // Whoever breaks the lock completes the IRP, a cancel too.
         IoMarkIrpPending(irp);
+        status = STATUS_PENDING;
         (*irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
         InsertTailList(
@@ -564,7 +567,6 @@ unsafe fn FsRtlRequestOplockII(oplock: POPLOCK, stack: PIO_STACK_LOCATION, irp: 
             ExReleaseFastMutexUnsafe((*int_oplock).IntLock);
             locked = false;
             FsRtlCancelOplockIIIrp(core::ptr::null_mut(), irp);
-            status = STATUS_CANCELLED;
         } else {
             IoSetCancelRoutine(irp, Some(FsRtlCancelOplockIIIrp));
             IoReleaseCancelSpinLock((*irp).CancelIrql);
@@ -588,6 +590,7 @@ unsafe fn FsRtlOplockCleanup(oplock: PINTERNAL_OPLOCK, stack: PIO_STACK_LOCATION
         if (*oplock).Flags == LEVEL_2_OPLOCK {
             let mut next_entry = (*oplock).SharedListHead.Flink;
             while next_entry != core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY {
+                let following = (*next_entry).Flink;
                 let list_irp = ((next_entry as usize)
                     - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry))
                     as PIRP;
@@ -597,7 +600,7 @@ unsafe fn FsRtlOplockCleanup(oplock: PINTERNAL_OPLOCK, stack: PIO_STACK_LOCATION
                     FsRtlRemoveAndCompleteIrp(list_irp);
                 }
 
-                next_entry = (*next_entry).Flink;
+                next_entry = following;
             }
 
             if IsListEmpty(core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY) {
@@ -610,7 +613,8 @@ unsafe fn FsRtlOplockCleanup(oplock: PINTERNAL_OPLOCK, stack: PIO_STACK_LOCATION
                     IoSetCancelRoutine((*oplock).ExclusiveIrp, None);
                     IoReleaseCancelSpinLock((*(*oplock).ExclusiveIrp).CancelIrql);
 
-                    (*(*oplock).ExclusiveIrp).IoStatus.Information = 3;
+                    (*(*oplock).ExclusiveIrp).IoStatus.Information =
+                        3;
                     (*(*oplock).ExclusiveIrp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
 
                     IoCompleteRequest((*oplock).ExclusiveIrp, IO_DISK_INCREMENT);
@@ -624,12 +628,7 @@ unsafe fn FsRtlOplockCleanup(oplock: PINTERNAL_OPLOCK, stack: PIO_STACK_LOCATION
                 (*oplock).FileObject = core::ptr::null_mut();
                 (*oplock).Flags = NO_OPLOCK;
 
-                let mut next_entry = (*oplock).WaitListHead.Flink;
-                while next_entry != core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY {
-                    let wait_ctx = ((next_entry as usize) - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry)) as PWAIT_CONTEXT;
-                    FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
-                    next_entry = (*next_entry).Flink;
-                }
+                complete_waiters(oplock);
             }
         }
     }
@@ -669,12 +668,7 @@ unsafe fn FsRtlOplockBreakToNone(
             ObDereferenceObject((*oplock).FileObject as PVOID);
             (*oplock).FileObject = core::ptr::null_mut();
 
-            let mut next_entry = (*oplock).WaitListHead.Flink;
-            while next_entry != core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY {
-                let wait_ctx = ((next_entry as usize) - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry)) as PWAIT_CONTEXT;
-                FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
-                next_entry = (*next_entry).Flink;
-            }
+            complete_waiters(oplock);
 
             ExReleaseFastMutexUnsafe((*oplock).IntLock);
 
@@ -688,14 +682,7 @@ unsafe fn FsRtlOplockBreakToNone(
         (*oplock).ExclusiveIrp = core::ptr::null_mut();
         (*oplock).Flags |= BROKEN_TO_NONE;
     } else if (*oplock).Flags == LEVEL_2_OPLOCK {
-        let mut next_entry = (*oplock).SharedListHead.Flink;
-        while next_entry != core::ptr::addr_of_mut!((*oplock).SharedListHead) as PLIST_ENTRY {
-            let list_irp = ((next_entry as usize)
-                - core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry))
-                as PIRP;
-            FsRtlRemoveAndCompleteIrp(list_irp);
-            next_entry = (*next_entry).Flink;
-        }
+        complete_shared(oplock);
 
         (*oplock).Flags = NO_OPLOCK;
 
@@ -717,12 +704,17 @@ unsafe fn FsRtlOplockBreakToNone(
         return STATUS_SUCCESS;
     }
 
-    if (*stack).MajorFunction != 0x00 || ((*stack).Parameters.Create.Options & 0x00000400) == 0 {
-        FsRtlWaitOnIrp(oplock, irp, context, completion_routine, post_irp_routine, &mut wait_event);
-
-        ExReleaseFastMutexUnsafe((*oplock).IntLock);
-
-        return STATUS_SUCCESS;
+    if (*stack).MajorFunction != 0x00
+        || ((*stack).Parameters.Create.Options & 0x00000400) == 0
+    {
+        return FsRtlWaitOnIrp(
+            oplock,
+            irp,
+            context,
+            completion_routine,
+            post_irp_routine,
+            &mut wait_event,
+        );
     } else {
         ExReleaseFastMutexUnsafe((*oplock).IntLock);
         return STATUS_OPLOCK_BREAK_IN_PROGRESS;
@@ -771,12 +763,7 @@ unsafe fn FsRtlOplockBreakToII(
             ObDereferenceObject((*oplock).FileObject as PVOID);
             (*oplock).FileObject = core::ptr::null_mut();
 
-            let mut next_entry = (*oplock).WaitListHead.Flink;
-            while next_entry != core::ptr::addr_of_mut!((*oplock).WaitListHead) as PLIST_ENTRY {
-                let wait_ctx = ((next_entry as usize) - core::mem::offset_of!(WAIT_CONTEXT, WaitListEntry)) as PWAIT_CONTEXT;
-                FsRtlRemoveAndCompleteWaitIrp(wait_ctx);
-                next_entry = (*next_entry).Flink;
-            }
+            complete_waiters(oplock);
 
             ExReleaseFastMutexUnsafe((*oplock).IntLock);
 
@@ -795,12 +782,17 @@ unsafe fn FsRtlOplockBreakToII(
         (*oplock).ExclusiveIrp = core::ptr::null_mut();
     }
 
-    if (*stack).MajorFunction != 0x00 || ((*stack).Parameters.Create.Options & 0x00000400) == 0 {
-        FsRtlWaitOnIrp(oplock, irp, context, completion_routine, post_irp_routine, &mut wait_event);
-
-        ExReleaseFastMutexUnsafe((*oplock).IntLock);
-
-        return STATUS_SUCCESS;
+    if (*stack).MajorFunction != 0x00
+        || ((*stack).Parameters.Create.Options & 0x00000400) == 0
+    {
+        return FsRtlWaitOnIrp(
+            oplock,
+            irp,
+            context,
+            completion_routine,
+            post_irp_routine,
+            &mut wait_event,
+        );
     } else {
         ExReleaseFastMutexUnsafe((*oplock).IntLock);
         return STATUS_OPLOCK_BREAK_IN_PROGRESS;
@@ -924,7 +916,10 @@ pub unsafe extern "system" fn FsRtlCheckOplock(
         return STATUS_SUCCESS;
     } else if (*stack).MajorFunction == 0x06 {
         let file_info = (*stack).Parameters.SetFile.FileInformationClass;
-        if file_info == 10 || file_info == 11 || file_info == 64 {
+        if file_info == 10
+            || file_info == 11
+            || file_info == 64
+        {
             if ((*int_oplock).Flags & (FILTER_OPLOCK | BATCH_OPLOCK)) == 0 {
                 return STATUS_SUCCESS;
             } else {
