@@ -1004,7 +1004,7 @@ pub unsafe extern "system" fn AtapiDmaInit(
     (*LunExt).DeviceFlags &= !DFLAGS_REINIT_DMA;
     // set our most pessimistic default mode
     (*LunExt).TransferMode = ATA_PIO as UCHAR;
-    if (*deviceExtension).BusMaster == 0 {
+    if (*deviceExtension).BusMaster == 0 || (g_opt_BootNoDma && ChipFlags & UNIATA_AHCI == 0) {
         udmamode = -1;
         wdmamode = -1;
     }

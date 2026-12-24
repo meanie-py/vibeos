@@ -3775,6 +3775,11 @@ pub unsafe extern "system" fn DriverEntry(
         if AtapiRegCheckDevValue(core::ptr::null_mut(), CHAN_NOT_SPECIFIED, DEVNUM_NOT_SPECIFIED, L_VBOX.as_ptr(), (g_opt_VirtualMachine == VM_VBOX) as ULONG) != 0 {
             g_opt_VirtualMachine = VM_VBOX;
         }
+        g_opt_BootNoDma = ntkrnl_sys::bootopt::boot_option(b"IDENODMA", &mut []).is_some();
+        if g_opt_BootNoDma {
+            DbgPrint(b"[UNIATA] /IDENODMA: IDE drives stay in PIO\n\0".as_ptr().cast());
+        }
+
         if IgnoreIsaCompatiblePci == 0 || IgnoreNativePci == 0 {
             UniataEnumBusMasterController(DriverObject, RegistryPath as PVOID);
         }

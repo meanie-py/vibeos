@@ -1652,6 +1652,22 @@ pub unsafe extern "system" fn AtapiHwInitialize(HwDeviceExtension: PVOID) -> BOO
     TRUE
 }
 
+/// Controllers whose setup code has run, not only been read: QEMU's PIIX3, PIIX4 and ICH9
+/// AHCI. Add a chip here when a machine with it has passed the disk tests.
+const TESTED_CHIPS: [ULONG; 3] = [0x7010_8086, 0x7111_8086, 0x2922_8086];
+
+/// A transfer mode as people write it: UDMA and 5.
+fn mode_name(mode: ULONG) -> (&'static core::ffi::CStr, ULONG) {
+    match mode {
+        ATA_SA150.. => (c"SATA", mode - ATA_SA150 + 1),
+        ATA_UDMA0.. => (c"UDMA", mode - ATA_UDMA0),
+        ATA_WDMA0.. => (c"WDMA", mode - ATA_WDMA0),
+        ATA_SDMA0.. => (c"SDMA", mode - ATA_SDMA0),
+        ATA_PIO0.. => (c"PIO", mode - ATA_PIO0),
+        _ => (c"PIO", mode),
+    }
+}
+
 pub unsafe extern "system" fn AtapiHwInitialize__(
     deviceExtension: PHW_DEVICE_EXTENSION,
     lChannel: ULONG,
@@ -1832,6 +1848,14 @@ pub unsafe extern "system" fn AtapiHwInitialize__(
         AtapiDmaInit__(deviceExtension, LunExt);
 
         (*LunExt).LimitedTransferMode = (*LunExt).TransferMode;
+        // So that a report from a real machine names the chip and the mode.
+        let (name, number) = mode_name((*LunExt).TransferMode as ULONG);
+        let id = (*deviceExtension).DevID; // device in the high half, vendor in the low
+        DbgPrint(
+            c"[UNIATA] ch=%u dev=%u: %s%u on chip %04x:%04x (%s)\n".as_ptr().cast(),
+            lChannel, i, name.as_ptr(), number, id & 0xffff, id >> 16,
+            if TESTED_CHIPS.contains(&id) { c"tested chip" } else { c"chip not tested" }.as_ptr(),
+        );
 
         // get the device ready for action.
         if (*LunExt).DeviceFlags & DFLAGS_ATAPI_DEVICE != 0 {
