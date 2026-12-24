@@ -3141,8 +3141,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     `ActiveProcessors`; the starved boot went 711-760 s -> 480 s. But only `KiSwapProcess` updates
     that set, with XOR, and `KiSwapContextResume` loads CR3 without it, so a processor running
     another thread of the process kept its old translation: after `VirtualProtect(PAGE_NOACCESS)`
-    a second thread wrote on in 49 of 50 rounds (payload `staletlb`, `--smp 2`,
-    `20261223-215230-0ila4w`; with the broadcast back 0 of 50, `20261223-221248-vJXcRx`).
+    a second thread wrote on (payload `staletlb`, `--smp 2`: 24 of 24 processes in 4 boots,
+    `20261223-222641-LmludW`; with the broadcast back 0 of 24, `20261223-222706-M6cXaw`). Unmap
+    and decommit never failed; copy-on-write is untested.
     **Next (smp-bringup):** set the new process's bit before every CR3 load and clear the old one's
     after it, with OR and AND, plus a debug check; then scope again, with `staletlb` green.
     **Still owed:** the kernel-VA broadcasts (system-PTE reserve ~25%, zero-space wrap
