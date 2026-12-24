@@ -25,7 +25,7 @@ use std::env;
 fn main() {
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
     let (target_json, entry, image_base): (&str, &str, u64) = match arch.as_str() {
-        "x86" => ("i686-kernel.json", "_NtProcessStartup@4", 0x40_0000),
+        "x86" => ("i686-pc-windows-gnu", "_NtProcessStartup@4", 0x40_0000),
         "x86_64" => ("x86_64-pc-windows-gnu", "NtProcessStartup", 0x1_4000_0000),
         "aarch64" => ("aarch64-pc-windows-gnullvm", "NtProcessStartup", 0x1_4000_0000),
         o => panic!("csrss-cargo: unsupported arch {o}"),
@@ -33,8 +33,8 @@ fn main() {
 
     let mut linker = Linker::new(target_json)
         // csrss_main_only → lean archive (_main + CsrpSetDefaultProcessHardError
-        // Mode only). ntddi_ws03 stays on (additive). NativeExe would otherwise
-        // build the kernel json — csrss is user hardfloat like smss/lsass.
+        // Mode only). ntddi_ws03 stays on (additive). The body builds on
+        // the user target, like smss/lsass.
         .rust_staticlib("smss-csrss-rust")
         .rust_features(&["csrss_main_only"])
         .rust_user_target()

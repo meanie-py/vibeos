@@ -39,7 +39,14 @@ fn entries(text: &str) -> Vec<(String, bool)> {
 /// Missing the second form made every marshalgen'd call a false gap (NtGdiDdDDISetVidPnSourceOwner).
 fn manual_cases(text: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    for piece in text.split("Wow64pStrEq(Name, b\"").skip(1) {
+    // rustfmt breaks a long call over several lines.
+    let cases = text.split("Wow64pStrEq(").skip(1).filter_map(|call| {
+        call.trim_start()
+            .strip_prefix("Name,")?
+            .trim_start()
+            .strip_prefix("b\"")
+    });
+    for piece in cases {
         if let Some((name, _)) = piece.split_once("\\0\"") {
             out.insert(name.to_string());
         }
@@ -109,6 +116,8 @@ mod tests {
         let table = "    WOW64_THUNK_ENTRY { Name: c\"NtA\".as_ptr(), Thunk: Some(t), Slots: 1 }, // [0]\n    WOW64_THUNK_ENTRY { Name: c\"NtB\".as_ptr(), Thunk: None, Slots: 2 }, // [1] MANUAL\n    WOW64_THUNK_ENTRY { Name: c\"NtC\".as_ptr(), Thunk: None, Slots: 2 }, // [2] MANUAL\n";
         let manual = manual_cases("if Wow64pStrEq(Name, b\"NtB\\0\" as *const u8 as *const c_char) != 0 {");
         assert_eq!(manual.len(), 1);
+        let wrapped = "if Wow64pStrEq(\n        Name,\n        b\"NtB\\0\" as *const u8 as *const c_char,\n    ) != 0\n";
+        assert_eq!(manual_cases(wrapped), manual);
         let got = findings(&[("nt", table)], &manual).unwrap();
         assert_eq!(got, ["nt: NtC: no generated thunk and no Wow64ManualDispatch case (fails loud at runtime)"]);
     }
