@@ -122,6 +122,33 @@ const KI_TB_FLUSH_FULL: u64 = u64::MAX;
 static KiTbFlushVa: core::sync::atomic::AtomicU64 =
     core::sync::atomic::AtomicU64::new(KI_TB_FLUSH_FULL);
 
+/// Check of `KPROCESS.ActiveProcessors`: a processor that has a process's page tables loaded must be
+/// in that process's set, or a flush sent only to the set would miss it. Part of the descriptor
+/// above: the process that `KiTbFlushVa` belongs to (0: a system address or everything), and the
+/// processors that found themselves missing from its set.
+#[cfg(feature = "smp")]
+static KiTbFlushOwner: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+#[cfg(feature = "smp")]
+static KiTbUnlisted: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Run by each processor for itself, so it needs no care about processors that are just switching:
+/// a switch sets the bit before it loads CR3 and clears it after it has loaded another.
+#[cfg(feature = "smp")]
+#[inline(always)]
+unsafe fn ki_tb_check_listed(me: u64) {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    let owner = KiTbFlushOwner.load(Ordering::Acquire) as *mut ntkrnl_sys::ddk::_KPROCESS;
+    if owner.is_null() {
+        return;
+    }
+    let cr3: u64;
+    core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nostack, nomem));
+    let set = AtomicU64::from_ptr(core::ptr::addr_of_mut!((*owner).ActiveProcessors) as *mut u64);
+    if cr3 >> 12 == (*owner).DirectoryTableBase[0] as u64 >> 12 && set.load(Ordering::SeqCst) & me == 0 {
+        KiTbUnlisted.fetch_or(me, Ordering::SeqCst);
+    }
+}
+
 // Generic-call (KeIpiGenericCall) descriptor — same single-writer-under-
 // KiTbFlushLock discipline as the TLB descriptor above.
 #[cfg(feature = "smp")]
@@ -160,6 +187,7 @@ unsafe fn KiTbFlushServiceSelf(me: u64) {
             // showed the identical failure rate, and the M3b-HEAD control
             // reproduced the flake with none of this code present.)
             let va = KiTbFlushVa.load(Ordering::Acquire);
+            ki_tb_check_listed(me);
             if va == KI_TB_FLUSH_FULL {
                 KiTbFlushLocal();
                 flushed_full = true;
@@ -351,6 +379,16 @@ unsafe fn ki_tb_shootdown(va: u64) {
 
     // Publish the descriptor under the lock, before any pending bit is set.
     KiTbFlushVa.store(va, Ordering::SeqCst);
+    // A user address is changed through the page tables that are loaded, so its process is the one
+    // this thread runs in or is attached to.
+    const USER_LIMIT: u64 = 0x0000_8000_0000_0000; // canonical lower half
+    let owner = if va < USER_LIMIT {
+        (*ntkrnl_sys::inline::tier1::KeGetCurrentThread()).__bindgen_anon_1.ApcState.Process as usize
+    } else {
+        0
+    };
+    KiTbFlushOwner.store(owner, Ordering::SeqCst);
+    ki_tb_check_listed(me);
 
     // Recompute under the lock — the active set may have grown.
     let targets = core::ptr::read_volatile(core::ptr::addr_of!(KeActiveProcessors)) & !me;
@@ -386,9 +424,16 @@ unsafe fn ki_tb_shootdown(va: u64) {
         }
     }
 
+    let unlisted = KiTbUnlisted.swap(0, Ordering::SeqCst);
     KiTbFlushLock.store(0, Ordering::Release);
     if raised {
         KeLowerIrql(prev);
+    }
+    if unlisted != 0 {
+        static REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        if !REPORTED.swap(true, Ordering::Relaxed) {
+            ntkrnl_sys::ASSERT!(unlisted == 0);
+        }
     }
 }
 
