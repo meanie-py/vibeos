@@ -742,8 +742,8 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
     };
     let (empty, crash) = (rows_of("empty "), rows_of("crash "));
     // Per run of a subtest: failed lines, tests executed once its summary came, and how many of
-    // the failed lines are todo in Wine.
-    type Run = (u64, Option<u64>, u64);
+    // the failed lines are todo in Wine, and how many failures it took over from its children.
+    type Run = (u64, Option<u64>, u64, u64);
     let mut open: std::collections::BTreeMap<&str, Run> = Default::default();
     let mut runs: std::collections::BTreeMap<&str, Vec<Run>> = Default::default();
     // What is left of each `may` row in the subtest's current run.
@@ -768,6 +768,8 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
                 // A child process prints a summary too; the subtest ran if any of them did.
                 let n = head.rsplit(' ').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(0);
                 run.1 = Some(run.1.unwrap_or(0).max(n));
+            } else {
+                run.3 += child_failures(text);
             }
         } else if let Some((item, _)) = line
             .split_once("[APITEST-SWEEP] exit ")
@@ -778,7 +780,7 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
         }
     }
     for (item, runs) in &runs {
-        for (failed, executed, todo) in runs {
+        for (failed, executed, todo, inherited) in runs {
             if *todo > 0 {
                 notes.push(format!("  {item}: {failed} failed lines, {todo} of them todo in Wine"));
             }
@@ -792,6 +794,8 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
             if empty.contains(item) {
                 notes.push(format!("  {item}: runs {executed} tests now (drop its `empty` row)"));
             }
+            // Without the children's failures: a fix in a child is no missing check.
+            let executed = &executed.saturating_sub(*inherited);
             if let Some(least) = least.get(item) {
                 if executed < least {
                     worse.push(format!("  {item}: ran {executed} tests, at least {least} expected"));
@@ -819,6 +823,17 @@ fn grade_lines(list: &str, out: &str) -> (Vec<String>, Vec<String>) {
         worse.push(format!("  {item}: a `lines` row and a `crash` or `empty` row"));
     }
     (notes, worse)
+}
+/// How many tests Wine's `winetest_wait_child_process` added to a test's summary with this line:
+/// it counts each failure of a child process as one more failed test of the parent.
+fn child_failures(text: &str) -> u64 {
+    let Some(head) = text.trim_end().strip_suffix(" in child process") else { return 0 };
+    if head.contains(": exception 0x") {
+        return 1;
+    }
+    head.strip_suffix(" failures")
+        .and_then(|h| h.rsplit(' ').next()?.parse().ok())
+        .unwrap_or(0)
 }
 /// The apitest sweep's own verdict on whether it ran anything. Its completion line
 /// (`[APITEST-SWEEP] done total= launched= subtests= failstart= timeouts=`) is the launch
@@ -1575,6 +1590,21 @@ mod tests {
         // A child's own, smaller summary does not count against the subtest.
         let child = "[APITEST:u.exe dialog] t: 4 tests executed (0 marked as todo, 0 failures), 0 skipped.\n";
         assert!(grade_lines(list, &(child.to_owned() + &sweep("u.exe dialog", 1063))).1.is_empty());
+        // Wine counts a child's failure as one more test. Fixing one is no missing check, and
+        // more of them do not hide one.
+        let list = "ran u.exe scroll 235\n";
+        let with = |children: &str, executed| {
+            let lines: String =
+                children.lines().map(|l| format!("[APITEST:u.exe scroll] t: {l}\n")).collect();
+            grade_lines(list, &(lines + &sweep("u.exe scroll", executed))).1
+        };
+        assert!(with("2 failures in child process", 237).is_empty());
+        assert!(with("1 failures in child process", 236).is_empty());
+        assert!(with("", 235).is_empty());
+        assert!(with("exception 0xc0000005 in child process", 236).is_empty());
+        let short = vec!["  u.exe scroll: ran 234 tests, at least 235 expected"];
+        assert_eq!(with("", 234), short);
+        assert_eq!(with("2 failures in child process\n1 failures in child process", 237), short);
         assert_eq!(grade_lines("ran u.exe dialog lots\n", "").1.len(), 1);
         assert_eq!(grade_lines("ran u.exe a 1\nran u.exe a 2\n", &sweep("u.exe a", 2)).1.len(), 1);
         let pass = "[APITEST-SWEEP] result u.exe dialog PASS\n";
