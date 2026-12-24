@@ -1457,7 +1457,8 @@ Open items moved out of docs archived that day. None has an owner.
   (`20261223-182748-gOVvBM` to `20261223-191048-sPmXbh`). The 0x26 in cdfs
   (`20261223-135130-keOC3w`) faulted 14 bytes from the 0x0A, in the queued-spinlock code: probably the
   same damage, not proven. The crash of 2026-11-01 (`20261101-180225-j0r39m3x`, closed 2026-12-21 in
-  `known-bugs-closed.md`) was in `gui32`, which had run threads, so this may not explain it. **Owner:** smp-bringup. **Plan:** this entry.
+  `known-bugs-closed.md`) was in `gui32`, which had run threads, so this may not explain it; it could
+  also come from the missed TLB flush fixed in batch 521 (not proven). **Owner:** smp-bringup. **Plan:** this entry.
   **Next:** have the `MmDeleteRmap` guard print the page's whole list before the bugcheck. **Done
   when:** a recurrence is explained, or a soak with this fix is clean.
 
@@ -1829,6 +1830,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   [`arm64-kernel-preemption-plan.md`](../engineering/arm64-kernel-preemption-plan.md). **Next:** clear
   the `PCR_FETCH_ARM64` rows. **Done when:** none is left in the baseline.
 
+- **amd64 `-smp 2`: programs and DLLs with wrong page contents (OPEN, seen 2026-12-21, filed
+  2026-12-24 by smp-bringup).** services.exe and lsass.exe faulted over and over on their own image
+  pages in a conformance run (`20261221-141941-rHIMfv`, kept in
+  `~/vibeos-rust-staging/services-av/runs/`), and sfc.dll had the same kind of damage. A guard that
+  hashes image pages found no mismatch in the 22 runs kept from that day, and none of them crashed
+  this way. A short paging read, fixed since (`78f3108ff99`), can only give zeros. The missed TLB
+  flush fixed in batch 521 could explain it (not proven). **Owner:** conformance watches its sweeps.
+  **Plan:** this entry. **Next:** on a recurrence, record in the fault handler the bytes through the
+  address, the page-table entry, the bytes through a new mapping of that frame, and the bytes
+  through the address again after `invlpg`: that tells a stale mapping from a wrong page.
+  **Done when:** a recurrence is explained, or conformance's two-processor sweeps since batch 521
+  stay clean for a month.
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`; unowned).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
@@ -1841,8 +1854,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   from a WoW64 caller, so suspect a DC or font object the 32-bit path left NULL or stale, or a
   thunked `FONTSIGNATURE` pointer. The other 11 boots ran wordpad clean. Next step: symbolize
   `+0xD098D` against that run's win32k.sys and read `_impl` for the faulting dereference.
+  It could also come from the missed TLB flush fixed in batch 521 (not proven). Counted from there
+  on: the gate's daily appstorm32 lane at two processors, clean runs so far 1 of 35
+  (`20261224-022406-kpZgTo`). At 1 crash in 12, a dozen clean boots would prove little.
   **Owner:** none. **Plan:** this entry. **Next:** as above, symbolize the caller. **Done when:** the
-  cause is fixed and a 12-boot appstorm32 farm is clean.
+  cause is fixed, or 35 such runs since batch 521 are clean.
 
 - **A superfloppy install target does not boot (OPEN, found 2026-12-19 by crashpad-nopool).**
   Setup lays a blank removable disk out as a superfloppy (one volume, no MBR) and installs
@@ -3214,23 +3230,38 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     it is a local CR3 reload). Two vCPUs sharing a host core pay a host timeslice per round
     trip, since `pause` does not yield under TCG. Callers (stack-scan sampler): user-mapping
     teardown `MmDeleteVirtualMappingEx` ~46%, `MiMapPagesInZeroSpace` ~16%,
-    `MiReserveAlignedSystemPtes` ~9%. **Withdrawn 2026-12-23:** since 10-09
+    `MiReserveAlignedSystemPtes` ~9%. **Withdrawn 2026-12-23 (batch 521):** since 10-09
     (`367e1bf85fe`) single-VA flushes of USER addresses went only to the process's
-    `ActiveProcessors`; the starved boot went 711-760 s -> 480 s. But only `KiSwapProcess` updates
-    that set, with XOR, and `KiSwapContextResume` loads CR3 without it, so a processor running
-    another thread of the process kept its old translation: after `VirtualProtect(PAGE_NOACCESS)`
-    a second thread wrote on (payload `staletlb`, `--smp 2`: 24 of 24 processes in 4 boots,
-    `20261223-222641-LmludW`; with the broadcast back 0 of 24, `20261223-222706-M6cXaw`). Unmap
-    and decommit never failed. By reading, copy-on-write (`mm/section.rs`) and pages the balancer
-    takes from another process (`mm/rmap.rs`) used the same scoped flush; both are untested. It
-    may explain csrss running a zeroed code page at 1 GB, `-smp 2` (`20261223-234120-sYmqrW`, one
-    crash, not proven).
-    **Next (smp-bringup):** set the new process's bit before every CR3 load and clear the old one's
-    after it, with OR and AND, plus a debug check that the current CPU's bit is set. **Scope again
-    only when:** the flush is told which process the address belongs to, and broadcasts when the
-    caller can't say; every caller that changes another process's page tables has been read;
-    `staletlb` and a low-memory reclaim test (written, not run yet) pass, and the reclaim test
-    fails on the old code.
+    `ActiveProcessors`; the starved boot went 711-760 s -> 480 s. But only `KiSwapProcess` updated
+    that set, with XOR, and `KiSwapContextResume` loaded CR3 without it, so a processor running
+    another thread of the process kept its old translation. Payload `staletlb` (`--smp 2`, six
+    processes per case and boot), without and with the broadcast:
+
+    | Case | Without | With | Runs |
+    |---|---|---|---|
+    | `VirtualProtect(PAGE_NOACCESS)`, a second thread writes on | 24 of 24 | 0 of 24 | `20261223-222641-LmludW`, `20261223-222706-M6cXaw` |
+    | copy-on-write, a second thread reads the old page | 18 of 18 | 0 of 18 | `20261224-020749-YIEzU6`, `20261224-023941-tpeqDf` |
+    | first write to the program's own global variables | 12 of 12 | 0 of 18 | `20261224-031711-sUi71R`, `20261224-034157-K289n9` |
+
+    Unmap and decommit never failed, and Windows 11 passes all cases
+    (`20261224-025812-Bx3gcr`). By reading, pages the balancer takes from another process
+    (`mm/rmap.rs`) used the same flush; payload `reclaimtlb` didn't show it in two boots that
+    reached the kernel's low-memory path, and stays as a stress test. csrss running a zeroed code
+    page at 1 GB (`20261223-234120-sYmqrW`) is possible from this, not measured.
+    The set is right now: every CR3 load sets the bit before and clears the old one after
+    (`ki_load_process`), and `ki_tb_check_listed` asserts it at each flush of a user address. On
+    the old handling that check names 16 user processes in one boot
+    (`20261224-035333-WJCRW5`). Nothing but the flush ever read the set.
+    **The broadcast stays.** It costs nothing measurable at two processors: gate 521 against 520,
+    one run each, appstorm32 803 s (838), wow64-wine 367 s (368), wow64-wine-slow 502 s (507);
+    eight boots, mean 20.2 s (20.1). The 480 s came from a kernel that skipped flushes it needed.
+    **Scope again only when** a real workload shows a cost at 4 and at 8 virtual processors on
+    free host cores (one that unmaps and protects a lot from several threads, and a normal boot
+    plus programs); the check has stayed quiet over many gates; the flush is told which process
+    the address belongs to and broadcasts when the caller can't say; every caller that changes
+    another process's page tables has been read; and the flush broadcasts for the page tables that
+    System and the idle process share, since each has its own set. **Cheaper, and first:** one
+    flush for a range or a batch of pages instead of one per page.
     **Still owed:** the kernel-VA broadcasts (system-PTE reserve ~25%, zero-space wrap
     ~18%) need batching rather than scoping, and i386's packet transport has no scoping yet.
     Runs 20261009-212808-1of2ir0n (before), 20261009-214354-tejagsx_ (after).
