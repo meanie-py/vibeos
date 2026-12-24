@@ -106,11 +106,4 @@ START_TEST(KeNmi)
     }
 }
 
-#else
-
-START_TEST(KeNmi)
-{
-    skip(FALSE, "Only amd64 sends itself an NMI\n");
-}
-
 #endif
