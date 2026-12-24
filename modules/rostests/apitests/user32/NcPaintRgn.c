@@ -145,7 +145,7 @@ ExpectPart(
 START_TEST(NcPaintRgn)
 {
     WNDCLASSEXW wc;
-    HWND hWnd;
+    HWND hWnd, hCover;
     ATOM atom;
 
     ZeroMemory(&wc, sizeof(wc));
@@ -216,7 +216,7 @@ START_TEST(NcPaintRgn)
     RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
     ok(g_cNcPaint == 1 && g_bWholeWindow, "whole: %d WM_NCPAINT\n", g_cNcPaint);
 
-    /* All that is on the screen is the whole window. */
+    /* A window past the edge of the screen: whole is all of it, not what shows. */
     SetWindowPos(hWnd, NULL, -10, -10, 10000, 10000, SWP_NOZORDER | SWP_NOACTIVATE);
     UpdateWindow(hWnd);
     PumpMessages();
@@ -224,6 +224,28 @@ START_TEST(NcPaintRgn)
     RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
     ok(g_cNcPaint == 1 && g_bWholeWindow, "past the screen: %d WM_NCPAINT\n", g_cNcPaint);
     ExpectPart(hWnd, 50, 50, 80, 80, "inside, past the screen");
+    SetWindowPos(hWnd, NULL, 100, 100, 200, 200, SWP_NOZORDER | SWP_NOACTIVATE);
+    UpdateWindow(hWnd);
+    PumpMessages();
+    hCover = CreateWindowExW(WS_EX_TOPMOST, L"static", L"", WS_POPUP,
+                             200, 50, 200, 300, NULL, NULL, NULL, NULL);
+    ShowWindow(hCover, SW_SHOWNOACTIVATE);
+    UpdateWindow(hCover);
+    PumpMessages();
+    ExpectPart(hWnd, 0, 0, 100, 200, "all that shows");
+    ResetNcPaint();
+    RedrawWindow(hWnd, NULL, NULL, RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
+    ok(g_cNcPaint == 1 && g_bWholeWindow, "half covered, whole: %d WM_NCPAINT\n", g_cNcPaint);
+
+    /* A window that appears is painted whole, covered or not. */
+    ShowWindow(hWnd, SW_HIDE);
+    PumpMessages();
+    ResetNcPaint();
+    ShowWindow(hWnd, SW_SHOWNOACTIVATE);
+    UpdateWindow(hWnd);
+    PumpMessages();
+    ok(g_cNcPaint > 0 && g_bWholeWindow, "shown: %d WM_NCPAINT\n", g_cNcPaint);
+    DestroyWindow(hCover);
 
     DestroyWindow(hWnd);
     PumpMessages();

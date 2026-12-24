@@ -441,8 +441,8 @@ unsafe fn IntGetNCUpdateRgn(Window: PWND, Validate: i32) -> HRGN {
     }
 
     // WM_NCPAINT gets what needs painting, inside the client area too and whether or not the
-    // window has a frame; HRGN_WINDOW only where that is all of the window (Windows 11:
-    // user32_apitest NcPaintRgn). Upstream passes the frame's part alone, and sends no message
+    // window has a frame; HRGN_WINDOW only where that is all of the window, with what other
+    // windows or the edge of the screen hide (Windows 11: user32_apitest NcPaintRgn). Upstream passes the frame's part alone, and sends no message
     // where that is empty.
     let hRgnPaint: HRGN = IntCalcWindowRgn(Window, 0);
     if hRgnPaint.is_null() {
@@ -483,12 +483,6 @@ unsafe fn IntGetNCUpdateRgn(Window: PWND, Validate: i32) -> HRGN {
     if UpdateType == SIMPLEREGION {
         let mut window: RECT = core::mem::zeroed();
         IntGetWindowRect(Window, &mut window as *mut _ as _ );
-        // All that is on the screen is the whole window: the update region ends there.
-        let screen = UserGetDesktopWindow();
-        if !screen.is_null() {
-            let on_window: *mut RECT = &mut window;
-            RECTL_bIntersectRect(on_window as _, on_window as _, core::ptr::addr_of_mut!((*screen).rcWindow) as _);
-        }
 
         if IntEqualRect(&mut window as *mut _ as _, &mut update as *mut _ as _) != 0 {
             GreDeleteObject(hRgnPaint as _ );
