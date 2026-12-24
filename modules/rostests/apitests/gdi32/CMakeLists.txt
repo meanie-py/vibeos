@@ -59,6 +59,7 @@ list(APPEND SOURCE
     OffsetRgn.c
     PaintRgn.c
     PatBlt.c
+    PolyTo.c
     Rectangle.c
     RealizePalette.c
     SelectObject.c
@@ -83,6 +84,7 @@ list(APPEND SOURCE
 list(APPEND GDI32_APITEST_NATIVE_SEH
     AddFontResourceEx.c
     CreateDIBitmap.c
+    CreateDIBSection.c
     ExtCreatePen.c
     GetObject.c
     SetBrushOrgEx.c

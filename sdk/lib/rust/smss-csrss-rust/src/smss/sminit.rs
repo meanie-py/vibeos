@@ -124,25 +124,6 @@ unsafe fn InitializeObjectAttributes_inline(
     (*p).SecurityQualityOfService = core::ptr::null_mut();
 }
 
-// ReactOS wide-string literal helper → stable 'static NUL-terminated *mut u16.
-// Inputs are ASCII; converted at const-eval time.
-macro_rules! wstr {
-    ($s:literal) => {{
-        const BYTES: &[u8] = $s.as_bytes();
-        const N: usize = BYTES.len() + 1;
-        static ARR: [u16; N] = {
-            let mut arr = [0u16; N];
-            let mut i = 0;
-            while i < BYTES.len() {
-                arr[i] = BYTES[i] as u16;
-                i += 1;
-            }
-            arr
-        };
-        ARR.as_ptr() as PWSTR
-    }};
-}
-
 // RTL_QUERY_REGISTRY_ROUTINE. This used to bridge a nominal-type gap by TRANSMUTE: bindgen
 // typed the table field with the arch's literal convention (stdcall on i386, C on 64-bit)
 // while the translated routines are `system`, so a per-arch `CfgRoutineApi` alias existed

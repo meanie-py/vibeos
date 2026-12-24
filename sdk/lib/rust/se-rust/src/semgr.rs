@@ -95,7 +95,7 @@ extern "C" {
         s: PSECURITY_DESCRIPTOR,
     );
     fn ExInitializeResource(Resource: *mut ERESOURCE);
-    fn PspClearCrossThreadFlag(Thread: PETHREAD, Flag: ULONG);
+    fn PspClearCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
 }
 
 const CT_ACTIVE_IMPERSONATION_INFO_BIT: ULONG = 0x8;

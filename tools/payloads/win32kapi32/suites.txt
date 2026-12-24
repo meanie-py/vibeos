@@ -1,0 +1,3 @@
+# win32kapi32: user32 subtests run as 32-bit programs, for the system calls' 32-bit thunks.
+user32_apitest32.exe MenuItemFromPoint
+user32_apitest32.exe PointArguments
