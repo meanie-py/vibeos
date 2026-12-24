@@ -342,7 +342,13 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let usermode = args["usermode"] == true;
     let artifact_env = &a["artifact_env"];
     // The tree `git add -A` would commit; None when git cannot say (never fatal here).
-    let start = json!(crate::warmth::worktree_tree(b.repo).ok());
+    let start = match crate::warmth::worktree_tree(b.repo) {
+        Ok(tree) => json!(tree),
+        Err(e) => {
+            eprintln!("[build] the source tree has no name: {e}");
+            Value::Null
+        }
+    };
     b.helper("failure_hook", json!({"tree":start}))?;
     let iso = crate::cli_build_checks::isolation_verdict(b.repo, &b.dir);
     if iso["ok"] != true {

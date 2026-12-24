@@ -5854,6 +5854,20 @@ one is why to check all by hand (first seen in `brfolder.cpp`).
   regeneration would have silently downgraded a correct file: when generator and shipped artifact
   disagree, diff before trusting the generator. Repo-wide 12 C++ structs hold `CComPtr`/`CStringW`/
   `CComHeapPtr` members and only one had a Rust port.
+- **`CComPtr` operations that lose half of what they do** (Explorer died at every double-click and at
+  the Run box, 2026-12-24; each bug hid the next). In C++ a copy adds a reference, `Release()`
+  also clears the pointer, and a container's `operator=` copies its storage. Written out by hand
+  they became: `CComPtr { p: raw }` for a copy (no AddRef: the menu kept freed extensions; call
+  AddRef first, or move the owner), `Release(*pCM)` without `*pCM = null` (the caller's
+  guard released the menu again), and `ptr::read(&list)` for `=` (two owners of one buffer; use
+  `clone()`). `CStringW s(MAKEINTRESOURCEW(id))` is the same kind of loss: it loads the string, while
+  `id as *mut u16` is a pointer to nothing. A ported `CStringW` must load from its own module
+  (`shell32_hInstance`), not `GetModuleHandleW(NULL)`, which is the program. **Symptoms:** a call into
+  the heap after the action already worked; heap damage in ntdll with typed text as a pointer; a
+  menu that never opens, with only `Got exception in hooked DefWindowProc` in the log. Page heap
+  (`GlobalFlag` = `0x02000000` under Image File Execution Options) moves the fault to the first
+  wrong use. Counting `Unhandled exception` misses deaths: csrss may end the program instead, so
+  count `(explorer.exe) status=0x` other than 0. Tests: modrun `shell32_refs`; the install test's clicks.
 - **A ported guard gets exactly ONE definition** (unlike an `extern` decl, re-declared per module 530
   times in shell32-rust). `CRegKeyHandleArray` (shfldr.h) was re-derived in `cfs_folder.rs` and
   `desktop_folder.rs`, both copies lost the destructor (up to 16 leaked HKEYs per right-click); a

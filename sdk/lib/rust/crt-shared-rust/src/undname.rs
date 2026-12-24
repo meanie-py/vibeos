@@ -1651,7 +1651,9 @@ unsafe extern "C" fn symbol_demangle(sym: *mut parsed_symbol) -> u8 {
         if (*sym).flags & UNDNAME_NO_ARGUMENTS != 0 {
             let mut ct: datatype_t = core::mem::zeroed();
 
-            if demangle_datatype(sym, &mut ct, 0) != 0 {
+            // Text left over after the type means it was not a type name: Windows then
+            // returns the input unchanged.
+            if demangle_datatype(sym, &mut ct, 0) != 0 && *(*sym).current == 0 {
                 (*sym).result = str_printf!(sym, b"%s%s\0".as_ptr() as *const i8, ct.left, ct.right);
                 ret = (TRUE) as u8;
             }

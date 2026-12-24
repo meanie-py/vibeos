@@ -17,6 +17,7 @@ _PAYLOAD_LANES = {
     "appstorm32": "appstorm32",
     "wow64-wine": "wow64winetest",
     "wow64-wine-slow": "wow64winetest-slow",
+    "crt-wine": "crtwinetest",
 }
 
 

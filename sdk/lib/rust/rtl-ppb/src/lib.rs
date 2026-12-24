@@ -265,13 +265,18 @@ pub unsafe extern "system" fn RtlCreateProcessParameters(
         0,
     );
 
-    /* copy runtime info */
-    RtlpCopyParameterString(
-        core::ptr::addr_of_mut!(DestPtr),
-        core::ptr::addr_of_mut!((*Param).RuntimeData),
-        RuntimeData,
-        0,
-    );
+    /* Copy the runtime data: bytes, not a string. The C treats it as one, and the terminator it
+     * adds replaces the last byte of an odd length and lands behind the block of an even one. It
+     * is the last item, so nothing needs DestPtr after it. */
+    (*Param).RuntimeData = *RuntimeData;
+    (*Param).RuntimeData.Buffer = DestPtr;
+    if (*RuntimeData).Length != 0 {
+        core::ptr::copy(
+            (*RuntimeData).Buffer as *const u8,
+            DestPtr as *mut u8,
+            (*RuntimeData).Length as usize,
+        );
+    }
 
     RtlDeNormalizeProcessParams(Param);
     *ProcessParameters = Param;
