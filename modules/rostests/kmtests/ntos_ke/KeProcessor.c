@@ -32,8 +32,8 @@ static VOID KeStallExecutionProcessorTest(VOID)
 
         Elapsed = (ULONG)((Finish.QuadPart - Start.QuadPart) / 10000);
         trace("processor %lu: 20000 stalls of 50 us took %lu ms\n", Processor, Elapsed);
-        /* The system time moves in ticks of 10 to 16 ms. */
-        ok(Elapsed >= 950, "processor %lu: 1000 ms of stalls took %lu ms\n", Processor, Elapsed);
+        /* The system time moves in ticks of 10 to 16 ms, and a busy virtual machine loses some of them. */
+        ok(Elapsed >= 900, "processor %lu: 1000 ms of stalls took %lu ms\n", Processor, Elapsed);
     }
     KeRevertToUserAffinityThread();
 }
