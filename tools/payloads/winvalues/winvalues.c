@@ -423,8 +423,12 @@ static void between_parts(void)
      * The live CD has no Cryptography key in either registry, so make both first: the 32-bit view
      * shows the 64-bit key where it has none of its own. */
     for (n = 0; n < 2; n++)
-        if (!RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\Microsoft\\Cryptography", 0, NULL, 0,
-                             KEY_READ | (n ? KEY_WOW64_32KEY : KEY_WOW64_64KEY), NULL, &key, NULL)) RegCloseKey(key);
+    {
+        LONG error = RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\Microsoft\\Cryptography", 0, NULL, 0,
+                                     KEY_READ | (n ? KEY_WOW64_32KEY : KEY_WOW64_64KEY), NULL, &key, NULL);
+        check(n ? "a nested key, 32-bit registry" : "a nested key, 64-bit registry", error, ERROR_SUCCESS);
+        if (!error) RegCloseKey(key);
+    }
     n = CryptAcquireContextA(&provider, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT) ? 0 : GetLastError();
     if (!n) CryptReleaseContext(provider, 0);
     DbgPrint(TAG "%s INFO a cryptographic provider: error 0x%lx\n", BITS, n);
