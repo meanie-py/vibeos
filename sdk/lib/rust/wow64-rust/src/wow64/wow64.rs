@@ -924,6 +924,7 @@ unsafe extern "system" fn Wow64pPrepareForExceptionHook(R: *mut EXCEPTION_RECORD
                 (*C).Ebp,
             );
             Wow64pLogGuestStack((*C).Esp);
+            Wow64pLogGuestCallers((*C).Ebp);
         }
     }
     (*Ctx).Rip = Wow64pKiUserExceptionDispatcher32 as ULONG_PTR as DWORD64;
@@ -950,6 +951,39 @@ unsafe fn Wow64pLogGuestStack(Esp: DWORD) {
             b"[FEX-WOW64C]   stack @%08lx: %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx\n\0".as_ptr()
                 as PCSTR,
             Esp, Top[0], Top[1], Top[2], Top[3], Top[4], Top[5], Top[6], Top[7],
+        );
+    }
+}
+/// Reads a value of the guest's, or `None` where it has no memory. Never faults.
+unsafe fn Wow64pReadGuest<T: Copy + Default>(Address: DWORD) -> Option<T> {
+    let mut Value = T::default();
+    let mut Got: SIZE_T = 0;
+    let St = NtReadVirtualMemory(
+        -1isize as HANDLE,
+        Address as ULONG_PTR as PVOID,
+        &raw mut Value as PVOID,
+        core::mem::size_of::<T>() as SIZE_T,
+        &mut Got,
+    );
+    (St >= 0 && Got == core::mem::size_of::<T>() as SIZE_T).then_some(Value)
+}
+/// The return addresses up the guest's frame pointers after a guest AV. The words at the top of
+/// the stack hold leftovers too; these are the real callers, as long as each keeps its frame.
+unsafe fn Wow64pLogGuestCallers(mut Ebp: DWORD) {
+    for _ in 0..4 {
+        let mut Row: [ULONG; 6] = [0; 6];
+        for Caller in &mut Row {
+            let Some([Next, Return]) = Wow64pReadGuest::<[ULONG; 2]>(Ebp) else { break };
+            *Caller = Return;
+            /* Frames only go up; anything else ends the walk. */
+            Ebp = if Next > Ebp { Next } else { 0 };
+        }
+        if Row[0] == 0 {
+            return;
+        }
+        DbgPrint(
+            b"[FEX-WOW64C]   callers: %08lx %08lx %08lx %08lx %08lx %08lx\n\0".as_ptr() as PCSTR,
+            Row[0], Row[1], Row[2], Row[3], Row[4], Row[5],
         );
     }
 }
@@ -1046,6 +1080,7 @@ unsafe extern "C" fn Wow64pRedirectGuestFault(Info: *mut EXCEPTION_POINTERS) -> 
                 (*C).Ebp,
             );
             Wow64pLogGuestStack((*C).Esp);
+            Wow64pLogGuestCallers((*C).Ebp);
         }
     }
 
