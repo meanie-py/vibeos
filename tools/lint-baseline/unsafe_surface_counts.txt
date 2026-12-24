@@ -710,7 +710,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2059
+user32-rust 2060
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 5
@@ -793,7 +793,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1141
+wow64-rust 1143
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14
