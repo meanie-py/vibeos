@@ -660,7 +660,9 @@ Lanes land by messaging the integration session (`merge <branch> @ <sha> — <wh
 `docs/engineering/active-lanes/integration.md`). Plain `land` prints that message
 with the branch, sha, subjects and touched paths filled in, and exits 2 without
 pushing anything. It refuses a dirty tree or detached HEAD first, so the sha it
-prints always holds the work it describes.
+prints always holds the work it describes. It also refuses while a lint on built files has an
+open finding in this tree: a build or `check --strict --scope arch` of one of the branch's commits
+found it, and none has been clean since. The request names what nobody has judged for this commit.
 
 The merge train `land` used to start (a queue under `$GIT_COMMON_DIR/vibeos-queue/`,
 conducted by whichever lane found the land lock free, with batch splitting, base
@@ -675,6 +677,7 @@ The integrator's landing: one serialized critical section under the fleet-wide
 FIFO land lock, `fetch → merge origin/master → gate → push HEAD:master`.
 The integrator runs it as `land --direct --cold --skip-lint`: the gate builds from
 scratch and runs every lint itself, so the preflights below would only repeat it.
+It refuses at once a commit whose lints on built files already have an open finding.
 After a gated push, and with the land lock released, it publishes the i386 build for other
 worktrees' `build --seed` (stage `seed:i386`). A failure there is a warning: the push stands.
 

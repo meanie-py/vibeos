@@ -2,6 +2,7 @@
 // Declared here, not in lib.rs: lib.rs is in the artifact identity, so one more line there
 // makes every cargo cell in every worktree miss its cache.
 pub mod cargo_unit;
+pub mod link_facts;
 
 use crate::{arch, local, read, Error, Result};
 use regex::Regex;
