@@ -1,0 +1,21 @@
+# nothread: processes created with NtCreateProcessEx and closed without ever having a thread, as a
+# CreateProcess that fails halfway leaves them. Their memory must come back, and normal programs
+# must still start and finish.
+#   VIBEOS_PAYLOAD=nothread ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload nothread
+name: nothread
+description: "a process that never had a thread gives its memory back"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/nothread/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/nothread/nothread-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/nothread.exe
+
+test:
+  launch_marker: "[NOTHREAD] done"
+  pass_marker: "[NOTHREAD] done PASS"
+  launch_drain_secs: 1200
+  quiet: true                     # no applets opening beside it: they take memory too
