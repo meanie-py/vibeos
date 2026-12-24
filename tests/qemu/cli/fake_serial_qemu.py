@@ -15,10 +15,10 @@ qmp = args[args.index("-qmp") + 1].split("unix:", 1)[1].split(",", 1)[0]
 chardev = args[args.index("-chardev") + 1]
 serial = chardev.split("path=", 1)[1].split(",", 1)[0]
 # QEMU's own log of the line; it goes on when the connection is gone.
-copy = os.devnull
+copy_path = os.devnull
 if os.environ.get("VIBEOS_FAKE_SERIAL_COPY") == "1":
-    copy = chardev.split("logfile=", 1)[1].split(",", 1)[0]
-copy = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    copy_path = chardev.split("logfile=", 1)[1].split(",", 1)[0]
+copy = os.open(copy_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 events = Path(os.environ["VIBEOS_FAKE_SERIAL_EVENTS"])
 # Exercise the real native file descriptor selected before the child starts.
 sys.stderr.write(os.environ.get("VIBEOS_FAKE_SERIAL_STDERR", ""))
