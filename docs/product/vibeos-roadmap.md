@@ -2852,6 +2852,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
   Not tested: a disk that never answers (QEMU itself stops, since it waits for the flush when the
   channel is reset), and a disk without the flush command.
+  **Owner:** fex. **Plan:** this entry. **Next:** measure write-through on uniata, with a flush after
+  each such write.
   **Done when:** a write-through write and a flush are each followed by a flush at QEMU's disk on
   IDE, AHCI, NVMe, virtio and USB.
 - **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
