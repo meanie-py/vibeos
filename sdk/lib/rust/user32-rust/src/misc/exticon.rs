@@ -321,6 +321,7 @@ unsafe fn ICO_ExtractIconExW(
     let mut cy1: UINT;
     let mut cy2: UINT = 0;
     let mut pData: LPBYTE = core::ptr::null_mut();
+    let mut own_ids: *mut UINT = core::ptr::null_mut();
     let sig: DWORD;
     let hFile: HANDLE;
     let mut iconDirCount: UINT16 = 0;
@@ -465,11 +466,28 @@ unsafe fn ICO_ExtractIconExW(
             *pIconId = 0xFFFFFFFF;
         }
 
-        if pIconId.is_null() {
-            pIconId = RetPtr as *mut UINT;
+        /* DIVERGES from the C, which kept the IDs in RetPtr: there each 64-bit handle stored
+         * overwrote the next ID, so only the first icon was found. */
+        if pIconId.is_null() && !RetPtr.is_null() {
+            own_ids = HeapAlloc(
+                GetProcessHeap(),
+                0,
+                (nIcons as SIZE_T + 1).saturating_mul(core::mem::size_of::<UINT>() as SIZE_T),
+            ) as *mut UINT;
+            if own_ids.is_null() {
+                break 'end;
+            }
+            pIconId = own_ids;
         }
 
         sig = USER32_GetResourceTable(peimage, fsizel, &mut pData);
+
+        /* A large and a small size: icons come in pairs. As on Windows 6 and later, a program
+         * file gives none for an uneven number (user32_apitest PrivateExtractIcons). */
+        let pair = cx2 != 0 && cy2 != 0;
+        if pair && nIcons % 2 != 0 && (sig == IMAGE_OS2_SIGNATURE || sig == IMAGE_NT_SIGNATURE) {
+            break 'end;
+        }
 
         if sig == IMAGE_OS2_SIGNATURE {
             let mut pCIDir: *mut BYTE = core::ptr::null_mut();
@@ -719,8 +737,8 @@ unsafe fn ICO_ExtractIconExW(
                                 DestroyIcon(icon);
                             }
 
+                            /* One icon, even when both sizes of a pair were loaded */
                             iconCount = 1;
-                            break;
                         }
                     }
                     index += 1;
@@ -807,45 +825,9 @@ unsafe fn ICO_ExtractIconExW(
                 }
             }
 
-            if nIcons > (iconDirCount as INT - nIconIndex) as UINT {
-                nIcons = (iconDirCount as INT - nIconIndex) as UINT;
-            }
-
-            xresent = (icongroupresdir.add(1) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY)
-                .add(nIconIndex as usize);
-
-            i = 0;
-            while i < nIcons {
-                let mut resdir: *const IMAGE_RESOURCE_DIRECTORY;
-
-                resdir = ((rootresdir as *const core::ffi::c_char)
-                    .add((*xresent).__bindgen_anon_2.__bindgen_anon_1.OffsetToDirectory() as usize))
-                    as *const IMAGE_RESOURCE_DIRECTORY;
-
-                resdir = find_entry_default(resdir, rootresdir as *const _);
-                igdataent = resdir as *const IMAGE_RESOURCE_DATA_ENTRY;
-
-                igdata = RtlImageRvaToVa(
-                    RtlImageNtHeader(peimage as HMODULE as *mut _),
-                    peimage as HMODULE as *mut _,
-                    (*igdataent).OffsetToData,
-                    core::ptr::null_mut(),
-                ) as *mut BYTE;
-                if igdata.is_null() {
-                    FIXME!("no matching real address for icongroup!\n");
-                    break 'end;
-                }
-                *pIconId.add(i as usize) =
-                    LookupIconIdFromDirectoryEx(igdata, 1u8 as BOOL, cx1 as INT, cy1 as INT, flags) as UINT;
-                if cx2 != 0 && cy2 != 0 {
-                    i += 1;
-                    *pIconId.add(i as usize) = LookupIconIdFromDirectoryEx(
-                        igdata, 1u8 as BOOL, cx2 as INT, cy2 as INT, flags,
-                    ) as UINT;
-                }
-                i += 1;
-                xresent = xresent.add(1);
-            }
+            /* Each icon group gives one icon, or the two of a pair */
+            let per_group: UINT = if pair { 2 } else { 1 };
+            nIcons = nIcons.min((iconDirCount as INT - nIconIndex) as UINT * per_group);
 
             iconresdir =
                 find_entry_by_id(rootresdir, LOWORD(RT_ICON as DWORD), rootresdir as *const _);
@@ -854,138 +836,90 @@ unsafe fn ICO_ExtractIconExW(
                 break 'end;
             }
 
-            i = 0;
-            while i < nIcons {
-                let mut xresdir: *const IMAGE_RESOURCE_DIRECTORY;
-                xresdir = find_entry_by_id(
-                    iconresdir,
-                    LOWORD(*pIconId.add(i as usize)),
-                    rootresdir as *const _,
-                );
-                if xresdir.is_null() {
-                    let resdir: *const IMAGE_RESOURCE_DIRECTORY;
-                    WARN!(
-                        b"icon entry %d not found\n\0".as_ptr(),
-                        LOWORD(*pIconId.add(i as usize)) as INT,
-                    );
-
-                    if (*iconresdir).NumberOfIdEntries > 0 {
-                        xresent = (iconresdir.add(1) as ULONG_PTR)
-                            as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-                    } else {
-                        *RetPtr.add(i as usize) = core::ptr::null_mut();
-                        i += 1;
-                        continue;
-                    }
-
-                    resdir = ((rootresdir as *const core::ffi::c_char)
-                        .add((*xresent).__bindgen_anon_2.__bindgen_anon_1.OffsetToDirectory() as usize))
-                        as *const IMAGE_RESOURCE_DIRECTORY;
-
-                    if (*resdir).NumberOfIdEntries > 0 {
-                        xresent = (resdir.add(1) as ULONG_PTR)
-                            as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-                    } else {
-                        *RetPtr.add(i as usize) = core::ptr::null_mut();
-                        i += 1;
-                        continue;
-                    }
-
-                    igdataent = ((rootresdir as *const core::ffi::c_char)
-                        .add((*xresent).__bindgen_anon_2.OffsetToData as usize))
-                        as *const IMAGE_RESOURCE_DATA_ENTRY;
-                    idata = RtlImageRvaToVa(
-                        RtlImageNtHeader(peimage as HMODULE as *mut _),
-                        peimage as HMODULE as *mut _,
-                        (*igdataent).OffsetToData,
-                        core::ptr::null_mut(),
-                    ) as *mut BYTE;
-                    if idata.is_null() {
-                        *RetPtr.add(i as usize) = core::ptr::null_mut();
-                        i += 1;
-                        continue;
-                    }
-
-                    if *idata.add(0) as usize == core::mem::size_of::<BITMAPINFOHEADER>() {
-                        let mut bmih: BITMAPINFOHEADER = core::mem::zeroed();
-                        RtlCopyMemory(
-                            &mut bmih as *mut _ as *mut _,
-                            idata as *const _,
-                            core::mem::size_of::<BITMAPINFOHEADER>(),
-                        );
-                        if (bmih.biWidth * 2) == bmih.biHeight {
-                            *RetPtr.add(0) = CreateIconFromResourceEx(
-                                idata,
-                                (*igdataent).Size,
-                                1u8 as BOOL,
-                                0x00030000,
-                                cx1 as INT,
-                                cy1 as INT,
-                                flags,
-                            );
-                            if cx2 != 0 && cy2 != 0 {
-                                *RetPtr.add(1) = CreateIconFromResourceEx(
-                                    idata,
-                                    (*idataent).Size,
-                                    1u8 as BOOL,
-                                    0x00030000,
-                                    cx2 as INT,
-                                    cy2 as INT,
-                                    flags,
-                                );
-                            }
-                            ret = 1;
-                            break 'end;
-                        }
-                    } else {
-                        *RetPtr.add(i as usize) = core::ptr::null_mut();
-                        i += 1;
-                        continue;
-                    }
-                    i += 1;
-                    continue;
-                }
-                xresdir = find_entry_default(xresdir, rootresdir as *const _);
-                idataent = xresdir as *const IMAGE_RESOURCE_DATA_ENTRY;
-
-                idata = RtlImageRvaToVa(
+            let data = |entry: *const IMAGE_RESOURCE_DATA_ENTRY| {
+                RtlImageRvaToVa(
                     RtlImageNtHeader(peimage as HMODULE as *mut _),
                     peimage as HMODULE as *mut _,
-                    (*idataent).OffsetToData,
+                    (*entry).OffsetToData,
                     core::ptr::null_mut(),
-                ) as *mut BYTE;
-                if idata.is_null() {
-                    WARN!(b"no matching real address found for icondata!\n\0".as_ptr());
-                    *RetPtr.add(i as usize) = core::ptr::null_mut();
+                ) as *mut BYTE
+            };
+            let icon = |bits: *mut BYTE, entry: *const IMAGE_RESOURCE_DATA_ENTRY, cx: UINT, cy: UINT| {
+                CreateIconFromResourceEx(bits, (*entry).Size, 1u8 as BOOL, 0x00030000, cx as INT, cy as INT, flags)
+            };
+            let store = |i: UINT, icon: HICON| {
+                if !RetPtr.is_null() {
+                    *RetPtr.add(i as usize) = icon;
+                } else if !icon.is_null() {
+                    DestroyIcon(icon);
+                }
+            };
+
+            i = 0;
+            while i < nIcons {
+                let (cx, cy) = if i % per_group == 0 { (cx1, cy1) } else { (cx2, cy2) };
+
+                xresent = (icongroupresdir.add(1) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY)
+                    .add(nIconIndex as usize + (i / per_group) as usize);
+                let resdir = ((rootresdir as *const core::ffi::c_char)
+                    .add((*xresent).__bindgen_anon_2.__bindgen_anon_1.OffsetToDirectory() as usize))
+                    as *const IMAGE_RESOURCE_DIRECTORY;
+                igdataent = find_entry_default(resdir, rootresdir as *const _) as *const IMAGE_RESOURCE_DATA_ENTRY;
+                igdata = data(igdataent);
+                if igdata.is_null() {
+                    FIXME!("no matching real address for icongroup!\n");
+                    break 'end;
+                }
+                /* DIVERGES from the C, which made both icons of a pair from the first one's image */
+                let id = LookupIconIdFromDirectoryEx(igdata, 1u8 as BOOL, cx as INT, cy as INT, flags) as UINT;
+                *pIconId.add(i as usize) = id;
+
+                let xresdir = find_entry_by_id(iconresdir, LOWORD(id), rootresdir as *const _);
+                if !xresdir.is_null() {
+                    idataent = find_entry_default(xresdir, rootresdir as *const _) as *const IMAGE_RESOURCE_DATA_ENTRY;
+                    idata = data(idataent);
+                    store(i, if idata.is_null() { core::ptr::null_mut() } else { icon(idata, idataent, cx, cy) });
                     i += 1;
                     continue;
                 }
-                *RetPtr.add(i as usize) = CreateIconFromResourceEx(
-                    idata,
-                    (*idataent).Size,
-                    1u8 as BOOL,
-                    0x00030000,
-                    cx1 as INT,
-                    cy1 as INT,
-                    flags,
-                );
-                if cx2 != 0 && cy2 != 0 {
-                    i += 1;
-                    *RetPtr.add(i as usize) = CreateIconFromResourceEx(
-                        idata,
-                        (*idataent).Size,
-                        1u8 as BOOL,
-                        0x00030000,
-                        cx2 as INT,
-                        cy2 as INT,
-                        flags,
-                    );
-                }
+
+                /* A bad group: take the first icon of the file, if it looks like one */
+                WARN!(b"icon entry %d not found\n\0".as_ptr(), LOWORD(id) as INT);
+                store(i, core::ptr::null_mut());
                 i += 1;
+                if (*iconresdir).NumberOfIdEntries == 0 {
+                    continue;
+                }
+                xresent = iconresdir.add(1) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
+                let resdir = ((rootresdir as *const core::ffi::c_char)
+                    .add((*xresent).__bindgen_anon_2.__bindgen_anon_1.OffsetToDirectory() as usize))
+                    as *const IMAGE_RESOURCE_DIRECTORY;
+                if (*resdir).NumberOfIdEntries == 0 {
+                    continue;
+                }
+                xresent = resdir.add(1) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
+                idataent = ((rootresdir as *const core::ffi::c_char)
+                    .add((*xresent).__bindgen_anon_2.OffsetToData as usize))
+                    as *const IMAGE_RESOURCE_DATA_ENTRY;
+                idata = data(idataent);
+                if idata.is_null() || *idata as usize != core::mem::size_of::<BITMAPINFOHEADER>() {
+                    continue;
+                }
+                let bmih = (idata as *const BITMAPINFOHEADER).read_unaligned();
+                if bmih.biWidth.wrapping_mul(2) == bmih.biHeight {
+                    store(0, icon(idata, idataent, cx1, cy1));
+                    if pair {
+                        store(1, icon(idata, idataent, cx2, cy2));
+                    }
+                    ret = 1;
+                    break 'end;
+                }
             }
             ret = i;
         }
     }
+
+    HeapFree(GetProcessHeap(), 0, own_ids as *mut _);
 
     UnmapViewOfFile(peimage as *mut _);
     ret
