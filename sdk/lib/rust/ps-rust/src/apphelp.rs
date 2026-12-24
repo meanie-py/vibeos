@@ -543,10 +543,14 @@ unsafe fn ApphelpCacheLookupEntry(ImageName: PUNICODE_STRING, ImageHandle: HANDL
 }
 
 unsafe fn ApphelpCacheRemoveEntry(ImageName: PUNICODE_STRING) -> NTSTATUS {
+    // The table compares whole entries, so the name goes into one.
+    let mut lookup: SHIM_CACHE_ENTRY = core::mem::zeroed();
+    lookup.Persistent.ImageName = *ImageName;
+
     ApphelpCacheAcquireLock();
     let entry = RtlLookupElementGenericTableAvl(
         core::ptr::addr_of_mut!(ApphelpShimCache),
-        ImageName as PVOID,
+        core::ptr::addr_of_mut!(lookup) as PVOID,
     ) as PSHIM_CACHE_ENTRY;
     let status = ApphelpCacheRemoveEntryNolock(entry);
     ApphelpCacheReleaseLock();
