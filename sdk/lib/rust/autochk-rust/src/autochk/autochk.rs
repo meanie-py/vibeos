@@ -432,7 +432,9 @@ unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLE
         FileSystem.as_mut_ptr(),
         core::mem::size_of_val(&FileSystem) as SIZE_T,
     );
-    if Status < 0 {
+    /* A volume that no driver recognizes is mounted as RAW: unformatted, or NTFS without a driver */
+    let IsRaw = FileSystem[..4] == ['R' as u16, 'A' as u16, 'W' as u16, 0];
+    if Status < 0 || IsRaw {
         DPRINT1!(
             "AUTOCHK: %wZ: no file system, Status 0x%08lx\n",
             &raw mut VolumePathU,
@@ -522,6 +524,9 @@ unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLE
         }
         (true, _) if Repairing => c"Volume %S is in order.\r\n\r\n",
         (true, _) => c"Volume %S: no damage found.\r\n\r\n",
+        (false, STATUS_ACCESS_DENIED) if Repairing => {
+            c"Volume %S is in use and was not repaired.\r\n\r\n"
+        }
         (false, _) if Repairing => c"Volume %S could not be repaired.\r\n\r\n",
         (false, _) => c"Volume %S could not be checked.\r\n\r\n",
     };
