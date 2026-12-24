@@ -1479,15 +1479,6 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **Each process that has run costs about 2 pages that do not come back (OPEN, 2026-12-23).** In
-  the `threadend` payload, 200 processes one after another leave about 400 fewer pages available,
-  64-bit and 32-bit, whether they return, are killed or never start. Thread and process counts and
-  csrss's handles do go back (`20261223-172534-e9VTVP`), so no process object is left. The threads
-  that stayed after they ended, first seen as memory missing after 500 threads, were csrss's: it
-  never got the message that a thread or process had died, and kept its handle.
-  - **Owner:** research. **Plan:** this entry. **Next:** run `threadend` again once
-    `PspDeleteProcess` tests `HasAddressSpace`, then count pages by owner. **Done when** the pages
-    level off over 200 processes, or what holds them is named.
 - **Paged pool on 64-bit is 32 MB whatever the RAM, and a full apitest sweep fills it (cause known,
   fix on a branch, 2026-12-23).** In 20261223-093928-mHOWGr (amd64, about 315 subtests into the
   sweep) a new registry key found no room and the kernel crashed in the cleanup. With the WoW64
