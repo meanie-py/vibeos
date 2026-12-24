@@ -44,9 +44,10 @@ beep-rust 12
 beepmidi-rust 12
 bitmap 52
 blrtl-rust 10
-blue-rust 39
+blue-rust 51
 bluetoothapis-rust 31
 bmfd-rust 39
+bootfb-rust 3
 bootok-rust 1
 bootvid-rust 51
 browser-rust 21
@@ -234,7 +235,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1104
+freeldr-rust 1105
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -670,7 +671,7 @@ telnetd-rust 25
 testchild-rust 1
 testgui-rust 3
 text3d-rust 12
-textscreen-rust 5
+textscreen-rust 13
 tftpd-rust 142
 time 10
 timedate-rust 65

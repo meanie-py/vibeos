@@ -129,8 +129,11 @@ provenance stamp.
   `canonize` stage, one-time full rebuild). Raw ninja against a canonical dir:
   `bash ../tools/canon-run.sh ninja <target>` from inside it.
   `--seed` provisions it from the published snapshot instead.
-- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: nukes
-  **every** discovered rust target dir + every `lib*_rust.a`, then rebuilds. The
+- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: it removes
+  every rust target dir, **every file cargo publishes from one** (read from `build.ninja`, not a
+  list) **and every other PE image** in the build dir, so each cell is linked again or restored by the cell cache, whose key covers its inputs.
+  The `clean-check` stage says how many of each, and fails if any image is older than the build.
+  `VIBEOS_CELL_CACHE=0` links them all. C objects stay. The
   stamp records which mode was used; warm builds are flagged because cargo
   incremental *can mask regressions*.
 - **Cache is MANDATORY** (disable with `--no-cache` / `VIBEOS_BUILD_CACHE=0`):
@@ -613,7 +616,8 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `./vibeos-cli build-bench --arches i386 amd64 arm64 --repeat 2` runs the build
   matrix alongside early source checks, then runs deferred source and architecture
   checks after the artifacts exist. Add `--clean` for clean build outputs; it does
-  **not** clear shared compiler caches. A clean committed tree is required, and
+  **not** clear shared compiler caches, nor the cell cache (`VIBEOS_CELL_CACHE=0`). Clean times
+  from before 2026-12-24 left about 700 cells an arch unbuilt. A clean committed tree is required, and
   input changes fail the benchmark. This measures resource use, not boot correctness.
   Summaries and per-child artifacts live under `.cache/build-bench/` by default
   (`--output` selects a new summary path). Independent `/proc` samples stream every
@@ -811,6 +815,12 @@ every other boot starts from the livecd. Drives `tests/qemu/test_install.py`; on
 `summary.json`. A missing txtsetup.sif boot driver fails before booting; a bugcheck in either
 stage fails within seconds, with the loader's debugcon tail and the serial attached. About an
 hour under TCG, so it is its own verb and not a gate stage.
+
+**Setup's pages.** The test takes screenshots during text setup, reads their text back, and fails
+when the screen stays blank or a page never appears. The pictures are in `<run>/pytest/install0/
+pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
+page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
+always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
 
 **The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
 boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
