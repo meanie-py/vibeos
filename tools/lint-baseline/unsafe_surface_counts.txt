@@ -583,7 +583,7 @@ schtasks-rust 18
 scrnsave-rust 8
 scrrun-rust 323
 scsidisk-rust 4
-scsiport-rust 158
+scsiport-rust 160
 sdbinst-rust 21
 sdhc-rust 44
 se-rust 263
