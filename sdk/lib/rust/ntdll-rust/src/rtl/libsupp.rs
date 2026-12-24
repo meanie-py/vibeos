@@ -1363,6 +1363,69 @@ pub unsafe extern "system" fn RtlWow64EnableFsRedirectionEx(
     STATUS_NOT_IMPLEMENTED
 }
 
+/// The machine this ntdll was built for: a 32-bit process under WoW64 has the I386 one.
+const CURRENT_MACHINE: u16 = if cfg!(target_arch = "x86_64") {
+    0x8664
+} else if cfg!(target_arch = "aarch64") {
+    0xAA64
+} else {
+    0x014C
+};
+
+/// The machine of the kernel. ImageNumberLow is the lowest machine that may run here (I386
+/// where there is WoW64), so it is not this one, which upstream takes from there.
+fn native_machine() -> u16 {
+    const SHARED: *const _KUSER_SHARED_DATA = 0x7FFE_0000 as *const _KUSER_SHARED_DATA;
+    // SAFETY: the kernel maps this page, readable, into every process.
+    unsafe { (&raw const (*SHARED).ImageNumberHigh).read_volatile() }
+}
+
+#[no_mangle]
+pub extern "system" fn RtlWow64GetCurrentMachine() -> u16 {
+    CURRENT_MACHINE
+}
+
+/// The machine `ProcessHandle` is emulated for, IMAGE_FILE_MACHINE_UNKNOWN (0) if it is a
+/// native process, and the native machine. Upstream gives the native machine for a native
+/// process; Windows 11 gives 0, and answers for a NULL handle as for a native process.
+/// Nothing is written on failure.
+#[no_mangle]
+pub unsafe extern "system" fn RtlWow64GetProcessMachines(
+    ProcessHandle: HANDLE,
+    ProcessMachine: *mut u16,
+    NativeMachine: *mut u16,
+) -> NTSTATUS {
+    let mut Wow64Info: ULONG_PTR = 0;
+    if !ProcessHandle.is_null() {
+        let Status = NtQueryInformationProcess(
+            ProcessHandle,
+            _PROCESSINFOCLASS_ProcessWow64Information,
+            (&raw mut Wow64Info).cast(),
+            core::mem::size_of::<ULONG_PTR>() as ULONG,
+            core::ptr::null_mut(),
+        );
+        if !NT_SUCCESS(Status) {
+            return Status;
+        }
+    }
+    // I386 is the only guest we have.
+    *ProcessMachine = if Wow64Info != 0 { 0x014C } else { 0 };
+    if !NativeMachine.is_null() {
+        *NativeMachine = native_machine();
+    }
+    STATUS_SUCCESS
+}
+
+/// Whether a process of `Machine` can run under WoW64 here: only I386, on a 64-bit kernel.
+#[no_mangle]
+pub unsafe extern "system" fn RtlWow64IsWowGuestMachineSupported(
+    Machine: u16,
+    IsSupported: *mut BOOLEAN,
+) -> NTSTATUS {
+    *IsSupported = (Machine == 0x014C && native_machine() != 0x014C) as BOOLEAN;
+    STATUS_SUCCESS
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn RtlComputeImportTableHash(
     _FileHandle: HANDLE,
