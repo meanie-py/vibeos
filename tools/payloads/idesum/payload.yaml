@@ -1,7 +1,7 @@
 # idesum: what goes to an IDE disk comes back the same, whatever transfer mode wrote it.
 #   python3 tools/payloads/idesum/mkdisk.py new disk.img
 #   tools/payloads/idesum/build.sh <arch> && VIBEOS_PAYLOAD=idesum ./vibeos-cli build --arch <arch>
-#   VIBEOS_QEMU_EXTRA_ARGS="-drive file=<disk.img>,format=raw,if=none,id=ck -device ide-hd,drive=ck,bus=ide.1" \
+#   VIBEOS_QEMU_EXTRA_ARGS="-drive file=<disk.img>,format=raw,if=none,id=ck -device ide-hd,drive=ck,bus=ide.0" \
 #     ./vibeos-cli smoke --arch <arch> --payload idesum
 #   python3 tools/payloads/idesum/mkdisk.py check disk.img --cd livecd.iso --log <run>/serial.log
 # Each boot checks every region written before it and adds one. Boot again with
