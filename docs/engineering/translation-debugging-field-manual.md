@@ -8768,6 +8768,22 @@ the walk never enters build output, an OSError is unreadable *source*, and a sca
 returns a short list, which for a lint means "clean". The gate classifies a scanner that died as a
 CRASH rather than rendering findings.
 
+### A payload stalls with "last progress line: <none>" and serial.log ends mid-line
+
+The guest may be fine and the serial line broken. Windows' QEMU connects to our listener
+through the WSL localhost relay; if that connection closes, QEMU drops everything the guest
+prints and says nothing, and the guest runs on (its port still accepts every byte). In batch
+524 the 32-bit sweep reached its 20th program while the harness waited five minutes for a
+line and reported PAYLOAD_STALL. It was 1 of 933 kept boots, and who closed the connection
+was not recorded.
+
+The harness now says `serial reader stopped` at once, with the cause (end of stream or a
+socket error), the time and QEMU's own view of the line, and classes the boot `SERIAL_LOST`.
+`hang-cpustate.txt` has a `serial:` line for every hang: `reader running` with
+`tcp:... <-> ...` means the line stood and the silence is the guest's; `disconnected:` means
+it broke. By hand, ask QMP `query-chardev`. The debugcon file is no sign of life: it is
+copied when the VM stops and holds the boot loader's text.
+
 ### A rare unit-test failure in the HARNESS is a bug report, not noise - and the wall clock is not monotonic
 
 **Symptom.** `test_queue_is_fifo_by_arrival` failed ~1 run in 80, only under parallel load, 80/80
