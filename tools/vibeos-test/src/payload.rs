@@ -1592,11 +1592,11 @@ mod tests {
         assert!(grade_lines(list, &(child.to_owned() + &sweep("u.exe dialog", 1063))).1.is_empty());
         // Wine counts a child's failure as one more test. Fixing one is no missing check, and
         // more of them do not hide one.
-        let list = "ran u.exe scroll 235\n";
+        let scroll = "ran u.exe scroll 235\n";
         let with = |children: &str, executed| {
             let lines: String =
                 children.lines().map(|l| format!("[APITEST:u.exe scroll] t: {l}\n")).collect();
-            grade_lines(list, &(lines + &sweep("u.exe scroll", executed))).1
+            grade_lines(scroll, &(lines + &sweep("u.exe scroll", executed))).1
         };
         assert!(with("2 failures in child process", 237).is_empty());
         assert!(with("1 failures in child process", 236).is_empty());
