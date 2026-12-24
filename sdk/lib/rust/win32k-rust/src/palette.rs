@@ -582,12 +582,6 @@ pub unsafe extern "system" fn NtGdiCreateHalftonePalette(hDC: HDC) -> HPALETTE {
     let mut PalEntries: [PALETTEENTRY; 256] = [core::mem::zeroed(); 256];
     let mut hpal: HPALETTE = core::ptr::null_mut();
 
-    let pdc: PDC = DC_LockDc(hDC);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return core::ptr::null_mut();
-    }
-
     RtlZeroMemory(
         PalEntries.as_mut_ptr() as *mut _,
         core::mem::size_of::<[PALETTEENTRY; 256]>(),
@@ -607,11 +601,24 @@ pub unsafe extern "system" fn NtGdiCreateHalftonePalette(hDC: HDC) -> HPALETTE {
         i += 1;
     }
 
-    let ppal: PPALETTE = PALETTE_ShareLockPalette((*pdc).dclevel.hpal);
-    if !ppal.is_null() && ((*ppal).flFlags & PAL_INDEXED) != 0 {
-        // FIXME: optimize the palette for the current palette
-        // UNIMPLEMENTED
-    } else {
+    // Without a DC the halftone palette is the default one.
+    let mut indexed = false;
+    if !hDC.is_null() {
+        let pdc: PDC = DC_LockDc(hDC);
+        if pdc.is_null() {
+            EngSetLastError(ERROR_INVALID_HANDLE);
+            return core::ptr::null_mut();
+        }
+        let ppal: PPALETTE = PALETTE_ShareLockPalette((*pdc).dclevel.hpal);
+        if !ppal.is_null() {
+            indexed = ((*ppal).flFlags & PAL_INDEXED) != 0;
+            PALETTE_ShareUnlockPalette(ppal);
+        }
+        DC_UnlockDc(pdc);
+    }
+
+    // FIXME: optimize the palette for the DC's current one when that is indexed.
+    if !indexed {
         let mut r: i32 = 0;
         while r < 6 {
             let mut g: i32 = 0;
@@ -638,12 +645,6 @@ pub unsafe extern "system" fn NtGdiCreateHalftonePalette(hDC: HDC) -> HPALETTE {
             i += 1;
         }
     }
-
-    if !ppal.is_null() {
-        PALETTE_ShareUnlockPalette(ppal);
-    }
-
-    DC_UnlockDc(pdc);
 
     let ppal2: PPALETTE = PALETTE_AllocPalWithHandle(
         PAL_INDEXED,
