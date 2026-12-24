@@ -335,51 +335,54 @@ int fs_test(off_t pos, int size)
     return okay;
 }
 
+#ifdef __REACTOS__
+/* Writes to the volume at once, through a buffer where the range isn't made of whole sectors. */
+static NTSTATUS write_now(off_t pos, int size, void *data)
+{
+    const off_t seekpos_aligned = pos - (pos % 512);
+    const size_t seek_delta = (size_t)(pos - seekpos_aligned);
+    const size_t size_aligned = (seek_delta + size + 511) / 512 * 512;
+    IO_STATUS_BLOCK IoStatusBlock;
+    LARGE_INTEGER Offset;
+    NTSTATUS Status = STATUS_SUCCESS;
+    char *scratch = data;
+
+    did_change = 1;
+    Offset.QuadPart = seekpos_aligned;
+
+    if (size_aligned != (size_t)size)
+    {
+        scratch = alloc(size_aligned);
+        Status = NtReadFile(fd, NULL, NULL, NULL, &IoStatusBlock,
+                            scratch, size_aligned, &Offset, NULL);
+        memcpy(scratch + seek_delta, data, size);
+    }
+
+    if (NT_SUCCESS(Status))
+        Status = NtWriteFile(fd, NULL, NULL, NULL, &IoStatusBlock,
+                             scratch, size_aligned, &Offset, NULL);
+
+    if (scratch != data)
+        free(scratch);
+    if (!NT_SUCCESS(Status))
+        DPRINT1("Writing %d bytes at %I64d failed (Status %lx)\n", size, pos, Status);
+    return Status;
+}
+#endif
+
 void fs_write(off_t pos, int size, void *data)
 {
     CHANGE *new;
+#ifndef __REACTOS__
     int did;
+#endif
 
 #ifdef __REACTOS__
-
     if (FsCheckFlags & FSCHECK_IMMEDIATE_WRITE) {
-        void *scratch;
-        const size_t readsize_aligned = (size % 512) ? (size + (512 - (size % 512))) : size;
-        const off_t seekpos_aligned = pos - (pos % 512);
-        const size_t seek_delta = (size_t)(pos - seekpos_aligned);
-        BOOLEAN use_read = (seek_delta != 0) || ((readsize_aligned-size) != 0);
-
         assert(interactive || rw);
-
-        /* Aloc temp buffer if write is not aligned */
-        if (use_read)
-            scratch = alloc(readsize_aligned);
-        else
-            scratch = data;
-
-        did_change = 1;
-        if (lseek(fd, seekpos_aligned, 0) != seekpos_aligned) pdie("Seek to %lld",seekpos_aligned);
-
-        if (use_read)
-        {
-            /* Read aligned data */
-            if (read(fd, scratch, readsize_aligned) < 0) pdie("Read %d bytes at %lld",size,pos);
-
-            /* Patch data in memory */
-            memcpy((char *)scratch + seek_delta, data, size);
-
-            /* Seek back to the beginning of our read */ 
-            if (lseek(fd, seekpos_aligned, 0) != seekpos_aligned) pdie("Seek to %lld",seekpos_aligned);
-        }
-
-        /* Write it back */
-        if ((did = write(fd, scratch, readsize_aligned)) == (int)readsize_aligned)
-        {
-            if (use_read) free(scratch);
-            return;
-        }
-        if (did < 0) pdie("Write %d bytes at %lld", size, pos);
-        die("Wrote %d bytes instead of %d at %lld", did, size, pos);
+        if (!NT_SUCCESS(write_now(pos, size, data)))
+            pdie("Write %d bytes at %lld", size, pos);
+        return;
     }
 #else
     if (write_immed) {
@@ -404,33 +407,49 @@ void fs_write(off_t pos, int size, void *data)
     last = new;
 }
 
-#ifndef __REACTOS__
-static
-#endif
-void fs_flush(void)
-{
 #ifdef __REACTOS__
+/* Writes the queued changes that lie in the boot sector, or all the others. */
+static NTSTATUS flush_part(BOOLEAN BootSector)
+{
+    CHANGE *walk;
+    IO_STATUS_BLOCK IoStatusBlock;
+    NTSTATUS Status;
 
+    for (walk = changes; walk; walk = walk->next)
+    {
+        if ((walk->pos < 512) != BootSector)
+            continue;
+        Status = write_now(walk->pos, walk->size, walk->data);
+        if (!NT_SUCCESS(Status))
+            return Status;
+    }
+
+    return NtFlushBuffersFile(fd, &IoStatusBlock);
+}
+
+NTSTATUS fs_flush(void)
+{
     CHANGE *this;
-    int old_write_immed = (FsCheckFlags & FSCHECK_IMMEDIATE_WRITE);
+    NTSTATUS Status;
 
-    /* Disable writes to the list now */
-    FsCheckFlags |= FSCHECK_IMMEDIATE_WRITE;
+    /* The boot sector holds the dirty bit, and its change is queued first. Written first, it
+       would call a volume clean whose repair a power cut or a bad sector then interrupted. */
+    Status = flush_part(FALSE);
+    if (NT_SUCCESS(Status))
+        Status = flush_part(TRUE);
 
     while (changes) {
 	this = changes;
 	changes = changes->next;
-
-    fs_write(this->pos, this->size, this->data);
-
 	free(this->data);
 	free(this);
     }
 
-    /* Restore values */
-    if (!old_write_immed) FsCheckFlags ^= FSCHECK_IMMEDIATE_WRITE;
-
+    return Status;
+}
 #else
+static void fs_flush(void)
+{
     CHANGE *this;
     int size;
 
@@ -450,8 +469,8 @@ void fs_flush(void)
 	free(this->data);
 	free(this);
     }
-#endif
 }
+#endif
 
 int fs_close(int write)
 {

@@ -9,7 +9,11 @@ pub type PVOID = *mut c_void;
 pub type PULONG = *mut u32;
 pub type PCHAR = *mut c_char;
 #[repr(C)]
-pub struct _UNICODE_STRING { pub Length: u16, pub MaximumLength: u16, pub Buffer: *mut u16 }
+pub struct _UNICODE_STRING {
+    pub Length: u16,
+    pub MaximumLength: u16,
+    pub Buffer: *mut u16,
+}
 pub type PUNICODE_STRING = *mut _UNICODE_STRING;
 pub type PFMIFSCALLBACK = Option<unsafe extern "system" fn(u32, ULONG, PVOID) -> BOOLEAN>;
 pub const VOLUMEINUSE: u32 = 8;
@@ -45,7 +49,7 @@ extern "C" {
     pub fn fs_changed() -> c_int;
     pub fn fs_close(write: c_int) -> c_int;
     pub fn fs_dismount();
-    pub fn fs_flush();
+    pub fn fs_flush() -> NTSTATUS;
     pub fn fs_isdirty() -> BOOLEAN;
     pub fn fs_lock(LockVolume: BOOLEAN) -> NTSTATUS;
     pub fn fs_open(DriveRoot: PUNICODE_STRING, read_write: c_int) -> NTSTATUS;

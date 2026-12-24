@@ -63,9 +63,10 @@ void fs_write(off_t pos, int size, void *data);
    memory. */
 
 #ifdef __REACTOS__
-void fs_flush(void);
+NTSTATUS fs_flush(void);
 
-/* Writes the queued changes. The volume must be locked. */
+/* Writes the queued changes, the boot sector's last. The volume must be locked. After a
+   failure the rest is dropped, and the volume keeps its dirty bit. */
 
 #endif
 int fs_close(int write);
