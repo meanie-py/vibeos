@@ -57,31 +57,53 @@ pub fn flush_command(flush: bool, flush48: bool, address48: bool) -> Option<u8> 
 #[derive(Clone, Copy, Default)]
 pub struct Flushes {
     sent: u64,
-    silent_until: u64,
+    /// When the disk last let a flush run into the time limit; 0 if it has answered since.
+    unanswered: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Flush {
+    Send,
+    /// Send it: the disk gets another chance.
+    SendAgain,
+    /// Don't send it, and report an error.
+    Fail,
 }
 
 const SECOND: u64 = 10_000_000;
 /// A reset this soon after the flush was sent has some other cause than its time limit.
 const UNANSWERED: u64 = 5 * SECOND;
 /// Each try costs the caller the whole time limit, 40 seconds, so don't try every time.
-const SILENCE: u64 = 300 * SECOND;
+pub const SILENCE_SECONDS: u32 = 300;
+/// The flush at shutdown is the last chance, so it waits less. But the volumes are flushed just
+/// before it, and one wait is enough.
+const SILENCE_AT_SHUTDOWN: u64 = 60 * SECOND;
 
 impl Flushes {
-    /// Whether to send a flush. If not, it has to fail: the disk let an earlier one run into
-    /// the time limit. The flush at shutdown is the last chance, so it is always sent.
-    pub fn send(&mut self, now: u64, shutdown: bool) -> bool {
-        let send = shutdown || now >= self.silent_until;
-        if send {
-            self.sent = now;
-        }
-        send
+    pub fn next(&mut self, now: u64, shutdown: bool) -> Flush {
+        let silence = if shutdown {
+            SILENCE_AT_SHUTDOWN
+        } else {
+            u64::from(SILENCE_SECONDS) * SECOND
+        };
+        let answer = match self.unanswered {
+            0 => Flush::Send,
+            since if now.saturating_sub(since) >= silence => Flush::SendAgain,
+            _ => return Flush::Fail,
+        };
+        self.sent = now;
+        self.unanswered = 0;
+        answer
     }
 
-    /// The channel was reset while the disk was working on a flush.
-    pub fn reset(&mut self, now: u64) {
-        if now.saturating_sub(self.sent) >= UNANSWERED {
-            self.silent_until = now + SILENCE;
+    /// The channel was reset while the disk was working on a flush. True if the disk had its
+    /// time: its next flushes will fail.
+    pub fn reset(&mut self, now: u64) -> bool {
+        let late = now.saturating_sub(self.sent) >= UNANSWERED;
+        if late {
+            self.unanswered = now;
         }
+        late
     }
 }
 

@@ -612,6 +612,7 @@ unsafe fn ide_flush_cache(
     deviceExtension: PHW_DEVICE_EXTENSION,
     Srb: PSCSI_REQUEST_BLOCK,
 ) -> ULONG {
+    use crate::transfer_end::{flush_command, Flush};
     let lChannel = (*Srb).PathId as ULONG;
     let DeviceNumber = (*Srb).TargetId as ULONG;
     let chan: PHW_CHANNEL = (*deviceExtension).chan.add(lChannel as usize);
@@ -620,7 +621,7 @@ unsafe fn ide_flush_cache(
     let features = &(*(*chan).lun[DeviceNumber as usize])
         .IdentifyData
         .FeaturesSupport;
-    let Some(command) = crate::transfer_end::flush_command(
+    let Some(command) = flush_command(
         features.FlushCache() != 0,
         features.FlushCache48() != 0,
         features.Address48() != 0,
@@ -629,11 +630,19 @@ unsafe fn ide_flush_cache(
     };
     let shutdown = (*Srb).Function as ULONG == SRB_FUNCTION_SHUTDOWN;
     let now = ntkrnl_sys::ke::KeQueryInterruptTime();
-    if !(*(*chan).lun[DeviceNumber as usize])
+    match (*(*chan).lun[DeviceNumber as usize])
         .Flushes
-        .send(now, shutdown)
+        .next(now, shutdown)
     {
-        return flush_failed(Srb);
+        Flush::Send => {}
+        Flush::SendAgain => {
+            DbgPrint(
+                b"uniata: disk %lu:%lu gets another flush\n\0".as_ptr() as _,
+                lChannel,
+                DeviceNumber,
+            );
+        }
+        Flush::Fail => return flush_failed(Srb),
     }
 
     (*ata_req_core(AtaReq)).DataBuffer = core::ptr::null_mut();

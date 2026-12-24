@@ -144,20 +144,39 @@ fn a_disk_is_flushed_with_the_command_it_has() {
 fn a_disk_that_never_answers_a_flush_costs_one_time_limit() {
     const S: u64 = 10_000_000;
     let mut disk = Flushes::default();
-    assert!(disk.send(100 * S, false));
-    disk.reset(140 * S);
-    assert!(!disk.send(141 * S, false), "fails at once");
-    assert!(!disk.send(439 * S, false));
-    assert!(disk.send(200 * S, true), "the last flush is always tried");
-    assert!(disk.send(440 * S, false), "it gets another chance");
-    assert!(disk.send(441 * S, false), "and the disk answered");
+    assert_eq!(disk.next(100 * S, false), Flush::Send);
+    assert!(disk.reset(140 * S));
+    assert_eq!(disk.next(141 * S, false), Flush::Fail, "at once");
+    assert_eq!(disk.next(439 * S, false), Flush::Fail);
+    assert_eq!(disk.next(440 * S, false), Flush::SendAgain);
+    assert_eq!(disk.next(441 * S, false), Flush::Send, "it answered");
+}
+
+#[test]
+fn a_shutdown_waits_once_for_a_disk_that_does_not_answer() {
+    const S: u64 = 10_000_000;
+    let mut disk = Flushes::default();
+    assert_eq!(disk.next(100 * S, false), Flush::Send);
+    assert!(disk.reset(140 * S));
+    assert_eq!(
+        disk.next(141 * S, true),
+        Flush::Fail,
+        "right after a volume's"
+    );
+    assert_eq!(
+        disk.next(200 * S, true),
+        Flush::SendAgain,
+        "the last chance"
+    );
+    assert!(disk.reset(240 * S));
+    assert_eq!(disk.next(241 * S, true), Flush::Fail);
 }
 
 #[test]
 fn a_reset_for_another_reason_is_not_held_against_the_disk() {
     const S: u64 = 10_000_000;
     let mut disk = Flushes::default();
-    assert!(disk.send(100 * S, false));
-    disk.reset(101 * S);
-    assert!(disk.send(102 * S, false));
+    assert_eq!(disk.next(100 * S, false), Flush::Send);
+    assert!(!disk.reset(101 * S));
+    assert_eq!(disk.next(102 * S, false), Flush::Send);
 }

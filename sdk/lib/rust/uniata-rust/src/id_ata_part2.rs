@@ -1035,8 +1035,17 @@ pub unsafe extern "system" fn AtapiResetController__(
             // Only the first request has been sent; the others were waiting.
             let first = UniataGetCurRequest(chan);
             if !first.is_null() && (*first).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE {
-                let lun = (*chan).lun[(*first).TargetId as usize];
-                (*lun).Flushes.reset(ntkrnl_sys::ke::KeQueryInterruptTime());
+                let disk = (*first).TargetId;
+                let now = ntkrnl_sys::ke::KeQueryInterruptTime();
+                if (*(*chan).lun[disk as usize]).Flushes.reset(now) {
+                    ntkrnl_sys::driver_ddk::DbgPrint(
+                        b"uniata: disk %lu:%lu did not answer a flush: its flushes fail for %lu s\n\0"
+                            .as_ptr() as _,
+                        j,
+                        disk as ULONG,
+                        crate::transfer_end::SILENCE_SECONDS,
+                    );
+                }
             }
             while let Some(mut CurSrb) = {
                 let p = UniataGetCurRequest(chan);
@@ -1091,6 +1100,17 @@ pub unsafe extern "system" fn AtapiResetController__(
                             (*senseBuffer).AdditionalSenseCode = 0;
                             (*senseBuffer).AdditionalSenseCodeQualifier = 0;
                         }
+                    }
+
+                    // A flush that was still waiting, behind the other disk's request, has done
+                    // nothing wrong, and unlike a read or write nobody above repeats it.
+                    // Busy makes scsiport do that. There is one flush per disk at a time.
+                    if CompleteType == RESET_COMPLETE_ALL
+                        && CurSrb != first
+                        && (*CurSrb).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE
+                    {
+                        (*CurSrb).SrbStatus = SRB_STATUS_BUSY as UCHAR;
+                        (*CurSrb).ScsiStatus = SCSISTAT_BUSY as UCHAR;
                     }
 
                     let atapi_dev = ((*(*chan).lun[i as usize]).DeviceFlags & DFLAGS_ATAPI_DEVICE) != 0;
