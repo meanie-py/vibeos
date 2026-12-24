@@ -2833,17 +2833,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   VGA registers, which under UEFI's 1280x800 graphics mode say 160x800: 32 times the cells, far
   past the end of the text memory. It now uses the size of the mode it programmed.
   **Owner:** none. **Plan:** this entry. **Next:** decide whether install-smoke joins a scheduled run. **Done when:** i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
-- **Text setup is invisible (OPEN, found 2026-12-23).** blue.sys draws in VGA text memory
-  (0xB8000), which a graphics mode doesn't show, and both loaders hand over in one: UEFI at
-  1280x800, where the screen stays on "Loading ReactOS Setup...", and BIOS at 1024x768, where it
-  shows leftover text (screendumps on QEMU's std VGA). Unattended installs work; nobody can answer
-  a question. From the history: BIOS has done this since it came back (75286adca6a, 2026-10-05,
-  because the kernel's display path is framebuffer-only). install-smoke, four days younger, reads
-  only the serial log and never looked at the screen.
-  **Owner:** the fex lane. **Plan:** this entry. **Next:** a blue.sys back end that draws its cells
-  with a font into the loader's framebuffer, on top of textscreen-rust. **Done when:** screendumps
-  of a UEFI and a BIOS install show every setup page, each can be installed by keyboard, and
-  install-smoke fails when the pages can't be seen.
+- **Text setup was invisible (FIXED 2026-12-24).** blue.sys drew in VGA text memory (0xB8000),
+  which the graphics mode that both loaders hand over doesn't show. It now draws its cells into the
+  loader's framebuffer (bootfb-rust, textscreen-rust), enlarged by the largest whole number that
+  fits. install-smoke keeps a screenshot of every page and fails when one can't be read; amd64-uefi
+  is installed by keyboard, amd64-bios unattended (`VIBEOS_INSTALL_KEYBOARD`). Seen in QEMU: all 17
+  pages at 1280x800, 1920x1080 and 3840x2160 (UEFI) and at 1024x768 (BIOS, where the text is not
+  enlarged and so is small), and a bugcheck raised while blue.sys held its lock. No real machine has
+  shown it yet.
+- **NMIDebug's callback jumps into data, so an NMI hangs amd64 (OPEN, found 2026-12-24).** As in the
+  C, `NmiDbgCallback` (nmidebug-rust) calls the address of `KiBugCheckData[4]` as a function. That
+  page can't be executed: with an NMI injected through QMP during text setup, the CPU was found in
+  KiPageFault again and again, and neither HalHandleNMI's message nor a bugcheck appeared. The driver
+  is a boot driver on every install.
+  **Owner:** none. **Plan:** this entry. **Next:** decide what the callback should do (or drop the
+  driver), then inject an NMI on amd64. **Done when:** an NMI ends in a readable screen.
+- **No disk is checked at boot (OPEN, found 2026-12-24).** hivesys.inf's BootExecute is
+  `autocheck autochk`, without the volume or `*` that autochk needs, so it exits with 1 at once. With
+  `autochk *` patched into an installed disk it ran on C:, and its text was readable on the 1280x800
+  framebuffer. That FAT32 volume had its "clean" bit cleared in both FATs by hand, yet autochk did not
+  offer a repair: either the mark was wrong or the check misses it.
+  **Owner:** none. **Plan:** this entry. **Next:** find out why the mark was not seen, then add the
+  `*`. **Done when:** a volume left dirty is checked and repaired at the next boot.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).
