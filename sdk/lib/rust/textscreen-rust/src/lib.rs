@@ -7,6 +7,9 @@
 //! No kernel calls, so the tests run on the host.
 #![cfg_attr(not(test), no_std)]
 
+mod paint;
+pub use paint::{Font, Mode, Painter, Unusable, FONT_437, NOT_SHOWN};
+
 const TAB_WIDTH: usize = 8;
 const BLANK: u8 = b' ';
 
@@ -38,10 +41,14 @@ impl Screen {
     pub unsafe fn new(memory: *mut u8, size: usize, columns: usize, rows: usize) -> Option<Self> {
         let row = columns.checked_mul(2)?;
         let rows = rows.min(size.checked_div(row)?);
-        (!memory.is_null() && rows != 0).then_some(Screen { memory, columns, rows })
+        (!memory.is_null() && rows != 0).then_some(Screen {
+            memory,
+            columns,
+            rows,
+        })
     }
 
-    fn cells(&self) -> usize {
+    pub fn cells(&self) -> usize {
         self.columns * self.rows
     }
 
@@ -54,7 +61,11 @@ impl Screen {
     fn set(&mut self, cell: usize, part: Part, value: u8) {
         if cell < self.cells() {
             // SAFETY: the cell is inside the `columns * rows * 2` bytes `new` was promised.
-            unsafe { self.memory.add(cell * 2 + part as usize).write_volatile(value) }
+            unsafe {
+                self.memory
+                    .add(cell * 2 + part as usize)
+                    .write_volatile(value)
+            }
         }
     }
 
@@ -62,6 +73,14 @@ impl Screen {
         assert!(cell < self.cells());
         // SAFETY: as in `set`.
         unsafe { self.memory.add(cell * 2 + part as usize).read_volatile() }
+    }
+
+    /// A cell as VGA text memory has it: the character, and the attribute above it.
+    pub fn cell_at(&self, cell: usize) -> u16 {
+        u16::from_le_bytes([
+            self.get(cell, Part::Character),
+            self.get(cell, Part::Attribute),
+        ])
     }
 
     /// Writes `value(0)`, `value(1)`... to up to `count` cells from `x`, `y` on, and returns how
@@ -73,7 +92,9 @@ impl Screen {
         count: usize,
         mut value: impl FnMut(usize) -> u8,
     ) -> usize {
-        let Some(first) = self.cell(x, y) else { return 0 };
+        let Some(first) = self.cell(x, y) else {
+            return 0;
+        };
         let count = count.min(self.cells() - first);
         for i in 0..count {
             self.set(first + i, part, value(i));
@@ -89,7 +110,9 @@ impl Screen {
         count: usize,
         mut take: impl FnMut(usize, u8),
     ) -> usize {
-        let Some(first) = self.cell(x, y) else { return 0 };
+        let Some(first) = self.cell(x, y) else {
+            return 0;
+        };
         let count = count.min(self.cells() - first);
         for i in 0..count {
             take(i, self.get(first + i, part));
@@ -106,7 +129,8 @@ impl Screen {
         mut source: impl FnMut(usize) -> u8,
     ) {
         let Some(first) = self.cell(x, y) else { return };
-        if width > self.columns - first % self.columns || height > self.rows - first / self.columns {
+        if width > self.columns - first % self.columns || height > self.rows - first / self.columns
+        {
             return;
         }
         for i in 0..width * height {
@@ -123,14 +147,24 @@ impl Screen {
         length: usize,
         mut source: impl FnMut(usize) -> u8,
     ) -> Cursor {
-        let first = cursor.y.saturating_mul(self.columns).saturating_add(cursor.x);
+        let first = cursor
+            .y
+            .saturating_mul(self.columns)
+            .saturating_add(cursor.x);
         let room = self.cells().saturating_sub(first) * 2;
         for i in 0..length.min(room) {
-            let part = if i % 2 == 0 { Part::Character } else { Part::Attribute };
+            let part = if i % 2 == 0 {
+                Part::Character
+            } else {
+                Part::Attribute
+            };
             self.set(first + i / 2, part, source(i));
         }
         let end = first.saturating_add(length / 2);
-        Cursor { x: end % self.columns, y: (end / self.columns).min(self.rows - 1) }
+        Cursor {
+            x: end % self.columns,
+            y: (end / self.columns).min(self.rows - 1),
+        }
     }
 
     /// Processed output of one character: moves the cursor, and scrolls at the bottom.
@@ -212,11 +246,16 @@ mod tests {
         }
         fn screen(&mut self, columns: usize, rows: usize) -> Screen {
             let size = self.0.len() - 2 * GUARD_BYTES;
-            unsafe { Screen::new(self.0.as_mut_ptr().add(GUARD_BYTES), size, columns, rows).unwrap() }
+            unsafe {
+                Screen::new(self.0.as_mut_ptr().add(GUARD_BYTES), size, columns, rows).unwrap()
+            }
         }
         fn characters(&self) -> String {
             let cells = &self.0[GUARD_BYTES..self.0.len() - GUARD_BYTES];
-            cells.chunks(2).map(|c| if c[0] == UNTOUCHED { '.' } else { c[0] as char }).collect()
+            cells
+                .chunks(2)
+                .map(|c| if c[0] == UNTOUCHED { '.' } else { c[0] as char })
+                .collect()
         }
     }
 
@@ -224,7 +263,10 @@ mod tests {
         fn drop(&mut self) {
             let end = self.0.len() - GUARD_BYTES;
             let guards = self.0[..GUARD_BYTES].iter().chain(&self.0[end..]);
-            assert!(guards.copied().all(|b| b == UNTOUCHED), "written outside the screen");
+            assert!(
+                guards.copied().all(|b| b == UNTOUCHED),
+                "written outside the screen"
+            );
         }
     }
 
@@ -281,11 +323,17 @@ mod tests {
     fn writes_count_what_fits() {
         let mut memory = Memory::new(24);
         let mut screen = memory.screen(4, 3);
-        assert_eq!(screen.write((2, 1), Part::Character, 3, |i| b'a' + i as u8), 3);
+        assert_eq!(
+            screen.write((2, 1), Part::Character, 3, |i| b'a' + i as u8),
+            3
+        );
         assert_eq!(screen.write((3, 2), Part::Character, 9, |_| b'z'), 1);
         assert_eq!(screen.write((4, 0), Part::Character, 1, |_| b'!'), 0);
         let mut seen = Vec::new();
-        assert_eq!(screen.read((2, 1), Part::Character, 3, |_, c| seen.push(c)), 3);
+        assert_eq!(
+            screen.read((2, 1), Part::Character, 3, |_, c| seen.push(c)),
+            3
+        );
         assert_eq!(seen, b"abc");
         assert_eq!(memory.characters(), "......abc..z");
     }

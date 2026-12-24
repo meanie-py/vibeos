@@ -1001,6 +1001,8 @@ and 48 have no C function of that name. Of the rows whose C has a body, these ar
   `FREE_PORT_ALLOCATED_SENSE_BUFFER`, with their `_EX` forms). No port driver in the tree allocates one.
   `classpnp`'s `SrbSetSenseInfoBuffer` and its length twin must first handle extended requests, which they ignore.
 - `RtlCheckForOrphanedCriticalSections` (rtl-sync): off by default in the C, and no caller found.
+- `NtPowerInformation` has no `PlatformInformation` (0x42), which `cdrom` asks for at every start. The C lacks it
+  too; the kernel prints "PowerInformationLevel 0x42 is UNIMPLEMENTED" and the driver carries on.
 
 **arm64 features never written.** Not lost in translation: the arm64 C was a stub as well, and the x86 C
 does the work. (`KiSaveProcessorControlState` and its Restore are written, tested in QEMU, and untested on a
@@ -1024,6 +1026,14 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
 `IntDestroyPrimarySurface`, `STROBJ_vEnumStart`; `HalSendNMI` is the uniprocessor arm.
 
 ### Owed work (moved from closed docs)
+- [ ] **`repro verify`, run for real** *(filed 2026-12-24)*. Whether two builds of one commit give the
+  same bytes is unproven: until this date `build --clean` left most cells' images in place, so the
+  comparison could be of an image with itself. The command is fixed and unit-tested, not yet run on
+  a whole arch. **Owed:** `./vibeos-cli repro verify --arch amd64`, then `arm64` (it knows no i386),
+  each two builds without a cache, in a quiet stretch and agreed with the integrator, **before the
+  Rust 1.100 bump**, or nobody can tell which differences the bump brought; one real image
+  made different on purpose, which it must report; the time such a build takes.
+  **Owner:** lint-rs. **Plan:** this entry.
 - [ ] **Recursive deletes must not go through links** *(filed 2026-12-23)*. A condition for landing
   the first file system or network client that can report a reparse point (a disk driver, or a
   mounted share). Not reachable today: fastfat and cdfs are the only disk file systems, and neither
@@ -1231,8 +1241,12 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   content-addressed body blobs from its marker, and SKIPS, with the reason, a hit whose body is
   unit-local: 152-174 cells per arch in that tree. **Owner:** research. **Plan:** generalise
   lint-rs's msvcrt `archives` cell-cache fact (record each unit-local `*_rust.a`, restore it into
-  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. **Done when:** a
-  hit-heavy tree scans every cell, with 0 cache-skips.
+  `<crate>.cell-objs/` on a hit) and have the lint read the restored copy. A tree that never
+  linked a cell has no link line for it either (the build script's `output`): one filled from
+  the cache scanned 0 of 709 arm64 cells and failed (20261224-062540-1b79yF), so the cache has
+  to record that line too. Once hits can be read, a skipped cell should count as missing: today
+  the rule passes on 4 of 708. **Done when:** a hit-heavy tree scans every cell, with 0
+  cache-skips.
 - [ ] **`smoke --payload` boots twice** *(control-plane, 2026-12-20; research lane measured it)*:
   it first runs the plain desktop smoke boot, then `tests/qemu/test_payload.py` launches a
   second VM for the payload, so every payload lane pays a whole extra boot plus the gap to the
@@ -1501,6 +1515,34 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `Failed to open class key "{4D36E97B-...}"` (SCSI adapters) and `"{4D36E96A-...}"` (IDE)
     `(status c0000034)`: PnP starts these devices before the class installers have made the keys.
     An installed system has both keys afterwards.
+
+- **Console programs hear "logoff" at a shutdown, never "shutdown" (OPEN, 2026-12-23).** csrss's
+  `NotifyConsoleProcessForShutdown` always sends CTRL_LOGOFF_EVENT, whatever the user asked for, as
+  the C does ("In reality this should be way more complex"). Windows sends CTRL_SHUTDOWN_EVENT when
+  the system goes down. A service skips the default handler for both, but a program that saves its
+  state only at a shutdown never does. It matters more now that kernel32 runs handlers for both.
+  - **Owner:** research. **Plan:** this entry. **Next:** pick the event from the shutdown flags in
+    `consrv/shutdown.c`'s Rust twin. **Done when** a handler sees 5 at a logoff and 6 at a shutdown.
+- **Writing a partition table always reports success (OPEN, 2026-12-24).** partmgr's
+  IOCTL_DISK_SET_DRIVE_LAYOUT_EX drops the status of IoWritePartitionTableEx, as the C does, so a
+  partitioning tool is told a refused or failed write worked.
+  - **Owner:** research. **Plan:** this entry. **Next:** return the status, and check what the
+    installer and mountmgr do with a failure. **Done when** a refused table gives the program an error.
+- **Constants passed as call arguments are checked in a sixth of the files (OPEN, 2026-12-23).**
+  `scan_call_literal_vs_c` compares with the C copy inside a Rust file, and 1,251 of 7,818 have one.
+  Against the real C, about 100,000 functions have one match, and about 9,600 have several.
+  - **Owner:** research. **Plan:** this entry. **Next:** make the lint read the real C, as
+    `scan_assign_literal_vs_c` does; then choose the match for the 9,600. **Done when** both are in
+    the lint.
+- **A thread that ends in a running 32-bit program leaves about 3.5 pages behind (OPEN,
+  2026-12-23).** In the `threadend` payload, 1,000 threads that return cost a 32-bit program 3,547
+  pages and a 64-bit one none (`20261223-172534-e9VTVP`). The pages come back when the program ends,
+  and no thread object or csrss handle is left, so it is memory of the process: perhaps the thread's
+  64-bit stack or its emulator state, which is not checked. A 32-bit program that keeps starting
+  threads keeps growing.
+  - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
+    before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
+    as the 64-bit one.
 - **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
   wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
   `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
@@ -1773,6 +1815,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   had sent its one-shot probes by then, and QEMU drops data for a socket that is not connected. So
   the harness starts QEMU paused and lets the guest run once every echo server has its connection
   (`Vm::release_guest`, 90 s at most).
+  That was not enough either: in `20261223-220010-syk663` (logs in the same folder) the guest was let
+  go after 90 s and the connections arrived at 102.2 and 103.3 s. QEMU went to 127.0.0.1, where
+  Windows' localhost relay passes connections on to WSL. It now gets WSL's own address
+  (`backend::own_ip`), which leaves the relay out. The first five smokes with that all passed, with
+  every connection there within 1.2 s (`20261224-025419-aRsOM3` to `20261224-030255-v5CgjK`). The
+  count to 50 starts again with them.
   **Owner:** fex. **Plan:** this entry. **Next:** watch the gates: a rescued run says
   `guestfwd gfN: rescued by reconnect` in its summary.json (the smoke's `net` stage, the gate's
   `smoke:net`). **Done when:** 50 net runs in a row pass.
@@ -1828,6 +1876,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** none. **Plan:**
   [`arm64-kernel-preemption-plan.md`](../engineering/arm64-kernel-preemption-plan.md). **Next:** clear
   the `PCR_FETCH_ARM64` rows. **Done when:** none is left in the baseline.
+
+- **amd64: on a processor without XSAVE, a thread switch keeps no floating-point state (OPEN, found
+  2026-12-24).** `KiSwapContextResume` (`ke/amd64/thrdini.rs`) saves and restores the x87/SSE state
+  only when the thread's `NpxState` isn't 0. It is set from `XState.EnabledFeatures`, which by
+  reading stays 0 without XSAVE, so one thread's state can reach another. The C has the same
+  condition. The TCG lanes run on QEMU's default processor, which has no XSAVE; KVM boots with
+  `-cpu host` are affected only if the host has none. Suspected effect, not proven: ucrtbase's 32-bit
+  `misc` test failed once in the gate's wow64-wine lane at two processors
+  (`20261224-050817-7drkHU`, misc.c:1455 "expected 3, got 13": one floating-point exception flag
+  too many, 1 of 198,593 checks). **Owner:** smp-bringup; CRT measures how often the test fails.
+  **Plan:** this entry. **Next:** a test with two threads that hold different floating-point state on
+  one processor, with and without XSAVE. **Done when:** that test passes without XSAVE, and the
+  failure in `misc` is explained or stays away in CRT's repeated runs.
 
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`; unowned).** Run 6 of
@@ -2647,6 +2708,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
   **Done when:** CcPinRead_drv.c:662 passes.
 
+- **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
+  `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
+  the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.
+  **Plan:** this entry. **Next:** check what Windows 11 answers, then pass the request to the device below.
+  **Done when:** `idesum` prints no `flush: error`.
+- **IDE disks stay in PIO on every untested chip (OPEN, 2026-12-24).** Only the PIIX3 and PIIX4 IDE
+  controllers have run, so only they use DMA (`TESTED_IDE`, `uniata-rust` `dma_choice.rs`). The
+  AMD/nVidia, VIA, HPT, Cyrix, CMD, ITE and SiI code has only been read (AMD and HPT timings compared
+  with ReactOS's newer ATA driver), and so have the PIO timings in it, so those drives keep the timing
+  the firmware set. SATA controllers in IDE mode count as untested, too. The boot line says
+  "chip not tested, PIO", and `/IDEDMA` tries DMA. AHCI is not affected. **Owner:** none. **Plan:** this
+  entry. **Next:** run `idesum` with `/IDEDMA` on any such board, on a disk with nothing important
+  (`optiplex-bench.md`, "Known gaps", has the first candidate). **Done when:** each chip a user reports is
+  in `TESTED_IDE`.
 - **uniata reports a disk over 2 TiB wrongly in one answer (OPEN, found by reading 2026-12-22).**
   `SCSIOP_READ_CAPACITY` and `IdeVerify` (`uniata-rust` `id_ata_part3.rs`) cut the sector count to 32
   bits. The first should answer `0xFFFFFFFF`, which tells the disk class to ask with
@@ -2878,17 +2953,31 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   VGA registers, which under UEFI's 1280x800 graphics mode say 160x800: 32 times the cells, far
   past the end of the text memory. It now uses the size of the mode it programmed.
   **Owner:** none. **Plan:** this entry. **Next:** decide whether install-smoke joins a scheduled run. **Done when:** i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
-- **Text setup is invisible (OPEN, found 2026-12-23).** blue.sys draws in VGA text memory
-  (0xB8000), which a graphics mode doesn't show, and both loaders hand over in one: UEFI at
-  1280x800, where the screen stays on "Loading ReactOS Setup...", and BIOS at 1024x768, where it
-  shows leftover text (screendumps on QEMU's std VGA). Unattended installs work; nobody can answer
-  a question. From the history: BIOS has done this since it came back (75286adca6a, 2026-10-05,
-  because the kernel's display path is framebuffer-only). install-smoke, four days younger, reads
-  only the serial log and never looked at the screen.
-  **Owner:** the fex lane. **Plan:** this entry. **Next:** a blue.sys back end that draws its cells
-  with a font into the loader's framebuffer, on top of textscreen-rust. **Done when:** screendumps
-  of a UEFI and a BIOS install show every setup page, each can be installed by keyboard, and
-  install-smoke fails when the pages can't be seen.
+- **Text setup was invisible (FIXED 2026-12-24).** blue.sys drew in VGA text memory (0xB8000),
+  which the graphics mode that both loaders hand over doesn't show. It now draws its cells into the
+  loader's framebuffer (bootfb-rust, textscreen-rust), enlarged by the largest whole number that
+  fits. install-smoke keeps a screenshot of every page and fails when one can't be read; amd64-uefi
+  is installed by keyboard, amd64-bios unattended (`VIBEOS_INSTALL_KEYBOARD`). Seen in QEMU: all 17
+  pages at 1280x800, 1920x1080 and 3840x2160 (UEFI) and at 1024x768 (BIOS, where the text is not
+  enlarged and so is small), and a bugcheck raised while blue.sys held its lock. No real machine has
+  shown it yet. A whole page takes 73 ms to draw at 3840x2160 under TCG and 12 ms at 1280x800;
+  during the file copy, drawing takes about 1% of the time at both. Text at 1024x768 can only grow if
+  the BIOS loader picks a mode of at least 1280x800; that is not planned.
+- **NMIDebug's callback jumps into data, so an NMI hangs amd64 (OPEN, found 2026-12-24).** As in the
+  C, `NmiDbgCallback` (nmidebug-rust) calls the address of `KiBugCheckData[4]` as a function. That
+  page can't be executed: with an NMI injected through QMP during text setup, the CPU was found in
+  KiPageFault again and again, and neither HalHandleNMI's message nor a bugcheck appeared. The driver
+  is a boot driver on every install.
+  **Owner:** none. **Plan:** this entry. **Next:** decide what the callback should do (or drop the
+  driver), then inject an NMI on amd64. **Done when:** an NMI ends in a readable screen.
+- **No disk is checked at boot (OPEN, found 2026-12-24).** hivesys.inf's BootExecute is
+  `autocheck autochk`, without the volume or `*` that autochk needs, so it exits with 1 at once. With
+  `autochk *` patched into an installed disk it ran on C:, and its text was readable on the 1280x800
+  framebuffer, though strips of the boot logo's background stay behind it (so already before setup
+  became visible). That FAT32 volume had its "clean" bit cleared in both FATs by hand, yet autochk did not
+  offer a repair: either the mark was wrong or the check misses it.
+  **Owner:** none. **Plan:** this entry. **Next:** find out why the mark was not seen, then add the
+  `*`. **Done when:** a volume left dirty is checked and repaired at the next boot.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).

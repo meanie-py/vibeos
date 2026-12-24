@@ -10,6 +10,7 @@
 #![cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #![allow(non_snake_case, non_upper_case_globals, dead_code, unused_unsafe, unused_imports, unused_variables, unused_mut)]
 
+use ntkrnl_sys::hal_ddk::_CM_SHARE_DISPOSITION_CmResourceShareShared as CmResourceShareShared;
 use ntkrnl_sys::hal_ddk::{
     BOOLEAN, CCHAR, HANDLE, KIRQL, KSPIN_LOCK, NTSTATUS, PVOID, UCHAR, ULONG, ULONG_PTR, USHORT,
     BUS_HANDLER, CM_FULL_RESOURCE_DESCRIPTOR, CM_PARTIAL_RESOURCE_DESCRIPTOR, CM_RESOURCE_LIST,
@@ -1476,7 +1477,7 @@ pub unsafe extern "system" fn HalpAssignPCISlotResources(
         && 0xFF != PciConfig.u.type0.InterruptLine
     {
         (*Descriptor).Type = CmResourceTypeInterrupt as u8;
-        (*Descriptor).ShareDisposition = 2;
+        (*Descriptor).ShareDisposition = CmResourceShareShared as u8;
         (*Descriptor).Flags = CM_RESOURCE_INTERRUPT_LEVEL_SENSITIVE;
         (*Descriptor).u.Interrupt.Level = PciConfig.u.type0.InterruptLine as ULONG;
         (*Descriptor).u.Interrupt.Vector = PciConfig.u.type0.InterruptLine as ULONG;
