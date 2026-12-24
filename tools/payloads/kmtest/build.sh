@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tools/payloads/kmtest/build.sh — cross-compile the kmtest sweep runner.
-# Usage: tools/payloads/kmtest/build.sh [arm64|amd64|i386|all]   # default: all
+# Usage: tools/payloads/kmtest/build.sh [arm64|amd64|all]   # default: all
 # Outputs: tools/payloads/kmtest/kmtest-sweep-<arch>.exe (gitignored;
 # consumed via payload.yaml when VIBEOS_PAYLOAD=kmtest).
 set -euo pipefail
@@ -10,9 +10,9 @@ ROOT="$(cd "$HERE/../../.." && pwd)"
 TC="$ROOT/.build-tools/llvm-mingw/bin"
 
 ARCHES="${1:-all}"
-[ "$ARCHES" = "all" ] && ARCHES="arm64 amd64 i386"
+[ "$ARCHES" = "all" ] && ARCHES="arm64 amd64"
 
-declare -A CC=( [arm64]=aarch64-w64-mingw32-gcc [amd64]=x86_64-w64-mingw32-gcc [i386]=i686-w64-mingw32-gcc )
+declare -A CC=( [arm64]=aarch64-w64-mingw32-gcc [amd64]=x86_64-w64-mingw32-gcc )
 
 for A in $ARCHES; do
     echo "[kmtest] building kmtest-sweep-$A.exe"

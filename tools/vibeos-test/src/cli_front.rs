@@ -1793,11 +1793,11 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     const TIMEOUT: u64 = 2 * 3600 + 900;
     let arch = crate::smoke_run::vm_arch(args["arch"].as_str().unwrap_or(""))?;
     let mut run = Run::new("install-smoke", &arch)?;
-    if !matches!(arch.as_str(), "amd64-bios" | "amd64-uefi" | "i386-uefi") {
+    if !matches!(arch.as_str(), "amd64-bios" | "amd64-uefi") {
         run.add(Stage::new(
             "install",
             "fail",
-            "amd64-bios, amd64-uefi or i386-uefi (arm64 has no IDE bus for the disks)",
+            "amd64-bios or amd64-uefi (arm64 has no IDE bus for the disks)",
         ));
         return run.finalize(repo);
     }

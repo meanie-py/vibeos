@@ -1465,6 +1465,20 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
+- **Paged pool on 64-bit is 32 MB whatever the RAM, and a full apitest sweep fills it (cause known,
+  fix on a branch, 2026-12-23).** In 20261223-093928-mHOWGr (amd64, about 315 subtests into the
+  sweep) a new registry key found no room and the kernel crashed in the cleanup. With the WoW64
+  stage and a pool dump, 20261223-142957-voTNs8 was refused at 8185 of 8192 paged pool pages, with
+  34125 of 115769 pages committed. A full pool shows as error 1450
+  (STATUS_INSUFFICIENT_RESOURCES), for example from NtCreateKey in NtDeleteKey, which is easy to
+  take for a flaky test.
+  - **The crash** is fixed (517 for a new key, 519 for the parent's index and a loaded hive's
+    link), and a full pool now logs who holds it. The kernel test ExPools fills the pool on purpose:
+    its `[POOL] no room` lines name tag `KmPa` and are no shortage.
+  - **The size:** branch `paged-pool-from-ram`. The same sweep on it had no refused allocation and
+    passed NtDeleteKey (20261223-162402-gDIrxG).
+  - **Owner:** conformance. **Next:** land `paged-pool-from-ram`. **Done when** it is on master
+    and a full apitest sweep with the WoW64 stage there has no `[POOL] no room` line.
 - **Setup files still install two drivers that are gone: parport and fdc (OPEN, small, 2026-12-23).**
   `dc52225e248` removed `parport.sys` and `fdc.sys`, but `media/inf/ports.inf` and `media/inf/fdc.inf`
   still add their services, so PnP tries to load them for ACPI\PNP0400 and ACPI\PNP0700 and says

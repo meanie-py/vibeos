@@ -12,8 +12,8 @@ Invoke it via the repo-root wrapper (worktree-aware — finds the right Python):
 ./vibeos-cli <subcommand> --arch <arch> [opts]
 ```
 
-`<arch>` is one of `i386 amd64 arm64` (or the explicit `i386-uefi`/`amd64-uefi`
-aliases — x86 boots UEFI now, BIOS is dead). **There is no default arch on
+`<arch>` is one of `amd64 arm64` (or the explicit `amd64-uefi`/`amd64-bios`), and `i386`
+for `build` only: it feeds SysWOW64 and no longer boots. **There is no default arch on
 purpose** — agents bisecting across arches must say which one, every time.
 
 ---
@@ -414,7 +414,7 @@ tripwire arming, sha and duration; failure artifacts are copied out of
 reboot-volatile `/tmp`. `farm-report` clusters failures into ranked
 `(arch, classification, stop code, top symbol)` families with sample paths —
 a 1-in-50 flake becomes overnight statistics instead of lore. Canonical
-overnight soak: `farm --arches i386,amd64,arm64 --minutes 480 --tripwire
+overnight soak: `farm --arches amd64,arm64 --minutes 480 --tripwire
 "SPECIALPOOL=*"`. Staleness-gated like smoke.
 
 **`farm --payload NAME` soaks a payload instead of a bare boot.** Every boot runs
@@ -1301,18 +1301,18 @@ for the remaining measurement and invalidation work.
 # targeted source-scanner investigation (explicitly partial; never a landing gate)
 ./vibeos-cli check --arch amd64 --strict --only scan_orphan_modules,verify_match_consts
 
-# edit Rust → fast warm check it still boots i386
-./vibeos-cli build  --arch i386 && ./vibeos-cli smoke --arch i386
+# edit Rust → fast warm check it still boots
+./vibeos-cli build  --arch amd64 && ./vibeos-cli smoke --arch amd64
 
 # before believing green / handing off: cold build, all three
 for a in i386 amd64 arm64; do ./vibeos-cli build --arch $a --clean; done
-for a in i386 amd64 arm64; do ./vibeos-cli smoke --arch $a; done
+for a in amd64 arm64; do ./vibeos-cli smoke --arch $a; done
 
 # chase a flake
 ./vibeos-cli smoke --arch amd64 --repeat 5
 
 # a boot is hanging early — watch a specific marker, fail fast
-./vibeos-cli boot --arch i386 --until "KiSystemStartup" --fail-on "BugCheck"
+./vibeos-cli boot --arch amd64 --until "KiSystemStartup" --fail-on "BugCheck"
 
 # kernel BUGCHECK — gdb over the real (UEFI) boot (debug verbs take POSITIONAL arch)
 RUN=$(./vibeos-cli debug start amd64 --gdb | tail -1)
@@ -1341,7 +1341,7 @@ is the design rationale and section references (`§N`) cited throughout the code
 
 ## Gotchas worth internalizing
 
-- **No default arch** — always pass `--arch`. Aliases: `i386`/`amd64` resolve to
+- **No default arch** — always pass `--arch`. Alias: `amd64` resolves to
   the UEFI boot config; `base_arch()` keys the build dir, `vm_arch()` keys the
   boot config.
 - **Warm build flag is a warning, not a pass** — cargo incremental can mask a
