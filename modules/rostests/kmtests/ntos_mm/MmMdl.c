@@ -701,9 +701,10 @@ SettledPages(VOID)
     return Last;
 }
 
-/* Creates threads and processes, with no page free or with all of them, and ends them again. */
+/* Creates threads and processes, with no page free or with all of them, and ends them again.
+ * Returns the number of processes created. */
 static
-VOID
+ULONG
 CreateRound(
     _In_ BOOLEAN Drained)
 {
@@ -718,7 +719,7 @@ CreateRound(
     KeInitializeEvent(&NoPage.Release, NotificationEvent, FALSE);
     Creator = KmtStartThread(NoPageCreator, &NoPage);
     if (skip(Creator != NULL, "No thread\n"))
-        return;
+        return 0;
 
     if (Drained)
     {
@@ -773,30 +774,36 @@ CreateRound(
     }
     ok_eq_long(NoPage.OnPageZero, 0L);
     ok_eq_long(NoPage.Damaged, 0L);
+    return NoPage.ProcessCount + NoPage.ProgramsCreated;
 }
 
+/* A process that ends keeps this many pages (roadmap, "Every process that ends keeps a few
+ * pages"). Whoever fixes that makes this 0. */
+#define KNOWN_LEAK 2
+
 /* The first round fills the caches (stacks kept for reuse, pool that grew). After that a round
- * must give back what it took. Other programs start and end meanwhile and move the count by
- * hundreds of pages either way, so rounds go on until one is quiet. With a leak none is. */
+ * must give back what it took, but for KNOWN_LEAK. Other programs start and end meanwhile and
+ * move the count by hundreds of pages either way, so rounds go on until one is quiet. With
+ * another leak none is. */
 #define NO_PAGE_ROUNDS 20
-#define NO_PAGE_NOISE 48
+#define NO_PAGE_NOISE 16
 
 static
 VOID
 TestCreateWithoutPages(VOID)
 {
-    ULONG Free, Last = 0, Round;
+    ULONG Free, Last = 0, Processes, Round;
     LONG Lost;
     BOOLEAN Quiet = FALSE;
 
     for (Round = 1; Round <= NO_PAGE_ROUNDS && !Quiet; Round++)
     {
-        CreateRound(TRUE);
-        CreateRound(FALSE);
+        Processes = CreateRound(TRUE);
+        Processes += CreateRound(FALSE);
         Free = SettledPages();
         ok(Free != 0, "No page count\n");
-        Lost = (LONG)(Last - Free);
-        trace("Round %lu: %lu pages free\n", Round, Free);
+        Lost = (LONG)(Last - Free - KNOWN_LEAK * Processes);
+        trace("Round %lu: %lu pages free, %lu processes\n", Round, Free, Processes);
         Quiet = Round > 2 && Lost >= -NO_PAGE_NOISE && Lost <= NO_PAGE_NOISE;
         Last = Free;
     }
