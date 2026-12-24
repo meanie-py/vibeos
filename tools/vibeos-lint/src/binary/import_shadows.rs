@@ -610,9 +610,10 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 /// Whether so few cells were judged that finding nothing means nothing: fewer than half.
 ///
 /// The skipped ones are nearly all cells that the cell cache restored from an entry without
-/// link facts, which real links record since 24 December 2026. The gates of the two days before
-/// judged 67 to 99% of them, a green one among those at 69%, so a stricter limit would stop
-/// good batches; a seeded tree passed with 4 of 708.
+/// link facts, which real links record since 24 December 2026. Of those only the ones with a
+/// unit-local body, up to about 230 an arch, cannot be judged in a tree that linked them once:
+/// 45 of the 46 gates of 22 to 24 December judged 66 to 99% of the cells and one none, so a
+/// stricter limit would stop good batches. A seeded tree passed with 4 of 708.
 /// Planned end: once every entry has them (roadmap, "scan_import_shadows can't judge a cell
 /// that an older cell-cache entry restored"), every skipped cell is missing, and this goes.
 fn too_few(scanned: usize, skipped: usize) -> bool {
