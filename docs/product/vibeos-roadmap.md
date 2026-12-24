@@ -1437,7 +1437,9 @@ Open items moved out of docs archived that day. None has an owner.
   `VideoPortCallout` (registered with the port driver, which nothing makes call it),
   `EngpFileIoRequest` (behind `EngFileWrite`) and `EngFileIoControl` (both exported for display
   drivers). `EngpUpdateMonitorDevices` runs at boot but stops at sysfb's "not supported", so its
-  monitor listing is untested too. **Done when:** a test display driver drives each of them.
+  monitor listing is untested too. **Done when:** a test display driver drives each of them. The same
+  driver should cover two fixes that landed without a test: `EngDeleteDriverObj` with a locked object,
+  and the size check of a new surface (upstream c3f5a94860e and 5e76d075f10).
 - [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
   `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
   registers none. Windows gives such a display a generic non-PnP monitor.
