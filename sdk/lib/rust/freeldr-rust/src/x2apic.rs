@@ -30,11 +30,12 @@ unsafe fn is_locked() -> bool {
 
 /// Why this machine can't be booted because of its APIC mode, or None.
 pub unsafe fn refusal() -> Option<&'static core::ffi::CStr> {
-    if __cpuid(1).edx & (1 << 9) == 0 || rdmsr(MSR_APIC_BASE) & APIC_BASE_X2APIC == 0 {
+    let test_locked = has_tripwire(b"X2APICLOCKED");
+    if !test_locked && (__cpuid(1).edx & (1 << 9) == 0 || rdmsr(MSR_APIC_BASE) & APIC_BASE_X2APIC == 0) {
         return None;
     }
     dbgcon_str(b"[FLDR] the firmware left the local APIC in x2APIC mode\r\n");
-    if is_locked() {
+    if test_locked || is_locked() {
         return Some(c"This computer's firmware locked the processors in x2APIC mode, which is not supported yet.\nTurn x2APIC off in the firmware setup, if it has that setting.");
     }
     if rdmsr(MSR_X2APIC_ID) as u32 > XAPIC_MAX_ID {
@@ -88,10 +89,10 @@ fn has_tripwire(token: &[u8]) -> bool {
     false
 }
 
-/// For the test: hand over as such firmware does (tripwire X2APIC). Interrupts are off, and
+/// For the test: hand over as such firmware does (tripwire X2APIC or X2APICLOCKEDAP). Interrupts are off, and
 /// nothing between here and the kernel uses the APIC.
 pub unsafe fn enter_for_test() {
-    if !has_tripwire(b"X2APIC") {
+    if !has_tripwire(b"X2APIC") && !has_tripwire(b"X2APICLOCKEDAP") {
         return;
     }
     if __cpuid(1).ecx & (1 << 21) == 0 {
