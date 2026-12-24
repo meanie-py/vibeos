@@ -124,14 +124,14 @@ class Watch:
             self.blank = 0 if seen else self.blank + 1
             self.most_blank = max(self.most_blank, self.blank)
             name = page(self.rows)
-            new = name is not None and name not in self.pages
-            if new:
+            again, self.fresh = self.fresh, None
+            if name is not None and name not in self.pages:
                 self.pages.append(name)
-            if new or (name is not None and name == self.fresh):
+                again = self.fresh = name
+            if name is not None and name == again:
                 stem = f"{self.pages.index(name) + 1:02d}-{name}"
                 image.save(self.folder / f"{stem}.png")
                 (self.folder / f"{stem}.txt").write_text("\n".join(self.rows) + "\n", "utf-8")
-            self.fresh = name if new else None
         return name
 
 
