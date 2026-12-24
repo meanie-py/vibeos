@@ -479,7 +479,10 @@ itself a translation), the in-crate definition, or the C prototype. **Guards:** 
 definition: vs the in-crate `#[no_mangle]` definition, the island, and for C returns the
 cohab/stub definitions; reports `RETURN NARROWED` for a pointer/8-byte definition read
 narrower and for a non-boolean word read as one byte; a merely narrower read elsewhere is not
-reported, since little-endian takes the low bytes), `extern_static_width` (statics over C
+reported, since little-endian takes the low bytes; `LINKED RETURN WIDTH` and `RETURN OF
+NOTHING` compare with the definition in ANOTHER crate of the same image, or of a DLL that
+exports the name, and say whether a caller reads the result: ps-rust tested a LONG that
+ntoskrnl-rust's PspClearCrossThreadFlag never returned), `extern_static_width` (statics over C
 `__asm__`-labelled data), `extern_arity` (parameter COUNT), `bool_width`, `varargs_spec_arity`.
 Scope the oracle to what the crate LINKS: kernel and user mode each have a `RegEnumValueW` and
 they are not the same function (win32k's takes 7 parameters, the Win32 one 8 — a global
