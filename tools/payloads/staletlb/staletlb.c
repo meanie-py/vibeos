@@ -1,12 +1,18 @@
 /* A page taken away on one processor must be gone on the others too. One thread writes to a page
  * without pause on processor 1; the main thread, on processor 0, protects, unmaps or decommits it.
  * Once that call has returned, the writer must fault on its next write. A writer that carries on
- * is using a stale address translation, and writes into a page that may have a new owner. */
+ * is using a stale address translation, and writes into a page that may have a new owner.
+ *
+ * Each kind runs in several new processes: what the kernel knows about where a process runs is kept
+ * per process, and can be right by accident in one of them (a kernel with the bug passed one boot in
+ * three when all of this ran in one process). */
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdarg.h>
 
-#define ROUNDS 50               /* of each kind */
+#define ROUNDS 25               /* in a process */
+#define PROCESSES 6             /* for each kind */
 
 static volatile LONG *page;     /* what the writer writes to */
 static volatile LONG written;   /* the writer's count, in a page that stays */
@@ -107,15 +113,35 @@ static void kind(int k)
     if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
 }
 
-int main(void)
+/* One kind in a new process of this program. */
+static void child(const char *self, int k)
 {
-    SYSTEM_INFO si; int k;
+    char cmd[MAX_PATH + 20]; STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi; DWORD code = 99;
+    sprintf(cmd, "\"%s\" %d", self, k);
+    if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        say("[STALETLB] FAIL cannot start a process, error %lu\n", GetLastError()); failed = 1; return;
+    }
+    if (WaitForSingleObject(pi.hProcess, 120000) != WAIT_OBJECT_0) TerminateProcess(pi.hProcess, 98);
+    else GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    if (code > 1) say("[STALETLB] FAIL %s: the process ended with %lu\n", names[k], code);
+    if (code) failed = 1;
+}
+
+int main(int argc, char **argv)
+{
+    SYSTEM_INFO si; char self[MAX_PATH]; int k, i;
     GetSystemInfo(&si);
     if (si.dwNumberOfProcessors < 2) { say("[STALETLB] FAIL needs two processors (--smp 2)\n[STALETLB] done FAIL\n"); return 1; }
     SetThreadAffinityMask(GetCurrentThread(), 1);
-    resume = CreateEventA(NULL, FALSE, FALSE, NULL);
-    AddVectoredExceptionHandler(1, fault);
-    for (k = PROTECT; k <= DECOMMIT; k++) kind(k);
+    if (argc > 1) {
+        resume = CreateEventA(NULL, FALSE, FALSE, NULL);
+        AddVectoredExceptionHandler(1, fault);
+        kind(atoi(argv[1]));
+        ExitProcess(failed);
+    }
+    GetModuleFileNameA(NULL, self, sizeof self);
+    for (k = PROTECT; k <= DECOMMIT; k++) for (i = 0; i < PROCESSES; i++) child(self, k);
     say("[STALETLB] done %s\n", failed ? "FAIL" : "PASS");
     ExitProcess(failed);
 }
