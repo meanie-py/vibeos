@@ -4,6 +4,7 @@ use crate::types::*;
 #[link(name = "ntoskrnl.exe", kind = "raw-dylib", modifiers = "+verbatim")]
 extern "C" { static InitSafeBootMode: ULONG; }
 use crate::glue::*;
+use scsi_sense::ScsiGetSenseKeyAndCodes;
 use core::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ushort};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
@@ -56,7 +57,6 @@ extern "C" {
     fn InsertTailList(ListHead: *mut LIST_ENTRY, Entry: *mut LIST_ENTRY);
     fn RemoveHeadList(ListHead: *mut LIST_ENTRY) -> *mut LIST_ENTRY;
     fn GetSrbScsiData( srb: *mut STORAGE_REQUEST_BLOCK, data_out: *mut u8, data_length: *mut u32, scsi_status: *mut u8, sense_buffer: *mut *mut core::ffi::c_void, sense_buffer_length: *mut u8, ) -> *mut CDB;
-    fn ScsiGetSenseKeyAndCodes( sense_buffer: *const core::ffi::c_void, sense_buffer_length: u8, options: u8, sense_key: *mut u8, asc: *mut u8, ascq: *mut u8, ) -> u8;
 }
 unsafe extern "system" {
     fn _InterlockedExchange(Target: *mut i32, Value: i32) -> i32;
@@ -2846,7 +2846,7 @@ pub unsafe extern "system" fn DiskFdoProcessError(
             validSense = ScsiGetSenseKeyAndCodes(
                 senseBuffer,
                 senseBufferLength,
-                (SCSI_SENSE_OPTIONS_FIXED_FORMAT_IF_UNKNOWN_FORMAT_INDICATED) as u8,
+                SCSI_SENSE_OPTIONS_FIXED_FORMAT_IF_UNKNOWN_FORMAT_INDICATED,
                 &raw mut senseKey,
                 &raw mut asc,
                 &raw mut ascq,

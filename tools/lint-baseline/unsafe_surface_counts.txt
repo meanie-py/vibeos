@@ -72,7 +72,7 @@ charmap-rust 47
 chcp-rust 1
 chkdsk-rust 6
 cicero-rust 2166
-classpnp-rust 455
+classpnp-rust 437
 clb-rust 9
 cleanmgr-rust 174
 clip-rust 3
@@ -165,7 +165,7 @@ devmgmt-rust 1
 devmgr-rust 462
 dhcpcsvc-rust 163
 dinput-rust 326
-disk-rust 130
+disk-rust 129
 diskpart-rust 143
 dllhost-rust 1
 dmband-rust 58
