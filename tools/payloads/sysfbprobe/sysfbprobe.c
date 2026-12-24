@@ -362,13 +362,14 @@ static void check_text_screen_refused(void)
     const DWORD reset_screen = CTL_CODE(FILE_DEVICE_SCREEN, 0x800, METHOD_BUFFERED, FILE_WRITE_ACCESS);
     ULONG enable = 1;
     DWORD got = 0;
-    CHECK(!DeviceIoControl(screen, reset_screen, &enable, sizeof(enable), NULL, 0, &got, NULL),
-          "the text screen took the display from the desktop\n");
+    BOOL taken = DeviceIoControl(screen, reset_screen, &enable, sizeof(enable), NULL, 0, &got, NULL);
+    CHECK(!taken, "the text screen took the display from the desktop\n");
     /* Written text is kept by the driver and must not reach the picture. */
     WriteFile(screen, "text setup", 10, &got, NULL);
     CloseHandle(screen);
     check_screen("text screen");
-    SAY("text screen: refused while the desktop runs\n");
+    if (!taken)
+        SAY("text screen: refused while the desktop runs\n");
 }
 
 static int persist(void)

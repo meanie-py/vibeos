@@ -952,7 +952,7 @@ def _see_the_end(vm: QemuVM, watch: setupscreen.Watch) -> None:
     """Setup prints its marker while it shows its last page, and that page stays for 15 seconds
     when nobody presses a key."""
     end = time.monotonic() + 12
-    while time.monotonic() < end and "success" not in watch.pages:
+    while time.monotonic() < end and ("success" not in watch.pages or watch.fresh):
         try:
             watch.look(vm)
         except (TimeoutError, ConnectionError, RuntimeError, OSError, QmpError):

@@ -2840,7 +2840,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   is installed by keyboard, amd64-bios unattended (`VIBEOS_INSTALL_KEYBOARD`). Seen in QEMU: all 17
   pages at 1280x800, 1920x1080 and 3840x2160 (UEFI) and at 1024x768 (BIOS, where the text is not
   enlarged and so is small), and a bugcheck raised while blue.sys held its lock. No real machine has
-  shown it yet.
+  shown it yet. A whole page takes 73 ms to draw at 3840x2160 under TCG and 12 ms at 1280x800;
+  during the file copy, drawing takes about 1% of the time at both. Text at 1024x768 can only grow if
+  the BIOS loader picks a mode of at least 1280x800; that is not planned.
 - **NMIDebug's callback jumps into data, so an NMI hangs amd64 (OPEN, found 2026-12-24).** As in the
   C, `NmiDbgCallback` (nmidebug-rust) calls the address of `KiBugCheckData[4]` as a function. That
   page can't be executed: with an NMI injected through QMP during text setup, the CPU was found in
@@ -2851,7 +2853,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 - **No disk is checked at boot (OPEN, found 2026-12-24).** hivesys.inf's BootExecute is
   `autocheck autochk`, without the volume or `*` that autochk needs, so it exits with 1 at once. With
   `autochk *` patched into an installed disk it ran on C:, and its text was readable on the 1280x800
-  framebuffer. That FAT32 volume had its "clean" bit cleared in both FATs by hand, yet autochk did not
+  framebuffer, though strips of the boot logo's background stay behind it (so already before setup
+  became visible). That FAT32 volume had its "clean" bit cleared in both FATs by hand, yet autochk did not
   offer a repair: either the mark was wrong or the check misses it.
   **Owner:** none. **Plan:** this entry. **Next:** find out why the mark was not seen, then add the
   `*`. **Done when:** a volume left dirty is checked and repaired at the next boot.

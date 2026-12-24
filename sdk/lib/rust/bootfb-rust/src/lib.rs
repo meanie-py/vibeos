@@ -42,27 +42,24 @@ pub fn parse(data: &[u8], descriptor_size: usize) -> Option<BootFramebuffer> {
     let mut offset = 0;
     for i in 0..word(COUNT_AT)? as usize {
         let at = DESCRIPTORS_AT.checked_add(i.checked_mul(descriptor_size)?)?;
-        match *data.get(at)? {
-            MEMORY => {
-                let start = at + UNION_AT;
-                found.physical = word(start)? as u64 | (word(start + 4)? as u64) << 32;
-                found.size = word(start + 8)?;
-            }
-            DEVICE_SPECIFIC => {
-                // CM_FRAMEBUF_DEVICE_DATA follows its descriptor, which is the last one:
-                // version, revision, clock, offset, then the picture and the colour masks.
-                let field = |n: usize| word(at + descriptor_size + 8 + n * 4);
-                offset = field(0)?;
-                found.width = field(1)?;
-                found.height = field(2)?;
-                found.stride = field(3)?;
-                found.bits_per_pixel = field(4)?;
-                found.red = field(5)?;
-                found.green = field(6)?;
-                found.blue = field(7)?;
-                break;
-            }
-            _ => {}
+        let kind = *data.get(at)?;
+        if kind == MEMORY {
+            let start = at + UNION_AT;
+            found.physical = word(start)? as u64 | (word(start + 4)? as u64) << 32;
+            found.size = word(start + 8)?;
+        } else if kind == DEVICE_SPECIFIC {
+            // CM_FRAMEBUF_DEVICE_DATA follows its descriptor, which is the last one:
+            // version, revision, clock, offset, then the picture and the colour masks.
+            let field = |n: usize| word(at + descriptor_size + 8 + n * 4);
+            offset = field(0)?;
+            found.width = field(1)?;
+            found.height = field(2)?;
+            found.stride = field(3)?;
+            found.bits_per_pixel = field(4)?;
+            found.red = field(5)?;
+            found.green = field(6)?;
+            found.blue = field(7)?;
+            break;
         }
     }
     if found.physical == 0 || found.width == 0 {
@@ -89,7 +86,7 @@ mod registry {
     use ntkrnl_sys::ddk::*;
     use ntkrnl_sys::inline::common::InitializeObjectAttributes;
 
-    const TAG: u32 = u32::from_le_bytes(*b"BtFb");
+    const TAG_BOOTFB: u32 = u32::from_le_bytes(*b"BtFb");
     const PATH: &[u8] =
         b"\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter\\";
     const CONTROLLER: &[u8] = b"\\DisplayController\\";
@@ -176,7 +173,7 @@ mod registry {
         if size == 0 {
             return None;
         }
-        let buffer = ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size as _, TAG);
+        let buffer = ExAllocatePoolWithTag(_POOL_TYPE_PagedPool, size as _, TAG_BOOTFB);
         if buffer.is_null() {
             return None;
         }
@@ -187,7 +184,7 @@ mod registry {
             let data = core::slice::from_raw_parts(data, (*info).DataLength as usize);
             found = parse(data, core::mem::size_of::<CM_PARTIAL_RESOURCE_DESCRIPTOR>());
         }
-        ExFreePoolWithTag(buffer, TAG);
+        ExFreePoolWithTag(buffer, TAG_BOOTFB);
         found
     }
 }

@@ -100,3 +100,23 @@ def test_a_resolution_is_added_after_the_variables_already_saved(tmp_path):
     assert struct.unpack("<II", first[90:98]) == (1920, 1080)
     assert struct.unpack("<II", second[90:98]) == (3840, 2160)
     assert data[100 + 2 * size :] == b"\xff" * (4096 - 100 - 2 * size)
+
+
+def test_a_page_caught_while_it_is_drawn_gets_a_second_picture(tmp_path):
+    line = next(iter(screen.PAGES.values()))
+    looks = [[line], [line, "", "The rest of it."], [line, "", "Something else."]]
+
+    class Machine:
+        def screendump(self, path):
+            drawn(looks.pop(0), (640, 400)).save(path)
+            return path
+
+    watch, machine = screen.Watch(tmp_path), Machine()
+    name = watch.look(machine)
+    assert watch.fresh == name
+    watch.look(machine)
+    assert watch.fresh is None
+    watch.look(machine)
+    text = (tmp_path / f"01-{name}.txt").read_text("utf-8")
+    assert "The rest of it." in text and "Something else." not in text
+    assert watch.pages == [name]

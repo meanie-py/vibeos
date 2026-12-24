@@ -106,6 +106,8 @@ class Watch:
         # Looks that showed no text at all, one after the other, and the most there were.
         self.blank = self.most_blank = 0
         self.rows: list[str] = []
+        # The page whose only picture so far may have been taken while it was being drawn.
+        self.fresh: str | None = None
         folder.mkdir(parents=True, exist_ok=True)
 
     def look(self, vm) -> str | None:
@@ -122,11 +124,14 @@ class Watch:
             self.blank = 0 if seen else self.blank + 1
             self.most_blank = max(self.most_blank, self.blank)
             name = page(self.rows)
-            if name is not None and name not in self.pages:
+            new = name is not None and name not in self.pages
+            if new:
                 self.pages.append(name)
-                stem = f"{len(self.pages):02d}-{name}"
+            if new or (name is not None and name == self.fresh):
+                stem = f"{self.pages.index(name) + 1:02d}-{name}"
                 image.save(self.folder / f"{stem}.png")
                 (self.folder / f"{stem}.txt").write_text("\n".join(self.rows) + "\n", "utf-8")
+            self.fresh = name if new else None
         return name
 
 
