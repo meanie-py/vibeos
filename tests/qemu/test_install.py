@@ -61,7 +61,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.qemu import hive_rights, setupscreen
+from tests.qemu import hive_rights, ovmf, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
@@ -150,6 +150,9 @@ _PERSIST_FAIL = "[SYSFBPROBE] done VERDICT=FAIL"
 # automatic desktop, so that stage is off.
 _PASSWORD = os.environ.get("VIBEOS_INSTALL_PASSWORD", "0") == "1"
 _TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
+# VIBEOS_INSTALL_RESOLUTION=3840x2160: the resolution the UEFI firmware starts in.
+_RESOLUTION = os.environ.get("VIBEOS_INSTALL_RESOLUTION", "")
+
 # Text setup asks its questions, and the test answers them by reading the screen and pressing keys;
 # the second (GUI) half still takes its answers from the file. The default for a plain UEFI install,
 # so that a gate, which also installs under BIOS, runs setup both ways. VIBEOS_INSTALL_KEYBOARD=0/1
@@ -190,6 +193,8 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
             )
     raw, vars_ = work_dir / "ovmf_vars.fd", work_dir / "ovmf_vars.qcow2"
     shutil.copy2(template, raw)
+    if _RESOLUTION:
+        ovmf.set_resolution(raw, *map(int, _RESOLUTION.split("x")))
     subprocess.run(
         ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(raw), str(vars_)],
         check=True,
@@ -368,7 +373,12 @@ def _input_args() -> list[str]:
     ]
 
 
-def _setup_args(self, work_dir: Path) -> list[str]:
+def _vga_args() -> list[str]:
+    # The default 16 MB of video memory do not hold a 4K picture.
+    return ["-vga", "std", *(["-global", "VGA.vgamem_mb=64"] if _RESOLUTION else [])]
+
+
+def _installed_args(self, work_dir: Path) -> list[str]:
     """Stage 1: boot the regtest CD with the blank install disk attached."""
     cd = Path(_CD) if _CD else self.disk.parent / _DECOY_CD
     return [
@@ -383,8 +393,7 @@ def _setup_args(self, work_dir: Path) -> list[str]:
         f"id=cd0,if=none,format=raw,file={cd if cd.is_file() else _iso(self.arch)},readonly=on",
         "-device",
         "ide-cd,drive=cd0,bus=ide.1,unit=0,bootindex=0",
-        "-vga",
-        "std",
+        *_vga_args(),
         "-display",
         "none",
         "-no-reboot",
@@ -401,8 +410,7 @@ def _installed_args(self, work_dir: Path) -> list[str]:
         *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=True),
         *_input_args(),
-        "-vga",
-        "std",
+        *_vga_args(),
         "-display",
         "none",
     ]

@@ -3,9 +3,12 @@ pictures are not taken for setup's pages."""
 
 from __future__ import annotations
 
+import struct
+
 import pytest
 from PIL import Image
 
+from tests.qemu import ovmf
 from tests.qemu import setupscreen as screen
 
 FONT = screen.FONT.read_bytes()
@@ -80,3 +83,20 @@ def test_the_operator_tries_again_when_its_keys_were_lost():
 
 def test_only_pages_that_exist_have_keys():
     assert set(screen.KEYS) <= set(screen.PAGES)
+
+
+def test_a_resolution_is_added_after_the_variables_already_saved(tmp_path):
+    store = tmp_path / "vars.fd"
+    blank = bytearray(b"\xff" * 4096)
+    blank[40:44], blank[48:50] = b"_FVH", struct.pack("<H", 72)
+    blank[72:88] = ovmf._STORE.bytes_le
+    store.write_bytes(blank)
+    ovmf.set_resolution(store, 1920, 1080)
+    ovmf.set_resolution(store, 3840, 2160)
+    data = store.read_bytes()
+    size = (60 + 30 + 8 + 3) & ~3
+    first, second = data[100 : 100 + size], data[100 + size : 100 + 2 * size]
+    assert first[60:90] == second[60:90] == "PlatformConfig\0".encode("utf-16le")
+    assert struct.unpack("<II", first[90:98]) == (1920, 1080)
+    assert struct.unpack("<II", second[90:98]) == (3840, 2160)
+    assert data[100 + 2 * size :] == b"\xff" * (4096 - 100 - 2 * size)

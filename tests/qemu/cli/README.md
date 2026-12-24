@@ -816,7 +816,7 @@ hour under TCG, so it is its own verb and not a gate stage.
 when the screen stays blank or a page never appears. The pictures are in `<run>/pytest/install0/
 pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
 page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
-always unattended.
+always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
 
 **The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
 boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
