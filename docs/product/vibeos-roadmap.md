@@ -1893,6 +1893,18 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   with the most users. **Done when:** what is left in both suites is in a committed baseline with a
   reason.
 
+- **amd64: the performance counter is the raw TSC on every machine (OPEN, 2026-12-24).**
+  `KeQueryPerformanceCounter` (`hal-rust/src/x86/tsc.rs`) returns the current processor's TSC and assumes
+  that all processors count in step at a constant rate. Our own reset of the boot processor's TSC broke
+  that (fixed 2026-12-24: 1,999 steps back of 4.7 s in 4,000 moves under WHPX, `20261224-120415-80OMLX`,
+  0 after, `20261224-125919-pHINF2`); nothing checks the hardware's part. **Owner:** smp-bringup.
+  **Plan:** choose once at startup: on real hardware the TSC only with the invariant bit (CPUID
+  80000007h EDX.8), else the ACPI timer or HPET; under a hypervisor without the bit (WHPX and TCG don't
+  report it) the TSC if the processors agree when they start, unless an ACPI timer read is cheap there. A
+  later check only prints. **Next:** measure an ACPI timer read under WHPX and look for the Hyper-V
+  reference time there. **Done when:** payload `qpcsync` passes under WHPX and on the OptiPlex, and the
+  serial log names the chosen clock.
+
 - **Prerequisites for arm64 kernel preemption (OPEN, latent, filed 2026-12-18 by smp-bringup).**
   arm64 never switches threads inside kernel code (`KiIrqEntry` returns with no switch point), so
   per-CPU reads that take two loads (`mrs tpidr_el1`, then the field) are safe today and become
