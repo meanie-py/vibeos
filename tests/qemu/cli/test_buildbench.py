@@ -341,7 +341,7 @@ if sys.argv[2]=='stubborn': signal.signal(signal.SIGTERM,signal.SIG_IGN)
 identity={'pid':os.getpid(),'start_ticks':open('/proc/self/stat').read().rsplit(')',1)[1].split()[19]}
 open(sys.argv[1]+'.tmp','w').write(json.dumps(identity))
 os.replace(sys.argv[1]+'.tmp',sys.argv[1])
-time.sleep(60)
+time.sleep(3600)
 """
 
 
@@ -385,41 +385,93 @@ def test_killed_runner_cannot_leave_a_grandchild_alive(tmp_path, stubborn):
             os.kill(identity["pid"], signal.SIGKILL)
 
 
-def test_controller_sigkill_stops_a_stubborn_grandchild(tmp_path):
+def _process_stat(pid):
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    except (FileNotFoundError, ProcessLookupError):
+        return None
+
+
+def _wait_for_group_stop(identity, runner):
+    """Return whether the runner stopped the grandchild, by events and not by a time limit.
+
+    The runner is the only one left to do it, so the answer is no once the runner is gone and the
+    grandchild still sleeps: a SIGKILL that has been sent wakes it, so it is not sleeping any more.
+    """
+    import time
+
+    while _fixture_alive(identity):
+        leader = _process_stat(runner)
+        if leader is None or leader[0] in ("Z", "X"):
+            grandchild = _process_stat(identity["pid"])
+            if grandchild and grandchild[0] == "S" and _fixture_alive(identity):
+                return False
+        time.sleep(0.02)
+    return True
+
+
+# A second SIGTERM reaches the runner late on a busy host (its watcher thread sends one besides
+# the kernel's). `late` sends it at every moment. Before process_guard::runner held its signal
+# guard, 7 of 48 families outlived that, and this case went red in 4 runs of 8: a green run is
+# no proof, a red one is.
+@pytest.mark.parametrize("late,families", [(False, 1), (True, 6)])
+def test_controller_sigkill_stops_a_stubborn_grandchild(tmp_path, late, families):
     import os
     import signal
     import time
 
-    pidfile = tmp_path / "grandchild.json"
-    process = subprocess.Popen(
-        [
-            str(TOOL),
-            "build-bench-worker",
-            str(tmp_path / "receipt"),
-            *_child_family(pidfile, True, False),
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    identity = None
+    started, senders = [], []
     try:
-        deadline = time.monotonic() + 10
-        while not pidfile.exists() and time.monotonic() < deadline:
-            assert process.poll() is None
-            time.sleep(0.01)
-        identity = json.loads(pidfile.read_text())
-        process.kill()
-        process.wait(timeout=5)
-        deadline = time.monotonic() + 8
-        while _fixture_alive(identity) and time.monotonic() < deadline:
-            time.sleep(0.02)
-        assert not _fixture_alive(identity)
-    finally:
-        if process.poll() is None:
+        for n in range(families):
+            pidfile = tmp_path / f"grandchild-{n}.json"
+            process = subprocess.Popen(
+                [
+                    str(TOOL),
+                    "build-bench-worker",
+                    str(tmp_path / f"receipt-{n}"),
+                    *_child_family(pidfile, True, False),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            started.append([process, pidfile, None])
+        for family in started:
+            process, pidfile, _ = family
+            while not pidfile.exists():
+                assert process.poll() is None
+                time.sleep(0.01)
+            family[2] = json.loads(pidfile.read_text())
+        stopped = []
+        runners = [os.getpgid(identity["pid"]) for _, _, identity in started]
+        for (process, _, _), runner in zip(started, runners, strict=True):
+            if late:
+                # Waiting before the controller dies: the runner's weak moment comes within
+                # milliseconds, and a shell started after it came too late to find the bug. For
+                # two seconds only: while they last, the runner does little but take signals.
+                loop = (
+                    f"echo; while kill -0 {process.pid}; do :; done; "
+                    f"SECONDS=0; while ((SECONDS < 2)) && kill -TERM {runner}; do :; done"
+                )
+                sender = subprocess.Popen(
+                    ["bash", "-c", loop], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+                )
+                senders.append(sender)
+                assert sender.stdout and sender.stdout.readline() == b"\n"
             process.kill()
-            process.wait(timeout=5)
-        if identity and _fixture_alive(identity):
-            os.kill(identity["pid"], signal.SIGKILL)
+            process.wait()
+        for (_, _, identity), runner in zip(started, runners, strict=True):
+            stopped.append(_wait_for_group_stop(identity, runner))
+        assert all(stopped), f"left alive by its runner: {stopped}"
+    finally:
+        for sender in senders:
+            sender.kill()
+            sender.wait()
+        for process, _, identity in started:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            if identity and _fixture_alive(identity):
+                os.kill(identity["pid"], signal.SIGKILL)
 
 
 @pytest.mark.parametrize("code", [0, 7])

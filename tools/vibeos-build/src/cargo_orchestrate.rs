@@ -1,4 +1,5 @@
 //! Cargo-cell orchestration planning. Execution is deliberately separate from planning.
+use crate::cell_manifest::{unstripped, KEEP_UNSTRIPPED};
 use crate::{cell_manifest, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -277,6 +278,7 @@ pub fn manifest_plan(
                 if !matches!(args.first().map(String::as_str), Some("pefixup") if args.len() == 2)
                     && !matches!(args.first().map(String::as_str), Some("fix_lld_forwarding") if args.len() == 1)
                     && !matches!(args.first().map(String::as_str), Some("strip") if args.len() >= 2)
+                    && args != [KEEP_UNSTRIPPED]
                 {
                     return Err(Error::new(format!(
                         "{name}: unknown post-link step {step:?}"
@@ -437,6 +439,10 @@ pub fn execute_manifest(
                             })?;
                             if args == ["fix_lld_forwarding"] {
                                 crate::lld_forwarding::fix_file(&output.destination)?;
+                                continue;
+                            }
+                            if args == [KEEP_UNSTRIPPED] {
+                                fs::copy(&output.destination, unstripped(&output.destination))?;
                                 continue;
                             }
                             let executable = match args.first().map(String::as_str) {
@@ -1349,6 +1355,7 @@ pub fn legacy_plan(
         "kernelmodedriver" => post.push("pefixup --kernelmodedriver".into()),
         "win32dll" | "win32exe" | "native" => (),
         "efi" => {
+            post.push(KEEP_UNSTRIPPED.into());
             post.push("strip --remove-section=.rossym".into());
             post.push("strip --strip-all".into());
         }
@@ -1602,6 +1609,21 @@ fn legacy_run(
                     } else {
                         traces.push(shell_line(&command, None));
                         crate::lld_forwarding::fix_file(&o.destination)?;
+                    }
+                    continue;
+                }
+                if args == [KEEP_UNSTRIPPED] {
+                    let copy = unstripped(&o.destination);
+                    let command = ["cmake", "-E", "copy_if_different"]
+                        .map(str::to_owned)
+                        .into_iter()
+                        .chain([&o.destination, &copy].map(|p| p.to_string_lossy().into_owned()))
+                        .collect::<Vec<_>>();
+                    if dry {
+                        println!("[ws5] DRY  {}", command.join(" "));
+                    } else {
+                        traces.push(shell_line(&command, None));
+                        fs::copy(&o.destination, copy)?;
                     }
                     continue;
                 }
