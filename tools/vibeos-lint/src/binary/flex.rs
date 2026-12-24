@@ -1033,7 +1033,7 @@ build dll/a.acm/a.acm: CUSTOM_COMMAND x
 build kbd/kbdus.dll kbd/kbdgr.dll | z: CUSTOM_COMMAND x
   COMMAND = cargo build -p kbd-cargo && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdgr.exe y && cp /x/sdk/lib/rust/target/cell-link-v1-i386-1/t/release/kbdus.exe y
 build other.exe: C x
-  COMMAND = cp /x/sdk/lib/rust/target/cell-link-v1-amd64-1/t/release/other.exe y -p other-cargo 
+  COMMAND = cp /x/sdk/lib/rust/target/cell-link-v1-amd64-1/t/release/other.exe y && cargo build -p other-cargo --release
 ";
         let row = |c: &str, p: &str| (c.to_owned(), p.to_owned());
         assert_eq!(
