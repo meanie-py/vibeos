@@ -66,6 +66,7 @@ from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
 from tests.qemu.cli.provenance import check_staleness
+from tests.qemu.qmp_client import QmpError
 from tests.qemu.test_smoke import _FATAL_MARKERS
 from tests.qemu.vm import PROJECT_DIR, QEMU_DIR, ArchConfig, QemuVM, launch_with_retry
 
@@ -946,7 +947,7 @@ def _see_the_end(vm: QemuVM, watch: setupscreen.Watch) -> None:
     while time.monotonic() < end and "success" not in watch.pages:
         try:
             watch.look(vm)
-        except (TimeoutError, ConnectionError, RuntimeError, OSError):
+        except (TimeoutError, ConnectionError, RuntimeError, OSError, QmpError):
             return  # setup has rebooted; the missing page is reported with the others
         time.sleep(0.5)
 

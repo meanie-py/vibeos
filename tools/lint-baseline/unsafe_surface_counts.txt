@@ -11,7 +11,7 @@ acpi-rust 283
 acppage-rust 146
 activeds-rust 68
 actxprxy-rust 32
-advapi32-rust 706
+advapi32-rust 701
 advapi32_vista-rust 1
 advpack-rust 95
 afd-rust 112
@@ -92,11 +92,11 @@ comctl32-rust 2155
 comdlg32-rust 379
 comdlg32_autocomp-rust 62
 comp-rust 3
-compress 8
+compress 9
 compstui-rust 22
 concfg-rust 31
 condrv-rust 6
-config-rust 337
+config-rust 336
 conime-rust 82
 console-rust 44
 control-rust 8
@@ -449,7 +449,7 @@ netstack-rust 279
 netstat-rust 14
 nettest-rust 6
 netutils-rust 4
-network 35
+network 40
 newdev-rust 44
 nlssort-rust 8
 nmidebug-rust 6
@@ -458,7 +458,7 @@ notepad-rust 94
 npfs-rust 128
 nslookup-rust 56
 nt-rust 3
-ntdll-rust 330
+ntdll-rust 344
 ntdll-sys 20
 ntdsapi-rust 10
 ntkrnl-sys 833

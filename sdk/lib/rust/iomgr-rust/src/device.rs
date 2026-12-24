@@ -512,6 +512,7 @@ unsafe fn IopEditDeviceList(
             } else {
                 while (*Previous).NextDevice != DeviceObject {
                     if (*Previous).NextDevice.is_null() {
+                        DPRINT1!("Failed to remove PDO %p (not found)\n", DeviceObject);
                         KeReleaseQueuedSpinLock(LockQueueIoDatabaseLock, OldIrql);
                         return;
                     }
@@ -566,6 +567,10 @@ pub unsafe extern "system" fn IopUnloadDevice(DeviceObject: PDEVICE_OBJECT) {
     }
 
     if (*DriverObject).DriverUnload.is_none() {
+        DPRINT1!(
+            "No DriverUnload function on PnP driver! '%wZ' will not be unloaded!\n",
+            core::ptr::addr_of!((*DriverObject).DriverName)
+        );
         return;
     }
 

@@ -775,6 +775,7 @@ pub unsafe extern "C" fn ScmDecryptPassword(
     /* Get the session key */
     let Status = SystemFunction028(ContextHandle, SessionKey.as_mut_ptr());
     if !nt_success(Status) {
+        DPRINT1!("SystemFunction028 failed (Status 0x%08lx)\n", Status);
         return RtlNtStatusToDosError(Status);
     }
 
@@ -793,6 +794,7 @@ pub unsafe extern "C" fn ScmDecryptPassword(
     /* Get the required buffer size */
     let Status = SystemFunction005(&inData, &keyData, &mut outData);
     if Status != STATUS_BUFFER_TOO_SMALL {
+        DPRINT1!("SystemFunction005 failed (Status 0x%08lx)\n", Status);
         return RtlNtStatusToDosError(Status);
     }
 
@@ -808,6 +810,7 @@ pub unsafe extern "C" fn ScmDecryptPassword(
     /* Decrypt the password */
     let Status = SystemFunction005(&inData, &keyData, &mut outData);
     if !nt_success(Status) {
+        DPRINT1!("SystemFunction005 failed (Status 0x%08lx)\n", Status);
         HeapFree(GetProcessHeap(), 0, pBuffer as PVOID);
         return RtlNtStatusToDosError(Status);
     }

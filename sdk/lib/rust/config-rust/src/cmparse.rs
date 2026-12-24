@@ -1070,10 +1070,26 @@ pub unsafe extern "system" fn CmpCreateLinkNode(
             return Status;
         }
 
-        if CmpAddSubKey(Hive, Cell, LinkCell) == 0 {
-        }
-
         KeyBody = (*Object) as PCM_KEY_BODY;
+
+        if CmpAddSubKey(Hive, Cell, LinkCell) == 0 {
+            /* The C does not handle this. Nothing may go on naming the child hive, which
+             * CmLoadKey destroys next. A root it already had is its own; one made above goes. */
+            (*(*KeyBody).KeyControlBlock).__bindgen_anon_1.set_Delete(1);
+            CmpRemoveKeyControlBlock((*KeyBody).KeyControlBlock);
+
+            if KeyCell == HCELL_NIL {
+                CmpFreeKeyByCell((*Context).ChildHive.KeyHive, ChildCell, 0u8);
+                (*(*(*Context).ChildHive.KeyHive).BaseBlock).RootCell = HCELL_NIL;
+            }
+            CmpFreeKeyByCell(Hive, LinkCell, 0u8);
+
+            ObDereferenceObjectDeferDelete(*Object);
+            HvReleaseCell(Hive, Cell);
+            CmpUnlockHiveFlusher((*Context).ChildHive.KeyHive as PCMHIVE);
+            CmpUnlockHiveFlusher(Hive as PCMHIVE);
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
 
         CmpCleanUpSubKeyInfo((*(*KeyBody).KeyControlBlock).ParentKcb);
 
@@ -1127,7 +1143,8 @@ pub unsafe extern "system" fn CmpCreateLinkNode(
 
         HvReleaseCell(Hive, Cell);
     } else {
-        HvReleaseCell(Hive, LinkCell);
+        /* The C only releases it, and leaks the cell */
+        HvFreeCell(Hive, LinkCell);
     }
 
     CmpUnlockHiveFlusher((*Context).ChildHive.KeyHive as PCMHIVE);
