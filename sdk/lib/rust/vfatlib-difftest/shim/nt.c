@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 int shim_refuse_lock;
+static int reads;
 int shim_fail_write; /* the n-th write fails, from 1 */
 static int locked, dismounted;
 
@@ -24,9 +25,10 @@ NTSTATUS NtOpenFile(HANDLE *h, ULONG access, OBJECT_ATTRIBUTES *o, IO_STATUS_BLO
     *h = (HANDLE)(intptr_t)fd; printf("NT: open %s\n", access & FILE_GENERIC_WRITE ? "rw" : "ro");
     return 0;
 }
-NTSTATUS NtClose(HANDLE h) { printf("NT: close\n"); return close((int)(intptr_t)h) ? 0xC0000008 : 0; }
+NTSTATUS NtClose(HANDLE h) { printf("NT: close after %d reads\n", reads); return close((int)(intptr_t)h) ? 0xC0000008 : 0; }
 NTSTATUS NtReadFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, PVOID b, ULONG n, LARGE_INTEGER *o, ULONG *k)
 {
+    reads++;
     ssize_t got = pread((int)(intptr_t)h, b, n, o->QuadPart);
     return got == (ssize_t)n ? 0 : 0xC0000011;
 }

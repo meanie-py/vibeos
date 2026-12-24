@@ -68,6 +68,10 @@ NTSTATUS fs_flush(void);
 /* Writes the queued changes, the boot sector's last. The volume must be locked. After a
    failure the rest is dropped, and the volume keeps its dirty bit. */
 
+int fs_changed_from(off_t pos);
+
+/* Whether a queued change reaches past pos. */
+
 #endif
 int fs_close(int write);
 

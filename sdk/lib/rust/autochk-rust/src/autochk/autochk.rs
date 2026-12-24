@@ -409,158 +409,130 @@ unsafe extern "system" fn ChkdskCallback(
     return TRUE as BOOLEAN;
 }
 
-unsafe extern "C" fn CheckVolume(
-    VolumePath: PCWSTR,
-    TimeOut: LONG,
-    CheckOnlyIfDirty: BOOLEAN,
-) -> NTSTATUS {
-    let mut Status: NTSTATUS = 0;
-    let mut Success: BOOLEAN = 0;
-    let mut DisplayName: PCWSTR = core::ptr::null();
+const STATUS_VOLUME_DIRTY: NTSTATUS = 0xC0000806u32 as NTSTATUS;
+
+/// Checks one volume. Not the C, which offered to repair whatever it found: without `Repair`
+/// nothing is written, and the boot goes on after the report. A clean volume is not mentioned.
+unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLEAN, Repair: bool) {
     let mut VolumePathU: _UNICODE_STRING = core::mem::zeroed();
-    let mut Count: ULONG = 0;
     let mut FileSystem: [WCHAR; 128] = [0; 128];
 
-    RtlInitUnicodeString(core::ptr::addr_of_mut!(VolumePathU), VolumePath);
+    RtlInitUnicodeString(&raw mut VolumePathU, VolumePath);
 
-    /* Get a drive string for display purposes only */
-    if wcslen(VolumePath) == 6
-        && *VolumePath.offset(0 as isize) == 0x005Cu16
-        && *VolumePath.offset(1 as isize) == 0x003Fu16
-        && *VolumePath.offset(2 as isize) == 0x003Fu16
-        && *VolumePath.offset(3 as isize) == 0x005Cu16
-        && *VolumePath.offset(5 as isize) == 0x003Au16
-    {
-        /* DOS drive */
-        DisplayName = VolumePath.offset(4 as isize);
+    /* "C:" rather than "\??\C:" */
+    let IsDosDrive = VolumePathU.Length == 12 && *VolumePath.add(5) == ':' as u16;
+    let DisplayName = if IsDosDrive {
+        VolumePath.add(4)
     } else {
-        DisplayName = VolumePath;
+        VolumePath
+    };
+
+    let Status = GetFileSystem(
+        &raw mut VolumePathU,
+        FileSystem.as_mut_ptr(),
+        core::mem::size_of_val(&FileSystem) as SIZE_T,
+    );
+    if Status < 0 {
+        DPRINT1!(
+            "AUTOCHK: %wZ: no file system, Status 0x%08lx\n",
+            &raw mut VolumePathU,
+            Status
+        );
+        PrintString(
+            c"Volume %S was not checked: its file system is not known.\r\n".as_ptr() as *mut i8,
+            DisplayName,
+        );
+        return;
     }
 
-    DPRINT1!("AUTOCHK: Checking %wZ\n", core::ptr::addr_of_mut!(VolumePathU));
-    PrintString(
-        b"Verifying the file system on %S\r\n\0".as_ptr() as *mut i8,
-        DisplayName,
-    );
-
-    /* Get the file system */
-    Status = GetFileSystem(
-        core::ptr::addr_of_mut!(VolumePathU),
-        core::ptr::addr_of_mut!(FileSystem) as *mut WCHAR,
-        core::mem::size_of::<[WCHAR; 128]>() as SIZE_T,
-    );
-    'quit: {
-        if !NT_SUCCESS!(Status) {
-            DPRINT1!("GetFileSystem() failed, Status 0x%08lx\n", Status);
-            PrintString(
-                b"  Unable to detect the file system of volume %S\r\n\0".as_ptr() as *mut i8,
-                DisplayName,
-            );
-            break 'quit;
+    let mut Provider: PULIB_CHKDSK = None;
+    for Entry in (*&raw const FileSystems).iter() {
+        if wcscmp(FileSystem.as_ptr(), Entry.Name.as_ptr()) == 0 {
+            Provider = Entry.ChkdskFunc;
         }
-
-        PrintString(
-            b"  The file system type is %S.\r\n\r\n\0".as_ptr() as *mut i8,
-            core::ptr::addr_of_mut!(FileSystem) as *mut WCHAR,
+    }
+    let Some(Chkdsk) = Provider else {
+        DPRINT1!(
+            "AUTOCHK: %wZ: %S not supported\n",
+            &raw mut VolumePathU,
+            FileSystem.as_ptr()
         );
+        PrintString(
+            c"Volume %S was not checked: %S is not supported.\r\n".as_ptr() as *mut i8,
+            DisplayName,
+            FileSystem.as_ptr(),
+        );
+        return;
+    };
 
-        /* Find a suitable file system provider */
-        Count = 0 as ULONG;
-        while (Count as usize) < (RTL_NUMBER_OF!(FileSystems) as usize) {
-            if wcscmp(
-                core::ptr::addr_of_mut!(FileSystem) as *mut WCHAR,
-                core::ptr::addr_of_mut!(FileSystems[Count as usize].Name) as *mut WCHAR,
-            ) == 0
-            {
-                break;
-            }
-            Count = Count.wrapping_add(1);
-        }
-        if (Count as usize) >= (RTL_NUMBER_OF!(FileSystems) as usize) {
-            DPRINT1!(
-                "File system %S not supported\n",
-                core::ptr::addr_of_mut!(FileSystem) as *mut WCHAR
-            );
-            PrintString(
-                b"  Unable to verify the volume. The %S file system is not supported.\r\n\0"
-                    .as_ptr() as *mut i8,
-                core::ptr::addr_of_mut!(FileSystem) as *mut WCHAR,
-            );
-            Status = STATUS_DLL_NOT_FOUND;
-            break 'quit;
-        }
-
-        /* Check whether the volume is dirty */
-        Status = STATUS_SUCCESS;
-        Success = FileSystems[Count as usize]
-            .ChkdskFunc
-            .unwrap_unchecked()(
-            core::ptr::addr_of_mut!(VolumePathU),
+    let mut Check = |FixErrors: bool, OnlyIfDirty: bool| -> (bool, NTSTATUS) {
+        let mut Status = STATUS_SUCCESS;
+        let Checked = Chkdsk(
+            &raw mut VolumePathU,
             Some(ChkdskCallback),
-            FALSE as BOOLEAN, // FixErrors
-            TRUE as BOOLEAN, // Verbose
-            TRUE as BOOLEAN, // CheckOnlyIfDirty
+            FixErrors as BOOLEAN,
+            FALSE as BOOLEAN, // Verbose
+            OnlyIfDirty as BOOLEAN,
             FALSE as BOOLEAN, // ScanDrive
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             core::ptr::null_mut(),
-            core::ptr::addr_of_mut!(Status) as PULONG,
+            &raw mut Status as PULONG,
         );
+        (Checked != 0, Status)
+    };
 
-        /* Perform the check either when the volume is dirty or a check is forced */
-        if Success != 0 && ((Status == STATUS_DISK_CORRUPT_ERROR) || CheckOnlyIfDirty == 0) {
-            /* Let the user decide whether to repair */
-            if Status == STATUS_DISK_CORRUPT_ERROR {
-                PrintString(
-                    b"The file system on volume %S needs to be checked for problems.\r\n\0"
-                        .as_ptr() as *mut i8,
-                    DisplayName,
-                );
-                PrintString(
-                    b"You may cancel this check, but it is recommended that you continue.\r\n\0"
-                        .as_ptr() as *mut i8,
-                );
-            } else {
-                PrintString(
-                    b"A volume check has been scheduled.\r\n\0".as_ptr() as *mut i8,
-                );
-            }
-
-            if KeyboardHandle.is_null()
-                || WaitForKeyboard(KeyboardHandle, TimeOut) == STATUS_TIMEOUT
-            {
-                PrintString(
-                    b"The system will now check the file system.\r\n\r\n\0".as_ptr() as *mut i8,
-                );
-                Status = STATUS_SUCCESS;
-                Success = FileSystems[Count as usize]
-                    .ChkdskFunc
-                    .unwrap_unchecked()(
-                    core::ptr::addr_of_mut!(VolumePathU),
-                    Some(
-                        ChkdskCallback,
-                    ),
-                    TRUE as BOOLEAN, // FixErrors
-                    TRUE as BOOLEAN, // Verbose
-                    CheckOnlyIfDirty,
-                    FALSE as BOOLEAN, // ScanDrive
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::null_mut(),
-                    core::ptr::addr_of_mut!(Status) as PULONG,
-                );
-            } else {
-                PrintString(
-                    b"The file system check has been skipped.\r\n\0".as_ptr() as *mut i8,
-                );
-            }
+    if CheckOnlyIfDirty != 0 {
+        /* Only asks the file system, and reads nothing */
+        let (Checked, Status) = Check(false, true);
+        if Checked && Status >= 0 {
+            DPRINT1!("AUTOCHK: %wZ is clean\n", &raw mut VolumePathU);
+            return;
+        }
+        if Checked {
+            PrintString(
+                c"Volume %S was not shut down properly.\r\n".as_ptr() as *mut i8,
+                DisplayName,
+            );
         }
     }
 
-    PrintString(b"\r\n\r\n\0".as_ptr() as *mut i8);
-    return Status;
+    let mut Repairing = Repair;
+    if Repair {
+        PrintString(
+            c"The system will now check volume %S and repair it.\r\n".as_ptr() as *mut i8,
+            DisplayName,
+        );
+        if !KeyboardHandle.is_null() && WaitForKeyboard(KeyboardHandle, TimeOut) != STATUS_TIMEOUT {
+            PrintString(c"The repair has been skipped.\r\n".as_ptr() as *mut i8);
+            Repairing = false;
+        }
+    }
+
+    PrintString(
+        c"Checking volume %S...\r\n".as_ptr() as *mut i8,
+        DisplayName,
+    );
+    let (Checked, Status) = Check(Repairing, false);
+    let Verdict = match (Checked, Status) {
+        (true, STATUS_VOLUME_DIRTY) => c"Volume %S: no damage found.\r\n\r\n",
+        (true, STATUS_DISK_CORRUPT_ERROR) => {
+            c"Volume %S is damaged. Nothing has been changed.\r\n\r\n"
+        }
+        (true, _) if Repairing => c"Volume %S is in order.\r\n\r\n",
+        (true, _) => c"Volume %S: no damage found.\r\n\r\n",
+        (false, _) if Repairing => c"Volume %S could not be repaired.\r\n\r\n",
+        (false, _) => c"Volume %S could not be checked.\r\n\r\n",
+    };
+    DPRINT1!(
+        "AUTOCHK: %wZ: repair %d, checked %d, Status 0x%08lx\n",
+        &raw mut VolumePathU,
+        Repairing as i32,
+        Checked as i32,
+        Status
+    );
+    PrintString(Verdict.as_ptr() as *mut i8, DisplayName);
 }
 
 unsafe extern "C" fn QueryTimeout(TimeOut: PLONG) {
@@ -597,6 +569,7 @@ pub unsafe extern "C" fn _main(
     let mut i: ULONG = 0;
     let mut CheckAllVolumes: BOOLEAN = FALSE as BOOLEAN;
     let mut CheckOnlyIfDirty: BOOLEAN = TRUE as BOOLEAN;
+    let mut Repair = false;
     let mut DeviceMap: PROCESS_DEVICEMAP_INFORMATION = core::mem::zeroed();
     let mut SkipDrives: PCHAR = core::ptr::null_mut();
     let mut VolumePathA: ANSI_STRING = core::mem::zeroed();
@@ -634,7 +607,7 @@ pub unsafe extern "C" fn _main(
                             .offset(3 as isize);
                     }
                 }
-                82 | 80 => {
+                Switch @ (82 | 80) => {
                     /* 'R': Repair the errors, implies /P ; 'P': Check even if not dirty */
                     if *(*argv.offset(i as isize)).offset(2 as isize) as i32
                         != ANSI_NULL as i32
@@ -642,6 +615,7 @@ pub unsafe extern "C" fn _main(
                         goto_default = true;
                     } else {
                         CheckOnlyIfDirty = FALSE as BOOLEAN;
+                        Repair |= Switch == 82;
                     }
                 }
                 _ => {
@@ -723,11 +697,13 @@ pub unsafe extern "C" fn _main(
     TimeOut = 3 as LONG;
     QueryTimeout(core::ptr::addr_of_mut!(TimeOut));
 
-    /* Open the keyboard */
-    Status = OpenKeyboard(core::ptr::addr_of_mut!(KeyboardHandle));
-    if !NT_SUCCESS!(Status) {
-        DPRINT1!("OpenKeyboard() failed, Status 0x%08lx\n", Status);
-        /* Ignore keyboard interaction */
+    /* Open the keyboard, which can only cancel a repair */
+    if Repair {
+        Status = OpenKeyboard(core::ptr::addr_of_mut!(KeyboardHandle));
+        if !NT_SUCCESS!(Status) {
+            DPRINT1!("OpenKeyboard() failed, Status 0x%08lx\n", Status);
+            /* Ignore keyboard interaction */
+        }
     }
 
     if CheckAllVolumes != 0 {
@@ -746,6 +722,7 @@ pub unsafe extern "C" fn _main(
                     addr_of_mut!(VolumePath) as *mut WCHAR as PCWSTR,
                     TimeOut,
                     CheckOnlyIfDirty,
+                    Repair,
                 );
             }
             i = i.wrapping_add(1);
@@ -769,6 +746,7 @@ pub unsafe extern "C" fn _main(
                     addr_of_mut!(VolumePath) as *mut WCHAR as PCWSTR,
                     TimeOut,
                     CheckOnlyIfDirty,
+                    Repair,
                 );
             }
         } else {
@@ -778,6 +756,7 @@ pub unsafe extern "C" fn _main(
                 addr_of_mut!(VolumePath) as *mut WCHAR as PCWSTR,
                 TimeOut,
                 CheckOnlyIfDirty,
+                Repair,
             );
         }
     }

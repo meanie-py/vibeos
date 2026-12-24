@@ -170,6 +170,8 @@ void fs_open(char *path, int rw)
     did_change = 0;
 }
 #else
+static void cache_forget(void);
+
 NTSTATUS fs_open(PUNICODE_STRING DriveRoot, int read_write)
 {
     NTSTATUS Status;
@@ -200,6 +202,7 @@ NTSTATUS fs_open(PUNICODE_STRING DriveRoot, int read_write)
 
     changes = last = NULL;
     did_change = 0;
+    cache_forget();
 
     return Status;
 }
@@ -264,6 +267,65 @@ void fs_dismount(void)
 }
 #endif
 
+#ifdef __REACTOS__
+/* The checker reads directories one 32-byte entry at a time. Each such read used to go to the
+   disk, which made 40 seconds of a check that needs less than one. */
+#define CACHE_BLOCK 4096
+static struct
+{
+    char data[CACHE_BLOCK];
+    off_t pos;
+    BOOLEAN valid;
+} cache[32];
+
+static void cache_forget(void)
+{
+    unsigned i;
+
+    for (i = 0; i < sizeof(cache) / sizeof(cache[0]); i++)
+	cache[i].valid = FALSE;
+}
+
+/* The block at pos, or NULL if it can't be read whole, as at the end of the volume. */
+static const char *cache_block(off_t pos)
+{
+    const unsigned i = (unsigned)(pos / CACHE_BLOCK) % (sizeof(cache) / sizeof(cache[0]));
+    IO_STATUS_BLOCK IoStatusBlock;
+    LARGE_INTEGER Offset;
+
+    if (!cache[i].valid || cache[i].pos != pos)
+    {
+	Offset.QuadPart = pos;
+	cache[i].pos = pos;
+	cache[i].valid = NT_SUCCESS(NtReadFile(fd, NULL, NULL, NULL, &IoStatusBlock,
+	                                       cache[i].data, CACHE_BLOCK, &Offset, NULL));
+    }
+    return cache[i].valid ? cache[i].data : NULL;
+}
+
+static void read_now(off_t pos, int size, void *data)
+{
+    const off_t block = pos - (pos % CACHE_BLOCK);
+    const off_t seekpos_aligned = pos - (pos % 512);
+    const size_t seek_delta = (size_t)(pos - seekpos_aligned);
+    const size_t readsize_aligned = (seek_delta + size + 511) / 512 * 512;
+    const char *cached;
+    char *tmpBuf;
+
+    if (pos + size <= block + CACHE_BLOCK && (cached = cache_block(block)) != NULL)
+    {
+	memcpy(data, cached + (pos - block), size);
+	return;
+    }
+
+    tmpBuf = alloc(readsize_aligned);
+    if (lseek(fd, seekpos_aligned, 0) != seekpos_aligned) pdie("Seek to %lld",pos);
+    if (read(fd, tmpBuf, readsize_aligned) < 0) pdie("Read %d bytes at %lld",size,pos);
+    memcpy(data, tmpBuf + seek_delta, size);
+    free(tmpBuf);
+}
+#endif
+
 /**
  * Read data from the partition, accounting for any pending updates that are
  * queued for writing.
@@ -276,31 +338,18 @@ void fs_dismount(void)
 void fs_read(off_t pos, int size, void *data)
 {
     CHANGE *walk;
+#ifdef __REACTOS__
+    read_now(pos, size, data);
+#else
     int got;
 
-#ifdef __REACTOS__
-	const size_t readsize_aligned = (size % 512) ? (size + (512 - (size % 512))) : size;
- 	const off_t seekpos_aligned = pos - (pos % 512);
- 	const size_t seek_delta = (size_t)(pos - seekpos_aligned);
-#if DBG
-	const size_t readsize = (size_t)(pos - seekpos_aligned) + readsize_aligned;
-#endif
-	char* tmpBuf = alloc(readsize_aligned);
-    if (lseek(fd, seekpos_aligned, 0) != seekpos_aligned) pdie("Seek to %lld",pos);
-    if ((got = read(fd, tmpBuf, readsize_aligned)) < 0) pdie("Read %d bytes at %lld",size,pos);
-	assert(got >= size);
-	got = size;
-	assert(seek_delta + size <= readsize);
-	memcpy(data, tmpBuf+seek_delta, size);
-	free(tmpBuf);
-#else
     if (lseek(fd, pos, 0) != pos)
 	pdie("Seek to %lld", (long long)pos);
     if ((got = read(fd, data, size)) < 0)
 	pdie("Read %d bytes at %lld", size, (long long)pos);
-#endif
     if (got != size)
 	die("Got %d bytes instead of %d at %lld", got, size, (long long)pos);
+#endif
     for (walk = changes; walk; walk = walk->next) {
 	if (walk->pos < pos + size && walk->pos + walk->size > pos) {
 	    if (walk->pos < pos)
@@ -347,6 +396,7 @@ static NTSTATUS write_now(off_t pos, int size, void *data)
     NTSTATUS Status = STATUS_SUCCESS;
     char *scratch = data;
 
+    cache_forget();
     did_change = 1;
     Offset.QuadPart = seekpos_aligned;
 
@@ -469,6 +519,18 @@ static void fs_flush(void)
 	free(this->data);
 	free(this);
     }
+}
+#endif
+
+#ifdef __REACTOS__
+int fs_changed_from(off_t pos)
+{
+    CHANGE *walk;
+
+    for (walk = changes; walk; walk = walk->next)
+	if (walk->pos + walk->size > pos)
+	    return 1;
+    return 0;
 }
 #endif
 

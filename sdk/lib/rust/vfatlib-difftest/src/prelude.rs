@@ -50,6 +50,7 @@ extern "C" {
     pub fn fs_close(write: c_int) -> c_int;
     pub fn fs_dismount();
     pub fn fs_flush() -> NTSTATUS;
+    pub fn fs_changed_from(pos: i64) -> i32; // vendor/dosfstools/io.c
     pub fn fs_isdirty() -> BOOLEAN;
     pub fn fs_lock(LockVolume: BOOLEAN) -> NTSTATUS;
     pub fn fs_open(DriveRoot: PUNICODE_STRING, read_write: c_int) -> NTSTATUS;

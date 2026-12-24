@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const CORRUPT: &str = "ANSWER 1 c0000032";
+const DIRTY: &str = "ANSWER 1 c0000806";
 const OK: &str = "ANSWER 1 00000000";
 const WRITE_FAILED: &str = "ANSWER 0 c0000185";
 const LOCK_REFUSED: &str = "ANSWER 0 c0000022";
@@ -167,15 +168,15 @@ impl Volume {
 
 /// Checks that looking finds the damage and writes nothing, that a repair satisfies fsck.fat
 /// and our own second look, and that the files outside the damage are byte for byte the same.
-fn damaged(v: &Volume, lost: &[&str]) {
+fn damaged(v: &Volume, found: &str, lost: &[&str]) {
     let before = v.bytes();
     let (reference, text) = run("fsck.fat", &["-n", v.image()]);
     assert_eq!(reference, 1, "fsck.fat finds no damage:\n{text}");
 
     let look = v.vfchk(&["check"]);
     assert!(
-        look.contains(CORRUPT),
-        "fsck.fat finds damage, VfatChkdsk does not:\n{look}\n{text}"
+        look.contains(found),
+        "fsck.fat finds damage, VfatChkdsk answers otherwise:\n{look}\n{text}"
     );
     assert!(
         !look.contains("NT: write") && !look.contains("open rw"),
@@ -258,6 +259,25 @@ fn clean() {
     });
 }
 
+/// At boot every read waits for the disk. One read for each 32-byte entry made the check of a
+/// fresh install take 40 seconds.
+#[test]
+fn few_reads() {
+    each("reads", |v| {
+        for n in 0..40 {
+            let dir = format!("::SUB/a directory with a long name {n}");
+            assert_eq!(run("mmd", &["-i", v.image(), &dir]).0, 0);
+        }
+        let text = v.vfchk(&["check"]);
+        let reads = text
+            .split("after ")
+            .nth(1)
+            .and_then(|t| t.split(' ').next());
+        let reads: u32 = reads.unwrap().parse().unwrap();
+        assert!(text.contains(OK) && reads < 100, "{text}");
+    });
+}
+
 #[test]
 fn dirty_bit_only() {
     each("dirty", |v| {
@@ -267,7 +287,7 @@ fn dirty_bit_only() {
             quick.contains(CORRUPT) && !quick.contains("Starting"),
             "{quick}"
         );
-        damaged(&v, &[]);
+        damaged(&v, DIRTY, &[]);
         assert!(!v.is_dirty());
     });
 }
@@ -280,7 +300,7 @@ fn lost_clusters() {
             let entry = v.entry(b, b"A       BIN");
             b[entry] = 0xE5;
         });
-        damaged(&v, &["A.BIN"]);
+        damaged(&v, CORRUPT, &["A.BIN"]);
         // They come back as a file, whole.
         let out = v.path.with_file_name("rec");
         run(
@@ -309,7 +329,7 @@ fn cross_linked() {
             v.set_next(b, from, to, 2);
         });
         // Both claim the same clusters: only one of the two can stay whole.
-        damaged(&v, &["A.BIN", "B.BIN"]);
+        damaged(&v, CORRUPT, &["A.BIN", "B.BIN"]);
     });
 }
 
@@ -322,7 +342,7 @@ fn fats_differ() {
             let o = v.fat + v.fat_size + a * v.bits as usize / 8;
             b[o..o + v.bits as usize / 8].fill(0);
         });
-        damaged(&v, &[]);
+        damaged(&v, CORRUPT, &[]);
     });
 }
 
@@ -337,7 +357,7 @@ fn damaged_directory() {
             b[o + 64 + 28..o + 96].copy_from_slice(&0x7FFF_FFFFu32.to_le_bytes());
             b[o + 64 + 26..o + 64 + 28].copy_from_slice(&[0, 0]);
         });
-        damaged(&v, &["SUB/C.BIN"]);
+        damaged(&v, CORRUPT, &["SUB/C.BIN"]);
     });
 }
 
@@ -345,7 +365,7 @@ fn damaged_directory() {
 fn free_count_wrong() {
     let v = Volume::new("freecount", 32);
     v.edit(|b| b[512 + 488] ^= 0x55);
-    damaged(&v, &[]);
+    damaged(&v, DIRTY, &[]);
 }
 
 #[test]

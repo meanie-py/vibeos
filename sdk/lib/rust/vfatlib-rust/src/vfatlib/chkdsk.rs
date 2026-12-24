@@ -9,6 +9,7 @@
 //! |---------|-----------------------------|--------------------------------------------------|
 //! | TRUE    | `STATUS_SUCCESS`            | clean, or repaired                               |
 //! | TRUE    | `STATUS_DISK_CORRUPT_ERROR` | dirty or damaged, and nothing was written        |
+//! | TRUE    | `STATUS_VOLUME_DIRTY`       | looked at whole: marked dirty, files undamaged   |
 //! | FALSE   | why                         | not opened, not locked, or a write failed        |
 //!
 //! When the volume could not be locked for a repair, the C asked the callback whether to go
@@ -16,6 +17,8 @@
 //! and unlocked the volume before it wrote its queued changes. Now it writes only to a locked
 //! volume, and before letting go of it.
 use crate::prelude::*;
+
+const STATUS_VOLUME_DIRTY: NTSTATUS = 0xC0000806u32 as NTSTATUS;
 
 #[no_mangle]
 pub static mut ChkdskCallback: PFMIFSCALLBACK = None;
@@ -121,6 +124,7 @@ pub unsafe extern "system" fn VfatChkdsk(
     qfree(&raw mut FsCheckMemQueue);
 
     let Changed = fs_changed() != 0;
+    let Damaged = fs_changed_from((*fs).fat_start as i64) != 0;
     if Changed && Write {
         VfatPrint(c"Performing changes.\n".as_ptr() as PCHAR);
     } else if Changed {
@@ -142,7 +146,13 @@ pub unsafe extern "system" fn VfatChkdsk(
         return 0;
     }
     *ExitStatus = if Changed && !Write {
-        STATUS_DISK_CORRUPT_ERROR
+        // Before the first FAT there are only the dirty bit and the count of free clusters,
+        // which any power cut leaves wrong.
+        if Damaged {
+            STATUS_DISK_CORRUPT_ERROR
+        } else {
+            STATUS_VOLUME_DIRTY
+        }
     } else {
         STATUS_SUCCESS
     } as ULONG;
