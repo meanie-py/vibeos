@@ -194,12 +194,6 @@ NTSTATUS fs_open(PUNICODE_STRING DriveRoot, int read_write)
         return Status;
     }
 
-    // If read_write is specified, then the volume should be exclusively locked
-    if (read_write)
-    {
-        Status = fs_lock(TRUE);
-    }
-
     // Query geometry and partition info, to have bytes per sector, etc
 
     CurrentOffset.QuadPart = 0LL;
@@ -410,7 +404,10 @@ void fs_write(off_t pos, int size, void *data)
     last = new;
 }
 
-static void fs_flush(void)
+#ifndef __REACTOS__
+static
+#endif
+void fs_flush(void)
 {
 #ifdef __REACTOS__
 

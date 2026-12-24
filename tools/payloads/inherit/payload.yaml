@@ -1,0 +1,29 @@
+# inherit: open files, an lpReserved2 block of any kind and _popen, from a 64-bit and a 32-bit
+# parent to a 64-bit and a 32-bit child, with the answers Windows 11 gives.
+#   tools/payloads/inherit/build.sh
+#   VIBEOS_PAYLOAD=inherit ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload inherit
+# On Windows: winref run a folder with both programs and a run.cmd that starts inherit64.exe and
+# prints %TEMP%\inherit.log.
+name: inherit
+description: "WoW64: a child gets the open files of a parent of the same or the other width"
+arches: [amd64]
+
+build_hint: "tools/payloads/inherit/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/inherit/inherit64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/inherit.exe
+  - src: tools/payloads/inherit/inherit64.exe
+    root: image
+    dest: inherit/inherit64.exe
+  - src: tools/payloads/inherit/inherit32.exe
+    build_arch: i386
+    root: image
+    dest: inherit/inherit32.exe
+
+test:
+  launch_marker: "[INHERIT] done"
+  pass_marker: "[INHERIT] done PASS"
+  launch_drain_secs: 300

@@ -1,0 +1,29 @@
+# ctlansi: which procedure a window of a control class gets, and whether that one is given ANSI or
+# wide text, after the class's procedure was changed. 64-bit, then 32-bit, against Windows 11.
+#   VIBEOS_PAYLOAD=ctlansi ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload ctlansi
+name: ctlansi
+description: "a control's procedure and the kind of text it gets belong together"
+arches: [amd64]
+
+build_hint: "tools/payloads/ctlansi/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/ctlansi/ctlansi64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/ctlansi64.exe
+  - src: tools/payloads/ctlansi/ctlansi32.exe
+    build_arch: i386
+    root: image
+    dest: ctlansi/ctlansi32.exe
+  - src: tools/payloads/ctlansi/windows11-64.txt
+    root: image
+    dest: ctlansi/windows11-64.txt
+  - src: tools/payloads/ctlansi/windows11-32.txt
+    root: image
+    dest: ctlansi/windows11-32.txt
+
+test:
+  launch_marker: "[CTLANSI] done"
+  pass_marker: "[CTLANSI] done PASS"
+  launch_drain_secs: 200

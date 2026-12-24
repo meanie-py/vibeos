@@ -24,12 +24,9 @@
  *      (dual-decoration constraint), `KiComputeIopmOffset` (macro capture).
  *   3. **i386 DBG-only globals** — `KeWin32Pre/PostServiceHook` (kd64/kdapi.c
  *      Win32k service hooks).
- *   4. **amd64 KVM workaround** — `KiSaveXState`/`KiRestoreXState` force
- *      `fxsave64`/`fxrstor64` to dodge an `xrstors64` page fault that KVM
- *      exposes via mis-reported `KF_XSAVES`.
- *   5. **Tiny dispatch wrappers** — `KeGdiFlushUserBatch_call`
+ *   4. **Tiny dispatch wrappers** — `KeGdiFlushUserBatch_call`
  *      (function-pointer dispatch).
- *   6. **ARM64 KDBG variadic stub** — `KdbpPrint` (variadic, must stay C).
+ *   5. **ARM64 KDBG variadic stub** — `KdbpPrint` (variadic, must stay C).
  *
  * As of 2026-05-08 this file pulls *no* kernel headers — every type and
  * decoration it needs is hand-rolled below so the file compiles cleanly
@@ -79,21 +76,6 @@ typedef VOID *               PKDBG_POSTSERVICEHOOK;
 
 /* Constants */
 #define DISPATCH_LEVEL       2
-
-/* Inline asm helpers — `_fxsave64` / `_fxrstor64` would normally come
- * from `<intrin.h>`, but inlining the asm directly avoids the header
- * dependency entirely. */
-#ifdef _M_AMD64
-static inline void _shim_fxsave64(void *Buffer)
-{
-    __asm__ __volatile__("fxsave64 (%0)" : : "r"(Buffer) : "memory");
-}
-
-static inline void _shim_fxrstor64(void *Buffer)
-{
-    __asm__ __volatile__("fxrstor64 (%0)" : : "r"(Buffer) : "memory");
-}
-#endif
 
 /*
  * On i386, `KeReleaseInStackQueuedSpinLock` / `KeAcquireInStackQueuedSpinLock`
@@ -162,27 +144,6 @@ VOID KdbpPrint(_In_ PSTR Format, ...)
 }
 #endif
 #endif
-
-/* ============================================================
- * amd64 KVM XState workaround.
- * Force fxsave64/fxrstor64 — KVM reports KF_XSAVES via CPUID, but
- * xrstors64 faults on StateSaveArea pages that look valid via PTE
- * self-referencing. Likely IA32_XSS MSR mis-config or KVM-side bug.
- * fxsave64/fxrstor64 covers x87+SSE which is sufficient.
- * ============================================================ */
-#ifdef _M_AMD64
-VOID KiSaveXState(PVOID Buffer, ULONG64 ComponentMask)
-{
-    (void)ComponentMask;
-    _shim_fxsave64(Buffer);
-}
-
-VOID KiRestoreXState(PVOID Buffer, ULONG64 ComponentMask)
-{
-    (void)ComponentMask;
-    _shim_fxrstor64(Buffer);
-}
-#endif /* _M_AMD64 */
 
 /* ============================================================
  * i386-specific shims
