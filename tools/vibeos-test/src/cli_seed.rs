@@ -897,8 +897,15 @@ mod tests {
             let mut ran = false;
             let got = provision_then(&b, "i386", &seeds, &store, || {
                 ran = true;
-                // Not `publish` alone: it would wait here for ever if the lane still held it.
-                lock(&seeds, "i386").unwrap().try_lock().expect("the lane still holds the seed");
+                // Not `publish` alone: it would wait here for ever if the lane still held it. More
+                // than one try: what another test starts holds every open lock until its exec.
+                // Waiting hides no error: this runs inside the lane's own call, so a lane that
+                // still holds the lock cannot let go of it meanwhile.
+                let mut end = test_budget::fixed(Duration::from_secs(10));
+                while lock(&seeds, "i386").unwrap().try_lock().is_err() {
+                    end.check(|| "the lane still holds the seed".into());
+                    std::thread::sleep(Duration::from_millis(5));
+                }
                 if !next_seed {
                     return;
                 }

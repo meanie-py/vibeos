@@ -1048,6 +1048,7 @@ pub unsafe extern "system" fn IoReportResourceUsage(
         *ConflictDetected = 1;
 
         if OverrideConflict == 0 {
+            DPRINT1!("Denying an attempt to claim resources currently in use by another device!\n");
             return STATUS_CONFLICTING_ADDRESSES;
         }
     } else if Status < 0 {
@@ -1075,6 +1076,7 @@ unsafe fn IopLegacyResourceAllocation(
     Status = IopFixupResourceListWithRequirements(ResourceRequirements, AllocatedResources);
     if Status < 0 {
         if Status == STATUS_CONFLICTING_ADDRESSES {
+            DPRINT1!("Denying an attempt to claim resources currently in use by another device!\n");
         }
 
         return Status;

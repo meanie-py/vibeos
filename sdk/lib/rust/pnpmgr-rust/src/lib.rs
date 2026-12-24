@@ -39,6 +39,16 @@ macro_rules! fastcall_fn {
     };
 }
 
+// Declared before `DPRINT1!` below, so that its own `prelude::DPRINT1` stays the only one it sees.
+pub mod arb;
+
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        crate::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 pub mod global_barrier;
 
 // Module tree transcribed from ntoskrnl-rust/src/pnpmgr/mod.rs (same order). The
@@ -57,4 +67,3 @@ pub mod pnpinit;
 pub mod pnpmgr;
 pub mod pnpres;
 pub mod devaction;
-pub mod arb;

@@ -577,6 +577,7 @@ unsafe fn IopCreateRootDirectories() -> BOOLEAN {
         core::ptr::addr_of_mut!(ObjectAttributes),
     );
     if Status < 0 {
+        DPRINT1!("Failed to create \\Driver directory: 0x%lx\n", Status);
         return 0u8;
     }
     NtClose(Handle);
@@ -596,6 +597,7 @@ unsafe fn IopCreateRootDirectories() -> BOOLEAN {
         core::ptr::addr_of_mut!(ObjectAttributes),
     );
     if Status < 0 {
+        DPRINT1!("Failed to create \\FileSystem directory: 0x%lx\n", Status);
         return 0u8;
     }
     NtClose(Handle);
@@ -615,6 +617,7 @@ unsafe fn IopCreateRootDirectories() -> BOOLEAN {
         core::ptr::addr_of_mut!(ObjectAttributes),
     );
     if Status < 0 {
+        DPRINT1!("Failed to create \\FileSystem\\Filters directory: 0x%lx\n", Status);
         return 0u8;
     }
     NtClose(Handle);

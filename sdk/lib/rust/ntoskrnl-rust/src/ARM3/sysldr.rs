@@ -448,14 +448,9 @@ pub unsafe extern "system" fn MmCallDllInitialize(
         Buffer: (*ldr_entry).BaseDllName.Buffer,
     };
 
-    static SERVICES_KEY_NAME: [u16; 58] = [
-        92,82,101,103,105,115,116,114,121,92,77,97,99,104,105,110,101,92,83,121,115,116,101,109,92,67,117,114,114,101,110,116,67,111,110,116,114,111,108,83,101,116,92,83,101,114,118,105,99,101,115,92,0,0,0,0,0,0
-    ];
-    let services_key_name = _UNICODE_STRING {
-        Length: 106,
-        MaximumLength: 108,
-        Buffer: SERVICES_KEY_NAME.as_ptr() as *mut u16,
-    };
+    let services_key_name: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!(
+        "\\Registry\\Machine\\System\\CurrentControlSet\\Services\\"
+    );
 
     let reg_path_max_len = services_key_name.Length as usize + import_name.Length as usize + 2;
     let reg_path_buffer = ExAllocatePoolWithTag(NonPagedPool, reg_path_max_len, TAG_LDR_WSTR);
@@ -477,7 +472,7 @@ pub unsafe extern "system" fn MmCallDllInitialize(
 
     let extension = wcschr(import_name.Buffer, b'.' as u16);
     if !extension.is_null() {
-        import_name.Length = ((extension as usize - import_name.Buffer as usize) / 2) as u16;
+        import_name.Length = (extension as usize - import_name.Buffer as usize) as u16;
     }
 
     RtlAppendUnicodeStringToString(core::ptr::addr_of_mut!(reg_path), core::ptr::addr_of_mut!(import_name));
