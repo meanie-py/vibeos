@@ -135,12 +135,14 @@ unsafe fn SepAdjustGroups(
                     if ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_MANDATORY != 0) &&
                         ((*NewState.offset(GroupsInList as isize)).Attributes & SE_GROUP_ENABLED == 0)
                     {
+                        DPRINT1!("SepAdjustGroups(): The SID group is mandatory!\n");
                         return STATUS_CANT_DISABLE_MANDATORY;
                     }
 
                     if ((*(*Token).UserAndGroups.add(GroupsInToken as usize)).Attributes & SE_GROUP_USE_FOR_DENY_ONLY != 0) &&
                         ((*NewState.offset(GroupsInList as isize)).Attributes & SE_GROUP_ENABLED != 0)
                     {
+                        DPRINT1!("SepAdjustGroups(): The SID group is for use deny only!\n");
                         return STATUS_CANT_ENABLE_DENY_ONLY;
                     }
 
@@ -180,6 +182,7 @@ unsafe fn SepAdjustGroups(
     *ChangedGroups = ChangeCount;
 
     if ResetToDefaultStates == 0 && GroupsCount < NewStateCount {
+        DPRINT1!("SepAdjustGroups(): The token hasn't all the groups assigned!\n");
         return STATUS_NOT_ALL_ASSIGNED;
     }
 
@@ -302,6 +305,7 @@ pub unsafe extern "system" fn NtAdjustPrivilegesToken(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to reference token (Status 0x%lx)\n", Status);
         if !CapturedPrivileges.is_null() {
             SeReleaseLuidAndAttributesArray(CapturedPrivileges, PreviousMode, 1u8);
         }
@@ -406,6 +410,7 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
     let mut ChangesMade: BOOLEAN = 0u8;
 
     if ResetToDefault == 0 && NewState.is_null() {
+        DPRINT1!("NtAdjustGroupsToken(): The caller hasn't provided any list of groups to adjust!\n");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -461,6 +466,7 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
         );
 
         if Status < 0 {
+            DPRINT1!("NtAdjustGroupsToken(): Failed to capture the NewState list of groups (Status 0x%lx)\n", Status);
             return Status;
         }
     }
@@ -474,6 +480,7 @@ pub unsafe extern "system" fn NtAdjustGroupsToken(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("NtAdjustGroupsToken(): Failed to reference the token (Status 0x%lx)\n", Status);
         if !CapturedGroups.is_null() {
             SeReleaseSidAndAttributesArray(CapturedGroups, PreviousMode, 1u8);
         }

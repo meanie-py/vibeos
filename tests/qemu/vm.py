@@ -245,18 +245,6 @@ class Arm64NetConfig(ArchConfig):
     _variant = "arm64-net"
 
 
-class I386Config(ArchConfig):
-    _variant = "i386-uefi"
-
-
-class I386UefiConfig(I386Config):
-    pass
-
-
-class I386UefiNetConfig(ArchConfig):
-    _variant = "i386-uefi-net"
-
-
 class Amd64Config(ArchConfig):
     _variant = "amd64-uefi"
 
@@ -279,8 +267,6 @@ ARCH_CONFIGS = {
         Arm64Config,
         Arm64TestKernelConfig,
         Arm64NetConfig,
-        I386UefiConfig,
-        I386UefiNetConfig,
         Amd64UefiConfig,
         Amd64UefiNetConfig,
         Amd64BiosConfig,

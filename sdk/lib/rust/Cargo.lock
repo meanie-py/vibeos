@@ -6325,6 +6325,7 @@ dependencies = [
 name = "lpc-rust"
 version = "0.1.0"
 dependencies = [
+ "dbgprint-rust",
  "kernel-safety",
  "ntkrnl-sys",
 ]
@@ -9324,6 +9325,7 @@ dependencies = [
 name = "po-rust"
 version = "0.1.0"
 dependencies = [
+ "dbgprint-rust",
  "ntkrnl-sys",
 ]
 
