@@ -891,6 +891,12 @@ built those files. Checks that look further need one of these:
   The checks compare those contents, and fall back to dates only for an archive without a record.
 - `scan_dropped_shim_members` reads the cell's C archives. A hit restores them to
   `<crate>.cell-objs` beside the `.exe`; the next real build of the cell deletes that copy.
+- `scan_import_shadows` needs the link line and its archives (1.0 to 1.7 GB an arch). A real
+  link records an extract instead (`<crate>.cell-objs/link-facts.tsv`, written and read by
+  vibeos-build's `link_facts.rs`): each name that an import library offers and a Rust object file
+  on the same line defines, and the hash of the image, without which the lint refuses it. It
+  holds names and no verdict, so a change to the rule needs no new entries; a change to its
+  format does (`VERSION`). A cell restored without one is reported as not judged.
 
 ## Host job scheduling
 

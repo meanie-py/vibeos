@@ -1008,6 +1008,7 @@ unsafe extern "C" fn ReadCommand(
                 current_block = 1209030638129645089;
             }
             77 | 67 => {
+                // nolint: case-vs-c (the C has VK_F3 only with FEATURE_HISTORY)
                 bCharInput = (TRUE) as i32;
                 if ir.Event.KeyEvent.dwControlKeyState
                     & (RIGHT_CTRL_PRESSED | LEFT_CTRL_PRESSED) as DWORD
