@@ -333,7 +333,7 @@ unsafe extern "C" fn msvcrt_astrdupw(wstr: *const wchar_t) -> *mut i8 {
 }
 unsafe extern "C" fn wputenv_helper(name: *const wchar_t, val: *const wchar_t, eq: *const wchar_t) -> core::ffi::c_int {
     let mut wenv: *mut wchar_t;
-    let env: *mut core::ffi::c_char;
+    let mut env: *mut core::ffi::c_char;
     let mut r: core::ffi::c_int;
 
     _lock(_ENV_LOCK);
@@ -368,7 +368,7 @@ unsafe extern "C" fn wputenv_helper(name: *const wchar_t, val: *const wchar_t, e
     }
 
     _lock(_ENV_LOCK);
-    r = env_set(&mut (env as *mut core::ffi::c_char), &mut wenv);
+    r = env_set(core::ptr::addr_of_mut!(env), core::ptr::addr_of_mut!(wenv));
     _unlock(_ENV_LOCK);
     free(env as *mut core::ffi::c_void);
     free(wenv as *mut core::ffi::c_void);

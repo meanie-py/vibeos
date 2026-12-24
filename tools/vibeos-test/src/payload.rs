@@ -408,15 +408,18 @@ fn launch(root: &Path, h: &mut dyn Host, a: &Value) -> Result<Value> {
         out = s(&result, "output").into();
         say(h, format!("[payload] drain-end: {}", s(&result, "reason")))?;
         if s(&result, "reason") == "stall" && !out.contains(marker) {
-            h.call(
+            let state = h.call(
                 "payload_save_hang",
                 json!({"phase":format!("payload {name}: no {progress:?} line for {stall:.0}s")}),
             )?;
+            // A silent line and a silent guest look alike from here: name the line's state.
+            let line = state.as_str().unwrap_or("").lines().find(|l| l.starts_with("serial: "));
+            let line = line.map(|l| format!("; {l}")).unwrap_or_default();
             let last_line = out
                 .rfind(progress)
                 .map_or("<none>", |at| out[at..].lines().next().unwrap_or(""));
             return Err(assertion(format!(
-                "--payload {name}: PAYLOAD_STALL, no new {progress:?} line for {stall:.0}s (progress_stall_secs) while the guest kept running; last progress line: {last_line:?}"
+                "--payload {name}: PAYLOAD_STALL, no new {progress:?} line for {stall:.0}s (progress_stall_secs) while the guest kept running; last progress line: {last_line:?}{line}"
             )));
         }
     }

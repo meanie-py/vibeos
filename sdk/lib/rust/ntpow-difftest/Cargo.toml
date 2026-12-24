@@ -12,6 +12,9 @@ publish = false
 [package.metadata.difftest]
 target = "i686-unknown-linux-gnu"
 
+[features]
+ntdll-errno = [] # pow_win32.rs's errno, which only the shipped ntdll has
+
 [dependencies]
 musl-math = { path = "../musl-math" }
 

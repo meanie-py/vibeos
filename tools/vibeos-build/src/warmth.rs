@@ -25,6 +25,7 @@ use std::process::Command;
 
 pub const RECEIPT_DIRNAME: &str = "vibeos-build-receipts";
 pub const MAX_AGE_S: f64 = 14.0 * 24.0 * 3600.0;
+const ADD_TRIES: u32 = 10;
 /// Tracked files that can make the build run Python: CMake, cargo build scripts and the
 /// reactos-link crate they share, sdk/tools (build-time Python itself), shell drivers.
 /// Comments count too — a false reference only reports cold, the safe direction.
@@ -90,7 +91,17 @@ pub fn worktree_tree(repo: &Path) -> Result<String> {
     if index.is_file() {
         fs::copy(&index, &scratch)?;
     }
-    git_with(repo, &["add", "-A"], Some(&scratch))?;
+    // `add` fails as a whole when a file it has listed is gone before it reads it, and a gate's
+    // lanes make and remove files here all the time: a payload's test tree then got no stamp,
+    // and its lane did not run (20261224-140539-op3qxA). A real error is still there at the end.
+    let mut tries = 1;
+    while let Err(e) = git_with(repo, &["add", "-A"], Some(&scratch)) {
+        if tries == ADD_TRIES {
+            return Err(e);
+        }
+        tries += 1;
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
     git_with(repo, &["write-tree"], Some(&scratch))
 }
 
@@ -437,5 +448,29 @@ mod tests {
         // Not vacuous: an ordinary new file still moves it.
         fs::write(r.join("b.c"), "int b;\n").unwrap();
         assert_ne!(worktree_tree(r).unwrap(), before);
+    }
+
+    /// A file that `git add` cannot read at first, as one that is just being replaced.
+    #[test]
+    fn a_file_that_cannot_be_added_yet_is_tried_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        git(r, &["init", "-q"]).unwrap();
+        let p = r.join("a.c");
+        fs::write(&p, "int a;\n").unwrap();
+        let good = worktree_tree(r).unwrap();
+        fs::remove_dir_all(r.join(".git/objects")).unwrap();
+        fs::create_dir(r.join(".git/objects")).unwrap();
+        let mode = |m| fs::set_permissions(&p, fs::Permissions::from_mode(m)).unwrap();
+        mode(0o000);
+        let later = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                mode(0o644);
+            });
+            worktree_tree(r)
+        });
+        assert_eq!(later.unwrap(), good);
     }
 }
