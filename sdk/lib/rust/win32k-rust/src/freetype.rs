@@ -5360,7 +5360,13 @@ unsafe fn ftGdiGetGlyphOutline_impl(
     }
 
     IntLockFreeType();
-    TextIntUpdateSize(dc, TextObj, FontGDI, 0);
+    if TextIntUpdateSize(dc, TextObj, FontGDI, 0) == 0 {
+        IntUnLockFreeType();
+        ExFreePoolWithTag(potm as PVOID, GDITAG_TEXT);
+        w32r_TEXTOBJ_UnlockText(TextObj);
+        EngSetLastError(ERROR_GEN_FAILURE);
+        return GDI_ERROR;
+    }
     IntMatrixFromMx(&mut mat, w32r_DC_pmxWorldToDevice(dc));
     FT_Set_Transform(ft_face, &mut mat, core::ptr::null_mut());
 
@@ -5853,7 +5859,10 @@ unsafe fn TextIntGetTextExtentPoint_impl(
     }
 
     IntLockFreeType();
-    TextIntUpdateSize(dc, TextObj, FontGDI, 0u8 as BOOL);
+    if TextIntUpdateSize(dc, TextObj, FontGDI, 0u8 as BOOL) == 0 {
+        IntUnLockFreeType();
+        return 0;
+    }
     Cache.Hashed.matTransform = identityMat;
     FT_Set_Transform(Cache.Hashed.Face, core::ptr::null_mut(), core::ptr::null_mut());
 

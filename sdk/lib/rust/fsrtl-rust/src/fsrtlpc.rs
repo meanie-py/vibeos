@@ -20,7 +20,7 @@ extern "system" {
     fn FsRtlAllocatePoolWithTag(PoolType: u32, NumberOfBytes: usize, Tag: ULONG) -> PVOID;
 }
 extern "C" {
-    fn ExInitializeResource(Resource: PERESOURCE) -> NTSTATUS;
+    fn ExInitializeResource(Resource: PERESOURCE);
 }
 
 const FSRTL_FAT_LEGAL: u8 = 0x01;
