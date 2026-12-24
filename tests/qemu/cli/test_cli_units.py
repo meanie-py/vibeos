@@ -3327,10 +3327,13 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
     )
     # Likewise the payload lanes (gate_run::PAYLOAD_LANES), which a gate building i386 and
     # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.
+    # Every other lane keeps its default, even when the gate running these tests forces it on:
+    # a new lane, crt-wine, was missing in a list here (20261224-141806-CTK7LN).
+    for name, mode in list(os.environ.items()):
+        if name.startswith("VIBEOS_GATE_") and mode in ("always", "never"):
+            monkeypatch.delenv(name)
     monkeypatch.setenv("VIBEOS_GATE_APPSTORM32", "always")
     monkeypatch.setenv("VIBEOS_GATE_WOW64_WINE", "always")
-    # The slow lane keeps its default, even when the gate running these tests forces it on.
-    monkeypatch.delenv("VIBEOS_GATE_WOW64_WINE_SLOW", raising=False)
     monkeypatch.setattr(
         gate_mod,
         "_payload_lane_once",

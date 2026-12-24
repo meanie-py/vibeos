@@ -56,7 +56,6 @@
 #![allow(clippy::comparison_chain)]
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicI32, Ordering};
 
 use crate::bnum::{log10i, Bnum, BNUM_PREC64, LIMB_DIGITS, LIMB_MAX, P10S};
 
@@ -121,12 +120,10 @@ pub const LEN_LONG: i32 = 2;
 /// dll/win32/msvcrt/include/limits.h:7
 const MB_LEN_MAX: usize = 5;
 
-/// wcs.c:49 — `static BOOL n_format_enabled = TRUE;`. Shared by BOTH engine
-/// widths and by `_get_printf_count_output`/`_set_printf_count_output`
-/// (wcs.c:61-74, shells owed to integration). The C is a plain non-atomic BOOL;
-/// relaxed atomics are the same codegen class without edition-2024 static-mut
-/// friction.
-pub static N_FORMAT_ENABLED: AtomicI32 = AtomicI32::new(1);
+/// Whether printf's `%n` stores the count: never, as in Windows 11's msvcrt.dll (asked directly,
+/// 32-bit and 64-bit, 2026-12-23), which returns -1 with EINVAL and has no
+/// `_set_printf_count_output` export to change that. The C allowed it (wcs.c:49).
+const N_FORMAT_ENABLED: bool = false;
 
 // ── externs ───────────────────────────────────────────────────────────────────
 //
@@ -2053,7 +2050,7 @@ unsafe fn pf_printf<C: PfChar>(
             i = pf_output_format_apichar::<C>(pf_puts, puts_ctx, buf.as_ptr(), -1, &mut flags, locale);
         } else if flags.format == b'n' {
             // printf.h:1164-1174
-            if N_FORMAT_ENABLED.load(Ordering::Relaxed) == 0 {
+            if !N_FORMAT_ENABLED {
                 // MSVCRT_INVALID_PMT("'n' format specifier disabled", EINVAL)
                 crate::invalid_pmt(crate::EINVAL);
                 return -1;
