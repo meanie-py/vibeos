@@ -169,6 +169,7 @@ unsafe fn HdlspEnableTerminal(Enable: BOOLEAN) -> NTSTATUS {
         );
         (*HeadlessGlobals).__bindgen_anon_1.__bindgen_anon_1.set_TerminalEnabled(te as ULONG);
         if (*HeadlessGlobals).__bindgen_anon_1.__bindgen_anon_1.TerminalEnabled() == 0 {
+            DPRINT1!("Failed to initialize port through cportlib\n");
             return STATUS_UNSUCCESSFUL;
         }
 
@@ -228,6 +229,7 @@ pub unsafe extern "system" fn HeadlessInit(LoaderBlock: PLOADER_PARAMETER_BLOCK)
     }
 
     if (*HeadlessBlock).PciDeviceId != PCI_INVALID_VENDORID {
+        DPRINT1!("PCI Serial Ports not supported\n");
     }
 
     (*HeadlessGlobals).TmpBuffer = ExAllocatePoolWithTag(NonPagedPool, 80, u32::from_be_bytes(*b"Hdls")) as *mut UCHAR;
@@ -280,6 +282,7 @@ unsafe fn HdlspDispatch(
                 || InputBufferSize
                     != core::mem::size_of::<ntkrnl_sys::ddk::_HEADLESS_CMD_ENABLE_TERMINAL>()
             {
+                DPRINT1!("Invalid buffer\n");
                 Status = STATUS_INVALID_PARAMETER;
             } else {
                 EnableTerminal = InputBuffer as PHEADLESS_CMD_ENABLE_TERMINAL;
@@ -330,6 +333,7 @@ unsafe fn HdlspDispatch(
                         || InputBufferSize
                             != core::mem::size_of::<ntkrnl_sys::ddk::_HEADLESS_CMD_SET_COLOR>()
                     {
+                        DPRINT1!("Invalid buffer\n");
                         Status = STATUS_INVALID_PARAMETER;
                     } else {
                         SetColor = InputBuffer as PHEADLESS_CMD_SET_COLOR;
@@ -351,6 +355,7 @@ unsafe fn HdlspDispatch(
                             != core::mem::size_of::<ntkrnl_sys::ddk::_HEADLESS_CMD_POSITION_CURSOR>(
                             )
                     {
+                        DPRINT1!("Invalid buffer\n");
                         Status = STATUS_INVALID_PARAMETER;
                     } else {
                         CursorPos = InputBuffer as PHEADLESS_CMD_POSITION_CURSOR;
@@ -382,6 +387,7 @@ unsafe fn HdlspDispatch(
                 || *OutputBufferSize
                     < core::mem::size_of::<ntkrnl_sys::ddk::_HEADLESS_RSP_GET_BYTE>()
             {
+                DPRINT1!("Invalid buffer\n");
                 Status = STATUS_INVALID_PARAMETER;
             } else {
                 GetByte = OutputBuffer as PHEADLESS_RSP_GET_BYTE;
@@ -418,6 +424,7 @@ unsafe fn HdlspDispatch(
                 || *OutputBufferSize
                     < core::mem::size_of::<ntkrnl_sys::ddk::_HEADLESS_RSP_QUERY_INFO>()
             {
+                DPRINT1!("Invalid buffer\n");
                 Status = STATUS_INVALID_PARAMETER;
             } else {
                 HeadlessInfo = OutputBuffer as PHEADLESS_RSP_QUERY_INFO;

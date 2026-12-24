@@ -2154,6 +2154,21 @@ pub unsafe extern "system" fn LoadUserProfileA(
 }
 
 
+const FILE_READ_ONLY_VOLUME: DWORD = 0x0008_0000;
+const REG_CREATED_NEW_KEY: DWORD = 1;
+extern "system" {
+    fn GetVolumeInformationW(
+        root: LPCWSTR,
+        name: LPWSTR,
+        name_size: DWORD,
+        serial: *mut DWORD,
+        component: *mut DWORD,
+        flags: *mut DWORD,
+        file_system: LPWSTR,
+        file_system_size: DWORD,
+    ) -> BOOL;
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn LoadUserProfileW(
     mut hToken: HANDLE,
@@ -2177,6 +2192,82 @@ pub unsafe extern "system" fn LoadUserProfileW(
     let mut hProfileMutex: HANDLE = core::ptr::null_mut();
     let mut dwError: DWORD = MAXDWORD;
     let mut ret: BOOL = 0;
+
+    // Not in the C. Makes a live CD's own hive, just loaded under `sid`, that user's: the rights
+    // and folders that CreateUserProfileExW gives a new user's copy, and the ProfileList entry. A
+    // CD has no room for a copy. On a CD every logon starts from the hive as it was made; on a RAM
+    // disk, which keeps the changes, only the first one does.
+    let AdoptLiveProfile = |sid: LPWSTR, path: LPCWSTR| -> DWORD {
+        let mut list: HKEY = core::ptr::null_mut();
+        let mut key: HKEY = core::ptr::null_mut();
+        let (mut disposition, mut flags): (DWORD, DWORD) = (0, 0);
+        let profiles = PROFILE_LIST_KEY3.as_ptr() as LPCWSTR;
+        let mut error = RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            profiles,
+            0,
+            KEY_CREATE_SUB_KEY,
+            &mut list,
+        ) as DWORD;
+        if error != ERROR_SUCCESS {
+            return error;
+        }
+        error = RegCreateKeyExW(
+            list,
+            sid,
+            0,
+            core::ptr::null_mut(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_ALL_ACCESS,
+            core::ptr::null_mut(),
+            &mut key,
+            &mut disposition,
+        ) as DWORD;
+        if error == ERROR_SUCCESS {
+            // The path starts with the drive's letter.
+            let root: [u16; 4] = [*path, b':' as u16, b'\\' as u16, 0];
+            let known = GetVolumeInformationW(
+                root.as_ptr(),
+                core::ptr::null_mut(),
+                0,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                &mut flags,
+                core::ptr::null_mut(),
+                0,
+            );
+            let keeps_changes = known != 0 && flags & FILE_READ_ONLY_VOLUME == 0;
+            let fresh = disposition == REG_CREATED_NEW_KEY || !keeps_changes;
+            // Setup makes a user's folders on an installed system. Programs need this one.
+            if keeps_changes && wcslen(path) < 200 {
+                let mut temp: [u16; 260] = [0; 260];
+                wcscpy(temp.as_mut_ptr(), path);
+                wcscat(
+                    temp.as_mut_ptr(),
+                    super::setup::w!("\\AppData\\Local\\Temp"),
+                );
+                super::directory::CreateDirectoryPath(temp.as_ptr(), core::ptr::null_mut());
+            }
+            if fresh && CreateUserHive(sid, path) == 0 {
+                error = GetLastError();
+            } else {
+                error = RegSetValueExW(
+                    key,
+                    REG_PROFILE_IMAGE_PATH.as_ptr() as LPCWSTR,
+                    0,
+                    REG_EXPAND_SZ,
+                    path as *const BYTE,
+                    ((wcslen(path) + 1) * core::mem::size_of::<u16>()) as DWORD,
+                ) as DWORD;
+            }
+            RegCloseKey(key);
+            if error != ERROR_SUCCESS {
+                RegDeleteKeyW(list, sid);
+            }
+        }
+        RegCloseKey(list);
+        error
+    };
 
     if lpProfileInfo.is_null()
         || (*lpProfileInfo).dwSize as usize != core::mem::size_of::<crate::types::PROFILEINFOW>()
@@ -2308,6 +2399,23 @@ pub unsafe extern "system" fn LoadUserProfileW(
                 break 'cleanup;
             }
         }
+
+            // The kernel makes this volatile key on a /MININT boot only.
+            let mut hLive: HKEY = core::ptr::null_mut();
+            let live = super::setup::w!("SYSTEM\\CurrentControlSet\\Control\\MiniNT");
+            if !lpProfilePath.is_null()
+                && RegOpenKeyExW(HKEY_LOCAL_MACHINE, live, 0, KEY_QUERY_VALUE, &mut hLive) == 0
+            {
+                RegCloseKey(hLive);
+                dwError = AdoptLiveProfile(SidString.Buffer, lpProfilePath);
+                if dwError != ERROR_SUCCESS {
+                    DPRINT1!("AdoptLiveProfile() failed (Error %lu)\n", dwError);
+                    AcquireRemoveRestorePrivilege(1);
+                    RegUnLoadKeyW(HKEY_USERS, SidString.Buffer);
+                    AcquireRemoveRestorePrivilege(0);
+                    break 'cleanup;
+                }
+            }
 
         SetProfileData(SidString.Buffer, (*lpProfileInfo).dwFlags, hToken);
     }

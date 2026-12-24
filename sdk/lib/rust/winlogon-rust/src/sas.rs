@@ -203,6 +203,7 @@ struct SERVICE_STATUS {
 extern "system" {
     fn CreateEnvironmentBlock(lpEnvironment: *mut LPVOID, hToken: HANDLE, bInherit: BOOL) -> BOOL;
     fn DestroyEnvironmentBlock(lpEnvironment: LPVOID) -> BOOL;
+    fn GetDefaultUserProfileDirectoryW(lpProfileDir: LPWSTR, lpcchSize: *mut DWORD) -> BOOL;
     fn LoadUserProfileW(hToken: HANDLE, lpProfileInfo: *mut PROFILEINFOW) -> BOOL;
     fn UnloadUserProfile(hToken: HANDLE, hProfile: HANDLE) -> BOOL;
     fn SetEntriesInAclW(
@@ -835,13 +836,7 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         DisplayStatusMessage(Session, (*Session).WinlogonDesktop, IDS_LOADINGYOURPERSONALSETTINGS);
 
         (*Session).hProfileInfo = core::ptr::null_mut();
-        // The live CD's drive is read-only, so no profile can be made there: the user gets the
-        // default user's settings, as the live CD's desktop without a logon does.
-        let live = crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed);
-        if live {
-            DbgPrint(b"[WINLOGON] live CD: no profile, using the default user's settings\n\0".as_ptr() as *const i8);
-        }
-        if ((*Session).Options & WLX_LOGON_OPT_NO_PROFILE) == 0 && !live {
+        if ((*Session).Options & WLX_LOGON_OPT_NO_PROFILE) == 0 {
             let mut hKey: HKEY = core::ptr::null_mut();
             let mut lError: LONG;
             let mut bNoPopups: BOOL = FALSE;
@@ -899,6 +894,18 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
                 ProfileInfo.lpDefaultPath = (*(*Session).Profile).pszNetworkDefaultUserProfile;
                 ProfileInfo.lpServerName = (*(*Session).Profile).pszServerName;
                 ProfileInfo.lpPolicyPath = (*(*Session).Profile).pszPolicy;
+            }
+
+            // A live CD has no room for a profile of the user's own: they use the default user's,
+            // whose settings are loaded from the CD and changed in memory only.
+            let mut LivePath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+            if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed) {
+                let mut cch = LivePath.len() as DWORD;
+                if GetDefaultUserProfileDirectoryW(LivePath.as_mut_ptr(), &mut cch) == 0 {
+                    ERR!("WL: GetDefaultUserProfileDirectoryW() failed\n");
+                    break 'cleanup;
+                }
+                ProfileInfo.lpProfilePath = LivePath.as_mut_ptr();
             }
 
             if LoadUserProfileW((*Session).UserToken, core::ptr::addr_of_mut!(ProfileInfo)) == 0 {
@@ -1720,6 +1727,19 @@ unsafe extern "system" fn SASWindowProc(
                             wlxAction = WLX_SAS_ACTION_LOGOFF;
                         }
                         Action &= !(EWX_LOGOFF | EWX_FORCE);
+                    }
+
+                    // Not in the C: win32k also reports the logoff that winlogon asked for itself.
+                    // Once that is over there is nothing left to do; going on put up a second
+                    // logon prompt, or started a second automatic logon.
+                    if Flags & EWX_CALLER_WINLOGON != 0
+                        && WLX_LOGGINGOFF(wlxAction)
+                        && matches!(
+                            (*Session).LogonState,
+                            STATE_LOGGED_OFF | STATE_LOGGED_OFF_SAS
+                        )
+                    {
+                        return 1;
                     }
 
                     DoGenericAction(Session, wlxAction);

@@ -547,6 +547,7 @@ pub unsafe extern "system" fn SeQueryInformationToken(
         }
 
         _ => {
+            DPRINT1!("SeQueryInformationToken(%d) invalid information class\n", TokenInformationClass);
             status = STATUS_INVALID_INFO_CLASS;
         }
     }
@@ -1113,6 +1114,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
             }
 
             _ => {
+                DPRINT1!("NtQueryInformationToken(%d) invalid information class\n", TokenInformationClass);
                 status = STATUS_INVALID_INFO_CLASS;
             }
         }
