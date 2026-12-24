@@ -42,6 +42,60 @@ pub fn failed(drive_status: u8, engine_status: u8) -> bool {
     drive_status & DRIVE_ERROR != 0 || engine_status & ENGINE_ERROR != 0
 }
 
+/// What the class driver is told about a failed disk request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiskError {
+    /// SRB_STATUS_*: never success.
+    pub srb_status: u8,
+    /// Sense key, additional sense code and its qualifier.
+    pub sense: (u8, u8, u8),
+    pub end_of_media: bool,
+    pub incorrect_length: bool,
+    /// Counts towards giving up multi-sector transfers.
+    pub counts: bool,
+}
+
+const SRB_ABORTED: u8 = 0x02;
+const SRB_ERROR: u8 = 0x04;
+const SRB_INVALID_REQUEST: u8 = 0x06;
+
+/// A disk request failed with this in the error register. `media_status`: the drive reports
+/// changed media itself, so its media errors don't count.
+pub fn disk_error(error: u8, flush: bool, media_status: bool) -> DiskError {
+    let told = |srb_status, sense, counts| DiskError {
+        srb_status,
+        sense,
+        end_of_media: false,
+        incorrect_length: false,
+        counts,
+    };
+    if flush {
+        // Not repeated: the drive may have dropped what it couldn't write, and a second
+        // flush would then succeed.
+        return told(SRB_ERROR, (SENSE_HARDWARE_ERROR, 0, 0), false);
+    }
+    match error {
+        e if e & 0x08 != 0 => told(SRB_ERROR, (6, 0x28, 0), false), // media change requested
+        e if e & 0x04 != 0 => told(SRB_ABORTED, (SENSE_ABORTED_COMMAND, 0, 0), true),
+        e if e & 0x02 != 0 => DiskError {
+            end_of_media: true,
+            ..told(SRB_ERROR, (6, 0x3B, 0x0F), !media_status)
+        },
+        e if e & 0x01 != 0 => DiskError {
+            incorrect_length: true,
+            ..told(SRB_INVALID_REQUEST, (5, 0x26, 2), false)
+        },
+        e if e & 0x80 != 0 => told(SRB_ERROR, (3, 0, 0), false), // bad block
+        e if e & 0x10 != 0 => told(SRB_ERROR, (3, 0, 0), true),  // sector not found
+        e if e & 0x20 != 0 => told(SRB_ERROR, (6, 0x28, 0), false), // media changed
+        e if e & 0x40 != 0 => told(SRB_ERROR, (3, 0, 0), !media_status), // unreadable
+        // The drive gives no reason: the link or the controller failed. The C left the status
+        // at success here, and whoever asked took the buffer for the disk's data. ABORTED
+        // COMMAND makes the class driver repeat it.
+        _ => told(SRB_ERROR, (SENSE_ABORTED_COMMAND, 0, 0), false),
+    }
+}
+
 /// The command that writes a disk's cache to its medium; `None` if it has none. The arguments
 /// are IDENTIFY's word 83: bits 12, 13 and 10. The 48-bit command can also name a bad sector
 /// past 2^28.

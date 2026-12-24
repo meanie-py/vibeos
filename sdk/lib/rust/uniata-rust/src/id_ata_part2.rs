@@ -1533,120 +1533,27 @@ pub unsafe extern "system" fn MapError(
         // Save errorByte, to be used by SCSIOP_REQUEST_SENSE.
         (*chan).ReturningMediaStatus = errorByte;
 
-        if (*Srb).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE {
-            return flush_failed(Srb);
-        }
-        if errorByte as u32 & IDE_ERROR_MEDIA_CHANGE_REQ != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_UNIT_ATTENTION as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_MEDIUM_CHANGED as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-        } else if errorByte as u32 & IDE_ERROR_COMMAND_ABORTED != 0 {
-            srbStatus = SRB_STATUS_ABORTED as UCHAR;
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_ABORTED_COMMAND as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-            (*LunExt).ErrorCount += 1;
-        } else if errorByte as u32 & IDE_ERROR_END_OF_MEDIA != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_UNIT_ATTENTION as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_MEDIA_STATE as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = SCSI_SENSEQ_END_OF_MEDIUM as UCHAR;
+        let flush = (*Srb).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE;
+        let media_status = (*LunExt).DeviceFlags & DFLAGS_MEDIA_STATUS_ENABLED != 0;
+        let e = transfer_end::disk_error(errorByte, flush, media_status);
+        srbStatus = e.srb_status;
+        scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
+        if !(*Srb).SenseInfoBuffer.is_null() {
+            let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
+            sense_prefix(sb);
+            (*sb).set_SenseKey(e.sense.0);
+            (*sb).AdditionalSenseCode = e.sense.1;
+            (*sb).AdditionalSenseCodeQualifier = e.sense.2;
+            if e.end_of_media {
                 (*sb).set_EndOfMedia(1);
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
             }
-            if (*LunExt).DeviceFlags & DFLAGS_MEDIA_STATUS_ENABLED == 0 {
-                (*LunExt).ErrorCount += 1;
-            }
-        } else if errorByte as u32 & IDE_ERROR_ILLEGAL_LENGTH != 0 {
-            srbStatus = SRB_STATUS_INVALID_REQUEST as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_ILLEGAL_REQUEST as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_INVALID_VALUE as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = SCSI_SENSEQ_PARAM_INVALID_VALUE as UCHAR;
+            if e.incorrect_length {
                 (*sb).set_IncorrectLength(1);
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
             }
-        } else if errorByte as u32 & IDE_ERROR_BAD_BLOCK != 0 {
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_MEDIUM_ERROR as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-        } else if errorByte as u32 & IDE_ERROR_ID_NOT_FOUND != 0 {
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_MEDIUM_ERROR as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
+            srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
+        }
+        if e.counts {
             (*LunExt).ErrorCount += 1;
-        } else if errorByte as u32 & IDE_ERROR_MEDIA_CHANGE != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_UNIT_ATTENTION as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_MEDIUM_CHANGED as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-        } else if errorByte as u32 & IDE_ERROR_DATA_ERROR != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if (*LunExt).DeviceFlags & DFLAGS_MEDIA_STATUS_ENABLED == 0 {
-                (*LunExt).ErrorCount += 1;
-            }
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_MEDIUM_ERROR as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-        } else {
-            // The request failed and the drive gives no reason: the link or the controller
-            // did. The C left the status at success here, and whoever asked took the buffer
-            // for the disk's data. ABORTED COMMAND makes the class driver repeat it.
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_ABORTED_COMMAND as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
         }
 
         if (*LunExt).ErrorCount >= MAX_ERRORS {
