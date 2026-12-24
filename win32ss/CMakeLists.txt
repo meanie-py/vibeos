@@ -261,12 +261,14 @@ add_dependencies(win32k_bindgen_flags bugcodes xdk asm)
 # EXTRA_DEPENDS = every cmake target whose .a the cargo link reuses
 # (pseh/dxguid/libcntpr/chkstk/rust_cnt/memcmp) + the
 # generated-header providers (psdk/asm/bugcodes/xdk).
-add_cargo_module(win32k win32k-cargo win32k.sys
-    KIND kernelmodedriver
-    BODY_CRATES win32k-kernel-rust win32k-rust
-    EXTRA_DEPENDS
-        ${PSEH_LIB} dxguid libcntpr chkstk rust_cnt memcmp
-        psdk asm bugcodes xdk)
+if(NOT ARCH STREQUAL "i386")
+    add_cargo_module(win32k win32k-cargo win32k.sys
+        KIND kernelmodedriver
+        BODY_CRATES win32k-kernel-rust win32k-rust
+        EXTRA_DEPENDS
+            ${PSEH_LIB} dxguid libcntpr chkstk rust_cnt memcmp
+            psdk asm bugcodes xdk)
+endif()
 # gdi/ntgdi/brush.cpp (upstream's BRUSH C++ class) declined: already covered by
 # Rust (sdk/lib/rust/win32k-rust/src/brush.rs + brushbody.rs).
 
