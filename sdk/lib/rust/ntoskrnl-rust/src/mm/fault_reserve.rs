@@ -18,10 +18,10 @@ use ntkrnl_sys::ddk::{
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
 
-use crate::ARM3::mminit::{MmLowMemoryThreshold, MmPlentyFreePages};
-use crate::ARM3::pfnlist::{MiInsertPageInFreeList, MiRemoveAnyPage};
 use crate::mm::balance::MmRebalanceMemoryConsumers;
 use crate::mm::freelist::MmAvailablePages;
+use crate::ARM3::mminit::{MmLowMemoryThreshold, MmPlentyFreePages};
+use crate::ARM3::pfnlist::{MiInsertPageInFreeList, MiRemoveAnyPage};
 
 const RESERVE: usize = 64;
 /// How long a fault waits for a free page once the reserve is empty: 30 seconds, in 100 ns
@@ -65,7 +65,12 @@ unsafe fn release() -> bool {
 /// Whether the system stops if this fault on a program's address fails.
 pub unsafe fn is_vital(mode: KPROCESSOR_MODE) -> bool {
     let process = PsGetCurrentProcess() as *mut _EPROCESS;
-    mode == 0 || (*process).__bindgen_anon_2.__bindgen_anon_1.BreakOnTermination() != 0
+    mode == 0
+        || (*process)
+            .__bindgen_anon_2
+            .__bindgen_anon_1
+            .BreakOnTermination()
+            != 0
 }
 
 /// Finds a free page for a vital fault. True: retry the fault, which may lose the page to
