@@ -31,7 +31,7 @@ fn kmdf_pfn_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
         crate::regexes::cached(
-            r#"pub type (?:PFN_|EVT_)(\w+) = ::core::option::Option<unsafe extern "system""#,
+            r#"pub type (?:PFN_|EVT_)(\w+)\s*=\s*::core::option::Option<\s*unsafe extern "system""#,
         )
         .unwrap()
     })
