@@ -537,10 +537,57 @@ fn check_batches(repo: &Path, checks: &[Value]) -> Result<Vec<Vec<usize>>> {
         }
         batches[index].push(i);
     }
-    // Start the long binary equivalence check early. The result collector
-    // restores plan order independently of the worker schedule.
-    batches.sort_by_key(|batch| checks[batch[0]]["label"] != "pytest:tools/test_lint_findings_cache.py");
+    // The long ones first, or the run ends on one that a worker only reached after the short
+    // ones. The result collector restores plan order independently of the worker schedule.
+    batches.sort_by_key(|batch| {
+        batch
+            .iter()
+            .filter_map(|&i| LONGEST_FIRST.iter().position(|l| checks[i]["label"] == *l))
+            .min()
+            .unwrap_or(LONGEST_FIRST.len())
+    });
     Ok(batches)
+}
+
+/// The checks that take minutes, longest first: medians of 510 s down to 152 s over 129 green
+/// runs of 23 and 24 December 2026, waiting for slots included; the other 118 took 59 s or
+/// less. Two of the five longest stood at places 123 and 130 of 136. A new long check belongs
+/// here; one that is missing only starts later.
+const LONGEST_FIRST: [&str; 18] = [
+    "pytest:tools/rustconv/tests",
+    "pytest:tests/qemu/cli",
+    "pytest:tools/test_lint_findings_cache.py",
+    "pytest:tools/test_build_invalidation.py",
+    "pytest:tools/test_scanner_controls.py",
+    "pyright:tools/rustconv/rustconv",
+    "rust:vibeos-test",
+    "rust:vibeos-lint",
+    "rust:vibeos-build",
+    "pytest:tools/test_vendored.py",
+    "rust:kernel-safety",
+    "pytest:tools/test_host_jobs.py",
+    "rust:kernel-safety-miri-tree",
+    "pytest:tools/test_artifact_runtime_real.py",
+    "pytest:tools/test_nested_cargo_deps.py",
+    "rust:vibeos-codegen",
+    "rust:kernel-safety-miri-stacked",
+    "rust:escape-hatch-flavors",
+];
+
+/// Every name in the list is a check of the plan, and they start in its order.
+#[test]
+fn the_long_checks_start_first() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let plan = plan(&repo, &json!({"jobs": 8})).unwrap();
+    let checks = plan["checks"].as_array().unwrap();
+    let batches = check_batches(&repo, checks).unwrap();
+    let place = |label: &str| batches.iter().position(|b| b.iter().any(|&i| checks[i]["label"] == label));
+    let places: Vec<usize> =
+        LONGEST_FIRST.iter().map(|l| place(l).unwrap_or_else(|| panic!("no check named {l}"))).collect();
+    // Checks that share a target dir run in one batch, so a place can repeat.
+    assert!(places.iter().all(|p| *p < LONGEST_FIRST.len()), "{places:?}");
+    assert_eq!(places[..6], [0, 1, 2, 3, 4, 5]);
+    assert_eq!(batches.iter().map(Vec::len).sum::<usize>(), checks.len());
 }
 
 #[test]
@@ -549,9 +596,7 @@ fn binary_equivalence_uses_a_bounded_grant_without_xdist() {
     for jobs in [1, 8] {
         let plan = plan(&repo, &json!({"jobs":jobs})).unwrap();
         let checks = plan["checks"].as_array().unwrap();
-        let first = check_batches(&repo, checks).unwrap()[0][0];
-        let check = &checks[first];
-        assert_eq!(check["label"], "pytest:tools/test_lint_findings_cache.py");
+        let check = checks.iter().find(|c| c["label"] == "pytest:tools/test_lint_findings_cache.py").unwrap();
         assert_eq!(check["cpus"], jobs.min(3));
         assert!(!check["cmd"].as_array().unwrap().iter().any(|arg| arg == "-n"));
     }
