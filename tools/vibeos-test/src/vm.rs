@@ -461,8 +461,9 @@ pub struct VmConfig {
     pub required_milestones: Vec<String>,
 }
 /// The host side of one guestfwd. Windows' localhost relay sometimes accepts QEMU's connection
-/// and drops it without it ever reaching the listener in WSL. QEMU connects once, at launch, so
-/// that guestfwd was dead for the whole boot; `reconnect-ms` makes it try again. It also makes the
+/// and drops it without it ever reaching the listener in WSL, or takes 100 s over it, so QEMU
+/// gets this VM's own address (`backend::own_ip`). QEMU connects once, at launch, and a lost
+/// connection left the guestfwd dead for the whole boot; `reconnect-ms` makes it try again. It also makes the
 /// first connection in the background, and QEMU drops what the guest sends before there is one:
 /// `Vm::release_guest` keeps the guest paused until then.
 ///
@@ -1044,13 +1045,19 @@ impl Vm {
         }
         let (arch, ids) = backend::rewrite_netdev(&arch, "gf")?;
         let mut echo = Vec::new();
+        // Straight to this VM, not through the relay behind 127.0.0.1, which loses connections.
+        let echo_host = if host == "127.0.0.1" {
+            backend::own_ip()?
+        } else {
+            host.clone()
+        };
         for id in ids {
             let log = self
                 .config
                 .live_log
                 .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
             let server = EchoServer::new(&log)?;
-            echo.extend(["-chardev".into(), guestfwd_chardev(&id, &host, server.port)]);
+            echo.extend(["-chardev".into(), guestfwd_chardev(&id, &echo_host, server.port)]);
             self.echo.push(server);
         }
         let mut cmd = vec![
@@ -2911,6 +2918,18 @@ mod echo_log_tests {
         let arg = guestfwd_chardev("gf2", "127.0.0.1", 34369);
         assert!(arg.starts_with("socket,id=gf2,host=127.0.0.1,port=34369,server=off"), "{arg}");
         assert!(arg.contains(",reconnect-ms="), "{arg}");
+    }
+
+    #[test]
+    fn an_echo_server_answers_on_the_address_windows_gets() {
+        let Ok(ip) = backend::own_ip() else {
+            return; // a host without a default route
+        };
+        assert!(!ip.starts_with("127."), "{ip}");
+        let dir = tempfile::tempdir().unwrap();
+        let echo = [EchoServer::new(&dir.path().join("echo.log")).unwrap()];
+        let _client = std::net::TcpStream::connect((ip.as_str(), echo[0].port)).unwrap();
+        assert!(all_connected(&echo, Duration::from_secs(20)));
     }
 
     #[test]

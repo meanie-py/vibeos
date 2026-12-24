@@ -317,6 +317,13 @@ pub fn gateway_ip() -> Result<String> {
     let table = fs::read_to_string("/proc/net/route")?;
     gateway_from_table(&table)
 }
+/// This VM's own address as Windows reaches it, without Windows' localhost relay.
+pub fn own_ip() -> Result<String> {
+    // Connecting a datagram socket sends nothing: it only picks the route, and with it the source.
+    let socket = std::net::UdpSocket::bind(("0.0.0.0", 0))?;
+    socket.connect((gateway_ip()?.as_str(), 9))?;
+    Ok(socket.local_addr()?.ip().to_string())
+}
 pub fn gateway_from_table(table: &str) -> Result<String> {
     for line in table.lines().skip(1) {
         let c: Vec<_> = line.split_whitespace().collect();
