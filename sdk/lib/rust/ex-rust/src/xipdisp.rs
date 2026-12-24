@@ -68,7 +68,7 @@ pub unsafe extern "system" fn XIPInit(LoaderBlock: PLOADER_PARAMETER_BLOCK) {
     if !XipVerbose.is_null() {
         crate::dbg_print!(b"\n\nXIP: debug timestamp at line %d in %s:   <<<%s %s>>>\n\n\0",
             line!() as i32,
-            file!().as_ptr(),
+            concat!(file!(), "\0").as_ptr(),
             b"__DATE__\0".as_ptr(),
             b"__TIME__\0".as_ptr(),
         );
@@ -82,6 +82,8 @@ pub unsafe extern "system" fn XIPInit(LoaderBlock: PLOADER_PARAMETER_BLOCK) {
     if (XipRom as ULONG_PTR) ^ (XipRam as ULONG_PTR) == 0 {
         return;
     }
+
+    DPRINT1!("ReactOS does not yet support eXecute In Place boot technology\n");
 }
 
 // ============================================================================

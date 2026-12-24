@@ -792,33 +792,43 @@ unsafe fn ExpInitSystemPhase1() -> BOOLEAN {
     KiStartSyncCensus();
 
     if ExpInitializeEventImplementation() == 0 {
+        DPRINT1!("Executive: Event initialization failed\n");
         return 0;
     }
     if ExpInitializeEventPairImplementation() == 0 {
+        DPRINT1!("Executive: Event Pair initialization failed\n");
         return 0;
     }
     if ExpInitializeMutantImplementation() == 0 {
+        DPRINT1!("Executive: Mutant initialization failed\n");
         return 0;
     }
     if ExpInitializeCallbacks() == 0 {
+        DPRINT1!("Executive: Callback initialization failed\n");
         return 0;
     }
     if ExpInitializeSemaphoreImplementation() == 0 {
+        DPRINT1!("Executive: Semaphore initialization failed\n");
         return 0;
     }
     if ExpInitializeTimerImplementation() == 0 {
+        DPRINT1!("Executive: Timer initialization failed\n");
         return 0;
     }
     if ExpInitializeProfileImplementation() == 0 {
+        DPRINT1!("Executive: Profile initialization failed\n");
         return 0;
     }
     if ExpUuidInitialization() == 0 {
+        DPRINT1!("Executive: Uuid initialization failed\n");
         return 0;
     }
     if ExpInitializeKeyedEventImplementation() == 0 {
+        DPRINT1!("Executive: Keyed event initialization failed\n");
         return 0;
     }
     if ExpWin32kInit() == 0 {
+        DPRINT1!("Executive: Win32 initialization failed\n");
         return 0;
     }
     1u8
@@ -1191,6 +1201,13 @@ pub unsafe extern "system" fn ExpInitializeExecutive(
     }
 
     RtlCreateUnicodeStringFromAsciiz(&raw mut CmVersionString, VersionBuffer.as_ptr() as *mut i8);
+
+    if NtGlobalFlag & 0x2000 /* FLG_KERNEL_STACK_TRACE_DB */ != 0 {
+        DPRINT1!("Kernel-mode stack trace support not yet present. FLG_KERNEL_STACK_TRACE_DB flag ignored.\n");
+    }
+    if NtGlobalFlag & 0x0080_0000 /* FLG_ENABLE_EXCEPTION_LOGGING */ != 0 {
+        DPRINT1!("Kernel-mode exception logging support not yet present. FLG_ENABLE_EXCEPTION_LOGGING flag ignored.\n");
+    }
 
     // Initialize Power Subsystem in Phase 0
     if PoInitSystem(0) == 0 {
@@ -1744,6 +1761,7 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
 
     uart_trace!("[PHASE1] SeRmInitPhase1");
     if SeRmInitPhase1() == 0 {
+        DPRINT1!("SeRmInitPhase1 failed!\n");
         KeBugCheck(ntkrnl_sys::bugcodes::PROCESS1_INITIALIZATION_FAILED);
     }
 
@@ -1972,6 +1990,7 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
     Timeout.QuadPart = -50000000i64;
     Status = ZwWaitForSingleObject((*ProcessInfo).ProcessHandle, 0u8, &mut Timeout);
     if Status == STATUS_SUCCESS {
+        DPRINT1!("INIT: Session Manager terminated.\n");
         KeBugCheck(ntkrnl_sys::bugcodes::SESSION5_INITIALIZATION_FAILED);
     }
 

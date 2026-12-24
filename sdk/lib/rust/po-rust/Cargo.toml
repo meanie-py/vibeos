@@ -11,4 +11,5 @@ edition = "2021"
 crate-type = ["rlib"]
 
 [dependencies]
+dbgprint-rust = { path = "../dbgprint-rust" }
 ntkrnl-sys = { path = "../ntkrnl-sys" }

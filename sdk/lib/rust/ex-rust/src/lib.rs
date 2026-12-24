@@ -60,6 +60,13 @@ macro_rules! uart_trace_hex {
     }};
 }
 
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        crate::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 pub mod atom;
 pub mod callback;
 pub mod dbgctrl;
