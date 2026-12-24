@@ -958,7 +958,8 @@ impl Vm {
                 None => {
                     let ser = self.sock_dir.path().join("serial.sock");
                     self.serial.listen(&ser)?;
-                    format!("socket,id=ser0,path={},server=off", ser.display())
+                    let copy = self.serial_copy();
+                    format!("socket,id=ser0,path={},server=off,logfile={},logappend=off", ser.display(), copy.display())
                 }
             };
             let mut cmd = vec![
@@ -1080,7 +1081,10 @@ impl Vm {
                     fs::write(&file, b"")?;
                     format!("file,id=ser0,path={}", backend::win_path(&file)?)
                 }
-                None => format!("socket,id=ser0,host={host},port={ser},server=off"),
+                None => {
+                    let copy = backend::win_path(&self.serial_copy())?;
+                    format!("socket,id=ser0,host={host},port={ser},server=off,logfile={copy},logappend=off")
+                }
             },
         ];
         cmd.extend(serial);
@@ -1652,6 +1656,15 @@ impl Vm {
             _ => self.config.work_dir.join("serial.log"),
         })
     }
+    /// QEMU's own log of the serial line. Read only when the connection breaks: QEMU goes on
+    /// writing here what it then no longer sends.
+    fn serial_copy(&self) -> PathBuf {
+        let dir = match &self.staging {
+            Some(staging) if self.config.backend == "windows-host" => staging,
+            _ => &self.config.work_dir,
+        };
+        dir.join("serial.copy")
+    }
     pub fn handles(&self) -> Result<Value> {
         Ok(
             json!({"serial_file":self.serial_file(),"argv":read_json(&self.descriptor).ok().and_then(|v|v.get("argv").cloned()).unwrap_or_else(||json!([])),"qemu_pid":self.pid,"gdb_host":self.gdb_host,"gdb_port":self.gdb_port,"net_host":self.net_host,"win_uid":self.uid,"staging":self.staging,"live_log":self.config.live_log,"launch_timings":self.launch_timings,"boot_output":self.boot_output,"config":self.config,"network":self.network,"capture_plan":self.capture_plan,"admission":self.admission.as_ref().map(Admission::receipt)}),
@@ -1721,9 +1734,18 @@ impl Vm {
         }
     }
     pub fn poll_serial(&mut self, timeout: f64) -> Result<String> {
-        let out = self.serial.read_available(dur(timeout)?)?;
+        let mut out = self.serial.read_available(dur(timeout)?)?;
         if out.is_empty() {
             if let Some(code) = self.poll_exit()? {
+                // The copy is looked at only now and then: take what QEMU wrote at its end.
+                if self.serial.on_copy().is_some() {
+                    self.serial.set_external_alive(false);
+                    let mut ended = || Ok(false);
+                    out = self.serial.read_available_with_probe(Duration::from_secs(5), Some(&mut ended))?;
+                    if !out.is_empty() {
+                        return Ok(out);
+                    }
+                }
                 // The owner records WHY it stopped QEMU; a lifetime-cap SIGTERM otherwise reads
                 // as a bare "-15" and nobody can tell it from a crash (batch 214).
                 let reason = read_json(&self.status)
@@ -1736,7 +1758,7 @@ impl Vm {
                 });
             }
             if let Some(why) = self.serial.stopped() {
-                return Err(self.serial_lost(&why)?);
+                self.serial_go_on(&why)?;
             }
         }
         Ok(out)
@@ -1747,16 +1769,16 @@ impl Vm {
         let line = all["return"].as_array().into_iter().flatten().find(|c| c["label"] == "ser0");
         Ok(line.and_then(|c| c["filename"].as_str()).unwrap_or("not listed").to_owned())
     }
-    /// The error for a reader that ended. An exiting QEMU closes the serial line too, but its
+    /// The reader ended: go on from QEMU's own copy, or say what is wrong. An exiting QEMU closes the serial line too, but its
     /// monitor first: one that still answers there runs on, and what its guest prints is lost
-    /// (QEMU drops it without a word). Batch 524's appstorm32 then looked like a hung guest for
+    /// on the line (QEMU drops it without a word). Batch 524's appstorm32 then looked like a hung guest for
     /// five minutes, while the sweep went on.
-    fn serial_lost(&mut self, why: &str) -> Result<Error> {
+    fn serial_go_on(&mut self, why: &str) -> Result<()> {
         let line = self.serial_line();
         let deadline = Instant::now() + Duration::from_secs(5);
         while line.is_err() && Instant::now() < deadline {
             if let Some(code) = self.poll_exit()? {
-                return Ok(Error::new(format!("QEMU exited with code {code}")));
+                return Err(Error::new(format!("QEMU exited with code {code}")));
             }
             thread::sleep(Duration::from_millis(20));
         }
@@ -1764,8 +1786,16 @@ impl Vm {
             Ok(line) => format!("QEMU still runs and has the line as {line}"),
             Err(e) => format!("QEMU has not exited, and its monitor does not answer ({})", e.message),
         };
-        Ok(Error::new(format!("{SERIAL_LOST}: {why}; {qemu}. What the guest printed since is lost, so this says nothing about the guest"))
-            .with_kind("SerialLost"))
+        let copy = self.serial_copy();
+        let windows = self.config.backend == "windows-host";
+        if let Err(e) = self.serial.continue_from_copy(&copy, windows, why) {
+            return Err(Error::new(format!("{SERIAL_LOST}: {why}; {qemu}. What the guest printed since is lost, so this says nothing about the guest (no going on from QEMU's own copy: {})", e.message))
+                .with_kind("SerialLost"));
+        }
+        // Counted from these files: smoke turns each into a warning (`serial_copy_stage`).
+        let note = json!({"arch":self.config.arch,"why":why,"qemu":qemu,"at":chrono::Local::now().to_rfc3339()});
+        eprintln!("[serial] connection lost, continued from QEMU's copy: {why}; {qemu}");
+        atomic_json(&self.beside_live_log("serial-copy.json"), &note)
     }
     /// Wait for the boot marker, and leave what a later grader needs beside the live log:
     /// `<arch>_boot.json` here and `<arch>_debugcon.bin` at `stop` (payload_boot.rs).
@@ -1799,15 +1829,32 @@ impl Vm {
     /// `silent`: how long the guest had printed nothing when the wait failed, read before the
     /// hang capture spends its own seconds.
     fn wait_for_boot_marker(&mut self, silent: &mut Option<f64>) -> Result<String> {
-        let result = if self.config.boot_marker.is_empty() {
-            self.serial.read_until_idle(
-                Duration::from_secs(5),
-                dur(self.config.boot_timeout)?,
-                self.config.min_boot_bytes,
-            )
-        } else {
-            self.serial
-                .read_until(&self.config.boot_marker, dur(self.config.boot_timeout)?)
+        let end = Instant::now() + dur(self.config.boot_timeout)?;
+        let result = loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let result = if self.config.boot_marker.is_empty() {
+                self.serial.read_until_idle(
+                    Duration::from_secs(5),
+                    left,
+                    self.config.min_boot_bytes,
+                )
+            } else {
+                self.serial.read_until(&self.config.boot_marker, left)
+            };
+            // A failed wait has taken nothing, so the next one starts at the same place.
+            match (&result, self.serial.ended()) {
+                (Err(_), Some(why)) if self.poll_exit()?.is_none() => {
+                    match self.serial_go_on(&why) {
+                        Ok(()) => continue,
+                        Err(e) if e.kind.as_deref() == Some("SerialLost") => {
+                            self.boot_output = self.serial.partial_output.clone();
+                            return Err(e);
+                        }
+                        Err(_) => break result,
+                    }
+                }
+                _ => break result,
+            }
         };
         match result {
             Ok(s) => self.boot_output = s,
@@ -2240,7 +2287,11 @@ impl Vm {
         };
         let serial = {
             let (text, age, _) = self.serial.snapshot();
-            let reader = self.serial.stopped().unwrap_or_else(|| "running".into());
+            let reader = match (self.serial.ended(), self.serial.on_copy()) {
+                (Some(why), _) => why,
+                (None, Some(why)) => format!("on QEMU's copy, since {why}"),
+                (None, None) => "running".into(),
+            };
             let line = self.serial_line().unwrap_or_else(|e| format!("<{}>", e.message));
             format!("serial: reader {reader}; {} bytes, the last {:.0}s ago; QEMU has the line as {line}", text.chars().count(), age.as_secs_f64())
         };
