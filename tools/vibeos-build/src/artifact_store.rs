@@ -1871,8 +1871,31 @@ impl Store {
         &self,
         apply: bool,
         grace_seconds: f64,
+        ref_alive: Option<&mut dyn FnMut(&Value) -> StoreResult<bool>>,
+    ) -> StoreResult<Value> {
+        self.gc_within(GC_MEMORY, apply, grace_seconds, ref_alive)
+    }
+    /// `gc`, failing before it removes anything if reading the store adds `memory` bytes to
+    /// this process.
+    fn gc_within(
+        &self,
+        memory: u64,
+        apply: bool,
+        grace_seconds: f64,
         mut ref_alive: Option<&mut dyn FnMut(&Value) -> StoreResult<bool>>,
     ) -> StoreResult<Value> {
+        let before = resident();
+        let bounded = || {
+            let grown = resident().saturating_sub(before);
+            if grown < memory {
+                return Ok(());
+            }
+            Err(error(format!(
+                "GC stopped before removing anything: it took {} MiB of memory, over its limit of {}",
+                grown >> 20,
+                memory >> 20
+            )))
+        };
         if !grace_seconds.is_finite() || grace_seconds < 0.0 {
             return Err(error("GC grace must be finite and nonnegative"));
         }
@@ -1909,15 +1932,32 @@ impl Store {
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .ok_or_else(|| corrupt("invalid action filename"))?)?;
+            // Only what the sweep reads. Whole manifests are 147 KB each, six times that
+            // parsed: 28,270 of them took 24.4 GiB during a gate (2026-12-23).
+            let whole = self.manifest_locked(k, false, false, false)?.unwrap();
+            let list = |rows: &Value, field: Option<&str>, label: &str| -> StoreResult<Vec<String>> {
+                array(rows, label)?
+                    .iter()
+                    .map(|v| Ok(text(field.map_or(v, |f| &v[f]), label)?.to_owned()))
+                    .collect()
+            };
             manifests.insert(
                 k.to_owned(),
-                self.manifest_locked(k, false, false, false)?.unwrap(),
+                Kept {
+                    dependencies: list(&whole["dependency_actions"], None, "dependencies")?,
+                    blobs: list(&whole["outputs"], Some("sha256"), "outputs")?,
+                },
             );
             if now - mtime(&fs::metadata(&p)?) < grace_seconds {
                 roots.insert(k.to_owned());
             }
+            if manifests.len() % 256 == 0 {
+                bounded()?;
+            }
         }
-        for (p, reference) in read_refs(self)? {
+        let refs = read_refs(self)?;
+        bounded()?;
+        for (p, reference) in refs {
             if now - mtime(&fs::metadata(&p)?) >= grace_seconds {
                 if let Some(callback) = ref_alive.as_mut() {
                     if !callback(&reference)? {
@@ -1933,10 +1973,7 @@ impl Store {
             roots.insert(k.to_owned());
         }
         for m in manifests.values() {
-            if array(&m["dependency_actions"], "dependencies")?
-                .iter()
-                .any(|d| d.as_str().is_none_or(|s| !manifests.contains_key(s)))
-            {
+            if m.dependencies.iter().any(|d| !manifests.contains_key(d)) {
                 return Err(corrupt(
                     "indexed manifest references a missing dependency action",
                 ));
@@ -1949,12 +1986,11 @@ impl Store {
                 continue;
             }
             if let Some(m) = manifests.get(&k) {
-                for d in array(&m["dependency_actions"], "dependencies")? {
-                    let d = text(d, "dependency")?;
+                for d in &m.dependencies {
                     if !manifests.contains_key(d) {
                         return Err(corrupt(format!("missing dependency action {d}")));
                     }
-                    pending.push(d.to_owned());
+                    pending.push(d.clone());
                 }
             }
         }
@@ -1962,12 +1998,11 @@ impl Store {
         let mut keep_blobs = BTreeSet::new();
         for k in &protected {
             if let Some(m) = manifests.get(k) {
-                for o in array(&m["outputs"], "outputs")? {
-                    let digest = text(&o["sha256"], "digest")?;
+                for digest in &m.blobs {
                     if !exists(&self.blob(digest)?) {
                         return Err(corrupt(format!("protected action {k} is missing a blob")));
                     }
-                    keep_blobs.insert(digest.to_owned());
+                    keep_blobs.insert(digest.clone());
                 }
             }
         }
@@ -2081,6 +2116,21 @@ impl Store {
         }
         Ok(report)
     }
+}
+/// The most memory a collection may add: eight times what 17,594 actions and 323,828 refs took.
+const GC_MEMORY: u64 = 4 << 30;
+/// This process's resident memory, or 0 where /proc does not say.
+fn resident() -> u64 {
+    fs::read_to_string("/proc/self/statm")
+        .ok()
+        .and_then(|t| t.split_whitespace().nth(1)?.parse::<u64>().ok())
+        // SAFETY: a query with no pointers.
+        .map_or(0, |pages| pages * unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64)
+}
+/// What a collection keeps of one manifest.
+struct Kept {
+    dependencies: Vec<String>,
+    blobs: Vec<String>,
 }
 fn mtime(m: &fs::Metadata) -> f64 {
     m.mtime() as f64 + m.mtime_nsec() as f64 / 1_000_000_000.0
@@ -2574,6 +2624,25 @@ mod tests {
         let report = store.gc(true, 0.0, None).unwrap();
         assert!(report["stale_leases"].as_array().unwrap().is_empty());
         assert_eq!(report["lease_anomalies"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn a_collection_over_its_memory_limit_removes_nothing() {
+        let (_t, store) = fixture();
+        let mut session = store.session().unwrap();
+        store
+            .lookup_or_build(&json!({"fixture":1}), |p| build(p, b"dead"), &session, &BuildOptions::default())
+            .unwrap();
+        session.close().unwrap();
+        drop(session);
+        let left = || (sorted_json(&store.base.join("actions")).unwrap(), store.status().unwrap()["roles"].clone());
+        let before = left();
+        let e = store.gc_within(0, true, 0.0, None).unwrap_err();
+        assert!(e.message.contains("before removing anything"), "{}", e.message);
+        assert_eq!(left(), before);
+        // Within it, the same call collects the action nothing refers to.
+        let report = store.gc_within(GC_MEMORY, true, 0.0, None).unwrap();
+        assert_eq!(report["actions"].as_array().unwrap().len(), 1);
+        assert!(resident() > 0 && left() != before);
     }
     #[test]
     fn gc_does_not_wait_for_a_live_producer_and_abort_bounds_scratch_retention() {
