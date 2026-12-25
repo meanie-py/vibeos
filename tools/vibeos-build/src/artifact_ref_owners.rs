@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 const REC: usize = 56;
 pub type Name = [u8; 32];
@@ -26,6 +27,8 @@ pub struct Owners {
     known: HashMap<Name, Lane>,
     /// Records in the file, whole or not.
     records: usize,
+    /// How long to wait for another writer.
+    patience: Duration,
 }
 
 pub fn lane_id(lane: &str) -> Lane {
@@ -67,9 +70,21 @@ fn record(name: &Name, lane: &Lane) -> [u8; REC] {
     r
 }
 
+fn say(path: &std::path::Path, what: &str, e: &std::io::Error) {
+    eprintln!(
+        "[ref-owners] {} could not be {what} ({e}); going on without, which only costs time",
+        path.display()
+    );
+}
+
 impl Owners {
     pub fn load(path: PathBuf) -> Self {
-        let bytes = fs::read(&path).unwrap_or_default();
+        let bytes = fs::read(&path).unwrap_or_else(|e| {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                say(&path, "read", &e);
+            }
+            vec![]
+        });
         let whole = &bytes[..bytes.len() / REC * REC];
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
         let part = (whole.len() / REC).div_ceil(threads).max(1) * REC;
@@ -87,6 +102,7 @@ impl Owners {
             path,
             known,
             records: bytes.len().div_ceil(REC),
+            patience: Duration::from_secs(2),
         }
     }
 
@@ -96,14 +112,17 @@ impl Owners {
 
     /// Add what this run read. `listed` is how many references there are: a file grown to more
     /// than twice that, or half unreadable, is written anew with `live` names only. Losing the
-    /// write only costs the next run the same reads.
+    /// write only costs the next run the same reads, so whatever goes wrong is said and no more:
+    /// a full disk, a folder that cannot be written, another writer that holds the lock.
     pub fn learn(&mut self, new: Vec<(Name, Lane)>, listed: usize, live: impl Fn(&Name) -> bool) {
         let compact =
             self.records > 2 * listed + 1000 || self.records > 2 * self.known.len() + 1000;
         if new.is_empty() && !compact {
             return;
         }
-        let _ = self.write(&new, compact, live);
+        if let Err(e) = self.write(&new, compact, live) {
+            say(&self.path, "extended", &e);
+        }
         self.known.extend(new);
     }
 
@@ -116,7 +135,16 @@ impl Owners {
         fs::create_dir_all(self.path.parent().unwrap())?;
         // One writer at a time; the lock is a file of its own because the data file is replaced.
         let lock = fs::File::create(self.path.with_extension("lock"))?;
-        lock.lock()?;
+        let start = Instant::now();
+        while let Err(e) = lock.try_lock() {
+            match e {
+                fs::TryLockError::Error(e) => return Err(e),
+                fs::TryLockError::WouldBlock if start.elapsed() >= self.patience => {
+                    return Err(std::io::Error::other("another process holds its lock"));
+                }
+                fs::TryLockError::WouldBlock => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
         let mut bytes: Vec<u8> = new.iter().flat_map(|(n, l)| record(n, l)).collect();
         if compact {
             let old = self.known.iter().filter(|(n, _)| live(n));
@@ -227,7 +255,9 @@ mod tests {
                     let lane = format!("/{t}");
                     for i in 0..50 {
                         let new = (0..3).map(|j| (id(&lane, &format!("{i}.{j}")), lane_id(&lane)));
-                        Owners::load(file.clone()).learn(new.collect(), usize::MAX / 4, |_| true);
+                        let mut owners = Owners::load(file.clone());
+                        owners.patience = Duration::MAX; // none may give up here
+                        owners.learn(new.collect(), usize::MAX / 4, |_| true);
                     }
                 });
             }

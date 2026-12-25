@@ -2615,6 +2615,19 @@ mod tests {
                 }
                 assert_eq!(list(false).unwrap(), second);
             }
+            // One that can be neither read nor written, or whose lock another process keeps,
+            // never stops a start or makes it wait for long.
+            fs::remove_file(&owners).unwrap();
+            fs::create_dir(&owners).unwrap();
+            assert_eq!(list(false).unwrap(), second);
+            fs::remove_dir(&owners).unwrap();
+            let held = File::create(owners.with_extension("lock")).unwrap();
+            held.lock().unwrap();
+            assert_eq!(list(false).unwrap(), second);
+            assert!(!owners.exists());
+            drop(held);
+            assert_eq!(list(false).unwrap(), second);
+            assert!(owners.exists());
             // Another lane's reference is passed over by its name; an unknown one is read.
             let theirs = store.ref_path("other", "stays").unwrap();
             let good = fs::read(&theirs).unwrap();
