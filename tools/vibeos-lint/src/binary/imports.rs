@@ -157,8 +157,25 @@ impl<'a> Pe<'a> {
         Ok(result)
     }
 }
-/// The media's modules by name, and the rows whose file is not there.
-fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), String> {
+/// Whether the image at `path` is for the other word size than `build`'s modules.
+fn other_width(path: &Path, build: &Path) -> Result<bool, String> {
+    let data = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let wide = !build.ends_with("build-i386");
+    // One that can't be read stays in, and is reported as unreadable.
+    Ok(Pe::new(&data).is_ok_and(|pe| pe.wide != wide))
+}
+
+struct Corpus {
+    /// The media's modules by name.
+    files: BTreeMap<String, PathBuf>,
+    /// Rows whose file is not there.
+    missing: Vec<String>,
+    /// Ready-made 32-bit programs on 64-bit media. They load the i386 build's DLLs, which this
+    /// run doesn't read.
+    other_width: Vec<String>,
+}
+
+fn corpus(build: &Path) -> Result<Corpus, String> {
     let list = build.join("boot/livecd.Debug.lst");
     let text = fs::read_to_string(&list).map_err(|_| {
         format!(
@@ -170,7 +187,7 @@ fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), Stri
         "/tmp/vibeos/{}/",
         build.file_name().unwrap_or_default().to_string_lossy()
     );
-    let (mut files, mut missing) = (BTreeMap::new(), Vec::new());
+    let (mut files, mut missing, mut other) = (BTreeMap::new(), Vec::new(), Vec::new());
     for line in text.lines() {
         let Some((dest, src)) = line.split_once('=') else {
             continue;
@@ -181,6 +198,7 @@ fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), Stri
         {
             continue;
         }
+        let built = src.starts_with(&canon);
         let p = if let Some(s) = src.strip_prefix(&canon) {
             build.join(s)
         } else if src.starts_with("/tmp/vibeos/build-") {
@@ -193,6 +211,10 @@ fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), Stri
             PathBuf::from(src)
         };
         if p.is_file() {
+            if !built && other_width(&p, build)? {
+                other.push(dest.rsplit('/').next().unwrap_or(dest).to_owned());
+                continue;
+            }
             files
                 .entry(
                     Path::new(dest)
@@ -206,7 +228,11 @@ fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), Stri
             missing.push(dest.rsplit('/').next().unwrap_or(dest).to_owned());
         }
     }
-    Ok((files, missing))
+    Ok(Corpus {
+        files,
+        missing,
+        other_width: other,
+    })
 }
 fn resolve(
     imports: &BTreeMap<String, Option<Imports>>,
@@ -279,7 +305,11 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut imports = BTreeMap::new();
     let mut exports = BTreeMap::new();
     let mut names = BTreeMap::new();
-    let (files, missing) = corpus(&build)?;
+    let Corpus {
+        files,
+        missing,
+        other_width,
+    } = corpus(&build)?;
     let read = files.len();
     for (name, path) in files {
         let data = fs::read(path).map_err(|e| e.to_string())?;
@@ -302,6 +332,9 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     for f in &findings {
         out += f;
         out.push('\n');
+    }
+    if !other_width.is_empty() {
+        out += &format!("not judged, 32-bit: {}\n", other_width.join(", "));
     }
     out += &format!(
         "scan_unresolved_imports[{}]: {} findings\n",
@@ -330,9 +363,46 @@ mod tests {
         fs::create_dir_all(root.join("tests")).unwrap();
         fs::write(build.join("a.dll"), "").unwrap();
         fs::write(root.join("tests/test.dll"), "").unwrap();
-        let (files, missing) = corpus(&build).unwrap();
-        assert_eq!(files.keys().collect::<Vec<_>>(), ["a.dll", "test.dll"]);
-        assert_eq!(missing, ["gone.dll"]);
+        let found = corpus(&build).unwrap();
+        assert_eq!(
+            found.files.keys().collect::<Vec<_>>(),
+            ["a.dll", "test.dll"]
+        );
+        assert_eq!(found.missing, ["gone.dll"]);
+        assert!(found.other_width.is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+    fn image(name: &str) -> Vec<u8> {
+        let data: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/data/binary-pe.json")).unwrap();
+        let bytes = data[name].as_array().unwrap().iter();
+        bytes.map(|v| v.as_u64().unwrap() as u8).collect()
+    }
+    #[test]
+    fn a_ready_made_32_bit_program_is_not_held_to_64_bit_exports() {
+        let root = std::env::temp_dir().join(format!("imports-width-{}", std::process::id()));
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join("tools/app32.exe"), image("pe32")).unwrap();
+        fs::write(root.join("tools/app64.exe"), image("pe64")).unwrap();
+        // The 32-bit row comes first and must not hide the 64-bit one of the same name.
+        let rows = "reactos/syswow64/app.exe=/tmp/vibeos/tools/app32.exe\n\
+                    reactos/system32/app.exe=/tmp/vibeos/tools/app64.exe\n";
+        for (arch, kept) in [
+            ("amd64", "app64.exe"),
+            ("arm64", "app64.exe"),
+            ("i386", "app32.exe"),
+        ] {
+            let build = root.join(format!("build-{arch}"));
+            fs::create_dir_all(build.join("boot")).unwrap();
+            fs::write(build.join("boot/livecd.Debug.lst"), rows).unwrap();
+            let found = corpus(&build).unwrap();
+            assert_eq!(
+                found.files["app.exe"],
+                root.join("tools").join(kept),
+                "{arch}"
+            );
+            assert_eq!(found.other_width, ["app.exe"], "{arch}");
+        }
         let _ = fs::remove_dir_all(root);
     }
     #[test]
