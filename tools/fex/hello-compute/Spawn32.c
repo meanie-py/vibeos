@@ -60,6 +60,7 @@
  */
 
 #include <windows.h>
+#include <tlhelp32.h>
 
 #define S32_FAIL_MODPATH   0xBAE0 /* could not learn our own path -- fixture fault, not a verdict */
 #define S32_FAIL_CREATE    0xBAE1 /* CreateProcessW failed -- the predicted failure */
@@ -550,44 +551,68 @@ static ULONGLONG RemoteExport(HANDLE P, ULONGLONG Base, const char *Name)
 /* Rung 11: CreateRemoteThread from this x86-64 process into a RUNNING NATIVE
  * one. Under FEX on arm64 the only native process a guest can reach is one
  * that already exists -- its redirected system32 cannot name a native exe to
- * spawn -- so the target is our own parent, winlogon. The routine is the
+ * spawn -- so the target is the shell, explorer.exe: native on every arch, and
+ * run by whoever runs this test. (Our parent, winlogon, is SYSTEM's, and a user
+ * is rightly refused it.) The routine is the
  * target's native kernel32 GetCurrentProcessId, found through its loader list:
  * a body with no side effect whose exit code proves it ran IN the target. On
  * amd64 the target is the same machine, which is the oracle that the rung
  * itself is right. 0 = passed. */
+static DWORD FindShell(void)
+{
+    PROCESSENTRY32W Entry;
+    DWORD Pid = 0, i;
+    static const WCHAR Name[] = L"explorer.exe";
+    HANDLE Snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+
+    if (Snap == INVALID_HANDLE_VALUE)
+        return 0;
+    Entry.dwSize = sizeof(Entry);
+    if (Process32FirstW(Snap, &Entry)) {
+        do {
+            for (i = 0; Name[i] && (Entry.szExeFile[i] | 0x20) == (Name[i] | 0x20); i++)
+                ;
+            if (!Name[i] && !Entry.szExeFile[i])
+                Pid = Entry.th32ProcessID;
+        } while (!Pid && Process32NextW(Snap, &Entry));
+    }
+    CloseHandle(Snap);
+    return Pid;
+}
+
 static int RunRemoteIntoNative(void)
 {
     NtQueryInformationProcessFn Query = (NtQueryInformationProcessFn)
         GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess");
-    S64_PBI Self, Target;
+    S64_PBI Target;
     HANDLE P, hRemote;
     ULONGLONG K32, Routine;
-    DWORD Tid = 0, Code = 0;
+    DWORD Tid = 0, Code = 0, Pid;
     int Verdict = -1;
 
-    if (!Query || Query(GetCurrentProcess(), 0, &Self, sizeof(Self), NULL) < 0) {
-        Say("[spawn32] rung11 cannot query this process\n");
+    if (!Query || !(Pid = FindShell())) {
+        Say("[spawn32] rung11 cannot find explorer.exe\n");
         return -1;
     }
-    P = OpenProcess(PROCESS_ALL_ACCESS, FALSE, (DWORD)Self.InheritedFromUniqueProcessId);
+    P = OpenProcess(PROCESS_ALL_ACCESS, FALSE, Pid);
     if (!P) {
-        SayHex("[spawn32] rung11 OpenProcess(parent) FAILED, GetLastError", GetLastError());
+        SayHex("[spawn32] rung11 OpenProcess(explorer) FAILED, GetLastError", GetLastError());
         return -1;
     }
     if (Query(P, 0, &Target, sizeof(Target), NULL) < 0 ||
         !(K32 = RemoteModule(P, (ULONGLONG)(ULONG_PTR)Target.PebBaseAddress, L"kernel32.dll")) ||
         !(Routine = RemoteExport(P, K32, "GetCurrentProcessId"))) {
-        Say("[spawn32] rung11 cannot find the parent's kernel32!GetCurrentProcessId\n");
+        Say("[spawn32] rung11 cannot find explorer's kernel32!GetCurrentProcessId\n");
         goto out;
     }
     hRemote = CreateRemoteThread(P, NULL, 0, (LPTHREAD_START_ROUTINE)(ULONG_PTR)Routine, NULL, 0, &Tid);
     if (!hRemote) {
-        SayHex("[spawn32] rung11 CreateRemoteThread into the parent FAILED, GetLastError", GetLastError());
+        SayHex("[spawn32] rung11 CreateRemoteThread into explorer FAILED, GetLastError", GetLastError());
         goto out;
     }
     if (WaitForSingleObject(hRemote, CHILD_WAIT_MS) != WAIT_OBJECT_0 || !GetExitCodeThread(hRemote, &Code) ||
-        Code != (DWORD)Self.InheritedFromUniqueProcessId) {
-        SayHex("[spawn32] rung11 remote thread in the parent returned", Code);
+        Code != Pid) {
+        SayHex("[spawn32] rung11 remote thread in explorer returned", Code);
         CloseHandle(hRemote);
         goto out;
     }

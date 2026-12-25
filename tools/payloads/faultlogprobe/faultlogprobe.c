@@ -15,6 +15,7 @@
 #include <string.h>
 
 ULONG __cdecl DbgPrint(const char *Format, ...);
+LONG WINAPI RtlAdjustPrivilege(ULONG, BOOLEAN, BOOLEAN, BOOLEAN *);
 
 #define BAD_ADDRESS ((volatile int *)0x10)
 #define HOLD_MS 40000
@@ -148,7 +149,11 @@ static int test_stuck_installer(void)
     DWORD t0 = GetTickCount(), pid = 0, wait;
     HANDLE process;
     int held, resumed, ok;
+    BOOLEAN was;
 
+    /* The installer runs as SYSTEM. Without this privilege an administrator may not suspend its
+     * threads, on Windows 11 either; it is there but off. */
+    RtlAdjustPrivilege(20 /* SeDebugPrivilege */, TRUE, FALSE, &was);
     while (!pid && GetTickCount() - t0 < 120000) {
         DWORD pnp = plugplay_pid();
         if (pnp) pid = find_child(pnp, "rundll32.exe");
