@@ -47,6 +47,15 @@ def _lint_bin_store_is_never_the_real_one(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _artifact_store_is_never_the_real_one(tmp_path, monkeypatch):
+    """No unit test may read the host's shared artifact store, let alone write to it.
+
+    The staleness check looks a lane's references up among everybody's: on a tree of four files
+    it read 538,000 of them and ran into the 300 s limit (2026-12-25)."""
+    monkeypatch.setenv("VIBEOS_ARTIFACT_STORE_ROOT", str(tmp_path / "artifact-store"))
+
+
+@pytest.fixture(autouse=True)
 def _land_lock_opt_out_does_not_leak_in(monkeypatch):
     """The land-lock tests assert the lock EXCLUDES; they must not inherit the opt-out.
 

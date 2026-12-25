@@ -919,7 +919,10 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             json!([]),
         )?
     }
+    // Its real time: 279 s of reading the store went unseen behind "0.0" (2026-12-25).
+    let started = std::time::Instant::now();
     let st = c.provenance("provenance_check_staleness", &arch, json!({}))?;
+    let seconds = started.elapsed().as_secs_f64();
     let stale = st["stale"].as_bool().unwrap_or(!flag(&st, "fresh"));
     let allow = flag(options, "allow_stale");
     let reasons = st["reasons"].as_array().cloned().unwrap_or_default();
@@ -928,18 +931,18 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         salient.push(json!("run `vibeos-cli build` (or --allow-stale)"));
         return fail_preflight(&mut c, "STALE_MEDIA", "staleness", "stale", json!(salient));
     }
-    if flag(&st, "warm") {
-        c.stage("staleness", "warn", "WARM build", json!([]))?
+    let (status, detail, salient) = if flag(&st, "warm") {
+        ("warn", "WARM build", json!([]))
     } else if stale && allow {
-        c.stage(
-            "staleness",
-            "warn",
-            "stale (--allow-stale)",
-            json!(reasons.into_iter().take(2).collect::<Vec<_>>()),
-        )?
+        let first: Vec<_> = reasons.into_iter().take(2).collect();
+        ("warn", "stale (--allow-stale)", json!(first))
     } else {
-        c.stage("staleness", "ok", "current", json!([]))?
-    }
+        ("ok", "current", json!([]))
+    };
+    c.call(
+        "stage",
+        json!({"name":"staleness","status":status,"detail":detail,"salient":salient,"seconds":seconds}),
+    )?;
     // Media mastered by `mkramdisk --fex-out-dir` into VIBEOS_ARM64_MEDIA_DIR stages no
     // payloads by construction, and build-arm64's payload stamp describes the plain qemu/
     // media, not it. Judging the override by that stamp refused the FEX ladder whenever the
@@ -1872,6 +1875,21 @@ mod tests {
         assert!(unfinished_payload_build(dir.path())
             .unwrap()
             .contains("did not finish"));
+    }
+    #[test]
+    fn the_staleness_check_records_its_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut host = PreflightHost {
+            state: json!({"classification":"","stages":[],"extra":{}}),
+            fresh: true,
+            boots: 0,
+            staged: vec![],
+        };
+        let args = json!({"run_dir":dir.path(),"args":{"arch":"amd64","no_net":true},"env":{}});
+        let _ = smoke(dir.path(), &args, &mut host);
+        let stages = host.state["stages"].as_array().unwrap();
+        let s = stages.iter().find(|s| s["name"] == "staleness").unwrap();
+        assert!(s["seconds"].as_f64().unwrap() > 0.0, "{s}");
     }
     #[test]
     fn ladder_refuses_media_that_runs_a_payload() {
