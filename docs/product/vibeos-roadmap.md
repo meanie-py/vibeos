@@ -2189,6 +2189,26 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   cnt-rust-lib's `-C no-prepopulate-passes` miscompile guard complicates LTO. Field manual:
   "The BIOS freeldr outgrew MAX_FREELDR_PE_SIZE".
   **Owner:** none. **Plan:** this entry. **Next:** try LTO or build-std on the BIOS loader alone, minding cnt-rust-lib's miscompile guard. **Done when:** the image no longer links all of `core` and smoke:amd64-bios passes.
+- **A 32-bit program can't read or set another thread's registers, or look up a segment selector (OPEN, found
+  2026-12-24).** The 32-bit half of the kernel32 winetest `thread` fails on it (`thread.c:1145` to `1303`, run
+  `20261224-170820-58T9TE`). Two causes, both in `wow64-rust/src/wow64/wow64_manual.rs`: `NtGetContextThread` and
+  `NtSetContextThread` refuse any thread but the caller, because the 32-bit registers are kept by the CPU layer of
+  the thread itself; and `NtQueryInformationThread` doesn't convert class 6 (`ThreadDescriptorTableEntry`), so
+  `GetThreadSelectorEntry` fails with 87. Debug registers aren't kept at all. **Owner:** none. **Plan:** this entry.
+  **Next:** class 6 first, which needs no register state: answer it from the fixed 32-bit selectors.
+  **Done when:** those checks pass in 32 bit.
+- **Two thread pool waits behave differently from what the kernel32 winetest `thread` expects (OPEN, found
+  2026-12-24; cause not traced).** `UnregisterWait` called from inside the wait's own callback fails with 997
+  (`thread.c:1402`, 100 times in the loop; marked as a known gap for Wine too), and a callback registered with
+  `WT_EXECUTEINWAITTHREAD` doesn't hold up the thread's other waits (`thread.c:1385`). Same in 64 and 32 bit, run
+  `20261224-174129-V5Sbkt`. **Owner:** none. **Plan:** this entry. **Next:** run the test on the Windows 11 VM for
+  the first one, then read ntdll's wait code. **Done when:** line 1385 passes and 1402 matches Windows 11.
+- **kernel32 `SetThreadStackGuarantee` reports success and changes nothing (OPEN, inherited from the C;
+  found 2026-12-24).** 11 checks of the kernel32 winetest `thread` fail on it (`thread.c:1043` to `1076`, run
+  `20261224-152041-JwHiYa`): the size isn't checked, `Teb->GuaranteedStackBytes` stays 0 and the old size comes
+  back as 0. kernel32 alone can't fix it: the kernel's stack-growth code (`ARM3/pagfault.rs`) asserts that the value
+  is 0. **Owner:** none. **Plan:** this entry. **Next:** let the stack-growth code keep that many bytes free below the
+  guard page, then set the value in kernel32. **Done when:** those 11 checks pass in 64 and 32 bit.
 - **kernel32 `GetStringTypeW(CT_CTYPE3)` is a semi-stub (OPEN, inherited from the C;
   found 2026-12-09 by the ucrt Tier 2 `_ismbc*` sweep).** ReactOS/Wine derive type 3 from
   type 1 instead of reading a CT_CTYPE3 table (`dll/win32/kernel32/winnls/string/locale.c:3137`,

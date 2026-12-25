@@ -92,36 +92,8 @@ ntdll_apitest.exe NtQueryInformationProcess FAIL-EXIT pass=180 fail=8 skip=33 ex
     assert probelib.c:131
     assert? NtQueryInformationProcess.c:169
     assert? NtQueryInformationProcess.c:166
-ntdll_apitest.exe NtQueryInformationThread FAIL-EXIT pass=167 fail=118 skip=5 exit=118
-    assert NtQueryInformationThread.c:192
-    assert NtQueryInformationThread.c:193
+ntdll_apitest.exe NtQueryInformationThread FAIL-EXIT pass=253 fail=46 skip=0 exit=46
     assert NtQueryInformationThread.c:204
-    assert NtQueryInformationThread.c:213
-    assert NtQueryInformationThread.c:214
-    assert NtQueryInformationThread.c:231
-    assert NtQueryInformationThread.c:232
-    assert NtQueryInformationThread.c:249
-    assert NtQueryInformationThread.c:250
-    assert NtQueryInformationThread.c:265
-    assert NtQueryInformationThread.c:266
-    assert NtQueryInformationThread.c:402
-    assert NtQueryInformationThread.c:409
-    assert NtQueryInformationThread.c:415
-    assert NtQueryInformationThread.c:416
-    assert NtQueryInformationThread.c:427
-    assert NtQueryInformationThread.c:428
-    assert NtQueryInformationThread.c:429
-    assert NtQueryInformationThread.c:433
-    assert NtQueryInformationThread.c:434
-    assert NtQueryInformationThread.c:440
-    assert NtQueryInformationThread.c:469
-    assert NtQueryInformationThread.c:470
-    assert NtQueryInformationThread.c:471
-    assert NtQueryInformationThread.c:475
-    assert NtQueryInformationThread.c:487
-    assert NtQueryInformationThread.c:498
-    assert NtQueryInformationThread.c:499
-    assert NtQueryInformationThread.c:500
     assert NtQueryInformationThread.c:690
     assert NtQueryInformationThread.c:714
     assert NtQueryInformationThread.c:725
