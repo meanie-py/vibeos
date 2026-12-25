@@ -251,7 +251,7 @@ gendib-difftest 13
 generictable 51
 getopt-rust 16
 getuname-rust 2
-hal-rust 869
+hal-rust 868
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21

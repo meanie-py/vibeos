@@ -142,6 +142,9 @@ twice before Windows passed them, both times in a way our kernel would have hidd
   longer touches reserved bits, and `ExAllocatePool2` ignores them as Windows does.
 - **Look exports up, never import them** (`MmGetSystemRoutineAddress`): one hard import a
   kernel lacks makes all of `kmtest_drv.sys` unloadable, where a lookup fails one assertion.
+  A linked library can bring one in too: from 2026-12-22 `ntoskrnl_vista-rust`'s panic code
+  imported `RtlSehRaisePointerFault`, and no test ran on Windows until `kmtest_drv` got a
+  definition of its own that looks the kernel's up (`kmtest_drv/pointer_fault.c`). The sign is error 0x7f from `service.c`.
 
 Then in the guest, all four pass with Windows' counts on all three arches.
 
