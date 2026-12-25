@@ -182,12 +182,12 @@ use ntkrnl_sys::ddk::{ExAllocatePoolZero, ExFreePool};
 
 
 #[inline]
-unsafe fn ALIGN_UP_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
+fn ALIGN_UP_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
     (((ptr as usize) + align - 1) & !(align - 1)) as PVOID
 }
 
 #[inline]
-unsafe fn ALIGN_DOWN_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
+fn ALIGN_DOWN_POINTER_BY(ptr: PVOID, align: usize) -> PVOID {
     ((ptr as usize) & !(align - 1)) as PVOID
 }
 // --- End additional items ---
