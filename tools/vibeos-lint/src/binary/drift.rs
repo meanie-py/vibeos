@@ -226,23 +226,18 @@ fn check_cflags(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
 }
 
 /// The per-family committed resources (`tools/codegen <family>-res`): the kernel's and
-/// win32k's `.rc.res` link inputs, ntdll's, and the i386 HAL's. Until this ran nothing
+/// win32k's `.rc.res` link inputs (not on i386, which has no kernel) and ntdll's. Until this ran nothing
 /// compared these with their sources. A changed boot bitmap left `ntoskrnl-<arch>.rc.res` shipping the old logo,
 /// and hal and win32k had been carrying a stale version string for a release.
 fn check_family_res(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
-    let mut families: Vec<(&str, &str)> = vec![
-        ("ntoskrnl", "ntoskrnl"),
-        ("win32k", "win32k"),
-        ("ntdll", "ntdll"),
-        ("ntdll", "ntdll_vista"),
-    ];
-    if arch == "i386" {
-        families.push(("hal", "hal"));
+    let mut families = vec![("ntdll", "ntdll"), ("ntdll", "ntdll_vista")];
+    if arch != "i386" {
+        families.extend([("ntoskrnl", "ntoskrnl"), ("win32k", "win32k")]);
     }
     for (family, module) in families {
         let name = format!("{module}-{arch}");
         let tmp = TempDir::new()?;
-        // ntoskrnl, win32k and hal regenerate from sources and the pinned toolchain alone, so
+        // ntoskrnl and win32k regenerate from sources and the pinned toolchain alone, so
         // an error is the checker failing, never a verdict. ntdll's .rc includes the
         // message-compiled ntstatus.rc that a build generates: "cannot judge" only when that
         // file is absent (no build-<arch>, or a headers-only one), never on any other error.
@@ -648,7 +643,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         "\n  {checked} OK, {drift} DRIFT, {skipped} skipped (no build dir)\n"
     ));
     if drift > 0 {
-        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → tools/codegen <family>-res --arch <arch> (ntoskrnl, win32k, ntdll, hal)\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then tools/codegen layout-checks (it also regenerates\n            the kernel crates' BEGIN OFFSET CHECKS blocks)\n  csr     → tools/codegen csr-layout (wow64's CSR message table)\n");
+        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → tools/codegen <family>-res --arch <arch> (ntoskrnl, win32k, ntdll)\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then tools/codegen layout-checks (it also regenerates\n            the kernel crates' BEGIN OFFSET CHECKS blocks)\n  csr     → tools/codegen csr-layout (wow64's CSR message table)\n");
         return Ok(CheckOutput::new(out, 1));
     }
     if checked == 0 {

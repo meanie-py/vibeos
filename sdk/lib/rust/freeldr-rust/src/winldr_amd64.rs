@@ -69,7 +69,7 @@ static mut TssBasePage: ULONG_PTR = 0;
 // ---------------------------------------------------------------------------
 // amd64 arch intrinsics (intrin.h / internal/amd64/intrin_i.h). rustconv
 // dropped these to `extern "C"`; restore as file-local core::arch::asm!
-// implementations (precedent: winldr_i386.rs __lgdt_i386/__sidt_i386/...).
+// implementations.
 #[inline]
 unsafe fn _disable() {
     core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
@@ -106,8 +106,8 @@ unsafe fn __ltr(selector: USHORT) {
     core::arch::asm!("ltr {0:x}", in(reg) selector, options(nomem, nostack, preserves_flags));
 }
 
-// internal/amd64/intrin_i.h FORCEINLINE GDT helpers (precedent:
-// winldr_i386.rs KiGetGdtEntry / KiSetGdtEntry, adapted to KGDTENTRY64).
+// internal/amd64/intrin_i.h FORCEINLINE GDT helpers
+// (KiGetGdtEntry / KiSetGdtEntry), adapted to KGDTENTRY64.
 //
 //   KiGetGdtEntry(Base, Selector) -> (PKGDTENTRY)((ULONG_PTR)Base + (Selector & ~RPL_MASK))
 const RPL_MASK: u16 = 0x0003;

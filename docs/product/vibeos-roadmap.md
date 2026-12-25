@@ -1478,7 +1478,9 @@ Open items moved out of docs archived that day. None has an owner.
   `VideoPortCallout` (registered with the port driver, which nothing makes call it),
   `EngpFileIoRequest` (behind `EngFileWrite`) and `EngFileIoControl` (both exported for display
   drivers). `EngpUpdateMonitorDevices` runs at boot but stops at sysfb's "not supported", so its
-  monitor listing is untested too. **Done when:** a test display driver drives each of them.
+  monitor listing is untested too. **Done when:** a test display driver drives each of them. The same
+  driver should cover two fixes that landed without a test: `EngDeleteDriverObj` with a locked object,
+  and the size check of a new surface (upstream c3f5a94860e and 5e76d075f10).
 - [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
   `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
   registers none. Windows gives such a display a generic non-PnP monitor.
@@ -1516,21 +1518,6 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **The dropped-shim check can't judge 5 of 283 shim sets per arch in a seeded tree (OPEN, 2026-12-23).**
-  `scan_dropped_shim_members` prints `#CANNOT-TELL` for dxapi, dxgthk, kernelbase, uniata and
-  usbxhci, on i386 and amd64 alike (arm64 not measured); its last line counts them as
-  `whose archive nothing names`. The tree the seed was made from holds two build-script outputs for
-  each of these cells, and a seed carries no cargo records, so nothing in the lane says which one
-  was linked. The check used to take the newest by date and count it as checked.
-  - **To get one back in a lane:** build that cell again there. uniata was judged again after a
-    cache hit (i386); a real link writes cargo's record.
-  - **For every lane:** the publisher now leaves out of a seed the build-script output that its last
-    link did not use (`drop_unlinked_units` in `tools/vibeos-test/src/cli_seed.rs`).
-  - **Tried on i386 (2026-12-24):** a seed published without 520 such outputs built green in another
-    worktree, and the check could judge every set there. A publisher that was itself seeded passes
-    on what it cannot judge; the integration tree has cargo's records and judges all of them.
-  - **Owner:** lint-rs. **Plan:** this entry. **Next:** run the check in a tree seeded by a landing
-    that has the change. **Done:** such a tree reports 0 on all three arches.
 - **Paged pool on 64-bit is 32 MB whatever the RAM, and a full apitest sweep fills it (cause known,
   fix on a branch, 2026-12-23).** In 20261223-093928-mHOWGr (amd64, about 315 subtests into the
   sweep) a new registry key found no room and the kernel crashed in the cleanup. With the WoW64
@@ -2049,6 +2036,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
      `KUSER_SHARED_DATA`.
   **Owner:** research (item 1), lint-rs (item 3), none (item 2). **Plan:** this entry. **Next:** delete the four `_SYSTEM_*` copies in `client/sysinfo.rs` and use ntdll-sys's types. **Done when:** both marked blocks in `scan_struct_vs_clang.txt` are empty, or each row left has a stated reason.
 
+- **`scan_compare_const_vs_c` skips a function without a word when two C functions have its name
+  (found 2026-12-24, i386 kernel cut).** It judges a Rust function only against exactly one C twin.
+  Four functions in `hal-rust/src/x86/halpnpdd.rs` were first judged when `hal/halx86/legacy/halpnpdd.c`
+  was deleted (same values under other names, baselined). **Next:** pick the twin that the file's
+  `Translated from` line names, and print how many functions the rule skipped, so that a gap shows.
+  **Owner:** none.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke never sets up a TLS session, and `schannel-tls-difftest` runs a real handshake only through
   the C backend (`schannel_mbedtls.c`), so in the Rust `mbedtls_ssl_set_bio` /
@@ -2249,6 +2242,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
   advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
   **Owner:** none. **Plan:** this entry. **Next:** run the special-pool farm soak of the advpack payload named above. **Done when:** the cause is found and fixed and the soak is clean.
+- **dbghelp's symbol search takes over five minutes when nobody is logged on (OPEN, 2026-12-24).**
+  modrun `dbghelp.logic-x64`, Rust variant only: it runs into the 300 s limit at the first `from-name`
+  line, in runs `20261224-080315-keaZp9` and `20261224-092953-kWPWt6`. With Administrator logged on
+  (`20261224-100404-cjhmPt`) it passes, and so did two runs of another lane that logs on by default. The
+  thread samples show it opening and mapping one file after another:
+  `path_find_symbol_file` -> `do_searchW` -> `module_find_cb` -> `pdb_fetch_file_info`. The Rust of these
+  functions reads like the C, so the difference is probably in what they are given. **Owner:** none.
+  **Plan:** this entry. **Next:** print `full_path` and the directories `path_find_symbol_file` searches, in
+  both variants, without a logon. **Done when:** `dbghelp.logic-x64` passes on a boot without a logon.
 - **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
   found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
   (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
@@ -3129,15 +3131,20 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   belongs in win32k, not in msgina's timer.
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a window that repaints on a timer on a second
   desktop, then a switch away from it. **Done when:** no pixel of it reaches the screen.
-- **No disk is checked at boot (OPEN, found 2026-12-24).** hivesys.inf's BootExecute is
-  `autocheck autochk`, without the volume or `*` that autochk needs, so it exits with 1 at once. With
-  `autochk *` patched into an installed disk it ran on C:, and its text was readable on the 1280x800
-  framebuffer, though strips of the boot logo's background stay behind it (so already before setup
-  became visible). That FAT32 volume had its "clean" bit cleared in both FATs by hand, yet autochk did not
-  offer a repair. Likely reason, from the code: `VfatChkdsk` returns FALSE for a dirty volume when it
-  only looks, as the C does, and autochk offers a repair only after TRUE.
-  **Owner:** fex. **Plan:** this entry. **Next:** correct that, show on a damaged volume that the repair
-  loses no files, then add the `*`. **Done when:** a volume left dirty is checked and repaired at the next boot.
+- **A dirty disk is checked at boot, but not repaired (OPEN, found 2026-12-24).** BootExecute is
+  `autocheck autochk *`. A clean FAT volume adds no measurable time; a dirty one is read whole and
+  reported on, and nothing on it is changed (fresh install, 1685 files: about 4 s). Volumes that are
+  not FAT get one line. fastfat keeps the dirty bit until a repair clears it, so after one power cut
+  this happens at every boot. `autochk /R *` and `chkdsk D: /F` repair a volume that can be locked;
+  tried on a second partition with lost clusters: fsck.fat was satisfied, the other files were
+  unchanged and the lost one came back whole. C: cannot be locked, at boot either (`c0000022`), and
+  is refused. `chkdsk` without `/F` exits with 0 even when it finds damage.
+  The entry's first test had set the wrong mark: what counts is bit 0 of byte 0x41 (FAT32) or 0x25
+  (FAT12/16) of the boot sector, not the "clean" bits in the FATs.
+  **Owner:** fex. **Plan:** this entry. **Next:** repair C: before the paging file and the registry are
+  written, flush, and restart at once; then cut the power under a write load many times and compare
+  the files. **Done when:** that has lost no file and the user has decided whether repairs are on by
+  default.
 
 - **amd64: one BUGCHECK 0x1E (c0000006) creating a process** (FIX LANDED, NOT YET REPRODUCED,
   2026-10-08; seen once in eight `modrun` boots, `/tmp/vibeos-cli/20261007-225948-ecqnwhgp-smoke-amd64`).

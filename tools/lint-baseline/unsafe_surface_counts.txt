@@ -235,7 +235,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1105
+freeldr-rust 1063
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -251,7 +251,7 @@ gendib-difftest 13
 generictable 51
 getopt-rust 16
 getuname-rust 2
-hal-rust 1056
+hal-rust 868
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21
@@ -301,11 +301,11 @@ kbdlayouts-cargo 1
 kbdlayouts-rust 907
 kbswitch-rust 64
 kd-rust 62
-kd64-rust 153
+kd64-rust 133
 kdbg-rust 167
 kdcom-rust 9
 kdcom-serial-rust 22
-kdgdb-rust 80
+kdgdb-rust 76
 kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
@@ -465,7 +465,7 @@ ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2305
+ntoskrnl-rust 2110
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
@@ -513,7 +513,7 @@ processr-rust 9
 profmap-rust 3
 progman-rust 70
 propsys-rust 113
-ps-rust 321
+ps-rust 315
 psapi-rust 34
 pstorec-rust 28
 qcap-rust 426
@@ -710,7 +710,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2060
+user32-rust 2061
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 5
@@ -725,7 +725,6 @@ uxtheme-rust 260
 va-slots-rust 2
 varargs-rust 16
 vbscript-rust 885
-vdm-rust 19
 verifier-rust 9
 version-rust 44
 vf-rust 4
@@ -750,7 +749,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5651
+win32k-rust 5650
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
@@ -794,7 +793,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1143
+wow64-rust 1144
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

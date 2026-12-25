@@ -176,42 +176,6 @@ unsafe extern "system" fn GetDosDevicesProtection(DosDevicesSd: PSECURITY_DESCRI
     let SidLength: ULONG;
     let AclLength: ULONG;
 
-    static SM_REG_KEY: [u16; 34] = [
-        b'\\' as u16,
-        b'R' as u16,
-        b'e' as u16,
-        b'g' as u16,
-        b'i' as u16,
-        b's' as u16,
-        b't' as u16,
-        b'r' as u16,
-        b'y' as u16,
-        b'\\' as u16,
-        b'M' as u16,
-        b'a' as u16,
-        b'c' as u16,
-        b'h' as u16,
-        b'i' as u16,
-        b'n' as u16,
-        b'e' as u16,
-        b'\\' as u16,
-        b'S' as u16,
-        b'y' as u16,
-        b's' as u16,
-        b't' as u16,
-        b'e' as u16,
-        b'm' as u16,
-        b'\\' as u16,
-        b'C' as u16,
-        b'u' as u16,
-        b'r' as u16,
-        b'r' as u16,
-        b'e' as u16,
-        b'n' as u16,
-        b't' as u16,
-        b'C' as u16,
-        0,
-    ];
 
     static PROTECTION_MODE_KEY: [u16; 15] = [
         b'P' as u16,
@@ -289,7 +253,7 @@ unsafe extern "system" fn GetDosDevicesProtection(DosDevicesSd: PSECURITY_DESCRI
         &mut CreatorSid,
     );
 
-    RtlInitUnicodeString(&mut KeyName, SM_REG_KEY.as_ptr());
+    RtlInitUnicodeString(&mut KeyName, wstr!("\\Registry\\Machine\\System\\CurrentControlSet\\Control\\Session Manager"));
     core::ptr::write_bytes(
         &mut ObjectAttributes as *mut _OBJECT_ATTRIBUTES as *mut u8,
         0,
