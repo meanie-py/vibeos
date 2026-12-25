@@ -20,6 +20,8 @@ int shim_refuse_lock;
 static int reads;
 int shim_fail_read; /* the n-th read and all after it fail, from 1 */
 int shim_fail_write; /* the n-th write fails, from 1 */
+int shim_drop_write; /* the n-th write and all after it succeed, and change nothing */
+int shim_system; /* the system volume: no lock, but its writes can be stopped; 2: nor that */
 static int locked, dismounted;
 
 void shim_print(const char *text) { fputs(text, stdout); fflush(stdout); }
@@ -47,18 +49,31 @@ NTSTATUS NtReadFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, PV
 NTSTATUS NtWriteFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, PVOID b, ULONG n, LARGE_INTEGER *o, ULONG *k)
 {
     static int writes;
-    printf("NT: write %s%s\n", locked && !dismounted ? "locked" : "UNLOCKED", o->QuadPart ? "" : " boot");
+    printf("NT: write %s%s\n", locked == 2 ? "stopped" : locked && !dismounted ? "locked" : "UNLOCKED", o->QuadPart ? "" : " boot");
     /* the disk is gone: this write and all after it */
     if (++writes >= shim_fail_write && shim_fail_write) return 0xC0000185;
+    if (writes >= shim_drop_write && shim_drop_write) return 0;
     return pwrite((int)(intptr_t)h, b, n, o->QuadPart) == (ssize_t)n ? 0 : 0xC0000022;
 }
 NTSTATUS NtFsControlFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, ULONG code, PVOID in, ULONG il, PVOID out, ULONG ol)
 {
     unsigned char boot[512];
     switch (code) {
-    case FSCTL_LOCK_VOLUME: printf("NT: lock\n"); if (shim_refuse_lock) return 0xC0000022; locked = 1; return 0;
+    case FSCTL_LOCK_VOLUME: printf("NT: lock\n"); if (shim_refuse_lock || shim_system) return 0xC0000022; locked = 1; return 0;
     case FSCTL_UNLOCK_VOLUME: printf("NT: unlock\n"); locked = 0; return 0;
     case FSCTL_DISMOUNT_VOLUME: printf("NT: dismount\n"); dismounted = 1; return 0;
+    case FSCTL_STOP_WRITES: {
+        const char *late = getenv("VFCHK_LATE");
+        printf("NT: %s writes\n", *(char *)in ? "stop" : "allow");
+        if (shim_system != 1) return 0xC0000184;
+        locked = *(char *)in ? 2 : 0;
+        if (locked && late) { /* what the driver still had to write */
+            char b[4096]; ssize_t n; off_t o = 0; int f = open(late, O_RDONLY);
+            for (; (n = read(f, b, sizeof b)) > 0; o += n) pwrite((int)(intptr_t)h, b, n, o);
+            close(f);
+        }
+        return 0;
+    }
     default: /* is the volume dirty? as fastfat's FatCheckDirtyBit */
         if (pread((int)(intptr_t)h, boot, 512, 0) != 512) return 0xC0000185;
         *(ULONG *)out = boot[boot[22] | boot[23] ? 0x25 : 0x41] & 1;
