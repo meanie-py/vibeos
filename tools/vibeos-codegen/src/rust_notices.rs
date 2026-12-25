@@ -25,8 +25,32 @@ pub const PENDING: &str = "-";
 /// Seal of a file whose C has no notice: it holds the marker line alone.
 pub const NO_NOTICE: &str = "no-notice";
 
+/// A comment that has this holds a notice: a copyright, a licence or an author.
 static NOTICE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)copyright|\(c\)|\u{a9}|licen[cs]e|SPDX|programm?ers?\s*:|authors?\s*:|see copying|public domain|written by|\bhistory:|permission to use|taken from|[\w.-]@[\w-]+\.[a-z]{2,}\b").unwrap()
+});
+/// Licence text, wherever in the comment it stands.
+static LEGAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)copyright|\(c\)|\u{a9}|licen[cs]e|SPDX|see copying|public domain|warrant(?:y|ies)|redistribut|permission|\bdisclaim|liable for|provided .as is|this notice|misrepresented").unwrap()
+});
+/// Someone, or something the code comes from.
+static CREDIT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i:programm?ers?\s*:|authors?\s*:|written by|@[\w-]+\.[a-z]{2,}\b| at \w+ dot |\bthanks to\b|\bindebted\b|\bcontribut)|\bby (?:Dr\. )?[A-Z][a-z]+ (?:[A-Z]\.? )?[A-Z][a-z]|[A-Z][a-z]+ [A-Z][a-z]+, (?:19|20)\d\d\b").unwrap()
+});
+static ORIGIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:taken|stolen?|ripped|borrowed|derived|adapted|ported|copied|cloned?|imported|available) (?:[\w-]+ ){0,3}from\b|\bbased (?:\w+ ){0,3}on\b|\bfrom wine\b").unwrap()
+});
+/// The first line of a change when no heading says that changes follow.
+static CHANGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\W*(?:[\d/.-]+|\d+[- ][A-Z][a-z]+[- ]\d+|\d{4} [A-Z][a-z]+) *\([A-Z]").unwrap()
+});
+/// The heading of a list of changes.
+static HISTORY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^\W*(?:[a-z]+ ){0,2}(?:history|revisions?|change ?log|changes)\s*:|^\W*(?:[a-z]+ )?(?:history|change ?log)\W*$").unwrap()
+});
+/// A line in it that names someone or says when.
+static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"@\w|\([A-Z][\w.]+|\b[Bb]y:? [A-Z]|\b(?:19|20)\d\d(?:\d{4})?\b|\b\d{1,2}[-/. ](?:\d{1,2}|[A-Z][a-z]{2})[-/. ]\d{2}").unwrap()
 });
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,8 +217,73 @@ fn plain(comment: &str) -> Vec<String> {
     lines
 }
 
-/// The notice of one C file: the comments before its first token, up to the last that names a
-/// copyright, a licence or an author. Empty if none does. Wine and zlib files that open with
+/// The lines of a notice without what is none: a history keeps the lines that say who and when,
+/// and after the last licence text only credits stay. What stays is word for word.
+fn names_and_terms(lines: &[String]) -> Vec<String> {
+    /// One paragraph, whether it is licence text and whether it stays after the last such.
+    struct Part(Vec<String>, bool, bool);
+    let mut parts: Vec<Part> = Vec::new();
+    // The history's place in `parts` once its heading was seen.
+    let mut history: Option<usize> = None;
+    let mut heading = false;
+    for para in lines
+        .split(|l| l.trim().is_empty())
+        .filter(|p| !p.is_empty())
+    {
+        let mut para = para;
+        if history.is_none() {
+            if let Some(at) = para.iter().position(|l| HISTORY.is_match(l)) {
+                if at > 0 {
+                    let text = para[..at].join("\n");
+                    let legal = LEGAL.is_match(&text);
+                    let credit = CREDIT.is_match(&text) || ORIGIN.is_match(&text);
+                    parts.push(Part(para[..at].to_vec(), legal, credit));
+                }
+                history = Some(parts.len());
+                parts.push(Part(vec![para[at].clone()], false, false));
+                para = &para[at + 1..];
+            }
+        }
+        let text = para.join("\n");
+        let legal = LEGAL.is_match(&text);
+        let origin = ORIGIN.is_match(&text);
+        let entries = || para.iter().filter(|l| ENTRY.is_match(l)).cloned();
+        match history {
+            Some(at) if !legal => {
+                if origin {
+                    parts[at].0.extend_from_slice(para);
+                } else {
+                    parts[at].0.extend(entries());
+                }
+                parts[at].2 = parts[at].0.len() > 1 || ENTRY.is_match(&parts[at].0[0]);
+            }
+            None if !legal && para.first().is_some_and(|l| CHANGE.is_match(l)) => {
+                parts.push(Part(entries().collect(), false, true));
+            }
+            _ => {
+                let credit = CREDIT.is_match(&text) || origin;
+                parts.push(Part(para.to_vec(), legal, credit || heading));
+                // `Author:` and the like with the name in the next paragraph.
+                heading = (legal || credit) && para.len() == 1 && text.trim_end().ends_with(':');
+            }
+        }
+    }
+    let last = parts.iter().rposition(|p| p.1).unwrap_or(0);
+    let mut out = Vec::new();
+    for (i, Part(lines, _, stays)) in parts.into_iter().enumerate() {
+        if (i > last || history == Some(i)) && !stays {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.extend(lines);
+    }
+    out
+}
+
+/// The notice of one C file: the names and terms in the comments before its first token, up to
+/// the last that has any. Empty if none does. Wine and zlib files that open with
 /// `#ifdef ... #include ... #else` have it after those lines, so the first group of comments
 /// between preprocessor lines that has a notice counts.
 pub fn notice(c: &str) -> Vec<String> {
@@ -229,7 +318,7 @@ pub fn notice(c: &str) -> Vec<String> {
         }
         out.extend(lines);
     }
-    out
+    names_and_terms(&out)
 }
 
 /// The whole block, one `//` line per line, ending in the marker line.
@@ -348,7 +437,9 @@ pub fn tokens(text: &str) -> Result<Vec<&str>, String> {
     }
 }
 
-/// C text by source, from the tree or, for `<commit>^:<path>`, from git.
+/// C text by source, from the tree or, for `<commit>^:<path>`, from git. `None` for C that is
+/// not there: deleted since, or in history that this copy does not have (a shallow clone, a
+/// snapshot without `.git`).
 pub fn read_sources(
     root: &Path,
     wanted: &BTreeSet<&str>,
@@ -372,31 +463,33 @@ pub fn read_sources(
         .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("git cat-file: {e}"))?;
     let mut to = git.stdin.take().unwrap();
     let mut from = BufReader::new(git.stdout.take().unwrap());
     for source in old {
         let fail = |e: std::io::Error| format!("git cat-file {source}: {e}");
-        writeln!(to, "{source}").map_err(fail)?;
         let mut header = String::new();
-        from.read_line(&mut header).map_err(fail)?;
+        // Outside a clone git has ended already: nothing takes the line, nothing answers.
+        if writeln!(to, "{source}").is_ok() {
+            from.read_line(&mut header).map_err(fail)?;
+        }
         let cells: Vec<_> = header.split_whitespace().collect();
-        let size = match cells[..] {
-            [_, "blob", size] => size
-                .parse::<usize>()
-                .map_err(|e| format!("{source}: {e}"))?,
-            _ => {
-                return Err(format!(
-                    "{source}: not a file in git history: {}",
-                    header.trim()
-                ))
+        let text = match cells[..] {
+            [_, "blob", size] => {
+                let size = size
+                    .parse::<usize>()
+                    .map_err(|e| format!("{source}: {e}"))?;
+                let mut bytes = vec![0; size + 1];
+                from.read_exact(&mut bytes).map_err(fail)?;
+                bytes.pop();
+                Some(decode(&bytes))
             }
+            [] | [_, "missing"] => None,
+            _ => return Err(format!("{source}: not a file: {}", header.trim())),
         };
-        let mut bytes = vec![0; size + 1];
-        from.read_exact(&mut bytes).map_err(fail)?;
-        bytes.pop();
-        out.insert(source.to_owned(), Some(decode(&bytes)));
+        out.insert(source.to_owned(), text);
     }
     drop(to);
     git.wait().map_err(|e| format!("git cat-file: {e}"))?;
@@ -477,15 +570,15 @@ mod tests {
         );
         assert_eq!(
             lines("// Copyright A\n//\n// B\n#include <x>\n// License"),
-            ["Copyright A", "", "B"]
+            ["Copyright A"]
         );
         assert_eq!(
             lines("/**\n * $Id$\n */\n/* Copyright A */\nint a;"),
             ["$Id$", "", "Copyright A"]
         );
         assert_eq!(
-            lines("/*++\n\nCopyright (c) M\n\nX:\n--*/\nint a;"),
-            ["Copyright (c) M", "", "X:"]
+            lines("/*++\n\nCopyright (c) M\n\nAuthor:\n\n    N\n\nX:\n--*/\nint a;"),
+            ["Copyright (c) M", "", "Author:", "", "    N"]
         );
         assert_eq!(
             lines("/*\n    Copyright A\n      B\n*/"),
@@ -502,6 +595,60 @@ mod tests {
             ["History:", " (Eric)"]
         );
         assert!(lines("#define A \\\n  b\nint a; /* Copyright later */").is_empty());
+    }
+
+    #[test]
+    fn design_notes_and_what_changed_are_not_part_of_a_notice() {
+        assert_eq!(
+            lines(
+                "/*\n * DIR.C\n *\n * History:\n *\n * 01/29/97 (Tim N)\n *   started.\n *\n \
+                 * fixed more\n *\n * 3-Aug-1998 (Rob L)\n *   fixed\n */"
+            ),
+            [
+                "DIR.C",
+                "",
+                "History:",
+                "01/29/97 (Tim N)",
+                "3-Aug-1998 (Rob L)"
+            ]
+        );
+        assert_eq!(
+            lines(
+                "/*\n * Copyright A\n *\n * Does this.\n *\n * GPL license text.\n *\n * TODO:\n \
+                 * - all\n *\n * I stole from B's c.c.\n *\n * Bugs\n */"
+            ),
+            [
+                "Copyright A",
+                "",
+                "Does this.",
+                "",
+                "GPL license text.",
+                "",
+                "I stole from B's c.c."
+            ]
+        );
+        // Licence text under a history stays whole; a history without names goes.
+        assert_eq!(
+            lines("/*\n * Changes:\n * more\n *\n * Permission is granted\n * to all. Copyright A\n */"),
+            ["Permission is granted", "to all. Copyright A"]
+        );
+    }
+
+    #[test]
+    fn c_that_only_history_has_may_be_out_of_reach() {
+        // Outside a clone, and in one without that commit, the seal has to do.
+        let temp = crate::resources::TempDir::new().unwrap();
+        let source = "0123456789abcdef0123456789abcdef01234567^:a.c";
+        let wanted = BTreeSet::from([source]);
+        let none = BTreeMap::from([(source.to_owned(), None)]);
+        assert_eq!(read_sources(temp.path(), &wanted).unwrap(), none);
+        let git = |args: &[&str]| {
+            let mut git = Command::new("git");
+            git.arg("-C").arg(temp.path()).args(args);
+            assert!(git.status().unwrap().success());
+        };
+        git(&["init", "-q"]);
+        assert_eq!(read_sources(temp.path(), &wanted).unwrap(), none);
     }
 
     #[test]
