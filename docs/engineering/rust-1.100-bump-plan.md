@@ -1,7 +1,7 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-25): planned; the i386 blocker is cleared.** Owner of the bump: none;
-the §3a prep is the CRT lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
+**Status (2026-12-25): planned; the i386 blocker is cleared.** Owner of the bump: CRT;
+the §3a prep was the same lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
 - **§3b item 7 is done:** cut step 7 dropped `-sse,-sse2`, the nightly pin and the spec stubs' own
   target. i386 user mode builds the builtin `i686-pc-windows-gnu` with SSE2, on 1.92. The text
   below describes the tree before that.

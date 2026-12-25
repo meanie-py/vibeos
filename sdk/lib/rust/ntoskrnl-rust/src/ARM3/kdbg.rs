@@ -25,15 +25,15 @@ extern "C" {
 
 const POOL_BLOCK_SIZE: usize = 8;
 
-unsafe fn POOL_ENTRY(x: PVOID) -> PPOOL_HEADER {
+fn POOL_ENTRY(x: PVOID) -> PPOOL_HEADER {
     ((x as ULONG_PTR) - core::mem::size_of::<POOL_HEADER>()) as PPOOL_HEADER
 }
 
-unsafe fn POOL_FREE_BLOCK(x: PVOID) -> PVOID {
+fn POOL_FREE_BLOCK(x: PVOID) -> PVOID {
     ((x as ULONG_PTR) + core::mem::size_of::<POOL_HEADER>()) as PVOID
 }
 
-unsafe fn POOL_BLOCK(x: PPOOL_HEADER, i: USHORT) -> PPOOL_HEADER {
+fn POOL_BLOCK(x: PPOOL_HEADER, i: USHORT) -> PPOOL_HEADER {
     ((x as ULONG_PTR) + ((i as usize) * POOL_BLOCK_SIZE)) as PPOOL_HEADER
 }
 

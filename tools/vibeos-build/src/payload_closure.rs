@@ -493,8 +493,8 @@ impl Walker<'_> {
         };
         if let Some((inf, kinds)) = spec {
             for (target, decl) in declared_modules_inner(self.root, inf, kinds)? {
-                // A KLID whose layout is not built (upstream's hivesys names kbdhu1, kbdmon and
-                // kbdbukx, which no build list has) fails LoadKeyboardLayout natively too, and
+                // A KLID whose layout is not built (upstream's hivesys names kbdbukx,
+                // which no build list has) fails LoadKeyboardLayout natively too, and
                 // nothing binds to it, so it cannot half-bind anything: skip it, by name.
                 if kinds == ["KeyboardLayouts"] && !self.index.contains_key(&target) {
                     // Reported through `dynamic`, which the facade prints: this native side's

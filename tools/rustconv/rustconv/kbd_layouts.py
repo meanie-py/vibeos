@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import c_data_port as cdp
 from . import macro_authority as ma
+from . import notices
 from .config import REACTOS_ROOT
 
 REPO = REACTOS_ROOT  # the invoked tree, not this file's checkout
@@ -123,10 +124,7 @@ def write_layout(layout: str, files: dict[str, str]) -> int:
             old.unlink()
             touched += 1
     for name, text in files.items():
-        path = out / name
-        if not path.exists() or path.read_text() != text:
-            path.write_text(text)
-            touched += 1
+        touched += notices.write_tables(REPO, out / name, text)
     return touched
 
 
