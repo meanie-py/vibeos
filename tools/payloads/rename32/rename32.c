@@ -91,14 +91,16 @@ static void pending(const char *what, BOOL ok)
 }
 static void in_system32(void)
 {
-    char a[MAX_PATH], b[MAX_PATH], w[MAX_PATH], s[MAX_PATH]; void *old;
+    char a[MAX_PATH], b[MAX_PATH], w[MAX_PATH], s[MAX_PATH], drive[4] = "", fs[20] = ""; void *old;
     BOOL (WINAPI *off)(void **) = (void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "Wow64DisableWow64FsRedirection");
     BOOL (WINAPI *back)(void *) = (void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "Wow64RevertWow64FsRedirection");
     sprintf(a, "%s\\r32a.tmp", windows); sprintf(b, "%s\\system32\\r32b.tmp", windows); sprintf(w, "%s\\syswow64\\r32b.tmp", windows); sprintf(s, "%s\\system32\\r32c.tmp", windows);
     if (!put(a, "sys")) { say("[RENAME32] system32: the system disk cannot be written, not checked\n"); return; }
     result("to system32", MoveFileA(a, b), a, w);
     result("within system32", MoveFileA(b, s), w, s);
-    result("hard link in system32", CreateHardLinkA(b, s, NULL), w, b);
+    memcpy(drive, windows, 3); GetVolumeInformationA(drive, NULL, 0, NULL, NULL, NULL, fs, sizeof fs);
+    if (!strncmp(fs, "FAT", 3) && !CreateHardLinkA(b, s, NULL) && GetLastError() == ERROR_INVALID_FUNCTION) say("%s", no_links);
+    else result("hard link in system32", CreateHardLinkA(b, s, NULL), w, b);
     if (off && off(&old)) { say("[RENAME32] in the 64-bit system32: '%s' and '%s'\n", get(b), get(s)); back(old); }
     pending("out of system32 at the next start", MoveFileExA(s, a, MOVEFILE_DELAY_UNTIL_REBOOT));
     pending("the same, deleting", MoveFileExA(b, NULL, MOVEFILE_DELAY_UNTIL_REBOOT));
