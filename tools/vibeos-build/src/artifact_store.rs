@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use crate::artifact_ref_owners::{lane_id, name_id, Lane, Name, Owners};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::CString,
@@ -246,6 +247,13 @@ pub fn read_json(p: &Path) -> StoreResult<Value> {
     Ok(v)
 }
 #[cfg(test)]
+thread_local! {
+    /// Runs once between `lane_refs`' two passes: what other builds and GC do meanwhile.
+    #[allow(clippy::type_complexity)]
+    static BEFORE_REF_LOCK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+#[cfg(test)]
 thread_local! {static VERIFIED_RACY_OVERRIDE:std::cell::Cell<Option<f64>>=const{std::cell::Cell::new(None)};}
 #[cfg(test)]
 thread_local! {static DIGEST_OVERRIDE:std::cell::RefCell<Option<(String,u64)>>=const{std::cell::RefCell::new(None)};static DIGEST_READS:std::cell::Cell<usize>=const{std::cell::Cell::new(0)};static FAIL_ACTION_WRITE:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};static CRASH_AFTER_BLOB:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
@@ -288,12 +296,17 @@ fn stamp_text(m: &fs::Metadata) -> String {
 /// Whether a stamp is old enough to record (verify_blob): its ctime is over
 /// VERIFIED_RACY_SECONDS old.
 fn settled(m: &fs::Metadata) -> bool {
+    older(m, racy_seconds())
+}
+/// VERIFIED_RACY_SECONDS, or what this thread's test set: ask before handing work to others.
+fn racy_seconds() -> f64 {
     #[cfg(test)]
-    let racy = VERIFIED_RACY_OVERRIDE
-        .with(|v| v.get())
-        .unwrap_or(VERIFIED_RACY_SECONDS);
-    #[cfg(not(test))]
-    let racy = VERIFIED_RACY_SECONDS;
+    if let Some(racy) = VERIFIED_RACY_OVERRIDE.with(|v| v.get()) {
+        return racy;
+    }
+    VERIFIED_RACY_SECONDS
+}
+fn older(m: &fs::Metadata, racy: f64) -> bool {
     now() - (m.ctime() as f64 + m.ctime_nsec() as f64 / 1_000_000_000.0) > racy
 }
 /// Write a verified record. A cache: a lost or torn record only costs the next reader a
@@ -642,27 +655,30 @@ fn sorted_json(directory: &Path) -> StoreResult<Vec<PathBuf>> {
     v.sort();
     Ok(v)
 }
-/// Every durable reference, read and validated, in path order. Every lane's references
-/// share one directory (names are hash([lane, consumer])), so finding one lane's means
-/// reading all ~50k. Reads go in parallel: cold page cache, 18-21 s on one thread ->
-/// ~1-2 s on 8-16; warm, 0.47 s -> 0.15 s. Errors are reported in path order, so the
-/// same tree fails the same way whichever thread got there first.
-fn read_refs(store: &Store) -> StoreResult<Vec<(PathBuf, Value)>> {
-    let paths = sorted_json(&store.base.join("refs"))?;
+/// `read` for every path, in parallel and in path order: from a cold page cache one thread
+/// took 18-21 s for ~50k references, 8-16 took ~1-2 s.
+fn read_all<T: Send>(paths: &[PathBuf], read: impl Fn(&Path) -> T + Sync) -> Vec<T> {
     let threads = std::thread::available_parallelism()
         .map_or(1, |n| n.get())
         .clamp(1, 16);
     let chunk = paths.len().div_ceil(threads).max(1);
-    let read: Vec<StoreResult<Value>> = std::thread::scope(|scope| {
+    let read = &read;
+    std::thread::scope(|scope| {
         let workers: Vec<_> = paths
             .chunks(chunk)
-            .map(|c| scope.spawn(move || c.iter().map(|p| read_json(p)).collect::<Vec<_>>()))
+            .map(|c| scope.spawn(move || c.iter().map(|p| read(p)).collect::<Vec<_>>()))
             .collect();
         workers
             .into_iter()
             .flat_map(|w| w.join().expect("reference reader panicked"))
             .collect()
-    });
+    })
+}
+/// Every durable reference, read and validated, in path order, so the same store fails the
+/// same way whichever thread got there first. Only GC needs them all; see `lane_refs`.
+fn read_refs(store: &Store) -> StoreResult<Vec<(PathBuf, Value)>> {
+    let paths = sorted_json(&store.base.join("refs"))?;
+    let read = read_all(&paths, read_json);
     paths
         .into_iter()
         .zip(read)
@@ -672,6 +688,16 @@ fn read_refs(store: &Store) -> StoreResult<Vec<(PathBuf, Value)>> {
             Ok((p, r))
         })
         .collect()
+}
+/// A lane's references by path, each with the stamp it was read under (None: too recent to
+/// tell a later change by).
+type LaneRefs = BTreeMap<PathBuf, (Option<String>, Value)>;
+/// Whether to read every reference and fail on one the owner list has under a wrong lane: in
+/// the integrator's gate (warmth::GATE_TREE, spelled out to keep that file out of the store's
+/// identity) or on request.
+fn prove_owners() -> bool {
+    std::env::var_os("VIBEOS_GATE_TREE").is_some()
+        || std::env::var("VIBEOS_REF_OWNERS").as_deref() == Ok("check")
 }
 fn children(directory: &Path) -> StoreResult<Vec<PathBuf>> {
     let mut v = fs::read_dir(directory)?
@@ -1768,27 +1794,118 @@ impl Store {
         key(text(&v["action_key"], "reference key")?)?;
         Ok(())
     }
+    /// `lane`'s references as they are now, and the GC lock they were settled under.
+    ///
+    /// Every lane's references share one directory and only their content says whose they are.
+    /// Reading all of them (~527,000) was 63-93 % of each build's start on 2026-12-25, under
+    /// the lock, so starts also waited for each other. They are read before the lock is
+    /// taken, without those the owner list has under another lane; a name's owner never
+    /// changes. Under the lock the names are listed again and what is new or has changed
+    /// since is read, so nothing bound, released or collected in between is missed.
+    fn lane_refs(&self, lane: &str, prove: bool) -> StoreResult<(FileLock, Vec<Value>)> {
+        let mut owners = Owners::load(self.base.join("ref-owners-v1.bin"));
+        let (before, learned, listed) =
+            self.read_lane_refs(lane, &owners, &LaneRefs::new(), prove, false)?;
+        owners.learn(learned, listed, |n| {
+            let hex: String = n.iter().map(|b| format!("{b:02x}")).collect();
+            exists(&self.base.join("refs").join(hex + ".json"))
+        });
+        #[cfg(test)]
+        BEFORE_REF_LOCK.with(|f| {
+            if let Some(f) = f.borrow_mut().take() {
+                f()
+            }
+        });
+        let gc = self.gc_lock()?;
+        let (now, _, _) = self.read_lane_refs(lane, &owners, &before, false, true)?;
+        Ok((gc, now.into_values().map(|(_, r)| r).collect()))
+    }
+    /// The references `owners` does not have under another lane (all of them to `prove`):
+    /// `lane`'s, the owners it did not know, and how many names there are. One in `kept`
+    /// whose stamp still holds is not read again. Without the lock a reference can vanish or
+    /// be replaced under the read: it is returned as null then, and as `kept` in the pass under
+    /// the lock it is read again, whoever it belongs to.
+    fn read_lane_refs(
+        &self,
+        lane: &str,
+        owners: &Owners,
+        kept: &LaneRefs,
+        prove: bool,
+        locked: bool,
+    ) -> StoreResult<(LaneRefs, Vec<(Name, Lane)>, usize)> {
+        let me = lane_id(lane);
+        let owner = |p: &Path| owners.owner(&name_id(p.file_name()?.to_str()?)?).copied();
+        // Looked up only if there is one: for 527,000 names it took 1.5 s, under the lock.
+        let failed = kept.values().any(|(_, r)| r.is_null());
+        let again = |p: &Path| failed && kept.get(p).is_some_and(|(_, r)| r.is_null());
+        let (mut paths, mut listed) = (vec![], 0);
+        for entry in fs::read_dir(self.base.join("refs"))? {
+            let p = entry?.path();
+            if p.extension().is_some_and(|e| e == "json") {
+                listed += 1;
+                if prove || owner(&p).is_none_or(|o| o == me) || again(&p) {
+                    paths.push(p);
+                }
+            }
+        }
+        paths.sort();
+        let racy = racy_seconds();
+        let read = read_all(&paths, |p| -> StoreResult<(Option<String>, Value)> {
+            let m = fs::symlink_metadata(p)?;
+            let stamp = older(&m, racy).then(|| stamp_text(&m));
+            if let Some(known) = kept.get(p) {
+                if stamp.is_some() && known.0 == stamp {
+                    return Ok(known.clone());
+                }
+            }
+            let r = read_json(p)?;
+            self.validate_ref(p, &r)?;
+            Ok((stamp, r))
+        });
+        let (mut mine, mut learned) = (LaneRefs::new(), vec![]);
+        for (p, r) in paths.into_iter().zip(read) {
+            let (stamp, r) = match r {
+                Err(_) if !locked => {
+                    mine.insert(p, (None, Value::Null));
+                    continue;
+                }
+                r => r?,
+            };
+            let whose = lane_id(text(&r["lane"], "reference lane")?);
+            match owner(&p) {
+                Some(o) if o != whose => {
+                    return Err(corrupt(format!(
+                        "{}: the owner list has it under another lane than its own; delete {} \
+                         and report this",
+                        p.display(),
+                        self.base.join("ref-owners-v1.bin").display()
+                    )));
+                }
+                Some(_) => {}
+                None => {
+                    let name = p.file_name().and_then(|n| n.to_str()).and_then(name_id);
+                    learned.extend(name.map(|n| (n, whose)));
+                }
+            }
+            if r["lane"] == lane {
+                mine.insert(p, (stamp, r));
+            }
+        }
+        Ok((mine, learned, listed))
+    }
     pub fn list_refs(&self, lane: &str) -> StoreResult<Vec<Value>> {
         if lane.is_empty() {
             return Err(error("lane must be a nonempty logical identity"));
         }
-        let _gc = self.gc_lock()?;
-        let mut refs = vec![];
-        for (_, r) in read_refs(self)? {
-            if r["lane"] == lane {
-                refs.push(r);
-            }
-        }
+        let (_gc, mut refs) = self.lane_refs(lane, prove_owners())?;
         refs.sort_by(|a, b| a["consumer"].as_str().cmp(&b["consumer"].as_str()));
         Ok(refs)
     }
     pub fn restore_refs(&self, lane: &str, s: &Session) -> StoreResult<Vec<Handle>> {
-        let _gc = self.gc_lock()?;
+        let (_gc, refs) = self.lane_refs(lane, prove_owners())?;
         let mut keys = BTreeSet::new();
-        for (_, r) in read_refs(self)? {
-            if r["lane"] == lane {
-                keys.insert(text(&r["action_key"], "reference key")?.to_owned());
-            }
+        for r in &refs {
+            keys.insert(text(&r["action_key"], "reference key")?.to_owned());
         }
         let mut cache = BTreeMap::new();
         let mut handles = vec![];
@@ -1797,7 +1914,7 @@ impl Store {
             let summary = self.verify_summary_tree_locked(k, &mut cache, &mut BTreeSet::new())?;
             handles.push(self.handle(summary, true, false, false)?);
         }
-        // One rewrite for all of them; the GC lock held since the start keeps them alive
+        // One rewrite for all of them; the GC lock held since `lane_refs` keeps them alive
         // until it lands, as the per-key pins did.
         self.pin_all_locked(s, keys.iter().map(String::as_str))?;
         Ok(handles)
@@ -2464,6 +2581,133 @@ mod tests {
         let report = store.gc(true, 0.0, Some(&mut dead)).unwrap();
         assert_eq!(report["blobs"].as_array().unwrap().len(), 1);
         assert!(!record.exists());
+    }
+    #[test]
+    fn a_lane_reads_only_its_own_references_and_misses_nothing_bound_meanwhile() {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        // 1e9: no stamp counts as old, so everything of the lane's is read under the lock.
+        // -1: every stamp does, so only what is new or changed is.
+        for racy in [1e9, -1.0] {
+            VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(racy)));
+            let (_root, store) = fixture();
+            let mut session = store.session().unwrap();
+            let action = |n: u32| {
+                store
+                    .lookup_or_build(
+                        &json!({"owned":n}),
+                        |p| build(p, format!("body {n}").as_bytes()),
+                        &session,
+                        &BuildOptions::default(),
+                    )
+                    .unwrap()
+                    .action_key
+            };
+            let (a, b, c) = (action(1), action(2), action(3));
+            for (lane, consumer, k) in [
+                ("lane", "stays", &a),
+                ("lane", "moves", &a),
+                ("lane", "goes", &b),
+                ("other", "stays", &b),
+                ("other", "goes", &b),
+            ] {
+                session.bind(lane, consumer, k).unwrap();
+            }
+            let list = |prove| -> StoreResult<Vec<(String, String)>> {
+                let field = |r: &Value, f: &str| r[f].as_str().unwrap().to_owned();
+                let (_gc, refs) = store.lane_refs("lane", prove)?;
+                let mut got: Vec<_> =
+                    refs.iter().map(|r| (field(r, "consumer"), field(r, "action_key"))).collect();
+                got.sort();
+                Ok(got)
+            };
+            let want = |rows: &[(&str, &String)]| {
+                let mut v: Vec<_> =
+                    rows.iter().map(|(c, k)| (c.to_string(), k.to_string())).collect();
+                v.sort();
+                v
+            };
+            let first = want(&[("stays", &a), ("moves", &a), ("goes", &b)]);
+            assert_eq!(list(false).unwrap(), first);
+            assert_eq!(list(false).unwrap(), first);
+            // Between the passes another build of this very tree binds a new reference and
+            // moves one, one of its and one of another lane's is released, a new lane appears.
+            let (root, k) = (store.root.clone(), c.clone());
+            let meanwhile = move || {
+                let store = Store::new(&root).unwrap();
+                let session = store.session().unwrap();
+                session.bind("lane", "new", &k).unwrap();
+                session.bind("lane", "moves", &k).unwrap();
+                session.bind("third", "new", &k).unwrap();
+                for lane in ["lane", "other"] {
+                    let guard = store.consumer_guard(lane, "goes").unwrap();
+                    store.release_ref(lane, "goes", &guard).unwrap();
+                }
+            };
+            BEFORE_REF_LOCK.with(|f| *f.borrow_mut() = Some(Box::new(meanwhile)));
+            let second = want(&[("stays", &a), ("moves", &c), ("new", &c)]);
+            assert_eq!(list(false).unwrap(), second);
+            assert_eq!(list(true).unwrap(), second);
+            let owners = store.base.join("ref-owners-v1.bin");
+            let full = fs::read(&owners).unwrap();
+            // Missing, torn, damaged, foreign: the same answer as with a good list.
+            let mut torn = full[..full.len() - 9].to_vec();
+            torn[40] ^= 1;
+            for left in [Some(torn), Some(b"not this format".to_vec()), Some(vec![]), None] {
+                match left {
+                    Some(bytes) => fs::write(&owners, bytes).unwrap(),
+                    None => fs::remove_file(&owners).unwrap(),
+                }
+                assert_eq!(list(false).unwrap(), second);
+            }
+            // One that can be neither read nor written, or whose lock another process keeps,
+            // never stops a start or makes it wait for long.
+            fs::remove_file(&owners).unwrap();
+            fs::create_dir(&owners).unwrap();
+            assert_eq!(list(false).unwrap(), second);
+            fs::remove_dir(&owners).unwrap();
+            let held = File::create(owners.with_extension("lock")).unwrap();
+            held.lock().unwrap();
+            assert_eq!(list(false).unwrap(), second);
+            assert!(!owners.exists());
+            drop(held);
+            assert_eq!(list(false).unwrap(), second);
+            assert!(owners.exists());
+            // Another lane's reference is passed over by its name; an unknown one is read.
+            let theirs = store.ref_path("other", "stays").unwrap();
+            let good = fs::read(&theirs).unwrap();
+            fs::remove_file(&theirs).unwrap();
+            fs::write(&theirs, "{ not json").unwrap();
+            assert_eq!(list(false).unwrap(), second);
+            assert_eq!(list(true).unwrap_err().kind, "CorruptStore");
+            fs::remove_file(&owners).unwrap();
+            assert_eq!(list(false).unwrap_err().kind, "CorruptStore");
+            fs::write(&theirs, good).unwrap();
+            assert_eq!(list(false).unwrap(), second);
+            // Nothing in the code writes a wrong owner; if one were there, proving finds it.
+            fs::remove_file(&owners).unwrap();
+            let own = store.ref_path("lane", "stays").unwrap();
+            let own = name_id(own.file_name().unwrap().to_str().unwrap()).unwrap();
+            Owners::load(owners.clone()).learn(vec![(own, lane_id("other"))], 9, |_| true);
+            assert_eq!(list(false).unwrap(), want(&[("moves", &c), ("new", &c)]));
+            assert!(list(true).unwrap_err().message.contains("under another lane"));
+            fs::remove_file(&owners).unwrap();
+            // GC between the passes, with every lane gone: nothing is left to restore.
+            session.close().unwrap();
+            let root = store.root.clone();
+            let collect = move || {
+                let store = Store::new(&root).unwrap();
+                store.gc(true, 0.0, Some(&mut |_: &Value| Ok(false))).unwrap();
+            };
+            BEFORE_REF_LOCK.with(|f| *f.borrow_mut() = Some(Box::new(collect)));
+            assert_eq!(list(false).unwrap(), vec![]);
+            assert_eq!(fs::read_dir(store.base.join("actions")).unwrap().count(), 0);
+        }
     }
     #[test]
     fn restore_refs_summaries_stand_in_for_unchanged_manifests_only() {
