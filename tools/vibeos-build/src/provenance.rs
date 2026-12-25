@@ -764,7 +764,11 @@ fn store_root(v: &Value) -> PathBuf {
                 })
         })
 }
+/// This lane's newest reference per body for `arch`. The store holds every lane's (538,000 on
+/// 2026-12-25), and reading them all one by one took 279 s before each boot test, so those that
+/// the store's owner list has under another lane are not opened.
 fn store_refs(repo: &Path, arch: &str, store: &Path) -> Result<BTreeMap<String, PathBuf>> {
+    use crate::artifact_ref_owners::{lane_id, name_id, Owners};
     let refs = store.join("v1/refs");
     if !refs.is_dir() {
         return Ok(BTreeMap::new());
@@ -774,28 +778,39 @@ fn store_refs(repo: &Path, arch: &str, store: &Path) -> Result<BTreeMap<String, 
         format!("-{arch}-cargo-link/"),
         format!("/cell-link-v1-{arch}-"),
     ];
-    let mut newest: BTreeMap<String, (f64, PathBuf)> = BTreeMap::new();
+    let (owners, me) = (Owners::load(store.join("v1/ref-owners-v1.bin")), lane_id(&lane));
+    let mut paths = vec![];
     for entry in fs::read_dir(refs)? {
         let path = entry?.path();
-        if path.extension().is_none_or(|s| s != "json") {
-            continue;
+        let id = path.file_name().and_then(|n| name_id(n.to_str()?));
+        if path.extension().is_some_and(|s| s == "json")
+            && id.and_then(|id| owners.owner(&id).copied()).is_none_or(|o| o == me)
+        {
+            paths.push(path);
         }
-        let Ok(raw) = fs::read(&path) else { continue };
-        let Ok(record) = serde_json::from_slice::<Value>(&raw) else {
-            continue;
-        };
+    }
+    let read = |path: &PathBuf| -> Option<(String, f64, PathBuf)> {
+        let record: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
         let consumer = record["consumer"].as_str().unwrap_or("");
         let fields: Vec<_> = consumer.split('|').collect();
-        if record["lane"].as_str() == Some(lane.as_str())
+        (record["lane"].as_str() == Some(lane.as_str())
             && consumer.starts_with("cargo:")
             && fields.len() > 2
-            && markers.iter().any(|m| fields[1].contains(m))
-        {
-            let Ok(mtime) = mt(&path) else { continue };
-            let body = fields[2].to_owned();
-            if newest.get(&body).is_none_or(|(old, _)| mtime > *old) {
-                newest.insert(body, (mtime, path));
-            }
+            && markers.iter().any(|m| fields[1].contains(m)))
+        .then(|| Some((fields[2].to_owned(), mt(path).ok()?, path.clone())))?
+    };
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(16);
+    let found: Vec<_> = std::thread::scope(|scope| {
+        let jobs: Vec<_> = paths
+            .chunks(paths.len().div_ceil(threads).max(1))
+            .map(|part| scope.spawn(move || part.iter().filter_map(read).collect::<Vec<_>>()))
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().expect("reference reader panicked")).collect()
+    });
+    let mut newest: BTreeMap<String, (f64, PathBuf)> = BTreeMap::new();
+    for (body, mtime, path) in found {
+        if newest.get(&body).is_none_or(|(old, _)| mtime > *old) {
+            newest.insert(body, (mtime, path));
         }
     }
     Ok(newest.into_iter().map(|(k, (_, v))| (k, v)).collect())
@@ -2104,6 +2119,39 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A reference on the owner list under another lane is not opened; one that the list lacks,
+    /// or a store without a list, is read and judged by its content.
+    #[test]
+    fn only_references_that_may_be_this_lanes_are_read() {
+        use crate::artifact_ref_owners::{lane_id, name_id, Owners};
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, store) = (tmp.path().join("mine"), tmp.path().join("store"));
+        fs::create_dir_all(&repo).unwrap();
+        fs::create_dir_all(store.join("v1/refs")).unwrap();
+        let lane = pathstr(&resolve(&repo).unwrap());
+        // `lane` is what the file says; `known` whom the list has it under.
+        let put = |n: u8, body: &str, lane: &str, known: Option<&str>| {
+            let file = format!("{n:064x}.json");
+            let consumer = format!("cargo:x|/t/cell-link-v1-amd64-0/o|{body}|x");
+            fs::write(store.join("v1/refs").join(&file), json!({"lane": lane, "consumer": consumer}).to_string()).unwrap();
+            known.map(|k| (name_id(&file).unwrap(), lane_id(k)))
+        };
+        let new: Vec<_> = [
+            put(1, "listed", &lane, Some(&lane)),
+            put(2, "unlisted", &lane, None),
+            put(3, "others", "/other", None),
+            // Says it is mine: found only if it is opened in spite of the list.
+            put(4, "not-opened", &lane, Some("/other")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let bodies = || store_refs(&repo, "amd64", &store).unwrap().into_keys().collect::<Vec<_>>();
+        assert_eq!(bodies(), ["listed", "not-opened", "unlisted"], "no list: all are read");
+        Owners::load(store.join("v1/ref-owners-v1.bin")).learn(new, 4, |_| true);
+        assert_eq!(bodies(), ["listed", "unlisted"]);
+        assert!(store_refs(&repo, "i386", &store).unwrap().is_empty());
+    }
     #[test]
     fn extension_qualified_cells_do_not_inherit_the_dll_body() {
         let tmp = tempfile::tempdir().unwrap();
