@@ -2830,6 +2830,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
   **Done when:** CcPinRead_drv.c:662 passes.
 
+- **An installed amd64 system runs without its paging file (OPEN, seen in a VM, 2026-12-25).** The
+  registry asks for `C:\pagefile.sys 0 0` (sized by the system), and C: had 3.5 GB free. After a boot
+  to the desktop the file isn't on the disk, and fastfat never saw a paging file opened. Nothing in
+  the serial log says why: smss drops the status of `SmpCreatePagingFiles` (`sminit.rs`). Not
+  looked into further.
+  **Owner:** fex. **Plan:** this entry. **Next:** log each descriptor's status in smss, and boot an
+  installed system.
+  **Done when:** `pagefile.sys` exists after the first boot of an installed system, and a refusal to
+  create it names its status in the log.
 - **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
   uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
   - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
