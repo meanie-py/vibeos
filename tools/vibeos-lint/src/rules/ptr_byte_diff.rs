@@ -294,7 +294,7 @@ fn c_verdict(twins: &[&Function], a: &str, b: &str) -> Option<(String, String)> 
     None
 }
 fn generated(text: &str) -> bool {
-    let prefix: String = text.chars().take(2000).collect();
+    let prefix: String = crate::after_notice(text).chars().take(2000).collect();
     GEN.iter().any(|g| prefix.contains(g))
 }
 fn search_window(text: &str, hit_start: usize, hit_end: usize) -> (usize, usize) {

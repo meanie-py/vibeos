@@ -530,6 +530,7 @@ rasadhlp-rust 7
 rasapi32-rust 60
 rasdlg-rust 9
 rasman-rust 7
+reactos-link 2
 reactos-rust 82
 recyclebin-rust 391
 reg-rust 86
