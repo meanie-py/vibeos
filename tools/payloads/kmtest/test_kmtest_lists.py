@@ -30,7 +30,6 @@ NOT_SWEPT = {
     "FltMgrLoad": "never run here: ReactOS marks it unfinished, untested and crashing",
     "FltMgrReg": "never run here: ReactOS marks it unfinished, untested and crashing",
     "ExHardErrorInteractive": "waits for a person to answer the message boxes",
-    "KeProcessor": "times KeStallExecutionProcessor and checks nothing",
     "KernelType": "an example: prints the kernel type and checks nothing",
     "IoPnpEventStorm": "a soak, run by the kmtest-pnpstorm payload",
     "IoPnpEventStormPaced": "a soak, run by the kmtest-pnpstorm payload",
