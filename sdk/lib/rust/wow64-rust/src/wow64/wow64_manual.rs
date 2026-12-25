@@ -2965,7 +2965,8 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationFile(a: *mut ULONG) -> NTSTATUS
         Information: 0,
     };
     let mut St: NTSTATUS;
-    if Class == WOW64_FileRenameInformation as ULONG || Class == WOW64_FileLinkInformation as ULONG {
+    if Class == WOW64_FileRenameInformation as ULONG || Class == WOW64_FileLinkInformation as ULONG
+    {
         /* The new path is redirected like the path of any file. */
         let Info = match new_name::widen(*a.add(2), *a.add(3), |root, name| {
             fs_paths::redirect(root, name)

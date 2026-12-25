@@ -87,7 +87,7 @@ pub(super) unsafe fn widen<Kept>(
     (*new).name_length = u32::from(name.Length);
     copy_nonoverlapping(
         name.Buffer as usize as *const u8,
-        (info as *mut u8).add(NAME64),
+        info.byte_add(NAME64).cast(),
         usize::from(name.Length),
     );
     Ok(NewName {

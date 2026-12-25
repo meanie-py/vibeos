@@ -21,7 +21,10 @@ const SHARED: [&[u8]; 6] = [
 pub(crate) const BACKSLASH: u16 = b'\\' as u16;
 
 /// `path` after the folder `folder` and a backslash; empty for the folder itself.
-pub(crate) fn below<'a>(path: &'a [u16], folder: impl ExactSizeIterator<Item = u16>) -> Option<&'a [u16]> {
+pub(crate) fn below<'a>(
+    path: &'a [u16],
+    folder: impl ExactSizeIterator<Item = u16>,
+) -> Option<&'a [u16]> {
     let lower = |c: u16| u8::try_from(c).map_or(c, |c| c.to_ascii_lowercase().into());
     let len = folder.len();
     if path.len() < len || !path.iter().zip(folder).all(|(&a, b)| lower(a) == lower(b)) {
@@ -47,11 +50,15 @@ pub(crate) fn target(path: &[u16], enabled: bool) -> Option<(&'static [u8], &[u1
         return None;
     }
     if let Some(rest) = below_ascii(path, b"system32") {
-        let shared = SHARED.iter().any(|folder| below_ascii(rest, folder).is_some());
+        let shared = SHARED
+            .iter()
+            .any(|folder| below_ascii(rest, folder).is_some());
         return (!shared).then_some((b"syswow64", rest));
     }
     let regedit = below_ascii(path, b"regedit.exe")?;
-    regedit.is_empty().then_some((b"syswow64\\regedit.exe", regedit))
+    regedit
+        .is_empty()
+        .then_some((b"syswow64\\regedit.exe", regedit))
 }
 
 #[cfg(test)]
@@ -76,14 +83,30 @@ mod tests {
     #[test]
     fn paths_below_the_windows_folder() {
         for (path, on, off) in [
-            ("system32\\kernel32.dll", Some("syswow64\\kernel32.dll"), None),
-            ("SysTem32\\KERNEL32.dll", Some("syswow64\\KERNEL32.dll"), None),
+            (
+                "system32\\kernel32.dll",
+                Some("syswow64\\kernel32.dll"),
+                None,
+            ),
+            (
+                "SysTem32\\KERNEL32.dll",
+                Some("syswow64\\KERNEL32.dll"),
+                None,
+            ),
             ("system32", Some("syswow64"), None),
             ("system32\\", Some("syswow64"), None),
             ("system32\\drivers", Some("syswow64\\drivers"), None),
-            ("sysnative\\kernel32.dll", Some("system32\\kernel32.dll"), Some("system32\\kernel32.dll")),
+            (
+                "sysnative\\kernel32.dll",
+                Some("system32\\kernel32.dll"),
+                Some("system32\\kernel32.dll"),
+            ),
             ("SysNative", Some("system32"), Some("system32")),
-            ("sysnative\\drivers\\etc\\hosts", Some("system32\\drivers\\etc\\hosts"), Some("system32\\drivers\\etc\\hosts")),
+            (
+                "sysnative\\drivers\\etc\\hosts",
+                Some("system32\\drivers\\etc\\hosts"),
+                Some("system32\\drivers\\etc\\hosts"),
+            ),
             ("regedit.exe", Some("syswow64\\regedit.exe"), None),
             ("syswow64\\kernel32.dll", None, None),
             ("sysnativex", None, None),
@@ -93,18 +116,40 @@ mod tests {
             ("", None, None),
         ] {
             assert_eq!(found(path, true).as_deref(), on, "{path}");
-            assert_eq!(found(path, false).as_deref(), off, "{path}, redirection off");
+            assert_eq!(
+                found(path, false).as_deref(),
+                off,
+                "{path}, redirection off"
+            );
         }
     }
 
     #[test]
     fn only_the_shared_folders_stay_in_system32() {
-        for rest in ["drivers\\etc\\hosts", "Drivers\\ETC", "spool\\prtprocs\\x64\\winprint.dll", "CatRoot2\\x"] {
-            assert_eq!(found(&std::format!("system32\\{rest}"), true), None, "{rest}");
+        for rest in [
+            "drivers\\etc\\hosts",
+            "Drivers\\ETC",
+            "spool\\prtprocs\\x64\\winprint.dll",
+            "CatRoot2\\x",
+        ] {
+            assert_eq!(
+                found(&std::format!("system32\\{rest}"), true),
+                None,
+                "{rest}"
+            );
         }
         // drivers itself is redirected, and a longer name is another folder.
-        for rest in ["drivers\\afd.sys", "drivers\\etcetera\\x", "spoolss.dll", "catroot3\\x", "wbem\\wmiutils.dll"] {
-            assert_eq!(found(&std::format!("system32\\{rest}"), true), Some(std::format!("syswow64\\{rest}")));
+        for rest in [
+            "drivers\\afd.sys",
+            "drivers\\etcetera\\x",
+            "spoolss.dll",
+            "catroot3\\x",
+            "wbem\\wmiutils.dll",
+        ] {
+            assert_eq!(
+                found(&std::format!("system32\\{rest}"), true),
+                Some(std::format!("syswow64\\{rest}"))
+            );
         }
     }
 

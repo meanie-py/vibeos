@@ -77,7 +77,7 @@ pub type PCOPY_PROGRESS_CONTEXT = *mut _COPY_PROGRESS_CONTEXT;
 #[cfg(target_arch = "x86")]
 unsafe fn path_for_64_bit(Path: &_UNICODE_STRING) -> Option<_UNICODE_STRING> {
     const CHAR: usize = core::mem::size_of::<WCHAR>();
-    const PREFIX: usize = 4; // \??\
+    const NT_PREFIX: usize = 4; // \??\
     let mut Wow64: ULONG_PTR = 0;
     let Status = NtQueryInformationProcess(
         NtCurrentProcess(),
@@ -99,7 +99,7 @@ unsafe fn path_for_64_bit(Path: &_UNICODE_STRING) -> Option<_UNICODE_STRING> {
             c
         }
     };
-    let Inside = Path.get(PREFIX..PREFIX + Windows.len())?;
+    let Inside = Path.get(NT_PREFIX..NT_PREFIX + Windows.len())?;
     if !Inside
         .iter()
         .zip(Windows)
@@ -108,7 +108,7 @@ unsafe fn path_for_64_bit(Path: &_UNICODE_STRING) -> Option<_UNICODE_STRING> {
         return None;
     }
     let Leaf = Path.iter().rposition(|&c| c == '\\' as u16)?;
-    if Leaf < PREFIX + Windows.len() {
+    if Leaf < NT_PREFIX + Windows.len() {
         return None;
     }
 
@@ -155,7 +155,7 @@ unsafe fn path_for_64_bit(Path: &_UNICODE_STRING) -> Option<_UNICODE_STRING> {
     let Name =
         core::slice::from_raw_parts(Name.as_ptr().add(1) as *const u16, Name[0] as usize / CHAR);
 
-    let Drive = &Path[..PREFIX + 2]; // \??\C:
+    let Drive = &Path[..NT_PREFIX + 2]; // \??\C:
     let Chars = Drive.len() + Name.len() + Path.len() - Leaf;
     let Bytes = u16::try_from((Chars + 1) * CHAR).ok()?;
     let Buffer = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, Bytes as SIZE_T) as PWSTR;

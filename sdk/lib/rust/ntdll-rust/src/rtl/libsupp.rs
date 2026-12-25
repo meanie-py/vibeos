@@ -1392,7 +1392,9 @@ impl Drop for FsRedirectionOn {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RtlWow64EnableFsRedirection(Wow64FsEnableRedirection: BOOLEAN) -> NTSTATUS {
+pub unsafe extern "system" fn RtlWow64EnableFsRedirection(
+    Wow64FsEnableRedirection: BOOLEAN,
+) -> NTSTATUS {
     let Some(slot) = no_fs_redirection_slot() else {
         return STATUS_NOT_IMPLEMENTED;
     };
@@ -1410,7 +1412,8 @@ pub unsafe extern "system" fn RtlWow64EnableFsRedirectionEx(
         return STATUS_NOT_IMPLEMENTED;
     };
     let old = *slot as usize as PVOID;
-    if let Err(code) = ntdll_sys::seh::try_except_all(|| OldFsRedirectionLevel.write_volatile(old)) {
+    if let Err(code) = ntdll_sys::seh::try_except_all(|| OldFsRedirectionLevel.write_volatile(old))
+    {
         return code;
     }
     *slot = Wow64FsDisableRedirection as usize as u64;

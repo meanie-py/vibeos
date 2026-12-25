@@ -71,7 +71,10 @@ fn object_name(file: HANDLE) -> Option<Text> {
             let status = NtQueryObject(file, OBJECT_NAME_INFORMATION as _, info, size, &mut size);
             if status >= 0 {
                 let name = &*(info as *const WOW64_UNICODE_STRING64_M);
-                let chars = from_raw_parts(name.Buffer as usize as *const u16, usize::from(name.Length / 2));
+                let chars = from_raw_parts(
+                    name.Buffer as usize as *const u16,
+                    usize::from(name.Length / 2),
+                );
                 return Text::collect(chars.iter().copied());
             }
         }
@@ -101,7 +104,10 @@ fn windows_object_name() -> Option<&'static [u16]> {
         SecurityDescriptor: 0,
         SecurityQualityOfService: 0,
     };
-    let mut iosb = WOW64_IO_STATUS_BLOCK64_M { Status: 0, Information: 0 };
+    let mut iosb = WOW64_IO_STATUS_BLOCK64_M {
+        Status: 0,
+        Information: 0,
+    };
     let mut folder: HANDLE = null_mut();
     const FILE_READ_ATTRIBUTES: ACCESS_MASK = 0x80;
     const SHARE_ALL: ULONG = 7;
@@ -183,16 +189,25 @@ pub(super) unsafe fn redirect(
     if name.Buffer == 0 || name.Length < 2 {
         return None;
     }
-    let path = from_raw_parts(name.Buffer as usize as *const u16, usize::from(name.Length / 2));
+    let path = from_raw_parts(
+        name.Buffer as usize as *const u16,
+        usize::from(name.Length / 2),
+    );
     let windows = windows_folder();
     let whole;
     let inside = if *root == 0 {
         below(path.strip_prefix(&DOS_PREFIX)?, windows.iter().copied())?
     } else {
-        let folder = object_name(*root as usize as HANDLE)?;
+        let folder = object_name(*root as HANDLE)?;
         let folder = below(folder.chars(), windows_object_name()?.iter().copied())?;
         let gap = (!folder.is_empty()).then_some(BACKSLASH);
-        whole = Text::collect(folder.iter().copied().chain(gap).chain(path.iter().copied()))?;
+        whole = Text::collect(
+            folder
+                .iter()
+                .copied()
+                .chain(gap)
+                .chain(path.iter().copied()),
+        )?;
         whole.chars()
     };
     let (place, rest) = target(inside, enabled())?;
