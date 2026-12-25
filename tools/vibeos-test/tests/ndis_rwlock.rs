@@ -3,60 +3,49 @@
 #[path = "../../../sdk/lib/rust/ndis-rust/src/ndis/rwlock_core.rs"]
 mod rwlock_core;
 
-use rwlock_core::{acquire_shared, release_shared, wait_for_shared, Platform};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::SeqCst};
+use rwlock_core::RwLock;
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
 const PROCESSORS: usize = 4;
-const NOBODY: usize = usize::MAX;
 
-struct Lock {
-    counts: [AtomicU32; PROCESSORS],
-    spin: AtomicBool,
-    owner: AtomicUsize,
+/// All zeroes, as NdisInitializeReadWriteLock leaves it.
+fn new_lock() -> RwLock {
+    // SAFETY: the lock is atomics and integers only.
+    unsafe { std::mem::zeroed() }
 }
 
-impl Lock {
-    fn new() -> Self {
-        Lock { counts: Default::default(), spin: AtomicBool::new(false), owner: AtomicUsize::new(NOBODY) }
-    }
-}
+/// One processor's view of the lock, with a thread of the same number plus one.
+struct Cpu<'a>(&'a RwLock, usize);
 
-/// One processor's view of the lock.
-struct Cpu<'a>(&'a Lock, usize);
-
-impl Platform for Cpu<'_> {
-    fn processor(&self) -> usize {
-        self.1
-    }
-    fn processors(&self) -> usize {
-        PROCESSORS
-    }
-    fn shared(&self, processor: usize) -> &AtomicU32 {
-        &self.0.counts[processor]
+impl Cpu<'_> {
+    fn thread(&self) -> *mut c_void {
+        std::ptr::without_provenance_mut(self.1 + 1)
     }
     fn spin_lock(&self) {
-        while self.0.spin.swap(true, SeqCst) {
+        while self.0.spin.swap(1, SeqCst) != 0 {
             std::thread::yield_now();
         }
     }
     fn spin_unlock(&self) {
-        self.0.spin.store(false, SeqCst);
+        self.0.spin.store(0, SeqCst);
     }
-    fn spin_held(&self) -> bool {
-        self.0.spin.load(SeqCst)
+    fn shared(&self) {
+        if !self.0.try_shared(self.1, self.thread()) {
+            self.spin_lock();
+            self.0.add_shared(self.1);
+            self.spin_unlock();
+        }
     }
-    fn is_owner(&self) -> bool {
-        self.0.owner.load(SeqCst) == self.1
+    fn release_shared(&self) {
+        self.0.release_shared(self.1);
     }
-}
-
-impl Cpu<'_> {
     fn exclusive(&self, body: impl FnOnce()) {
         self.spin_lock();
-        wait_for_shared(self);
-        self.0.owner.store(self.1, SeqCst);
+        self.0.wait_for_shared(self.1, PROCESSORS);
+        self.0.owner.store(self.thread(), SeqCst);
         body();
-        self.0.owner.store(NOBODY, SeqCst);
+        self.0.owner.store(std::ptr::null_mut(), SeqCst);
         self.spin_unlock();
     }
 }
@@ -66,7 +55,7 @@ impl Cpu<'_> {
 #[test]
 fn shared_and_exclusive_holders_exclude_each_other() {
     const ROUNDS: usize = 5_000;
-    let lock = Lock::new();
+    let lock = new_lock();
     let pair = [AtomicUsize::new(0), AtomicUsize::new(0)];
     std::thread::scope(|scope| {
         for me in 0..PROCESSORS {
@@ -82,28 +71,29 @@ fn shared_and_exclusive_holders_exclude_each_other() {
                             pair[1].store(old + 1, SeqCst);
                         });
                     } else {
-                        acquire_shared(&cpu);
-                        acquire_shared(&cpu);
+                        cpu.shared();
+                        cpu.shared();
                         assert_eq!(pair[0].load(SeqCst), pair[1].load(SeqCst));
-                        release_shared(&cpu);
-                        release_shared(&cpu);
+                        cpu.release_shared();
+                        cpu.release_shared();
                     }
                 }
             });
         }
     });
     assert_eq!(pair[0].load(SeqCst), PROCESSORS * ROUNDS / 4);
-    assert!(lock.counts.iter().all(|count| count.load(SeqCst) == 0));
+    // With a count left over, this would wait for ever.
+    lock.wait_for_shared(PROCESSORS, PROCESSORS);
 }
 
 /// The owner may take the lock shared as well, without waiting for itself.
 #[test]
 fn the_exclusive_owner_can_nest_a_shared_hold() {
-    let lock = Lock::new();
+    let lock = new_lock();
     let cpu = Cpu(&lock, 1);
     cpu.exclusive(|| {
-        acquire_shared(&cpu);
-        release_shared(&cpu);
+        cpu.shared();
+        cpu.release_shared();
     });
-    assert_eq!(lock.counts[1].load(SeqCst), 0);
+    lock.wait_for_shared(PROCESSORS, PROCESSORS);
 }
