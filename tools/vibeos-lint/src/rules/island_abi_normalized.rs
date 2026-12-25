@@ -158,7 +158,11 @@ pub fn findings<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<(Str
         let Some(m) = island_file().captures(parts[parts.len() - 1]) else {
             continue;
         };
-        let head: String = text.lines().take(8).collect::<Vec<_>>().join("\n");
+        let head: String = crate::after_notice(text)
+            .lines()
+            .take(8)
+            .collect::<Vec<_>>()
+            .join("\n");
         if !generated().is_match(&head) {
             continue;
         }
