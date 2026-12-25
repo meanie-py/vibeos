@@ -1139,7 +1139,8 @@ def _mspl_repo(tmp: Path) -> Path:
 
 
 def _mspl(repo: Path) -> list[str]:
-    return [p for p in check(vendored.load(repo)) if "MS-PL" in p or "license_file" in p]
+    found = [p for p in check(vendored.load(repo)) if "MS-PL" in p or "license_file" in p]
+    return [p.removeprefix("  - ") for p in found]
 
 
 def test_listed_ms_pl_code_passes_and_new_fails(tmp_path):
