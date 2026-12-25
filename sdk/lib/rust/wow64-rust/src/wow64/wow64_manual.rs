@@ -1431,9 +1431,9 @@ pub const WOW64_CTX32_F_INTEGER: u32 = 0x00000002;
 pub const WOW64_CTX32_F_SEGMENTS: u32 = 0x00000004;
 pub const WOW64_CTX32_F_EXTENDED: u32 = 0x00000020;
 pub const WOW64_CTX32_EXT: u32 = 0xCC;
-/// Floating point in the FSAVE format, and the debug registers. (The C's 0x38 has the extended
-/// registers too: wow64cpu.dll keeps those now.)
-pub const WOW64_CTX32_F_UNTRACKED: u32 = 0x00000018;
+/// Floating point in the FSAVE format, and the debug registers. The C's WOW64_CTX32_F_UNTRACKED
+/// (0x38) has the extended registers too: wow64cpu.dll keeps those now.
+pub const WOW64_CTX32_F_NOT_KEPT: u32 = 0x00000018;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -10025,13 +10025,13 @@ unsafe extern "C" fn Wow64Manual_NtGetContextThread(a: *mut ULONG) -> NTSTATUS {
         return St as NTSTATUS;
     }
     #[cfg(not(target_arch = "aarch64"))] // `#ifndef _M_ARM64` in the C
-    if (Want & (WOW64_CTX32_F_UNTRACKED as ULONG)) != 0 {
+    if (Want & (WOW64_CTX32_F_NOT_KEPT as ULONG)) != 0 {
         DbgPrint(
             b"[WOW64] NtGetContextThread: ContextFlags %08lx asked for FSAVE-format FP or debug state wow64cpu does not maintain; clearing those bits in the reply, fields left untouched.\n\0"
                 .as_ptr() as PCSTR,
             Want,
         );
-        Want &= !(WOW64_CTX32_F_UNTRACKED as ULONG);
+        Want &= !(WOW64_CTX32_F_NOT_KEPT as ULONG);
     }
     core::ptr::write_volatile(Ctx32 as ULONG_PTR as *mut ULONG, Want);
     return 0 as NTSTATUS;
@@ -10129,7 +10129,7 @@ unsafe extern "C" fn Wow64Manual_NtSetContextThread(a: *mut ULONG) -> NTSTATUS {
         );
     }
 #[cfg(not(target_arch = "aarch64"))]
-    if (Want & WOW64_CTX32_F_UNTRACKED as ULONG) != 0 {
+    if (Want & WOW64_CTX32_F_NOT_KEPT as ULONG) != 0 {
         DbgPrint(
             b"[WOW64] NtSetContextThread: ContextFlags %08lx asked to set FSAVE-format FP or debug state wow64cpu does not maintain; those groups were IGNORED (control/integer/segments applied).\n\0"
                 .as_ptr() as PCSTR,

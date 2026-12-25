@@ -304,7 +304,14 @@ pub unsafe extern "system" fn BTCpuResetToConsistentState(Info: *mut EXCEPTION_P
     return 0;
 }
 #[no_mangle]
-pub unsafe extern "system" fn BTCpuNotifyMapViewOfSection(a: PVOID, Base: PVOID, c: PVOID, d: SIZE_T, e: ULONG, f: ULONG) -> LONG {
+pub extern "system" fn BTCpuNotifyMapViewOfSection(
+    a: PVOID,
+    Base: PVOID,
+    c: PVOID,
+    d: SIZE_T,
+    e: ULONG,
+    f: ULONG,
+) -> LONG {
     let _ = (a, Base, c, d, e, f);
     return 0; /* STATUS_SUCCESS */
 }

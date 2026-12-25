@@ -501,7 +501,7 @@ pub unsafe extern "system" fn KeFlushEntireTb(Invalid: BOOLEAN, AllProcessors: B
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn KxSaveFloatingPointState(FloatingState: PKFLOATING_SAVE) -> NTSTATUS {
+pub extern "system" fn KxSaveFloatingPointState(FloatingState: PKFLOATING_SAVE) -> NTSTATUS {
     STATUS_SUCCESS
 }
 
