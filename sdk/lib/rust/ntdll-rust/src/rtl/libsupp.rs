@@ -1348,19 +1348,76 @@ pub unsafe extern "system" fn LdrpApplyFileNameRedirection(
     Status
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn RtlWow64EnableFsRedirection(
-    _Wow64FsEnableRedirection: BOOLEAN,
-) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
+/// This thread's "no file redirection" slot, which wow64.dll reads, in the 64-bit TEB. Only a
+/// 32-bit process has one: MmCreateTeb puts its two TEBs side by side, and the distance,
+/// WowTebOffset, into both.
+#[cfg(target_arch = "x86")]
+fn no_fs_redirection_slot() -> Option<*mut u64> {
+    const TEB32_WOW_TEB_OFFSET: usize = 0xFDC;
+    const TEB64_TLS_SLOTS: usize = 0x1480;
+    const WOW64_TLS_FILESYSREDIR: usize = 8;
+    // SAFETY: the offset is past our TEB structure, but on its page, which is zero when the
+    // system has no 64-bit TEB. The slot is in this thread's own 64-bit TEB.
+    unsafe {
+        let teb = NtCurrentTeb() as *mut u8;
+        let to_teb64 = *(teb.add(TEB32_WOW_TEB_OFFSET) as *const i32); // nolint: magic-offset (Windows 10's TEB32.WowTebOffset)
+        let slots = teb.offset(to_teb64 as isize).add(TEB64_TLS_SLOTS) as *mut u64; // nolint: magic-offset (TEB64.TlsSlots, which a 32-bit build has no type for)
+        (to_teb64 != 0).then(|| slots.add(WOW64_TLS_FILESYSREDIR))
+    }
+}
+
+#[cfg(not(target_arch = "x86"))]
+fn no_fs_redirection_slot() -> Option<*mut u64> {
+    None
+}
+
+/// Has redirection on until it is dropped: the loader must find a 32-bit program's DLLs, whatever
+/// the thread set.
+pub(crate) struct FsRedirectionOn(Option<(*mut u64, u64)>);
+
+impl FsRedirectionOn {
+    pub(crate) fn new() -> Self {
+        // SAFETY: the slot is this thread's own.
+        Self(no_fs_redirection_slot().map(|slot| (slot, unsafe { slot.replace(0) })))
+    }
+}
+
+impl Drop for FsRedirectionOn {
+    fn drop(&mut self) {
+        if let Some((slot, old)) = self.0 {
+            // SAFETY: as in `new`; a load ends on the thread that began it.
+            unsafe { *slot = old }
+        }
+    }
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RtlWow64EnableFsRedirectionEx(
-    _Wow64FsEnableRedirection: PVOID,
-    _OldFsRedirectionLevel: *mut PVOID,
+pub unsafe extern "system" fn RtlWow64EnableFsRedirection(
+    Wow64FsEnableRedirection: BOOLEAN,
 ) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
+    let Some(slot) = no_fs_redirection_slot() else {
+        return STATUS_NOT_IMPLEMENTED;
+    };
+    *slot = u64::from(Wow64FsEnableRedirection == 0);
+    STATUS_SUCCESS
+}
+
+/// Turns redirection off for this thread, or on again with 0, and gives back what it was.
+#[no_mangle]
+pub unsafe extern "system" fn RtlWow64EnableFsRedirectionEx(
+    Wow64FsDisableRedirection: PVOID,
+    OldFsRedirectionLevel: *mut PVOID,
+) -> NTSTATUS {
+    let Some(slot) = no_fs_redirection_slot() else {
+        return STATUS_NOT_IMPLEMENTED;
+    };
+    let old = *slot as usize as PVOID;
+    if let Err(code) = ntdll_sys::seh::try_except_all(|| OldFsRedirectionLevel.write_volatile(old))
+    {
+        return code;
+    }
+    *slot = Wow64FsDisableRedirection as usize as u64;
+    STATUS_SUCCESS
 }
 
 #[no_mangle]

@@ -835,8 +835,8 @@ disk (usetup partitions, formats, copies, writes the hives and FreeLdr, reboots)
 that disk with no CD through the GUI second stage to Explorer. Nothing else runs the installer:
 every other boot starts from the livecd. Drives `tests/qemu/test_install.py`; one verdict +
 `summary.json`. A missing txtsetup.sif boot driver fails before booting; a bugcheck in either
-stage fails within seconds, with the loader's debugcon tail and the serial attached. About an
-hour under TCG, so it is its own verb and not a gate stage.
+stage fails within seconds, with the loader's debugcon tail and the serial attached. About six
+minutes on a quiet host (2026-12-24). It is its own verb, not a gate stage.
 
 **Setup's pages.** The test takes screenshots during text setup, reads their text back, and fails
 when the screen stays blank or a page never appears. The pictures are in `<run>/pytest/install0/
@@ -861,6 +861,9 @@ images and CD copies and keeps its logs; a failed or pinned one keeps everything
 stage 2 from it, and `VIBEOS_INSTALL_REFRESH=syssetup.dll,winlogon.exe` first copies this
 build's outputs for those names over every installed copy (CD files and reactos.cab files
 alike), the kernel and drivers included. Only a change to text setup itself needs a full run.
+Disks installed earlier are kept in `~/vibeos-install-disks` on the build machine, after text setup
+and after the first desktop; its README names the commit each came from. They are read-only: copy
+one or use it as a backing file, and never start a VM from it directly.
 
 ### `debug <verb> ...` — wraps the `qemu/` kernel-debugging toolkit
 Run-id-scoped GDB-over-the-real-boot debugging. Verbs pass through to the proven
