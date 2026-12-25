@@ -152,8 +152,13 @@ fn named_files(source: &Path, text: &str) -> Vec<PathBuf> {
         for word in ["#include", "# include", "#embed", ".incbin"] {
             let Some(at) = line.find(word) else { continue };
             // An .incbin inside an asm string is quoted `\"x\"`.
-            let rest = line[at + word.len()..].trim_start().trim_start_matches('\\');
-            let Some(name) = rest.strip_prefix('"').and_then(|r| r.split(['"', '\\']).next()) else {
+            let rest = line[at + word.len()..]
+                .trim_start()
+                .trim_start_matches('\\');
+            let Some(name) = rest
+                .strip_prefix('"')
+                .and_then(|r| r.split(['"', '\\']).next())
+            else {
                 continue;
             };
             let p = dir.join(name);
@@ -172,7 +177,8 @@ fn build_flags(root: &Path, name: &str, env: impl Fn(&str) -> Option<String>) ->
         .split("${")
         .skip(1)
         .filter_map(|t| {
-            let end = t.find(|c: char| c != '_' && !c.is_ascii_uppercase() && !c.is_ascii_digit())?;
+            let end =
+                t.find(|c: char| c != '_' && !c.is_ascii_uppercase() && !c.is_ascii_digit())?;
             Some(format!("{}={}", &t[..end], env(&t[..end])?))
         })
         .collect();
@@ -185,13 +191,23 @@ fn build_flags(root: &Path, name: &str, env: impl Fn(&str) -> Option<String>) ->
 fn script_files(root: &Path, script: &Path, text: &str) -> Vec<PathBuf> {
     let dir = script.parent().unwrap_or(root);
     let mut out = Vec::new();
-    for (var, base) in [("$ROOT/", root), ("${ROOT}/", root), ("$HERE/", dir), ("${HERE}/", dir), ("[0]}\")/", dir)] {
+    for (var, base) in [
+        ("$ROOT/", root),
+        ("${ROOT}/", root),
+        ("$HERE/", dir),
+        ("${HERE}/", dir),
+        ("[0]}\")/", dir),
+    ] {
         for t in text.split(var).skip(1) {
             let end = t
                 .find(|c: char| !c.is_ascii_alphanumeric() && !"._-/".contains(c))
                 .unwrap_or(t.len());
             let p = base.join(&t[..end]);
-            if p.is_file() && !["exe", "dll", "sys"].iter().any(|x| p.extension().is_some_and(|e| e == *x)) {
+            if p.is_file()
+                && !["exe", "dll", "sys"]
+                    .iter()
+                    .any(|x| p.extension().is_some_and(|e| e == *x))
+            {
                 out.push(p);
             }
         }
@@ -204,16 +220,21 @@ fn uses_build_dir(root: &Path, name: &str) -> bool {
     let mut left = vec![root.join("tools/payloads").join(name).join("build.sh")];
     let mut seen = HashSet::new();
     while let Some(script) = left.pop().map(|p| resolved(root, &p.to_string_lossy())) {
-        if !script.extension().is_some_and(|x| x == "sh" || x == "py") || !seen.insert(script.clone()) {
+        if !script.extension().is_some_and(|x| x == "sh" || x == "py")
+            || !seen.insert(script.clone())
+        {
             continue;
         }
         let text = fs::read_to_string(&script).unwrap_or_default();
-        let names_one = text.lines().filter(|l| !l.trim_start().starts_with('#')).any(|l| {
-            l.split("build-").skip(1).any(|t| {
-                t.starts_with(['$', '"', '{'])
-                    || ["i386", "amd64", "arm64"].iter().any(|a| t.starts_with(a))
-            })
-        });
+        let names_one = text
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .any(|l| {
+                l.split("build-").skip(1).any(|t| {
+                    t.starts_with(['$', '"', '{'])
+                        || ["i386", "amd64", "arm64"].iter().any(|a| t.starts_with(a))
+                })
+            });
         if names_one {
             return true;
         }
@@ -227,7 +248,12 @@ fn compiler(root: &Path) -> String {
         .arg("--version")
         .output()
         .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(str::to_owned))
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .next()
+                .map(str::to_owned)
+        })
         .unwrap_or_else(|| "none".to_owned())
 }
 /// One hash over what the payload's programs are built from: the names and contents of its
@@ -257,7 +283,10 @@ fn sources_hash(root: &Path, name: &str) -> Result<String> {
     let top = resolved(root, ".");
     let mut all = String::new();
     for (p, hash) in files {
-        all.push_str(&format!("{hash} {}\n", p.strip_prefix(&top).unwrap_or(&p).display()));
+        all.push_str(&format!(
+            "{hash} {}\n",
+            p.strip_prefix(&top).unwrap_or(&p).display()
+        ));
     }
     all.push_str(&format!("compiler {}\n", compiler(root)));
     for flag in build_flags(root, name, |v| std::env::var(v).ok()) {
@@ -268,22 +297,38 @@ fn sources_hash(root: &Path, name: &str) -> Result<String> {
 /// What `ensure` last built for this payload and arch:
 /// `{"sources": hash, "outputs": {file name: hash}}`.
 fn record_path(root: &Path, name: &str, arch: &str) -> PathBuf {
-    root.join(".cache/payload-builds").join(format!("{name}-{arch}.json"))
+    root.join(".cache/payload-builds")
+        .join(format!("{name}-{arch}.json"))
 }
 fn output_name(root: &Path, p: &Path) -> String {
-    p.strip_prefix(resolved(root, "tools/payloads")).unwrap_or(p).to_string_lossy().into_owned()
+    p.strip_prefix(resolved(root, "tools/payloads"))
+        .unwrap_or(p)
+        .to_string_lossy()
+        .into_owned()
 }
-fn write_record(root: &Path, name: &str, arch: &str, sources: &str, built: &[PathBuf]) -> Result<()> {
+fn write_record(
+    root: &Path,
+    name: &str,
+    arch: &str,
+    sources: &str,
+    built: &[PathBuf],
+) -> Result<()> {
     let mut outputs = serde_json::Map::new();
     for p in built {
         let bytes = fs::read(p).map_err(|e| err(format!("{}: {e}", p.display())))?;
         outputs.insert(output_name(root, p), json!(sha256(&bytes)));
     }
     let path = record_path(root, name, arch);
-    let dir = path.parent().ok_or_else(|| err("record path has no parent"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| err("record path has no parent"))?;
     fs::create_dir_all(dir).map_err(err)?;
     let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&tmp, json!({"sources": sources, "outputs": outputs}).to_string()).map_err(err)?;
+    fs::write(
+        &tmp,
+        json!({"sources": sources, "outputs": outputs}).to_string(),
+    )
+    .map_err(err)?;
     fs::rename(&tmp, &path).map_err(err)
 }
 /// The payload's own build outputs: the staged files in its directory that are not sources.
@@ -332,7 +377,9 @@ fn stale(root: &Path, name: &str, arch: &str) -> Result<Vec<PathBuf>> {
     Ok(outputs
         .into_iter()
         .filter(|p| {
-            fs::read(p).map_or(true, |b| record["outputs"][output_name(root, p)] != json!(sha256(&b)))
+            fs::read(p).map_or(true, |b| {
+                record["outputs"][output_name(root, p)] != json!(sha256(&b))
+            })
         })
         .collect())
 }
@@ -975,9 +1022,12 @@ fn payload_hives(build: &Path, name: &str, inf: &Path) -> Result<Vec<(String, Pa
     // build.ninja spells every path under the canonical root (the per-build bind mount of
     // this worktree), which only exists while a build step runs: arm64's ramdisk re-stage
     // stages media outside it. Point the paths at this worktree; a no-op inside the mount.
-    let worktree = build
-        .parent()
-        .ok_or_else(|| err(format!("payload {name:?}: build dir {} has no parent", build.display())))?;
+    let worktree = build.parent().ok_or_else(|| {
+        err(format!(
+            "payload {name:?}: build dir {} has no parent",
+            build.display()
+        ))
+    })?;
     let canon = format!("{}/", crate::artifact_config::CANONICAL_ROOT);
     let real = format!("{}/", worktree.display());
     let mut args: Vec<String> =
