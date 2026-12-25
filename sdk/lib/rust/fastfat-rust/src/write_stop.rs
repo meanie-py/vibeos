@@ -12,13 +12,14 @@ use core::ptr::{addr_of_mut, null_mut};
 use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering::SeqCst};
 
 use ntkrnl_sys::ddk::{
-    CcIsThereDirtyData, IoGetCurrentIrpStackLocation, NTSTATUS, PFILE_OBJECT, PIRP,
+    CcIsThereDirtyData, IoGetCurrentIrpStackLocation, SeSinglePrivilegeCheck, ZwClose, ZwOpenKey,
+    LUID, NTSTATUS, OBJECT_ATTRIBUTES, PFILE_OBJECT, PIRP, UNICODE_STRING,
 };
 
 use crate::flush::FatFlushVolume;
 use crate::types::{
-    CCB, FCB, IRP_CONTEXT_FLAG_WAIT, PIRP_CONTEXT, VCB, VCB_STATE_FLAG_BOOT_OR_PAGING_FILE, VCB_STATE_FLAG_LOCKED,
-    VCB_STATE_FLAG_WRITE_PROTECTED, _TYPE_OF_OPEN_UserVolumeOpen as UserVolumeOpen,
+    _TYPE_OF_OPEN_UserVolumeOpen as UserVolumeOpen, CCB, FCB, IRP_CONTEXT_FLAG_WAIT, PIRP_CONTEXT,
+    VCB, VCB_STATE_FLAG_BOOT_OR_PAGING_FILE, VCB_STATE_FLAG_LOCKED, VCB_STATE_FLAG_WRITE_PROTECTED,
 };
 
 /// CTL_CODE(FILE_DEVICE_FILE_SYSTEM, 0x8F0, METHOD_BUFFERED, FILE_WRITE_ACCESS), ours. The input
@@ -32,6 +33,11 @@ const STATUS_ACCESS_DENIED: NTSTATUS = 0xC0000022u32 as i32;
 const STATUS_INVALID_DEVICE_STATE: NTSTATUS = 0xC0000184u32 as i32;
 pub const STATUS_MEDIA_WRITE_PROTECTED: NTSTATUS = 0xC00000A2u32 as i32;
 
+const SE_MANAGE_VOLUME_PRIVILEGE: LUID = LUID {
+    LowPart: 28,
+    HighPart: 0,
+};
+
 const FLUSH: i32 = 1;
 
 /// The volume whose writes are stopped, and the handle that may still write.
@@ -39,7 +45,8 @@ static STOPPED: AtomicPtr<VCB> = AtomicPtr::new(null_mut());
 static OWNER: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 /// The owner has written: fastfat must not write to this volume again.
 static REPAIRED: AtomicBool = AtomicBool::new(false);
-/// Its reads and writes don't pass through the cache, so a stop could not hold it.
+/// Its reads and writes don't pass through the cache, so a stop could not hold it. Not every
+/// system has a paging file: see [`registry_writes`].
 static PAGING_FILE_OPENED: AtomicBool = AtomicBool::new(false);
 
 pub fn paging_file_opened() {
@@ -74,7 +81,10 @@ pub unsafe fn refuses_control(code: u32, irp: PIRP) -> bool {
     const FSCTL_DISMOUNT_VOLUME: u32 = 0x0009_0020;
     const FSCTL_MOVE_FILE: u32 = 0x0009_0074;
     if STOPPED.load(SeqCst).is_null()
-        || !matches!(code, FSCTL_LOCK_VOLUME | FSCTL_DISMOUNT_VOLUME | FSCTL_MOVE_FILE)
+        || !matches!(
+            code,
+            FSCTL_LOCK_VOLUME | FSCTL_DISMOUNT_VOLUME | FSCTL_MOVE_FILE
+        )
     {
         return false;
     }
@@ -121,8 +131,8 @@ pub unsafe fn control(irp_context: PIRP_CONTEXT, irp: PIRP) -> NTSTATUS {
     {
         return STATUS_INVALID_PARAMETER;
     }
-    // Set when the handle was opened, for a caller with SeManageVolumePrivilege.
-    if (*ccb).Flags & crate::types::CCB_FLAG_MANAGE_VOLUME_ACCESS == 0 {
+    // CCB_FLAG_MANAGE_VOLUME_ACCESS is not enough: whoever may open the disk itself has it too.
+    if SeSinglePrivilegeCheck(SE_MANAGE_VOLUME_PRIVILEGE, (*irp).RequestorMode) == 0 {
         return STATUS_ACCESS_DENIED;
     }
     let stop = *input != 0;
@@ -146,11 +156,38 @@ pub unsafe fn control(irp_context: PIRP_CONTEXT, irp: PIRP) -> NTSTATUS {
     status
 }
 
+/// Whether the registry has its files open, which it does after the checks at boot. From then on
+/// it writes to them at any time, and can't go on without that.
+unsafe fn registry_writes() -> bool {
+    const KEY_READ: u32 = 0x0002_0019;
+    const OBJ_KERNEL_CASE_INSENSITIVE: u32 = 0x240;
+    let source = b"\\Registry\\Machine\\Software\\Microsoft";
+    let mut text = [0u16; 40];
+    for (to, from) in text.iter_mut().zip(source) {
+        *to = u16::from(*from);
+    }
+    let mut name: UNICODE_STRING = core::mem::zeroed();
+    name.Length = (source.len() * 2) as u16;
+    name.MaximumLength = name.Length;
+    name.Buffer = text.as_mut_ptr();
+    let mut attributes: OBJECT_ATTRIBUTES = core::mem::zeroed();
+    attributes.Length = core::mem::size_of::<OBJECT_ATTRIBUTES>() as _;
+    attributes.ObjectName = &raw mut name;
+    attributes.Attributes = OBJ_KERNEL_CASE_INSENSITIVE as _;
+    let mut key = null_mut();
+    if ZwOpenKey(&raw mut key, KEY_READ, &raw mut attributes) < 0 {
+        return false;
+    }
+    ZwClose(key);
+    true
+}
+
 unsafe fn begin(irp_context: PIRP_CONTEXT, vcb: *mut VCB, file: PFILE_OBJECT) -> NTSTATUS {
     // Any other volume can be locked. A second volume can't get here while one is stopped.
     if (*vcb).VcbState & VCB_STATE_FLAG_BOOT_OR_PAGING_FILE == 0
         || (*vcb).VcbState & (VCB_STATE_FLAG_LOCKED | VCB_STATE_FLAG_WRITE_PROTECTED) != 0
         || PAGING_FILE_OPENED.load(SeqCst)
+        || registry_writes()
         || !STOPPED.load(SeqCst).is_null()
     {
         return STATUS_INVALID_DEVICE_STATE;

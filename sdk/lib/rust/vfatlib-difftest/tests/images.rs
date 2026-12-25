@@ -546,6 +546,26 @@ fn fats_differ() {
     });
 }
 
+/// Only one copy has a valid first entry, so the checker goes by that copy.
+#[test]
+fn one_fat_without_media() {
+    each("media", |v| {
+        v.edit(|b| b[v.fat + v.fat_size..][..v.bits as usize / 8].fill(0));
+        damaged(&v, CORRUPT, true, &[]);
+    });
+    // The copy with the valid entry has a cut chain, and the other the whole one: going by the
+    // first would cost A.BIN its end, so a repair at boot must leave both alone.
+    each("media_chain", |v| {
+        v.edit(|b| {
+            b[v.fat + v.fat_size..][..v.bits as usize / 8].fill(0);
+            let a = v.start(b, v.entry(b, b"A       BIN"));
+            let second = v.next(b, a);
+            v.set_next(b, second, 0, 1);
+        });
+        damaged(&v, CORRUPT, false, &["A.BIN"]);
+    });
+}
+
 #[test]
 fn damaged_directory() {
     each("directory", |v| {

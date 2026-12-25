@@ -472,6 +472,15 @@ unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLE
         let mut Status = STATUS_SUCCESS;
         if FixErrors && Chkdsk as usize == VfatChkdsk as usize {
             /* Nobody is asked at boot, so only the repairs that lose nothing */
+            // Without it, fastfat doesn't stop its writes to the system volume.
+            const SE_MANAGE_VOLUME_PRIVILEGE: ULONG = 28;
+            let mut WasEnabled: BOOLEAN = 0;
+            RtlAdjustPrivilege(
+                SE_MANAGE_VOLUME_PRIVILEGE,
+                TRUE as BOOLEAN,
+                FALSE as BOOLEAN,
+                &raw mut WasEnabled,
+            );
             let Checked = VfatRepairUnattended(
                 &raw mut VolumePathU,
                 Some(ChkdskCallback),
