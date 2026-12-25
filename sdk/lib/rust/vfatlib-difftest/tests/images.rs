@@ -340,6 +340,8 @@ fn system_volume(v: &Volume, marked: &[u8], safe: bool, lost: &[&str]) {
         "the next boot:\n{next}"
     );
 
+    power_cuts(v, marked);
+
     let refused = run_on(marked, &["nostop"]);
     assert!(
         refused.contains("ANSWER 0 c0000184")
@@ -389,6 +391,71 @@ fn system_volume(v: &Volume, marked: &[u8], safe: bool, lost: &[&str]) {
         assert_eq!(v.is_tried(), n > 1, "{text}");
         if n == 1 {
             assert!(text.contains("NT: allow writes") && marked == v.bytes());
+        }
+    }
+}
+
+/// Every state in which a power cut can leave the disk: all that was flushed is on it, and of the
+/// writes since, any one may be missing, or be the only one that made it, or any number of them
+/// may have been too late.
+fn power_cuts(v: &Volume, marked: &[u8]) {
+    std::fs::write(&v.path, marked).unwrap();
+    let record = v.path.with_file_name("record");
+    let out = Command::new(env!("CARGO_BIN_EXE_vfchk"))
+        .args([v.image(), "auto", "system"])
+        .env("VFCHK_RECORD", &record)
+        .output()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("RESTART"));
+    let b = std::fs::read(&record).unwrap();
+    let (mut epochs, mut at) = (vec![vec![]], 0);
+    while at < b.len() {
+        let to = u64::from_le_bytes(b[at..at + 8].try_into().unwrap()) as usize;
+        let size = u32::from_le_bytes(b[at + 8..at + 12].try_into().unwrap()) as usize;
+        at += 12 + size;
+        if size == 0 {
+            epochs.push(vec![]);
+        } else {
+            epochs.last_mut().unwrap().push((to, &b[at - size..at]));
+        }
+    }
+    assert!(
+        epochs.len() == 4 && epochs[3].is_empty(),
+        "mark, repairs, clean"
+    );
+    let mut flushed = marked.to_vec();
+    for epoch in &epochs {
+        let n = epoch.len();
+        let some = |keep: &dyn Fn(usize) -> bool| (0..n).filter(|i| keep(*i)).collect::<Vec<_>>();
+        let mut cuts: Vec<Vec<usize>> = (0..=n).map(|late| some(&|i| i < late)).collect();
+        for one in 0..n {
+            cuts.push(some(&|i| i == one));
+            cuts.push(some(&|i| i != one));
+        }
+        for cut in cuts {
+            let mut disk = flushed.clone();
+            for i in &cut {
+                let (to, data) = epoch[*i];
+                disk[to..to + data.len()].copy_from_slice(data);
+            }
+            std::fs::write(&v.path, &disk).unwrap();
+            let (dirty, tried) = (v.is_dirty(), v.is_tried());
+            let next = v.vfchk(&["auto", "system", "ifdirty"]);
+            let sound = run("fsck.fat", &["-n", v.image()]).0 == 0;
+            assert!(
+                match (dirty, tried) {
+                    // Not begun: the next boot repairs it.
+                    (true, false) => next.contains(OK) && next.contains("RESTART") && sound,
+                    // Begun: reported, and left as it is.
+                    (true, true) => next.contains(CORRUPT) && disk == v.bytes(),
+                    (false, false) => sound && disk == v.bytes(),
+                    (false, true) => false,
+                } && (!tried || !next.contains("RESTART")),
+                "after a cut with writes {cut:?} of {n}:\n{next}"
+            );
+        }
+        for (to, data) in epoch {
+            flushed[*to..to + data.len()].copy_from_slice(data);
         }
     }
 }

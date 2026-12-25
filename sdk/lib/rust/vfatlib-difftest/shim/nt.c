@@ -24,6 +24,15 @@ int shim_drop_write; /* the n-th write and all after it succeed, and change noth
 int shim_system; /* the system volume: no lock, but its writes can be stopped; 2: nor that */
 static int locked, dismounted;
 
+/* Every write that reaches the disk with its data, and every flush (no data), in order. */
+static void record(long long at, const void *data, unsigned size)
+{
+    static FILE *file;
+    const char *name = getenv("VFCHK_RECORD");
+    if (!name || (!file && !(file = fopen(name, "wb")))) return;
+    fwrite(&at, 8, 1, file); fwrite(&size, 4, 1, file); fwrite(data, 1, size, file); fflush(file);
+}
+
 void shim_print(const char *text) { fputs(text, stdout); fflush(stdout); }
 void VfatPrintV(PCHAR format, va_list args) { vfprintf(stdout, format, args); fflush(stdout); }
 void VfatPrint(PCHAR format, ...)
@@ -53,6 +62,7 @@ NTSTATUS NtWriteFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, P
     /* the disk is gone: this write and all after it */
     if (++writes >= shim_fail_write && shim_fail_write) return 0xC0000185;
     if (writes >= shim_drop_write && shim_drop_write) return 0;
+    record(o->QuadPart, b, n);
     return pwrite((int)(intptr_t)h, b, n, o->QuadPart) == (ssize_t)n ? 0 : 0xC0000022;
 }
 NTSTATUS NtFsControlFile(HANDLE h, HANDLE e, PVOID a, PVOID c, IO_STATUS_BLOCK *i, ULONG code, PVOID in, ULONG il, PVOID out, ULONG ol)
@@ -85,4 +95,4 @@ PVOID RtlAllocateHeap(PVOID h, ULONG f, SIZE_T n) { return f & HEAP_ZERO_MEMORY 
 BOOLEAN RtlFreeHeap(PVOID h, ULONG f, PVOID p) { free(p); return 1; }
 void RtlTimeToTimeFields(LARGE_INTEGER *t, TIME_FIELDS *f) { memset(f, 0, sizeof *f); f->Year = 2026; f->Month = f->Day = 1; }
 void RtlSecondsSince1970ToTime(ULONG s, LARGE_INTEGER *t) { t->QuadPart = s; }
-NTSTATUS NtFlushBuffersFile(HANDLE h, IO_STATUS_BLOCK *i) { printf("NT: flush\n"); return 0; }
+NTSTATUS NtFlushBuffersFile(HANDLE h, IO_STATUS_BLOCK *i) { printf("NT: flush\n"); record(0, "", 0); return 0; }
