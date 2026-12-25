@@ -131,24 +131,26 @@ pub static mut VibeSvcTraceArmed: u8 = 0;
 #[no_mangle]
 pub static mut VibeKeyedWakeArmed: u8 = 0;
 /// POOLFAIL: the tag whose allocations fail, how often, and how many were asked for.
-static mut POOLFAIL_TAG: ULONG = 0;
-static mut POOLFAIL_EVERY: u32 = 0;
+static POOLFAIL_TAG: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static POOLFAIL_EVERY: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static POOLFAIL_ASKED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// Whether this allocation of `tag` is one that POOLFAIL makes fail.
 #[no_mangle]
-pub unsafe extern "system" fn VibePoolFail(tag: ULONG) -> u8 {
-    if POOLFAIL_EVERY == 0 || tag != POOLFAIL_TAG {
+pub extern "system" fn VibePoolFail(tag: ULONG) -> u8 {
+    use core::sync::atomic::Ordering::Relaxed;
+    let every = POOLFAIL_EVERY.load(Relaxed);
+    if every == 0 || tag != POOLFAIL_TAG.load(Relaxed) {
         return 0;
     }
-    let asked = POOLFAIL_ASKED.fetch_add(1, core::sync::atomic::Ordering::Relaxed) + 1;
-    if asked % POOLFAIL_EVERY != 0 {
+    let asked = POOLFAIL_ASKED.fetch_add(1, Relaxed) + 1;
+    if asked % every != 0 {
         return 0;
     }
     // The first few, then one in 100: a run proves how many it survived without a log of them all.
-    let failed = asked / POOLFAIL_EVERY;
+    let failed = asked / every;
     if failed <= 10 || failed % 100 == 0 {
-        DbgPrint(b"[POOLFAIL] failure %lu, allocation %lu\n\0".as_ptr(), failed, asked);
+        crate::dbg_print!(b"[POOLFAIL] failure %lu, allocation %lu\n\0", failed, asked);
     }
     1
 }
@@ -426,13 +428,14 @@ unsafe fn apply_token(tok: &[u8]) {
         }
         let mut b = [b' '; 4];
         b[..tag.len()].copy_from_slice(tag);
-        POOLFAIL_TAG = u32::from_le_bytes(b);
-        POOLFAIL_EVERY = every;
+        let tag = u32::from_le_bytes(b);
+        POOLFAIL_TAG.store(tag, core::sync::atomic::Ordering::Relaxed);
+        POOLFAIL_EVERY.store(every, core::sync::atomic::Ordering::Relaxed);
         ExpPoolFlags |= ntkrnl_sys::mm::POOL_FLAG_FAIL_TAG;
         DbgPrint(
             b"[TRIPWIRE] every %luth allocation of tag 0x%08lX fails\n\0".as_ptr(),
             every,
-            POOLFAIL_TAG,
+            tag,
         );
     } else if let Some(val) = token_val(tok, b"SPECIALPOOL_UNDERRUNS") {
         if val == b"1" {

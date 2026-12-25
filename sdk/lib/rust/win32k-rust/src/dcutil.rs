@@ -747,7 +747,7 @@ unsafe extern "C" fn IntSetDefaultRegion(pdc: PDC) -> u8 {
     0
 }
 #[no_mangle]
-pub unsafe extern "system" fn NtGdiCancelDC(hDC: HDC) -> i32 {
+pub extern "system" fn NtGdiCancelDC(hDC: HDC) -> i32 {
     0
 }
 #[cfg(target_arch = "x86")]
