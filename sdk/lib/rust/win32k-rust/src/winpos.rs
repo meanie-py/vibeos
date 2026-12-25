@@ -2614,7 +2614,7 @@ unsafe fn co_WinPosSetWindowPos(
                 }
             }
 
-            if REGION_GetRgnBox(CopyRgn, &mut CopyRect) == NULLREGION as i32 {
+            if CopyRgn.is_null() || REGION_GetRgnBox(CopyRgn, &mut CopyRect) == NULLREGION as i32 {
                 REGION_Delete(CopyRgn);
                 CopyRgn = core::ptr::null_mut();
             } else if OldWindowRect.left != NewWindowRect.left

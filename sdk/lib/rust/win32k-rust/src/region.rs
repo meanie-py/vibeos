@@ -2235,7 +2235,10 @@ pub unsafe extern "C" fn REGION_LockRgn(
 pub unsafe extern "fastcall" fn REGION_UnlockRgn(prgn: PREGION) {
     let prgnattr: PRGN_ATTR;
 
-    NT_ASSERT!(!prgn.is_null());
+    // As the others here do for a region that could not be allocated or locked.
+    if prgn.is_null() {
+        return;
+    }
     NT_ASSERT!(!(*prgn).prgnattr.is_null());
 
     prgnattr = (*prgn).prgnattr;
@@ -2257,7 +2260,10 @@ pub unsafe extern "fastcall" fn REGION_UnlockRgn(prgn: PREGION) {
 pub unsafe extern "C" fn REGION_UnlockRgn(prgn: PREGION) {
     let prgnattr: PRGN_ATTR;
 
-    NT_ASSERT!(!prgn.is_null());
+    // As the others here do for a region that could not be allocated or locked.
+    if prgn.is_null() {
+        return;
+    }
     NT_ASSERT!(!(*prgn).prgnattr.is_null());
 
     prgnattr = (*prgn).prgnattr;
@@ -2342,7 +2348,7 @@ pub unsafe extern "system" fn REGION_vCleanup(ObjectBody: PVOID) {
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 unsafe extern "fastcall" fn REGION_Delete(pRgn: PREGION) {
-    if pRgn == prgnDefault {
+    if pRgn.is_null() || pRgn == prgnDefault {
         return;
     }
 
@@ -2352,7 +2358,7 @@ unsafe extern "fastcall" fn REGION_Delete(pRgn: PREGION) {
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 unsafe extern "C" fn REGION_Delete(pRgn: PREGION) {
-    if pRgn == prgnDefault {
+    if pRgn.is_null() || pRgn == prgnDefault {
         return;
     }
 
@@ -2867,6 +2873,10 @@ unsafe fn REGION_bOffsetRgn_impl(
 ) -> u8 {
     let mut prcl: PRECTL;
     let mut i: u32;
+
+    if prgn.is_null() {
+        return 0u8;
+    }
 
     if (cx == 0) && (cy == 0) {
         return 1u8;

@@ -246,8 +246,13 @@ unsafe fn IntSelectClipRgnImpl(dc: PDC, prgn: PREGION, fnMode: i32) -> i32 {
         IntGdiReleaseRaoRgn(dc);
     } else {
         let prgnNClip2 = IntSysCreateRectpRgn(0, 0, 0, 0);
-        REGION_bCopy(prgnNClip2, prgn);
+        if REGION_bCopy(prgnNClip2, prgn) == 0 {
+            // The old clip region stays; none would let the drawing go anywhere.
+            REGION_Delete(prgnNClip2);
+            return ERROR as i32;
+        }
         Ret = REGION_Complexity(prgnNClip2);
+        REGION_Delete(prgnOrigClip);
         (*dc).dclevel.prgnClip = prgnNClip2;
         IntGdiReleaseRaoRgn(dc);
     }
