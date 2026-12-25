@@ -2589,7 +2589,8 @@ pub unsafe extern "fastcall" fn REGION_PtInRegion(
     let mut i: u32;
     let r: PRECT;
 
-    if (*prgn).rdh.nCount > 0 
+    if !prgn.is_null()
+        && (*prgn).rdh.nCount > 0
         && (*prgn).rdh.rcBound.right > X 
         && (*prgn).rdh.rcBound.left <= X 
         && (*prgn).rdh.rcBound.bottom > Y 
@@ -2622,7 +2623,8 @@ pub unsafe extern "C" fn REGION_PtInRegion(
     let mut i: u32;
     let r: PRECT;
 
-    if (*prgn).rdh.nCount > 0 
+    if !prgn.is_null()
+        && (*prgn).rdh.nCount > 0
         && (*prgn).rdh.rcBound.right > X 
         && (*prgn).rdh.rcBound.left <= X 
         && (*prgn).rdh.rcBound.bottom > Y 
@@ -2670,7 +2672,8 @@ pub unsafe extern "fastcall" fn REGION_RectInRegion(
         rc.left = (*rect).left;
     }
 
-    if ((*Rgn).rdh.nCount > 0) && 
+    if !Rgn.is_null() &&
+       ((*Rgn).rdh.nCount > 0) &&
        ((*Rgn).rdh.rcBound.right > rc.left &&
         (*Rgn).rdh.rcBound.left < rc.right &&
         (*Rgn).rdh.rcBound.bottom > rc.top &&
@@ -2730,7 +2733,8 @@ pub unsafe extern "C" fn REGION_RectInRegion(
         rc.left = (*rect).left;
     }
 
-    if ((*Rgn).rdh.nCount > 0) && 
+    if !Rgn.is_null() &&
+       ((*Rgn).rdh.nCount > 0) &&
        ((*Rgn).rdh.rcBound.right > rc.left &&
         (*Rgn).rdh.rcBound.left < rc.right &&
         (*Rgn).rdh.rcBound.bottom > rc.top &&
@@ -2773,6 +2777,10 @@ unsafe extern "fastcall" fn REGION_SetRectRgn(
     RightRect: INT,
     BottomRect: INT,
 ) {
+    if rgn.is_null() {
+        return;
+    }
+
     let mut LeftRect = LeftRect;
     let mut TopRect = TopRect;
     let mut RightRect = RightRect;
@@ -2821,6 +2829,10 @@ unsafe extern "C" fn REGION_SetRectRgn(
     RightRect: INT,
     BottomRect: INT,
 ) {
+    if rgn.is_null() {
+        return;
+    }
+
     let mut LeftRect = LeftRect;
     let mut TopRect = TopRect;
     let mut RightRect = RightRect;

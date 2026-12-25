@@ -353,7 +353,8 @@ pub unsafe extern "system" fn DC_vInitDc(
     (*pdc).prgnRao = core::ptr::null_mut();
     (*pdc).dclevel.prgnClip = core::ptr::null_mut();
     (*pdc).dclevel.prgnMeta = core::ptr::null_mut();
-    (*pdc).prgnVis = IntSysCreateRectpRgn(0, 0, (*pdc).dclevel.sizl.cx, (*pdc).dclevel.sizl.cy);
+    (*pdc).prgnVis = core::ptr::null_mut();
+    REGION_SetRectRgn(crate::dcutil::own_vis_rgn(pdc), 0, 0, (*pdc).dclevel.sizl.cx, (*pdc).dclevel.sizl.cy);
 
     UpdateVisRgn(pdc);
 
@@ -554,7 +555,8 @@ pub unsafe extern "system" fn DC_vInitDc(
     (*pdc).prgnRao = core::ptr::null_mut();
     (*pdc).dclevel.prgnClip = core::ptr::null_mut();
     (*pdc).dclevel.prgnMeta = core::ptr::null_mut();
-    (*pdc).prgnVis = IntSysCreateRectpRgn(0, 0, (*pdc).dclevel.sizl.cx, (*pdc).dclevel.sizl.cy);
+    (*pdc).prgnVis = core::ptr::null_mut();
+    REGION_SetRectRgn(crate::dcutil::own_vis_rgn(pdc), 0, 0, (*pdc).dclevel.sizl.cx, (*pdc).dclevel.sizl.cy);
 
     UpdateVisRgn(pdc);
 

@@ -616,6 +616,19 @@ unsafe extern "fastcall" fn IntIsPrimarySurface(SurfObj: *mut SURFOBJ) -> BOOL {
 #[cfg(not(target_arch = "x86"))]
 unsafe extern "C" fn IntIsPrimarySurface(SurfObj: *mut SURFOBJ) -> BOOL { 0 /* #if 0 dead code in C; PrimarySurface global does not exist */ }
 
+/// The DC's visible region, to be written to. A DC has a region of its own there, or
+/// prgnDefault, which all DCs share and which stays empty. That one is replaced here; when
+/// there's no memory for it, the DC draws nothing for now and this returns null.
+pub(crate) unsafe fn own_vis_rgn(pdc: PDC) -> PREGION {
+    let prgn = (*pdc).prgnVis;
+    if !prgn.is_null() && prgn != prgnDefault {
+        return prgn;
+    }
+    let prgn = IntSysCreateRectpRgn(0, 0, 0, 0);
+    (*pdc).prgnVis = if prgn.is_null() { prgnDefault } else { prgn };
+    prgn
+}
+
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 unsafe extern "fastcall" fn IntSetDefaultRegion(pdc: PDC) -> u8 {

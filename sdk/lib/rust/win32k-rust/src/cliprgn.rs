@@ -169,8 +169,12 @@ unsafe fn GdiSelectVisRgnImpl(hdc: HDC, prgn: PREGION) {
 
     (*dc.raw()).fs |= DC_DIRTY_RAO as i32;
 
-    REGION_bCopy((*dc.raw()).prgnVis, prgn);
-    REGION_bOffsetRgn((*dc.raw()).prgnVis, -(*dc.raw()).ptlDCOrig.x, -(*dc.raw()).ptlDCOrig.y);
+    let prgnVis = crate::dcutil::own_vis_rgn(dc.raw());
+    if REGION_bCopy(prgnVis, prgn) != 0 {
+        REGION_bOffsetRgn(prgnVis, -(*dc.raw()).ptlDCOrig.x, -(*dc.raw()).ptlDCOrig.y);
+    } else {
+        IntGdiReleaseVisRgn(dc.raw()); // nothing visible, rather than what was before
+    }
 
     drop(dc);
 }
@@ -313,6 +317,9 @@ unsafe fn IntGdiExtSelectClipRect_impl(dc: PDC, prcl: PRECTL, mut fnMode: i32) -
         }
 
         prgn = IntSysCreateRectpRgnIndirect(prcl);
+        if prgn.is_null() {
+            return ERROR as i32; // null would select no clipping
+        }
 
         Ret = IntSelectClipRgn(dc, prgn, fnMode);
 
