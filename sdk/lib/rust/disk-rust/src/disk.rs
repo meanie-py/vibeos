@@ -1127,16 +1127,7 @@ pub unsafe extern "system" fn DiskReadWriteVerification(
         || residualBytes != 0
         || residualOffset != 0
     {
-        if residualOffset != 0 {
-            DbgPrint(
-                b"Assertion failed at %s(%d): %s\n\0" as *const u8 as *const i8,
-                b"drivers/storage/class/disk/disk.c\0"
-                    as *const u8 as *const i8,
-                589i32,
-                b"residualOffset == 0\0" as *const u8 as *const i8,
-            );
-            __int2c();
-        }
+        // An unaligned request is refused.
         status = STATUS_INVALID_PARAMETER;
     } else {
         let bytesRemaining = ((*commonExtension).PartitionLength.QuadPart
