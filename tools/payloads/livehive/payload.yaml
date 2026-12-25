@@ -2,8 +2,8 @@
 # written, changed in memory, and gone after a logoff. See livehive.c for the three ways it runs.
 #   tools/payloads/livehive/build.sh amd64
 #   VIBEOS_PAYLOAD=livehive ./vibeos-cli build --arch amd64
-#   VIBEOS_QEMU_USERLOGON=1 ./vibeos-cli smoke --arch amd64 --payload livehive
 #   ./vibeos-cli smoke --arch amd64 --payload livehive
+#   VIBEOS_QEMU_NOLOGON=1 ./vibeos-cli smoke --arch amd64 --payload livehive
 name: livehive
 description: A live CD's user has settings of their own, kept in memory until they log off
 arches: [amd64, arm64]
