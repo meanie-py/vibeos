@@ -1,3 +1,16 @@
+// COPYRIGHT:   See COPYING in the top level directory
+// PROJECT:     ReactOS NDIS library
+// FILE:        ndis/control.c
+// PURPOSE:     Program control routines
+// PROGRAMMERS: Casper S. Hornstrup (chorns@users.sourceforge.net)
+//              Vizzini (vizzini@plasmic.com)
+//
+// REVISIONS:
+//   CSH 01/08-2000 Created
+//   3 Oct 2003 Vizzini - Formatting and minor bugfixes
+//
+// Translated to Rust from drivers/network/ndis/ndis/control.c
+
 //! NDIS_RW_LOCK's algorithm, without the kernel: `tools/vibeos-test/tests/ndis_rwlock.rs` runs this
 //! file on host threads.
 
