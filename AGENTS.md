@@ -31,9 +31,7 @@ necessary but are not progress on it. Translated Rust is paid output, so:
 - **Debug the Rust, not the C.** About 100% of the boot path is Rust; most subsystem `.c` files
   are cohab-flipped, commented out in CMake, inert on disk, and being retired
   (`docs/engineering/retire-c-plan.md`). Grep `sdk/lib/rust/` for the symbol before touching any
-  `.c`. Status: `docs/engineering/rust-port-status.md`. `scan_retired_c_edit` fails a branch that
-  changes such C and not its Rust; where the Rust needs nothing, end a commit message with
-  `C-only: <path> <reason>`.
+  `.c`. Status: `docs/engineering/rust-port-status.md`.
 - **Exceed the C; don't preserve its bugs.** Translate what the C means. Where the C is
   demonstrably wrong (contradicted by the C itself), do the right thing and say so in a
   comment. A behaviour that merely looks odd is usually load-bearing.

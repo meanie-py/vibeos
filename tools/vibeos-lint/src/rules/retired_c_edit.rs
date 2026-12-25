@@ -6,8 +6,10 @@
 //! volume keys were dead though the roadmap called them fixed.
 //!
 //! So this judges commits, not files: a branch's commits (merge base with origin/master..HEAD,
-//! and what is not committed yet) that change code in a C file of tools/cohab-registry.json. Each
-//! needs a commit to one of the file's `.rs` that has it as an ancestor, or is it. For a `.rs` the
+//! and what is not committed yet) that change code in a C file whose `.rs`
+//! tools/cohab-registry.json or tools/rust-notices.tsv names (the second only for C that no CMake
+//! line compiles: some of what it lists still ships or runs on the host too). Each such commit
+//! needs one to the `.rs` that has it as an ancestor, or is it. For a `.rs` the
 //! branch adds, the commits to its C count that its own commit does not have, wherever they came
 //! from: that is how the two branches above look once they meet, in either order.
 //!
@@ -20,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 use std::sync::LazyLock;
+use vibeos_codegen::rust_notices::load;
 
 pub struct RetiredCEdit;
 
@@ -80,12 +83,53 @@ fn commits(log: &str) -> Vec<(String, Vec<(char, String)>)> {
     out
 }
 
-/// `rust_of`: each retired C file's `.rs`.
-fn findings(
-    root: &Path,
-    mainline: &str,
-    rust_of: &BTreeMap<String, Vec<String>>,
-) -> Result<Vec<String>, String> {
+/// Does a CMake line outside a comment compile this file? The oracles' `c_oracle.cmake` does not
+/// count: what they build ships nowhere. A path behind another variable goes by its file name.
+fn is_live(root: &Path, c: &str) -> Result<bool, String> {
+    let (dir, name) = c.rsplit_once('/').unwrap_or(("", c));
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["grep", "-F", "-e", name, "--", "*CMakeLists.txt", "*.cmake", ":!*c_oracle.cmake"])
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    if !matches!(out.status.code(), Some(0 | 1)) {
+        return Err(format!("git grep: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    Ok(text.lines().filter_map(|l| l.split_once(':')).any(|(cmake, line)| {
+        let at = cmake.rsplit_once('/').map_or("", |(d, _)| d);
+        let code = line.split('#').next().unwrap_or_default();
+        code.split(|ch: char| ch.is_whitespace() || "()\"".contains(ch)).any(|word| {
+            let Some(path) = word.strip_suffix(name) else { return false };
+            match path.strip_prefix("${REACTOS_SOURCE_DIR}/") {
+                Some(path) => path.trim_end_matches('/') == dir,
+                None if path.starts_with("${CMAKE_CURRENT_SOURCE_DIR}/") || !path.contains('$') => {
+                    let rel = path.trim_start_matches("${CMAKE_CURRENT_SOURCE_DIR}/");
+                    (path.is_empty() || path.ends_with('/'))
+                        && [at, rel.trim_end_matches('/')]
+                            .iter()
+                            .filter(|p| !p.is_empty())
+                            .copied()
+                            .collect::<Vec<_>>()
+                            .join("/")
+                            == dir
+                }
+                None => path.ends_with('/'),
+            }
+        })
+    }))
+}
+
+/// Each translated C file's `.rs`, and the C that only rust-notices.tsv names.
+#[derive(Default)]
+struct Twins {
+    rust_of: BTreeMap<String, Vec<String>>,
+    unregistered: BTreeSet<String>,
+}
+
+fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, String> {
+    let rust_of = &twins.rust_of;
     let base = git(root, &["merge-base", "HEAD", mainline])?.trim().to_owned();
     let range = format!("{base}..HEAD");
     const LOG: [&str; 5] = ["log", "--no-merges", "--no-renames", "--name-status", "--format=@%H"];
@@ -147,8 +191,9 @@ fn findings(
     let mut out = vec![];
     let mut report = |c: &str, what: &str| {
         out.push(format!(
-            "{c}: {what} changes it, but the C compiles to nothing: port it to {} (or say why not \
-             in a commit message: `C-only: {c} <reason>`)",
+            "{c}: {what} changes it, but Rust has replaced this C and nothing compiles it: make \
+             the change in {} too. If the Rust needs nothing, end a commit message of this branch \
+             with the line `C-only: {c} <reason>`",
             rust_of[c].join(", ")
         ));
     };
@@ -168,7 +213,9 @@ fn findings(
                 }
             }
             let show = ["show", "-w", "--ignore-blank-lines", "--format=", "-U0", hash, "--", c];
-            if changes_code(&git(root, &show)?) {
+            if changes_code(&git(root, &show)?)
+                && !(twins.unregistered.contains(c) && is_live(root, c)?)
+            {
                 let name = git(root, &["show", "-s", "--format=%h (%s)", hash])?;
                 report(c, name.trim());
             }
@@ -179,25 +226,40 @@ fn findings(
             continue;
         }
         let diff = ["diff", "-w", "--ignore-blank-lines", "-U0", "HEAD", "--", c];
-        if changes_code(&git(root, &diff)?) {
+        if changes_code(&git(root, &diff)?)
+            && !(twins.unregistered.contains(c) && is_live(root, c)?)
+        {
             report(c, "an uncommitted edit");
         }
     }
     Ok(out)
 }
 
-fn registry(root: &Path) -> Result<BTreeMap<String, Vec<String>>, String> {
+fn twins(root: &Path) -> Result<Twins, String> {
     let text = std::fs::read_to_string(root.join(REGISTRY)).map_err(|e| format!("{REGISTRY}: {e}"))?;
     let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{REGISTRY}: {e}"))?;
     let rows = json.as_object().ok_or("cohab-registry.json is not a mapping")?;
-    Ok(rows
-        .iter()
-        .map(|(c, row)| {
-            let rs = row["rust_files"].as_array().into_iter().flatten();
-            (c.clone(), rs.filter_map(|r| r.as_str().map(str::to_owned)).collect::<Vec<_>>())
-        })
-        .filter(|(_, rs)| !rs.is_empty())
-        .collect())
+    let mut out = Twins::default();
+    for (c, row) in rows {
+        for rs in row["rust_files"].as_array().into_iter().flatten().filter_map(|r| r.as_str()) {
+            // A table split over several files is `<name>/mod.rs` now.
+            let split = format!("{}/mod.rs", rs.trim_end_matches(".rs"));
+            let rs = if root.join(rs).is_file() || !root.join(&split).is_file() { rs } else { &split };
+            out.rust_of.entry(c.clone()).or_default().push(rs.to_owned());
+        }
+    }
+    for row in load(root)?.rows {
+        for c in row.sources.iter().filter(|c| !c.contains(':') && !c.ends_with(".h")) {
+            if !rows.contains_key(c) {
+                out.unregistered.insert(c.clone());
+            }
+            let known = out.rust_of.entry(c.clone()).or_default();
+            if !known.contains(&row.rs) {
+                known.push(row.rs.clone());
+            }
+        }
+    }
+    Ok(out)
 }
 
 impl Rule for RetiredCEdit {
@@ -208,7 +270,7 @@ impl Rule for RetiredCEdit {
         false
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
-        findings(&c.root, MAINLINE, &registry(&c.root)?)
+        findings(&c.root, MAINLINE, &twins(&c.root)?)
     }
 }
 
@@ -253,8 +315,8 @@ mod tests {
             self.git(&["commit", "-q", "--allow-empty", "-m", message]);
         }
         fn found(&self) -> Vec<String> {
-            let map = BTreeMap::from([(C.to_owned(), vec![RS.to_owned()])]);
-            findings(self.0.path(), "main", &map).unwrap()
+            let rust_of = BTreeMap::from([(C.to_owned(), vec![RS.to_owned()])]);
+            findings(self.0.path(), "main", &Twins { rust_of, ..Twins::default() }).unwrap()
         }
     }
     const FIXED: (&str, &str) = (C, "int f(void)\n{\n    return 2;\n}\n");
@@ -314,6 +376,24 @@ mod tests {
         assert_eq!(r.found().len(), 1, "a reason is needed");
         r.commit("why\n\nC-only: dll/m/a.c the Rust has it already\nCo-Authored-By: x <x@x>\n", &[]);
         assert!(r.found().is_empty(), "{:?}", r.found());
+    }
+
+    #[test]
+    fn c_that_a_cmake_line_compiles_is_live() {
+        let r = Repo::new();
+        let live = |cmake: &str, text: &str| {
+            r.commit("cmake", &[(cmake, text)]);
+            let live = is_live(r.0.path(), C).unwrap();
+            r.git(&["rm", "-q", cmake]);
+            live
+        };
+        assert!(live("dll/m/CMakeLists.txt", "add_library(m\n    a.c\n    b.c)\n"));
+        assert!(live("dll/CMakeLists.txt", "add_library(m m/a.c)\n"));
+        assert!(live("x/x.cmake", "list(APPEND S \"${REACTOS_SOURCE_DIR}/dll/m/a.c\")\n"));
+        assert!(live("x/x.cmake", "list(APPEND S ${M_DIR}/a.c)\n"));
+        assert!(!live("dll/m/CMakeLists.txt", "    # a.c  # replaced by Rust\n    aa.c data.c\n"));
+        assert!(!live("dll/n/CMakeLists.txt", "add_library(n a.c)\n"));
+        assert!(!live("dll/m/c_oracle.cmake", "add_library(m_c a.c)\n"));
     }
 
     #[test]
