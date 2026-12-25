@@ -354,28 +354,61 @@ fn start_trial(root: &Path, repo: &Path, label: &str, a: &Value, args: &Value) -
 /// A pytest run's `--basetemp` folder, removed when dropped. Some tests copy a source tree and make
 /// the copy read-only, and a plain removal stops at the first such folder and says nothing: 1,668
 /// folders of 18 GB were left in /tmp that way (2026-12-23).
-struct BaseTemp(Option<tempfile::TempDir>);
+///
+/// `watcher` removes it when this process ends without doing so: a stopped or killed run left up
+/// to 8 GB each time, 158 folders of 60 GB by 2026-12-25.
+struct BaseTemp {
+    dir: Option<tempfile::TempDir>,
+    watcher: std::process::Child,
+}
 impl BaseTemp {
     fn new() -> Result<Self> {
-        Ok(Self(Some(tempfile::Builder::new().prefix("pytest-tooling-").tempdir()?)))
+        let dir = tempfile::Builder::new().prefix("pytest-tooling-").tempdir()?;
+        let watcher = watch(dir.path())?;
+        Ok(Self { dir: Some(dir), watcher })
     }
     fn run(&self) -> PathBuf {
-        self.0.as_ref().expect("closed only by value").path().join("run")
+        self.dir.as_ref().expect("closed only by value").path().join("run")
     }
     /// Removes it, or says why that failed.
     fn close(mut self) -> std::io::Result<()> {
-        self.0.take().map_or(Ok(()), remove)
+        self.dir.take().map_or(Ok(()), remove)
     }
 }
 impl Drop for BaseTemp {
     fn drop(&mut self) {
-        if let Some(t) = self.0.take() {
+        if let Some(t) = self.dir.take() {
             let at = t.path().to_owned();
             if let Err(e) = remove(t) {
                 eprintln!("WARNING: check-tooling left {} behind: {e}", at.display());
             }
         }
+        // Stopped before its pipe closes, so it never acts on a folder this process still had.
+        let _ = self.watcher.kill();
+        let _ = self.watcher.wait();
     }
+}
+/// A process that removes `dir` once this one is gone, however it ended: its end closes the
+/// pipe. In a session of its own, so what stops the run's process group leaves it. The tests
+/// may outlive the run for a moment and write on, hence the repeats.
+fn watch(dir: &Path) -> std::io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const REMOVE: &str = r#"
+        read -r _
+        n=0
+        while [ -e "$1" ] && [ $n -lt 60 ]; do
+            chmod -R u+rwX -- "$1"; rm -rf -- "$1"
+            sleep 1; n=$((n + 1))
+        done"#;
+    let mut c = Command::new("sh");
+    c.args(["-c", REMOVE, "pytest-tooling-watcher"]).arg(dir).current_dir("/");
+    c.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe and touches only the child.
+    unsafe {
+        c.pre_exec(|| if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+    }
+    c.spawn()
 }
 fn remove(t: tempfile::TempDir) -> std::io::Result<()> {
     writable(t.path())?;
@@ -992,6 +1025,37 @@ mod trial_tests {
         let gone = BaseTemp::new().unwrap();
         std::fs::remove_dir_all(gone.run().parent().unwrap()).unwrap();
         assert!(gone.close().is_err());
+    }
+
+    /// This test's binary run again, with a folder like the one a test leaves, and then killed.
+    #[test]
+    fn a_killed_run_leaves_no_folder_behind() {
+        const CHILD: &str = "BASETEMP_TEST_SAY";
+        if let Some(say) = std::env::var_os(CHILD) {
+            let temp = BaseTemp::new().unwrap();
+            let inner = temp.run().join("a/b");
+            std::fs::create_dir_all(&inner).unwrap();
+            std::os::unix::fs::symlink(&say, inner.join("link")).unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o555)).unwrap();
+            std::fs::write(&say, temp.run().parent().unwrap().to_str().unwrap()).unwrap();
+            // SAFETY: ends this process, a child made for it.
+            unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
+        }
+        let t = tempfile::tempdir().unwrap();
+        let say = t.path().join("say");
+        let name = std::thread::current().name().unwrap().to_owned();
+        let end = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name.as_str(), "--exact"]).env(CHILD, &say).env("TMPDIR", t.path()).output().unwrap();
+        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&end.status), Some(libc::SIGKILL), "{end:?}");
+        let dir = PathBuf::from(std::fs::read_to_string(&say).unwrap());
+        assert!(dir.starts_with(t.path()), "{dir:?}");
+        let mut waited = test_budget::fixed(std::time::Duration::from_secs(30));
+        while dir.exists() {
+            waited.check(|| format!("{} is still there", dir.display()));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(say.exists(), "a link is removed, not what it names");
     }
 
     /// Through the real settings: a wrong policy name once failed every check-tooling run.
