@@ -453,6 +453,7 @@ unsafe fn MiBalancerThreadInner() {
             // Pages the allocator repurposed from standby left their segment slots
             // marked; clear them while nothing else holds this thread up.
             crate::mm::standby::MiRosStandbyDrainRepurposed();
+            crate::mm::fault_reserve::refill();
 
             loop {
                 let old_target = initial_target;

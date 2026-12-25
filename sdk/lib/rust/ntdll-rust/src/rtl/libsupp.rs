@@ -1348,19 +1348,140 @@ pub unsafe extern "system" fn LdrpApplyFileNameRedirection(
     Status
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn RtlWow64EnableFsRedirection(
-    _Wow64FsEnableRedirection: BOOLEAN,
-) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
+/// This thread's "no file redirection" slot, which wow64.dll reads, in the 64-bit TEB. Only a
+/// 32-bit process has one: MmCreateTeb puts its two TEBs side by side, and the distance,
+/// WowTebOffset, into both.
+#[cfg(target_arch = "x86")]
+fn no_fs_redirection_slot() -> Option<*mut u64> {
+    const TEB32_WOW_TEB_OFFSET: usize = 0xFDC;
+    const TEB64_TLS_SLOTS: usize = 0x1480;
+    const WOW64_TLS_FILESYSREDIR: usize = 8;
+    // SAFETY: the offset is past our TEB structure, but on its page, which is zero when the
+    // system has no 64-bit TEB. The slot is in this thread's own 64-bit TEB.
+    unsafe {
+        let teb = NtCurrentTeb() as *mut u8;
+        let to_teb64 = *(teb.add(TEB32_WOW_TEB_OFFSET) as *const i32); // nolint: magic-offset (Windows 10's TEB32.WowTebOffset)
+        let slots = teb.offset(to_teb64 as isize).add(TEB64_TLS_SLOTS) as *mut u64; // nolint: magic-offset (TEB64.TlsSlots, which a 32-bit build has no type for)
+        (to_teb64 != 0).then(|| slots.add(WOW64_TLS_FILESYSREDIR))
+    }
+}
+
+#[cfg(not(target_arch = "x86"))]
+fn no_fs_redirection_slot() -> Option<*mut u64> {
+    None
+}
+
+/// Has redirection on until it is dropped: the loader must find a 32-bit program's DLLs, whatever
+/// the thread set.
+pub(crate) struct FsRedirectionOn(Option<(*mut u64, u64)>);
+
+impl FsRedirectionOn {
+    pub(crate) fn new() -> Self {
+        // SAFETY: the slot is this thread's own.
+        Self(no_fs_redirection_slot().map(|slot| (slot, unsafe { slot.replace(0) })))
+    }
+}
+
+impl Drop for FsRedirectionOn {
+    fn drop(&mut self) {
+        if let Some((slot, old)) = self.0 {
+            // SAFETY: as in `new`; a load ends on the thread that began it.
+            unsafe { *slot = old }
+        }
+    }
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RtlWow64EnableFsRedirectionEx(
-    _Wow64FsEnableRedirection: PVOID,
-    _OldFsRedirectionLevel: *mut PVOID,
+pub unsafe extern "system" fn RtlWow64EnableFsRedirection(
+    Wow64FsEnableRedirection: BOOLEAN,
 ) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
+    let Some(slot) = no_fs_redirection_slot() else {
+        return STATUS_NOT_IMPLEMENTED;
+    };
+    *slot = u64::from(Wow64FsEnableRedirection == 0);
+    STATUS_SUCCESS
+}
+
+/// Turns redirection off for this thread, or on again with 0, and gives back what it was.
+#[no_mangle]
+pub unsafe extern "system" fn RtlWow64EnableFsRedirectionEx(
+    Wow64FsDisableRedirection: PVOID,
+    OldFsRedirectionLevel: *mut PVOID,
+) -> NTSTATUS {
+    let Some(slot) = no_fs_redirection_slot() else {
+        return STATUS_NOT_IMPLEMENTED;
+    };
+    let old = *slot as usize as PVOID;
+    if let Err(code) = ntdll_sys::seh::try_except_all(|| OldFsRedirectionLevel.write_volatile(old))
+    {
+        return code;
+    }
+    *slot = Wow64FsDisableRedirection as usize as u64;
+    STATUS_SUCCESS
+}
+
+/// The machine this ntdll was built for: a 32-bit process under WoW64 has the I386 one.
+const CURRENT_MACHINE: u16 = if cfg!(target_arch = "x86_64") {
+    0x8664
+} else if cfg!(target_arch = "aarch64") {
+    0xAA64
+} else {
+    0x014C
+};
+
+/// The machine of the kernel. ImageNumberLow is the lowest machine that may run here (I386
+/// where there is WoW64), so it is not this one, which upstream takes from there.
+fn native_machine() -> u16 {
+    const SHARED: *const _KUSER_SHARED_DATA = 0x7FFE_0000 as *const _KUSER_SHARED_DATA;
+    // SAFETY: the kernel maps this page, readable, into every process.
+    unsafe { (&raw const (*SHARED).ImageNumberHigh).read_volatile() }
+}
+
+#[no_mangle]
+pub extern "system" fn RtlWow64GetCurrentMachine() -> u16 {
+    CURRENT_MACHINE
+}
+
+/// The machine `ProcessHandle` is emulated for, IMAGE_FILE_MACHINE_UNKNOWN (0) if it is a
+/// native process, and the native machine. Upstream gives the native machine for a native
+/// process; Windows 11 gives 0, and answers for a NULL handle as for a native process.
+/// Nothing is written on failure.
+#[no_mangle]
+pub unsafe extern "system" fn RtlWow64GetProcessMachines(
+    ProcessHandle: HANDLE,
+    ProcessMachine: *mut u16,
+    NativeMachine: *mut u16,
+) -> NTSTATUS {
+    // The flags, and not ProcessWow64Information, which answers 0 once the process has ended.
+    let mut Info: PROCESS_EXTENDED_BASIC_INFORMATION = core::mem::zeroed();
+    if !ProcessHandle.is_null() {
+        let Status = NtQueryInformationProcess(
+            ProcessHandle,
+            _PROCESSINFOCLASS_ProcessBasicInformation,
+            (&raw mut Info).cast(),
+            core::mem::size_of_val(&Info) as ULONG,
+            core::ptr::null_mut(),
+        );
+        if !NT_SUCCESS(Status) {
+            return Status;
+        }
+    }
+    // I386 is the only guest we have.
+    *ProcessMachine = if Info.is_wow64() { 0x014C } else { 0 };
+    if !NativeMachine.is_null() {
+        *NativeMachine = native_machine();
+    }
+    STATUS_SUCCESS
+}
+
+/// Whether a process of `Machine` can run under WoW64 here: only I386, on a 64-bit kernel.
+#[no_mangle]
+pub unsafe extern "system" fn RtlWow64IsWowGuestMachineSupported(
+    Machine: u16,
+    IsSupported: *mut BOOLEAN,
+) -> NTSTATUS {
+    *IsSupported = (Machine == 0x014C && native_machine() != 0x014C) as BOOLEAN;
+    STATUS_SUCCESS
 }
 
 #[no_mangle]

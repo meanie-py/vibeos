@@ -14,7 +14,10 @@
 # 083945-MeGRc7, 091034-OluvWu).
 # WM_NCPAINT comes to windows without a frame too, and brings what needs painting: 508, 508 and 503
 # (20261224-083235-Q1WirB, 095409-aOVRgf, 115925-n6qAEv).
-lines user32_winetest.exe msg 508
+# The menu keyboard and focus work of batch 528: 423 (20261224-203110-E97zn7), then 424 in both
+# gates (20261225-031807-9F7wxN, 20261225-035055-0wrzg7) and 423 (20261225-112244-MKs4uE). Room
+# for two more, as it varies.
+lines user32_winetest.exe msg 423-426
 # msg's other failures come and go, by check. The mouse-hover test (msg.c:15022 to 15046) had
 # rows here until a system timer was found by its window and ID; 15036 still fails once in every
 # run and is in the count. The last three rows are one test that gives another thread 100 ms, seen
@@ -30,9 +33,10 @@ may user32_winetest.exe msg msg.c:20279 1
 # summary adds the failures of its 13 child processes a second time.
 lines user32_winetest.exe sysparams 59
 # A group of windows now becomes and stops being topmost together, and activating a window keeps
-# its popups in order: 37 off (20261223-005202-FQ3v06). 7 fewer with batch 526, the same 112 in two
-# boots (20261224-165524-CCUjjk, 174104-qIZUF1). The same room for two more as before.
-lines user32_winetest.exe win 112-114
+# its popups in order: 37 off (20261223-005202-FQ3v06). 7 fewer with batch 526, the same 112 in seven
+# boots (20261224-165524-CCUjjk, 174104-qIZUF1, 202314-cX0Wzo, 212813-HXilPQ, 20261225-022816-fAL3gc,
+# 024020-GKjqqT, 025058-fTKMMt).
+lines user32_winetest.exe win 112
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.
 ran user32_winetest.exe msg 29600
 ran user32_winetest.exe sysparams 6954

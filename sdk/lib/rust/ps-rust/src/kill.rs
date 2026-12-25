@@ -718,7 +718,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
     termination_port = (*(thread as *mut _ETHREAD)).__bindgen_anon_3.TerminationPort;
     if !termination_port.is_null() {
         termination_msg.h.u2.ZeroInit = 0;
-        termination_msg.h.u2.s2.Type = 0x04;
+        termination_msg.h.u2.s2.Type = _LPC_TYPE_LPC_CLIENT_DIED as CSHORT;
         termination_msg.h.u1.s1.TotalLength = core::mem::size_of::<CLIENT_DIED_MSG>() as CSHORT;
         termination_msg.h.u1.s1.DataLength =
             (core::mem::size_of::<CLIENT_DIED_MSG>() - core::mem::size_of::<PORT_MESSAGE>()) as CSHORT;
@@ -751,7 +751,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
         || (*(thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.DeadThread() == 0
     {
         termination_msg.h.u2.ZeroInit = 0;
-        termination_msg.h.u2.s2.Type = 0x04;
+        termination_msg.h.u2.s2.Type = _LPC_TYPE_LPC_CLIENT_DIED as CSHORT;
         termination_msg.h.u1.s1.TotalLength = core::mem::size_of::<CLIENT_DIED_MSG>() as CSHORT;
         termination_msg.h.u1.s1.DataLength =
             (core::mem::size_of::<CLIENT_DIED_MSG>() - core::mem::size_of::<PORT_MESSAGE>()) as CSHORT;

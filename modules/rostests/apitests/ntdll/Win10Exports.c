@@ -399,6 +399,122 @@ static DWORD WINAPI SleepingThread(void *Unused)
     return 0;
 }
 
+/* PROCESS_EXTENDED_BASIC_INFORMATION, as pointers: Size, the basic part, Flags. Its length asks
+ * for it. Flags: 2 is WoW64, 4 is ended. */
+static void CheckExtended(HANDLE Process, ULONG Pid, ULONG Flags, NTSTATUS ExitStatus)
+{
+    union { ULONG_PTR Field[9]; UCHAR Byte[9 * sizeof(ULONG_PTR)]; } Info;
+    static const ULONG Good = 8 * sizeof(ULONG_PTR);
+    static const LONG Off[] = { -1, 1, sizeof(ULONG_PTR) };
+    BOOL Wow64 = 0xCC;
+    ULONG Length = 0xCC, i;
+    NTSTATUS Status;
+
+    /* The Size passed in does not matter */
+    memset(&Info, 0xCC, sizeof(Info));
+    Info.Field[0] = 1;
+    Status = NtQueryInformationProcess(Process, ProcessBasicInformation, &Info, Good, &Length);
+    ok(Status == STATUS_SUCCESS && Length == Good, "0x%lx, length %lu\n", Status, Length);
+    ok(Info.Field[0] == Good, "size %lu\n", (ULONG)Info.Field[0]);
+    ok((NTSTATUS)Info.Field[1] == ExitStatus, "exit status 0x%lx\n", (ULONG)Info.Field[1]);
+    ok(Info.Field[5] == Pid, "process id %lu, not %lu\n", (ULONG)Info.Field[5], Pid);
+    ok((ULONG)Info.Field[7] == Flags, "flags 0x%lx, not 0x%lx\n", (ULONG)Info.Field[7], Flags);
+
+    for (i = 0; i < RTL_NUMBER_OF(Off); i++)
+    {
+        memset(&Info, 0xCC, sizeof(Info));
+        Length = 0xCC;
+        Status = NtQueryInformationProcess(Process, ProcessBasicInformation, &Info, Good + Off[i], &Length);
+        ok(Status == STATUS_INFO_LENGTH_MISMATCH && Length == 0xCC && Info.Byte[0] == 0xCC,
+           "%ld: 0x%lx, length %lu, 0x%x\n", Off[i], Status, Length, Info.Byte[0]);
+    }
+
+    ok(IsWow64Process(Process, &Wow64) && Wow64 == !!(Flags & 2), "IsWow64Process: %d\n", Wow64);
+}
+
+/* A native process has no WoW64 machine, 0. A NULL handle counts as a native process. */
+static void TestProcessMachines(void)
+{
+    NTSTATUS (NTAPI *pMachines)(HANDLE, PUSHORT, PUSHORT) = (void *)GetProcAddress(Ntdll, "RtlWow64GetProcessMachines");
+    USHORT (NTAPI *pCurrent)(void) = (void *)GetProcAddress(Ntdll, "RtlWow64GetCurrentMachine");
+    NTSTATUS (NTAPI *pSupported)(USHORT, PBOOLEAN) = (void *)GetProcAddress(Ntdll, "RtlWow64IsWowGuestMachineSupported");
+    static const USHORT Guests[] = { 0, 0x14C, 0x1C4, 0x8664, 0xAA64, 0x1C0, 0x1234 };
+    static const PCWSTR Children[] = { L"System32", L"Sysnative", L"SysWOW64" };
+    SYSTEM_INFO Info;
+    USHORT Native, Self, Process, Machine;
+    BOOL Wow64 = FALSE;
+    HANDLE Handle;
+    NTSTATUS Status;
+    ULONG i;
+
+    ok(pMachines && pCurrent && pSupported, "%p %p %p\n", pMachines, pCurrent, pSupported);
+    if (!pMachines || !pCurrent || !pSupported) return;
+
+    GetNativeSystemInfo(&Info);
+    Native = Info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ? 0x8664 :
+             Info.wProcessorArchitecture == 12 ? 0xAA64 : 0x14C;
+    IsWow64Process(GetCurrentProcess(), &Wow64);
+    Self = Wow64 ? 0x14C : 0;
+    ok(pCurrent() == (Wow64 ? 0x14C : Native), "got 0x%x\n", pCurrent());
+
+#define CHECK(Handle, ExpStatus, ExpProcess, ExpNative) do { \
+    Process = Machine = 0xCCCC; \
+    Status = pMachines(Handle, &Process, &Machine); \
+    ok(Status == (ExpStatus) && Process == (ExpProcess) && Machine == (ExpNative), \
+       "line %d: status 0x%lx, process 0x%x, native 0x%x\n", __LINE__, Status, Process, Machine); } while (0)
+
+    CHECK(GetCurrentProcess(), STATUS_SUCCESS, Self, Native);
+    CHECK(NULL, STATUS_SUCCESS, 0, Native);
+    CHECK((HANDLE)(ULONG_PTR)0x7FF4, STATUS_INVALID_HANDLE, 0xCCCC, 0xCCCC);
+    CHECK(GetCurrentThread(), STATUS_OBJECT_TYPE_MISMATCH, 0xCCCC, 0xCCCC);
+    Process = 0xCCCC;
+    Status = pMachines(GetCurrentProcess(), &Process, NULL);
+    ok(Status == STATUS_SUCCESS && Process == Self, "0x%lx 0x%x\n", Status, Process);
+    Handle = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, FALSE, GetCurrentProcessId());
+    CHECK(Handle, STATUS_SUCCESS, Self, Native);
+    CloseHandle(Handle);
+    Handle = OpenProcess(SYNCHRONIZE, FALSE, GetCurrentProcessId());
+    CHECK(Handle, STATUS_ACCESS_DENIED, 0xCCCC, 0xCCCC);
+    CloseHandle(Handle);
+
+    /* The 64-bit and the 32-bit cmd.exe, running and ended */
+    for (i = 0; i < RTL_NUMBER_OF(Children); i++)
+    {
+        STARTUPINFOW Startup = { sizeof(Startup) };
+        PROCESS_INFORMATION Child;
+        WCHAR Path[MAX_PATH];
+        USHORT Expected = (i == 2 || (i == 0 && Wow64)) ? 0x14C : 0;
+
+        GetWindowsDirectoryW(Path, MAX_PATH - 20);
+        wcscat(Path, L"\\");
+        wcscat(Path, Children[i]);
+        wcscat(Path, L"\\cmd.exe");
+        if (!CreateProcessW(Path, NULL, NULL, NULL, FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW, NULL, NULL, &Startup, &Child))
+        {
+            trace("%ls does not start here: %lu\n", Path, GetLastError());
+            continue;
+        }
+        trace("%ls\n", Path);
+        CHECK(Child.hProcess, STATUS_SUCCESS, Expected, Native);
+        CheckExtended(Child.hProcess, Child.dwProcessId, Expected ? 2 : 0, STATUS_PENDING);
+        TerminateProcess(Child.hProcess, 7);
+        WaitForSingleObject(Child.hProcess, 5000);
+        CHECK(Child.hProcess, STATUS_SUCCESS, Expected, Native);
+        CheckExtended(Child.hProcess, Child.dwProcessId, Expected ? 6 : 4, 7);
+        CloseHandle(Child.hThread);
+        CloseHandle(Child.hProcess);
+    }
+
+    for (i = 0; i < RTL_NUMBER_OF(Guests); i++)
+    {
+        BOOLEAN Supported = 0xCC;
+        Status = pSupported(Guests[i], &Supported);
+        ok(Status == STATUS_SUCCESS && Supported == (Guests[i] == 0x14C && Native != 0x14C),
+           "0x%x: status 0x%lx, %u\n", Guests[i], Status, Supported);
+    }
+#undef CHECK
+}
+
 START_TEST(Win10Exports)
 {
     char **Arguments;
@@ -416,6 +532,7 @@ START_TEST(Win10Exports)
     TestSid();
     TestDeviceFamily();
     TestPackage();
+    TestProcessMachines();
     TestDecompress();
     TestEthernet();
     TestEtw();

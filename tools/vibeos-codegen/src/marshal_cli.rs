@@ -441,7 +441,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     let mut stale = false;
     for (i, (file, text)) in outputs.iter().enumerate() {
         if check {
-            if fs::read(file).ok().as_deref() != Some(text.as_bytes()) {
+            if !crate::holds(file, text.as_bytes()) {
                 eprintln!("DRIFT: {}", file.display());
                 stale = true;
             }

@@ -4948,9 +4948,7 @@ def stage_data(stem: str, tu_arg: str, per_arch: bool = False) -> None:
         if old.name not in files and _GENERATED_MARK in old.read_text():
             old.unlink()
     for fname, text in files.items():
-        path = out / fname
-        if not path.exists() or path.read_text() != text:
-            path.write_text(text)
+        notices.write_tables(REPO, out / fname, text)
     lib = src / "lib.rs"
     text = lib.read_text()
     block = re.search(rf"(?m)^pub mod {re.escape(stem)} \{{\n(.*?)^\}}", text, re.S)

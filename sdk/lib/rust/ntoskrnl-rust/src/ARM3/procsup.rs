@@ -356,6 +356,19 @@ pub unsafe extern "system" fn MmCreateKernelStack(GuiStack: BOOLEAN, Node: UCHAR
 
     let OldIrql = MiAcquirePfnLock();
 
+    // Null when there are not enough free pages for the whole stack; every caller handles it.
+    if MmAvailablePages < StackPages as PFN_NUMBER {
+        let Available = MmAvailablePages;
+        MiReleasePfnLock(OldIrql);
+        MiReleaseSystemPtes(StackPte, (StackPtes + 1) as u32, SystemPteSpace);
+        crate::dbg_print!(
+            b"[MM] no kernel stack: %Iu pages free, %lu needed\n\0",
+            Available,
+            StackPages as ULONG
+        );
+        return core::ptr::null_mut();
+    }
+
     i = 0;
     while i < (StackPages) as u32 {
         PointerPte = PointerPte.add(1);
@@ -405,6 +418,21 @@ unsafe fn MmGrowKernelStackEx(StackPointer: PVOID, GrowSize: ULONG) -> NTSTATUS 
     MI_MAKE_SOFTWARE_PTE(&mut *core::ptr::addr_of_mut!(InvalidPte), MM_NOACCESS);
 
     let OldIrql = MiAcquirePfnLock();
+
+    // All or nothing: StackLimit stays as it was when the pages are not there.
+    let Needed = (LimitPte as usize + core::mem::size_of::<MMPTE>())
+        .saturating_sub(NewLimitPte as usize)
+        / core::mem::size_of::<MMPTE>();
+    if MmAvailablePages < Needed as PFN_NUMBER {
+        let Available = MmAvailablePages;
+        MiReleasePfnLock(OldIrql);
+        crate::dbg_print!(
+            b"[MM] kernel stack cannot grow: %Iu pages free, %lu needed\n\0",
+            Available,
+            Needed as ULONG
+        );
+        return STATUS_NO_MEMORY;
+    }
 
     while (LimitPte as ULONG_PTR) >= (NewLimitPte as ULONG_PTR) {
         ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_KERNEL_STACK_EXPANSION);
@@ -494,77 +522,86 @@ pub unsafe extern "system" fn MmCreatePeb(
         return Status;
     }
 
-    RtlZeroMemory(Peb as PVOID, core::mem::size_of::<PEB>());
+    // One __try around the fill, as in the C: the PEB is user memory, and touching it can
+    // fail (no page is free, or another thread changed it). The caller gets the code.
+    if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
+        RtlZeroMemory(Peb as PVOID, core::mem::size_of::<PEB>());
 
-    (*Peb).ImageBaseAddress = (*(Process as *mut _EPROCESS)).SectionBaseAddress;
-    (*Peb).InheritedAddressSpace = (*InitialPeb).InheritedAddressSpace;
-    (*Peb).Mutant = (*InitialPeb).Mutant;
-    // (*Peb).ImageUsesLargePages = (*InitialPeb).ImageUsesLargePages; // ImageUsesLargePages not in bindgen
+        (*Peb).ImageBaseAddress = (*(Process as *mut _EPROCESS)).SectionBaseAddress;
+        (*Peb).InheritedAddressSpace = (*InitialPeb).InheritedAddressSpace;
+        (*Peb).Mutant = (*InitialPeb).Mutant;
+        // (*Peb).ImageUsesLargePages = (*InitialPeb).ImageUsesLargePages; // ImageUsesLargePages not in bindgen
 
-    (*Peb).AnsiCodePageData = (TableBase as *mut i8).add((ExpAnsiCodePageDataOffset) as usize) as *mut c_void;
-    (*Peb).OemCodePageData = (TableBase as *mut i8).add((ExpOemCodePageDataOffset) as usize) as *mut c_void;
-    (*Peb).UnicodeCaseTableData = (TableBase as *mut i8).add((ExpUnicodeCaseTableDataOffset) as usize) as *mut c_void;
+        (*Peb).AnsiCodePageData =
+            (TableBase as *mut i8).add((ExpAnsiCodePageDataOffset) as usize) as *mut c_void;
+        (*Peb).OemCodePageData =
+            (TableBase as *mut i8).add((ExpOemCodePageDataOffset) as usize) as *mut c_void;
+        (*Peb).UnicodeCaseTableData =
+            (TableBase as *mut i8).add((ExpUnicodeCaseTableDataOffset) as usize) as *mut c_void;
 
-    (*Peb).OSMajorVersion = NtMajorVersion;
-    (*Peb).OSMinorVersion = NtMinorVersion;
-    // Windows 10+ masks the build with 0xFFFF; the old 0x3FFF turns build 22000 (0x55F0) into 5616.
-    (*Peb).OSBuildNumber = (NtBuildNumber & 0xFFFF) as USHORT;
-    (*Peb).OSPlatformId = VER_PLATFORM_WIN32_NT;
-    (*Peb).OSCSDVersion = CmNtCSDVersion as USHORT;
+        (*Peb).OSMajorVersion = NtMajorVersion;
+        (*Peb).OSMinorVersion = NtMinorVersion;
+        // Windows 10+ masks the build with 0xFFFF; the old 0x3FFF turns build 22000 (0x55F0) into 5616.
+        (*Peb).OSBuildNumber = (NtBuildNumber & 0xFFFF) as USHORT;
+        (*Peb).OSPlatformId = VER_PLATFORM_WIN32_NT;
+        (*Peb).OSCSDVersion = CmNtCSDVersion as USHORT;
 
-    (*Peb).NumberOfProcessors = (KeNumberProcessors) as u32;
-    (*Peb).ImageProcessAffinityMask = (KeActiveProcessors as usize) as _;
-    (*Peb).BeingDebugged = (if (*(Process as *mut _EPROCESS)).DebugPort.is_null() { 0u8 } else { 1u8 }) as BOOLEAN;
-    (*Peb).NtGlobalFlag = NtGlobalFlag;
-    (*Peb).HeapSegmentReserve = (MmHeapSegmentReserve) as _;
-    (*Peb).HeapSegmentCommit = (MmHeapSegmentCommit) as _;
-    (*Peb).HeapDeCommitTotalFreeThreshold = (MmHeapDeCommitTotalFreeThreshold) as _;
-    (*Peb).HeapDeCommitFreeBlockThreshold = (MmHeapDeCommitFreeBlockThreshold) as _;
-    (*Peb).CriticalSectionTimeout = LARGE_INTEGER { QuadPart: MmCriticalSectionTimeout };
-    (*Peb).MinimumStackCommit = (MmMinimumStackCommitInBytes) as _;
-    (*Peb).MaximumNumberOfHeaps = ((PAGE_SIZE - core::mem::size_of::<PEB>()) / core::mem::size_of::<PVOID>()) as u32;
-    (*Peb).ProcessHeaps = (Peb as *mut u8).add(core::mem::size_of::<PEB>()) as *mut *mut c_void;
+        (*Peb).NumberOfProcessors = (KeNumberProcessors) as u32;
+        (*Peb).ImageProcessAffinityMask = (KeActiveProcessors as usize) as _;
+        (*Peb).BeingDebugged = (if (*(Process as *mut _EPROCESS)).DebugPort.is_null() {
+            0u8
+        } else {
+            1u8
+        }) as BOOLEAN;
+        (*Peb).NtGlobalFlag = NtGlobalFlag;
+        (*Peb).HeapSegmentReserve = (MmHeapSegmentReserve) as _;
+        (*Peb).HeapSegmentCommit = (MmHeapSegmentCommit) as _;
+        (*Peb).HeapDeCommitTotalFreeThreshold = (MmHeapDeCommitTotalFreeThreshold) as _;
+        (*Peb).HeapDeCommitFreeBlockThreshold = (MmHeapDeCommitFreeBlockThreshold) as _;
+        (*Peb).CriticalSectionTimeout = LARGE_INTEGER {
+            QuadPart: MmCriticalSectionTimeout,
+        };
+        (*Peb).MinimumStackCommit = (MmMinimumStackCommitInBytes) as _;
+        (*Peb).MaximumNumberOfHeaps =
+            ((PAGE_SIZE - core::mem::size_of::<PEB>()) / core::mem::size_of::<PVOID>()) as u32;
+        (*Peb).ProcessHeaps = (Peb as *mut u8).add(core::mem::size_of::<PEB>()) as *mut *mut c_void;
 
-    if !(*(Process as *mut _EPROCESS)).Session.is_null() {
-        (*Peb).SessionId = MmGetSessionId(Process);
-    }
-
-    // C: `_SEH2_TRY { NtHeaders = RtlImageNtHeader(..); } _SEH2_EXCEPT { detach;
-    // return STATUS_INVALID_IMAGE_PROTECT; }`. The headers are read through the new
-    // process's view of the image, so this is the first touch of a page that must come
-    // in from the image FILE, and that read can fail: an amd64 modrun boot bugchecked
-    // 0x1E (c0000006, STATUS_IN_PAGE_ERROR) in RtlpImageNtHeaderEx here. Touch the
-    // header page through the protected copy first, and use a captured copy after.
-    if ntkrnl_sys::probe::read_back((*Peb).ImageBaseAddress as *const u16).is_err() {
-        KeDetachProcess();
-        return STATUS_INVALID_IMAGE_PROTECT;
-    }
-    let NtHeaders = RtlImageNtHeader((*Peb).ImageBaseAddress);
-    if NtHeaders.is_null() {
-        KeDetachProcess();
-        return STATUS_INVALID_IMAGE_PROTECT;
-    }
-    let Nt: _IMAGE_NT_HEADERS = match ntkrnl_sys::probe::read_back(NtHeaders as *const _IMAGE_NT_HEADERS) {
-        Ok(h) => h,
-        Err(_) => {
-            KeDetachProcess();
-            return STATUS_INVALID_IMAGE_PROTECT;
+        if !(*(Process as *mut _EPROCESS)).Session.is_null() {
+            (*Peb).SessionId = MmGetSessionId(Process);
         }
+    }) {
+        KeDetachProcess();
+        return code;
+    }
+
+    // As in the C, one __try around finding and reading the NT headers. They are read
+    // through the new process's view of the image, so this first touch brings a page in
+    // from the image FILE, and that can fail. A copy is used from here on.
+    let Captured = ntkrnl_sys::seh::try_except_all(|| {
+        let NtHeaders = RtlImageNtHeader((*Peb).ImageBaseAddress);
+        if NtHeaders.is_null() {
+            None
+        } else {
+            ntkrnl_sys::probe::read_back(NtHeaders as *const _IMAGE_NT_HEADERS).ok()
+        }
+    });
+    let Ok(Some(Nt)) = Captured else {
+        KeDetachProcess();
+        return STATUS_INVALID_IMAGE_PROTECT;
     };
     let Characteristics = Nt.FileHeader.Characteristics;
 
-    if !NtHeaders.is_null() {
+    // And one __try around reading the load config and writing what the image says into the
+    // PEB. False: the config directory failed its probe.
+    let Filled = ntkrnl_sys::seh::try_except_all(|| {
         let ImageConfigData = RtlImageDirectoryEntryToData(
             (*Peb).ImageBaseAddress,
             1u8,
             (IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG) as u16,
             &mut ViewSize as *mut SIZE_T as *mut ULONG,
         ) as PIMAGE_LOAD_CONFIG_DIRECTORY;
-        // C: this block is one _SEH2_TRY whose handler detaches and returns
-        // STATUS_INVALID_IMAGE_PROTECT. The config directory lives in the user
-        // mapping of the image, so the probe and the two field reads below must
-        // not raise/fault unhandled. (The port probed size_of::<c_void>() = 1 byte
-        // here; the C probes sizeof(IMAGE_LOAD_CONFIG_DIRECTORY).)
+        // The config directory lives in the user mapping of the image too. (The port probed
+        // size_of::<c_void>() = 1 byte here; the C probes sizeof(IMAGE_LOAD_CONFIG_DIRECTORY).)
         #[inline(always)]
         fn pointee_size<T>(_: *const T) -> usize { core::mem::size_of::<T>() }
         let mut ConfigCSDVersion: USHORT = 0;
@@ -599,10 +636,7 @@ pub unsafe extern "system" fn MmCreatePeb(
                     ConfigCSDVersion = csd;
                     ConfigAffinityMask = mask;
                 }
-                Err(_) => {
-                    KeDetachProcess();
-                    return STATUS_INVALID_IMAGE_PROTECT;
-                }
+                Err(_) => return false,
             }
         }
 
@@ -629,6 +663,11 @@ pub unsafe extern "system" fn MmCreatePeb(
             (*Peb).ImageProcessAffinityMask = AFFINITY_MASK(MmRotatingUniprocessorNumber as _) as _;
             MmRotatingUniprocessorNumber = (MmRotatingUniprocessorNumber + 1) % (KeNumberProcessors) as u32;
         }
+        true
+    });
+    if !matches!(Filled, Ok(true)) {
+        KeDetachProcess();
+        return STATUS_INVALID_IMAGE_PROTECT;
     }
 
     // WoW64 (arm64/amd64 host): an i386 image gets a PEB32 below 2GB and the
@@ -651,34 +690,6 @@ pub unsafe extern "system" fn MmCreatePeb(
             return Status;
         }
         let Peb32 = Peb32Base as *mut _PEB32;
-        RtlZeroMemory(Peb32 as PVOID, core::mem::size_of::<_PEB32>());
-
-        (*Peb32).InheritedAddressSpace = (*Peb).InheritedAddressSpace;
-        (*Peb32).Mutant = (*Peb).Mutant as ULONG_PTR as u32;
-        (*Peb32).ImageBaseAddress = (*Peb).ImageBaseAddress as ULONG_PTR as u32;
-        // NLS pointers: the 64-bit NLS view lives above 4GB, so a truncated copy
-        // would be a wild guest pointer. Left 0 for now; a guest-visible low view
-        // is owed when 32-bit code starts consuming NLS (Phase C, later step).
-        (*Peb32).OSMajorVersion = (*Peb).OSMajorVersion;
-        (*Peb32).OSMinorVersion = (*Peb).OSMinorVersion;
-        (*Peb32).OSBuildNumber = (*Peb).OSBuildNumber;
-        (*Peb32).OSPlatformId = (*Peb).OSPlatformId;
-        (*Peb32).OSCSDVersion = (*Peb).OSCSDVersion;
-        (*Peb32).NumberOfProcessors = (*Peb).NumberOfProcessors;
-        (*Peb32).BeingDebugged = (*Peb).BeingDebugged;
-        (*Peb32).NtGlobalFlag = (*Peb).NtGlobalFlag;
-        (*Peb32).CriticalSectionTimeout = (*Peb).CriticalSectionTimeout;
-        (*Peb32).HeapSegmentReserve = (*Peb).HeapSegmentReserve as u32;
-        (*Peb32).HeapSegmentCommit = (*Peb).HeapSegmentCommit as u32;
-        (*Peb32).HeapDeCommitTotalFreeThreshold = (*Peb).HeapDeCommitTotalFreeThreshold as u32;
-        (*Peb32).HeapDeCommitFreeBlockThreshold = (*Peb).HeapDeCommitFreeBlockThreshold as u32;
-        (*Peb32).MaximumNumberOfHeaps =
-            ((PAGE_SIZE as usize - core::mem::size_of::<_PEB32>()) / core::mem::size_of::<u32>()) as u32;
-        (*Peb32).ProcessHeaps = (Peb32 as usize as u32) + core::mem::size_of::<_PEB32>() as u32;
-        (*Peb32).ImageSubsystem = (*Peb).ImageSubsystem;
-        (*Peb32).ImageSubsystemMajorVersion = (*Peb).ImageSubsystemMajorVersion;
-        (*Peb32).ImageSubsystemMinorVersion = (*Peb).ImageSubsystemMinorVersion;
-        (*Peb32).SessionId = (*Peb).SessionId;
 
         // NLS tables for the 32-bit world: the 64-bit view above (MEM_TOP_DOWN)
         // lands high, so map a SECOND view of the NLS section constrained below
@@ -701,18 +712,53 @@ pub unsafe extern "system" fn MmCreatePeb(
             0,
             PAGE_READONLY,
         );
-        if NlsStatus >= 0 && (Nls32Base as usize) < 0x8000_0000 {
-            (*Peb32).AnsiCodePageData =
-                (Nls32Base as usize + ExpAnsiCodePageDataOffset as usize) as u32;
-            (*Peb32).OemCodePageData =
-                (Nls32Base as usize + ExpOemCodePageDataOffset as usize) as u32;
-            (*Peb32).UnicodeCaseTableData =
-                (Nls32Base as usize + ExpUnicodeCaseTableDataOffset as usize) as u32;
-        } else {
-            MiWow64TraceHex(
-                b"[MM] MmCreatePeb: below-2GB NLS view FAILED status=\0".as_ptr() as *const i8,
-                NlsStatus as usize,
-            );
+        // Guarded like the 64-bit PEB above: this too is user memory.
+        if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
+            RtlZeroMemory(Peb32 as PVOID, core::mem::size_of::<_PEB32>());
+
+            (*Peb32).InheritedAddressSpace = (*Peb).InheritedAddressSpace;
+            (*Peb32).Mutant = (*Peb).Mutant as ULONG_PTR as u32;
+            (*Peb32).ImageBaseAddress = (*Peb).ImageBaseAddress as ULONG_PTR as u32;
+            // NLS pointers: the 64-bit NLS view lives above 4GB, so a truncated copy
+            // would be a wild guest pointer. Left 0 for now; a guest-visible low view
+            // is owed when 32-bit code starts consuming NLS (Phase C, later step).
+            (*Peb32).OSMajorVersion = (*Peb).OSMajorVersion;
+            (*Peb32).OSMinorVersion = (*Peb).OSMinorVersion;
+            (*Peb32).OSBuildNumber = (*Peb).OSBuildNumber;
+            (*Peb32).OSPlatformId = (*Peb).OSPlatformId;
+            (*Peb32).OSCSDVersion = (*Peb).OSCSDVersion;
+            (*Peb32).NumberOfProcessors = (*Peb).NumberOfProcessors;
+            (*Peb32).BeingDebugged = (*Peb).BeingDebugged;
+            (*Peb32).NtGlobalFlag = (*Peb).NtGlobalFlag;
+            (*Peb32).CriticalSectionTimeout = (*Peb).CriticalSectionTimeout;
+            (*Peb32).HeapSegmentReserve = (*Peb).HeapSegmentReserve as u32;
+            (*Peb32).HeapSegmentCommit = (*Peb).HeapSegmentCommit as u32;
+            (*Peb32).HeapDeCommitTotalFreeThreshold = (*Peb).HeapDeCommitTotalFreeThreshold as u32;
+            (*Peb32).HeapDeCommitFreeBlockThreshold = (*Peb).HeapDeCommitFreeBlockThreshold as u32;
+            (*Peb32).MaximumNumberOfHeaps = ((PAGE_SIZE as usize - core::mem::size_of::<_PEB32>())
+                / core::mem::size_of::<u32>()) as u32;
+            (*Peb32).ProcessHeaps = (Peb32 as usize as u32) + core::mem::size_of::<_PEB32>() as u32;
+            (*Peb32).ImageSubsystem = (*Peb).ImageSubsystem;
+            (*Peb32).ImageSubsystemMajorVersion = (*Peb).ImageSubsystemMajorVersion;
+            (*Peb32).ImageSubsystemMinorVersion = (*Peb).ImageSubsystemMinorVersion;
+            (*Peb32).SessionId = (*Peb).SessionId;
+
+            if NlsStatus >= 0 && (Nls32Base as usize) < 0x8000_0000 {
+                (*Peb32).AnsiCodePageData =
+                    (Nls32Base as usize + ExpAnsiCodePageDataOffset as usize) as u32;
+                (*Peb32).OemCodePageData =
+                    (Nls32Base as usize + ExpOemCodePageDataOffset as usize) as u32;
+                (*Peb32).UnicodeCaseTableData =
+                    (Nls32Base as usize + ExpUnicodeCaseTableDataOffset as usize) as u32;
+            } else {
+                MiWow64TraceHex(
+                    b"[MM] MmCreatePeb: below-2GB NLS view FAILED status=\0".as_ptr() as *const i8,
+                    NlsStatus as usize,
+                );
+            }
+        }) {
+            KeDetachProcess();
+            return code;
         }
 
         (*(Process as *mut _EPROCESS)).Wow64Process = Peb32 as *mut _WOW64_PROCESS;
@@ -1031,6 +1077,8 @@ pub unsafe extern "system" fn MmInitializeProcessAddressSpace(
     {
         Status = MiInsertSharedUserPageVad(Process);
         if Status < 0 {
+            // The caller deletes the process, so the thread must not stay attached to it.
+            KeDetachProcess();
             return Status;
         }
     }
@@ -1132,6 +1180,53 @@ pub unsafe extern "system" fn MmInitializeHandBuiltProcess2(Process: PEPROCESS) 
     STATUS_SUCCESS
 }
 
+/// A zeroed page for a process that is being created, or 0 when no page is free.
+pub(crate) unsafe fn MiTakeZeroedProcessPage(Process: PEPROCESS) -> PFN_NUMBER {
+    let OldIrql = MiAcquirePfnLock();
+    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
+    let mut Page = MiRemoveZeroPageSafe(Color) as PFN_NUMBER;
+    let Zeroed = Page != 0;
+    if !Zeroed {
+        Page = MiRemoveAnyPage(Color);
+    }
+    MiReleasePfnLock(OldIrql);
+    if Page == 0 {
+        crate::dbg_print!(b"[MM] no page for a new process\n\0");
+    } else if !Zeroed {
+        MiZeroPhysicalPage(Page);
+    }
+    Page
+}
+
+/// Undo [`MiTakeZeroedProcessPage`]; a 0 entry is a page that was never taken.
+pub(crate) unsafe fn MiGiveBackProcessPages(Pages: &[PFN_NUMBER]) {
+    let OldIrql = MiAcquirePfnLock();
+    for &Page in Pages {
+        if Page != 0 {
+            MiInsertPageInFreeList(Page);
+        }
+    }
+    MiReleasePfnLock(OldIrql);
+}
+
+/// The page directory and the page table that `MiArchCreateProcessAddressSpace` takes for
+/// hyperspace, found through the top table in `HyperIndex`. The process need not be attached.
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+pub(crate) unsafe fn MiHyperSpaceTablePages(HyperIndex: PFN_NUMBER) -> [PFN_NUMBER; 2] {
+    // Each table maps the next one with its first entry.
+    let First = |Table: PFN_NUMBER| {
+        let mut OldIrql: KIRQL = 0;
+        let Process = PsGetCurrentProcess() as PEPROCESS;
+        let Entries =
+            super::hypermap::MiMapPageInHyperSpace(Process as _, Table, &mut OldIrql) as PMMPTE;
+        let Next = PFN_FROM_PTE(Entries);
+        super::hypermap::MiUnmapPageInHyperSpace(Process as _, Entries as PVOID, OldIrql);
+        Next
+    };
+    let Directory = First(HyperIndex);
+    [Directory, First(Directory)]
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn MmCreateProcessAddressSpace(
     MinWs: ULONG,
@@ -1140,45 +1235,20 @@ pub unsafe extern "system" fn MmCreateProcessAddressSpace(
 ) -> BOOLEAN {
     let Process = opaque_ptr(Process);
     let DirectoryTableBase = opaque_ptr(DirectoryTableBase);
-    let mut OldIrql: KIRQL;
-    let mut TableBaseIndex: PFN_NUMBER;
-    let mut HyperIndex: PFN_NUMBER;
-    let mut WsListIndex: PFN_NUMBER;
-    let Color: ULONG;
+    (*(Process as *mut _EPROCESS)).NextPageColor =
+        RtlRandom(core::ptr::addr_of_mut!(MmProcessColorSeed)) as USHORT;
 
-    (*(Process as *mut _EPROCESS)).NextPageColor = RtlRandom(core::ptr::addr_of_mut!(MmProcessColorSeed)) as USHORT;
+    KeInitializeSpinLock(core::ptr::addr_of_mut!(
+        (*(Process as *mut _EPROCESS)).HyperSpaceLock
+    ));
 
-    KeInitializeSpinLock(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).HyperSpaceLock));
-
-    OldIrql = MiAcquirePfnLock();
-
-    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
-    ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGE_DIRECTORY);
-    TableBaseIndex = (MiRemoveZeroPageSafe(Color)) as usize;
-    if TableBaseIndex == 0 {
-        TableBaseIndex = MiRemoveAnyPage(Color);
-        MiReleasePfnLock(OldIrql);
-        MiZeroPhysicalPage(TableBaseIndex);
-        OldIrql = MiAcquirePfnLock();
-    }
-    ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGE_DIRECTORY);
-    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
-    HyperIndex = (MiRemoveZeroPageSafe(Color)) as usize;
-    if HyperIndex == 0 {
-        HyperIndex = MiRemoveAnyPage(Color);
-        MiReleasePfnLock(OldIrql);
-        MiZeroPhysicalPage(HyperIndex);
-        OldIrql = MiAcquirePfnLock();
-    }
-    ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGE_TABLE);
-    let Color = MI_GET_NEXT_PROCESS_COLOR(Process as *mut c_void);
-    WsListIndex = (MiRemoveZeroPageSafe(Color)) as usize;
-    if WsListIndex == 0 {
-        WsListIndex = MiRemoveAnyPage(Color);
-        MiReleasePfnLock(OldIrql);
-        MiZeroPhysicalPage(WsListIndex);
-    } else {
-        MiReleasePfnLock(OldIrql);
+    // One page each for the page directory, hyperspace and the working set list.
+    let TableBaseIndex = MiTakeZeroedProcessPage(Process);
+    let HyperIndex = MiTakeZeroedProcessPage(Process);
+    let WsListIndex = MiTakeZeroedProcessPage(Process);
+    if TableBaseIndex == 0 || HyperIndex == 0 || WsListIndex == 0 {
+        MiGiveBackProcessPages(&[WsListIndex, HyperIndex, TableBaseIndex]);
+        return 0u8;
     }
 
     (*(Process as *mut _EPROCESS)).WorkingSetPage = (WsListIndex) as _;
@@ -1190,11 +1260,7 @@ pub unsafe extern "system" fn MmCreateProcessAddressSpace(
         MmTraceIrql(b"CreateProcAS-before-MiArch\0".as_ptr() as *const i8);
     }
     if MiArchCreateProcessAddressSpace(Process, DirectoryTableBase as *mut _ as *mut _) == 0 {
-        OldIrql = MiAcquirePfnLock();
-        MiInsertPageInFreeList(WsListIndex);
-        MiInsertPageInFreeList(HyperIndex);
-        MiInsertPageInFreeList(TableBaseIndex);
-        MiReleasePfnLock(OldIrql);
+        MiGiveBackProcessPages(&[WsListIndex, HyperIndex, TableBaseIndex]);
         (*(Process as *mut _EPROCESS)).WorkingSetPage = 0;
         *DirectoryTableBase.add(0) = 0;
         *DirectoryTableBase.add(1) = 0;
@@ -1301,6 +1367,25 @@ pub unsafe extern "system" fn MmDeleteProcessAddressSpace(Process: PEPROCESS) {
         RemoveEntryList(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Vm.WorkingSetExpansionLinks) as *mut _);
     }
     MiReleaseExpansionLock(OldIrql);
+
+    // Creation failed before MmInitializeProcessAddressSpace: the pages were never entered in
+    // the PFN database, so they go straight back.
+    if (*(Process as *mut _EPROCESS))
+        .__bindgen_anon_2
+        .__bindgen_anon_1
+        .AddressSpaceInitialized()
+        == 1
+    {
+        let Tables = (*(Process as *mut _EPROCESS)).Pcb.DirectoryTableBase;
+        let HyperIndex = (Tables[1] >> PAGE_SHIFT) as PFN_NUMBER;
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+        MiGiveBackProcessPages(&MiHyperSpaceTablePages(HyperIndex));
+        MiGiveBackProcessPages(&[
+            (*(Process as *mut _EPROCESS)).WorkingSetPage as PFN_NUMBER,
+            HyperIndex,
+            (Tables[0] >> PAGE_SHIFT) as PFN_NUMBER,
+        ]);
+    }
 
     OldIrql = MiAcquirePfnLock();
 

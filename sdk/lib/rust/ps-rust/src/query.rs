@@ -377,12 +377,15 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
 
     match ProcessInformationClass {
         ProcessBasicInformation => {
-            let ProcessBasicInfo = ProcessInformation as PPROCESS_BASIC_INFORMATION;
+            // The caller asks for PROCESS_EXTENDED_BASIC_INFORMATION by its length. Windows 11
+            // does not look at the `Size` it passes in, and fills it.
+            const BASIC: ULONG = core::mem::size_of::<PROCESS_BASIC_INFORMATION>() as ULONG;
+            const EXTENDED: ULONG = core::mem::size_of::<_PROCESS_EXTENDED_BASIC_INFORMATION>() as ULONG;
 
-            if ProcessInformationLength != core::mem::size_of::<PROCESS_BASIC_INFORMATION>() as ULONG {
+            if ProcessInformationLength != BASIC && ProcessInformationLength != EXTENDED {
                 Status = STATUS_INFO_LENGTH_MISMATCH;
             } else {
-                Length = core::mem::size_of::<PROCESS_BASIC_INFORMATION>() as ULONG;
+                Length = ProcessInformationLength;
 
                 Status = ObReferenceObjectByHandle(
                     ProcessHandle,
@@ -398,6 +401,25 @@ pub unsafe extern "system" fn NtQueryInformationProcess(
                         return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
                     };
                     let process = Process.as_ptr() as *mut _EPROCESS;
+                    let ProcessBasicInfo = if Length == EXTENDED {
+                        let Extended = ProcessInformation as *mut _PROCESS_EXTENDED_BASIC_INFORMATION;
+                        // IsWow64Process stays true when the process has ended, unlike the
+                        // answer to ProcessWow64Information. We have no protected processes
+                        // (bit 0; System is one on Windows) and nothing behind bits 3 and up.
+                        let mut Flags: ULONG = 0;
+                        #[cfg(target_pointer_width = "64")]
+                        if !(*process).Wow64Process.is_null() {
+                            Flags |= 1 << 1;
+                        }
+                        if (*process).__bindgen_anon_2.__bindgen_anon_1.ProcessDelete() != 0 {
+                            Flags |= 1 << 2;
+                        }
+                        (*Extended).Size = EXTENDED as SIZE_T;
+                        (*Extended).__bindgen_anon_1.Flags = Flags;
+                        &raw mut (*Extended).BasicInfo
+                    } else {
+                        ProcessInformation as PPROCESS_BASIC_INFORMATION
+                    };
                     (*ProcessBasicInfo).ExitStatus = (*process).ExitStatus;
                     (*ProcessBasicInfo).PebBaseAddress = (*process).Peb;
                     (*ProcessBasicInfo).AffinityMask = (*process).Pcb.Affinity;

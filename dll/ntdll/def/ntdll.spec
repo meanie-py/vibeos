@@ -1322,6 +1322,9 @@
 @ cdecl -arch=x86_64 -private atan2(double double)
 @ stdcall RtlWow64EnableFsRedirection(long)
 @ stdcall RtlWow64EnableFsRedirectionEx(long ptr)
+@ stdcall RtlWow64GetCurrentMachine()
+@ stdcall RtlWow64GetProcessMachines(ptr ptr ptr)
+@ stdcall RtlWow64IsWowGuestMachineSupported(long ptr)
 # WoW64 syscall dispatch slot (i386 only): every user Nt* stub calls through
 # this pointer (syscalls.inc STUBCODE_U). Native boots: static fallback to the
 # SharedUserData->SystemCall path. Under WoW64 the host wow64.dll patches the
@@ -2515,12 +2518,9 @@
 @ stub -arch=win64 -version=0xA00+ RtlWow64ChangeThreadState
 @ stub -arch=win64 -version=0xA00+ RtlWow64GetCpuAreaEnabledFeatures
 @ stub -arch=win64 -version=0xA00+ RtlWow64GetCpuAreaInfo
-@ stub -version=0xA00+ RtlWow64GetCurrentMachine
 @ stub -version=0xA00+ RtlWow64GetEquivalentMachineCHPE
-@ stub -version=0xA00+ RtlWow64GetProcessMachines
 @ stub -version=0xA00+ RtlWow64GetSharedInfoProcess
 @ stub -arch=win64 -version=0xA00+ RtlWow64GetThreadSelectorEntry
-@ stub -version=0xA00+ RtlWow64IsWowGuestMachineSupported
 @ stub -arch=win64 -version=0xA00+ RtlWow64PopAllCrossProcessWorkFromWorkList
 @ stub -arch=win64 -version=0xA00+ RtlWow64PopCrossProcessWorkFromFreeList
 @ stub -arch=win64 -version=0xA00+ RtlWow64PushCrossProcessWorkOntoFreeList
