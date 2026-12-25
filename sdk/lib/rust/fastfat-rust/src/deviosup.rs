@@ -1619,6 +1619,16 @@ pub unsafe extern "system" fn FatSingleAsync(
     DebugTrace!(0, (Dbg) as i32, b"ByteCount     = %08lx\n\0".as_ptr() as *const i8, ByteCount);
     DebugTrace!(0, (Dbg) as i32, b"Irp           = %p\n\0".as_ptr() as *const i8, Irp as *const core::ffi::c_void);
 
+    // Again, as late as possible: the stop may have come since FatCommonWrite looked.
+    if (*IrpContext).MajorFunction as u32 == IRP_MJ_WRITE as u32
+        && crate::write_stop::refuses((Vcb).cast(), (Irp).cast())
+    {
+        FatRaiseStatus(
+            (IrpContext).cast(),
+            crate::write_stop::STATUS_MEDIA_WRITE_PROTECTED,
+        );
+    }
+
     if (*(Vcb as *mut _VCB)).VerifyThread == KeGetCurrentThread() as *mut _ {
         SetFlag!((*(IrpContext as *mut _IRP_CONTEXT)).Flags, IRP_CONTEXT_FLAG_OVERRIDE_VERIFY);
     }
