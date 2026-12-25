@@ -2451,6 +2451,7 @@ sdk/lib/rust/ndis-rust/src/ndis/miniport.rs	drivers/network/ndis/ndis/miniport.c
 sdk/lib/rust/ndis-rust/src/ndis/misc.rs	drivers/network/ndis/ndis/misc.c	-
 sdk/lib/rust/ndis-rust/src/ndis/ndis6.rs	drivers/network/ndis/ndis/workitem.c	-
 sdk/lib/rust/ndis-rust/src/ndis/protocol.rs	drivers/network/ndis/ndis/protocol.c	-
+sdk/lib/rust/ndis-rust/src/ndis/rwlock_core.rs	drivers/network/ndis/ndis/control.c	71db011b0b4631ef
 sdk/lib/rust/ndis-rust/src/ndis/string.rs	drivers/network/ndis/ndis/string.c	-
 sdk/lib/rust/ndis-rust/src/ndis/time.rs	drivers/network/ndis/ndis/time.c	-
 sdk/lib/rust/ndisuio-rust/src/ndisuio/createclose.rs	drivers/network/ndisuio/createclose.c	-

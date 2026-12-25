@@ -9622,6 +9622,16 @@ would, skip the stack/CR3/TEB switch already T's. Proved by the path firing (`[S
 resolved in place on CPU1` then `CreateProcessW returned` and the desktop), not by a soak going
 quiet.
 
+### A driver crate gets the single-processor half of `feature = "smp"`
+
+**Symptom.** Per-processor slots of a driver are shared by all processors: the built `ndis.sys` had no
+read of the processor number at all (no `gs:` on amd64, no `tpidr_el1` on arm64). **Cause.** Only the
+kernel and HAL crates set `ntkrnl-sys/smp`; a driver crate gets the `not(smp)` body of an inline, there
+`KeGetCurrentProcessorNumber() == 0`. **Fix.** An inline a driver may call has one body, right on every
+kernel. **Before the number becomes real,** read each user: a constant 0 also hides a thread that moves
+between setting and clearing its slot (`ProIndicatePacket`), and counters that nobody ever waited on
+(`NdisAcquireReadWriteLock`).
+
 ### SMP-only C code dropped, or a lock the C declares and never takes `[§9.95]`
 Upstream's `CONFIG_SMP` code was never validated, so **treat every inherited `CONFIG_SMP`
 primitive as unreviewed, and sweep every `CONFIG_SMP` block in the C for one that never made it
