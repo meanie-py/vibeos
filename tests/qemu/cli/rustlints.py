@@ -15,7 +15,7 @@ from pathlib import Path
 
 from tools.source_walk import source_files
 
-from . import hostjobs
+from . import hostjobs, land
 
 SENTINEL = "VIBEOS_LINT"
 
@@ -377,9 +377,22 @@ BINARY_RULES = (
     "wow64_layer_binding",
 )
 
+# The rules about the kernel or its boot media (cli_check.rs KERNEL_RULES).
+KERNEL_RULES = ("sacred_primitives", "boot_drivers_installed")
+
 # Post-link rules only `check --strict --scope arch` runs, never build's post-build step
 # (cli_check.rs STRICT_BINARY_RULES).
 STRICT_BINARY_RULES = ("scan_import_shadows",)
+
+
+def has_kernel(arch: str) -> bool:
+    """Exactly the arches that boot (vibeos_build::has_kernel); i386 is user mode only."""
+    return arch in land.FULL_ARCHES
+
+
+def built_image(arch: str) -> str:
+    """The image under build-<arch> that says it is built (vibeos_build::built_image)."""
+    return "ntoskrnl/ntoskrnl.exe" if has_kernel(arch) else "dll/ntdll/ntdll.dll"
 
 
 def binary_names(arch: str) -> list[str]:
@@ -388,6 +401,7 @@ def binary_names(arch: str) -> list[str]:
         for name in BINARY_RULES
         if (name != "scan_export_thunks" or arch == "amd64")
         and (name != "scan_xchg_ebx_deref" or arch == "i386")
+        and (name not in KERNEL_RULES or has_kernel(arch))
     ]
 
 

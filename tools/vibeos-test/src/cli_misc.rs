@@ -382,7 +382,15 @@ fn diffoscope(a: &Path, b: &Path) {
 /// the terminal: when it started, or None if it failed.
 fn build_clean(repo: &Path, arch: &str, label: &str) -> Option<std::time::SystemTime> {
     println!("\n[repro verify] {label}: build --arch {arch} --clean --no-cache, no cell cache ...");
-    let since = std::time::SystemTime::now();
+    // From a file, as the images' own times are: the kernel stamps files with a clock that can
+    // lag `SystemTime::now()` by a tick, and a quick build then looked older than its start.
+    let since = match tempfile::tempfile().and_then(|f| f.metadata()?.modified()) {
+        Ok(t) => t,
+        Err(e) => {
+            println!("[repro verify] {label}: no start time: {e}");
+            return None;
+        }
+    };
     Command::new(repo.join("vibeos-cli"))
         .args(["build", "--arch", arch, "--clean", "--no-cache"])
         .env("VIBEOS_CELL_CACHE", "0")

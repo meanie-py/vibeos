@@ -564,10 +564,10 @@ def _record_committed_drift(run: Run, cp: subprocess.CompletedProcess) -> None:
 ALWAYS_STRICT_BINARY = frozenset({"freeldr_size", "boot_drivers_installed", "wow64_layer_binding"})
 
 
-def _no_kernel(run: Run, arch: str, names: Iterable[str], *, strict: bool) -> None:
-    """The post-link rules of an arch without a kernel image (cli_check.rs `no_kernel`): a
+def _not_built(run: Run, arch: str, names: Iterable[str], *, strict: bool) -> None:
+    """The post-link rules of an arch that is not built (cli_check.rs `not_built`): a
     failure when the arch was to be judged, unless the gate says its build failed."""
-    kernel = f"build-{arch}/ntoskrnl/ntoskrnl.exe"
+    kernel = f"build-{arch}/{rustlints.built_image(arch)}"
     unbuilt = arch in os.environ.get("VIBEOS_GATE_UNBUILT", "").split(",")
     for name in names:
         if not strict:
@@ -583,8 +583,8 @@ def run_strict_binary_lints(run: Run, repo: Path, arch: str) -> None:
     """The strict-only post-link rules (rustlints.STRICT_BINARY_RULES), which `check
     --strict --scope arch` runs and build's post-build step does not. The native door
     overlaps them with the shared invocation; this fallback runs them after it."""
-    if not (repo / f"build-{arch}" / "ntoskrnl/ntoskrnl.exe").is_file():
-        _no_kernel(run, arch, rustlints.STRICT_BINARY_RULES, strict=True)
+    if not (repo / f"build-{arch}" / rustlints.built_image(arch)).is_file():
+        _not_built(run, arch, rustlints.STRICT_BINARY_RULES, strict=True)
         return
     names: list[str] = list(rustlints.STRICT_BINARY_RULES)
     results = rustlints.run_binary(
@@ -604,9 +604,8 @@ def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool, asked: bo
     Preserve architecture exclusions and the existing per-stage exit-code policy.
     `asked`: `check --strict` was told to judge this arch, so no kernel image is a failure.
     """
-    ntos = repo / f"build-{arch}" / "ntoskrnl/ntoskrnl.exe"
-    if not ntos.is_file():
-        _no_kernel(run, arch, rustlints.BINARY_RULES, strict=asked)
+    if not (repo / f"build-{arch}" / rustlints.built_image(arch)).is_file():
+        _not_built(run, arch, rustlints.BINARY_RULES, strict=asked)
         return
     names = rustlints.binary_names(arch)
     results = rustlints.run_binary(
@@ -618,6 +617,8 @@ def run_binary_lints(run: Run, repo: Path, arch: str, *, strict: bool, asked: bo
     for name in rustlints.BINARY_RULES:
         if name not in results:
             reason = "amd64-only scan" if name == "scan_export_thunks" else "i386-only scan"
+            if name in rustlints.KERNEL_RULES and not rustlints.has_kernel(arch):
+                reason = "this arch has no kernel"
             run.add(Stage(name, status="skip", detail=reason))
             continue
         cp = results[name]

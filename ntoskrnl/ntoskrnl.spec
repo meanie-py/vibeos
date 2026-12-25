@@ -770,8 +770,8 @@
 # and needs it for _MmCopy{From,To}Caller — and it CANNOT carry its own copy on
 # i386, where the primitive is a fault-fixup whose exception table lives in the
 # kernel's KiTrap0EHandler and keys on a link-time PC (field manual §9.122).
-# amd64/arm64: the native-SEH shim in ntoskrnl/kmsafecopy.c. i386: the extable
-# primitive in ntoskrnl-rust ke/i386/safecopy.rs.
+# amd64/arm64: the native-SEH shim in ntoskrnl/kmsafecopy.c. i386: an extable
+# primitive, which went with the i386 kernel.
 # NOT `-private`: spec2def skips private exports when generating the IMPORT LIB
 # (spec2def.c:750), so win32k.sys would fail to link against it.
 @ cdecl KmProtectedCopyMemory(ptr ptr long)
