@@ -521,6 +521,9 @@ fn ensure(root: &Path, selected: &[String], arch: &str) -> Result<Vec<String>> {
                 script.display()
             )));
         }
+        // From before the build: a source that changes while it runs must not be recorded as
+        // what the program was built from.
+        let sources = sources_hash(root, &name)?;
         let o = Command::new("bash")
             .arg(&script)
             .arg(&a)
@@ -561,7 +564,7 @@ fn ensure(root: &Path, selected: &[String], arch: &str) -> Result<Vec<String>> {
             )));
         }
         let built: Vec<_> = outputs.into_iter().filter(|p| p.is_file()).collect();
-        write_record(root, &name, &a, &sources_hash(root, &name)?, &built)?;
+        write_record(root, &name, &a, &sources, &built)?;
         rebuilt.push(name);
     }
     Ok(rebuilt)
