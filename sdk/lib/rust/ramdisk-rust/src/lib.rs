@@ -7,9 +7,11 @@
 //! ramdisk.sys — faithful C→Rust cohab (rustconv opus mechanical).
 //! EASY leaf: pure WDM class driver — no miniport / no ISR / no DPC / no HW register I/O.
 
-pub mod types;
+mod access;
 pub mod glue;
 pub mod ramdisk;
+mod range;
+pub mod types;
 
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]

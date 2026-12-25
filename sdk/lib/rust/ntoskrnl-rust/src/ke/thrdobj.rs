@@ -230,7 +230,7 @@ unsafe fn KeQueryBasePriorityThread_impl(Thread: PKTHREAD) -> KPRIORITY {
 
     KiAcquireThreadLock(Thread);
 
-    Process = (*Thread).ApcStatePointer[0] as *mut _KPROCESS;
+    Process = (*(*Thread).ApcStatePointer[0]).Process;
 
     BaseIncrement = (*Thread).BasePriority as LONG - (*Process).BasePriority as LONG;
 
