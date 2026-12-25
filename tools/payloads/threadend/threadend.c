@@ -4,8 +4,11 @@
  * a thread ends, and it closes the handle; until then the thread object stays. The kernel once sent
  * the wrong message type, and every ended thread stayed until its process ended.
  *
+ * It also checks what a thread does that got an APC, a second suspend or its end before it first ran.
+ *
  * With no arguments this counts. "threads <how>" and "process <how>" are the copies it starts. */
 #include <windows.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -72,6 +75,69 @@ static int be_process(const char *how)
     SetEvent(OpenEventA(EVENT_ALL_ACCESS, FALSE, "threadend_ready"));
     Sleep(INFINITE);
     return 0;
+}
+
+/* ---- before the first run ---- */
+
+/* What one thread did, in order: L the loader's thread attach, A and B its two APCs, S its start. */
+static char did[8];
+static volatile LONG steps;
+static int early_bad;
+
+static void step(char what) { LONG i = InterlockedIncrement(&steps) - 1; if (i < 7) did[i] = what; }
+static void NTAPI attach(void *module, DWORD reason, void *unused) { if (reason == DLL_THREAD_ATTACH) step('L'); }
+#ifdef __i386__
+__attribute__((section(".CRT$XLF"), used)) static PIMAGE_TLS_CALLBACK on_attach = attach;
+#else
+__attribute__((section(".CRT$XLF"), used)) static const PIMAGE_TLS_CALLBACK on_attach = attach;
+#endif
+static void CALLBACK apc(ULONG_PTR what) { step((char)what); }
+static DWORD WINAPI starts(void *unused) { step('S'); return 7; }
+
+static void early(const char *what, int apcs, int suspends, int end, const char *expected, DWORD expected_code)
+{
+    int i, j, wrong = 0;
+    char seen[8] = "";
+    DWORD code = 0;
+
+    for (i = 0; i < 100; i++)
+    {
+        HANDLE thread;
+
+        memset(did, 0, sizeof(did));
+        steps = 0;
+        thread = CreateThread(NULL, 0, starts, NULL, CREATE_SUSPENDED, NULL);
+        for (j = 0; j < apcs; j++) if (!QueueUserAPC(apc, thread, 'A' + j)) wrong++;
+        for (j = 0; j < suspends; j++) if (SuspendThread(thread) != j + 1) wrong++;
+        if (end) TerminateThread(thread, 1);
+        else for (j = suspends + 1; j > 0; j--)
+        {
+            /* Nothing may run until the last resume. */
+            if (suspends) Sleep(1);
+            if (steps || ResumeThread(thread) != j) wrong++;
+        }
+        if (WaitForSingleObject(thread, 30000)) { wrong++; strcpy(did, "stuck"); }
+        GetExitCodeThread(thread, &code);
+        CloseHandle(thread);
+        if (code != expected_code || strcmp(did, expected)) { wrong++; memcpy(seen, did, sizeof(seen)); }
+        if (!strcmp(did, "stuck")) break;
+    }
+    if (wrong) early_bad = 1;
+    DbgPrint("[THREADEND] %s %d-bit, %s: \"%s\" expected, %d wrong%s%s\n", wrong ? "FAIL" : "PASS",
+             (int)sizeof(void *) * 8, what, expected, wrong, wrong ? ", last " : "", seen);
+    printf("%s %d-bit, %s: \"%s\" expected, %d wrong, last seen \"%s\" code %lu\n", wrong ? "FAIL" : "PASS",
+           (int)sizeof(void *) * 8, what, expected, wrong, wrong ? seen : did, code);
+}
+
+static int all_early(void)
+{
+    early("started suspended", 0, 0, 0, "LS", 7);
+    early("one APC before the first run", 1, 0, 0, "LAS", 7);
+    early("two APCs before the first run", 2, 0, 0, "LABS", 7);
+    early("two APCs and two more suspends", 2, 2, 0, "LABS", 7);
+    early("ended before the first run", 0, 0, 1, "", 1);
+    early("ended with an APC and a second suspend", 1, 1, 1, "", 1);
+    return early_bad;
 }
 
 /* ---- the count ---- */
@@ -205,6 +271,17 @@ static void processes(const char *exe, const char *bits, const char *how)
 
 static void all(const char *exe, const char *bits)
 {
+    PROCESS_INFORMATION pi;
+    DWORD code = 1;
+
+    if (start(exe, "early", 0, &pi))
+    {
+        if (WaitForSingleObject(pi.hProcess, 180000)) TerminateProcess(pi.hProcess, 2);
+        WaitForSingleObject(pi.hProcess, 10000);
+        GetExitCodeProcess(pi.hProcess, &code);
+        if (code) { DbgPrint("[THREADEND] FAIL %s early: exit code %lu\n", bits, code); bad++; }
+        finish(&pi);
+    }
     threads(exe, bits, "returned");
     threads(exe, bits, "killed");
     threads(exe, bits, "unstarted");
@@ -237,6 +314,7 @@ static int measure(void) { return 1; }
 
 int main(int argc, char **argv)
 {
+    if (argc == 2 && !strcmp(argv[1], "early")) return all_early();
     if (argc == 3 && !strcmp(argv[1], "threads")) return make_threads(argv[2]);
     if (argc == 3 && !strcmp(argv[1], "process")) return be_process(argv[2]);
     return measure();
