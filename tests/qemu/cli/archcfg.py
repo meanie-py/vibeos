@@ -58,7 +58,8 @@ class ArchBuild:
     ninja_targets_optional: tuple[str, ...] = ()
     needs_mkramdisk: bool = False
     # boot media path, relative to repo root. For arm64 this lives under qemu/,
-    # not build-<arch>/.
+    # not build-<arch>/. Empty: this arch makes none (i386, whose `livecd` target is
+    # its user-mode files).
     boot_media_rel: str = ""
     # Built binaries that get packaged into the boot media; their mtimes are
     # compared against boot media mtime (arm64 re-stage trap). Relative to
@@ -70,7 +71,6 @@ _CFGS = {
     "i386": ArchBuild(
         arch="i386",
         ninja_targets=("livecd",),
-        boot_media_rel="build-i386/livecd.iso",
     ),
     "amd64": ArchBuild(
         arch="amd64",

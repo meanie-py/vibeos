@@ -353,51 +353,7 @@ endif()
 
 list(APPEND ASM_SOURCE ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/zw.S)
 
-if(ARCH STREQUAL "i386")
-    list(APPEND ASM_SOURCE
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/i386/fastinterlck_asm.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/i386/ioport.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/ctxswitch.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/trap.s
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/usercall_asm.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/zeropage.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/i386/prefetch.S)
-    list(APPEND SOURCE
-        # config/i386/cmhardwr.c — replaced by Rust (ntoskrnl-rust/src/config/i386/cmhardwr.rs)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/config/i386/cmhardwr.c
-        # kd64/i386/kdx86.c — replaced by Rust (ntoskrnl-rust/src/kd64/i386/kdx86.rs)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/i386/kdx86.c
-        # ke/i386/ — replaced by Rust (ntoskrnl-rust/src/ke/i386/)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/abios.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/cpu.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/context.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/exp.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/freeze.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/irqobj.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/kiinit.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/ldt.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/mtrr.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/patpge.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/thrdini.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/traphdlr.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/usercall.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/v86vdm.c
-        # ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/i386/page.c (Rust)
-        # ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/i386/procsup.c (Rust)
-        # ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/i386/init.c (Rust)
-        # ps/i386/ — replaced by Rust (ntoskrnl-rust/src/ps/i386/)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/i386/psctx.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/i386/psldt.c
-        # vdm/ — replaced by Rust (ntoskrnl-rust/src/vdm/)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/vdm/vdmmain.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/vdm/vdmexec.c
-        # ke/x86x64/cpuinfo.c — new upstream shared x86/x64 CPU-info TU (post-fork).
-        # NOT enabled: ke/i386/cpu.c and ke/amd64/cpu.c are Rust here, so a live
-        # cpuinfo.c would duplicate symbols the Rust twins already export.
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cpuinfo.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cacheinfo.c  # Replaced by Rust (upstream 83a6af0773b)
-    )
-elseif(ARCH STREQUAL "amd64")
+if(ARCH STREQUAL "amd64")
     list(APPEND ASM_SOURCE
         ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/amd64/boot.S
         ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/amd64/ctxswitch.S

@@ -364,7 +364,7 @@ mod _force_ke_macros_symbols {
     // 2026-05-08: `KiExitSystemCallDebugChecks` translated from
     // `ke_rust_shims.c` `_saved_*` outline to a direct Rust impl in
     // `ke-macros` (i386-only — FORCEINLINE in `trap_x.h`). No force-pull
-    // needed: the existing caller in `ke/i386/traphdlr.rs` already
+    // needed: its caller in the retired i386 kernel
     // references the bare stdcall name (`_KiExitSystemCallDebugChecks@8`).
     #[cfg(target_arch = "x86")]
     #[used]

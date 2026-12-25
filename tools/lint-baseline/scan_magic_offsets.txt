@@ -22,7 +22,6 @@
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/mspatcha-rust/src/mspatcha/lzx.rs:742: if (*LENTABLE!(MAINTREE).add(0xE8 as usize)) != 0 {
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/except.rs:568: pdesk = core::ptr::read_unaligned(teb.add(0x820) as *const u64);
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/except.rs:569: delta = core::ptr::read_unaligned(teb.add(0x828) as *const u64);
-[TYPED_PTR_HEX_ARITH] sdk/lib/rust/ntoskrnl-rust/src/ke/i386/cpu.rs:1302: let IdtEntry = &mut *(*(KeGetPcr() as PKIPCR)).IDT.add(0x13);
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/version-rust/src/lib.rs:2449: *vffi = buf.offset(0x14) as *mut VS_FIXEDFILEINFO;
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/version-rust/src/lib.rs:2451: *vffi = buf.offset(0x28) as *mut VS_FIXEDFILEINFO;
 [TYPED_PTR_HEX_ARITH] sdk/lib/rust/winhlp32-rust/src/winhlp32/hlpfile.rs:1975: if buf.offset(0x15 as isize) >= (*hlpfile).topic_end {

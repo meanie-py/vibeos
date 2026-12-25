@@ -6,7 +6,7 @@ spec2def(ntkrnlmp.exe ../ntoskrnl.spec)
 
 add_asm_files(ntkrnlmp_asm ${NTKRNLMP_ASM_SOURCE})
 
-# mproc.c is now translated to Rust (ke/i386/mproc.rs, ke/amd64/mproc.rs)
+# mproc.c is now translated to Rust (ke/amd64/mproc.rs)
 # and linked via kernel-rust. The C originals are no longer compiled.
 #if(ARCH STREQUAL "i386")
 #    list(APPEND NTKRNLMP_SOURCE

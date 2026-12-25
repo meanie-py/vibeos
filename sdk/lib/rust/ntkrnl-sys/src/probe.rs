@@ -429,9 +429,9 @@ pub unsafe fn probe_write_size_t(
 // validated end-to-end (KmSafeCopySelfTest PASS after the .xdata save_next decoder
 // fix, §9.69/§9.93) — a real page fault in a callee now unwinds into the __except.
 // i386: NOT the C shim — the extable fault-fixup primitive in
-// ntoskrnl-rust ke/i386/safecopy.rs exports the same `KmProtectedCopyMemory`
+// the retired i386 kernel exported the same `KmProtectedCopyMemory`
 // symbol/ABI. Same contract (1 = copied, 0 = faulted), same MmAccessFault-first
-// semantics; no SEH involved at all. See that file for why.
+// semantics; no SEH involved at all.
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86"))]
 extern "C" {
     fn KmProtectedCopyMemory(
@@ -477,7 +477,7 @@ extern "system" {
 /// **i386: PROTECTED (2026-07-24) — but by fault fixup, not SEH.** i386 took
 /// option (b) of the two closes this comment used to list, because option (a)
 /// (frame-based kernel SEH) is still broken there — see task #18 and the
-/// 2026-07-17 spike. `ntoskrnl-rust ke/i386/safecopy.rs` exports the same
+/// 2026-07-17 spike. The i386 kernel, now retired, exported the same
 /// `KmProtectedCopyMemory` symbol as a `rep movsb` whose address is the single
 /// key of a Linux-style exception table; `KiTrap0EHandler` consults it on a
 /// kernel-mode fault MmAccessFault declined and redirects `Eip` to a fixup pad.

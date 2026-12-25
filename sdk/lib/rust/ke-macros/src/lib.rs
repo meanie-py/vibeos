@@ -789,7 +789,7 @@ use ntkrnl_sys::base::KIRQL;
 /// of a dual-decoration constraint on i386: this fn has both
 /// `extern "C"` cdecl callers (kdbg/kdb_cli.rs — uses the bare-name
 /// `extern "C"` impl below at ~line 863) AND `extern "system"` stdcall
-/// callers (ke/i386/cpu.rs — uses the `_X@4` symbol that the C
+/// callers (the retired i386 kernel — uses the `_X@4` symbol that the C
 /// trampoline in `ke_rust_shims.c` supplies by delegating to this body).
 /// Rust forbids two source-level definitions of the same name, so the
 /// dual-decoration is split across crates.
@@ -965,7 +965,7 @@ pub unsafe extern "C" fn KeGetTrapFrameStackRegister(
 // chain port; was previously captured in `ke_rust_shims.c` via the
 // `_saved_*` rename trick. Direct Rust impls here resolve the bare
 // stdcall-decorated symbol (`_KiExitSystemCallDebugChecks@8`), so the
-// Rust caller in `ke/i386/traphdlr.rs` and (defunct) C `traphdlr.c` link
+// Rust caller in the retired i386 kernel and (defunct) C `traphdlr.c` link
 // against this body directly. amd64 and arm64 don't have these — i386-only.
 // ============================================================================
 

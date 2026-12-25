@@ -38,31 +38,22 @@
 
 # ---- cargo-linked images (the boot path) ------------------------------------------------
 
-ntkrnlmp-cargo: KeInitializeProcess
+@amd64,arm64 ntkrnlmp-cargo: KeInitializeProcess
 @amd64,arm64 * : _ZN7ex_rust7sysinfo26QSI_SystemNumaProcessorMapE
-@i386 * : _RNvNtC7ex_rust7sysinfo26QSI_SystemNumaProcessorMap
 @amd64 * : _ZN7ex_rust7sysinfo29QSI_SystemNumaAvailableMemoryE
-@i386 * : _RNvNtC7ex_rust7sysinfo29QSI_SystemNumaAvailableMemory
 # KeNodeBlock is a genuine one-element array: `PKNODE KeNodeBlock[1] = { &KiNode0 };`
 # (ke/krnlinit.c) -- one NUMA node, no allocation behind it (test 1: NO). The index is a
 # runtime node number the optimizer cannot bound, so the check survives and is correct.
 # procobj.rs:242 (KeInitializeProcess's ideal-node walk, SMP kernel only), sysinfo.rs
 # 2182/2229. Graded first in the roadmap's flexible-array entry.
 
-@i386 * : MiFillSystemPageDirectory
-# MmSystemPageDirectory[PPE_PER_PAGE] (section.rs:677): PPE_PER_PAGE is 1 on i386 and 512
-# on the 64-bit arches -- an arch-sized REAL array, which is why only i386 flags it. Test 2
-# (literal 1?): NO, a named constant.
-
 @amd64 * : _ZN9kdbg_rust8i386_dis12Disassembler20disassemble_internalE
-@i386 * : _RNvMs0_NtC9kdbg_rust8i386_disNtB5_12Disassembler20disassemble_internal
 # X86_64_TABLE is `[[Dis386; 2]; 1]` (kdbg-rust i386_dis.rs:404), binutils' one-row
 # x86_64_table, indexed by the opcode entry's runtime bytemode2 (i386_dis.rs:3346). A real
 # static table, nothing allocated; the check is correct.
 
 * : _ZN7zlib_rs7inflate8inftrees13inflate_tableE
 @amd64,arm64 * : _ZN7smoltcp4wire4ipv44Repr4emitE
-@i386 * : _RINvMs5_NtNtC7smoltcp4wire4ipv4NtB6_4Repr4emitQShEBa_
 # Third-party crates from the cargo registry, both indexing SLICES: zlib-rs writes
 # `table[1]` on a `&mut [Code]` (inftrees.rs:70), smoltcp `data[field::DSCP_ECN]` on the
 # packet buffer (wire/ipv4.rs:411). Branch-derived constants; correct checks.

@@ -343,15 +343,21 @@ fn print_driver(out: &mut String, title: &str, fs: &[Value]) {
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let arch = ctx.arch.as_str();
     let kernel = ctx.build_dir.join("ntoskrnl/ntoskrnl.exe");
-    if !kernel.exists() {
+    // An arch without a kernel has only the sweep over its programs and DLLs.
+    let has_kernel = vibeos_build::provenance::has_kernel(arch);
+    if has_kernel && !kernel.exists() {
         return Err(format!("ERROR: {} not found", kernel.display()));
     }
     let obj = find_tool(ctx, arch, false).ok_or_else(|| "ERROR: No objdump found".to_string())?;
     let (findings, driver_bad, driver_known, corpus_count, bins_count) =
         rayon::scope(|_| -> Result<_, String> {
-            let k = kernel_facts(ctx, memo_identity(), &obj, &kernel, arch)?;
-            let k: Vec<Value> = serde_json::from_value(k)
-                .map_err(|e| format!("findings cache for scan_ud2:kernel: {e}"))?;
+            let k: Vec<Value> = if has_kernel {
+                let k = kernel_facts(ctx, memo_identity(), &obj, &kernel, arch)?;
+                serde_json::from_value(k)
+                    .map_err(|e| format!("findings cache for scan_ud2:kernel: {e}"))?
+            } else {
+                Vec::new()
+            };
             let nm = find_tool(ctx, arch, true)
                 .ok_or_else(|| "no nm found — driver sweep cannot run".to_string())?;
             let (bins, corpus) = find_rust_binaries(ctx, &nm)?;
@@ -395,7 +401,11 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     };
     stdout.push_str(&format!(
         "Scanning {} ({}) for {}...\n",
-        kernel.display(),
+        if has_kernel {
+            kernel.display().to_string()
+        } else {
+            "programs and DLLs".into()
+        },
         arch,
         kind
     ));

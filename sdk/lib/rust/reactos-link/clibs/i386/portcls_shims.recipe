@@ -1,2 +1,0 @@
-# portcls_shims (i386), from cmake's compile of it: tools/cargo_cell_gen.py --clib-recipes
-cxx	drivers/wdm/audio/backpln/portcls/rust_cohab_stub.cpp	@build/drivers/wdm/audio/backpln/portcls drivers/wdm/audio/backpln/portcls @std sdk/lib/pseh/include vendor/opengl-headers/include vendor/libdxg/include	@core -fno-exceptions -Wno-missing-braces	WINVER=0x502 _WIN32_WINNT=0x600

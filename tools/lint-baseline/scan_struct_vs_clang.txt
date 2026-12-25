@@ -65,8 +65,6 @@ sdk/lib/rust/freeldr-rust/src/uefidisk.rs:84: struct-vs-clang freeldr-rust DISKC
 sdk/lib/rust/freeldr-rust/src/uefidisk.rs:94: struct-vs-clang freeldr-rust INTERNAL_UEFI_DISK: not checked: its Rust did not compile in the probe
 sdk/lib/rust/freeldr-rust/src/uefisetup.rs:18: struct-vs-clang freeldr-rust MACHVTBL: not checked: its Rust did not compile in the probe
 sdk/lib/rust/freeldr-rust/src/vidfb.rs:51: struct-vs-clang freeldr-rust _FRAMEBUFFER_INFO: not checked: its Rust did not compile in the probe
-sdk/lib/rust/hal-rust/src/x86/legacy_halpnpdd.rs:63: struct-vs-clang hal-rust FDO_EXTENSION: not checked: its Rust did not compile in the probe
-sdk/lib/rust/hal-rust/src/x86/legacy_halpnpdd.rs:72: struct-vs-clang hal-rust PDO_EXTENSION: not checked: its Rust did not compile in the probe
 sdk/lib/rust/menuband-rust/src/menu_focus_manager.rs:46: struct-vs-clang menuband-rust CMenuFocusManager: not checked: its C TU has errors of its own
 sdk/lib/rust/mlang-rust/src/mlang/mlang.rs:332: struct-vs-clang mlang-rust SCRIPTINFO: not checked: its C TU has errors of its own
 sdk/lib/rust/msgina-rust/src/dimmedwindow.rs:178: struct-vs-clang msgina-rust CDimmedWindow: not checked: its C TU has errors of its own
@@ -80,16 +78,6 @@ sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/usercall.rs:49: struct-vs-clang ntoskrnl
 sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/kiinit.rs:597: struct-vs-clang ntoskrnl-rust _KTIMER_TABLE_ENTRY: not checked: its C TU has errors of its own
 sdk/lib/rust/ntoskrnl-rust/src/ke/clock.rs:47: struct-vs-clang ntoskrnl-rust KUSER_SHARED_DATA: not checked: its C TU has errors of its own
 sdk/lib/rust/ntoskrnl-rust/src/ke/clock.rs:54: struct-vs-clang ntoskrnl-rust KTIMER_TABLE_ENTRY: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/cpu.rs:75: struct-vs-clang ntoskrnl-rust FLOATING_SAVE_CONTEXT: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/exp.rs:104: struct-vs-clang ntoskrnl-rust KTSS: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/exp.rs:126: struct-vs-clang ntoskrnl-rust FXSAVE_FORMAT: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/exp.rs:98: struct-vs-clang ntoskrnl-rust KPCR: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/kiinit.rs:236: struct-vs-clang ntoskrnl-rust FX_SAVE_AREA: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/kiinit.rs:277: struct-vs-clang ntoskrnl-rust KNODE: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/thrdini.rs:29: struct-vs-clang ntoskrnl-rust KSTART_FRAME: not checked: its Rust did not compile in the probe
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/thrdini.rs:52: struct-vs-clang ntoskrnl-rust FXSAVE_FORMAT: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/v86vdm.rs:151: struct-vs-clang ntoskrnl-rust KTSS: not checked: its C TU has errors of its own
-sdk/lib/rust/ntoskrnl-rust/src/ke/i386/v86vdm.rs:176: struct-vs-clang ntoskrnl-rust KV8086_STACK_FRAME: not checked: its C TU has errors of its own
 sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/autorun.c cannot be probed
 sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/class.c cannot be probed
 sdk/lib/rust/opengl32-rust/src: struct-vs-clang opengl32-rust: not checked: C twin dll/opengl/opengl32/swimpl.c cannot be probed

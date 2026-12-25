@@ -50,6 +50,10 @@ pub const BINARY_RULES: [&str; 12] = [
     "wow64_layer_binding",
 ];
 
+/// The post-link rules about the kernel or its boot media, for an arch that has a kernel. The
+/// others read programs and DLLs too, so they judge i386 (user mode under WoW64) as before.
+pub const KERNEL_RULES: [&str; 2] = ["sacred_primitives", "boot_drivers_installed"];
+
 /// Post-link rules that run ONLY in `check --strict --scope arch` (the gate's arch lint lane),
 /// never in plain `build`'s post-build lint step, and in their own vibeos-lint process that
 /// starts BEFORE the shared BINARY_RULES invocation and is collected after it, so the two
@@ -1076,6 +1080,7 @@ pub fn source_lints(
 fn binary_names(arch: &str) -> Vec<String> {
     BINARY_RULES
         .iter()
+        .filter(|n| vibeos_build::provenance::has_kernel(arch) || !KERNEL_RULES.contains(n))
         .filter(|n| {
             (**n != "scan_export_thunks" || arch == "amd64")
                 && (**n != "scan_xchg_ebx_deref" || arch == "i386")
@@ -1304,11 +1309,19 @@ fn unbuilt_arches(env: &Environment) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-/// The post-link rules of an arch without a kernel image. `check --strict` was asked to judge
-/// that arch, so this fails, unless the gate says its build failed: that is one red, not two.
-/// A build that makes no kernel (`--usermode`, a test tree) skips them.
-fn no_kernel(run: &mut Run, arch: &str, names: &[&str], strict: bool, unbuilt: bool) {
-    let kernel = format!("build-{arch}/ntoskrnl/ntoskrnl.exe");
+/// `vibeos_build::provenance::built_image`, relative to the repo.
+fn built_image(arch: &str) -> String {
+    format!(
+        "build-{arch}/{}",
+        vibeos_build::provenance::built_image(arch)
+    )
+}
+
+/// The post-link rules of an arch that is not built (`built_image`). `check --strict` was asked
+/// to judge that arch, so this fails, unless the gate says its build failed: that is one red,
+/// not two. A build that makes no such image (`--usermode`, a test tree) skips them.
+fn not_built(run: &mut Run, arch: &str, names: &[&str], strict: bool, unbuilt: bool) {
+    let kernel = built_image(arch);
     for name in names {
         run.add(if !strict {
             Stage::new(name, "skip", format!("no {kernel}"))
@@ -1328,19 +1341,19 @@ fn no_kernel(run: &mut Run, arch: &str, names: &[&str], strict: bool, unbuilt: b
 
 /// `run_binary_lints`: post-link plugins in one invocation, judged by their exit codes.
 pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool, python: &str) -> Result<()> {
-    if !repo
-        .join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe"))
-        .is_file()
-    {
+    if !repo.join(built_image(arch)).is_file() {
         // A build knows what it made; only `check --strict` was asked to judge the arch.
-        no_kernel(run, arch, &BINARY_RULES, false, false);
+        not_built(run, arch, &BINARY_RULES, false, false);
         return Ok(());
     }
     let names = binary_names(arch);
     let results = run_binary(run, repo, arch, &names, python, "lint:binary:shared");
     for name in BINARY_RULES {
         let Some(cp) = results.get(name) else {
-            let reason = if name == "scan_export_thunks" {
+            let reason =
+                if !vibeos_build::provenance::has_kernel(arch) && KERNEL_RULES.contains(&name) {
+                    "this arch has no kernel"
+                } else if name == "scan_export_thunks" {
                 "amd64-only scan"
             } else {
                 "i386-only scan"
@@ -1443,11 +1456,11 @@ fn strict_arch_checks(
 ) -> Result<()> {
     committed_drift(run, repo, arch, python);
     if let Some(arch) = arch {
-        let built = repo.join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe")).is_file();
+        let built = repo.join(built_image(arch)).is_file();
         if !built {
             let unbuilt = unbuilt_arches(env).contains(&arch);
-            no_kernel(run, arch, &BINARY_RULES, true, unbuilt);
-            no_kernel(run, arch, &STRICT_BINARY_RULES, true, unbuilt);
+            not_built(run, arch, &BINARY_RULES, true, unbuilt);
+            not_built(run, arch, &STRICT_BINARY_RULES, true, unbuilt);
             return Ok(());
         }
         let strict_only = spawn_strict_binary(repo, arch, python);
@@ -1704,12 +1717,34 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 
 #[cfg(test)]
 mod tests {
-    /// An arch that was to be judged and has no kernel is a failure, never a quiet skip.
+    /// i386 has no kernel: its rules wait for ntdll, and only the two about a kernel are out.
     #[test]
-    fn an_arch_without_a_kernel_is_not_a_pass() {
+    fn an_arch_without_a_kernel_is_judged_by_its_programs() {
+        assert_eq!(built_image("i386"), "build-i386/dll/ntdll/ntdll.dll");
+        assert_eq!(built_image("amd64"), "build-amd64/ntoskrnl/ntoskrnl.exe");
+        let (i386, amd64) = (binary_names("i386"), binary_names("amd64"));
+        for rule in KERNEL_RULES {
+            assert!(
+                !i386.iter().any(|n| n == rule) && amd64.iter().any(|n| n == rule),
+                "{rule}"
+            );
+        }
+        for rule in [
+            "scan_ud2",
+            "scan_unresolved_imports",
+            "scan_xchg_ebx_deref",
+            "rust_ub_deny",
+        ] {
+            assert!(i386.iter().any(|n| n == rule), "{rule}");
+        }
+    }
+
+    /// An arch that was to be judged and is not built is a failure, never a quiet skip.
+    #[test]
+    fn an_arch_that_is_not_built_is_not_a_pass() {
         let status = |strict, unbuilt| {
             let mut run = Run::new("check-test", "i386").unwrap();
-            no_kernel(&mut run, "i386", &["scan_ud2"], strict, unbuilt);
+            not_built(&mut run, "i386", &["scan_ud2"], strict, unbuilt);
             run.state()["stages"][0]["status"]
                 .as_str()
                 .unwrap()

@@ -280,7 +280,7 @@ pub unsafe fn KeInvalidateTlbEntry(address: PVOID) {
     // exactly this VA instead of a full cr3 reload (see KeFlushProcessTb note
     // for why the remote round-trip is load-bearing at -smp 2). Same symbol,
     // two transports: amd64 = the 0xE1 descriptor protocol (ke/amd64/ipi.rs),
-    // i386 = the classic NT KiIpiSendPacket path (ke/i386/cpu.rs).
+    // i386 = the classic NT KiIpiSendPacket path (retired).
     #[cfg(all(feature = "smp", any(target_arch = "x86", target_arch = "x86_64")))]
     {
         unsafe extern "C" { fn KiTbShootdownSingle(Address: u64); }
@@ -346,7 +346,7 @@ pub unsafe fn KeFlushProcessTb() {
     // it for mappings other CPUs may have cached (verified: removing the
     // broadcast brings back the 0xF4/wild-RIP user corruption at -smp 2).
     // amd64's lazy-idle protocol (ke/amd64/ipi.rs) makes this cheap while the
-    // other CPU idles; i386 pays the packet round-trip (ke/i386/cpu.rs).
+    // other CPU idles; i386 paid the packet round-trip.
     #[cfg(all(feature = "smp", any(target_arch = "x86", target_arch = "x86_64")))]
     {
         unsafe extern "C" { fn KiTbShootdownBroadcast(); }

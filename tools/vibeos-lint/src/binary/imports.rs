@@ -183,9 +183,12 @@ fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), Stri
         }
         let p = if let Some(s) = src.strip_prefix(&canon) {
             build.join(s)
-        } else if src.starts_with("/tmp/vibeos/build-") {
+        } else if src.starts_with("/tmp/vibeos/build-")
+            || dest.to_lowercase().contains("/syswow64/")
+        {
             // amd64 media stage the i386 build's modules in syswow64: that arch's run reads
-            // them, against that arch's exports.
+            // them, against that arch's exports. The 32-bit programs that a tree may hold
+            // outside git (doom, lua) land there too.
             continue;
         } else if let Some(s) = src.strip_prefix("/tmp/vibeos/") {
             build.parent().unwrap_or(build).join(s)
@@ -323,6 +326,7 @@ mod tests {
             "reactos/system32/a.dll=/tmp/vibeos/build-amd64/a.dll\n\
              reactos/system32/gone.dll=/tmp/vibeos/build-amd64/gone.dll\n\
              reactos/syswow64/b.dll=/tmp/vibeos/build-i386/b.dll\n\
+             reactos/syswow64/guest.exe=/tmp/vibeos/tests/test.dll\n\
              reactos/bin/test.dll=/tmp/vibeos/tests/test.dll\n\
              reactos/a.txt=/tmp/vibeos/build-amd64/a.txt\n",
         )
