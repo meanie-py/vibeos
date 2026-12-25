@@ -414,10 +414,15 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     for (size, _) in places.keys() {
         *sizes.entry(*size).or_default() += 1;
     }
-    let places: Vec<_> = places
+    let mut places: Vec<_> = places
         .into_iter()
         .filter(|((size, _), _)| sizes[size] > 1)
         .collect();
+    // The first file of a place is the one that gets read: always the same, so that the next
+    // run finds its hash.
+    for (_, users) in &mut places {
+        users.sort_by_cached_key(|i| path(&twins[*i]));
+    }
     r.maps_s = t.elapsed().as_secs_f64();
 
     let t = Instant::now();
@@ -739,6 +744,22 @@ mod tests {
         assert!(first.total() > 0);
         let second = go(None, false);
         assert_eq!((second.read, second.total()), (0, first.total()));
+
+        // Files that share their blocks are one place, read through the same file every time,
+        // whichever thread sees it first (each takes 64 files at a time).
+        for i in 0..300 {
+            let (from, to) = (dir.join("c"), dir.join(format!("c{i}")));
+            write(&to, &std::fs::read(&from).unwrap());
+            let (from, to) = (File::open(from).unwrap(), File::open(to).unwrap());
+            share(&from, &to, 200_001).unwrap();
+        }
+        go(None, false);
+        for _ in 0..10 {
+            assert_eq!(go(None, false).read, 0);
+        }
+        for i in 0..300 {
+            std::fs::remove_file(dir.join(format!("c{i}"))).unwrap();
+        }
 
         let mut other = big.clone();
         other.push(3);
