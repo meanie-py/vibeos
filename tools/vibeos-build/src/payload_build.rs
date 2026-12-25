@@ -139,7 +139,159 @@ fn payload_sources(root: &Path, name: &str) -> Result<Vec<PathBuf>> {
     files.retain(|p| !ignored.contains(&resolved(root, &p.to_string_lossy())));
     Ok(files)
 }
-/// The newest source and its mtime: what a "still stale" output is measured against, so the
+fn sha256(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(bytes))
+}
+/// The files a source names with `#include "x"`, `#embed "x"` or `.incbin "x"`, relative to
+/// the source itself. A name that is not there is a system header or a generated file.
+fn named_files(source: &Path, text: &str) -> Vec<PathBuf> {
+    let dir = source.parent().unwrap_or(Path::new("."));
+    let mut out = Vec::new();
+    for line in text.lines() {
+        for word in ["#include", "# include", "#embed", ".incbin"] {
+            let Some(at) = line.find(word) else { continue };
+            // An .incbin inside an asm string is quoted `\"x\"`.
+            let rest = line[at + word.len()..].trim_start().trim_start_matches('\\');
+            let Some(name) = rest.strip_prefix('"').and_then(|r| r.split(['"', '\\']).next()) else {
+                continue;
+            };
+            let p = dir.join(name);
+            if p.is_file() {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+/// The environment variables build.sh reads (`${APPSTORM_ONLY:+...}`) that are set.
+fn build_flags(root: &Path, name: &str, env: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let script = root.join("tools/payloads").join(name).join("build.sh");
+    let text = fs::read_to_string(script).unwrap_or_default();
+    let mut out: Vec<_> = text
+        .split("${")
+        .skip(1)
+        .filter_map(|t| {
+            let end = t.find(|c: char| c != '_' && !c.is_ascii_uppercase() && !c.is_ascii_digit())?;
+            Some(format!("{}={}", &t[..end], env(&t[..end])?))
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+/// The files a script names as `$ROOT/...` or `$HERE/...`, such as a generator it runs.
+fn script_files(root: &Path, script: &Path, text: &str) -> Vec<PathBuf> {
+    let dir = script.parent().unwrap_or(root);
+    let mut out = Vec::new();
+    for (var, base) in [("$ROOT/", root), ("${ROOT}/", root), ("$HERE/", dir), ("${HERE}/", dir)] {
+        for t in text.split(var).skip(1) {
+            let end = t
+                .find(|c: char| !c.is_ascii_alphanumeric() && !"._-/".contains(c))
+                .unwrap_or(t.len());
+            let p = base.join(&t[..end]);
+            if p.is_file() && !["exe", "dll", "sys"].iter().any(|x| p.extension().is_some_and(|e| e == *x)) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+/// Whether build.sh takes something from a `build-<arch>` folder. The record can't tell whether
+/// that is still the same, so such a payload is built every time.
+fn uses_build_dir(root: &Path, name: &str) -> bool {
+    let script = root.join("tools/payloads").join(name).join("build.sh");
+    let text = fs::read_to_string(script).unwrap_or_default();
+    text.lines().filter(|l| !l.trim_start().starts_with('#')).any(|l| {
+        l.split("build-").skip(1).any(|t| {
+            t.starts_with(['$', '"', '{']) || ["i386", "amd64", "arm64"].iter().any(|a| t.starts_with(a))
+        })
+    })
+}
+/// The first line of `clang --version` of the toolchain the payloads are built with.
+fn compiler(root: &Path) -> String {
+    Command::new(root.join(".build-tools/llvm-mingw/bin/clang"))
+        .arg("--version")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(str::to_owned))
+        .unwrap_or_else(|| "none".to_owned())
+}
+/// One hash over what the payload's programs are built from: the names and contents of its
+/// sources and of every file they include or run, the compiler, and the flags given to build.sh.
+fn sources_hash(root: &Path, name: &str) -> Result<String> {
+    let dir = resolved(root, "tools/payloads").join(name);
+    let mut left: Vec<_> = payload_sources(root, name)?
+        .iter()
+        .map(|p| resolved(root, &p.to_string_lossy()))
+        .collect();
+    let sources: HashSet<_> = left.iter().cloned().collect();
+    let mut files = std::collections::BTreeMap::new();
+    while let Some(p) = left.pop() {
+        let p = resolved(root, &p.to_string_lossy());
+        // Anything else in the payload's own folder is written by build.sh.
+        if files.contains_key(&p) || (p.starts_with(&dir) && !sources.contains(&p)) {
+            continue;
+        }
+        let bytes = fs::read(&p).map_err(|e| err(format!("{}: {e}", p.display())))?;
+        let text = String::from_utf8_lossy(&bytes);
+        left.extend(named_files(&p, &text));
+        if p.extension().is_some_and(|x| x == "sh") {
+            left.extend(script_files(root, &p, &text));
+        }
+        files.insert(p, sha256(&bytes));
+    }
+    let top = resolved(root, ".");
+    let mut all = String::new();
+    for (p, hash) in files {
+        all.push_str(&format!("{hash} {}\n", p.strip_prefix(&top).unwrap_or(&p).display()));
+    }
+    all.push_str(&format!("compiler {}\n", compiler(root)));
+    for flag in build_flags(root, name, |v| std::env::var(v).ok()) {
+        all.push_str(&format!("flag {flag}\n"));
+    }
+    Ok(sha256(all.as_bytes()))
+}
+/// What `ensure` last built for this payload and arch:
+/// `{"sources": hash, "outputs": {file name: hash}}`.
+fn record_path(root: &Path, name: &str, arch: &str) -> PathBuf {
+    root.join(".cache/payload-builds").join(format!("{name}-{arch}.json"))
+}
+fn output_name(root: &Path, p: &Path) -> String {
+    p.strip_prefix(resolved(root, "tools/payloads")).unwrap_or(p).to_string_lossy().into_owned()
+}
+fn write_record(root: &Path, name: &str, arch: &str, sources: &str, built: &[PathBuf]) -> Result<()> {
+    let mut outputs = serde_json::Map::new();
+    for p in built {
+        let bytes = fs::read(p).map_err(|e| err(format!("{}: {e}", p.display())))?;
+        outputs.insert(output_name(root, p), json!(sha256(&bytes)));
+    }
+    let path = record_path(root, name, arch);
+    let dir = path.parent().ok_or_else(|| err("record path has no parent"))?;
+    fs::create_dir_all(dir).map_err(err)?;
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    fs::write(&tmp, json!({"sources": sources, "outputs": outputs}).to_string()).map_err(err)?;
+    fs::rename(&tmp, &path).map_err(err)
+}
+/// The payload's own build outputs: the staged files in its directory that are not sources.
+fn own_outputs(root: &Path, name: &str, arch: &str) -> Result<Vec<PathBuf>> {
+    let spec = payload_spec::load(root, name)?;
+    let dir = root.join("tools/payloads").join(name);
+    let sources: HashSet<_> = payload_sources(root, name)?
+        .iter()
+        .map(|p| resolved(root, &p.to_string_lossy()))
+        .collect();
+    let parent = resolved(root, &dir.to_string_lossy());
+    let mut out = Vec::new();
+    for b in entries(root, &spec, arch)? {
+        let p = src(root, &b, arch)?;
+        if p.starts_with(&parent) && !sources.contains(&p) {
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
+/// The newest source and its time: what a "still stale" output is measured against, so the
 /// error can name it (a concurrent build of another arch once tripped this, and the message
 /// said only which output was stale -- not which file was newer).
 fn newest_source(root: &Path, name: &str) -> Result<Option<(PathBuf, std::time::SystemTime)>> {
@@ -149,35 +301,41 @@ fn newest_source(root: &Path, name: &str) -> Result<Option<(PathBuf, std::time::
         .max_by_key(|(t, _)| *t)
         .map(|(t, p)| (p, t)))
 }
+/// The outputs to rebuild: those that are not, byte for byte, what `ensure` built from the
+/// present sources and flags. Dates don't decide it. A tree made by `build --seed` dates its
+/// sources 2001, and an appstorm-i386.exe two months older than its source was staged there.
 fn stale(root: &Path, name: &str, arch: &str) -> Result<Vec<PathBuf>> {
-    let spec = payload_spec::load(root, name)?;
-    let dir = root.join("tools/payloads").join(name);
-    let files = payload_sources(root, name)?;
-    let newest = files
-        .iter()
-        .filter_map(|p| fs::metadata(p).ok()?.modified().ok())
-        .max();
-    let sources: HashSet<_> = files
-        .iter()
-        .map(|p| resolved(root, &p.to_string_lossy()))
-        .collect();
-    let parent = resolved(root, &dir.to_string_lossy());
-    let mut out = Vec::new();
-    for b in entries(root, &spec, arch)? {
-        let p = src(root, &b, arch)?;
-        if p.starts_with(&parent)
-            && !sources.contains(&p)
-            && (!p.is_file()
-                || newest.is_some_and(|n| {
-                    fs::metadata(&p)
-                        .and_then(|m| m.modified())
-                        .map_or(true, |t| t < n)
-                }))
-        {
-            out.push(p);
-        }
+    let outputs = own_outputs(root, name, arch)?;
+    if outputs.is_empty() {
+        return Ok(outputs);
     }
-    Ok(out)
+    let record: Value = fs::read(record_path(root, name, arch))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    if record["sources"] != json!(sources_hash(root, name)?) {
+        return Ok(outputs);
+    }
+    Ok(outputs
+        .into_iter()
+        .filter(|p| {
+            fs::read(p).map_or(true, |b| record["outputs"][output_name(root, p)] != json!(sha256(&b)))
+        })
+        .collect())
+}
+/// The outputs build.sh left missing, or older than a source edited while it ran.
+fn not_rebuilt(root: &Path, name: &str, outputs: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let newest = newest_source(root, name)?.map(|(_, t)| t);
+    Ok(outputs
+        .iter()
+        .filter(|p| {
+            !p.is_file()
+                || fs::metadata(p)
+                    .and_then(|m| m.modified())
+                    .map_or(true, |t| newest.is_some_and(|n| t < n))
+        })
+        .cloned()
+        .collect())
 }
 /// `x.exe.tmp1a2b3c` / `x.dll.tmpZ9`: a linker's in-flight output.
 fn is_link_temp(name: &str) -> bool {
@@ -288,6 +446,7 @@ fn ensure(root: &Path, selected: &[String], arch: &str) -> Result<Vec<String>> {
             outdated.retain(|p| wanted.get(&pair).is_some_and(|w| w.contains(p)));
         }
         if outdated.is_empty()
+            && !uses_build_dir(root, &name)
             && payload_spec::load(root, &name)?
                 .get("rebuild")
                 .and_then(Value::as_str)
@@ -321,7 +480,8 @@ fn ensure(root: &Path, selected: &[String], arch: &str) -> Result<Vec<String>> {
                 lines[lines.len().saturating_sub(5)..].join("\n")
             )));
         }
-        let mut still = stale(root, &name, &a)?;
+        let outputs = own_outputs(root, &name, &a)?;
+        let mut still = not_rebuilt(root, &name, &outputs)?;
         if !own.contains(&pair) {
             still.retain(|p| wanted.get(&pair).is_some_and(|w| w.contains(p)));
         }
@@ -340,6 +500,8 @@ fn ensure(root: &Path, selected: &[String], arch: &str) -> Result<Vec<String>> {
                 out_t.map_or("missing".into(), |t| format!("{t:.3}"))
             )));
         }
+        let built: Vec<_> = outputs.into_iter().filter(|p| p.is_file()).collect();
+        write_record(root, &name, &a, &sources_hash(root, &name)?, &built)?;
         rebuilt.push(name);
     }
     Ok(rebuilt)
