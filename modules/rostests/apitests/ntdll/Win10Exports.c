@@ -399,6 +399,39 @@ static DWORD WINAPI SleepingThread(void *Unused)
     return 0;
 }
 
+/* PROCESS_EXTENDED_BASIC_INFORMATION, as pointers: Size, the basic part, Flags. Its length asks
+ * for it. Flags: 2 is WoW64, 4 is ended. */
+static void CheckExtended(HANDLE Process, ULONG Pid, ULONG Flags, NTSTATUS ExitStatus)
+{
+    union { ULONG_PTR Field[9]; UCHAR Byte[9 * sizeof(ULONG_PTR)]; } Info;
+    static const ULONG Good = 8 * sizeof(ULONG_PTR);
+    static const LONG Off[] = { -1, 1, sizeof(ULONG_PTR) };
+    BOOL Wow64 = 0xCC;
+    ULONG Length = 0xCC, i;
+    NTSTATUS Status;
+
+    /* The Size passed in does not matter */
+    memset(&Info, 0xCC, sizeof(Info));
+    Info.Field[0] = 1;
+    Status = NtQueryInformationProcess(Process, ProcessBasicInformation, &Info, Good, &Length);
+    ok(Status == STATUS_SUCCESS && Length == Good, "0x%lx, length %lu\n", Status, Length);
+    ok(Info.Field[0] == Good, "size %lu\n", (ULONG)Info.Field[0]);
+    ok((NTSTATUS)Info.Field[1] == ExitStatus, "exit status 0x%lx\n", (ULONG)Info.Field[1]);
+    ok(Info.Field[5] == Pid, "process id %lu, not %lu\n", (ULONG)Info.Field[5], Pid);
+    ok((ULONG)Info.Field[7] == Flags, "flags 0x%lx, not 0x%lx\n", (ULONG)Info.Field[7], Flags);
+
+    for (i = 0; i < RTL_NUMBER_OF(Off); i++)
+    {
+        memset(&Info, 0xCC, sizeof(Info));
+        Length = 0xCC;
+        Status = NtQueryInformationProcess(Process, ProcessBasicInformation, &Info, Good + Off[i], &Length);
+        ok(Status == STATUS_INFO_LENGTH_MISMATCH && Length == 0xCC && Info.Byte[0] == 0xCC,
+           "%ld: 0x%lx, length %lu, 0x%x\n", Off[i], Status, Length, Info.Byte[0]);
+    }
+
+    ok(IsWow64Process(Process, &Wow64) && Wow64 == !!(Flags & 2), "IsWow64Process: %d\n", Wow64);
+}
+
 /* A native process has no WoW64 machine, 0. A NULL handle counts as a native process. */
 static void TestProcessMachines(void)
 {
@@ -463,9 +496,11 @@ static void TestProcessMachines(void)
         }
         trace("%ls\n", Path);
         CHECK(Child.hProcess, STATUS_SUCCESS, Expected, Native);
-        TerminateProcess(Child.hProcess, 0);
+        CheckExtended(Child.hProcess, Child.dwProcessId, Expected ? 2 : 0, STATUS_PENDING);
+        TerminateProcess(Child.hProcess, 7);
         WaitForSingleObject(Child.hProcess, 5000);
         CHECK(Child.hProcess, STATUS_SUCCESS, Expected, Native);
+        CheckExtended(Child.hProcess, Child.dwProcessId, Expected ? 6 : 4, 7);
         CloseHandle(Child.hThread);
         CloseHandle(Child.hProcess);
     }

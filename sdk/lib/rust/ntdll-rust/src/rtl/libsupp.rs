@@ -1395,13 +1395,14 @@ pub unsafe extern "system" fn RtlWow64GetProcessMachines(
     ProcessMachine: *mut u16,
     NativeMachine: *mut u16,
 ) -> NTSTATUS {
-    let mut Wow64Info: ULONG_PTR = 0;
+    // The flags, and not ProcessWow64Information, which answers 0 once the process has ended.
+    let mut Info: PROCESS_EXTENDED_BASIC_INFORMATION = core::mem::zeroed();
     if !ProcessHandle.is_null() {
         let Status = NtQueryInformationProcess(
             ProcessHandle,
-            _PROCESSINFOCLASS_ProcessWow64Information,
-            (&raw mut Wow64Info).cast(),
-            core::mem::size_of::<ULONG_PTR>() as ULONG,
+            _PROCESSINFOCLASS_ProcessBasicInformation,
+            (&raw mut Info).cast(),
+            core::mem::size_of_val(&Info) as ULONG,
             core::ptr::null_mut(),
         );
         if !NT_SUCCESS(Status) {
@@ -1409,7 +1410,7 @@ pub unsafe extern "system" fn RtlWow64GetProcessMachines(
         }
     }
     // I386 is the only guest we have.
-    *ProcessMachine = if Wow64Info != 0 { 0x014C } else { 0 };
+    *ProcessMachine = if Info.is_wow64() { 0x014C } else { 0 };
     if !NativeMachine.is_null() {
         *NativeMachine = native_machine();
     }

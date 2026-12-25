@@ -1581,23 +1581,32 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
     let RetLen32: *mut ULONG = *a.offset(4 as isize) as ULONG_PTR as *mut ULONG;
 
     if Class == ProcessBasicInformation as ULONG {
-        let mut Pbi64: WOW64_PROCESS_BASIC_INFORMATION64 = core::mem::zeroed();
-        let Pbi32: *mut WOW64_PROCESS_BASIC_INFORMATION32 = Buf32 as *mut WOW64_PROCESS_BASIC_INFORMATION32;
-        let mut Peb32: ULONG_PTR = 0 as ULONG_PTR;
-        let mut Ret64: ULONG = 0 as ULONG;
-        let mut St: NTSTATUS;
-        if (Len32 as usize) < core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() as usize {
-            if !RetLen32.is_null() {
-                *RetLen32 = core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() as ULONG;
-            }
+        /* PROCESS_EXTENDED_BASIC_INFORMATION is { SIZE_T Size; the basic part; ULONG Flags },
+         * padded to pointer size: 32 bytes for the guest, 64 for the kernel. Its length asks
+         * for it. As on Windows, nothing is written on failure. */
+        #[repr(C)]
+        struct Extended<Size, Basic> {
+            Size: Size,
+            Basic: Basic,
+            Flags: ULONG,
+        }
+        type Extended32 = Extended<ULONG, WOW64_PROCESS_BASIC_INFORMATION32>;
+        type Extended64 = Extended<ULONGLONG, WOW64_PROCESS_BASIC_INFORMATION64>;
+        const _: () = assert!(::core::mem::size_of::<Extended32>() == 32);
+        const _: () = assert!(::core::mem::size_of::<Extended64>() == 64);
+
+        let extended = Len32 as usize == ::core::mem::size_of::<Extended32>();
+        if !extended && Len32 as usize != ::core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() {
             return 0xC0000004 as ULONG as NTSTATUS;
         }
-        St = NtQueryInformationProcess(
+        let mut Info64: Extended64 = core::mem::zeroed();
+        let mut Peb32: ULONG_PTR = 0 as ULONG_PTR;
+        let St: NTSTATUS = NtQueryInformationProcess(
             Process,
             ProcessBasicInformation as ULONG,
-            core::ptr::addr_of_mut!(Pbi64) as PVOID,
-            core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION64>() as ULONG,
-            core::ptr::addr_of_mut!(Ret64),
+            core::ptr::addr_of_mut!(Info64) as PVOID,
+            core::mem::size_of::<Extended64>() as ULONG,
+            core::ptr::null_mut::<ULONG>(),
         );
         if St < 0 as NTSTATUS {
             return St;
@@ -1610,6 +1619,15 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
             core::mem::size_of::<ULONG_PTR>() as ULONG,
             core::ptr::null_mut::<ULONG>(),
         );
+        let Pbi32: *mut WOW64_PROCESS_BASIC_INFORMATION32 = if extended {
+            let Info32 = Buf32 as *mut Extended32;
+            (*Info32).Size = Len32;
+            (*Info32).Flags = Info64.Flags;
+            core::ptr::addr_of_mut!((*Info32).Basic)
+        } else {
+            Buf32 as *mut WOW64_PROCESS_BASIC_INFORMATION32
+        };
+        let Pbi64 = &Info64.Basic;
         (*Pbi32).ExitStatus = Pbi64.ExitStatus;
         (*Pbi32).PebBaseAddress = Peb32 as ULONG;
         (*Pbi32).AffinityMask = Pbi64.AffinityMask as ULONG;
@@ -1617,7 +1635,7 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
         (*Pbi32).UniqueProcessId = Pbi64.UniqueProcessId as ULONG;
         (*Pbi32).InheritedFromUniqueProcessId = Pbi64.InheritedFromUniqueProcessId as ULONG;
         if !RetLen32.is_null() {
-            *RetLen32 = core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() as ULONG;
+            *RetLen32 = Len32;
         }
         return St;
     }
