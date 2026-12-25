@@ -222,7 +222,40 @@ pub fn payload_build_flags(root: &Path, names: &[String]) -> Result<String> {
             return Ok(" --rostests --keep-going".into());
         }
     }
+    if !kmtest_payloads(root, names)?.is_empty() {
+        return Ok(" --kmtests".into());
+    }
     Ok(String::new())
+}
+/// The payloads among `names` that start the kmtest sweep, and so need the kmtest programs.
+fn kmtest_payloads(root: &Path, names: &[String]) -> Result<Vec<String>> {
+    let mut found = vec![];
+    for name in names {
+        let spec = root.join("tools/payloads").join(name).join("payload.yaml");
+        if spec.is_file()
+            && re(r"(?m)^[ \t-]*src:[ \t]*tools/payloads/kmtest/kmtest-sweep-")
+                .is_match(&read_lossy(&spec)?)
+        {
+            found.push(name.clone())
+        }
+    }
+    Ok(found)
+}
+/// The kmtest programs are staged only by a build with --kmtests (or --rostests). Without them
+/// every launch fails with error 2, which a boot shows only after a minute and a half.
+fn missing_kmtests(root: &Path, build_dir: &Path, names: &[String]) -> Result<Option<String>> {
+    let cache = crate::conformance::cmake_cache_bools(&build_dir.join("CMakeCache.txt"));
+    let on = |n: &str| cache.get(n).copied().unwrap_or(false);
+    if cache.is_empty() || on("ENABLE_ROSTESTS_KMTESTS") || on("ENABLE_ROSTESTS") {
+        return Ok(None);
+    }
+    let need = kmtest_payloads(root, names)?;
+    Ok((!need.is_empty()).then(|| {
+        format!(
+            "{} needs the kmtest programs, and this media was built without --kmtests",
+            need.join(",")
+        )
+    }))
 }
 /// The payload stamp is written at the build's `payloads` stage, BEFORE ninja and the media
 /// steps, because env-less rebuilds read the selection back from it. So it names what the
@@ -1117,7 +1150,12 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 ]),
             );
         }
-        if let Some(why) = unfinished_payload_build(&root.join(format!("build-{arch}"))) {
+        let build_dir = root.join(format!("build-{arch}"));
+        let mut unfit = unfinished_payload_build(&build_dir);
+        if unfit.is_none() && media.is_empty() {
+            unfit = missing_kmtests(root, &build_dir, &wanted)?;
+        }
+        if let Some(why) = unfit {
             let flags = payload_build_flags(root, &wanted)?;
             return fail_preflight(
                 &mut c,
@@ -1942,6 +1980,39 @@ mod tests {
         let args = json!({"run_dir":dir.path(),"args":{"arch":"arm64","ladder":true,"no_net":true},"env":{"VIBEOS_ARM64_MEDIA_DIR":"qemu/fex"}});
         let _ = smoke(dir.path(), &args, &mut host);
         assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
+    }
+    #[test]
+    fn a_kmtest_payload_needs_a_build_with_the_kmtest_programs() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for (name, src) in [
+            ("low", "tools/payloads/kmtest/kmtest-sweep-{arch}.exe"),
+            ("other", "tools/payloads/other/other-{arch}.exe"),
+        ] {
+            let d = root.join("tools/payloads").join(name);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(
+                d.join("payload.yaml"),
+                format!("binaries:\n  - src: {src}\n"),
+            )
+            .unwrap();
+        }
+        let build = root.join("build-amd64");
+        std::fs::create_dir_all(&build).unwrap();
+        let cache = |kmtests: &str| {
+            let text =
+                format!("ENABLE_ROSTESTS:BOOL=OFF\nENABLE_ROSTESTS_KMTESTS:BOOL={kmtests}\n");
+            std::fs::write(build.join("CMakeCache.txt"), text).unwrap()
+        };
+        let (low, other) = (["low".to_string()], ["other".to_string()]);
+        cache("OFF");
+        let why = missing_kmtests(root, &build, &low).unwrap().unwrap();
+        assert!(why.contains("--kmtests"), "{why}");
+        assert_eq!(missing_kmtests(root, &build, &other).unwrap(), None);
+        assert_eq!(payload_build_flags(root, &low).unwrap(), " --kmtests");
+        assert_eq!(payload_build_flags(root, &other).unwrap(), "");
+        cache("ON");
+        assert_eq!(missing_kmtests(root, &build, &low).unwrap(), None);
     }
     #[test]
     fn missing_payload_and_stale_media_refuse_before_a_vm_exists() {
