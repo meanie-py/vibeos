@@ -186,7 +186,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     let mut stale = false;
     for (i, (path, text)) in outputs.iter().enumerate() {
         if check {
-            if fs::read(path).ok().as_deref() != Some(text.as_bytes()) {
+            if !crate::holds(path, text.as_bytes()) {
                 eprintln!("DRIFT: {}", path.display());
                 stale = true
             }

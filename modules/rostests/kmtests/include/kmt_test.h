@@ -54,13 +54,20 @@ typedef struct
 /* list of supported operations */
 typedef enum _KMT_CALLBACK_INFORMATION_CLASS
 {
-    QueryVirtualMemory
+    QueryVirtualMemory,
+    CreatePrograms /* vibeos: Parameters is the number of attempts */
 } KMT_CALLBACK_INFORMATION_CLASS, *PKMT_CALLBACK_INFORMATION_CLASS;
 
 /* TODO: "response" is a little generic */
 typedef union _KMT_RESPONSE
 {
     MEMORY_BASIC_INFORMATION MemInfo;
+    struct
+    {
+        ULONG Created;
+        ULONG Refused;
+        NTSTATUS LastError;
+    } Programs;
 } KMT_RESPONSE, *PKMT_RESPONSE;
 
 /* this struct is sent from driver to usermode */
