@@ -117,6 +117,12 @@ What the first columns found (Windows 11 26300.9457):
   are probably timing in a VM rather than semantics (not checked).
 - WHPX: QEMU dies (`Unexpected VP exit code 4`) while Windows reboots after a bugcheck,
   which is why the relaunch exists.
+- **A boot can run the whole payload without a line reaching the host** (2026-12-24, a loaded
+  host): neither the console nor QMP had connected, and three finished tests were missing from
+  the column. The console now listens for as long as QEMU runs, a boot it never heard from is
+  counted as `silent_boots`, and each test's output is saved in `C:\winref\kmtest-results`
+  before the test counts as done. A resumed sweep prints it again after a `replay` line, and
+  the grader keeps one complete block per test (`one_block_per_test`).
 
 ## New tests: graded by Windows first
 

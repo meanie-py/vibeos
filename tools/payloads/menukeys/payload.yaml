@@ -1,0 +1,35 @@
+# menukeys: a window's menu opens with F10, Alt and Alt+letter, and the Start menu that Ctrl+Esc
+# opens takes the keys. They are real key presses, so the whole way from the keyboard driver on is
+# tested (user32_apitest KeyMenu tests the menu alone, and passes on Windows 11).
+#   tools/payloads/menukeys/build.sh
+#   VIBEOS_PAYLOAD=menukeys ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload menukeys
+name: menukeys
+description: menus open and close with the keyboard
+arches: [amd64]
+
+build_hint: "tools/payloads/menukeys/build.sh"
+
+binaries:
+  - src: tools/payloads/menukeys/menukeys-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/menukeys.exe
+
+test:
+  quiet: true
+  launch_marker: "[MENUKEYS] done"
+  pass_marker: "[MENUKEYS] done VERDICT=PASS"
+  launch_drain_secs: 300
+  drive_on:
+    marker: "[MENUKEYS] ready"
+    steps:
+      - keys: [f10, f, ret]      # New
+        gap: 1.0
+      - keys: [alt+e, u]         # Undo
+        gap: 1.0
+      - keys: [alt, e, u]        # Undo
+        gap: 1.0
+      - keys: [ctrl+esc, esc]    # the Start menu opens and closes
+        gap: 2.0
+      - keys: [f9]               # back in the window: the end
+        gap: 1.0

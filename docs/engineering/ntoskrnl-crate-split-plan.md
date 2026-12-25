@@ -11,8 +11,8 @@ crate-granular, can partition it).
 **ke (67K) + mm/ARM3 (63K)**, plus small residues. A follow-on **Phase 3 for win32k**, the *other*
 hot monolith (264K now), is not started.
 Owner: none. **Next:** roadmap Phase 1 item 3. [`kernel-rust-seams-design.md`](kernel-rust-seams-design.md)
-puts the ke and mm/ARM3 splits after its declaration generator, and that waits for the i386 kernel to
-retire. **Done when** ke and mm/ARM3 are crates of their own and all arches boot.
+puts the ke and mm/ARM3 splits after its declaration generator, and that waited for the i386 kernel to
+retire (done 2026-12-24, `cf86ca76914`). **Done when** ke and mm/ARM3 are crates of their own and all arches boot.
 
 ---
 
