@@ -16,9 +16,11 @@ EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/advanced.rs: 'http://jira.reactos.org/'
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'ABIT' appears 3x here and 2x in smbios.c
 EXTRA: sdk/lib/rust/sysdm-rust/src/sysdm/smbios.rs: 'http://www.abit.com.tw/' appears 1x here and 0x in smbios.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'AdminPassword' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'Global\\\\LiveCdPrivilegesGranted' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'NOLOGON' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'SYSTEM\\\\Setup' appears 2x here and 1x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'SeBackupPrivilege' appears 2x here and 0x in install.c
-EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'USERLOGON' appears 1x here and 0x in install.c
+EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/install.rs: 'defltwk.inf' appears 1x here and 0x in install.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: '0' appears 1x here and 0x in security.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: 'AutoAdminLogon' appears 2x here and 1x in security.c
 EXTRA: sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: 'AutoLogon with an Administrator password is not supported yet: showing the logon screen' appears 1x here and 0x in security.c

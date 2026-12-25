@@ -1,5 +1,6 @@
 # regrights — who may read and write the registry's sensitive keys, and what a new key inherits.
-# Runs in the live CD's SYSTEM shell and tries the keys with an ordinary user's token. The same
+# Runs in the live CD's shell, as Administrator or without a logon as SYSTEM, and tries the keys with
+# an ordinary user's token. The same
 # program passes on Windows 11 (`vibeos-cli winref run`), which is where its expectations come from.
 #   tools/payloads/regrights/build.sh
 #   VIBEOS_PAYLOAD=regrights ./vibeos-cli build --arch amd64
@@ -16,6 +17,9 @@ binaries:
     dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/regrights.exe
 
 test:
+  # The walk over the whole registry needs a token that only SYSTEM can make: as Administrator it is
+  # skipped, so a pass of that boot alone does not cover it.
+  also_without_logon: true
   launch_marker: "[REGRIGHTS] done"
   pass_marker: "[REGRIGHTS] done VERDICT=PASS"
   launch_drain_secs: 600
