@@ -25,8 +25,6 @@ macro_rules! DPRINT1 {
     };
 }
 
-#[cfg(target_arch = "x86")]
-pub mod i386;
 #[cfg(target_arch = "x86_64")]
 pub mod amd64;
 

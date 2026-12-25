@@ -72,7 +72,7 @@ Compiler commands: ctype-tables, msvcrt-consts, seh-layout, ucrt-cases.
   CRT probes require local generated headers: build --arch ARCH --headers-only.
   ucrt-cases requires --arch; --ast-json inspects compiler declarations.
 
-Resource commands: hal-res, ntdll-res, ntoskrnl-res, win32k-res.
+Resource commands: ntdll-res, ntoskrnl-res, win32k-res.
 --all selects the text recipes above; resources require an explicit command/arch.
 
 Without --check/--stdout, write changed outputs. All rendering succeeds before writes.

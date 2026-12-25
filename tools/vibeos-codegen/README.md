@@ -82,7 +82,7 @@ and included text templates as well as the lint crate itself.
 
 ## Resource generation
 
-The four resource generators are also native: `hal-res`, `ntdll-res`, `ntoskrnl-res`
+The three resource generators are also native: `ntdll-res`, `ntoskrnl-res`
 and `win32k-res`. Their former `gen_*_res.py` entry points delegate to the binary.
 Legacy architecture defaults remain in those entry points for existing callers; the
 native commands always require an explicit architecture. (`committed-res` regenerated

@@ -58,6 +58,15 @@ qemu/fex-cache/
 # moved the build-source fingerprint, so a build of another arch running at the same time
 # in this worktree failed BUILD_INCOMPLETE on "source changed since build".
 qemu/.*.img.partial-*
+# Files that live for milliseconds beside a tool's output: one that `git add -A` had listed and
+# could not read any more, or had caught, spoiled the name of the tree a gate's lane builds.
+.vibeos-codegen-*.tmp
+.vibeos-build-*.tmp
+*.exe.tmp*
+*.dll.tmp*
+*.sys.tmp*
+tools/payloads/*/.gen-*/
+tools/payloads/*/*.new
 qemu/ramdisk.payloads
 qemu/*.qcow2
 qemu/*.fd
