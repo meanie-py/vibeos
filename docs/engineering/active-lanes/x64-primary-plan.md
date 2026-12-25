@@ -1,7 +1,7 @@
 # Promoting amd64 to the primary x86 arch
 
 > **Status 2026-12-25:** cut steps 1-6 are on master. The native i386 kernel, HAL, boot loader
-> and drivers are deleted (step 6, `cf86ca76914`, batch 527, 2026-12-24: 211 files, about 1.03M
+> and drivers are deleted (step 6, `cf86ca76914`, batch 527, landed 2026-12-25; the commit is dated 2026-12-24: 211 files, about 1.03M
 > lines, most of them generated i386 driver bindings). The commit before the cut is tagged
 > `i386-kernel-final` (`231ff199509`). The gate no longer boots i386 (step 4, `396c13aa210`,
 > 2026-12-23; `tools/gate-arches.txt` is amd64 and arm64) and the tools refuse to boot it (step 5,
@@ -1179,7 +1179,7 @@ tree built no rostests. So, in order:
      `conformance_run.rs:1284-1285`), `kmtest-tests-i386.txt`, and the tracked
      `fusionwinetestc/mscoree_c-i386.dll`. Payloads with no `arches:` field (154 of 163)
      simply stop being bootable on i386; no edit is needed.
-6. **DONE 2026-12-24 (`cf86ca76914`, batch 527): delete the i386 kernel build.** The 15 `build_std` cells (`cells/i386.jsonl`: ntoskrnl,
+6. **DONE in batch 527 (`cf86ca76914`, landed 2026-12-25): delete the i386 kernel build.** The 15 `build_std` cells (`cells/i386.jsonl`: ntoskrnl,
    ntkrnlmp, hal, halmp, win32k, uefildr, rosload, kdcom, bootvid, framebuf, lfbbvid,
    classpnp, hidparse, netstack, vioblk; csrss and smss build on the user triple since
    2026-12-23); the 19 `i686-kernel.json` of the cells (4 look stale already); the `gcc.cmake` i386 kernel-kind arm (:802-833, :1102-1111) and
@@ -1207,7 +1207,7 @@ tree built no rostests. So, in order:
    Paid `.responses` banks are not covered: park them. The cut is its own merge request and
    gate, with all three builds.
 
-   **Landed 2026-12-24** as `cf86ca76914` ("the native i386 kernel, HAL, boot loader and drivers
+   **Landed 2026-12-25** (batch 527; the commit is dated 2026-12-24) as `cf86ca76914` ("the native i386 kernel, HAL, boot loader and drivers
    go"): 211 files deleted and 169 changed against its first parent, all approved by name per the
    merge message. Tag `i386-kernel-final` marks `231ff199509`, the last master commit with the
    kernel (two merges before the cut).
@@ -1218,15 +1218,34 @@ tree built no rostests. So, in order:
      `i686-kernel.json` left is `tools/spec-stubs-core/`'s, which step 7 retires;
    - `ntkrnl-sys/src/{bindgen,hal_bindgen,offset_check,size_check}_i386.rs` and
      `inline/ke_i386.rs`, with the 8 `scan_cc_mismatch` baseline rows for `bindgen_i386.rs`;
-   - 30 files under `ntoskrnl/*/i386` and `boot/freeldr/*/i386`. Whether each still has a user
-     was not checked here;
-   - the `build --hal-pic` option, which now only refuses, and the other items in
-     `~/vibeos-rust-staging/i386-cut/leftovers-after-cut.md`.
+   - 30 files under `ntoskrnl/*/i386` and `boot/freeldr/*/i386`, classified in
+     `~/vibeos-rust-staging/i386-cut/leftovers-after-cut.md`: 2 still built for amd64, 21 the C
+     originals of Rust that amd64 builds, 6 only for i386 kernel branches, 1 with no user;
+   - `build-and-test.sh` in ntoskrnl-cargo, hal-cargo, kdcom-cargo and bootvid-cargo, which build
+     for the `i686-kernel` target; only docs name them (found by conformance);
+   - `compile_asm_with_gcc` (`sdk/cmake/gcc.cmake:1691`), which has no caller;
+   - `target_arch = "x86"` branches in Rust that has no i386 build any more: at most 2,891 lines
+     in 211 files of ntoskrnl-rust, ntkrnl-sys, win32k* and hal* (an upper bound, by conformance:
+     it counts `not(...)`, comments, and crates i386 user mode may still use);
+   - the i386 branches of `modules/rostests/kmtests/CMakeLists.txt`, dead since
+     `i386-no-test-drivers` (batch 528);
+   - the `build --hal-pic` option, which now only refuses.
+
+   **Do not delete by folder name.** `sdk/lib/rust/ntoskrnl-rust/src/i386/` is not a leftover:
+   amd64 builds `page.rs` and `kdserial.rs` from it. The same holds for `config-rust/src/i386/`
+   (`cmhardwr.rs`) and freeldr's `arch/i386/`. Nothing on this list is deleted without the user.
 7. **(D2) Drop `-sse,-sse2` from i386 user mode**, at the 13 shared sites, and move
    spec-stubs-core to the stable builtin triple. That retires `.rust-nightly` and makes
    `scan_nightly_surface`'s exemption comment moot. Then replace `i386_abi`'s
    `pinned_rustc_abi_tripwire` with a source lint that forbids `target-feature=-sse`
-   anywhere. **This is the rust-1.100 unblock**: hand `rust-1.100` (`240188fe016`) to its
+   anywhere. With the spec stubs off `i686-kernel.json`, the code that still knows that target goes
+   too (found by conformance, read from `cf86ca76914`): `reactos-link/src/{lib,artifact_store}.rs`;
+   `tools/vibeos-build/src/{artifact_config,artifact_executor,artifact_runtime_tests,cargo_orchestrate,provenance,trim}.rs`;
+   `tools/spec-stubs-core/cached.cmake` and the JSON itself; the tests
+   `tests/qemu/cli/{test_cli_units,test_storage,test_trim}.py`, `trim.py` and
+   `tools/test_{artifact_config,artifact_executor,cargo_orchestrate,link_guard}.py`; comments in
+   `rust-toolchain.toml`, in the Cargo.toml of hal-cargo, halmp-cargo and vioblk-cargo, and in
+   `generictable/src/lib.rs`. **This is the rust-1.100 unblock**: hand `rust-1.100` (`240188fe016`) to its
    owner. The bump plan's §3a items (cargo build-dir layout, the ~15 hardcoded `1.92.0` pins,
    undeclared toolchain parts) are independent of all this and can land in parallel, now.
 
