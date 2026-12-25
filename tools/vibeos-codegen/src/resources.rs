@@ -8,12 +8,7 @@ use std::sync::{
     OnceLock,
 };
 
-pub const NAMES: &[&str] = &[
-    "hal-res",
-    "ntdll-res",
-    "ntoskrnl-res",
-    "win32k-res",
-];
+pub const NAMES: &[&str] = &["ntdll-res", "ntoskrnl-res", "win32k-res"];
 pub const ARCHES: &[&str] = &["i386", "amd64", "arm64"];
 
 fn specs() -> &'static Value {
@@ -65,19 +60,17 @@ pub fn plan(
     if cfg.is_null() {
         return Err(format!("unknown resource family: {family}"));
     }
-    if family == "hal" && arch != "i386" {
-        return Err("HAL resource recipe supports only i386".into());
-    }
     let acfg = if family == "ntdll" {
         &cfg["ARCHES"][arch]
     } else {
         &all["KERNEL_ARCHES"][arch]
     };
-    let triple = if family == "hal" {
-        "i686-w64-mingw32"
-    } else {
-        text(&acfg["triple"])
-    };
+    if acfg.is_null() {
+        return Err(format!(
+            "{family} has no {arch} build: the kernel is amd64 and arm64 only"
+        ));
+    }
+    let triple = text(&acfg["triple"]);
     let bindir = root.join(".build-tools/llvm-mingw/bin");
     let windres = bindir.join(format!("{triple}-windres"));
     let clang = bindir.join(format!("{triple}-clang"));
@@ -103,13 +96,9 @@ pub fn plan(
         }
     } else {
         source = root.join(text(&cfg["RC_SOURCE"]));
-        destination = if family == "hal" {
-            root.join(text(&cfg["OUT_FILE"]))
-        } else {
-            root.join(format!(
-                "sdk/lib/rust/{family}-cargo/data/{family}-{arch}.rc.res"
-            ))
-        };
+        destination = root.join(format!(
+            "sdk/lib/rust/{family}-cargo/data/{family}-{arch}.rc.res"
+        ));
         let key = if family == "win32k" {
             "WIN32K_INCLUDES"
         } else {
@@ -143,15 +132,12 @@ pub fn plan(
             "-D__FLAT__=1".into(),
         ]);
     }
-    if family != "hal" {
-        argv.extend(
-            arr(&all["LANGUAGES"])
-                .iter()
-                .map(|s| format!("-DLANGUAGE_{}", text(s))),
-        );
-    }
+    argv.extend(
+        arr(&all["LANGUAGES"])
+            .iter()
+            .map(|s| format!("-DLANGUAGE_{}", text(s))),
+    );
     match family {
-        "hal" => define(&mut argv, &cfg["RC_DEFINES"]),
         "ntdll" => {
             define(&mut argv, &cfg["TAIL_DEFINES"]);
             argv.extend(
