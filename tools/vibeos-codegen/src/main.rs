@@ -157,6 +157,24 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     Ok(out)
 }
 
+/// A `.rs` file's copyright notice, which `rust-notices` writes and no generator knows, and
+/// the rest.
+fn split_notice<'a>(path: &Path, bytes: &'a [u8]) -> (&'a [u8], &'a [u8]) {
+    let rest = match std::str::from_utf8(bytes) {
+        Ok(text) if path.extension().is_some_and(|e| e == "rs") => {
+            vibeos_codegen::rust_notices::after(text).len()
+        }
+        _ => bytes.len(),
+    };
+    bytes.split_at(bytes.len() - rest)
+}
+
+/// Whether a file holds what a generator gives for it, its notice aside. A generator that
+/// fills in part of an existing file gives the notice too.
+fn holds(path: &Path, bytes: &[u8]) -> bool {
+    fs::read(path).is_ok_and(|old| split_notice(path, &old).1 == split_notice(path, bytes).1)
+}
+
 fn write_atomic(path: &Path, bytes: &[u8], serial: usize) -> Result<(), String> {
     if path.is_symlink() {
         return Err(format!(
@@ -164,9 +182,11 @@ fn write_atomic(path: &Path, bytes: &[u8], serial: usize) -> Result<(), String> 
             path.display()
         ));
     }
-    if fs::read(path).ok().as_deref() == Some(bytes) {
+    if holds(path, bytes) {
         return Ok(());
     }
+    let old = fs::read(path).unwrap_or_default();
+    let bytes = &[split_notice(path, &old).0, split_notice(path, bytes).1].concat();
     let parent = path.parent().ok_or("output has no parent directory")?;
     let temporary = parent.join(format!(
         ".vibeos-codegen-{}-{serial}.tmp",
@@ -227,7 +247,7 @@ fn run(args: Args) -> Result<u8, String> {
     let mut stale = false;
     for (i, out) in outputs.iter().enumerate() {
         if args.check {
-            if fs::read(&out.path).ok().as_deref() != Some(out.text.as_bytes()) {
+            if !holds(&out.path, out.text.as_bytes()) {
                 eprintln!("STALE: {}", out.path.display());
                 stale = true;
             }
@@ -318,7 +338,7 @@ fn run_resources(root: &Path, args: &Args) -> Result<u8, String> {
     let mut stale = false;
     for (i, (path, bytes)) in outputs.iter().enumerate() {
         if args.check {
-            if fs::read(path).ok().as_deref() != Some(bytes.as_slice()) {
+            if !holds(path, bytes) {
                 eprintln!("STALE: {}", path.display());
                 stale = true;
             }
@@ -532,5 +552,44 @@ fn main() -> std::process::ExitCode {
             eprintln!("vibeos-codegen: {error}");
             2.into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_generator_leaves_the_notice_of_its_output_alone() {
+        let dir =
+            std::env::temp_dir().join(format!("vibeos-codegen-notice-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let notice = "// Copyright A\n//\n// Translated to Rust from a.c\n\n";
+        let rs = dir.join("a.rs");
+        fs::write(&rs, format!("{notice}//! old\n")).unwrap();
+        assert!(holds(&rs, b"//! old\n") && !holds(&rs, b"//! new\n"));
+        write_atomic(&rs, b"//! new\n", 0).unwrap();
+        assert_eq!(
+            fs::read_to_string(&rs).unwrap(),
+            format!("{notice}//! new\n")
+        );
+        // A generator that fills in part of the file gives the notice back.
+        let whole = format!("{notice}//! newer\n");
+        write_atomic(&rs, whole.as_bytes(), 0).unwrap();
+        assert_eq!(fs::read_to_string(&rs).unwrap(), whole);
+        assert!(holds(&rs, whole.as_bytes()));
+        // No notice, no file, and a file that is no Rust: just the generator's bytes.
+        for (name, old) in [
+            ("b.rs", Some("x\n")),
+            ("c.rs", None),
+            ("d.txt", Some(notice)),
+        ] {
+            let path = dir.join(name);
+            old.map(|t| fs::write(&path, t).unwrap());
+            write_atomic(&path, b"new\n", 0).unwrap();
+            assert!(fs::read(&path).unwrap() == b"new\n" && holds(&path, b"new\n"));
+        }
+        assert!(!holds(&dir.join("none.rs"), b""));
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

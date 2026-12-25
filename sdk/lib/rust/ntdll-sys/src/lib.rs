@@ -78,6 +78,7 @@ pub mod nt {
     // use` shadows the bindgen glob, so the real inline wins.
     pub use super::inlines::{
         NtCurrentPeb, NtCurrentProcess, NtCurrentTeb, NtCurrentThread,
+        PROCESS_EXTENDED_BASIC_INFORMATION,
         ZwCurrentProcess, ZwCurrentThread,
         // Universal LIST_ENTRY inlines (also macros, not in bindgen —
         // safe to name explicitly; same reason as NtCurrent*).

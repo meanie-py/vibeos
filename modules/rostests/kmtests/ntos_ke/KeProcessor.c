@@ -10,8 +10,8 @@
 #define NDEBUG
 #include <debug.h>
 
-/* Exported by our kernel and by Windows since 7; the headers' KeGetCurrentProcessorNumber is always 0 on arm64. */
-NTKERNELAPI ULONG NTAPI KeGetCurrentProcessorNumberEx(PVOID ProcNumber);
+/* Exported by our kernel and by Windows since 7 */
+NTKERNELAPI ULONG NTAPI KeGetCurrentProcessorNumberEx(PPROCESSOR_NUMBER ProcNumber);
 
 /* Stalls for a second on every processor. Each processor has a scale of its own. An interrupt or another
  * thread can make a stall longer, never shorter. Not by the system time: a busy virtual machine loses
@@ -30,6 +30,7 @@ static VOID KeStallExecutionProcessorTest(VOID)
             continue;
         KeSetSystemAffinityThread((KAFFINITY)1 << Processor);
         ok_eq_ulong(KeGetCurrentProcessorNumberEx(NULL), Processor);
+        ok_eq_ulong(KeGetCurrentProcessorNumber(), Processor); /* the header's own way */
 
         KeQuerySystemTime(&SystemStart);
         Start = KeQueryPerformanceCounter(&Frequency);
