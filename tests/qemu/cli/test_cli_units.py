@@ -8890,7 +8890,6 @@ def test_payload_gitignored_output_is_not_a_source(tmp_path, monkeypatch):
     """regdiff's build.sh writes `regdiff-base-<arch>.txt` beside each arch's DLL. Read as a
     SOURCE, one arch's stamp made every other arch's binaries stale, and build.sh then
     refused (it needs REGDIFF_BASE). A gitignored file is an output, never a source."""
-    import os
     import subprocess
 
     pc = _load_payload_compile()
