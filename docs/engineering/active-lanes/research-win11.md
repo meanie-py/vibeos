@@ -1,14 +1,10 @@
 # research / win11-flip: behave like Windows 11
 
-> **Status 2026-12-20:** active, on build speed (the cell cache: branches `cell-cache`,
-> `cellcache-*`). The flip and the DirectX queue below are done: dxva2, d3d10_1, dxdiagn, the six
-> DirectMusic siblings (`acd07341d6b`) and wbemprox (`f3dea9c9efd`) are on master.
+> **Status 2026-12-25:** active, on differences from the C and from Windows 11. The cell cache is on master; follow-up work on it is lint-rs's. The native i386 kernel is removed (cf86ca76914, batch 527; the tag `i386-kernel-final` marks the state before).
 >
 > **Owner:** the `research` session.
 >
-> **Next:** the build-speed results. The i386 kernel retirement, which this lane owns (user,
-> 2026-12-20), is through cut step 6 (`cf86ca76914`, 2026-12-24); step 7 is left:
-> [x64-primary-plan.md](x64-primary-plan.md).
+> **Next:** `thread-memory` and `NtExtendSection`/`NtAreMappedFilesTheSame`, then the remaining wrong call arguments in the kernel.
 >
 > **Done when:** the retirement's done-criterion in x64-primary-plan.md is met, and
 > modern-windows-compat-roadmap's "Still owed" list is empty.

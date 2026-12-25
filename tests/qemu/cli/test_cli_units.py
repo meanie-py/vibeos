@@ -6,6 +6,7 @@ Run: <venv>/bin/python -m pytest tests/qemu/cli/test_cli_units.py -q
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import hashlib
 import io
 import json
@@ -5021,6 +5022,42 @@ def _cohab(repo: Path) -> list[str]:
     return [x for x in provenance.cohab_staleness_reasons(repo, "arm64") if "widget" in x]
 
 
+@pytest.mark.parametrize("owners", ["none", "damaged", "without it", "listed", "locked"])
+def test_cohab_stale_module_only_a_store_reference_shows(cohab_repo, monkeypatch, tmp_path, owners):
+    """Whatever the store's owner list is like, an own reference is found: without it the
+    crate would have no output at all, and the check would pass over its module."""
+    store, lib = tmp_path / "store", "libwidget_rust.a"
+    for lone in [p for p in cohab_repo.rglob(lib)]:
+        lone.unlink()
+    monkeypatch.setenv("VIBEOS_ARTIFACT_STORE_ROOT", str(store))
+    refs, table = store / "v1/refs", store / "v1/ref-owners-v1.bin"
+    refs.mkdir(parents=True)
+    out = "/tmp/vibeos/sdk/lib/rust/target/cell-link-v1-arm64-3/x/release/build/n/out"
+    entries = {}
+    for lane in (str(cohab_repo.resolve()), "/another/lane"):
+        consumer = f"cargo:widget-cargo|{out}|widget-rust|[]|true|false"
+        name = hashlib.sha256(json.dumps([lane, consumer], separators=(",", ":")).encode())
+        ref = refs / f"{name.hexdigest()}.json"
+        ref.write_text(json.dumps({"lane": lane, "consumer": consumer}))
+        os.utime(ref, (2000, 2000))
+        body = name.digest() + hashlib.sha256(lane.encode()).digest()[:16]
+        entries[lane] = body + hashlib.sha256(b"vibeos-ref-owner-v1" + body).digest()[:8]
+    mine, other = entries.values()
+    if owners == "damaged":
+        table.write_bytes(other + mine[:20] + b"\0" * 30)
+    elif owners == "without it":
+        table.write_bytes(other)
+    elif owners != "none":
+        table.write_bytes(other + mine)
+    with open(store / "v1/ref-owners-v1.lock", "w") as lock:
+        if owners == "locked":
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        assert _cohab(cohab_repo) == []
+        os.utime(cohab_repo / "sdk/lib/rust/widget-rust/src/lib.rs", (7000, 7000))
+        reasons = _cohab(cohab_repo)
+    assert len(reasons) == 1 and "newer than cargo's own output" in reasons[0], reasons
+
+
 def test_cohab_clean_tree(cohab_repo: Path):
     assert _cohab(cohab_repo) == []
 
@@ -6665,9 +6702,12 @@ def test_ladder_missing_guest_is_a_failure_not_a_pass():
     success is the exact failure mode this check exists to prevent."""
     from tests.qemu.cli import ladder as ladder_mod
 
-    res = ladder_mod.check(_ladder_log(drop={"thread32"}))
-    assert res is not None and res["classification"] == "LADDER_FAIL"
-    assert any("thread32" in s and "never reported" in s for s in res["salient"])
+    log = _ladder_log(drop={"thread32"})
+    created = "[WINLOGON] thread32.exe (i386 guest) created (PID 9) - waiting\n"
+    for text, why in ((log, "was never started"), (created + log, "never reported")):
+        res = ladder_mod.check(text)
+        assert res is not None and res["classification"] == "LADDER_FAIL"
+        assert any("thread32" in s and why in s for s in res["salient"])
 
 
 def test_ladder_nothing_staged_reports_the_build_recipe_not_a_regression():
