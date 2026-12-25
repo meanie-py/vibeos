@@ -37,6 +37,10 @@ binaries:
     dest: bin/apitest-suites.txt
   - src: tools/payloads/apitest/apitest-skip-{arch}.txt
     dest: bin/apitest-skip.txt
+  # Children start in a writable directory (`@scratch`), which is also their %TEMP%: the live
+  # CD is read-only, and cmd's attrib test, for one, could not create the files it asks about.
+  - src: tools/payloads/apitest/cwd.txt
+    dest: bin/apitest-cwd.txt
 
 test:
   # Without this, winlogon's tour of stock i386 applets runs beside the suites, and each applet's
