@@ -221,7 +221,7 @@ fn ceil_nonneg(x: f32) -> DWORD {
 pub struct CMultimediaBackend {
     winmm: Option<WinMM>,
     m_hWinMM: HMODULE,
-    m_hMixer: HMIXER,
+    pub m_hMixer: HMIXER,
     m_dwMasterMuteControlID: DWORD,
     m_bMasterMuteFound: bool,
     m_dwMasterVolumeID: DWORD,

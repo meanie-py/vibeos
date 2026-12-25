@@ -4,6 +4,7 @@ use crate::winmm::driver::CloseDriver;
 use crate::winmm::driver::DRIVER_FindFromHDrvr;
 use crate::winmm::driver::OpenDriverA;
 use core::ffi::c_void;
+use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
@@ -88,6 +89,35 @@ pub type WINE_LLTYPE = tagWINE_LLTYPE;
 pub unsafe extern "C" fn MMDRV_GetNum(type_0: UINT) -> UINT {
     assert!(type_0 < MMDRV_MAX as UINT);
     return llTypes[type_0 as usize].wMaxId;
+}
+
+/// The *GetNumDevs entry points. MMDRV_Init runs once, at process attach, and a driver that
+/// cannot load then (wdmaud.drv, while sysaudio and the sound card are not up yet) is not tried
+/// again. On a boot where PnP installs the card after logon, explorer started before it and would
+/// have no device for as long as it runs. So when a type has no devices, run MMDRV_Init again:
+/// MMDRV_Install skips every driver already loaded (by name), and MMDRV_InitPerType appends the
+/// new one's IDs and rebuilds the translation tables. At most once a second, so a machine without
+/// audio does not reload drivers on every query: who is told of a new device inside that second
+/// has to ask again after it (explorer's OnWinMMDeviceChange does). MMDRV_Alloc's own count check
+/// keeps to MMDRV_GetNum.
+pub unsafe fn MMDRV_GetNumRescan(type_0: UINT) -> UINT {
+    // Milliseconds of the last rescan, never 0 once there was one. Only used under WINMM_cs.
+    static LAST_RESCAN: AtomicU32 = AtomicU32::new(0);
+
+    let count = MMDRV_GetNum(type_0);
+    if count != 0 {
+        return count;
+    }
+
+    EnterCriticalSection(&raw mut WINMM_cs);
+    let now = GetTickCount();
+    let last = LAST_RESCAN.load(Relaxed);
+    if last == 0 || now.wrapping_sub(last) >= 1000 {
+        LAST_RESCAN.store(now.max(1), Relaxed);
+        MMDRV_Init();
+    }
+    LeaveCriticalSection(&raw mut WINMM_cs);
+    MMDRV_GetNum(type_0)
 }
 #[no_mangle]
 pub unsafe extern "C" fn MMDRV_Message(mld: LPWINE_MLD, wMsg: UINT, dwParam1: DWORD_PTR, dwParam2: DWORD_PTR) -> DWORD {
