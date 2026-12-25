@@ -950,10 +950,10 @@ const CONTEXT_FULL: ULONG = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_FLOATING
 
 /// trap.S's NEON save area, as NEON_SAVE lays it out (NEON_SAVE_LENGTH bytes).
 #[repr(C)]
-struct NeonArea {
+pub(crate) struct NeonArea {
     V: [ntkrnl_sys::ddk::NEON128; 32],
-    Fpcr: u64,
-    Fpsr: u64,
+    pub(crate) Fpcr: u64,
+    pub(crate) Fpsr: u64,
     TrapFrame: u64, // the frame that owns it; NEON_RESTORE clears that frame's VfpState
     _Pad: u64,      // NEON_SAVE_LENGTH keeps sp 16-aligned
 }
@@ -963,7 +963,7 @@ const _: () = assert!(core::mem::size_of::<NeonArea>() == 0x220); // trap.S NEON
 /// NEON_SAVE: it holds the area's distance below the frame while the area is live).
 /// `None` for a frame that was zeroed (a new thread) or copied away from its area (a
 /// user-callback frame) -- anything but the two distances the entry paths produce.
-unsafe fn neon_area(TrapFrame: PKTRAP_FRAME) -> Option<*mut NeonArea> {
+pub(crate) unsafe fn neon_area(TrapFrame: PKTRAP_FRAME) -> Option<*mut NeonArea> {
     const KEXCEPTION_FRAME_LENGTH: usize = 0x60; // trap.S; EXFRAME_SAVE sits between
     let len = core::mem::size_of::<NeonArea>();
     let below = (*TrapFrame).VfpState as usize;
