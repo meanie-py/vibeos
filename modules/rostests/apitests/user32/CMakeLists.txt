@@ -34,6 +34,7 @@ list(APPEND SOURCE
     InitializeLpkHooks.c
     IsServerSideWindow.c
     KbdLayout.c
+    KeyMenu.c
     keybd_event.c
     LoadImage.c
     LoadImageGCC.c

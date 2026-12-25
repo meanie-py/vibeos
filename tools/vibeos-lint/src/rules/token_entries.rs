@@ -54,7 +54,7 @@ fn reviewed(path: &str, name: &str, abi: &str) -> Option<(&'static str, bool)> {
         // context. The security routines retain the PspLock* field and mode.
         ("ex-rust/src/handle.rs", "ExCreateHandleTable" | "ExRemoveHandleTable", "system")
         | ("ps-rust/src/process.rs", "PsGetNextProcessThread" | "PsSetProcessWin32Process", "system")
-        | ("ps-rust/src/query.rs", "NtSetInformationProcess", "system")
+        | ("ps-rust/src/query.rs", "NtSetInformationProcess" | "NtQueryInformationThread", "system")
         | ("ps-rust/src/kill.rs", "PspDeleteThread", "system")
         | ("ps-rust/src/security.rs", "PsReferencePrimaryToken" | "PsRevertThreadToSelf"
             | "PsImpersonateClient" | "PsReferenceImpersonationToken"

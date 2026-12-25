@@ -1,0 +1,23 @@
+# unbuffered: writes with and without buffering, synchronous and overlapped, inside a file, at its
+# end, across it and beyond it. Each case is printed before it runs, so that a crash names it.
+# windows11.txt is the output of `unbuffered.exe print` on Windows 11 x64 (winref run).
+#   VIBEOS_PAYLOAD=unbuffered ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload unbuffered
+name: unbuffered
+description: "unbuffered writes extend a file as on Windows 11"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/unbuffered/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/unbuffered/unbuffered-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/unbuffered.exe
+  - src: tools/payloads/unbuffered/windows11.txt
+    root: image
+    dest: unbuffered/windows11.txt
+
+test:
+  launch_marker: "[UNBUF] done"
+  pass_marker: "[UNBUF] done PASS"
+  launch_drain_secs: 300

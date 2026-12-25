@@ -164,8 +164,8 @@ need Rust 1.100. Most of the 42,541 lines that `port-audit` calls plumbing are t
   assembly thunk for each arch. msvcrt uses it, so the remaining files could move now. On
   2026-12-21, 20 of them did (`9c573aa7054`, `2402160b1b7`); 51 are left.
 - **What 1.100 changes.** It lets Rust define these functions directly. The thunks and most of `varargs-rust` can then go.
-- **Recommendation:** convert only the files that block something, and do the rest once, after the bump. The bump itself waits for the i386 kernel (owner: `research`) to
-  retire and for the `-sse` flags to go (`rust-1.100-bump-plan.md`).
+- **Recommendation:** convert only the files that block something, and do the rest once, after the bump. The bump itself waits for the `-sse` flags to go
+  (`rust-1.100-bump-plan.md`; `x64-primary-plan.md` cut step 7, owner `research`). The i386 kernel is gone since 2026-12-24 (`cf86ca76914`).
 
 ## Stages
 

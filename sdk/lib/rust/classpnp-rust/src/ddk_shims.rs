@@ -129,92 +129,14 @@ use core::ffi::c_void;
     if (*(Srb as PSTORAGE_REQUEST_BLOCK)).Function as u32 != 0x28 { (*srb).NextSrb = Next as *mut crate::types::_SCSI_REQUEST_BLOCK; }
 }
 
-// ============================ SCSI sense inlines (minimal) ============================
-#[no_mangle] pub unsafe extern "C" fn IsDescriptorSenseDataFormat(buf: PVOID) -> u8 {
-    if buf.is_null() { return 0; } (((*(buf as *const u8)) & 0x7f) == 0x72 || ((*(buf as *const u8)) & 0x7f) == 0x73) as u8
-}
-#[no_mangle] pub unsafe extern "C" fn IsSenseDataFormatValueValid(buf: PVOID) -> u8 {
-    if buf.is_null() { return 0; } let c = (*(buf as *const u8)) & 0x7f; (c==0x70||c==0x71||c==0x72||c==0x73) as u8
-}
-#[no_mangle] pub unsafe extern "C" fn ScsiGetSenseErrorCode(buf: PVOID) -> u8 { if buf.is_null() {0} else {(*(buf as *const u8)) & 0x7f} }
-// ---- descriptor-format sense accessors -------------------------------------------------
-// These three took FEWER parameters than every declaration and call site in the crate, so
-// each argument bound to the wrong slot. `ScsiGetNextSenseDescriptorByType` was the live
-// hazard: its 4th parameter was `found: *mut u8` while callers pass `typeList.len() as
-// ULONG` (= 2) there, making `*found = 0` a write to ADDRESS 0x2 — a bugcheck at DISPATCH
-// on any device that answers with descriptor-format sense. It has not fired only because
-// `IsDescriptorSenseDataFormat()` gates the whole block and our virtual devices return
-// fixed-format sense. Found by tools/scan_extern_arity.py.
-//
-// Signatures now match the declarations exactly. The behaviour is deliberately the
-// conservative one — "no descriptor found", FALSE — rather than the old truthy return:
-// callers that got TRUE went on to read out-parameters this stub never wrote.
-#[no_mangle] pub unsafe extern "C" fn ScsiGetTotalSenseByteCountIndicated(
-    buf: PVOID,
-    _buf_len: UCHAR,
-    count: *mut UCHAR,
-) -> BOOLEAN {
-    if buf.is_null() || count.is_null() {
-        return 0;
-    }
-    *count = (*((buf as *const u8).add(7))).wrapping_add(8);
-    1
-}
-#[no_mangle] pub unsafe extern "C" fn ScsiGetSenseDescriptor(
-    buf: PVOID,
-    _buf_len: UCHAR,
-    desc_buf: *mut PVOID,
-    desc_len: *mut UCHAR,
-) -> BOOLEAN {
-    if buf.is_null() || desc_buf.is_null() || desc_len.is_null() {
-        return 0;
-    }
-    // Descriptor list starts at byte 8 of a descriptor-format sense buffer; byte 7 is the
-    // additional-sense-length that bounds it.
-    *desc_buf = (buf as *mut u8).add(8) as PVOID;
-    *desc_len = *((buf as *const u8).add(7));
-    1
-}
-#[no_mangle] pub unsafe extern "C" fn ScsiGetSenseDescriptorLength(d: PVOID) -> u32 { if d.is_null() {0} else {(*((d as *const u8).add(1)) as u32).wrapping_add(2)} }
-#[no_mangle] pub unsafe extern "C" fn ScsiGetNextSenseDescriptorByType(
-    _start: PVOID,
-    _start_len: UCHAR,
-    _types: *const UCHAR,
-    _type_count: ULONG,
-    out_type: *mut UCHAR,
-    out_buf: *mut PVOID,
-    out_len: *mut UCHAR,
-) -> BOOLEAN {
-    // Not implemented: report "no descriptor of that type", and leave the out-parameters
-    // in a defined state so the caller's loop terminates instead of walking a stale buffer.
-    if !out_type.is_null() {
-        *out_type = 0;
-    }
-    if !out_buf.is_null() {
-        *out_buf = core::ptr::null_mut();
-    }
-    if !out_len.is_null() {
-        *out_len = 0;
-    }
-    0
-}
-#[no_mangle] pub unsafe extern "C" fn ScsiValidateBlockCommandSenseDescriptor(d: PVOID, len: UCHAR) -> u8 { 0 }
-#[no_mangle] pub unsafe extern "C" fn ScsiValidateInformationSenseDescriptor(d: PVOID, len: UCHAR) -> u8 { 0 }
-#[no_mangle] pub unsafe extern "C" fn ScsiConvertToFixedSenseFormat(buf: PVOID, len: UCHAR, out: PVOID, outlen: UCHAR) -> u8 { 0 }
-#[no_mangle] pub unsafe extern "system" fn ScsiGetSenseKeyAndCodes(buf: PVOID, len: UCHAR, opts: ULONG, key: *mut u8, asc: *mut u8, ascq: *mut u8) -> u8 {
-    if buf.is_null() || len == 0 { return 0; }
-    let b = buf as *const u8; let fmt = (*b) & 0x7f;
-    if fmt == 0x70 || fmt == 0x71 {
-        if !key.is_null() { *key = (*b.add(2)) & 0x0f; }
-        if !asc.is_null() { *asc = *b.add(12); }
-        if !ascq.is_null() { *ascq = *b.add(13); }
-    } else {
-        if !key.is_null() { *key = (*b.add(1)) & 0x0f; }
-        if !asc.is_null() { *asc = *b.add(2); }
-        if !ascq.is_null() { *ascq = *b.add(3); }
-    }
-    1
-}
+// ============================ SCSI sense inlines ============================
+pub use scsi_sense::{
+    IsDescriptorSenseDataFormat, IsSenseDataFormatValueValid, ScsiConvertToFixedSenseFormat,
+    ScsiGetFixedSenseKeyAndCodes, ScsiGetNextSenseDescriptorByType, ScsiGetSenseDescriptor,
+    ScsiGetSenseDescriptorLength, ScsiGetSenseErrorCode, ScsiGetSenseKeyAndCodes,
+    ScsiGetTotalSenseByteCountIndicated, ScsiValidateBlockCommandSenseDescriptor,
+    ScsiValidateInformationSenseDescriptor,
+};
 
 // ============================ macros-as-functions ============================
 #[no_mangle] pub unsafe extern "C" fn FREE_POOL(Ptr: PVOID) { if !Ptr.is_null() { ExFreePool(Ptr); } }

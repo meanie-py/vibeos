@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import variadic_shim
+from .notices import after as after_notice
 
 # --------------------------------------------------------------------------------------
 # Regexes. Two of these encode bugs that cost real debugging time in the ole32 run — the
@@ -2090,7 +2091,7 @@ def index_crate_exports(crate_src: Path) -> dict[str, set[str]]:
         # RecycleBin5Enum_Init resolved to the orphan alone and would have produced a `use`
         # of a module that is not declared. `scan_orphan_modules` guarantees every other file
         # is reachable, which makes this banner an exact test for reachability.
-        if "ORPHAN-BY-DESIGN" in text[:2000]:
+        if "ORPHAN-BY-DESIGN" in after_notice(text)[:2000]:
             continue
         for kind, name in _top_level_pub_items(text):
             if kind in _NEVER_IMPORTED_KINDS:

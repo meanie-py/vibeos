@@ -300,24 +300,3 @@ pub unsafe extern "C" fn SetSrbScsiData(
         }
     }
 }
-
-// ---------- SCSI sense inline (scsi.h, Win8+) ----------
-#[no_mangle]
-pub unsafe extern "C" fn ScsiGetSenseKeyAndCodes(
-    sense_buffer: *const c_void, _sense_buffer_length: u8, _options: u8,
-    sense_key: *mut u8, asc: *mut u8, ascq: *mut u8,
-) -> u8 {
-    if sense_buffer.is_null() { return 0; }
-    let b = sense_buffer as *const u8;
-    let fmt = (*b) & 0x7f;
-    if fmt == 0x70 || fmt == 0x71 { // fixed format
-        if !sense_key.is_null() { *sense_key = (*b.add(2)) & 0x0f; }
-        if !asc.is_null() { *asc = *b.add(12); }
-        if !ascq.is_null() { *ascq = *b.add(13); }
-    } else { // descriptor format
-        if !sense_key.is_null() { *sense_key = (*b.add(1)) & 0x0f; }
-        if !asc.is_null() { *asc = *b.add(2); }
-        if !ascq.is_null() { *ascq = *b.add(3); }
-    }
-    1
-}

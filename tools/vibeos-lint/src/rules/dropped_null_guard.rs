@@ -380,7 +380,7 @@ fn c_guard(twin: &Function, name: &str, index: &CIndex, depth: u8) -> Option<Str
     None
 }
 fn generated(text: &str) -> bool {
-    let prefix: String = text.chars().take(2000).collect();
+    let prefix: String = crate::after_notice(text).chars().take(2000).collect();
     GEN_MARKERS.iter().any(|g| prefix.contains(g))
 }
 fn candidates(file: &crate::SourceFile, root: &Path, index: &CIndex) -> Vec<String> {

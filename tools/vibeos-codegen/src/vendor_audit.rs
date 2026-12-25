@@ -35,6 +35,17 @@ const NOTICES_PATH: &str = "THIRD-PARTY-NOTICES.md";
 const CRATES_PATH: &str = "tools/rust-crates.yaml";
 const CARGO_LOCK: &str = "sdk/lib/rust/Cargo.lock";
 /// `retired`: replaced by our own code, built by nothing, kept only as a test oracle.
+/// What marks MS-PL text: its names and its opening sentence.
+const MSPL: &str =
+    "microsoft public license|\\bms-?pl\\b|this license governs use of the accompanying software";
+/// Files that name the licence only to talk about it.
+const MSPL_TALK: &[&str] = &[
+    "docs",
+    "media/doc",
+    "vendor.yaml",
+    "tools/test_vendored.py",
+    "tools/vibeos-codegen/src/vendor_audit.rs",
+];
 const TRANSLATE: &[&str] = &["planned", "keep", "undecided", "retired"];
 
 /// Files and directories read by a single `vendored.py --check` execution.
@@ -57,6 +68,8 @@ pub struct AuditSnapshot {
     /// True only when the loader has established that this is the canonical
     /// project checkout. Python reconciles `_GRANTS_ACCEPTED` only for REPO.
     pub is_project_repo: bool,
+    /// Files with the text or the name of the Microsoft Public License (`mspl_files`).
+    pub mspl: BTreeSet<String>,
 }
 impl AuditSnapshot {
     pub fn file(&self, path: &str) -> Option<&str> {
@@ -111,7 +124,7 @@ static FLOSS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)GPL|General Public|Lesser|MIT|BSD|Apache|Zlib|zlib|ISC|Public\s*Domain|CC0|CC-BY|MPL|Mozilla|Unlicense|WTFPL|X11|Boost|SGI|Info-ZIP|IJG|FDLIBM|STLport|see COPYING|Dual-licensed").unwrap()
 });
 static JOINED_FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\S[ \t]{2,}((?:path|paths|name|upstream|license|license_file|license_ref|license_extra|modified|headers|version|reason|review|unwelcome|origin|tier|license_note|staleness|translate|translate_note):)").unwrap()
+    Regex::new(r"\S[ \t]{2,}((?:path|paths|name|upstream|license|license_file|license_ref|license_extra|modified|headers|version|reason|review|unwelcome|origin|tier|translations|license_note|staleness|translate|translate_note):)").unwrap()
 });
 static REF_LEAD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*(/\*+|\*+/|\*+|//+)\s?").unwrap());
@@ -178,6 +191,130 @@ fn grant_problems(found: &BTreeSet<String>, accepted: &BTreeSet<&str>) -> Vec<St
     for k in accepted {
         if !found.contains(*k) {
             problems.push(format!("`{k}` is listed in _GRANTS_ACCEPTED but --grants no longer reports it. If it was resolved, delete the entry; a tolerated finding that has quietly gone away is one nobody will re-read."));
+        }
+    }
+    problems
+}
+
+/// The files under `root` with MS-PL text: the tracked ones in a checkout, all that the walk
+/// saw outside one.
+fn mspl_files(root: &Path, walked: &[String]) -> Result<BTreeSet<String>, String> {
+    let mut found: BTreeSet<String> = if root.join(".git").exists() {
+        let run = std::process::Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["grep", "-lzIiE", MSPL])
+            .output()
+            .map_err(|e| format!("git grep: {e}"))?;
+        // 1: no file has it.
+        if !matches!(run.status.code(), Some(0 | 1)) {
+            let why = String::from_utf8_lossy(&run.stderr);
+            return Err(format!("git grep for MS-PL text: {}", why.trim()));
+        }
+        let names = String::from_utf8_lossy(&run.stdout);
+        let names = names.split('\0').filter(|n| !n.is_empty());
+        names.map(str::to_owned).collect()
+    } else {
+        let text = Regex::new(&format!("(?i){MSPL}")).unwrap();
+        let has = |p: &&String| {
+            fs::read(root.join(p)).is_ok_and(|b| text.is_match(&String::from_utf8_lossy(&b)))
+        };
+        walked.iter().filter(has).cloned().collect()
+    };
+    found.retain(|p| p != CRATES_PATH && !MSPL_TALK.iter().any(|t| within(p, t)));
+    Ok(found)
+}
+
+/// MS-PL code that vendor.yaml does not list as such, and listed code that no longer is.
+fn mspl_problems(reg: &Registry, crates: &Value, s: &AuditSnapshot) -> Vec<String> {
+    const NEW: &str = "new MS-PL code: the owner decided on 2026-12-25 that MS-PL is unwelcome; \
+                       do not add it";
+    struct Entry<'a> {
+        name: &'a str,
+        paths: Vec<String>,
+        translations: &'a [String],
+        accepted: bool,
+    }
+    let trees = reg
+        .trees
+        .iter()
+        .map(|t| (&t.license, &t.unwelcome, &t.name, t.prefixes(), &[][..]));
+    let ours = reg.ours.iter().map(|o| {
+        (
+            &o.license,
+            &o.unwelcome,
+            &o.name,
+            o.paths.clone(),
+            &o.translations[..],
+        )
+    });
+    let entries: Vec<_> = trees
+        .chain(ours)
+        .filter(|e| e.0.eq_ignore_ascii_case("MS-PL"))
+        .map(|(_, unwelcome, name, paths, translations)| Entry {
+            name,
+            paths,
+            translations,
+            accepted: unwelcome.is_some(),
+        })
+        .collect();
+    let under = |path: &str, dirs: &[String]| dirs.iter().any(|d| within(path, d));
+    let mut problems = vec![];
+    for file in &s.mspl {
+        let listed =
+            |e: &Entry| e.accepted && (under(file, &e.paths) || under(file, e.translations));
+        if !entries.iter().any(listed) {
+            problems.push(format!("{file}: {NEW}"));
+        }
+    }
+    // Every translated file and the C it came from.
+    let mut translated = BTreeMap::new();
+    if let Some(map) = s.file(crate::rust_notices::MAP) {
+        match crate::rust_notices::parse_map(map) {
+            Ok(map) => {
+                for row in &map.rows {
+                    let dir = row.rs.split('/').take(4).collect::<Vec<_>>().join("/");
+                    for source in &row.sources {
+                        let c = crate::rust_notices::source_path(source);
+                        let from = |e: &&Entry| under(c, &e.paths);
+                        if let Some(e) = entries.iter().find(from) {
+                            if !(e.accepted && under(&row.rs, e.translations)) {
+                                translated
+                                    .entry((dir.clone(), e.name))
+                                    .or_insert(row.rs.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            Err(e) => problems.push(e),
+        }
+    }
+    for ((dir, name), rs) in translated {
+        problems.push(format!(
+            "{dir}: {NEW}. It holds code translated from `{name}` ({rs}) and is not in that \
+             entry's `translations:`"
+        ));
+    }
+    for (name, version, license, _) in crate_rows(crates) {
+        if license.to_ascii_uppercase().contains("MS-PL") {
+            problems.push(format!("{CRATES_PATH}: {name} {version}: {NEW}"));
+        }
+    }
+    for e in entries.iter().filter(|e| e.accepted) {
+        if !s.mspl.iter().any(|f| under(f, &e.paths)) {
+            problems.push(format!(
+                "{}: listed as MS-PL, but no file there has the licence's text any more. \
+                 Resolved? Remove the entry's MS-PL fields in vendor.yaml. If only the licence \
+                 file is gone, put it back",
+                e.name
+            ));
+        }
+        for dir in e.translations.iter().filter(|d| !s.is_dir(d)) {
+            problems.push(format!(
+                "{}: `translations:` path does not exist: {dir}",
+                e.name
+            ));
         }
     }
     problems
@@ -295,6 +432,9 @@ pub fn audit(
                 problems.push(format!("{}: `ours:` path does not exist: {p}", o.name));
             }
         }
+        if let Some(p) = o.license_file.as_deref().filter(|p| !snapshot.is_file(p)) {
+            problems.push(format!("{}: license_file does not exist: {p}", o.name));
+        }
     }
     for (d, n) in suspects(&reg, snapshot) {
         problems.push(format!("UNCLASSIFIED foreign-copyright code: {d} ({n} files)\n    Decide, and record it in vendor.yaml: a `trees:` entry if it is\n    vendored and upstream-tracked, an `ours:` entry if it is a translation\n    target. Do not answer this by copyright grep — see tools/vendored.py."));
@@ -334,6 +474,7 @@ pub fn audit(
         .chain(dangling.keys().map(|k| format!("ptr:{k}")))
         .collect();
     problems.extend(grant_problems(&found, &accepted));
+    problems.extend(mspl_problems(&reg, crate_snapshot, snapshot));
     crate_drift(crate_snapshot, snapshot, &mut problems);
     if let Some(current) = snapshot.file(NOTICES_PATH) {
         if !problems.iter().any(|p| p.contains("--notices to quote")) {
@@ -1032,6 +1173,7 @@ pub fn inventory(
         "tools/rust-crates.yaml",
         "sdk/lib/rust/Cargo.lock",
         "THIRD-PARTY-NOTICES.md",
+        crate::rust_notices::MAP,
     ]
     .into_iter()
     .map(str::to_string)
@@ -1128,6 +1270,7 @@ pub fn inventory(
             out.files.insert(path.clone(), read(&path)?);
         }
     }
+    out.mspl = mspl_files(root, &out.ordered_files)?;
     Ok(out)
 }
 

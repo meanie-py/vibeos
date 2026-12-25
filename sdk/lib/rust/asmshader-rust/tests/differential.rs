@@ -285,8 +285,14 @@ fn rust_trace(src: &[u8]) -> (String, Vec<Divergence>) {
     (t.out, t.diverged)
 }
 
+/// Read when the test runs: the artifact store refuses the crate if any of its files, tests
+/// too, reads an undeclared variable at compile time.
+fn manifest_dir() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR").unwrap().into()
+}
+
 fn repo_root() -> PathBuf {
-    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut p = manifest_dir();
     while !p
         .join("dll/directx/wine/d3dcompiler_43/asmshader.y")
         .exists()
@@ -355,7 +361,7 @@ fn extract_enums(header: &str) -> String {
 
 fn build_oracle(root: &Path, dir: &Path) -> PathBuf {
     let wine = root.join("dll/directx/wine/d3dcompiler_43");
-    let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/c");
+    let here = manifest_dir().join("tests/c");
     std::fs::create_dir_all(dir).unwrap();
     let header = std::fs::read_to_string(wine.join("d3dcompiler_private.h")).unwrap();
     std::fs::write(dir.join("bwriter_enums.h"), extract_enums(&header)).unwrap();
@@ -842,7 +848,7 @@ fn rust_parser_matches_the_bison_flex_c() {
         }
     }
     let root = repo_root();
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("asmshader-oracle");
+    let dir = std::env::current_exe().unwrap().with_file_name("asmshader-oracle");
     let exe = build_oracle(&root, &dir);
     let mut child = Command::new(&exe)
         .stdin(Stdio::piped())

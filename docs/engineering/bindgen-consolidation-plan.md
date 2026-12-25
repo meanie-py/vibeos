@@ -57,8 +57,9 @@ Decided by the user on 2026-12-19, relayed by control-plane:
 
 - `windows-sys` is a cross-check first. Whether it also becomes a source is decided after the pilot.
 - No git history rewrite. Deleting the islands will not shrink the repository's history.
-- `ntkrnl-sys` drops its i386 files when the native i386 kernel retires (owner: `research`). i386 stays in the user-mode
-  crates.
+- `ntkrnl-sys` still has its i386 files (`bindgen_i386.rs`, `hal_bindgen_i386.rs`, `offset_check_i386.rs`,
+  `size_check_i386.rs`, `inline/ke_i386.rs`) after the native i386 kernel was deleted (`cf86ca76914`, 2026-12-24);
+  they are listed as left over in `x64-primary-plan.md`, step 6. i386 stays in the user-mode crates.
 
 ## Design
 

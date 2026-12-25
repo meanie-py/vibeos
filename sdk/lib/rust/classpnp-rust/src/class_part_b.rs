@@ -116,7 +116,7 @@ use crate::debug::ClasspnpGlobals;
 use crate::types::{SCSI_PASS_THROUGH32};
 #[cfg(target_pointer_width = "64")]
 use ntkrnl_sys::ddk::{IoIs32bitProcess};
-use crate::ddk_shims::{DBGGETADSENSECODESTR, DBGGETADSENSEQUALIFIERSTR, DBGGETSCSIOPSTR, DBGGETSENSECODESTR, DBGGETSRBSTATUSSTR, FREE_PORT_ALLOCATED_SENSE_BUFFER_EX, MmGetMdlVirtualAddress, PORT_ALLOCATED_SENSE_EX, ScsiConvertToFixedSenseFormat, ScsiGetNextSenseDescriptorByType, ScsiGetSenseKeyAndCodes, SrbAssignSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetNextSrb, SrbSetOriginalRequest, SrbSetRequestAttribute, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength, SrbSetSrbFlags};
+use crate::ddk_shims::{DBGGETADSENSECODESTR, DBGGETADSENSEQUALIFIERSTR, DBGGETSCSIOPSTR, DBGGETSENSECODESTR, DBGGETSRBSTATUSSTR, FREE_PORT_ALLOCATED_SENSE_BUFFER_EX, MmGetMdlVirtualAddress, PORT_ALLOCATED_SENSE_EX, IsDescriptorSenseDataFormat, IsSenseDataFormatValueValid, ScsiConvertToFixedSenseFormat, ScsiGetFixedSenseKeyAndCodes, ScsiGetNextSenseDescriptorByType, ScsiGetSenseDescriptor, ScsiGetSenseDescriptorLength, ScsiGetSenseErrorCode, ScsiGetSenseKeyAndCodes, ScsiGetTotalSenseByteCountIndicated, ScsiValidateBlockCommandSenseDescriptor, ScsiValidateInformationSenseDescriptor, SrbAssignSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetNextSrb, SrbSetOriginalRequest, SrbSetRequestAttribute, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength, SrbSetSrbFlags};
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -233,14 +233,6 @@ const SCSIOP_TEST_UNIT_READY_U8: u8     = SCSIOP_TEST_UNIT_READY as u8;
 // ==== Local FORCEINLINE / NEEDS-SUBSTRATE helper declarations ====
 unsafe extern "C" {
     
-    fn ScsiGetSenseErrorCode(buf: PVOID) -> UCHAR;
-    fn IsDescriptorSenseDataFormat(buf: PVOID) -> BOOLEAN;
-    fn IsSenseDataFormatValueValid(buf: PVOID) -> BOOLEAN;
-    fn ScsiGetSenseDescriptor(buf: PVOID, buf_len: UCHAR, desc_buf: *mut PVOID, desc_len: *mut UCHAR) -> BOOLEAN;
-    fn ScsiValidateInformationSenseDescriptor(buf: PVOID, buf_len: u32) -> BOOLEAN;
-    fn ScsiValidateBlockCommandSenseDescriptor(buf: PVOID, buf_len: u32) -> BOOLEAN;
-    fn ScsiGetTotalSenseByteCountIndicated(buf: PVOID, buf_len: UCHAR, count: *mut UCHAR) -> BOOLEAN;
-    fn ScsiGetSenseDescriptorLength(buf: PVOID) -> UCHAR;
     fn SrbGetScsiStatus(srb: PVOID) -> UCHAR;
     fn SrbGetRequestAttribute(srb: PVOID) -> u8;
     fn SrbGetPathId(srb: PVOID) -> UCHAR;
@@ -255,35 +247,6 @@ unsafe extern "C" {
     fn DBGGETIOCTLSTR(code: ULONG) -> PCHAR;
     #[link_name = "ClassAcquireRemoveLock"]
     fn ClassAcquireRemoveLockULONG(DeviceObject: PDEVICE_OBJECT, Irp: PIRP) -> ULONG;
-}
-
-// ScsiGetFixedSenseKeyAndCodes — FORCEINLINE in C scsi.h; not a linked symbol.
-// Direct copy from utils.rs private fn.
-#[inline]
-unsafe fn ScsiGetFixedSenseKeyAndCodes(
-    SenseInfoBuffer: *mut c_void,
-    SenseInfoBufferLength: UCHAR,
-    SenseKey: *mut UCHAR,
-    AdditionalSenseCode: *mut UCHAR,
-    AdditionalSenseCodeQualifier: *mut UCHAR,
-) -> BOOLEAN {
-    use crate::types::PFIXED_SENSE_DATA;
-    let senseData = SenseInfoBuffer as PFIXED_SENSE_DATA;
-    if SenseInfoBuffer.is_null()
-        || (SenseInfoBufferLength as usize) < core::mem::size_of::<crate::types::FIXED_SENSE_DATA>()
-    {
-        return 0u8;
-    }
-    if !SenseKey.is_null() {
-        *SenseKey = (*senseData).SenseKey();
-    }
-    if !AdditionalSenseCode.is_null() {
-        *AdditionalSenseCode = (*senseData).AdditionalSenseCode;
-    }
-    if !AdditionalSenseCodeQualifier.is_null() {
-        *AdditionalSenseCodeQualifier = (*senseData).AdditionalSenseCodeQualifier;
-    }
-    1u8
 }
 
 // ClasspIsReceiveTokenInformation — FORCEINLINE in classp.h; wraps C helper
@@ -2041,7 +2004,7 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
                         let mut outBufferLength: UCHAR = 0;
                         let mut foundBlockCommandType = 0u8;
                         let mut foundInformationType = 0u8;
-                        let mut descriptorLength: UCHAR = 0;
+                        let mut descriptorLength: usize = 0;
 
                         let typeList: [UCHAR; 2] = [
                             (SCSI_SENSE_DESCRIPTOR_TYPE_INFORMATION) as u8,
@@ -2061,7 +2024,7 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
                         {
                             descriptorLength = ScsiGetSenseDescriptorLength(outBuffer);
 
-                            if outBufferLength < descriptorLength {
+                            if (outBufferLength as usize) < descriptorLength {
                                 break;
                             }
 
@@ -2109,9 +2072,9 @@ pub unsafe extern "system" fn ClassInterpretSenseInfo(
                                 break;
                             }
 
-                            startBuffer = (outBuffer as PUCHAR).add(descriptorLength as usize)
+                            startBuffer = (outBuffer as PUCHAR).add(descriptorLength)
                                 as PVOID;
-                            startBufferLength = outBufferLength - descriptorLength;
+                            startBufferLength = outBufferLength - descriptorLength as UCHAR;
                         }
                     }
                 } else {

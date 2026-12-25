@@ -13,7 +13,13 @@ add_definitions(-DHAVE_APITEST)
 # Upstream excluded kmtests on GCC-amd64 ("broken with new x64 PSEH") — moot for us:
 # llvm-mingw uses USE_DUMMY_PSEH on every arch, so build it everywhere. kmtests is
 # outside the ENABLE_ROSTESTS guard so ENABLE_ROSTESTS_KMTESTS can build it alone.
-add_subdirectory(kmtests)
+# Not on i386: it is user mode only (no HAL to link a driver against, no kernel to load one),
+# and kmtest.exe has nothing to do without its drivers. ENABLE_ROSTESTS_KMTESTS may stay on.
+if(NOT ARCH STREQUAL "i386")
+    add_subdirectory(kmtests)
+elseif(ENABLE_ROSTESTS_KMTESTS)
+    message(STATUS "ENABLE_ROSTESTS_KMTESTS has no effect on i386: there is no i386 kernel to test")
+endif()
 
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     add_compile_options("-Wno-misleading-indentation") # Cause by todo_wine, etc.

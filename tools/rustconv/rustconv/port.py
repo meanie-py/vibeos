@@ -60,6 +60,7 @@ from . import (
     logical_not,
     loop_step,
     macro_authority,
+    notices,
     offset_restore,
     paste_macros,
     pointer_depth,
@@ -2202,17 +2203,20 @@ def stage_cppapp(
     if deferred:
         print(f"cppapp: island defers {len(deferred)} class(es) to cpp_classes.rs")
     units: dict[str, str] = {}
+    origins: dict[str, str] = {}
     for body_file, text in cpp_app.synthetic_tus(model, island_text).items():
         name = Path(body_file).name.replace(".", "_") + ".hpp"
         (out / name).write_text(text)
         via = body_file if body_file in cpp_tus else _including_tu(REPO / body_file, cpp_tus)
         units[str(out / name)] = via
+        origins[str(out / name)] = body_file
     state["cpp_tus"] = cpp_tus
     for gone in sorted(set(state.get("header_tus", {})) - set(units)):
         _park_dropped_unit(state, gone)
     # `tus` keeps meaning "the TUs the module compiles" (facts and macros are evaluated
     # against them); _units() is what changes: the synthetic units replace them.
     state["header_tus"] = units
+    state["unit_origins"] = origins
     state["cppapp"] = {"model": str(out / "cpp_model.json")}
     _cppapp_wire_crate(state)
     _record(
@@ -4882,6 +4886,22 @@ def stage_flip(stem: str) -> None:
         f"next: ./vibeos-cli build on each arch, then "
         f"python3 tools/cargo_cell_gen.py --convert {state['target']}"
     )
+
+
+def write_notices(state: dict) -> None:
+    """The C's copyright notice on every unit, after the last stage that rewrites them. A
+    synthetic header unit is named by the real file its bodies came from."""
+    origins = state.get("unit_origins", {})
+    wrote = 0
+    for unit in _units(state):
+        out = _tu_output(state, unit)
+        if out.is_file():
+            wrote += notices.add(REPO, out, [REPO / origins.get(unit, unit)])
+    classes = _crate_dir(state) / "src" / "cpp_classes.rs"
+    if state.get("cppapp") and classes.is_file():
+        bodies = sorted({*state.get("cpp_tus", []), *origins.values()})
+        wrote += notices.add(REPO, classes, [REPO / b for b in bodies])
+    print(f"flip: {wrote} file(s) carry the copyright notice of their C")
 
 
 # --------------------------------------------------------------------------------------
@@ -12723,12 +12743,14 @@ def _main(args) -> int:
                 _require_macros(s, args.allow_no_macros, "flip")
             if len(stems) == 1:
                 stage_flip(stems[0])
+                write_notices(load_state(stems[0]))
             else:
                 global _DEFER_RECIPES
                 _DEFER_RECIPES = []
                 try:
                     for s in stems:
                         stage_flip(s)
+                        write_notices(load_state(s))
                 finally:
                     stale, _DEFER_RECIPES = _DEFER_RECIPES, None
                     if stale:

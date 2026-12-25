@@ -283,7 +283,7 @@ unsafe fn CRYPT_CreateMachineGuid() {
         HKEY_LOCAL_MACHINE,
         cryptographyW.as_ptr(),
         0,
-        KEY_ALL_ACCESS,
+        KEY_ALL_ACCESS | KEY_WOW64_64KEY,
         &mut key,
     );
     if r == 0 {

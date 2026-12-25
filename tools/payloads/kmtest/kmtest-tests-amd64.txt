@@ -98,6 +98,7 @@ KeGuardedMutex
 KeIrql
 KeMutex
 KeNmi
+KeProcessor
 KeSpinLock
 KeTimer
 MmMapIoSpaceEx

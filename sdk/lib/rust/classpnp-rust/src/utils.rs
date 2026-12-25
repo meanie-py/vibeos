@@ -56,7 +56,8 @@ use crate::srblib::{SrbGetDataTransferLength, SrbGetSenseInfoBuffer, SrbGetSense
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::glue::{_CLASS_FUNCTION_SUPPORT_STATE_NotSupported, _CLASS_FUNCTION_SUPPORT_STATE_Supported, _SRBEX_DATA_TYPE_SrbExDataTypePnP, _SRBEX_DATA_TYPE_SrbExDataTypePower, _SRBEX_DATA_TYPE_SrbExDataTypeScsiCdb16, _SRBEX_DATA_TYPE_SrbExDataTypeScsiCdb32, _SRBEX_DATA_TYPE_SrbExDataTypeScsiCdbVar, _SRBEX_DATA_TYPE_SrbExDataTypeWmi, _STORAGE_PROPERTY_ID_PropertyExistsQuery, _STORAGE_PROPERTY_ID_PropertyStandardQuery};
 // resolve_imports.py: explicit kernel/private-type imports
-use crate::types::{STORAGE_DEVICE_LAYOUT_SIGNATURE, STORAGE_DEVICE_UNIQUE_IDENTIFIER, _DUID_MATCH_STATUS_DuidExactMatch as DuidExactMatch, _STORAGE_DEVICE_UNIQUE_IDENTIFIER, _DUID_MATCH_STATUS_DuidSubIdMatch as DuidSubIdMatch, _DUID_MATCH_STATUS_DuidNoMatch as DuidNoMatch, _DUID_MATCH_STATUS_DuidErrorGeneral as DuidErrorGeneral, _DUID_MATCH_STATUS_DuidErrorMissingDuid as DuidErrorMissingDuid, _DUID_MATCH_STATUS_DuidErrorVersionMismatch as DuidErrorVersionMismatch, _DUID_MATCH_STATUS_DuidErrorInvalidDuid as DuidErrorInvalidDuid, _DUID_MATCH_STATUS_DuidErrorInvalidDeviceIdDescSize as DuidErrorInvalidDeviceIdDescSize, _DUID_MATCH_STATUS_DuidErrorInvalidDeviceDescSize as DuidErrorInvalidDeviceDescSize, _DUID_MATCH_STATUS_DuidErrorInvalidLayoutSigSize as DuidErrorInvalidLayoutSigSize, _DUID_MATCH_STATUS_DuidErrorInvalidLayoutSigVersion as DuidErrorInvalidLayoutSigVersion, DUID_MATCH_STATUS, PFIXED_SENSE_DATA, PDESCRIPTOR_SENSE_DATA, _CDB__GET_LBA_STATUS};
+use crate::ddk_shims::ScsiGetSenseKeyAndCodes;
+use crate::types::{STORAGE_DEVICE_LAYOUT_SIGNATURE, STORAGE_DEVICE_UNIQUE_IDENTIFIER, _DUID_MATCH_STATUS_DuidExactMatch as DuidExactMatch, _STORAGE_DEVICE_UNIQUE_IDENTIFIER, _DUID_MATCH_STATUS_DuidSubIdMatch as DuidSubIdMatch, _DUID_MATCH_STATUS_DuidNoMatch as DuidNoMatch, _DUID_MATCH_STATUS_DuidErrorGeneral as DuidErrorGeneral, _DUID_MATCH_STATUS_DuidErrorMissingDuid as DuidErrorMissingDuid, _DUID_MATCH_STATUS_DuidErrorVersionMismatch as DuidErrorVersionMismatch, _DUID_MATCH_STATUS_DuidErrorInvalidDuid as DuidErrorInvalidDuid, _DUID_MATCH_STATUS_DuidErrorInvalidDeviceIdDescSize as DuidErrorInvalidDeviceIdDescSize, _DUID_MATCH_STATUS_DuidErrorInvalidDeviceDescSize as DuidErrorInvalidDeviceDescSize, _DUID_MATCH_STATUS_DuidErrorInvalidLayoutSigSize as DuidErrorInvalidLayoutSigSize, _DUID_MATCH_STATUS_DuidErrorInvalidLayoutSigVersion as DuidErrorInvalidLayoutSigVersion, DUID_MATCH_STATUS, _CDB__GET_LBA_STATUS};
 use ntkrnl_sys::ddk::{_STORAGE_IDENTIFIER_CODE_SET_StorageIdCodeSetBinary as StorageIdCodeSetBinary, _STORAGE_IDENTIFIER_CODE_SET_StorageIdCodeSetAscii as StorageIdCodeSetAscii, _STORAGE_IDENTIFIER_CODE_SET_StorageIdCodeSetUtf8 as StorageIdCodeSetUtf8, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeScsiNameString as StorageIdTypeScsiNameString, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeFCPHName as StorageIdTypeFCPHName, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeEUI64 as StorageIdTypeEUI64, _STORAGE_IDENTIFIER_TYPE_StorageIdTypeVendorId as StorageIdTypeVendorId, _STORAGE_ASSOCIATION_TYPE_StorageIdAssocPort as StorageIdAssocPort};
 use ntkrnl_sys::ddk::RtlAssert;
 use crate::lock::{ClassCompleteRequest};
@@ -173,132 +174,6 @@ pub unsafe fn ClasspLowerLayerNotSupport(Status: NTSTATUS) -> bool {
         || (Status == STATUS_NOT_IMPLEMENTED)
         || (Status == STATUS_INVALID_DEVICE_REQUEST)
         || (Status == STATUS_INVALID_PARAMETER_1)
-}
-
-// scsi.h FORCEINLINE helpers for sense data parsing
-#[inline]
-unsafe fn ScsiGetSenseErrorCode(buf: *const core::ffi::c_void) -> u8 {
-    (*(buf as *const u8)) & 0x7f
-}
-const SCSI_SENSE_ERRORCODE_FIXED_CURRENT: u8     = 0x70;
-const SCSI_SENSE_ERRORCODE_FIXED_DEFERRED: u8    = 0x71;
-const SCSI_SENSE_ERRORCODE_DESCRIPTOR_CURRENT: u8  = 0x72;
-const SCSI_SENSE_ERRORCODE_DESCRIPTOR_DEFERRED: u8 = 0x73;
-
-#[inline]
-unsafe fn IsFixedSenseDataFormat(buf: *const core::ffi::c_void) -> bool {
-    let ec = ScsiGetSenseErrorCode(buf);
-    ec == SCSI_SENSE_ERRORCODE_FIXED_CURRENT || ec == SCSI_SENSE_ERRORCODE_FIXED_DEFERRED
-}
-#[inline]
-unsafe fn IsDescriptorSenseDataFormat(buf: *const core::ffi::c_void) -> bool {
-    let ec = ScsiGetSenseErrorCode(buf);
-    ec == SCSI_SENSE_ERRORCODE_DESCRIPTOR_CURRENT || ec == SCSI_SENSE_ERRORCODE_DESCRIPTOR_DEFERRED
-}
-
-/// scsi.h FORCEINLINE ScsiGetFixedSenseKeyAndCodes
-#[inline]
-unsafe fn ScsiGetFixedSenseKeyAndCodes(
-    SenseInfoBuffer: *mut core::ffi::c_void,
-    SenseInfoBufferLength: UCHAR,
-    SenseKey: *mut UCHAR,
-    AdditionalSenseCode: *mut UCHAR,
-    AdditionalSenseCodeQualifier: *mut UCHAR,
-) -> BOOLEAN {
-    if SenseInfoBuffer.is_null() || SenseInfoBufferLength == 0 {
-        return 0u8;
-    }
-    let fixed = SenseInfoBuffer as PFIXED_SENSE_DATA;
-    // RTL_CONTAINS_FIELD: check that AdditionalSenseLength field is within SenseInfoBufferLength bytes
-    let additional_sense_length_offset =
-        core::mem::offset_of!(crate::types::_SENSE_DATA, AdditionalSenseLength);
-    let field_end = additional_sense_length_offset + core::mem::size_of::<UCHAR>();
-    if field_end > SenseInfoBufferLength as usize {
-        return 0u8;
-    }
-    let data_length = ((*fixed).AdditionalSenseLength as usize)
-        + core::mem::offset_of!(crate::types::_SENSE_DATA, AdditionalSenseLength)
-        + core::mem::size_of::<UCHAR>();
-    let data_length = if data_length > SenseInfoBufferLength as usize {
-        SenseInfoBufferLength as usize
-    } else {
-        data_length
-    };
-    if !SenseKey.is_null() {
-        *SenseKey = (*fixed).SenseKey();
-    }
-    if !AdditionalSenseCode.is_null() {
-        let asc_offset = core::mem::offset_of!(crate::types::_SENSE_DATA, AdditionalSenseCode);
-        *AdditionalSenseCode = if asc_offset + 1 <= data_length {
-            (*fixed).AdditionalSenseCode
-        } else { 0 };
-    }
-    if !AdditionalSenseCodeQualifier.is_null() {
-        let ascq_offset = core::mem::offset_of!(crate::types::_SENSE_DATA, AdditionalSenseCodeQualifier);
-        *AdditionalSenseCodeQualifier = if ascq_offset + 1 <= data_length {
-            (*fixed).AdditionalSenseCodeQualifier
-        } else { 0 };
-    }
-    1u8
-}
-
-/// scsi.h FORCEINLINE ScsiGetDescriptorSenseKeyAndCodes
-#[inline]
-unsafe fn ScsiGetDescriptorSenseKeyAndCodes(
-    SenseInfoBuffer: *mut core::ffi::c_void,
-    SenseInfoBufferLength: UCHAR,
-    SenseKey: *mut UCHAR,
-    AdditionalSenseCode: *mut UCHAR,
-    AdditionalSenseCodeQualifier: *mut UCHAR,
-) -> BOOLEAN {
-    if SenseInfoBuffer.is_null() || SenseInfoBufferLength == 0 {
-        return 0u8;
-    }
-    let desc = SenseInfoBuffer as PDESCRIPTOR_SENSE_DATA;
-    // RTL_CONTAINS_FIELD check for AdditionalSenseLength
-    let al_offset = core::mem::offset_of!(crate::types::_DESCRIPTOR_SENSE_DATA, AdditionalSenseLength);
-    if al_offset + core::mem::size_of::<UCHAR>() > SenseInfoBufferLength as usize {
-        return 0u8;
-    }
-    if !SenseKey.is_null() {
-        *SenseKey = (*desc).SenseKey();
-    }
-    if !AdditionalSenseCode.is_null() {
-        *AdditionalSenseCode = (*desc).AdditionalSenseCode;
-    }
-    if !AdditionalSenseCodeQualifier.is_null() {
-        *AdditionalSenseCodeQualifier = (*desc).AdditionalSenseCodeQualifier;
-    }
-    1u8
-}
-
-/// scsi.h FORCEINLINE ScsiGetSenseKeyAndCodes
-#[inline]
-unsafe fn ScsiGetSenseKeyAndCodes(
-    SenseInfoBuffer: *mut core::ffi::c_void,
-    SenseInfoBufferLength: UCHAR,
-    Options: u32, // SCSI_SENSE_OPTIONS
-    SenseKey: *mut UCHAR,
-    AdditionalSenseCode: *mut UCHAR,
-    AdditionalSenseCodeQualifier: *mut UCHAR,
-) -> BOOLEAN {
-    if SenseInfoBuffer.is_null() || SenseInfoBufferLength == 0 {
-        return 0u8;
-    }
-    if IsDescriptorSenseDataFormat(SenseInfoBuffer) {
-        return ScsiGetDescriptorSenseKeyAndCodes(
-            SenseInfoBuffer, SenseInfoBufferLength, SenseKey,
-            AdditionalSenseCode, AdditionalSenseCodeQualifier,
-        );
-    }
-    const FIXED_FORMAT_IF_UNKNOWN: u32 = 0x00000001; // SCSI_SENSE_OPTIONS_FIXED_FORMAT_IF_UNKNOWN_FORMAT_INDICATED
-    if (Options & FIXED_FORMAT_IF_UNKNOWN) != 0 || IsFixedSenseDataFormat(SenseInfoBuffer) {
-        return ScsiGetFixedSenseKeyAndCodes(
-            SenseInfoBuffer, SenseInfoBufferLength, SenseKey,
-            AdditionalSenseCode, AdditionalSenseCodeQualifier,
-        );
-    }
-    0u8
 }
 
 /// storduid.h FORCEINLINE CompareStorageDuids

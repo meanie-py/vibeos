@@ -575,7 +575,7 @@ struct Site {
 }
 fn candidates(file: &crate::SourceFile, root: &Path) -> Vec<Site> {
     let raw = &file.text;
-    let prefix: String = raw.chars().take(2000).collect();
+    let prefix: String = crate::after_notice(raw).chars().take(2000).collect();
     if nulls::GEN_MARKERS.iter().any(|g| prefix.contains(g))
         || nulls::SKIP_PATH_RE.is_match(&file.path.to_string_lossy())
     {

@@ -49,6 +49,7 @@ pub mod rank_unused;
 pub mod ref_protos;
 pub mod resources;
 pub mod rpc;
+pub mod rust_notices;
 pub mod timezones;
 pub mod rustc_suggestions;
 pub mod sibling_drift;
