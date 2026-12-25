@@ -13,8 +13,6 @@
 
 pub use dbgprint_rust::kdp_dprintf;
 
-#[cfg(target_arch = "x86")]
-pub mod i386;
 #[cfg(target_arch = "x86_64")]
 pub mod amd64;
 

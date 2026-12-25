@@ -4,7 +4,9 @@ set(USE_DIBLIB FALSE)
 # Give WIN32 subsystem its own project.
 PROJECT(WIN32SS)
 
-add_subdirectory(drivers)
+if(NOT ARCH STREQUAL "i386")
+    add_subdirectory(drivers)
+endif()
 
 if(USE_DIBLIB)
     add_subdirectory(gdi/diblib)
@@ -13,7 +15,9 @@ endif()
 add_subdirectory(gdi/gdi32)
 add_subdirectory(gdi/gdi32_vista)
 add_subdirectory(printing)
-add_subdirectory(reactx)
+if(NOT ARCH STREQUAL "i386")
+    add_subdirectory(reactx)
+endif()
 add_subdirectory(user/imm32)
 add_subdirectory(user/user32)
 add_subdirectory(user/user32_vista)
@@ -213,20 +217,6 @@ else()
         )
 endif()
 
-if(ARCH STREQUAL "i386")
-list(APPEND ASM_SOURCE
-    gdi/dib/i386/dib24bpp_hline.s
-    gdi/dib/i386/dib32bpp_hline.s
-    gdi/dib/i386/dib32bpp_colorfill.s
-    gdi/eng/i386/floatobj.S)
-# gdi/eng/i386/floatobj.c  # replaced by Rust (win32k-rust/src/floatobj.rs FLOATOBJ_GetLong) — cohabitation
-else()
-list(APPEND SOURCE
-    # gdi/dib/dib24bppc.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib24bppc.rs) — cohabitation [Phase 2b dib wave 1, non-x86]
-    # gdi/dib/dib32bppc.c  # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib32bppc.rs) — cohabitation [Phase 2b dib wave 1, non-x86]
-    )
-endif()
-
 if(KDBG)
     add_definitions(-DKDBG)
     # list(APPEND SOURCE gdi/ntgdi/gdikdbgext.c)  # replaced by Rust (sdk/lib/rust/win32k-rust/src/gdikdbgext.rs) — cohabitation [Phase 2c wave 26]
@@ -257,12 +247,14 @@ add_dependencies(win32k_bindgen_flags bugcodes xdk asm)
 # EXTRA_DEPENDS = every cmake target whose .a the cargo link reuses
 # (pseh/dxguid/libcntpr/chkstk/rust_cnt/memcmp) + the
 # generated-header providers (psdk/asm/bugcodes/xdk).
-add_cargo_module(win32k win32k-cargo win32k.sys
-    KIND kernelmodedriver
-    BODY_CRATES win32k-kernel-rust win32k-rust
-    EXTRA_DEPENDS
-        ${PSEH_LIB} dxguid libcntpr chkstk rust_cnt memcmp
-        psdk asm bugcodes xdk)
+if(NOT ARCH STREQUAL "i386")
+    add_cargo_module(win32k win32k-cargo win32k.sys
+        KIND kernelmodedriver
+        BODY_CRATES win32k-kernel-rust win32k-rust
+        EXTRA_DEPENDS
+            ${PSEH_LIB} dxguid libcntpr chkstk rust_cnt memcmp
+            psdk asm bugcodes xdk)
+endif()
 # gdi/ntgdi/brush.cpp (upstream's BRUSH C++ class) declined: already covered by
 # Rust (sdk/lib/rust/win32k-rust/src/brush.rs + brushbody.rs).
 

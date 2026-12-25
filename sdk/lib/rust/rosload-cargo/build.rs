@@ -39,23 +39,6 @@ fn main() {
     // cmboot is Rust (cmboot-rust). The SOLE remaining cmake-built reused object
     // is the i386 16-bit drvmap_gcc.obj (clang can't .code16); rosload_objs gone.
     let (target_json, entry, mut libs): (&str, &str, Vec<&str>) = match arch.as_str() {
-        "x86" => {
-            // linux.S flipped to Rust global_asm! (freeldr-rust/loader_asm.rs).
-            (
-                "i686-kernel.json",
-                "_RunLoader",
-                vec![
-                    // drvmap: 16-bit gcc asm, reused directly.
-                    "boot/freeldr/freeldr/drvmap_gcc.obj",
-                    // libmini_hal.a DROP-TEST 2026-06-20 — INERT: complete offline
-                    // residue across ALL rosload i686 rlibs = 0
-                    // (_HalpCalibrateStallExecution@0 unreferenced; the Rust
-                    // mini-HAL .rust_lib("hal-rust",["minihal"]) below covers it).
-                    // Empirical boot is the oracle.
-                    // "hal/halx86/minihal/libmini_hal.a",
-                ],
-            )
-        }
         "x86_64" => {
             // misc.S + linux.S flipped to Rust global_asm! (loader_asm.rs).
             ("x86_64-pc-windows-gnu", "RunLoader", Vec::new())

@@ -13,8 +13,6 @@
 #![allow(unused_mut)]
 #![allow(unused_imports)]
 
+pub mod feature;
 pub mod libsupp;
 pub mod misc;
-pub mod feature;
-#[cfg(target_arch = "x86")]
-pub mod prefetch_asm;

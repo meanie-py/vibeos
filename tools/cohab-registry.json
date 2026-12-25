@@ -12291,25 +12291,6 @@
       "sdk/lib/rust/freeldr-rust/src/archwsup.rs"
     ]
   },
-  "boot/freeldr/freeldr/arch/i386/halstub.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "boot/freeldr/freeldr/arch/i386/halstub.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "boot/freeldr/freeldr/rosload.cmake:49"
-    ],
-    "evidence": [
-      {
-        "detail": "boot/freeldr/freeldr/rosload.cmake:49: # arch/i386/halstub.c        # replaced by Rust (freeldr-rust/src/halstub.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "freeldr-rust",
-    "rust_files": [
-      "sdk/lib/rust/freeldr-rust/src/halstub.rs"
-    ]
-  },
   "boot/freeldr/freeldr/arch/i386/ntoskrnl.c": {
     "also_compiled_uncommented": false,
     "c_path": "boot/freeldr/freeldr/arch/i386/ntoskrnl.c",
@@ -13107,30 +13088,6 @@
     "rust_crate": "freeldr-rust",
     "rust_files": [
       "sdk/lib/rust/freeldr-rust/src/winldr_arm64.rs"
-    ]
-  },
-  "boot/freeldr/freeldr/ntldr/arch/i386/winldr.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "boot/freeldr/freeldr/ntldr/arch/i386/winldr.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "boot/freeldr/freeldr/CMakeLists.txt:106",
-      "boot/freeldr/freeldr/rosload.cmake:54"
-    ],
-    "evidence": [
-      {
-        "detail": "boot/freeldr/freeldr/CMakeLists.txt:106: # ntldr/arch/i386/winldr.c  # replaced by Rust (freeldr-rust/src/winldr_i386.rs)",
-        "kind": "inline"
-      },
-      {
-        "detail": "boot/freeldr/freeldr/rosload.cmake:54: # ntldr/arch/i386/winldr.c   # replaced by Rust (freeldr-rust/src/winldr_i386.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "freeldr-rust",
-    "rust_files": [
-      "sdk/lib/rust/freeldr-rust/src/winldr_i386.rs"
     ]
   },
   "boot/freeldr/freeldr/ntldr/conversion.c": {
@@ -53839,44 +53796,6 @@
       "sdk/lib/rust/hal-rust/src/x86/pic.rs"
     ]
   },
-  "hal/halx86/generic/portio.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/generic/portio.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/generic.cmake:21"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/generic.cmake:21: # generic/portio.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/portio.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/portio.rs"
-    ]
-  },
-  "hal/halx86/generic/profil.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/generic/profil.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/pic.cmake:9"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/pic.cmake:9: # generic/profil.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/profil.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/profil.rs"
-    ]
-  },
   "hal/halx86/generic/reboot.c": {
     "also_compiled_uncommented": false,
     "c_path": "hal/halx86/generic/reboot.c",
@@ -53915,25 +53834,6 @@
       "sdk/lib/rust/hal-rust/src/x86/sysinfo.rs"
     ]
   },
-  "hal/halx86/generic/timer.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/generic/timer.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/pic.cmake:10"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/pic.cmake:10: # generic/timer.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/timer.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/timer.rs"
-    ]
-  },
   "hal/halx86/generic/usage.c": {
     "also_compiled_uncommented": false,
     "c_path": "hal/halx86/generic/usage.c",
@@ -53970,25 +53870,6 @@
     "rust_crate": "hal-rust",
     "rust_files": [
       "sdk/lib/rust/hal-rust/src/x86/x86bios.rs"
-    ]
-  },
-  "hal/halx86/legacy/bus/bushndlr.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/legacy/bus/bushndlr.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/legacy.cmake:3"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/legacy.cmake:3: # legacy/bus/bushndlr.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/bushndlr.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/bushndlr.rs"
     ]
   },
   "hal/halx86/legacy/bus/cmosbus.c": {
@@ -54075,82 +53956,6 @@
       "sdk/lib/rust/hal-rust/src/x86/sysbus.rs"
     ]
   },
-  "hal/halx86/legacy/bussupp.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/legacy/bussupp.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/legacy.cmake:11"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/legacy.cmake:11: # legacy/bussupp.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/bussupp.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/bussupp.rs"
-    ]
-  },
-  "hal/halx86/legacy/halpcat.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/legacy/halpcat.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/legacy.cmake:13"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/legacy.cmake:13: # legacy/halpcat.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/halpcat.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/halpcat.rs"
-    ]
-  },
-  "hal/halx86/legacy/halpnpdd.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/legacy/halpnpdd.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/legacy.cmake:12"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/legacy.cmake:12: # legacy/halpnpdd.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/legacy_halpnpdd.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/legacy_halpnpdd.rs"
-    ]
-  },
-  "hal/halx86/pic/halinit.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/pic/halinit.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/pic.cmake:11"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/pic.cmake:11: # pic/halinit.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/pic_halinit.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/pic_halinit.rs"
-    ]
-  },
   "hal/halx86/pic/irql.c": {
     "also_compiled_uncommented": false,
     "c_path": "hal/halx86/pic/irql.c",
@@ -54168,25 +53973,6 @@
     "rust_crate": "hal-rust",
     "rust_files": [
       "sdk/lib/rust/hal-rust/src/x86/irql.rs"
-    ]
-  },
-  "hal/halx86/pic/pic.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "hal/halx86/pic/pic.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "hal/halx86/pic.cmake:13"
-    ],
-    "evidence": [
-      {
-        "detail": "hal/halx86/pic.cmake:13: # pic/pic.c \u2014 replaced by Rust (sdk/lib/rust/hal-rust/src/x86/pic_pic.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "hal-rust",
-    "rust_files": [
-      "sdk/lib/rust/hal-rust/src/x86/pic_pic.rs"
     ]
   },
   "hal/halx86/pic/processor.c": {
@@ -56033,25 +55819,6 @@
       "sdk/lib/rust/ntoskrnl-rust/src/kd64/amd64/kdx64.rs"
     ]
   },
-  "ntoskrnl/kd64/i386/kdx86.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/kd64/i386/kdx86.c",
-    "confidence": "LOW",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:369"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake:369: # kd64/i386/kdx86.c \u2014 replaced by Rust (ntoskrnl-rust/src/kd64/i386/kdx86.rs)",
-        "kind": "inline"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": [
-      "sdk/lib/rust/ntoskrnl-rust/src/kd64/i386/kdx86.rs"
-    ]
-  },
   "ntoskrnl/kd64/kdapi.c": {
     "also_compiled_uncommented": false,
     "c_path": "ntoskrnl/kd64/kdapi.c",
@@ -56698,244 +56465,6 @@
     "rust_crate": "ntoskrnl-rust",
     "rust_files": []
   },
-  "ntoskrnl/ke/i386/abios.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/abios.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:372"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/context.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/context.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:374"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/cpu.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/cpu.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:373"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/exp.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/exp.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:375"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/freeze.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/freeze.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:376"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/irqobj.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/irqobj.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:377"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/kiinit.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/kiinit.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:378"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/ldt.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/ldt.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:379"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/mtrr.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/mtrr.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:380"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/patpge.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/patpge.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:381"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/thrdini.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/thrdini.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:382"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/traphdlr.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/traphdlr.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:383"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/usercall.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/usercall.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:384"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ke/i386/v86vdm.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ke/i386/v86vdm.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:385"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
   "ntoskrnl/ke/ipi.c": {
     "also_compiled_uncommented": false,
     "c_path": "ntoskrnl/ke/ipi.c",
@@ -57529,23 +57058,6 @@
     "rust_crate": "ntoskrnl-rust",
     "rust_files": []
   },
-  "ntoskrnl/mm/ARM3/i386/init.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/mm/ARM3/i386/init.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:388"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
   "ntoskrnl/mm/ARM3/iosup.c": {
     "also_compiled_uncommented": false,
     "c_path": "ntoskrnl/mm/ARM3/iosup.c",
@@ -58001,23 +57513,6 @@
     "confidence": "HIGH",
     "disabled_at": [
       "ntoskrnl/ntos.cmake:386"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ke/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ke/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/mm/i386/procsup.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/mm/i386/procsup.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:387"
     ],
     "evidence": [
       {
@@ -58505,40 +58000,6 @@
     "evidence": [
       {
         "detail": "ntoskrnl/ntos.cmake: '# ps/ \u2014 replaced by Rust (ntoskrnl-rust/src/ps/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ps/i386/psctx.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ps/i386/psctx.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:390"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ps/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ps/i386/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/ps/i386/psldt.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/ps/i386/psldt.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:391"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# ps/i386/ \u2014 replaced by Rust (ntoskrnl-rust/src/ps/i386/)' (block header)",
         "kind": "block-hint"
       }
     ],
@@ -59091,40 +58552,6 @@
       }
     ],
     "exists_on_disk": false,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/vdm/vdmexec.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/vdm/vdmexec.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:394"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# vdm/ \u2014 replaced by Rust (ntoskrnl-rust/src/vdm/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
-    "rust_crate": "ntoskrnl-rust",
-    "rust_files": []
-  },
-  "ntoskrnl/vdm/vdmmain.c": {
-    "also_compiled_uncommented": false,
-    "c_path": "ntoskrnl/vdm/vdmmain.c",
-    "confidence": "HIGH",
-    "disabled_at": [
-      "ntoskrnl/ntos.cmake:393"
-    ],
-    "evidence": [
-      {
-        "detail": "ntoskrnl/ntos.cmake: '# vdm/ \u2014 replaced by Rust (ntoskrnl-rust/src/vdm/)' (block header)",
-        "kind": "block-hint"
-      }
-    ],
-    "exists_on_disk": true,
     "rust_crate": "ntoskrnl-rust",
     "rust_files": []
   },

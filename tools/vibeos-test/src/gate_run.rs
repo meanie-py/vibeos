@@ -552,9 +552,9 @@ impl Gate<'_> {
 }
 /// A canonical CMake cache can survive a headers-only or interrupted build. The
 /// live SEH probe needs generated headers, and the binary findings comparison
-/// selects any built kernel. Check before submitting builds in either CLI path.
+/// selects any built arch. Check before submitting builds in either CLI path.
 fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
-    let mut kernel = false;
+    let mut built = false;
     for arch in arches {
         let build = repo.join(format!("build-{arch}"));
         if !build.join(vibeos_build::provenance::STAMP_NAME).is_file()
@@ -565,9 +565,11 @@ fn tooling_inputs_ready(repo: &Path, arches: &[String]) -> bool {
         {
             return false;
         }
-        kernel |= build.join("ntoskrnl/ntoskrnl.exe").is_file();
+        built |= build
+            .join(vibeos_build::provenance::built_image(arch))
+            .is_file();
     }
-    kernel
+    built
 }
 
 pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
