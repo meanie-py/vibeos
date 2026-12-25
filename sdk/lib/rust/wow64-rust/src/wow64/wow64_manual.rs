@@ -1429,7 +1429,11 @@ pub const WOW64_CTX32_ARCH: u32 = 0x00010000;
 pub const WOW64_CTX32_F_CONTROL: u32 = 0x00000001;
 pub const WOW64_CTX32_F_INTEGER: u32 = 0x00000002;
 pub const WOW64_CTX32_F_SEGMENTS: u32 = 0x00000004;
-pub const WOW64_CTX32_F_UNTRACKED: u32 = 0x00000038;
+pub const WOW64_CTX32_F_EXTENDED: u32 = 0x00000020;
+pub const WOW64_CTX32_EXT: u32 = 0xCC;
+/// Floating point in the FSAVE format, and the debug registers. (The C's 0x38 has the extended
+/// registers too: wow64cpu.dll keeps those now.)
+pub const WOW64_CTX32_F_UNTRACKED: u32 = 0x00000018;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -10023,7 +10027,7 @@ unsafe extern "C" fn Wow64Manual_NtGetContextThread(a: *mut ULONG) -> NTSTATUS {
     #[cfg(not(target_arch = "aarch64"))] // `#ifndef _M_ARM64` in the C
     if (Want & (WOW64_CTX32_F_UNTRACKED as ULONG)) != 0 {
         DbgPrint(
-            b"[WOW64] NtGetContextThread: ContextFlags %08lx asked for FP/Dr/extended state wow64cpu does not maintain; clearing those bits in the reply, fields left untouched.\n\0"
+            b"[WOW64] NtGetContextThread: ContextFlags %08lx asked for FSAVE-format FP or debug state wow64cpu does not maintain; clearing those bits in the reply, fields left untouched.\n\0"
                 .as_ptr() as PCSTR,
             Want,
         );
@@ -10117,10 +10121,17 @@ unsafe extern "C" fn Wow64Manual_NtSetContextThread(a: *mut ULONG) -> NTSTATUS {
             i = i.wrapping_add(4 as ULONG);
         }
     }
+    if WOW64_CTX32_WANTS!(Want, WOW64_CTX32_F_EXTENDED) {
+        core::ptr::copy_nonoverlapping(
+            Src.add(WOW64_CTX32_EXT as usize),
+            (core::ptr::addr_of_mut!(Merged) as *mut BYTE).add(WOW64_CTX32_EXT as usize),
+            (WOW64_CTX32_SIZE - WOW64_CTX32_EXT) as usize,
+        );
+    }
 #[cfg(not(target_arch = "aarch64"))]
     if (Want & WOW64_CTX32_F_UNTRACKED as ULONG) != 0 {
         DbgPrint(
-            b"[WOW64] NtSetContextThread: ContextFlags %08lx asked to set FP/Dr/extended state wow64cpu does not maintain; those groups were IGNORED (control/integer/segments applied).\n\0"
+            b"[WOW64] NtSetContextThread: ContextFlags %08lx asked to set FSAVE-format FP or debug state wow64cpu does not maintain; those groups were IGNORED (control/integer/segments applied).\n\0"
                 .as_ptr() as PCSTR,
             Want,
         );
