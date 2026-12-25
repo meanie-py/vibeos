@@ -20,8 +20,3 @@ pub use bindgen_arm64::*;
 mod bindgen_amd64;
 #[cfg(target_arch = "x86_64")]
 pub use bindgen_amd64::*;
-
-#[cfg(target_arch = "x86")]
-mod bindgen_i386;
-#[cfg(target_arch = "x86")]
-pub use bindgen_i386::*;

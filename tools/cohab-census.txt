@@ -698,14 +698,11 @@ boot/freeldr/freeldr/CMakeLists.txt	1	# AddMemoryDescriptor symbols heap.c/memin
 boot/freeldr/freeldr/CMakeLists.txt	1	# Crown jewel: peloader.c (and the rest of freeldr) is translated to Rust. The
 boot/freeldr/freeldr/CMakeLists.txt	1	# Must be included together with disk/scsiport.c
 boot/freeldr/freeldr/CMakeLists.txt	1	# `uefi` feature. It is ntoskrnl/config/cmboot.c — "shared by both the
-boot/freeldr/freeldr/CMakeLists.txt	1	# and mini_hal's systimer.S asm — which the loaders still reuse.)
 boot/freeldr/freeldr/CMakeLists.txt	1	# arch/amd64/linux.S
 boot/freeldr/freeldr/CMakeLists.txt	1	# arch/amd64/misc.S
 boot/freeldr/freeldr/CMakeLists.txt	1	# arch/arcemul.c # replaced by Rust (freeldr-rust/src/arcemul.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# arch/archwsup.c # replaced by Rust (freeldr-rust/src/archwsup.rs)
-boot/freeldr/freeldr/CMakeLists.txt	2	# arch/i386/i386bug.c) # replaced by Rust (freeldr-rust/src/i386bug.rs)
-boot/freeldr/freeldr/CMakeLists.txt	1	# arch/i386/i386trap.S
-boot/freeldr/freeldr/CMakeLists.txt	1	# arch/i386/linux.S
+boot/freeldr/freeldr/CMakeLists.txt	1	# arch/i386/i386bug.c) # replaced by Rust (freeldr-rust/src/i386bug.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# arch/i386/ntoskrnl.c # replaced by Rust (freeldr-rust/src/ntoskrnl.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# arcname.c # replaced by Rust (freeldr-rust/src/arcname.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# cmboot.c → Rust (sdk/lib/rust/cmboot-rust), linked via freeldr-rust's
@@ -714,7 +711,6 @@ boot/freeldr/freeldr/CMakeLists.txt	1	# disk/partition.c # replaced by Rust (fre
 boot/freeldr/freeldr/CMakeLists.txt	1	# disk/ramdisk.c # replaced by Rust (freeldr-rust/src/ramdisk.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# disk/scsiport.c
 boot/freeldr/freeldr/CMakeLists.txt	1	# freeldr.c # replaced by Rust (freeldr-rust/src/freeldr.rs)
-boot/freeldr/freeldr/CMakeLists.txt	1	# i386trap.S now assembled by reactos-link from uefildr-cargo's .asm()
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/arcsupp.c # replaced by Rust (freeldr-rust/src/arcsupp.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/cache/blocklist.c # replaced by Rust (freeldr-rust/src/blocklist.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# lib/cache/cache.c # replaced by Rust (freeldr-rust/src/cache.rs)
@@ -736,9 +732,7 @@ boot/freeldr/freeldr/CMakeLists.txt	1	# lib/rtl/libsupp.c → Rust (freeldr-rust
 boot/freeldr/freeldr/CMakeLists.txt	1	# misc.S now assembled by reactos-link from uefildr-cargo's .asm().
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/arch/amd64/winldr.c → Rust (freeldr-rust/src/winldr_amd64.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/arch/arm64/winldr.c → Rust (freeldr-rust/src/winldr_arm64.rs)
-boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/arch/i386/winldr.c # replaced by Rust (freeldr-rust/src/winldr_i386.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/conversion.c # replaced by Rust (freeldr-rust/src/conversion.rs)
-boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/headless.c) # replaced by Rust (freeldr-rust/src/headless.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/ntldropts.c → Rust (freeldr-rust/src/ntldropts.rs). Cohabitation.
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/registry.c # replaced by Rust (freeldr-rust/src/registry.rs)
 boot/freeldr/freeldr/CMakeLists.txt	1	# ntldr/winldr.c # replaced by Rust (freeldr-rust/src/winldr.rs)
@@ -756,27 +750,17 @@ boot/freeldr/freeldr/pcat.cmake	1	# misc.S and linux.S were flipped to Rust glob
 boot/freeldr/freeldr/pcat.cmake	1	# multiboot.S carries the multiboot header and owns `cmdline`, which entry.S
 boot/freeldr/freeldr/rosload.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmboot.c
 boot/freeldr/freeldr/rosload.cmake	1	# (linux.S + amd64 misc.S were flipped to Rust global_asm! in freeldr-rust,
-boot/freeldr/freeldr/rosload.cmake	1	# (rosload-cargo .asm()); it needs only asm.inc + pcbios.h (REGS_*).
 boot/freeldr/freeldr/rosload.cmake	1	# .S in rosload-cargo's build.rs (.asm() — they need only asm.inc + pcbios.h).
 boot/freeldr/freeldr/rosload.cmake	1	# arch/amd64/misc.S + arch/amd64/linux.S → reactos-link (rosload-cargo .asm())
-boot/freeldr/freeldr/rosload.cmake	1	# arch/i386/halstub.c # replaced by Rust (freeldr-rust/src/halstub.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# arch/i386/linux.S → reactos-link
-boot/freeldr/freeldr/rosload.cmake	1	# arch/i386/ntoskrnl.c # replaced by Rust (freeldr-rust/src/ntoskrnl.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# bootmgr.c # replaced by Rust (freeldr-rust/src/bootmgr.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# cmboot.c → Rust (sdk/lib/rust/cmboot-rust), linked via freeldr-rust's
 boot/freeldr/freeldr/rosload.cmake	1	# custom.c # replaced by Rust (freeldr-rust/src/custom.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# disk/scsiport.c — DELETED: SCSI emulation (ScsiPort* exports for
-boot/freeldr/freeldr/rosload.cmake	1	# drvmap.S is 16-bit (.code16) — clang can't assemble it, so it stays a
-boot/freeldr/freeldr/rosload.cmake	1	# gcc-built object (reused directly by rosload-cargo). linux.S → reactos-link
 boot/freeldr/freeldr/rosload.cmake	1	# lib/rtl/libsupp.c # replaced by Rust (freeldr-rust/src/libsupp.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# linuxboot.c # replaced by Rust (freeldr-rust/src/linuxboot.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
 boot/freeldr/freeldr/rosload.cmake	1	# miscboot.c # replaced by Rust (freeldr-rust/src/miscboot.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# ntldr/advopts.c — the F8 Advanced Boot Options menu, extracted
 boot/freeldr/freeldr/rosload.cmake	1	# ntldr/arch/amd64/winldr.c # replaced by Rust (freeldr-rust/src/winldr_amd64.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# ntldr/arch/i386/winldr.c # replaced by Rust (freeldr-rust/src/winldr_i386.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# ntldr/conversion.c # replaced by Rust (freeldr-rust/src/conversion.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# ntldr/headless.c # replaced by Rust (freeldr-rust/src/headless.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# ntldr/inffile.c # replaced by Rust (freeldr-rust/src/inffile.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# ntldr/registry.c # replaced by Rust (freeldr-rust/src/registry.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# ntldr/setupldr.c # replaced by Rust (freeldr-rust/src/setupldr.rs)
@@ -786,10 +770,9 @@ boot/freeldr/freeldr/rosload.cmake	1	# ntldr/wlregistry.c # replaced by Rust (fr
 boot/freeldr/freeldr/rosload.cmake	1	# ntoskrnl/ke/config.c — upstream factored the kernel/loader shared config
 boot/freeldr/freeldr/rosload.cmake	1	# options.c # replaced by Rust (freeldr-rust/src/options.rs)
 boot/freeldr/freeldr/rosload.cmake	1	# oslist.c # replaced by Rust (freeldr-rust/src/oslist.rs)
-boot/freeldr/freeldr/rosload.cmake	1	# rosload's asm (linux.S/misc.S) is assembled by reactos-link from raw .S now;
 boot/freeldr/freeldr/rosload.cmake	1	# the per-arch asm (linux.S/misc.S) is now assembled by reactos-link from raw
 boot/freeldr/freeldr/rosload.cmake	1	# upstream from ntldropts.c + options.c, both of which are Rust here
-boot/freeldr/freeldr/uefi.cmake	1	# above), and its only remaining content — the per-arch asm (uefiasm.S +
+boot/freeldr/freeldr/uefi.cmake	1	# above), and its only remaining content — the per-arch asm (amd64's misc.S) — is now assembled DIRECTLY by reactos-link
 boot/freeldr/freeldr/uefi.cmake	1	# arch/uefi/stubs.c # replaced by Rust (freeldr-rust/src/uefi_stubs.rs)
 boot/freeldr/freeldr/uefi.cmake	1	# arch/uefi/ueficon.c # replaced by Rust (freeldr-rust/src/ueficon.rs)
 boot/freeldr/freeldr/uefi.cmake	1	# arch/uefi/uefidisk.c # replaced by Rust (freeldr-rust/src/uefidisk.rs)
@@ -801,10 +784,8 @@ boot/freeldr/freeldr/uefi.cmake	1	# arch/uefi/uefiutil.c # replaced by Rust (fre
 boot/freeldr/freeldr/uefi.cmake	1	# arch/uefi/uefivid.c # replaced by Rust (freeldr-rust/src/uefivid.rs)
 boot/freeldr/freeldr/uefi.cmake	1	# arch/vgafont.c # replaced by Rust (freeldr-rust/src/vgafont.rs)
 boot/freeldr/freeldr/uefi.cmake	1	# arch/vidfb.c # replaced by Rust (freeldr-rust/src/vidfb.rs)
-boot/freeldr/freeldr/uefi.cmake	1	# cargo:rerun-if-changed then re-runs the link). uefiasm.S/i386trap.S/misc.S
+boot/freeldr/freeldr/uefi.cmake	1	# cargo:rerun-if-changed then re-runs the link). misc.S
 boot/freeldr/freeldr/uefi.cmake	1	# from uefildr-cargo's build.rs `.asm()` (those files only ever needed asm.inc,
-boot/freeldr/freeldr/uefi.cmake	1	# i386:i386trap.S + amd64:misc.S) — is now assembled DIRECTLY by reactos-link
-boot/freeldr/freeldr/uefi.cmake	1	# mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
 boot/freeldr/install/CMakeLists.txt	1	# install.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/install.rs)
 boot/freeldr/install/CMakeLists.txt	1	# volume.c # replaced by Rust (sdk/lib/rust/installfreeldr-rust/src/installfreeldr/volume.rs)
 boot/rtl/blrtl.cmake	1	# ${NTOS_RTL_SOURCE_DIR}/assert.c ## Requires a local implementation.
@@ -3482,10 +3463,6 @@ drivers/wmi/CMakeLists.txt	1	# wmilib.c # replaced by Rust (wmilib-rust); kept o
 drivers/wmi/CMakeLists.txt	1	# wmilib.c (WmiCompleteRequest / WmiFireEvent / WmiSystemControl) is translated
 drivers/wmi/CMakeLists.txt	1	# wmilib.sys — Rust cohabitation flip (wmilib.c -> sdk/lib/rust/wmilib-rust)
 hal/halarm64/CMakeLists.txt	1	# generic/halstubs.c is fully retired). The runtime hal.dll link, and hal-rust
-hal/halx86/CMakeLists.txt	1	# `mini_hal` (minihal/, the systimer.S asm half of FreeLDR's mini-HAL) stays —
-hal/halx86/CMakeLists.txt	1	# a different set (generic/systimer.S + generic/trap.S + pic/pic.S) — track
-hal/halx86/CMakeLists.txt	1	# apic/tsccal.S); the legacy PIC escape hatch (-DVIBEOS_PIC_HAL=ON) assembles
-hal/halx86/CMakeLists.txt	1	# cargo link. The DEFAULT i386 flavor is now APIC (apic/apictrap.S +
 hal/halx86/CMakeLists.txt	1	# passes `/HAL=halmp.dll`, and winldr.c registers whatever file it loads under
 hal/halx86/acpi.cmake	1	# acpi/busemul.c — replaced by Rust (sdk/lib/rust/hal-rust/src/x86/busemul.rs)
 hal/halx86/acpi.cmake	1	# acpi/halacpi.c — replaced by Rust (sdk/lib/rust/hal-rust/src/x86/halacpi.rs)
@@ -3581,7 +3558,7 @@ ntoskrnl/CMakeLists.txt	1	# guid.c)
 ntoskrnl/CMakeLists.txt	1	# traphdlr.rs, feature-gated) and ke/amd64/trap.S is cargo-assembled by
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/amd64/mproc.c)
 ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/mproc.c)
-ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# mproc.c is now translated to Rust (ke/i386/mproc.rs, ke/amd64/mproc.rs)
+ntoskrnl/ntkrnlmp/CMakeLists.txt	1	# mproc.c is now translated to Rust (ke/amd64/mproc.rs)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/sysinfo.c # Replaced by Rust ex/sysinfo.rs
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/pnpres.c # Replaced by Rust pnpres.rs
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/kd/kdio.c
@@ -3596,7 +3573,6 @@ ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/drvmgmt.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/dynamic.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/expool.c (Rust pool crate)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/hypermap.c (Rust)
-ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/i386/init.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/iosup.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/kdbg.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/largepag.c (Rust)
@@ -3624,8 +3600,6 @@ ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/arm64/page.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/balance.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/freelist.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/i386/page.c (Rust - shared in i386/page.rs)
-ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/i386/page.c (Rust)
-ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/i386/procsup.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/marea.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/mmfault.c (Rust)
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/mminit.c (Rust)
@@ -3645,25 +3619,24 @@ ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ob/obref.c
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ob/obsdcach.c
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ob/obsecure.c
 ntoskrnl/ntos.cmake	1	# ${REACTOS_SOURCE_DIR}/ntoskrnl/ob/obwait.c
-ntoskrnl/ntos.cmake	2	# NOT enabled: ke/i386/cpu.c and ke/amd64/cpu.c are Rust here, so a live
+ntoskrnl/ntos.cmake	1	# NOT enabled: ke/i386/cpu.c and ke/amd64/cpu.c are Rust here, so a live
 ntoskrnl/ntos.cmake	1	# amd64 still uses i386 kdserial.c — also replaced by Rust (i386/kdserial.rs)
 ntoskrnl/ntos.cmake	1	# arm64_uart.c retired — ARM64_UART_TRACE / _HEX now in shim_exports.rs.
 ntoskrnl/ntos.cmake	1	# cmdata.c kept in C: pure globals, no functions for tree-sitter to extract.
 ntoskrnl/ntos.cmake	1	# config/cm_rust_shims.c — REMOVED 2026-05-07. All 18 wrappers translated
-ntoskrnl/ntos.cmake	2	# config/i386/cmhardwr.c — replaced by Rust (ntoskrnl-rust/src/config/i386/cmhardwr.rs)
-ntoskrnl/ntos.cmake	2	# cpuinfo.c would duplicate symbols the Rust twins already export.
+ntoskrnl/ntos.cmake	1	# config/i386/cmhardwr.c — replaced by Rust (ntoskrnl-rust/src/config/i386/cmhardwr.rs)
+ntoskrnl/ntos.cmake	1	# cpuinfo.c would duplicate symbols the Rust twins already export.
 ntoskrnl/ntos.cmake	1	# ex_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/ex.rs + shim_exports.rs)
 ntoskrnl/ntos.cmake	1	# for format-string parsing + emission. See ntprintf_trampoline.c header.
 ntoskrnl/ntos.cmake	1	# io_tables.c retired 2026-05-08, replaced by Rust iomgr/io_tables.rs.
 ntoskrnl/ntos.cmake	1	# kd/arm64/kdserial.c — replaced by Rust (arm64/kdserial.rs)
 ntoskrnl/ntos.cmake	1	# kd/i386/kdserial.c — replaced by Rust (ntoskrnl-rust/src/i386/kdserial.rs)
 ntoskrnl/ntos.cmake	1	# kd64/amd64/kdx64.c — replaced by Rust (ntoskrnl-rust/src/kd64/amd64/kdx64.rs)
-ntoskrnl/ntos.cmake	1	# kd64/i386/kdx86.c — replaced by Rust (ntoskrnl-rust/src/kd64/i386/kdx86.rs)
 ntoskrnl/ntos.cmake	1	# kd_rust_shims.c removed — KdComPortInUse is now set directly from
 ntoskrnl/ntos.cmake	1	# kdbg/amd64/kdb_help.S — replaced by Rust global_asm! (kdbg/kdb_help.rs)
 ntoskrnl/ntos.cmake	1	# kdbg/i386/kdb_help.S — replaced by Rust global_asm! (kdbg/kdb_help.rs)
 ntoskrnl/ntos.cmake	1	# ke/arm64/stubs_asm.S + boot.S — REMOVED 2026-05-07. Translated to
-ntoskrnl/ntos.cmake	2	# ke/x86x64/cpuinfo.c — new upstream shared x86/x64 CPU-info TU (post-fork).
+ntoskrnl/ntos.cmake	1	# ke/x86x64/cpuinfo.c — new upstream shared x86/x64 CPU-info TU (post-fork).
 ntoskrnl/ntos.cmake	1	# mm/ARM3/virtual.c — Rust on all 3 arches (ntoskrnl-rust/src/ARM3/virtual.rs).
 ntoskrnl/ntos.cmake	1	# mm/mm_sysldr_shims.c eliminated — fully translated to Rust
 ntoskrnl/ntos.cmake	1	# mm/section_pe.c — replaced by Rust (ntoskrnl-rust/src/mm/section_pe.rs)
@@ -3706,7 +3679,7 @@ ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmsecach.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmsysini.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmvalche.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/config/cmwraprs.c
-ntoskrnl/ntos.cmake	2	#${REACTOS_SOURCE_DIR}/ntoskrnl/config/i386/cmhardwr.c
+ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/config/i386/cmhardwr.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/config/ntapi.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/dbgk/dbgkobj.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/dbgk/dbgkutil.c
@@ -3797,7 +3770,6 @@ ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/pnpirp.c # Repla
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/pnpprop.c # Replaced by Rust (DeviceProperty, upstream 3cc9aa99292)
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/io/pnpmgr/pnputil.c # Replaced by Rust pnputil.rs
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/amd64/kdx64.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/i386/kdx86.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/kdapi.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/kdbreak.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/kddata.c
@@ -3837,20 +3809,6 @@ ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/except.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/freeze.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/gate.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/gmutex.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/abios.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/context.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/cpu.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/exp.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/freeze.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/irqobj.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/kiinit.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/ldt.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/mtrr.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/patpge.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/thrdini.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/traphdlr.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/usercall.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/v86vdm.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/ipi.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/krnlinit.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/mutex.c
@@ -3865,8 +3823,8 @@ ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/thrdschd.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/time.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/timerobj.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/wait.c
-ntoskrnl/ntos.cmake	2	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cacheinfo.c # Replaced by Rust (upstream 83a6af0773b)
-ntoskrnl/ntos.cmake	2	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cpuinfo.c
+ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cacheinfo.c # Replaced by Rust (upstream 83a6af0773b)
+ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cpuinfo.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kse/driverscope.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kse/ignorepooltag.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/kse/kse.c
@@ -3888,8 +3846,6 @@ ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/po/power.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/amd64/psctx.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/apphelp.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/debug.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/i386/psctx.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/i386/psldt.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/job.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/kill.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/ps/process.c
@@ -3920,8 +3876,6 @@ ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/se/token.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/se/tokenadj.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/se/tokencls.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/se/tokenlif.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/vdm/vdmexec.c
-ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/vdm/vdmmain.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/vf/driver.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/guidobj.c
 ntoskrnl/ntos.cmake	1	#${REACTOS_SOURCE_DIR}/ntoskrnl/wmi/smbios.c
@@ -4324,9 +4278,7 @@ win32ss/CMakeLists.txt	1	# gdi/dib/dib.c # replaced by Rust (sdk/lib/rust/win32k
 win32ss/CMakeLists.txt	1	# gdi/dib/dib16bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib16bpp.rs) — cohabitation [Phase 2b dib wave 2]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib1bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib1bpp.rs) — cohabitation [Phase 2b dib wave 1]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib24bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib24bpp.rs) — cohabitation [Phase 2b dib wave 2]
-win32ss/CMakeLists.txt	1	# gdi/dib/dib24bppc.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib24bppc.rs) — cohabitation [Phase 2b dib wave 1, non-x86]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib32bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib32bpp.rs) — cohabitation [Phase 2b dib wave 2]
-win32ss/CMakeLists.txt	1	# gdi/dib/dib32bppc.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib32bppc.rs) — cohabitation [Phase 2b dib wave 1, non-x86]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib4bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib4bpp.rs) — cohabitation [Phase 2b dib wave 1]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib8bpp.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/dib8bpp.rs) — cohabitation [Phase 2b dib wave 1]
 win32ss/CMakeLists.txt	1	# gdi/dib/dib{8,16,32}gen.c (native-gendib's output) are gone: win32k-rust's
@@ -4346,7 +4298,6 @@ win32ss/CMakeLists.txt	1	# gdi/eng/engwindow.c # replaced by Rust (cohabitation,
 win32ss/CMakeLists.txt	1	# gdi/eng/error.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/error.rs) — cohabitation
 win32ss/CMakeLists.txt	1	# gdi/eng/float.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/float.rs) — cohabitation (EngSave still C, scanner gap)
 win32ss/CMakeLists.txt	1	# gdi/eng/gradient.c # replaced by Rust (cohabitation, bisect iter 12)
-win32ss/CMakeLists.txt	1	# gdi/eng/i386/floatobj.c # replaced by Rust (win32k-rust/src/floatobj.rs FLOATOBJ_GetLong) — cohabitation
 win32ss/CMakeLists.txt	1	# gdi/eng/ldevobj.c # replaced by Rust (sdk/lib/rust/win32k-rust/src/ldevobj.rs) — cohabitation [Phase 2c: LDEVOBJ driver-load layer]
 win32ss/CMakeLists.txt	1	# gdi/eng/lineto.c # replaced by Rust (lineto.rs) — cohabitation [wave 2 sweep]
 win32ss/CMakeLists.txt	1	# gdi/eng/mapping.c # replaced by Rust (cohabitation, bisect iter 7)

@@ -25,6 +25,7 @@ use std::process::Command;
 
 pub const RECEIPT_DIRNAME: &str = "vibeos-build-receipts";
 pub const MAX_AGE_S: f64 = 14.0 * 24.0 * 3600.0;
+const ADD_TRIES: u32 = 10;
 /// Tracked files that can make the build run Python: CMake, cargo build scripts and the
 /// reactos-link crate they share, sdk/tools (build-time Python itself), shell drivers.
 /// Comments count too — a false reference only reports cold, the safe direction.
@@ -90,8 +91,40 @@ pub fn worktree_tree(repo: &Path) -> Result<String> {
     if index.is_file() {
         fs::copy(&index, &scratch)?;
     }
-    git_with(repo, &["add", "-A"], Some(&scratch))?;
+    // `add` fails as a whole when a file it has listed is gone before it reads it, and a gate's
+    // lanes make and remove files here all the time: a payload's test tree then got no stamp,
+    // and its lane did not run (20261224-140539-op3qxA). A real error is still there at the end.
+    let mut tries = 1;
+    while let Err(e) = git_with(repo, &["add", "-A"], Some(&scratch)) {
+        if tries == ADD_TRIES {
+            return Err(e);
+        }
+        tries += 1;
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
     git_with(repo, &["write-tree"], Some(&scratch))
+}
+
+/// Set by a gate for its lanes: the name of the tree it started from, a space, and the
+/// repository. Tests inherit it, so it counts for that repository only.
+pub const GATE_TREE: &str = "VIBEOS_GATE_TREE";
+
+pub fn gate_tree(repo: &Path, tree: &str) -> String {
+    format!("{tree} {}", crate::prune::resolve(repo).display())
+}
+
+/// The name a test tree is stamped with and checked against. A gate's lanes make files here
+/// that live for milliseconds; one that `git add` caught gave two lanes different names for the
+/// same sources, and the payload refused its test tree as stale. So a gate names its tree once.
+/// It hides no edit: a gate whose checkout moved gets no push stamp (vibeos-test gate_stamp).
+pub fn test_tree_name(repo: &Path) -> Result<String> {
+    named(repo, std::env::var(GATE_TREE).ok().as_deref())
+}
+fn named(repo: &Path, given: Option<&str>) -> Result<String> {
+    match given.and_then(|g| g.split_once(' ')) {
+        Some((tree, of)) if !tree.is_empty() && Path::new(of) == crate::prune::resolve(repo) => Ok(tree.into()),
+        _ => worktree_tree(repo),
+    }
 }
 
 /// Leave a receipt for a SUCCESSFUL build of `arch`. Returns the tree it names.
@@ -344,6 +377,7 @@ pub fn dispatch(request: &Value) -> Result<Value> {
     let tree = || a["tree"].as_str().ok_or_else(|| Error::new("missing tree"));
     match request["op"].as_str().unwrap_or("") {
         "warmth_worktree_tree" => Ok(json!(worktree_tree(&path_arg(a, "repo")?)?)),
+        "warmth_test_tree_name" => Ok(json!(test_tree_name(&path_arg(a, "repo")?)?)),
         "warmth_record" => Ok(json!(record(
             &path_arg(a, "repo")?,
             a["arch"]
@@ -437,5 +471,50 @@ mod tests {
         // Not vacuous: an ordinary new file still moves it.
         fs::write(r.join("b.c"), "int b;\n").unwrap();
         assert_ne!(worktree_tree(r).unwrap(), before);
+    }
+
+    #[test]
+    fn a_gates_name_for_the_tree_holds_for_its_repository_only() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a b"), d.path().join("other"));
+        for r in [&a, &b] {
+            fs::create_dir(r).unwrap();
+            git(r, &["init", "-q"]).unwrap();
+            fs::write(r.join("a.c"), "int a;\n").unwrap();
+        }
+        let start = worktree_tree(&a).unwrap();
+        let given = gate_tree(&a, &start);
+        fs::write(a.join(".x.tmp"), "another lane's").unwrap();
+        assert_ne!(named(&a, None).unwrap(), start);
+        assert_eq!(named(&a, Some(&given)).unwrap(), start);
+        fs::write(b.join("b.c"), "int b;\n").unwrap();
+        assert_eq!(named(&b, Some(&given)).unwrap(), worktree_tree(&b).unwrap());
+        for bad in ["", "x", " "] {
+            assert_eq!(named(&b, Some(bad)).unwrap(), worktree_tree(&b).unwrap());
+        }
+    }
+
+    /// A file that `git add` cannot read at first, as one that is just being replaced.
+    #[test]
+    fn a_file_that_cannot_be_added_yet_is_tried_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let r = d.path();
+        git(r, &["init", "-q"]).unwrap();
+        let p = r.join("a.c");
+        fs::write(&p, "int a;\n").unwrap();
+        let good = worktree_tree(r).unwrap();
+        fs::remove_dir_all(r.join(".git/objects")).unwrap();
+        fs::create_dir(r.join(".git/objects")).unwrap();
+        let mode = |m| fs::set_permissions(&p, fs::Permissions::from_mode(m)).unwrap();
+        mode(0o000);
+        let later = std::thread::scope(|s| {
+            s.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                mode(0o644);
+            });
+            worktree_tree(r)
+        });
+        assert_eq!(later.unwrap(), good);
     }
 }

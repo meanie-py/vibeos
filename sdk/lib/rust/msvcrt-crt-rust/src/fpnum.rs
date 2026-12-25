@@ -192,16 +192,6 @@ impl CharSrc for WStrSrc {
 
 // ── fpnum_double (string.c:365-477) ───────────────────────────────────────────
 
-/// The four-line `struct fpnum` literal `I10_OUTPUT` builds by hand before calling
-/// `fpnum_double`, exported for `string_l`. An adapter rather than `pub(crate)` on
-/// `FpNum`/`FpMod`/`fpnum_double`: the round mode is not a free choice — `I10_OUTPUT`
-/// is the only caller outside the parser and it always wants `FP_ROUND_EVEN`, so
-/// pinning it here keeps the enum private and the call site unable to get it wrong.
-pub(crate) fn ld80_fpnum_double(sign: i32, exp: i32, m: u64, d: &mut f64) -> i32 {
-    let mut num = fpnum(sign, exp, m, RoundEven);
-    fpnum_double(&mut num, d)
-}
-
 /// scanf.h:416-418 — the `%f` arm's two calls, as one adapter:
 ///
 /// ```c
@@ -211,8 +201,7 @@ pub(crate) fn ld80_fpnum_double(sign: i32, exp: i32, m: u64, d: &mut f64) -> i32
 ///
 /// The `fpnum_double` return (ERANGE) is discarded exactly as the C discards it — scanf
 /// sets no errno for an out-of-range `%f`. An adapter rather than `pub(crate)` on the
-/// pair, for the same reason as `ld80_fpnum_double`: `FpNum`, `FpMod` and the round mode
-/// stay private and the call site cannot get the `ldouble` flag wrong (scanf always
+/// pair: `FpNum`, `FpMod` and the round mode stay private and the call site cannot get the `ldouble` flag wrong (scanf always
 /// passes FALSE).
 ///
 /// `cur` is an out-param, not a return: a Rust-ABI `-> f64` hard-errors on the no-SSE
@@ -1146,9 +1135,18 @@ pub unsafe extern "C" fn __STRINGTOLD_L(
     }
 
     let mut v = WineBrokenLdouble::default();
+    let exp = fp.exp;
     let err = fpnum_ldouble(&mut fp, &mut v);
     if err != 0 {
-        ret = if v.x80[2] & 0x7fff != 0 { 2 } else { 1 };
+        // Windows reports 1 only when the exponent is out of its range altogether. A value
+        // that merely rounds to zero, such as 1.82e-4951, is a plain 0.
+        ret = if v.x80[2] & 0x7fff != 0 {
+            2
+        } else if exp < -(1 << LDBL_EXP_BITS) {
+            1
+        } else {
+            0
+        };
     }
 
     // memcpy(value_, value, sizeof(*value_)) — 10 of the 12 bytes. See the type docs.

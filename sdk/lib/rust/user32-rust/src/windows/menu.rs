@@ -1899,6 +1899,12 @@ pub unsafe extern "system" fn ChangeMenuW(
     }
 }
 
+/// The system call takes x and y apart; a 64-bit caller passes the `POINT` in one register.
+#[no_mangle]
+pub unsafe extern "system" fn MenuItemFromPoint(hWnd: HWND, hMenu: HMENU, pt: POINT) -> INT {
+    NtUserMenuItemFromPoint(hWnd, hMenu, pt.x as DWORD, pt.y as DWORD)
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn ChangeMenuA(
     hMenu: HMENU,

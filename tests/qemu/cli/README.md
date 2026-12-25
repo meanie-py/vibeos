@@ -102,12 +102,16 @@ provenance stamp.
   what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
-  differs. After merging master, build warm; don't delete a build dir to seed again.
+  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  It is worth that where a tree's build output has grown by tens of GB that no other tree
+  shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
+  and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.
   Headers-only output (what `check` makes for an arch that was never built) does not block
   it: the seed discards that, and the next `check` makes the other arches' again.
 - **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
-  tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
-  is proven, so amd64 and arm64 are not published. Snapshots live in
+  tree. You rarely need it: `land --direct` publishes all three arches after every
+  gated push. Publish from a tree that linked its own cells: one that was
+  seeded itself has cargo's records only of what it has linked since. Snapshots live in
   `~/.local/share/vibeos/seeds/<arch>`; `VIBEOS_SEED_DIR` moves them, and must name a
   directory on the worktrees' filesystem. Design and proofs: `docs/engineering/build-cost-plan.md`.
 
@@ -522,7 +526,9 @@ A rerun starts as soon as the attempt before it failed, beside the lanes still r
 unless load itself is the cause: `HOST_STARVED` always waits for the other lanes to end,
 and `NET_FLAKE` and a slow `HANG_TIMEOUT` keep their last attempt for then
 (`gate_run::retry_waits`). Retry-eligible: a *documented*
-flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), or a
+flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), a serial line
+that broke while QEMU ran on (`SERIAL_LOST`: QEMU's own copy of it was no help either, and
+nothing before it shows a crash; repeated once, a second break stays red), or a
 `HANG_TIMEOUT` that smoke characterized as **slow/contended** (serial still
 flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
 

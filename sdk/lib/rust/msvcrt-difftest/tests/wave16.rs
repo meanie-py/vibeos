@@ -51,19 +51,6 @@
 //! Axis 3 is why this is its own test binary: it mutates the shared locinfo, and leaving a
 //! codepage behind would silently re-aim another suite's rows. It is restored at the end
 //! anyway, but process isolation is the belt.
-//!
-//! ## One bounded, DECLARED blind spot: `I10_OUTPUT`'s `sprintf`
-//!
-//! `I10_OUTPUT` formats through `sprintf`. The reference's call is renamed to `ref_sprintf`
-//! (msvcrt's own printf engine, from the wcs.c TU); the subject's binds to GLIBC's, because
-//! `msvcrt-crt-rust` does not define `sprintf`. So that one row's substrate differs between
-//! the two sides through no fault of the Rust.
-//!
-//! That is not waved away — it is MEASURED. `sprintf %.*le [SUBSTRATE]` fuzzes the exact
-//! call `I10_OUTPUT` makes against both engines and reports where they part company; the
-//! `I10_OUTPUT` row then grades only the inputs the substrate probe proves are common
-//! ground, and the excluded region is printed as a number, not hidden. If the probe ever
-//! goes clean the exclusion evaporates on its own.
 
 // Force the SHIPPING crate's objects into the link. Without this, rustc drops the unused
 // rlib and the shared names (wcstol, wcstoul, wctomb, wctob, wcrtomb, wcsrtombs, wcsncat)
@@ -194,10 +181,6 @@ extern "C" {
         count: usize,
         l: LocT,
     ) -> c_int;
-
-    /// msvcrt's OWN printf engine (wcs.c), for the `I10_OUTPUT` substrate probe.
-    /// Declaring a variadic extern is stable Rust; only *defining* one is not.
-    fn ref_sprintf(buf: *mut u8, fmt: *const u8, ...) -> c_int;
 }
 
 // ── the SHIPPING Rust (msvcrt-crt-rust): the code under test ──────────────────────────
@@ -300,9 +283,6 @@ extern "C" {
     fn GetLastError() -> u32;
 
     fn free(p: *mut c_void);
-    /// glibc's, i.e. the one the SUBJECT's `I10_OUTPUT` binds to. Declared here so the
-    /// substrate probe can compare it against `ref_sprintf` directly.
-    fn sprintf(buf: *mut u8, fmt: *const u8, ...) -> c_int;
 }
 
 // ── subject-side plumbing that refimpl.c keeps namespaced ─────────────────────────────
@@ -828,73 +808,6 @@ fn ld80_raw(exp_and_sign: u16, mant: u64) -> Ld80 {
     ld[..8].copy_from_slice(&mant.to_le_bytes());
     ld[8..].copy_from_slice(&exp_and_sign.to_le_bytes());
     Ld80 { ld }
-}
-
-/// The `x80[2]` word (sign + 15-bit exponent) of a pattern — what the C branches on.
-fn ld80_expword(l: &Ld80) -> u16 {
-    u16::from_le_bytes([l.ld[8], l.ld[9]])
-}
-
-fn ld80_mant(l: &Ld80) -> u64 {
-    let mut b = [0u8; 8];
-    b.copy_from_slice(&l.ld[..8]);
-    u64::from_le_bytes(b)
-}
-
-/// The value `I10_OUTPUT`'s `fpnum_double` will hand to `sprintf`, modelled here ONLY to
-/// decide whether the substrate probe covers the case. It is never compared against
-/// anything — the graded answer always comes from the two real implementations.
-fn ld80_as_f64(l: &Ld80) -> f64 {
-    let w = ld80_expword(l);
-    let m = ld80_mant(l);
-    let sign = if (w & 0x8000) != 0 { -1.0f64 } else { 1.0 };
-    let e = (w & 0x7FFF) as i32 - 0x3FFF - 63;
-    // m * 2^e, computed with enough headroom to see the overflow to infinity.
-    sign * (m as f64) * (2.0f64).powi(e)
-}
-
-/// Would `I10_OUTPUT` reach `sprintf` with a `prec` outside 0..=20?
-///
-/// **This is a live, unbounded stack write in msvcrt, not a harness limitation.** The
-/// clamp is written `if (prec+1 > I10_OUTPUT_MAX_PREC) prec = MAX-1; else if (prec < 0)
-/// { d = 0.0; prec = 0; }` — and when `prec` arrives as INT_MAX, `prec+1` wraps NEGATIVE,
-/// so neither arm fires. `sprintf(format, "%%.%dle", prec)` then writes `"%.2147483647le"`
-/// (15 bytes) into `char format[8]`, and the resulting conversion pads two gigabytes of
-/// spaces into `char buf[30]`. Both stacks are gone.
-///
-/// It is reachable: with `flag & 1` the code does `prec += (int)(1 + floor(log10(d)))`, and
-/// for `d == 0` (or an infinity) that addend is INT_MIN — x86's `cvttsd2si` answer for a
-/// non-finite double, which Rust's saturating `as` matches. `prec == 1` then lands exactly
-/// on INT_MAX. Every other input `prec` lands on a value one of the two arms catches.
-///
-/// The Rust reproduces this faithfully, which is correct for a differential port — so the
-/// corpus skips it and the count is reported, rather than the row being quietly narrowed.
-fn i10_safe(ld: &Ld80, prec: c_int, flag: c_int) -> bool {
-    if (ld80_expword(ld) & 0x7FFF) == 0x7FFF {
-        return true; // the 1#INF / 1#QNAN / 1#SNAN arm returns before any of this
-    }
-    let d = ld80_as_f64(ld).abs();
-    let mut p = prec;
-    if (flag & 1) != 0 {
-        // Conservative: anything `fpnum_double` might flush to zero, or overflow to
-        // infinity, is treated as the non-finite `log10` case.
-        let exp = if d == 0.0 || !d.is_finite() || d < 1e-300 || d > 1e300 {
-            i32::MIN
-        } else {
-            (1.0 + d.log10().floor()) as i32
-        };
-        p = p.wrapping_add(exp);
-        if exp < 0 {
-            p = p.wrapping_sub(1);
-        }
-    }
-    p = p.wrapping_sub(1);
-    if p.wrapping_add(1) > 21 {
-        p = 20;
-    } else if p < 0 {
-        p = 0;
-    }
-    (0..=20).contains(&p)
 }
 
 fn gen_ld80(r: &mut Rng) -> Ld80 {
@@ -2232,88 +2145,18 @@ unsafe fn blind_rows() {
         )
     });
 
-    // ── the I10_OUTPUT substrate probe ──────────────────────────────────────────────
-    //
-    // `I10_OUTPUT` formats through `sprintf`. The reference's is renamed to `ref_sprintf`
-    // (msvcrt's own engine); the subject's binds to glibc's, because msvcrt-crt-rust does
-    // not define `sprintf`. This row measures that difference directly, on exactly the
-    // call I10_OUTPUT makes, so the next row can be honest about what it grades.
-    let mut substrate_bad = 0u64;
-    grade("sprintf %.*le [SUBSTRATE]", &["finite", "nonfinite"], CASE_ITERS, |r| {
-        let ld = gen_ld80(r);
-        let d = ld80_as_f64(&ld).abs();
-        let prec = r.below(21) as c_int;
-        let mut fmt = [0u8; 8];
-        let (mut b1, mut b2) = ([0u8; 64], [0u8; 64]);
-        unsafe {
-            sprintf(fmt.as_mut_ptr(), b"%%.%dle\0".as_ptr(), prec);
-            sprintf(b1.as_mut_ptr(), fmt.as_ptr(), d);
-            ref_sprintf(b2.as_mut_ptr(), fmt.as_ptr(), d);
-        }
-        let g = Obs::with(Effects { ret: 0, errno: 0, pmt: 0 }, b1.to_vec());
-        let w = Obs::with(Effects { ret: 0, errno: 0, pmt: 0 }, b2.to_vec());
-        if g.img != w.img {
-            substrate_bad += 1;
-        }
-        let tags = vec![if d.is_finite() { "finite" } else { "nonfinite" }];
-        (g, w, format!("prec={prec} d={d:e}"), tags)
-    });
-
-    // ── $I10_OUTPUT ────────────────────────────────────────────────────────────────
-    //
-    // The whole 26-byte out-struct is compared (with guards), not just the return — the
-    // function deliberately writes stripped trailing digits PAST the NUL it just planted,
-    // which is the part `data->len` alone cannot express.
-    //
-    // Restricted to the sub-domain the substrate probe above proves is common ground:
-    // inputs whose `fpnum_double` result is FINITE. glibc prints an infinity as "inf" and
-    // msvcrt as "1.#INF…", so a non-finite `d` reaching `sprintf` measures the two printf
-    // engines, not the two I10_OUTPUTs. NaN/INF *patterns* are still graded in full — they
-    // exit before `sprintf` on the `1#INF`/`1#QNAN`/`1#SNAN` path, which is required.
-    let mut i10_skipped_inf = 0u64;
-    let mut i10_skipped_smash = 0u64;
-    grade("I10_OUTPUT", &["nonfinite", "finite", "flag1"], CASE_ITERS, |r| {
-        let (ld, prec, flag) = loop {
-            let ld = gen_ld80(r);
-            let prec = match r.below(6) {
-                0 => 0,
-                1 => 1,
-                2 => 21,
-                3 => 22,
-                4 => -1,
-                _ => r.below(25) as c_int,
-            };
-            let flag = r.below(4) as c_int;
-            // Two exclusions, both counted and both reported. (1) A non-finite `d` would
-            // measure the two SPRINTF engines, not the two I10_OUTPUTs — see the substrate
-            // row. (2) `i10_safe` is msvcrt's own stack smash.
-            if (ld80_expword(&ld) & 0x7FFF) != 0x7FFF && !ld80_as_f64(&ld).is_finite() {
-                i10_skipped_inf += 1;
-                continue;
-            }
-            if !i10_safe(&ld, prec, flag) {
-                i10_skipped_smash += 1;
-                continue;
-            }
-            break (ld, prec, flag);
-        };
+    // The NaN and infinity arm. Windows prints finite values to 21 digits where the C stops
+    // at a double's 17, so those are graded against Windows' own answers (i10_output.rs).
+    grade("I10_OUTPUT nonfinite", &["nonfinite"], CASE_ITERS, |r| {
+        let mut ld = gen_ld80(r);
+        ld.ld[8] = 0xff;
+        ld.ld[9] |= 0x7f;
+        let (prec, flag) = (r.below(25) as c_int, r.below(4) as c_int);
         let (mut d1, mut d2) = (I10Data::poison(), I10Data::poison());
         let g = Effects::subject(|| unsafe { I10_OUTPUT(ld, prec, flag, &mut d1) as i64 });
         let w = Effects::reference(|| unsafe { ref_I10_OUTPUT(ld, prec, flag, &mut d2) as i64 });
-        let mut tags = vec![if w.ret == 0 { "nonfinite" } else { "finite" }];
-        if (flag & 1) != 0 {
-            tags.push("flag1");
-        }
-        (
-            Obs::with(g, d1.img()),
-            Obs::with(w, d2.img()),
-            format!(
-                "ld80={:02x?} prec={prec} flag={flag} d={:e}",
-                ld.ld,
-                ld80_as_f64(&ld)
-            ),
-            tags,
-        )
+        let tags = vec![if w.ret == 0 { "nonfinite" } else { "finite" }];
+        (Obs::with(g, d1.img()), Obs::with(w, d2.img()), format!("ld80={:02x?}", ld.ld), tags)
     });
 
     // `wcsncat` copies at most n elements and terminates by falling out of the loop —
@@ -2399,12 +2242,6 @@ unsafe fn blind_rows() {
         (Obs::new(g), Obs::new(w), showw(&a, false), tags)
     });
 
-    if substrate_bad > 0 {
-        println!(
-            "  [substrate] glibc's sprintf and msvcrt's disagreed on {substrate_bad} of the \
-             {CASE_ITERS} `%.*le` probes — see the `sprintf %.*le [SUBSTRATE]` row."
-        );
-    }
     let (zero_ret, with_err) = probe_insufficient_buffer();
     if with_err > 0 {
         record(
@@ -2430,14 +2267,6 @@ unsafe fn blind_rows() {
                 .to_string(),
         );
     }
-
-    println!(
-        "  [I10_OUTPUT exclusions] {i10_skipped_inf} inputs skipped for a non-finite `d` \
-         (the two sprintf engines print those differently — that is the substrate, not the\n   \
-         port); {i10_skipped_smash} skipped as msvcrt's own INT_MAX-prec stack smash \
-         (`prec == 1 && flag&1 && d in {{0, inf}}`), which the Rust reproduces exactly and\n   \
-         which no harness can execute. Both are FINDINGS, not narrowings — see i10_safe()."
-    );
 }
 
 /// `wcstol`'s 3-argument shape, adapted to the 4-argument `wide_clamp_row!` template. The

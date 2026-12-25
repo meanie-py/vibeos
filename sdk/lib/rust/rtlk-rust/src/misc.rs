@@ -197,7 +197,7 @@ struct KEY_VALUE_PARTIAL_INFORMATION {
 }
 
 // i386's `@RtlPrefetchMemoryNonTemporal@8` is prefetch_asm.rs (the prefetch.S port):
-// it starts with `ret`, which ke/i386/kiinit.rs patches to a NOP at boot to enable the
+// it starts with `ret`, which the retired i386 kernel patched to a NOP at boot to enable the
 // loop. An empty Rust stub here binds the same name and the patch then runs it off its
 // end (i386 BUGCHECK 0x1E, EIP=0, in kmtest RtlMemoryKM). Non-x86 only.
 #[cfg(not(target_arch = "x86"))]

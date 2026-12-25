@@ -198,6 +198,14 @@ Item 5 needs builds, so it waits for the hold to lift.
 - FULL `./vibeos-cli gate` on all three arches, **×3**, on a clean tree, from `--clean` builds
   (incremental output from 1.92 must not mask anything), including the WoW64 ladder on amd64 and
   arm64.
+- Between the first and the second of those gates (lint-rs, 2026-12-24), one whole build from the
+  cache per arch, with the cell cache on, at the gate's commit and with 200G free:
+  `./vibeos-cli build --arch <a> --clean`, then `./vibeos-cli check --strict --scope arch --arch <a>`.
+  Expected: nearly every cell a `cell-cache: hit`, and `scan_import_shadows` green without a
+  "JUDGED ONLY N of M cells" line; that rule can judge a restored cell only if its last real link
+  recorded what it needs, and the first gate links every cell. Until it has passed, the first gate
+  starts from build dirs that didn't exist before, not from `--clean`. Needs lint-rs's
+  `shadows-from-cache` on master; a run with that line goes to lint-rs.
 - The miscompile battery (`rust-toolchain.toml`'s own condition): `scan_ud2`, `scan_captures`,
   `sacred_primitives`, `scan_self_recursive`, `rust_ub_deny` with no new sites, and
   `scan_flex_array_panic`.

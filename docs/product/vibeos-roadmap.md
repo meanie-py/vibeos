@@ -1478,7 +1478,9 @@ Open items moved out of docs archived that day. None has an owner.
   `VideoPortCallout` (registered with the port driver, which nothing makes call it),
   `EngpFileIoRequest` (behind `EngFileWrite`) and `EngFileIoControl` (both exported for display
   drivers). `EngpUpdateMonitorDevices` runs at boot but stops at sysfb's "not supported", so its
-  monitor listing is untested too. **Done when:** a test display driver drives each of them.
+  monitor listing is untested too. **Done when:** a test display driver drives each of them. The same
+  driver should cover two fixes that landed without a test: `EngDeleteDriverObj` with a locked object,
+  and the size check of a new surface (upstream c3f5a94860e and 5e76d075f10).
 - [ ] **No display has a monitor.** `EnumDisplayDevices("\\\\.\\DISPLAY1", 0)` fails: videoprt answered
   `IOCTL_VIDEO_ENUM_MONITOR_PDO`, it left the build (`946a0d1a7ba`), and sysfb sits on no PnP stack and
   registers none. Windows gives such a display a generic non-PnP monitor.
@@ -1502,6 +1504,15 @@ Open items moved out of docs archived that day. None has an owner.
   also come from the missed TLB flush fixed in batch 521 (not proven). **Owner:** smp-bringup. **Plan:** this entry.
   **Next:** have the `MmDeleteRmap` guard print the page's whole list before the bugcheck. **Done
   when:** a recurrence is explained, or a soak with this fix is clean.
+
+- **C++ smart pointers translated with half their effect: the shell's other places (OPEN 2026-12-24,
+  rpi-bringup).** Explorer's crash on a double-click, its missing context menus and its crash at the
+  Run box are fixed (`known-bugs-closed.md`). About 50 crates and 230 files use the same C++ types
+  (shell32 72 files, browseui 14, menuband 11, explorer 10). **Owner:** rpi-bringup, with research.
+  **Plan:** Explorer under page heap with clicks through the Start menu, every context menu, Send To,
+  New, Properties, drag and drop, Browse for Folder, the file dialogs and the Control Panel; then
+  AddRef/Release/QueryInterface counts per function, C against Rust, reading only where they differ.
+  **Next:** the clicks. **Done when:** both passes are clean and the clicks are a regular lane.
 
 The committed home for open bugs (was: agent MEMORY.md, which other agents never see).
 Field-manual § pointers hold the full writeups. **Update on state change.**
@@ -1570,15 +1581,29 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
     before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
     as the 64-bit one.
-- **32-bit user32 `msg` crashed once on an unterminated string (OPEN, 2026-12-23).** One
-  wow64winetest-slow run (`20261223-101728-u6Vk2E`) ended `msg` with c0000005 at ntdll+0x604ef,
-  `str_len16` in cnt-rust, reached from `wcstr_slice`: a scan that began at a heap address 44 bytes
-  before an unmapped page and found no NUL. The last check printed was msg.c:16110
-  (CreateDialogParam_3); that dialog and the next hold one EDIT each. The caller is not known: the
-  fault print shows 8 stack words. No other `msg` run found on that day's disk had it (46 logs).
-  - **Owner:** research. **Plan:** this entry. **Next:** print more of the guest stack at a guest
-    fault (`[FEX-WOW64C]`), then run `msg` with page heap. **Done when** the caller is named and
-    fixed.
+- **A program that asks about a DDE conversation it has closed reads freed memory (FIXED,
+  2026-12-24).** `user32_winetest dde` calls `DdeQueryConvInfo` after `DdeDisconnect` on purpose,
+  and `WDML_GetConv` read the freed conversation, as the C does. It crashed when the heap had given
+  the page back: once in 69 `dde` runs of the 32-bit lane (`20261224-112654-St0qnm`, c0000005 at
+  DdeQueryConvInfo+0x29). The handle now has to be one of the thread's open conversations.
+  - **Owner:** research. If `dde` crashes again, it is something else.
+- **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
+  with the `ctlansi` payload (`tools/payloads/ctlansi`, which lists the first two as known gaps and
+  fails once one comes right) and Wine's user32 `dialog` test. Nothing reads past a text's end:
+  - A scroll bar's window stays wide after its class procedure was set with SetClassLongPtrA, or a
+    window of it was subclassed and put back with SetWindowLongPtrA. Windows says ANSI. The scroll
+    bar's procedure is one of those that win32k runs itself, and setting one of them always marks
+    the class or window wide (`IntSetClassWndProc` and `IntSetWindowProc`, win32k-rust).
+  - 32-bit programs only: a class of the program's own that borrows the static control's ANSI
+    procedure, where a wide caller reads the class's procedure (a handle) and puts it back. New
+    windows are then wide with the ANSI procedure, as on Windows, but "abc" is cut to "a". 64-bit
+    Windows cuts it too; 32-bit Windows doesn't.
+  - A dialog control named by a resource number gets "#24832" as its name in WM_NCCREATE, where
+    Windows passes 0xFFFF and the number (dialog.c:2422 and 2434). The template reader builds that
+    text (`DIALOG_GetControl32`, user32-rust), and the conversion to ANSI has no case for the other form.
+  - **Owner:** CRT. **Plan:** this entry. **Next:** the third, since it fails in a Wine test; the
+    static control already reads both forms. **Done when** `ctlansi` lists no known gap and the two
+    lines pass.
 - **Some programs name an older commit than the image was built from (OPEN, 2026-12-23).**
   **Do not take the commit to debug from a program's version text**; take it from the build's
   `summary.json`. Only the text is wrong. Two causes:
@@ -1904,18 +1929,21 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   [`arm64-kernel-preemption-plan.md`](../engineering/arm64-kernel-preemption-plan.md). **Next:** clear
   the `PCR_FETCH_ARM64` rows. **Done when:** none is left in the baseline.
 
-- **amd64: on a processor without XSAVE, a thread switch keeps no floating-point state (OPEN, found
-  2026-12-24).** `KiSwapContextResume` (`ke/amd64/thrdini.rs`) saves and restores the x87/SSE state
-  only when the thread's `NpxState` isn't 0. It is set from `XState.EnabledFeatures`, which by
-  reading stays 0 without XSAVE, so one thread's state can reach another. The C has the same
-  condition. The TCG lanes run on QEMU's default processor, which has no XSAVE; KVM boots with
-  `-cpu host` are affected only if the host has none. Suspected effect, not proven: ucrtbase's 32-bit
-  `misc` test failed once in the gate's wow64-wine lane at two processors
-  (`20261224-050817-7drkHU`, misc.c:1455 "expected 3, got 13": one floating-point exception flag
-  too many, 1 of 198,593 checks). **Owner:** smp-bringup; CRT measures how often the test fails.
-  **Plan:** this entry. **Next:** a test with two threads that hold different floating-point state on
-  one processor, with and without XSAVE. **Done when:** that test passes without XSAVE, and the
-  failure in `misc` is explained or stays away in CRT's repeated runs.
+- **amd64: a CONTEXT carries no x87 state and no upper ymm halves (OPEN, by reading, 2026-12-24).**
+  Exception and APC delivery and `NtGetContextThread`/`NtSetContextThread` go through `KeTrapFrameToContext`
+  and `KeContextToTrapFrame` (`ke/amd64/context.rs`), which copy MXCSR and xmm only. When an exception
+  handler or a user APC uses AVX or x87 and returns, the interrupted code may continue with other values:
+  ordinary programs can meet that with completion routines or APC timers during heavy math. Windows 11
+  keeps all of it in 100 of 100 exceptions (`fpexc` in payload `fpflags`, which prints its result here
+  and isn't part of the verdict yet). **Also:** the WoW64 context isn't
+  checked yet, and `KeSaveExtendedProcessorState` for drivers is a stub. The thread switch itself
+  keeps x87, SSE and AVX since 2026-12-24, with and without XSAVE; before, ucrtbase's 32-bit `misc` steps went wrong 9,839 times in
+  3,242,386 rounds at two processors without XSAVE (`20261224-085953-AKnYav`), and 0 times in 3,211,266
+  after (`20261224-103951-gX8XHv`), which explains misc.c:1455 in gate run `20261224-050817-7drkHU`.
+  **Optional later:** the compacted XSAVE layout and AVX-512, off in XCR0 until a test machine has them.
+  **Owner:** smp-bringup. **Plan:** this entry. **Next:** run `fpexc`, then carry the state in the
+  CONTEXT (CONTEXT_XSTATE). **Done when:** `fpexc` keeps 100 of each in 32 and 64 bits and counts in the
+  payload's verdict.
 
 - **amd64 `-smp 2`: programs and DLLs with wrong page contents (OPEN, seen 2026-12-21, filed
   2026-12-24 by smp-bringup).** services.exe and lsass.exe faulted over and over on their own image
@@ -1929,6 +1957,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   through the address again after `invlpg`: that tells a stale mapping from a wrong page.
   **Done when:** a recurrence is explained, or conformance's two-processor sweeps since batch 521
   stay clean for a month.
+
 - **amd64 win32k BUGCHECK 0x1E in ftGdiGetTextCharsetInfo under 32-bit wordpad (OPEN, found
   2026-12-18 by fex, 1 of 12 appstorm32 boots at `--smp 2`; unowned).** Run 6 of
   `/tmp/vibeos-cli/20261218-093343-SXFUwf-smoke-amd64` (`payload6/amd64-uefi_serial.log:11444`):
@@ -1995,6 +2024,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
      `KUSER_SHARED_DATA`.
   **Owner:** research (item 1), lint-rs (item 3), none (item 2). **Plan:** this entry. **Next:** delete the four `_SYSTEM_*` copies in `client/sysinfo.rs` and use ntdll-sys's types. **Done when:** both marked blocks in `scan_struct_vs_clang.txt` are empty, or each row left has a stated reason.
 
+- **`scan_compare_const_vs_c` skips a function without a word when two C functions have its name
+  (found 2026-12-24, i386 kernel cut).** It judges a Rust function only against exactly one C twin.
+  Four functions in `hal-rust/src/x86/halpnpdd.rs` were first judged when `hal/halx86/legacy/halpnpdd.c`
+  was deleted (same values under other names, baselined). **Next:** pick the twin that the file's
+  `Translated from` line names, and print how many functions the rule skipped, so that a gap shows.
+  **Owner:** none.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke never sets up a TLS session, and `schannel-tls-difftest` runs a real handshake only through
   the C backend (`schannel_mbedtls.c`), so in the Rust `mbedtls_ssl_set_bio` /
@@ -2195,6 +2230,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `~/vibeos-rust-staging/winedlls4-grades/amd64-bugcheck-*.txt`. Next: a `farm` soak of the
   advpack payload on amd64 with `--tripwire "SPECIALPOOL=*"`.
   **Owner:** none. **Plan:** this entry. **Next:** run the special-pool farm soak of the advpack payload named above. **Done when:** the cause is found and fixed and the soak is clean.
+- **dbghelp's symbol search takes over five minutes when nobody is logged on (OPEN, 2026-12-24).**
+  modrun `dbghelp.logic-x64`, Rust variant only: it runs into the 300 s limit at the first `from-name`
+  line, in runs `20261224-080315-keaZp9` and `20261224-092953-kWPWt6`. With Administrator logged on
+  (`20261224-100404-cjhmPt`) it passes, and so did two runs of another lane that logs on by default. The
+  thread samples show it opening and mapping one file after another:
+  `path_find_symbol_file` -> `do_searchW` -> `module_find_cb` -> `pdb_fetch_file_info`. The Rust of these
+  functions reads like the C, so the difference is probably in what they are given. **Owner:** none.
+  **Plan:** this entry. **Next:** print `full_path` and the directories `path_find_symbol_file` searches, in
+  both variants, without a logon. **Done when:** `dbghelp.logic-x64` passes on a boot without a logon.
 - **dbghelp StackWalk64 on arm64 stops after frame 0, in the C and the Rust alike (OPEN,
   found 2026-12-08 by winedlls3; owner: unassigned).** modrun dbghelp.logic on arm64
   (`20261208-003306-NBzOCd`) prints `frame 0 <probe>` then "stack frames 1 (depth 3)" under
@@ -2316,7 +2360,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `KNOWN_LEAK` in `nothread.c` becomes 0, and the payload passes on amd64 and arm64. **Owner:**
   smp-bringup.
 - **A WoW64 process cannot start a native 64-bit one: CreateProcessW fails 998 (OPEN, found
-  2026-12-07 by fex; owner: fex).** From a 32-bit guest on amd64, kernel32's
+  2026-12-07 by fex; owner: CRT).** From a 32-bit guest on amd64, kernel32's
   CreateProcessInternalW opens and maps the x64 image, then fails ERROR_NOACCESS before any
   child exists (sptiprobe's first shape, run `20261207-201231-ceFr84`). ReactOS builds the
   child's PEB and process parameters by hand from the parent, at the PARENT's (32-bit)
@@ -2326,7 +2370,9 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   sptiprobe now starts its native control from StartUp instead. Owed: a WoW64 arm in
   CreateProcessInternalW (or wow64's thunk of the process-creation calls) that builds the
   64-bit PEB/parameters, plus a spawn32 rung launching a native exe.
-  **Owner:** fex. **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
+  The `inherit` payload reports the
+  same gap as TODO for a 32-bit parent and a 64-bit child, and grades it once the child starts.
+  **Owner:** CRT (taken over from fex 2026-12-23). **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
 - **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
   research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
   fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails
@@ -2497,6 +2543,50 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **Owed:** an arm64 `setjmp_helper.s` so the register-image test runs, and FPCR rows for
     `fpcontrol`. ucrtbase `ceil` keeps sNaN unquieted on BOTH arches (4 each).
   **Owner:** CRT. **Plan:** this entry. **Next:** add an arm64 `setjmp_helper.s` so the register-image test runs. **Done when:** each item above passes, or is recorded as a difference with a Windows arm64 reference.
+- **ntdll's printf family differs from Windows 11 in two ways (OPEN, filed 2026-12-23 by the CRT
+  lane, which takes it next).** (1) A NULL format, or a NULL buffer with a count, faults (`sprintf`
+  in `ntdll_apitest`, at ntdll.dll+0x79c00 reading address 0, which ends the suite before its
+  other checks); Windows returns -1 and leaves errno alone. (2) `%n` stores a count; Windows prints
+  the letter n and stores nothing. The formatter is `cnt-rust`'s `streamout`, which the kernel, HAL,
+  boot loader and many drivers also link, so check their use first. **Done when:** `ntdll_apitest
+  sprintf` finishes and `crtvalue` grades ntdll's `%n`.
+- **ntdll exports that programs import and we lack (OPEN, filed 2026-12-22 by the CRT lane).** The
+  import tables of about 37,000 installed Windows program files and 9,500 of Windows 11's own were
+  compared with our export lists. 641 missing names, besides the C runtime's, have an importer;
+  the 42 that installed programs import are below, the other 599 only Windows' own files. Every
+  import counted here is a load-time one, never delay-loaded: **the program cannot start without
+  it.** Counts are importing files, 32- and 64-bit together: installed programs / Windows' own.
+  Names looked up with `GetProcAddress` are not counted. The Windows version is the one that
+  first had the name, from memory: check it before relying on it. A program that needs a newer
+  Windows than we report may refuse to run whatever we export. Don't add a stub that only
+  returns success: a missing export is easier to diagnose than a wrong answer.
+  - **Kernel objects (conformance).** Wait completion packets, 8: `NtCreateWaitCompletionPacket`
+    6/11, `NtAssociate...` 6/11, `NtCancel...` 6/10. ALPC, Vista: `NtAlpcSendWaitReceivePort`
+    5/72, `NtAlpcConnectPort` 5/55, `NtAlpcAcceptConnectPort` 5/38, `AlpcGetMessageAttribute` 5/32,
+    `NtAlpcCreatePort` 5/32, `AlpcInitializeMessageAttribute` 5/30, `NtAlpcDisconnectPort` 5/23,
+    `NtAlpcQueryInformation` 5/18, `NtAlpcImpersonateClientOfPort` 5/12. Windows 7:
+    `NtAllocateReserveObject` 5/7, `NtSetIoCompletionEx` 5/7. Files: `NtFlushBuffersFileEx` (8)
+    3/8, `NtQueryInformationByName` (10) 1/7.
+  - **WNF, 8 (upstream-sync).** `NtQueryWnfStateData` 11/524, `RtlSubscribeWnfStateChangeNotification`
+    9/595, `RtlUnsubscribeWnfStateChangeNotification` 9/409, `RtlPublishWnfStateData` 5/446,
+    `NtDeleteWnfStateName` 2/43, `RtlUnsubscribeWnfNotificationWaitForCompletion` 1/295,
+    `RtlQueryWnfStateData` 1/217.
+  - **WinSqm, 7 (upstream-sync).** `WinSqmSetDWORD` 20/166, `WinSqmAddToStream` 5/231,
+    `WinSqmIncrementDWORD` 4/177, `WinSqmIsOptedIn` 3/149, `WinSqmAddToStreamEx` 1/92,
+    `WinSqmIsOptedInEx` 1/27.
+  - **Rtl, Ldr and Etw (upstream-sync).** Vista: `LdrResSearchResource` 6/50, `RtlReportException`
+    6/113, `EtwEventActivityIdControl` 3/93, `RtlExitUserProcess` 3/6, `EtwEventWriteNoRegistration`
+    2/48. Windows 8: `RtlDecompressBufferEx` 2/23, `RtlFlushHeaps` 1/7, `RtlQueryPackageIdentity`
+    1/48. Windows 10: `RtlConvertDeviceFamilyInfoToString` 9/23, `RtlInitializeSidEx` 8/9,
+    `RtlIsMultiSessionSku` 5/193, `RtlGetNtSystemRoot` 2/53. Not placed:
+    `RtlEthernetStringToAddressW` 1/7.
+  - **msvcrt (CRT lane).** `__CxxFrameHandler4`, 64-bit, 39/884: the exception handler newer
+    Microsoft compilers emit, with its own table format. Needs a plan, and tests with real
+    binaries from a Microsoft compiler. Nothing else missing from msvcrt has an importer among
+    installed programs once the `_libm_sse2_*_precise` functions are exported; `__ExceptionPtr*`
+    and `_W_Get*` have at most 14 among Windows' own. Nobody imports what ucrtbase lacks.
+  **Owner:** as marked; control-plane assigns. **Next:** the CRT lane's plan for
+  `__CxxFrameHandler4`. **Done when:** each name above is exported and works, or is ruled out here.
 - **The apitest corpus BUILD is ungated on i386 and arm64 (UNOWNED gap; 2026-12-04, found
   by the CRT lane).** The gate's conformance on those arches is kmtest-only, and apitest grading
   (`tools/conformance-baseline/amd64/apitest.txt`) is amd64-only. So `--apitests` had rotted on
