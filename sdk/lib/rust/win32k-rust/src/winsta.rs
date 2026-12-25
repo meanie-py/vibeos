@@ -1377,6 +1377,11 @@ pub unsafe extern "system" fn NtUserGetObjectInformation(
         }
     }
     Status = SafeProbeForWrite(pvInformation, nLength as SIZE_T, 1);
+    // All of the buffer has to be writable, also what the answer doesn't need, and that is
+    // checked before the handle and before *nLengthNeeded is written.
+    if NT_SUCCESS(Status) && !crate::copy::touch_for_write(pvInformation, nLength as usize) {
+        Status = STATUS_ACCESS_VIOLATION;
+    }
     if !NT_SUCCESS(Status) {
         SetLastNtError(Status);
         return 0;
