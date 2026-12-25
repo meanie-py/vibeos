@@ -1,9 +1,11 @@
 # Replacing the vendored C: crates where they fit, translation where they don't
 
-**Status: SCOPING, 2026-12-12** (rechecked 2026-12-20: no crate swap has landed since). Owner: none.
-**Next:** P0 in §8. Roadmap Phase 1, item 2
+**Status: P0 under way, 2026-12-25.** Owner: the rustconv-speedrun lane. The user has answered
+Q6 and Q7 (§10); the other questions are open. Done: the crate probe (§8a) and std in the guest
+(§8b). No tree has been replaced yet.
+**Next:** the rest of P0 in §8, then zlib. Roadmap Phase 1, item 2
 ([`../product/vibeos-roadmap.md`](../product/vibeos-roadmap.md), "Phase 1 — after the remainder").
-Nothing has been built, translated or bought for this doc. Every number says whether it was
+Nothing has been translated or bought for this doc. Every number says whether it was
 measured or inferred, and how.
 
 **Summary.** `vendor.yaml` holds 38 trees with **1,548,659** lines of `.c`/`.cpp` on disk.
@@ -144,7 +146,7 @@ rework plus crate maturity plus `no_std` friction.
    errors with `longjmp` (since 2026-12-20 they are Rust, `global_asm!` in
    `windowscodecs-rust/src/windowscodecs/setjmp_guard.rs`; `rust_setjmp_shim.c` is gone). user32's PNG-icon decode gets
    the same Rust decoder. The three DLLs are not Windows DLLs and only our code imports them, so
-   they can disappear rather than stay as shims (Q6).
+   they go once nothing imports them (Q6).
 4. **mbedTLS → rustls, inside schannel.** *Effort: medium-high.* This removes 130K lines, the
    second-largest built tree. The surface is small: 34 functions, all of them called from one
    756-line C file, `dll/win32/schannel/schannel_mbedtls.c`. rustls's unbuffered connection
@@ -259,7 +261,7 @@ Today vendored C is excluded from every denominator (`port_audit.rs::classify` r
 
 ## 8. Phases
 
-- **P0, groundwork, $0.** (a) A `no_std` probe: `cargo check` each candidate crate with
+- **P0, groundwork, $0.** (a) Done, §8a. A `no_std` probe: `cargo check` each candidate crate with
   `default-features = false` on all three targets (`x86_64-pc-windows-gnu`,
   `i686-pc-windows-gnu`, `aarch64-pc-windows-gnullvm`), toolchain pinned at 1.92. That
   replaces the crate claims in §4, which come from memory and were not checked for this doc.
@@ -287,6 +289,67 @@ Today vendored C is excluded from every denominator (`port_audit.rs::classify` r
 - **P6, decisions-gated:** symcrypt (Q2), ACPICA (Q1), vkd3d (with GPU, item 5), WDF (Q3),
   Mesa/glu.
 
+## 8a. The crate probe (2026-12-25)
+
+`cargo check` of a one-line `no_std` crate for each candidate, default features off, on
+`x86_64-pc-windows-gnu`, `i686-pc-windows-gnu` and `aarch64-pc-windows-gnullvm`, with 1.92.0 and
+1.100.1: the same result on all of them, except rmp3, which builds for i386 only. These targets
+have std, so a crate that uses it by accident builds; the probe's sysroot therefore held only
+core, alloc and compiler_builtins. "yes" means that it compiles, not that it is right or fast.
+
+| Crate | Version | Features | Builds without std | Dependencies |
+|---|---|---|---|---:|
+| zlib-rs | 0.6.10 | rust-allocator | yes | 0 |
+| libz-rs-sys | 0.6.10 | export-symbols | yes | 1 |
+| png | 0.18.1 | — | no: needs std | 9 |
+| zune-png | 0.5.4 | — | yes | 4 |
+| zune-jpeg | 0.5.19 | — | yes | 1 |
+| jpeg-encoder | 0.7.1 | — | yes | 0 |
+| jpeg-decoder | 0.3.2 | — | no: needs std | 0 |
+| tiff | 0.11.3 | deflate, fax, jpeg, lzw | no: needs std | 19 |
+| tiff | 0.11.3 | — | no: needs std | 10 |
+| weezl | 0.2.1 | alloc | yes | 0 |
+| fax | 0.3.0 | — | no: needs std | 0 |
+| rustls | 0.23.49 | tls12, custom-provider | yes | 6 |
+| rustls | 0.23.49 | — | yes | 6 |
+| rustls-webpki | 0.103.17 | alloc | yes | 3 |
+| skrifa | 0.50.0 | libm, type1 | yes | 18 |
+| skrifa | 0.50.0 | libm, type1, autohint_shaping | yes | 18 |
+| zeno | 0.3.3 | libm, eval | yes | 1 |
+| ab_glyph_rasterizer | 0.1.10 | libm | yes | 1 |
+| symphonia-bundle-mp3 | 0.6.1 | mp3 | no: needs std | 9 |
+| nanomp3 | 0.2.0 | — | yes | 1 |
+| rmp3 | 0.3.1 | — | no: its build script compiles C | 4 |
+| minimp3 | 0.6.1 | — | no: its build script compiles C | 16 |
+| acpi | 6.1.1 | alloc, aml | no: needs nightly features | 8 |
+| virtio-drivers | 0.14.0 | alloc | yes | 13 |
+| sha2 | 0.11.3 | — | yes | 8 |
+| aes | 0.9.4 | — | yes | 8 |
+| rsa | 0.10.0 | encoding | yes | 27 |
+| p256 | 0.14.0 | ecdsa, ecdh | yes | 33 |
+| roxmltree | 0.21.3 | — | yes | 1 |
+| quick-xml | 0.43.0 | — | no: needs std | 1 |
+| xot | 0.31.2 | — | no: needs std | 40 |
+
+Since Q7 was answered, "needs std" is a cost, not a reason to rule a crate out, in user mode. A
+kernel consumer (ftfd, kmixer, acpi, netkvm) still can't use one.
+
+## 8b. Rust's std in the guest (2026-12-25)
+
+`tools/payloads/ruststd` is one program with a check for each part of std: threads, locks,
+thread-locals, unwinding, files, processes, TCP and UDP, name lookup, time, environment,
+random. Windows 11 passes all of it (amd64, and i386 with the target below).
+
+- std 1.92 and 1.100 import about 100 functions from kernel32, ntdll, ws2_32 and bcryptprimitives.
+  Our DLLs export all of them on every arch. The three wait functions come from
+  `api-ms-win-core-synch-l1-2-0`, which the loader maps. `GetTempPath2W` is missing; std looks it
+  up at run time and falls back to `GetTempPathW`.
+- An executable with everything above is 0.8 MB. What std adds to a DLL is not measured yet.
+- **i386 needs another target.** `i686-pc-windows-gnu`'s std expects GCC's unwinder. Linked with
+  llvm-mingw's it runs, but every panic aborts ("failed to initiate panic, error 5").
+  `i686-pc-windows-gnullvm`, the target that matches our toolchain, passes.
+- 1.92's `-gnullvm` std imports `libunwind.dll` unless built with `-C target-feature=+crt-static`.
+
 ## 9. Risks
 
 - **Allocation failure in kernel mode.** Rust `alloc` turns OOM into `handle_alloc_error`, a
@@ -300,8 +363,7 @@ Today vendored C is excluded from every denominator (`port_audit.rs::classify` r
   servers would stop working. rustls also needs a crypto provider. `ring` and `aws-lc-rs`
   both bring in C/asm, which partly defeats the point. RustCrypto-based providers are less
   mature. A provider built on our own bcrypt is possible, but it routes back into SymCrypt.
-  Finally, guest `std` does not exist (`rdp-server-design.md`), so rustls has to work in its
-  `no_std` + `alloc` mode.
+  rustls builds without std (§8a).
 - **Crypto and FIPS.** SymCrypt is Microsoft's FIPS-validated module on Windows, but ours is
   the generic C path with its magic-value checks turned off (`vendor.yaml` review), so we
   claim no FIPS status today and should not imply one later. Translating constant-time C
@@ -335,9 +397,9 @@ Today vendored C is excluded from every denominator (`port_audit.rs::classify` r
    goal a new msxml3 backend on a Rust DOM, which is a bigger project?
 5. **FreeType's minor formats:** Type 1, CID, PFR, Type 42, PCF, BDF. Keep them translated, or
    drop the ones Windows itself doesn't rasterize? `.FON` (winfnt) has to stay.
-6. **The non-Windows DLLs** (libpng/libjpeg/libtiff/libxslt/mbedtls/dxtn.dll): can they leave the
-   image, or do we promise them to third-party software?
-7. **Guest `std`:** bring it up (this unlocks png, tiff, symphonia and much of the ecosystem
-   as-is), or hold the `no_std` line and accept a smaller crate set?
+6. **The non-Windows DLLs** (libpng/libjpeg/libtiff/libxslt/mbedtls/dxtn.dll). **Answered by the
+   user, 2026-12-25: yes, they may leave the image**, each once its replacement has landed and
+   nothing of ours imports it.
+7. **Guest `std`. Answered by the user, 2026-12-25: yes**, in user mode. The kernel stays `no_std`.
 8. **Counting:** adopt the §7 rows, and in particular "C lines in shipped binaries" as a
    Phase 1 headline next to unsafe density (item 1)?
