@@ -844,6 +844,24 @@ It is a LINE ledger, not a symbol one: for who backs a specific export ask
 `verify_cohab_coverage.py`, which reads object files. Output goes in
 `rust-port-status.md`; do not hand-edit those tables.
 
+### The copyright notice on translated Rust — `tools/codegen rust-notices`
+
+```bash
+tools/codegen rust-notices --add <rs> <c>...   # list a translation, write its C's notice
+tools/codegen rust-notices                     # write every listed file's; twice changes nothing
+tools/codegen rust-notices --check             # what the scan_rust_notices lint checks, faster
+```
+
+A file translated from C keeps that C's leading comment, word for word, at its top, followed by
+`// Translated to Rust from <c path>`. `tools/rust-notices.tsv` says which C each file came from.
+rustconv adds its own output; run `--add` for a hand translation, a renamed file, or a file you
+split (list each part). C that is only in history is given as `<commit>^:<path>`. Never write or
+edit a notice by hand. `tools/rust-notices-review.tsv` holds the files whose C nobody has
+confirmed: compare the two, then `--add` them or delete the line.
+
+A tool that looks for a mark in a file's first lines must skip the notice:
+`vibeos_codegen::rust_notices::after`, or `rustconv.notices.after` in Python.
+
 ### Which C is NOT ours — `vendor.yaml`
 
 ```bash

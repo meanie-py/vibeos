@@ -123,7 +123,12 @@ pub fn collect<'a>(files: impl Iterator<Item = &'a SourceFile>, any: bool) -> De
     for f in files {
         let rel = f.path.to_string_lossy().into_owned();
         if skip_re().is_match(&rel)
-            || generated_re().is_match(&f.text.chars().take(800).collect::<String>())
+            || generated_re().is_match(
+                &crate::after_notice(&f.text)
+                    .chars()
+                    .take(800)
+                    .collect::<String>(),
+            )
         {
             continue;
         }
@@ -256,8 +261,7 @@ pub fn islands<'a>(
             continue;
         }
         let is_island = island_name.is_match(&rel);
-        let generated = f
-            .text
+        let generated = crate::after_notice(&f.text)
             .chars()
             .take(800)
             .collect::<String>()

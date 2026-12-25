@@ -34,6 +34,7 @@ from pathlib import Path
 from . import generated_items, variadic_shim
 from .crate_integrate import _LITERAL_OR_COMMENT as _LITERAL_OR_COMMENT_RE
 from .crate_integrate import extern_block_spans, split_decls
+from .notices import after as after_notice
 
 BEGIN = "// ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ===="
 END = "// ==== end port resolve ===="
@@ -382,7 +383,7 @@ def crate_is_executable(crate_dir: Path) -> bool:
     `PrintMessage(dwMessage)` was copied into ifmon as netsh's variadic
     `PrintMessage(LPCWSTR, ...)` -- a name collision with nothing to agree with."""
     try:
-        head = (crate_dir / "src" / "lib.rs").read_text(errors="replace")[:2000]
+        head = after_notice((crate_dir / "src" / "lib.rs").read_text(errors="replace"))[:2000]
     except OSError:
         return False
     return _EXE_MODULE_TYPE.search(head) is not None
