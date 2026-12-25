@@ -1791,6 +1791,7 @@ sdk/lib/rust/kbdlayouts-rust/src/kbdhela2/mod.rs	dll/keyboard/kbdhela2/kbdhela2.
 sdk/lib/rust/kbdlayouts-rust/src/kbdhela3/mod.rs	dll/keyboard/kbdhela3/kbdhela3.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdhept/mod.rs	dll/keyboard/kbdhept/kbdhept.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdhu/mod.rs	dll/keyboard/kbdhu/kbdhu.c	-
+sdk/lib/rust/kbdlayouts-rust/src/kbdhu1/mod.rs	dll/keyboard/kbdhu1/kbdhu1.c	0e6392108cf0a426
 sdk/lib/rust/kbdlayouts-rust/src/kbdibm02/mod.rs	dll/keyboard/kbdibm02/kbdibm02.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdic/mod.rs	dll/keyboard/kbdic/kbdic.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdinasa/mod.rs	dll/keyboard/kbdinasa/kbdinasa.c	-
@@ -1818,6 +1819,7 @@ sdk/lib/rust/kbdlayouts-rust/src/kbdmac/mod.rs	dll/keyboard/kbdmac/kbdmac.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdmaori/mod.rs	dll/keyboard/kbdmaori/kbdmaori.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdmlt47/mod.rs	dll/keyboard/kbdmlt47/kbdmlt47.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdmlt48/mod.rs	dll/keyboard/kbdmlt48/kbdmlt48.c	-
+sdk/lib/rust/kbdlayouts-rust/src/kbdmon/mod.rs	dll/keyboard/kbdmon/kbdmon.c	65f8eafba2b07883
 sdk/lib/rust/kbdlayouts-rust/src/kbdne/mod.rs	dll/keyboard/kbdne/kbdne.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdnec/mod.rs	dll/keyboard/kbdnec/kbdnec.c	-
 sdk/lib/rust/kbdlayouts-rust/src/kbdnec95/mod.rs	dll/keyboard/kbdnec95/kbdnec95.c	-

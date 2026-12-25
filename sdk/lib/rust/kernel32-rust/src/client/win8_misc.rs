@@ -384,22 +384,23 @@ unsafe fn native_machine() -> Result<u16, NTSTATUS> {
 
 /// The process's WoW64 guest machine, or None for a native process. Windows answers
 /// through NtQuerySystemInformationEx(SystemSupportedProcessorArchitectures), which we do
-/// not have; ProcessWow64Information gives the same split, under the same access
-/// (PROCESS_QUERY_LIMITED_INFORMATION). Our only WoW64 guest is i386 (amd64's WoW64 and
-/// arm64's FEX x86 plugin), so a WoW64 process is I386.
-unsafe fn wow64_machine(process: HANDLE) -> Result<Option<u16>, NTSTATUS> {
-    let mut peb32: ULONG_PTR = 0;
+/// not have; the flags of PROCESS_EXTENDED_BASIC_INFORMATION give the same split, under the same
+/// access (PROCESS_QUERY_LIMITED_INFORMATION), and like Windows' answer keep it when the process
+/// has ended. Our only WoW64 guest is i386 (amd64's WoW64 and arm64's FEX x86 plugin), so a
+/// WoW64 process is I386.
+pub(crate) unsafe fn wow64_machine(process: HANDLE) -> Result<Option<u16>, NTSTATUS> {
+    let mut info: PROCESS_EXTENDED_BASIC_INFORMATION = core::mem::zeroed();
     let status = NtQueryInformationProcess(
         process,
-        ProcessWow64Information,
-        &mut peb32 as *mut _ as PVOID,
-        core::mem::size_of::<ULONG_PTR>() as ULONG,
+        _PROCESSINFOCLASS_ProcessBasicInformation,
+        &raw mut info as PVOID,
+        core::mem::size_of_val(&info) as ULONG,
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(status) {
         return Err(status);
     }
-    Ok((peb32 != 0).then_some(IMAGE_FILE_MACHINE_I386_))
+    Ok(info.is_wow64().then_some(IMAGE_FILE_MACHINE_I386_))
 }
 
 /// GetProcessInformation(ProcessMachineTypeInfo), by Windows 11's contract (hostapps

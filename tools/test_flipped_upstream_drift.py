@@ -12,6 +12,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flipped_upstream_drift as f
 
 
+@pytest.fixture(autouse=True)
+def _no_table(monkeypatch):
+    """The table is the real tree's; a test that needs one calls the function it saved."""
+    monkeypatch.setattr(f, "c_map", lambda: ({}, {}))
+
+
+_c_map = f.c_map
+
+
 def test_comment_and_blank_lines_are_cosmetic_but_code_is_not():
     assert f._COMMENT_LINE_RE.match(" * Copyright 2026 someone")
     assert f._COMMENT_LINE_RE.match("    // a note")
@@ -342,3 +351,68 @@ def test_c_on_disk_that_no_live_cmake_line_names_is_a_source(repo):
     sources, _, _ = f.flipped_sources({}, [], set(files), set(), live)
     # Not net/built.c's namesake; x.c's directory is a variable, so any x.c may be the one.
     assert list(sources) == ["io/pnp/devnode.c", "lib/y.c", "net/built.c"]
+
+
+def test_the_table_locates_a_file_or_says_why_it_is_left_out(tmp_path, monkeypatch):
+    # 2026-12-23: 327 files had no known Rust; 13 were real gaps, hidden among ntfs.sys,
+    # PC-98 and files that had only moved.
+    monkeypatch.setattr(f, "REPO", tmp_path)
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "sdk/lib/rust/smss-rust/src").mkdir(parents=True)
+    (tmp_path / "sdk/lib/rust/smss-rust/src/a.rs").write_text("")
+    table = tmp_path / f.C_MAP
+    table.write_text(
+        '[located]\n"base/smss/a.c" = "smss-rust/src/a.rs"\n'
+        '[left_out]\n"drivers/ntfs/" = "removed"\n"lib/guid.c" = "no code"\n'
+    )
+    _c_map.cache_clear()
+    monkeypatch.setattr(f, "c_map", _c_map)
+    try:
+        located, reasons = f.c_map()
+        assert f.rust_files("base/smss/a.c", [], {}, str) == (
+            ["sdk/lib/rust/smss-rust/src/a.rs"],
+            "map",
+        )
+        assert f.left_out("drivers/ntfs/mft.c", reasons) == "drivers/ntfs/"
+        assert f.left_out("drivers/ntfs2/mft.c", reasons) is None
+        assert f.left_out("lib/guid.cpp", reasons) is None
+        sources = ["base/smss/a.c", "drivers/ntfs/mft.c"]
+        assert f.unused_entries(located, reasons, sources) == ["lib/guid.c"]
+        assert f.unused_entries(located, reasons, sources[1:]) == ["base/smss/a.c", "lib/guid.c"]
+
+        table.write_text('[located]\n"base/smss/a.c" = "smss-rust/src/b.rs"\n[left_out]\n')
+        _c_map.cache_clear()
+        with pytest.raises(f.DriftError, match=r"b\.rs"):
+            f.c_map()
+    finally:
+        _c_map.cache_clear()
+
+
+def test_a_file_that_grew_or_came_with_a_merge_is_dated_from_its_creation(tmp_path, monkeypatch):
+    # hal-rust's apic.rs and kbdlayouts-rust's kbd101a: no commit touches half of the file,
+    # so both were listed as if no Rust had been found.
+    monkeypatch.setattr(f, "REPO", tmp_path)
+
+    def git(*args):
+        who = ("-c", "user.name=t", "-c", "user.email=t@t")
+        cmd = ("git", "-C", str(tmp_path), *who, *args)
+        return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    grew = tmp_path / "grew.rs"
+    commits = []
+    for lines in (4, 7, 11, 16):
+        grew.write_text("".join(f"line {n}\n" for n in range(lines)))
+        git("add", ".")
+        git("commit", "-qm", f"{lines} lines")
+        commits.append(git("rev-parse", "HEAD"))
+    assert f.port_point("grew.rs") == commits[0]
+
+    git("checkout", "-qb", "side")
+    git("commit", "-q", "--allow-empty", "-m", "side")
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--no-ff", "--no-commit", "side")
+    (tmp_path / "merged.rs").write_text("one\ntwo\n")
+    git("add", ".")
+    git("commit", "-qm", "merge")
+    assert f.port_point("merged.rs") == git("rev-parse", "HEAD")

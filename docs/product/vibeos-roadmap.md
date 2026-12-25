@@ -1674,9 +1674,25 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - a test for the delivery that a buffer without room for its header does not lose: only ntdll
     may collect deliveries, so it needs a kernel-mode test;
   - a real limit on a process's paged pool. Its names are charged to its quota, as on Windows, but
-    our default quota block has no limit, so `wnf.rs` also refuses more than 4 MB (`MAX_HELD`).
+    our default quota block has no limit, so `wnf.rs` also refuses more than 4 MB (`MAX_HELD`). That
+    check (`held()`) adds up every name under the lock, which the limit keeps short: if the limit
+    goes or grows, keep a running sum per process instead.
   **Owner:** upstream-sync. **Next:** find out which `WNF_*` names real programs subscribe to, and
   publish those we have the state for. **Done when:** such a program gets its notifications.
+- **HD audio makes no sound: the bus driver finds the codec, but can't stream (OPEN, filed
+  2026-12-24 by upstream-sync).** `hdaudbus.sys` (1,800 lines of Rust) resets the controller and
+  enumerates the codec's functions (payload `hdaprobe`), but most of the bus interface a codec
+  driver needs returns STATUS_NOT_IMPLEMENTED: DMA streams, unsolicited responses, resources.
+  There is no codec function driver (Windows' `hdaudio.sys`) either, here or in ReactOS. So AC'97
+  is the only PCI sound that plays. Upstream replaced its bus driver with sklhdaudbus: 5,900
+  lines of C++, about a quarter of it for Intel's audio DSP. Its README lists QEMU, VMware, Intel from
+  Haswell on, NVIDIA and AMD boards, with sleep and wake.
+  - **What porting it gives:** a complete bus interface, so a codec driver can run on it. No
+    sound by itself.
+  - **What sound needs besides:** a codec driver of our own on portcls (widget paths, volume,
+    jack detection), or Windows' own running on ours.
+  **Next:** the bus first, without the DSP files, and stream a tone from a test driver in QEMU;
+  then the codec driver. **Done when:** a WAV file plays on QEMU's `intel-hda` and on one real PC.
 - **NtSetDefaultLocale refuses locale ids that Windows 10 accepts (OPEN, filed 2026-12-23 by
   upstream-sync).** ntdll_apitest `NtSetDefaultLocale` expects STATUS_SUCCESS from Windows 10 on
   for invalid ids such as 0xffffffff as the user's default; we return STATUS_INVALID_PARAMETER.
