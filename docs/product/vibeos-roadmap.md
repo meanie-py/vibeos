@@ -3123,10 +3123,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `autocheck autochk *`. A clean FAT volume adds no measurable time; a dirty one is read whole and
   reported on, and nothing on it is changed (fresh install, 1685 files: about 4 s). Volumes that are
   not FAT get one line. fastfat keeps the dirty bit until a repair clears it, so after one power cut
-  this happens at every boot. `autochk /R *` and `chkdsk D: /F` repair a volume that can be locked;
-  tried on a second partition with lost clusters: fsck.fat was satisfied, the other files were
-  unchanged and the lost one came back whole. C: cannot be locked, at boot either (`c0000022`), and
-  is refused. `chkdsk` without `/F` exits with 0 even when it finds damage.
+  this happens at every boot. `chkdsk` without `/F` exits with 0 even when it finds damage.
+  **Repairs** need a volume that can be locked: `chkdsk D: /F` makes all of them, `autochk /R *` only
+  those that lose nothing (lost clusters become files, a broken FAT copy is replaced, the free count,
+  the dirty bit). Before its first write it sets bit 7 beside the dirty bit, "tried"; a volume that
+  still has it is reported on and left alone. C: is in use at boot too (`c0000022`) and is refused.
+  Tried with `/R` in one boot (amd64, 2026-12-25) on eight 64 MB partitions: dirty bit, free count and
+  lost clusters were repaired, fsck.fat was satisfied, the lost file came back whole; clean,
+  cross-linked, differing FATs, tried before and NTFS got no write at all. Without `/R` nothing was
+  written anywhere. Host tests (vfatlib-difftest) fail every single write and read in turn.
   The entry's first test had set the wrong mark: what counts is bit 0 of byte 0x41 (FAT32) or 0x25
   (FAT12/16) of the boot sector, not the "clean" bits in the FATs.
   **Owner:** fex. **Plan:** this entry. **Next:** repair C: before the paging file and the registry are
