@@ -218,10 +218,10 @@ int main(void)
     GetTokenInformation(t, TokenPrivileges, p, 4096, &n);
     for (DWORD i = 0; i < p->PrivilegeCount; i++) {
         char name[64]; n = sizeof(name);
-        if (LookupPrivilegeNameA(NULL, &p->Privileges[i].Luid, name, &n)) SAY("info holds %s\n", name);
+        if (LookupPrivilegeNameA(NULL, &p->Privileges[i].Luid, name, &n)) SAY("info holds %s, %s\n", name, p->Privileges[i].Attributes & SE_PRIVILEGE_ENABLED ? "enabled" : "disabled");
     }
     BOOL can_load = enable("SeRestorePrivilege") && enable("SeBackupPrivilege");
-    if (!live || !lstrcmpA(sid, "S-1-5-18")) CHECK(can_load, "may load hives\n");
+    CHECK(can_load, "may load hives\n");
 
     if (!live) {
         installed();

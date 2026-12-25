@@ -10,7 +10,8 @@
 //! | TRUE    | `STATUS_SUCCESS`            | clean, or repaired                               |
 //! | TRUE    | `STATUS_DISK_CORRUPT_ERROR` | dirty or damaged, and nothing was written        |
 //! | TRUE    | `STATUS_VOLUME_DIRTY`       | looked at whole: marked dirty, files undamaged   |
-//! | FALSE   | why                         | not opened, not locked, or a write failed        |
+//! | FALSE   | why                         | not opened, not locked, or unreadable; or a      |
+//! |         |                             | write failed, and the volume is marked as tried  |
 //!
 //! When the volume could not be locked for a repair, the C asked the callback whether to go
 //! on, and every caller says yes: it then wrote under a mounted file system. And it dismounted
@@ -18,6 +19,8 @@
 //! volume, and before letting go of it.
 use crate::prelude::*;
 
+/// In the boot sector beside the dirty bit: a repair has begun (vendor/dosfstools/io.h).
+const FS_STATE_TRIED: u8 = 0x80;
 const STATUS_VOLUME_DIRTY: NTSTATUS = 0xC0000806u32 as NTSTATUS;
 
 #[no_mangle]
@@ -46,7 +49,60 @@ pub unsafe extern "system" fn VfatChkdsk(
     _pUnknown4: PVOID,
     ExitStatus: PULONG,
 ) -> BOOLEAN {
-    let Write = FixErrors != 0;
+    let Repair = if FixErrors != 0 {
+        Repair::All
+    } else {
+        Repair::None
+    };
+    chkdsk(
+        DriveRoot,
+        Callback,
+        Repair,
+        Verbose != 0,
+        CheckOnlyIfDirty != 0,
+        ScanDrive != 0,
+        ExitStatus,
+    )
+}
+
+/// The repair for when nobody is there to ask. It answers as [`VfatChkdsk`] does, and writes
+/// only if every repair the volume needs loses nothing: clusters of no file become files, a
+/// broken FAT copy is replaced, the free count, the dirty bit. It also leaves alone a volume on
+/// which an earlier repair did not finish. Both are `STATUS_DISK_CORRUPT_ERROR`.
+#[no_mangle]
+pub unsafe extern "system" fn VfatRepairUnattended(
+    DriveRoot: PUNICODE_STRING,
+    Callback: PFMIFSCALLBACK,
+    ExitStatus: PULONG,
+) -> BOOLEAN {
+    chkdsk(
+        DriveRoot,
+        Callback,
+        Repair::Safe,
+        false,
+        false,
+        false,
+        ExitStatus,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Repair {
+    None,
+    Safe,
+    All,
+}
+
+unsafe fn chkdsk(
+    DriveRoot: PUNICODE_STRING,
+    Callback: PFMIFSCALLBACK,
+    Repair: Repair,
+    Verbose: bool,
+    CheckOnlyIfDirty: bool,
+    ScanDrive: bool,
+    ExitStatus: PULONG,
+) -> BOOLEAN {
+    let Write = Repair != Repair::None;
 
     ChkdskCallback = Callback;
     FsCheckMemQueue = core::ptr::null_mut();
@@ -55,7 +111,7 @@ pub unsafe extern "system" fn VfatChkdsk(
     // this flag it leaves some damage out of the queue, so a check that only looks would
     // call a damaged volume clean.
     FsCheckFlags = FSCHECK_READ_WRITE as u32;
-    if Verbose != 0 {
+    if Verbose {
         FsCheckFlags |= (FSCHECK_VERBOSE | FSCHECK_LIST_FILES) as u32;
     }
 
@@ -77,7 +133,7 @@ pub unsafe extern "system" fn VfatChkdsk(
         }
     }
 
-    if CheckOnlyIfDirty != 0 {
+    if CheckOnlyIfDirty {
         let Dirty = fs_isdirty() != 0;
         if !Dirty || !Write {
             if Write {
@@ -93,9 +149,63 @@ pub unsafe extern "system" fn VfatChkdsk(
         }
     }
 
+    let mut Pass = Pass {
+        DriveRoot,
+        Repair,
+        ScanDrive,
+        Changed: false,
+        Damaged: false,
+        Refused: false,
+        Written: STATUS_SUCCESS,
+    };
+    Status = run_guarded(check, (&raw mut Pass).cast());
+    if Status >= 0 {
+        Status = Pass.Written;
+    }
+
+    if Write {
+        // What the file system has cached is older than what was just written.
+        fs_dismount();
+        fs_lock(0);
+    }
+    fs_close(0);
+
+    if Status < 0 {
+        *ExitStatus = Status as ULONG;
+        return 0;
+    }
+    *ExitStatus = if Pass.Refused {
+        STATUS_DISK_CORRUPT_ERROR
+    } else if Pass.Changed && !Write {
+        // Before the first FAT there are only the dirty bit and the count of free clusters,
+        // which any power cut leaves wrong.
+        if Pass.Damaged {
+            STATUS_DISK_CORRUPT_ERROR
+        } else {
+            STATUS_VOLUME_DIRTY
+        }
+    } else {
+        STATUS_SUCCESS
+    } as ULONG;
+    1
+}
+
+struct Pass {
+    DriveRoot: PUNICODE_STRING,
+    Repair: Repair,
+    ScanDrive: bool,
+    Changed: bool,
+    Damaged: bool,
+    Refused: bool,
+    Written: NTSTATUS,
+}
+
+/// The check itself, and the writing. The checker may give up anywhere in here.
+unsafe extern "C" fn check(Context: *mut core::ffi::c_void) {
+    let Pass = &mut *Context.cast::<Pass>();
     let mut Volume: DOS_FS = core::mem::zeroed();
     let fs = &raw mut Volume;
-    if !Write {
+    if Pass.Repair == Repair::None {
         VfatPrint(c"Only checking: the changes named below are not made.\n".as_ptr() as PCHAR);
     }
     read_boot(fs);
@@ -108,11 +218,14 @@ pub unsafe extern "system" fn VfatChkdsk(
         }
         qfree(&raw mut FsCheckMemQueue);
     }
-    if ScanDrive != 0 {
+    if Pass.ScanDrive {
         fix_bad(fs);
     }
+    // Clusters that belong to no file become files, and the count of free ones is corrected.
+    fs_safe(1);
     reclaim_file(fs);
     let free_clusters = update_free(fs);
+    fs_safe(0);
     file_unused();
     qfree(&raw mut FsCheckMemQueue);
 
@@ -123,40 +236,46 @@ pub unsafe extern "system" fn VfatChkdsk(
     reclaim_free(fs);
     qfree(&raw mut FsCheckMemQueue);
 
-    let Changed = fs_changed() != 0;
-    let Damaged = fs_changed_from((*fs).fat_start as i64) != 0;
-    if Changed && Write {
+    Pass.Changed = fs_changed() != 0;
+    Pass.Damaged = fs_changed_from((*fs).fat_start as i64) != 0;
+    let StateByte = if (*fs).fat_bits == 32 { 0x41 } else { 0x25 };
+    if Pass.Changed && Pass.Repair == Repair::Safe {
+        let mut State = 0u8;
+        fs_read(StateByte as i64, 1, (&raw mut State).cast());
+        if State & FS_STATE_TRIED != 0 {
+            VfatPrint(c"An earlier repair did not finish.\n".as_ptr() as PCHAR);
+            Pass.Refused = true;
+        } else if fs_risky() != 0 {
+            VfatPrint(c"Some of these changes could lose data.\n".as_ptr() as PCHAR);
+            Pass.Refused = true;
+        }
+    }
+    if Pass.Changed && Pass.Repair != Repair::None && !Pass.Refused {
         VfatPrint(c"Performing changes.\n".as_ptr() as PCHAR);
-    } else if Changed {
+        mark_fat_clean(fs);
+        Pass.Written = fs_flush(StateByte);
+    } else if Pass.Changed {
         VfatPrint(c"Leaving filesystem unchanged.\n".as_ptr() as PCHAR);
     }
-
-    print_summary(DriveRoot, &Volume, free_clusters);
-
-    if Write {
-        Status = fs_flush();
-        // What the file system has cached is older than what was just written.
-        fs_dismount();
-        fs_lock(0);
+    if Pass.Written >= 0 {
+        print_summary(Pass.DriveRoot, &Volume, free_clusters);
     }
-    fs_close(0);
+}
 
-    if Status < 0 {
-        *ExitStatus = Status as ULONG;
-        return 0;
+/// FAT entry 1 says too whether the volume is dirty: fastfat clears its top bit. FAT12 has none.
+unsafe fn mark_fat_clean(fs: *mut DOS_FS) {
+    let mut Clean = [0xFFu8; 4];
+    let Size = match (*fs).fat_bits {
+        32 => 4,
+        16 => 2,
+        _ => return,
+    };
+    fs_safe(1);
+    for Copy in 0..(*fs).nfats as i64 {
+        let Entry = (*fs).fat_start as i64 + Copy * (*fs).fat_size as i64 + Size as i64;
+        fs_write(Entry, Size, Clean.as_mut_ptr().cast());
     }
-    *ExitStatus = if Changed && !Write {
-        // Before the first FAT there are only the dirty bit and the count of free clusters,
-        // which any power cut leaves wrong.
-        if Damaged {
-            STATUS_DISK_CORRUPT_ERROR
-        } else {
-            STATUS_VOLUME_DIRTY
-        }
-    } else {
-        STATUS_SUCCESS
-    } as ULONG;
-    1
+    fs_safe(0);
 }
 
 unsafe fn print_summary(DriveRoot: PUNICODE_STRING, fs: &DOS_FS, free_clusters: u32) {
