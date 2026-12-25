@@ -2251,6 +2251,60 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   do_walk to see why it finds no caller. The case's expected frame shape can tighten once
   that walk is right.
   **Owner:** none. **Plan:** this entry. **Next:** trace cpu_arm64's unwinder on the probe's `do_walk`. **Done when:** modrun dbghelp.logic on arm64 walks past frame 0 to the probe's callers.
+- **arm64 0x0A at `KiSynchronousExceptionEntry+4`, on a kernel stack while memory runs out (OPEN, seen once
+  2026-12-25 by rpi-bringup).** The single-processor kmtest sweep
+  `20261225-023733-AkL36h` stopped in MmMdl, while memory was nearly used up and just after "EX: Work
+  Queue Deadlock detected": `0x0A (0xffff8000032d8040, 0xc, 1, ntoskrnl.exe+0x3788)`, SP
+  `0xffff8000032d7f90`. The address is the exception entry's first store into its trap frame, and LR
+  (`+0x3878`) is inside the same entry, so an exception was already being handled. **Probable cause**
+  (smp-bringup): when memory runs out while a kernel stack is allocated, physical page 0 is used for the
+  missing pages; on the arm64 machine that is flash, which loses every write. By reading the code and
+  from the addresses; a run that lists the stack's pages is still to come. **Next:** `no-page-refused`
+  (conformance), which refuses the stack instead. The other 21 arm64 sweeps with that kernel in December were
+  clean. Same address, but it looks like a different bug: the 0x1E in
+  [`known-bugs-closed.md`](known-bugs-closed.md), "First symbolicated kernel-side instance
+  (2026-07-26)", where SP was 80 KB below StackLimit. The run is pinned; a copy with the matching
+  kernel is in `~/vibeos-rust-staging/arm64-mmmdl-0a/`. **Owner:** smp-bringup. **Plan:** this entry.
+  **Done when:** the cause is fixed, or explained by a fix that has landed.
+- **Generic access to a token means something else than on Windows (OPEN, 2026-12-25, rpi-bringup).** Windows 11
+  26300 maps a token's read, write and execute to 0x2001A, 0x201E0 and 0x20005 (`NtQueryObject`, all types);
+  `SepTokenMapping` in `se-rust/src/token.rs` has 0x20008, 0x200E0 and 0x20000, as the C had. An access list
+  written with generic rights therefore grants less here. **Owner:** rpi-bringup. **Plan:** its own change after
+  the logon default, with a test that compares every object type's mapping with Windows. **Done when:** that
+  test passes on amd64 and arm64 and every other difference it shows is fixed or explained.
+- **Six payloads have not run with a user logged on (OPEN, 2026-12-25, rpi-bringup).** Since the live CD
+  logs Administrator on, they start under that account. usbstorm (needs `--arch amd64-bios --smp 2`),
+  waveprobe, fgswitch and fatprobe follow right after that change has landed; chrome and
+  hostapps take up to an hour each and get one run. The other payloads whose sources open system
+  processes, use raw disks or load drivers were compared with and without a logon. **Owner:** rpi-bringup.
+  **Plan:** this entry. **Done when:** all six ran as Administrator and every difference is explained.
+- **Thirteen modrun cases that fail on master with no entry of their own (OPEN, found 2026-12-24,
+  rpi-bringup).** Seen while the live CD's logon default was compared, so none depends on it: they fail
+  the same with and without a logon. Runs: amd64 `20261224-052241-syV0hg` and `20261224-054152-mnWTxr`,
+  arm64 `20261224-085320-fCmfkE` and `20261224-090712-mDIdS8`. No cause has been looked for,
+  except where it says so.
+  *Both arches, Rust against the C:*
+  - `advapi32_vista.reg`: RegLoadMUIString gives 13 where the C returns the text (plain and expanded
+    strings), and 2 where it loads a resource string or reports 1010.
+  - `d3d9.device-invalid`: the Rust panics (`e0525354`), the C finishes.
+  - `itss.probe`: the display name of `::/no-such.html` differs. Both are wrong: the C cuts it to
+    `::/no-`, the Rust has other text after that.
+  - `mediabtns.middle`, `.balance`, `.ceiling`, `.silence`: the volume and mute keys change nothing in
+    the Rust; in the C they do.
+  - `setupapi.logic`: the version queries return 120 (not implemented) in the C and the values in the
+    Rust. The Rust looks right, so the case needs an expectation instead of the comparison.
+  - `shell32.classic` (no C to compare): the expected `csidl programs` line never comes.
+  *arm64 only:*
+  - `delprofile.all` and `longpath.all` (no C to compare): the probes can't create their folders on `C:`
+    (error 3, path not found), so nothing is really tested. On amd64 the same folders are there. First
+    check whether the arm64 run gets a formatted `C:` at all.
+  - `setuplib.probe`: "system set" where the C says "system none".
+  - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
+  **Owner:** none. **Plan:** this entry. **Done when:** each case passes or has an entry with its cause.
+- **nslookup.localhost passes in some boots and fails in others (OPEN, seen 2026-12-24, rpi-bringup).**
+  It changed between runs of the same code with and without a logon. Not looked into further; a program
+  that reads on when a reply has no answers is the first thing to check. **Owner:** none.
+  **Plan:** this entry.
 - **modrun certutil.hashfile fails in both variants: hash extraction returns 234 (OPEN, found
   2026-12-08 by winedlls3; owner: unassigned, certutil's lane).** The case expects "no
   context" because, per `suites/certutil.yaml`, the live CD registers no CSP, so
