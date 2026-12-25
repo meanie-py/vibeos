@@ -192,7 +192,7 @@ under "A vendor Wi-Fi driver starts only when tracing slows it down". Where an i
 
 - Payload `qpcsync`: QueryPerformanceCounter across all 8 processors on real hardware. Every line should
   say 0 backwards and "invariant TSC 1".
-- kmtest `KeProcessor`: a second of 50 us stalls on each processor takes at least 900 ms.
+- kmtest `KeProcessor`: a second of 50 us stalls on each processor takes at least 950 ms.
 
 ## Known gaps
 
