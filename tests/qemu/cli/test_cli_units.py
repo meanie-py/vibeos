@@ -6665,9 +6665,12 @@ def test_ladder_missing_guest_is_a_failure_not_a_pass():
     success is the exact failure mode this check exists to prevent."""
     from tests.qemu.cli import ladder as ladder_mod
 
-    res = ladder_mod.check(_ladder_log(drop={"thread32"}))
-    assert res is not None and res["classification"] == "LADDER_FAIL"
-    assert any("thread32" in s and "never reported" in s for s in res["salient"])
+    log = _ladder_log(drop={"thread32"})
+    created = "[WINLOGON] thread32.exe (i386 guest) created (PID 9) - waiting\n"
+    for text, why in ((log, "was never started"), (created + log, "never reported")):
+        res = ladder_mod.check(text)
+        assert res is not None and res["classification"] == "LADDER_FAIL"
+        assert any("thread32" in s and why in s for s in res["salient"])
 
 
 def test_ladder_nothing_staged_reports_the_build_recipe_not_a_regression():

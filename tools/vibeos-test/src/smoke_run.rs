@@ -340,6 +340,7 @@ struct PayloadPlan {
     extra: Vec<String>,
     refusal: Option<String>,
     quiet: bool,
+    also_without_logon: bool,
 }
 fn spec_number(v: &Value) -> Result<f64> {
     v.as_f64()
@@ -381,6 +382,7 @@ fn payload_plan(
         extra: Vec::new(),
         refusal: None,
         quiet: false,
+        also_without_logon: false,
     };
     for name in payloads.split(',') {
         let name = name.trim();
@@ -419,6 +421,9 @@ fn payload_plan(
         // smoke's one vCPU those applets take most of the CPU for the whole boot (osk and
         // magnify blitting in win32k), which a long payload measures as its own slowness.
         p.quiet |= spec_truthy(&test["quiet"]);
+        // `also_without_logon: true`: part of the payload needs SYSTEM, so a second boot with
+        // /NOLOGON runs it again. As Administrator that part does not run.
+        p.also_without_logon |= spec_truthy(&test["also_without_logon"]);
         // `{root}` is this tree: QEMU needs an absolute path to a payload's own disk image.
         if spec_truthy(&test["qemu_extra_args"]) {
             let extra = spec_string(&test["qemu_extra_args"]);
@@ -446,11 +451,47 @@ fn payload_stage(
     memory_override: &str,
     boot_arch: Option<&str>,
 ) -> Result<()> {
-    let p = payload_plan(c.root, payloads, arch, boot_arch, memory_override)?;
+    let plan = || payload_plan(c.root, payloads, arch, boot_arch, memory_override);
+    let p = plan()?;
+    // A run that boots without a logon anyway has nothing to add.
+    let again = p.also_without_logon
+        && p.refusal.is_none()
+        && c.env.get("VIBEOS_QEMU_NOLOGON").is_none_or(|v| v != "1");
+    let again = if again { Some(plan()?) } else { None };
+    payload_boot_stage(c, arch, payloads, idx, total, p, "")?;
+    match again {
+        Some(p) => payload_boot_stage(c, arch, payloads, idx, total, p, "-nologon"),
+        None => Ok(()),
+    }
+}
+/// What a payload prints about a part of it that needs SYSTEM and ran as someone else.
+const NOT_RUN: &str = "NOT RUN as this user";
+/// Why a passing payload boot does not count. `nobody`: it was to run without a logon. `again`:
+/// a second boot without a logon follows, so this one may leave a part to it.
+fn logon_fault(serial: &str, nobody: bool, again: bool) -> Option<String> {
+    if nobody && serial.contains("[WINLOGON] Init complete. Starting the logon") {
+        return Some("booted with /NOLOGON and a user was logged on".into());
+    }
+    if nobody && !serial.contains("[WINLOGON] Init complete. Spawning explorer.exe") {
+        return Some("nothing shows that the shell started without a logon".into());
+    }
+    let line = serial.lines().find(|l| l.contains(NOT_RUN))?;
+    (!again).then(|| format!("no boot ran this part: {}", line.trim()))
+}
+/// One boot of the payload suite; `logon` is "" as the media boots or "-nologon".
+fn payload_boot_stage(
+    c: &mut Context<'_>,
+    arch: &str,
+    payloads: &str,
+    idx: u64,
+    total: u64,
+    p: PayloadPlan,
+    logon: &str,
+) -> Result<()> {
     let stage = if total == 1 {
-        "payload".into()
+        format!("payload{logon}")
     } else {
-        format!("payload{}", idx + 1)
+        format!("payload{}{logon}", idx + 1)
     };
     if let Some(refusal) = p.refusal {
         return c.stage(&stage, "fail", refusal, json!([]));
@@ -461,10 +502,12 @@ fn payload_stage(
     }
     let timeout = budget as u64;
     let outer = timeout.checked_mul(2).ok_or("payload timeout overflow")?;
+    let nobody = !logon.is_empty() || c.env.get("VIBEOS_QEMU_NOLOGON").is_some_and(|v| v == "1");
+    let again = p.also_without_logon && !nobody;
     let dir = c.run_dir.join(if idx == 0 {
-        "payload".into()
+        format!("payload{logon}")
     } else {
-        format!("payload{}", idx + 1)
+        format!("payload{}{logon}", idx + 1)
     });
     fs::create_dir_all(&dir)?;
     let cmd = vec![
@@ -497,6 +540,9 @@ fn payload_stage(
         "VIBEOS_QEMU_MAX_LIFETIME".into(),
         smoke_checks::payload_vm_lifetime(600., p.drain, &c.env)?.to_string(),
     );
+    if !logon.is_empty() {
+        env.insert("VIBEOS_QEMU_NOLOGON".into(), "1".into());
+    }
     if !p.memory.is_empty() {
         env.insert("VIBEOS_QEMU_MEMORY".into(), p.memory);
     }
@@ -528,7 +574,17 @@ fn payload_stage(
         dir.join("pytest.log"),
         format!("{}{}", text(&proc, "stdout"), text(&proc, "stderr")),
     )?;
-    let summary = summary(text(&proc, "stdout"));
+    let mut summary = summary(text(&proc, "stdout"));
+    if p.also_without_logon {
+        summary = format!(
+            "{}: {summary}",
+            if nobody {
+                "nobody logged on"
+            } else {
+                "logged on"
+            }
+        );
+    }
     let mut assertion = Value::Null;
     for path in logfiles(&dir)? {
         let hit = smoke_checks::kernel_assert_check(&read_lossy(&path)?);
@@ -550,6 +606,24 @@ fn payload_stage(
             format!("payload suite ({payloads}) passed with a failed kernel assertion"),
             json!(salient),
         );
+    }
+    if passed && (nobody || p.also_without_logon) {
+        let mut serial = String::new();
+        for path in logfiles(&dir)? {
+            serial += &read_lossy(&path)?;
+        }
+        if let Some(why) = logon_fault(&serial, nobody, again) {
+            if matches!(c.classification()?.as_str(), "" | "NET_FLAKE") {
+                c.class("WRONG_LOGON")?
+            }
+            let detail = format!("payload suite ({payloads}) passed, but {why}");
+            return c.stage(
+                &stage,
+                "fail",
+                detail,
+                json!([format!("serial + pytest.log: {}", dir.display())]),
+            );
+        }
     }
     if passed {
         let mut todo = Vec::new();
@@ -1407,7 +1481,14 @@ fn payload_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let state = c.state()?;
     let stage = state["stages"]
         .as_array()
-        .and_then(|v| v.iter().rev().find(|s| s["name"] == "payload"))
+        .and_then(|v| {
+            // The boot without a logon counts too: a failure of either is the result.
+            let ours = |s: &&Value| s["name"] == "payload" || s["name"] == "payload-nologon";
+            v.iter()
+                .filter(ours)
+                .find(|s| s["status"] == "fail")
+                .or_else(|| v.iter().find(ours))
+        })
         .cloned()
         .ok_or("payload_stage recorded no payload stage")?;
     let ok = stage["status"] == "ok";
@@ -1565,6 +1646,166 @@ mod tests {
                 .unwrap()
                 .quiet
         );
+    }
+    #[test]
+    fn a_payload_can_ask_for_a_boot_without_a_logon_too() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, yaml) in [
+            ("plain", "test:\n  quiet: true\n"),
+            ("system", "test:\n  also_without_logon: true\n"),
+        ] {
+            let p = dir.path().join("tools/payloads").join(name);
+            fs::create_dir_all(&p).unwrap();
+            fs::write(p.join("payload.yaml"), yaml).unwrap();
+        }
+        for (names, want) in [("plain", false), ("system", true), ("plain,system", true)] {
+            let plan = payload_plan(dir.path(), names, "amd64", None, "").unwrap();
+            assert_eq!(plan.also_without_logon, want, "{names}");
+        }
+    }
+    /// Stands in for the payload boots: `fail` names the boot whose suite fails, `serial` what the
+    /// boot without a logon prints.
+    struct TwoBoots {
+        state: Value,
+        fail: &'static str,
+        serial: &'static str,
+    }
+    impl Host for TwoBoots {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            Ok(match op {
+                "get_run" => self.state.clone(),
+                "set_run" => {
+                    self.state["classification"] = a["classification"].clone();
+                    Value::Null
+                }
+                "stage" => {
+                    self.state["stages"].as_array_mut().unwrap().push(a);
+                    Value::Null
+                }
+                "command" => {
+                    let nobody = a["env"]["VIBEOS_QEMU_NOLOGON"] == "1";
+                    let dir = Path::new(text(&a["env"], "VIBEOS_ARTIFACT_DIR"));
+                    let logged_on =
+                        "[WINLOGON] Init complete. Starting the logon\nNOT RUN as this user\n";
+                    fs::write(
+                        dir.join("a_serial.log"),
+                        if nobody { self.serial } else { logged_on },
+                    )?;
+                    let failed = self.fail == if nobody { "nobody" } else { "user" };
+                    json!({"returncode":i32::from(failed),"stdout":if failed {"1 failed"} else {"1 passed"},"stderr":""})
+                }
+                _ => return Err(Error::new(format!("unexpected callback {op}"))),
+            })
+        }
+    }
+    #[test]
+    fn both_payload_boots_count() {
+        const NOBODY: &str = "[WINLOGON] Init complete. Spawning explorer.exe...\n";
+        const SKIPPED: &str =
+            "[WINLOGON] Init complete. Spawning explorer.exe...\nNOT RUN as this user\n";
+        const LOGGED_ON: &str = "[WINLOGON] Init complete. Starting the logon\n";
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("tools/payloads/system");
+        fs::create_dir_all(&p).unwrap();
+        fs::write(
+            p.join("payload.yaml"),
+            "test:\n  also_without_logon: true\n",
+        )
+        .unwrap();
+        for (what, fail, serial, env, want) in [
+            (
+                "both pass",
+                "",
+                NOBODY,
+                json!({}),
+                vec![("payload", "ok"), ("payload-nologon", "ok")],
+            ),
+            (
+                "first fails",
+                "user",
+                NOBODY,
+                json!({}),
+                vec![("payload", "fail"), ("payload-nologon", "ok")],
+            ),
+            (
+                "second fails",
+                "nobody",
+                NOBODY,
+                json!({}),
+                vec![("payload", "ok"), ("payload-nologon", "fail")],
+            ),
+            (
+                "second skips the part",
+                "",
+                SKIPPED,
+                json!({}),
+                vec![("payload", "ok"), ("payload-nologon", "fail")],
+            ),
+            (
+                "second logs a user on",
+                "",
+                LOGGED_ON,
+                json!({}),
+                vec![("payload", "ok"), ("payload-nologon", "fail")],
+            ),
+            (
+                "second left no log",
+                "",
+                "",
+                json!({}),
+                vec![("payload", "ok"), ("payload-nologon", "fail")],
+            ),
+            (
+                "only without a logon",
+                "",
+                NOBODY,
+                json!({"VIBEOS_QEMU_NOLOGON":"1"}),
+                vec![("payload", "ok")],
+            ),
+            (
+                "only without a logon, skips",
+                "",
+                SKIPPED,
+                json!({"VIBEOS_QEMU_NOLOGON":"1"}),
+                vec![("payload", "fail")],
+            ),
+        ] {
+            let run = tempfile::tempdir().unwrap();
+            let mut host = TwoBoots {
+                state: json!({"stages":[],"classification":"","extra":{}}),
+                fail,
+                serial,
+            };
+            let a = json!({"run_dir":run.path(),"env":env});
+            let mut c = Context::new(dir.path(), &a, &mut host).unwrap();
+            payload_stage(&mut c, "amd64", "system", 0, 1, "", None).unwrap();
+            let stages = host.state["stages"].as_array().unwrap();
+            let got: Vec<_> = stages
+                .iter()
+                .map(|s| (text(s, "name"), text(s, "status")))
+                .collect();
+            assert_eq!(got, want, "{what}: {stages:?}");
+            // A farm boot reports one result for both, so the worse one has to be it.
+            let mut host = TwoBoots {
+                state: json!({"stages":[],"classification":"","extra":{}}),
+                fail,
+                serial,
+            };
+            let run = tempfile::tempdir().unwrap();
+            let a = json!({"run_dir":run.path(),"env":env,"arch":"amd64","payload":"system"});
+            let farm = payload_boot(dir.path(), &a, &mut host).unwrap();
+            assert_eq!(
+                farm["ok"],
+                want.iter().all(|(_, status)| *status == "ok"),
+                "farm, {what}: {farm}"
+            );
+            for s in stages.iter().filter(|s| s["status"] == "ok") {
+                assert!(
+                    text(s, "detail").contains("logged on: 1 passed"),
+                    "{what}: {s}"
+                );
+            }
+        }
     }
     struct PreflightHost {
         state: Value,
