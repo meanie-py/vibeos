@@ -98,12 +98,9 @@ class Mechanisms(BuildBindings):
         if k == "payload_stamp":
             return self.module().write_stamp(bd)
         if k == "store_gc":
-            from tools.artifact_runtime import scheduled_gc
-
-            try:
-                return scheduled_gc(Path(a["store"]))
-            except Exception as error:
-                return {"error": str(error)}
+            # The native door's start check (vibeos-test's store_gc.rs) is not here: without
+            # it the collection can start during a gate. Printed as "[store-gc] skipped: ...".
+            return {"error": "the Python build door leaves the collection to native builds"}
         raise RuntimeError("unknown build fact " + k)
 
     def external(self, a):

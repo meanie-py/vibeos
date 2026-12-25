@@ -9,6 +9,7 @@ mod guid_cli;
 mod marshal_cli;
 mod module_cli;
 mod nls_cli;
+mod notices_cli;
 mod payload_cli;
 mod layout_cli;
 mod upstream_cli;
@@ -478,6 +479,7 @@ fn main() -> std::process::ExitCode {
             .chain(nls_cli::NAMES)
             .chain(csr_layout_cli::NAMES)
             .chain(guid_cli::NAMES)
+            .chain(notices_cli::NAMES)
             .chain(widl_cli::NAMES)
             .chain(layout_cli::NAMES)
             .chain(burndown_cli::NAMES)
@@ -496,6 +498,8 @@ fn main() -> std::process::ExitCode {
         widl_cli::run(args)
     } else if name.is_some_and(|n| burndown_cli::NAMES.contains(&n)) {
         burndown_cli::run(args)
+    } else if name.is_some_and(|n| notices_cli::NAMES.contains(&n)) {
+        notices_cli::run(args)
     } else if name.is_some_and(|n| guid_cli::NAMES.contains(&n)) {
         guid_cli::run(args)
     } else if name.is_some_and(|n| csr_layout_cli::NAMES.contains(&n)) {

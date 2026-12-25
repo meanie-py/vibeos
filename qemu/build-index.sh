@@ -54,6 +54,11 @@ if [ "${2:-}" = "--one" ]; then
     exit 0
 fi
 
+if [ "$ARCH" = i386 ]; then
+    log_info "i386 has no kernel (user mode under WoW64 only): nothing to index"
+    exit 0
+fi
+
 IMG="$(arch_kernel_image "$ARCH")"
 [ -f "$IMG" ] || die "missing $IMG — build first"
 index_one "$IMG" "$QEMU_DIR/symbols-$ARCH.tsv"

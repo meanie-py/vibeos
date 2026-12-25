@@ -40,7 +40,7 @@ impl Rule for MaskDrift {
         let mut out = BTreeSet::new();
         for f in c.sources("mask-rust") {
             let p = f.path.to_string_lossy();
-            let prefix: String = f.text.chars().take(800).collect();
+            let prefix: String = crate::after_notice(&f.text).chars().take(800).collect();
             if p.contains("/tests/") || skip_file().is_match(&p) || generated().is_match(&prefix) {
                 continue;
             }
