@@ -1109,6 +1109,72 @@ def test_the_real_tree_passes_its_own_grant_gate():
     assert set(accepted) == {"ptr:copying.bsd"}
 
 
+_MSPL = (
+    "The Microsoft Public License (MS-PL)\nThis license governs use of the accompanying software.\n"
+)
+
+
+def _mspl_repo(tmp: Path) -> Path:
+    """A listed MS-PL driver with its crate, as cdrom is."""
+    repo = _grant_repo(tmp)
+    with (repo / "vendor.yaml").open("a") as f:
+        f.write(
+            "ours:\n"
+            "  - path: drivers/cd\n"
+            "    name: CD\n"
+            "    license: MS-PL\n"
+            "    license_file: drivers/cd/license.txt\n"
+            "    translations: [sdk/lib/rust/cd-rust]\n"
+            "    unwelcome: replace it\n"
+            "    reason: test\n"
+        )
+    (repo / "drivers" / "cd").mkdir(parents=True)
+    (repo / "drivers" / "cd" / "license.txt").write_text(_MSPL)
+    (repo / "sdk" / "lib" / "rust" / "cd-rust").mkdir(parents=True)
+    (repo / "tools").mkdir(exist_ok=True)
+    (repo / "tools" / "rust-notices.tsv").write_text(
+        "sdk/lib/rust/cd-rust/src/a.rs\tdrivers/cd/a.c\t-\n"
+    )
+    return repo
+
+
+def _mspl(repo: Path) -> list[str]:
+    return [p for p in check(vendored.load(repo)) if "MS-PL" in p or "license_file" in p]
+
+
+def test_listed_ms_pl_code_passes_and_new_fails(tmp_path):
+    repo = _mspl_repo(tmp_path)
+    assert _mspl(repo) == []
+    (repo / "drivers" / "new").mkdir()
+    (repo / "drivers" / "new" / "license.txt").write_text(_MSPL)
+    with (repo / "tools" / "rust-notices.tsv").open("a") as f:
+        f.write("sdk/lib/rust/other-rust/src/b.rs\t0123^:drivers/cd/b.c\t-\n")
+    problems = _mspl(repo)
+    assert len(problems) == 2, problems
+    assert any(p.startswith("drivers/new/license.txt: new MS-PL code") for p in problems)
+    assert any(p.startswith("sdk/lib/rust/other-rust: new MS-PL code") for p in problems)
+
+
+def test_listed_ms_pl_code_whose_licence_went_fails(tmp_path):
+    repo = _mspl_repo(tmp_path)
+    (repo / "drivers" / "cd" / "license.txt").unlink()
+    problems = _mspl(repo)
+    assert any("Resolved?" in p for p in problems), problems
+    assert any("license_file does not exist" in p for p in problems), problems
+
+
+def test_the_real_tree_lists_its_ms_pl_code():
+    ours = [o for o in vendored.load(REPO).ours if o.license == "MS-PL"]
+    assert all(o.unwelcome and o.translations for o in ours)
+    assert {o.path.rsplit("/", 1)[-1] for o in ours} == {
+        "cdfs",
+        "fastfat",
+        "cdrom",
+        "classpnp",
+        "disk",
+    }
+
+
 # test_an_accepted_finding_that_got_fixed_fails_too is vendor_audit's
 # test_the_grant_gate_runs_in_both_directions: the accepted set is compiled in, so it is
 # injected there rather than monkeypatched.
