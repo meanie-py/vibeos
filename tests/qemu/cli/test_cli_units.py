@@ -8890,7 +8890,6 @@ def test_payload_gitignored_output_is_not_a_source(tmp_path, monkeypatch):
     """regdiff's build.sh writes `regdiff-base-<arch>.txt` beside each arch's DLL. Read as a
     SOURCE, one arch's stamp made every other arch's binaries stale, and build.sh then
     refused (it needs REGDIFF_BASE). A gitignored file is an output, never a source."""
-    import os
     import subprocess
 
     pc = _load_payload_compile()
@@ -8903,18 +8902,99 @@ def test_payload_gitignored_output_is_not_a_source(tmp_path, monkeypatch):
         "name: demo\nbinaries:\n  - src: tools/payloads/demo/demo-{arch}.exe\n    dest: demo.exe\n"
     )
     (d / "demo.c").write_text("int main(void){return 0;}")
+    (d / "build.sh").write_text('echo built > "$(dirname "$0")/demo-$1.exe"\n')
     exe = d / "demo-amd64.exe"
-    exe.write_text("built")
-    for src in ("demo.c", "payload.yaml", ".gitignore"):
-        os.utime(d / src, (1_000_000, 1_000_000))
-    os.utime(exe, (2_000_000, 2_000_000))
-    (d / "stamp-arm64.txt").write_text("written by the arm64 build, after amd64's exe")
     monkeypatch.setattr(pc, "PAYLOADS_DIR", payloads)
     monkeypatch.setattr(pc, "REPO", tmp_path)
+    assert pc.ensure_built(["demo"], "amd64") == ["demo"]
+    (d / "stamp-arm64.txt").write_text("written by the arm64 build, after amd64's exe")
 
     assert pc.stale_binaries("demo", "amd64") == []
-    os.utime(d / "demo.c", None)  # a real source edit still counts
+    (d / "demo.c").write_text("int main(void){return 1;}")  # a real source edit still counts
     assert pc.stale_binaries("demo", "amd64") == [exe.resolve()]
+
+
+def test_payload_is_current_by_content_not_by_date(tmp_path, monkeypatch):
+    """`build --seed` dates unchanged sources 2001, so an output of any age looked newer: an
+    appstorm-i386.exe two months older than its source was staged."""
+    pc = _load_payload_compile()
+    payloads = tmp_path / "tools" / "payloads"
+    d = payloads / "demo"
+    d.mkdir(parents=True)
+    (tmp_path / "shared").mkdir()
+    (d / "payload.yaml").write_text(
+        "name: demo\nbinaries:\n  - src: tools/payloads/demo/demo-{arch}.exe\n    dest: demo.exe\n"
+    )
+    (d / "build.sh").write_text('echo "built ${DEMO_ONLY:-all}" > "$(dirname "$0")/demo-$1.exe"\n')
+    (d / "demo.c").write_text('#include "../../../shared/a.h"\n#include "gone.h"\n')
+    (tmp_path / "shared" / "a.h").write_text('__asm__(".incbin \\"table.bin\\"");\n')
+    (tmp_path / "shared" / "table.bin").write_bytes(b"\xff\x00one")
+    exe = d / "demo-amd64.exe"
+    exe.write_text("an old build")
+    seeded = [d / "payload.yaml", d / "build.sh", d / "demo.c", *(tmp_path / "shared").iterdir()]
+    for src in seeded:
+        os.utime(src, (1_000_000_000, 1_000_000_000))
+    monkeypatch.setattr(pc, "PAYLOADS_DIR", payloads)
+    monkeypatch.setattr(pc, "REPO", tmp_path)
+    monkeypatch.delenv("DEMO_ONLY", raising=False)
+
+    def rebuilt():
+        return pc.ensure_built(["demo"], "amd64") == ["demo"]
+
+    assert rebuilt()  # newer than every source, but nothing says what it was built from
+    assert exe.read_text() == "built all\n"
+    os.utime(exe, (1, 1))
+    os.utime(d / "demo.c", None)
+    assert not rebuilt()  # dates alone change nothing
+    (tmp_path / "shared" / "table.bin").write_bytes(b"\xff\x00two")
+    os.utime(tmp_path / "shared" / "table.bin", (1_000_000_000, 1_000_000_000))
+    assert rebuilt()  # a file included by an included file
+    monkeypatch.setenv("DEMO_ONLY", "one")
+    assert rebuilt()  # a flag
+    assert exe.read_text() == "built one\n"
+    assert not rebuilt()
+    exe.write_text("replaced by hand")
+    assert rebuilt()
+    clang = tmp_path / ".build-tools" / "llvm-mingw" / "bin" / "clang"
+    clang.parent.mkdir(parents=True)
+    clang.write_text("#!/bin/sh\necho clang version 99\n")
+    clang.chmod(0o755)
+    assert rebuilt()  # another compiler
+    assert not rebuilt()
+    with (d / "build.sh").open("a") as f:
+        f.write("# from build-amd64 in a comment\n")
+    assert rebuilt()
+    assert not rebuilt()
+    with (d / "build.sh").open("a") as f:
+        f.write(': "$ROOT/build-$1/some.lib"\n')
+    assert rebuilt()
+    assert rebuilt()  # the record says nothing about files from build-<arch>: always
+
+
+def test_payload_source_changed_during_its_build_is_built_again(tmp_path, monkeypatch):
+    """The program may hold the old text, so the record must not name the new one."""
+    pc = _load_payload_compile()
+    payloads = tmp_path / "tools" / "payloads"
+    d = payloads / "demo"
+    d.mkdir(parents=True)
+    (tmp_path / "shared.h").write_text("one")
+    (d / "payload.yaml").write_text(
+        "name: demo\nbinaries:\n  - src: tools/payloads/demo/demo-{arch}.exe\n    dest: demo.exe\n"
+    )
+    (d / "demo.c").write_text('#include "../../../shared.h"\n')
+    (d / "build.sh").write_text(
+        'D="$(dirname "$0")"; cat "$D/../../../shared.h" > "$D/demo-$1.exe"\n'
+        'printf two > "$D/../../../shared.h"\n'
+    )
+    exe = d / "demo-amd64.exe"
+    monkeypatch.setattr(pc, "PAYLOADS_DIR", payloads)
+    monkeypatch.setattr(pc, "REPO", tmp_path)
+    assert pc.ensure_built(["demo"], "amd64") == ["demo"]
+    assert exe.read_text() == "one"
+    assert pc.stale_binaries("demo", "amd64") == [exe.resolve()]
+    assert pc.ensure_built(["demo"], "amd64") == ["demo"]
+    assert exe.read_text() == "two"
+    assert pc.ensure_built(["demo"], "amd64") == []
 
 
 def test_payload_list_older_than_its_generator_fails_loud(tmp_path, monkeypatch):
@@ -9283,10 +9363,9 @@ def test_payload_committed_data_entry_is_not_a_build_output(tmp_path, monkeypatc
     lst = d / "list-amd64.txt"
     lst.write_text("a\n")
     os.utime(lst, (1_000_000, 1_000_000))  # older than build.sh
-    exe = d / "demo-amd64.exe"
-    exe.write_text("fresh")
     monkeypatch.setattr(pc, "PAYLOADS_DIR", payloads)
     monkeypatch.setattr(pc, "REPO", tmp_path)
+    assert pc.ensure_built(["demo"], "amd64") == ["demo"]
     assert pc.stale_binaries("demo", "amd64") == []
     assert pc.ensure_built(["demo"], "amd64") == []
 

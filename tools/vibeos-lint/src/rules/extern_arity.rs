@@ -34,9 +34,8 @@ impl Rule for ExternArity {
                 continue;
             };
             let bytes = file.bytes();
-            if bytes
-                .get(..bytes.len().min(2048))
-                .unwrap_or(bytes)
+            let head = crate::after_notice(&file.text).as_bytes();
+            if head[..head.len().min(2048)]
                 .windows(17)
                 .any(|w| w == b"ORPHAN-BY-DESIGN:")
             {

@@ -15,7 +15,6 @@ use ntkrnl_sys::ddk::{
     ExAcquireRundownProtection,
     ExReleaseRundownProtection,
     KEVENT,
-    KPRIORITY,
     KTIMER,
     KeBugCheck,
     KeDelayExecutionThread,
@@ -37,7 +36,6 @@ use ntkrnl_sys::ddk::{
     MmGetRmapListHeadPage,
     MmIsAddressValid,
     MmPageOutPhysicalAddress,
-    NtSetInformationThread,
     PEPROCESS,
     PETHREAD,
     PMM_RMAP_ENTRY,
@@ -553,11 +551,8 @@ pub unsafe extern "system" fn MiInitBalancerThread() {
         KeBugCheck(MEMORY_MANAGEMENT as u32);
     }
 
-    let mut priority: KPRIORITY = LOW_REALTIME_PRIORITY as KPRIORITY + 1;
-    NtSetInformationThread(
-        MiBalancerThreadHandle,
-        ntkrnl_sys::ddk::_THREADINFOCLASS_ThreadPriority as _,
-        &mut priority as *mut _ as PVOID,
-        core::mem::size_of::<KPRIORITY>() as ULONG,
-    );
+    // The C raises this thread to LOW_REALTIME_PRIORITY + 1 here. Not done: while memory is short,
+    // passes follow each other without a pause, so no thread below that priority gets this
+    // processor. One that was woken for a lock and is bound here never runs, and until it does the
+    // lock wakes no other waiter. Raise it only together with a pause between passes.
 }

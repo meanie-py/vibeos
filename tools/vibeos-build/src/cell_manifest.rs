@@ -101,6 +101,18 @@ pub fn parse_cell(outs: &str, command: &str, arch: &str) -> Result<Value> {
     if at < 3 {
         return Err(Error::new("invalid cargo environment"));
     }
+    // Right before cargo, the small view it runs in: `<repo>/tools/build-infra small-workspace --`.
+    let at = match run.get(at.saturating_sub(3)..at) {
+        Some([prog, sub, dashes])
+            if at >= 6
+                && prog.ends_with("/build-infra")
+                && sub == "small-workspace"
+                && dashes == "--" =>
+        {
+            at - 3
+        }
+        _ => at,
+    };
     // The cargo edge's broker ticket (host-jobs.cmake VIBEOS_EDGE_LAUNCHER) sits between
     // the env and cargo: `<repo>/.cache/host-jobs/host-jobs --kind edge --`. Not cell data.
     let env_end = match run.get(at.saturating_sub(4)..at) {
