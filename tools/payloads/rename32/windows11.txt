@@ -1,0 +1,22 @@
+[RENAME32] appended: 'one two 3 two 3'
+[RENAME32] whole path: 1 error 0, now '-' and 'one'
+[RENAME32] no such file: 0 error 2, now '-' and '-'
+[RENAME32] onto a file: 0 error 183, now 'two' and 'one'
+[RENAME32] MoveFileEx, replace: 1 error 0, now '-' and 'two'
+[RENAME32] into a folder: 1 error 0, now '-' and 'two'
+[RENAME32] out of it, new name: 1 error 0, now '-' and 'two'
+[RENAME32] capitals only: 1 error 0, now 'two' and 'two'
+[RENAME32] name alone 0, now '-' and 'two'
+[RENAME32] below a folder handle 0, now '-' and 'two'
+[RENAME32] too short c0000004, name longer than the buffer c000000d
+[RENAME32] a folder: 1 error 0, now '-' and 'two'
+[RENAME32] hard link: 1 error 0, now 'two' and 'two'
+[RENAME32] hard link onto a file: 0 error 183, now 'two' and 'two'
+[RENAME32] into system32 at the next start: 1 [\??\.\a.tmp] [\??\~\syswow64\r32n.tmp]
+[RENAME32] the same, replacing: 1 [\??\.\a.tmp] [!\??\~\syswow64\r32n.tmp]
+[RENAME32] to system32: 1 error 0, now '-' and 'sys'
+[RENAME32] within system32: 1 error 0, now '-' and 'sys'
+[RENAME32] hard link in system32: 1 error 0, now 'sys' and 'sys'
+[RENAME32] in the 64-bit system32: '-' and '-'
+[RENAME32] out of system32 at the next start: 1 [\??\~\syswow64\r32c.tmp] [\??\~\r32a.tmp]
+[RENAME32] the same, deleting: 1 [\??\~\syswow64\r32b.tmp] []

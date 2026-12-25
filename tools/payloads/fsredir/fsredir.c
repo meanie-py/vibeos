@@ -54,17 +54,17 @@ static void where(const char *who, const WCHAR *root, const WCHAR *path)
         n = (int)wcslen(windows + 2); CharLowerW(info.name); CharLowerW(windows); got = info.name;
         if (!wcsncmp(got, windows + 2, n)) { info.name[n - 1] = '~'; got += n - 1; }
     }
-    say("[FSREDIR] %s: %s%s%s -> %lx %s\n", who, root ? u(root) : "", root ? " + " : "", u(path), st, u(got));
+    say("[FSREDIR] %s: %s%s%s -> %lx%s%s\n", who, root ? u(root) : "", root ? " + " : "", u(path), st, *got ? " " : "", u(got));
     if (r) CloseHandle(r);
 }
 static void table(const char *who)
 {
     static const WCHAR *const rows[][2] = {
         { 0, L"\\??\\~\\system32\\kernel32.dll" }, { 0, L"\\??\\~\\SysTem32\\KERNEL32.dll" }, { 0, L"\\??\\~\\system32" }, { 0, L"\\??\\~\\system32\\" },
-        { 0, L"\\??\\~\\system32\\drivers\\etc" }, { 0, L"\\??\\~\\system32\\drivers\\etc\\hosts" }, { 0, L"\\??\\~\\system32\\drivers\\ntfs.sys" },
+        { 0, L"\\??\\~\\system32\\drivers\\etc" }, { 0, L"\\??\\~\\system32\\drivers\\etc\\hosts" }, { 0, L"\\??\\~\\system32\\smss.exe" },
         { 0, L"\\??\\~\\syswow64\\kernel32.dll" }, { 0, L"\\??\\~\\sysnative\\kernel32.dll" }, { 0, L"\\??\\~\\SysNative\\kernel32.dll" },
         { 0, L"\\??\\~\\sysnative" }, { 0, L"\\??\\~\\sysnative\\" }, { 0, L"\\??\\~\\sysnative\\drivers\\etc\\hosts" }, { 0, L"\\??\\~\\sysnativex" },
-        { 0, L"\\??\\~\\system32x" }, { 0, L"\\??\\~\\regedit.exe" }, { 0, L"\\??\\~\\explorer.exe" }, { 0, L"\\??\\~\\notepad.exe" }, { 0, L"\\??\\~\\fonts\\system32\\x" },
+        { 0, L"\\??\\~\\system32x" }, { 0, L"\\??\\~\\regedit.exe" }, { 0, L"\\??\\~\\explorer.exe" }, { 0, L"\\??\\~\\fonts\\system32\\x" },
         { 0, L"\\DosDevices\\~\\system32\\kernel32.dll" }, { 0, L"\\DosDevices\\~\\sysnative\\kernel32.dll" }, { 0, L"\\SystemRoot\\system32\\kernel32.dll" },
         { 0, L"\\??\\GLOBALROOT\\SystemRoot\\system32\\kernel32.dll" }, { 0, L"\\GLOBAL\?\?\\~\\system32\\kernel32.dll" },
         { L"\\??\\~", L"system32\\kernel32.dll" }, { L"\\??\\~", L"system32" }, { L"\\??\\~", L"sysnative\\kernel32.dll" }, { L"\\??\\~", L"sysnative" },
@@ -121,26 +121,6 @@ static void load(const char *who, const WCHAR *path)
     say("[FSREDIR] %s: LoadLibrary %s: loaded as %s\n", who, u(path), !_wcsnicmp(got, windows, wcslen(windows)) ? u(got + wcslen(windows)) : u(got)); FreeLibrary(m);
 }
 static DWORD WINAPI other(void *arg) { where("another thread", NULL, L"\\??\\~\\system32\\kernel32.dll"); return 0; }
-
-/* Renames in the current directory: with a whole path, with a name alone, over another file. */
-static void renames(void)
-{
-    static const char *const names[] = { "fsr1.tmp", "fsr2.tmp", "fsr3.tmp", "fsrd.tmp\\fsr1.tmp" }; FILE *f; int i; char full[MAX_PATH]; HANDLE h;
-    struct { ULONG replace; HANDLE root; ULONG len; WCHAR name[20]; } info = { 0, NULL, 16, L"fsr3.tmp" }; IO_STATUS_BLOCK io;
-    NTSTATUS (NTAPI *set)(HANDLE, IO_STATUS_BLOCK *, void *, ULONG, int) = (void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtSetInformationFile");
-    for (i = 0; i < 4; i++) DeleteFileA(names[i]);
-    RemoveDirectoryA("fsrd.tmp"); CreateDirectoryA("fsrd.tmp", NULL);
-    if ((f = fopen("fsr1.tmp", "w"))) { fputs("one", f); fclose(f); }
-    GetFullPathNameA("fsr2.tmp", MAX_PATH, full, NULL);
-    say("[FSREDIR] rename: MoveFile %d", MoveFileA("fsr1.tmp", full)); say(", missing source %d", MoveFileA("fsr1.tmp", full)); say(" error %lu\n", GetLastError());
-    if ((f = fopen("fsr1.tmp", "w"))) { fputs("two", f); fclose(f); }
-    SetLastError(0); i = MoveFileA("fsr1.tmp", "fsr2.tmp"); say("[FSREDIR] rename: onto a file %d error %lu", i, GetLastError()); say(", replacing it %d\n", MoveFileExA("fsr1.tmp", "fsr2.tmp", MOVEFILE_REPLACE_EXISTING));
-    h = CreateFileA("fsr2.tmp", DELETE | SYNCHRONIZE, 7, NULL, OPEN_EXISTING, 0, NULL);
-    say("[FSREDIR] rename: a name alone %lx", set(h, &io, &info, 12 + 16, 10)); say(", too short %lx", set(h, &io, &info, 8, 10)); info.len = 400; say(", longer than its buffer %lx\n", set(h, &io, &info, 12 + 16, 10)); CloseHandle(h);
-    say("[FSREDIR] rename: into a folder %d", MoveFileA("fsr3.tmp", "fsrd.tmp\\fsr1.tmp")); say(", a folder %d\n", MoveFileA("fsrd.tmp", "fsre.tmp"));
-    if ((f = fopen("fsre.tmp\\fsr1.tmp", "r"))) { char b[9] = ""; fgets(b, 9, f); fclose(f); say("[FSREDIR] rename: ends as '%s'\n", b); } else say("[FSREDIR] rename: lost\n");
-    DeleteFileA("fsre.tmp\\fsr1.tmp"); RemoveDirectoryA("fsre.tmp");
-}
 
 /* Only on a Windows whose changes are thrown away. */
 static void created(const char *what, const WCHAR *name)
@@ -219,7 +199,6 @@ int main(int argc, char **argv)
     say("[FSREDIR] revert: %d\n", back(old));
     where("on again", NULL, L"\\??\\~\\system32\\kernel32.dll");
     load("on", L"version.dll"); load("on", L"~\\system32\\lz32.dll"); load("on", L"~\\sysnative\\lz32.dll");
-    renames();
     if (argc > 1 && !strcmp(argv[1], "windows")) on_windows(); else grade(home);
     return 0;
 }

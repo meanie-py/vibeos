@@ -1,6 +1,6 @@
 # fsredir: which files a 32-bit program's paths name (system32, sysnative, regedit.exe), with
-# redirection on and off, how DLLs load meanwhile, and renames. The program compares its log with
-# windows11.txt.
+# redirection on and off, and how DLLs load meanwhile. The program compares its log with
+# windows11.txt. Renames are in rename32.
 #   tools/payloads/fsredir/build.sh
 #   VIBEOS_PAYLOAD=fsredir ./vibeos-cli build --arch amd64
 #   ./vibeos-cli smoke --arch amd64 --payload fsredir

@@ -28,15 +28,16 @@ pub mod wow64 {
     pub mod csr_marshal;
     mod fs_paths;
     mod fs_redirect;
+    mod new_name;
+    pub mod next_hook;
     mod raw_input;
     pub(crate) mod runtime_data;
     mod security_descriptor;
     mod wait_handles;
     pub mod wow64_manual;
     pub mod wow64_automarshal;
-    pub mod wow64_cb_automarshal;
     pub mod wow64_callback;
-    pub mod next_hook;
+    pub mod wow64_cb_automarshal;
     pub mod wow64_hookcb;
     pub mod wow64_pfnmap;
     pub mod wow64_thunks;

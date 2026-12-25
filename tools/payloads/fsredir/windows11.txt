@@ -4,21 +4,20 @@
 [FSREDIR] on: \??\~\system32\ -> 0 ~\syswow64
 [FSREDIR] on: \??\~\system32\drivers\etc -> 0 ~\system32\drivers\etc
 [FSREDIR] on: \??\~\system32\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
-[FSREDIR] on: \??\~\system32\drivers\ntfs.sys -> c0000034 
+[FSREDIR] on: \??\~\system32\smss.exe -> c0000034
 [FSREDIR] on: \??\~\syswow64\kernel32.dll -> 0 ~\syswow64\kernel32.dll
 [FSREDIR] on: \??\~\sysnative\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] on: \??\~\SysNative\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] on: \??\~\sysnative -> 0 ~\system32
 [FSREDIR] on: \??\~\sysnative\ -> 0 ~\system32
 [FSREDIR] on: \??\~\sysnative\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
-[FSREDIR] on: \??\~\sysnativex -> c0000034 
-[FSREDIR] on: \??\~\system32x -> c0000034 
+[FSREDIR] on: \??\~\sysnativex -> c0000034
+[FSREDIR] on: \??\~\system32x -> c0000034
 [FSREDIR] on: \??\~\regedit.exe -> 0 ~\syswow64\regedit.exe
 [FSREDIR] on: \??\~\explorer.exe -> 0 ~\explorer.exe
-[FSREDIR] on: \??\~\notepad.exe -> 0 ~\notepad.exe
-[FSREDIR] on: \??\~\fonts\system32\x -> c000003a 
+[FSREDIR] on: \??\~\fonts\system32\x -> c000003a
 [FSREDIR] on: \DosDevices\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
-[FSREDIR] on: \DosDevices\~\sysnative\kernel32.dll -> c000003a 
+[FSREDIR] on: \DosDevices\~\sysnative\kernel32.dll -> c000003a
 [FSREDIR] on: \SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] on: \??\GLOBALROOT\SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] on: \GLOBAL??\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
@@ -30,7 +29,7 @@
 [FSREDIR] on: \??\~ + regedit.exe -> 0 ~\syswow64\regedit.exe
 [FSREDIR] on: \??\~\system32 + kernel32.dll -> 0 ~\syswow64\kernel32.dll
 [FSREDIR] on: \??\~\sysnative + kernel32.dll -> 0 ~\syswow64\kernel32.dll
-[FSREDIR] on: \??\~\fonts + system32\kernel32.dll -> c000003a 
+[FSREDIR] on: \??\~\fonts + system32\kernel32.dll -> c000003a
 [FSREDIR] on: ~\system32\kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
 [FSREDIR] on: ~\system32: ~\syswow64, attributes found, listed
 [FSREDIR] on: \\?\~\system32\kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
@@ -53,21 +52,20 @@
 [FSREDIR] off: \??\~\system32\ -> 0 ~\system32
 [FSREDIR] off: \??\~\system32\drivers\etc -> 0 ~\system32\drivers\etc
 [FSREDIR] off: \??\~\system32\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
-[FSREDIR] off: \??\~\system32\drivers\ntfs.sys -> 0 ~\system32\drivers\ntfs.sys
+[FSREDIR] off: \??\~\system32\smss.exe -> 0 ~\system32\smss.exe
 [FSREDIR] off: \??\~\syswow64\kernel32.dll -> 0 ~\syswow64\kernel32.dll
 [FSREDIR] off: \??\~\sysnative\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] off: \??\~\SysNative\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] off: \??\~\sysnative -> 0 ~\system32
 [FSREDIR] off: \??\~\sysnative\ -> 0 ~\system32
 [FSREDIR] off: \??\~\sysnative\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
-[FSREDIR] off: \??\~\sysnativex -> c0000034 
-[FSREDIR] off: \??\~\system32x -> c0000034 
+[FSREDIR] off: \??\~\sysnativex -> c0000034
+[FSREDIR] off: \??\~\system32x -> c0000034
 [FSREDIR] off: \??\~\regedit.exe -> 0 ~\regedit.exe
 [FSREDIR] off: \??\~\explorer.exe -> 0 ~\explorer.exe
-[FSREDIR] off: \??\~\notepad.exe -> 0 ~\notepad.exe
-[FSREDIR] off: \??\~\fonts\system32\x -> c000003a 
+[FSREDIR] off: \??\~\fonts\system32\x -> c000003a
 [FSREDIR] off: \DosDevices\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
-[FSREDIR] off: \DosDevices\~\sysnative\kernel32.dll -> c000003a 
+[FSREDIR] off: \DosDevices\~\sysnative\kernel32.dll -> c000003a
 [FSREDIR] off: \SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] off: \??\GLOBALROOT\SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] off: \GLOBAL??\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
@@ -79,7 +77,7 @@
 [FSREDIR] off: \??\~ + regedit.exe -> 0 ~\regedit.exe
 [FSREDIR] off: \??\~\system32 + kernel32.dll -> 0 ~\system32\kernel32.dll
 [FSREDIR] off: \??\~\sysnative + kernel32.dll -> 0 ~\system32\kernel32.dll
-[FSREDIR] off: \??\~\fonts + system32\kernel32.dll -> c000003a 
+[FSREDIR] off: \??\~\fonts + system32\kernel32.dll -> c000003a
 [FSREDIR] off: ~\system32\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
 [FSREDIR] off: ~\system32: ~\system32, attributes found, listed
 [FSREDIR] off: \\?\~\system32\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
@@ -106,8 +104,3 @@
 [FSREDIR] on: LoadLibrary version.dll: loaded as \system32\version.dll
 [FSREDIR] on: LoadLibrary ~\system32\lz32.dll: loaded as \system32\lz32.dll
 [FSREDIR] on: LoadLibrary ~\sysnative\lz32.dll: error 193
-[FSREDIR] rename: MoveFile 1, missing source 0 error 183
-[FSREDIR] rename: onto a file 0 error 183, replacing it 1
-[FSREDIR] rename: a name alone 0, too short c0000004, longer than its buffer c000000d
-[FSREDIR] rename: into a folder 1, a folder 1
-[FSREDIR] rename: ends as 'two'

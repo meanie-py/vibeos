@@ -1,5 +1,4 @@
-//! Replaces the path of a 32-bit program's file call by the one `fs_redirect` finds for it, and
-//! widens the structures that name a file's new path.
+//! Replaces the path of a 32-bit program's file call by the one `fs_redirect` finds for it.
 
 use core::ptr::{addr_of_mut, null_mut};
 use core::slice::from_raw_parts;
@@ -166,16 +165,31 @@ pub(super) unsafe fn apply(
     attributes: &mut WOW64_OBJECT_ATTRIBUTES64_M,
     name: &mut WOW64_UNICODE_STRING64_M,
 ) -> Option<Redirection> {
-    if attributes.ObjectName == 0 || name.Buffer == 0 || name.Length < 2 {
+    if attributes.ObjectName == 0 {
+        return None;
+    }
+    redirect(&mut attributes.RootDirectory, name)
+}
+
+/// The same for a path that isn't in an object's attributes: `name`, relative to the folder `root`
+/// unless that is 0.
+///
+/// # Safety
+/// `name`, if not null, must be a readable string.
+pub(super) unsafe fn redirect(
+    root: &mut u64,
+    name: &mut WOW64_UNICODE_STRING64_M,
+) -> Option<Redirection> {
+    if name.Buffer == 0 || name.Length < 2 {
         return None;
     }
     let path = from_raw_parts(name.Buffer as usize as *const u16, usize::from(name.Length / 2));
     let windows = windows_folder();
     let whole;
-    let inside = if attributes.RootDirectory == 0 {
+    let inside = if *root == 0 {
         below(path.strip_prefix(&DOS_PREFIX)?, windows.iter().copied())?
     } else {
-        let folder = object_name(attributes.RootDirectory as usize as HANDLE)?;
+        let folder = object_name(*root as usize as HANDLE)?;
         let folder = below(folder.chars(), windows_object_name()?.iter().copied())?;
         let gap = (!folder.is_empty()).then_some(BACKSLASH);
         whole = Text::collect(folder.iter().copied().chain(gap).chain(path.iter().copied()))?;
@@ -193,78 +207,6 @@ pub(super) unsafe fn apply(
             .chain(rest.iter().copied()),
     )?;
     *name = unicode_string(&path)?;
-    attributes.RootDirectory = 0;
+    *root = 0;
     Some(Redirection { _path: path })
-}
-
-/// FILE_RENAME_INFORMATION and FILE_LINK_INFORMATION, which are alike, in the kernel's width.
-pub(super) struct NewName {
-    info: Text,
-}
-
-impl NewName {
-    pub(super) fn bytes(&self) -> (PVOID, ULONG) {
-        (self.info.at as PVOID, (self.info.len * 2) as ULONG)
-    }
-}
-
-/// Widens a guest's FILE_RENAME_INFORMATION and redirects the path in it.
-///
-/// # Safety
-/// The guest's buffer must be `length` readable bytes.
-pub(super) unsafe fn widen_new_name(guest: ULONG, length: ULONG) -> Result<NewName, NTSTATUS> {
-    #[repr(C)]
-    struct Info32 {
-        replace: u32,
-        root: u32,
-        name_length: u32,
-    }
-    #[repr(C)]
-    struct Info64 {
-        replace: u32,
-        root: u64,
-        name_length: u32,
-    }
-    /// The name follows its length at once, before the 64-bit structure's own end.
-    const NAME64: usize = core::mem::offset_of!(Info64, name_length) + 4;
-    const STATUS_INFO_LENGTH_MISMATCH: NTSTATUS = 0xC000_0004_u32 as NTSTATUS;
-    const STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000_000D_u32 as NTSTATUS;
-    const STATUS_NO_MEMORY: NTSTATUS = 0xC000_0017_u32 as NTSTATUS;
-
-    let room = (length as usize).checked_sub(size_of::<Info32>()).ok_or(STATUS_INFO_LENGTH_MISMATCH)?;
-    let info = (guest as usize as *const Info32).read_unaligned();
-    let bytes = u16::try_from(info.name_length).map_err(|_| STATUS_INVALID_PARAMETER)?;
-    if usize::from(bytes) > room {
-        return Err(STATUS_INVALID_PARAMETER);
-    }
-    let mut name = WOW64_UNICODE_STRING64_M {
-        Length: bytes,
-        MaximumLength: bytes,
-        __pad: 0,
-        Buffer: u64::from(guest) + size_of::<Info32>() as u64,
-    };
-    let mut attributes = WOW64_OBJECT_ATTRIBUTES64_M {
-        Length: 0,
-        __pad0: 0,
-        RootDirectory: info.root as i32 as i64 as u64, // a handle: sign-extended
-        ObjectName: addr_of_mut!(name) as u64,
-        Attributes: 0,
-        __pad1: 0,
-        SecurityDescriptor: 0,
-        SecurityQualityOfService: 0,
-    };
-    let _redirection = apply(&mut attributes, &mut name);
-    let chars = usize::from(name.Length / 2);
-    let wide = Text::new((NAME64 / 2 + chars).max(size_of::<Info64>() / 2)).ok_or(STATUS_NO_MEMORY)?;
-    // The heap aligns for any structure, and Text::new gave zeroes.
-    let to = wide.at as *mut Info64;
-    (*to).replace = info.replace;
-    (*to).root = attributes.RootDirectory;
-    (*to).name_length = u32::from(name.Length);
-    core::ptr::copy_nonoverlapping(
-        name.Buffer as usize as *const u8,
-        (wide.at as *mut u8).add(NAME64),
-        usize::from(name.Length),
-    );
-    Ok(NewName { info: wide })
 }

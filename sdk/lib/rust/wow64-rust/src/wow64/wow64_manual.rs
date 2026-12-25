@@ -14,8 +14,8 @@ use crate::wow64::wow64_pfnmap::Wow64pUnmapClientProc;
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 
-use super::{fs_paths, security_descriptor};
 use super::wait_handles::{capture_args, widen_handle};
+use super::{fs_paths, new_name, security_descriptor};
 use core::ffi::c_void;
 
 // Manual thunks receive a readable guest argument frame from the dispatcher.
@@ -2966,18 +2966,26 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationFile(a: *mut ULONG) -> NTSTATUS
     };
     let mut St: NTSTATUS;
     if Class == WOW64_FileRenameInformation as ULONG || Class == WOW64_FileLinkInformation as ULONG {
-        St = match fs_paths::widen_new_name(*a.add(2), *a.add(3)) {
-            Ok(Info) => {
-                let (Buffer, Length) = Info.bytes();
-                NtSetInformationFile(File, (&raw mut Iosb64 as PVOID).cast(), Buffer, Length, Class)
-            }
+        /* The new path is redirected like the path of any file. */
+        let Info = match new_name::widen(*a.add(2), *a.add(3), |root, name| {
+            fs_paths::redirect(root, name)
+        }) {
+            Ok(Info) => Info,
             Err(Status) => return Status,
         };
+        let (Buffer, Length) = Info.buffer();
+        St = NtSetInformationFile(
+            File,
+            (&raw mut Iosb64 as PVOID).cast(),
+            Buffer,
+            Length,
+            Class,
+        );
         return Wow64pFinishIosb(
             St,
             File,
             &raw mut Iosb64,
-            *a.offset(1 as isize),
+            *a.add(1),
             b"NtSetInformationFile\0" as *const u8 as *const ::core::ffi::c_char,
         );
     }
