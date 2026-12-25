@@ -480,4 +480,4 @@ CcCopyWrite OK pass=221 fail=13 skip=0 exit=0
     assert CcCopyWrite_drv.c:270
     assert CcCopyWrite_drv.c:449
     assert CcCopyWrite_drv.c:450
-KeProcessor OK pass=2 fail=0 skip=0 exit=0
+KeProcessor OK pass=3 fail=0 skip=0 exit=0
