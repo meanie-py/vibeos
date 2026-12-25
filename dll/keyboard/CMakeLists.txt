@@ -60,6 +60,7 @@ list(APPEND _keyboard_layouts
     kbdhela3
     kbdhept
     kbdhu
+    kbdhu1
     kbdibm02
     kbdic
     kbdinasa
@@ -87,6 +88,7 @@ list(APPEND _keyboard_layouts
     kbdmaori
     kbdmlt47
     kbdmlt48
+    kbdmon
     kbdne
     kbdnec
     kbdnec95
@@ -134,7 +136,7 @@ list(APPEND _keyboard_layouts
 
 # Every layout's tables are Rust (sdk/lib/rust/kbdlayouts-rust, generated for $0 by
 # `python -m rustconv.kbd_layouts` from the C, which stays on disk, uncompiled), and
-# cargo links all 95 DLLs from one FAMILY cell: sdk/lib/rust/kbdlayouts-cargo, one bin
+# cargo links all the DLLs from one FAMILY cell: sdk/lib/rust/kbdlayouts-cargo, one bin
 # per layout. Each layout's .spec exports `<layout>_KbdLayerDescriptor` from the shared
 # body under the real name, and the linker takes only that layout's objects from it.
 # Each layout's .rc is compiled by the engine with cmake's windres rule (Linker::rc).

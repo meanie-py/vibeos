@@ -165,7 +165,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     if let Some(out) = &out {
         let path = PathBuf::from(out);
         if check {
-            if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+            if !crate::holds(&path, text.as_bytes()) {
                 eprintln!("DRIFT: {}", path.display());
                 return Ok(1);
             }
@@ -195,7 +195,7 @@ fn emit_rust(root: &std::path::Path, check: bool) -> Result<u8, String> {
     for (rel, text) in wow64::render_rust_tables(root)? {
         let path = root.join(&rel);
         if check {
-            if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+            if !crate::holds(&path, text.as_bytes()) {
                 eprintln!("DRIFT: {rel} -- regenerate with: tools/codegen wow64-thunks --emit-rs");
                 drift = true;
             }

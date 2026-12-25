@@ -395,6 +395,7 @@ pub unsafe extern "system" fn LdrLoadDll(
         core::ptr::addr_of_mut!(Cookie),
     );
 
+    let _redirection = crate::rtl::libsupp::FsRedirectionOn::new();
     OldTldDll = LdrpTopLevelDllBeingLoaded;
 
     // _SEH2_TRY body
