@@ -1585,9 +1585,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and no thread object or csrss handle is left, so it is memory of the process: perhaps the thread's
   64-bit stack or its emulator state, which is not checked. A 32-bit program that keeps starting
   threads keeps growing.
+  - A 64-bit program loses pages too when its threads are killed or never started: for 1,000 of
+    them 2,143 to 2,600 pages (killed) and 2,686 to 3,437 (never started), in four boots
+    (`20261223-172534-e9VTVP`, `20261223-213520-78py6x`, `20261223-235629-AH6CCJ`,
+    `20261225-053845-jt6aQA`). These come back when the program ends as well.
   - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
-    before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
-    as the 64-bit one.
+    before and after 100 threads, and name what is new; then the same for killed 64-bit threads,
+    on Windows 11 too, which may also keep a killed thread's stack. **Done when** the 32-bit case
+    loses as little as the 64-bit one, and the killed ones are fixed or known to match Windows 11.
 - **A program that asks about a DDE conversation it has closed reads freed memory (FIXED,
   2026-12-24).** `user32_winetest dde` calls `DdeQueryConvInfo` after `DdeDisconnect` on purpose,
   and `WDML_GetConv` read the freed conversation, as the C does. It crashed when the heap had given
