@@ -1032,6 +1032,22 @@ pub unsafe extern "system" fn AtapiResetController__(
         ChannelCtrlFlags = (*chan).ChannelCtrlFlags;
 
         if CompleteType != RESET_COMPLETE_NONE {
+            // Only the first request has been sent; the others were waiting.
+            let first = UniataGetCurRequest(chan);
+            if !first.is_null() && transfer_end::is_flush((*first).Cdb[0]) {
+                let disk = (*first).TargetId;
+                let now = ntkrnl_sys::ke::KeQueryInterruptTime();
+                if (*(*chan).lun[disk as usize]).Flushes.reset(now) {
+                    ntkrnl_sys::driver_ddk::DbgPrint(
+                        b"uniata: disk %lu:%lu:%lu did not answer a flush: its flushes fail for %lu s\n\0"
+                            .as_ptr() as _,
+                        (*deviceExtension).DevIndex,
+                        (*deviceExtension).Channel + j,
+                        disk as ULONG,
+                        crate::transfer_end::SILENCE_SECONDS,
+                    );
+                }
+            }
             while let Some(mut CurSrb) = {
                 let p = UniataGetCurRequest(chan);
                 if p.is_null() { None } else { Some(p) }
@@ -1085,6 +1101,17 @@ pub unsafe extern "system" fn AtapiResetController__(
                             (*senseBuffer).AdditionalSenseCode = 0;
                             (*senseBuffer).AdditionalSenseCodeQualifier = 0;
                         }
+                    }
+
+                    // A flush that was still waiting, behind the other disk's request, has done
+                    // nothing wrong, and unlike a read or write nobody above repeats it.
+                    // Busy makes scsiport do that. There is one flush per disk at a time.
+                    if CompleteType == RESET_COMPLETE_ALL
+                        && CurSrb != first
+                        && transfer_end::is_flush((*CurSrb).Cdb[0])
+                    {
+                        (*CurSrb).SrbStatus = SRB_STATUS_BUSY as UCHAR;
+                        (*CurSrb).ScsiStatus = SCSISTAT_BUSY as UCHAR;
                     }
 
                     let atapi_dev = ((*(*chan).lun[i as usize]).DeviceFlags & DFLAGS_ATAPI_DEVICE) != 0;
@@ -1411,6 +1438,21 @@ unsafe fn sense_prefix(sb: PSENSE_DATA) {
     (*sb).AdditionalSenseLength = 0xb;
 }
 
+/// A failed flush is a hardware error. As ABORTED COMMAND, which is all that a disk reports, the
+/// class driver would call it a timeout.
+pub(crate) unsafe fn flush_failed(Srb: PSCSI_REQUEST_BLOCK) -> ULONG {
+    (*Srb).ScsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
+    if (*Srb).SenseInfoBuffer.is_null() {
+        return SRB_STATUS_ERROR as ULONG;
+    }
+    let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
+    sense_prefix(sb);
+    (*sb).set_SenseKey(SCSI_SENSE_HARDWARE_ERROR as UCHAR);
+    (*sb).AdditionalSenseCode = 0;
+    (*sb).AdditionalSenseCodeQualifier = 0;
+    (SRB_STATUS_ERROR | SRB_STATUS_AUTOSENSE_VALID) as ULONG
+}
+
 // ============================================================================
 // MapError — map ATAPI/IDE errors to SRB statuses.
 // ============================================================================
@@ -1491,103 +1533,27 @@ pub unsafe extern "system" fn MapError(
         // Save errorByte, to be used by SCSIOP_REQUEST_SENSE.
         (*chan).ReturningMediaStatus = errorByte;
 
-        if errorByte as u32 & IDE_ERROR_MEDIA_CHANGE_REQ != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_UNIT_ATTENTION as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_MEDIUM_CHANGED as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-        } else if errorByte as u32 & IDE_ERROR_COMMAND_ABORTED != 0 {
-            srbStatus = SRB_STATUS_ABORTED as UCHAR;
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_ABORTED_COMMAND as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-            (*LunExt).ErrorCount += 1;
-        } else if errorByte as u32 & IDE_ERROR_END_OF_MEDIA != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_UNIT_ATTENTION as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_MEDIA_STATE as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = SCSI_SENSEQ_END_OF_MEDIUM as UCHAR;
+        let flush = transfer_end::is_flush((*Srb).Cdb[0]);
+        let media_status = (*LunExt).DeviceFlags & DFLAGS_MEDIA_STATUS_ENABLED != 0;
+        let e = transfer_end::disk_error(errorByte, flush, media_status);
+        srbStatus = e.srb_status;
+        scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
+        if !(*Srb).SenseInfoBuffer.is_null() {
+            let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
+            sense_prefix(sb);
+            (*sb).set_SenseKey(e.sense.0);
+            (*sb).AdditionalSenseCode = e.sense.1;
+            (*sb).AdditionalSenseCodeQualifier = e.sense.2;
+            if e.end_of_media {
                 (*sb).set_EndOfMedia(1);
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
             }
-            if (*LunExt).DeviceFlags & DFLAGS_MEDIA_STATUS_ENABLED == 0 {
-                (*LunExt).ErrorCount += 1;
-            }
-        } else if errorByte as u32 & IDE_ERROR_ILLEGAL_LENGTH != 0 {
-            srbStatus = SRB_STATUS_INVALID_REQUEST as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_ILLEGAL_REQUEST as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_INVALID_VALUE as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = SCSI_SENSEQ_PARAM_INVALID_VALUE as UCHAR;
+            if e.incorrect_length {
                 (*sb).set_IncorrectLength(1);
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
             }
-        } else if errorByte as u32 & IDE_ERROR_BAD_BLOCK != 0 {
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_MEDIUM_ERROR as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-        } else if errorByte as u32 & IDE_ERROR_ID_NOT_FOUND != 0 {
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_MEDIUM_ERROR as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
+            srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
+        }
+        if e.counts {
             (*LunExt).ErrorCount += 1;
-        } else if errorByte as u32 & IDE_ERROR_MEDIA_CHANGE != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_UNIT_ATTENTION as UCHAR);
-                (*sb).AdditionalSenseCode = SCSI_ADSENSE_MEDIUM_CHANGED as UCHAR;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
-        } else if errorByte as u32 & IDE_ERROR_DATA_ERROR != 0 {
-            scsiStatus = SCSISTAT_CHECK_CONDITION as UCHAR;
-            srbStatus = SRB_STATUS_ERROR as UCHAR;
-            if (*LunExt).DeviceFlags & DFLAGS_MEDIA_STATUS_ENABLED == 0 {
-                (*LunExt).ErrorCount += 1;
-            }
-            if !(*Srb).SenseInfoBuffer.is_null() {
-                let sb = (*Srb).SenseInfoBuffer as PSENSE_DATA;
-                sense_prefix(sb);
-                (*sb).set_SenseKey(SCSI_SENSE_MEDIUM_ERROR as UCHAR);
-                (*sb).AdditionalSenseCode = 0;
-                (*sb).AdditionalSenseCodeQualifier = 0;
-                srbStatus |= SRB_STATUS_AUTOSENSE_VALID as UCHAR;
-            }
         }
 
         if (*LunExt).ErrorCount >= MAX_ERRORS {
@@ -3249,6 +3215,7 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                     ahci,
                     dma: DmaTransfer != 0,
                     sectors: (*ata_req_core(AtaReq)).bcount != 0,
+                    flush: atapiDev == 0 && transfer_end::is_flush((*srb).Cdb[0]),
                     lowered: (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE != 0,
                     retry: (*ata_req_core(AtaReq)).retry,
                     mode: (*LunExt).TransferMode,
@@ -3290,6 +3257,13 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                     } else {
                         wordsThisInterrupt = DEV_BSIZE / 2;
                     }
+                } else if (*deviceExtension).HwFlags & UNIATA_AHCI != 0
+                    && (*srb).SrbFlags & (SRB_FLAGS_DATA_IN | SRB_FLAGS_DATA_OUT) == 0
+                {
+                    // A command without data (a cache flush) is over once the disk has
+                    // reported. The C pretended DRQ for it too, as for a transfer, found no
+                    // direction and ended every such command on AHCI as failed.
+                    interruptReason = (ATAPI_IR_IO_toHost | ATAPI_IR_COD_Cmd) as UCHAR;
                 } else {
                     if DmaTransfer != 0 {
                         statusByte |= IDE_STATUS_DRQ as UCHAR;

@@ -694,6 +694,7 @@ members = [
     "portcls-difftest",
     "varargs-rust",
     "drvtrace-shim",
+    "scsi-sense",
     "winetrace-shim",
     "classpnp-rust",
     "disk-rust",

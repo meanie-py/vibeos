@@ -1,0 +1,23 @@
+# append: writes through handles that may only append (they go to the end of the file, whatever
+# the offset) and through ones that may do more (they do not), synchronous and overlapped, and to
+# pipes. windows11.txt is the output of `append.exe print` on Windows 11 x64 (winref run).
+#   VIBEOS_PAYLOAD=append ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload append
+name: append
+description: "writes with the right to append alone go to the end of the file, as on Windows 11"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/append/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/append/append-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/append.exe
+  - src: tools/payloads/append/windows11.txt
+    root: image
+    dest: append/windows11.txt
+
+test:
+  launch_marker: "[APPEND] done"
+  pass_marker: "[APPEND] done PASS"
+  launch_drain_secs: 300

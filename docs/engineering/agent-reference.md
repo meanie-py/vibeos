@@ -301,10 +301,11 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The main sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
-`-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the i386 kernel.
-The i386 spec stubs (`tools/spec-stubs-core`) also build on it, until i386 user mode may assume SSE2.
+The one sanctioned nightly user is the **i386 spec stubs** (`tools/spec-stubs-core`): they
+need `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
+provides a no-SSE `core`), pinned in `.rust-nightly`, until i386 user mode may assume SSE2.
+The i386 kernel cells that also used it were deleted with the native i386 kernel
+(`cf86ca76914`, 2026-12-24).
 amd64/arm64 build the **builtin triples** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
@@ -393,9 +394,6 @@ bash qemu/run.sh --arch arm64 --gui            # GUI with virtio input
 
 # amd64 — LiveCD ISO boot
 bash qemu/run.sh --arch amd64                  # Serial console
-
-# i386 — LiveCD ISO boot
-bash qemu/run.sh --arch i386                   # Serial console
 
 # Common options
 bash qemu/run.sh --arch arm64 --debug          # Pause for GDB on :1234
@@ -926,8 +924,8 @@ above the actual count (hidden headroom); a new crate with no row is admitted, u
 an INFO line. After a burn-down, or to add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
 (about 4 s) and commit the file.
 
-A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
-`--hal-pic`) is type-checked by `check-tooling`'s `rust:escape-hatch-flavors` check; when you add such
+A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. ntoskrnl's
+`--lockdep`) is type-checked by `check-tooling`'s `rust:escape-hatch-flavors` check; when you add such
 an opt-out, add its (package, target, features) row to `ESCAPE_HATCH_FLAVORS` in
 `tools/vibeos-test/src/tooling.rs`, or it will rot unseen.
 

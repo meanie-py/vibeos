@@ -4,7 +4,7 @@
 "Phase 1"; Tier 2 crate-split and trampoline bullets; §6). Rechecked 2026-12-20: steps 1-6 of §6 are not
 started. The kernel-safety work has meanwhile landed its own `ObRef` and IRP ownership types
 ([`kernel-safety-design.md`](kernel-safety-design.md)), so settle §4 against those first.
-Owner: none. **Next:** nothing until the i386 kernel retires (owner: `research`). Numbers
+Owner: none. **Next:** step 0 (census baseline): its precondition, retiring the i386 kernel, was met on 2026-12-24 (`cf86ca76914`). Numbers
 are measured at worktree HEAD `a8c07cc12c5` unless marked *inferred* or attributed.
 
 **Summary.** The crate split is further along than its plan says (ex landed; only ke and
@@ -205,7 +205,7 @@ accessors.
 
 ## 6. Order, and how each step is proven
 
-**Preconditions (all from the roadmap's own order):** the i386 kernel is retired (§9). That
+**Preconditions (all from the roadmap's own order):** the i386 kernel is retired (§9; met 2026-12-24, `cf86ca76914`). That
 deletes the 200 fastcall dual definitions and stdcall `@N` decoration, roughly halving the
 generator's ABI matrix, so starting trampolines before it is wasted work. Also: `unsafe-scope`
 has landed, and the trampoline generator meets its own "Expansion criteria" (target
