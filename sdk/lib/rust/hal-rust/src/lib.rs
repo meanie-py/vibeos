@@ -72,9 +72,6 @@ pub mod pnpdd;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub mod x86;
 
-#[cfg(target_arch = "x86")]
-pub mod i386;
-
 #[cfg(target_arch = "x86_64")]
 pub mod amd64;
 

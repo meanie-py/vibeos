@@ -18,7 +18,6 @@
 === verify_signatures — arch=amd64 ===
 Dumping C AST (clang)...
 Scanning exported Rust fns...
-[HIGH] KiThreadStartup  (sdk/lib/rust/ntoskrnl-rust/src/ke/i386/thrdini.rs:98)
 [MEDIUM] NtSetLdtEntries  (sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/stubs.rs:210)
 [MEDIUM] ObpSetHandleAttributes  (sdk/lib/rust/ob-rust/src/obhandle.rs:227)
 clang:  .build-tools/llvm-mingw/bin/clang

@@ -312,6 +312,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let arch = s(a, "arch", "").to_owned();
     crate::arch(&arch)?;
+    if args["hal_pic"] == true {
+        return Err(
+            "--hal-pic built the i386 kernel's PIC HAL, and the i386 kernel is gone".into(),
+        );
+    }
     let dir = a["build_dir"]
         .as_str()
         .map(PathBuf::from)
@@ -1022,6 +1027,17 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         b.stage("inputs-moved","fail",format!("{} build input(s) changed while this build ran, so it built neither tree; no stamp or warm receipt written. Rebuild.",paths.len()),0,json!(paths.into_iter().take(8).collect::<Vec<_>>()))?;
         return b.finish();
     }
+    let makes_media = !s(cfg, "boot_media_rel", "").is_empty();
+    if !makes_media {
+        // An image from when this arch still booted would pass for this build's.
+        for iso in ["livecd.iso", "bootcd.iso"] {
+            match std::fs::remove_file(b.dir.join(iso)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
     b.helper("stamp", json!({"cold":cold}))?;
     b.stage(
         "stamp",
@@ -1048,7 +1064,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     b.stage(
         "artifact-check",
         "ok",
-        "media present + fresh",
+        if makes_media {
+            "media present + fresh"
+        } else {
+            "build fresh; this arch makes no boot media"
+        },
         0,
         json!([]),
     )?;

@@ -2024,6 +2024,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
      `KUSER_SHARED_DATA`.
   **Owner:** research (item 1), lint-rs (item 3), none (item 2). **Plan:** this entry. **Next:** delete the four `_SYSTEM_*` copies in `client/sysinfo.rs` and use ntdll-sys's types. **Done when:** both marked blocks in `scan_struct_vs_clang.txt` are empty, or each row left has a stated reason.
 
+- **`scan_compare_const_vs_c` skips a function without a word when two C functions have its name
+  (found 2026-12-24, i386 kernel cut).** It judges a Rust function only against exactly one C twin.
+  Four functions in `hal-rust/src/x86/halpnpdd.rs` were first judged when `hal/halx86/legacy/halpnpdd.c`
+  was deleted (same values under other names, baselined). **Next:** pick the twin that the file's
+  `Translated from` line names, and print how many functions the rule skipped, so that a gap shows.
+  **Owner:** none.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke never sets up a TLS session, and `schannel-tls-difftest` runs a real handshake only through
   the C backend (`schannel_mbedtls.c`), so in the Rust `mbedtls_ssl_set_bio` /
