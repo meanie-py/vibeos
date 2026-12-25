@@ -1199,6 +1199,15 @@ pub unsafe extern "system" fn LdrpMapDll(
         return STATUS_INVALID_IMAGE_FORMAT;
     }
 
+    /* A 64-bit DLL has no place in a 32-bit process, nor the other way round: error 193, as on
+     * Windows. Only arm64's loader does take DLLs of another machine, those of its guests. */
+    #[cfg(not(target_arch = "aarch64"))]
+    if LdrpIsForeignMachineImage(ViewBase) {
+        NtUnmapViewOfSection(-1isize as HANDLE, ViewBase);
+        NtClose(SectionHandle);
+        return STATUS_INVALID_IMAGE_FORMAT;
+    }
+
     LdrEntry = LdrpAllocateDataTableEntry(ViewBase);
     if LdrEntry.is_null() {
         NtUnmapViewOfSection(-1isize as HANDLE, ViewBase);

@@ -396,5 +396,3 @@ pub unsafe extern "C" fn Wow64AutoMarshalDispatch(Name: *const c_char, Arguments
 //   NtGdiDdDDIWaitForVerticalBlankEvent: not exported by win32ss/win32u/win32u.spec
 //   NtUserEnumDisplayMonitors: param hMonitorList is SCALAR_WIDEN
 //   NtUserInitTask: not exported by win32ss/win32u/win32u.spec
-//   NtUserValidateHandleSecure: not exported by win32ss/win32u/win32u.spec
-//   NtUserValidateTimerCallback: not exported by win32ss/win32u/win32u.spec

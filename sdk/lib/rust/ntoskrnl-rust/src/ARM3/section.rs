@@ -633,7 +633,11 @@ unsafe fn MiAddMappedPtes(
 
 #[no_mangle]
 pub unsafe extern "system" fn MiFillSystemPageDirectory(base: PVOID, number_of_bytes: SIZE_T) {
-    let base = opaque_ptr(base);
+    fill_system_page_directory(opaque_ptr(base), number_of_bytes);
+}
+
+/// False when no page was free for a page table; the ones already made stay for the next caller.
+unsafe fn fill_system_page_directory(base: PVOID, number_of_bytes: SIZE_T) -> bool {
     let mut pointer_pde = MiAddressToPde(base);
     let last_pde = MiAddressToPde((base as ULONG_PTR + number_of_bytes - 1) as PVOID);
     #[cfg(any(target_arch = "x86", target_arch = "arm"))]
@@ -647,6 +651,10 @@ pub unsafe extern "system" fn MiFillSystemPageDirectory(base: PVOID, number_of_b
             ntkrnl_sys::MI_SET_USAGE!(MI_USAGE_PAGE_TABLE);
             ntkrnl_sys::MI_SET_PROCESS2!((*(PsGetCurrentProcess() as *mut _EPROCESS)).ImageFileName.as_ptr() as *const i8);
             let page_frame_index = MiRemoveZeroPage(MI_GET_NEXT_COLOR());
+            if page_frame_index == 0 {
+                MiReleasePfnLock(old_irql);
+                return false;
+            }
             temp_pde.set_page_frame_number(page_frame_index as ULONG_PTR);
             #[cfg(any(target_arch = "x86", target_arch = "arm"))]
             // C: MmSystemPageDirectory[(PointerPde - MiAddressToPde(NULL)) / PDE_PER_PAGE]
@@ -671,6 +679,7 @@ pub unsafe extern "system" fn MiFillSystemPageDirectory(base: PVOID, number_of_b
         system_map_pde = system_map_pde.add(1);
         pointer_pde = pointer_pde.add(1);
     }
+    true
 }
 
 unsafe fn MiCheckPurgeAndUpMapCount(
@@ -861,6 +870,7 @@ unsafe fn MiUnmapViewOfSection(
 unsafe fn MiSessionCommitPageTables(start_va: PVOID, end_va: PVOID) -> NTSTATUS {
     let session_space = MmSessionSpace as *mut _MM_SESSION_SPACE;
     let mut page_count: PFN_NUMBER = 0;
+    let mut status = STATUS_SUCCESS;
     let mut actual_pages: PFN_NUMBER = 0;
     let mut start_pde = MiAddressToPde(start_va);
     let end_pde = MiAddressToPde((end_va as ULONG_PTR - 1) as PVOID);
@@ -886,6 +896,11 @@ unsafe fn MiSessionCommitPageTables(start_va: PVOID, end_va: PVOID) -> NTSTATUS 
                     (*session_space).Color & MmSecondaryColorMask
                 };
                 let page_frame_number = MiRemoveZeroPage(color);
+                if page_frame_number == 0 {
+                    MiReleasePfnLock(old_irql);
+                    status = STATUS_NO_MEMORY;
+                    break;
+                }
                 let mut temp_pde = ValidKernelPdeLocal;
                 temp_pde.set_page_frame_number(page_frame_number as ULONG_PTR);
                 MI_WRITE_VALID_PDE(start_pde, temp_pde);
@@ -925,6 +940,11 @@ unsafe fn MiSessionCommitPageTables(start_va: PVOID, end_va: PVOID) -> NTSTATUS 
                     (*session_space).Color & MmSecondaryColorMask
                 };
                 let page_frame_number = MiRemoveZeroPage(color);
+                if page_frame_number == 0 {
+                    MiReleasePfnLock(old_irql);
+                    status = STATUS_NO_MEMORY;
+                    break;
+                }
                 let mut temp_pde = ValidKernelPdeLocal;
                 temp_pde.set_page_frame_number(page_frame_number as ULONG_PTR);
                 MI_WRITE_VALID_PDE(start_pde, temp_pde);
@@ -951,7 +971,8 @@ unsafe fn MiSessionCommitPageTables(start_va: PVOID, end_va: PVOID) -> NTSTATUS 
             actual_pages as isize,
         );
     }
-    STATUS_SUCCESS
+    // The page tables already made stay, counted above, for the next view.
+    status
 }
 
 #[no_mangle]
@@ -999,13 +1020,31 @@ pub unsafe extern "C" fn MiMapViewInSystemSpace(
         return STATUS_NO_MEMORY;
     }
     if session as *mut u8 == &raw mut MmSession as *mut MMSESSION as *mut u8 {
-        MiFillSystemPageDirectory(base, buckets as SIZE_T * MI_SYSTEM_VIEW_BUCKET_SIZE);
-        status = STATUS_SUCCESS;
+        status = if fill_system_page_directory(base, buckets as SIZE_T * MI_SYSTEM_VIEW_BUCKET_SIZE)
+        {
+            STATUS_SUCCESS
+        } else {
+            STATUS_NO_MEMORY
+        };
     } else {
         status = MiSessionCommitPageTables(
             base,
             (base as ULONG_PTR + buckets as ULONG_PTR * MI_SYSTEM_VIEW_BUCKET_SIZE) as PVOID,
         );
+    }
+    if status < 0 {
+        // No page for a page table: take the view back out.
+        KeAcquireGuardedMutex((*session).SystemSpaceViewLockPointer as *mut _ as PKGUARDED_MUTEX);
+        let mut unused: *mut _CONTROL_AREA = core::ptr::null_mut();
+        let size = MiRemoveFromSystemSpace(session, base, &mut unused);
+        RtlClearBits(
+            (*session).SystemSpaceBitMap as *mut _ as PRTL_BITMAP,
+            ((base as ULONG_PTR - (*session).SystemSpaceViewStart as ULONG_PTR) >> 16) as ULONG,
+            size,
+        );
+        KeReleaseGuardedMutex((*session).SystemSpaceViewLockPointer as *mut _ as PKGUARDED_MUTEX);
+        MiDereferenceControlArea(control_area);
+        return status;
     }
     status = MiAddMappedPtes(
         MiAddressToPte(base),

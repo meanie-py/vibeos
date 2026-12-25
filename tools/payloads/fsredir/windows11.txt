@@ -1,0 +1,106 @@
+[FSREDIR] on: \??\~\system32\kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] on: \??\~\SysTem32\KERNEL32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] on: \??\~\system32 -> 0 ~\syswow64
+[FSREDIR] on: \??\~\system32\ -> 0 ~\syswow64
+[FSREDIR] on: \??\~\system32\drivers\etc -> 0 ~\system32\drivers\etc
+[FSREDIR] on: \??\~\system32\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
+[FSREDIR] on: \??\~\system32\smss.exe -> c0000034
+[FSREDIR] on: \??\~\syswow64\kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] on: \??\~\sysnative\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] on: \??\~\SysNative\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] on: \??\~\sysnative -> 0 ~\system32
+[FSREDIR] on: \??\~\sysnative\ -> 0 ~\system32
+[FSREDIR] on: \??\~\sysnative\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
+[FSREDIR] on: \??\~\sysnativex -> c0000034
+[FSREDIR] on: \??\~\system32x -> c0000034
+[FSREDIR] on: \??\~\regedit.exe -> 0 ~\syswow64\regedit.exe
+[FSREDIR] on: \??\~\explorer.exe -> 0 ~\explorer.exe
+[FSREDIR] on: \??\~\fonts\system32\x -> c000003a
+[FSREDIR] on: \DosDevices\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] on: \DosDevices\~\sysnative\kernel32.dll -> c000003a
+[FSREDIR] on: \SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] on: \??\GLOBALROOT\SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] on: \GLOBAL??\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] on: \??\~ + system32\kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] on: \??\~ + system32 -> 0 ~\syswow64
+[FSREDIR] on: \??\~ + sysnative\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] on: \??\~ + sysnative -> 0 ~\system32
+[FSREDIR] on: \??\~ + system32\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
+[FSREDIR] on: \??\~ + regedit.exe -> 0 ~\syswow64\regedit.exe
+[FSREDIR] on: \??\~\system32 + kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] on: \??\~\sysnative + kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] on: \??\~\fonts + system32\kernel32.dll -> c000003a
+[FSREDIR] on: ~\system32\kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
+[FSREDIR] on: ~\system32: ~\syswow64, attributes found, listed
+[FSREDIR] on: \\?\~\system32\kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
+[FSREDIR] on: \\.\~\system32\kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
+[FSREDIR] on: ~/SYSTEM32/kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
+[FSREDIR] on: ~\fonts\..\system32\\kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
+[FSREDIR] on: ~\sysnative: ~\system32, attributes found, listed: error 2
+[FSREDIR] on: ~\sysnative\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] on: \\?\~\sysnative\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] on: system32\kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
+[FSREDIR] on: sysnative\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] on: kernel32.dll: ~\syswow64\kernel32.dll, attributes found, listed
+[FSREDIR] on: kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] on: sysnative as current directory: 1
+[FSREDIR] on: a listing of the Windows folder shows sysnative: 0
+[FSREDIR] disable: 1, was 00000000, again: 1, was 00000001
+[FSREDIR] off: \??\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~\SysTem32\KERNEL32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~\system32 -> 0 ~\system32
+[FSREDIR] off: \??\~\system32\ -> 0 ~\system32
+[FSREDIR] off: \??\~\system32\drivers\etc -> 0 ~\system32\drivers\etc
+[FSREDIR] off: \??\~\system32\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
+[FSREDIR] off: \??\~\system32\smss.exe -> 0 ~\system32\smss.exe
+[FSREDIR] off: \??\~\syswow64\kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] off: \??\~\sysnative\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~\SysNative\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~\sysnative -> 0 ~\system32
+[FSREDIR] off: \??\~\sysnative\ -> 0 ~\system32
+[FSREDIR] off: \??\~\sysnative\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
+[FSREDIR] off: \??\~\sysnativex -> c0000034
+[FSREDIR] off: \??\~\system32x -> c0000034
+[FSREDIR] off: \??\~\regedit.exe -> 0 ~\regedit.exe
+[FSREDIR] off: \??\~\explorer.exe -> 0 ~\explorer.exe
+[FSREDIR] off: \??\~\fonts\system32\x -> c000003a
+[FSREDIR] off: \DosDevices\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \DosDevices\~\sysnative\kernel32.dll -> c000003a
+[FSREDIR] off: \SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\GLOBALROOT\SystemRoot\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \GLOBAL??\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~ + system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~ + system32 -> 0 ~\system32
+[FSREDIR] off: \??\~ + sysnative\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~ + sysnative -> 0 ~\system32
+[FSREDIR] off: \??\~ + system32\drivers\etc\hosts -> 0 ~\system32\drivers\etc\hosts
+[FSREDIR] off: \??\~ + regedit.exe -> 0 ~\regedit.exe
+[FSREDIR] off: \??\~\system32 + kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~\sysnative + kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] off: \??\~\fonts + system32\kernel32.dll -> c000003a
+[FSREDIR] off: ~\system32\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: ~\system32: ~\system32, attributes found, listed
+[FSREDIR] off: \\?\~\system32\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: \\.\~\system32\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: ~/SYSTEM32/kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: ~\fonts\..\system32\\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: ~\sysnative: ~\system32, attributes found, listed: error 2
+[FSREDIR] off: ~\sysnative\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: \\?\~\sysnative\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: system32\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: sysnative\kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: kernel32.dll: ~\system32\kernel32.dll, attributes found, listed
+[FSREDIR] off: sysnative as current directory: 1
+[FSREDIR] off: a listing of the Windows folder shows sysnative: 0
+[FSREDIR] another thread: \??\~\system32\kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] loaded before: 0 0
+[FSREDIR] off: LoadLibrary version.dll: loaded as \system32\version.dll
+[FSREDIR] off: LoadLibrary ~\system32\lz32.dll: loaded as \system32\lz32.dll
+[FSREDIR] off: LoadLibrary ~\sysnative\lz32.dll: error 193
+[FSREDIR] off, after loading: \??\~\system32\kernel32.dll -> 0 ~\system32\kernel32.dll
+[FSREDIR] revert: 1
+[FSREDIR] on again: \??\~\system32\kernel32.dll -> 0 ~\syswow64\kernel32.dll
+[FSREDIR] on: LoadLibrary version.dll: loaded as \system32\version.dll
+[FSREDIR] on: LoadLibrary ~\system32\lz32.dll: loaded as \system32\lz32.dll
+[FSREDIR] on: LoadLibrary ~\sysnative\lz32.dll: error 193

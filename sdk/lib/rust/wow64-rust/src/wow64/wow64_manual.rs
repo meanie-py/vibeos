@@ -14,8 +14,8 @@ use crate::wow64::wow64_pfnmap::Wow64pUnmapClientProc;
 use crate::prelude::*;
 pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 
-use super::security_descriptor;
 use super::wait_handles::{capture_args, widen_handle};
+use super::{fs_paths, new_name, security_descriptor};
 use core::ffi::c_void;
 
 // Manual thunks receive a readable guest argument frame from the dispatcher.
@@ -458,8 +458,6 @@ pub struct WOW64_IO_STATUS_BLOCK64_M {
     pub Status: ULONGLONG,
     pub Information: ULONGLONG,
 }
-
-pub const WOW64_REDIR_MAX: u32 = 260;
 
 pub const WOW64_STATUS_PENDING: NTSTATUS = 0x00000103;
 
@@ -1431,9 +1429,9 @@ pub const WOW64_CTX32_F_INTEGER: u32 = 0x00000002;
 pub const WOW64_CTX32_F_SEGMENTS: u32 = 0x00000004;
 pub const WOW64_CTX32_F_EXTENDED: u32 = 0x00000020;
 pub const WOW64_CTX32_EXT: u32 = 0xCC;
-/// Floating point in the FSAVE format, and the debug registers. (The C's 0x38 has the extended
-/// registers too: wow64cpu.dll keeps those now.)
-pub const WOW64_CTX32_F_UNTRACKED: u32 = 0x00000018;
+/// Floating point in the FSAVE format, and the debug registers. The C's WOW64_CTX32_F_UNTRACKED
+/// (0x38) has the extended registers too: wow64cpu.dll keeps those now.
+pub const WOW64_CTX32_F_NOT_KEPT: u32 = 0x00000018;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -1585,23 +1583,32 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
     let RetLen32: *mut ULONG = *a.offset(4 as isize) as ULONG_PTR as *mut ULONG;
 
     if Class == ProcessBasicInformation as ULONG {
-        let mut Pbi64: WOW64_PROCESS_BASIC_INFORMATION64 = core::mem::zeroed();
-        let Pbi32: *mut WOW64_PROCESS_BASIC_INFORMATION32 = Buf32 as *mut WOW64_PROCESS_BASIC_INFORMATION32;
-        let mut Peb32: ULONG_PTR = 0 as ULONG_PTR;
-        let mut Ret64: ULONG = 0 as ULONG;
-        let mut St: NTSTATUS;
-        if (Len32 as usize) < core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() as usize {
-            if !RetLen32.is_null() {
-                *RetLen32 = core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() as ULONG;
-            }
+        /* PROCESS_EXTENDED_BASIC_INFORMATION is { SIZE_T Size; the basic part; ULONG Flags },
+         * padded to pointer size: 32 bytes for the guest, 64 for the kernel. Its length asks
+         * for it. As on Windows, nothing is written on failure. */
+        #[repr(C)]
+        struct Extended<Size, Basic> {
+            Size: Size,
+            Basic: Basic,
+            Flags: ULONG,
+        }
+        type Extended32 = Extended<ULONG, WOW64_PROCESS_BASIC_INFORMATION32>;
+        type Extended64 = Extended<ULONGLONG, WOW64_PROCESS_BASIC_INFORMATION64>;
+        const _: () = assert!(::core::mem::size_of::<Extended32>() == 32);
+        const _: () = assert!(::core::mem::size_of::<Extended64>() == 64);
+
+        let extended = Len32 as usize == ::core::mem::size_of::<Extended32>();
+        if !extended && Len32 as usize != ::core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() {
             return 0xC0000004 as ULONG as NTSTATUS;
         }
-        St = NtQueryInformationProcess(
+        let mut Info64: Extended64 = core::mem::zeroed();
+        let mut Peb32: ULONG_PTR = 0 as ULONG_PTR;
+        let St: NTSTATUS = NtQueryInformationProcess(
             Process,
             ProcessBasicInformation as ULONG,
-            core::ptr::addr_of_mut!(Pbi64) as PVOID,
-            core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION64>() as ULONG,
-            core::ptr::addr_of_mut!(Ret64),
+            core::ptr::addr_of_mut!(Info64) as PVOID,
+            core::mem::size_of::<Extended64>() as ULONG,
+            core::ptr::null_mut::<ULONG>(),
         );
         if St < 0 as NTSTATUS {
             return St;
@@ -1614,6 +1621,15 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
             core::mem::size_of::<ULONG_PTR>() as ULONG,
             core::ptr::null_mut::<ULONG>(),
         );
+        let Pbi32: *mut WOW64_PROCESS_BASIC_INFORMATION32 = if extended {
+            let Info32 = Buf32 as *mut Extended32;
+            (*Info32).Size = Len32;
+            (*Info32).Flags = Info64.Flags;
+            core::ptr::addr_of_mut!((*Info32).Basic)
+        } else {
+            Buf32 as *mut WOW64_PROCESS_BASIC_INFORMATION32
+        };
+        let Pbi64 = &Info64.Basic;
         (*Pbi32).ExitStatus = Pbi64.ExitStatus;
         (*Pbi32).PebBaseAddress = Peb32 as ULONG;
         (*Pbi32).AffinityMask = Pbi64.AffinityMask as ULONG;
@@ -1621,7 +1637,7 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
         (*Pbi32).UniqueProcessId = Pbi64.UniqueProcessId as ULONG;
         (*Pbi32).InheritedFromUniqueProcessId = Pbi64.InheritedFromUniqueProcessId as ULONG;
         if !RetLen32.is_null() {
-            *RetLen32 = core::mem::size_of::<WOW64_PROCESS_BASIC_INFORMATION32>() as ULONG;
+            *RetLen32 = Len32;
         }
         return St;
     }
@@ -2306,6 +2322,14 @@ unsafe extern "C" fn Wow64pCallOa1(Fn: WOW64_OA1_FN, a: *mut ULONG) -> NTSTATUS 
     ));
 }
 
+unsafe extern "C" fn Wow64Manual_NtDeleteFile(a: *mut ULONG) -> NTSTATUS {
+    let mut Oa64: MarshalledOa64 = core::mem::zeroed();
+    let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
+    Wow64pMarshalOa(&raw mut Oa64, &raw mut Name, *a);
+    let _redirection = fs_paths::apply(&mut Oa64.oa, &mut Name);
+    NtDeleteFile((&raw mut Oa64 as PVOID).cast())
+}
+
 unsafe extern "C" fn Wow64Manual_NtQuerySystemEnvironmentValue(a: *mut ULONG) -> NTSTATUS {
     let Some(args) = capture_args::<4>(a) else {
         return INVALID_GUEST_FRAME;
@@ -2742,86 +2766,6 @@ unsafe extern "C" fn Wow64Manual_NtPrivilegedServiceAuditAlarm(a: *mut ULONG) ->
     );
 }
 
-unsafe extern "C" fn Wow64pRedirectPath(
-    mut Name64: *mut WOW64_UNICODE_STRING64_M,
-    mut Scratch: *mut WCHAR,
-) -> BOOLEAN {
-    static Sys32: [u16; 11] = [
-    0x005Cu16, 0x0073, 0x0079, 0x0073, 0x0074, 0x0065, 0x006D, 0x0033, 0x0032, 0x005C,
-    0x0000,
-];
-    static Wow64: [u16; 11] = [
-    0x005Cu16, 0x0073, 0x0079, 0x0073, 0x0077, 0x006F, 0x0077, 0x0036, 0x0034, 0x005C,
-    0x0000,
-];
-    let mut Src: *const WCHAR = (*Name64).Buffer as *const WCHAR;
-    let mut Chars: ULONG =
-        ((*Name64).Length as usize).wrapping_div(::core::mem::size_of::<WCHAR>() as usize) as ULONG;
-    let mut i: ULONG = 0;
-    let mut j: ULONG = 0;
-    let mut Hit: LONG = -1;
-
-    if Src.is_null() || Chars == 0 {
-        return FALSE as BOOLEAN;
-    }
-    if Chars > WOW64_REDIR_MAX {
-        DbgPrint(
-            b"[WOW64]   REDIRECT SKIPPED (path %lu chars > %u): '%.*S'\n\0".as_ptr() as PCSTR,
-            Chars,
-            WOW64_REDIR_MAX as ::core::ffi::c_uint,
-            Chars as ::core::ffi::c_int,
-            Src,
-        );
-        return FALSE as BOOLEAN;
-    }
-
-    i = 0;
-    while i.wrapping_add(10) <= Chars {
-        j = 0;
-        while j < 10 {
-            let mut c: WCHAR = *Src.offset(i.wrapping_add(j) as isize);
-            if c as ::core::ffi::c_int >= 'A' as i32 && c as ::core::ffi::c_int <= 'Z' as i32 {
-                c = (c as ::core::ffi::c_int + 32) as WCHAR;
-            }
-            if c as ::core::ffi::c_int != Sys32[j as usize] as ::core::ffi::c_int {
-                break;
-            }
-            j = j.wrapping_add(1);
-        }
-        if j == 10 {
-            Hit = i as LONG;
-            break;
-        } else {
-            i = i.wrapping_add(1);
-        }
-    }
-    if Hit < 0 {
-        return FALSE as BOOLEAN;
-    }
-    // Diverges from the C, which redirected these too: a 32-bit open of drivers\etc\hosts then
-    // looked for a syswow64 copy that does not exist.
-    let Rest = Hit as usize + 10;
-    if crate::wow64::fs_redirect::shared_with_64_bit(::core::slice::from_raw_parts(
-        Src.add(Rest),
-        Chars as usize - Rest,
-    )) {
-        return FALSE as BOOLEAN;
-    }
-
-    i = 0;
-    while i < Chars {
-        *Scratch.offset(i as isize) = *Src.offset(i as isize);
-        i = i.wrapping_add(1);
-    }
-    j = 0;
-    while j < 10 {
-        *Scratch.offset((Hit as ULONG).wrapping_add(j) as isize) = Wow64[j as usize];
-        j = j.wrapping_add(1);
-    }
-    (*Name64).Buffer = Scratch as ULONG_PTR as ULONGLONG;
-    return TRUE as BOOLEAN;
-}
-
 unsafe extern "C" fn Wow64pCopyIosbDown(I64: *mut WOW64_IO_STATUS_BLOCK64_M, Iosb32Ptr: ULONG) {
     let mut I32: *mut WOW64_IO_STATUS_BLOCK32_M =
         Iosb32Ptr as ULONG_PTR as *mut WOW64_IO_STATUS_BLOCK32_M;
@@ -3043,9 +2987,32 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationFile(a: *mut ULONG) -> NTSTATUS
         Information: 0,
     };
     let mut St: NTSTATUS;
-    if Class == WOW64_FileRenameInformation as ULONG
-        || Class == WOW64_FileLinkInformation as ULONG
-        || Class == WOW64_FileCompletionInformation as ULONG
+    if Class == WOW64_FileRenameInformation as ULONG || Class == WOW64_FileLinkInformation as ULONG
+    {
+        /* The new path is redirected like the path of any file. */
+        let Info = match new_name::widen(*a.add(2), *a.add(3), |root, name| {
+            fs_paths::redirect(root, name)
+        }) {
+            Ok(Info) => Info,
+            Err(Status) => return Status,
+        };
+        let (Buffer, Length) = Info.buffer();
+        St = NtSetInformationFile(
+            File,
+            (&raw mut Iosb64 as PVOID).cast(),
+            Buffer,
+            Length,
+            Class,
+        );
+        return Wow64pFinishIosb(
+            St,
+            File,
+            &raw mut Iosb64,
+            *a.add(1),
+            b"NtSetInformationFile\0" as *const u8 as *const ::core::ffi::c_char,
+        );
+    }
+    if Class == WOW64_FileCompletionInformation as ULONG
         || Class == WOW64_FileMoveClusterInformation as ULONG
     {
         DbgPrint(
@@ -3177,24 +3144,19 @@ unsafe extern "C" fn Wow64Manual_NtOpenFile(a: *mut ULONG) -> NTSTATUS {
         __pad: 0,
         Buffer: 0,
     };
-    let mut RedirScratch: [WCHAR; (WOW64_REDIR_MAX) as _] = [0; (WOW64_REDIR_MAX) as _];
     let mut Iosb64: WOW64_IO_STATUS_BLOCK64_M = WOW64_IO_STATUS_BLOCK64_M {
         Status: 0 as ULONGLONG,
         Information: 0,
     };
     let mut Handle: HANDLE = core::ptr::null_mut();
     let mut St: NTSTATUS = 0;
-    let mut Redirected: BOOLEAN = 0;
 
     Wow64pMarshalOa(
         core::ptr::addr_of_mut!(Oa64),
         core::ptr::addr_of_mut!(Uname64),
         *a.offset(2 as isize),
     );
-    Redirected = Wow64pRedirectPath(
-        core::ptr::addr_of_mut!(Uname64),
-        core::ptr::addr_of_mut!(RedirScratch) as *mut WCHAR,
-    );
+    let Redirected = fs_paths::apply(&mut Oa64.oa, &mut Uname64);
     St = NtOpenFile(
         core::ptr::addr_of_mut!(Handle),
         Access,
@@ -3207,11 +3169,11 @@ unsafe extern "C" fn Wow64Manual_NtOpenFile(a: *mut ULONG) -> NTSTATUS {
      * path the process could not open and none of the ones it did — so a
      * successful open of the WRONG file (the 64-bit copy, because redirection
      * did not fire) is invisible, which is precisely the case this had to be
-     * used to diagnose. */
-    if Oa64.oa.ObjectName != 0 {
+     * used to diagnose. A name the kernel couldn't read can't be printed. */
+    if Oa64.oa.ObjectName != 0 && St != 0xC000_0005_u32 as NTSTATUS {
         DbgPrint(
             b"[WOW64]   NtOpenFile%s '%.*S' => %08lx\n\0" as *const u8 as PCSTR,
-            if Redirected != 0 {
+            if Redirected.is_some() {
                 b" [redir]\0" as *const u8 as *const ::core::ffi::c_char
             } else {
                 b"\0" as *const u8 as *const ::core::ffi::c_char
@@ -3238,7 +3200,6 @@ unsafe extern "C" fn Wow64Manual_NtCreateFile(a: *mut ULONG) -> NTSTATUS {
     let mut Access: ACCESS_MASK = *a.add(1 as usize) as ACCESS_MASK;
     let mut Oa64: MarshalledOa64 = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
-    let mut RedirScratch: [WCHAR; (WOW64_REDIR_MAX) as _] = [0; (WOW64_REDIR_MAX) as _];
     let mut Iosb64: WOW64_IO_STATUS_BLOCK64_M = core::mem::zeroed();
     let mut AllocSize: PLARGE_INTEGER =
         *a.add(4 as usize) as ULONG_PTR as PLARGE_INTEGER;
@@ -3250,10 +3211,7 @@ unsafe extern "C" fn Wow64Manual_NtCreateFile(a: *mut ULONG) -> NTSTATUS {
         core::ptr::addr_of_mut!(Uname64),
         *a.add(2 as usize),
     );
-    Wow64pRedirectPath(
-        core::ptr::addr_of_mut!(Uname64),
-        core::ptr::addr_of_mut!(RedirScratch) as *mut WCHAR,
-    );
+    let _redirection = fs_paths::apply(&mut Oa64.oa, &mut Uname64);
     St = NtCreateFile(
         core::ptr::addr_of_mut!(Handle),
         Access,
@@ -3323,14 +3281,13 @@ unsafe extern "C" fn Wow64Manual_NtQueryAttributesFile(a: *mut ULONG) -> NTSTATU
         __pad: 0,
         Buffer: 0,
     };
-    let mut RedirScratch: [WCHAR; (WOW64_REDIR_MAX) as _] = [0; (WOW64_REDIR_MAX) as _];
 
     Wow64pMarshalOa(
         &raw mut Oa64,
         &raw mut Uname64,
         *a.offset(0 as isize),
     );
-    Wow64pRedirectPath(&raw mut Uname64, &raw mut RedirScratch as *mut WCHAR);
+    let _redirection = fs_paths::apply(&mut Oa64.oa, &mut Uname64);
     /* FILE_BASIC_INFORMATION: 4x LARGE_INTEGER + ULONG — width-identical */
     return NtQueryAttributesFile(
         (&raw mut Oa64 as PVOID).cast(),
@@ -3341,17 +3298,13 @@ unsafe extern "C" fn Wow64Manual_NtQueryAttributesFile(a: *mut ULONG) -> NTSTATU
 unsafe extern "C" fn Wow64Manual_NtQueryFullAttributesFile(a: *mut ULONG) -> NTSTATUS {
     let mut Oa64: MarshalledOa64 = core::mem::zeroed();
     let mut Uname64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
-    let mut RedirScratch: [WCHAR; (WOW64_REDIR_MAX) as _] = [0; (WOW64_REDIR_MAX) as _];
 
     Wow64pMarshalOa(
         core::ptr::addr_of_mut!(Oa64),
         core::ptr::addr_of_mut!(Uname64),
         *a.offset(0 as isize),
     );
-    Wow64pRedirectPath(
-        core::ptr::addr_of_mut!(Uname64),
-        core::ptr::addr_of_mut!(RedirScratch) as *mut WCHAR,
-    );
+    let _redirection = fs_paths::apply(&mut Oa64.oa, &mut Uname64);
     /* FILE_NETWORK_OPEN_INFORMATION: LARGE_INTEGERs + ULONGs — width-identical */
     return NtQueryFullAttributesFile(
         (core::ptr::addr_of_mut!(Oa64) as PVOID).cast(),
@@ -7328,11 +7281,11 @@ unsafe extern "C" fn Wow64Manual_NtSetEaFile(a: *mut ULONG) -> NTSTATUS {
     return St;
 }
 
-unsafe extern "C" fn Wow64pIoctlAlloc(Size: SIZE_T) -> PVOID {
+pub(super) unsafe extern "C" fn Wow64pIoctlAlloc(Size: SIZE_T) -> PVOID {
     return RtlAllocateHeap(Wow64pProcessHeap(), 0x00000008 as ULONG, Size);
 }
 
-unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
+pub(super) unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
     if !P.is_null() {
         RtlFreeHeap(Wow64pProcessHeap(), 0, P);
     }
@@ -10025,13 +9978,13 @@ unsafe extern "C" fn Wow64Manual_NtGetContextThread(a: *mut ULONG) -> NTSTATUS {
         return St as NTSTATUS;
     }
     #[cfg(not(target_arch = "aarch64"))] // `#ifndef _M_ARM64` in the C
-    if (Want & (WOW64_CTX32_F_UNTRACKED as ULONG)) != 0 {
+    if (Want & (WOW64_CTX32_F_NOT_KEPT as ULONG)) != 0 {
         DbgPrint(
             b"[WOW64] NtGetContextThread: ContextFlags %08lx asked for FSAVE-format FP or debug state wow64cpu does not maintain; clearing those bits in the reply, fields left untouched.\n\0"
                 .as_ptr() as PCSTR,
             Want,
         );
-        Want &= !(WOW64_CTX32_F_UNTRACKED as ULONG);
+        Want &= !(WOW64_CTX32_F_NOT_KEPT as ULONG);
     }
     core::ptr::write_volatile(Ctx32 as ULONG_PTR as *mut ULONG, Want);
     return 0 as NTSTATUS;
@@ -10129,7 +10082,7 @@ unsafe extern "C" fn Wow64Manual_NtSetContextThread(a: *mut ULONG) -> NTSTATUS {
         );
     }
 #[cfg(not(target_arch = "aarch64"))]
-    if (Want & WOW64_CTX32_F_UNTRACKED as ULONG) != 0 {
+    if (Want & WOW64_CTX32_F_NOT_KEPT as ULONG) != 0 {
         DbgPrint(
             b"[WOW64] NtSetContextThread: ContextFlags %08lx asked to set FSAVE-format FP or debug state wow64cpu does not maintain; those groups were IGNORED (control/integer/segments applied).\n\0"
                 .as_ptr() as PCSTR,
@@ -10900,7 +10853,7 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
         return Wow64Manual_NtRenameKey(Arguments);
     }
     if Wow64pStrEq(Name, b"NtDeleteFile\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
-        return Wow64pCallOa1(Some(core::mem::transmute::<*const (), _>(NtDeleteFile as *const ())), Arguments);
+        return Wow64Manual_NtDeleteFile(Arguments);
     }
     if Wow64pStrEq(Name, b"NtUnloadKey\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64pCallOa1(Some(core::mem::transmute::<*const (), _>(NtUnloadKey as *const ())), Arguments);

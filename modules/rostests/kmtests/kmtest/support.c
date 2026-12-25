@@ -9,6 +9,7 @@
 
 #include <kmt_test.h>
 
+#include <ndk/psfuncs.h>
 #include "kmtest.h"
 #include <kmt_public.h>
 
@@ -16,6 +17,69 @@
 #include <debug.h>
 
 extern HANDLE KmtestHandle;
+
+/**
+ * @name KmtCreatePrograms
+ *
+ * vibeos: creates processes from this program's own image, one every 25 ms, and closes each
+ * at once. None gets a thread, so none runs. The first call opens the image, which needs heap:
+ * the kernel part makes it with 0 attempts, before it takes the free pages.
+ *
+ * @param Attempts
+ *        How many to try
+ * @param Response
+ *        Receives how many were created and refused, and the last error
+ */
+static
+VOID
+KmtCreatePrograms(
+    IN ULONG Attempts,
+    OUT KMT_RESPONSE *Response)
+{
+    WCHAR Path[MAX_PATH];
+    static HANDLE Section;
+    HANDLE File, Process;
+    NTSTATUS Status;
+    ULONG i;
+
+    RtlZeroMemory(Response, sizeof(*Response));
+    Response->Programs.LastError = STATUS_OBJECT_NAME_NOT_FOUND;
+    if (Section == NULL)
+    {
+        if (!GetModuleFileNameW(NULL, Path, RTL_NUMBER_OF(Path)))
+            return;
+        File = CreateFileW(Path, GENERIC_READ | GENERIC_EXECUTE, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+        if (File == INVALID_HANDLE_VALUE)
+            return;
+        Status = NtCreateSection(&Section, SECTION_ALL_ACCESS, NULL, NULL, PAGE_EXECUTE, SEC_IMAGE, File);
+        CloseHandle(File);
+        if (!NT_SUCCESS(Status))
+        {
+            Section = NULL;
+            Response->Programs.LastError = Status;
+            return;
+        }
+    }
+
+    Response->Programs.LastError = STATUS_SUCCESS;
+    for (i = 0; i < Attempts; i++)
+    {
+        Status = NtCreateProcessEx(&Process, PROCESS_ALL_ACCESS, NULL, NtCurrentProcess(), 0,
+                                   Section, NULL, NULL, FALSE);
+        if (NT_SUCCESS(Status))
+        {
+            Response->Programs.Created++;
+            NtTerminateProcess(Process, STATUS_SUCCESS);
+            NtClose(Process);
+        }
+        else
+        {
+            Response->Programs.Refused++;
+            Response->Programs.LastError = Status;
+        }
+        Sleep(25);
+    }
+}
 
 /**
  * @name KmtUserCallbackThread
@@ -64,6 +128,13 @@ KmtUserCallbackThread(
                     error_goto(Error, cleanup);
                 ASSERT(BytesReturned == 0);
 
+                break;
+            }
+            case CreatePrograms:
+            {
+                KmtCreatePrograms((ULONG)(ULONG_PTR)RequestPacket.Parameters, &Response);
+                if (!DeviceIoControl(LocalKmtHandle, IOCTL_KMTEST_USERMODE_SEND_RESPONSE, &RequestPacket.RequestId, sizeof(RequestPacket.RequestId), &Response, sizeof(Response), &BytesReturned, NULL))
+                    error_goto(Error, cleanup);
                 break;
             }
             default:

@@ -576,8 +576,19 @@ impl Door<'_> {
     fn locked(&mut self, a: &Value) -> Result<Value> {
         let env: Environment = std::env::vars().collect();
         let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
-        let jobs = self.op("build_policy_ninja_jobs",
-            json!({"policy": self.policy()?, "environment": env, "cpus": cpus}))?;
+        let policy = self.policy()?;
+        let mut jobs = self.op("build_policy_ninja_jobs",
+            json!({"policy": policy, "environment": env, "cpus": cpus}))?;
+        let dir = self.policy_dir()?;
+        let source = if let Some(steps) = ninja_steps(&dir, &policy)? {
+            jobs = json!(["-j", steps.to_string()]);
+            dir.join(NINJA_STEPS).display().to_string()
+        } else if policy.is_null() {
+            "no host policy; without -j ninja picks the count itself".into()
+        } else {
+            "ninja_jobs in build-policy.json".into()
+        };
+        eprintln!("vibeos-cli: ninja {} (from {source})", strings_joined(&jobs));
         let kwargs = json!({"args": self.args, "arch": self.arch, "cfg": self.cfg,
             "build_dir": self.build_dir, "cold": self.cold,
             "artifact_env": a.get("artifact_env").cloned().unwrap_or(Value::Null),
@@ -1064,9 +1075,57 @@ struct Growth {
     warned: bool,
 }
 
+/// Optional file beside `build-policy.json`: how many steps ninja may start in one build.
+///
+/// `ninja_jobs` in the policy means two things, the steps of one build and (times
+/// `max_builds`) the host's job slots, so raising it raises both. This file sets the steps
+/// alone; every compiler still waits for one of the unchanged slots. It is a file of its own
+/// because a lane on older code refuses a policy with a sixth field.
+const NINJA_STEPS: &str = "build-policy.ninja-steps";
+
+fn strings_joined(v: &Value) -> String {
+    v.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")
+}
+
+/// The steps set in [`NINJA_STEPS`]: `None` without the file or without a policy. More steps
+/// than the host has slots, or anything but one positive number, is an error.
+fn ninja_steps(dir: &Path, policy: &Value) -> Result<Option<u64>> {
+    let path = dir.join(NINJA_STEPS);
+    let text = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => return Ok(None),
+        Err(e) => return Err(format!("unreadable {}: {e}", path.display()).into()),
+    };
+    let (Some(builds), Some(per)) = (policy["max_builds"].as_u64(), policy["ninja_jobs"].as_u64()) else {
+        return Ok(None);
+    };
+    let slots = builds * per;
+    match text.trim().parse::<u64>() {
+        Ok(n) if (1..=slots).contains(&n) => Ok(Some(n)),
+        _ => Err(format!("{}: want one number from 1 to {slots} (the host's job slots), found {:?}", path.display(), text.trim()).into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ninja_steps_come_from_their_own_file_and_never_exceed_the_slots() {
+        let dir = tempfile::tempdir().unwrap();
+        let policy = json!({"version": 1, "leases": 6, "max_builds": 3, "ninja_jobs": 6, "cargo_jobs": 1});
+        let steps = |p: &Value| ninja_steps(dir.path(), p);
+        assert_eq!(steps(&policy).unwrap(), None);
+        for (text, want) in [("14\n", 14), ("1", 1), ("18", 18)] {
+            fs::write(dir.path().join(NINJA_STEPS), text).unwrap();
+            assert_eq!(steps(&policy).unwrap(), Some(want));
+            assert_eq!(steps(&Value::Null).unwrap(), None);
+        }
+        for bad in ["", "0", "19", "-1", "14 6", "x"] {
+            fs::write(dir.path().join(NINJA_STEPS), bad).unwrap();
+            assert!(steps(&policy).unwrap_err().message.contains("from 1 to 18"), "{bad:?}");
+        }
+    }
 
     #[test]
     fn a_seeded_amd64_build_asks_for_i386_before_it_copies_anything() {
