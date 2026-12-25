@@ -1263,10 +1263,13 @@ mod tests {
         // The ref index: refs newer than two seconds are read and not indexed; older ones
         // are answered from it while their stamp holds, and read again once it moves.
         let facts = root.join("facts");
+        // Said outright, not taken from the environment: inside a gate everything is read.
         let indexed = |facts: &Path| {
-            store_served_indexed(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(facts))
-                .unwrap()
-                .2
+            store_served_proving(
+                &lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(facts), false,
+            )
+            .unwrap()
+            .2
         };
         assert_eq!(indexed(&facts), 1);
         let index = ref_index_path(&facts, &store, &lane.to_string_lossy());

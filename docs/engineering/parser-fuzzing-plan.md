@@ -183,8 +183,8 @@ corpus to find UB that does not crash.
 1. **Nightly for fuzzing?** `cargo fuzz` with ASan needs nightly. The proposal: a dev-only
    pinned nightly used only by `vibeos-cli fuzz`, never by the build and never via
    `#![feature]`/`RUSTC_BOOTSTRAP`. It sits outside `scan_nightly_surface`'s reach, and
-   replay stays on stable. After the i386 kernel retires, this (and Miri) would be the tree's
-   only nightly. Acceptable, or stable-only (`-s none`/AFL, losing ASan)?
+   replay stays on stable. Once the i386 spec stubs leave nightly (`x64-primary-plan.md` cut step 7; the i386 kernel
+   cells already went on 2026-12-24), this (and Miri) would be the tree's only nightly. Acceptable, or stable-only (`-s none`/AFL, losing ASan)?
 2. Should the list be revised to drop NTFS (no parser exists), defer fonts and codecs until
    item 2's crate swaps, and add `dns-wire`, NDR and TLS?
 3. CPU budget: is 6 core-hours/night acceptable on the shared host? Or should fuzzing run on

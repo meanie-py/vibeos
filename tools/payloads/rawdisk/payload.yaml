@@ -1,0 +1,18 @@
+# rawdisk: who may open a raw disk, and what it does with a request that isn't inside it.
+#   VIBEOS_PAYLOAD=rawdisk ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload rawdisk
+name: rawdisk
+description: "a raw disk is closed to a normal user and refuses requests outside it"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/rawdisk/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/rawdisk/rawdisk-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/rawdisk.exe
+
+test:
+  launch_marker: "[RAWDISK] done"
+  pass_marker: "[RAWDISK] done PASS"
+  launch_drain_secs: 300

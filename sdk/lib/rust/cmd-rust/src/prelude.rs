@@ -981,3 +981,15 @@ impl Drop for AllocaFrame {
         }
     }
 }
+
+/// The C's `_T(NAME)` on a string macro: bindgen gives those as bytes, and what prints them takes
+/// UTF-16.
+pub const fn widen<const N: usize>(text: &[u8; N]) -> [u16; N] {
+    let mut wide = [0; N];
+    let mut i = 0;
+    while i < N {
+        wide[i] = text[i] as u16;
+        i += 1;
+    }
+    wide
+}

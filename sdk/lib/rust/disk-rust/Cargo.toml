@@ -15,5 +15,7 @@ win32macros-rust = { path = "../win32macros-rust" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 drvtrace-shim = { path = "../drvtrace-shim" }
+# The sense-data inlines of scsi.h.
+scsi-sense = { path = "../scsi-sense" }
 # RtlStringCch*: ntstrsafe.h inlines, so nothing exports them.
 strsafe-rust = { path = "../strsafe-rust" }
