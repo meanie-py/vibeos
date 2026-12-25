@@ -1561,14 +1561,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     `(status c0000034)`: PnP starts these devices before the class installers have made the keys.
     An installed system has both keys afterwards.
 
-- **Memory is not all back right after 500 window threads end (OPEN, 2026-12-23).** The `nestdepth`
-  payload starts 500 window threads on amd64 and ends them. Just after, 1,430 pages
-  (`20261223-140023-HltrZ2`) and 3,005 pages (`20261223-124236-WRETDz`) fewer are available than
-  before, with 6 and 12 more threads in the system. Nearly all system PTEs are back, so it is not
-  the kernel stacks. Not known: whether it comes back later, or adds up over rounds.
-  - **Owner:** research. **Plan:** this entry. **Next:** repeat the 500 threads ten times in one
-    boot, with a pause and the pool usage after each round. **Done when** the pages level off and
-    what holds them is named, or the leak is fixed.
 - **Console programs hear "logoff" at a shutdown, never "shutdown" (OPEN, 2026-12-23).** csrss's
   `NotifyConsoleProcessForShutdown` always sends CTRL_LOGOFF_EVENT, whatever the user asked for, as
   the C does ("In reality this should be way more complex"). Windows sends CTRL_SHUTDOWN_EVENT when
@@ -1593,9 +1585,27 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and no thread object or csrss handle is left, so it is memory of the process: perhaps the thread's
   64-bit stack or its emulator state, which is not checked. A 32-bit program that keeps starting
   threads keeps growing.
+  - A 64-bit program loses pages too when its threads are killed or never started: for 1,000 of
+    them 2,143 to 2,600 pages (killed) and 2,686 to 3,437 (never started), in four boots
+    (`20261223-172534-e9VTVP`, `20261223-213520-78py6x`, `20261223-235629-AH6CCJ`,
+    `20261225-053845-jt6aQA`). These come back when the program ends as well.
   - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
-    before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
-    as the 64-bit one.
+    before and after 100 threads, and name what is new; then the same for killed 64-bit threads,
+    on Windows 11 too, which may also keep a killed thread's stack. **Done when** the 32-bit case
+    loses as little as the 64-bit one, and the killed ones are fixed or known to match Windows 11.
+- **A 32-bit program cannot read or write another thread's context (OPEN, 2026-12-25).**
+  `GetThreadContext` and `SetThreadContext` on another thread fail with not-implemented under WoW64,
+  on purpose: `BTCpuGet/SetContext` act on the calling thread. Debuggers, garbage collectors and
+  profilers use both. The `ssekeep` payload prints `refused` for it, and Windows 11 passes that part.
+  - **Owner:** research. **Plan:** this entry. **Next:** on amd64 read a suspended thread's native
+    context; if its CS is 0x23 convert that, else take the context in its CPU area. FEX has its own
+    call for it. **Done when** `ssekeep` grades both calls, on amd64 and arm64.
+- **A 64-bit program's CONTEXT has no x87 state on amd64 (OPEN, 2026-12-25).**
+  `KeTrapFrameToContext` and `KeContextToTrapFrame` carry MXCSR and the SSE registers only. So a user
+  APC that changes the x87 control word changes it for the code it interrupted, which it does not on
+  Windows 11 (`ssekeep`, "left by a changing APC", `20261225-110106-e44v1x`). x64 code rarely uses x87.
+  - **Owner:** research. **Plan:** this entry. **Next:** save and load `FltSave`'s x87 part, after
+    checking every place of ours that builds a CONTEXT by hand. **Done when** `ssekeep` grades it.
 - **A program that asks about a DDE conversation it has closed reads freed memory (FIXED,
   2026-12-24).** `user32_winetest dde` calls `DdeQueryConvInfo` after `DdeDisconnect` on purpose,
   and `WDML_GetConv` read the freed conversation, as the C does. It crashed when the heap had given

@@ -1,0 +1,28 @@
+# threadend: what the system still holds after threads and processes have ended. csrss opens a handle
+# to each thread and process that registers with it, and must close it when told the thread is gone.
+# A 64-bit program counts; the threads and processes are its own copies, 64-bit and 32-bit.
+# Each copy also checks threads that get an APC, a second suspend or their end before they first ran
+# (Windows 11 gives the same results).
+#   tools/payloads/threadend/build.sh
+#   VIBEOS_PAYLOAD=threadend ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload threadend
+name: threadend
+description: ended threads and processes leave no objects or csrss handles behind, 64-bit and WoW64
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/threadend/build.sh"
+
+binaries:
+  - src: tools/payloads/threadend/threadend-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/threadend.exe
+  - src: tools/payloads/threadend/threadend-i386.exe
+    root: image
+    dest: threadend/threadend32.exe
+
+test:
+  # Winlogon's tour of applets would start and end threads of its own beside the count.
+  quiet: true
+  launch_marker: "[THREADEND] done"
+  pass_marker: "[THREADEND] done VERDICT=PASS"
+  launch_drain_secs: 600
