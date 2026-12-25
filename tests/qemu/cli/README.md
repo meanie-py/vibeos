@@ -186,6 +186,19 @@ all included), then auto-triage on failure.
   `smoke:amd64-bios` lane. `VIBEOS_QEMU_BOOT_TRANSPORT=usb-ehci|ide-cd|usb-storage`
   picks the boot device on any x86 arch. See `docs/engineering/bios-boot.md`.
 
+- **`VIBEOS_QEMU_NOLOGON=1`** (live CD) boots with the `/NOLOGON` option: no user is logged on
+  and the shell runs as SYSTEM, as every live CD boot did before the logon became the default.
+  Use it when the logon itself is what is broken. The run fails (`WRONG_LOGON`) if a user is
+  logged on anyway. Every gate that includes amd64 runs it as the `smoke:amd64-nologon` lane.
+  On a real machine, add `/NOLOGON` to the `Options=` line in the media's `freeldr.ini`.
+  A payload with `also_without_logon: true` under `test:` in its `payload.yaml` boots a second time
+  this way (stage `payload-nologon`), for the part of it that only SYSTEM can run. Either boot failing
+  fails the run. As Administrator the payload prints `NOT RUN as this user` for that part; in the boot
+  without a logon that line is a failure.
+  `conformance` run this way fails on ObSecurity: 14 of its checks expect a logged-on
+  administrator. That is how every live CD boot was before, not a new bug; the baseline holds the
+  result with a logon (697 pass, 0 fail).
+
 - **`--gic 3`** (arm64) boots QEMU virt with a GICv3 and an ITS (`VIBEOS_QEMU_GIC=3`;
   the default is the GICv2 the Pi 4 has) and FAILS the boot (`GIC_NOT_V3`) unless the HAL
   prints `[GIC] GICv3: distributor`, and with `--nvme` (`GIC_NO_ITS`) unless an ITS came up
