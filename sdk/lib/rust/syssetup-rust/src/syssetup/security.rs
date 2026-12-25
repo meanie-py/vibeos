@@ -212,7 +212,7 @@ unsafe extern "C" fn SetPrimaryDomain(
 
     Status
 }
-unsafe extern "C" fn InstallBuiltinAccounts() {
+pub unsafe extern "C" fn InstallBuiltinAccounts() {
     let mut BuiltinAccounts: [LPWSTR; 10] = [
         w!("S-1-1-0") as LPWSTR,
         w!("S-1-5-4") as LPWSTR,
@@ -268,7 +268,7 @@ unsafe extern "C" fn InstallBuiltinAccounts() {
 
     LsaClose(PolicyHandle);
 }
-unsafe extern "C" fn InstallPrivileges(hSecurityInf: HINF) {
+pub unsafe extern "C" fn InstallPrivileges(hSecurityInf: HINF) {
     let mut ObjectAttributes: LSA_OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut szPrivilegeString: [u16; 256] = [0; 256];
     let mut szSidString: [u16; 256] = [0; 256];
