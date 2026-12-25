@@ -79,7 +79,7 @@ lines user32_winetest.exe dialog 56
 # Known until it is decided whether the live CD logs a user on by default.
 lines user32_winetest.exe input 211
 lines user32_winetest.exe listbox 6
-lines user32_winetest.exe menu 16
+lines user32_winetest.exe menu 5
 lines user32_winetest.exe monitor 19
 lines user32_winetest.exe scroll 12
 lines user32_winetest.exe text 36

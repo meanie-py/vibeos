@@ -14,7 +14,9 @@
 # 083945-MeGRc7, 091034-OluvWu).
 # WM_NCPAINT comes to windows without a frame too, and brings what needs painting: 508, 508 and 503
 # (20261224-083235-Q1WirB, 095409-aOVRgf, 115925-n6qAEv).
-lines user32_winetest.exe msg 508
+# The menu keyboard and focus work of batch 528: 423 (20261224-203110-E97zn7), then 424 in both
+# gates (20261225-031807-9F7wxN, 20261225-035055-0wrzg7). Room for two, as it varies.
+lines user32_winetest.exe msg 424-426
 # msg's other failures come and go, by check. The mouse-hover test (msg.c:15022 to 15046) had
 # rows here until a system timer was found by its window and ID; 15036 still fails once in every
 # run and is in the count. The last three rows are one test that gives another thread 100 ms, seen
