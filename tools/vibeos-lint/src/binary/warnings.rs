@@ -513,10 +513,15 @@ fn store_served_proving(
             .collect::<Result<_, String>>()?;
     let mut actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
     lap("select");
-    actions.extend(restored_actions(lane, arch, store, local, packages, facts)?);
+    let mut restored = restored_actions(lane, arch, store, local, packages, facts)?;
+    // One this lane's own ref names is its own, whatever else made the same bytes.
+    restored.by_bytes.retain(|key, _| !actions.contains_key(key));
+    actions.extend(std::mem::take(&mut restored.actions));
     lap("restored_actions");
     let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
+    let mut source_hashes = HashMap::new();
     for (key, body) in &actions {
+        let before = sites.len();
         let path = store.join("v1/actions").join(format!("{key}.json"));
         let action: Value = serde_json::from_str(
             &fs::read_to_string(&path)
@@ -543,6 +548,9 @@ fn store_served_proving(
                     sites.push(site);
                 }
             }
+        }
+        if sites.len() > before && restored.is_foreign(key, lane, store, &mut source_hashes) {
+            sites.truncate(before);
         }
     }
     lap("actions");
@@ -657,12 +665,88 @@ fn action_facts(store: &Path, facts: Option<&Path>) -> Result<Vec<(String, Actio
     Ok(read.into_iter().map(|(k, _, f)| (k, f)).collect())
 }
 
+/// What `restored_actions` found.
+#[derive(Default)]
+struct Restored {
+    /// Action key -> body: one action per distinct (archive, diagnostics).
+    actions: BTreeMap<String, String>,
+    /// The (archive, diagnostics) each of those stands for.
+    by_bytes: BTreeMap<String, (String, String)>,
+    /// Archive -> every action that made it, with its diagnostics.
+    makers: BTreeMap<String, Vec<(String, String)>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sources {
+    Same,
+    Differ,
+    Unknown,
+}
+
+impl Restored {
+    /// Whether the warnings of `key` belong to other sources than this tree's. The bytes alone
+    /// do not say: on 2026-12-25 a line one lane had tried in ntkrnl-sys, in a function 92
+    /// bodies did not use, turned every tree red that restored one of them. They are left out
+    /// only if every action with them is proven to come from other source text, by each file's
+    /// hash, and another action with these bytes comes from exactly this tree's, so its
+    /// warnings are the ones that count. Anything not proven keeps counting.
+    fn is_foreign(
+        &self,
+        key: &str,
+        lane: &Path,
+        store: &Path,
+        hashes: &mut HashMap<String, Option<String>>,
+    ) -> bool {
+        let Some((archive, record)) = self.by_bytes.get(key) else {
+            return false;
+        };
+        let (with, others): (Vec<_>, Vec<_>) =
+            self.makers[archive].iter().partition(|(_, r)| r == record);
+        with.iter().all(|(k, _)| sources(k, lane, store, hashes) == Sources::Differ)
+            && others.iter().any(|(k, _)| sources(k, lane, store, hashes) == Sources::Same)
+    }
+}
+
+/// How the sources an action was compiled from compare with this tree's. `hashes` keeps this
+/// tree's files: Some(sha256), or None for one it does not have.
+fn sources(
+    key: &str,
+    lane: &Path,
+    store: &Path,
+    hashes: &mut HashMap<String, Option<String>>,
+) -> Sources {
+    let path = store.join("v1/actions").join(format!("{key}.json"));
+    let action: Option<Value> =
+        fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let Some(files) = action.as_ref().and_then(|a| a["input_inventory"].as_object()) else {
+        return Sources::Unknown;
+    };
+    let mut verdict = if files.is_empty() { Sources::Unknown } else { Sources::Same };
+    for (file, facts) in files {
+        let Some(theirs) = facts["sha256"].as_str() else {
+            return Sources::Unknown;
+        };
+        if !hashes.contains_key(file) {
+            let ours = match fs::read(lane.join(file)) {
+                Ok(b) => Some(format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(b))),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return Sources::Unknown,
+            };
+            hashes.insert(file.clone(), ours);
+        }
+        if hashes[file].as_deref() != Some(theirs) {
+            verdict = Sources::Differ;
+        }
+    }
+    verdict
+}
+
 /// The store actions behind cells the whole-cell cache restored. A hit runs no build script,
 /// so it binds no ref and its depfile names no OUT_DIR: without this a tree built from hits
 /// read 6-12 units here instead of about 3,000, and passed. The cache keeps the recorded
 /// depfile in `<exe>.cell-cache`; its store blobs are the bodies, and a blob's actions carry
 /// the diagnostics. Where several actions made the same bytes with different diagnostics,
-/// all of them count.
+/// all of them count, but for those `Restored::is_foreign` proves to be another tree's.
 fn restored_actions(
     lane: &Path,
     arch: &str,
@@ -670,7 +754,7 @@ fn restored_actions(
     local: &BTreeSet<String>,
     packages: &BTreeMap<String, PathBuf>,
     facts: Option<&Path>,
-) -> Result<BTreeMap<String, String>, String> {
+) -> Result<Restored, String> {
     static BLOB: OnceLock<Regex> = OnceLock::new();
     let blob = BLOB.get_or_init(|| Regex::new(r"/v1/blobs/sha256/../([0-9a-f]{64})").unwrap());
     let subdirs = |d: &Path| -> Vec<PathBuf> {
@@ -701,11 +785,12 @@ fn restored_actions(
         }
     }
     if blobs.is_empty() {
-        return Ok(BTreeMap::new());
+        return Ok(Restored::default());
     }
     // (blob, diagnostics) -> (action, body): one action per distinct record.
     let mut found: BTreeMap<(String, String), (String, String)> = BTreeMap::new();
     let mut named = BTreeSet::new();
+    let mut makers: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     for (key, (archive, body, record)) in action_facts(store, facts)? {
         let Some(archive) = archive.filter(|a| blobs.contains(a)) else {
             continue;
@@ -718,6 +803,7 @@ fn restored_actions(
             continue; // as for refs: built here this time, or not in this tree
         }
         let record = record.unwrap_or_default(); // empty: reported by the caller
+        makers.entry(archive.clone()).or_default().push((key.clone(), record.clone()));
         let entry = found
             .entry((archive, record))
             .or_insert_with(|| (key.clone(), body.clone()));
@@ -735,7 +821,12 @@ fn restored_actions(
             lost.join(", ")
         ));
     }
-    Ok(found.into_values().collect())
+    let mut restored = Restored { makers, ..Restored::default() };
+    for (bytes, (key, body)) in found {
+        restored.by_bytes.insert(key.clone(), bytes);
+        restored.actions.insert(key, body);
+    }
+    Ok(restored)
 }
 
 /// The warnings of bodies that restored cells built privately in the lane that recorded them
@@ -1424,6 +1515,74 @@ mod tests {
         write(&fp.join("invoked.timestamp"), "");
         let _ = time;
     }
+    #[test]
+    fn a_restored_bodys_warning_counts_unless_it_is_proven_to_be_another_trees() {
+        let root = temp();
+        let (lane, build, store) = (root.join("lane"), root.join("lane/build-amd64"), root.join("store"));
+        fs::create_dir_all(store.join("v1/refs")).unwrap();
+        fs::create_dir_all(&build).unwrap();
+        let source = "sdk/lib/rust/shared/src/lib.rs";
+        let sha = |t: &str| format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(t));
+        write(&lane.join(source), "ours");
+        // The cell is a hit: only its marker names the body's bytes.
+        let bytes = "ab".repeat(32);
+        write(
+            &lane.join("sdk/lib/rust/target/cell-link-v1-amd64-5/t/release/a.exe.cell-cache"),
+            &format!("a.exe: /s/v1/blobs/sha256/ab/{bytes}\n"),
+        );
+        let packages: BTreeMap<_, _> = [("body-rust".to_string(), lane.join("body"))].into();
+        // An action with these bytes: its sources, and whether it carries the warning.
+        let action = |key: char, sources: Value, warns: bool| {
+            let msg = r#"{"$message_type":"diagnostic","level":"warning","message":"x","code":{"code":"static_mut_refs"},"spans":[{"is_primary":true,"file_name":"shared/src/lib.rs","line_start":7,"column_start":9}]}"#;
+            let text = format!("{{\"unit\":\"{key}\",\"messages\":[{}]}}\n", if warns { msg } else { "" });
+            let id = sha(&text);
+            write(&store.join(format!("v1/blobs/sha256/{}/{id}", &id[..2])), &text);
+            write(
+                &store.join(format!("v1/actions/{}.json", key.to_string().repeat(64))),
+                &serde_json::json!({
+                    "configuration":{"effective_config":{"argv":["-p","body-rust"]}},
+                    "input_inventory":sources,
+                    "outputs":[{"role":"archive","sha256":bytes},{"role":"diagnostics","sha256":id}],
+                })
+                .to_string(),
+            );
+        };
+        let from = |text: &str| serde_json::json!({source: {"bytes": 4, "sha256": sha(text)}});
+        let sites = || {
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap().0.len()
+        };
+        // Ours is clean, the other tree's warns: green.
+        action('a', from("ours"), false);
+        action('b', from("theirs"), true);
+        assert_eq!(sites(), 0);
+        // A file this tree does not have is other sources too.
+        action('b', serde_json::json!({"sdk/lib/rust/shared/src/new.rs": {"sha256": sha("x")}}), true);
+        assert_eq!(sites(), 0);
+        // Without the hash, or the list of sources, nothing is proven.
+        action('b', serde_json::json!({source: {"bytes": 4}}), true);
+        assert_eq!(sites(), 1);
+        for nothing in [Value::Null, serde_json::json!({})] {
+            action('b', nothing, true);
+            assert_eq!(sites(), 1);
+        }
+        // Ours warns, the other tree fixed it: red.
+        action('a', from("ours"), true);
+        action('b', from("theirs"), false);
+        assert_eq!(sites(), 1);
+        // Both warn, in one record: red.
+        action('b', from("theirs"), true);
+        assert_eq!(sites(), 1);
+        // No action left that is ours, so the other tree's is all there is: red.
+        fs::remove_file(store.join(format!("v1/actions/{}.json", "a".repeat(64)))).unwrap();
+        assert_eq!(sites(), 1);
+        // Clean again beside ours, and red once this tree is edited: then neither is ours.
+        action('a', from("ours"), false);
+        assert_eq!(sites(), 0);
+        write(&lane.join(source), "edited");
+        assert_eq!(sites(), 1);
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn warnings_of_bodies_restored_cells_built_privately_are_read_once() {
         let lane = temp();
