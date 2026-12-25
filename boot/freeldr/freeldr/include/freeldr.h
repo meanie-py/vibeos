@@ -114,7 +114,6 @@
 #endif
 #if defined(_M_IX86)
 #include <arch/pc/machpc.h>
-#include <arch/i386/i386.h>
 #elif defined(_M_AMD64)
 #include <arch/pc/machpc.h>
 #include <arch/amd64/amd64.h>

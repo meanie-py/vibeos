@@ -479,7 +479,10 @@ itself a translation), the in-crate definition, or the C prototype. **Guards:** 
 definition: vs the in-crate `#[no_mangle]` definition, the island, and for C returns the
 cohab/stub definitions; reports `RETURN NARROWED` for a pointer/8-byte definition read
 narrower and for a non-boolean word read as one byte; a merely narrower read elsewhere is not
-reported, since little-endian takes the low bytes), `extern_static_width` (statics over C
+reported, since little-endian takes the low bytes; `LINKED RETURN WIDTH` and `RETURN OF
+NOTHING` compare with the definition in ANOTHER crate of the same image, or of a DLL that
+exports the name, and say whether a caller reads the result: ps-rust tested a LONG that
+ntoskrnl-rust's PspClearCrossThreadFlag never returned), `extern_static_width` (statics over C
 `__asm__`-labelled data), `extern_arity` (parameter COUNT), `bool_width`, `varargs_spec_arity`.
 Scope the oracle to what the crate LINKS: kernel and user mode each have a `RegEnumValueW` and
 they are not the same function (win32k's takes 7 parameters, the Win32 one 8 — a global
@@ -5854,6 +5857,20 @@ one is why to check all by hand (first seen in `brfolder.cpp`).
   regeneration would have silently downgraded a correct file: when generator and shipped artifact
   disagree, diff before trusting the generator. Repo-wide 12 C++ structs hold `CComPtr`/`CStringW`/
   `CComHeapPtr` members and only one had a Rust port.
+- **`CComPtr` operations that lose half of what they do** (Explorer died at every double-click and at
+  the Run box, 2026-12-24; each bug hid the next). In C++ a copy adds a reference, `Release()`
+  also clears the pointer, and a container's `operator=` copies its storage. Written out by hand
+  they became: `CComPtr { p: raw }` for a copy (no AddRef: the menu kept freed extensions; call
+  AddRef first, or move the owner), `Release(*pCM)` without `*pCM = null` (the caller's
+  guard released the menu again), and `ptr::read(&list)` for `=` (two owners of one buffer; use
+  `clone()`). `CStringW s(MAKEINTRESOURCEW(id))` is the same kind of loss: it loads the string, while
+  `id as *mut u16` is a pointer to nothing. A ported `CStringW` must load from its own module
+  (`shell32_hInstance`), not `GetModuleHandleW(NULL)`, which is the program. **Symptoms:** a call into
+  the heap after the action already worked; heap damage in ntdll with typed text as a pointer; a
+  menu that never opens, with only `Got exception in hooked DefWindowProc` in the log. Page heap
+  (`GlobalFlag` = `0x02000000` under Image File Execution Options) moves the fault to the first
+  wrong use. Counting `Unhandled exception` misses deaths: csrss may end the program instead, so
+  count `(explorer.exe) status=0x` other than 0. Tests: modrun `shell32_refs`; the install test's clicks.
 - **A ported guard gets exactly ONE definition** (unlike an `extern` decl, re-declared per module 530
   times in shell32-rust). `CRegKeyHandleArray` (shfldr.h) was re-derived in `cfs_folder.rs` and
   `desktop_folder.rs`, both copies lost the destructor (up to 16 leaked HKEYs per right-click); a
@@ -8767,6 +8784,26 @@ the one traversal the Python scanners share; it passes `onerror=_raise` rather t
 the walk never enters build output, an OSError is unreadable *source*, and a scanner that shrugs
 returns a short list, which for a lint means "clean". The gate classifies a scanner that died as a
 CRASH rather than rendering findings.
+
+### A payload stalls with "last progress line: <none>" and serial.log ends mid-line
+
+The guest may be fine and the serial line broken. Windows' QEMU connects to our listener
+through the WSL localhost relay; if that connection closes, QEMU drops everything the guest
+prints and says nothing, and the guest runs on (its port still accepts every byte). In batch
+524 the 32-bit sweep reached its 20th program while the harness waited five minutes for a
+line and reported PAYLOAD_STALL. It was 1 of 933 kept boots, and who closed the connection
+was not recorded.
+
+The harness now reads on from `serial.copy`, which QEMU itself writes beside the staged
+media (`logfile=`; it goes on when the connection is gone), so nothing is missing. The run
+gets a `serial-copy` warning with the cause and the time; count those to see how often the
+connection fails. QEMU on Windows writes that file in text mode, one `\r` before each `\n`,
+which the reader takes out. Only if the copy cannot be used does the boot fail, at once, with
+`serial reader stopped` and the class `SERIAL_LOST`.
+`hang-cpustate.txt` has a `serial:` line for every hang: `reader running` with
+`tcp:... <-> ...` means the line stood and the silence is the guest's; `disconnected:` means
+it broke. By hand, ask QMP `query-chardev`. The debugcon file is no sign of life: it is
+copied when the VM stops and holds the boot loader's text.
 
 ### A rare unit-test failure in the HARNESS is a bug report, not noise - and the wall clock is not monotonic
 

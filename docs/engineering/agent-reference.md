@@ -624,6 +624,9 @@ Smoke/CLI harness internals (`vm.py`/`conftest.py`/`serial_client.py`/`qmp_clien
 
 ### Guest-side grading: modrun's devices and the guest GL
 
+One suite alone takes a boot instead of 20 minutes: set `MODRUN_SUITES=<module>` (comma-separated)
+for both `VIBEOS_PAYLOAD=modrun ./vibeos-cli build` and the smoke.
+
 `--payload modrun` (`tools/payloads/modrun/`) boots with 1.5G and an AC97 sound card pinned at
 PCI slot 0x1e (`payload.yaml`), so dsound reaches a real wave device on x86. The d3d8/d3d9
 `device` cases and the `mesa` suite need a modern GL: `tools/mesa/build-mesa.sh <arch>` builds

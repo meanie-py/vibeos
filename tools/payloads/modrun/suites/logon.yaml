@@ -29,3 +29,12 @@ cases:
       - 'netprofile logon status=0x00000000 sub=0x00000000'
       - 'netprofile type=3 inside=1'
       - 'netprofile server-matches=1'
+  # The logon session's own drive letters: a named directory, gone after the logoff.
+  - id: drives
+    expect:
+      # Below 2 the caller lacks the impersonate privilege, and the next lines can't match.
+      - 'drives level=2'
+      - 'drives windows-found=1'
+      - 'drives directory status=0x00000000'
+      - 'drives global status=0x00000000 target=\Global??'
+      - 'drives after-logoff status=0xc0000034'

@@ -2,6 +2,10 @@ sdk/lib/rust/arp-rust/src/arp/arp.rs:317: compare-const-vs-c Addhost: Rust compa
 sdk/lib/rust/comctl32-rust/src/comctl32/button.rs:704: compare-const-vs-c BUTTON_WindowProc: Rust compares with WM_KEYUP where the C (dll/win32/comctl32/button.c:602) compares with BST_CHECKED
 sdk/lib/rust/freeldr-rust/src/partition.rs:265: compare-const-vs-c DiskGetBrfrPartitionEntry: Rust compares with XBOX_SIGNATURE where the C (boot/freeldr/freeldr/disk/part_brfr.c:47) compares with FATX_DATA_PARTITION
 sdk/lib/rust/ftp-rust/src/ftp/fake.rs:56: compare-const-vs-c fgetcSocket: Rust compares with SOCKET_ERROR where the C (base/applications/network/ftp/fake.c:65) compares with INVALID_SOCKET
+sdk/lib/rust/hal-rust/src/x86/halpnpdd.rs:419: compare-const-vs-c HalpQueryDeviceRelations: Rust compares with EXT_FDO, EXT_PDO, REL_BUS, REL_TARGET where the C (hal/halx86/acpi/halpnpdd.c:182) compares with BusRelations, FdoExtensionType, PdoExtensionType, TargetDeviceRelation
+sdk/lib/rust/hal-rust/src/x86/halpnpdd.rs:535: compare-const-vs-c HalpQueryResources: Rust compares with PDO_ACPI, PDO_WD where the C (hal/halx86/acpi/halpnpdd.c:357) compares with AcpiPdo, WdPdo
+sdk/lib/rust/hal-rust/src/x86/halpnpdd.rs:633: compare-const-vs-c HalpQueryResourceRequirements: Rust compares with PDO_ACPI, PDO_WD where the C (hal/halx86/acpi/halpnpdd.c:448) compares with AcpiPdo, WdPdo
+sdk/lib/rust/hal-rust/src/x86/halpnpdd.rs:889: compare-const-vs-c HalpDispatchPower: Rust compares with EXT_FDO where the C (hal/halx86/acpi/halpnpdd.c:835) compares with FdoExtensionType
 sdk/lib/rust/kernel32-rust/src/string/locale.rs:29703: compare-const-vs-c GetGeoInfoW: Rust compares with LOCATION_NATION where the C (dll/win32/kernel32/winnls/string/locale.c:5401) compares with GEO_ISO2
 sdk/lib/rust/lpc-rust/src/create.rs:78: compare-const-vs-c LpcpCreatePort: Rust compares with KernelMode where the C (ntoskrnl/lpc/create.c:43) compares with UserMode
 sdk/lib/rust/ntoskrnl-rust/src/ARM3/sysldr.rs:2094: compare-const-vs-c MmLoadSystemImage: Rust compares with OBJ_NAME_PATH_SEPARATOR where the C (ntoskrnl/mm/ARM3/sysldr.c:3164) compares with STATUS_ALREADY_COMMITTED

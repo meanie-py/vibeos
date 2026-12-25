@@ -425,7 +425,10 @@ impl CStringW {
         let mut value = Self::new();
         let mut stack = [0u16; 256];
         let count = LoadStringW(
-            GetModuleHandleW(core::ptr::null()), id, stack.as_mut_ptr(), stack.len() as INT,
+            crate::island::shell32_hInstance,
+            id,
+            stack.as_mut_ptr(),
+            stack.len() as INT,
         );
         if count > 0 { value.append_ptr_len(stack.as_ptr(), count as usize); }
         value
@@ -471,8 +474,12 @@ impl CStringW {
     pub unsafe fn format(&mut self, format: LPCWSTR, arg: LPCWSTR) {
         let mut resource = [0u16; 256];
         let format = if (format as usize) <= 0xffff {
-            LoadStringW(GetModuleHandleW(core::ptr::null()), format as usize as UINT,
-                resource.as_mut_ptr(), resource.len() as INT);
+            LoadStringW(
+                crate::island::shell32_hInstance,
+                format as usize as UINT,
+                resource.as_mut_ptr(),
+                resource.len() as INT,
+            );
             resource.as_ptr()
         } else { format };
         self.len = 0;
@@ -517,7 +524,6 @@ use crate::island::DestroyIcon;
 use crate::island::DestroyWindow;
 use crate::island::DispatchMessageW;
 use crate::island::GetMessageW;
-use crate::island::GetModuleHandleW;
 use crate::island::HeapReAlloc;
 use crate::island::KillTimer;
 use crate::island::LoadIconW;

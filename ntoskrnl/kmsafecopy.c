@@ -78,8 +78,8 @@
  * i386: PROTECTED since 2026-07-24, but NOT by this file — it took the OTHER close
  * this comment used to merely list. Its frame-based SEH lowering is MSVC-env-only
  * (dummy-pseh-verdict.md §C) AND the kernel-mode catch still does not work there
- * (task #18), so i386 exports the same KmProtectedCopyMemory symbol/ABI from
- * ntoskrnl-rust ke/i386/safecopy.rs as a Linux-extable-style fault-fixup primitive:
+ * (task #18), so the i386 kernel, now retired, exported the same
+ * KmProtectedCopyMemory symbol/ABI as a Linux-extable-style fault-fixup primitive:
  * one `rep movsb` whose address is the sole key of an exception table, consulted by
  * KiTrap0EHandler after MmAccessFault declines. No exception dispatch, no
  * registration chain, no unwinder. Field manual §9.123. i386 is therefore NOT built

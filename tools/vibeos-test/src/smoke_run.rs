@@ -59,6 +59,23 @@ pub(crate) fn logfiles(dir: &Path) -> Result<Vec<PathBuf>> {
 fn read_lossy(p: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
 }
+/// What a payload could not check yet: its `[TAG] TODO <what>` lines. A pass shows them in the
+/// result, where a line in the serial log would be missed.
+fn todo_lines(serial: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in serial.lines() {
+        let Some((tag, what)) = line.trim().split_once("] TODO ") else {
+            continue;
+        };
+        let known = tag.strip_prefix('[').is_some_and(|t| {
+            !t.is_empty() && t.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'-')
+        });
+        if known && !found.iter().any(|f| f == what) {
+            found.push(what.to_string());
+        }
+    }
+    found
+}
 struct Context<'a> {
     root: &'a Path,
     a: &'a Value,
@@ -158,7 +175,33 @@ impl<'a> Context<'a> {
         }
         self.call(op, Value::Object(a))
     }
+    /// One warning per VM whose serial line broke and was read on from QEMU's copy: nothing is
+    /// missing, but the count shows how often the connection fails.
+    fn serial_copy_stage(&mut self) -> Result<()> {
+        let mut notes = Vec::new();
+        let mut dirs = vec![self.run_dir.clone()];
+        for entry in fs::read_dir(&self.run_dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                dirs.push(path);
+            }
+        }
+        for dir in dirs {
+            for entry in fs::read_dir(dir)? {
+                let path = entry?.path();
+                if path.to_string_lossy().ends_with("_serial-copy.json") {
+                    let note: Value = serde_json::from_slice(&fs::read(&path)?)?;
+                    notes.push(json!(format!("{}: {}; {}", text(&note, "arch"), text(&note, "why"), text(&note, "qemu"))));
+                }
+            }
+        }
+        if notes.is_empty() {
+            return Ok(());
+        }
+        self.stage("serial-copy", "warn", "serial connection lost, continued from QEMU's copy", json!(notes))
+    }
     fn finish(&mut self) -> Result<Value> {
+        self.serial_copy_stage()?;
         self.call("finalize", json!({}))
     }
     fn python(&self) -> String {
@@ -509,6 +552,14 @@ fn payload_stage(
         );
     }
     if passed {
+        let mut todo = Vec::new();
+        for path in logfiles(&dir)? {
+            todo.extend(todo_lines(&read_lossy(&path)?));
+        }
+        if !todo.is_empty() {
+            let detail = format!("{summary}; not checked yet: {}", todo.join("; "));
+            return c.stage(&stage, "warn", detail, json!(todo));
+        }
         return c.stage(&stage, "ok", summary, json!([]));
     }
     let catalog =
@@ -521,6 +572,14 @@ fn payload_stage(
         c.class(text(&crash, "classification"))?
     }
     let mut salient = crash["salient"].as_array().cloned().unwrap_or_default();
+    // pytest prints it more than once; the exception's own line is enough.
+    let lost = text(&proc, "stdout").lines().find_map(|l| l.find(crate::vm::SERIAL_LOST).map(|at| l[at..].to_owned()));
+    if let Some(lost) = lost {
+        if crash.is_null() && matches!(c.classification()?.as_str(), "" | "NET_FLAKE") {
+            c.class("SERIAL_LOST")?
+        }
+        salient.push(json!(lost));
+    }
     salient.extend([
         json!(summary),
         json!(format!(
@@ -1442,6 +1501,13 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_payloads_todo_lines_reach_the_result_once() {
+        let serial = "[INHERIT] TODO 32-to-64: not checked\r\n[INHERIT] TODO 32-to-64: not checked\n\
+                      [INHERIT] done PASS\nerr:[x] TODO no\n[a b] TODO no\n";
+        assert_eq!(todo_lines(serial), ["32-to-64: not checked"]);
+        assert!(todo_lines("[INHERIT] done PASS").is_empty());
+    }
     #[test]
     fn launch_failures_do_not_discard_payload_coverage() {
         assert!(guest_reached_desktop(&[

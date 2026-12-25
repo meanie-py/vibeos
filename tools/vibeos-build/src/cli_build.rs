@@ -312,6 +312,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let arch = s(a, "arch", "").to_owned();
     crate::arch(&arch)?;
+    if args["hal_pic"] == true {
+        return Err(
+            "--hal-pic built the i386 kernel's PIC HAL, and the i386 kernel is gone".into(),
+        );
+    }
     let dir = a["build_dir"]
         .as_str()
         .map(PathBuf::from)
@@ -342,7 +347,14 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let usermode = args["usermode"] == true;
     let artifact_env = &a["artifact_env"];
     // The tree `git add -A` would commit; None when git cannot say (never fatal here).
-    let start = json!(crate::warmth::worktree_tree(b.repo).ok());
+    let name = if tests { crate::warmth::test_tree_name } else { crate::warmth::worktree_tree };
+    let start = match name(b.repo) {
+        Ok(tree) => json!(tree),
+        Err(e) => {
+            eprintln!("[build] the source tree has no name: {e}");
+            Value::Null
+        }
+    };
     b.helper("failure_hook", json!({"tree":start}))?;
     let iso = crate::cli_build_checks::isolation_verdict(b.repo, &b.dir);
     if iso["ok"] != true {
@@ -506,7 +518,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
         b.stage("ninja-tests", "ok", targets.join("+"), 0, json!([]))?;
         // What a payload checks before staging from this dir: the source tree the suites
-        // were built from (crate::warmth::worktree_tree, taken before the build started) and
+        // were built from (crate::warmth::test_tree_name, taken before the build started) and
         // which suites. Any later source change makes it stale; the payload refuses then.
         if let Some(tree) = start.as_str() {
             std::fs::write(
@@ -1015,6 +1027,17 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         b.stage("inputs-moved","fail",format!("{} build input(s) changed while this build ran, so it built neither tree; no stamp or warm receipt written. Rebuild.",paths.len()),0,json!(paths.into_iter().take(8).collect::<Vec<_>>()))?;
         return b.finish();
     }
+    let makes_media = !s(cfg, "boot_media_rel", "").is_empty();
+    if !makes_media {
+        // An image from when this arch still booted would pass for this build's.
+        for iso in ["livecd.iso", "bootcd.iso"] {
+            match std::fs::remove_file(b.dir.join(iso)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
     b.helper("stamp", json!({"cold":cold}))?;
     b.stage(
         "stamp",
@@ -1041,7 +1064,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     b.stage(
         "artifact-check",
         "ok",
-        "media present + fresh",
+        if makes_media {
+            "media present + fresh"
+        } else {
+            "build fresh; this arch makes no boot media"
+        },
         0,
         json!([]),
     )?;

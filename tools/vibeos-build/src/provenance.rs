@@ -28,6 +28,23 @@ fn request_env() -> BTreeMap<String, String> {
         .unwrap_or_else(|| std::env::vars().collect())
 }
 pub const STAMP_NAME: &str = ".vibeos-build-stamp.json";
+
+/// Whether `arch` has a kernel of its own: exactly the arches that boot. i386 is user mode only.
+#[must_use]
+pub fn has_kernel(arch: &str) -> bool {
+    crate::gate_arches().contains(&arch)
+}
+/// The image, relative to `build-<arch>`, that says an arch is built as far as the post-link
+/// lints need: its kernel, or ntdll for an arch that has none.
+#[must_use]
+pub fn built_image(arch: &str) -> &'static str {
+    if has_kernel(arch) {
+        "ntoskrnl/ntoskrnl.exe"
+    } else {
+        "dll/ntdll/ntdll.dll"
+    }
+}
+
 pub const NON_BUILD_PATHSPEC: &[&str] = &[
     ":(exclude)docs",
     ":(exclude)*.md",
@@ -1583,7 +1600,9 @@ fn check_staleness(repo: &Path, arch: &str, cfg: &Config, store: &Path) -> Stale
 fn check_staleness_inner(repo: &Path, arch: &str, cfg: &Config, store: &Path) -> Result<Staleness> {
     let build = build_dir(repo, arch);
     let media = repo.join(&cfg.boot_media_rel);
-    if !media.is_file() {
+    // An empty path: the arch makes no boot media, and only the build is judged.
+    let makes_media = !cfg.boot_media_rel.is_empty();
+    if makes_media && !media.is_file() {
         return Ok(Staleness::stale(
             vec!["boot media absent — run `build`".into()],
             false,
@@ -1664,7 +1683,7 @@ fn check_staleness_inner(repo: &Path, arch: &str, cfg: &Config, store: &Path) ->
             }
         }
     }
-    if !mastered_elsewhere && sha_file(&media) != stamp.boot_media_sha {
+    if makes_media && !mastered_elsewhere && sha_file(&media) != stamp.boot_media_sha {
         reasons.push("boot media changed since stamp (rebuilt out of band?)".into());
     }
     if reasons.is_empty() {
@@ -2440,6 +2459,54 @@ mod index_copy_controls {
         std::thread::sleep(std::time::Duration::from_millis(1100));
         let after = tree_content_hash(repo, &rust_scope()).unwrap();
         assert_ne!(before, after, "same-size edit missed by the tree hash");
+    }
+}
+#[cfg(test)]
+mod no_boot_media {
+    use super::*;
+    #[test]
+    fn an_arch_without_media_is_judged_by_its_build_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let git = |args: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        fs::create_dir_all(repo.join("sdk/lib/rust")).unwrap();
+        fs::write(repo.join("sdk/lib/rust/a.rs"), "pub fn x() {}\n").unwrap();
+        fs::write(repo.join(".gitignore"), "build-*/\n").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "a"]);
+        let build = repo.join("build-i386");
+        fs::create_dir_all(&build).unwrap();
+        fs::write(build.join("build.ninja"), "").unwrap();
+        let cfg = |rel: &str| Config {
+            boot_media_rel: rel.into(),
+            staged_bins_rel: vec![],
+            needs_mkramdisk: false,
+        };
+        let judge = |c: &Config| check_staleness(repo, "i386", c, &repo.join("store"));
+        let unbuilt = judge(&cfg(""));
+        assert!(
+            !unbuilt.fresh && !unbuilt.media_missing,
+            "{:?}",
+            unbuilt.reasons
+        );
+        let stamp = make_stamp(repo, "i386", true, 0, &cfg("")).unwrap();
+        fs::write(build.join(STAMP_NAME), serde_json::to_vec(&stamp).unwrap()).unwrap();
+        let built = judge(&cfg(""));
+        assert!(built.fresh && !built.media_missing, "{:?}", built.reasons);
+        assert!(judge(&cfg("build-i386/livecd.iso")).media_missing);
+        fs::write(repo.join("sdk/lib/rust/a.rs"), "pub fn moved() {}\n").unwrap();
+        assert!(!judge(&cfg("")).fresh);
     }
 }
 #[cfg(test)]

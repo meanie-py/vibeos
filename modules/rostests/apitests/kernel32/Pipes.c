@@ -107,8 +107,69 @@ VOID StartTestCORE17376(_In_ DWORD adReadBufferSize)
     trace("adReadBufferSize = %lu - COMPLETED\n", adReadBufferSize);
 }
 
+static DWORD WINAPI BlockedReader(_In_ PVOID Param)
+{
+    CHAR Buffer[4];
+    DWORD Read = 0;
+
+    ok(ReadFile((HANDLE)Param, Buffer, sizeof(Buffer), &Read, NULL), "ReadFile failed, error %lu\n", GetLastError());
+    return Read;
+}
+
+/* A child that inherits the end of a pipe its parent is reading can ask for its type at once.
+ * Every C runtime does so at startup. */
+static VOID Test_TypeWhileReading(VOID)
+{
+    SECURITY_ATTRIBUTES Inherit = { sizeof(Inherit), NULL, TRUE };
+    STARTUPINFOA Startup = { sizeof(Startup) };
+    PROCESS_INFORMATION Info;
+    HANDLE Read, Write, Thread;
+    CHAR Path[MAX_PATH], Command[MAX_PATH + 60];
+    DWORD Wait, Code = 0, Written;
+
+    if (!CreatePipe(&Read, &Write, &Inherit, 0))
+    {
+        ok(FALSE, "CreatePipe failed, error %lu\n", GetLastError());
+        return;
+    }
+    Thread = CreateThread(NULL, 0, BlockedReader, Read, 0, NULL);
+    Sleep(300);
+
+    GetModuleFileNameA(NULL, Path, _countof(Path));
+    sprintf(Command, "\"%s\" Pipes type %Iu", Path, (ULONG_PTR)Read);
+    if (CreateProcessA(NULL, Command, NULL, NULL, TRUE, 0, NULL, NULL, &Startup, &Info))
+    {
+        Wait = WaitForSingleObject(Info.hProcess, 20000);
+        ok(Wait == WAIT_OBJECT_0, "The child waits for its parent's read\n");
+        ok(WaitForSingleObject(Thread, 0) == WAIT_TIMEOUT, "The read ended early\n");
+        WriteFile(Write, "done", 4, &Written, NULL);
+        WaitForSingleObject(Info.hProcess, 20000);
+        GetExitCodeProcess(Info.hProcess, &Code);
+        ok(Code == 100 + FILE_TYPE_PIPE, "Child returned %lu\n", Code);
+        CloseHandle(Info.hProcess);
+        CloseHandle(Info.hThread);
+    }
+    else
+    {
+        ok(FALSE, "CreateProcess failed, error %lu\n", GetLastError());
+        WriteFile(Write, "done", 4, &Written, NULL);
+    }
+    WaitForSingleObject(Thread, 20000);
+    GetExitCodeThread(Thread, &Code);
+    ok(Code == 4, "Read %lu bytes\n", Code);
+    CloseHandle(Thread);
+    CloseHandle(Read);
+    CloseHandle(Write);
+}
+
 START_TEST(Pipes)
 {
+    char **argv;
+
+    if (winetest_get_mainargs(&argv) >= 4 && !strcmp(argv[2], "type"))
+        ExitProcess(100 + GetFileType((HANDLE)(ULONG_PTR)_strtoui64(argv[3], NULL, 10)));
+
+    Test_TypeWhileReading();
     StartTestCORE17376(MINBUFFERSIZE);
     StartTestCORE17376(MAXBUFFERSIZE);
 }

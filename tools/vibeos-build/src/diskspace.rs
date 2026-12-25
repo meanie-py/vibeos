@@ -1539,7 +1539,9 @@ mod tests {
     fn a_finished_childs_writes_still_count() {
         use std::io::{BufRead, BufReader};
         use std::process::{Command, Stdio};
-        let tmp = tempfile::Builder::new().tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        // On a disk, which /tmp may not be, and out of the sources, whose name it changed.
+        let exe = std::env::current_exe().unwrap();
+        let tmp = tempfile::Builder::new().tempdir_in(exe.parent().unwrap()).unwrap();
         let dd = "dd if=/dev/zero of=\"$0\" bs=1M count=8 conv=fsync status=none && echo done && read _";
         let mut shell = Command::new("sh")
             .args(["-c", dd])
