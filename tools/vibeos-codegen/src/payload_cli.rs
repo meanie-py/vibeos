@@ -53,7 +53,7 @@ fn winetest_pair(raw: Vec<String>) -> Result<u8, String> {
         for (rel, text) in pair::render(p)? {
             let path = root.join("tools/payloads").join(&rel);
             fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-            if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+            if !crate::holds(&path, text.as_bytes()) {
                 fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
                 println!("wrote tools/payloads/{rel}");
             }
@@ -242,7 +242,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     }
     for (i, (path, text)) in outputs.iter().enumerate() {
         if check {
-            if fs::read(path).ok().as_deref() != Some(text.as_bytes()) {
+            if !crate::holds(path, text.as_bytes()) {
                 stale = true;
                 eprintln!("DRIFT: {}", path.display());
             }

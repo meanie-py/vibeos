@@ -168,8 +168,7 @@ ObReference OK pass=1224 fail=722 skip=65 exit=0
     assert ObReference.c:82
     assert ObReference.c:85
     assert ObReference.c:86
-ObSecurity OK pass=695 fail=14 skip=0 exit=0
-    assert ObSecurity.c:153
+ObSecurity OK pass=697 fail=0 skip=0 exit=0
 ObSymbolicLink OK pass=154 fail=0 skip=0 exit=0
 ObType OK pass=78 fail=18 skip=0 exit=0
     assert ObType.cpp:288
@@ -318,4 +317,5 @@ CcCopyWrite OK pass=221 fail=13 skip=0 exit=0
     assert CcCopyWrite_drv.c:449
     assert CcCopyWrite_drv.c:450
 KeNmi OK pass=28 fail=0 skip=0 exit=0
-KeProcessor OK pass=4 fail=0 skip=0 exit=0
+KeProcessor OK pass=6 fail=0 skip=0 exit=0
+MmGrowStack OK pass=20 fail=0 skip=0 exit=0

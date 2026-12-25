@@ -4,7 +4,8 @@
 //! licences of that C ask for it to be kept. `tools/codegen rust-notices` writes it from the C
 //! (vibeos_codegen::rust_notices); this rule keeps it there:
 //! - a file listed in tools/rust-notices.tsv holds its C's notice, unedited and up to date;
-//! - a file with a `// Translated to Rust from` line is listed;
+//! - a file with a `// Translated to Rust from` line is listed, and so is one of generated
+//!   tables, whose first line names its C (rustconv.c_data_port);
 //! - a file that looks translated is listed there or in tools/rust-notices-review.tsv. It does
 //!   when tools/cohab-registry.json names it, or when it defines a function that a C file of the
 //!   same module defines and at most one other C file does.
@@ -18,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::LazyLock;
 use vibeos_codegen::rust_notices::{
-    check_row, load, load_review, own_block, read_sources, wanted, MAP,
+    check_row, load, load_review, own_block, read_sources, tables_of, wanted, MAP,
 };
 
 pub struct RustNotices;
@@ -101,6 +102,9 @@ impl Rule for RustNotices {
             let add = |c: &str| format!("`tools/codegen rust-notices --add {rs} {c}`");
             if own_block(&f.text).is_some() {
                 return Some(format!("{rs}: says what it was translated from but is not in {MAP}; {}", add("<c>...")));
+            }
+            if let Some(from) = tables_of(&f.text) {
+                return Some(format!("{rs}: holds the tables of {from}, without its copyright notice; {}", add(from)));
             }
             if review.contains(&*rs) || SKIP.is_match(&rs) {
                 return None;

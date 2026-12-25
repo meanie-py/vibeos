@@ -14,6 +14,17 @@ static mut CsrSecurityQos: SECURITY_QUALITY_OF_SERVICE = SECURITY_QUALITY_OF_SER
 };
 static mut CsrProcessSequenceCount: u32 = 5;
 
+/// A port of a process that has connected again since. A 32-bit process connects twice, from its
+/// 64-bit half and from its 32-bit one, and both stay in use; `ClientPort` holds only the last. The
+/// C overwrote the first and never closed it, one handle for every 32-bit process.
+/// Guarded by `CsrProcessLock`.
+pub struct EarlierPort {
+    pub next: *mut EarlierPort,
+    pub process: PCSR_PROCESS,
+    pub port: HANDLE,
+}
+pub static mut CsrEarlierPorts: *mut EarlierPort = core::ptr::null_mut();
+
 const PROCESS_PRIORITY_NORMAL_FOREGROUND: KPRIORITY = 9;
 
 #[no_mangle]
@@ -43,6 +54,18 @@ pub unsafe extern "system" fn CsrSetToShutdownPriority() {
 
 #[no_mangle]
 pub unsafe extern "system" fn CsrProcessRefcountZero(CsrProcess: PCSR_PROCESS) {
+    // Before CsrRemoveProcess, which releases the lock.
+    let mut link: *mut *mut EarlierPort = &raw mut CsrEarlierPorts;
+    while !(*link).is_null() {
+        let earlier = *link;
+        if (*earlier).process == CsrProcess {
+            *link = (*earlier).next;
+            NtClose((*earlier).port);
+            RtlFreeHeap(CsrHeap, 0, earlier as *mut core::ffi::c_void);
+        } else {
+            link = &raw mut (*earlier).next;
+        }
+    }
     CsrRemoveProcess(CsrProcess);
     if !(*CsrProcess).NtSession.is_null() {
         CsrDereferenceNtSession((*CsrProcess).NtSession, STATUS_SUCCESS);

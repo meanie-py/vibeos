@@ -113,6 +113,10 @@ def _select(worktrees: list[Path], only) -> list[Path]:
 
 
 def prune(args, repo: Path) -> int:
+    if getattr(args, "share", False):
+        # Falling through would make `--share --apply` a full prune.
+        print("PRUNE_REFUSED: --share is in the native door only (unset VIBEOS_PRUNE_DOOR)")
+        return 2
     refusal = _unhonoured(args)
     if refusal:
         print(f"PRUNE_REFUSED: {refusal}")

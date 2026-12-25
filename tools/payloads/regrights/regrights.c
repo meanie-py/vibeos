@@ -252,7 +252,7 @@ int main(void)
         strcpy(path, "HKLM"); walk(user, HKEY_LOCAL_MACHINE, "", path, 4, -1);
         strcpy(path, "HKU"); walk(user, HKEY_USERS, "", path, 3, -1);
         SAY("walk done: %lu keys\n", walked);
-    }
+    } else SAY("INFO registry walk: NOT RUN as this user, only in the boot without a logon\n");
     SAY("done VERDICT=%s (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures != 0;
 }

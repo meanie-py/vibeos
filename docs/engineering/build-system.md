@@ -1120,6 +1120,11 @@ therefore admit at most 18 simultaneous Ninja jobs on this 24-logical-CPU host.
 This bounds compiler-process fanout, not rustc/LLVM internal threads or memory.
 Windows-host boot capacity is unchanged. Debug info and cache settings are unchanged.
 
+An optional file `build-policy.ninja-steps` beside the policy (one number, 1 to the slot
+count) sets how many steps ninja may start in one build. The job slots
+(`max_builds` x `ninja_jobs`) stay the same, so it lets a build use slots that nobody else
+holds. Without the file a build starts `ninja_jobs` steps. The value is the user's decision.
+
 The policy lives at `<HOSTLOCK_DIR>/build-policy.json`, outside worktrees.
 CPU clients pin it under a shared lock from admission through permit release;
 activation/rollback requires the exclusive lock. Invalid policy, conflicting

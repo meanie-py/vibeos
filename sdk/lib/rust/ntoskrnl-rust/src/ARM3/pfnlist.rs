@@ -505,9 +505,10 @@ pub unsafe extern "system" fn MiRemoveAnyPage(Color: ULONG) -> PFN_NUMBER {
                     // Free and zeroed are empty: repurpose a cached section page, as
                     // Windows takes from standby (upstream left this branch empty).
                     let page = MiRemoveRosStandbyPage();
-                    if page != 0 {
-                        return page;
-                    }
+                    // Pages are counted as available, but every list is empty. Answer "none"
+                    // rather than take LIST_HEAD for a page number.
+                    ntkrnl_sys::ASSERT!(page != 0);
+                    return page;
                 }
             }
         }
@@ -544,10 +545,11 @@ pub unsafe extern "system" fn MiRemoveZeroPage(Color: ULONG) -> PFN_NUMBER {
                 if page_index == LIST_HEAD {
                     // As in MiRemoveAnyPage; a repurposed page holds its old contents.
                     let page = MiRemoveRosStandbyPage();
+                    ntkrnl_sys::ASSERT!(page != 0);
                     if page != 0 {
                         MiZeroPhysicalPage(page);
-                        return page;
                     }
+                    return page;
                 }
             }
         } else {

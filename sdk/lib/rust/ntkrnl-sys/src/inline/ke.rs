@@ -150,19 +150,11 @@ pub unsafe fn KeGetPcr() -> ddk::PKPCR {
 }
 
 // ============================================================================
-// KeGetCurrentProcessorNumber (FORCEINLINE). UP kernel: constant 0. SMP:
-// Prcb->Number via the per-arch PCR — a hardcoded 0 here silently poisons
-// the IPI completion protocol / dispatcher remote-IPI branch / freeze CPU
-// identity on every CPU but the BSP (smp-bringup M3 audit, item 3).
+// KeGetCurrentProcessorNumber (FORCEINLINE): Prcb->Number via the per-arch PCR,
+// with or without the `smp` feature. Drivers are built without it and run on the
+// SMP kernel too: a constant 0 gave ndis one IndicatedPacket slot for all CPUs.
 // ============================================================================
 
-#[cfg(not(feature = "smp"))]
-#[inline]
-pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
-    0
-}
-
-#[cfg(feature = "smp")]
 #[inline]
 pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
     // The CPU accessor accounts for each architecture’s Number width.

@@ -468,14 +468,26 @@ pub fn check(c: &Config, text: &str, optional_staged: &[String]) -> Result<Value
             .into_iter()
             .map(|s| format!("{s}:--list")),
     );
-    if missing.is_empty() && wrong.is_empty() && lost.is_empty() {
+    // Any program winlogon tried and failed to start, graded or not.
+    let not_started: Vec<(String, String)> =
+        re(r"\[WINLOGON\] (?:ARM64: )?CreateProcessW\(([^)\n]+)\) FAILED \(error (\d+)\)")
+            .captures_iter(text)
+            .map(|c| (c[1].to_owned(), c[2].to_owned()))
+            .collect();
+    if missing.is_empty() && wrong.is_empty() && lost.is_empty() && not_started.is_empty() {
         return Ok(Value::Null);
     }
-    let mut salient: Vec<_> = lost
+    let mut salient: Vec<_> = not_started
         .iter()
-        .map(|l| format!("winetest {l} started and never reported — the guest crashed or hung"))
+        .map(|(g, e)| format!("{g} could not be started (error {e})"))
         .collect();
-    if missing.len() == c.ladder.len() {
+    salient.extend(
+        lost.iter().map(|l| {
+            format!("winetest {l} started and never reported — the guest crashed or hung")
+        }),
+    );
+    // With other guests on the media, silence from all of them is a launch failure: name them.
+    if missing.len() == c.ladder.len() && not_started.is_empty() && optional_staged.is_empty() {
         return Ok(
             json!({"classification":"LADDER_NOT_STAGED","salient":["no ladder guest reported a verdict — the media has no WoW64 guests staged","arm64 stages them only under VIBEOS_FEX=1: `VIBEOS_FEX=1 ./vibeos-cli build --arch arm64`","amd64 stages from dll/win32/wow64cpu/CMakeLists.txt; guests build via tools/fex/build-hello-compute.sh"]}),
         );
@@ -483,11 +495,13 @@ pub fn check(c: &Config, text: &str, optional_staged: &[String]) -> Result<Value
     salient.extend(wrong.into_iter().map(|(g, got, want)| {
         format!("{g}.exe exit = 0x{got:04x} (want 0x{want:04x}) — see [{g}] serial lines")
     }));
-    salient.extend(
-        missing
-            .into_iter()
-            .map(|g| format!("{g}.exe never reported a verdict (crashed, hung, or not staged)")),
-    );
+    salient.extend(missing.into_iter().map(|g| {
+        if text.contains(&format!("[WINLOGON] {g}.exe (")) {
+            format!("{g}.exe started and never reported a verdict (crashed or hung)")
+        } else {
+            format!("{g}.exe was never started")
+        }
+    }));
     Ok(json!({"classification":"LADDER_FAIL","salient":salient}))
 }
 pub fn diagnostic_tail(c: &Config, seen: &BTreeMap<String, u64>) -> String {
@@ -1193,6 +1207,28 @@ mod tests {
         }
         assert!(absent(guests_to_refresh(&c, &repo).unwrap()).is_empty());
         fs::remove_dir_all(&repo).unwrap();
+    }
+    #[test]
+    fn a_program_that_never_starts_fails_by_name() {
+        let c = Config::default();
+        let salient = |text: &str, staged: &[&str]| {
+            let staged: Vec<String> = staged.iter().map(|g| g.to_string()).collect();
+            check(&c, text, &staged).unwrap()["salient"].to_string()
+        };
+        let all: String = c
+            .ladder
+            .iter()
+            .map(|(g, want)| format!("[WINLOGON] {g}.exe exit = 0x{want:x}\n"))
+            .collect();
+        assert_eq!(check(&c, &all, &[]).unwrap(), Value::Null);
+        assert!(salient(&all, &["reg64"]).contains("reg64.exe was never started"));
+        let hung = format!("{all}[WINLOGON] reg64.exe (x86-64 guest) created (PID 9) - waiting\n");
+        assert!(salient(&hung, &["reg64"]).contains("reg64.exe started and never reported"));
+        // Nothing started although the media has guests: every name, not "not staged".
+        assert!(salient("", &["reg64"]).contains("hello32.exe was never started"));
+        // A program nobody grades still counts when its start fails.
+        let calc = format!("{all}[WINLOGON] CreateProcessW(calc.exe) FAILED (error 5)\n");
+        assert!(salient(&calc, &[]).contains("calc.exe could not be started (error 5)"));
     }
     #[test]
     fn native_x86_never_borrows_arm64_media() {
