@@ -461,7 +461,7 @@ nt-rust 3
 ntdll-rust 362
 ntdll-sys 20
 ntdsapi-rust 10
-ntkrnl-sys 833
+ntkrnl-sys 832
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
