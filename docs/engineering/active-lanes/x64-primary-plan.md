@@ -1212,7 +1212,8 @@ tree built no rostests. So, in order:
    - the `gcc.cmake` kernel-kind arm (:808-833), `cargo-cell-args.sh:15, 52-57` and
      `[target.i686-kernel]` in `sdk/lib/rust/.cargo/config.toml:18`. No crate under
      `sdk/lib/rust` has an `i686-kernel.json`, so they match nothing. The only
-     `i686-kernel.json` left is `tools/spec-stubs-core/`'s. *(All of these are gone since step 7.)*
+     `i686-kernel.json` left is `tools/spec-stubs-core/`'s, gone since step 7. Step 7 left the arms and the section, without the
+     nightly pin and the `-sse` flag they read;
    - `ntkrnl-sys/src/{bindgen,hal_bindgen,offset_check,size_check}_i386.rs` and
      `inline/ke_i386.rs`, with the 8 `scan_cc_mismatch` baseline rows for `bindgen_i386.rs`;
    - 30 files under `ntoskrnl/*/i386` and `boot/freeldr/*/i386`, classified in

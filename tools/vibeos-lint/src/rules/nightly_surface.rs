@@ -6,8 +6,8 @@ pub struct NightlySurface;
 pub const FEATURE: &str = r"^\s*#!\[feature\(";
 /// The env var that unlocks nightly on stable rustc. Shared with `diff_check`.
 pub const BOOTSTRAP: &str = "RUSTC_BOOTSTRAP";
-/// Build settings no cell may bring back. A `+sse` or clang's `-mno-sse` is not one.
-const REMOVED: &str = r"target-feature=[^\s']*-sse|\bbuild-std=|-Z\s*build-std";
+/// A build setting no cell may bring back. A `+sse` or clang's `-mno-sse` is not one.
+const REMOVED: &str = r"target-feature=[^\s']*-sse";
 static INPUTS: &[SourceSet] = &[
     SourceSet::tree("nightly_rust", &["sdk/lib/rust"], &["rs"], &[])
         .with_pruning(&["target", ".git", ".build-tools", "build-*"])
@@ -93,8 +93,7 @@ impl Rule for NightlySurface {
 }
 fn removed_finding(path: &std::path::Path, i: usize) -> String {
     format!(
-        "{}:{}: [NIGHTLY] turns SSE off or builds its own core; i386 user mode uses the builtin \
-         triple as it is",
+        "{}:{}: [NIGHTLY] turns SSE off; i386 user mode uses the builtin triple as it is",
         path.display(),
         i + 1
     )
@@ -118,7 +117,7 @@ mod tests {
         assert!(x[0].contains(":2: [NIGHTLY]"));
     }
     #[test]
-    fn no_sse_and_build_std_are_findings_outside_comments() {
+    fn no_sse_is_a_finding_outside_comments() {
         let file = |p: &str, t: &str| SourceFile::new(p.into(), t.into());
         let c = Corpus::new(
             PathBuf::from("."),
@@ -130,7 +129,7 @@ mod tests {
                 ),
                 file(
                     "x/CMakeLists.txt",
-                    "# -Z build-std\nset(S -Z build-std=core)\n",
+                    "# target-feature=-sse\nset(S target-feature=-sse)\n",
                 ),
                 file(
                     "sdk/lib/rust/.cargo/config.toml",

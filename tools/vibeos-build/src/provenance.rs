@@ -778,13 +778,18 @@ fn store_refs(repo: &Path, arch: &str, store: &Path) -> Result<BTreeMap<String, 
         format!("-{arch}-cargo-link/"),
         format!("/cell-link-v1-{arch}-"),
     ];
-    let (owners, me) = (Owners::load(store.join("v1/ref-owners-v1.bin")), lane_id(&lane));
+    let (owners, me) = (
+        Owners::load(store.join("v1/ref-owners-v1.bin")),
+        lane_id(&lane),
+    );
     let mut paths = vec![];
     for entry in fs::read_dir(refs)? {
         let path = entry?.path();
         let id = path.file_name().and_then(|n| name_id(n.to_str()?));
         if path.extension().is_some_and(|s| s == "json")
-            && id.and_then(|id| owners.owner(&id).copied()).is_none_or(|o| o == me)
+            && id
+                .and_then(|id| owners.owner(&id).copied())
+                .is_none_or(|o| o == me)
         {
             paths.push(path);
         }
@@ -799,13 +804,17 @@ fn store_refs(repo: &Path, arch: &str, store: &Path) -> Result<BTreeMap<String, 
             && markers.iter().any(|m| fields[1].contains(m)))
         .then(|| Some((fields[2].to_owned(), mt(path).ok()?, path.clone())))?
     };
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(16);
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(16);
     let found: Vec<_> = std::thread::scope(|scope| {
         let jobs: Vec<_> = paths
             .chunks(paths.len().div_ceil(threads).max(1))
             .map(|part| scope.spawn(move || part.iter().filter_map(read).collect::<Vec<_>>()))
             .collect();
-        jobs.into_iter().flat_map(|j| j.join().expect("reference reader panicked")).collect()
+        jobs.into_iter()
+            .flat_map(|j| j.join().expect("reference reader panicked"))
+            .collect()
     });
     let mut newest: BTreeMap<String, (f64, PathBuf)> = BTreeMap::new();
     for (body, mtime, path) in found {
@@ -2133,7 +2142,11 @@ mod tests {
         let put = |n: u8, body: &str, lane: &str, known: Option<&str>| {
             let file = format!("{n:064x}.json");
             let consumer = format!("cargo:x|/t/cell-link-v1-amd64-0/o|{body}|x");
-            fs::write(store.join("v1/refs").join(&file), json!({"lane": lane, "consumer": consumer}).to_string()).unwrap();
+            fs::write(
+                store.join("v1/refs").join(&file),
+                json!({"lane": lane, "consumer": consumer}).to_string(),
+            )
+            .unwrap();
             known.map(|k| (name_id(&file).unwrap(), lane_id(k)))
         };
         let new: Vec<_> = [
@@ -2146,8 +2159,17 @@ mod tests {
         .into_iter()
         .flatten()
         .collect();
-        let bodies = || store_refs(&repo, "amd64", &store).unwrap().into_keys().collect::<Vec<_>>();
-        assert_eq!(bodies(), ["listed", "not-opened", "unlisted"], "no list: all are read");
+        let bodies = || {
+            store_refs(&repo, "amd64", &store)
+                .unwrap()
+                .into_keys()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            bodies(),
+            ["listed", "not-opened", "unlisted"],
+            "no list: all are read"
+        );
         Owners::load(store.join("v1/ref-owners-v1.bin")).learn(new, 4, |_| true);
         assert_eq!(bodies(), ["listed", "unlisted"]);
         assert!(store_refs(&repo, "i386", &store).unwrap().is_empty());

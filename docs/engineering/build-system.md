@@ -108,9 +108,9 @@ fallbacks (drift-guarded by the `committed_drift` binary lint (`./vibeos-cli che
 rustc links the *prebuilt* `core`/`alloc`/`compiler_builtins` that rustup ships for the exact
 triple: `x86_64-pc-windows-gnu`, `aarch64-pc-windows-gnullvm` and, for i386 user mode,
 `i686-pc-windows-gnu` with its default SSE2. Everything is on pinned **stable**
-(`rust-toolchain.toml`). There is no custom target json and no `-Z build-std`; the i386 kernel
+(`rust-toolchain.toml`). No cell uses a custom target json or `-Z build-std`; the i386 kernel
 and the i386 spec stubs were the last to need them, for a no-SSE softfloat target.
-`scan_nightly_surface` refuses `build-std` and a `-sse` target feature.
+`scan_nightly_surface` refuses a `-sse` target feature.
 
 **The policy lives in `gcc.cmake:add_cargo_module`** and is mirrored in three re-runners
 that must stay in sync: `tests/qemu/cli/lints.py`, `tools/cargo_orchestrate.py`, and
