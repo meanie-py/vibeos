@@ -1,6 +1,6 @@
 //! Replaces the path of a 32-bit program's file call by the one `fs_redirect` finds for it.
 
-use core::ptr::{addr_of_mut, null_mut};
+use core::ptr::{addr_of_mut, copy_nonoverlapping, null_mut};
 use core::slice::from_raw_parts;
 use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
@@ -31,18 +31,6 @@ impl Text {
     fn chars(&self) -> &[u16] {
         // SAFETY: `at` holds `len` initialized characters, ours alone.
         unsafe { from_raw_parts(self.at, self.len) }
-    }
-
-    /// A copy of `len` characters of the guest's; None if they can't be read.
-    fn of_guest(from: *const u16, len: usize) -> Option<Self> {
-        let text = Self::new(len)?;
-        // SAFETY: `text` holds `len` characters. A fault while reading ends only the copy.
-        let read = unsafe {
-            page_fault_try(|| {
-                core::ptr::copy_nonoverlapping(from.cast::<u8>(), text.at.cast(), len * 2)
-            })
-        };
-        read.map(|()| text)
     }
 
     fn collect(chars: impl Iterator<Item = u16> + Clone) -> Option<Self> {
@@ -202,11 +190,15 @@ pub(super) unsafe fn redirect(
     if name.Buffer == 0 || name.Length < 2 {
         return None;
     }
-    // A name that can't be read stays, for the kernel to refuse.
-    let path = Text::of_guest(
-        name.Buffer as usize as *const u16,
-        usize::from(name.Length / 2),
-    )?;
+    // A copy: a name that can't be read stays, for the kernel to refuse.
+    let path = Text::new(usize::from(name.Length / 2))?;
+    page_fault_try(|| {
+        copy_nonoverlapping(
+            name.Buffer as usize as *const u8,
+            path.at.cast(),
+            path.len * 2,
+        )
+    })?;
     let path = path.chars();
     let windows = windows_folder();
     let whole;
