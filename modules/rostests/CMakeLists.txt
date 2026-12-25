@@ -17,6 +17,8 @@ add_definitions(-DHAVE_APITEST)
 # and kmtest.exe has nothing to do without its drivers. ENABLE_ROSTESTS_KMTESTS may stay on.
 if(NOT ARCH STREQUAL "i386")
     add_subdirectory(kmtests)
+elseif(ENABLE_ROSTESTS_KMTESTS)
+    message(STATUS "ENABLE_ROSTESTS_KMTESTS has no effect on i386: there is no i386 kernel to test")
 endif()
 
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
