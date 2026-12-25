@@ -606,8 +606,12 @@ pub unsafe extern "system" fn IdeVerify(
 const SCSIOP_SYNCHRONIZE_CACHE16: ULONG = 0x91;
 
 /// Has the disk write its cache to the medium. Like any request it is queued, and ends with the
-/// disk's interrupt, so a disk that takes seconds holds up nobody else and its error is
-/// reported. It isn't marked as reorderable, so the queue keeps it behind earlier writes.
+/// disk's interrupt, so a disk that takes seconds holds up only the other disk on its IDE channel
+/// (up to about 42 seconds, at most once in five minutes) and its error is reported. It isn't
+/// marked as reorderable, so the queue keeps it behind earlier writes.
+///
+/// Cost: a boot sends about 70. In QEMU neither an installation nor a boot got measurably slower
+/// (2026-12-24). A real hard disk waits for the platter each time; that isn't measured.
 unsafe fn ide_flush_cache(
     deviceExtension: PHW_DEVICE_EXTENSION,
     Srb: PSCSI_REQUEST_BLOCK,
