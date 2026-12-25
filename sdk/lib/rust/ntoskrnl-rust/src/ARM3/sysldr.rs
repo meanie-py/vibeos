@@ -127,17 +127,15 @@ pub unsafe extern "system" fn MiLoadImageSection(
 
     last_pte = pointer_pte.add((pte_count) as usize);
     driver_base = MiPteToAddress(pointer_pte);
-    *image_base = driver_base;
-
     old_irql = MiAcquirePfnLock();
 
     // The load fails when there are not enough free pages for the image.
     if MmAvailablePages < pte_count as PFN_NUMBER {
         MiReleasePfnLock(old_irql);
         MiReleaseSystemPtes(pointer_pte, pte_count, SystemPteSpace);
-        *image_base = core::ptr::null_mut();
         return STATUS_INSUFFICIENT_RESOURCES;
     }
+    *image_base = driver_base;
 
     temp_pte = ValidKernelPte;
     while pointer_pte < last_pte {
@@ -1760,7 +1758,7 @@ pub unsafe extern "system" fn MmMakeKernelResourceSectionWritable() {
 }
 
 // EMPTY-BY-DESIGN: the C looks the driver up in a list, then answers FALSE either way.
-unsafe fn MiUseLargeDriverPage(
+fn MiUseLargeDriverPage(
     _number_of_ptes: ULONG,
     _image_base_address: *mut PVOID,
     _base_image_name: *mut _UNICODE_STRING,

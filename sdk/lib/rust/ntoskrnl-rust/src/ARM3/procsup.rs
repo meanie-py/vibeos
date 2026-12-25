@@ -582,9 +582,7 @@ pub unsafe extern "system" fn MmCreatePeb(
         if NtHeaders.is_null() {
             None
         } else {
-            Some(core::ptr::read_unaligned(
-                NtHeaders as *const _IMAGE_NT_HEADERS,
-            ))
+            ntkrnl_sys::probe::read_back(NtHeaders as *const _IMAGE_NT_HEADERS).ok()
         }
     });
     let Ok(Some(Nt)) = Captured else {
