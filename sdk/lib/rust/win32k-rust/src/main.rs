@@ -25,13 +25,9 @@ extern "C" {
     fn MsqDestroyMessageQueue(pti: PTHREADINFO);
     fn co_MsqInsertMouseMessage(msg: *mut MSG, flags: u32, extra: usize, hook: u32);
 }
-extern "C" {
-    // napi.h's W32K_SERVICE_TABLE: the service table (offset 0, what C calls Win32kSSDT),
-    // then the per-service failed-conversion bytes the kernel reads at Base + Limit.
-    static Win32kServiceTable: [usize; 0];
-    static Win32kSSPT: [u8; 0];
-    static Win32kNumberOfSysCalls: ULONG;
-}
+// napi.h's W32K_SERVICE_TABLE: the service table (Base, what C calls Win32kSSDT), then the
+// per-service failed-conversion bytes the kernel reads at Base + Limit (napi.rs, generated).
+use crate::napi::{Win32kNumberOfSysCalls, Win32kSSPT, Win32kServiceTable};
 // FreeFontSupport is FASTCALL (text.h: VOID FASTCALL FreeFontSupport(VOID)) —
 // the freetype.rs export is `@FreeFontSupport@0`, so declare it fastcall.
 #[cfg(target_arch = "x86")]
@@ -185,14 +181,14 @@ pub unsafe extern "system" fn AllocW32Process(
 
     ppiCurrent = ExAllocatePoolWithTag(
         NonPagedPool,
-        core::mem::size_of::<PROCESSINFO>() as _,
+        core::mem::size_of::<crate::wow64::ProcessInfoBlock>() as _,
         USERTAG_PROCESSINFO,
     ) as PPROCESSINFO;
     if ppiCurrent.is_null() {
         return STATUS_NO_MEMORY;
     }
 
-    RtlZeroMemory(ppiCurrent as *mut _, core::mem::size_of::<PROCESSINFO>());
+    RtlZeroMemory(ppiCurrent as *mut _, core::mem::size_of::<crate::wow64::ProcessInfoBlock>());
 
     PsSetProcessWin32Process(Process as _, ppiCurrent as *mut _, core::ptr::null_mut());
     IntReferenceProcessInfo(ppiCurrent);
@@ -294,6 +290,8 @@ unsafe fn UserProcessDestroy(Process: PEPROCESS) -> NTSTATUS {
         ZwClose((*ppiCurrent).hdeskStartup as HANDLE);
         (*ppiCurrent).hdeskStartup = core::ptr::null_mut();
     }
+
+    crate::desktop::ReleaseProcessDesktopViews(ppiCurrent);
 
     /* Clean up the process icon cache */
     IntCleanupCurIconCache(ppiCurrent);
@@ -571,7 +569,7 @@ pub unsafe extern "system" fn InitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
 
     /* Initialize the CLIENTINFO */
     pci = (*pTeb).Win32ClientInfo.as_mut_ptr() as PCLIENTINFO;
-    RtlZeroMemory(pci as *mut core::ffi::c_void, core::mem::size_of_val(&*pci));
+    RtlZeroMemory(pci as *mut core::ffi::c_void, core::mem::size_of::<_CLIENTINFO>());
     (*pci).ppi = (*ptiCurrent).ppi;
     (*pci).fsHooks = (*ptiCurrent).fsHooks;
     (*pci).dwTIFlags = (*ptiCurrent).TIF_flags;
@@ -690,6 +688,7 @@ pub unsafe extern "system" fn InitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
         (*ptiCurrent).TIF_flags |= TIF_ALLOWFOREGROUNDACTIVATE;
     }
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     /* Create the default input context */
     if IS_IMM_MODE() {
@@ -739,6 +738,7 @@ pub unsafe extern "system" fn ExitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
 
     (*ptiCurrent).TIF_flags |= TIF_INCLEANUP;
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     ppiCurrent = (*ptiCurrent).ppi;
 
@@ -759,6 +759,7 @@ pub unsafe extern "system" fn ExitThreadCallback(Thread: PETHREAD) -> NTSTATUS {
 
     (*ptiCurrent).TIF_flags |= TIF_DONTATTACHQUEUE;
     (*(*ptiCurrent).pClientInfo).dwTIFlags = (*ptiCurrent).TIF_flags;
+    crate::wow64::Wow64SyncClientInfo(ptiCurrent);
 
     UserCloseClipboard();
 
@@ -902,10 +903,10 @@ pub unsafe extern "system" fn DriverEntry(
     let mut GlobalUserHeapBase: PVOID = core::ptr::null_mut();
 
     let Result = KeAddSystemServiceTable(
-        Win32kServiceTable.as_ptr() as *mut _,
+        core::ptr::addr_of_mut!(Win32kServiceTable.Base) as *mut _,
         core::ptr::null_mut(),
         Win32kNumberOfSysCalls,
-        Win32kSSPT.as_ptr() as *mut _,
+        core::ptr::addr_of_mut!(Win32kSSPT) as *mut _,
         1,
     );
     if Result == 0u8 {
@@ -941,12 +942,13 @@ pub unsafe extern "system" fn DriverEntry(
 
     ExInitializeResourceLite(core::ptr::addr_of_mut!(UserLock) as *mut _);
     UserEnterExclusive();
-    gpsi = UserHeapAlloc(core::mem::size_of_val(&*gpsi)) as PSERVERINFO;
+    // gpsi is null until the allocation succeeds. Only its type has a size here.
+    gpsi = UserHeapAlloc(core::mem::size_of::<tagSERVERINFO>()) as PSERVERINFO;
     UserLeave();
     if gpsi.is_null() {
         return STATUS_UNSUCCESSFUL;
     }
-    RtlZeroMemory(gpsi as PVOID, core::mem::size_of_val(&*gpsi));
+    RtlZeroMemory(gpsi as PVOID, core::mem::size_of::<tagSERVERINFO>());
 
     Status = InitGdiHandleTable();
     if !NT_SUCCESS(Status) { return Status; }

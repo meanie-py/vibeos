@@ -143,9 +143,13 @@ def pick_entry(entries: list[dict], source: Path, repo_root: Path) -> dict | Non
         return None
     wanted = os.environ.get(_TARGET_ENV)
     if wanted:
-        named = [e for e in entries if (_entry_target(e) or ("", ""))[1] == wanted]
-        if named:
-            return named[0]
+        # A body-less cargo cell compiles its C in `<target>_shims` (the OBJECT library the
+        # cargo link replays), so that compile speaks for the target. wininet's inflate.c is
+        # also in a leftover `wininet_inflate` with other flags, and the two were refused.
+        for name in (wanted, f"{wanted}_shims"):
+            named = [e for e in entries if (_entry_target(e) or ("", ""))[1] == name]
+            if named:
+                return named[0]
     src_dir = source.resolve().parent
     owned: list[dict] = []
     for e in entries:
@@ -360,7 +364,12 @@ def _derived_cargo_user_entry(repo_root: Path, arch: str, source: Path) -> list[
     from . import profile_derive  # local: profile_derive is heavy and only needed here
 
     try:
-        derived = profile_derive.derive_source(source, repo_root, arch=arch, usermode=True)
+        # Focused: this is ONE source's compile command, so only an include THIS TU reaches
+        # may refuse it. Unfocused, shell32's C++ precomp.h (ATL, with no compile-db entry to
+        # carry sdk/lib/atl once every TU is flipped) refused the plain-C wine/shellpath.c.
+        derived = profile_derive.derive_source(
+            source, repo_root, arch=arch, usermode=True, focus=True
+        )
     except profile_derive.NoSourceOwner:
         return None
     except profile_derive.ProfileDeriveError:

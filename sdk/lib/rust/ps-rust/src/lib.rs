@@ -18,12 +18,18 @@
 pub use dbgprint_rust::dbgprint;
 pub use dbgprint_rust::dbg_print;
 
-#[cfg(target_arch = "x86")]
-pub mod i386;
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        crate::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 #[cfg(target_arch = "x86_64")]
 pub mod amd64;
 
 pub mod apphelp;
+mod class_names;
 pub mod debug;
 pub mod info_class;
 pub mod job;
@@ -42,3 +48,9 @@ pub mod thread;
 pub mod trace;
 pub mod win32;
 pub mod inlines;
+
+// One ordinary Object Manager pointer reference per successful handle lookup.
+pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: ntkrnl_sys::ob::ObReferenceObject,
+    dereference: ntkrnl_sys::ob::ObDereferenceObject,
+};

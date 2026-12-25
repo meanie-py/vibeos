@@ -2,6 +2,7 @@
 use win32k_sys::win32k::*;
 use ntkrnl_sys::ddk::{PsGetCurrentThreadWin32Thread};
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 
 // Not in ntkrnl_sys::base; declared per-file, as the crate does elsewhere.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
@@ -52,7 +53,7 @@ extern "C" {
 
 // EngGetTickCount32() = (ULONG)EngGetTickCount().  (eng.h)
 #[inline(always)]
-unsafe fn EngGetTickCount32() -> ULONG {
+pub unsafe fn EngGetTickCount32() -> ULONG {
     EngGetTickCount() as ULONG
 }
 
@@ -103,13 +104,6 @@ fn MAKELPARAM(l: WORD, h: WORD) -> LPARAM {
 }
 
 // RECTL_vSetRect — rect.h FORCEINLINE (no exported symbol).
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*prcl).left = left;
-    (*prcl).top = top;
-    (*prcl).right = right;
-    (*prcl).bottom = bottom;
-}
 
 // gpsi->ptCursor accessor. tagSERVERINFO ends with __bindgen_padding_0
 // representing the anonymous PERUSERSERVERINFO member; cast that tail to access
@@ -139,6 +133,22 @@ extern "system" {
 // ---- file-scope preamble (translated) ----
 pub static mut gMouseHistoryOfMoves: [MOUSEMOVEPOINT; 64] = unsafe { core::mem::zeroed() };
 pub static mut gcMouseHistoryOfMoves: INT = 0;
+/// How many slots of gMouseHistoryOfMoves hold a move, up to all of them.
+static mut gcMouseHistoryRecorded: usize = 0;
+
+/// Add a cursor position to the history GetMouseMovePointsEx reads. The caller holds the user
+/// lock exclusively.
+pub unsafe fn RecordMouseMove(x: LONG, y: LONG, time: DWORD, dwExtraInfo: ULONG_PTR) {
+    let Next = gcMouseHistoryOfMoves as usize;
+    gMouseHistoryOfMoves[Next] = MOUSEMOVEPOINT { x: x as _, y: y as _, time, dwExtraInfo };
+    gcMouseHistoryOfMoves = ((Next + 1) % 64) as INT;
+    gcMouseHistoryRecorded = core::cmp::min(gcMouseHistoryRecorded + 1, 64);
+}
+
+/// The move recorded `Age` moves before the newest one.
+unsafe fn MouseMoveByAge(Age: usize) -> MOUSEMOVEPOINT {
+    gMouseHistoryOfMoves[(gcMouseHistoryOfMoves as usize + 63 - Age) % 64]
+}
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
@@ -220,7 +230,7 @@ unsafe fn UserRawInputMouseProcess(pDeviceInfo: PINPUT_DEVICE_INFO, mid: PMOUSE_
     let hRawInput = crate::rawinput::UserCreateRawInput(
         pti,
         RIM_TYPEMOUSE,
-        pDeviceInfo as HANDLE,
+        crate::rawinput::RawInputDeviceHandle(pDeviceInfo),
         wParam,
         &rm as *const RAWMOUSE as *const c_void,
         core::mem::size_of::<RAWMOUSE>() as UINT,
@@ -385,14 +395,7 @@ pub unsafe extern "system" fn UserSendMouseInput(pmi: *mut MOUSEINPUT, bInjected
         Msg.time = EngGetTickCount32();
     }
 
-    gMouseHistoryOfMoves[gcMouseHistoryOfMoves as usize].x = ptCursor.x;
-    gMouseHistoryOfMoves[gcMouseHistoryOfMoves as usize].y = ptCursor.y;
-    gMouseHistoryOfMoves[gcMouseHistoryOfMoves as usize].time = Msg.time;
-    gMouseHistoryOfMoves[gcMouseHistoryOfMoves as usize].dwExtraInfo = (*pmi).dwExtraInfo;
-    gcMouseHistoryOfMoves += 1;
-    if gcMouseHistoryOfMoves as usize == ARRAYSIZE((*(&raw const gMouseHistoryOfMoves)).as_ptr() as *const _) as usize {
-        gcMouseHistoryOfMoves = 0;
-    }
+    RecordMouseMove(ptCursor.x, ptCursor.y, Msg.time, (*pmi).dwExtraInfo);
 
     if dwFlags & MOUSEEVENTF_MOVE != 0 {
         UserSetCursorPos(ptCursor.x, ptCursor.y, bInjected as DWORD, (*pmi).dwExtraInfo, 1);
@@ -797,59 +800,44 @@ pub unsafe extern "system" fn NtUserGetMouseMovePointsEx(
         return -1i32 as DWORD;
     }
 
-    UserEnterShared();
-
-    iRet = gcMouseHistoryOfMoves;
-
-    loop {
-        if Safeppt.x == 0 && Safeppt.y == 0 {
-            break;
-        }
-        if gMouseHistoryOfMoves[iRet as usize].x == Safeppt.x
-            && gMouseHistoryOfMoves[iRet as usize].y == Safeppt.y
-        {
-            if Safeppt.time != 0 {
-                if Safeppt.time == gMouseHistoryOfMoves[iRet as usize].time {
-                    break;
-                } else {
-                    iRet -= 1;
-                    if iRet < 0 {
-                        iRet = 63;
-                    }
-                    if iRet == gcMouseHistoryOfMoves {
-                        break;
-                    }
-                    continue;
-                }
-            }
-            break;
-        }
-        iRet -= 1;
-        if iRet < 0 {
-            iRet = 63;
-        }
-        if iRet == gcMouseHistoryOfMoves {
-            break;
-        }
+    // High resolution points are not kept; Windows' answer for a point it has no record of.
+    if resolution != GMMP_USE_DISPLAY_POINTS {
+        EngSetLastError(ERROR_POINT_NOT_FOUND);
+        return -1i32 as DWORD;
     }
 
-    'cleanup: {
-        match resolution {
-            GMMP_USE_DISPLAY_POINTS => {
-                if nBufPoints != 0 {
-                    let __SehStatus = SafeProbeForWrite(lpptOut as *mut _, cbSize as _, 1);
-                    if !NT_SUCCESS(__SehStatus) {
-                        SetLastNtError(__SehStatus);
-                        iRet = -1;
-                        break 'cleanup;
-                    }
+    UserEnterShared();
+
+    // Diverges from the C, which searched the history and then returned nBufPoints without
+    // copying a single point. Newest first, from the point asked for back to the oldest.
+    let Recorded = gcMouseHistoryRecorded;
+    let Found = (0..Recorded).find(|&Age| {
+        let Move = MouseMoveByAge(Age);
+        Move.x == Safeppt.x && Move.y == Safeppt.y && (Safeppt.time == 0 || Move.time == Safeppt.time)
+    });
+    match Found {
+        None => EngSetLastError(ERROR_POINT_NOT_FOUND),
+        Some(First) => {
+            let Count = core::cmp::min(Recorded - First, nBufPoints as usize);
+            iRet = Count as INT;
+            if Count != 0 {
+                let __SehStatus = SafeProbeForWrite(lpptOut as *mut _, (Count * cbSize as usize) as _, 1);
+                if !NT_SUCCESS(__SehStatus) {
+                    SetLastNtError(__SehStatus);
+                    iRet = -1;
                 }
-                iRet = nBufPoints;
             }
-            GMMP_USE_HIGH_RESOLUTION_POINTS => {}
-            _ => {
-                EngSetLastError(ERROR_POINT_NOT_FOUND);
-                iRet = -1;
+            for Index in 0..core::cmp::max(iRet, 0) as usize {
+                let Move = MouseMoveByAge(First + Index);
+                if !crate::copy::publish_to_user(
+                    lpptOut.add(Index) as *mut core::ffi::c_void,
+                    core::ptr::addr_of!(Move) as *const core::ffi::c_void,
+                    cbSize as usize,
+                ) {
+                    SetLastNtError(STATUS_ACCESS_VIOLATION);
+                    iRet = -1;
+                    break;
+                }
             }
         }
     }

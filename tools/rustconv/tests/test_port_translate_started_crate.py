@@ -58,3 +58,42 @@ def test_resolve_runs_the_full_integrate_on_unintegrated_modules(tmp_path, monke
     bare.write_text("use crate::prelude::*;\n\npub fn f() {}\n")
     port._ensure_integrated("uxtheme")
     assert ran == ["uxtheme"]
+
+
+def test_scaffold_rederives_switch_facts_when_it_changes_the_sys_crate(tmp_path, monkeypatch):
+    """jscript: derive measured case labels against the --replace-crate predecessor's
+    com-sys, seeded no facts, and scaffold then wrote an ntdll-sys crate -- translate's audit
+    refused dispex.c and jscript.c on 34 SWITCH_CONST_IN_BASE_HEADER errors."""
+    from types import SimpleNamespace as NS
+
+    import rustconv.port as port
+
+    state = {
+        "stem": "jscript",
+        "crate": "jscript-rust",
+        "module_dir": "dll/win32/jscript",
+        "tus": [],
+        "usermode": True,
+        "switch_facts": [],
+        "switch_enums": ["VT_BOOL"],
+        "stages": [],
+    }
+    crate = tmp_path / "jscript-rust"
+    (crate / "src").mkdir(parents=True)
+    sys_seq = iter(["com-sys", "ntdll-sys"])
+    fresh = NS(
+        findings=[NS(code="SWITCH_CONST_ENUM_PREFIXED", detail="`SCRIPTSTATE_STARTED` (x)")],
+        module=NS(is_usermode=True, crate_stem="jscript"),
+    )
+    monkeypatch.setattr(port, "load_state", lambda stem: state)
+    monkeypatch.setattr(port, "_crate_dir", lambda st: crate)
+    monkeypatch.setattr(port, "derive", lambda *a, **k: fresh)
+    monkeypatch.setattr(port.pd, "resolve_sys_crate", lambda *a: next(sys_seq))
+    monkeypatch.setattr(port.pd, "scaffold_crate", lambda *a, **k: [])
+    monkeypatch.setattr(port, "_switch_facts_all_arches", lambda *a: ["VT_BOOL"])
+    monkeypatch.setattr(port, "add_workspace_member", lambda c: False)
+    monkeypatch.setattr(port, "_seed_switch_facts", lambda st, p: None)
+    monkeypatch.setattr(port, "_record", lambda *a, **k: None)
+    port.stage_scaffold(tmp_path, None)
+    assert state["switch_facts"] == ["VT_BOOL"]
+    assert state["switch_enums"] == ["SCRIPTSTATE_STARTED"]

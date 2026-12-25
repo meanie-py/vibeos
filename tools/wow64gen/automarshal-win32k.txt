@@ -17,3 +17,9 @@ NtUserGetCursorInfo           # CURSORINFO        20 -> 24
 NtUserGetGUIThreadInfo        # GUITHREADINFO     48 -> 72
 NtUserGetComboBoxInfo         # COMBOBOXINFO      52 -> 64
 NtUserGetMenuBarInfo          # MENUBARINFO       32 -> 48 (hMenu, hwndMenu; user32:edit WM_ENTERIDLE)
+
+# D3DKMT, reached by 32-bit wined3d/dxgi through gdi32_vista (d3dwinetest32 probe, 2026-12-21).
+# CloseAdapter and DestroyDevice take a struct of one D3DKMT_HANDLE (UINT): same layout on
+# both sides, so they stay flat. CreateDevice's hAdapter/pAdapter union is hand-marshalled
+# (manual-win32k.txt).
+NtGdiDdDDISetVidPnSourceOwner # D3DKMT_SETVIDPNSOURCEOWNER: pType and pVidPnSourceId arrays

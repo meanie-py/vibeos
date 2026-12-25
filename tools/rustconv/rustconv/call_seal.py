@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .dead_regions import dead_region_spans, file_scope_defines, in_dead_region
-from .lex_mask import comment_spans, directive_spans, mask_code
+from .lex_mask import C_KEYWORDS, comment_spans, directive_spans, mask_code
 
 
 class CallSealError(RuntimeError):
@@ -49,6 +49,13 @@ class SealedCalls:
     macros: tuple[str, ...] = ()
 
 
+# What follows `NAME (` when NAME is the return type of a function-pointer declarator or
+# cast: an optional calling convention, one or more `*`, an optional declarator name (and
+# array suffix), `)`, then the parameter list's `(`. A real call cannot have this shape:
+# `f(*p)(x)` would call through f's result, which no C body here does.
+_FN_POINTER_DECLARATOR_RE = re.compile(
+    r"\s*(?:[A-Za-z_]\w*\s+)?\*+\s*(?:[A-Za-z_]\w*)?\s*(?:\[[^\]]*\]\s*)?\)\s*\("
+)
 _PLACEHOLDER_RE = re.compile(r"\b__RUSTCONV_CALL_[0-9]{4}__\b")
 # Superseded by `macro_authority.function_like_macros`, which derives this set from
 # the real preprocessor instead of remembering it. Kept as a floor for the two cases
@@ -218,7 +225,9 @@ def seal_calls(
     protecting nothing — the macro's name is not in the output to begin with.
     """
     untokenized = _EXCLUDED | function_like_macros
-    required = required_calls - untokenized
+    # A keyword is never a callee, whatever an upstream parser recovered it as: `if (` sealed
+    # as a call makes the envelope unsatisfiable (see lex_mask.C_KEYWORDS).
+    required = required_calls - untokenized - C_KEYWORDS
     if not required:
         return SealedCalls(text, ())
     masked = _code_mask(text)
@@ -263,6 +272,13 @@ def seal_calls(
         if re.fullmatch(r"extern\s+[^;{}=()]+", prefix):
             continue
         if re.fullmatch(r"[A-Z_]\w*(?:\s*<[^;{}()]+>)?\s+\**\s*", prefix):
+            continue
+        # A function-POINTER declarator or cast names its return TYPE before a `(`:
+        # `HRESULT (WINAPI *pRegInstall)(HMODULE, ...)`, `(BOOL (*)(void))p`. That `(` opens
+        # a declarator, not an argument list, so the name is a type. mshtml's register_server
+        # had `HRESULT` sealed as a call; the model rightly wrote the token in both type
+        # positions, and the exactly-once audit rejected a correct body.
+        if _FN_POINTER_DECLARATOR_RE.match(masked, match.end()):
             continue
         spans.append((match.start(1), match.end(1), name))
 
@@ -371,6 +387,35 @@ def _name_satisfies(token: str, sealed: SealedCalls, replicable: set[str], exec_
     if not original:
         return False
     return re.search(rf"(?<!fn )\b{re.escape(original)}\s*\(", exec_text) is not None
+
+
+def _extra_calls_by_name(
+    exec_text: str, sealed: SealedCalls, replicable: set[str], allowed: set[str]
+) -> list[str]:
+    """Sealed callees the body calls by NAME on top of every token for them.
+
+    Each C call gets its own token, so with all of a callee's tokens present a literal
+    `NAME(` is a call the C does not make. The shape (inetcomm's MimeBody_SetDisplayName,
+    hnetcfg's five FIXME stubs): the model unsealed `This = impl_from_X(iface)` by hand,
+    then spent the token on a debug argument the C spells `debugstr_a(psz)` -- giving
+    `impl_from_IMimeBody(pszDisplay)`. Every token was used exactly once, so the envelope
+    passed; only the type checker caught it, and only because the types happened to differ.
+    """
+    out: list[str] = []
+    for name in sorted({c.original for c in sealed.calls}):
+        tokens = [c.placeholder for c in sealed.calls if c.original == name]
+        if name in _PURE_REUSABLE_CALLS or any(t in replicable or t in allowed for t in tokens):
+            continue
+        if not all(re.search(rf"\b{t}\b", exec_text) for t in tokens):
+            continue  # a token is missing: `missing` reports it, the literal may be it
+        # `NAME(<token>(..))` is the doubled-wrapper shape, reported by its own check.
+        own = "|".join(tokens)
+        literal = re.findall(
+            rf"(?<![\w.:>])(?<!fn )(?:r#)?{re.escape(name)}\s*\((?!\s*(?:{own})\b)", exec_text
+        )
+        if literal:
+            out.append(name)
+    return out
 
 
 _CASE_RE = re.compile(r"(?m)^[ \t]*(?:case\b[^:;]*|default)[ \t]*:(?!:)")
@@ -528,6 +573,52 @@ def call_contract(sealed: SealedCalls) -> str:
     )
 
 
+#: Rust constructors cppapp's lowering already writes into the C++ the model reads
+#: (`Some(&DeviceMachine::AbortDeviceIo)`, a member-function address for an Option slot).
+#: The sealer tokenizes them like any call, and wrapping one twice is never the meaning.
+_SEALED_CONSTRUCTORS = frozenset({"Some"})
+
+
+def _collapse_constructor_wrap(rust: str, sealed: SealedCalls) -> str:
+    """`Some(<token for Some>(x))` -> `<token>(x)`: the model kept the `Some` it was shown AND
+    the token standing for it. usbhub3's devsm_power / devsm_stopped lost every body to the
+    doubled-callee check -- four correct functions, identically in every sample, the tell of
+    a wrong checker. An Option of an Option is never a C pointer's type, so the outer wrap is
+    the duplicate; dropping it restores exactly what the C passes. $0: replayed from the
+    bodies already bought."""
+    toks = {c.placeholder for c in sealed.calls if c.original in _SEALED_CONSTRUCTORS}
+    for tok in toks:
+        out, i = [], 0
+        for m in re.finditer(rf"(?<![\w])Some\s*\(\s*(?={re.escape(tok)}\s*\()", rust):
+            if m.start() < i:
+                continue
+            open_paren = rust.index("(", m.start())
+            try:
+                close = _match_paren(rust, open_paren)
+                inner_close = _match_paren(rust, rust.index("(", m.end()))
+            except ValueError:
+                continue
+            if rust[inner_close + 1 : close].strip():
+                continue  # `Some(tok(x) + 1)`: the token is not the whole argument
+            out.append(rust[i : m.start()] + rust[m.end() : inner_close + 1])
+            i = close + 1
+        rust = "".join(out) + rust[i:]
+        # `Some(<token>)` with NO call parens: the model read the token as the VALUE and
+        # dropped the argument, and unsealing would ship `Some(Some)` (usbhub3's
+        # BosAltEnum, ten sites). The argument is still in the sealed C; restore it when it
+        # is a plain path, which is the same text in Rust.
+        arg = re.search(
+            rf"{re.escape(tok)}\(\s*([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)\s*\)", sealed.text
+        )
+        if arg is not None:
+            rust = re.sub(
+                rf"(?<![\w])Some\s*\(\s*{re.escape(tok)}\s*\)",
+                lambda _m, t=tok, a=arg.group(1): f"{t}({a})",
+                rust,
+            )
+    return rust
+
+
 def _doubled_after_unseal(rust: str, sealed: SealedCalls) -> list[str]:
     """Callees the model wrote by NAME *around* the sealed token, doubling the call.
 
@@ -658,6 +749,36 @@ def _mask_turbofish_commas(text: str) -> str:
                 out[p] = " "
         i = pos + 1
     return "".join(out)
+
+
+_DEBUG_CALL_RE = re.compile(
+    r"\b(?:ros_dbg_log|wine_dbg_log|(?:WINE_)?(?:TRACE|WARN|ERR|FIXME|MESSAGE)\s*!|DPRINT1?\s*!)\s*\("
+)
+
+
+def _tokens_in_debug_traces(exec_mask: str) -> list[str]:
+    """Tokens the Rust spells inside a debug trace's ARGUMENT LIST.
+
+    No sealed call can legitimately sit there: debug macros are stripped from the C before
+    sealing, and a call inside a kept ERR/WARN is a macro argument, which gets no token.
+    So a token inside a trace was MOVED there. ieframe's `InternetExplorer_GetProperty`
+    shows the shape: the C is `This = impl_from_IWebBrowser2(iface); FIXME(.., debugstr_w(
+    szProperty), ..)`, the c2rust anchor carries the FIXME, and the model wrote the real
+    site by NAME and hung the token on the trace's `debugstr_w` slot. Every other check
+    passes -- one token, used once, arity 1 both sides -- and unsealing produced
+    `impl_from_IWebBrowser2(szProperty)` in the trace: a trace that type-checks on luck or
+    not at all, and a call-token permutation no closed-set count can see. 17 ieframe
+    bodies shipped it.
+    """
+    found: list[str] = []
+    for match in _DEBUG_CALL_RE.finditer(exec_mask):
+        open_idx = match.end() - 1
+        try:
+            close = _match_paren(exec_mask, open_idx)
+        except ValueError:
+            continue
+        found.extend(_PLACEHOLDER_RE.findall(exec_mask[open_idx:close]))
+    return sorted(set(found))
 
 
 def _arity_disagreements(exec_mask: str, sealed: SealedCalls) -> list[str]:
@@ -1072,6 +1193,14 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         findings.append("not exactly once: " + ", ".join(duplicates))
     if unknown:
         findings.append("invented: " + ", ".join(unknown))
+    extra = _extra_calls_by_name(exec_text, sealed, replicable, allowed_duplicates)
+    if extra:
+        findings.append(
+            "callee also written by NAME (one call more than the C): " + ", ".join(extra)
+        )
+    in_traces = _tokens_in_debug_traces(exec_text)
+    if in_traces:
+        findings.append("token moved into a debug trace's arguments: " + ", ".join(in_traces))
     shifted = _arity_disagreements(exec_text, sealed)
     if shifted:
         findings.append("wrong call site (argument count): " + ", ".join(shifted))
@@ -1079,6 +1208,7 @@ def unseal_calls(rust: str, sealed: SealedCalls, *, dead_omissions: list[str] | 
         raise CallSealError(
             "model damaged deterministic call envelope (" + "; ".join(findings) + ")"
         )
+    rust = _collapse_constructor_wrap(rust, sealed)
     doubled = _doubled_after_unseal(rust, sealed)
     if doubled:
         raise CallSealError(

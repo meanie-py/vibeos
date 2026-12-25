@@ -34,7 +34,7 @@ static mut maxCheckState: [WORD; 16] = [
     BST_UNCHECKED as WORD,
 ];
 
-static mut btnPaintFunc: [pfPaint; 16] = unsafe {
+static mut btnPaintFunc: [pfPaint; 16] =
     [
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
@@ -52,10 +52,9 @@ static mut btnPaintFunc: [pfPaint; 16] = unsafe {
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
         Some(PB_Paint as unsafe extern "C" fn(*const BUTTON_INFO, HDC, UINT) -> ()),
-    ]
-};
+    ];
 
-static mut btnThemedPaintFunc: [pfThemedPaint; 16] = unsafe {
+static mut btnThemedPaintFunc: [pfThemedPaint; 16] =
     [
         Some(
             PB_ThemedPaint
@@ -172,8 +171,7 @@ static mut btnThemedPaintFunc: [pfThemedPaint; 16] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 pub const BUTTON_NSTATES: i32 = 0x0F;
 
@@ -877,28 +875,35 @@ unsafe extern "system" fn BUTTON_WindowProc(hWnd: HWND, uMsg: UINT, wParam: WPAR
                 break 'sw;
             }
 
-            WM_LBUTTONDBLCLK => {
-                if ((style & (BS_NOTIFY as i32)) != 0)
+            WM_LBUTTONDBLCLK
+                if (style & (BS_NOTIFY as i32)) != 0
                     || btn_type == BS_RADIOBUTTON
                     || btn_type == BS_USERBUTTON
-                    || btn_type == BS_OWNERDRAW
-                {
-                    BUTTON_NOTIFY_PARENT!(hWnd, BN_DOUBLECLICKED);
-                    break 'sw;
-                }
-                /* fall through */
-                SetCapture(hWnd);
-                SetFocus(hWnd);
-                (*infoPtr).state |= BUTTON_BTNPRESSED;
-                SendMessageW(hWnd, BM_SETSTATE, (TRUE) as WPARAM, 0);
+                    || btn_type == BS_OWNERDRAW =>
+            {
+                BUTTON_NOTIFY_PARENT!(hWnd, BN_DOUBLECLICKED);
                 break 'sw;
             }
 
-            WM_LBUTTONDOWN => {
-                SetCapture(hWnd);
-                SetFocus(hWnd);
-                (*infoPtr).state |= BUTTON_BTNPRESSED;
-                SendMessageW(hWnd, BM_SETSTATE, (TRUE) as WPARAM, 0);
+            WM_LBUTTONDBLCLK | WM_LBUTTONDOWN => {
+                /* Diverges from the C, which marks the button pressed after SetFocus. Windows 11 (user32 and
+                 * comctl32 v6) marks it first, so:
+                 * - a radio button sees in WM_SETFOCUS that it is being clicked, and reports one
+                 *   BN_CLICKED (on release), not two;
+                 * - a second press while the first is still taking the focus does not take it again. A
+                 *   WH_CBT hook that clicks a button of the window being activated ran 2 deep on Windows,
+                 *   and until the stack ran out here (user32:dialog, test_MessageBox).
+                 * SetFocus runs hooks and window procedures, which may release or destroy the button: only
+                 * one that is still pressed is drawn so. */
+                if (*infoPtr).state & BUTTON_BTNPRESSED == 0 {
+                    SetCapture(hWnd);
+                    (*infoPtr).state |= BUTTON_BTNPRESSED;
+                    SetFocus(hWnd);
+                    infoPtr = GetWindowLongPtrW(hWnd, 0) as *mut BUTTON_INFO;
+                }
+                if !infoPtr.is_null() && (*infoPtr).state & BUTTON_BTNPRESSED != 0 {
+                    SendMessageW(hWnd, BM_SETSTATE, (TRUE) as WPARAM, 0);
+                }
                 break 'sw;
             }
 

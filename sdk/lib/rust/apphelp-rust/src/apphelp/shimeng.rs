@@ -294,8 +294,8 @@ pub unsafe extern "C" fn SeiDbgPrint_v(Level: SEI_LOG_LEVEL, Function: PCSTR, Fo
 }
 
 extern "C" {
-    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust
-    // cannot define one); it `va_start`s and calls `SeiDbgPrint_v` above.
+    // The C-variadic entry is a va_entry! thunk in src/va_entries.rs (stable Rust
+    // cannot define one); it lays out the va_list and calls `SeiDbgPrint_v` above.
     pub fn SeiDbgPrint(Level: SEI_LOG_LEVEL, Function: PCSTR, Format: PCSTR, ...) -> BOOL;
 }
 
@@ -966,7 +966,7 @@ pub unsafe extern "C" fn SeiPatchNewImport(FirstThunk: PIMAGE_THUNK_DATA, HookAp
     SHIMENG_INFO!(b"Hooking API \"%s!%s\" for DLL \"%wZ\"\n\0".as_ptr() as *const i8, (*HookApi).LibraryName, SeiPrintFunctionName((*HookApi).FunctionName, szOrdProcFmt.as_mut_ptr()), core::ptr::addr_of_mut!((*LdrEntry).BaseDllName));
 
     Ptr = core::ptr::addr_of_mut!((*FirstThunk).u1.Function) as PVOID;
-    Size = (core::mem::size_of_val(&(*FirstThunk).u1.Function)) as _;
+    Size = (core::mem::size_of::<ULONG_PTR>()) as _;
     Status = NtProtectVirtualMemory(NtCurrentProcess(), core::ptr::addr_of_mut!(Ptr), core::ptr::addr_of_mut!(Size), PAGE_EXECUTE_READWRITE, core::ptr::addr_of_mut!(OldProtection));
 
     if !NT_SUCCESS!(Status) {
@@ -977,7 +977,7 @@ pub unsafe extern "C" fn SeiPatchNewImport(FirstThunk: PIMAGE_THUNK_DATA, HookAp
     SHIMENG_INFO!(b"changing 0x%p to 0x%p\n\0".as_ptr() as *const i8, (*FirstThunk).u1.Function, (*HookApi).ReplacementFunction);
     (*FirstThunk).u1.Function = (*HookApi).ReplacementFunction as ULONG_PTR;
 
-    Size = (core::mem::size_of_val(&(*FirstThunk).u1.Function)) as _;
+    Size = (core::mem::size_of::<ULONG_PTR>()) as _;
     Status = NtProtectVirtualMemory(NtCurrentProcess(), core::ptr::addr_of_mut!(Ptr), core::ptr::addr_of_mut!(Size), OldProtection, core::ptr::addr_of_mut!(OldProtection));
 
     if !NT_SUCCESS!(Status) {

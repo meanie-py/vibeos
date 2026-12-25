@@ -31,6 +31,30 @@ pub const IOCTL_INTERNAL_MOUSE_CONNECT: u32 =
 pub const IOCTL_INTERNAL_MOUSE_DISCONNECT: u32 =
     ctl_code(FILE_DEVICE_MOUSE, 0x0100, METHOD_NEITHER, FILE_ANY_ACCESS);
 
+// The IOCTLs a port DO passes straight to its lower device (upstream 7ede3531eee): every HID
+// IOCTL but GET_INPUT_REPORT/SET_OUTPUT_REPORT (hidclass.h), plus the power manager's two
+// (poclass.h). Values from those headers through clang, not hand-composed.
+pub const IOCTL_GET_PHYSICAL_DESCRIPTOR: u32 = 0xB019A;
+pub const IOCTL_HID_FLUSH_QUEUE: u32 = 0xB0197;
+pub const IOCTL_HID_GET_COLLECTION_DESCRIPTOR: u32 = 0xB0193;
+pub const IOCTL_HID_GET_COLLECTION_INFORMATION: u32 = 0xB01A8;
+pub const IOCTL_HID_GET_FEATURE: u32 = 0xB0192;
+pub const IOCTL_HID_GET_HARDWARE_ID: u32 = 0xB019E;
+pub const IOCTL_HID_GET_INDEXED_STRING: u32 = 0xB01E2;
+pub const IOCTL_HID_GET_MANUFACTURER_STRING: u32 = 0xB01BA;
+pub const IOCTL_GET_NUM_DEVICE_INPUT_BUFFERS: u32 = 0xB01A0;
+pub const IOCTL_HID_GET_POLL_FREQUENCY_MSEC: u32 = 0xB0198;
+pub const IOCTL_HID_GET_PRODUCT_STRING: u32 = 0xB01BE;
+pub const IOCTL_HID_GET_SERIALNUMBER_STRING: u32 = 0xB01C2;
+pub const IOCTL_HID_SET_FEATURE: u32 = 0xB0191;
+pub const IOCTL_SET_NUM_DEVICE_INPUT_BUFFERS: u32 = 0xB01A4;
+pub const IOCTL_HID_SET_POLL_FREQUENCY_MSEC: u32 = 0xB019C;
+pub const IOCTL_HID_GET_DRIVER_CONFIG: u32 = 0xB0190;
+pub const IOCTL_HID_SET_DRIVER_CONFIG: u32 = 0xB0194;
+pub const IOCTL_HID_GET_MS_GENRE_DESCRIPTOR: u32 = 0xB01E6;
+pub const IOCTL_GET_SYS_BUTTON_CAPS: u32 = 0x294140;
+pub const IOCTL_GET_SYS_BUTTON_EVENT: u32 = 0x294144;
+
 // GUID_DEVINTERFACE_MOUSE {378de44c-56ef-11d1-bc8c-00a0c91405dd} (ntddmou.h).
 // Registered by ClassAddDevice via IoRegisterDeviceInterface.
 //
@@ -119,6 +143,17 @@ pub struct PORT_DEVICE_EXTENSION {
 }
 pub type PPORT_DEVICE_EXTENSION = *mut PORT_DEVICE_EXTENSION;
 
+// typedef struct _READ_DATA { ... } READ_DATA;  (upstream 74c8631c3b2: the read state left the
+// class extension so that a port DO's reads share its class DO's queue)
+#[repr(C)]
+pub struct READ_DATA {
+    pub SpinLock: usize,
+    pub PendingIrp: PIRP,
+    pub InputCount: usize,
+    pub PortData: PMOUSE_INPUT_DATA,
+}
+pub type PREAD_DATA = *mut READ_DATA;
+
 // typedef struct _CLASS_DEVICE_EXTENSION { ... } CLASS_DEVICE_EXTENSION;
 #[repr(C)]
 pub struct CLASS_DEVICE_EXTENSION {
@@ -126,10 +161,7 @@ pub struct CLASS_DEVICE_EXTENSION {
     pub DriverExtension: PCLASS_DRIVER_EXTENSION,
     pub ListHead: LIST_ENTRY,
     pub ListSpinLock: usize,
-    pub SpinLock: usize,
-    pub PendingIrp: PIRP,
-    pub InputCount: usize,
-    pub PortData: PMOUSE_INPUT_DATA,
+    pub ReadData: PREAD_DATA,
     pub DeviceName: LPCWSTR,
 }
 pub type PCLASS_DEVICE_EXTENSION = *mut CLASS_DEVICE_EXTENSION;

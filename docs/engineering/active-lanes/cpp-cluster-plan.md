@@ -1,10 +1,24 @@
 # C++ apps → Rust via `port cppapp` (lane `cpp-cluster`)
 
+> **Status 2026-12-20:** the queue is nearly empty. usbhub3 (`70e570213cf`), portcls
+> (`156235aab8d`), drmk (`2a2036e1120`), browseui + shellfind (`0c2d5b6aaf0`), shdocvw's sublib
+> (`77ea90b5b6d`) and framedyn (`31a329b4fcd`) are Rust on master. The "State at pause" section
+> below is history.
+>
+> **Owner:** lane `cpp-cluster`.
+>
+> **Next:** "Owed" below. Nothing left in the queue is compiled: telnet's CMakeLists returns early
+> under llvm-mingw, and ksproxy and idndl are commented out of CMake. Branch `cpp-cluster` holds
+> one unmerged commit, `a3e67d30481` (50 cdrom constants): check which still apply to master, then
+> land or drop it.
+>
+> **Done when:** that commit is settled, and "Owed" is empty or moved to the roadmap.
+
 Worktree `vibeos-cpp-cluster`, branch `cpp-cluster`. Translator: Haiku 5.5 (`-m haiku`).
 Tool reference: `rustconv-pipeline.md` § "`port cppapp`". Per-module results:
 `rust-port-status.md` (rows for sndrec32, the CTF cluster, certutil, certmgr, drwtsn32,
 mmc_new, …). This doc holds only what is NOT recorded there: the recipe, the queue, the
-next design, and what is owed. Paused 2026-10-12 (Sunday night), resumes next weekend.
+next design, and what is owed.
 
 ## State at pause (2026-10-12)
 
@@ -58,7 +72,34 @@ and all shared-file edits stay central. The brief that worked (Sonnet; mmc_new) 
 
 ## SEH quest: dead `__except` handlers (from 2026-11-06)
 
-**RESUME HERE (2026-12-04):** shlwapi's C++ tail is FLIPPED and graded (rust-port-status's
+**RESUME (2026-12-08, landed since):** portcls LANDED (master `156235aab8d`). usbhub3 LANDED too
+(`70e570213cf`): 0 rustc errors x3, links x3, DriverEntry's serial section identical to the
+C on all three smokes (rust-port-status's usbhub3 row); OWED past DriverEntry to "first UCX
+client". Same branch: cdrom/ucx01000's 30 const-vs-clang rows, the data-port DEVPROPKEY fix.
+The C tail that was next (cdrom, bootvid+framebuf, cdfs, pcix, drmk, uniata, acpi) has no live C
+left in CMake (drmk `2a2036e1120`); pcix keeps a varargs shim. Owed, tools (not re-checked):
+kmdf-sys enumerator fact-seal gap; the cpp assembler hoists fn attributes onto unions; the
+resolver counts a method `fn X` as X's definition (usbhub3's DeviceConnected alias);
+typed_returns cannot restore `return Status` from a bare `return;`; sdk_macros `?:` arms of
+different types; one shared ntddmmc Feature*/Profile* definition for cdrom (three files had
+three wrong FeatureDefectManagement values); a lint against the recalled amd64
+KUSER_SHARED_DATA address (usbhub3 and portcls both inlined it); pcix's empty-TU IndexError;
+resolve's false PcNewResourceList warning; drop stash "cpp-cluster: usbhub3 crate-repair
+pass-1 output" (by tag).
+
+**Earlier RESUME HERE (2026-12-06, parked for the weekly limit):** portcls is FLIPPED, committed on
+`cpp-cluster` @ `011d4cb3335` (tree clean); portcls-rust is 0 errors x3 (`port check`), ~$0.80
+total. Media do NOT link yet: every GUID `port data` emitted for guid.cpp (`portcls/guid/*.rs`,
+`#[no_mangle] pub static mut`) is UNDEFINED at the cargo cell's ld.lld on all 3 arches
+(IID_IDmaChannel, CLSID_Port*, __uuid__KS*, ...), though cargo build is clean. ndis/ucx01000 use
+the same shape and link, so diff portcls-cargo's link (LTO / what pulls guid's CGU) against
+ucx01000-cargo first. Then: build x3 -> `vibeos-cli gate` -> AC97 modrun (dsound) + hdaprobe ->
+rust-port-status row -> land. Owed: resolve's false "PcNewResourceList will not link" (defined in
+resource_factory.rs); field-manual entries for this session's classes. C tail survey (all $0):
+pcix/cdfs/cdrom/bootvid have small C residue; uniata+framebuf already flipped; acpi is one shim;
+drmk needs a new crate + cppapp (1 .cpp). Then usbhub3 ("translate, mark untested").
+
+**Earlier RESUME HERE (2026-12-04):** shlwapi's C++ tail is FLIPPED and graded (rust-port-status's
 shlwapi row): identical to the pre-flip C on all three arches. Two generator bugs found by it,
 both now static checks (`scan_cpp_vtbl_ahead_of_com`, `scan_variant_scalar_as_ptr`, baselines
 empty). ntobjshex regenerated with the fixed layout ($0). Next, in order:
@@ -232,6 +273,107 @@ CStringA object. `check` then flagged three more in the shipped Rust: two `!BOOL
 array passed by value into variadic ConPrintf (`rapps /?`). Bring-up method that worked:
 `llvm-symbolizer-18 --obj=<exe> <RIP>` on the serial dump, then `atl_rust::win::trace` probes.
 
+## browseui + shellfind + shdocvw C++ (branch `browseui-cpp`, prepared 2026-12-13, $0)
+
+Three stems, one per OBJECT target (the shlwapi_autocomp pattern), all `--usermode`:
+`browseui` (target `browseui_shims`, 26 .cpp + dllinstall.c), `shellfind` (target
+`shellfind`), `shdocvw_sublib` (target `shdocvw_sublib`; its own crate so it never touches
+iedlls's `shdocvw-rust`, which ports the two .c files). derive/scaffold/island done for all
+three; `port cppapp` done only for shdocvw_sublib (233 fns to buy, 41 at $0).
+
+- **Blocker, browseui + shellfind: ATL connection points.** `IConnectionPointContainerImpl<T>`
+  and `IConnectionPointImpl<T, const IID*, CComDynamicUnkArray>` (CShellBrowser via
+  newatlinterfaces.h's `MyIConnectionPointImpl`, CFindFolder) have no atl_rust layout: cppapp
+  refuses shellfind ("external template base ... has no Rust layout") and cpp_model refuses
+  browseui first (a `&DIID_X` template argument is "neither a type nor a value"). Owed: an
+  `atl_rust::com` connection-point port (container + point + the dynamic sink array) that
+  cppapp lays out as an external base, and cpp_model taking a declaration template argument.
+  Both are $0; then `port cppapp browseui` / `shellfind` and the dry-runs.
+- **shellbars: reuse, do not re-buy.** browseui's TUs hold no shellbars bodies (precomp.h
+  only includes the headers); its object map names CBandSite/CBandSiteMenu/CISFBand, and
+  shellbrowser calls `CBaseBar_CreateInstance` and `SHEnumClassesOfCategories`. shellbars-rust
+  exports all five (`RSHELL_*_CreateInstance`, unmangled `CBaseBar_CreateInstance`, the
+  stdcall `SHEnumClassesOfCategories`), loads resources via `GetModuleHandleW(L"browseui.dll")`
+  and window instances via `__ImageBase`, so it is module-agnostic: link it into browseui-cargo
+  as `engine:shellbars_rust` (rshell's recipe) and route those three object-map rows to the
+  exports through thin creators (BandSiteMenu/ISFBand are NOT_AGGREGATABLE: refuse an outer).
+  Owed, tooling: cppapp has no "class implemented by another crate" row for an object map; it
+  will render `creator::<CBandSite>` for a class with no bodies here. Same for CSearchBar /
+  CFindFolder (shellfind-rust must export creators). Owed, runtime: atl_rust's module lock
+  count is per staticlib, so browseui's DllCanUnloadNow will not see live shellbars objects
+  (menuband's `MenuBandRustModuleLock` pattern fixes it).
+- **shdocvw_sublib: DONE, flipped (2026-12-13, $0.26 Haiku).** `port check` 0/0/0 on
+  i386/amd64/arm64; no UNVERIFIED CONSTANTS. Hand-fixed and banked as whole-module banks
+  (`port hand shdocvw_sublib <unit>.rs:*`) for CFavBand, CExplorerBand, CNSCBand, mrulist,
+  objects, utility, shdocvw_h. Paid responses are parked in
+  `~/vibeos-rust-staging/port/shdocvw_sublib/responses`. Needs the coordinator's build + smoke.
+- **shdocvw has two body crates.** `port flip` now flips a sublib of a cargo cell
+  (`_hosting_cell`: an OBJECT library the cell's `EXTRA_DEPENDS` names): the TUs leave the
+  sublib list, add_cargo_module gains `BODY_CRATES shdocvw_sublib-rust`, and shdocvw-cargo's
+  build.rs links the crate with `.rust_lib(..)` (reactos-link's sibling body, already used by
+  ntdll/cscript/psapi; both land in the `body` slot) and moves `"body"` ahead of the imports.
+  `.rust_staticlib` stays free for the module's own port. shdocvw.h's `SHDOCVW_refCount` and
+  `instance` are `extern` in shdocvw_sublib-rust: shdocvw_main defines them.
+  **After iedlls lands** (its `BODY_CRATE shdocvw-rust`, `.rust_staticlib("shdocvw-rust")`,
+  shims reduced to `rust_cohab_stub.c`): resolve the CMakeLists by keeping BOTH lines
+  (`BODY_CRATE shdocvw-rust` and `BODY_CRATES shdocvw_sublib-rust`) and iedlls's shims list;
+  resolve build.rs by keeping iedlls's `.rust_staticlib("shdocvw-rust")` + shims line and this
+  branch's `.rust_lib("shdocvw_sublib-rust", &[], true)` + sublib stub line. Both link orders
+  already put `"body"` right after `engine:wine`. Each crate defines `rust_eh_personality`
+  and a panic handler, as ntdll-rust + smss-csrss-rust do (the cell links with
+  --allow-multiple-definition); no other `#[no_mangle]` name is shared.
+- **Phase 2: DONE (2026-12-13, $0).** `atl_rust::connpt` (CComDynamicUnkArray,
+  IConnectionPointImpl, the container over a connection map, the two CComEnums, AtlAdvise /
+  AtlUnadvise, and `cp_advise_dispatch` = MyIConnectionPointImpl::Advise). cppapp: the
+  container base is the IConnectionPointContainer vptr, each point base atl_rust's
+  `IConnectionPointImpl`, with one vtable per base (slots thunk into connpt; AddRef/Release/
+  GetConnectionPointContainer are the object's); BEGIN_CONNECTION_POINT_MAP renders as
+  `<T>__CONNMAP` offsets; `fold_connpt_templates` takes MyIConnectionPointImpl as a registered
+  external base (refusing any other module template over IConnectionPointImpl, or one with
+  more than Advise); `Base<..>::m_vec` keeps only the path (cpp_lower.drop_base_qualifiers),
+  and base_path prefers a base NAMED `to` over a flat interface base before it.
+  Cross-crate object map: `port cppapp <host> --extern-class C=SYMBOL@CRATE` drops the
+  classes and functions of C's header directory from the host model, renders the row
+  through the crate's exported creator (arity read from its source: a `(riid, ppv)` export
+  gets CComFailCreator's outer-unknown refusal host-side), the UpdateRegistry from C's
+  DECLARE_REGISTRY_RESOURCEID, and `ShellObjectCreator<C>(riid, ppv)` in a host body as
+  `C__extern_creator(NULL, riid, ppv)`. `port cppapp <guest> --export-creator C` exports
+  `C_CreatorClass_CreateInstance`. Module lock: atl_rust feature `guest-module-lock`
+  forwards module_lock/unlock/count to the host's `atl_rust::export_module_lock!()` pair
+  (rendered in a host with extern classes; hand-added to rshell-rust, whose shellbars-rust
+  guest now counts there).
+- **Phase 3: DONE (flipped in `0c2d5b6aaf0`, merged 2026-12-18 in `10cd1293ddc`). As of 12-13:** Bought (Haiku, ledgers in
+  ~/vibeos-rust-staging/port/<stem>/state.json): shellfind $0.17 (121 fns) + macros $0.0007,
+  browseui $1.02 (38 units); no UNVERIFIED CONSTANTS in either (no AUDIT.md in any run).
+  - shellfind-rust: integrated, crate-repaired, hand-fixed (banked), `port check` 0/0/0.
+    NOT flipped: it flips with browseui (`port flip shellfind` is the sublib path: BODY_CRATES
+    on browseui-cargo + `.rust_lib`), because its guest module lock and
+    CAddressEditBox_CreateInstance resolve in browseui-rust's body.
+  - browseui-rust: integrated (integrate/resolve/macros converged; `port status` still lists
+    a no-op `port macros`), crate-repaired; 206 errors on i386 (~1220 before repair).
+    Structural, not per-function, and owed before the grind:
+    1. CShellBrowser's own `WindowProc` (shellbrowser.cpp ~1500) reads CWindowImplRoot's
+       `m_pCurrentMsg` / `m_dwState` / `m_pfnSuperWindowProc` and calls `OnFinalMessage` /
+       `ProcessWindowMessage`; cppapp's `__base0: CWindow` has none of them, and base_path
+       sent `pThis->m_pCurrentMsg` to the flat interface base `__base6`
+       (IShellBrowserService) -- the same capture as CFindFolder's m_vec, through a base
+       that is not NAMED `to` (CWindowImpl aliases to CWindow; the owner is
+       CWindowImplRoot). mmc_new-rust/src/windowimpl.rs is the precedent for a full
+       CWindowImplBaseT in Rust.
+    2. ATL `CContainedWindowT` members (CAutoComplete, addresseditbox: 14 errors): the island's
+       opaque `ATL_CContainedWindowT<TBase>` has no m_hWnd / SubclassWindow / SendMessage;
+       atl_rust needs a CContainedWindow (subclass with a message-map id).
+    3. Then the per-function tail: CComPtr-vs-raw arguments (17), SID-less
+       IUnknown_QueryService calls (9, the IID_PPV_ARG lowering bug now fixed in cpp_lower;
+       these bodies were bought before it), enum members `BSF_ROS_*` / `FSF_*` declared
+       inside CShellBrowser, `ReleaseCComPtrExpectZero`, `_ILIsDesktop`, SHELL_Get* helpers.
+  - The flip (after 0x3): `port flip browseui` (BODY_CRATE browseui-rust; dllinstall.c stays
+    C by `--keep-c`), `port flip shellfind`, and browseui-cargo drops the C++ shellbars
+    (`c_from_compile_db("shellbars", ..)`) for `engine:shellbars_rust` as rshell-cargo does.
+- Estimate (Haiku): `rustconv estimate` floor $0.16 + $0.01 + $0.04; calibrated on shellbars
+  (132 fns bought for $0.166, 5.5x its floor) at ~$0.00125/fn: browseui ~910 paid fns ~$1.15,
+  shellfind ~115 ~$0.15, shdocvw_sublib 233 ~$0.30. Cap: $2.50 for all three.
+
 ## Queue after rapps
 
 **First: shlwapi's C++ tail** (handed over by smp-bringup 2026-11-29; its notes are in
@@ -258,7 +400,15 @@ suite on all three arches before the flip, as the .c half was graded.
 Shell extensions (DONE): zipfldr, fontext, netshell, stobject, acppage, cabview, mydocs,
 sendmail, ntobjshex, mmcshext. Then devmgr, ksproxy + the DirectShow DLLs, telnet, portcls, hdaudbus,
 browseui (C++ part), framedyn, iernonce, shimgvw, tftpd, rshell. (explorer.exe is already
-Rust — don't requeue it.)
+Rust — don't requeue it.) iernonce and comdlg32's autocomp.cpp FLIPPED 2026-12-12 (winedlls11).
+
+- **framedyn: DONE, landed 2026-12-18 (`31a329b4fcd`). It was blocked on a missing mechanism:** framedyn.spec exports 1,240
+  names; 435 are `CHString` members exported as `thiscall` under their GCC/Itanium symbol
+  (`?AllocBuffer@CHString@@IAEXH@Z` -> `_ZN8CHString11AllocBufferEi`), which the C++ build
+  defines. cppapp renders a class's methods as Rust methods, so the flip would export none of
+  them. Needed first: cppapp emitting an `#[export_name = "<itanium>"]` thiscall shim per
+  spec-exported member (the spec carries both names), checked against the spec by a lint.
+  Then derive -> cppapp -> translate (~$0.01 floor, chstring.cpp 1,426 lines + provider.cpp).
 
 ## Owed
 

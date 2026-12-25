@@ -10,7 +10,6 @@ use ntkrnl_sys::ddk::{
     ExAcquireResourceExclusiveLite, ExAcquireResourceSharedLite, ExReleaseResourceLite,
     LIST_ENTRY, PIRP, _IRP,
 };
-use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 
 use crate::glue::{IO_NAMED_PIPE_INCREMENT, TRUE};
 use crate::globals::NpVcb;
@@ -37,6 +36,33 @@ pub unsafe fn irp_from_list_entry(entry: *mut LIST_ENTRY) -> PIRP {
         .sub(core::mem::offset_of!(_IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)) as PIRP
 }
 
+/// Own the private deferred list until the resource is released and the
+/// IRPs are drained, keeping normal APCs disabled through both phases.
+///
+/// # Safety
+/// NPFS dispatch at or below APC_LEVEL with the initialized global VCB.
+/// The body may link IRPs for deferred completion, but must not retain the
+/// stack head or use the IRPs after the drain. No exceptions across the scope.
+#[inline]
+pub(crate) unsafe fn with_deferred_vcb<R>(
+    token: &mut ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::BelowDispatch>,
+    mode: ntkrnl_sys::locks::Mode,
+    body: impl FnOnce(*mut LIST_ENTRY) -> R,
+) -> Option<R> {
+    let mut deferred: LIST_ENTRY = core::mem::zeroed();
+    let head = addr_of_mut!(deferred);
+    ntkrnl_sys::base::InitializeListHead(head);
+    token.with_resource_then(
+        addr_of_mut!((*NpVcb).Lock),
+        mode,
+        true,
+        || body(head),
+        |result| {
+            NpCompleteDeferredIrps(head);
+            result
+        },
+    )
+}
 #[inline(always)]
 pub unsafe fn NpAcquireSharedVcb() {
     ExAcquireResourceSharedLite(addr_of_mut!((*NpVcb).Lock), TRUE);
@@ -55,11 +81,7 @@ pub unsafe fn NpReleaseVcb() {
 /// Process deferred IRPs outside the VCB lock but still within the critical region.
 #[inline(always)]
 pub unsafe fn NpCompleteDeferredIrps(DeferredList: *mut LIST_ENTRY) {
-    let mut ThisEntry = (*DeferredList).Flink;
-    while ThisEntry != DeferredList {
-        let NextEntry = (*ThisEntry).Flink;
-        let Irp = irp_from_list_entry(ThisEntry);
-        IoCompleteRequest(Irp, IO_NAMED_PIPE_INCREMENT);
-        ThisEntry = NextEntry;
-    }
+    // The caller keeps a private stack head through this drain. Unlink
+    // each IRP before completion can free or repurpose its list entry.
+    ntkrnl_sys::irp::complete_deferred(DeferredList, IO_NAMED_PIPE_INCREMENT);
 }

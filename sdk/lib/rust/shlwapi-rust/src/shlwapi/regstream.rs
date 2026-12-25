@@ -10,7 +10,7 @@ pub union C2RustUnnamed_16 {
     pub keyNameW: LPWSTR,
 }
 
-static mut rsDummyRegStream: ISHRegStream = unsafe {
+static mut rsDummyRegStream: ISHRegStream =
     ISHRegStream {
         IStream_iface: IStream {
             lpVtbl: &raw const DummyRegStreamVTable,
@@ -25,8 +25,7 @@ static mut rsDummyRegStream: ISHRegStream = unsafe {
             keyNameA: ::core::ptr::null::<CHAR>() as *mut CHAR,
         },
         bUnicode: (FALSE as i32),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(shell)
 // COBJMACROS: no declaration emitted
@@ -57,7 +56,11 @@ unsafe extern "system" fn IStream_fnQueryInterface(iface: *mut IStream, riid: RE
 
 	*ppvObj = core::ptr::null_mut();
 
-	if IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0 || IsEqualIID!(riid, core::ptr::addr_of!(IID_IStream)) != 0 {
+	// ISequentialStream is not in the C; Windows has answered it since Vista.
+	if IsEqualIID!(riid, core::ptr::addr_of!(IID_IUnknown)) != 0
+		|| IsEqualIID!(riid, core::ptr::addr_of!(IID_IStream)) != 0
+		|| IsEqualIID!(riid, core::ptr::addr_of!(super::istream::IID_ISequentialStream)) != 0
+	{
 		*ppvObj = core::ptr::addr_of_mut!((*This).IStream_iface) as LPVOID;
 	}
 

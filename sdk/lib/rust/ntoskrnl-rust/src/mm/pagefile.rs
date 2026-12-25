@@ -104,6 +104,8 @@ const MAXIMUM_PAGEFILE_SIZE: u64 = (1u64 * 1024 * 1024 - 1) * PAGE_SIZE as u64;
 ))]
 const MAXIMUM_PAGEFILE_SIZE: u64 = (4u64 * 1024 * 1024 * 1024 - 2) * PAGE_SIZE as u64;
 
+const DO_SYSTEM_BOOT_PARTITION: ULONG = 0x0000_0100; // xdk/iotypes.h
+
 static mut MmPageFileCreationLock: KGUARDED_MUTEX = unsafe { core::mem::zeroed() };
 
 #[no_mangle]
@@ -123,10 +125,10 @@ pub static mut MmZeroPageFile: BOOLEAN = 0;
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static PAGEFILE_CONTROL_VECTOR: ntkrnl_sys::SubVector<1> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "ClearPageFileAtShutdown",
             core::ptr::addr_of_mut!(MmZeroPageFile)),
-    ] });
+    ]);
 
 const MM_PAGEFILE_COMMIT_RATIO: usize = 1;
 const MM_PAGEFILE_COMMIT_GRACE: usize = 256;
@@ -806,7 +808,9 @@ pub unsafe extern "system" fn NtCreatePagingFile(
 
     MmSwapSpaceMessage = 0;
 
-    if MmSystemPageFileLocated == 0 && ((*(*file_object).DeviceObject).Flags & 0x00000010) != 0 {
+    if MmSystemPageFileLocated == 0
+        && ((*(*file_object).DeviceObject).Flags & DO_SYSTEM_BOOT_PARTITION) != 0
+    {
         MmSystemPageFileLocated = IoInitializeCrashDump(file_handle) as BOOLEAN;
     }
 

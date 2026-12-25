@@ -66,13 +66,42 @@ impl Context<'_> {
         self.command(argv, stage, timeout, &self.build.clone(), Value::Null, true)
     }
 }
+/// The salient lines of a failed cmake run.
+///
+/// A `message(FATAL_ERROR ...)` prints only `CMake Error at <file>:<line> (message):` on the
+/// line that says "Error"; the reason is the indented body after it. Keeping just that header
+/// hid wow64cpu's "SysWOW64 import closure INCOMPLETE ... Build the missing i386 module
+/// first" and its `UNRESOLVED import usp10.dll` list, so an amd64 configured before
+/// build-i386 had the module surfaced as a bare CMAKE_CONFIGURE_FAIL (2026-12-17).
 fn errors(cp: &Value) -> Vec<String> {
-    format!("{}{}", s(cp, "stdout", ""), s(cp, "stderr", ""))
-        .lines()
-        .filter(|l| l.contains("Error"))
-        .map(|s| s.trim().to_string())
-        .take(3)
-        .collect()
+    let out = format!("{}{}", s(cp, "stdout", ""), s(cp, "stderr", ""));
+    let lines: Vec<&str> = out.lines().collect();
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < lines.len() && found.len() < 3 {
+        let line = lines[i];
+        i += 1;
+        if !line.contains("Error") {
+            continue;
+        }
+        let mut entry = line.trim().to_string();
+        if line.trim_end().ends_with("(message):") {
+            // The FATAL_ERROR body: the indented lines up to the next unindented one.
+            while i < lines.len() && (lines[i].starts_with(' ') || lines[i].trim().is_empty()) {
+                let body = lines[i].trim();
+                if !body.is_empty() && entry.len() < 1200 {
+                    entry.push(' ');
+                    entry.push_str(body);
+                }
+                i += 1;
+            }
+        }
+        found.push(entry);
+    }
+    if out.contains("WOW64 E4") {
+        found.insert(0, "fix: ./vibeos-cli build --arch i386 first: this arch stages SysWOW64 from build-i386, which lacks a module the closure needs".to_string());
+    }
+    found
 }
 fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     let flags = a["flags"].as_object().ok_or("missing canonical flags")?;
@@ -83,19 +112,15 @@ fn canonize(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     // before reaching it, and the WoW64 guest builder that runs next compiles with it, so
     // a fresh worktree needed `.build-tools/llvm-mingw` made by hand (control-plane,
     // 2026-12-06). ensure_toolchain is idempotent and links the sibling llvm-mingw-* dir.
-    if c.fact("toolchain", json!({}))? != true {
+    let toolchain = match c.fact("toolchain", json!({})) {
+        Ok(v) if v == true => None,
+        // ensure_toolchain names every directory it searched; keep that in the stage.
+        Ok(_) => Some("no llvm-mingw toolchain found".to_string()),
+        Err(e) => Some(e.to_string()),
+    };
+    if let Some(why) = toolchain {
         c.classify("CMAKE_CONFIGURE_FAIL")?;
-        c.stage(
-            "canonize",
-            "fail",
-            "no llvm-mingw toolchain found",
-            0,
-            json!([
-                ".build-tools/llvm-mingw missing and no sibling llvm-mingw-* dir",
-                "fix: unpack llvm-mingw-20250114-ucrt-ubuntu-20.04-x86_64 beside the worktrees \
-                 (or point VIBEOS_ROOT at the dir holding it)"
-            ]),
-        )?;
+        c.stage("canonize", "fail", "no llvm-mingw toolchain found", 0, json!([why]))?;
         return Ok(Value::Null);
     }
     if c.fact("canonical", json!({}))? == true {
@@ -702,17 +727,80 @@ fn verify_flags(c: &mut Context<'_>, a: &Value) -> Result<Value> {
     }
     Ok(json!(ok))
 }
+/// Every PE image under `dir`, whatever step made it and whatever it is called.
+fn images(dir: &Path) -> Result<Vec<PathBuf>> {
+    let (mut found, mut todo) = (vec![], vec![dir.to_owned()]);
+    while let Some(d) = todo.pop() {
+        for e in fs::read_dir(&d)? {
+            let e = e?;
+            let kind = e.file_type()?;
+            if kind.is_dir() {
+                todo.push(e.path());
+            } else if kind.is_file() {
+                let mut head = [0; 2];
+                if std::io::Read::read_exact(&mut fs::File::open(e.path())?, &mut head).is_ok() && head == *b"MZ" {
+                    found.push(e.path());
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+/// Refuse `paths`, read from build.ninja and about to be deleted, unless each one that exists
+/// lies inside `build`, links in its folders followed.
+fn inside(build: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+    let root = fs::canonicalize(build)?;
+    for p in paths {
+        if fs::symlink_metadata(&p).is_err() {
+            continue;
+        }
+        // The path itself may be a link, which is deleted and not followed. One with no file
+        // name ends in `..`.
+        let real = match (p.parent(), p.file_name()) {
+            (Some(dir), Some(name)) => fs::canonicalize(dir)?.join(name),
+            _ => fs::canonicalize(&p)?,
+        };
+        if real == root || !real.starts_with(&root) {
+            return Err(format!(
+                "--clean: build.ninja names {} as cargo's output, which is not inside {}; nothing was deleted",
+                p.display(),
+                root.display()
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
 fn clean(c: &mut Context<'_>) -> Result<Value> {
     let mut targets = strings(&c.fact("rust_targets", json!({}))?);
     targets.extend(strings(&c.fact("workspace_targets", json!({}))?));
     let archives = strings(&c.fact("rust_archives", json!({}))?);
-    let outputs = strings(&c.fact("module_outputs", json!({}))?);
+    // What those target dirs feed. Left in place, ninja takes it as current and never runs
+    // cargo again: until 2026-12-24 a hand-kept list of names stood here, and a "clean" i386
+    // build kept about 690 of its 711 cells' images (20261223-233844-LDNdz6).
+    let (made, beside) = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?;
+    inside(&c.build, made.iter().map(|o| c.build.join(o)).chain(beside.iter().cloned()))?;
+    let mut outputs = strings(&c.fact("module_outputs", json!({}))?);
+    outputs.extend(made.iter().map(|o| c.build.join(o).to_string_lossy().into_owned()));
+    // And every other image. A copy that only a target outside the boot media refreshes was 17
+    // days older than its original (filebrowser/browseui.dll), and boot/stripped keeps a copy of
+    // each image ever put on media.
+    outputs.extend(images(&c.build)?.iter().map(|p| p.to_string_lossy().into_owned()));
+    outputs.sort();
+    outputs.dedup();
+    outputs.retain(|p| Path::new(p).is_file());
     for p in &targets {
         if Path::new(p).exists() {
             fs::remove_dir_all(p)?;
         }
     }
-    for p in archives.iter().chain(&outputs) {
+    let beside: Vec<String> = beside.iter().filter(|p| p.exists()).map(|p| p.to_string_lossy().into_owned()).collect();
+    for p in archives.iter().chain(&outputs).chain(&beside) {
+        if Path::new(p).is_dir() {
+            fs::remove_dir_all(p)?;
+            continue;
+        }
         match fs::remove_file(p) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -722,7 +810,7 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
     let mut paths = targets.clone();
     paths.extend(archives.clone());
     paths.extend(outputs.clone());
-    c.host.call("log",json!({"header":"clean","text":format!("--clean removed {} rust target dirs + {} lib*_rust.a + {} cargo-module outputs:\n{}",targets.len(),archives.len(),outputs.len(),paths.join("\n"))}))?;
+    c.host.call("log",json!({"header":"clean","text":format!("--clean removed {} rust target dirs + {} lib*_rust.a + {} images and cargo outputs:\n{}",targets.len(),archives.len(),outputs.len(),paths.join("\n"))}))?;
     c.stage(
         "clean",
         "ok",
@@ -731,6 +819,44 @@ fn clean(c: &mut Context<'_>) -> Result<Value> {
         json!([]),
     )?;
     Ok(Value::Null)
+}
+/// Why an image, or a file that cargo makes, may be older than the clean build that just ended: its path in
+/// the build dir, and the reason.
+const KEPT_BY_CLEAN: &[(&str, &str)] = &[];
+
+/// After a clean build: how many cells were built and how many the cell cache restored, and
+/// that no image and nothing cargo makes is older than the build's start (`a.since`, seconds).
+fn clean_check(c: &mut Context<'_>, a: &Value) -> Result<Value> {
+    let since = a["since"].as_f64().ok_or("clean_check needs the build's start")?;
+    let state = c.host.call("get_run", json!({}))?;
+    let log = fs::read(Path::new(s(&state, "dir", "")).join("full.log")).unwrap_or_default();
+    let (mut built, mut restored) = (0, 0);
+    for line in String::from_utf8_lossy(&log).lines() {
+        let Some((_, note)) = line.split_once("cell-cache: ").and_then(|(_, r)| r.split_once(' ')) else { continue };
+        match note.split([' ', ':', ',']).next() {
+            Some("hit") => restored += 1,
+            Some("miss" | "bypass") => built += 1,
+            _ => {} // a cell saying that it waits
+        }
+    }
+    let mut made = crate::cell_manifest::cargo_outputs(&c.build, c.repo)?.0;
+    for p in images(&c.build)? {
+        made.insert(p.strip_prefix(&c.build).map_err(|e| Error::new(e.to_string()))?.to_string_lossy().into_owned());
+    }
+    let old: Vec<String> = made.into_iter()
+        .filter(|o| !KEPT_BY_CLEAN.iter().any(|(k, _)| k == o))
+        .filter(|o| {
+            let made = fs::metadata(c.build.join(o)).and_then(|m| m.modified());
+            made.is_ok_and(|t| t.duration_since(std::time::UNIX_EPOCH).is_ok_and(|t| t.as_secs_f64() < since))
+        })
+        .collect();
+    let detail = format!("{built} cells built, {restored} restored by the cell cache, {} files left from before", old.len());
+    if !old.is_empty() {
+        c.classify("CLEAN_INCOMPLETE")?;
+    }
+    c.stage("clean-check", if old.is_empty() { "ok" } else { "fail" }, detail, i64::from(!old.is_empty()),
+        json!(old.iter().take(8).collect::<Vec<_>>()))?;
+    Ok(json!(old.is_empty()))
 }
 fn stage_payloads(c: &mut Context<'_>) -> Result<Value> {
     let wanted = strings(&c.fact("payload_resolve", json!({}))?);
@@ -898,20 +1024,34 @@ fn dedup(c: &mut Context<'_>, a: &Value) -> Result<Value> {
 /// VIBEOS_TRIM=0 fleet-wide waited on telling them apart (2026-12-04).
 fn trim_report(
     c: &mut Context<'_>,
+    started: std::time::Instant,
     status: &str,
     detail: String,
     salient: Vec<String>,
 ) -> Result<()> {
+    let seconds = started.elapsed().as_secs_f64();
     c.host
-        .call("print", json!({"text":format!("[trim] {detail}")}))?;
+        .call("print", json!({"text":format!("[trim] {detail} [{seconds:.1} s]")}))?;
     for line in &salient {
         c.host.call("print", json!({"text":format!("  {line}")}))?;
     }
-    c.stage("trim", status, detail, 0, json!(salient))
+    c.host.call("stage", json!({"name":"trim","status":status,"detail":detail,"exit":0,"seconds":seconds,"salient":salient}))?;
+    Ok(())
+}
+/// Local wall-clock time of an epoch second, as `23 14:05` (day, hour, minute).
+fn clock(t: f64) -> String {
+    let (t, mut tm) = (t as libc::time_t, unsafe { std::mem::zeroed::<libc::tm>() });
+    unsafe { libc::localtime_r(&t, &mut tm) };
+    format!("{:02} {:02}:{:02}", tm.tm_mday, tm.tm_hour, tm.tm_min)
 }
 fn trim(c: &mut Context<'_>) -> Result<Value> {
+    let free = crate::diskspace::free_bytes(c.repo).unwrap_or(u64::MAX);
+    trim_at(c, crate::trim::now(), free)
+}
+fn trim_at(c: &mut Context<'_>, now: f64, free: u64) -> Result<Value> {
+    let started = std::time::Instant::now();
     if c.env["VIBEOS_TRIM"] == "0" {
-        trim_report(c, "ok", "disabled (VIBEOS_TRIM=0)".into(), vec![])?;
+        trim_report(c, started, "ok", "disabled (VIBEOS_TRIM=0)".into(), vec![])?;
         return Ok(Value::Null);
     }
     // The host kill switch stops every fleet deleter from one stamp outside all worktrees,
@@ -922,15 +1062,25 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
         .unwrap_or("/tmp/vibeos-qemu-locks/host");
     if Path::new(hostlock).join("maintenance-disabled").exists() {
         let why = "skipped: host maintenance-disabled kill switch is present";
-        trim_report(c, "ok", why.into(), vec![])?;
+        trim_report(c, started, "ok", why.into(), vec![])?;
         return Ok(Value::Null);
     }
+    if let Some(last) = crate::trim::finished_lately(c.repo, now, free) {
+        let why = format!(
+            "skipped: this tree's last trim finished at {} ({:.1} h ago; a build trims every {:.0} h, or always under {} G free)",
+            clock(last), (now - last) / 3600.0, crate::trim::EVERY_HOURS, crate::trim::EVERY_BUILD_FREE >> 30,
+        );
+        trim_report(c, started, "ok", why, vec![])?;
+        return Ok(Value::Null);
+    }
+    c.host.call("print", json!({"text":"[trim] looking for replaced cargo output nothing has used for a while"}))?;
     // A trim that cannot plan or delete never fails the build: everything it would remove
     // is unreachable by the current configuration, so skipping it only costs disk.
-    let plan = match crate::trim::plan_worktree(c.repo, crate::trim::now(), 24.0) {
+    let idle = crate::trim::default_idle_hours(free);
+    let plan = match crate::trim::plan_worktree(c.repo, now, idle) {
         Ok(plan) => plan,
         Err(error) => {
-            trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?;
+            trim_report(c, started, "warn", format!("skipped: {}", error.message), vec![])?;
             return Ok(Value::Null);
         }
     };
@@ -943,16 +1093,21 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
         String::new()
     };
     if plan.paths.is_empty() {
-        trim_report(c, "ok", format!("nothing idle to remove{kept}"), vec![])?;
+        crate::trim::record_finished(c.repo, now);
+        trim_report(c, started, "ok", format!("nothing idle to remove{kept}"), vec![])?;
         return Ok(Value::Null);
     }
     match crate::trim::apply(c.repo, &plan) {
-        Err(error) => trim_report(c, "warn", format!("skipped: {}", error.message), vec![])?,
+        Err(error) => trim_report(c, started, "warn", format!("skipped: {}", error.message), vec![])?,
         Ok(crate::trim::Applied {
             freed,
             failures,
             busy,
         }) => {
+            // What failed or was busy is still there: the next build tries again.
+            if failures.is_empty() && busy.is_empty() {
+                crate::trim::record_finished(c.repo, now);
+            }
             let mut salient: Vec<String> = failures.iter().map(|l| format!("FAILED {l}")).collect();
             salient.extend(
                 busy.iter()
@@ -970,7 +1125,7 @@ fn trim(c: &mut Context<'_>) -> Result<Value> {
                 plan.adhoc_dirs
             );
             let status = if failures.is_empty() { "ok" } else { "warn" };
-            trim_report(c, status, detail, salient)?;
+            trim_report(c, started, status, detail, salient)?;
         }
     }
     Ok(Value::Null)
@@ -1043,6 +1198,7 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
         "trim" => trim(&mut c),
         "store_gc" => store_gc(&mut c, a),
         "clean" => clean(&mut c),
+        "clean_check" => clean_check(&mut c, a),
         "stage_payloads" => stage_payloads(&mut c),
         "environment" => build_environment(&mut c, a),
         "inputs_moved" => inputs_moved(&mut c, a),
@@ -1057,8 +1213,184 @@ pub fn dispatch_env(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<(Valu
 }
 
 #[cfg(test)]
+mod clean_tests {
+    use super::*;
+
+    struct Run(PathBuf, Vec<Value>);
+    impl Host for Run {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            if op == "stage" {
+                self.1.push(a);
+            }
+            Ok(if op == "get_run" { json!({"dir": self.0}) } else { Value::Null })
+        }
+    }
+
+    /// A path in build.ninja that leads out of the build dir stops the clean before it deletes.
+    #[test]
+    fn a_clean_build_deletes_nothing_outside_the_build_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let (repo, build) = (dir.path(), dir.path().join("build-i386"));
+        fs::create_dir_all(build.join("dll")).unwrap();
+        fs::create_dir_all(repo.join("src/a.publish")).unwrap();
+        fs::write(repo.join("src/a.dll"), "kept").unwrap();
+        std::os::unix::fs::symlink(repo.join("src"), build.join("link")).unwrap();
+        let mut host = Run(repo.join("run"), vec![]);
+        for (out, publish) in [
+            ("dll/a.dll", "/tmp/vibeos/src/a.publish"),
+            ("dll/a.dll", "../src/a.publish"),
+            ("dll/a.dll", "link/a.publish"),
+            ("dll/a.dll", "/tmp/vibeos/build-i386"),
+            ("dll/a.dll", "dll/.."),
+            ("../src/a.dll", "dll/a.publish"),
+        ] {
+            fs::write(build.join("dll/a.dll"), "MZ").unwrap();
+            fs::write(build.join("build.ninja"), format!("build {out}: CUSTOM_COMMAND\n  COMMAND = CARGO_TARGET_DIR=t cargo && t --publish-dir {publish} x\n")).unwrap();
+            let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
+            let e = clean(&mut c).unwrap_err().to_string();
+            assert!(e.contains("not inside"), "{out} {publish}: {e}");
+            assert!(build.join("dll/a.dll").is_file() && repo.join("src/a.dll").is_file() && repo.join("src/a.publish").is_dir());
+        }
+    }
+
+    /// A cell, an archive, a spilled recipe with two images, a C image and copies, on a real tree.
+    #[test]
+    fn a_clean_build_leaves_no_image_and_nothing_that_cargo_makes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (repo, build) = (dir.path(), dir.path().join("build-i386"));
+        let put = |p: &str, text: &str| {
+            let p = build.join(p);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, text).unwrap();
+        };
+        let cargo = "cd /tmp/vibeos/sdk/lib/rust && /usr/bin/cmake -E env CARGO_TARGET_DIR=/tmp/vibeos/t cargo build";
+        put("build.ninja", &format!("rule X\n\
+            build dll/a/a.dll | ${{cmake_ninja_workdir}}dll/a/a.dll: CUSTOM_COMMAND x\n  COMMAND = {cargo} && t --publish-dir /tmp/vibeos/build-i386/dll/a/CMakeFiles/a.publish /tmp/vibeos/build-i386/dll/a/a.dll\n  DESC = Cargo-linking a\n\
+            build sdk/libb_rust.a: CUSTOM_COMMAND\n  COMMAND = {cargo}\n\
+            build kbd/one.dll kbd/two.dll | ${{cmake_ninja_workdir}}kbd/one.dll: CUSTOM_COMMAND y\n  COMMAND = /bin/sh /tmp/vibeos/build-i386/CMakeFiles/k.sh 12ab\n\
+            build c/c.dll: CUSTOM_COMMAND\n  COMMAND = cc -o c/c.dll\n"));
+        put("CMakeFiles/k.sh", &format!("set -e\n\n{cargo}\n"));
+        let made = ["dll/a/a.dll", "sdk/libb_rust.a", "kbd/one.dll", "kbd/two.dll"];
+        let images = ["c/c.dll", "boot/stripped/12ab-a.dll", "base/copy/a.ime"];
+        for p in images {
+            put(p, "MZ old");
+        }
+        let kept = ["c/c.o", "dll/a/a.cell-cache"]; // the latter is cmake's, the cell's spec
+        for p in made.iter().chain(&kept).chain(&["dll/a/a.dll.d", "dll/a/CMakeFiles/a.publish/a.dll"]) {
+            put(p, "old");
+        }
+        let mut host = Run(repo.join("run"), vec![]);
+        let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
+        clean(&mut c).unwrap();
+        for p in made.iter().chain(&images).chain(&["dll/a/a.dll.d", "dll/a/CMakeFiles/a.publish"]) {
+            assert!(!build.join(p).exists(), "{p} was left");
+        }
+        assert!(kept.iter().all(|p| build.join(p).is_file()));
+
+        // All of it made again but one, which a step put back with its old date.
+        let since = 2_000_000_000.;
+        let date = |p: &str, t: f64| {
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(t);
+            fs::File::options().write(true).open(build.join(p)).unwrap().set_modified(t).unwrap();
+        };
+        for p in made {
+            put(p, "new");
+            date(p, since + 1.);
+        }
+        fs::create_dir_all(repo.join("run")).unwrap();
+        fs::write(repo.join("run/full.log"), "cell-cache: a.dll hit 12 by x (0.1s)\ncell-cache: one.dll waits for the build in y\n\
+            cell-cache: one.dll miss, recorded 34 (2.0s)\ncell-cache: b.dll bypass: VIBEOS_CELL_CACHE=0 (3.0s)\n").unwrap();
+        assert_eq!(clean_check(&mut c, &json!({"since": since})).unwrap(), true);
+        date("kbd/two.dll", since - 1.);
+        assert_eq!(clean_check(&mut c, &json!({"since": since})).unwrap(), false);
+        let said = &host.1[host.1.len() - 2..];
+        assert_eq!(said[0]["detail"], "2 cells built, 1 restored by the cell cache, 0 files left from before");
+        assert_eq!((&said[1]["status"], &said[1]["salient"]), (&json!("fail"), &json!(["kbd/two.dll"])));
+        // An image of any step counts, under any name.
+        date("kbd/two.dll", since + 1.);
+        put("base/copy/a.ime", "MZ");
+        date("base/copy/a.ime", since - 1.);
+        let mut c = Context { host: &mut host, repo, build: build.clone(), env: json!({}) };
+        assert_eq!(clean_check(&mut c, &json!({"since": since})).unwrap(), false);
+        assert_eq!(host.1.last().unwrap()["salient"], json!(["base/copy/a.ime"]));
+    }
+}
+#[cfg(test)]
+mod trim_tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Rec {
+        calls: Vec<(String, Value)>,
+    }
+    impl Host for Rec {
+        fn call(&mut self, op: &str, a: Value) -> Result<Value> {
+            self.calls.push((op.into(), a));
+            Ok(Value::Null)
+        }
+    }
+    /// One build's trim at `now`: its stage, and whether it announced itself first.
+    fn trimmed(repo: &Path, now: f64, free: u64) -> (Value, bool) {
+        let mut host = Rec::default();
+        let env = json!({"VIBEOS_HOSTLOCK_DIR": repo});
+        let mut c = Context { host: &mut host, repo, build: repo.join("build-i386"), env };
+        trim_at(&mut c, now, free).unwrap();
+        let stage = host.calls.iter().position(|(op, _)| op == "stage").unwrap();
+        let said = host.calls[..stage].iter().any(|(_, a)| s(a, "text", "").starts_with("[trim] looking"));
+        (host.calls[stage].1.clone(), said)
+    }
+
+    #[test]
+    fn a_build_trims_every_six_hours_counting_from_one_that_finished() {
+        let t = tempfile::tempdir().unwrap();
+        let (now, h, plenty) = (crate::trim::now(), 3600.0, u64::MAX);
+        let skipped = |(stage, said): &(Value, bool)| {
+            assert_eq!(stage["name"], "trim");
+            assert!(stage["seconds"].is_number());
+            let skip = s(stage, "detail", "").contains("last trim finished at ");
+            assert_ne!(skip, *said, "{stage}");
+            skip
+        };
+        // A cargo dir whose fingerprints cannot be read: planning fails, so nothing finished.
+        let fp = t.path().join("sdk/lib/rust/target/release/.fingerprint");
+        fs::create_dir_all(fp.parent().unwrap()).unwrap();
+        fs::create_dir_all(&fp).unwrap();
+        fs::set_permissions(&fp, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
+        let failed = trimmed(t.path(), now, plenty);
+        assert_eq!(failed.0["status"], "warn", "{failed:?}");
+        fs::set_permissions(&fp, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+        assert!(!skipped(&trimmed(t.path(), now + 1.0, plenty)), "the failed one does not count");
+        assert!(skipped(&trimmed(t.path(), now + h, plenty)));
+        assert!(!skipped(&trimmed(t.path(), now + h, crate::trim::EVERY_BUILD_FREE - 1)), "short disk");
+        assert!(skipped(&trimmed(t.path(), now + 6.5 * h, plenty)), "and that one counts");
+        assert!(!skipped(&trimmed(t.path(), now + 7.1 * h, plenty)));
+    }
+}
+
+#[cfg(test)]
 mod sticky_tests {
     use super::*;
+
+    #[test]
+    fn a_fatal_error_keeps_its_message_body() {
+        let cp = json!({"stdout": "", "stderr": "-- Configuring\nCMake Error at dll/win32/wow64cpu/CMakeLists.txt:203 (message):\n  WOW64 E4: SysWOW64 import closure INCOMPLETE\n\n    wow64-closure: UNRESOLVED import usp10.dll (wanted by riched20.dll)\n\n-- Configuring incomplete\n"});
+        let e = super::errors(&cp);
+        assert!(
+            e[0].starts_with("fix: ./vibeos-cli build --arch i386"),
+            "{e:?}"
+        );
+        assert!(
+            e[1].contains("CMakeLists.txt:203") && e[1].contains("INCOMPLETE"),
+            "{e:?}"
+        );
+        assert!(e[1].contains("UNRESOLVED import usp10.dll"), "{e:?}");
+        let plain = json!({"stdout": "CMake Error: could not find X\n", "stderr": ""});
+        assert_eq!(
+            super::errors(&plain),
+            vec!["CMake Error: could not find X".to_string()]
+        );
+    }
     /// A canonical build dir whose cache has APITESTS left ON by an earlier build.
     struct Fake {
         calls: Vec<(String, Value)>,

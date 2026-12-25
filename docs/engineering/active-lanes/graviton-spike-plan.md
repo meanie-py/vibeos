@@ -1,15 +1,18 @@
 # Lane: graviton-spike — our ARM64 on real ARM64
 
-> **Picked up 2026-12-03 (control-plane, user-approved): de-brand the desktop.** Work it when
-> the lane has space. The spec is `docs/product/vibeos-roadmap.md`, Tier 1, "De-brand the
-> desktop":
-> - replace the Start button's ReactOS logo with 💫 (explorer `IDB_START`, `res/bmp/143.bmp`);
-> - change the desktop's version text to "VibeOS v0.0.1";
-> - sweep for every other user-visible "ReactOS" on the boot-to-desktop path, including winver
->   and shell32's About box;
-> - smoke ×3 must stay green. Look at the screenshots.
+> **Status 2026-12-20:** the Graviton/KVM experiment is paused (2026-09-20, superseded by
+> [pi4-bringup.md](pi4-bringup.md)). This doc now tracks the lane's Chrome work. The crashpad
+> CHECK is fixed (`7534da34b18`).
+>
+> **Owner:** lane `graviton-spike`.
+>
+> **Next:** a sandboxed Run S that stays green across repeats
+> ([chrome-sandbox-quest.md](chrome-sandbox-quest.md)).
+>
+> **Done when:** for Chrome, Run S is green on repeat and renders a page over the network. For
+> Graviton, our arm64 boots there; no ENA NIC driver exists yet.
 
-> **RESUME HERE (2026-11-22, fleet parked until next weekend).** This worktree carries the
+> **RESUME HERE (2026-11-22; item 1 updated 2026-12-20).** This worktree carries the
 > Chrome-on-vibeos work (amd64, `--payload chrome`, Chrome staged via `VIBEOS_CHROME_DIR`;
 > build the media with `VIBEOS_PAYLOAD=chrome` too or the smoke refuses it; boot it WITH the
 > network, see 5). Everything is landed (master `d6de9cac1d2`); the worktree is clean.
@@ -27,7 +30,7 @@
 > not for landing. Next, in order:
 > 1. **The sandbox renders a page** (2026-12-04): Run S dumps `hello.html` with its script's
 >    output and exits 0 (run 20261204-040529-Vv1CeP). Steps 11-13 are in
->    [chrome-sandbox-quest.md](../chrome-sandbox-quest.md). Still owed there: the
+>    [chrome-sandbox-quest.md](chrome-sandbox-quest.md). Still owed there: the
 >    one-off start-up `CHECK(CreateAlternateDesktop)`; the access check's no-write-up rule.
 >    The probe's refused `CreateDesktop` (step 12, "Open beside it") is FIXED (batch 261, master
 >    `243e58860c2`): ntmarta's `SetEntriesInAcl` dropped the old ACL's ACEs, so Chrome's
@@ -38,14 +41,14 @@
 >    to collide with. Next: Chrome `--repeat` with `OBDENY=1` armed, so a recurrence prints its
 >    denial. The win32k reference trace that found the consrv leak is parked on
 >    `graviton-diag-deskref` (not for landing).
->    OPEN (2026-12-05): Chrome's crashpad HANDLER hits a CHECK at `chrome_elf.dll+0x11d0c1` in
+>    FIXED 2026-12-09 (`7534da34b18`: `LdrShutdownThread` read FLS callbacks as single pointers, not
+>    pairs; 0 of 8 boots after). Was open 2026-12-05: Chrome's crashpad HANDLER hits a CHECK at `chrome_elf.dll+0x11d0c1` in
 >    2 of 5 `--payload chrome` boots (farm 20261204-222946-PyIdhX; also chrome-m, so not the
 >    sandbox). Disassembly: PartitionAlloc's free path, "pointer in no pool" (masks with
 >    `~0x7_FFFF_FFFF`, regular pool base 0x8_0000_0000; rbx 0x10_0000_5000 sits just past it).
 >    Stack-scan candidates put it in a thread-exit TLS callback (`LdrShutdownThread` ->
->    `LdrpCallTlsInitializers` -> chrome_elf). Unproven: the freed pointer is in rdi, which
->    dumpinfo now prints. Next: the pointer's origin (an OS-heap pointer handed to the CRT's
->    shimmed free?). Two crashpad errors it logged were real and are fixed (sysinfo locking a
+>    `LdrpCallTlsInitializers` -> chrome_elf). The freed pointer is in rdi, which
+>    dumpinfo now prints. Two crashpad errors it logged were real and are fixed (sysinfo locking a
 >    bounced buffer for UserMode; RTL_UNLOAD_EVENT_TRACE.SizeOfImage not SIZE_T); the CHECK
 >    still fires without them (smoke 20261205-034016-9sw4hs).
 >    Next rung: a sandboxed Run S that stays green across repeats (`--repeat`), then a page
@@ -251,7 +254,7 @@ tree reaches for. Cheapest answer may be "build here, ship the ISO" — decide w
 measurement, not a preference.
 
 **4. A/B the numbers.** Today's baselines, TCG on the windows-host backend
-(`qemu-perf-plan.md`): `smoke:i386` 78.6s · `smoke:amd64` 54.9s · **`smoke:arm64` 93.9s** ·
+(`../archive/qemu-perf-plan.md`): `smoke:i386` 78.6s · `smoke:amd64` 54.9s · **`smoke:arm64` 93.9s** ·
 `smoke:net` 99.8s. Report single-boot latency **and** full-gate wall clock, and state the
 instance type and cost/hour. **Do not fabricate an A/B** — astra explicitly declined to
 publish an unmeasured WHPX comparison and that was the right call.

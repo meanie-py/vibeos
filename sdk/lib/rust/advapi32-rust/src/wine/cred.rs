@@ -8,6 +8,8 @@ use crate::reg_reg::RegOpenKeyExW;
 use crate::reg_reg::RegQueryInfoKeyW;
 use crate::reg_reg::RegQueryValueExW;
 use crate::reg_reg::RegSetValueExW;
+use crate::wine_security::ConvertSidToStringSidW;
+use crate::wine_security::ConvertStringSecurityDescriptorToSecurityDescriptorW;
 use core::ffi::c_void;
 
 extern "system" {
@@ -244,14 +246,14 @@ unsafe fn registry_read_credential(hkey: HKEY, credential: PCREDENTIALW, key_dat
         return ERROR_SUCCESS;
     }
 
-    count = core::mem::size_of_val(&(*credential).Flags) as u32;
+    count = core::mem::size_of::<DWORD>() as u32;
     ret = (RegQueryValueExW(hkey, wszFlagsValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).Flags) as LPBYTE, &mut count)) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
     } else if type_ != REG_DWORD {
         return ERROR_REGISTRY_CORRUPT;
     }
-    count = core::mem::size_of_val(&(*credential).Type) as u32;
+    count = core::mem::size_of::<DWORD>() as u32;
     ret = (RegQueryValueExW(hkey, wszTypeValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).Type) as LPBYTE, &mut count)) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -259,14 +261,14 @@ unsafe fn registry_read_credential(hkey: HKEY, credential: PCREDENTIALW, key_dat
         return ERROR_REGISTRY_CORRUPT;
     }
 
-    count = core::mem::size_of_val(&(*credential).LastWritten) as u32;
+    count = core::mem::size_of::<advapi32_sys::_FILETIME>() as u32;
     ret = (RegQueryValueExW(hkey, wszLastWrittenValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).LastWritten) as LPBYTE, &mut count)) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
     } else if type_ != REG_BINARY {
         return ERROR_REGISTRY_CORRUPT;
     }
-    count = core::mem::size_of_val(&(*credential).Persist) as u32;
+    count = core::mem::size_of::<DWORD>() as u32;
     ret = (RegQueryValueExW(hkey, wszPersistValue.as_ptr(), core::ptr::null_mut(), &mut type_, core::ptr::addr_of_mut!((*credential).Persist) as LPBYTE, &mut count)) as u32;
     if ret == ERROR_SUCCESS && type_ != REG_DWORD {
         return ERROR_REGISTRY_CORRUPT;
@@ -601,7 +603,7 @@ unsafe fn registry_write_credential(
         0,
         REG_DWORD,
         core::ptr::addr_of!((*credential).Flags) as *const BYTE,
-        core::mem::size_of_val(&(*credential).Flags) as DWORD,
+        core::mem::size_of::<DWORD>() as DWORD,
     )) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -612,7 +614,7 @@ unsafe fn registry_write_credential(
         0,
         REG_DWORD,
         core::ptr::addr_of!((*credential).Type) as *const BYTE,
-        core::mem::size_of_val(&(*credential).Type) as DWORD,
+        core::mem::size_of::<DWORD>() as DWORD,
     )) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -658,7 +660,7 @@ unsafe fn registry_write_credential(
         0,
         REG_DWORD,
         core::ptr::addr_of!((*credential).Persist) as *const BYTE,
-        core::mem::size_of_val(&(*credential).Persist) as DWORD,
+        core::mem::size_of::<DWORD>() as DWORD,
     )) as u32;
     if ret != ERROR_SUCCESS {
         return ret;
@@ -793,17 +795,68 @@ unsafe fn mac_write_credential(credential: *const CREDENTIALW, preserve_blob: BO
 }
 
 unsafe fn open_cred_mgr_key(hkey: *mut HKEY, open_for_write: BOOL) -> DWORD {
-    (RegCreateKeyExW(
+    // The key is for SYSTEM and the caller, whatever the keys above it pass on.
+    let mut token: HANDLE = core::ptr::null_mut();
+    if OpenThreadToken(GetCurrentThread(), TOKEN_QUERY as _, 1, &mut token) == 0
+        && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY as _, &mut token) == 0
+    {
+        return GetLastError();
+    }
+    let mut user = [0u64; 16]; // a TOKEN_USER and the longest SID, 68 bytes
+    let mut len: DWORD = 0;
+    let ok = GetTokenInformation(
+        token,
+        TokenUser,
+        user.as_mut_ptr() as _,
+        core::mem::size_of_val(&user) as DWORD,
+        &mut len,
+    );
+    CloseHandle(token);
+    if ok == 0 {
+        return GetLastError();
+    }
+
+    let mut sid: LPWSTR = core::ptr::null_mut();
+    if ConvertSidToStringSidW((*(user.as_ptr() as *const TOKEN_USER)).User.Sid, &mut sid) == 0 {
+        return GetLastError();
+    }
+    let mut sddl = [0u16; 256];
+    for (to, from) in sddl.iter_mut().zip("D:P(A;CI;KA;;;SY)(A;CI;KA;;;".encode_utf16()) {
+        *to = from;
+    }
+    wcscat(sddl.as_mut_ptr(), sid);
+    wcscat(sddl.as_mut_ptr(), [b')' as u16, 0].as_ptr());
+    LocalFree(sid as _);
+
+    let mut sd: PSECURITY_DESCRIPTOR = core::ptr::null_mut();
+    if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        sddl.as_ptr(),
+        SDDL_REVISION_1,
+        &mut sd,
+        core::ptr::null_mut(),
+    ) == 0
+    {
+        return GetLastError();
+    }
+
+    let mut sa = SECURITY_ATTRIBUTES {
+        nLength: core::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: sd,
+        bInheritHandle: 0,
+    };
+    let ret = RegCreateKeyExW(
         HKEY_CURRENT_USER,
         wszCredentialManagerKey.as_ptr(),
         0,
         core::ptr::null_mut(),
         REG_OPTION_NON_VOLATILE,
         KEY_READ | (if open_for_write != 0 { KEY_WRITE } else { 0 }),
-        core::ptr::null_mut(),
+        &mut sa,
         hkey,
         core::ptr::null_mut(),
-    )) as u32
+    ) as u32;
+    LocalFree(sd as _);
+    ret
 }
 
 unsafe fn get_cred_mgr_encryption_key(mut hkeyMgr: HKEY, key_data: *mut u8) -> DWORD {
@@ -2165,7 +2218,7 @@ pub unsafe extern "system" fn CredMarshalCredentialW(
 
     match type_ {
         CertCredential => {
-            size = (core::mem::size_of_val(&(*cert).rgbHashOfCert) as u32 + 2) * 4 / 3;
+            size = (core::mem::size_of::<[UCHAR; 20]>() as u32 + 2) * 4 / 3;
             p = heap_alloc(((size + 4) as usize * core::mem::size_of::<WCHAR>()) as _) as *mut WCHAR;
             if p.is_null() {
                 return 0;
@@ -2175,7 +2228,7 @@ pub unsafe extern "system" fn CredMarshalCredentialW(
             *p.offset(2) = (b'A' as u32 + type_ as u32) as WCHAR;
             len = cred_encode(
                 core::ptr::addr_of!((*cert).rgbHashOfCert) as *const core::ffi::c_char,
-                core::mem::size_of_val(&(*cert).rgbHashOfCert) as core::ffi::c_uint,
+                core::mem::size_of::<[UCHAR; 20]>() as core::ffi::c_uint,
                 p.offset(3),
             );
             *p.offset(len as isize + 3) = 0;
@@ -2341,7 +2394,7 @@ pub unsafe extern "system" fn CredUnmarshalCredentialW(
             memcpy(
                 core::ptr::addr_of_mut!((*cert).rgbHashOfCert) as *mut core::ffi::c_void,
                 hash.as_ptr() as *const core::ffi::c_void,
-                core::mem::size_of_val(&(*cert).rgbHashOfCert),
+                core::mem::size_of::<[UCHAR; 20]>(),
             );
             (*cert).cbSize = core::mem::size_of::<CERT_CREDENTIAL_INFO>() as DWORD;
             *out = cert as PVOID;

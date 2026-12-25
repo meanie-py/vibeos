@@ -4,7 +4,7 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut convertbpp: [[bitsconvertfunc; 4]; 5] = unsafe {
+pub static mut convertbpp: [[bitsconvertfunc; 4]; 5] =
     [
         [
             Some(
@@ -256,8 +256,7 @@ pub static mut convertbpp: [[bitsconvertfunc; 4]; 5] = unsafe {
                     ) -> (),
             ),
         ],
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut mixfunctions: [mixfunc; 4] = unsafe {
@@ -745,23 +744,14 @@ unsafe extern "C" fn convert_ieee_32_to_24(
         let mut v: f32 = *((&raw mut src_le) as *mut f32);
         let mut dest24: *mut BYTE = dst as *mut BYTE;
 
-        if v < -1.0f32 {
-            *dest24.offset(0 as isize) = 0 as BYTE;
-            *dest24.offset(1 as isize) = 0 as BYTE;
-            *dest24.offset(2 as isize) = 0x80 as BYTE;
-        } else if v > 1.0f32 {
-            *dest24.offset(0 as isize) = 0xff as BYTE;
-            *dest24.offset(1 as isize) = 0xff as BYTE;
-            *dest24.offset(2 as isize) = 0x7f as BYTE;
-        } else if v < 0.0f32 {
-            *dest24.offset(0 as isize) = (v * 8388608.0f32) as BYTE;
-            *dest24.offset(1 as isize) = (v * 32768.0f32) as BYTE;
-            *dest24.offset(2 as isize) = (v * 128.0f32) as BYTE;
-        } else if v >= 0.0f32 {
-            *dest24.offset(0 as isize) = (v * 8388608.0f32) as BYTE;
-            *dest24.offset(1 as isize) = (v * 32768.0f32) as BYTE;
-            *dest24.offset(2 as isize) = (v * 127.0f32) as BYTE;
-        }
+        // Divergence from the C, which assigns `v * 8388608.0f`, `v * 32768.0f` and `v * 127.0f`
+        // to the three bytes separately. Rust's float-to-u8 cast saturates where C's keeps the low
+        // byte, and the C's top byte is scaled differently from the other two, so the bytes do not
+        // add up to one sample. Scale once and split it. `as i32` gives a NaN silence.
+        let sample: [BYTE; 4] = ((v.clamp(-1.0f32, 1.0f32) * 8388607.0f32) as i32).to_le_bytes();
+        *dest24.offset(0 as isize) = sample[0];
+        *dest24.offset(1 as isize) = sample[1];
+        *dest24.offset(2 as isize) = sample[2];
 
         dst = (dst as *mut ::core::ffi::c_char).offset(dst_stride as isize)
             as *mut ::core::ffi::c_void;

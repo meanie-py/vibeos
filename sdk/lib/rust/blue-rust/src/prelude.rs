@@ -10,14 +10,14 @@ pub type size_t = usize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros.
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -236,6 +236,7 @@ pub const NormalPagePriority: _MM_PAGE_PRIORITY = _MM_PAGE_PRIORITY_NormalPagePr
 // ==== end port resolve ====
 
 // ==== port resolve: cross-TU definitions (generated) ====
+#[cfg(not(target_arch = "aarch64"))]
 pub use crate::blue::font::ScrSetFont;
 // ==== end cross-TU definitions ====
 
@@ -306,11 +307,11 @@ pub type VGA_REGISTERS = _VGA_REGISTERS;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct _DEVICE_EXTENSION {
+    /// The cells, in pool. DIVERGES from the C, where this is the mapped VGA text memory and
+    /// ScreenBuffer its copy while the screen is disabled (now blue/display.rs).
     pub VideoMemory: PUCHAR,
     pub VideoMemorySize: SIZE_T,
     pub Enabled: BOOLEAN,
-    pub ScreenBuffer: PUCHAR,
-    pub ScreenBufferSize: SIZE_T,
     pub CursorSize: ULONG,
     pub CursorVisible: INT,
     pub CharAttribute: USHORT,

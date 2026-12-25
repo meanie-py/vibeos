@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -47,6 +48,9 @@ pub static DEVICEMAP_CONTROL_VECTOR: ntkrnl_sys::SubVector<1> =
             core::ptr::addr_of_mut!(ObpLUIDDeviceMapsDisabled)),
     ] });
 
+// The device-map entries use thread context at <= APC_LEVEL. The
+// initialized global guarded mutex serializes publication and reference
+// changes. Never delete a directory or free a map while holding it.
 #[no_mangle]
 pub unsafe extern "system" fn ObSetDeviceMap(
     Process: PEPROCESS,
@@ -57,9 +61,7 @@ pub unsafe extern "system" fn ObSetDeviceMap(
     let mut directory_object: POBJECT_DIRECTORY = core::ptr::null_mut();
     let mut device_map: PDEVICE_MAP = core::ptr::null_mut();
     let mut new_device_map: PDEVICE_MAP = core::ptr::null_mut();
-    let old_device_map: PDEVICE_MAP;
     let mut status: NTSTATUS;
-    let work_process: PEPROCESS;
     let mut make_permanent = 0u8;
 
     status = ObReferenceObjectByHandle(
@@ -88,32 +90,34 @@ pub unsafe extern "system" fn ObSetDeviceMap(
     (*device_map).ReferenceCount = 1;
     (*device_map).DosDevicesDirectory = directory_object;
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+    let old_device_map = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+            if (*directory_object).DeviceMap.is_null() {
+                (*directory_object).DeviceMap = device_map;
+            } else {
+                new_device_map = device_map;
+                device_map = (*directory_object).DeviceMap;
+                (*device_map).ReferenceCount += 1;
+            }
 
-    if (*directory_object).DeviceMap.is_null() {
-        (*directory_object).DeviceMap = device_map;
-    } else {
-        new_device_map = device_map;
-        device_map = (*directory_object).DeviceMap;
-        (*device_map).ReferenceCount += 1;
-    }
+            let work_process = if !Process.is_null() {
+                Process as PEPROCESS
+            } else {
+                let current = PsGetCurrentProcess() as PEPROCESS;
+                ObSystemDeviceMap = device_map;
+                current
+            };
 
-    if !Process.is_null() {
-        work_process = Process as PEPROCESS;
-    } else {
-        work_process = PsGetCurrentProcess() as PEPROCESS;
-        ObSystemDeviceMap = device_map;
-    }
+            if directory_object != (*ObSystemDeviceMap).DosDevicesDirectory {
+                (*device_map).GlobalDosDevicesDirectory = (*ObSystemDeviceMap).DosDevicesDirectory;
+                make_permanent = 1u8;
+            }
 
-    if directory_object != (*ObSystemDeviceMap).DosDevicesDirectory {
-        (*device_map).GlobalDosDevicesDirectory = (*ObSystemDeviceMap).DosDevicesDirectory;
-        make_permanent = 1u8;
-    }
-
-    old_device_map = (*(work_process as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP;
-    (*(work_process as *mut _EPROCESS)).DeviceMap = device_map as PVOID;
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+            let old_device_map = (*(work_process as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP;
+            (*(work_process as *mut _EPROCESS)).DeviceMap = device_map as PVOID;
+            old_device_map
+        })
+    });
 
     if make_permanent != 0 {
         let object_header: POBJECT_HEADER = OBJECT_TO_OBJECT_HEADER(directory_object as PVOID);
@@ -182,21 +186,21 @@ pub unsafe extern "system" fn ObSetDirectoryDeviceMap(
     (*local_map).ReferenceCount = 1;
     (*local_map).DosDevicesDirectory = directory_object;
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+            if (*directory_object).DeviceMap.is_null() {
+                (*directory_object).DeviceMap = local_map;
+            } else {
+                new_device_map = local_map;
+                local_map = (*directory_object).DeviceMap;
+                (*local_map).ReferenceCount += 1;
+            }
 
-    if (*directory_object).DeviceMap.is_null() {
-        (*directory_object).DeviceMap = local_map;
-    } else {
-        new_device_map = local_map;
-        local_map = (*directory_object).DeviceMap;
-        (*local_map).ReferenceCount += 1;
-    }
-
-    if directory_object != (*ObSystemDeviceMap).DosDevicesDirectory {
-        (*local_map).GlobalDosDevicesDirectory = (*ObSystemDeviceMap).DosDevicesDirectory;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+            if directory_object != (*ObSystemDeviceMap).DosDevicesDirectory {
+                (*local_map).GlobalDosDevicesDirectory = (*ObSystemDeviceMap).DosDevicesDirectory;
+            }
+        })
+    });
 
     if !DeviceMap.is_null() {
         *DeviceMap = local_map;
@@ -223,14 +227,13 @@ pub unsafe extern "system" fn ObSetDirectoryDeviceMap(
     status
 }
 
-unsafe fn ObpSetCurrentProcessDeviceMap() -> NTSTATUS {
+unsafe fn ObpSetCurrentProcessDeviceMap(run: &mut RunToken<'_, BelowDispatch>) -> NTSTATUS {
     let token: PVOID;
     let mut logon_id: LUID = core::mem::zeroed();
     let mut status: NTSTATUS;
     let current_process: PEPROCESS;
     let system_luid = LUID { LowPart: 0x3e7, HighPart: 0 };
     let mut device_map: PDEVICE_MAP = core::ptr::null_mut();
-    let old_device_map: PDEVICE_MAP;
 
     current_process = PsGetCurrentProcess() as PEPROCESS;
     token = PsReferencePrimaryToken(current_process) as PVOID;
@@ -263,14 +266,13 @@ unsafe fn ObpSetCurrentProcessDeviceMap() -> NTSTATUS {
         return status;
     }
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+    let old_device_map = run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+        let old_device_map = (*current_process).DeviceMap as PDEVICE_MAP;
 
-    old_device_map = (*current_process).DeviceMap as PDEVICE_MAP;
-
-    (*device_map).ReferenceCount += 1;
-    (*current_process).DeviceMap = device_map as PVOID;
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+        (*device_map).ReferenceCount += 1;
+        (*current_process).DeviceMap = device_map as PVOID;
+        old_device_map
+    });
 
     if !old_device_map.is_null() {
         ObfDereferenceDeviceMap(old_device_map);
@@ -283,6 +285,10 @@ unsafe fn ObpSetCurrentProcessDeviceMap() -> NTSTATUS {
 
 #[no_mangle]
 pub unsafe extern "system" fn ObpReferenceDeviceMap() -> PDEVICE_MAP {
+    with_token::<BelowDispatch, _>(|mut run| reference_device_map(&mut run))
+}
+
+unsafe fn reference_device_map(run: &mut RunToken<'_, BelowDispatch>) -> PDEVICE_MAP {
     let mut logon_id: LUID = core::mem::zeroed();
     let mut status: NTSTATUS;
     let mut token: PVOID = core::ptr::null_mut();
@@ -317,13 +323,11 @@ pub unsafe extern "system" fn ObpReferenceDeviceMap() -> PDEVICE_MAP {
                 {
                     status = SeGetLogonIdDeviceMap(core::ptr::addr_of_mut!(logon_id) as PLUID, core::ptr::addr_of_mut!(device_map));
                     if status >= 0 {
-                        KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-                        if !device_map.is_null() {
-                            (*device_map).ReferenceCount += 1;
-                        }
-
-                        KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+                        run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+                            if !device_map.is_null() {
+                                (*device_map).ReferenceCount += 1;
+                            }
+                        });
 
                         if !device_map.is_null() {
                             ObDereferenceObject(token);
@@ -338,7 +342,7 @@ pub unsafe extern "system" fn ObpReferenceDeviceMap() -> PDEVICE_MAP {
         }
 
         if (*(PsGetCurrentProcess() as *mut _EPROCESS)).DeviceMap.is_null()
-            && ObpSetCurrentProcessDeviceMap() < 0
+            && ObpSetCurrentProcessDeviceMap(run) < 0
         {
             if !token.is_null() {
                 ObDereferenceObject(token);
@@ -348,19 +352,17 @@ pub unsafe extern "system" fn ObpReferenceDeviceMap() -> PDEVICE_MAP {
         }
     }
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+    run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+        if looking_for_system != 0 {
+            device_map = ObSystemDeviceMap;
+        } else {
+            device_map = (*(PsGetCurrentProcess() as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP;
+        }
 
-    if looking_for_system != 0 {
-        device_map = ObSystemDeviceMap;
-    } else {
-        device_map = (*(PsGetCurrentProcess() as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP;
-    }
-
-    if !device_map.is_null() {
-        (*device_map).ReferenceCount += 1;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+        if !device_map.is_null() {
+            (*device_map).ReferenceCount += 1;
+        }
+    });
 
     if !token.is_null() {
         ObDereferenceObject(token);
@@ -372,12 +374,13 @@ pub unsafe extern "system" fn ObpReferenceDeviceMap() -> PDEVICE_MAP {
 #[no_mangle]
 pub unsafe extern "system" fn ObDereferenceDeviceMap(Process: PEPROCESS) {
     let Process = opaque_ptr(Process);
-    let device_map: PDEVICE_MAP;
-
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-    device_map = (*(Process as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP;
-    (*(Process as *mut _EPROCESS)).DeviceMap = core::ptr::null_mut();
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+    let device_map = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+            let device_map = (*(Process as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP;
+            (*(Process as *mut _EPROCESS)).DeviceMap = core::ptr::null_mut();
+            device_map
+        })
+    });
 
     if !device_map.is_null() {
         ObfDereferenceDeviceMap(device_map);
@@ -387,28 +390,27 @@ pub unsafe extern "system" fn ObDereferenceDeviceMap(Process: PEPROCESS) {
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn ObfDereferenceDeviceMap(DeviceMap: PDEVICE_MAP) {
-    ObfDereferenceDeviceMapImpl(DeviceMap);
+    with_token::<BelowDispatch, _>(|mut run| ObfDereferenceDeviceMapImpl(&mut run, DeviceMap));
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn ObfDereferenceDeviceMap(DeviceMap: PDEVICE_MAP) {
-    ObfDereferenceDeviceMapImpl(DeviceMap);
+    with_token::<BelowDispatch, _>(|mut run| ObfDereferenceDeviceMapImpl(&mut run, DeviceMap));
 }
 
-unsafe fn ObfDereferenceDeviceMapImpl(device_map: PDEVICE_MAP) {
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-    (*device_map).ReferenceCount -= 1;
-
-    if (*device_map).ReferenceCount != 0 {
-        KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+unsafe fn ObfDereferenceDeviceMapImpl(run: &mut RunToken<'_, BelowDispatch>, device_map: PDEVICE_MAP) {
+    let last = run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+        (*device_map).ReferenceCount -= 1;
+        if (*device_map).ReferenceCount != 0 {
+            return false;
+        }
+        (*(*device_map).DosDevicesDirectory).DeviceMap = core::ptr::null_mut();
+        true
+    });
+    if !last {
         return;
     }
-
-    (*(*device_map).DosDevicesDirectory).DeviceMap = core::ptr::null_mut();
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
 
     ObMakeTemporaryObject((*device_map).DosDevicesDirectory as PVOID);
     ObDereferenceObject((*device_map).DosDevicesDirectory as PVOID);
@@ -419,23 +421,21 @@ unsafe fn ObfDereferenceDeviceMapImpl(device_map: PDEVICE_MAP) {
 pub unsafe extern "system" fn ObInheritDeviceMap(Parent: PEPROCESS, Process: PEPROCESS) {
     let Parent = opaque_ptr(Parent);
     let Process = opaque_ptr(Process);
-    let device_map: PDEVICE_MAP;
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+            let device_map = if !Parent.is_null() {
+                (*(Parent as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP
+            } else {
+                ObSystemDeviceMap
+            };
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+            if !device_map.is_null() {
+                (*device_map).ReferenceCount += 1;
 
-    device_map = if !Parent.is_null() {
-        (*(Parent as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP
-    } else {
-        ObSystemDeviceMap
-    };
-
-    if !device_map.is_null() {
-        (*device_map).ReferenceCount += 1;
-
-        (*(Process as *mut _EPROCESS)).DeviceMap = device_map as PVOID;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
+                (*(Process as *mut _EPROCESS)).DeviceMap = device_map as PVOID;
+            }
+        })
+    });
 }
 
 #[no_mangle]
@@ -445,80 +445,65 @@ pub unsafe extern "system" fn ObQueryDeviceMapInformation(
     Flags: ULONG,
 ) -> NTSTATUS {
     let Process = opaque_ptr(Process);
-    let mut device_map: PDEVICE_MAP = core::ptr::null_mut();
-    let mut global_device_map: PDEVICE_MAP;
-    let mut dereference: BOOLEAN;
-    let mut map_info: PROCESS_DEVICEMAP_INFORMATION = core::mem::zeroed();
-    let mut bit_mask: ULONG;
-    let mut i: ULONG;
-    let return_any: BOOLEAN;
-    let mut status: NTSTATUS;
-
     if (Flags & !PROCESS_LUID_DOSDEVICES_ONLY) != 0 {
         return STATUS_INVALID_PARAMETER;
     }
+    let return_any = Flags & PROCESS_LUID_DOSDEVICES_ONLY == 0;
+    let mut map_info: PROCESS_DEVICEMAP_INFORMATION = core::mem::zeroed();
 
-    dereference = 0u8;
-    return_any = if (Flags & PROCESS_LUID_DOSDEVICES_ONLY) != 0 { 0u8 } else { 1u8 };
-
-    if ObpLUIDDeviceMapsEnabled != 0 {
-        if !Process.is_null() && Process as PVOID != PsGetCurrentProcess() as PVOID {
-            return STATUS_INVALID_PARAMETER;
-        }
-
-        device_map = ObpReferenceDeviceMap();
-    }
-
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-    if !device_map.is_null() {
-        dereference = 1u8;
-    } else {
-        device_map = if !Process.is_null() {
-            (*(Process as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP
-        } else {
-            ObSystemDeviceMap
-        };
-    }
-
-    if device_map.is_null() {
-        KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-        return STATUS_END_OF_FILE;
-    }
-
-    status = STATUS_SUCCESS;
-
-    global_device_map = device_map;
-    if !(*device_map).GlobalDosDevicesDirectory.is_null() {
-        if !(*(*device_map).GlobalDosDevicesDirectory).DeviceMap.is_null() {
-            global_device_map = (*(*device_map).GlobalDosDevicesDirectory).DeviceMap;
-        }
-    }
-
-    map_info.__bindgen_anon_1.Query.DriveMap = (*device_map).DriveMap;
-    i = 0;
-    bit_mask = 1;
-    while i < 32 {
-        map_info.__bindgen_anon_1.Query.DriveType[i as usize] = (*device_map).DriveType[i as usize];
-
-        if (map_info.__bindgen_anon_1.Query.DriveMap & bit_mask) == 0 && return_any != 0 {
-            if ObpLUIDDeviceMapsEnabled != 0
-                || ((*global_device_map).DriveType[i as usize] != DOSDEVICE_DRIVE_REMOTE
-                    && (*global_device_map).DriveType[i as usize] != DOSDEVICE_DRIVE_CALCULATE)
-            {
-                map_info.__bindgen_anon_1.Query.DriveType[i as usize] = (*global_device_map).DriveType[i as usize];
-                map_info.__bindgen_anon_1.Query.DriveMap |= bit_mask & (*global_device_map).DriveMap;
+    let status = with_token::<BelowDispatch, _>(|mut run| {
+        let referenced = if ObpLUIDDeviceMapsEnabled != 0 {
+            if !Process.is_null() && Process as PVOID != PsGetCurrentProcess() as PVOID {
+                return STATUS_INVALID_PARAMETER;
             }
+            reference_device_map(&mut run)
+        } else {
+            core::ptr::null_mut()
+        };
+
+        let status = run.with_guarded_mutex(&raw mut ObpDeviceMapLock, || {
+            let device_map = if !referenced.is_null() {
+                referenced
+            } else if !Process.is_null() {
+                (*(Process as *mut _EPROCESS)).DeviceMap as PDEVICE_MAP
+            } else {
+                ObSystemDeviceMap
+            };
+            if device_map.is_null() {
+                return STATUS_END_OF_FILE;
+            }
+
+            let mut global_device_map = device_map;
+            if !(*device_map).GlobalDosDevicesDirectory.is_null() {
+                if !(*(*device_map).GlobalDosDevicesDirectory).DeviceMap.is_null() {
+                    global_device_map = (*(*device_map).GlobalDosDevicesDirectory).DeviceMap;
+                }
+            }
+
+            map_info.__bindgen_anon_1.Query.DriveMap = (*device_map).DriveMap;
+            for i in 0..32 {
+                let bit_mask = 1u32 << i;
+                map_info.__bindgen_anon_1.Query.DriveType[i] = (*device_map).DriveType[i];
+
+                if (map_info.__bindgen_anon_1.Query.DriveMap & bit_mask) == 0 && return_any {
+                    if ObpLUIDDeviceMapsEnabled != 0
+                        || ((*global_device_map).DriveType[i] != DOSDEVICE_DRIVE_REMOTE
+                            && (*global_device_map).DriveType[i] != DOSDEVICE_DRIVE_CALCULATE)
+                    {
+                        map_info.__bindgen_anon_1.Query.DriveType[i] = (*global_device_map).DriveType[i];
+                        map_info.__bindgen_anon_1.Query.DriveMap |= bit_mask & (*global_device_map).DriveMap;
+                    }
+                }
+            }
+            STATUS_SUCCESS
+        });
+        if !referenced.is_null() {
+            ObfDereferenceDeviceMapImpl(&mut run, referenced);
         }
-
-        i += 1;
-        bit_mask *= 2;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-    if dereference != 0 {
-        ObfDereferenceDeviceMapImpl(device_map);
+        status
+    });
+    if status < 0 {
+        return status;
     }
 
     // Only the Query member: callers pass a buffer of exactly its size (GetLogicalDrives,
@@ -529,13 +514,9 @@ pub unsafe extern "system" fn ObQueryDeviceMapInformation(
     let src = core::ptr::addr_of!(map_info.__bindgen_anon_1.Query) as *const u8;
     let len = core::mem::size_of_val(&map_info.__bindgen_anon_1.Query);
     if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-        core::ptr::copy_nonoverlapping(
-            src,
-            core::ptr::addr_of_mut!((*DeviceMapInfo).__bindgen_anon_1.Query) as *mut u8,
-            len,
-        )
+        ntkrnl_sys::rtl::RtlCopyMemory(core::ptr::addr_of_mut!((*DeviceMapInfo).__bindgen_anon_1.Query).cast(), src.cast(), len)
     }) {
-        status = code;
+        return code;
     }
 
     status

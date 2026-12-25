@@ -1,0 +1,21 @@
+# wintrust (dll/win32/wintrust -> wintrust-rust). Wine's suite (payloads wintrustwinetest /
+# wintrustwinetestc) is identical on both; this probe adds the paths three translation bugs
+# broke: WinVerifyTrust's dwStateAction gate (WVT_ISINSTRUCT), the SPC_LINK moniker/file
+# decode arms (a `case A | B | 1:` read as a Rust OR pattern), plus PE-image-data round trips
+# and catalog-admin hashing.
+# probes/wintrust.c, staged twice: as wintrust_c.exe it loads the pre-flip C (wintrust_c.dll,
+# from c_oracle.cmake) beside it, as wintrust_probe.exe the system wintrust.dll. Values only,
+# so the outputs must match byte for byte.
+module: wintrust
+variants:
+  c: '%SystemRoot%\bin\modrun\wintrust_c.exe'
+  rust: '%SystemRoot%\bin\modrun\wintrust_probe.exe'
+ninja: [wintrust_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/wintrust-{arch}.exe', dest: bin/modrun/wintrust_c.exe}
+  - {src: 'tools/payloads/modrun/probes/wintrust-{arch}.exe', dest: bin/modrun/wintrust_probe.exe}
+  - {src: 'build-{arch}/dll/win32/wintrust/wintrust_c.dll', dest: bin/modrun/wintrust_c.dll}
+cases:
+  - id: probe
+    expect: ['link moniker encode 1', 'choice 2', 'catadmin acquire 1 handle', 'probe done']
+    timeout: 180

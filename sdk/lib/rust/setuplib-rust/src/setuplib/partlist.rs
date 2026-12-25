@@ -50,11 +50,8 @@ pub static RUSTCONV_WSTR_BA3A1CFAAA14: [u16; 22] = [
 ];
 pub static RUSTCONV_WSTR_BB53EE05898F: [u16; 6] = [0x0046u16, 0x0041, 0x0054, 0x0033, 0x0032, 0x0000];
 pub static RUSTCONV_WSTR_BE0DEB469A7B: [u16; 6] = [0x0042u16, 0x0054, 0x0052, 0x0046, 0x0053, 0x0000];
-pub static RUSTCONV_WSTR_BFE4472B9CA3: [u16; 22] = [
-    0x0053u16, 0x0059, 0x0053, 0x0054, 0x0045, 0x004D, 0x005C, 0x004D, 0x006F, 0x0075,
-    0x006E, 0x0074, 0x0065, 0x0064, 0x0044, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065,
-    0x0073, 0x0000,
-];
+/// L"NTFS": hand-restored, the translation dropped the C's NTFS arm (see IsSupportedActivePartition).
+pub static WSTR_NTFS: [u16; 5] = [0x004Eu16, 0x0054, 0x0046, 0x0053, 0x0000];
 pub static RUSTCONV_WSTR_CE946429FAFD: [u16; 46] = [
     0x005Cu16, 0x0052, 0x0065, 0x0067, 0x0069, 0x0073, 0x0074, 0x0072, 0x0079, 0x005C,
     0x004D, 0x0061, 0x0063, 0x0068, 0x0069, 0x006E, 0x0065, 0x005C, 0x0048, 0x0041,
@@ -1699,6 +1696,10 @@ unsafe extern "C" fn AddDiskToList(
         return;
     }
 
+    if !DiskOnDestinationBus(FileHandle, DiskNumber) {
+        return;
+    }
+
     Status = NtDeviceIoControlFile(
         FileHandle,
         core::ptr::null_mut(),
@@ -3058,6 +3059,12 @@ unsafe extern "C" fn IsSupportedActivePartition(mut PartEntry: PPARTENTRY) -> BO
                 &raw mut (*Volume).Info.FileSystem as *mut WCHAR,
                 RUSTCONV_WSTR_BB53EE05898F.as_ptr(),
             ) == 0
+            // The C tests FAT, FAT32, NTFS, BTRFS; the translation lost NTFS, so an NTFS system
+            // partition was rejected as "doesn't have write support yet".
+            || _wcsicmp(
+                &raw mut (*Volume).Info.FileSystem as *mut WCHAR,
+                WSTR_NTFS.as_ptr(),
+            ) == 0
             || _wcsicmp(
                 &raw mut (*Volume).Info.FileSystem as *mut WCHAR,
                 RUSTCONV_WSTR_BE0DEB469A7B.as_ptr(),
@@ -3451,6 +3458,7 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
             PartitionInfo = &mut (*{ let flex: *mut [_; 1] = core::ptr::addr_of_mut!((*(*DiskEntry).LayoutBuffer).PartitionEntry); core::ptr::addr_of_mut!((*flex)[0]) }.add((*PartEntry).PartitionIndex as usize));
             (*PartEntry).PartitionNumber = (*PartitionInfo).PartitionNumber;
             InitPartitionDeviceName(PartEntry);
+            WaitPartitionDevice(PartEntry);
         }
         (*PartEntry).New = (FALSE) as u8;
 
@@ -3469,6 +3477,7 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
             PartitionInfo = &mut (*{ let flex: *mut [_; 1] = core::ptr::addr_of_mut!((*(*DiskEntry).LayoutBuffer).PartitionEntry); core::ptr::addr_of_mut!((*flex)[0]) }.add((*PartEntry).PartitionIndex as usize));
             (*PartEntry).PartitionNumber = (*PartitionInfo).PartitionNumber;
             InitPartitionDeviceName(PartEntry);
+            WaitPartitionDevice(PartEntry);
         }
         (*PartEntry).New = (FALSE) as u8;
 
@@ -3480,6 +3489,127 @@ pub unsafe extern "C" fn WritePartitions(DiskEntry: PDISKENTRY) -> NTSTATUS {
 
     return Status;
 }
+/// Unattended `DestinationDiskBus` (not in the C): the storage bus the install disk must sit
+/// on. While set, `AddDiskToList` leaves every other disk out of the list, so nothing in setup
+/// (the partition page, AutoPartition's fallback, the system-partition search, the boot-code
+/// writer) can reach a disk on another bus. The bench board netboots from a GRUB chain on its
+/// NVMe, which is BIOS disk 80h and NT disk 0: installing by disk number would wipe it.
+/// `u32::MAX` = no filter.
+pub static DESTINATION_DISK_BUS: core::sync::atomic::AtomicU32 =
+    core::sync::atomic::AtomicU32::new(u32::MAX);
+
+/// BusTypeNvme; the island's ntddstor.h predates it.
+const BUS_TYPE_NVME: u32 = 17;
+const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
+
+/// `usb`, `nvme`, `sata`, `ata`, `scsi` (any case) to a STORAGE_BUS_TYPE.
+pub unsafe fn ParseDiskBus(Value: PCWSTR) -> Option<u32> {
+    let mut name = [0u8; 8];
+    let mut i = 0;
+    while *Value.add(i) != 0 {
+        if i == name.len() {
+            return None;
+        }
+        name[i] = (*Value.add(i) as u8).to_ascii_lowercase();
+        i += 1;
+    }
+    Some(match &name[..i] {
+        b"usb" => _STORAGE_BUS_TYPE_BusTypeUsb as u32,
+        b"nvme" => BUS_TYPE_NVME,
+        b"sata" => _STORAGE_BUS_TYPE_BusTypeSata as u32,
+        b"ata" => _STORAGE_BUS_TYPE_BusTypeAta as u32,
+        b"scsi" => _STORAGE_BUS_TYPE_BusTypeScsi as u32,
+        _ => return None,
+    })
+}
+
+/// Whether `DESTINATION_DISK_BUS` lets this disk into the list. A disk whose bus cannot be
+/// read is left out: the filter exists to keep setup off the wrong disk.
+unsafe fn DiskOnDestinationBus(FileHandle: HANDLE, DiskNumber: ULONG) -> bool {
+    let want = DESTINATION_DISK_BUS.load(core::sync::atomic::Ordering::Relaxed);
+    if want == u32::MAX {
+        return true;
+    }
+    let mut Query: STORAGE_PROPERTY_QUERY = core::mem::zeroed();
+    Query.PropertyId = _STORAGE_PROPERTY_ID_StorageDeviceProperty;
+    Query.QueryType = _STORAGE_QUERY_TYPE_PropertyStandardQuery;
+    let mut Buffer = [0u64; 64];
+    let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
+    let Status = NtDeviceIoControlFile(
+        FileHandle,
+        core::ptr::null_mut(),
+        None,
+        core::ptr::null_mut(),
+        &mut Iosb,
+        IOCTL_STORAGE_QUERY_PROPERTY,
+        &mut Query as *mut _ as PVOID,
+        core::mem::size_of::<STORAGE_PROPERTY_QUERY>() as ULONG,
+        Buffer.as_mut_ptr() as PVOID,
+        core::mem::size_of_val(&Buffer) as ULONG,
+    );
+    let Descriptor = Buffer.as_ptr() as *const STORAGE_DEVICE_DESCRIPTOR;
+    let have_bus = NT_SUCCESS!(Status) != 0
+        && Iosb.Information as usize
+            >= core::mem::offset_of!(STORAGE_DEVICE_DESCRIPTOR, BusType) + 4;
+    let bus = if have_bus {
+        (*Descriptor).BusType as u32
+    } else {
+        u32::MAX
+    };
+    if bus == want {
+        DPRINT1!(
+            "[SETUP] disk %lu is on bus %lu: the install disk\n",
+            DiskNumber,
+            bus
+        );
+        return true;
+    }
+    DPRINT1!(
+        "[SETUP] disk %lu left out: bus %ld (query status 0x%08lx), unattend wants bus %lu\n",
+        DiskNumber,
+        bus as i32,
+        Status,
+        want
+    );
+    false
+}
+
+/// Wait (up to 20 s) until a partition the layout just created can be opened. The C opens it
+/// straight away, but `\Device\HarddiskN\PartitionM` exists only once the partition's PDO
+/// has gone through PnP, which IOCTL_DISK_SET_DRIVE_LAYOUT only queues (a bus-relations
+/// invalidation). An IDE or NVMe disk wins that race; a USB disk did not, and formatting the
+/// new partition failed with STATUS_OBJECT_NAME_NOT_FOUND seventy log lines before the
+/// partition arrived.
+unsafe fn WaitPartitionDevice(PartEntry: PPARTENTRY) {
+    let mut Handle: HANDLE = core::ptr::null_mut();
+    for Round in 0..80 {
+        let Status = pOpenDevice((*PartEntry).DeviceName.as_ptr(), &mut Handle);
+        if NT_SUCCESS!(Status) != 0 {
+            NtClose(Handle);
+            if Round > 0 {
+                DPRINT1!(
+                    "%S appeared after %d ms\n",
+                    (*PartEntry).DeviceName.as_ptr(),
+                    Round * 250
+                );
+            }
+            return;
+        }
+        if Status != STATUS_OBJECT_NAME_NOT_FOUND && Status != STATUS_OBJECT_PATH_NOT_FOUND {
+            // There, but not openable for another reason: the caller's open reports it.
+            return;
+        }
+        let mut Quarter = LARGE_INTEGER {
+            QuadPart: -2_500_000,
+        };
+        NtDelayExecution(FALSE as BOOLEAN, &mut Quarter);
+    }
+    DPRINT1!(
+        "%S did not appear within 20 s\n",
+        (*PartEntry).DeviceName.as_ptr()
+    );
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn WritePartitionsToDisk(List: *mut PARTLIST) -> i32 {
     let mut Status: i32 = 0;
@@ -3551,11 +3681,7 @@ unsafe extern "C" fn SetMountedDeviceValue(mut Volume: PVOLENTRY) -> BOOLEAN {
         SecurityDescriptor: core::ptr::null_mut(),
         SecurityQualityOfService: core::ptr::null_mut(),
     };
-    let mut KeyName: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 0,
-        MaximumLength: 0,
-        Buffer: RUSTCONV_WSTR_BFE4472B9CA3.as_ptr() as PWSTR,
-    };
+    let mut KeyName: _UNICODE_STRING = RTL_CONSTANT_STRING!("SYSTEM\\MountedDevices");
     let mut ValueName: _UNICODE_STRING = _UNICODE_STRING {
         Length: 0,
         MaximumLength: 0,

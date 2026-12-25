@@ -22,6 +22,9 @@ use ntkrnl_sys::base::{FALSE, NT_SUCCESS, PAGE_SHIFT, STATUS_NOT_IMPLEMENTED, ST
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::interlocked::InterlockedCompareExchangePointer;
+use ntkrnl_sys::intrusive::Detached;
+use ntkrnl_sys::locks::FastList;
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::macros::NtCurrentProcess;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
@@ -112,10 +115,9 @@ pub const PSP_JOB_TERMINATING: ULONG = 0x0000_0080;
 #[no_mangle]
 pub static mut PsJobType: POBJECT_TYPE = core::ptr::null_mut();
 
-#[no_mangle]
-pub static mut PsJobListHead: LIST_ENTRY = unsafe { core::mem::zeroed() };
-
-static mut PsJobListLock: _FAST_MUTEX = unsafe { core::mem::zeroed() };
+// Only EJOB.JobLinks belongs here. EPROCESS.JobLinks has a different owner.
+struct JobLink;
+static JOBS: FastList<JobLink> = FastList::new();
 
 #[no_mangle]
 pub static mut PspUseJobSchedulingClasses: BOOLEAN = 0;
@@ -236,8 +238,7 @@ macro_rules! DPRINT1 {
 
 #[no_mangle]
 pub unsafe extern "system" fn PspInitializeJobStructures() {
-    InitializeListHead(core::ptr::addr_of_mut!(PsJobListHead));
-    ExInitializeFastMutex(core::ptr::addr_of_mut!(PsJobListLock));
+    JOBS.initialize();
 }
 
 /// The next process directly assigned to `job`, with the job lock held (shared or exclusive).
@@ -697,10 +698,13 @@ pub unsafe extern "system" fn PspDeleteJob(object_body: PVOID) {
 
     // TODO (as the C): job sets.
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!(PsJobListLock));
-    ASSERT!(!IsListEmpty(core::ptr::addr_of_mut!((*job).JobLinks)));
-    RemoveEntryList(core::ptr::addr_of_mut!((*job).JobLinks));
-    ExReleaseFastMutex(core::ptr::addr_of_mut!(PsJobListLock));
+    // The object remains live through this final delete call. An early
+    // teardown before publication has no membership to retire.
+    with_token::<BelowDispatch, _>(|mut token| {
+        JOBS.with(&mut token, |list| {
+            let _ = list.remove(&raw mut (*job).JobLinks);
+        });
+    });
 
     // TODO (as the C): security information.
 
@@ -1220,9 +1224,12 @@ pub unsafe extern "system" fn NtCreateJobObject(
 
     (*job).SchedulingClass = PSP_JOB_SCHEDULING_CLASS_DEFAULT;
 
-    ExAcquireFastMutex(core::ptr::addr_of_mut!(PsJobListLock));
-    InsertTailList(core::ptr::addr_of_mut!(PsJobListHead), core::ptr::addr_of_mut!((*job).JobLinks));
-    ExReleaseFastMutex(core::ptr::addr_of_mut!(PsJobListLock));
+    // The job is private until insertion. Its address is stable through
+    // PspDeleteJob, which retires this link before object storage goes away.
+    with_token::<BelowDispatch, _>(|mut token| {
+        let node = Detached::adopt(&raw mut (*job).JobLinks);
+        JOBS.with(&mut token, |list| list.push_back(node));
+    });
 
     status = ObInsertObject(
         job as PVOID,
@@ -1310,6 +1317,10 @@ pub unsafe extern "system" fn NtAssignProcessToJobObject(job_handle: HANDLE, pro
     if !NT_SUCCESS(status) {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     // The process handle needs PROCESS_SET_QUOTA and PROCESS_TERMINATE.
     status = ObReferenceObjectByHandle(
@@ -1321,27 +1332,31 @@ pub unsafe extern "system" fn NtAssignProcessToJobObject(job_handle: HANDLE, pro
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(status) {
-        ObDereferenceObject(job as PVOID);
+        drop(job);
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     // The session must match the job creator's, and the process may not already be in a job.
-    let session_id = PsGetProcessSessionId(process);
-    if !(*process).Job.is_null() || session_id != (*job).SessionId {
-        ObDereferenceObject(job as PVOID);
-        ObDereferenceObject(process as PVOID);
+    let session_id = PsGetProcessSessionId(process.as_ptr());
+    if !(*process.as_ptr()).Job.is_null() || session_id != (*job.as_ptr()).SessionId {
+        drop(job);
+        drop(process);
         return STATUS_ACCESS_DENIED;
     }
 
-    status = PspAssignProcessToJob(process, job);
+    status = PspAssignProcessToJob(process.as_ptr(), job.as_ptr());
 
     if status == STATUS_QUOTA_EXCEEDED {
         // Preserve the assignment failure.
-        let _ = PsTerminateProcess(process, STATUS_QUOTA_EXCEEDED);
+        let _ = PsTerminateProcess(process.as_ptr(), STATUS_QUOTA_EXCEEDED);
     }
 
-    ObDereferenceObject(job as PVOID);
-    ObDereferenceObject(process as PVOID);
+    drop(job);
+    drop(process);
     status
 }
 
@@ -1355,8 +1370,10 @@ pub unsafe extern "system" fn NtIsProcessInJob(process_handle: HANDLE, job_handl
     let previous_mode = ExGetPreviousMode();
     let current = process_handle == NtCurrentProcess();
 
-    if current {
-        process = PsGetCurrentProcess() as PEPROCESS;
+    // A pseudo-handle borrows the current process. Only a successful
+    // real handle lookup requires a release.
+    let process_ref = if current {
+        None
     } else {
         status = ObReferenceObjectByHandle(
             process_handle,
@@ -1369,8 +1386,17 @@ pub unsafe extern "system" fn NtIsProcessInJob(process_handle: HANDLE, job_handl
         if !NT_SUCCESS(status) {
             return status;
         }
-    }
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(owner) = crate::HANDLE_REFS.adopt(process) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        Some(owner)
+    };
 
+    let process = match &process_ref {
+        Some(owner) => owner.as_ptr(),
+        None => PsGetCurrentProcess() as PEPROCESS,
+    };
     let process_job = (*process).Job;
     if !process_job.is_null() {
         if job_handle.is_null() {
@@ -1387,21 +1413,23 @@ pub unsafe extern "system" fn NtIsProcessInJob(process_handle: HANDLE, job_handl
                 core::ptr::null_mut(),
             );
             if NT_SUCCESS(status) {
-                status = if process_job == job_from_handle {
+                // SAFETY: the successful handle lookup transferred one reference.
+                let Some(job_from_handle) = crate::HANDLE_REFS.adopt(job_from_handle) else {
+                    return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                };
+                status = if process_job == job_from_handle.as_ptr() {
                     STATUS_PROCESS_IN_JOB
                 } else {
                     STATUS_PROCESS_NOT_IN_JOB
                 };
-                ObDereferenceObject(job_from_handle as PVOID);
+                drop(job_from_handle);
             }
         }
     } else {
         status = STATUS_PROCESS_NOT_IN_JOB;
     }
 
-    if !current {
-        ObDereferenceObject(process as PVOID);
-    }
+    drop(process_ref);
 
     status
 }
@@ -1422,8 +1450,12 @@ pub unsafe extern "system" fn NtTerminateJobObject(job_handle: HANDLE, exit_stat
         core::ptr::null_mut(),
     );
     if NT_SUCCESS(status) {
-        status = PspTerminateJobObject(job, exit_status);
-        ObDereferenceObject(job as PVOID);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        status = PspTerminateJobObject(job.as_ptr(), exit_status);
+        drop(job);
     }
 
     status
@@ -1515,16 +1547,20 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
         ObReferenceObject(job as PVOID);
     }
 
+    // SAFETY: both the handle lookup and the explicit current-job increment supply one count.
+    let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     match job_information_class {
         _JOBOBJECTINFOCLASS_JobObjectBasicAccountingInformation
         | _JOBOBJECTINFOCLASS_JobObjectBasicAndIoAccountingInformation => {
-            status = PspQueryJobBasicAccountingInfo(job, &mut basic_and_io);
+            status = PspQueryJobBasicAccountingInfo(job.as_ptr(), &mut basic_and_io);
             job_info_buffer = core::ptr::addr_of!(basic_and_io) as *const _;
         }
         _JOBOBJECTINFOCLASS_JobObjectBasicLimitInformation
         | _JOBOBJECTINFOCLASS_JobObjectExtendedLimitInformation => {
             status = PspQueryJobLimitInformation(
-                job,
+                job.as_ptr(),
                 job_information_class == _JOBOBJECTINFOCLASS_JobObjectExtendedLimitInformation,
                 &mut extended_limit,
             );
@@ -1533,7 +1569,7 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
         _JOBOBJECTINFOCLASS_JobObjectBasicProcessIdList => {
             // Filled in place by the helper.
             status = PspQueryJobProcessIdList(
-                job,
+                job.as_ptr(),
                 job_information as PJOBOBJECT_BASIC_PROCESS_ID_LIST,
                 job_information_length,
                 &mut return_required_length,
@@ -1541,7 +1577,7 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
             no_output = true;
         }
         _JOBOBJECTINFOCLASS_JobObjectBasicUIRestrictions => {
-            ui_restrictions.UIRestrictionsClass = (*job).UIRestrictionsClass;
+            ui_restrictions.UIRestrictionsClass = (*job.as_ptr()).UIRestrictionsClass;
             job_info_buffer = core::ptr::addr_of!(ui_restrictions) as *const _;
             status = STATUS_SUCCESS;
         }
@@ -1558,7 +1594,7 @@ pub unsafe extern "system" fn NtQueryInformationJobObject(
         }
     }
 
-    ObDereferenceObject(job as PVOID);
+    drop(job);
 
     if NT_SUCCESS(status) {
         // _SEH2_TRY { RtlCopyMemory(...); *ReturnLength = ...; }
@@ -1638,6 +1674,10 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
         return status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(job) = crate::HANDLE_REFS.adopt(job) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     // APC delivery off for the set: the handlers take locks with the unsafe variants, which
     // expect the caller to have established this state.
     KeEnterGuardedRegionThread(current_thread);
@@ -1662,7 +1702,7 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
                 )
             };
             status = match captured {
-                Ok(()) => PspSetJobLimitsBasicOrExtended(job, &extended_limit, is_extended_limit),
+                Ok(()) => PspSetJobLimitsBasicOrExtended(job.as_ptr(), &extended_limit, is_extended_limit),
                 Err(fault) => fault,
             };
         }
@@ -1673,7 +1713,7 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
                 job_information,
                 core::mem::size_of::<JOBOBJECT_ASSOCIATE_COMPLETION_PORT>(),
             ) {
-                Ok(()) => PspAssociateCompletionPortWithJob(job, &associate_cp_info),
+                Ok(()) => PspAssociateCompletionPortWithJob(job.as_ptr(), &associate_cp_info),
                 Err(fault) => fault,
             };
         }
@@ -1684,7 +1724,7 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
                 job_information,
                 core::mem::size_of::<JOBOBJECT_BASIC_UI_RESTRICTIONS>(),
             ) {
-                Ok(()) => PspSetJobUIRestrictions(job, ui_restrictions.UIRestrictionsClass),
+                Ok(()) => PspSetJobUIRestrictions(job.as_ptr(), ui_restrictions.UIRestrictionsClass),
                 Err(fault) => fault,
             };
         }
@@ -1704,6 +1744,6 @@ pub unsafe extern "system" fn NtSetInformationJobObject(
     }
 
     KeLeaveGuardedRegionThread(current_thread);
-    ObDereferenceObject(job as PVOID);
+    drop(job);
     status
 }

@@ -9,6 +9,16 @@ use crate::desktop_folder_tu::SHGetDesktopFolder;
 use crate::shell32::CFolderItem::CFolderItem_CreateInstance;
 use crate::shell32::CFolderItems::CFolderItems_CreateInstance;
 use crate::shell_dispatch::CShellDispatch_Constructor;
+use crate::shell32::CFolderItem::{CFolderItem_CloneLeafPidl, IParentAndItem};
+use crate::shell32::prop::{VariantQueryInterface, VariantToIdlist, VT_I4};
+use crate::shell32::shldataobject::DataObj_SetDWORD;
+use crate::shell32::shlfolder::{SHELL_GetDetailsOfAsStringVariantSF, SHELL_QueryInfoTipAlloc};
+use crate::shell32::shlfileop::Win32CreateDirectoryW;
+use crate::shell32::utils::{SHELL_DisplayNameOf, SHELL_GetUIObjectOfAbsoluteItem, SHGetAttributes};
+use crate::shellutils::{SHELL_SysAllocString, SHILClone, SHILCloneParent};
+use crate::drop_target_helper::SH32_SimulateDropWithSite;
+use crate::fs_drop_target::{g_cf_FileOpFlags, CPP_COM_WSTR_FILEOPFLAGS};
+use crate::shellcom::IDropTarget;
 use crate::cfs_folder::DATE;
 use crate::wine::pidl::ILGetDisplayNameExW;
 use crate::def_view_support::IsEqualCLSID;
@@ -213,7 +223,10 @@ pub struct CFolder {
     pub ref_count: core::sync::atomic::AtomicI32,
     pub m_pTypeInfo: *mut ITypeInfo,
     pub m_idlist: *mut ITEMIDLIST,
-    pub m_Application: *mut IShellDispatch,
+    // upstream c891aefdcff: the Application object handed in by the creator (CShellDispatch
+    // itself, or the Application of the Folder this one was derived from), no longer a fresh
+    // CShellDispatch per folder.
+    pub m_Application: *mut IDispatch,
 }
 
 unsafe fn CFolder_cpp_com_assign_m_pTypeInfo(this: *mut CFolder, value: *mut ITypeInfo) {
@@ -234,7 +247,7 @@ unsafe fn CFolder_cpp_com_assign_m_pTypeInfo(this: *mut CFolder, value: *mut ITy
     }
 }
 
-unsafe fn CFolder_cpp_com_assign_m_Application(this: *mut CFolder, value: *mut IShellDispatch) {
+unsafe fn CFolder_cpp_com_assign_m_Application(this: *mut CFolder, value: *mut IDispatch) {
     let old = (*this).m_Application;
     if old == value { return; }
     if !value.is_null() {
@@ -414,8 +427,12 @@ unsafe fn cpp_com_iid_equal(left: REFIID, right: REFIID) -> bool {
 // Internal activation: this class has no CLSID; the DLL constructs it directly through
 // shellutils.h ShellObjectCreator<T> or ATL's own _CreatorClass::CreateInstance, both of
 // which take (outer, riid, ppv) — the signature of this factory.
+//
+// upstream c891aefdcff: `static CFolder::CreateInstance(LPCITEMIDLIST, IDispatch*, REFIID,
+// void**)` == `ShellObjectCreatorInit<CFolder>(pidl, pDispatch, riid, ppv)`.
 pub unsafe fn CFolder_CreateInstance(
-    idlist: LPITEMIDLIST,
+    idlist: LPCITEMIDLIST,
+    pDispatch: *mut IDispatch,
     riid: REFIID, ppv: *mut *mut core::ffi::c_void,
 ) -> HRESULT {
     if ppv.is_null() { return E_POINTER; }
@@ -431,12 +448,25 @@ pub unsafe fn CFolder_CreateInstance(
     });
     Shell32RustObjectLock();
     CFolder_ctor_body(this);
-    let mut hr = CFolder_Initialize_body(this, idlist);
+    let mut hr = CFolder_Initialize_body(this, idlist, pDispatch);
     if hr >= 0 {
         hr = CFolder_QueryInterface(this, riid, ppv);
     }
     CFolder_Release(this);
     hr
+}
+
+/// `static CFolder::CreateInstance(LPCITEMIDLIST pidl, Folder &Instance, REFIID, void**)`
+/// (upstream c891aefdcff): a new Folder sharing `Instance`'s Application object.
+pub unsafe fn CFolder_CreateInstanceFromFolder(
+    pidl: LPCITEMIDLIST,
+    Instance: *mut Folder,
+    riid: REFIID, ppv: *mut *mut core::ffi::c_void,
+) -> HRESULT {
+    let mut pDisp: *mut IDispatch = core::ptr::null_mut();
+    let _pDisp_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pDisp));
+    let hr = ((*(*Instance).lpVtbl).get_Application)(Instance, &mut pDisp);
+    if hr >= 0 { CFolder_CreateInstance(pidl, pDisp, riid, ppv) } else { hr }
 }
 
 // Deterministic C++ support closure selected from source identifiers.
@@ -597,6 +627,50 @@ impl<T> Drop for CComHeapPtr<T> {
 extern "C" {
     #[link_name = "GUID_NULL"] static CLSID_NULL: GUID;
     static IID_IShellFolder: GUID;
+    static IID_IStorage: GUID;
+    static IID_IDropTarget: GUID;
+    static IID_IDataObject: GUID;
+    // pidl.c (plain cdecl, as CDrivesFolder.rs declares it): frees `cidl` PIDLs, then the array.
+    fn _ILFreeaPidl(apidl: *mut LPITEMIDLIST, cidl: UINT);
+}
+
+/// `CFolder::INFOTIPCOLUMN` (learn.microsoft.com/en-us/windows/win32/shell/folder-getdetailsof):
+/// the GetDetailsOf column that asks for the item's info tip.
+pub const CFOLDER_INFOTIPCOLUMN: i32 = -1;
+
+/// `HRESULT_FROM_WIN32(ERROR_NO_DATA)` — GetUIObjectFromVariant's "empty collection".
+pub const HRESULT_FROM_WIN32_ERROR_NO_DATA: HRESULT = 0x8007_00E8u32 as HRESULT;
+/// winerror.h `STG_E_FILEALREADYEXISTS`.
+pub const STG_E_FILEALREADYEXISTS: HRESULT = 0x8003_0050u32 as HRESULT;
+
+/// objidl.h `IStorage`, only as far as `CreateStorage`. com-sys renders its slots as
+/// `Option<fn>`, which a call site could only `.unwrap()` (a panic in a shipping DLL); the
+/// crate's raw `lpVtbl` shape instead, the untyped slots kept at their offsets.
+#[repr(C)]
+pub struct IStorageCallable {
+    pub lpVtbl: *const IStorageCallableVtbl,
+}
+#[repr(C)]
+pub struct IStorageCallableVtbl {
+    pub QueryInterface: usize,
+    pub AddRef: usize,
+    pub Release: unsafe extern "system" fn(*mut IStorageCallable) -> ULONG,
+    pub CreateStream: usize,
+    pub OpenStream: usize,
+    pub CreateStorage: unsafe extern "system" fn(
+        *mut IStorageCallable,
+        LPCOLESTR,
+        DWORD,
+        DWORD,
+        DWORD,
+        *mut *mut IStorageCallable,
+    ) -> HRESULT,
+}
+
+/// shlobj.h:2525 `ILIsEmpty` — `static inline`, so there is no symbol to link against.
+#[inline]
+unsafe fn ILIsEmpty(pidl: LPCITEMIDLIST) -> bool {
+    !(!pidl.is_null() && (*pidl).mkid.cb != 0)
 }
 
 pub struct CppComPtrGuard<T> { slot: *mut *mut T }
@@ -676,36 +750,31 @@ pub unsafe fn CFolder_ctor_body(this: *mut CFolder) -> () {}
 
 pub unsafe fn CFolder_dtor_body(this: *mut CFolder) -> () {}
 
-pub unsafe fn CFolder_Initialize_body(this: *mut CFolder, idlist: LPITEMIDLIST) -> HRESULT {
-    // `m_idlist` is a plain `*mut ITEMIDLIST` field here (not a CComHeapPtr wrapper), so
-    // ATL's `Attach` (free the old block, then take ownership) is inlined by hand.
+pub unsafe fn CFolder_Initialize_body(this: *mut CFolder, idlist: LPCITEMIDLIST, pDispatch: *mut IDispatch) -> HRESULT {
+    // upstream c891aefdcff: keep the caller's Application (`m_Application = pDispatch`, a
+    // CComPtr assignment, so AddRef'd) and clone the PIDL, failing on OOM.
+    CFolder_cpp_com_assign_m_Application(this, pDispatch);
+    // `m_idlist` is a plain `*mut ITEMIDLIST` field here (not a CComHeapPtr wrapper), so the
+    // free-before-overwrite that `&m_idlist` implies is inlined by hand.
     let old_idlist = (*this).m_idlist;
     if !old_idlist.is_null() {
         CoTaskMemFree(old_idlist.cast());
+        (*this).m_idlist = core::ptr::null_mut();
     }
-    (*this).m_idlist = ILClone(idlist) as *mut ITEMIDLIST;
-    return CShellDispatch_Constructor(core::ptr::addr_of!(IID_IShellDispatch).cast(), core::ptr::addr_of_mut!((*this).m_Application).cast());
+    SHILClone(idlist, core::ptr::addr_of_mut!((*this).m_idlist))
 }
 
 pub unsafe fn CFolder_GetShellFolder_body(this: *mut CFolder, psfCurrent: &mut CComPtr<IShellFolder>) -> HRESULT {
-    let mut psfDesktop: *mut IShellFolder = core::ptr::null_mut();
-    let _psfDesktop_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psfDesktop));
-
-    let hr = SHGetDesktopFolder(core::ptr::addr_of_mut!(psfDesktop));
-    if ((hr) < 0) {
-        return hr;
-    }
-
-    let pDesktop = psfDesktop;
-    return ((*(*pDesktop).lpVtbl).BindToObject)(
-        pDesktop,
-        // `m_idlist` is this file's own local `ITEMIDLIST`; `BindToObject`'s `LPCITEMIDLIST`
-        // is the island's -- same layout, different nominal type, so a raw-pointer `as` cast
-        // crosses the naming rather than the representation.
-        (*this).m_idlist as LPCITEMIDLIST,
+    // upstream c891aefdcff: SHBindToObject rather than the desktop's BindToObject, so the
+    // desktop's own (empty) PIDL binds to the desktop folder instead of failing.
+    let hr = SHBindToObject(
         core::ptr::null_mut(),
-        core::ptr::addr_of!(IID_IShellFolder).cast(), (psfCurrent.as_mut_ptr()).cast(),
+        (*this).m_idlist as LPCITEMIDLIST,
+        core::ptr::addr_of!(IID_IShellFolder).cast(),
+        (psfCurrent.as_mut_ptr()).cast(),
     );
+    FAILED_UNEXPECTEDLY!(hr);
+    hr
 }
 
 pub unsafe fn CFolder_GetTypeInfoCount_v1_body(this: *mut CFolder, pctinfo: *mut UINT) -> HRESULT {
@@ -757,11 +826,9 @@ pub unsafe fn CFolder_get_Title_body(this: *mut CFolder, pbs: *mut BSTR) -> HRES
         E_FAIL
     };
 
-    if ((hr) < 0) {
-        return hr;
-    }
-
-    *pbs = SysAllocString(path.as_ptr());
+    // upstream c891aefdcff: an item with no display name has an empty title, not an error.
+    static EMPTY: [u16; 1] = [0];
+    *pbs = SysAllocString(if hr >= 0 { path.as_ptr() } else { EMPTY.as_ptr() });
     return S_OK;
 }
 
@@ -811,7 +878,24 @@ pub unsafe fn CFolder_get_Parent_body(this: *mut CFolder, ppid: *mut *mut IDispa
     return E_NOTIMPL;
 }
 
-pub unsafe fn CFolder_get_ParentFolder_body(this: *mut CFolder, ppsf: *mut *mut Folder) -> HRESULT { *ppsf = core::ptr::null_mut(); E_NOTIMPL }
+pub unsafe fn CFolder_get_ParentFolder_body(this: *mut CFolder, ppsf: *mut *mut Folder) -> HRESULT {
+    // upstream c891aefdcff
+    *ppsf = core::ptr::null_mut();
+    let pidlAbsSelf = (*this).m_idlist as LPCITEMIDLIST;
+    if ILIsEmpty(pidlAbsSelf) {
+        return S_FALSE;
+    }
+
+    let mut pidlParent = CComHeapPtr::<ITEMIDLIST>::empty();
+    if SHILCloneParent(pidlAbsSelf, pidlParent.as_mut_slot()) < 0 {
+        return E_OUTOFMEMORY;
+    }
+    CFolder_CreateInstance(
+        pidlParent.as_raw() as LPCITEMIDLIST,
+        (*this).m_Application,
+        core::ptr::addr_of!(IID_Folder), (ppsf).cast(),
+    )
+}
 
 pub unsafe fn CFolder_Items_body(this: *mut CFolder, ppid: *mut *mut FolderItems) -> HRESULT {
     CFolderItems_CreateInstance(
@@ -835,7 +919,7 @@ pub unsafe fn CFolder_ParseName_body(this: *mut CFolder, bName: BSTR, ppid: *mut
     let mut psfCurrent_com: CComPtr<IShellFolder> = CComPtr::from_raw(psfCurrent);
     let hr: HRESULT = CFolder_GetShellFolder_body(this, &mut psfCurrent_com);
     psfCurrent = psfCurrent_com.Detach();
-    if ((hr) < 0) {
+    if hr < 0 {
         return hr;
     }
 
@@ -863,21 +947,277 @@ pub unsafe fn CFolder_ParseName_body(this: *mut CFolder, bName: BSTR, ppid: *mut
         (*this).m_idlist as PCIDLIST_ABSOLUTE,
         relativePidl.as_raw() as PCUITEMID_CHILD,
     ).cast());
+    if combined.as_raw().is_null() {
+        return E_OUTOFMEMORY;
+    }
+
+    // upstream c891aefdcff: the item's Folder is the Folder of its own parent, which for a
+    // multi-level relative name ("sub\\file") is not this folder.
+    let mut parentPidl = CComHeapPtr::<ITEMIDLIST>::empty();
+    let mut hr = SHILCloneParent(combined.as_raw() as LPCITEMIDLIST, parentPidl.as_mut_slot());
+    if hr < 0 {
+        return hr;
+    }
+    let mut pParent: *mut Folder = core::ptr::null_mut(); // The parent Folder of the thing we just parsed
+    let _pParent_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pParent));
+    hr = CFolder_CreateInstance(
+        parentPidl.as_raw() as LPCITEMIDLIST,
+        (*this).m_Application,
+        core::ptr::addr_of!(IID_Folder), core::ptr::addr_of_mut!(pParent).cast(),
+    );
+    if hr < 0 {
+        return hr;
+    }
 
     return CFolderItem_CreateInstance(
-        this.cast(),
+        pParent.cast(),
         combined.as_raw() as LPITEMIDLIST,
         core::ptr::addr_of!(IID_FolderItem), (ppid).cast(),
     );
 }
 
-pub unsafe fn CFolder_NewFolder_body(this: *mut CFolder, bName: BSTR, vOptions: VARIANT) -> HRESULT { E_NOTIMPL }
+pub unsafe fn CFolder_NewFolder_body(this: *mut CFolder, bName: BSTR, vOptions: VARIANT) -> HRESULT {
+    // upstream c891aefdcff. Note: MSDN says vOptions "is not currently used".
+    let _ = vOptions;
+    // Diverges from the C: a NULL BSTR is a legal empty string to script, but the C hands it
+    // to wcslen below. Refuse it instead of faulting.
+    if bName.is_null() {
+        return E_INVALIDARG;
+    }
+    let pidlAbsSelf = (*this).m_idlist as LPCITEMIDLIST;
 
-pub unsafe fn CFolder_MoveHere_body(this: *mut CFolder, vItem: VARIANT, vOptions: VARIANT) -> HRESULT { E_NOTIMPL }
+    let mut pStg: *mut IStorageCallable = core::ptr::null_mut();
+    let _pStg_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pStg));
+    let mut pStgNew: *mut IStorageCallable = core::ptr::null_mut();
+    let _pStgNew_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pStgNew));
+    let mut hr = SHBindToObject(
+        core::ptr::null_mut(),
+        pidlAbsSelf,
+        core::ptr::addr_of!(IID_IStorage).cast(),
+        core::ptr::addr_of_mut!(pStg).cast(),
+    );
+    if hr >= 0 {
+        hr = ((*(*pStg).lpVtbl).CreateStorage)(pStg, bName, STGM_FAILIFTHERE as DWORD, 0, 0, &mut pStgNew);
+        return if hr == STG_E_FILEALREADYEXISTS { S_OK } else { hr };
+    }
 
-pub unsafe fn CFolder_CopyHere_body(this: *mut CFolder, vItem: VARIANT, vOptions: VARIANT) -> HRESULT { E_NOTIMPL }
+    // tryfs: HACKFIX: Our CFSFolder does not yet support IStorage, try it directly
+    if SHGetAttributes(core::ptr::null_mut(), pidlAbsSelf, SFGAO_FILESYSTEM as DWORD) == SFGAO_FILESYSTEM as DWORD {
+        let mut pszDirPath = CComHeapPtr::<WCHAR>::empty();
+        if SHELL_DisplayNameOf(core::ptr::null_mut(), pidlAbsSelf, SHGDN_FORPARSING as u32, pszDirPath.as_mut_slot()) >= 0 {
+            let cch: DWORD = (wcslen(pszDirPath.as_raw()) + 1 + wcslen(bName) + 1) as DWORD;
+            let mut attr: DWORD = 0;
+            let pszPath = SHAlloc((cch as usize * core::mem::size_of::<WCHAR>()) as _) as PWSTR;
+            if !pszPath.is_null() {
+                static FMT: [u16; 6] = [b'%' as u16, b's' as u16, b'\\' as u16, b'%' as u16, b's' as u16, 0];
+                strsafe_rust::StringCchPrintfW!(pszPath, cch as usize, FMT.as_ptr(), pszDirPath.as_raw(), bName);
+                if PathFileExistsAndAttributesW(pszPath, &mut attr) != 0 {
+                    hr = if (attr & FILE_ATTRIBUTE_DIRECTORY as DWORD) != 0 { S_OK } else { S_FALSE };
+                } else {
+                    hr = if Win32CreateDirectoryW(pszPath, core::ptr::null_mut()) != 0 { S_OK } else { E_FAIL };
+                }
+                SHFree(pszPath.cast());
+            }
+        }
+    }
+    hr
+}
 
-pub unsafe fn CFolder_GetDetailsOf_body(this: *mut CFolder, vItem: VARIANT, iColumn: i32, pbs: *mut BSTR) -> HRESULT { E_NOTIMPL }
+/// `static HRESULT GetFolderItem(FolderItems*, UINT Index, FolderItem**)` (upstream
+/// c891aefdcff): `pItems->Item(VT_I4 Index)`.
+#[inline]
+unsafe fn GetFolderItem(pItems: *mut FolderItems, Index: UINT, ppItem: *mut *mut FolderItem) -> HRESULT {
+    let mut v: VARIANT = core::mem::zeroed();
+    V_VT!(&mut v) = VT_I4 as VARTYPE;
+    V_I4!(&mut v) = Index as LONG;
+    ((*(*pItems).lpVtbl).Item)(pItems, v, ppItem)
+}
+
+/// `static HRESULT GetFolderItem(FolderItems*, UINT Index, IShellFolder **ppsf,
+/// PITEMID_CHILD *ppidlChild)`: the Index'th item's parent folder and child PIDL, through the
+/// item's IParentAndItem.
+unsafe fn GetFolderItemParentAndChild(
+    pItems: *mut FolderItems,
+    Index: UINT,
+    ppsf: *mut *mut IShellFolder,
+    ppidlChild: *mut PITEMID_CHILD,
+) -> HRESULT {
+    let mut pFI: *mut FolderItem = core::ptr::null_mut();
+    let _pFI_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pFI));
+    let mut hr = GetFolderItem(pItems, Index, &mut pFI);
+    if hr < 0 {
+        return hr;
+    }
+    let mut pPAI: *mut IParentAndItem = core::ptr::null_mut();
+    let _pPAI_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pPAI));
+    hr = ((*(*pFI).lpVtbl).QueryInterface)(
+        pFI,
+        core::ptr::addr_of!(IID_IParentAndItem).cast(),
+        core::ptr::addr_of_mut!(pPAI).cast(),
+    );
+    if hr >= 0 {
+        return ((*(*pPAI).lpVtbl).GetParentAndItem)(pPAI, core::ptr::null_mut(), ppsf.cast(), ppidlChild);
+    }
+    hr
+}
+
+/// `static HRESULT CFolder::GetUIObjectFromVariant(VARIANT &vItem, REFIID, void**)` (upstream
+/// a5f51269c88): a UI object for what a script passed — a path / CSIDL, or a FolderItems
+/// collection (whose items must share one parent folder).
+pub unsafe fn CFolder_GetUIObjectFromVariant(vItem: *mut VARIANT, riid: REFIID, ppv: *mut *mut c_void) -> HRESULT {
+    let hWnd: HWND = core::ptr::null_mut();
+    let mut pidlOneItem = CComHeapPtr::<ITEMIDLIST>::empty();
+    if VariantToIdlist(vItem.cast(), pidlOneItem.as_mut_slot().cast()) >= 0 {
+        return SHELL_GetUIObjectOfAbsoluteItem(hWnd, pidlOneItem.as_raw() as PCIDLIST_ABSOLUTE, riid.cast(), ppv);
+    }
+
+    let mut hr: HRESULT = E_NOTIMPL;
+    let mut pItems: *mut FolderItems = core::ptr::null_mut();
+    let _pItems_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pItems));
+    if VariantQueryInterface(vItem, core::ptr::addr_of!(IID_FolderItems).cast(), core::ptr::addr_of_mut!(pItems).cast()) >= 0 {
+        let mut count: LONG = 0;
+        hr = ((*(*pItems).lpVtbl).get_Count)(pItems, &mut count);
+        if hr < 0 {
+            return hr;
+        }
+        if count <= 0 {
+            return HRESULT_FROM_WIN32_ERROR_NO_DATA;
+        }
+
+        let ppidls = SHAlloc((core::mem::size_of::<LPITEMIDLIST>() * count as usize) as _) as *mut LPITEMIDLIST;
+        if ppidls.is_null() {
+            return E_OUTOFMEMORY;
+        }
+        let mut pFolder: *mut IShellFolder = core::ptr::null_mut();
+        let _pFolder_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pFolder));
+        let mut i: UINT = 0;
+        while i < count as UINT {
+            let ppsf: *mut *mut IShellFolder = if i == 0 { &mut pFolder } else { core::ptr::null_mut() };
+            hr = GetFolderItemParentAndChild(pItems, i, ppsf, ppidls.add(i as usize).cast());
+            if hr < 0 {
+                *ppidls.add(i as usize) = core::ptr::null_mut();
+                count = i as LONG; // Don't free undefined items. Stop the loop.
+            }
+            i += 1;
+        }
+
+        if hr >= 0 {
+            hr = ((*(*pFolder).lpVtbl).GetUIObjectOf)(
+                pFolder,
+                hWnd,
+                count as UINT,
+                ppidls as *const LPCITEMIDLIST,
+                riid.cast(),
+                core::ptr::null_mut(),
+                ppv,
+            );
+        }
+        _ILFreeaPidl(ppidls, count as UINT);
+    }
+    hr
+}
+
+/// `HRESULT CFolder::CopyMoveOperation(VARIANT &vItem, VARIANT vOptions, BOOL bCopy)`
+/// (upstream c891aefdcff): drop the item(s) on this folder's IDropTarget, the same path a
+/// drag and drop takes, with any FOF_* options riding on the data object.
+unsafe fn CFolder_CopyMoveOperation(this: *mut CFolder, vItem: *mut VARIANT, vOptions: VARIANT, bCopy: BOOL) -> HRESULT {
+    let mut psfCurrent_com: CComPtr<IShellFolder> = CComPtr::from_raw(core::ptr::null_mut());
+    let mut hr = CFolder_GetShellFolder_body(this, &mut psfCurrent_com);
+    let mut psfCurrent: *mut IShellFolder = psfCurrent_com.Detach();
+    let _psfCurrent_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psfCurrent));
+    if hr < 0 {
+        return hr;
+    }
+
+    let mut pDT: *mut IDropTarget = core::ptr::null_mut();
+    let _pDT_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pDT));
+    hr = ((*(*psfCurrent).lpVtbl).CreateViewObject)(
+        psfCurrent,
+        core::ptr::null_mut(), // GetHwnd()
+        core::ptr::addr_of!(IID_IDropTarget).cast(),
+        core::ptr::addr_of_mut!(pDT).cast(),
+    );
+    if FAILED_UNEXPECTEDLY!(hr) {
+        return hr;
+    }
+
+    let mut pDO: *mut IDataObject = core::ptr::null_mut();
+    let _pDO_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(pDO));
+    hr = CFolder_GetUIObjectFromVariant(vItem, core::ptr::addr_of!(IID_IDataObject).cast(), core::ptr::addr_of_mut!(pDO).cast());
+    if hr == HRESULT_FROM_WIN32_ERROR_NO_DATA {
+        return S_FALSE;
+    }
+    if FAILED_UNEXPECTEDLY!(hr) {
+        return hr;
+    }
+
+    // Diverges from the C: it converts `vOptions` IN PLACE, but a by-value VARIANT parameter is
+    // a shallow copy the caller still owns, so turning a VT_BSTR option into VT_I4 there frees
+    // the caller's string under it. Convert into a local and clear that instead.
+    let mut vFlags: VARIANT = core::mem::zeroed();
+    if VariantChangeType(&mut vFlags, &vOptions, 0, VT_I4 as VARTYPE) >= 0 {
+        let flags: UINT = (V_I4!(&vFlags) as UINT) & !((FOF_MULTIDESTFILES | FOF_WANTMAPPINGHANDLE) as UINT);
+        if flags != 0 {
+            if g_cf_FileOpFlags == 0 {
+                g_cf_FileOpFlags = RegisterClipboardFormatW(CPP_COM_WSTR_FILEOPFLAGS.as_ptr()) as UINT;
+            }
+            DataObj_SetDWORD(pDO, g_cf_FileOpFlags, flags);
+        }
+    }
+    VariantClear(&mut vFlags);
+    let grfKeyState: DWORD = (MK_LBUTTON | if bCopy != 0 { MK_CONTROL } else { MK_SHIFT }) as DWORD;
+    hr = SH32_SimulateDropWithSite(
+        pDT.cast(),
+        pDO.cast(),
+        grfKeyState,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(), // GetSite()
+    );
+    if hr >= 0 { S_OK } else { S_FALSE }
+}
+
+pub unsafe fn CFolder_MoveHere_body(this: *mut CFolder, vItem: VARIANT, vOptions: VARIANT) -> HRESULT {
+    let mut vItem = vItem;
+    CFolder_CopyMoveOperation(this, &mut vItem, vOptions, FALSE) // upstream c891aefdcff
+}
+
+pub unsafe fn CFolder_CopyHere_body(this: *mut CFolder, vItem: VARIANT, vOptions: VARIANT) -> HRESULT {
+    let mut vItem = vItem;
+    CFolder_CopyMoveOperation(this, &mut vItem, vOptions, TRUE) // upstream c891aefdcff
+}
+
+pub unsafe fn CFolder_GetDetailsOf_body(this: *mut CFolder, vItem: VARIANT, iColumn: i32, pbs: *mut BSTR) -> HRESULT {
+    // upstream c891aefdcff
+    let mut psf_com: CComPtr<IShellFolder> = CComPtr::from_raw(core::ptr::null_mut());
+    let mut hr = CFolder_GetShellFolder_body(this, &mut psf_com);
+    let mut psf: *mut IShellFolder = psf_com.Detach();
+    let _psf_cpp_com_guard = CppComPtrGuard::new(core::ptr::addr_of_mut!(psf));
+    if hr < 0 {
+        return hr;
+    }
+
+    static EMPTY: [u16; 1] = [0];
+    let pidlItem = CComHeapPtr::<ITEMIDLIST>::new(CFolderItem_CloneLeafPidl(&vItem).cast());
+    if !pidlItem.as_raw().is_null() && iColumn == CFOLDER_INFOTIPCOLUMN {
+        let mut pszTip: PWSTR = core::ptr::null_mut();
+        hr = SHELL_QueryInfoTipAlloc(psf, QITIPF_DEFAULT as DWORD, pidlItem.as_raw() as LPCITEMIDLIST, &mut pszTip);
+        if hr >= 0 {
+            hr = SHELL_SysAllocString(pszTip, pbs);
+            SHFree(pszTip.cast());
+            return hr;
+        }
+    } else {
+        let mut v: VARIANT = core::mem::zeroed();
+        if !pbs.is_null()
+            && SHELL_GetDetailsOfAsStringVariantSF(psf, pidlItem.as_raw() as PCUITEMID_CHILD, iColumn as UINT, &mut v) >= 0
+        {
+            *pbs = V_BSTR!(&v);
+            return S_OK;
+        }
+    }
+    SHELL_SysAllocString(EMPTY.as_ptr(), pbs)
+}
 
 pub unsafe fn CFolder_get_Self_body(this: *mut CFolder, ppfi: *mut *mut FolderItem) -> HRESULT {
     if ppfi.is_null() {

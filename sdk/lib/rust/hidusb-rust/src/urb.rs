@@ -40,7 +40,7 @@ use crate::glue::PURB;
 
 use crate::types::{
     PHID_DEVICE_EXTENSION, PHID_USB_DEVICE_EXTENSION,
-    HID_USB_RESET_CONTEXT, PHID_USB_RESET_CONTEXT,
+    HID_USB_RESET_CONTEXT,
 };
 use crate::glue::{
     HIDUSB_TAG, HIDUSB_URB_TAG,
@@ -184,30 +184,31 @@ pub unsafe fn HidUsb_ResetInterruptPipe(DeviceObject: PDEVICE_OBJECT) -> NTSTATU
     // allocate urb
     //
     Urb = ExAllocatePoolWithTag(NonPagedPool, size_of::<_URB_PIPE_REQUEST>() as _, HIDUSB_URB_TAG) as PURB;
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     //
     // init urb
     //
-    RtlZeroMemory(Urb as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
-    (*Urb).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL as u16;
-    (*Urb).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
-    (*Urb).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
+    RtlZeroMemory(Urb.as_ptr() as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_SYNC_RESET_PIPE_AND_CLEAR_STALL as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
 
     //
     // dispatch request
     //
-    Status = Hid_DispatchUrb(DeviceObject, Urb);
+    Status = Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // done
@@ -232,12 +233,13 @@ pub unsafe fn HidUsb_AbortPipe(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsaf
     // allocate urb
     //
     Urb = ExAllocatePoolWithTag(NonPagedPool, size_of::<_URB_PIPE_REQUEST>() as _, HIDUSB_URB_TAG) as PURB;
-    if Urb.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Urb) = kernel_safety::PoolBuffer::adopt(Urb, HIDUSB_URB_TAG, ExFreePoolWithTag) else {
         //
         // no memory
         //
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
     //
     // get pipe information
@@ -249,20 +251,20 @@ pub unsafe fn HidUsb_AbortPipe(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsaf
     //
     // init urb
     //
-    RtlZeroMemory(Urb as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
-    (*Urb).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_ABORT_PIPE as u16;
-    (*Urb).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
-    (*Urb).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
+    RtlZeroMemory(Urb.as_ptr() as PVOID, size_of::<_URB_PIPE_REQUEST>() as _);
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Function = URB_FUNCTION_ABORT_PIPE as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbHeader.Length = size_of::<_URB_PIPE_REQUEST>() as u16;
+    (*Urb.as_ptr()).__bindgen_anon_1.UrbPipeRequest.PipeHandle = (*PipeInformation).PipeHandle;
 
     //
     // dispatch request
     //
-    Status = Hid_DispatchUrb(DeviceObject, Urb);
+    Status = Hid_DispatchUrb(DeviceObject, Urb.as_ptr());
 
     //
     // free urb
     //
-    ExFreePoolWithTag(Urb as PVOID, HIDUSB_URB_TAG);
+    drop(Urb);
 
     //
     // done
@@ -327,19 +329,22 @@ pub unsafe fn HidUsb_ResetPort(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS { unsaf
     IoStatusBlock.__bindgen_anon_1.Status
 }}
 
+// The queue sees the native reset context at offset zero. The work item
+// itself is a separate I/O manager allocation.
+pub(crate) type ResetPacket = kernel_safety::Callback<HID_USB_RESET_CONTEXT, ()>;
+
 pub unsafe extern "system" fn HidUsb_ResetWorkerRoutine(
     DeviceObject: PDEVICE_OBJECT,
     Ctx: PVOID,
 ) { unsafe {
     let mut Status: NTSTATUS;
     let mut PortStatus: ULONG = 0;
-    let ResetContext: PHID_USB_RESET_CONTEXT;
     let DeviceExtension: PHID_DEVICE_EXTENSION;
 
-    //
-    // get context
-    //
-    ResetContext = Ctx as PHID_USB_RESET_CONTEXT;
+    // Sole terminal delivery. IopWorkItemCallback has fetched Context
+    // and retains only the device reference across this call.
+    let packet = ResetPacket::reclaim(Ctx.cast());
+    let ResetContext = packet.header();
 
     //
     // get device extension
@@ -394,7 +399,7 @@ pub unsafe extern "system" fn HidUsb_ResetWorkerRoutine(
     ntkrnl_sys::ASSERT!(KeGetCurrentIrql() == PASSIVE_LEVEL);
     IoFreeWorkItem((*ResetContext).WorkItem);
     IoCompleteRequest((*ResetContext).Irp, IO_NO_INCREMENT);
-    ExFreePoolWithTag(ResetContext as PVOID, HIDUSB_TAG);
+    drop(packet);
 
     let _ = DeviceObject;
 }}

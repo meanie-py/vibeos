@@ -70,7 +70,7 @@ pub unsafe extern "system" fn KiSwitchKernelStack(
 
 #[no_mangle]
 pub unsafe extern "system" fn KiIdleLoop() -> ! {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     
     loop {
         core::arch::asm!("sti");
@@ -86,6 +86,14 @@ pub unsafe extern "system" fn KiIdleLoop() -> ! {
             KiRetireDpcList(Prcb);
         }
         
+        // Take a thread stranded on another processor's ready queue, as NT's idle loop does
+        // (KiIdleSchedule): a CPU pinned at DISPATCH_LEVEL by a device storm otherwise never
+        // runs the threads queued on it, however idle we are. See thrdschd.rs.
+        #[cfg(feature = "smp")]
+        if (*Prcb).NextThread.is_null() && crate::ke::thrdschd::ki_idle_steal_wanted(Prcb) {
+            crate::ke::thrdschd::ki_idle_schedule(Prcb);
+        }
+
         if !(*Prcb).NextThread.is_null() {
             // UP keeps the C shape: enable interrupts before the (lock-free)
             // consume. SMP MUST NOT: see below — the lock is held with
@@ -187,35 +195,46 @@ pub unsafe extern "system" fn KiIdleLoop() -> ! {
     }
 }
 
+/// Load NewProcess's page tables in place of OldProcess's: on attach, on detach and on a thread switch.
+///
+/// This processor is in a process's ActiveProcessors for as long as it has that process's page tables
+/// loaded. The bit is set before the load, so that whoever reads the set without it knows that the
+/// load, which empties the TLB of user addresses, comes after their change to the page tables. The C
+/// toggles with XOR, and only on attach and detach; a processor that came to the process through a
+/// thread switch was missing.
+///
+/// Runs at DISPATCH_LEVEL or above, and OldProcess can't go away: on a thread switch the old thread
+/// still has SwapBusy set, on attach and detach the caller holds both.
+///
+/// Processes have no I/O permission map of their own on amd64 (KeInitializeProcess sets IopmOffset on
+/// i386 only), so the TSS keeps the offset that KiInitializeTss gave it.
 #[no_mangle]
 pub unsafe extern "system" fn KiSwapProcess(
     NewProcess: PKPROCESS,
     OldProcess: PKPROCESS,
 ) {
+    #[cfg(feature = "smp")]
+    use core::sync::atomic::{AtomicU64, Ordering};
     let NewProcess = opaque_ptr(NewProcess);
     let OldProcess = opaque_ptr(OldProcess);
-    let Pcr = KeGetPcr() as PKIPCR;
-    
+
     #[cfg(feature = "smp")]
-    {
-        // C: InterlockedXor64(&Process->ActiveProcessors, Pcr->Prcb.SetMember)
-        // (Prcb is a direct embedded field of amd64 KIPCR).
-        use core::sync::atomic::{AtomicU64, Ordering};
-        let set_member = (*Pcr).Prcb.SetMember as u64;
-        AtomicU64::from_ptr(
-            core::ptr::addr_of_mut!((*(NewProcess as *mut _KPROCESS)).ActiveProcessors) as *mut u64,
-        )
-        .fetch_xor(set_member, Ordering::SeqCst);
-        AtomicU64::from_ptr(
-            core::ptr::addr_of_mut!((*(OldProcess as *mut _KPROCESS)).ActiveProcessors) as *mut u64,
-        )
-        .fetch_xor(set_member, Ordering::SeqCst);
-    }
-    
-    core::arch::x86_64::_mm_mfence();
+    let set_member = (*(KeGetPcr() as PKIPCR)).Prcb.SetMember as u64;
+    #[cfg(feature = "smp")]
+    AtomicU64::from_ptr(
+        core::ptr::addr_of_mut!((*(NewProcess as *mut _KPROCESS)).ActiveProcessors) as *mut u64,
+    )
+    .fetch_or(set_member, Ordering::SeqCst);
+
     core::arch::asm!("mov cr3, {}", in(reg) (*(NewProcess as *mut _KPROCESS)).DirectoryTableBase[0]);
-    
-    (*(*Pcr).__bindgen_anon_1.__bindgen_anon_1.TssBase).IoMapBase = (*(NewProcess as *mut _KPROCESS)).IopmOffset;
+
+    #[cfg(feature = "smp")]
+    if OldProcess != NewProcess {
+        AtomicU64::from_ptr(core::ptr::addr_of_mut!(
+            (*(OldProcess as *mut _KPROCESS)).ActiveProcessors
+        ) as *mut u64)
+        .fetch_and(!set_member, Ordering::SeqCst);
+    }
 }
 
 #[no_mangle]

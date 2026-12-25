@@ -241,13 +241,98 @@ fn linked_out_dirs(build: &Path) -> BTreeSet<String> {
 /// ref in place at the same OUT_DIR. Live case, 2026-11-29: rtl-vista-rust built privately
 /// in body-storage while its 11-28 ref (pre-diagnostics action) still named ntdll_vista's
 /// OUT_DIR, and failed the gate for an action this build never linked.
+///
+/// A body that is not a package in this tree is not read either: the consumer cell can
+/// outlive it at the same OUT_DIR. Live case, 2026-12-17: the integrator gated a branch
+/// that made framedyn-cargo and schannel-cargo link new framedyn-rust/schannel-rust
+/// bodies, bounced it, and gated the next batch on master, where both cells link C again.
+/// Their OUT_DIRs were unchanged, so the bounced build's refs still counted and failed
+/// that batch's gate on all three arches for crates its tree does not contain.
 fn store_served(
     lane: &Path,
     build: &Path,
     arch: &str,
     store: &Path,
     local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
+    store_served_indexed(lane, build, arch, store, local, packages, None)
+}
+
+/// What one ref says about `lane`: None when it is another lane's, else (consumer,
+/// action_key). A pure function of the ref's bytes, so it is indexed by the ref's stamp.
+type RefFacts = Option<(String, Option<String>)>;
+
+/// The per-lane ref index `store_served` owed: each ref file's stamp and what it says about
+/// this lane, kept in the lint facts store. A run then stats the ~92,000 refs and reads only
+/// those whose stamp moved (8.1 of rust_ub_deny's 14.6 s went to reading them all,
+/// 2026-12-20). A ref changed in the last two seconds is read and not indexed (`racy`).
+fn ref_index_path(facts: &Path, store: &Path, lane: &str) -> PathBuf {
+    let key = format!(
+        "{:x}",
+        <sha2::Sha256 as sha2::Digest>::digest(
+            serde_json::json!(["store-refs-v1", store, lane]).to_string().as_bytes()
+        )
+    );
+    facts.join("store-refs-v1").join(format!("{key}.json"))
+}
+
+fn ref_facts(p: &Path, lane: &str) -> Result<RefFacts, String> {
+    let text = fs::read_to_string(p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
+    if !text.contains(lane) {
+        return Ok(None); // cheap pre-filter: most of the fleet's refs are other lanes'
+    }
+    let r: Value =
+        serde_json::from_str(&text).map_err(|e| format!("store ref {}: {e}", p.display()))?;
+    if r["lane"].as_str() != Some(lane) {
+        return Ok(None);
+    }
+    Ok(Some((
+        r["consumer"].as_str().unwrap_or("").to_owned(),
+        r["action_key"].as_str().map(str::to_owned),
+    )))
+}
+
+/// `read` a file that other lanes' builds may replace meanwhile: again if its stamp moved under
+/// the read, and an error only if it never holds still.
+fn settled<T>(
+    p: &Path,
+    what: &str,
+    mut read: impl FnMut(&crate::binary::Stamp) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut before = crate::binary::stamp(p)?;
+    for _ in 0..10 {
+        let found = read(&before);
+        // Removed meanwhile: what was read (or that it is gone) is the answer.
+        let Ok(after) = crate::binary::stamp(p) else {
+            return found;
+        };
+        if after == before {
+            return found;
+        }
+        before = after;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    Err(format!("{what} {} kept changing while it was read", p.display()))
+}
+
+fn store_served_indexed(
+    lane: &Path,
+    build: &Path,
+    arch: &str,
+    store: &Path,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+    facts: Option<&Path>,
+) -> Result<(Vec<Site>, usize, usize), String> {
+    let timing = std::env::var("VIBEOS_LINT_TIMINGS").as_deref() == Ok("1");
+    let mut last = std::time::Instant::now();
+    let mut lap = |name: &str| {
+        if timing {
+            eprintln!("TIMING\tstore_served:{name}\t{:.3}", last.elapsed().as_secs_f64());
+        }
+        last = std::time::Instant::now();
+    };
     let linked = linked_out_dirs(build);
     let refs = store.join("v1/refs");
     let Ok(entries) = fs::read_dir(&refs) else {
@@ -258,40 +343,108 @@ fn store_served(
         format!("/cell-link-v1-{arch}-"),
         format!("-{arch}-cargo-link/"),
     ];
-    let mut actions: BTreeMap<String, String> = BTreeMap::new(); // key -> body
-    for e in entries.flatten() {
-        let p = e.path();
-        if p.extension().is_none_or(|x| x != "json") {
-            continue;
+    // Every lane's refs share one directory (92,565 files / 372 MB on 2026-12-12), and the
+    // lane is only in the content, so each is read; in parallel, as one build's lint pass
+    // spent 50-70 s of mostly I/O wait here reading them one by one under fleet load.
+    // Owed: a per-lane ref index in the store so this reads only this lane's refs.
+    let paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    let index_path = facts
+        .filter(|_| crate::binary::findings_cache_enabled())
+        .map(|f| ref_index_path(f, store, &lane_s));
+    // name -> [stamp record, facts]; an unreadable index is only a cold one.
+    let index: HashMap<String, (Value, RefFacts)> = index_path
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    // Per ref: (name, the stamp to index it under, or None if racy, its facts).
+    let read: Vec<(String, Option<Value>, RefFacts)> = {
+        use rayon::prelude::*;
+        paths
+            .par_iter()
+            .map(|p| -> Result<(String, Option<Value>, RefFacts), String> {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                let read = settled(p, "store ref", |stamp| {
+                    let record = stamp.record();
+                    if let Some((s, known)) = index.get(&name) {
+                        if *s == record {
+                            return Ok((name.clone(), Some(record), known.clone()));
+                        }
+                    }
+                    let found = ref_facts(p, &lane_s)?;
+                    Ok((name.clone(), (!stamp.racy()).then_some(record), found))
+                });
+                // Removed since the folder was listed: any lane's build or a clean-up does that.
+                // Nothing refers to it any more, unless the index knows it as this lane's: then
+                // its action is still read, and says so if it is gone too.
+                if read.is_err()
+                    && fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                {
+                    let known = index.get(&name).and_then(|(_, known)| known.clone());
+                    return Ok((name, None, known));
+                }
+                read
+            })
+            .collect::<Result<_, String>>()?
+    };
+    if let Some(path) = &index_path {
+        let fresh: HashMap<&String, (&Value, &RefFacts)> = read
+            .iter()
+            .filter_map(|(n, s, f)| s.as_ref().map(|s| (n, (s, f))))
+            .collect();
+        let unchanged = fresh.len() == index.len()
+            && fresh.iter().all(|(n, (s, f))| index.get(*n).is_some_and(|(is, i_f)| is == *s && i_f == *f));
+        if !unchanged {
+            let dir = path.parent().unwrap();
+            let tmp = dir.join(format!(".index.{}.tmp", std::process::id()));
+            let ok = fs::create_dir_all(dir).is_ok()
+                && serde_json::to_vec(&fresh)
+                    .ok()
+                    .is_some_and(|b| fs::write(&tmp, b).is_ok());
+            if ok {
+                let _ = fs::rename(&tmp, path); // a lost write only costs a re-read
+            }
+            let _ = fs::remove_file(&tmp);
         }
-        let text = fs::read_to_string(&p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-        if !text.contains(&lane_s) {
-            continue; // cheap pre-filter: most of the fleet's refs are other lanes'
-        }
-        let r: Value =
-            serde_json::from_str(&text).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-        if r["lane"].as_str() != Some(lane_s.as_str()) {
-            continue;
-        }
-        let consumer = r["consumer"].as_str().unwrap_or("");
-        let Some(rest) = consumer.strip_prefix("cargo:") else {
-            continue;
-        };
-        let fields: Vec<&str> = rest.split('|').collect();
-        if fields.len() < 3 || !marks.iter().any(|m| fields[1].contains(m.as_str())) {
-            continue;
-        }
-        if !linked.contains(fields[1].trim_end_matches('/')) {
-            continue; // not what this arch's current build links
-        }
-        if local.contains(fields[2]) {
-            continue; // built in the lane this time: its fresh unit is read locally
-        }
-        let key = r["action_key"]
-            .as_str()
-            .ok_or_else(|| format!("store ref {} has no action_key", p.display()))?;
-        actions.insert(key.to_string(), fields[2].to_string());
     }
+    lap("refs");
+    let found: Vec<Option<(String, String)>> = read
+        .into_iter()
+        .map(|(name, _, facts)| -> Result<Option<(String, String)>, String> {
+                let p = refs.join(&name);
+                let Some((consumer, action_key)) = facts else {
+                    return Ok(None);
+                };
+                let consumer = consumer.as_str();
+                let Some(rest) = consumer.strip_prefix("cargo:") else {
+                    return Ok(None);
+                };
+                let fields: Vec<&str> = rest.split('|').collect();
+                if fields.len() < 3 || !marks.iter().any(|m| fields[1].contains(m.as_str())) {
+                    return Ok(None);
+                }
+                if !linked.contains(fields[1].trim_end_matches('/')) {
+                    return Ok(None); // not what this arch's current build links
+                }
+                if local.contains(fields[2]) {
+                    return Ok(None); // built in the lane this time: its fresh unit is read locally
+                }
+                if !packages.contains_key(fields[2]) {
+                    return Ok(None); // a body this tree no longer has: an old build's ref
+                }
+                let key = action_key
+                    .ok_or_else(|| format!("store ref {} has no action_key", p.display()))?;
+                Ok(Some((key, fields[2].to_string())))
+            })
+            .collect::<Result<_, String>>()?;
+    let mut actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
+    lap("select");
+    actions.extend(restored_actions(lane, arch, store, local, packages, facts)?);
+    lap("restored_actions");
     let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
     for (key, body) in &actions {
         let path = store.join("v1/actions").join(format!("{key}.json"));
@@ -322,6 +475,7 @@ fn store_served(
             }
         }
     }
+    lap("actions");
     if !missing.is_empty() {
         return Err(format!(
             "{} store-served bod{} carry no diagnostics record, so their warnings cannot be read \
@@ -333,6 +487,241 @@ fn store_served(
         ));
     }
     Ok((sites, units, actions.len()))
+}
+
+/// What `restored_actions` needs from one store action: its archive, its `-p <body>` and its
+/// diagnostics blob, each by sha256 where it is a blob.
+type ActionFacts = (Option<String>, Option<String>, Option<String>);
+
+/// Every store action's facts, by action key. Reading all of v1/actions (25,562 files, 3.5 GB
+/// on 2026-12-21) cost 10-11 s of every build's lint, unchanged tree or not, so each file's
+/// facts are kept in the lint facts store under its stamp, for every lane: actions belong to
+/// the store, not to a lane. A run stats them and reads, in parallel, only those whose stamp
+/// moved; one changed in the last two seconds is read and not kept (`racy`). An action
+/// collected meanwhile is left out, as the walk did before.
+fn action_facts(store: &Path, facts: Option<&Path>) -> Result<Vec<(String, ActionFacts)>, String> {
+    use rayon::prelude::*;
+    let dir = store.join("v1/actions");
+    let paths: Vec<PathBuf> = fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    let index_path = facts.filter(|_| crate::binary::findings_cache_enabled()).map(|f| {
+        let key = format!(
+            "{:x}",
+            <sha2::Sha256 as sha2::Digest>::digest(
+                serde_json::json!(["store-actions-v1", store]).to_string().as_bytes()
+            )
+        );
+        f.join("store-actions-v1").join(format!("{key}.json"))
+    });
+    let index: HashMap<String, (Value, ActionFacts)> = index_path
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let gone = |e: &std::io::Error| e.kind() == std::io::ErrorKind::NotFound;
+    // Per action: (key, the stamp to keep it under, or None if racy, its facts).
+    let read: Vec<(String, Option<Value>, ActionFacts)> = paths
+        .par_iter()
+        .map(|path| -> Result<Option<(String, Option<Value>, ActionFacts)>, String> {
+            let key = path.file_stem().unwrap().to_string_lossy().into_owned();
+            if fs::metadata(path).is_err_and(|e| gone(&e)) {
+                return Ok(None); // collected meanwhile
+            }
+            settled(path, "store action", |stamp| {
+                let record = stamp.record();
+                if let Some((s, known)) = index.get(&key) {
+                    if *s == record {
+                        return Ok(Some((key.clone(), Some(record), known.clone())));
+                    }
+                }
+                let text = match fs::read_to_string(path) {
+                    Ok(t) => t,
+                    Err(e) if gone(&e) => return Ok(None),
+                    Err(e) => return Err(format!("store action {}: {e}", path.display())),
+                };
+                let action: Value = serde_json::from_str(&text)
+                    .map_err(|e| format!("store action {}: {e}", path.display()))?;
+                let sha = |role: &str| {
+                    let o = action["outputs"].as_array()?.iter().find(|o| o["role"] == role)?;
+                    Some(o["sha256"].as_str()?.to_string())
+                };
+                let body = action["configuration"]["effective_config"]["argv"]
+                    .as_array()
+                    .and_then(|a| {
+                        let at = a.iter().position(|w| w == "-p")?;
+                        Some(a.get(at + 1)?.as_str()?.to_string())
+                    });
+                let found = (sha("archive"), body, sha("diagnostics"));
+                Ok(Some((key.clone(), (!stamp.racy()).then_some(record), found)))
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?
+        .into_iter()
+        .flatten()
+        .collect();
+    if let Some(path) = &index_path {
+        let fresh: HashMap<&String, (&Value, &ActionFacts)> = read
+            .iter()
+            .filter_map(|(k, s, f)| s.as_ref().map(|s| (k, (s, f))))
+            .collect();
+        let unchanged = fresh.len() == index.len()
+            && fresh
+                .iter()
+                .all(|(k, (s, f))| index.get(*k).is_some_and(|(is, i_f)| is == *s && i_f == *f));
+        if !unchanged {
+            let dir = path.parent().unwrap();
+            let tmp = dir.join(format!(".index.{}.tmp", std::process::id()));
+            let ok = fs::create_dir_all(dir).is_ok()
+                && serde_json::to_vec(&fresh).ok().is_some_and(|b| fs::write(&tmp, b).is_ok());
+            if ok {
+                let _ = fs::rename(&tmp, path); // a lost write only costs a re-read
+            }
+            let _ = fs::remove_file(&tmp);
+        }
+    }
+    Ok(read.into_iter().map(|(k, _, f)| (k, f)).collect())
+}
+
+/// The store actions behind cells the whole-cell cache restored. A hit runs no build script,
+/// so it binds no ref and its depfile names no OUT_DIR: without this a tree built from hits
+/// read 6-12 units here instead of about 3,000, and passed. The cache keeps the recorded
+/// depfile in `<exe>.cell-cache`; its store blobs are the bodies, and a blob's actions carry
+/// the diagnostics. Where several actions made the same bytes with different diagnostics,
+/// all of them count.
+fn restored_actions(
+    lane: &Path,
+    arch: &str,
+    store: &Path,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+    facts: Option<&Path>,
+) -> Result<BTreeMap<String, String>, String> {
+    static BLOB: OnceLock<Regex> = OnceLock::new();
+    let blob = BLOB.get_or_init(|| Regex::new(r"/v1/blobs/sha256/../([0-9a-f]{64})").unwrap());
+    let subdirs = |d: &Path| -> Vec<PathBuf> {
+        fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect()
+    };
+    let shard = format!("cell-link-v1-{arch}-");
+    let mut blobs = BTreeSet::new();
+    for dir in subdirs(&lane.join("sdk/lib/rust/target")) {
+        if !dir
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(&shard))
+        {
+            continue;
+        }
+        for marker in subdirs(&dir)
+            .iter()
+            .flat_map(|triple| subdirs(&triple.join("release")))
+            .filter(|p| p.extension().is_some_and(|x| x == "cell-cache"))
+        {
+            let text = fs::read_to_string(&marker)
+                .map_err(|e| format!("restored cell {}: {e}", marker.display()))?;
+            blobs.extend(blob.captures_iter(&text).map(|c| c[1].to_string()));
+        }
+    }
+    if blobs.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    // (blob, diagnostics) -> (action, body): one action per distinct record.
+    let mut found: BTreeMap<(String, String), (String, String)> = BTreeMap::new();
+    let mut named = BTreeSet::new();
+    for (key, (archive, body, record)) in action_facts(store, facts)? {
+        let Some(archive) = archive.filter(|a| blobs.contains(a)) else {
+            continue;
+        };
+        let body = body.ok_or_else(|| {
+            format!("store action {}: no -p <body>", store.join("v1/actions").join(format!("{key}.json")).display())
+        })?;
+        named.insert(archive.clone());
+        if local.contains(&body) || !packages.contains_key(&body) {
+            continue; // as for refs: built here this time, or not in this tree
+        }
+        let record = record.unwrap_or_default(); // empty: reported by the caller
+        let entry = found
+            .entry((archive, record))
+            .or_insert_with(|| (key.clone(), body.clone()));
+        if key < entry.0 {
+            *entry = (key, body);
+        }
+    }
+    let lost: Vec<&str> = blobs.difference(&named).map(|b| &b[..12]).collect();
+    if !lost.is_empty() {
+        return Err(format!(
+            "{} store bod{} in cells restored from the cell cache have no action left, so their \
+             warnings cannot be read: {}; fix: VIBEOS_CELL_CACHE=0 ./vibeos-cli build --clean --arch {arch}",
+            lost.len(),
+            if lost.len() == 1 { "y" } else { "ies" },
+            lost.join(", ")
+        ));
+    }
+    Ok(found.into_values().collect())
+}
+
+/// The warnings of bodies that restored cells built privately in the lane that recorded them
+/// (`<crate>.cell-objs/private-warnings.jsonl`, vibeos-test's cell_cache.rs): (sites, units).
+/// One unit serves many cells, so each row counts once; a crate built here this time is read
+/// from its own unit, and one this tree does not have is not read.
+fn restored_private(
+    lane: &Path,
+    arch: &str,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+) -> Result<(Vec<Site>, usize), String> {
+    let subdirs = |d: &Path| -> Vec<PathBuf> {
+        let entries = fs::read_dir(d).into_iter().flatten().flatten();
+        entries.map(|e| e.path()).collect()
+    };
+    let shard = format!("cell-link-v1-{arch}-");
+    let mut rows = BTreeSet::new();
+    for dir in subdirs(&lane.join("sdk/lib/rust/target")) {
+        if !dir
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(&shard))
+        {
+            continue;
+        }
+        for objs in subdirs(&dir)
+            .iter()
+            .flat_map(|triple| subdirs(&triple.join("release")))
+            .filter(|p| p.extension().is_some_and(|x| x == "cell-objs"))
+        {
+            match fs::read_to_string(objs.join("private-warnings.jsonl")) {
+                Ok(t) => rows.extend(t.lines().map(str::to_string)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {} // no private body
+                Err(e) => return Err(format!("restored cell {}: {e}", objs.display())),
+            }
+        }
+    }
+    let (mut sites, mut units) = (vec![], 0);
+    for line in rows {
+        let row: Value =
+            serde_json::from_str(&line).map_err(|e| format!("private warnings row: {e}"))?;
+        let unit = row["unit"].as_str().unwrap_or_default();
+        let krate = unit.rsplit_once('-').map_or(unit, |(c, _)| c);
+        if local.contains(krate) || !packages.contains_key(krate) {
+            continue;
+        }
+        units += 1;
+        sites.extend(
+            row["messages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(site_of),
+        );
+    }
+    Ok((sites, units))
 }
 
 /// The ratchet: tools/lint-baseline/rust_ub_deny.txt, one `<arch>\t<path>\t<lint>` line
@@ -405,28 +794,54 @@ fn write_baseline(
     fs::write(path, out).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// A seed carries no cargo records and a cache hit makes none, so a real build can have no units.
+fn no_units(build: &Path) -> String {
+    if build.join("build.ninja").is_file() {
+        format!(
+            "NOT JUDGED: cargo has compiled nothing in this tree yet, so there are no warnings to read \
+             for {}; a crate is judged here once it is compiled here\n",
+            build.display()
+        )
+    } else {
+        format!("NO CARGO UNITS under {}: not a build dir?\n", build.display())
+    }
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     run_with(ctx, &store_root())
 }
 
 fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
+    // Phase times under VIBEOS_LINT_TIMINGS=1, like the per-rule TIMING lines.
+    let timing = std::env::var("VIBEOS_LINT_TIMINGS").as_deref() == Ok("1");
+    let start = std::time::Instant::now();
+    let mut last = start;
+    let mut phase = |name: &str| {
+        if timing {
+            eprintln!("TIMING\trust_ub_deny:{name}\t{:.3}", last.elapsed().as_secs_f64());
+        }
+        last = std::time::Instant::now();
+    };
     let packages = package_dirs(&ctx.root);
+    phase("packages");
     let mut units = read_units(&ctx.build_dir, &ctx.root, &packages)?;
     let extra = unit_dirs(&ctx.root, &ctx.arch)?;
     for dir in &extra {
         units.extend(read_units(dir, &ctx.root, &packages)?);
     }
-    if units.is_empty() {
+    phase("units");
+    // A tree served whole from the shared caches has no unit of its own; the store has them, and
+    // the count at the end says so if it has none either.
+    if units.is_empty() && !ctx.build_dir.join("build.ninja").is_file() {
         return Ok(CheckOutput {
+            coverage: None,
             stdout: String::new(),
-            stderr: format!(
-                "NO CARGO UNITS under {}: not a build dir?\n",
-                ctx.build_dir.display()
-            ),
+            stderr: no_units(&ctx.build_dir),
             returncode: 2,
         });
     }
     let (fresh, stale) = coverage(&units);
+    phase("coverage");
     let arch = ctx.arch.clone();
     let mut stderr = String::new();
     if !stale.is_empty() {
@@ -439,11 +854,24 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         }
     }
     let mut sites = merge_sites(&units);
+    phase("merge");
     let (served, served_units, served_actions) =
-        store_served(&ctx.root, &ctx.build_dir, &arch, store, &fresh)?;
+        store_served_indexed(
+            &ctx.root,
+            &ctx.build_dir,
+            &arch,
+            store,
+            &fresh,
+            &packages,
+            Some(&ctx.facts),
+        )?;
+    phase("store_served");
+    let (private, private_units) = restored_private(&ctx.root, &arch, &fresh, &packages)?;
+    phase("restored_private");
     let seen: BTreeSet<_> = sites.iter().map(Site::key).collect();
     let mut extra_sites: Vec<Site> = served
         .into_iter()
+        .chain(private)
         .filter(|s| !seen.contains(&s.key()))
         .collect();
     extra_sites.sort_by_key(Site::key);
@@ -461,7 +889,7 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
             by_arch.insert(arch.clone(), current.clone());
         }
         write_baseline(&baseline_path, &header, &by_arch)?;
-        return Ok(CheckOutput {
+        return Ok(CheckOutput { coverage: None,
             stdout: format!(
                 "rust_ub_deny: {BASELINE}: {arch} now {} site(s) (was {before}); other arches untouched\n",
                 hits.len()
@@ -503,7 +931,8 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
     deny.sort();
     stderr.push_str(&format!(
         "{} site(s) of a denied lint ({}); {} fresh unit(s) read from {} and {} cell target dir(s), \
-         {served_units} unit(s) from {served_actions} store-served bod(ies)\n",
+         {served_units} unit(s) from {served_actions} store-served bod(ies), {private_units} unit(s) \
+         built privately by restored cells\n",
         hits.len(),
         deny.join(", "),
         fresh.len(),
@@ -523,12 +952,53 @@ fn run_with(ctx: &BinaryContext, store: &Path) -> Result<CheckOutput, String> {
         stdout,
         stderr,
         returncode: if new > 0 { 1 } else { 0 },
-    })
+        coverage: None,
+    }
+    .reading(fresh.len() + served_units + private_units, vec![]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seeded_build_without_cargo_records_is_not_called_a_wrong_folder() {
+        let root = temp();
+        let build = root.join("build-i386");
+        fs::create_dir_all(&build).unwrap();
+        assert!(no_units(&build).contains("not a build dir?"));
+        fs::write(build.join("build.ninja"), "").unwrap();
+        let said = no_units(&build);
+        assert!(said.starts_with("NOT JUDGED") && !said.contains("not a build dir"), "{said}");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_file_replaced_under_the_read_is_read_again() {
+        let dir = std::env::temp_dir().join(format!("vibeos-lint-settled-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("ref.json");
+        fs::write(&p, "old").unwrap();
+        let mut reads = 0;
+        let got = settled(&p, "store ref", |_| {
+            reads += 1;
+            let text = fs::read_to_string(&p).unwrap();
+            if reads == 1 {
+                fs::write(&p, "newer").unwrap(); // another lane's build
+                return Err("half a record".into());
+            }
+            Ok(text)
+        });
+        assert_eq!((got, reads), (Ok("newer".into()), 2));
+        let mut n = 0;
+        let never = settled(&p, "store ref", |_| {
+            n += 1;
+            fs::write(&p, "x".repeat(n)).unwrap();
+            Ok(())
+        });
+        assert!(never.unwrap_err().contains("kept changing"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
     use std::time::{SystemTime, UNIX_EPOCH};
     use vibeos_codegen::cargo_units::{dep_info, resolve_dep, unit_staleness};
 
@@ -586,9 +1056,69 @@ mod tests {
         reference("served", &lane, 1, "beep", &key('a'));
         reference("unlinked", &lane, 2, "old", &key('b')); // an old shard: not linked now
         reference("other-lane", &root.join("elsewhere"), 1, "beep", &key('b'));
+        let packages: BTreeMap<String, PathBuf> = ["beep-rust", "nod-rust", "old-rust"]
+            .iter()
+            .map(|p| (p.to_string(), lane.join(p)))
+            .collect();
         let (sites, units, actions) =
-            store_served(&lane, &build, "amd64", &store, &BTreeSet::new()).unwrap();
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap();
         assert_eq!((units, actions), (2, 1));
+
+        // A ref that another lane drops between the listing and the read serves nothing; a
+        // dangling link stands for it here.
+        std::os::unix::fs::symlink("dropped", store.join("v1/refs/dropped.json")).unwrap();
+        let served =
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap();
+        assert_eq!((served.1, served.2), (2, 1));
+        fs::remove_file(store.join("v1/refs/dropped.json")).unwrap();
+
+        // The ref index: refs newer than two seconds are read and not indexed; older ones
+        // are answered from it while their stamp holds, and read again once it moves.
+        let facts = root.join("facts");
+        let indexed = |facts: &Path| {
+            store_served_indexed(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(facts))
+                .unwrap()
+                .2
+        };
+        assert_eq!(indexed(&facts), 1);
+        let index = ref_index_path(&facts, &store, &lane.to_string_lossy());
+        let entries = |p: &Path| -> usize {
+            serde_json::from_slice::<HashMap<String, Value>>(&fs::read(p).unwrap_or_default())
+                .map(|m| m.len())
+                .unwrap_or(0)
+        };
+        assert_eq!(entries(&index), 0, "refs this new are racy");
+        std::thread::sleep(std::time::Duration::from_millis(2100));
+        assert_eq!(indexed(&facts), 1);
+        assert_eq!(entries(&index), 3);
+        // Poison the index: the served ref now "belongs to another lane". Trusting the index
+        // means it no longer counts, which proves the index, not the file, answered.
+        let mut m: HashMap<String, (Value, RefFacts)> =
+            serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
+        m.get_mut("served.json").unwrap().1 = None;
+        fs::write(&index, serde_json::to_vec(&m).unwrap()).unwrap();
+        assert_eq!(indexed(&facts), 0);
+        // Rewriting the ref moves its stamp, so it is read again.
+        reference("served", &lane, 1, "beep", &key('a'));
+        assert_eq!(indexed(&facts), 1);
+        // A ref that is listed and gone when it is read, as another lane's build leaves it (a
+        // dangling link does the same): no error. One the index knows as this lane's still counts.
+        reference("served", &lane, 1, "beep", &key('a'));
+        let gone = store.join("v1/refs/gone.json");
+        std::os::unix::fs::symlink(root.join("nowhere"), &gone).unwrap();
+        assert_eq!(indexed(&facts), 1);
+        let ours: RefFacts = Some((
+            format!("cargo:nod-cargo|{}|nod-rust|[]|true|false", out(3, "nod")),
+            Some(key('b')),
+        ));
+        fs::write(
+            &index,
+            serde_json::json!({"gone.json": (Value::Null, ours)}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(indexed(&facts), 2);
+        fs::remove_file(&gone).unwrap();
+        assert_eq!(indexed(&facts), 1);
         assert_eq!(sites.len(), 1);
         assert_eq!(
             (sites[0].path.as_str(), sites[0].line),
@@ -596,7 +1126,7 @@ mod tests {
         );
         assert_eq!(sites[0].lint, "static_mut_refs");
         assert!(
-            store_served(&lane, &build, "i386", &store, &BTreeSet::new())
+            store_served(&lane, &build, "i386", &store, &BTreeSet::new(), &packages)
                 .unwrap()
                 .0
                 .is_empty()
@@ -604,7 +1134,8 @@ mod tests {
         // a LINKED body served before diagnostics existed is an error, not "0 warnings"
         action(&key('c'), false);
         reference("pre-diagnostics", &lane, 3, "nod", &key('c'));
-        let err = store_served(&lane, &build, "amd64", &store, &BTreeSet::new()).unwrap_err();
+        let err =
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap_err();
         assert!(
             err.contains("nod-rust") && err.contains("no diagnostics record"),
             "{err}"
@@ -612,14 +1143,112 @@ mod tests {
         // ...unless this build compiled nod-rust itself: then that old ref is superseded
         let local = BTreeSet::from(["nod-rust".to_string()]);
         assert_eq!(
-            store_served(&lane, &build, "amd64", &store, &local)
+            store_served(&lane, &build, "amd64", &store, &local, &packages)
                 .unwrap()
                 .2,
             1
         );
+        // ...and so it is when nod-rust is no longer in the tree: the consumer cell still
+        // sits at the same linked OUT_DIR, but what it links now is not that body
+        let without_nod: BTreeMap<String, PathBuf> = packages
+            .iter()
+            .filter(|(k, _)| k.as_str() != "nod-rust")
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        assert_eq!(
+            store_served(
+                &lane,
+                &build,
+                "amd64",
+                &store,
+                &BTreeSet::new(),
+                &without_nod
+            )
+            .unwrap()
+            .2,
+            1
+        );
+        // A cell restored from the cell cache has no ref here, only its marker's blobs.
+        let restored = key('d');
+        let body_sha = "e".repeat(64);
+        write(
+            &store.join(format!("v1/actions/{restored}.json")),
+            &serde_json::json!({"outputs":[{"role":"archive","sha256":body_sha},
+                {"role":"diagnostics","sha256":sha}],
+                "configuration":{"effective_config":{"argv":["cargo","-p","old-rust"]}}})
+            .to_string(),
+        );
+        let marker = lane.join(
+            "sdk/lib/rust/target/cell-link-v1-amd64-5/x86_64-pc-windows-gnu/release/old.exe.cell-cache",
+        );
+        write(
+            &marker,
+            &format!("a.exe: /s/v1/blobs/sha256/ee/{body_sha}\n"),
+        );
+        let served = |arch| store_served(&lane, &build, arch, &store, &local, &packages);
+        assert_eq!(served("amd64").unwrap().2, 2);
+        assert_eq!(served("i386").unwrap().2, 0);
+        write(
+            &marker,
+            &format!("a.exe: /s/v1/blobs/sha256/ff/{}\n", "f".repeat(64)),
+        );
+        let err = served("amd64").unwrap_err();
+        assert!(err.contains("no action left"), "{err}");
         assert!(
             store_site_path("/x/staging/k/snapshot/sdk/lib/rust/a/src/b.rs".into()) == "a/src/b.rs"
         );
+        let _ = fs::remove_dir_all(root);
+    }
+    /// The store's action facts are kept by stamp and shared: a second run answers from the
+    /// index (a poisoned entry proves it), a rewritten action is read again, a removed one
+    /// drops out, and a racy one is read but never kept.
+    #[test]
+    fn action_facts_are_kept_by_stamp_and_reread_when_an_action_changes() {
+        use std::time::Duration;
+        let root = temp();
+        let (store, facts) = (root.join("store"), root.join("facts"));
+        let action = |archive: &str, body: &str| {
+            serde_json::json!({"outputs":[{"role":"archive","sha256":archive},{"role":"diagnostics","sha256":"d"}],
+                "configuration":{"effective_config":{"argv":["cargo","-p",body]}}})
+            .to_string()
+        };
+        let (a, b) = (store.join("v1/actions/a.json"), store.join("v1/actions/b.json"));
+        write(&a, &action("aa", "a-rust"));
+        write(&b, &action("bb", "b-rust"));
+        let old = SystemTime::now() - Duration::from_secs(60);
+        let age = |p: &Path| fs::File::options().write(true).open(p).unwrap().set_modified(old).unwrap();
+        age(&a);
+        age(&b);
+        // Read while racy (ctime is now): read, and not kept.
+        let racy = action_facts(&store, Some(&facts)).unwrap();
+        assert_eq!(racy.len(), 2);
+        let index_dir = facts.join("store-actions-v1");
+        let kept = || -> Value {
+            let f = fs::read_dir(&index_dir).unwrap().next().unwrap().unwrap().path();
+            serde_json::from_slice(&fs::read(f).unwrap()).unwrap()
+        };
+        let none_kept = fs::read_dir(&index_dir).map_or(true, |d| d.count() == 0)
+            || kept().as_object().unwrap().is_empty();
+        assert!(none_kept, "racy entries are not kept");
+        std::thread::sleep(Duration::from_millis(2100)); // past the racy window for ctime
+        let mut got: BTreeMap<_, _> = action_facts(&store, Some(&facts)).unwrap().into_iter().collect();
+        assert_eq!(got["a"], (Some("aa".into()), Some("a-rust".into()), Some("d".into())));
+        assert_eq!(kept().as_object().unwrap().len(), 2);
+        // Poison a's entry: an answer from the index returns it.
+        let f = fs::read_dir(&index_dir).unwrap().next().unwrap().unwrap().path();
+        let poisoned = fs::read_to_string(&f).unwrap().replace("a-rust", "poison");
+        fs::write(&f, poisoned).unwrap();
+        got = action_facts(&store, Some(&facts)).unwrap().into_iter().collect();
+        assert_eq!(got["a"].1.as_deref(), Some("poison"), "the index answered");
+        // Rewritten: its stamp moved, so it is read again; removed: it drops out.
+        write(&a, &action("a2", "a-rust"));
+        age(&a);
+        fs::remove_file(&b).unwrap();
+        got = action_facts(&store, Some(&facts)).unwrap().into_iter().collect();
+        assert_eq!(got["a"], (Some("a2".into()), Some("a-rust".into()), Some("d".into())));
+        assert!(!got.contains_key("b"));
+        // Without a facts store every action is read.
+        assert_eq!(action_facts(&store, None).unwrap().len(), 1);
         let _ = fs::remove_dir_all(root);
     }
     fn temp() -> PathBuf {
@@ -682,6 +1311,35 @@ mod tests {
         );
         write(&fp.join("invoked.timestamp"), "");
         let _ = time;
+    }
+    #[test]
+    fn warnings_of_bodies_restored_cells_built_privately_are_read_once() {
+        let lane = temp();
+        let site = diag(
+            "ub-rust/src/lib.rs",
+            7,
+            "static_mut_refs",
+            "creating a reference",
+        );
+        let row = format!("{{\"messages\":[{site}],\"unit\":\"ub-rust-0000000000000001\"}}\n");
+        for cell in ["a", "b"] {
+            write(
+                &lane.join(format!(
+                    "sdk/lib/rust/target/cell-link-v1-amd64-{cell}/t/release/{cell}-cargo.cell-objs/private-warnings.jsonl"
+                )),
+                &row,
+            );
+        }
+        let packages = BTreeMap::from([("ub-rust".to_string(), lane.join("ub-rust"))]);
+        let read = |arch, local: &[&str]| {
+            let local = local.iter().map(|s| s.to_string()).collect();
+            let (sites, units) = restored_private(&lane, arch, &local, &packages).unwrap();
+            (sites.len(), units)
+        };
+        assert_eq!(read("amd64", &[]), (1, 1));
+        assert_eq!(read("i386", &[]), (0, 0));
+        assert_eq!(read("amd64", &["ub-rust"]), (0, 0), "built here this time");
+        let _ = fs::remove_dir_all(lane);
     }
     #[test]
     fn the_ratchet_fails_only_on_new_sites_and_update_rewrites_only_this_arch() {

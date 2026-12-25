@@ -137,6 +137,11 @@ fn cds_values(v: &Value) -> Result<Vec<&Value>> {
         .values()
         .collect())
 }
+/// The one winetest the gate builds into every i386 tree (`--winetests user32`, gate_child's
+/// build), which amd64's syswow64 then stages: a local stage like kmtests, not a payload.
+static GATE_WINETEST: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r"(?:^|[:/])modules/rostests/winetests/user32/user32_winetest\.exe$").unwrap()
+});
 /// Why a derived manifest carries payload rostests (so it cannot become the committed list),
 /// or None. `committed` refuses on it; `--check` reports it as "cannot judge".
 pub fn payload_rostests(m: &Value, a: &str) -> Result<Option<String>> {
@@ -147,7 +152,7 @@ pub fn payload_rostests(m: &Value, a: &str) -> Result<Option<String>> {
             let s = string(&entry[1], "source")?;
             let rel = s.split_once(':').map(|x| x.1).unwrap_or("");
             if let Some(c) = p.captures(rel) {
-                if !["kmtests", "testdata"].contains(&&c[1]) {
+                if !["kmtests", "testdata"].contains(&&c[1]) && !GATE_WINETEST.is_match(rel) {
                     hits.insert(c[1].to_owned());
                 }
             }
@@ -155,9 +160,9 @@ pub fn payload_rostests(m: &Value, a: &str) -> Result<Option<String>> {
     }
     if !hits.is_empty() {
         let arch = if a.is_empty() { "<arch>" } else { a };
-        let mut msg=format!("build-{arch} carries payload rostests ({}): the committed lists carry kmtests and testdata only, and these options stay on once a payload build sets them. Reset them (at the canonical mount, as every build runs), rebuild, then write: (cd build-{arch} && bash ../tools/canon-run.sh cmake -DENABLE_ROSTESTS=OFF -DENABLE_ROSTESTS_APITESTS=OFF .) && ./vibeos-cli build --arch {arch}",hits.iter().cloned().collect::<Vec<_>>().join(", "));
+        let mut msg=format!("build-{arch} carries payload rostests ({}): the committed lists carry kmtests and testdata only, and these options stay on once a payload build sets them. Rebuild without them, then write (a plain build turns ENABLE_ROSTESTS off, --reconcile-sticky the apitests/kmtests a payload build left on): ./vibeos-cli build --arch {arch} --reconcile-sticky && tools/build-infra media-manifest --write --arch {arch}",hits.iter().cloned().collect::<Vec<_>>().join(", "));
         if hits.contains("winetests") {
-            msg.push_str(". The winetest A/B control (boot/bootdata/CMakeLists.txt) also stages build-i386's user32_winetest.exe onto i386 livecd and amd64 syswow64 whenever that file exists, so remove build-i386/modules/rostests/winetests and rebuild i386 and amd64 too");
+            msg.push_str(". The winetest A/B control (boot/bootdata/CMakeLists.txt) also stages build-i386's user32_winetest.exe onto i386 livecd and amd64 syswow64 whenever that file exists, so for amd64 also `rm -r build-i386/modules/rostests/winetests` and run the same command for i386 first");
         }
         return Ok(Some(msg));
     }
@@ -172,7 +177,8 @@ pub fn committed(m: &Value, a: &str) -> Result<Value> {
 /// The committed lists describe the DEFAULT image, so entries a configure stages from local
 /// state are left out of them (and out of what --check compares):
 /// - kmtests/testdata, which ENABLE_ROSTESTS_KMTESTS adds (the integration tree runs with it
-///   ON for conformance; the committed lists never carried them);
+///   ON for conformance; the committed lists never carried them), and the gate's
+///   user32_winetest (GATE_WINETEST);
 /// - repo files under a gitignored `build-*` directory other than build-<arch> (wow64cpu's
 ///   `if(EXISTS ${REACTOS_SOURCE_DIR}/build-fex-hello/<guest>.exe)` stages whatever FEX
 ///   guests that checkout happens to have built: 14 such entries were committed in amd64.json);
@@ -192,6 +198,7 @@ pub fn without_local_stages(m: &Value) -> Value {
                 entries.retain(|e| {
                     let src = e.get(1).and_then(Value::as_str).unwrap_or("");
                     let keep = !(rostest.is_match(src)
+                        || GATE_WINETEST.is_match(src)
                         || (local.is_match(src) && !arch_build.is_match(src)));
                     if !keep {
                         dropped += 1;
@@ -212,6 +219,7 @@ pub fn without_local_stages(m: &Value) -> Value {
         files.retain(|e| {
             let src = e.get(0).and_then(Value::as_str).unwrap_or("");
             let keep = !(rostest.is_match(src)
+                || GATE_WINETEST.is_match(src)
                 || (local.is_match(src) && !arch_build.is_match(src)));
             if !keep {
                 dropped += 1;
@@ -740,6 +748,11 @@ pub fn assemble(
 }
 /// Whole staged destination directories present in `have` and absent in `want`.
 pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
+    // Counted per directory, and per (directory, build dir it stages from): amd64's
+    // reactos/syswow64 holds the amd64 build's own NLS files beside the 518 binaries it stages
+    // from build-i386, so a build-amd64 configured without build-i386 (a headers-only check
+    // tree) kept the directory, the guard saw nothing missing, and `--check` said "stale" with
+    // a --write fix that would have dropped the whole SysWOW64 set.
     fn dirs(manifest: &Value) -> Result<BTreeMap<String, usize>> {
         let mut counts = BTreeMap::new();
         for cd in cds_values(manifest)? {
@@ -754,7 +767,16 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
                 };
                 let parts: Vec<_> = dest.split('/').collect();
                 if parts.len() > 2 {
-                    *counts.entry(parts[..2].join("/")).or_insert(0) += 1;
+                    let dir = parts[..2].join("/");
+                    let from = entry[1]
+                        .as_str()
+                        .and_then(|s| s.strip_prefix("repo:"))
+                        .and_then(|s| s.split('/').next())
+                        .filter(|b| b.starts_with("build-"));
+                    if let Some(b) = from {
+                        *counts.entry(format!("{dir} (from {b})")).or_insert(0) += 1;
+                    }
+                    *counts.entry(dir).or_insert(0) += 1;
                 }
             }
         }
@@ -762,9 +784,18 @@ pub fn vanished_dirs(have: &Value, want: &Value) -> Result<Vec<String>> {
     }
     let have = dirs(have)?;
     let want = dirs(want)?;
-    Ok(have
+    let gone: Vec<String> = have
         .into_iter()
         .filter_map(|(dir, n)| (n >= STAGE_MIN && !want.contains_key(&dir)).then_some(dir))
+        .collect();
+    // A whole directory gone already says its groups are.
+    Ok(gone
+        .iter()
+        .filter(|g| {
+            g.split_once(" (from ")
+                .is_none_or(|(dir, _)| !gone.iter().any(|d| d == dir))
+        })
+        .cloned()
         .collect())
 }
 
@@ -998,6 +1029,7 @@ mod local_stage_tests {
             ["reactos/system32/hello64.exe", "repo:build-fex-hello/hello64.exe"],
             ["reactos/bin/kmtest_drv.sys", "build:modules/rostests/kmtests/kmtest_drv/kmtest_drv.sys"],
             ["reactos/bin/testdata/x", "build:modules/rostests/testdata/x"],
+            ["reactos/syswow64/user32_winetest.exe", "repo:build-i386/modules/rostests/winetests/user32/user32_winetest.exe"],
             ["reactos/system32/drivers/etc/hosts", "repo:boot/bootdata/hosts"]
         ]}}});
         let mut m = m;
@@ -1007,6 +1039,18 @@ mod local_stage_tests {
             ["repo:build-fex-hello/hello64.exe", "1"],
             ["cell:dll/win32/kernel32/kernel32.dll", "1"]
         ]});
+        // The gate's winetest is a local stage, not a payload that refuses the whole list...
+        assert_eq!(super::payload_rostests(&m, "amd64").unwrap(), None);
+        // ...but any other winetest still is.
+        let mut other = m.clone();
+        other["cds"]["livecd"]["entries"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!([
+                "reactos/bin/msxml3_winetest.exe",
+                "build:modules/rostests/winetests/msxml3/msxml3_winetest.exe"
+            ]));
+        assert!(super::payload_rostests(&other, "amd64").unwrap().is_some());
         let out = without_local_stages(&m);
         let cab: Vec<_> = out["cab"]["files"]
             .as_array()

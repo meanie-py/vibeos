@@ -350,6 +350,9 @@ pub const KF_XMMI: u32 = 0x0000_2000;
 pub const KF_3DNOW: u32 = 0x0000_4000;
 pub const KF_AMDK6MTRR: u32 = 0x0000_8000;
 pub const KF_XMMI64: u32 = 0x0001_0000;
+// i386 values (ndk/i386/ketypes.h): amd64's are KF_DTS 0x200 and KF_RDRAND 1<<32, which
+// ke/amd64/{cpu,kiinit}.rs define locally as u64. Only i386 code reads these two.
+#[cfg(target_arch = "x86")]
 pub const KF_DTS: u32 = 0x0002_0000;
 pub const KF_SSE3: u32 = 0x0008_0000;
 // 64-bit feature bits: ndk/i386/ketypes.h:66-68 / ndk/amd64/ketypes.h:72-74.
@@ -370,6 +373,7 @@ pub const KF_SSE4_2: u64 = 0x0002_0000_0000_0000;
 pub const KF_XSTATE: u32 = 0x0040_0000;
 #[cfg(not(target_arch = "x86"))]
 pub const KF_XSTATE: u32 = 0x0080_0000;
+#[cfg(target_arch = "x86")]
 pub const KF_RDRAND: u32 = 0x0200_0000;
 pub const KF_NX_BIT: u32 = 0x2000_0000;
 pub const KF_NX_DISABLED: u32 = 0x4000_0000;
@@ -826,4 +830,28 @@ pub unsafe fn kt_ThreadFlags_bitfield(t: *mut _KTHREAD) -> *mut core::ffi::c_voi
 #[inline(always)]
 pub unsafe fn kp_ProcessFlags(p: *mut ntkrnl_sys::ddk::_KPROCESS) -> &'static mut i32 {
     &mut (*p).__bindgen_anon_1.ProcessFlags
+}
+
+/// The most callbacks into user mode that may be active on one thread. Windows 11 refuses the 32nd,
+/// whatever the callback and however much stack each level uses (its KTHREAD has
+/// CallbackNestingLevel for this), so a window procedure that recurses forever ends the same way.
+#[cfg(not(target_arch = "x86"))]
+pub const MAX_CALLBACK_NESTING: usize = 31;
+
+/// Whether the current thread's active callbacks are at [`MAX_CALLBACK_NESTING`]. They are a chain
+/// of callout frames from its CallbackStack; `outer` reads the next one from a frame, which is live
+/// kernel stack.
+#[cfg(not(target_arch = "x86"))]
+pub fn at_callback_limit(
+    callback_stack: *mut core::ffi::c_void,
+    outer: impl Fn(ntkrnl_sys::ddk::PKCALLOUT_FRAME) -> *mut core::ffi::c_void,
+) -> bool {
+    let mut frame = callback_stack;
+    for _ in 0..MAX_CALLBACK_NESTING {
+        if frame.is_null() {
+            return false;
+        }
+        frame = outer(frame.cast());
+    }
+    true
 }

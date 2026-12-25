@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 // The crate's own functions: the definition is the declaration.
 use crate::common::DeviceFindFeaturePage;
@@ -248,7 +249,8 @@ pub unsafe extern "C" fn DeviceQueryD3ColdInterface(
     D3ColdInterface: *mut D3COLD_SUPPORT_INTERFACE,
 ) -> NTSTATUS {
     let mut irp: PIRP;
-    let mut event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut status: NTSTATUS;
     let mut targetDevice: PDEVICE_OBJECT;
     let mut ioStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
@@ -257,7 +259,7 @@ pub unsafe extern "C" fn DeviceQueryD3ColdInterface(
     // PAGED_CODE();
 
     core::ptr::write_bytes((D3ColdInterface) as *mut u8, 0, core::mem::size_of::<D3COLD_SUPPORT_INTERFACE>());
-    KeInitializeEvent(&raw mut event, _EVENT_TYPE_NotificationEvent, 0);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0);
 
     targetDevice = IoGetAttachedDeviceReference((*DeviceExtension).DeviceObject);
 
@@ -267,7 +269,7 @@ pub unsafe extern "C" fn DeviceQueryD3ColdInterface(
         core::ptr::null_mut(),
         0,
         core::ptr::null_mut(),
-        &raw mut event,
+        event_ptr,
         &raw mut ioStatus,
     );
 
@@ -293,7 +295,9 @@ pub unsafe extern "C" fn DeviceQueryD3ColdInterface(
         status = IoCallDriver(targetDevice, irp);
 
         if status == STATUS_PENDING {
-            KeWaitForSingleObject(&raw mut event as *mut c_void, _KWAIT_REASON_Executive, 0i8, 0, core::ptr::null_mut());
+            with_token::<BelowDispatch, _>(|token| {
+                token.wait_event(event_ptr.cast(), |_| ())
+            });
             status = ioStatus.__bindgen_anon_1.Status;
         }
 
@@ -343,7 +347,8 @@ pub unsafe extern "C" fn DeviceSendEnableIdlePowerIoctl(
     let mut idlePower: STORAGE_IDLE_POWER = unsafe { core::mem::zeroed() };
     let mut ioStatus: _IO_STATUS_BLOCK = unsafe { core::mem::zeroed() };
     let mut irp: *mut IRP;
-    let mut event: KEVENT = unsafe { core::mem::zeroed() };
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(unsafe { core::mem::zeroed() }));
+    let event_ptr = storage.get();
 
     // PAGED_CODE();  (omitted, no equivalent needed)
 
@@ -353,7 +358,7 @@ pub unsafe extern "C" fn DeviceSendEnableIdlePowerIoctl(
     idlePower.set_D3ColdSupported(Enable as u32);
     idlePower.D3IdleTimeout = D3IdleTimeout;
 
-    KeInitializeEvent(&raw mut event, _EVENT_TYPE_NotificationEvent, 0);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0);
 
     irp = IoBuildDeviceIoControlRequest(
         0x2D1C80, /* IOCTL_STORAGE_ENABLE_IDLE_POWER */
@@ -363,7 +368,7 @@ pub unsafe extern "C" fn DeviceSendEnableIdlePowerIoctl(
         core::ptr::null_mut(),
         0,
         0,
-        &raw mut event,
+        event_ptr,
         &raw mut ioStatus,
     );
 
@@ -373,13 +378,9 @@ pub unsafe extern "C" fn DeviceSendEnableIdlePowerIoctl(
         status = IoCallDriver((*DeviceExtension).LowerPdo, irp);
 
         if status == STATUS_PENDING {
-            KeWaitForSingleObject(
-                &raw mut event as *mut c_void,
-                _KWAIT_REASON_Executive,
-                0i8,
-                0,
-                core::ptr::null_mut(),
-            );
+            with_token::<BelowDispatch, _>(|token| {
+                token.wait_event(event_ptr.cast(), |_| ())
+            });
 
             status = ioStatus.__bindgen_anon_1.Status;
         }
@@ -420,7 +421,8 @@ pub unsafe extern "C" fn DeviceZPODDGetPowerupReason(
     let mut status: i32;
     let irp: *mut IRP;
     let mut ioStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
 
     RtlZeroMemory(
         PowerupReason as *mut c_void,
@@ -430,7 +432,7 @@ pub unsafe extern "C" fn DeviceZPODDGetPowerupReason(
     (*PowerupReason).Size = core::mem::size_of::<STORAGE_IDLE_POWERUP_REASON>() as u32;
     (*PowerupReason).Version = STORAGE_IDLE_POWERUP_REASON_VERSION_V1 as u32;
 
-    KeInitializeEvent(&mut event, _EVENT_TYPE_NotificationEvent, 0);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0);
 
     irp = IoBuildDeviceIoControlRequest(
         IOCTL_STORAGE_GET_IDLE_POWERUP_REASON as u32,
@@ -440,7 +442,7 @@ pub unsafe extern "C" fn DeviceZPODDGetPowerupReason(
         PowerupReason as *mut c_void,
         core::mem::size_of::<STORAGE_IDLE_POWERUP_REASON>() as u32,
         0, // InternalDeviceIoControl = FALSE
-        &mut event,
+        event_ptr,
         &mut ioStatus,
     );
 
@@ -450,13 +452,9 @@ pub unsafe extern "C" fn DeviceZPODDGetPowerupReason(
         status = IoCallDriver((*DeviceExtension).LowerPdo, irp);
 
         if status == STATUS_PENDING as i32 {
-            KeWaitForSingleObject(
-                &mut event as *mut _ as *mut c_void,
-                _KWAIT_REASON_Executive,
-                0i8,
-                0, // Alertable = FALSE
-                core::ptr::null_mut(), // Timeout = NULL
-            );
+            with_token::<BelowDispatch, _>(|token| {
+                token.wait_event(event_ptr.cast(), |_| ())
+            });
             status = ioStatus.__bindgen_anon_1.Status;
         }
     }

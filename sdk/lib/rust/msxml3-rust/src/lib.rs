@@ -14,6 +14,8 @@
 pub mod types; // bindgen island, per arch (gen_driver_types.sh msxml3)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
+// The C-variadic entry points (va_entry! thunks over the `_v` twins).
+mod va_entries;
 
 #[allow(clippy::module_inception)]
 pub mod msxml3 {
@@ -45,11 +47,14 @@ pub mod msxml3 {
     pub mod text;
     pub mod xdr;
     pub mod xmldoc;
-    pub mod xmlelem;
     pub mod xmlparser;
     pub mod xmlview;
     pub mod factory;
     pub mod uuid;
+    pub mod entity;
+    pub mod xmlregexp;
+    pub mod xpath;
+    pub mod notation;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
@@ -58,7 +63,3 @@ pub mod msxml3 {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

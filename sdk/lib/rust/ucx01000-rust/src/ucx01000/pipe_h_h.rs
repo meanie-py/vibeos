@@ -12,6 +12,10 @@ pub struct WDF_OBJECT_CONTEXT_TYPE_INFO {
     pub ContextName: PCHAR,
     pub ContextSize: usize,
     pub UniqueType: usize,
+    // wdfobject.h's trailing PFN_GET_UNIQUE_CONTEXT_TYPE: without it the struct was a word
+    // short of what KMDF reads (`Size` says sizeof, and the framework walks the whole thing).
+    pub EvtDriverGetUniqueContextType:
+        Option<unsafe extern "C" fn() -> PCWDF_OBJECT_CONTEXT_TYPE_INFO>,
 }
 
 pub type PWDF_OBJECT_CONTEXT_TYPE_INFO = *mut WDF_OBJECT_CONTEXT_TYPE_INFO;

@@ -302,6 +302,8 @@ pub const TEXTMODE_UTF16LE: i32 = 2;
 pub const MSVCRT_MAX_FILES: usize = 2048;
 pub const MSVCRT_FD_BLOCK_SIZE: usize = 32;
 
+/// Programs index `__pioinfo` themselves, so the size counts as much as the fields: the
+/// text mode lives in `exflag`, as msvcrt.dll has it. Only _MSVCR_VER >= 80 adds fields.
 #[repr(C)]
 pub struct ioinfo {
     pub handle: HANDLE,
@@ -309,12 +311,6 @@ pub struct ioinfo {
     pub lookahead: [u8; 3],
     pub exflag: i32,
     pub crit: CRITICAL_SECTION,
-    pub textmode: u8,
-    pub pipech2: [u8; 2],
-    pub startpos: i64,
-    pub utf8translations: BOOL,
-    pub dbcsBuffer: [u8; 1],
-    pub dbcsBufferUsed: BOOL,
 }
 
 #[no_mangle]
@@ -331,12 +327,6 @@ pub static mut MSVCRT___badioinfo: ioinfo = ioinfo {
         LockSemaphore: core::ptr::null_mut(),
         SpinCount: 0,
     },
-    textmode: 0,
-    pipech2: [0; 2],
-    startpos: 0,
-    utf8translations: 0,
-    dbcsBuffer: [0; 1],
-    dbcsBufferUsed: 0,
 };
 
 #[no_mangle]
@@ -2448,7 +2438,7 @@ unsafe extern "C" fn check_bom(h: HANDLE, mut oflags: i32, seek: BOOL) -> i32 {
     if ReadFile(
         h,
         bom.as_mut_ptr() as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*&raw const utf8_bom) as u32,
+        core::mem::size_of::<[u8; 3]>() as u32,
         &mut r,
         core::ptr::null_mut(),
     ) == 0
@@ -2456,19 +2446,19 @@ unsafe extern "C" fn check_bom(h: HANDLE, mut oflags: i32, seek: BOOL) -> i32 {
         return oflags;
     }
 
-    if r == core::mem::size_of_val(&*&raw const utf8_bom) as u32
+    if r == core::mem::size_of::<[u8; 3]>() as u32
         && memcmp(
             bom.as_ptr() as *const core::ffi::c_void,
             (&raw const utf8_bom).cast::<u8>() as *const core::ffi::c_void,
-            core::mem::size_of_val(&*&raw const utf8_bom),
+            core::mem::size_of::<[u8; 3]>(),
         ) == 0
     {
         oflags = (oflags & (!(_O_WTEXT | _O_U16TEXT)) as i32) | (_O_U8TEXT) as i32;
-    } else if r >= core::mem::size_of_val(&*&raw const utf16_bom) as u32
+    } else if r >= core::mem::size_of::<[u8; 2]>() as u32
         && memcmp(
             bom.as_ptr() as *const core::ffi::c_void,
             (&raw const utf16_bom).cast::<u8>() as *const core::ffi::c_void,
-            core::mem::size_of_val(&*&raw const utf16_bom),
+            core::mem::size_of::<[u8; 2]>(),
         ) == 0
     {
         if seek != 0 && r > 2 {
@@ -2628,18 +2618,18 @@ pub unsafe extern "C" fn _wsopen_dispatch(
                 let mut written = 0;
                 let mut tmp: DWORD = 0;
 
-                while written != core::mem::size_of_val(&*&raw const utf8_bom) as u32
+                while written != core::mem::size_of::<[u8; 3]>() as u32
                     && WriteFile(
                         hand,
                         ((&raw const utf8_bom).cast::<u8>() as *const u8).add(written as usize) as *const _,
-                        core::mem::size_of_val(&*&raw const utf8_bom) as u32 - written,
+                        core::mem::size_of::<[u8; 3]>() as u32 - written,
                         &mut tmp,
                         core::ptr::null_mut(),
                     ) != 0
                 {
                     written += tmp;
                 }
-                if written != core::mem::size_of_val(&*&raw const utf8_bom) as u32 {
+                if written != core::mem::size_of::<[u8; 3]>() as u32 {
                     CloseHandle(hand);
                     msvcrt_set_errno((GetLastError()) as i32);
                     return *_errno();
@@ -2648,18 +2638,18 @@ pub unsafe extern "C" fn _wsopen_dispatch(
                 let mut written = 0;
                 let mut tmp: DWORD = 0;
 
-                while written != core::mem::size_of_val(&*&raw const utf16_bom) as u32
+                while written != core::mem::size_of::<[u8; 2]>() as u32
                     && WriteFile(
                         hand,
                         ((&raw const utf16_bom).cast::<u8>() as *const u8).add(written as usize) as *const _,
-                        core::mem::size_of_val(&*&raw const utf16_bom) as u32 - written,
+                        core::mem::size_of::<[u8; 2]>() as u32 - written,
                         &mut tmp,
                         core::ptr::null_mut(),
                     ) != 0
                 {
                     written += tmp;
                 }
-                if written != core::mem::size_of_val(&*&raw const utf16_bom) as u32 {
+                if written != core::mem::size_of::<[u8; 2]>() as u32 {
                     CloseHandle(hand);
                     msvcrt_set_errno((GetLastError()) as i32);
                     return *_errno();

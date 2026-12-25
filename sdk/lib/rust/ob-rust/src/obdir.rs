@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -78,19 +79,16 @@ pub unsafe extern "system" fn ObpInsertEntryDirectory(
 pub unsafe extern "system" fn ObpGetShadowDirectory(
     Directory: POBJECT_DIRECTORY,
 ) -> POBJECT_DIRECTORY {
-    let DeviceMap: PDEVICE_MAP;
-    let mut GlobalDosDirectory: POBJECT_DIRECTORY = core::ptr::null_mut();
-
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-    DeviceMap = (*Directory).DeviceMap;
-    if !DeviceMap.is_null() {
-        GlobalDosDirectory = (*DeviceMap).GlobalDosDevicesDirectory;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(ObpDeviceMapLock) as PKGUARDED_MUTEX);
-
-    GlobalDosDirectory
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.with_guarded_mutex(&raw mut ObpDeviceMapLock as PKGUARDED_MUTEX, || {
+            let map = (*Directory).DeviceMap;
+            if map.is_null() {
+                core::ptr::null_mut()
+            } else {
+                (*map).GlobalDosDevicesDirectory
+            }
+        })
+    })
 }
 
 #[no_mangle]
@@ -372,7 +370,12 @@ pub unsafe extern "system" fn NtQueryDirectoryObject(
         return Status;
     }
 
-    ObpAcquireDirectoryLockShared(Directory, core::ptr::addr_of_mut!(LookupContext));
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Directory) = crate::HANDLE_REFS.adopt(Directory) else {
+        ExFreePoolWithTag(LocalBuffer, OB_NAME_TAG);
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    ObpAcquireDirectoryLockShared(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
 
     DirectoryInfo = LocalBuffer as POBJECT_DIRECTORY_INFORMATION;
     TotalLength = core::mem::size_of::<_OBJECT_DIRECTORY_INFORMATION>() as ULONG;
@@ -383,7 +386,7 @@ pub unsafe extern "system" fn NtQueryDirectoryObject(
     Status = STATUS_NO_MORE_ENTRIES;
     Hash = 0;
     'outer: while Hash < 37 {
-        Entry = (*Directory).HashBuckets[Hash as usize];
+        Entry = (*Directory.as_ptr()).HashBuckets[Hash as usize];
         while !Entry.is_null() {
             if SkipEntries == CurrentEntry {
                 CurrentEntry += 1;
@@ -504,9 +507,9 @@ pub unsafe extern "system" fn NtQueryDirectoryObject(
         Status = s;
     }
 
-    ObpReleaseDirectoryLock(Directory, core::ptr::addr_of_mut!(LookupContext));
+    ObpReleaseDirectoryLock(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
 
-    ObDereferenceObject(Directory as PVOID);
+    drop(Directory);
     ExFreePoolWithTag(LocalBuffer, OB_NAME_TAG);
 
     Status

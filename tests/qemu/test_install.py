@@ -1,4 +1,4 @@
-"""Unattended-install smoke (amd64-bios, amd64-uefi, i386-uefi): `bootcdregtest.iso`
+"""Unattended-install smoke (amd64-bios, amd64-uefi): `bootcdregtest.iso`
 installs onto a blank disk, and the installed disk then boots to the desktop with no CD
 attached. Under BIOS setup writes FreeLdr's MBR and VBR; under UEFI it copies uefildr.efi
 to the system partition's removable-media path (`\\EFI\\BOOT\\BOOT<arch>.EFI`), which the
@@ -29,6 +29,19 @@ Two VMs over one disk image:
    a device and a disable that lasted one boot (roadmap bug registry, "Installed system
    never installed a device").
 
+The target disk and the input path are chosen by environment, which `vibeos-cli install-smoke`
+sets from its options: VIBEOS_INSTALL_TARGET (`ide`, the default; `nvme`; `usb`, a USB mass-
+storage disk on a qemu-xhci), VIBEOS_INSTALL_INPUT (`ps2`, the default; `xhci`, a USB keyboard
+and tablet on a qemu-xhci with the i8042 switched off, which is how every input device on the
+OptiPlex 9020 bench sits), VIBEOS_INSTALL_DECOY (`none`, the default; `nvme`: a random-filled
+NVMe enumerated ahead of the target, standing in for the board's netboot NVMe -- the CD's
+unattend.inf then gains `DestinationDiskBus = <target bus>`, setup must install onto the target
+by its bus, and the decoy is hashed after each stage), VIBEOS_INSTALL_MEMORY (default 1G) and
+VIBEOS_INSTALL_DISK_SIZE (default 4G); VIBEOS_INSTALL_CD boots a prepared stage-1 CD instead
+(`tools/optiplex/netboot.sh build-setup`, the board's image). The CD stays on IDE in stage 1:
+it is the installer's medium, not what is under test. Daily-driver plan steps D1-D2
+(docs/engineering/daily-driver-self-hosting-plan.md).
+
 Media: a fresh `vibeos-cli build --arch <base arch>`. The test then builds `bootcdregtest`
 itself (an mkisofs over the same build tree, a minute or two), so the CD can never be
 older than the build it is checked against.
@@ -36,23 +49,30 @@ older than the build it is checked against.
 
 from __future__ import annotations
 
+import fcntl
+import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageChops
 
+from tests.qemu import hive_rights, ovmf, setupscreen
 from tests.qemu import vm as vm_mod
 from tests.qemu.cli import config as cli_config
 from tests.qemu.cli.archcfg import base_arch
 from tests.qemu.cli.provenance import check_staleness
+from tests.qemu.qmp_client import QmpError
 from tests.qemu.test_smoke import _FATAL_MARKERS
 from tests.qemu.vm import PROJECT_DIR, QEMU_DIR, ArchConfig, QemuVM, launch_with_retry
 
-INSTALL_ARCHES = ("amd64-bios", "amd64-uefi", "i386-uefi")
+INSTALL_ARCHES = ("amd64-bios", "amd64-uefi")
 
 # OVMF (code, vars template) per UEFI arch -- the same images their smoke configs boot.
 _OVMF = {
@@ -60,10 +80,9 @@ _OVMF = {
         Path("/usr/share/OVMF/OVMF_CODE_4M.fd"),
         Path("/usr/share/OVMF/OVMF_VARS_4M.fd"),
     ),
-    "i386-uefi": (QEMU_DIR / "OVMF32_CODE.fd", QEMU_DIR / "OVMF32_VARS.fd"),
 }
 # txtsetup.sif's per-arch [SourceDisksFiles.<arch>] section.
-_SIF_ARCH = {"amd64": "amd64", "i386": "x86"}
+_SIF_ARCH = {"amd64": "amd64"}
 
 
 def _build(arch: str) -> Path:
@@ -75,21 +94,91 @@ def _iso(arch: str) -> Path:
 
 
 _DISK_NAME = "install.qcow2"
-_DISK_SIZE = "4G"
+_DISK_SIZE = os.environ.get("VIBEOS_INSTALL_DISK_SIZE", "4G")
+_TARGETS = ("ide", "nvme", "usb", "sata")
+_INPUTS = ("ps2", "xhci")
+_TARGET = os.environ.get("VIBEOS_INSTALL_TARGET", "ide")
+_INPUT = os.environ.get("VIBEOS_INSTALL_INPUT", "ps2")
+_MEMORY = os.environ.get("VIBEOS_INSTALL_MEMORY", "1G")
+_DECOYS = ("none", "nvme")
+_DECOY = os.environ.get("VIBEOS_INSTALL_DECOY", "none")
+# usetup's unattended DestinationDiskBus (setuplib CheckUnattendedSetup) per target bus.
+_TARGET_BUS = {"ide": "ata", "nvme": "nvme", "usb": "usb", "sata": "sata"}
+_DECOY_DISK = "decoy.raw"
+_DECOY_CD = "bootcd-bus.iso"
+# A prepared stage-1 CD instead of bootcdregtest.iso: `tools/optiplex/netboot.sh build-setup`'s
+# RAM-disk image, so the exact image staged for the board is what gets rehearsed. It already
+# carries DestinationDiskBus, so --decoy does not remaster it.
+_CD = os.environ.get("VIBEOS_INSTALL_CD", "")
+# unattend.inf installs onto disk 0, and the harness's virtio-blk scratch disk can enumerate
+# ahead of the target: USB mass storage always comes after it, and once boot drivers were
+# told of devices enumerated before they loaded (IopSetServiceEnumData's Enum keys), it came
+# ahead of the q35's AHCI disk too. The install needs no scratch disk: leave it unattached.
+os.environ.setdefault("VIBEOS_QEMU_NO_SCRATCH", "1")
 
 # usetup prints these (usetup-rust SuccessPage / QuitPage). The success line is the
 # end of stage 1; the quit line means setup gave up and is about to reboot anyway.
 _SETUP_DONE = "[USETUP] installation succeeded"
 _SETUP_QUIT = "[USETUP] setup quit"
+_SETUP_PAGE = "[USETUP] page "
+# The pages an unattended setup stays on long enough to be seen, whatever the host's speed.
+_PAGES_SEEN = {"file-copy", "registry"}
+# Pages that by keyboard are not reached with a blank disk, or pass too fast.
+_PAGES_NOT_ASKED = {"upgrade-repair", "check", "flush"}
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
+# The Command Prompt's icon on the installed desktop (1024x768), and what its end prints.
+_CMD_ICON = (36, 318)
+_CMD_ENDED = "[EXIT-THR] image=cmd.exe exit_status="
+# A fault that took the shell down, and one that user32 swallowed: the menu then never opens.
+_SHELL_FAULTS = ("Unhandled exception", "Got exception in hooked DefWindowProc")
+# winlogon's HandleLogon, once the shell runs in the user's token, and explorer once the desktop
+# window exists. _EXPLORER alone passed an install whose Administrator was refused their own
+# registry hive, so the desktop was never created (20261223-001503-Zq7ehd).
+_LOGON = "[WINLOGON] logged on as Administrator, shell started"
+_DESKTOP = "[EXPLORER] startup: shell window ready"
+# msgina's logon screen: the Ctrl+Alt+Del notice, the dialog behind it, a refused attempt.
+_LOGON_SCREEN = "[MSGINA] waiting for Ctrl+Alt+Del"
+_LOGON_DIALOG = "[MSGINA] logon dialog up"
+_LOGON_REFUSED = "[MSGINA] logon refused"
+_NO_AUTO_LOGON = "AutoLogon with an Administrator password is not supported yet"
 # sysfbprobe's persist mode (tools/payloads/sysfbprobe): the verdict line, printed on the third
 # boot (or on the second, when it fails before rebooting).
 _PERSIST_DONE = "[SYSFBPROBE] done VERDICT="
 _PERSIST_PASS = "[SYSFBPROBE] done VERDICT=PASS"
 _PERSIST_FAIL = "[SYSFBPROBE] done VERDICT=FAIL"
 # Stage 3 runs unless VIBEOS_INSTALL_PERSIST=0: see the module docstring.
-_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0"
+#
+# VIBEOS_INSTALL_PASSWORD=1: the answer file sets an Administrator password. The second boot must
+# then stop at the logon screen (setup says that AutoLogon, asked for too, is not supported),
+# refuse a wrong and an empty password, and take the right one, and the password must not be on
+# the finished disk in plain text, free space included. The persist probe runs from the first
+# automatic desktop, so that stage is off.
+_PASSWORD = os.environ.get("VIBEOS_INSTALL_PASSWORD", "0") == "1"
+_TEST_PASSWORD = "vibetestpw7x3q"  # made up for this test
+# VIBEOS_INSTALL_RESOLUTION=3840x2160: the resolution the UEFI firmware starts in.
+_RESOLUTION = os.environ.get("VIBEOS_INSTALL_RESOLUTION", "")
+
+# Text setup asks its questions, and the test answers them by reading the screen and pressing keys;
+# the second (GUI) half still takes its answers from the file. The default for a plain UEFI install,
+# so that a gate, which also installs under BIOS, runs setup both ways. VIBEOS_INSTALL_KEYBOARD=0/1
+# decides it for any arch.
+_KEYBOARD_SET = os.environ.get("VIBEOS_INSTALL_KEYBOARD")
+
+
+def _by_keyboard(arch: str) -> bool:
+    if _KEYBOARD_SET is not None:
+        return _KEYBOARD_SET == "1"
+    return (
+        arch == "amd64-uefi" and _TARGET == "ide" and _DECOY == "none" and not _CD and not _PASSWORD
+    )
+
+
+# VIBEOS_QEMU_IDENODMA=1: setup and the installed system boot with /IDENODMA, as somebody would
+# whose disk fails with DMA. Both stages must then say that they keep the drives in PIO.
+_IDE_NO_DMA = os.environ.get("VIBEOS_QEMU_IDENODMA", "0") == "1"
+_IDE_NO_DMA_MARKER = "[UNIATA] /IDENODMA"
+_PERSIST = os.environ.get("VIBEOS_INSTALL_PERSIST", "1") != "0" and not _PASSWORD
 _INSTALLED_BOOTS = 3 if _PERSIST else 2
 
 
@@ -98,8 +187,24 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
     if arch not in _OVMF:
         return []
     code, template = _OVMF[arch]
+    if code.parent == QEMU_DIR:
+        # Our firmware is not in git; provision it from the pinned store (qemu/firmware.sh).
+        for blob in (code, template):
+            subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    'source "$1" && ensure_firmware "$2"',
+                    "_",
+                    str(QEMU_DIR / "firmware.sh"),
+                    blob.name,
+                ],
+                check=True,
+            )
     raw, vars_ = work_dir / "ovmf_vars.fd", work_dir / "ovmf_vars.qcow2"
     shutil.copy2(template, raw)
+    if _RESOLUTION:
+        ovmf.set_resolution(raw, *map(int, _RESOLUTION.split("x")))
     subprocess.run(
         ["qemu-img", "convert", "-f", "raw", "-O", "qcow2", str(raw), str(vars_)],
         check=True,
@@ -114,23 +219,191 @@ def _firmware_args(arch: str, work_dir: Path) -> list[str]:
     ]
 
 
+def _target_args(disk: Path, boot: bool) -> list[str]:
+    """The install disk on the chosen bus; `boot` makes it the firmware's first choice."""
+    if _TARGET not in _TARGETS:
+        raise ValueError(
+            f"VIBEOS_INSTALL_TARGET={_TARGET!r}: expected one of {', '.join(_TARGETS)}"
+        )
+    index = ",bootindex=0" if boot else ""
+    drive = ["-drive", f"file={disk},format=qcow2,if=none,id=inst"]
+    if _TARGET == "nvme":
+        # Behind a PCI bridge, as on the board (a root port): a bridge's non-prefetchable
+        # window is 32-bit, so the NVMe's BAR stays below 4 GiB. On the root bus SeaBIOS maps
+        # that 64-bit BAR high once the guest has RAM above 4 GiB, then refuses it ("Can not
+        # map memory bar over 4Gig") and boots nothing: `-m 32G` got "No bootable device".
+        return [
+            *drive,
+            "-device",
+            "pci-bridge,id=instbr,chassis_nr=1",
+            "-device",
+            f"nvme,serial=VIBEOSINST0,drive=inst,bus=instbr,addr=1{index}",
+        ]
+    if _TARGET == "usb":
+        # Its own controller, apart from the input one: a stick in a back port and the
+        # keyboard on another are separate root ports on the board, too. removable=on because
+        # real sticks set the SCSI RMB bit, so the disk reports RemovableMedia: with
+        # removable=off (FixedMedia) vfatlib's "FixedMedia means hard disk" test passed here
+        # while on the OptiPlex 9020 it formatted the stick's partition as a superfloppy with
+        # BIOS drive 0x00, and the installed stick's boot sector printed "Disk error".
+        return [
+            *drive,
+            "-device",
+            "qemu-xhci,id=instxhci",
+            "-device",
+            f"usb-storage,bus=instxhci.0,drive=inst,removable=on{index}",
+        ]
+    # "ide" is the i440fx's PIIX IDE, "sata" the q35's ICH9 AHCI (see _machine): both name
+    # their first port ide.0.
+    return [*drive, "-device", f"ide-hd,drive=inst,bus=ide.0,unit=0{index}"]
+
+
+def _machine(args: list[str]) -> list[str]:
+    """The harness machine, made a q35 for the "sata" target.
+
+    The board's disks are on an ICH9-class AHCI whose INTx the ACPI _PRT routes to an I/O
+    APIC input (16-23) its Interrupt Line register (the BIOS's 8259 number) does not name.
+    The i440fx hides that class of bug: its IDE uses ISA IRQs 14/15, and its PIRQ links land
+    on the very inputs the Interrupt Line names, so a driver that connects the Interrupt Line
+    still works. q35 behaves as the board does: setup that connects AHCI before pci.sys has
+    routed it waits forever, as the OptiPlex 9020 did.
+    """
+    if _TARGET != "sata":
+        return args
+    out = list(args)
+    for i, a in enumerate(out[:-1]):
+        if a in ("-M", "-machine") and out[i + 1].split(",")[0] == "pc":
+            out[i + 1] = "q35" + out[i + 1][2:]
+            return out
+    raise ValueError(f"VIBEOS_INSTALL_TARGET=sata: no '-M pc' to make a q35 in {args}")
+
+
+def _decoy_args(work: Path) -> list[str]:
+    """The board's NVMe stand-in: random bytes on an NVMe that enumerates before the target,
+    so it is NT disk 0 and BIOS disk 80h, as the bench NVMe (its GRUB/iPXE chain) is. Setup
+    must install by bus and leave it byte-identical; the test hashes it after each stage."""
+    decoy = work / _DECOY_DISK
+    if not decoy.is_file():
+        return []
+    return [
+        "-drive",
+        f"file={decoy},format=raw,if=none,id=decoy",
+        "-device",
+        "pci-bridge,id=decoybr,chassis_nr=2",
+        "-device",
+        "nvme,serial=VIBEOSDECOY0,drive=decoy,bus=decoybr,addr=1",
+    ]
+
+
+def _remaster(arch: str, work: Path, setting: str, ask: bool = False) -> None:
+    """A copy of the CD (_DECOY_CD) whose unattend.inf also has `setting`, or with `ask` one that
+    text setup doesn't follow (_answer_gui_setup)."""
+    unattend = work / "unattend.inf"
+    subprocess.run(
+        [
+            "xorriso",
+            "-osirrox",
+            "on",
+            "-indev",
+            str(_iso(arch)),
+            "-extract",
+            "/reactos/unattend.inf",
+            str(unattend),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    unattend.chmod(0o644)
+    text = unattend.read_text("latin-1")
+    marker = "[Unattend]"
+    assert marker in text, f"{_iso(arch)}: unattend.inf has no {marker} section"
+    if ask:
+        text, changed = re.subn(r"(?mi)^(UnattendSetupEnabled\s*=\s*)yes", r"\1no", text)
+        assert changed == 1, f"{_iso(arch)}: unattend.inf has {changed} UnattendSetupEnabled lines"
+    unattend.write_text(text.replace(marker, f"{marker}\r\n{setting}", 1), "latin-1")
+    subprocess.run(
+        [
+            "xorriso",
+            "-indev",
+            str(_iso(arch)),
+            "-outdev",
+            str(work / _DECOY_CD),
+            "-boot_image",
+            "any",
+            "replay",
+            "-map",
+            str(unattend),
+            "/reactos/unattend.inf",
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+def _arm_decoy(arch: str, work: Path) -> str:
+    """Create the decoy disk and a copy of the CD whose unattend.inf picks the target by
+    bus; returns the decoy's SHA-256."""
+    if _DECOY not in _DECOYS:
+        raise ValueError(f"VIBEOS_INSTALL_DECOY={_DECOY!r}: expected one of {', '.join(_DECOYS)}")
+    if _TARGET == _DECOY:
+        raise ValueError(f"the decoy ({_DECOY}) cannot share the target's bus ({_TARGET})")
+    decoy = work / _DECOY_DISK
+    with decoy.open("wb") as out:
+        out.write(os.urandom(64 << 20))
+    if not _CD:
+        _remaster(arch, work, f"DestinationDiskBus = {_TARGET_BUS[_TARGET]}")
+    return _sha256(decoy)
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _input_args() -> list[str]:
+    """xHCI-only input: no i8042 at all, a USB keyboard and tablet on a qemu-xhci."""
+    if _INPUT not in _INPUTS:
+        raise ValueError(f"VIBEOS_INSTALL_INPUT={_INPUT!r}: expected one of {', '.join(_INPUTS)}")
+    if _INPUT == "ps2":
+        return []
+    return [
+        "-machine",
+        "i8042=off",
+        "-device",
+        "qemu-xhci,id=inxhci",
+        "-device",
+        "usb-kbd,bus=inxhci.0",
+        "-device",
+        "usb-tablet,bus=inxhci.0",
+    ]
+
+
+def _vga_args() -> list[str]:
+    # The default 16 MB of video memory do not hold a 4K picture.
+    return ["-vga", "std", *(["-global", "VGA.vgamem_mb=64"] if _RESOLUTION else [])]
+
+
 def _setup_args(self, work_dir: Path) -> list[str]:
     """Stage 1: boot the regtest CD with the blank install disk attached."""
+    cd = Path(_CD) if _CD else self.disk.parent / _DECOY_CD
     return [
-        *self.machine_args,
+        *_machine(self.machine_args),
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
+        *_decoy_args(self.disk.parent),
+        *_target_args(self.disk, boot=False),
+        *_input_args(),
         "-drive",
-        f"file={self.disk},format=qcow2,if=none,id=inst",
-        "-device",
-        "ide-hd,drive=inst,bus=ide.0,unit=0",
-        "-drive",
-        f"id=cd0,if=none,format=raw,file={_iso(self.arch)},readonly=on",
+        f"id=cd0,if=none,format=raw,file={cd if cd.is_file() else _iso(self.arch)},readonly=on",
         "-device",
         "ide-cd,drive=cd0,bus=ide.1,unit=0,bootindex=0",
-        "-vga",
-        "std",
+        *_vga_args(),
         "-display",
         "none",
         "-no-reboot",
@@ -140,16 +413,14 @@ def _setup_args(self, work_dir: Path) -> list[str]:
 def _installed_args(self, work_dir: Path) -> list[str]:
     """Stage 2: the installed disk alone, reboots allowed (GUI setup reboots once)."""
     return [
-        *self.machine_args,
+        *_machine(self.machine_args),
         "-m",
         self.memory,
         *_firmware_args(self.arch, work_dir),
-        "-drive",
-        f"file={self.disk},format=qcow2,if=none,id=inst",
-        "-device",
-        "ide-hd,drive=inst,bus=ide.0,unit=0,bootindex=0",
-        "-vga",
-        "std",
+        *_decoy_args(self.disk.parent),
+        *_target_args(self.disk, boot=True),
+        *_input_args(),
+        *_vga_args(),
         "-display",
         "none",
     ]
@@ -171,11 +442,15 @@ def _stage(arch: str, disk: Path, installed: bool) -> ArchConfig:
     # markers are polled), so the budget only bounds a genuine stall.
     config.boot_timeout = 3600.0
     config.hang_silence_seconds = 600.0
-    config.memory = "1G"
+    config.memory = _MEMORY
     config.temp_disk = False  # the install disk must be disk 0 (unattend.inf)
     if installed:
-        config.boot_marker = _PERSIST_DONE if _PERSIST else _EXPLORER
-        config.desktop_settle_seconds = 0.0 if _PERSIST else 15.0
+        config.boot_marker = (
+            _PERSIST_DONE if _PERSIST else _LOGON_SCREEN if _PASSWORD else _EXPLORER
+        )
+        config.desktop_settle_seconds = 0.0 if _PERSIST or _PASSWORD else 15.0
+        if not (_PERSIST or _PASSWORD):
+            config.then_marker = _DESKTOP  # type: ignore[attr-defined]
         # GUI setup runs on the first boot -- with Explorer already up beside it (winlogon
         # spawns the shell without waiting for setup) -- and reboots when it finishes; the
         # marker that counts is the desktop of the SECOND boot -- or, with the persist stage,
@@ -220,12 +495,12 @@ def _missing_computer_files(arch: str) -> list[str]:
     """[Files.<computer>] rows, for every computer type this arch offers, naming a source the
     CD does not carry. Setup picks the type by hardware detection and copies that row's
     kernel and HAL; a missing source is logged and skipped, so the install "succeeds" with
-    no hal.dll (i386's rows named upstream's halacpi/halapic flavors, which this tree never
-    builds) and the installed disk cannot boot.
+    no hal.dll (the retired i386 rows named upstream's halacpi/halapic flavors, which this
+    tree never built) and the installed disk cannot boot.
     """
     listing = (_build(arch) / "boot" / "bootcdregtest.stripped.lst").read_text().lower()
     on_cd = set(re.findall(r"/([^/=\n]+)=", listing))
-    nt = {"amd64": "ntamd64", "i386": "ntx86"}[base_arch(arch)]
+    nt = {"amd64": "ntamd64"}[base_arch(arch)]
     section, types, files = "", set(), {}
     for raw in (
         (PROJECT_DIR / "boot" / "bootdata" / "txtsetup.sif").read_text("latin-1").splitlines()
@@ -243,6 +518,12 @@ def _missing_computer_files(arch: str) -> list[str]:
         for name in files.get(kind, [])
         if name.lower() not in on_cd
     )
+
+
+def _inf_text(path: Path) -> str:
+    """An INF as text: the build writes registry.inf as UTF-16 with a BOM, the sources latin-1."""
+    raw = path.read_bytes()
+    return raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("latin-1")
 
 
 def _uninstalled_service_images(arch: str) -> list[str]:
@@ -272,9 +553,12 @@ def _uninstalled_service_images(arch: str) -> list[str]:
         elif section in sections and "=" in line:
             copied.add(line.split("=", 1)[0].strip().lower())
     services: dict[str, dict[str, str]] = {}
+    # hivesys.inf, and the build's registry.inf: every driver's add_registry_inf fragment
+    # concatenated (ucx01000's boot-start service lives only there, and went uncopied).
+    hives = [bootdata / "hivesys.inf", build / "boot" / "bootdata" / "registry.inf"]
     for m in re.finditer(
         r'HKLM,"SYSTEM\\CurrentControlSet\\Services\\([^"\\]+)","(ImagePath|Start)",0x[0-9a-f]+,(.*)',
-        bootdata.joinpath("hivesys.inf").read_text("latin-1"),
+        "\n".join(_inf_text(h) for h in hives),
         re.I,
     ):
         services.setdefault(m.group(1), {})[m.group(2)] = m.group(3).strip().strip('"')
@@ -341,15 +625,26 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         pytest.skip(f"the install smoke runs on {', '.join(INSTALL_ARCHES)}")
     freshness = check_staleness(PROJECT_DIR, base_arch(arch))
     assert freshness.fresh, f"vibeos-cli build --arch {base_arch(arch)}: {freshness.reasons}"
-    built = subprocess.run(
-        ["bash", str(PROJECT_DIR / "tools" / "canon-run.sh"), "ninja", "bootcdregtest"],
-        cwd=_build(arch),
-        capture_output=True,
-        text=True,
-    )
+    # One ninja per build dir: two install-smokes of one arch (usb + sata in parallel) both
+    # ran it against a stale bootcdregtest once, and one failed (20261219-144833-sTKTeL).
+    with open(_build(arch) / ".install-smoke-ninja.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        built = subprocess.run(
+            ["bash", str(PROJECT_DIR / "tools" / "canon-run.sh"), "ninja", "bootcdregtest"],
+            cwd=_build(arch),
+            capture_output=True,
+            text=True,
+        )
+    # ninja's own FAILED/error lines, not just the tail: cargo's target lists fill the tail.
+    errors = [
+        line
+        for line in (built.stdout + built.stderr).splitlines()
+        if line.startswith("FAILED:") or "error" in line.lower()
+    ]
     assert built.returncode == 0 and _iso(arch).is_file(), (
         f"ninja bootcdregtest failed ({built.returncode}):\n"
-        f"{built.stdout[-3000:]}{built.stderr[-3000:]}"
+        + "\n".join(errors[:40])
+        + f"\n--- tail ---\n{built.stdout[-2000:]}{built.stderr[-2000:]}"
     )
     missing = _missing_boot_drivers(arch)
     assert not missing, f"txtsetup.sif lists boot drivers the CD does not carry: {missing}"
@@ -376,7 +671,54 @@ def install_disk(arch: str, tmp_path_factory: pytest.TempPathFactory) -> Path:
         check=True,
         capture_output=True,
     )
+    if _TARGET == "usb":
+        _partition_like_a_retail_stick(disk, work)
+    if _DECOY != "none":
+        (work / "decoy.sha256").write_text(_arm_decoy(arch, work))
+    if _PASSWORD:
+        assert _DECOY == "none" and not _CD, "VIBEOS_INSTALL_PASSWORD remasters the plain CD"
+        _remaster(arch, work, f"AdminPassword = {_TEST_PASSWORD}\r\nAutoLogon = yes")
+    if _by_keyboard(arch):
+        assert _DECOY == "none" and not _CD and not _PASSWORD, "VIBEOS_INSTALL_KEYBOARD is alone"
+        _remaster(arch, work, "; answered by keyboard", ask=True)
+    if _IDE_NO_DMA and not _CD:
+        cd = work / _DECOY_CD
+        data = (cd if cd.is_file() else _iso(arch)).read_bytes()
+        old, option = b"/BAUDRATE=115200", b"/IDENODMA"  # in place, as media.rs does
+        assert old in data, f"{_iso(arch)}: no loader entry has {old.decode()}"
+        cd.write_bytes(data.replace(old, option.ljust(len(old))))
     return disk
+
+
+def _partition_like_a_retail_stick(disk: Path, work: Path) -> None:
+    """Give the blank stick the layout sticks ship with: an MBR holding one FAT32-LBA (0x0C)
+    partition from 1 MiB to the end, not formatted (setup formats it). A blank removable disk
+    instead reads as a superfloppy (no partition table), which setup installs onto but FreeLdr
+    cannot boot (DiskGetBootPartitionEntry has no RAW case, in the C as well: see the roadmap);
+    the OptiPlex 9020's stick, like any bought one, had an MBR."""
+    size = int(
+        json.loads(
+            subprocess.run(
+                ["qemu-img", "info", "--output=json", str(disk)],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        )["virtual-size"]
+    )
+    start, count = 2048, size // 512 - 2048
+    entry = bytes([0x00, 0xFE, 0xFF, 0xFF, 0x0C, 0xFE, 0xFF, 0xFF])
+    entry += start.to_bytes(4, "little") + count.to_bytes(4, "little")
+    mbr = bytearray(512)
+    mbr[440:444] = b"VBOS"  # disk signature
+    mbr[446:462] = entry
+    mbr[510:512] = b"\x55\xaa"
+    (work / "mbr.bin").write_bytes(bytes(mbr))
+    subprocess.run(
+        ["qemu-io", "-f", "qcow2", "-c", f"write -s {work / 'mbr.bin'} 0 512", str(disk)],
+        check=True,
+        capture_output=True,
+    )
 
 
 def _refresh_installed_files(arch: str, disk: Path, names: list[str]) -> None:
@@ -430,8 +772,8 @@ def _mtools(disk: Path, run, write: bool):
     raw = disk.with_suffix(".raw")
     subprocess.run(["qemu-img", "convert", "-O", "raw", str(disk), str(raw)], check=True)
     try:
-        mbr = raw.read_bytes()[:512]
-        image = f"{raw}@@{int.from_bytes(mbr[446 + 8 : 446 + 12], 'little') * 512}"
+        with raw.open("rb") as f:
+            image = f"{raw}@@{_system_volume_lba(f.read(512)) * 512}"
         result = run(image, {**os.environ, "MTOOLS_SKIP_CHECK": "1"})
         if write:
             subprocess.run(["qemu-img", "convert", "-O", "qcow2", str(raw), str(disk)], check=True)
@@ -448,6 +790,25 @@ def _mcopy_into(disk: Path, copies: list[tuple[str, str]]) -> None:
             subprocess.run(["mcopy", "-o", "-i", image, local, target], check=True, env=env)
 
     _mtools(disk, run, write=True)
+
+
+def _answer_gui_setup(disk: Path, work: Path) -> None:
+    """Have GUI setup take its answers from the answer file after a text setup by keyboard.
+
+    Text setup leaves $winnt$.inf: a section of its own, which says where the CD is, then the
+    answer file from the CD. Only the two switches change."""
+    target, local = "::/ReactOS/system32/$winnt$.inf", work / "winnt.inf"
+
+    def fetch(image: str, env: dict[str, str]) -> None:
+        subprocess.run(["mcopy", "-n", "-i", image, target, str(local)], check=True, env=env)
+
+    _mtools(disk, fetch, write=False)
+    text = local.read_bytes().decode("latin-1")
+    for switch in ("UnattendedInstall", "UnattendSetupEnabled"):
+        text, changed = re.subn(rf'(?mi)^({switch}\s*=\s*"?)no\b', r"\1yes", text)
+        assert changed == 1, f"$winnt$.inf has {changed} lines '{switch} = no':\n{text}"
+    local.write_bytes(text.encode("latin-1"))
+    _mcopy_into(disk, [(str(local), target)])
 
 
 def _arm_persist_probe(arch: str, disk: Path, work: Path) -> None:
@@ -479,6 +840,25 @@ def _arm_persist_probe(arch: str, disk: Path, work: Path) -> None:
             (str(script), "::/ReactOS/bin/regtest.cmd"),
         ],
     )
+
+
+def _add_boot_option(disk: Path, work: Path, option: str) -> None:
+    """Add `option` to every entry of the installed disk's freeldr.ini."""
+    ini = work / "freeldr.ini"
+
+    def run(image: str, env: dict[str, str]) -> None:
+        subprocess.run(
+            ["mcopy", "-n", "-i", image, "::/freeldr.ini", str(ini)], check=True, env=env
+        )
+        text = ini.read_bytes()
+        entries, count = re.subn(rb"(?m)^(Options=[^\r\n]*)", rb"\1 " + option.encode(), text)
+        assert count, f"the installed freeldr.ini has no Options= line:\n{text!r}"
+        ini.write_bytes(entries)
+        subprocess.run(
+            ["mcopy", "-o", "-i", image, str(ini), "::/freeldr.ini"], check=True, env=env
+        )
+
+    _mtools(disk, run, write=True)
 
 
 def _boot(config: ArchConfig, work: Path) -> tuple[QemuVM, str, str | None]:
@@ -544,9 +924,10 @@ def _wait_marker(vm: QemuVM) -> str:
     deadline = time.monotonic() + config.boot_timeout
     need = getattr(config, "boots_required", 0)  # the CD stage runs usetup, not [SMSS]
     seen = ""  # markers already consumed from boots before the one that counts
+    watch = getattr(config, "watch", None)
     while True:
         try:
-            out = seen + vm.serial.read_until(config.boot_marker, timeout=20)
+            out = seen + vm.serial.read_until(config.boot_marker, timeout=2 if watch else 20)
             # The marker may be a verdict prefix ("... VERDICT="): read the rest of its line,
             # so the caller sees PASS or FAIL, and so a verdict of failure ends the stage on
             # whichever boot printed it -- a persist probe that fails before its reboot leaves
@@ -561,6 +942,10 @@ def _wait_marker(vm: QemuVM) -> str:
         except TimeoutError:
             window = seen + vm.serial.partial_output
             vm._boot_output = window
+            if watch and _SETUP_PAGE in window:
+                page = watch.look(vm)
+                if operator := getattr(config, "operator", None):
+                    operator.act(vm, page)
             fatal = _fatal(window)
             if fatal is not None:
                 # Let the bugcheck banner and flight recorder finish printing.
@@ -582,6 +967,17 @@ def _wait_marker(vm: QemuVM) -> str:
                     print(note)
                 raise
             continue
+        if watch and getattr(config, "operator", None):
+            _see_the_end(vm, watch)
+        # `_missing_logons` wants the desktop, which a loaded host reached after the settle time
+        # had ended (20261223-222018-wNbscC). Its own bound, so a desktop that never comes costs
+        # five minutes and not the stage's hour.
+        then = getattr(config, "then_marker", None)
+        if then and then not in out.split(_SMSS)[-1]:
+            try:
+                out += vm.serial.read_until(then, timeout=300)
+            except (TimeoutError, ConnectionError):
+                pass  # `_missing_logons` says so
         if config.desktop_settle_seconds > 0:
             try:
                 out += vm.serial.read_until_idle(
@@ -596,6 +992,27 @@ def _wait_marker(vm: QemuVM) -> str:
                 pass
         vm._boot_output = out
         return out
+
+
+def _see_the_end(vm: QemuVM, watch: setupscreen.Watch) -> None:
+    """Setup prints its marker while it shows its last page, and that page stays for 15 seconds
+    when nobody presses a key."""
+    end = time.monotonic() + 12
+    while time.monotonic() < end and ("success" not in watch.pages or watch.fresh):
+        try:
+            watch.look(vm)
+        except (TimeoutError, ConnectionError, RuntimeError, OSError, QmpError):
+            return  # setup has rebooted; the missing page is reported with the others
+        time.sleep(0.5)
+
+
+def _pause(vm: QemuVM) -> None:
+    """Pause a running VM before its disk is copied: vm_stop drains and flushes every block
+    device, so the qcow2 carries the clusters QEMU had allocated but not yet written back."""
+    try:
+        vm.qmp.execute("stop")
+    except Exception:
+        pass
 
 
 def _staged_disk(vm: QemuVM) -> Path:
@@ -638,6 +1055,301 @@ def _wait_reboot(vm: QemuVM, timeout: float) -> bool:
     return False
 
 
+def _check_decoy(root: Path, stage: str) -> None:
+    """The decoy disk must leave every stage byte-identical: setup wrote nothing to it."""
+    want = root / "decoy.sha256"
+    if want.is_file():
+        got = _sha256(root / _DECOY_DISK)
+        assert got == want.read_text(), f"{stage} wrote to the decoy {_DECOY} disk ({got})"
+
+
+def _system_volume_lba(first: bytes) -> int:
+    """The LBA of the installed system volume's boot sector, given the disk's first sector: the
+    MBR's one active partition, or 0 when setup laid a blank removable disk out as a
+    superfloppy (a FAT boot sector at LBA 0, no partition table)."""
+    if first[54:59] in (b"FAT12", b"FAT16") or first[82:87] == b"FAT32":
+        return 0
+    active = [
+        first[446 + 16 * i : 446 + 16 * (i + 1)] for i in range(4) if first[446 + 16 * i] == 0x80
+    ]
+    assert len(active) == 1, f"the installed MBR has {len(active)} active partitions"
+    return int.from_bytes(active[0][8:12], "little")
+
+
+def _check_vbr(arch: str, disk: Path) -> None:
+    """A BIOS install boots a FAT boot sector, which reads with the BPB's BIOS drive number (it
+    ignores DL unless that byte is 0xFF) relative to its HiddenSectors. Both must say "a hard
+    disk, this volume": vfatlib once formatted a stick's partition (RemovableMedia) as a
+    superfloppy with drive 0x00 and no hidden sectors, so the installed OptiPlex 9020 stick
+    printed "Disk error" before FreeLdr. The volume is the MBR's active partition, or the whole
+    disk when setup laid a blank removable disk out as a superfloppy (boot sector at LBA 0).
+    Checked on the disk, not by booting it, so it fails the same way whatever the firmware
+    forgives."""
+    if not arch.endswith("-bios"):
+        return
+
+    def sector(lba: int) -> bytes:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "sector"
+            subprocess.run(
+                [
+                    "qemu-img",
+                    "dd",
+                    "-f",
+                    "qcow2",
+                    "-O",
+                    "raw",
+                    f"if={disk}",
+                    f"of={out}",
+                    "bs=512",
+                    f"skip={lba}",
+                    # qemu-img dd counts the skipped blocks too.
+                    f"count={lba + 1}",
+                ],
+                check=True,
+                capture_output=True,
+            )
+            return out.read_bytes()
+
+    start = _system_volume_lba(sector(0))
+    vbr = sector(start)
+    if vbr[82:87] == b"FAT32":
+        drive = vbr[64]
+    else:
+        assert vbr[54:59] in (b"FAT12", b"FAT16"), (
+            f"stage 1: the system volume at LBA {start} has no FAT boot sector"
+        )
+        drive = vbr[36]
+    hidden = int.from_bytes(vbr[28:32], "little")
+    assert drive in (0x80, 0xFF), (
+        f"stage 1: the boot sector's BIOS drive is {drive:#04x}, not a hard disk's 0x80: "
+        'it reads another drive at boot ("Disk error")'
+    )
+    assert hidden == start, (
+        f"stage 1: the boot sector's hidden sectors are {hidden}, but the partition starts at "
+        f"LBA {start}: it reads the wrong sectors at boot"
+    )
+
+
+def _check_intx(serial: str, stage: str) -> None:
+    """On the q35 ("sata"), every storage interrupt is a PCI INTx, which the ICH9 delivers on
+    I/O APIC inputs 16-23 only. A connect below 16 took the BIOS's 8259 Interrupt Line instead
+    of the ACPI _PRT's route: the bug that hung setup on the OptiPlex 9020 (UNIATA's ScsiPort
+    scan ran before pci.sys had added the PCI root). QEMU's AHCI limps on without its interrupt,
+    so the install itself passes; this is the check that fails."""
+    if _TARGET != "sata":
+        return
+    wrong = [
+        line
+        for line in re.findall(r"\[SCSIPORT\] connect intr: level=(\d+)[^\n]*", serial)
+        if int(line) < 16
+    ]
+    assert not wrong, (
+        f"{stage}: a storage miniport connected I/O APIC input(s) {wrong}, which no PCI INTx "
+        "reaches on a q35 (16-23): it took the Interrupt Line before pci.sys routed it"
+    )
+
+
+def _check_one_storage_owner(serial: str, stage: str) -> None:
+    """A boot that starts uniata and also gives a PCI storage controller to pciide has two drivers
+    on one controller: pciide owns the PCI function and uniata, finding no PnP device, probes the
+    same registers by a legacy ScsiPort scan. GUI setup did that when hdc.inf bound the
+    controllers to pciide (the new ATA stack) in a uniata build; on AHCI the installed disk's
+    second boot never got past starting the disk."""
+    for n, boot in enumerate(serial.split("[FLDR] phase: system hive load begin")[1:], 1):
+        if "IopInitializeBuiltinDriver: uniata.sys" not in boot:
+            continue
+        taken = re.findall(r"\[DA\] AddDevice (PCI\\[^ ]+) \(drv \\Driver\\pciide\)", boot)
+        assert not taken, (
+            f"{stage}, boot {n}: uniata started while pciide took {taken}: two drivers on one "
+            "storage controller (media/inf/hdc.inf must install the default stack's driver)"
+        )
+
+
+def _type(vm: QemuVM, text: str) -> None:
+    for c in text:
+        _press(vm, c)
+
+
+def _press(vm: QemuVM, *keys: str) -> None:
+    """Press the keys together (QMP qcodes), then release them."""
+    for down in (True, False):
+        for key in keys if down else reversed(keys):
+            data = {"down": down, "key": {"type": "qcode", "data": key}}
+            reply = vm.qmp.execute("input-send-event", events=[{"type": "key", "data": data}])
+            assert "error" not in reply, f"QMP input-send-event {key}: {reply}"
+        time.sleep(0.05)
+
+
+def _input(vm: QemuVM, *events: dict) -> None:
+    reply = vm.qmp.execute("input-send-event", events=list(events))
+    assert "error" not in reply, f"QMP input-send-event: {reply}"
+    time.sleep(0.03)
+
+
+def _point_at(vm: QemuVM, x: int, y: int, size: tuple[int, int]) -> None:
+    """Put the pointer at (x, y) of a screen of this size, with the mouse or the tablet it has."""
+
+    def move(kind: str, dx: int, dy: int) -> None:
+        axes = (("x", dx), ("y", dy))
+        _input(vm, *({"type": kind, "data": {"axis": a, "value": v}} for a, v in axes))
+
+    if any(m["current"] and m["absolute"] for m in vm.qmp.execute("query-mice")["return"]):
+        move("abs", x * 0x7FFF // size[0], y * 0x7FFF // size[1])
+        return
+    # A mouse only moves by steps, and Windows accelerates large ones: the corner, then small ones.
+    for _ in range(60):
+        move("rel", -40, -40)
+    for _ in range(x // 2):
+        move("rel", 2, 0)
+    for _ in range(y // 2):
+        move("rel", 0, 2)
+
+
+def _click(vm: QemuVM, button: str, times: int = 1) -> None:
+    for _ in range(times):
+        for down in (True, False):
+            _input(vm, {"type": "btn", "data": {"down": down, "button": button}})
+
+
+def _difference(a: Image.Image, b: Image.Image) -> int:
+    """How many pixels differ."""
+    return sum(ImageChops.difference(a, b).convert("L").histogram()[1:])
+
+
+def _wait_for_picture(vm: QemuVM, path: Path, done: Callable[[Image.Image], bool]) -> bool:
+    """Take pictures until `done` accepts one and the screen has settled (but for a clock
+    or a blinking cursor). The last one is in `path`."""
+    end, last = time.monotonic() + 120, None
+    while time.monotonic() < end:
+        vm.screendump(path)
+        with Image.open(path) as picture:
+            now = picture.convert("RGB")
+        if last is not None and done(now) and _difference(last, now) < 500:
+            return True
+        last = now
+        time.sleep(1)
+    return False
+
+
+def _use_desktop(vm: QemuVM, root: Path) -> tuple[str, list[str]]:
+    """Open an icon's menu, then start its program with a double-click and end that. Every other
+    check stops when the desktop appears, and a desktop that died at the first click passed them
+    all. Returns the serial output and what went wrong."""
+    x, y = _CMD_ICON
+    icon = (x - 16, y - 16, x + 16, y + 16)
+    beside = (x + 40, y, x + 200, y + 200)  # the desktop, until a menu or a window covers it
+
+    def changed(picture: Image.Image) -> bool:
+        return _difference(plain.crop(beside), picture.crop(beside)) > 5000
+
+    # The icons come after the shell's marker.
+    if not _wait_for_picture(
+        vm, root / "icons.ppm", lambda p: len(p.crop(icon).getcolors(1024) or []) > 8
+    ):
+        return "", [f"no icon at {_CMD_ICON} of the desktop: {root}/icons.ppm"]
+    with Image.open(root / "icons.ppm") as picture:
+        plain = picture.convert("RGB")
+    _point_at(vm, x, y, plain.size)
+    time.sleep(0.5)
+    problems = []
+    _click(vm, "right")
+    if not _wait_for_picture(vm, root / "icon-menu.ppm", changed):
+        problems.append("a right-click on the Command Prompt icon opened no menu")
+    _press(vm, "esc")
+    if not _wait_for_picture(vm, root / "icon-menu-closed.ppm", lambda p: not changed(p)):
+        problems.append("Esc did not close the icon's menu")
+    _click(vm, "left", times=2)
+    if not _wait_for_picture(vm, root / "icon-opened.ppm", changed):
+        problems.append("a double-click on the Command Prompt icon opened no window")
+    _type(vm, "exit")
+    _press(vm, "ret")
+    try:
+        serial = vm.serial.read_until(_CMD_ENDED, timeout=60)
+    except TimeoutError:
+        serial = vm.serial.partial_output
+        problems.append("the Command Prompt did not end at `exit`")
+    problems += [f"using the desktop: {f!r}" for f in _SHELL_FAULTS if f in serial]
+    if problems:
+        problems.append(f"screenshots: {root}/icon*.ppm\n{serial[-3000:]}")
+    return serial, problems
+
+
+def _log_on_by_password(vm: QemuVM) -> tuple[str, list[str]]:
+    """From the Ctrl+Alt+Del notice: a wrong password and an empty one are refused, the right
+    one logs on. Returns the serial output and what went wrong."""
+    serial = ""
+
+    def expect(marker: str, step: str) -> None:
+        nonlocal serial
+        try:
+            serial += vm.serial.read_until(marker, timeout=180)
+        except TimeoutError:
+            serial += vm.serial.partial_output
+            raise AssertionError(f"{step}: no {marker!r}") from None
+        time.sleep(3)
+
+    try:
+        time.sleep(3)
+        _press(vm, "ctrl", "alt", "delete")
+        expect(_LOGON_DIALOG, "Ctrl+Alt+Del")
+        for name, text in (("a wrong password", "wrongpw1"), ("an empty password", "")):
+            _type(vm, text)
+            _press(vm, "ret")
+            expect(_LOGON_REFUSED, name)
+            assert _LOGON not in serial, f"{name} logged on"
+            _press(vm, "ret")  # the message box
+            time.sleep(3)
+        _type(vm, _TEST_PASSWORD)
+        _press(vm, "ret")
+        expect(_LOGON, "the right password")
+        expect(_DESKTOP, "the right password")
+    except AssertionError as exc:
+        return serial, [f"logon screen: {exc}\n{serial[-3000:]}"]
+    return serial, []
+
+
+def _plain_text_copies(disk: Path, work: Path) -> list[str]:
+    """Where the test password stands on the whole disk, ASCII or UTF-16, in any case."""
+    raw = work / "search.raw"
+    subprocess.run(["qemu-img", "convert", "-O", "raw", str(disk), str(raw)], check=True)
+    forms = {
+        f"{kind} {name}": form.encode(kind)
+        for kind in ("ascii", "utf-16-le")
+        for name, form in (("as given", _TEST_PASSWORD), ("upper case", _TEST_PASSWORD.upper()))
+    }
+    # So that finding nothing means something: the same search must find a text setup wrote.
+    control = "Administrator".encode("utf-16-le")
+    found, seen_control = [], False
+    chunk, tail, base = 64 << 20, b"", 0
+    with raw.open("rb") as disk_bytes:
+        while data := disk_bytes.read(chunk):
+            window = tail + data
+            seen_control = seen_control or control in window
+            for name, form in forms.items():
+                at = window.find(form)
+                while at >= 0:
+                    if at + len(form) > len(tail):
+                        found.append(f"{name} at byte {base - len(tail) + at}")
+                    at = window.find(form, at + 1)
+            base += len(data)
+            tail = window[-64:]
+    raw.unlink()
+    assert seen_control, f"the search of {disk} finds nothing at all"
+    return found
+
+
+def _missing_logons(serial: str) -> list[str]:
+    """What the boots after GUI setup lack: a logon as Administrator on each, and a desktop on
+    the last. Explorer reports the desktop after the RunOnce programs, and on the boot before
+    the last that is the persist probe, which reboots instead of ending."""
+    boots = serial.split(_SMSS)[1:]
+    missing = [f"boot {n}: no {_LOGON!r}" for n, b in enumerate(boots[1:], 2) if _LOGON not in b]
+    if _DESKTOP not in boots[-1]:
+        missing.append(f"boot {len(boots)}: no {_DESKTOP!r}")
+    return missing
+
+
 def _wait_exit(vm: QemuVM, timeout: float) -> int | None:
     proc = vm._proc
     deadline = time.monotonic() + timeout
@@ -654,7 +1366,12 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
     # VIBEOS_INSTALL_STAGE1_DISK: the disk already holds text setup's result (see the fixture).
     if not (root / "stage1-resumed").is_file():
         # --- stage 1: text-mode setup from the CD ------------------------------------------
-        vm, serial, failure = _boot(_stage(arch, install_disk, installed=False), root / "setup")
+        stage = _stage(arch, install_disk, installed=False)
+        watch = setupscreen.Watch(root / "pages")
+        stage.watch = watch  # type: ignore[attr-defined]
+        if _by_keyboard(arch):
+            stage.operator = setupscreen.Operator(_press)  # type: ignore[attr-defined]
+        vm, serial, failure = _boot(stage, root / "setup")
         installed = failure is None
         try:
             # usetup flushes and calls NtShutdownSystem(ShutdownReboot) next.
@@ -670,13 +1387,8 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             written = _staged_disk(vm)
             if installed and written != install_disk:
                 if vm._proc is not None and vm._proc.poll() is None:
-                    # Still running (it crashed instead of rebooting): pause it first. vm_stop
-                    # drains and flushes every block device, so the qcow2 on disk carries the
-                    # clusters QEMU had allocated but not yet written back.
-                    try:
-                        vm.qmp.execute("stop")
-                    except Exception:
-                        pass
+                    # Still running (it crashed instead of rebooting).
+                    _pause(vm)
                 shutil.copyfile(written, install_disk)
         finally:
             vm.stop()
@@ -685,26 +1397,61 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             f"stage 1 (text setup) failed: {failure}\nfatal={_fatal(serial)} pages={pages}\n"
             f"{serial[-6000:]}"
         )
+        print(f"[install] setup pages seen: {', '.join(watch.pages) or 'none'}")
+        # Without this an unattended install passes while nobody could install by hand: both
+        # loaders' graphics modes hid text setup for months.
+        expected = set(setupscreen.PAGES) - _PAGES_NOT_ASKED if _by_keyboard(arch) else _PAGES_SEEN
+        if missing := expected - set(watch.pages):
+            problems.append(
+                f"stage 1: setup's {' and '.join(sorted(missing))} page never showed on the screen "
+                f"in {watch.looks} screenshots; the last one read:\n" + "\n".join(watch.rows)
+            )
+        elif watch.most_blank > 3:
+            problems.append(f"stage 1: {watch.most_blank} screenshots in a row showed no text")
         assert _SETUP_QUIT not in serial, f"setup quit instead of installing: pages={pages}"
+        if _IDE_NO_DMA and _IDE_NO_DMA_MARKER not in serial:
+            problems.append("stage 1: setup did not boot with /IDENODMA")
+        _check_decoy(root, "stage 1 (text setup)")
+        _check_intx(serial, "stage 1 (text setup)")
+        _check_vbr(arch, install_disk)
+        if _by_keyboard(arch):
+            _answer_gui_setup(install_disk, root)
 
     # --- stage 2: the installed disk, GUI setup, the desktop, then the persist reboot -----
     if _PERSIST:
         _arm_persist_probe(arch, install_disk, root)
+    if _IDE_NO_DMA:
+        _add_boot_option(install_disk, root, "/IDENODMA")
     vm, serial, failure = _boot(_stage(arch, install_disk, installed=True), root / "installed")
     try:
         if failure is not None:
             try:
                 vm.screendump(root / "fail.ppm")
-                from PIL import Image
-
                 Image.open(root / "fail.ppm").save(
                     PROJECT_DIR / "qemu" / f"{arch}_install.png", "PNG"
                 )
             except Exception:
                 pass
+        elif _PASSWORD:
+            more, refused = _log_on_by_password(vm)
+            serial += more
+            problems += refused
+        if failure is None:
+            more, broken = _use_desktop(vm, root)
+            serial += more
+            problems += broken
+        # What the installed system wrote is evidence (its registry, its logs), and a
+        # windows-host boot runs on a staged copy that goes with the VM.
+        _pause(vm)
+        shutil.copyfile(_staged_disk(vm), root / "finished.qcow2")
     finally:
         vm.stop()
     boots = serial.count(_SMSS)
+    if _IDE_NO_DMA and serial.count(_IDE_NO_DMA_MARKER) < boots:
+        problems.append("stage 2: an installed boot ran without /IDENODMA")
+    _check_decoy(root, "stage 2 (installed boots)")
+    _check_intx(serial, "stage 2 (installed boots)")
+    _check_one_storage_owner(serial, "stage 2 (installed boots)")
     if failure is not None:
         problems.append(
             f"stage 2 (installed disk) failed after {boots} boot(s): {failure}\n"
@@ -724,4 +1471,19 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         # was done, or the probe never rebooted); more is a reboot loop.
         stages = "GUI setup, desktop + disable, persist check" if _PERSIST else "GUI setup, desktop"
         problems.append(f"stage 2: expected {_INSTALLED_BOOTS} boots ({stages}), saw {boots}")
+    elif missing := _missing_logons(serial):
+        problems.append("stage 2: the installed system did not log on: " + "; ".join(missing))
+    if failure is None and _PASSWORD:
+        if _NO_AUTO_LOGON not in serial:
+            problems.append(f"setup did not say {_NO_AUTO_LOGON!r}")
+        copies = _plain_text_copies(root / "finished.qcow2", root)
+        if copies:
+            problems.append("the Administrator password is on the disk: " + "; ".join(copies))
+    if failure is None:
+        open_keys = hive_rights.problems(root / "finished.qcow2")
+        if open_keys:
+            problems.append(
+                f"stage 2: {len(open_keys)} registry keys are open to ordinary users:\n"
+                + "\n".join(open_keys[:20])
+            )
     assert not problems, "\n\n".join(problems)

@@ -36,18 +36,18 @@ pub use core::ptr::{addr_of, addr_of_mut};
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
 // `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -439,11 +439,11 @@ pub unsafe fn get_table_entry_32(table: *const USHORT, ch: UINT) -> USHORT {
 pub unsafe fn is_consonant(r#type: INT) -> BOOL {
     (r#type == (lex_Ra as INT) || r#type == (lex_Consonant as INT)) as i32
 }
-// dll/win32/usp10/usp10_internal.h:251: #define odd(x) ((x) & 1) // gen:eedd2b0638cb
+// dll/win32/usp10/usp10_internal.h:251: #define odd(x) ((x) & 1) // gen:342becb40ef9
 #[allow(unused_macros)]
 macro_rules! odd {
     ($x:expr $(,)?) => {
-        (($x) & 1)
+        (::win32macros_rust::c_arith::c_and(($x), 1i32))
     };
 }
 #[allow(unused_imports)]
@@ -469,11 +469,11 @@ macro_rules! push_stack {
 }
 #[allow(unused_imports)]
 pub(crate) use push_stack;
-// dll/win32/usp10/opentype.c:51: #define round(x) (((x) < 0) ? (int)((x) - 0.5) : (int)((x) + 0.5)) // gen:384f26fd5377
+// dll/win32/usp10/opentype.c:51: #define round(x) (((x) < 0) ? (int)((x) - 0.5) : (int)((x) + 0.5)) // gen:3820d97d2c74
 #[allow(unused_macros)]
 macro_rules! round {
     ($x:expr $(,)?) => {
-        (if ($x) < 0.0 { (($x) - 0.5) as i32 } else { (($x) + 0.5) as i32 })
+        (if ($x) < 0.0 { (::win32macros_rust::c_arith::c_sub(($x), 0.5f64)) as i32 } else { (::win32macros_rust::c_arith::c_add(($x), 0.5f64)) as i32 })
     };
 }
 #[allow(unused_imports)]

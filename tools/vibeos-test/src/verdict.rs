@@ -52,19 +52,25 @@ const BUGCHECK: &str =
 const BUGCHECK_PARAMS: &str = r"\*\*\*\s*BUGCHECK:\s*(0x[0-9A-Fa-f]+)\s*\(\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*,\s*(0x[0-9A-Fa-f]+)\s*\)";
 const MODULE_OFFSET: &str = r"(?m)^\*\*\*\s+P(\d)\s*=\s*(\S+?)\+0x([0-9a-fA-F]+)\s*$";
 const KERNEL_BASE: &str = r"\[KRNLBASE\] ntoskrnl runtime base=(?:0x)?([0-9a-fA-F]+)";
-const KERNEL_ASSERT: &str = r"\*\*\* ASSERT FAILED: .* at ntoskrnl-rust/";
+/// Any crate of ours, not a list of names: a list missed ntkrnl-sys, whose inlines ntoskrnl is
+/// built from. The kmtest corpus's own C asserts name a .c file and are not counted.
+const KERNEL_ASSERT: &str = r"\*\*\* ASSERT FAILED: .* at \S+\.rs:\d";
+/// panic-common's report of a failed NULL or alignment check. A handler may have taken it, so the
+/// boot carries on, but the bad pointer is ours to fix. The capture is the crate.
+const POINTER_CHECK: &str = r"\*\*\* RUST POINTER CHECK in (\S+)";
+/// Test crates that fail such checks on purpose.
+const POINTER_CHECK_ON_PURPOSE: [&str; 1] = ["ptrcheck-drv"];
 const CENSUS: &str = r"\[CENSUS\] STUCK\b";
 const LOCKDEP: &str = r"\[LOCKDEP\][^\n]*(?:SELF-DEADLOCK|ABBA)";
 const CSWITCH: &str = r"\[CSWITCH\][^\n]*(?:HIGH_IRQL_AT_SWITCH|IRQL_UNBALANCED_SWITCH|SWAP_IRQL|SWITCH_FROM_DPC|CURTHREAD_INCOHERENT|STACK_OOB)";
 const PE_BASE: u64 = 0x400000;
 const MAX_OFFSET: u64 = 0x100000;
 
+/// The documented, auto-retried flakes. Empty: the last entry, i386_mp_win32k_av_0x1e (an
+/// i386 MP win32k AV at winlogon desktop bringup, 1/204), retired with the i386 boot
+/// (x64-primary-plan.md, cut step 4). A new entry needs its measured rate.
 pub fn known_flakes() -> Value {
-    json!([{
-        "name":"i386_mp_win32k_av_0x1e", "when":"bugcheck", "code":"0x0000001E",
-        "any":["win32k.sys+0x65EE1"],
-        "note":"i386 MP boot: win32k AV at winlogon desktop bringup (1/204=0.49%); retry"
-    }])
+    json!([])
 }
 pub fn match_known_flake(
     serial: &str,
@@ -130,9 +136,15 @@ pub fn wedge_evidence(serial: &str) -> Value {
 }
 pub fn kernel_asserts(serial: &str) -> Vec<String> {
     let pattern = re(KERNEL_ASSERT);
+    let pointer = re(POINTER_CHECK);
     py_lines(serial)
         .into_iter()
-        .filter(|l| pattern.is_match(l))
+        .filter(|l| {
+            pattern.is_match(l)
+                || pointer
+                    .captures(l)
+                    .is_some_and(|c| !POINTER_CHECK_ON_PURPOSE.contains(&&c[1]))
+        })
         .map(|l| l.trim().to_owned())
         .collect()
 }
@@ -417,7 +429,7 @@ pub fn kernel_runtime_base(serial: &str) -> String {
         .map(|n| format!("{n:#x}"))
         .unwrap_or_default()
 }
-pub fn kernel_relocation(arch: &str, serial: &str) -> Option<String> {
+pub fn kernel_relocation(_arch: &str, serial: &str) -> Option<String> {
     if let Some(c) = re(KERNEL_BASE).captures_iter(serial).last() {
         let base = hex(&c[1])?;
         return Some(if base >= PE_BASE {
@@ -426,13 +438,25 @@ pub fn kernel_relocation(arch: &str, serial: &str) -> Option<String> {
             format!("-0x{:x}", PE_BASE - base)
         });
     }
-    if matches!(arch, "i386" | "i386-uefi") {
-        Some("0x800c3000".into())
-    } else {
-        None
+    None
+}
+/// The serial up to the second bugcheck, if there is one. The first is the crash; a later one is
+/// its consequence (run 20261223-015730-SiYQBE went on into a pool error), and must not be the
+/// one whose module and PC we name. The same report again is the same bugcheck printed twice.
+fn first_bugcheck(serial: &str) -> &str {
+    let pattern = re(BUGCHECK_PARAMS);
+    let mut reports = pattern.captures_iter(serial);
+    let values = |c: &regex::Captures| (1..=5).map(|i| hex(&c[i])).collect::<Vec<_>>();
+    let Some(first) = reports.next().map(|c| values(&c)) else {
+        return serial;
+    };
+    match reports.find(|c| values(c) != first) {
+        Some(second) => &serial[..second.get(0).unwrap().start()],
+        None => serial,
     }
 }
 pub fn faulting_module_offset(serial: &str) -> Option<(String, u64)> {
+    let serial = first_bugcheck(serial);
     let c = re(MODULE_OFFSET).captures_iter(serial).last()?;
     let index = c[1].parse::<usize>().ok()?;
     if let Some(bc) = re(BUGCHECK_PARAMS).captures_iter(serial).last() {
@@ -447,6 +471,7 @@ pub fn faulting_module_offset(serial: &str) -> Option<(String, u64)> {
     Some((c[2].to_owned(), hex(&c[3])?))
 }
 pub fn faulting_pc(serial: &str) -> Option<String> {
+    let serial = first_bugcheck(serial);
     if let Some(c) = re(BUGCHECK_PARAMS).captures_iter(serial).last() {
         if let Some(index) = hex(&c[1]).and_then(pc_param) {
             if hex(&c[index + 1]).is_some_and(|n| n != 0) {
@@ -773,11 +798,9 @@ pub fn symbol_resolve(
 /// the user-mode index, and resolving it there measured the distance from a user
 /// module's base (`ntkrnlmp.exe+0xfffff800000f8e5e`).
 pub fn is_kernel_va(arch: &str, addr: u64) -> bool {
-    if arch.starts_with("i386") {
-        addr >= 0x8000_0000
-    } else {
-        addr >= 0xffff_8000_0000_0000
-    }
+    // i386 has no kernel (x64-primary-plan.md D1): every i386 address is a WoW64 process's,
+    // and a large-address-aware one's user space reaches 4 GB.
+    !arch.starts_with("i386") && addr >= 0xffff_8000_0000_0000
 }
 pub fn is_kernel_module(name: &str) -> bool {
     matches!(
@@ -889,14 +912,12 @@ pub fn kernel_resolve(
         };
         (addr, Some(r))
     } else if let Some(t) = &serial_text {
-        if !arch.starts_with("i386") && !re(KERNEL_BASE).is_match(t) {
+        if !re(KERNEL_BASE).is_match(t) {
             return format!(
                 "{addr:#x} -> (kernel address, but the --serial log has no [KRNLBASE] line; pass --kernel-base)"
             );
         }
         (addr, kernel_relocation(arch, t))
-    } else if arch.starts_with("i386") {
-        (addr, kernel_relocation(arch, ""))
     } else {
         return format!(
             "{addr:#x} -> (kernel address: the kernel is relocated at boot; pass --serial <that boot's serial log> or --kernel-base <its [KRNLBASE]>)"
@@ -1243,9 +1264,22 @@ mod tests {
             .unwrap()
             .contains("wlmemory.rs:120: misaligned pointer dereference"));
     }
+    /// A catalog for the matcher's own tests, now that the real one is empty: the retired
+    /// i386 win32k signature, pinned to one RVA.
+    fn test_catalog() -> Value {
+        json!([{
+            "name":"win32k_av_0x1e", "when":"bugcheck", "code":"0x0000001E",
+            "any":["win32k.sys+0x65EE1"], "note":"test signature"
+        }])
+    }
+    #[test]
+    fn the_i386_flake_rule_is_retired() {
+        let serial = "*** BUGCHECK: 0x0000001E win32k.sys+0x65EE1";
+        assert!(match_known_flake(serial, Some("0x0000001E"), "bugcheck", &known_flakes()).is_none());
+    }
     #[test]
     fn no_broad_flake_matching() {
-        let c = known_flakes();
+        let c = test_catalog();
         assert_eq!(
             classify(
                 "*** BUGCHECK: 0x0000001E win32k.sys+0x65EE1",
@@ -1283,6 +1317,21 @@ mod tests {
             cpu_kernel_at_user_pc(state),
             vec![(1, "0000000000001234".into())]
         );
+    }
+    #[test]
+    fn of_two_bugchecks_the_first_names_the_crash() {
+        let first = "*** BUGCHECK: 0x0000001E (0xc0000005, 0xffff800004001234, 0x0, 0x0)\n";
+        let sidecar = "***   P2 = first.sys+0x1234\n";
+        let second = "*** BUGCHECK: 0x0000001E (0xc0000005, 0xffff800004005678, 0x0, 0x0)\n***   P2 = second.sys+0x5678\n";
+        // The first report twice, as some paths print it, then another bugcheck.
+        for log in [
+            format!("{first}{sidecar}{second}"),
+            format!("{first}{first}{sidecar}{second}"),
+        ] {
+            assert_eq!(faulting_pc(&log).as_deref(), Some("0xffff800004001234"));
+            let module = faulting_module_offset(&log);
+            assert_eq!(module, Some(("first.sys".into(), 0x1234)));
+        }
     }
     #[test]
     fn faulting_driver_uses_driver_index_and_module_relative_address() {
@@ -1364,7 +1413,7 @@ mod tests {
     fn sym_routes_kernel_addresses_and_declines_without_a_base() {
         assert!(is_kernel_va("amd64", 0xfffff800004f8e5e));
         assert!(!is_kernel_va("amd64", 0x7ffb70078fd));
-        assert!(is_kernel_va("i386", 0x80c31000));
+        assert!(!is_kernel_va("i386", 0x80c31000), "a WoW64 address above 2 GB");
         assert!(!is_kernel_va("i386", 0x7c800000));
         let root = tempfile::tempdir().unwrap();
         let out = kernel_resolve(

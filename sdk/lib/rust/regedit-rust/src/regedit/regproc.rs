@@ -32,7 +32,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut reg_class_keys: [HKEY; 6] = unsafe {
+static mut reg_class_keys: [HKEY; 6] =
     [
         HKEY_LOCAL_MACHINE,
         HKEY_USERS,
@@ -40,12 +40,11 @@ static mut reg_class_keys: [HKEY; 6] = unsafe {
         HKEY_CURRENT_CONFIG,
         HKEY_CURRENT_USER,
         HKEY_DYN_DATA,
-    ]
-};
+    ];
 
 static mut get_line: Option<unsafe extern "C" fn(*mut FILE) -> *mut WCHAR> = None;
 
-static mut parser_funcs: [parser_state_func; 17] = unsafe {
+static mut parser_funcs: [parser_state_func; 17] =
     [
         Some(header_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
         Some(parse_win31_line_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
@@ -68,8 +67,7 @@ static mut parser_funcs: [parser_state_func; 17] = unsafe {
         Some(hex_multiline_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
         Some(unknown_data_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
         Some(set_value_state as unsafe extern "C" fn(*mut parser, *mut WCHAR) -> *mut WCHAR),
-    ]
-};
+    ];
 
 pub const REG_VAL_BUF_SIZE: usize = 4096;
 
@@ -1491,7 +1489,7 @@ unsafe extern "C" fn export_string_data(buf: *mut *mut WCHAR, data: *mut WCHAR, 
 unsafe extern "C" fn export_dword_data(buf: *mut *mut WCHAR, data: *mut DWORD) {
     *buf = malloc(15 as usize * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
     StringCchPrintfW!(*buf, 15 as usize, RUSTCONV_WSTR_B23F78685766.as_ptr(), *data);
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     swprintf(*buf, 15 as usize, RUSTCONV_WSTR_B23F78685766.as_ptr(), *data);
 }
 
@@ -1568,7 +1566,7 @@ unsafe extern "C" fn export_hex_data(
                 .wrapping_add((wcslen((*buf).add(pos))) as _)
                 as size_t;
         }
-        #[cfg(any())]
+        #[cfg(any())] // C: #else of #ifdef __REACTOS__
         {
             pos = pos.wrapping_add(swprintf(
                 (*buf).add(pos),
@@ -1650,7 +1648,7 @@ unsafe extern "C" fn build_subkey_path(
             subkey_name,
         );
     }
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     {
         swprintf(
             subkey_path,

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "import:ole32", "import:shell32", "import:shlwapi", "import:comctl32", "import:winspool", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
-        "x86_64" => &["engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "import:ole32", "import:shell32", "import:shlwapi", "import:comctl32", "import:winspool", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
-        "aarch64" => &["engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:wine_dll_canunload", "engine:oldnames", "import:ole32", "import:shell32", "import:shlwapi", "import:comctl32", "import:winspool", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust", "body"],
+        "x86" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:ole32", "import:shell32", "import:shlwapi", "import:comctl32", "import:winspool", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "x86_64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:ole32", "import:shell32", "import:shlwapi", "import:comctl32", "import:winspool", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "aarch64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:crate:wine-dll-canunload-rust::TRUE", "engine:oldnames", "body", "import:ole32", "import:shell32", "import:shlwapi", "import:comctl32", "import:winspool", "import:user32", "import:gdi32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 
@@ -47,7 +47,9 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("comdlg32-rust")
-        .c_from_compile_db("comdlg32_shims", &["dll/win32/comdlg32/autocomp.cpp", "dll/win32/comdlg32/rust_cohab_stub.c"])
+        // autocomp.cpp, `port cppapp`'s: the second body crate.
+        .rust_lib("comdlg32_autocomp-rust", &[], true)
+        .c_from_compile_db("comdlg32_shims", &["dll/win32/comdlg32/rust_cohab_stub.c"])
         .rc("dll/win32/comdlg32/rsrc.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/comdlg32/comdlg32.spec", "comdlg32.dll")
         .spec_stubs()

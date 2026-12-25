@@ -15,8 +15,9 @@ mod m_atoi64 {
     #[no_mangle]
     pub unsafe extern "C" fn _atoi64(nptr: *const u8) -> i64 {
         let nptr_s = cstr_slice(nptr);
-        let (v, _of) = crate::core_rs::radix::parse_i64_wrapping(nptr_s);
-        v as i64
+        let r = crate::core_rs::radix::parse_i64_clamped_w(nptr_s, 10);
+        crate::cabi::errno_range(r.overflowed);
+        r.value
     }
 
 }
@@ -597,6 +598,7 @@ mod m_strtoi64 {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut u8;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -616,6 +618,7 @@ mod m_strtoi64_l {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut u8;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -635,6 +638,7 @@ mod m_strtoul_l {
         if r.base_ok && !end.is_null() {
             *end = nptr.add(r.end) as *mut u8;
         }
+        crate::cabi::errno_range(r.overflowed || r.value > 4294967295i64 || r.value < -4294967295i64);
         let v = if r.value > 4294967295i64 {
             4294967295i64
         } else if r.value < -4294967295i64 {
@@ -870,6 +874,7 @@ mod m_wcstoi64 {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -890,6 +895,7 @@ mod m_wcstoi64_l {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as i64
     }
 
@@ -910,6 +916,7 @@ mod m_wcstoui64 {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as u64
     }
 
@@ -930,6 +937,7 @@ mod m_wcstoui64_l {
         if r.base_ok && !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as u64
     }
 
@@ -1034,8 +1042,9 @@ mod m_wtoi64 {
     #[no_mangle]
     pub unsafe extern "C" fn _wtoi64(str: *const u16) -> i64 {
         let str_s = wcstr_slice(str);
-        let (v, _of) = crate::core_rs::radix::parse_i64_wrapping_cu(str_s);
-        v as i64
+        let r = crate::core_rs::radix::parse_i64_clamped_w(str_s, 10);
+        crate::cabi::errno_range(r.overflowed);
+        r.value
     }
 
 }
@@ -1050,8 +1059,9 @@ mod m_wtoi64_l {
     #[no_mangle]
     pub unsafe extern "C" fn _wtoi64_l(str: *const u16, _locale: *mut core::ffi::c_void) -> i64 {
         let str_s = wcstr_slice(str);
-        let (v, _of) = crate::core_rs::radix::parse_i64_wrapping_cu(str_s);
-        v as i64
+        let r = crate::core_rs::radix::parse_i64_clamped_w(str_s, 10);
+        crate::cabi::errno_range(r.overflowed);
+        r.value
     }
 
 }
@@ -1114,9 +1124,10 @@ mod mmbstowcs {
     pub unsafe extern "C" fn mbstowcs(wcstr: *mut u16, mbstr: *const u8, count: usize) -> usize {
         let s = cstr_slice(mbstr);
         if wcstr.is_null() { return s.len() as usize; }
-        let n = if s.len() < count { s.len() } else { count };
+        // The terminating NUL, where there is room for it.
+        let n = if s.len() < count { s.len() + 1 } else { count };
         let d = core::slice::from_raw_parts_mut(wcstr, n);
-        crate::core_rs::mbcp::mbstowcs(d, s, count) as usize
+        crate::core_rs::mbcp::mbstowcs(d, s) as usize
     }
 
 }
@@ -1579,6 +1590,7 @@ mod mstrtol {
         if !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as i32
     }
 
@@ -1598,6 +1610,7 @@ mod mstrtoul {
         if r.base_ok && !end.is_null() {
             *end = nptr.add(r.end) as *mut u8;
         }
+        crate::cabi::errno_range(r.overflowed || r.value > 4294967295i64 || r.value < -4294967295i64);
         let v = if r.value > 4294967295i64 {
             4294967295i64
         } else if r.value < -4294967295i64 {
@@ -1661,10 +1674,20 @@ mod mtowupper {
     use super::super::{cstr_slice, cstr_slice_bounded, raw_fill, raw_move, raw_mut_slice, raw_slice, wcstr_slice, wcstr_slice_bounded, wraw_mut_slice};
 
     /// `wint_t towupper(wint_t _C)`
-    /// preserved misfeature: NLS upcase = RtlUpcaseUnicodeChar((WCHAR)_C); default-install model = CP1252/Rtl (shared with Wave E2 toupper_nt_mb): a..z & Latin-1 À-range -= 0x20, ÿ→Ÿ, µ→Μ, Š/Œ/Ž ligatures; (WCHAR) truncates _C to 16-bit
+    /// preserved misfeature: RtlUpcaseUnicodeChar((WCHAR)_C): the system case table (code page 1252 rules in the host harness)
     #[no_mangle]
     pub unsafe extern "C" fn towupper(_C: u16) -> u16 {
-        crate::core_rs::mbcp::upcase(_C) as u16
+        #[cfg(windows)]
+        {
+            extern "system" {
+                fn RtlUpcaseUnicodeChar(c: u16) -> u16;
+            }
+            RtlUpcaseUnicodeChar(_C) as u16
+        }
+        #[cfg(not(windows))]
+        {
+            crate::core_rs::mbcp::upcase(_C) as u16
+        }
     }
 
 }
@@ -1964,6 +1987,7 @@ mod mwcstol {
         if !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut _;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as i32
     }
 
@@ -1980,9 +2004,10 @@ mod mwcstombs {
     pub unsafe extern "C" fn wcstombs(mbstr: *mut u8, wcstr: *const u16, count: usize) -> usize {
         let s = wcstr_slice(wcstr);
         if mbstr.is_null() { return s.len() as usize; }
-        let n = if s.len() < count { s.len() } else { count };
+        // The terminating NUL, where there is room for it.
+        let n = if s.len() < count { s.len() + 1 } else { count };
         let d = core::slice::from_raw_parts_mut(mbstr, n);
-        crate::core_rs::mbcp::wcstombs(d, s, count) as usize
+        crate::core_rs::mbcp::wcstombs(d, s) as usize
     }
 
 }
@@ -2001,6 +2026,7 @@ mod mwcstoul {
         if !endptr.is_null() {
             *endptr = nptr.add(r.end) as *mut u16;
         }
+        crate::cabi::errno_range(r.overflowed);
         r.value as u32
     }
 

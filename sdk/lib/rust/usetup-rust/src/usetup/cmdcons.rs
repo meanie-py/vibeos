@@ -27,7 +27,7 @@ extern "C" {
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 #[no_mangle]
-pub static mut Commands: [COMMAND; 6] = unsafe {
+pub static mut Commands: [COMMAND; 6] =
     [
         tagCOMMAND {
             name: b"cls\0" as *const u8 as *const ::core::ffi::c_char as LPSTR,
@@ -65,8 +65,7 @@ pub static mut Commands: [COMMAND; 6] = unsafe {
             func: None,
             help: None,
         },
-    ]
-};
+    ];
 
 
 pub type LPCOMMAND = *mut tagCOMMAND;
@@ -1009,6 +1008,7 @@ unsafe extern "C" fn ReadCommand(
                 current_block = 1209030638129645089;
             }
             77 | 67 => {
+                // nolint: case-vs-c (the C has VK_F3 only with FEATURE_HISTORY)
                 bCharInput = (TRUE) as i32;
                 if ir.Event.KeyEvent.dwControlKeyState
                     & (RIGHT_CTRL_PRESSED | LEFT_CTRL_PRESSED) as DWORD

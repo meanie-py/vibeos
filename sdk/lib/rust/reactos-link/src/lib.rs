@@ -26,6 +26,8 @@ use std::process::{Command, ExitStatus};
 use std::sync::{Arc, Mutex};
 
 mod cmake_config;
+mod ccdb_shard;
+mod workspace_inputs;
 
 /// One link argument for THIS link: `rustc-link-arg`, or `rustc-link-arg-bin=<bin>=`
 /// when the Linker drives one bin of a family package (see `Linker::for_bin`).
@@ -59,6 +61,12 @@ fn ccdb_entries(db_path: &Path) -> CcdbEntries {
             .unwrap_or_else(|e| panic!("read {}: {e}", db_path.display()));
         Arc::new(parse_ccdb(&db_text))
     })
+}
+
+/// The compile_commands entries a `CMakeFiles/<target>.dir` lookup can match: that
+/// target's shard, declared as the build script's input (see ccdb_shard.rs).
+fn ccdb_for_target(build_dir: &Path, target: &str) -> CcdbEntries {
+    ccdb_entries(&ccdb_shard::source_for(build_dir, target))
 }
 
 pub mod native_deps;
@@ -517,6 +525,9 @@ pub struct Linker {
     /// `-C target-feature=-sse,-sse2`. Only consulted in the `kernel=false`
     /// (user-target) build path; `None` → no override.
     rust_build_rustflags: Option<String>,
+    /// Flags APPENDED to each `rust_lib` sibling's own RUSTFLAGS (after the per-crate
+    /// defaults, so cnt-rust-lib keeps `-C no-prepopulate-passes`). `None` → defaults only.
+    rust_lib_extra_rustflags: Option<String>,
     /// Extra source dirs (repo-relative) to `rerun-if-changed`, beyond each
     /// rust crate's own dir (which build_rust_crate tracks). For path-DEPS of
     /// the body crate living in OTHER workspace crates — e.g. freeldr-rust
@@ -558,11 +569,6 @@ pub struct Linker {
     /// relative) rather than a checked-in consumer-crate file. Used by the
     /// spine binaries whose `.rc` is compiled by cmake (e.g. lsass.rc.res).
     resource_built: Option<String>,
-    /// Compile the `.rc` IN-cargo by replaying cmake's flag-exact `windres`
-    /// invocation from `compile_commands.json` (vs `resource_built`, which
-    /// reuses a cmake-built `.res`). (rc-rel-path, cmake `_res` target name).
-    /// Drops the `ninja <m>_res` prereq — see `resource_from_rc`.
-    resource_from_rc: Option<(String, String)>,
     /// The `.rc` compiled by the engine from cmake's rule rebuilt out of the committed
     /// per-arch template (`cflags/rc.<arch>.flags`) and the module's own includes,
     /// extra flags and defines (see `rc`). No cmake target behind it.
@@ -602,12 +608,6 @@ pub struct Linker {
     /// c_db lib names linked whole (`-Wl,--whole-archive`): the module's own objects,
     /// which cmake puts on the link line as objects. See `whole_c_objects`.
     whole_c_db: Vec<String>,
-    /// c_db lib names whose source list includes the 3 gendib-GENERATED DIB
-    /// tables (`dib{8,16,32}gen.c`). In a cmake build they exist under
-    /// `build-<arch>/` (replay handles them via the generated-source fallback);
-    /// cmake-off they're produced in-build by the self-hosted `native-gendib`.
-    /// See `gendib`.
-    gendib_libs: Vec<String>,
     /// (spec, dll, basename, delay-loaded), in call order: the link order decides which
     /// lib an `__imp_` symbol two of them define comes from (see `delay_import_lib`).
     import_libs: Vec<(String, String, String, bool)>,
@@ -665,6 +665,7 @@ impl Linker {
             rust_features: Vec::new(),
             rust_user_target: false,
             rust_build_rustflags: None,
+            rust_lib_extra_rustflags: None,
             rust_watch_dirs: Vec::new(),
             rust_libs: Vec::new(),
             c_shims: Vec::new(),
@@ -675,7 +676,6 @@ impl Linker {
             asm_include_dirs: Vec::new(),
             resource: None,
             resource_built: None,
-            resource_from_rc: None,
             rc: Vec::new(),
             c_compiled: Vec::new(),
             spec: None,
@@ -689,7 +689,6 @@ impl Linker {
             asm_archives: Vec::new(),
             c_db_libs: Vec::new(),
             whole_c_db: Vec::new(),
-            gendib_libs: Vec::new(),
             import_libs: Vec::new(),
             force_undefined: Vec::new(),
             allow_stdcall_fixup: false,
@@ -757,12 +756,14 @@ impl Linker {
     /// One import lib (regular or delay).
     fn emit_import_lib(&self, lib: &(String, String, String, bool)) {
         let (spec_rel, dll_name, basename, delay) = lib;
-        let a = if *delay {
-            self.generate_delay_import_lib(spec_rel, dll_name, basename)
-        } else {
-            self.generate_import_lib(spec_rel, dll_name, basename)
-        };
+        let a = self.generate_import_lib(spec_rel, dll_name, basename);
         link_arg!(self, "{}", a.display());
+        if *delay {
+            // lld synthesizes the delay-import descriptor, IAT, INT and thunks from the
+            // ordinary short-import members it pulls, and fills the DELAY_IMPORT directory:
+            // MSVC's /DELAYLOAD model. Only the names the module uses get an entry.
+            link_arg!(self, "-Wl,--delayload={}", dll_name);
+        }
         println!(
             "cargo:rerun-if-changed={}",
             self.repo_root.join(spec_rel).display()
@@ -784,16 +785,9 @@ impl Linker {
                 // No cmake build: the libs' lines of their committed recipes.
                 self.compile_c_db_committed(ar);
             } else {
-            let db_text = std::fs::read_to_string(&db_path).unwrap_or_else(|e| {
-                panic!(
-                    "c_from_compile_db needs {} — configure cmake with \
-                     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON: {e}",
-                    db_path.display()
-                )
-            });
-            let entries = parse_ccdb(&db_text);
-            println!("cargo:rerun-if-changed={}", db_path.display());
             for (name, sources) in &self.c_db_libs {
+                // `name` is the cmake target; replay_c_archive looks up by its dir.
+                let entries = ccdb_for_target(&self.build_dir, name);
                 let rels: Vec<&str> = sources.iter().map(|s| s.as_str()).collect();
                 let lib_a = self.replay_c_archive(name, &rels, &entries, ar);
                 self.emit_c_db_archive(name, &lib_a);
@@ -879,6 +873,15 @@ impl Linker {
     /// per-arch. Chainable.
     pub fn rust_build_rustflags(mut self, flags: &str) -> Self {
         self.rust_build_rustflags = Some(flags.to_string());
+        self
+    }
+
+    /// `RUSTFLAGS` appended to every `.rust_lib()` sibling build, after that crate's own
+    /// defaults (i386 no-SSE, cnt-rust-lib's `-C no-prepopulate-passes`), which it never
+    /// replaces. For a size-capped image whose siblings would otherwise build at the
+    /// workspace opt-level, e.g. the BIOS freeldr's `-C opt-level=z`. Chainable.
+    pub fn rust_lib_rustflags(mut self, flags: &str) -> Self {
+        self.rust_lib_extra_rustflags = Some(flags.to_string());
         self
     }
 
@@ -1047,20 +1050,6 @@ impl Linker {
         self
     }
 
-    /// Compile the `.rc` IN-cargo by replaying cmake's exact `windres`
-    /// invocation from `build-<arch>/compile_commands.json` (flag-exact: the
-    /// full RC_INVOKED / LANGUAGE_* / per-arch define set + `-I` chain), instead
-    /// of reusing a cmake-built `.res` (`resource_built`). Drops the
-    /// `ninja <m>_res` prereq. `rc_rel` is the repo-relative `.rc`; `res_target`
-    /// is the cmake `_res` OBJECT-lib target name (its `CMakeFiles/<res_target>.dir`
-    /// is the disambiguating marker, like `c_from_compile_db`). The `_res` cmake
-    /// target must still exist (to populate compile_commands.json) but its `.res`
-    /// is no longer linked. Mutually exclusive with `resource`/`resource_built`.
-    pub fn resource_from_rc(mut self, rc_rel: &str, res_target: &str) -> Self {
-        self.resource_from_rc = Some((rc_rel.to_string(), res_target.to_string()));
-        self
-    }
-
     /// Compile the `.rc` with cmake's windres rule (`CMAKE_RC_COMPILE_OBJECT` in
     /// gcc.cmake), rebuilt from the committed `cflags/rc.<arch>.flags` and this
     /// module's part of it, which tools/cargo_cell_gen.py read from cmake's own command:
@@ -1223,20 +1212,20 @@ impl Linker {
     }
 
     /// Delay-import `dll_name` instead of importing it: cmake's
-    /// `add_delay_importlibs(m <basename>)`. The lib comes from the same
-    /// `spec2def --implib` .def as `import_lib`'s, through `tools/codegen delaylib`
-    /// (llvm-dlltool has no `--output-delaylib`), exactly as cmake builds
-    /// `lib<basename>_delayed.a`. The module still needs the delay-load runtime
-    /// (`libdelayimp.a`, a `static_libs` entry) and, once linked, `native-pefixup
-    /// --delayimport` to point the DELAY_IMPORT directory at the table lld leaves
-    /// unnamed: `add_cargo_module(... DELAY_IMPORTS)` runs it.
+    /// `add_delay_importlibs(m <basename>)`. The cell links the ordinary import library
+    /// (`import_lib`'s, from the same `spec2def --implib` .def) and passes lld
+    /// `--delayload=<dll>`, so lld builds the delay-import tables itself, listing only the
+    /// names the module uses, and sets the DELAY_IMPORT directory. The module still needs
+    /// the delay-load runtime (`delayimp_rust`, which provides `__delayLoadHelper2`).
+    /// `add_cargo_module(... DELAY_IMPORTS)`'s `native-pefixup --delayimport` finds no
+    /// gen-delaylib table and leaves lld's directory alone.
     ///
-    /// Call it in cmake's order relative to `import_lib`. gen-delaylib puts every thunk
-    /// of a DLL in one object, so pulling one drags in all its `__imp_` definitions:
-    /// inetcpl delay-imports shell32, which also exports `StrChrW`, and imports shlwapi.
-    /// cmake lists the delayed libs first, so `StrChrW` binds to shell32's (delayed) and
-    /// shlwapi's member is never pulled; the other way round, both define it and lld
-    /// crashes building the import table. Chainable.
+    /// cmake's C modules still link `tools/codegen delaylib`'s `lib<basename>_delayed.a`,
+    /// ONE object holding every thunk: pulling one pulls all of the DLL's names, so its
+    /// table lists the whole DLL and the order against a library exporting the same name
+    /// matters (inetcpl's StrChrW, shell32 vs shlwapi). With short-import members each name
+    /// is its own member, so ordinary first-definition order applies. Call it in cmake's
+    /// order relative to `import_lib`. Chainable.
     pub fn delay_import_lib(mut self, spec_rel: &str, dll_name: &str, basename: &str) -> Self {
         self.import_libs.push((
             spec_rel.to_string(),
@@ -1307,40 +1296,6 @@ impl Linker {
         } else {
             link_arg!(self, "{}", lib_a.display());
         }
-    }
-
-    /// Mark a `c_from_compile_db` lib whose source list includes the 3 gendib
-    /// DIB tables (`dib{8,16,32}gen.c`) — win32k's `libwin32k_residue`. List the
-    /// gendib sources by their `build-<arch>/`-relative path (e.g.
-    /// `win32ss/gdi/dib/dib8gen.c`): in a cmake build they exist there and the
-    /// replay branch compiles them via the generated-source fallback; cmake-off
-    /// they don't exist, so the committed branch runs the self-hosted
-    /// `native-gendib` (`sdk/tools/gendib/gendib.c`, the spec2def precedent) to
-    /// produce them in `OUT_DIR` first — byte-identical to cmake's. Chainable.
-    pub fn gendib(mut self, c_db_name: &str) -> Self {
-        self.gendib_libs.push(c_db_name.to_string());
-        self
-    }
-
-    /// Run the self-hosted `native-gendib` → the 3 `dib{8,16,32}gen.c` in
-    /// `OUT_DIR/gendib-gen/`; return a basename→path map for source resolution
-    /// in the cmake-off (committed) c_db compile. cmake's `native-gendib` takes
-    /// the output DIR as its sole argument.
-    fn generate_gendib(&self) -> std::collections::HashMap<String, PathBuf> {
-        let tool = self.compile_host_tool("sdk/tools/gendib/gendib.c", "native-gendib");
-        let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("gendib-gen");
-        std::fs::create_dir_all(&out).expect("mkdir gendib-gen");
-        let status = Command::new(&tool)
-            .arg(&out)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("native-gendib: {e}"));
-        if !status.success() {
-            panic!("native-gendib failed");
-        }
-        ["dib8gen.c", "dib16gen.c", "dib32gen.c"]
-            .iter()
-            .map(|n| (n.to_string(), out.join(n)))
-            .collect()
     }
 
     /// Add the kernel asm `#include` search chain to a cc-rs asm build: asm.inc
@@ -1423,9 +1378,8 @@ impl Linker {
 
         // Workspace resolution/configuration affects every nested invocation.
         let workspace_root = self.repo_root.join("sdk/lib/rust");
-        for input in ["Cargo.toml", "Cargo.lock", ".cargo/config.toml"] {
-            println!("cargo:rerun-if-changed={}", workspace_root.join(input).display());
-        }
+        workspace_inputs::watch(&self.build_dir, &workspace_root);
+        println!("cargo:rerun-if-changed={}", workspace_root.join(".cargo/config.toml").display());
 
         // Watch every C SHIM too — SAME false-fresh bug as the note above, one input
         // further out. The shims (ntoskrnl/kmsafecopy.c, ntoskrnl/seh_poc.c, the
@@ -1549,68 +1503,6 @@ impl Linker {
             println!("cargo:rerun-if-changed={}", abs.display());
         }
 
-        // ---- Resource (.res) compiled IN-cargo from the .rc -----------
-        // Replay cmake's flag-exact `windres` command (positional in/out, no
-        // `-o`) with the output redirected into OUT_DIR, then link the COFF
-        // `.res` object. Drops the `ninja <m>_res` prereq.
-        if let Some((rc_rel, res_target)) = &self.resource_from_rc {
-            let db_path = self.build_dir.join("compile_commands.json");
-            let dst = self.obj_dir().join("module.rc.res");
-            if !cmake_off_forced() && db_path.exists() {
-                // cmake build present: replay cmake's flag-exact windres.
-                let entries = ccdb_entries(&db_path);
-                let abs = self.repo_root.join(rc_rel);
-                let marker = format!("CMakeFiles/{res_target}.dir");
-                let (dir, cmd) = lookup_cc(&entries, &abs, &marker).unwrap_or_else(|| {
-                    panic!(
-                        "no compile_commands.json windres entry for {} in target {res_target} \
-                         (marker {marker}) — is {res_target} a cmake OBJECT lib over that .rc?",
-                        abs.display()
-                    )
-                });
-                // windres: `... <input.rc> <output.res>` — the output is the LAST
-                // positional token; replace it with our OUT_DIR path, keep all else.
-                let mut args: Vec<String> = shell_words(&cmd);
-                *args.last_mut().expect("empty windres command") =
-                    dst.to_str().expect("utf8 res path").to_string();
-                let status = Command::new(&args[0])
-                    .args(&args[1..])
-                    .current_dir(&dir)
-                    .traced_status()
-                    .unwrap_or_else(|e| panic!("replay windres for {rc_rel}: {e}"));
-                if !status.success() {
-                    panic!("resource_from_rc: windres failed for {rc_rel} (target {res_target})");
-                }
-                println!("cargo:rerun-if-changed={}", abs.display());
-                println!("cargo:rerun-if-changed={}", db_path.display());
-            } else {
-                // cmake-off (WS3): no build dir → use the committed byte-stable .res
-                // (generated by replaying this exact windres command; see
-                // tools/gen_committed_res.py). Convention:
-                // <consumer crate>/data/<rc-stem>-<arch>.rc.res. The cmake path
-                // above is preferred whenever a build dir exists, so the committed
-                // copy can never make a configured build go stale.
-                let stem = Path::new(rc_rel)
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or_else(|| panic!("bad rc path {rc_rel}"));
-                let committed = self
-                    .manifest_dir
-                    .join(format!("data/{stem}-{}.rc.res", self.arch.name));
-                if !committed.exists() {
-                    panic!(
-                        "cmake-off: resource_from_rc({rc_rel}) needs committed {} \
-                         (regenerate via tools/gen_committed_res.py) or a configured build dir",
-                        committed.display()
-                    );
-                }
-                std::fs::copy(&committed, &dst)
-                    .unwrap_or_else(|e| panic!("stage committed .res {}: {e}", committed.display()));
-                println!("cargo:rerun-if-changed={}", committed.display());
-            }
-            link_arg!(self, "{}", dst.display());
-        }
-
         // One windres object per .rc, as cmake links them (wined3d: resource.rc + version.rc).
         for (i, spec) in self.rc.iter().enumerate() {
             let res = self.compile_rc(spec, i);
@@ -1647,9 +1539,7 @@ impl Linker {
             );
             println!(
                 "cargo:rerun-if-changed={}",
-                self.repo_root
-                    .join("sdk/tools/spec2def/spec2def.c")
-                    .display()
+                self.repo_root.join("tools/spec2def/src").display()
             );
             if self.link_stubs {
                 if !stubs.exists() {
@@ -1774,8 +1664,9 @@ impl Linker {
         if !self.target.is_json() {
             let mut memcmp_a = self.build_dir.join("sdk/lib/crt/libmemcmp.a");
             if cmake_off_forced() || !memcmp_a.exists() {
-                // No cmake build: compile it from its recipe, as `engine:c:memcmp` does.
-                memcmp_a = self.compile_recipe("memcmp", &ar);
+                // No cmake build: the same Rust body as the cells' engine:crate:memcmp-rust
+                // (cmake's libmemcmp is that one file compiled alone).
+                memcmp_a = self.engine_crate("memcmp-rust", &[], true);
             }
             if !memcmp_a.exists() {
                 panic!(
@@ -2441,6 +2332,11 @@ impl Linker {
                 if crate_name == "cnt-rust-lib" {
                     parts.push("-C no-prepopulate-passes");
                 }
+                if let Some(extra) = self.rust_lib_extra_rustflags.as_deref() {
+                    if self.rust_libs.iter().any(|(name, _, _)| name == crate_name) {
+                        parts.push(extra);
+                    }
+                }
                 if !parts.is_empty() {
                     cmd.env("RUSTFLAGS", parts.join(" "));
                 }
@@ -2449,7 +2345,8 @@ impl Linker {
         println!("cargo:rerun-if-env-changed=VIBEOS_RUST_BODY_SHARDS");
         let shards = body_storage::parse_shards(env::var("VIBEOS_RUST_BODY_SHARDS").ok().as_deref());
         // Target JSON basenames are not identities: i686-kernel has distinct ABI
-        // variants. Partition by the actual spec and compiler pin. Cargo itself
+        // variants. Partition by the actual spec and the pinned compiler, not the pin
+        // file's bytes: see `body_storage::compiler`. Cargo itself
         // fingerprints features; keep them out of this key to reuse dependencies.
         let target_identity = match (&self.target, kernel) {
             (RustTarget::Json(path), true) => {
@@ -2464,7 +2361,9 @@ impl Linker {
             "rust-toolchain.toml"
         });
         println!("cargo:rerun-if-changed={}", pin_file.display());
-        let pin = std::fs::read(&pin_file).expect("read nested Cargo toolchain pin");
+        let pin = std::fs::read_to_string(&pin_file).expect("read nested Cargo toolchain pin");
+        let pin = body_storage::compiler(&pin)
+            .unwrap_or_else(|| panic!("{}: no exact compiler version", pin_file.display()));
         let flags: Vec<_> = ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"]
             .iter()
             .map(|name| {
@@ -2511,7 +2410,7 @@ impl Linker {
                 if *name == "RUSTFLAGS" { (name, Some(rustflags.clone().into())) } else { (name, value) }
             })
             .collect();
-        let configuration = format!("{target_identity:?}|{pin:?}|{flags:?}");
+        let configuration = body_storage::configuration(&target_identity, pin, &flags);
         let emit_ir = env::var("VIBEOS_EMIT_LLVM_IR").as_deref() == Ok("1");
         let shared = body_storage::enabled(shards, emit_ir).then(|| {
             body_storage::Shared::acquire(&workspace, self.arch.name, crate_name,
@@ -2533,6 +2432,7 @@ impl Linker {
         }
         // Read the matching depfile while the shard remains locked too.
         cargo_deps::watch(&a.with_extension("d"), &a, &workspace);
+        workspace_inputs::watch(&self.build_dir, &workspace);
         // An rlib-only crate links under an `.a` name: link_guard's shell-less filter drops
         // every `*.rlib` argument as rustc's own input, so a GUID rlib passed as itself vanished
         // from rshell.dll's link (every IID undefined). Same bytes: an rlib is an ar archive.
@@ -2572,8 +2472,7 @@ impl Linker {
                 db_path.display()
             );
         }
-        println!("cargo:rerun-if-changed={}", db_path.display());
-        let entries = ccdb_entries(&db_path);
+        let entries = ccdb_for_target(&self.build_dir, target);
         let marker = format!("CMakeFiles/{target}.dir/");
         let mut sources: Vec<String> = Vec::new();
         for o in entries.iter() {
@@ -2587,6 +2486,11 @@ impl Linker {
             }
         }
         if sources.is_empty() {
+            // Meant only when the committed recipe lists none either: arm64's libcntpr has
+            // nothing but Rust objects left. Anything else is a wrong name or a stale recipe.
+            if self.recipe_is_empty(target) {
+                return self.compile_recipe(target, ar);
+            }
             panic!("engine:{target}: compile_commands.json has no sources for cmake target {target}");
         }
         let rels: Vec<&str> = sources.iter().map(|s| s.as_str()).collect();
@@ -2733,10 +2637,12 @@ impl Linker {
     /// - `oldnames`: the import library of msvcrt's POSIX names (`strdup` ->
     ///   `_strdup`), `dlltool -d sdk/lib/crt/moldname-msvcrt.def -k` (oldnames.cmake).
     /// - `chkstk`: the stack probe, sdk/lib/crt's `chkstk` target (one `.s` per arch).
-    /// - `pseh`: sdk/lib/pseh's `pseh` target: `dummy.c` (the two `_SEH2_Volatile*`
-    ///   globals `pseh2.h` reads), plus the i386 SEH runtime asm.
-    /// - `wine`, `conutils`: those cmake targets' C (`replay_target`). They read headers
-    ///   cmake generates (psdk/xdk).
+    /// - `pseh`: sdk/lib/pseh's `pseh` target: the two `_SEH2_Volatile*` globals `pseh2.h`
+    ///   reads (seh2_volatile.rs, the Rust of `dummy.c`), plus the i386 SEH runtime asm.
+    /// - `conutils`: that cmake target's C (`replay_target`); it reads headers cmake
+    ///   generates (xdk). (`wine` was the other until libwine went to Rust, 2026-12-21: its
+    ///   target is INTERFACE now, and cells link `engine:crate:wine-rust`. The
+    ///   `engine_replay_targets` lint keeps a replayed name off an INTERFACE-only target.)
     /// - `uuid`, `dxguid`, `wdmguid`, ...: the GUID data libraries, Rust crates generated from
     ///   the C by `tools/codegen guid-lib` (one archive member per GUID, as the C archives had).
     /// - `c:<target>`: any other cmake C target, the same way.
@@ -2745,7 +2651,7 @@ impl Linker {
     fn engine_lib(&self, name: &str, clang: &Path, ar: &Path) -> PathBuf {
         let i386 = self.arch.name == "i386";
         match name {
-            "wine" | "conutils" => self.replay_target(name, ar),
+            "conutils" => self.replay_target(name, ar),
             // The GUID data libraries: each is the crate `<name>-rust` (sdk/cmake's
             // guid_data_library; vibeos_codegen::guidlib::CRATES generates them).
             "uuid" | "dxguid" | "dx10guid" | "strmiids" | "mfuuid" | "dmoguids" | "wdmguid"
@@ -2771,6 +2677,11 @@ impl Linker {
             // shell32's menuband and recyclebin, wdf01000's usbdex.
             "cardlib_rust" => self.engine_crate("cardlib-rust", &[], true),
             "menuband_rust" => self.engine_crate("menuband-rust", &[], true),
+            // browseui's shellbars and shellfind object libraries in Rust. rshell links
+            // shellbars; browseui (all Rust since its flip) links both, and its object map
+            // reaches their classes through their RSHELL_*/`_CreatorClass` exports.
+            "shellbars_rust" => self.engine_crate("shellbars-rust", &[], true),
+            "shellfind_rust" => self.engine_crate("shellfind-rust", &[], true),
             "recyclebin_rust" => self.engine_crate("recyclebin-rust", &[], true),
             "usbdex_rust" => self.engine_crate("usbdex-rust", &[], true),
             "ntoskrnl_vista_rust" => self.engine_crate("ntoskrnl_vista-rust", &[], true),
@@ -2791,6 +2702,17 @@ impl Linker {
                 self.build_rust_crate_as("atan2-rust", &[], true, stem, false, flags, true)
             }
             "tzlib_rust" => self.engine_crate("tzlib-rust", &[], true),
+            // sdk/lib/drivers/sound/stdunk: CUnknown + pool operator new/delete for the C++
+            // audio drivers (ac97, cmipci).
+            "stdunk_rust" => self.engine_crate("stdunk-rust", &[], true),
+            // dmusic's band/dmobject/wave bodies, which the six DirectMusic siblings (dmband,
+            // dmime, dmcompos, dmloader, dmstyle, dmscript) compiled as C from ../dmusic. Built
+            // with the flags dmusic-cargo gives its own body: +sse,+sse2 on i386.
+            "dmusicshared_rust" => {
+                let flags = i386.then_some("-C target-feature=+sse,+sse2");
+                let stem = self.arch.rust_user_target;
+                self.build_rust_crate_as("dmusicshared-rust", &[], true, stem, false, flags, true)
+            }
             // concfg-rust is an rlib (winsrv-rust's dependency); cmake builds the
             // console CPL's archive with `cargo rustc --crate-type staticlib
             // --features standalone`, and on i386 RUSTFLAGS `-sse,-sse2
@@ -2858,7 +2780,10 @@ impl Linker {
                 } else {
                     &[]
                 };
-                self.build_archive("engine_pseh", asm, &["sdk/lib/pseh/dummy.c"], clang, ar)
+                // dummy.c's two globals, as cmake's libpseh builds them: the one Rust file,
+                // compiled alone (an object, not a staticlib with its own core).
+                let globals = self.rust_object("sdk/lib/rust/seh2-volatile/seh2_volatile.rs");
+                self.build_archive_with("engine_pseh", asm, &[], &[globals], clang, ar)
             }
             o => panic!("static_libs: no engine-built library `engine:{o}` (see engine_lib)"),
         }
@@ -2875,7 +2800,20 @@ impl Linker {
         clang: &Path,
         ar: &Path,
     ) -> PathBuf {
-        let mut objs = Vec::new();
+        self.build_archive_with(name, asm_rels, c_rels, &[], clang, ar)
+    }
+
+    /// `build_archive` with objects built elsewhere (`rust_object`) as its first members.
+    fn build_archive_with(
+        &self,
+        name: &str,
+        asm_rels: &[&str],
+        c_rels: &[&str],
+        prebuilt: &[PathBuf],
+        clang: &Path,
+        ar: &Path,
+    ) -> PathBuf {
+        let mut objs = prebuilt.to_vec();
         for rel in c_rels {
             let source = self.repo_root.join(rel);
             if !source.exists() {
@@ -2937,6 +2875,36 @@ impl Linker {
         lib_a
     }
 
+    /// One standalone `#![no_std]` `.rs` (no crate deps) compiled alone into an object, the
+    /// way cmake's `add_rust_object` (sdk/cmake/gcc.cmake) does: the plain `rustc` proxy from
+    /// the repo root with the outer compiler env scrubbed, so the pinned stable and the
+    /// arch's builtin user target, whatever toolchain the outer cell runs.
+    fn rust_object(&self, rel: &str) -> PathBuf {
+        let source = self.repo_root.join(rel);
+        if !source.exists() {
+            panic!("missing Rust source for object: {}", source.display());
+        }
+        println!("cargo:rerun-if-changed={}", source.display());
+        let stem = source.file_name().unwrap().to_string_lossy().into_owned();
+        let obj = self.obj_dir().join(format!("{stem}.obj"));
+        let mut cmd = Command::new("rustc");
+        compiler_env::scrub_outer_compiler(&mut cmd);
+        cmd.current_dir(&self.repo_root)
+            .args(["--edition", "2021", "--crate-type=lib", "--emit=obj"])
+            .args(["-C", "opt-level=2", "-C", "panic=abort", "-C", "force-frame-pointers=yes"])
+            .args(["--target", self.arch.rust_user_target])
+            .arg(&source)
+            .arg("-o")
+            .arg(&obj);
+        let status = cmd
+            .traced_status()
+            .unwrap_or_else(|e| panic!("rustc for {}: {e}", source.display()));
+        if !status.success() || !obj.exists() {
+            panic!("rustc failed for {}", source.display());
+        }
+        obj
+    }
+
     fn obj_dir(&self) -> PathBuf {
         let d = PathBuf::from(env::var("OUT_DIR").unwrap()).join(match &self.bin {
             Some(b) => format!("objs-{b}"),
@@ -2955,7 +2923,6 @@ impl Linker {
 
     /// `generate_def` into `OUT_DIR/<dir>[-<bin>]`.
     fn generate_def_in(&self, spec_rel: &str, dll_name: &str, dir: &str) -> (PathBuf, PathBuf) {
-        let spec2def = self.compile_host_tool("sdk/tools/spec2def/spec2def.c", "spec2def");
         let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join(match &self.bin {
             Some(b) => format!("{dir}-{b}"),
             None => dir.to_string(),
@@ -2967,22 +2934,16 @@ impl Linker {
         }
         let def = out.join("module.def");
         let stubs = out.join("module_stubs.c");
-        let status = Command::new(&spec2def)
-            .arg(format!("-n={dll_name}"))
-            .arg(format!("-a={}", self.arch.spec2def))
-            .arg(format!("-d={}", def.display()))
-            .arg(format!("-s={}", stubs.display()))
-            .arg("--version=0x502")
-            .args((!self.spec_no_dbg).then_some("--dbg"))
-            .arg(&spec)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("spec2def: {e}"));
-        if !status.success() {
-            panic!("spec2def failed for {spec_rel}");
-        }
-        if !def.exists() {
-            panic!("spec2def produced no .def at {}", def.display());
-        }
+        let opts = spec2def::Options {
+            dll_name: Some(dll_name.to_string()),
+            arch: self.arch.spec2def.to_string(),
+            dbg: !self.spec_no_dbg,
+            ..Default::default()
+        };
+        let want = spec2def::Wanted { def: true, stubs: true, ..Default::default() };
+        let out = run_spec2def(&spec, &opts, want);
+        write_output(&def, out.def);
+        write_output(&stubs, out.stubs);
         (def, stubs)
     }
 
@@ -3038,49 +2999,8 @@ impl Linker {
         self.import_lib(spec, "kdcom.dll", "kdcom")
     }
 
-    /// `spec --implib → .def → codegen delaylib → lib<NAME>_delayed.a`, the command
-    /// cmake's `generate_import_lib` runs for a delay-import lib.
-    fn generate_delay_import_lib(&self, spec_rel: &str, dll_name: &str, basename: &str) -> PathBuf {
-        let (out, implib_def) = self.generate_implib_def(spec_rel, dll_name, basename);
-        let bin = self.repo_root.join(".build-tools/llvm-mingw/bin");
-        let script = self.repo_root.join("tools/codegen");
-        let lib_a = out.join(format!("lib{basename}_delayed.a"));
-        let status = Command::new(&script)
-            .arg("delaylib")
-            .arg("--def")
-            .arg(&implib_def)
-            .arg("--arch")
-            .arg(self.arch.name)
-            .arg("--out")
-            .arg(&lib_a)
-            .arg("--clang")
-            .arg(bin.join(format!("{}-clang", self.arch.triple)))
-            .arg("--ar")
-            .arg(bin.join(format!("{}-ar", self.arch.triple)))
-            .current_dir(&out)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("codegen delaylib: {e}"));
-        if !status.success() {
-            panic!("codegen delaylib failed for {basename}");
-        }
-        if !lib_a.exists() {
-            panic!("codegen delaylib produced no {}", lib_a.display());
-        }
-        for dep in [
-            "tools/codegen",
-            "rust-toolchain.toml",
-            "tools/vibeos-codegen/Cargo.toml",
-            "tools/vibeos-codegen/Cargo.lock",
-            "tools/vibeos-codegen/src",
-        ] {
-            println!("cargo:rerun-if-changed={}", self.repo_root.join(dep).display());
-        }
-        lib_a
-    }
-
     /// `spec2def --implib` → `<OUT_DIR>/implib-gen/<basename>_implib.def`.
     fn generate_implib_def(&self, spec_rel: &str, dll_name: &str, basename: &str) -> (PathBuf, PathBuf) {
-        let spec2def = self.compile_host_tool("sdk/tools/spec2def/spec2def.c", "spec2def");
         let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("implib-gen");
         std::fs::create_dir_all(&out).expect("mkdir implib-gen");
         let spec = self.repo_root.join(spec_rel);
@@ -3088,19 +3008,16 @@ impl Linker {
             panic!("missing spec {}", spec.display());
         }
         let implib_def = out.join(format!("{basename}_implib.def"));
-        let status = Command::new(&spec2def)
-            .arg("--version=0x502")
-            .arg("--dbg")
-            .arg(format!("-n={dll_name}"))
-            .arg(format!("-a={}", self.arch.spec2def))
-            .arg("--implib")
-            .arg(format!("-d={}", implib_def.display()))
-            .arg(&spec)
-            .traced_status()
-            .unwrap_or_else(|e| panic!("spec2def --implib: {e}"));
-        if !status.success() {
-            panic!("spec2def --implib failed for {spec_rel}");
-        }
+        let opts = spec2def::Options {
+            dll_name: Some(dll_name.to_string()),
+            arch: self.arch.spec2def.to_string(),
+            dbg: true,
+            implib: true,
+            ..Default::default()
+        };
+        let generated = run_spec2def(&spec, &opts, spec2def::Wanted { def: true, ..Default::default() });
+        write_output(&implib_def, generated.def);
+        println!("cargo:rerun-if-changed={}", spec.display());
         (out, implib_def)
     }
 
@@ -3165,31 +3082,11 @@ impl Linker {
     /// library's committed recipe (`clibs/<arch>/<name>.recipe`, cargo_cell_gen
     /// --clib-recipes), compiled with cmake's C rule rebuilt from the template. A source
     /// the build generates is listed by its build-relative path and recorded as
-    /// `@build/<rel>`; win32k's DIB tables come from the self-hosted gendib.
+    /// `@build/<rel>`.
     fn compile_c_db_committed(&self, ar: &Path) {
         for (name, sources) in &self.c_db_libs {
-            if self.gendib_libs.contains(name) {
-                self.stage_gendib();
-            }
             let lib_a = self.compile_recipe_part(name, Some(sources), ar);
             self.emit_c_db_archive(name, &lib_a);
-        }
-    }
-
-    /// The DIB tables gendib makes, put where cmake's commands name them
-    /// (`@build/win32ss/gdi/dib`), so the recipe's command stays cmake's. Cells share
-    /// the tree and write the same bytes, so each goes in by rename.
-    fn stage_gendib(&self) {
-        let dir = self.rc_build_root().join("win32ss/gdi/dib");
-        for (base, made) in self.generate_gendib() {
-            let dst = dir.join(&base);
-            if dst.exists() {
-                continue;
-            }
-            std::fs::create_dir_all(&dir).expect("mkdir generated dib dir");
-            let tmp = dir.join(format!("{base}.{}.tmp", std::process::id()));
-            std::fs::copy(&made, &tmp).expect("stage gendib source");
-            std::fs::rename(&tmp, &dst).expect("place gendib source");
         }
     }
 
@@ -3500,10 +3397,7 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
     let ninja_path = build_dir.join("build.ninja");
     let ninja = std::fs::read_to_string(&ninja_path)
         .unwrap_or_else(|e| panic!("need {}: {e}", ninja_path.display()));
-    let db_path = build_dir.join("compile_commands.json");
-    let db_text = std::fs::read_to_string(&db_path)
-        .unwrap_or_else(|e| panic!("need {} (CMAKE_EXPORT_COMPILE_COMMANDS): {e}", db_path.display()));
-    let entries = parse_ccdb(&db_text);
+    let entries = ccdb_for_target(&build_dir, c_marker);
 
     let gen_c = out_sub.join(format!("{name}.c"));
     let gen_h = out_sub.join(format!("{name}.h"));
@@ -3559,8 +3453,25 @@ pub fn generate_rpc_stub_rust(idl_rel: &str, name: &str, c_marker: &str) -> Path
     ] {
         println!("cargo:rerun-if-changed={}", repo_root.join(dep).display());
     }
-    println!("cargo:rerun-if-changed={}", ninja_path.display());
+    // The widl command is an input. Watch cmake's own widl output rather than
+    // build.ninja: Ninja reruns that edge, rewriting it, exactly when the command (or
+    // the .idl) changes, while build.ninja is rewritten by every configure and
+    // relinked services/winlogon/lsasrv/samsrv each time.
+    match widl_c_output(&raw, name) {
+        Some(c) => println!("cargo:rerun-if-changed={c}"),
+        None => println!("cargo:rerun-if-changed={}", ninja_path.display()),
+    }
     gen_rs
+}
+
+/// The `-o <dir>/<name>.c` cmake's widl command writes (absolute in cmake's commands).
+fn widl_c_output(cmd: &str, name: &str) -> Option<String> {
+    let want = format!("/{name}.c");
+    let parts: Vec<&str> = cmd.split_whitespace().collect();
+    parts
+        .windows(2)
+        .find(|w| w[0] == "-o" && w[1].ends_with(&want) && w[1].starts_with('/'))
+        .map(|w| w[1].to_string())
 }
 
 /// Parse compile_commands.json into one `(key, value)` list per object. All
@@ -3887,5 +3798,47 @@ mod shell_words_tests {
     fn plain_commands_split_as_before() {
         let cmd = "clang  -O1 -Xclang -include-pch -Xclang p.pch -Winvalid-pch -o old.o -c f.c";
         assert_eq!(transform_cc(cmd, "new.o"), ["clang", "-O1", "-o", "new.o", "-c", "f.c"]);
+    }
+}
+
+#[cfg(test)]
+mod ccdb_shard_tests {
+    /// The same vectors as vibeos-build `ccdb_shards::tests::shard_names_match_the_reader`.
+    #[test]
+    fn shard_names_match_the_writer() {
+        assert_eq!(super::ccdb_shard::shard_name("", 4096), "325");
+        assert_eq!(super::ccdb_shard::shard_name("aclui_shims", 4096), "ecc");
+        assert_eq!(super::ccdb_shard::shard_name("msi_winetest", 4096), "180");
+        assert_eq!(super::ccdb_shard::shard_name("wdf01000_shims", 4096), "46c");
+    }
+
+    #[test]
+    fn the_watched_widl_output_is_the_c_not_the_h() {
+        let cmd = "cd /b/base/system/services && /b/host-tools/bin/widl -I/s -o /b/base/system/services/svcctl_s.c -s x.idl && /b/host-tools/bin/widl -o /b/base/system/services/svcctl_s.h -h x.idl";
+        assert_eq!(
+            super::widl_c_output(cmd, "svcctl_s").as_deref(),
+            Some("/b/base/system/services/svcctl_s.c")
+        );
+        assert_eq!(super::widl_c_output(cmd, "lsarpc_s"), None);
+    }
+}
+
+/// spec2def in process (tools/spec2def, the Rust port graded byte-identical to the C tool
+/// it replaced over every build invocation). A spec error panics with spec2def's own
+/// message, and its INFO/WARNING lines go to the build log as they did from the tool.
+fn run_spec2def(spec: &Path, opts: &spec2def::Options, want: spec2def::Wanted) -> spec2def::Output {
+    let source = std::fs::read(spec).unwrap_or_else(|e| panic!("read {}: {e}", spec.display()));
+    let out = spec2def::generate(&source, &spec.display().to_string(), opts, want)
+        .unwrap_or_else(|e| panic!("spec2def failed for {}:\n{e}", spec.display()));
+    eprint!("{}{}", out.diagnostics.stdout, out.diagnostics.stderr);
+    out
+}
+
+/// Write a spec2def output, leaving the file (and its mtime) alone when the bytes are
+/// unchanged, as the C tool's rewrite did not: downstream steps keyed on it stay fresh.
+fn write_output(path: &Path, bytes: Option<Vec<u8>>) {
+    let bytes = bytes.unwrap_or_else(|| panic!("spec2def produced no {}", path.display()));
+    if std::fs::read(path).ok().as_deref() != Some(&bytes[..]) {
+        std::fs::write(path, &bytes).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
     }
 }

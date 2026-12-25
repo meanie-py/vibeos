@@ -16,8 +16,12 @@ from pathlib import Path
 import pytest
 
 from tools import artifact_inputs
+from tools.artifact_executor import PIN as _EXECUTOR_PIN
 
 REPO = Path(artifact_inputs.__file__).resolve().parents[1]
+# The stable pin as vibeos-build exports it (toolchain_pin.rs reads rust-toolchain.toml; the
+# tooling Python is 3.10, which has no tomllib to parse it here).
+PIN = _EXECUTOR_PIN.removesuffix("-x86_64-unknown-linux-gnu")
 
 
 @pytest.mark.parametrize("watch_mode", ["full", "roots", "suppressed"])
@@ -46,7 +50,10 @@ def test_shipping_store_consumer_nested_edits_and_membership_reach_ninja(tmp_pat
         f"{workspace}/Cargo.toml",
         '[workspace]\nmembers=["outer","beep-rust","shared","unrelated"]\nresolver="2"\n',
     )
-    write("rust-toolchain.toml", '[toolchain]\nchannel="1.92.0"\n')
+    write("rust-toolchain.toml", f'[toolchain]\nchannel="{PIN}"\n')
+    # What a real supervisor writes at open (artifact_api.rs toolchain_output_identity).
+    toolchain_stamp = ".cache/vibeos-build/artifact-toolchain.json"
+    write(toolchain_stamp, '{"rustc":"fixture","mounted_inputs":{"/toolchain/bin/rustc":"a"}}\n')
     for name in ("outer", "beep-rust", "shared", "unrelated"):
         library = '\n[lib]\ncrate-type=["staticlib"]\n' if name == "beep-rust" else ""
         write(
@@ -68,12 +75,16 @@ def test_shipping_store_consumer_nested_edits_and_membership_reach_ninja(tmp_pat
         f"""
 #[path={json.dumps(str(REPO / "sdk/lib/rust/reactos-link/src/artifact_store.rs"))}]
 mod artifact_store;
+#[path={json.dumps(str(REPO / "sdk/lib/rust/reactos-link/src/workspace_inputs.rs"))}]
+mod workspace_inputs;
 use std::path::PathBuf;
 fn main() {{
     let root = PathBuf::from({json.dumps(str(root))});
     let archive = artifact_store::get(&root, "outer", "beep-rust", "amd64",
         "x86_64-pc-windows-gnu", &[], true, false, false, "", false, &root).unwrap();
     println!("cargo:rustc-link-arg={{}}", archive.display());
+    // As `link` does after the store: the client leaves the workspace manifest to this.
+    workspace_inputs::watch(&root.join("build"), &root.join("sdk/lib/rust"));
     println!("cargo:rerun-if-changed=build.rs");
 }}
 """,
@@ -172,13 +183,12 @@ add_custom_target(app_target ALL DEPENDS "${{CMAKE_BINARY_DIR}}/app")
     )
     environment = dict(
         os.environ,
-        RUSTUP_TOOLCHAIN="1.92.0",
+        RUSTUP_TOOLCHAIN=PIN,
         CARGO_BUILD_JOBS="1",
         VIBEOS_ARTIFACT_STORE_MODE="ON",
         VIBEOS_ARTIFACT_STORE_ROOT=str(immutable),
         VIBEOS_ARTIFACT_SUPERVISOR=str(tmp_path / "fake-supervisor.json"),
         VIBEOS_ARTIFACT_TOOL=str(root / "tools/artifact-helper"),
-        VIBEOS_ARTIFACT_TOOLCHAIN_ID="fixture",
         VIBEOS_ARTIFACT_VERIFY_NONCE="",
     )
     for key in (
@@ -242,3 +252,8 @@ add_custom_target(app_target ALL DEPENDS "${{CMAKE_BINARY_DIR}}/app")
     before = len(invocations())
     build(133)
     assert len(invocations()) == before
+    # A new worker toolchain moves the stamp: the consumer reruns although the ninja command
+    # line no longer carries any toolchain key.
+    write(toolchain_stamp, '{"rustc":"fixture","mounted_inputs":{"/toolchain/bin/rustc":"b"}}\n')
+    build(133)
+    assert len(invocations()) == before + 1

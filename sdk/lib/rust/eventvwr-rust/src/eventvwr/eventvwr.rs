@@ -140,13 +140,12 @@ static mut EVNTVWR_PARAM_KEY: LPCWSTR = unsafe {
     RUSTCONV_C2R_WSTR_0DC053ABF082.as_ptr() as LPCWSTR
 };
 
-static mut SystemLogs: [LPCWSTR; 3] = unsafe {
+static mut SystemLogs: [LPCWSTR; 3] =
     [
         RUSTCONV_C2R_WSTR_0C7319B93B0B.as_ptr(),
         RUSTCONV_C2R_WSTR_B4271F29F828.as_ptr(),
         RUSTCONV_C2R_WSTR_E9A72DDF42EB.as_ptr(),
-    ]
-};
+    ];
 
 pub const EVENT_DLL_SEPARATOR: [::core::ffi::c_ushort; 2] =
     unsafe { ::core::mem::transmute::<[u8; 4], [::core::ffi::c_ushort; 2]>(*b";\0\0\0") };
@@ -1873,7 +1872,7 @@ pub unsafe extern "C" fn TreeViewAddItem(
 
     Insert.__bindgen_anon_1.item.mask |= TVIF_STATE;
     Insert.__bindgen_anon_1.item.stateMask = TVIS_OVERLAYMASK;
-    Insert.__bindgen_anon_1.item.state = INDEXTOOVERLAYMASK!(1);
+    Insert.__bindgen_anon_1.item.state = (INDEXTOOVERLAYMASK!(1)) as u32;
 
     return TreeView_InsertItem!(hTreeView, core::ptr::addr_of_mut!(Insert));
 }
@@ -2944,8 +2943,11 @@ unsafe extern "system" fn EnumEventsThread(lpParameter: LPVOID) -> DWORD {
             g_RecordPtrs = HeapAlloc(
                 hProcessHeap,
                 HEAP_ZERO_MEMORY,
+                // `sizeof(*g_RecordPtrs)`: the cache holds one PEVENTLOGRECORD POINTER per
+                // record (each record is HeapAlloc'd on its own below), not a record. The
+                // translation sized `_EVENTLOGRECORD`, 7-14x too much (sizeof-vs-c, 2026-12-17).
                 (dwTotalRecords as SIZE_T)
-                    .wrapping_mul(core::mem::size_of::<_EVENTLOGRECORD>() as SIZE_T),
+                    .wrapping_mul(core::mem::size_of::<PEVENTLOGRECORD>() as SIZE_T),
             ) as *mut PEVENTLOGRECORD;
             if g_RecordPtrs.is_null() {
                 // ShowWin32Error(GetLastError());

@@ -10,15 +10,9 @@ use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 type PWMI_LOGGER_INFORMATION = PVOID;
 
-#[repr(C)]
-enum WMI_CLOCK_TYPE {
-    WMICT_DEFAULT,
-    WMICT_SYSTEMTIME,
-    WMICT_PERFCOUNTER,
-    WMICT_PROCESS,
-    WMICT_THREAD,
-    WMICT_CPUCYCLE,
-}
+// A C enum, so `int`: WmiGetClock's caller supplies it, and a Rust enum given a value it
+// does not list is UB (scan_foreign_enum). WMICT_DEFAULT..WMICT_CPUCYCLE are 0..5.
+type WMI_CLOCK_TYPE = i32;
 
 #[repr(C)]
 struct WNODE_HEADER {
@@ -198,17 +192,18 @@ unsafe fn wpp_enable(first: *mut WppControlBlock, level: u8) {
     }
 }
 
-/// The trace records of the enabled providers. Called from the WmiTraceMessage trampoline
-/// (variadic_shims.c) with the argument pairs pulled.
-#[no_mangle]
-pub unsafe extern "C" fn WmipTraceMessagePairs(
+/// Arguments past this many are not printed.
+const WMI_TRACE_MAX_ARGS: usize = 16;
+
+/// Print one WPP trace record of an enabled provider: the message's GUID and number, then
+/// (pointer, length) argument pairs ended by a NULL pointer. On all three arches a `va_list`
+/// is a pointer to consecutive pointer-sized slots, and both halves of a pair fill one each.
+unsafe fn trace_message(
     LoggerHandle: ULONGLONG,
     _MessageFlags: ULONG,
     MessageGuid: *const GUID,
     MessageNumber: USHORT,
-    Data: *const *const u8,
-    Lengths: *const usize,
-    Count: ULONG,
+    mut ap: *const usize,
 ) -> NTSTATUS {
     if LoggerHandle & !0xFF != WPP_LOGGER & !0xFF {
         return STATUS_INVALID_HANDLE;
@@ -224,12 +219,13 @@ pub unsafe extern "C" fn WmipTraceMessagePairs(
         }
     };
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    for i in 0..Count as usize {
-        let p = *Data.add(i);
-        let len = *Lengths.add(i);
+    for _ in 0..WMI_TRACE_MAX_ARGS {
+        let p = *ap as *const u8;
         if p.is_null() {
-            continue;
+            break;
         }
+        let len = *ap.add(1);
+        ap = ap.add(2);
         let bytes = core::slice::from_raw_parts(p, len.min(200));
         put(b" ", &mut n);
         // A NUL-terminated printable string: as text.
@@ -522,8 +518,29 @@ pub unsafe extern "system" fn WmiQueryTraceInformation(
     STATUS_SUCCESS
 }
 
-// WmiTraceMessage / WmiTraceMessageVa are C (variadic_shims.c): they pull the variadic
-// argument pairs and call WmipTraceMessagePairs above.
+// NTSTATUS __cdecl WmiTraceMessage(TRACEHANDLE LoggerHandle, ULONG MessageFlags,
+//                                  LPGUID MessageGuid, USHORT MessageNumber, ...)
+// The handle is 64 bits wide: TWO slots on i386, low half first.
+#[cfg(target_arch = "x86")]
+varargs_rust::va_entry!(WmiTraceMessage => |a| -> NTSTATUS {
+    let handle = a.get(0) as ULONGLONG | (a.get(1) as ULONGLONG) << 32;
+    trace_message(handle, a.get(2) as _, a.get(3) as _, a.get(4) as _, a.va(5) as _)
+});
+#[cfg(not(target_arch = "x86"))]
+varargs_rust::va_entry!(WmiTraceMessage => |a| -> NTSTATUS {
+    trace_message(a.get(0) as _, a.get(1) as _, a.get(2) as _, a.get(3) as _, a.va(4) as _)
+});
+
+#[no_mangle]
+pub unsafe extern "system" fn WmiTraceMessageVa(
+    LoggerHandle: ULONGLONG,
+    MessageFlags: ULONG,
+    MessageGuid: *const GUID,
+    MessageNumber: USHORT,
+    MessageArgList: *const usize,
+) -> NTSTATUS {
+    trace_message(LoggerHandle, MessageFlags, MessageGuid, MessageNumber, MessageArgList)
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn WmiFlushTrace(LoggerInfo: PWMI_LOGGER_INFORMATION) -> NTSTATUS {

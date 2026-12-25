@@ -120,9 +120,10 @@ pub fn render(name: &str, m: &Value, params: &Params, rt: &str) -> Result<Option
                     vec![
                         format!("    let s = {cstr}({input});"),
                         format!("    if {out}.is_null() {{ return s.len() as {rt}; }}"),
-                        format!("    let n = if s.len() < {cnt} {{ s.len() }} else {{ {cnt} }};"),
+                        "    // The terminating NUL, where there is room for it.".into(),
+                        format!("    let n = if s.len() < {cnt} {{ s.len() + 1 }} else {{ {cnt} }};"),
                         format!("    let d = core::slice::from_raw_parts_mut({out}, n);"),
-                        format!("    crate::core_rs::mbcp::{core}(d, s, {cnt}) as {rt}"),
+                        format!("    crate::core_rs::mbcp::{core}(d, s) as {rt}"),
                     ]
                 }
                 "wctomb" => {
@@ -371,7 +372,21 @@ pub fn render(name: &str, m: &Value, params: &Params, rt: &str) -> Result<Option
                     b
                 }
                 "case_tolower" => vec![format!("    crate::core_rs::casemap::tolower_ascii({p})")],
-                _ => vec![format!("    crate::core_rs::mbcp::upcase({p}) as {rt}")],
+                // towupper_nt.c is a call to RtlUpcaseUnicodeChar, which reads the system case
+                // table. The host has no such table, so there both sides use one small model.
+                _ => vec![
+                    "    #[cfg(windows)]".into(),
+                    "    {".into(),
+                    "        extern \"system\" {".into(),
+                    "            fn RtlUpcaseUnicodeChar(c: u16) -> u16;".into(),
+                    "        }".into(),
+                    format!("        RtlUpcaseUnicodeChar({p}) as {rt}"),
+                    "    }".into(),
+                    "    #[cfg(not(windows))]".into(),
+                    "    {".into(),
+                    format!("        crate::core_rs::mbcp::upcase({p}) as {rt}"),
+                    "    }".into(),
+                ],
             }
         }
         "mut_reverse" | "mut_set" | "mut_nset" => {

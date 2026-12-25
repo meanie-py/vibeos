@@ -642,8 +642,8 @@ pub unsafe extern "system" fn KiInitializeKernelMachineDependent(
         if FeatureBits & KF_AVX != 0 { 1u8 } else { 0u8 };
     (*SharedUserData).ProcessorFeatures[PF_AVX2_INSTRUCTIONS_AVAILABLE] =
         if FeatureBits & KF_AVX2 != 0 { 1u8 } else { 0u8 };
-    (*SharedUserData).ProcessorFeatures[PF_AVX512F_INSTRUCTIONS_AVAILABLE] =
-        if FeatureBits & KF_AVX512F != 0 { 1u8 } else { 0u8 };
+    // Not enabled in XCR0, see XSTATE_MASK_ENABLED.
+    (*SharedUserData).ProcessorFeatures[PF_AVX512F_INSTRUCTIONS_AVAILABLE] = 0u8;
 
     (*SharedUserData).__bindgen_anon_1.__bindgen_anon_1.set_NXSupportPolicy(NX_SUPPORT_POLICY_OPTIN as u8);
 
@@ -844,6 +844,8 @@ pub unsafe extern "C" fn __chkstk() {
 
 #[no_mangle]
 pub unsafe extern "system" fn KeSetCurrentIrql(irql: u8) {
+    // Interrupts are off at the one call (KiInitializeCpu), so lowering CR8 lets nothing in.
+    ntkrnl_sys::inline::ke_amd64::__writecr8(irql as _);
 }
 
 // KfRaiseIrql — provided by shim_exports.rs (correct cdecl + return value)

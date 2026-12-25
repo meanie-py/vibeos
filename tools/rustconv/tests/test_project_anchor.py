@@ -98,15 +98,17 @@ def test_unimportable_plugin_raises_naming_the_anchor(tmp_path):
     assert str(loaded.anchor) in str(excinfo.value)
 
 
-def test_live_vibeos_anchor_is_consistent():
+def test_live_vibeos_anchor_is_consistent(monkeypatch):
     """The real anchor must agree with what config and the response bank actually use."""
     import rustconv.config as config
     import rustconv.response_cache as rc
 
+    monkeypatch.delenv("RUSTCONV_RESPONSES_DIR", raising=False)  # conftest points it at tmp
+
     assert config.PROJECT is not None, "vibeos ships a rustconv.toml"
     assert config.PROJECT.name == "vibeos"
     assert config.PROJECT.root == config.REACTOS_ROOT
-    assert config.PROJECT.responses == config.RUSTCONV_RESPONSES_DIR
-    assert config.PROJECT.responses == rc.RESPONSES_DIR
+    assert config.PROJECT.responses == config.responses_dir()
+    assert config.PROJECT.responses == rc.responses_dir()
     plugin = config.PROJECT.load_plugin()
     assert plugin is not None and len(plugin.TARGETS) == len(config.TARGETS)

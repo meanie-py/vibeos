@@ -160,20 +160,7 @@
       "--until",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": null,
-      "arch": "i386",
-      "smp": 1,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC",
-      "timeout": 180,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -188,20 +175,7 @@
       "--root",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": "fixture",
-      "arch": "i386",
-      "smp": 1,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC",
-      "timeout": 180,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -230,20 +204,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": null,
-      "arch": "i386",
-      "smp": 1,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC",
-      "timeout": 180,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -272,20 +233,7 @@
       "--smp",
       "2"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": null,
-      "arch": "i386",
-      "smp": 2,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC",
-      "timeout": 180,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -314,20 +262,7 @@
       "--name",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": null,
-      "arch": "i386",
-      "smp": 1,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC",
-      "timeout": 180,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -356,20 +291,7 @@
       "--until",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": null,
-      "arch": "i386",
-      "smp": 1,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC",
-      "timeout": 180,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -398,20 +320,7 @@
       "--fail-on",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": null,
-      "arch": "i386",
-      "smp": 1,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "fixture",
-      "timeout": 180,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -440,20 +349,7 @@
       "--timeout",
       "2"
     ],
-    "arguments": {
-      "cmd": "checkpoint",
-      "checkpoint_verb": "capture",
-      "root": null,
-      "arch": "i386",
-      "smp": 1,
-      "name": "fixture",
-      "until": "fixture",
-      "fail_on": "(?i)BUGCHECK|KeBugCheckEx|panicked at|RUST_PANIC",
-      "timeout": 2,
-      "fn": {
-        "callable": "tests.qemu.cli.checkpoint:command"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -1615,7 +1511,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1640,7 +1537,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1677,7 +1575,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1709,7 +1608,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1732,7 +1632,8 @@
       },
       "fn": {
         "callable": "tests.qemu.cli.artifact_store:inventory_command"
-      }
+      },
+      "arch": null
     }
   },
   {
@@ -1752,6 +1653,97 @@
       "--output",
       "fixture",
       "--unknown-fixture"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory"
+    ],
+    "arguments": {
+      "cmd": "artifact-store",
+      "artifact_command": "inventory",
+      "root": null,
+      "arch": null,
+      "build_root": [],
+      "no_hash": false,
+      "output": null,
+      "fn": {
+        "callable": "tests.qemu.cli.artifact_store:inventory_command"
+      }
+    }
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "i386"
+    ],
+    "arguments": {
+      "cmd": "artifact-store",
+      "artifact_command": "inventory",
+      "root": null,
+      "arch": "i386",
+      "build_root": [],
+      "no_hash": false,
+      "output": null,
+      "fn": {
+        "callable": "tests.qemu.cli.artifact_store:inventory_command"
+      }
+    }
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "arm64",
+      "--no-hash",
+      "--output",
+      "fixture"
+    ],
+    "arguments": {
+      "cmd": "artifact-store",
+      "artifact_command": "inventory",
+      "root": null,
+      "arch": "arm64",
+      "build_root": [],
+      "no_hash": true,
+      "output": {
+        "path": "fixture"
+      },
+      "fn": {
+        "callable": "tests.qemu.cli.artifact_store:inventory_command"
+      }
+    }
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "x86"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "artifact-store",
+      "inventory",
+      "--arch",
+      "i386",
+      "--root",
+      "fixture"
     ],
     "code": 2
   },
@@ -5883,7 +5875,152 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
+    }
+  },
+  {
+    "argv": [
+      "build",
+      "--arch",
+      "i386",
+      "--usermode"
+    ],
+    "arguments": {
+      "cmd": "build",
+      "arch": "i386",
+      "headers_only": false,
+      "clean": false,
+      "artifact_store": null,
+      "no_artifact_store": false,
+      "artifact_store_verify": false,
+      "extra_target": [],
+      "rust_storage_shards": null,
+      "rust_body_shards": null,
+      "incremental": false,
+      "check": false,
+      "no_check": false,
+      "keep_going": false,
+      "lockdep": false,
+      "cswitchdep": false,
+      "up_kernel": false,
+      "kmtests": false,
+      "apitests": false,
+      "rostests": false,
+      "winetests": "",
+      "winetest_sweep": false,
+      "winetest_skip": "",
+      "winetest_only": "",
+      "no_wow64_stage": false,
+      "hal_pic": false,
+      "ata_stack": false,
+      "strict": false,
+      "cache": null,
+      "fn": {
+        "callable": "tests.qemu.cli.build:build"
+      },
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": true,
+      "test_tree": false
+    }
+  },
+  {
+    "argv": [
+      "build",
+      "--arch",
+      "i386",
+      "--seed"
+    ],
+    "arguments": {
+      "cmd": "build",
+      "arch": "i386",
+      "headers_only": false,
+      "clean": false,
+      "artifact_store": null,
+      "no_artifact_store": false,
+      "artifact_store_verify": false,
+      "extra_target": [],
+      "rust_storage_shards": null,
+      "rust_body_shards": null,
+      "incremental": false,
+      "check": false,
+      "no_check": false,
+      "keep_going": false,
+      "lockdep": false,
+      "cswitchdep": false,
+      "up_kernel": false,
+      "kmtests": false,
+      "apitests": false,
+      "rostests": false,
+      "winetests": "",
+      "winetest_sweep": false,
+      "winetest_skip": "",
+      "winetest_only": "",
+      "no_wow64_stage": false,
+      "hal_pic": false,
+      "ata_stack": false,
+      "strict": false,
+      "cache": null,
+      "fn": {
+        "callable": "tests.qemu.cli.build:build"
+      },
+      "reconcile_sticky": false,
+      "seed": true,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
+    }
+  },
+  {
+    "argv": [
+      "build",
+      "--arch",
+      "i386",
+      "--publish-seed"
+    ],
+    "arguments": {
+      "cmd": "build",
+      "arch": "i386",
+      "headers_only": false,
+      "clean": false,
+      "artifact_store": null,
+      "no_artifact_store": false,
+      "artifact_store_verify": false,
+      "extra_target": [],
+      "rust_storage_shards": null,
+      "rust_body_shards": null,
+      "incremental": false,
+      "check": false,
+      "no_check": false,
+      "keep_going": false,
+      "lockdep": false,
+      "cswitchdep": false,
+      "up_kernel": false,
+      "kmtests": false,
+      "apitests": false,
+      "rostests": false,
+      "winetests": "",
+      "winetest_sweep": false,
+      "winetest_skip": "",
+      "winetest_only": "",
+      "no_wow64_stage": false,
+      "hal_pic": false,
+      "ata_stack": false,
+      "strict": false,
+      "cache": null,
+      "fn": {
+        "callable": "tests.qemu.cli.build:build"
+      },
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": true,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -5927,7 +6064,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -5979,7 +6120,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6022,7 +6167,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6068,7 +6217,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6120,7 +6273,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6163,7 +6320,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6209,7 +6370,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6262,7 +6427,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6325,7 +6494,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6387,7 +6560,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6430,7 +6607,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6473,7 +6654,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6516,7 +6701,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6559,7 +6748,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6602,7 +6795,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6645,7 +6842,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6688,7 +6889,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6731,7 +6936,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6774,7 +6983,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6818,7 +7031,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6870,7 +7087,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6914,7 +7135,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -6967,7 +7192,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -7019,7 +7248,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -7062,7 +7295,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -7105,7 +7342,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -7148,7 +7389,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -7191,7 +7436,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -7234,7 +7483,11 @@
       "fn": {
         "callable": "tests.qemu.cli.build:build"
       },
-      "reconcile_sticky": false
+      "reconcile_sticky": false,
+      "seed": false,
+      "publish_seed": false,
+      "usermode": false,
+      "test_tree": false
     }
   },
   {
@@ -7764,9 +8017,20 @@
       "--arch",
       "i386"
     ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "smoke",
+      "--arch",
+      "amd64",
+      "--payload",
+      "fixture",
+      "--payload-only"
+    ],
     "arguments": {
       "cmd": "smoke",
-      "arch": "i386",
+      "arch": "amd64",
       "allow_stale": false,
       "media": null,
       "timing": false,
@@ -7778,7 +8042,6 @@
       "require_probe": null,
       "smp": 0,
       "ahci": false,
-      "isa_ide": false,
       "gic": null,
       "smmu": false,
       "cpu": null,
@@ -7789,7 +8052,8 @@
       "nvme_bridge": false,
       "nvme_segment": false,
       "no_net": false,
-      "payload": "",
+      "payload": "fixture",
+      "payload_only": true,
       "vm_memory": "",
       "doom": false,
       "ladder": false,
@@ -7807,40 +8071,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -7858,40 +8089,7 @@
       "i386",
       "--allow-stale"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": true,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -7901,40 +8099,7 @@
       "--media",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": "fixture",
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -7952,40 +8117,7 @@
       "i386",
       "--timing"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": true,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -7994,40 +8126,7 @@
       "i386",
       "--attach-on-fail"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": true,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8037,40 +8136,7 @@
       "--repeat",
       "2"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 2,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8099,40 +8165,7 @@
       "--until",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "fixture",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8151,40 +8184,7 @@
       "--fail-on",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": "fixture",
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8203,40 +8203,7 @@
       "--tripwire",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "fixture",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8255,42 +8222,7 @@
       "--require-probe",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": [
-        "fixture"
-      ],
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8309,40 +8241,7 @@
       "--smp",
       "2"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 2,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8370,40 +8269,7 @@
       "i386",
       "--ahci"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": true,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8412,40 +8278,7 @@
       "i386",
       "--isa-ide"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": true,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8455,40 +8288,7 @@
       "--gic",
       "2"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": 2,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8516,40 +8316,7 @@
       "i386",
       "--smmu"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": true,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8559,40 +8326,7 @@
       "--cpu",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": "fixture",
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8610,40 +8344,7 @@
       "i386",
       "--headless"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": true,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8652,40 +8353,7 @@
       "i386",
       "--boot-nvme"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": true,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8695,40 +8363,7 @@
       "--xhci",
       "msix"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": "msix",
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8737,40 +8372,7 @@
       "i386",
       "--xhci"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": "msix",
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8779,40 +8381,7 @@
       "i386",
       "--nvme"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": true,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8821,40 +8390,7 @@
       "i386",
       "--nvme-bridge"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": true,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8863,40 +8399,7 @@
       "i386",
       "--nvme-segment"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": true,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8905,40 +8408,7 @@
       "i386",
       "--no-net"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": true,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -8948,40 +8418,7 @@
       "--payload",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "fixture",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -9000,40 +8437,7 @@
       "--vm-memory",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "fixture",
-      "doom": false,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -9051,40 +8455,7 @@
       "i386",
       "--doom"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": true,
-      "ladder": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -9093,40 +8464,7 @@
       "i386",
       "--ladder"
     ],
-    "arguments": {
-      "cmd": "smoke",
-      "arch": "i386",
-      "allow_stale": false,
-      "media": null,
-      "timing": false,
-      "attach_on_fail": false,
-      "repeat": 1,
-      "until": "",
-      "fail_on": null,
-      "tripwire": "",
-      "require_probe": null,
-      "smp": 0,
-      "ahci": false,
-      "isa_ide": false,
-      "gic": null,
-      "smmu": false,
-      "cpu": null,
-      "headless": false,
-      "boot_nvme": false,
-      "xhci": null,
-      "nvme": false,
-      "nvme_bridge": false,
-      "nvme_segment": false,
-      "no_net": false,
-      "payload": "",
-      "vm_memory": "",
-      "doom": false,
-      "ladder": true,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:smoke"
-      },
-      "like": ""
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -10239,7 +9577,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10263,7 +9602,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10296,7 +9636,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10329,7 +9670,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10372,7 +9714,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10415,7 +9758,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10458,7 +9802,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10501,7 +9846,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10544,7 +9890,8 @@
       "allow_stale": false,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10586,7 +9933,8 @@
       "allow_stale": true,
       "fn": {
         "callable": "tests.qemu.cli.stress:stress"
-      }
+      },
+      "until": null
     }
   },
   {
@@ -10826,16 +10174,7 @@
       "--until",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "boot",
-      "arch": "i386",
-      "until": "fixture",
-      "fail_on": null,
-      "json": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:boot"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -10847,16 +10186,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "boot",
-      "arch": "i386",
-      "until": "fixture",
-      "fail_on": null,
-      "json": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:boot"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -10879,16 +10209,7 @@
       "--until",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "boot",
-      "arch": "i386",
-      "until": "fixture",
-      "fail_on": null,
-      "json": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:boot"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -10911,16 +10232,7 @@
       "--fail-on",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "boot",
-      "arch": "i386",
-      "until": "fixture",
-      "fail_on": "fixture",
-      "json": false,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:boot"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -10942,16 +10254,7 @@
       "fixture",
       "--json"
     ],
-    "arguments": {
-      "cmd": "boot",
-      "arch": "i386",
-      "until": "fixture",
-      "fail_on": null,
-      "json": true,
-      "fn": {
-        "callable": "tests.qemu.cli.smoke:boot"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11261,16 +10564,7 @@
       "start",
       "i386"
     ],
-    "arguments": {
-      "cmd": "gdb",
-      "gverb": "start",
-      "arch": "i386",
-      "wait": false,
-      "tripwire": "",
-      "fn": {
-        "callable": "tests.qemu.cli.gdbengine:cmd_start"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11279,16 +10573,7 @@
       "i386",
       "--wait"
     ],
-    "arguments": {
-      "cmd": "gdb",
-      "gverb": "start",
-      "arch": "i386",
-      "wait": true,
-      "tripwire": "",
-      "fn": {
-        "callable": "tests.qemu.cli.gdbengine:cmd_start"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11298,16 +10583,7 @@
       "--tripwire",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "gdb",
-      "gverb": "start",
-      "arch": "i386",
-      "wait": false,
-      "tripwire": "fixture",
-      "fn": {
-        "callable": "tests.qemu.cli.gdbengine:cmd_start"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11335,17 +10611,7 @@
       "--script",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "gdb",
-      "gverb": "probe",
-      "arch": "i386",
-      "script": "fixture",
-      "repeat": 1,
-      "timeout": 180.0,
-      "fn": {
-        "callable": "tests.qemu.cli.gdbengine:cmd_probe"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11357,17 +10623,7 @@
       "--script",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "gdb",
-      "gverb": "probe",
-      "arch": "i386",
-      "script": "fixture",
-      "repeat": 1,
-      "timeout": 180.0,
-      "fn": {
-        "callable": "tests.qemu.cli.gdbengine:cmd_probe"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11390,17 +10646,7 @@
       "--repeat",
       "2"
     ],
-    "arguments": {
-      "cmd": "gdb",
-      "gverb": "probe",
-      "arch": "i386",
-      "script": "fixture",
-      "repeat": 2,
-      "timeout": 180.0,
-      "fn": {
-        "callable": "tests.qemu.cli.gdbengine:cmd_probe"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11435,17 +10681,7 @@
       "--timeout",
       "2"
     ],
-    "arguments": {
-      "cmd": "gdb",
-      "gverb": "probe",
-      "arch": "i386",
-      "script": "fixture",
-      "repeat": 1,
-      "timeout": 2.0,
-      "fn": {
-        "callable": "tests.qemu.cli.gdbengine:cmd_probe"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11907,13 +11143,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "install-smoke",
-      "arch": "i386",
-      "fn": {
-        "callable": "tests.qemu.cli.installsmoke:install_smoke"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11923,13 +11153,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "install-smoke",
-      "arch": "i386",
-      "fn": {
-        "callable": "tests.qemu.cli.installsmoke:install_smoke"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11955,23 +11179,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -11981,23 +11189,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12015,23 +11207,7 @@
       "i386",
       "--no-build"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": true,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12040,23 +11216,7 @@
       "i386",
       "--write-baseline"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": true,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12065,23 +11225,7 @@
       "i386",
       "--force-baseline"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": true,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12091,25 +11235,7 @@
       "--only",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": [
-        "fixture"
-      ],
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12127,23 +11253,7 @@
       "i386",
       "--gate"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": true,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12152,23 +11262,7 @@
       "i386",
       "--report-only"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": true
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12177,23 +11271,7 @@
       "i386",
       "--seed-asserts"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": true,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12203,23 +11281,7 @@
       "--smp",
       "2"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 2,
-      "timeout": 6000,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12248,23 +11310,7 @@
       "--timeout",
       "2"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 2,
-      "repeat": 0,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12293,23 +11339,7 @@
       "--repeat",
       "2"
     ],
-    "arguments": {
-      "cmd": "conformance",
-      "arch": "i386",
-      "no_build": false,
-      "write_baseline": false,
-      "force_baseline": false,
-      "only": null,
-      "gate": false,
-      "seed_asserts": false,
-      "smp": 0,
-      "timeout": 6000,
-      "repeat": 2,
-      "fn": {
-        "callable": "tests.qemu.cli.conformance:conformance"
-      },
-      "report_only": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12346,22 +11376,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": false,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12372,22 +11387,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": false,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12408,22 +11408,7 @@
       "--payload",
       "kmtest"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": false,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12444,22 +11429,7 @@
       "--smp",
       "2"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 2,
-      "name": null,
-      "build": false,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12491,22 +11461,7 @@
       "--name",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": "fixture",
-      "build": false,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12526,22 +11481,7 @@
       "i386",
       "--build"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": true,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12552,22 +11492,7 @@
       "--timeout",
       "2"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": false,
-      "timeout": 2,
-      "shift": 3,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12599,22 +11524,7 @@
       "--shift",
       "2"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": false,
-      "timeout": 6000,
-      "shift": 2,
-      "sample": null,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12646,22 +11556,7 @@
       "--sample",
       "2"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": false,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": 2.0,
-      "root": null,
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -12693,22 +11588,7 @@
       "--root",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "rr",
-      "rr_verb": "record",
-      "arch": "i386",
-      "payload": "kmtest",
-      "smp": 1,
-      "name": null,
-      "build": false,
-      "timeout": 6000,
-      "shift": 3,
-      "sample": null,
-      "root": "fixture",
-      "fn": {
-        "callable": "tests.qemu.cli.rrcmd:rr_cmd"
-      }
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -13527,7 +12407,29 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false,
+      "foreign": false
+    }
+  },
+  {
+    "argv": [
+      "kill",
+      "--build"
+    ],
+    "arguments": {
+      "cmd": "kill",
+      "pids": [],
+      "arch": null,
+      "stale": false,
+      "overdue": false,
+      "all": false,
+      "dry_run": false,
+      "fn": {
+        "callable": "tests.qemu.cli.killvm:cmd_kill"
+      },
+      "build": true,
+      "foreign": false
     }
   },
   {
@@ -13546,7 +12448,9 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13571,7 +12475,9 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13589,7 +12495,9 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13607,7 +12515,9 @@
       "dry_run": false,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false,
+      "foreign": false
     }
   },
   {
@@ -13625,7 +12535,32 @@
       "dry_run": true,
       "fn": {
         "callable": "tests.qemu.cli.killvm:cmd_kill"
-      }
+      },
+      "build": false,
+      "foreign": false
+    }
+  },
+  {
+    "argv": [
+      "kill",
+      "--foreign",
+      "42"
+    ],
+    "arguments": {
+      "cmd": "kill",
+      "pids": [
+        42
+      ],
+      "arch": null,
+      "stale": false,
+      "overdue": false,
+      "all": false,
+      "dry_run": false,
+      "fn": {
+        "callable": "tests.qemu.cli.killvm:cmd_kill"
+      },
+      "build": false,
+      "foreign": true
     }
   },
   {
@@ -14145,6 +13080,7 @@
       "only": null,
       "case": null,
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14161,6 +13097,7 @@
       "only": "fixture",
       "case": null,
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14186,6 +13123,7 @@
         "fixture"
       ],
       "test_target": "diff",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14209,6 +13147,7 @@
       "only": null,
       "case": null,
       "test_target": "fixture",
+      "arch": "host",
       "fn": {
         "callable": "tests.qemu.cli.difftest:difftest"
       }
@@ -14241,6 +13180,7 @@
       "include_integration": false,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14266,6 +13206,7 @@
       "include_integration": false,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14291,6 +13232,7 @@
       "include_integration": false,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14317,6 +13259,7 @@
       "include_integration": false,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14358,6 +13301,7 @@
       "include_integration": false,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14398,6 +13342,7 @@
       "include_integration": true,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14424,6 +13369,7 @@
       "include_integration": false,
       "min_free_gib": 2.0,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14467,6 +13413,7 @@
       "only": [
         "fixture"
       ],
+      "exclude": null,
       "wait_minutes": 0,
       "trim": false,
       "runs": false,
@@ -14500,6 +13447,7 @@
       "include_integration": false,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 2.0,
       "trim": false,
       "runs": false,
@@ -14540,6 +13488,7 @@
       "include_integration": false,
       "min_free_gib": null,
       "only": null,
+      "exclude": null,
       "wait_minutes": 0,
       "trim": true,
       "runs": false,
@@ -14942,16 +13891,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "repro",
-      "repro_cmd": "verify",
-      "fn": {
-        "callable": "tests.qemu.cli.repro:repro"
-      },
-      "arch": "i386",
-      "artifacts": null,
-      "diffoscope": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -14962,16 +13902,7 @@
       "--arch",
       "i386"
     ],
-    "arguments": {
-      "cmd": "repro",
-      "repro_cmd": "verify",
-      "fn": {
-        "callable": "tests.qemu.cli.repro:repro"
-      },
-      "arch": "i386",
-      "artifacts": null,
-      "diffoscope": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -14992,18 +13923,7 @@
       "--artifacts",
       "fixture"
     ],
-    "arguments": {
-      "cmd": "repro",
-      "repro_cmd": "verify",
-      "fn": {
-        "callable": "tests.qemu.cli.repro:repro"
-      },
-      "arch": "i386",
-      "artifacts": [
-        "fixture"
-      ],
-      "diffoscope": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -15013,16 +13933,7 @@
       "i386",
       "--artifacts"
     ],
-    "arguments": {
-      "cmd": "repro",
-      "repro_cmd": "verify",
-      "fn": {
-        "callable": "tests.qemu.cli.repro:repro"
-      },
-      "arch": "i386",
-      "artifacts": [],
-      "diffoscope": false
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -15032,16 +13943,7 @@
       "i386",
       "--diffoscope"
     ],
-    "arguments": {
-      "cmd": "repro",
-      "repro_cmd": "verify",
-      "fn": {
-        "callable": "tests.qemu.cli.repro:repro"
-      },
-      "arch": "i386",
-      "artifacts": null,
-      "diffoscope": true
-    }
+    "code": 2
   },
   {
     "argv": [
@@ -15099,7 +14001,6 @@
       "require_probe": null,
       "smp": 0,
       "ahci": false,
-      "isa_ide": false,
       "gic": null,
       "smmu": false,
       "cpu": null,
@@ -15111,6 +14012,7 @@
       "nvme_segment": false,
       "no_net": false,
       "payload": "",
+      "payload_only": false,
       "vm_memory": "",
       "doom": false,
       "ladder": false,
@@ -15119,5 +14021,64 @@
       },
       "like": "/tmp/x"
     }
+  },
+  {
+    "argv": [
+      "stress",
+      "--arch",
+      "fixture",
+      "--until",
+      "[TEBSWITCH] done"
+    ],
+    "arguments": {
+      "cmd": "stress",
+      "arch": "fixture",
+      "profile": "all",
+      "repeat": 3,
+      "shift": 0,
+      "smp": 0,
+      "cores": 0,
+      "timeout_scale": 0,
+      "sample_pcs": null,
+      "until": "[TEBSWITCH] done",
+      "allow_stale": false,
+      "fn": {
+        "callable": "tests.qemu.cli.stress:stress"
+      }
+    }
+  },
+  {
+    "argv": [
+      "stress",
+      "--arch",
+      "fixture",
+      "--until"
+    ],
+    "code": 2
+  },
+  {
+    "argv": [
+      "difftest",
+      "--arch",
+      "i686"
+    ],
+    "arguments": {
+      "cmd": "difftest",
+      "only": null,
+      "case": null,
+      "test_target": "diff",
+      "arch": "i686",
+      "fn": {
+        "callable": "tests.qemu.cli.difftest:difftest"
+      }
+    }
+  },
+  {
+    "argv": [
+      "difftest",
+      "--arch",
+      "i386"
+    ],
+    "code": 2
   }
 ]

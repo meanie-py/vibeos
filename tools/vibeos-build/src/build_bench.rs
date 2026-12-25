@@ -475,7 +475,7 @@ fn run_child(root: &Path, spec: &ChildSpec, log: &Path, pids: Arc<Mutex<BTreeSet
         let f = OpenOptions::new().create_new(true).write(true).open(log)?;
         let artifact_root = log.with_extension("artifacts");
         let receipt = log.with_extension("status.json");
-        let mut cmd = Command::new(std::env::current_exe()?);
+        let mut cmd = Command::new(crate::process::self_exe()?);
         cmd.arg("--root")
             .arg(root)
             .arg("build-bench-worker")

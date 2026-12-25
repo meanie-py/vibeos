@@ -1,10 +1,9 @@
 #!/bin/bash
 #
-# ReactOS QEMU launcher (arm64, i386, amd64)
+# ReactOS QEMU launcher (arm64, amd64)
 #
 # Usage:
 #   ./run.sh                      # ARM64 boot (serial output to terminal)
-#   ./run.sh --arch i386          # i386 boot from bootcd.iso
 #   ./run.sh --arch amd64         # amd64 boot from bootcd.iso
 #   ./run.sh --gui                # GUI mode: QEMU window + virtio mouse/keyboard
 #   ./run.sh --livecd             # Boot from livecd.iso (desktop, no install)
@@ -55,7 +54,7 @@ while [ $# -gt 0 ]; do
             REBUILD=1
             ;;
         --help|-h)
-            echo "Usage: $0 [--arch i386|amd64|arm64] [--gui] [--debug] [--log] [--rebuild]"
+            echo "Usage: $0 [--arch amd64|arm64] [--gui] [--debug] [--log] [--rebuild]"
             echo ""
             echo "  --arch ARCH  Target architecture (default: arm64)"
             echo "  --gui        Open QEMU window with virtio mouse/keyboard (arm64)"
@@ -74,6 +73,9 @@ case "$QEMU_ARCH" in
         BUILD_DIR="$PROJECT_DIR/build-arm64"
         UEFI_FW="$QEMU_DIR/QEMU_EFI.fd"
         EFIVARS="$QEMU_DIR/efivars.fd"
+        # shellcheck source=firmware.sh
+        source "$QEMU_DIR/firmware.sh"
+        if ! { ensure_firmware QEMU_EFI.fd && ensure_firmware efivars.fd; }; then exit 1; fi
         BOOT_IMG="$QEMU_DIR/boot.img"
 
         # Rebuild if requested
@@ -113,65 +115,6 @@ case "$QEMU_ARCH" in
             -serial chardev:ser0 \
             -monitor telnet:localhost:4444,server,nowait \
             $DISPLAY_FLAGS \
-            $DEBUG_FLAGS \
-            $LOG_FLAGS
-        ;;
-    i386)
-        BUILD_DIR="$PROJECT_DIR/build-i386"
-        HDD_IMG="$QEMU_DIR/i386_hdd.img"
-
-        if [ "$LIVECD" -eq 1 ]; then
-            ISO="$BUILD_DIR/livecd.iso"
-            if [ "$REBUILD" -eq 1 ]; then
-                echo "[*] Rebuilding livecd..."
-                ninja -C "$BUILD_DIR" livecd
-            fi
-            if [ ! -f "$ISO" ]; then
-                echo "[!] livecd.iso not found at: $ISO"
-                echo "    Run: ninja -C $BUILD_DIR livecd"
-                exit 1
-            fi
-            HDD_FLAGS=""
-            DISPLAY_FLAGS="-device VGA -serial stdio"
-        else
-            ISO="$BUILD_DIR/bootcd.iso"
-            if [ "$REBUILD" -eq 1 ]; then
-                echo "[*] Rebuilding bootcd..."
-                ninja -C "$BUILD_DIR" bootcd
-            fi
-            if [ ! -f "$ISO" ]; then
-                echo "[!] bootcd.iso not found at: $ISO"
-                echo "    Run: ninja -C $BUILD_DIR bootcd"
-                exit 1
-            fi
-            # Create HDD image if it doesn't exist
-            if [ ! -f "$HDD_IMG" ]; then
-                echo "[*] Creating 2GB HDD image: $HDD_IMG"
-                qemu-img create -f raw "$HDD_IMG" 2G
-            fi
-            # Boot order: CD first, then HDD
-            HDD_FLAGS="-drive file=$HDD_IMG,format=raw,if=ide -boot order=dc"
-            DISPLAY_FLAGS="-nographic"
-        fi
-
-        echo "[*] Launching QEMU i386..."
-        echo "[*] CD: $ISO"
-        echo "---"
-
-        # Use KVM if available for much faster I/O
-        KVM_FLAGS=""
-        if [ -r /dev/kvm ]; then
-            KVM_FLAGS="-accel kvm -cpu host"
-        fi
-
-        qemu-system-i386 \
-            -M pc \
-            ${KVM_FLAGS:--cpu Westmere} \
-            -m 512M \
-            -cdrom "$ISO" \
-            $HDD_FLAGS \
-            $DISPLAY_FLAGS \
-            -no-reboot \
             $DEBUG_FLAGS \
             $LOG_FLAGS
         ;;
@@ -230,7 +173,7 @@ case "$QEMU_ARCH" in
         ;;
     *)
         echo "[!] Unknown architecture: $QEMU_ARCH"
-        echo "    Supported: i386, amd64, arm64"
+        echo "    Supported: amd64, arm64 (i386 no longer boots: x64-primary-plan.md D1)"
         exit 1
         ;;
 esac

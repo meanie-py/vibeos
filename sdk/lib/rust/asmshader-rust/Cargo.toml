@@ -1,0 +1,12 @@
+# asmshader-rust — the d3dcompiler shader-assembly lexer and parser (Wine's asmshader.l /
+# asmshader.y), hand-ported. A plain no_std rlib over a Backend trait so it host-tests and
+# fuzzes against the bison/flex C (tests/differential.rs); d3dcompiler_43-rust implements the
+# trait over the real `struct asm_parser`.
+[package]
+name = "asmshader-rust"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "asmshader_rust"
+path = "src/lib.rs"

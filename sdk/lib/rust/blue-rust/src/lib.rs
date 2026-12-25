@@ -18,6 +18,8 @@ pub mod prelude; // the ONE import surface: types glob + debug macros + CRT exte
 #[allow(clippy::module_inception)]
 pub mod blue {
     pub mod blue;
+    pub mod display;
+    #[cfg(not(target_arch = "aarch64"))]
     pub mod font;
 }
 
@@ -27,7 +29,3 @@ pub mod blue {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

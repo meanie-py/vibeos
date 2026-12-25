@@ -24,18 +24,18 @@ pub type ptrdiff_t = isize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= ATL ========================================================================
@@ -322,65 +322,65 @@ pub static GUID_HDAUDIO_BUS_INTERFACE_V2: GUID = GUID { Data1: 0xb52af5fb, Data2
 // ==== end INITGUID storage ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// drivers/wdm/audio/hdaudbus/hda_controller_defs.h:20: #define GLOBAL_CAP_BIDIR_STREAMS(cap) (((cap) >> 3) & 15) // gen:261fd03e6894
+// drivers/wdm/audio/hdaudbus/hda_controller_defs.h:20: #define GLOBAL_CAP_BIDIR_STREAMS(cap) (((cap) >> 3) & 15) // gen:b11b35626261
 #[allow(unused_macros)]
 macro_rules! GLOBAL_CAP_BIDIR_STREAMS {
     ($cap:expr $(,)?) => {
-        ((($cap) >> 3) & 15)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($cap), 3i32)), 15i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use GLOBAL_CAP_BIDIR_STREAMS;
-// drivers/wdm/audio/hdaudbus/hda_controller_defs.h:19: #define GLOBAL_CAP_INPUT_STREAMS(cap) (((cap) >> 8) & 15) // gen:f0c6c8844f76
+// drivers/wdm/audio/hdaudbus/hda_controller_defs.h:19: #define GLOBAL_CAP_INPUT_STREAMS(cap) (((cap) >> 8) & 15) // gen:6cd773727ced
 #[allow(unused_macros)]
 macro_rules! GLOBAL_CAP_INPUT_STREAMS {
     ($cap:expr $(,)?) => {
-        ((($cap) >> 8) & 15)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($cap), 8i32)), 15i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use GLOBAL_CAP_INPUT_STREAMS;
-// drivers/wdm/audio/hdaudbus/hda_controller_defs.h:18: #define GLOBAL_CAP_OUTPUT_STREAMS(cap) (((cap) >> 12) & 15) // gen:c0e6c970e64e
+// drivers/wdm/audio/hdaudbus/hda_controller_defs.h:18: #define GLOBAL_CAP_OUTPUT_STREAMS(cap) (((cap) >> 12) & 15) // gen:658cdd74d83f
 #[allow(unused_macros)]
 macro_rules! GLOBAL_CAP_OUTPUT_STREAMS {
     ($cap:expr $(,)?) => {
-        ((($cap) >> 12) & 15)
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($cap), 12i32)), 15i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use GLOBAL_CAP_OUTPUT_STREAMS;
-// drivers/wdm/audio/hdaudbus/hdaudbus.h:26: #define HDAC_BIDIR_STREAM_OFFSET(num_input_streams, num_output_streams, index) ((num_input_streams + num_output_streams + (index)) * HDAC_STREAM_SIZE) // gen:00c44681206f
+// drivers/wdm/audio/hdaudbus/hdaudbus.h:26: #define HDAC_BIDIR_STREAM_OFFSET(num_input_streams, num_output_streams, index) ((num_input_streams + num_output_streams + (index)) * HDAC_STREAM_SIZE) // gen:729fe2ef7432
 #[allow(unused_macros)]
 macro_rules! HDAC_BIDIR_STREAM_OFFSET {
     ($num_input_streams:expr, $num_output_streams:expr, $index:expr $(,)?) => {
-        ((($num_input_streams) + ($num_output_streams) + ($index)) * HDAC_STREAM_SIZE)
+        (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add(::win32macros_rust::c_arith::c_add(($num_input_streams), ($num_output_streams)), ($index))), HDAC_STREAM_SIZE))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use HDAC_BIDIR_STREAM_OFFSET;
-// drivers/wdm/audio/hdaudbus/hdaudbus.h:22: #define HDAC_INPUT_STREAM_OFFSET(index) ((index) * HDAC_STREAM_SIZE) // gen:02f58a79180b
+// drivers/wdm/audio/hdaudbus/hdaudbus.h:22: #define HDAC_INPUT_STREAM_OFFSET(index) ((index) * HDAC_STREAM_SIZE) // gen:3130e63ed6d2
 #[allow(unused_macros)]
 macro_rules! HDAC_INPUT_STREAM_OFFSET {
     ($index:expr $(,)?) => {
-        ((($index)) * HDAC_STREAM_SIZE)
+        (::win32macros_rust::c_arith::c_mul((($index)), HDAC_STREAM_SIZE))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use HDAC_INPUT_STREAM_OFFSET;
-// drivers/wdm/audio/hdaudbus/hdaudbus.h:24: #define HDAC_OUTPUT_STREAM_OFFSET(num_input_streams, index) ((num_input_streams + (index)) * HDAC_STREAM_SIZE) // gen:2405086dbd33
+// drivers/wdm/audio/hdaudbus/hdaudbus.h:24: #define HDAC_OUTPUT_STREAM_OFFSET(num_input_streams, index) ((num_input_streams + (index)) * HDAC_STREAM_SIZE) // gen:a7aea2d1d96c
 #[allow(unused_macros)]
 macro_rules! HDAC_OUTPUT_STREAM_OFFSET {
     ($num_input_streams:expr, $index:expr $(,)?) => {
-        ((($num_input_streams) + ($index)) * HDAC_STREAM_SIZE)
+        (::win32macros_rust::c_arith::c_mul((::win32macros_rust::c_arith::c_add(($num_input_streams), ($index))), HDAC_STREAM_SIZE))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use HDAC_OUTPUT_STREAM_OFFSET;
-// drivers/wdm/audio/hdaudbus/hda_codec_defs.h:52: #define MAKE_VERB(cad, nid, vid, payload) (((cad) << 28) | ((nid) << 20) | (vid) | (payload)) // gen:5e204ec50b14
+// drivers/wdm/audio/hdaudbus/hda_codec_defs.h:52: #define MAKE_VERB(cad, nid, vid, payload) (((cad) << 28) | ((nid) << 20) | (vid) | (payload)) // gen:bd406c18f932
 #[allow(unused_macros)]
 macro_rules! MAKE_VERB {
     ($cad:expr, $nid:expr, $vid:expr, $payload:expr $(,)?) => {
-        ((($cad) << 28) | (($nid) << 20) | ($vid) | ($payload))
+        (::win32macros_rust::c_arith::c_or(::win32macros_rust::c_arith::c_or(::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl(($cad), 28i32)), (::win32macros_rust::c_arith::c_shl(($nid), 20i32))), ($vid)), ($payload)))
     };
 }
 #[allow(unused_imports)]

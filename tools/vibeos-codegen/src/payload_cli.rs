@@ -1,12 +1,72 @@
 use std::{fs, path::PathBuf};
 use vibeos_codegen::{
-    payload::{apitest, winetest},
+    payload::{apitest, pair, winetest},
     probe,
 };
-pub const NAMES: &[&str] = &["apitest-suites", "winetest-suites"];
+pub const NAMES: &[&str] = &["apitest-suites", "winetest-suites", "winetest-pair"];
+
+/// `winetest-pair MODULE [--com] [--dll-dir DIR] [--also-stage DIR]... [--check]`: write (or check) the
+/// `<m>winetest` / `<m>winetestc` payload pair (vibeos_codegen::payload::pair).
+fn winetest_pair(raw: Vec<String>) -> Result<u8, String> {
+    let root = vibeos_codegen::checkout();
+    let usage = format!(
+        "usage: winetest-pair (MODULE...|--all) [--check]  (each MODULE an entry of {})",
+        pair::MANIFEST
+    );
+    let (mut modules, mut all, mut check) = (Vec::new(), false, false);
+    for arg in raw.into_iter().skip_while(|a| a != "winetest-pair").skip(1) {
+        match arg.as_str() {
+            "--all" => all = true,
+            "--check" => check = true,
+            s if !s.starts_with('-') => modules.push(arg),
+            _ => return Err(format!("unexpected winetest-pair argument: {arg}\n{usage}")),
+        }
+    }
+    if all == !modules.is_empty() {
+        return Err(usage);
+    }
+    let mut pairs = pair::load(&root)?;
+    if !all {
+        if let Some(m) = modules.iter().find(|m| !pairs.iter().any(|p| &p.module == *m)) {
+            return Err(format!("{m}: no [{m}] entry in {}; add one (an empty table is an import pair)", pair::MANIFEST));
+        }
+        pairs.retain(|p| modules.contains(&p.module));
+    }
+    for p in &pairs {
+        let dir = p.dll_dir();
+        if !root.join(&dir).join("c_oracle.cmake").is_file() {
+            return Err(format!(
+                "{dir}/c_oracle.cmake is missing: the C half has no {}_c to run; fix: \
+                 python -m rustconv.c_oracle --pre-flip {dir}",
+                p.module
+            ));
+        }
+    }
+    if check {
+        let stale = pair::stale(&root, &pairs)?;
+        for (rel, why) in &stale {
+            eprintln!("DRIFT: tools/payloads/{rel} {why} (tools/codegen winetest-pair --all)");
+        }
+        return Ok(u8::from(!stale.is_empty()));
+    }
+    for p in &pairs {
+        for (rel, text) in pair::render(p)? {
+            let path = root.join("tools/payloads").join(&rel);
+            fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+            if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+                fs::write(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+                println!("wrote tools/payloads/{rel}");
+            }
+        }
+    }
+    Ok(0)
+}
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    if raw.iter().any(|a| a == "winetest-pair") {
+        return winetest_pair(raw);
+    }
+    let mut root = vibeos_codegen::checkout();
     let (mut name, mut arch, mut build, mut out, mut quarantine) = (None, None, None, None, None);
     let (mut discover, mut ignore, mut check) = (false, false, false);
     let (mut only, mut skip, mut repeat, mut timeout, mut global) =
@@ -71,9 +131,8 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
     {
         return Err("Wine filtering/registration options require winetest-suites".into());
     }
-    if name == "winetest-suites" && (build.is_some() || quarantine.is_some() || ignore || discover)
-    {
-        return Err("discovery/build/quarantine options require apitest-suites".into());
+    if name == "winetest-suites" && (quarantine.is_some() || ignore || discover) {
+        return Err("discovery/quarantine options require apitest-suites".into());
     }
     if discover && (ignore || check || !only.is_empty() || out.is_some() || quarantine.is_some()) {
         return Err("--discover-json cannot be combined with generation options".into());
@@ -134,9 +193,13 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
                     .map(|s| s.to_string())
                     .collect()
             });
+        // --build-dir: where the suite exes were built; default build-<arch>. A payload whose
+        // exes come from a `build --test-tree` dir names that dir.
+        let build_dir = build.unwrap_or_else(|| root.join(format!("build-{arch}")));
         winetest::generate(&winetest::Options {
             root: &root,
             arch,
+            build_dir: &build_dir,
             out_dir: &out,
             suites: &suites,
             register: &register,

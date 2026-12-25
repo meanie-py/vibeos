@@ -5,6 +5,7 @@ use ntkrnl_sys::ob::ObDereferenceObject;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
@@ -144,10 +145,6 @@ extern "C" {
     fn VerifyWnd(pWnd: PWND) -> PWND;
 }
 // RECTL_vSetRect (rect.h inline).
-#[inline(always)]
-unsafe fn RECTL_vSetRect(rect: *mut RECT, left: LONG, top: LONG, right: LONG, bottom: LONG) {
-    (*rect).left = left; (*rect).top = top; (*rect).right = right; (*rect).bottom = bottom;
-}
 extern "C" {
     // _MmCopyToCaller / _MmCopyFromCaller — C macros forward to these cdecl fns
     // (mmcopy.h); provided by copy.rs. Wrapped below.
@@ -6897,10 +6894,10 @@ pub unsafe extern "system" fn NtUserSetSystemMenu(hWnd: HWND, hMenu: HMENU) -> B
 pub unsafe extern "system" fn NtUserGetTitleBarInfo(
     hwnd: HWND,
     bti: PTITLEBARINFO,
-) -> BOOLEAN {
+) -> BOOL {
     let WindowObject: PWND;
     let mut bartitleinfo: TITLEBARINFO = core::mem::zeroed();
-    let mut retValue: BOOLEAN = 0u8;
+    let mut retValue: BOOL = 0;
     let Status: NTSTATUS;
 
     UserEnterExclusive();
@@ -6933,7 +6930,7 @@ pub unsafe extern "system" fn NtUserGetTitleBarInfo(
             break 'exit;
         }
 
-        retValue = intGetTitleBarInfo(WindowObject, &mut bartitleinfo as *mut TITLEBARINFO);
+        retValue = intGetTitleBarInfo(WindowObject, &mut bartitleinfo as *mut TITLEBARINFO) as BOOL;
         if retValue == 0 {
             break 'exit;
         }
@@ -6953,7 +6950,7 @@ pub unsafe extern "system" fn NtUserGetTitleBarInfo(
             )
         {
             EngSetLastError(ERROR_INVALID_PARAMETER);
-            retValue = 0u8;
+            retValue = 0;
         }
     }
 
@@ -7799,10 +7796,11 @@ pub unsafe extern "system" fn NtUserMenuItemFromPoint(
             mi = mi.add(1);
         }
 
-        Ret = if !mi.is_null() {
+        // `mi` is never null: past the last item means no hit.
+        Ret = if (i as u32) < (*Menu).cItems as u32 {
             i as ::core::ffi::c_int
         } else {
-            NO_SELECTED_ITEM as ::core::ffi::c_int
+            -1 // not NO_SELECTED_ITEM, which is 0xFFFF
         };
     }
 
@@ -7860,10 +7858,11 @@ pub unsafe extern "system" fn NtUserMenuItemFromPoint(
             mi = mi.add(1);
         }
 
-        Ret = if !mi.is_null() {
+        // `mi` is never null: past the last item means no hit.
+        Ret = if (i as u32) < (*Menu).cItems as u32 {
             i as ::core::ffi::c_int
         } else {
-            NO_SELECTED_ITEM as ::core::ffi::c_int
+            -1 // not NO_SELECTED_ITEM, which is 0xFFFF
         };
     }
 

@@ -52,59 +52,53 @@ fn HandleToUlong(h: *mut core::ffi::c_void) -> u32 {
 
 extern "system" {
     pub fn RtlUnicodeStringToAnsiSize(SourceString: *const _UNICODE_STRING) -> u32;
-    pub fn RtlStringCbCopyNW( pszDest: *mut u16, cbDest: usize, pszSrc: *const u16, cbSrc: usize, ) -> i32;
 }
 
 extern "C" {
     pub fn _wcsnicmp(s1: *const u16, s2: *const u16, n: usize) -> i32;
 }
 
-// `RtlStringCbPrintfW` and `RtlStringCbPrintfExW` are NTAPI-cdecl
-// variadic (C va_list). Rust stable disallows user-defined variadic
-// `extern "C" fn` definitions, so we declare them WITH the `...`
-// inside `extern "C" {}` blocks (which IS stable for IMPORTS, not
-// definitions). The call sites pack up to 5 ULONG_PTR-sized args.
+// ntstrsafe.h and ntddk.h's RtlInitEmptyUnicodeString are FORCEINLINE, so no object defines
+// them. They were a hand C shim (usersrv_rust_strsafe_shim.c) until 2026-12-10, whose printf
+// forms ignored dwFlags and misreported the remainder on truncation; strsafe-rust's port of the
+// header is the faithful one, and its printf forms are macros, so no variadic definition is needed.
+use strsafe_rust::ntstrsafe::RtlStringCbCopyNW;
+use strsafe_rust::{RtlStringCbPrintfExW, RtlStringCbPrintfW};
+use winsrv_sys::nt::RtlInitEmptyUnicodeString;
+
+// harderror.c defines its own `_scwprintf` over ntdll's `_vscwprintf`, the only one of the two
+// ntdll exports. Stable Rust cannot define the variadic, but every caller here passes four or
+// five integer-sized arguments, and on all three targets a va_list is `char *` walked upward over
+// pointer-sized slots (va-slots-rust's lib.rs has the ABI detail). So the arguments are staged
+// as slots and handed to the real `_vscwprintf`: an exact count, as the C gets, in place of the
+// old `wcslen(fmt) + 256` guess that a long %s argument overran. The stage's zeroed tail keeps a
+// message-table format with more specifiers than arguments reading zeros, not this frame.
 extern "C" {
-    pub fn RtlStringCbPrintfW(
-        pszDest: PWSTR,
-        cbDest: usize,
-        pszFormat: PCWSTR,
-        ...
-    ) -> i32;
-    pub fn RtlStringCbPrintfExW(
-        pszDest: PWSTR,
-        cbDest: usize,
-        ppszDestEnd: *mut PWSTR,
-        pcbRemaining: *mut usize,
-        dwFlags: u32,
-        pszFormat: PCWSTR,
-        ...
-    ) -> i32;
+    fn _vscwprintf(format: *const u16, argptr: *mut core::ffi::c_char) -> i32;
 }
 
-// `_scwprintf(fmt, ...)` returns the wide-char count that would be
-// written for the formatted string. Rust stable can't host variadic
-// `extern "C" fn` definitions, so we deliberately stub it via a
-// 4- and 5-positional-arg shim that conservatively over-estimates
-// (wcslen(fmt) + 256). Call sites also `* sizeof(u16)` the result
-// to size a buffer and pass the same args to `RtlStringCbPrintfW`
-// which truncates to fit — a short buffer is a write-truncation,
-// not UB. Memory: feedback_degraded_variadic_stubs.
+unsafe fn scwprintf_slots(format: *const u16, args: &[ULONG_PTR]) -> i32 {
+    let mut stage: [ULONG_PTR; 16] = [0; 16];
+    stage[..args.len()].copy_from_slice(args);
+    _vscwprintf(format, stage.as_mut_ptr() as *mut core::ffi::c_char)
+}
+
 #[inline]
 unsafe fn _scwprintf_5(
     format: *const u16,
-    _a: ULONG_PTR, _b: ULONG_PTR, _c: ULONG_PTR, _d: ULONG_PTR,
+    a: ULONG_PTR, b: ULONG_PTR, c: ULONG_PTR, d: ULONG_PTR,
 ) -> i32 {
-    (wcslen(format) as i32).saturating_add(256)
+    scwprintf_slots(format, &[a, b, c, d])
 }
 
+/// `_scwprintf(fmt, Status, p0..p3)`: the NTSTATUS is an `int` argument, one slot.
 #[inline]
 unsafe fn _scwprintf(
     format: *const u16,
-    _e: i32,
-    _a: ULONG_PTR, _b: ULONG_PTR, _c: ULONG_PTR, _d: ULONG_PTR,
+    e: i32,
+    a: ULONG_PTR, b: ULONG_PTR, c: ULONG_PTR, d: ULONG_PTR,
 ) -> i32 {
-    (wcslen(format) as i32).saturating_add(256)
+    scwprintf_slots(format, &[e as u32 as ULONG_PTR, a, b, c, d])
 }
 
 // ---- file-scope preamble (translated) ----
@@ -664,7 +658,7 @@ unsafe fn UserpFormatMessages(
     (*CaptionStringU).Length = 0;
     (*CaptionStringU).Buffer.write(0);
 
-    RtlStringCbPrintfW(
+    RtlStringCbPrintfW!(
         (*CaptionStringU).Buffer,
         (*CaptionStringU).MaximumLength as usize,
         w!("%wZ%wZ - %wZ").as_ptr() as PCWSTR,
@@ -711,7 +705,7 @@ unsafe fn UserpFormatMessages(
             pszBuffer = (*TextStringU).Buffer;
             cszBuffer = (*TextStringU).MaximumLength as usize;
 
-            RtlStringCbPrintfW(
+            RtlStringCbPrintfW!(
                 pszBuffer,
                 cszBuffer,
                 pszUnknownHardError.as_ptr(),
@@ -853,7 +847,7 @@ unsafe fn UserpFormatMessages(
         cszBuffer = (*TextStringU).MaximumLength as usize;
 
         if FormatString.is_null() {
-            RtlStringCbPrintfW(
+            RtlStringCbPrintfW!(
                 pszBuffer,
                 cszBuffer,
                 pszUnknownHardError.as_ptr(),
@@ -864,7 +858,7 @@ unsafe fn UserpFormatMessages(
                 Parameters[3],
             );
         } else {
-            RtlStringCbPrintfExW(
+            RtlStringCbPrintfExW!(
                 pszBuffer,
                 cszBuffer,
                 &mut pszBuffer,
@@ -879,7 +873,7 @@ unsafe fn UserpFormatMessages(
 
             if (*Message).Status == STATUS_UNHANDLED_EXCEPTION {
                 if (*Message).ValidResponseOptions == OptionOk || (*Message).ValidResponseOptions == OptionOkCancel {
-                    RtlStringCbPrintfExW(
+                    RtlStringCbPrintfExW!(
                         pszBuffer,
                         cszBuffer,
                         &mut pszBuffer,
@@ -890,7 +884,7 @@ unsafe fn UserpFormatMessages(
                     );
                 }
                 if (*Message).ValidResponseOptions == OptionOkCancel {
-                    RtlStringCbPrintfExW(
+                    RtlStringCbPrintfExW!(
                         pszBuffer,
                         cszBuffer,
                         &mut pszBuffer,
@@ -908,7 +902,7 @@ unsafe fn UserpFormatMessages(
                 .as_ptr() as *const i8,
             code,
         );
-        RtlStringCbPrintfW(
+        RtlStringCbPrintfW!(
             (*TextStringU).Buffer,
             (*TextStringU).MaximumLength as usize,
             pszExceptionHardError.as_ptr(),

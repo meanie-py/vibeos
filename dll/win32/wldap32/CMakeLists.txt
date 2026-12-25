@@ -59,10 +59,8 @@ spec2def(wldap32.dll wldap32.spec ADD_IMPORTLIB)
 # set_wine_module_FIXME dropped for the same reason: it only added wine include dirs and
 # __WINESRC__ to C compilation, and no wine-derived C compiles here any more.
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
-add_library(wldap32_shims OBJECT rust_varargs_shim.c)
-target_link_libraries(wldap32_shims PRIVATE libuser32 libmsvcrt libkernel32 libntdll)
 add_cargo_module(wldap32 wldap32-cargo wldap32.dll
     KIND win32dll
     BODY_CRATE wldap32-rust
     DESTINATION reactos/system32
-    EXTRA_DEPENDS wldap32_shims psdk)
+    EXTRA_DEPENDS psdk)

@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -193,33 +194,20 @@ pub unsafe extern "C" fn USBSTOR_QueueAddIrp(
 }
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_RemoveIrp(DeviceObject: PDEVICE_OBJECT) -> PIRP {
-    let mut OldLevel: KIRQL = 0;
     let FDODeviceExtension: PFDO_DEVICE_EXTENSION;
-    let Entry: PLIST_ENTRY;
-    let mut Irp: PIRP = core::ptr::null_mut();
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK,
-        core::ptr::addr_of_mut!(OldLevel),
-    );
-
-    if !IsListEmpty(core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListHead)) {
-        Entry = RemoveHeadList(core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListHead));
-
-        // get offset to start of irp
-        Irp = (Entry as usize).wrapping_sub(
-            core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry),
-        ) as PIRP;
-    }
-
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK,
-        OldLevel,
-    );
-
-    return Irp;
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FDODeviceExtension).IrpListLock).cast(), || {
+            let head = &raw mut (*FDODeviceExtension).IrpListHead;
+            if IsListEmpty(head) {
+                return core::ptr::null_mut();
+            }
+            let entry = RemoveHeadList(head);
+            entry.wrapping_byte_sub(core::mem::offset_of!(IRP, Tail.Overlay.__bindgen_anon_2.ListEntry)).cast::<IRP>()
+        })
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn USBSTOR_QueueWaitForPendingRequests(DeviceObject: PDEVICE_OBJECT) {
@@ -241,7 +229,6 @@ pub unsafe extern "C" fn USBSTOR_QueueTerminateRequest(
     FDODeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) {
-    let mut OldLevel: KIRQL = 0;
     let FDODeviceExtension: PFDO_DEVICE_EXTENSION;
     let IoStack: PIO_STACK_LOCATION = IoGetCurrentIrpStackLocation(Irp);
     let Request: PSCSI_REQUEST_BLOCK =
@@ -250,35 +237,29 @@ pub unsafe extern "C" fn USBSTOR_QueueTerminateRequest(
     FDODeviceExtension = (*FDODeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
     // ASSERT(FDODeviceExtension->Common.IsFDO);
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK,
-        core::ptr::addr_of_mut!(OldLevel),
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FDODeviceExtension).IrpListLock).cast(), || {
+            (*FDODeviceExtension).IrpPendingCount =
+                (*FDODeviceExtension).IrpPendingCount.wrapping_sub(1);
 
-    (*FDODeviceExtension).IrpPendingCount =
-        (*FDODeviceExtension).IrpPendingCount.wrapping_sub(1);
+            // check if this was our current active SRB
+            if (*FDODeviceExtension).ActiveSrb == Request {
+                // indicate processing is completed
+                (*FDODeviceExtension).ActiveSrb = core::ptr::null_mut();
+            }
 
-    // check if this was our current active SRB
-    if (*FDODeviceExtension).ActiveSrb == Request {
-        // indicate processing is completed
-        (*FDODeviceExtension).ActiveSrb = core::ptr::null_mut();
-    }
-
-    // Set the event if nothing else is pending
-    if (*FDODeviceExtension).IrpPendingCount == 0
-        && (*FDODeviceExtension).ActiveSrb.is_null()
-    {
-        KeSetEvent(
-            core::ptr::addr_of_mut!((*FDODeviceExtension).NoPendingRequests) as PVOID,
-            IO_NO_INCREMENT as KPRIORITY,
-            0 as BOOLEAN,
-        );
-    }
-
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK,
-        OldLevel,
-    );
+            // Set the event if nothing else is pending
+            if (*FDODeviceExtension).IrpPendingCount == 0
+                && (*FDODeviceExtension).ActiveSrb.is_null()
+            {
+                KeSetEvent(
+                    core::ptr::addr_of_mut!((*FDODeviceExtension).NoPendingRequests) as PVOID,
+                    IO_NO_INCREMENT as KPRIORITY,
+                    0 as BOOLEAN,
+                );
+            }
+        })
+    });
 }
 /// Called by every path that has just retired the request holding the StartIo slot
 /// (DeviceObject->CurrentIrp): the CSW completion, StartIo's cancelled/resetting
@@ -352,7 +333,6 @@ unsafe fn queue_next_request(DeviceObject: PDEVICE_OBJECT, retired_slot_owner: b
 pub unsafe extern "C" fn USBSTOR_QueueRelease(DeviceObject: PDEVICE_OBJECT) {
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
     let mut Irp: PIRP;
-    let mut OldLevel: KIRQL = 0;
     let mut IoStack: PIO_STACK_LOCATION;
     let mut Request: PSCSI_REQUEST_BLOCK;
 
@@ -367,12 +347,12 @@ pub unsafe extern "C" fn USBSTOR_QueueRelease(DeviceObject: PDEVICE_OBJECT) {
     } else {
     }
 
-    KeAcquireSpinLock(core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK, core::ptr::addr_of_mut!(OldLevel));
-
-    // clear freezed status
-    (*FDODeviceExtension).Flags &= !USBSTOR_FDO_FLAGS_IRP_LIST_FREEZE as core::ffi::c_ulong;
-
-    KeReleaseSpinLock(core::ptr::addr_of_mut!((*FDODeviceExtension).IrpListLock) as PKSPIN_LOCK, OldLevel);
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FDODeviceExtension).IrpListLock).cast(), || {
+            // Thaw before removing the next IRP, which takes the same lock.
+            (*FDODeviceExtension).Flags &= !USBSTOR_FDO_FLAGS_IRP_LIST_FREEZE as core::ffi::c_ulong;
+        })
+    });
 
     // grab newest irp
     Irp = USBSTOR_RemoveIrp(DeviceObject);
@@ -403,7 +383,6 @@ pub unsafe extern "system" fn USBSTOR_StartIo(DeviceObject: PDEVICE_OBJECT, Irp:
     let mut FDODeviceExtension: PFDO_DEVICE_EXTENSION;
     let mut PDODeviceExtension: PPDO_DEVICE_EXTENSION;
     let mut OldLevel: KIRQL = 0;
-    let mut ResetInProgress: BOOLEAN;
 
     FDODeviceExtension = (*DeviceObject).DeviceExtension as PFDO_DEVICE_EXTENSION;
     // ASSERT(FDODeviceExtension->Common.IsFDO);
@@ -427,18 +406,14 @@ pub unsafe extern "system" fn USBSTOR_StartIo(DeviceObject: PDEVICE_OBJECT, Irp:
 
     IoReleaseCancelSpinLock(OldLevel);
 
-    KeAcquireSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).CommonLock) as PKSPIN_LOCK,
-        core::ptr::addr_of_mut!(OldLevel),
-    );
-    ResetInProgress = BooleanFlagOn(
-        (*FDODeviceExtension).Flags,
-        USBSTOR_FDO_FLAGS_DEVICE_RESETTING,
-    );
-    KeReleaseSpinLock(
-        core::ptr::addr_of_mut!((*FDODeviceExtension).CommonLock) as PKSPIN_LOCK,
-        OldLevel,
-    );
+    let ResetInProgress = with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FDODeviceExtension).CommonLock).cast(), || {
+            BooleanFlagOn(
+                (*FDODeviceExtension).Flags,
+                USBSTOR_FDO_FLAGS_DEVICE_RESETTING,
+            )
+        })
+    });
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
 

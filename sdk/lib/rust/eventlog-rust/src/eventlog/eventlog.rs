@@ -38,7 +38,7 @@ use core::ffi::c_void;
 static mut ServiceName: [WCHAR; 9] =
     unsafe { ::core::mem::transmute::<[u8; 18], [WCHAR; 9]>(*b"E\0v\0e\0n\0t\0L\0o\0g\0\0\0") };
 
-static mut ServiceTable: [SERVICE_TABLE_ENTRYW; 2] = unsafe {
+static mut ServiceTable: [SERVICE_TABLE_ENTRYW; 2] =
     [
         _SERVICE_TABLE_ENTRYW {
             lpServiceName: &raw const ServiceName as LPWSTR,
@@ -48,8 +48,7 @@ static mut ServiceTable: [SERVICE_TABLE_ENTRYW; 2] = unsafe {
             lpServiceName: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             lpServiceProc: None,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut ServiceStatus: SERVICE_STATUS = _SERVICE_STATUS {
@@ -504,6 +503,20 @@ unsafe extern "C" fn LoadLogFile(hKey: HKEY, LogName: PWSTR) -> PLOGFILE {
     return pLogf;
 }
 
+const SDDL_REVISION_1: DWORD = 1; // sddl.h
+const DACL_SECURITY_INFORMATION: DWORD = 4; // winnt.h
+extern "system" {
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorA(
+        text: PCSTR,
+        revision: DWORD,
+        sd: *mut PVOID,
+        size: *mut DWORD,
+    ) -> BOOL;
+    fn RegSetKeySecurity(key: HKEY, what: DWORD, sd: PVOID) -> LONG;
+    fn LocalFree(memory: PVOID) -> PVOID;
+    fn GetLastError() -> DWORD;
+}
+
 unsafe extern "C" fn LoadLogFiles(mut eventlogKey: HKEY) -> BOOL {
     let mut Result: LONG = 0;
     let mut MaxLognameLen: DWORD = 0;
@@ -616,6 +629,31 @@ unsafe extern "C" fn LoadLogFiles(mut eventlogKey: HKEY) -> BOOL {
                 Buf as PVOID,
             );
             return FALSE as BOOL;
+        }
+        // The Security log's key is for System and Administrators only, as on Windows (which adds
+        // the event log's service account; this service runs as System). The keys below inherit.
+        let name = core::slice::from_raw_parts(Buf, LognameLen as usize);
+        if name.len() == 8 && name.iter().zip(b"security").all(|(c, w)| (*c | 0x20) == *w as WCHAR) {
+            let mut sd: PVOID = core::ptr::null_mut();
+            let error;
+            if ConvertStringSecurityDescriptorToSecurityDescriptorA(
+                b"D:P(A;CI;KA;;;BA)(A;CI;KA;;;SY)\0".as_ptr() as PCSTR,
+                SDDL_REVISION_1,
+                &mut sd,
+                core::ptr::null_mut(),
+            ) == 0
+            {
+                error = GetLastError();
+            } else {
+                error = RegSetKeySecurity(SubKey, DACL_SECURITY_INFORMATION, sd) as DWORD;
+                LocalFree(sd);
+            }
+            if error != 0 {
+                DbgPrint(
+                    b"EventLog: setting the rights on the Security log's key failed: %lu\n\0".as_ptr() as PCSTR,
+                    error,
+                );
+            }
         }
         pLogFile = LoadLogFile(SubKey, Buf);
         if !pLogFile.is_null() {

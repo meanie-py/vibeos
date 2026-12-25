@@ -3,7 +3,7 @@
 # reporter: panic message + crate + file:line + raw-PC backtrace to DbgPrint
 # (and debugcon 0xe9 in kernel mode), then a controlled halt.
 #
-# Deliberately a ZERO-DEPENDENCY leaf: it declares its own externs (DbgPrint,
+# Deliberately a leaf (eh-personality, one symbol, is its only dependency): it declares its own externs (DbgPrint,
 # RtlWalkFrameChain, KeBugCheckEx / NtTerminateProcess) which resolve
 # per-final-artifact at link time — ntoskrnl exports them for kernel/driver
 # images, ntdll for user images. That keeps it adoptable by ALL crates,
@@ -40,3 +40,6 @@ default = []
 kernel = []
 user = []
 raw = []
+
+[dependencies]
+eh-personality = { path = "../eh-personality" }

@@ -1,5 +1,14 @@
 # Integration lane — the one place lanes land through (worktree `vibeos-integration`)
 
+> **Status 2026-12-20:** standing lane, running. Master is past batch 443 (d3843450eac,
+> 2026-12-20). The RESUME HERE section is the 2026-12-14 wind-down; its list is marked up below.
+>
+> **Owner:** the integrator (the session in worktree `vibeos-integration`).
+>
+> **Next:** the merge requests in the queue, then the lines below still marked owed.
+>
+> **Done when:** not applicable: this lane stays up while lanes land through it.
+
 > **Opened 2026-10-16** (user's call). You are the integrator: the only session that merges
 > lanes into `master`. Lanes message you to merge their branch; you merge it like a human
 > would, resolve what conflicts, gate, push, and tell them how it went. They keep working
@@ -34,78 +43,91 @@ CLI, and that hold is what stops it conducting a train. Do not release it; curre
 never reads it. If a lane on an old commit says its `land` "queued", treat that as a merge
 request and tell it to merge master.
 
-## RESUME HERE (fleet park, 2026-12-06)
+## RESUME HERE (weekly wind-down 2026-12-14; fleet resumes Fri 2026-12-19 evening)
 
-Parked on control-plane's word, relaying the user: weekly plan usage hit 94% (resets 2026-12-07 02:00),
-and the fleet pauses until the user resumes it. Batches 276b–283 landed this weekend, all through
-`land --direct` from the integration tree. **Master is `553bfc49fc6`.**
+Today's drain landed batches 357–383, including msxml3 at wine-11.23 + 5 DX flips (375; the
+user approved deleting `xmlelem.rs` on 2026-12-13), mshtml + avifil32 (373), the winedlls8/9/10
+DLL waves (372, 376), fex's syswow64 twins (378), CRT's no-C win32k (381), rpi's PnP
+`IopSetServiceEnumData` fix (382) and lint-rs's re-land (383: foreign enums at zero,
+the `unsafe_surface` ratchet, the PIC-HAL and lockdep forwarding fixes). Master was
+`064b98848fd` then, with an empty queue.
 
-**284 is RED, parked unlanded. Don't debug it from this note; re-check it first.**
-- Gate: `/tmp/vibeos-cli/20261206-110810-i5CXUS-gate-i386+amd64+arm64` (/tmp may not survive).
-- Builds ×3 and every smoke (i386/amd64/arm64/amd64-bios WARN, net OK) and check-tooling passed.
-  The only red stage was `difftest` (`difftest/20261206-114459-3D37IF-difftest-host`).
-- `msvcrt-difftest` fails to COMPILE (exit 101, E0308 mismatched types ×6+).
-- `msvcrt-seh-difftest` fails to COMPILE: const size asserts on `ntdll-sys` types
-  (`MOVE_FILE_DATA`, `_BASE_API_MESSAGE`, …) evaluate false on the host target.
-- Classification: COMPILE_FAIL in the host msvcrt harnesses.
-- Suspect, INFERRED and not verified: CRT's `e45b787b39c`/`68c691a9d48`. crt-shared gained
-  `ntdll_sys::seh::page_fault_try` behind its `cpp` feature, and its commit says host harnesses
-  don't see that feature. The ntdll-sys layout asserts in the seh harness say one does. CRT
-  should run `./vibeos-cli difftest` on their tip; `check` and `check-tooling` don't cover it.
-- The assembled 284 tree is saved as branch `park-284-red` (`ecad0c3cb79`), with its three
-  resolutions (rerere also has them). Re-assemble 284 = `206c0ed2b2e 2f8742fddfa 101ef6397ca`
-  + CRT's fixed tip. The three lint-rs tips can land without CRT if CRT's fix lags.
+Owed when the fleet returns (each sits in its lane's doc; listed here so none is lost):
+- **upstream-sync, first item, DONE 2026-12-17 (`d3bd7449fdb`: the bank is resolved per call and
+  every test gets a private one).** `test_reject_spend_counts` (landed 375) wrote
+  `msdmo__dmoreg__*/__rejected__/*.rs` into the REAL `tools/rustconv/.responses` of any tree
+  that runs check-tooling. `rustconv/response_cache.py:80` binds `RESPONSES_DIR` at import.
+  The partial fix b045b0d9ade (379) stopped the fake run dirs. Fix: resolve the bank dir per
+  call, or refuse fake-stamped runs (filed in 318ce17b769, unsent). Until then, after every
+  gate quarantine the integration tree's copies:
+  `mv tools/rustconv/.responses/msdmo__dmoreg__factseal_v1__callseal_v1__wideseal_v1__diag_v1 ~/vibeos-rust-staging/quarantine-fake-dmoreg-integration-20261214/msdmo__dmoreg__N`
+  (verify first that the dir holds only `.source` and `__rejected__/`). Other lanes:
+  vibeos-shimgvw's poisoned msdmo bank, plus fake run dirs in vibeos-rustconv-speedrun and
+  vibeos-winedlls11 (control-plane was told).
+- **fex (still open on master, 2026-12-20):** the syswow64 closure misses in-proc COM servers.
+  jscript was staged only through
+  a C mshtml TRACE literal; 378's manifest regen (246b8007356) dropped it, and
+  vbscript/scrrun/wshom were never staged. So 32-bit cscript/wscript/mshtml scripting is broken
+  on amd64. Fix: derive InprocServer32 from the registry INFs.
+- **rustconv-speedrun, DONE 2026-12-18 (`52d1528ce3b`):** a `port-audit --write-doc` ledger
+  refresh after CRT (381 kept
+  master's generated block plus CRT's hand-written win32k row). The bank-audit va_entry fix
+  (`a4e4a42785a`) is on master too.
+- **lint-rs (no run found, 2026-12-20):** a `--lockdep` smoke is owed for the
+  ex-rust forwarding fix (383 landed it
+  compile-verified only).
+- **conformance:** `macros-rerender --check` across the new crates; the ncrypt payload +
+  grade; mshtml/avifil32 c_oracle (no Rust-vs-C grade yet).
 
-Since 281, every gate door and `land --direct` run NATIVE (`VIBEOS_LAND_DOOR=python` /
-`VIBEOS_BUILD_DOOR=python` are the fallbacks). Soak count toward retiring them
-(tooling-rust-plan.md's criterion, 5 batches): 280 python, then 281, 282, 283 (284 red on difftest; not a door failure: it refused to push, correctly) native.
+Integrator notes from this drain:
+- `land --direct` skips its gate only for a stamp minted in this worktree. A lane that
+  merged master before sending produces the integrator's exact merge tree, and its own
+  (possibly warm, non-default-config) gate stamp used to skip the integrator's cold gate:
+  kernel-unicode-pilot landed that way in 389, and 388's gate covered it after the fact.
+- `unsafe_surface_counts.txt` admits a new crate at its first count, but a recorded crate
+  that grows fails `check`. A lane whose counts predate other landings will bounce. When
+  the growth came from earlier landings, not from the lane, refresh those rows in the
+  assembly merge (as in 064b98848fd) and list them in the landing note.
+- Generated docs that conflict (flipped-drift-queue.md, rust-port-status.md's port_audit
+  block): regenerate the queue on the merged tree from BOTH sides' doc copies
+  (`flipped_upstream_drift.py --doc <copy>`), union the status/owner columns row by row,
+  and check no claim is lost. Keep master's port_audit block and ask rustconv-speedrun to
+  refresh it. Carry hand-written rows outside the block over by hand.
+- A cross-arch media list (amd64's syswow64) goes stale whenever i386 imports change.
+  generated_manifests_fresh then fails the gate; regenerate with
+  `tools/build-infra media-manifest --write` in the batch.
+- Flakes seen (re-run, don't bounce): the vibeos-lint
+  `findings_memo_reruns_on_any_recorded_input_change` ETXTBSY (fixed in 383);
+  `test_vendored.py`'s suite-discovery `.cache` race (upstream-sync owes it); a pyright
+  sibling-import miss under load (roadmap); `serial_evidence` settle timing; i386 kmtest
+  NpfsConnect 679→678.
 
-**Queue, in order (each was pre-checked clean against master and every tip ahead of it):**
+Recurring integrator fixes, now mechanisms:
+- Branches generated before the prelude generator fix carry silent `UNIMPLEMENTED`/`_ONCE`.
+  `scan_silent_unimplemented` reds them, and its finding names the fix:
+  `.cache/vibeos-lint/vibeos-lint --root . --fix-silent-unimplemented [FILE]...` (landed in
+  351; no files = every tracked .rs). The hand script
+  `~/vibeos-rust-staging/integrator/fix_silent_unimpl.py` is retired: its fixes are the
+  mechanism's test oracle. On a clean master tree it rewrites nothing (2026-12-13).
+- `guid_libs_fresh` judges against `build-*`'s `libdx10guid_c.a`, which `check` does not
+  rebuild: when a batch adds DEFINE_GUIDs, build `dx10guid_c` in each build dir before
+  believing a "stale" verdict, and never run its `--write` fix line on a stale archive (it
+  would have deleted 7 IIDs in 347).
 
-| Slot | Request | Note |
-|---|---|---|
-| 284 | lint-rs `codegen-exec-copy @ 206c0ed2b2e`, `facts-gated-remove @ 2f8742fddfa`, `lint-registry-one-file @ 101ef6397ca`; CRT `msvcrt-homebrew @ e45b787b39c` | RED, see above; re-gate after CRT's difftest fix. |
-| 285 | lint-rs `host-jobs-weighted @ 79c563eba78` | SOLO: weighted CPU leases change broker admission for every lane. Watch check-tooling wall time (511–653 s band) and `lint cpus=8` rows in host-status. |
-| 286 | upstream-sync `upstream-sync-2 @ b30c8a220db` | wine-11.19 amstream/devenum/qcap; amstream/qedit crates built, NOT flipped; `wine/debug.h` (rebuilds every wine TU); `tools/flipped_upstream_drift.py` + `flipped-drift-queue.md`. The drift script is accepted as a REPORTING tool; if it ever gates, it moves to vibeos-lint. |
-| 287 | smp-bringup `dx-translate @ d6b11367420` | SOLO: d3d10 + d3d11 flipped on all three arches + rustconv pipeline (c_pod.py, port flip). Re-tipped onto 553bfc49fc6, so no re-tip is pending. Two scan_place_over_nullable lines are justified in its merge commit (COM receivers). |
-
-**Branch tips that exist but whose merge request never reached me** (named by control-plane; shas
-read from the refs at park time, none landed). Ask the owner for the `merge` line before slotting:
-- `tooling-batch-a @ 96fa6187ee5`: 13 commits ahead of master, worktree vibeos-timing (lint-rs).
-- `freeldr-drift @ e116c9ea658`: 2 commits ahead.
-- `graviton-version @ b1354ad11b1`: 1 commit ahead, kernel32 file version = reported Windows version.
-
-Not owed separately: msvcrt-homebrew (e45b787b39c, it IS the suspect in red 284), research fsaudit-2
-(fb22e16b7cf, in 282), upstream-sync-2's drift queue (it IS slot 286).
-
-**Fixes I made as integrator this weekend:**
-- `b91e66438e1`: registered scan_unlocked_list_pop. lint-rs's lint-registry-one-file (284, unlanded)
-  makes that automatic: `check` now fails a rule with no scanner-control entry.
-- 284's resolutions (saved in `park-284-red`):
-  - tooling-rust-plan.md: lint-rs's NATIVE/soak text + master's 16-scenario parity evidence.
-  - rustlints.PORTED: deleted, per lint-rs.
-  - scan_dead_seh_handlers baseline: rpcrt4's 119 minus CRT's 14 retired entries = 105.
-
-**Open, not mine:**
-- smp-bringup holds the usbport MapTransferList unlocked-pop fix (9bcec2014d8) until its A/B farm
-  proves it. Its landing drops that scan_unlocked_list_pop baseline line.
-- The codegen ENOENT race: the fix is in red 284 (codegen-exec-copy), argued from the mechanism, never reproduced. Watch
-  check-tooling for "could not execute process … vibeos-codegen".
-- Gate 282's builds took 4056–4335 s against 1485–1693 s in 281, same cold mode. I attributed it to
-  host load (9 build dirs active at 07:29), but that was not measured.
-- control-plane asked for a lease-free "landing: <stage>" host-status entry (lint-rs); not built yet.
-  Until then a running integrator chain is invisible for its first ~25 min.
-
-**My side worktree** `/home/curi/Projects/os-playground/vibeos-arm64fex` is used only for
-build-free pre-checks (`git merge-tree`). It has no build dirs.
+Also: `tools/git-hooks/reference-transaction` now refuses HEAD moves in a worktree whose
+build dir holds a builddir flock, once control-plane re-runs `tools/install-git-hooks.sh`.
 
 ## A merge request
 
 A lane sends you a peer message along the lines of
 `merge native-batch @ 3c125b75a210 — <one line: what it is, what it touches>`.
 Acknowledge it in one line. The sha is what you merge: it is in the shared object store,
-so `git merge <sha>` works with no fetch from the lane's worktree. If a lane names only a
+so `git merge --no-ff <sha>` works with no fetch from the lane's worktree. If a lane names only a
 branch, resolve it with `git rev-parse <branch>` and quote the sha back.
+Always `--no-ff`: a batch's first merge can otherwise fast-forward, and the lane's history becomes
+the first-parent line that `freshness.rs` dates sources by. The lane's own merge of master then
+passed for a source change, and a green gate failed on `verify_ucrtbase_cohab` (batch 510). `land --direct`
+refuses such a batch before it builds anything.
 
 Pre-check it with `tools/test-infra batch check <sha> [--queued <sha>]... [--supersedes
 <old>]`: the object exists, a claimed supersede really descends, the stat, the content
@@ -115,6 +137,11 @@ oversized blobs anywhere in the range's history (the pre-commit hook's limits, r
 because a hook can be skipped silently),
 plus `from_raw_parts` and vendored paths to inspect), and `git merge-tree` conflicts
 against origin/master and every queued tip. Its summary.json is what to cite.
+
+When a request says the user approved something simple (deleting a verified-duplicate
+`.rs`, say), trust it: do the cheap content check (is it really a duplicate or orphan?)
+and merge, without asking the user to confirm again. Ask only about big or irreversible
+things: force-push, rewinding master, deleting paid artifacts that can't be recovered.
 
 ## The cycle
 
@@ -202,6 +229,17 @@ Resolve them; do not bounce them. You can read both sides and both lanes' intent
    you think is wrong.
 4. If you cannot tell which lane broke it, bisect by lanes (half the batch per new branch),
    not by commits.
+
+## Recovered cells
+
+A lane that passes only on a retry is green, but its first attempt is kept: `summary.json`'s
+`matrix.<lane>.first_attempt` holds the classification, run dir, signature and origin
+(`guest` or `host`), and the gate's `recovered` stage lists every such lane as
+`<lane>: <signature> [<origin>] (<run_dir>) NEW|known: ...`. NEW means the signature is in
+neither the flake ledger from before the gate nor the roadmap's "Known bugs & flakes" (the
+stage then warns). Copy every `recovered` line into the landing report; for a NEW guest one,
+file a roadmap entry or message the owning lane with the run dir. Retries are how two OS bugs
+hid for days in December 2026 (`first_attempt.rs` has the story).
 
 A lane should rarely bounce. When one does, say why in the message so the lane can fix the
 cause, not just the instance.

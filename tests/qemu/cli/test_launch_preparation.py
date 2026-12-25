@@ -31,7 +31,7 @@ def test_media_preparation_overlaps_but_launch_is_exclusive(
     preparation_tree, tmp_path, monkeypatch
 ):
     repo, trace = preparation_tree
-    monkeypatch.setenv("FAKE_PREPARATION", "barrier")
+    monkeypatch.setenv("VIBEOS_FAKE_PREPARATION", "barrier")
 
     def boot(index):
         with DedicatedSession(root=repo) as session:
@@ -56,7 +56,7 @@ def test_media_preparation_overlaps_but_launch_is_exclusive(
 
 def test_preparation_failure_releases_resources(preparation_tree, tmp_path, monkeypatch):
     repo, _trace = preparation_tree
-    monkeypatch.setenv("FAKE_PREPARATION", "fail")
+    monkeypatch.setenv("VIBEOS_FAKE_PREPARATION", "fail")
     with DedicatedSession(root=repo) as session:
         identifier = session.call("vm_create", request(repo, tmp_path / "failed"))["id"]
         with pytest.raises(NativeError, match="fixture media staging failed"):
@@ -70,7 +70,7 @@ def test_preparation_failure_releases_resources(preparation_tree, tmp_path, monk
             pass
 
 
-@pytest.mark.parametrize("arch", ["amd64-uefi-net", "i386-uefi-net", "arm64-net"])
+@pytest.mark.parametrize("arch", ["amd64-uefi-net", "arm64-net"])
 def test_media_preparation_does_not_select_ports(preparation_tree, tmp_path, arch):
     repo, trace = preparation_tree
     plan = prepare_plan(repo, tmp_path / arch, arch)
@@ -143,8 +143,6 @@ def test_cleanup_protects_preparing_vm_without_a_qemu_process(preparation_tree, 
     [
         ("amd64-uefi", None, True),
         ("amd64-uefi", "0", False),
-        ("i386-uefi", None, True),
-        ("i386-uefi", "0", False),
         ("arm64", "1", False),
     ],
 )
@@ -165,7 +163,7 @@ def test_temp_disk_policy(preparation_tree, tmp_path, monkeypatch, arch, enabled
         assert not any("bootindex" in argument for argument in args)
 
 
-@pytest.mark.parametrize("arch", ["i386", "i386-uefi", "amd64", "amd64-uefi"])
+@pytest.mark.parametrize("arch", ["amd64", "amd64-uefi"])
 def test_gdb_launches_share_the_smoke_disk_policy(preparation_tree, arch, tmp_path):
     _repo, _trace = preparation_tree
     assert "ide-hd,drive=tempdisk" in vm.temp_disk_args(arch, tmp_path)
@@ -194,7 +192,7 @@ def test_the_bios_smoke_boots_the_iso_from_a_usb_stick(monkeypatch):
     )
 
 
-@pytest.mark.parametrize("arch", ["amd64-uefi", "i386-uefi", "arm64"])
+@pytest.mark.parametrize("arch", ["amd64-uefi", "arm64"])
 def test_the_nvme_rig_attaches_one_controller_on_every_arch(
     preparation_tree, tmp_path, monkeypatch, arch
 ):

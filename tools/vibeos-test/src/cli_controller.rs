@@ -36,6 +36,11 @@ pub(crate) fn arch_build(arch: &str) -> Result<Value> {
                 "base/applications/network/nettest/nettest.exe", "boot/bootdata/system",
             ],
         }),
+        // i386 has no kernel, so its `livecd` target is the user-mode files and no image.
+        "i386" => json!({
+            "arch": "i386", "ninja_targets": ["livecd"], "ninja_targets_optional": [],
+            "needs_mkramdisk": false, "boot_media_rel": "", "staged_bins_rel": [],
+        }),
         x86 => json!({
             "arch": x86, "ninja_targets": ["livecd"], "ninja_targets_optional": [],
             "needs_mkramdisk": false, "boot_media_rel": format!("build-{x86}/livecd.iso"),
@@ -99,11 +104,11 @@ pub(crate) struct Bindings<'a> {
     pub(crate) run: Option<Run>,
 }
 
+const FINALIZED: &str = "native operation after its run was finalized";
+
 impl Bindings<'_> {
     pub(crate) fn run(&mut self) -> Result<&mut Run> {
-        self.run
-            .as_mut()
-            .ok_or_else(|| Error::new("native operation after its run was finalized"))
+        self.run.as_mut().ok_or_else(|| Error::new(FINALIZED))
     }
 
     fn state(&mut self) -> Result<Value> {
@@ -131,7 +136,25 @@ impl Bindings<'_> {
 }
 
 impl Host for Bindings<'_> {
+    /// A call that reaches a finalized run names itself: the bare message left a build that
+    /// had passed exiting 1 with nothing to say which late call, or why it was made.
     fn call(&mut self, operation: &str, a: Value) -> Result<Value> {
+        self.dispatch(operation, a).map_err(|e| {
+            if e.message == FINALIZED {
+                Error::new(format!(
+                    "native operation `{operation}` after its run was finalized: a stage or \
+                     verdict that late never reaches summary.json, so it must happen before \
+                     `finalize`"
+                ))
+            } else {
+                e
+            }
+        })
+    }
+}
+
+impl Bindings<'_> {
+    fn dispatch(&mut self, operation: &str, a: Value) -> Result<Value> {
         match operation {
             "print" => {
                 let text = a["text"].as_str().unwrap_or("");
@@ -174,6 +197,7 @@ impl Host for Bindings<'_> {
                     "artifact_root": std::env::var("VIBEOS_ARTIFACT_ROOT")
                         .unwrap_or_else(|_| "/tmp/vibeos-cli".into()),
                     "command": a["command"], "arch": a["arch"], "owner": std::process::id(),
+                    "repo": self.repo,
                 }))?;
                 Ok(created["dir"].clone())
             }
@@ -186,7 +210,12 @@ impl Host for Bindings<'_> {
                 // Which payloads this tree's build-<arch> media carries (Python's
                 // `payload_compile.read_stamp`, already a native operation).
                 let arch = a["arch"].as_str().ok_or("payload_stamp needs an arch")?;
-                let dir = self.repo.join(format!("build-{arch}"));
+                let media = a["media"].as_str().unwrap_or("");
+                let dir = match Path::new(media).parent().filter(|_| !media.is_empty()) {
+                    // VIBEOS_BOOT_MEDIA: the stamp its mastering wrote beside it, if any.
+                    Some(d) => d.to_path_buf(),
+                    None => self.repo.join(format!("build-{arch}")),
+                };
                 Ok(json!(vibeos_build::payload_build::read_stamp(&dir)?))
             }
             "conformance_signatures" => Ok(json!(crate::cli_report::conformance_signatures(
@@ -266,6 +295,17 @@ pub fn failure_reasons(rounds: &Value) -> (String, Vec<String>) {
                 crate::cli_front::py_str(&r["bugcheck"])
             ));
         }
+        for line in r["system_process_faults"].as_array().into_iter().flatten() {
+            classify("SYSTEM_PROCESS_CRASH");
+            reasons.push(format!("{tag}system process crashed: {}", crate::cli_front::py_str(line)));
+        }
+        for probe in r["probes"].as_array().into_iter().flatten() {
+            let verdict = probe["verdict"].as_str().unwrap_or("");
+            if !verdict.starts_with("PASS") {
+                classify(verdict.split([':', ' ']).next().unwrap_or("PROBE_RED"));
+                reasons.push(format!("{tag}co-booted {}: {verdict}", crate::cli_front::py_str(&probe["name"])));
+            }
+        }
         if truthy(&r["rust_panics"]) {
             classify("RUST_PANIC");
             reasons.push(format!(
@@ -316,7 +356,17 @@ pub fn run_controller(
     arch: &str,
     extra: Value,
 ) -> Result<u8> {
-    let run = Run::new(command, arch)?;
+    let mut run = Run::new(command, arch)?;
+    if command == "farm" {
+        // Per lane, what the media it soaks was built from (smoke records its own).
+        let lanes = args["arches"].as_str().filter(|s| !s.trim().is_empty());
+        let lanes = lanes.unwrap_or("amd64"); // farm's own default
+        for lane in lanes.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let media = crate::smoke_like::media_path(repo, lane, env);
+            run.extra["media_source"][lane] =
+                vibeos_build::provenance::media_source(repo, lane, &media);
+        }
+    }
     let mut options = request_options(repo, args, env, Some(&run))?;
     for (k, v) in extra.as_object().into_iter().flatten() {
         options[k] = v.clone();
@@ -419,6 +469,20 @@ mod tests {
         .unwrap();
         assert_eq!(
             b.call("payload_stamp", json!({"arch":"amd64"})).unwrap(),
+            json!(["chrome", "kmtest"])
+        );
+        // Supplied media answers with the stamp beside it, not build-<arch>'s.
+        let media = repo.path().join("build-amd64/media-appstorm32");
+        std::fs::create_dir_all(&media).unwrap();
+        std::fs::write(media.join("payload-selection.json"), r#"{"payloads":["appstorm32"]}"#)
+            .unwrap();
+        let iso = media.join("livecd.iso");
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64","media":iso})).unwrap(),
+            json!(["appstorm32"])
+        );
+        assert_eq!(
+            b.call("payload_stamp", json!({"arch":"amd64","media":""})).unwrap(),
             json!(["chrome", "kmtest"])
         );
         assert!(b.call("payload_stamp", json!({})).is_err());

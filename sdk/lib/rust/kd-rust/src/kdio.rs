@@ -7,7 +7,7 @@
 
 use va_slots_rust::format_slots;
 use ntkrnl_sys::base::*;
-use ntkrnl_sys::constants::{PACKET_TYPE_KD_ACKNOWLEDGE, PACKET_TYPE_KD_RESET};
+use ntkrnl_sys::constants::{PACKET_TYPE_KD_ACKNOWLEDGE, PACKET_TYPE_KD_RESET, THREAD_ALL_ACCESS};
 use ntkrnl_sys::globals::KdpContext;
 use ntkrnl_sys::ddk::{
     self,
@@ -63,7 +63,6 @@ pub const FILE_WRITE_THROUGH: ULONG = 0x00000002;
 
 pub const OBJ_CASE_INSENSITIVE: ULONG = 0x00000040;
 pub const OBJ_KERNEL_HANDLE: ULONG = 0x00000200;
-pub const THREAD_ALL_ACCESS: ULONG = 0x001F03FF;
 pub const HIGH_PRIORITY: KPRIORITY = 31;
 
 pub const TAG_KDBG: ULONG = u32::from_le_bytes(*b"KDBG");
@@ -989,7 +988,7 @@ pub unsafe extern "system" fn KdSendPacket(
                     == (RtlpBreakWithStatusInstruction as *const () as usize)
             {
                 let ContextRecord: PCONTEXT =
-                    core::ptr::addr_of_mut!((*KeGetCurrentPrcb()).ProcessorState.ContextFrame);
+                    core::ptr::addr_of_mut!((*ntkrnl_sys::cpu::pinned_prcb()).ProcessorState.ContextFrame);
 
                 #[cfg(target_arch = "x86")]
                 let Status: ULONG = (*ContextRecord).Eax;

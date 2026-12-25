@@ -113,7 +113,7 @@ pub fn controller(argv: &[String], receipt: &mut File) -> Result<u8> {
         ));
     }
     descriptor_flag(receipt.as_raw_fd(), true)?;
-    let mut cmd = Command::new(std::env::current_exe()?);
+    let mut cmd = Command::new(crate::process::self_exe()?);
     let owner = std::process::id();
     cmd.args([
         "--root",
@@ -204,6 +204,11 @@ pub fn runner(argv: &[String]) -> Result<u8> {
         return Err("owned receipt fd must be regular".into());
     }
     descriptor_flag(fd, false)?;
+    // Held until the group is stopped. When the controller dies, SIGTERM comes twice: from the
+    // kernel at once, and from watch_owner's thread, late on a busy host. The supervisor below
+    // drops its own guard first, and with the default action back for that moment the second one
+    // killed this runner and left the descendants alive.
+    let _signals = crate::artifact_executor::SignalGuard::install()?;
     let result =
         crate::artifact_executor::supervised_group_code(Command::new(&argv[0]).args(&argv[1..]));
     // This runner is short-lived. Keep cleanup signals from killing the group

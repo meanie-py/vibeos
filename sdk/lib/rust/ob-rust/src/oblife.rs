@@ -10,6 +10,7 @@ use ntkrnl_sys::probe::*;
 use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 
 use crate::obhandle::ObpSetHandleAttributes;
+use crate::type_name::{self, Kind};
 use ntkrnl_sys::ddk::{
     _OBJECT_HEADER, _OBJECT_TYPE, _OBJECT_HEADER_HANDLE_INFO, _OBJECT_HEADER_NAME_INFO,
     _OBJECT_HEADER_CREATOR_INFO, _OBJECT_HEADER_QUOTA_INFO, _OBJECT_CREATE_INFORMATION,
@@ -49,7 +50,7 @@ use ntkrnl_sys::ddk::{
     PsGetCurrentProcessId, PsGetCurrentProcessSessionId, PsReturnSharedPoolQuota,
     SeCaptureSecurityDescriptor, SeComputeQuotaInformationSize,
     SeSinglePrivilegeCheck,
-    RtlCopyUnicodeString, RtlInitEmptyUnicodeString,
+    RtlInitEmptyUnicodeString,
     RtlUnicodeStringToAnsiString, RtlFreeAnsiString,
 };
 
@@ -509,6 +510,9 @@ pub unsafe extern "system" fn ObpCaptureObjectCreateInformation(
                     core::mem::size_of::<ULONG>(),
                     AccessMode,
                 ) {
+                    // As in the C exception handler, release any descriptor
+                    // captured before the QoS probe, just as on read failure.
+                    ObpReleaseObjectCreateInformation(ObjectCreateInfo);
                     return s;
                 }
             }
@@ -797,11 +801,7 @@ unsafe fn ObQueryTypeInfo(
             (*ObjectTypeInfo).TypeName.MaximumLength = (*ObjectType).Name.MaximumLength;
             (*ObjectTypeInfo).TypeName.Length = (*ObjectType).Name.Length;
 
-            core::ptr::copy_nonoverlapping(
-                (*ObjectType).Name.Buffer as *const u8,
-                InfoBuffer as *mut u8,
-                (*ObjectType).Name.Length as usize,
-            );
+            ntkrnl_sys::rtl::RtlCopyMemory(InfoBuffer.cast(), (*ObjectType).Name.Buffer.cast(), (*ObjectType).Name.Length as usize);
 
             *InfoBuffer.offset(((*ObjectType).Name.Length as usize / core::mem::size_of::<u16>()) as isize) = 0;
         },
@@ -888,6 +888,10 @@ pub unsafe extern "system" fn ObCreateObject(
     Status
 }
 
+/// # Safety
+/// The kernel caller supplies initialized descriptors and writable output.
+/// Keep the name and its counted storage readable and stable at this IRQL
+/// throughout validation, lookup, copying and conversion.
 #[no_mangle]
 pub unsafe extern "system" fn ObCreateObjectType(
     TypeName: PUNICODE_STRING,
@@ -903,14 +907,12 @@ pub unsafe extern "system" fn ObCreateObjectType(
     let HeaderSize: ULONG;
     let mut Status: NTSTATUS;
     let mut Context: OBP_LOOKUP_CONTEXT = core::mem::zeroed();
-    let mut p: PWCHAR;
     let mut i: ULONG;
-    let mut ObjectName: _UNICODE_STRING = core::mem::zeroed();
     let mut AnsiName: ANSI_STRING = core::mem::zeroed();
 
     if TypeName.is_null()
+        || !TypeName.is_aligned()
         || (*TypeName).Length == 0
-        || ((*TypeName).Length % core::mem::size_of::<u16>() as u16) != 0
         || ObjectTypeInitializer.is_null()
         || (*ObjectTypeInitializer).Length != core::mem::size_of::<_OBJECT_TYPE_INITIALIZER>() as USHORT
         || ((*ObjectTypeInitializer).InvalidAttributes & !OBJ_VALID_KERNEL_ATTRIBUTES) != 0
@@ -922,15 +924,18 @@ pub unsafe extern "system" fn ObCreateObjectType(
         return STATUS_INVALID_PARAMETER;
     }
 
-    p = (*TypeName).Buffer;
-    i = ((*TypeName).Length / core::mem::size_of::<u16>() as u16) as ULONG;
-    while i > 0 {
-        if *p == OBJ_NAME_PATH_SEPARATOR as u16 {
-            return STATUS_OBJECT_NAME_INVALID;
-        }
-        p = p.offset(1);
-        i -= 1;
-    }
+    // SAFETY: the kernel caller supplies readable, stable text through
+    // capture. Registration runs at paged-pool IRQL. From here on lookup,
+    // policy and publication all use the same immutable snapshot.
+    let capture = match unsafe { crate::ownership::NAMES.capture(crate::unicode_parts(*TypeName)) } {
+        Ok(name) => name,
+        Err(kernel_safety::CaptureError::Invalid(_)) => return STATUS_INVALID_PARAMETER,
+        Err(kernel_safety::CaptureError::NoMemory) => return STATUS_INSUFFICIENT_RESOURCES,
+    };
+    let Some(name) = type_name::inspect(capture.units(), OBJ_NAME_PATH_SEPARATOR as u16) else {
+        return STATUS_OBJECT_NAME_INVALID;
+    };
+    let mut ObjectName = crate::ownership::descriptor(capture.parts());
 
     ObpInitializeLookupContext(core::ptr::addr_of_mut!(Context));
 
@@ -939,7 +944,7 @@ pub unsafe extern "system" fn ObCreateObjectType(
 
         if !ObpLookupEntryDirectory(
             ObpTypeDirectoryObject,
-            TypeName,
+            core::ptr::addr_of_mut!(ObjectName),
             OBJ_CASE_INSENSITIVE,
             0u8,
             core::ptr::addr_of_mut!(Context),
@@ -949,19 +954,6 @@ pub unsafe extern "system" fn ObCreateObjectType(
             return STATUS_OBJECT_NAME_COLLISION;
         }
     }
-
-    ObjectName.Buffer = ExAllocatePoolWithTag(
-        PagedPool,
-        (*TypeName).MaximumLength as usize,
-        OB_NAME_TAG,
-    ) as PWCHAR;
-    if ObjectName.Buffer.is_null() {
-        ObpReleaseLookupContext(core::ptr::addr_of_mut!(Context));
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
-
-    ObjectName.MaximumLength = (*TypeName).MaximumLength;
-    RtlCopyUnicodeString(core::ptr::addr_of_mut!(ObjectName) as PUNICODE_STRING, TypeName as PCUNICODE_STRING);
 
     Status = ObpAllocateObject(
         core::ptr::null_mut(),
@@ -973,12 +965,13 @@ pub unsafe extern "system" fn ObCreateObjectType(
     );
     if !NT_SUCCESS(Status) {
         ObpReleaseLookupContext(core::ptr::addr_of_mut!(Context));
-        ExFreePool(ObjectName.Buffer as PVOID);
         return Status;
     }
 
     LocalObjectType = core::ptr::addr_of_mut!((*Header).Body) as POBJECT_TYPE;
-    (*LocalObjectType).Name = ObjectName;
+    // ObpAllocateObject copied the descriptor into the header on success.
+    // Its name info now owns the buffer. The type keeps a non-owning alias.
+    (*LocalObjectType).Name = crate::ownership::descriptor(capture.into_parts());
     (*Header).Flags |= OB_FLAG_KERNEL_MODE | OB_FLAG_PERMANENT;
 
     (*LocalObjectType).TotalNumberOfObjects = 0;
@@ -993,19 +986,23 @@ pub unsafe extern "system" fn ObCreateObjectType(
         (*LocalObjectType).TotalNumberOfObjects = 1;
         (*LocalObjectType).Key = TAG_OBJECT_TYPE;
     } else {
-        Status = RtlUnicodeStringToAnsiString(core::ptr::addr_of_mut!(AnsiName) as PANSI_STRING, TypeName as PCUNICODE_STRING, 1u8);
+        Status = RtlUnicodeStringToAnsiString(core::ptr::addr_of_mut!(AnsiName) as PANSI_STRING, core::ptr::addr_of!(ObjectName) as PCUNICODE_STRING, 1u8);
         if NT_SUCCESS(Status) {
-            i = 3;
-            while i >= AnsiName.Length as ULONG {
-                *AnsiName.Buffer.offset(i as isize) = b' ' as i8;
-                if i == 0 { break; }
-                i -= 1;
+            // The converter can allocate only Length + 1 bytes. Pad
+            // our tag locally and never read the buffer as an aligned ULONG.
+            let mut key = [b' '; 4];
+            let count = key.len().min(usize::from(AnsiName.Length));
+            if count != 0 {
+                // SAFETY: conversion initialized the counted prefix in a
+                // separate allocation. The copy is bounded by both lengths.
+                unsafe {
+                    core::ptr::copy_nonoverlapping(AnsiName.Buffer.cast(), key.as_mut_ptr(), count);
+                }
             }
-
-            (*LocalObjectType).Key = *(AnsiName.Buffer as *const ULONG);
+            (*LocalObjectType).Key = u32::from_le_bytes(key);
             RtlFreeAnsiString(core::ptr::addr_of_mut!(AnsiName));
         } else {
-            (*LocalObjectType).Key = *((*TypeName).Buffer as *const ULONG);
+            (*LocalObjectType).Key = name.fallback_key;
         }
     }
 
@@ -1037,18 +1034,9 @@ pub unsafe extern "system" fn ObCreateObjectType(
     if (*LocalObjectType).TypeInfo.UseDefaultObject != 0 {
         (*LocalObjectType).TypeInfo.ValidAccessMask |= SYNCHRONIZE;
         (*LocalObjectType).DefaultObject = core::ptr::addr_of_mut!(ObpDefaultObject) as PVOID;
-    } else if (*TypeName).Length == 8 && {
-        let buf = core::slice::from_raw_parts((*TypeName).Buffer, 4);
-        buf == &[b'F' as u16, b'i' as u16, b'l' as u16, b'e' as u16]
-    } {
+    } else if name.kind == Kind::File {
         (*LocalObjectType).DefaultObject = core::mem::offset_of!(_FILE_OBJECT, Event) as PVOID;
-    } else if (*TypeName).Length == 24 && {
-        let buf = core::slice::from_raw_parts((*TypeName).Buffer, 12);
-        buf == &[
-            b'W' as u16, b'a' as u16, b'i' as u16, b't' as u16, b'a' as u16, b'b' as u16,
-            b'l' as u16, b'e' as u16, b'P' as u16, b'o' as u16, b'r' as u16, b't' as u16,
-        ]
-    } {
+    } else if name.kind == Kind::WaitablePort {
         (*LocalObjectType).DefaultObject = core::mem::offset_of!(_LPCP_PORT_OBJECT, WaitEvent) as PVOID;
     } else {
         (*LocalObjectType).DefaultObject = core::ptr::null_mut();
@@ -1144,9 +1132,13 @@ pub unsafe extern "system" fn NtMakeTemporaryObject(ObjectHandle: HANDLE) -> NTS
     if Status != STATUS_SUCCESS {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(ObjectBody) = crate::HANDLE_REFS.adopt(ObjectBody) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    ObpSetPermanentObject(ObjectBody, 0u8);
-    ObDereferenceObject(ObjectBody);
+    ObpSetPermanentObject(ObjectBody.as_ptr(), 0u8);
+    drop(ObjectBody);
     STATUS_SUCCESS
 }
 
@@ -1176,6 +1168,10 @@ pub unsafe extern "system" fn NtCompareObjects(
     if status != STATUS_SUCCESS {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(first) = crate::HANDLE_REFS.adopt(first) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     let status = ObReferenceObjectByHandle(
         opaque_ptr(SecondObjectHandle),
         0,
@@ -1185,13 +1181,17 @@ pub unsafe extern "system" fn NtCompareObjects(
         core::ptr::null_mut(),
     );
     if status != STATUS_SUCCESS {
-        ObDereferenceObject(first);
+        drop(first);
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(second) = crate::HANDLE_REFS.adopt(second) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    let same = first == second;
-    ObDereferenceObject(second);
-    ObDereferenceObject(first);
+    let same = first.as_ptr() == second.as_ptr();
+    drop(second);
+    drop(first);
     if same { STATUS_SUCCESS } else { STATUS_NOT_SAME_OBJECT }
 }
 
@@ -1216,9 +1216,13 @@ pub unsafe extern "system" fn NtMakePermanentObject(ObjectHandle: HANDLE) -> NTS
     if Status != STATUS_SUCCESS {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(ObjectBody) = crate::HANDLE_REFS.adopt(ObjectBody) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    ObpSetPermanentObject(ObjectBody, 1u8);
-    ObDereferenceObject(ObjectBody);
+    ObpSetPermanentObject(ObjectBody.as_ptr(), 1u8);
+    drop(ObjectBody);
     STATUS_SUCCESS
 }
 
@@ -1511,15 +1515,19 @@ pub unsafe extern "system" fn NtSetInformationObject(
                     core::ptr::null_mut(),
                 );
                 if NT_SUCCESS(Status) {
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Directory) = crate::HANDLE_REFS.adopt(Directory) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
                     let mut LookupContext: OBP_LOOKUP_CONTEXT = core::mem::zeroed();
                     ObpInitializeLookupContext(core::ptr::addr_of_mut!(LookupContext));
 
-                    ObpAcquireDirectoryLockExclusive(Directory, core::ptr::addr_of_mut!(LookupContext));
-                    (*Directory).SessionId = PsGetCurrentProcessSessionId();
-                    ObpReleaseDirectoryLock(Directory, core::ptr::addr_of_mut!(LookupContext));
+                    ObpAcquireDirectoryLockExclusive(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
+                    (*Directory.as_ptr()).SessionId = PsGetCurrentProcessSessionId();
+                    ObpReleaseDirectoryLock(Directory.as_ptr(), core::ptr::addr_of_mut!(LookupContext));
 
                     ObpReleaseLookupContext(core::ptr::addr_of_mut!(LookupContext));
-                    ObDereferenceObject(Directory as PVOID);
+                    drop(Directory);
                 }
             }
         }

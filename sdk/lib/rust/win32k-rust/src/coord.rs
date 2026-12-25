@@ -5,17 +5,10 @@ use core::ffi::c_void;
 // on amd64+arm64. coord.c's FLOATOBJ_* (incl. Add/DivLong) come from here — the
 // LLM's local `extern "C"` decls were wrong ABI on i386 AND undefined on non-x86.
 use crate::floatobj::*;
-// EngMulDiv is glob-exported by BOTH win32k_sys and floatobj — explicit import
-// disambiguates (same underlying engine symbol).
-use win32k_sys::win32k::EngMulDiv;
 use ntkrnl_sys::base::STATUS_SUCCESS;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::rtl::RtlCopyMemory;
-
-extern "C" {
-    fn abs(n: i64) -> i64;
-}
 
 // FLOATOBJ constants (identity-matrix cells) — per-arch (struct on i386, f32 else).
 #[cfg(target_arch = "x86")] const FLOATOBJ_0: FLOATOBJ = FLOATOBJ { ul1: 0x00000000, ul2: 0x00000000 };
@@ -43,10 +36,10 @@ extern "system" {
 // (i386: both 4B, no overflow.) Helpers take *EXFORMOBJ; cast to *XFORMOBJ only
 // when forwarding to the exported EXFORMOBJ_* symbols.
 use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_iCombine, EXFORMOBJ_iInverse, EXFORMOBJ_iGetXform};
-#[inline(always)] unsafe fn XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { (*pxo).pmx = pmx; }
-#[inline(always)] unsafe fn XFORMOBJ_iSetXform(pxo: *mut EXFORMOBJ, pxform: *const XFORML) -> ULONG { EXFORMOBJ_iSetXform(pxo as *mut XFORMOBJ, pxform) }
+#[inline(always)] pub(crate) unsafe fn XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { (*pxo).pmx = pmx; }
+#[inline(always)] pub(crate) unsafe fn XFORMOBJ_iSetXform(pxo: *mut EXFORMOBJ, pxform: *const XFORML) -> ULONG { EXFORMOBJ_iSetXform(pxo as *mut XFORMOBJ, pxform) }
 #[inline(always)] unsafe fn XFORMOBJ_iCombine(pxo: *mut EXFORMOBJ, pxo1: *mut EXFORMOBJ, pxo2: *mut EXFORMOBJ) -> core::ffi::c_ulong { EXFORMOBJ_iCombine(pxo as *mut XFORMOBJ, pxo1 as *mut XFORMOBJ, pxo2 as *mut XFORMOBJ) }
-#[inline(always)] unsafe fn XFORMOBJ_iGetXform(pxo: *const EXFORMOBJ, pxform: *mut XFORML) -> u32 { EXFORMOBJ_iGetXform(pxo as *mut XFORMOBJ, pxform) }
+#[inline(always)] pub(crate) unsafe fn XFORMOBJ_iGetXform(pxo: *const EXFORMOBJ, pxform: *mut XFORML) -> u32 { EXFORMOBJ_iGetXform(pxo as *mut XFORMOBJ, pxform) }
 #[inline(always)] unsafe fn XFORMOBJ_iInverse(pxo: *mut EXFORMOBJ, pxo1: *mut EXFORMOBJ) -> ULONG { EXFORMOBJ_iInverse(pxo as *mut XFORMOBJ, pxo1 as *mut XFORMOBJ) }
 // SetLastNtError + MX_Set0 are FASTCALL (@Name@N on i386), cdecl elsewhere.
 #[cfg(target_arch = "x86")] extern "fastcall" {
@@ -59,9 +52,10 @@ use crate::xformobj::{EXFORMOBJ_iSetXform, EXFORMOBJ_iCombine, EXFORMOBJ_iInvers
 }
 
 // ── coord.h FORCEINLINE helpers (no exported symbol → local Rust impls) ──────
-// INTERNAL_APPLY_MATRIX mirrors dcutil.rs/line.rs verbatim (validated).
+// INTERNAL_APPLY_MATRIX: apply `matrix` to `count` points in place, FALSE as soon as a
+// coordinate does not fit a LONG. The crate's one copy (line.rs's now forwards here).
 #[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
+pub(crate) unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, count: INT) -> BOOL {
     let mut count = count as u32;
     while count != 0 {
         count -= 1;
@@ -93,7 +87,7 @@ unsafe fn DC_pmxWorldToPage(pdc: PDC) -> PMATRIX {
 }
 
 #[inline(always)]
-unsafe fn DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX {
+pub(crate) unsafe fn DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX {
     let m = (PAGE_XLATE_CHANGED | PAGE_EXTENTS_CHANGED | WORLD_XFORM_CHANGED) as core::ffi::c_ulong;
     if (*(*pdc).pdcattr).flXform & m != 0 {
         DC_vUpdateWorldToDevice(pdc);
@@ -110,7 +104,7 @@ unsafe fn DC_pmxDeviceToWorld(pdc: PDC) -> PMATRIX {
 }
 
 #[inline(always)]
-unsafe fn DC_pszlViewportExt(pdc: PDC) -> PSIZEL {
+pub(crate) unsafe fn DC_pszlViewportExt(pdc: PDC) -> PSIZEL {
     let pdcattr = (*pdc).pdcattr;
     if (*pdcattr).flXform & PAGE_EXTENTS_CHANGED as core::ffi::c_ulong != 0
         && (*pdcattr).iMapMode == MM_ISOTROPIC as i32
@@ -158,8 +152,9 @@ unsafe fn DC_vFixIsotropicMapping_impl(pdc: PDC) {
         return;
     }
 
-    let fx: i64 = abs(szlWindowExt.cx as i64 * szlViewportExt.cy as i64);
-    let fy: i64 = abs(szlWindowExt.cy as i64 * szlViewportExt.cx as i64);
+    // The C takes `abs`, for an int, of these LONG64 products and so cuts large ones off.
+    let fx: i64 = (szlWindowExt.cx as i64 * szlViewportExt.cy as i64).abs();
+    let fy: i64 = (szlWindowExt.cy as i64 * szlViewportExt.cx as i64).abs();
 
     if fx < fy {
         let s: i64 = if (szlWindowExt.cy ^ szlViewportExt.cx) > 0 { 1 } else { -1 };
@@ -458,11 +453,12 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     Size = (Count as ULONG) * (core::mem::size_of::<POINT>() as ULONG);
 
     Points = ExAllocatePoolWithTag(PagedPool, Size as SIZE_T, GDITAG_TEMP) as LPPOINT;
-    if Points.is_null() {
+    // SAFETY: both matrix operations and the copy out finish before release.
+    let Some(Points) = kernel_safety::PoolBuffer::adopt(Points, GDITAG_TEMP, ExFreePoolWithTag) else {
         DC_UnlockDc(pdc);
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return FALSE as BOOL;
-    }
+    };
 
     'leave: {
         Status = SafeProbeForWrite(UnsafePtOut as *mut _, Size, 1);
@@ -473,7 +469,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         // same exit a failed probe takes.
         if !NT_SUCCESS(Status)
             || !crate::copy::capture_from_user(
-                Points as *mut core::ffi::c_void,
+                Points.as_ptr() as *mut core::ffi::c_void,
                 UnsafePtsIn as *const core::ffi::c_void,
                 Size as usize,
             )
@@ -483,10 +479,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -501,7 +497,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         if ret != 0
             && !crate::copy::publish_to_user(
                 UnsafePtOut as *mut core::ffi::c_void,
-                Points as *const core::ffi::c_void,
+                Points.as_ptr() as *const core::ffi::c_void,
                 Size as usize,
             )
         {
@@ -511,7 +507,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     }
 
     DC_UnlockDc(pdc);
-    ExFreePoolWithTag(Points as *mut _, GDITAG_TEMP);
+    drop(Points);
     ret
 }
 
@@ -546,11 +542,12 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     Size = (Count as ULONG) * (core::mem::size_of::<POINT>() as ULONG);
 
     Points = ExAllocatePoolWithTag(PagedPool, Size as SIZE_T, GDITAG_TEMP) as LPPOINT;
-    if Points.is_null() {
+    // SAFETY: both matrix operations and the copy out finish before release.
+    let Some(Points) = kernel_safety::PoolBuffer::adopt(Points, GDITAG_TEMP, ExFreePoolWithTag) else {
         DC_UnlockDc(pdc);
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return FALSE as BOOL;
-    }
+    };
 
     'leave: {
         Status = SafeProbeForWrite(UnsafePtOut as *mut _, Size as _, 1);
@@ -561,7 +558,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         // same exit a failed probe takes.
         if !NT_SUCCESS(Status)
             || !crate::copy::capture_from_user(
-                Points as *mut core::ffi::c_void,
+                Points.as_ptr() as *mut core::ffi::c_void,
                 UnsafePtsIn as *const core::ffi::c_void,
                 Size as usize,
             )
@@ -571,10 +568,10 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
 
         match iMode as u32 {
             GdiDpToLp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxDeviceToWorld(pdc), Points.as_ptr(), Count);
             }
             GdiLpToDp => {
-                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points, Count);
+                ret = INTERNAL_APPLY_MATRIX(DC_pmxWorldToDevice(pdc), Points.as_ptr(), Count);
             }
             _ => {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -589,7 +586,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
         if ret != 0
             && !crate::copy::publish_to_user(
                 UnsafePtOut as *mut core::ffi::c_void,
-                Points as *const core::ffi::c_void,
+                Points.as_ptr() as *const core::ffi::c_void,
                 Size as usize,
             )
         {
@@ -599,7 +596,7 @@ pub unsafe extern "system" fn NtGdiTransformPoints(
     }
 
     DC_UnlockDc(pdc);
-    ExFreePoolWithTag(Points as *mut _, GDITAG_TEMP);
+    drop(Points);
     ret
 }
 #[no_mangle]
@@ -1336,20 +1333,20 @@ pub unsafe extern "system" fn IntGdiSetMapMode(dc: PDC, MapMode: i32) -> i32 {
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
         MM_LOENGLISH => {
-            (*pdcattr).szlWindowExt.cx = EngMulDiv(1000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
-            (*pdcattr).szlWindowExt.cy = EngMulDiv(1000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
+            (*pdcattr).szlWindowExt.cx = crate::math::eng_mul_div(1000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
+            (*pdcattr).szlWindowExt.cy = crate::math::eng_mul_div(1000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
             (*pdcattr).szlViewportExt.cx = (*pdcattr).szlVirtualDevicePixel.cx;
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
         MM_HIENGLISH => {
-            (*pdcattr).szlWindowExt.cx = EngMulDiv(10000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
-            (*pdcattr).szlWindowExt.cy = EngMulDiv(10000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
+            (*pdcattr).szlWindowExt.cx = crate::math::eng_mul_div(10000, (*pdcattr).szlVirtualDeviceMm.cx, 254);
+            (*pdcattr).szlWindowExt.cy = crate::math::eng_mul_div(10000, (*pdcattr).szlVirtualDeviceMm.cy, 254);
             (*pdcattr).szlViewportExt.cx = (*pdcattr).szlVirtualDevicePixel.cx;
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
         MM_TWIPS => {
-            (*pdcattr).szlWindowExt.cx = EngMulDiv(14400, (*pdcattr).szlVirtualDeviceMm.cx, 254);
-            (*pdcattr).szlWindowExt.cy = EngMulDiv(14400, (*pdcattr).szlVirtualDeviceMm.cy, 254);
+            (*pdcattr).szlWindowExt.cx = crate::math::eng_mul_div(14400, (*pdcattr).szlVirtualDeviceMm.cx, 254);
+            (*pdcattr).szlWindowExt.cy = crate::math::eng_mul_div(14400, (*pdcattr).szlVirtualDeviceMm.cy, 254);
             (*pdcattr).szlViewportExt.cx = (*pdcattr).szlVirtualDevicePixel.cx;
             (*pdcattr).szlViewportExt.cy = -(*pdcattr).szlVirtualDevicePixel.cy;
         }
@@ -1837,7 +1834,6 @@ pub unsafe extern "system" fn GreGetDCPoint(
     iPoint: UINT,
     Point: PPOINTL,
 ) -> BOOL {
-    let mut Ret: BOOL = 1;
     let pdc: *mut DC;
     let mut Size: SIZE = core::mem::zeroed();
     let pszlViewportExt: PSIZEL;
@@ -1853,38 +1849,31 @@ pub unsafe extern "system" fn GreGetDCPoint(
         return 0;
     }
 
-    match iPoint {
+    let result = match iPoint {
         GdiGetViewPortExt => {
             pszlViewportExt = DC_pszlViewportExt(pdc);
-            (*Point).x = (*pszlViewportExt).cx;
-            (*Point).y = (*pszlViewportExt).cy;
+            POINTL { x: (*pszlViewportExt).cx, y: (*pszlViewportExt).cy }
         }
         GdiGetWindowExt => {
-            (*Point).x = (*(*pdc).pdcattr).szlWindowExt.cx;
-            (*Point).y = (*(*pdc).pdcattr).szlWindowExt.cy;
+            let extent = (*(*pdc).pdcattr).szlWindowExt;
+            POINTL { x: extent.cx, y: extent.cy }
         }
-        GdiGetViewPortOrg => {
-            *Point = (*(*pdc).pdcattr).ptlViewportOrg;
-        }
-        GdiGetWindowOrg => {
-            *Point = (*(*pdc).pdcattr).ptlWindowOrg;
-        }
-        GdiGetDCOrg => {
-            *Point = (*pdc).ptlDCOrig;
-        }
+        GdiGetViewPortOrg => (*(*pdc).pdcattr).ptlViewportOrg,
+        GdiGetWindowOrg => (*(*pdc).pdcattr).ptlWindowOrg,
+        GdiGetDCOrg => (*pdc).ptlDCOrig,
         GdiGetAspectRatioFilter => {
             DC_vGetAspectRatioFilter(pdc, &mut Size);
-            (*Point).x = Size.cx;
-            (*Point).y = Size.cy;
+            POINTL { x: Size.cx, y: Size.cy }
         }
         _ => {
             EngSetLastError(ERROR_INVALID_PARAMETER);
-            Ret = 0;
+            DC_UnlockDc(pdc);
+            return 0;
         }
-    }
-
+    };
+    unsafe { Point.write(result) };
     DC_UnlockDc(pdc);
-    Ret
+    1
 }
 #[no_mangle]
 pub unsafe extern "system" fn GreSetDCOrg(
@@ -3459,3 +3448,68 @@ pub unsafe extern "system" fn NtGdiGetDCPoint(
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
+
+// ── coord.h's remaining inlines, ported once for the whole crate (2026-12-10) ──
+// They were path_rust_shims.c's cdecl `w32r_*` exports before; line.rs had its own copy.
+// XFORMOBJ here is win32k's EXFORMOBJ (xformobj.h `#define XFORMOBJ EXFORMOBJ`), a MATRIX*:
+// 8 bytes on 64-bit, so a local handed to XFORMOBJ_vInit must be an EXFORMOBJ.
+
+/// coord.h `INTERNAL_LPTODP`: the world-to-device matrix as it stands (no update).
+#[inline(always)]
+pub(crate) unsafe fn INTERNAL_LPTODP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
+    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxWorldToDevice), points, count as INT) as u8
+}
+
+/// coord.h `INTERNAL_DPTOLP`.
+#[inline(always)]
+pub(crate) unsafe fn INTERNAL_DPTOLP(dc: PDC, points: LPPOINT, count: u32) -> u8 {
+    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*dc).pdcattr).mxDeviceToWorld), points, count as INT) as u8
+}
+
+/// coord.h `IntLPtoDP`: refresh the world-to-device xform, then apply it.
+#[inline(always)]
+pub(crate) unsafe fn IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+    DC_vUpdateWorldToDevice(pdc);
+    INTERNAL_LPTODP(pdc, ppt, count)
+}
+
+/// coord.h `IntDPtoLP`.
+#[inline(always)]
+pub(crate) unsafe fn IntDPtoLP(pdc: PDC, ppt: LPPOINT, count: u32) -> u8 {
+    DC_vUpdateDeviceToWorld(pdc);
+    INTERNAL_DPTOLP(pdc, ppt, count)
+}
+
+/// coord.h `#define CoordLPtoDP(pdc, ppt) INTERNAL_LPTODP(pdc, ppt, 1)`.
+#[inline(always)]
+pub(crate) unsafe fn CoordLPtoDP(pdc: PDC, ppt: LPPOINT) -> u8 {
+    INTERNAL_LPTODP(pdc, ppt, 1)
+}
+
+/// coord.h `XFormToMatrix` (and `XForm2MatrixS`).
+#[inline(always)]
+pub(crate) unsafe fn XFormToMatrix(pmx: *mut MATRIX, pxform: *const XFORML) {
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
+    XFORMOBJ_vInit(&mut xo, pmx);
+    XFORMOBJ_iSetXform(&mut xo, pxform);
+}
+
+/// coord.h `MatrixToXForm` (and `MatrixS2XForm`).
+#[inline(always)]
+pub(crate) unsafe fn MatrixToXForm(pxform: *mut XFORML, pmx: *const MATRIX) {
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
+    XFORMOBJ_vInit(&mut xo, pmx as *mut MATRIX);
+    XFORMOBJ_iGetXform(&xo, pxform);
+}
+
+/// xformobj.h `#define XFORMOBJ_bApplyXform EXFORMOBJ_bApplyXform`, over an EXFORMOBJ.
+#[inline(always)]
+pub(crate) unsafe fn XFORMOBJ_bApplyXform(
+    pxo: *mut EXFORMOBJ,
+    iMode: u32,
+    cPoints: u32,
+    pvIn: *mut c_void,
+    pvOut: *mut c_void,
+) -> i32 {
+    crate::xformobj::EXFORMOBJ_bApplyXform(pxo as *mut XFORMOBJ, iMode, cPoints, pvIn, pvOut)
+}

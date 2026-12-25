@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ex::*;
@@ -29,11 +30,12 @@ pub unsafe extern "C" fn SubmitUrbSync(
     DeviceObject: PDEVICE_OBJECT,
     Urb: PURB,
 ) -> NTSTATUS {
-    let mut Event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut IoStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
-    KeInitializeEvent(&mut Event, _EVENT_TYPE_NotificationEvent, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0u8);
 
     let Irp = IoBuildDeviceIoControlRequest(
         IOCTL_INTERNAL_USB_SUBMIT_URB,
@@ -43,7 +45,7 @@ pub unsafe extern "C" fn SubmitUrbSync(
         core::ptr::null_mut(),
         0,
         1u8,
-        &mut Event,
+        event_ptr,
         &mut IoStatus,
     );
 
@@ -57,13 +59,9 @@ pub unsafe extern "C" fn SubmitUrbSync(
     Status = IoCallDriver(DeviceObject, Irp);
 
     if Status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut Event as *mut _ as *mut _,
-            _KWAIT_REASON_Executive,
-            0i32 as i8,
-            0u8,
-            core::ptr::null_mut(),
-        );
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         Status = IoStatus.__bindgen_anon_1.Status;
     }
 
@@ -332,7 +330,7 @@ pub unsafe extern "system" fn USBAudioPnPStop(
     Irp: PIRP,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPStop\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/usb/usbaudio/usbaudio.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -361,7 +359,7 @@ pub unsafe extern "system" fn USBAudioPnPRemove(
     Irp: PIRP,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPRemove\0".as_ptr() as *const i8,
         b"drivers/usb/usbaudio/usbaudio.c\0".as_ptr() as *const i8,
         391i32,
@@ -383,7 +381,7 @@ pub unsafe extern "system" fn USBAudioPnPSurpriseRemoval(
     Irp: PIRP,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPSurpriseRemoval\0".as_ptr() as PCHAR,
         b"drivers/usb/usbaudio/usbaudio.c\0"
             .as_ptr() as PCHAR,
@@ -413,7 +411,7 @@ pub unsafe extern "system" fn USBAudioPnPSetPower(
 ) {
     /* TODO: stop streams */
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"USBAudioPnPSetPower\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/usb/usbaudio/usbaudio.c\0"
             .as_ptr() as *const ::core::ffi::c_char,

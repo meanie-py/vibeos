@@ -2488,14 +2488,11 @@ const _LAYOUT_CHECKS_64: () = {
     assert!(core::mem::offset_of!(LOCK_INFORMATION, BelongsTo) == 160);
     assert!(core::mem::offset_of!(LOCK_INFORMATION, SharedLocks) == 168);
     assert!(core::mem::offset_of!(LOCK_INFORMATION, Generation) == 184);
-    // LOCK_SHARED_RANGE is private to this file; FileObject is our addition to the C.
-    assert!(core::mem::size_of::<LOCK_SHARED_RANGE>() == 56);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, Entry) == 0);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, Start) == 16);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, End) == 24);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, Key) == 32);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, ProcessId) == 40);
-    assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, FileObject) == 48);
 };
 #[cfg(target_pointer_width = "32")]
 const _LAYOUT_CHECKS_32: () = {
@@ -2507,12 +2504,23 @@ const _LAYOUT_CHECKS_32: () = {
     assert!(core::mem::offset_of!(LOCK_INFORMATION, BelongsTo) == 84);
     assert!(core::mem::offset_of!(LOCK_INFORMATION, SharedLocks) == 88);
     assert!(core::mem::offset_of!(LOCK_INFORMATION, Generation) == 96);
-    assert!(core::mem::size_of::<LOCK_SHARED_RANGE>() == 40);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, Entry) == 0);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, Start) == 8);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, End) == 16);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, Key) == 24);
     assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, ProcessId) == 28);
-    assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, FileObject) == 32);
 };
 // END OFFSET CHECKS
+// Hand-written, outside the generated block: LOCK_SHARED_RANGE appends FileObject to the C
+// layout (`rust_only` in tools/vibeos-codegen/src/module_offsets.toml), so the C cannot
+// supply these numbers. The prefix above is still checked against the C.
+#[cfg(target_pointer_width = "64")]
+const _LOCK_SHARED_RANGE_EXTENSION_64: () = {
+    assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, FileObject) == 48);
+    assert!(core::mem::size_of::<LOCK_SHARED_RANGE>() == 56);
+};
+#[cfg(target_pointer_width = "32")]
+const _LOCK_SHARED_RANGE_EXTENSION_32: () = {
+    assert!(core::mem::offset_of!(LOCK_SHARED_RANGE, FileObject) == 32);
+    assert!(core::mem::size_of::<LOCK_SHARED_RANGE>() == 40);
+};

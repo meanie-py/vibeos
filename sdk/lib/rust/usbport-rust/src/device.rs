@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -8,7 +9,7 @@ use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IoAllocateMdl, KEVENT, KeInitializeEvent, KeReleaseSemaphore, KeWaitForSingleObject, MmBuildMdlForNonPagedPool, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PIRP, PMDL, RtlCompareMemory, _KWAIT_REASON_Suspended};
+use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, KEVENT, KeInitializeEvent, KeReleaseSemaphore, KeWaitForSingleObject, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PIRP, RtlCompareMemory, _KWAIT_REASON_Suspended};
 use core::ffi::c_void;
 use crate::endpoint::{USBPORT_OpenPipe};
 use crate::usbport::{USBPORT_AllocateTransfer, USBPORT_USBDStatusToNtStatus};
@@ -70,11 +71,9 @@ pub unsafe extern "system" fn USBPORT_SendSetupPacket(
     const USBD_TRANSFER_DIRECTION: u32 = 0x00000001;
     const USBD_TRANSFER_DIRECTION_IN: u32 = 0x00000001;
     const BMREQUEST_DEVICE_TO_HOST: u32 = 1;
-    const USBD_FLAG_ALLOCATED_MDL: u32 = 0x00000002; // FIXED 2026-07-05: translation invented 0x8; verified vs usbport.h/usbmport.h
     const USBD_STATUS_INSUFFICIENT_RESOURCES: USBD_STATUS = 0xC0001000u32 as i32;
 
     let Urb: PURB;
-    let Mdl: PMDL;
     let mut USBDStatus: USBD_STATUS;
     let mut Event: KEVENT = core::mem::zeroed();
     let mut Status: NTSTATUS;
@@ -121,20 +120,11 @@ pub unsafe extern "system" fn USBPORT_SendSetupPacket(
 
         Status = STATUS_SUCCESS;
 
-        if Length != 0 {
-            Mdl = IoAllocateMdl(Buffer, Length, 0, 0, core::ptr::null_mut());
-
-            (*Urb).__bindgen_anon_1.UrbControlTransfer.TransferBufferMDL = Mdl;
-
-            if !Mdl.is_null() {
-                (*Urb).__bindgen_anon_1.UrbHeader.UsbdFlags |= USBD_FLAG_ALLOCATED_MDL;
-                MmBuildMdlForNonPagedPool(Mdl);
-            } else {
-                Status = USBPORT_USBDStatusToNtStatus(
-                    core::ptr::null_mut(),
-                    USBD_STATUS_INSUFFICIENT_RESOURCES,
-                );
-            }
+        if Length != 0 && !crate::urb::build_port_mdl(Urb) {
+            Status = USBPORT_USBDStatusToNtStatus(
+                core::ptr::null_mut(),
+                USBD_STATUS_INSUFFICIENT_RESOURCES,
+            );
         }
 
         if NT_SUCCESS(Status) {
@@ -173,6 +163,9 @@ pub unsafe extern "system" fn USBPORT_SendSetupPacket(
             }
         }
 
+        // If transfer allocation failed, completion never ran. After a
+        // successful wait the MDL has already been detached by completion.
+        crate::urb::release_port_mdl(Urb);
         InterlockedDecrement(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLock));
         ExFreePoolWithTag(Urb as PVOID, USB_PORT_TAG);
     } else {
@@ -874,19 +867,14 @@ pub unsafe extern "system" fn USBPORT_RemoveDeviceHandle(
     DeviceHandle: PUSBPORT_DEVICE_HANDLE,
 ) {
     let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    RemoveEntryList(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLink));
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        OldIrql,
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).DeviceHandleSpinLock).cast(), || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*DeviceHandle).DeviceHandleLink));
+        })
+    });
 }
 
 #[no_mangle]
@@ -895,39 +883,29 @@ pub unsafe extern "system" fn USBPORT_ValidateDeviceHandle(
     DeviceHandle: PUSBPORT_DEVICE_HANDLE,
 ) -> BOOLEAN {
     let FdoExtension: PUSBPORT_DEVICE_EXTENSION;
-    let mut OldIrql: KIRQL = 0;
-    let mut HandleList: PLIST_ENTRY;
-    let CurrentHandle: PUSBPORT_DEVICE_HANDLE;
-    let mut Result: BOOLEAN = 0;
 
     FdoExtension = (*FdoDevice).DeviceExtension as PUSBPORT_DEVICE_EXTENSION;
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        core::ptr::addr_of_mut!(OldIrql),
-    );
-    if !DeviceHandle.is_null() {
-        HandleList = (*FdoExtension).DeviceHandleList.Flink;
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*FdoExtension).DeviceHandleSpinLock).cast(), || {
+            if !DeviceHandle.is_null() {
+                let mut HandleList = (*FdoExtension).DeviceHandleList.Flink;
 
-        while HandleList != core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleList) {
-            let CurrentHandle = (HandleList as *mut u8)
-                .offset(-(core::mem::offset_of!(USBPORT_DEVICE_HANDLE, DeviceHandleLink) as isize))
-                as PUSBPORT_DEVICE_HANDLE;
+                while HandleList != core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleList) {
+                    let CurrentHandle = (HandleList as *mut u8)
+                        .offset(-(core::mem::offset_of!(USBPORT_DEVICE_HANDLE, DeviceHandleLink) as isize))
+                        as PUSBPORT_DEVICE_HANDLE;
 
-            if CurrentHandle == DeviceHandle {
-                Result = 1;
-                break;
+                    if CurrentHandle == DeviceHandle {
+                        return 1;
+                    }
+
+                    HandleList = (*HandleList).Flink;
+                }
             }
-
-            HandleList = (*HandleList).Flink;
-        }
-    }
-    KeReleaseSpinLock(
-        (core::ptr::addr_of_mut!((*FdoExtension).DeviceHandleSpinLock) as *mut usize),
-        OldIrql,
-    );
-
-    return Result;
+            0
+        })
+    })
 }
 
 #[no_mangle]
@@ -1177,7 +1155,7 @@ pub unsafe extern "system" fn USBPORT_CreateDevice(
     (*PipeHandle).Flags = PIPE_HANDLE_FLAG_CLOSED;
 
     (*PipeHandle).EndpointDescriptor.bLength =
-        core::mem::size_of_val(&(*PipeHandle).EndpointDescriptor) as UCHAR;
+        core::mem::size_of::<_USB_ENDPOINT_DESCRIPTOR>() as UCHAR;
     (*PipeHandle).EndpointDescriptor.bDescriptorType = USB_ENDPOINT_DESCRIPTOR_TYPE;
 
     if (*DeviceHandle).DeviceSpeed == UsbLowSpeed {

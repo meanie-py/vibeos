@@ -28,6 +28,8 @@ ExInterlocked
 EtwActivity
 EtwProvider
 ExPool2
+WmiTraceMessage
+SscanfS
 ExPools
 ExPushLock
 ExResource
@@ -37,12 +39,15 @@ ExSingleList
 ExUuid
 Example
 FeatureConfig
+FsRtlContexts
 FsRtlDissect
 FsRtlExpression
 FsRtlLegal
 FsRtlMcb
 FsRtlRemoveDotsFromPath
 FsRtlTunnel
+HalDmaExports
+HalPciConfig
 HalPortIo
 HalSystemInfo
 # QUARANTINED 2026-07-10 (amd64 sweep 1): BUGCHECK 0x1E — RtlRaiseStatus(0xC0000005)
@@ -53,6 +58,7 @@ IoCreateFile
 IoDeviceInterface
 IoDeviceProperty
 IoEvent
+IoFsRegistration
 # QUARANTINED 2026-07-10 (amd64 sweep 2): BUGCHECK 0x1E — AV in
 # MiFindEmptyAddressRangeInTree+0x173 (Rust, ARM3/vadnode.rs:370). Triage owed — real
 # kernel-bug candidate in the VAD-tree range search. Quest doc has details.
@@ -76,6 +82,7 @@ IoFilesystem
 IoInterrupt
 IoIrp
 IoMdl
+IoTimer
 IoVolume
 # UN-QUARANTINED 2026-07-17: fixed. The vibeos "KD forced off" config disables KD WITHOUT setting
 # KdPitchDebugger, so KdRefreshDebuggerNotPresent (only early-outs on KdPitchDebugger) → KdExitDebugger
@@ -90,11 +97,14 @@ KeFloatPointState
 KeGuardedMutex
 KeIrql
 KeMutex
+KeNmi
 KeSpinLock
 KeTimer
 MmMapIoSpaceEx
 MmMdl
 MmSection
+MmUnmapFlush
+MmFlushImage
 # QUARANTINED 2026-07-10 (amd64 sweep 4): BUGCHECK 0xDA SYSTEM_PTE_MISUSE subcode
 # 0x101, P3=tag 'KmRM' — MmAllocateMappingAddress/MmFreeMappingAddress reserved-mapping
 # path (Rust mdlsup.rs). Triage owed; quest doc has details.
@@ -122,6 +132,7 @@ NpfsFileInfo
 NpfsReadWrite
 NpfsVolumeInfo
 ObHandle
+ObOpenCreating
 ObQuery
 ObReference
 ObSecurity
@@ -131,6 +142,7 @@ ObSecurity
 ObSymbolicLink
 ObType
 ObTypes
+PsJob
 PsNotify
 PsQuota
 RtlAvlTreeKM
@@ -231,6 +243,7 @@ MmMapLockedPagesSpecifyCache
 NtCreateSection
 NtSystemDebugControl
 PoIrp
+PsExitTeb
 RtlAvlTree
 # QUARANTINED 2026-07-11: NO-END exit=128 — the USER-MODE twin of RtlExceptionKM.
 # RE-TRIAGED 2026-07-25 — the old "expected-fail, not an OS bug" reading is WRONG, and
@@ -282,3 +295,12 @@ TcpIpTdi
 # agreed (row banked in kmtest.txt). The history above is the audit trail.
 TcpIpConnect
 RtlCaptureContextUM
+# Added 2026-12-22: ReactOS hides these from kmtest's own list, so no sweep had ever run them. The
+# Cc ones load their own file-system driver. The baseline header explains their failing rows.
+ExTimer
+CcSetFileSizes
+CcMapData
+CcPinRead
+CcPinMappedData
+CcCopyRead
+CcCopyWrite

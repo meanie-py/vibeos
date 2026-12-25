@@ -24,6 +24,26 @@ pub fn keep_going(args: &Value) -> Vec<String> {
     }
 }
 const PRIME: &[&str] = &["host-tools", "asm", "psdk", "xdk", "bugcodes", "errcodes"];
+/// The RPC client headers widl writes beside the modules that include them (`*_c.h`). No PRIME
+/// target makes them, and scan_struct_vs_clang compiles C that includes six (dnsapi's and
+/// advapi32's), so a headers-only tree could not probe those structs.
+/// The ninja target `build --usermode` builds (sdk/cmake/CMakeMacros.cmake).
+pub const USERMODE_TARGET: &str = "usermode";
+/// The receipt name a `--usermode` build records under (warmth::record's `arch`).
+pub const USERMODE_RECEIPT_ARCH: &str = "i386-usermode";
+fn client_headers(build_ninja: &str) -> Vec<String> {
+    let mut out: Vec<String> = build_ninja
+        .lines()
+        .filter_map(|l| l.strip_prefix("build ")?.split_once(": CUSTOM_COMMAND"))
+        .filter_map(|(outputs, _)| outputs.split(" | ").next())
+        .flat_map(str::split_whitespace)
+        .filter(|o| o.ends_with("_c.h"))
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
 /// Re-run the SysWOW64 closure that wow64cpu's CMakeLists computed at configure time and
 /// recorded in `wow64-closure.snapshot` (argv, then the result, both `@SRC@`-relative). It
 /// reads build-i386's binaries, which are not configure inputs, so an i386 rebuild that
@@ -50,6 +70,32 @@ fn wow64_closure_check(b: &mut Build<'_>) -> Result<()> {
     };
     let src = format!("{}/", b.repo.display());
     let argv: Vec<String> = argv.split('\t').map(|a| a.replace("@SRC@/", &src)).collect();
+    // Guests are opt-in roots, admitted by `if(EXISTS)` when the snapshot was written
+    // (wow64cpu/CMakeLists.txt): a seed configured beside a build-i386-tests carries
+    // user32_winetest.exe, and a tree without one drops it. Say that rather than "no
+    // longer resolves", which reads as a broken closure; the re-configure drops the root,
+    // so the next check is honestly "unchanged".
+    let absent: Vec<&str> = argv
+        .iter()
+        .filter(|a| a.ends_with(".exe") && a.starts_with(&src) && !Path::new(a.as_str()).exists())
+        .map(|a| a.strip_prefix(&src).unwrap_or(a))
+        .collect();
+    if !absent.is_empty() {
+        let mut salient: Vec<String> = absent.iter().map(|a| format!("absent: {a}")).collect();
+        salient.truncate(12);
+        std::fs::write(&path, format!("{head}\n# re-run by build: opt-in root absent\n"))
+            .map_err(|e| Error::new(format!("{}: {e}", path.display())))?;
+        return b.stage(
+            "wow64-closure",
+            "warn",
+            format!(
+                "{} guest root(s) the last configure saw are absent here (opt-in guests drop out; a missing ladder guest is named by the re-configure); re-configuring",
+                absent.len()
+            ),
+            0,
+            json!(salient),
+        );
+    }
     let out = std::process::Command::new("python3")
         .args(&argv)
         .current_dir(b.repo)
@@ -93,6 +139,10 @@ struct Build<'a> {
     jobs: Vec<String>,
     /// The caller's environment, which the build mechanisms read their knobs from.
     host_env: Value,
+    /// When the previous stage was recorded: each stage's `seconds` is the time since, so a
+    /// summary shows where an unchanged build's tail goes (every stage said 0 until
+    /// 2026-12-21, and a 13 s tail after build-index had no owner).
+    lap: std::time::Instant,
 }
 impl Build<'_> {
     /// A build mechanism, run in this session against the same host: facts and
@@ -128,7 +178,9 @@ impl Build<'_> {
         code: i64,
         salient: Value,
     ) -> Result<()> {
-        self.host.call("stage",json!({"name":name,"status":status,"detail":detail.into(),"exit":code,"seconds":0.,"salient":salient}))?;
+        let seconds = self.lap.elapsed().as_secs_f64();
+        self.host.call("stage",json!({"name":name,"status":status,"detail":detail.into(),"exit":code,"seconds":seconds,"salient":salient}))?;
+        self.lap = std::time::Instant::now();
         Ok(())
     }
     fn classify(&mut self, cls: &str) -> Result<()> {
@@ -194,10 +246,77 @@ impl Build<'_> {
         self.command(cmd, stage, timeout, true)
     }
 }
+impl Build<'_> {
+    /// Size the disk hold from what ninja is about to run, before it writes anything. A dry run
+    /// plans every step a restat might still spare, so it counts high, not low. Like the
+    /// noop-check below it reads a manifest without the regenerate edge, or `-n` would stop
+    /// there. Without a count the build holds the whole budget.
+    fn size_disk_hold(&mut self, targets: &[String]) -> Result<()> {
+        let copy = self.dir.join("CMakeFiles/disk-plan.ninja");
+        let stripped = std::fs::read_to_string(self.dir.join("build.ninja"))
+            .ok()
+            .and_then(|text| crate::build_policy::without_regen_edge(&text));
+        let mut steps = None;
+        if let Some(text) = stripped {
+            std::fs::write(&copy, text)?;
+            let mut dry: Vec<String> =
+                ["ninja", "-f", "CMakeFiles/disk-plan.ninja", "-n"].map(str::to_owned).into();
+            dry.extend(targets.iter().cloned());
+            let cp = self.command(dry, "disk-plan", 900, true);
+            let _ = std::fs::remove_file(&copy);
+            let cp = cp?;
+            let out = s(&cp, "stdout", "");
+            if cp["returncode"] == 0 {
+                steps = if out.lines().any(|l| l.trim_end() == "ninja: no work to do.") {
+                    Some(0)
+                } else {
+                    crate::diskspace::ninja_progress(out).map(|(_, total)| total)
+                };
+            }
+        }
+        self.host.call("build_reservation_size", json!({"steps": steps}))?;
+        Ok(())
+    }
+}
+/// Whether the main targets need a second ninja after the optional passes. Skipping takes
+/// positive evidence: every optional pass said it had no work. Not .ninja_log mtimes: an
+/// edge that ran and left an old mtime on its output logs that old mtime, and an unreadable
+/// log would read as "nothing rewritten". Output without ninja's line (cut off, empty)
+/// counts as work. Deferred x86-64 guests need the pass ahead of their restage.
+fn needs_reaffirm(deferred_guests: bool, optional_output: &[String]) -> bool {
+    deferred_guests
+        || optional_output
+            .iter()
+            .any(|out| !out.lines().any(|l| l.trim_end() == "ninja: no work to do."))
+}
+
+#[cfg(test)]
+mod reaffirm_tests {
+    use super::needs_reaffirm;
+
+    #[test]
+    fn only_optional_passes_that_all_had_no_work_skip_the_reaffirm() {
+        let idle = "[0/2] Re-checking globbed directories...\nninja: no work to do.\n".to_owned();
+        let built = "[1/2] Cargo-linking ntkrnlmp.exe\n[2/2] Linking\n".to_owned();
+        assert!(!needs_reaffirm(false, &[]), "no optional target");
+        assert!(!needs_reaffirm(false, &[idle.clone(), idle.clone()]));
+        assert!(needs_reaffirm(false, &[idle.clone(), built]), "one pass rebuilt something");
+        assert!(needs_reaffirm(true, &[]), "deferred guests");
+        assert!(needs_reaffirm(true, &[idle]), "deferred guests");
+        assert!(needs_reaffirm(false, &[String::new()]), "no output is no evidence");
+        assert!(needs_reaffirm(false, &["note: ninja: no work to do. (quoted)".into()]));
+    }
+}
+
 pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let args = a["args"].clone();
     let arch = s(a, "arch", "").to_owned();
     crate::arch(&arch)?;
+    if args["hal_pic"] == true {
+        return Err(
+            "--hal-pic built the i386 kernel's PIC HAL, and the i386 kernel is gone".into(),
+        );
+    }
     let dir = a["build_dir"]
         .as_str()
         .map(PathBuf::from)
@@ -212,13 +331,30 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         env: Value::Null,
         jobs: strings(&a["ninja_jobs"]),
         host_env: a["host_env"].clone(),
+        lap: std::time::Instant::now(),
     };
     let cfg = &a["cfg"];
     let cold = a["cold"] == true;
     let headers = args["headers_only"] == true;
+    let tests = args["test_tree"] == true;
+    // Both partial builds skip everything that serves media: payload staging, WoW64 guests,
+    // the arm64 CPU, and (after ninja-prime) the livecd pass and its stamp.
+    let partial = headers || tests;
+    // `--usermode` (i386 only): the `usermode` target (vibeos_add_usermode_target in
+    // sdk/cmake/CMakeMacros.cmake) in place of livecd. Everything amd64's SysWOW64, the
+    // ladder, the system32 twins and arm64's FEX staging read from build-i386, and no kernel,
+    // HAL, driver, boot loader or boot media.
+    let usermode = args["usermode"] == true;
     let artifact_env = &a["artifact_env"];
     // The tree `git add -A` would commit; None when git cannot say (never fatal here).
-    let start = json!(crate::warmth::worktree_tree(b.repo).ok());
+    let name = if tests { crate::warmth::test_tree_name } else { crate::warmth::worktree_tree };
+    let start = match name(b.repo) {
+        Ok(tree) => json!(tree),
+        Err(e) => {
+            eprintln!("[build] the source tree has no name: {e}");
+            Value::Null
+        }
+    };
     b.helper("failure_hook", json!({"tree":start}))?;
     let iso = crate::cli_build_checks::isolation_verdict(b.repo, &b.dir);
     if iso["ok"] != true {
@@ -243,7 +379,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .filter(|(_, k)| args[*k] != true)
         .map(|(k, _)| k)
         .collect::<Vec<_>>();
-    let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":s(&args,"winetests","").split_whitespace().collect::<Vec<_>>().join(" ")});
+    let values = json!({"VIBEOS_WINETEST_SKIP":s(&args,"winetest_skip","").trim(),"VIBEOS_WINETEST_ONLY":s(&args,"winetest_only","").trim(),"ROSTESTS_WINETESTS":winetest_suites(&s(&args,"winetests",""))});
     let wrapped = b.mechanism(
         "canonize",
         json!({"flags":flags,"sticky":sticky,"values":values,
@@ -254,7 +390,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     b.wrapped = wrapped == true;
     let mut stamped = json!([]);
-    if !headers {
+    if !partial {
         let mut options = crate::build_policy::storage_options(
             &b.dir,
             &args["rust_storage_shards"],
@@ -283,10 +419,6 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     String::new()
                 },
             ),
-            (
-                "VIBEOS_ARTIFACT_TOOLCHAIN_ID",
-                s(artifact_env, "VIBEOS_ARTIFACT_TOOLCHAIN_ID", "").into(),
-            ),
         ] {
             if crate::build_policy::cmake_value(&b.dir, key) != val {
                 options.push(format!("-D{key}={val}"));
@@ -309,11 +441,15 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 return b.finish();
             }
         }
-        stamped = b.mechanism("stage_payloads", json!({}))?;
-        if stamped.is_null() {
-            return b.finish();
+        // Payloads ride boot media; a user-mode build makes none.
+        if !usermode {
+            stamped = b.mechanism("stage_payloads", json!({}))?;
+            if stamped.is_null() {
+                return b.finish();
+            }
         }
     }
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |t| t.as_secs_f64());
     if cold {
         b.mechanism("clean", json!({}))?;
         if artifact_env.is_object() {
@@ -333,6 +469,12 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         return b.finish();
     }
     b.env = setup["env"].clone();
+    // A verifying body-store session only sees requests that reach Cargo, and a cell hit would
+    // skip it. A plain clean build may take hits: their key covers every input. `repro verify`
+    // must not, and passes VIBEOS_CELL_CACHE=0 itself.
+    if args["artifact_store_verify"] == true {
+        b.env["VIBEOS_CELL_CACHE"] = json!("0");
+    }
     let cache = setup["cache"].clone();
     let caching = setup["caching"] == true;
     let mut deferred = vec![];
@@ -343,7 +485,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     // refuses those guests as stale, which names the fix).
     let stages_guests = b.arch == "amd64"
         || (b.arch == "arm64" && std::env::var("VIBEOS_FEX").as_deref() == Ok("1"));
-    if stages_guests && !headers && args["no_wow64_stage"] != true {
+    if stages_guests && !partial && args["no_wow64_stage"] != true {
         let r = b.mechanism("refresh_guests", json!({"stage":"wow64-guests"}))?;
         if r == false {
             return b.finish();
@@ -352,16 +494,60 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             deferred = strings(&r);
         }
     }
-    if b.arch == "amd64" && !headers && args["no_wow64_stage"] != true {
+    if b.arch == "amd64" && !partial && args["no_wow64_stage"] != true {
         wow64_closure_check(&mut b)?;
     }
-    if b.arch == "arm64" && !headers && b.mechanism("refresh_cpu", json!({}))? != true {
+    if b.arch == "arm64" && !partial && b.mechanism("refresh_cpu", json!({}))? != true {
         return b.finish();
     }
+    // VIBEOS_BUILD_TIMEOUT (default 3600 s) is the budget for EVERY ninja stage. prime,
+    // reaffirm and restage each had a literal 1800 s that no override could reach. An amd64
+    // build died at ninja-prime's 1800 s (upstream-sync, 20261208-080817-z53eL1-build-amd64);
+    // a rerun of the same stage took 22 s.
+    let timeout = a["ninja_timeout"].as_u64().ok_or("invalid ninja timeout")?;
+    // A test tree builds ONLY its suites' own closure, and skips ninja-prime: prime links Rust
+    // cells (genincdata...), and the link engine reads the canonical build-<arch>
+    // (reactos-link's build_dir), not this one. A Wine suite's closure has no link cell; its
+    // CRT staticlibs build with target dirs inside the test tree.
+    if tests {
+        let targets = test_tree_targets(&s(&args, "winetests", ""), args["apitests"] == true);
+        let cp = b.ninja(targets.clone(), "ninja-tests", timeout, false)?;
+        if cp["returncode"] != 0 {
+            b.fail_command("ninja-tests", &cp, "")?;
+            return b.finish();
+        }
+        b.stage("ninja-tests", "ok", targets.join("+"), 0, json!([]))?;
+        // What a payload checks before staging from this dir: the source tree the suites
+        // were built from (crate::warmth::test_tree_name, taken before the build started) and
+        // which suites. Any later source change makes it stale; the payload refuses then.
+        if let Some(tree) = start.as_str() {
+            std::fs::write(
+                b.dir.join(TEST_TREE_STAMP),
+                json!({"tree": tree, "suites": winetest_suites(&s(&args, "winetests", ""))})
+                    .to_string(),
+            )?;
+        } else {
+            b.stage("test-tree", "fail", "git could not name the source tree to stamp", 1, json!([]))?;
+            return b.finish();
+        }
+        b.stage(
+            "test-tree",
+            "warn",
+            format!("partial build in {}; no boot media or stamp", b.dir.display()),
+            0,
+            json!([]),
+        )?;
+        return b.finish();
+    }
+    let mut prime: Vec<String> = PRIME.iter().map(|s| s.to_string()).collect();
+    if headers {
+        let ninja = std::fs::read_to_string(b.dir.join("build.ninja")).unwrap_or_default();
+        prime.splice(0..0, client_headers(&ninja));
+    }
     let cp = b.ninja(
-        PRIME.iter().map(|s| s.to_string()).collect(),
+        prime,
         "ninja-prime",
-        1800,
+        timeout,
         false,
     )?;
     if cp["returncode"] != 0 {
@@ -376,6 +562,41 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             "headers-only",
             "warn",
             "partial build; no boot media or stamp",
+            0,
+            json!([]),
+        )?;
+        return b.finish();
+    }
+    if usermode {
+        b.size_disk_hold(&[USERMODE_TARGET.into()])?;
+        let cp = b.ninja(vec![USERMODE_TARGET.into()], "ninja-usermode", timeout, false)?;
+        if cp["returncode"] != 0 {
+            b.fail_command("ninja-usermode", &cp, "")?;
+            return b.finish();
+        }
+        b.stage("ninja-usermode", "ok", USERMODE_TARGET, 0, json!([]))?;
+        b.host
+            .call("set_run", json!({"extra":{"partial":"usermode"}}))?;
+        // A receipt under its own name (`<tree>.i386-usermode.json`): a `build_arch: i386`
+        // payload stages exactly the user-mode programs this built, so payload_build
+        // accepts it, while every reader of `.i386.json` (warmth, land) still means a
+        // full build. Same inputs-moved guard as the full flow: a tree edited mid-build
+        // gets no receipt.
+        let moved = b.mechanism("inputs_moved", json!({"tree":start}))?;
+        if moved.as_array().is_some_and(|s| !s.is_empty()) {
+            b.classify("BUILD_INPUTS_MOVED")?;
+            let paths = strings(&moved);
+            b.stage("inputs-moved","fail",format!("{} build input(s) changed while this build ran; no receipt written. Rebuild.",paths.len()),0,json!(paths.into_iter().take(8).collect::<Vec<_>>()))?;
+            return b.finish();
+        }
+        match crate::warmth::record(b.repo, USERMODE_RECEIPT_ARCH, crate::trim::now()) {
+            Ok(tree) => b.stage("warm-receipt", "ok", format!("{USERMODE_RECEIPT_ARCH} tree {}", tree.chars().take(12).collect::<String>()), 0, json!([]))?,
+            Err(error) => b.stage("warm-receipt", "warn", format!("not recorded: {error}"), 0, json!([]))?,
+        }
+        b.stage(
+            "usermode",
+            "warn",
+            "user mode only: no kernel, boot media or stamp (amd64/arm64 stage SysWOW64 from it)",
             0,
             json!([]),
         )?;
@@ -409,6 +630,21 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             targets.push(t)
         }
     }
+    // Every link a shipped image carries, not just livecd's: bootcd's setup programs
+    // (reactos.exe, usetup.exe, setuplib.dll, fdebug.exe) are outside the livecd target, so a
+    // built tree never had their depfiles and port_audit could not say what they link.
+    match shipped_image_links(&b.dir, &targets) {
+        Ok(links) => {
+            let extra: Vec<String> = links.into_iter().filter(|l| !targets.contains(l)).collect();
+            b.host.call("log", json!({"header": "image-links", "text": format!(
+                "{} link(s) a shipped image carries outside the targets:\n{}", extra.len(), extra.join("\n"))}))?;
+            targets.extend(extra);
+        }
+        Err(e) => {
+            b.stage("targets", "fail", e, 0, json!([]))?;
+            return b.finish();
+        }
+    }
     if targets.iter().any(|t| t.is_empty() || t.starts_with('-')) {
         b.stage(
             "targets",
@@ -428,7 +664,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     let mut full_targets = targets.clone();
     full_targets.extend(cohab.clone());
-    let timeout = a["ninja_timeout"].as_u64().ok_or("invalid ninja timeout")?;
+    b.size_disk_hold(&full_targets)?;
     let cp = b.ninja(full_targets.clone(), "ninja", timeout, true)?;
     if cp["returncode"] != 0 {
         b.fail_command("ninja", &cp, "")?;
@@ -438,6 +674,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if b.mechanism("verify_flags", json!({}))? != true {
         return b.finish();
     }
+    let mut optional_output: Vec<String> = Vec::new();
     for target in strings(&cfg["ninja_targets_optional"]) {
         let cp = b.ninja(
             vec![target.clone()],
@@ -448,6 +685,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         let name = format!("opt:{target}");
         if cp["returncode"] == 0 {
             b.stage(&name, "ok", "", 0, json!([]))?;
+            optional_output.push(s(&cp, "stdout", "").to_owned());
             continue;
         }
         let blob = format!("{}{}", s(&cp, "stdout", ""), s(&cp, "stderr", ""));
@@ -462,7 +700,29 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
-    let cp = b.ninja(full_targets.clone(), "ninja-reaffirm", 1800, true)?;
+    // The re-affirm relinks what an optional pass's shared cells re-emitted after the main
+    // pass (98a6588e396: `ninja ntkrnlmp` rebuilt libkernel_rust.a under a finished
+    // ntoskrnl.exe). When none of them had work, a re-affirm is a second full no-op ninja:
+    // 3.4 s of an unchanged i386 build, which has no optional targets at all (2026-12-21).
+    let reaffirm = needs_reaffirm(!deferred.is_empty(), &optional_output);
+    if !reaffirm {
+        b.stage(
+            "ninja-reaffirm",
+            "ok",
+            "skipped — no optional pass had work to do",
+            0,
+            json!([]),
+        )?;
+    }
+    if reaffirm {
+    // What the re-affirm rewrote comes from .ninja_log (build_policy::ninja_log_edges), not
+    // from its progress lines, which also count the output-less utility edges (livecd
+    // packaging) that run on every invocation, so an idle tree could never read no-op.
+    let ninja_log = b.dir.join(".ninja_log");
+    let since_ns = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let cp = b.ninja(full_targets.clone(), "ninja-reaffirm", timeout, true)?;
     if cp["returncode"] != 0 {
         b.fail_command(
             "ninja-reaffirm",
@@ -471,7 +731,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         )?;
         return b.finish();
     }
-    let relinked = crate::build_policy::ninja_work(s(&cp, "stdout", ""))? as u64;
+    let log = std::fs::read_to_string(&ninja_log).unwrap_or_default();
+    let relinked = crate::build_policy::ninja_log_edges(&log, &b.dir, since_ns);
+    // Progress lines that rewrote no file: utility edges, and cmake's own regeneration.
+    let always_run = crate::build_policy::ninja_work(s(&cp, "stdout", ""))?.saturating_sub(relinked);
+    let relinked = relinked as u64;
     if !deferred.is_empty() {
         let r = b.mechanism("refresh_guests", json!({"stage":"wow64-guests-x64"}))?;
         if r != true {
@@ -491,7 +755,7 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
             return b.finish();
         }
-        let cp = b.ninja(full_targets.clone(), "ninja-restage", 1800, true)?;
+        let cp = b.ninja(full_targets.clone(), "ninja-restage", timeout, true)?;
         if cp["returncode"] != 0 {
             b.fail_command(
                 "ninja-restage",
@@ -507,12 +771,100 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         "ok",
         if relinked > 0 {
             format!("relinked {relinked} target(s) invalidated by the optional passes")
+        } else if always_run > 0 {
+            format!("no-op — optional passes invalidated nothing ({always_run} edge(s) ran that rewrote no file, e.g. livecd packaging)")
         } else {
             "no-op — optional passes invalidated nothing".into()
         },
         0,
         json!([]),
     )?;
+    }
+    // A build that has just finished must have nothing left to do. A target that is never up
+    // to date (an absolute-path depfile, an output rewritten every run, a timestamp from the
+    // future) otherwise costs every later build its rebuild in silence: 2bfd14cfd1c's widl
+    // depfile relinked 182 targets per build, twice, for a day before anyone asked why.
+    // First the regenerate, for REAL: `-n` cannot run VerifyGlobs, so only an actual pass can
+    // say whether CMake would re-run. It is exactly what the next build would do first.
+    let regen = vec!["ninja".to_owned(), "-d".into(), "explain".into(), "build.ninja".into()];
+    let cp = b.command(regen, "noop-check", 900, true)?;
+    if cp["returncode"] != 0 {
+        b.fail_command("noop-check", &cp, "ninja build.ninja over the built tree failed")?;
+        return b.finish();
+    }
+    if let Some(reasons) =
+        crate::build_policy::regen_reasons(s(&cp, "stdout", ""), s(&cp, "stderr", ""))
+    {
+        b.classify("NOT_CONVERGED")?;
+        let salient: Vec<String> =
+            reasons.iter().take(20).map(|r| format!("ninja explain: {r}")).collect();
+        b.stage(
+            "noop-check",
+            "fail",
+            "CMake re-ran on an unchanged, just-built tree: a configure input is never up to \
+             date (ninja's reasons below)",
+            0,
+            json!(salient),
+        )?;
+        return b.finish();
+    }
+    // Then the targets, dry, through a copy of the manifest WITHOUT its regenerate edge.
+    // `-n` cannot run VerifyGlobs, so on the real manifest it always plans "Re-running
+    // CMake", and ninja stops at a planned manifest rebuild: it never got as far as the
+    // targets, and this check passed while rshell's POST_BUILD copy ran on every build.
+    let manifest = b.dir.join("build.ninja");
+    let text = std::fs::read_to_string(&manifest)
+        .map_err(|e| Error::new(format!("noop-check: {}: {e}", manifest.display())))?;
+    let stripped = crate::build_policy::without_regen_edge(&text).ok_or_else(|| {
+        Error::new("noop-check: build.ninja has no `build build.ninja` regenerate edge")
+    })?;
+    let copy = b.dir.join("CMakeFiles/noop-check.ninja");
+    std::fs::write(&copy, stripped)?;
+    let mut dry = vec![
+        "ninja".to_owned(),
+        "-f".into(),
+        "CMakeFiles/noop-check.ninja".into(),
+        "-n".into(),
+        "-d".into(),
+        "explain".into(),
+    ];
+    dry.extend(full_targets.iter().cloned());
+    let cp = b.command(dry, "noop-check", 900, true);
+    let _ = std::fs::remove_file(&copy);
+    let cp = cp?;
+    if cp["returncode"] != 0 {
+        b.fail_command("noop-check", &cp, "ninja -n over the built tree failed")?;
+        return b.finish();
+    }
+    let (edges, reasons) =
+        crate::build_policy::dry_run_work(s(&cp, "stdout", ""), s(&cp, "stderr", ""));
+    if !edges.is_empty() && crate::build_policy::utility_only(&reasons) {
+        let salient: Vec<String> = reasons.iter().take(20).map(|r| format!("ninja explain: {r}")).collect();
+        b.stage(
+            "noop-check",
+            "ok",
+            format!(
+                "a rebuild would run only {} always-run utility edge(s) (by design)",
+                edges.len()
+            ),
+            0,
+            json!(salient),
+        )?;
+    } else if !edges.is_empty() {
+        b.classify("NOT_CONVERGED")?;
+        let mut salient: Vec<String> =
+            edges.iter().take(20).map(|e| format!("would run: {e}")).collect();
+        salient.extend(reasons.iter().take(20).map(|r| format!("ninja explain: {r}")));
+        let detail = format!(
+            "an unchanged tree would rebuild {} edge(s) right after this build: something is \
+             never up to date (ninja's reasons below)",
+            edges.len()
+        );
+        b.stage("noop-check", "fail", detail, 0, json!(salient))?;
+        return b.finish();
+    } else {
+        b.stage("noop-check", "ok", "a rebuild would do nothing", 0, json!([]))?;
+    }
     let mut roots = vec!["build.ninja".to_owned()];
     roots.extend(PRIME.iter().map(|s| s.to_string()));
     roots.extend(full_targets);
@@ -628,6 +980,9 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             json!([]),
         )?;
     }
+    if cold && !partial && b.mechanism("clean_check", json!({"since": since}))? != true {
+        return b.finish();
+    }
     if args["no_check"] == true {
         b.stage(
             "binary-lints",
@@ -672,6 +1027,17 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         b.stage("inputs-moved","fail",format!("{} build input(s) changed while this build ran, so it built neither tree; no stamp or warm receipt written. Rebuild.",paths.len()),0,json!(paths.into_iter().take(8).collect::<Vec<_>>()))?;
         return b.finish();
     }
+    let makes_media = !s(cfg, "boot_media_rel", "").is_empty();
+    if !makes_media {
+        // An image from when this arch still booted would pass for this build's.
+        for iso in ["livecd.iso", "bootcd.iso"] {
+            match std::fs::remove_file(b.dir.join(iso)) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
     b.helper("stamp", json!({"cold":cold}))?;
     b.stage(
         "stamp",
@@ -698,7 +1064,11 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     b.stage(
         "artifact-check",
         "ok",
-        "media present + fresh",
+        if makes_media {
+            "media present + fresh"
+        } else {
+            "build fresh; this arch makes no boot media"
+        },
         0,
         json!([]),
     )?;
@@ -725,9 +1095,13 @@ pub fn locked(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     // Trim reports its outcome as a stage of THIS run, so it must run before finish():
     // a stage added after the run is finalized never reaches summary.json.
+    // It records its own stage and time.
     b.mechanism("trim", json!({}))?;
-    let dedup = b.mechanism("dedup", json!({}))?;
+    b.lap = std::time::Instant::now();
+    let mut dedup = b.mechanism("dedup", json!({}))?;
+    dedup["seconds"] = json!(b.lap.elapsed().as_secs_f64());
     b.host.call("stage", dedup)?;
+    b.lap = std::time::Instant::now();
     if !cold {
         b.stage(
             "warm-build",
@@ -856,5 +1230,170 @@ mod native_facts_tests {
         assert_eq!(py.0.len(), 8, "{:?}", py.0);
         assert!(!py.0.iter().any(|c| c == "build_fact:cache_value" || c == "build_fact:canon_path"));
         std::fs::remove_dir_all(&d).unwrap();
+    }
+}
+
+/// The images that ship (port_audit's SHIP_ROOTS in vibeos-codegen says the same).
+const SHIPPED_IMAGES: &[&str] = &["livecd", "bootcd"];
+/// What a linker writes, as opposed to the packaging outputs an image also carries
+/// (reactos.cab, hives, .inf, boot sectors), which the image targets build themselves.
+const LINK_EXTS: &[&str] = &["exe", "dll", "sys", "cpl", "ocx", "drv", "acm", "efi", "scr", "com", "ax", "msstyles"];
+
+/// The build-dir-relative links a shipped image's manifest (`boot/<image>.Debug.lst`, written
+/// at configure with generator expressions resolved) carries, less those of an image that is
+/// itself a target (`livecd`'s ninja target builds its own). A missing manifest is an error:
+/// the default build would silently skip the image's links again.
+fn shipped_image_links(dir: &Path, targets: &[String]) -> std::result::Result<Vec<String>, String> {
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let prefixes = [format!("/tmp/vibeos/{name}/"), format!("{}/", dir.display())];
+    let mut out: Vec<String> = Vec::new();
+    let mut built: Vec<String> = Vec::new();
+    for image in SHIPPED_IMAGES {
+        let into = if targets.iter().any(|t| t == image) { &mut built } else { &mut out };
+        let lst = dir.join(format!("boot/{image}.Debug.lst"));
+        let txt = std::fs::read_to_string(&lst).map_err(|e| {
+            format!("{}: {e}; the configure did not write the {image} manifest", lst.display())
+        })?;
+        for line in txt.lines() {
+            let src = line.split_once('=').map_or(line, |x| x.1).trim();
+            let Some(rel) = prefixes.iter().find_map(|p| src.strip_prefix(p.as_str())) else {
+                continue;
+            };
+            let ext = rel.rsplit_once('.').map(|x| x.1.to_ascii_lowercase()).unwrap_or_default();
+            if LINK_EXTS.contains(&ext.as_str()) && !into.iter().any(|o| o == rel) {
+                into.push(rel.to_owned());
+            }
+        }
+    }
+    out.retain(|l| !built.contains(l));
+    Ok(out)
+}
+
+#[cfg(test)]
+mod client_headers_tests {
+    #[test]
+    fn every_widl_client_header_once_and_no_other_output() {
+        let ninja = "build a/x_c.c a/x_c.h | ${cmake_ninja_workdir}a/x_c.h: CUSTOM_COMMAND /s/x.idl\n\
+            build a/b_c.h: CUSTOM_COMMAND /s/b.idl\n\
+            build a/x_s.c a/x_s.h: CUSTOM_COMMAND /s/x.idl\n\
+            build a/x_c.c.obj: C_COMPILER a/x_c.c || a/y_c.h\n";
+        assert_eq!(super::client_headers(ninja), ["a/b_c.h", "a/x_c.h"]);
+    }
+}
+
+#[cfg(test)]
+mod shipped_image_links_tests {
+    #[test]
+    fn links_of_every_image_and_nothing_else() {
+        let d = std::env::temp_dir().join(format!("image-links-{}/build-x", std::process::id()));
+        std::fs::create_dir_all(d.join("boot")).unwrap();
+        std::fs::write(d.join("boot/livecd.Debug.lst"),
+            "/tmp/vibeos/build-x/boot/empty\nreactos/system32/a.dll=/tmp/vibeos/build-x/dll/a/a.dll\n\
+             reactos/txtsetup.sif=/tmp/vibeos/boot/bootdata/txtsetup.sif\n").unwrap();
+        std::fs::write(d.join("boot/bootcd.Debug.lst"),
+            "reactos/system32/a.dll=/tmp/vibeos/build-x/dll/a/a.dll\n\
+             reactos/reactos.exe=/tmp/vibeos/build-x/base/setup/reactos/reactos.exe\n\
+             reactos.cab=/tmp/vibeos/build-x/reactos.cab\nreactos/x.INF=/tmp/vibeos/build-x/x.inf\n").unwrap();
+        assert_eq!(super::shipped_image_links(&d, &[]).unwrap(),
+            vec!["dll/a/a.dll".to_string(), "base/setup/reactos/reactos.exe".to_string()]);
+        // With livecd a target, only what bootcd carries beyond it.
+        assert_eq!(super::shipped_image_links(&d, &["livecd".into()]).unwrap(),
+            vec!["base/setup/reactos/reactos.exe".to_string()]);
+        std::fs::remove_file(d.join("boot/bootcd.Debug.lst")).unwrap();
+        assert!(super::shipped_image_links(&d, &[]).unwrap_err().contains("bootcd manifest"));
+        std::fs::remove_dir_all(d.parent().unwrap()).unwrap();
+    }
+}
+
+/// `--winetests` as cmake's ROSTESTS_WINETESTS wants it: space separated. Commas are accepted
+/// too, as every other list flag spells it; `winhttp,winmm` once reached cmake whole and the
+/// configure failed on "no winetest suite 'winhttp,winmm'".
+/// The receipt a successful `build --test-tree` leaves in its dir.
+pub const TEST_TREE_STAMP: &str = "test-tree.json";
+/// `build --test-tree`'s dir: per worktree, beside the canonical build-<arch>, and never
+/// staged into media. Payloads that ship a Wine test exe stage it from here.
+pub fn test_tree_dir(repo: &Path, arch: &str) -> PathBuf {
+    repo.join(format!("build-{arch}-tests"))
+}
+/// The ninja targets a test tree builds: one `<suite>_winetest` per `--winetests` suite, and
+/// with `--apitests` that module's `<suite>_apitest` too. A suite without one is ninja's
+/// "unknown target": until 2026-12-22 the flag was accepted and the apitests never built.
+pub fn test_tree_targets(raw: &str, apitests: bool) -> Vec<String> {
+    let kinds: &[&str] = if apitests { &["winetest", "apitest"] } else { &["winetest"] };
+    winetest_suites(raw)
+        .split(' ')
+        .filter(|x| !x.is_empty())
+        .flat_map(|x| kinds.iter().map(move |k| format!("{x}_{k}")))
+        .collect()
+}
+fn winetest_suites(raw: &str) -> String {
+    raw.split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[cfg(test)]
+mod winetest_suites_tests {
+    #[test]
+    fn commas_and_spaces_both_separate_suites() {
+        assert_eq!(super::winetest_suites("winhttp,winmm  itss, msxml3"), "winhttp winmm itss msxml3");
+        assert_eq!(super::winetest_suites(""), "");
+    }
+    #[test]
+    fn a_test_tree_builds_one_target_per_suite_in_its_own_dir() {
+        assert_eq!(super::test_tree_targets("user32, msxml3", false), ["user32_winetest", "msxml3_winetest"]);
+        assert_eq!(super::test_tree_targets("ntdll", true), ["ntdll_winetest", "ntdll_apitest"]);
+        assert_eq!(
+            super::test_tree_dir(std::path::Path::new("/w"), "i386"),
+            std::path::Path::new("/w/build-i386-tests")
+        );
+    }
+
+    /// A seed configured beside a build-i386-tests snapshots its winetest as a closure
+    /// root; in a tree without one the check must name the absent opt-in root (not call
+    /// the closure broken) and rewrite the snapshot so the re-configure drops it.
+    #[test]
+    fn an_absent_opt_in_root_is_named_and_reconfigures() {
+        use super::{wow64_closure_check, Build, Host};
+        use serde_json::{json, Value};
+        struct Rec(Vec<Value>);
+        impl Host for Rec {
+            fn call(&mut self, op: &str, a: Value) -> crate::Result<Value> {
+                assert_eq!(op, "stage");
+                self.0.push(a);
+                Ok(Value::Null)
+            }
+        }
+        let repo = std::env::temp_dir().join(format!("closure-absent-{}", std::process::id()));
+        let dir = repo.join("build-amd64");
+        std::fs::create_dir_all(&dir).unwrap();
+        let snap = dir.join("wow64-closure.snapshot");
+        std::fs::write(
+            &snap,
+            "argv\t@SRC@/tools/fex/wow64-closure.py\t@SRC@/build-i386-tests/w/user32_winetest.exe\nkernel32.dll\tx\n",
+        )
+        .unwrap();
+        let mut host = Rec(vec![]);
+        let mut b = Build {
+            host: &mut host,
+            repo: &repo,
+            dir,
+            arch: "amd64".into(),
+            args: json!({}),
+            wrapped: false,
+            env: Value::Null,
+            jobs: vec![],
+            host_env: Value::Null,
+            lap: std::time::Instant::now(),
+        };
+        wow64_closure_check(&mut b).unwrap();
+        let st = &host.0[0];
+        assert_eq!(st["status"], "warn");
+        assert!(st["detail"].as_str().unwrap().contains("absent"), "{st}");
+        assert_eq!(st["salient"][0], "absent: build-i386-tests/w/user32_winetest.exe");
+        let after = std::fs::read_to_string(&snap).unwrap();
+        assert!(!after.contains("kernel32.dll"), "snapshot must change so configure re-runs");
+        std::fs::remove_dir_all(&repo).unwrap();
     }
 }

@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:uuid", "engine:wine", "engine:oldnames", "import:iphlpapi", "import:oleaut32", "import:ole32", "import:advapi32", "import:user32", "import:gdi32", "import:version", "import:winspool", "import:ws2_32", "import:rpcrt4", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "x86_64" => &["engine:uuid", "engine:wine", "engine:oldnames", "import:iphlpapi", "import:oleaut32", "import:ole32", "import:advapi32", "import:user32", "import:gdi32", "import:version", "import:winspool", "import:ws2_32", "import:rpcrt4", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
-        "aarch64" => &["engine:uuid", "engine:wine", "engine:oldnames", "import:iphlpapi", "import:oleaut32", "import:ole32", "import:advapi32", "import:user32", "import:gdi32", "import:version", "import:winspool", "import:ws2_32", "import:rpcrt4", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll", "body"],
+        "x86" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:iphlpapi", "import:oleaut32", "import:ole32", "import:advapi32", "import:user32", "import:gdi32", "import:version", "import:winspool", "import:ws2_32", "import:rpcrt4", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:iphlpapi", "import:oleaut32", "import:ole32", "import:advapi32", "import:user32", "import:gdi32", "import:version", "import:winspool", "import:ws2_32", "import:rpcrt4", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "body", "import:iphlpapi", "import:oleaut32", "import:ole32", "import:advapi32", "import:user32", "import:gdi32", "import:version", "import:winspool", "import:ws2_32", "import:rpcrt4", "import:setupapi", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 

@@ -61,10 +61,12 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import os
 import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -417,6 +419,10 @@ class SwitchConst:
     ident: str
     tu: str
     line: int
+    # Inside `#ifdef IDENT` / `#if defined(IDENT)` naming the label itself (msacm32's
+    # `#if defined(WM_CONTEXTHELP) case WM_CONTEXTHELP:`). If nothing defines it, the
+    # compiler never sees the arm -- that is the guard's whole purpose.
+    self_guarded: bool = field(default=False, compare=False)
 
 
 @dataclass
@@ -481,6 +487,10 @@ class DerivedProfile:
     late_inc: list[str] = field(default_factory=list)
     allow_reasons: dict[str, str] = field(default_factory=dict)
     excluded: dict[str, str] = field(default_factory=dict)
+    # Names to UNBLOCK beyond what opaque_types_to_unblock derives (state `island_unblock`):
+    # a C port whose C++ TU already has Rust names IStream there, but that TU is outside the
+    # island's own-code scan -- shimgvw's loader.cpp, bought before translate skipped C++.
+    extra_unblock: list[str] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
     compile_db_used: Path | None = None
     #: The BLOCKLIST_FUNCS evidence. None only for a kernel module, where the flag is not
@@ -525,6 +535,17 @@ class DerivedProfile:
 # ---------------------------------------------------------------------------
 
 
+# reactos/debug.h's `UNIMPLEMENTED_ONCE`: the crate's own UNIMPLEMENTED (whichever debug.h form
+# it has), the first time each call site runs. One generated line in every prelude.
+UNIMPLEMENTED_ONCE_LINE = (
+    "#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ "
+    "static __WARNED: ::core::sync::atomic::AtomicBool = "
+    "::core::sync::atomic::AtomicBool::new(false); "
+    "if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) "
+    "{ $crate::UNIMPLEMENTED!() } }}; }"
+)
+
+
 def _is_within(path: Path, root: Path) -> bool:
     try:
         path.relative_to(root)
@@ -557,6 +578,14 @@ _PROTOTYPE_RE = re.compile(
     r"(?m)^[ \t]*(?:NTAPI|WINAPI|NTSYSAPI|NTKERNELAPI|FASTCALL|__stdcall|__cdecl)[ \t]*\n"
     r"[ \t]*([A-Za-z_]\w*)\s*\([^;{]*\)\s*;"
 )
+
+
+#: wine/ headers that are NOT platform: the interface of a static library the module links,
+#: which no -sys crate carries. The `wine/` exclusion assumes the -sys crate supplies the
+#: header; for these it does not. qedit names strmbase_sink/strmbase_pin_ops/... and its
+#: island had none of them (26 errors). quartz only got strmbase.h because it happens to name
+#: the header's `*_tid` enumerators, which promoted it.
+WINE_LIBRARY_HEADERS = frozenset({"wine/strmbase.h"})
 
 
 def _prototype_declarations(text: str) -> set[str]:
@@ -641,6 +670,51 @@ def _unroll_target_foreach(text: str) -> str:
         return "".join(body.replace("${" + var + "}", item) for item in items)
 
     return _FOREACH_RE.sub(unroll, text)
+
+
+_FUNCTION_RE = re.compile(
+    r"^[ \t]*function\s*\(\s*(\w+)([^)]*)\)(.*?)^[ \t]*endfunction\s*\([^)]*\)[ \t]*\n?",
+    re.M | re.S,
+)
+
+
+def _inline_target_functions(text: str) -> str:
+    """Inline a CMake `function()` whose body DEFINES TARGETS at each literal call site.
+
+    The 20 d3dx9 cells are built by `include(d3dx9.cmake)` + `add_d3dx9_target(36)`, the
+    function doing `add_library(d3dx9_${VERSION}_shims ...)` and
+    `D3DX_SDK_VERSION=${VERSION}`. Read as plain text that was one target literally
+    named `d3dx9_${VERSION}_shims`, whose island would have been generated with
+    `-DD3DX_SDK_VERSION=${VERSION}` -- a silently wrong answer for 11 version-gated sites.
+    Each call is replaced by the body with the parameters substituted, which is CMake's
+    own semantics apart from scope. Only calls whose arguments are all literal are
+    inlined; anything else is left as it was, so the old result is never replaced by a
+    guess. Like `_unroll_target_foreach`, it runs before the single-pass parser.
+    """
+    defs: dict[str, tuple[list[str], str]] = {}
+
+    def collect(m: re.Match) -> str:
+        body = m.group(3)
+        if not re.search(r"\badd_(?:library|executable)\s*\(", body):
+            return m.group(0)
+        defs[m.group(1).lower()] = (m.group(2).split(), body)
+        return ""
+
+    text = _FUNCTION_RE.sub(collect, text)
+    if not defs:
+        return text
+
+    def call(m: re.Match) -> str:
+        params, body = defs[m.group(1).lower()]
+        args = m.group(2).split()
+        if len(args) != len(params) or any("$" in a or '"' in a for a in args):
+            return m.group(0)
+        for p, a in zip(params, args, strict=True):
+            body = body.replace("${" + p + "}", a)
+        return body
+
+    names = "|".join(re.escape(n) for n in defs)
+    return re.sub(rf"^[ \t]*({names})\s*\(([^)]*)\)", call, text, flags=re.M | re.I)
 
 
 _ARCH_TEST = r'ARCH\s+STREQUAL\s+"?(\w+)"?'
@@ -900,6 +974,39 @@ def _cmake_commands(text: str) -> list[tuple[str, str, int]]:
     return cmds
 
 
+def _inherited_vars(module_dir: Path, repo_root: Path, vars_: dict[str, list[str]]) -> None:
+    """Seed *vars_* with what a module's ANCESTOR CMakeLists set before add_subdirectory.
+
+    CMake gives a subdirectory a copy of its parent's variable scope. d3d12's
+    `include_directories(${VKD3D_INCLUDE_DIRS})` names a list set in
+    dll/directx/wine/CMakeLists.txt; read without it, the include stayed literal, vkd3d.h
+    was "NOT FOUND", and the derive failed unless the caller remembered `--extra-inc`.
+    Only unconditional top-level `set()`s are taken (anything under if/function/macro/
+    foreach is skipped rather than guessed), outermost directory first, stopping below the
+    repo root, whose CMakeLists is configuration, not a module scope.
+    """
+    try:
+        rel = module_dir.resolve().relative_to(repo_root.resolve())
+    except ValueError:
+        return
+    chain = [repo_root / Path(*rel.parts[:i]) for i in range(1, len(rel.parts))]
+    for d in chain:
+        cm = d / "CMakeLists.txt"
+        if not cm.is_file():
+            continue
+        depth = 0
+        text = _strip_cmake_comments(cm.read_text(errors="replace"))
+        for name, raw, _line in _cmake_commands(text):
+            if name in ("if", "function", "macro", "foreach", "while"):
+                depth += 1
+            elif name in ("endif", "endfunction", "endmacro", "endforeach", "endwhile"):
+                depth = max(0, depth - 1)
+            elif name == "set" and depth == 0:
+                args_raw = _split_args(raw)
+                if args_raw and "PARENT_SCOPE" not in args_raw and "CACHE" not in args_raw:
+                    vars_[args_raw[0]] = [x for a in args_raw[1:] for x in _expand(a, vars_)]
+
+
 def _split_args(raw: str) -> list[str]:
     return [a for a in re.split(r"\s+", raw.replace("\n", " ").strip()) if a]
 
@@ -986,24 +1093,93 @@ _INTERFACE_INCLUDE_RE = re.compile(
 _INTERFACE_SCAN_ROOTS = ("sdk", "drivers", "dll", "win32ss", "ntoskrnl", "hal", "base", "boot")
 
 
+_INTERFACE_DEFS_RE = re.compile(
+    r"\btarget_compile_definitions\s*\(\s*(\w+)\s+INTERFACE\s+([^)]*)\)"
+)
+_LINK_LIBS_RE = re.compile(r"\btarget_link_libraries\s*\(\s*(\w+)\s+([^)]*)\)")
+
+
+def _cmake_files(repo_root: Path) -> tuple[Path, ...]:
+    """Every CMakeLists.txt, then every *.cmake, under the scan roots.
+
+    A directory holding CACHEDIR.TAG is a cache (cargo tags each target directory it
+    creates) and holds no source, so it is not entered: sdk/lib/rust/target alone is tens of
+    thousands of directories.
+    """
+    lists: list[Path] = []
+    modules: list[Path] = []
+    for top in _INTERFACE_SCAN_ROOTS:
+        for parent, dirs, files in os.walk(repo_root / top):
+            if "CACHEDIR.TAG" in files:
+                dirs.clear()
+                continue
+            dirs.sort()
+            base = Path(parent)
+            lists += [base / name for name in files if name == "CMakeLists.txt"]
+            modules += [base / name for name in sorted(files) if name.endswith(".cmake")]
+    return (*lists, *modules)
+
+
+@functools.lru_cache(maxsize=4)
+def _interface_definition_index(repo_root: Path) -> dict[str, tuple[str, ...]]:
+    """`target_compile_definitions(<name> INTERFACE <defs>)` across the tree: name -> -D flags.
+
+    *.cmake too: `oldnames` is defined in sdk/lib/crt/oldnames.cmake, and its
+    `_CRT_DECLARE_NONSTDC_NAMES=1` is what declares `wcsicmp` for every Wine TU that links it.
+    """
+    index: dict[str, list[str]] = {}
+    for cm in _cmake_files(repo_root):
+        try:
+            text = _strip_cmake_comments(cm.read_text(errors="replace"))
+        except OSError:
+            continue
+        for m in _INTERFACE_DEFS_RE.finditer(text):
+            for d in m.group(2).split():
+                if "$" not in d:
+                    index.setdefault(m.group(1), []).append(d if d.startswith("-D") else f"-D{d}")
+    return {k: tuple(v) for k, v in index.items()}
+
+
+@functools.lru_cache(maxsize=64)
+def _pre_cargo_link_libs(cmake: Path, target: str) -> tuple[str, ...]:
+    """What a cargo-flipped `target`'s C linked, read from its CMakeLists before the flip.
+
+    `add_cargo_module` carries no `target_link_libraries`, so the INTERFACE include dirs and
+    definitions the C compiled with were lost with it: shell32's `atl_classes` (sdk/lib/atl)
+    and `oldnames` (`_CRT_DECLARE_NONSTDC_NAMES=1`), without which no compile could be
+    synthesized for wine/shellpath.c. A module born cargo has no such history: empty."""
+    from .c_oracle import OracleError, pre_cargo  # local: c_oracle shells out to git
+
+    try:
+        text = _strip_cmake_comments(pre_cargo(cmake))
+    except OracleError:
+        return ()
+    out: list[str] = []
+    for m in _LINK_LIBS_RE.finditer(text):
+        if m.group(1) == target:
+            out += [a for a in m.group(2).split() if a not in ("PUBLIC", "PRIVATE", "INTERFACE")]
+    return tuple(out)
+
+
 @functools.lru_cache(maxsize=4)
 def _interface_include_index(repo_root: Path) -> dict[str, tuple[Path, ...]]:
     """`target_include_directories(<name> INTERFACE <dirs>)` across the tree: name -> dirs."""
     index: dict[str, list[Path]] = {}
-    for top in _INTERFACE_SCAN_ROOTS:
-        for cm in (repo_root / top).rglob("CMakeLists.txt"):
-            try:
-                text = _strip_cmake_comments(cm.read_text(errors="replace"))
-            except OSError:
-                continue
-            for m in _INTERFACE_INCLUDE_RE.finditer(text):
-                for d in m.group(2).split():
-                    d = d.replace("${CMAKE_CURRENT_SOURCE_DIR}", str(cm.parent)).replace(
-                        "${REACTOS_SOURCE_DIR}", str(repo_root)
-                    )
-                    if "$" not in d:
-                        path = Path(d) if Path(d).is_absolute() else cm.parent / d
-                        index.setdefault(m.group(1), []).append(path)
+    for cm in _cmake_files(repo_root):
+        if cm.name != "CMakeLists.txt":
+            continue
+        try:
+            text = _strip_cmake_comments(cm.read_text(errors="replace"))
+        except OSError:
+            continue
+        for m in _INTERFACE_INCLUDE_RE.finditer(text):
+            for d in m.group(2).split():
+                d = d.replace("${CMAKE_CURRENT_SOURCE_DIR}", str(cm.parent)).replace(
+                    "${REACTOS_SOURCE_DIR}", str(repo_root)
+                )
+                if "$" not in d:
+                    path = Path(d) if Path(d).is_absolute() else cm.parent / d
+                    index.setdefault(m.group(1), []).append(path)
     return {k: tuple(v) for k, v in index.items()}
 
 
@@ -1046,17 +1222,31 @@ def _kept_on_disk(
     An entry is module-relative, except one naming a TU shared from elsewhere in the tree
     (user32's `win32ss/user/rtl/image.c`), which is repo-relative: that one comes back absolute
     (these entries are joined to the module dir without variable expansion). Read as
-    module-relative it pointed at a file that does not exist, and every user32 report died."""
+    module-relative it pointed at a file that does not exist, and every user32 report died.
+
+    The block runs to the first line that is not a comment. A flip note can wrap onto prose
+    lines between entries (shell32 has dozens), and stopping at the first of those left every
+    later entry ownerless: `translate wine/shellpath.c` refused with "no proven CMake source
+    owner". Prose that merely starts with a file name is kept out by the on-disk check."""
     out: list[str] = []
     lines = raw_text.splitlines()
     for i, line in enumerate(lines):
         if line.strip() != _KEPT_ON_DISK:
             continue
         for entry in lines[i + 1 :]:
+            if not entry.lstrip().startswith("#"):
+                break
             m = _COMMENTED_ENTRY.match(entry)
             if m is None:
-                break
+                continue
             rel = m.group(1)
+            if (
+                module_dir is not None
+                and repo_root is not None
+                and not (module_dir / rel).is_file()
+                and not (repo_root / rel).is_file()
+            ):
+                continue
             if (
                 module_dir is not None
                 and repo_root is not None
@@ -1078,13 +1268,30 @@ def _target_names(cmake: Path) -> set[str]:
     kernel (`add_cargo_module(<name> ... KIND kernelexe)`, see parse_cmakelists)."""
     if not cmake.is_file():
         raise ProfileDeriveError(f"no CMakeLists.txt at {cmake}")
-    text = _strip_cmake_comments(_read_with_includes(cmake))
+    text = _inline_target_functions(_strip_cmake_comments(_read_with_includes(cmake)))
+    # A name built from a variable set to ONE literal word: d3dx9.cmake's
+    # `set(_target d3dx9_${VERSION})` + `add_library(${_target}_shims ...)`, which once
+    # inlined reads `set(_target d3dx9_36)`. parse_cmakelists expands these; without the
+    # same here the owner resolver saw no target and translate refused every d3dx9 file.
+    # Last literal `set()` before the add_library wins; any other kind stays unresolved.
+    sets = [
+        (m.start(), m.group(1), m.group(2))
+        for m in re.finditer(r"^[ \t]*set\s*\(\s*(\w+)\s+([A-Za-z0-9_.]+)\s*\)", text, re.M)
+    ]
+
+    def expand(name: str, at: int) -> str:
+        def var(v: re.Match) -> str:
+            vals = [val for pos, k, val in sets if k == v.group(1) and pos < at]
+            return vals[-1] if vals else v.group(0)
+
+        return re.sub(r"\$\{(\w+)\}", var, name)
+
     names = {
-        m.group(2)
+        name
         # `.` too: rapps_com's target is `rapps.com`, read as `rapps`, so translate found no
         # owner for its main.c and bought nothing.
         for m in re.finditer(r"\b(add_library|add_executable)\s*\(\s*([A-Za-z0-9_.${}]+)", text)
-        if not m.group(2).startswith("$")
+        if "$" not in (name := expand(m.group(2), m.start()))
     }
     names.update(_CARGO_KERNEL_RE.findall(text))
     names.update(m.group(1) for m in _CARGO_USER_RE.finditer(text))
@@ -1119,13 +1326,14 @@ def parse_cmakelists(
         raw_text, restored_sources = uncomment_flipped_source_lists(
             raw_text, module_dir, repo_root, arch
         )
-    text = _unroll_target_foreach(_strip_cmake_comments(raw_text))
+    text = _unroll_target_foreach(_inline_target_functions(_strip_cmake_comments(raw_text)))
     vars_: dict[str, list[str]] = {
         "CMAKE_CURRENT_SOURCE_DIR": [str(module_dir)],
         "REACTOS_SOURCE_DIR": [str(repo_root)],
         "CMAKE_SOURCE_DIR": [str(repo_root)],
         "ARCH": [arch],
     }
+    _inherited_vars(module_dir, repo_root, vars_)
     findings: list[Finding] = []
     # (condition-text or None) stack; None = statically true.
     cond_stack: list[str | None] = []
@@ -1288,6 +1496,11 @@ def parse_cmakelists(
             target = next(iter(targets))
         elif module_dir.name in targets:
             target = module_dir.name
+        elif module_dir.suffix and module_dir.stem in targets:
+            # An .ocx/.acm/.drv module's directory carries the binary's extension, its cargo
+            # target does not: dll/win32/msisys.ocx is `add_cargo_module(msisys ...)` beside
+            # `msisys_shims`, and read as ambiguous every .ocx port needed --target spelled out.
+            target = module_dir.stem
         else:
             raise ProfileDeriveError(
                 f"{cmake}: {len(targets)} targets ({', '.join(sorted(targets))}); "
@@ -1355,9 +1568,13 @@ def parse_cmakelists(
     # A linked library's `target_include_directories(<lib> INTERFACE dir)` is on this target's
     # include path too. cmlib.h reaches ntoskrnl's internal/cm.h only this way, and upstream
     # moved evtlib/arbiter/infros/skiplist/concfg headers to the same mechanism.
+    if flipped_sources and target in cargo_user and not link_deps.get(target):
+        link_deps[target] = list(_pre_cargo_link_libs(cmake, target))
     interface = _interface_include_index(repo_root)
+    interface_defs = _interface_definition_index(repo_root)
     for dep in link_deps.get(target, []):
         include_dirs.extend(interface.get(dep, ()))
+        definitions.extend(d for d in interface_defs.get(dep, ()) if d not in definitions)
     mt = module_types.get(target)
     module = CMakeModule(
         cmake=cmake,
@@ -1365,7 +1582,11 @@ def parse_cmakelists(
         name=target,
         target_kind=target_kind,
         module_type=mt[0] if mt else None,
-        unicode=bool(mt and mt[1]),
+        # set_module_type(.. UNICODE), or the compile's own -DUNICODE: a static library has no
+        # set_module_type, and shellfind (`add_definitions(-DUNICODE -D_UNICODE)`) and
+        # shdocvw_sublib derived as ANSI, so their islands kept ntdll-sys's `TCHAR = c_char`
+        # and ATL's CWndClassInfo came out 12 bytes short of the WCHAR one atl_rust registers.
+        unicode=bool(mt and mt[1]) or ("-DUNICODE" in definitions and "-DUNICODE" not in removed),
         entries=entries,
         definitions=definitions,
         removed_definitions=removed,
@@ -1606,8 +1827,9 @@ _BUILD_SDK_RE = re.compile(r"^build-[^/]+/sdk/")
 _cond_truth = cond_truth
 
 
-def scan_includes(text: str) -> list[Include]:
-    """Every ``#include`` in a file, in order.
+@functools.lru_cache(maxsize=4096)
+def scan_includes(text: str) -> tuple[Include, ...]:
+    """Every ``#include`` in a file, in order. Cached: one walk meets the same headers per TU.
 
     Over-approximating is the safe direction for an allowlist: an extra header makes the
     island bigger, a missing one makes a ``switch`` silently collapse (§9.112). So BOTH arms
@@ -1659,7 +1881,7 @@ def scan_includes(text: str) -> list[Include]:
         out.append(
             Include(spelling, spelling[1:-1], spelling.startswith("<"), n, conditional=unknown > 0)
         )
-    return out
+    return tuple(out)
 
 
 def _looks_like_include_guard(lines: list[str], directive_line: int) -> bool:
@@ -1678,6 +1900,42 @@ def _looks_like_include_guard(lines: list[str], directive_line: int) -> bool:
 
 _IFDEF_RE = re.compile(r"^\s*#\s*if(n?)def\s+([A-Za-z_]\w*)")
 _IF_DEFINED_RE = re.compile(r"^\s*#\s*if\s+(!?)\s*defined\s*\(?\s*([A-Za-z_]\w*)\s*\)?\s*$")
+
+
+_DEFINED_TERM_RE = re.compile(r"^(!?)\s*defined\s*(?:\(\s*([A-Za-z_]\w*)\s*\)|\s([A-Za-z_]\w*))$")
+
+
+def _defined_conjunction(
+    line: str, known_undefined: frozenset[str], known_defined: frozenset[str]
+) -> bool | None:
+    """`#if defined(A) && !defined(B) && ...`: True/False when decidable, else None.
+
+    schannel_mbedtls.c wraps its whole mbedTLS half, includes and all, in
+    `#if defined(SONAME_LIBMBEDTLS) && !defined(HAVE_SECURITY_SECURITY_H) &&
+    !defined(SONAME_LIBGNUTLS)` -- one config.h #define and two #undefs -- and the island
+    carried none of mbedtls.h's types. Only a pure `&&` chain of `[!]defined` terms: one term
+    known FALSE settles it false whatever the rest are; all known TRUE settles it true.
+    """
+    m = _IF_EXPR_RE.match(line.split("//", 1)[0])
+    if m is None or "||" in m.group(1):
+        return None
+    expr = re.sub(r"/\*.*?\*/", " ", m.group(1)).strip()
+    unknown = False
+    for term in expr.split("&&"):
+        t = _DEFINED_TERM_RE.match(term.strip())
+        if t is None:
+            return None
+        name, negated = t.group(2) or t.group(3), t.group(1) == "!"
+        if name in known_defined:
+            value = True
+        elif name in known_undefined:
+            value = False
+        else:
+            unknown = True
+            continue
+        if value == negated:
+            return False
+    return None if unknown else True
 
 
 def _guard_macro(line: str) -> tuple[str, bool] | None:
@@ -1902,6 +2160,18 @@ _CONFIG_UNDEF_RE = re.compile(r"^\s*/\*\s*#\s*undef\s+([A-Za-z_]\w*)\s*\*/\s*$",
 
 
 @functools.lru_cache(maxsize=4)
+def _wine_config_defines(repo_root: Path) -> frozenset[str]:
+    """Macros wine's config.h DEFINES for this tree (`#define SONAME_LIBMBEDTLS "mbedtls"`):
+    the other half of :func:`_wine_config_undefs`, so a guard on one decides as live."""
+    cfg = repo_root / "sdk" / "include" / "wine" / "config.h"
+    try:
+        text = cfg.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return frozenset()
+    return frozenset(re.findall(r"^#define\s+([A-Za-z_]\w*)", text, re.M))
+
+
+@functools.lru_cache(maxsize=4)
 def _wine_config_undefs(repo_root: Path) -> frozenset[str]:
     """Macros wine's config.h explicitly leaves UNDEFINED for this tree.
 
@@ -1915,6 +2185,56 @@ def _wine_config_undefs(repo_root: Path) -> frozenset[str]:
     except OSError:
         return frozenset()
     return frozenset(_CONFIG_UNDEF_RE.findall(text))
+
+
+_GUARD_NAME_RE = re.compile(r"^[ \t]*#[ \t]*(?:ifdef|ifndef|if|elif)\b([^\n]*)", re.M)
+_CONFIG_OWNS_AT = 10
+_ANY_DEFINE_RE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)", re.M)
+
+
+def _macro_prefix(name: str) -> str | None:
+    head, sep, _ = name.partition("_")
+    return f"{head}_" if sep and head.isupper() and len(head) >= 3 else None
+
+
+def config_namespace_undefs(
+    tus: list[Path], headers: list[Path], definitions: Iterable[str] = ()
+) -> frozenset[str]:
+    """Guard macros a CONFIG header in the include closure settles as undefined.
+
+    A header named `*config*.h` that `#define`s at least _CONFIG_OWNS_AT macros under one
+    prefix owns that namespace: mbedTLS 3.6's mbedtls_config.h defines 90 `MBEDTLS_*`, and
+    `MBEDTLS_ARC4_C` / `MBEDTLS_BLOWFISH_C` -- removed in 3.x -- are defined nowhere, so
+    schannel_mbedtls.c's `#ifdef MBEDTLS_ARC4_C case MBEDTLS_CIPHER_ARC4_128:` is dead code,
+    not five blocking SWITCH_CONST_UNOWNED errors. A name defined ANYWHERE in the closure,
+    the TUs, or by `-D` is left alone (UNKNOWN, as before), and so is every name no config
+    owns -- compiler builtins like `_M_IX86` have no owner here and stay undecided.
+    """
+    defined: set[str] = {d.split("=", 1)[0].removeprefix("-D") for d in definitions}
+    owners: dict[str, int] = {}
+    texts: list[str] = []
+    for h in headers:
+        text = _read(h)
+        names = _ANY_DEFINE_RE.findall(text)
+        defined.update(names)
+        if "config" in h.name.lower():
+            for n in names:
+                if (p := _macro_prefix(n)) is not None:
+                    owners[p] = owners.get(p, 0) + 1
+    for tu in tus:
+        text = _read(tu)
+        texts.append(text)
+        defined.update(_ANY_DEFINE_RE.findall(text))
+    owned = {p for p, n in owners.items() if n >= _CONFIG_OWNS_AT}
+    if not owned:
+        return frozenset()
+    out: set[str] = set()
+    for text in texts:
+        for cond in _GUARD_NAME_RE.findall(text):
+            for name in re.findall(r"\b[A-Z][A-Z0-9_]*\b", cond):
+                if name not in defined and _macro_prefix(name) in owned:
+                    out.add(name)
+    return frozenset(out)
 
 
 _CHARSET_TOGGLE_RE = re.compile(r"^#\s*(define|undef)\s+(UNICODE|_UNICODE|_MBCS)\b")
@@ -1966,8 +2286,13 @@ def version_overrides(prologues: list[list[str]]) -> set[int]:
     return hits
 
 
+# Wine's guid.c idiom (`#define _INC_WINDOWS` / `COM_NO_WINDOWS_H`, so only the GUID headers
+# come in) is an exclusion too: unioned into avifil32's wrapper it kept shlobj.h from reaching
+# wincon.h, and api.c's COORD was undefined in the island. (WIN32_NO_STATUS is NOT one: it is
+# the ntstatus.h pairing every TU of a module may rely on.)
 _EXCLUSION_DEFINE_RE = re.compile(
-    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN)\b"
+    r"^#\s*define\s+((?!NONAMELESS)NO_?[A-Z][A-Z0-9_]*|WIN32_LEAN_AND_MEAN|VC_EXTRALEAN"
+    r"|_INC_WINDOWS|COM_NO_WINDOWS_H)\b"
 )
 
 
@@ -2188,27 +2513,38 @@ def _foreign_build_flags(
             g = _guard_macro(line)
             if g is not None:
                 guards.add(g[0])
-    out: set[str] = set()
-    for macro in sorted(guards - named):
 
-        def grep(pattern: str, *paths: str) -> bool:
-            r = subprocess.run(
-                ["git", "-C", str(repo_root), "grep", "-qE", "-e", pattern, "--", *paths],
-                capture_output=True,
-            )
-            return r.returncode == 0
+    def grep(flags: str, pattern: str, *paths: str) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run(
+            ["git", "-C", str(repo_root), "grep", flags, "-e", pattern, "--", *paths],
+            capture_output=True,
+            env={**os.environ, "LC_ALL": "C"},
+        )
 
-        if grep(_DEFINE_DIRECTIVE_RE.format(macro)):
-            continue
-        # An autoconf feature macro has exactly one source, wine's config.h, which this tree
-        # ships; one it never `#define`s (nor `#undef`s: the snapshot predates it) is off.
-        # winhttp's session.c guards `#include <CoreServices/CoreServices.h>` with
-        # HAVE_CORESERVICES_CORESERVICES_H, and the island asked for the macOS header.
-        if macro.startswith("HAVE_") or grep(
-            _FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake"
-        ):
-            out.add(macro)
-    return frozenset(out)
+    # Both conditions must hold, so the cheap one (CMake files only) goes first, and the
+    # whole tree is searched once for all the macros it leaves.
+    # An autoconf feature macro has exactly one source, wine's config.h, which this tree
+    # ships; one it never `#define`s (nor `#undef`s: the snapshot predates it) is off.
+    # winhttp's session.c guards `#include <CoreServices/CoreServices.h>` with
+    # HAVE_CORESERVICES_CORESERVICES_H, and the island asked for the macOS header.
+    switches = [
+        macro
+        for macro in sorted(guards - named)
+        if macro.startswith("HAVE_")
+        or grep("-qE", _FLAG_IN_CMAKE_RE.format(macro), "*CMakeLists.txt", "*.cmake").returncode
+        == 0
+    ]
+    if not switches:
+        return frozenset()
+    # -a: a header git takes for binary still defines its macros. PCRE over bytes, because
+    # git's ERE matcher spent 40 s of CPU per search on this tree against 1 s, for the same
+    # 2,608 matches over all 413 guard macros. A git built without PCRE exits above 1.
+    defines = _DEFINE_DIRECTIVE_RE.format(f"({'|'.join(switches)})")
+    done = grep("-ahoP", defines)
+    if done.returncode > 1:
+        done = grep("-ahoE", defines)
+    defined = {line.split()[-1] for line in done.stdout.decode("ascii", "replace").splitlines()}
+    return frozenset(switches) - defined
 
 
 #: wine/winternl.h prototypes whose return type disagrees with ReactOS ntdll's definition.
@@ -2228,8 +2564,17 @@ def _guid_only_tu(text: str) -> bool:
     return all(not ln.strip() or ln.lstrip().startswith("#") for ln in code.splitlines())
 
 
+_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+
+
 def _prologue_lines(text: str) -> list[str]:
-    """The TU's lines up to its last `#include` before the first real code line."""
+    """The TU's lines up to its last `#include` before the first real code line.
+
+    Block comments are blanked first (newlines kept, so line numbers hold). wintrust's
+    crypt.c/softpub.c open a three-line comment AFTER `#include <stdlib.h>` on the same line;
+    a line-by-line view copied that include with half a comment into the wrapper, and bindgen
+    died on "unterminated /* comment"."""
+    text = _BLOCK_COMMENT_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
     lines = text.splitlines()
     end = 0
     in_comment = False
@@ -2323,6 +2668,8 @@ def _step_arms(
             arms.append(guard[1])  # dead when the arm wanted it DEFINED
         elif guard is not None and guard[0] in known_defined:
             arms.append(not guard[1])
+        elif (live := _defined_conjunction(line, known_undefined, known_defined)) is not None:
+            arms.append(not live)
         else:
             arms.append(None)
             return True
@@ -2342,8 +2689,12 @@ def late_includes(
     text: str,
     known_undefined: frozenset[str] = frozenset(),
     known_defined: frozenset[str] = KNOWN_DEFINED,
+    defines_out: list[tuple[int, str]] | None = None,
 ) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
     """File-scope ``#include`` lines AFTER the prologue: (live, undecidable), each (lineno, text).
+
+    *defines_out*, if given, collects the decidably-live file-scope ``#define`` lines after the
+    prologue (one line each; a continued define is not collected).
 
     wscript's main.c includes ``<msxml2.h>`` at line 749, under ``#ifdef __REACTOS__``, right
     before the .wsf code that uses it. The prologue mirror stops at the first code line, so
@@ -2380,6 +2731,15 @@ def late_includes(
                 if any(a for a in arms):
                     continue
                 (undecided if None in arms else live).append((i + 1, line.strip()))
+            elif (
+                kind == "define"
+                and defines_out is not None
+                and i >= start
+                and depth == 0
+                and not line.rstrip().endswith("\\")
+                and not any(a is not False for a in arms)
+            ):
+                defines_out.append((i + 1, line.strip()))
             continue
         depth += code.count("{") - code.count("}")
     return live, undecided
@@ -2560,7 +2920,14 @@ def find_switch_constants(
                     ):
                         continue
                     text = src[v.start_byte : v.end_byte].decode("utf-8", "replace")
-                    found.append(SwitchConst(text, key, v.start_point[0] + 1))
+                    found.append(
+                        SwitchConst(
+                            text,
+                            key,
+                            v.start_point[0] + 1,
+                            self_guarded=_guarded_by_own_definition(node, src, text),
+                        )
+                    )
         tu_found = [c for c in found if c.tu == key]
         tu_found.extend(_macro_switch_constants(src, key, parser))
         found = [c for c in found if c.tu != key]
@@ -2595,7 +2962,9 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
     # definition is in force from its own line to the next `#define`/`#undef` of the same
     # name: dinput's device.c defines FE five times, once as `case x: TRACE(#x); break`, and
     # keying on the name alone reported its later `FE(GUID_XAxis)` TABLE as 26 case labels.
-    case_params: dict[tuple[str, int, int], list[int]] = {}
+    # Each hit carries the (prefix, suffix) token-pasted around the parameter, ("", "")
+    # for a plain `case x:`.
+    case_params: dict[tuple[str, int, int], dict[int, set[tuple[str, str]]]] = {}
     redefs: dict[str, list[int]] = {}
     for rm in re.finditer(r"^[ \t]*#[ \t]*(?:define|undef)[ \t]+([A-Za-z_]\w*)", src_text, re.M):
         redefs.setdefault(rm.group(1), []).append(rm.start())
@@ -2616,10 +2985,15 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
         probe = body
         for i, p in enumerate(params):
             probe = re.sub(rf"\b{re.escape(p)}\b", f"__rcv_case_param_{i}__", probe)
+        # Token pasting: `case VT_ ## x:` names VT_I2 for CASE_COPY(I2), not I2. Collapse
+        # `##` so the pasted label parses as ONE identifier with the sentinel inside it, and
+        # remember what was pasted around it. oleaut32's recinfo.c reported its 20 VT_*
+        # arms as bare `I2`, `BSTR`, ... -- all UNOWNED, all blocking, none real.
+        probe = re.sub(r"\s*##\s*", "", probe)
         # A replacement list is a fragment; give it a switch to live in so `case` parses.
         probe_bytes = f"void __rcv_probe(void){{switch(0){{{probe}\n}}}}".encode()
         tree = parser.parse(probe_bytes)
-        hits: set[int] = set()
+        hits: dict[int, set[tuple[str, str]]] = {}
         stack = [tree.root_node]
         while stack:
             node = stack.pop()
@@ -2635,12 +3009,13 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
                 inner.extend(v.children)
                 if v.type == "identifier":
                     text = probe_bytes[v.start_byte : v.end_byte].decode("utf-8", "replace")
-                    if text in sentinels:
-                        hits.add(sentinels[text])
+                    pm = re.fullmatch(r"(\w*?)__rcv_case_param_(\d+)__(\w*)", text)
+                    if pm and f"__rcv_case_param_{pm.group(2)}__" in sentinels:
+                        hits.setdefault(int(pm.group(2)), set()).add((pm.group(1), pm.group(3)))
         if hits:
             later = [at for at in redefs.get(name, ()) if at > m.start()]
             until = min(later, default=len(src_text))
-            case_params[(name, m.start(), until)] = sorted(hits)
+            case_params[(name, m.start(), until)] = hits
     if not case_params:
         return []
 
@@ -2655,13 +3030,20 @@ def _macro_switch_constants(src: bytes, key: str, parser) -> list[SwitchConst]:
             if args is None:
                 continue  # unbalanced (truncated file / inside a string) — not an arm
             line = src_text.count("\n", 0, call.start()) + 1
-            for i in idxs:
+            for i, pastes in idxs.items():
                 if i >= len(args):
                     continue
-                # The argument may be `(x)` or a cast; take every identifier in it, the
-                # same rule the AST walk uses for a literal `case` value.
-                for ident in re.findall(r"[A-Za-z_]\w*", args[i]):
-                    found.append(SwitchConst(ident, key, line))
+                for prefix, suffix in sorted(pastes):
+                    if prefix or suffix:
+                        # A pasted label is one token: the argument itself must be one.
+                        arg = args[i].strip()
+                        if re.fullmatch(r"\w+", arg):
+                            found.append(SwitchConst(f"{prefix}{arg}{suffix}", key, line))
+                        continue
+                    # The argument may be `(x)` or a cast; take every identifier in it,
+                    # the same rule the AST walk uses for a literal `case` value.
+                    for ident in re.findall(r"[A-Za-z_]\w*", args[i]):
+                        found.append(SwitchConst(ident, key, line))
     return found
 
 
@@ -2916,6 +3298,25 @@ def _external_prototype_survey(tus: list[Path], closure: Closure) -> PrototypeSu
         tuple(sorted(prototypes)),
         tuple(sorted(external - prototypes - macro_or_enum)),
     )
+
+
+def _guarded_by_own_definition(node, src: bytes, ident: str) -> bool:
+    """True if *node* sits in the TRUE arm of `#ifdef IDENT` / `#if defined(IDENT)`."""
+    pat = re.compile(
+        rf"^\s*#\s*(?:ifdef\s+{re.escape(ident)}\b|if\s+defined\s*\(?\s*{re.escape(ident)}\s*\)?\s*$)"
+    )
+    child, parent = node, node.parent
+    while parent is not None:
+        if parent.type in ("preproc_ifdef", "preproc_if") and child.type not in (
+            "preproc_else",
+            "preproc_elif",
+            "preproc_elifdef",
+        ):
+            head = src[parent.start_byte : parent.end_byte].decode("utf-8", "replace")
+            if pat.match(head.split("\n", 1)[0]):
+                return True
+        child, parent = parent, parent.parent
+    return False
 
 
 def _in_dead_preproc_branch(node, src: bytes) -> bool:
@@ -3426,13 +3827,17 @@ def _own_island_aliases(prelude: Path) -> set[str]:
     return set(re.findall(r"(?m)^pub const (\w+)\s*:[^\n]*// island enum", _read(prelude)))
 
 
-def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set[str]:
+def prelude_provided_names(
+    prelude: Path | None, text: str | None = None, *, _seen: set[Path] | None = None
+) -> set[str]:
     """Names a crate prelude defines (`pub const X`) or re-exports by name
     (`pub use a::b::X;`, `pub use a::{X, Y as Z};` -- the alias is what callers see)."""
     if text is None:
         if prelude is None or not prelude.is_file():
             return set()
         text = _read(prelude)
+        if _seen is None:
+            _seen = {prelude}
     names = set(re.findall(r"^\s*pub const (\w+)", text, re.M))
     for body in re.findall(r"^\s*pub use [\w:]+::\{([^}]*)\}\s*;", text, re.M):
         for item in body.split(","):
@@ -3441,6 +3846,16 @@ def prelude_provided_names(prelude: Path | None, text: str | None = None) -> set
                 names.add(words[-1])
     names.update(re.findall(r"^\s*pub use [\w:]+::(\w+)\s*;", text, re.M))
     names.update(re.findall(r"^\s*pub use [\w:]+ as (\w+)\s*;", text, re.M))
+    # `pub use crate::win_consts::*;` provides everything that module defines: ole32-rust
+    # transcribed its CF_*/WM_* constants into win_consts.rs and globbed it in, which is the
+    # fix SWITCH_CONST_IN_BASE_HEADER asks for, and the check went on blocking it.
+    if prelude is not None and _seen is not None:
+        src = prelude.parent
+        for module in re.findall(r"^\s*pub use crate::(\w+)::\*\s*;", text, re.M):
+            for path in (src / f"{module}.rs", src / module / "mod.rs"):
+                if path.is_file() and path not in _seen:
+                    _seen.add(path)
+                    names |= prelude_provided_names(path, _seen=_seen)
     return names
 
 
@@ -3796,9 +4211,12 @@ def _default_ver_defs(module: CMakeModule, db_defines: list[str] | None) -> list
     # A module header that redefines _WIN32_WINNT (clipbrd's precomp.h: `#undef` then 0x600)
     # gets NTDDI_VERSION from sdkddkver.h exactly as its real compile does -- which passes no
     # NTDDI_VERSION -- or the pinned 0x0502 one trips "NTDDI_VERSION and _WIN32_WINNT mismatch".
+    # A TU counts too: shell32's wine/shellpath.c opens with `#define _WIN32_WINNT
+    # _WIN32_WINNT_WS03`, and the pinned 0x06000000 refused every compile synthesized for it.
     redefines = "NTDDI_VERSION" not in set_by_module and any(
         re.search(r"^\s*#\s*define\s+_WIN32_WINNT\b", h.read_text(errors="replace"), re.M)
-        for h in module.module_dir.rglob("*.h")
+        for h in module.module_dir.rglob("*")
+        if h.suffix in (".h", ".c", ".cpp") and h.is_file()
     )
     if not redefines:
         ver.setdefault("NTDDI_VERSION", _ntddi_for(ver["_WIN32_WINNT"]))
@@ -3920,6 +4338,28 @@ def derive_source(
     )
 
 
+def cargo_body_stem(module_dir: Path, target: str) -> str | None:
+    """The stem of the crate a flipped module's C belongs to, when `target` is the OBJECT
+    library its cargo link depends on: portcls's remaining C++ compiles in `portcls_shims`,
+    named by `add_cargo_module(portcls .. BODY_CRATE portcls-rust .. EXTRA_DEPENDS
+    portcls_shims ..)`. Derived without this, the port was keyed `portcls_shims` and named
+    a crate `portcls_shims-rust` beside the real one.
+
+    A cell not yet flipped has no BODY_CRATE: its cargo link replays only the C (vbscript's
+    `add_cargo_module(vbscript .. EXTRA_DEPENDS vbscript_shims ..)`), and the port of that C
+    is the module's own, so the stem is the cargo module's name."""
+    cml = module_dir / "CMakeLists.txt"
+    if not cml.is_file():
+        return None
+    for m in re.finditer(r"\badd_cargo_module\(([^)]*)\)", cml.read_text(errors="replace")):
+        words = m.group(1).split()
+        body = re.search(r"\bBODY_CRATE\s+([\w-]+)-rust\b", m.group(1))
+        deps = re.search(r"\bEXTRA_DEPENDS\s+([^A-Z)]*)", m.group(1))
+        if deps and target in deps.group(1).split() and target != words[0]:
+            return body.group(1) if body else words[0]
+    return None
+
+
 def derive(
     module_dir: Path,
     repo_root: Path,
@@ -3934,8 +4374,13 @@ def derive(
     stem: str | None = None,
     focus: Path | None = None,
     sys_crate: str | None = None,
+    layout_keep: frozenset[str] = frozenset(),
 ) -> DerivedProfile:
     """Derive a full profile for the module at *module_dir*.
+
+    *layout_keep* names PARTIAL_LAYOUT_DEFINEs the island takes anyway (``port derive
+    --layout-define``): the owner's assertion that no TU lacking the define lays the record
+    out itself.
 
     *focus* is the one TU a caller is about to translate: an unconditional unresolved include
     then hard-fails only when THAT TU's closure reaches it. One reached only through a sibling
@@ -3959,6 +4404,10 @@ def derive(
     )
     module.usermode_override = usermode
     module.sys_crate = sys_crate
+    if stem is None and target is not None:
+        # The standalone CLI too: keyed `vbscript_shims`, the prelude probe below looked for
+        # vbscript_shims-rust and reported 16 constants the real prelude already had as BLOCKING.
+        stem = cargo_body_stem(module_dir, target)
     if stem:
         # Set before anything reads crate_stem: the prelude probe below would otherwise read
         # the colliding crate's prelude (cmdutils' dbgprint vs the kernel's dbgprint-rust).
@@ -4098,7 +4547,11 @@ def derive(
 
     # ---- switch-constant audit (§9.112) ----
     switch_consts = find_switch_constants(
-        tus, repo_root, _wine_config_undefs(repo_root), _pinned_int_macros(module)
+        tus,
+        repo_root,
+        _wine_config_undefs(repo_root)
+        | config_namespace_undefs(tus, list(closure.headers), module.definitions),
+        _pinned_int_macros(module),
     )
     sys_crate = getattr(module, "sys_crate", None) or resolve_sys_crate(
         repo_root, module.name, module.is_usermode, module.crate_stem
@@ -4146,7 +4599,9 @@ def derive(
         if ref.kind in ("crt", "toolchain"):
             excluded[ref.name] = "CRT/toolchain header"
             continue
-        if base in BASE_PLATFORM_HEADERS or ref.name.startswith(("ndk/", "wine/")):
+        if (base in BASE_PLATFORM_HEADERS or ref.name.startswith(("ndk/", "wine/"))) and (
+            ref.name not in WINE_LIBRARY_HEADERS
+        ):
             excluded[ref.name] = "base platform / debug channel — supplied by the -sys crate"
             continue
         if ref.kind == "generated":
@@ -4281,18 +4736,24 @@ def derive(
             # Allowlisting a BASE header would re-emit the whole platform locally. The two
             # sane fixes are hand-transcribing the constant into the prelude, or teaching the
             # shared -sys bindgen about it. Say so instead of proposing a monster island.
-            findings.append(
-                Finding(
-                    "error",
-                    "SWITCH_CONST_IN_BASE_HEADER",
-                    f"`{o.ident}` is owned by the BASE header {ref.name} and is NOT in the -sys "
-                    f"crate ({sys_crate}), so the "
-                    "island will not carry it and the match arm becomes a silent catch-all "
-                    "(§9.112). Fix by transcribing it into the crate prelude, or by adding its "
-                    f"owning enum/#define to the -sys bindgen — NOT by allowlisting {ref.name}, "
-                    "which would re-emit the whole platform.",
+            # One finding per TU whose `case` uses it: the hazard is in THAT file's match, so
+            # it blocks buying that file and nothing else (`blocking_errors(c_file)`). As a
+            # module-wide finding it stopped a 16-function ole32 stg_prop.c re-buy over
+            # clipboard.c's WM_* labels, which nothing in the purchase touched.
+            for tu in sorted({c.tu for c in switch_consts if c.ident == o.ident}) or [None]:
+                findings.append(
+                    Finding(
+                        "error",
+                        "SWITCH_CONST_IN_BASE_HEADER",
+                        f"`{o.ident}` is owned by the BASE header {ref.name} and is NOT in the "
+                        f"-sys crate ({sys_crate}), so the "
+                        "island will not carry it and the match arm becomes a silent catch-all "
+                        "(§9.112). Fix by transcribing it into the crate prelude, or by adding "
+                        f"its owning enum/#define to the -sys bindgen — NOT by allowlisting "
+                        f"{ref.name}, which would re-emit the whole platform.",
+                        subject=tu,
+                    )
                 )
-            )
             continue
         if rx not in allow_reasons:
             allow_reasons[rx] = (
@@ -4362,17 +4823,40 @@ def derive(
                         "alias the result in the prelude.",
                     )
                 )
+    self_guarded = {c.ident for c in switch_consts if c.self_guarded} - {
+        c.ident for c in switch_consts if not c.self_guarded
+    }
     for o in owners:
-        if o.owner_kind == "UNOWNED":
+        if (
+            o.owner_kind == "UNOWNED"
+            and o.ident in self_guarded
+            and o.ident
+            not in {d.split("=", 1)[0] for d in getattr(module, "definitions", []) or []}
+        ):
             findings.append(
                 Finding(
-                    "error",
-                    "SWITCH_CONST_UNOWNED",
-                    f"`{o.ident}` is used in a case label but NO header in the include closure "
-                    "and no -sys crate defines it — the match arm WILL silently match "
-                    "everything (§9.112). Find its owner and add it to the wrapper.",
+                    "warn",
+                    "SWITCH_CONST_SELF_GUARDED",
+                    f"`{o.ident}` is defined nowhere, and every case label naming it sits "
+                    f"inside `#ifdef {o.ident}`/`#if defined({o.ident})`, so the C compiler "
+                    "never sees that arm. The Rust must not have it either: an arm naming "
+                    "an unresolved constant binds everything (§9.112) -- check the output.",
                 )
             )
+        elif o.owner_kind == "UNOWNED":
+            # Per using TU, like SWITCH_CONST_IN_BASE_HEADER: the catch-all arm is in THAT
+            # file's match, so it blocks buying that file and nothing else.
+            for tu in sorted({c.tu for c in switch_consts if c.ident == o.ident}) or [None]:
+                findings.append(
+                    Finding(
+                        "error",
+                        "SWITCH_CONST_UNOWNED",
+                        f"`{o.ident}` is used in a case label but NO header in the include "
+                        "closure and no -sys crate defines it — the match arm WILL silently "
+                        "match everything (§9.112). Find its owner and add it to the wrapper.",
+                        subject=tu,
+                    )
+                )
         elif o.macro_kind == "cxx-scoped-enum":
             findings.append(
                 Finding(
@@ -4419,7 +4903,9 @@ def derive(
         Module-local, CRT and base-platform late includes are templates or host fallbacks
         far more often than declarations (scanf.h, versionlie.inl, <unistd.h>)."""
         carried: list[str] = []
-        live, undecided = late_includes(_read(tu), undef, defined)
+        defines: list[tuple[int, str]] = []
+        live, undecided = late_includes(_read(tu), undef, defined, defines)
+        last = 0
         for lineno, line in live:
             m = _INCLUDE_RE.match(line)
             assert m is not None
@@ -4427,6 +4913,7 @@ def derive(
             if Path(name).name.lower() == "initguid.h" or _hdr_regex(name) not in allow_reasons:
                 continue
             carried.append(line)
+            last = lineno
             findings.append(
                 Finding(
                     "info",
@@ -4444,13 +4931,21 @@ def derive(
                     "derive cannot decide; NOT carried into the wrapper -- review",
                 )
             )
-        return carried
+        # An object-like #define the TU makes BEFORE a carried include configures that
+        # header: schannel_mbedtls.c's `#define MBEDTLS_ALLOW_PRIVATE_ACCESS` is what makes
+        # mbedTLS 3.x name a field `cipher` instead of `private_cipher`. Carried ahead of the
+        # includes, in source order; a function-like one is code, not configuration.
+        early = [
+            line for n, line in defines if n < last and not re.match(r"#\s*define\s+\w+\(", line)
+        ]
+        return early + carried if carried else carried
 
     for tu in tus:
         # Defined by EVERY compile of this TU: the global ReactOS definition, the language,
         # and the module's character set (set_module_type ... UNICODE).
         known_defined = frozenset(
             {"__REACTOS__"}
+            | (_wine_config_defines(repo_root) - known_undefined)
             | ({"__cplusplus"} if str(tu).lower().endswith(CPP_SUFFIXES) else set())
             | ({"UNICODE", "_UNICODE"} if module.unicode else set())
         )
@@ -4471,6 +4966,19 @@ def derive(
     retargeted = version_overrides(prologues)
     exclusion_defs = partial_exclusions(prologues)
     layout_defs = partial_layout_defines(prologues, sorted(closure.headers))
+    kept_layout = layout_defs & layout_keep
+    if kept_layout:
+        findings.append(
+            Finding(
+                "warn",
+                "PARTIAL_LAYOUT_DEFINE_KEPT",
+                f"{', '.join(sorted(kept_layout))}: defined by only some TUs' prologues and "
+                "tested inside a struct body, but KEPT in the island for every TU (port "
+                "derive --layout-define): the non-defining TUs must never size or walk that "
+                "record themselves",
+            )
+        )
+        layout_defs = layout_defs - kept_layout
     if layout_defs:
         findings.append(
             Finding(
@@ -4540,6 +5048,9 @@ def derive(
             continue
         merge_prologue(wrapper, lines)
     local_dirs = list(dict.fromkeys(tu.parent for tu in tus))
+    # A quoted `"wine/strmbase.h"` resolves under sdk/include: qedit's nullrenderer.c includes
+    # it directly and the other TUs reach it through "qedit_private.h".
+    local_dirs.append(repo_root / "sdk" / "include")
     for name in drop_unguarded_reincludes(wrapper, local_dirs):
         findings.append(
             Finding(
@@ -4964,6 +5475,7 @@ def emit_profile(dp: DerivedProfile) -> str:
             out.append("        ;;")
         out.append("    esac")
     unblock = opaque_types_to_unblock(dp)
+    unblock += [n for n in dp.extra_unblock if n not in unblock]
     if m.is_usermode and m.unicode:
         # ntdll-sys is built WITHOUT UNICODE, so its glob says `TCHAR = c_char`, and a module
         # header's `TCHAR szPath[MAX_PATH]` field inherits it: half the bytes the C has
@@ -5322,6 +5834,9 @@ pub const CmResourceTypeInterrupt: u8 = 2;
 pub const CmResourceTypeMemory: u8 = 3;
 
 // ================= kernel header helpers ======================================================
+// ntdef.h's `#define VOID void`: a macro, so no island carries it, and `const VOID*` is how
+// the DDK spells an untyped pointer (usbhub3's IsAllZero, 17 E0412).
+pub type VOID = core::ffi::c_void;
 // wdm.h/ntddk.h MACROS and MSVC intrinsics the C calls as functions. ntkrnl-sys has portable
 // wrappers for them outside the `ddk` glob (ke, inline::tier1, inline::ke, interlocked), so
 // they are re-exported here BY NAME -- the C's `_`-prefixed intrinsic spellings included.
@@ -5388,11 +5903,27 @@ pub unsafe fn KeLowerIrql(NewIrql: KIRQL) {
 pub unsafe fn __assume(cond: bool) {
     core::hint::assert_unchecked(cond)
 }
-#[macro_export] macro_rules! RTL_BITS_OF { ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) }; }
+// C applies it to an expression too (usbhub3: `RTL_BITS_OF(Child->m_ValidationBits)`). A
+// `ty` fragment that fails to parse aborts the macro instead of trying the next arm, so a
+// plain path goes to `ty` first and a parenthesised place never reaches the `ty` parser.
+#[macro_export] macro_rules! RTL_BITS_OF {
+    ($($p:ident)::+ $(,)?) => { (core::mem::size_of::<$($p)::+>() * 8) };
+    (($($x:tt)*) $($rest:tt)*) => { (core::mem::size_of_val(&(($($x)*) $($rest)*)) * 8) };
+    ($t:ty $(,)?) => { (core::mem::size_of::<$t>() * 8) };
+    ($e:expr $(,)?) => { (core::mem::size_of_val(&$e) * 8) };
+}
 pub use crate::RTL_BITS_OF;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::common::InterlockedCompareExchange as _InterlockedCompareExchange;
 pub use ntkrnl_sys::inline::ke::{BitScanForward, BitScanReverse};
+// wdm.h: KeQuerySystemTime is a MACRO on amd64/arm64 (a KSYSTEM_TIME read that retries
+// until High1Time == High2Time) and an export on i386. portcls's PcGetTimeInterval came back
+// with the amd64 expansion hand-inlined -- one plain 64-bit load, torn on i386 and a 64-bit
+// literal that does not fit its usize. ntkrnl-sys's ke_query_system_time is every arch.
+#[inline]
+pub unsafe fn KeQuerySystemTime(CurrentTime: PLARGE_INTEGER) {
+    (*CurrentTime).QuadPart = ntkrnl_sys::ke::ke_query_system_time();
+}
 pub use ntkrnl_sys::inline::ke::{
     BitScanForward as _BitScanForward, BitScanReverse as _BitScanReverse,
 };
@@ -5474,6 +6005,12 @@ def is_kmdf(m) -> bool:
     return getattr(m, "module_type", None) == "kmdfdriver"
 
 
+#: The macros scaffold's debug block defines in every prelude and re-exports by name.
+PRELUDE_DEBUG_MACROS = frozenset(
+    {"DPRINT", "UNIMPLEMENTED", "UNIMPLEMENTED_ONCE", "TRACE", "ERR", "WARN", "FIXME"}
+)
+
+
 def kernel_prelude_macros() -> frozenset[str]:
     """The macros KERNEL_PRELUDE_EXTRAS defines: a kernel crate's prelude must not import any
     of them from win32macros as well."""
@@ -5494,7 +6031,7 @@ def _kernel_panic(m: CMakeModule) -> str:
     return "kernel"
 
 
-_SHELLUTILS_SHARED = {
+_SHELLUTILS_SHARED: dict[str, str | tuple[str, ...]] = {
     "CCoInit": "CCoInit",
     "COleInit": "COleInit",
     "CDataObjectHIDA": "hida_clipformat",
@@ -5510,6 +6047,16 @@ _SHELLUTILS_SHARED = {
     "DumpIdList": "DumpIdList",
     "ShellFolderImpl_CompareItemIDs": "ShellFolderImpl_CompareItemIDs",
     "ShellFolderImpl_CompareItemColumn": "ShellFolderImpl_CompareItemColumn",
+    "SHILCombine": "SHILCombine",
+    "SHELL_GetDisplayNameOf": "SHELL_GetDisplayNameOf",
+    "SHELL_GetAbsolutePidl": "SHELL_GetAbsolutePidl",
+    # The C++ overloads it on (psf, pidlChild, query) / (pidl, query); Rust spells the
+    # second SHELL_GetAttributesOfAbsolute, as shellutils.h's own name for it.
+    "SHELL_GetAttributesOf": ("SHELL_GetAttributesOf", "SHELL_GetAttributesOfAbsolute"),
+    "SHELL_GetAttributesOfAbsolute": "SHELL_GetAttributesOfAbsolute",
+    "ReleaseCComPtrExpectZero": ("ReleaseCComPtrExpectZero", "ReleaseCComPtrExpectZeroForce"),
+    # browseui's CBandSite.h inline, shared the same way.
+    "_ILIsDesktop": "_ILIsDesktop",
 }
 # shellutils.h's overloaded/templated helpers, as atl_rust macros (crate root): by name.
 _SHELLUTILS_MACROS = ("SHSetStrRet", "ShellObjectCreatorInit", "ShellObjectCreatorIid")
@@ -5518,7 +6065,12 @@ _SHELLUTILS_MACROS = ("SHSetStrRet", "ShellObjectCreatorInit", "ShellObjectCreat
 def _shellutils_uses(texts: list[str]) -> str:
     """`pub use atl_rust::shellutils::{..};` for the shellutils.h names the module uses."""
     names = sorted(
-        {v for k, v in _SHELLUTILS_SHARED.items() if any(re.search(rf"\b{k}\b", t) for t in texts)}
+        {
+            n
+            for k, v in _SHELLUTILS_SHARED.items()
+            if any(re.search(rf"\b{k}\b", t) for t in texts)
+            for n in ((v,) if isinstance(v, str) else v)
+        }
     )
     out = f"pub use atl_rust::shellutils::{{{', '.join(names)}}};\n" if names else ""
     # atl_contract spells `ShellObjectCreator<T>(riid, ppv)` as ShellObjectCreatorIid!, a
@@ -5615,6 +6167,14 @@ def scaffold_crate(
         texts = [f.read_text(errors="replace") for f in sorted(sources)]
         # CComHeapPtr (the task allocator) and shellutils.h's CCoInit/COleInit: ole32.
         com = any(re.search(r"\b(?:CComHeapPtr|CCoInit|COleInit)\b", t) for t in texts)
+        # atlcom.h's connection points (atl_rust::connpt, feature "com"): CFindFolder's body
+        # walks `IConnectionPointImpl<..>::m_vec`, a CComDynamicUnkArray; CSearchBar and
+        # browseui's bands call AtlAdvise/AtlUnadvise.
+        connpt = any(
+            re.search(r"\b(?:IConnectionPointImpl|CComDynamicUnkArray|AtlAdvise|AtlUnadvise)\b", t)
+            for t in texts
+        )
+        com = com or connpt
         # atlpath.h's typedefs: CPath is CPathT<CString>, CPathW CPathT<CStringW> (rapps).
         path = any(re.search(r"\bCPathW?\b", t) for t in texts)
         # The C++ standard library containers (atl_rust::stl). drwtsn32 declares its
@@ -5629,7 +6189,9 @@ def scaffold_crate(
         # ...and any module that declares a CComModule: cpp_app renders that global as
         # `atl_rust::dll::CComModule` with or without an object map (devmgr's
         # `CDevMgrUIModule : CComModule` has none, and its crate failed E0433 on the path).
-        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule)\b", t) for t in texts)
+        # ...and a `_CreatorClass` called directly (shellbars' RSHELL_CBandSite_CreateInstance),
+        # which lowers to atl_rust::dll::creator (cpp_app.lower_creator_class).
+        dll = any(re.search(r"\b(?:BEGIN_OBJECT_MAP|CComModule|_CreatorClass)\b", t) for t in texts)
         # CComBSTR (atl_rust::bstr): oleaut32's Sys*String.
         bstr = any(re.search(r"\bCComBSTR\b", t) for t in texts)
         # CComVariant (atl_rust::variant): oleaut32's Variant* calls.
@@ -5672,6 +6234,11 @@ def scaffold_crate(
             "pub use atl_rust::CStringW as CAtlStringW;\n"
             "pub use atl_rust::CStringW as CAtlString;\n"
             + ("pub use atl_rust::CComHeapPtr;\n" if com else "")
+            + (
+                "pub use atl_rust::connpt::{AtlAdvise, AtlUnadvise, CComDynamicUnkArray};\n"
+                if connpt
+                else ""
+            )
             + ("pub use atl_rust::bstr::CComBSTR;\n" if bstr else "")
             + ("pub use atl_rust::CComVariant;\n" if variant else "")
             + ("pub use atl_rust::CPath;\npub use atl_rust::CPath as CPathW;\n" if path else "")
@@ -5702,11 +6269,25 @@ def scaffold_crate(
         # A macro the kernel prelude defines itself (UNREACHABLE, which win32macros also
         # gained) imported a second time is E0252 in every new kernel crate.
         names = [n for n in names if n not in kernel_prelude_macros()]
+    # Nor a macro the prelude's own debug block defines and re-exports (`pub use
+    # crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE}` and the wine TRACE/ERR/WARN/FIXME):
+    # once win32macros gained UNIMPLEMENTED and UNIMPLEMENTED_ONCE, naming them here as well
+    # made every freshly scaffolded usermode crate E0252 (ncrypt, 2026-12-12).
+    names = [n for n in names if n not in PRELUDE_DEBUG_MACROS]
+    # `assert` by NAME is always E0659 against core's `assert!`; d3d11, d2d1 and dwrite each
+    # hand-wrote the same fix. A `macro_rules!` in the `#[macro_use]` prelude wins by
+    # textual scope, so the prelude forwards it instead (no NDEBUG here: a false expression
+    # calls the CRT's `_assert`, as these modules are built). refresh_shared_macros applies
+    # the same rule to preludes scaffolded before win32macros gained it: see
+    # CORE_PRELUDE_MACROS.
+    forwarders = core_macro_forwarders("win32macros_rust", names)
+    names = [n for n in names if n not in CORE_PRELUDE_MACROS]
     if names:
-        win32_reexport = (
+        win32_reexport += (
             "// The Win32 header macros, ported once in win32macros-rust, not per module.\n"
             f"pub use win32macros_rust::{{{', '.join(names)}}};\n"
         )
+    win32_reexport += forwarders
     write(
         out_dir / "Cargo.toml",
         f"""# {crate} — see src/lib.rs for the module map.
@@ -5758,16 +6339,13 @@ pub mod {_rust_mod_ident(m.crate_stem)} {{
 {chr(10).join(mods)}
 }}
 
-// staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
+// A no_std staticlib needs a panic handler; std supplies it under test. panic-common brings
+// `rust_eh_personality`: never define another.
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {{
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }}
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {{}}
 """,
     )
 
@@ -5788,19 +6366,28 @@ pub extern "C" fn rust_eh_personality() {{}}
             "\npub use kmdf_sys::*;"
         )
     uses_wine = any("wine/debug.h" in w for w in dp.wrapper_inc)
-    reactos_debug = """// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+    # UNIMPLEMENTED PRINTS under DBG=1, in the form of whichever debug.h the module includes:
+    # reactos/debug.h's `WARNING:  %s at %s:%d is UNIMPLEMENTED!` or wine/debug.h's
+    # `FIXME("%s is UNIMPLEMENTED!\n", __FUNCTION__)`. It was a no-op here until 2026-12-09,
+    # which silenced every scaffolded module's warnings; scan_dropped_prints now refuses that.
+    unimplemented = (
+        "::win32macros_rust::WINE_UNIMPLEMENTED!()"
+        if uses_wine
+        else "::win32macros_rust::UNIMPLEMENTED!()"
+    )
+    reactos_debug = f"""// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
-// win32macros-rust with the other macros. DPRINT is off, but its arguments still
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: they come
+// from win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
-#[macro_export] macro_rules! DPRINT {
-    ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
-}
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
-pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};"""
+#[macro_export] macro_rules! DPRINT {{
+    ($($arg:tt)*) => {{ ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }};
+}}
+#[macro_export] macro_rules! UNIMPLEMENTED {{ () => {{ {unimplemented} }}; }}
+{UNIMPLEMENTED_ONCE_LINE}
+pub use crate::{{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE}};"""
     debug_block = (
         """// The wine/debug.h channel (TRACE/ERR/WARN/FIXME): wine's own flag test on the default
 // channel, then ros_dbg_log -- win32macros-rust's WINE_*! macros, which expand HERE (the
@@ -5813,7 +6400,7 @@ pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};"""
 #[macro_export] macro_rules! FIXME { ($($arg:tt)*) => { win32macros_rust::WINE_FIXME!($($arg)*) }; }
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
-// `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
+// `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS debug macros as well.
 """
         + reactos_debug
         if uses_wine
@@ -6031,6 +6618,23 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {p}", file=sys.stderr)
 
     return 1 if dp.errors else 0
+
+
+#: Macros core's prelude also provides. A shared crate's copy of one cannot be re-exported by
+#: name: `pub use win32macros_rust::assert` reaches every module through `use
+#: crate::prelude::*`, a GLOB, and a glob-imported macro is ambiguous with the prelude's
+#: (E0659 at every `assert!` -- dxgi's first check had ten). A `macro_rules!` forwarder in the
+#: `#[macro_use]` prelude is TEXTUAL scope, which beats core's, so that is what these get.
+CORE_PRELUDE_MACROS = frozenset({"assert"})
+
+
+def core_macro_forwarders(krate: str, names: Iterable[str]) -> str:
+    """The textual forwarders for the `CORE_PRELUDE_MACROS` among `names`, as prelude text."""
+    return "".join(
+        f"// <assert.h>-style `{n}!`: {krate}'s, forwarded so it beats core's prelude `{n}!`.\n"
+        f"macro_rules! {n} {{\n    ($($t:tt)*) => {{ ::{krate}::{n}!($($t)*) }};\n}}\n"
+        for n in sorted(set(names) & CORE_PRELUDE_MACROS)
+    )
 
 
 def exported_macro_names(macro_src: Path) -> list[str]:

@@ -69,6 +69,7 @@ pub const STATUS_INVALID_BUFFER_SIZE: NTSTATUS = 0xC0000206_u32 as i32;
 // ============================================================================
 pub const USBD_STATUS_SUCCESS: USBD_STATUS = 0x00000000_u32 as i32;
 pub const USBD_STATUS_DEVICE_GONE: USBD_STATUS = 0xC0007000_u32 as i32;
+pub const USBD_STATUS_CANCELED: USBD_STATUS = 0xC0010000_u32 as i32;
 
 // USBD_SUCCESS(Status) == ((USBD_STATUS)(Status) >= 0)   [usb.h:167]
 #[inline]
@@ -265,21 +266,6 @@ unsafe extern "system" {
     ) -> PUSB_INTERFACE_DESCRIPTOR;
 }
 
-// ============================================================================
-// KeGetCurrentIrql — HAL exports it on i386/arm/arm64 (hal.spec: `@ stdcall
-// -arch=i386,arm,arm64`) but NOT on amd64, where it is a FORCEINLINE reading
-// CR8. hidusb.sys links hidclass/ntoskrnl/usbd/hal, none of which provides it
-// there, so the amd64 image needs its own. Same shape as classpnp's ddk_shims.
-//
-// It only became a link error when `ASSERT(KeGetCurrentIrql() == PASSIVE_LEVEL)`
-// at hidusb.c:410 stopped being dead code: as a `debug_assert!` the call was
-// compiled out of the release profile entirely, so nothing ever referenced the
-// symbol. Making the assertion live is what surfaced it.
-// ============================================================================
-#[cfg(target_arch = "x86_64")]
-#[no_mangle]
-pub unsafe extern "system" fn KeGetCurrentIrql() -> u8 {
-    let irql: u64;
-    core::arch::asm!("mov {}, cr8", out(reg) irql, options(nomem, nostack, preserves_flags));
-    irql as u8
-}
+// KeGetCurrentIrql is imported on every arch: hal exports it on i386/arm64 and ntoskrnl
+// on amd64 (ntoskrnl.spec), so hidusb keeps no copy of its own (a body copy would win
+// over the import now that cells link the body first).

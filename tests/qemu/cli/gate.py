@@ -22,7 +22,8 @@ __all__ = ["canon", "hostdisk", "ladder_mod"]
 RETRYABLE = frozenset(native.call("gate_retry_policy", {}))
 BIOS_LANE = "amd64-bios"
 GATE_SMP = 2
-FULL_ARCH_SET = frozenset({"i386", "amd64", "arm64"})
+# The arches the gate boots (tools/gate-arches.txt); i386 is built, never booted.
+FULL_ARCH_SET = frozenset({"amd64", "arm64"})
 STORTEST_TIMEOUT_S = 900
 
 
@@ -155,6 +156,14 @@ def _fex_ladder_once(repo, root, extra):
     return _child("fex_ladder", repo, root=root, extra=extra)
 
 
+def _payload_media_once(repo, root, lane, payload):
+    return _child("payload_media", repo, root=root, lane=lane, payload=payload)
+
+
+def _payload_lane_once(repo, root, lane, payload, extra):
+    return _child("payload_lane", repo, root=root, lane=lane, payload=payload, extra=extra)
+
+
 def _ensure_kmtest_payload(repo, arches):
     return tuple(_child("kmtest", repo, arches=arches))
 
@@ -206,8 +215,10 @@ def _prune_stale_stamps(stamps_dir, max_age_s=24 * 3600):
     native.call("gate_stamp_prune", {"dir": stamps_dir, "max_age_s": max_age_s})
 
 
-def _write_gate_stamp(run, repo, arches, gated=None):
-    result = native.call("gate_stamp_write", {"arches": arches, "gated": gated}, root=repo)
+def _write_gate_stamp(run, repo, arches, built, gated=None):
+    result = native.call(
+        "gate_stamp_write", {"arches": arches, "built": built, "gated": gated}, root=repo
+    )
     if result.get("log"):
         run.log(result["log"], header="stamp")
     if result.get("stage"):

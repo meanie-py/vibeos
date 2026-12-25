@@ -40,6 +40,19 @@ const STATUS_INVALID_IMAGE_WIN_16: NTSTATUS = 0xC0000131_u32 as NTSTATUS;
 const STATUS_FILE_IS_OFFLINE: NTSTATUS = 0xC0000267_u32 as NTSTATUS;
 const STATUS_INVALID_IMAGE_WIN_64: NTSTATUS = 0xC000035A_u32 as NTSTATUS;
 const STATUS_VDM_DISALLOWED: NTSTATUS = 0xC0000414_u32 as NTSTATUS;
+
+/* VibeOS carries no NTVDM: no DOS and no 16-bit Windows (WOW16 ran inside NTVDM),
+ * on any arch, as 64-bit Windows never shipped either (decision 2026-12-12,
+ * x64-primary-plan.md). The C hands a DOS/Win16 image to the VDM through CSR,
+ * which here could only fail obscurely: error 2 (ntvdm.exe absent) from a native
+ * caller and error 87 from a WoW64 one (vdmprobe). Windows x64 fails the launch with
+ * ERROR_BAD_EXE_FORMAT ("Attempts to launch 16-bit applications fail with the
+ * following error: ERROR_BAD_EXE_FORMAT", learn.microsoft.com, "Running 32-bit
+ * Applications"), and every section status that routes an image here (WIN_16,
+ * NE_FORMAT, PROTECT, NOT_MZ) maps to that same code under RtlNtStatusToDosError
+ * (Wine's ntdll error.c tests). So refuse with it up front. The VDM path stays
+ * compiled, behind this switch, should a VDM ever be carried. */
+const VDM_SUPPORTED: bool = false;
 const STATUS_IMAGE_MACHINE_TYPE_MISMATCH_EXE: NTSTATUS = 0x40000023_u32 as NTSTATUS;
 const STATUS_NAME_TOO_LONG: NTSTATUS = 0xC0000106_u32 as NTSTATUS;
 
@@ -331,7 +344,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
     core::ptr::write_bytes(
         &mut (*CreateProcessMsg).Sxs as *mut _ as *mut u8,
         0,
-        core::mem::size_of_val(&(*CreateProcessMsg).Sxs),
+        core::mem::size_of::<_BASE_SXS_CREATEPROCESS_MSG>(),
     );
     core::ptr::write_bytes(
         &mut LocalProcessAttributes as *mut SECURITY_ATTRIBUTES as *mut u8,
@@ -369,6 +382,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
     /* STARTUPINFOEXW: STARTUPINFOW, then lpAttributeList. */
     let AttributeList: *mut core::ffi::c_void =
         if dwCreationFlags & 0x0008_0000u32 != 0 && !lpStartupInfo.is_null() {
+            // nolint: mask-vs-c (EXTENDED_STARTUPINFO_PRESENT, which the C does not handle)
             *((lpStartupInfo as *const u8).add(core::mem::size_of::<STARTUPINFOW>())
                 as *const *mut core::ffi::c_void)
         } else {
@@ -407,7 +421,7 @@ pub unsafe extern "system" fn CreateProcessInternalW(
             return FALSE;
         }
     }
-    dwCreationFlags &= !0x0008_0000u32;
+    dwCreationFlags &= !0x0008_0000u32; // nolint: mask-vs-c (EXTENDED_STARTUPINFO_PRESENT, which the C does not handle)
 
     NoWindow = dwCreationFlags & CREATE_NO_WINDOW;
     dwCreationFlags &= !CREATE_NO_WINDOW;
@@ -1098,6 +1112,12 @@ pub unsafe extern "system" fn CreateProcessInternalW(
             {
                 let mut fall_into_exe_block = false;
 
+                if Status == STATUS_INVALID_IMAGE_WIN_16 && !VDM_SUPPORTED {
+                    /* A 16-bit Windows image: no WOW16 without a VDM (see VDM_SUPPORTED). */
+                    SetLastError(ERROR_BAD_EXE_FORMAT);
+                    Result = FALSE;
+                    break 'quickie;
+                }
                 if Status == STATUS_INVALID_IMAGE_WIN_16 {
                     /* 16-bit binary. Should we use WOW or does the caller force VDM? */
                     if dwCreationFlags & CREATE_FORCEDOS == 0 {
@@ -1256,6 +1276,12 @@ pub unsafe extern "system" fn CreateProcessInternalW(
                         BinarySubType != 0
                     };
 
+                    if is_dos_app && !VDM_SUPPORTED {
+                        /* A DOS .com/.exe/.pif: nothing to run it (see VDM_SUPPORTED). */
+                        SetLastError(ERROR_BAD_EXE_FORMAT);
+                        Result = FALSE;
+                        break 'quickie;
+                    }
                     if is_dos_app {
                         /* We're launching a DOS application */
                         VdmBinaryType = BINARY_TYPE_DOS;

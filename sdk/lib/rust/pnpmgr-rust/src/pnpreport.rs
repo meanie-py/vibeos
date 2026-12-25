@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::macros::*;
@@ -152,7 +153,10 @@ unsafe fn IopGetInterfaceTypeString(IfType: INTERFACE_TYPE) -> *mut u16 {
         14 /* PNPISABus */ => IFACE_PNPISABUS.as_ptr() as *mut u16,
         15 /* PNPBus */ => IFACE_PNPBUS.as_ptr() as *mut u16,
         16 /* Vmcs */ => IFACE_VMCS.as_ptr() as *mut u16,
-        _ => core::ptr::null_mut(),
+        _ => {
+            DPRINT1!("Invalid bus type: %d\n", IfType);
+            core::ptr::null_mut()
+        }
     }
 }
 
@@ -191,8 +195,8 @@ unsafe fn PpSetCustomTargetEvent(
     );
 
     if !SyncEvent.is_null() {
-        KeSetEvent(SyncEvent as PVOID, 0i32, 0u8);
         *SyncStatus = STATUS_SUCCESS;
+        KeSetEvent(SyncEvent as PVOID, 0i32, 0u8);
     }
 
     STATUS_SUCCESS
@@ -356,6 +360,13 @@ pub unsafe extern "system" fn IoReportDetectedDevice(
             core::mem::size_of::<ULONG>() as ULONG,
         );
         ZwClose(ControlKey);
+    }
+    if Status < 0 {
+        DPRINT1!(
+            "Failed to set ReportedDevice=1 for device %wZ (status 0x%08lx)\n",
+            core::ptr::addr_of!(instancePath),
+            Status
+        );
     }
 
     let mut HardwareId: [u16; 256] = [0; 256];
@@ -570,13 +581,14 @@ pub unsafe extern "system" fn IoReportTargetDeviceChange(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    let mut NotifyEvent: _KEVENT = core::mem::zeroed();
-    KeInitializeEvent(core::ptr::addr_of_mut!(NotifyEvent), _EVENT_TYPE_NotificationEvent, 0u8);
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<_KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0u8);
 
     let mut NotifyStatus: NTSTATUS = STATUS_SUCCESS;
     let Status = PpSetCustomTargetEvent(
         PhysicalDeviceObject,
-        core::ptr::addr_of_mut!(NotifyEvent),
+        event_ptr,
         core::ptr::addr_of_mut!(NotifyStatus),
         None,
         core::ptr::null_mut(),
@@ -584,13 +596,10 @@ pub unsafe extern "system" fn IoReportTargetDeviceChange(
     );
 
     if Status >= 0 {
-        KeWaitForSingleObject(
-            core::ptr::addr_of_mut!(NotifyEvent) as PVOID,
-            _KWAIT_REASON_Executive,
-            0i8,
-            0u8,
-            core::ptr::null_mut(),
-        );
+        // The synchronous path signals after storing NotifyStatus.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         return NotifyStatus;
     }
 

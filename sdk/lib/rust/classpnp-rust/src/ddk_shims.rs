@@ -264,19 +264,17 @@ const EMPTY: *const i8 = b"\0".as_ptr() as *const i8;
 // ============================ ETW ============================
 // EtwRegister / EtwUnregister / EtwWrite are ntoskrnl exports (wmi-rust): imported, not
 // shimmed. EventDescCreate is an evntprov.h inline, so it stays here.
-// Declared and called with 8 arguments (autorun.rs:61, :3303). The 0-parameter form was
-// benign — cdecl, and the body is empty — but the shape still disagreed with every caller.
-// Behaviour is unchanged: the ETW write this feeds is stubbed too.
 #[no_mangle] pub unsafe extern "C" fn EventDescCreate(
-    _EventDescriptor: PVOID,
-    _Id: u16,
-    _Version: u8,
-    _Channel: u8,
-    _Level: u8,
-    _Task: u16,
-    _Opcode: u8,
-    _Keyword: u64,
+    EventDescriptor: PVOID,
+    Id: u16,
+    Version: u8,
+    Channel: u8,
+    Level: u8,
+    Task: u16,
+    Opcode: u8,
+    Keyword: u64,
 ) {
+    (EventDescriptor as *mut EVENT_DESCRIPTOR).write(EVENT_DESCRIPTOR { Id, Version, Channel, Level, Opcode, Task, Keyword });
 }
 
 // ============================ Ex timer / lookaside (stubs) ============================
@@ -429,32 +427,20 @@ use crate::types::{PTRANSFER_PACKET, PCLASS_PRIVATE_FDO_DATA};
     crate::residual_part_b::ClassAcquireRemoveLockEx(DeviceObject, Tag, b"classpnp\0".as_ptr() as *const i8, 0)
 }
 
-// ============================ Interlocked intrinsics (i386 has no kernel export) ============================
+// ============================ Interlocked intrinsics ============================
 use core::sync::atomic::{AtomicI32, Ordering};
 use crate::lock::{ClassCompleteRequest};
-// Interlocked* are FASTCALL on i386 (per bindgen/ntoskrnl.spec — decls in class.rs
-// match); plain C on other arches. One body each, cfg'd per convention.
-#[cfg(target_arch = "x86")]
-#[no_mangle] pub unsafe extern "fastcall" fn InterlockedCompareExchange(Dest: *mut i32, Exch: i32, Comp: i32) -> i32 {
-    let a = &*(Dest as *const AtomicI32);
-    match a.compare_exchange(Comp, Exch, Ordering::SeqCst, Ordering::SeqCst) { Ok(v) => v, Err(v) => v }
-}
+// Interlocked* are FASTCALL exports of ntoskrnl on i386 (ntoskrnl.spec), and the decls in
+// class.rs match, so i386 imports them. amd64/arm64 have no export (they are compiler
+// intrinsics there) and keep these copies.
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle] pub unsafe extern "C" fn InterlockedCompareExchange(Dest: *mut i32, Exch: i32, Comp: i32) -> i32 {
     let a = &*(Dest as *const AtomicI32);
     match a.compare_exchange(Comp, Exch, Ordering::SeqCst, Ordering::SeqCst) { Ok(v) => v, Err(v) => v }
 }
-#[cfg(target_arch = "x86")]
-#[no_mangle] pub unsafe extern "fastcall" fn InterlockedDecrement(Addend: *mut i32) -> i32 {
-    (&*(Addend as *const AtomicI32)).fetch_sub(1, Ordering::SeqCst) - 1
-}
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle] pub unsafe extern "C" fn InterlockedDecrement(Addend: *mut i32) -> i32 {
     (&*(Addend as *const AtomicI32)).fetch_sub(1, Ordering::SeqCst) - 1
-}
-#[cfg(target_arch = "x86")]
-#[no_mangle] pub unsafe extern "fastcall" fn InterlockedExchange(Target: *mut i32, Value: i32) -> i32 {
-    (&*(Target as *const AtomicI32)).swap(Value, Ordering::SeqCst)
 }
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle] pub unsafe extern "C" fn InterlockedExchange(Target: *mut i32, Value: i32) -> i32 {
@@ -464,6 +450,9 @@ use crate::lock::{ClassCompleteRequest};
 // CC = ntkrnl-sys bindgen_i386 decl class ("C") — callers import that decl; a
 // mismatched shim def in the same crate folds every call to ud2 (this one took
 // out ClasspInitializeIdleTimer & friends, 2026-07-18 i386 bomb set).
+// amd64 imports ntoskrnl's KeInitializeSpinLock (ntoskrnl.spec); arm64 has no export, and
+// i386's is the decorated stdcall name this cdecl decl cannot bind, so they keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle] pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) { *SpinLock = 0; }
 
 // ============================ real-export cdecl wrappers ============================
@@ -477,27 +466,21 @@ use crate::lock::{ClassCompleteRequest};
 // infinite loops — `4fb90 <KeRaiseIrql>: eb fe  jmp 4fb90` in classpnp.sys on amd64. Any
 // classpnp path that touched IRQL spun the CPU forever: no bugcheck, no serial output.
 // So define a symbol ONLY on the arch that has none, and stay silent where the export exists.
-//   i386  — hal.spec exports the stdcall pair, but the callers want cdecl and the primitive
-//           is FASTCALL KfRaiseIrql; the tier1 inline does that decoration.
+//   i386  — hal.spec exports the stdcall pair and these `system` definitions bind the same
+//           decorated names, so i386 imports hal's. Define neither.
 //   amd64 — NEITHER is linkable. sdk/include/xdk/amd64/ke.h:102 makes KeRaiseIrql a macro over
 //           KfRaiseIrql, so nothing exports it at all; KeLowerIrql is exported but
-//           `-private` (ntoskrnl.spec:635 -> KxLowerIrql), and spec2def.c:750 keeps private
+//           `-private` (ntoskrnl.spec:656 -> KxLowerIrql), and spec2def.c:750 keeps private
 //           exports OUT of the import lib — so a driver cannot bind it either. Both get a
 //           real CR8 body here. (Reading the .spec is not enough: check for `-private`.)
 //   arm64 — hal.spec:84,86 export both stdcall, non-private. Define neither.
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 #[no_mangle] pub unsafe extern "system" fn KeRaiseIrql(NewIrql: u8, OldIrql: *mut u8) {
-    #[cfg(target_arch = "x86")]
-    { ntkrnl_sys::inline::tier1::KeRaiseIrql(NewIrql, OldIrql); }
-    #[cfg(target_arch = "x86_64")]
-    { *OldIrql = ntkrnl_sys::inline::ke::KfRaiseIrql_amd64(NewIrql); }
+    *OldIrql = ntkrnl_sys::inline::ke::KfRaiseIrql_amd64(NewIrql);
 }
-#[cfg(not(target_arch = "aarch64"))]
+#[cfg(target_arch = "x86_64")]
 #[no_mangle] pub unsafe extern "system" fn KeLowerIrql(NewIrql: u8) {
-    #[cfg(target_arch = "x86")]
-    { ntkrnl_sys::inline::tier1::KeLowerIrql(NewIrql); }
-    #[cfg(target_arch = "x86_64")]
-    { ntkrnl_sys::inline::ke::KeLowerIrql_amd64(NewIrql); }
+    ntkrnl_sys::inline::ke::KeLowerIrql_amd64(NewIrql);
 }
 // IoWMIDeviceObjectToProviderId: ntoskrnl.spec:518 exports it on amd64/arm64 only, so those
 // arches must IMPORT it (classwmi.rs:940 already declares it) rather than shadow it with a
@@ -513,18 +496,14 @@ use crate::lock::{ClassCompleteRequest};
     core::ptr::write_volatile(Flags, core::ptr::read_volatile(Flags) | Flag);
 }
 
-// KeGetCurrentIrql / KeQueryTickCount are real exports on i386 (and KeQueryTickCount on arm) but
-// are inlines on amd64 — provide them there. cr8 holds the current IRQL on amd64.
-#[cfg(target_arch = "x86_64")]
-#[no_mangle] pub unsafe extern "system" fn KeGetCurrentIrql() -> u8 {
-    let irql: u64;
-    core::arch::asm!("mov {}, cr8", out(reg) irql, options(nomem, nostack, preserves_flags));
-    irql as u8
-}
+// KeQueryTickCount is a real export on i386 (and arm) but an inline on amd64 — provide it there.
+// KeGetCurrentIrql is imported on every arch: hal exports it on i386/arm64 and ntoskrnl
+// on amd64 (ntoskrnl.spec), so no local copy (it would win over the import).
 // arm64: KeGetCurrentIrql resolves via the ntkrnl_sys inline, which references KeGetCurrentPrcb.
 // That symbol isn't exported on arm64 — forward to the register-reading inline (distinct IR name).
 #[cfg(target_arch = "aarch64")]
 #[no_mangle] pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
+    // PRCB: stale-ok, exported accessor; the caller owns the hazard
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 // KeQueryTickCount: exported on i386/ARM32 but an inline on amd64/arm64. KI_USER_SHARED_DATA is at

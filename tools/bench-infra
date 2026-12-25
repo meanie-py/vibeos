@@ -21,7 +21,9 @@ source_key() {
 name=vibeos-bench
 $windows && name=bench-infra.exe
 mkdir -p "$cache"
-exec {provision_lock}>"$cache/provision.lock"
+# One lock for both platforms: they share $target, and each build first removes the other's
+# fingerprints, which made a build running at the same time fail ("No such file or directory").
+exec {provision_lock}>"$repo/.cache/vibeos-bench/provision.lock"
 flock "$provision_lock"
 key=$(source_key)
 if [[ ! -x "$cache/$name" || ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]]; then
@@ -33,11 +35,18 @@ if [[ ! -x "$cache/$name" || ! -f "$cache/source.sha256" || $(<"$cache/source.sh
         export RUSTUP_TOOLCHAIN="$toolchain"
         extra=()
         if $windows; then
+            # A fresh worktree has no .build-tools/llvm-mingw until something links it; the
+            # same mechanism build/check use, not a copy of its search.
+            "$repo/tools/build-infra" ensure-toolchain
             export CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER="$repo/.build-tools/llvm-mingw/bin/x86_64-w64-mingw32-clang"
             # LLVM ships both import and static unwind libraries. Keep deployment a single exe.
             export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-static"
             extra=(--target x86_64-pc-windows-gnullvm)
         fi
+        # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
+        # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
+        # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
+        rm -rf "$target"/{release,x86_64-pc-windows-gnullvm/release}/.fingerprint/vibeos-bench-*
         cargo build --quiet --offline --locked --release --jobs 1 --manifest-path "$repo/tools/vibeos-bench/Cargo.toml" --target-dir "$target" "${extra[@]}"
     )
     [[ $(source_key) == "$key" ]] || { echo 'bench-infra: sources changed during provisioning; retry after edits finish' >&2; exit 2; }

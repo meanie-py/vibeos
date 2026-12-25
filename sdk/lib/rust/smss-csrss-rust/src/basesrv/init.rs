@@ -293,52 +293,6 @@ extern "C" {
     fn BaseCleanupDefineDosDevice();
 }
 
-static SM_REG_KEY: [u16; 44] = [
-    b'\\' as u16,
-    b'R' as u16,
-    b'e' as u16,
-    b'g' as u16,
-    b'i' as u16,
-    b's' as u16,
-    b't' as u16,
-    b'r' as u16,
-    b'y' as u16,
-    b'\\' as u16,
-    b'M' as u16,
-    b'a' as u16,
-    b'c' as u16,
-    b'h' as u16,
-    b'i' as u16,
-    b'n' as u16,
-    b'e' as u16,
-    b'\\' as u16,
-    b'S' as u16,
-    b'y' as u16,
-    b's' as u16,
-    b't' as u16,
-    b'e' as u16,
-    b'm' as u16,
-    b'\\' as u16,
-    b'C' as u16,
-    b'u' as u16,
-    b'r' as u16,
-    b'r' as u16,
-    b'e' as u16,
-    b'n' as u16,
-    b't' as u16,
-    b'C' as u16,
-    b'o' as u16,
-    b'n' as u16,
-    b't' as u16,
-    b'r' as u16,
-    b'o' as u16,
-    b'l' as u16,
-    b'S' as u16,
-    b'e' as u16,
-    b't' as u16,
-    b'\\' as u16,
-    0,
-];
 
 const HEAP_ZERO_MEMORY: ULONG = 0x00000008;
 const TIME_ZONE_ID_INVALID: ULONG = 0xFFFFFFFF;
@@ -409,7 +363,7 @@ pub unsafe extern "system" fn CreateBaseAcls(
     let WorldAccess: ACCESS_MASK;
     let RestrictedAccess: ACCESS_MASK;
 
-    RtlInitUnicodeString(&mut KeyName, SM_REG_KEY.as_ptr());
+    RtlInitUnicodeString(&mut KeyName, wstr!("\\Registry\\Machine\\System\\CurrentControlSet\\Control\\Session Manager"));
     InitializeObjectAttributes(
         &mut ObjectAttributes,
         &mut KeyName,
@@ -868,7 +822,7 @@ pub unsafe extern "system" fn BaseInitializeStaticServerData(LoadedServerDll: PC
     Status = NtQuerySystemInformation(
         SystemTimeOfDayInformation,
         core::ptr::addr_of_mut!((*BaseStaticServerData).TimeOfDay) as PVOID,
-        core::mem::size_of_val(&(*BaseStaticServerData).TimeOfDay) as ULONG,
+        core::mem::size_of::<_SYSTEM_TIMEOFDAY_INFORMATION>() as ULONG,
         core::ptr::null_mut(),
     );
 
@@ -962,7 +916,7 @@ pub unsafe extern "system" fn BaseInitializeStaticServerData(LoadedServerDll: PC
     Status = NtQuerySystemInformation(
         SystemBasicInformation,
         core::ptr::addr_of_mut!((*BaseStaticServerData).SysInfo) as PVOID,
-        core::mem::size_of_val(&(*BaseStaticServerData).SysInfo) as ULONG,
+        core::mem::size_of::<_SYSTEM_BASIC_INFORMATION>() as ULONG,
         core::ptr::null_mut(),
     );
 

@@ -36,18 +36,18 @@ pub use core::ptr::{addr_of, addr_of_mut};
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
 // `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -147,7 +147,7 @@ pub const STATUS_INVALID_IMAGE_WIN_64: NTSTATUS = 0xC000035A_u32 as NTSTATUS; //
 pub const STATUS_SUCCESS: NTSTATUS = 0; // clang, custom.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn MSI_OpenQuery(db: *mut MSIDATABASE, view: *mut *mut MSIQUERY, fmt: LPCWSTR, ...) -> UINT;
     pub fn MSI_QueryGetRecord(db: *mut MSIDATABASE, fmt: LPCWSTR, ...) -> *mut MSIRECORD;
@@ -286,6 +286,8 @@ pub const MSITRANSFORM_VALIDATE_MINORVERSION: tagMSITRANSFORM_VALIDATE = tagMSIT
 pub const MSITRANSFORM_VALIDATE_PLATFORM: tagMSITRANSFORM_VALIDATE = tagMSITRANSFORM_VALIDATE_MSITRANSFORM_VALIDATE_PLATFORM; // island enum // gen:8eeace415dea
 pub const MSITRANSFORM_VALIDATE_PRODUCT: tagMSITRANSFORM_VALIDATE = tagMSITRANSFORM_VALIDATE_MSITRANSFORM_VALIDATE_PRODUCT; // island enum // gen:e4d0a6d12d18
 pub const MSITRANSFORM_VALIDATE_UPGRADECODE: tagMSITRANSFORM_VALIDATE = tagMSITRANSFORM_VALIDATE_MSITRANSFORM_VALIDATE_UPGRADECODE; // island enum // gen:e757903fbe84
+pub const MSITRANSFORM_VALIDATE_UPDATEVERSION: tagMSITRANSFORM_VALIDATE = tagMSITRANSFORM_VALIDATE_MSITRANSFORM_VALIDATE_UPDATEVERSION; // hand: patch.rs check_transform_applicable (Wine 2d239a69); `port resolve` emits the same line but breaks the crate elsewhere (assert!/com_sys, owed)
+pub const MSITRANSFORM_VALIDATE_NEWEQUALBASEVERSION: tagMSITRANSFORM_VALIDATE = tagMSITRANSFORM_VALIDATE_MSITRANSFORM_VALIDATE_NEWEQUALBASEVERSION; // hand: as UPDATEVERSION above
 pub const PLATFORM_ARM64: platform = platform_PLATFORM_ARM64; // island enum // gen:79c6c2a6de8b
 pub const PLATFORM_ARM: platform = platform_PLATFORM_ARM; // island enum // gen:4e9165080b4f
 pub const PLATFORM_INTEL64: platform = platform_PLATFORM_INTEL64; // island enum // gen:6670e5b538ef
@@ -321,6 +323,9 @@ pub const STGTY_STORAGE: tagSTGTY = tagSTGTY_STGTY_STORAGE; // island enum // ge
 pub const STGTY_STREAM: tagSTGTY = tagSTGTY_STGTY_STREAM; // island enum // gen:1482e1c27697
 pub const STREAM_SEEK_END: tagSTREAM_SEEK = tagSTREAM_SEEK_STREAM_SEEK_END; // island enum // gen:3e0fe9a07122
 pub const STREAM_SEEK_SET: tagSTREAM_SEEK = tagSTREAM_SEEK_STREAM_SEEK_SET; // island enum // gen:81c4d98412a0
+#[repr(C)]
+pub struct STARTUPINFOEXW { pub StartupInfo: STARTUPINFOW, pub lpAttributeList: *mut ::core::ffi::c_void } // hand: winbase.h, for custom.rs (Wine a1e2ee08)
+pub const PROC_THREAD_ATTRIBUTE_MACHINE_TYPE: usize = 25 | 0x0002_0000; // hand: ProcThreadAttributeMachineType | PROC_THREAD_ATTRIBUTE_INPUT (winbase.h)
 pub const SYS_WIN32: tagSYSKIND = tagSYSKIND_SYS_WIN32; // hand: action.rs's !_WIN64 arm, which amd64-only resolve never saw
 pub const SYS_WIN64: tagSYSKIND = tagSYSKIND_SYS_WIN64; // island enum // gen:71f2d5282877
 pub const Session_tid: tid_t = tid_t_Session_tid; // island enum // gen:e7e97f52742f
@@ -618,6 +623,9 @@ extern "system" {
     pub fn IsValidCodePage(arg1: UINT) -> BOOL; // desk-rust/src/types_i386.rs // gen:e8a32f7ae3a7
     pub fn IsValidLocale(arg1: LCID, arg2: DWORD) -> BOOL; // desk-rust/src/types_i386.rs // gen:da6ddf7bf167
     pub fn IsWow64Process(arg1: HANDLE, arg2: PBOOL) -> BOOL; // aclui-rust/src/types_i386.rs // gen:6144d25fd435
+    pub fn IsWow64Process2(process: HANDLE, process_machine: *mut USHORT, native_machine: *mut USHORT) -> BOOL; // hand: custom.rs custom_start_server (Wine a1e2ee08)
+    pub fn InitializeProcThreadAttributeList(list: *mut ::core::ffi::c_void, count: DWORD, flags: DWORD, size: *mut SIZE_T) -> BOOL; // hand: as IsWow64Process2
+    pub fn UpdateProcThreadAttribute(list: *mut ::core::ffi::c_void, flags: DWORD, attribute: usize, value: *mut ::core::ffi::c_void, size: SIZE_T, previous: *mut ::core::ffi::c_void, return_size: *mut SIZE_T) -> BOOL; // hand: as IsWow64Process2
     pub fn LeaveCriticalSection(arg1: LPCRITICAL_SECTION); // aclui-rust/src/types_i386.rs // gen:d32c25758174
     pub fn LoadBitmapW(arg1: HINSTANCE, arg2: LPCWSTR) -> HBITMAP; // aclui-rust/src/types_i386.rs // gen:acaecfe97ea7
     pub fn LoadCursorW(arg1: HINSTANCE, arg2: LPCWSTR) -> HCURSOR; // aclui-rust/src/types_i386.rs // gen:88639451dc1c
@@ -1468,7 +1476,7 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
 #[macro_export] macro_rules! CreateWindowW { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr, $p5:expr, $p6:expr, $p7:expr, $p8:expr, $p9:expr, $p10:expr $(,)?) => { CreateWindowExW(((0) as _), (($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _), (($p5) as _), (($p6) as _), (($p7) as _), (($p8) as _), (($p9) as _), (($p10) as _)) }; } // gen:b7f7e1f8fe7d
-#[macro_export] macro_rules! INDEXTOSTATEIMAGEMASK { ($p0:expr $(,)?) => { ($p0 << 12) }; } // gen:c6e2a2905646
+#[macro_export] macro_rules! INDEXTOSTATEIMAGEMASK { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shl($p0, 12i32)) }; } // gen:ec07598e104c
 #[macro_export] macro_rules! ImageList_AddIcon { ($p0:expr, $p1:expr $(,)?) => { ImageList_ReplaceIcon((($p0) as _), (((-(1 as c_int))) as _), (($p1) as _)) }; } // gen:7a52bda87b04
 #[macro_export] macro_rules! IsEqualCLSID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:f2d273a54bca
 #[macro_export] macro_rules! IsEqualIID { ($p0:expr, $p1:expr $(,)?) => { (((memcmp((($p0) as _), (($p1) as _), ((core::mem::size_of::<GUID>()) as _))) as isize == 0) as c_int) }; } // gen:aa85287a8771
@@ -1727,11 +1735,11 @@ macro_rules! IS_INTMSIDBOPEN {
 }
 #[allow(unused_imports)]
 pub(crate) use IS_INTMSIDBOPEN;
-// dll/win32/msi/msipriv.h:64: #define MSITYPE_IS_BINARY(type) (((type) & ~MSITYPE_NULLABLE) == (MSITYPE_STRING|MSITYPE_VALID)) // gen:6e46c5a468f4
+// dll/win32/msi/msipriv.h:64: #define MSITYPE_IS_BINARY(type) (((type) & ~MSITYPE_NULLABLE) == (MSITYPE_STRING|MSITYPE_VALID)) // gen:d4268446e5de
 #[allow(unused_macros)]
 macro_rules! MSITYPE_IS_BINARY {
     ($t:expr $(,)?) => {
-        ((($t) & !MSITYPE_NULLABLE) == (MSITYPE_STRING | MSITYPE_VALID))
+        (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and(($t), !MSITYPE_NULLABLE)), (MSITYPE_STRING | MSITYPE_VALID)))
     };
 }
 #[allow(unused_imports)]
@@ -1754,11 +1762,11 @@ macro_rules! SWAPWORD {
 }
 #[allow(unused_imports)]
 pub(crate) use SWAPWORD;
-// dll/win32/msi/action.c:6751: #define check_flag_combo(x, y) ((x) & ~(y)) == (y) // gen:0f48c95e93d5
+// dll/win32/msi/action.c:6751: #define check_flag_combo(x, y) ((x) & ~(y)) == (y) // gen:0c4a620b2e9f
 #[allow(unused_macros)]
 macro_rules! check_flag_combo {
     ($x:expr, $y:expr $(,)?) => {
-        ((($x) & !($y)) == ($y))
+        (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and(($x), ::win32macros_rust::c_arith::c_not(($y)))), ($y)))
     };
 }
 #[allow(unused_imports)]

@@ -32,9 +32,9 @@ unsafe fn IsEqualGUIDAligned(a: *const GUID, b: *const GUID) -> bool {
         && (*a).Data3 == (*b).Data3
         && (*a).Data4 == (*b).Data4
 }
-// UNIMPLEMENTED (debug.h) only prints, so it is empty in a retail build.
+// reactos/debug.h's UNIMPLEMENTED: a notice that PRINTS in this DBG=1 tree.
 macro_rules! UNIMPLEMENTED {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED!() };
 }
 
 // ks.h KSCREATE_ITEM_IRP_STORAGE(Irp): place expr aliasing DriverContext[0].
@@ -232,7 +232,8 @@ pub unsafe extern "system" fn KsQueryObjectAccessMask(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn KsRecalculateStackDepth(
+// Safe: an unimplemented stub that reads none of its arguments.
+pub extern "system" fn KsRecalculateStackDepth(
     Header: KSDEVICE_HEADER,
     ReuseStackLocation: BOOLEAN,
 ) -> NTSTATUS {
@@ -687,7 +688,8 @@ pub unsafe extern "system" fn KsAllocateObjectCreateItem(
     STATUS_SUCCESS
 }
 #[no_mangle]
-pub unsafe extern "C" fn KspObjectFreeCreateItems(
+// Safe: an unimplemented stub that reads none of its arguments.
+pub extern "C" fn KspObjectFreeCreateItems(
     Header: KSDEVICE_HEADER,
     CreateItem: PKSOBJECT_CREATE_ITEM,
 ) -> NTSTATUS {
@@ -740,7 +742,8 @@ pub unsafe extern "system" fn KsCreateDefaultSecurity(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn KsForwardIrp(
+// Safe: an unimplemented stub that reads none of its arguments.
+pub extern "system" fn KsForwardIrp(
     Irp: PIRP,
     FileObject: PFILE_OBJECT,
     ReuseStackLocation: BOOLEAN,
@@ -749,7 +752,8 @@ pub unsafe extern "system" fn KsForwardIrp(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn KsForwardAndCatchIrp(
+// Safe: an unimplemented stub that reads none of its arguments.
+pub extern "system" fn KsForwardAndCatchIrp(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
     FileObject: PFILE_OBJECT,
@@ -1283,7 +1287,8 @@ pub unsafe extern "system" fn KsCompletePendingRequest(
         CompleteRequest(Irp, IO_NO_INCREMENT);
         return;
     }
-    unimplemented!();
+    // api.c: UNIMPLEMENTED, a DBG=1 notice; the C returns. `unimplemented!()` panicked.
+    UNIMPLEMENTED!();
 }
 
 #[no_mangle]

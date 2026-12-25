@@ -177,9 +177,9 @@ unsafe fn CheckForCurrentHostname(Name: *const CHAR, network_info: *const FIXED_
     if (*network_info).DomainName[0] != 0 {
         let mut StringLength: usize = 0;
         let mut TempSize: usize = 2;
-        StringCchLengthA((*network_info).HostName.as_ptr(), size_of_val(&(*network_info).HostName) as usize, &mut StringLength);
+        StringCchLengthA((*network_info).HostName.as_ptr(), core::mem::size_of::<[i8; 132]>() as usize, &mut StringLength);
         TempSize += StringLength;
-        StringCchLengthA((*network_info).DomainName.as_ptr(), size_of_val(&(*network_info).DomainName) as usize, &mut StringLength);
+        StringCchLengthA((*network_info).DomainName.as_ptr(), core::mem::size_of::<[i8; 132]>() as usize, &mut StringLength);
         TempSize += StringLength;
         TempName = RtlAllocateHeap(RtlGetProcessHeap(), 0, TempSize) as PCHAR;
         StringCchCopyA(TempName, TempSize, (*network_info).HostName.as_ptr());
@@ -645,7 +645,7 @@ pub unsafe extern "system" fn Query_Main(
             }
 
             // Resolve through dns-wire's stub resolver, which replaces adns 1.0
-            // (docs/engineering/dns-resolver-plan.md): the servers from GetNetworkParams, the
+            // (docs/engineering/active-lanes/dns-resolver-plan.md): the servers from GetNetworkParams, the
             // adapter's domain as the search list, as before.
             let mut servers = [0u32; 8];
             let mut nservers = 0usize;

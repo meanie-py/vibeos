@@ -906,7 +906,7 @@ static mut funcSetCSDebug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut funcSetCS: CRITICAL_SECTION = unsafe {
+static mut funcSetCS: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const funcSetCSDebug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -914,17 +914,15 @@ static mut funcSetCS: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut funcSets: list = unsafe {
+static mut funcSets: list =
     list {
         next: &raw const funcSets as *mut list,
         prev: &raw const funcSets as *mut list,
-    }
-};
+    };
 
-static mut LocalizedKeys: [LPCWSTR; 6] = unsafe {
+static mut LocalizedKeys: [LPCWSTR; 6] =
     [
         RUSTCONV_C2R_WSTR_90953F2876F4.as_ptr(),
         RUSTCONV_C2R_WSTR_D90081DF0539.as_ptr(),
@@ -932,8 +930,7 @@ static mut LocalizedKeys: [LPCWSTR; 6] = unsafe {
         RUSTCONV_C2R_WSTR_3F9B2FCDB174.as_ptr(),
         RUSTCONV_C2R_WSTR_219032C80178.as_ptr(),
         RUSTCONV_C2R_WSTR_B89AF30006C8.as_ptr(),
-    ]
-};
+    ];
 
 static mut LocalizedNames: [[WCHAR; 256]; 6] = [[0; 256]; 6];
 
@@ -950,7 +947,7 @@ static mut oidInfoCSDebug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut oidInfoCS: CRITICAL_SECTION = unsafe {
+static mut oidInfoCS: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const oidInfoCSDebug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -958,34 +955,30 @@ static mut oidInfoCS: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut oidInfo: list = unsafe {
+static mut oidInfo: list =
     list {
         next: &raw const oidInfo as *mut list,
         prev: &raw const oidInfo as *mut list,
-    }
-};
+    };
 
 static mut noNullFlag: DWORD = CRYPT_OID_NO_NULL_ALGORITHM_PARA_FLAG as DWORD;
 
 static mut mosaicFlags: DWORD =
     (CRYPT_OID_INHIBIT_SIGNATURE_FORMAT_FLAG | CRYPT_OID_NO_NULL_ALGORITHM_PARA_FLAG) as DWORD;
 
-static mut noNullBlob: CRYPT_DATA_BLOB = unsafe {
+static mut noNullBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<DWORD>() as DWORD,
         pbData: &raw const noNullFlag as *mut BYTE,
-    }
-};
+    };
 
-static mut mosaicFlagsBlob: CRYPT_DATA_BLOB = unsafe {
+static mut mosaicFlagsBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<DWORD>() as DWORD,
         pbData: &raw const mosaicFlags as *mut BYTE,
-    }
-};
+    };
 
 static mut rsaSign: DWORD = CALG_RSA_SIGN as DWORD;
 
@@ -1004,33 +997,29 @@ static mut ecdsaSign: [DWORD; 2] = [
     CRYPT_OID_NO_NULL_ALGORITHM_PARA_FLAG as DWORD,
 ];
 
-static mut rsaSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut rsaSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<DWORD>() as DWORD,
         pbData: &raw const rsaSign as *mut BYTE,
-    }
-};
+    };
 
-static mut dssSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut dssSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const dssSign as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut mosaicSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut mosaicSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const mosaicSign as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut ecdsaSignBlob: CRYPT_DATA_BLOB = unsafe {
+static mut ecdsaSignBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const ecdsaSign as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
 static mut ia5String: [DWORD; 2] = [
     CERT_RDN_IA5_STRING as DWORD,
@@ -1053,35 +1042,31 @@ static mut domainCompTypes: [DWORD; 3] = [
     0 as ::core::ffi::c_int as DWORD,
 ];
 
-static mut ia5StringBlob: CRYPT_DATA_BLOB = unsafe {
+static mut ia5StringBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const ia5String as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut numericStringBlob: CRYPT_DATA_BLOB = unsafe {
+static mut numericStringBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const numericString as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut printableStringBlob: CRYPT_DATA_BLOB = unsafe {
+static mut printableStringBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 2]>() as DWORD,
         pbData: &raw const printableString as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut domainCompTypesBlob: CRYPT_DATA_BLOB = unsafe {
+static mut domainCompTypesBlob: CRYPT_DATA_BLOB =
     _CRYPTOAPI_BLOB {
         cbData: ::core::mem::size_of::<[DWORD; 3]>() as DWORD,
         pbData: &raw const domainCompTypes as *const DWORD as *mut BYTE,
-    }
-};
+    };
 
-static mut oidInfoConstructors: [OIDInfoConstructor; 226] = unsafe {
+static mut oidInfoConstructors: [OIDInfoConstructor; 226] =
     [
         OIDInfoConstructor {
             dwGroupId: 1 as DWORD,
@@ -3117,8 +3102,7 @@ static mut oidInfoConstructors: [OIDInfoConstructor; 226] = unsafe {
             pwszCNGAlgid: ::core::ptr::null::<WCHAR>(),
             pwszCNGExtraAlgid: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 // CRYPT_OID_INFO_HAS_EXTRA_FIELDS (flag-only macro, no value emitted)
 
@@ -3969,12 +3953,30 @@ pub unsafe extern "system" fn CryptRegisterOIDInfo(info: PCCRYPT_OID_INFO, flags
     let mut key: HKEY = core::ptr::null_mut();
     let mut err: DWORD = 0;
 
-    if info.is_null()
-        || (*info).cbSize as usize != core::mem::size_of::<CRYPT_OID_INFO>()
-        || (*info).pszOID.is_null()
-    {
+    let mut info: PCCRYPT_OID_INFO = info;
+    let mut info_copy: CRYPT_OID_INFO = core::mem::zeroed();
+
+    if info.is_null() || (*info).pszOID.is_null() {
         SetLastError((E_INVALIDARG) as DWORD);
         return (FALSE) as BOOL;
+    }
+
+    if (*info).cbSize as usize != core::mem::size_of::<CRYPT_OID_INFO>() {
+        // wine-11.x (CRYPT_OID_INFO_HAS_EXTRA_FIELDS, which this island defines): a caller
+        // built without the two CNG name fields passes the shorter struct; widen a copy.
+        let short = core::mem::size_of::<CRYPT_OID_INFO>() - core::mem::size_of::<LPWSTR>() * 2;
+        if (*info).cbSize as usize == short {
+            memcpy(
+                core::ptr::addr_of_mut!(info_copy) as *mut core::ffi::c_void,
+                info as *const core::ffi::c_void,
+                short,
+            );
+            info_copy.cbSize = core::mem::size_of::<CRYPT_OID_INFO>() as DWORD;
+            info = core::ptr::addr_of!(info_copy);
+        } else {
+            SetLastError((E_INVALIDARG) as DWORD);
+            return (FALSE) as BOOL;
+        }
     }
 
     if (*info).dwGroupId == 0 {
@@ -4203,7 +4205,7 @@ pub unsafe extern "system" fn CryptSetOIDFunctionValue(
     let mut hKey: HKEY = core::ptr::null_mut();
 
     TRACE!(
-        "{:x} {} {} {} {} {:p} {}\n",
+        "%lx %s %s %s %ld %p %ld\n",
         dwEncodingType,
         debugstr_a(pszFuncName as *const i8),
         debugstr_a(pszOID as *const i8),
@@ -4705,7 +4707,9 @@ unsafe extern "C" fn read_oid_info(
                 ::core::ptr::null_mut::<DWORD>(),
                 ::core::ptr::null_mut::<DWORD>(),
                 (*info).info.pwszCNGExtraAlgid as LPBYTE,
-                &raw mut cngalgid_len,
+                // wine-11.x fix: this value's own length (10.0 passed cngalgid_len, so the
+                // read was sized by, and overwrote, the CNGAlgid length)
+                &raw mut cngextra_len,
             );
         }
     }
@@ -4914,7 +4918,15 @@ pub unsafe extern "system" fn CryptFindOIDInfo(
     mut dwGroupId: DWORD,
 ) -> PCCRYPT_OID_INFO {
     let mut ret: PCCRYPT_OID_INFO = ::core::ptr::null::<CRYPT_OID_INFO>();
-    WINE_TRACE!("(%ld, %p, %ld)\n", dwKeyType, pvKey, dwGroupId);
+    WINE_TRACE!("(%#lx, %p, %lu)\n", dwKeyType, pvKey, dwGroupId);
+
+    // wine-11.x: the public-key search qualifiers are accepted (and ignored) rather than
+    // making every lookup that carries them miss.
+    let pubkey_flags = CRYPT_OID_INFO_PUBKEY_ENCRYPT_KEY_FLAG | CRYPT_OID_INFO_PUBKEY_SIGN_KEY_FLAG;
+    if dwKeyType & pubkey_flags != 0 {
+        WINE_FIXME!("flags %#lx not supported\n", dwKeyType & pubkey_flags);
+        dwKeyType &= !pubkey_flags;
+    }
     match dwKeyType {
         CRYPT_OID_INFO_ALGID_KEY => {
             let mut info: *mut OIDInfo = ::core::ptr::null_mut::<OIDInfo>();
@@ -4948,9 +4960,10 @@ pub unsafe extern "system" fn CryptFindOIDInfo(
                     as isize),
             ) as *mut OIDInfo;
             while &raw mut (*info_0).entry != &raw mut oidInfo {
-                if wcscmp(
-                    (*info_0).info.pwszName as *const wchar_t,
-                    pvKey as *const wchar_t,
+                // wine-11.x: OID names match case-insensitively, as on Windows
+                if wcsicmp(
+                    (*info_0).info.pwszName as *const u16,
+                    pvKey as *const u16,
                 ) == 0
                     && (dwGroupId == 0 || (*info_0).info.dwGroupId == dwGroupId)
                 {

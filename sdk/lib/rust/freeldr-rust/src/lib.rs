@@ -27,6 +27,23 @@ macro_rules! UNREFERENCED_PARAMETER {
 // never checked yet still evaluated its argument on every call.
 macro_rules! ASSERT { ($($t:tt)*) => { ntkrnl_sys::nt_assert!($($t)*) }; }
 macro_rules! ASSERTMSG { ($($t:tt)*) => { ntkrnl_sys::nt_assertmsg!($($t)*) }; }
+// freeldr's include/debug.h (DBG=1): `UNIMPLEMENTED` is
+// `DbgPrint("(%s:%d) WARNING: %s is UNIMPLEMENTED!\n", __FILE__, __LINE__, __FUNCTION__);`,
+// printed through freeldr's own DbgPrint. arch/i386/ntoskrnl.c alone redefines it as
+// ASSERT(FALSE), so ntoskrnl.rs keeps its panics.
+macro_rules! UNIMPLEMENTED {
+    () => {{
+        let mut __unimpl_fn = [0u8; 128];
+        let __unimpl_name = ::win32macros_rust::__FUNCTION__!(&mut __unimpl_fn);
+        // The variadic declaration of freeldr's DbgPrint (frldr.rs declares the same one).
+        ::win32macros_rust::dprint::DbgPrint(
+            b"(%s:%d) WARNING: %s is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
+            concat!(file!(), "\0").as_ptr(),
+            line!() as usize,
+            __unimpl_name,
+        );
+    }};
+}
 
 // cmboot.c (ntoskrnl/config) is the shared kernel+bootloader CM boot-init unit.
 // It now lives in the standalone `cmboot-rust` crate so the kernel and the
@@ -51,6 +68,7 @@ mod loader_asm;
 pub mod ffi;
 pub mod frldr;
 pub mod peloader;
+mod strsafe;
 
 // freeldr.c — top-level entry-point translation unit. Contains BootMain
 // (called from arch/*/multiboot.S asm), LoadRosload, LaunchSecondStage-
@@ -173,12 +191,9 @@ pub mod pcbeep;
 pub mod pccons;
 #[cfg(all(not(feature = "uefi"), not(feature = "rosload")))]
 pub mod pcrtc;
-// i386-hw — hwapm (BIOS-only), i386idt (i386 only; lives in both pcat
-// and uefi i386 builds, so always built for i386).
+// hwapm (BIOS-only).
 #[cfg(all(not(feature = "uefi"), not(feature = "rosload")))]
 pub mod hwapm;
-#[cfg(all(target_arch = "x86", not(feature = "rosload")))]
-pub mod i386idt;
 
 // 🟢 sweep — i386-hw unit (arch/i386/{hwdisk,hwpci,hwacpi}.c, arch/drivers/hwide.c).
 #[cfg(not(feature = "rosload"))]
@@ -255,19 +270,17 @@ pub mod vidfb;
 // 🟢 sweep — winldr kernel-handoff unit (ntldr/{winldr,registry,wlregistry,
 // wlmemory,ntldropts}.c + ntldr/arch/<a>/winldr.c + arch/i386/ntoskrnl.c).
 // arch winldr.c are per-arch in C (CMakeLists FREELDR_NTLDR_SOURCE) → cfg-gate.
-pub mod winldr;
-pub mod registry;
-pub mod wlregistry;
-pub mod wlmemory;
 pub mod ntldropts;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub mod ntoskrnl;
-#[cfg(target_arch = "x86")]
-pub mod winldr_i386;
+pub mod registry;
+pub mod winldr;
 #[cfg(target_arch = "x86_64")]
 pub mod winldr_amd64;
 #[cfg(target_arch = "aarch64")]
 pub mod winldr_arm64;
+pub mod wlmemory;
+pub mod wlregistry;
 
 // 🟢 sweep — setup/legacy unit (ntldr/{setupldr,inffile,headless}.c +
 // arch/i386/{drivemap,i386bug}.c + lib/fs/pxe.c). setupldr/inffile/
@@ -303,11 +316,6 @@ pub mod pxe;
 // Forwards to TuiPrintf (imported from freeldr.sys via the importlib).
 #[cfg(feature = "rosload")]
 pub mod rosload_shims;
-
-// arch/i386/halstub.c → Rust. HAL dispatch-table stubs, rosload.exe only
-// (i386). FASTCALL/stdcall fn-ptrs require x86 ABI strings, so double-gate.
-#[cfg(all(target_arch = "x86", feature = "rosload"))]
-pub mod halstub;
 
 // UI unit (ui/tui/tuimenu/minitui/noui/video + ui_keystone). UI dispatch
 // is owned by freeldr.sys (UiVtbl, UiDisplayMenu, TuiPrintf exported in
@@ -409,5 +417,5 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
+// `rust_eh_personality`, which `core` refers to.
+extern crate eh_personality;

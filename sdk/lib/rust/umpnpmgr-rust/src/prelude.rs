@@ -86,8 +86,9 @@ pub const HWND_BROADCAST: HWND = 0xffff as HWND;
 pub const INVALID_HANDLE_VALUE: HANDLE = -1isize as HANDLE;
 // winerror.h `#define RPC_S_OK ERROR_SUCCESS`
 pub const RPC_S_OK: LONG = ERROR_SUCCESS as LONG;
-// winnt.h `#define PROCESS_ALL_ACCESS (STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE | 0xFFFF)`
-pub const PROCESS_ALL_ACCESS: DWORD = STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE | 0xFFFF;
+// winnt.h:3764-3767: the `| 0xFFFF` arm is NTDDI_VISTA+; umpnpmgr builds at _WIN32_WINNT
+// 0x502, where it is `| 0xFFF` (0x1F0FFF; scan_const_vs_clang).
+pub const PROCESS_ALL_ACCESS: DWORD = STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE | 0xFFF;
 // winnt.h `#define SECURITY_NT_AUTHORITY {0,0,0,0,0,5}` — an initialiser, not a value.
 pub const SECURITY_NT_AUTHORITY: [BYTE; 6] = [0, 0, 0, 0, 0, 5];
 // ntstatus.h:299 `#define STATUS_PLUGPLAY_QUERY_VETOED ((NTSTATUS)0x80000028)`

@@ -35,3 +35,4 @@ pub mod win10_misc;
 pub mod pathcch;
 pub mod dlldirs;
 pub mod idn;
+pub mod dep;

@@ -252,6 +252,11 @@ pub fn parse_kmtest(text: &str) -> Result<(Vec<TestResult>, Option<String>, Opti
             }
         }
     }
+    // The rows end at the first done line, but the guest runs on (a co-booted probe, a second
+    // sweep): a bugcheck after it is still this run's bugcheck.
+    if bugcheck.is_none() {
+        bugcheck = bug.captures(text).map(|c| c[1].to_owned());
+    }
     close_incomplete(&mut results, current);
     fn rank(s: Option<&str>) -> u8 {
         match s {
@@ -312,9 +317,10 @@ pub fn parse_apitest(text: &str) -> Result<(Vec<TestResult>, Value)> {
     let timeout = re(r"\[APITEST-SWEEP\] TIMEOUT (\S+) (\S+) \(\d+s\) - terminated");
     let exit = re(r"\[APITEST-SWEEP\] exit (\S+) (\S+) code=(-?\d+)");
     let child = re(r"\[APITEST:([^\s\]]+) ([^\s\]]+)\] (.*)");
-    // A suite with no subtest list (NOSUBTESTS) is run ONCE more by sweep.c with its
-    // output on the serial: `[APITEST:<suite>] ...`, then `exit <suite> (single test)
-    // code=N` or `TIMEOUT <suite> (single test, Ns)`. Those lines matched neither pattern
+    // A suite with no subtest list runs its one test when sweep.c enumerates it, with its
+    // output on the serial: `[APITEST:<suite>] ...`, then `NOSUBTESTS` and `exit <suite>
+    // (single test) code=N`, or only `TIMEOUT <suite> (single test, Ns)`. (Logs before
+    // 2026-12-21 have a second run, after NOSUBTESTS.) Those lines matched neither pattern
     // above, so 24 of amd64's 61 launched suites (apisets' 4484 checks, crypt32, ole32,
     // wininet, ...) never became rows (2026-12-04). They bank as ONE row,
     // `<suite> <single>`; a binary running several tests prints one summary each, so the
@@ -390,6 +396,10 @@ pub fn parse_apitest(text: &str) -> Result<(Vec<TestResult>, Value)> {
             continue;
         }
         if let Some(c) = single_timeout.captures(&line) {
+            // The test ran, so it has a verdict; the enumeration row would read as unfinished.
+            if let Some(i) = index.remove(&format!("{} <enumeration>", &c[1])) {
+                deleted.insert(i);
+            }
             let name = format!("{} <single>", &c[1]);
             api_row(&mut rows, &mut index, &name).status = Some("TIMEOUT".into());
             continue;
@@ -1322,8 +1332,6 @@ mod tests {
         for text in [
             include_str!("../../conformance-baseline/amd64/kmtest.txt"),
             include_str!("../../conformance-baseline/amd64/kmtest-smp2.txt"),
-            include_str!("../../conformance-baseline/i386/kmtest.txt"),
-            include_str!("../../conformance-baseline/i386/kmtest-smp2.txt"),
             include_str!("../../conformance-baseline/arm64/kmtest.txt"),
             include_str!("../../conformance-baseline/arm64/kmtest-smp2.txt"),
         ] {
@@ -1431,6 +1439,14 @@ mod tests {
         assert!(done.is_none() && bug.is_none());
     }
     #[test]
+    fn a_bugcheck_after_the_sweep_is_still_the_runs_bugcheck() {
+        let log = "[KMTEST-SWEEP] launch A\n[KMTEST:END A pass=1 fail=0 skip=0]\n[KMTEST-SWEEP] exit A code=0\n[KMTEST-SWEEP] done total=1\n[TEBSWITCH] start workers=8\n*** BUGCHECK: 0x0000001E (0x0)\n";
+        let (r, done, bug) = parse_kmtest(log).unwrap();
+        assert_eq!(r[0].status.as_deref(), Some("OK"));
+        assert_eq!(done.as_deref(), Some("total=1"));
+        assert_eq!(bug.as_deref(), Some("0x0000001E"));
+    }
+    #[test]
     fn identities_cannot_be_offset_by_equal_counts() {
         let base = load_baseline_text("A OK pass=1 fail=1 skip=0\n    assert Test.c:1\n").unwrap();
         let mut r = TestResult::new("A", true);
@@ -1464,6 +1480,25 @@ mod tests {
         assert_eq!(d.status.as_deref(), Some("TIMEOUT"));
         assert!(rows.iter().all(|r| !r.name.ends_with("<enumeration>")), "{rows:?}");
         assert!(meta["nosubtests"].get("c.exe").is_some());
+    }
+
+    #[test]
+    fn a_single_test_suite_keeps_the_output_before_its_verdict() {
+        let log = "[APITEST-SWEEP] enumerate c.exe\n\
+[APITEST:c.exe] C: 5 tests executed (1 marked as todo, 1 failures), 2 skipped.\n\
+[APITEST-SWEEP] NOSUBTESTS c.exe (exit 1) first-line=C: 5 tests executed\n\
+[APITEST-SWEEP] exit c.exe (single test) code=1\n\
+[APITEST-SWEEP] enumerate d.exe\n\
+[APITEST:d.exe] d.c:9: Test failed: nope\n\
+[APITEST-SWEEP] TIMEOUT d.exe (single test, 120s) - terminated\n\
+[APITEST-SWEEP] done total=2\n";
+        let (rows, _) = parse_apitest(log).unwrap();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!((rows[0].pass, rows[0].fail, rows[0].skip), (4, 1, 2));
+        assert_eq!(rows[0].status.as_deref(), Some("FAIL-EXIT"));
+        assert_eq!(rows[1].name, "d.exe <single>");
+        assert_eq!(rows[1].status.as_deref(), Some("TIMEOUT"));
+        assert!(rows[1].asserts.contains("d.c:9"));
     }
 
     #[test]

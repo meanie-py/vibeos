@@ -48,6 +48,7 @@ pub const NATIVE: &[&str] = &[
     "flake-report",
     "farm",
     "fex-cache",
+    "fmt",
     // VIBEOS_<CMD>_DOOR=python sends each of these back to the Python door.
     "gate",
     "check",
@@ -409,6 +410,23 @@ pub fn render_jobs(state: &Value) -> String {
             py_str(&state["metrics_path"])
         ));
     }
+    for slot in state["foreign_slots"].as_array().unwrap_or(&empty) {
+        let who: Vec<String> = slot["holders"]
+            .as_array()
+            .unwrap_or(&empty)
+            .iter()
+            .map(|h| format!("pid {} ({})", py_str(&h["pid"]), py_str(&h["comm"])))
+            .collect();
+        let who = if who.is_empty() {
+            "an unreadable process".to_string()
+        } else {
+            who.join(", ")
+        };
+        lines.push(format!(
+            "  LEAKED slot {} held by {who}, no ticket",
+            py_str(&slot["slot"])
+        ));
+    }
     for row in rows.iter().take(12) {
         let place = if py_truthy(&row["repo"]) {
             &row["repo"]
@@ -419,8 +437,23 @@ pub fn render_jobs(state: &Value) -> String {
             1 => String::new(),
             n => format!(" cpus={n}"),
         };
+        // The head the whole queue is draining for (host-jobs marks it), and a learned profile
+        // discounted because a different build of the tool wrote it: the two facts that
+        // explain a long stall without reading ticket files.
+        let gib_of = |k: &str| row[k].as_f64().map(|v| v / 1_048_576.0);
+        let mut why = String::new();
+        if row["oversize_head"] == true {
+            why.push_str(&format!(
+                " OVERSIZE-HEAD {:.1}G, the fleet drains for it (profile {})",
+                gib_of("memory_kib").unwrap_or(0.0),
+                py_str(&row["profile"]),
+            ));
+        }
+        if let Some(old) = gib_of("stale_profile_kib") {
+            why.push_str(&format!(" stale-tool profile {old:.1}G discounted"));
+        }
         lines.push(format!(
-            "  {} {}{cpus} pid={} owner={} {} {}",
+            "  {} {}{cpus} pid={} owner={} {} {}{why}",
             py_str(&row["state"]),
             py_str(&row["kind"]),
             py_str(&row["pid"]),
@@ -501,6 +534,7 @@ fn disk_status(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             let mut f = vec![
                 cache.ccache_dir,
                 cache.sccache_dir,
+                build_policy::lint_facts_dir(repo, env)?,
                 repo.join("sdk/lib/rust/target"),
             ];
             f.extend(["i386", "amd64", "arm64"].map(|a| repo.join(format!("build-{a}"))));
@@ -593,6 +627,44 @@ fn land_top(path: &str) -> String {
     }
 }
 
+/// Rows a lane's diff ADDS to `tools/lint-baseline/*.txt`, as (rule, row), from a
+/// `git diff` with `-U0`. An added baseline row declares a finding acceptable. The
+/// integrator has to rule on each one, so the request must name them with a reason
+/// rather than leave them for the integrator to find in the diff.
+fn land_baseline_additions(diff: &str) -> Vec<(String, String)> {
+    let mut file = String::new();
+    let mut out = Vec::new();
+    for line in diff.lines() {
+        if let Some(path) = line.strip_prefix("+++ b/") {
+            file = path
+                .strip_prefix("tools/lint-baseline/")
+                .and_then(|f| f.strip_suffix(".txt"))
+                .unwrap_or("")
+                .to_owned();
+        } else if line.starts_with("+++ ") {
+            file.clear();
+        } else if let Some(row) = line.strip_prefix('+') {
+            if !file.is_empty() && !row.trim().is_empty() {
+                out.push((file.clone(), row.to_owned()));
+            }
+        }
+    }
+    out
+}
+
+/// The two ends of the diff that landing HEAD makes to origin/master: master and the merge of
+/// both. `origin/master...HEAD` compares with ONE merge base, and a branch that merged another
+/// lane has several, so it named what others had landed since as this lane's, baseline rows
+/// included (trim-old-lints, 2026-12-23). A branch that conflicts has no merge to compare, so
+/// it falls back to that.
+fn land_range(repo: &Path) -> Result<Vec<String>> {
+    let merged = git(repo, &["merge-tree", "--write-tree", "origin/master", "HEAD"])?;
+    Ok(match merged.stdout.lines().next() {
+        Some(tree) if merged.ok => vec!["origin/master".into(), tree.into()],
+        _ => vec!["origin/master...HEAD".into()],
+    })
+}
+
 /// `vibeos-cli land` without `--direct`: print the merge request for this lane's tip and
 /// refuse (exit 2). A lane that lands itself is the second pusher the integrator exists to
 /// remove, so the lane gets the message to send, filled in from git (a sha typed by hand
@@ -643,9 +715,24 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         );
         return Ok(0);
     }
+    let runs = std::env::var("VIBEOS_ARTIFACT_ROOT").unwrap_or_else(|_| "/tmp/vibeos-cli".into());
+    let lint_note = match crate::land_lints::lane(repo, Path::new(&runs), &|args| {
+        let out = git(repo, args)?;
+        if out.ok { Ok(out.stdout) } else { Err(Error::new(format!("git {} failed", args.join(" ")))) }
+    })? {
+        Ok(note) => note,
+        Err(why) => return refuse(why),
+    };
     let subjects = git(repo, &["log", "--format=%s", "origin/master..HEAD"])?.stdout;
     let subjects: Vec<&str> = subjects.lines().collect();
-    let paths = git(repo, &["diff", "--name-only", "origin/master...HEAD"])?.stdout;
+    let range = land_range(repo)?;
+    let diff = |options: &[&str], paths: &[&str]| -> Result<String> {
+        let ends = range.iter().map(String::as_str);
+        let args: Vec<&str> = ["diff"].into_iter().chain(options.iter().copied()).chain(ends)
+            .chain(["--"]).chain(paths.iter().copied()).collect();
+        Ok(git(repo, &args)?.stdout)
+    };
+    let paths = diff(&["--name-only"], &[])?;
     let tops: std::collections::BTreeSet<String> = paths.lines().map(land_top).collect();
     let tops: Vec<&String> = tops.iter().collect();
     let mut what = subjects
@@ -668,11 +755,35 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     if touches.is_empty() {
         touches = "nothing".into();
     }
+    let baseline_diff = diff(&["-U0"], &["tools/lint-baseline/"])?;
+    let added = land_baseline_additions(&baseline_diff);
+    let mut baseline_note = String::new();
+    if !added.is_empty() {
+        baseline_note = format!(
+            "\n\nIt ADDS {} lint-baseline row(s). Append to the message why each finding is\n\
+             acceptable (what changed, and why it is benign); the integrator rules on each:\n",
+            added.len()
+        );
+        for (rule, row) in &added {
+            baseline_note += &format!("    [{rule}] {row}\n");
+        }
+    }
+    let lane_note = crate::land_lanes::note(
+        repo,
+        Path::new(&runs),
+        &paths.lines().collect::<Vec<_>>(),
+        &|args| {
+            let out = git(repo, args)?;
+            if out.ok { Ok(out.stdout) } else { Err(Error::new(format!("git {} failed", args.join(" ")))) }
+        },
+    )
+    // A reminder: what stops it must not stop the request.
+    .unwrap_or_else(|e| format!("\n\nCOULD NOT CHECK which lanes cover these files: {e}\n"));
     println!(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n\
          (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
          the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
-         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.",
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{lint_note}{lane_note}{baseline_note}",
         branch.stdout
     );
     Ok(2)
@@ -1068,9 +1179,16 @@ fn untracked_windows(lock_dir: &Path) -> (Vec<Value>, String) {
 
 /// `vibeos-cli ps`: every tracked QEMU across all worktrees, the slot count, and the
 /// Windows-side QEMUs no lockfile accounts for.
-fn ps(env: &Environment, args: &Value) -> Result<u8> {
+fn ps(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let lock_dir = qemu_lock_dir(env);
-    let (vms, stale) = gather_vms(&lock_dir);
+    let (mut vms, stale) = gather_vms(&lock_dir);
+    for v in &mut vms {
+        v["worktree"] = match vm_owner(v, repo) {
+            VmOwner::Ours => json!("(this one)"),
+            VmOwner::Foreign(name) => json!(name),
+            VmOwner::Gone => json!("-"),
+        };
+    }
     let used = slots_in_use(&lock_dir);
     let total = env_int(env, "VIBEOS_QEMU_MAX_CONCURRENT", 16)?;
     let (orphans, err) = untracked_windows(&lock_dir);
@@ -1092,8 +1210,8 @@ fn ps(env: &Environment, args: &Value) -> Result<u8> {
         println!("no QEMUs running");
     } else {
         println!(
-            "{:<7} {:<6} {:<7} {:<12} {:<8} {:<9} {:<5} WATCH",
-            "ARCH", "SRC", "QPID", "OWNER", "AGE", "TTL", "SLOT"
+            "{:<7} {:<6} {:<7} {:<12} {:<8} {:<9} {:<5} {:<26} WATCH",
+            "ARCH", "SRC", "QPID", "OWNER", "AGE", "TTL", "SLOT", "WORKTREE"
         );
         for v in &vms {
             let owner = format!(
@@ -1113,10 +1231,11 @@ fn ps(env: &Environment, args: &Value) -> Result<u8> {
                 py_str(&v["slot"])
             };
             println!(
-                "{:<7} {:<6} {:<7} {owner:<12} {age:<8} {ttl:<9} {slot:<5} {}",
+                "{:<7} {:<6} {:<7} {owner:<12} {age:<8} {ttl:<9} {slot:<5} {:<26} {}",
                 py_str(&v["arch"]),
                 py_str(&v["source"]),
                 py_str(&v["qemu_pid"]),
+                py_str(&v["worktree"]),
                 py_str(&v["watch"])
             );
         }
@@ -1166,6 +1285,38 @@ fn own_ancestors() -> std::collections::BTreeSet<i64> {
             .unwrap_or(0);
     }
     out
+}
+
+/// Whose VM a lock describes, told from its launcher's working directory.
+#[derive(Debug, PartialEq)]
+enum VmOwner {
+    /// Launched from this worktree.
+    Ours,
+    /// Another worktree is running it (its name, or "?" when the directory cannot be placed).
+    Foreign(String),
+    /// The launcher is gone, so nobody is using it.
+    Gone,
+}
+
+/// Payload boots of different lanes look the same in `ps`, and one lane twice stopped
+/// another's by pid (20261221-193535-PVqOUp, 20261222-002644-2LZ1fb). A launcher whose
+/// directory is unreadable or outside any worktree counts as foreign: it is alive.
+fn vm_owner(v: &Value, repo: &Path) -> VmOwner {
+    use std::os::unix::fs::MetadataExt;
+    let Some(pid) = v["launcher_pid"].as_i64().filter(|p| *p > 0 && pid_running(*p)) else {
+        return VmOwner::Gone;
+    };
+    let cwd = PathBuf::from(format!("/proc/{pid}/cwd"));
+    // By inode too: inside canon-run every worktree's directory is named /tmp/vibeos.
+    let id = |p: &Path| fs::metadata(p).map(|m| (m.dev(), m.ino())).ok();
+    let named = fs::read_link(&cwd).unwrap_or_default();
+    let root = named.ancestors().find(|d| d.join(".git").exists());
+    let here = fs::canonicalize(repo).unwrap_or_else(|_| repo.to_owned());
+    if (id(&cwd).is_some() && id(&cwd) == id(repo)) || root == Some(here.as_path()) {
+        return VmOwner::Ours;
+    }
+    let name = root.filter(|r| *r != Path::new("/tmp/vibeos")).and_then(Path::file_name);
+    VmOwner::Foreign(name.map_or("?".into(), |n| n.to_string_lossy().into_owned()))
 }
 
 /// Live QEMU manifests: every lock with an integer qemu pid, marked alive/owner_alive.
@@ -1344,6 +1495,20 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         .filter(|a| !a.is_empty())
         .unwrap_or("vms");
     let mut run = Run::new("kill", arch)?;
+    if args["build"] == true {
+        let mixed = ["stale", "overdue", "all"].iter().any(|k| args[*k] == true)
+            || args["pids"].as_array().is_some_and(|p| !p.is_empty());
+        if mixed {
+            run.add(Stage::new("select", "fail", "--build takes only --arch and --dry-run; nothing was stopped"));
+            return run.finalize(repo);
+        }
+        let only = args["arch"].as_str().filter(|a| !a.is_empty());
+        let got = crate::kill_build::run(repo, only, args["dry_run"] == true, &own_ancestors());
+        got.lines.iter().for_each(|l| println!("{l}"));
+        let detail = got.failed.clone().or_else(|| got.lines.first().cloned()).unwrap_or_default();
+        run.add(Stage::new("kill-build", if got.failed.is_some() { "fail" } else { "ok" }, detail).salient(got.lines));
+        return run.finalize(repo);
+    }
     let lock_dir = qemu_lock_dir(env);
     let mut vms: Vec<Value> = running_vms(&lock_dir)
         .into_iter()
@@ -1387,7 +1552,7 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         }
         return run.finalize(repo);
     }
-    let (chosen, how) = select_vms(&vms, args);
+    let (mut chosen, how) = select_vms(&vms, args);
     if how.is_empty() {
         run.add(
             Stage::new(
@@ -1460,6 +1625,42 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         );
         return run.finalize(repo);
     }
+    // --stale and --overdue select by state and --all says what it does; a pid or an arch may
+    // be another lane's by mistake.
+    if args["foreign"] != true && (!pids.is_empty() || args["arch"].is_string()) {
+        let foreign = |v: &Value| match vm_owner(v, repo) {
+            VmOwner::Foreign(w) => Some(format!(
+                "qemu_pid={} belongs to worktree {w} (watch: {})",
+                py_str(&v["qemu_pid"]),
+                v["live_log"].as_str().unwrap_or("-")
+            )),
+            _ => None,
+        };
+        let lines: Vec<String> = chosen.iter().filter_map(foreign).collect();
+        if !lines.is_empty() && !pids.is_empty() {
+            run.classification = "FOREIGN_VM_REFUSED".into();
+            run.add(
+                Stage::new(
+                    "guard",
+                    "fail",
+                    format!(
+                        "{} target(s) belong to another worktree; nothing was stopped \
+                         (--foreign stops them anyway, once their lane agrees)",
+                        lines.len()
+                    ),
+                )
+                .salient(lines),
+            );
+            return run.finalize(repo);
+        }
+        if !lines.is_empty() {
+            chosen.retain(|v| foreign(v).is_none());
+            run.add(
+                Stage::new("guard", "ok", format!("left {} VM(s) of other worktrees running", lines.len()))
+                    .salient(lines),
+            );
+        }
+    }
     let dry = args["dry_run"] == true;
     let outcomes: Vec<String> = chosen.iter().map(|v| kill_one(v, dry)).collect();
     for line in &outcomes {
@@ -1491,7 +1692,8 @@ fn kill(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     run.finalize(repo)
 }
 
-/// Take one flock without waiting; `busy` is the refusal when someone else holds it.
+/// Take one flock; `busy` is the refusal when someone else still holds it after a second. Not
+/// after one try: a process its last holder was starting has a copy of it until its exec.
 pub(crate) fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs::File> {
     use std::os::unix::io::AsRawFd;
     if let Some(dir) = path.parent() {
@@ -1502,8 +1704,12 @@ pub(crate) fn flock_nb(path: &Path, mode: libc::c_int, busy: &str) -> Result<fs:
         .append(true)
         .create(true)
         .open(path)?;
-    if unsafe { libc::flock(f.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
-        return Err(Error::classified("maintenance", busy));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    while unsafe { libc::flock(f.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
+        if std::time::Instant::now() >= end {
+            return Err(Error::classified("maintenance", busy));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     Ok(f)
 }
@@ -1577,6 +1783,13 @@ fn farm(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
 }
 
+/// Removes the disk images of an install run that passed, unless it is pinned or was asked to
+/// keep them: what that freed, and what could not be removed.
+fn drop_install_images(run: &Path, passed: bool, keep: bool) -> Option<(u64, Vec<String>)> {
+    (passed && !keep && !run.join(".pin").exists())
+        .then(|| vibeos_build::run_retention::remove_install_images(run))
+}
+
 /// `vibeos-cli install-smoke` (`tests/qemu/cli/installsmoke.py`): install from the bootcd
 /// onto a blank disk, then boot the disk, by driving tests/qemu/test_install.py (two VMs
 /// over one disk image). Setup itself runs in no other gate. Under TCG the install runs
@@ -1587,20 +1800,64 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     const TIMEOUT: u64 = 2 * 3600 + 900;
     let arch = crate::smoke_run::vm_arch(args["arch"].as_str().unwrap_or(""))?;
     let mut run = Run::new("install-smoke", &arch)?;
-    if !matches!(arch.as_str(), "amd64-bios" | "amd64-uefi" | "i386-uefi") {
+    if !matches!(arch.as_str(), "amd64-bios" | "amd64-uefi") {
         run.add(Stage::new(
             "install",
             "fail",
-            "amd64-bios, amd64-uefi or i386-uefi (arm64 has no IDE bus for the disks)",
+            "amd64-bios or amd64-uefi (arm64 has no IDE bus for the disks)",
         ));
         return run.finalize(repo);
+    }
+    // The target disk and input path (daily-driver plan D1): test_install.py reads them
+    // from the environment, so the pytest run and a by-hand rerun see the same knobs.
+    let target = args["target"].as_str().unwrap_or("ide");
+    let input = args["input"].as_str().unwrap_or("ps2");
+    let decoy = args["decoy"].as_str().unwrap_or("none");
+    let memory = args["memory"].as_str().unwrap_or("1G");
+    let smp = args["smp"].as_i64().unwrap_or(0);
+    if (target == "usb" || target == "sata") && arch != "amd64-bios" {
+        // OVMF boots a USB disk too, but only the SeaBIOS path is what D1 rehearses; say so
+        // rather than run an untried layout under a passing-looking name. ("sata" swaps the
+        // i440fx for a q35, whose AHCI routes INTx as the board's PCH does.)
+        run.add(Stage::new(
+            "install",
+            "fail",
+            &format!("--target {target} is wired for amd64-bios only (the daily-driver layout)"),
+        ));
+        return run.finalize(repo);
+    }
+    if decoy == target {
+        run.add(Stage::new(
+            "install",
+            "fail",
+            "--decoy cannot share --target's bus",
+        ));
+        return run.finalize(repo);
+    }
+    let mut child_env = env.clone();
+    child_env.insert("VIBEOS_INSTALL_TARGET".into(), target.into());
+    child_env.insert("VIBEOS_INSTALL_INPUT".into(), input.into());
+    child_env.insert("VIBEOS_INSTALL_MEMORY".into(), memory.into());
+    child_env.insert("VIBEOS_INSTALL_DECOY".into(), decoy.into());
+    if smp > 0 {
+        child_env.insert("VIBEOS_QEMU_SMP".into(), smp.to_string());
+    }
+    if target != "ide" || input != "ps2" || decoy != "none" {
+        let mut stage = Stage::new(
+            "layout",
+            "ok",
+            format!("target={target} input={input} decoy={decoy} memory={memory} smp={smp}"),
+        );
+        stage.exit = 0;
+        run.add(stage);
     }
     let argv = json!([crate::cli_controller::python(repo, env), "-m", "pytest",
         "tests/qemu/test_install.py", "--arch", arch, "-x", "-s", "-p", "no:cacheprovider",
         "--skip-clean-build", format!("--basetemp={}", run.dir.join("pytest").display())]);
     let cp = run.command(
         repo,
-        &json!({"argv": argv, "cwd": repo, "stage": "install", "timeout": TIMEOUT}),
+        &json!({"argv": argv, "cwd": repo, "stage": "install", "timeout": TIMEOUT,
+                "env": child_env}),
     )?;
     let rc = cp["returncode"].as_i64().unwrap_or(1);
     let ok = rc == 0;
@@ -1612,6 +1869,19 @@ fn install_smoke(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         .filter(|l| l.starts_with("E  ") || l.contains("live serial"))
         .map(|l| l.trim().to_owned())
         .collect();
+    // Every reader of the disks is in that pytest run. A failed run's are evidence, and so is
+    // what else a passed one wrote (its serial logs, setup's pages).
+    run.extra["keep_disk"] = json!(args["keep_disk"] == true);
+    if let Some((freed, failures)) = drop_install_images(&run.dir, ok, args["keep_disk"] == true) {
+        use vibeos_build::run_retention::IMAGES_REMOVED;
+        if freed > 0 {
+            run.extra["install_images"] = json!(IMAGES_REMOVED);
+            println!("install-smoke: {IMAGES_REMOVED} ({:.1} GB)", freed as f64 / 1e9);
+        }
+        if !failures.is_empty() {
+            run.add(Stage::new("disk-images", "warn", format!("not removed: {}", failures.join("; "))));
+        }
+    }
     let mut stage = Stage::new(
         "install",
         if ok { "ok" } else { "fail" },
@@ -1953,8 +2223,8 @@ pub(crate) fn disk_admission(
     let root = hostlock_dir(env).join("disk");
     let paths = diskspace::volume_paths(repo, env, &temp_dir(env), Path::new(DISK_BACKING_FILE))
         .map_err(classify)?;
-    let volumes = diskspace::filesystems(&paths).map_err(classify)?;
     if deferred {
+        let volumes = diskspace::filesystems(&paths).map_err(classify)?;
         diskspace::refuse_if_hopeless(&root, cmd, &volumes).map_err(classify)?;
         return Ok(None);
     }
@@ -1973,7 +2243,7 @@ pub(crate) fn disk_admission(
             })?
             .max(0.0),
     };
-    let lease = diskspace::reserve(&root, cmd, &volumes, repo, wait, 15.0, &mut |m| {
+    let lease = diskspace::reserve(&root, cmd, || diskspace::filesystems(&paths), repo, wait, 15.0, &mut |m| {
         println!("{m}");
         let _ = std::io::Write::flush(&mut std::io::stdout());
     })
@@ -2005,7 +2275,23 @@ fn untag_paths(args: &Value) -> Value {
     }
 }
 
+/// The job class a command run in `repo` defaults to when the caller set none. The
+/// integration worktree is the one session that lands on master, so everything it runs is
+/// integration work. Before this, `land`'s children got the class from cli_land but the
+/// integrator's own standalone `check` ran as "interactive": on 2026-12-10 it queued 30
+/// min for admission behind lane jobs (job-metrics-kept.jsonl, 06:15:08) where the same
+/// check inside a land queued about 1 min.
+fn default_job_class(repo: &Path, current: Option<&str>) -> Option<&'static str> {
+    let integration = repo.file_name().is_some_and(|n| n == "vibeos-integration");
+    (current.is_none() && integration).then_some("integration")
+}
+
 fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
+    // Set in the process env, so every child (host-jobs tickets, boot permits, the build
+    // door) inherits it exactly as if the caller had exported it.
+    if let Some(class) = default_job_class(repo, std::env::var("VIBEOS_JOB_CLASS").ok().as_deref()) {
+        std::env::set_var("VIBEOS_JOB_CLASS", class);
+    }
     let env: Environment = std::env::vars().collect();
     let policy_dir = build_policy::policy_dir(repo)?;
     heal(repo, &policy_dir, &hostlock_dir(&env));
@@ -2061,8 +2347,9 @@ fn dispatch(repo: &Path, argv: &[String]) -> Result<u8> {
         "host-status" => host_status(repo, &env, &policy_dir, args),
         "disk-status" => disk_status(repo, &env, args),
         "land-status" => land_status(repo, &env, args),
-        "ps" => ps(&env, args),
+        "ps" => ps(repo, &env, args),
         "kill" => kill(repo, &env, args),
+        "fmt" => crate::cli_fmt::fmt(repo, &env, args),
         "farm-report" => farm_report(repo, &env, args),
         "farm" => farm(repo, &env, args),
         "gate" => crate::cli_gate::gate(repo, &env, args),
@@ -2105,6 +2392,7 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
     // A reader that stops early (`| head`) must end us the Unix way, quietly. Rust ignores
     // SIGPIPE by default, which turns the next println! into a panic and a stack trace.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    crate::cli_run::serve(repo);
     let rc = match dispatch(repo, argv) {
         Ok(rc) => rc,
         Err(e) => {
@@ -2119,6 +2407,97 @@ pub fn run(repo: &Path, argv: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_passed_unpinned_install_not_asked_to_keep_its_disks_loses_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let disk = dir.path().join("pytest/install0/finished.qcow2");
+        fs::create_dir_all(disk.parent().unwrap()).unwrap();
+        fs::write(&disk, "disk").unwrap();
+        assert!(drop_install_images(dir.path(), false, false).is_none(), "failed");
+        assert!(drop_install_images(dir.path(), true, true).is_none(), "--keep-disk");
+        fs::write(dir.path().join(".pin"), "").unwrap();
+        assert!(drop_install_images(dir.path(), true, false).is_none(), "pinned");
+        assert!(disk.exists());
+        fs::remove_file(dir.path().join(".pin")).unwrap();
+        assert!(drop_install_images(dir.path(), true, false).unwrap().1.is_empty());
+        assert!(!disk.exists());
+    }
+
+    #[test]
+    fn land_names_only_what_the_branch_itself_brings() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let run = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(args).current_dir(repo).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        let commit = |file: &str| {
+            fs::write(repo.join(file), file).unwrap();
+            run(&["add", "-A"]);
+            run(&["commit", "-qm", file]);
+        };
+        let names = |range: &[String]| {
+            let args: Vec<&str> =
+                ["diff", "--name-only"].into_iter().chain(range.iter().map(String::as_str)).collect();
+            git(repo, &args).unwrap().stdout
+        };
+        run(&["init", "-q", "-b", "master"]);
+        commit("base");
+        run(&["checkout", "-qb", "other"]);
+        commit("others-work");
+        run(&["checkout", "-qb", "lane", "master"]);
+        run(&["merge", "-q", "--no-ff", "-m", "m", "other"]);
+        // Master moves on, lands `other`, and the lane picks up the master from before that.
+        run(&["checkout", "-q", "master"]);
+        commit("later");
+        run(&["checkout", "-q", "lane"]);
+        run(&["merge", "-q", "--no-ff", "-m", "m", "master"]);
+        commit("own");
+        run(&["checkout", "-q", "master"]);
+        run(&["merge", "-q", "--no-ff", "-m", "m", "other"]);
+        run(&["update-ref", "refs/remotes/origin/master", "master"]);
+        run(&["checkout", "-q", "lane"]);
+        assert_ne!(names(&["origin/master...HEAD".into()]), "own", "one merge base is enough here");
+        assert_eq!(names(&land_range(repo).unwrap()), "own");
+        // A branch that conflicts still gets an answer.
+        run(&["checkout", "-q", "master"]);
+        fs::write(repo.join("own"), "theirs").unwrap();
+        run(&["add", "-A"]);
+        run(&["commit", "-qm", "clash"]);
+        run(&["update-ref", "refs/remotes/origin/master", "master"]);
+        run(&["checkout", "-q", "lane"]);
+        assert_eq!(land_range(repo).unwrap(), ["origin/master...HEAD"]);
+    }
+    #[test]
+    fn land_names_the_baseline_rows_a_lane_adds() {
+        let diff = "diff --git a/tools/lint-baseline/scan_x.txt b/tools/lint-baseline/scan_x.txt\n\
+                    --- a/tools/lint-baseline/scan_x.txt\n\
+                    +++ b/tools/lint-baseline/scan_x.txt\n\
+                    @@ -3,0 +4 @@\n\
+                    +a.rs:1: finding one\n\
+                    -a.rs:9: a removed row is not an addition\n\
+                    diff --git a/docs/x.md b/docs/x.md\n\
+                    +++ b/docs/x.md\n\
+                    +not a baseline row\n";
+        assert_eq!(
+            land_baseline_additions(diff),
+            vec![("scan_x".to_owned(), "a.rs:1: finding one".to_owned())]
+        );
+        assert!(land_baseline_additions("").is_empty());
+    }
+
+    #[test]
+    fn the_integration_worktree_defaults_to_the_integration_class() {
+        let lane = Path::new("/home/x/vibeos-lint");
+        let integ = Path::new("/home/x/vibeos-integration");
+        assert_eq!(default_job_class(integ, None), Some("integration"));
+        assert_eq!(default_job_class(integ, Some("background")), None, "an explicit class wins");
+        assert_eq!(default_job_class(lane, None), None, "a lane keeps the broker's default");
+        assert_eq!(default_job_class(Path::new("/home/x/vibeos-integration-old"), None), None);
+    }
+
     #[test]
     fn policy_blockers_see_both_front_doors_by_exact_argv() {
         let a = |v: &[&'static str]| v.iter().map(|s| s.as_bytes()).collect::<Vec<&[u8]>>();
@@ -2144,6 +2523,25 @@ mod tests {
     }
 
     #[test]
+    fn an_oversize_head_and_a_discounted_profile_are_named() {
+        let state = json!({
+            "cpu_slots": 8, "link_slots": 2, "legacy_adjusted_cpu_slots": 8,
+            "jobs": [
+                {"state":"waiting","kind":"lint","pid":11,"owner_pid":9,"job_class":"integration",
+                 "repo":"/r","memory_kib": 15_623_782,"profile":"5cb77dd9","oversize_head":true},
+                {"state":"waiting","kind":"lint","pid":12,"owner_pid":9,"job_class":"integration",
+                 "repo":"/r","memory_kib": 6_291_456,"stale_profile_kib": 15_623_782},
+            ],
+        });
+        let text = render_jobs(&state);
+        assert!(
+            text.contains("OVERSIZE-HEAD 14.9G, the fleet drains for it (profile 5cb77dd9)"),
+            "{text}"
+        );
+        assert!(text.contains("pid=12 owner=9 integration /r stale-tool profile 14.9G discounted"), "{text}");
+    }
+
+    #[test]
     fn an_unprovisioned_job_broker_says_so() {
         assert_eq!(
             render_jobs(&json!({"available": false})),
@@ -2158,6 +2556,10 @@ mod tests {
             "memory_budget_kib": 2_097_152, "memory_reserved_kib": 1_048_576,
             "memory_available_kib": 3_145_728, "memory_headroom_kib": 524_288,
             "metrics_path": "/x/metrics.jsonl",
+            "foreign_slots": [
+                {"slot": 3, "holders": [{"pid": 77, "comm": "sccache"}]},
+                {"slot": 5, "holders": []},
+            ],
             "jobs": [
                 {"state":"active","kind":"build","pid":10,"owner_pid":9,
                  "job_class":"lane","repo":"/r","cwd":"/c"},
@@ -2175,6 +2577,8 @@ mod tests {
              \x20 old-lane reservations leave 6 job slots\n\
              \x20 memory: 1.0/2.0 GiB reserved; 3.0 GiB available, 0.5 GiB headroom\n\
              \x20 job observations: /x/metrics.jsonl\n\
+             \x20 LEAKED slot 3 held by pid 77 (sccache), no ticket\n\
+             \x20 LEAKED slot 5 held by an unreadable process, no ticket\n\
              \x20 active build pid=10 owner=9 lane /r\n\
              \x20 waiting cargo pid=11 owner=None integration /c\n\
              \x20 active lint cpus=4 pid=12 owner=9 lane /r"
@@ -2351,7 +2755,38 @@ mod tests {
     }
 
     #[test]
-    fn a_held_exclusive_lock_refuses_the_command_at_once() {
+    fn a_lock_that_is_let_go_within_the_second_is_taken_and_a_kept_one_is_refused() {
+        let host = tempfile::tempdir().unwrap();
+        let path = host.path().join("maintenance.lock");
+        let brief = flock_nb(&path, libc::LOCK_EX, "x").unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            brief.unlock().unwrap();
+        });
+        let kept = flock_nb(&path, libc::LOCK_EX, "it was let go").unwrap();
+        for mode in [libc::LOCK_SH, libc::LOCK_EX] {
+            let began = std::time::Instant::now();
+            let refused = flock_nb(&path, mode, "still held").unwrap_err();
+            assert_eq!((refused.kind.as_deref(), refused.message.as_str()), (Some("maintenance"), "still held"));
+            assert!(began.elapsed() >= std::time::Duration::from_secs(1));
+        }
+        drop(kept);
+    }
+
+    #[test]
+    fn a_worktree_being_cleaned_refuses_a_command_there_and_a_busy_one_its_cleanup() {
+        let (host, repo) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let cleaning = flock_nb(&worktree_lock(host.path(), repo.path()), libc::LOCK_EX, "x").unwrap();
+        let refused = activity(host.path(), repo.path()).unwrap_err();
+        assert!(refused.message.contains("cleanup of") && refused.message.contains("in progress"), "{}", refused.message);
+        cleaning.unlock().unwrap();
+        let _command = activity(host.path(), repo.path()).unwrap();
+        assert!(flock_nb(&worktree_lock(host.path(), repo.path()), libc::LOCK_EX, "x").is_err());
+        assert!(flock_nb(&host.path().join("maintenance.lock"), libc::LOCK_EX, "x").is_err());
+    }
+
+    #[test]
+    fn a_held_exclusive_lock_refuses_the_command() {
         let host = tempfile::tempdir().unwrap();
         let repo = tempfile::tempdir().unwrap();
         let cleanup = flock_nb(&host.path().join("maintenance.lock"), libc::LOCK_EX, "x").unwrap();
@@ -2366,6 +2801,24 @@ mod tests {
         // Shared: a second command runs beside the first.
         assert!(activity(host.path(), repo.path()).is_ok());
         drop(held);
+    }
+
+    #[test]
+    fn a_vm_belongs_to_the_worktree_its_launcher_runs_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("lane-a"), dir.path().join("lane-b"));
+        for d in [&a, &b] {
+            fs::create_dir_all(d.join("sub")).unwrap();
+            fs::write(d.join(".git"), "gitdir: x").unwrap();
+        }
+        let mut child = std::process::Command::new("sleep").arg("600").current_dir(a.join("sub")).spawn().unwrap();
+        let vm = json!({"launcher_pid": child.id()});
+        let seen = (vm_owner(&vm, &a), vm_owner(&vm, &b));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(seen, (VmOwner::Ours, VmOwner::Foreign("lane-a".into())));
+        assert_eq!(vm_owner(&vm, &b), VmOwner::Gone);
+        assert_eq!(vm_owner(&json!({"launcher_pid": null}), &a), VmOwner::Gone);
     }
 
     #[test]

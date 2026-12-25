@@ -6,7 +6,6 @@ use crate::file::rw::ReadFile;
 use ntdll_sys::nt::*;
 use crate::prelude::*;
 use core::ffi::c_void;
-use ENCODING::*;
 // HeapAlloc/HeapFree are pure ntdll forwarders (no @N symbol) → the nls_subst Rust
 // wrappers; RtlUshortByteSwap is a FORCEINLINE intrinsic (no export) → also imported.
 use crate::string::nls_subst::{HeapAlloc, HeapFree, RtlUshortByteSwap};
@@ -108,14 +107,16 @@ static mut hex: [::core::ffi::c_char; 16] =
 // (c2rust emitted a `static INIT_ARRAY = [run_static_initializers]` .init_array hook
 //  here; dropped — all statics in this module are const-initialized, nothing to run.)
 
-#[repr(C)]
-#[derive(Copy, Clone, PartialEq)]
-pub enum ENCODING {
-    ENCODING_ANSI = 1,
-    ENCODING_UTF8,
-    ENCODING_UTF16LE,
-    ENCODING_UTF16BE,
-}
+// C's enum, so `int` (scan_foreign_enum burn-down): as a Rust enum any value it does
+// not list is UB for every reader, and rustc deletes the default/range checks.
+pub type ENCODING = i32;
+// Values from profile.c's enum (ENCODING_ANSI = 1, ...). more.c has its own, different
+// ENCODING_* enum (ANSI = 0); the two never meet, so scan_const_contradictions' name-only
+// cross-crate match is baselined for both.
+const ENCODING_ANSI: ENCODING = 1;
+const ENCODING_UTF8: ENCODING = 2;
+const ENCODING_UTF16LE: ENCODING = 3;
+const ENCODING_UTF16BE: ENCODING = 4;
 
 #[repr(C)]
 pub struct tagPROFILEKEY {
@@ -426,7 +427,7 @@ unsafe fn PROFILE_Free(mut section: *mut PROFILESECTION) {
         section = next_section;
     }
 }
-unsafe fn PROFILE_isspaceW(mut c: WCHAR) -> BOOL {
+fn PROFILE_isspaceW(mut c: WCHAR) -> BOOL {
     return (isspaceW(c) || c == 0x1a) as BOOL;
 }
 unsafe fn PROFILE_DetectTextEncoding(

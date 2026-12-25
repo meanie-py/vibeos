@@ -105,6 +105,9 @@ macro_rules! w {
 // Symbols not in bindgen — declare as extern
 extern "system" {
     static InbvBootDriverInstalled: BOOLEAN;
+    // inbv-rust bootanim.rs; NTAPI in ntoskrnl/inbv/logo.h.
+    fn DisplayBootBitmap(TextMode: BOOLEAN);
+    fn FinalizeBootLogo();
     fn MmFreeLoaderBlock(LoaderBlock: PLOADER_PARAMETER_BLOCK);
     fn MmVerifyImageIsOkForMpUse(Address: PVOID) -> BOOLEAN;
     fn PpInitSystem() -> BOOLEAN;
@@ -167,7 +170,7 @@ struct INIT_BUFFER {
 // The version the OS reports: Windows 11 23H2, NT 10.0 build 22631 (Windows 11 kept NT 10.0;
 // build >= 22000 is what tells 11 from 10). RtlGetVersion and the kernel always report this;
 // kernel32's GetVersion* report it capped by the process manifest (6.2 unless it declares
-// Windows 10). Was 5.2 build 3790 until the version flip (docs/engineering/version-flip-audit.md).
+// Windows 10). Was 5.2 build 3790 until the version flip (docs/engineering/archive/version-flip-audit.md).
 // Also kernel32.dll's file version: keep in step with sdk/include/reactos/version.cmake.
 pub const VIBEOS_BUILD_NUMBER: ULONG = 22631;
 #[no_mangle]
@@ -666,9 +669,9 @@ unsafe fn ExpLoadInitialProcess(
     if (NtInitialUserProcessBufferType != 1) ||
        ((NtInitialUserProcessBufferLength != 0xFFFFFFFF) &&
         ((NtInitialUserProcessBufferLength < 2) ||
-         (NtInitialUserProcessBufferLength > (core::mem::size_of_val(&*(&raw const NtInitialUserProcessBuffer)) - 2) as ULONG)))
+         (NtInitialUserProcessBufferLength > (core::mem::size_of::<[u16; 128]>() - 2) as ULONG)))
     {
-        KeBugCheckEx(ntkrnl_sys::bugcodes::SESSION2_INITIALIZATION_FAILED, 0xC000000D, NtInitialUserProcessBufferType as ULONG_PTR, NtInitialUserProcessBufferLength as ULONG_PTR, core::mem::size_of_val(&*(&raw const NtInitialUserProcessBuffer)));
+        KeBugCheckEx(ntkrnl_sys::bugcodes::SESSION2_INITIALIZATION_FAILED, 0xC000000D, NtInitialUserProcessBufferType as ULONG_PTR, NtInitialUserProcessBufferLength as ULONG_PTR, core::mem::size_of::<[u16; 128]>());
     }
 
     p = (*(&raw mut NtInitialUserProcessBuffer)).as_mut_ptr();
@@ -746,7 +749,7 @@ unsafe fn ExpLoadInitialProcess(
     *ProcessEnvironment = EnvironmentPtr as *mut i8;
 }
 
-unsafe fn ExComputeTickCountMultiplier(ClockIncrement: ULONG) -> ULONG {
+fn ExComputeTickCountMultiplier(ClockIncrement: ULONG) -> ULONG {
     let mut MsRemainder: ULONG = 0;
     let mut MsIncrement: ULONG;
     let mut IncrementRemainder: ULONG;
@@ -789,33 +792,44 @@ unsafe fn ExpInitSystemPhase1() -> BOOLEAN {
     KiStartSyncCensus();
 
     if ExpInitializeEventImplementation() == 0 {
+        DPRINT1!("Executive: Event initialization failed\n");
         return 0;
     }
     if ExpInitializeEventPairImplementation() == 0 {
+        DPRINT1!("Executive: Event Pair initialization failed\n");
         return 0;
     }
     if ExpInitializeMutantImplementation() == 0 {
+        DPRINT1!("Executive: Mutant initialization failed\n");
         return 0;
     }
     if ExpInitializeCallbacks() == 0 {
+        DPRINT1!("Executive: Callback initialization failed\n");
         return 0;
     }
     if ExpInitializeSemaphoreImplementation() == 0 {
+        DPRINT1!("Executive: Semaphore initialization failed\n");
         return 0;
     }
     if ExpInitializeTimerImplementation() == 0 {
+        DPRINT1!("Executive: Timer initialization failed\n");
         return 0;
     }
     if ExpInitializeProfileImplementation() == 0 {
+        DPRINT1!("Executive: Profile initialization failed\n");
         return 0;
     }
     if ExpUuidInitialization() == 0 {
+        DPRINT1!("Executive: Uuid initialization failed\n");
         return 0;
     }
     if ExpInitializeKeyedEventImplementation() == 0 {
+        DPRINT1!("Executive: Keyed event initialization failed\n");
         return 0;
     }
+    crate::wnf::ExpInitializeWnf();
     if ExpWin32kInit() == 0 {
+        DPRINT1!("Executive: Win32 initialization failed\n");
         return 0;
     }
     1u8
@@ -1064,7 +1078,7 @@ pub unsafe extern "system" fn ExpInitializeExecutive(
     RtlInitEmptyUnicodeString(
         &raw mut NtSystemRoot,
         (*SharedUserData).NtSystemRoot.as_mut_ptr(),
-        (core::mem::size_of_val(&(*SharedUserData).NtSystemRoot)) as USHORT,
+        (core::mem::size_of::<[WCHAR; 260]>()) as USHORT,
     );
 
     Status = RtlAnsiStringToUnicodeString(&raw mut NtSystemRoot, &mut AnsiPath, 0u8);
@@ -1188,6 +1202,13 @@ pub unsafe extern "system" fn ExpInitializeExecutive(
     }
 
     RtlCreateUnicodeStringFromAsciiz(&raw mut CmVersionString, VersionBuffer.as_ptr() as *mut i8);
+
+    if NtGlobalFlag & 0x2000 /* FLG_KERNEL_STACK_TRACE_DB */ != 0 {
+        DPRINT1!("Kernel-mode stack trace support not yet present. FLG_KERNEL_STACK_TRACE_DB flag ignored.\n");
+    }
+    if NtGlobalFlag & 0x0080_0000 /* FLG_ENABLE_EXCEPTION_LOGGING */ != 0 {
+        DPRINT1!("Kernel-mode exception logging support not yet present. FLG_ENABLE_EXCEPTION_LOGGING flag ignored.\n");
+    }
 
     // Initialize Power Subsystem in Phase 0
     if PoInitSystem(0) == 0 {
@@ -1345,7 +1366,11 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
     InbvDriverInitialize(LoaderBlock, IDB_MAX_RESOURCES);
 
     if NoGuiBoot == 0 {
+        // The C displays the boot screen here: the logo and rotating bar, or with /SOS the
+        // header and footer bars around the text console. The February EX translation
+        // dropped this call (and FinalizeBootLogo below), so no boot of the port ever drew it.
         InbvEnableDisplayString(SosEnabled);
+        DisplayBootBitmap(SosEnabled);
     } else {
         InbvNotifyDisplayOwnershipLost(None);
         InbvEnableDisplayString(0);
@@ -1737,12 +1762,15 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
 
     uart_trace!("[PHASE1] SeRmInitPhase1");
     if SeRmInitPhase1() == 0 {
+        DPRINT1!("SeRmInitPhase1 failed!\n");
         KeBugCheck(ntkrnl_sys::bugcodes::PROCESS1_INITIALIZATION_FAILED);
     }
 
     InbvUpdateProgressBar(100);
 
+    // Stops the rotating bar's thread and clears the boot screen (C: init.c, end of Phase 1).
     if InbvBootDriverInstalled != 0 {
+        FinalizeBootLogo();
     }
 
     InbvEnableDisplayString(1);
@@ -1860,7 +1888,7 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
                             if which == 0 {
                                 DbgBreakPoint();
                             } else {
-                                core::ptr::read_volatile(0x10 as *const u32);
+                                core::ptr::read_volatile(0x10 as *const u32); // nolint: checked-copy-in-try (aligned and not NULL on purpose: this self-test wants the fault)
                             }
                             *t |= 8; // must not run
                         },
@@ -1922,7 +1950,7 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
     // KiDispatchException -> __except). Nothing was checking that end-to-end. Prints
     // `[KMSAFECOPY] ... (PASS)`; a FAIL means the copy is silently unprotected.
     // i386 included since 2026-07-24: its KmProtectedCopyMemory is the extable
-    // fault-fixup primitive (ntoskrnl-rust ke/i386/safecopy.rs), not the C
+    // fault-fixup primitive (it went with the i386 kernel), not the C
     // __try shim, and it exports its own KmSafeCopySelfTest with the same
     // contract — so the same boot oracle covers all three arches now.
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86"))]
@@ -1963,6 +1991,7 @@ pub unsafe extern "system" fn Phase1InitializationDiscard(Context: PVOID) {
     Timeout.QuadPart = -50000000i64;
     Status = ZwWaitForSingleObject((*ProcessInfo).ProcessHandle, 0u8, &mut Timeout);
     if Status == STATUS_SUCCESS {
+        DPRINT1!("INIT: Session Manager terminated.\n");
         KeBugCheck(ntkrnl_sys::bugcodes::SESSION5_INITIALIZATION_FAILED);
     }
 

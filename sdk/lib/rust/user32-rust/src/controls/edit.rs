@@ -87,8 +87,8 @@ extern "system" {
     fn GetProcessVersion(ProcessId: DWORD) -> DWORD;
     fn GetVersionExW(lpVersionInformation: *mut OSVERSIONINFOW) -> BOOL;
     // imm32 IMM functions are NOT direct imports — controls/edit.c calls them via the
-    // IMM_FN(name) macro = gImmApiEntries.pname (a runtime-loaded dispatch table in the
-    // still-C misc/imm.c). Replicated below as the Imm32ApiTable mirror + inline wrappers.
+    // IMM_FN(name) macro = gImmApiEntries.pname (a runtime-loaded dispatch table, now
+    // misc/imm.rs). Reached below through inline wrappers over crate::misc::imm's table.
     // gdi32
     fn SelectObject(hdc: HDC, h: HGDIOBJ) -> HGDIOBJ;
     fn DeleteObject(ho: HGDIOBJ) -> BOOL;
@@ -289,6 +289,7 @@ pub struct tagLINEDEF {
 }
 pub type LINEDEF = tagLINEDEF;
 
+// nolint: struct-vs-clang (Rust-only: controls/edit.c is not compiled; HeapAlloc'd at size_of::<EDITSTATE>() in EDIT_WM_NCCreate and only its pointer goes in the window extra bytes; fields follow Wine 11.11 order, not the older ReactOS C)
 #[repr(C)]
 pub struct EDITSTATE {
     pub is_unicode: BOOL,
@@ -3719,7 +3720,11 @@ unsafe fn EDIT_WM_Size(es: *mut EDITSTATE, action: UINT) {
 
 unsafe fn EDIT_WM_StyleChanged(es: *mut EDITSTATE, which: WPARAM, style: *const STYLESTRUCT) -> LRESULT {
     if which == GWL_STYLE as WPARAM {
-        let mut style_change_mask: DWORD = (ES_UPPERCASE | ES_LOWERCASE | ES_NUMBER) as DWORD;
+        // ReactOS side of the C's `#ifdef __REACTOS__` (upstream 19b19ec3056, CORE-20631):
+        // the alignment can change after creation too. The Wine 11.11 hand port had taken
+        // Wine's side, so SetWindowLong(GWL_STYLE, ES_RIGHT|ES_CENTER) did nothing.
+        let mut style_change_mask: DWORD =
+            (ES_UPPERCASE | ES_LOWERCASE | ES_NUMBER | ES_LEFT | ES_RIGHT | ES_CENTER) as DWORD;
         if (*es).style & ES_MULTILINE != 0 {
             style_change_mask |= ES_WANTRETURN as DWORD;
         }
@@ -3956,94 +3961,35 @@ unsafe fn EDIT_EM_GetThumb(es: *mut EDITSTATE) -> LRESULT {
     ((lo | (hi << 16)) as i32) as LRESULT
 }
 
-unsafe fn EDIT_GetCompositionStr(hIMC: HIMC, CompFlag: LPARAM, es: *mut EDITSTATE) {
-    let mut buflen: LONG;
-    let lpCompStr: LPWSTR;
-    let mut lpCompStrAttr: LPSTR = core::ptr::null_mut();
-    let mut dwBufLenAttr: DWORD;
-
-    buflen = ImmGetCompositionStringW(hIMC, GCS_COMPSTR as _, core::ptr::null_mut(), 0) as LONG;
-
-    if buflen < 0 {
-        return;
-    }
-
-    lpCompStr = HeapAlloc(GetProcessHeap(), 0, (buflen as usize + core::mem::size_of::<u16>()) as _) as LPWSTR;
-    if lpCompStr.is_null() {
-        ERR!("Unable to allocate IME CompositionString\n");
-        return;
-    }
-
-    if buflen != 0 {
-        ImmGetCompositionStringW(hIMC, GCS_COMPSTR as _, lpCompStr as _, buflen as _);
-    }
-    *lpCompStr.offset((buflen as usize / core::mem::size_of::<u16>()) as isize) = 0;
-
-    if (CompFlag & GCS_COMPATTR as LPARAM) != 0 {
-        dwBufLenAttr = ImmGetCompositionStringW(hIMC, GCS_COMPATTR as _, core::ptr::null_mut(), 0) as DWORD;
-        if dwBufLenAttr != 0 {
-            dwBufLenAttr += 1;
-            lpCompStrAttr = HeapAlloc(GetProcessHeap(), 0, (dwBufLenAttr + 1) as _) as LPSTR;
-            if lpCompStrAttr.is_null() {
-                ERR!("Unable to allocate IME Attribute String\n");
-                HeapFree(GetProcessHeap(), 0, lpCompStr as _);
-                return;
-            }
-            ImmGetCompositionStringW(hIMC, GCS_COMPATTR as _, lpCompStrAttr as _, dwBufLenAttr);
-            *lpCompStrAttr.offset(dwBufLenAttr as isize) = 0;
-        }
-    }
-
-    HeapFree(GetProcessHeap(), 0, lpCompStrAttr as _);
-    HeapFree(GetProcessHeap(), 0, lpCompStr as _);
-}
-
 unsafe fn EDIT_GetResultStr(hIMC: HIMC, es: *mut EDITSTATE) {
     let buflen: LONG = ImmGetCompositionStringW(hIMC, GCS_RESULTSTR as _, core::ptr::null_mut(), 0);
     if buflen <= 0 {
         return;
     }
 
-    let lpResultStr: LPWSTR = HeapAlloc(
-        GetProcessHeap(),
-        0,
-        (buflen as usize + core::mem::size_of::<u16>()) as _,
-    ) as LPWSTR;
+    let lpResultStr: LPWSTR = HeapAlloc(GetProcessHeap(), 0, buflen as _) as LPWSTR;
     if lpResultStr.is_null() {
         ERR!("Unable to alloc buffer for IME string\n");
         return;
     }
 
     ImmGetCompositionStringW(hIMC, GCS_RESULTSTR as _, lpResultStr as _, buflen as DWORD);
-    *lpResultStr.offset((buflen as usize / core::mem::size_of::<u16>()) as isize) = 0;
-
+    // Wine 11.11 IME rework (upstream 39fee16a692): the result string goes in here, counted.
+    EDIT_EM_ReplaceSel(es, 1, lpResultStr, (buflen as usize / core::mem::size_of::<u16>()) as UINT, 1, 1);
     HeapFree(GetProcessHeap(), 0, lpResultStr as _);
 }
 
 unsafe fn EDIT_ImeComposition(hwnd: HWND, CompFlag: LPARAM, es: *mut EDITSTATE) {
-    let hIMC: HIMC;
-    let cursor: core::ffi::c_int;
-
-    if (*es).selection_start != (*es).selection_end {
-        EDIT_EM_ReplaceSel(es, 1, empty_stringW.as_ptr(), 0, 1, 1);
-    }
-
-    hIMC = ImmGetContext(hwnd);
+    // Wine 11.11: only the result string; WM_IME_COMPOSITION clears the selection and the
+    // composition string lives in the IME's own window.
+    let hIMC: HIMC = ImmGetContext(hwnd);
     if hIMC.is_null() {
         return;
     }
-
     if (CompFlag & GCS_RESULTSTR as LPARAM) != 0 {
         EDIT_GetResultStr(hIMC, es);
-        cursor = 0;
-    } else {
-        if (CompFlag & GCS_COMPSTR as LPARAM) != 0 {
-            EDIT_GetCompositionStr(hIMC, CompFlag, es);
-        }
-        cursor = 0;
     }
     ImmReleaseContext(hwnd, hIMC);
-    EDIT_SetCaretPos(es, (*es).selection_start + cursor, ((*es).flags as u32 & EF_AFTER_WRAP as u32) as BOOL);
 }
 
 unsafe fn EDIT_WM_NCCreate(hwnd: HWND, lpcs: LPCREATESTRUCTW, unicode: BOOL) -> LRESULT {
@@ -4689,13 +4635,20 @@ pub unsafe extern "system" fn EditWndProc_common(hwnd: HWND, msg: UINT, mut wPar
             result = DefWindowProcT(hwnd, msg, wParam, lParam, unicode);
         }
         WM_IME_COMPOSITION => {
-            EDIT_ImeComposition(hwnd, lParam, es);
+            // Wine 11.11 (upstream 39fee16a692): the control takes the result string itself
+            // only when EM_SETIMESTATUS asked for EIMES_GETCOMPSTRATONCE; otherwise
+            // DefWindowProc turns it into WM_IME_CHARs. Upstream returns DefWindowProcW even
+            // for an ANSI control, whose WM_IME_CHAR must then carry DBCS; ours keeps the
+            // ANSI/Unicode-matched DefWindowProcT the ReactOS code had. WM_IME_ENDCOMPOSITION
+            // and WM_IME_COMPOSITIONFULL are no longer special: they reach the default arm.
+            const EIMES_GETCOMPSTRATONCE: UINT = 1; // winuser.h
+            EDIT_EM_ReplaceSel(es, 1, empty_stringW.as_ptr(), 0, 1, 1);
+            if (lParam & GCS_RESULTSTR as LPARAM) != 0
+                && ((*es).ime_status & EIMES_GETCOMPSTRATONCE) != 0
+            {
+                EDIT_ImeComposition(hwnd, lParam, es);
+            }
             result = DefWindowProcT(hwnd, msg, wParam, lParam, unicode);
-        }
-        WM_IME_ENDCOMPOSITION => {
-            result = DefWindowProcT(hwnd, msg, wParam, lParam, unicode);
-        }
-        WM_IME_COMPOSITIONFULL => {
         }
         WM_IME_SELECT => {
             result = DefWindowProcT(hwnd, msg, wParam, lParam, unicode);
@@ -4781,65 +4734,45 @@ pub static EDIT_builtin_class: builtin_class_descr = builtin_class_descr {
 };
 
 // ─── IMM dynamic dispatch (controls/edit.c: IMM_FN(name) == gImmApiEntries.pname) ─────
-// imm32 entry points live in the runtime-loaded global `gImmApiEntries` (Imm32ApiTable)
-// in the still-C misc/imm.c; user32 does NOT import imm32 directly. Mirror the table only
-// up to the highest field edit uses — ImmUnlockIMC, index 28 (immtable.h order); earlier
-// and unused slots are pointer-sized pads so the used fields land at the correct offsets.
-#[repr(C)]
-struct Imm32ApiTable {
-    _pad0_13: [*mut c_void; 14], // 0..13: ImmWINNLS*/ImmSendIMEMsg*/ImmIMP*/ImmAssoc/ImmEscape*/GetCompStrA
-    pImmGetCompositionStringW:
-        Option<unsafe extern "system" fn(HIMC, DWORD, *mut c_void, DWORD) -> LONG>, // 14
-    _pad15: *mut c_void,                                                             // 15 GetCompWindow
-    pImmGetContext: Option<unsafe extern "system" fn(HWND) -> HIMC>,                 // 16
-    _pad17: *mut c_void,                                                             // 17 GetDefaultIMEWnd
-    pImmIsIME: Option<unsafe extern "system" fn(HKL) -> BOOL>,                       // 18
-    pImmReleaseContext: Option<unsafe extern "system" fn(HWND, HIMC) -> BOOL>,       // 19
-    _pad20_22: [*mut c_void; 3], // 20..22 RegisterClient/GetCompFontW/GetCompFontA
-    pImmSetCompositionFontW: Option<unsafe extern "system" fn(HIMC, *mut LOGFONTW) -> BOOL>, // 23
-    _pad24: *mut c_void,                                                             // 24 SetCompFontA
-    pImmSetCompositionWindow:
-        Option<unsafe extern "system" fn(HIMC, *mut COMPOSITIONFORM) -> BOOL>, // 25
-    pImmNotifyIME: Option<unsafe extern "system" fn(HIMC, DWORD, DWORD, DWORD_PTR) -> BOOL>, // 26
-    pImmLockIMC: Option<unsafe extern "system" fn(HIMC) -> *mut c_void>,             // 27
-    pImmUnlockIMC: Option<unsafe extern "system" fn(HIMC) -> BOOL>,                  // 28
-}
-extern "C" {
-    static gImmApiEntries: Imm32ApiTable;
-}
+// imm32 entry points live in the runtime-loaded global `gImmApiEntries` (Imm32ApiTable),
+// defined in Rust by misc/imm.rs; user32 does NOT import imm32 directly. Use that one
+// full-size table: a private prefix mirror here (with Option slots) duplicated its layout
+// and was flagged by scan_struct_vs_clang. Every slot holds a stub until imm32 loads, so
+// the calls below never see a null pointer.
+use crate::misc::imm::gImmApiEntries;
 #[inline]
 unsafe fn ImmGetContext(hwnd: HWND) -> HIMC {
-    (gImmApiEntries.pImmGetContext.unwrap())(hwnd)
+    (gImmApiEntries.ImmGetContext)(hwnd)
 }
 #[inline]
 unsafe fn ImmReleaseContext(hwnd: HWND, h: HIMC) -> BOOL {
-    (gImmApiEntries.pImmReleaseContext.unwrap())(hwnd, h)
+    (gImmApiEntries.ImmReleaseContext)(hwnd, h)
 }
 #[inline]
 unsafe fn ImmIsIME(hkl: HKL) -> BOOL {
-    (gImmApiEntries.pImmIsIME.unwrap())(hkl)
+    (gImmApiEntries.ImmIsIME)(hkl)
 }
 #[inline]
 unsafe fn ImmSetCompositionWindow(h: HIMC, f: *mut COMPOSITIONFORM) -> BOOL {
-    (gImmApiEntries.pImmSetCompositionWindow.unwrap())(h, f)
+    (gImmApiEntries.ImmSetCompositionWindow)(h, f)
 }
 #[inline]
 unsafe fn ImmSetCompositionFontW(h: HIMC, lf: *mut LOGFONTW) -> BOOL {
-    (gImmApiEntries.pImmSetCompositionFontW.unwrap())(h, lf)
+    (gImmApiEntries.ImmSetCompositionFontW)(h, lf)
 }
 #[inline]
 unsafe fn ImmGetCompositionStringW(h: HIMC, idx: DWORD, buf: *mut c_void, len: DWORD) -> LONG {
-    (gImmApiEntries.pImmGetCompositionStringW.unwrap())(h, idx, buf, len)
+    (gImmApiEntries.ImmGetCompositionStringW)(h, idx, buf, len)
 }
 #[inline]
 unsafe fn ImmLockIMC(h: HIMC) -> *mut c_void {
-    (gImmApiEntries.pImmLockIMC.unwrap())(h)
+    (gImmApiEntries.ImmLockIMC)(h)
 }
 #[inline]
 unsafe fn ImmUnlockIMC(h: HIMC) -> BOOL {
-    (gImmApiEntries.pImmUnlockIMC.unwrap())(h)
+    (gImmApiEntries.ImmUnlockIMC)(h)
 }
 #[inline]
 unsafe fn ImmNotifyIME(h: HIMC, action: DWORD, idx: DWORD, val: DWORD) -> BOOL {
-    (gImmApiEntries.pImmNotifyIME.unwrap())(h, action, idx, val as DWORD_PTR)
+    (gImmApiEntries.ImmNotifyIME)(h, action, idx, val as DWORD_PTR)
 }

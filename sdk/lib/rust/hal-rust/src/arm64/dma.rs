@@ -35,6 +35,8 @@
 
 use core::sync::atomic::{AtomicBool, Ordering};
 use ntkrnl_sys::ddk;
+use core::{ffi::c_void, ptr::NonNull};
+use super::common_buffer::{BufferOps, CommonBuffer, Mapping};
 
 const PAGE_SHIFT: usize = 12;
 const PAGE_SIZE: usize = 1 << PAGE_SHIFT;
@@ -175,6 +177,30 @@ unsafe extern "system" fn Arm64DmaPutDmaAdapter(DmaAdapter: ddk::PDMA_ADAPTER) {
     }
 }
 
+#[derive(Clone, Copy)]
+struct NativeBufferOps;
+
+impl BufferOps for NativeBufferOps {
+    unsafe fn map(self, range: Mapping) -> Result<(), u64> {
+        super::smmuv3::map_with_prefix(range.requester, range.physical, range.bytes)
+    }
+
+    unsafe fn revoke(self, range: Mapping) -> bool {
+        let ok = super::smmuv3::revoke_private(range.requester, range.physical, range.bytes);
+        if !ok {
+            ntkrnl_sys::driver_ddk::DbgPrint(
+                (b"[HAL] DMA common buffer retained after failed revocation for requester %x\n\0".as_ptr()).cast(),
+                range.requester,
+            );
+        }
+        ok
+    }
+
+    unsafe fn free(self, base: NonNull<c_void>) {
+        ddk::MmFreeContiguousMemory(base.as_ptr());
+    }
+}
+
 /// Contiguous cached allocation below 4 GB (EHCI programs 32-bit physical
 /// addresses unless the 64-bit CTRLDSSEGMENT path is used — stay low to be
 /// safe; virt RAM starts at 1 GB so this is trivially satisfiable).
@@ -197,19 +223,25 @@ pub unsafe extern "system" fn HalAllocateCommonBuffer(
         boundary,
         ddk::_MEMORY_CACHING_TYPE_MmCached,
     );
-    if va.is_null() {
+    let Some(base) = NonNull::new(va) else {
         return core::ptr::null_mut();
-    }
+    };
     core::ptr::write_bytes(va as *mut u8, 0, Length as usize);
     let base_phys = ddk::MmGetPhysicalAddress(va);
-    if !super::smmuv3::map(requester_of(AdapterObject as _), base_phys.QuadPart as u64, Length as u64) {
-        ddk::MmFreeContiguousMemory(va);
+    let range = Mapping {
+        requester: requester_of(AdapterObject as _),
+        physical: base_phys.QuadPart as u64,
+        bytes: Length as u64,
+    };
+    // SAFETY: fresh contiguous allocation. The caller holds the adapter
+    // and its domain stable at or below DISPATCH_LEVEL through release.
+    let Some(buffer) = CommonBuffer::map(base, range, NativeBufferOps) else {
         return core::ptr::null_mut();
-    }
+    };
     if !LogicalAddress.is_null() {
         core::ptr::write_unaligned(LogicalAddress, base_phys);
     }
-    va
+    buffer.into_raw()
 }
 
 #[unsafe(no_mangle)]
@@ -220,10 +252,15 @@ pub unsafe extern "system" fn HalFreeCommonBuffer(
     VirtualAddress: ddk::PVOID,
     CacheEnabled: ddk::BOOLEAN,
 ) {
-    if !VirtualAddress.is_null() {
-        // The device stops reaching it before anything else can have it.
-        super::smmuv3::unmap(requester_of(AdapterObject as _), LogicalAddress.QuadPart as u64, Length as u64);
-        ddk::MmFreeContiguousMemory(VirtualAddress);
+    if let Some(base) = NonNull::new(VirtualAddress) {
+        let range = Mapping {
+            requester: requester_of(AdapterObject as _),
+            physical: LogicalAddress.QuadPart as u64,
+            bytes: Length as u64,
+        };
+        // SAFETY: the DMA ABI requires a single return of the exact allocation
+        // tuple after quiescing the device, while the adapter is still live.
+        drop(CommonBuffer::reclaim(base, range, NativeBufferOps));
     }
 }
 
@@ -288,18 +325,28 @@ unsafe extern "system" fn Arm64DmaAllocateAdapterChannel(
     ExecutionRoutine: ddk::PDRIVER_CONTROL,
     Context: ddk::PVOID,
 ) -> ddk::NTSTATUS {
-    let routine: DriverControlFn = match ExecutionRoutine {
-        Some(f) => core::mem::transmute(f),
-        None => return STATUS_INSUFFICIENT_RESOURCES,
-    };
-    let old_irql = KfRaiseIrql(DISPATCH_LEVEL);
     let current_irp = if DeviceObject.is_null() {
         core::ptr::null_mut()
     } else {
         (*DeviceObject).CurrentIrp
     };
+    run_channel(DmaAdapter, DeviceObject, current_irp, ExecutionRoutine, Context)
+}
+
+unsafe fn run_channel(
+    adapter: ddk::PDMA_ADAPTER,
+    device: ddk::PDEVICE_OBJECT,
+    irp: ddk::PIRP,
+    routine: ddk::PDRIVER_CONTROL,
+    context: ddk::PVOID,
+) -> ddk::NTSTATUS {
+    let routine: DriverControlFn = match routine {
+        Some(f) => core::mem::transmute(f),
+        None => return STATUS_INSUFFICIENT_RESOURCES,
+    };
+    let old_irql = KfRaiseIrql(DISPATCH_LEVEL);
     // MapRegisterBase: the adapter pointer itself — non-null, opaque.
-    routine(DeviceObject, current_irp, DmaAdapter as ddk::PVOID, Context);
+    routine(device, irp, adapter as ddk::PVOID, context);
     KfLowerIrql(old_irql);
     STATUS_SUCCESS
 }
@@ -447,7 +494,11 @@ unsafe extern "system" fn Arm64DmaMapTransfer(
     WriteToDevice: ddk::BOOLEAN,
 ) -> ddk::PHYSICAL_ADDRESS {
     let mut phys: ddk::PHYSICAL_ADDRESS = core::mem::zeroed();
-    if Mdl.is_null() || Length.is_null() || (*Length) == 0 {
+    if Mdl.is_null() || Length.is_null() {
+        return phys;
+    }
+    let requested = unsafe { *Length };
+    if requested == 0 {
         return phys;
     }
 
@@ -482,11 +533,12 @@ unsafe extern "system" fn Arm64DmaMapTransfer(
     if max_len > contiguous {
         max_len = contiguous;
     }
-    if (*Length) as usize > max_len {
-        *Length = max_len as ddk::ULONG;
+    let length = (requested as usize).min(max_len) as ddk::ULONG;
+    if length != requested {
+        unsafe { *Length = length };
     }
-    // Until FlushAdapterBuffers gives it back.
-    super::smmuv3::map(requester_of(DmaAdapter), phys.QuadPart as u64, *Length as u64);
+    // Map exactly the length reported to the caller.
+    super::smmuv3::map(requester_of(DmaAdapter), phys.QuadPart as u64, length as u64);
     phys
 }
 
@@ -496,4 +548,62 @@ unsafe extern "system" fn Arm64DmaGetDmaAlignment(DmaAdapter: ddk::PDMA_ADAPTER)
 
 unsafe extern "system" fn Arm64DmaReadDmaCounter(DmaAdapter: ddk::PDMA_ADAPTER) -> ddk::ULONG {
     0
+}
+
+// The same operations as exports, for a driver that calls them by name rather than
+// through its adapter's table. scsiport does: it takes its channel from the table and
+// then calls IoMapTransfer by name, so an export that answers 0 sends the controller's
+// transfer to physical address 0.
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn HalAllocateAdapterChannel(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    Wcb: ddk::PWAIT_CONTEXT_BLOCK,
+    NumberOfMapRegisters: ddk::ULONG,
+    ExecutionRoutine: ddk::PDRIVER_CONTROL,
+) -> ddk::NTSTATUS {
+    run_channel(
+        AdapterObject as ddk::PDMA_ADAPTER,
+        (*Wcb).DeviceObject as ddk::PDEVICE_OBJECT,
+        (*Wcb).CurrentIrp as ddk::PIRP,
+        ExecutionRoutine,
+        (*Wcb).DeviceContext,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoMapTransfer(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    Mdl: ddk::PMDL,
+    MapRegisterBase: ddk::PVOID,
+    CurrentVa: ddk::PVOID,
+    Length: ddk::PULONG,
+    WriteToDevice: ddk::BOOLEAN,
+) -> ddk::PHYSICAL_ADDRESS {
+    Arm64DmaMapTransfer(AdapterObject as ddk::PDMA_ADAPTER, Mdl, MapRegisterBase, CurrentVa, Length, WriteToDevice)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoFlushAdapterBuffers(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    Mdl: ddk::PMDL,
+    MapRegisterBase: ddk::PVOID,
+    CurrentVa: ddk::PVOID,
+    Length: ddk::ULONG,
+    WriteToDevice: ddk::BOOLEAN,
+) -> ddk::BOOLEAN {
+    Arm64DmaFlushAdapterBuffers(AdapterObject as ddk::PDMA_ADAPTER, Mdl, MapRegisterBase, CurrentVa, Length, WriteToDevice)
+}
+
+// EMPTY-BY-DESIGN: a channel is never held here; every request runs at once.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoFreeAdapterChannel(AdapterObject: ddk::PADAPTER_OBJECT) {}
+
+// EMPTY-BY-DESIGN: there are no map registers; IoFlushAdapterBuffers gives the mappings back.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn IoFreeMapRegisters(
+    AdapterObject: ddk::PADAPTER_OBJECT,
+    MapRegisterBase: ddk::PVOID,
+    NumberOfMapRegisters: ddk::ULONG,
+) {
 }

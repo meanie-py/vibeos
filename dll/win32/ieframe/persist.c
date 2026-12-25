@@ -102,6 +102,17 @@ static HRESULT WINAPI PersistStorage_SaveCompleted(IPersistStorage *iface, LPSTO
     return E_NOTIMPL;
 }
 
+#ifdef __REACTOS__
+/* IPersistStorageVtbl has ten slots (objidl.idl); Wine's table stopped at SaveCompleted, so the
+ * zero-filled tenth slot sent any HandsOffStorage call to address 0. */
+static HRESULT WINAPI PersistStorage_HandsOffStorage(IPersistStorage *iface)
+{
+    WebBrowser *This = impl_from_IPersistStorage(iface);
+    FIXME("(%p)\n", This);
+    return E_NOTIMPL;
+}
+#endif
+
 static const IPersistStorageVtbl PersistStorageVtbl =
 {
     PersistStorage_QueryInterface,
@@ -112,7 +123,10 @@ static const IPersistStorageVtbl PersistStorageVtbl =
     PersistStorage_InitNew,
     PersistStorage_Load,
     PersistStorage_Save,
-    PersistStorage_SaveCompleted
+    PersistStorage_SaveCompleted,
+#ifdef __REACTOS__
+    PersistStorage_HandsOffStorage
+#endif
 };
 
 /**********************************************************************

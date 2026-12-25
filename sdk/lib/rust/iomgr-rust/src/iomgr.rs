@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicI64, AtomicU32};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -189,6 +190,7 @@ extern "C" {
     static mut InitIsWinPEMode: BOOLEAN;
     fn sprintf(buf: *mut i8, fmt: *const i8, ...) -> i32;
     fn _strnicmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
+    fn strlen(s: *const i8) -> usize;
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -202,14 +204,6 @@ pub static mut IopTraceLevel: ULONG = 0;
 
 #[no_mangle]
 pub static mut PnpSystemInit: BOOLEAN = 0u8;
-
-unsafe extern "system" fn IopTimerDispatch(
-    _Dpc: *mut ntkrnl_sys::ddk::_KDPC,
-    _DeferredContext: PVOID,
-    _SystemArgument1: PVOID,
-    _SystemArgument2: PVOID,
-) {
-}
 
 #[no_mangle]
 pub static mut IoDeviceObjectType: POBJECT_TYPE = core::ptr::null_mut();
@@ -225,23 +219,32 @@ extern "C" {
 #[no_mangle]
 pub static mut IoCountOperations: BOOLEAN = 1u8;
 
-#[no_mangle]
-pub static mut IoReadOperationCount: ULONG = 0;
+// The executive samples these exported counters directly. Keep the NT
+// storage layout on every target, including i386.
+const _: () = {
+    assert!(core::mem::size_of::<AtomicU32>() == core::mem::size_of::<ULONG>());
+    assert!(core::mem::align_of::<AtomicU32>() == core::mem::align_of::<ULONG>());
+    assert!(core::mem::size_of::<AtomicI64>() == core::mem::size_of::<LARGE_INTEGER>());
+    assert!(core::mem::align_of::<AtomicI64>() == core::mem::align_of::<LARGE_INTEGER>());
+};
 
 #[no_mangle]
-pub static mut IoReadTransferCount: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+pub static IoReadOperationCount: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
-pub static mut IoWriteOperationCount: ULONG = 0;
+pub static IoReadTransferCount: AtomicI64 = AtomicI64::new(0);
 
 #[no_mangle]
-pub static mut IoWriteTransferCount: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+pub static IoWriteOperationCount: AtomicU32 = AtomicU32::new(0);
 
 #[no_mangle]
-pub static mut IoOtherOperationCount: ULONG = 0;
+pub static IoWriteTransferCount: AtomicI64 = AtomicI64::new(0);
 
 #[no_mangle]
-pub static mut IoOtherTransferCount: LARGE_INTEGER = unsafe { core::mem::zeroed() };
+pub static IoOtherOperationCount: AtomicU32 = AtomicU32::new(0);
+
+#[no_mangle]
+pub static IoOtherTransferCount: AtomicI64 = AtomicI64::new(0);
 
 #[no_mangle]
 pub static mut IoStatisticsLock: KSPIN_LOCK = 0;
@@ -288,13 +291,9 @@ extern "C" {
     static mut DriverReinitListHead: LIST_ENTRY;
     static mut IopFsNotifyChangeQueueHead: LIST_ENTRY;
     static mut IopErrorLogListHead: LIST_ENTRY;
-    static mut IopTimerQueueHead: LIST_ENTRY;
-    static mut IopTimerDpc: KDPC;
-    static mut IopTimer: KTIMER;
     static mut DriverReinitListLock: KSPIN_LOCK;
     static mut DriverBootReinitListLock: KSPIN_LOCK;
     static mut IopLogListLock: KSPIN_LOCK;
-    static mut IopTimerLock: KSPIN_LOCK;
     static mut IopErrorLogObject: PDEVICE_OBJECT;
     static mut PnPBootDriversInitialized: BOOLEAN;
 }
@@ -578,6 +577,7 @@ unsafe fn IopCreateRootDirectories() -> BOOLEAN {
         core::ptr::addr_of_mut!(ObjectAttributes),
     );
     if Status < 0 {
+        DPRINT1!("Failed to create \\Driver directory: 0x%lx\n", Status);
         return 0u8;
     }
     NtClose(Handle);
@@ -597,6 +597,7 @@ unsafe fn IopCreateRootDirectories() -> BOOLEAN {
         core::ptr::addr_of_mut!(ObjectAttributes),
     );
     if Status < 0 {
+        DPRINT1!("Failed to create \\FileSystem directory: 0x%lx\n", Status);
         return 0u8;
     }
     NtClose(Handle);
@@ -616,6 +617,7 @@ unsafe fn IopCreateRootDirectories() -> BOOLEAN {
         core::ptr::addr_of_mut!(ObjectAttributes),
     );
     if Status < 0 {
+        DPRINT1!("Failed to create \\FileSystem\\Filters directory: 0x%lx\n", Status);
         return 0u8;
     }
     NtClose(Handle);
@@ -623,36 +625,69 @@ unsafe fn IopCreateRootDirectories() -> BOOLEAN {
     1u8
 }
 
+// Control\\PnP\\PollBootPartitionTimeout (hivesys.inf: 30000) is in milliseconds.
+const IOP_BOOT_PARTITION_POLL_INTERVAL: LONG = 200;
+const IOP_BOOT_PARTITION_MAX_TIMEOUT: ULONG = 180000;
+
+extern "system" {
+    fn IopOpenRegistryKeyEx(KeyHandle: *mut HANDLE, ParentKey: HANDLE, Name: *mut _UNICODE_STRING, DesiredAccess: ntkrnl_sys::ddk::ACCESS_MASK) -> NTSTATUS;
+    fn IopGetRegistryValue(Handle: HANDLE, ValueName: PWSTR, Information: *mut ntkrnl_sys::ddk::PKEY_VALUE_FULL_INFORMATION) -> NTSTATUS;
+    fn KeDelayExecutionThread(WaitMode: ntkrnl_sys::ddk::KPROCESSOR_MODE, Alertable: BOOLEAN, Interval: *const ntkrnl_sys::base::LARGE_INTEGER) -> NTSTATUS;
+    fn ExFreePoolWithTag(P: PVOID, Tag: ULONG);
+}
+
+/// How long IopMarkBootPartition keeps polling for the boot device, in ms; 0 = don't poll.
 // CODE_SEG("INIT")
-unsafe fn IopMarkBootPartition(LoaderBlock: PLOADER_PARAMETER_BLOCK) -> BOOLEAN {
+unsafe fn IopGetBootPartitionTimeout() -> LONG {
+    let mut key_name: _UNICODE_STRING = core::mem::zeroed();
+    let mut information: ntkrnl_sys::ddk::PKEY_VALUE_FULL_INFORMATION = core::ptr::null_mut();
+    let mut timeout: ULONG = 0;
+    let mut key_handle: HANDLE = core::ptr::null_mut();
+
+    RtlInitUnicodeString(
+        &mut key_name,
+        crate::wstr!("\\Registry\\Machine\\System\\CurrentControlSet\\Control\\PnP\0").as_ptr(),
+    );
+    if IopOpenRegistryKeyEx(&mut key_handle, core::ptr::null_mut(), &mut key_name, KEY_READ) < 0 {
+        return 0;
+    }
+
+    let value_name = crate::wstr!("PollBootPartitionTimeout\0");
+    if IopGetRegistryValue(key_handle, value_name.as_ptr() as PWSTR, &mut information) >= 0 {
+        if (*information).Type == REG_DWORD
+            && (*information).DataLength as usize == core::mem::size_of::<ULONG>()
+        {
+            timeout = core::ptr::read_unaligned(
+                (information as *const u8).add((*information).DataOffset as usize) as *const ULONG,
+            );
+        }
+        ExFreePoolWithTag(information as PVOID, 0);
+    }
+
+    ZwClose(key_handle);
+
+    if timeout < IOP_BOOT_PARTITION_POLL_INTERVAL as ULONG {
+        return 0;
+    }
+    core::cmp::min(timeout, IOP_BOOT_PARTITION_MAX_TIMEOUT) as LONG
+}
+
+/// Open the boot partition by its ARC name and mark it DO_SYSTEM_BOOT_PARTITION.
+// CODE_SEG("INIT")
+unsafe fn IopOpenBootPartition(DeviceName: *mut _UNICODE_STRING) -> NTSTATUS {
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
-    let mut DeviceString: ANSI_STRING = core::mem::zeroed();
-    let mut Buffer: [u8; 256] = [0; 256];
-    let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
-    let mut Status: NTSTATUS;
     let mut FileHandle: HANDLE = core::ptr::null_mut();
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut FileObject: PFILE_OBJECT = core::ptr::null_mut();
 
-    sprintf(
-        Buffer.as_mut_ptr() as *mut i8,
-        b"\\ArcName\\%s\0".as_ptr() as *const i8,
-        (*LoaderBlock).ArcBootDeviceName,
-    );
-    RtlInitAnsiString(core::ptr::addr_of_mut!(DeviceString), Buffer.as_ptr() as *const i8);
-    Status = RtlAnsiStringToUnicodeString(core::ptr::addr_of_mut!(DeviceName), core::ptr::addr_of_mut!(DeviceString), 1u8);
-    if Status < 0 {
-        return 0u8;
-    }
-
     InitializeObjectAttributes(
         core::ptr::addr_of_mut!(ObjectAttributes),
-        core::ptr::addr_of_mut!(DeviceName),
+        DeviceName,
         OBJ_CASE_INSENSITIVE,
         core::ptr::null_mut(),
         core::ptr::null_mut(),
     );
-    Status = ZwOpenFile(
+    let mut Status = ZwOpenFile(
         core::ptr::addr_of_mut!(FileHandle),
         FILE_READ_ATTRIBUTES,
         core::ptr::addr_of_mut!(ObjectAttributes),
@@ -660,6 +695,76 @@ unsafe fn IopMarkBootPartition(LoaderBlock: PLOADER_PARAMETER_BLOCK) -> BOOLEAN 
         0,
         FILE_NON_DIRECTORY_FILE,
     );
+    if Status < 0 {
+        return Status;
+    }
+
+    Status = ObReferenceObjectByHandle(
+        FileHandle,
+        0,
+        IoFileObjectType,
+        0i8,
+        core::ptr::addr_of_mut!(FileObject) as *mut PVOID,
+        core::ptr::null_mut(),
+    );
+    if Status < 0 {
+        // Upstream closes the handle here too; the old code leaked it.
+        NtClose(FileHandle);
+        return Status;
+    }
+
+    (*(*FileObject).DeviceObject).Flags |= DO_SYSTEM_BOOT_PARTITION;
+
+    ObReferenceObject((*FileObject).DeviceObject as PVOID);
+    IopErrorLogObject = (*FileObject).DeviceObject;
+
+    NtClose(FileHandle);
+    ObDereferenceObject(FileObject as PVOID);
+    STATUS_SUCCESS
+}
+
+// CODE_SEG("INIT")
+unsafe fn IopMarkBootPartition(LoaderBlock: PLOADER_PARAMETER_BLOCK) -> BOOLEAN {
+    let mut DeviceString: ANSI_STRING = core::mem::zeroed();
+    let mut Buffer: [u8; 256] = [0; 256];
+    let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
+    let mut Status: NTSTATUS;
+
+    // Upstream bounds this with RtlStringCbPrintfA; an ARC name that does not fit fails
+    // instead of overrunning Buffer.
+    let arc = (*LoaderBlock).ArcBootDeviceName;
+    let prefix = b"\\ArcName\\";
+    let arc_len = strlen(arc);
+    if prefix.len() + arc_len + 1 > Buffer.len() {
+        return 0u8;
+    }
+    Buffer[..prefix.len()].copy_from_slice(prefix);
+    core::ptr::copy_nonoverlapping(arc as *const u8, Buffer.as_mut_ptr().add(prefix.len()), arc_len);
+
+    RtlInitAnsiString(core::ptr::addr_of_mut!(DeviceString), Buffer.as_ptr() as *const i8);
+    Status = RtlAnsiStringToUnicodeString(core::ptr::addr_of_mut!(DeviceName), core::ptr::addr_of_mut!(DeviceString), 1u8);
+    if Status < 0 {
+        return 0u8;
+    }
+
+    // A boot disk behind a USB hub can still be enumerating (upstream 2b15735e98c): name the
+    // disks that arrived since the last pass and try again until the registry timeout runs out.
+    let mut Timeout = IopGetBootPartitionTimeout();
+    let mut Interval: ntkrnl_sys::base::LARGE_INTEGER = core::mem::zeroed(); // relative: negative 100ns units
+    Interval.QuadPart = IOP_BOOT_PARTITION_POLL_INTERVAL as i64 * -10000;
+    if Timeout > 0 {
+        io_trace(b"[IO] IopMarkBootPartition: polling for the boot device\r\n\0");
+    }
+
+    Status = IopOpenBootPartition(&mut DeviceName);
+    while Status < 0 && Timeout > 0 {
+        KeDelayExecutionThread(0 /* KernelMode */, 0, &Interval);
+        Timeout -= IOP_BOOT_PARTITION_POLL_INTERVAL;
+
+        IopCreateArcNames(LoaderBlock);
+        Status = IopOpenBootPartition(&mut DeviceName);
+    }
+
     if Status < 0 {
         #[cfg(target_arch = "aarch64")]
         {
@@ -686,27 +791,7 @@ unsafe fn IopMarkBootPartition(LoaderBlock: PLOADER_PARAMETER_BLOCK) -> BOOLEAN 
         }
     }
 
-    Status = ObReferenceObjectByHandle(
-        FileHandle,
-        0,
-        IoFileObjectType,
-        0i8,
-        core::ptr::addr_of_mut!(FileObject) as *mut PVOID,
-        core::ptr::null_mut(),
-    );
-    if Status < 0 {
-        RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceName));
-        return 0u8;
-    }
-
-    (*(*FileObject).DeviceObject).Flags |= DO_SYSTEM_BOOT_PARTITION;
-
-    ObReferenceObject((*FileObject).DeviceObject as PVOID);
-    IopErrorLogObject = (*FileObject).DeviceObject;
-
     RtlFreeUnicodeString(core::ptr::addr_of_mut!(DeviceName));
-    NtClose(FileHandle);
-    ObDereferenceObject(FileObject as PVOID);
     1u8
 }
 
@@ -1221,13 +1306,21 @@ pub unsafe extern "system" fn IoInitSystem(LoaderBlock: PLOADER_PARAMETER_BLOCK)
         return 0u8;
     }
 
-    KeInitializeSpinLock(core::ptr::addr_of_mut!(IopTimerLock) as *mut _);
-    InitializeListHead(core::ptr::addr_of_mut!(IopTimerQueueHead));
-
+    // Bind the actual queue dispatcher. A private same-name stub used to
+    // swallow every tick, including the storage watchdog.
     ExpireTime.QuadPart = -10000000;
-    KeInitializeDpc(core::ptr::addr_of_mut!(IopTimerDpc) as *mut _, core::mem::transmute(Some(IopTimerDispatch as unsafe extern "system" fn(_, _, _, _))), core::ptr::null_mut());
-    KeInitializeTimerEx(core::ptr::addr_of_mut!(IopTimer) as *mut _, 1);
-    KeSetTimerEx(core::ptr::addr_of_mut!(IopTimer) as *mut _, ExpireTime, 1000, core::ptr::addr_of_mut!(IopTimerDpc) as *mut _);
+    KeInitializeDpc(
+        &raw mut crate::iotimer::IopTimerDpc,
+        Some(crate::iotimer::IopTimerDispatch),
+        core::ptr::null_mut(),
+    );
+    KeInitializeTimerEx(&raw mut crate::iotimer::IopTimer, 1);
+    KeSetTimerEx(
+        &raw mut crate::iotimer::IopTimer,
+        ExpireTime,
+        1000,
+        &raw mut crate::iotimer::IopTimerDpc,
+    );
 
     #[cfg(target_arch = "aarch64")]
     {

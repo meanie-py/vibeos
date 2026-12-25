@@ -38,6 +38,7 @@ extern "system" {
     fn LoadLibraryExW(lpLibFileName: LPCWSTR, hFile: HANDLE, dwFlags: DWORD) -> HMODULE;
     fn FreeLibrary(hLibModule: HMODULE) -> BOOL;
     fn MultiByteToWideChar(CodePage: u32, dwFlags: DWORD, lpMultiByteStr: LPCSTR, cbMultiByte: core::ffi::c_int, lpWideCharStr: LPWSTR, cchWideChar: core::ffi::c_int) -> core::ffi::c_int;
+    fn SearchPathW(lpPath: LPCWSTR, lpFileName: LPCWSTR, lpExtension: LPCWSTR, nBufferLength: DWORD, lpBuffer: LPWSTR, lpFilePart: *mut LPWSTR) -> DWORD;
     fn CreateFileW( lpFileName: LPCWSTR, dwDesiredAccess: u32, dwShareMode: u32, lpSecurityAttributes: *mut core::ffi::c_void, dwCreationDisposition: u32, dwFlagsAndAttributes: u32, hTemplateFile: *mut core::ffi::c_void, ) -> *mut core::ffi::c_void;
     fn CreateFileMappingW( hFile: *mut core::ffi::c_void, lpFileMappingAttributes: *mut core::ffi::c_void, flProtect: u32, dwMaximumSizeHigh: u32, dwMaximumSizeLow: u32, lpName: LPCWSTR, ) -> *mut core::ffi::c_void;
     fn MapViewOfFile( hFileMappingObject: *mut core::ffi::c_void, dwDesiredAccess: u32, dwFileOffsetHigh: u32, dwFileOffsetLow: u32, dwNumberOfBytesToMap: usize, ) -> *mut core::ffi::c_void;
@@ -227,7 +228,11 @@ fn abs(i: core::ffi::c_int) -> core::ffi::c_int {
 // ReactOS WINE_*_DEBUG_CHANNEL trace macros — no-ops in the cohab build.
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
+// The C byte-packs these two, which mirror the .ico and .cur file format. Without that the entries
+// were read two bytes too far on, and no icon or cursor loaded from a file.
+const _: () = assert!(core::mem::size_of::<CURSORICONFILEDIRENTRY>() == 16);
+const _: () = assert!(core::mem::offset_of!(CURSORICONFILEDIR, idEntries) == 6);
+#[repr(C, packed)]
 pub struct _CURSORICONFILEDIRENTRY {
     pub bWidth: BYTE,
     pub bHeight: BYTE,
@@ -253,7 +258,7 @@ pub union _CURSORICONFILEDIRENTRY__bindgen_ty_2 {
 
 pub type CURSORICONFILEDIRENTRY = _CURSORICONFILEDIRENTRY;
 
-#[repr(C)]
+#[repr(C, packed)]
 pub struct _CURSORICONFILEDIR {
     pub idReserved: WORD,
     pub idType: WORD,
@@ -623,15 +628,34 @@ unsafe fn map_fileW(name: LPCWSTR, filesize: LPDWORD) -> *mut core::ffi::c_void 
 
     let mut ptr: LPVOID = core::ptr::null_mut();
 
-    let hFile = CreateFileW(
-        name,
-        GENERIC_READ,
-        FILE_SHARE_READ,
-        core::ptr::null_mut(),
-        OPEN_EXISTING,
-        FILE_FLAG_RANDOM_ACCESS,
-        core::ptr::null_mut(),
-    );
+    let open = |path: LPCWSTR| {
+        CreateFileW(
+            path,
+            GENERIC_READ,
+            FILE_SHARE_READ,
+            core::ptr::null_mut(),
+            OPEN_EXISTING,
+            FILE_FLAG_RANDOM_ACCESS,
+            core::ptr::null_mut(),
+        )
+    };
+    let mut hFile = open(name);
+    // DIVERGES from the C: the file may also be next to the program or on the PATH
+    // (user32:cursoricon test_LoadImage_working_directory).
+    if hFile == INVALID_HANDLE_VALUE as *mut core::ffi::c_void {
+        let mut path = [0u16; 260];
+        let len = SearchPathW(
+            core::ptr::null(),
+            name,
+            core::ptr::null(),
+            path.len() as DWORD,
+            path.as_mut_ptr(),
+            core::ptr::null_mut(),
+        );
+        if len != 0 && (len as usize) < path.len() {
+            hFile = open(path.as_ptr());
+        }
+    }
     if hFile != INVALID_HANDLE_VALUE as *mut core::ffi::c_void {
         let hMapping = CreateFileMappingW(
             hFile,
@@ -1068,7 +1092,34 @@ unsafe fn create_alpha_bitmap(
     alpha
 }
 
+/// Whether the bitmap of `entry` lies inside its file.
+unsafe fn icon_file_entry_is_usable(entry: *const CURSORICONFILEDIRENTRY, dwFileSize: DWORD) -> bool {
+    let dib_end = (*entry).dwDIBOffset as u64 + (*entry).dwDIBSize as u64;
+    dib_end <= dwFileSize as u64
+        && (*entry).dwDIBSize as usize >= core::mem::size_of::<BITMAPCOREHEADER>()
+}
+
+/// The entry that fits best, or NULL if its bitmap is not inside the file. Another entry does not
+/// take its place, as on Windows 11 (user32_apitest IconFileEntries). DIVERGES from the C, which
+/// refused the whole file for any such entry.
 unsafe fn get_best_icon_file_entry(
+    dir: *const CURSORICONFILEDIR,
+    dwFileSize: DWORD,
+    cxDesired: core::ffi::c_int,
+    cyDesired: core::ffi::c_int,
+    bIcon: BOOL,
+    fuLoad: DWORD,
+) -> *const CURSORICONFILEDIRENTRY {
+    let entry = choose_icon_file_entry(dir, dwFileSize, cxDesired, cyDesired, bIcon, fuLoad);
+    if !entry.is_null() && !icon_file_entry_is_usable(entry, dwFileSize) {
+        WARN!(b"The icon that fits best is not inside its file\n\0".as_ptr());
+        return core::ptr::null();
+    }
+    entry
+}
+
+/// The entry that fits best by its directory entry, whether or not its bitmap is in the file.
+unsafe fn choose_icon_file_entry(
     dir: *const CURSORICONFILEDIR,
     dwFileSize: DWORD,
     cxDesired: core::ffi::c_int,
@@ -1111,20 +1162,10 @@ unsafe fn get_best_icon_file_entry(
 
     (*fakeDir).idReserved = 0;
     (*fakeDir).idType = (*dir).idType;
-    (*fakeDir).idCount = (*dir).idCount;
-
     i = 0;
     while (i as usize) < idCount {
         fakeEntry = (core::ptr::addr_of_mut!((*fakeDir).idEntries) as *mut CURSORICONDIRENTRY).add(i as usize);
         entry = (core::ptr::addr_of!((*dir).idEntries) as *const CURSORICONFILEDIRENTRY).add(i as usize);
-
-        if ((*entry).dwDIBOffset > dwFileSize)
-            || (((*entry).dwDIBOffset + (*entry).dwDIBSize) > dwFileSize)
-        {
-            ERR!("Corrupted icon file?.\n");
-            HeapFree(GetProcessHeap(), 0, fakeDir as LPVOID);
-            return core::ptr::null();
-        }
 
         if bIcon != 0 {
             (*fakeEntry).ResInfo.icon.bWidth = (*entry).bWidth;
@@ -1133,13 +1174,16 @@ unsafe fn get_best_icon_file_entry(
             (*fakeEntry).ResInfo.icon.bReserved = 0;
         } else {
             (*fakeEntry).ResInfo.cursor.wWidth = (*entry).bWidth as WORD;
-            (*fakeEntry).ResInfo.cursor.wHeight = (*entry).bHeight as WORD;
+            /* A cursor's resource directory counts the mask as well, a file's doesn't */
+            (*fakeEntry).ResInfo.cursor.wHeight = (*entry).bHeight as WORD * 2;
         }
 
         (*fakeEntry).wPlanes = 1;
 
         let pHeader = (dir as *const u8).add((*entry).dwDIBOffset as usize) as *const BITMAPINFOHEADER;
-        if (*pHeader).biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>() {
+        if !icon_file_entry_is_usable(entry, dwFileSize) {
+            (*fakeEntry).wBitCount = 0;
+        } else if (*pHeader).biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>() {
             let pCore = (dir as *const u8).add((*entry).dwDIBOffset as usize) as *const BITMAPCOREHEADER;
             (*fakeEntry).wBitCount = (*pCore).bcBitCount;
         } else {
@@ -1151,6 +1195,7 @@ unsafe fn get_best_icon_file_entry(
 
         i += 1;
     }
+    (*fakeDir).idCount = (*dir).idCount;
 
     i = LookupIconIdFromDirectoryEx(
         fakeDir as PBYTE,
@@ -1192,7 +1237,7 @@ pub unsafe extern "C" fn get_best_icon_file_offset(
         fuLoad,
     );
 
-    if !ptHotSpot.is_null() {
+    if !ptHotSpot.is_null() && !entry.is_null() {
         // xHotspot/yHotspot are the cursor-flavor union members (anon_1 / anon_2).
         // write_volatile so LLVM's captures(none) can't elide the out-param stores
         // (the still-C caller exticon.c reads ptHotSpot after return — §2.5).
@@ -1471,6 +1516,11 @@ unsafe fn CURSORICON_GetCursorDataFromIconInfo(
 
     core::ptr::write_bytes(pCursorData, 0, 1);
 
+    // Without touching the last error, which CopyImage below would set.
+    if (*pIconInfo).hbmMask.is_null() {
+        return 0;
+    }
+
     if !(*pIconInfo).hbmColor.is_null() {
         let hdcScreen: HDC;
         let hdcMem: HDC;
@@ -1526,11 +1576,7 @@ unsafe fn CURSORICON_GetCursorDataFromIconInfo(
         return 0;
     }
 
-    (*pCursorData).rt = (if (*pIconInfo).fIcon != 0 {
-        1usize
-    } else {
-        2usize
-    }) as u16;
+    (*pCursorData).rt = (if (*pIconInfo).fIcon != 0 { RT_ICON } else { RT_CURSOR }) as usize as u16;
 
     if !(*pCursorData).hbmColor.is_null() {
         GetObjectW(
@@ -1570,10 +1616,6 @@ unsafe fn CURSORICON_GetCursorDataFromIconInfo(
     }
 
     1
-}
-
-unsafe fn dump_ani_header(header: *const ani_header) {
-    let _ = header;
 }
 
 unsafe fn riff_find_chunk(chunk_id: DWORD, chunk_type: DWORD, parent_chunk: *const riff_chunk_t, chunk: *mut riff_chunk_t) {
@@ -1649,12 +1691,12 @@ unsafe fn CURSORICON_GetCursorDataFromANI(
 
     /* Find the header chunk */
     riff_find_chunk(ANI_anih_ID, 0, &ACON_chunk, &mut anih_chunk);
-    if ACON_chunk.data.is_null() {
+    // The C tests ACON_chunk again here.
+    if anih_chunk.data.is_null() {
         ERR!("Failed to get header chunk.\n");
         return 0;
     }
     pHeader = anih_chunk.data as *const ani_header;
-    dump_ani_header(pHeader);
 
     /* Set up the master data */
     (*pCurData).CURSORF_flags |= CURSORF_ACON;
@@ -2173,18 +2215,24 @@ unsafe fn CURSORICON_LoadFromFileW(
         }
 
         dir = bits as *const CURSORICONFILEDIR;
+
+        /* No size means that of the first entry, as on Windows 11 (user32_apitest
+         * IconFileEntries); the C took the largest. 0 in the entry means 256. */
+        if filesize as usize >= core::mem::size_of::<CURSORICONFILEDIR>() {
+            let first = core::ptr::addr_of!((*dir).idEntries) as *const CURSORICONFILEDIRENTRY;
+            let size = |side: BYTE| if side == 0 { 256 } else { side as core::ffi::c_int };
+            if cxDesired == 0 {
+                cxDesired = size((*first).bWidth);
+            }
+            if cyDesired == 0 {
+                cyDesired = size((*first).bHeight);
+            }
+        }
         entry = get_best_icon_file_entry(dir, filesize, cxDesired, cyDesired, bIcon, fuLoad);
         if entry.is_null() {
             break 'end;
         }
 
-        /* Fix dimensions */
-        if cxDesired == 0 {
-            cxDesired = (*entry).bWidth as core::ffi::c_int;
-        }
-        if cyDesired == 0 {
-            cyDesired = (*entry).bHeight as core::ffi::c_int;
-        }
         /* A bit of preparation */
         if bIcon == 0 {
             cursorData.xHotspot = (*entry).__bindgen_anon_1.xHotspot as SHORT;
@@ -2332,8 +2380,8 @@ unsafe fn CURSORICON_LoadImageW(
         }
     }
 
-    /* LDR_IS_RESOURCE: low two bits set */
-    if (hinst as usize) & 3 == 3 {
+    /* LDR_IS_RESOURCE: mapped as a data file (bit 0) or as an image resource (bit 1) */
+    if (hinst as usize) & 3 != 0 {
         // C: fakeNameFmt = (sizeof(void*) > 4) ? L"\1%016IX" : L"\1%08IX"
         // Emit as static NUL-terminated UTF-16 arrays (no heap, no dangling Vec).
         static FMT64: [u16; 9] = [
@@ -2840,10 +2888,8 @@ unsafe fn CURSORICON_CopyImage(
             break 'leave;
         }
 
-        if (fuFlags & LR_SHARED) != 0 {
-            CursorData.CURSORF_flags |= CURSORF_LRSHARED;
-        }
-
+        // DIVERGES from the C, which marked an LR_SHARED copy as shared, so nothing could destroy
+        // it. On Windows 11 only a copy made from the resource is shared.
         ret = NtUserxCreateEmptyCurObject(0) as HICON;
         if ret.is_null() {
             break 'leave;
@@ -3468,6 +3514,34 @@ unsafe fn lookup_icon_id_from_directory(
     0
 }
 
+/// The mask of a black and white icon or cursor: its AND plane above its XOR plane. DIVERGES from
+/// the C, which read the XOR plane from behind the AND plane instead of from its own pointer.
+unsafe fn create_two_plane_mask(
+    nWidth: core::ffi::c_int,
+    nHeight: core::ffi::c_int,
+    and_bits: *const BYTE,
+    xor_bits: *const BYTE,
+) -> HBITMAP {
+    let (Ok(width), Ok(height)) = (usize::try_from(nWidth), usize::try_from(nHeight)) else {
+        return core::ptr::null_mut();
+    };
+    if and_bits.is_null() || xor_bits.is_null() || height > i32::MAX as usize / 2 {
+        return core::ptr::null_mut();
+    }
+    let Some(plane) = (width.div_ceil(16) * 2).checked_mul(height).filter(|n| *n <= i32::MAX as usize / 2) else {
+        return core::ptr::null_mut();
+    };
+    let bits = HeapAlloc(GetProcessHeap(), 0, (plane * 2) as SIZE_T) as *mut BYTE;
+    if bits.is_null() {
+        return core::ptr::null_mut();
+    }
+    core::ptr::copy_nonoverlapping(and_bits, bits, plane);
+    core::ptr::copy_nonoverlapping(xor_bits, bits.add(plane), plane);
+    let mask = CreateBitmap(nWidth, nHeight * 2, 1, 1, bits as LPVOID);
+    HeapFree(GetProcessHeap(), 0, bits as LPVOID);
+    mask
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CreateIcon(
     hInstance: HINSTANCE,
@@ -3489,7 +3563,7 @@ pub unsafe extern "system" fn CreateIcon(
         iinfo.hbmColor = CreateBitmap(nWidth, nHeight, cPlanes as _, cBitsPixel as _, lpbXORbits as LPVOID);
         iinfo.hbmMask = CreateBitmap(nWidth, nHeight, 1, 1, lpbANDbits as LPVOID);
     } else {
-        iinfo.hbmMask = CreateBitmap(nWidth, nHeight * 2, 1, 1, lpbANDbits as LPVOID);
+        iinfo.hbmMask = create_two_plane_mask(nWidth, nHeight, lpbANDbits, lpbXORbits);
         iinfo.hbmColor = core::ptr::null_mut();
     }
 
@@ -3755,11 +3829,10 @@ pub unsafe extern "system" fn CreateCursor(
     info.fIcon = 0u8 as _;
     info.xHotspot = xHotSpot as _;
     info.yHotspot = yHotSpot as _;
-    info.hbmMask = CreateBitmap(nWidth, nHeight, 1, 1, pvANDPlane);
-    info.hbmColor = CreateBitmap(nWidth, nHeight, 1, 1, pvXORPlane);
+    // DIVERGES from the C, which made a color bitmap of the XOR plane.
+    info.hbmMask = create_two_plane_mask(nWidth, nHeight, pvANDPlane as *const BYTE, pvXORPlane as *const BYTE);
     hCursor = CreateIconIndirect(&mut info);
     DeleteObject(info.hbmMask as _);
-    DeleteObject(info.hbmColor as _);
     hCursor
 }
 

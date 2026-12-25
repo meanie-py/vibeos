@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:pseh", "engine:c:memcmp", "import:ntoskrnl", "import:hal", "body", "engine:chkstk"],
-        "x86_64" => &["engine:pseh", "engine:c:memcmp", "import:ntoskrnl", "import:hal", "body"],
-        "aarch64" => &["engine:pseh", "engine:c:memcmp", "import:ntoskrnl", "import:hal", "body", "engine:chkstk"],
+        "x86" => &["engine:pseh", "engine:crate:memcmp-rust::TRUE", "body", "import:ntoskrnl", "import:hal", "engine:chkstk"],
+        "x86_64" => &["engine:pseh", "engine:crate:memcmp-rust::TRUE", "body", "import:ntoskrnl", "import:hal"],
+        "aarch64" => &["engine:pseh", "engine:crate:memcmp-rust::TRUE", "body", "import:ntoskrnl", "import:hal", "engine:chkstk"],
         _ => unreachable!(),
     };
 
@@ -47,7 +47,6 @@ fn main() {
     link
         .rust_staticlib("cdfs-rust")
         .rust_user_target()
-        .c_from_compile_db("cdfs_shims", &["drivers/filesystems/cdfs/cdprocssrc.c", "drivers/filesystems/cdfs/filobsup.c"])
         .rc("drivers/filesystems/cdfs/cdfs.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")

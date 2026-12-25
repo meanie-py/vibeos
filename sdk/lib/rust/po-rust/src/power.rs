@@ -337,8 +337,8 @@ pub unsafe extern "system" fn PopCleanupPowerState(PowerState: *mut POWER_STATE)
     let PowerState = opaque_ptr(PowerState);
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PopSendQuerySystemPowerState(
+unsafe fn PopSendQuerySystemPowerState(
+    tok: ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::Passive>,
     DeviceObject: PDEVICE_OBJECT,
     SystemState: SYSTEM_POWER_STATE,
     PowerAction: POWER_ACTION,
@@ -379,17 +379,15 @@ pub unsafe extern "C" fn PopSendQuerySystemPowerState(
     if status == STATUS_PENDING {
         // RunToken pilot: synchronous-IRP wait via the CPS token API; the
         // IOSB read runs in the continuation, after the re-brand.
-        Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
-            ntkrnl_sys::token::wait_for(
-                tok,
-                core::ptr::addr_of_mut!(Event) as PVOID,
-                _KWAIT_REASON_Executive as u32,
-                KernelMode as i8,
-                0,
-                core::ptr::null_mut(),
-                |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
-            )
-        });
+        Status = ntkrnl_sys::token::wait_for(
+            tok,
+            core::ptr::addr_of_mut!(Event) as PVOID,
+            _KWAIT_REASON_Executive as u32,
+            KernelMode as i8,
+            0,
+            core::ptr::null_mut(),
+            |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
+        );
     } else {
         Status = status;
     }
@@ -397,8 +395,8 @@ pub unsafe extern "C" fn PopSendQuerySystemPowerState(
     Status
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn PopSendSetSystemPowerState(
+unsafe fn PopSendSetSystemPowerState(
+    tok: ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::Passive>,
     DeviceObject: PDEVICE_OBJECT,
     SystemState: SYSTEM_POWER_STATE,
     PowerAction: POWER_ACTION,
@@ -439,17 +437,15 @@ pub unsafe extern "C" fn PopSendSetSystemPowerState(
     if status == STATUS_PENDING {
         // RunToken pilot: synchronous-IRP wait via the CPS token API; the
         // IOSB read runs in the continuation, after the re-brand.
-        Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
-            ntkrnl_sys::token::wait_for(
-                tok,
-                core::ptr::addr_of_mut!(Event) as PVOID,
-                _KWAIT_REASON_Executive as u32,
-                KernelMode as i8,
-                0,
-                core::ptr::null_mut(),
-                |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
-            )
-        });
+        Status = ntkrnl_sys::token::wait_for(
+            tok,
+            core::ptr::addr_of_mut!(Event) as PVOID,
+            _KWAIT_REASON_Executive as u32,
+            KernelMode as i8,
+            0,
+            core::ptr::null_mut(),
+            |_tok, _wait_status| IoStatusBlock.__bindgen_anon_1.Status,
+        );
     } else {
         Status = status;
     }
@@ -477,11 +473,14 @@ pub unsafe extern "C" fn PopQuerySystemPowerStateTraverse(
 
     TopDeviceObject = IoGetAttachedDeviceReference((*DeviceNode).PhysicalDeviceObject);
 
-    Status = PopSendQuerySystemPowerState(
-        TopDeviceObject,
-        (*PowerStateContext).SystemPowerState,
-        (*PowerStateContext).PowerAction,
-    );
+    Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+        PopSendQuerySystemPowerState(
+            tok,
+            TopDeviceObject,
+            (*PowerStateContext).SystemPowerState,
+            (*PowerStateContext).PowerAction,
+        )
+    });
     if Status < 0 {
         DbgPrint(
             b"Device '%wZ' failed IRP_MN_QUERY_POWER: 0x%08lx\n\0".as_ptr() as *const i8,
@@ -526,11 +525,22 @@ pub unsafe extern "C" fn PopSetSystemPowerStateTraverse(
         return STATUS_SUCCESS;
     }
 
-    Status = PopSendSetSystemPowerState(
-        TopDeviceObject,
-        (*PowerStateContext).SystemPowerState,
-        (*PowerStateContext).PowerAction,
+    // Each device's SET_POWER is synchronous, so one driver that never completes it hangs the
+    // whole shutdown with nothing after it on serial: name the device before sending, and the
+    // last line names the one that hung (an xHCI root hub did, at S5).
+    DbgPrint(
+        b"[PO] SET_POWER(S%lu) -> %wZ\n\0".as_ptr() as *const i8,
+        ((*PowerStateContext).SystemPowerState as u32).wrapping_sub(1),
+        core::ptr::addr_of!((*DeviceNode).InstancePath),
     );
+    Status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+        PopSendSetSystemPowerState(
+            tok,
+            TopDeviceObject,
+            (*PowerStateContext).SystemPowerState,
+            (*PowerStateContext).PowerAction,
+        )
+    });
     if Status < 0 {
         DbgPrint(
             b"Device '%wZ' failed IRP_MN_SET_POWER: 0x%08lx\n\0".as_ptr() as *const i8,
@@ -558,6 +568,7 @@ pub unsafe extern "system" fn PopSetSystemPowerState(
     let mut dev_obj = core::mem::MaybeUninit::uninit();
     Status = IopGetSystemPowerDeviceObject(dev_obj.as_mut_ptr());
     if Status < 0 {
+        DPRINT1!("No system power driver available\n");
         Fdo = core::ptr::null_mut();
     } else {
         DeviceObject = dev_obj.assume_init();
@@ -579,6 +590,9 @@ pub unsafe extern "system" fn PopSetSystemPowerState(
     );
 
     let status = IopTraverseDeviceTree(core::ptr::addr_of_mut!(Context));
+    if status < 0 {
+        DPRINT1!("Query system power state failed; changing state anyway\n");
+    }
 
     IopInitDeviceTreeTraverseContext(
         core::ptr::addr_of_mut!(Context),
@@ -595,7 +609,9 @@ pub unsafe extern "system" fn PopSetSystemPowerState(
 
     if !Fdo.is_null() {
         if PowerAction != PowerActionShutdownReset {
-            PopSendSetSystemPowerState(Fdo, PowerState, PowerAction);
+            ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+                PopSendSetSystemPowerState(tok, Fdo, PowerState, PowerAction)
+            });
         }
 
         ObDereferenceObject(Fdo as PVOID);
@@ -1024,6 +1040,7 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         FILE_SYNCHRONOUS_IO_NONALERT,
     );
     if Status < 0 {
+        DPRINT1!("Failed to open CompositeBattery device: Status: 0x%08lX\n", Status);
         return Status;
     }
 
@@ -1041,6 +1058,7 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         core::mem::size_of_val(&BatteryQueryInfo.BatteryTag) as ULONG,
     );
     if status < 0 {
+        DPRINT1!("Failed to query battery tag: Status: 0x%08lX\n", status);
         ZwClose(CompBattHandle);
         return status;
     }
@@ -1058,6 +1076,9 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         core::ptr::addr_of_mut!(BatteryInfo) as PVOID,
         core::mem::size_of::<BATTERY_INFORMATION>() as ULONG,
     );
+    if status < 0 {
+        DPRINT1!("Failed to query battery information: Status: 0x%08lX\n", status);
+    }
 
     let mut BatteryWait: BATTERY_WAIT_STATUS = core::mem::zeroed();
     BatteryWait.BatteryTag = BatteryQueryInfo.BatteryTag;
@@ -1076,6 +1097,7 @@ pub unsafe extern "system" fn PopQueryBatteryState(BatteryState: *mut SYSTEM_BAT
         core::mem::size_of::<BATTERY_STATUS>() as ULONG,
     );
     if status < 0 {
+        DPRINT1!("Failed to query battery status: Status: 0x%08lX\n", status);
         ZwClose(CompBattHandle);
         return status;
     }
@@ -1143,6 +1165,7 @@ pub unsafe extern "system" fn NtPowerInformation(
             if PopCapabilities.SystemBatteriesPresent != 0 {
                 Status = PopQueryBatteryState(core::ptr::addr_of_mut!(BatteryState));
                 if Status < 0 {
+                    DPRINT1!("Failed to query battery state: Status: 0x%08X\n", Status);
                     return Status;
                 }
             } else {
@@ -1198,7 +1221,7 @@ pub unsafe extern "system" fn NtPowerInformation(
             let mut PowerInformation: PROCESSOR_POWER_INFORMATION = core::mem::zeroed();
             PowerInformation.Number = 0;
             PowerInformation.MaxMhz = 1000;
-            PowerInformation.CurrentMhz = (*(KeGetCurrentPrcb() as *mut _KPRCB)).MHz;
+            PowerInformation.CurrentMhz = ntkrnl_sys::cpu::current_mhz();
             PowerInformation.MhzLimit = 1000;
             PowerInformation.MaxIdleState = 0;
             PowerInformation.CurrentIdleState = 0;
@@ -1216,6 +1239,7 @@ pub unsafe extern "system" fn NtPowerInformation(
 
         _ => {
             Status = STATUS_NOT_IMPLEMENTED;
+            DPRINT1!("PowerInformationLevel 0x%x is UNIMPLEMENTED! Have a nice day.\n", PowerInformationLevel);
         }
     }
 
@@ -1311,11 +1335,16 @@ pub unsafe extern "system" fn NtSetSystemPowerState(
                    POWER_ACTION_DISABLE_WAKES |
                    POWER_ACTION_CRITICAL)) != 0
     {
+        DPRINT1!("NtSetSystemPowerState: Bad parameters!\n");
+        DPRINT1!("                       SystemAction: 0x%x\n", SystemAction);
+        DPRINT1!("                       MinSystemState: 0x%x\n", MinSystemState);
+        DPRINT1!("                       Flags: 0x%x\n", Flags);
         return STATUS_INVALID_PARAMETER;
     }
 
     if PreviousMode != KernelMode {
         if SeSinglePrivilegeCheck(core::ptr::read(&SeShutdownPrivilege), PreviousMode) == 0 {
+            DPRINT1!("ERROR: Privilege not held for shutdown\n");
             return STATUS_PRIVILEGE_NOT_HELD;
         }
 
@@ -1392,6 +1421,10 @@ pub unsafe extern "system" fn NtSetSystemPowerState(
             }
         }
 
+        DPRINT1!(
+            "System is still up and running, you may not have chosen a yet supported power option: %u\n",
+            PopAction.Action
+        );
         break;
     }
 

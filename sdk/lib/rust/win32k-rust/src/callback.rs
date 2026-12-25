@@ -214,32 +214,39 @@ unsafe fn IntCleanupThreadCallbacksImpl(W32Thread: PTHREADINFO) {
     }
 }
 
-unsafe fn IntSetTebWndCallback(hWnd: *mut HWND, pWnd: *mut PWND, pActCtx: *mut *mut core::ffi::c_void) {
-    let hWndS = *hWnd;
-    let Window = UserGetWindowObject(*hWnd);
-    let ClientInfo = GetWin32ClientInfo();
-
-    *hWnd = (*ClientInfo).CallbackWnd.hWnd;
-    *pWnd = (*ClientInfo).CallbackWnd.pWnd;
-    *pActCtx = (*ClientInfo).CallbackWnd.pActCtx;
-
-    if !Window.is_null() {
-        (*ClientInfo).CallbackWnd.hWnd = hWndS;
-        (*ClientInfo).CallbackWnd.pWnd = DesktopHeapAddressToUser(Window as *mut core::ffi::c_void) as PWND;
-        (*ClientInfo).CallbackWnd.pActCtx = (*Window).pActCtx;
-    } else {
-        (*ClientInfo).CallbackWnd.hWnd = hWndS;
-        (*ClientInfo).CallbackWnd.pWnd = Window;
-        (*ClientInfo).CallbackWnd.pActCtx = 0 as *mut core::ffi::c_void;
+// The TEB is writable from user mode. Treat its previous callback
+// record as opaque bits and never use the returned pointers for lookup.
+unsafe fn with_callback_window<R>(hwnd: HWND, call: impl FnOnce() -> R) -> Option<R> {
+    use crate::copy::{_MmCopyFromCaller, _MmCopyToCaller};
+    let window = UserGetWindowObject(hwnd);
+    let slot = core::ptr::addr_of_mut!((*GetWin32ClientInfo()).CallbackWnd).cast();
+    let len = core::mem::size_of::<CALLBACKWND>() as UINT;
+    let mut saved: CALLBACKWND = core::mem::zeroed();
+    if !NT_SUCCESS(_MmCopyFromCaller((&raw mut saved).cast(), slot, len)) {
+        return None;
     }
-}
+    let mut active: CALLBACKWND = core::mem::zeroed();
+    active.hWnd = hwnd;
+    if !window.is_null() {
+        active.pWnd = DesktopHeapAddressToUser(window.cast()).cast();
+        active.pActCtx = (*window).pActCtx;
+    }
+    if !NT_SUCCESS(_MmCopyToCaller(slot, (&raw mut active).cast(), len)) {
+        // A partial write can fault. Attempt to restore the previous frame.
+        _MmCopyToCaller(slot, (&raw mut saved).cast(), len);
+        return None;
+    }
 
-unsafe fn IntRestoreTebWndCallback(hWnd: HWND, pWnd: PWND, pActCtx: *mut core::ffi::c_void) {
-    let ClientInfo: PCLIENTINFO = GetWin32ClientInfo();
-
-    (*ClientInfo).CallbackWnd.hWnd = hWnd;
-    (*ClientInfo).CallbackWnd.pWnd = pWnd;
-    (*ClientInfo).CallbackWnd.pActCtx = pActCtx;
+    let mut restored = false;
+    let result = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || {
+            UserEnterCo();
+            restored = NT_SUCCESS(_MmCopyToCaller(slot, (&raw mut saved).cast(), len));
+        },
+        call,
+    );
+    restored.then_some(result)
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
@@ -311,17 +318,19 @@ pub unsafe extern "system" fn co_IntClientLoadLibrary(
     }
 
     /* Do the callback */
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_CLIENTLOADLIBRARY,
-        pArguments as PVOID,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_CLIENTLOADLIBRARY,
+                pArguments as PVOID,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     /* Free the argument */
     IntCbFreeMemory(pArguments as PVOID);
@@ -420,17 +429,19 @@ pub unsafe extern "system" fn co_IntClientLoadLibrary(
     }
 
     /* Do the callback */
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_CLIENTLOADLIBRARY,
-        pArguments as PVOID,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_CLIENTLOADLIBRARY,
+                pArguments as PVOID,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     /* Free the argument */
     IntCbFreeMemory(pArguments as PVOID);
@@ -461,17 +472,14 @@ pub unsafe extern "system" fn co_IntClientLoadLibrary(
 #[no_mangle]
 pub unsafe extern "system" fn co_IntCallSentMessageCallback(
     CompletionCallback: SENDASYNCPROC,
-    mut hWnd: HWND,
+    hWnd: HWND,
     Msg: UINT,
     CompletionCallbackContext: ULONG_PTR,
     Result: LRESULT,
 ) {
     let mut Arguments: SENDASYNCPROC_CALLBACK_ARGUMENTS = core::mem::zeroed();
     let mut ResultPointer: PVOID = core::ptr::null_mut();
-    let mut pActCtx: PVOID = core::ptr::null_mut();
-    let mut pWnd: PWND = core::ptr::null_mut();
     let mut ResultLength: ULONG = 0;
-    let Status: NTSTATUS;
 
     Arguments.Callback = CompletionCallback;
     Arguments.Wnd = hWnd;
@@ -479,176 +487,126 @@ pub unsafe extern "system" fn co_IntCallSentMessageCallback(
     Arguments.Context = CompletionCallbackContext;
     Arguments.Result = Result;
 
-    IntSetTebWndCallback(&mut hWnd, &mut pWnd, &mut pActCtx);
-
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_SENDASYNCPROC,
-        core::ptr::addr_of_mut!(Arguments) as PVOID,
-        core::mem::size_of::<SENDASYNCPROC_CALLBACK_ARGUMENTS>() as ULONG,
-        &mut ResultPointer,
-        &mut ResultLength,
-    );
-
-    UserEnterCo();
-
-    IntRestoreTebWndCallback(hWnd, pWnd, pActCtx);
-
-    if !NT_SUCCESS(Status) {
-        return;
-    }
+    let _ = with_callback_window(hWnd, || {
+        KeUserModeCallback(
+            USER32_CALLBACK_SENDASYNCPROC,
+            core::ptr::addr_of_mut!(Arguments) as PVOID,
+            core::mem::size_of::<SENDASYNCPROC_CALLBACK_ARGUMENTS>() as ULONG,
+            &mut ResultPointer,
+            &mut ResultLength,
+        )
+    });
 }
 #[no_mangle]
 pub unsafe extern "system" fn co_IntCallWindowProc(
     Proc: WNDPROC,
     IsAnsiProc: BOOLEAN,
-    mut Wnd: HWND,
+    Wnd: HWND,
     Message: UINT,
     wParam: WPARAM,
     lParam: LPARAM,
     lParamBufferSize: INT,
 ) -> LRESULT {
-    let mut StackArguments: WINDOWPROC_CALLBACK_ARGUMENTS = core::mem::zeroed();
-    let Arguments: PWINDOWPROC_CALLBACK_ARGUMENTS;
-    let Status: NTSTATUS;
-    let mut ResultPointer: PVOID;
-    let mut pActCtx: PVOID = core::ptr::null_mut();
-    let mut pWnd: PWND = core::ptr::null_mut();
-    let mut ResultLength: ULONG;
-    let ArgumentLength: ULONG;
-    let Result: LRESULT;
+    use crate::scoped::{CallbackSize, LocalOwner};
+    use core::mem::{offset_of, size_of};
+    unsafe fn free_args(p: PWINDOWPROC_CALLBACK_ARGUMENTS) { IntCbFreeMemory(p.cast()) }
 
-    if lParamBufferSize != -1 {
-        ArgumentLength = core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>() as ULONG
-            + lParamBufferSize as ULONG;
-        Arguments = IntCbAllocateMemory(ArgumentLength) as PWINDOWPROC_CALLBACK_ARGUMENTS;
-        if Arguments.is_null() {
-            return -1;
+    let header = size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>();
+    let Some(size) = CallbackSize::new(header, size_of::<INT_CALLBACK_HEADER>(), lParamBufferSize)
+        else { return -1 };
+    let mut stack: WINDOWPROC_CALLBACK_ARGUMENTS = core::mem::zeroed();
+    let allocation;
+    let args = if let Some(bytes) = size.payload {
+        let Some(owner) = LocalOwner::claim(IntCbAllocateMemory(size.bytes).cast(), free_args)
+            else { return -1 };
+        allocation = owner;
+        let p = allocation.raw();
+        if bytes != 0 {
+            // The dispatch layer supplies a captured lParam of this size.
+            core::ptr::copy(lParam as *const u8, p.cast::<u8>().add(header), bytes);
         }
-        core::ptr::copy(
-            lParam as PVOID,
-            (Arguments as *mut core::ffi::c_char)
-                .add(core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>()) as PVOID,
-            lParamBufferSize as usize,
-        );
+        p
     } else {
-        Arguments = core::ptr::addr_of_mut!(StackArguments);
-        ArgumentLength = core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>() as ULONG;
-    }
-    (*Arguments).Proc = Proc;
-    (*Arguments).IsAnsiProc = IsAnsiProc as _;
-    (*Arguments).Wnd = Wnd;
-    (*Arguments).Msg = Message;
-    (*Arguments).wParam = wParam;
-    (*Arguments).lParam = lParam;
-    (*Arguments).lParamBufferSize = lParamBufferSize;
-    ResultPointer = core::ptr::null_mut();
-    ResultLength = ArgumentLength;
-
-    IntSetTebWndCallback(&mut Wnd, &mut pWnd, &mut pActCtx);
-
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_WINDOWPROC,
-        Arguments as PVOID,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
-    );
-    if !NT_SUCCESS(Status) {
-        UserEnterCo();
+        &raw mut stack
+    };
+    (*args).Proc = Proc;
+    (*args).IsAnsiProc = IsAnsiProc as _;
+    (*args).Wnd = Wnd;
+    (*args).Msg = Message;
+    (*args).wParam = wParam;
+    (*args).lParam = lParam;
+    (*args).lParamBufferSize = lParamBufferSize;
+    let success = with_callback_window(Wnd, || {
+        let mut reply: PVOID = core::ptr::null_mut();
+        let mut returned = size.bytes;
+        let status = KeUserModeCallback(
+            USER32_CALLBACK_WINDOWPROC, args.cast(), size.bytes, &mut reply, &mut returned,
+        );
+        if !NT_SUCCESS(status) || reply.is_null() || !size.accepts(returned) {
+            return false;
+        }
+        // Only Result and the trailing payload are output. Keep the
+        // function pointer and input sizes entirely kernel-controlled.
+        let offset = offset_of!(WINDOWPROC_CALLBACK_ARGUMENTS, Result);
+        let Some(src) = reply.addr().checked_add(offset) else { return false };
+        NT_SUCCESS(crate::copy::_MmCopyFromCaller(
+            args.cast::<u8>().add(offset).cast(),
+            reply.with_addr(src),
+            size.bytes - offset as UINT,
+        ))
+    });
+    if success != Some(true) {
         return 0;
     }
-
-    core::ptr::copy(
-        ResultPointer,
-        Arguments as PVOID,
-        ArgumentLength as usize,
-    );
-
-    UserEnterCo();
-
-    IntRestoreTebWndCallback(Wnd, pWnd, pActCtx);
-
-    if !NT_SUCCESS(Status) {
-        if lParamBufferSize != -1 {
-            IntCbFreeMemory(Arguments as PVOID);
-        }
-        return -1;
-    }
-
-    Result = (*Arguments).Result;
-
-    if lParamBufferSize != -1 {
-        let pti: PTHREADINFO = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
-        let InSendMessage: BOOL = (((*(*pti).pcti).CTI_flags & CTI_INSENDMESSAGE) != 0) as BOOL;
-
-        match Message {
+    if let Some(bytes) = size.payload {
+        if bytes != 0 && matches!(Message,
             WM_CREATE | WM_GETMINMAXINFO | WM_GETTEXT | WM_NCCALCSIZE | WM_NCCREATE
             | WM_STYLECHANGING | WM_WINDOWPOSCHANGING | WM_SIZING | WM_MOVING
-            | WM_MEASUREITEM | WM_NEXTMENU => {
-                if InSendMessage != 0 {
-                    core::ptr::copy(
-                        (Arguments as *mut core::ffi::c_char)
-                            .add(core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>())
-                            as PVOID,
-                        lParam as PVOID,
-                        lParamBufferSize as usize,
-                    );
-                } else {
-                    core::ptr::copy(
-                        (Arguments as *mut core::ffi::c_char)
-                            .add(core::mem::size_of::<WINDOWPROC_CALLBACK_ARGUMENTS>())
-                            as PVOID,
-                        lParam as PVOID,
-                        lParamBufferSize as usize,
-                    );
-                }
-            }
-            _ => {}
+            | WM_MEASUREITEM | WM_NEXTMENU)
+        {
+            core::ptr::copy(args.cast::<u8>().add(header), lParam as *mut u8, bytes);
         }
-        IntCbFreeMemory(Arguments as PVOID);
     }
-    Result
+    (*args).Result
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "system" fn co_IntLoadSysMenuTemplate() -> HMENU {
     let mut Result: LRESULT = 0;
-    let mut Status: NTSTATUS;
     let mut ResultPointer: PVOID;
     let mut ResultLength: ULONG;
 
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
+    // Capture the reply before re-entering USER, as on the native return path.
+    crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            let mut Status = KeUserModeCallback(
+                USER32_CALLBACK_LOADSYSMENUTEMPLATE,
+                core::ptr::addr_of_mut!(ResultPointer) as PVOID,
+                0,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            );
 
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADSYSMENUTEMPLATE,
-        core::ptr::addr_of_mut!(ResultPointer) as PVOID,
-        0,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+            if NT_SUCCESS(Status) {
+                Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as ULONG, 1);
+                if !NT_SUCCESS(Status) {
+                    Result = 0;
+                } else if !crate::copy::capture_from_user(
+                    core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
+                    ResultPointer as *const core::ffi::c_void,
+                    core::mem::size_of::<LRESULT>(),
+                ) {
+                    // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
+                    Result = 0;
+                }
+            }
+        },
     );
-
-    if NT_SUCCESS(Status) {
-        Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as ULONG, 1);
-        if !NT_SUCCESS(Status) {
-            Result = 0;
-        } else if !crate::copy::capture_from_user(
-            core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
-            ResultPointer as *const core::ffi::c_void,
-            core::mem::size_of::<LRESULT>(),
-        ) {
-            // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
-            Result = 0;
-        }
-    }
-
-    UserEnterCo();
 
     Result as HMENU
 }
@@ -657,38 +615,40 @@ pub unsafe extern "system" fn co_IntLoadSysMenuTemplate() -> HMENU {
 #[no_mangle]
 pub unsafe extern "system" fn co_IntLoadSysMenuTemplate() -> HMENU {
     let mut Result: LRESULT = 0;
-    let mut Status: NTSTATUS;
     let mut ResultPointer: PVOID;
     let mut ResultLength: ULONG;
 
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
+    // Capture the reply before re-entering USER, as on the native return path.
+    crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            let mut Status = KeUserModeCallback(
+                USER32_CALLBACK_LOADSYSMENUTEMPLATE,
+                core::ptr::addr_of_mut!(ResultPointer) as PVOID,
+                0,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            );
 
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADSYSMENUTEMPLATE,
-        core::ptr::addr_of_mut!(ResultPointer) as PVOID,
-        0,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+            if NT_SUCCESS(Status) {
+                Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as _, 1);
+                if !NT_SUCCESS(Status) {
+                    Result = 0;
+                } else if !crate::copy::capture_from_user(
+                    core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
+                    ResultPointer as *const core::ffi::c_void,
+                    core::mem::size_of::<LRESULT>(),
+                ) {
+                    // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
+                    Result = 0;
+                }
+            }
+        },
     );
-
-    if NT_SUCCESS(Status) {
-        Status = SafeProbeForRead(ResultPointer, core::mem::size_of::<LRESULT>() as _, 1);
-        if !NT_SUCCESS(Status) {
-            Result = 0;
-        } else if !crate::copy::capture_from_user(
-            core::ptr::addr_of_mut!(Result) as *mut core::ffi::c_void,
-            ResultPointer as *const core::ffi::c_void,
-            core::mem::size_of::<LRESULT>(),
-        ) {
-            // Probe is validate-only; the C had probe AND load in one _SEH2_TRY.
-            Result = 0;
-        }
-    }
-
-    UserEnterCo();
 
     Result as HMENU
 }
@@ -702,17 +662,19 @@ pub unsafe extern "system" fn co_IntLoadDefaultCursors() -> BOOL {
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<HCURSOR>() as ULONG;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADDEFAULTCURSORS,
-        core::ptr::addr_of_mut!(DefaultCursor) as PVOID,
-        core::mem::size_of::<BOOL>() as ULONG,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_LOADDEFAULTCURSORS,
+                core::ptr::addr_of_mut!(DefaultCursor) as PVOID,
+                core::mem::size_of::<BOOL>() as ULONG,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         return 0;
@@ -722,6 +684,39 @@ pub unsafe extern "system" fn co_IntLoadDefaultCursors() -> BOOL {
 
     1
 }
+/// Packs the memory a WH_CALLWNDPROC(RET) hook's message points at into the callback block,
+/// `false` when it cannot be read. The C copies it raw, but a same-thread send and
+/// CallNextHookEx both leave the program's own address in `lParam`.
+///
+/// WM_NCCALCSIZE's struct points at a WINDOWPOS, which goes after it; the C copies whatever
+/// follows the struct. `lppos` goes out empty: user32 points it at the hook's copy.
+unsafe fn pack_cwp_payload(to: *mut u8, message: UINT, wParam: WPARAM, lParam: LPARAM, size: usize) -> bool {
+    let from_program = (lParam as usize) < crate::class::mm_user_probe_address();
+    // An address found in the program's memory is the program's too, whatever its value.
+    let read = |to: PVOID, from: PVOID, n: usize| {
+        if from_program {
+            NT_SUCCESS(crate::copy::_MmCopyFromCaller(to, from, n as UINT))
+        } else {
+            RtlCopyMemory(to, from, n as SIZE_T);
+            true
+        }
+    };
+    if message != WM_NCCALCSIZE as UINT || wParam == 0 {
+        return read(to as PVOID, lParam as PVOID, size);
+    }
+    let params = to as *mut NCCALCSIZE_PARAMS;
+    if !read(params as PVOID, lParam as PVOID, core::mem::size_of::<NCCALCSIZE_PARAMS>()) {
+        return false;
+    }
+    let from = core::ptr::addr_of!((*params).lppos).read_unaligned();
+    let pos = params.add(1) as PWINDOWPOS;
+    if from.is_null() || !read(pos as PVOID, from as PVOID, core::mem::size_of::<WINDOWPOS>()) {
+        core::ptr::write_bytes(pos as *mut u8, 0, core::mem::size_of::<WINDOWPOS>());
+    }
+    core::ptr::addr_of_mut!((*params).lppos).write_unaligned(core::ptr::null_mut());
+    true
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn co_IntCallHookProc(
     HookId: INT,
@@ -938,11 +933,15 @@ pub unsafe extern "system" fn co_IntCallHookProc(
                     core::mem::size_of::<CWPSTRUCT>() as SIZE_T,
                 );
                 if lParamSize != 0 {
-                    RtlCopyMemory(
-                        core::ptr::addr_of_mut!((*pcwps).Extra) as PVOID,
-                        (*pCWP).lParam as PVOID,
-                        lParamSize as SIZE_T,
-                    );
+                    if !pack_cwp_payload(
+                        core::ptr::addr_of_mut!((*pcwps).Extra) as *mut u8,
+                        (*pCWP).message,
+                        (*pCWP).wParam,
+                        (*pCWP).lParam,
+                        lParamSize as usize,
+                    ) {
+                        break 'fault;
+                    }
                 }
             }
             x if x == WH_CALLWNDPROCRET as INT => {
@@ -953,11 +952,15 @@ pub unsafe extern "system" fn co_IntCallHookProc(
                     core::mem::size_of::<CWPRETSTRUCT>() as SIZE_T,
                 );
                 if lParamSize != 0 {
-                    RtlCopyMemory(
-                        core::ptr::addr_of_mut!((*pcwprs).Extra) as PVOID,
-                        (*pCWPR).lParam as PVOID,
-                        lParamSize as SIZE_T,
-                    );
+                    if !pack_cwp_payload(
+                        core::ptr::addr_of_mut!((*pcwprs).Extra) as *mut u8,
+                        (*pCWPR).message,
+                        (*pCWPR).wParam,
+                        (*pCWPR).lParam,
+                        lParamSize as usize,
+                    ) {
+                        break 'fault;
+                    }
                 }
             }
             x if x == WH_MSGFILTER as INT
@@ -978,17 +981,19 @@ pub unsafe extern "system" fn co_IntCallHookProc(
         ResultPointer = core::ptr::null_mut();
         ResultLength = ArgumentLength;
 
-        UserLeaveCo();
-
-        Status = KeUserModeCallback(
-            USER32_CALLBACK_HOOKPROC,
-            Argument,
-            ArgumentLength,
-            &mut ResultPointer,
-            &mut ResultLength,
+        Status = crate::scoped::outside_user(
+            || UserLeaveCo(),
+            || UserEnterCo(),
+            || {
+                KeUserModeCallback(
+                    USER32_CALLBACK_HOOKPROC,
+                    Argument,
+                    ArgumentLength,
+                    &mut ResultPointer,
+                    &mut ResultLength,
+                )
+            },
         );
-
-        UserEnterCo();
 
         if !NT_SUCCESS(Status) {
             if iTheId != HookId {
@@ -1096,17 +1101,19 @@ pub unsafe extern "system" fn co_IntCallEventProc(
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_EVENTPROC,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_EVENTPROC,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     IntCbFreeMemory(Argument);
 
@@ -1154,17 +1161,19 @@ pub unsafe extern "system" fn co_IntCallLoadMenu(
     ResultPointer = core::ptr::null_mut();
     ResultLength = core::mem::size_of::<LRESULT>() as ULONG;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_LOADMENU,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_LOADMENU,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if NT_SUCCESS(Status) {
         Result = *(ResultPointer as *mut LRESULT);
@@ -1189,17 +1198,19 @@ pub unsafe extern "system" fn co_IntClientThreadSetup() -> NTSTATUS {
     Argument = core::ptr::null_mut();
     ResultPointer = core::ptr::null_mut();
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_CLIENTTHREADSTARTUP as ULONG,
-        Argument,
-        ArgumentLength,
-        core::ptr::addr_of_mut!(ResultPointer),
-        core::ptr::addr_of_mut!(ResultLength),
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_CLIENTTHREADSTARTUP as ULONG,
+                Argument,
+                ArgumentLength,
+                core::ptr::addr_of_mut!(ResultPointer),
+                core::ptr::addr_of_mut!(ResultLength),
+            )
+        },
     );
-
-    UserEnterCo();
 
     Status
 }
@@ -1261,17 +1272,19 @@ unsafe fn co_IntCopyImage_impl(
     (*Common).cyDesired = desiredy;
     (*Common).fuFlags = flags;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_COPYIMAGE,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_COPYIMAGE,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if NT_SUCCESS(Status) {
         Handle = *(ResultPointer as *mut HANDLE);
@@ -1366,17 +1379,19 @@ unsafe fn co_IntSetWndIcons_impl() -> BOOL {
     }
     Common = Argument as PSETWNDICONS_CALLBACK_ARGUMENTS;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_SETWNDICONS,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_SETWNDICONS,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         IntCbFreeMemory(Argument);
@@ -1417,17 +1432,19 @@ unsafe fn co_IntDeliverUserAPC_impl() {
     let mut ResultPointer: PVOID = core::ptr::null_mut();
     let Status: NTSTATUS;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_DELIVERUSERAPC,
-        core::ptr::null_mut(),
-        0,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_DELIVERUSERAPC,
+                core::ptr::null_mut(),
+                0,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         ERR!("Delivering User APC callback failed!\n");
@@ -1464,17 +1481,19 @@ unsafe fn co_IntSetupOBM_impl() {
     }
     Common = Argument as PSETOBM_CALLBACK_ARGUMENTS;
 
-    UserLeaveCo();
-
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_SETOBM,
-        Argument,
-        ArgumentLength,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_SETOBM,
+                Argument,
+                ArgumentLength,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-
-    UserEnterCo();
 
     if !NT_SUCCESS(Status) {
         IntCbFreeMemory(Argument);
@@ -1485,7 +1504,7 @@ unsafe fn co_IntSetupOBM_impl() {
     RtlCopyMemory(
         core::ptr::addr_of_mut!((*gpsi_per_user()).oembmi) as PVOID,
         core::ptr::addr_of!((*Common).oembmi) as *const _ as PVOID,
-        core::mem::size_of_val(&(*gpsi_per_user()).oembmi) as SIZE_T,
+        core::mem::size_of::<[tagOEMBITMAPINFO; 93]>() as SIZE_T,
     );
 
     IntCbFreeMemory(Argument);
@@ -1539,15 +1558,19 @@ pub unsafe extern "system" fn co_IntImmProcessKey(
         dwHotKeyID,
     };
 
-    UserLeaveCo();
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_IMMPROCESSKEY,
-        core::ptr::addr_of_mut!(Common) as PVOID,
-        core::mem::size_of::<IMMPROCESSKEY_CALLBACK_ARGUMENTS>() as ULONG,
-        &mut ResultPointer,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_IMMPROCESSKEY,
+                core::ptr::addr_of_mut!(Common) as PVOID,
+                core::mem::size_of::<IMMPROCESSKEY_CALLBACK_ARGUMENTS>() as ULONG,
+                &mut ResultPointer,
+                &mut ResultLength,
+            )
+        },
     );
-    UserEnterCo();
 
     if NT_SUCCESS(Status) {
         ret = *(ResultPointer as LPDWORD);
@@ -1570,15 +1593,19 @@ pub unsafe extern "system" fn co_ClientImmLoadLayout(
 
     RtlZeroMemory(pImeInfoEx as *mut _, core::mem::size_of::<IMEINFOEX>() as SIZE_T);
 
-    UserLeaveCo();
-    Status = KeUserModeCallback(
-        USER32_CALLBACK_IMMLOADLAYOUT,
-        core::ptr::addr_of_mut!(Common) as *mut _,
-        core::mem::size_of::<IMMLOADLAYOUT_CALLBACK_ARGUMENTS>() as u32,
-        core::ptr::addr_of_mut!(ResultPointer) as *mut *mut _,
-        &mut ResultLength,
+    Status = crate::scoped::outside_user(
+        || UserLeaveCo(),
+        || UserEnterCo(),
+        || {
+            KeUserModeCallback(
+                USER32_CALLBACK_IMMLOADLAYOUT,
+                core::ptr::addr_of_mut!(Common) as *mut _,
+                core::mem::size_of::<IMMLOADLAYOUT_CALLBACK_ARGUMENTS>() as u32,
+                core::ptr::addr_of_mut!(ResultPointer) as *mut *mut _,
+                &mut ResultLength,
+            )
+        },
     );
-    UserEnterCo();
 
     if !NT_SUCCESS(Status)
         || ResultPointer.is_null()

@@ -28,7 +28,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import generated_items
+from . import c_promotion, generated_items
 from .macro_authority import _ARCHES, _without_outputs, compile_argv
 
 
@@ -77,6 +77,10 @@ _C_PRIM = {
     ("unsigned", "long", "long"): "u64",
     ("__int64",): "i64",
     ("unsigned", "__int64"): "u64",
+    # gdiplus `#define isnan(x) _isnan(x)` lowered as `(x) as double`: a bare C name.
+    ("float",): "f32",
+    ("double",): "f64",
+    ("long", "double"): "f64",  # 64-bit under the MSVC ABI these targets use
 }
 
 _TOKEN = re.compile(
@@ -333,7 +337,19 @@ class _Parser:
         node = self.primary()
         while True:
             tok = self.peek()
-            if tok == "(":
+            if (
+                tok == "("
+                and node.kind == "ident"
+                and (node.text in _INT or node.text in self.types)
+            ):
+                # A C++ functional cast, `ULONGLONG(t)` (portcls.h's GTI_MILLISECONDS): the
+                # same conversion as `(ULONGLONG)t`. Read as a call it came out as
+                # `ULONGLONG((t) as _)`, a call of a type alias.
+                self.take()
+                inner = self.assign()
+                self.take(")")
+                node = Node("cast", kids=(inner,), ctype=(node.text, False), volatile=False)
+            elif tok == "(":
                 self.take()
                 args: list[Node] = []
                 if self.peek() != ")":
@@ -420,6 +436,7 @@ _INT = {
     "ULONG": (32, False),
     "c_ulong": (32, False),
     "COLORREF": (32, False),
+    "D3DCOLOR": (32, False),
     "LCID": (32, False),
     "i64": (64, True),
     "LONGLONG": (64, True),
@@ -543,9 +560,51 @@ def _cast_to(text: str, have: str | None, want: str) -> str:
     return text if have == want else f"(({text}) as {want})"
 
 
+# The integer type an enclosing cast gives the arithmetic beneath it, innermost last. C
+# computes `(BYTE)x << 24` in int (promotion); Rust computes `$p << 24` in whatever the caller's
+# argument is, so d3d9types.h's D3DCOLOR_XRGB -- `((D3DCOLOR)((((0xff)&0xff)<<24)|(((r)&0xff)
+# <<16)|...))` -- shifted a BYTE by 24: arithmetic_overflow, a hard error in the RELEASE build
+# only (dxva2's background colour; `cargo check` never saw it). Under a cast to integer type T,
+# an operand of `| & ^ + - * <<` whose type is unknown computes as T. Those operators' low bits
+# depend only on their operands' low bits, and the cast keeps exactly T's bits, so this equals
+# C whether the argument is narrower than T (C promotes it) or wider (the cast truncates).
+_ARITH_CTX: list[str | None] = []
+_CTX_BINARY = ("|", "&", "^", "+", "-", "*", "<<")
+_CTX_UNARY = ("~", "-", "+")
+
+
+def _carries_ctx(node: Node) -> bool:
+    return (node.kind == "binary" and node.text in _CTX_BINARY) or (
+        node.kind == "unary" and node.text in _CTX_UNARY
+    )
+
+
 def _emit(node: Node) -> tuple[str, str | None]:
     """(Rust text, its C integer type when known). Unknown types are never guessed: rustc
     then reports a mismatch, which is the loud outcome."""
+    if node.kind in ("cast", "num", "ident", "param") or _carries_ctx(node):
+        return _emit_node(node)
+    _ARITH_CTX.append(None)
+    try:
+        return _emit_node(node)
+    finally:
+        _ARITH_CTX.pop()
+
+
+def _emit_cast_body(inner: Node, ty: str, _ptr: bool) -> tuple[str, str | None]:
+    """`(ty)inner`, emitted with `ty` as the arithmetic context of `inner` (see _ARITH_CTX)."""
+    itext, ity = _emit(inner)
+    if ity in _OPTION_TYPES and ty not in _OPTION_TYPES:
+        return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (_PTR if _ptr else ty)
+    if inner.kind == "num":
+        # Give the literal its C type: Rust infers it from the cast TARGET, so
+        # `0x80000001 as LONG` is an out-of-range i32 literal (HKEY_CURRENT_USER), where C
+        # reads an `unsigned int` and then converts.
+        return f"(({_c_literal(inner.text)}) as {ty})", (_PTR if _ptr else ty)
+    return f"(({itext}) as {ty})", (_PTR if _ptr else ty)
+
+
+def _emit_node(node: Node) -> tuple[str, str | None]:
     k = node.kind
     if k == "num":
         # A bare literal too gets the type C gives it: d3d8types.h's D3DPS_VERSION is
@@ -592,17 +651,11 @@ def _emit(node: Node) -> tuple[str, str | None]:
                     f"an integer cast to callback type {ty} is a sentinel with no Rust constant"
                 )
             return f"({{ let __cb: {ty} = {_emit(inner)[0]}; __cb }})", ty
-        itext, ity = _emit(inner)
-        if ity in _OPTION_TYPES and ty not in _OPTION_TYPES:
-            return f"((core::mem::transmute::<{ity}, usize>({itext})) as {ty})", (
-                _PTR if _ptr else ty
-            )
-        if inner.kind == "num":
-            # Give the literal its C type: Rust infers it from the cast TARGET, so
-            # `0x80000001 as LONG` is an out-of-range i32 literal (HKEY_CURRENT_USER), where C
-            # reads an `unsigned int` and then converts.
-            return f"(({_c_literal(inner.text)}) as {ty})", (_PTR if _ptr else ty)
-        return f"(({_emit(inner)[0]}) as {ty})", (_PTR if _ptr else ty)
+        _ARITH_CTX.append(ty if ty in _INT and not _ptr else None)
+        try:
+            return _emit_cast_body(inner, ty, _ptr)
+        finally:
+            _ARITH_CTX.pop()
     if k == "call":
         fn, *args = node.kids
         if fn.kind == "ident" and fn.text in ("__builtin_offsetof", "offsetof"):
@@ -619,7 +672,21 @@ def _emit(node: Node) -> tuple[str, str | None]:
             # `Some(ApplyProc)` there, while the bare argument coerces (console's DialogBoxW).
             text = _emit(a)[0]
             callback = i < len(params) and params[i] in _OPTION_TYPES
-            rendered.append(text if a.kind == "cast" or callback else f"(({text}) as _)")
+            # A `void *` slot takes ANY object pointer in C, and macro callers pass a REFERENCE
+            # (`IsEqualIID(riid, &IID_IUnknown)` -> memcmp): `&GUID as _` to `*const c_void`
+            # is E0606, a reference casts only to a pointer to its own type first. A literal
+            # (NULL as `0`) keeps the one-step cast, which infers.
+            void_slot = (
+                i < len(params)
+                and a.kind != "num"
+                and _VOID_PTR.fullmatch(params[i].strip()) is not None
+            )
+            if a.kind == "cast" or callback:
+                rendered.append(text)
+            elif void_slot:
+                rendered.append(f"((({text}) as *const _) as _)")
+            else:
+                rendered.append(f"(({text}) as _)")
         # A call through a struct member (`(*Block->StatusHandler)(..)`, ndis.h's
         # NdisMIndicateStatus; a WIDL `This->lpVtbl->Release(This)`): bindgen types every
         # function-pointer field Option<fn>, and C calling a NULL one is undefined, so
@@ -687,6 +754,14 @@ def _emit(node: Node) -> tuple[str, str | None]:
             if yb == _PTR and ya != _PTR and op == "+":
                 return f"({tb}).wrapping_add(({ta}) as usize)", _PTR
             raise LowerError("pointer - pointer")
+        ctx = _ARITH_CTX[-1] if _ARITH_CTX else None
+        if ctx and op in _CTX_BINARY:
+            # Under an integer cast, an untyped operand computes in the cast's type (see
+            # _ARITH_CTX). A literal still infers, except as the shifted side of `<<`.
+            if ya is None and (op == "<<" or not _is_integer_literal(a)):
+                ta, ya = _cast_to(ta, None, ctx), ctx
+            if yb is None and op != "<<" and not _is_integer_literal(b):
+                tb, yb = _cast_to(tb, None, ctx), ctx
         pa, pb = _promoted(ya), _promoted(yb)
         if op in ("==", "!=", "<", ">", "<=", ">="):
             if pa in _INT and pb in _INT:
@@ -713,10 +788,16 @@ def _emit(node: Node) -> tuple[str, str | None]:
                 # 64-bit operand on i386 would be wider than size_t, and macros pass counts.
                 # `usize`, the type size_of RETURNS: bindgen's SIZE_T is `c_ulonglong` on
                 # amd64, a different Rust type, and casting to it was `usize * u64`.
+                # But a SIZE_T that came from an explicit `(SIZE_T)` cast IS bindgen's SIZE_T:
+                # symcrypt's SYMCRYPT_ASYM_ALIGN_UP is `((SIZE_T)(p) + 16 - 1) & ~(16 - 1)`,
+                # and casting the mask to usize was `u32 & usize` / `u64 & usize` (E0277) on
+                # every arch. Match the typed side's own Rust type.
+                typed = ta if pa else tb
+                rust_ty = "usize" if "size_of" in typed else "SIZE_T"
                 if pa is None and not _is_integer_literal(a):
-                    ta = _cast_to(ta, None, "usize")
+                    ta = _cast_to(ta, None, rust_ty)
                 if pb is None and not _is_integer_literal(b):
-                    tb = _cast_to(tb, None, "usize")
+                    tb = _cast_to(tb, None, rust_ty)
             return f"({ta} {op} {tb})", known
         return f"({ta} {op} {tb})", None
     if k == "ternary":
@@ -753,6 +834,8 @@ _TYPE_DECL = re.compile(r"^pub type (\w+) = ([^;]+);", re.M)
 
 
 _TREE_SIGS: dict[str, list[str]] = {}
+#: A `void *` parameter as the islands spell it (`*const ::core::ffi::c_void`, `*mut c_void`).
+_VOID_PTR = re.compile(r"\*(?:const|mut)\s+(?:(?:::)?core::ffi::)?c_void")
 _CRATE_SRC: list[Path] = []
 
 
@@ -784,8 +867,12 @@ def _tree_signature(name: str) -> list[str]:
 #: is checked against what bindgen actually spelled (see lower_expansion).
 _STRUCT_FIELDS: dict[str, set[str]] = {}
 _TYPE_ALIASES: dict[str, str] = {}
-_STRUCT_DECL = re.compile(r"(?m)^pub struct (\w+)\s*\{\n((?:[^}]*\n)*?)\}")
+_STRUCT_DECL = re.compile(r"(?m)^pub (?:struct|union) (\w+)\s*\{\n((?:[^}]*\n)*?)\}")
 _STRUCT_FIELD = re.compile(r"(?m)^\s*pub (\w+)\s*:")
+_TYPED_FIELD = re.compile(r"(?m)^\s*pub (\w+)\s*:\s*([\w:]+)\s*,")
+#: Record -> {field: type name} for bindgen's anonymous members (`__bindgen_anon_1:
+#: _ACPI_METHOD_ARGUMENT__bindgen_ty_1`), so an offsetof can name the C member through one.
+_ANON_FIELDS: dict[str, dict[str, str]] = {}
 
 
 def load_signatures(crate_src: Path) -> None:
@@ -793,6 +880,7 @@ def load_signatures(crate_src: Path) -> None:
     sigs: dict[str, list[str]] = {}
     types: dict[str, str] = {}
     fields: dict[str, set[str]] = {}
+    anon: dict[str, dict[str, str]] = {}
     sys_island = crate_src.parents[1] / "ntdll-sys" / "src" / "bindgen_amd64.rs"
     for p in [*sorted(crate_src.glob("*.rs")), sys_island]:
         if not p.is_file():
@@ -805,6 +893,14 @@ def load_signatures(crate_src: Path) -> None:
             types.setdefault(m.group(1), " ".join(m.group(2).split()))
         for m in _STRUCT_DECL.finditer(text):
             fields.setdefault(m.group(1), set(_STRUCT_FIELD.findall(m.group(2))))
+            anon.setdefault(
+                m.group(1),
+                {
+                    f: t
+                    for f, t in _TYPED_FIELD.findall(m.group(2))
+                    if f.startswith("__bindgen_anon_")
+                },
+            )
     options = {n for n, v in types.items() if v.startswith(("::core::option::Option<", "Option<"))}
     changed = True
     while changed:  # aliases of callback types (`FONTENUMPROCW = OLDFONTENUMPROCW`)
@@ -829,6 +925,8 @@ def load_signatures(crate_src: Path) -> None:
     _POINTER_TYPES.update(pointers)
     _STRUCT_FIELDS.clear()
     _STRUCT_FIELDS.update(fields)
+    _ANON_FIELDS.clear()
+    _ANON_FIELDS.update(anon)
     _TYPE_ALIASES.clear()
     _TYPE_ALIASES.update({n: v for n, v in types.items() if v in fields})
 
@@ -854,13 +952,24 @@ def _hide_offsetof(expansion: str) -> tuple[str, dict[str, str]]:
 
     def _offsetof(m: re.Match) -> str:
         ty, first = str(m.group(1)), str(m.group(2)).split(".")[0].strip()
-        named = _STRUCT_FIELDS.get(_TYPE_ALIASES.get(ty, ty))
-        if named is not None and first not in named:
-            # REPARSE_DATA_BUFFER's GenericReparseBuffer sits in an anonymous union bindgen
-            # names `__bindgen_anon_1`: no C path to spell, so refuse by name, not by E0609.
-            raise LowerError(f"offsetof({ty}, {first}): no direct field (an anonymous union?)")
-        key = f"__rcv_offsetof_{len(offsets)}__"
+        record = _TYPE_ALIASES.get(ty, ty)
+        named = _STRUCT_FIELDS.get(record)
         path = "".join(m.group(2).split())
+        if named is not None and first not in named:
+            # The member sits in an anonymous union/struct bindgen names `__bindgen_anon_N`
+            # (acpiioct.h's `offsetof(ACPI_METHOD_ARGUMENT, Data)`): C names it through the
+            # anonymous member, so the Rust path goes through bindgen's name for it -- when
+            # exactly one anonymous member has the field. offset_of! accepts a path through a
+            # union field on stable. Otherwise refuse by name, not by E0609.
+            via = [
+                f
+                for f, t in _ANON_FIELDS.get(record, {}).items()
+                if first in _STRUCT_FIELDS.get(t, set())
+            ]
+            if len(via) != 1:
+                raise LowerError(f"offsetof({ty}, {first}): no direct field (an anonymous union?)")
+            path = f"{via[0]}.{path}"
+        key = f"__rcv_offsetof_{len(offsets)}__"
         offsets[key] = f"core::mem::offset_of!({m.group(1)}, {path})"
         return key
 
@@ -985,7 +1094,63 @@ def island_types(crate_src: Path) -> set[str]:
     return out
 
 
+def bang_macro_calls(
+    lowered: dict[str, str], macro_names: set[str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Give a lowered body's calls to known MACROS their `!`; refuse a self-referential one.
+
+    A body calls what the C expansion calls; when that callee is itself a macro here
+    (msctfime's IsEqualIID -> `IsEqualGUID(a, b)`, a `macro_rules!` in win32macros-rust) the
+    call needs its `!` -- crate-repair's macro_call_bang deliberately leaves macro bodies alone.
+    winnt.h `#define WriteRelease(x, y) WriteRelease((volatile long*)(x), (y))`: cpp never
+    re-expands a macro inside itself, so its own name in its body is the FUNCTION; banged, it
+    recursed to rustc's limit (d3dwine cs.rs, wine-11.23). Returns (lowered, refused).
+    """
+    out: dict[str, str] = {}
+    refused: dict[str, str] = {}
+    call = (
+        re.compile(rf"(?<![\w!:])({'|'.join(map(re.escape, sorted(macro_names)))})\(")
+        if macro_names
+        else None
+    )
+    for name, text in lowered.items():
+        head, sep, body = text.partition("=> {")
+        if sep and re.search(rf"(?<![\w!:]){re.escape(name)}\(", body):
+            refused[name] = "self-referential: its inner call is the function; call that"
+            continue
+        if sep and call is not None and call.search(body):
+            # The C callee took typed parameters, so the lowering cast each argument
+            # `as _`; handed to a macro, those casts have nothing to infer from (E0282).
+            body = re.sub(r"\(\(\$p(\d+)\) as _\)", r"($p\1)", call.sub(r"\1!(", body))
+        out[name] = head + sep + body if sep else text
+    return out, refused
+
+
+def promote(lowered: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """C's integer promotion for every lowered macro (c_promotion.py): `_emit` converts an
+    operand whose C type it knows, but a parameter is `$pN:expr`, typed only at the call
+    site -- `($p0 & 0xFFFF)` on a WORD, `($p0 << 8)` on a BYTE. Those operators become
+    win32macros-rust `c_arith` calls. Run AFTER `bang_macro_calls`, so an argument that went
+    to a macro carries no `as _`; a body this cannot parse is refused by name.
+    Returns (lowered, refused)."""
+    out: dict[str, str] = {}
+    refused: dict[str, str] = {}
+    for name, text in lowered.items():
+        try:
+            # sdk `_emit` spells C's `!` as a comparison, so a Rust `!` here is C's `~`.
+            out[name] = c_promotion.promote_macro_rules(text, bitnot=True)
+        except c_promotion.PromotionError as e:
+            refused[name] = f"C integer promotion: {e}"
+    return out, refused
+
+
 def render_macro(name: str, arity: int, body: str) -> str:
+    # stddef.h `offsetof(t, m)` -> `__builtin_offsetof(__rcv_p0__, __rcv_p1__)`: the lowering
+    # passed the builtin's TYPE and MEMBER operands through as text, so the probe placeholders
+    # reached the macro (d3d11: `offset_of!(__rcv_p0__, __rcv_p1__)`, E0412). A body still
+    # naming a placeholder did not substitute it; refuse instead of shipping it.
+    if re.search(r"__rcv_p\d+__", body):
+        raise LowerError("a probe placeholder survived the lowering (a type/member operand?)")
     fields = set(re.findall(r"\.\$p(\d+)\b", body))
     for i in fields:
         if len(re.findall(rf"\$p{i}\b", body)) != len(re.findall(rf"\.\$p{i}\b", body)):
@@ -1137,6 +1302,24 @@ def _render_wrapper(
 ) -> str:
     assert sig is not None
     args, ret = sig
+    # widl's struct return (`D2D1_PIXEL_FORMAT GetPixelFormat()`): in C the vtable slot takes a
+    # trailing `T *__ret` and returns it, but the COBJMACROS inline HIDES it --
+    # `static inline T X(This) { T __ret; return *This->lpVtbl->M(This,&__ret); }` -- so the
+    # translated C calls `X(This)` and wants a `T` back (d2d1: 14 E0061 + 19 E0308).
+    if args and args[-1][0] == "__ret" and ret is not None:
+        ret_ty = args[-1][1]
+        m = re.fullmatch(r"\*mut\s+(.+)", ret_ty.strip())
+        if m and ret.strip() == ret_ty.strip():
+            inner = m.group(1)
+            front = args[:-1]
+            params = ", ".join([f"This: *mut {iface}", *(f"{n}: {t}" for n, t in front)])
+            call = ", ".join(["This", *(n for n, _ in front), "&mut __ret"])
+            return (
+                f"{cfg}#[inline]\npub unsafe fn {name}({params}) -> {inner}"
+                + f" {{ let mut __ret: {inner} = core::mem::zeroed();"
+                + f" *((*(*This).lpVtbl).{method}.unwrap_unchecked())({call}) }}"
+                + " // widl C wrapper (struct return)"
+            )
     params = ", ".join([f"This: *mut {iface}", *(f"{n}: {t}" for n, t in args)])
     call = ", ".join(["This", *(n for n, _ in args)])
     return (
@@ -1145,6 +1328,13 @@ def _render_wrapper(
         + f" {{ ((*(*This).lpVtbl).{method}.unwrap_unchecked())({call}) }}"
         + " // widl C wrapper"
     )
+
+
+def _overload_slot(methods: dict, method: str) -> str | None:
+    """The vtable slot widl's `IFoo_<method>` macro calls: the last of `<method>` and its
+    `I<Iface>_<method>` overload renames, in vtable order (None when there is neither)."""
+    hits = [m for m in methods if m == method or re.fullmatch(rf"I\w+_{re.escape(method)}", m)]
+    return hits[-1] if hits else None
 
 
 def com_wrappers(crate_src: Path, wanted: set[str]) -> dict[str, str]:
@@ -1179,6 +1369,17 @@ def com_wrappers(crate_src: Path, wanted: set[str]) -> dict[str, str]:
         parts = name.split("_")
         for cut in range(1, len(parts)):
             iface, method = "_".join(parts[:cut]), "_".join(parts[cut:])
+            # widl renames a method that OVERLOADS an inherited one -- IDWriteFactory2's own
+            # CreateGlyphRunAnalysis is the slot `IDWriteFactory2_CreateGlyphRunAnalysis` -- and
+            # every derived interface's C macro calls the MOST-DERIVED redeclaration in its own
+            # vtable: IDWriteFactory3_CreateGlyphRunAnalysis -> the IDWriteFactory2_ slot,
+            # IDWriteTextLayout4_SetLineSpacing -> IDWriteTextLayout3_SetLineSpacing. That is
+            # the LAST matching slot in vtable order. The base slot's parameters differ (d2d1
+            # passed 9 args to the 8-arg base; dwrite 2 args to the 4-arg one).
+            slots = {_overload_slot(v.get(iface, {}), method) for v in per_arch.values()}
+            slot = slots.pop() if len(slots) == 1 else None
+            if slot is not None:
+                method = slot
             sigs = {a: v.get(iface, {}).get(method) for a, v in per_arch.items()}
             if any(sig is None for sig in sigs.values()):
                 continue
@@ -1218,6 +1419,29 @@ def guid_initializer(name: str, expansion: str) -> str | None:
     )
 
 
+def _has_sizeof(n: Node) -> bool:
+    return n.kind == "sizeof_type" or any(_has_sizeof(k) for k in n.kids if isinstance(k, Node))
+
+
+def _size_arith(n: Node) -> bool:
+    """Only integer literals and `sizeof(T)` under `+ - * / << >>`: a size, nothing read."""
+    if n.kind in ("num", "sizeof_type"):
+        return True
+    if n.kind == "binary" and n.text in ("+", "-", "*", "/", "<<", ">>"):
+        return all(_size_arith(k) for k in n.kids)
+    return n.kind == "comma" and len(n.kids) == 1 and _size_arith(n.kids[0])
+
+
+def _usize_arith(n: Node) -> str:
+    if n.kind == "num":
+        return f"{_c_literal(n.text)}usize" if not n.text.endswith("usize") else n.text
+    if n.kind == "sizeof_type":
+        return emit(n)
+    if n.kind == "comma":
+        return _usize_arith(n.kids[0])
+    return f"({_usize_arith(n.kids[0])} {n.text} {_usize_arith(n.kids[1])})"
+
+
 def lowers_as_cast(expansion: str, island: set[str]) -> bool:
     """Whether `object_items` takes this expansion as a cast-typed constant, i.e. whether it
     is the macros stage's and not resolve's clang facts. Resolve used to decide by the TEXT
@@ -1231,6 +1455,32 @@ def lowers_as_cast(expansion: str, island: set[str]) -> bool:
     while node.kind == "comma" and len(node.kids) == 1:
         node = node.kids[0]
     return node.kind == "cast" and node.ctype[0] != "()"
+
+
+def per_arch_alias(name: str, per_arch: dict[str, str], island: set[str]) -> str | None:
+    """A macro that names a DIFFERENT island item per arch, as cfg'd aliases.
+
+    activscp.h: `#ifdef _WIN64 #define IActiveScriptParse IActiveScriptParse64 #else ..32`.
+    bindgen emits only the 32/64 items, so the bare name every body uses is defined nowhere;
+    jscript hand-wrote these aliases, and its first copy named the 64-bit IIDs
+    unconditionally -- every i386 QueryInterface for IActiveScriptParse returned
+    E_NOINTERFACE. The split is by pointer width when the 64-bit arches agree (it is a
+    `_WIN64` switch), else by arch. Every arch must expand to one island TYPE (`island` is
+    `island_types`); a value macro (the IIDs) still refuses by name.
+    """
+    if set(per_arch) != set(_ARCHES):
+        return None
+    if not all(re.fullmatch(r"[A-Za-z_]\w*", e) and e in island for e in per_arch.values()):
+        return None
+    if per_arch["amd64"] == per_arch["arm64"]:
+        arms = [
+            ('target_pointer_width = "64"', per_arch["amd64"]),
+            ('target_pointer_width = "32"', per_arch["i386"]),
+        ]
+    else:
+        cfg = {"i386": "x86", "amd64": "x86_64", "arm64": "aarch64"}
+        arms = [(f'target_arch = "{cfg[a]}"', per_arch[a]) for a in _ARCHES]
+    return "\n".join(f"#[cfg({cond})]\npub type {name} = {target};" for cond, target in arms)
 
 
 def object_items(
@@ -1264,7 +1514,7 @@ def object_items(
         want = sorted(n for n in left_v | left_t if all(n in d for d in dumps.values()))
         if not want:
             continue
-        probes: dict[str, set[str]] = {}
+        probes: dict[str, dict[str, str]] = {}
         for arch in _ARCHES:
             argv = compile_argv(repo, arch, tu)
             assert argv is not None
@@ -1273,14 +1523,22 @@ def object_items(
             for n in want:
                 m = re.search(rf"__RCV_BEGIN_{n}__(.*?)__RCV_END__", text, re.S)
                 if m:
-                    probes.setdefault(n, set()).add(" ".join(m.group(1).split()))
+                    probes.setdefault(n, {})[arch] = " ".join(m.group(1).split())
         for n in want:
             as_type = n in left_t
             left_v.discard(n)
             left_t.discard(n)
-            ex = probes.get(n, set())
+            per_arch = probes.get(n, {})
+            ex = set(per_arch.values())
+            if len(ex) > 1:
+                alias = per_arch_alias(n, per_arch, island)
+                if alias is None:
+                    refused[n] = "expands differently per arch"
+                else:
+                    out[n] = alias
+                continue
             if len(ex) != 1:
-                refused[n] = "expands differently per arch" if ex else "no expansion"
+                refused[n] = "no expansion"
                 continue
             expansion = ex.pop()
             # A type alias through the A/W switch (`LV_ITEM` -> `LVITEM` ->
@@ -1334,6 +1592,12 @@ def object_items(
                 # `#define UCX_CONFIG_SIZE_V4 sizeof(UCX_CONTROLLER_CONFIG)` (ucx01000's
                 # hostctl.h): no integer fact can own a size, so the skip below lost it.
                 out[n] = f"pub const {n}: usize = {emit(node)};"
+                continue
+            if _size_arith(node) and _has_sizeof(node):
+                # portcls.h's `PORT_CLASS_DEVICE_EXTENSION_SIZE ( 64 * sizeof(ULONG_PTR) )`:
+                # 256 on 32-bit, 512 on 64-bit, so resolve's one-value-per-tree fact refuses
+                # it -- and `size_of` is exactly the per-target answer.
+                out[n] = f"pub const {n}: usize = {_usize_arith(node)};"
                 continue
             if node.kind != "cast" or node.ctype[0] == "()":
                 continue  # an integer constant: resolve's facts own it (lowers_as_cast)

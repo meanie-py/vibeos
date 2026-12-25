@@ -57,6 +57,7 @@ pub unsafe extern "C" fn ConvertToSelfRelative(
     if MakeSelfRelativeSD(AbsoluteSd, core::ptr::null_mut(), &mut DescriptorLength) != 0 ||
         (GetLastError() != ERROR_INSUFFICIENT_BUFFER)
     {
+        ERR!("ConvertToSelfRelative(): error %lu, expected ERROR_INSUFFICIENT_BUFFER\n", GetLastError());
         return core::ptr::null_mut();
     }
 
@@ -65,11 +66,13 @@ pub unsafe extern "C" fn ConvertToSelfRelative(
                                  HEAP_ZERO_MEMORY,
                                  DescriptorLength as _);
     if RelativeSd.is_null() {
+        ERR!("ConvertToSelfRelative(): Failed to allocate buffer for relative SD\n");
         return core::ptr::null_mut();
     }
 
     /* Convert the security descriptor now */
     if MakeSelfRelativeSD(AbsoluteSd, RelativeSd, &mut DescriptorLength) == 0 {
+        ERR!("ConvertToSelfRelative(): Failed to convert the security descriptor to a self relative format (error %lu)\n", GetLastError());
         RtlFreeHeap(RtlGetProcessHeap(), 0, RelativeSd);
         return core::ptr::null_mut();
     }
@@ -97,6 +100,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                 0, 0, 0, 0, 0, 0, 0,
                                 &mut WinlogonSid) == 0
     {
+        ERR!("CreateWinstaSecurity(): Failed to create the Winlogon SID (error code %lu)\n", GetLastError());
         return FALSE;
     }
 
@@ -109,6 +113,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                     0, 0, 0, 0, 0, 0,
                                     &mut AdminsSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to create the admins SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -119,6 +124,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                     0, 0, 0, 0, 0, 0, 0,
                                     &mut NetworkServiceSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to create the network service SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -135,11 +141,13 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                HEAP_ZERO_MEMORY,
                                DaclSize as _) as PACL;
         if Dacl.is_null() {
+            ERR!("CreateWinstaSecurity(): Failed to allocate memory buffer for DACL!\n");
             break 'quit;
         }
 
         /* Initialize it */
         if InitializeAcl(Dacl, DaclSize, ACL_REVISION) == 0 {
+            ERR!("CreateWinstaSecurity(): Failed to initialize DACL (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -150,6 +158,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                  WINSTA_ALL,
                                  WinlogonSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -160,6 +169,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                  GENERIC_ACCESS,
                                  WinlogonSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -170,6 +180,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                  WINSTA_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -180,6 +191,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                  DESKTOP_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -190,6 +202,7 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                  WINSTA_ALL,
                                  NetworkServiceSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to set ACE for network service (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -200,22 +213,26 @@ pub unsafe extern "C" fn CreateWinstaSecurity(
                                  GENERIC_ACCESS,
                                  NetworkServiceSid) == 0
         {
+            ERR!("CreateWinstaSecurity(): Failed to set ACE for network service (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Initialize the security descriptor */
         if InitializeSecurityDescriptor(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_REVISION) == 0 {
+            ERR!("CreateWinstaSecurity(): Failed to initialize absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Set the DACL to the descriptor */
         if SetSecurityDescriptorDacl(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, TRUE, Dacl, FALSE) == 0 {
+            ERR!("CreateWinstaSecurity(): Failed to set up DACL to absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Convert it to self-relative format */
         RelativeSd = ConvertToSelfRelative(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR);
         if RelativeSd.is_null() {
+            ERR!("CreateWinstaSecurity(): Failed to convert security descriptor to self relative format!\n");
             break 'quit;
         }
 
@@ -273,6 +290,7 @@ pub unsafe extern "C" fn CreateApplicationDesktopSecurity(
                                 0, 0, 0, 0, 0, 0, 0,
                                 &mut WinlogonSid) == 0
     {
+        ERR!("CreateApplicationDesktopSecurity(): Failed to create the Winlogon SID (error code %lu)\n", GetLastError());
         return FALSE;
     }
 
@@ -285,6 +303,7 @@ pub unsafe extern "C" fn CreateApplicationDesktopSecurity(
                                     0, 0, 0, 0, 0, 0,
                                     &mut AdminsSid) == 0
         {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to create the admins SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -295,6 +314,7 @@ pub unsafe extern "C" fn CreateApplicationDesktopSecurity(
                                     0, 0, 0, 0, 0, 0, 0,
                                     &mut NetworkServiceSid) == 0
         {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to create the network service SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -308,11 +328,13 @@ pub unsafe extern "C" fn CreateApplicationDesktopSecurity(
                                HEAP_ZERO_MEMORY,
                                DaclSize as _) as PACL;
         if Dacl.is_null() {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to allocate memory buffer for DACL!\n");
             break 'quit;
         }
 
         /* Initialize it */
         if InitializeAcl(Dacl, DaclSize, ACL_REVISION) == 0 {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to initialize DACL (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -323,6 +345,7 @@ pub unsafe extern "C" fn CreateApplicationDesktopSecurity(
                                  DESKTOP_ALL,
                                  WinlogonSid) == 0
         {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -333,6 +356,7 @@ pub unsafe extern "C" fn CreateApplicationDesktopSecurity(
                                  DESKTOP_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -343,22 +367,26 @@ pub unsafe extern "C" fn CreateApplicationDesktopSecurity(
                                  DESKTOP_ALL,
                                  NetworkServiceSid) == 0
         {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to set ACE for network services (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Initialize the security descriptor */
         if InitializeSecurityDescriptor(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_REVISION) == 0 {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to initialize absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Set the DACL to the descriptor */
         if SetSecurityDescriptorDacl(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, TRUE, Dacl, FALSE) == 0 {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to set up DACL to absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Conver it to self-relative format */
         RelativeSd = ConvertToSelfRelative(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR);
         if RelativeSd.is_null() {
+            ERR!("CreateApplicationDesktopSecurity(): Failed to convert security descriptor to self relative format!\n");
             break 'quit;
         }
 
@@ -415,6 +443,7 @@ pub unsafe extern "C" fn CreateWinlogonDesktopSecurity(
                                 0, 0, 0, 0, 0, 0, 0,
                                 &mut WinlogonSid) == 0
     {
+        ERR!("CreateWinlogonDesktopSecurity(): Failed to create the Winlogon SID (error code %lu)\n", GetLastError());
         return FALSE;
     }
 
@@ -427,6 +456,7 @@ pub unsafe extern "C" fn CreateWinlogonDesktopSecurity(
                                     0, 0, 0, 0, 0, 0,
                                     &mut AdminsSid) == 0
         {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to create the admins SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -439,11 +469,13 @@ pub unsafe extern "C" fn CreateWinlogonDesktopSecurity(
                                HEAP_ZERO_MEMORY,
                                DaclSize as _) as PACL;
         if Dacl.is_null() {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to allocate memory buffer for DACL!\n");
             break 'quit;
         }
 
         /* Initialize it */
         if InitializeAcl(Dacl, DaclSize, ACL_REVISION) == 0 {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to initialize DACL (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -454,6 +486,7 @@ pub unsafe extern "C" fn CreateWinlogonDesktopSecurity(
                                  DESKTOP_ALL,
                                  WinlogonSid) == 0
         {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -464,22 +497,26 @@ pub unsafe extern "C" fn CreateWinlogonDesktopSecurity(
                                  DESKTOP_WINLOGON_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Initialize the security descriptor */
         if InitializeSecurityDescriptor(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_REVISION) == 0 {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to initialize absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Set the DACL to the descriptor */
         if SetSecurityDescriptorDacl(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, TRUE, Dacl, FALSE) == 0 {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to set up DACL to absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Conver it to self-relative format */
         RelativeSd = ConvertToSelfRelative(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR);
         if RelativeSd.is_null() {
+            ERR!("CreateWinlogonDesktopSecurity(): Failed to convert security descriptor to self relative format!\n");
             break 'quit;
         }
 
@@ -531,6 +568,7 @@ pub unsafe extern "C" fn CreateScreenSaverSecurity(
                                 0, 0, 0, 0, 0, 0, 0,
                                 &mut WinlogonSid) == 0
     {
+        ERR!("CreateScreenSaverSecurity(): Failed to create the Winlogon SID (error code %lu)\n", GetLastError());
         return FALSE;
     }
 
@@ -543,6 +581,7 @@ pub unsafe extern "C" fn CreateScreenSaverSecurity(
                                     0, 0, 0, 0, 0, 0,
                                     &mut AdminsSid) == 0
         {
+            ERR!("CreateScreenSaverSecurity(): Failed to create the admins SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -553,6 +592,7 @@ pub unsafe extern "C" fn CreateScreenSaverSecurity(
                                     0, 0, 0, 0, 0, 0, 0,
                                     &mut InteractiveSid) == 0
         {
+            ERR!("CreateScreenSaverSecurity(): Failed to create the interactive SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -566,11 +606,13 @@ pub unsafe extern "C" fn CreateScreenSaverSecurity(
                                HEAP_ZERO_MEMORY,
                                DaclSize as _) as PACL;
         if Dacl.is_null() {
+            ERR!("CreateScreenSaverSecurity(): Failed to allocate memory buffer for DACL!\n");
             break 'quit;
         }
 
         /* Initialize it */
         if InitializeAcl(Dacl, DaclSize, ACL_REVISION) == 0 {
+            ERR!("CreateScreenSaverSecurity(): Failed to initialize DACL (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -581,6 +623,7 @@ pub unsafe extern "C" fn CreateScreenSaverSecurity(
                                  DESKTOP_ALL,
                                  WinlogonSid) == 0
         {
+            ERR!("CreateScreenSaverSecurity(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -591,6 +634,7 @@ pub unsafe extern "C" fn CreateScreenSaverSecurity(
                                  DESKTOP_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("CreateScreenSaverSecurity(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -601,22 +645,26 @@ pub unsafe extern "C" fn CreateScreenSaverSecurity(
                                  DESKTOP_INTERACTIVE_LIMITED,
                                  InteractiveSid) == 0
         {
+            ERR!("CreateScreenSaverSecurity(): Failed to set ACE for interactive SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Initialize the security descriptor */
         if InitializeSecurityDescriptor(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_REVISION) == 0 {
+            ERR!("CreateScreenSaverSecurity(): Failed to initialize absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Set the DACL to the descriptor */
         if SetSecurityDescriptorDacl(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, TRUE, Dacl, FALSE) == 0 {
+            ERR!("CreateScreenSaverSecurity(): Failed to set up DACL to absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Conver it to self-relative format */
         RelativeSd = ConvertToSelfRelative(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR);
         if RelativeSd.is_null() {
+            ERR!("CreateScreenSaverSecurity(): Failed to convert security descriptor to self relative format!\n");
             break 'quit;
         }
 
@@ -675,6 +723,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                 0, 0, 0, 0, 0, 0, 0,
                                 &mut WinlogonSid) == 0
     {
+        ERR!("AllowWinstaAccessToUser(): Failed to create the Winlogon SID (error code %lu)\n", GetLastError());
         return FALSE;
     }
 
@@ -687,6 +736,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                     0, 0, 0, 0, 0, 0,
                                     &mut AdminsSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to create the admins SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -697,6 +747,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                     0, 0, 0, 0, 0, 0, 0,
                                     &mut InteractiveSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to create the interactive SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -707,6 +758,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                     0, 0, 0, 0, 0, 0, 0,
                                     &mut NetworkServiceSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to create the network service SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -727,11 +779,13 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                HEAP_ZERO_MEMORY,
                                DaclSize as _) as PACL;
         if Dacl.is_null() {
+            ERR!("AllowWinstaAccessToUser(): Failed to allocate memory buffer for DACL!\n");
             break 'quit;
         }
 
         /* Initialize it */
         if InitializeAcl(Dacl, DaclSize, ACL_REVISION) == 0 {
+            ERR!("AllowWinstaAccessToUser(): Failed to initialize DACL (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -742,6 +796,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  WINSTA_ALL,
                                  WinlogonSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -752,6 +807,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  GENERIC_ACCESS,
                                  WinlogonSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -762,6 +818,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  WINSTA_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -772,6 +829,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  DESKTOP_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -782,6 +840,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  WINSTA_ALL,
                                  InteractiveSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for interactive SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -792,6 +851,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  GENERIC_ACCESS,
                                  InteractiveSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for interactive SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -802,6 +862,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  WINSTA_ALL,
                                  LogonSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for logon user SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -812,6 +873,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  GENERIC_ACCESS,
                                  LogonSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for logon user SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -822,6 +884,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  WINSTA_ALL,
                                  NetworkServiceSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for logon network service SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -832,22 +895,26 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  GENERIC_ACCESS,
                                  NetworkServiceSid) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set ACE for network service SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Initialize the security descriptor */
         if InitializeSecurityDescriptor(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_REVISION) == 0 {
+            ERR!("AllowWinstaAccessToUser(): Failed to initialize absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Set the DACL to descriptor */
         if SetSecurityDescriptorDacl(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, TRUE, Dacl, FALSE) == 0 {
+            ERR!("AllowWinstaAccessToUser(): Failed to set up DACL to absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Convert it to self-relative format */
         RelativeSd = ConvertToSelfRelative(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR);
         if RelativeSd.is_null() {
+            ERR!("AllowWinstaAccessToUser(): Failed to convert security descriptor to self relative format!\n");
             break 'quit;
         }
 
@@ -857,6 +924,7 @@ pub unsafe extern "C" fn AllowWinstaAccessToUser(
                                  &SecurityInformation as *const _ as *mut SECURITY_INFORMATION,
                                  RelativeSd) == 0
         {
+            ERR!("AllowWinstaAccessToUser(): Failed to set window station security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -917,6 +985,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                 0, 0, 0, 0, 0, 0, 0,
                                 &mut WinlogonSid) == 0
     {
+        ERR!("AllowDesktopAccessToUser(): Failed to create the Winlogon SID (error code %lu)\n", GetLastError());
         return FALSE;
     }
 
@@ -929,6 +998,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                     0, 0, 0, 0, 0, 0,
                                     &mut AdminsSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to create the admins SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -939,6 +1009,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                     0, 0, 0, 0, 0, 0, 0,
                                     &mut InteractiveSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to create the interactive SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -949,6 +1020,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                     0, 0, 0, 0, 0, 0, 0,
                                     &mut NetworkServiceSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to create the network service SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -964,11 +1036,13 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                HEAP_ZERO_MEMORY,
                                DaclSize as _) as PACL;
         if Dacl.is_null() {
+            ERR!("AllowDesktopAccessToUser(): Failed to allocate memory buffer for DACL!\n");
             break 'quit;
         }
 
         /* Initialize it */
         if InitializeAcl(Dacl, DaclSize, ACL_REVISION) == 0 {
+            ERR!("AllowDesktopAccessToUser(): Failed to initialize DACL (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -979,6 +1053,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                  DESKTOP_ALL,
                                  WinlogonSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to set ACE for Winlogon (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -989,6 +1064,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                  DESKTOP_ADMINS_LIMITED,
                                  AdminsSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to set ACE for admins (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -999,6 +1075,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                  DESKTOP_ALL,
                                  InteractiveSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to set ACE for interactive SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -1009,6 +1086,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                  DESKTOP_ALL,
                                  LogonSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to set ACE for logon user SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -1019,22 +1097,26 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                  DESKTOP_ALL,
                                  NetworkServiceSid) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to set ACE for network service SID (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Initialize the security descriptor */
         if InitializeSecurityDescriptor(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, SECURITY_DESCRIPTOR_REVISION) == 0 {
+            ERR!("AllowDesktopAccessToUser(): Failed to initialize absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Set the DACL to the descriptor */
         if SetSecurityDescriptorDacl(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR, TRUE, Dacl, FALSE) == 0 {
+            ERR!("AllowDesktopAccessToUser(): Failed to set up DACL to absolute security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
         /* Conver it to self-relative format */
         RelativeSd = ConvertToSelfRelative(&mut AbsoluteSd as *mut _ as PSECURITY_DESCRIPTOR);
         if RelativeSd.is_null() {
+            ERR!("AllowDesktopAccessToUser(): Failed to convert security descriptor to self relative format!\n");
             break 'quit;
         }
 
@@ -1044,6 +1126,7 @@ pub unsafe extern "C" fn AllowDesktopAccessToUser(
                                  &SecurityInformation as *const _ as *mut SECURITY_INFORMATION,
                                  RelativeSd) == 0
         {
+            ERR!("AllowDesktopAccessToUser(): Failed to set desktop security descriptor (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -1100,11 +1183,13 @@ pub unsafe extern "C" fn AllowAccessOnSession(
                            &mut GroupsLength) == 0
     {
         if GetLastError() != ERROR_INSUFFICIENT_BUFFER {
+            ERR!("AllowAccessOnSession(): Unexpected error code returned, must be ERROR_INSUFFICIENT_BUFFER (error code %lu)\n", GetLastError());
             return FALSE;
         }
 
         TokenGroup = RtlAllocateHeap(RtlGetProcessHeap(), HEAP_ZERO_MEMORY, GroupsLength as _) as PTOKEN_GROUPS;
         if TokenGroup.is_null() {
+            ERR!("AllowAccessOnSession(): Failed to allocate memory buffer for token group!\n");
             return FALSE;
         }
     }
@@ -1117,6 +1202,7 @@ pub unsafe extern "C" fn AllowAccessOnSession(
                                GroupsLength,
                                &mut GroupsLength) == 0
         {
+            ERR!("AllowAccessOnSession(): Failed to retrieve the token group information (error code %lu)\n", GetLastError());
             break 'quit;
         }
 
@@ -1133,11 +1219,13 @@ pub unsafe extern "C" fn AllowAccessOnSession(
 
         /* Allow window station access to this user within this session */
         if AllowWinstaAccessToUser((*Session).InteractiveWindowStation, LogonSid) == 0 {
+            ERR!("AllowAccessOnSession(): Failed to allow winsta access to the logon user!\n");
             break 'quit;
         }
 
         /* Allow application desktop access to this user within this session */
         if AllowDesktopAccessToUser((*Session).ApplicationDesktop, LogonSid) == 0 {
+            ERR!("AllowAccessOnSession(): Failed to allow application desktop access to the logon user!\n");
             break 'quit;
         }
 
@@ -1150,6 +1238,7 @@ pub unsafe extern "C" fn AllowAccessOnSession(
                                 LogonSid,
                                 SidLength) == 0
         {
+            ERR!("AllowAccessOnSession(): Failed to assign the window station to the logon user!\n");
             break 'quit;
         }
 

@@ -7,6 +7,7 @@ use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::interlocked::*;
 
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use ntkrnl_sys::ddk::{
     PKTHREAD, PKTRAP_FRAME, PKEXCEPTION_FRAME, PKSERVICE_TABLE_DESCRIPTOR,
     PULONG64, PKPRCB, KIPCR, PGDI_BATCHFLUSH_ROUTINE,
@@ -18,12 +19,19 @@ extern "system" {
     fn KiRetireDpcListInDpcStack(Prcb: PKPRCB, DpcStack: PVOID);
     fn KiQuantumEnd();
     fn KiSwapContext(WaitIrql: KIRQL, OldThread: PKTHREAD);
-    fn KiHandleNmi();
+    fn KiHandleNmi() -> BOOLEAN;
+    fn KeBugCheckWithTf(
+        Code: ULONG,
+        P1: ULONG_PTR,
+        P2: ULONG_PTR,
+        P3: ULONG_PTR,
+        P4: ULONG_PTR,
+        TrapFrame: PKTRAP_FRAME,
+    ) -> !;
     static mut KeGdiFlushUserBatch: PGDI_BATCHFLUSH_ROUTINE;
     fn KiConvertToGuiThread() -> NTSTATUS;
     fn _enable();
     fn _disable();
-    fn __addgsdword(offset: ULONG, value: ULONG);
     fn __debugbreak();
     static MmUserProbeAddress: ULONG64;
 }
@@ -48,7 +56,6 @@ const TABLE_NUMBER_BITS: ULONG = 0x1;
 const SERVICE_NUMBER_MASK: ULONG = 0xFFF;
 const WIN32K_SERVICE_INDEX: ULONG = 1;
 const MAX_SYSCALL_PARAMS: usize = 16;
-const FIELD_OFFSET_KIPCR_PRCB_KESYSTEMCALLS: ULONG = core::mem::offset_of!(KIPCR, Prcb) as ULONG;
 
 #[repr(u8)]
 enum KTHREAD_STATE {
@@ -73,7 +80,7 @@ pub(crate) unsafe fn wow64_teb32(
 
 #[no_mangle]
 pub unsafe extern "system" fn KiDpcInterruptHandler() {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let mut NewThread: PKTHREAD;
     let mut OldThread: PKTHREAD;
     let OldIrql: KIRQL;
@@ -135,6 +142,72 @@ pub unsafe extern "system" fn KiDpcInterruptHandler() {
     KeLowerIrql(OldIrql);
 }
 
+/// Bugcheck 0x80's first parameter, the value Windows uses for an NMI no driver claimed.
+const NMI_UNCLAIMED: ULONG_PTR = 0x4F4454;
+/// System control port B: bit 7 is SERR#/memory parity, bit 6 is an I/O channel check.
+const SYSTEM_CONTROL_PORT_B: u16 = 0x61;
+
+/// Held by the one processor whose NMI is being offered to the callbacks.
+static KiNmiDispatchBusy: AtomicBool = AtomicBool::new(false);
+/// Bit n: processor n froze while it waited in [`KiDispatchNmi`], so the NMI that asked it to
+/// is still latched and arrives after the iretq. It is not a new event.
+static KiNmiFreezeLatched: AtomicU64 = AtomicU64::new(0);
+
+/// Offers an NMI that is not a freeze request to the registered callbacks, and bugchecks when
+/// none claims it: on a PC that is how the chipset reports a hardware error.
+///
+/// DIVERGES from ReactOS, which ignored the callbacks' answer and returned. One processor does
+/// this at a time. An NMI can reach all of them at once (QEMU's inject-nmi does), each has
+/// further NMIs masked until its iretq, and a freeze is an NMI: two processors that bugchecked
+/// or broke into the debugger from here would wait for each other forever. The ones that wait
+/// poll for the freeze instead.
+///
+/// A freeze request cannot arrive late and pass for an unclaimed NMI: its sender waits until this
+/// processor reports itself frozen. It does so either in the handler of that very NMI or in the
+/// loop below, and [`KiNmiFreezeLatched`] covers the second case.
+unsafe fn KiDispatchNmi(TrapFrame: PKTRAP_FRAME, ExceptionFrame: PKEXCEPTION_FRAME) {
+    let ProcessorBit = 1u64 << ((*ntkrnl_sys::cpu::pinned_prcb()).Number as u32 & 63);
+
+    if KiNmiFreezeLatched.fetch_and(!ProcessorBit, Ordering::AcqRel) & ProcessorBit != 0 {
+        return;
+    }
+
+    while KiNmiDispatchBusy
+        .compare_exchange_weak(false, true, Ordering::Acquire, Ordering::Relaxed)
+        .is_err()
+    {
+        if KiProcessorFreezeHandler(TrapFrame, ExceptionFrame) != 0 {
+            KiNmiFreezeLatched.fetch_or(ProcessorBit, Ordering::AcqRel);
+        }
+        core::hint::spin_loop();
+    }
+
+    // Callbacks run at HIGH_LEVEL. The trap exit does not restore the IRQL for this vector.
+    let OldIrql = KfRaiseIrql(HIGH_LEVEL as KIRQL);
+    if KiHandleNmi() == 0 {
+        let Reason: u8;
+        core::arch::asm!(
+            "in al, dx",
+            in("dx") SYSTEM_CONTROL_PORT_B,
+            out("al") Reason,
+            options(nomem, nostack, preserves_flags),
+        );
+        // Never returns, and keeps KiNmiDispatchBusy: the others stay in the loop above until
+        // the bugcheck freezes them.
+        KeBugCheckWithTf(
+            NMI_HARDWARE_FAILURE,
+            NMI_UNCLAIMED,
+            Reason as ULONG_PTR,
+            0,
+            0,
+            TrapFrame,
+        );
+    }
+    KeLowerIrql(OldIrql);
+
+    KiNmiDispatchBusy.store(false, Ordering::Release);
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn KiNmiInterruptHandler(
     TrapFrame: PKTRAP_FRAME,
@@ -156,7 +229,7 @@ pub unsafe extern "system" fn KiNmiInterruptHandler(
         return;
     }
 
-    KiHandleNmi();
+    KiDispatchNmi(TrapFrame, ExceptionFrame);
 
     if ManualSwapGs != 0 {
         __swapgs();
@@ -207,7 +280,8 @@ pub unsafe extern "system" fn KiSystemCallHandler(TrapFrame: PKTRAP_FRAME) -> PV
     let Count: ULONG;
     let mut UserRsp: ULONG64;
 
-    __addgsdword(FIELD_OFFSET_KIPCR_PRCB_KESYSTEMCALLS, 1);
+    // The PRCB starts with MxCsr. Address the nested statistic, not the base.
+    ntkrnl_sys::cpu::CpuCounter::SystemCall.increment();
 
     Thread = PsGetCurrentThread();
 
@@ -340,7 +414,7 @@ pub unsafe extern "system" fn KiSystemCallHandler(TrapFrame: PKTRAP_FRAME) -> PV
     if Service.is_null() {
         // KiSystemCall64 does `call rax` on what this returns, so a NULL entry is a
         // kernel-mode jump to 0. It happened when the NT table's Limit was a hand-kept
-        // 0x1000 over a 303-entry MainSSDT: umkm_apitest's "invalid syscall 0x0FFF" read
+        // 0x1000 over a 315-entry MainSSDT: umkm_apitest's "invalid syscall 0x0FFF" read
         // past the table, BUGCHECK 0x1E at PC 0 from user mode (2026-12-04; fixed in
         // ke_defs.rs NUMBER_OF_SYSCALLS). A NULL slot inside a correct Limit is a table
         // bug: name the table and fail the call rather than jump.

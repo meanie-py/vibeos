@@ -188,8 +188,13 @@ pub mod com_server;
 pub mod statreg;
 pub mod registration;
 pub mod dllmain;
+pub mod shared_instance;
 pub mod CFolderItem;
 pub mod CFolderItems;
+/// `prop.cpp` / `prop.h` — the [PROP]VARIANT helpers upstream added with the CFolder[Item]
+/// getters (c891aefdcff, a5f51269c88). Never compiled as C++ here; hand-ported, the parts the
+/// three classes above call.
+pub mod prop;
 /// `CFolder.cpp`'s free half: one `extern "C"` factory, hand-written because the
 /// `--free-functions` PREAMBLE step fails on this TU. Its own header says why.
 pub mod cfolder_free;

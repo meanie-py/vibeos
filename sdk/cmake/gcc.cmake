@@ -757,6 +757,12 @@ endfunction()
 ##                    [EXCLUDE_FROM_ALL]                (built only on request, as
 ##                                                       cmake's add_executable(x
 ##                                                       EXCLUDE_FROM_ALL ..): a probe)
+##                    [NO_CELL_CACHE]                   (always built: a check reads files
+##                                                       the link leaves in its OUT_DIR,
+##                                                       which a cache hit does not restore)
+##                    [RESTORE_BODY_ARCHIVES]           (a hit also restores the private
+##                                                       body archives the link read, under
+##                                                       <crate>.cell-objs/body/, for checks)
 ##
 ## <crate> is the cargo bin crate whose build.rs uses reactos-link and is
 ## arch-aware (i686/x86_64/aarch64-kernel.json under the crate dir); its
@@ -779,7 +785,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cargo_link_context.cmake)
 ## so the shared body crate compiles once instead of once per module (the 95 keyboard
 ## layouts). Each output gets the kind's post-link and its own cd entry.
 function(add_cargo_module _target _crate _output)
-    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
+    cmake_parse_arguments(_acm "NO_CD;NO_CAB;DELAY_IMPORTS;EXCLUDE_FROM_ALL;NO_CELL_CACHE;RESTORE_BODY_ARCHIVES" "KIND;NAME_ON_CD;BODY_CRATE" "BODY_CRATES;EXTRA_DEPENDS;BINS;DESTINATION;PEFIXUP" ${ARGN})
     if(NOT _acm_KIND)
         set(_acm_KIND kerneldll)
     endif()
@@ -910,7 +916,6 @@ function(add_cargo_module _target _crate _output)
         "VIBEOS_ARTIFACT_STORE_MODE=${VIBEOS_ARTIFACT_STORE_MODE}"
         "VIBEOS_ARTIFACT_STORE_ROOT=${VIBEOS_ARTIFACT_STORE_ROOT}"
         "VIBEOS_ARTIFACT_VERIFY_NONCE=${VIBEOS_ARTIFACT_VERIFY_NONCE}"
-        "VIBEOS_ARTIFACT_TOOLCHAIN_ID=${VIBEOS_ARTIFACT_TOOLCHAIN_ID}"
         "VIBEOS_RUST_BODY_SHARDS=${VIBEOS_RUST_BODY_SHARDS}")
     if(VIBEOS_LOCKDEP AND _crate MATCHES "^(ntoskrnl-cargo|ntkrnlmp-cargo)$")
         list(APPEND _cargo_env VIBEOS_LOCKDEP=1)
@@ -1004,7 +1009,8 @@ function(add_cargo_module _target _crate _output)
     # compiler-discovered closure, including nested body builds and native headers.
     # Watching the entire workspace here AND in build.rs relinked unrelated DLLs
     # after every kernel edit. Keep graph/config changes explicit.
-    list(APPEND _srcs "${_ws}/Cargo.toml" "${_ws}/Cargo.lock"
+    reactos_rust_workspace_inputs(_ws_inputs "${_ws}" Cargo.toml Cargo.lock)
+    list(APPEND _srcs ${_ws_inputs}
         "${_ws}/.cargo/config.toml" "${REACTOS_SOURCE_DIR}/rust-toolchain.toml"
         "${REACTOS_SOURCE_DIR}/.rust-nightly")
 
@@ -1066,8 +1072,11 @@ function(add_cargo_module _target _crate _output)
         endif()
     elseif(_acm_KIND STREQUAL "efi" OR _acm_KIND STREQUAL "biosloader")
         # Strip rossym + all (matches uefi.cmake's uefildr POST_BUILD, and the
-        # old pcat.cmake freeldr_pe POST_BUILD for the BIOS loader).
+        # old pcat.cmake freeldr_pe POST_BUILD for the BIOS loader). The copy keeps the
+        # symbols: scan_flex_array_panic names what it finds by them.
+        set(_unstripped "${_out}.unstripped")
         set(_postlink
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different __ACM_OUT__ "${_unstripped}"
             COMMAND ${CMAKE_STRIP} --remove-section=.rossym __ACM_OUT__
             COMMAND ${CMAKE_STRIP} --strip-all __ACM_OUT__)
     elseif(_acm_KIND STREQUAL "native")
@@ -1160,25 +1169,72 @@ function(add_cargo_module _target _crate _output)
         # build-root-relative output spelling, not Cargo's absolute output.
         file(RELATIVE_PATH _dep_target "${CMAKE_BINARY_DIR}" "${_out}")
     endif()
-    # One copy + the kind's post-link per output (the post-link was written against
-    # __ACM_OUT__).
-    set(_per_out)
+    # Fix up private copies first. Ninja restat can prune consumers only when the
+    # *final* PE is unchanged. Keep its basename for DLL names and strip tools.
+    set(_publish_dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${_tgt}.publish")
+    set(_per_out COMMAND ${CMAKE_COMMAND} -E make_directory "${_publish_dir}")
     foreach(_b _o IN ZIP_LISTS _bins _outs)
-        string(REPLACE "__ACM_OUT__" "${_o}" _o_postlink "${_postlink}")
         get_filename_component(_o_name "${_o}" NAME)
+        set(_candidate "${_publish_dir}/${_o_name}")
+        string(REPLACE "__ACM_OUT__" "${_candidate}" _o_postlink "${_postlink}")
         string(REPLACE "__ACM_NAME__" "${_o_name}" _o_postlink "${_o_postlink}")
         list(APPEND _per_out
-            COMMAND ${CMAKE_COMMAND} -E copy "${_cargo_target_dir}/${_stem}/release/${_b}.exe" ${_o}
+            COMMAND ${CMAKE_COMMAND} -E copy "${_cargo_target_dir}/${_stem}/release/${_b}.exe" "${_candidate}"
             ${_o_postlink})
     endforeach()
+    # Whole-cell cache (tools/vibeos-test/src/cell_cache.rs): the wrapper before the
+    # broker launcher skips the slot queue, cargo and the build script when this cell's
+    # recorded inputs are unchanged, restoring cargo's .exe and depfile; the steps after
+    # cargo run as always. The spec names what the key needs that the argv does not:
+    # cargo's outputs, its depfile, the env block and DEPENDS (a depfile alone misses
+    # import libraries and Cargo.toml files). Not ${_postdep} or the retarget inputs: those
+    # run after cargo, on a copy, so they cannot change what is cached. pefixup is a host
+    # binary whose bytes move with the distro's gcc package, and as an input it kept lanes
+    # built under different gcc updates from ever sharing. VIBEOS_CELL_CACHE=0 turns it off.
+    set(_cell_spec "${CMAKE_CURRENT_BINARY_DIR}/${_tgt}.cell-cache")
+    set(_cell_spec_facts "objs,private-warnings")
+    if(_acm_RESTORE_BODY_ARCHIVES)
+        string(APPEND _cell_spec_facts ",body-archives")
+    endif()
+    set(_cell_spec_text "vibeos-cell-cache-v4\nfacts\t${_cell_spec_facts}\n")
+    foreach(_b IN LISTS _bins)
+        string(APPEND _cell_spec_text "out\t${_cargo_target_dir}/${_stem}/release/${_b}.exe\n")
+    endforeach()
+    string(APPEND _cell_spec_text "depfile\t${_cargo_depfile}\n")
+    foreach(_e IN LISTS _toolchain_env _cargo_env)
+        string(APPEND _cell_spec_text "env\t${_e}\n")
+    endforeach()
+    foreach(_d IN LISTS _srcs _acm_EXTRA_DEPENDS)
+        if(_d MATCHES "^\\$<")
+            string(APPEND _cell_spec_text "input\t${_d}\n")
+        elseif(TARGET "${_d}")
+            get_target_property(_d_type "${_d}" TYPE)
+            # Only target kinds with a file: an INTERFACE or OBJECT library has none
+            # (genincdata_shims), and its consumers' own inputs are in the depfile.
+            if(_d_type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY)$")
+                string(APPEND _cell_spec_text "input\t$<TARGET_FILE:${_d}>\n")
+            endif()
+        elseif(IS_ABSOLUTE "${_d}")
+            string(APPEND _cell_spec_text "input\t${_d}\n")
+        else()
+            string(APPEND _cell_spec_text "input\t${CMAKE_CURRENT_SOURCE_DIR}/${_d}\n"
+                "input\t${CMAKE_CURRENT_BINARY_DIR}/${_d}\n")
+        endif()
+    endforeach()
+    if(_acm_NO_CELL_CACHE)
+        string(APPEND _cell_spec_text "uncached\tNO_CELL_CACHE (a check reads its OUT_DIR)\n")
+    endif()
+    file(GENERATE OUTPUT "${_cell_spec}" CONTENT "${_cell_spec_text}")
+    set(_cell_cache "${REACTOS_SOURCE_DIR}/tools/test-infra" cell-cache --spec "${_cell_spec}" --)
     add_custom_command(
         OUTPUT ${_outs}
+        BYPRODUCTS ${_unstripped}
         # cargo drive of the reactos-link manifest: build.rs links the cmake-built
         # leaf libs / reused objects + self-built rust staticlib into the final PE,
         # then the kind post-link runs. amd64/arm64 and i386 user-mode: stable +
         # builtin triple. i386 kernel kinds: nightly + build-std + the softfloat json.
         COMMAND ${CMAKE_COMMAND} -E env ${_toolchain_env} ${_cargo_env}
-            cargo build --release
+            ${_cell_cache} ${VIBEOS_EDGE_LAUNCHER} cargo build --release
                 --target ${_rust_target}
                 ${_build_std}
                 -p ${_crate} ${_bin_args}
@@ -1189,7 +1245,8 @@ function(add_cargo_module _target _crate _output)
             --target "${_dep_target}" --output "${_depfile}"
             --dependency-source "${CMAKE_BINARY_DIR}/compile_commands.json"
             --dependency-snapshot "${CMAKE_BINARY_DIR}/reactos-link-compile-commands.json"
-        DEPENDS ${_srcs} ${_postdep} ${_acm_EXTRA_DEPENDS} ${_retarget_depfile_inputs}
+            --publish-dir "${_publish_dir}" ${_outs}
+        DEPENDS ${_srcs} ${_postdep} ${_acm_EXTRA_DEPENDS} ${_retarget_depfile_inputs} "${_cell_spec}"
         DEPFILE "${_depfile}"
         JOB_POOL vibeos_cargo_links
         WORKING_DIRECTORY ${_ws}
@@ -1208,6 +1265,8 @@ function(add_cargo_module _target _crate _output)
     endif()
     add_dependencies(${_tgt} reactos_cargo_compile_db)
     set_property(TARGET ${_tgt} PROPERTY CARGO_OUTPUTS ${_outs})
+    # Read by vibeos_add_usermode_target (CMakeMacros.cmake) to leave kernel-mode cells out.
+    set_property(TARGET ${_tgt} PROPERTY VIBEOS_CARGO_KIND ${_acm_KIND})
 
     if(NOT _acm_NO_CD)
         if(NOT _acm_DESTINATION)
@@ -1428,20 +1487,19 @@ if(ARCH STREQUAL "i386")
     set(_spec_stubs_target_dir "${CMAKE_BINARY_DIR}/spec-stubs-core/${_spec_stubs_nightly}")
     set(_spec_stubs_sysroot "${CMAKE_BINARY_DIR}/spec-stubs-core/sysroot")
     set(_spec_stubs_stamp "${_spec_stubs_sysroot}.stamp")
+    # cached.cmake: the build-std run, or the same sysroot from the host store.
     add_custom_command(
         OUTPUT ${_spec_stubs_stamp}
-        COMMAND ${CMAKE_COMMAND} -E env RUSTUP_TOOLCHAIN=${_spec_stubs_nightly}
-            CARGO_TARGET_DIR=${_spec_stubs_target_dir}
-            cargo build --release --locked --target ${_spec_stubs_json} -Z build-std=core
-                --manifest-path ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.toml
-        COMMAND ${CMAKE_COMMAND}
-            -DDEPS=${_spec_stubs_target_dir}/i686-kernel/release/deps
-            -DSYSROOT=${_spec_stubs_sysroot} -DTARGET=i686-kernel
-            -P ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/sysroot.cmake
+        COMMAND ${CMAKE_COMMAND} -DNIGHTLY=${_spec_stubs_nightly}
+            -DSRC=${REACTOS_SOURCE_DIR}/tools/spec-stubs-core -DJSON=${_spec_stubs_json}
+            -DTARGET_DIR=${_spec_stubs_target_dir} -DSYSROOT=${_spec_stubs_sysroot}
+            -P ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/cached.cmake
         COMMAND ${CMAKE_COMMAND} -E touch ${_spec_stubs_stamp}
         DEPENDS ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.toml
+            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/Cargo.lock
             ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/src/lib.rs
             ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/sysroot.cmake
+            ${REACTOS_SOURCE_DIR}/tools/spec-stubs-core/cached.cmake
             ${_spec_stubs_json} ${REACTOS_SOURCE_DIR}/.rust-nightly
         WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
         COMMENT "Building core for spec2def's i386 Rust stubs"
@@ -1458,6 +1516,26 @@ elseif(ARCH STREQUAL "arm64")
 else()
     message(FATAL_ERROR "spec2def Rust stubs: no rustc target for ARCH ${ARCH}")
 endif()
+
+# One standalone `.rs` -> one object, built by the spec stubs' pinned per-arch rustc above
+# (no cargo, so the source is `#![no_std]` and uses no crate). Sets OUT_VAR to the object for
+# a library's source list, so a C library's member goes Rust and stays a member: an archive
+# pulls it only when a link needs one of its symbols (sdk/lib/rust/libcntpr-objects/).
+function(add_rust_object OUT_VAR SRC)
+    get_filename_component(_name ${SRC} NAME)
+    set(_obj ${CMAKE_CURRENT_BINARY_DIR}/rust-objects/${_name}.obj)
+    add_custom_command(
+        OUTPUT ${_obj}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/rust-objects
+        COMMAND ${CMAKE_COMMAND} -E env ${SPEC_STUBS_RUSTC_ENV}
+            rustc ${SPEC_STUBS_RUSTC_FLAGS} ${SRC} -o ${_obj}
+        DEPENDS ${SRC} ${SPEC_STUBS_RUSTC_DEPENDS}
+        WORKING_DIRECTORY ${REACTOS_SOURCE_DIR}
+        COMMENT "Compiling ${_name}"
+        VERBATIM)
+    set_source_files_properties(${_obj} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    set(${OUT_VAR} ${_obj} PARENT_SCOPE)
+endfunction()
 
 # Deferred to the end of the directory that called spec2def(): every module there
 # lists ${file}_stubs.c among its sources, and this swaps it for the Rust object, so

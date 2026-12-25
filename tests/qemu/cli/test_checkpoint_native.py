@@ -20,7 +20,7 @@ def config(tmp_path):
         "work_dir": str(tmp_path / "work"),
         "env": {
             **os.environ,
-            "CP_EVENTS": str(tmp_path / "events"),
+            "VIBEOS_FAKE_CP_EVENTS": str(tmp_path / "events"),
             "VIBEOS_QEMU_LOCK_DIR": str(tmp_path / "locks"),
             "VIBEOS_HOSTLOCK_DIR": str(tmp_path / "host"),
             "VIBEOS_BUILD_POLICY_DIR": str(tmp_path / "policy"),
@@ -41,14 +41,14 @@ def start(session, config):
 
 @pytest.mark.parametrize("state", ["paused", "prelaunch", "debug"])
 def test_native_checkpoint_accepts_real_stopped_states(config, state):
-    config["env"]["CP_STOP_STATE"] = state
+    config["env"]["VIBEOS_FAKE_CP_STOP_STATE"] = state
     with DedicatedSession() as session:
         vm = start(session, config)
         session.call("vm_checkpoint_pause", {"id": vm})
 
 
 def test_native_checkpoint_refuses_internal_error_stop(config):
-    config["env"]["CP_STOP_STATE"] = "internal-error"
+    config["env"]["VIBEOS_FAKE_CP_STOP_STATE"] = "internal-error"
     with DedicatedSession() as session:
         vm = start(session, config)
         with pytest.raises(NativeError, match="did not stop cleanly"):
@@ -56,7 +56,7 @@ def test_native_checkpoint_refuses_internal_error_stop(config):
 
 
 def test_native_checkpoint_any_hmp_error_is_fatal(config):
-    config["env"]["CP_SNAPSHOT_ERROR"] = "device cannot be saved"
+    config["env"]["VIBEOS_FAKE_CP_SNAPSHOT_ERROR"] = "device cannot be saved"
     with DedicatedSession() as session:
         vm = start(session, config)
         with pytest.raises(NativeError, match="cannot be saved"):
@@ -71,9 +71,8 @@ def test_native_checkpoint_restore_verifies_registers_before_continuing(config):
                 "vm_checkpoint_restore",
                 {"id": vm, "manifest": {"registers": "PC=wrong", "vcpus": 1}},
             )
-        events = Path(config["env"]["CP_EVENTS"]).read_text().splitlines()
-        assert "loadvm checkpoint" in events
-        assert "cont" not in events
+        events = Path(config["env"]["VIBEOS_FAKE_CP_EVENTS"]).read_text().splitlines()
+        assert "cont" not in events[events.index("loadvm checkpoint") :]
 
 
 def test_native_checkpoint_restore_verifies_cpu_topology(config):
@@ -87,7 +86,7 @@ def test_native_checkpoint_restore_verifies_cpu_topology(config):
 
 
 def test_native_checkpoint_failure_wins_in_same_serial_chunk(config, tmp_path):
-    config["env"]["CP_SERIAL"] = "SUCCESS\nBUGCHECK 0x1e"
+    config["env"]["VIBEOS_FAKE_CP_SERIAL"] = "SUCCESS\nBUGCHECK 0x1e"
     with DedicatedSession() as session:
         vm = start(session, config)
         result = session.call(
@@ -105,7 +104,7 @@ def test_native_checkpoint_failure_wins_in_same_serial_chunk(config, tmp_path):
 
 
 def test_native_checkpoint_timeout_retains_its_serial_evidence(config, tmp_path):
-    config["env"]["CP_SERIAL"] = "partial progress"
+    config["env"]["VIBEOS_FAKE_CP_SERIAL"] = "partial progress"
     with DedicatedSession() as session:
         vm = start(session, config)
         result = session.call(

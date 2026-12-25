@@ -154,6 +154,7 @@ unsafe extern "C" fn SetUserEnvironmentVariable(
         Buffer = LocalAlloc(LPTR as u32, Length as usize);
         DstValue.Buffer = Buffer as PWSTR;
         if DstValue.Buffer.is_null() {
+            DPRINT1!("LocalAlloc() failed\n");
             return 0i32;
         }
 
@@ -164,6 +165,8 @@ unsafe extern "C" fn SetUserEnvironmentVariable(
             core::ptr::addr_of_mut!(Length),
         );
         if !NT_SUCCESS(Status) {
+            DPRINT1!("RtlExpandEnvironmentStrings_U() failed (Status %lx)\n", Status);
+            DPRINT1!("Length %lu\n", Length);
             if !Buffer.is_null() {
                 LocalFree(Buffer as HGLOBAL);
             }
@@ -200,6 +203,7 @@ unsafe extern "C" fn SetUserEnvironmentVariable(
     }
 
     if !NT_SUCCESS(Status) {
+        DPRINT1!("RtlSetEnvironmentVariable() failed (Status %lx)\n", Status);
         return 0i32;
     }
 
@@ -252,6 +256,7 @@ unsafe extern "C" fn AppendUserEnvironmentVariable(
     );
     LocalFree(Value.Buffer as LPVOID);
     if !NT_SUCCESS(Status) {
+        DPRINT1!("RtlSetEnvironmentVariable() failed (Status %lx)\n", Status);
         return 0u8;
     }
 
@@ -266,6 +271,7 @@ unsafe extern "C" fn GetCurrentUserKey(mut hToken: HANDLE) -> HKEY {
     };
     let mut hKey: HKEY = core::ptr::null_mut::<HKEY__>();
     if GetUserSidStringFromToken(hToken, &raw mut SidString) == 0 {
+        DPRINT1!("GetUserSidStringFromToken() failed\n");
         return core::ptr::null_mut::<HKEY__>();
     }
     Error = RegOpenKeyExW(
@@ -275,7 +281,19 @@ unsafe extern "C" fn GetCurrentUserKey(mut hToken: HANDLE) -> HKEY {
         MAXIMUM_ALLOWED as u32,
         &raw mut hKey,
     ) as i32;
+    if Error == ERROR_FILE_NOT_FOUND as i32 {
+        // No profile is loaded: the user has the default user's settings, as RtlOpenCurrentUser
+        // finds them for HKEY_CURRENT_USER.
+        Error = RegOpenKeyExW(
+            HKEY_USERS,
+            win32macros_rust::wide_bytes!(b".\0D\0E\0F\0A\0U\0L\0T\0\0\0") as LPCWSTR,
+            0 as u32,
+            MAXIMUM_ALLOWED as u32,
+            &raw mut hKey,
+        ) as i32;
+    }
     if Error != ERROR_SUCCESS as i32 {
+        DPRINT1!("RegOpenKeyExW() failed (Error %ld)\n", Error);
         RtlFreeUnicodeString(&raw mut SidString);
         SetLastError(Error as u32);
         return core::ptr::null_mut::<HKEY__>();
@@ -298,6 +316,7 @@ unsafe extern "C" fn GetUserAndDomainName(
 
     Sid = GetUserSid(hToken);
     if Sid.is_null() {
+        DPRINT1!("GetUserSid() failed\n");
         return 0;
     }
 
@@ -387,6 +406,8 @@ unsafe extern "C" fn SetUserEnvironment(
         &mut hEnvKey,
     );
     if Error != ERROR_SUCCESS as LONG {
+        // The C leaves the key out; "Volatile Environment" may be absent, "Environment" may not.
+        DPRINT1!("RegOpenKeyExW(%S) failed (Error %ld)\n", lpSubKeyName, Error);
         SetLastError(Error as DWORD);
         return 0;
     }
@@ -406,6 +427,7 @@ unsafe extern "C" fn SetUserEnvironment(
         core::ptr::null_mut(),
     );
     if Error != ERROR_SUCCESS as LONG {
+        DPRINT1!("RegQueryInfoKeyW() failed (Error %ld)\n", Error);
         RegCloseKey(hEnvKey);
         SetLastError(Error as DWORD);
         return 0;
@@ -502,6 +524,7 @@ unsafe extern "C" fn SetSystemEnvironment(Environment: *mut PWSTR) -> BOOL {
         &mut hEnvKey,
     );
     if Error != (ERROR_SUCCESS as i32) {
+        DPRINT1!("RegOpenKeyExW() failed (Error %ld)\n", Error);
         return 0;
     }
 
@@ -520,6 +543,7 @@ unsafe extern "C" fn SetSystemEnvironment(Environment: *mut PWSTR) -> BOOL {
         core::ptr::null_mut(),
     );
     if Error != (ERROR_SUCCESS as i32) {
+        DPRINT1!("RegQueryInfoKeyW() failed (Error %ld)\n", Error);
         RegCloseKey(hEnvKey);
         return 0;
     }
@@ -607,6 +631,7 @@ pub unsafe extern "system" fn CreateEnvironmentBlock(lpEnvironment: *mut LPVOID,
 
     Status = RtlCreateEnvironment(bInherit as u8, Environment);
     if !NT_SUCCESS(Status) {
+        DPRINT1!("RtlCreateEnvironment() failed (Status %lx)\n", Status);
         SetLastError(RtlNtStatusToDosError(Status) as DWORD);
         return 0;
     }
@@ -685,6 +710,7 @@ pub unsafe extern "system" fn CreateEnvironmentBlock(lpEnvironment: *mut LPVOID,
 
     hKeyUser = GetCurrentUserKey(hToken);
     if hKeyUser.is_null() {
+        DPRINT1!("GetCurrentUserKey() failed\n");
         RtlDestroyEnvironment(*Environment);
         return 0;
     }
@@ -702,6 +728,8 @@ pub unsafe extern "system" fn CreateEnvironmentBlock(lpEnvironment: *mut LPVOID,
             StringCchCopyNW(szValue.as_mut_ptr(), 260, Buffer.as_mut_ptr().offset(MinLen as isize), (Length - MinLen) as usize);
             SetUserEnvironmentVariable(Environment, ENV_HOMEPATH.as_ptr() as LPWSTR, szValue.as_mut_ptr(), 0);
         }
+    } else {
+        DPRINT1!("GetUserProfileDirectoryW failed with error %lu\n", GetLastError());
     }
 
     if GetUserAndDomainName(hToken, &mut lpUserName, &mut lpDomainName) != 0 {

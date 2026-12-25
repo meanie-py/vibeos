@@ -42,7 +42,7 @@ pub static mut gszLogFile: *mut WCHAR = ::core::ptr::null::<WCHAR>() as *mut WCH
 #[no_mangle]
 pub static mut msi_hInstance: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut MsiServer_CF: class_factory = unsafe {
+static mut MsiServer_CF: class_factory =
     class_factory {
         IClassFactory_iface: IClassFactory {
             lpVtbl: &raw const MsiCF_Vtbl,
@@ -50,8 +50,7 @@ static mut MsiServer_CF: class_factory = unsafe {
         create_object: Some(
             create_msiserver as unsafe extern "C" fn(*mut IUnknown, *mut LPVOID) -> HRESULT,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msi): debug channel is provided by the DPRINT1!/TRACE! macros in this crate.
 
@@ -86,9 +85,14 @@ pub unsafe extern "system" fn DllMain(hinstDLL: HINSTANCE, fdwReason: DWORD, lpv
         if !lpvReserved.is_null() {
         } else {
             msi_dialog_unregister_class();
+            // the fusion caches are process-wide since Wine 138d9da3
+            crate::msi::assembly::msi_destroy_assembly_caches();
             msi_free_handle_table();
             free(gszLogFile as *mut ::core::ffi::c_void);
             release_typelib();
+            if !rpc_handle.is_null() {
+                RpcBindingFree(&raw mut rpc_handle); // Wine d1c23af1
+            }
         }
     }
     return (TRUE) as BOOL;

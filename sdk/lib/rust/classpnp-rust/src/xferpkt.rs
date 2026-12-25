@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -609,16 +610,17 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
 
     // enqueue the packet or clean up on failure
     if status >= 0 && !newPkt.is_null() {
-        let mut oldIrql: KIRQL = 0;
         (*newPkt).Fdo = Fdo;
         (*newPkt).DbgPktId = InterlockedIncrement(&raw mut (*fdoData).DbgMaxPktId as *mut i32) as ULONG;
 
-        KeAcquireSpinLock(&mut (*fdoData).SpinLock as *mut _ as *mut usize, &mut oldIrql);
-        InsertTailList(
-            &raw mut (*fdoData).AllTransferPacketsList,
-            &raw mut (*newPkt).AllPktsListEntry,
-        );
-        KeReleaseSpinLock(&mut (*fdoData).SpinLock as *mut _ as *mut usize, oldIrql);
+        with_token::<AtMostDispatch, _>(|mut run| {
+            run.with_spin_lock((&raw mut (*fdoData).SpinLock).cast(), || {
+                InsertTailList(
+                    &raw mut (*fdoData).AllTransferPacketsList,
+                    &raw mut (*newPkt).AllPktsListEntry,
+                );
+            })
+        });
     } else {
         // free all resources in reverse order
         if !newPkt.is_null() {
@@ -643,22 +645,18 @@ pub unsafe extern "C" fn NewTransferPacket(Fdo: PDEVICE_OBJECT) -> PTRANSFER_PAC
 pub unsafe extern "C" fn DestroyTransferPacket(pkt: PTRANSFER_PACKET) {
     let fdo_ext = (*(*pkt).Fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
     let fdo_data = (*fdo_ext).PrivateFdoData;
-    let mut old_irql: KIRQL = 0;
 
     ntkrnl_sys::ASSERT!((*pkt).SlistEntry.Next.is_null());
 
-    KeAcquireSpinLock(
-        (core::ptr::addr_of_mut!((*fdo_data).SpinLock)).cast(),
-        core::ptr::addr_of_mut!(old_irql),
-    );
+    with_token::<AtMostDispatch, _>(|mut run| {
+        run.with_spin_lock((&raw mut (*fdo_data).SpinLock).cast(), || {
+            ntkrnl_sys::ASSERT!(!IsListEmpty(core::ptr::addr_of!((*pkt).AllPktsListEntry)));
+            ntkrnl_sys::ASSERT!(!IsListEmpty(core::ptr::addr_of!((*fdo_data).AllTransferPacketsList)));
 
-    ntkrnl_sys::ASSERT!(!IsListEmpty(core::ptr::addr_of!((*pkt).AllPktsListEntry)));
-    ntkrnl_sys::ASSERT!(!IsListEmpty(core::ptr::addr_of!((*fdo_data).AllTransferPacketsList)));
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*pkt).AllPktsListEntry));
-    InitializeListHead(core::ptr::addr_of_mut!((*pkt).AllPktsListEntry));
-
-    KeReleaseSpinLock((core::ptr::addr_of_mut!((*fdo_data).SpinLock)).cast(), old_irql);
+            RemoveEntryList(core::ptr::addr_of_mut!((*pkt).AllPktsListEntry));
+            InitializeListHead(core::ptr::addr_of_mut!((*pkt).AllPktsListEntry));
+        })
+    });
 
     IoFreeMdl((*pkt).PartialMdl);
     IoFreeIrp((*pkt).Irp);
@@ -1533,7 +1531,7 @@ pub unsafe extern "C" fn SetupModeSenseTransferPacket(
     SrbSetCdbLength(((*Pkt).Srb).cast(), 6u8);
     SrbSetOriginalRequest(((*Pkt).Srb).cast(), ((*Pkt).Irp).cast());
     SrbSetSenseInfoBuffer(((*Pkt).Srb).cast(), core::ptr::addr_of_mut!((*Pkt).SrbErrorSenseData) as _);
-    SrbSetSenseInfoBufferLength(((*Pkt).Srb).cast(), (core::mem::size_of_val(&(*Pkt).SrbErrorSenseData) as u32) as _);
+    SrbSetSenseInfoBufferLength(((*Pkt).Srb).cast(), (core::mem::size_of::<crate::types::_SENSE_DATA_EX>() as u32) as _);
     SrbSetTimeOutValue(((*Pkt).Srb).cast(), (*fdoExt).TimeOutValue);
     SrbSetDataBuffer(((*Pkt).Srb).cast(), ModeSenseBuffer);
     SrbSetDataTransferLength(((*Pkt).Srb).cast(), ModeSenseBufferLen as u32);
@@ -1868,7 +1866,7 @@ unsafe fn ClasspSetupReceiveWriteUsingTokenInformationTransferPacket(
     );
     SrbSetSenseInfoBufferLength(
         ((*Pkt).Srb).cast(),
-        (core::mem::size_of_val(&(*Pkt).SrbErrorSenseData) as u32) as _,
+        (core::mem::size_of::<crate::types::_SENSE_DATA_EX>() as u32) as _,
     );
     SrbSetTimeOutValue(((*Pkt).Srb).cast(), (*fdoExt).TimeOutValue);
     SrbSetDataBuffer(((*Pkt).Srb).cast(), (ReceiveWriteUsingTokenInformationBuffer).cast());

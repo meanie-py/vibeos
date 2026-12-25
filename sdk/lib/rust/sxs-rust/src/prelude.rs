@@ -72,6 +72,7 @@ pub const NAME_ATTR_ID_NAME: name_attr_id = name_attr_id_NAME_ATTR_ID_NAME; // i
 pub const NAME_ATTR_ID_TOKEN: name_attr_id = name_attr_id_NAME_ATTR_ID_TOKEN; // island enum
 pub const NAME_ATTR_ID_TYPE: name_attr_id = name_attr_id_NAME_ATTR_ID_TYPE; // island enum
 pub const NAME_ATTR_ID_VERSION: name_attr_id = name_attr_id_NAME_ATTR_ID_VERSION; // island enum
+pub const NAME_ATTR_ID_LANGUAGE: name_attr_id = 5; // hand: sxs_private.h at Wine d3456332 adds it after VERSION; types_*.rs are from the 10.0 header
 pub const VT_BSTR: DWORD = 8; // cleanmgr-rust/src/prelude.rs
 pub const __WINE_DBCL_TRACE: __wine_debug_class = 3; // appwiz-rust/src/prelude.rs
 extern "C" {

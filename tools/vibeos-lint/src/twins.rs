@@ -276,7 +276,7 @@ pub fn defined_names(text: &str) -> Vec<String> {
     }
     out
 }
-fn crate_of(path: &Path) -> String {
+pub fn crate_of(path: &Path) -> String {
     let mut parts = path.components();
     while let Some(part) = parts.next() {
         if part.as_os_str() == "rust" {
@@ -294,13 +294,38 @@ fn words(text: &str, excluded: &[&str]) -> HashSet<String> {
         .map(str::to_owned)
         .collect()
 }
+/// File-type words, not module names. cppapp names a port `misc_cpp_h.rs`, so "cpp" and "h"
+/// matched every C++ file in the tree: rshell's CRShellClassFactory::CreateInstance paired with
+/// shdocvw/mrulist.cpp's (affinity 1, through "cpp") and inherited a null guard its own C never
+/// had. misc.cpp's in-class definition is not indexed, so the right answer there is no twin.
+const EXTENSION_WORDS: &[&str] = &["c", "cc", "cpp", "cxx", "h", "hpp", "hxx", "inl", "s"];
+/// The repo-relative spelling of a Rust path. Callers pass the ABSOLUTE path
+/// (`root.join(file.path)`), and the checkout's own directory then counted as module words:
+/// in a worktree named `vibeos-framedyn`, mi-rust's `delete` had affinity 1 with
+/// `dll/win32/framedyn/chstring.cpp`'s `operator delete`, and its "dropped null guard" was
+/// a finding in that one worktree only. A twin's path is repo-relative, so this one must be.
+fn repo_relative(path: &Path) -> PathBuf {
+    if let Some(rel) = ROOT.get().and_then(|root| path.strip_prefix(root).ok()) {
+        return rel.to_path_buf();
+    }
+    if path.is_absolute() {
+        // No root recorded (a unit test, or a path from another checkout): the tree's own
+        // layout starts at its first top-level directory a Rust crate can live under.
+        let parts: Vec<_> = path.components().collect();
+        if let Some(i) = parts.iter().position(|c| c.as_os_str() == "sdk") {
+            return parts[i..].iter().collect();
+        }
+    }
+    path.to_path_buf()
+}
 pub fn affinity(rust_path: &Path, twin: &Function) -> usize {
+    let rust_path = &repo_relative(rust_path);
     let mut common = words(
         &rust_path.to_string_lossy(),
         &["", "src", "rust", "rs", "sdk", "lib"],
     );
     common.extend(words(&crate_of(rust_path), &["", "rust"]));
-    let c_words = words(&twin.path.to_string_lossy(), &[]);
+    let c_words = words(&twin.path.to_string_lossy(), EXTENSION_WORDS);
     common.intersection(&c_words).count()
 }
 pub fn same_module(rust_path: &Path, twin: &Function) -> bool {
@@ -321,10 +346,23 @@ pub fn same_module(rust_path: &Path, twin: &Function) -> bool {
     }
     !crate_words.is_disjoint(&twin_words)
 }
+/// The one twin to compare with: of the ones in the same module, the one whose path shares the
+/// most words. `freeldr/arch/i386/hwacpi.c` and `arch/uefi/uefihw.c` both have a DetectAcpiBios;
+/// two that share equally many settle nothing.
+pub fn closest<'a>(rust_path: &Path, twins: &'a [Function]) -> Option<&'a Function> {
+    let here: Vec<_> = twins.iter().filter(|t| same_module(rust_path, t)).collect();
+    let most = here.iter().map(|t| affinity(rust_path, t)).max()?;
+    let mut best = here.into_iter().filter(|t| affinity(rust_path, t) == most);
+    let one = best.next()?;
+    best.next().is_none().then_some(one)
+}
 /// The repo root the corpus was loaded from, for reading a twin's CMakeLists.txt.
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 pub fn set_root(root: &Path) {
     let _ = ROOT.set(root.to_path_buf());
+}
+pub(crate) fn root() -> &'static Path {
+    ROOT.get().map_or(Path::new("."), PathBuf::as_path)
 }
 /// Does the CMakeLists.txt beside `c_path` name `krate` (`ddraw-rust`)? A cohab flip writes
 /// "replaced by Rust (sdk/lib/rust/<crate>/...)" there, which settles a tie between two C
@@ -432,6 +470,10 @@ impl CIndex {
     pub fn file_text(&self, path: &Path) -> Option<&str> {
         self.blanked.get(path).map(String::as_str)
     }
+    /// Every indexed C file, as (path, blanked text).
+    pub fn files(&self) -> impl Iterator<Item = (&Path, &str)> {
+        self.blanked.iter().map(|(p, t)| (p.as_path(), t.as_str()))
+    }
     /// Match Python's local lookup: unlike global get, this intentionally has no
     /// defined_names gate, because its caller has already identified the C file.
     pub fn in_file(&self, path: &Path, name: &str) -> Vec<Function> {
@@ -474,6 +516,12 @@ mod tests {
             params: String::new(),
             ret: String::new(),
         }
+    }
+    #[test]
+    fn a_file_extension_is_not_module_affinity() {
+        let rust = Path::new("sdk/lib/rust/rshell-rust/src/rshell/misc_cpp_h.rs");
+        assert_eq!(affinity(rust, &function("dll/win32/shdocvw/mrulist.cpp")), 0);
+        assert_eq!(affinity(rust, &function("base/shell/rshell/misc.cpp")), 2);
     }
     #[test]
     fn masks_preserve_offsets_and_newlines() {
@@ -590,5 +638,12 @@ mod tests {
             0
         );
         assert_eq!(index.in_file(Path::new("dll/a.c"), "callback").len(), 1);
+    }
+    #[test]
+    fn the_checkouts_own_directory_is_not_module_affinity() {
+        let rust = Path::new("/home/u/vibeos-framedyn/sdk/lib/rust/mi-rust/src/options.rs");
+        assert_eq!(affinity(rust, &function("dll/win32/framedyn/chstring.cpp")), 0);
+        let rel = Path::new("sdk/lib/rust/mi-rust/src/options.rs");
+        assert_eq!(affinity(rel, &function("dll/win32/framedyn/chstring.cpp")), 0);
     }
 }

@@ -1,0 +1,30 @@
+# The i386 Wine suites wow64-wine:amd64 runs under WoW64, one per line. Read by build.sh (the
+# lists it writes and the exes it checks), by payload.yaml's staging (one binaries entry each:
+# build.sh refuses a suite without one) and by the gate's i386 test-tree build
+# (gate_child::wow64_suites), so the three cannot drift. user32 first (the original P2 oracle),
+# then msxml3 and the portwinetest set: x64-primary-plan.md, Cut plan P2.
+user32
+msxml3
+pdh
+wtsapi32
+imagehlp
+credui
+ntdsapi
+jsproxy
+sti
+wmiutils
+sxs
+inetmib1
+twain_32
+activeds
+xinput1_3
+msrle32
+oledlg
+propsys
+cryptnet
+oleacc
+hlink
+shcore
+mstask
+msvcrt
+ucrtbase

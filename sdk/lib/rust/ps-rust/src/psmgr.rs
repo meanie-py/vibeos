@@ -214,7 +214,7 @@ unsafe fn PspLookupKernelUserEntryPoints() -> NTSTATUS {
     // three (measured: 0 occurrences, vs 3 each for the four dispatchers above).
     // They exist to let the kernel fix up a fault *inside* the x86 user-mode
     // SLIST pop, whose read-Next-then-CAS window arm64's LL/SC/LSE form does not
-    // have; the only consumer in the tree is ke/i386/traphdlr.rs.
+    // have; the only consumer was the i386 trap handler, now retired.
     //
     // Looking them up unconditionally therefore failed on EVERY arm64 boot with
     // STATUS_PROCEDURE_NOT_FOUND, and because this function returns early, that
@@ -231,6 +231,7 @@ unsafe fn PspLookupKernelUserEntryPoints() -> NTSTATUS {
             &raw mut KeUserPopEntrySListEnd,
         );
         if status < 0 {
+            DPRINT1!("this not found\n");
             return status;
         }
 
@@ -239,6 +240,7 @@ unsafe fn PspLookupKernelUserEntryPoints() -> NTSTATUS {
             &raw mut KeUserPopEntrySListFault,
         );
         if status < 0 {
+            DPRINT1!("this not found\n");
             return status;
         }
 
@@ -247,6 +249,7 @@ unsafe fn PspLookupKernelUserEntryPoints() -> NTSTATUS {
             &raw mut KeUserPopEntrySListResume,
         );
         if status < 0 {
+            DPRINT1!("this not found\n");
             return status;
         }
     }

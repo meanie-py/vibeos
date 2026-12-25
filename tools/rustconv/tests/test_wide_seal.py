@@ -47,6 +47,19 @@ def test_a_declared_array_restores_inline_with_its_own_length():
     assert restored == ("static CLS: [u16; 5] = [0x0045u16, 0x0064, 0x0069, 0x0074, 0x0000];")
 
 
+def test_a_token_written_as_the_declared_type_restores_as_that_type():
+    """mshtml navigate.c: `static content_typeW: TOKEN = TOKEN;`. The value in type position
+    did not parse, which hid a paid body from the stitch; the contract gave the type."""
+    sealed = seal_wide_literals(
+        "static const WCHAR content_typeW[] = {'c','t',0};\nstrcmpiW(h, content_typeW);"
+    )
+    assert sealed.wides[0].rust_type == "[u16; 3]"
+    restored = unseal_wide_literals(
+        "static content_typeW: __RUSTCONV_WIDE_0000__ = __RUSTCONV_WIDE_0000__;", sealed
+    )
+    assert restored == "static content_typeW: [u16; 3] = [0x0063u16, 0x0074, 0x0000];"
+
+
 def test_sizeof_wants_the_array_not_the_pointer():
     """60 sites. `.as_ptr()` under a `sizeof` measures a pointer and is silently wrong."""
     sealed = seal_wide_literals('n = sizeof(L"ab");')
@@ -54,6 +67,14 @@ def test_sizeof_wants_the_array_not_the_pointer():
     assert unseal_wide_literals("let n = size_of_val(&__RUSTCONV_WIDE_0000__);", sealed) == (
         "let n = size_of_val(&[0x0061u16, 0x0062, 0x0000]);"
     )
+
+
+def test_a_token_in_a_turbofish_restores_as_the_array_type():
+    """inetcomm MimeOleObjectFromMoniker: `sizeof(L"mhtml:")` came back as
+    `size_of::<TOKEN>()`; the value there does not parse, and the body was bought twice."""
+    sealed = seal_wide_literals('n = sizeof(L"ab");')
+    got = unseal_wide_literals("let n = core::mem::size_of::<__RUSTCONV_WIDE_0000__>();", sealed)
+    assert got == "let n = core::mem::size_of::<[u16; 3]>();"
 
 
 def test_a_wide_character_restores_as_one_code_unit():

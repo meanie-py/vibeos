@@ -6,6 +6,7 @@
 //! Bus_InitializePdo.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals, unused)]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::shared::*;
 use core::ffi::{c_char, c_int, c_void};
 use core::ptr::{addr_of_mut, null_mut};
@@ -61,7 +62,7 @@ const TAG_DpcA: u32 = u32::from_be_bytes([b'D', b'p', b'c', b'A']);
 const ACPI_STATE_D0: c_int = 0;
 const ACPI_STATE_D1: c_int = 1;
 const ACPI_STATE_D2: c_int = 2;
-const ACPI_STATE_D3: c_int = 3;
+const ACPI_STATE_D3_HOT: c_int = 3;
 
 #[inline]
 fn NT_SUCCESS(status: NTSTATUS) -> bool {
@@ -495,7 +496,7 @@ pub unsafe extern "C" fn Bus_InitializePdo(Pdo: PDEVICE_OBJECT, FdoData: PFDO_DE
         x if x == ACPI_STATE_D0 => PowerDeviceD0,
         x if x == ACPI_STATE_D1 => PowerDeviceD1,
         x if x == ACPI_STATE_D2 => PowerDeviceD2,
-        x if x == ACPI_STATE_D3 => PowerDeviceD3,
+        x if x == ACPI_STATE_D3_HOT => PowerDeviceD3,
         _ => {
             DPRINT1!("Unknown power state\n");
             PowerDeviceUnspecified
@@ -526,10 +527,12 @@ pub unsafe extern "C" fn Bus_InitializePdo(Pdo: PDEVICE_OBJECT, FdoData: PFDO_DE
         }
     }
 
-    ExAcquireFastMutex(addr_of_mut!((*FdoData).Mutex));
-    InsertTailList(addr_of_mut!((*FdoData).ListOfPDOs), addr_of_mut!((*pdoData).Link));
-    (*FdoData).NumPDOs += 1;
-    ExReleaseFastMutex(addr_of_mut!((*FdoData).Mutex));
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_fast_mutex(addr_of_mut!((*FdoData).Mutex).cast(), || {
+            InsertTailList(addr_of_mut!((*FdoData).ListOfPDOs), addr_of_mut!((*pdoData).Link));
+            (*FdoData).NumPDOs += 1;
+        })
+    });
 
     // This should be the last step in initialization.
     (*Pdo).Flags &= !DO_DEVICE_INITIALIZING;

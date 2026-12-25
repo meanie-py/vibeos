@@ -11,7 +11,7 @@ Read this when you need a command, a path, or a platform detail. Related deeper 
 `tests/qemu/cli/README.md`, `qemu/README.md`.
 Native lint and generator authoring: `tools/vibeos-lint/README.md` and
 `tools/vibeos-codegen/README.md`. Next tooling phase:
-[`build-infra-rust-plan.md`](build-infra-rust-plan.md).
+[`build-infra-native.md`](build-infra-native.md).
 
 ---
 
@@ -30,7 +30,7 @@ vibeos/                          # Git repo root (renamed from reactos/)
 │   ├── mkramdisk.sh             # Create ARM64 ramdisk + boot images
 │   ├── boot.img                 # FAT32 EFI boot disk (ARM64, gitignored)
 │   ├── ramdisk.img              # FAT32 ramdisk with ReactOS files (ARM64, gitignored)
-│   ├── QEMU_EFI.fd              # ARM64 UEFI firmware (EDK2, gitignored)
+│   ├── QEMU_EFI.fd              # ARM64 UEFI firmware (EDK2; not in git, provisioned from ~/.local/share/vibeos/firmware)
 │   └── mouse_click.py           # Host-side mouse injection script
 ├── docs/
 │   ├── product/                 # Roadmaps, status updates
@@ -43,8 +43,8 @@ vibeos/                          # Git repo root (renamed from reactos/)
 
 ## Landing your work — message the integrator
 
-Lanes do not land themselves. Commit, run `./vibeos-cli check` and the tests for what you
-touched, then message the integration session (`merge-integrator` / `vibeos-integration-*` in
+Lanes do not land themselves. Commit, run the handbook's
+[pre-request checks](agent-handbook.md#before-you-send-a-merge-request), then message the integration session (`merge-integrator` / `vibeos-integration-*` in
 `ListAgents`) with `merge <branch> @ <sha> — <what it is, what it touches>`, and keep working.
 It merges every pending lane into one batch, resolves conflicts itself, runs the full 3-arch
 gate once, pushes, and messages you the result. Its brief:
@@ -72,32 +72,20 @@ merges those files as plain text, as before.
 
 ### Which local gate to run BEFORE submitting — and never DURING
 
-`land` gates for you, so these are about not wasting a 25-minute queue wait on something you
-could have caught in seconds. Every line below is a batch that actually bounced.
+**What to run is listed once, in the handbook: ["Before you send a merge
+request"](agent-handbook.md#before-you-send-a-merge-request).** In short: build and smoke one arch,
+then `check` and `check-tooling`; the integrator's gate does all three arches. This section covers
+when to run them, and how to read a failure that isn't your change's fault.
 
-- **`./vibeos-cli check --arch i386`** when the lane adds translated `.rs`. An UNBUILT crate is
-  covered only by `verify_c_signatures`, which has caught real signature bugs in crates no
-  compiler had ever read (wldap32's `ldap_value_freeA/W` lost a `*`; netcfgx's `MoveItem` had
-  `INT_PTR` for `INT`). A signature fix usually needs the BODY's casts fixed with it.
-- **`./vibeos-cli check-tooling`** when the lane touches `tools/*.py`. `ruff check` plus a `-k`
-  pytest subset is NOT this gate: `ruff format --check` is a separate check inside it, and one
-  unformatted dict literal bounced a batch as TOOLING_FAIL after the full queue wait.
-- **`./vibeos-cli check`** before any submission. It runs every source scanner and FAILS on a
-  NEW finding with or without `--strict` (until 2026-10-16 it only warned, so it went green on
-  exactly what the landing gate rejects as LINT_FAIL). `--strict` adds only the coverage rule and
-  the per-arch guards. (`scan_unpruned_walk` once bounced a batch for a bare `rglob("*.rs")`
-  over a crate — a crate's `target/` holds generated copies of its own modules, so an unpruned
-  walk answers questions from build artifacts. Use `tools/source_walk.py source_files()`.)
-- **`./vibeos-cli difftest`** when the lane wires a new `.rs` into `msvcrt-crt-rust` /
-  `cnt-rust` / `rtl-rust`. The host harness links the subject crate beside the reference C, so a
-  new `#[no_mangle]` can collide with a test's own fake stub or the reference TU's data globals
-  — file.c's flip bounced DIFFTEST_FAIL on ten duplicate symbols. `check` cannot see that,
-  because nothing links there.
+`check` fails on a NEW finding with or without `--strict`, which adds only the coverage rule and the
+per-arch guards. One finding that surprises people is `scan_unpruned_walk`: a bare `rglob("*.rs")`
+over a crate also walks its `target/`, which holds generated copies of its own modules. Use
+`tools/source_walk.py source_files()`.
 
 **BEFORE, never DURING.** Running any of these — or a build — while the integrator is gating your
 lane starves its smoke: one net test timed out at ~186s against ~44s passing and bounced the
-batch NET_FLAKE, and the gate's three retries all fire inside the same window, so they cannot
-rescue it. `./vibeos-cli host-status`, send the merge request, then leave the host alone. Backgrounding
+batch NET_FLAKE. Only a starved lane's reruns and a net flake's last one wait for the gate's other
+lanes, and none of them waits for yours. `./vibeos-cli host-status`, send the merge request, then leave the host alone. Backgrounding
 `check-tooling` and editing while it runs fails `receipt-validation` with "Tooling inputs changed during
 checks" — which reads exactly like an intermittent flake and is not one.
 
@@ -219,6 +207,45 @@ After modifying a `CMakeLists.txt` or `.cmake` file, re-run cmake before buildin
 bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ dir)
 ```
 
+### New worktrees, the cell cache, and what a rebuild costs (2026-12-20)
+
+- **A new worktree:** `./vibeos-cli build --arch i386 --seed` clones the last landed i386
+  build (a read-only snapshot under `~/.local/share/vibeos/seeds/<arch>`, `VIBEOS_SEED_DIR`)
+  by XFS reflink, then dates your sources by content and builds only what differs. It took
+  210 s to a usable build where a cold one takes over 100 min. Each integrator landing
+  publishes a fresh i386 snapshot (`land --direct`, stage `seed:i386`). `--seed` refuses when
+  the build dir already exists, there's no snapshot, the snapshot's commit isn't behind
+  HEAD, the toolchain differs, or store archives it needs were collected; then build
+  normally. amd64 and arm64 have no published snapshot yet, so build those normally.
+- **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
+  to re-seed it.
+- **The whole-cell cache** wraps every cargo cell (`tools/test-infra cell-cache`). An
+  unchanged cell restores its `.exe` and depfile in about 0.1 s instead of running cargo.
+  Each cell prints one stderr line: `cell-cache: <cell>.exe hit <key> (Ns)`, `miss,
+  recorded`, `miss, not recorded: <why>`, `miss (failed)` or `bypass: <why>`. The cache is
+  shared by every worktree at `$VIBEOS_ARTIFACT_STORE_ROOT/cells-v2` (default
+  `~/vibeos-artifact-store/cells-v2`), capped by `VIBEOS_CELL_CACHE_MAX_GIB` (default 40).
+  A hit and a recording name their entry and the worktree and commit that built it; the
+  entry's `by-<inputs>` file holds the same. `cells-v1` is retired (2026-12-21: seeded trees
+  could have recorded old code there) and goes once no lane's tools read it.
+  `VIBEOS_CELL_CACHE=0` turns it off, and `VIBEOS_EMIT_LLVM_IR`, `VIBEOS_LINK_MAP`,
+  `VIBEOS_LINK_TRACE` and `VIBEOS_ARTIFACT_VERIFY_NONCE` bypass it. A restored `.exe` has a
+  `<exe>.cell-cache` marker beside it. Known gap: when the harness binary isn't current the
+  cell runs uncached and prints no line (owed: a loud `bypass` line).
+- **What still relinks every cell:** a change to the store identity (code in the build
+  drivers that sets compile options) or to the toolchain. Adding a crate, editing tool
+  tests, comments and `#[cfg(test)]` code no longer do (cell-fanout, 2026-12-19; the rules for
+  new Rust edges are in `build-system.md`, "What of the workspace and the tools reaches
+  every cell").
+- **Disk:** a build is charged `REQUESTS["build"]` (`diskspace.rs`) at admission and gives it back as it nears the end
+  (`build-system.md`, disk admission).
+
+**Build i386 before amd64** when building several arches. amd64's configure snapshots
+build-i386's modules for SysWOW64 and refuses an incomplete set (`WOW64 E4: SysWOW64 import
+closure INCOMPLETE ... UNRESOLVED import comctl32.dll`). After a change that relinks every
+cargo cell, build-i386 lacks those DLLs until i386 itself is rebuilt; the order
+arm64, amd64, i386 hit this on 2026-12-13.
+
 ### Long work gets DETACHED; the watcher is expendable
 
 Agent background tasks on this box are killed, often within minutes, with
@@ -257,6 +284,14 @@ artifact and that marker, never by a watcher's exit code — and when a watcher 
 - **16-bit assembly:** Homebrew `i686-w64-mingw32-gcc` for boot sectors/frldr16/MVDM (Clang can't handle `.code16`)
 - **Output format:** PE-COFF (Windows executables/DLLs), not ELF
 
+**Formatting Rust: `./vibeos-cli fmt`, never `cargo fmt -- <file>`** (which ignores the path and
+formats the whole crate) **nor `rustfmt <file>`** (which follows every module into the generated types
+files: 17.9G for one crate). It formats the `.rs` files your branch changed, committed or not, against
+`origin/master` (`--untracked` for new ones, or name them), each with its own crate's edition, and
+applies only rustfmt's hunks that touch lines you changed, because many files are not rustfmt-clean on
+master. Generated files are left alone. `--check` reports; `--whole-file` formats all of it. After a
+scripted edit, `--parse` lists every `.rs` file in the tree that no longer parses, and formats nothing.
+
 ### Rust is on PINNED STABLE — write stable Rust (2026-07-12)
 
 **The Rust tree builds on stable rustc** (pinned in `rust-toolchain.toml`). Your new code
@@ -266,9 +301,10 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The **one** sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
+The main sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
 `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the wow64 lane.
+provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the i386 kernel.
+The i386 spec stubs (`tools/spec-stubs-core`) also build on it, until i386 user mode may assume SSE2.
 amd64/arm64 build the **builtin triples** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
@@ -559,14 +595,14 @@ mcopy -o -i qemu/boot.img qemu/ramdisk.img ::/ramdisk.img
 source .venv/bin/activate
 
 # Full test (clean Rust rebuild + boot + static analysis) — ~5 min per arch
-pytest tests/qemu/test_smoke.py -v --arch i386 --timeout 600
 pytest tests/qemu/test_smoke.py -v --arch amd64 --timeout 600
+pytest tests/qemu/test_smoke.py -v --arch arm64 --timeout 600
 
 # Fast iteration (skip nuclear rebuild) — ~30s per arch
-pytest tests/qemu/test_smoke.py -v --arch i386 --timeout 300 --skip-clean-build
+pytest tests/qemu/test_smoke.py -v --arch amd64 --timeout 300 --skip-clean-build
 
 # Static analysis only (no QEMU boot)
-pytest tests/qemu/test_smoke.py -v --arch i386 -k "sacred_primitives or no_unexpected_ud2" --skip-clean-build
+pytest tests/qemu/test_smoke.py -v --arch amd64 -k "sacred_primitives or no_unexpected_ud2" --skip-clean-build
 ```
 
 **IMPORTANT:** Cargo's incremental cache can mask regressions. Always run WITHOUT `--skip-clean-build` for final verification before committing. The clean build nukes `rust-kernel-target/` to ensure deterministic results.
@@ -580,6 +616,9 @@ re-run without it.
 Smoke/CLI harness internals (`vm.py`/`conftest.py`/`serial_client.py`/`qmp_client.py`/`debugcon.py`, boot media, QEMU backends + acceleration (windows-host TCG default / native KVM / WHPX opt-in), resource caps, debugcon boot tracing, test lifecycle): `tests/qemu/cli/README.md`.
 
 ### Guest-side grading: modrun's devices and the guest GL
+
+One suite alone takes a boot instead of 20 minutes: set `MODRUN_SUITES=<module>` (comma-separated)
+for both `VIBEOS_PAYLOAD=modrun ./vibeos-cli build` and the smoke.
 
 `--payload modrun` (`tools/payloads/modrun/`) boots with 1.5G and an AC97 sound card pinned at
 PCI slot 0x1e (`payload.yaml`), so dsound reaches a real wave device on x86. The d3d8/d3d9
@@ -665,7 +704,7 @@ sdk/lib/rust/
 └── ir-output/              # rustc IR dumping helper
 ```
 
-The structure isn't an exhaustive list — the workspace has ~250 members today. The principle is: anything that's pure-algorithm with a clean FFI surface gets factored into its own rlib so the workspace `lto=false` + `cgu=256` firewall keeps callers and callees in separate codegen units. (That firewall's *original* job — blocking LLVM's captures(none) volatile-blind miscompile across CGU boundaries — is **toolchain-fixed on LLVM ≥ 21**: we ship rustc 1.92 / LLVM 21.1.3, which respects volatile stores in attribute deduction (see rust-kernel-patterns.md "RESOLVED AT THE TOOLCHAIN"). The firewall *stays* as belt-and-suspenders and because it still firewalls the **toolchain-independent** ABI-mismatch `noreturn`/ud2 cascade; `tools/scan_captures.py` is the tripwire to rerun after each toolchain bump in case a future LLVM regresses it.) The **crate-split** effort (docs/engineering/ntoskrnl-crate-split-plan.md) applies that same principle to the kernel itself for a second reason — cutting the edit→rebuild loop, since rustc's frontend is whole-crate.
+The structure isn't an exhaustive list — the workspace has ~250 members today. The principle is: anything that's pure-algorithm with a clean FFI surface gets factored into its own rlib so the workspace `lto=false` + `cgu=256` firewall keeps callers and callees in separate codegen units. (That firewall's *original* job — blocking LLVM's captures(none) volatile-blind miscompile across CGU boundaries — is **toolchain-fixed on LLVM ≥ 21**: we ship rustc 1.92 / LLVM 21.1.3, which respects volatile stores in attribute deduction (see rust-kernel-patterns.md "RESOLVED AT THE TOOLCHAIN"). The firewall *stays* as belt-and-suspenders and because it still firewalls the **toolchain-independent** ABI-mismatch `noreturn`/ud2 cascade; `tools/audit-captures.sh <arch>` (the `scan_captures` rule) is the tripwire to rerun after each toolchain bump in case a future LLVM regresses it.) The **crate-split** effort (docs/engineering/ntoskrnl-crate-split-plan.md) applies that same principle to the kernel itself for a second reason — cutting the edit→rebuild loop, since rustc's frontend is whole-crate.
 
 ### Rust Targets (GNU/LLVM, not MSVC)
 - **ARM64:** `aarch64-pc-windows-gnullvm`
@@ -693,7 +732,7 @@ Principles:
 - **`#[no_mangle] extern "stdcall"`** on i686-gnu correctly produces `_Name@N` decoration
 - **`#[export_name]` gets double-decorated** on i686-gnu with stdcall — use `#[no_mangle]` instead
 - **i386 SList Pop must be `global_asm!`** — `KiCheckForSListFault` checks exact instruction bytes (0x8B 0x18)
-- **NTAPI vs cdecl ABI** matters per arch: i386 NTAPI = stdcall (`_Name@N`), amd64/arm64 NTAPI = cdecl (just `Name`). `extern "system"` resolves to the right thing per arch. Mismatched `extern "C"` vs `extern "system"` declarations across rlibs link silently on amd64/arm64 but break i386. Detect with `tools/rustconv/rustconv/verify_ffi.py` (the gate's workspace-wide ABI checker; `verify_abi.py` is the narrower calling-convention-only variant it grew out of).
+- **NTAPI vs cdecl ABI** matters per arch: i386 NTAPI = stdcall (`_Name@N`), amd64/arm64 NTAPI = cdecl (just `Name`). `extern "system"` resolves to the right thing per arch. Mismatched `extern "C"` vs `extern "system"` declarations across rlibs link silently on amd64/arm64 but break i386. Detect with the `verify_ffi` lint rule (`./vibeos-cli lint --rules verify_ffi`; the gate's workspace-wide ABI checker; `verify_abi.py` is the narrower calling-convention-only variant it grew out of).
 - **Cross-DLL data imports** (HAL referencing kernel-data exports like `KdDebuggerNotPresent`, `KeServiceDescriptorTable`): need `#[link(name = "ntoskrnl", kind = "raw-dylib")]` on the extern static block. `postprocess_bindgen.py --hal` adds this automatically for the 41 affected externs.
 
 ### ntkrnl-sys — Kernel FFI Declarations Crate (overview)
@@ -796,9 +835,9 @@ Two things it will not do. It **hard-fails** on a missing build dir or a graph o
 a CMakeLists edit, rather than reporting the smaller tree a partial answer produces (fix:
 `./vibeos-cli build --arch <a>`); and `--check` **fails on a compiled source that matches
 no rule**, so a new top-level area has to be classified before the ledger prints at all —
-the same ratchet `vendored.py --check` applies to a new vendor drop. Coverage is computed
-from the `Rust twin` column (the module has a crate in `sdk/lib/rust/`), never from
-"out of build", because out-of-build also holds upstream C this port never compiled.
+the same ratchet `vendored.py --check` applies to a new vendor drop. The figure to drive
+to zero is `Live C` per surface; there is no coverage percentage, and C outside every build
+graph is not read (so deleting translated C cannot move a number).
 
 It is a LINE ledger, not a symbol one: for who backs a specific export ask
 `tools/codegen export-census`, and for whether a flip took at the symbol level ask
@@ -842,91 +881,96 @@ python3 tools/vendor_move_plan.py --tree <vendored path> # every reference to on
 
 Lists every reference that pins a vendored tree to its path — relative CMake, `.cmake`
 fragments, bindgen scripts, include-root consumers, and paths built from variables —
-before anyone runs `git mv`. Plan and hazards: `docs/engineering/vendor-relocation-plan.md`.
+before anyone runs `git mv`. Plan and hazards: `docs/engineering/archive/vendor-relocation-plan.md`.
 ### Static Analysis Tools
 
+Every source/binary scanner is a Rust rule in `tools/vibeos-lint/src/{rules,binary}/`, run through
+the front door. There are no standalone `scan_*.py` / `lint_kernel.py` / `verify_*.sh` scripts any
+more (do not add Python lint checkers); a rule's accepted debt lives in
+`tools/lint-baseline/<rule>.txt` and the gate is "0 NEW vs baseline".
+
+The rules that compare translated Rust with its C twin read flipped C from
+`VIBEOS_C_ORACLE_ROOT` when it is set (a tree laid out like the repo; `tools/codegen upstream
+oracle`, which will make it, is planned and not built yet), else from the repo; findings name the repo path either way. Which TUs are
+flipped comes from `tools/cohab-registry.json`, and `scan_missing_c_twin` fails on a row whose C
+is in neither place. Before deleting flipped C, regenerate the registry
+(`tools/codegen cohab-registry`): a flip it does not list is invisible to both.
+
+One rule is a numeric ratchet instead: `scan_unsafe_surface` holds each `sdk/lib/rust` crate's
+unsafe fns + outermost unsafe blocks outside unsafe fns (neutral to an
+`unsafe_op_in_unsafe_fn` rollout) at exactly its row in
+`tools/lint-baseline/unsafe_surface_counts.txt`. Growth fails with the delta, and so does a row
+above the actual count (hidden headroom); a new crate with no row is admitted, unguarded, with
+an INFO line. After a burn-down, or to add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
+(about 4 s) and commit the file.
+
+A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
+`--hal-pic`) is type-checked by `check-tooling`'s `rust:escape-hatch-flavors` check; when you add such
+an opt-out, add its (package, target, features) row to `ESCAPE_HATCH_FLAVORS` in
+`tools/vibeos-test/src/tooling.rs`, or it will rot unseen.
+
 ```bash
-# Check for LLVM miscompilation (ud2 in named functions)
-python3 tools/scan_ud2.py build-i386              # Report all ud2
-python3 tools/scan_ud2.py --check build-i386      # Exit 1 if unexpected ud2
+./vibeos-cli check                      # all source rules, 0-NEW-vs-baseline gate
+./vibeos-cli check --strict --arch amd64   # also the binary rules (need a build)
+./vibeos-cli lint --list-rules          # every native rule/check name
+./vibeos-cli lint --arch amd64 --rules <name>   # one rule (binary rules need that arch's build)
+# suppress a verified false positive at the site: `// nolint: <tag> (reason)`
+```
 
-# Check for unprotected output pointer writes (captures(none) vulnerable)
-python3 tools/lint_kernel.py                       # Report all violations
-python3 tools/lint_kernel.py --fix                 # Show suggested fixes
-python3 tools/lint_kernel.py path/to/file.rs       # Single file
+Rules agents meet most (rule name -> what it guards):
 
-# Check sacred primitives survive optimization (KfRaiseIrql, KeAcquireSpinLock)
-bash tools/verify_sacred_primitives.sh build-i386
+- `scan_ud2` (binary): `ud2` (0f 0b) in named functions - LLVM proved the body has UB; on LLVM >= 21
+  almost always an ABI mismatch (the captures(none) volatile-blind root is toolchain-fixed, see
+  rust-kernel-patterns.md "RESOLVED AT THE TOOLCHAIN"). Also wired into smoke as `test_no_unexpected_ud2`.
+- `sacred_primitives` (binary): `KfRaiseIrql`/`KeAcquireSpinLock`-class primitives survive optimization.
+- `lint_kernel` (source): `*OutputParam = value` writes in `#[no_mangle]` fns that skip `write_volatile`.
+- `verify_constants`: constant values vs the C headers' curated catalog (add a header to the catalog
+  when `scan_const_contradictions` finds a family; don't "fix" coverage by sweeping all 2216 headers -
+  tried, 486 findings, nearly all cross-header name collisions, field manual §9.113b).
+- `scan_const_contradictions`: no oracle, total coverage: "our tree spells one name two ways, so one is
+  wrong". Baseline = debt + work queue. Use it together with `verify_constants` (§9.113a/b).
+- `verify_ffi`: workspace-wide ABI checker (`verify_abi` was folded into it).
+- `scan_silent_failures`: bare `loop {}` spins, `unwrap`/`expect` in kernel code, swallowed `Err` arms.
+  Suppress a sanctioned loud halt with `// nolint: silent-failure (reason)`.
+- `scan_magic_offsets`: hand-written NUMERIC struct offsets (MMPFN offset-shift / KTHREAD.Teb-0x1e8 drift
+  class; `verify_offsets.py` proves bindgen DECLS, this catches USAGE sites). Fix =
+  `core::mem::offset_of!(bindgen type, field)`, never a bare number. Suppress: `// nolint: magic-offset (reason)`.
+- `scan_bugcheck_codes`: numeric bugcheck STOP CODES (§9.113: the LLM invented the number for 61 of ~115
+  translated `KeBugCheck(SYMBOL)` calls - plausible, self-consistent, naming the WRONG subsystem; invisible
+  to rustc and smoke until the kernel is already dying). Empty baseline - keep it at 0. Fix =
+  `KeBugCheckEx(ntkrnl_sys::bugcodes::NAME, ...)`; regenerate the table with `python3 tools/gen_bugcodes.py`;
+  suppress a deliberate non-code with `// nolint: bugcheck-code (reason)`.
+- `lint_wide_strings` (binary): hand-encoded UTF-16 `b"..."` literals - C-octal confusion and odd lengths.
+- `scan_captures` (binary): captures(none)-class post-opt IR audit (POISON_ARG committed folds /
+  READNONE_OUTPARAM latents / UNREACHABLE_BODY). The class is toolchain-FIXED on LLVM >= 21 - rerun after
+  every rustc/LLVM bump: `tools/audit-captures.sh <arch>` (builds with `VIBEOS_EMIT_LLVM_IR=1`, then runs
+  the rule over the per-CGU `.ll`).
+- Related env toggles: `VIBEOS_LINK_MAP=1` (lld -Map per cargo module - layout ground truth);
+  `VIBEOS_LAYOUT_CANARY=1` (deliberately perturbed kernel link - boot tripwire).
 
-# Check constant values against C headers
-.venv/bin/python tools/rustconv/rustconv/verify_constants.py                    # Check all
-.venv/bin/python tools/rustconv/rustconv/verify_constants.py --fix              # Auto-fix
-
-# Check ABI mismatches
-.venv/bin/python tools/rustconv/rustconv/verify_ffi.py
-
-# Silent-failure shapes: bare loop{} spins, unwrap/expect in kernel code,
-# swallowed Err arms (AST/tree-sitter; wired into `vibeos-cli check`, 0-NEW gate)
-.venv/bin/python tools/scan_silent_failures.py           # sweep no-std workspace
-# Suppress a sanctioned loud halt: // nolint: silent-failure (reason)
-
-# Hand-written NUMERIC struct offsets (the MMPFN offset-shift / KTHREAD.Teb-0x1e8
-# drift class — verify_offsets.py proves bindgen DECLS, this catches USAGE sites;
-# fix = core::mem::offset_of!(bindgen type, field), never a bare number)
-python3 tools/scan_magic_offsets.py                      # sweep sdk/lib/rust
-# Suppress a verified FP: // nolint: magic-offset (reason)
-
-# Numeric bugcheck STOP CODES (§9.113: the LLM invented the number for 61 of ~115
-# translated KeBugCheck(SYMBOL) calls — plausible, self-consistent, and naming the
-# WRONG subsystem, e.g. INVALID_AFFINITY_SET -> an IRP bugcheck. Invisible to rustc
-# and to every smoke test; it only bites once the kernel is already dying.)
-python3 tools/scan_bugcheck_codes.py                     # empty baseline — keep it at 0
-python3 tools/gen_bugcodes.py                            # regenerate ntkrnl_sys::bugcodes
-# Fix = KeBugCheckEx(ntkrnl_sys::bugcodes::NAME, ...); suppress a deliberate
-# non-code (debug marker, DEFAULT_UNREACHABLE) with // nolint: bugcheck-code (reason)
-
-# INVENTED CONSTANTS, generally (§9.113a/b) — two checkers that compose. Use BOTH:
-#   verify_constants = precise oracle, but only sees headers in its curated catalog
-#   scan_const_contradictions = no oracle, total coverage: "our tree spells one name
-#   two ways, so one is wrong". Loop: contradictions finds the family -> resolve vs
-#   the real C header -> add that header to verify_constants' catalog -> gated forever.
-.venv/bin/python tools/rustconv/rustconv/verify_constants.py   # (--fix to auto-apply)
-python3 tools/scan_const_contradictions.py               # baseline = debt + work queue
-# DON'T "fix" coverage by sweeping all 2216 headers — tried, 486 findings, nearly all
-# false (cross-header name collisions). §9.113b has the evidence.
-
+```bash
 # Boot coverage map: which functions a real boot EXERCISES (TCG plugin boot)
 tools/coverage/run.sh amd64        # -> per-function exercised set + the
                                    #    never-executed-rust.txt landmine registry
-
-# captures(none)-class post-opt IR audit (POISON_ARG committed folds /
-# READNONE_OUTPARAM latents / UNREACHABLE_BODY). Class is toolchain-FIXED on
-# LLVM >= 21 — rerun this after every rustc/LLVM bump to prove it stayed fixed.
-VIBEOS_EMIT_LLVM_IR=1 ./vibeos-cli build --arch amd64   # emit per-CGU .ll
-.venv/bin/python tools/scan_captures.py sdk/lib/rust/target/ntoskrnl-cargo-*-rustlib
-# Related: VIBEOS_LINK_MAP=1 (lld -Map per cargo module — layout ground truth);
-# VIBEOS_LAYOUT_CANARY=1 (deliberately perturbed kernel link — boot tripwire)
 ```
 
 **Triage scanners that are NOT wired into `check`** — run them by hand; each is a work
 queue, not a gate, and a finding is "look here", not "this is wrong":
 
 ```bash
-python3 tools/scan_sibling_drift.py    # paired twins (Acquire/Release, Nt/Zw, X/XEx, per-arch
+tools/codegen scan-sibling-drift      # paired twins (Acquire/Release, Nt/Zw, X/XEx, per-arch
                                        # cfg twins) whose bodies differ on one line. 65
                                        # candidates, all hand-read 2026-09-20, re-checked 09-26
 python3 tools/scan_arch_cfg.py         # ~2.8K per-arch #[cfg] sites that gate LOGIC, out of
                                        # ~6.7K; the input list for a per-arch drift audit.
                                        # Diff against the last audited tree, not the whole list
-python3 tools/lint_wide_strings.py     # hand-encoded UTF-16 b"..." literals: C-octal confusion
-                                       # and odd lengths (currently clean)
 python3 tools/find_dead_tus.py         # linked TUs whose symbols nothing references — dead
                                        # C still counted as untranslated work
 .venv/bin/python -m rustconv.hybrid_closure   # which symbols a half-translated TU still
                                               # exports to the link (CFSFolder: 2,283 lines, 21 symbols)
 ```
 
-`scan_ud2.py` finds `ud2` (0f 0b) in named functions — LLVM proved the body has UB (on LLVM ≥ 21 almost always an ABI mismatch; the captures(none) volatile-blind root is toolchain-fixed, see rust-kernel-patterns.md "RESOLVED AT THE TOOLCHAIN"); it's wired into smoke as `test_no_unexpected_ud2`. `lint_kernel.py` finds `*OutputParam = value` writes in `#[no_mangle]` functions that skip `write_volatile` (a captures(none) target) before compilation. (The smoke harness also nukes `rust-kernel-target/` per session unless `--skip-clean-build`, runs the ud2 scan pre-boot, and auto-symbolicates BSODs — see `tests/qemu/cli/README.md`.)
+(The smoke harness also nukes `rust-kernel-target/` per session unless `--skip-clean-build`, runs the ud2 scan pre-boot, and auto-symbolicates BSODs - see `tests/qemu/cli/README.md`.)
 
 ### Cost (Sonnet **Batch** API — the cheapest path, NOT what you pay synchronously)
 
@@ -969,7 +1013,7 @@ if (u) { while (*msg) *u = (ULONG)*msg++; }
 
 All development and CI happens in **QEMU**: `virt` machine (ARM64), `q35` (amd64), or standard PC (i386).
 
-**Acceleration / backend (this misled people — read it):** the default smoke backend is **`windows-host`** — the harness launches the **Windows** `qemu-system-*.exe` on the host via WSL interop (media staged to `/mnt/c/temp/vibeos-qemu`), running **TCG (pure emulation) on all three arches**. This deliberately escapes WSL2 nested-virt: host TCG beats nested KVM, and there's no single-virt-slot contention, so the beast host can run all arches in parallel. **We are *not* on `/dev/kvm`** despite it being present in WSL2. Two alternates exist: `VIBEOS_QEMU_BACKEND=native` (local Linux qemu + Unix sockets + KVM for x86 — the old path, still used by the kernel-debug toolkit's GDB flow), and **WHPX** (Windows Hypervisor Platform, real x86 hardware virt in `qemu-system-x86_64.exe`, `accel: "whpx"`) — **works since 2026-07-10: both x86 arches boot to desktop in ~52s** (`VIBEOS_QEMU_WINDOWS_ACCEL=whpx`; the boot CD rides an ich9-ahci controller under whpx so OVMF DMAs it instead of ~5min of PIO VM-exits — see `docs/engineering/windows-host-qemu-whpx-spike.md` + field manual §9.46 for the six guest-side bugs that bring-up flushed out). Still opt-in (default stays TCG) until whpx accumulates reliability history; same-arch whpx boots serialize (hardware-virt contention, like KVM). arm64 is always TCG (WHPX is x86-only). Config + per-arch resolution: `tests/qemu/cli/config.py` (`qemu.backend`/`qemu.windows.accel`) + `tests/qemu/backend.py` (`resolve_accel`). Real hardware: a **Raspberry Pi 4B** bench boots arm64 VibeOS to the desktop (UP kernel, 2026-09-25). Boot your tree on it with `./vibeos-cli pi4 boot` (lease + doctor + desktop verdict, ~2 min). Bench wiring and the hands-free netboot loop: `docs/engineering/pi4-bench.md`; findings: `docs/engineering/active-lanes/pi4-bringup.md`. A **Raspberry Pi 5** reaches the desktop too (2026-10-04): `./vibeos-cli pi5 boot` stages over SSH to the card's Linux and tryboots VibeOS; `docs/engineering/pi5-bench.md`.
+**Acceleration / backend (this misled people — read it):** the default smoke backend is **`windows-host`** — the harness launches the **Windows** `qemu-system-*.exe` on the host via WSL interop (media staged to `/mnt/c/temp/vibeos-qemu`), running **TCG (pure emulation) on all three arches**. This deliberately escapes WSL2 nested-virt: host TCG beats nested KVM, and there's no single-virt-slot contention, so the beast host can run all arches in parallel. **We are *not* on `/dev/kvm`** despite it being present in WSL2. Two alternates exist: `VIBEOS_QEMU_BACKEND=native` (local Linux qemu + Unix sockets + KVM for x86 — the old path, still used by the kernel-debug toolkit's GDB flow), and **WHPX** (Windows Hypervisor Platform, real x86 hardware virt in `qemu-system-x86_64.exe`, `accel: "whpx"`) — **works since 2026-07-10: both x86 arches boot to desktop in ~52s** (`VIBEOS_QEMU_WINDOWS_ACCEL=whpx`; the boot CD rides an ich9-ahci controller under whpx so OVMF DMAs it instead of ~5min of PIO VM-exits — see `docs/engineering/qemu-execution-layer.md` + field manual §9.46 for the six guest-side bugs that bring-up flushed out). Still opt-in (default stays TCG) until whpx accumulates reliability history; same-arch whpx boots serialize (hardware-virt contention, like KVM). arm64 is always TCG (WHPX is x86-only). Config + per-arch resolution: `tests/qemu/cli/config.py` (`qemu.backend`/`qemu.windows.accel`) + `tests/qemu/backend.py` (`resolve_accel`). Real hardware: a **Raspberry Pi 4B** bench boots arm64 VibeOS to the desktop (UP kernel, 2026-09-25). Boot your tree on it with `./vibeos-cli pi4 boot` (lease + doctor + desktop verdict, ~2 min). Bench wiring and the hands-free netboot loop: `docs/engineering/pi4-bench.md`; findings: `docs/engineering/active-lanes/pi4-bringup.md`. A **Raspberry Pi 5** reaches the desktop too (2026-10-04): `./vibeos-cli pi5 boot` stages over SSH to the card's Linux and tryboots VibeOS; `docs/engineering/pi5-bench.md`.
 
 ## rustconv — model shortcuts, HAL mode, and pipeline stages
 

@@ -1,0 +1,45 @@
+# shell32 Shell.Application Folder / FolderItem(s) (CFolder.cpp, CFolderItems.cpp -> shell32-rust
+# shell32/CFolder.rs, CFolderItem.rs, CFolderItems.rs). Upstream #9173 (c891aefdcff) and #9235
+# (a5f51269c88) implemented these in the C++ after the Rust was cut. No oracle: shell32 is the
+# system's, so the expectations state what the C++ computes (probes/shellfolder.c). All work
+# happens in a scratch directory under %TEMP% that the probe creates and removes.
+module: shell32_folder
+variants:
+  rust: '%SystemRoot%\bin\modrun\shellfolder.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/shellfolder-{arch}.exe', dest: bin/modrun/shellfolder.exe}
+# Every line is the C++'s result except `folderitems3`: CFolderItems' COM map lists
+# IID_FolderItems three times, so the C++ answers E_NOINTERFACE there; the Rust answers
+# FolderItems2/3 (a commented divergence in CFolderItems.rs). `copyhere item` is E_NOTIMPL
+# in the C++ too: a lone FolderItem is neither a path/ID nor a FolderItems collection.
+cases:
+  - id: folder
+    expect:
+      - 'SHGetDesktopFolder hr=00000000'
+      - 'desktop create hr=00000000 00000000 same 1'
+      - 'desktop SHGetDesktopFolder same 1'
+      - 'computer create hr=00000000 00000000 same 1'
+      - 'desktop reused hr=00000000'
+      - 'shell hr=00000000'
+      - 'scratch made 1'
+      - 'namespace systemroot hr=00000000 ok 1'
+      - 'namespace hr=00000000 ok 1'
+      - "root title hr=00000000 'mrfolder'"
+      - 'newfolder hr=00000000 exists 1'
+      - 'newfolder again hr=00000000'
+      - 'parsename hr=00000000 item 1'
+      - "item name 'sub' isfolder 1"
+      - 'item parent hr=00000000 folder 1'
+      - "item parent title hr=00000000 'mrfolder'"
+      - 'folderitem2 hr=00000000'
+      - "details col0 hr=00000000 'a.txt'"
+      - 'a.txt isfolder 0 size 5'
+      - 'parsename missing hr=00000001 cleared 1'
+      - 'items hr=00000000 count 2'
+      - 'folderitems3 hr=00000000'
+      - 'copyhere item hr=80004001 copied 0'
+      - 'copyhere path hr=00000000 copied 1 source-kept 1'
+      - 'parentfolder hr=00000000 folder 1'
+      - 'desktop parentfolder hr=00000001 cleared 1'
+      - 'probe done'
+    timeout: 300

@@ -515,7 +515,7 @@ extern "C" {
 /// real macro builds a CFString from a C literal. Returns the raw pointer
 /// unchanged so the (never-executed) call sites type-check.
 #[inline]
-pub unsafe fn CFSTR(s: *const i8) -> CFStringRef {
+pub fn CFSTR(s: *const i8) -> CFStringRef {
     s as CFStringRef
 }
 
@@ -753,20 +753,30 @@ extern "system" {
     pub fn lstrcpyW(dst: LPWSTR, src: LPCWSTR) -> LPWSTR;
 }
 
-// get_char_typeW — Wine `unicode.h` static-inline over wine_wctype_table.
-extern "C" {
-    pub static wine_wctype_table: [u16; 0];
-}
+// get_char_typeW — Wine `unicode.h` static-inline over wine_wctype_table, which is this
+// crate's own copy (string/wine_wctype_table.rs) rather than libwine's wctype.c.
 #[inline]
-pub unsafe fn get_char_typeW(ch: WCHAR) -> u16 {
-    let base = wine_wctype_table.as_ptr();
-    let hi = *base.offset((ch >> 8) as isize) as isize;
-    let t = *base.offset(hi + (ch & 0xff) as isize);
+pub fn get_char_typeW(ch: WCHAR) -> u16 {
+    use super::wine_wctype_table::WINE_WCTYPE_TABLE as T;
+    let t = T[T[(ch >> 8) as usize] as usize + (ch & 0xff) as usize];
     // Windows types these Thai and Mongolian combining marks C1_ALPHA as well, though
     // Unicode calls them nonspacing marks (Wine's make_unicode special-cases the same
-    // list). Patched here, not in the table: the CRT's iswalpha shares wine_wctype_table.
+    // list). Patched here, not in the table, which stays Wine's generated data.
     match ch {
         0x0e31 | 0x0e34..=0x0e3a | 0x0e47..=0x0e4e | 0x1885 | 0x1886 => t | C1_ALPHA,
+        // The other way round, as measured on Windows 11: these modifier letters, Kannada
+        // signs and New Tai Lue vowels are defined but not alphabetic...
+        0x02b9 | 0x02ba | 0x02c6..=0x02cf | 0x02ec | 0x0374 | 0x0cf1 | 0x0cf2 | 0x19b0..=0x19c0
+        | 0x19c8 | 0x19c9 | 0x2e2f | 0xa67f | 0xa717..=0xa71f | 0xa788 => t & !C1_ALPHA,
+        // ...the ordinal indicators and the subscript small letters are lowercase...
+        0x00aa | 0x00ba | 0x1d62..=0x1d6a | 0x2c7c => t | C1_LOWER,
+        // ...and these follow the category an older Unicode gave them.
+        0x0f14 | 0x1360 | 0x2308..=0x230b => t & !C1_PUNCT,
+        0x19de | 0x19df => t | C1_PUNCT,
+        0x17b4 | 0x17b5 => t | C1_CNTRL,
+        0x180e => t & !C1_CNTRL | C1_SPACE,
+        // Kept different: Cherokee (U+13A0-13F4) is uppercase here since Unicode 8 gave it
+        // lowercase letters, and some 1,800 characters Windows leaves undefined have a type.
         _ => t,
     }
 }
@@ -828,18 +838,18 @@ extern "C" {
 // dead under no-logging builds.  debugstr_w (with one arg) is already declared
 // in locale.rs's own extern block, so only wine_dbgstr_w is provided here.
 #[inline]
-pub unsafe fn wine_dbgstr_w(_s: *const WCHAR) -> *const u8 {
+pub fn wine_dbgstr_w(_s: *const WCHAR) -> *const u8 {
     b"\0".as_ptr()
 }
 
 // debugstr_an / debugstr_wn — Wine TRACE() debug helpers (wine/debug.h forwards
 // to wine_dbgstr_an/_wn). Dead under no logging — return an empty string.
 #[inline]
-pub unsafe fn debugstr_an(_s: *const i8, _n: i32) -> *const i8 {
+pub fn debugstr_an(_s: *const i8, _n: i32) -> *const i8 {
     b"\0".as_ptr() as *const i8
 }
 #[inline]
-pub unsafe fn debugstr_wn(_s: *const WCHAR, _n: i32) -> *const u8 {
+pub fn debugstr_wn(_s: *const WCHAR, _n: i32) -> *const u8 {
     b"\0".as_ptr()
 }
 
@@ -1007,7 +1017,7 @@ unsafe fn strcasecmp(s1: *const i8, s2: *const i8) -> i32 {
 
 // get_default_sublang — locale.c (also private in locale.rs; duplicated here
 // for find_locale_id_callback. Pure logic, no exported symbol → no clash).
-unsafe fn get_default_sublang(mut lang: LANGID) -> LANGID {
+fn get_default_sublang(mut lang: LANGID) -> LANGID {
     let span = LANG_SPANISH as WORD;
     let zh = LANG_CHINESE as WORD;
     match PRIMARYLANGID(lang) {

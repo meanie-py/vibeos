@@ -27,7 +27,7 @@ pub use crate::frldr::{ArcOpen, ArcRead, ArcSeek, FrLdrHeapAlloc, strchr, strlen
 #[cfg(target_arch = "x86")]
 pub const KSEG0_BASE: usize = 0x8000_0000;
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
-pub const KSEG0_BASE: usize = 0xFFFF_F800_0000_0000;
+pub const KSEG0_BASE: usize = 0xFFFF_F800_0000_0000; // nolint: const-vs-clang (our arm64 kernel links at 0xFFFFF800..; the probe used derived flags that pulled ndk/i386/ketypes.h)
 
 // Generic over pointer type — C's `VaToPa(PVOID)` accepts/returns any
 // pointer implicitly; the mask is pointer-width-agnostic. Generic keeps
@@ -292,21 +292,6 @@ pub unsafe extern "C" fn RtlStringCbCatA(dest: *mut CHAR, cb_dest: usize, src: *
     *dest.add(d) = 0;
     if *src.add(s) == 0 { STATUS_SUCCESS } else { STATUS_BUFFER_OVERFLOW }
 }
-
-// ntstrsafe RtlStringCbPrintfA — REAL out-of-line def lives in
-// boot/freeldr/freeldr/lib/strsafe_shim.c (forwards to
-// RtlStringCbVPrintfA via va_list — Rust can't host the variadic def on
-// stable). The previous degraded `RtlStringCbCopyA` shim here silently
-// left %u/%s/%x unformatted in boot paths (rosload.exe failed to load
-// because `multi(0)disk(0)cdrom(%u)\rosload.exe` reached ArcOpen
-// verbatim).
-
-// ntstrsafe RtlStringCbPrintfW — the real out-of-line def is in
-// boot/freeldr/freeldr/lib/strsafe_shim.c, beside the A variant and for the same
-// reason. The degraded copy that stood here returned its FORMAT verbatim, so
-// setupldr registered every boot driver as "%S\%S" and then panicked stripping
-// ".sys" from the two-character name "%S" -- the first thing an install from the
-// bootcd did.
 
 // rtlfuncs.h RtlInitEmptyUnicodeString — FORCEINLINE (3-line body, no
 // symbol anywhere). bindgen emits it as a cdecl `extern` decl, and

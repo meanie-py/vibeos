@@ -20,6 +20,8 @@ pub mod ssdt;
 pub mod processor;
 pub mod procobj;
 pub mod profobj;
+#[cfg(target_pointer_width = "64")]
+pub mod ptrfault;
 pub mod queue;
 pub mod semphobj;
 pub mod spinlock;
@@ -40,8 +42,6 @@ pub mod timerobj;
 pub mod wait;
 
 // Arch-specific ke modules
-#[cfg(target_arch = "x86")]
-pub mod i386;
 #[cfg(target_arch = "x86_64")]
 pub mod amd64;
 #[cfg(target_arch = "aarch64")]

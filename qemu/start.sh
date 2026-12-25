@@ -7,7 +7,7 @@
 # Options:
 #   --gdb             Open gdbstub on auto-allocated port
 #   --gdb-wait        Open gdbstub AND halt at first instruction (for boot-from-zero)
-#   --livecd          Boot from livecd.iso (i386/amd64; default; ignored for arm64)
+#   --livecd          Boot from livecd.iso (amd64; default; ignored for arm64)
 #   --incoming <file> Restore VM state from a snapshot file instead of cold-booting
 #                     (migration-to-file; the VM starts paused awaiting the stream —
 #                     qemu/snapshot.sh issues the post-load `cont`). See snapshot.sh.
@@ -59,7 +59,7 @@ while [ $# -gt 0 ]; do
             exit 0
             ;;
         # x86 boots UEFI now; accept the -uefi aliases and normalize to base.
-        i386|i386-uefi)   ARCH="i386" ;;
+        i386|i386-uefi)   die "i386 no longer boots (native i386 retired, x64-primary-plan.md D1); its user mode runs under WoW64 on amd64" ;;
         amd64|amd64-uefi) ARCH="amd64" ;;
         arm64)            ARCH="arm64" ;;
         *) die "unknown argument: $1" ;;
@@ -67,7 +67,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-[ -n "$ARCH" ] || die "arch required (i386 | amd64 | arm64; x86 boots UEFI)"
+[ -n "$ARCH" ] || die "arch required (amd64 | arm64; amd64 boots UEFI)"
 arch_validate "$ARCH"
 
 # --- preflight --------------------------------------------------------------
@@ -158,49 +158,11 @@ fi
 declare -a QEMU_CMD
 
 case "$ARCH" in
-    i386)
-        # UEFI boot (OVMF32 → uefildr.efi), mirroring tests/qemu/vm.py
-        # I386UefiConfig — x86 BIOS is dead (smoke only registers *-uefi), so the
-        # debug toolkit must boot the SAME loader smoke tests, or gdb debugs a
-        # boot path that no longer exists. (Should later derive from vm.py rather
-        # than mirror it — plan §15 shared arch-config.)
-        ISO="$(arch_build_dir i386)/livecd.iso"
-        [ -f "$ISO" ] || die "missing $ISO — run: ninja -C $(arch_build_dir i386) livecd"
-        OVMF_CODE="$QEMU_DIR/OVMF32_CODE.fd"
-        [ -f "$OVMF_CODE" ] || die "missing $OVMF_CODE (i386 UEFI firmware) — copy qemu/OVMF32_{CODE,VARS}.fd from another worktree"
-        OVMF_VARS="$RUN_DIR/ovmf32_vars.fd"   # per-run writable copy
-        cp "$QEMU_DIR/OVMF32_VARS.fd" "$OVMF_VARS"
-        # GDB software breakpoints DO NOT trigger under -accel kvm on this host
-        # (KVM_SET_GUEST_DEBUG int3 injection is unreliable here), so any
-        # run-until/breakpoint-based debugging silently never stops. Set
-        # VIBEOS_NO_KVM=1 to force the TCG interpreter, where breakpoints work.
-        KVM_FLAGS=()
-        if [ -n "${VIBEOS_NO_KVM:-}" ]; then
-            KVM_FLAGS=(-accel tcg -cpu max)
-            log_info "VIBEOS_NO_KVM set — using TCG (breakpoints work, slower boot)"
-        elif [ -r /dev/kvm ]; then KVM_FLAGS=(-accel kvm -cpu host); else KVM_FLAGS=(-cpu Westmere); fi
-        # VIBEOS_AHCI_CD=1: attach the CD via AHCI instead of IDE (mirrors
-        # tests/qemu/backend.py's whpx rewrite — debug knob for the AHCI
-        # guest-driver path).
-        CD_FLAGS=(-device "ide-cd,drive=cd0,bootindex=0")
-        if [ "${VIBEOS_AHCI_CD:-}" = "1" ]; then
-            CD_FLAGS=(-device "ich9-ahci,id=ahci0" -device "ide-cd,bus=ahci0.0,drive=cd0,bootindex=0")
-        fi
-        QEMU_CMD=(
-            qemu-system-i386 -M pc "${KVM_FLAGS[@]}" -m 512M
-            -drive "if=pflash,format=raw,file=$OVMF_CODE,readonly=on"
-            -drive "if=pflash,format=raw,file=$OVMF_VARS"
-            -drive "id=cd0,if=none,format=raw,file=$ISO,readonly=on"
-            "${CD_FLAGS[@]}"
-            -vga std -no-reboot
-            "${SERIAL_FLAGS[@]}" "${QMP_FLAGS[@]}" "${GDB_FLAGS[@]}" "${DAEMON_FLAGS[@]}" "${EXTRA_FLAGS[@]}"
-        )
-        ;;
     amd64)
         # UEFI boot (system OVMF → uefildr.efi), mirroring vm.py Amd64UefiConfig.
         ISO="$(arch_build_dir amd64)/livecd.iso"
         [ -f "$ISO" ] || die "missing $ISO — run: ninja -C $(arch_build_dir amd64) livecd"
-        # VIBEOS_NO_KVM=1 forces the TCG interpreter (same env i386 honors):
+        # VIBEOS_NO_KVM=1 forces the TCG interpreter:
         # needed for TCG plugins (coverage), icount/record-replay, and reliable
         # software breakpoints. Default stays KVM.
         AMD64_ACCEL=(-accel kvm -cpu host)
@@ -232,6 +194,7 @@ case "$ARCH" in
         ;;
     arm64)
         UEFI_FW="$QEMU_DIR/QEMU_EFI.fd"
+        if ! { ensure_firmware QEMU_EFI.fd && ensure_firmware efivars.fd; }; then die "arm64 UEFI firmware unavailable (see above)"; fi
         # Per-run writable copy, exactly like the x86 branches do with OVMF_VARS.
         # Pointing pflash at $QEMU_DIR/efivars.fd directly made every arm64 debug
         # boot WRITE to a tracked file: `git status` came back dirty after a

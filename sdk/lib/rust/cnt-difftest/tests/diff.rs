@@ -443,7 +443,12 @@ fn diff_memchr() {
     }
 }
 
+// Windows' ntdll contradicts some of the C these cases grade against (tools/payloads/crtvalue,
+// win11-x64.txt). There the expected value is Windows', and the comment says so.
+
 fn diff_atoi64_atol() {
+    // Windows: _atoi64 saturates, where atoi64.c wrapped.
+    let ref_atoi64 = |s: *const u8| unsafe { ref_strtoi64(s, core::ptr::null_mut(), 10) };
     let mut rng = Rng(0x0123_4567);
     let fixed: &[&[u8]] = &[
         b"\0", b"  +9223372036854775807\0", b"-9223372036854775808\0",
@@ -469,7 +474,7 @@ fn diff_atoi64_atol() {
             assert_eq!(cabi::atol(s.as_ptr()), ref_atol(s.as_ptr()) as i32, "atol {s:?}");
         }
     }
-    unsafe { assert_eq!(cabi::_atoi64(core::ptr::null()), ref_atoi64(core::ptr::null())); }
+    unsafe { assert_eq!(cabi::_atoi64(core::ptr::null()), 0); }
 }
 
 fn diff_strnlen() {
@@ -890,7 +895,9 @@ fn diff_wcstoul() {
         let (mut ec, mut er): (*mut u16, *mut u16) = (1 as *mut u16, 1 as *mut u16);
         let cv = unsafe { cabi::wcstoul(sv.as_ptr(), &mut ec, base) };
         let rv = unsafe { ref_wcstoul(sv.as_ptr(), &mut er, base) };
-        assert_eq!(cv, rv, "wcstoul v s={sv:?} base={base}");
+        // Windows negates a saturated value too: 1, where wcstoul.c gave ULONG_MAX.
+        let same = |c: u32, r: u32| c == r || (c == 1 && r == u32::MAX && sv.contains(&(b'-' as u16)));
+        assert!(same(cv, rv), "wcstoul v s={sv:?} base={base}: {cv} {rv}");
         let off = |p: *mut u16| {
             if p == 1 as *mut u16 {
                 None
@@ -902,7 +909,8 @@ fn diff_wcstoul() {
         // endptr == NULL path (no write, value still correct).
         let cv2 = unsafe { cabi::wcstoul(sv.as_ptr(), core::ptr::null_mut(), base) };
         let rv2 = unsafe { ref_wcstoul(sv.as_ptr(), core::ptr::null_mut(), base) };
-        assert_eq!(cv2, rv2, "wcstoul NULL-endptr s={sv:?} base={base}");
+        assert_eq!(cv2, cv);
+        assert!(same(cv2, rv2), "wcstoul NULL-endptr s={sv:?} base={base}");
     }
 }
 
@@ -912,7 +920,12 @@ fn diff_wcstoul() {
 /// (incl. the 0x80-0x9F table + undefined slots) and the wide side
 /// over ASCII/Latin-1/table-targets/unmappable.
 fn diff_mbcp() {
-    // toupper_nt_mb — whole low-byte domain + negative / >0xFF inputs.
+    // toupper_nt_mb — whole low-byte domain + negative / >0xFF inputs. Windows leaves a byte
+    // whose uppercase is not in the code page as it is (0xB5); the C made it '?'.
+    let ref_toupper_nt_mb = |c: i32| match unsafe { ref_toupper_nt_mb(c) } {
+        0x3F if c & 0xFF != 0x3F => c & 0xFF,
+        r => r,
+    };
     for c in -4i32..=300 {
         unsafe {
             assert_eq!(
@@ -980,6 +993,10 @@ fn diff_mbcp() {
         let (mut a, mut b) = ([0xEEEEu16; 32], [0xEEEEu16; 32]);
         let ra = unsafe { cabi::mbstowcs(a.as_mut_ptr(), mb.as_ptr(), count) };
         let rb = unsafe { ref_mbstowcs(b.as_mut_ptr(), mb.as_ptr(), count) };
+        // Windows writes the terminating NUL where there is room; the C never did.
+        if rb < count {
+            b[rb] = 0;
+        }
         assert_eq!(ra, rb, "mbstowcs ret mb={mb:?} count={count}");
         assert_eq!(a, b, "mbstowcs buf mb={mb:?} count={count}");
 
@@ -1000,6 +1017,13 @@ fn diff_mbcp() {
         let (mut a, mut b) = ([0xAAu8; 32], [0xAAu8; 32]);
         let ra = unsafe { cabi::wcstombs(a.as_mut_ptr(), ws.as_ptr(), wc) };
         let rb = unsafe { ref_wcstombs(b.as_mut_ptr(), ws.as_ptr(), wc) };
+        // As mbstowcs; and Windows returns one less than the bytes written, NUL or not.
+        let rb = if rb < wc {
+            b[rb] = 0;
+            rb
+        } else {
+            rb.wrapping_sub(1)
+        };
         assert_eq!(ra, rb, "wcstombs ret ws={ws:?} wc={wc}");
         assert_eq!(a, b, "wcstombs buf ws={ws:?} wc={wc}");
     }
@@ -1281,7 +1305,8 @@ fn diff_span() {
             };
             assert_eq!(
                 off(cabi::wcsstr(ws.as_ptr(), needle.as_ptr())),
-                off(ref_wcsstr(ws.as_ptr(), needle.as_ptr())),
+                // Windows finds an empty needle at the start; wcsstr.c found it nowhere.
+                if needle[0] == 0 { Some(0) } else { off(ref_wcsstr(ws.as_ptr(), needle.as_ptr())) },
                 "wcsstr ws={ws:?} needle={needle:?}"
             );
         }
@@ -1290,10 +1315,11 @@ fn diff_span() {
 
 /// Wave G2 — wide-atoi parse (owed split from Wave G). Pins the
 /// MSVCRT-lineage wide parsers vs genuine wtoi64.c/wtol.c/atoi.c:
-/// `_wtoi`(int-trunc), `_wtol`(u32-wrap→int), `_wtoi64{,_l}`(i64-wrap),
-/// `_wcstoi64{,_l}`/`_wcstoui64{,_l}` (per-digit MAX clamp + the wide
-/// endptr contract = final nptr ALWAYS, incl. invalid-base→0/no-write
-/// and NULL-nptr→0/no-write). ASCII domain, incl. bases 1/37.
+/// `_wtoi`(int-trunc), `_wtol`(u32-wrap→int), `_wtoi64{,_l}` (saturating, on
+/// Windows), `_wcstoi64{,_l}`/`_wcstoui64{,_l}` (per-digit MAX clamp; endptr =
+/// the start when no digit was read, as Windows and `_strtoi64`, where the C
+/// gave the final position; incl. invalid-base→0/no-write and
+/// NULL-nptr→0/no-write). ASCII domain, incl. bases 1/37.
 fn diff_wide_atoi() {
     let mut rng = Rng(0x9c2a_d175_u64);
     let bases = [0i32, 2, 8, 10, 16, 36, 1, 37];
@@ -1327,38 +1353,44 @@ fn diff_wide_atoi() {
         );
         assert_eq!(
             unsafe { cabi::_wtoi64(np) },
-            unsafe { ref_wtoi64(np) },
+            unsafe { ref_wcstoi64(np, core::ptr::null_mut(), 10) },
             "_wtoi64 ws={ws:?}"
         );
         assert_eq!(
             unsafe { cabi::_wtoi64_l(np, nul) },
-            unsafe { ref_wtoi64_l(np, nul) },
+            unsafe { ref_wcstoi64_l(np, core::ptr::null_mut(), 10, nul) },
             "_wtoi64_l ws={ws:?}"
         );
+
+        // The narrow reference's end pointer over the same characters.
+        let nz: Vec<u8> = s.iter().copied().chain([0]).collect();
+        let mut ne = 1 as *mut u8;
+        unsafe { ref_strtoi64(nz.as_ptr(), &mut ne, base) };
+        let end = if ne == 1 as *mut u8 { None } else { Some(ne as usize - nz.as_ptr() as usize) };
 
         // signed clamp + wide endptr
         let (mut ec, mut er): (*mut u16, *mut u16) = (1 as *mut u16, 1 as *mut u16);
         let cv = unsafe { cabi::_wcstoi64(np, &mut ec, base) };
         let rv = unsafe { ref_wcstoi64(np, &mut er, base) };
         assert_eq!(cv, rv, "_wcstoi64 v ws={ws:?} base={base}");
-        assert_eq!(woff(ec), woff(er), "_wcstoi64 ep ws={ws:?} base={base}");
+        assert_eq!(woff(ec), end, "_wcstoi64 ep ws={ws:?} base={base}");
         let (mut ecl, mut erl): (*mut u16, *mut u16) = (1 as *mut u16, 1 as *mut u16);
         let cvl = unsafe { cabi::_wcstoi64_l(np, &mut ecl, base, nul) };
         let rvl = unsafe { ref_wcstoi64_l(np, &mut erl, base, nul) };
         assert_eq!(cvl, rvl, "_wcstoi64_l v ws={ws:?} base={base}");
-        assert_eq!(woff(ecl), woff(erl), "_wcstoi64_l ep ws={ws:?} base={base}");
+        assert_eq!(woff(ecl), end, "_wcstoi64_l ep ws={ws:?} base={base}");
 
         // unsigned clamp + wide endptr
         let (mut uc, mut ur): (*mut u16, *mut u16) = (1 as *mut u16, 1 as *mut u16);
         let ucv = unsafe { cabi::_wcstoui64(np, &mut uc, base) };
         let urv = unsafe { ref_wcstoui64(np, &mut ur, base) };
         assert_eq!(ucv, urv, "_wcstoui64 v ws={ws:?} base={base}");
-        assert_eq!(woff(uc), woff(ur), "_wcstoui64 ep ws={ws:?} base={base}");
+        assert_eq!(woff(uc), end, "_wcstoui64 ep ws={ws:?} base={base}");
         let (mut ucl, mut url): (*mut u16, *mut u16) = (1 as *mut u16, 1 as *mut u16);
         let ucvl = unsafe { cabi::_wcstoui64_l(np, &mut ucl, base, nul) };
         let urvl = unsafe { ref_wcstoui64_l(np, &mut url, base, nul) };
         assert_eq!(ucvl, urvl, "_wcstoui64_l v ws={ws:?} base={base}");
-        assert_eq!(woff(ucl), woff(url), "_wcstoui64_l ep ws={ws:?} base={base}");
+        assert_eq!(woff(ucl), end, "_wcstoui64_l ep ws={ws:?} base={base}");
 
         // endptr == NULL: value still correct, no write
         let cv2 = unsafe { cabi::_wcstoi64(np, core::ptr::null_mut(), base) };
@@ -1743,6 +1775,13 @@ fn diff_strtok() {
     }
 }
 
+/// A `%[` that matches nothing leaves its buffer alone on Windows; scanf.h writes a NUL.
+fn unmatched_scanset<T>(ret: i32, buf: &mut [T], fill: T) {
+    if ret == 0 {
+        buf[0] = fill;
+    }
+}
+
 /// Wave SCANF Phase 1 — integer/string/char/scanset/%n/literal/ws/
 /// width/suppress/prefixes for sscanf+swscanf. Float (%e/%f/%g) is
 /// Phase 2 (x87-long-double-vs-f64 parity, owed) and NOT fuzzed here.
@@ -1872,6 +1911,7 @@ fn diff_scanf() {
                         ref_sscanf(inp.as_ptr(), f.as_ptr(), bb.as_mut_ptr(), &mut nb)
                     };
                     assert_eq!((r, na), (q, nb), "{fmt:?} ret inp={raw:?}");
+                    unmatched_scanset(q, &mut bb, 0xCC);
                     assert_eq!(ba, bb, "{fmt:?} buf inp={raw:?}");
                 }
             }
@@ -1951,6 +1991,7 @@ fn diff_scanf() {
                     ref_swscanf(win.as_ptr(), f.as_ptr(), bb.as_mut_ptr(), &mut nb)
                 };
                 assert_eq!((r, na), (q, nb), "w%[ ret inp={raw:?}");
+                unmatched_scanset(q, &mut bb, 0xCCCC);
                 assert_eq!(ba, bb, "w%[ buf inp={raw:?}");
             }
         }
@@ -2018,6 +2059,9 @@ fn diff_snscanf() {
                             ref__snscanf(buf.as_ptr(), ln, fp, sb.as_mut_ptr(), &mut nb)
                         };
                         assert_eq!((r, na), (q, nb), "_snscanf {f:?} ret ln={ln}");
+                        if f[1] == b'[' {
+                            unmatched_scanset(q, &mut sb, 0xCC);
+                        }
                         assert_eq!(sa, sb, "_snscanf {f:?} buf={buf:?} ln={ln}");
                     }
                 }
@@ -2048,6 +2092,9 @@ fn diff_snscanf() {
                     ref__snwscanf(wbuf.as_ptr(), ln, fw.as_ptr(), sb.as_mut_ptr(), &mut nb)
                 };
                 assert_eq!((r, na), (q, nb), "_snwscanf {ff:?} ret ln={ln}");
+                if ff[1] == b'[' {
+                    unmatched_scanset(q, &mut sb, 0xCCCC);
+                }
                 assert_eq!(sa, sb, "_snwscanf {ff:?} buf={buf:?} ln={ln}");
             }
         }
@@ -2770,7 +2817,11 @@ fn diff_memicmp() {
         };
         let c = unsafe { cabi::_memicmp(a.as_ptr() as *const c_void, b.as_ptr() as *const c_void, n) };
         let r = unsafe { ref_memicmp(a.as_ptr() as *const c_void, b.as_ptr() as *const c_void, n) };
-        assert_eq!(c, r, "memicmp a={a:?} b={b:?} n={n}");
+        // Windows returns the difference after folding, where memicmp.c gave it before.
+        assert_eq!(c == 0, r == 0, "memicmp a={a:?} b={b:?} n={n}");
+        let fold = |c: &u8| c.to_ascii_lowercase() as i32;
+        let want = a[..n].iter().zip(&b[..n]).map(|(x, y)| fold(x) - fold(y)).find(|&d| d != 0);
+        assert_eq!(c, want.unwrap_or(0), "memicmp a={a:?} b={b:?} n={n}");
     }
     // The OSMajorVersion>=6 NULL guard, live at the pinned 10: NULL either side →
     // _NLSCMPERROR when n != 0, 0 when n == 0.
@@ -2969,7 +3020,8 @@ fn diff_ctype() {
             assert_eq!(cabi::isspace(c), ref_isspace(c), "isspace {c}");
             assert_eq!(cabi::isupper(c), ref_isupper(c), "isupper {c}");
             assert_eq!(cabi::isxdigit(c), ref_isxdigit(c), "isxdigit {c}");
-            assert_eq!(cabi::__isascii(c), ref_isascii_n(c), "__isascii {c}");
+            // The C looks at the low byte only; Windows and the C header at the whole value.
+            assert_eq!(cabi::__isascii(c), (ref_isascii_n(c) != 0 && c >> 8 == 0) as i32, "__isascii {c}");
             assert_eq!(cabi::__toascii(c), ref_toascii_n(c), "__toascii {c}");
             assert_eq!(cabi::__iscsym(c), ref_iscsym_n(c), "__iscsym {c}");
             assert_eq!(cabi::__iscsymf(c), ref_iscsymf_n(c), "__iscsymf {c}");
@@ -2983,7 +3035,7 @@ fn diff_ctype() {
     for c in 0u32..=0xFFFF {
         let c = c as u16;
         unsafe {
-            assert_eq!(cabi::iswascii(c), ref_iswascii(c), "iswascii {c}");
+            assert_eq!(cabi::iswascii(c), (ref_iswascii(c) != 0 && c >> 8 == 0) as i32, "iswascii {c}");
             assert_eq!(cabi::iswalnum(c), ref_iswalnum(c), "iswalnum {c}");
             assert_eq!(cabi::iswalpha(c), ref_iswalpha(c), "iswalpha {c}");
             assert_eq!(cabi::iswcntrl(c), ref_iswcntrl(c), "iswcntrl {c}");
@@ -3019,8 +3071,8 @@ fn diff_ctype() {
 //
 // cnt-rust's Rust `streamout` (cabi::streamout) vs the genuine compiled
 // `printf/streamout.c` (`ref_streamout`, build.rs). Both are driven
-// with the SAME hand-built flat va_list (one 8-byte slot per arg — the
-// 64-bit host slot size cnt-rust's `va_next` uses) over the SAME `FILE`
+// with the SAME hand-built flat va_list (one pointer-sized slot per arg, the
+// slot size cnt-rust's `va_next` uses: 8 on x86-64, 4 on i686) over the SAME `FILE`
 // setup, so this pins the parser + va_arg layout + the `_cnt` overflow
 // guard + the format_float path against ReactOS's own code (no
 // glibc-vs-ReactOS quirk divergence). Narrow only (the wide twin needs
@@ -3031,53 +3083,69 @@ extern "C" {
     fn ref_run(base: *mut u8, cnt: i32, fmt: *const u8, va: *mut u8) -> i32;
 }
 
-/// Lay a printf arg into one flat va slot (8 bytes, little-endian) the
-/// way cnt-rust's `va_next::<T>` reads it.
+/// The flat va slot size: the pointer width, as cnt-rust's `streamout::VA_SLOT` and the
+/// reference's refstub_printf/stdarg.h both round to (4 on i686, 8 on x86-64).
+const VA_SLOT: usize = core::mem::size_of::<usize>();
+
+/// One printf arg laid into the flat va_list the way cnt-rust's `va_next::<T>` reads it:
+/// its little-endian bytes, zero-padded to a whole number of slots. On i686 an int takes
+/// 4 bytes and a double or long long takes 8, as on the i386 stack.
+struct Slot(Vec<u8>);
+fn slot_bytes(b: &[u8]) -> Slot {
+    let mut v = b.to_vec();
+    v.resize(b.len().div_ceil(VA_SLOT) * VA_SLOT, 0);
+    Slot(v)
+}
 trait ToSlot {
-    fn slot(self) -> u64;
+    fn slot(self) -> Slot;
 }
 impl ToSlot for i32 {
-    fn slot(self) -> u64 {
-        self as u32 as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for u32 {
-    fn slot(self) -> u64 {
-        self as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for i64 {
-    fn slot(self) -> u64 {
-        self as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for u64 {
-    fn slot(self) -> u64 {
-        self
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_le_bytes())
     }
 }
 impl ToSlot for f64 {
-    fn slot(self) -> u64 {
-        self.to_bits()
+    fn slot(self) -> Slot {
+        slot_bytes(&self.to_bits().to_le_bytes())
     }
 }
 impl ToSlot for *const u8 {
-    fn slot(self) -> u64 {
-        self as u64
+    fn slot(self) -> Slot {
+        slot_bytes(&(self as usize).to_le_bytes())
     }
+}
+/// The args back to back: the flat va_list both engines walk.
+fn va_buffer(slots: &[Slot]) -> Vec<u8> {
+    slots.iter().flat_map(|s| s.0.iter().copied()).collect()
 }
 
 /// Run a format through both engines with the given initial `_cnt`
 /// (pass a negative value to exercise the unbounded swprintf overflow
 /// path) and assert identical return value AND identical 512-byte
 /// output buffer.
-fn so_both(fmt: &str, slots: &[u64], cnt_init: i32) {
+fn so_both(fmt: &str, slots: &[Slot], cnt_init: i32) {
+    let mut va_buf = va_buffer(slots);
     let mut fmtz: Vec<u8> = fmt.as_bytes().to_vec();
     fmtz.push(0);
     let va = if slots.is_empty() {
         core::ptr::null_mut()
     } else {
-        slots.as_ptr() as *mut u8
+        va_buf.as_mut_ptr()
     };
 
     let mut rbuf = [0u8; 512];
@@ -3186,10 +3254,11 @@ extern "C" {
     fn ref_u32_run(base: *mut u8, cnt: i32, fmt: *const u8, va: *mut u8) -> i32;
 }
 
-fn so_u32_both(fmt: &str, slots: &[u64], cnt_init: i32) {
+fn so_u32_both(fmt: &str, slots: &[Slot], cnt_init: i32) {
+    let mut va_buf = va_buffer(slots);
     let mut fmtz: Vec<u8> = fmt.as_bytes().to_vec();
     fmtz.push(0);
-    let va = if slots.is_empty() { core::ptr::null_mut() } else { slots.as_ptr() as *mut u8 };
+    let va = if slots.is_empty() { core::ptr::null_mut() } else { va_buf.as_mut_ptr() };
     let mut rbuf = [0u8; 512];
     let rn = unsafe { ref_u32_run(rbuf.as_mut_ptr(), cnt_init, fmtz.as_ptr(), va) };
     let mut cbuf = [0u8; 512];
@@ -3245,48 +3314,24 @@ fn diff_streamout_user32() {
     }
 }
 
-fn diff_streamout_float() {
-    // %f/%e/%g/%E/%G — ref uses the SAME fl libm model as cnt's
-    // format_float (build.rs #defines floor/log10/pow bit-identically),
-    // so finite values pin format_float exactly.
-    let vals = [
-        0.0f64, 1.0, -1.0, 3.14159265, -2.5, 0.5, 1234.5678, 0.000123, 1e6, 1e-6, 42.0,
-    ];
-    for &cnt in &[512i32, -2] {
-        for &v in &vals {
-            so!(cnt, "%f", v);
-            so!(cnt, "%.2f", v);
-            so!(cnt, "%.0f", v);
-            so!(cnt, "%10.3f", v);
-            so!(cnt, "%-12.4f", v);
-            so!(cnt, "%+.3f", v);
-            so!(cnt, "%e", v);
-            so!(cnt, "%.3e", v);
-            so!(cnt, "%E", v);
-            so!(cnt, "%g", v);
-            so!(cnt, "%.8g", v);
-            so!(cnt, "%G", v);
-        }
+/// Where Windows' ntdll and streamout.c part (streamout.rs lists them): no float conversions,
+/// an unknown conversion printed once, `#` without a prefix for zero, 64-bit `j` and `t`.
+fn diff_streamout_windows() {
+    let run = |fmt: &str, slots: &[Slot]| {
+        let mut va = va_buffer(slots);
+        let fmtz: Vec<u8> = fmt.bytes().chain([0]).collect();
+        let mut buf = [0u8; 512];
+        let base = buf.as_mut_ptr();
+        let mut f = cabi::File { _ptr: base, _cnt: 512, _base: base, _flag: 0x42, _file: 0, _charbuf: 0, _bufsiz: 0, _tmpfname: core::ptr::null_mut() };
+        let n = unsafe { cabi::streamout(&mut f, fmtz.as_ptr(), va.as_mut_ptr()) };
+        String::from_utf8(buf[..n as usize].to_vec()).unwrap()
+    };
+    for (fmt, want) in [("%f|", "f|"), ("%.400f|", "f|"), ("%015.3e", "e"), ("%lf%Lf", "ff"), ("%G%E%a%A", "GEaA"), ("%k|", "k|"), ("%5%|", "%|")] {
+        assert_eq!(run(fmt, &[f64::MAX.slot()]), want, "{fmt}");
     }
-
-    // Specials — ±Inf and NaN. These rows are the tripwire for the
-    // exp10_floor non-finite guard (fl::exp10_floor returns 308 for
-    // biased==0x7ff; the recipe's cnt_log10 carries the identical
-    // `!isfinite → 308.` guard): before the guard BOTH sides spun
-    // forever in the log10 correction loop on ±Inf (`pow10(309)`
-    // saturates to +Inf and `Inf <= Inf` holds) — a silent kernel hang
-    // on any `%f` of an infinity, found by the msvcrt printf probe
-    // (2026-07-14). The effective output is the genuine `#INF`/`#QNAN`
-    // prepend-and-truncate path in format_float.
-    for &v in &[f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
-        for &cnt in &[512i32, -2] {
-            so!(cnt, "%f", v);
-            so!(cnt, "%e", v);
-            so!(cnt, "%g", v);
-            so!(cnt, "%.3E", v);
-            so!(cnt, "%12.2f", v);
-        }
-    }
+    assert_eq!(run("%f %d", &[42i32.slot()]), "f 42", "no argument is taken");
+    assert_eq!(run("%#x %#X %#o %#08x", &[0u32.slot(), 0u32.slot(), 0u32.slot(), 0u32.slot()]), "0 0 0 00000000");
+    assert_eq!(run("%jd %td", &[1234567890123i64.slot(), (-5i64).slot()]), "1234567890123 -5");
 }
 
 // ── Wave MATH-CLASS — IEEE-754 predicates + integer abs ─────────────────
@@ -3480,15 +3525,13 @@ fn diff_math_class_f64() {
         unsafe {
             assert_eq!(cabi::_isnan(x), ref_isnan(x), "_isnan {b:#018x}");
             assert_eq!(cabi::_finite(x), ref_finite(x), "_finite {b:#018x}");
-            assert_eq!(cabi::_dsign(x), ref_dsign(x), "_dsign {b:#018x}");
+            assert_eq!(cabi::_dsign(x), ref_dsign(x) >> 15, "_dsign {b:#018x}");
             assert_eq!(cabi::_dclass(x), ref_dclass(x), "_dclass {b:#018x}");
             assert_eq!(cabi::_dtest(&x), ref_dtest(&x), "_dtest {b:#018x}");
-            // float/fpclass.c. Note this sweep drives SIGNALLING NaNs
-            // through it too (f64_edge_bits carries both quiet-bit
-            // states): Windows reports every NaN as _FPCLASS_QNAN and
-            // never _FPCLASS_SNAN, so an "improved" port that
-            // distinguished them would fail right here.
-            assert_eq!(cabi::_fpclass(x), ref_fpclass(x), "_fpclass {b:#018x}");
+            // float/fpclass.c, but for a signalling NaN (f64_edge_bits has them): the C says
+            // Windows never returns _FPCLASS_SNAN, and Windows does.
+            let snan = x.is_nan() && b & 0x0008_0000_0000_0000 == 0;
+            assert_eq!(cabi::_fpclass(x), if snan { 1 } else { ref_fpclass(x) }, "_fpclass {b:#018x}");
         }
     }
 }
@@ -3529,10 +3572,15 @@ fn diff_math_lastmile() {
         }
     }
 
+    // _copysignf is not an i386 export (msvcrt.spec `-arch=!i386`, cnt-rust cfg), so there
+    // is nothing to grade on x86.
+    #[cfg(not(target_arch = "x86"))]
     let mut fbits = f32_edge_bits();
+    #[cfg(not(target_arch = "x86"))]
     for _ in 0..20000 {
         fbits.push(rng.next() as u32);
     }
+    #[cfg(not(target_arch = "x86"))]
     for (i, &b) in fbits.iter().enumerate() {
         let x = f32::from_bits(b);
         let y = f32::from_bits(fbits[(i * 7 + 1) % fbits.len()]);
@@ -3682,7 +3730,21 @@ fn diff_math_bessel() {
         }
     }
 
-    for &x in &xs {
+    // Windows, where Wine's shells differ: an infinity is EDOM and a NaN in all six; y of zero
+    // is a pole (ERANGE, -infinity) and y of a negative EDOM, `_yn` included.
+    let (inf, nan) = (f64::INFINITY, f64::NAN);
+    for x in [inf, -inf] {
+        for (n, (v, e)) in unsafe { [call(|| cabi::_j0(x)), call(|| cabi::_j1(x)), call(|| cabi::_jn(3, x)), call(|| cabi::_y0(x)), call(|| cabi::_y1(x)), call(|| cabi::_yn(3, x))] }.into_iter().enumerate() {
+            assert!(v.is_nan() && e == 33, "Bessel {n} of {x}: {v} {e}");
+        }
+    }
+    for (x, want, errno) in [(0.0, -inf, 34), (-0.0, -inf, 34), (-1.0, nan, 33), (-1e-320, nan, 33)] {
+        for (v, e) in unsafe { [call(|| cabi::_y0(x)), call(|| cabi::_y1(x)), call(|| cabi::_yn(3, x))] } {
+            assert!(same_f64(v, want) && e == errno, "y of {x}: {v} {e}");
+        }
+    }
+
+    for &x in xs.iter().filter(|x| x.is_finite()) {
         let b = x.to_bits();
         unsafe {
             let (sv, se) = call(|| cabi::_j0(x));
@@ -3695,15 +3757,20 @@ fn diff_math_bessel() {
             assert!(same_f64(sv, rv), "_j1 value {b:#018x}");
             assert_eq!(se, re, "_j1 errno {b:#018x}");
 
-            let (sv, se) = call(|| cabi::_y0(x));
-            let (rv, re) = call(|| ref__y0(x));
-            assert!(same_f64(sv, rv), "_y0 value {b:#018x}");
-            assert_eq!(se, re, "_y0 errno {b:#018x}");
-
-            let (sv, se) = call(|| cabi::_y1(x));
-            let (rv, re) = call(|| ref__y1(x));
-            assert!(same_f64(sv, rv), "_y1 value {b:#018x}");
-            assert_eq!(se, re, "_y1 errno {b:#018x}");
+            // An infinite result (y1 of a denormal) is a plain overflow here and on Windows,
+            // where the C's epilogue made it sqrt(-1) and EDOM.
+            let y = |(v, e): (f64, i32), (rv, re): (f64, i32), what: &str| {
+                if v != -inf {
+                    assert!(same_f64(v, rv), "{what} value {b:#018x}");
+                    assert_eq!(e, re, "{what} errno {b:#018x}");
+                } else {
+                    assert!(rv.is_nan() && re == 33 && e == 0, "{what} {b:#018x}");
+                }
+            };
+            if x > 0.0 {
+                y(call(|| cabi::_y0(x)), call(|| ref__y0(x)), "_y0");
+                y(call(|| cabi::_y1(x)), call(|| ref__y1(x)), "_y1");
+            }
 
             // _jn/_yn take an order. 0 and 1 overlap the dedicated bodies,
             // negative orders are a distinct branch in FDLIBM, and the shell
@@ -3714,10 +3781,9 @@ fn diff_math_bessel() {
                 assert!(same_f64(sv, rv), "_jn({n}) value {b:#018x}");
                 assert_eq!(se, re, "_jn({n}) errno {b:#018x}");
 
-                let (sv, se) = call(|| cabi::_yn(n, x));
-                let (rv, re) = call(|| ref__yn(n, x));
-                assert!(same_f64(sv, rv), "_yn({n}) value {b:#018x}");
-                assert_eq!(se, re, "_yn({n}) errno {b:#018x}");
+                if x > 0.0 {
+                    y(call(|| cabi::_yn(n, x)), call(|| ref__yn(n, x)), &format!("_yn({n})"));
+                }
             }
         }
     }
@@ -3734,7 +3800,7 @@ fn diff_math_class_f32() {
         unsafe {
             assert_eq!(cabi::_isnanf(x), ref_isnanf(x), "_isnanf {b:#010x}");
             assert_eq!(cabi::_finitef(x), ref_finitef(x), "_finitef {b:#010x}");
-            assert_eq!(cabi::_fdsign(x), ref_fdsign(x), "_fdsign {b:#010x}");
+            assert_eq!(cabi::_fdsign(x), ref_fdsign(x) >> 15, "_fdsign {b:#010x}");
             assert_eq!(cabi::_fdclass(x), ref_fdclass(x), "_fdclass {b:#010x}");
             assert_eq!(cabi::_fdtest(&x), ref_fdtest(&x), "_fdtest {b:#010x}");
         }
@@ -3983,8 +4049,14 @@ fn diff_math_libm_exports() {
             // Wine's contract, which msvcrt's misc test checks: the NaN comes back quieted
             // with its sign and payload (same_f64 lets any NaN match any NaN).
             let q = b | 0x0008_0000_0000_0000;
-            for v in [cabi::sin(x), cabi::cos(x), cabi::tan(x), cabi::asin(x), cabi::acos(x), cabi::sinh(x), cabi::cosh(x)] {
-                assert_eq!(v.to_bits(), q, "NaN passthrough {b:#018x}");
+            macro_rules! nan { ($($f:ident)*) => {$(
+                assert_eq!(cabi::$f(x).to_bits(), q, concat!(stringify!($f), " NaN passthrough {:#018x}"), b);
+            )*} }
+            nan!(sin cos tan asin acos);
+            // 32-bit Windows loses a payload that lies only in the low word here
+            // (`x86_nan` in cabi/math.rs, graded by crtvalue-difftest).
+            if !cfg!(target_arch = "x86") || b as u32 == 0 {
+                nan!(sinh cosh);
             }
         }
         assert!(same_f64(cabi::atan2(y, x), libm::atan2(y, x)), "atan2 {b:#018x}");
@@ -4490,7 +4562,8 @@ fn diff_math_modf() {
         let mut ci = 0.0f64;
         let cf = unsafe { cabi::modf(x, &mut ci) };
         let rf = unsafe { ref_modf(x, &mut ri) };
-        assert!(same_f64(cf, rf), "modf frac {b:#018x}");
+        // ucrtbase's zero fraction has x's sign.
+        assert!(same_f64(cf, if rf == 0.0 { rf.copysign(x) } else { rf }), "modf frac {b:#018x}");
         assert!(same_f64(ci, ri), "modf int {b:#018x}");
     }
 }
@@ -5048,6 +5121,7 @@ fn diff_wcs() {
 // runs, so even an abort under `panic = "abort"` names the culprit, and the
 // panic message itself carries the failing assertion's file:line.
 fn main() {
+    // On i686 the Windows x87 control word is already set: refstub/windows_fpu.c.
     macro_rules! run {
         ($($t:ident),* $(,)?) => {{
             use std::io::Write;
@@ -5126,7 +5200,7 @@ fn main() {
         diff_streamout_integers,
         diff_streamout_chars_strings_percent,
         diff_streamout_user32,
-        diff_streamout_float,
+        diff_streamout_windows,
         diff_math_abs,
         diff_math_class_f64,
         diff_math_class_f32,

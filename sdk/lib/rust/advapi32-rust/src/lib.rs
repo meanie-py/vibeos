@@ -81,9 +81,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}
-
 // ---- translated body modules (one per .c; declared as each file flips) ----
 // Wave 1 — leaf/small files.
 #[path = "token/token.rs"]
@@ -143,9 +140,13 @@ pub mod wine_crypt;
 // Wave 4 — largest files.
 #[path = "service/scm.rs"]
 pub mod service_scm;
+#[path = "service/wow64.rs"]
+pub mod service_wow64;
 #[path = "wine/security.rs"]
 pub mod wine_security;
 #[path = "reg/reg.rs"]
 pub mod reg_reg;
+#[path = "reg/reg_vista.rs"]
+pub mod reg_vista;
 #[path = "service/rpc.rs"]
 pub mod service_rpc;

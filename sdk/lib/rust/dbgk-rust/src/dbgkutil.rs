@@ -28,7 +28,7 @@ extern "C" {
 
     static PspSystemDllBase: PVOID;
     static PsNtDllPathName: _UNICODE_STRING;
-    static PsImageNotifyEnabled: BOOLEAN;
+    static PsImageNotifyEnabled: core::sync::atomic::AtomicU8;
 }
 extern "system" {
     #[link_name = "IoGetCurrentProcess"]
@@ -56,7 +56,7 @@ const DbgKmUnloadDllApi: ULONG = 6; // header value; the hand copy said 5
 const LPC_DEBUG_EVENT: i16 = 0x08;
 
 extern "C" {
-    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> ULONG;
+    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> LONG;
 }
 extern "system" {
     fn KeQuerySystemTime(CurrentTime: *mut LARGE_INTEGER);
@@ -142,9 +142,11 @@ pub unsafe extern "system" fn DbgkCreateThread(Thread: PETHREAD, StartAddress: P
     process_flags = PspSetProcessFlag(
         process,
         PSF_CREATE_REPORTED_BIT | PSF_IMAGE_NOTIFY_DONE_BIT,
-    );
+    ) as ULONG;
 
-    if (process_flags & PSF_IMAGE_NOTIFY_DONE_BIT) == 0 && PsImageNotifyEnabled != 0 {
+    if (process_flags & PSF_IMAGE_NOTIFY_DONE_BIT) == 0
+        && PsImageNotifyEnabled.load(core::sync::atomic::Ordering::SeqCst) != 0
+    {
         image_info.__bindgen_anon_1.Properties = 0;
         image_info.__bindgen_anon_1.__bindgen_anon_1.set_ImageAddressingMode(IMAGE_ADDRESSING_MODE_32BIT);
         image_info.ImageBase = (*process_ptr).SectionBaseAddress;
@@ -255,7 +257,7 @@ pub unsafe extern "system" fn DbgkCreateThread(Thread: PETHREAD, StartAddress: P
             ];
             let src = NTDLL_NAME.as_ptr();
             let dst = (*teb).StaticUnicodeBuffer.as_mut_ptr();
-            let max_len = core::mem::size_of_val(&(*teb).StaticUnicodeBuffer) / core::mem::size_of::<u16>();
+            let max_len = core::mem::size_of::<[u16; 261]>() / core::mem::size_of::<u16>();
             let src_len = 10;
             let copy_len = if src_len < max_len { src_len } else { max_len };
             core::ptr::copy_nonoverlapping(src, dst, copy_len);

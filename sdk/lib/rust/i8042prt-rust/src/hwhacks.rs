@@ -41,8 +41,8 @@ extern "system" {
 // ---- dmilib.h constants (NOT in ntoskrnl.h, so not in bindgen) ----
 // Index slots in the parsed DMI string table; ID_NONE marks an unused match
 // entry. From sdk/include/reactos/libs/dmilib/dmilib.h.
-const ID_STRINGS_MAX: usize = 19;
-const ID_NONE: ULONG = 0xFFFFFFFF;
+const ID_STRINGS_MAX: usize = 0xF; // was 0x13; drivers/input/i8042prt/hwhacks.c compiles 0xF (scan_const_vs_clang)
+const ID_NONE: ULONG = 0; // was 0xFFFFFFFF; drivers/input/i8042prt/hwhacks.c compiles 0 (scan_const_vs_clang)
 
 // wmistr.h
 const WMIGUID_QUERY: ULONG = 0x0001;
@@ -64,15 +64,18 @@ extern "C" {
 
 // WNODE_ALL_DATA / OBJECT_ATTRIBUTES minimal mirrors (wmistr.h / ntdef.h). Only
 // the fields hwhacks.c touches are needed; layout matches the C structs.
+// The WMI buffer IoWMIQueryAllData fills: BufferSize is read from it. Version/Linkage are
+// the union arm of HistoricalContext in wmistr.h, not trailing fields; the trailing pair is
+// ClientContext/Flags.
 #[repr(C)]
 struct WNODE_HEADER {
     BufferSize: ULONG,
     ProviderId: ULONG,
-    HistoricalContext: u64,
-    KernelHandle_TimeStamp: i64,
+    HistoricalContext: u64, // union { ULONG64 HistoricalContext; struct { ULONG Version, Linkage; } }
+    KernelHandle_TimeStamp: i64, // union { ULONG CountLost; HANDLE KernelHandle; LARGE_INTEGER TimeStamp; }
     Guid: GUID,
-    Version: ULONG,
-    Linkage: ULONG,
+    ClientContext: ULONG,
+    Flags: ULONG,
 }
 #[repr(C)]
 struct WNODE_ALL_DATA {

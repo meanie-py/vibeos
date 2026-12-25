@@ -266,8 +266,12 @@ pub unsafe extern "system" fn NtQuerySemaphore(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Semaphore) = crate::HANDLE_REFS.adopt(Semaphore) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         let BasicInfo = SemaphoreInformation as PSEMAPHORE_BASIC_INFORMATION;
-        let Sem = Semaphore as PKSEMAPHORE;
+        let Sem = Semaphore.as_ptr() as PKSEMAPHORE;
 
         let current_count = KeReadStateSemaphore(Sem);
         let maximum_count = (*Sem).Limit;
@@ -294,7 +298,7 @@ pub unsafe extern "system" fn NtQuerySemaphore(
             }
         }
 
-        ObDereferenceObject(Semaphore);
+        drop(Semaphore);
     }
 
     Status
@@ -336,6 +340,10 @@ pub unsafe extern "system" fn NtReleaseSemaphore(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Semaphore) = crate::HANDLE_REFS.adopt(Semaphore) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         /* KeReleaseSemaphore RAISES STATUS_SEMAPHORE_LIMIT_EXCEEDED by contract, and the C
          * catches it here with ExSystemExceptionFilter. Dropping the catch let one user-mode
          * ReleaseSemaphore past the maximum bugcheck the kernel (0x1E, tools/payloads/sehprobe). */
@@ -344,7 +352,7 @@ pub unsafe extern "system" fn NtReleaseSemaphore(
             &mut PrevCount,
             |prev| {
                 *prev = KeReleaseSemaphore(
-                    Semaphore as PKSEMAPHORE,
+                    Semaphore.as_ptr() as PKSEMAPHORE,
                     IO_NO_INCREMENT as i32,
                     ReleaseCount,
                     0u8,
@@ -362,7 +370,7 @@ pub unsafe extern "system" fn NtReleaseSemaphore(
             Err(code) => Status = code,
         }
 
-        ObDereferenceObject(Semaphore);
+        drop(Semaphore);
     }
 
     Status

@@ -4,7 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut delete_ops: MSIVIEWOPS = unsafe {
+static mut delete_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             DELETE_fetch_int
@@ -49,8 +49,7 @@ static mut delete_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb): debug channel declaration, no Rust equivalent emitted.
 #[allow(non_camel_case_types)]
@@ -109,7 +108,9 @@ unsafe extern "C" fn DELETE_execute(view: *mut tagMSIVIEW, record: *mut MSIRECOR
     while i < rows {
         (*(*(*dv).table).ops)
             .delete_row
-            .unwrap_unchecked()((*dv).table as *mut tagMSIVIEW, i);
+            // every delete shifts the rest up: delete row 0 `rows` times, not rows 0..rows,
+            // which skipped every other row and indexed past the end (Wine b393e597)
+            .unwrap_unchecked()((*dv).table as *mut tagMSIVIEW, 0);
         i = i.wrapping_add(1);
     }
     return ERROR_SUCCESS;

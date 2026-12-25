@@ -80,7 +80,10 @@ fn main() {
         })
         .collect();
     fs::write(out.join("macros.rs"), macros).unwrap();
-    let path = src.join("types_amd64.rs");
+    // The resource bridge's own island: since the cppapp flip the module island defers its
+    // class shapes (IResourceList, IResourceListVtbl) to cpp_classes.rs, and only 4 of these
+    // names were left there.
+    let path = src.join("resource_types_amd64.rs");
     println!("cargo:rerun-if-changed={}", path.display());
     let tree = syn::parse_file(&fs::read_to_string(path).unwrap()).unwrap();
     let names = [

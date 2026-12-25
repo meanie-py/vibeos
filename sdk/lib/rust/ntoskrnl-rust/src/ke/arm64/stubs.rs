@@ -249,13 +249,13 @@ pub static MmProtectToValue: [ULONG; 32] = [
     PAGE_NOCACHE | PAGE_EXECUTE_READWRITE,
     PAGE_NOCACHE | PAGE_EXECUTE_WRITECOPY,
     PAGE_NOACCESS,
-    PAGE_READONLY,
-    PAGE_EXECUTE,
-    PAGE_EXECUTE_READ,
-    PAGE_READWRITE,
-    PAGE_WRITECOPY,
-    PAGE_EXECUTE_READWRITE,
-    PAGE_EXECUTE_WRITECOPY,
+    PAGE_GUARD | PAGE_READONLY,
+    PAGE_GUARD | PAGE_EXECUTE,
+    PAGE_GUARD | PAGE_EXECUTE_READ,
+    PAGE_GUARD | PAGE_READWRITE,
+    PAGE_GUARD | PAGE_WRITECOPY,
+    PAGE_GUARD | PAGE_EXECUTE_READWRITE,
+    PAGE_GUARD | PAGE_EXECUTE_WRITECOPY,
     PAGE_NOACCESS,
     PAGE_WRITECOMBINE | PAGE_READONLY,
     PAGE_WRITECOMBINE | PAGE_EXECUTE,
@@ -524,9 +524,9 @@ pub unsafe extern "system" fn KeFlushEntireTb(Invalid: BOOLEAN, AllProcessors: B
     // M5d). `dsb ishst` first: publish the caller's PTE stores to remote
     // table walkers before invalidating; `dsb ish` after: wait until every
     // core has dropped the stale entries.
-    core::arch::asm!("dsb ishst", options(nomem, nostack));
-    core::arch::asm!("tlbi vmalle1is", options(nomem, nostack));
-    core::arch::asm!("dsb ish", options(nomem, nostack));
+    core::arch::asm!("dsb ishst", options(nostack));
+    core::arch::asm!("tlbi vmalle1is", options(nostack));
+    core::arch::asm!("dsb ish", options(nostack));
     core::arch::asm!("isb", options(nomem, nostack));
 }
 
@@ -576,12 +576,28 @@ pub unsafe extern "system" fn KeInitializeInterrupt(
 
 #[no_mangle]
 pub unsafe extern "system" fn KeInvalidateAllCaches() -> BOOLEAN {
-    core::arch::asm!("dsb sy", options(nomem, nostack));
+    core::arch::asm!("dsb sy", options(nostack));
     1u8
 }
 
+/// Make the current system call return into ntdll's `KiRaiseUserExceptionDispatcher`, which
+/// raises `ExceptionCode` in user mode (strict handle checks, NtClose under a debugger). As on
+/// amd64; the C is a stub. The system call exit loads the frame's Pc and leaves its Lr, the
+/// return address of the stub's caller, so the dispatcher runs as if that caller had called it.
 #[no_mangle]
 pub unsafe extern "system" fn KeRaiseUserException(ExceptionCode: NTSTATUS) -> NTSTATUS {
+    let dispatcher = crate::ke::procobj::KeRaiseUserExceptionDispatcher;
+    let thread = crate::ke::ke_defs::KeGetCurrentThread() as *mut ntkrnl_sys::ddk::_KTHREAD;
+    let teb = (*thread).Teb as *mut ntkrnl_sys::ddk::_TEB;
+    let trap_frame = (*thread).TrapFrame;
+    // Spsr.M: 0 is EL0. A Zw call from the kernel gets the status alone.
+    if teb.is_null() || trap_frame.is_null() || ((*trap_frame).Spsr & 0xF) != 0 || dispatcher.is_null() {
+        return ExceptionCode;
+    }
+    if let Err(code) = ntkrnl_sys::seh::try_except_all(|| (*teb).ExceptionCode = ExceptionCode) {
+        return code;
+    }
+    (*trap_frame).Pc = dispatcher as u64;
     ExceptionCode
 }
 
@@ -590,6 +606,7 @@ pub unsafe extern "C" fn KeSaveStateForHibernate(State: PVOID) {
     let State = opaque_ptr(State);
 }
 
+// EMPTY-BY-DESIGN: the arm64 C does nothing here either; nothing reads the value.
 #[no_mangle]
 pub unsafe extern "system" fn KeSetDmaIoCoherency(Coherency: ULONG) {
 }
@@ -620,8 +637,8 @@ pub unsafe extern "system" fn KeSynchronizeExecution(
     let mut OldIrql: KIRQL = 0;
     KeRaiseIrql((*Interrupt).SynchronizeIrql, core::ptr::addr_of_mut!(OldIrql));
 
-    /* The interrupt's own spinlock, exactly as i386 (ke/i386/irqobj.rs:596) and
-     * amd64 (ke/amd64/interrupt.c:249) do. Raising IRQL alone excludes this CPU's
+    /* The interrupt's own spinlock, exactly as amd64
+     * (ke/amd64/interrupt.c:249) does. Raising IRQL alone excludes this CPU's
      * ISR but not another CPU's, so without this KeSynchronizeExecution provides
      * no mutual exclusion at all once the SMP kernel runs — and IoInterrupt
      * asserts the lock is held from inside the synchronized routine. */
@@ -1205,12 +1222,116 @@ pub unsafe extern "system" fn KiInitializeUserApc(
     }
 }
 
-#[no_mangle]
-pub unsafe extern "system" fn KiSaveProcessorControlState(ProcessorState: PKPROCESSOR_STATE) {
+/// Read a system register. The name is part of the instruction, so this cannot be a function.
+macro_rules! read_sysreg {
+    ($reg:expr) => {{
+        let value: u64;
+        core::arch::asm!(concat!("mrs {}, ", $reg), out(reg) value, options(nomem, nostack));
+        value
+    }};
 }
 
+macro_rules! write_sysreg {
+    ($reg:expr, $value:expr) => {
+        core::arch::asm!(concat!("msr ", $reg, ", {}"), in(reg) $value as u64, options(nostack))
+    };
+}
+
+/// How many (breakpoints, watchpoints) to save: what ID_AA64DFR0_EL1 says the CPU has, up to
+/// what KSPECIAL_REGISTERS holds. Touching one the CPU lacks is an undefined instruction.
+fn debug_register_counts(id_aa64dfr0: u64) -> (usize, usize) {
+    let breakpoints = ((id_aa64dfr0 >> 12) & 0xF) as usize + 1;
+    let watchpoints = ((id_aa64dfr0 >> 20) & 0xF) as usize + 1;
+    (breakpoints.min(8), watchpoints.min(2))
+}
+
+/// Record this CPU's system registers for a crash dump or the debugger. The C is an empty stub
+/// (the x86 C does the work). The caller has interrupts off or is otherwise pinned.
+#[no_mangle]
+pub unsafe extern "system" fn KiSaveProcessorControlState(ProcessorState: PKPROCESSOR_STATE) {
+    let state = opaque_ptr(ProcessorState);
+    let id_aa64dfr0 = read_sysreg!("id_aa64dfr0_el1");
+
+    let special = core::ptr::addr_of_mut!((*state).SpecialRegisters);
+    (*special).Elr_El1 = read_sysreg!("elr_el1");
+    (*special).Spsr_El1 = read_sysreg!("spsr_el1") as u32;
+    (*special).Tpidr_El0 = read_sysreg!("tpidr_el0");
+    (*special).Tpidrro_El0 = read_sysreg!("tpidrro_el0");
+    (*special).Tpidr_El1 = read_sysreg!("tpidr_el1");
+
+    let (breakpoints, watchpoints) = debug_register_counts(id_aa64dfr0);
+    macro_rules! save_debug {
+        ($count:expr, $kind:literal, $value:ident, $control:ident, $($n:literal)*) => {
+            $(if $n < $count {
+                (*special).$value[$n] = read_sysreg!(concat!("dbg", $kind, "vr", $n, "_el1"));
+                (*special).$control[$n] = read_sysreg!(concat!("dbg", $kind, "cr", $n, "_el1")) as u32;
+            })*
+        };
+    }
+    save_debug!(breakpoints, "b", KernelBvr, KernelBcr, 0 1 2 3 4 5 6 7);
+    save_debug!(watchpoints, "w", KernelWvr, KernelWcr, 0 1);
+
+    let arch = core::ptr::addr_of_mut!((*state).ArchState);
+    (*arch).Midr_El1 = read_sysreg!("midr_el1");
+    (*arch).Sctlr_El1 = read_sysreg!("sctlr_el1");
+    (*arch).Actlr_El1 = read_sysreg!("actlr_el1");
+    (*arch).Cpacr_El1 = read_sysreg!("cpacr_el1");
+    (*arch).Tcr_El1 = read_sysreg!("tcr_el1");
+    (*arch).Ttbr0_El1 = read_sysreg!("ttbr0_el1");
+    (*arch).Ttbr1_El1 = read_sysreg!("ttbr1_el1");
+    (*arch).Esr_El1 = read_sysreg!("esr_el1");
+    (*arch).Far_El1 = read_sysreg!("far_el1");
+    (*arch).Mair_El1 = read_sysreg!("mair_el1");
+    (*arch).Vbar_El1 = read_sysreg!("vbar_el1");
+
+    // PMUVer 0 is no performance monitor, 0xF one that isn't the architected kind.
+    if !matches!((id_aa64dfr0 >> 8) & 0xF, 0 | 0xF) {
+        let pmcr = read_sysreg!("pmcr_el0");
+        let selected = read_sysreg!("pmselr_el0");
+        (*arch).Pmcr_El0 = pmcr;
+        (*arch).Pmcntenset_El0 = read_sysreg!("pmcntenset_el0");
+        (*arch).Pmccntr_El0 = read_sysreg!("pmccntr_el0");
+        (*arch).Pmovsclr_El0 = read_sysreg!("pmovsclr_el0");
+        (*arch).Pmselr_El0 = selected;
+        (*arch).Pmuserenr_El0 = read_sysreg!("pmuserenr_el0");
+        // PMCR_EL0.N counters exist (at most 31, the size of the arrays).
+        for n in 0..((pmcr >> 11) & 0x1F) as usize {
+            write_sysreg!("pmselr_el0", n);
+            core::arch::asm!("isb", options(nostack));
+            (*arch).Pmxevcntr_El0[n] = read_sysreg!("pmxevcntr_el0");
+            (*arch).Pmxevtyper_El0[n] = read_sysreg!("pmxevtyper_el0");
+        }
+        write_sysreg!("pmselr_el0", selected);
+        core::arch::asm!("isb", options(nostack));
+    }
+}
+
+/// Load what the debugger may have changed: the breakpoints, the watchpoints and the user
+/// thread pointers. The rest (translation, vectors, ELR/SPSR, the PCR pointer in TPIDR_EL1) is
+/// still what KiSaveProcessorControlState read, and the exception return reloads ELR and SPSR
+/// from the trap frame.
 #[no_mangle]
 pub unsafe extern "system" fn KiRestoreProcessorControlState(ProcessorState: PKPROCESSOR_STATE) {
+    let state = opaque_ptr(ProcessorState);
+    let special = core::ptr::addr_of!((*state).SpecialRegisters);
+    write_sysreg!("tpidr_el0", (*special).Tpidr_El0);
+    write_sysreg!("tpidrro_el0", (*special).Tpidrro_El0);
+
+    let (breakpoints, watchpoints) = debug_register_counts(read_sysreg!("id_aa64dfr0_el1"));
+    macro_rules! restore_debug {
+        ($count:expr, $kind:literal, $value:ident, $control:ident, $($n:literal)*) => {
+            // Off while its address changes, so a half-written pair cannot fire.
+            $(if $n < $count {
+                write_sysreg!(concat!("dbg", $kind, "cr", $n, "_el1"), 0);
+                core::arch::asm!("isb", options(nostack));
+                write_sysreg!(concat!("dbg", $kind, "vr", $n, "_el1"), (*special).$value[$n]);
+                write_sysreg!(concat!("dbg", $kind, "cr", $n, "_el1"), (*special).$control[$n]);
+            })*
+        };
+    }
+    restore_debug!(breakpoints, "b", KernelBvr, KernelBcr, 0 1 2 3 4 5 6 7);
+    restore_debug!(watchpoints, "w", KernelWvr, KernelWcr, 0 1);
+    core::arch::asm!("isb", options(nostack));
 }
 
 #[no_mangle]
@@ -1263,7 +1384,7 @@ pub unsafe extern "system" fn KxFreezeExecution() {
     #[cfg(feature = "smp")]
     {
         use core::sync::atomic::{AtomicPtr, Ordering};
-        let CurrentPrcb = KeGetCurrentPrcb();
+        let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
         let owner = AtomicPtr::from_ptr(core::ptr::addr_of_mut!(KiFreezeOwner));
         if owner.load(Ordering::SeqCst) == CurrentPrcb {
             return;
@@ -1320,7 +1441,7 @@ pub unsafe extern "system" fn KxFreezeExecution() {
 pub unsafe extern "system" fn KxThawExecution() {
     #[cfg(feature = "smp")]
     {
-        let CurrentPrcb = KeGetCurrentPrcb();
+        let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
         for i in 0..KeNumberProcessors as usize {
             let Target = *(core::ptr::addr_of!(KiProcessorBlock) as *const PKPRCB).add(i);
             if !Target.is_null() && Target != CurrentPrcb {
@@ -1344,7 +1465,7 @@ pub unsafe extern "system" fn KxThawExecution() {
 /// debugger's processor switch, which arm64 does not have.
 #[cfg(feature = "smp")]
 pub(crate) unsafe fn KiArm64FreezeHandler() {
-    let Prcb = KeGetCurrentPrcb();
+    let Prcb = ntkrnl_sys::cpu::pinned_prcb();
     let state = core::ptr::addr_of_mut!((*Prcb).IpiFrozen);
     if core::ptr::read_volatile(state) != IPI_FROZEN_STATE_TARGET_FREEZE as _ {
         return;
@@ -1605,7 +1726,7 @@ pub unsafe extern "system" fn KiDispatchException(
                     Arm64TraceImageName(
                         b"[KSTACK] Process=\0".as_ptr() as PCSTR,
                         (*process).ImageFileName.as_ptr(),
-                        core::mem::size_of_val(&(*process).ImageFileName),
+                        core::mem::size_of::<[i8; 16]>(),
                     );
                 }
                 ARM64_UART_TRACE_HEX(
@@ -1841,7 +1962,7 @@ pub unsafe extern "system" fn KiDispatchException(
             Arm64TraceImageName(
                 b"[UEXC-KILL] Proc=\0".as_ptr() as PCSTR,
                 (*(PsGetCurrentProcess() as *mut _EPROCESS)).ImageFileName.as_ptr(),
-                core::mem::size_of_val(&(*(PsGetCurrentProcess() as *mut _EPROCESS)).ImageFileName),
+                core::mem::size_of::<[i8; 16]>(),
             );
             if MmIsAddressValid((*ExceptionRecord).ExceptionAddress as PVOID) != 0 {
                 let instr = *((*ExceptionRecord).ExceptionAddress as *const ULONG);
@@ -1912,11 +2033,11 @@ pub unsafe extern "system" fn KiSwapProcess(NewProcess: PKPROCESS, OldProcess: P
         return;
     }
 
-    core::arch::asm!("dsb ish", options(nomem, nostack));
-    core::arch::asm!("msr ttbr0_el1, {}", in(reg) NewPageTable, options(nomem, nostack));
-    core::arch::asm!("msr ttbr1_el1, {}", in(reg) NewPageTable, options(nomem, nostack));
-    core::arch::asm!("tlbi vmalle1is", options(nomem, nostack));
-    core::arch::asm!("dsb ish", options(nomem, nostack));
+    core::arch::asm!("dsb ish", options(nostack));
+    core::arch::asm!("msr ttbr0_el1, {}", in(reg) NewPageTable, options(nostack));
+    core::arch::asm!("msr ttbr1_el1, {}", in(reg) NewPageTable, options(nostack));
+    core::arch::asm!("tlbi vmalle1is", options(nostack));
+    core::arch::asm!("dsb ish", options(nostack));
     core::arch::asm!("isb", options(nomem, nostack));
 }
 
@@ -1928,9 +2049,9 @@ pub unsafe extern "system" fn KeFlushCurrentTb() {
     // user mapping (MiDeletePte, MiProcessValidPteList, MiFlushTbAndCapture,
     // MiRemoveMappedPtes) called this too, as the C does, and lost user pages
     // at -smp 2; they now use KeFlushProcessTb.
-    core::arch::asm!("dsb nshst", options(nomem, nostack));
-    core::arch::asm!("tlbi vmalle1", options(nomem, nostack));
-    core::arch::asm!("dsb nsh", options(nomem, nostack));
+    core::arch::asm!("dsb nshst", options(nostack));
+    core::arch::asm!("tlbi vmalle1", options(nostack));
+    core::arch::asm!("dsb nsh", options(nostack));
     core::arch::asm!("isb", options(nomem, nostack));
 }
 
@@ -2037,7 +2158,7 @@ pub unsafe extern "system" fn KeSwitchKernelStack(
 pub unsafe extern "system" fn READ_REGISTER_UCHAR(Register: *mut u8) -> u8 {
     let Register = opaque_ptr(Register);
     let Value = core::ptr::read_volatile(Register);
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
     Value
 }
 
@@ -2046,7 +2167,7 @@ pub unsafe extern "system" fn READ_REGISTER_UCHAR(Register: *mut u8) -> u8 {
 pub unsafe extern "system" fn READ_REGISTER_USHORT(Register: *mut u16) -> u16 {
     let Register = opaque_ptr(Register);
     let Value = core::ptr::read_volatile(Register);
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
     Value
 }
 
@@ -2055,7 +2176,7 @@ pub unsafe extern "system" fn READ_REGISTER_USHORT(Register: *mut u16) -> u16 {
 pub unsafe extern "system" fn READ_REGISTER_ULONG(Register: *mut ULONG) -> ULONG {
     let Register = opaque_ptr(Register);
     let Value = core::ptr::read_volatile(Register);
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
     Value
 }
 
@@ -2071,7 +2192,7 @@ pub unsafe extern "system" fn READ_REGISTER_BUFFER_UCHAR(
     for i in 0..Count as usize {
         *Buffer.add(i) = core::ptr::read_volatile(Register.add(i));
     }
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "arm", target_arch = "aarch64"))]
@@ -2086,7 +2207,7 @@ pub unsafe extern "system" fn READ_REGISTER_BUFFER_USHORT(
     for i in 0..Count as usize {
         *Buffer.add(i) = core::ptr::read_volatile(Register.add(i));
     }
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "arm", target_arch = "aarch64"))]
@@ -2101,14 +2222,14 @@ pub unsafe extern "system" fn READ_REGISTER_BUFFER_ULONG(
     for i in 0..Count as usize {
         *Buffer.add(i) = core::ptr::read_volatile(Register.add(i));
     }
-    core::arch::asm!("dmb ld", options(nomem, nostack));
+    core::arch::asm!("dmb ld", options(nostack));
 }
 
 #[cfg(any(target_arch = "x86", target_arch = "arm", target_arch = "aarch64"))]
 #[no_mangle]
 pub unsafe extern "system" fn WRITE_REGISTER_UCHAR(Register: *mut u8, Value: u8) {
     let Register = opaque_ptr(Register);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     core::ptr::write_volatile(Register, Value);
 }
 
@@ -2116,7 +2237,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_UCHAR(Register: *mut u8, Value: u8)
 #[no_mangle]
 pub unsafe extern "system" fn WRITE_REGISTER_USHORT(Register: *mut u16, Value: u16) {
     let Register = opaque_ptr(Register);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     core::ptr::write_volatile(Register, Value);
 }
 
@@ -2124,7 +2245,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_USHORT(Register: *mut u16, Value: u
 #[no_mangle]
 pub unsafe extern "system" fn WRITE_REGISTER_ULONG(Register: *mut ULONG, Value: ULONG) {
     let Register = opaque_ptr(Register);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     core::ptr::write_volatile(Register, Value);
 }
 
@@ -2137,7 +2258,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_BUFFER_UCHAR(
 ) {
     let Register = opaque_ptr(Register);
     let Buffer = opaque_ptr(Buffer);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     for i in 0..Count as usize {
         core::ptr::write_volatile(Register.add(i), *Buffer.add(i));
     }
@@ -2152,7 +2273,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_BUFFER_USHORT(
 ) {
     let Register = opaque_ptr(Register);
     let Buffer = opaque_ptr(Buffer);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     for i in 0..Count as usize {
         core::ptr::write_volatile(Register.add(i), *Buffer.add(i));
     }
@@ -2167,7 +2288,7 @@ pub unsafe extern "system" fn WRITE_REGISTER_BUFFER_ULONG(
 ) {
     let Register = opaque_ptr(Register);
     let Buffer = opaque_ptr(Buffer);
-    core::arch::asm!("dmb st", options(nomem, nostack));
+    core::arch::asm!("dmb st", options(nostack));
     for i in 0..Count as usize {
         core::ptr::write_volatile(Register.add(i), *Buffer.add(i));
     }
@@ -3414,8 +3535,8 @@ unsafe impl Sync for CSTRING {}
 
 #[no_mangle]
 pub static KdbPromptStr: CSTRING = CSTRING {
-    Length: 5,
-    MaximumLength: 6,
+    Length: 6,
+    MaximumLength: 7,
     Buffer: b"kdb:> \0" as *const u8,
 };
 

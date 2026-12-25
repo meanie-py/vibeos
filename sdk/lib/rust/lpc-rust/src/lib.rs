@@ -14,6 +14,13 @@
 #![allow(unused_mut)]
 #![allow(unused_imports)]
 
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        dbgprint_rust::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 pub mod global_barrier;
 
 pub mod close;
@@ -22,5 +29,13 @@ pub mod connect;
 pub mod create;
 pub mod listen;
 pub mod port;
+mod capture;
+mod incoming;
 pub mod reply;
 pub mod send;
+
+// One ordinary Object Manager pointer reference per successful handle lookup.
+pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: ntkrnl_sys::ob::ObReferenceObject,
+    dereference: ntkrnl_sys::ob::ObDereferenceObject,
+};

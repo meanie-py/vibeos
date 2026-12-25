@@ -37,6 +37,6 @@ set(SOURCE_C_ORACLE
 add_library(crypt32_c MODULE EXCLUDE_FROM_ALL ${SOURCE_C_ORACLE} ${PCH_SKIP_SOURCE_C_ORACLE} crypt32.rc ${CMAKE_CURRENT_BINARY_DIR}/crypt32.def)
 set_module_type(crypt32_c win32dll)
 target_link_libraries(crypt32_c wine ${PSEH_LIB} oldnames)
-add_delay_importlibs(crypt32_c cryptnet)
-add_importlibs(crypt32_c bcrypt user32 advapi32 advapi32_vista msvcrt kernel32_vista kernel32 ntdll)
+add_delay_importlibs(crypt32_c cryptnet rpcrt4)
+add_importlibs(crypt32_c bcrypt user32 advapi32 advapi32_vista msvcrt kernel32_vista kernel32 ntdll ncrypt)
 set_wine_module_fixme(crypt32_c)

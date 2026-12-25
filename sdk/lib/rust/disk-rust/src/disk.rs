@@ -48,7 +48,6 @@ extern "system" {
     fn ExFreePool(P: *mut core::ffi::c_void);
 }
 extern "C" {
-    fn RtlStringCchPrintfW( pszDest: *mut u16, cchDest: usize, pszFormat: *const u16, ... ) -> i32;
     fn strlen(s: *const i8) -> usize;
     fn strncmp(s1: *const i8, s2: *const i8, n: usize) -> i32;
     fn CHECK_IRQL();
@@ -592,7 +591,8 @@ const SCSIOP_TEST_UNIT_READY: UCHAR = 0x00;
 const MODE_DSP_WRITE_PROTECT: i32 = 0x80;
 
 
-const SCSI_REQUEST_BLOCK_SIZE: ULONG = 0x58;
+// SCSI_REQUEST_BLOCK_SIZE comes from crate::glue (size_of::<SCSI_REQUEST_BLOCK>()). A local
+// literal 0x58 here shadowed it: that is the 64-bit size, and i386's SRB is 0x40.
 
 
 const DISK_TAG_SRB: ULONG = 0x53446353;
@@ -607,7 +607,11 @@ const STATUS_NO_MEDIA_IN_DEVICE: NTSTATUS = 0xC0000013u32 as i32 ;
 // neighbouring SP_UNINITIALIZED_VALUE is the ((ULONG) ~0) one.
 const SP_UNTAGGED: u32 = 0xFF;
 const SRB_SIMPLE_TAG_REQUEST: u16 = 0x20; // srb.h
-const CLASS_SRBEX_NO_SRBEX_DATA_BUFFER_SIZE: u32 = 0x60;
+// classpnp.h:696 `sizeof(STORAGE_REQUEST_BLOCK) + sizeof(STOR_ADDR_BTL8)`: 0x6C on i386, 0x90 on
+// 64-bit. It was a guessed 0x60 on every arch, so the shutdown SRB's SrbLength was short
+// (scan_const_vs_clang, once its scope reached disk-rust).
+const CLASS_SRBEX_NO_SRBEX_DATA_BUFFER_SIZE: u32 = (core::mem::size_of::<crate::types::STORAGE_REQUEST_BLOCK>()
+    + core::mem::size_of::<crate::types::STOR_ADDR_BTL8>()) as u32;
 const DEV_POWER_PROTECTED: i32 = 0x10;
 const SCSIOP_SYNCHRONIZE_CACHE: u8 = 0x35;
 const SCSIOP_MEDIUM_REMOVAL: u8 = 0x1E;
@@ -974,7 +978,7 @@ pub unsafe extern "C" fn DiskCreateFdo(
             SecurityDescriptor: core::ptr::null_mut(),
             SecurityQualityOfService: core::ptr::null_mut(),
         };
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             (&raw mut dirBuffer) as *mut u16,
             (core::mem::size_of::<[u16; 64]>() / core::mem::size_of::<u16>()).wrapping_sub(1),
             w!("\\Device\\Harddisk%d").as_ptr() as *const u16 ,
@@ -2111,6 +2115,7 @@ pub unsafe extern "system" fn DiskFlushComplete(
     Irp: PIRP,
     Context: PVOID,
 ) -> NTSTATUS {
+    // nolint: unlocked-list-pop CurrList: handed over by FlushContext.Event -- the dispatch path refills CurrList (under Spinlock) only after KeWaitForSingleObject on the Event, which this routine sets only after draining CurrList, so the two never overlap
     let mut FlushContext: PDISK_GROUP_CONTEXT = core::ptr::null_mut::<_DISK_GROUP_CONTEXT>();
     let mut status: NTSTATUS = 0;
     let mut fdoExt: PFUNCTIONAL_DEVICE_EXTENSION =
@@ -2496,12 +2501,15 @@ pub unsafe extern "system" fn DisableWriteCache(
 
     IoFreeWorkItem(WorkItem);
 }
+
+type VerifyPacket = kernel_safety::Callback<DISK_VERIFY_WORKITEM_CONTEXT, ()>;
+
 #[no_mangle]
 pub unsafe extern "system" fn DiskIoctlVerifyThread(
     Fdo: PDEVICE_OBJECT,
     Context: PVOID,
 ) {
-    let mut WorkContext: PDISK_VERIFY_WORKITEM_CONTEXT = Context as PDISK_VERIFY_WORKITEM_CONTEXT;
+    let WorkContext = Context as PDISK_VERIFY_WORKITEM_CONTEXT;
     let mut Irp: PIRP = core::ptr::null_mut();
     let mut FdoExtension: PFUNCTIONAL_DEVICE_EXTENSION =
         (*Fdo).DeviceExtension as PFUNCTIONAL_DEVICE_EXTENSION;
@@ -2545,6 +2553,9 @@ pub unsafe extern "system" fn DiskIoctlVerifyThread(
         __int2c();
     }
 
+    // Sole delivery of the original context. The failure branch can free
+    // the packet early, before the common request completion path.
+    let mut packet = Some(VerifyPacket::reclaim(WorkContext));
     Srb = (*WorkContext).Srb;
     Irp = (*WorkContext).Irp;
     verifyInfo = (*Irp).AssociatedIrp.SystemBuffer as PVERIFY_INFORMATION;
@@ -2632,10 +2643,7 @@ pub unsafe extern "system" fn DiskIoctlVerifyThread(
                 ExFreePool(Srb as PVOID);
                 Srb = core::ptr::null_mut();
             }
-            if !WorkContext.is_null() {
-                ExFreePool(WorkContext as PVOID);
-                WorkContext = core::ptr::null_mut();
-            }
+            drop(packet.take());
             status = STATUS_INTERNAL_ERROR;
         }
     } else {
@@ -2739,10 +2747,7 @@ pub unsafe extern "system" fn DiskIoctlVerifyThread(
         ExFreePool(Srb as PVOID);
         Srb = core::ptr::null_mut();
     }
-    if !WorkContext.is_null() {
-        ExFreePool(WorkContext as PVOID);
-        WorkContext = core::ptr::null_mut();
-    }
+    drop(packet);
 }
 
 
@@ -12605,8 +12610,6 @@ pub unsafe extern "C" fn DiskIoctlVerify(
     let mut irpStack: PIO_STACK_LOCATION = IoGetCurrentIrpStackLocation(Irp);
     let mut verifyInfo: PVERIFY_INFORMATION =
         (*Irp).AssociatedIrp.SystemBuffer as PVERIFY_INFORMATION;
-    let mut Context: PDISK_VERIFY_WORKITEM_CONTEXT =
-        core::ptr::null_mut::<DISK_VERIFY_WORKITEM_CONTEXT>();
     let mut srb: PSCSI_REQUEST_BLOCK = core::ptr::null_mut::<SCSI_REQUEST_BLOCK>();
     let mut byteOffset: LARGE_INTEGER = core::mem::zeroed();
     let mut srbSize: ULONG = 0;
@@ -12688,35 +12691,32 @@ pub unsafe extern "C" fn DiskIoctlVerify(
     }
 
     const DISK_TAG_WI_CONTEXT: u32 = 0x57446353; // 'DisI'
-    Context = ExAllocatePoolWithTag(
-        NonPagedPool,
-        core::mem::size_of::<DISK_VERIFY_WORKITEM_CONTEXT>() as SIZE_T,
-        DISK_TAG_WI_CONTEXT as ULONG,
-    ) as PDISK_VERIFY_WORKITEM_CONTEXT;
-
-    if !Context.is_null() {
-        (*Context).Irp = Irp;
-        (*Context).Srb = srb;
-        (*Context).WorkItem = IoAllocateWorkItem(DeviceObject);
-
-        if !(*Context).WorkItem.is_null() {
+    let pool = kernel_safety::TaggedPool {
+        kind: NonPagedPool,
+        tag: DISK_TAG_WI_CONTEXT,
+        allocate: ntkrnl_sys::ex::ExAllocatePoolWithTag,
+        free: ntkrnl_sys::ex::ExFreePoolWithTag,
+    };
+    if let Some(packet) = VerifyPacket::new(&pool, ()) {
+        let item = IoAllocateWorkItem(DeviceObject);
+        if !item.is_null() {
             IoMarkIrpPending(Irp);
-            IoQueueWorkItem(
-                (*Context).WorkItem,
-                Some(core::mem::transmute::<
-                    unsafe extern "system" fn(PDEVICE_OBJECT, PVOID),
-                    _, // infers the per-arch bindgen slot ABI (extern "C" on 64-bit, "stdcall" on i386)
-                >(DiskIoctlVerifyThread)),
-                DelayedWorkQueue,
-                Context as PVOID,
-            );
+            // The pending IRP and its SRB transfer to this worker. The
+            // queue pins DeviceObject and consumes exactly one context.
+            packet.publish(|context| {
+                (*context).Irp = Irp;
+                (*context).Srb = srb;
+                (*context).WorkItem = item;
+                IoQueueWorkItem(
+                    item,
+                    Some(DiskIoctlVerifyThread),
+                    DelayedWorkQueue,
+                    context.cast(),
+                );
+            });
             return STATUS_PENDING;
         }
-
-        if !Context.is_null() {
-            ExFreePool(Context as PVOID);
-            Context = core::ptr::null_mut();
-        }
+        // Drop the unpublished packet before freeing the SRB below.
     }
 
     if !srb.is_null() {

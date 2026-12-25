@@ -12,6 +12,14 @@ from tools.qemu_infra_runner import Bindings
 
 from . import gate as implementation
 
+# gate_run::PAYLOAD_LANES' lane -> payload (the coordinator names the lane; the leaf needs both).
+_PAYLOAD_LANES = {
+    "appstorm32": "appstorm32",
+    "wow64-wine": "wow64winetest",
+    "wow64-wine-slow": "wow64winetest-slow",
+    "crt-wine": "crtwinetest",
+}
+
 
 class GateBindings(Bindings):
     def __init__(self, repo, run):
@@ -40,10 +48,16 @@ class GateBindings(Bindings):
                 call = partial(m._stortest_once, self.repo, lane[5:], root)
             elif lane == "arm64-fex":
                 call = partial(m._fex_ladder_once, self.repo, root, list(extra))
+            elif lane in _PAYLOAD_LANES:
+                call = partial(
+                    m._payload_lane_once, self.repo, root, lane, _PAYLOAD_LANES[lane], list(extra)
+                )
             else:
                 call = partial(m._smoke_once, self.repo, lane, root, list(extra))
         elif kind == "fexmedia":
             call = partial(m._fex_media_once, self.repo, root)
+        elif kind == "payloadmedia":
+            call = partial(m._payload_media_once, self.repo, root, lane, _PAYLOAD_LANES[lane])
         elif kind == "lint":
             call = partial(m._lint_once, self.repo, lane, root)
         elif kind == "cohab":
@@ -87,7 +101,7 @@ class GateBindings(Bindings):
                 not m.canon.is_canonical(self.repo / f"build-{arch}") for arch in a["arches"]
             ),
             "gate_stamp": lambda a: m._write_gate_stamp(
-                self.run, self.repo, a["arches"], tuple(a["gated"])
+                self.run, self.repo, a["arches"], a["built"], tuple(a["gated"])
             ),
         }
 

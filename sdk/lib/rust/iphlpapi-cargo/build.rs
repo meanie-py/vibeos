@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "import:dhcpcsvc", "import:advapi32", "import:psapi", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:crate:tdilib-rust::TRUE", "engine:oldnames"],
-        "x86_64" => &["body", "engine:wine", "import:dhcpcsvc", "import:advapi32", "import:psapi", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:crate:tdilib-rust::TRUE", "engine:oldnames"],
-        "aarch64" => &["body", "engine:wine", "import:dhcpcsvc", "import:advapi32", "import:psapi", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:crate:tdilib-rust::TRUE", "engine:oldnames"],
+        "x86" => &["body", "engine:crate:wine-rust::TRUE", "import:dhcpcsvc", "import:advapi32", "import:psapi", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:crate:tdilib-rust::TRUE", "engine:oldnames"],
+        "x86_64" => &["body", "engine:crate:wine-rust::TRUE", "import:dhcpcsvc", "import:advapi32", "import:psapi", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:crate:tdilib-rust::TRUE", "engine:oldnames"],
+        "aarch64" => &["body", "engine:crate:wine-rust::TRUE", "import:dhcpcsvc", "import:advapi32", "import:psapi", "import:ws2_32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:crate:tdilib-rust::TRUE", "engine:oldnames"],
         _ => unreachable!(),
     };
 

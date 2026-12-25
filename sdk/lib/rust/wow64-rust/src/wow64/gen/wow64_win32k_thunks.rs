@@ -6,7 +6,7 @@
 //! 32-bit argument dwords and calls the real 64-bit export. Single-dword arguments are
 //! sign-extended, which keeps guest VAs and negative pseudo-handles (-1, -2) correct.
 //! Entries left `None` need a deep marshaller (`Wow64ManualDispatch`).
-//! Count: 614 auto, 126 manual. Identical for amd64 and arm64 (the generator
+//! Count: 609 auto, 131 manual. Identical for amd64 and arm64 (the generator
 //! refuses to write it otherwise).
 
 // The exports are declared with the table's generic argument types, as the C did in
@@ -29,19 +29,14 @@ pub struct WOW64_THUNK_ENTRY {
 // SAFETY: an immutable table of 'static C strings and function pointers.
 unsafe impl Sync for WOW64_THUNK_ENTRY {}
 
-// One widening per .spec token.
+// One widening per .spec token the table uses.
+
 #[inline(always)]
 unsafe fn long(a: *mut u32, s: usize) -> usize { *a.add(s) as i32 as isize as usize }
-#[inline(always)]
-unsafe fn s_long(a: *mut u32, s: usize) -> isize { *a.add(s) as i32 as isize }
-#[inline(always)]
-unsafe fn word(a: *mut u32, s: usize) -> usize { *a.add(s) as u16 as usize }
 #[inline(always)]
 unsafe fn ptr(a: *mut u32, s: usize) -> *mut c_void { *a.add(s) as i32 as isize as *mut c_void }
 #[inline(always)]
 unsafe fn int64(a: *mut u32, s: usize) -> u64 { *a.add(s) as u64 | (*a.add(s + 1) as u64) << 32 }
-#[inline(always)]
-unsafe fn double(a: *mut u32, s: usize) -> f64 { f64::from_bits(int64(a, s)) }
 
 unsafe extern "system" {
     fn NtGdiAbortDoc(_: *mut c_void) -> i32;
@@ -2163,12 +2158,7 @@ unsafe extern "C" fn wow64_thunk_NtUserBlockInput(a: *mut u32) -> i32 {
     NtUserBlockInput(long(a, 0))
 }
 
-unsafe extern "system" {
-    fn NtUserBuildHimcList(_: usize, _: usize, _: usize, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserBuildHimcList(a: *mut u32) -> i32 {
-    NtUserBuildHimcList(long(a, 0), long(a, 1), long(a, 2), long(a, 3))
-}
+// NtUserBuildHimcList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtUserBuildHwndList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
@@ -2218,12 +2208,7 @@ unsafe extern "C" fn wow64_thunk_NtUserCallHwndParamLock(a: *mut u32) -> i32 {
 
 // NtUserCallMsgFilter: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserCallNextHookEx(_: usize, _: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserCallNextHookEx(a: *mut u32) -> i32 {
-    NtUserCallNextHookEx(long(a, 0), ptr(a, 1), ptr(a, 2), long(a, 3))
-}
+// NtUserCallNextHookEx: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserCallNoParam(_: usize) -> i32;
@@ -2448,10 +2433,10 @@ unsafe extern "C" fn wow64_thunk_NtUserDisableThreadIme(a: *mut u32) -> i32 {
 // NtUserDispatchMessage: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
-    fn NtUserDragDetect(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
+    fn NtUserDragDetect(_: *mut c_void, _: u64) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtUserDragDetect(a: *mut u32) -> i32 {
-    NtUserDragDetect(ptr(a, 0), ptr(a, 1), long(a, 2))
+    NtUserDragDetect(ptr(a, 0), int64(a, 1))
 }
 
 unsafe extern "system" {
@@ -2800,12 +2785,7 @@ unsafe extern "C" fn wow64_thunk_NtUserGetMenuItemRect(a: *mut u32) -> i32 {
 
 // NtUserGetMessage: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserGetMouseMovePointsEx(_: usize, _: *mut c_void, _: *mut c_void, _: usize, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetMouseMovePointsEx(a: *mut u32) -> i32 {
-    NtUserGetMouseMovePointsEx(long(a, 0), ptr(a, 1), ptr(a, 2), long(a, 3), long(a, 4))
-}
+// NtUserGetMouseMovePointsEx: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserGetObjectInformation(_: *mut c_void, _: usize, _: *mut c_void, _: usize, _: *mut c_void) -> i32;
@@ -2835,19 +2815,9 @@ unsafe extern "C" fn wow64_thunk_NtUserGetProcessWindowStation(a: *mut u32) -> i
     NtUserGetProcessWindowStation()
 }
 
-unsafe extern "system" {
-    fn NtUserGetRawInputBuffer(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRawInputBuffer(a: *mut u32) -> i32 {
-    NtUserGetRawInputBuffer(ptr(a, 0), ptr(a, 1), long(a, 2))
-}
+// NtUserGetRawInputBuffer: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserGetRawInputData(_: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRawInputData(a: *mut u32) -> i32 {
-    NtUserGetRawInputData(ptr(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3), long(a, 4))
-}
+// NtUserGetRawInputData: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserGetRawInputDeviceInfo(_: *mut c_void, _: usize, _: *mut c_void, _: *mut c_void) -> i32;
@@ -2856,19 +2826,9 @@ unsafe extern "C" fn wow64_thunk_NtUserGetRawInputDeviceInfo(a: *mut u32) -> i32
     NtUserGetRawInputDeviceInfo(ptr(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3))
 }
 
-unsafe extern "system" {
-    fn NtUserGetRawInputDeviceList(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRawInputDeviceList(a: *mut u32) -> i32 {
-    NtUserGetRawInputDeviceList(ptr(a, 0), ptr(a, 1), long(a, 2))
-}
+// NtUserGetRawInputDeviceList: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-unsafe extern "system" {
-    fn NtUserGetRegisteredRawInputDevices(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserGetRegisteredRawInputDevices(a: *mut u32) -> i32 {
-    NtUserGetRegisteredRawInputDevices(ptr(a, 0), ptr(a, 1), long(a, 2))
-}
+// NtUserGetRegisteredRawInputDevices: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserGetScrollBarInfo(_: *mut c_void, _: usize, _: *mut c_void) -> i32;
@@ -3216,12 +3176,7 @@ unsafe extern "C" fn wow64_thunk_NtUserRegisterHotKey(a: *mut u32) -> i32 {
     NtUserRegisterHotKey(ptr(a, 0), long(a, 1), long(a, 2), long(a, 3))
 }
 
-unsafe extern "system" {
-    fn NtUserRegisterRawInputDevices(_: *mut c_void, _: usize, _: usize) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtUserRegisterRawInputDevices(a: *mut u32) -> i32 {
-    NtUserRegisterRawInputDevices(ptr(a, 0), long(a, 1), long(a, 2))
-}
+// NtUserRegisterRawInputDevices: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtUserRegisterTasklist(_: usize) -> i32;
@@ -3778,7 +3733,12 @@ unsafe extern "C" fn wow64_thunk_NtUserUserHandleGrantAccess(a: *mut u32) -> i32
     NtUserUserHandleGrantAccess(ptr(a, 0), ptr(a, 1), long(a, 2))
 }
 
-// NtUserValidateHandleSecure: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+unsafe extern "system" {
+    fn NtUserValidateHandleSecure(_: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtUserValidateHandleSecure(a: *mut u32) -> i32 {
+    NtUserValidateHandleSecure(long(a, 0))
+}
 
 unsafe extern "system" {
     fn NtUserValidateRect(_: *mut c_void, _: *mut c_void) -> i32;
@@ -3787,7 +3747,12 @@ unsafe extern "C" fn wow64_thunk_NtUserValidateRect(a: *mut u32) -> i32 {
     NtUserValidateRect(ptr(a, 0), ptr(a, 1))
 }
 
-// NtUserValidateTimerCallback: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+unsafe extern "system" {
+    fn NtUserValidateTimerCallback(_: usize) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtUserValidateTimerCallback(a: *mut u32) -> i32 {
+    NtUserValidateTimerCallback(long(a, 0))
+}
 
 unsafe extern "system" {
     fn NtUserVkKeyScanEx(_: usize, _: *mut c_void, _: usize) -> i32;
@@ -3881,24 +3846,24 @@ unsafe extern "C" fn wow64_thunk_NtGdiEngAssociateSurface(a: *mut u32) -> i32 {
 }
 
 unsafe extern "system" {
-    fn NtGdiEngCreateBitmap(_: usize, _: usize, _: usize, _: usize, _: usize, _: *mut c_void) -> i32;
+    fn NtGdiEngCreateBitmap(_: u64, _: usize, _: usize, _: usize, _: *mut c_void) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtGdiEngCreateBitmap(a: *mut u32) -> i32 {
-    NtGdiEngCreateBitmap(long(a, 0), long(a, 1), long(a, 2), long(a, 3), long(a, 4), ptr(a, 5))
+    NtGdiEngCreateBitmap(int64(a, 0), long(a, 2), long(a, 3), long(a, 4), ptr(a, 5))
 }
 
 unsafe extern "system" {
-    fn NtGdiEngCreateDeviceSurface(_: *mut c_void, _: usize, _: usize, _: usize) -> i32;
+    fn NtGdiEngCreateDeviceSurface(_: *mut c_void, _: u64, _: usize) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtGdiEngCreateDeviceSurface(a: *mut u32) -> i32 {
-    NtGdiEngCreateDeviceSurface(ptr(a, 0), long(a, 1), long(a, 2), long(a, 3))
+    NtGdiEngCreateDeviceSurface(ptr(a, 0), int64(a, 1), long(a, 3))
 }
 
 unsafe extern "system" {
-    fn NtGdiEngCreateDeviceBitmap(_: *mut c_void, _: usize, _: usize, _: usize) -> i32;
+    fn NtGdiEngCreateDeviceBitmap(_: *mut c_void, _: u64, _: usize) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtGdiEngCreateDeviceBitmap(a: *mut u32) -> i32 {
-    NtGdiEngCreateDeviceBitmap(ptr(a, 0), long(a, 1), long(a, 2), long(a, 3))
+    NtGdiEngCreateDeviceBitmap(ptr(a, 0), int64(a, 1), long(a, 3))
 }
 
 unsafe extern "system" {
@@ -4431,10 +4396,10 @@ unsafe extern "C" fn wow64_thunk_NtUserGetMonitorInfo(a: *mut u32) -> i32 {
 }
 
 unsafe extern "system" {
-    fn NtUserMonitorFromPoint(_: usize, _: usize, _: usize) -> i32;
+    fn NtUserMonitorFromPoint(_: u64, _: usize) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtUserMonitorFromPoint(a: *mut u32) -> i32 {
-    NtUserMonitorFromPoint(long(a, 0), long(a, 1), long(a, 2))
+    NtUserMonitorFromPoint(int64(a, 0), long(a, 2))
 }
 
 unsafe extern "system" {
@@ -4458,9 +4423,9 @@ unsafe extern "C" fn wow64_thunk_NtUserSetScrollBarInfo(a: *mut u32) -> i32 {
     NtUserSetScrollBarInfo(long(a, 0), long(a, 1), long(a, 2))
 }
 
-// NtGdiDdDDICreateDCFromMemory: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDICreateDCFromMemory: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
-// NtGdiDdDDIDestroyDCFromMemory: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDIDestroyDCFromMemory: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtGdiDdDDICheckExclusiveOwnership: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
@@ -4470,11 +4435,16 @@ unsafe extern "C" fn wow64_thunk_NtUserSetScrollBarInfo(a: *mut u32) -> i32 {
 
 // NtGdiDdDDICheckOcclusion: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
-// NtGdiDdDDICloseAdapter: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+unsafe extern "system" {
+    fn NtGdiDdDDICloseAdapter(_: *mut c_void) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtGdiDdDDICloseAdapter(a: *mut u32) -> i32 {
+    NtGdiDdDDICloseAdapter(ptr(a, 0))
+}
 
 // NtGdiDdDDICreateContext: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
-// NtGdiDdDDICreateDevice: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDICreateDevice: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtGdiDdDDICreateOverlay: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
@@ -4492,13 +4462,18 @@ unsafe extern "C" fn wow64_thunk_NtUserSetScrollBarInfo(a: *mut u32) -> i32 {
 
 // NtGdiDdDDIDestroyContext: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
-// NtGdiDdDDIDestroyDevice: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+unsafe extern "system" {
+    fn NtGdiDdDDIDestroyDevice(_: *mut c_void) -> i32;
+}
+unsafe extern "C" fn wow64_thunk_NtGdiDdDDIDestroyDevice(a: *mut u32) -> i32 {
+    NtGdiDdDDIDestroyDevice(ptr(a, 0))
+}
 
 // NtGdiDdDDIDestroyOverlay: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
 // NtGdiDdDDIDestroySynchronizationObject: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
-// NtGdiDdDDIEscape: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDIEscape: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtGdiDdDDIFlipOverlay: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
@@ -4562,7 +4537,7 @@ unsafe extern "C" fn wow64_thunk_NtUserSetScrollBarInfo(a: *mut u32) -> i32 {
 
 // NtGdiDdDDISetQueuedLimit: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
-// NtGdiDdDDISetVidPnSourceOwner: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
+// NtGdiDdDDISetVidPnSourceOwner: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 // NtGdiDdDDISharedPrimaryLockNotification: WOW64_NEEDS_MANUAL — in sysfuncs.h but not in .spec (no type info). Table entry left None.
 
@@ -4579,12 +4554,7 @@ unsafe extern "C" fn wow64_thunk_NtGdiGetFontFileData(a: *mut u32) -> i32 {
     NtGdiGetFontFileData(long(a, 0), long(a, 1), ptr(a, 2), ptr(a, 3), long(a, 4))
 }
 
-unsafe extern "system" {
-    fn NtGdiGetFontFileInfo(_: usize, _: usize, _: *mut c_void, _: usize, _: *mut c_void) -> i32;
-}
-unsafe extern "C" fn wow64_thunk_NtGdiGetFontFileInfo(a: *mut u32) -> i32 {
-    NtGdiGetFontFileInfo(long(a, 0), long(a, 1), ptr(a, 2), long(a, 3), ptr(a, 4))
-}
+// NtGdiGetFontFileInfo: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
     fn NtGdiGetFontRealizationInfo(_: *mut c_void, _: *mut c_void) -> i32;
@@ -4904,7 +4874,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserBeginPaint".as_ptr(), Thunk: None, Slots: 2 }, // [307] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBitBltSysBmp".as_ptr(), Thunk: Some(wow64_thunk_NtUserBitBltSysBmp), Slots: 8 }, // [308]
     WOW64_THUNK_ENTRY { Name: c"NtUserBlockInput".as_ptr(), Thunk: Some(wow64_thunk_NtUserBlockInput), Slots: 1 }, // [309]
-    WOW64_THUNK_ENTRY { Name: c"NtUserBuildHimcList".as_ptr(), Thunk: Some(wow64_thunk_NtUserBuildHimcList), Slots: 4 }, // [310]
+    WOW64_THUNK_ENTRY { Name: c"NtUserBuildHimcList".as_ptr(), Thunk: None, Slots: 4 }, // [310] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildHwndList".as_ptr(), Thunk: None, Slots: 7 }, // [311] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildNameList".as_ptr(), Thunk: Some(wow64_thunk_NtUserBuildNameList), Slots: 4 }, // [312]
     WOW64_THUNK_ENTRY { Name: c"NtUserBuildPropList".as_ptr(), Thunk: None, Slots: 4 }, // [313] MANUAL: listed in --manual-list (struct layout)
@@ -4914,7 +4884,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserCallHwndParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallHwndParam), Slots: 3 }, // [317]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallHwndParamLock".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallHwndParamLock), Slots: 3 }, // [318]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallMsgFilter".as_ptr(), Thunk: None, Slots: 2 }, // [319] MANUAL: listed in --manual-list (struct layout)
-    WOW64_THUNK_ENTRY { Name: c"NtUserCallNextHookEx".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallNextHookEx), Slots: 4 }, // [320]
+    WOW64_THUNK_ENTRY { Name: c"NtUserCallNextHookEx".as_ptr(), Thunk: None, Slots: 4 }, // [320] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserCallNoParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallNoParam), Slots: 1 }, // [321]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallOneParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallOneParam), Slots: 2 }, // [322]
     WOW64_THUNK_ENTRY { Name: c"NtUserCallTwoParam".as_ptr(), Thunk: Some(wow64_thunk_NtUserCallTwoParam), Slots: 3 }, // [323]
@@ -5015,16 +4985,16 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserGetMenuIndex".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetMenuIndex), Slots: 2 }, // [418]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetMenuItemRect".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetMenuItemRect), Slots: 4 }, // [419]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetMessage".as_ptr(), Thunk: None, Slots: 4 }, // [420] MANUAL: listed in --manual-list (struct layout)
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetMouseMovePointsEx".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetMouseMovePointsEx), Slots: 5 }, // [421]
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetMouseMovePointsEx".as_ptr(), Thunk: None, Slots: 5 }, // [421] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetObjectInformation".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetObjectInformation), Slots: 5 }, // [422]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetOpenClipboardWindow".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetOpenClipboardWindow), Slots: 0 }, // [423]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetPriorityClipboardFormat".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetPriorityClipboardFormat), Slots: 2 }, // [424]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetProcessWindowStation".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetProcessWindowStation), Slots: 0 }, // [425]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputBuffer".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputBuffer), Slots: 3 }, // [426]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputData".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputData), Slots: 5 }, // [427]
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputBuffer".as_ptr(), Thunk: None, Slots: 3 }, // [426] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputData".as_ptr(), Thunk: None, Slots: 5 }, // [427] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputDeviceInfo".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputDeviceInfo), Slots: 4 }, // [428]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputDeviceList".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRawInputDeviceList), Slots: 3 }, // [429]
-    WOW64_THUNK_ENTRY { Name: c"NtUserGetRegisteredRawInputDevices".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetRegisteredRawInputDevices), Slots: 3 }, // [430]
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRawInputDeviceList".as_ptr(), Thunk: None, Slots: 3 }, // [429] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtUserGetRegisteredRawInputDevices".as_ptr(), Thunk: None, Slots: 3 }, // [430] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserGetScrollBarInfo".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetScrollBarInfo), Slots: 3 }, // [431]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetSystemMenu".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetSystemMenu), Slots: 2 }, // [432]
     WOW64_THUNK_ENTRY { Name: c"NtUserGetThreadDesktop".as_ptr(), Thunk: Some(wow64_thunk_NtUserGetThreadDesktop), Slots: 2 }, // [433]
@@ -5083,7 +5053,7 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterClassExWOW".as_ptr(), Thunk: None, Slots: 7 }, // [486] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterUserApiHook".as_ptr(), Thunk: None, Slots: 4 }, // [487] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterHotKey".as_ptr(), Thunk: Some(wow64_thunk_NtUserRegisterHotKey), Slots: 4 }, // [488]
-    WOW64_THUNK_ENTRY { Name: c"NtUserRegisterRawInputDevices".as_ptr(), Thunk: Some(wow64_thunk_NtUserRegisterRawInputDevices), Slots: 3 }, // [489]
+    WOW64_THUNK_ENTRY { Name: c"NtUserRegisterRawInputDevices".as_ptr(), Thunk: None, Slots: 3 }, // [489] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterTasklist".as_ptr(), Thunk: Some(wow64_thunk_NtUserRegisterTasklist), Slots: 1 }, // [490]
     WOW64_THUNK_ENTRY { Name: c"NtUserRegisterWindowMessage".as_ptr(), Thunk: None, Slots: 1 }, // [491] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtUserRemoveMenu".as_ptr(), Thunk: Some(wow64_thunk_NtUserRemoveMenu), Slots: 3 }, // [492]
@@ -5174,9 +5144,9 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserSetLayeredWindowAttributes".as_ptr(), Thunk: Some(wow64_thunk_NtUserSetLayeredWindowAttributes), Slots: 4 }, // [577]
     WOW64_THUNK_ENTRY { Name: c"NtUserUpdatePerUserSystemParameters".as_ptr(), Thunk: Some(wow64_thunk_NtUserUpdatePerUserSystemParameters), Slots: 2 }, // [578]
     WOW64_THUNK_ENTRY { Name: c"NtUserUserHandleGrantAccess".as_ptr(), Thunk: Some(wow64_thunk_NtUserUserHandleGrantAccess), Slots: 3 }, // [579]
-    WOW64_THUNK_ENTRY { Name: c"NtUserValidateHandleSecure".as_ptr(), Thunk: None, Slots: 1 }, // [580] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtUserValidateHandleSecure".as_ptr(), Thunk: Some(wow64_thunk_NtUserValidateHandleSecure), Slots: 1 }, // [580]
     WOW64_THUNK_ENTRY { Name: c"NtUserValidateRect".as_ptr(), Thunk: Some(wow64_thunk_NtUserValidateRect), Slots: 2 }, // [581]
-    WOW64_THUNK_ENTRY { Name: c"NtUserValidateTimerCallback".as_ptr(), Thunk: None, Slots: 1 }, // [582] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtUserValidateTimerCallback".as_ptr(), Thunk: Some(wow64_thunk_NtUserValidateTimerCallback), Slots: 1 }, // [582]
     WOW64_THUNK_ENTRY { Name: c"NtUserVkKeyScanEx".as_ptr(), Thunk: Some(wow64_thunk_NtUserVkKeyScanEx), Slots: 3 }, // [583]
     WOW64_THUNK_ENTRY { Name: c"NtUserWaitForInputIdle".as_ptr(), Thunk: Some(wow64_thunk_NtUserWaitForInputIdle), Slots: 3 }, // [584]
     WOW64_THUNK_ENTRY { Name: c"NtUserWaitForMsgAndEvent".as_ptr(), Thunk: Some(wow64_thunk_NtUserWaitForMsgAndEvent), Slots: 1 }, // [585]
@@ -5274,15 +5244,15 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtUserMonitorFromRect".as_ptr(), Thunk: Some(wow64_thunk_NtUserMonitorFromRect), Slots: 2 }, // [677]
     WOW64_THUNK_ENTRY { Name: c"NtUserMonitorFromWindow".as_ptr(), Thunk: Some(wow64_thunk_NtUserMonitorFromWindow), Slots: 2 }, // [678]
     WOW64_THUNK_ENTRY { Name: c"NtUserSetScrollBarInfo".as_ptr(), Thunk: Some(wow64_thunk_NtUserSetScrollBarInfo), Slots: 3 }, // [679]
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [680] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [681] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [680] MANUAL: listed in --manual-list (struct layout)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyDCFromMemory".as_ptr(), Thunk: None, Slots: 1 }, // [681] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICheckExclusiveOwnership".as_ptr(), Thunk: None, Slots: 0 }, // [682] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateAllocation".as_ptr(), Thunk: None, Slots: 1 }, // [683] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICheckMonitorPowerState".as_ptr(), Thunk: None, Slots: 1 }, // [684] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICheckOcclusion".as_ptr(), Thunk: None, Slots: 1 }, // [685] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICloseAdapter".as_ptr(), Thunk: None, Slots: 1 }, // [686] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICloseAdapter".as_ptr(), Thunk: Some(wow64_thunk_NtGdiDdDDICloseAdapter), Slots: 1 }, // [686]
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateContext".as_ptr(), Thunk: None, Slots: 1 }, // [687] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateDevice".as_ptr(), Thunk: None, Slots: 1 }, // [688] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateDevice".as_ptr(), Thunk: None, Slots: 1 }, // [688] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateOverlay".as_ptr(), Thunk: None, Slots: 1 }, // [689] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDICreateSynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [690] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIWaitForVerticalBlankEvent".as_ptr(), Thunk: None, Slots: 1 }, // [691] MANUAL: in sysfuncs.h but not in .spec (no type info)
@@ -5291,10 +5261,10 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIUnlock".as_ptr(), Thunk: None, Slots: 1 }, // [694] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyAllocation".as_ptr(), Thunk: None, Slots: 1 }, // [695] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyContext".as_ptr(), Thunk: None, Slots: 1 }, // [696] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyDevice".as_ptr(), Thunk: None, Slots: 1 }, // [697] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyDevice".as_ptr(), Thunk: Some(wow64_thunk_NtGdiDdDDIDestroyDevice), Slots: 1 }, // [697]
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroyOverlay".as_ptr(), Thunk: None, Slots: 1 }, // [698] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIDestroySynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [699] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIEscape".as_ptr(), Thunk: None, Slots: 1 }, // [700] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIEscape".as_ptr(), Thunk: None, Slots: 1 }, // [700] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIFlipOverlay".as_ptr(), Thunk: None, Slots: 1 }, // [701] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIGetContextSchedulingPriority".as_ptr(), Thunk: None, Slots: 1 }, // [702] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIGetDeviceState".as_ptr(), Thunk: None, Slots: 1 }, // [703] MANUAL: in sysfuncs.h but not in .spec (no type info)
@@ -5326,13 +5296,13 @@ pub static Wow64Win32kThunkTable: [WOW64_THUNK_ENTRY; 740] = [
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISetGammaRamp".as_ptr(), Thunk: None, Slots: 1 }, // [729] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISetProcessSchedulingPriorityClass".as_ptr(), Thunk: None, Slots: 2 }, // [730] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISetQueuedLimit".as_ptr(), Thunk: None, Slots: 1 }, // [731] MANUAL: in sysfuncs.h but not in .spec (no type info)
-    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISetVidPnSourceOwner".as_ptr(), Thunk: None, Slots: 1 }, // [732] MANUAL: in sysfuncs.h but not in .spec (no type info)
+    WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISetVidPnSourceOwner".as_ptr(), Thunk: None, Slots: 1 }, // [732] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISharedPrimaryLockNotification".as_ptr(), Thunk: None, Slots: 1 }, // [733] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISharedPrimaryUnLockNotification".as_ptr(), Thunk: None, Slots: 1 }, // [734] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDISignalSynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [735] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiDdDDIWaitForSynchronizationObject".as_ptr(), Thunk: None, Slots: 1 }, // [736] MANUAL: in sysfuncs.h but not in .spec (no type info)
     WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileData".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontFileData), Slots: 5 }, // [737]
-    WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileInfo".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontFileInfo), Slots: 5 }, // [738]
+    WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontFileInfo".as_ptr(), Thunk: None, Slots: 5 }, // [738] MANUAL: listed in --manual-list (struct layout)
     WOW64_THUNK_ENTRY { Name: c"NtGdiGetFontRealizationInfo".as_ptr(), Thunk: Some(wow64_thunk_NtGdiGetFontRealizationInfo), Slots: 2 }, // [739]
 ];
 

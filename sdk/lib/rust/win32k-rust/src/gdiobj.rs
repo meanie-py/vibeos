@@ -160,9 +160,10 @@ fn GDI_HANDLE_GET_INDEX(h: HANDLE) -> u32 {
     ((h as usize as u32) & GDI_HANDLE_INDEX_MASK) as u32
 }
 
-/// GDI_HANDLE_GET_TYPE(h) — ((ULONG_PTR)(h)) & GDI_HANDLE_TYPE_MASK (ntgdihdl.h).
+/// GDI_HANDLE_GET_TYPE(h) — ((ULONG_PTR)(h)) & GDI_HANDLE_TYPE_MASK (ntgdihdl.h). Generic over
+/// the handle's pointee (HGDIOBJ, HPEN, HCOLORSPACE, ...): the crate's one copy.
 #[inline(always)]
-fn GDI_HANDLE_GET_TYPE(h: HGDIOBJ) -> u32 {
+pub(crate) fn GDI_HANDLE_GET_TYPE<T>(h: *mut T) -> u32 {
     (h as usize as u32) & GDI_HANDLE_TYPE_MASK
 }
 
@@ -347,6 +348,20 @@ pub static mut gpaLookasideList: PPAGED_LOOKASIDE_LIST = core::ptr::null_mut();
 
 #[no_mangle]
 pub static mut GdiHandleTable: PGDI_HANDLE_TABLE = core::ptr::null_mut();
+
+/// The handle for table slot `index` with the entry's `full_unique` in the upper word. From a slot's
+/// 128th reuse on bit 31 is set, and the handle is sign-extended, as 64-bit Windows 11 does for its
+/// DCs and bitmaps. The WoW64 thunks sign-extend what a 32-bit program passes, so its handle and
+/// ours are then the same 64-bit value. The C zero-extends.
+fn gdi_handle(full_unique: u16, index: ULONG) -> HGDIOBJ {
+    ((full_unique as u32) << 16 | index) as i32 as isize as HGDIOBJ
+}
+
+/// Do two GDI handles name the same object? Only their low 32 bits count: a program may keep a
+/// handle in a DWORD and pass it back zero-extended, which Windows accepts too.
+pub fn same_gdi_handle<A, B>(a: *mut A, b: *mut B) -> bool {
+    a as usize as u32 == b as usize as u32
+}
 
 pub const REF_MASK_REUSE: u32 = 0xff000000;
 pub const REF_INC_REUSE: u32 = 0x01000000;
@@ -753,7 +768,7 @@ unsafe fn ENTRY_hInsertObject(pentry: PENTRY, pobj: POBJ, objt: UCHAR, ulOwner: 
         (REF_MASK_VALID | 1) as LONG
     );
 
-    (((*pentry).FullUnique as ULONG_PTR) << 16 | ulIndex as ULONG_PTR) as HGDIOBJ
+    gdi_handle((*pentry).FullUnique, ulIndex)
 }
 #[no_mangle]
 pub unsafe extern "system" fn GDIOBJ_AllocateObject(

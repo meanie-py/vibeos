@@ -1,5 +1,9 @@
 # Stable-everywhere toolchain — kill the nightly surface (i386 kernel retires via wow64)
 
+**Status (2026-12-20): landed 2026-07-12; reference.** The i386 kernel is still the one nightly cell. Its
+retirement is owned by the `research` lane, not wow64 as older text below says, and resumes once the
+build-speed results are in (user, 2026-12-20). The next pin move is [`rust-1.100-bump-plan.md`](rust-1.100-bump-plan.md).
+
 **Lane:** `stable-toolchain` (worktree `vibeos-stable-toolchain`). **Opened:** 2026-07-12.
 **Goal:** get the tree onto **stable rustc**. Two independent axes (see below); i386
 *kernel* is the one cell that cannot follow, and it is deleted — not fixed — when the
@@ -143,7 +147,7 @@ floating channel). Meanwhile upstream had **already removed** the `VaListImpl` /
   and read by `sdk/cmake/gcc.cmake`, `reactos-link`, `cargo_orchestrate.py`, `lints.py`,
   `verify_offsets_win32k.py`, and the 10 `build-and-test.sh` dev scripts. **Bump it there.**
 * Pin what works; a version bump is its own deliberate lane (it must re-run the
-  miscompile-tripwire battery — `scan_ud2`, `scan_captures`, `verify_sacred_primitives` —
+  miscompile-tripwire battery — `scan_ud2`, `scan_captures`, `sacred_primitives` —
   and 1.97 turns on v0 symbol mangling by default, which touches the symbolication tooling).
   We are on 1.92 while current stable is **1.97**.
 
@@ -209,7 +213,7 @@ handler). Those are baselined in `tools/lint-baseline/scan_self_recursive.txt` �
 floats at all) for the builtin `i686-pc-windows-gnu` emits **19 xmm + 1 x87** instructions (LLVM
 auto-vectorizes with SSE2) vs **zero** under `i686-kernel.json`. The i386 kernel does not
 save/restore XMM across traps, so the builtin triple would silently scribble user-mode FPU state.
-Retired by the wow64 lane, not fixed here.
+Retired with the i386 kernel (owner: `research`), not fixed here.
 
 ## Definition of done
 - ✅ Axis A: zero nightly *language* features; `RUSTC_BOOTSTRAP` gone from the tree.
@@ -233,7 +237,7 @@ Retired by the wow64 lane, not fixed here.
   amd64/arm64 jsons were deleted on land; the i386 user-mode cells' on 2026-10-14).
 - Cargo policy (keep the 4 copies in sync): `sdk/cmake/gcc.cmake:add_cargo_module` (production),
   `tests/qemu/cli/lints.py`, `tools/cargo_orchestrate.py`, `sdk/lib/rust/cargo-cell-args.sh`.
-- Self-recursion detector: `tools/scan_self_recursive.py` + `tools/lint-baseline/scan_self_recursive.txt`.
+- Self-recursion detector: now a `vibeos-lint` rule (was `tools/scan_self_recursive.py`) + `tools/lint-baseline/scan_self_recursive.txt`.
 - Full analysis: `../archive/cargo-target-model-builtin-vs-buildstd.md`,
   `../archive/execution-context-ownership-model.md` §"Toolchain reality (v3)".
 - Roadmap ledger entry (retire on land): `docs/product/vibeos-roadmap.md` §Owed-work

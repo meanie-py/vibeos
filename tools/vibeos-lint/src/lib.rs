@@ -7,6 +7,8 @@ pub mod const_shared;
 pub mod const_values;
 mod crate_cfg;
 pub mod diff_check;
+pub mod facts_store;
+mod file_local;
 pub mod freshness;
 pub mod vendor_registry;
 pub mod yaml;
@@ -22,6 +24,7 @@ mod line_index;
 pub mod link_model;
 pub mod module_inputs;
 pub mod modules;
+pub mod oracle_root;
 pub mod regexes;
 pub mod rules;
 pub mod syntax;
@@ -29,6 +32,7 @@ mod syntax_cache;
 mod text_cache;
 pub mod twins;
 pub mod verdict;
+pub mod width;
 
 use rayon::prelude::*;
 use regex::Regex;
@@ -40,6 +44,12 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 pub trait Rule: Sync {
     fn name(&self) -> &'static str;
     fn run(&self, corpus: &Corpus) -> Result<Vec<String>, String>;
+    /// Opt in only when this function reads just the Rust text and paths
+    /// on a SourceFile. C oracles, other files, environment and auxiliary
+    /// facts require the normal corpus path.
+    fn local_rust(&self) -> Option<file_local::Scanner> {
+        None
+    }
     /// Registry-only checks also support standalone trees without sdk/lib/rust.
     fn needs_workspace_rust(&self) -> bool {
         true
@@ -527,6 +537,17 @@ impl Corpus {
         extras: &[PathBuf],
         sets: &[SourceSet],
     ) -> Result<Self, String> {
+        let oracle = oracle_root::from_env()?;
+        Self::load_with_oracle(root, inputs, needs, extras, sets, oracle.as_deref())
+    }
+    fn load_with_oracle(
+        root: &Path,
+        inputs: &[PathBuf],
+        needs: SourceNeeds,
+        extras: &[PathBuf],
+        sets: &[SourceSet],
+        oracle: Option<&Path>,
+    ) -> Result<Self, String> {
         let inventory_started = std::time::Instant::now();
         let root = root
             .canonicalize()
@@ -694,6 +715,50 @@ impl Corpus {
                 }
             }
         }
+        // Flipped TUs read from the oracle root instead, under their repo paths. Each joins
+        // exactly the scopes and sets its repo copy would, so deleting that copy changes nothing.
+        let mut overlay = HashMap::<PathBuf, PathBuf>::new();
+        if let Some(oracle) = oracle {
+            for (relative, _) in oracle_root::flipped(&root)? {
+                let source = oracle.join(&relative);
+                if !source.is_file() {
+                    continue;
+                }
+                let path = root.join(&relative);
+                let ext = relative.extension().unwrap_or_default().to_string_lossy();
+                let rust = relative.starts_with("sdk/lib/rust");
+                let mut scopes = 0;
+                if needs.tracked_c && !rust && (ext == "c" || ext == "cpp") {
+                    scopes |= TRACKED_C;
+                }
+                let parent = relative.parent().unwrap_or(Path::new(""));
+                let walked = directory_scopes(parent, needs, false);
+                if ext == "c" {
+                    scopes |= walked & MODULE_C;
+                }
+                if inputs.is_empty() && CDECL_EXTS.contains(&ext.as_ref()) {
+                    scopes |= walked & CDECL;
+                }
+                let mut wanted = scopes != 0 || paths.contains_key(&path);
+                for set in sets.iter().filter(|set| {
+                    (set.tracked || !set.inputs || inputs.is_empty()) && set.accepts(&relative, false)
+                }) {
+                    let names = groups.entry(path.clone()).or_default();
+                    if !names.contains(&set.name) {
+                        names.push(set.name);
+                    }
+                    if !set.tracked {
+                        let next = traversal.len();
+                        traversal.entry(path.clone()).or_insert(next);
+                    }
+                    wanted = true;
+                }
+                if wanted {
+                    *paths.entry(path.clone()).or_default() |= scopes;
+                    overlay.insert(path, source);
+                }
+            }
+        }
         let entries: Vec<_> = paths.into_iter().collect();
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!(
@@ -708,7 +773,8 @@ impl Corpus {
         let files: Result<Vec<Option<SourceFile>>, String> = entries
             .par_iter()
             .map(|(path, scopes)| {
-                let directory = match fs::metadata(path) {
+                let source = overlay.get(path).unwrap_or(path);
+                let directory = match fs::metadata(source) {
                     Ok(m) => m.is_dir(),
                     Err(e) if vanished(&e) => return Ok(None),
                     Err(e) => return Err(format!("{}: {e}", path.display())),
@@ -716,7 +782,7 @@ impl Corpus {
                 let bytes = if directory {
                     Vec::new()
                 } else {
-                    match fs::read(path) {
+                    match fs::read(source) {
                         Ok(b) => b,
                         Err(e) if vanished(&e) => return Ok(None),
                         Err(e) => return Err(format!("{}: {e}", path.display())),
@@ -731,9 +797,12 @@ impl Corpus {
                 };
                 let mut file =
                     SourceFile::new(path.strip_prefix(&root).unwrap_or(path).to_owned(), text);
-                let resolved = path
-                    .canonicalize()
-                    .map_err(|e| (vanished(&e), format!("{}: {e}", path.display())));
+                let resolved = if overlay.contains_key(path) {
+                    Ok(path.clone())
+                } else {
+                    path.canonicalize()
+                        .map_err(|e| (vanished(&e), format!("{}: {e}", path.display())))
+                };
                 let resolved = match resolved {
                     Ok(r) => r,
                     Err((true, _)) => return Ok(None),
@@ -1007,9 +1076,21 @@ fn timed<T>(stage: &str, action: impl FnOnce() -> T) -> T {
     let started = std::time::Instant::now();
     let result = action();
     if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
-        eprintln!("TIMING\t{stage}\t{:.3}", started.elapsed().as_secs_f64());
+        eprintln!("TIMING\t{stage}\t{:.3}{}", started.elapsed().as_secs_f64(), memory_note());
     }
     result
+}
+
+/// The one message for every build dir a C-signature rule needs and this worktree lacks.
+fn missing_build_dirs(root: &Path, arches: &[&str]) -> String {
+    let dirs: Vec<String> = arches.iter().map(|a| format!("build-{a}")).collect();
+    format!(
+        "{} not found in {}: C signatures require generated headers from this worktree; \
+         run: for a in {}; do ./vibeos-cli build --arch $a --headers-only; done",
+        dirs.join(", "),
+        root.display(),
+        arches.join(" ")
+    )
 }
 
 pub fn execute(
@@ -1022,6 +1103,17 @@ pub fn execute(
         .iter()
         .flat_map(|r| r.needs_c_signature_facts().iter().copied())
         .collect();
+    // Every missing build dir in ONE message: per arch, a fresh worktree learned them one
+    // failed check at a time (control-plane, 2026-12-11). Generated headers are all these
+    // need, so the cheap --headers-only build is the fix.
+    let missing: Vec<&str> = ast_arches
+        .iter()
+        .copied()
+        .filter(|a| !corpus.root.join(format!("build-{a}")).is_dir())
+        .collect();
+    if !missing.is_empty() {
+        return Err(missing_build_dirs(&corpus.root, &missing));
+    }
     if !ast_arches.is_empty() {
         timed("c_signature_facts", || {
             corpus.c_signature_facts.get_or_init(|| {
@@ -1065,18 +1157,21 @@ pub fn execute(
         });
     }
     let execution_started = std::time::Instant::now();
+    let local = file_local::execute(corpus, selected)?;
     let results: Vec<_> = selected
         .par_iter()
         .map(|rule| {
             let started = std::time::Instant::now();
-            let chunks = rule
-                .run(corpus)
-                .map_err(|e| format!("{}: {e}", rule.name()))?;
+            let chunks = match local.get(rule.name()) {
+                Some(rows) => rows.clone(),
+                None => rule.run(corpus).map_err(|e| format!("{}: {e}", rule.name()))?,
+            };
             if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
                 eprintln!(
-                    "TIMING\t{}\t{:.3}",
+                    "TIMING\t{}\t{:.3}{}",
                     rule.name(),
-                    started.elapsed().as_secs_f64()
+                    started.elapsed().as_secs_f64(),
+                    memory_note()
                 );
             }
             // Original stdout may include multiline types or report sections.
@@ -1117,6 +1212,16 @@ pub fn execute(
         );
     }
     results.into_iter().collect()
+}
+
+#[cfg(test)]
+mod missing_build_dir_tests {
+    #[test]
+    fn every_missing_build_dir_is_named_in_one_message() {
+        let m = super::missing_build_dirs(std::path::Path::new("/w"), &["amd64", "arm64"]);
+        assert!(m.starts_with("build-amd64, build-arm64 not found in /w"), "{m}");
+        assert!(m.contains("for a in amd64 arm64; do ./vibeos-cli build --arch $a --headers-only; done"), "{m}");
+    }
 }
 
 #[cfg(test)]
@@ -1231,7 +1336,8 @@ mod tests {
                 "a.rs".into(),
                 "/* hi */ fn item() {}\n".into(),
             )],
-        );
+        )
+        .with_ast_cache_nodes(1000);
         let initial = corpus.cache_stats();
         assert_eq!(initial["retained_rust_trees"], 0);
         assert_eq!(initial["noise_bytes"], 0);
@@ -1654,6 +1760,77 @@ mod tests {
             .get("Cpp")
             .is_empty());
     }
+
+    /// Deleting a flipped TU from the repo changes nothing when the oracle root holds it:
+    /// same path, scopes and sets. Files the registry does not name stay the repo's.
+    #[test]
+    fn the_oracle_root_supplies_flipped_c_under_its_repo_path() {
+        let temp =
+            std::env::temp_dir().join(format!("vibeos-lint-oracle-root-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp);
+        let (repo, oracle) = (temp.join("repo"), temp.join("oracle"));
+        let (repo, oracle) = (repo.as_path(), oracle.as_path());
+        let write = |root: &Path, rel: &str, text: &str| {
+            fs::create_dir_all(root.join(rel).parent().unwrap()).unwrap();
+            fs::write(root.join(rel), text).unwrap();
+        };
+        write(repo, "sdk/lib/rust/x-rust/src/lib.rs", "");
+        write(repo, "sdk/include/psdk/winerror.h", "");
+        write(repo, "dll/x/flipped.c", "int Flipped(void) { return 1; }\n");
+        write(repo, "dll/x/live.c", "int Live(void) { return 1; }\n");
+        write(
+            repo,
+            oracle_root::REGISTRY,
+            r#"{"dll/x/flipped.c": {"rust_crate": "x-rust"}}"#,
+        );
+        write(oracle, "dll/x/flipped.c", "int Flipped(void) { return 2; }\n");
+        write(oracle, "dll/x/live.c", "int Live(void) { return 2; }\n");
+        for args in [&["init", "-q"][..], &["add", "."]] {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let needs = SourceNeeds {
+            tracked_c: true,
+            module_c: true,
+            cdecl_sources: true,
+            ..SourceNeeds::default()
+        };
+        let sets = [
+            SourceSet::tracked("tracked", &["c"], &[]),
+            SourceSet::tree("tree", &["dll"], &["c"], &[]),
+        ];
+        let load = |oracle: Option<&Path>| {
+            let c = Corpus::load_with_oracle(repo, &[], needs, &[], &sets, oracle).unwrap();
+            c.files
+                .iter()
+                .filter(|f| f.path.starts_with("dll"))
+                .map(|f| {
+                    let mut groups = f.groups.clone();
+                    groups.sort();
+                    (f.path.clone(), f.resolved.clone(), f.scopes, groups, f.text.clone())
+                })
+                .collect::<Vec<_>>()
+        };
+        let before = load(None);
+        let with = load(Some(oracle));
+        fs::remove_file(repo.join("dll/x/flipped.c")).unwrap();
+        assert_eq!(load(None).len(), 1);
+        let deleted = load(Some(oracle));
+        assert_eq!(with, deleted);
+        assert_eq!(deleted.len(), 2);
+        assert_eq!(deleted[0].4, "int Flipped(void) { return 2; }\n");
+        assert_eq!(deleted[1], before[1]);
+        assert_eq!(
+            (&deleted[0].0, &deleted[0].1, deleted[0].2, &deleted[0].3),
+            (&before[0].0, &before[0].1, before[0].2, &before[0].3)
+        );
+        fs::remove_dir_all(&temp).unwrap();
+    }
 }
 
 #[cfg(test)]
@@ -1668,5 +1845,41 @@ mod generic_extern_tests {
         assert!(!f("//! @generated by tools/codegen\n"));
         // Past the 4 KiB head the marker does not count, and a multibyte boundary is safe.
         assert!(!f(&format!("{}{allow}//! @generated", "é".repeat(2100))));
+    }
+}
+
+/// `\trss_kib=N\thwm_kib=N` from /proc/self/status, appended to every TIMING line so a
+/// run's memory can be attributed to the stage or rule that grew it. Run with
+/// VIBEOS_LINT_JOBS=1 for clean per-rule steps (rules otherwise overlap). Empty off Linux.
+pub fn memory_note() -> String {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let field = |key: &str| {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|v| v.split_whitespace().next())
+            .map(str::to_owned)
+    };
+    match (field("VmRSS:"), field("VmHWM:")) {
+        (Some(rss), Some(hwm)) => format!("\trss_kib={rss}\thwm_kib={hwm}"),
+        _ => String::new(),
+    }
+}
+
+/// A test's folder, removed when the test ends, also when it fails. Without it every run left its
+/// folders in /tmp: 8,600 by 2026-12-23.
+#[cfg(test)]
+pub(crate) struct TestDir(pub(crate) std::path::PathBuf);
+#[cfg(test)]
+impl std::ops::Deref for TestDir {
+    type Target = std::path::PathBuf;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+#[cfg(test)]
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }

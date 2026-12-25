@@ -30,11 +30,18 @@
 use core::ffi::c_void;
 use core::ptr;
 
+use crate::core_rs::utf8;
+
 
 const STATUS_SUCCESS: i32 = 0x0000_0000;
 const STATUS_BUFFER_OVERFLOW: i32 = 0x8000_0005u32 as i32;
 
 const MAXIMUM_LEADBYTES: usize = 12;
+
+/// The table RtlInitCodePageTable fills in for this code page has null pointers, so the
+/// RtlCustomCP functions convert it by rule, as the ANSI and OEM ones do in Wine. Wine's
+/// RtlCustomCP functions index the null tables; what Windows does is not known.
+const CP_UTF8: u16 = 65001;
 
 /// `CPTABLEINFO` (ddk/ntnls.h == wine/winternl.h — identical layout).
 #[repr(C)]
@@ -185,6 +192,18 @@ pub unsafe extern "system" fn RtlInitCodePageTable(
     let hdr = table_base as *const NLS_FILE_HEADER;
     let cpt = &mut *code_page_table;
 
+    // UTF-8 has no tables, only a two-word stub that names it; Windows and Wine fill in this.
+    if (*hdr).CodePage == CP_UTF8 {
+        *cpt = core::mem::zeroed();
+        cpt.CodePage = CP_UTF8;
+        cpt.MaximumCharacterSize = 4;
+        cpt.DefaultChar = b'?' as u16;
+        cpt.UniDefaultChar = 0xFFFD;
+        cpt.TransDefaultChar = b'?' as u16;
+        cpt.TransUniDefaultChar = b'?' as u16;
+        return;
+    }
+
     cpt.CodePage = (*hdr).CodePage;
     cpt.MaximumCharacterSize = (*hdr).MaximumCharacterSize;
     cpt.DefaultChar = (*hdr).DefaultChar;
@@ -296,7 +315,18 @@ pub unsafe extern "system" fn RtlCustomCPToUnicodeN(
 ) -> i32 {
     let cp = &*custom_cp;
 
-    if cp.DBCSCodePage == 0 {
+    if cp.CodePage == CP_UTF8 {
+        let units = if custom_size == 0 || unicode_size < 2 {
+            0
+        } else {
+            let src = core::slice::from_raw_parts(custom_string as *const u8, custom_size as usize);
+            let dst = core::slice::from_raw_parts_mut(unicode_string, (unicode_size / 2) as usize);
+            utf8::utf8_to_unicode(src, Some(dst), unicode_size).0
+        };
+        if !result_size.is_null() {
+            *result_size = units * 2;
+        }
+    } else if cp.DBCSCodePage == 0 {
         let size = if custom_size > unicode_size / 2 {
             unicode_size / 2
         } else {
@@ -314,10 +344,59 @@ pub unsafe extern "system" fn RtlCustomCPToUnicodeN(
             u = u.add(1);
             c = c.add(1);
         }
+    } else {
+        // Wine's cp_mbstowcs; ReactOS asserts here. A lead byte that ends the string stands
+        // for itself, in the single-byte table.
+        let (max, len) = ((unicode_size / 2) as usize, custom_size as usize);
+        let src = custom_string as *const u8;
+        let (mut i, mut out) = (0usize, 0usize);
+        while i < len && out < max {
+            let ch = *src.add(i) as usize;
+            i += 1;
+            let off = *cp.DBCSOffsets.add(ch) as usize;
+            let wide = if off != 0 && i < len {
+                i += 1;
+                *cp.DBCSOffsets.add(off + *src.add(i - 1) as usize)
+            } else {
+                *cp.MultiByteTable.add(ch)
+            };
+            *unicode_string.add(out) = wide;
+            out += 1;
+        }
+        if !result_size.is_null() {
+            *result_size = (out * 2) as u32;
+        }
     }
-    // else: genuine ASSERT(FALSE) — release no-op, fall through.
 
     STATUS_SUCCESS
+}
+
+/// Wine's cp_wcstombs for a double-byte code page, which ReactOS asserts on: a character that
+/// needs two bytes is not split at the end of the buffer. Returns the bytes stored.
+unsafe fn wide_to_dbcs(
+    cp: &CPTABLEINFO,
+    dst: *mut u8,
+    dst_size: u32,
+    src: *const u16,
+    src_size: u32,
+    map: impl Fn(u16) -> u16,
+) -> u32 {
+    let table = cp.WideCharTable as *const u16;
+    let mut out = 0u32;
+    for i in 0..(src_size / 2) as usize {
+        let [lead, trail] = (*table.add(map(*src.add(i)) as usize)).to_be_bytes();
+        let need = if lead != 0 { 2 } else { 1 };
+        if dst_size - out < need {
+            break;
+        }
+        if lead != 0 {
+            *dst.add(out as usize) = lead;
+            out += 1;
+        }
+        *dst.add(out as usize) = trail;
+        out += 1;
+    }
+    out
 }
 
 #[no_mangle]
@@ -331,7 +410,18 @@ pub unsafe extern "system" fn RtlUnicodeToCustomCPN(
 ) -> i32 {
     let cp = &*custom_cp;
 
-    if cp.DBCSCodePage == 0 {
+    if cp.CodePage == CP_UTF8 {
+        let len = if custom_size == 0 || unicode_size < 2 {
+            0
+        } else {
+            let src = core::slice::from_raw_parts(unicode_string, (unicode_size / 2) as usize);
+            let dst = core::slice::from_raw_parts_mut(custom_string as *mut u8, custom_size as usize);
+            utf8::mapped_to_utf8(src, Some(dst), custom_size, |c| c).0
+        };
+        if !result_size.is_null() {
+            *result_size = len;
+        }
+    } else if cp.DBCSCodePage == 0 {
         let size = if unicode_size > custom_size * 2 {
             custom_size
         } else {
@@ -350,8 +440,12 @@ pub unsafe extern "system" fn RtlUnicodeToCustomCPN(
             c = c.add(1);
             u = u.add(1);
         }
+    } else {
+        let len = wide_to_dbcs(cp, custom_string as *mut u8, custom_size, unicode_string, unicode_size, |c| c);
+        if !result_size.is_null() {
+            *result_size = len;
+        }
     }
-    // else: genuine ASSERT(FALSE) — release no-op, fall through.
 
     STATUS_SUCCESS
 }
@@ -367,7 +461,18 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeToCustomCPN(
 ) -> i32 {
     let cp = &*custom_cp;
 
-    if cp.DBCSCodePage == 0 {
+    if cp.CodePage == CP_UTF8 {
+        let len = if custom_size == 0 || unicode_size < 2 {
+            0
+        } else {
+            let src = core::slice::from_raw_parts(unicode_string, (unicode_size / 2) as usize);
+            let dst = core::slice::from_raw_parts_mut(custom_string as *mut u8, custom_size as usize);
+            utf8::mapped_to_utf8(src, Some(dst), custom_size, |c| unsafe { RtlpUpcaseUnicodeChar(c) }).0
+        };
+        if !result_size.is_null() {
+            *result_size = len;
+        }
+    } else if cp.DBCSCodePage == 0 {
         let size = if unicode_size > custom_size * 2 {
             custom_size
         } else {
@@ -387,8 +492,12 @@ pub unsafe extern "system" fn RtlUpcaseUnicodeToCustomCPN(
             c = c.add(1);
             u = u.add(1);
         }
+    } else {
+        let len = wide_to_dbcs(cp, custom_string as *mut u8, custom_size, unicode_string, unicode_size, |c| unsafe { RtlpUpcaseUnicodeChar(c) });
+        if !result_size.is_null() {
+            *result_size = len;
+        }
     }
-    // else: genuine ASSERT(FALSE) — release no-op, fall through.
 
     STATUS_SUCCESS
 }

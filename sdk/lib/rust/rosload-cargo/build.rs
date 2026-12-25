@@ -18,9 +18,8 @@
 //!              libs (libmini_hal.a + libhal_rust_mini.a) linked first.
 //!
 //! Inputs are the cmake-built artifacts (run `ninja rosload` in build-<arch>/
-//! first): the prebuilt objects compiled into rosload.dir (strsafe_shim.c.obj,
-//! cmboot.c.obj, per-arch asm), `libfreeldr_rust_rosload.a` (the freeldr-rust
-//! body + the RunLoader entry, built `--features rosload`), and the sibling
+//! first): the prebuilt objects compiled into rosload.dir (cmboot.c.obj, per-arch
+//! asm), `libfreeldr_rust_rosload.a` (the freeldr-rust body + the RunLoader entry, built `--features rosload`), and the sibling
 //! leaf libs. The freeldr import lib is self-hosted by reactos-link from
 //! freeldr.spec (.import_lib()) — no cmake-built libfreeldr.a needed.
 //! reactos-link wraps them in --start-group/--end-group.
@@ -35,29 +34,11 @@ const BLRTL_RUST_DEPS: &[&str] =
 fn main() {
     let arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
 
-    // rosload-specific compilation is now all reactos-link's: strsafe_shim.c via
-    // .c_shims(), and ALL the asm (linux.S + amd64:misc.S) flipped to Rust
+    // rosload-specific compilation is now all reactos-link's: ALL the asm (linux.S + amd64:misc.S) flipped to Rust
     // global_asm! in freeldr-rust (loader_asm.rs → libfreeldr_rust_rosload.a).
     // cmboot is Rust (cmboot-rust). The SOLE remaining cmake-built reused object
     // is the i386 16-bit drvmap_gcc.obj (clang can't .code16); rosload_objs gone.
     let (target_json, entry, mut libs): (&str, &str, Vec<&str>) = match arch.as_str() {
-        "x86" => {
-            // linux.S flipped to Rust global_asm! (freeldr-rust/loader_asm.rs).
-            (
-                "i686-kernel.json",
-                "_RunLoader",
-                vec![
-                    // drvmap: 16-bit gcc asm, reused directly.
-                    "boot/freeldr/freeldr/drvmap_gcc.obj",
-                    // libmini_hal.a DROP-TEST 2026-06-20 — INERT: complete offline
-                    // residue across ALL rosload i686 rlibs = 0
-                    // (_HalpCalibrateStallExecution@0 unreferenced; the Rust
-                    // mini-HAL .rust_lib("hal-rust",["minihal"]) below covers it).
-                    // Empirical boot is the oracle.
-                    // "hal/halx86/minihal/libmini_hal.a",
-                ],
-            )
-        }
         "x86_64" => {
             // misc.S + linux.S flipped to Rust global_asm! (loader_asm.rs).
             ("x86_64-pc-windows-gnu", "RunLoader", Vec::new())
@@ -102,44 +83,8 @@ fn main() {
         _ => &[],
     };
 
-    // libcntpr (cntpr C floor, sdk/lib/crt/libcntpr.cmake) compiled in-cargo via
-    // c_from_compile_db — was the reused cmake liblibcntpr.a (cmake-off WS1 DEEP).
-    // Common C set + i386 x87 math wrappers / amd64 ehandler.c; mirrors the cmake
-    // `libcntpr` target objects (with no cmake build, clibs/<arch>/libcntpr.recipe).
-    // asm intrinsics GC'd (gnu target) — no asm_archive. (rosload is i386/amd64.)
-    let mut libcntpr_c: Vec<&str> = vec![
-        "sdk/lib/crt/math/_invoke_matherr.c",
-        "sdk/lib/crt/math/exp2f.c",
-        "sdk/lib/crt/mbstring/mbstrlen.c",
-        "sdk/lib/crt/misc/fltused.c",
-        "sdk/lib/crt/printf/_snprintf.c",
-        "sdk/lib/crt/printf/_snwprintf.c",
-        "sdk/lib/crt/printf/_swprintf.c",
-        "sdk/lib/crt/printf/_vscprintf.c",
-        "sdk/lib/crt/printf/_vscwprintf.c",
-        "sdk/lib/crt/printf/_vsnprintf.c",
-        "sdk/lib/crt/printf/_vsnwprintf.c",
-        "sdk/lib/crt/printf/sprintf.c",
-        "sdk/lib/crt/printf/swprintf.c",
-        "sdk/lib/crt/printf/vprintf.c",
-        "sdk/lib/crt/printf/vsprintf.c",
-        "sdk/lib/crt/printf/vswprintf.c",
-        "sdk/lib/crt/string/atol.c",
-        "sdk/lib/crt/string/wctype.c",
-        "sdk/lib/crt/string/winesup.c",
-        "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
-    ];
-    match arch.as_str() {
-        "x86" => libcntpr_c.extend_from_slice(&[
-            "sdk/lib/crt/math/nexttowardf.c",
-            // ci*.c and libm_sse2.c dropped: nothing here calls `_CI*`/`__libm_sse2_*`
-            // (clang never emits them; libcntpr.cmake removes them on i386 too).
-        ]),
-        // amd64: ehandler.c dropped. No boot-loader code references __C_specific_handler
-        // (no SEH here; the link resolves without it, 2026-11-02); the OS gets the Rust
-        // one from rtl-except.
-        _ => {}
-    }
+    // libcntpr's C is all Rust: cnt-rust-lib, below. What is left of the cmake target is asm
+    // that no loader references.
 
     // cnt-rust-lib features mirror sdk/lib/crt/libcntpr.cmake: i386 no `float`,
     // amd64 `float`. build_rust_crate's cnt-rust-lib special case supplies the
@@ -168,17 +113,13 @@ fn main() {
         // blrtl C compiled in-cargo (target `blrtl` disambiguates the shared
         // rtl sources) — drops the cmake boot/rtl/libblrtl.a reuse.
         .rust_lib("blrtl-rust", &[], true)
-        // libcntpr C compiled in-cargo — drops the cmake liblibcntpr.a reuse
-        // (cmake-off WS1 DEEP). cmake-off path uses its lines of clibs/<arch>/libcntpr.recipe.
-        .c_from_compile_db("libcntpr", &libcntpr_c)
         // cnt cohabitation twin built directly (was reused cmake libcntpr_rust.a).
         .rust_lib("cnt-rust-lib", cnt_feats, true)
         .static_libs(&libs)
-        // strsafe_shim.c compiled directly (self-contained leaf). rosload is
+        // cmlib_loader_stubs.c compiled directly (self-contained leaf). rosload is
         // i386/amd64 only — both x86 — so -mno-sse always applies (freeldr
         // pre-boot has SSE disabled; an emitted movaps would #UD).
         .c_shims(&[
-            "boot/freeldr/freeldr/lib/strsafe_shim.c",
             "boot/freeldr/freeldr/lib/cmlib_loader_stubs.c",
         ])
         .c_shim_flags(&["-mno-sse"])

@@ -875,7 +875,7 @@ pub static RUSTCONV_C2R_WSTR_FC7AE23CC09C: [u16; 21] = [
 pub static RUSTCONV_C2R_WSTR_FD408189EA88: [u16; 9] = [0x0030u16, 0x0030, 0x0030, 0x0030, 0x0030, 0x0043, 0x0030, 0x0043, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FFD6BED98F8B: [u16; 9] = [0x0030u16, 0x0030, 0x0030, 0x0030, 0x0031, 0x0043, 0x0030, 0x0031, 0x0000];
 
-pub static mut LatinFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut LatinFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -993,10 +993,9 @@ pub static mut LatinFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut CyrillicFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut CyrillicFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -1114,10 +1113,9 @@ pub static mut CyrillicFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut GreekFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut GreekFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -1235,10 +1233,9 @@ pub static mut GreekFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut HebrewFonts: [MUI_SUBFONT; 29] = unsafe {
+pub static mut HebrewFonts: [MUI_SUBFONT; 29] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -1356,8 +1353,7 @@ pub static mut HebrewFonts: [MUI_SUBFONT; 29] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 pub static mut CSF_LocalName0: [WCHAR; 3] = [
     0x5b8b as ::core::ffi::c_int as WCHAR,
@@ -1394,7 +1390,7 @@ pub static mut CSF_LocalName4: [WCHAR; 5] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-pub static mut ChineseSimplifiedFonts: [MUI_SUBFONT; 40] = unsafe {
+pub static mut ChineseSimplifiedFonts: [MUI_SUBFONT; 40] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -1556,8 +1552,7 @@ pub static mut ChineseSimplifiedFonts: [MUI_SUBFONT; 40] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 pub static mut CTF_LocalName0: [WCHAR; 4] = [
     0x7d30 as ::core::ffi::c_int as WCHAR,
@@ -1592,7 +1587,7 @@ pub static mut CTF_LocalName3: [WCHAR; 6] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-pub static mut ChineseTraditionalFonts: [MUI_SUBFONT; 40] = unsafe {
+pub static mut ChineseTraditionalFonts: [MUI_SUBFONT; 40] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -1754,8 +1749,7 @@ pub static mut ChineseTraditionalFonts: [MUI_SUBFONT; 40] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 pub static mut JF_LocalName0: [WCHAR; 6] = [
     0xff2d as ::core::ffi::c_int as WCHAR,
@@ -1799,7 +1793,7 @@ pub static mut JF_LocalName3: [WCHAR; 9] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-pub static mut JapaneseFonts: [MUI_SUBFONT; 39] = unsafe {
+pub static mut JapaneseFonts: [MUI_SUBFONT; 39] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -1957,8 +1951,7 @@ pub static mut JapaneseFonts: [MUI_SUBFONT; 39] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 pub static mut KF_LocalName0: [WCHAR; 3] = [
     0xbc14 as ::core::ffi::c_int as WCHAR,
@@ -2012,7 +2005,7 @@ pub static mut KF_LocalName7: [WCHAR; 4] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-pub static mut KoreanFonts: [MUI_SUBFONT; 47] = unsafe {
+pub static mut KoreanFonts: [MUI_SUBFONT; 47] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -2202,10 +2195,9 @@ pub static mut KoreanFonts: [MUI_SUBFONT; 47] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut UnicodeFonts: [MUI_SUBFONT; 25] = unsafe {
+pub static mut UnicodeFonts: [MUI_SUBFONT; 25] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -2307,10 +2299,9 @@ pub static mut UnicodeFonts: [MUI_SUBFONT; 25] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut HindiFonts: [MUI_SUBFONT; 31] = unsafe {
+pub static mut HindiFonts: [MUI_SUBFONT; 31] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_051ED686C82A.as_ptr() as PCWSTR,
@@ -2436,10 +2427,9 @@ pub static mut HindiFonts: [MUI_SUBFONT; 31] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut SimplifiedChineseFontFixup: [MUI_SUBFONT; 3] = unsafe {
+pub static mut SimplifiedChineseFontFixup: [MUI_SUBFONT; 3] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_491507152B61.as_ptr() as PCWSTR,
@@ -2453,10 +2443,9 @@ pub static mut SimplifiedChineseFontFixup: [MUI_SUBFONT; 3] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut TraditionalChineseFontFixup: [MUI_SUBFONT; 3] = unsafe {
+pub static mut TraditionalChineseFontFixup: [MUI_SUBFONT; 3] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_491507152B61.as_ptr() as PCWSTR,
@@ -2470,10 +2459,9 @@ pub static mut TraditionalChineseFontFixup: [MUI_SUBFONT; 3] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut JapaneseFontFixup: [MUI_SUBFONT; 3] = unsafe {
+pub static mut JapaneseFontFixup: [MUI_SUBFONT; 3] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_491507152B61.as_ptr() as PCWSTR,
@@ -2487,10 +2475,9 @@ pub static mut JapaneseFontFixup: [MUI_SUBFONT; 3] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut KoreanFontFixup: [MUI_SUBFONT; 3] = unsafe {
+pub static mut KoreanFontFixup: [MUI_SUBFONT; 3] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_491507152B61.as_ptr() as PCWSTR,
@@ -2504,10 +2491,9 @@ pub static mut KoreanFontFixup: [MUI_SUBFONT; 3] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut FontFixupMINGLIU: [MUI_SUBFONT; 5] = unsafe {
+pub static mut FontFixupMINGLIU: [MUI_SUBFONT; 5] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_68039F013B8E.as_ptr() as PCWSTR,
@@ -2529,10 +2515,9 @@ pub static mut FontFixupMINGLIU: [MUI_SUBFONT; 5] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut FontFixupSIMSUN: [MUI_SUBFONT; 6] = unsafe {
+pub static mut FontFixupSIMSUN: [MUI_SUBFONT; 6] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_04DB17570E56.as_ptr() as PCWSTR,
@@ -2558,10 +2543,9 @@ pub static mut FontFixupSIMSUN: [MUI_SUBFONT; 6] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut FontFixupMSSONG: [MUI_SUBFONT; 3] = unsafe {
+pub static mut FontFixupMSSONG: [MUI_SUBFONT; 3] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_6017182F99BA.as_ptr() as PCWSTR,
@@ -2575,10 +2559,9 @@ pub static mut FontFixupMSSONG: [MUI_SUBFONT; 3] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut FontFixupMSGOTHIC: [MUI_SUBFONT; 6] = unsafe {
+pub static mut FontFixupMSGOTHIC: [MUI_SUBFONT; 6] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_673BDAAEDB6C.as_ptr() as PCWSTR,
@@ -2604,10 +2587,9 @@ pub static mut FontFixupMSGOTHIC: [MUI_SUBFONT; 6] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut FontFixupMSMINCHO: [MUI_SUBFONT; 5] = unsafe {
+pub static mut FontFixupMSMINCHO: [MUI_SUBFONT; 5] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_C6CCDA596176.as_ptr() as PCWSTR,
@@ -2629,10 +2611,9 @@ pub static mut FontFixupMSMINCHO: [MUI_SUBFONT; 5] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut FontFixupGULIM: [MUI_SUBFONT; 5] = unsafe {
+pub static mut FontFixupGULIM: [MUI_SUBFONT; 5] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_E10CA0DF60EC.as_ptr() as PCWSTR,
@@ -2654,10 +2635,9 @@ pub static mut FontFixupGULIM: [MUI_SUBFONT; 5] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
-pub static mut FontFixupBATANG: [MUI_SUBFONT; 5] = unsafe {
+pub static mut FontFixupBATANG: [MUI_SUBFONT; 5] =
     [
         MUI_SUBFONT {
             FontName: RUSTCONV_C2R_WSTR_BDCD391CA338.as_ptr() as PCWSTR,
@@ -2679,8 +2659,7 @@ pub static mut FontFixupBATANG: [MUI_SUBFONT; 5] = unsafe {
             FontName: ::core::ptr::null::<WCHAR>(),
             SubFontName: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 pub static mut arAELayouts: [MUI_LAYOUTS; 3] = [
     MUI_LAYOUTS {
@@ -2986,7 +2965,7 @@ pub static mut bgBGLayouts: [MUI_LAYOUTS; 5] = [
 pub static mut bnBDLayouts: [MUI_LAYOUTS; 2] = [
     MUI_LAYOUTS {
         LangID: 0x845 as LANGID,
-        LayoutID: 0x845 as KLID,
+        LayoutID: 0x445 as KLID, // no 00000845 layout exists (upstream 30b22592d2)
     },
     MUI_LAYOUTS {
         LangID: 0 as LANGID,
@@ -4715,7 +4694,7 @@ pub static mut zhTWLayouts: [MUI_LAYOUTS; 3] = [
     },
 ];
 
-pub static mut MUILanguageList: [MUI_LANGUAGE; 141] = unsafe {
+pub static mut MUILanguageList: [MUI_LANGUAGE; 141] =
     [
         MUI_LANGUAGE {
             LanguageID: RUSTCONV_C2R_WSTR_AADCBFC4434D.as_ptr() as PCWSTR,
@@ -6127,8 +6106,7 @@ pub static mut MUILanguageList: [MUI_LANGUAGE; 141] = unsafe {
             MuiSubFonts: ::core::ptr::null::<MUI_SUBFONT>(),
             MuiLayouts: ::core::ptr::null::<MUI_LAYOUTS>(),
         },
-    ]
-};
+    ];
 
 pub static mut afZALayouts: [MUI_LAYOUTS; 3] = [
     MUI_LAYOUTS {

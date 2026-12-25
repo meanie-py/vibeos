@@ -88,7 +88,7 @@
               "choices": {
                 "capture": {
                   "prog": "vibeos-cli checkpoint capture",
-                  "help": "usage: vibeos-cli checkpoint capture [-h] [--root ROOT] --arch\n                                     {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                                     [--smp SMP] --name NAME --until UNTIL\n                                     [--fail-on FAIL_ON] [--timeout TIMEOUT]\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           durable checkpoint root (default /home/curi/vibeos-\n                        checkpoints)\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n  --smp SMP\n  --name NAME\n  --until UNTIL         literal serial marker ending the window\n  --fail-on FAIL_ON     failure regex (checked first)\n  --timeout TIMEOUT\n",
+                  "help": "usage: vibeos-cli checkpoint capture [-h] [--root ROOT] --arch\n                                     {amd64,amd64-uefi,amd64-bios,arm64}\n                                     [--smp SMP] --name NAME --until UNTIL\n                                     [--fail-on FAIL_ON] [--timeout TIMEOUT]\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           durable checkpoint root (default /home/curi/vibeos-\n                        checkpoints)\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n  --smp SMP\n  --name NAME\n  --until UNTIL         literal serial marker ending the window\n  --fail-on FAIL_ON     failure regex (checked first)\n  --timeout TIMEOUT\n",
                   "defaults": {
                     "fn": {
                       "callable": "tests.qemu.cli.checkpoint:command"
@@ -119,8 +119,6 @@
                       "const": null,
                       "required": true,
                       "choices": [
-                        "i386",
-                        "i386-uefi",
                         "amd64",
                         "amd64-uefi",
                         "amd64-bios",
@@ -656,7 +654,7 @@
                 },
                 "inventory": {
                   "prog": "vibeos-cli artifact-store inventory",
-                  "help": "usage: vibeos-cli artifact-store inventory [-h] [--root ROOT]\n                                           [--build-root BUILD_ROOT]\n                                           [--no-hash] --output OUTPUT\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           workspace Cargo target directory\n  --build-root BUILD_ROOT\n  --no-hash             allocated bytes only\n  --output OUTPUT       durable JSON report\n",
+                  "help": "usage: vibeos-cli artifact-store inventory [-h]\n                                           [--root ROOT | --arch {i386,amd64,arm64}]\n                                           [--build-root BUILD_ROOT]\n                                           [--no-hash] [--output OUTPUT]\n\noptions:\n  -h, --help            show this help message and exit\n  --root ROOT           workspace Cargo target directory\n  --arch {i386,amd64,arm64}\n                        survey build-ARCH as a build tree instead\n  --build-root BUILD_ROOT\n  --no-hash             allocated bytes only\n  --output OUTPUT       write the full detailed JSON report here (outside\n                        every surveyed root); without it a bounded summary\n                        goes to stdout\n",
                   "defaults": {
                     "fn": {
                       "callable": "tests.qemu.cli.artifact_store:inventory_command"
@@ -675,6 +673,23 @@
                       "required": false,
                       "choices": null,
                       "type": "Path"
+                    },
+                    {
+                      "kind": "_StoreAction",
+                      "dest": "arch",
+                      "options": [
+                        "--arch"
+                      ],
+                      "nargs": null,
+                      "default": null,
+                      "const": null,
+                      "required": false,
+                      "choices": [
+                        "i386",
+                        "amd64",
+                        "arm64"
+                      ],
+                      "type": "str"
                     },
                     {
                       "kind": "_AppendAction",
@@ -711,12 +726,20 @@
                       "nargs": null,
                       "default": null,
                       "const": null,
-                      "required": true,
+                      "required": false,
                       "choices": null,
                       "type": "Path"
                     }
                   ],
-                  "exclusive": []
+                  "exclusive": [
+                    {
+                      "required": false,
+                      "dests": [
+                        "root",
+                        "arch"
+                      ]
+                    }
+                  ]
                 },
                 "plan": {
                   "prog": "vibeos-cli artifact-store plan",
@@ -2505,7 +2528,7 @@
         },
         "build": {
           "prog": "vibeos-cli build",
-          "help": "usage: vibeos-cli build [-h] --arch\n                        {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        [--headers-only] [--clean]\n                        [--artifact-store ARTIFACT_STORE]\n                        [--no-artifact-store] [--artifact-store-verify]\n                        [--extra-target TARGET]\n                        [--rust-storage-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}]\n                        [--rust-body-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}]\n                        [--incremental] [--check | --no-check] [--keep-going]\n                        [--lockdep] [--cswitchdep] [--up-kernel] [--kmtests]\n                        [--apitests] [--reconcile-sticky] [--rostests]\n                        [--winetests SUITES]\n                        [--winetest-sweep] [--winetest-skip SUBTESTS]\n                        [--winetest-only SUBTESTS] [--no-wow64-stage]\n                        [--hal-pic] [--ata-stack] [--strict]\n                        [--cache | --no-cache]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --headers-only        configure and generate headers only; no boot build or\n                        stamp\n  --clean               cold: nuke all rust targets\n  --artifact-store ARTIFACT_STORE\n                        immutable body archive store (default:\n                        $VIBEOS_ARTIFACT_STORE_ROOT or ~/vibeos-artifact-\n                        store, shared by every lane)\n  --no-artifact-store   build every nested Rust body privately instead of\n                        through the shared store\n  --artifact-store-verify\n                        with --artifact-store, independently rebuild requested\n                        archives and compare bytes\n  --extra-target TARGET\n                        also build this Ninja target; preserves the full boot\n                        build and guards (repeatable)\n  --rust-storage-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}\n                        persist direct staticlib storage layout: 0 private,\n                        1-16 local Cargo shards\n  --rust-body-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}\n                        persist nested body storage layout: 0 private, 1-16\n                        local Cargo shards\n  --incremental         fast-iterate: rustc incremental (Rust sccache OFF;\n                        non-reproducible, not for gate)\n  --check               also run advisory source lints\n  --no-check            skip the post-link binary lints too (gate/land run\n                        them as their own lane)\n  --keep-going          ninja -k0: report EVERY broken target, not just the\n                        first (verdict builds)\n  --lockdep             sync-instrumentation §4: build ntoskrnl with the self-\n                        deadlock detector (-DVIBEOS_LOCKDEP=ON). Debug/repro\n                        only — has a per-pushlock cost; off by default\n  --cswitchdep          cswitchdep-design.md: build ntoskrnl with the context-\n                        switch hand-off verifier (-DVIBEOS_CSWITCHDEP=ON;\n                        implies the lockdep cargo feature). Debug/repro only;\n                        off by default\n  --up-kernel           OPT OUT to the UP kernel: build media whose freeldr\n                        default entry boots ntoskrnl.exe + hal.dll\n                        (-DVIBEOS_UP_DEFAULT_BOOT=ON). The DEFAULT is the MP\n                        pair (ntkrnlmp.exe + halmp.dll) since 2026-09-12, and\n                        nothing automated should pass this -- UP is a dead\n                        branch, so a green UP run tells us nothing about what\n                        we ship. Note this selects the KERNEL FLAVOR, which is\n                        now independent of vCPU count: `--smp N` sets how many\n                        CPUs the MP kernel runs on\n  --kmtests             configure the build dir with\n                        -DENABLE_ROSTESTS_KMTESTS=ON so the kmtest corpus is\n                        built and staged. STICKY: a later plain build keeps it\n                        (unlike --lockdep and friends, which reconcile back\n                        OFF). `conformance` passes this itself; you want it by\n                        hand only to provision a fresh worktree ahead of time\n  --apitests            configure the build dir with\n                        -DENABLE_ROSTESTS_APITESTS=ON so the user-mode apitest\n                        corpus (63 suites) is built and staged, WITHOUT the\n                        winetests. STICKY, like --kmtests, and for the same\n                        reason: the apitest conformance payload always wants\n                        them. Prefer this over --rostests for anything that\n                        needs media, because 4 of the full corpus's non-\n                        apitest targets do not build (one is an llvm-rc gap we\n                        cannot patch) and a failed build produces no ISO\n  --reconcile-sticky    turn a sticky opt-in this command does not pass\n                        (--kmtests, --apitests) back OFF. A plain build keeps\n                        one an earlier build left ON and warns; the gate\n                        passes this so it grades the default build plus\n                        exactly what it asks for\n  --rostests            configure the build dir with -DENABLE_ROSTESTS=ON so\n                        the full winetest corpus (~128 suites) is built.\n                        RECONCILED, not sticky: a later plain build turns it\n                        back OFF, so an opt-in never bloats the default build.\n                        NOT all suites build: on 2026-09-23 an i386 --keep-\n                        going build still failed shell32_apitest,\n                        shlwapi_apitest, interop_unittest, menuaccels, combase\n                        and ole32 (user32 and ntdll_apitest were fixed that\n                        day), so no livecd is produced. Build one target with\n                        ninja and stage it as a payload instead\n  --winetests SUITES    space-separated winetest suites to build, e.g.\n                        'kernel32 user32', WITHOUT the rest of the test corpus\n                        (-DROSTESTS_WINETESTS). The way to grade one module's\n                        suite in a payload: --rostests produces no media\n                        wherever any unrelated suite fails to build, and on\n                        arm64 ntdll_winetest and a dozen apitests do.\n                        RECONCILED, not sticky, like --rostests\n  --winetest-sweep      stage the winetest SWEEP marker, so winlogon runs\n                        EVERY subtest of each staged Wine conformance suite\n                        instead of the two hand-picked ones (user32:wsprintf,\n                        user32:class). Enumerated from the binary via\n                        `--list`, one guest process per subtest, so a sweep\n                        costs minutes and is deliberately off the gate's path.\n                        Needs the suites to exist: an i386 `build --rostests`\n                        first, then this on the arch whose media you will\n                        boot. RECONCILED, not sticky\n  --winetest-skip SUBTESTS\n                        space-separated subtest names to QUARANTINE from\n                        --winetest-sweep, e.g. 'input dde'. A subtest that\n                        BUGCHECKs the machine blinds every one after it in the\n                        sweep, so the list is how a sweep gets past a known\n                        crasher. Written into the sweep marker as `skip\n                        <name>` lines; winlogon logs each as QUARANTINED so an\n                        absent subtest never reads as a pass. Same discipline\n                        as tools/payloads/apitest/quarantine-amd64.txt: re-\n                        derive entries, do not inherit them\n  --winetest-only SUBTESTS\n                        space-separated subtest names to RUN from --winetest-\n                        sweep, and nothing else, e.g. 'combo'. The repro loop\n                        for one crashing subtest: a guest sweep of user32 is\n                        ~40 minutes, one subtest is seconds. Written into the\n                        sweep marker as `only <name>` lines; winlogon counts\n                        the rest as 'not selected' in its completion line,\n                        apart from the quarantined, so a narrowed sweep never\n                        reads as a whole one. Implies nothing without\n                        --winetest-sweep\n  --no-wow64-stage      amd64: build the media WITHOUT the SysWOW64 set. A\n                        staging amd64 build reads build-i386 from configure to\n                        its last (mkisofs) edge, so it holds build-i386's\n                        directory lock throughout and waits out any i386 build\n                        in this worktree; pass this to run beside one instead.\n                        `gate` does, then restages amd64 once i386 is done.\n                        RECONCILED, not sticky\n  --hal-pic             i386 legacy PIC HAL escape hatch\n                        (docs/engineering/active-lanes/i386-apic-hal-plan.md):\n                        build hal.dll with the legacy 8259 PIC interrupt model\n                        instead of the DEFAULT LAPIC/IOAPIC/TPR APIC HAL\n                        (-DVIBEOS_PIC_HAL=ON). i386 only (amd64 hal is always\n                        APIC); a plain build is the APIC HAL\n  --ata-stack           boot storage on upstream's new ATA stack (pciide +\n                        pciidex + atapi, and legide on i386) instead of uniata\n                        (-DVIBEOS_ATA_STACK=ON): re-points the\n                        CriticalDeviceDatabase for PCI IDE/RAID/AHCI and\n                        *PNP0600. RECONCILED, not sticky: a plain build is\n                        uniata again\n  --strict\n  --cache, --no-cache   ccache(C/C++)+sccache(Rust); ON by default (--no-cache\n                        / VIBEOS_BUILD_CACHE=0)\n",
+          "help": "usage: vibeos-cli build [-h] --arch\n                        {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        [--headers-only] [--seed] [--publish-seed]\n                        [--clean]\n                        [--artifact-store ARTIFACT_STORE]\n                        [--no-artifact-store] [--artifact-store-verify]\n                        [--extra-target TARGET]\n                        [--rust-storage-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}]\n                        [--rust-body-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}]\n                        [--incremental] [--check | --no-check] [--keep-going]\n                        [--lockdep] [--cswitchdep] [--up-kernel] [--kmtests]\n                        [--apitests] [--reconcile-sticky] [--rostests]\n                        [--winetests SUITES]\n                        [--winetest-sweep] [--winetest-skip SUBTESTS]\n                        [--winetest-only SUBTESTS] [--no-wow64-stage]\n                        [--hal-pic] [--ata-stack] [--strict]\n                        [--cache | --no-cache]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --headers-only        configure and generate headers only; no boot build or\n                        stamp\n  --seed                start a missing build dir from the published green\n                        build of this arch, then build only what differs\n  --publish-seed        after a green build of a clean tree, publish it for\n                        other worktrees' --seed\n  --clean               cold: nuke all rust targets\n  --artifact-store ARTIFACT_STORE\n                        immutable body archive store (default:\n                        $VIBEOS_ARTIFACT_STORE_ROOT or ~/vibeos-artifact-\n                        store, shared by every lane)\n  --no-artifact-store   build every nested Rust body privately instead of\n                        through the shared store\n  --artifact-store-verify\n                        with --artifact-store, independently rebuild requested\n                        archives and compare bytes\n  --extra-target TARGET\n                        also build this Ninja target; preserves the full boot\n                        build and guards (repeatable)\n  --rust-storage-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}\n                        persist direct staticlib storage layout: 0 private,\n                        1-16 local Cargo shards\n  --rust-body-shards {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16}\n                        persist nested body storage layout: 0 private, 1-16\n                        local Cargo shards\n  --incremental         fast-iterate: rustc incremental (Rust sccache OFF;\n                        non-reproducible, not for gate)\n  --check               also run advisory source lints\n  --no-check            skip the post-link binary lints too (gate/land run\n                        them as their own lane)\n  --keep-going          ninja -k0: report EVERY broken target, not just the\n                        first (verdict builds)\n  --lockdep             sync-instrumentation \u00a74: build ntoskrnl with the self-\n                        deadlock detector (-DVIBEOS_LOCKDEP=ON). Debug/repro\n                        only \u2014 has a per-pushlock cost; off by default\n  --cswitchdep          cswitchdep-design.md: build ntoskrnl with the context-\n                        switch hand-off verifier (-DVIBEOS_CSWITCHDEP=ON;\n                        implies the lockdep cargo feature). Debug/repro only;\n                        off by default\n  --up-kernel           OPT OUT to the UP kernel: build media whose freeldr\n                        default entry boots ntoskrnl.exe + hal.dll\n                        (-DVIBEOS_UP_DEFAULT_BOOT=ON). The DEFAULT is the MP\n                        pair (ntkrnlmp.exe + halmp.dll) since 2026-09-12, and\n                        nothing automated should pass this -- UP is a dead\n                        branch, so a green UP run tells us nothing about what\n                        we ship. Note this selects the KERNEL FLAVOR, which is\n                        now independent of vCPU count: `--smp N` sets how many\n                        CPUs the MP kernel runs on\n  --kmtests             configure the build dir with\n                        -DENABLE_ROSTESTS_KMTESTS=ON so the kmtest corpus is\n                        built and staged. STICKY: a later plain build keeps it\n                        (unlike --lockdep and friends, which reconcile back\n                        OFF). `conformance` passes this itself; you want it by\n                        hand only to provision a fresh worktree ahead of time\n  --apitests            configure the build dir with\n                        -DENABLE_ROSTESTS_APITESTS=ON so the user-mode apitest\n                        corpus (63 suites) is built and staged, WITHOUT the\n                        winetests. STICKY, like --kmtests, and for the same\n                        reason: the apitest conformance payload always wants\n                        them. Prefer this over --rostests for anything that\n                        needs media, because 4 of the full corpus's non-\n                        apitest targets do not build (one is an llvm-rc gap we\n                        cannot patch) and a failed build produces no ISO\n  --reconcile-sticky    turn a sticky opt-in this command does not pass\n                        (--kmtests, --apitests) back OFF. A plain build keeps\n                        one an earlier build left ON and warns; the gate\n                        passes this so it grades the default build plus\n                        exactly what it asks for\n  --rostests            configure the build dir with -DENABLE_ROSTESTS=ON so\n                        the full winetest corpus (~128 suites) is built.\n                        RECONCILED, not sticky: a later plain build turns it\n                        back OFF, so an opt-in never bloats the default build.\n                        NOT all suites build: on 2026-09-23 an i386 --keep-\n                        going build still failed shell32_apitest,\n                        shlwapi_apitest, interop_unittest, menuaccels, combase\n                        and ole32 (user32 and ntdll_apitest were fixed that\n                        day), so no livecd is produced. Build one target with\n                        ninja and stage it as a payload instead\n  --winetests SUITES    space-separated winetest suites to build, e.g.\n                        'kernel32 user32', WITHOUT the rest of the test corpus\n                        (-DROSTESTS_WINETESTS). The way to grade one module's\n                        suite in a payload: --rostests produces no media\n                        wherever any unrelated suite fails to build, and on\n                        arm64 ntdll_winetest and a dozen apitests do.\n                        RECONCILED, not sticky, like --rostests\n  --winetest-sweep      stage the winetest SWEEP marker, so winlogon runs\n                        EVERY subtest of each staged Wine conformance suite\n                        instead of the two hand-picked ones (user32:wsprintf,\n                        user32:class). Enumerated from the binary via\n                        `--list`, one guest process per subtest, so a sweep\n                        costs minutes and is deliberately off the gate's path.\n                        Needs the suites to exist: an i386 `build --rostests`\n                        first, then this on the arch whose media you will\n                        boot. RECONCILED, not sticky\n  --winetest-skip SUBTESTS\n                        space-separated subtest names to QUARANTINE from\n                        --winetest-sweep, e.g. 'input dde'. A subtest that\n                        BUGCHECKs the machine blinds every one after it in the\n                        sweep, so the list is how a sweep gets past a known\n                        crasher. Written into the sweep marker as `skip\n                        <name>` lines; winlogon logs each as QUARANTINED so an\n                        absent subtest never reads as a pass. Same discipline\n                        as tools/payloads/apitest/quarantine-amd64.txt: re-\n                        derive entries, do not inherit them\n  --winetest-only SUBTESTS\n                        space-separated subtest names to RUN from --winetest-\n                        sweep, and nothing else, e.g. 'combo'. The repro loop\n                        for one crashing subtest: a guest sweep of user32 is\n                        ~40 minutes, one subtest is seconds. Written into the\n                        sweep marker as `only <name>` lines; winlogon counts\n                        the rest as 'not selected' in its completion line,\n                        apart from the quarantined, so a narrowed sweep never\n                        reads as a whole one. Implies nothing without\n                        --winetest-sweep\n  --no-wow64-stage      amd64: build the media WITHOUT the SysWOW64 set. A\n                        staging amd64 build reads build-i386 from configure to\n                        its last (mkisofs) edge, so it holds build-i386's\n                        directory lock throughout and waits out any i386 build\n                        in this worktree; pass this to run beside one instead.\n                        `gate` does, then restages amd64 once i386 is done.\n                        RECONCILED, not sticky\n  --hal-pic             i386 legacy PIC HAL escape hatch\n                        (docs/engineering/active-lanes/i386-apic-hal-plan.md):\n                        build hal.dll with the legacy 8259 PIC interrupt model\n                        instead of the DEFAULT LAPIC/IOAPIC/TPR APIC HAL\n                        (-DVIBEOS_PIC_HAL=ON). i386 only (amd64 hal is always\n                        APIC); a plain build is the APIC HAL\n  --ata-stack           boot storage on upstream's new ATA stack (pciide +\n                        pciidex + atapi, and legide on i386) instead of uniata\n                        (-DVIBEOS_ATA_STACK=ON): re-points the\n                        CriticalDeviceDatabase for PCI IDE/RAID/AHCI and\n                        *PNP0600. RECONCILED, not sticky: a plain build is\n                        uniata again\n  --strict\n  --cache, --no-cache   ccache(C/C++)+sccache(Rust); ON by default (--no-cache\n                        / VIBEOS_BUILD_CACHE=0)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.build:build"
@@ -2537,6 +2560,58 @@
               "dest": "headers_only",
               "options": [
                 "--headers-only"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "test_tree",
+              "options": [
+                "--test-tree"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "usermode",
+              "options": [
+                "--usermode"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "seed",
+              "options": [
+                "--seed"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "publish_seed",
+              "options": [
+                "--publish-seed"
               ],
               "nargs": 0,
               "default": false,
@@ -3210,7 +3285,7 @@
         },
         "smoke": {
           "prog": "vibeos-cli smoke",
-          "help": "usage: vibeos-cli smoke [-h] --arch\n                        {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        [--allow-stale] [--media IMAGE] [--timing]\n                        [--attach-on-fail] [--repeat REPEAT] [--until UNTIL]\n                        [--fail-on FAIL_ON] [--tripwire TRIPWIRE]\n                        [--require-probe LITERAL] [--smp SMP] [--ahci]\n                        [--isa-ide] [--gic {2,3}] [--smmu] [--cpu CPU]\n                        [--headless] [--boot-nvme] [--xhci [{msix,msi,line}]]\n                        [--nvme] [--nvme-bridge] [--nvme-segment] [--no-net]\n                        [--payload PAYLOAD] [--vm-memory SIZE] [--doom]\n                        [--ladder] [--like RUN_DIR]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --allow-stale\n  --media IMAGE         boot this livecd (x86 livecd.iso, arm64 livecd.img)\n                        instead of the tree's own: one tools/media_manifest.py\n                        --assemble mastered, admitted only when its provenance\n                        stamp matches this tree\n  --timing              boot-phase timing: stamp the live serial log with\n                        elapsed seconds (VIBEOS_SERIAL_TIMESTAMPS=1) and print\n                        a boot-phase report (tools/boot_phase_report.py) after\n                        each boot\n  --attach-on-fail      on a FAILED boot, keep the VM running with a gdbstub\n                        and print its run-id for `vibeos-cli gdb inspect/stop\n                        <run-id>` (smoke has no stub otherwise; the old --no-\n                        gdb was read by nothing and is gone)\n  --repeat REPEAT       N independent boots (flake rate); with --payload, N\n                        payload runs too\n  --until UNTIL         success marker (default: arch boot marker)\n  --fail-on FAIL_ON     regex; abort at first match\n  --tripwire TRIPWIRE   per-boot kernel debug knobs via fw_cfg, e.g.\n                        'SPECIALPOOL=Gla5' or 'SPECIALPOOL=*'; KEY=VAL tokens\n                        separated by spaces/semicolons (no commas). See\n                        ntoskrnl-rust src/tripwire.rs\n  --require-probe LITERAL\n                        refuse to boot unless LITERAL is present in EVERY boot\n                        image (repeatable). Use it whenever a run's conclusion\n                        depends on a probe firing: checking `strings\n                        build-<arch>/…/ntoskrnl.exe` is the wrong artifact,\n                        and a probe missing from the media makes its silence\n                        look like evidence of absence. Field manual §9.87\n  --smp SMP             boot with N virtual CPUs (-smp N via VIBEOS_QEMU_SMP).\n                        Opt-in SMP bring-up knob (docs/engineering/smp-\n                        bringup-quest.md); the default is ONE vcpu. That is\n                        the cpu COUNT, not the kernel: the MP kernel boots by\n                        default on every arch and --up-kernel is the opt-out,\n                        so the default run is the MP kernel on one vcpu. N>1\n                        needs SMP-capable media (ntkrnlmp)\n  --ahci                an ich9-ahci controller: x86 moves the boot CD onto\n                        it, so an AHCI driver carries the whole boot; arm64\n                        gets it with a disk and an empty CD drive. The driver\n                        is uniata's, or pciidex's on --ata-stack media. The\n                        boot FAILS (AHCI_NOT_ENGAGED) unless uniata reports\n                        finding the controller or pciide starts it with a\n                        CdRom enumerated under it, and (AHCI_POLLING /\n                        AHCI_IRQ_STUCK) unless QEMU's own trace shows the\n                        driver's commands completing by interrupt\n  --isa-ide             i386 only: an ISA IDE controller on the tertiary\n                        legacy channel (0x1E8/0x3EE, IRQ 11) with a disk, for\n                        legide on --ata-stack media. The boot FAILS\n                        (LEGIDE_NOT_ENGAGED) unless legide reports the channel\n                        and atapi enumerates the disk on it\n  --gic {2,3}           arm64 only: the virt machine's GIC (VIBEOS_QEMU_GIC).\n                        3 boots a GICv3 with an ITS, as Graviton has; the boot\n                        FAILS (GIC_NOT_V3) unless the HAL drives it as one,\n                        and with --nvme (GIC_NO_ITS) unless an ITS came up for\n                        MSI-X\n  --smmu                arm64 only: put an SMMUv3 in front of the PCI root\n                        complex (VIBEOS_QEMU_SMMU=1). The boot FAILS\n                        (SMMU_NOT_BYPASSED) unless the HAL found it in the\n                        IORT and left it passing DMA through; with --gic 3 the\n                        ITS's DeviceIDs then come through the SMMU\n  --cpu CPU             arm64 only: the QEMU -cpu model in place of cortex-a72\n                        (VIBEOS_QEMU_CPU), e.g. neoverse-n1 (Graviton2),\n                        neoverse-v1 (Graviton3), neoverse-n2 (closest to\n                        Graviton4)\n  --headless            arm64 only: no display device, so UEFI hands over no\n                        GOP framebuffer, as on a server\n                        (VIBEOS_QEMU_HEADLESS=1). The desktop marker still\n                        comes over serial\n  --boot-nvme           arm64 only: boot from an NVMe namespace holding the\n                        boot image, as an EC2 instance boots from its NVMe\n                        root volume (VIBEOS_QEMU_BOOT_NVME=1). The boot FAILS\n                        (NVME_BOOT_DISK_NOT_SEEN) unless nvme.sys also\n                        publishes that namespace as a disk\n  --xhci [{msix,msi,line}]\n                        attach the xHCI rig's controller, USB keyboard and\n                        mouse (VIBEOS_QEMU_XHCI=1), interrupting by MSI-X (the\n                        default), plain MSI or its line\n                        (VIBEOS_QEMU_XHCI_MSI). The boot FAILS (XHCI_*) unless\n                        the keyboard enumerated, which takes working transfer\n                        interrupts, and they came the way asked. With\n                        --tripwire XHCI_MSI_MESSAGES=<n> and `msi`, the\n                        controller gets an MSI block of n\n  --nvme                attach an NVMe controller with one 64M FAT namespace\n                        (VIBEOS_QEMU_NVME=1, every arch). The boot FAILS\n                        (NVME_NOT_ENGAGED) unless nvme.sys publishes the\n                        namespace as a disk; tests/qemu/test_nvme.py then\n                        drives it from the desktop\n  --nvme-bridge         arm64 only, implies --nvme: put the NVMe controller\n                        behind a PCIe root port, on bus 1\n                        (VIBEOS_QEMU_NVME_BRIDGE=1), as a server's devices\n                        are. The boot FAILS (NVME_NOT_BEHIND_BRIDGE) unless\n                        pci.sys started on the root port and the controller\n                        behind it came up\n  --nvme-segment        arm64 only, implies --nvme: put the NVMe controller\n                        behind a root port on a pxb-pcie expander at bus 0x80,\n                        and have the HAL present those buses as PCI segment 1\n                        (VIBEOS_QEMU_NVME_BRIDGE=segment, tripwire\n                        PCI_SEGMENT_SPLIT). The boot FAILS\n                        (NVME_SEGMENT_NOT_PUBLISHED) unless the HAL published\n                        segment 1's root bus, and otherwise as --nvme-bridge\n                        does\n  --no-net              skip the amd64 netstack net-suite (default-on; escape\n                        hatch for fast iteration)\n  --payload PAYLOAD     opt-in payload gate (tests/qemu/test_payload.py):\n                        comma-separated payload names; launch + render + input\n                        gates from each payload's YAML. Media must be built\n                        with VIBEOS_PAYLOAD=<names>. See\n                        docs/engineering/payload-harness-design.md\n  --vm-memory SIZE      guest RAM as a qemu -m size (768M, 2G) for every boot\n                        of this run, overriding the arch default AND a\n                        payload's declared test.vm_memory: a low-memory sweep\n                        (appstorm64 at 768M) is a deliberate departure from\n                        what the payload asks for\n  --doom                legacy alias for --payload doom\n  --ladder              after the desktop marker, keep draining serial until\n                        every WoW64 probe guest reports, and FAIL the boot on\n                        a red rung. The ladder runs after explorer, so a plain\n                        smoke/gate stops watching before it starts and cannot\n                        see a red guest at all (selfmod32 was red on amd64 for\n                        a day that way). Run it on BOTH 64-bit arches after\n                        touching a guest, wow64.dll or a marshaller; arm64\n                        needs media built with VIBEOS_FEX=1. See\n                        tests/qemu/cli/ladder.py\n  --like RUN_DIR        boot the way an earlier smoke did: take each guest-\n                        visible knob it recorded (smp, devices, payload,\n                        tripwire, memory, net) that this command line leaves\n                        unset, print every knob taken and every one that\n                        differs, and refuse (MEDIA_MISMATCH) unless the media\n                        is the media it booted. RUN_DIR is a smoke run or a\n                        gate lane folder holding one\n",
+          "help": "usage: vibeos-cli smoke [-h] --arch\n                        {amd64,amd64-uefi,amd64-bios,arm64}\n                        [--allow-stale] [--media IMAGE] [--timing]\n                        [--attach-on-fail] [--repeat REPEAT] [--until UNTIL]\n                        [--fail-on FAIL_ON] [--tripwire TRIPWIRE]\n                        [--require-probe LITERAL] [--smp SMP] [--ahci]\n                        [--gic {2,3}] [--smmu] [--cpu CPU]\n                        [--headless] [--boot-nvme] [--xhci [{msix,msi,line}]]\n                        [--nvme] [--nvme-bridge] [--nvme-segment] [--no-net]\n                        [--payload PAYLOAD] [--payload-only] [--vm-memory SIZE]\n                        [--doom] [--ladder] [--like RUN_DIR]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --allow-stale\n  --media IMAGE         boot this livecd (x86 livecd.iso, arm64 livecd.img)\n                        instead of the tree's own: one tools/media_manifest.py\n                        --assemble mastered, admitted only when its provenance\n                        stamp matches this tree\n  --timing              boot-phase timing: stamp the live serial log with\n                        elapsed seconds (VIBEOS_SERIAL_TIMESTAMPS=1) and print\n                        a boot-phase report (tools/boot_phase_report.py) after\n                        each boot\n  --attach-on-fail      on a FAILED boot, keep the VM running with a gdbstub\n                        and print its run-id for `vibeos-cli gdb inspect/stop\n                        <run-id>` (smoke has no stub otherwise; the old --no-\n                        gdb was read by nothing and is gone)\n  --repeat REPEAT       N independent boots (flake rate); with --payload, N\n                        payload runs too\n  --until UNTIL         success marker (default: arch boot marker)\n  --fail-on FAIL_ON     regex; abort at first match\n  --tripwire TRIPWIRE   per-boot kernel debug knobs via fw_cfg, e.g.\n                        'SPECIALPOOL=Gla5' or 'SPECIALPOOL=*'; KEY=VAL tokens\n                        separated by spaces/semicolons (no commas). See\n                        ntoskrnl-rust src/tripwire.rs\n  --require-probe LITERAL\n                        refuse to boot unless LITERAL is present in EVERY boot\n                        image (repeatable). Use it whenever a run's conclusion\n                        depends on a probe firing: checking `strings\n                        build-<arch>/\u2026/ntoskrnl.exe` is the wrong artifact,\n                        and a probe missing from the media makes its silence\n                        look like evidence of absence. Field manual \u00a79.87\n  --smp SMP             boot with N virtual CPUs (-smp N via VIBEOS_QEMU_SMP).\n                        Opt-in SMP bring-up knob (docs/engineering/smp-\n                        bringup-quest.md); the default is ONE vcpu. That is\n                        the cpu COUNT, not the kernel: the MP kernel boots by\n                        default on every arch and --up-kernel is the opt-out,\n                        so the default run is the MP kernel on one vcpu. N>1\n                        needs SMP-capable media (ntkrnlmp)\n  --ahci                an ich9-ahci controller: x86 moves the boot CD onto\n                        it, so an AHCI driver carries the whole boot; arm64\n                        gets it with a disk and an empty CD drive. The driver\n                        is uniata's, or pciidex's on --ata-stack media. The\n                        boot FAILS (AHCI_NOT_ENGAGED) unless uniata reports\n                        finding the controller or pciide starts it with a\n                        CdRom enumerated under it, and (AHCI_POLLING /\n                        AHCI_IRQ_STUCK) unless QEMU's own trace shows the\n                        driver's commands completing by interrupt\n  --gic {2,3}           arm64 only: the virt machine's GIC (VIBEOS_QEMU_GIC).\n                        3 boots a GICv3 with an ITS, as Graviton has; the boot\n                        FAILS (GIC_NOT_V3) unless the HAL drives it as one,\n                        and with --nvme (GIC_NO_ITS) unless an ITS came up for\n                        MSI-X\n  --smmu                arm64 only: put an SMMUv3 in front of the PCI root\n                        complex (VIBEOS_QEMU_SMMU=1). The boot FAILS\n                        (SMMU_NOT_BYPASSED) unless the HAL found it in the\n                        IORT and left it passing DMA through; with --gic 3 the\n                        ITS's DeviceIDs then come through the SMMU\n  --cpu CPU             arm64 only: the QEMU -cpu model in place of cortex-a72\n                        (VIBEOS_QEMU_CPU), e.g. neoverse-n1 (Graviton2),\n                        neoverse-v1 (Graviton3), neoverse-n2 (closest to\n                        Graviton4)\n  --headless            arm64 only: no display device, so UEFI hands over no\n                        GOP framebuffer, as on a server\n                        (VIBEOS_QEMU_HEADLESS=1). The desktop marker still\n                        comes over serial\n  --boot-nvme           arm64 only: boot from an NVMe namespace holding the\n                        boot image, as an EC2 instance boots from its NVMe\n                        root volume (VIBEOS_QEMU_BOOT_NVME=1). The boot FAILS\n                        (NVME_BOOT_DISK_NOT_SEEN) unless nvme.sys also\n                        publishes that namespace as a disk\n  --xhci [{msix,msi,line}]\n                        attach the xHCI rig's controller, USB keyboard and\n                        mouse (VIBEOS_QEMU_XHCI=1), interrupting by MSI-X (the\n                        default), plain MSI or its line\n                        (VIBEOS_QEMU_XHCI_MSI). The boot FAILS (XHCI_*) unless\n                        the keyboard enumerated, which takes working transfer\n                        interrupts, and they came the way asked. With\n                        --tripwire XHCI_MSI_MESSAGES=<n> and `msi`, the\n                        controller gets an MSI block of n\n  --nvme                attach an NVMe controller with one 64M FAT namespace\n                        (VIBEOS_QEMU_NVME=1, every arch). The boot FAILS\n                        (NVME_NOT_ENGAGED) unless nvme.sys publishes the\n                        namespace as a disk; tests/qemu/test_nvme.py then\n                        drives it from the desktop\n  --nvme-bridge         arm64 only, implies --nvme: put the NVMe controller\n                        behind a PCIe root port, on bus 1\n                        (VIBEOS_QEMU_NVME_BRIDGE=1), as a server's devices\n                        are. The boot FAILS (NVME_NOT_BEHIND_BRIDGE) unless\n                        pci.sys started on the root port and the controller\n                        behind it came up\n  --nvme-segment        arm64 only, implies --nvme: put the NVMe controller\n                        behind a root port on a pxb-pcie expander at bus 0x80,\n                        and have the HAL present those buses as PCI segment 1\n                        (VIBEOS_QEMU_NVME_BRIDGE=segment, tripwire\n                        PCI_SEGMENT_SPLIT). The boot FAILS\n                        (NVME_SEGMENT_NOT_PUBLISHED) unless the HAL published\n                        segment 1's root bus, and otherwise as --nvme-bridge\n                        does\n  --no-net              skip the amd64 netstack net-suite (default-on; escape\n                        hatch for fast iteration)\n  --payload PAYLOAD     opt-in payload gate (tests/qemu/test_payload.py):\n                        comma-separated payload names; launch + render + input\n                        gates from each payload's YAML. Media must be built\n                        with VIBEOS_PAYLOAD=<names>. See\n                        docs/engineering/payload-harness-design.md\n  --payload-only        with --payload: skip the smoke boot and boot once, for the\n                        payload, making the smoke boot's checks (desktop and\n                        shell markers, crashes, assertions, devices, stuck\n                        threads) on that boot. What the gate's payload lanes\n                        run\n  --vm-memory SIZE      guest RAM as a qemu -m size (768M, 2G) for every boot\n                        of this run, overriding the arch default AND a\n                        payload's declared test.vm_memory: a low-memory sweep\n                        (appstorm64 at 768M) is a deliberate departure from\n                        what the payload asks for\n  --doom                legacy alias for --payload doom\n  --ladder              after the desktop marker, keep draining serial until\n                        every WoW64 probe guest reports, and FAIL the boot on\n                        a red rung. The ladder runs after explorer, so a plain\n                        smoke/gate stops watching before it starts and cannot\n                        see a red guest at all (selfmod32 was red on amd64 for\n                        a day that way). Run it on BOTH 64-bit arches after\n                        touching a guest, wow64.dll or a marshaller; arm64\n                        needs media built with VIBEOS_FEX=1. See\n                        tests/qemu/cli/ladder.py\n  --like RUN_DIR        boot the way an earlier smoke did: take each guest-\n                        visible knob it recorded (smp, devices, payload,\n                        tripwire, memory, net) that this command line leaves\n                        unset, print every knob taken and every one that\n                        differs, and refuse (MEDIA_MISMATCH) unless the media\n                        is the media it booted. RUN_DIR is a smoke run or a\n                        gate lane folder holding one\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.smoke:smoke"
@@ -3228,8 +3303,6 @@
               "const": null,
               "required": true,
               "choices": [
-                "i386",
-                "i386-uefi",
                 "amd64",
                 "amd64-uefi",
                 "amd64-bios",
@@ -3372,19 +3445,6 @@
               "dest": "ahci",
               "options": [
                 "--ahci"
-              ],
-              "nargs": 0,
-              "default": false,
-              "const": true,
-              "required": false,
-              "choices": null,
-              "type": "str"
-            },
-            {
-              "kind": "_StoreTrueAction",
-              "dest": "isa_ide",
-              "options": [
-                "--isa-ide"
               ],
               "nargs": 0,
               "default": false,
@@ -3539,6 +3599,19 @@
               "nargs": null,
               "default": "",
               "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "payload_only",
+              "options": [
+                "--payload-only"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
               "required": false,
               "choices": null,
               "type": "str"
@@ -4077,7 +4150,7 @@
         },
         "stress": {
           "prog": "vibeos-cli stress",
-          "help": "usage: vibeos-cli stress [-h] --arch ARCH [--profile PROFILE]\n                         [--repeat REPEAT] [--shift SHIFT] [--smp SMP]\n                         [--cores CORES] [--timeout-scale TIMEOUT_SCALE]\n                         [--sample-pcs SECS] [--allow-stale]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch ARCH           i386 | amd64 | arm64 (no default)\n  --profile PROFILE     comma list of baseline,slow-cpu,lockstep,starved-\n                        smp,tight-clock (default all)\n  --repeat REPEAT       boots per profile (default 3)\n  --shift SHIFT         slow-cpu: -icount shift (guest clock = 2^N ns per\n                        instruction; default 7 ≈ a 40s boot during which the\n                        guest sees ~20 min pass). 3 ≈ TCG's real pace\n  --smp SMP             vCPUs for lockstep/starved-smp (default 2)\n  --cores CORES         starved-smp: host cores QEMU is pinned to (default 1:\n                        every vCPU and the iothread share one core, so the\n                        scheduler decides who runs)\n  --timeout-scale TIMEOUT_SCALE\n                        tight-clock: multiply the harness boot/silence budgets\n                        (default 0.5)\n  --sample-pcs SECS     sample every vCPU's PC (+ halted flag, 3 callers)\n                        every SECS through each boot and print where non-\n                        halted vCPUs were found; a slow-boot profiler, not a\n                        cycle count\n  --allow-stale\n",
+          "help": "usage: vibeos-cli stress [-h] --arch ARCH [--profile PROFILE]\n                         [--repeat REPEAT] [--shift SHIFT] [--smp SMP]\n                         [--cores CORES] [--timeout-scale TIMEOUT_SCALE]\n                         [--sample-pcs SECS] [--until MARKER]\n                         [--allow-stale]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch ARCH           i386 | amd64 | arm64 (no default)\n  --profile PROFILE     comma list of baseline,slow-cpu,lockstep,starved-\n                        smp,tight-clock (default all)\n  --repeat REPEAT       boots per profile (default 3)\n  --shift SHIFT         slow-cpu: -icount shift (guest clock = 2^N ns per\n                        instruction; default 7 ≈ a 40s boot during which the\n                        guest sees ~20 min pass). 3 ≈ TCG's real pace\n  --smp SMP             vCPUs for lockstep/starved-smp (default 2)\n  --cores CORES         starved-smp: host cores QEMU is pinned to (default 1:\n                        every vCPU and the iothread share one core, so the\n                        scheduler decides who runs)\n  --timeout-scale TIMEOUT_SCALE\n                        tight-clock: multiply the harness boot/silence budgets\n                        (default 0.5)\n  --sample-pcs SECS     sample every vCPU's PC (+ halted flag, 3 callers)\n                        every SECS through each boot and print where non-\n                        halted vCPUs were found; a slow-boot profiler, not a\n                        cycle count\n  --until MARKER        success marker for each boot (default: the arch boot\n                        marker); a payload's own done line keeps the boot\n                        running through the payload's window\n  --allow-stale\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.stress:stress"
@@ -4187,6 +4260,19 @@
               "required": false,
               "choices": null,
               "type": "float"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "until",
+              "options": [
+                "--until"
+              ],
+              "nargs": null,
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
             },
             {
               "kind": "_StoreTrueAction",
@@ -4447,7 +4533,7 @@
         },
         "boot": {
           "prog": "vibeos-cli boot",
-          "help": "usage: vibeos-cli boot [-h] --arch\n                       {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                       --until UNTIL [--fail-on FAIL_ON] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --until UNTIL\n  --fail-on FAIL_ON\n  --json\n",
+          "help": "usage: vibeos-cli boot [-h] --arch\n                       {amd64,amd64-uefi,amd64-bios,arm64}\n                       --until UNTIL [--fail-on FAIL_ON] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --until UNTIL\n  --fail-on FAIL_ON\n  --json\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.smoke:boot"
@@ -4465,8 +4551,6 @@
               "const": null,
               "required": true,
               "choices": [
-                "i386",
-                "i386-uefi",
                 "amd64",
                 "amd64-uefi",
                 "amd64-bios",
@@ -4866,7 +4950,7 @@
               "choices": {
                 "start": {
                   "prog": "vibeos-cli gdb start",
-                  "help": "usage: vibeos-cli gdb start [-h] [--wait] [--tripwire TRIPWIRE]\n                            {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n\npositional arguments:\n  {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n\noptions:\n  -h, --help            show this help message and exit\n  --wait                halt at reset (-S) for boot-from-zero\n  --tripwire TRIPWIRE   kernel debug knobs, as smoke --tripwire\n                        (SPECIALPOOL=Tag)\n",
+                  "help": "usage: vibeos-cli gdb start [-h] [--wait] [--tripwire TRIPWIRE]\n                            {amd64,amd64-uefi,amd64-bios,arm64}\n\npositional arguments:\n  {amd64,amd64-uefi,amd64-bios,arm64}\n\noptions:\n  -h, --help            show this help message and exit\n  --wait                halt at reset (-S) for boot-from-zero\n  --tripwire TRIPWIRE   kernel debug knobs, as smoke --tripwire\n                        (SPECIALPOOL=Tag)\n",
                   "defaults": {
                     "fn": {
                       "callable": "tests.qemu.cli.gdbengine:cmd_start"
@@ -4882,8 +4966,6 @@
                       "const": null,
                       "required": true,
                       "choices": [
-                        "i386",
-                        "i386-uefi",
                         "amd64",
                         "amd64-uefi",
                         "amd64-bios",
@@ -4922,7 +5004,7 @@
                 },
                 "probe": {
                   "prog": "vibeos-cli gdb probe",
-                  "help": "usage: vibeos-cli gdb probe [-h] --script SCRIPT [--repeat REPEAT]\n                            [--timeout TIMEOUT]\n                            {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n\npositional arguments:\n  {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n\noptions:\n  -h, --help            show this help message and exit\n  --script SCRIPT       GDB Python script setting VIBEOS_PROBE_RESULT\n  --repeat REPEAT\n  --timeout TIMEOUT     probe budget plus 30s cleanup margin\n",
+                  "help": "usage: vibeos-cli gdb probe [-h] --script SCRIPT [--repeat REPEAT]\n                            [--timeout TIMEOUT]\n                            {amd64,amd64-uefi,amd64-bios,arm64}\n\npositional arguments:\n  {amd64,amd64-uefi,amd64-bios,arm64}\n\noptions:\n  -h, --help            show this help message and exit\n  --script SCRIPT       GDB Python script setting VIBEOS_PROBE_RESULT\n  --repeat REPEAT\n  --timeout TIMEOUT     probe budget plus 30s cleanup margin\n",
                   "defaults": {
                     "fn": {
                       "callable": "tests.qemu.cli.gdbengine:cmd_probe"
@@ -4938,8 +5020,6 @@
                       "const": null,
                       "required": true,
                       "choices": [
-                        "i386",
-                        "i386-uefi",
                         "amd64",
                         "amd64-uefi",
                         "amd64-bios",
@@ -5211,7 +5291,7 @@
         },
         "install-smoke": {
           "prog": "vibeos-cli install-smoke",
-          "help": "usage: vibeos-cli install-smoke [-h] --arch\n                                {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n",
+          "help": "usage: vibeos-cli install-smoke [-h] --arch\n                                {amd64,amd64-uefi,amd64-bios,arm64}\n                                [--target {ide,nvme,usb,sata}]\n                                [--input {ps2,xhci}] [--decoy {none,nvme}]\n                                [--memory MEMORY] [--smp SMP] [--keep-disk]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --target {ide,nvme,usb,sata}\n                        the disk setup installs onto and the firmware boots: IDE\n                        (default), NVMe, USB mass storage on an xHCI, or SATA\n                        on a q35's AHCI (INTx routed as on the board)\n  --input {ps2,xhci}    ps2 (default), or xHCI only: USB keyboard and tablet, no\n                        i8042 (the OptiPlex 9020's layout)\n  --decoy {none,nvme}   also attach a random-filled NVMe as disk 0 (the board's\n                        netboot NVMe); setup must pick the target by its bus\n                        and leave the decoy byte-identical\n  --memory MEMORY       guest RAM, QEMU syntax (default 1G)\n  --smp SMP             guest CPUs (default: the usual smoke count)\n  --keep-disk           keep the run's disk images and CD copies although it\n                        passed (a failed or pinned run always keeps them)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.installsmoke:install_smoke"
@@ -5229,13 +5309,100 @@
               "const": null,
               "required": true,
               "choices": [
-                "i386",
-                "i386-uefi",
                 "amd64",
                 "amd64-uefi",
                 "amd64-bios",
                 "arm64"
               ],
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "target",
+              "options": [
+                "--target"
+              ],
+              "nargs": null,
+              "default": "ide",
+              "const": null,
+              "required": false,
+              "choices": [
+                "ide",
+                "nvme",
+                "usb",
+                "sata"
+              ],
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "input",
+              "options": [
+                "--input"
+              ],
+              "nargs": null,
+              "default": "ps2",
+              "const": null,
+              "required": false,
+              "choices": [
+                "ps2",
+                "xhci"
+              ],
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "decoy",
+              "options": [
+                "--decoy"
+              ],
+              "nargs": null,
+              "default": "none",
+              "const": null,
+              "required": false,
+              "choices": [
+                "none",
+                "nvme"
+              ],
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "memory",
+              "options": [
+                "--memory"
+              ],
+              "nargs": null,
+              "default": "1G",
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "smp",
+              "options": [
+                "--smp"
+              ],
+              "nargs": null,
+              "default": 0,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "int"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "keep_disk",
+              "options": [
+                "--keep-disk"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
               "type": "str"
             }
           ],
@@ -5243,7 +5410,7 @@
         },
         "conformance": {
           "prog": "vibeos-cli conformance",
-          "help": "usage: vibeos-cli conformance [-h] --arch\n                              {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                              [--no-build] [--write-baseline]\n                              [--force-baseline] [--only TEST [TEST ...]]\n                              [--gate] [--report-only]\n                              [--seed-asserts] [--smp SMP]\n                              [--timeout TIMEOUT] [--repeat REPEAT]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --no-build            skip the VIBEOS_PAYLOAD=kmtest build; media must\n                        already be staged\n  --write-baseline      store this run's results as the new per-arch baseline\n                        (tools/conformance-baseline/<arch>/kmtest.txt).\n                        Refuses if the sweep launched fewer tests than the\n                        existing baseline — that would delete them from the\n                        ratchet floor\n  --force-baseline      with --write-baseline, allow dropping tests the\n                        existing baseline has but this sweep never launched\n                        (only when a test was really retired)\n  --only TEST [TEST ...]\n                        with --write-baseline, re-seed ONLY these tests and\n                        leave every other row at its banked sample. Use this\n                        whenever the sweep contains a known-flaky test: a\n                        wholesale rewrite re-rolls those rows from one sample\n                        and can freeze a lucky boot into the floor\n  --gate                exit nonzero on any ratchet regression, kernel\n                        assertion or bad launch (the default; kept for callers\n                        that pass it)\n  --report-only         exit 0 even when the ratchet regresses; the run still\n                        records verdict WARN and names every reason. For\n                        probes that read summary.json themselves\n  --seed-asserts        with --repeat N (N>=3): add the failing-assertion\n                        identities to the existing baseline rows WITHOUT\n                        touching their counts or status. An identity every\n                        round that ran the test agreed on is written `assert`;\n                        one they disagreed on is written `assert?` (bistable).\n                        This is how a count-only baseline is upgraded to an\n                        identity floor — never a wholesale --write-baseline,\n                        which re-rolls the counts from one boot\n  --smp SMP             boot the sweep with N vCPUs (VIBEOS_QEMU_SMP); N>1\n                        builds the ntkrnlmp SMP media. For the SMP/AP lane's\n                        guest-load testing\n  --timeout TIMEOUT     serial-drain budget in seconds (default 6000; the\n                        sweep's launch_drain_secs is 5400)\n  --repeat REPEAT       run the sweep N times (soak). Rounds after the first\n                        force --no-build so every round sweeps the SAME media,\n                        and each appends a record to ~/vibeos-flake-\n                        farm/conformance.jsonl carrying its face SHAPE\n                        (bugcheck / no-launch / stall / clean), sha, smp and\n                        tripwire. `farm` only boots to desktop and so cannot\n                        see any sweep-shaped failure; pair this with a SHORT\n                        --timeout, since a stalled round that drains the full\n                        default budget costs ~40x a clean one and is what\n                        limited the previous soak to 9 rounds\n",
+          "help": "usage: vibeos-cli conformance [-h] --arch\n                              {amd64,amd64-uefi,amd64-bios,arm64}\n                              [--no-build] [--write-baseline]\n                              [--force-baseline] [--only TEST [TEST ...]]\n                              [--gate] [--report-only]\n                              [--seed-asserts] [--smp SMP]\n                              [--timeout TIMEOUT] [--repeat REPEAT]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n                        target arch (i386/amd64 alias to UEFI; no default)\n  --no-build            skip the VIBEOS_PAYLOAD=kmtest build; media must\n                        already be staged\n  --write-baseline      store this run's results as the new per-arch baseline\n                        (tools/conformance-baseline/<arch>/kmtest.txt).\n                        Refuses if the sweep launched fewer tests than the\n                        existing baseline — that would delete them from the\n                        ratchet floor\n  --force-baseline      with --write-baseline, allow dropping tests the\n                        existing baseline has but this sweep never launched\n                        (only when a test was really retired)\n  --only TEST [TEST ...]\n                        with --write-baseline, re-seed ONLY these tests and\n                        leave every other row at its banked sample. Use this\n                        whenever the sweep contains a known-flaky test: a\n                        wholesale rewrite re-rolls those rows from one sample\n                        and can freeze a lucky boot into the floor\n  --gate                exit nonzero on any ratchet regression, kernel\n                        assertion or bad launch (the default; kept for callers\n                        that pass it)\n  --report-only         exit 0 even when the ratchet regresses; the run still\n                        records verdict WARN and names every reason. For\n                        probes that read summary.json themselves\n  --seed-asserts        with --repeat N (N>=3): add the failing-assertion\n                        identities to the existing baseline rows WITHOUT\n                        touching their counts or status. An identity every\n                        round that ran the test agreed on is written `assert`;\n                        one they disagreed on is written `assert?` (bistable).\n                        This is how a count-only baseline is upgraded to an\n                        identity floor — never a wholesale --write-baseline,\n                        which re-rolls the counts from one boot\n  --smp SMP             boot the sweep with N vCPUs (VIBEOS_QEMU_SMP); N>1\n                        builds the ntkrnlmp SMP media. Default: the gate's\n                        count (2). --smp 0 boots one vCPU against kmtest.txt\n  --timeout TIMEOUT     serial-drain budget in seconds (default 6000; the\n                        sweep's launch_drain_secs is 5400)\n  --repeat REPEAT       run the sweep N times (soak). Rounds after the first\n                        force --no-build so every round sweeps the SAME media,\n                        and each appends a record to ~/vibeos-flake-\n                        farm/conformance.jsonl carrying its face SHAPE\n                        (bugcheck / no-launch / stall / clean), sha, smp and\n                        tripwire. `farm` only boots to desktop and so cannot\n                        see any sweep-shaped failure; pair this with a SHORT\n                        --timeout, since a stalled round that drains the full\n                        default budget costs ~40x a clean one and is what\n                        limited the previous soak to 9 rounds\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.conformance:conformance"
@@ -5261,8 +5428,6 @@
               "const": null,
               "required": true,
               "choices": [
-                "i386",
-                "i386-uefi",
                 "amd64",
                 "amd64-uefi",
                 "amd64-bios",
@@ -5368,7 +5533,7 @@
                 "--smp"
               ],
               "nargs": null,
-              "default": 0,
+              "default": null,
               "const": null,
               "required": false,
               "choices": null,
@@ -5415,7 +5580,7 @@
               "choices": {
                 "record": {
                   "prog": "vibeos-cli rr record",
-                  "help": "usage: vibeos-cli rr record [-h] --arch\n                            {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                            [--payload {kmtest,none}] [--smp SMP]\n                            [--name NAME] [--build] [--timeout TIMEOUT]\n                            [--shift SHIFT] [--sample SECS] [--root ROOT]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n  --payload {kmtest,none}\n                        kmtest: record the conformance sweep (default — the\n                        most guest work per trace). none: record a plain smoke\n                        boot\n  --smp SMP             vCPUs (default 1). Record/replay is single-vCPU only;\n                        on the MP kernel --smp 1 IS the UP:=smp1 collapse case\n  --name NAME           trace directory name (default <ts>-<arch>-<payload>)\n  --build               build the media first (default: use what is there)\n  --timeout TIMEOUT     serial-drain budget (seconds)\n  --shift SHIFT         icount shift: the virtual clock costs 2**N ns per\n                        instruction, so this fixes the guest's apparent CPU at\n                        2**-N GHz. Firmware and bootloader watchdogs are\n                        denominated in that same virtual time, so too LARGE a\n                        value makes a healthy guest time out. Lower = faster\n                        virtual CPU, bigger trace (default 3)\n  --sample SECS         pause every SECS of wall time and fingerprint the\n                        guest (registers + RAM hashes) so `rr diverge` can\n                        find where a replay first departs from it\n  --root ROOT           trace root (default /home/curi/vibeos-rr)\n",
+                  "help": "usage: vibeos-cli rr record [-h] --arch\n                            {amd64,amd64-uefi,amd64-bios,arm64}\n                            [--payload {kmtest,none}] [--smp SMP]\n                            [--name NAME] [--build] [--timeout TIMEOUT]\n                            [--shift SHIFT] [--sample SECS] [--root ROOT]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n  --payload {kmtest,none}\n                        kmtest: record the conformance sweep (default — the\n                        most guest work per trace). none: record a plain smoke\n                        boot\n  --smp SMP             vCPUs (default 1). Record/replay is single-vCPU only;\n                        on the MP kernel --smp 1 IS the UP:=smp1 collapse case\n  --name NAME           trace directory name (default <ts>-<arch>-<payload>)\n  --build               build the media first (default: use what is there)\n  --timeout TIMEOUT     serial-drain budget (seconds)\n  --shift SHIFT         icount shift: the virtual clock costs 2**N ns per\n                        instruction, so this fixes the guest's apparent CPU at\n                        2**-N GHz. Firmware and bootloader watchdogs are\n                        denominated in that same virtual time, so too LARGE a\n                        value makes a healthy guest time out. Lower = faster\n                        virtual CPU, bigger trace (default 3)\n  --sample SECS         pause every SECS of wall time and fingerprint the\n                        guest (registers + RAM hashes) so `rr diverge` can\n                        find where a replay first departs from it\n  --root ROOT           trace root (default /home/curi/vibeos-rr)\n",
                   "defaults": {
                     "fn": {
                       "callable": "tests.qemu.cli.rrcmd:rr_cmd"
@@ -5434,8 +5599,6 @@
                       "const": null,
                       "required": true,
                       "choices": [
-                        "i386",
-                        "i386-uefi",
                         "amd64",
                         "amd64-uefi",
                         "amd64-bios",
@@ -5977,7 +6140,7 @@
         },
         "kill": {
           "prog": "vibeos-cli kill",
-          "help": "usage: vibeos-cli kill [-h] [--arch ARCH] [--stale] [--overdue] [--all]\n                       [--dry-run]\n                       [pids ...]\n\npositional arguments:\n  pids         qemu pid(s) from `vibeos-cli ps`\n\noptions:\n  -h, --help   show this help message and exit\n  --arch ARCH  every VM of this arch\n  --stale      orphans: owning process is gone\n  --overdue    past the lifetime deadline\n  --all        every running VM (explicit, loud)\n  --dry-run    print what would be killed\n",
+          "help": "usage: vibeos-cli kill [-h] [--build] [--arch ARCH] [--stale] [--overdue] [--all]\n                       [--foreign] [--dry-run]\n                       [pids ...]\n\npositional arguments:\n  pids         qemu pid(s) from `vibeos-cli ps`\n\noptions:\n  -h, --help   show this help message and exit\n  --build      this worktree's builds, not VMs (with --arch: only that one)\n  --arch ARCH  this worktree's VMs of this arch\n  --stale      orphans: owning process is gone\n  --overdue    past the lifetime deadline\n  --all        every running VM (explicit, loud)\n  --foreign    with pids or --arch: also VMs another worktree is running\n  --dry-run    print what would be killed\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.killvm:cmd_kill"
@@ -6004,6 +6167,19 @@
               "nargs": null,
               "default": null,
               "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "build",
+              "options": [
+                "--build"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
               "required": false,
               "choices": null,
               "type": "str"
@@ -6039,6 +6215,19 @@
               "dest": "all",
               "options": [
                 "--all"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "foreign",
+              "options": [
+                "--foreign"
               ],
               "nargs": 0,
               "default": false,
@@ -6447,7 +6636,7 @@
         },
         "difftest": {
           "prog": "vibeos-cli difftest",
-          "help": "usage: vibeos-cli difftest [-h] [--only NAME[,NAME]] [--case CASE]\n                           [--test-target TEST_TARGET]\n\noptions:\n  -h, --help            show this help message and exit\n  --only NAME[,NAME]    restrict to named *-difftest crates (default: every\n                        workspace member)\n  --case CASE           exact case (repeatable); needs one --only crate\n                        honouring --exact (cnt-difftest)\n  --test-target TEST_TARGET\n                        Cargo test target for --case (default: diff)\n",
+          "help": "usage: vibeos-cli difftest [-h] [--only NAME[,NAME]] [--case CASE]\n                           [--test-target TEST_TARGET]\n                           [--arch {host,i686,all}]\n\noptions:\n  -h, --help            show this help message and exit\n  --only NAME[,NAME]    restrict to named *-difftest crates (default: every\n                        workspace member)\n  --case CASE           exact case (repeatable); needs one --only crate\n                        honouring --exact (cnt-difftest)\n  --test-target TEST_TARGET\n                        Cargo test target for --case (default: diff)\n  --arch {host,i686,all}\n                        host (default), i686 (the harnesses with `i686 = true`,\n                        built for i686-unknown-linux-gnu: i386 user mode), or\n                        all (host, then i686; what the gate runs)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.difftest:difftest"
@@ -6492,13 +6681,30 @@
               "required": false,
               "choices": null,
               "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "arch",
+              "options": [
+                "--arch"
+              ],
+              "nargs": null,
+              "default": "host",
+              "const": null,
+              "required": false,
+              "choices": [
+                "host",
+                "i686",
+                "all"
+              ],
+              "type": "str"
             }
           ],
           "exclusive": []
         },
         "prune": {
           "prog": "vibeos-cli prune",
-          "help": "usage: vibeos-cli prune [-h] [--apply] [--self] [--retain-gib RETAIN_GIB]\n                        [--idle-hours IDLE_HOURS] [--include-integration]\n                        [--min-free-gib MIN_FREE_GIB]\n                        [--only WORKTREE [WORKTREE ...]]\n                        [--wait-minutes WAIT_MINUTES] [--trim] [--runs]\n                        [--max-age-days MAX_AGE_DAYS] [--pin-owner]\n                        [--unpin-owner]\n\noptions:\n  -h, --help            show this help message and exit\n  --apply               actually delete (default: dry-run)\n  --self                also allow pruning the current worktree\n  --retain-gib RETAIN_GIB\n                        retain this fleet output budget; remove eligible trees\n                        largest-first only until met\n  --idle-hours IDLE_HOURS\n                        only prune trees untouched for N hours (default 24\n                        with --retain-gib, otherwise 0)\n  --include-integration\n                        allow idle conductor scratch to participate in\n                        retention\n  --min-free-gib MIN_FREE_GIB\n                        also reclaim eligible outputs toward this filesystem\n                        headroom\n  --only WORKTREE [WORKTREE ...]\n                        consider only these worktrees (directory names, e.g.\n                        vibeos-smp): prune lanes that are closed while live\n                        ones keep their warm builds\n  --wait-minutes WAIT_MINUTES\n                        with --apply, wait up to N minutes for the fleet to go\n                        quiet (every running vibeos-cli command blocks an\n                        apply) instead of refusing at once\n  --trim                only cut cargo targets back to what builds still read\n                        (superseded units, idle ad-hoc cargo trees); safe on\n                        live lanes, never costs a warm build\n  --runs                only drop CLI run dirs (/tmp/vibeos-cli) older than\n                        --max-age-days; keeps the newest run of each command,\n                        running and pinned (.pin) runs, and runs a kept run\n                        names; safe on live lanes\n  --max-age-days MAX_AGE_DAYS\n                        with --runs, the retention window in days (default 3)\n  --pin-owner           pin THIS checkout as the cleanup owner that --apply\n                        requires, after checking the fleet's CLIs honour the\n                        interlock and nothing raw is running\n  --unpin-owner         remove this checkout's owner pin (a reboot also clears\n                        it: it lives in the host lock dir)\n",
+          "help": "usage: vibeos-cli prune [-h] [--apply] [--self] [--retain-gib RETAIN_GIB]\n                        [--idle-hours IDLE_HOURS] [--include-integration]\n                        [--min-free-gib MIN_FREE_GIB]\n                        [--only WORKTREE [WORKTREE ...]]\n                        [--exclude WORKTREE [WORKTREE ...]]\n                        [--wait-minutes WAIT_MINUTES] [--trim] [--runs]\n                        [--max-age-days MAX_AGE_DAYS] [--pin-owner]\n                        [--unpin-owner]\n\noptions:\n  -h, --help            show this help message and exit\n  --apply               actually delete (default: dry-run)\n  --self                also allow pruning the current worktree\n  --retain-gib RETAIN_GIB\n                        retain this fleet output budget; remove eligible trees\n                        largest-first only until met\n  --idle-hours IDLE_HOURS\n                        only prune trees untouched for N hours (default 24\n                        with --retain-gib, otherwise 0)\n  --include-integration\n                        allow idle conductor scratch to participate in\n                        retention\n  --min-free-gib MIN_FREE_GIB\n                        also reclaim eligible outputs toward this filesystem\n                        headroom\n  --only WORKTREE [WORKTREE ...]\n                        consider only these worktrees (directory names, e.g.\n                        vibeos-smp): prune lanes that are closed while live\n                        ones keep their warm builds\n  --exclude WORKTREE [WORKTREE ...]\n                        never act on these worktrees (directory names), for a\n                        full prune or --trim; a name matching no worktree is\n                        refused rather than ignored\n  --wait-minutes WAIT_MINUTES\n                        with --apply, wait up to N minutes for the fleet to go\n                        quiet (every running vibeos-cli command blocks an\n                        apply) instead of refusing at once\n  --trim                only cut cargo targets back to what builds still read\n                        (superseded units, idle ad-hoc cargo trees); safe on\n                        live lanes, never costs a warm build\n  --runs                only drop CLI run dirs (/tmp/vibeos-cli) older than\n                        --max-age-days; keeps the newest run of each command,\n                        running and pinned (.pin) runs, and runs a kept run\n                        names; safe on live lanes\n  --max-age-days MAX_AGE_DAYS\n                        with --runs, the retention window in days (default 3)\n  --pin-owner           pin THIS checkout as the cleanup owner that --apply\n                        requires, after checking the fleet's CLIs honour the\n                        interlock and nothing raw is running\n  --unpin-owner         remove this checkout's owner pin (a reboot also clears\n                        it: it lives in the host lock dir)\n",
           "defaults": {
             "fn": {
               "callable": "tests.qemu.cli.prune:prune"
@@ -6588,6 +6794,19 @@
               "dest": "only",
               "options": [
                 "--only"
+              ],
+              "nargs": "+",
+              "default": null,
+              "const": null,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreAction",
+              "dest": "exclude",
+              "options": [
+                "--exclude"
               ],
               "nargs": "+",
               "default": null,
@@ -6935,7 +7154,7 @@
                 },
                 "verify": {
                   "prog": "vibeos-cli repro verify",
-                  "help": "usage: vibeos-cli repro verify [-h] --arch\n                               {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n                               [--artifacts [ARTIFACTS ...]] [--diffoscope]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {i386,i386-uefi,amd64,amd64-uefi,amd64-bios,arm64}\n  --artifacts [ARTIFACTS ...]\n                        relative artifact paths (default: staged)\n  --diffoscope          deep byte localization if diffoscope installed\n",
+                  "help": "usage: vibeos-cli repro verify [-h] --arch\n                               {amd64,amd64-uefi,amd64-bios,arm64}\n                               [--artifacts [ARTIFACTS ...]] [--diffoscope]\n\noptions:\n  -h, --help            show this help message and exit\n  --arch {amd64,amd64-uefi,amd64-bios,arm64}\n  --artifacts [ARTIFACTS ...]\n                        relative artifact paths (default: staged)\n  --diffoscope          deep byte localization if diffoscope installed\n",
                   "defaults": {},
                   "actions": [
                     {
@@ -6949,8 +7168,6 @@
                       "const": null,
                       "required": true,
                       "choices": [
-                        "i386",
-                        "i386-uefi",
                         "amd64",
                         "amd64-uefi",
                         "amd64-bios",
@@ -6988,6 +7205,94 @@
                   "exclusive": []
                 }
               }
+            }
+          ],
+          "exclusive": []
+        },
+        "fmt": {
+          "prog": "vibeos-cli fmt",
+          "help": "usage: vibeos-cli fmt [-h] [--staged] [--untracked] [--check] [--whole-file]\n                      [--parse]\n                      [paths ...]\n\nrustfmt the .rs files this branch changed (committed or not, against\norigin/master), each with its own crate's edition, applying only the formatter's\nhunks that touch lines the change edited; never a whole crate (cargo fmt ignores\nthe path, and rustfmt <file> follows every module) and never a generated file.\n\npositional arguments:\n  paths         format these files instead of the changed ones\n\noptions:\n  -h, --help    show this help message and exit\n  --staged      no effect: staged changes always count\n  --untracked   also untracked files\n  --check       report what would change; exit 1 if anything would\n  --whole-file  format the selected files entirely, not just the changed lines\n  --parse       format nothing: report the .rs files that do not parse, in the\n                whole tree (through the host broker; exit 1 if this change\n                touched one of them) or among the given paths\n",
+          "defaults": {
+            "fn": {
+              "callable": "tests.qemu.cli.__main__:_native_only"
+            }
+          },
+          "actions": [
+            {
+              "kind": "_StoreAction",
+              "dest": "paths",
+              "options": [],
+              "nargs": "*",
+              "default": null,
+              "const": null,
+              "required": true,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "staged",
+              "options": [
+                "--staged"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "untracked",
+              "options": [
+                "--untracked"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "check",
+              "options": [
+                "--check"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "whole_file",
+              "options": [
+                "--whole-file"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
+            },
+            {
+              "kind": "_StoreTrueAction",
+              "dest": "parse",
+              "options": [
+                "--parse"
+              ],
+              "nargs": 0,
+              "default": false,
+              "const": true,
+              "required": false,
+              "choices": null,
+              "type": "str"
             }
           ],
           "exclusive": []

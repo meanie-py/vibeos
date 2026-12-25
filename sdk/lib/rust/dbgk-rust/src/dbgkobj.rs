@@ -131,8 +131,8 @@ extern "C" {
         BufferLength: ULONG,
         PreviousMode: KPROCESSOR_MODE,
     ) -> NTSTATUS;
-    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> ULONG;
-    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flags: ULONG) -> ULONG;
+    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> LONG;
+    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flags: ULONG) -> LONG;
     fn NtCurrentProcess() -> HANDLE;
 }
 extern "system" {
@@ -1713,6 +1713,10 @@ pub unsafe extern "system" fn NtRemoveProcessDebug(
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     status = ObReferenceObjectByHandle(
         debug_handle,
@@ -1723,14 +1727,18 @@ pub unsafe extern "system" fn NtRemoveProcessDebug(
         core::ptr::null_mut(),
     );
     if status < 0 {
-        ObDereferenceObject(process as PVOID);
+        drop(process);
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(debug_object) = crate::HANDLE_REFS.adopt(debug_object) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
-    status = DbgkClearProcessDebugObject(process, debug_object);
+    status = DbgkClearProcessDebugObject(process.as_ptr(), debug_object.as_ptr());
 
-    ObDereferenceObject(process as PVOID);
-    ObDereferenceObject(debug_object as PVOID);
+    drop(process);
+    drop(debug_object);
     status
 }
 
@@ -1785,17 +1793,21 @@ pub unsafe extern "system" fn NtSetInformationDebugObject(
         core::ptr::null_mut(),
     );
     if status >= 0 {
-        ExAcquireFastMutex(core::ptr::addr_of_mut!((*debug_object).Mutex));
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(debug_object) = crate::HANDLE_REFS.adopt(debug_object) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        ExAcquireFastMutex(core::ptr::addr_of_mut!((*debug_object.as_ptr()).Mutex));
 
         if (*debug_info).KillProcessOnExit != 0 {
-            (*debug_object).__bindgen_anon_1.__bindgen_anon_1.set_KillProcessOnExit(1);
+            (*debug_object.as_ptr()).__bindgen_anon_1.__bindgen_anon_1.set_KillProcessOnExit(1);
         } else {
-            (*debug_object).__bindgen_anon_1.__bindgen_anon_1.set_KillProcessOnExit(0);
+            (*debug_object.as_ptr()).__bindgen_anon_1.__bindgen_anon_1.set_KillProcessOnExit(0);
         }
 
-        ExReleaseFastMutex(core::ptr::addr_of_mut!((*debug_object).Mutex));
+        ExReleaseFastMutex(core::ptr::addr_of_mut!((*debug_object.as_ptr()).Mutex));
 
-        ObDereferenceObject(debug_object as PVOID);
+        drop(debug_object);
     }
 
     status

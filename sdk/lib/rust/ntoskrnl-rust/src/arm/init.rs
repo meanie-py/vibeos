@@ -587,10 +587,21 @@ unsafe fn MiBuildPfnDatabaseFromPageTables() {
 
                             Address = MiPdeToAddress(PointerPde as PMMPTE);
 
+                            // Each valid PTE holds a share of its page table, as amd64 and i386
+                            // count it. Without these the table's count is 1, and erasing one
+                            // loader PTE frees the table while it is still mapped.
+                            let TableFrame = PFN_FROM_PTE(PointerPde as PMMPTE);
+                            let TablePfn = MiGetPfnEntry(TableFrame);
+                            let CountTable = TableFrame <= MmHighestPhysicalPage
+                                && MmIsAddressValid(TablePfn as PVOID) != 0;
+
                             PointerPte = MiAddressToPte(Address);
                             l = 0;
                             while l < PTE_PER_PAGE as ULONG {
                                 if (*PointerPte).valid() {
+                                    if CountTable {
+                                        (*TablePfn).set_share_count((*TablePfn).share_count() + 1);
+                                    }
                                     PageFrameIndex = PFN_FROM_PTE(PointerPte);
                                     if PageFrameIndex <= MmHighestPhysicalPage {
                                         Pfn = MiGetPfnEntry(PageFrameIndex);
@@ -619,6 +630,46 @@ unsafe fn MiBuildPfnDatabaseFromPageTables() {
         }
         i += 1;
         PointerPxe = PointerPxe.add(1);
+    }
+
+    // MiSetupPfnForPageTable copied each table's own entry into OriginalPte, and that field also
+    // holds UsedPageTableEntries: the count came out as bits of the table's address. Set the real
+    // one for the user half, which the memory manager shares with the loader's identity map.
+    // Too low a count frees a table still in use; too high keeps an empty one for good.
+    const TABLE: ULONG_PTR = 1 << 1; // bits[1:0]: 0b11 table, 0b01 block
+    let CountEntries = |Entry: PMMPTE, Table: PMMPTE| {
+        let Frame = PFN_FROM_PTE(Entry);
+        let TablePfn = MiGetPfnEntry(Frame);
+        if Frame <= MmHighestPhysicalPage && MmIsAddressValid(TablePfn as PVOID) != 0 {
+            let Used = (0..PTE_PER_PAGE as usize).filter(|&n| (*Table.add(n)).Long != 0).count();
+            crate::ARM3::helpers::mmpfn_set_used_page_table_entries(TablePfn, Used as ULONG);
+        }
+    };
+    // The lower 256 of the 512 top-level entries; past them the indexes wrap onto the kernel's.
+    const USER_HALF_END: ULONG_PTR = 1 << 47;
+    let mut Va: ULONG_PTR = 0;
+    while Va < USER_HALF_END {
+        let Pxe = MiAddressToPxe(Va as PVOID) as PMMPTE;
+        if !(*Pxe).valid() {
+            Va += 1 << 39;
+            continue;
+        }
+        let Ppe = MiAddressToPpe(Va as PVOID) as PMMPTE;
+        if Va & ((1 << 39) - 1) == 0 {
+            CountEntries(Pxe, Ppe);
+        }
+        if !(*Ppe).valid() || (*Ppe).Long & TABLE == 0 {
+            Va += 1 << 30;
+            continue;
+        }
+        let Pde = MiAddressToPde(Va as PVOID) as PMMPTE;
+        if Va & ((1 << 30) - 1) == 0 {
+            CountEntries(Ppe, Pde);
+        }
+        if (*Pde).valid() && (*Pde).Long & TABLE != 0 {
+            CountEntries(Pde, MiAddressToPte(Va as PVOID));
+        }
+        Va += 1 << 21;
     }
 }
 

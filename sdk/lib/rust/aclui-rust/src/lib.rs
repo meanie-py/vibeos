@@ -14,6 +14,7 @@
 pub mod types; // bindgen island, per arch (gen_driver_types.sh aclui)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
+pub mod guid_data; // generated: tools/codegen guid-port aclui-cargo
 
 #[allow(clippy::module_inception)]
 pub mod aclui {
@@ -33,6 +34,5 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
+// The C-variadic entry point (a va_entry! thunk over its `_v` twin).
+mod va_entries;

@@ -84,9 +84,6 @@ macro_rules! KdPrintEx {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
 
 // arm64: KeGetCurrentPrcb is not exported (it's a register-reading FORCEINLINE).
 // fastfat reaches it via the ntkrnl_sys inline KeGetCurrentThread path; forward the
@@ -94,6 +91,7 @@ pub extern "C" fn rust_eh_personality() {}
 #[cfg(all(not(test), target_arch = "aarch64"))]
 #[no_mangle]
 pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
+    // PRCB: stale-ok, exported accessor; the caller owns the hazard
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 

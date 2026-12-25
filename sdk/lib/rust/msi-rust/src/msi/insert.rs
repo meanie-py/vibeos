@@ -5,7 +5,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut insert_ops: MSIVIEWOPS = unsafe {
+static mut insert_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             INSERT_fetch_int
@@ -47,8 +47,7 @@ static mut insert_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb)
 
@@ -216,7 +215,7 @@ unsafe extern "C" fn arrange_record(iv: *mut insert_view, values: *mut *mut MSIR
                     break 'scan true;
                 }
 
-                if wcscmp(a, b) != 0 {
+                if wcscmp(a, b) != 0 { // nolint: cmp-polarity-vs-c (the C's `if (!wcscmp) {copy; break}` with the for-step moved into this arm)
                     i = i.wrapping_add(1);
                 } else {
                     MSI_RecordCopyField(*values, colidx, padded, i);

@@ -12,9 +12,7 @@ use ntkrnl_sys::ddk::{
     PMMSUPPORT,
     PMMVAD,
     MiLocateVad,
-    MiLockProcessWorkingSetShared,
     MiLockWorkingSetShared,
-    MiUnlockProcessWorkingSetShared,
     MiUnlockWorkingSetShared,
     MmAccessFaultSectionView,
     MmArmAccessFault,
@@ -243,9 +241,9 @@ unsafe fn MmAccessFaultInner(
 ) -> NTSTATUS {
     let Address = opaque_ptr(Address);
     let TrapInformation = opaque_ptr(TrapInformation);
-    let mut Vad: PMMVAD = core::ptr::null_mut();
+    use super::working_set::VadKind;
+    let mut kind = VadKind::Absent;
     let mut Status: NTSTATUS;
-    let mut IsArm3Fault = 0u8;
 
     // lockdep tripwire (field-manual §9.13): faulting while already holding a
     // WS lock this fault's handling will re-acquire is a guaranteed
@@ -281,16 +279,13 @@ unsafe fn MmAccessFaultInner(
     if !MmGetKernelAddressSpace().is_null() {
         if Address > MM_HIGHEST_USER_ADDRESS as PVOID {
             if KeGetCurrentIrql() > APC_LEVEL {
-                IsArm3Fault = 1;
+                kind = VadKind::Arm3;
             } else {
                 MiLockWorkingSetShared(PsGetCurrentThread() as ntkrnl_sys::ddk::PETHREAD, core::ptr::addr_of_mut!(MmSystemCacheWs) as ntkrnl_sys::ddk::PMMSUPPORT);
-                Vad = MiLocateVad(core::ptr::addr_of_mut!(MiRosKernelVadRoot), Address);
-
-
-                if !Vad.is_null() && !MI_IS_ROSMM_VAD(Vad as PVOID) {
-                    IsArm3Fault = 1;
+                let vad = MiLocateVad(&raw mut MiRosKernelVadRoot, Address);
+                if !vad.is_null() {
+                    kind = if MI_IS_ROSMM_VAD(vad.cast()) { VadKind::Legacy } else { VadKind::Arm3 };
                 }
-
                 MiUnlockWorkingSetShared(PsGetCurrentThread() as ntkrnl_sys::ddk::PETHREAD, core::ptr::addr_of_mut!(MmSystemCacheWs) as ntkrnl_sys::ddk::PMMSUPPORT);
             }
         } else {
@@ -309,28 +304,16 @@ unsafe fn MmAccessFaultInner(
             // 2026-07-04/05. With the root faults fixed the recursion no longer
             // occurs, so the guard is redundant and removed — arm64 now runs the
             // exact unconditional-lock path amd64/i386 have always booted green on.
-            MiLockProcessWorkingSetShared(
-                PsGetCurrentProcess() as *mut ntkrnl_sys::ddk::_EPROCESS,
-                PsGetCurrentThread(),
-            );
-            Vad = MiLocateVad(
-                core::ptr::addr_of_mut!((*(PsGetCurrentProcess() as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot),
-                Address,
-            );
-
-            if !Vad.is_null() && !MI_IS_ROSMM_VAD(Vad as PVOID) {
-                IsArm3Fault = 1;
-            }
-
-            MiUnlockProcessWorkingSetShared(
-                PsGetCurrentProcess() as *mut ntkrnl_sys::ddk::_EPROCESS,
-                PsGetCurrentThread(),
-            );
+            // A copied classification survives unlock. No VAD pointer
+            // crosses into fault handling or a subsequent wait.
+            kind = super::working_set::shared(PsGetCurrentProcess().cast(), |view| {
+                view.classify(Address as usize)
+            });
         }
     }
 
-    if IsArm3Fault != 0
-        || (Vad.is_null()
+    if kind == VadKind::Arm3
+        || (kind == VadKind::Absent
             && (Address as ULONG_PTR) >= MmPagedPoolStart as ULONG_PTR
             && (Address as ULONG_PTR) < MmPagedPoolEnd as ULONG_PTR)
         || MmGetKernelAddressSpace().is_null()

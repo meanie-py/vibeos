@@ -28,10 +28,6 @@ pub mod beep;
 pub mod buildtype;
 #[cfg(target_arch = "x86_64")]
 pub mod busemul;
-#[cfg(target_arch = "x86")]
-pub mod bushndlr;
-#[cfg(target_arch = "x86")]
-pub mod bussupp;
 pub mod clock;
 pub mod cmos;
 pub mod cmosbus;
@@ -46,65 +42,33 @@ pub mod drive;
 pub mod halacpi;
 #[cfg(not(feature = "minihal"))]
 pub mod halinit;
-// halpcat: i386 PIC-HAL identity. Fully superseded by halacpi.rs on i386
-// (every one of its 8 symbols is redefined there with ACPI-aware bodies —
-// `comm -23` of the two is empty). Disabled on i386 now that halacpi is
-// linked, mirroring the C model where legacy/halpcat.c and acpi/halacpi.c
-// are never linked into the same HAL flavor. File kept (never-delete).
-#[cfg(any())]
-pub mod halpcat;
 #[cfg(not(feature = "minihal"))]
 pub mod halpnpdd;
 pub mod irql;
 pub mod isabus;
 #[cfg(not(feature = "minihal"))]
 pub mod kdpci;
-// legacy_halpnpdd: PCI_HAL\PNP0A03 PnP root DD (non-ACPI). Clean swap-pair
-// with halpnpdd (ACPI_HAL\PNP0C08) — identical symbol surface, different
-// reported device IDs. Disabled on i386 in favour of halpnpdd so the HAL
-// root advertises ACPI_HAL → PnP loads acpi.sys as root bus → DSDT walk →
-// ACPI\PNP0303. File kept (never-delete). Task #4.
-#[cfg(any())]
-pub mod legacy_halpnpdd;
 #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
 pub mod madt;
 #[cfg(not(feature = "minihal"))]
 pub mod memory;
-#[cfg(target_arch = "x86")]
-pub mod minihal_stubs;
 pub mod misc;
 pub mod nmi;
 pub mod pcibus;
-#[cfg(target_arch = "x86")]
-pub mod pcidata;
 pub mod pcr;
 pub mod pic;
-#[cfg(all(all(target_arch = "x86", not(feature = "apic")), not(feature = "minihal")))]
-pub mod pic_halinit;
-#[cfg(all(target_arch = "x86", not(feature = "apic")))]
-pub mod pic_pic;
 #[cfg(not(feature = "minihal"))]
 pub mod processor;
 pub mod reboot;
 #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
+mod interrupt;
+#[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
 pub mod rtctimer;
-// portio: i386 port-I/O PCI config — needed by BOTH flavors (bus/IO, not
-// interrupt-controller), so it stays keyed on the arch, not the flavor.
-#[cfg(target_arch = "x86")]
-pub mod portio;
-// profil: RTC-based profiling for the PIC flavor. The APIC flavor profiles via
-// the LAPIC timer (apictimer), so this is hal_pic-only.
-#[cfg(all(all(target_arch = "x86", not(feature = "apic")), not(feature = "minihal")))]
-pub mod profil;
 pub mod spinlock;
 #[cfg(not(feature = "minihal"))]
 pub mod sysbus;
 #[cfg(not(feature = "minihal"))]
 pub mod sysinfo;
-// timer: the 8254 PIT system clock — PIC flavor only (and the FreeLDR mini-HAL,
-// which is always hal_pic). The APIC flavor's clock is the RTC (rtctimer).
-#[cfg(all(target_arch = "x86", not(feature = "apic")))]
-pub mod timer;
 #[cfg(any(target_arch = "x86_64", all(target_arch = "x86", feature = "apic")))]
 pub mod tsc;
 // SMP AP-start + real-IPI backend (smp-bringup-quest.md M2/M5). Keyed on the

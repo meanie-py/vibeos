@@ -1,0 +1,17 @@
+# cdfslib-rust: Rust translation of sdk/lib/fslib/cdfslib (cdfslib.c), the CDFS entry points
+# ucdfs.dll and autochk link (engine:crate:cdfslib-rust). ISO-9660 is read-only, so Format
+# refuses and Chkdsk reports success after the C's UNIMPLEMENTED notice.
+[package]
+name = "cdfslib-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "cdfslib_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+panic-common = { path = "../panic-common", features = ["user"] }
+win32macros-rust = { path = "../win32macros-rust" }

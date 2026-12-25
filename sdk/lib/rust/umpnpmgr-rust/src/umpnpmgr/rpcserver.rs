@@ -50,7 +50,7 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
     if Status == RPC_S_OK {
         RegisteredProtSeq = (TRUE) as u8;
     } else {
-        // DPRINT removed
+        DPRINT1!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
     }
 
     if RegisteredProtSeq == (FALSE) as u8 {
@@ -63,7 +63,7 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
         core::ptr::null_mut(),
     );
     if Status != RPC_S_OK {
-        // DPRINT removed
+        DPRINT1!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
         return 0;
     }
 
@@ -73,12 +73,14 @@ pub unsafe extern "system" fn RpcServerThread(lpParameter: LPVOID) -> DWORD {
         FALSE,
     );
     if Status != RPC_S_OK {
-        // DPRINT removed
+        // The pipe exists by now, so a client can connect and will wait for ever.
+        DPRINT1!("RpcServerListen() failed (Status %lx): no plug and play request will be answered\n", Status);
         return 0;
     }
 
-    // DPRINT removed
-    // DPRINT removed
+    /* ROS HACK (this should never happen...) */
+    DPRINT1!("*** Other devices won't be installed correctly. If something\n");
+    DPRINT1!("*** doesn't work, try to reboot to get a new chance.\n");
 
     // DPRINT removed
 
@@ -93,7 +95,7 @@ pub unsafe extern "system" fn MIDL_user_allocate(len: SIZE_T) -> *mut core::ffi:
 pub unsafe extern "system" fn MIDL_user_free(ptr: *mut core::ffi::c_void) {
     HeapFree(GetProcessHeap(), 0, ptr);
 }
-unsafe extern "system" fn NtStatusToCrError(Status: NTSTATUS) -> CONFIGRET {
+extern "system" fn NtStatusToCrError(Status: NTSTATUS) -> CONFIGRET {
     match Status {
         STATUS_NOT_IMPLEMENTED => CR_CALL_NOT_IMPLEMENTED,
         STATUS_INVALID_PARAMETER => CR_INVALID_DATA,
@@ -380,7 +382,7 @@ unsafe extern "C" fn OpenConfigurationKey(
             pszSubKeyName = w!("Control") as PCWSTR;
         }
         _ => {
-            // DPRINT removed
+            DPRINT1!("Unsupported configuration type!\n");
             return (CR_FAILURE) as u32;
         }
     }
@@ -448,7 +450,7 @@ unsafe extern "C" fn GetConfigurationData(
         }
 
         _ => {
-            // DPRINT removed
+            DPRINT1!("Unsupported configuration type!\n");
             return (CR_FAILURE) as u32;
         }
     }
@@ -2244,7 +2246,7 @@ pub unsafe extern "system" fn PNP_GetClassInstance(
         0,
     );
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("PNP_GetDeviceRegProp() failed (Error %lu)\n", ret);
         ret = 'done: {
             break 'done ret;
         };
@@ -2257,7 +2259,7 @@ pub unsafe extern "system" fn PNP_GetClassInstance(
             &mut hDeviceClassKey,
         )) as u32;
         if dwError != ERROR_SUCCESS {
-            // DPRINT removed
+            DPRINT1!("RegOpenKeyExW() failed (Error %lu)\n", dwError);
             ret = (CR_FAILURE) as u32;
             ret = 'done: {
                 break 'done ret;
@@ -2309,7 +2311,7 @@ pub unsafe extern "system" fn PNP_GetClassInstance(
                             0,
                         );
                         if ret != (CR_SUCCESS) as u32 {
-                            // DPRINT removed
+                            DPRINT1!("PNP_SetDeviceRegProp() failed (Error %lu)\n", ret);
                             RegDeleteKeyW(hDeviceClassKey, szClassInstance.as_mut_ptr());
                         }
 
@@ -3064,7 +3066,7 @@ unsafe extern "C" fn CreateDeviceInstance(
         &mut hKeyInstance,
     );
     if lError == (ERROR_SUCCESS) as i32 {
-        // DPRINT removed
+        DPRINT1!("Instance %S already exists!\n", szInstance);
         RegCloseKey(hKeyInstance);
         RegCloseKey(hKeyDevice);
         return (CR_ALREADY_SUCH_DEVINST) as u32;
@@ -3396,7 +3398,7 @@ unsafe extern "C" fn ReenumerateDeviceInstance(
     }
 
     if (ulMinorAction & (CM_REENUMERATE_RETRY_INSTALLATION) as u32) != 0 {
-        // DPRINT removed
+        DPRINT1!("CM_REENUMERATE_RETRY_INSTALLATION not implemented!\n");
     }
 
     RtlInitUnicodeString(
@@ -3445,7 +3447,7 @@ pub unsafe extern "system" fn PNP_DeviceInstanceAction(
         }
 
         _ => {
-            // DPRINT removed
+            DPRINT1!("Unknown device action %lu: not implemented\n", ulMajorAction);
             ret = (CR_CALL_NOT_IMPLEMENTED) as u32;
         }
     }
@@ -4259,7 +4261,7 @@ pub unsafe extern "system" fn PNP_AddEmptyLogConf(
 
     ret = OpenConfigurationKey(pDeviceID, ulFlags & (LOG_CONF_BITS) as u32, &mut hConfigKey);
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("OpenConfigurationKey() failed (Error %lu)\n", ret);
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         hConfigKey = core::ptr::null_mut();
         pDataBuffer = core::ptr::null_mut();
@@ -4444,7 +4446,7 @@ pub unsafe extern "system" fn PNP_FreeLogConf(
         &mut hConfigKey,
     );
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("OpenConfigurationKey() failed (Error %lu)\n", ret);
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         hConfigKey = core::ptr::null_mut();
         pDataBuffer = core::ptr::null_mut();
@@ -4511,10 +4513,48 @@ pub unsafe extern "system" fn PNP_FreeLogConf(
                     }
                 }
             } else if RegDataType == (REG_RESOURCE_REQUIREMENTS_LIST) as u32 {
-                if (*(pDataBuffer as PIO_RESOURCE_REQUIREMENTS_LIST)).AlternativeLists <= 1 {
+                let pRequirementsList: PIO_RESOURCE_REQUIREMENTS_LIST = pDataBuffer as PIO_RESOURCE_REQUIREMENTS_LIST;
+
+                if (*pRequirementsList).AlternativeLists <= 1 {
                     // DPRINT removed
                     RegDeleteValue(hConfigKey, szValueNameBuffer.as_ptr());
+                } else if ulLogConfTag >= (*pRequirementsList).AlternativeLists {
+                    // Upstream 46e69e6e507: delete one alternative list out of several.
+                    ret = (CR_INVALID_LOG_CONF) as u32;
                 } else {
+                    let mut pResourceList: PIO_RESOURCE_LIST =
+                        &(*pRequirementsList).List[0] as *const _ as PIO_RESOURCE_LIST;
+                    let mut ulIndex: ULONG = 0;
+                    while ulIndex < ulLogConfTag {
+                        pResourceList = NextResourceRequirement(pResourceList);
+                        ulIndex += 1;
+                    }
+
+                    if ulLogConfTag == (*pRequirementsList).AlternativeLists - 1 {
+                        // The last list: just cut the buffer short.
+                        ulDataSize = (pResourceList as ULONG_PTR - pRequirementsList as ULONG_PTR) as ULONG;
+                    } else {
+                        let pNextResourceList = NextResourceRequirement(pResourceList);
+                        let ulMoveSize: ULONG =
+                            ulDataSize - (pNextResourceList as ULONG_PTR - pRequirementsList as ULONG_PTR) as DWORD;
+                        MoveMemory!(pResourceList as LPVOID, pNextResourceList as LPVOID, ulMoveSize as usize);
+                        ulDataSize -= (pNextResourceList as ULONG_PTR - pResourceList as ULONG_PTR) as DWORD;
+                    }
+
+                    (*pRequirementsList).AlternativeLists -= 1;
+                    (*pRequirementsList).ListSize = ulDataSize;
+
+                    let dwError: DWORD = (RegSetValueEx(
+                        hConfigKey,
+                        szValueNameBuffer.as_ptr(),
+                        0,
+                        RegDataType,
+                        pDataBuffer,
+                        ulDataSize,
+                    )) as u32;
+                    if dwError != ERROR_SUCCESS {
+                        ret = (CR_REGISTRY_ERROR) as u32;
+                    }
                 }
             } else {
                 ret = (CR_FAILURE) as u32;
@@ -4571,7 +4611,7 @@ pub unsafe extern "system" fn PNP_GetFirstLogConf(
         &mut hConfigKey,
     );
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("OpenConfigurationKey() failed (Error %lu)\n", ret);
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         return 'done: {
             if !lpData.is_null() {
@@ -4598,7 +4638,7 @@ pub unsafe extern "system" fn PNP_GetFirstLogConf(
         core::ptr::null_mut(),
     );
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("GetConfigurationData() failed (Error %lu)\n", ret);
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         return 'done: {
             if !lpData.is_null() {
@@ -4617,7 +4657,7 @@ pub unsafe extern "system" fn PNP_GetFirstLogConf(
 
     // DPRINT removed
     if ulDataSize == 0 || lpData.is_null() {
-        // DPRINT removed
+        DPRINT1!("No config data available!\n");
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         return 'done: {
             if !lpData.is_null() {
@@ -4638,7 +4678,7 @@ pub unsafe extern "system" fn PNP_GetFirstLogConf(
         // DPRINT removed
 
         if (*(lpData as PCM_RESOURCE_LIST)).Count == 0 {
-            // DPRINT removed
+            DPRINT1!("No resource descriptors!\n");
             ret = (CR_NO_MORE_LOG_CONF) as u32;
             return 'done: {
                 if !lpData.is_null() {
@@ -4725,7 +4765,7 @@ pub unsafe extern "system" fn PNP_GetNextLogConf(
         &mut hConfigKey,
     );
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("OpenConfigurationKey() failed (Error %lu)\n", ret);
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         return 'done: {
             if !lpData.is_null() {
@@ -4752,7 +4792,7 @@ pub unsafe extern "system" fn PNP_GetNextLogConf(
         core::ptr::null_mut(),
     );
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("GetConfigurationData() failed (Error %lu)\n", ret);
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         return 'done: {
             if !lpData.is_null() {
@@ -4772,7 +4812,7 @@ pub unsafe extern "system" fn PNP_GetNextLogConf(
     // DPRINT removed
 
     if ulDataSize == 0 || lpData.is_null() {
-        // DPRINT removed
+        DPRINT1!("No config data available!\n");
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         return 'done: {
             if !lpData.is_null() {
@@ -4963,7 +5003,7 @@ pub unsafe extern "system" fn PNP_GetNextResDes(
         &mut hConfigKey,
     );
     if ret != (CR_SUCCESS) as u32 {
-        // DPRINT removed
+        DPRINT1!("OpenConfigurationKey() failed (Error %lu)\n", ret);
         ret = (CR_NO_MORE_LOG_CONF) as u32;
         // goto done
     } else {
@@ -4977,23 +5017,23 @@ pub unsafe extern "system" fn PNP_GetNextResDes(
             core::ptr::null_mut(),
         );
         if ret != (CR_SUCCESS) as u32 {
-            // DPRINT removed
+            DPRINT1!("GetConfigurationData() failed (Error %lu)\n", ret);
             ret = (CR_NO_MORE_LOG_CONF) as u32;
             // goto done
         } else {
             // DPRINT removed
 
             if ulDataSize == 0 || lpData.is_null() {
-                // DPRINT removed
+                DPRINT1!("No config data available!\n");
                 ret = (CR_NO_MORE_LOG_CONF) as u32;
                 // goto done
             } else {
                 if RegDataType == (REG_RESOURCE_LIST) as u32 {
-                    // DPRINT removed
+                    DPRINT1!("FIXME: REG_RESOURCE_LIST\n");
                     ret = (CR_NO_MORE_LOG_CONF) as u32;
                     // goto done
                 } else if RegDataType == (REG_RESOURCE_REQUIREMENTS_LIST) as u32 {
-                    // DPRINT removed
+                    DPRINT1!("FIXME: REG_RESOURCE_REQUIREMENTS_LIST\n");
                     ret = (CR_NO_MORE_LOG_CONF) as u32;
                     // goto done
                 }
@@ -5179,7 +5219,7 @@ pub unsafe extern "system" fn PNP_RegisterNotification(
 
     'done: loop {
         if (*(pNotificationFilter as PDEV_BROADCAST_HDR)).dbch_devicetype == (DBT_DEVTYP_DEVICEINTERFACE) as u32 {
-            // DPRINT removed
+            DPRINT1!("DBT_DEVTYP_DEVICEINTERFACE\n");
             pBroadcastDeviceInterface = pNotificationFilter as PDEV_BROADCAST_DEVICEINTERFACE_W;
 
             if (ulNotificationFilterSize < core::mem::size_of::<DEV_BROADCAST_DEVICEINTERFACE_W>() as DWORD)
@@ -5226,7 +5266,7 @@ pub unsafe extern "system" fn PNP_RegisterNotification(
                     core::ptr::addr_of_mut!((*pNotifyData).hRecipient) as *mut SERVICE_STATUS_HANDLE,
                 ) != ERROR_SUCCESS
                 {
-                    // DPRINT removed
+                    DPRINT1!("I_ScValidatePnpService failed!\n");
                     ret = (CR_INVALID_DATA) as u32;
                     break 'done;
                 }
@@ -5245,22 +5285,19 @@ pub unsafe extern "system" fn PNP_RegisterNotification(
                 );
             }
 
-            RtlAcquireResourceExclusive(
-                core::ptr::addr_of_mut!(NotificationListLock),
-                (TRUE) as u8,
-            );
-            InsertTailList(
-                core::ptr::addr_of_mut!(NotificationListHead),
-                core::ptr::addr_of_mut!((*pNotifyData).ListEntry),
-            );
-            RtlReleaseResource(core::ptr::addr_of_mut!(NotificationListLock));
+            seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+                InsertTailList(
+                    core::ptr::addr_of_mut!(NotificationListHead),
+                    core::ptr::addr_of_mut!((*pNotifyData).ListEntry),
+                );
+            });
 
             // DPRINT removed
             *pNotifyHandle = pNotifyData as PNP_NOTIFY_HANDLE;
         } else if (*(pNotificationFilter as PDEV_BROADCAST_HDR)).dbch_devicetype
             == (DBT_DEVTYP_HANDLE) as u32
         {
-            // DPRINT removed
+            DPRINT1!("DBT_DEVTYP_HANDLE\n");
             pBroadcastDeviceHandle = pNotificationFilter as PDEV_BROADCAST_HANDLE;
 
             if (ulNotificationFilterSize < core::mem::size_of::<DEV_BROADCAST_HANDLE>() as DWORD)
@@ -5276,7 +5313,10 @@ pub unsafe extern "system" fn PNP_RegisterNotification(
                 break 'done;
             }
         } else {
-            // DPRINT removed
+            DPRINT1!(
+                "Invalid device type %lu\n",
+                (*(pNotificationFilter as PDEV_BROADCAST_HDR)).dbch_devicetype
+            );
             ret = (CR_INVALID_DATA) as u32;
         }
 
@@ -5318,12 +5358,9 @@ pub unsafe extern "system" fn PNP_UnregisterNotification(
         return (CR_INVALID_DATA) as u32;
     }
 
-    RtlAcquireResourceExclusive(
-        core::ptr::addr_of_mut!(NotificationListLock),
-        (TRUE) as u8,
-    );
-    RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
-    RtlReleaseResource(core::ptr::addr_of_mut!(NotificationListLock));
+    seh_lock::with_resource_exclusive(core::ptr::addr_of_mut!(NotificationListLock), || {
+        RemoveEntryList(core::ptr::addr_of_mut!((*pEntry).ListEntry));
+    });
 
     if !(*pEntry).pszName.is_null() {
         RtlFreeHeap(RtlGetProcessHeap!(), 0, (*pEntry).pszName as PVOID);
@@ -5529,13 +5566,13 @@ pub unsafe extern "system" fn PNP_SetObjectProp(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_InstallDevInst(hBinding: handle_t) -> DWORD {
+pub extern "system" fn PNP_InstallDevInst(hBinding: handle_t) -> DWORD {
     // UNIMPLEMENTED;
     (CR_CALL_NOT_IMPLEMENTED) as u32
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_ApplyPowerSettings(hBinding: handle_t) -> DWORD {
+pub extern "system" fn PNP_ApplyPowerSettings(hBinding: handle_t) -> DWORD {
     // UNIMPLEMENTED;
     (CR_CALL_NOT_IMPLEMENTED) as u32
 }
@@ -5553,7 +5590,7 @@ pub unsafe extern "system" fn PNP_DriverStoreDeleteDriverPackage(hBinding: handl
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn PNP_RegisterServiceNotification(hBinding: handle_t) -> DWORD {
+pub extern "system" fn PNP_RegisterServiceNotification(hBinding: handle_t) -> DWORD {
     // UNIMPLEMENTED;
     (CR_CALL_NOT_IMPLEMENTED) as u32
 }

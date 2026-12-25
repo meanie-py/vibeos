@@ -17,7 +17,9 @@
  *
  * Suite list: %SystemRoot%\bin\apitest-suites.txt, one exe name per line
  * ('#' comments; `set NAME=VALUE` sets the environment of the children after it;
- * `timeout SUITE.exe SECONDS` replaces the per-subtest timeout for that suite).
+ * `timeout SUITE.exe SECONDS` replaces the per-subtest timeout for that suite, as a hard
+ * limit). Without one, a test past its limit is killed once it has printed nothing for a
+ * minute; one that still prints may go on to SLOW_CAP_MS.
  * DERIVED at build time from the staged binaries, never
  * hand-maintained -- ExPushLock sat unrun for the length of a whole merge
  * because the kmtest list is committed and nothing reconciles it against the
@@ -49,7 +51,15 @@ static void emit(const char *Format, ...)
     if (n < 0)
         n = sizeof(line) - 1;
     line[n] = 0;
-    DbgPrint("%s", line);
+    /* DbgPrint keeps only ~512 bytes of one message. A long command line's prefix alone
+     * can take half of that, and the tail of the child's line was silently lost (winwatch's
+     * picture rows arrived cut to 116 of 386 hex digits), so hand the line over in pieces;
+     * DbgPrint adds no newline, so they rejoin on the serial. */
+    {
+        int off;
+        for (off = 0; off < n; off += 384)
+            DbgPrint("%.*s", n - off < 384 ? n - off : 384, line + off);
+    }
     if (out == INVALID_HANDLE_VALUE)
         out = GetStdHandle(STD_OUTPUT_HANDLE);
     if (out && out != INVALID_HANDLE_VALUE)
@@ -348,6 +358,10 @@ static DWORD wait_watching(HANDLE h, DWORD ms)
 }
 
 #define PER_SUBTEST_TIMEOUT_MS (120u * 1000u)
+/* The clock alone cannot tell a hung test from a slow one: user32's msg, sysparams and win were
+ * killed at 120s while printing, and then skipped as hangs for two days. */
+#define QUIET_MS               (60u * 1000u)
+#define SLOW_CAP_MS            (600u * 1000u)
 #define MAX_TIMEOUTS           32
 #define ENUMERATE_TIMEOUT_MS   (60u * 1000u)
 #define PIPE_BUF_BYTES       4096
@@ -378,6 +392,11 @@ struct pump_ctx
      * banner in an unexpected shape. Discarding it would make every such suite
      * look identically and uninformatively empty. */
     char FirstLine[256];
+    /* Set during capture once the first line is not a "Usage:" banner: the binary holds ONE
+     * test and is running it, not listing names. Its lines go to the serial as they arrive, so
+     * a timeout or a crash keeps everything printed before it. */
+    int Running;
+    volatile DWORD LastOutput; /* GetTickCount() of the last read that brought output */
 };
 
 static void take_line(struct pump_ctx *ctx, const char *line)
@@ -398,7 +417,10 @@ static void take_line(struct pump_ctx *ctx, const char *line)
             n = sizeof(ctx->FirstLine) - 1;
         memcpy(ctx->FirstLine, line, n);
         ctx->FirstLine[n] = 0;
+        ctx->Running = strncmp(line, "Usage:", 6) != 0;
     }
+    if (ctx->Running)
+        emit("[APITEST:%s] %s\n", ctx->Suite, line);
 
     if (!ctx->InList)
     {
@@ -441,6 +463,7 @@ static DWORD WINAPI pump(LPVOID param)
     while (ReadFile(ctx->Read, buf, sizeof(buf), &got, NULL) && got > 0)
     {
         DWORD i;
+        ctx->LastOutput = GetTickCount();
         for (i = 0; i < got; ++i)
         {
             char c = buf[i];
@@ -469,7 +492,8 @@ static DWORD WINAPI pump(LPVOID param)
 
 /*
  * Run `<suite> [arg]` with stdout+stderr piped, bounded by a timeout.
- * Returns the exit code, or -1 if it could not start, or -2 on timeout.
+ * Returns the exit code, or -1 if it could not start, -2 on timeout, or -3 if it exited 0
+ * but a process it left behind held its output pipe.
  * With ctx->Capture set, output is parsed for subtest names instead of echoed.
  */
 /* The children's working directory: bindir, unless bin\apitest-cwd.txt names
@@ -534,6 +558,23 @@ static void load_child_cwd(const char *bindir)
     emit("[APITEST-SWEEP] child cwd=TEMP=%s%s\n", g_child_cwd, g_stage_exe ? " (exe staged)" : "");
 }
 
+/* How long the last run_child took, for the exit lines, and how long the child had been silent
+ * when it was killed, for the timeout ones. */
+static DWORD g_child_ms, g_child_quiet_ms;
+
+/* The end of a TIMEOUT line: whether what was killed looked hung or slow. */
+static const char *kill_reason(void)
+{
+    static char text[64];
+
+    if (g_child_quiet_ms < QUIET_MS)
+        return "still printing";
+    _snprintf(text, sizeof(text), "silent for %lus", (unsigned long)(g_child_quiet_ms / 1000u));
+    return text;
+}
+
+static int has_timeout(const char *suite);
+
 static int run_child(const char *bindir, const char *suite, const char *arg,
                      struct pump_ctx *ctx, DWORD timeout_ms)
 {
@@ -545,7 +586,9 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
     HANDLE rd = NULL, wr = NULL, nul = INVALID_HANDLE_VALUE, thread = NULL;
-    DWORD wait, code = 0;
+    struct pump_ctx *own;
+    BOOL pumped = TRUE, orphan = FALSE;
+    DWORD wait, code = 0, start = GetTickCount();
 
     _snprintf(exepath, sizeof(exepath), "%s\\%s", bindir, suite);
     if (g_stage_exe)
@@ -650,8 +693,15 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
         CloseHandle(nul);
     emit("[APITEST-SWEEP] closed  %s\n", suite);
 
-    ctx->Read = rd;
-    thread = CreateThread(NULL, 0, pump, ctx, 0, NULL);
+    /* The pump works on its own copy: abandoned below, it outlives this call. */
+    own = (struct pump_ctx *)HeapAlloc(GetProcessHeap(), 0, sizeof(*own));
+    if (own)
+    {
+        *own = *ctx;
+        own->Read = rd;
+        own->LastOutput = start;
+        thread = CreateThread(NULL, 0, pump, own, 0, NULL);
+    }
 
     emit("[APITEST-SWEEP] waiting %s (%lums)\n", suite, (unsigned long)timeout_ms);
     {
@@ -669,6 +719,24 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
         if (wait == WAIT_TIMEOUT)
             wait = wait_watching(pi.hProcess, at && at < timeout_ms ? timeout_ms - at : timeout_ms);
     }
+    g_child_quiet_ms = GetTickCount() - (own ? own->LastOutput : start);
+    /* Past the limit but printing: slow, so let it go on. Not a listing that never ends, and
+     * not a suite whose limit the list set. */
+    if (wait == WAIT_TIMEOUT && own && thread && !has_timeout(suite) && (!own->Capture || own->Running))
+    {
+        DWORD spent = GetTickCount() - start;
+        while (wait == WAIT_TIMEOUT && g_child_quiet_ms < QUIET_MS && spent < SLOW_CAP_MS)
+        {
+            DWORD quiet_left = QUIET_MS - g_child_quiet_ms, cap_left = SLOW_CAP_MS - spent;
+            /* Every round, at most QUIET_MS apart: a payload's progress_stall_secs takes silence
+             * on this prefix for a stuck sweeper. */
+            emit("[APITEST-SWEEP] slow %s: still printing at %lus, going on to %lus at most\n", suite,
+                 (unsigned long)(spent / 1000u), (unsigned long)(SLOW_CAP_MS / 1000u));
+            wait = wait_watching(pi.hProcess, quiet_left < cap_left ? quiet_left : cap_left);
+            spent = GetTickCount() - start;
+            g_child_quiet_ms = GetTickCount() - own->LastOutput;
+        }
+    }
     if (wait == WAIT_TIMEOUT)
     {
         dump_tree(pi.dwProcessId, 1);
@@ -680,18 +748,48 @@ static int run_child(const char *bindir, const char *suite, const char *arg,
         GetExitCodeProcess(pi.hProcess, &code);
     }
 
-    /* Killing the child closes its write end, so the pump now hits EOF. Bound
-     * the join anyway: a grandchild that inherited the handle keeps it open. */
-    if (thread)
+    g_child_ms = GetTickCount() - start;
+
+    /* The child's exit closes its write end, so the pump now hits EOF -- unless a process
+     * the child left behind inherited that end. Name it, then kill it so the pipe closes. */
+    if (thread && WaitForSingleObject(thread, 15000) == WAIT_TIMEOUT)
     {
-        WaitForSingleObject(thread, 15000);
-        CloseHandle(thread);
+        emit("[APITEST-SWEEP] ORPHAN %s pid=%lu exited, but a process it left holds its output pipe\n",
+             suite, (unsigned long)pi.dwProcessId);
+        dump_tree(pi.dwProcessId, 1);
+        orphan = TRUE;
+        pumped = WaitForSingleObject(thread, 10000) != WAIT_TIMEOUT;
     }
-    CloseHandle(rd);
+    if (thread)
+        CloseHandle(thread);
+    /* NEVER close `rd` under a pending ReadFile. The pipe is a synchronous file, so the read
+     * holds its file lock and CloseHandle waits for that lock with no timeout: this sweeper
+     * hung there for good, past every bounded wait above (20261221-194426-v0OJPD, proven from
+     * the guest's RAM). Leak the handle, the pump and its copy instead. */
+    if (pumped)
+    {
+        CloseHandle(rd);
+        if (own)
+        {
+            *ctx = *own;
+            HeapFree(GetProcessHeap(), 0, own);
+        }
+    }
+    else
+    {
+        own->NameCount = MAX_SUBTESTS; /* its Names array is the caller's: take no more */
+        /* What the caller judges a one-test binary by; the pump set both before it blocked. */
+        ctx->Running = own->Running;
+        memcpy(ctx->FirstLine, own->FirstLine, sizeof(ctx->FirstLine));
+        emit("[APITEST-SWEEP] ORPHAN %s: pipe still held; its reader is abandoned\n", suite);
+    }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
 
-    return (wait == WAIT_TIMEOUT) ? -2 : (int)code;
+    if (wait == WAIT_TIMEOUT)
+        return -2;
+    /* A test that leaves a process stuck behind it has not passed, whatever it returned. */
+    return orphan && !code && (!ctx->Capture || ctx->Running) ? -3 : (int)code;
 }
 
 /* `timeout <suite.exe> <seconds>` in the list: a suite that is slow, not wedged. dwrite's
@@ -700,9 +798,22 @@ static struct
 {
     char Suite[MAX_SUBTEST_NAME];
     DWORD Ms;
+    int Explicit;   /* Ms came from a `timeout` line, not from `sample` making the entry */
     DWORD SampleMs; /* `sample <suite.exe> <seconds>`: dump the tree then, without killing it */
 } Timeouts[MAX_TIMEOUTS];
 static int TimeoutCount;
+
+static int has_timeout(const char *suite)
+{
+    int i;
+
+    for (i = 0; i < TimeoutCount; ++i)
+    {
+        if (_stricmp(Timeouts[i].Suite, suite) == 0)
+            return Timeouts[i].Explicit;
+    }
+    return 0;
+}
 
 static DWORD subtest_timeout_ms(const char *suite)
 {
@@ -754,13 +865,17 @@ static int set_timeout_or_sample(const char *args, int sample)
     {
         ++TimeoutCount;
         Timeouts[i].Ms = PER_SUBTEST_TIMEOUT_MS;
+        Timeouts[i].Explicit = 0;
         Timeouts[i].SampleMs = 0;
     }
     _snprintf(Timeouts[i].Suite, sizeof(Timeouts[i].Suite), "%s", suite);
     if (sample)
         Timeouts[i].SampleMs = (DWORD)(secs * 1000ul);
     else
+    {
         Timeouts[i].Ms = (DWORD)(secs * 1000ul);
+        Timeouts[i].Explicit = 1;
+    }
     return 1;
 }
 
@@ -832,11 +947,16 @@ static void run_one_subtest(const char *bindir, const char *suite, const char *s
     else if (rc == -2)
     {
         ++*timeouts;
-        emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated\n",
-                 suite, subtest, (unsigned long)(subtest_timeout_ms(suite) / 1000u));
+        emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated, %s\n",
+                 suite, subtest, (unsigned long)(g_child_ms / 1000u), kill_reason());
     }
     else
-        emit("[APITEST-SWEEP] exit %s %s code=%d\n", suite, subtest, rc);
+        emit("[APITEST-SWEEP] exit %s %s code=%d ms=%lu\n", suite, subtest, rc, g_child_ms);
+    /* One verdict per subtest, in the form a payload's ratchet-<arch>.txt is graded by
+     * (tools/vibeos-test/src/payload.rs, grade_ratchet): "result <suite> <subtest> PASS".
+     * A Wine/ReactOS test exits with its failure count, so 0 is a pass; a failed start or a
+     * timeout is a FAIL. */
+    emit("[APITEST-SWEEP] result %s %s %s\n", suite, subtest, rc == 0 ? "PASS" : "FAIL");
 }
 
 static void run_suite(const char *bindir, const char *suite,
@@ -864,6 +984,14 @@ static void run_suite(const char *bindir, const char *suite,
         ++*failstart;
         return;
     }
+    if (rc == -2 && ctx.Running && count == 0)
+    {
+        ++*launched;
+        ++*timeouts;
+        emit("[APITEST-SWEEP] TIMEOUT %s (single test, %lus) - terminated, %s\n",
+                 suite, (unsigned long)(g_child_ms / 1000u), kill_reason());
+        return;
+    }
     if (rc == -2)
     {
         /* Deliberately NOT "TIMEOUT <suite> during enumeration": that reads as
@@ -883,29 +1011,13 @@ static void run_suite(const char *bindir, const char *suite,
          * almost always a loader failure (missing import). */
         emit("[APITEST-SWEEP] NOSUBTESTS %s (exit %d) first-line=%s\n",
                  suite, rc, ctx.FirstLine[0] ? ctx.FirstLine : "(no output)");
-        /* A binary with ONE test (the sdk delayimp apitests: no testlist, so no
-         * "Valid test names:" banner) does not list anything: it just RUNS, and
-         * the enumeration pass above swallowed every line of its result but the
-         * first. Run it once more with its output on the serial, so its
-         * failures are readable rather than an exit code. A loader failure
-         * printed nothing, and a usage banner is not a run. */
-        if (ctx.FirstLine[0] && strncmp(ctx.FirstLine, "Usage:", 6) != 0)
+        /* A binary with ONE test (the sdk delayimp apitests: no testlist, so no "Valid test
+         * names:" banner) does not list anything: it just RUNS. take_line has already put its
+         * output on the serial, so this is its verdict. */
+        if (ctx.Running)
         {
-            ZeroMemory(&ctx, sizeof(ctx));
-            ctx.Suite = suite;
-            ctx.Label = "";
             ++*launched;
-            rc = run_child(bindir, suite, NULL, &ctx, subtest_timeout_ms(suite));
-            if (rc == -1)
-                ++*failstart;
-            else if (rc == -2)
-            {
-                ++*timeouts;
-                emit("[APITEST-SWEEP] TIMEOUT %s (single test, %lus) - terminated\n",
-                         suite, (unsigned long)(subtest_timeout_ms(suite) / 1000u));
-            }
-            else
-                emit("[APITEST-SWEEP] exit %s (single test) code=%d\n", suite, rc);
+            emit("[APITEST-SWEEP] exit %s (single test) code=%d ms=%lu\n", suite, rc, g_child_ms);
         }
         return;
     }
@@ -938,11 +1050,11 @@ static void run_suite(const char *bindir, const char *suite,
         else if (rc == -2)
         {
             ++*timeouts;
-            emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated\n",
-                     suite, names[i], (unsigned long)(subtest_timeout_ms(suite) / 1000u));
+            emit("[APITEST-SWEEP] TIMEOUT %s %s (%lus) - terminated, %s\n",
+                     suite, names[i], (unsigned long)(g_child_ms / 1000u), kill_reason());
         }
         else
-            emit("[APITEST-SWEEP] exit %s %s code=%d\n", suite, names[i], rc);
+            emit("[APITEST-SWEEP] exit %s %s code=%d ms=%lu\n", suite, names[i], rc, g_child_ms);
     }
     ++*launched;
 }
@@ -1155,7 +1267,11 @@ int main(void)
             if (sp)
             {
                 *sp = 0;
-                run_one_subtest(bindir, line, sp + 1, &subtests, &failstart, &timeouts);
+                /* The skip list covers listed subtests too, announced like phase 2's. */
+                if (is_skipped(line, sp + 1))
+                    emit("[APITEST-SWEEP] SKIP %s %s\n", line, sp + 1);
+                else
+                    run_one_subtest(bindir, line, sp + 1, &subtests, &failstart, &timeouts);
                 continue;
             }
         }

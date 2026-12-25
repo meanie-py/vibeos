@@ -36,18 +36,18 @@ pub use core::ptr::{addr_of, addr_of_mut};
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
 // `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -218,7 +218,7 @@ pub const STREAM_SEEK_SET: i32 = 0; // clang, ndr_ole.c
 pub const USER_MARSHAL_CB_SIGNATURE: DWORD = 0x55535243; // clang, ndr_marshall.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn NdrMesProcEncodeDecode(Handle: handle_t, pStubDesc: *const MIDL_STUB_DESC, pFormat: PFORMAT_STRING, ...);
 }
@@ -1968,29 +1968,29 @@ macro_rules! READ_HTTP_PAYLOAD_FIELD_TYPE {
 }
 #[allow(unused_imports)]
 pub(crate) use READ_HTTP_PAYLOAD_FIELD_TYPE;
-// dll/win32/rpcrt4/ndr_typelib.c:49: #define ROUND_SIZE(size, alignment) (((size) + ((alignment) - 1)) & ~((alignment) - 1)) // gen:2b80980465af
+// dll/win32/rpcrt4/ndr_typelib.c:49: #define ROUND_SIZE(size, alignment) (((size) + ((alignment) - 1)) & ~((alignment) - 1)) // gen:e126fb5fe886
 #[allow(unused_macros)]
 macro_rules! ROUND_SIZE {
     ($size:expr, $alignment:expr $(,)?) => {
-        ((($size) + (($alignment) - 1)) & !(($alignment) - 1))
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(($size), (::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))), ::win32macros_rust::c_arith::c_not((::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use ROUND_SIZE;
-// dll/win32/rpcrt4/rpc_assoc.c:227: #define ROUND_UP(value, alignment) (((value) + ((alignment) - 1)) & ~((alignment)-1)) // gen:d4006c7bdaef
+// dll/win32/rpcrt4/rpc_assoc.c:227: #define ROUND_UP(value, alignment) (((value) + ((alignment) - 1)) & ~((alignment)-1)) // gen:7649438e2f5b
 #[allow(unused_macros)]
 macro_rules! ROUND_UP {
     ($value:expr, $alignment:expr $(,)?) => {
-        ((($value) + (($alignment) - 1)) & !(($alignment) - 1))
+        (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_add(($value), (::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))), ::win32macros_rust::c_arith::c_not((::win32macros_rust::c_arith::c_sub(($alignment), 1i32)))))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use ROUND_UP;
-// dll/win32/rpcrt4/rpc_message.c:52: #define ROUND_UP_AMOUNT(value, alignment) (((alignment) - (((value) % (alignment)))) % (alignment)) // gen:54e927052a91
+// dll/win32/rpcrt4/rpc_message.c:52: #define ROUND_UP_AMOUNT(value, alignment) (((alignment) - (((value) % (alignment)))) % (alignment)) // gen:8ead7b44e591
 #[allow(unused_macros)]
 macro_rules! ROUND_UP_AMOUNT {
     ($value:expr, $alignment:expr $(,)?) => {
-        ((($alignment) - (($value) % ($alignment))) % ($alignment))
+        (::win32macros_rust::c_arith::c_rem((::win32macros_rust::c_arith::c_sub(($alignment), (::win32macros_rust::c_arith::c_rem(($value), ($alignment))))), ($alignment)))
     };
 }
 #[allow(unused_imports)]

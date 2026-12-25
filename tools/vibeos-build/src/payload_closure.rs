@@ -108,6 +108,31 @@ fn stripped_twins_inner(build: &Path) -> Result<Index> {
     Ok(out)
 }
 
+/// Two files under one module name: which one IS the module. A build tree can hold extra
+/// copies: browseui_copies/rshell_copies (17fff9f03d6) put browseui.dll beside filebrowser
+/// and rshell.dll beside explorer, and nothing depends on that target, so the copies go
+/// stale. Taking whichever `read_dir` met first staged the Dec 7 copies onto amd64's
+/// syswow64 in a tree whose real DLLs were rebuilt on Dec 9, and the committed manifest
+/// flipped with the tree a lane happened to have. The real output sits in the directory
+/// named after the module (dll/win32/browseui/browseui.dll, base/shell/rshell/rshell.dll);
+/// otherwise the shorter, then lexically smaller, path wins, so the answer never depends on
+/// directory order.
+fn prefer(p: &Path, have: &Path) -> bool {
+    let home = |q: &Path| {
+        let stem = q.file_stem().map(|s| s.to_string_lossy().to_lowercase());
+        let dir = q
+            .parent()
+            .and_then(Path::file_name)
+            .map(|s| s.to_string_lossy().to_lowercase());
+        stem.is_some() && stem == dir
+    };
+    match (home(p), home(have)) {
+        (true, false) => true,
+        (false, true) => false,
+        _ => (p.components().count(), p) < (have.components().count(), have),
+    }
+}
+
 fn index_build_inner(build: &Path, no_strip: bool) -> Result<Index> {
     fn walk(dir: &Path, out: &mut Index) -> Result<()> {
         let mut subdirs = Vec::new();
@@ -122,7 +147,11 @@ fn index_build_inner(build: &Path, no_strip: bool) -> Result<Index> {
             if ty.is_dir() {
                 subdirs.push(p);
             } else if p.is_file() && is_module(&n) {
-                out.entry(n.to_lowercase()).or_insert(p);
+                let key = n.to_lowercase();
+                let better = out.get(&key).is_none_or(|have| prefer(&p, have));
+                if better {
+                    out.insert(key, p);
+                }
             }
         }
         for subdir in subdirs {
@@ -265,6 +294,11 @@ impl<'a> Pe<'a> {
             image,
             dirs,
         })
+    }
+    /// IMAGE_OPTIONAL_HEADER.Subsystem (1 = native: smss, csrss, autochk, the kernel).
+    fn subsystem(&self) -> Option<u16> {
+        let p = u32at(self.data, 0x3c)? as usize;
+        u16at(self.data, p + 24 + 68)
     }
     fn off(&self, r: u32) -> Option<usize> {
         for s in &self.secs {
@@ -422,6 +456,9 @@ impl Walker<'_> {
                 self.out.insert(n.to_string(), p.clone());
             }
             self.stack.push(p.clone());
+        } else if self.out.contains_key(n) {
+            // A program staged as a root (a system32 twin): the index holds only modules, but a
+            // helper DLL may import its host program's exports (ifmon.dll -> netsh.exe).
         } else {
             self.missing.entry(n.to_string()).or_default().insert(why);
         }
@@ -462,9 +499,9 @@ impl Walker<'_> {
                 if kinds == ["KeyboardLayouts"] && !self.index.contains_key(&target) {
                     // Reported through `dynamic`, which the facade prints: this native side's
                     // stderr does not reach the build log.
-                    self.dynamic
-                        .entry(target.clone())
-                        .or_insert_with(|| format!("{decl}; NOT BUILT, not staged, fails natively too"));
+                    self.dynamic.entry(target.clone()).or_insert_with(|| {
+                        format!("{decl}; NOT BUILT, not staged, fails natively too")
+                    });
                     continue;
                 }
                 self.dynamic
@@ -547,6 +584,256 @@ impl Walker<'_> {
         Ok(())
     }
 }
+/// Every top-level system32 file of a committed media manifest (`boot/media/<arch>.json`)
+/// that `keep` accepts: lowercased name -> its manifest source (`build:`/`cell:`/`repo:`
+/// prefixed).
+fn system32_entries(
+    root: &Path,
+    arch: &str,
+    keep: impl Fn(&str) -> bool,
+) -> Result<BTreeMap<String, String>> {
+    let mut tree = system32_tree(root, arch)?;
+    tree.retain(|rel, _| !rel.contains('/') && keep(rel));
+    Ok(tree)
+}
+
+/// Every file under system32 of a committed media manifest, by its path below system32.
+fn system32_tree(root: &Path, arch: &str) -> Result<BTreeMap<String, String>> {
+    let path = root.join(format!("boot/media/{arch}.json"));
+    let v: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+    let entries = v
+        .pointer("/cds/livecd/entries")
+        .and_then(|x| x.as_array())
+        .ok_or_else(|| format!("{}: no cds.livecd.entries", path.display()))?;
+    let mut out = BTreeMap::new();
+    for e in entries {
+        let (Some(dst), Some(src)) = (
+            e.get(0).and_then(|x| x.as_str()),
+            e.get(1).and_then(|x| x.as_str()),
+        ) else {
+            continue;
+        };
+        if let Some(rel) = dst.to_ascii_lowercase().strip_prefix("reactos/system32/") {
+            out.insert(rel.to_owned(), src.to_owned());
+        }
+    }
+    Ok(out)
+}
+
+/// The in-proc COM servers: `[OleControlDlls]` in media/inf/syssetup.inf, the modules setup
+/// registers through DllRegisterServer (`11,,jscript.dll,1`: dirid 11 is system32).
+fn registered_com_servers(root: &Path) -> Result<BTreeSet<String>> {
+    let inf = "media/inf/syssetup.inf";
+    let path = root.join(inf);
+    let text = fs::read_to_string(&path).map_err(|e| format!("wow64-closure: {}: {e}", path.display()))?;
+    let mut out = BTreeSet::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let line = line.split(';').next().unwrap_or("").trim();
+        if line.starts_with('[') {
+            inside = line.eq_ignore_ascii_case("[OleControlDlls]");
+            continue;
+        }
+        if !inside || line.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+        if fields.len() >= 3 && fields[0] == "11" && !fields[2].is_empty() {
+            out.insert(fields[2].to_ascii_lowercase());
+        }
+    }
+    if out.is_empty() {
+        return Err(format!(
+            "wow64-closure: {inf} [OleControlDlls] listed no system32 module: the INF changed \
+             shape and the COM servers are no longer derived"
+        ));
+    }
+    Ok(out)
+}
+
+/// Every Win32 program in i386's system32, as an i386 build path: the SysWOW64 twins.
+///
+/// A 32-bit process that starts a system program (`cmd /c`, a `.bat`, reg, regsvr32,
+/// rundll32, msiexec, xcopy...) names it under system32, and WoW64 redirects that to
+/// syswow64, so a program staged only 64-bit is "file not found" to every 32-bit caller
+/// (vdmprobe measured it: a `.bat` from a 32-bit process failed with error 2 because cmd.exe
+/// had no twin). Windows x64 ships a 32-bit copy of its system32 programs for the same
+/// reason. The set is derived from the i386 media manifest rather than named, so a new
+/// program gets its twin without anyone remembering to; native images (smss, csrss,
+/// autochk, the kernel) run under no subsystem a WoW64 process could start, and are skipped.
+///
+/// Fails loudly if a program the amd64 media puts in system32 has no i386 counterpart:
+/// that program would exist only in system32, unreachable from every 32-bit process.
+///
+/// The registered in-proc COM servers are twinned the same way. A 32-bit CoCreateInstance
+/// loads the server its CLSID names under system32, which the redirect sends to syswow64.
+/// No import and no string literal reaches it (mshtml -> jscript, cscript/wscript ->
+/// vbscript/scrrun/wshom), so the import walk alone never staged them.
+///
+/// And every other Win32 module system32 carries (DLLs, drivers' user-mode halves, controls,
+/// codecs, applets), less tools/fex/wow64-no-twin.txt: a 32-bit app that imports or
+/// LoadLibrary's one by name gets it from syswow64 or not at all. As an import closure of a few
+/// roots, syswow64 lacked 194 of amd64's 555 system32 DLLs (wsock32, d3dx9_*, xinput*,
+/// shcore, oledlg...), and the native-vs-WoW64 winetest pairing traced every WoW64-only
+/// failure to one of them (x64-primary-plan.md, P2 status).
+fn system32_twins(root: &Path, build: &Path) -> Result<Vec<PathBuf>> {
+    let servers = registered_com_servers(root)?;
+    let only64 = sixty_four_bit_only(root)?;
+    let twinned = |leaf: &str| {
+        !only64.contains_key(leaf)
+            && (leaf.ends_with(".exe")
+                || leaf.ends_with(".com")
+                || servers.contains(leaf)
+                || TWINNED_MODULES.iter().any(|s| leaf.ends_with(s)))
+    };
+    let all64 = system32_entries(root, "amd64", |_| true)?;
+    if let Some(stale) = only64.keys().find(|n| !n.ends_with('/') && !all64.contains_key(*n)) {
+        return Err(format!(
+            "wow64-closure: {ONLY64} names {stale}, which the amd64 media no longer ships in \
+             system32: drop its line"
+        ));
+    }
+    let i386 = system32_entries(root, "i386", twinned)?;
+    let amd64 = system32_entries(root, "amd64", twinned)?;
+    let only64: Vec<&String> = amd64.keys().filter(|n| !i386.contains_key(*n)).collect();
+    if !only64.is_empty() {
+        return Err(format!(
+            "wow64-closure: {} system32 program(s) or registered COM server(s) on the amd64 \
+             media have no i386 build, so a 32-bit process could never start or load them \
+             (WoW64 redirects system32 to syswow64): {}. Build them for i386 too (an \
+             amd64-only tool belongs outside system32).",
+            only64.len(),
+            only64
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    // A `build --usermode` tree leaves out kernel-mode and boot targets on purpose, and the
+    // i386 media lists the kernel under system32 (ntoskrnl.exe, ntkrnlmp.exe). The usermode
+    // target records what it dropped; a program missing from the tree is skipped only when
+    // that list names it (kernel images are never twins). Anything else missing still fails.
+    let dropped: HashSet<String> = fs::read_to_string(build.join("usermode-dropped.txt"))
+        .map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect())
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for (leaf, src) in &i386 {
+        // A module (not a program or registered server) is twinned only where Windows has one:
+        // its amd64 counterpart ships in system32.
+        let module = !leaf.ends_with(".exe") && !leaf.ends_with(".com") && !servers.contains(leaf.as_str());
+        if module && !all64.contains_key(leaf) {
+            continue;
+        }
+        if let Some(("build" | "cell", rel)) = src.split_once(':') {
+            if dropped.contains(rel) && !build.join(rel).exists() {
+                continue;
+            }
+        }
+        let p = match src.split_once(':') {
+            Some(("build" | "cell", rel)) => build.join(rel),
+            Some(("repo", rel)) => root.join(rel),
+            _ => {
+                return Err(format!(
+                    "wow64-closure: {leaf}: unknown media source {src:?}"
+                ))
+            }
+        };
+        let data = fs::read(&p).map_err(|e| {
+            format!(
+                "wow64-closure: system32 twin {leaf}: {}: {e} (build i386 first)",
+                p.display()
+            )
+        })?;
+        let pe = Pe::parse(&data)
+            .ok_or_else(|| format!("wow64-closure: invalid PE: {}", p.display()))?;
+        if pe.subsystem() == Some(1) {
+            continue;
+        }
+        out.push(p);
+    }
+    Ok(out)
+}
+
+/// The suffixes of the system32 modules twinned besides programs and COM servers.
+/// Type libraries are PEs too, and count: without a 32-bit stdole2.tlb, LoadRegTypeLib fails and
+/// a 32-bit caller's IDispatch::Invoke returns DISP_E_UNKNOWNNAME (msxml3 domdoc under WoW64).
+const TWINNED_MODULES: &[&str] =
+    &[".dll", ".drv", ".ocx", ".acm", ".cpl", ".ax", ".ime", ".tsp", ".tlb", ".scr"];
+const ONLY64: &str = "tools/fex/wow64-no-twin.txt";
+/// tools/fex/wow64-no-twin.txt: `<name> <why>` per line, a system32 subfolder as `<folder>/`.
+/// A line without a reason is an error: the list is the record of each deliberate gap in
+/// syswow64.
+fn sixty_four_bit_only(root: &Path) -> Result<BTreeMap<String, String>> {
+    let p = root.join(ONLY64);
+    let text = fs::read_to_string(&p).map_err(|e| format!("wow64-closure: {}: {e}", p.display()))?;
+    let mut out = BTreeMap::new();
+    for (n, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        match line.split_once(char::is_whitespace) {
+            Some((name, why)) if !why.trim().is_empty() => {
+                out.insert(name.to_ascii_lowercase(), why.trim().to_owned());
+            }
+            _ => return Err(format!("wow64-closure: {ONLY64}:{}: `{line}` gives no reason", n + 1)),
+        }
+    }
+    Ok(out)
+}
+
+/// The twins that are staged by path rather than found by module name, as syswow64-relative
+/// path -> file: everything in a system32 subfolder (`wbem/wmiutils.dll`, which its CLSID names
+/// by that path), and the .msc consoles, which are XML.
+///
+/// A subfolder is twinned unless wow64-no-twin.txt lists it, so a new one is never missed in
+/// silence: only system32's top level used to be, and `wbem` had no 32-bit copy at all.
+fn placed_twins(root: &Path, build: &Path) -> Result<Index> {
+    let listed = sixty_four_bit_only(root)?;
+    let amd64 = system32_tree(root, "amd64")?;
+    let i386 = system32_tree(root, "i386")?;
+    let folder = |rel: &str| rel.rsplit_once('/').map(|(d, _)| format!("{d}/"));
+    let folders: HashSet<String> = amd64.keys().filter_map(|rel| folder(rel)).collect();
+    if let Some(stale) = listed.keys().find(|n| n.ends_with('/') && !folders.contains(*n)) {
+        return Err(format!(
+            "wow64-closure: {ONLY64} names {stale}, a system32 subfolder the amd64 media no \
+             longer has: drop its line"
+        ));
+    }
+    let mut out = Index::new();
+    for rel in amd64.keys() {
+        let wanted = match folder(rel) {
+            Some(d) => !listed.contains_key(&d),
+            None => rel.ends_with(".msc"),
+        };
+        if !wanted {
+            continue;
+        }
+        let p = match i386.get(rel).and_then(|src| src.split_once(':')) {
+            Some(("build" | "cell", src)) => build.join(src),
+            Some(("repo", src)) => root.join(src),
+            _ => {
+                return Err(format!(
+                    "wow64-closure: system32/{rel} is on the amd64 media and not on the i386 \
+                     media, so a 32-bit process cannot open it. Build it for i386 too, or give \
+                     its folder a line in {ONLY64}"
+                ))
+            }
+        };
+        if !p.is_file() {
+            return Err(format!(
+                "wow64-closure: system32 twin {rel}: no {} (build i386 first)",
+                p.display()
+            ));
+        }
+        out.insert(rel.clone(), p);
+    }
+    Ok(out)
+}
+
 fn compute(
     root: &Path,
     build: &Path,
@@ -555,6 +842,7 @@ fn compute(
     emit_roots: bool,
     no_strip: bool,
     library_literals: bool,
+    twins: bool,
 ) -> Result<(Index, BTreeMap<String, String>)> {
     if !build.is_dir() {
         return Err(format!(
@@ -575,6 +863,31 @@ fn compute(
         dynamic: BTreeMap::new(),
     };
     w.run(roots, build, emit_roots, no_strip)?;
+    if twins {
+        // Staged by name like any other module: these are the programs themselves, so the
+        // output must carry them, unlike the guests, which the caller stages itself.
+        let progs: Vec<String> = system32_twins(root, build)?
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        w.run(&progs, build, true, no_strip)?;
+        let placed = placed_twins(root, build)?;
+        // Their imports are staged like any module's; the files themselves go to their own path.
+        let pes: Vec<String> = placed
+            .values()
+            .filter(|p| fs::read(p).is_ok_and(|d| Pe::parse(&d).is_some()))
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        w.run(&pes, build, false, no_strip)?;
+        let stripped = if no_strip { Index::new() } else { stripped_twins_inner(build)? };
+        for (rel, p) in placed {
+            let twin = p
+                .strip_prefix(build)
+                .ok()
+                .and_then(|b| stripped.get(&b.to_string_lossy().into_owned()).cloned());
+            w.out.insert(rel, twin.unwrap_or(p));
+        }
+    }
     Ok((w.out, w.dynamic))
 }
 pub fn closure(
@@ -594,6 +907,7 @@ pub fn closure(
         emit_roots,
         no_strip,
         library_literals,
+        false,
     )
     .map(|x| x.0)
     .map_err(crate::Error::new)
@@ -705,6 +1019,7 @@ pub fn dispatch(root: &Path, req: &serde_json::Value) -> crate::Result<serde_jso
                 flag("emit_roots"),
                 flag("no_strip"),
                 flag("library_literals"),
+                flag("system32_twins"),
             )?;
             Ok(serde_json::json!({"paths":paths,"dynamic":dynamic}))
         }
@@ -716,6 +1031,270 @@ pub fn dispatch(root: &Path, req: &serde_json::Value) -> crate::Result<serde_jso
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A sectionless i386 PE with the given IMAGE_OPTIONAL_HEADER.Subsystem.
+    fn pe_with_subsystem(subsystem: u16) -> Vec<u8> {
+        let mut d = vec![0u8; 0x180];
+        d[0..2].copy_from_slice(b"MZ");
+        d[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        d[0x80..0x84].copy_from_slice(b"PE\0\0");
+        d[0x94..0x96].copy_from_slice(&0xe0u16.to_le_bytes());
+        d[0x98..0x9a].copy_from_slice(&0x10bu16.to_le_bytes());
+        d[0x80 + 24 + 68..0x80 + 24 + 70].copy_from_slice(&subsystem.to_le_bytes());
+        d
+    }
+    fn media(root: &Path, arch: &str, entries: &[(&str, &str)]) {
+        let e: Vec<_> = entries
+            .iter()
+            .map(|(d, s)| serde_json::json!([d, s]))
+            .collect();
+        fs::create_dir_all(root.join("boot/media")).unwrap();
+        fs::write(
+            root.join(format!("boot/media/{arch}.json")),
+            serde_json::json!({"cds": {"livecd": {"entries": e}}}).to_string(),
+        )
+        .unwrap();
+        let only64 = root.join(ONLY64);
+        if !only64.exists() {
+            fs::create_dir_all(only64.parent().unwrap()).unwrap();
+            fs::write(&only64, "# none\n").unwrap();
+        }
+        let inf = root.join("media/inf/syssetup.inf");
+        if !inf.exists() {
+            fs::create_dir_all(inf.parent().unwrap()).unwrap();
+            fs::write(&inf, "[OleControlDlls]\n11,,jscript.dll,1\n").unwrap();
+        }
+    }
+    #[test]
+    fn registered_com_servers_get_a_syswow64_twin_like_every_dll() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        fs::create_dir_all(root.join("media/inf")).unwrap();
+        fs::write(
+            root.join("media/inf/syssetup.inf"),
+            "[RegistrationPhase2]\n11,,early.dll,1\n[OleControlDlls]\n; jscript is the CLSID mshtml loads\n11,,JScript.dll,1\n11,,wshom.ocx,1\n[TypeLibraries]\n11,,stdole2.tlb\n",
+        )
+        .unwrap();
+        for (dir, leaf) in [("dll/win32/jscript", "jscript.dll"), ("dll/win32/wshom.ocx", "wshom.ocx"), ("dll/win32/plain", "plain.dll")] {
+            fs::create_dir_all(build.join(dir)).unwrap();
+            fs::write(build.join(dir).join(leaf), pe_with_subsystem(2)).unwrap();
+        }
+        let both = [
+            ("reactos/system32/jscript.dll", "cell:dll/win32/jscript/jscript.dll"),
+            ("reactos/system32/wshom.ocx", "cell:dll/win32/wshom.ocx/wshom.ocx"),
+            ("reactos/system32/plain.dll", "cell:dll/win32/plain/plain.dll"),
+        ];
+        media(root, "i386", &both);
+        media(root, "amd64", &both);
+        let (out, _) = compute(root, &build, &[], false, false, true, false, true).unwrap();
+        // The two servers [OleControlDlls] registers, and (since every system32 DLL is
+        // twinned) the DLL nothing registers too.
+        assert_eq!(
+            out.keys().cloned().collect::<Vec<_>>(),
+            vec!["jscript.dll".to_string(), "plain.dll".to_string(), "wshom.ocx".to_string()]
+        );
+        // A registered server only the amd64 media has is refused, like a 64-bit-only program.
+        media(root, "amd64", &[both[0], ("reactos/system32/srv64.dll", "cell:s/srv64.dll")]);
+        fs::write(
+            root.join("media/inf/syssetup.inf"),
+            "[OleControlDlls]\n11,,jscript.dll,1\n11,,srv64.dll,1\n",
+        )
+        .unwrap();
+        let err = compute(root, &build, &[], false, false, true, false, true).unwrap_err();
+        assert!(err.contains("srv64.dll") && err.contains("COM server"), "{err}");
+        // A section that lost every entry is a loud failure, not an empty set.
+        fs::write(root.join("media/inf/syssetup.inf"), "[OleControlDlls]\n").unwrap();
+        let err = compute(root, &build, &[], false, false, true, false, true).unwrap_err();
+        assert!(err.contains("[OleControlDlls]"), "{err}");
+    }
+    #[test]
+    fn system32_subfolders_are_twinned_at_their_own_path_unless_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        let wbem = ("reactos/system32/wbem/wmiutils.dll", "cell:w/wmiutils.dll");
+        let msc = ("reactos/system32/services.msc", "repo:services.msc");
+        let etc = ("reactos/system32/drivers/etc/hosts", "repo:hosts");
+        media(root, "i386", &[wbem, msc, etc]);
+        media(root, "amd64", &[wbem, msc, etc]);
+        fs::create_dir_all(build.join("w")).unwrap();
+        fs::write(build.join("w/wmiutils.dll"), pe_with_subsystem(3)).unwrap();
+        fs::write(root.join("services.msc"), "<?xml?>").unwrap();
+        fs::write(root.join("hosts"), "").unwrap();
+        fs::write(root.join(ONLY64), "drivers/etc/ shared: WoW64 does not redirect it\n").unwrap();
+        let got = placed_twins(root, &build).unwrap();
+        assert_eq!(got.keys().collect::<Vec<_>>(), ["services.msc", "wbem/wmiutils.dll"]);
+        assert_eq!(got["wbem/wmiutils.dll"], build.join("w/wmiutils.dll"));
+        // A folder is never dropped in silence: no i386 file and no line is an error.
+        media(root, "i386", &[msc, etc]);
+        assert!(placed_twins(root, &build).unwrap_err().contains("wbem/wmiutils.dll"));
+        // And a line for a folder the media lost is stale.
+        media(root, "amd64", &[msc]);
+        assert!(placed_twins(root, &build).unwrap_err().contains("drivers/etc/"));
+    }
+    #[test]
+    fn every_win32_system32_dll_is_twinned_except_the_listed_64_bit_ones() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        let i386 = [
+            ("reactos/system32/wsock32.dll", "build:dll/win32/wsock32/wsock32.dll"),
+            ("reactos/system32/hal.dll", "build:hal/hal.dll"),
+            ("reactos/system32/stdole2.tlb", "build:dll/win32/stdole2.tlb/stdole2.tlb"),
+        ];
+        let amd64 = [i386[0], i386[1], i386[2], ("reactos/system32/wow64.dll", "build:dll/win32/wow64/wow64.dll")];
+        media(root, "i386", &i386);
+        media(root, "amd64", &amd64);
+        fs::create_dir_all(build.join("dll/win32/wsock32")).unwrap();
+        fs::write(build.join("dll/win32/wsock32/wsock32.dll"), pe_with_subsystem(3)).unwrap();
+        fs::create_dir_all(build.join("hal")).unwrap();
+        fs::write(build.join("hal/hal.dll"), pe_with_subsystem(1)).unwrap();
+        fs::create_dir_all(build.join("dll/win32/stdole2.tlb")).unwrap();
+        fs::write(build.join("dll/win32/stdole2.tlb/stdole2.tlb"), pe_with_subsystem(2)).unwrap();
+        // wow64.dll has no i386 build and no line: a 32-bit process could never load it.
+        let err = system32_twins(root, &build).unwrap_err();
+        assert!(err.contains("wow64.dll"), "{err}");
+        // A line needs its reason.
+        fs::write(root.join(ONLY64), "wow64.dll\n").unwrap();
+        assert!(system32_twins(root, &build).unwrap_err().contains("gives no reason"));
+        fs::write(root.join(ONLY64), "# x\nwow64.dll the WoW64 layer\n").unwrap();
+        // wsock32 and the type library are twinned; hal is native, so skipped by its subsystem;
+        // wow64 is listed.
+        let got = system32_twins(root, &build).unwrap();
+        assert_eq!(
+            got,
+            [
+                build.join("dll/win32/stdole2.tlb/stdole2.tlb"),
+                build.join("dll/win32/wsock32/wsock32.dll")
+            ]
+        );
+        // The kernel is a program by its name, and has no i386 build.
+        let kernel = (
+            "reactos/system32/ntoskrnl.exe",
+            "cell:ntoskrnl/ntoskrnl.exe",
+        );
+        media(root, "amd64", &[&amd64[..], &[kernel]].concat());
+        assert!(system32_twins(root, &build)
+            .unwrap_err()
+            .contains("ntoskrnl.exe"));
+        fs::write(
+            root.join(ONLY64),
+            "wow64.dll the WoW64 layer\nntoskrnl.exe the kernel\n",
+        )
+        .unwrap();
+        assert_eq!(system32_twins(root, &build).unwrap().len(), 2);
+        // A listed name the amd64 media no longer ships is stale.
+        fs::write(root.join(ONLY64), "wow64.dll the WoW64 layer\ngone.dll was removed\n").unwrap();
+        assert!(system32_twins(root, &build).unwrap_err().contains("gone.dll"));
+    }
+    #[test]
+    fn a_usermode_tree_skips_only_the_kernel_images_it_recorded_dropping() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        let both = [
+            ("reactos/system32/cmd.exe", "build:base/shell/cmd/cmd.exe"),
+            ("reactos/system32/ntkrnlmp.exe", "cell:ntoskrnl/ntkrnlmp/ntkrnlmp.exe"),
+            ("reactos/system32/reg.exe", "build:base/applications/cmdutils/reg/reg.exe"),
+        ];
+        media(root, "i386", &both);
+        media(root, "amd64", &both);
+        fs::create_dir_all(build.join("base/shell/cmd")).unwrap();
+        fs::write(build.join("base/shell/cmd/cmd.exe"), pe_with_subsystem(3)).unwrap();
+        fs::create_dir_all(build.join("base/applications/cmdutils/reg")).unwrap();
+        fs::write(build.join("base/applications/cmdutils/reg/reg.exe"), pe_with_subsystem(3)).unwrap();
+        // No kernel built, and nothing says why: still an error.
+        assert!(system32_twins(root, &build).unwrap_err().contains("ntkrnlmp.exe"));
+        // The usermode target recorded dropping it: skipped, and the Win32 programs are twins.
+        fs::write(build.join("usermode-dropped.txt"), "ntoskrnl/ntkrnlmp/ntkrnlmp.exe\n").unwrap();
+        let got = system32_twins(root, &build).unwrap();
+        assert_eq!(got.len(), 2, "{got:?}");
+        // A Win32 program missing without being on the list still fails loud.
+        fs::remove_file(build.join("base/applications/cmdutils/reg/reg.exe")).unwrap();
+        assert!(system32_twins(root, &build).unwrap_err().contains("reg.exe"));
+    }
+    #[test]
+    fn every_win32_system32_program_gets_a_syswow64_twin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, build) = (tmp.path(), tmp.path().join("build-i386"));
+        fs::create_dir_all(build.join("base/shell/cmd")).unwrap();
+        fs::create_dir_all(build.join("base/system/smss")).unwrap();
+        fs::write(build.join("base/shell/cmd/cmd.exe"), pe_with_subsystem(3)).unwrap();
+        fs::write(
+            build.join("base/system/smss/smss.exe"),
+            pe_with_subsystem(1),
+        )
+        .unwrap();
+        let i386 = [
+            ("reactos/system32/cmd.exe", "cell:base/shell/cmd/cmd.exe"),
+            (
+                "reactos/system32/smss.exe",
+                "build:base/system/smss/smss.exe",
+            ),
+            (
+                "reactos/system32/kernel32.dll",
+                "cell:dll/win32/kernel32/kernel32.dll",
+            ),
+            ("reactos/system32/drivers/x.exe", "build:nope/x.exe"),
+        ];
+        media(root, "i386", &i386);
+        media(root, "amd64", &i386[..2]);
+        let (out, _) = compute(root, &build, &[], false, false, true, false, true).unwrap();
+        // The console program is staged; the native image (smss) has no WoW64 caller.
+        assert_eq!(
+            out.keys().cloned().collect::<Vec<_>>(),
+            vec!["cmd.exe".to_string()]
+        );
+        assert_eq!(out["cmd.exe"], build.join("base/shell/cmd/cmd.exe"));
+
+        // A program only the amd64 media has could never be started by a 32-bit process.
+        media(
+            root,
+            "amd64",
+            &[
+                i386[0],
+                ("reactos/system32/only64.exe", "cell:o/only64.exe"),
+            ],
+        );
+        let err = compute(root, &build, &[], false, false, true, false, true).unwrap_err();
+        assert!(err.contains("only64.exe"), "{err}");
+        // Off by default: the payload closures do not stage twins.
+        assert!(compute(root, &build, &[], false, false, true, false, false)
+            .unwrap()
+            .0
+            .is_empty());
+    }
+    #[test]
+    fn a_module_is_its_own_output_not_a_copy_beside_another() {
+        let tmp = tempfile::tempdir().unwrap();
+        for d in [
+            "base/shell/filebrowser",
+            "dll/win32/browseui",
+            "base/shell/explorer",
+            "base/shell/rshell",
+            "a",
+            "b/c",
+        ] {
+            fs::create_dir_all(tmp.path().join(d)).unwrap();
+        }
+        for f in [
+            "base/shell/filebrowser/browseui.dll",
+            "dll/win32/browseui/browseui.dll",
+            "base/shell/explorer/rshell.dll",
+            "base/shell/rshell/rshell.dll",
+            "b/c/x.dll",
+            "a/x.dll",
+        ] {
+            fs::write(tmp.path().join(f), b"MZ").unwrap();
+        }
+        let idx = index_build_inner(tmp.path(), true).unwrap();
+        assert_eq!(
+            idx["browseui.dll"],
+            tmp.path().join("dll/win32/browseui/browseui.dll")
+        );
+        assert_eq!(
+            idx["rshell.dll"],
+            tmp.path().join("base/shell/rshell/rshell.dll")
+        );
+        // No home directory either way: the shorter path, whatever the walk order.
+        assert_eq!(idx["x.dll"], tmp.path().join("a/x.dll"));
+    }
     #[test]
     fn inf_catalog_and_drivers_are_derived() {
         let tmp = tempfile::tempdir().unwrap();
@@ -747,7 +1326,10 @@ mod tests {
         )
         .unwrap();
         let d = declared_modules_inner(tmp.path(), "hivesys.inf", &["KeyboardLayouts"]).unwrap();
-        assert_eq!(d.keys().cloned().collect::<Vec<_>>(), vec!["kbdgr.dll".to_string()]);
+        assert_eq!(
+            d.keys().cloned().collect::<Vec<_>>(),
+            vec!["kbdgr.dll".to_string()]
+        );
     }
     #[test]
     fn delay_descriptor_shape_and_literals() {

@@ -24,7 +24,7 @@ static mut dwMonitorInfo2Offsets: [DWORD; 4] = [
     MAXDWORD as DWORD,
 ];
 
-static mut MonReg: MONITORREG = unsafe {
+static mut MonReg: MONITORREG =
     _MONITORREG {
         cbSize: ::core::mem::size_of::<MONITORREG>() as DWORD,
         fpCreateKey: Some(
@@ -51,8 +51,7 @@ static mut MonReg: MONITORREG = unsafe {
         fpQueryValue: Some(
             QueryValue,
         ),
-    }
-};
+    };
 #[no_mangle]
 pub unsafe extern "C" fn FindPrintMonitor(pwszName: PCWSTR) -> PLOCAL_PRINT_MONITOR {
     let mut pEntry: PLIST_ENTRY = core::ptr::null_mut();

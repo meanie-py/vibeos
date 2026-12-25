@@ -13,6 +13,7 @@ set(_hivesys_infs
     hivecls.inf
     hivedef.inf
     hivesft.inf
+    hivetz.inf      # generated (tools/codegen timezones); corrects hivesft.inf, so it follows it
     hivesys.inf
     hivebcd.inf)
 
@@ -92,6 +93,8 @@ endmacro(add_livecd_shortcut)
 ## NOTE: What would be nice is to create this list using /media/inf/shortcuts.inf
 ## and taking their default english translation!
 add_cd_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/livecd_start.cmd" DESTINATION "Users/Default/Documents" FOR livecd)
+# The settings of the user that the live CD logs on: the kernel has system32/config/default open.
+add_cd_file(FILE ${CMAKE_BINARY_DIR}/boot/bootdata/default TARGET livecd_hives DESTINATION "Users/Default" NO_CAB NAME_ON_CD ntuser.dat FOR livecd)
 add_livecd_shortcut("Read Me" readme.txt "Users/Public/Desktop")
 add_livecd_shortcut("Command Prompt" cmd.exe "Users/Public/Desktop")
 add_livecd_shortcut("Device Manager" devmgmt.exe "ProgramData/Microsoft/Windows/Start Menu/Programs/Administrative Tools")

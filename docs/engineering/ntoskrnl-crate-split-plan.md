@@ -5,13 +5,14 @@
 longer re-runs rustc's whole-crate frontend over all ~456K LOC (and so sccache, which is
 crate-granular, can partition it).
 
-**Status (2026-07-07): ~63% extracted.** `ntoskrnl-rust` is down from ~456K → **170K LOC**;
-**~286K LOC across 21 crates** now live outside the monolith and talk to it over the FFI
-symbol boundary. Phase 0 (PoC) + Phase 1 (clean leaves) + the leaf half of Phase 2
-(config/ps/ob) are **landed on master and boot ×3**. What remains inside the monolith is the
-dense center — **ke (58K) + mm/ARM3 (59K)** — plus **ex (41K), which is extracted and
-compiles/links ×3 but is PARKED** on a boot regression (see "ex" below). After that: a
-follow-on **Phase 3 for win32k**, the *other* hot 257K monolith.
+**Status (2026-12-20): everything but ke and mm/ARM3 is extracted.** `ntoskrnl-rust` is down from
+~456K → **148K LOC**. Phases 0 and 1, config/ps/ob and **ex** are landed; ex landed 2026-07-09
+(`1a1189feabf`), and `kernel-rust` links it. What remains inside the monolith is the dense center,
+**ke (67K) + mm/ARM3 (63K)**, plus small residues. A follow-on **Phase 3 for win32k**, the *other*
+hot monolith (264K now), is not started.
+Owner: none. **Next:** roadmap Phase 1 item 3. [`kernel-rust-seams-design.md`](kernel-rust-seams-design.md)
+puts the ke and mm/ARM3 splits after its declaration generator, and that waits for the i386 kernel to
+retire. **Done when** ke and mm/ARM3 are crates of their own and all arches boot.
 
 ---
 
@@ -129,7 +130,7 @@ runtime-assembly pattern is what made config (and the core generally) severable 
 Several tools hardcode `sdk/lib/rust/ntoskrnl-rust/src` as their sole root; extracting a
 subsystem silently DROPS it from coverage (a silent-degradation regression). Fixed via a
 single source of truth, **`tools/kernel_crate_roots.py`** (`KERNEL_CRATE_SRC_ROOTS`),
-consumed by `lint_kernel.py` / `verify_signatures.py` (`verify_ffi.py` already globs every
+consumed by the `lint_kernel` lint / `verify_signatures` (the `verify_ffi` lint already globs every
 `*/src`). When you extract, add the new `src` there AND to
 `scan_duplicate_symbols.py::KERNEL_LINK_CRATES`. Also re-check the **full** lint suite after
 each extraction — findings just *relocate* (e.g. `scan_ob_refcount` OBREF_LEAK_RETURN moved
@@ -236,7 +237,7 @@ the win32k lane is quiet** — not ground out overnight alongside other work. Se
 
 ## Recommended order
 
-1. **Finish the kernel** — debug + land **ex**, then split **ke** and **mm/ARM3**. This is
+1. **Finish the kernel** — split **ke** and **mm/ARM3** (ex landed, `1a1189feabf`). This is
    the hot half actively under edit; completing it retires the monolith.
 2. **win32k** — `freetype` leaf, then GDI/USER, done as one coordinated pass in a quiet
    window.

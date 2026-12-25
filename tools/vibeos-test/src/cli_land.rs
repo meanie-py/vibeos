@@ -19,8 +19,6 @@ use std::{
 use vibeos_build::{build_policy::Environment, Error, Result};
 
 const STAMP_MAX_AGE_S: f64 = 24.0 * 3600.0;
-const FULL_ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
-const GATE_ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 const LAND_LOCK_TIMEOUT: f64 = 10800.0;
 const TRANSIENT_NETWORK: &str = "Could not resolve hostname|Temporary failure in name resolution|\
      Connection (timed out|reset|refused|closed)|Network is unreachable|\
@@ -137,6 +135,15 @@ fn flag(args: &Value, key: &str) -> bool {
     }
 }
 
+/// Whether `stamp` was minted by a gate run in the worktree `repo` (paths compared
+/// canonically; a stamp with no `worktree` field proves nothing about where it ran).
+fn stamp_minted_in(stamp: &Value, repo: &Path) -> bool {
+    let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    stamp["worktree"]
+        .as_str()
+        .is_some_and(|w| canon(Path::new(w)) == canon(repo))
+}
+
 /// The shared git dir, where the gate stamps and premerge worktrees live.
 fn common_dir(repo: &Path) -> R<PathBuf> {
     let common = PathBuf::from(git(repo, &["rev-parse", "--git-common-dir"])?);
@@ -148,8 +155,21 @@ fn common_dir(repo: &Path) -> R<PathBuf> {
 }
 
 /// `fresh_full_stamp`: the gate stamp validating exactly `tree`, if one is fresh (<24h)
-/// and full-arch. The pre-push hook's acceptance rule.
-fn fresh_full_stamp(repo: &Path, tree: &str, now: f64) -> R<Option<Value>> {
+/// and full-arch. The pre-push hook's acceptance rule. With `minted_in`, only a stamp a
+/// gate minted in that worktree counts.
+///
+/// The integrator passes its own worktree. A lane that merges master into its branch
+/// before sending it produces the same tree as the integrator's merge, so the lane's own
+/// gate stamp "covers" the batch. But a lane gate can be warm or carry non-default config
+/// (an inherited KMTESTS setting, say), and the integrator's job is the independent cold
+/// verdict. Reusing the lane's stamp landed kernel-unicode-pilot (batch 389, 2026-12-15)
+/// with no integrator gate at all.
+fn fresh_full_stamp(
+    repo: &Path,
+    tree: &str,
+    now: f64,
+    minted_in: Option<&Path>,
+) -> R<Option<Value>> {
     let common = common_dir(repo)?;
     let mut candidates = Vec::new();
     if let Ok(rd) = fs::read_dir(common.join("vibeos-gate-stamps")) {
@@ -184,7 +204,13 @@ fn fresh_full_stamp(repo: &Path, tree: &str, now: f64) -> R<Option<Value>> {
             .flatten()
             .filter_map(Value::as_str)
             .collect();
-        if !FULL_ARCHES.iter().all(|a| arches.contains(a)) {
+        if !vibeos_build::gate_arches()
+            .iter()
+            .all(|a| arches.contains(a))
+        {
+            continue;
+        }
+        if minted_in.is_some_and(|w| !stamp_minted_in(&s, w)) {
             continue;
         }
         return Ok(Some(s));
@@ -233,6 +259,23 @@ fn preflight(repo: &Path) -> R<(String, String)> {
     Ok((branch, git(repo, &["rev-parse", "HEAD"])?))
 }
 
+/// Refuse a batch whose first-parent line is a lane's. `freshness.rs` dates sources by that line:
+/// after a fast-forwarded first merge, the lane's own merge of master passed for a source change,
+/// and a 19-minute gate failed on current archives (20261222-213930-Q1myih).
+fn refuse_lane_history(repo: &Path, remote: &str, head: &str) -> R<()> {
+    let base = git(repo, &["merge-base", remote, head])?;
+    let line = git(repo, &["rev-list", "--first-parent", head])?;
+    if line.lines().any(|c| c == base) {
+        return Ok(());
+    }
+    abort(format!(
+        "origin/master ({}) is not on this branch's first-parent line: a merge into it was a \
+         fast-forward, so the source-date lints would read a lane's history. Start again from \
+         origin/master and merge each lane with `git merge --no-ff <sha>`",
+        short(&base)
+    ))
+}
+
 /// `_warm_preflight`: refuse a lane whose code no build has seen. Fails OPEN.
 fn warm_preflight(repo: &Path, args: &Value) -> R<Stage> {
     if flag(args, "cold") {
@@ -248,7 +291,12 @@ fn warm_preflight(repo: &Path, args: &Value) -> R<Stage> {
     let probe = || -> R<Vec<String>> {
         let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
         let master = git(repo, &["rev-parse", "origin/master^{tree}"])?;
-        let arches: Vec<String> = GATE_ARCHES.iter().map(|a| a.to_string()).collect();
+        // Every arch the landing gate BUILDS, not only those it boots: it builds i386 for
+        // WoW64/FEX even though i386 no longer boots (gate_run::arches).
+        let arches: Vec<String> = vibeos_build::ARCHES
+            .iter()
+            .map(|a| a.to_string())
+            .collect();
         let paths = vibeos_build::warmth::diff_paths(repo, &tree, &arches, 20);
         let inert: BTreeSet<String> = paths.into_iter().filter(|p| is_inert(p)).collect();
         Ok(vibeos_build::warmth::missing(
@@ -572,7 +620,9 @@ fn arch_lint_preflight(repo: &Path, env: &Environment, run_dir: &Path, args: &Va
         Failed(String),
     }
     let results: Vec<(String, Got)> = thread::scope(|s| {
-        let handles: Vec<_> = GATE_ARCHES
+        // Every BUILD arch: i386 stays built (amd64's WoW64 closure consumes it) when it
+        // stops being a gate arch.
+        let handles: Vec<_> = vibeos_build::ARCHES
             .iter()
             .map(|arch| {
                 s.spawn(move || {
@@ -1164,12 +1214,13 @@ fn merge_master(repo: &Path, run: &mut Run) -> R<String> {
     Ok(head)
 }
 
-/// `_direct_gate_skip`: a fresh full-gate stamp, or a docs-only delta vs origin/master
-/// (the pre-push hook's own exemption).
+/// `_direct_gate_skip`: a fresh full-gate stamp minted in THIS worktree, or a docs-only
+/// delta vs origin/master (the pre-push hook's own exemption). A lane's stamp on the same
+/// tree does not count: see `fresh_full_stamp`.
 fn direct_gate_skip(repo: &Path, tree: &str) -> R<Option<String>> {
-    if fresh_full_stamp(repo, tree, now())?.is_some() {
+    if fresh_full_stamp(repo, tree, now(), Some(repo))?.is_some() {
         return Ok(Some(format!(
-            "fresh green full-gate stamp already covers tree {}",
+            "fresh green full-gate stamp from this worktree already covers tree {}",
             short(tree)
         )));
     }
@@ -1283,9 +1334,14 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
         ));
         return Ok(());
     }
+    refuse_lane_history(repo, &remote, &head)?;
+    let runs = env.get("VIBEOS_ARTIFACT_ROOT").map_or("/tmp/vibeos-cli", String::as_str);
+    if let Some(why) = crate::land_lints::direct(repo, Path::new(runs), &head) {
+        return abort(why);
+    }
     let behind = git_ok(repo, &["merge-base", "--is-ancestor", &remote, &head]);
     let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
-    let stamp = fresh_full_stamp(repo, &tree, now())?.is_some();
+    let stamp = fresh_full_stamp(repo, &tree, now(), None)?.is_some();
     run.add(Stage::new(
         "preflight",
         "ok",
@@ -1341,7 +1397,9 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
     git(repo, &["fetch", "origin"])?;
     let head = merge_master(repo, run)?;
     let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
-    match direct_gate_skip(repo, &tree)? {
+    let skip = direct_gate_skip(repo, &tree)?;
+    let gated = skip.is_none();
+    match skip {
         Some(skip) => run.add(Stage::new("gate", "skip", skip)),
         None => run_gate(repo, run, args)?,
     }
@@ -1371,6 +1429,19 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
         });
     }
     drop(lock);
+    // Only a commit on master is one every lane can have behind it, so this follows the
+    // push; and it takes minutes, so it follows the lock.
+    if !flag(args, "no_push") {
+        for arch in crate::cli_seed::LANDED {
+            let store = vibeos_build::cli_build_entry::default_store(
+                &json!({"env": full_env(&[]), "home": env.get("HOME")}),
+            );
+            run.add(match crate::cli_seed::root() {
+                Ok(seeds) => crate::cli_seed::publish_landed(repo, arch, gated, &seeds, &store),
+                Err(e) => Stage::new(&format!("seed:{arch}"), "warn", e),
+            });
+        }
+    }
     run.extra["branch"] = json!(branch);
     run.extra["head"] = json!(head);
     run.extra["queued_s"] = json!((queued * 10.0).round() / 10.0);
@@ -1396,6 +1467,56 @@ pub fn land_direct(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 mod tests {
     use super::*;
 
+    /// Two batches with the same content: one fast-forwarded onto a lane that had merged master,
+    /// one built with --no-ff.
+    #[test]
+    fn a_batch_on_a_lanes_history_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let sh = |args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.ff=true"])
+                .args(args)
+                .current_dir(repo)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        let commit = |name: &str| {
+            fs::write(repo.join(name), name).unwrap();
+            sh(&["add", name]);
+            sh(&["commit", "-q", "-m", name]);
+        };
+        sh(&["init", "-q", "-b", "master"]);
+        commit("base");
+        sh(&["switch", "-q", "-c", "lane"]);
+        commit("lane-work");
+        sh(&["switch", "-q", "master"]);
+        commit("landed");
+        sh(&["switch", "-q", "lane"]);
+        sh(&["merge", "-q", "--no-edit", "master"]);
+        let check = |head: &str| {
+            let sha = |r: &str| git(repo, &["rev-parse", r]).unwrap();
+            refuse_lane_history(repo, &sha("master"), &sha(head)).is_ok()
+        };
+
+        sh(&["switch", "-q", "-c", "fast-forwarded", "master"]);
+        sh(&["merge", "-q", "lane"]);
+        assert!(!check("fast-forwarded"));
+        sh(&["switch", "-q", "-c", "batch", "master"]);
+        sh(&["merge", "-q", "--no-ff", "--no-edit", "lane"]);
+        assert!(check("batch"));
+        // A commit straight on master, and a batch that master has since moved past.
+        sh(&["switch", "-q", "-c", "own", "master"]);
+        commit("own-work");
+        assert!(check("own"));
+        sh(&["switch", "-q", "master"]);
+        commit("landed-later");
+        assert!(check("batch"));
+    }
+
     #[test]
     fn the_docs_predicate_matches_tools_docs_only_py() {
         let src = fs::read_to_string(
@@ -1417,6 +1538,59 @@ mod tests {
         assert!(!is_inert("dll/CMakeLists.txt"));
         assert!(!docs_only([""]), "an empty delta is not docs-only");
         assert!(!docs_only(["a.md", "b.rs"]));
+    }
+
+    /// Batch 389: a lane merged master into its branch, so its tree equalled the
+    /// integrator's merge, and the lane's own gate stamp skipped the integrator's gate.
+    #[test]
+    fn a_lane_stamp_on_an_identical_tree_does_not_skip_the_direct_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let sh = |args: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .args([
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                ])
+                .args(args)
+                .current_dir(repo)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        sh(&["init", "-q"]);
+        fs::write(repo.join("ke.rs"), "fn main() {}\n").unwrap();
+        sh(&["add", "ke.rs"]);
+        sh(&["commit", "-q", "-m", "c"]);
+        let tree = git(repo, &["rev-parse", "HEAD^{tree}"]).unwrap();
+        let stamps = common_dir(repo).unwrap().join("vibeos-gate-stamps");
+        fs::create_dir_all(&stamps).unwrap();
+        let mint = |worktree: &Path| {
+            let s = json!({"tree": tree, "head": "lane", "time": now(),
+                           "arches": vibeos_build::gate_arches(), "worktree": worktree});
+            fs::write(stamps.join(format!("{tree}.json")), s.to_string()).unwrap();
+        };
+
+        let lane = tempfile::tempdir().unwrap();
+        mint(lane.path());
+        // The pre-push hook's rule still accepts it: it proves a full gate ran on the tree.
+        assert!(fresh_full_stamp(repo, &tree, now(), None)
+            .unwrap()
+            .is_some());
+        // The integrator's landing does not.
+        assert!(fresh_full_stamp(repo, &tree, now(), Some(repo))
+            .unwrap()
+            .is_none());
+        assert_eq!(direct_gate_skip(repo, &tree).unwrap(), None);
+
+        // A stamp the integrator's own gate minted still skips a re-gate of the same tree.
+        mint(repo);
+        assert!(direct_gate_skip(repo, &tree).unwrap().is_some());
     }
 
     #[test]

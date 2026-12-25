@@ -22,6 +22,8 @@ pub mod shlwapi_shims {
     pub mod propbag_cpp_h;
     pub mod utils_cpp_h;
     pub mod querysrc_cpp_h;
+    pub mod evalcmd_cpp_h; // dll/win32/shell32/evalcmd/evalcmd.cpp (SHEvaluateSystemCommandTemplate)
+    pub mod elements_cpp_h; // dll/win32/shell32/evalcmd/elements.cpp (AssocCreateElement)
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
@@ -30,7 +32,3 @@ pub mod shlwapi_shims {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

@@ -1,8 +1,9 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{ExAcquireResourceSharedLite, ExReleaseResourceLite, KeEnterCriticalRegion, KeLeaveCriticalRegion, PCUNICODE_STRING, PUNICODE_STRING, PWCH, RtlCopyUnicodeString, PCSTR};
+use ntkrnl_sys::ddk::{PCUNICODE_STRING, PUNICODE_STRING, PWCH, RtlCopyUnicodeString, PCSTR};
 use core::ffi::c_void;
 use crate::types::*;
 use crate::glue::*;
@@ -116,8 +117,6 @@ pub unsafe extern "system" fn FltEnumerateVolumes(
 
     let mut i: ULONG;
     let mut Frame: PFLTP_FRAME;
-    let mut Volume: PFLT_VOLUME;
-    let mut ListEntry: PLIST_ENTRY;
     let mut NumberOfVolumes: ULONG = 0 as ULONG;
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
@@ -140,40 +139,37 @@ pub unsafe extern "system" fn FltEnumerateVolumes(
 
     Frame = (*Filter).Frame;
 
-    /* Lock the attached volumes list */
-    KeEnterCriticalRegion();
-    ExAcquireResourceSharedLite(
-        core::ptr::addr_of_mut!((*Frame).AttachedVolumes.rLock),
-        1 as BOOLEAN,
-    );
+    if with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(&raw mut (*Frame).AttachedVolumes.rLock, Mode::Shared, true, || {
+            let mut Volume: PFLT_VOLUME;
+            let mut ListEntry: PLIST_ENTRY;
+            /* If it's not empty */
+            if !IsListEmpty(core::ptr::addr_of_mut!((*Frame).AttachedVolumes.rList)) {
+                /* Browse every entry */
+                ListEntry = (*Frame).AttachedVolumes.rList.Flink as PLIST_ENTRY;
+                while ListEntry != core::ptr::addr_of_mut!((*Frame).AttachedVolumes.rList) {
+                    /* Get the volume */
+                    Volume = (ListEntry as *mut u8).wrapping_sub(
+                        core::mem::offset_of!(FLT_VOLUME, Base.PrimaryLink),
+                    ) as *mut FLT_VOLUME as PFLT_VOLUME;
 
-    /* If it's not empty */
-    if !IsListEmpty(core::ptr::addr_of_mut!((*Frame).AttachedVolumes.rList)) {
-        /* Browse every entry */
-        ListEntry = (*Frame).AttachedVolumes.rList.Flink as PLIST_ENTRY;
-        while ListEntry != core::ptr::addr_of_mut!((*Frame).AttachedVolumes.rList) {
-            /* Get the volume */
-            Volume = (ListEntry as *mut u8).wrapping_sub(
-                core::mem::offset_of!(FLT_VOLUME, Base.PrimaryLink),
-            ) as *mut FLT_VOLUME as PFLT_VOLUME;
+                    /* If there's still room in the output buffer */
+                    if NumberOfVolumes < VolumeListSize {
+                        /* Reference the volume and return it */
+                        FltObjectReference(Volume as PVOID);
+                        *VolumeList.offset(NumberOfVolumes as isize) = Volume;
+                    }
 
-            /* If there's still room in the output buffer */
-            if NumberOfVolumes < VolumeListSize {
-                /* Reference the volume and return it */
-                FltObjectReference(Volume as PVOID);
-                *VolumeList.offset(NumberOfVolumes as isize) = Volume;
+                    /* We returned one more volume */
+                    NumberOfVolumes = NumberOfVolumes.wrapping_add(1);
+
+                    ListEntry = (*ListEntry).Flink as PLIST_ENTRY;
+                }
             }
-
-            /* We returned one more volume */
-            NumberOfVolumes = NumberOfVolumes.wrapping_add(1);
-
-            ListEntry = (*ListEntry).Flink as PLIST_ENTRY;
-        }
+        })
+    }).is_none() {
+        return ntkrnl_sys::base::STATUS_INSUFFICIENT_RESOURCES;
     }
-
-    /* Release the list */
-    ExReleaseResourceLite(core::ptr::addr_of_mut!((*Frame).AttachedVolumes.rLock));
-    KeLeaveCriticalRegion();
 
     /* If we want to return more volumes than we can */
     if NumberOfVolumes > VolumeListSize {
@@ -202,7 +198,7 @@ pub unsafe extern "system" fn FltDetachVolume(
     mut InstanceName: PCUNICODE_STRING,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as *const ::core::ffi::c_char,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as *const ::core::ffi::c_char,
         b"FltDetachVolume\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/filters/fltmgr/Volume.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -218,7 +214,7 @@ pub unsafe extern "system" fn FltAttachVolume(
     mut RetInstance: *mut PFLT_INSTANCE,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"FltAttachVolume\0".as_ptr() as *const i8,
         b"drivers/filters/fltmgr/Volume.c\0".as_ptr() as *const i8,
         201 as i32,

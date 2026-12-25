@@ -11,6 +11,7 @@ default = ["mimalloc"]
 mimalloc = ["dep:mimalloc"]
 
 [dependencies]
+vibeos-build = { path = "../vibeos-build" }
 vibeos-codegen = { path = "../vibeos-codegen" }
 mimalloc = { version = "=0.1.52", optional = true }
 regex = "=1.11.1"
@@ -26,6 +27,12 @@ zstd = { version = "=0.13.1", default-features = false }
 # Route tree-sitter's C allocations through the same allocator on Linux.
 [target.'cfg(target_os = "linux")'.dependencies]
 mimalloc = { version = "=0.1.52", optional = true, features = ["override"] }
+
+# A backtrace needs file and line only. Full debug info made every tree's test build
+# 4.6 GB, this 2.7 (2026-12-23); without incremental it would
+# shrink further, but an edit then costs 32 s, not 8.
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.release]
 lto = "thin"

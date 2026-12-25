@@ -470,7 +470,7 @@ pub static mut type_application: [WCHAR; 12] = [
     0 as ::core::ffi::c_int as WCHAR,
 ];
 
-static mut known_types: [AssocPerceivedInfo; 9] = unsafe {
+static mut known_types: [AssocPerceivedInfo; 9] =
     [
         AssocPerceivedInfo {
             Type: ::core::ptr::null::<WCHAR>(),
@@ -535,8 +535,7 @@ static mut known_types: [AssocPerceivedInfo; 9] = unsafe {
             FlagSoftcoded: (PERCEIVEDFLAG_SOFTCODED as i32),
             Extensions: &raw const application_exts as PCWSTR,
         },
-    ]
-};
+    ];
 
 // #undef _WIN32_WINNT / #define _WIN32_WINNT _WIN32_WINNT_VISTA: preprocessor-only, no Rust emitted.
 // WINE_DEFAULT_DEBUG_CHANNEL(shell): debug-channel macro, no Rust emitted.
@@ -778,6 +777,11 @@ unsafe extern "C" fn SHLWAPI_ParamAToW(
     return (TRUE) as BOOL;
 }
 
+// The association elements: shlwapi_shims-rust (elements_cpp_h.rs), linked into this DLL.
+extern "system" {
+    fn AssocCreateElement(rclsid: *const CLSID, riid: REFIID, ppvObj: *mut *mut core::ffi::c_void) -> HRESULT;
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn AssocCreate(
     mut clsid: CLSID,
@@ -788,10 +792,18 @@ pub unsafe extern "system" fn AssocCreate(
         return E_INVALIDARG;
     }
 
-    *(lpInterface as *mut DWORD) = 0;
+    // Wine writes `*(DWORD*)lpInterface = 0`, half the pointer on 64-bit; ReactOS clears it all.
+    *lpInterface = core::ptr::null_mut();
 
-    if !IsEqualGUID!(core::ptr::addr_of_mut!(clsid), core::ptr::addr_of!(CLSID_QueryAssociations)) {
-        return CLASS_E_CLASSNOTAVAILABLE;
+    // ReactOS (upstream 79761d88fdf): Windows' XP shlwapi also hands out the association
+    // elements (CLSID_AssocShellElement, ...) here, and also takes IID_IQueryAssociations as the
+    // class. CQueryAssociations creates its elements through this call. The C asks
+    // GetProcessOsVersion() < Vista; this shlwapi is the XP one (DLL_EXPORT_VERSION 0x502) and
+    // the Vista route is shell32's AssocCreateElement export, so it always takes the XP branch.
+    if !IsEqualGUID!(core::ptr::addr_of_mut!(clsid), core::ptr::addr_of!(CLSID_QueryAssociations))
+        && !IsEqualGUID!(core::ptr::addr_of_mut!(clsid), core::ptr::addr_of!(IID_IQueryAssociations))
+    {
+        return AssocCreateElement(core::ptr::addr_of!(clsid), refiid, lpInterface);
     }
 
     return SHCoCreateInstance(

@@ -26,7 +26,23 @@ use crate::cli_run::Run;
 pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
     let arch = crate::smoke_run::base_arch(args["arch"].as_str().unwrap_or(""));
     let headers = args["headers_only"] == true;
-    let run = Run::new(if headers { "build-headers" } else { "build" }, &arch)?;
+    // `--test-tree`: the named Wine suites (`--winetests`) built in their own per-worktree
+    // dir, build-<arch>-tests, and nothing else: no media, no stamp. A payload that stages a
+    // test exe takes it from there, so the canonical build-<arch> and its media never carry
+    // the sticky ROSTESTS_WINETESTS (vibeos_build::cli_build::test_tree_dir).
+    let tests = args["test_tree"] == true;
+    let run = Run::new(
+        if headers {
+            "build-headers"
+        } else if tests {
+            "build-tests"
+        } else if args["usermode"] == true {
+            "build-usermode"
+        } else {
+            "build"
+        },
+        &arch,
+    )?;
     let options: serde_json::Map<String, Value> = args
         .as_object()
         .into_iter()
@@ -38,7 +54,11 @@ pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
         bindings: Bindings { repo, run: Some(run) },
         args: Value::Object(options),
         cfg: crate::cli_controller::arch_build(&arch)?,
-        build_dir: repo.join(format!("build-{arch}")),
+        build_dir: if tests {
+            vibeos_build::cli_build::test_tree_dir(repo, &arch)
+        } else {
+            repo.join(format!("build-{arch}"))
+        },
         cold: args["clean"] == true,
         arch,
         hooks: Vec::new(),
@@ -48,6 +68,7 @@ pub fn build(repo: &Path, _env: &Environment, args: &Value) -> Result<u8> {
         reservation: None,
         growth: None,
         supervisor: None,
+        supervisor_settled: false,
     };
     let request = door.entry_kwargs();
     let result = vibeos_build::cli_build_entry::dispatch(
@@ -78,6 +99,9 @@ struct Door<'a> {
     /// admission stops charging it twice (diskspace::reserved_on).
     growth: Option<Growth>,
     supervisor: Option<rt::Supervisor>,
+    /// The supervisor was recorded and closed by `finalize` (see `settle_supervisor`); the
+    /// entry's own `build_supervisor_record` that follows is then a no-op.
+    supervisor_settled: bool,
 }
 
 fn environ() -> Value {
@@ -86,6 +110,52 @@ fn environ() -> Value {
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+}
+
+/// `hostlock.acquire_build_dir`: the build dir's exclusive lock, keyed by its real path;
+/// None on timeout. A wait is announced once, and its end, as Python's `_acquire_one`.
+pub(crate) fn acquire_build_dir(build: &Path, timeout: f64, extra: Value) -> Result<Option<fs::File>> {
+    use sha1::Digest as _;
+    let key = build.canonicalize().unwrap_or_else(|_| build.to_path_buf()).display().to_string();
+    let env: Environment = std::env::vars().collect();
+    let dir = crate::cli_front::hostlock_dir(&env);
+    fs::create_dir_all(&dir)?;
+    let slug = format!("{:x}", sha1::Sha1::digest(key.as_bytes()));
+    let path = dir.join(format!("builddir-{}", &slug[..16]));
+    let t0 = Instant::now();
+    let deadline = t0 + Duration::from_secs_f64(timeout.max(0.0));
+    let mut announced = false;
+    loop {
+        let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
+        if flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
+            let argv: String = std::env::args().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+            let mut meta = json!({"v": 1, "kind": "builddir", "pid": std::process::id(), "argv": argv,
+                "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
+                "job_class": crate::hostlock::job_class(env.get("VIBEOS_JOB_CLASS").map(String::as_str)),
+                "build_dir": key});
+            for (k, v) in extra.as_object().into_iter().flatten() {
+                meta[k] = v.clone();
+            }
+            meta["wait_seconds"] = json!(t0.elapsed().as_secs_f64());
+            let _ = file.set_len(0).and_then(|_| file.rewind()).and_then(|_| {
+                file.write_all(meta.to_string().as_bytes())?;
+                file.sync_all()
+            });
+            if announced {
+                println!("[hostlock] lease acquired (builddir) after {:.0}s queued", t0.elapsed().as_secs_f64());
+            }
+            return Ok(Some(file));
+        }
+        drop(file);
+        if Instant::now() >= deadline {
+            return Ok(None);
+        }
+        if !announced {
+            println!("[hostlock] waiting for host CPU lease (builddir; waiting on an unqueued lock)...");
+            announced = true;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
 }
 
 fn flock(file: &fs::File, mode: libc::c_int) -> bool {
@@ -109,6 +179,17 @@ fn py_list(argv: &Value) -> String {
         })
         .collect();
     format!("[{}]", items.join(", "))
+}
+
+/// Why this seeded build would stop for want of build-i386 once the clone is made, minutes
+/// later (`cli_build_entry::hold_source`).
+fn seed_needs_i386(repo: &Path, arch: &str, args: &Value) -> Option<String> {
+    if repo.join("build-i386").is_dir() {
+        return None;
+    }
+    let env: Environment = std::env::vars().collect();
+    let why = vibeos_build::cli_build_entry::i386_reader(repo, arch, args, &json!(env))?;
+    Some(format!("--seed: build-i386 is missing, and {why}: seed i386 first (./vibeos-cli build --arch i386 --seed)"))
 }
 
 impl Door<'_> {
@@ -162,6 +243,14 @@ impl Door<'_> {
         })
     }
 
+    /// The artifact store this build uses, named as `cli_build_entry` names it.
+    fn store_root(&self) -> PathBuf {
+        match self.args["artifact_store"].as_str().filter(|s| !s.is_empty()) {
+            Some(root) => root.into(),
+            None => vibeos_build::cli_build_entry::default_store(&self.entry_kwargs()),
+        }
+    }
+
     fn entry_kwargs(&self) -> Value {
         json!({"args": self.args, "arch": self.arch, "cfg": self.cfg, "build": self.build_dir,
                "cold": self.cold, "env": environ(), "home": home()})
@@ -187,52 +276,6 @@ impl Door<'_> {
 
     // ---- resources -----------------------------------------------------------------------
 
-    /// `hostlock.acquire_build_dir`: the build dir's exclusive lock, keyed by its real path;
-    /// None on timeout. A wait is announced once, and its end, as Python's `_acquire_one`.
-    fn acquire_build_dir(&self, build: &Path, timeout: f64, extra: Value) -> Result<Option<fs::File>> {
-        use sha1::Digest as _;
-        let key = build.canonicalize().unwrap_or_else(|_| build.to_path_buf()).display().to_string();
-        let env: Environment = std::env::vars().collect();
-        let dir = crate::cli_front::hostlock_dir(&env);
-        fs::create_dir_all(&dir)?;
-        let slug = format!("{:x}", sha1::Sha1::digest(key.as_bytes()));
-        let path = dir.join(format!("builddir-{}", &slug[..16]));
-        let t0 = Instant::now();
-        let deadline = t0 + Duration::from_secs_f64(timeout.max(0.0));
-        let mut announced = false;
-        loop {
-            let mut file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&path)?;
-            if flock(&file, libc::LOCK_EX | libc::LOCK_NB) {
-                let argv: String = std::env::args().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-                let mut meta = json!({"v": 1, "kind": "builddir", "pid": std::process::id(), "argv": argv,
-                    "cwd": std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default(),
-                    "job_class": crate::hostlock::job_class(env.get("VIBEOS_JOB_CLASS").map(String::as_str)),
-                    "build_dir": key});
-                for (k, v) in extra.as_object().into_iter().flatten() {
-                    meta[k] = v.clone();
-                }
-                meta["wait_seconds"] = json!(t0.elapsed().as_secs_f64());
-                let _ = file.set_len(0).and_then(|_| file.rewind()).and_then(|_| {
-                    file.write_all(meta.to_string().as_bytes())?;
-                    file.sync_all()
-                });
-                if announced {
-                    println!("[hostlock] lease acquired (builddir) after {:.0}s queued", t0.elapsed().as_secs_f64());
-                }
-                return Ok(Some(file));
-            }
-            drop(file);
-            if Instant::now() >= deadline {
-                return Ok(None);
-            }
-            if !announced {
-                println!("[hostlock] waiting for host CPU lease (builddir; waiting on an unqueued lock)...");
-                announced = true;
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        }
-    }
-
     /// `build_resources_open` = `hostlock.build_lock` + `hostjobs.ensure`.
     fn open_resources(&mut self, a: &Value) -> Result<Value> {
         let start = Instant::now();
@@ -251,9 +294,33 @@ impl Door<'_> {
         }
         let timeout = std::env::var("VIBEOS_HOST_LOCK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(3600.0);
         let build = PathBuf::from(a["build"].as_str().unwrap_or(""));
-        match self.acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
+        match acquire_build_dir(&build, timeout, json!({"arch": a["arch"]}))? {
             Some(f) => self.dir_lock = Some(f),
             None => return refused(self, "build-directory admission timed out; refusing unlocked work".into()),
+        }
+        let arch = a["arch"].as_str().unwrap_or("").to_owned();
+        match crate::cli_seed::discard_interrupted(self.repo(), &arch) {
+            Ok(0) => {}
+            Ok(n) => {
+                println!("[seed] removed {n} trees of an {arch} --seed that was stopped halfway")
+            }
+            Err(e) => {
+                return refused(
+                    self,
+                    format!("a --seed was stopped halfway, and its copy cannot be removed: {e}"),
+                )
+            }
+        }
+        if self.args["seed"] == true {
+            if let Some(why) = seed_needs_i386(self.repo(), &arch, &self.args) {
+                return refused(self, why);
+            }
+            // Under the build dir's lock, and before anything configures or compiles.
+            let clock = Instant::now();
+            match crate::cli_seed::root().and_then(|seeds| crate::cli_seed::provision(self.repo(), &arch, &seeds, &self.store_root())) {
+                Ok(got) => println!("[seed] build-{arch} from {} in {:.0}s: {got}", got["commit"], clock.elapsed().as_secs_f64()),
+                Err(e) => return refused(self, format!("--seed: {e}")),
+            }
         }
         if root.join("build-policy.paused").exists() {
             return refused(
@@ -267,6 +334,11 @@ impl Door<'_> {
             "cpu_wait_s": 0.0, "builddir_wait_s": start.elapsed().as_secs_f64(),
             "cpu_granted": false, "builddir_granted": true});
         vibeos_build::cargo_orchestrate::ensure_host_jobs(self.repo())?;
+        // With the broker current and nothing compiled yet. A cleanup: it never stops a build.
+        match vibeos_build::build_policy::release_leaked_sccache(self.repo()) {
+            Ok(lines) => lines.iter().for_each(|l| println!("[host-jobs] {l}")),
+            Err(e) => println!("[host-jobs] WARNING: could not check for a leaked CPU slot: {}", e.message),
+        }
         Ok(json!({"admission": admission}))
     }
 
@@ -278,6 +350,32 @@ impl Door<'_> {
         self.policy_lock = None;
     }
 
+    /// The scope `_build_supervised` runs in: a fresh EntryBindings sharing only the run and
+    /// the args, so its own locks and supervisor, all closed on return. NOT its own disk
+    /// reservation: the supervised build never opens one, it runs under the one
+    /// `build_reservation_open` took just before it, so that lease and its growth stay in
+    /// place for the nested commands and survive for the caller's `build_reservation_close`.
+    /// Moving them out with the locks left every nested `command` unmeasured
+    /// (`command_measured` saw None): a full build's lease never gained `consumed` and was
+    /// charged its whole 12 GiB for its whole life (gate 20261208-130337: 8 live build
+    /// leases, none with `consumed`; amd64 refused admission with 137 GiB free).
+    fn supervised_scope<T>(&mut self, nested: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = (
+            self.policy_lock.take(),
+            self.dir_lock.take(),
+            std::mem::take(&mut self.source_locks),
+            self.supervisor.take(),
+        );
+        let result = nested(self);
+        // close_resources also drops the reservation: keep it for the caller.
+        let held = (self.reservation.take(), self.growth.take());
+        self.close_supervisor();
+        self.close_resources();
+        (self.policy_lock, self.dir_lock, self.source_locks, self.supervisor) = outer;
+        (self.reservation, self.growth) = held;
+        result
+    }
+
     /// `refresh` on the held lease, after a command and between the watcher's samples.
     fn refresh_growth(&mut self) {
         let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
@@ -285,6 +383,25 @@ impl Door<'_> {
         };
         if let Some(detail) = refresh(lease, g, &self.build_dir, MEASURE_EVERY) {
             self.overrun(detail);
+        }
+    }
+
+    /// Put what the build wrote in its summary, as `extra.disk`. The overrun warning names only
+    /// the size at the crossing, so nine builds that passed 12 GiB on 2026-12-20 left no record
+    /// of how far they went, and the budget could not be sized from them.
+    fn record_disk(&mut self) {
+        let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
+            return;
+        };
+        let warning = refresh(lease, g, &self.build_dir, Duration::ZERO);
+        let disk = json!({"written_bytes": g.written,
+            "reserved_bytes": lease.meta["reservations"][&g.device],
+            "started_as": lease.meta["kind"], "planned_steps": g.steps, "raise_waited_s": g.waited});
+        if let Some(detail) = warning {
+            self.overrun(detail);
+        }
+        if let Ok(run) = self.bindings.run() {
+            run.extra["disk"] = disk;
         }
     }
 
@@ -300,13 +417,22 @@ impl Door<'_> {
     /// leases (36 min to 2 h old) had no `consumed` at all, so each was charged its full
     /// 12 GiB and a gate's builds were refused admission with 172 GiB free.
     fn command_measured(&mut self, op: &str, a: Value) -> Result<Value> {
-        let (Some(lease), Some(g)) = (self.reservation.take(), self.growth.take()) else {
+        let (Some(lease), Some(mut g)) = (self.reservation.take(), self.growth.take()) else {
             return self.bindings.call(op, a);
         };
+        let full = a["stage"] == closing_ninja(&self.args);
+        if full {
+            g.progress.log = self.bindings.run().ok().map(|run| run.dir.join("commands"));
+        }
         let dir = self.build_dir.clone();
+        let waits = self.bindings.run().ok().map(|run| run.dir.join(crate::cell_cache::WAITS));
         let bindings = &mut self.bindings;
-        let (result, lease, g, warnings) =
-            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a));
+        let (result, lease, mut g, warnings) = relayed(waits.as_deref(), &mut |line| println!("{line}"), || {
+            measured(lease, g, &dir, MEASURE_EVERY, || bindings.call(op, a))
+        });
+        if full {
+            g.progress = Progress { left: Some(0), ..Progress::default() };
+        }
         self.reservation = Some(lease);
         self.growth = Some(g);
         for w in warnings {
@@ -316,20 +442,28 @@ impl Door<'_> {
         result
     }
 
-    /// `diskspace.reserve(repo, "build")`, held until `build_reservation_close`.
+    /// `diskspace.reserve(repo, "build" | "build-tests")`, held until `build_reservation_close`.
     fn reserve(&mut self) -> Result<()> {
         use vibeos_build::diskspace;
         let env: Environment = std::env::vars().collect();
         let root = crate::cli_front::hostlock_dir(&env).join("disk");
-        let tmp = env.get("TMPDIR").filter(|s| !s.is_empty()).map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
-        let paths = diskspace::volume_paths(self.repo(), &env, &tmp, Path::new("/etc/vibeos/disk-backing-mounts"))?;
-        let volumes = diskspace::filesystems(&paths)?;
-        let wait = env
-            .get("VIBEOS_DISK_WAIT_SECONDS")
-            .and_then(|v| v.trim().parse::<f64>().ok())
-            .unwrap_or(1800.0)
-            .max(0.0);
-        let lease = diskspace::reserve(&root, "build", &volumes, self.repo(), wait, 15.0, &mut |m| {
+        let paths = disk_volumes(self.repo(), &env)?;
+        let wait = disk_wait(&env);
+        if let Some(stale) = diskspace::stale_policy(&root) {
+            println!("[disk] WARNING: {stale}");
+        }
+        // A test tree (`--test-tree`) writes host tools, import libs and the named suites,
+        // not an OS: its own, smaller budget.
+        // An existing build dir starts small: `resize_hold` sets the rest before ninja runs.
+        let warm = !self.cold && self.build_dir.join("build.ninja").is_file() && self.build_dir.join(".ninja_log").is_file();
+        let kind = if self.args["test_tree"] == true {
+            "build-tests"
+        } else if warm {
+            "build-warm"
+        } else {
+            "build"
+        };
+        let lease = diskspace::reserve(&root, kind, || diskspace::filesystems(&paths), self.repo(), wait, 15.0, &mut |m| {
             println!("{m}");
             let _ = std::io::stdout().flush();
         })?;
@@ -339,8 +473,46 @@ impl Door<'_> {
         if let Ok(device) = device {
             let baseline = vibeos_build::prune::disk_usage_bytes(&self.build_dir).unwrap_or(0);
             let last = Instant::now().checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
-            self.growth = Some(Growth { root, device, baseline, last, warned: false });
+            self.growth = Some(Growth {
+                root,
+                device,
+                baseline,
+                wrote_before: diskspace::tree_writes(std::process::id()),
+                written: 0,
+                steps: None,
+                waited: 0.0,
+                progress: Progress::default(),
+                last,
+                warned: false,
+            });
         }
+        Ok(())
+    }
+
+    /// `build_reservation_size`: hold what `steps` planned ninja steps may write. A build dir
+    /// that is new or was cleaned keeps the whole budget it started with.
+    fn resize_hold(&mut self, steps: Option<u64>) -> Result<()> {
+        use vibeos_build::diskspace;
+        let (Some(lease), Some(g)) = (self.reservation.as_mut(), self.growth.as_mut()) else {
+            return Ok(());
+        };
+        g.steps = steps;
+        if lease.meta["kind"] != "build-warm" {
+            return Ok(());
+        }
+        let env: Environment = std::env::vars().collect();
+        let repo = self.bindings.repo.to_path_buf();
+        let paths = disk_volumes(&repo, &env)?;
+        // Measured now: the last sample may be a minute old.
+        refresh(lease, g, &self.build_dir, Duration::ZERO);
+        let total = diskspace::planned_bytes(diskspace::build_budget(&g.root)?, steps)
+            .max(g.written.saturating_add(diskspace::TAIL_BYTES));
+        let written = std::collections::BTreeMap::from([(g.device.clone(), g.written)]);
+        g.waited = lease.resize(&g.root, total, &written, || diskspace::filesystems(&paths), disk_wait(&env), 15.0,
+            diskspace::YIELD_SECONDS, &mut |m| {
+                println!("[disk] {m}");
+                let _ = std::io::stdout().flush();
+            })?;
         Ok(())
     }
 
@@ -370,6 +542,27 @@ impl Door<'_> {
                 Err(e) => json!({"error": e.message}),
             },
         }
+    }
+
+    /// Record the outer result and close the artifact supervisor as the FIRST act of
+    /// `finalize`, while the run can still take a stage. The entry used to do both after
+    /// `build_locked` returned -- after the run was finalized and summary.json written -- so a
+    /// close-time failure ("supervisor toolchain/runtime changed during outer build") went to
+    /// `fail()`, whose `set_run` hit the finalized run: the build exited 1 saying only "native
+    /// operation after its run was finalized", with a WARN summary (2026-12-12, vibeos-vbscript
+    /// 20261212-043529-b3MZCe). Now that failure is the run's own ARTIFACT_STORE_FAIL stage.
+    fn settle_supervisor(&mut self) -> Result<()> {
+        let Some(mut sup) = self.supervisor.take() else {
+            return Ok(());
+        };
+        self.supervisor_settled = true;
+        let code = if matches!(self.bindings.run()?.verdict(), "OK" | "WARN") { 0 } else { 1 };
+        let recorded = rt::record_outer_result(sup.path(), code);
+        let closed = sup.close(None).map(|_| ());
+        if let Err(error) = recorded.and(closed) {
+            supervisor_failed(self.bindings.run()?, &self.build_dir, code, &error.message)?;
+        }
+        Ok(())
     }
 
     fn locked(&mut self, a: &Value) -> Result<Value> {
@@ -455,7 +648,7 @@ impl Door<'_> {
                 Err(e) => Ok(json!({"ok": false, "why": [format!("payloads/compile.py: ERROR: {}", e.message)]})),
             },
             "payload_stamp" => self.op("payload_build_write_stamp", json!({"build_dir": bd, "environ": payload_env()})),
-            "store_gc" => match rt::scheduled_gc(Path::new(a["store"].as_str().unwrap_or("")), None, false) {
+            "store_gc" => match crate::store_gc::after_build(Path::new(a["store"].as_str().unwrap_or(""))) {
                 Ok(v) => Ok(json!(v)),
                 Err(e) => Ok(json!({"error": e.message})),
             },
@@ -508,6 +701,10 @@ impl Door<'_> {
             "binary_lints" => {
                 let run = self.bindings.run()?;
                 crate::cli_check::binary_lints(run, &repo, &arch, a["strict"] == true, &python)?;
+                if let Some(line) = crate::land_lints::after_build(&run.state()["stages"]) {
+                    let notes = run.extra["notes"].as_array().cloned().unwrap_or_default();
+                    run.extra["notes"] = notes.into_iter().chain([json!(line)]).collect();
+                }
                 Ok(Value::Null)
             }
             "source_lints" => {
@@ -563,6 +760,21 @@ fn payload_env() -> Value {
     Value::Object(m)
 }
 
+/// The artifact store failed while the run is still open: the build's outputs cannot be
+/// trusted, so a build that had succeeded loses its stamp (as the entry's own
+/// ARTIFACT_STORE_FAIL path does) and the run fails with the store's reason.
+fn supervisor_failed(run: &mut Run, build_dir: &Path, code: i64, error: &str) -> Result<()> {
+    if code == 0 {
+        match fs::remove_file(build_dir.join(vibeos_build::provenance::STAMP_NAME)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    run.classification = "ARTIFACT_STORE_FAIL".into();
+    run.add(crate::cli_run::Stage::new("artifact-store", "fail", error.to_owned()));
+    Ok(())
+}
+
 impl Host for Door<'_> {
     fn call(&mut self, op: &str, a: Value) -> Result<Value> {
         match op {
@@ -585,7 +797,7 @@ impl Host for Door<'_> {
                     std::env::var("VIBEOS_HOST_LOCK_TIMEOUT").ok().and_then(|v| v.parse().ok()).unwrap_or(3600.0)
                 };
                 let build = PathBuf::from(a["build"].as_str().unwrap_or(""));
-                match self.acquire_build_dir(&build, timeout,
+                match acquire_build_dir(&build, timeout,
                     json!({"arch": "i386", "reader": "amd64 SysWOW64 staging"}))? {
                     Some(f) => {
                         self.source_locks.push(f);
@@ -598,6 +810,10 @@ impl Host for Door<'_> {
                 self.reserve()?;
                 Ok(Value::Null)
             }
+            "build_reservation_size" => {
+                self.resize_hold(a["steps"].as_u64())?;
+                Ok(Value::Null)
+            }
             "build_reservation_close" => {
                 self.reservation = None;
                 self.growth = None;
@@ -605,30 +821,28 @@ impl Host for Door<'_> {
             }
             "build_locked" => self.locked(&a),
             "build_supervised" => {
-                // `_build_supervised` is a fresh EntryBindings sharing only the run and the
-                // args: its own locks, reservation and supervisor, all closed on return.
                 let repo = self.repo().to_path_buf();
                 let kwargs = self.entry_kwargs();
-                let outer = (
-                    self.policy_lock.take(),
-                    self.dir_lock.take(),
-                    std::mem::take(&mut self.source_locks),
-                    self.reservation.take(),
-                    self.growth.take(),
-                    self.supervisor.take(),
-                );
-                let result = vibeos_build::cli_build_entry::dispatch(
-                    &repo,
-                    &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
-                    self,
-                );
-                self.close_supervisor();
-                self.close_resources();
-                (self.policy_lock, self.dir_lock, self.source_locks, self.reservation, self.growth, self.supervisor) = outer;
-                result
+                let arch = kwargs["arch"].as_str().unwrap_or("").to_owned();
+                let store = self.store_root();
+                let result = self.supervised_scope(|door| {
+                    vibeos_build::cli_build_entry::dispatch(
+                        &repo,
+                        &json!({"op": "cli_build_entry_supervised", "kwargs": kwargs}),
+                        door,
+                    )
+                })?;
+                if self.args["publish_seed"] == true && result == 0 {
+                    let record = crate::cli_seed::root()
+                        .and_then(|seeds| crate::cli_seed::publish(&repo, &arch, &seeds, &store))
+                        .map_err(|e| format!("the build is green, but --publish-seed failed: {e}"))?;
+                    println!("[seed] published build-{arch} of {}", record["commit"]);
+                }
+                Ok(result)
             }
             "build_supervisor_open" => Ok(self.open_supervisor(&a)),
             "build_supervisor_close" => Ok(self.close_supervisor()),
+            "build_supervisor_record" if self.supervisor_settled => Ok(Value::Null),
             "build_supervisor_record" => {
                 rt::record_outer_result(Path::new(a["path"].as_str().unwrap_or("")), a["code"].as_i64().unwrap_or(1))?;
                 Ok(Value::Null)
@@ -647,12 +861,27 @@ impl Host for Door<'_> {
                 for tree in std::mem::take(&mut self.hooks) {
                     self.mechanism("failure_moved", json!({"tree": tree}))?;
                 }
+                self.settle_supervisor()?;
+                self.record_disk();
                 self.bindings.call(op, a)
             }
             "command" => self.command_measured(op, a),
             _ => self.bindings.call(op, a),
         }
     }
+}
+
+fn disk_volumes(repo: &Path, env: &Environment) -> Result<Vec<PathBuf>> {
+    let tmp = env.get("TMPDIR").filter(|s| !s.is_empty()).map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
+    vibeos_build::diskspace::volume_paths(repo, env, &tmp, Path::new("/etc/vibeos/disk-backing-mounts"))
+}
+
+/// How long a build waits for disk that others hold, in seconds.
+fn disk_wait(env: &Environment) -> f64 {
+    env.get("VIBEOS_DISK_WAIT_SECONDS")
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .unwrap_or(1800.0)
+        .max(0.0)
 }
 
 const MEASURE_EVERY: Duration = Duration::from_secs(60);
@@ -672,8 +901,15 @@ fn refresh(
     }
     g.last = Instant::now();
     let now = vibeos_build::prune::disk_usage_bytes(build_dir).ok()?;
+    let wrote = vibeos_build::diskspace::tree_writes(std::process::id());
+    // Never back down: a process that leaves the tree takes its count with it.
+    g.written = g
+        .written
+        .max(now.saturating_sub(g.baseline))
+        .max(wrote.saturating_sub(g.wrote_before));
+    g.progress.sample();
     lease
-        .record_consumed(&g.root, &g.device, now.saturating_sub(g.baseline))
+        .record_progress(&g.root, &g.device, g.written, g.progress.left)
         .ok()?;
     if g.warned {
         return None;
@@ -683,7 +919,7 @@ fn refresh(
     let gib = |n: u64| n as f64 / vibeos_build::diskspace::GIB;
     Some(format!(
         "this build has written {:.1} GiB to device {device}, past its {:.1} GiB \
-         reservation: the build budget in diskspace::REQUESTS is too small",
+         reservation: what diskspace.rs holds for this many steps is too small",
         gib(used),
         gib(budget)
     ))
@@ -714,12 +950,102 @@ fn measured<T>(
     })
 }
 
+/// Run `f` and hand `print` every line that is added to `file` meanwhile, within a second.
+fn relayed<T: Send>(file: Option<&Path>, print: &mut (dyn FnMut(&str) + Send), f: impl FnOnce() -> T) -> T {
+    use std::io::{Read, Seek, SeekFrom};
+    let Some(file) = file else { return f() };
+    let mut at = fs::metadata(file).map_or(0, |m| m.len());
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|s| {
+        s.spawn(move || loop {
+            let last = !matches!(wait.recv_timeout(Duration::from_secs(1)), Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+            let mut new = String::new();
+            if let Ok(mut from) = fs::File::open(file) {
+                let _ = from.seek(SeekFrom::Start(at)).and_then(|_| from.read_to_string(&mut new));
+            }
+            // A line still being written waits for its end.
+            let whole = new.rfind('\n').map_or(0, |i| i + 1);
+            new[..whole].lines().for_each(&mut *print);
+            at += whole as u64;
+            if last {
+                return;
+            }
+        });
+        let result = f();
+        drop(done);
+        result
+    })
+}
+
+/// The ninja stage whose edge count says what a build has left. In a full build ninja-prime's
+/// edges do not; in a headers-only one they are all there is.
+fn closing_ninja(args: &Value) -> &'static str {
+    if args["headers_only"] == true {
+        "ninja-prime"
+    } else if args["test_tree"] == true {
+        "ninja-tests"
+    } else if args["usermode"] == true {
+        "ninja-usermode"
+    } else {
+        "ninja"
+    }
+}
+
+/// How many ninja edges the build has left, read from the running command's own log.
+#[derive(Default)]
+struct Progress {
+    /// The run's `commands` dir while the full ninja step runs.
+    log: Option<PathBuf>,
+    total: Option<u64>,
+    left: Option<u64>,
+}
+
+impl Progress {
+    /// Believe a count only once a second sample agrees the total is not growing: room given
+    /// back on a step's first few edges could not be taken back from whoever got it.
+    fn sample(&mut self) {
+        let Some((done, total)) = self.log.as_deref().and_then(running_progress) else {
+            return;
+        };
+        self.left = self
+            .total
+            .is_some_and(|before| total <= before)
+            .then(|| total.saturating_sub(done));
+        self.total = Some(total);
+    }
+}
+
+/// Ninja's progress in the one command under `commands` that has not exited. Its receipt
+/// (`exit.json`) is there from the start, and empty until it exits.
+fn running_progress(commands: &Path) -> Option<(u64, u64)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let dir = fs::read_dir(commands)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|d| fs::metadata(d.join("exit.json")).map_or(true, |m| m.len() == 0))
+        .max_by_key(|d| fs::metadata(d).and_then(|m| m.modified()).ok())?;
+    let mut f = fs::File::open(dir.join("stdout.log")).ok()?;
+    let size = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(size.saturating_sub(256 << 10))).ok()?;
+    let mut tail = Vec::new();
+    f.read_to_end(&mut tail).ok()?;
+    vibeos_build::diskspace::ninja_progress(&String::from_utf8_lossy(&tail))
+}
+
 /// The build dir's growth since its disk reservation: `device` is the lease key it is
 /// recorded under (the build dir lives on the worktree's device).
 struct Growth {
     root: PathBuf,
     device: String,
     baseline: u64,
+    /// This process tree's writes before the reservation, and the most seen written since.
+    wrote_before: u64,
+    written: u64,
+    /// Ninja's planned step count, which sized the hold, and the seconds the raise waited.
+    steps: Option<u64>,
+    waited: f64,
+    progress: Progress,
     last: Instant,
     warned: bool,
 }
@@ -727,6 +1053,38 @@ struct Growth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_seeded_amd64_build_asks_for_i386_before_it_copies_anything() {
+        let repo = tempfile::tempdir().unwrap();
+        let why = |arch: &str, args: Value| seed_needs_i386(repo.path(), arch, &args);
+        assert!(why("amd64", json!({})).unwrap().contains("build --arch i386 --seed"));
+        assert!(why("amd64", json!({"no_wow64_stage": true})).is_none());
+        assert!(why("i386", json!({})).is_none());
+        std::fs::create_dir(repo.path().join("build-i386")).unwrap();
+        assert!(why("amd64", json!({})).is_none());
+    }
+
+    #[test]
+    fn a_cells_wait_is_printed_while_the_command_still_runs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("cell-waits.log");
+        fs::write(&file, "from an earlier command\n").unwrap();
+        let add = |t: &str| {
+            use std::io::Write;
+            fs::File::options().append(true).open(&file).unwrap().write_all(t.as_bytes()).unwrap();
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let got = relayed(Some(&file), &mut |l| tx.send(l.to_owned()).unwrap(), || {
+            add("msvcrt.exe waits\nhalf a");
+            let first = rx.recv_timeout(Duration::from_secs(60)).unwrap();
+            add(" line\n");
+            first
+        });
+        assert_eq!(got, "msvcrt.exe waits");
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["half a line"]);
+        assert_eq!(relayed(None, &mut |_| panic!(), || 7), 7);
+    }
 
     #[test]
     fn growth_is_recorded_while_a_long_command_runs_not_only_after_it() {
@@ -740,6 +1098,11 @@ mod tests {
             root: root.clone(),
             device: "1".into(),
             baseline: 0,
+            wrote_before: vibeos_build::diskspace::tree_writes(std::process::id()),
+            written: 0,
+            steps: None,
+            waited: 0.0,
+            progress: Progress::default(),
             last: Instant::now() - Duration::from_secs(1),
             warned: false,
         };
@@ -757,5 +1120,136 @@ mod tests {
         assert!(during >= 4 << 20, "consumed during the command: {during}");
         assert!(warnings.is_empty());
         assert!(lease.meta["consumed"]["1"].as_u64().unwrap() >= 4 << 20);
+    }
+
+    #[test]
+    fn a_headers_only_build_is_measured_by_its_prime_stage() {
+        assert_eq!(closing_ninja(&json!({"headers_only": true})), "ninja-prime");
+        assert_eq!(closing_ninja(&json!({"headers_only": false})), "ninja");
+        assert_eq!(closing_ninja(&json!({})), "ninja");
+    }
+
+    #[test]
+    fn edges_left_are_believed_on_the_second_sample_and_read_from_the_running_command() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (old, live) = (tmp.path().join("cmd-old"), tmp.path().join("cmd-live"));
+        for d in [&old, &live] {
+            fs::create_dir_all(d).unwrap();
+        }
+        fs::write(old.join("exit.json"), "{}").unwrap();
+        fs::write(old.join("stdout.log"), "[2/2] headers\n").unwrap();
+        // The supervisor creates the receipt empty at the start and fills it in at the exit.
+        fs::write(live.join("exit.json"), "").unwrap();
+        let log = |text: &str| fs::write(live.join("stdout.log"), text).unwrap();
+        let mut p = Progress { log: Some(tmp.path().into()), ..Progress::default() };
+        let mut left = |text: &str| {
+            log(text);
+            p.sample();
+            p.left
+        };
+        assert_eq!(left("[0/2] Re-checking globbed directories...\n"), None);
+        assert_eq!(left("[1/9] a\n"), None, "one sample proves nothing");
+        assert_eq!(left("[3/900] a\n"), None, "the total grew: not settled");
+        assert_eq!(left("[10/880] a\n"), Some(870), "restat shrinks it");
+        assert_eq!(left("[860/870] a\n"), Some(10));
+    }
+
+    /// The door's real `build_supervised` scope, the one the full-build path takes. The
+    /// nested build must see the outer reservation (or none of its commands is measured),
+    /// and the caller must still hold it afterwards; the locks are the nested scope's own.
+    #[test]
+    fn the_supervised_build_runs_under_the_outer_reservation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("disk");
+        let volumes = vec![json!({"device": "1", "path": "/fixture", "free_bytes": 100u64 << 30})];
+        let lease = vibeos_build::diskspace::claim_lease(&root, "build", &volumes, tmp.path()).unwrap();
+        let mut door = Door {
+            bindings: Bindings { repo: tmp.path(), run: None },
+            args: json!({}),
+            arch: "amd64".into(),
+            cfg: json!({}),
+            build_dir: tmp.path().join("build-amd64"),
+            cold: false,
+            hooks: Vec::new(),
+            policy_lock: Some(fs::File::open(tmp.path()).unwrap()),
+            dir_lock: None,
+            source_locks: Vec::new(),
+            reservation: Some(lease),
+            growth: Some(Growth {
+                root: root.clone(),
+                device: "1".into(),
+                baseline: 0,
+                wrote_before: 0,
+                written: 0,
+                steps: None,
+                waited: 0.0,
+                progress: Progress::default(),
+                last: Instant::now(),
+                warned: false,
+            }),
+            supervisor: None,
+            supervisor_settled: false,
+        };
+        let inside = door.supervised_scope(|d| {
+            (d.reservation.is_some(), d.growth.is_some(), d.policy_lock.is_some())
+        });
+        assert_eq!(inside, (true, true, false), "reservation, growth, outer lock");
+        assert!(door.reservation.is_some() && door.growth.is_some());
+        assert!(door.policy_lock.is_some(), "the outer lock comes back");
+        assert_eq!(vibeos_build::diskspace::live(&root, false).unwrap().len(), 1);
+    }
+
+    /// A supervisor that fails at close, settled inside `finalize`: the failure reaches
+    /// summary.json and the exit code, the build loses its stamp, and a call that still comes
+    /// after finalize names itself instead of exiting 1 with a bare message.
+    #[test]
+    fn a_supervisor_failure_settled_in_finalize_fails_the_run_it_belongs_to() {
+        let tmp = tempfile::tempdir().unwrap();
+        let build = tmp.path().join("build-amd64");
+        fs::create_dir_all(&build).unwrap();
+        let stamp = build.join(vibeos_build::provenance::STAMP_NAME);
+        fs::write(&stamp, "{}").unwrap();
+        let mut run = Run::new("door-test", "amd64").unwrap();
+        let dir = run.dir.clone();
+        run.add(crate::cli_run::Stage::new(
+            "warm-build",
+            "warn",
+            "cargo incremental",
+        ));
+        supervisor_failed(
+            &mut run,
+            &build,
+            0,
+            "supervisor toolchain/runtime changed during outer build",
+        )
+        .unwrap();
+        assert!(!stamp.exists(), "a build whose store failed keeps no stamp");
+
+        let mut bindings = Bindings {
+            repo: tmp.path(),
+            run: Some(run),
+        };
+        let code = bindings.call("finalize", json!({})).unwrap();
+        let summary: Value =
+            serde_json::from_slice(&fs::read(dir.join("summary.json")).unwrap()).unwrap();
+        let late = bindings
+            .call("set_run", json!({"classification": "X"}))
+            .unwrap_err();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(code, json!(1));
+        assert_eq!(summary["verdict"], "FAIL");
+        assert_eq!(summary["classification"], "ARTIFACT_STORE_FAIL");
+        let last = summary["stages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
+        assert_eq!(
+            (last["name"].as_str(), last["status"].as_str()),
+            (Some("artifact-store"), Some("fail"))
+        );
+        assert!(late.message.contains("`set_run`"), "{}", late.message);
     }
 }

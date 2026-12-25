@@ -267,6 +267,20 @@ pub(crate) unsafe fn qsort_rs(
 }
 mod memops;
 use memops::*;
+
+/// A conversion saturated: ERANGE where the image has an errno (ntdll), nothing in the kernel.
+#[cfg(feature = "cabi")]
+#[inline(always)]
+pub(crate) unsafe fn errno_range(over: bool) {
+    #[cfg(feature = "ntdll-errno")]
+    if over {
+        extern "C" {
+            fn _errno() -> *mut i32;
+        }
+        *_errno() = 34;
+    }
+    let _ = over;
+}
 #[cfg(feature = "cabi")]
 mod generated;
 #[cfg(feature = "cabi")]
@@ -281,6 +295,10 @@ mod streamout;
 pub use streamout::*;
 mod math;
 pub use math::*;
+#[cfg(all(target_arch = "x86", feature = "win32-pow"))]
+mod pow_win32;
+#[cfg(all(target_arch = "x86", any(cnt_libm, feature = "win32-pow")))]
+mod x87_nan;
 #[cfg(feature = "cabi")]
 mod strtod;
 #[cfg(feature = "cabi")]
@@ -293,3 +311,9 @@ pub use wcs::*;
 mod search;
 #[cfg(feature = "cabi")]
 pub use search::*;
+// libcntpr's va_list printf shells. Windows only: `va_list` is a by-value `char*` there,
+// and on cnt-difftest's Linux host a #[no_mangle] vsprintf would shadow glibc's.
+#[cfg(all(feature = "cabi", windows))]
+mod printf_shells;
+#[cfg(all(feature = "cabi", windows))]
+pub use printf_shells::*;

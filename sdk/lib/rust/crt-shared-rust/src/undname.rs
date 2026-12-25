@@ -330,17 +330,17 @@ unsafe extern "C" fn str_array_push(
 
     if (*a).alloc == 0 {
         (*a).alloc = 32;
-        new = und_alloc(sym, (*a).alloc * core::mem::size_of_val(&(*(*a).elts.add(0))) as u32) as *mut *mut core::ffi::c_char;
+        new = und_alloc(sym, (*a).alloc * core::mem::size_of::<*mut i8>() as u32) as *mut *mut core::ffi::c_char;
         if new.is_null() {
             return FALSE;
         }
         (*a).elts = new;
     } else if (*a).max >= (*a).alloc {
-        new = und_alloc(sym, ((*a).alloc * 2) * core::mem::size_of_val(&(*(*a).elts.add(0))) as u32) as *mut *mut core::ffi::c_char;
+        new = und_alloc(sym, ((*a).alloc * 2) * core::mem::size_of::<*mut i8>() as u32) as *mut *mut core::ffi::c_char;
         if new.is_null() {
             return FALSE;
         }
-        memcpy(new as *mut core::ffi::c_void, (*a).elts as *const core::ffi::c_void, ((*a).alloc * (core::mem::size_of_val(&(*(*a).elts.add(0))) as usize) as u32) as usize);
+        memcpy(new as *mut core::ffi::c_void, (*a).elts as *const core::ffi::c_void, ((*a).alloc * (core::mem::size_of::<*mut i8>() as usize) as u32) as usize);
         (*a).alloc *= 2;
         (*a).elts = new;
     }
@@ -1651,7 +1651,9 @@ unsafe extern "C" fn symbol_demangle(sym: *mut parsed_symbol) -> u8 {
         if (*sym).flags & UNDNAME_NO_ARGUMENTS != 0 {
             let mut ct: datatype_t = core::mem::zeroed();
 
-            if demangle_datatype(sym, &mut ct, 0) != 0 {
+            // Text left over after the type means it was not a type name: Windows then
+            // returns the input unchanged.
+            if demangle_datatype(sym, &mut ct, 0) != 0 && *(*sym).current == 0 {
                 (*sym).result = str_printf!(sym, b"%s%s\0".as_ptr() as *const i8, ct.left, ct.right);
                 ret = (TRUE) as u8;
             }

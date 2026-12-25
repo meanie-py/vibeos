@@ -54,7 +54,10 @@ pub struct _RSDT {
 pub type RSDT = _RSDT;
 pub type PRSDT = *mut _RSDT;
 
-#[repr(C)]
+// acpi.h declares it under <pshpack1.h>: the firmware table puts Tables[] at offset 36, right
+// after the 36-byte header, so the 64-bit entries are only 4-byte aligned. An unpacked
+// struct put Tables at 40 and read every XSDT entry 4 bytes late.
+#[repr(C, packed)]
 pub struct _XSDT {
     pub Header: DESCRIPTION_HEADER,
     pub Tables: [PHYSICAL_ADDRESS; 1usize],
@@ -421,8 +424,11 @@ pub unsafe extern "system" fn PciGetAcpiTable(TableCode: u32) -> *mut core::ffi:
             PhysicalAddress.QuadPart = *((*Rsdt).Tables.as_ptr() as *const u32)
                 .offset(CurrentEntry as isize) as i64;
         } else {
-            PhysicalAddress = *((*Xsdt).Tables.as_ptr() as *const PHYSICAL_ADDRESS)
-                .offset(CurrentEntry as isize);
+            // Tables is at offset 36 of the packed table: unaligned 64-bit entries.
+            PhysicalAddress = core::ptr::read_unaligned(
+                (core::ptr::addr_of!((*Xsdt).Tables) as *const PHYSICAL_ADDRESS)
+                    .offset(CurrentEntry as isize),
+            );
         }
 
         Header = MmMapIoSpace(
@@ -885,7 +891,7 @@ pub unsafe extern "system" fn PciBuildHackTable(KeyHandle: HANDLE) -> NTSTATUS {
 #[no_mangle]
 pub unsafe extern "system" fn PciGetDebugPorts(DebugKey: HANDLE) -> NTSTATUS {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
         b"PciGetDebugPorts\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/bus/pcix/init.c\0".as_ptr() as *const core::ffi::c_char,
         683i32,

@@ -116,6 +116,7 @@ unsafe fn IopUnloadSafeCompletionInner(
 }
 
 unsafe fn IopFreeMiniPacket(Packet: PIOP_MINI_COMPLETION_PACKET) {
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     let Prcb = KeGetCurrentPrcb();
     let mut List: PNPAGED_LOOKASIDE_LIST;
 
@@ -193,6 +194,7 @@ pub unsafe extern "system" fn IoSetIoCompletion(
     let ApcContext = opaque_ptr(ApcContext);
     let Queue = IoCompletion as PKQUEUE;
     let mut List: PNPAGED_LOOKASIDE_LIST;
+    // PRCB: stale-ok, statistics only: a migrated thread counts on the CPU it left
     let Prcb = KeGetCurrentPrcb();
     let mut Packet: PIOP_MINI_COMPLETION_PACKET;
 
@@ -436,10 +438,14 @@ pub unsafe extern "system" fn NtQueryIoCompletion(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Queue) = crate::HANDLE_REFS.adopt(Queue) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         Status = 'seh: {
             if let Err(e) = ntkrnl_sys::probe::write_user(
                 core::ptr::addr_of_mut!((*(IoCompletionInformation as PIO_COMPLETION_BASIC_INFORMATION)).Depth),
-                KeReadStateQueue(Queue),
+                KeReadStateQueue(Queue.as_ptr()),
                 PreviousMode,
             ) {
                 break 'seh e;
@@ -457,7 +463,7 @@ pub unsafe extern "system" fn NtQueryIoCompletion(
             STATUS_SUCCESS
         };
 
-        ObDereferenceObject(Queue as PVOID);
+        drop(Queue);
     }
 
     Status
@@ -538,7 +544,11 @@ pub unsafe extern "system" fn NtRemoveIoCompletion(
     );
 
     if Status >= 0 {
-        ListEntry = KeRemoveQueue(Queue, PreviousMode, TimeoutPtr);
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Queue) = crate::HANDLE_REFS.adopt(Queue) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
+        ListEntry = KeRemoveQueue(Queue.as_ptr(), PreviousMode, TimeoutPtr);
 
         if (ListEntry as NTSTATUS == STATUS_TIMEOUT) || (ListEntry as NTSTATUS == STATUS_USER_APC) {
             Status = ListEntry as NTSTATUS;
@@ -559,7 +569,7 @@ pub unsafe extern "system" fn NtRemoveIoCompletion(
             };
         }
 
-        ObDereferenceObject(Queue as PVOID);
+        drop(Queue);
     }
 
     Status
@@ -690,9 +700,13 @@ pub unsafe extern "system" fn NtRemoveIoCompletionEx(
         return Status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Queue) = crate::HANDLE_REFS.adopt(Queue) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     let mut Entries: [PLIST_ENTRY; REMOVE_EX_BATCH] = [core::ptr::null_mut(); REMOVE_EX_BATCH];
     let Got = KeRemoveQueueEx(
-        Queue,
+        Queue.as_ptr(),
         PreviousMode,
         Alertable,
         TimeoutPtr,
@@ -731,7 +745,7 @@ pub unsafe extern "system" fn NtRemoveIoCompletionEx(
         }
     }
 
-    ObDereferenceObject(Queue as PVOID);
+    drop(Queue);
     Status
 }
 
@@ -759,8 +773,12 @@ pub unsafe extern "system" fn NtSetIoCompletion(
     );
 
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Queue) = crate::HANDLE_REFS.adopt(Queue) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         Status = IoSetIoCompletion(
-            Queue as PVOID,
+            Queue.as_ptr() as PVOID,
             CompletionKey,
             CompletionContext,
             CompletionStatus,
@@ -768,7 +786,7 @@ pub unsafe extern "system" fn NtSetIoCompletion(
             1u8,
         );
 
-        ObDereferenceObject(Queue as PVOID);
+        drop(Queue);
     }
 
     Status

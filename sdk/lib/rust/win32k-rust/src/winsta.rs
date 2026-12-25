@@ -47,7 +47,6 @@ extern "C" {
     #[link_name = "_MmCopyToCaller"]
     fn _MmCopyToCaller(Target: PVOID, Source: PVOID, Bytes: UINT) -> NTSTATUS;
     fn wcslen(s: *const u16) -> usize;
-    fn wcschr(s: *const u16, c: u16) -> *mut u16;
     fn _wcsnicmp(a: *const u16, b: *const u16, n: usize) -> i32;
     fn _scwprintf(format: *const u16, ...) -> i32;
     // ntoskrnl exports `_snwprintf` (cdecl); supports the %wZ UNICODE_STRING
@@ -351,17 +350,31 @@ pub unsafe extern "system" fn IntWinStaObjectParse(Parameters: PVOID) -> NTSTATU
         return STATUS_SUCCESS;
     }
 
-    /* Check for leading slash */
-    if *(*RemainingName).Buffer == OBJ_NAME_PATH_SEPARATOR {
-        /* Skip it */
-        (*RemainingName).Buffer = (*RemainingName).Buffer.add(1);
-        (*RemainingName).Length -= core::mem::size_of::<u16>() as u16;
-        (*RemainingName).MaximumLength -= core::mem::size_of::<u16>() as u16;
+    // The object manager keeps the captured name stable during this parse.
+    // Preserve wcschr's stop at the first zero, without requiring a terminator
+    // after the counted text. Finish reading before advancing the descriptor.
+    let name = *RemainingName;
+    let parts = kernel_safety::UnicodeParts {
+        buffer: name.Buffer,
+        length: name.Length,
+        maximum_length: name.MaximumLength,
+    };
+    let Ok((leading, nested)) = parts.with_units(|text| {
+        let leading = text.first() == Some(&OBJ_NAME_PATH_SEPARATOR);
+        let nested = text[usize::from(leading)..]
+            .iter()
+            .take_while(|&&c| c != 0)
+            .any(|&c| c == OBJ_NAME_PATH_SEPARATOR);
+        (leading, nested)
+    }) else {
+        return STATUS_OBJECT_PATH_INVALID;
+    };
+    if leading {
+        (*RemainingName).Buffer = name.Buffer.wrapping_add(1);
+        (*RemainingName).Length = name.Length - 2;
+        (*RemainingName).MaximumLength = name.MaximumLength - 2;
     }
-
-    /* Check if there is still a slash */
-    if !wcschr((*RemainingName).Buffer, OBJ_NAME_PATH_SEPARATOR).is_null() {
-        /* In this case, fail */
+    if nested {
         return STATUS_OBJECT_PATH_INVALID;
     }
 
@@ -991,7 +1004,7 @@ unsafe fn BuildUserModeWindowStationName(
      */
     Teb = NtCurrentTeb() as PTEB;
     if !Teb.is_null()
-        && (StrSize as usize <= core::mem::size_of_val(&(*Teb).StaticUnicodeBuffer))
+        && (StrSize as usize <= core::mem::size_of::<[u16; 261]>())
     {
         /* Remember the TEB's static unicode string address for later */
         *TebStaticUnicodeString = core::ptr::addr_of_mut!((*Teb).StaticUnicodeString);

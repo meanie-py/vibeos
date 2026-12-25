@@ -879,18 +879,18 @@ impl Store {
             .iter()
             .map(|a| text(a, "supervisor pin inventory"))
             .collect::<StoreResult<Vec<_>>>()?;
-        let sorted: BTreeSet<_> = names.iter().copied().collect();
-        if names != sorted.into_iter().collect::<Vec<_>>() {
+        if names.windows(2).any(|w| w[0] >= w[1]) {
             return Err(corrupt("noncanonical supervisor pin inventory"));
         }
-        for a in names {
+        for a in &names {
             key(a)?;
         }
         let forced = record["forced_actions"]
             .as_object()
             .ok_or_else(|| corrupt("invalid supervisor forced-build inventory"))?;
         if forced.iter().any(|(k, v)| {
-            !actions.contains(&json!(k)) || !matches!(v.as_str(), Some("built" | "verified"))
+            names.binary_search(&k.as_str()).is_err()
+                || !matches!(v.as_str(), Some("built" | "verified"))
         }) {
             return Err(corrupt("invalid supervisor forced-build inventory"));
         }
@@ -938,14 +938,22 @@ impl Store {
         keys: impl IntoIterator<Item = &'k str>,
     ) -> StoreResult<()> {
         let mut record = self.session_record(s)?;
-        let mut actions: BTreeSet<String> = array(&record["actions"], "pins")?
-            .iter()
-            .map(|v| text(v, "pin").map(str::to_owned))
-            .collect::<StoreResult<_>>()?;
+        // session_record validates the canonical sorted inventory even on a hit.
+        // Both lookup and bind pin the action under the fleet-wide GC lock.
+        // Only a new pin needs a durable lease and directory sync.
+        let pins = array(&record["actions"], "pins")?;
+        let mut added = BTreeSet::new();
         for k in keys {
-            actions.insert(key(k)?.to_owned());
+            let k = key(k)?;
+            if pins.binary_search_by(|v| v.as_str().unwrap().cmp(k)).is_err() {
+                added.insert(k);
+            }
         }
-        record["actions"] = json!(actions);
+        if added.is_empty() {
+            return Ok(());
+        }
+        added.extend(pins.iter().map(|v| v.as_str().unwrap()));
+        record["actions"] = json!(added);
         replace_json(&self.lease_path(&s.identifier)?, &record)
     }
     fn mark_forced_locked(&self, s: &Session, k: &str, status: &str) -> StoreResult<()> {
@@ -1330,9 +1338,14 @@ impl Store {
         {
             let _gc = self.gc_lock()?;
             self.pin_locked(s, &k)?;
-            let previous = self.manifest_locked(&k, true, false, true)?;
-            if previous.is_some() {
-                let previous = self.verify_tree(&k)?;
+            if let Some(previous) = self.manifest_locked(&k, true, false, true)? {
+                // The root and its blobs were just verified under this same lock.
+                // Keep it on the active path to detect a cycle through a child.
+                let mut visiting = BTreeSet::from([k.clone()]);
+                let mut cache = BTreeMap::new();
+                for dep in array(&previous["dependency_actions"], "dependencies")? {
+                    self.verify_tree_locked(text(dep, "dependency")?, &mut cache, &mut visiting)?;
+                }
                 let record = self.session_record(s)?;
                 let forced = record["forced_actions"][&k].as_str();
                 let satisfied = forced == Some("verified")
@@ -1693,9 +1706,21 @@ impl Store {
     pub fn bind(&self, lane: &str, consumer: &str, k: &str, s: &Session) -> StoreResult<PathBuf> {
         let _consumer = self.consumer_guard(lane, consumer)?;
         let _gc = self.gc_lock()?;
-        self.verify_tree(k)?;
+        // A binding only needs the verified closure. Summary validation still
+        // checks conflicts and every referenced blob, including on a warm hit.
+        self.verify_summary_tree_locked(k, &mut BTreeMap::new(), &mut BTreeSet::new())?;
         self.pin_locked(s, k)?;
         let path = self.ref_path(lane, consumer)?;
+        if exists(&path) {
+            let current = read_json(&path)?;
+            self.validate_ref(&path, &current)?;
+            if current["lane"] == lane
+                && current["consumer"] == consumer
+                && current["action_key"] == k
+            {
+                return Ok(path);
+            }
+        }
         replace_json(
             &path,
             &json!({"schema":SCHEMA,"lane":lane,"consumer":consumer,"action_key":key(k)?}),
@@ -2083,6 +2108,36 @@ mod tests {
         (root, store)
     }
     #[test]
+    fn repeated_hit_and_bind_leave_durable_records_in_place() {
+        let (_root, store) = fixture();
+        let session = store.session().unwrap();
+        let lease = store.lease_path(&session.identifier).unwrap();
+        let fetch = |id| {
+            store.lookup_or_build(
+                &json!({"fixture":id}),
+                |p| build(p, b"archive"),
+                &session,
+                &BuildOptions::default(),
+            ).unwrap()
+        };
+        let first = fetch(1);
+        let path = store.bind("lane", "cell", &first.action_key, &session).unwrap();
+        // Hold the old files open so an atomic replacement cannot reuse their inodes.
+        let old_lease = File::open(&lease).unwrap();
+        let old_ref = File::open(&path).unwrap();
+        assert!(fetch(1).hit);
+        store.bind("lane", "cell", &first.action_key, &session).unwrap();
+        store.restore_refs("lane", &session).unwrap();
+        assert_eq!(old_lease.metadata().unwrap().ino(), fs::metadata(&lease).unwrap().ino());
+        assert_eq!(old_ref.metadata().unwrap().ino(), fs::metadata(&path).unwrap().ino());
+        let second = fetch(2);
+        store.bind("lane", "cell", &second.action_key, &session).unwrap();
+        assert_eq!(read_json(&path).unwrap()["action_key"], second.action_key);
+        assert_eq!(store.session_record(&session).unwrap()["actions"].as_array().unwrap().len(), 2);
+        replace_json(&path, &json!({"schema":"broken"})).unwrap();
+        assert!(store.bind("lane", "cell", &second.action_key, &session).is_err());
+    }
+    #[test]
     fn publication_hit_verification_and_gc_keep_bytes_immutable() {
         let (_root, store) = fixture();
         let descriptor = json!({"fixture":1});
@@ -2254,6 +2309,19 @@ mod tests {
     }
     #[test]
     fn restore_refs_hashes_each_distinct_action_once_and_gc_can_drop_dead_refs() {
+        // Pin the racy window open, so a blob is never "settled" and restore hashes it. With
+        // the real 2 s window, a loaded host that took longer than that between the build and
+        // the restore had already recorded the blob as verified, the restore hashed nothing,
+        // and the count read 0 (check-tooling 20261221-011859-XwcIzE). The claim under test is
+        // the dedupe across two refs, not the stamp record.
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                VERIFIED_RACY_OVERRIDE.with(|v| v.set(None));
+            }
+        }
+        let _reset = Reset;
+        VERIFIED_RACY_OVERRIDE.with(|v| v.set(Some(f64::INFINITY)));
         let (_root, store) = fixture();
         let mut session = store.session().unwrap();
         let h = store

@@ -1,0 +1,3 @@
+# Guest serial captures replayed by tests: verbatim bytes (CRLF and trailing spaces are part of
+# what the modrun grader hashes), so no EOL conversion and no whitespace checks.
+*.serial -text -whitespace

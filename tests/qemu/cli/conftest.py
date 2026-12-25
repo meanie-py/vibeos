@@ -35,6 +35,18 @@ def _artifact_root_is_never_the_real_one(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _lint_bin_store_is_never_the_real_one(tmp_path, monkeypatch):
+    """No unit test may publish into the host's shared linter store.
+
+    rustlints.ensure publishes what it builds to ~/.cache/vibeos/lint-bin, which every
+    worktree fetches from. The bootstrap tests fake the build, so their 8-byte stand-ins
+    went there (16 entries, 2026-12-21) and, being newest, would have evicted real linters
+    from a store that keeps eight. The collection-time prebuild runs before fixtures, so
+    the real linter still comes from, and goes to, the real store."""
+    monkeypatch.setenv("VIBEOS_LINT_BIN_STORE", str(tmp_path / "lint-bin"))
+
+
+@pytest.fixture(autouse=True)
 def _land_lock_opt_out_does_not_leak_in(monkeypatch):
     """The land-lock tests assert the lock EXCLUDES; they must not inherit the opt-out.
 
@@ -43,3 +55,13 @@ def _land_lock_opt_out_does_not_leak_in(monkeypatch):
     land_lock() a no-op, six "must raise LandLockBusy" tests failed, and the merge train
     declared origin/master red (TOOLING_FAIL, 2026-10-03) on a tree that passes."""
     monkeypatch.delenv("VIBEOS_LAND_LOCK", raising=False)
+
+
+def pytest_collection_finish(session):
+    """Build the linter before any test's timeout starts (rustlints.prebuild)."""
+    from pathlib import Path
+
+    from tests.qemu.cli import rustlints
+
+    repo = Path(__file__).resolve().parents[3]
+    rustlints.prebuild([Path(str(item.path)) for item in session.items], repo)

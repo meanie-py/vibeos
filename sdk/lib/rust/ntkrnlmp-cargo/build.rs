@@ -31,28 +31,9 @@ fn main() {
     // chkstk_asm.s — which PUBLICs all 4 stack-probe symbols __chkstk/
     // __alloca_probe/__alloca_probe_16/___alloca — and clang_rt.builtins covers
     // __chkstk on amd64/arm64, so the ReactOS libchkstk.a was redundant.)
-    let (rust_target, res, entry, asm, cnt_float): (
-        &str,
-        &str,
-        &str,
-        Vec<&str>,
-        bool,
-    ) = match arch.as_str() {
-        "x86" => (
-            "i686-kernel.json",
-            "ntoskrnl-i386.rc.res",
-            "_KiSystemStartup@4",
-            vec![
-                "ntoskrnl/ex/zw.S",
-                "ntoskrnl/ex/i386/fastinterlck_asm.S",
-                "ntoskrnl/ex/i386/ioport.S",
-                "ntoskrnl/ke/i386/ctxswitch.S",
-                "ntoskrnl/ke/i386/trap.s",
-                "ntoskrnl/ke/i386/usercall_asm.S",
-            ],
-            false,
-        ),
-        "x86_64" => (
+    let (rust_target, res, entry, asm, cnt_float): (&str, &str, &str, Vec<&str>, bool) =
+        match arch.as_str() {
+            "x86_64" => (
             "x86_64-pc-windows-gnu",
             "ntoskrnl-amd64.rc.res",
             "KiSystemStartup",
@@ -86,28 +67,15 @@ fn main() {
     let cnt_feats: &[&str] = if cnt_float { &["float"] } else if arch == "x86" { &["ci"] } else { &[] };
 
     // Header-free C shims (no kernel -I; clang's own stdarg/stddef/stdint).
-    // kdbg_rust_shims.c is x86-only — it references the kdbg pager symbols
-    // (KdbOutputAborted / KdbpPagerInternal) that ntoskrnl-rust's kdb_cli.rs
-    // defines only on x86 (arm64 has no integrated kdb). cmake's arm64 link
-    // drops it for the same reason; including it on arm64 leaves those symbols
-    // undefined at link.
     let mut c_shims: Vec<&str> = vec![
         "ntoskrnl/io/iomgr/io_rust_shims.c",
         "ntoskrnl/ke/ke_rust_shims.c",
         "ntoskrnl/mm/mm_rust_shims.c",
-        "ntoskrnl/variadic_shims.c",
-        // dbgprint_variadic.c: the rtl-floor C-variadic DbgPrint/DbgPrintEx/
-        // wine_dbg_* trampolines. SELF-CONTAINED/headerless (cmake-off spike,
-        // 2026-06-20) → compiled directly by cc-rs here, dropping the
-        // c_from_compile_db("rtl") path that needed cmake's compile_commands.json.
-        "sdk/lib/rtl/dbgprint_variadic.c",
+        // (dbgprint_variadic.c, the C-variadic DbgPrint/DbgPrintEx/wine_dbg_* trampolines,
+        // is gone: rtl-diag's va_entry! thunks (src/va_entries.rs), from rtl-rust, 2026-12-21.)
         "ntoskrnl/lto_workaround.c",
         "ntoskrnl/mm_lock_outlines.c",
         "ntoskrnl/ntprintf_trampoline.c",
-        // scanf_trampoline.c: the C-variadic sscanf/sscanf_s/swscanf/_snscanf shells over
-        // cnt-rust's scanf engine (Rust cannot define a variadic on stable). ntoskrnl
-        // exports sscanf_s, which Windows 8+ drivers import.
-        "sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c",
         // sehtry.c: real __try/__except + __try/__finally trampolines for Rust
         // kernel code (ntkrnl_sys::seh); native SEH on amd64/arm64, a hand-built
         // fs:[0] frame on i386. -fms-extensions comes from c_shim_flags below.
@@ -116,9 +84,6 @@ fn main() {
         "sdk/lib/crt/mem/memmove.c",
         "sdk/lib/crt/mem/memset.c",
     ];
-    if arch != "aarch64" {
-        c_shims.push("ntoskrnl/kdbg/kdbg_rust_shims.c");
-    }
     // WS1 cmake-off LEAF batch (2026-06-21): CRT-floor files made
     // self-contained/headerless (no precomp.h/winnt.h) → moved out of the
     // cntpr_residue c_from_compile_db list into c_shims, dropping their
@@ -162,15 +127,8 @@ fn main() {
     // replay. Each shell verified disasm-identical vs the header build (WS1 harness).
     // All arches (the kernel's cmlib hive code pulls these on every arch). Moving
     // them empties cntpr_residue → the kernel drops c_from_compile_db entirely.
-    c_shims.extend_from_slice(&[
-        "sdk/lib/crt/printf/sprintf.c",
-        "sdk/lib/crt/printf/swprintf.c",
-        "sdk/lib/crt/printf/vsprintf.c",
-        "sdk/lib/crt/printf/_snprintf.c",
-        "sdk/lib/crt/printf/_snwprintf.c",
-        "sdk/lib/crt/printf/_vsnprintf.c",
-        "sdk/lib/crt/printf/_vsnwprintf.c",
-    ]);
+    // All of them are Rust now (2026-12-10): the va_list shells and, as varargs-rust
+    // va_entry! thunks, the `...` ones, both in cnt-rust cabi/printf_shells.rs.
 
     // cmake C / cohab static libs (the rust archives — libkernel_rust.a,
     // librtl_rust.a, libcntpr_rust.a — are emitted by the engine AFTER this
@@ -208,7 +166,7 @@ fn main() {
         // librtl.a DROPPED 2026-06-20 — the whole sdk/lib/rtl/*.c surface is Rust
         // (rtl-rust .rust_lib below, 5681 syms); librtl.a was down to the
         // irreducible floor (34 syms i386 / 18 amd64): the C-variadic DbgPrint
-        // family (dbgprint_variadic.c) + per-arch asm (except/mem/swap/debug),
+        // family (dbgprint_variadic.c, Rust va_entry! thunks since 2026-12-21) + per-arch asm (except/mem/swap/debug),
         // now compiled in-cargo via the rtl c_from_compile_db + rtl_asm
         // asm_archive below (the cntpr pattern). No translation gap.
         // liblibcntpr.a (the cmake C CRT) is GONE — cnt-rust-lib provides the
@@ -293,8 +251,8 @@ fn main() {
     // per-arch except/mem/swap/debug asm. Assembled in-cargo via asm_archive
     // (lazy in-group archive, same asm_set as .asm() = Kernel + the kernel asm
     // -I chain — identical to how cmake compiled them into librtl.a). The
-    // C-variadic DbgPrint family (dbgprint_variadic.c) goes via c_from_compile_db
-    // below. Together these replace the dropped librtl.a.
+    // C-variadic DbgPrint family is rtl-diag's va_entry! thunks (in rtl-rust).
+    // Together these replace the dropped librtl.a.
     let rtl_asm: &[&str] = match arch.as_str() {
         "x86" => &[
             "sdk/lib/rtl/i386/debug_asm.S",
@@ -396,9 +354,6 @@ fn main() {
         linker = linker.asm_archive("cntpr_asm", cntpr_asm);
     }
     // librtl.a residual, compiled in-cargo (replaces the dropped librtl.a):
-    //   - dbgprint_variadic.c → moved to .c_shims() above (cmake-off spike
-    //     2026-06-20): now self-contained/headerless, compiled by cc-rs directly,
-    //     no longer needs c_from_compile_db's compile_commands.json replay.
     //   - the per-arch asm floor via asm_archive (lazy in-group, Kernel define
     //     set + kernel asm -I chain).
     if !rtl_asm.is_empty() {

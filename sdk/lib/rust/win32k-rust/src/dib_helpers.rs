@@ -115,6 +115,8 @@ pub(crate) unsafe fn RECTL_lGetHeight(prcl: *const RECTL) -> i32 {
     (*prcl).bottom - (*prcl).top
 }
 
+// RECTL_vSetRect: the crate's one copy is in rect.rs.
+
 // BitsPerFormat(Format) = gajBitsPerFormat[Format]     [surface.h] — mirror engmisc.rs
 #[inline(always)]
 pub(crate) unsafe fn BitsPerFormat(format: u32) -> u32 {

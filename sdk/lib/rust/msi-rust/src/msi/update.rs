@@ -12,7 +12,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut update_ops: MSIVIEWOPS = unsafe {
+static mut update_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             UPDATE_fetch_int
@@ -54,8 +54,7 @@ static mut update_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb)
 pub const WINE_DEFAULT_DEBUG_CHANNEL_NAME: &str = "msidb";
@@ -100,6 +99,10 @@ unsafe extern "C" fn UPDATE_execute(view: *mut tagMSIVIEW, record: *mut MSIRECOR
         }
 
         cols_count = i;
+        // more SET columns than record fields: `r - i` underflowed (Wine 7b48b54c)
+        if cols_count > r {
+            return ERROR_FUNCTION_FAILED as UINT;
+        }
         where_count = r.wrapping_sub(i);
 
         if where_count > 0 {

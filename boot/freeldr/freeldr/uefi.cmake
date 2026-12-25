@@ -37,12 +37,11 @@ list(APPEND UEFILDR_ARC_SOURCE
 # ============================================================================
 # It was the freeldr C+asm aggregate library uefildr.efi linked. Every freeldr
 # C unit is now Rust (UEFILDR_ARC/BOOTLIB/BOOTMGR/NTLDR are all empty/Rust
-# above), and its only remaining content — the per-arch asm (uefiasm.S +
-# i386:i386trap.S + amd64:misc.S) — is now assembled DIRECTLY by reactos-link
+# above), and its only remaining content — the per-arch asm (amd64's misc.S) — is now assembled DIRECTLY by reactos-link
 # from uefildr-cargo's build.rs `.asm()` (those files only ever needed asm.inc,
 # resolved via a minimal 2-dir include set, not freeldr's 30-include env). With
 # nothing left to compile, the aggregate library is gone: uefildr-cargo links
-# libfreeldr_rust_uefi.a + the shared leaf libs + (i386) mini_hal directly, and
+# libfreeldr_rust_uefi.a + the shared leaf libs directly, and
 # the reactos-link-assembled asm objects replace libuefifreeldr_common.a.
 # (BIOS freeldr.sys was pruned, so nothing else consumed this asm.)
 
@@ -53,19 +52,13 @@ list(APPEND UEFILDR_ARC_SOURCE
 # The final loader link is driven by cargo (uefildr-cargo's build.rs →
 # reactos-link, ModuleKind::EfiApplication) instead of cmake's add_executable.
 # reactos-link builds the uefildr-specific parts from source (freeldr-rust body
-# via libfreeldr_rust_uefi.a, strsafe_shim.c via c_shims, the per-arch asm via
+# via libfreeldr_rust_uefi.a, the per-arch asm via
 # asm) and links the shared cmake leaf libs; the old uefifreeldr_common
 # aggregate + uefildr_shim OBJECT lib are retired. uefildr exports nothing
 # (--exclude-all-symbols); the freeldr import lib rosload consumes still comes
 # from CMakeLists.txt's `spec2def(freeldr.sys freeldr.spec ADD_IMPORTLIB)`, and
 # rosload's freeldr.sys imports bind at runtime against uefildr's internal
 # table (not PE exports), so no spec2def(uefildr.exe) / .def is needed here.
-
-# strsafe_shim.c (the variadic RtlStringCb* shim Rust stable can't host) is now
-# compiled directly by reactos-link via uefildr-cargo's .c_shims() — it is a
-# self-contained leaf (zero #includes; it self-defines its types + externs only
-# libcntpr's _vsnprintf), so it never needed freeldr's compile env. The old
-# `uefildr_shim` OBJECT lib is retired; -mno-sse moves to the build.rs c_shim_flags.
 
 # cmake targets whose .a/.obj the cargo link reuses — DEPENDS so `ninja
 # uefildr` builds them before invoking cargo (an opaque link).
@@ -91,10 +84,9 @@ set(UEFILDR_EXTRA_DEPENDS
     ${FREELDR_BLRTL_SOURCES}
     # source files reactos-link now compiles directly (file-track so `ninja
     # uefildr` re-invokes cargo when they change — reactos-link's per-input
-    # cargo:rerun-if-changed then re-runs the link). uefiasm.S/i386trap.S/misc.S
-    # are no longer here: flipped to Rust global_asm! (freeldr-rust/uefiasm.rs +
+    # cargo:rerun-if-changed then re-runs the link). misc.S
+    # is no longer here: flipped to Rust global_asm! (freeldr-rust/uefiasm.rs +
     # loader_asm.rs), tracked via the BODY_CRATE glob below.
-    ${CMAKE_CURRENT_SOURCE_DIR}/lib/strsafe_shim.c
     # freeldr-rust body is now built by uefildr-cargo itself (reactos-link
     # .rust_staticlib) — tracked via add_cargo_module's BODY_CRATE below, not a
     # custom-target .a. cmboot-rust is a path-dep of freeldr-rust → file-track
@@ -109,14 +101,6 @@ set(UEFILDR_EXTRA_DEPENDS
     # redundant second copy of cport_rust), so the cmake `cportlib` target dep
     # is dropped too.
     ${FREELDR_CPORT_RUST_SOURCES})
-if(ARCH STREQUAL "i386")
-    # mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
-    # Rust impl (hal-rust minihal) is now built by uefildr-cargo (reactos-link
-    # .rust_lib) — file-track its sources instead of the cmake libhal_rust_mini.a.
-    list(APPEND UEFILDR_EXTRA_DEPENDS
-        mini_hal ${FREELDR_HAL_MINI_SOURCES})
-endif()
-
 # KIND efi → post-link strips .rossym + --strip-all (matches the old
 # add_executable POST_BUILD). NO_CD → uefildr.efi is embedded into the efisys
 # boot image by boot/boot_images.cmake (which references its path directly),

@@ -3,7 +3,7 @@
 **Status:** Phase 0–4 implemented and validated. Phase 5+ helpers (recipes, `dump-process`, `walk-event-waiters`, etc.) are added as bugs ask for them.
 
 **Acceptance results:**
-- Test A (amd64 KiUnwaitThread BUGCHECK): caught on first attempt; `decode-bugcheck` reported `0x1E KMODE_EXCEPTION_NOT_HANDLED` with `Param1=STATUS_IN_PAGE_ERROR`, faulting PC `0xfffff8000047e8d3` resolved to `KiUnwaitThread+0x23` — matching the offset documented in `amd64-taskbar-regression.md`.
+- Test A (amd64 KiUnwaitThread BUGCHECK): caught on first attempt; `decode-bugcheck` reported `0x1E KMODE_EXCEPTION_NOT_HANDLED` with `Param1=STATUS_IN_PAGE_ERROR`, faulting PC `0xfffff8000047e8d3` resolved to `KiUnwaitThread+0x23` — (the offset documented in the now-removed `amd64-taskbar-regression.md` note).
 - Test B (arm64 hang triage): `wait-for.sh` timeout returned structured JSON with serial tail, alive=true, serial bytes; QEMU stayed reachable; `stop.sh` was clean.
 - Test C (parallel runs): two arches concurrent, distinct gdb ports (12000/12001), independent stop.
 
@@ -226,7 +226,7 @@ determinism/fast-iteration mechanism for arm64.
 |---------|---------|
 | `qemu/logdiff.sh <run-id-a> <run-id-b>` | Diff serial outputs, find divergence point — directly addresses "i386 works, arm64 doesn't, where do they fork?" |
 | `qemu/memdiff.sh <run-id-a> <run-id-b> <addr> <len>` | Dump memory at addr from each, show byte diff. Catches translation-introduced layout/constant bugs. Field-mapping via DWARF deferred. |
-| `tools/since.sh <good-sha> <bad-sha> --path <glob>` | One-line-per-touched-file diff between two commits in a path glob. Triage tool for "amd64 worked at X, broke at Y, what changed?" |
+| `tools/since.sh` | (REMOVED - the script no longer exists; use `git diff --stat <good>..<bad> -- <glob>` for the same triage) |
 
 ## Approaches Considered
 
@@ -275,7 +275,7 @@ determinism/fast-iteration mechanism for arm64.
 - `memdiff.sh` (raw bytes first; DWARF field mapping later)
 - `logdiff.sh`
 - More kernel-aware helpers: `dump-process`, `walk-event-waiters`, `find-pool`, `dump-irql`, `dump-cpu`
-- "What changed since X" triage tool: `tools/since.sh`
+- "What changed since X" triage: `git diff --stat <good>..<bad> -- <path glob>` (the old `tools/since.sh` is gone)
 - Recipe cookbook (next section)
 - Per-run-id `session.log` recording every command invocation, so the agent can review what it's already inspected without burning a tool call to re-run
 
@@ -353,7 +353,7 @@ The infra is "done enough to ship Phase 1–4" when these pass autonomously. Eac
 
 **Doesn't replace:**
 - Smoke tests as CI signal of record.
-- Static analysis tools (`scan_ud2.py`, `lint_kernel.py`, `verify_constants.py`) — different layer.
+- Static analysis tools (the `scan_ud2` lint, the `lint_kernel` lint, `verify_constants`) — different layer.
 - Translation pipeline (rustconv) — debugger helps debug translation output, not generate it.
 - KDB itself — it stays useful as the always-available bugcheck fallback.
 

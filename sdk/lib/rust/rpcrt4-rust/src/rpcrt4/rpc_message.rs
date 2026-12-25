@@ -42,10 +42,10 @@ pub const AUTH_ALIGNMENT: u32 = 16;
 #[no_mangle]
 pub unsafe extern "C" fn RPCRT4_GetHeaderSize(Header: *const RpcPktHdr) -> DWORD {
     let header_sizes_local: [DWORD; 21] = [
-        core::mem::size_of_val(&(*Header).request) as DWORD, 0, core::mem::size_of_val(&(*Header).response) as DWORD,
-        core::mem::size_of_val(&(*Header).fault) as DWORD, 0, 0, 0, 0, 0, 0, 0, core::mem::size_of_val(&(*Header).bind) as DWORD,
-        core::mem::size_of_val(&(*Header).bind_ack) as DWORD, core::mem::size_of_val(&(*Header).bind_nack) as DWORD,
-        0, 0, core::mem::size_of_val(&(*Header).auth3) as DWORD, 0, 0, 0, core::mem::size_of_val(&(*Header).http) as DWORD
+        core::mem::size_of::<RpcPktRequestHdr>() as DWORD, 0, core::mem::size_of::<RpcPktResponseHdr>() as DWORD,
+        core::mem::size_of::<RpcPktFaultHdr>() as DWORD, 0, 0, 0, 0, 0, 0, 0, core::mem::size_of::<RpcPktBindHdr>() as DWORD,
+        core::mem::size_of::<RpcPktBindAckHdr>() as DWORD, core::mem::size_of::<RpcPktBindNAckHdr>() as DWORD,
+        0, 0, core::mem::size_of::<RpcPktAuth3Hdr>() as DWORD, 0, 0, 0, core::mem::size_of::<RpcPktHttpHdr>() as DWORD
     ];
     let mut ret: ULONG = 0;
 
@@ -1641,9 +1641,17 @@ pub unsafe extern "C" fn RPCRT4_ReceiveWithAuth(Connection: *mut RpcConnection, 
             data_length = ((*CurrentHeader).common.frag_len as DWORD)
                 .wrapping_sub(hdr_length)
                 .wrapping_sub(header_auth_len as DWORD) as ULONG;
-            if data_length.wrapping_add(buffer_length) > (*pMsg).BufferLength as ULONG {
+            // The reassembled size is the SUM of wire fragment lengths: a wrap of this u32 sum
+            // skipped the realloc below and the memcpy ran up to 64 KiB past the buffer (a
+            // 64-bit host can hold ~4 GiB of fragments). The C and Wine have the same gap.
+            let Some(total) = data_length.checked_add(buffer_length) else {
+                WARN!("reassembled message length overflows\n");
+                status = (RPC_S_PROTOCOL_ERROR) as RPC_STATUS;
+                break 'fail;
+            };
+            if total > (*pMsg).BufferLength as ULONG {
                 /* allocation hint exceeded */
-                (*pMsg).BufferLength = data_length.wrapping_add(buffer_length) as ::core::ffi::c_uint;
+                (*pMsg).BufferLength = total as ::core::ffi::c_uint;
                 status = I_RpcReAllocateBuffer(pMsg);
                 if status != RPC_S_OK {
                     break 'fail;
@@ -2046,7 +2054,12 @@ pub unsafe extern "system" fn I_RpcReceive(pMsg: PRPC_MESSAGE) -> RPC_STATUS {
         match ((*hdr).common.ptype) as u32 {
             PKT_RESPONSE => {}
             PKT_FAULT => {
-                ERR!("we got fault packet with status 0x%x\n", (*hdr).fault.status);
+                // Not in the C, which prints the status alone: which client, calling what.
+                // The server's side of the same fault is `[RPC-FAULT]` in rpc_server.rs.
+                ERR!("we got fault packet with status 0x%x (client pid %u, interface %s, ProcNum %u)\n",
+                    (*hdr).fault.status, GetCurrentProcessId(),
+                    debugstr_guid(core::ptr::addr_of!((*conn).ActiveInterface.SyntaxGUID)),
+                    (*pMsg).ProcNum & !RPC_FLAGS_VALID_BIT);
                 status = NCA2RPC_STATUS((*hdr).fault.status);
                 if is_hard_error(status) != 0 {
                     break 'fail;

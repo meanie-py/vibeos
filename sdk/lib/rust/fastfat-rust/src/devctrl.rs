@@ -278,7 +278,7 @@ pub unsafe extern "system" fn FatCommonDeviceControl(
                 if (FlagOn((*(*irp_sp).FileObject).Flags, FO_FILE_MODIFIED) == 0 || FlagOn((*ccb).Flags, CCB_FLAG_SENT_FORMAT_UNIT) == 0) && !((*Irp).AssociatedIrp.SystemBuffer).is_null() {
                     let io_control_code = ((*irp_sp).Parameters).DeviceIoControl.IoControlCode;
                     let input_buffer_length = ((*irp_sp).Parameters).DeviceIoControl.InputBufferLength;
-                    if cfg!(all(target_pointer_width = "64", feature = "BUILD_WOW64_ENABLED")) && IoIs32bitProcess(Irp) != 0 {
+                    if cfg!(target_pointer_width = "64") && IoIs32bitProcess(Irp) != 0 {
                         if io_control_code == IOCTL_SCSI_PASS_THROUGH || io_control_code == IOCTL_SCSI_PASS_THROUGH_DIRECT {
                             if input_buffer_length as usize >= core::mem::size_of::<SCSI_PASS_THROUGH32>() {
                                 let spt = (*Irp).AssociatedIrp.SystemBuffer as *mut SCSI_PASS_THROUGH32;

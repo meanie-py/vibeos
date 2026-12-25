@@ -3,12 +3,11 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut image_list: LIST_ENTRY = unsafe {
+static mut image_list: LIST_ENTRY =
     _LIST_ENTRY {
         Flink: &raw const image_list as *mut _LIST_ENTRY,
         Blink: &raw const image_list as *mut _LIST_ENTRY,
-    }
-};
+    };
 
 
 
@@ -213,6 +212,10 @@ pub unsafe extern "system" fn MapAndLoad(pszImageName: PCSTR, pszDllPath: PCSTR,
 
         (*pLoadedImage).fSystemImage = FALSE as BOOLEAN; /* FIXME */
         (*pLoadedImage).fDOSImage = FALSE as BOOLEAN; /* FIXME */
+        // Diverges from the C, which leaves both fields as whatever the caller's block held.
+        // Windows reports the mode the image was mapped in, and version 1.
+        (*pLoadedImage).fReadOnly = (bReadOnly != 0) as BOOLEAN;
+        (*pLoadedImage).Version = 1;
 
         (*pLoadedImage).Links.Flink = core::ptr::addr_of_mut!((*pLoadedImage).Links) as *mut _LIST_ENTRY;
         (*pLoadedImage).Links.Blink = core::ptr::addr_of_mut!((*pLoadedImage).Links) as *mut _LIST_ENTRY;

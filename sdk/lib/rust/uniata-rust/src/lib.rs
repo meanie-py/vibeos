@@ -52,6 +52,8 @@ pub mod regidx;
 
 // Centralized shim layer (kernel names outside ddk, SMART consts, header-inlines).
 pub mod compat;
+pub mod transfer_end;
+pub mod dma_choice;
 pub use compat::*;
 
 // Translated modules — flat re-export so any uniata fn is `crate::Name`.
@@ -80,5 +82,5 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
+// The C-variadic entry points (va_entry! thunks over the `_v` twins).
+mod va_entries;

@@ -39,6 +39,13 @@ macro_rules! fastcall_fn {
     };
 }
 
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        crate::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 pub mod global_barrier;
 
 pub mod adapter;
@@ -73,3 +80,9 @@ pub mod volume;
 // Folded back 2026-05-09 from per-subsystem rlibs (pilot validated the
 // captures(none) firewall is sufficient).
 pub mod inlines;
+
+// One ordinary Object Manager pointer reference per successful handle lookup.
+pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: ntkrnl_sys::ob::ObReferenceObject,
+    dereference: ntkrnl_sys::ob::ObDereferenceObject,
+};

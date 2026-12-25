@@ -4,6 +4,7 @@ use crate::brushbody::pbrushbody;
 use crate::floatobj::*;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 use ntkrnl_sys::base::STATUS_SUCCESS;
+use crate::rect::RECTL_vSetRect;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 
@@ -67,10 +68,6 @@ unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
 }
 // RECTL_vSetRect / RECTL_bIsEmptyRect (rect.h FORCEINLINE).
 #[inline(always)]
-unsafe fn RECTL_vSetRect(rc: *mut RECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*rc).left = left; (*rc).top = top; (*rc).right = right; (*rc).bottom = bottom;
-}
-#[inline(always)]
 unsafe fn RECTL_bIsEmptyRect(rc: *const RECTL) -> BOOL {
     (((*rc).left >= (*rc).right) || ((*rc).top >= (*rc).bottom)) as BOOL
 }
@@ -113,7 +110,7 @@ unsafe fn IntLPtoDP(pdc: PDC, points: PPOINT, count: i32) -> BOOL {
 }
 
 // ---- file-scope preamble (translated) ----
-pub const TAG_SHAPE: u32 = 0x70616853;
+pub const TAG_SHAPE: u32 = 0x70685347; // was 0x70616853; win32ss/reactx/ntddraw/d3d.c compiles 0x70685347 (scan_const_vs_clang)
 
 pub const M_PI: f64 = 3.14159265358979323846;
 
@@ -728,7 +725,14 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
                     Status = STATUS_ACCESS_VIOLATION;
                     break;
                 }
-                if count_val < 2 {
+                // The "To" calls start at the current position, which the kernel adds: one
+                // point is a line, and a curve needs three for each segment.
+                let count_ok = match iFunc {
+                    4 => count_val >= 1,
+                    5 => count_val != 0 && count_val % 3 == 0,
+                    _ => count_val >= 2,
+                };
+                if !count_ok {
                     nInvalid += 1;
                 }
                 nPoints = nPoints.wrapping_add(count_val);
@@ -776,14 +780,15 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
     pTemp = ExAllocatePoolWithTag(
         PagedPool,
         temp_bytes as SIZE_T,
-        0x70616853u32,
+        TAG_SHAPE,
     );
-    if pTemp.is_null() {
+    // SAFETY: the count and point arrays share this one temporary allocation.
+    let Some(pTemp) = kernel_safety::PoolBuffer::adopt(pTemp, TAG_SHAPE, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
-    }
+    };
 
-    SafeCounts = pTemp as *mut u32;
+    SafeCounts = pTemp.as_ptr() as *mut u32;
     SafePoints = SafeCounts.add(Count as usize) as *mut POINT;
 
     // The C's SECOND _SEH2_TRY covers these two copies, and it too was dropped, which
@@ -816,7 +821,7 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
     }
 
     if !NT_SUCCESS(Status) {
-        ExFreePoolWithTag(pTemp, 0x70616853u32);
+        drop(pTemp);
         return 0;
     }
 
@@ -826,14 +831,14 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
 
         hrgn = GreCreatePolyPolygonRgn(SafePoints as *const POINTL, SafeCounts, Count, iMode) as usize;
 
-        ExFreePoolWithTag(pTemp, 0x70616853u32);
+        drop(pTemp);
         return hrgn;
     }
 
     dc = DC_LockDc(hDC);
     if dc.is_null() {
         EngSetLastError(0x6);
-        ExFreePoolWithTag(pTemp, 0x70616853u32);
+        drop(pTemp);
         return 0;
     }
 
@@ -872,7 +877,7 @@ pub unsafe extern "system" fn NtGdiPolyPolyDraw(
 
     DC_vFinishBlit(dc, core::ptr::null_mut());
     DC_UnlockDc(dc);
-    ExFreePoolWithTag(pTemp, 0x70616853u32);
+    drop(pTemp);
     return Ret as usize;
 }
 
@@ -1478,12 +1483,13 @@ pub unsafe extern "system" fn NtGdiGradientFill(
     }
 
     SafeVertex = ExAllocatePoolWithTag(PagedPool, cbVertex.wrapping_add(cbMesh) as SIZE_T, TAG_SHAPE) as PTRIVERTEX;
-    if SafeVertex.is_null() {
+    // SAFETY: both the vertex and mesh arrays are consumed by the synchronous draw.
+    let Some(SafeVertex) = kernel_safety::PoolBuffer::adopt(SafeVertex, TAG_SHAPE, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
-    }
+    };
 
-    SafeMesh = (SafeVertex as ULONG_PTR).wrapping_add(cbVertex as ULONG_PTR) as PVOID;
+    SafeMesh = (SafeVertex.as_ptr() as ULONG_PTR).wrapping_add(cbVertex as ULONG_PTR) as PVOID;
 
     Status = SafeProbeForRead(pVertex as *const c_void, cbVertex as usize, 1);
     if NT_SUCCESS(Status) {
@@ -1492,7 +1498,7 @@ pub unsafe extern "system" fn NtGdiGradientFill(
     // The probes VALIDATE only; both copies are the access and take the same exit.
     if !NT_SUCCESS(Status)
         || !crate::copy::capture_from_user(
-            SafeVertex as *mut c_void,
+            SafeVertex.as_ptr() as *mut c_void,
             pVertex as *const c_void,
             cbVertex as usize,
         )
@@ -1502,14 +1508,14 @@ pub unsafe extern "system" fn NtGdiGradientFill(
             cbMesh as usize,
         )
     {
-        ExFreePoolWithTag(SafeVertex as PVOID, TAG_SHAPE);
+        drop(SafeVertex);
         SetLastNtError(if NT_SUCCESS(Status) { STATUS_ACCESS_VIOLATION } else { Status });
         return 0;
     }
 
-    bRet = GreGradientFill(hdc, SafeVertex, nVertex, SafeMesh, nMesh, ulMode);
+    bRet = GreGradientFill(hdc, SafeVertex.as_ptr(), nVertex, SafeMesh, nMesh, ulMode);
 
-    ExFreePoolWithTag(SafeVertex as PVOID, TAG_SHAPE);
+    drop(SafeVertex);
     return bRet;
 }
 #[no_mangle]

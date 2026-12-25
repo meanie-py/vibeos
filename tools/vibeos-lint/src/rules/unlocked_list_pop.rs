@@ -16,6 +16,13 @@
 //! under their lock argument. Known blind spot, deliberately accepted: a helper whose
 //! CALLER holds the lock is flagged too -- the finding is then a line in the baseline,
 //! and reading it confirms the caller.
+//!
+//! A pop proven safe some other way is waived IN the popping function, per list, with the
+//! proof: `// nolint: unlocked-list-pop <Field>: <why>` (the caller holds the lock; an event
+//! hands the list over; ...). A waiver with no reason, or naming a list the function does not
+//! pop, is itself a finding -- a waiver must not outlive the pop it excuses.
+//! For RunToken scopes, only operations inside the lock body count. A pop in
+//! the same function after the closure returns is already outside the lock.
 use crate::{Corpus, Rule};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,12 +130,63 @@ fn locks(c: &str) -> BTreeSet<String> {
     out
 }
 
+/// `// nolint: unlocked-list-pop <Field>: <reason>`; the reason may be empty (then flagged).
+static WAIVER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"//[ \t]*nolint:[ \t]*unlocked-list-pop\b[ \t]*(\w*)[ \t]*:?[ \t]*([^\n]*)")
+        .unwrap()
+});
+
+/// Find a lock enclosing this operation. Stop at any unrelated closure:
+/// a callback created inside the critical section may execute later.
+fn scoped_lock(
+    body: Node,
+    src: &str,
+    offset: usize,
+    binds: &BTreeMap<String, String>,
+) -> Option<String> {
+    let start = body.start_byte() + offset;
+    let id = body.descendant_for_byte_range(start, start + 1)?;
+    let closure = std::iter::successors(Some(id), |n| n.parent())
+        .take_while(|n| *n != body)
+        .find(|n| {
+            matches!(
+                n.kind(),
+                "closure_expression" | "async_block" | "function_item"
+            )
+        })?;
+    let args = closure.parent()?;
+    if closure.kind() != "closure_expression" || args.kind() != "arguments" {
+        return None;
+    }
+    let method = args.parent()?.child_by_field_name("function")?;
+    let name = method.child_by_field_name("field")?;
+    if !matches!(text(name, src), "with_spin_lock" | "with_queued_spin_lock") {
+        return None;
+    }
+    let mut cursor = args.walk();
+    let mut actual = args
+        .named_children(&mut cursor)
+        .filter(|n| !matches!(n.kind(), "line_comment" | "block_comment"));
+    let lock = actual.next()?;
+    if actual.next()? != closure || actual.next().is_some() {
+        return None;
+    }
+    field_of(text(lock, src).trim_end_matches(".cast()"), binds)
+}
+
+struct Operation {
+    field: String,
+    scoped: Option<String>,
+}
+
 struct Fn {
     file: String,
     line: usize,
     name: String,
-    inserts: BTreeSet<String>,
-    pops: BTreeSet<String>,
+    /// list field -> the waiver's reason (possibly empty), from comments in the body.
+    waivers: BTreeMap<String, String>,
+    inserts: Vec<Operation>,
+    pops: Vec<Operation>,
     locks: BTreeSet<String>,
 }
 
@@ -148,15 +206,25 @@ fn functions(src: &str, root: Node<'_>, file: &str) -> Vec<Fn> {
             .captures_iter(&c)
             .map(|m| (m[1].to_string(), m[2].to_string()))
             .collect();
-        let fields = |re: &Regex| -> BTreeSet<String> {
+        let fields = |re: &Regex| -> Vec<Operation> {
             re.find_iter(&c)
-                .filter_map(|m| field_of(first_arg(&c, m.end() - 1), &binds))
+                .filter_map(|m| {
+                    Some(Operation {
+                        field: field_of(first_arg(&c, m.end() - 1), &binds)?,
+                        scoped: scoped_lock(body, src, m.start(), &binds),
+                    })
+                })
                 .collect()
         };
+        let waivers = WAIVER
+            .captures_iter(text(body, src))
+            .map(|m| (m[1].to_string(), m[2].trim().to_string()))
+            .collect();
         out.push(Fn {
             file: file.to_string(),
             line: f.start_position().row + 1,
             name: text(name, src).to_string(),
+            waivers,
             inserts: fields(&INSERT),
             pops: fields(&POP),
             locks: locks(&c),
@@ -176,21 +244,44 @@ fn crate_of(path: &str) -> &str {
 fn judge(fns: &[Fn]) -> Vec<String> {
     // field -> the named locks every locked producer of it takes
     let mut guarded: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for f in fns.iter().filter(|f| f.locks.iter().any(|l| l != "*")) {
-        for field in &f.inserts {
-            guarded
-                .entry(field)
-                .or_default()
-                .extend(f.locks.iter().filter(|l| *l != "*").map(String::as_str));
+    for f in fns {
+        for insert in &f.inserts {
+            for lock in f.locks.iter().filter(|l| *l != "*").chain(&insert.scoped) {
+                guarded.entry(&insert.field).or_default().insert(lock);
+            }
         }
     }
     let mut out = Vec::new();
     for f in fns {
-        for field in &f.pops {
+        for (field, why) in &f.waivers {
+            if field.is_empty() || !f.pops.iter().any(|p| &p.field == field) {
+                out.push(format!(
+                    "{}:{}: {} waives unlocked-list-pop for `{}`, which it does not pop -- name \
+                     the popped list's field, or delete the stale waiver",
+                    f.file, f.line, f.name, field
+                ));
+            } else if why.is_empty() {
+                out.push(format!(
+                    "{}:{}: {} waives unlocked-list-pop for `{}` without a reason -- write the \
+                     proof the pop is safe after the colon",
+                    f.file, f.line, f.name, field
+                ));
+            }
+        }
+        let mut reported = BTreeSet::new();
+        for Operation { field, scoped } in &f.pops {
+            if f.waivers.get(field).is_some_and(|why| !why.is_empty()) {
+                continue;
+            }
             let Some(want) = guarded.get(field.as_str()) else {
                 continue;
             };
-            if f.locks.iter().any(|l| want.contains(l.as_str())) {
+            if f.locks
+                .iter()
+                .chain(scoped)
+                .any(|l| want.contains(l.as_str()))
+                || !reported.insert(field)
+            {
                 continue;
             }
             out.push(format!(
@@ -267,7 +358,10 @@ mod tests {
             RemoveHeadList(MapTransferList);\n}\n";
         let h = hits(&format!("{PRODUCER}{pop}"));
         assert_eq!(h.len(), 1, "{h:?}");
-        assert!(h[0].contains("Flush pops `MapTransferList`") && h[0].contains("MapTransferSpinLock"), "{h:?}");
+        assert!(
+            h[0].contains("Flush pops `MapTransferList`") && h[0].contains("MapTransferSpinLock"),
+            "{h:?}"
+        );
         // direct argument form too
         let pop2 = "unsafe fn Flush2(fdo: P) { RemoveHeadList(&mut (*fdo).MapTransferList); }";
         assert_eq!(hits(&format!("{PRODUCER}{pop2}")).len(), 1);
@@ -285,5 +379,57 @@ mod tests {
         // popping under a DIFFERENT lock is still flagged
         let other = "unsafe fn Flush(fdo: P) { KeAcquireSpinLock(&mut (*fdo).EndpointSpinLock, &mut i); RemoveHeadList(&mut (*fdo).MapTransferList); }";
         assert_eq!(hits(&format!("{PRODUCER}{other}")).len(), 1);
+    }
+
+    #[test]
+    fn scoped_lock_only_covers_the_matching_body() {
+        let pop = "RemoveHeadList(&raw mut (*fdo).MapTransferList);";
+        let scope = |lock: &str, body: &str| {
+            format!("run.with_spin_lock((&raw mut (*fdo).{lock}).cast(), || {{ {body} }});")
+        };
+        let check = |body: &str| hits(&format!("{PRODUCER} unsafe fn Drain() {{ {body} }}"));
+        let locked = scope("MapTransferSpinLock", pop);
+        assert!(check(&locked).is_empty());
+        assert_eq!(check(&scope("OtherLock", pop)).len(), 1);
+        assert_eq!(check(&format!("{locked} {pop}")).len(), 1);
+        assert_eq!(
+            check(&scope(
+                "MapTransferSpinLock",
+                &format!("later(|| {{ {pop} }})")
+            ))
+            .len(),
+            1
+        );
+        let producer = scope(
+            "MapTransferSpinLock",
+            "InsertTailList(&raw mut (*fdo).MapTransferList, e);",
+        );
+        assert_eq!(
+            hits(&format!("fn Add() {{ {producer} }} fn Drain() {{ {pop} }}")).len(),
+            1
+        );
+        assert!(hits(&format!(
+            "fn Add() {{ {producer} }} fn Drain() {{ {locked} }}"
+        ))
+        .is_empty());
+    }
+
+    #[test]
+    fn a_waiver_needs_the_popped_field_and_a_reason() {
+        let pop = |w: &str| {
+            format!("{PRODUCER}unsafe fn Flush(fdo: P) {{\n    {w}\n    RemoveHeadList(&mut (*fdo).MapTransferList);\n}}\n")
+        };
+        let ok = pop("// nolint: unlocked-list-pop MapTransferList: the only caller holds MapTransferSpinLock");
+        assert_eq!(hits(&ok), Vec::<String>::new());
+        let bare = hits(&pop("// nolint: unlocked-list-pop MapTransferList:"));
+        assert!(
+            bare.len() == 2 && bare.iter().any(|h| h.contains("without a reason")),
+            "{bare:?}"
+        );
+        let wrong = hits(&pop("// nolint: unlocked-list-pop OtherList: reasons"));
+        assert!(
+            wrong.len() == 2 && wrong.iter().any(|h| h.contains("does not pop")),
+            "{wrong:?}"
+        );
     }
 }

@@ -12,8 +12,8 @@ Invoke it via the repo-root wrapper (worktree-aware — finds the right Python):
 ./vibeos-cli <subcommand> --arch <arch> [opts]
 ```
 
-`<arch>` is one of `i386 amd64 arm64` (or the explicit `i386-uefi`/`amd64-uefi`
-aliases — x86 boots UEFI now, BIOS is dead). **There is no default arch on
+`<arch>` is one of `amd64 arm64` (or the explicit `amd64-uefi`/`amd64-bios`), and `i386`
+for `build` only: it feeds SysWOW64 and no longer boots. **There is no default arch on
 purpose** — agents bisecting across arches must say which one, every time.
 
 ---
@@ -40,6 +40,15 @@ tooling:
    `/tmp/vibeos-cli/<ts>-<cmd>-<arch>/` with `summary.json` (machine-true,
    re-readable — never scrape stdout), `full.log`, `commands.jsonl`, plus any
    screenshot/serial/debugcon captured.
+   With `smoke --payload`, the payload runs in its own boot: read its output in
+   `payload/<arch>-uefi_serial.log`. The top-level `serial.log` is the smoke boot's
+   capture, which ends soon after the shell marker, so a payload that looks stuck there
+   may have finished (a phantom "hang" read that way was filed as a bug, 2026-12-21).
+   `summary.json` says what the run proves: `worktree`, `commit` (full HEAD SHA) and
+   `dirty` (anything uncommitted, with `dirty_paths`) as they were when the run STARTED,
+   plus `commit_end` / `dirty_end` if they changed under it. Media can lag HEAD, so
+   commands that boot it (smoke, farm, stress, conformance) add `media_source`: the commit
+   the media was built from, or `commit: null` and `why` when no build stamp vouches for it.
 
 The CLI is also a *control plane*, not a reimplementation: the `debug` verbs
 **wrap the proven `qemu/*.sh` toolkit** rather than re-porting it. Use whichever
@@ -49,19 +58,62 @@ layer fits — see "Relationship to `qemu/`" below.
 
 ## Subcommands — what each is for, and the strategy
 
-### `build --arch X [--clean] [--incremental] [--check] [--strict] [--no-cache] [--extra-target T]`
+### `build --arch X [--seed] [--publish-seed] [--clean] [--incremental] [--check] [--strict] [--no-cache] [--extra-target T]`
 
 `build --arch X --headers-only` prepares host tools and generated SDK/assembly headers
 for compiler-based generators without linking the OS or staging guest payloads. It
 retains the build lock, configure and resource guards, reports a partial `build-headers`
 run, and invalidates any boot stamp before mutation. It cannot be combined with
 `--clean`, `--extra-target`, build checks, artifact-store or shard options. A later
-full build is required before smoke testing.
+full build is required before smoke testing. `check` and `check-tooling` run it
+themselves for each arch whose build dir lacks those headers (minutes each, once per
+worktree), so building one arch is enough before either.
+
+`build --arch X --test-tree --winetests S[,S…]` builds only the named Wine suites
+(`<s>_winetest`) in their own per-worktree dir, `build-X-tests`, under the same lock, broker and
+disk admission (budget `build-tests`, 1 GiB). It skips ninja-prime (its Rust link cells read the
+canonical `build-X`) and makes no media and no stamp; it leaves `test-tree.json` naming the
+source tree it built. A payload that stages a Wine test exe takes it from there
+(`tools/payloads/wow64winetest`), so `--winetests` never goes sticky in `build-X` and the winetest
+A/B control never puts the exe on that dir's media. `prune` deletes these dirs as rebuildable.
+Cold, user32 builds in about 70 s (199 MiB); a warm rerun is a no-op.
+
+`build --arch i386 --usermode` builds the `usermode` ninja target in place of `livecd`: every
+user-mode module livecd carries, and no kernel, HAL, driver, boot loader or boot media
+(`vibeos_add_usermode_target`, sdk/cmake/CMakeMacros.cmake). That is everything amd64's
+SysWOW64, the ladder guests, the system32 twins and arm64's FEX staging read from build-i386,
+so it is all amd64/arm64 builds need of it (x64-primary-plan.md, cut step 2). It drops the dir's
+boot stamp first (its media is no longer current), writes none, and cannot be combined with
+`--headers-only`, `--extra-target` or `--publish-seed`; other arches refuse it. It leaves a
+receipt named `<tree>.i386-usermode.json`, which `build_arch: i386` payloads (appstorm32 and
+the like) accept as "built from this tree"; readers of the full `.i386.json` receipt are unaffected.
+When `build-i386` is older than the tree, a build with a payload that runs 32-bit programs
+(`wow64winetest`, `appstorm32`, …) stops at the `wow64-source` stage with the command that
+refreshes it, because the payload would grade old DLLs. Any other media gets a warning there.
+
 Compile the boot media for one arch, lint the binary, index symbols, and write a
 provenance stamp.
 
 - **`--extra-target T`** (repeatable) also builds a Ninja target the boot DAG does not
   include, keeping the full boot build and its guards — instead of raw `ninja T`.
+
+- **`--seed`** starts a new worktree from the last landed build instead of from nothing: it
+  clones the published snapshot by reflink, dates your sources by content, then builds only
+  what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
+  that is not there. It refuses, with the reason, when this arch already has outputs here, no
+  snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
+  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  It is worth that where a tree's build output has grown by tens of GB that no other tree
+  shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
+  and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.
+  Headers-only output (what `check` makes for an arch that was never built) does not block
+  it: the seed discards that, and the next `check` makes the other arches' again.
+- **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
+  tree. You rarely need it: `land --direct` publishes all three arches after every
+  gated push. Publish from a tree that linked its own cells: one that was
+  seeded itself has cargo's records only of what it has linked since. Snapshots live in
+  `~/.local/share/vibeos/seeds/<arch>`; `VIBEOS_SEED_DIR` moves them, and must name a
+  directory on the worktrees' filesystem. Design and proofs: `docs/engineering/build-cost-plan.md`.
 
 - **Fast local iteration:** source lint is no longer part of a normal build.
   Use `check` for source analysis or opt into advisory lint with `build --check`.
@@ -80,8 +132,12 @@ provenance stamp.
   configure, fast on cache hits); a legacy real-path one is auto-migrated (loud
   `canonize` stage, one-time full rebuild). Raw ninja against a canonical dir:
   `bash ../tools/canon-run.sh ninja <target>` from inside it.
-- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: nukes
-  **every** discovered rust target dir + every `lib*_rust.a`, then rebuilds. The
+  `--seed` provisions it from the published snapshot instead.
+- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: it removes
+  every rust target dir, **every file cargo publishes from one** (read from `build.ninja`, not a
+  list) **and every other PE image** in the build dir, so each cell is linked again or restored by the cell cache, whose key covers its inputs.
+  The `clean-check` stage says how many of each, and fails if any image is older than the build.
+  `VIBEOS_CELL_CACHE=0` links them all. C objects stay. The
   stamp records which mode was used; warm builds are flagged because cargo
   incremental *can mask regressions*.
 - **Cache is MANDATORY** (disable with `--no-cache` / `VIBEOS_BUILD_CACHE=0`):
@@ -222,6 +278,13 @@ all included), then auto-triage on failure.
   the desktop-reach North Star stays free of slirp/hostfwd flake; that isolation
   is why it's an extra boot. `--no-net` skips it for fast local boot-only
   iteration (an escape hatch, not the gate default).
+- **`--payload P --payload-only` boots once.** A plain `--payload` run boots to the desktop,
+  checks that boot, and boots again to run the payload. With `--payload-only` the payload's
+  boot is the only one, and it gets every check the first would have had: the desktop
+  marker and `shell ready` (by the time the boot ended, not later), bugchecks, panics,
+  kernel assertions and the device checks over the whole run, the stuck-thread counts, and
+  the `LAUNCH_FAIL` / `HANG_TIMEOUT` classes a retry depends on (`payload_boot.rs`). There is
+  no desktop screenshot. The gate's payload lanes run this way.
 - **Early-hang watchdog:** a boot that emits serial then goes fully silent past a
   safe threshold (`ArchConfig.hang_silence_seconds` — 120s x86 / 240s arm64) is
   declared WEDGED and fails *fast* instead of burning the full `boot_timeout`
@@ -260,7 +323,8 @@ all included), then auto-triage on failure.
   or a marshaller. arm64 needs media built with `VIBEOS_FEX=1`; a boot with no
   guests staged is reported `LADDER_NOT_STAGED` with the build recipe rather
   than as a regression. Expected-verdict table and rationale:
-  `tests/qemu/cli/ladder.py`. Bounded extra watch — with the flag off, the boot
+  `tests/qemu/cli/ladder.py`. `VIBEOS_LADDER_ONLY=hello32,thread32` grades just those guests and
+  stops once they report (the gate's one-CPU arm64 boot). Bounded extra watch — with the flag off, the boot
   path is unchanged.
 - `--until` overrides the success marker (default: the arch's boot marker
   `[EXPLORER] _tWinMain entered`, on **all three arches**); `--fail-on RE`
@@ -311,7 +375,8 @@ all included), then auto-triage on failure.
 - `--tripwire "SPECIALPOOL=Gla5"` arms per-boot kernel debug knobs via QEMU
   fw_cfg (no media rebuild; kernel side `ntoskrnl-rust/src/tripwire.rs`) —
   special pool turns silent pool corruption into an immediate symbolicated
-  bugcheck at the corrupting store. Full recipe: field manual §9.18.
+  bugcheck at the corrupting store. The `special-pool` stage says what it did
+  not cover. Full recipe: field manual §9.18.
 - `--timing` stamps every live-log serial line with elapsed seconds
   (`VIBEOS_SERIAL_TIMESTAMPS=1`, serial_client.py tee — never touches the
   marker-matching buffer) and prints a boot-phase report after the boot:
@@ -356,7 +421,7 @@ tripwire arming, sha and duration; failure artifacts are copied out of
 reboot-volatile `/tmp`. `farm-report` clusters failures into ranked
 `(arch, classification, stop code, top symbol)` families with sample paths —
 a 1-in-50 flake becomes overnight statistics instead of lore. Canonical
-overnight soak: `farm --arches i386,amd64,arm64 --minutes 480 --tripwire
+overnight soak: `farm --arches amd64,arm64 --minutes 480 --tripwire
 "SPECIALPOOL=*"`. Staleness-gated like smoke.
 
 **`farm --payload NAME` soaks a payload instead of a bare boot.** Every boot runs
@@ -388,7 +453,7 @@ failure (a lost boot says nothing about an assertion it never reached). Dirty-tr
 are listed separately and never graded, because their commit does not name the code. The
 evidence pointer says so when it pointed into `/tmp` and is gone.
 
-### `stress --arch A [--profile LIST] [--repeat N] [--shift S] [--smp N] [--cores C] [--timeout-scale F] [--sample-pcs SECS]`
+### `stress --arch A [--profile LIST] [--repeat N] [--shift S] [--smp N] [--cores C] [--timeout-scale F] [--sample-pcs SECS] [--until MARKER]`
 **Reproduce "host load" as named mechanisms** — not a gate stage. "It only fails
 under load" bundles three different things, and a loaded host is a bad instrument
 because it changes all three at once. `stress` boots the same media through a matrix
@@ -416,6 +481,11 @@ before the child finishes; the other four profiles, including a 534 s boot pinne
 one core, were green. A starved `-smp 2` boot later failed it the same way with the
 child's correct exit code already set, so the budget is now 300,000 ms and a timeout
 prints `(wait TIMED OUT)` rather than passing for a broken filter.
+
+**`--until MARKER` reaches a payload's window.** Each boot ends at its success marker,
+by default the arch boot marker: the desktop, before any startup payload has run. A
+payload's own done line (`--until "[TEBSWITCH] done"`, on media built with that payload)
+keeps every boot running through the payload, so a payload-side race can be starved too.
 
 **`--sample-pcs SECS` profiles a SLOW boot**, which a hang capture cannot: a slow boot
 is spread over thousands of instants, none of them stuck. Every SECS it reads
@@ -450,10 +520,15 @@ ordinary `check --strict --arch X` still runs both partitions.
 **The parallel pre-land verdict** — the North Star "gate ×3 (all arches green)"
 done concurrently instead of by a serial human loop. It submits every arch's build
 concurrently (`--no-build` to skip), sharing compiler/linker execution slots, then launches each arch's
-smoke as soon as its own build finishes. For any arch
-that fails retryably launches up to `--retries` (default 2) concurrent fresh
-attempts and passes the arch on the first green. Retry-eligible: a *documented*
-flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), or a
+smoke as soon as its own build finishes. A lane that fails retryably gets up to
+`--retries` (default 2) fresh attempts, one at a time, and passes on the first green.
+A rerun starts as soon as the attempt before it failed, beside the lanes still running,
+unless load itself is the cause: `HOST_STARVED` always waits for the other lanes to end,
+and `NET_FLAKE` and a slow `HANG_TIMEOUT` keep their last attempt for then
+(`gate_run::retry_waits`). Retry-eligible: a *documented*
+flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), a serial line
+that broke while QEMU ran on (`SERIAL_LOST`: QEMU's own copy of it was no help either, and
+nothing before it shows a crash; repeated once, a second break stays red), or a
 `HANG_TIMEOUT` that smoke characterized as **slow/contended** (serial still
 flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
 
@@ -469,9 +544,10 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   cap 4). A landing gate (`VIBEOS_JOB_CLASS=integration`) ranks ahead of a
   lane's own `build` (`interactive`), and while any gate job is present the top half
   of the slots are gate-only (`VIBEOS_HOST_JOB_LAND_RESERVE`, default slots/2, 0
-  disables it, and it never takes a lane's last slot);
-  every class still ages to top rank after 120 s, so a lane is delayed by a gate,
-  never starved. Before 2026-10-09 the order was the reverse, and a gate that took
+  disables it). In return, while a lane job waits that could start, the gate leaves
+  lanes 2 of the 18 slots (`LANE_FLOOR`), so a lane is delayed by a gate, never
+  starved; ageing to top rank after 120 s does not do that, because a gate's own
+  tickets still sort first. Before 2026-10-09 the order was the reverse, and a gate that took
   530 s on a quiet host took 1500-2100 s whenever 15-20 lane builds overlapped it —
   which the whole queue then paid per landing (submit-to-verdict median 39 min).
 - **Builds and source lint share memory admission.** The same broker reserves
@@ -505,20 +581,36 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `VIBEOS_HOSTLOCK_DIR` (default `/tmp/vibeos-qemu-locks/host`). The log records
   command/owner, queue and execution duration, exit code, 100 ms process-tree RSS
   samples, kernel `wait4` peak RSS, CPU time, and host memory PSI before/after.
+  Each record also names its memory-profile key and the profile before/after the
+  run. That log turns over in minutes on a busy fleet, so `job-metrics-kept.jsonl`
+  beside it keeps, for about a week, every job that is not a per-unit compile/link (lints,
+  rust jobs, tests, gate checks) and any per-unit job that moved an existing profile
+  materially (by 128 MiB and a quarter). A move that large can be traced to the run,
+  tree and argv that wrote it; the hair-shifts of every lane re-recording a shared
+  unit key are left to the main log, or they fill the kept one in minutes.
+  A cached request whose daemon side was seen compiling (`cache_observation`
+  worker/exited/none_long) is kept too: those are the server-side rustc peaks.
   RSS samples may miss short peaks and double-count shared pages; `wait4` is
   the largest-process high-water mark, not a simultaneous tree peak. Local sccache
   workers are discovered on the configured sccache endpoint, matched through an
-  exact per-request environment marker and included
-  once alongside the client tree. The shared server itself and remote workers are
-  excluded. `cache_worker_pids` reports how many worker PIDs were observed;
-  `cache_scan_denied` reports denied environment reads (including transient exec
-  restrictions and inaccessible workers). Zero observed workers may
-  mean a short invocation, not necessarily a cache hit. Discovery starts after
+  exact per-request environment marker and charged by their own VmHWM (a worker's
+  peak survives between 100 ms polls) on top of the client tree's RSS. The shared server
+  itself and remote workers are excluded. `cache_worker_pids` reports how many worker
+  PIDs matched; `cache_worker_exited` counts candidates that refused their environment
+  because they were exiting; `cache_scan_denied` counts live ones that refused it.
+  `cache_observation` names what a cached request showed: `worker`, `exited`,
+  `none_short`, or `none_long` (no worker although it ran ≥300 ms, long enough that a
+  miss would have been seen). A hit runs no worker, so `none_long` near zero means
+  unmatched requests are hits or short misses. No compile-time read of the marker is
+  allowed (`scan_cache_key_env`): it would enter sccache's key. Discovery starts after
   100 ms so short cache hits avoid scanning the process table. A command's learned
   profile (peak plus 25% and 64 MiB, at least 256 MiB) replaces its kind's
   conservative default (lint 6 GiB, rustc 4 GiB, link 2 GiB) in both directions,
   except for `cargo` and rustc commands, where it can only raise the default:
   their compiler may run in an sccache server the sampler cannot attribute.
+  For a `--cpus` job the peak belongs to the width it ran at: it ages out after five
+  runs that started at least that wide, or a week, so narrow runs never lower what a
+  wide or growing run reserves (`memory-profiles/.wide/`, `profiles.rs`).
   Profiles use command arguments and working directory with the worktree root
   normalized (`VIBEOS_JOB_REPO`, else the cwd's enclosing `.git`), and per-run
   temporaries (`--basetemp`) dropped, so a command learns once for the whole
@@ -530,7 +622,8 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `./vibeos-cli build-bench --arches i386 amd64 arm64 --repeat 2` runs the build
   matrix alongside early source checks, then runs deferred source and architecture
   checks after the artifacts exist. Add `--clean` for clean build outputs; it does
-  **not** clear shared compiler caches. A clean committed tree is required, and
+  **not** clear shared compiler caches, nor the cell cache (`VIBEOS_CELL_CACHE=0`). Clean times
+  from before 2026-12-24 left about 700 cells an arch unbuilt. A clean committed tree is required, and
   input changes fail the benchmark. This measures resource use, not boot correctness.
   Summaries and per-child artifacts live under `.cache/build-bench/` by default
   (`--output` selects a new summary path). Independent `/proc` samples stream every
@@ -571,7 +664,9 @@ Lanes land by messaging the integration session (`merge <branch> @ <sha> — <wh
 `docs/engineering/active-lanes/integration.md`). Plain `land` prints that message
 with the branch, sha, subjects and touched paths filled in, and exits 2 without
 pushing anything. It refuses a dirty tree or detached HEAD first, so the sha it
-prints always holds the work it describes.
+prints always holds the work it describes. It also refuses while a lint on built files has an
+open finding in this tree: a build or `check --strict --scope arch` of one of the branch's commits
+found it, and none has been clean since. The request names what nobody has judged for this commit.
 
 The merge train `land` used to start (a queue under `$GIT_COMMON_DIR/vibeos-queue/`,
 conducted by whichever lane found the land lock free, with batch splitting, base
@@ -586,6 +681,9 @@ The integrator's landing: one serialized critical section under the fleet-wide
 FIFO land lock, `fetch → merge origin/master → gate → push HEAD:master`.
 The integrator runs it as `land --direct --cold --skip-lint`: the gate builds from
 scratch and runs every lint itself, so the preflights below would only repeat it.
+It refuses at once a commit whose lints on built files already have an open finding.
+After a gated push, and with the land lock released, it publishes the i386 build for other
+worktrees' `build --seed` (stage `seed:i386`). A failure there is a warning: the push stands.
 
 ### Warm receipts, and `land --cold`
 Every successful `vibeos-cli build` records a receipt for the working tree's
@@ -645,8 +743,10 @@ drops the slots its push landed; a queue not rewritten for 6 h is reported STALE
 
 JSON report of filesystem headroom and live disk reservations. `--sizes` also
 measures this lane's build/target directories and the shared compiler caches;
-it reads metadata only and deletes nothing. CLI builds reserve 32 GiB and tooling
-runs 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
+it reads metadata only and deletes nothing. A CLI build is charged `REQUESTS["build"]` at admission
+(`tools/vibeos-build/src/diskspace.rs`; the host's pinned `policy.json` wins, and a build warns when
+it is lower than the code's). It gives the space back as its remaining ninja edges shrink, and its
+summary records what it wrote as `extra.disk`. Tooling runs reserve 4 GiB, leaving a 20 GiB headroom floor. Gate/land parents check headroom;
 their children reserve independently. Host-wide policy lives at
 `<HOSTLOCK_DIR>/disk/policy.json`; see the fleet migration plan for its schema.
 Admission refusals are infrastructure failures, not code regressions. These are
@@ -673,7 +773,7 @@ direct-land gates identify their children as integration work.
 submitting launcher. Detached integration work stays visible after its agent
 pauses. The old FIFO/shadow display applies only to legacy reservations, not the
 new enforced job priorities. See
-[host job scheduling](../../../docs/engineering/host-job-scheduling.md).
+[host job scheduling](../../../docs/engineering/build-system.md#host-job-scheduling).
 
 ### `boot --arch X --until M [--fail-on RE]`
 Raw fast boot, **no staleness gate**, but reuses smoke's *exact* arch-config so
@@ -725,9 +825,26 @@ every other boot starts from the livecd. Drives `tests/qemu/test_install.py`; on
 stage fails within seconds, with the loader's debugcon tail and the serial attached. About an
 hour under TCG, so it is its own verb and not a gate stage.
 
+**Setup's pages.** The test takes screenshots during text setup, reads their text back, and fails
+when the screen stays blank or a page never appears. The pictures are in `<run>/pytest/install0/
+pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
+page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
+always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
+
+**The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
+boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
+disk on its own qemu-xhci (`usb` is amd64-bios only); `--input xhci` takes the i8042 away and
+gives the guest only a USB keyboard and tablet on a qemu-xhci, as on the OptiPlex 9020;
+`--memory 32G --smp 8` sizes the guest. `VIBEOS_INSTALL_DISK_SIZE` (default 4G) sizes the
+target. The CD stays on IDE: it is the installer's medium, not what is under test.
+SeaBIOS trap: an NVMe on the root bus of a guest with RAM above 4 GiB gets its 64-bit BAR
+mapped above 4 GiB, which SeaBIOS's NVMe driver refuses ("Can not map memory bar over
+4Gig"), so it boots nothing. A bridge's non-prefetchable window is 32-bit, which keeps it low.
+
 Iterating on the installed system (GUI setup, userenv, winlogon, ...) without replaying text
-setup: every run leaves the disk exactly as setup left it at `<basetemp>/install0/
-install.qcow2` (copy it before the next run). `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
+setup: a run with `--keep-disk` leaves the disk exactly as setup left it at `<basetemp>/install0/
+install.qcow2` (copy it before the next run). Without it a run that passes removes its disk
+images and CD copies and keeps its logs; a failed or pinned one keeps everything. `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
 stage 2 from it, and `VIBEOS_INSTALL_REFRESH=syssetup.dll,winlogon.exe` first copies this
 build's outputs for those names over every installed copy (CD files and reactos.cab files
 alike), the kernel and drivers included. Only a change to text setup itself needs a full run.
@@ -812,7 +929,7 @@ pinned media and private writable attempt images. CPU topology is preserved.
 `run --gdb` restores stopped for one debugger session. Failed windows preserve
 logs, CPU state and a failure checkpoint when QEMU remains available. This is
 checkpoint retry, not deterministic replay. Capture requires TCG and isolates
-outside networking. See [the checkpoint guide](../../../docs/engineering/qemu-checkpoint-debugging.md)
+outside networking. See [the checkpoint guide](../../../docs/engineering/qemu-execution-layer.md#durable-checkpoints)
 for supported configurations, verification and debugger limitations.
 
 ### `host-clock [--seconds 65] [--fix-wsl]` — clock-step evidence
@@ -820,7 +937,7 @@ for supported configurations, verification and debugger limitations.
 Samples wall time against monotonic time and saves the raw readings. A step over
 50 ms fails. `--fix-wsl` disables competing Linux NTP only after proving Hyper-V
 implicit synchronization is active; it never changes a native host's time setup.
-This measures clock stability, not UTC accuracy. See [host clock notes](../../../docs/engineering/host-clock.md).
+This measures clock stability, not UTC accuracy. See [host clock notes](../../../docs/engineering/host-setup.md#host-clock-stability-on-wsl).
 
 ### `rr {record|replay|verify|list|info}` — deterministic re-execution of one boot
 
@@ -878,8 +995,16 @@ Design, gdb recipe and the divergence log: `docs/engineering/qemu-record-replay.
 Every QEMU running **across all worktrees** + slot-pool usage. Run it first when
 you're unsure what's live or why KVM is contended.
 
-### `prune [--apply] [--self] [--only WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
-Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**.
+### `kill --build [--arch X] [--dry-run]`
+Stops **this worktree's** builds and nothing else: the front process, ninja and everything
+under it, including cargo and rustc running in the broker. Their build-dir lock, disk lease
+and CPU slots are released when the processes end. `--dry-run` lists what it would stop. It
+cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
+process in this worktree's build mount that belongs to no build is reported and left alone.
+
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
+Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
+own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
 fast — so an idle lane's 26–42 G can be freed and regenerated on demand (measured
 ~150 G across worktrees, most of it idle). **Dry-run by default** — prints what
@@ -896,7 +1021,10 @@ attributed through the compiler's own `/proc/<pid>/mountinfo` (the bind source n
 real worktree); only a build whose mount cannot be read protects the whole fleet. Before
 2026-10-12 every canonical build did, and one gate anywhere made all 816 G "in flight".
 `--only vibeos-a vibeos-b` restricts the run to named worktrees (closed lanes, while live
-ones keep their warm builds) and refuses an unknown name. `--wait-minutes N` makes
+ones keep their warm builds) and refuses an unknown name. `--exclude vibeos-x` keeps
+named worktrees out of a full prune or `--trim` (a tree a standing rule says not to
+touch), and refuses an unknown name too: a misspelt exclusion must stop the run, not
+delete from the tree it was meant to protect. `--wait-minutes N` makes
 `--apply` wait for the exclusive maintenance lock, which any running `vibeos-cli` command
 blocks, instead of refusing at once.
 
@@ -920,7 +1048,7 @@ no full prune overlaps it): a closed lane can be pruned while the fleet works. I
 target's checked-out CLI predates `WORKTREE_LOCKS` it says so and locks the whole
 host instead; merging master there fixes it. Raw builds and QEMUs, which hold no
 lock, are rechecked before every directory either way.
-See [storage/retention rollout](../../../docs/engineering/rust-output-retention-plan.md).
+See [storage/retention rollout](../../../docs/engineering/disk-optimization.md#reducing-private-build-output-retention-plan).
 
 `--runs` drops CLI run dirs (`/tmp/vibeos-cli`, one per command, never deleted
 before: 37 G / 5829 runs on 2026-11-22) older than `--max-age-days` (default 3,
@@ -940,12 +1068,14 @@ ad-hoc trees** (`target/<triple>/`, `target/debug/` from hand-run `cargo
 check/test`; the CMake build never writes there), plus the rustconv `port` staging
 caches (`~/vibeos-rust-staging/port/<stem>/target-*`, one per module and arch, shared by
 every lane; 50 G of them idle on 2026-10-12). Nothing younger than
-`--idle-hours` (default 24) is touched. It needs no quiet fleet or pinned owner
+`--idle-hours` (default 24, or 3 while the disk has under 150 GiB free) is touched. It needs no quiet fleet or pinned owner
 and costs no lane a warm build, so it is safe on live lanes; the kill switch
-still stops it. `vibeos-cli build` also trims its OWN tree after every green
+still stops it. `vibeos-cli build` also trims its OWN tree (at most every
+6 h, or every time under 200 G free) after a green
 build (`VIBEOS_TRIM=0` opts out), so this is mostly for catching up. It also removes
-a lane's `.cache/binary-facts-rust` and `.cache/vibeos-lint/test-target` whole once
-nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
+a lane's `.cache/binary-facts-rust` and check-tooling's `cargo test` trees
+(`.cache/vibeos-{lint,codegen}/test-target`, `.cache/vibeos-build/target/debug`) whole
+once nothing in them was touched inside the window (84 G and 11 G in single idle lanes,
 2026-11-29). In use, the facts cache bounds itself: a hit refreshes its record, and
 an hourly sweep evicts records unused for `VIBEOS_BINARY_CACHE_DAYS` (7) and then the
 oldest down to `VIBEOS_BINARY_CACHE_GIB` (8).
@@ -1055,7 +1185,26 @@ retained beyond the console tail, with actual subprocess timings in `commands.js
 A retry gets a separate directory; runner exceptions and interrupts retain failed
 summaries, and a killed run leaves the standard `INCOMPLETE` marker.
 
-### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T]`
+**Traced receipts.** A receipt that hashes every tool file is almost never valid twice
+(195 of about 15,000 steps, 21-22 Dec 2026). `tools/vibeos-test/src/tooling_trace.rs` runs a listed check under
+`test-infra read-trace`, which records at the kernel every file it reads, folder it lists and path it
+does not find, and keys the receipt on those, the command and its environment. The check is given
+only the variables listed for it there, so sessions share receipts and no other value is recorded. A lane
+skips a check listed in `SKIPPED` (pyright on rustconv, so far) when a receipt matches; its line says whose
+receipt, and `VIBEOS_TOOLING_CACHE=0` runs everything. The integrator's tree never skips. Each run adds a line to `<git common dir>/vibeos-tooling-receipts/traced/trial.jsonl` with `would_skip`,
+`ok` and, when no receipt was kept, `not_kept`: why. A failing check that would have been skipped is
+reported in its output; the receipt then misses an input, and no tree skips until someone has explained it
+and removed `traced/skipping-off`.
+
+### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T] [--arch host|i686|all]`
+`--arch i686` grades the harnesses ported to 32-bit x86, i386 user mode (`i686 = true` in
+their `[package.metadata.difftest]`; today cnt, msvcrt, msvcrt-scanf, musl-math, plus the
+i686-only msvcrt-seh and ntpow), built with `--target i686-unknown-linux-gnu`. Stages are named
+`<crate>@i686`, and an `i686-scope` stage names every harness it does not grade; `--only` on
+an unported crate exits 2. `--arch all` runs host then i686, and is what `gate` runs.
+The i386 ABI is where the bugs hide that x86-64 cannot see: stdcall, 4-byte va slots,
+8-aligned `__int64` members, a 32-bit `size_t`. A harness ports by getting those right in its
+own packing and stand-ins, then declaring `i686 = true`.
 `--case` (repeatable, needs exactly one `--only` crate) runs only those exact cases, and
 fails unless exactly that many were graded — only crates whose `main` honours `--exact`
 (today `cnt-difftest`) support it. For code no crate covers, `rustconv difftest-contract`
@@ -1160,7 +1309,7 @@ timings; concurrent durations overlap and must not be summed as elapsed time.
 They include subprocess-internal waits, but not fleet acquisition outside the
 subprocess. Rust cache statistics also preserve `non_cacheable`,
 `non_cacheable_reasons`, `cache_errors`, and `compilations`; zero requests is not
-evidence of a cache miss. See [build reuse plan](../../../docs/engineering/build-reuse-plan.md)
+evidence of a cache miss. See [build reuse plan](../../../docs/engineering/build-system.md#build-reuse-and-invalidation-plan-2026-09)
 for the remaining measurement and invalidation work.
 
 ---
@@ -1171,18 +1320,18 @@ for the remaining measurement and invalidation work.
 # targeted source-scanner investigation (explicitly partial; never a landing gate)
 ./vibeos-cli check --arch amd64 --strict --only scan_orphan_modules,verify_match_consts
 
-# edit Rust → fast warm check it still boots i386
-./vibeos-cli build  --arch i386 && ./vibeos-cli smoke --arch i386
+# edit Rust → fast warm check it still boots
+./vibeos-cli build  --arch amd64 && ./vibeos-cli smoke --arch amd64
 
 # before believing green / handing off: cold build, all three
 for a in i386 amd64 arm64; do ./vibeos-cli build --arch $a --clean; done
-for a in i386 amd64 arm64; do ./vibeos-cli smoke --arch $a; done
+for a in amd64 arm64; do ./vibeos-cli smoke --arch $a; done
 
 # chase a flake
 ./vibeos-cli smoke --arch amd64 --repeat 5
 
 # a boot is hanging early — watch a specific marker, fail fast
-./vibeos-cli boot --arch i386 --until "KiSystemStartup" --fail-on "BugCheck"
+./vibeos-cli boot --arch amd64 --until "KiSystemStartup" --fail-on "BugCheck"
 
 # kernel BUGCHECK — gdb over the real (UEFI) boot (debug verbs take POSITIONAL arch)
 RUN=$(./vibeos-cli debug start amd64 --gdb | tail -1)
@@ -1211,7 +1360,7 @@ is the design rationale and section references (`§N`) cited throughout the code
 
 ## Gotchas worth internalizing
 
-- **No default arch** — always pass `--arch`. Aliases: `i386`/`amd64` resolve to
+- **No default arch** — always pass `--arch`. Alias: `amd64` resolves to
   the UEFI boot config; `base_arch()` keys the build dir, `vm_arch()` keys the
   boot config.
 - **Warm build flag is a warning, not a pass** — cargo incremental can mask a

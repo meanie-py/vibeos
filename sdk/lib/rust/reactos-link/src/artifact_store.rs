@@ -72,7 +72,6 @@ pub fn get(
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_STORE_MODE");
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_STORE_ROOT");
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_VERIFY_NONCE");
-    println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_TOOLCHAIN_ID");
     println!("cargo:rerun-if-env-changed=VIBEOS_ARTIFACT_TOOL");
     match env::var("VIBEOS_ARTIFACT_STORE_MODE").as_deref() {
         Err(_) | Ok("OFF") | Ok("") => return None,
@@ -111,6 +110,8 @@ pub fn get(
         .arg("--target").arg(target);
     if !default_features { command.arg("--no-default-features"); }
     if kernel { command.arg("--kernel"); }
+    // The helper also leaves this consumer's lane ref in OUT_DIR/body-storage/refs, which
+    // the whole-cell cache records so that a hit, which skips this script, binds it again.
     let output = command.output().expect("launch immutable artifact helper");
     assert!(output.status.success(), "immutable artifact helper failed: {}",
         String::from_utf8_lossy(&output.stderr));
@@ -120,7 +121,11 @@ pub fn get(
         Response::Ineligible(_) => return None,
     };
     assert!(archive.is_file(), "artifact helper returned a missing archive: {}", archive.display());
-    for watch in watches { println!("cargo:rerun-if-changed={}", watch.display()); }
+    // The store lists every file its discovery read, the workspace manifest and lock among
+    // them. `link` declares those through workspace_inputs, which moves only when they matter.
+    for watch in watches.iter().filter(|w| !crate::workspace_inputs::is_workspace_file(w)) {
+        println!("cargo:rerun-if-changed={}", watch.display());
+    }
     Some(archive)
 }
 

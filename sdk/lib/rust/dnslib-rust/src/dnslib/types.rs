@@ -165,6 +165,7 @@ pub union DNS_RECORD_DATA_U {
     pub Atma: DNS_ATMA_DATA,
 }
 
+// nolint: struct-vs-clang (prefix view of windns.h DNS_RECORD: record lists come from dnsapi's DnsQuery_W and are only walked through pointers (pNext/wType/Flags/A/AAAA/ATMA data read in SaBlob_WriteRecords/DnsAddr_BuildFromDnsRecord); the Data union omits the larger record arms, and the type is never sized, allocated or copied)
 #[repr(C)]
 pub struct DNS_RECORD {
     pub pNext: *mut DNS_RECORD,

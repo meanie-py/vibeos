@@ -18,6 +18,8 @@ extern crate wcwidth_rust;
 pub mod types; // bindgen island, per arch (gen_driver_types.sh cmd)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
+// The C-variadic entry points (va_entry! thunks over the `_v` twins).
+mod va_entries;
 
 #[allow(clippy::module_inception)]
 pub mod cmd {
@@ -86,7 +88,3 @@ pub mod cmd {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

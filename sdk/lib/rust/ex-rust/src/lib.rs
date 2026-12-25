@@ -60,6 +60,13 @@ macro_rules! uart_trace_hex {
     }};
 }
 
+/// `reactos/debug.h` `DPRINT1`: the message with its file and line in front.
+macro_rules! DPRINT1 {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {
+        crate::dbg_print!(concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_bytes() $(, $arg)*)
+    };
+}
+
 pub mod atom;
 pub mod callback;
 pub mod dbgctrl;
@@ -77,6 +84,7 @@ pub mod keyedevt;
 pub mod locale;
 pub mod lookas;
 pub mod mutant;
+pub mod nlsfile;
 pub mod profile;
 pub mod pushlock;
 pub mod resource;
@@ -88,7 +96,14 @@ pub mod time;
 pub mod timer;
 pub mod uuid;
 pub mod win32k;
+pub mod wnf;
 pub mod work;
 pub mod xipdisp;
 pub mod zone;
 pub mod pool;
+
+// One ordinary Object Manager pointer reference per successful handle lookup.
+pub(crate) const HANDLE_REFS: kernel_safety::ObjectReferences = kernel_safety::ObjectReferences {
+    reference: ntkrnl_sys::ob::ObReferenceObject,
+    dereference: ntkrnl_sys::ob::ObDereferenceObject,
+};

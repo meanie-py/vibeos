@@ -34,6 +34,6 @@ fn panic(_info: &core::panic::PanicInfo) -> ! {
     }
 }
 
+// `rust_eh_personality`, which `core` refers to.
 #[cfg(not(test))]
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
+extern crate eh_personality;

@@ -19,3 +19,4 @@ panic-common = { path = "../panic-common", features = ["user"] }
 samsrv-sys = { path = "../samsrv-sys" }
 lsasrv-sys = { path = "../lsasrv-sys" }
 ntdll-sys = { path = "../ntdll-sys" }
+seh-lock = { path = "../seh-lock" }

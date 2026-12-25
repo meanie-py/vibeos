@@ -11,7 +11,8 @@ autobenches = false
 crate-type = ["staticlib"]
 
 [dependencies]
+kernel-safety = { path = "../kernel-safety" }
 drvtrace-shim = { path = "../drvtrace-shim" }
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
-varargs-rust = { path = "../varargs-rust" }
+varargs-rust = { path = "../varargs-rust", features = ["rust-pullers"] }

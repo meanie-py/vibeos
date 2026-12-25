@@ -590,7 +590,8 @@ pub const BST_CHECKED: DWORD = 1;
 
 pub const CF_HDROP: DWORD = 15;
 
-pub const DONE: DWORD = 0x01;
+// fmifs.h CALLBACKCOMMAND: PROGRESS = 0 ... DONE = 0xB.
+pub const DONE: DWORD = 0xB;
 
 pub const DRIVE_CDROM: DWORD = 5;
 
@@ -1575,7 +1576,7 @@ pub unsafe fn CDrvDefExt_ExtraPageProc_body(this: *mut CDrvDefExt, hwndDlg: HWND
                         ) as usize <= 32
                         {
                             ERR!(
-                                "Failed to create defrag process {}\n",
+                                "Failed to create defrag process %ls\n",
                                 wszCmd.as_ptr()
                             );
                         }
@@ -1602,7 +1603,7 @@ pub unsafe fn CDrvDefExt_ExtraPageProc_body(this: *mut CDrvDefExt, hwndDlg: HWND
                         ) as usize <= 32
                         {
                             ERR!(
-                                "Failed to create backup process {}\n",
+                                "Failed to create backup process %ls\n",
                                 wszBuf.as_ptr()
                             );
                         }

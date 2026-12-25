@@ -48,9 +48,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:libcntpr", "engine:pseh", "import:ntoskrnl", "import:hal", "import:usbd", "import:ks", "body", "engine:cntpr_rust", "engine:chkstk", "engine:c:memcmp"],
-        "x86_64" => &["engine:c:libcntpr", "engine:pseh", "import:ntoskrnl", "import:hal", "import:usbd", "import:ks", "body", "engine:cntpr_rust", "engine:c:memcmp"],
-        "aarch64" => &["engine:c:libcntpr", "engine:pseh", "import:ntoskrnl", "import:hal", "import:usbd", "import:ks", "body", "engine:cntpr_rust", "engine:chkstk", "engine:c:memcmp"],
+        "x86" => &["engine:c:libcntpr", "engine:pseh", "body", "import:ntoskrnl", "import:hal", "import:usbd", "import:ks", "engine:cntpr_rust", "engine:chkstk", "engine:crate:memcmp-rust::TRUE"],
+        "x86_64" => &["engine:c:libcntpr", "engine:pseh", "body", "import:ntoskrnl", "import:hal", "import:usbd", "import:ks", "engine:cntpr_rust", "engine:crate:memcmp-rust::TRUE"],
+        "aarch64" => &["engine:c:libcntpr", "engine:pseh", "body", "import:ntoskrnl", "import:hal", "import:usbd", "import:ks", "engine:cntpr_rust", "engine:chkstk", "engine:crate:memcmp-rust::TRUE"],
         _ => unreachable!(),
     };
 

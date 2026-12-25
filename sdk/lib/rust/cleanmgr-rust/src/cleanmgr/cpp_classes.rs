@@ -177,6 +177,7 @@ impl Drop for CCleanupHandler {
 }
 
 // ---- CCleanupHandlerList (base/applications/cleanmgr/cleanmgr/CCleanupHandlerList.hpp)
+// nolint: struct-vs-clang (Rust-only: CCleanupHandlerList.cpp is not compiled; holds the Rust CAtlList/CStringW, allocated and read only by Rust)
 #[repr(C)]
 pub struct CCleanupHandlerList {
     pub m_Handlers: CAtlList<*mut CCleanupHandler>,
@@ -312,7 +313,7 @@ impl CCleanMgrProperties {
     }
 }
 impl atl_rust::win::PropertyPage for CCleanMgrProperties {
-    unsafe fn on_apply(&mut self) -> i32 { self.OnApply() as i32 }
+    fn on_apply(&mut self) -> i32 { unsafe { self.OnApply() as i32 } }
 }
 pub unsafe fn CCleanMgrProperties__zeroed() -> CCleanMgrProperties { core::mem::zeroed() }
 pub unsafe fn CCleanMgrProperties__make_0(Drive: WCHAR, TotalSpaceUsed: DWORDLONG, handlerList: *mut CCleanupHandlerList) -> CCleanMgrProperties { let mut __obj = CCleanMgrProperties__zeroed(); __obj.__ctor_0(Drive, TotalSpaceUsed, handlerList); __obj }

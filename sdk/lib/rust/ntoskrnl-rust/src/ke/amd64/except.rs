@@ -514,7 +514,7 @@ pub unsafe extern "system" fn KiDispatchException(
 ) {
     let mut Context: CONTEXT = core::mem::zeroed();
     
-    (*KeGetCurrentPrcb()).KeExceptionDispatchCount += 1;
+    ntkrnl_sys::cpu::CpuCounter::ExceptionDispatch.increment();
     
     core::ptr::write_bytes(core::ptr::addr_of_mut!(Context) as *mut u8, 0, core::mem::size_of::<CONTEXT>());
     
@@ -913,7 +913,9 @@ pub unsafe extern "system" fn KiGeneralProtectionFaultHandler(TrapFrame: PKTRAP_
     let Instructions = (*TrapFrame).Rip as *const UCHAR;
     
     if *Instructions == 0x48 && *Instructions.add(1) == 0xCF {
-        core::unimplemented!();
+        // except.c: `UNIMPLEMENTED; ASSERT(FALSE);` -- the notice, then the DBG assert.
+        ::win32macros_rust::UNIMPLEMENTED!();
+        ASSERT!(false);
     }
     
     if *Instructions == 0x0F && (*Instructions.add(1) == 0x30 || *Instructions.add(1) == 0x32) {

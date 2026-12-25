@@ -313,6 +313,7 @@ unsafe extern "system" fn InstallDirEditProc(
 
             /* Ignore Ctrl-Backspace */
             if wParam == 0x7F as WPARAM {
+                // nolint: assign-literal-vs-c (Ctrl-Backspace, as the C)
                 return 0 as LRESULT;
             }
 

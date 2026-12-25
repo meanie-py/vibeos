@@ -20,13 +20,16 @@ pub mod xinput1_3 {
     pub mod main;
 }
 
+// xinput1_4.dll is this crate built with the `xinput1_4` feature: the same main.c (Wine's
+// PARENTSRC) plus xinput1_4's own audio.c (XInputGetAudioDeviceIds, ordinal #10).
+#[cfg(feature = "xinput1_4")]
+pub mod xinput1_4 {
+    pub mod audio;
+}
+
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

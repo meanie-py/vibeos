@@ -396,7 +396,7 @@ static mut column_keys: [[WCHAR; 80]; 5] = unsafe {
     ]
 };
 
-static mut msi_dialog_handler: [control_handler; 22] = unsafe {
+static mut msi_dialog_handler: [control_handler; 22] =
     [
         control_handler {
             control_type: RUSTCONV_C2R_WSTR_61F885AFBBFF.as_ptr() as LPCWSTR,
@@ -548,10 +548,9 @@ static mut msi_dialog_handler: [control_handler; 22] = unsafe {
                 dialog_listview as unsafe extern "C" fn(*mut msi_dialog, *mut MSIRECORD) -> UINT,
             ),
         },
-    ]
-};
+    ];
 
-static mut control_events: [control_event; 18] = unsafe {
+static mut control_events: [control_event; 18] =
     [
         control_event {
             event: RUSTCONV_C2R_WSTR_7FB7EFE230C4.as_ptr() as *const WCHAR,
@@ -668,8 +667,7 @@ static mut control_events: [control_event; 18] = unsafe {
             event: ::core::ptr::null::<WCHAR>(),
             handler: None,
         },
-    ]
-};
+    ];
 
 // #define COBJMACROS: no Rust equivalent, skipped.
 // WINE_DEFAULT_DEBUG_CHANNEL(msi): debug channel macro, handled by the crate's macros.
@@ -2219,6 +2217,9 @@ unsafe extern "C" fn dialog_checkbox_control(
         RUSTCONV_WSTR_FFF8B798FDE6.as_ptr(),
         (BS_CHECKBOX | BS_MULTILINE | WS_TABSTOP) as DWORD,
     );
+    if control.is_null() {
+        return ERROR_FUNCTION_FAILED as UINT; // Wine a9659622
+    }
     (*control).handler = Some(
         dialog_checkbox_handler
             as unsafe extern "C" fn(*mut msi_dialog, *mut control, WPARAM) -> UINT,
@@ -2247,11 +2248,12 @@ unsafe extern "C" fn dialog_line_control(dialog: *mut msi_dialog, rec: *mut MSIR
 
 unsafe extern "system" fn MSIScrollText_WndProc(hWnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
     let mut info: *mut msi_scrolltext_info = core::ptr::null_mut();
-    let mut r: HRESULT;
+    // LRESULT, not HRESULT: the C truncated a pointer-sized result on 64-bit (Wine 21b98df4)
+    let mut r: LRESULT;
 
     info = GetPropW( hWnd, RUSTCONV_WSTR_AE7BD587A783.as_ptr() ) as *mut msi_scrolltext_info;
 
-    r = CallWindowProcW( (*info).oldproc, hWnd, msg, wParam, lParam ) as HRESULT;
+    r = CallWindowProcW( (*info).oldproc, hWnd, msg, wParam, lParam );
 
     match msg {
         WM_GETDLGCODE => {
@@ -2267,7 +2269,7 @@ unsafe extern "system" fn MSIScrollText_WndProc(hWnd: HWND, msg: UINT, wParam: W
         }
         _ => {}
     }
-    return r as LRESULT;
+    return r;
 }
 
 unsafe extern "system" fn richedit_stream_in(
@@ -2378,6 +2380,9 @@ unsafe extern "C" fn dialog_bitmap_control(dialog: *mut msi_dialog, rec: *mut MS
     }
 
     control = dialog_add_control(dialog, rec, RUSTCONV_WSTR_3D44317232D6.as_ptr(), style as DWORD);
+    if control.is_null() {
+        return ERROR_FUNCTION_FAILED as UINT; // Wine a9659622
+    }
     cx = MSI_RecordGetInteger(rec, 6) as UINT;
     cy = MSI_RecordGetInteger(rec, 7) as UINT;
     cx = dialog_scale_unit(dialog, cx as INT) as UINT;
@@ -2418,6 +2423,9 @@ unsafe extern "C" fn dialog_icon_control(dialog: *mut msi_dialog, rec: *mut MSIR
         RUSTCONV_WSTR_3D44317232D6.as_ptr(),
         (SS_ICON | SS_CENTERIMAGE | WS_GROUP) as DWORD,
     );
+    if control.is_null() {
+        return ERROR_FUNCTION_FAILED as UINT; // Wine a9659622
+    }
 
     attributes = MSI_RecordGetInteger(rec, 8 as UINT) as DWORD;
     name = get_binary_name((*dialog).package, rec) as LPWSTR;
@@ -2453,6 +2461,26 @@ unsafe extern "system" fn MSIComboBox_WndProc(hWnd: HWND, msg: UINT, wParam: WPA
     r = CallWindowProcW((*info).oldproc, hWnd, msg, wParam, lParam);
 
     match msg {
+        // Show the chosen item's value, or its list text when it has none (Wine d2432859)
+        WM_COMMAND if HIWORD!(wParam) as UINT == CBN_SELCHANGE as UINT => {
+            let index = SendMessageW(hWnd, CB_GETCURSEL, 0, 0) as INT;
+            if index != CB_ERR as INT {
+                let value = SendMessageW(hWnd, CB_GETITEMDATA, index as WPARAM, 0) as LPWSTR;
+                if !value.is_null() {
+                    SetWindowTextW(hWnd, value as LPCWSTR);
+                } else {
+                    let len = SendMessageW(hWnd, CB_GETLBTEXTLEN, index as WPARAM, 0) as INT;
+                    if len != CB_ERR as INT && len >= 0 {
+                        let text = malloc((len as usize + 1) * core::mem::size_of::<WCHAR>()) as LPWSTR;
+                        if !text.is_null() {
+                            SendMessageW(hWnd, CB_GETLBTEXT, index as WPARAM, text as LPARAM);
+                            SetWindowTextW(hWnd, text as LPCWSTR);
+                            free(text as *mut ::core::ffi::c_void);
+                        }
+                    }
+                }
+            }
+        }
         WM_NCDESTROY => {
             j = 0 as DWORD;
             while j < (*info).num_items {
@@ -2487,7 +2515,7 @@ unsafe extern "C" fn combobox_add_item(
         0 as WPARAM,
         (if !text.is_null() { text } else { value }) as LPARAM,
     ) as ::core::ffi::c_int;
-    #[cfg(any())]
+    #[cfg(any())] // C: #else of #ifdef __REACTOS__
     let _unused_non_reactos_add = SendMessageW(
         (*info).hwnd,
         CB_ADDSTRING as UINT,
@@ -2665,37 +2693,37 @@ unsafe extern "C" fn dialog_combobox_update(dialog: *mut msi_dialog, control: *m
         return;
     }
 
+    // An item added with no value has no item data: match it by its list text
+    // (Wine 3bc60211, in the form 1b7689ef fixed: `text` is per item, so a later
+    // item can no longer compare against a freed buffer).
     j = 0 as DWORD;
     while j < (*info).num_items {
-        tmp = SendMessageW(
-            (*control).hwnd,
-            CB_GETITEMDATA,
-            j as WPARAM,
-            0 as LPARAM,
-        ) as LPWSTR;
-        if wcscmp(value as *const u16, tmp as *const u16) == 0 {
-            break;
+        let mut text: LPWSTR = core::ptr::null_mut();
+        tmp = SendMessageW((*control).hwnd, CB_GETITEMDATA, j as WPARAM, 0 as LPARAM) as LPWSTR;
+        if tmp.is_null() {
+            let len = SendMessageW((*control).hwnd, CB_GETLBTEXTLEN, j as WPARAM, 0 as LPARAM) as INT;
+            if len != CB_ERR as INT && len >= 0 {
+                text = malloc((len as usize + 1) * core::mem::size_of::<WCHAR>()) as LPWSTR;
+                if !text.is_null() {
+                    SendMessageW((*control).hwnd, CB_GETLBTEXT, j as WPARAM, text as LPARAM);
+                }
+            }
         }
+        if (!tmp.is_null() && wcscmp(value as *const u16, tmp as *const u16) == 0)
+            || (!text.is_null() && wcscmp(value as *const u16, text as *const u16) == 0)
+        {
+            SendMessageW((*control).hwnd, CB_SETCURSEL, j as WPARAM, 0 as LPARAM);
+            SetWindowTextW((*control).hwnd, (if !tmp.is_null() { tmp } else { text }) as LPCWSTR);
+            free(value as *mut ::core::ffi::c_void);
+            free(text as *mut ::core::ffi::c_void);
+            return;
+        }
+        free(text as *mut ::core::ffi::c_void);
         j = j.wrapping_add(1);
     }
 
-    if j < (*info).num_items {
-        SendMessageW(
-            (*control).hwnd,
-            CB_SETCURSEL,
-            j as WPARAM,
-            0 as LPARAM,
-        );
-    } else {
-        SendMessageW(
-            (*control).hwnd,
-            CB_SETCURSEL,
-            (-(1 as ::core::ffi::c_int)) as WPARAM,
-            0 as LPARAM,
-        );
-        SetWindowTextW((*control).hwnd, value as LPCWSTR);
-    }
-
+    SendMessageW((*control).hwnd, CB_SETCURSEL, (-(1 as ::core::ffi::c_int)) as WPARAM, 0 as LPARAM);
+    SetWindowTextW((*control).hwnd, value as LPCWSTR);
     free(value as *mut ::core::ffi::c_void);
 }
 
@@ -2798,6 +2826,9 @@ unsafe extern "C" fn dialog_edit_control(dialog: *mut msi_dialog, rec: *mut MSIR
         RUSTCONV_WSTR_2742CD8F7DE1.as_ptr(),
         (WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL) as DWORD,
     );
+    if control.is_null() {
+        return ERROR_FUNCTION_FAILED as UINT; // Wine a9659622
+    }
     (*control).handler = Some(
         dialog_edit_handler as unsafe extern "C" fn(*mut msi_dialog, *mut control, WPARAM) -> UINT,
     )
@@ -2953,11 +2984,11 @@ unsafe extern "C" fn mask_next_control(info: *mut msi_maskedit_info, hWnd: HWND)
 
 unsafe extern "system" fn MSIMaskedEdit_WndProc(hWnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
     let mut info: *mut msi_maskedit_info;
-    let mut r: HRESULT;
+    let mut r: LRESULT;
 
     info = GetPropW(hWnd, RUSTCONV_WSTR_AE7BD587A783.as_ptr()) as *mut msi_maskedit_info;
 
-    r = CallWindowProcW((*info).oldproc, hWnd, msg, wParam, lParam) as HRESULT;
+    r = CallWindowProcW((*info).oldproc, hWnd, msg, wParam, lParam);
 
     if msg == WM_COMMAND {
         if HIWORD!(wParam) == (EN_CHANGE as u16) {
@@ -2970,7 +3001,7 @@ unsafe extern "system" fn MSIMaskedEdit_WndProc(hWnd: HWND, msg: UINT, wParam: W
         RemovePropW(hWnd, RUSTCONV_WSTR_AE7BD587A783.as_ptr());
     }
 
-    return r as LRESULT;
+    return r;
 }
 
 unsafe extern "C" fn maskedit_set_text(info: *mut msi_maskedit_info, text: *const WCHAR) {
@@ -3361,6 +3392,9 @@ unsafe extern "C" fn dialog_pathedit_control(mut dialog: *mut msi_dialog, mut re
         RUSTCONV_WSTR_2742CD8F7DE1.as_ptr(),
         (WS_BORDER | WS_TABSTOP) as DWORD,
     );
+    if control.is_null() {
+        return ERROR_FUNCTION_FAILED as UINT; // Wine a9659622
+    }
     (*control).attributes = MSI_RecordGetInteger(rec, 8) as DWORD;
     prop = MSI_RecordGetString(rec, 9) as LPCWSTR;
     (*control).property = dialog_dup_property(dialog, prop as *const WCHAR, FALSE as BOOL) as LPWSTR;
@@ -3745,7 +3779,7 @@ unsafe extern "system" fn MSISelectionTree_WndProc(
         flags: 0,
         hItem: core::ptr::null_mut::<_TREEITEM>(),
     };
-    let mut r: HRESULT = 0;
+    let mut r: LRESULT = 0;
 
     TRACE!("%p %04x %#Ix %#Ix\n", hWnd, msg, wParam, lParam);
 
@@ -3770,7 +3804,7 @@ unsafe extern "system" fn MSISelectionTree_WndProc(
         }
         _ => {}
     }
-    r = CallWindowProcW((*info).oldproc, hWnd, msg, wParam, lParam) as HRESULT;
+    r = CallWindowProcW((*info).oldproc, hWnd, msg, wParam, lParam);
 
     match msg {
         WM_NCDESTROY => {
@@ -3779,7 +3813,7 @@ unsafe extern "system" fn MSISelectionTree_WndProc(
         }
         _ => {}
     }
-    return r as LRESULT;
+    return r;
 }
 
 unsafe extern "C" fn seltree_add_child_features(
@@ -4856,10 +4890,19 @@ unsafe extern "C" fn dialog_vcl_add_drives(dialog: *mut msi_dialog, control: *mu
                 core::ptr::addr_of_mut!(flags),
                 core::ptr::null_mut::<WCHAR>(),
                 0 as DWORD,
-            ) != 0
-                && (flags & FILE_READ_ONLY_VOLUME as DWORD) != 0
+            ) == 0
+                || (flags & FILE_READ_ONLY_VOLUME as DWORD) != 0
         };
-        if skip {
+        // A drive whose size can't be read (an empty CD) was listed with whatever
+        // the previous drive left in unused/total (Wine ab22fef3).
+        if skip
+            || GetDiskFreeSpaceExW(
+                ptr as LPCWSTR,
+                core::ptr::addr_of_mut!(unused),
+                core::ptr::addr_of_mut!(total),
+                core::ptr::null_mut::<_ULARGE_INTEGER>(),
+            ) == 0
+        {
             ptr = ptr.offset((lstrlenW(ptr as LPCWSTR) + 1 as ::core::ffi::c_int) as isize);
             continue;
         }
@@ -4876,12 +4919,6 @@ unsafe extern "C" fn dialog_vcl_add_drives(dialog: *mut msi_dialog, control: *mu
             core::ptr::addr_of_mut!(lvitem) as LPARAM,
         );
 
-        GetDiskFreeSpaceExW(
-            ptr as LPCWSTR,
-            core::ptr::addr_of_mut!(unused),
-            core::ptr::addr_of_mut!(total),
-            core::ptr::null_mut::<_ULARGE_INTEGER>(),
-        );
         difference = unused.QuadPart.wrapping_sub(cost as ULONGLONG) as LONGLONG;
 
         StrFormatByteSizeW(
@@ -5198,7 +5235,8 @@ unsafe extern "C" fn dialog_hyperlink(
     item.iLink = 0 as ::core::ffi::c_int;
     item.state = LIS_ENABLED as UINT;
     item.stateMask = LIS_ENABLED as UINT;
-    if (len as usize) < L_MAX_URL_LENGTH as usize {
+    // a NULL Text column was copied from NULL (Wine 2d9a31a5)
+    if !text.is_null() && (len as usize) < L_MAX_URL_LENGTH as usize {
         lstrcpyW(core::ptr::addr_of_mut!(item.szUrl) as LPWSTR, text as LPCWSTR);
     } else {
         item.szUrl[0 as usize] = 0 as WCHAR;

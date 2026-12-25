@@ -76,12 +76,12 @@ pub static mut MmTrackLockedPages: BOOLEAN = 0;
 // CmControlVector by config::cmdata. See docs/engineering/cmdata-chopping-plan.md.
 #[no_mangle]
 pub static MDLSUP_CONTROL_VECTOR: ntkrnl_sys::SubVector<2> =
-    ntkrnl_sys::SubVector(unsafe { [
+    ntkrnl_sys::SubVector([
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "TrackLockedPages",
             core::ptr::addr_of_mut!(MmTrackLockedPages)),
         ntkrnl_sys::cv!("Session Manager\\Memory Management", "TrackPtes",
             core::ptr::addr_of_mut!(MmTrackPtes)),
-    ] });
+    ]);
 
 #[no_mangle]
 pub static mut MmSystemLockPagesCount: SIZE_T = 0;
@@ -304,13 +304,11 @@ unsafe fn MiMapLockedPagesInUserSpace(
 
         match EffectiveCacheAttribute {
             x if x == MiNonCached => {
-                MI_PAGE_DISABLE_CACHE(&mut TempPte);
-                MI_PAGE_WRITE_THROUGH(&mut TempPte);
+                MI_MAKE_PTE_NON_CACHED(&mut TempPte);
             }
-            x if x == (MiCached) as u32 => {}
+            x if x == (MiCached) as u32 => MI_MAKE_PTE_CACHED(&mut TempPte),
             x if x == MiWriteCombined => {
-                MI_PAGE_DISABLE_CACHE(&mut TempPte);
-                MI_PAGE_WRITE_COMBINED(&mut TempPte);
+                MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
             }
             _ => {}
         }
@@ -585,12 +583,10 @@ pub unsafe extern "system" fn MmMapLockedPagesSpecifyCache(
         TempPte = ValidKernelPte;
         match CacheAttribute {
             x if x == MiNonCached => {
-                MI_PAGE_DISABLE_CACHE(&mut TempPte);
-                MI_PAGE_WRITE_THROUGH(&mut TempPte);
+                MI_MAKE_PTE_NON_CACHED(&mut TempPte);
             }
             x if x == MiWriteCombined => {
-                MI_PAGE_DISABLE_CACHE(&mut TempPte);
-                MI_PAGE_WRITE_COMBINED(&mut TempPte);
+                MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
             }
             _ => {}
         }
@@ -1110,12 +1106,10 @@ pub unsafe extern "system" fn MmMapLockedPagesWithReservedMapping(
     TempPte = ValidKernelPte;
     match CacheAttribute {
         x if x == MiNonCached => {
-            MI_PAGE_DISABLE_CACHE(&mut TempPte);
-            MI_PAGE_WRITE_THROUGH(&mut TempPte);
+            MI_MAKE_PTE_NON_CACHED(&mut TempPte);
         }
         x if x == MiWriteCombined => {
-            MI_PAGE_DISABLE_CACHE(&mut TempPte);
-            MI_PAGE_WRITE_COMBINED(&mut TempPte);
+            MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
         }
         _ => {}
     }

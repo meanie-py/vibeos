@@ -44,16 +44,16 @@ endif()
 # `#[no_mangle] pub static mut` in id_ata_part3.rs with ros_glue's own 5.2.0
 # initialisers. That also retired the stdafx.h PCH, which had no C++ TU left to
 # serve, and the `inc/` include path with it.
-# rust_varargs_shim.c stays: it is ours, and it holds the ONE thing stable Rust
-# cannot do -- DEFINE the C-variadic _PrintNtConsole entry point (`va_start`).
-# It trampolines into uniata-rust's _PrintNtConsole_v (which keeps the 512-byte
-# buffer + the HalDisplayString call) and forwards the va_list into ntoskrnl's
-# _vsnprintf, so the crate builds on PLAIN STABLE rustc: no bootstrap escape
+# The C-variadic _PrintNtConsole entry point (`va_start`, which stable Rust cannot
+# write) is a varargs-rust va_entry! thunk (uniata-rust/src/va_entries.rs;
+# rust_varargs_shim.c until 2026-12-21) into uniata-rust's _PrintNtConsole_v (which keeps
+# the 512-byte buffer + the HalDisplayString call) and forwards the va_list into
+# ntoskrnl's _vsnprintf, so the crate builds on PLAIN STABLE rustc: no bootstrap escape
 # hatch, no nightly feature gate. Standard per-arch RUST_TARGET, i386 no-SSE
 # RUSTFLAGS. First C++-tier proof (rustconv tree-sitter-cpp).
 # The C still compiled, in an OBJECT library whose compile the cargo link replays.
 # How cmake compiled the target's sources, now on the OBJECT libraries.
-add_library(uniata_shims OBJECT rust_cohab_stub.cpp rust_varargs_shim.c)
+add_library(uniata_shims OBJECT rust_cohab_stub.cpp)
 target_link_libraries(uniata_shims PRIVATE libscsiport libntoskrnl libhal)
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_ID STREQUAL "Clang")
     target_compile_options(uniata_shims PRIVATE -Wno-narrowing -Wno-unused-but-set-variable)

@@ -877,6 +877,38 @@ def test_kept_diagnostic_is_re_emitted_as_the_crates_macro():
     assert "// ERR" not in result.rust
 
 
+def test_a_kept_diagnostic_raw_escapes_a_keyword_parameter():
+    # dbgeng debugcontrol_SetTextMacro: the parameter `macro` is `r#macro` in the signature,
+    # and the verbatim FIXME argument must say so too or the crate does not parse.
+    result = lower(
+        'DWORD WINAPI Stub(INT macro)\n{\n    ERR("macro type %d\\n", macro);\n    return 0;\n}',
+        name="Stub",
+        params=[("INT", "macro")],
+        keep_diagnostics=True,
+    )
+    assert result is not None
+    assert 'ERR!("macro type %d\\n", r#macro);' in result.rust
+    from rustconv.trivial_c import _escape_keyword_identifiers
+
+    assert _escape_keyword_identifiers("f(self)") is None
+    assert _escape_keyword_identifiers("'a', \"type\", type") == "'a', \"type\", r#type"
+
+
+def test_a_kept_diagnostic_with_c_only_syntax_goes_to_the_model():
+    # inseng DllInstall: `FIXME("(%s, %s): stub\\n", bInstall ? "TRUE" : "FALSE", ..)`.
+    for arg in ("b ? 1 : 0", "p->x", "sizeof(b)"):
+        body = f'DWORD WINAPI Stub(INT b)\n{{\n    ERR("%d\\n", {arg});\n    return 0;\n}}'
+        assert lower(body, name="Stub", params=[("INT", "b")], keep_diagnostics=True) is None, arg
+    # ... but a `?` inside the format string is just text.
+    ok = lower(
+        'DWORD WINAPI Stub(INT b)\n{\n    ERR("what? %d\\n", b);\n    return 0;\n}',
+        name="Stub",
+        params=[("INT", "b")],
+        keep_diagnostics=True,
+    )
+    assert ok is not None and 'ERR!("what? %d\\n", b);' in ok.rust
+
+
 def test_kept_diagnostic_calling_a_helper_goes_to_the_model():
     assert (
         lower(
@@ -910,3 +942,155 @@ def test_trace_is_still_dropped_when_diagnostics_are_kept():
     )
     assert result is not None
     assert '// TRACE("(%d)\\n", level);' in result.rust
+
+
+def test_containing_record_helper_lowers_for_free():
+    # mshtml: 36 `impl_from_IFoo` helpers were bought (or hand-written) because no shape
+    # covered the Wine COM container-of idiom.
+    result = lower(
+        "static inline HTMLAreaElement *impl_from_IHTMLAreaElement(IHTMLAreaElement *iface)\n"
+        "{\n    return CONTAINING_RECORD(iface, HTMLAreaElement, IHTMLAreaElement_iface);\n}",
+        name="impl_from_IHTMLAreaElement",
+        ret="HTMLAreaElement *",
+        params=[("IHTMLAreaElement *", "iface")],
+    )
+    assert result is not None and result.shape == "container_of"
+    assert (
+        "(iface as *mut u8).sub(core::mem::offset_of!(HTMLAreaElement, IHTMLAreaElement_iface))"
+        " as *mut HTMLAreaElement"
+    ) in result.rust
+
+
+def test_containing_record_through_a_nested_field():
+    result = lower(
+        "static inline HTMLAreaElement *f(HTMLDOMNode *iface)\n"
+        "{\n    return CONTAINING_RECORD(iface, HTMLAreaElement, element.node);\n}",
+        name="f",
+        ret="HTMLAreaElement *",
+        params=[("HTMLDOMNode *", "iface")],
+    )
+    assert result is not None
+    assert "offset_of!(HTMLAreaElement, element.node)) as *mut HTMLAreaElement" in result.rust
+
+
+@pytest.mark.parametrize(
+    ("ret", "ptr_type", "body"),
+    [
+        # the record type is not what the function returns: a cast the C implies
+        ("IUnknown *", "IFoo *", "CONTAINING_RECORD(iface, Foo, IFoo_iface)"),
+        # a typedef'd pointer return: `T *` is not provable from the spelling
+        ("PFOO", "IFoo *", "CONTAINING_RECORD(iface, Foo, IFoo_iface)"),
+        # the address is not a pointer parameter
+        ("Foo *", "IFoo *", "CONTAINING_RECORD(other, Foo, IFoo_iface)"),
+        ("Foo *", "ULONG", "CONTAINING_RECORD(iface, Foo, IFoo_iface)"),
+        # an indexed member is outside offset_of!
+        ("Foo *", "IFoo *", "CONTAINING_RECORD(iface, Foo, slots[0])"),
+        # anything extra in the body
+        ("Foo *", "IFoo *", "CONTAINING_RECORD(iface + 1, Foo, IFoo_iface)"),
+    ],
+)
+def test_containing_record_outside_the_proof_pays_the_model(ret, ptr_type, body):
+    source = f"static {ret} f({ptr_type} iface)\n{{\n    return {body};\n}}"
+    assert lower(source, name="f", ret=ret, params=[(ptr_type, "iface")]) is None
+
+
+@pytest.mark.parametrize(
+    ("good", "bad"),
+    [
+        ("IHTMLAreaElement_iface))", "IHTMLOther_iface))"),  # wrong field
+        ("offset_of!(HTMLAreaElement,", "offset_of!(HTMLOther,"),  # wrong record in offset_of
+        ("(iface as *mut u8)", "(other as *mut u8)"),  # wrong pointer
+    ],
+)
+def test_the_oracle_still_sees_through_the_container_of_fold(good, bad):
+    # The verifier folds the expansion to one call; that fold must not blind it.
+    from dataclasses import replace
+
+    source = (
+        "static inline HTMLAreaElement *impl_from_IHTMLAreaElement(IHTMLAreaElement *iface)\n"
+        "{\n    return CONTAINING_RECORD(iface, HTMLAreaElement, IHTMLAreaElement_iface);\n}"
+    )
+    kwargs = dict(name="impl_from_IHTMLAreaElement", ret="HTMLAreaElement *")
+    result = lower(source, params=[("IHTMLAreaElement *", "iface")], **kwargs)
+    assert result is not None and good in result.rust
+    mutant = replace(result, rust=result.rust.replace(good, bad))
+    c_dep = dep(source, params=[("IHTMLAreaElement *", "iface")], **kwargs)
+    assert verify_trivial_lowering(c_dep, mutant)
+
+
+# --------------------------------------------------------------------------- #
+# DbgPrint is an exported call that prints in every build, never a debug macro
+# --------------------------------------------------------------------------- #
+
+
+def test_an_unconditional_dbgprint_is_kept_as_a_call_not_dropped():
+    # verifier.dll's unload callback: the whole body is one DbgPrint. It used to lower
+    # to `// DbgPrint(...)`, deleting output every build prints.
+    result = lower(
+        'VOID NTAPI Cb(PWSTR DllName)\n{\n    DbgPrint("RVRF: unloading %ws\\n", DllName);\n}',
+        name="Cb",
+        ret="VOID",
+        params=[("PWSTR", "DllName")],
+    )
+    assert result is not None
+    assert 'DbgPrint(c"RVRF: unloading %ws\\n".as_ptr(), DllName);' in result.rust
+    assert "// DbgPrint" not in result.rust
+
+
+def test_a_comma_inside_the_dbgprint_format_is_not_an_argument_separator():
+    # The call-args splitter must respect string literals. A quote-blind splitter of the
+    # same name later in the module once shadowed it and cut the format at its comma.
+    result = lower(
+        'VOID NTAPI Cb(PWSTR DllName)\n{\n    DbgPrint("a, b: %ws\\n", DllName);\n}',
+        name="Cb",
+        ret="VOID",
+        params=[("PWSTR", "DllName")],
+    )
+    assert result is not None
+    assert 'DbgPrint(c"a, b: %ws\\n".as_ptr(), DllName);' in result.rust
+
+
+def test_dbgprint_function_name_renders_as_this_functions_name():
+    # activeds' stubs: `DbgPrint("...%s...", __FUNCTION__); return E_NOTIMPL;`
+    result = lower(
+        "HRESULT WINAPI ADsStub(void)\n{\n"
+        '    DbgPrint("ACTIVEDS: %s is unimplemented\\n", __FUNCTION__);\n'
+        "    return E_NOTIMPL;\n}",
+        name="ADsStub",
+        ret="HRESULT",
+        params=[("void", "")],
+    )
+    assert result is not None
+    assert 'DbgPrint(c"ACTIVEDS: %s is unimplemented\\n".as_ptr(), c"ADsStub".as_ptr());' in (
+        result.rust
+    )
+
+
+def test_dbgprintex_keeps_its_component_and_level():
+    result = lower(
+        'VOID Note(void)\n{\n    DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL, "x\\n");\n}',
+        name="Note",
+        ret="VOID",
+        params=[("void", "")],
+    )
+    assert result is not None
+    assert 'DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL, c"x\\n".as_ptr());' in (result.rust)
+
+
+def test_a_dbgprint_the_lowering_cannot_spell_exactly_pays_instead_of_dropping():
+    # A format pasted from a macro and a literal, a member access, a hex escape: none
+    # has an exact $0 spelling, so the body goes to the model -- it is never deleted.
+    for stmt in (
+        'DbgPrint(PREFIX ": x\\n");',
+        'DbgPrint("%p\\n", p->Field);',
+        'DbgPrint("\\x41\\n");',
+    ):
+        assert (
+            lower(
+                "VOID F(PVOID p)\n{\n    " + stmt + "\n}",
+                name="F",
+                ret="VOID",
+                params=[("PVOID", "p")],
+            )
+            is None
+        ), stmt

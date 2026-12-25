@@ -41,7 +41,7 @@ unsafe fn get_thread_slot() -> i32 {
     }
 
     let thread = (*NtCurrentTeb()).ClientId.UniqueThread;
-    let count = (core::mem::size_of_val(&*&raw const s_alloactions) / core::mem::size_of::<s_alloactions_entry>()) as i32;
+    let count = (core::mem::size_of::<[s_alloactions_entry; 32]>() / core::mem::size_of::<s_alloactions_entry>()) as i32;
     let mut i = 0;
     while i < count {
         if s_alloactions[i as usize].thread.is_null() {
@@ -206,7 +206,7 @@ pub unsafe extern "C" fn rtldiag_ros_dbg_log_v(
     format: *const core::ffi::c_char,
     valist: va_list,
 ) -> core::ffi::c_int {
-    if (__wine_dbg_get_channel_flags(channel) & (1 << cls)) == 0 {
+    if (__wine_dbg_get_channel_flags(channel.as_ref()) & (1 << cls)) == 0 {
         return -1;
     }
     winefmt_default_dbg_vlog(cls, channel, file, func, line, format, valist)

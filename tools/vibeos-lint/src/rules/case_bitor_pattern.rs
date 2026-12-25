@@ -1,4 +1,6 @@
-//! Detect a C `case A | B:` translated as Rust's alternative `A | B` pattern.
+//! Detect a C `case A | B:` translated as Rust's alternative `A | B` pattern, by the C
+//! `case` labels the arm spells, and in its parenthesized form `(A | B)` by shape alone
+//! (`or_pattern_bitor.rs`).
 use crate::{lexical, regexes::cached, Corpus, Rule, SourceSet};
 use regex::Regex;
 use std::collections::BTreeSet;
@@ -28,6 +30,31 @@ impl Rule for CaseBitorPattern {
         }
         let mut out = Vec::new();
         for file in corpus.rust_files() {
+            // `(A | B)` as one alternative of an arm: C's `case A|B:` transcribed with its
+            // parentheses, which the label cross-check below cannot read (uxtheme's
+            // draw_diag_edge, 17 cases, 2026-12-13). Needs no C: Rust never needs them.
+            if file.text.contains("match") && file.text.contains('|') {
+                for (line, group) in super::or_pattern_bitor::sites(&file.text) {
+                    if file
+                        .text
+                        .lines()
+                        .nth(line - 1)
+                        .is_some_and(|l| l.contains("nolint: case-bitor-pattern"))
+                    {
+                        continue;
+                    }
+                    out.push(format!(
+                        "{}: or-pattern `{group}` is a C `case` that ORs them into one value \
+                         (parenthesized: name the value, `const X: T = A | B;`, and match that)",
+                        if file.resolved_path().is_absolute() {
+                            &file.path
+                        } else {
+                            file.resolved_path()
+                        }
+                        .display()
+                    ));
+                }
+            }
             for (_line, alts) in scan_text(&file.text, &labels) {
                 out.push(format!(
                     "{}: or-pattern `{alts}` is a C `case` that ORs them into one value",
@@ -76,6 +103,29 @@ fn last_segment(p: &str) -> String {
 fn idents(expr: &str) -> BTreeSet<String> {
     expr.split('|').map(last_segment).collect()
 }
+/// The C `case` label an arm's alternatives spell, if any. The whole arm can be one label
+/// (`case A|B:` -> `A | B =>`), or C FALLTHROUGH cases merged into one arm put several labels
+/// side by side: mapi32's PROP_IsBadAccess `case RO|CLEAN: case RO|DIRTY: case RW|CLEAN:
+/// case RW|DIRTY:` became `RO | CLEAN | RO | DIRTY | RW | CLEAN | RW | DIRTY =>`, whose
+/// identifier SET equals no label, so an exact-set test missed it and SetPropAccess accepted
+/// the bare flags and refused every valid combination. A label counts when its members are a
+/// contiguous run of the arm's alternatives.
+fn folded_label(arm: &str, labels: &BTreeSet<BTreeSet<String>>) -> Option<BTreeSet<String>> {
+    let seq: Vec<String> = arm.split('|').map(last_segment).collect();
+    let whole: BTreeSet<String> = seq.iter().cloned().collect();
+    if whole.len() >= 2 && labels.contains(&whole) {
+        return Some(whole);
+    }
+    for width in 2..seq.len() {
+        for window in seq.windows(width) {
+            let set: BTreeSet<String> = window.iter().cloned().collect();
+            if set.len() == width && labels.contains(&set) {
+                return Some(set);
+            }
+        }
+    }
+    None
+}
 fn has_c_case_prefix(text: &str) -> bool {
     text.lines()
         .any(|line| patterns().c_case_prefix.is_match(line))
@@ -100,11 +150,11 @@ fn scan_text(text: &str, labels: &BTreeSet<BTreeSet<String>>) -> Vec<(usize, Str
     if !patterns()
         .arm
         .captures_iter(text)
-        .any(|c| labels.contains(&idents(c.get(1).unwrap().as_str())))
+        .any(|c| folded_label(c.get(1).unwrap().as_str(), labels).is_some())
         && !patterns()
             .matches
             .captures_iter(text)
-            .any(|c| labels.contains(&idents(c.get(1).unwrap().as_str())))
+            .any(|c| folded_label(c.get(1).unwrap().as_str(), labels).is_some())
     {
         return Vec::new();
     }
@@ -116,10 +166,9 @@ fn scan_text(text: &str, labels: &BTreeSet<BTreeSet<String>>) -> Vec<(usize, Str
             let Some(group) = cap.get(1) else {
                 continue;
             };
-            let alts = idents(group.as_str());
-            if alts.len() < 2 || !labels.contains(&alts) {
+            let Some(alts) = folded_label(group.as_str(), labels) else {
                 continue;
-            }
+            };
             let line = code[..group.start()]
                 .bytes()
                 .filter(|b| *b == b'\n')
@@ -178,6 +227,20 @@ case OTHER:
                 (9, "TVGN_CARET | TVSI_NOSINGLEEXPAND".into())
             ]
         );
+    }
+    #[test]
+    fn fallthrough_labels_merged_into_one_arm_are_flagged() {
+        let c = "switch (a) {\ncase RO|CLEAN:\ncase RO|DIRTY:\ncase RW|CLEAN:\ncase RW|DIRTY:\n    return FALSE;\n}\n";
+        let rust = "\nmatch a {\n RO | CLEAN\n | RO | DIRTY\n | RW | CLEAN\n | RW | DIRTY => {}\n _ => {}\n}\n";
+        assert_eq!(
+            scan_text(rust, &c_bitor_labels(c)),
+            vec![(3, "CLEAN | RO".into())]
+        );
+        // Plain fallthrough of single labels stays clean.
+        let plain = "\nmatch a {\n RO | RW | CLEAN => {}\n _ => {}\n}\n";
+        let c2 =
+            "switch (a) {\ncase RO:\ncase RW:\ncase CLEAN:\n break;\ncase RW|DIRTY: break;\n}\n";
+        assert!(scan_text(plain, &c_bitor_labels(c2)).is_empty());
     }
     #[test]
     fn guards_comments_nolint_and_unmatched_pairs_are_clean() {

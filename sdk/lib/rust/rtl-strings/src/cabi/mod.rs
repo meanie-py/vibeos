@@ -1664,19 +1664,6 @@ pub unsafe extern "system" fn RtlStringFromGUID(
         }
     }
 
-    #[inline]
-    unsafe fn write_hex_u16(buffer: *mut u16, offset: &mut usize, value: u16, digits: usize) {
-        write_hex_u32(buffer, offset, value as u32, digits);
-    }
-
-    #[inline]
-    unsafe fn write_hex_u8(buffer: *mut u16, offset: &mut usize, value: u8) {
-        *buffer.add(*offset) = hex_digit(value >> 4);
-        *offset += 1;
-        *buffer.add(*offset) = hex_digit(value);
-        *offset += 1;
-    }
-
     (*guid_string).Length = 38 * 2;
     (*guid_string).MaximumLength = 38 * 2 + 2;
     (*guid_string).Buffer = rtl_alloc((*guid_string).MaximumLength as usize, TAG_USTR) as *mut u16;
@@ -1691,18 +1678,18 @@ pub unsafe extern "system" fn RtlStringFromGUID(
     write_hex_u32(buffer, &mut offset, (*guid).Data1, 8);
     *buffer.add(offset) = b'-' as u16;
     offset += 1;
-    write_hex_u16(buffer, &mut offset, (*guid).Data2, 4);
+    write_hex_u32(buffer, &mut offset, (*guid).Data2 as u32, 4);
     *buffer.add(offset) = b'-' as u16;
     offset += 1;
-    write_hex_u16(buffer, &mut offset, (*guid).Data3, 4);
+    write_hex_u32(buffer, &mut offset, (*guid).Data3 as u32, 4);
     *buffer.add(offset) = b'-' as u16;
     offset += 1;
-    write_hex_u8(buffer, &mut offset, (*guid).Data4[0]);
-    write_hex_u8(buffer, &mut offset, (*guid).Data4[1]);
+    write_hex_u32(buffer, &mut offset, (*guid).Data4[0] as u32, 2);
+    write_hex_u32(buffer, &mut offset, (*guid).Data4[1] as u32, 2);
     *buffer.add(offset) = b'-' as u16;
     offset += 1;
     for i in 2..8 {
-        write_hex_u8(buffer, &mut offset, (*guid).Data4[i]);
+        write_hex_u32(buffer, &mut offset, (*guid).Data4[i] as u32, 2);
     }
     *buffer.add(offset) = b'}' as u16;
     offset += 1;
@@ -4868,6 +4855,103 @@ static TZ_STD_START: [u16; 14] = wsz(b"StandardStart\0");
 static TZ_DAY_NAME: [u16; 13] = wsz(b"DaylightName\0");
 static TZ_DAY_BIAS: [u16; 13] = wsz(b"DaylightBias\0");
 static TZ_DAY_START: [u16; 14] = wsz(b"DaylightStart\0");
+static TZ_KEY_NAME: [u16; 16] = wsz(b"TimeZoneKeyName\0");
+static TZ_DYN_DISABLED: [u16; 28] = wsz(b"DynamicDaylightTimeDisabled\0");
+
+/// Layout-match for `RTL_DYNAMIC_TIME_ZONE_INFORMATION` (432 bytes).
+#[repr(C)]
+pub struct RTL_DYNAMIC_TIME_ZONE_INFORMATION {
+    Zone: RTL_TIME_ZONE_INFORMATION,
+    TimeZoneKeyName: [u16; 128],
+    DynamicDaylightTimeDisabled: u8,
+}
+const _: () = core::assert!(core::mem::size_of::<RTL_DYNAMIC_TIME_ZONE_INFORMATION>() == 432);
+
+/// `RtlQueryDynamicTimeZoneInformation`: the current zone, its name under `Time Zones`, and
+/// whether automatic daylight saving is off. Both extra values are optional in the registry.
+#[cfg_attr(not(feature = "bldr"), no_mangle)]
+pub unsafe extern "system" fn RtlQueryDynamicTimeZoneInformation(
+    info: *mut RTL_DYNAMIC_TIME_ZONE_INFORMATION,
+) -> i32 {
+    #[repr(C)]
+    struct US {
+        Length: u16,
+        MaximumLength: u16,
+        Buffer: *mut u16,
+    }
+    let status = RtlQueryTimeZoneInformation(core::ptr::addr_of_mut!((*info).Zone));
+    if !nt_success(status) {
+        return status;
+    }
+
+    (*info).TimeZoneKeyName = [0; 128];
+    let mut key_name = US {
+        Length: 0,
+        MaximumLength: 128 * 2,
+        Buffer: core::ptr::addr_of_mut!((*info).TimeZoneKeyName) as *mut u16,
+    };
+    let mut disabled: u32 = 0;
+    let entry = |flags: u32, name: *const u16, context: *mut u8| RTL_QUERY_REGISTRY_TABLE_TZ {
+        QueryRoutine: core::ptr::null_mut(),
+        Flags: flags,
+        Name: name,
+        EntryContext: context,
+        DefaultType: 0,
+        DefaultData: core::ptr::null_mut(),
+        DefaultLength: 0,
+    };
+    let mut table = [
+        entry(tz::RTL_QUERY_REGISTRY_DIRECT, TZ_KEY_NAME.as_ptr(), core::ptr::addr_of_mut!(key_name) as *mut u8),
+        entry(tz::RTL_QUERY_REGISTRY_DIRECT, TZ_DYN_DISABLED.as_ptr(), core::ptr::addr_of_mut!(disabled) as *mut u8),
+        entry(0, core::ptr::null(), core::ptr::null_mut()),
+    ];
+    let status = RtlQueryRegistryValues(
+        tz::RTL_REGISTRY_CONTROL,
+        TZ_PATH.as_ptr(),
+        table.as_mut_ptr(),
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+    );
+    (*info).TimeZoneKeyName[127] = 0;
+    (*info).DynamicDaylightTimeDisabled = (disabled != 0) as u8;
+    status
+}
+
+/// `RtlSetDynamicTimeZoneInformation`: the zone as `RtlSetTimeZoneInformation` writes it, then
+/// the two values that call resets.
+#[cfg_attr(not(feature = "bldr"), no_mangle)]
+pub unsafe extern "system" fn RtlSetDynamicTimeZoneInformation(
+    info: *mut RTL_DYNAMIC_TIME_ZONE_INFORMATION,
+) -> i32 {
+    let status = RtlSetTimeZoneInformation(core::ptr::addr_of_mut!((*info).Zone));
+    if !nt_success(status) {
+        return status;
+    }
+
+    let mut key_name = (*info).TimeZoneKeyName;
+    key_name[127] = 0;
+    let status = RtlWriteRegistryValue(
+        tz::RTL_REGISTRY_CONTROL,
+        TZ_PATH.as_ptr(),
+        TZ_KEY_NAME.as_ptr(),
+        tz::REG_SZ,
+        key_name.as_mut_ptr() as *mut u8,
+        ((wcslen(key_name.as_ptr()) + 1) * 2) as u32,
+    );
+    if !nt_success(status) {
+        return status;
+    }
+
+    let mut disabled = ((*info).DynamicDaylightTimeDisabled != 0) as u32;
+    RtlWriteRegistryValue(
+        tz::RTL_REGISTRY_CONTROL,
+        TZ_PATH.as_ptr(),
+        TZ_DYN_DISABLED.as_ptr(),
+        tz::REG_DWORD,
+        core::ptr::addr_of_mut!(disabled) as *mut u8,
+        core::mem::size_of::<u32>() as u32,
+    )
+}
 
 /// `RtlQueryTimeZoneInformation(PRTL_TIME_ZONE_INFORMATION)`.
 ///
@@ -5076,13 +5160,40 @@ pub unsafe extern "system" fn RtlSetTimeZoneInformation(
         return status;
     }
 
-    RtlWriteRegistryValue(
+    let status = RtlWriteRegistryValue(
         tz::RTL_REGISTRY_CONTROL,
         TZ_PATH.as_ptr(),
         TZ_DAY_START.as_ptr(),
         tz::REG_BINARY,
         core::ptr::addr_of_mut!((*tzi).DaylightDate) as *mut u8,
         tz::SIZEOF_SYSTEMTIME,
+    );
+    if !nt_success(status) {
+        return status;
+    }
+
+    // A zone set this way names no `Time Zones` key and has no dynamic daylight saving, so the
+    // previous zone's values must not stay behind (upstream 3765bf7b6f).
+    let mut empty = 0u16;
+    let status = RtlWriteRegistryValue(
+        tz::RTL_REGISTRY_CONTROL,
+        TZ_PATH.as_ptr(),
+        TZ_KEY_NAME.as_ptr(),
+        tz::REG_SZ,
+        core::ptr::addr_of_mut!(empty) as *mut u8,
+        core::mem::size_of::<u16>() as u32,
+    );
+    if !nt_success(status) {
+        return status;
+    }
+    let mut disabled = 1u32;
+    RtlWriteRegistryValue(
+        tz::RTL_REGISTRY_CONTROL,
+        TZ_PATH.as_ptr(),
+        TZ_DYN_DISABLED.as_ptr(),
+        tz::REG_DWORD,
+        core::ptr::addr_of_mut!(disabled) as *mut u8,
+        core::mem::size_of::<u32>() as u32,
     )
 }
 
@@ -5886,7 +5997,7 @@ extern "system" {
 use path_wave::NtClose;
 
 #[inline]
-unsafe fn round_up_4(n: u32) -> u32 {
+fn round_up_4(n: u32) -> u32 {
     sec::round_up_4(n)
 }
 

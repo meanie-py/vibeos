@@ -29,7 +29,7 @@ pub static KSSTRING_Pin: [::core::ffi::c_ushort; 39] = unsafe {
     )
 };
 
-static mut DispatchTable: KSDISPATCH_TABLE = unsafe {
+static mut DispatchTable: KSDISPATCH_TABLE =
     KSDISPATCH_TABLE {
         DeviceIoControl: Some(
             Dispatch_fnDeviceIoControl,
@@ -59,8 +59,7 @@ static mut DispatchTable: KSDISPATCH_TABLE = unsafe {
         FastWrite: Some(
             KsDispatchFastReadFailure,
         ),
-    }
-};
+    };
 
 // #define NDEBUG  (flag-only macro, no value to emit)
 #[no_mangle]

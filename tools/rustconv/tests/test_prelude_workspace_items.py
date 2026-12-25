@@ -41,6 +41,43 @@ def test_each_name_gets_its_consts_then_its_types_per_file(tmp_path):
     assert [i.kind for i in found["HWND"]] == ["type"]
 
 
+def test_a_remembered_name_is_asked_again_only_when_the_tree_changes(tmp_path, monkeypatch):
+    from rustconv import prelude_resolve as pr
+
+    def commit():
+        git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "commit", "-qam", "x"], check=True)
+
+    ws = _repo(
+        tmp_path,
+        {
+            "a-rust/src/t.rs": "pub const A: u32 = 1;\npub const B: u32 = 2;\n",
+            "mine-rust/src/lib.rs": "",
+        },
+    )
+    commit()
+    asked = []
+    real = pr._harvest_items
+    monkeypatch.setattr(pr, "_harvest_items", lambda n, *a: asked.append(set(n)) or real(n, *a))
+
+    def texts(*names):
+        found = workspace_items(set(names), ws, ws / "mine-rust")
+        return {n: [i.text for i in found[n]] for n in names}
+
+    one = {"A": ["const A: u32 = 1;"]}
+    assert texts("A") == one
+    workspace_items({"A"}, ws, ws / "mine-rust")["A"].clear()  # the caller's own list
+    # The crate being resolved is rewritten every pass; it never donates, so nothing is stale.
+    (ws / "mine-rust/src/lib.rs").write_text("pub const A: u32 = 9;\n")
+    assert texts("A", "B") == one | {"B": ["const B: u32 = 2;"]}
+    assert asked == [{"A"}, set(), {"B"}]
+    # A donor with uncommitted edits stops donating, and donates its new text once committed.
+    (ws / "a-rust/src/t.rs").write_text("pub const A: u32 = 5;\n")
+    assert texts("A") == {"A": []}
+    commit()
+    assert texts("A") == {"A": ["const A: u32 = 5;"]}
+
+
 def test_a_pointer_typed_fact_is_cast_from_an_integer_and_round_trips(tmp_path):
     """taskdialog.c's `TD_ERROR_ICON` is MAKEINTRESOURCEW(-2): an LPWSTR, not an integer."""
     from rustconv import prelude_resolve as pr
@@ -124,3 +161,53 @@ def test_a_pseh_macro_is_never_donated_as_a_function(tmp_path):
     )
     found = workspace_items({"_SEH2_TRY", "_SEH2_END"}, ws, ws / "mine-rust")
     assert "_SEH2_TRY" not in found and "_SEH2_END" not in found
+
+
+def test_an_extern_static_its_own_crate_defines_is_not_donated(tmp_path):
+    """ftp's `extern { static mut data: c_int; }` reaches ftp.rs's own global: copied into
+    d3dwine it shadowed every `data` local (E0530) and named a symbol nothing exports. A
+    header symbol declared extern in a module file (shell32's IID_*) still counts."""
+    ws = _repo(
+        tmp_path,
+        {
+            "ftp-rust/src/ftp/ftp.rs": "pub static mut data: ::core::ffi::c_int = -1;\n",
+            "ftp-rust/src/ftp/cmds.rs": (
+                'extern "C" {\n    static mut data: ::core::ffi::c_int;\n}\n'
+            ),
+            "shell32-rust/src/a.rs": 'extern "C" {\n    static IID_IDropTarget: IID;\n}\n',
+            "mine-rust/src/lib.rs": "",
+        },
+    )
+    found = workspace_items({"data", "IID_IDropTarget"}, ws, ws / "mine-rust")
+    assert found["data"] == []
+    assert [i.path for i in found["IID_IDropTarget"]] == ["shell32-rust/src/a.rs"]
+
+
+def test_a_no_mangle_body_donates_only_to_a_module_that_links_its_crate(tmp_path):
+    """dmime links ntdll, not byteswap: byteswap's `RtlUshortByteSwap` body became an extern
+    with the wrong ABI on i386 and no symbol at all on amd64/arm64 (research-win11, 12-08)."""
+    body = '#[no_mangle]\npub unsafe extern "C" fn {}(x: u16) -> u16 {{ x }}\n'
+    ws = _repo(
+        tmp_path,
+        {
+            "byteswap/src/lib.rs": "//! (usermode module type `win32dll`).\n"
+            + body.format("RtlUshortByteSwap"),
+            "byteswap/Cargo.toml": '[package]\nname = "byteswap"\n',
+            # ucrtbase's exports are ucrt-rust's bodies, reached only through its cell:
+            # ucrtbase-cargo's build.rs links crt-shared-cargo, which path-depends on ucrt-rust.
+            "ucrt-rust/src/lib.rs": "//! (usermode module type `win32dll`).\n"
+            + body.format("_wcsdup_probe"),
+            "ucrt-rust/Cargo.toml": '[package]\nname = "ucrt-rust"\n',
+            "crt-shared-cargo/Cargo.toml": 'ucrt-rust = { path = "../ucrt-rust" }\n',
+            "ucrtbase-cargo/Cargo.toml": '[package]\nname = "ucrtbase-cargo"\n',
+            "ucrtbase-cargo/build.rs": '    .rust_staticlib("crt-shared-cargo")\n',
+            "mine-rust/src/lib.rs": "",
+        },
+    )
+    wanted = {"RtlUshortByteSwap", "_wcsdup_probe"}
+    dmime = workspace_items(wanted, ws, ws / "mine-rust", {"ntdll", "msvcrt", "ucrtbase"})
+    assert dmime["RtlUshortByteSwap"] == [], "links ntdll, not byteswap"
+    assert [i.path for i in dmime["_wcsdup_probe"]] == ["ucrt-rust/src/lib.rs"]
+    assert workspace_items(wanted, ws, ws / "mine-rust", {"ntdll"})["_wcsdup_probe"] == []
+    unknowable = workspace_items(wanted, ws, ws / "mine-rust", None)
+    assert [i.path for i in unknowable["RtlUshortByteSwap"]] == ["byteswap/src/lib.rs"]

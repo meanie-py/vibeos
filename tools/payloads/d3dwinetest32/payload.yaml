@@ -1,0 +1,65 @@
+# 32-bit Direct3D under WoW64 on amd64: the i386 d3dx9_36 (d3d9 devices), d3drm
+# (DirectDraw), d3d11 and dxgi winetests with i386
+# Mesa, run by the 64-bit apitest sweep. Its first job is a probe: which win32k DirectX
+# syscalls a 32-bit app reaches that WoW64 has no thunk for (the serial shows
+# "[WOW64] ... NEEDS MANUAL MARSHALLER" for each; rule wow64_thunk_coverage lists them).
+# Plan: docs/engineering/active-lanes/upstream-sync-plan.md, "WoW64 thunks for the DirectX
+# syscalls".
+#
+# The test executables and Mesa go to bin/, the sweep's directory, so the app directory
+# supplies Mesa's opengl32.dll ahead of the system one. The guest set stages the i386
+# Direct3D DLLs, with everything they import, into SysWOW64.
+name: d3dwinetest32
+description: i386 gdi32 bitmap + d3dx9_36 + d3drm + d3d11 + dxgi conformance suites under WoW64 (amd64), with i386 Mesa
+arches: [amd64]
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch i386 --winetests 'gdi32 d3dx9_36 d3drm d3d11 dxgi' && bash tools/payloads/d3dwinetest32/build.sh"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    build_arch: amd64
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/d3dwinetest32/winetest-suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/d3dwinetest32/winetest-skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/d3dwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386/modules/rostests/winetests/gdi32/gdi32_winetest.exe
+    dest: bin/gdi32_winetest.exe
+  - src: build-i386/modules/rostests/winetests/d3dx9_36/d3dx9_36_winetest.exe
+    dest: bin/d3dx9_36_winetest.exe
+  - src: build-i386/modules/rostests/winetests/d3drm/d3drm_winetest.exe
+    dest: bin/d3drm_winetest.exe
+  - src: build-i386/modules/rostests/winetests/d3d11/d3d11_winetest.exe
+    dest: bin/d3d11_winetest.exe
+  - src: build-i386/modules/rostests/winetests/dxgi/dxgi_winetest.exe
+    dest: bin/dxgi_winetest.exe
+  - src: .cache/mesa/i386/opengl32.dll
+    dest: bin/opengl32.dll
+  - src: .cache/mesa/i386/libgallium_wgl.dll
+    dest: bin/libgallium_wgl.dll
+  - src: .cache/mesa/i386/libz-1.dll
+    dest: bin/libz-1.dll
+
+guest_sets:
+  - build_dir: build-i386
+    dest: syswow64
+    roots:
+      - dll/directx/wine/d3d9/d3d9.dll
+      - dll/directx/wine/ddraw/ddraw.dll
+      - dll/directx/wine/d3d11/d3d11.dll
+      - dll/directx/wine/d3drm/d3drm.dll
+      - dll/directx/wine/d3dx9_36/d3dx9_36.dll
+      - dll/directx/wine/dxgi/dxgi.dll
+      # dxgi_winetest imports D3D10CreateDevice1; no root above pulls d3d10_1 in.
+      - dll/directx/wine/d3d10_1/d3d10_1.dll
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_idle_secs: 1200
+  launch_drain_secs: 7800
+  allow_timeouts: true
+  quiet: true
+  vm_memory: 1536M

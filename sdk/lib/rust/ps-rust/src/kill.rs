@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ddk::*;
 // ke globals across the crate boundary as link symbols (#[no_mangle] in
 // ntoskrnl-rust ke/*). crate-split Phase 1b.
@@ -83,6 +84,7 @@ extern "C" {
 }
 
 extern "system" {
+    fn ExpWnfExitProcess(Process: PVOID);
     fn DbgPrompt(prompt: PCHAR, response: PCHAR, length: ULONG) -> ULONG;
     fn KeBugCheck(code: ULONG);
     fn ExFreePool(ptr: PVOID);
@@ -100,8 +102,8 @@ extern "system" {
     fn PsGetCurrentProcess() -> PEPROCESS;
 }
 extern "C" {
-    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG);
-    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG);
+    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG) -> LONG;
+    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG) -> LONG;
 }
 
 // PspW32ProcessCallout and PspW32ThreadCallout are function pointer VARIABLES
@@ -416,7 +418,9 @@ pub unsafe extern "system" fn PspDeleteProcess(object_body: PVOID) {
         KeUnstackDetachProcess(core::ptr::addr_of_mut!(apc_state));
     }
 
-    if (*(process as *mut _EPROCESS)).__bindgen_anon_2.Flags & 0x1 != 0 {
+    // True as well for a process that never ran a thread: its pages, reverse-map entries and
+    // working-set links must go before the EPROCESS does.
+    if (*(process as *mut _EPROCESS)).__bindgen_anon_2.__bindgen_anon_1.HasAddressSpace() != 0 {
         KeStackAttachProcess(
             core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).Pcb),
             core::ptr::addr_of_mut!(apc_state),
@@ -491,11 +495,11 @@ pub unsafe extern "system" fn PspDeleteThread(object_body: PVOID) {
     }
 
     if !(*(thread as *mut _ETHREAD)).ThreadListEntry.Flink.is_null() {
-        KeEnterCriticalRegion();
-        ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
-        RemoveEntryList(core::ptr::addr_of_mut!((*(thread as *mut _ETHREAD)).ThreadListEntry));
-        ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
-        KeLeaveCriticalRegion();
+        with_token::<BelowDispatch, _>(|mut run| {
+            run.with_push_lock(&raw mut (*(process as *mut _EPROCESS)).ProcessLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                RemoveEntryList(core::ptr::addr_of_mut!((*(thread as *mut _ETHREAD)).ThreadListEntry));
+            })
+        });
     }
 
     ObDereferenceObject(process as PVOID);
@@ -559,7 +563,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
         Arm64TraceImageName(
             b"[PS] PspExitThread: Image=\0".as_ptr() as PCSTR,
             (*(current_process as *mut _EPROCESS)).ImageFileName.as_ptr(),
-            core::mem::size_of_val(&(*(current_process as *mut _EPROCESS)).ImageFileName),
+            core::mem::size_of::<[i8; 16]>(),
         );
     }
 
@@ -808,6 +812,15 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
 
         MmDeleteTeb(current_process, teb as PTEB);
         (*(thread as *mut _ETHREAD)).Tcb.Teb = core::ptr::null_mut();
+        // Not in the C: NtCurrentTeb reads the CPU's own copy, which only a thread switch sets from
+        // Tcb.Teb. Left alone, it points to the freed TEB while ObKillProcess closes the process's
+        // handles, and their delete routines follow it. This thread never returns to user mode.
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("mov dword ptr fs:[0x18], 0", options(nostack, preserves_flags));
+        #[cfg(target_arch = "x86_64")]
+        core::arch::asm!("mov qword ptr gs:[0x30], 0", options(nostack, preserves_flags));
+        #[cfg(target_arch = "aarch64")]
+        core::arch::asm!("mov x18, xzr", options(nomem, nostack, preserves_flags));
     }
 
     ARM64_UART_TRACE(b"[PS] PspExitThread: about to call LpcExitThread\r\n\0".as_ptr() as PCSTR);
@@ -830,6 +843,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
 
         if !(*(current_process as *mut _EPROCESS)).VdmObjects.is_null() {}
 
+        ExpWnfExitProcess(current_process.cast());
         ObKillProcess(current_process);
 
         if !(*(current_process as *mut _EPROCESS)).SectionObject.is_null() {

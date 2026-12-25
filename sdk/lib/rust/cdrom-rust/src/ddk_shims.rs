@@ -48,13 +48,8 @@ pub unsafe extern "system" fn IsProcessorFeaturePresent(feature: ULONG) -> i32 {
 }
 
 // ===================== IRQL / tick (cfg-gated like classpnp: real exports on i386) =====================
-#[cfg(target_arch = "x86_64")]
-#[no_mangle]
-pub unsafe extern "system" fn KeGetCurrentIrql() -> u8 {
-    let irql: u64;
-    core::arch::asm!("mov {}, cr8", out(reg) irql, options(nomem, nostack, preserves_flags));
-    irql as u8
-}
+// KeGetCurrentIrql is imported on every arch: hal exports it on i386/arm64 and ntoskrnl
+// on amd64 (ntoskrnl.spec), so no local copy (it would win over the import).
 // KeQueryTickCount: a real export on i386, an inline on amd64/arm64. KI_USER_SHARED_DATA is at
 // the fixed VA 0xFFFFF78000000000 on both; TickCount (KSYSTEM_TIME) at +0x320. Lockless read.
 #[cfg(target_arch = "x86")]
@@ -206,6 +201,21 @@ pub static WdfObjectContextTypeInfo_CDROM_REQUEST_CONTEXT: CtxTypeInfo = CtxType
 });
 #[no_mangle]
 pub static CDROM_REQUEST_CONTEXT: CtxTypeInfo = CtxTypeInfo(WDF_OBJECT_CONTEXT_TYPE_INFO {
+    Size: core::mem::size_of::<WDF_OBJECT_CONTEXT_TYPE_INFO>() as u32,
+    ContextName: b"CDROM_REQUEST_CONTEXT\0".as_ptr() as PCHAR,
+    ContextSize: core::mem::size_of::<CDROM_REQUEST_CONTEXT>(),
+    UniqueType: &CDROM_REQUEST_CONTEXT_TYPE_INFO as *const CtxTypeInfo as PCWDF_OBJECT_CONTEXT_TYPE_INFO,
+    EvtDriverGetUniqueContextType: None,
+});
+// The macro's OWN name for it: cdrom.h's WDF_DECLARE_CONTEXT_TYPE_WITH_NAME emits
+// `__declspec(selectany) const WDF_OBJECT_CONTEXT_TYPE_INFO _WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO
+// = { .., UniqueType = &itself }` in every TU that includes it -- ONE object in C, so one
+// identity. mmc.rs registers the capabilities request with it. It was supplied by the C glue
+// (rust_dbgprint_shim.c) until that was translated; it was then a link error. While the C
+// supplied it, its UniqueType was its own address, NOT the canonical one RequestGetContext looks
+// up -- a registration/lookup identity split the C never had. Same canonical UniqueType here.
+#[no_mangle]
+pub static _WDF_CDROM_REQUEST_CONTEXT_TYPE_INFO: CtxTypeInfo = CtxTypeInfo(WDF_OBJECT_CONTEXT_TYPE_INFO {
     Size: core::mem::size_of::<WDF_OBJECT_CONTEXT_TYPE_INFO>() as u32,
     ContextName: b"CDROM_REQUEST_CONTEXT\0".as_ptr() as PCHAR,
     ContextSize: core::mem::size_of::<CDROM_REQUEST_CONTEXT>(),
@@ -380,6 +390,7 @@ pub unsafe extern "C" fn IsVolumeMounted(DeviceObject: PDEVICE_OBJECT) -> BOOLEA
 }
 // CompareStorageDuids: its only caller feeds the result to a no-op NT_ASSERT, so the value is
 // discarded — return DuidExactMatch(0). (Full sub-id comparison is unnecessary for boot.)
+// EMPTY-BY-DESIGN: only an assertion that is compiled out reads the answer.
 #[no_mangle]
 pub unsafe extern "C" fn CompareStorageDuids(
     _Duid1: *const STORAGE_DEVICE_UNIQUE_IDENTIFIER,
@@ -549,6 +560,9 @@ const STATUS_INTEGER_OVERFLOW_: NTSTATUS = 0xC0000095u32 as NTSTATUS;
     (*IoGetCurrentIrpStackLocation(Irp)).Control |= 0x01; // SL_PENDING_RETURNED
 }
 // KeInitializeSpinLock(lock) => *lock = 0
+// amd64 imports ntoskrnl's KeInitializeSpinLock (ntoskrnl.spec); arm64 has no export, and
+// i386's is the decorated stdcall name this cdecl decl cannot bind, so they keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle] pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) { *SpinLock = 0; } // CC = ntkrnl-sys bindgen_i386 decl class (§9.99; one-liner form dodged the 07-18 sweep)
 
 // c2rust panic/UB paths emit a call to libc `abort`; there is no CRT abort in the

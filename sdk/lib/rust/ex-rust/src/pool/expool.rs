@@ -5,7 +5,7 @@
 
 use core::ptr::null_mut;
 use ntkrnl_sys::base::*;
-use ntkrnl_sys::constants::STATUS_INVALID_PARAMETER;
+use ntkrnl_sys::constants::{STATUS_INFO_LENGTH_MISMATCH, STATUS_INVALID_PARAMETER};
 use ntkrnl_sys::ex::ExRaiseStatus;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::ke::*;
@@ -27,19 +27,19 @@ extern "C" {
 
 /// Get pool header from data pointer: (PPOOL_HEADER)((uptr)x - sizeof(POOL_HEADER))
 #[inline]
-unsafe fn pool_entry(x: PVOID) -> PPOOL_HEADER {
+fn pool_entry(x: PVOID) -> PPOOL_HEADER {
     (x as usize - POOL_BLOCK_SIZE) as PPOOL_HEADER
 }
 
 /// Get free block (LIST_ENTRY) from pool header: (PLIST_ENTRY)((uptr)x + sizeof(POOL_HEADER))
 #[inline]
-unsafe fn pool_free_block(x: PPOOL_HEADER) -> PLIST_ENTRY {
+fn pool_free_block(x: PPOOL_HEADER) -> PLIST_ENTRY {
     (x as usize + POOL_BLOCK_SIZE) as PLIST_ENTRY
 }
 
 /// Get block at offset i from header: (PPOOL_HEADER)((uptr)x + i * POOL_BLOCK_SIZE)
 #[inline]
-unsafe fn pool_block(x: PPOOL_HEADER, i: isize) -> PPOOL_HEADER {
+fn pool_block(x: PPOOL_HEADER, i: isize) -> PPOOL_HEADER {
     (x as usize).wrapping_add((i as usize).wrapping_mul(POOL_BLOCK_SIZE)) as PPOOL_HEADER
 }
 
@@ -107,15 +107,6 @@ unsafe fn exp_remove_pool_head_list(list_head: PLIST_ENTRY) -> PLIST_ENTRY {
     let flink = exp_decode_pool_link((*entry).Flink);
     (*list_head).Flink = exp_encode_pool_link(flink);
     (*flink).Blink = exp_encode_pool_link(list_head);
-    entry
-}
-
-#[allow(dead_code)]
-unsafe fn exp_remove_pool_tail_list(list_head: PLIST_ENTRY) -> PLIST_ENTRY {
-    let entry = exp_decode_pool_link((*list_head).Blink);
-    let blink = exp_decode_pool_link((*entry).Blink);
-    (*list_head).Blink = exp_encode_pool_link(blink);
-    (*blink).Flink = exp_encode_pool_link(list_head);
     entry
 }
 
@@ -1014,6 +1005,7 @@ pub unsafe extern "system" fn ExpGetPoolTagInfoTarget(
         );
     }
 
+    KeSignalCallDpcSynchronize(system_argument2);
     KeSignalCallDpcDone(_system_argument1);
 }
 
@@ -1024,52 +1016,63 @@ pub unsafe extern "system" fn ExGetPoolTagInfo(
     return_length: *mut ULONG,
 ) -> NTSTATUS {
     let table_size = PoolTrackTableSize;
-    let required = core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION>() as ULONG
-        + (table_size as ULONG - 1) * core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG>() as ULONG;
-
-    if !return_length.is_null() {
-        *return_length = required;
-    }
-
-    if system_information_length < required {
+    // Nonpaged: the DPC copies into it at DISPATCH_LEVEL, where the caller's buffer may be
+    // paged out.
+    let snapshot = ExAllocatePoolWithTag(
+        NonPagedPool,
+        table_size * core::mem::size_of::<POOL_TRACKER_TABLE>(),
+        u32::from_le_bytes(*b"Info"),
+    ) as PPOOL_TRACKER_TABLE;
+    if snapshot.is_null() {
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    // Snapshot the pool track table via DPC
     let mut context = super::types::PoolDpcContext {
-        pool_track_table: system_information.add(1) as PPOOL_TRACKER_TABLE, // past the header
+        pool_track_table: snapshot,
         pool_track_table_size: table_size,
         pool_track_table_expansion: null_mut(),
         pool_track_table_size_expansion: 0,
     };
 
-    KeGenericCallDpc(
-        ExpGetPoolTagInfoTarget,
-        &mut context as *mut _ as PVOID,
-    );
+    KeGenericCallDpc(ExpGetPoolTagInfoTarget, &mut context as *mut _ as PVOID);
 
-    // Count non-empty entries
-    let mut count = 0u32;
-    let tag_info_base = &mut (*system_information).TagInfo[0] as *mut ntkrnl_sys::ex::SYSTEM_POOLTAG;
-    let track_snapshot = tag_info_base as PPOOL_TRACKER_TABLE;
-
+    // Count every entry, so a caller whose buffer is short learns the size to bring.
+    let tag_info_base = core::ptr::addr_of_mut!((*system_information).TagInfo)
+        as *mut ntkrnl_sys::ex::SYSTEM_POOLTAG;
+    let mut required =
+        core::mem::offset_of!(ntkrnl_sys::ex::SYSTEM_POOLTAG_INFORMATION, TagInfo) as ULONG;
+    let mut count = 0usize;
+    let mut status = STATUS_SUCCESS;
     for idx in 0..table_size {
-        let entry = track_snapshot.add(idx);
-        if (*entry).Key != 0 && (*entry).Key != u32::from_le_bytes(*b" GIB") {
-            let tag = tag_info_base.add(count as usize);
-            (*tag).Tag = (*entry).Key.to_le_bytes();
-            (*tag).PagedAllocs = (*entry).PagedAllocs as ULONG;
-            (*tag).PagedFrees = (*entry).PagedFrees as ULONG;
-            (*tag).PagedUsed = (*entry).PagedBytes;
-            (*tag).NonPagedAllocs = (*entry).NonPagedAllocs as ULONG;
-            (*tag).NonPagedFrees = (*entry).NonPagedFrees as ULONG;
-            (*tag).NonPagedUsed = (*entry).NonPagedBytes;
-            count += 1;
+        let entry = snapshot.add(idx);
+        if (*entry).Key == 0 {
+            continue;
         }
+        required += core::mem::size_of::<ntkrnl_sys::ex::SYSTEM_POOLTAG>() as ULONG;
+        if system_information_length < required {
+            status = STATUS_INFO_LENGTH_MISMATCH;
+        } else {
+            tag_info_base
+                .add(count)
+                .write(ntkrnl_sys::ex::SYSTEM_POOLTAG {
+                    Tag: (*entry).Key.to_le_bytes(),
+                    PagedAllocs: (*entry).PagedAllocs as ULONG,
+                    PagedFrees: (*entry).PagedFrees as ULONG,
+                    PagedUsed: (*entry).PagedBytes,
+                    NonPagedAllocs: (*entry).NonPagedAllocs as ULONG,
+                    NonPagedFrees: (*entry).NonPagedFrees as ULONG,
+                    NonPagedUsed: (*entry).NonPagedBytes,
+                });
+        }
+        count += 1;
     }
+    ExFreePoolWithTag(snapshot as PVOID, u32::from_le_bytes(*b"Info"));
 
-    (*system_information).Count = count;
-    STATUS_SUCCESS
+    (*system_information).Count = count as ULONG;
+    if !return_length.is_null() {
+        *return_length = required;
+    }
+    status
 }
 
 // ============================================================================
@@ -1220,6 +1223,7 @@ unsafe fn exp_allocate_pool_unaligned(
     if number_of_bytes > POOL_MAX_ALLOC {
         let entry = pool_pages::MiAllocatePoolPages(original_type, number_of_bytes);
         if entry.is_null() {
+            dump_pool_if_exhausted(original_type, number_of_bytes, tag);
             if original_type & MUST_SUCCEED_POOL_MASK != 0 {
                 KeBugCheckEx(
                     MUST_SUCCEED_POOL_EMPTY,
@@ -1432,6 +1436,7 @@ unsafe fn exp_allocate_pool_unaligned(
     // No free entries — allocate a new page
     let entry = pool_pages::MiAllocatePoolPages(original_type, PAGE_SIZE) as PPOOL_HEADER;
     if entry.is_null() {
+        dump_pool_if_exhausted(original_type, PAGE_SIZE, tag);
         if original_type & MUST_SUCCEED_POOL_MASK != 0 {
             KeBugCheckEx(
                 MUST_SUCCEED_POOL_EMPTY,
@@ -1978,11 +1983,7 @@ pub unsafe extern "system" fn ExFreePool2(
 // ============================================================================
 
 #[no_mangle]
-pub unsafe extern "system" fn ExpCheckPoolAllocation(
-    p: PVOID,
-    pool_type: POOL_TYPE,
-    tag: ULONG,
-) {
+pub unsafe extern "system" fn ExpCheckPoolAllocation(p: PVOID, pool_type: POOL_TYPE, tag: ULONG) {
     use ntkrnl_sys::ke::{KeAcquireSpinLock, KeReleaseSpinLock};
 
     let entry: PPOOL_HEADER = (p as PPOOL_HEADER).sub(1);
@@ -2034,16 +2035,108 @@ pub unsafe extern "system" fn ExpCheckPoolAllocation(
 
 // ============================================================================
 // MiDumpPoolConsumers — dump pool usage information
-// Called from kdbg.c for debugging. Simplified stub.
+// Called for `!poolused` (kdbg.rs) and when an allocation fails (dump_pool_if_exhausted).
 // ============================================================================
 
 #[no_mangle]
 pub unsafe extern "C" fn MiDumpPoolConsumers(
-    _called_from_dbg: BOOLEAN,
-    _tag: ULONG,
-    _mask: ULONG,
-    _flags: ULONG,
+    called_from_dbg: BOOLEAN,
+    tag: ULONG,
+    mask: ULONG,
+    flags: ULONG,
 ) {
-    // Simplified: pool consumer dumping requires DbgPrint which is complex.
-    // The critical pool allocation/free paths work without this diagnostic.
+    if called_from_dbg == 0 {
+        DbgPrint(c"---------------------\nOut of memory dumper!\n".as_ptr());
+    } else {
+        DbgPrint(c"Pool Used:\n".as_ptr());
+    }
+
+    // 1 is the only flag: it adds the frees and the allocations still live.
+    let verbose = flags & 1 != 0;
+    if verbose {
+        DbgPrint(
+            c"Tag         NonPaged: allocs frees live bytes    Paged: allocs frees live bytes\n"
+                .as_ptr(),
+        );
+    } else {
+        DbgPrint(c"Tag         NonPaged: allocs bytes    Paged: allocs bytes\n".as_ptr());
+    }
+
+    for i in 0..PoolTrackTableSize {
+        let entry = PoolTrackTable.add(i);
+        if (*entry).NonPagedBytes == 0 && (*entry).PagedBytes == 0 {
+            continue;
+        }
+
+        let key = (*entry).Key;
+        let mut name = *b"Anon\0\0\0\0\0\0\0";
+        if key != 0 && key != TAG_NONE {
+            if tag != 0 && key & mask != tag & mask {
+                continue;
+            }
+            // Low byte first, as the tag is typed for `!poolused TAG`.
+            let bytes = key.to_le_bytes();
+            if bytes.iter().all(|c| (0x20..=0x7E).contains(c)) {
+                name[..6].copy_from_slice(&[b'\'', bytes[0], bytes[1], bytes[2], bytes[3], b'\'']);
+            } else {
+                name[..2].copy_from_slice(b"0x");
+                for (n, c) in name[2..10].iter_mut().enumerate() {
+                    *c = b"0123456789abcdef"[(key >> (28 - 4 * n)) as usize & 0xF];
+                }
+            }
+        } else if tag != 0 && tag & mask != TAG_NONE & mask {
+            continue;
+        }
+
+        if verbose {
+            DbgPrint(
+                c"%-10s  %ld %ld %ld %Iu    %ld %ld %ld %Iu\n".as_ptr(),
+                name.as_ptr(),
+                (*entry).NonPagedAllocs,
+                (*entry).NonPagedFrees,
+                (*entry).NonPagedAllocs.wrapping_sub((*entry).NonPagedFrees),
+                (*entry).NonPagedBytes,
+                (*entry).PagedAllocs,
+                (*entry).PagedFrees,
+                (*entry).PagedAllocs.wrapping_sub((*entry).PagedFrees),
+                (*entry).PagedBytes,
+            );
+        } else {
+            DbgPrint(
+                c"%-10s  %ld %Iu    %ld %Iu\n".as_ptr(),
+                name.as_ptr(),
+                (*entry).NonPagedAllocs,
+                (*entry).NonPagedBytes,
+                (*entry).PagedAllocs,
+                (*entry).PagedBytes,
+            );
+        }
+    }
+
+    if called_from_dbg == 0 {
+        DbgPrint(c"---------------------\n".as_ptr());
+    }
+}
+
+/// Who holds the pool, when an allocation of `bytes` fails: at most once a second, and not for a
+/// hundred pages or more, which is a bogus request rather than a pool that ran out.
+unsafe fn dump_pool_if_exhausted(pool_type: POOL_TYPE, bytes: SIZE_T, tag: ULONG) {
+    static LAST_DUMP: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+    let relaxed = core::sync::atomic::Ordering::Relaxed;
+    let now = KeQueryInterruptTime() as u64;
+    if bytes >= 100 * PAGE_SIZE || now < LAST_DUMP.load(relaxed) + 10_000_000 {
+        return;
+    }
+    // The C prints neither the request nor the totals.
+    DbgPrint(
+        c"[POOL] no room for %Iu bytes, pool type %lu, tag %08lx; committed pages: %Iu of %Iu, paged pool %Iu\n".as_ptr(),
+        bytes,
+        pool_type as ULONG,
+        tag,
+        ntkrnl_sys::mm::MmTotalCommittedPages,
+        ntkrnl_sys::mm::MmTotalCommitLimit,
+        ntkrnl_sys::mm::MmPagedPoolCommit,
+    );
+    MiDumpPoolConsumers(0, 0, 0, 1);
+    LAST_DUMP.store(now, relaxed);
 }

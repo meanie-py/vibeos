@@ -5,7 +5,8 @@ once and `tools/link_guard.py` can stop allowing the Rust panic runtime as a dup
 For those binaries, that is also the last thing `--allow-multiple-definition` is still
 needed for.
 
-**Status (2026-10-04): scoped, not started.** Its two prerequisites are done: the ~160
+**Status (2026-10-04; rechecked 2026-12-20): scoped, not started.** Owner: none. **Next:** Tier 1 below.
+**Done when** the Goal holds for every PE. Its two prerequisites are done: the ~160
 kernel probe sites ("Kernel user-pointer probes" in the bug registry) and the per-module
 `--allow-multiple-definition` copies, now deleted. `gcc.cmake` applies the flag (and the
 guard) globally.
@@ -21,7 +22,7 @@ fixed, unmangled names because `core`/`alloc` call them by name:
 | Symbol | What it is |
 |---|---|
 | `__rustc::rust_begin_unwind` | the `#[panic_handler]`. A `no_std` graph must define exactly one. Ours all forward to `panic_common`: format the message, DbgPrint, backtrace, then `KeBugCheckEx` / `NtTerminateProcess`. |
-| `rust_eh_personality` | the unwinder hook. Empty stubs here: everything is `panic=abort`. |
+| `rust_eh_personality` | the exception handler `core` names for some of its functions. The NT dispatcher calls it, so it must return ExceptionContinueSearch; defined once, in `eh-personality`. |
 | `__rust_alloc`, `__rust_dealloc`, `__rust_alloc_error_handler`, … | shims rustc generates so `alloc` reaches the `#[global_allocator]`. |
 | `vibeos_unwind_resume_fallback` | panic-common's `_Unwind_Resume` fallback (an lld `-alternatename`, see panic-common). |
 
@@ -104,7 +105,7 @@ These can only join one graph once the reasons above go away:
 1. Find and fix whatever `-C no-prepopulate-passes` is hiding. If it is the `captures(none)`
    class, it may already be toolchain-fixed on LLVM ≥ 21 (see the roadmap's `lint_kernel`
    note); that decision covers both.
-2. The softfloat/hardfloat split is i386-only and goes away with the i386 kernel (roadmap §9).
+2. The softfloat/hardfloat split is i386-only and goes away with the i386 kernel (roadmap §9; owner: `research`).
 
 Until then, **narrow the guard instead of widening it.** Allow a panic-runtime twin only when
 one side is a declared CRT-class archive, and hard-fail any twin in a binary that should be

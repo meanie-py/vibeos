@@ -183,9 +183,7 @@ tools/rustconv/
 │   └── probe_migrate_prompt.md  # probe migration rules
 └── data/
     ├── gap_functions.toml  # FORCEINLINE/macro functions not in bindgen
-    ├── shims/              # TOML shim manifests per subsystem
-    ├── trace_catalog_i386.json   # debugcon trace points
-    └── trace_catalog_amd64.json
+    └── shims/              # TOML shim manifests per subsystem
 ```
 
 ## Cost (Sonnet Batch API)

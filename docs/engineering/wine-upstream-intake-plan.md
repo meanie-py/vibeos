@@ -1,5 +1,12 @@
 # Wine upstream intake: translate current Wine, not ReactOS's copy
 
+**Status (2026-12-20):** Phase 1's tools are in use (`wine_gap.py`, `wine_pin.py`: `63b42729660`, `3f067e2bca8`).
+Phase 2 is not started: nothing in `vendor.yaml` or `port_audit` carries an intake flag. Phase 3 is running,
+module by module at Wine 11.23 (for example sxs `1cc5f4bdcb2`, wmic `c5498c2ae18`, riched20 `a9f9aaab045`).
+Owner: upstream-sync for Phase 3, whose plan is now
+[active-lanes/upstream-sync-plan.md](active-lanes/upstream-sync-plan.md); none for Phase 2.
+**Next:** Phase 2's pilot DLL.
+
 **Decided 2026-10-12 (user).** Upstream Wine becomes the source of truth for everything
 Wine-derived. We translate the latest Wine, not the copy ReactOS synced. DLLs ReactOS never
 pulled in come in as vendored C *intake* and are translated from there. Long term, Wine is
@@ -88,6 +95,19 @@ upstream is an oracle, not a patch queue), applied to Wine:
 - A changed function whose Rust is hand-edited (banked with `port hand`) is not re-bought
   blindly: the upstream diff is ported into the Rust as a semantic change and graded with
   `rustconv difftest-contract` against the new Wine C, as upstream-sync does for ReactOS.
+- **Measure a DLL that is already Rust from the tag its RUST follows, not from our old C.**
+  `python3 tools/wine_pin.py baseline <module> --rust <crate>/src --c-was <tag>` puts each
+  file on a Wine tag by its function names, then counts what changed from there to the pin.
+  A file whose names never move gets a list of functions with the tag each last changed in,
+  and you check that list by hand. Wine's respellings (DOUBLE->double, heap_free->free)
+  don't count. This matters because the 2026-12 ole/oleaut sync showed each file following
+  its own snapshot. oleaut32's typelib was at ~11.0 while our C said 10.0, so old-C->pin
+  counted 25 changes where there were 6. ole32's stg_prop was OLDER than our C, so it shipped
+  without fixes the C had and the old-C diff could not see them. Record each file's verdict in
+  [flipped-drift-queue.md](active-lanes/flipped-drift-queue.md)'s status column.
+  `python3 tools/wine_pin.py sweep` does this for every flipped Wine DLL at once and ranks
+  them by work. The C's tag comes from WINESYNC.txt, and the crate is the one the cargo cell
+  links. It flags OLDER_THAN_C files and DLLs that have no C upstream any more.
 - Bump cadence follows Wine's stable releases (X.0 each January) at minimum; development
   tags only when a specific fix is wanted.
 

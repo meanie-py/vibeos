@@ -13,7 +13,8 @@
 //!   `<name>.json` (215 dirs / 27 G after the i386 kernel cells left `i686-kernel.json`).
 //! * RETIRED LAYOUTS: `build-<arch>/**/rust-*-target` dirs build.ninja no longer names, the
 //!   private `-cargo-link` / `-rustlib` dirs an arch stops reading once its cache enables
-//!   link/body shards, and body-storage shards no build has acquired for three days.
+//!   link/body shards, and body-storage shards no build has acquired for three days, or
+//!   for an hour when the toolchain pin they record is no longer the tree's (`other_pin`).
 //!
 //! Nothing younger than the idle window (default 24h) is touched. Idle is NOT unused: cargo
 //! never rewrites a fresh unit, so a unit only some cells link reads as idle whenever those
@@ -32,6 +33,48 @@
 //!   check-tooling cargo tree), each going whole once nothing in it was touched inside the
 //!   idle window. The facts cache bounds itself while in use (binary.rs `sweep_cache`); this
 //!   is for the lane that stopped using it. Both regenerate on demand.
+//!   check-tooling's other `cargo test` trees go the same way: `.cache/vibeos-codegen/
+//!   test-target`, and `.cache/vibeos-build/target/debug` (vibeos-test and vibeos-build
+//!   test there; build-infra builds only `release/` in that target and execs a copy).
+//!   So do the databases of Python lints the tree no longer has (`retired_lint_dbs`).
+//!   Across 35 worktrees on 2026-12-09, test-targets came to 168G apparent and the tool
+//!   targets' debug/ profiles to 424G. NOT `.cache/vibeos-bench/target`: bench-infra
+//!   provisions a live tool from it.
+//!
+//! * TOOL TARGETS: the native tools' own cargo trees, `.cache/<tool>/target` and
+//!   `.cache/<tool>/test-target` (vibeos-lint, -codegen, -build, -test, -bench, ...), while
+//!   IN USE. Only two classes apply there. Superseded units, by the transitive-reference
+//!   rule above and the same identity less the profile (`TOOL_IDENTITY`). And incremental dirs idle past the window: rustc
+//!   names them `<crate>-<base36 stable crate id>`, never the unit hash, so the superseded
+//!   rule cannot see them, and every edit-test cycle leaves one behind (vibeos-research's
+//!   lint test-target held 23 for vibeos_lint, 7.4 of its 9.3G outside the newest per
+//!   crate, 2026-12-09). An idle incremental dir of a still-live unit costs that unit one
+//!   non-incremental rebuild, never correctness. Not the ad-hoc class: `debug/` and the
+//!   triple dirs ARE these trees' live profiles. The 2026-12-09 fleet trim of the idle tool
+//!   caches freed 75G real of 84G apparent, so these bytes are not shared by extent dedup.
+//!
+//! * UNREGISTERED TOOL OUTPUT: under `.cache`, files in a profile's `deps/` and `build/` whose
+//!   unit has no `.fingerprint/<pkg>-<hash>` any more. Cargo rebuilds such a unit whatever is
+//!   there, so they are dead, and the superseded rule cannot see them: it reads the register.
+//!   `build --seed` drops the whole register (cli_seed `drop_cargo_fingerprints`), tools/codegen
+//!   its own units'. 37.9 of 201G in 36 worktrees, 15.6 of them in one freshly seeded tree
+//!   (2026-12-24). No register, an empty one or a layout not recognised here (cargo 1.100's
+//!   `build/<pkg>/<hash>/`) means nothing goes, not everything: only the seed's own marker says
+//!   that the register is gone on purpose, and then only output older than the marker goes.
+//!   `apply` looks the unit up again under cargo's lock.
+//!
+//! * CARGO LIVENESS: a whole cargo dir (an ad-hoc triple or `debug/` dir, a port staging
+//!   `target-*`, a worktree's `tools/<tool>/target`) is idle when no cargo holds any of its
+//!   `.cargo-lock`s and nothing in it changed for `CARGO_IDLE_FLOOR`, not the full idle
+//!   window. An active lane touches its checks every few hours, so the 24h window never fired:
+//!   iedlls's per-triple `debug/` check trees reached 58G (101G target, 2026-12-13) with every
+//!   unit live, and port staging held 239 dirs (16G) all under a day old. `apply` holds those
+//!   locks while it empties the dir and leaves the lock files, so a cargo that starts
+//!   meanwhile waits, then rebuilds into an empty dir.
+//!
+//! * HAND-RUN TOOL TARGETS: `tools/<tool>/target`. No front-door command writes there
+//!   (check-tooling and tools/codegen build under `.cache/`), so these are leftovers of
+//!   cargo run by hand: 11G in one worktree, 7.9G of vibeos-lint in another (2026-12-13).
 //!
 //! It also trims rustconv PORT STAGING caches (`~/vibeos-rust-staging/port/<stem>/target-*`):
 //! pure cargo output beside paid artifacts that are FILES (state.json, banked fixes,
@@ -50,17 +93,36 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Cargo target roots inside a worktree (the non-build-* half of prune's reldirs).
 pub const TARGET_RELDIRS: [&str; 2] = ["sdk/lib/rust/target", "ntoskrnl/rust-kernel-target"];
+/// Cargo trees the lints run (vibeos-lint's `binary/bindall.rs` TARGET_RELDIR), judged by
+/// cargo liveness like any cargo dir, not by mtime alone.
+pub const LINT_CARGO_RELDIRS: [&str; 1] = [".cache/vibeos-lint/bindall-target"];
 /// Per-worktree caches that go whole when idle (see IDLE LANE CACHES above).
-pub const IDLE_CACHE_RELDIRS: [&str; 2] =
-    [".cache/binary-facts-rust", ".cache/vibeos-lint/test-target"];
+pub const IDLE_CACHE_RELDIRS: [&str; 4] = [
+    ".cache/binary-facts-rust",
+    ".cache/vibeos-lint/test-target",
+    ".cache/vibeos-codegen/test-target",
+    ".cache/vibeos-build/target/debug",
+];
 const ARCHES: [&str; 3] = ["i386", "amd64", "arm64"];
 // The fingerprint fields that make two units DIFFERENT things rather than versions of one.
 // Left out on purpose: rustc, deps, rustflags, config, local — exactly what changes when a
 // unit is superseded.
 const IDENTITY: [&str; 5] = ["target", "path", "profile", "features", "compile_kind"];
+// In a tool's own tree the profile is a version too: editing `[profile.dev]` leaves the whole
+// old set beside the new one. A dependency built once for a build script and once for the
+// tool also differs only there; there the unit that links each keeps it (`keep_referenced`).
+const TOOL_IDENTITY: [&str; 4] = ["target", "path", "features", "compile_kind"];
 const HASHED_SUBDIRS: [&str; 4] = ["deps", "build", "incremental", ".fingerprint"];
 const MODULE_DIR_OTHER: [&str; 4] = ["release", "debug", "CACHEDIR.TAG", "tmp"];
 pub const BODY_SHARD_IDLE_SECONDS: f64 = 72.0 * 3600.0;
+/// reactos-link's body_storage.rs: a shard's lock, and the configuration it was built for.
+const BODY_LOCK: &str = ".body-storage.lock";
+const BODY_CONFIG: &str = ".body-storage.config-v1";
+/// Written by `build --seed` once it has dropped every `.fingerprint` of the tree.
+pub const REGISTER_DROPPED: &str = ".cache/vibeos-seed/fingerprints-dropped";
+/// How long a whole cargo dir whose locks are all free must be untouched (CARGO LIVENESS).
+/// The lock says no cargo is running; this covers the gap between two runs of a loop.
+pub const CARGO_IDLE_FLOOR: f64 = 3600.0;
 
 fn re(p: &str) -> Regex {
     Regex::new(p).expect("static trim regex")
@@ -76,6 +138,9 @@ static CELL_LINK: LazyLock<Regex> =
 static CELL_RUSTLIB: LazyLock<Regex> = LazyLock::new(|| re(r"^(?P<cell>.+?-cargo)-.+-rustlib$"));
 static BODY_SHARD: LazyLock<Regex> =
     LazyLock::new(|| re(r"^body-storage-v1-(?:i386|amd64|arm64)-[0-9a-f]{16}-\d+-rustlib$"));
+/// A facts database `tools/lint_facts.py` keeps for the Python lint of the same name.
+static LINT_DB: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^((?:scan|verify|fix)_[a-z0-9_]+)\.sqlite3(?:-wal|-shm|-journal)?$"));
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TrimPlan {
@@ -85,6 +150,10 @@ pub struct TrimPlan {
     pub dead_targets: usize,
     pub retired_dirs: usize,
     pub idle_caches: usize,
+    /// Tool-target incremental dirs idle past the window (TOOL TARGETS above).
+    pub stale_incremental: usize,
+    /// Those of `paths` that are UNREGISTERED TOOL OUTPUT; `apply` checks each once more.
+    pub unregistered: BTreeSet<PathBuf>,
     /// Superseded-by-identity candidates kept anyway, because a surviving unit still links
     /// them (or a torn fingerprint json made links unknowable). Reported so a trim that
     /// deletes nothing still says why: "kept 57" and "found nothing" are different news.
@@ -102,6 +171,8 @@ impl TrimPlan {
             "dead_targets": self.dead_targets,
             "retired_dirs": self.retired_dirs,
             "idle_caches": self.idle_caches,
+            "stale_incremental": self.stale_incremental,
+            "unregistered": self.unregistered,
             "kept_units": self.kept_units,
             "total": self.total(),
         })
@@ -127,6 +198,13 @@ impl TrimPlan {
             dead_targets: n("dead_targets"),
             retired_dirs: n("retired_dirs"),
             idle_caches: n("idle_caches"),
+            stale_incremental: n("stale_incremental"),
+            unregistered: v["unregistered"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p.as_str().map(PathBuf::from))
+                .collect(),
         })
     }
 }
@@ -207,7 +285,7 @@ pub fn size(path: &Path) -> io::Result<u64> {
         match fs::symlink_metadata(p) {
             Ok(m) => total += m.blocks() * 512,
             Err(e) if not_found(&e) => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err(at(p)(e)),
         }
         Ok(())
     })?;
@@ -216,12 +294,12 @@ pub fn size(path: &Path) -> io::Result<u64> {
 /// Newest lstat mtime of a path and everything below it. Missing `path` is an error (the
 /// caller treats a vanished candidate as not idle); a vanished descendant is skipped.
 fn newest_mtime(path: &Path) -> io::Result<f64> {
-    let mut best = mtime(&fs::symlink_metadata(path)?);
+    let mut best = mtime(&fs::symlink_metadata(path).map_err(at(path))?);
     each_below(path, &mut |p| {
         match fs::symlink_metadata(p) {
             Ok(m) => best = best.max(mtime(&m)),
             Err(e) if not_found(&e) => {}
-            Err(e) => return Err(e),
+            Err(e) => return Err(at(p)(e)),
         }
         Ok(())
     })?;
@@ -231,7 +309,7 @@ fn newest_mtime(path: &Path) -> io::Result<f64> {
 /// first such entry: a cache in use answers after a handful of stats instead of walking
 /// all of its (up to ~10^6) records.
 fn touched_since(path: &Path, cutoff: f64) -> io::Result<bool> {
-    if mtime(&fs::symlink_metadata(path)?) >= cutoff {
+    if mtime(&fs::symlink_metadata(path).map_err(at(path))?) >= cutoff {
         return Ok(true);
     }
     const FOUND: &str = "touched_since: found";
@@ -248,6 +326,83 @@ fn touched_since(path: &Path, cutoff: f64) -> io::Result<bool> {
     }
 }
 
+/// The `.cargo-lock`s of a cargo dir: its own, its profiles' (`<dir>/release`), and its
+/// per-triple profiles' (`<dir>/<triple>/debug`).
+fn cargo_locks(dir: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut level = vec![dir.to_path_buf()];
+    for _ in 0..3 {
+        let mut next = vec![];
+        for d in level {
+            let l = d.join(".cargo-lock");
+            if l.is_file() {
+                out.push(l);
+            }
+            if let Ok(rd) = fs::read_dir(&d) {
+                next.extend(rd.flatten().map(|e| e.path()).filter(|p| real_dir(p)));
+            }
+        }
+        level = next;
+    }
+    out.sort();
+    out
+}
+
+/// A held file lock, released by unlocking it. Closing the file is not enough: a child another
+/// thread is starting holds a copy of the descriptor from its fork to its exec, and the lock
+/// lives as long as any copy (four tests failed on that in 4 runs of 10, 2026-12-20).
+pub(crate) struct Held(pub(crate) fs::File);
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+/// Every lock of `locks` taken without waiting, or None when a cargo holds one.
+fn take_locks(locks: &[PathBuf]) -> Option<Vec<Held>> {
+    locks
+        .iter()
+        .map(|l| {
+            let f = fs::File::options().read(true).write(true).open(l).ok()?;
+            f.try_lock().ok().map(|()| Held(f))
+        })
+        .collect()
+}
+
+/// A whole cargo dir no cargo is using (CARGO LIVENESS): its locks are free and nothing in
+/// it changed for `CARGO_IDLE_FLOOR`, or for `idle` if that is shorter.
+fn cargo_idle(dir: &Path, now: f64, idle: f64) -> Result<bool> {
+    if take_locks(&cargo_locks(dir)).is_none() {
+        return Ok(false);
+    }
+    idle_for(dir, now, idle.min(CARGO_IDLE_FLOOR))
+}
+
+/// Remove everything in `dir` but its lock files (and the dirs that hold them),
+/// which the caller holds: deleting a held lock would let a new cargo lock a fresh inode.
+fn empty_but_locks(dir: &Path) -> io::Result<()> {
+    for e in fs::read_dir(dir)? {
+        let p = e?.path();
+        if [BODY_LOCK, ".cargo-lock"].contains(&name_of(&p).as_str()) {
+            continue;
+        }
+        let r = if real_dir(&p) {
+            if cargo_locks(&p).is_empty() {
+                fs::remove_dir_all(&p)
+            } else {
+                empty_but_locks(&p)
+            }
+        } else {
+            fs::remove_file(&p)
+        };
+        match r {
+            Err(e) if !not_found(&e) => return Err(e),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Idle for at least `seconds`; a candidate that vanished is not idle.
 fn idle_for(path: &Path, now: f64, seconds: f64) -> Result<bool> {
     match newest_mtime(path) {
@@ -260,6 +415,9 @@ fn idle_for(path: &Path, now: f64, seconds: f64) -> Result<bool> {
 /// Canonical identity of one `.fingerprint/<pkg>-<hash>` dir, or None when it holds no
 /// readable fingerprint json (cargo mid-write, or a layout we do not know).
 pub fn unit_identity(fp_dir: &Path) -> Option<String> {
+    identity(fp_dir, &IDENTITY)
+}
+fn identity(fp_dir: &Path, fields: &[&str]) -> Option<String> {
     let name = name_of(fp_dir);
     let pkg = name.rsplit_once('-').map_or(name.as_str(), |(p, _)| p);
     let mut files: Vec<PathBuf> = fs::read_dir(fp_dir)
@@ -274,8 +432,8 @@ pub fn unit_identity(fp_dir: &Path) -> Option<String> {
         let data: Value = serde_json::from_str(&fs::read_to_string(&js).ok()?).ok()?;
         let obj = data.as_object()?;
         let mut key = vec![name_of(&js)];
-        for k in IDENTITY {
-            key.push(serde_json::to_string(obj.get(k)?).ok()?);
+        for k in fields {
+            key.push(serde_json::to_string(obj.get(*k)?).ok()?);
         }
         keys.push(key);
     }
@@ -289,15 +447,19 @@ pub fn unit_identity(fp_dir: &Path) -> Option<String> {
 /// Unit hashes in one profile dir that a newer unit with the same identity replaced and
 /// that are older than the idle window.
 pub fn superseded_hashes(profile: &Path, now: f64, idle: f64) -> Result<BTreeSet<String>> {
+    replaced(profile, now, idle, &IDENTITY)
+}
+fn replaced(profile: &Path, now: f64, idle: f64, fields: &[&str]) -> Result<BTreeSet<String>> {
     let mut groups: BTreeMap<String, Vec<(f64, String)>> = BTreeMap::new();
-    for e in fs::read_dir(profile.join(".fingerprint"))?.flatten() {
+    let units = profile.join(".fingerprint");
+    for e in fs::read_dir(&units).map_err(at(&units))?.flatten() {
         let fp = e.path();
         let n = name_of(&fp);
         let Some(m) = HASH.captures(&n) else { continue };
         if !fs::metadata(&fp).is_ok_and(|m| m.is_dir()) {
             continue;
         }
-        let Some(id) = unit_identity(&fp) else {
+        let Some(id) = identity(&fp, fields) else {
             continue;
         };
         match newest_mtime(&fp) {
@@ -332,8 +494,13 @@ fn profile_dirs(target_root: &Path) -> Vec<PathBuf> {
     });
     out
 }
+/// An I/O error that says which path it is about: a bare "No such file or directory" stopped a
+/// whole fleet trim and named nothing (2026-12-21).
+fn at(path: &Path) -> impl Fn(io::Error) -> io::Error + '_ {
+    move |e| io::Error::new(e.kind(), format!("{}: {e}", path.display()))
+}
 fn sorted_entries(dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut v: Vec<PathBuf> = fs::read_dir(dir)?.flatten().map(|e| e.path()).collect();
+    let mut v: Vec<PathBuf> = fs::read_dir(dir).map_err(at(dir))?.flatten().map(|e| e.path()).collect();
     v.sort();
     Ok(v)
 }
@@ -448,7 +615,7 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
     for entry in sorted_entries(target_root)? {
         let n = name_of(&entry);
         let named = n == "debug" || ADHOC_TRIPLE.is_match(&n) || ADHOC_ORCHESTRATE.is_match(&n);
-        if named && real_dir(&entry) && idle_for(&entry, now, idle)? {
+        if named && real_dir(&entry) && cargo_idle(&entry, now, idle)? {
             adhoc.push(entry);
         }
     }
@@ -466,14 +633,174 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
         .into_iter()
         .filter(|prof| !adhoc.iter().any(|d| prof == d || under(prof, d))) // going whole
         .collect();
-    let mut superseded = BTreeMap::new();
+    plan_superseded(&profiles, now, idle, &IDENTITY, &mut plan)?;
+    Ok(plan)
+}
+
+/// Free space below which a trim stops waiting a day: retention's own headroom default.
+pub const PRESSURE_FREE: u64 = 150 << 30;
+
+/// The default idle window, in hours, for `free` bytes left. On 2026-12-20 /data fell from 137
+/// to 38 GiB in 90 minutes while the 24 h window kept everything; three hours freed 428 GiB.
+pub fn default_idle_hours(free: u64) -> f64 {
+    if free < PRESSURE_FREE {
+        3.0
+    } else {
+        24.0
+    }
+}
+
+/// Hours between a build's own trims of one tree. Planning reads every unit's fingerprint
+/// (117 s at worst on a busy disk) for units idle a day, and 962 of 1,137 builds that did it
+/// freed under 0.1 G (21-23 Dec 2026). `prune --trim` plans on its own and always runs.
+pub const EVERY_HOURS: f64 = 6.0;
+/// Free space below which every build trims: above the 150 G at which the integrator trims
+/// the fleet by hand, so the builds start first.
+pub const EVERY_BUILD_FREE: u64 = 200 << 30;
+
+fn finished_path(worktree: &Path) -> PathBuf {
+    worktree.join(".cache/vibeos-build/trim-finished")
+}
+
+/// When this tree's last build trim finished, if that was recent enough to skip one now.
+/// A missing or unreadable stamp, or one from the future, means trim.
+pub fn finished_lately(worktree: &Path, now: f64, free: u64) -> Option<f64> {
+    if free < EVERY_BUILD_FREE {
+        return None;
+    }
+    let last: f64 = fs::read_to_string(finished_path(worktree)).ok()?.trim().parse().ok()?;
+    (0.0..EVERY_HOURS * 3600.0).contains(&(now - last)).then_some(last)
+}
+
+/// Record a trim that finished. Failing to costs one more trim, so it is not an error.
+pub fn record_finished(worktree: &Path, now: f64) {
+    let path = finished_path(worktree);
+    let _ = path.parent().map(fs::create_dir_all);
+    let _ = fs::write(path, format!("{now}\n"));
+}
+
+/// The native tools' cargo trees in a worktree: `.cache/<tool>/{target,test-target}`.
+pub fn tool_target_roots(worktree: &Path) -> Result<Vec<PathBuf>> {
+    let cache = worktree.join(".cache");
+    if !real_dir(&cache) {
+        return Ok(vec![]);
+    }
+    let mut out = vec![];
+    for tool in sorted_entries(&cache)? {
+        for sub in ["target", "test-target"] {
+            let t = tool.join(sub);
+            if real_dir(&tool) && real_dir(&t) {
+                out.push(t);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A live tool target: superseded units and idle incremental dirs only (TOOL TARGETS).
+pub fn plan_tool_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<TrimPlan> {
+    let mut plan = TrimPlan::default();
+    if !real_dir(target_root) {
+        return Ok(plan);
+    }
+    let idle = idle_hours * 3600.0;
+    let profiles = profile_dirs(target_root);
+    plan_superseded(&profiles, now, idle, &TOOL_IDENTITY, &mut plan)?;
     for prof in &profiles {
-        let dead = superseded_hashes(prof, now, idle)?;
+        let inc = prof.join("incremental");
+        if !real_dir(&inc) {
+            continue;
+        }
+        for d in sorted_entries(&inc)? {
+            if real_dir(&d) && idle_for(&d, now, idle)? {
+                plan.paths.push((d.clone(), size(&d)?));
+                plan.stale_incremental += 1;
+            }
+        }
+    }
+    Ok(plan)
+}
+
+/// The unit hashes a profile's `.fingerprint` holds, or None when it says nothing we can rely
+/// on: it is missing, empty, unreadable, or holds an entry that is no `<pkg>-<hash>`.
+fn registered(profile: &Path) -> Option<BTreeSet<String>> {
+    let mut have = BTreeSet::new();
+    for e in fs::read_dir(profile.join(".fingerprint")).ok()? {
+        have.insert(HASH.captures(&name_of(&e.ok()?.path()))?[1].to_owned());
+    }
+    (!have.is_empty()).then_some(have)
+}
+
+/// UNREGISTERED TOOL OUTPUT of every cargo profile under the worktree's `.cache`.
+fn plan_unregistered(worktree: &Path, now: f64, idle_hours: f64) -> Result<Vec<(PathBuf, u64)>> {
+    // By the entries' own type, not `walk`'s stat of each: `.cache` holds up to ~10^6 files,
+    // and this runs after every build.
+    let mut profiles = Vec::new();
+    let mut todo = vec![worktree.join(".cache")];
+    while let Some(dir) = todo.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let mut dirs: Vec<PathBuf> =
+            entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
+        if dirs.iter().any(|d| name_of(d) == "deps") && dir.join(".cargo-lock").is_file() {
+            dirs.retain(|d| !HASHED_SUBDIRS.contains(&name_of(d).as_str()));
+            profiles.push(dir);
+        }
+        dirs.retain(|d| !name_of(d).starts_with("binary-facts"));
+        todo.append(&mut dirs);
+    }
+    profiles.sort();
+    let dropped = fs::symlink_metadata(worktree.join(REGISTER_DROPPED)).ok().filter(|m| m.is_file()).map(|m| mtime(&m));
+    let idle = (idle_hours * 3600.0).min(CARGO_IDLE_FLOOR);
+    let mut out = Vec::new();
+    for prof in profiles {
+        // Cargo 1.92's layout only: `build/<pkg>-<hash>`.
+        let build = prof.join("build");
+        let known = !build.exists() || sorted_entries(&build)?.iter().all(|p| HASH.is_match(&name_of(p)));
+        let have = registered(&prof);
+        // Without a register, what the seed that dropped it found there: anything older.
+        let before = match (&have, dropped) {
+            _ if !known => continue,
+            (Some(_), _) => now - idle,
+            (None, Some(t)) if !prof.join(".fingerprint").exists() => t,
+            (None, _) => continue,
+        };
+        for sub in ["deps", "build"].map(|s| prof.join(s)).iter().filter(|d| real_dir(d)) {
+            for p in sorted_entries(sub)? {
+                let name = name_of(&p);
+                let Some(hash) = HASH.captures(&name) else { continue };
+                if have.as_ref().is_some_and(|h| h.contains(&hash[1])) {
+                    continue;
+                }
+                let last = match newest_mtime(&p) {
+                    Err(e) if not_found(&e) => continue,
+                    t => t?,
+                };
+                if last < before {
+                    let sz = size(&p)?;
+                    out.push((p, sz));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The superseded units of `profiles` (identity groups, minus whatever a survivor links).
+fn plan_superseded(
+    profiles: &[PathBuf],
+    now: f64,
+    idle: f64,
+    fields: &[&str],
+    plan: &mut TrimPlan,
+) -> Result<()> {
+    let mut superseded = BTreeMap::new();
+    for prof in profiles {
+        let dead = replaced(prof, now, idle, fields)?;
         if !dead.is_empty() {
             superseded.insert(prof.clone(), dead);
         }
     }
-    plan.kept_units = keep_referenced(&profiles, &mut superseded);
+    plan.kept_units += keep_referenced(profiles, &mut superseded);
     for (prof, dead) in superseded {
         plan.superseded_units += dead.len();
         for sub in HASHED_SUBDIRS {
@@ -491,7 +818,7 @@ pub fn plan_target(target_root: &Path, now: f64, idle_hours: f64) -> Result<Trim
             }
         }
     }
-    Ok(plan)
+    Ok(())
 }
 
 /// Custom-target subdirs of per-module dirs whose cell no longer has the target's json.
@@ -595,7 +922,7 @@ fn retired_layouts(worktree: &Path, now: f64, idle: f64) -> Result<Vec<PathBuf>>
             }
         }
     }
-    dead.extend(idle_body_shards(&target, now)?);
+    dead.extend(idle_body_shards(worktree, &target, now)?);
     if !builds.is_empty()
         && target.is_dir()
         && builds
@@ -614,10 +941,51 @@ fn retired_layouts(worktree: &Path, now: f64, idle: f64) -> Result<Vec<PathBuf>>
     Ok(dead)
 }
 
-/// Body-storage shards whose `.body-storage.lock` (stamped on every acquire) is three days
-/// old and which no build holds right now.
-fn idle_body_shards(target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
+/// Whether the shard records a toolchain pin that is not the tree's: reactos-link names a
+/// shard by `<target>|<compiler>|<flags>` (`.body-storage.config-v1`), so no build of
+/// this tree can ask for it again. An edit of rust-toolchain.toml that kept the compiler left
+/// a second full generation (3 to 6 GiB) in every lane for three days (2026-12-20). What the
+/// builds link cannot say which shards are in use: a cell-cache hit links none.
+fn other_pin(shard: &Path, pins: &[String]) -> bool {
+    let Ok(config) = fs::read_to_string(shard.join(BODY_CONFIG)) else {
+        return false;
+    };
+    let mut parts = config.splitn(3, '|');
+    let (Some(_), Some(pin), Some(_)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    // As a build writes it, or this is a layout we do not know.
+    let known = |open, close| pin.starts_with(open) && pin.ends_with(close);
+    (known('[', ']') || known('"', '"')) && !pins.iter().any(|p| p == pin)
+}
+/// The two pins as this tree's own reactos-link records them: the compiler's name, or in a
+/// tree from before that the file's bytes. Told by its source, since `prune` also trims other
+/// worktrees: judged by this tool's form, every shard an older lane uses would go.
+fn tree_pins(worktree: &Path) -> Option<Vec<String>> {
+    let read = |f: &str| fs::read_to_string(worktree.join(f)).ok();
+    let (stable, nightly) = (read("rust-toolchain.toml")?, read(".rust-nightly")?);
+    let storage = read("sdk/lib/rust/reactos-link/src/body_storage.rs")?;
+    if !storage.contains("pub fn compiler(pin: &str)") {
+        return Some([stable, nightly].map(|t| format!("{:?}", t.as_bytes())).into());
+    }
+    let channel = crate::toolchain_pin::parse_channel(&stable)?;
+    Some([channel, nightly.trim()].map(|name| format!("{name:?}")).into())
+}
+/// Nothing left but lock files: what `apply` leaves of a shard.
+fn only_locks(dir: &Path) -> bool {
+    each_below(dir, &mut |p| {
+        let lock = [BODY_LOCK, ".cargo-lock"].contains(&name_of(p).as_str());
+        if lock || real_dir(p) { Ok(()) } else { Err(io::Error::other("a file")) }
+    })
+    .is_ok()
+}
+
+/// Body-storage shards no build holds right now and whose `.body-storage.lock` (stamped on
+/// every acquire) is three days old, or an hour for one of another toolchain pin.
+fn idle_body_shards(worktree: &Path, target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
     let mut dead = Vec::new();
+    // Both, or no shard is judged by its pin.
+    let pins = tree_pins(worktree);
     if !target_root.is_dir() {
         return Ok(dead);
     }
@@ -625,13 +993,15 @@ fn idle_body_shards(target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
         if !BODY_SHARD.is_match(&name_of(&entry)) || !real_dir(&entry) {
             continue;
         }
-        let lock = entry.join(".body-storage.lock");
+        let lock = entry.join(BODY_LOCK);
         let meta = match fs::metadata(&lock) {
             Ok(m) => m,
             Err(e) if not_found(&e) => continue, // no lock yet: not ours to judge
             Err(e) => return Err(e.into()),
         };
-        if now - mtime(&meta) < BODY_SHARD_IDLE_SECONDS {
+        let unreachable = pins.as_ref().is_some_and(|pins| other_pin(&entry, pins));
+        let idle = if unreachable { CARGO_IDLE_FLOOR } else { BODY_SHARD_IDLE_SECONDS };
+        if now - mtime(&meta) < idle || only_locks(&entry) {
             continue;
         }
         let handle = match fs::File::open(&lock) {
@@ -680,6 +1050,27 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
     // after a six-day fleet park the post-build trim retired shards that
     // build-i386/base/system/services/services.exe.d still listed, and every later smoke of
     // that tree refused its media as unverifiable (batch 207, 2026-11-28).
+    // HAND-RUN TOOL TARGETS.
+    if let Ok(tools) = sorted_entries(&worktree.join("tools")) {
+        for tool in tools {
+            let t = tool.join("target");
+            if real_dir(&tool) && real_dir(&t) && cargo_idle(&t, now, idle_hours * 3600.0)? {
+                let sz = size(&t)?;
+                plan.paths.push((t, sz));
+                plan.adhoc_dirs += 1;
+            }
+        }
+    }
+    // LINT CARGO TREES: scan_bind_all_matches' `cargo check` of the workspace (2.5G),
+    // whole once no cargo holds it and it sat idle. It regenerates on the next scan.
+    for rel in LINT_CARGO_RELDIRS {
+        let t = worktree.join(rel);
+        if real_dir(&t) && cargo_idle(&t, now, idle_hours * 3600.0)? {
+            let sz = size(&t)?;
+            plan.paths.push((t, sz));
+            plan.idle_caches += 1;
+        }
+    }
     for rel in IDLE_CACHE_RELDIRS {
         let d = worktree.join(rel);
         let cutoff = now - idle_hours * 3600.0;
@@ -694,9 +1085,62 @@ pub fn plan_worktree(worktree: &Path, now: f64, idle_hours: f64) -> Result<TrimP
             plan.idle_caches += 1;
         }
     }
+    for db in retired_lint_dbs(worktree, now - idle_hours * 3600.0)? {
+        let sz = size(&db)?;
+        plan.paths.push((db, sz));
+        plan.idle_caches += 1;
+    }
+    // Tool targets still in use: whatever is not already going whole as an idle cache.
+    let whole: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+    for root in tool_target_roots(worktree)? {
+        if whole.iter().any(|g| *g == root || under(&root, g)) {
+            continue;
+        }
+        let sub = plan_tool_target(&root, now, idle_hours)?;
+        for (p, sz) in sub.paths {
+            if !whole.iter().any(|g| under(&p, g)) {
+                plan.paths.push((p, sz));
+            }
+        }
+        plan.superseded_units += sub.superseded_units;
+        plan.stale_incremental += sub.stale_incremental;
+        plan.kept_units += sub.kept_units;
+    }
+    for (p, sz) in plan_unregistered(worktree, now, idle_hours)? {
+        if !whole.iter().any(|g| under(&p, g)) {
+            plan.unregistered.insert(p.clone());
+            plan.paths.push((p, sz));
+        }
+    }
     let linked = linked_inputs(worktree);
     plan.paths.retain(|(p, _)| !names_an_input(&linked, p));
     Ok(plan)
+}
+
+/// Facts databases of Python lints this tree no longer has: they became Rust rules, and nothing
+/// opens the files again (24 GB in 8 trees, untouched since 2026-10-17). One whose
+/// `tools/<name>.py` is still there stays, and so does every other database in that folder.
+fn retired_lint_dbs(worktree: &Path, cutoff: f64) -> Result<Vec<PathBuf>> {
+    let dir = worktree.join(".cache/vibeos-lint");
+    let mut dead = Vec::new();
+    if !dir.is_dir() {
+        return Ok(dead);
+    }
+    for f in sorted_entries(&dir)? {
+        let name = name_of(&f);
+        let Some(lint) = LINT_DB.captures(&name).map(|c| c[1].to_owned()) else {
+            continue;
+        };
+        let meta = match fs::symlink_metadata(&f) {
+            Ok(m) => m,
+            Err(e) if not_found(&e) => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if meta.is_file() && mtime(&meta) < cutoff && !worktree.join(format!("tools/{lint}.py")).exists() {
+            dead.push(f);
+        }
+    }
+    Ok(dead)
 }
 
 /// Cargo-target paths that the cargo link depfiles in this worktree's build dirs
@@ -764,13 +1208,62 @@ pub fn plan_port_staging(root: &Path, now: f64, idle_hours: f64) -> Result<TrimP
             if !name_of(&t).starts_with("target-") || !real_dir(&t) {
                 continue;
             }
-            if !idle_for(&t, now, idle_hours * 3600.0)? {
+            if !cargo_idle(&t, now, idle_hours * 3600.0)? {
                 continue;
             }
             let sz = size(&t)?;
             plan.paths.push((t, sz));
             plan.adhoc_dirs += 1;
         }
+    }
+    Ok(plan)
+}
+
+/// The default size cap of the fleet-shared lint facts store (`vibeos-lint` `facts_store`):
+/// probe diagnostics and feature resolutions, a few KiB each. A lane's full set is tens of
+/// MiB, so this holds many lanes' worth while the host is short of disk.
+pub const LINT_FACTS_CAP: u64 = 2 << 30;
+
+/// Evict the lint facts store (`<fleet root>/lint-facts`) down to `cap` bytes, least
+/// recently used first (a hit bumps an entry's mtime), plus temp files a dead writer left
+/// (over an hour old). Every entry is a cache of a pure function of content, so evicting
+/// one only costs its recomputation.
+pub fn plan_lint_facts(root: &Path, now: f64, cap: u64) -> Result<TrimPlan> {
+    let mut plan = TrimPlan::default();
+    if !root.is_dir() {
+        return Ok(plan);
+    }
+    let mut files: Vec<(f64, PathBuf, u64)> = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for p in sorted_entries(&d)? {
+            let m = match fs::symlink_metadata(&p) {
+                Ok(m) => m,
+                Err(e) if not_found(&e) => continue,
+                Err(e) => return Err(e.into()),
+            };
+            if m.is_dir() {
+                stack.push(p);
+            } else if m.is_file() {
+                let age = m
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0.0, |d| d.as_secs_f64());
+                files.push((age, p, m.len()));
+            }
+        }
+    }
+    files.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    let mut total: u64 = files.iter().map(|f| f.2).sum();
+    for (mtime, p, len) in files {
+        let stale_tmp = name_of(&p).ends_with(".tmp") && now - mtime > 3600.0;
+        if total <= cap && !stale_tmp {
+            continue;
+        }
+        total -= len;
+        plan.paths.push((p, len));
+        plan.idle_caches += 1;
     }
     Ok(plan)
 }
@@ -801,14 +1294,19 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
     let root = match fs::canonicalize(root) {
         Ok(r) => r,
         Err(e) if not_found(&e) => {
-            return Ok(Applied { freed: 0, failures: Vec::new(), busy: Vec::new() });
+            return Ok(Applied {
+                freed: 0,
+                failures: Vec::new(),
+                busy: Vec::new(),
+            });
         }
         Err(e) => return Err(e.into()),
     };
     let (mut freed, mut failures) = (0, Vec::new());
     // Profile dir -> its held lock, or None when a build holds it. Held until we return, so
     // no cargo starts in a profile while units are leaving it.
-    let mut locks: BTreeMap<PathBuf, Option<fs::File>> = BTreeMap::new();
+    let mut locks: BTreeMap<PathBuf, Option<Held>> = BTreeMap::new();
+    let mut busy_dirs = Vec::new();
     for (p, sz) in &plan.paths {
         if let Some(prof) = unit_profile(p) {
             let lock = locks.entry(prof.to_owned()).or_insert_with(|| {
@@ -817,10 +1315,23 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
                     .write(true)
                     .open(prof.join(".cargo-lock"))
                     .ok()?;
-                f.try_lock().ok().map(|()| f)
+                f.try_lock().ok().map(|()| Held(f))
             });
             if lock.is_none() {
                 continue;
+            }
+            // Registered since the plan was made: a cargo has built it again.
+            if plan.unregistered.contains(p) {
+                let name = name_of(p);
+                let hash = HASH.captures(&name).map(|m| m[1].to_owned());
+                let again = fs::read_dir(prof.join(".fingerprint"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|e| HASH.captures(&name_of(&e.path())).map(|m| m[1].to_owned()) == hash);
+                if again {
+                    continue;
+                }
             }
         }
         let resolved = match fs::canonicalize(p) {
@@ -839,7 +1350,28 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
             ));
             continue;
         }
-        let removed = if real_dir(p) {
+        let whole = if real_dir(p) && unit_profile(p).is_none() {
+            let mut locks = cargo_locks(p);
+            // A build holds the shard's own lock before cargo takes any.
+            locks.extend(Some(p.join(BODY_LOCK)).filter(|l| l.is_file()));
+            locks
+        } else {
+            vec![]
+        };
+        let held = if whole.is_empty() {
+            None
+        } else {
+            match take_locks(&whole) {
+                Some(h) => Some(h),
+                None => {
+                    busy_dirs.push(p.display().to_string());
+                    continue;
+                }
+            }
+        };
+        let removed = if held.is_some() {
+            empty_but_locks(p)
+        } else if real_dir(p) {
             fs::remove_dir_all(p)
         } else {
             fs::remove_file(p)
@@ -850,11 +1382,12 @@ pub fn apply(root: &Path, plan: &TrimPlan) -> Result<Applied> {
             Err(e) => failures.push(format!("{}: {e}", p.display())),
         }
     }
-    let busy = locks
+    let mut busy: Vec<String> = locks
         .iter()
         .filter(|(_, l)| l.is_none())
         .map(|(prof, _)| prof.display().to_string())
         .collect();
+    busy.extend(busy_dirs);
     Ok(Applied {
         freed,
         failures,
@@ -892,6 +1425,13 @@ pub fn dispatch(request: &Value) -> Result<Value> {
             v["root"] = json!(root);
             Ok(v)
         }
+        "trim_plan_lint_facts" => {
+            let root = path_arg(a, "root")?;
+            let cap = a["cap_bytes"].as_u64().unwrap_or(LINT_FACTS_CAP);
+            let mut v = plan_lint_facts(&root, now, cap)?.to_json();
+            v["root"] = json!(root);
+            Ok(v)
+        }
         "trim_apply" => {
             let done = apply(&path_arg(a, "root")?, &TrimPlan::from_json(&a["plan"])?)?;
             Ok(json!({"freed":done.freed,"failures":done.failures,"busy":done.busy}))
@@ -904,6 +1444,46 @@ pub fn dispatch(request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    #[test]
+    fn lint_facts_evicts_least_recently_used_down_to_the_cap() {
+        let t = std::env::temp_dir().join(format!("trim-lint-facts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let now = std::time::SystemTime::now();
+        let mk = |rel: &str, len: usize, age_s: u64| {
+            let p = t.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, vec![b'x'; len]).unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(now - std::time::Duration::from_secs(age_s))
+                .unwrap();
+        };
+        mk("ns/aa/old.json", 100, 300);
+        mk("ns/bb/mid.json", 100, 200);
+        mk("ns/cc/new.json", 100, 100);
+        mk("ns/cc/.new.json.9.tmp", 1, 7200);
+        let at = now
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        let names = |p: &TrimPlan| p.paths.iter().map(|x| name_of(&x.0)).collect::<Vec<_>>();
+        // 301 bytes, cap 250: the stale tmp and the least recently used entry go.
+        let p = plan_lint_facts(&t, at, 250).unwrap();
+        assert_eq!(names(&p), [".new.json.9.tmp", "old.json"]);
+        assert_eq!(p.paths.iter().map(|x| x.1).sum::<u64>(), 101);
+        assert_eq!(
+            names(&plan_lint_facts(&t, at, 1000).unwrap()),
+            [".new.json.9.tmp"]
+        );
+        assert!(plan_lint_facts(&t.join("absent"), at, 0)
+            .unwrap()
+            .paths
+            .is_empty());
+        let _ = fs::remove_dir_all(&t);
+    }
 
     /// A unit as cargo leaves it: `.fingerprint/<pkg>-<dir>/<kind>-<pkg>{,.json}` holding
     /// its own fingerprint hash and its deps, plus a `deps/` output, all `age_s` old.
@@ -951,6 +1531,201 @@ mod tests {
     const DIR_A: &str = "aaaaaaaaaaaaaaaa";
     const DIR_B: &str = "bbbbbbbbbbbbbbbb";
     const DIR_C: &str = "cccccccccccccccc";
+
+    /// The names planned from `deps/` and `build/`, after checking the plan survives JSON.
+    fn unregistered(wt: &Path) -> Vec<String> {
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap(), plan);
+        plan.unregistered.iter().map(|p| name_of(p)).collect()
+    }
+    fn age(p: &Path, seconds: f64) {
+        let at = SystemTime::now() - std::time::Duration::from_secs_f64(seconds);
+        fs::File::open(p).unwrap().set_modified(at).unwrap();
+    }
+
+    #[test]
+    fn output_that_cargos_register_no_longer_names_goes_and_registered_output_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        // Not one of the named tool targets: every cargo profile under .cache counts.
+        let prof = wt.join(".cache/vibeos-lint/flavor-target/i686-pc-windows-gnu/release");
+        unit(&prof, "live", DIR_A, 0x11, "lib", &[], 5.0 * DAY);
+        unit(&prof, "dead", DIR_B, 0x22, "lib", &[], 5.0 * DAY);
+        unit(&prof, "new", DIR_C, 0x33, "lib", &[], 60.0);
+        for (pkg, dir) in [("dead", DIR_B), ("new", DIR_C)] {
+            fs::remove_dir_all(prof.join(format!(".fingerprint/{pkg}-{dir}"))).unwrap();
+        }
+        for (dir, old) in [(DIR_A, 5.0), (DIR_B, 5.0)] {
+            let b = prof.join(format!("build/x-{dir}"));
+            fs::create_dir_all(&b).unwrap();
+            age(&b, old * DAY);
+        }
+        fs::write(prof.join("deps/no-hash.txt"), "").unwrap();
+        let want = [format!("x-{DIR_B}"), format!("libdead-{DIR_B}.rlib")];
+        assert_eq!(unregistered(wt), want);
+
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        let dead = prof.join(format!("deps/libdead-{DIR_B}.rlib"));
+        // A cargo at work in the profile: nothing goes.
+        let lock = fs::File::options().write(true).open(prof.join(".cargo-lock")).unwrap();
+        lock.lock().unwrap();
+        assert_eq!(apply(wt, &plan).unwrap().busy.len(), 1);
+        assert!(dead.exists());
+        lock.unlock().unwrap();
+        // Built again between the plan and the deletion: it stays.
+        let back = prof.join(format!(".fingerprint/dead-{DIR_B}"));
+        fs::create_dir_all(&back).unwrap();
+        apply(wt, &plan).unwrap();
+        assert!(dead.exists());
+        fs::remove_dir_all(back).unwrap();
+        assert!(apply(wt, &plan).unwrap().failures.is_empty());
+        assert!(!dead.exists() && prof.join(format!("deps/liblive-{DIR_A}.rlib")).exists());
+        assert!(unregistered(wt).is_empty());
+    }
+
+    #[test]
+    fn without_a_register_only_what_a_seed_left_behind_goes() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let prof = wt.join(".cache/vibeos-codegen/target/debug");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 5.0 * DAY);
+        let reg = prof.join(".fingerprint");
+        assert!(unregistered(wt).is_empty(), "registered");
+        // An entry this rule cannot read, an empty register, none at all: nothing goes.
+        fs::rename(reg.join(format!("l-{DIR_A}")), reg.join("l")).unwrap();
+        assert!(unregistered(wt).is_empty(), "unreadable");
+        fs::remove_dir(reg.join("l")).or_else(|_| fs::remove_dir_all(reg.join("l"))).unwrap();
+        assert!(unregistered(wt).is_empty(), "empty");
+        fs::remove_dir(&reg).unwrap();
+        assert!(unregistered(wt).is_empty(), "missing, and no seed says why");
+        // The seed says so, for what was there before it.
+        let marker = wt.join(REGISTER_DROPPED);
+        fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        fs::write(&marker, "commit").unwrap();
+        age(&marker, 6.0 * DAY);
+        assert!(unregistered(wt).is_empty(), "newer than the seed");
+        age(&marker, 60.0);
+        assert_eq!(unregistered(wt), [format!("libl-{DIR_A}.rlib")]);
+        // Cargo 1.100's build/<pkg>/<hash>/: not a layout this rule knows.
+        fs::create_dir_all(prof.join("build/l").join(DIR_A)).unwrap();
+        assert!(unregistered(wt).is_empty(), "unknown layout");
+    }
+
+    #[test]
+    fn a_live_tool_target_loses_only_superseded_units_and_idle_incremental_dirs() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let root = wt.join(".cache/vibeos-codegen/target");
+        let prof = root.join("debug");
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 0.0); // the live unit
+        unit(&prof, "l", DIR_B, 0x22, "lib", &[], 3.0 * DAY); // superseded by it
+        let old_inc = prof.join("incremental/vibeos_codegen-0bguj1u5ue6o9");
+        let new_inc = prof.join("incremental/vibeos_codegen-3rrtooxtjjatc");
+        for (d, age) in [(&old_inc, 3.0 * DAY), (&new_inc, 0.0)] {
+            fs::create_dir_all(d.join("s-x")).unwrap();
+            let f = d.join("s-x/dep-graph.bin");
+            fs::write(&f, b"abc").unwrap();
+            let at = SystemTime::now() - std::time::Duration::from_secs_f64(age);
+            fs::File::options()
+                .write(true)
+                .open(&f)
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+            fs::File::open(d.join("s-x"))
+                .unwrap()
+                .set_modified(at)
+                .unwrap();
+            fs::File::open(d).unwrap().set_modified(at).unwrap();
+        }
+        // An idle release/ build in the same tree is still that tool's live profile: the
+        // ad-hoc class (which would take `debug/` or a triple dir whole) never applies.
+        unit(
+            &root.join("release"),
+            "r",
+            DIR_C,
+            0x33,
+            "lib",
+            &[],
+            5.0 * DAY,
+        );
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        let mut got: Vec<PathBuf> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                prof.join(format!(".fingerprint/l-{DIR_B}")),
+                prof.join(format!("deps/libl-{DIR_B}.rlib")),
+                old_inc.clone(),
+            ]
+        );
+        assert_eq!(
+            (
+                plan.superseded_units,
+                plan.stale_incremental,
+                plan.adhoc_dirs
+            ),
+            (1, 1, 0)
+        );
+        assert_eq!(
+            TrimPlan::from_json(&plan.to_json())
+                .unwrap()
+                .stale_incremental,
+            1
+        );
+        // A tool target already going whole as an idle cache is not planned twice.
+        let lint = wt.join(".cache/vibeos-lint/test-target/debug");
+        unit(&lint, "q", DIR_A, 0x44, "lib", &[], 3.0 * DAY);
+        unit(&lint, "q", DIR_B, 0x55, "lib", &[], 4.0 * DAY);
+        let plan = plan_worktree(wt, now() + 3.0 * DAY, 24.0).unwrap();
+        let lint_root = wt.join(".cache/vibeos-lint/test-target");
+        assert!(plan.paths.iter().any(|(p, _)| *p == lint_root));
+        assert!(!plan.paths.iter().any(|(p, _)| under(p, &lint_root)));
+    }
+
+    #[test]
+    fn a_tool_whose_profile_changed_loses_the_old_set_and_a_build_scripts_twin_stays() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let prof = wt.join(".cache/vibeos-lint/test-target/debug");
+        let old = |pkg: &str, dir: &str, kind: &str| {
+            let js = prof.join(format!(".fingerprint/{pkg}-{dir}/{kind}-{pkg}.json"));
+            let at = fs::metadata(&js).unwrap().modified().unwrap();
+            let text = fs::read_to_string(&js).unwrap();
+            fs::write(&js, text.replace("\"profile\":3", "\"profile\":4")).unwrap();
+            fs::File::options().write(true).open(&js).unwrap().set_modified(at).unwrap();
+        };
+        let [d, e] = ["dddddddddddddddd", "eeeeeeeeeeeeeeee"];
+        // Before the edit: the tool and its dependency. After it: both again.
+        unit(&prof, "l", DIR_A, 0x11, "lib", &[], 3.0 * DAY);
+        unit(&prof, "t", DIR_B, 0x22, "bin", &[0x11], 3.0 * DAY);
+        old("l", DIR_A, "lib");
+        old("t", DIR_B, "bin");
+        unit(&prof, "l", DIR_C, 0x33, "lib", &[], 0.0);
+        unit(&prof, "t", d, 0x44, "bin", &[0x33, 0x66], 0.0);
+        // The dependency as the build script links it, untouched by the edit.
+        unit(&prof, "l", e, 0x55, "lib", &[], 3.0 * DAY);
+        old("l", e, "lib");
+        unit(&prof, "s", "ffffffffffffffff", 0x66, "build-script", &[0x55], 3.0 * DAY);
+        let plan = plan_worktree(wt, now(), 24.0).unwrap();
+        let mut got: Vec<String> = plan.paths.iter().map(|(p, _)| name_of(p)).collect();
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                format!("l-{DIR_A}"),
+                format!("libl-{DIR_A}.rlib"),
+                format!("libt-{DIR_B}.rlib"),
+                format!("t-{DIR_B}"),
+            ]
+        );
+        // The OS's target keeps both: its cells build one crate under two profiles.
+        assert!(superseded_hashes(&prof, now(), DAY)
+            .unwrap()
+            .iter()
+            .all(|h| h != DIR_B));
+    }
 
     #[test]
     fn a_twin_another_cell_still_links_is_kept_and_an_orphan_twin_goes() {
@@ -1029,6 +1804,37 @@ mod tests {
     }
 
     #[test]
+    fn a_short_disk_shortens_the_idle_window() {
+        assert_eq!(default_idle_hours(PRESSURE_FREE), 24.0);
+        assert_eq!(default_idle_hours(PRESSURE_FREE - 1), 3.0);
+    }
+
+    #[test]
+    fn a_finished_trim_spares_the_tree_six_hours_unless_the_disk_is_short() {
+        let t = tempfile::tempdir().unwrap();
+        let (wt, h) = (t.path(), 3600.0);
+        let at = |now: f64, free| finished_lately(wt, now, free);
+        assert_eq!(at(9.0 * h, u64::MAX), None, "never trimmed");
+        record_finished(wt, 9.0 * h);
+        assert_eq!(at(9.0 * h, EVERY_BUILD_FREE), Some(9.0 * h));
+        assert_eq!(at(14.9 * h, EVERY_BUILD_FREE), Some(9.0 * h));
+        assert_eq!(at(15.0 * h, u64::MAX), None, "six hours on");
+        assert_eq!(at(9.1 * h, EVERY_BUILD_FREE - 1), None, "short disk");
+        assert_eq!(at(8.0 * h, u64::MAX), None, "a stamp from the future");
+        for bad in ["", "yesterday", "NaN"] {
+            fs::write(finished_path(wt), bad).unwrap();
+            assert_eq!(at(9.1 * h, u64::MAX), None, "unreadable: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_planning_error_names_its_path() {
+        let t = tempfile::tempdir().unwrap();
+        let e = superseded_hashes(&t.path().join("release"), now(), 1.0).unwrap_err();
+        assert!(e.to_string().contains("release/.fingerprint"), "{e}");
+    }
+
+    #[test]
     fn a_worktree_removed_after_planning_frees_nothing_and_is_not_an_error() {
         let t = tempfile::tempdir().unwrap();
         let wt = t.path().join("lane");
@@ -1042,25 +1848,165 @@ mod tests {
         assert_eq!((done.freed, done.failures.len()), (0, 0));
     }
 
+    /// A cargo dir as a check leaves it, `<dir>/<triple>/debug/{.cargo-lock,incremental/..}`,
+    /// everything `age_s` old. Returns the profile's lock.
+    fn cargo_tree(dir: &Path, age_s: f64) -> PathBuf {
+        let prof = dir.join("x86_64-pc-windows-gnu/debug");
+        fs::create_dir_all(prof.join("incremental/c-1abc")).unwrap();
+        fs::write(prof.join("incremental/c-1abc/q.bin"), vec![7u8; 4096]).unwrap();
+        fs::write(prof.join(".cargo-lock"), "").unwrap();
+        let at = SystemTime::now() - std::time::Duration::from_secs_f64(age_s);
+        let mut all = vec![dir.to_path_buf()];
+        each_below(dir, &mut |p| {
+            all.push(p.to_path_buf());
+            Ok(())
+        })
+        .unwrap();
+        for p in all {
+            fs::File::open(&p).unwrap().set_modified(at).unwrap();
+        }
+        prof.join(".cargo-lock")
+    }
+
+    fn held(lock: &Path) -> Held {
+        let f = fs::File::options()
+            .read(true)
+            .write(true)
+            .open(lock)
+            .unwrap();
+        f.lock().unwrap(); // what a running cargo holds
+        Held(f)
+    }
+
+    /// CARGO LIVENESS: a lane's check tree two hours idle goes under a 24h window once no
+    /// cargo holds its lock; a held lock or a run inside the floor keeps it; `apply` takes
+    /// the locks itself and leaves them in place.
+    #[test]
+    fn a_cargo_dir_no_cargo_holds_goes_after_the_floor_not_the_window() {
+        let t = tempfile::tempdir().unwrap();
+        let target = t.path().join("target");
+        let lock = cargo_tree(&target.join("x86_64-pc-windows-gnu"), 2.0 * 3600.0);
+        let triple = target.join("x86_64-pc-windows-gnu");
+        let planned = |p: &TrimPlan| p.paths.iter().any(|(d, _)| *d == triple);
+        let cargo = held(&lock);
+        assert!(
+            !planned(&plan_target(&target, now(), 24.0).unwrap()),
+            "a cargo holds it"
+        );
+        drop(cargo);
+        // A child another test is spawning holds a copy of the lock's descriptor from its fork
+        // to its exec, so the lock can outlive the drop for a moment on a busy host.
+        let start = std::time::Instant::now();
+        let plan = loop {
+            let plan = plan_target(&target, now(), 24.0).unwrap();
+            if planned(&plan) || start.elapsed().as_secs() > 20 {
+                break plan;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        assert!(planned(&plan), "2h idle, lock free: past the floor");
+        // A cargo that starts between planning and applying keeps it.
+        let cargo = held(&lock);
+        let done = apply(&target, &plan).unwrap();
+        assert_eq!((done.freed, done.busy.len()), (0, 1));
+        assert!(triple
+            .join("x86_64-pc-windows-gnu/debug/incremental/c-1abc/q.bin")
+            .exists());
+        drop(cargo);
+        let done = apply(&target, &plan).unwrap();
+        assert!(done.freed > 0 && done.busy.is_empty() && done.failures.is_empty());
+        assert!(!triple
+            .join("x86_64-pc-windows-gnu/debug/incremental")
+            .exists());
+        assert!(lock.is_file(), "the lock a waiting cargo may hold stays");
+        // Inside the floor: kept even with the lock free.
+        cargo_tree(&target.join("i686-pc-windows-gnu"), 600.0);
+        assert!(!plan_target(&target, now(), 24.0)
+            .unwrap()
+            .paths
+            .iter()
+            .any(|(d, _)| name_of(d) == "i686-pc-windows-gnu"));
+    }
+
+    /// Port staging `target-*` and hand-run `tools/<tool>/target` use the same liveness.
+    #[test]
+    fn port_staging_and_hand_run_tool_targets_go_when_no_cargo_holds_them() {
+        let t = tempfile::tempdir().unwrap();
+        let port = t.path().join("port");
+        fs::create_dir_all(port.join("dxgthk")).unwrap();
+        fs::write(port.join("dxgthk/state.json"), "{}").unwrap();
+        let lock = cargo_tree(&port.join("dxgthk/target-amd64"), 2.0 * 3600.0);
+        let cargo = held(&lock);
+        assert_eq!(
+            plan_port_staging(&port, now(), 24.0).unwrap().paths.len(),
+            0
+        );
+        drop(cargo);
+        let plan = plan_port_staging(&port, now(), 24.0).unwrap();
+        assert_eq!(plan.paths.len(), 1);
+        assert_eq!(plan.paths[0].0, port.join("dxgthk/target-amd64"));
+        let wt = t.path().join("wt");
+        let lock = cargo_tree(&wt.join("tools/vibeos-lint/target"), 2.0 * 3600.0);
+        fs::write(wt.join("tools/vibeos-lint/Cargo.toml"), "").unwrap();
+        let going = |p: &TrimPlan| {
+            p.paths
+                .iter()
+                .any(|(d, _)| *d == wt.join("tools/vibeos-lint/target"))
+        };
+        let cargo = held(&lock);
+        assert!(!going(&plan_worktree(&wt, now(), 24.0).unwrap()));
+        drop(cargo);
+        let plan = plan_worktree(&wt, now(), 24.0).unwrap();
+        assert!(going(&plan));
+        assert!(!plan.paths.iter().any(|(d, _)| d.ends_with("Cargo.toml")));
+    }
+
+    #[test]
+    fn the_bind_all_scan_target_goes_only_when_no_cargo_holds_it() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let target = wt.join(LINT_CARGO_RELDIRS[0]);
+        let lock = cargo_tree(&target, 2.0 * 3600.0);
+        let going = |p: &TrimPlan| p.paths.iter().any(|(d, _)| *d == target);
+        let cargo = held(&lock);
+        assert!(!going(&plan_worktree(wt, now(), 24.0).unwrap()));
+        drop(cargo);
+        assert!(going(&plan_worktree(wt, now(), 24.0).unwrap()));
+    }
+
     #[test]
     fn an_idle_lanes_caches_go_whole_and_a_used_one_stays() {
         let t = tempfile::tempdir().unwrap();
         let wt = t.path();
         let facts = wt.join(".cache/binary-facts-rust");
         let tests = wt.join(".cache/vibeos-lint/test-target/debug");
+        let codegen_tests = wt.join(".cache/vibeos-codegen/test-target/debug");
+        let build_debug = wt.join(".cache/vibeos-build/target/debug");
+        let build_release = wt.join(".cache/vibeos-build/target/release");
+        let bench = wt.join(".cache/vibeos-bench/target/debug");
         fs::create_dir_all(&facts).unwrap();
         fs::create_dir_all(&tests).unwrap();
+        for d in [&codegen_tests, &build_debug, &build_release, &bench] {
+            fs::create_dir_all(d).unwrap();
+            fs::write(d.join("x"), b"abc").unwrap();
+        }
         fs::write(facts.join("k.json.zst"), b"0123456789").unwrap();
         fs::write(tests.join("x"), b"abc").unwrap();
         fs::write(wt.join(".cache/vibeos-lint/scan.sqlite3"), b"db").unwrap();
         let now = now() + 3.0 * 86400.0; // everything is three days old
         let plan = plan_worktree(wt, now, 24.0).unwrap();
-        assert_eq!(plan.idle_caches, 2);
+        assert_eq!(plan.idle_caches, 4);
         let mut paths: Vec<_> = plan.paths.iter().map(|(p, _)| p.clone()).collect();
         paths.sort();
+        // build-infra's release/ (the live tool's build) and bench-infra's target stay.
         assert_eq!(
             paths,
-            vec![facts.clone(), wt.join(".cache/vibeos-lint/test-target")]
+            vec![
+                facts.clone(),
+                build_debug.clone(),
+                wt.join(".cache/vibeos-codegen/test-target"),
+                wt.join(".cache/vibeos-lint/test-target"),
+            ]
         );
         // a record used just now (a cache hit refreshes it) keeps the whole cache
         let f = fs::File::options()
@@ -1070,8 +2016,45 @@ mod tests {
         f.set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs_f64(now))
             .unwrap();
         let plan = plan_worktree(wt, now, 24.0).unwrap();
-        assert_eq!(plan.idle_caches, 1, "the facts cache is in use");
-        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 1);
+        assert_eq!(plan.idle_caches, 3, "the facts cache is in use");
+        assert_eq!(TrimPlan::from_json(&plan.to_json()).unwrap().idle_caches, 3);
+    }
+
+    #[test]
+    fn the_databases_of_python_lints_the_tree_dropped_go_and_no_other() {
+        let t = tempfile::tempdir().unwrap();
+        let wt = t.path();
+        let dir = wt.join(".cache/vibeos-lint");
+        fs::create_dir_all(dir.join("scan_dir.sqlite3")).unwrap();
+        fs::create_dir_all(wt.join("tools")).unwrap();
+        fs::write(wt.join("tools/scan_still_here.py"), "").unwrap();
+        for f in [
+            "scan_extern_arity.sqlite3",
+            "scan_extern_arity.sqlite3-wal",
+            "verify_match_consts.sqlite3",
+            "scan_still_here.sqlite3",
+            "rust_module_tree.sqlite3",
+            "rust_module_tree.sqlite3-wal",
+            "scan_x.sqlite3.bak",
+            "history-1-v1.json",
+        ] {
+            fs::write(dir.join(f), b"db").unwrap();
+        }
+        let planned = |at: f64| -> Vec<String> {
+            plan_worktree(wt, at, 24.0).unwrap().paths.iter().map(|(p, _)| name_of(p)).collect()
+        };
+        assert!(planned(now()).is_empty(), "written today");
+        let later = now() + 3.0 * 86400.0;
+        assert_eq!(
+            planned(later),
+            ["scan_extern_arity.sqlite3", "scan_extern_arity.sqlite3-wal", "verify_match_consts.sqlite3"]
+        );
+        let plan = plan_worktree(wt, later, 24.0).unwrap();
+        apply(wt, &plan).unwrap();
+        assert!(!dir.join("scan_extern_arity.sqlite3").exists());
+        for kept in ["rust_module_tree.sqlite3", "rust_module_tree.sqlite3-wal", "scan_still_here.sqlite3", "scan_dir.sqlite3"] {
+            assert!(dir.join(kept).exists(), "{kept}");
+        }
     }
 
     #[test]
@@ -1113,6 +2096,104 @@ mod tests {
             going.contains(&shards[1]),
             "the unreferenced idle shard still goes: {going:?}"
         );
+    }
+
+    #[test]
+    fn a_shard_of_another_toolchain_pin_goes_after_an_hour_and_never_under_a_build() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path();
+        fs::write(wt.join("rust-toolchain.toml"), "# new\nchannel = \"1.92.0\"\n").unwrap();
+        fs::write(wt.join(".rust-nightly"), "nightly-x\n").unwrap();
+        let storage = wt.join("sdk/lib/rust/reactos-link/src/body_storage.rs");
+        fs::create_dir_all(storage.parent().unwrap()).unwrap();
+        fs::write(&storage, "// keyed on the bytes").unwrap();
+        let shard = |n: u32, pin: &str| {
+            let s = wt.join(format!(
+                "sdk/lib/rust/target/body-storage-v1-amd64-{n:016x}-0-rustlib"
+            ));
+            fs::create_dir_all(s.join("release/deps")).unwrap();
+            fs::write(s.join("release/deps/libx.rlib"), "x").unwrap();
+            fs::write(s.join("release/.cargo-lock"), "").unwrap();
+            fs::write(s.join(BODY_LOCK), "").unwrap();
+            let config = format!("{:?}|{:?}|[]", b"a|b", pin.as_bytes());
+            fs::write(s.join(BODY_CONFIG), config).unwrap();
+            s
+        };
+        let stable = shard(1, "# new\nchannel = \"1.92.0\"\n");
+        let nightly = shard(2, "nightly-x\n");
+        let old = shard(3, "channel = \"1.92.0\"\n");
+        let unknown = shard(4, "");
+        fs::write(unknown.join(BODY_CONFIG), "another layout").unwrap();
+        let going = |at: f64| {
+            let plan = plan_worktree(wt, now() + at, 24.0).unwrap();
+            (plan.paths.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), plan)
+        };
+        assert!(going(1800.0).0.is_empty(), "used half an hour ago");
+        let (paths, plan) = going(4000.0);
+        assert_eq!(paths, [old.clone()], "only the one no build here can ask for");
+        // A build that takes the shard after the plan keeps it whole.
+        let held = fs::File::open(old.join(BODY_LOCK)).unwrap();
+        held.lock().unwrap();
+        assert!(going(4000.0).0.is_empty(), "not planned while held");
+        let done = apply(wt, &plan).unwrap();
+        assert_eq!((done.freed, done.busy.len()), (0, 1), "{:?}", done.failures);
+        assert!(old.join("release/deps/libx.rlib").exists());
+        held.unlock().unwrap();
+        assert!(apply(wt, &plan).unwrap().freed > 0);
+        assert!(!old.join("release/deps").exists() && old.join(BODY_LOCK).exists());
+        assert!(!old.join(BODY_CONFIG).exists());
+        // What is left is not planned again, and without a pin to compare nothing goes early.
+        assert!(going(4000.0).0.is_empty());
+        let old = shard(3, "channel = \"1.92.0\"\n");
+        fs::remove_file(wt.join(".rust-nightly")).unwrap();
+        assert!(going(4000.0).0.is_empty());
+        let after = going(BODY_SHARD_IDLE_SECONDS + 60.0).0;
+        assert_eq!(after, [stable, nightly, old, unknown], "the three-day rule is as it was");
+    }
+
+    /// The form is the tree's own, whichever tool trims it.
+    #[test]
+    fn a_tree_that_names_shards_by_compiler_drops_the_older_names_and_only_those() {
+        let tmp = tempfile::tempdir().unwrap();
+        let wt = tmp.path();
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for f in [
+            "rust-toolchain.toml",
+            ".rust-nightly",
+            "sdk/lib/rust/reactos-link/src/body_storage.rs",
+        ] {
+            fs::create_dir_all(wt.join(f).parent().unwrap()).unwrap();
+            fs::copy(root.join(f), wt.join(f)).unwrap();
+        }
+        let bytes = fs::read(wt.join("rust-toolchain.toml")).unwrap();
+        let nightly = fs::read_to_string(wt.join(".rust-nightly")).unwrap();
+        let names = [
+            format!("{:?}", crate::toolchain_pin::channel()),
+            format!("{:?}", nightly.trim()),
+            format!("{:?}", "1.0.0"),
+            format!("{bytes:?}"),
+        ];
+        let shards: Vec<PathBuf> = names
+            .iter()
+            .enumerate()
+            .map(|(n, pin)| {
+                let name = format!("body-storage-v1-i386-{n:016x}-0-rustlib");
+                let s = wt.join("sdk/lib/rust/target").join(name);
+                fs::create_dir_all(&s).unwrap();
+                fs::write(s.join("libx.rlib"), "x").unwrap();
+                fs::write(s.join(BODY_LOCK), "").unwrap();
+                fs::write(s.join(BODY_CONFIG), format!("[1]|{pin}|[]")).unwrap();
+                s
+            })
+            .collect();
+        let going = || -> Vec<PathBuf> {
+            let plan = plan_worktree(wt, now() + 4000.0, 24.0).unwrap();
+            plan.paths.into_iter().map(|(p, _)| p).collect()
+        };
+        assert_eq!(going(), shards[2..], "another compiler's, and the older name of this one");
+        // A lane that has not merged the naming still uses the bytes.
+        fs::write(wt.join("sdk/lib/rust/reactos-link/src/body_storage.rs"), "").unwrap();
+        assert_eq!(going(), shards[..3]);
     }
 
     #[test]

@@ -5,6 +5,12 @@ running **today's Windows binaries unchanged**: Windows 10 drivers on real hardw
 real GPU, and the latest Chrome. Written 2026-10-05 from a design discussion with the
 owner. Product summary: [`../product/vibeos-roadmap.md`](../product/vibeos-roadmap.md) §12.
 
+**Status (2026-12-20):** owner: `research` (its state is in
+[`active-lanes/research-win11.md`](active-lanes/research-win11.md)). Done: bench bring-up, the census tool, NVMe, NDIS 6's
+miniport core, and Chrome rungs 1-3. **Next:** the Chrome sandbox
+([`active-lanes/chrome-sandbox-quest.md`](active-lanes/chrome-sandbox-quest.md)). **Done when** each boss's ladder is.
+"Order of attack" at the end has the detail.
+
 **Read the confidence markers.** Lines marked *(tree, 2026-10-05)* were checked against
 this repo. Lines marked *(unverified)* are recollection about external software (vendor
 driver history, Chromium internals, Libreboot payloads). Check each one against the thing
@@ -13,6 +19,8 @@ itself before building on it.
 ---
 
 ## Where we start
+
+(Written 2026-10-05. Since `558865d4c44`, 2026-10-31, the system reports NT 10.0; DLLs are still built at 0x502.)
 
 Our kernel's export surface and driver models are NT 5.2 (Server 2003). Modern drivers
 and apps target Windows 10. Most of the gap is **additive** (new exports, new framework
@@ -581,7 +589,7 @@ runs it.
   apply Windows' manifest rule in `GetVersionEx` (6.2 unless the manifest declares the
   Windows 10 `supportedOS`; `RtlGetVersion` is never lied to), and audit the ~88 sources
   that branch on the version. Last, because a program that sees 10.0 stops taking its
-  XP fallback. The audit is done (`version-flip-audit.md`, 2026-10-17): we report 5.2 build
+  XP fallback. The audit is done (`archive/version-flip-audit.md`, 2026-10-17): we report 5.2 build
   3790 today; 11 checks break at 10.0, starting with three `& 0x3FFF` build masks that turn
   22000 into 5616, and ntdll records the LOWEST supportedOS GUID, which cannot answer the
   manifest rule. **Phases 1-2 done 2026-10-17** (inert at 5.2): the version-independent
@@ -754,7 +762,7 @@ unchanged.
 | 1 | **KMDF wired up** | KMDF is built. What's left: version negotiation (drivers request specific WDF versions; ours is 1.17) and real drivers loaded on it | The master key: most modern drivers are KMDF |
 | 2 | **NVMe** | **First version done** (`nvme.sys`, 2026-10-06): a PnP driver that presents namespaces straight to disk.sys, not a StorPort miniport, because our StorPort never completes an SRB (its PDO handler and bus relations are stubs) and scsiport's legacy PCI scan cannot assign resources on arm64. INTx interrupts since the same day, MSI-X and a 63-deep queue with direct DMA since 2026-10-07, a queue per CPU and controller reset on a hung command since 2026-10-08. Owed: finishing StorPort, which vendor NVMe and RAID drivers still need | No modern PC boots without it. The test box has one (below) |
 | 3 | **USB 3** | Our xHCI driver exists and works. The remaining question is compatibility with Windows 8+'s USB stack shape (`usbxhci` + `ucx01000` class extension + `usbhub3`) for vendor USB drivers that bind to it | Much further along than the rest |
-| 4 | **NDIS 6.x, then NetAdapterCx** | Modern Intel/Realtek NIC drivers are NDIS 6; the newest are NetAdapterCx (Windows 10, on KMDF) | Our NDIS is 5-era |
+| 4 | **NDIS 6.x, then NetAdapterCx** | Modern Intel/Realtek NIC drivers are NDIS 6; the newest are NetAdapterCx (Windows 10, on KMDF) | ndis.sys has an NDIS 6 miniport core since 2026-10-14: Intel's Win7 e1g6 and Realtek's Win10 RTL8153 drivers run on it (roadmap 12b). NetAdapterCx is not started |
 | 5 | **HD Audio and the Vista audio stack** | Kernel: WaveRT miniports on PortCls (Realtek HDA drivers). User mode: the audio engine (`audiodg`) and WASAPI, which every modern app (Chrome included) talks to | Wine has WASAPI (`mmdevapi`) |
 | 6 | **Wi-Fi** | NDIS 6 + Native WiFi / WDI + the `wlansvc` service | Large; it's what makes laptops viable |
 | 7 | **Laptop input and sensors** | HID over I²C (`hidi2c`) on `SpbCx` (the I²C/SPI bus) and `GpioClx` (GPIO interrupts). Precision touchpads are this stack | Same KMDF + class-extension pattern |
@@ -792,7 +800,7 @@ far it got before starting ours.
 
 ### The ladder
 
-The test card is a Radeon HD 5450 (AMD, ~19 W, fanless) in the OptiPlex 7010.
+The test card is a Radeon HD 5450 (AMD, ~19 W, fanless) in the OptiPlex 9020.
 
 1. **XDDM driver: AMD's XP x64 Catalyst.** It uses the driver model we already have.
    amd64 needs the XP x64 driver; the i386 build would take the 32-bit XP one. Old NVIDIA
@@ -869,7 +877,7 @@ ntoskrnl work, and it's mostly the sandbox.
 
 ### The sandbox: the contract, not Windows' internals
 
-Progress, step by step: [chrome-sandbox-quest.md](chrome-sandbox-quest.md).
+Progress, step by step: [chrome-sandbox-quest.md](active-lanes/chrome-sandbox-quest.md).
 
 Chrome's sandbox has the same shape on Windows and Linux: a privileged **broker** plus a
 restricted **target**, with blocked calls forwarded to the broker. **Chrome writes the
@@ -1027,6 +1035,27 @@ memory during a Chrome run (win32k "Not enough memory to allocate a message"); t
 `memwatch SECS` now prints memory, the top pool tags and the top processes every SECS, so the next
 occurrence says what grew.
 
+### Rung 3 status (2026-12-10): PASSES, a normal Chrome window paints a page
+
+Ladder rung 3 (a window, `--no-sandbox --disable-gpu`) is sweep Run W in
+`tools/payloads/chrome/commands.txt`. `winwatch` starts Chrome on `chrome-pages/window.html`,
+waits for the title the page's script sets (`vibeos-js-ran-42`), samples the window's pixels
+off the screen and prints them over serial as `[WINWATCH-IMG]` rows;
+`tools/payloads/chrome/winshot.py <serial.log> <out.png>` rebuilds the picture. In
+`20261210-050135-Fr7BJB-smoke-amd64` it shows the whole browser: the tab strip, the toolbar and
+address bar, the infobars, and the page with its script-written "js ran: 42". Three things
+stood in the way:
+- **dwrite's system font fallback.** The translation compared its 32-bit `~0u` marker as a
+  64-bit `!0`, so the first UI string crashed the browser. Fixed, with a modrun suite.
+- **DirectComposition.** We report Windows 11, so Chrome's software compositor wants a WARP
+  D3D11 device plus DComp, and CHECKs when they fail. The rung passes
+  `--disable-direct-composition`, which takes Chrome's GDI path, until the real thing exists
+  (roadmap bug registry).
+- **The harness.** DbgPrint keeps ~512 bytes of a message, which cut the picture rows; the
+  sweep's `emit` now hands long lines over in pieces.
+
+The numbering below predates the ladder above: the sandbox is ladder rung 4.
+
 ### The sandbox (rung 3): a quest, not a fix
 
 Without `--no-sandbox` the browser dies at once: `SetProcessMitigationPolicy` refuses
@@ -1056,15 +1085,16 @@ kernel's own print.
 
 ---
 
-## The test bench: OptiPlex 7010 (homelab)
+## The test bench: OptiPlex 9020 (homelab)
 
 - Has an **NVMe drive on a PCIe adapter**, booted through **Libreboot** (owner flashed
   it). So the NVMe miniport gets real hardware from day one.
 - Libreboot's payload is SeaBIOS, not UEFI. **amd64 boots from legacy BIOS again**
   (restored 2026-10-05, gated as `smoke:amd64-bios`; see `bios-boot.md`). That was
-  built for the owner's OptiPlex 9020, which runs Libreboot with SeaBIOS.
+  built for this board, which runs Libreboot with SeaBIOS. (Earlier drafts called it a
+  7010; coreboot's mainboard code and the iGPU subsystem ID 1028:05A5 say 9020, 2026-12-13.)
 - First milestone: amd64 boots on it at all, using the integrated Intel graphics through a
-  firmware framebuffer. We have only ever booted x86 in QEMU.
+  firmware framebuffer. **Done:** sysfbprobe PASS at 1920x1080, 2026-12-13 (`3411f2c7ff5`).
 - To make it an agent bench like the Pi 4 (`pi4-bench.md`): **remote power** (a smart
   plug), **a serial console** for kernel output (*(unverified)* whether this board has a
   port), and **network boot** so test builds boot without re-flashing anything.
@@ -1073,11 +1103,11 @@ kernel's own print.
 
 ## Order of attack
 
-1. Bench bring-up: amd64 boots on the 7010 with firmware graphics.
-2. Rung 0: the import-gap census tool and the Windows 10 export surface it ranks.
+1. ~~Bench bring-up: amd64 boots on the 9020 with firmware graphics.~~ Done (`3411f2c7ff5`).
+2. Rung 0: the import-gap census tool (done, `22f22594238`) and the Windows 10 export surface it ranks.
 3. In parallel, by owner priority:
-   - **Chrome rungs 1–3** (mostly Wine plumbing; the cheapest big demo)
-   - **NVMe**, then **KMDF on real drivers**, then NDIS 6, then audio
+   - ~~**Chrome rungs 1–3** (mostly Wine plumbing; the cheapest big demo)~~ pass, 2026-12-10 (above)
+   - **NVMe** (done, above), then **KMDF on real drivers**, then NDIS 6 (miniport core done), then audio
    - **GPU rung 1**, the XP x64 driver
 4. Chrome sandbox (the four primitives, plus the stub bytes).
 5. dxgkrnl, oracle-first: KMDOD in QEMU, viogpu, then the HD 5450 on WDDM 1.1, then 2.x.

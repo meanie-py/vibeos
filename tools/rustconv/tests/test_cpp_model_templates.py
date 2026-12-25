@@ -408,3 +408,216 @@ def test_a_registered_template_is_left_to_its_hand_written_generic(tmp_path):
     ex.scan_overloads(ast["inner"])
     ex.walk(ast["inner"])
     assert not [c for c in ex.model.classes.values() if c.template == "CicArray"]
+
+
+PACK_SRC = """
+struct IA { virtual int A() = 0; };
+struct IB { virtual int B() = 0; };
+#include "imp.h"
+template <typename... Interfaces> class Impl : public Interfaces... {
+public: int m_Ref; Impl() : m_Ref(0) {}
+};
+class Two : public Impl<IA, IB> {
+public:
+  IMP_IA;
+  int B() { return 2; }
+};
+int Two::A() { return m_Ref + 1; }
+int main() { Two t; return t.A() + t.B(); }
+"""
+
+
+def test_a_variadic_template_and_a_macro_declared_method_the_module_defines(tmp_path):
+    # portcls: `class CPortWaveCyclic : public CUnknownImpl<IPortWaveCyclic, ...>` (a pack),
+    # and `IMP_IPortWaveCyclic;` -- methods DECLARED by an SDK macro, DEFINED in the .cpp.
+    if shutil.which("clang++") is None:
+        pytest.skip("no host clang++")
+    inc = tmp_path / "inc"
+    inc.mkdir()
+    (inc / "imp.h").write_text("#define IMP_IA int A()\n")
+    mod = tmp_path / "mod"
+    mod.mkdir()
+    (mod / "t.cpp").write_text(PACK_SRC)
+    out = subprocess.run(
+        ["clang++", "-fsyntax-only", f"-I{inc}", "-Xclang", "-ast-dump=json", str(mod / "t.cpp")],
+        capture_output=True,
+        check=True,
+    ).stdout
+    ast = json.loads(out)
+    cdp._attach_files(ast)
+    ex = cpp_model._Extractor(mod, mod)
+    ex.scan_overloads(ast["inner"])
+    ex.defined_out_of_line = {
+        n["previousDecl"]
+        for n in ast["inner"]
+        if n.get("kind") in cpp_model._METHOD_KINDS and n.get("previousDecl")
+    }
+    ex.walk(ast["inner"])
+    (impl,) = [c for c in ex.model.classes.values() if c.template == "Impl"]
+    assert [a for _, a in impl.template_args] == ["IA", "IB"]
+    two = next(c for c in ex.model.classes.values() if c.name == "Two")
+    a = two.method("A")
+    assert a and a[0].body is not None
+
+
+def test_one_function_through_a_pointer_to_a_typedef_is_one_signature():
+    # portcls: private.hpp's `NewPortPinDMus(PPORTPINDMUS *)` -- clang leaves a pointer
+    # undesugared, and prints its typedef's pointee as `IPortPinDMus * *` -- against
+    # pin_dmus.cpp's `NewPortPinDMus(IPortPinDMus **)`: it became `NewPortPinDMus__1`.
+    def fn(t):
+        return {"inner": [{"kind": "ParmVarDecl", "type": {"qualType": t}}]}
+
+    td = {"PPORTPINDMUS": "IPortPinDMus *"}
+    assert cpp_model._signature_key(fn("PPORTPINDMUS *"), td) == cpp_model._signature_key(
+        fn("IPortPinDMus **"), td
+    )
+    # A real overload still differs.
+    assert cpp_model._signature_key(fn("int"), td) != cpp_model._signature_key(fn("long"), td)
+
+
+def test_an_upcast_along_an_interface_chain_is_the_pointer_itself():
+    """portcls: `(IIrpTarget*)Pin` with IPortPinWaveRT : IIrpTarget : IUnknown. The
+    interfaces render flat, `{ lpVtbl }`; `&(Pin)->__base0` named a field nobody has."""
+    from pathlib import Path
+
+    from rustconv import cpp_model
+    from rustconv.cpp_model import Base, ClassModel, Method
+
+    ex = cpp_model._Extractor(Path("."), Path("."))
+
+    def iface(name, base):
+        c = ClassModel(name, name, "struct", "i.hpp", bases=[Base(base, "public")])
+        c.methods = [Method(f"{name}M", "method", [], "void", virtual=True, pure=True)]
+        return c
+
+    ex.model.classes["IIrpTarget"] = iface("IIrpTarget", "IUnknown")
+    ex.model.classes["IPortPinWaveRT"] = iface("IPortPinWaveRT", "IIrpTarget")
+    assert ex.base_path("IPortPinWaveRT", "IIrpTarget") == ""
+    assert ex.base_path("IPortPinWaveRT", "IUnknown") == ""
+    # A class WITH data keeps its real base path.
+    impl = ClassModel("CPin", "CPin", "class", "p.cpp", bases=[Base("IPortPinWaveRT", "public")])
+    impl.fields = [cpp_model.Field("m_Ref", "LONG")]
+    ex.model.classes["CPin"] = impl
+    # From a class into the chain: the walk stops at the interface (its bases share it).
+    assert ex.base_path("CPin", "IIrpTarget") == "__base0."
+    assert ex.base_path("CPin", "IUnknown") == "__base0."
+
+
+def test_a_file_static_defined_in_two_files_stays_in_each():
+    """portcls's five `static GUID InterfaceGuids[N]`: one name, five objects. Merged by
+    name, one copy was hoisted into the shared crate and four ports got its GUIDs."""
+    from pathlib import Path
+
+    from rustconv import cpp_app, cpp_model
+
+    ex = cpp_model._Extractor(Path("."), Path("."))
+    ex.rel = lambda f: f
+    ex._init_tree = lambda e: {"kind": "array", "items": [], "len": 0}
+    ex.src = type("S", (), {"node_text": staticmethod(lambda n: "{0}")})()
+
+    def var(f, n):
+        return {
+            "kind": "VarDecl",
+            "name": "InterfaceGuids",
+            "storageClass": "static",
+            "type": {"qualType": f"GUID[{n}]"},
+            "loc": {"file": f},
+            "inner": [{}],
+        }
+
+    for f, n in (("a.cpp", 2), ("b.cpp", 3)):
+        node = var(f, n)
+        node["loc"]["_file"] = f
+        ex.global_var(node)
+    gs = [g for g in ex.model.globals if g.name == "InterfaceGuids"]
+    assert [(g.file, g.c_type, g.per_tu) for g in gs] == [
+        ("a.cpp", "GUID[2]", True),
+        ("b.cpp", "GUID[3]", True),
+    ]
+    assert all(cpp_app.aggregate_static(g, None, ex.model) is None for g in gs)
+
+
+def test_a_pointer_to_object_template_argument_is_spelled_as_its_address():
+    """browseui's `MyIConnectionPointImpl<CShellBrowser, &DIID_DWebBrowserEvents2>`: clang's
+    TemplateArgument names the object (`decl`); it used to be refused as neither a type nor
+    a value."""
+    from rustconv import cpp_model
+    from rustconv.cpp_templates import instance_name
+
+    spec = {
+        "name": "MyIConnectionPointImpl",
+        "inner": [
+            {"kind": "TemplateArgument", "type": {"qualType": "CShellBrowser"}},
+            {
+                "kind": "TemplateArgument",
+                "decl": {"kind": "VarDecl", "name": "DIID_DWebBrowserEvents2"},
+            },
+        ],
+    }
+    args = cpp_model._template_args(spec)
+    assert args == ["CShellBrowser", "&DIID_DWebBrowserEvents2"]
+    assert instance_name("MyIConnectionPointImpl", args) == (
+        "MyIConnectionPointImpl_CShellBrowser_DIID_DWebBrowserEvents2"
+    )
+
+
+def test_a_data_base_is_not_reached_through_a_sibling_interface():
+    """shdocvw: CMruPidlList : CMruNode, IMruPidlList, with m_hKey in CMruBase (CMruNode's
+    base's base). The walk returned the flat interface's hop, `__base1.m_hKey` (E0609), and
+    lowered `CMruBase::AddRef()` onto the interface's vtable -- re-entering the caller."""
+    from pathlib import Path
+
+    from rustconv import cpp_model
+    from rustconv.cpp_model import Base, ClassModel, Method
+
+    ex = cpp_model._Extractor(Path("."), Path("."))
+
+    def cls(name, bases, data=True):
+        c = ClassModel(name, name, "class", "m.cpp", bases=[Base(b, "public") for b in bases])
+        if data:
+            c.fields = [cpp_model.Field(f"m_{name}", "DWORD")]
+        else:
+            c.methods = [Method(f"{name}M", "method", [], "void", virtual=True, pure=True)]
+        return c
+
+    ex.model.classes["IMruPidlList"] = cls("IMruPidlList", ["IUnknown"], data=False)
+    ex.model.classes["CMruBase"] = cls("CMruBase", ["IMruDataList"])
+    ex.model.classes["CMruLongList"] = cls("CMruLongList", ["CMruBase"])
+    ex.model.classes["CMruNode"] = cls("CMruNode", ["CMruLongList"])
+    ex.model.classes["CMruPidlList"] = cls("CMruPidlList", ["CMruNode", "IMruPidlList"])
+    assert ex.base_path("CMruPidlList", "CMruBase") == "__base0.__base0.__base0."
+    assert ex.base_path("CMruPidlList", "IMruPidlList") == "__base1."
+
+
+def test_a_named_external_base_beats_a_flat_interface_before_it():
+    """CFindFolder's `IConnectionPointImpl<CFindFolder, &DIID_X>::m_vec`: the walk reached
+    its flat IShellFolderViewCB base first and took it as holding any outside ancestor
+    (`__base1.m_vec`); the base NAMED IConnectionPointImpl is the one."""
+    from pathlib import Path
+
+    from rustconv import cpp_model
+    from rustconv.cpp_model import Base, ClassModel, Method
+
+    ex = cpp_model._Extractor(Path("."), Path("."))
+    iface = ClassModel(
+        "IShellFolderViewCB",
+        "IShellFolderViewCB",
+        "class",
+        "m.h",
+        bases=[Base("IUnknown", "public")],
+    )
+    iface.methods = [Method("MessageSFVCB", "method", [], "HRESULT", virtual=True, pure=True)]
+    ex.model.classes["IShellFolderViewCB"] = iface
+    ex.model.classes["CFindFolder"] = ClassModel(
+        "CFindFolder",
+        "CFindFolder",
+        "class",
+        "m.h",
+        bases=[
+            Base("CComObjectRootEx<CComMultiThreadModelNoCS>", "public"),
+            Base("IShellFolderViewCB", "public"),
+            Base("IConnectionPointImpl<CFindFolder, &DIID_X>", "public"),
+        ],
+    )
+    assert ex.base_path("CFindFolder", "IConnectionPointImpl") == "__base2."
+    assert ex.base_path("CFindFolder", "IUnknown") == "__base1."

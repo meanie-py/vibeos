@@ -503,13 +503,13 @@ pub const STATUS_WRONG_PASSWORD: NTSTATUS = 0xC000006A_u32 as NTSTATUS;
 
 
 #[inline(always)]
-unsafe fn CMP_ASSERT_EXCLUSIVE_REGISTRY_LOCK() {}
+fn CMP_ASSERT_EXCLUSIVE_REGISTRY_LOCK() {}
 
 #[inline(always)]
-unsafe fn CMP_ASSERT_HASH_ENTRY_LOCK(_idx: u32) {}
+fn CMP_ASSERT_HASH_ENTRY_LOCK(_idx: u32) {}
 
 #[inline(always)]
-unsafe fn CMP_ASSERT_KCB_LOCK(_kcb: PCM_KEY_CONTROL_BLOCK) {}
+fn CMP_ASSERT_KCB_LOCK(_kcb: PCM_KEY_CONTROL_BLOCK) {}
 
 #[inline(always)]
 unsafe fn GET_HASH_ENTRY(_table: *mut core::ffi::c_void, _key: u32) -> *mut core::ffi::c_void {
@@ -521,12 +521,6 @@ unsafe fn KeBugCheck(code: u32) -> ! {
     KeBugCheckEx(code, 0, 0, 0, 0)
 }
 
-
-// RTL_CONSTANT_STRING: const-eval a UNICODE_STRING from a literal.
-#[inline(always)]
-unsafe fn RTL_CONSTANT_STRING(_s: *const u16) -> _UNICODE_STRING {
-    core::mem::zeroed()
-}
 
 // CmpAcquireKcbLockShared shim: in upstream this is a macro that ultimately
 // calls CmpAcquireKcbLockSharedByIndex.
@@ -787,10 +781,10 @@ pub unsafe extern "system" fn CmpQueryKeyName(
         (*ObjectNameInfo).Name.MaximumLength = (*KeyName).Length;
         (*ObjectNameInfo).Name.Length = (*KeyName).Length;
 
-        core::ptr::copy_nonoverlapping(
-            (*KeyName).Buffer,
-            (*ObjectNameInfo).Name.Buffer,
-            BytesToCopy as usize / core::mem::size_of::<u16>(),
+        ntkrnl_sys::rtl::RtlCopyMemory(
+            (*ObjectNameInfo).Name.Buffer.cast(),
+            (*KeyName).Buffer.cast(),
+            BytesToCopy as usize,
         );
 
         *((*ObjectNameInfo).Name.Buffer.offset((BytesToCopy / core::mem::size_of::<u16>() as u32) as isize)) = 0u16;
@@ -837,6 +831,8 @@ pub unsafe extern "system" fn CmpInitHiveFromFile(
     let mut Operation: u32;
     let mut FileType: u32;
     let mut NewHive: PCMHIVE = core::ptr::null_mut();
+    let mut Access: u32 = 0;
+    let mut IoStatusBlock: ntkrnl_sys::ddk::_IO_STATUS_BLOCK = core::mem::zeroed();
 
     *Hive = core::ptr::null_mut();
 
@@ -905,6 +901,19 @@ pub unsafe extern "system" fn CmpInitHiveFromFile(
             ZwClose(LogHandle);
         }
         return Status;
+    }
+
+    // Not in the C: a hive opened for reading only (see may_open_read_only) is never written back,
+    // like the live CD's system hives.
+    Status = ntkrnl_sys::ddk::ZwQueryInformationFile(
+        FileHandle,
+        &mut IoStatusBlock,
+        &mut Access as *mut u32 as *mut core::ffi::c_void,
+        core::mem::size_of::<u32>() as u32,
+        ntkrnl_sys::ddk::_FILE_INFORMATION_CLASS_FileAccessInformation as _,
+    );
+    if NT_SUCCESS(Status) && Access & 0x0002 == 0 {
+        (*NewHive).Hive.HiveFlags |= HIVE_VOLATILE;
     }
 
     *Hive = NewHive;
@@ -1438,11 +1447,7 @@ pub unsafe extern "system" fn CmpInitializeSystemHive(
     LoaderBlock: PLOADER_PARAMETER_BLOCK,
 ) -> BOOLEAN {
     let LoaderBlock = opaque_ptr(LoaderBlock);
-    static mut HIVE_NAME: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 14,
-        MaximumLength: 16,
-        Buffer: w!("SYSTEM").as_ptr() as *mut u16,
-    };
+    static mut HIVE_NAME: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("SYSTEM");
 
     let mut HiveBase: PVOID;
     let mut LoadString: ANSI_STRING = core::mem::zeroed();
@@ -1836,6 +1841,13 @@ unsafe fn CmpHasAlternateHiveDiverged(
     CmpDestroyHive(CmiAlternateHive);
 }
 
+// Both boot-time builders own the backing array. Use its actual bound and
+// the counted prefix, including when an append produced an empty name.
+fn hive_prefix_ends_in_separator(buffer: &[u16], bytes: u16) -> bool {
+    bytes % 2 == 0
+        && buffer.get(..usize::from(bytes) / 2).and_then(|s| s.last()) == Some(&(b'\\' as u16))
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CmpLoadHiveThread(StartContext: *mut core::ffi::c_void) {
     let StartContext = opaque_ptr(StartContext);
@@ -1878,7 +1890,7 @@ pub unsafe extern "system" fn CmpLoadHiveThread(StartContext: *mut core::ffi::c_
     RtlInitUnicodeString(&mut TempName, (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).BaseName);
     RtlAppendUnicodeStringToString(&mut RegName, &mut TempName);
 
-    if *RegName.Buffer.offset((RegName.Length / core::mem::size_of::<u16>() as u16 - 1) as isize) == 0x005C {
+    if hive_prefix_ends_in_separator(&RegBuffer, RegName.Length) {
         RtlInitUnicodeString(&mut TempName, (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).Name);
         RtlAppendUnicodeStringToString(&mut RegName, &mut TempName);
     }
@@ -2046,6 +2058,22 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
     CmpSpecialBootCondition = 1u8;
 
     SecurityDescriptor = CmpHiveRootSecurityDescriptor();
+    // The SECURITY hive that the kernel makes itself, on an installed system's first boot, gets
+    // the root rights that mkhive ships in the live CD's, and Windows has: System has full
+    // access, Administrators may read and change the rights. The first two ACEs of the common
+    // root descriptor are System's and Administrators'.
+    let SecurityHiveDescriptor = CmpHiveRootSecurityDescriptor();
+    {
+        use ntkrnl_sys::ddk::{ACCESS_ALLOWED_ACE, PACL, PISECURITY_DESCRIPTOR, RtlGetAce};
+        let Acl = (SecurityHiveDescriptor as PISECURITY_DESCRIPTOR).offset(1) as PACL;
+        let mut Ace: *mut c_void = core::ptr::null_mut();
+        let status = RtlGetAce(Acl, 1, &mut Ace);
+        if !NT_SUCCESS(status) {
+            KeBugCheckEx(ntkrnl_sys::bugcodes::REGISTRY_ERROR, 11, 9, status as ULONG_PTR, 0);
+        }
+        (*(Ace as *mut ACCESS_ALLOWED_ACE)).Mask = READ_CONTROL | WRITE_DAC;
+        (*Acl).AceCount = 2;
+    }
 
     i = 0;
     while i < CM_NUMBER_OF_MACHINE_HIVES as u32 {
@@ -2095,7 +2123,7 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
             );
             RtlAppendUnicodeStringToString(&mut RegName, &mut TempName);
 
-            if *RegName.Buffer.add((RegName.Length / core::mem::size_of::<u16>() as u16 - 1) as usize) == 0x005C {
+            if hive_prefix_ends_in_separator(&RegBuffer, RegName.Length) {
                 RtlInitUnicodeString(
                     &mut TempName,
                     (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).Name,
@@ -2108,7 +2136,10 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
                 core::ptr::null_mut(),
                 (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).CmHive2,
                 (*(*(&raw const CmpMachineHiveList)).as_ptr().add(i as usize)).Allocate,
-                SecurityDescriptor,
+                match i {
+                    crate::cmdata::SECURITY_HIVE_INDEX => SecurityHiveDescriptor,
+                    _ => SecurityDescriptor,
+                },
             );
             if status != STATUS_SUCCESS {
                 KeBugCheckEx(ntkrnl_sys::bugcodes::CONFIG_LIST_FAILED, 11, status as ULONG_PTR, i as ULONG_PTR, &mut RegName as *mut _ as ULONG_PTR);
@@ -2125,7 +2156,8 @@ pub unsafe extern "system" fn CmpInitializeHiveList() {
         i += 1;
     }
 
-    ExFreePoolWithTag(SecurityDescriptor as PVOID, 0x53646D43);
+    ExFreePoolWithTag(SecurityDescriptor as PVOID, TAG_CMSD);
+    ExFreePoolWithTag(SecurityHiveDescriptor as PVOID, TAG_CMSD);
 
     // `\REGISTRY`, upper case, and it is not cosmetic. A symbolic-link key stores
     // its target verbatim and CmpGetSymbolicLink hands that string straight back to

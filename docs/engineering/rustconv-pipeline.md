@@ -622,6 +622,15 @@ appeared as a misleading number.
   mod that defines it, and the comments above each are one contiguous piece; anything else
   between them is refused. The 19 entries the usetup agent wrote by hand re-capture
   byte-identically.
+- **A whole-module bank (`port hand <stem> f.rs:*`) is C-pinned** (2026-12-09): it records the
+  unit's `c_sha` like a function bank, and `apply_hand` refuses it when the unit's C changed or
+  any function of it was bought since capture. Before this a `*` bank was exempt, and a
+  wine-11.23 sync would have had `port integrate` put 25 d3dwine modules back to 11.19 text.
+  **Owed:** the bank store (`~/vibeos-rust-staging/port/<stem>/hand`) has ONE slot per stem
+  and is shared by every worktree, so one lane's re-capture changes what every other tree
+  replays. The guard turns that into a refusal (master refuses `integrate d3dwine`/`ddraw`
+  until upstream-sync-dx lands), which is the minimum. The structural fix is to key banks by
+  (stem, C pin), so an 11.19 and an 11.23 capture coexist and each tree resolves its own.
 - **Kernel `DPRINT1` prints** (closed 2026-10-07): kernel scaffolds depend on
   win32macros-rust and take its `DPRINT1` (DbgPrint is cdecl in ntoskrnl as in ntdll)
   instead of a no-op.
@@ -987,13 +996,16 @@ Every fix below is a stage change, not a recipe.
   reported (E0412 renders at the PARAMETER line, not the `fn` line) is the error's fix; a
   struct-literal FIELD LABEL is not a name a body must keep (`{ Lun: 0, .. }` -> `{ AsULONG: 0
   }`). Both rejected correct replies on every round.
-- **C-variadic definitions get a trampoline** (`variadic_shim.py`, run by `integrate`): the
-  body becomes a fixed-arity `F_v(.., ap_list)` reading `varargs_rust::VaArgs`, and
-  `<module>/rust_varargs_shim.c` is generated from every twin in the crate in PRIMITIVE C
-  types, read off the twin through the islands' alias chains and required to agree on all
-  three arches. No module header is included: atapi.h pulls in `<initguid.h>`, and a shim
-  including it re-defined every WMI GUID (link-guard). The C definition is the oracle that the
-  function IS variadic, at that arity. The shim must be in the cohab CMake source list.
+- **C-variadic definitions get a `va_entry!` thunk** (`variadic_shim.py`, run by `integrate`):
+  the body becomes a fixed-arity `F_v(.., ap_list)` reading `varargs_rust::VaArgs`, and the
+  crate's `src/va_entries.rs` is generated from every twin: each twin's trampoline is spelled
+  in PRIMITIVE C types (read off the twin through the islands' alias chains, required to agree
+  on all three arches, and to fit one argument slot each) and handed to `tools/codegen
+  va-entries`, which writes one `va_entry!(F => |a| ..)` per entry. The crate's varargs-rust
+  dependency gets `rust-pullers`. The C definition is the oracle that the function IS
+  variadic, at that arity. Modules translated earlier carried a generated
+  `rust_varargs_shim.c`; `tools/codegen va-entries --shim <it> --output <crate>/src/va_entries.rs`
+  converts one (then drop it from CMake, the cell's `c_from_compile_db` and its 3 clib recipes).
 - **`size_of::<PFOO>()` where the C said `sizeof(*x)`** -- `pointer_depth` restores the pointee
   inside any function whose C never writes `sizeof(PFOO)` (atapi: the PDO extension size passed
   to IoCreateDevice was 8 bytes; three SCSI mode-page lengths likewise).
@@ -1024,6 +1036,16 @@ Every fix below is a stage change, not a recipe.
   stamped before this existed is compared with today's output instead, so a mere
   re-spelling moves too; delete the moved copy to regenerate it. Resolve's blocks (facts,
   substrate, externs, cross-TU) still regenerate wholesale.
+- **Both macro blocks keep C's integer promotion** (`c_promotion.py`, at render): an operator
+  on a parameter-derived or narrow operand becomes a win32macros-rust `c_arith` call, since
+  a `$x:expr` has the caller's type and `as` cannot name it. Banked replies get it on replay
+  ($0); `rustconv port macros-rerender [crate..] [--check]` re-applies it to blocks already
+  in the tree, skipping hand-edited items. Field manual: "A ported macro computes in its
+  argument's narrow type".
+- **resolve refuses to run against an unbuilt static library** the module links when it is a
+  configured ninja target (a `--headers-only` build dir): it exits non-zero with the
+  `canon-run.sh ninja <archive>` command, instead of refusing every name the library exports
+  as a header inline and exiting 0 (libwine's ros_dbg_log/wine_dbg_sprintf).
 - **The anon-union Deref autoref** (`dangerous_implicit_autorefs`, deny): `(*p).a.Field` read
   through the island's `impl Deref` is rewritten to name the member
   (`a.__bindgen_anon_1.Field`) by crate-repair's `anon_union_field` rule.
@@ -1284,6 +1306,27 @@ lowers a C++ reference type macro (`REFIID` = `const IID &`) to a pointer alias;
 skips a hand-banked function the cache cannot replay on the C++ path too (it used to refuse,
 one function per run).
 
+framedyn (2026-12-13, $0.09) is the first module whose EXPORTS are C++ members: 80 spec rows
+like `?Left@CHString@@QBE?AV1@H@Z ... _ZNK8CHString4LeftEi`. `cpp_exports.py` binds each row's
+Itanium target to the member whose clang `mangledName` matches (a missing one is refused) and
+emits a `#[export_name]` shim per arch over the Rust method. The ABI is the one clang compiled,
+not the spec's label (framedyn calls the static `__stdcall Release` "thiscall"):
+- **i386:** a non-static member is `extern "thiscall"`; a `...` member is cdecl with `this`
+  pushed; a static `@N` member is stdcall, exported as `\u{1}_<sym>@N`, because Rust's own
+  decoration would count the result pointer.
+- **sret:** a by-value class return is an sret pointer passed BEFORE `this`, and the shim
+  writes the result through it.
+- **arm64:** takes sret in x8, so it needs a naked trampoline.
+- **References:** cross the shim as raw pointers.
+- **Overloaded operators** are named like any overload (`op_assign__N`). One shared
+  `op_assign` gave the synthetic TU seven C functions of one name, and the stitch lost one.
+- **Constant globals:** a global whose constructor only stores literals (`afxNullData`)
+  renders as a `static` initializer instead of needing a `__cxx_global_init`, which a DLL
+  with a C `DllMain` has no place to call.
+
+No C++ exception crosses Rust (panic=abort). Its `throw` sites become `RaiseException`, with
+a DIVERGENCE comment.
+
 ## `body-audit`: did a pre-seal body keep its C's calls? (2026-09-26)
 
 Call sealing makes a dropped call fail at translation time; crates translated before it
@@ -1428,8 +1471,7 @@ tools/rustconv/
 │   ├── function_prompt.md     # Per-function prompt template
 │   └── probe_migrate_prompt.md  # Stage 2 migration rules
 └── data/
-    ├── gap_functions.toml         # FORCEINLINE/macro functions not in bindgen
-    └── trace_catalog_{arch}.json  # debugcon byte-marker decoder catalogs
+    └── gap_functions.toml         # FORCEINLINE/macro functions not in bindgen
 ```
 
 ## Post-Processor Safety
@@ -1534,8 +1576,8 @@ codex exec --full-auto "$(cat prompt.md)"
 4. Use `drop(guard)` at the exact original release point — do NOT let guards drop at function end
 5. Prefer `Result<(T, NTSTATUS), NTSTATUS>` returns over output pointers for internal Nt* functions — preserve exact NTSTATUS, don't hardcode STATUS_SUCCESS
 6. Use `core::ptr::write_volatile` for ALL writes to output pointer parameters — prevents LLVM captures(none) elimination
-7. Run `python3 tools/scan_ud2.py --check build-i386` after building — catches LLVM miscompilation (ud2 in named functions)
-8. Run `python3 tools/lint_kernel.py` to find unprotected output pointer writes
+7. Run `./vibeos-cli check --strict --arch <arch>` (the `scan_ud2` binary lint) after building — catches LLVM miscompilation (ud2 in named functions)
+8. Run `./vibeos-cli check` (the `lint_kernel` rule) to find unprotected output pointer writes
 9. Fix type casts (`PVOID`, `as _` for arch-dependent sizes)
 10. Build all 3 arches + run smoke tests (use `--skip-clean-build` for fast iteration, omit for final verification)
 

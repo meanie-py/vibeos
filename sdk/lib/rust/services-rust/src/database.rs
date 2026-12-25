@@ -268,6 +268,7 @@ unsafe fn ScmCreateNewControlPipe(
             &mut dwKeyDisposition,
         ) as DWORD;
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("RegCreateKeyEx() failed with error %lu\n", dwError);
             return dwError;
         }
 
@@ -280,19 +281,20 @@ unsafe fn ScmCreateNewControlPipe(
         // NtControlPipe1 → control-pipe connect cross-talk → intermittent 1053
         // service-connect timeouts → EventLog cascade-wedged the boot (~50% x86).
         // Read the existing value unconditionally; if present, advance past it.
-        let _ = dwKeyDisposition;
         dwKeySize = core::mem::size_of::<DWORD>() as DWORD;
         let mut dwExisting: DWORD = 0;
-        if RegQueryValueExW(
+        dwError = RegQueryValueExW(
             hServiceCurrentKey,
             wstr!("\0").as_ptr(),
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             &mut dwExisting as *mut DWORD as *mut BYTE,
             &mut dwKeySize,
-        ) as DWORD == ERROR_SUCCESS
-        {
+        ) as DWORD;
+        if dwError == ERROR_SUCCESS {
             dwServiceCurrent = dwExisting + 1;
+        } else if dwKeyDisposition == REG_OPENED_EXISTING_KEY {
+            DPRINT1!("RegQueryValueEx() failed with error %lu\n", dwError);
         }
 
         dwError = RegSetValueExW(
@@ -307,6 +309,7 @@ unsafe fn ScmCreateNewControlPipe(
         RegCloseKey(hServiceCurrentKey);
 
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("RegSetValueExW() failed (Error %lu)\n", dwError);
             return dwError;
         }
     } else {
@@ -342,6 +345,7 @@ unsafe fn ScmCreateNewControlPipe(
     );
 
     if (*pServiceImage).hControlPipe == INVALID_HANDLE_VALUE {
+        DPRINT1!("Failed to create control pipe\n");
         return GetLastError();
     }
 
@@ -380,74 +384,74 @@ pub unsafe extern "C" fn ScmGetServiceNameFromTag(
     InParams: PTAG_INFO_NAME_FROM_TAG_IN_PARAMS,
     OutParams: *mut PTAG_INFO_NAME_FROM_TAG_OUT_PARAMS,
 ) -> DWORD {
-    let mut ServiceEntry: PLIST_ENTRY;
+    let mut ServiceEntry: PLIST_ENTRY = core::ptr::null_mut();
     let mut CurrentService: PSERVICE = core::ptr::null_mut();
-    let mut CurrentImage: PSERVICE_IMAGE;
+    let mut CurrentImage: PSERVICE_IMAGE = core::ptr::null_mut();
     let mut OutBuffer: PTAG_INFO_NAME_FROM_TAG_OUT_PARAMS = core::ptr::null_mut();
-    let dwError: DWORD;
+    let mut dwError: DWORD = 0;
 
     /* Lock the database */
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    /* Find the matching service */
-    ServiceEntry = ServiceListHead.Flink;
-    while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-        CurrentService = (ServiceEntry as *mut u8)
-            .offset(-(core::mem::offset_of!(_SERVICE, ServiceListEntry) as isize))
-            as PSERVICE;
+        /* Find the matching service */
+        ServiceEntry = ServiceListHead.Flink;
+        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+            CurrentService = (ServiceEntry as *mut u8)
+                .offset(-(core::mem::offset_of!(_SERVICE, ServiceListEntry) as isize))
+                as PSERVICE;
 
-        /* We must match the tag */
-        if (*CurrentService).dwServiceTag == (*InParams).dwTag
-            && !(*CurrentService).lpImage.is_null()
-        {
-            CurrentImage = (*CurrentService).lpImage;
-            /* And matching the PID */
-            if (*CurrentImage).dwProcessId == (*InParams).dwPid {
-                break;
+            /* We must match the tag */
+            if (*CurrentService).dwServiceTag == (*InParams).dwTag
+                && !(*CurrentService).lpImage.is_null()
+            {
+                CurrentImage = (*CurrentService).lpImage;
+                /* And matching the PID */
+                if (*CurrentImage).dwProcessId == (*InParams).dwPid {
+                    break;
+                }
             }
+
+            ServiceEntry = (*ServiceEntry).Flink;
         }
 
-        ServiceEntry = (*ServiceEntry).Flink;
-    }
+        'cleanup: loop {
+            /* No match! */
+            if ServiceEntry == core::ptr::addr_of_mut!(ServiceListHead) {
+                dwError = ERROR_RETRY;
+                break 'cleanup;
+            }
 
-    'cleanup: loop {
-        /* No match! */
-        if ServiceEntry == core::ptr::addr_of_mut!(ServiceListHead) {
-            dwError = ERROR_RETRY;
+            /* Allocate the output buffer */
+            OutBuffer = MIDL_user_allocate(
+                core::mem::size_of::<TAG_INFO_NAME_FROM_TAG_OUT_PARAMS>() as SIZE_T,
+            ) as PTAG_INFO_NAME_FROM_TAG_OUT_PARAMS;
+            if OutBuffer.is_null() {
+                dwError = ERROR_NOT_ENOUGH_MEMORY;
+                break 'cleanup;
+            }
+
+            /* And the buffer for the name */
+            (*OutBuffer).pszName = MIDL_user_allocate(
+                (wcslen((*CurrentService).lpServiceName) * core::mem::size_of::<WCHAR>()
+                    + core::mem::size_of::<WCHAR>()) as SIZE_T,
+            ) as *mut WCHAR;
+            if (*OutBuffer).pszName.is_null() {
+                dwError = ERROR_NOT_ENOUGH_MEMORY;
+                break 'cleanup;
+            }
+
+            /* Fill in output data */
+            wcscpy((*OutBuffer).pszName, (*CurrentService).lpServiceName);
+            (*OutBuffer).TagType = TagTypeService;
+
+            /* And return */
+            *OutParams = OutBuffer;
+            dwError = ERROR_SUCCESS;
             break 'cleanup;
         }
 
-        /* Allocate the output buffer */
-        OutBuffer = MIDL_user_allocate(
-            core::mem::size_of::<TAG_INFO_NAME_FROM_TAG_OUT_PARAMS>() as SIZE_T,
-        ) as PTAG_INFO_NAME_FROM_TAG_OUT_PARAMS;
-        if OutBuffer.is_null() {
-            dwError = ERROR_NOT_ENOUGH_MEMORY;
-            break 'cleanup;
-        }
-
-        /* And the buffer for the name */
-        (*OutBuffer).pszName = MIDL_user_allocate(
-            (wcslen((*CurrentService).lpServiceName) * core::mem::size_of::<WCHAR>()
-                + core::mem::size_of::<WCHAR>()) as SIZE_T,
-        ) as *mut WCHAR;
-        if (*OutBuffer).pszName.is_null() {
-            dwError = ERROR_NOT_ENOUGH_MEMORY;
-            break 'cleanup;
-        }
-
-        /* Fill in output data */
-        wcscpy((*OutBuffer).pszName, (*CurrentService).lpServiceName);
-        (*OutBuffer).TagType = TagTypeService;
-
-        /* And return */
-        *OutParams = OutBuffer;
-        dwError = ERROR_SUCCESS;
-        break 'cleanup;
-    }
-
-    /* Unlock database */
-    ScmUnlockDatabase();
+        /* Unlock database */
+    });
 
     /* If failure, free allocated memory */
     if dwError != ERROR_SUCCESS {
@@ -533,6 +537,7 @@ unsafe fn ScmEnableBackupRestorePrivileges(
         pTokenPrivileges =
             HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, dwSize as SIZE_T) as PTOKEN_PRIVILEGES;
         if pTokenPrivileges.is_null() {
+            DPRINT1!("Failed to allocate privilege buffer\n");
             break 'done;
         }
 
@@ -554,7 +559,9 @@ unsafe fn ScmEnableBackupRestorePrivileges(
             core::ptr::null_mut(),
         );
         if bRet == 0 {
+            DPRINT1!("AdjustTokenPrivileges() failed with error %lu\n", GetLastError());
         } else if GetLastError() == ERROR_NOT_ALL_ASSIGNED {
+            DPRINT1!("AdjustTokenPrivileges() succeeded, but with not all privileges assigned\n");
             bRet = 0;
         }
     }
@@ -622,6 +629,7 @@ unsafe fn ScmLogonService(
         ) == 0
         {
             dwError = GetLastError();
+            DPRINT1!("LogonUserW() failed (Error %lu)\n", dwError);
 
             /* Normalize the returned error */
             dwError = ERROR_SERVICE_LOGON_FAILED;
@@ -645,6 +653,7 @@ unsafe fn ScmLogonService(
         ScmEnableBackupRestorePrivileges((*pImage).hToken, FALSE as BOOL);
 
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("LoadUserProfileW() failed (Error %lu)\n", dwError);
             break 'done;
         }
 
@@ -706,6 +715,7 @@ unsafe fn ScmCreateOrReferenceServiceImage(pService: PSERVICE) -> DWORD {
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
+        DPRINT1!("RtlQueryRegistryValues() failed (Status %lx)\n", Status);
         return RtlNtStatusToDosError(Status);
     }
 
@@ -748,6 +758,7 @@ unsafe fn ScmCreateOrReferenceServiceImage(pService: PSERVICE) -> DWORD {
 
             dwError = ScmLogonService(pService, pServiceImage);
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("ScmLogonService() failed (Error %lu)\n", dwError);
                 HeapFree(GetProcessHeap(), 0, pServiceImage as *mut core::ffi::c_void);
                 break 'done;
             }
@@ -756,6 +767,7 @@ unsafe fn ScmCreateOrReferenceServiceImage(pService: PSERVICE) -> DWORD {
 
             dwError = ScmCreateNewControlPipe(pServiceImage, bSecurityService);
             if dwError != ERROR_SUCCESS {
+                DPRINT1!("ScmCreateNewControlPipe() failed (Error %lu)\n", dwError);
                 if !(*pServiceImage).hProfile.is_null() {
                     ScmEnableBackupRestorePrivileges((*pServiceImage).hToken, TRUE as BOOL);
                     UnloadUserProfile((*pServiceImage).hToken, (*pServiceImage).hProfile);
@@ -1004,6 +1016,7 @@ pub unsafe extern "C" fn ScmDeleteService(lpService: PSERVICE) -> DWORD {
         &mut hServicesKey,
     ) as DWORD;
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Failed to open services key\n");
         return dwError;
     }
 
@@ -1019,6 +1032,7 @@ pub unsafe extern "C" fn ScmDeleteService(lpService: PSERVICE) -> DWORD {
 
     /* If pcbBytesNeeded returned a value then there are services running that are dependent on this service */
     if pcbBytesNeeded != 0 {
+        DPRINT1!("Deletion failed due to running dependencies\n");
         RegCloseKey(hServicesKey);
         return ERROR_DEPENDENT_SERVICES_RUNNING;
     }
@@ -1029,6 +1043,7 @@ pub unsafe extern "C" fn ScmDeleteService(lpService: PSERVICE) -> DWORD {
     RegCloseKey(hServicesKey);
 
     if dwError != ERROR_SUCCESS {
+        DPRINT1!("Failed to delete the Service Registry key\n");
         return dwError;
     }
 
@@ -1253,6 +1268,10 @@ pub unsafe extern "C" fn ScmDeleteMarkedServices() {
                     RemoveEntryList(core::ptr::addr_of_mut!((*CurrentService).ServiceListEntry));
                     HeapFree(GetProcessHeap(), 0, CurrentService as *mut _);
                 }
+            }
+
+            if dwError != ERROR_SUCCESS {
+                DPRINT1!("Delete service failed: %S\n", (*CurrentService).lpServiceName);
             }
         }
     }
@@ -1492,59 +1511,64 @@ pub unsafe extern "C" fn ScmGetBootAndSystemDriverState() {
 #[no_mangle]
 pub unsafe extern "C" fn ScmSendControlPacket(
     hControlPipe: HANDLE,
-    _pServiceName: PCWSTR,
-    _dwControl: DWORD,
+    pServiceName: PCWSTR,
+    dwControl: DWORD,
     dwControlPacketSize: DWORD,
     pControlPacket: PVOID,
 ) -> DWORD {
 
     let mut dwError: DWORD = ERROR_SUCCESS;
-    let mut bResult: BOOL;
+    let mut bResult: BOOL = 0;
     let mut ReplyPacket: SCM_REPLY_PACKET = core::mem::zeroed();
     let mut dwReadCount: DWORD = 0;
     let mut Overlapped: OVERLAPPED = core::mem::zeroed();
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection));
+    with_control_lock(|| {
 
-    bResult = TransactNamedPipe(
-        hControlPipe,
-        pControlPacket,
-        dwControlPacketSize,
-        core::ptr::addr_of_mut!(ReplyPacket) as PVOID,
-        core::mem::size_of::<SCM_REPLY_PACKET>() as DWORD,
-        &mut dwReadCount,
-        &mut Overlapped,
-    );
+        bResult = TransactNamedPipe(
+            hControlPipe,
+            pControlPacket,
+            dwControlPacketSize,
+            core::ptr::addr_of_mut!(ReplyPacket) as PVOID,
+            core::mem::size_of::<SCM_REPLY_PACKET>() as DWORD,
+            &mut dwReadCount,
+            &mut Overlapped,
+        );
 
-    'done: {
-        if bResult == 0 {
-            dwError = GetLastError();
-            if dwError != ERROR_IO_PENDING {
-                break 'done;
-            }
+        'done: {
+            if bResult == 0 {
+                dwError = GetLastError();
+                if dwError != ERROR_IO_PENDING {
+                    DPRINT1!("TransactNamedPipe(%S, %d) failed (Error %lu)\n", pServiceName, dwControl, dwError);
+                    break 'done;
+                }
 
-            dwError = WaitForSingleObject(hControlPipe, PipeTimeout);
+                dwError = WaitForSingleObject(hControlPipe, PipeTimeout);
 
-            if dwError == WAIT_TIMEOUT {
-                bResult = CancelIo(hControlPipe);
-                let _ = bResult;
+                if dwError == WAIT_TIMEOUT {
+                    DPRINT1!("WaitForSingleObject(%S, %d) timed out\n", pServiceName, dwControl);
+                    bResult = CancelIo(hControlPipe);
+                    if bResult == 0 {
+                        DPRINT1!("CancelIo(%S, %d) failed (Error %lu)\n", pServiceName, dwControl, GetLastError());
+                    }
 
-                dwError = ERROR_SERVICE_REQUEST_TIMEOUT;
-            } else if dwError == WAIT_OBJECT_0 {
-                bResult = GetOverlappedResult(
-                    hControlPipe,
-                    &mut Overlapped,
-                    &mut dwReadCount,
-                    1,
-                );
-                if bResult == 0 {
-                    dwError = GetLastError();
+                    dwError = ERROR_SERVICE_REQUEST_TIMEOUT;
+                } else if dwError == WAIT_OBJECT_0 {
+                    bResult = GetOverlappedResult(
+                        hControlPipe,
+                        &mut Overlapped,
+                        &mut dwReadCount,
+                        1,
+                    );
+                    if bResult == 0 {
+                        dwError = GetLastError();
+                        DPRINT1!("GetOverlappedResult(%S, %d) failed (Error %lu)\n", pServiceName, dwControl, dwError);
+                    }
                 }
             }
         }
-    }
 
-    LeaveCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection));
+    });
 
     if dwReadCount == core::mem::size_of::<SCM_REPLY_PACKET>() as DWORD {
         dwError = ReplyPacket.dwError;
@@ -1711,9 +1735,10 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
             if dwError == WAIT_TIMEOUT {
                 bResult = CancelIo((*(*Service).lpImage).hControlPipe);
                 if bResult == FALSE as BOOL {
-                    let _ = GetLastError();
+                    DPRINT1!("CancelIo() failed (Error: %lu)\n", GetLastError());
                 }
 
+                DPRINT1!("Log EVENT_CONNECTION_TIMEOUT by %S\n", (*Service).lpDisplayName);
                 return ERROR_SERVICE_REQUEST_TIMEOUT;
             } else if dwError == WAIT_OBJECT_0 {
                 bResult = GetOverlappedResult(
@@ -1724,10 +1749,12 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
                 );
                 if bResult == FALSE as BOOL {
                     dwError = GetLastError();
+                    DPRINT1!("GetOverlappedResult failed (Error %lu)\n", dwError);
                     return dwError;
                 }
             }
         } else if dwError != ERROR_PIPE_CONNECTED {
+            DPRINT1!("ConnectNamedPipe failed (Error %lu)\n", dwError);
             return dwError;
         }
     }
@@ -1751,9 +1778,10 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
             if dwError == WAIT_TIMEOUT {
                 bResult = CancelIo((*(*Service).lpImage).hControlPipe);
                 if bResult == FALSE as BOOL {
-                    let _ = GetLastError();
+                    DPRINT1!("CancelIo() failed (Error: %lu)\n", GetLastError());
                 }
 
+                DPRINT1!("Log EVENT_READFILE_TIMEOUT by %S\n", (*Service).lpDisplayName);
                 return ERROR_SERVICE_REQUEST_TIMEOUT;
             } else if dwError == WAIT_OBJECT_0 {
                 bResult = GetOverlappedResult(
@@ -1764,10 +1792,14 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
                 );
                 if bResult == FALSE as BOOL {
                     dwError = GetLastError();
+                    DPRINT1!("GetOverlappedResult() failed (Error %lu)\n", dwError);
                     return dwError;
                 }
+            } else {
+                DPRINT1!("WaitForSingleObject() returned %lu\n", dwError);
             }
         } else {
+            DPRINT1!("ReadFile() failed (Error %lu)\n", dwError);
             return dwError;
         }
     }
@@ -1775,6 +1807,7 @@ unsafe fn ScmWaitForServiceConnect(Service: PSERVICE) -> DWORD {
     if (ScmIsSecurityService((*Service).lpImage) == FALSE as BOOL)
         && (dwProcessId != (*(*Service).lpImage).dwProcessId)
     {
+        DPRINT1!("Log EVENT_SERVICE_DIFFERENT_PID_CONNECTED by %S\n", (*Service).lpDisplayName);
     }
 
     ERROR_SUCCESS
@@ -1820,6 +1853,12 @@ unsafe fn ScmStartUserModeService(
                 0,
             ) == 0
             {
+                /* We failed, run the service with the current environment */
+                DPRINT1!(
+                    "CreateEnvironmentBlock() failed with error %d; service '%S' will run with current environment\n",
+                    GetLastError(),
+                    (*Service).lpServiceName
+                );
                 lpEnvironment = core::ptr::null_mut();
             }
 
@@ -1846,6 +1885,7 @@ unsafe fn ScmStartUserModeService(
                 RevertToSelf();
             } else {
                 dwError = GetLastError();
+                DPRINT1!("ImpersonateLoggedOnUser() failed with error %d\n", dwError);
             }
         } else {
             /* No user token: Run the service under the LocalSystem account */
@@ -1856,6 +1896,12 @@ unsafe fn ScmStartUserModeService(
                 1,
             ) == 0
             {
+                /* We failed, run the service with the current environment */
+                DPRINT1!(
+                    "CreateEnvironmentBlock() failed with error %d; service '%S' will run with current environment\n",
+                    GetLastError(),
+                    (*Service).lpServiceName
+                );
                 lpEnvironment = core::ptr::null_mut();
             }
 
@@ -1907,6 +1953,7 @@ unsafe fn ScmStartUserModeService(
         }
 
         if Result == 0 {
+            DPRINT1!("Starting '%S' failed with error %d\n", (*Service).lpServiceName, dwError);
             return dwError;
         }
 
@@ -1925,6 +1972,7 @@ unsafe fn ScmStartUserModeService(
         dwError = ScmWaitForServiceConnect(Service);
         DbgPrint(b"[SERVICES] ScmStartUserModeService(%S): connect result=%lu\n\0".as_ptr() as *const i8, (*Service).lpServiceName, dwError);
         if dwError != ERROR_SUCCESS {
+            DPRINT1!("Connecting control pipe failed! (Error %lu)\n", dwError);
             (*(*Service).lpImage).dwProcessId = 0;
             return dwError;
         }
@@ -2069,24 +2117,24 @@ pub unsafe extern "C" fn ScmStartService(
     let mut dwError: DWORD = ERROR_SUCCESS;
     let mut Lock: SC_RPC_LOCK = core::ptr::null_mut();
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection));
+    with_control_lock(|| {
 
-    'done: {
-        if ScmInitialize == 0 {
-            dwError = ScmAcquireServiceStartLock(1, &mut Lock);
-            if dwError != ERROR_SUCCESS {
-                break 'done;
+        'done: {
+            if ScmInitialize == 0 {
+                dwError = ScmAcquireServiceStartLock(1, &mut Lock);
+                if dwError != ERROR_SUCCESS {
+                    break 'done;
+                }
+            }
+
+            dwError = ScmLoadService(Service, argc, argv);
+
+            if !Lock.is_null() {
+                ScmReleaseServiceStartLock(&mut Lock);
             }
         }
 
-        dwError = ScmLoadService(Service, argc, argv);
-
-        if !Lock.is_null() {
-            ScmReleaseServiceStartLock(&mut Lock);
-        }
-    }
-
-    LeaveCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection));
+    });
 
     dwError
 }
@@ -2094,15 +2142,15 @@ pub unsafe extern "C" fn ScmStartService(
 pub unsafe extern "C" fn ScmAutoStartServices() {
 
     let mut dwError: DWORD;
-    let mut GroupEntry: PLIST_ENTRY;
-    let mut ServiceEntry: PLIST_ENTRY;
-    let mut CurrentGroup: PSERVICE_GROUP;
-    let mut CurrentService: PSERVICE;
+    let mut GroupEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut ServiceEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut CurrentGroup: PSERVICE_GROUP = core::ptr::null_mut();
+    let mut CurrentService: PSERVICE = core::ptr::null_mut();
     let mut szSafeBootServicePath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
     let mut SafeBootEnabled: DWORD = 0;
     let mut hKey: HKEY = core::ptr::null_mut();
     let mut dwKeySize: DWORD;
-    let mut i: ULONG;
+    let mut i: ULONG = 0;
 
     let mut OptionPath: [u16; 64] = [0; 64];
     {
@@ -2151,71 +2199,55 @@ pub unsafe extern "C" fn ScmAutoStartServices() {
 
     DbgPrint(b"[SERVICES] ScmAutoStartServices entered, SafeBoot=%lu\n\0".as_ptr() as *const i8, SafeBootEnabled);
 
-    EnterCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection) as PRTL_CRITICAL_SECTION);
+    with_control_lock(|| {
 
-    let to_wstr = |dst: &mut [u16], s: &str| {
-        let mut idx = 0;
-        for c in s.encode_utf16() {
-            dst[idx] = c;
-            idx += 1;
-        }
-        dst[idx] = 0;
-    };
-
-    let mut basePath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
-    to_wstr(&mut basePath, "SYSTEM\\CurrentControlSet\\Control\\SafeBoot");
-    let mut minimalSuffix: [u16; 16] = [0; 16];
-    to_wstr(&mut minimalSuffix, "\\Minimal\\");
-    let mut networkSuffix: [u16; 16] = [0; 16];
-    to_wstr(&mut networkSuffix, "\\Network\\");
-
-    ServiceEntry = ServiceListHead.Flink;
-    while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-        CurrentService = (ServiceEntry as *mut u8)
-            .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
-            as PSERVICE;
-
-        StringCchCopyW(
-            szSafeBootServicePath.as_mut_ptr(),
-            szSafeBootServicePath.len(),
-            basePath.as_ptr(),
-        );
-
-        match SafeBootEnabled {
-            1 | 3 => {
-                StringCchCatW(
-                    szSafeBootServicePath.as_mut_ptr(),
-                    szSafeBootServicePath.len(),
-                    minimalSuffix.as_ptr(),
-                );
+        let to_wstr = |dst: &mut [u16], s: &str| {
+            let mut idx = 0;
+            for c in s.encode_utf16() {
+                dst[idx] = c;
+                idx += 1;
             }
-            2 => {
-                StringCchCatW(
-                    szSafeBootServicePath.as_mut_ptr(),
-                    szSafeBootServicePath.len(),
-                    networkSuffix.as_ptr(),
-                );
+            dst[idx] = 0;
+        };
+
+        let mut basePath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        to_wstr(&mut basePath, "SYSTEM\\CurrentControlSet\\Control\\SafeBoot");
+        let mut minimalSuffix: [u16; 16] = [0; 16];
+        to_wstr(&mut minimalSuffix, "\\Minimal\\");
+        let mut networkSuffix: [u16; 16] = [0; 16];
+        to_wstr(&mut networkSuffix, "\\Network\\");
+
+        ServiceEntry = ServiceListHead.Flink;
+        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+            CurrentService = (ServiceEntry as *mut u8)
+                .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
+                as PSERVICE;
+
+            StringCchCopyW(
+                szSafeBootServicePath.as_mut_ptr(),
+                szSafeBootServicePath.len(),
+                basePath.as_ptr(),
+            );
+
+            match SafeBootEnabled {
+                1 | 3 => {
+                    StringCchCatW(
+                        szSafeBootServicePath.as_mut_ptr(),
+                        szSafeBootServicePath.len(),
+                        minimalSuffix.as_ptr(),
+                    );
+                }
+                2 => {
+                    StringCchCatW(
+                        szSafeBootServicePath.as_mut_ptr(),
+                        szSafeBootServicePath.len(),
+                        networkSuffix.as_ptr(),
+                    );
+                }
+                _ => {}
             }
-            _ => {}
-        }
 
-        if SafeBootEnabled != 0 {
-            dwError = RegOpenKeyExW(
-                HKEY_LOCAL_MACHINE,
-                szSafeBootServicePath.as_ptr(),
-                0,
-                KEY_READ,
-                &mut hKey,
-            ) as DWORD;
-            if dwError == ERROR_SUCCESS {
-                RegCloseKey(hKey);
-
-                StringCchCatW(
-                    szSafeBootServicePath.as_mut_ptr(),
-                    szSafeBootServicePath.len(),
-                    (*CurrentService).lpServiceName,
-                );
-
+            if SafeBootEnabled != 0 {
                 dwError = RegOpenKeyExW(
                     HKEY_LOCAL_MACHINE,
                     szSafeBootServicePath.as_ptr(),
@@ -2223,30 +2255,68 @@ pub unsafe extern "C" fn ScmAutoStartServices() {
                     KEY_READ,
                     &mut hKey,
                 ) as DWORD;
-                if dwError != ERROR_SUCCESS {
-                    (*CurrentService).ServiceVisited = 1;
-                } else {
+                if dwError == ERROR_SUCCESS {
                     RegCloseKey(hKey);
+
+                    StringCchCatW(
+                        szSafeBootServicePath.as_mut_ptr(),
+                        szSafeBootServicePath.len(),
+                        (*CurrentService).lpServiceName,
+                    );
+
+                    dwError = RegOpenKeyExW(
+                        HKEY_LOCAL_MACHINE,
+                        szSafeBootServicePath.as_ptr(),
+                        0,
+                        KEY_READ,
+                        &mut hKey,
+                    ) as DWORD;
+                    if dwError != ERROR_SUCCESS {
+                        (*CurrentService).ServiceVisited = 1;
+                    } else {
+                        RegCloseKey(hKey);
+                        (*CurrentService).ServiceVisited = 0;
+                    }
+                } else {
+                    DPRINT1!("WARNING: Could not open the associated Safe Boot key\n");
                     (*CurrentService).ServiceVisited = 0;
                 }
-            } else {
-                (*CurrentService).ServiceVisited = 0;
             }
+
+            ServiceEntry = (*ServiceEntry).Flink;
         }
 
-        ServiceEntry = (*ServiceEntry).Flink;
-    }
+        DbgPrint(b"[SERVICES] Starting grouped services\n\0".as_ptr() as *const i8);
 
-    DbgPrint(b"[SERVICES] Starting grouped services\n\0".as_ptr() as *const i8);
+        GroupEntry = GroupListHead.Flink;
+        while GroupEntry != core::ptr::addr_of_mut!(GroupListHead) {
+            CurrentGroup = (GroupEntry as *mut u8)
+                .offset(-(core::mem::offset_of!(SERVICE_GROUP, GroupListEntry) as isize))
+                as PSERVICE_GROUP;
 
-    GroupEntry = GroupListHead.Flink;
-    while GroupEntry != core::ptr::addr_of_mut!(GroupListHead) {
-        CurrentGroup = (GroupEntry as *mut u8)
-            .offset(-(core::mem::offset_of!(SERVICE_GROUP, GroupListEntry) as isize))
-            as PSERVICE_GROUP;
+            i = 0;
+            while i < (*CurrentGroup).TagCount {
+                ServiceEntry = ServiceListHead.Flink;
+                while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+                    CurrentService = (ServiceEntry as *mut u8)
+                        .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
+                        as PSERVICE;
 
-        i = 0;
-        while i < (*CurrentGroup).TagCount {
+                    if (*CurrentService).lpGroup == CurrentGroup
+                        && (*CurrentService).dwStartType == SERVICE_AUTO_START
+                        && (*CurrentService).ServiceVisited == 0
+                        && (*CurrentService).dwTag == *(*CurrentGroup).TagArray.offset(i as isize)
+                    {
+                        (*CurrentService).ServiceVisited = 1;
+                        DbgPrint(b"[SERVICES] Loading(tag): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
+                        ScmLoadService(CurrentService, 0, core::ptr::null());
+                    }
+
+                    ServiceEntry = (*ServiceEntry).Flink;
+                }
+                i += 1;
+            }
+
             ServiceEntry = ServiceListHead.Flink;
             while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
                 CurrentService = (ServiceEntry as *mut u8)
@@ -2256,17 +2326,19 @@ pub unsafe extern "C" fn ScmAutoStartServices() {
                 if (*CurrentService).lpGroup == CurrentGroup
                     && (*CurrentService).dwStartType == SERVICE_AUTO_START
                     && (*CurrentService).ServiceVisited == 0
-                    && (*CurrentService).dwTag == *(*CurrentGroup).TagArray.offset(i as isize)
                 {
                     (*CurrentService).ServiceVisited = 1;
-                    DbgPrint(b"[SERVICES] Loading(tag): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
+                    DbgPrint(b"[SERVICES] Loading(grp): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
                     ScmLoadService(CurrentService, 0, core::ptr::null());
                 }
 
                 ServiceEntry = (*ServiceEntry).Flink;
             }
-            i += 1;
+
+            GroupEntry = (*GroupEntry).Flink;
         }
+
+        DbgPrint(b"[SERVICES] Starting non-existing-group services\n\0".as_ptr() as *const i8);
 
         ServiceEntry = ServiceListHead.Flink;
         while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
@@ -2274,114 +2346,115 @@ pub unsafe extern "C" fn ScmAutoStartServices() {
                 .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
                 as PSERVICE;
 
-            if (*CurrentService).lpGroup == CurrentGroup
+            if !(*CurrentService).lpGroup.is_null()
                 && (*CurrentService).dwStartType == SERVICE_AUTO_START
                 && (*CurrentService).ServiceVisited == 0
             {
                 (*CurrentService).ServiceVisited = 1;
-                DbgPrint(b"[SERVICES] Loading(grp): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
+                DbgPrint(b"[SERVICES] Loading(nogrp): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
                 ScmLoadService(CurrentService, 0, core::ptr::null());
             }
 
             ServiceEntry = (*ServiceEntry).Flink;
         }
 
-        GroupEntry = (*GroupEntry).Flink;
-    }
+        DbgPrint(b"[SERVICES] Starting ungrouped services\n\0".as_ptr() as *const i8);
 
-    DbgPrint(b"[SERVICES] Starting non-existing-group services\n\0".as_ptr() as *const i8);
+        ServiceEntry = ServiceListHead.Flink;
+        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+            CurrentService = (ServiceEntry as *mut u8)
+                .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
+                as PSERVICE;
 
-    ServiceEntry = ServiceListHead.Flink;
-    while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-        CurrentService = (ServiceEntry as *mut u8)
-            .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
-            as PSERVICE;
+            if (*CurrentService).lpGroup.is_null()
+                && (*CurrentService).dwStartType == SERVICE_AUTO_START
+                && (*CurrentService).ServiceVisited == 0
+            {
+                (*CurrentService).ServiceVisited = 1;
+                DbgPrint(b"[SERVICES] Loading(none): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
+                ScmLoadService(CurrentService, 0, core::ptr::null());
+            }
 
-        if !(*CurrentService).lpGroup.is_null()
-            && (*CurrentService).dwStartType == SERVICE_AUTO_START
-            && (*CurrentService).ServiceVisited == 0
-        {
-            (*CurrentService).ServiceVisited = 1;
-            DbgPrint(b"[SERVICES] Loading(nogrp): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
-            ScmLoadService(CurrentService, 0, core::ptr::null());
+            ServiceEntry = (*ServiceEntry).Flink;
         }
 
-        ServiceEntry = (*ServiceEntry).Flink;
-    }
-
-    DbgPrint(b"[SERVICES] Starting ungrouped services\n\0".as_ptr() as *const i8);
-
-    ServiceEntry = ServiceListHead.Flink;
-    while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-        CurrentService = (ServiceEntry as *mut u8)
-            .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
-            as PSERVICE;
-
-        if (*CurrentService).lpGroup.is_null()
-            && (*CurrentService).dwStartType == SERVICE_AUTO_START
-            && (*CurrentService).ServiceVisited == 0
-        {
-            (*CurrentService).ServiceVisited = 1;
-            DbgPrint(b"[SERVICES] Loading(none): %S\n\0".as_ptr() as *const i8, (*CurrentService).lpServiceName);
-            ScmLoadService(CurrentService, 0, core::ptr::null());
+        ServiceEntry = ServiceListHead.Flink;
+        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+            CurrentService = (ServiceEntry as *mut u8)
+                .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
+                as PSERVICE;
+            (*CurrentService).ServiceVisited = 0;
+            ServiceEntry = (*ServiceEntry).Flink;
         }
 
-        ServiceEntry = (*ServiceEntry).Flink;
-    }
+        DbgPrint(b"[SERVICES] ScmAutoStartServices completed\n\0".as_ptr() as *const i8);
 
-    ServiceEntry = ServiceListHead.Flink;
-    while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-        CurrentService = (ServiceEntry as *mut u8)
-            .offset(-(core::mem::offset_of!(SERVICE, ServiceListEntry) as isize))
-            as PSERVICE;
-        (*CurrentService).ServiceVisited = 0;
-        ServiceEntry = (*ServiceEntry).Flink;
-    }
-
-    DbgPrint(b"[SERVICES] ScmAutoStartServices completed\n\0".as_ptr() as *const i8);
-
-    LeaveCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection) as PRTL_CRITICAL_SECTION);
+    });
 }
 #[no_mangle]
 pub unsafe extern "C" fn ScmAutoShutdownServices() {
-    let mut ServiceEntry: PLIST_ENTRY;
-    let mut CurrentService: PSERVICE;
+    let mut ServiceEntry: PLIST_ENTRY = core::ptr::null_mut();
+    let mut CurrentService: PSERVICE = core::ptr::null_mut();
 
-    ScmLockDatabaseExclusive();
+    with_database_exclusive(|| {
 
-    ServiceEntry = ServiceListHead.Flink;
-    while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
-        CurrentService = (ServiceEntry as *mut u8)
-            .sub(core::mem::offset_of!(_SERVICE, ServiceListEntry)) as PSERVICE;
+        ServiceEntry = ServiceListHead.Flink;
+        while ServiceEntry != core::ptr::addr_of_mut!(ServiceListHead) {
+            CurrentService = (ServiceEntry as *mut u8)
+                .sub(core::mem::offset_of!(_SERVICE, ServiceListEntry)) as PSERVICE;
 
-        if ((*CurrentService).Status.dwControlsAccepted & SERVICE_ACCEPT_SHUTDOWN) != 0
-            && ((*CurrentService).Status.dwCurrentState == SERVICE_RUNNING
-                || (*CurrentService).Status.dwCurrentState == SERVICE_START_PENDING)
-        {
-            ScmControlService(
-                (*(*CurrentService).lpImage).hControlPipe,
-                (*CurrentService).lpServiceName,
-                SERVICE_CONTROL_SHUTDOWN,
-                CurrentService as SERVICE_STATUS_HANDLE,
-            );
+            if ((*CurrentService).Status.dwControlsAccepted & SERVICE_ACCEPT_SHUTDOWN) != 0
+                && ((*CurrentService).Status.dwCurrentState == SERVICE_RUNNING
+                    || (*CurrentService).Status.dwCurrentState == SERVICE_START_PENDING)
+            {
+                ScmControlService(
+                    (*(*CurrentService).lpImage).hControlPipe,
+                    (*CurrentService).lpServiceName,
+                    SERVICE_CONTROL_SHUTDOWN,
+                    CurrentService as SERVICE_STATUS_HANDLE,
+                );
+            }
+
+            ServiceEntry = (*ServiceEntry).Flink;
         }
 
-        ServiceEntry = (*ServiceEntry).Flink;
-    }
+    });
+}
+/// ScmLockDatabaseExclusive / ScmUnlockDatabase around `body`. The lock is recursive.
+/// DIVERGES from the C, which unlocks only on the normal path: a routine that faulted left the
+/// database locked, and with it every later call to the service manager.
+pub unsafe fn with_database_exclusive<R>(body: impl FnOnce() -> R) -> R {
+    seh_lock::locked(
+        || {
+            RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(DatabaseLock), 1u8);
+        },
+        || RtlReleaseResource(core::ptr::addr_of_mut!(DatabaseLock)),
+        body,
+    )
+}
 
-    ScmUnlockDatabase();
+/// ScmLockDatabaseShared / ScmUnlockDatabase around `body`.
+pub unsafe fn with_database_shared<R>(body: impl FnOnce() -> R) -> R {
+    seh_lock::locked(
+        || {
+            RtlAcquireResourceShared(core::ptr::addr_of_mut!(DatabaseLock), 1u8);
+        },
+        || RtlReleaseResource(core::ptr::addr_of_mut!(DatabaseLock)),
+        body,
+    )
 }
-#[no_mangle]
-pub unsafe extern "C" fn ScmLockDatabaseExclusive() -> BOOL {
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(DatabaseLock), 1u8) as BOOL
-}
-#[no_mangle]
-pub unsafe extern "C" fn ScmLockDatabaseShared() -> BOOL {
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(DatabaseLock), 1u8) as BOOL
-}
-#[no_mangle]
-pub unsafe extern "C" fn ScmUnlockDatabase() {
-    RtlReleaseResource(core::ptr::addr_of_mut!(DatabaseLock));
+
+/// ControlServiceCriticalSection around `body`: one control-pipe conversation at a time.
+unsafe fn with_control_lock<R>(body: impl FnOnce() -> R) -> R {
+    seh_lock::locked(
+        || {
+            EnterCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection) as _);
+        },
+        || {
+            LeaveCriticalSection(core::ptr::addr_of_mut!(ControlServiceCriticalSection) as _);
+        },
+        body,
+    )
 }
 #[no_mangle]
 pub unsafe extern "C" fn ScmInitNamedPipeCriticalSection() {

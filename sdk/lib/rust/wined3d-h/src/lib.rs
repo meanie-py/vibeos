@@ -11,6 +11,10 @@
 //! `HeapAlloc(GetProcessHeap(), 0, n)` --, `IsEqualGUID!`,
 //! the WINED3D* constants) resolve at the expansion site, where the island and prelude
 //! already provide them.
+//!
+//! wine-11.23 moved the private-store helpers from HeapAlloc/HeapFree to malloc/free. They stay
+//! on heap_alloc/heap_free here: a private-data entry is allocated and freed only by these
+//! helpers, so the pair matches either way, and every client crate's other frees are heap_*.
 #![no_std]
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
@@ -25,8 +29,9 @@ pub fn wined3d_log2i(x: u32) -> u32 {
 }
 
 /// wined3d.h `wined3d_bit_scan`: the lowest set bit's index, cleared from `*x`. The GCC path
-/// is `__builtin_ffs(*x) - 1` then `*x ^= 1u << bit_offset`, a shift by -1 (undefined) when
-/// `*x == 0`; here that returns -1 and leaves `*x` alone.
+/// is `__builtin_ffs(*x) - 1`, then (since wine-11.x) `*x &= *x - 1`, clearing that same bit.
+/// For `*x == 0` that returns -1 and leaves 0 in place, as this does (the older
+/// `*x ^= 1u << bit_offset` shifted by -1 there, which was undefined).
 ///
 /// # Safety
 /// `x` must point to a valid, writable `unsigned int`.

@@ -8,10 +8,10 @@
 //!
 //! NDEBUG is set in the C driver build, so the DPRINT/DPRINT1 diagnostics and
 //! the AcpiOsVprintf body compile out; they are dropped here. AcpiOsPrintf
-//! (C-variadic) is a tiny C shim (acpi_printf_shim.c).
+//! (C-variadic) is a varargs-rust `va_entry!` thunk.
 
 use core::ffi::c_void;
-use core::ptr::{null_mut, addr_of_mut};
+use core::ptr::{null_mut, addr_of, addr_of_mut};
 
 // Primary kernel surface (types + Zw*/Ex*/Mm*/Io*/Hal*/Ps*/Rtl*/Ke* exports).
 use ntkrnl_sys::ddk::*;
@@ -412,15 +412,40 @@ pub unsafe extern "C" fn AcpiOsGetRootPointer() -> ACPI_PHYSICAL_ADDRESS {
         return 0;
     }
 
-    // Synthesize a valid ACPI 2.0+ RSDP pointing at the XSDT.
+    // The loader's root table is an XSDT on ACPI 2.0+ firmware but an RSDT on ACPI 1.0
+    // (upstream 63deca5a962 checks; this used to assume XSDT, and ACPICA then parsed a
+    // 32-bit-entry RSDT as 64-bit XSDT entries). Read its signature to say which.
+    let root = MmMapIoSpace(rsdt_address, core::mem::size_of::<ACPI_TABLE_HEADER>() as ntkrnl_sys::ddk::SIZE_T, MmNonCached)
+        as *const ACPI_TABLE_HEADER;
+    if root.is_null() {
+        AcpipCachedRootPointer = 0;
+        AcpipRootPointerComputed = TRUE as BOOLEAN;
+        return 0;
+    }
+    let signature: [u8; 4] = core::ptr::read_unaligned(addr_of!((*root).Signature) as *const [u8; 4]);
+    MmUnmapIoSpace(root as PVOID, core::mem::size_of::<ACPI_TABLE_HEADER>() as ntkrnl_sys::ddk::SIZE_T);
+    let is_xsdt = &signature == b"XSDT";
+    if !is_xsdt && (&signature != b"RSDT" || rsdt_address.QuadPart as u64 > u32::MAX as u64) {
+        // An unknown root table, or an RSDT the 32-bit RSDP field cannot address.
+        AcpipCachedRootPointer = 0;
+        AcpipRootPointerComputed = TRUE as BOOLEAN;
+        return 0;
+    }
+
+    // Synthesize an RSDP: ACPI 2.0 pointing at the XSDT, or ACPI 1.0 at the RSDT.
     let rsdp = addr_of_mut!(AcpipSyntheticRsdp);
     core::ptr::write_bytes(rsdp, 0, 1);
     core::ptr::copy_nonoverlapping(b"RSD PTR ".as_ptr(), addr_of_mut!((*rsdp).Signature) as *mut u8, 8);
     core::ptr::copy_nonoverlapping(b"REACTS".as_ptr(), addr_of_mut!((*rsdp).OemId) as *mut u8, ACPI_OEM_ID_SIZE);
-    (*rsdp).Revision = 2;
-    (*rsdp).Length = core::mem::size_of::<ACPI_TABLE_RSDP>() as u32;
-    (*rsdp).RsdtPhysicalAddress = 0;
-    (*rsdp).XsdtPhysicalAddress = rsdt_address.QuadPart as u64;
+    if is_xsdt {
+        (*rsdp).Revision = 2;
+        (*rsdp).Length = core::mem::size_of::<ACPI_TABLE_RSDP>() as u32;
+        (*rsdp).RsdtPhysicalAddress = 0;
+        (*rsdp).XsdtPhysicalAddress = rsdt_address.QuadPart as u64;
+    } else {
+        (*rsdp).Revision = 0;
+        (*rsdp).RsdtPhysicalAddress = rsdt_address.QuadPart as u32;
+    }
 
     // ACPI 1.0 checksum: unsigned 8-bit sum of first 20 bytes must be 0.
     (*rsdp).Checksum = 0;
@@ -431,13 +456,15 @@ pub unsafe extern "C" fn AcpiOsGetRootPointer() -> ACPI_PHYSICAL_ADDRESS {
     }
     (*rsdp).Checksum = (0u32.wrapping_sub(sum & 0xFF)) as u8;
 
-    // Extended checksum: unsigned 8-bit sum of all 36 bytes must be 0.
-    (*rsdp).ExtendedChecksum = 0;
-    sum = 0;
-    for i in 0..core::mem::size_of::<ACPI_TABLE_RSDP>() {
-        sum += *bytes.add(i) as u32;
+    // Extended checksum (ACPI 2.0+ only): unsigned 8-bit sum of all 36 bytes must be 0.
+    if is_xsdt {
+        (*rsdp).ExtendedChecksum = 0;
+        sum = 0;
+        for i in 0..core::mem::size_of::<ACPI_TABLE_RSDP>() {
+            sum += *bytes.add(i) as u32;
+        }
+        (*rsdp).ExtendedChecksum = (0u32.wrapping_sub(sum & 0xFF)) as u8;
     }
-    (*rsdp).ExtendedChecksum = (0u32.wrapping_sub(sum & 0xFF)) as u8;
 
     pa = li_quad(MmGetPhysicalAddress(rsdp as PVOID)) as ACPI_PHYSICAL_ADDRESS;
 
@@ -521,6 +548,7 @@ pub unsafe extern "C" fn AcpiOsFree(Memory: *mut c_void) {
     ExFreePoolWithTag(Memory as PVOID, TAG_ACPI);
 }
 
+// EMPTY-BY-DESIGN: the C probes the address, which only user addresses pass; ours is below.
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsReadable(_Pointer: *mut c_void, _Length: ACPI_SIZE) -> BOOLEAN {
     // nolint(dead_seh): the C's handler catches its own ProbeFor*, which raises
@@ -533,6 +561,7 @@ pub unsafe extern "C" fn AcpiOsReadable(_Pointer: *mut c_void, _Length: ACPI_SIZ
     TRUE as BOOLEAN
 }
 
+// EMPTY-BY-DESIGN: as AcpiOsReadable.
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsWritable(_Pointer: *mut c_void, _Length: ACPI_SIZE) -> BOOLEAN {
     // nolint(dead_seh): the C's handler catches its own ProbeFor*, which raises
@@ -1055,8 +1084,12 @@ pub unsafe extern "C" fn AcpiOsWritePciConfiguration(
 
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsVprintf(_Format: *const core::ffi::c_char, _Args: *mut c_void) {
-    // NDEBUG: vDbgPrintEx compiled out → no-op (AcpiOsPrintf shim calls this).
+    // NDEBUG: vDbgPrintEx compiled out → no-op (AcpiOsPrintf calls this).
 }
+
+// void ACPI_INTERNAL_VAR_XFACE AcpiOsPrintf(const char *Fmt, ...)
+#[cfg(target_os = "windows")]
+varargs_rust::va_entry!(AcpiOsPrintf => |a| -> () { AcpiOsVprintf(a.get(0) as _, a.va(1)) });
 
 #[no_mangle]
 pub unsafe extern "C" fn AcpiOsRedirectOutput(_Destination: *mut c_void) {

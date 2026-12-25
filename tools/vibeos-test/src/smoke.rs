@@ -163,7 +163,7 @@ fn watch(
             Err(error) => {
                 // The host failed to preserve explicitly requested evidence.
                 // This is not a guest death verdict and must retain its I/O kind.
-                if matches!(error.kind.as_deref(), Some("OSError" | "DiagnosticError")) {
+                if matches!(error.kind.as_deref(), Some("OSError" | "DiagnosticError" | "SerialLost")) {
                     return Err(error);
                 }
                 let mut diag = state.diagnostics(start.elapsed().as_secs_f64());
@@ -229,7 +229,7 @@ pub(crate) fn drain_replay(
         }
         match serial(host, id, 0.5) {
             Ok(chunk) => out.push_str(&chunk),
-            Err(error) if matches!(error.kind.as_deref(), Some("OSError" | "DiagnosticError")) => {
+            Err(error) if matches!(error.kind.as_deref(), Some("OSError" | "DiagnosticError" | "SerialLost")) => {
                 return Err(error)
             }
             // QEMU may exit on its own at the end of a replay.
@@ -272,7 +272,7 @@ pub(crate) fn drain_replay(
         json!({"reason":reason,"read":max_pos,"total":total,"complete":reason == "consumed"}),
     ))
 }
-fn debug_text(value: &Value) -> String {
+pub(crate) fn debug_text(value: &Value) -> String {
     if let Some(text) = value.as_str() {
         return text.into();
     }
@@ -336,7 +336,7 @@ fn merge_failure(outcome: &str, failure: Value, shot: &Option<String>) -> Value 
     }
     with_shot(out, shot)
 }
-fn checks(
+pub(crate) fn checks(
     host: &mut dyn Host,
     serial: &str,
     arch: &str,
@@ -355,7 +355,6 @@ fn checks(
         "ahci_irq",
         "ata_health",
         "kernel_assert",
-        "legide",
     ] {
         let result = request(
             host,
@@ -427,6 +426,8 @@ fn ladder_watch(
             .cloned()
             .unwrap_or_else(|| serde_json::to_value(crate::ladder::Config::default()).unwrap()),
     )?;
+    let only = env["VIBEOS_LADDER_ONLY"].as_str().filter(|s| !s.is_empty());
+    let config = crate::ladder::only(config, only)?;
     let ceiling = number(&constants, "timeout_seconds", 420.0);
     log(
         host,
@@ -457,7 +458,7 @@ fn ladder_watch(
         ceiling,
         seen,
         &staged,
-        true,
+        only.is_none(),
         floor,
         number(&constants, "optional_extra_seconds", 360.),
         number(&constants, "winetest_extra_seconds", 200.),
@@ -478,7 +479,6 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let arch = text(a, "arch");
     let boot_arch = if text(a, "boot_arch").is_empty() {
         match arch {
-            "i386" => "i386-uefi",
             "amd64" => "amd64-uefi",
             _ => arch,
         }
@@ -658,8 +658,12 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 }
             }
         }
+        let ladder = serde_json::to_value(crate::ladder::only(
+            crate::ladder::Config::default(),
+            env["VIBEOS_LADDER_ONLY"].as_str(),
+        )?)?;
         let optional = if flag(a, "want_ladder") {
-            request(host, "ladder_media_optional_staged", json!({"arch":arch}))?
+            request(host, "ladder_media_optional_staged", json!({"arch":arch,"config":ladder}))?
         } else {
             json!([])
         };
@@ -727,16 +731,33 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                 let bad = request(
                     host,
                     "ladder_check",
-                    json!({"serial":output,"optional_staged":optional}),
+                    json!({"serial":output,"optional_staged":optional,"config":ladder}),
                 )?;
                 if !bad.is_null() {
                     return Ok(merge_failure("ladder", bad, &shot));
                 }
-                let summary = request(host, "ladder_summary", json!({"serial":output}))?;
+                let winetest = request(
+                    host,
+                    "ladder_winetest_check",
+                    // The gate requires the exe (gate_child::smoke); a lane only grades it.
+                    json!({"serial":output,"arch":arch,
+                           "required":env["VIBEOS_LADDER_REQUIRE_WINETEST"] == "1"}),
+                )?;
+                if winetest["classification"].is_string() {
+                    return Ok(merge_failure("ladder", winetest, &shot));
+                }
+                let summary = request(host, "ladder_summary", json!({"serial":output,"config":ladder}))?;
                 log(
                     host,
                     &label,
-                    format!("ladder: {}", summary.as_str().unwrap_or("")),
+                    format!(
+                        "ladder: {}{}",
+                        summary.as_str().unwrap_or(""),
+                        winetest["summary"]
+                            .as_str()
+                            .map(|s| format!("; {s}"))
+                            .unwrap_or_default()
+                    ),
                 )?;
             }
             let mut result = with_shot(
@@ -920,7 +941,12 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             return Ok(failed);
         }
     }
-    let mut result = body?;
+    let mut result = match body {
+        Err(e) if e.kind.as_deref() == Some("SerialLost") => {
+            serial_lost(&e.message, &fs::read(work.join("serial.log")).unwrap_or_default())
+        }
+        body => body?,
+    };
     timings.insert(
         "total_seconds".into(),
         json!(rounded(started.elapsed().as_secs_f64())),
@@ -931,6 +957,17 @@ pub fn one_boot(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         result["serial_log"] = json!(serial);
     }
     Ok(result)
+}
+
+/// A boot whose serial line broke. The guest's own crash, printed before that, comes first:
+/// only a boot without one is the host's fault and may be repeated.
+fn serial_lost(message: &str, serial: &[u8]) -> Value {
+    let (class, mut salient) = match crate::verdict::fatal_detail(&String::from_utf8_lossy(serial)) {
+        Some((class, line)) => (class.to_string(), vec![line.to_string()]),
+        None => ("SERIAL_LOST".to_string(), vec![]),
+    };
+    salient.push(message.into());
+    json!({"ok":false,"outcome":"serial_lost","classification":class,"salient":salient})
 }
 
 pub fn dispatch(root: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -960,6 +997,16 @@ pub fn dispatch(root: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_broken_serial_line_is_the_hosts_fault_only_without_a_crash() {
+        let lost = serial_lost("serial reader stopped: x", b"shell ready\nLDR: half a li");
+        assert_eq!((lost["classification"].as_str(), lost["ok"].as_bool()), (Some("SERIAL_LOST"), Some(false)));
+        assert!(crate::gate_run::retryable("SERIAL_LOST", &lost));
+        let crash = serial_lost("serial reader stopped: x", b"*** BUGCHECK: 0x0000001E (0x0,0x0,0x0,0x0)\n");
+        assert_eq!(crash["classification"], "BUGCHECK", "{crash}");
+        assert!(crash["salient"].as_array().unwrap().iter().any(|l| l == "serial reader stopped: x"));
+        assert!(!crate::gate_run::retryable("BUGCHECK", &crash));
+    }
     #[test]
     fn marker_priority_and_chunk_spanning_patterns_match_python() {
         let mut state = WatchState::new("shell ready", Some(r"(?<=BUG)CHECK"), 5.0, 1.0).unwrap();

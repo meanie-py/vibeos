@@ -24,18 +24,18 @@ pub type ptrdiff_t = isize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= ATL ========================================================================
@@ -388,7 +388,7 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! INDEXTOOVERLAYMASK { ($p0:expr $(,)?) => { ($p0 << 8) }; } // gen:003eebf20e2d
+#[macro_export] macro_rules! INDEXTOOVERLAYMASK { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_shl($p0, 8i32)) }; } // gen:2b0ec597756f
 #[macro_export] macro_rules! ListView_DeleteAllItems { ($p0:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 9)) as _), ((0) as _), ((0) as _))) as BOOL) }; } // gen:d9cc9460e98a
 #[macro_export] macro_rules! ListView_GetItem { ($p0:expr, $p1:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 75)) as _), ((0) as _), (($p1) as LPARAM))) as BOOL) }; } // gen:c3e93244705d
 #[macro_export] macro_rules! ListView_GetItemCount { ($p0:expr $(,)?) => { ((SendMessageW((($p0) as _), (((0x1000 + 4)) as _), ((0) as _), ((0) as _))) as c_int) }; } // gen:d120d9ae80f8
@@ -455,7 +455,7 @@ pub const WC_TREEVIEW: *const u16 = (&[0x0053, 0x0079, 0x0073, 0x0054, 0x0072, 0
 pub use crate::{INDEXTOOVERLAYMASK, ListView_DeleteAllItems, ListView_GetItem, ListView_GetItemCount, ListView_GetItemText, ListView_GetNextItem, ListView_GetSelectedCount, ListView_GetSelectionMark, ListView_InsertColumn, ListView_InsertItem, ListView_SetColumn, ListView_SetExtendedListViewStyle, ListView_SetImageList, ListView_SetItem, ListView_SetItemState, MAKEINTRESOURCE, MAKELPARAM, PropSheet_AddPage, PropSheet_Changed, PropSheet_RebootSystem, PropSheet_RecalcPageSizes, PropSheet_RemovePage, PropSheet_SetCurSelByID, PropSheet_SetTitle, PropSheet_UnChanged, TreeView_DeleteAllItems, TreeView_Expand, TreeView_GetChild, TreeView_GetItem, TreeView_GetItemRect, TreeView_GetNextSibling, TreeView_GetRoot, TreeView_GetSelection, TreeView_HitTest, TreeView_InsertItem, TreeView_SelectItem, TreeView_SetImageList, TreeView_SortChildren, va_end, va_start};
 // ==== end SDK header macros ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn LoadAndFormatString(hInstance: HINSTANCE, uID: UINT, lpTarget: *mut LPWSTR, ...) -> DWORD;
     pub fn LoadAndFormatStringsCat(hInstance: HINSTANCE, uID: *mut UINT, nIDs: UINT, lpTarget: *mut LPWSTR, ...) -> DWORD;

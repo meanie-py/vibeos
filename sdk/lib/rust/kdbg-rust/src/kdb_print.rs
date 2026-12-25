@@ -41,7 +41,7 @@ unsafe fn KdbPrintStringWorker(
 
     (*DebugIo).ApiNumber = ApiNumber;
     (*DebugIo).ProcessorLevel = 0;
-    (*DebugIo).Processor = (*KeGetCurrentPrcb()).Number as USHORT;
+    (*DebugIo).Processor = ntkrnl_sys::cpu::current_number() as USHORT;
 
     if ApiNumber == DbgKdPrintStringApi {
         (*DebugIo).u.PrintString.LengthOfString = Length as ULONG;

@@ -72,9 +72,6 @@ pub mod pnpdd;
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 pub mod x86;
 
-#[cfg(target_arch = "x86")]
-pub mod i386;
-
 #[cfg(target_arch = "x86_64")]
 pub mod amd64;
 
@@ -133,9 +130,5 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     }
 }
 
-// Some `core` / `compiler_builtins` objects emit `.eh_frame` references to
-// `rust_eh_personality`.  Panic = abort means unwinding never runs, but we
-// still need the symbol so the linker can resolve the .eh_frame entries.
-// Same stub kernel-rust uses (kernel-rust/src/lib.rs).
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
+// `rust_eh_personality`, which `core` refers to.
+extern crate eh_personality;

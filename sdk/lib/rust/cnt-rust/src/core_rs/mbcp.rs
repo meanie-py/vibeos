@@ -114,31 +114,39 @@ pub fn mbtowc(mb: &[u8]) -> MbToWc {
     }
 }
 
-/// `mbstowcs` convert: writes `min(src.len(), count)` decoded wchars
-/// into `dst` (NO NUL appended — the faithful misfeature). Returns the
-/// wchar count. Caller handles the `dst==NULL` query (= `src.len()`).
+/// `mbstowcs` convert: decodes `src` and, where `dst` has room, its NUL (Windows does;
+/// mbstowcs_nt.c left the NUL out). Returns the wchars written, the NUL not counted.
+/// The caller handles the `dst==NULL` query (= `src.len()`).
 #[inline]
-pub fn mbstowcs(dst: &mut [u16], src: &[u8], count: usize) -> usize {
-    let n = src.len().min(count);
+pub fn mbstowcs(dst: &mut [u16], src: &[u8]) -> usize {
+    let n = src.len().min(dst.len());
     let mut i = 0;
     while i < n {
         dst[i] = dec(src[i]);
         i += 1;
     }
+    if n < dst.len() {
+        dst[n] = 0;
+    }
     n
 }
 
-/// `wcstombs` convert: writes `min(src.len(), count)` encoded bytes
-/// (`'?'` for unrepresentable) into `dst`, NO NUL. Returns byte count.
+/// `wcstombs` convert: encodes `src` (`'?'` for unrepresentable) and, where `dst` has room,
+/// its NUL. Windows' ntdll returns one less than the bytes written whether or not the NUL
+/// was among them: 2 for "abc" into 3 bytes, and `(size_t)-1` into none.
 #[inline]
-pub fn wcstombs(dst: &mut [u8], src: &[u16], count: usize) -> usize {
-    let n = src.len().min(count);
+pub fn wcstombs(dst: &mut [u8], src: &[u16]) -> usize {
+    let n = src.len().min(dst.len());
     let mut i = 0;
     while i < n {
         dst[i] = enc(src[i]).unwrap_or(b'?');
         i += 1;
     }
-    n
+    if n < dst.len() {
+        dst[n] = 0;
+        return n;
+    }
+    n.wrapping_sub(1)
 }
 
 /// `wctomb` core: single wchar → 1 CP1252 byte (`'?'` if unmappable).
@@ -149,12 +157,12 @@ pub fn wctomb(w: u16) -> u8 {
 
 /// `toupper_nt_mb` core: low byte of `_C` → decode → upcase → re-encode
 /// → packed return. Single-byte CP ⇒ `mbSize==1` always, so the result
-/// is the upcased byte (`'?'` if the upcased code point is outside
-/// CP1252); the `mbSize==2` DBCS-packing branch is structurally
+/// is the upcased byte, or the byte itself where the upcased code point is outside
+/// CP1252 (µ, on Windows; toupper_nt_mb.c gave `'?'`); the `mbSize==2` DBCS-packing branch is structurally
 /// present but unexercised here (DBCS = TODO).
 #[inline]
 pub fn toupper_nt_mb(c: i32) -> i32 {
     let b = (c & 0xFF) as u8;
     let up = upcase(dec(b));
-    enc(up).unwrap_or(b'?') as i32
+    enc(up).unwrap_or(b) as i32
 }

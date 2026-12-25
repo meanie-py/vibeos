@@ -8,7 +8,7 @@ extern "system" {
 // No translatable file-scope declarations.
 
 #[no_mangle]
-pub unsafe extern "system" fn AddUsersToEncryptedFile(
+pub extern "system" fn AddUsersToEncryptedFile(
     lpcwstr: LPCWSTR,
     pencryption_certificate_list: PENCRYPTION_CERTIFICATE_LIST,
 ) -> DWORD {
@@ -115,7 +115,7 @@ pub unsafe extern "system" fn FreeEncryptionCertificateHashList(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn QueryRecoveryAgentsOnEncryptedFile(
+pub extern "system" fn QueryRecoveryAgentsOnEncryptedFile(
     lpctstr: LPCWSTR,
     pencryption_certificate_hash_list: *mut PENCRYPTION_CERTIFICATE_HASH_LIST,
 ) -> DWORD {
@@ -123,7 +123,7 @@ pub unsafe extern "system" fn QueryRecoveryAgentsOnEncryptedFile(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn QueryUsersOnEncryptedFile(
+pub extern "system" fn QueryUsersOnEncryptedFile(
     lpctstr: LPCWSTR,
     pencryption_certificate_hash_list: *mut PENCRYPTION_CERTIFICATE_HASH_LIST,
 ) -> DWORD {
@@ -131,7 +131,7 @@ pub unsafe extern "system" fn QueryUsersOnEncryptedFile(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn RemoveUsersFromEncryptedFile(
+pub extern "system" fn RemoveUsersFromEncryptedFile(
     lpcwstr: LPCWSTR,
     pencryption_certificate_hash_list: PENCRYPTION_CERTIFICATE_HASH_LIST,
 ) -> DWORD {

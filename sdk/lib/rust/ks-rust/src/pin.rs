@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -131,11 +132,11 @@ unsafe extern "C" fn run_static_initializers() {
 
     PinPropertySet[0].Set = &raw const KSPROPSETID_Connection;
     PinPropertySet[0].PropertiesCount =
-        (core::mem::size_of_val(&*&raw const PinConnectionSet) / core::mem::size_of::<KSPROPERTY_ITEM>()) as ULONG;
+        (core::mem::size_of::<[KSPROPERTY_ITEM; 3]>() / core::mem::size_of::<KSPROPERTY_ITEM>()) as ULONG;
     PinPropertySet[0].PropertyItem = &raw const PinConnectionSet[0];
     PinPropertySet[1].Set = &raw const KSPROPSETID_Stream;
     PinPropertySet[1].PropertiesCount =
-        (core::mem::size_of_val(&*&raw const PinStreamSet) / core::mem::size_of::<KSPROPERTY_ITEM>()) as ULONG;
+        (core::mem::size_of::<[KSPROPERTY_ITEM; 3]>() / core::mem::size_of::<KSPROPERTY_ITEM>()) as ULONG;
     PinPropertySet[1].PropertyItem = &raw const PinStreamSet[0];
 }
 
@@ -548,42 +549,37 @@ pub unsafe extern "system" fn IKsPin_PinStatePropertyHandler(
     let This = ((*ObjectHeader).ObjectType as usize)
         .wrapping_sub(core::mem::offset_of!(IKsPinImpl, Pin))
         as *mut IKsPinImpl;
-    let mut Status = STATUS_SUCCESS;
-    let mut OldState: KSSTATE = KSSTATE_STOP;
     let NewState = Data as PKSSTATE;
 
-    KeWaitForSingleObject(
-        (*This).BasicHeader.ControlMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i32 as KPROCESSOR_MODE,
-        0u8,
-        core::ptr::null_mut(),
-    );
-
-    if (*Request).Flags & KSPROPERTY_TYPE_GET != 0 {
-        *NewState = (*This).Pin.DeviceState;
-        (*Irp).IoStatus.Information = core::mem::size_of::<KSSTATE>() as _;
-    } else if (*Request).Flags & KSPROPERTY_TYPE_SET != 0 {
-        if let Some(set_device_state) = (*(*(*This).Pin.Descriptor).Dispatch).SetDeviceState {
-            OldState = (*This).Pin.ClientState;
-            (*This).Pin.ClientState = *NewState;
-            (*This).Pin.DeviceState = KSSTATE_RUN;
-            Status = set_device_state(&raw mut (*This).Pin, *NewState, OldState);
-            if !NT_SUCCESS(Status) {
-                (*This).Pin.ClientState = OldState;
-                (*This).Pin.DeviceState = OldState;
-                DbgBreakPoint();
-            } else {
-                (*This).Pin.DeviceState = *NewState;
+    // The parent filter keeps its control mutex live across pin property calls.
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*This).BasicHeader.ControlMutex.cast(), |_, _| {
+            let mut Status = STATUS_SUCCESS;
+            let mut OldState: KSSTATE = KSSTATE_STOP;
+            if (*Request).Flags & KSPROPERTY_TYPE_GET != 0 {
+                *NewState = (*This).Pin.DeviceState;
+                (*Irp).IoStatus.Information = core::mem::size_of::<KSSTATE>() as _;
+            } else if (*Request).Flags & KSPROPERTY_TYPE_SET != 0 {
+                if let Some(set_device_state) = (*(*(*This).Pin.Descriptor).Dispatch).SetDeviceState {
+                    OldState = (*This).Pin.ClientState;
+                    (*This).Pin.ClientState = *NewState;
+                    (*This).Pin.DeviceState = KSSTATE_RUN;
+                    Status = set_device_state(&raw mut (*This).Pin, *NewState, OldState);
+                    if !NT_SUCCESS(Status) {
+                        (*This).Pin.ClientState = OldState;
+                        (*This).Pin.DeviceState = OldState;
+                        DbgBreakPoint();
+                    } else {
+                        (*This).Pin.DeviceState = *NewState;
+                    }
+                } else {
+                    (*This).Pin.DeviceState = *NewState;
+                    (*This).Pin.ClientState = *NewState;
+                }
             }
-        } else {
-            (*This).Pin.DeviceState = *NewState;
-            (*This).Pin.ClientState = *NewState;
-        }
-    }
-
-    KeReleaseMutex((*This).BasicHeader.ControlMutex, 0u8);
-    Status
+            Status
+        })
+    })
 }
 
 #[no_mangle]
@@ -595,8 +591,6 @@ pub unsafe extern "system" fn IKsPin_PinAllocatorFramingPropertyHandler(
     let IoStack: PIO_STACK_LOCATION;
     let ObjectHeader: PKSIOBJECT_HEADER;
     let This: *mut IKsPinImpl;
-    let Size: ULONG;
-    let Status: NTSTATUS;
 
     IoStack = IoGetCurrentIrpStackLocation(Irp);
 
@@ -606,43 +600,38 @@ pub unsafe extern "system" fn IKsPin_PinAllocatorFramingPropertyHandler(
         .wrapping_sub(core::mem::offset_of!(IKsPinImpl, Pin))
         as *mut IKsPinImpl;
 
-    KeWaitForSingleObject(
-        (*This).BasicHeader.ControlMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i32 as KPROCESSOR_MODE,
-        0u8,
-        core::ptr::null_mut(),
-    );
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*This).BasicHeader.ControlMutex.cast(), |_, _| {
+            let Size: ULONG;
+            let Status: NTSTATUS;
+            if !((*((*This).Pin.Descriptor)).AllocatorFraming).is_null() {
+                Size = (core::mem::size_of::<KSALLOCATOR_FRAMING_EX>() as ULONG)
+                    .wrapping_add(
+                        (*(*((*This).Pin.Descriptor)).AllocatorFraming).CountItems as ULONG
+                            * core::mem::size_of::<KS_FRAMING_ITEM>() as ULONG,
+                    )
+                    .wrapping_sub(core::mem::size_of::<KS_FRAMING_ITEM>() as ULONG);
 
-    if !((*((*This).Pin.Descriptor)).AllocatorFraming).is_null() {
-        Size = (core::mem::size_of::<KSALLOCATOR_FRAMING_EX>() as ULONG)
-            .wrapping_add(
-                (*(*((*This).Pin.Descriptor)).AllocatorFraming).CountItems as ULONG
-                    * core::mem::size_of::<KS_FRAMING_ITEM>() as ULONG,
-            )
-            .wrapping_sub(core::mem::size_of::<KS_FRAMING_ITEM>() as ULONG);
+                if (*IoStack).Parameters.DeviceIoControl.OutputBufferLength == 0 {
+                    Status = STATUS_BUFFER_OVERFLOW;
+                } else if Size > (*IoStack).Parameters.DeviceIoControl.OutputBufferLength {
+                    Status = STATUS_BUFFER_TOO_SMALL;
+                } else {
+                    core::ptr::copy(
+                        ((*((*This).Pin.Descriptor)).AllocatorFraming) as *const u8,
+                        Data as *mut u8,
+                        Size as usize,
+                    );
+                    Status = STATUS_SUCCESS;
+                }
 
-        if (*IoStack).Parameters.DeviceIoControl.OutputBufferLength == 0 {
-            Status = STATUS_BUFFER_OVERFLOW;
-        } else if Size > (*IoStack).Parameters.DeviceIoControl.OutputBufferLength {
-            Status = STATUS_BUFFER_TOO_SMALL;
-        } else {
-            core::ptr::copy(
-                ((*((*This).Pin.Descriptor)).AllocatorFraming) as *const u8,
-                Data as *mut u8,
-                Size as usize,
-            );
-            Status = STATUS_SUCCESS;
-        }
-
-        (*Irp).IoStatus.Information = Size as _;
-    } else {
-        Status = STATUS_NOT_FOUND;
-    }
-
-    KeReleaseMutex((*This).BasicHeader.ControlMutex, 0u8);
-
-    Status
+                (*Irp).IoStatus.Information = Size as _;
+            } else {
+                Status = STATUS_NOT_FOUND;
+            }
+            Status
+        })
+    })
 }
 
 #[no_mangle]
@@ -657,50 +646,44 @@ pub unsafe extern "system" fn IKsPin_PinDataFormatPropertyHandler(
         core::mem::offset_of!(IKsPinImpl, Pin),
     ) as *mut IKsPinImpl;
 
-    KeWaitForSingleObject(
-        (*This).BasicHeader.ControlMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i8,
-        0u8,
-        core::ptr::null_mut(),
-    );
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*This).BasicHeader.ControlMutex.cast(), |_, _| {
+            let mut Status = STATUS_SUCCESS;
 
-    let mut Status = STATUS_SUCCESS;
-
-    if (*Request).Flags & KSPROPERTY_TYPE_GET != 0 {
-        if (*IoStack).Parameters.DeviceIoControl.OutputBufferLength < (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize {
-            (*Irp).IoStatus.Information = (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize as _;
-            Status = STATUS_BUFFER_TOO_SMALL;
-        } else {
-            core::ptr::copy(
-                (*This).Pin.ConnectionFormat as *const u8,
-                Data as *mut u8,
-                (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize as usize,
-            );
-        }
-    } else if (*Request).Flags & KSPROPERTY_TYPE_SET != 0 {
-        if (*(*This).Pin.Descriptor).Flags & KSPIN_FLAG_FIXED_FORMAT != 0 {
-            Status = STATUS_INVALID_DEVICE_REQUEST;
-        } else {
-            Status = _KsEdit(
-                (*This).Pin.Bag,
-                &raw mut (*This).Pin.ConnectionFormat as *mut PVOID,
-                (*IoStack).Parameters.DeviceIoControl.OutputBufferLength,
-                (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize,
-                0,
-            );
-            if NT_SUCCESS(Status) {
-                core::ptr::copy(
-                    Data as *const u8,
-                    (*This).Pin.ConnectionFormat as *mut u8,
-                    (*IoStack).Parameters.DeviceIoControl.OutputBufferLength as usize,
-                );
+            if (*Request).Flags & KSPROPERTY_TYPE_GET != 0 {
+                if (*IoStack).Parameters.DeviceIoControl.OutputBufferLength < (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize {
+                    (*Irp).IoStatus.Information = (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize as _;
+                    Status = STATUS_BUFFER_TOO_SMALL;
+                } else {
+                    core::ptr::copy(
+                        (*This).Pin.ConnectionFormat as *const u8,
+                        Data as *mut u8,
+                        (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize as usize,
+                    );
+                }
+            } else if (*Request).Flags & KSPROPERTY_TYPE_SET != 0 {
+                if (*(*This).Pin.Descriptor).Flags & KSPIN_FLAG_FIXED_FORMAT != 0 {
+                    Status = STATUS_INVALID_DEVICE_REQUEST;
+                } else {
+                    Status = _KsEdit(
+                        (*This).Pin.Bag,
+                        &raw mut (*This).Pin.ConnectionFormat as *mut PVOID,
+                        (*IoStack).Parameters.DeviceIoControl.OutputBufferLength,
+                        (*(*This).Pin.ConnectionFormat).__bindgen_anon_1.as_ref().FormatSize,
+                        0,
+                    );
+                    if NT_SUCCESS(Status) {
+                        core::ptr::copy(
+                            Data as *const u8,
+                            (*This).Pin.ConnectionFormat as *mut u8,
+                            (*IoStack).Parameters.DeviceIoControl.OutputBufferLength as usize,
+                        );
+                    }
+                }
             }
-        }
-    }
-
-    KeReleaseMutex((*This).BasicHeader.ControlMutex, 0u8);
-    Status
+            Status
+        })
+    })
 }
 
 #[no_mangle]
@@ -770,7 +753,7 @@ pub unsafe extern "system" fn IKsPin_fnDiscardKsIrp(
     OutTransport: *mut *mut IKsTransport,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsPin_fnDiscardKsIrp\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const ::core::ffi::c_char,
         561i32,
@@ -805,7 +788,7 @@ pub unsafe extern "system" fn IKsPin_fnSetResetState(
     OutTransportOut: *mut *mut IKsTransport,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnSetResetState\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         597i32,
@@ -849,7 +832,7 @@ pub unsafe extern "system" fn IKsPin_fnAttemptBypass(
     iface: *mut IKsPin,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnAttemptBypass\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         658i32,
@@ -862,7 +845,7 @@ pub unsafe extern "system" fn IKsPin_fnAttemptUnbypass(
     iface: *mut IKsPin,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsPin_fnAttemptUnbypass\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         667i32,
@@ -876,7 +859,7 @@ pub unsafe extern "system" fn IKsPin_fnGenerateConnectionEvents(
     EventMask: ULONG,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnGenerateConnectionEvents\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         677i32,
@@ -890,7 +873,7 @@ pub unsafe extern "system" fn IKsPin_fnClientSetDeviceState(
     StateOut: KSSTATE,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsPin_fnClientSetDeviceState\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/pin.c\0".as_ptr() as *const i8,
         687i32,
@@ -1175,7 +1158,7 @@ pub unsafe extern "system" fn KsPinGetCopyRelationships(
     DelegateBranch: *mut PKSPIN,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"KsPinGetCopyRelationships\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/pin.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -1307,7 +1290,7 @@ pub unsafe extern "system" fn KsPinSetPinClockTime(
     Time: LONGLONG,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"KsPinSetPinClockTime\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/pin.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -2224,7 +2207,7 @@ pub unsafe extern "C" fn KspCreatePin(
 
     AutomationTable.PropertyItemSize = core::mem::size_of::<KSPROPERTY_ITEM>() as ULONG;
     AutomationTable.PropertySets = &raw const PinPropertySet as *const _ as *mut KSPROPERTY_SET;
-    AutomationTable.PropertySetsCount = (core::mem::size_of_val(&*&raw const PinPropertySet) / core::mem::size_of::<KSPROPERTY_SET>()) as ULONG;
+    AutomationTable.PropertySetsCount = (core::mem::size_of::<[KSPROPERTY_SET; 2]>() / core::mem::size_of::<KSPROPERTY_SET>()) as ULONG;
 
     Status = KsMergeAutomationTables(
         &raw const (*(*This).Pin.Descriptor).AutomationTable as *mut PKSAUTOMATION_TABLE,

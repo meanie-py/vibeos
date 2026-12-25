@@ -10,14 +10,14 @@ pub type size_t = usize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros.
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -184,12 +184,12 @@ pub use crate::prelude::SetWindowLongPtrW as SetWindowLongPtr; // sdk alias
 // ==== end port externs ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! BkgdAttribFromAttrib { ($p0:expr $(,)?) => { (if ((((($p0 & 0x4000)) as isize == 0) as c_int)) as isize != 0 { (($p0 >> 4) & 0xF) } else { ($p0 & 0xF) }) }; }
+#[macro_export] macro_rules! BkgdAttribFromAttrib { ($p0:expr $(,)?) => { (if (((((::win32macros_rust::c_arith::c_and($p0, 0x4000i32))) as isize == 0) as c_int)) as isize != 0 { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 4i32)), 0xFi32)) } else { (::win32macros_rust::c_arith::c_and($p0, 0xFi32)) }) }; }
 #[macro_export] macro_rules! DialogBoxW { ($p0:expr, $p1:expr, $p2:expr, $p3:expr $(,)?) => { DialogBoxParamW((($p0) as _), (($p1) as _), (($p2) as _), $p3, ((0) as _)) }; }
 #[macro_export] macro_rules! MAKEWPARAM { ($p0:expr, $p1:expr $(,)?) => { (((((((((((((($p0) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) | (((((((($p1) as DWORD_PTR) & 0xffff)) as WORD)) as DWORD) << 16))) as LONG)) as DWORD)) as WPARAM) }; }
-#[macro_export] macro_rules! MakeAttrib { ($p0:expr, $p1:expr $(,)?) => { ((((($p1 & 0xF) << 4) | ($p0 & 0xF))) as USHORT) }; }
+#[macro_export] macro_rules! MakeAttrib { ($p0:expr, $p1:expr $(,)?) => { (((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_and($p1, 0xFi32)), 4i32)), (::win32macros_rust::c_arith::c_and($p0, 0xFi32))))) as USHORT) }; }
 #[macro_export] macro_rules! PropSheet_Changed { ($p0:expr, $p1:expr $(,)?) => { SendMessageW((($p0) as _), (((1024 + 104)) as _), (($p1) as WPARAM), ((0) as _)) }; }
-#[macro_export] macro_rules! TextAttribFromAttrib { ($p0:expr $(,)?) => { (if ((((($p0 & 0x4000)) as isize == 0) as c_int)) as isize != 0 { ($p0 & 0xF) } else { (($p0 >> 4) & 0xF) }) }; }
+#[macro_export] macro_rules! TextAttribFromAttrib { ($p0:expr $(,)?) => { (if (((((::win32macros_rust::c_arith::c_and($p0, 0x4000i32))) as isize == 0) as c_int)) as isize != 0 { (::win32macros_rust::c_arith::c_and($p0, 0xFi32)) } else { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr($p0, 4i32)), 0xFi32)) }) }; }
 pub use crate::{BkgdAttribFromAttrib, DialogBoxW, MAKEWPARAM, MakeAttrib, PropSheet_Changed, TextAttribFromAttrib};
 // ==== end SDK header macros ====
 

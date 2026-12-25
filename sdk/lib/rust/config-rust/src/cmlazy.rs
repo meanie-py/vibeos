@@ -282,7 +282,6 @@ pub unsafe extern "system" fn CmpCmdHiveOpen(
     let NewHive = opaque_ptr(NewHive);
     let mut Status: i32;
     let mut FileName: _UNICODE_STRING = core::mem::zeroed();
-    let mut FilePath: *mut u16;
     let mut Length: u32 = 0;
     let mut DummyNameInfo: OBJECT_NAME_INFORMATION = core::mem::zeroed();
     let mut FileNameInfo: POBJECT_NAME_INFORMATION;
@@ -336,12 +335,18 @@ pub unsafe extern "system" fn CmpCmdHiveOpen(
             return Status;
         }
 
-        Length -= core::mem::size_of::<OBJECT_NAME_INFORMATION>() as u32;
-        FilePath = (*FileNameInfo).Name.Buffer;
-        *FilePath.add((Length / core::mem::size_of::<u16>() as u32) as usize) = 0;
-        Length += core::mem::size_of::<u16>() as u32;
-
-        Length = Length + core::mem::size_of::<u16>() as u32 + (*(*FileAttributes).ObjectName).Length as u32;
+        // ZwQueryObject returned a private counted name. Inspect only its
+        // initialized units. A terminator on the source is unnecessary.
+        let Ok(append_separator) = crate::cmparse::key_parts((*FileNameInfo).Name)
+            .with_units(|text| text.last().is_some_and(|&unit| unit != 0x5c))
+        else {
+            ExFreePoolWithTag(FileNameInfo as *mut core::ffi::c_void, TAG_CM);
+            return STATUS_OBJECT_PATH_INVALID;
+        };
+        // Reserve a separator and terminator before narrowing to USHORT.
+        Length = (*FileNameInfo).Name.Length as u32
+            + 2 * core::mem::size_of::<u16>() as u32
+            + (*(*FileAttributes).ObjectName).Length as u32;
         if Length > 0xFFFF {
             ExFreePoolWithTag(FileNameInfo as *mut core::ffi::c_void, TAG_CM);
             return STATUS_OBJECT_PATH_INVALID;
@@ -362,7 +367,7 @@ pub unsafe extern "system" fn CmpCmdHiveOpen(
         RtlCopyUnicodeString(&mut FileName, &(*FileNameInfo).Name);
         ExFreePoolWithTag(FileNameInfo as *mut core::ffi::c_void, TAG_CM);
 
-        if FileName.Length > 0 && *FileName.Buffer.add((FileName.Length / core::mem::size_of::<u16>() as u16 - 1) as usize) != 0x5C {
+        if append_separator {
             *FileName.Buffer.add((FileName.Length / core::mem::size_of::<u16>() as u16) as usize) = 0x5C;
             FileName.Length += core::mem::size_of::<u16>() as u16;
             *FileName.Buffer.add((FileName.Length / core::mem::size_of::<u16>() as u16) as usize) = 0;

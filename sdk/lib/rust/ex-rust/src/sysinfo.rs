@@ -1,3 +1,5 @@
+use core::sync::atomic::{AtomicI64, AtomicU32, Ordering::SeqCst};
+use ntkrnl_sys::{locks::Mode, token::{with_token, AnyIrql, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 // Cross-crate ke/mm/ARM3 globals+recorders as link symbols (all #[no_mangle]
 // in ntoskrnl-rust). crate-split Phase 1b.
@@ -43,11 +45,7 @@ use ntkrnl_sys::ddk::{
     _ETHREAD,
     EXHANDLE,
     EX_PUSH_LOCK,
-    ExAcquirePushLockShared,
-    ExAcquireResourceExclusiveLite,
     ExGetPoolTagInfo,
-    ExReleasePushLockShared,
-    ExReleaseResourceLite,
     ExSystemExceptionFilter,
     ExUnlockHandleTableEntry,
     ExpLockHandleTableEntry,
@@ -65,9 +63,7 @@ use ntkrnl_sys::ddk::{
     IoWMIQueryAllData,
     KAFFINITY,
     KPROCESSOR_MODE,
-    KeEnterCriticalRegion,
     KeGetCurrentProcessorNumber,
-    KeLeaveCriticalRegion,
     KeQueryRuntimeProcess,
     KeQueryTimeIncrement,
     LARGE_INTEGER,
@@ -127,15 +123,15 @@ use ntkrnl_sys::ddk::{
 // cc statics now live in cc-rust (crate-split Phase 1b) — reach them by symbol
 // (statics have no calling convention, so any extern block is fine).
 extern "C" {
-    static mut CcMapDataNoWait: ULONG;
-    static mut CcMapDataWait: ULONG;
-    static mut CcPinMappedDataCount: ULONG;
-    static mut CcPinReadNoWait: ULONG;
-    static mut CcPinReadWait: ULONG;
-    static mut CcLazyWriteIos: ULONG;
-    static mut CcLazyWritePages: ULONG;
-    static mut CcDataFlushes: ULONG;
-    static mut CcDataPages: ULONG;
+    static CcMapDataNoWait: AtomicU32;
+    static CcMapDataWait: AtomicU32;
+    static CcPinMappedDataCount: AtomicU32;
+    static CcPinReadNoWait: AtomicU32;
+    static CcPinReadWait: AtomicU32;
+    static CcLazyWriteIos: AtomicU32;
+    static CcLazyWritePages: AtomicU32;
+    static CcDataFlushes: AtomicU32;
+    static CcDataPages: AtomicU32;
 }
 use crate::init::NtGlobalFlag;
 use crate::lookas::{
@@ -162,12 +158,12 @@ extern "system" {
     fn RtlMoveMemory(Destination: PVOID, Source: PVOID, Length: usize);
     static mut HandleTableListHead: LIST_ENTRY;
     static mut HandleTableListLock: EX_PUSH_LOCK;
-    static mut IoReadTransferCount: LARGE_INTEGER;
-    static mut IoWriteTransferCount: LARGE_INTEGER;
-    static mut IoOtherTransferCount: LARGE_INTEGER;
-    static mut IoReadOperationCount: ULONG;
-    static mut IoWriteOperationCount: ULONG;
-    static mut IoOtherOperationCount: ULONG;
+    static IoReadTransferCount: AtomicI64;
+    static IoWriteTransferCount: AtomicI64;
+    static IoOtherTransferCount: AtomicI64;
+    static IoReadOperationCount: AtomicU32;
+    static IoWriteOperationCount: AtomicU32;
+    static IoOtherOperationCount: AtomicU32;
     static mut ExpTimeZoneBias: LARGE_INTEGER;
     static mut ExpTimeZoneId: ULONG;
     static mut KiTimeAdjustmentEnabled: BOOLEAN;
@@ -189,6 +185,7 @@ extern "system" {
     fn MmSessionCreate(SessionId: *mut ULONG) -> NTSTATUS;
     fn MmSessionDelete(SessionId: ULONG) -> NTSTATUS;
     static mut PsIdleProcess: PEPROCESS;
+    static MmTotalFreeSystemPtes: [ULONG; 2];
 }
 extern "C" {
     fn ProbeAndCaptureUnicodeString( CapturedString: *mut _UNICODE_STRING, PreviousMode: KPROCESSOR_MODE, String: *const _UNICODE_STRING, ) -> NTSTATUS;
@@ -297,7 +294,7 @@ const SystemLogicalProcessorInformation: ULONG = 73;
 const SystemFirmwareTableInformation: ULONG = 76;
 const SystemBootEnvironmentInformation: ULONG = 90;
 
-const MAX_SYSTEM_INFO_CLASS: ULONG = 91; // size of CALL_QS
+const MAX_SYSTEM_INFO_CLASS: ULONG = 103; // size of CALL_QS
 
 // NTSTATUS values not in ntkrnl_sys::base
 const STATUS_ILLEGAL_FUNCTION: NTSTATUS = 0xC00000AFu32 as NTSTATUS;
@@ -412,7 +409,7 @@ const fn field_offset_system_numa_information_active_mask() -> usize {
 }
 
 // CONTAINING_RECORD style helper for LDR_DATA_TABLE_ENTRY whose first field is InLoadOrderLinks
-unsafe fn ldr_entry_from_links(links: *mut LIST_ENTRY) -> PLDR_DATA_TABLE_ENTRY {
+fn ldr_entry_from_links(links: *mut LIST_ENTRY) -> PLDR_DATA_TABLE_ENTRY {
     // InLoadOrderLinks is the first member of _LDR_DATA_TABLE_ENTRY, so cast directly.
     links as PLDR_DATA_TABLE_ENTRY
 }
@@ -605,6 +602,7 @@ unsafe fn ExpGetRawSMBiosTable(
         &mut DataBlockObject as *mut PVOID,
     );
     if Status < 0 {
+        DPRINT1!("IoWMIOpenBlock failed: 0x%08lx\n", Status);
         return Status;
     }
 
@@ -615,6 +613,7 @@ unsafe fn ExpGetRawSMBiosTable(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("IoWMIOpenBlock failed: 0x%08lx\n", Status);
         return Status;
     }
 
@@ -624,11 +623,13 @@ unsafe fn ExpGetRawSMBiosTable(
         u32::from_le_bytes(*b"Sfti"),
     );
     if AllData.is_null() {
+        DPRINT1!("Failed to allocate %lu bytes for SMBIOS tables\n", WMIBufSize);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     let Status = IoWMIQueryAllData(DataBlockObject, &mut WMIBufSize as *mut ULONG, AllData);
     if Status < 0 {
+        DPRINT1!("IoWMIOpenBlock failed: 0x%08lx\n", Status);
         ExFreePoolWithTag(AllData, u32::from_le_bytes(*b"Sfti"));
         return Status;
     }
@@ -884,7 +885,7 @@ unsafe fn ExpGetAcpiTable(
         let mut n: ULONG = 0;
         ExpForEachAcpiTable(|sig, _| {
             let at = n * core::mem::size_of::<ULONG>() as ULONG;
-            if at + core::mem::size_of::<ULONG>() as ULONG <= DataBufSize {
+            if at + (core::mem::size_of::<ULONG>() as ULONG) <= DataBufSize {
                 core::ptr::write_unaligned(out.add(at as usize) as *mut ULONG, sig);
             }
             n += 1;
@@ -978,14 +979,8 @@ unsafe fn ExpCopyLookasideInformation(
 #[no_mangle]
 pub unsafe extern "system" fn ExGetCurrentProcessorCpuUsage(CpuUsage: *mut ULONG) {
     let CpuUsage = opaque_ptr(CpuUsage);
-    let Prcb = KeGetCurrentPrcb() as *mut ntkrnl_sys::ddk::_KPRCB;
-    let ScaledIdle = (idle_thread_kernel_time(Prcb) as ULONGLONG) * 100;
-    let TotalTime = (*Prcb).KernelTime + (*Prcb).UserTime;
-    if TotalTime != 0 {
-        *CpuUsage = (100 - (ScaledIdle / TotalTime as ULONGLONG)) as ULONG;
-    } else {
-        *CpuUsage = 0;
-    }
+    let sample = with_token::<AnyIrql, _>(|token| ntkrnl_sys::cpu::current_times(token));
+    core::ptr::write_volatile(CpuUsage, sample.usage());
 }
 
 #[no_mangle]
@@ -997,10 +992,11 @@ pub unsafe extern "system" fn ExGetCurrentProcessorCounts(
     let IdleTime = opaque_ptr(IdleTime);
     let KernelAndUserTime = opaque_ptr(KernelAndUserTime);
     let ProcessorNumber = opaque_ptr(ProcessorNumber);
-    let Prcb = KeGetCurrentPrcb() as *mut ntkrnl_sys::ddk::_KPRCB;
-    *IdleTime = idle_thread_kernel_time(Prcb);
-    *KernelAndUserTime = (*Prcb).KernelTime + (*Prcb).UserTime;
-    *ProcessorNumber = (*Prcb).Number as ULONG;
+    // Write through caller pointers only after restoring interrupt state.
+    let sample = with_token::<AnyIrql, _>(|token| ntkrnl_sys::cpu::current_times(token));
+    core::ptr::write_volatile(IdleTime, sample.idle);
+    core::ptr::write_volatile(KernelAndUserTime, sample.total);
+    core::ptr::write_volatile(ProcessorNumber, sample.number);
 }
 
 #[no_mangle]
@@ -1114,6 +1110,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
     }
 
     if SeSinglePrivilegeCheck(SeSystemEnvironmentPrivilege, PreviousMode) == 0u8 {
+        DPRINT1!("NtQuerySystemEnvironmentValue: Caller requires the SeSystemEnvironmentPrivilege privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 
@@ -1129,12 +1126,13 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
     }
 
     let AnsiValueBuffer = ExAllocatePoolWithTag(0, MAX_ENVVAL_SIZE as usize, u32::from_le_bytes(*b"rvnE")) as PCHAR;
-    if AnsiValueBuffer.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(AnsiValueBuffer) = kernel_safety::PoolBuffer::adopt(AnsiValueBuffer, u32::from_le_bytes(*b"rvnE"), ExFreePoolWithTag) else {
         RtlFreeAnsiString(&mut AName);
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
 
-    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer);
+    let Result = HalGetEnvironmentVariable(AName.Buffer, MAX_ENVVAL_SIZE, AnsiValueBuffer.as_ptr());
     RtlFreeAnsiString(&mut AName);
 
     if Result == ESUCCESS {
@@ -1142,7 +1140,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         // _SEH2_TRY. Convert into a pool copy and copy it out fault-tolerantly.
         Status = match ntkrnl_sys::probe::OutputBounce::new(ValueBuffer as PVOID, ValueBufferLength as usize, PreviousMode) {
             Ok(bounce) => {
-                RtlInitAnsiString(&mut AValue, AnsiValueBuffer);
+                RtlInitAnsiString(&mut AValue, AnsiValueBuffer.as_ptr());
                 RtlInitEmptyUnicodeString(&mut WValue, bounce.buffer() as PWSTR, ValueBufferLength as USHORT);
                 let mut status = RtlAnsiStringToUnicodeString(&mut WValue, &AValue, 0u8);
                 if let Err(s) = bounce.finish(status) {
@@ -1160,7 +1158,7 @@ pub unsafe extern "system" fn NtQuerySystemEnvironmentValue(
         Status = STATUS_UNSUCCESSFUL;
     }
 
-    ExFreePoolWithTag(AnsiValueBuffer as PVOID, u32::from_le_bytes(*b"rvnE"));
+    drop(AnsiValueBuffer);
     Status
 }
 
@@ -1192,6 +1190,7 @@ pub unsafe extern "system" fn NtSetSystemEnvironmentValue(
                     }
                 }
             } else {
+                DPRINT1!("NtSetSystemEnvironmentValue: Caller requires the SeSystemEnvironmentPrivilege privilege!\n");
                 Status = STATUS_PRIVILEGE_NOT_HELD;
             }
             ReleaseCapturedUnicodeString(&CapturedValue, PreviousMode);
@@ -1302,12 +1301,12 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     let mut IdleUser: ULONG = 0;
     let IdleKernel = KeQueryRuntimeProcess(&mut (*TheIdleProcess).Pcb, &mut IdleUser);
     (*Spi).IdleProcessTime.QuadPart = UInt32x32To64(IdleKernel, KeMaximumIncrement) as i64;
-    (*Spi).IoReadTransferCount = IoReadTransferCount;
-    (*Spi).IoWriteTransferCount = IoWriteTransferCount;
-    (*Spi).IoOtherTransferCount = IoOtherTransferCount;
-    (*Spi).IoReadOperationCount = IoReadOperationCount;
-    (*Spi).IoWriteOperationCount = IoWriteOperationCount;
-    (*Spi).IoOtherOperationCount = IoOtherOperationCount;
+    (*Spi).IoReadTransferCount.QuadPart = IoReadTransferCount.load(SeqCst);
+    (*Spi).IoWriteTransferCount.QuadPart = IoWriteTransferCount.load(SeqCst);
+    (*Spi).IoOtherTransferCount.QuadPart = IoOtherTransferCount.load(SeqCst);
+    (*Spi).IoReadOperationCount = IoReadOperationCount.load(SeqCst);
+    (*Spi).IoWriteOperationCount = IoWriteOperationCount.load(SeqCst);
+    (*Spi).IoOtherOperationCount = IoOtherOperationCount.load(SeqCst);
 
     for i in 0..KeNumberProcessors as usize {
         let Prcb = KiProcessorBlock[i];
@@ -1359,7 +1358,7 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
         &mut (*Spi).NonPagedPoolFrees,
         &mut (*Spi).NonPagedPoolLookasideHits,
     );
-    (*Spi).FreeSystemPtes = 0;
+    (*Spi).FreeSystemPtes = MmTotalFreeSystemPtes[SystemPteSpace as usize];
     (*Spi).ResidentSystemCodePage = 0;
     (*Spi).TotalSystemDriverPages = 0;
     (*Spi).Spare3Count = 0;
@@ -1375,13 +1374,13 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     (*Spi).CcFastMdlReadWait = 0;
     (*Spi).CcFastMdlReadResourceMiss = 0;
     (*Spi).CcFastMdlReadNotPossible = 0;
-    (*Spi).CcMapDataNoWait = CcMapDataNoWait;
-    (*Spi).CcMapDataWait = CcMapDataWait;
+    (*Spi).CcMapDataNoWait = CcMapDataNoWait.load(SeqCst);
+    (*Spi).CcMapDataWait = CcMapDataWait.load(SeqCst);
     (*Spi).CcMapDataNoWaitMiss = 0;
     (*Spi).CcMapDataWaitMiss = 0;
-    (*Spi).CcPinMappedDataCount = CcPinMappedDataCount;
-    (*Spi).CcPinReadNoWait = CcPinReadNoWait;
-    (*Spi).CcPinReadWait = CcPinReadWait;
+    (*Spi).CcPinMappedDataCount = CcPinMappedDataCount.load(SeqCst);
+    (*Spi).CcPinReadNoWait = CcPinReadNoWait.load(SeqCst);
+    (*Spi).CcPinReadWait = CcPinReadWait.load(SeqCst);
     (*Spi).CcPinReadNoWaitMiss = 0;
     (*Spi).CcPinReadWaitMiss = 0;
     (*Spi).CcCopyReadNoWait = 0;
@@ -1393,10 +1392,10 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
     (*Spi).CcMdlReadNoWaitMiss = 0;
     (*Spi).CcMdlReadWaitMiss = 0;
     (*Spi).CcReadAheadIos = 0;
-    (*Spi).CcLazyWriteIos = CcLazyWriteIos;
-    (*Spi).CcLazyWritePages = CcLazyWritePages;
-    (*Spi).CcDataFlushes = CcDataFlushes;
-    (*Spi).CcDataPages = CcDataPages;
+    (*Spi).CcLazyWriteIos = CcLazyWriteIos.load(SeqCst);
+    (*Spi).CcLazyWritePages = CcLazyWritePages.load(SeqCst);
+    (*Spi).CcDataFlushes = CcDataFlushes.load(SeqCst);
+    (*Spi).CcDataPages = CcDataPages.load(SeqCst);
 
     (*Spi).ContextSwitches = 0;
     (*Spi).FirstLevelTbFills = 0;
@@ -1408,7 +1407,9 @@ unsafe extern "C" fn QSI_SystemPerformanceInformation(Buffer: PVOID, Size: ULONG
             (*Spi).ContextSwitches += KeGetContextSwitches(Prcb);
             (*Spi).FirstLevelTbFills += (*Prcb).KeFirstLevelTbFills;
             (*Spi).SecondLevelTbFills += (*Prcb).KeSecondLevelTbFills;
-            (*Spi).SystemCalls += (*Prcb).KeSystemCalls;
+            (*Spi).SystemCalls = (*Spi).SystemCalls.wrapping_add(
+                ntkrnl_sys::cpu::CpuCounter::SystemCall.sample(Prcb.cast()),
+            );
         }
     }
 
@@ -1439,17 +1440,33 @@ unsafe extern "C" fn QSI_SystemTimeOfDayInformation(Buffer: PVOID, Size: ULONG, 
 }
 
 // Class 4
-unsafe extern "C" fn QSI_SystemPathInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPathInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 
-// Class 5 — full process+thread enumeration. Walks PsGetNextProcess(), per-process
+// Class 5 and class 57 (extended thread records) — full process+thread enumeration. Walks PsGetNextProcess(), per-process
 // walks Pcb.ThreadListHead. Original C body is wrapped in _SEH2_TRY/_SEH2_EXCEPT
 // (caller-supplied buffer); under DUMMY_PSEH the handler is dead so we omit it.
-unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+unsafe extern "C" fn QSI_SystemProcessInformation<const EXTENDED: bool>(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        query_process_information(&mut run, Buffer, Size, ReqSize, EXTENDED)
+    })
+}
+
+unsafe fn query_process_information(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
+    Buffer: PVOID,
+    Size: ULONG,
+    ReqSize: *mut ULONG,
+    extended: bool,
+) -> NTSTATUS {
     let proc_size = core::mem::size_of::<_SYSTEM_PROCESS_INFORMATION>() as ULONG;
-    let thread_size = core::mem::size_of::<_SYSTEM_THREAD_INFORMATION>() as ULONG;
+    let thread_size = if extended {
+        core::mem::size_of::<ntkrnl_sys::ddk::_SYSTEM_EXTENDED_THREAD_INFORMATION>()
+    } else {
+        core::mem::size_of::<_SYSTEM_THREAD_INFORMATION>()
+    } as ULONG;
 
     *ReqSize = proc_size;
     let mut Overflow: BOOLEAN = (Size < proc_size) as BOOLEAN;
@@ -1469,22 +1486,21 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
     loop {
         SpiCurrent = Current as PSYSTEM_PROCESS_INFORMATION;
 
-        KeEnterCriticalRegion();
-        ExAcquirePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
+        // The idle process is permanent. PsGetNextProcess retains each
+        // subsequent process until we advance outside this scope.
+        run.with_push_lock((&raw mut (*Process).ProcessLock).cast(), Mode::Shared, || {
+            let pcb_thread_list_head = core::ptr::addr_of_mut!((*Process).Pcb.ThreadListHead);
+            let zombie = (*Process).__bindgen_anon_2.__bindgen_anon_1.ProcessExiting() != 0
+                && (*Process).Pcb.Header.SignalState != 0
+                && (*Process).ActiveThreads == 0
+                && (*pcb_thread_list_head).Flink == pcb_thread_list_head;
+            let mut ProcessImageName: PUNICODE_STRING = core::ptr::null_mut();
 
-        let pcb_thread_list_head = core::ptr::addr_of_mut!((*Process).Pcb.ThreadListHead);
-        let zombie = (*Process).__bindgen_anon_2.__bindgen_anon_1.ProcessExiting() != 0
-            && (*Process).Pcb.Header.SignalState != 0
-            && (*Process).ActiveThreads == 0
-            && (*pcb_thread_list_head).Flink == pcb_thread_list_head;
-        let mut ProcessImageName: PUNICODE_STRING = core::ptr::null_mut();
-
-        if zombie {
-            CurrentSize = 0;
-            ImageNameMaximumLength = 0;
-            ExReleasePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
-            KeLeaveCriticalRegion();
-        } else {
+            if zombie {
+                CurrentSize = 0;
+                ImageNameMaximumLength = 0;
+                return;
+            }
             let mut ThreadsCount: ULONG = 0;
             let mut entry = (*pcb_thread_list_head).Flink;
             while entry != pcb_thread_list_head {
@@ -1607,7 +1623,20 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
                     (*ThreadInfo).ThreadState = kthread_state(CurrentThread) as ULONG;
                     (*ThreadInfo).WaitReason = (*CurrentThread).Tcb.WaitReason as ULONG;
 
-                    ThreadInfo = ThreadInfo.add(1);
+                    if extended {
+                        // The extended record begins with the plain one.
+                        let info = ThreadInfo as *mut ntkrnl_sys::ddk::_SYSTEM_EXTENDED_THREAD_INFORMATION;
+                        (*info).StackBase = (*CurrentThread).Tcb.StackBase as PVOID;
+                        (*info).StackLimit = (*CurrentThread).Tcb.StackLimit as PVOID;
+                        (*info).Win32StartAddress = if (*CurrentThread).Win32StartAddress.is_null() {
+                            ethread_start_address(CurrentThread)
+                        } else {
+                            (*CurrentThread).Win32StartAddress
+                        };
+                        (*info).TebBase = (*CurrentThread).Tcb.Teb as PVOID;
+                    }
+
+                    ThreadInfo = (ThreadInfo as *mut u8).add(thread_size as usize) as PSYSTEM_THREAD_INFORMATION;
                     entry = (*entry).Flink;
                 }
 
@@ -1622,10 +1651,7 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
             if !ProcessImageName.is_null() {
                 ExFreePoolWithTag(ProcessImageName as PVOID, TAG_SEPA);
             }
-
-            ExReleasePushLockShared(core::ptr::addr_of_mut!((*Process).ProcessLock) as *mut _);
-            KeLeaveCriticalRegion();
-        }
+        });
 
         // Skip:
         if Process == PsIdleProcess {
@@ -1654,7 +1680,7 @@ unsafe extern "C" fn QSI_SystemProcessInformation(Buffer: PVOID, Size: ULONG, Re
 
 
 // Class 6
-unsafe extern "C" fn QSI_SystemCallCountInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemCallCountInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1686,11 +1712,19 @@ unsafe extern "C" fn QSI_SystemProcessorPerformanceInformation(Buffer: PVOID, Si
         let Prcb = KiProcessorBlock[i];
         let total = idle_thread_kernel_time(Prcb) + idle_thread_user_time(Prcb);
         (*Spi).IdleTime.QuadPart = UInt32x32To64(total, KeMaximumIncrement) as i64;
-        (*Spi).KernelTime.QuadPart = UInt32x32To64((*Prcb).KernelTime, KeMaximumIncrement) as i64;
-        (*Spi).UserTime.QuadPart = UInt32x32To64((*Prcb).UserTime, KeMaximumIncrement) as i64;
-        (*Spi).DpcTime.QuadPart = UInt32x32To64((*Prcb).DpcTime, KeMaximumIncrement) as i64;
-        (*Spi).InterruptTime.QuadPart = UInt32x32To64((*Prcb).InterruptTime, KeMaximumIncrement) as i64;
-        (*Spi).InterruptCount = (*Prcb).InterruptCount;
+        (*Spi).KernelTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::KernelTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).UserTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::UserTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).DpcTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::DpcTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).InterruptTime.QuadPart = UInt32x32To64(
+            ntkrnl_sys::cpu::CpuCounter::InterruptTime.sample(Prcb.cast()), KeMaximumIncrement,
+        ) as i64;
+        (*Spi).InterruptCount = ntkrnl_sys::cpu::CpuCounter::Interrupt.sample(Prcb.cast());
         Spi = Spi.add(1);
     }
     STATUS_SUCCESS
@@ -1727,43 +1761,43 @@ unsafe extern "C" fn SSI_SystemFlagsInformation(Buffer: PVOID, Size: ULONG) -> N
 }
 
 // Class 10
-unsafe extern "C" fn QSI_SystemCallTimeInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemCallTimeInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 11
 unsafe extern "C" fn QSI_SystemModuleInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
-    KeEnterCriticalRegion();
-    ExAcquireResourceExclusiveLite(&raw mut PsLoadedModuleResource, 1u8);
-    let Status = ExpQueryModuleInformation(
-        &raw mut PsLoadedModuleList,
-        &raw mut MmLoadedUserImageList,
-        Buffer as PRTL_PROCESS_MODULES,
-        Size,
-        ReqSize,
-    );
-    ExReleaseResourceLite(&raw mut PsLoadedModuleResource);
-    KeLeaveCriticalRegion();
-    Status
+    // The module lists are readable only after successful acquisition.
+    with_token::<BelowDispatch, _>(|mut token| {
+        token.with_resource(&raw mut PsLoadedModuleResource, Mode::Exclusive, true, || {
+            ExpQueryModuleInformation(
+                &raw mut PsLoadedModuleList,
+                &raw mut MmLoadedUserImageList,
+                Buffer as PRTL_PROCESS_MODULES,
+                Size,
+                ReqSize,
+            )
+        }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES)
+    })
 }
 
 // Class 12
-unsafe extern "C" fn QSI_SystemLocksInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemLocksInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 13
-unsafe extern "C" fn QSI_SystemStackTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemStackTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 14
-unsafe extern "C" fn QSI_SystemPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 15
-unsafe extern "C" fn QSI_SystemNonPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemNonPagedPoolInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1797,71 +1831,69 @@ unsafe extern "C" fn QSI_SystemHandleInformation(Buffer: PVOID, Size: ULONG, Req
     (*HandleInformation).NumberOfHandles = 0;
     let mut Index: ULONG = 0;
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock((&raw mut HandleTableListLock).cast(), Mode::Shared, || {
+            let head = core::ptr::addr_of_mut!(HandleTableListHead);
+            let mut next = (*head).Flink;
+            while next != head {
+                // CONTAINING_RECORD(next, HANDLE_TABLE, HandleTableList)
+                let HandleTable = (next as *mut u8)
+                    .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
+                    as *mut _HANDLE_TABLE;
 
-    let head = core::ptr::addr_of_mut!(HandleTableListHead);
-    let mut next = (*head).Flink;
-    while next != head {
-        // CONTAINING_RECORD(next, HANDLE_TABLE, HandleTableList)
-        let HandleTable = (next as *mut u8)
-            .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
-            as *mut _HANDLE_TABLE;
-
-        let mut Handle: EXHANDLE = core::mem::zeroed();
-        loop {
-            let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
-            if Entry.is_null() {
-                break;
-            }
-
-            let Object = (*Entry).__bindgen_anon_1.Object;
-            let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
-            if !Object.is_null() && NextFreeTableEntry != -2 {
-                (*HandleInformation).NumberOfHandles += 1;
-
-                if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
-                    *ReqSize += core::mem::size_of::<_SYSTEM_HANDLE_TABLE_ENTRY_INFO>() as ULONG;
-                    if *ReqSize > Size {
-                        Status = STATUS_INFO_LENGTH_MISMATCH;
-                    } else {
-                        let Hdr = ObpGetHandleObject(Entry);
-                        let entry_ptr =
-                            core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
-                        (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR as USHORT;
-                        (*entry_ptr).CreatorBackTraceIndex = 0;
-                        // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
-                        (*entry_ptr).ObjectTypeIndex = 0;
-                        (*entry_ptr).HandleAttributes =
-                            ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as UCHAR;
-                        (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR as USHORT;
-                        (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
-                        (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
-                        Index += 1;
+                let mut Handle: EXHANDLE = core::mem::zeroed();
+                loop {
+                    let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
+                    if Entry.is_null() {
+                        break;
                     }
 
-                    ExUnlockHandleTableEntry(HandleTable, Entry);
+                    let Object = (*Entry).__bindgen_anon_1.Object;
+                    let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
+                    if !Object.is_null() && NextFreeTableEntry != -2 {
+                        (*HandleInformation).NumberOfHandles += 1;
+
+                        if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
+                            *ReqSize += core::mem::size_of::<_SYSTEM_HANDLE_TABLE_ENTRY_INFO>() as ULONG;
+                            if *ReqSize > Size {
+                                Status = STATUS_INFO_LENGTH_MISMATCH;
+                            } else {
+                                let Hdr = ObpGetHandleObject(Entry);
+                                let entry_ptr =
+                                    core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
+                                (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR as USHORT;
+                                (*entry_ptr).CreatorBackTraceIndex = 0;
+                                // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
+                                (*entry_ptr).ObjectTypeIndex = 0;
+                                (*entry_ptr).HandleAttributes =
+                                    ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as UCHAR;
+                                (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR as USHORT;
+                                (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
+                                (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
+                                Index += 1;
+                            }
+
+                            ExUnlockHandleTableEntry(HandleTable, Entry);
+                        }
+                    }
+
+                    // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
+                    // on every arch, so the old step skipped every other handle on 64-bit.
+                    let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
+                    Handle.__bindgen_anon_1.set_Index(NextIndex);
                 }
+
+                next = (*next).Flink;
             }
-
-            // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
-            // on every arch, so the old step skipped every other handle on 64-bit.
-            let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
-            Handle.__bindgen_anon_1.set_Index(NextIndex);
-        }
-
-        next = (*next).Flink;
-    }
-
-    ExReleasePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
-    KeLeaveCriticalRegion();
+        })
+    });
     ExUnlockUserBuffer(Mdl);
 
     Status
 }
 
 // Class 17
-unsafe extern "C" fn QSI_SystemObjectInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemObjectInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1883,12 +1915,12 @@ unsafe extern "C" fn QSI_SystemPageFileInformation(Buffer: PVOID, Size: ULONG, R
 }
 
 // Class 19
-unsafe extern "C" fn QSI_SystemVdmInstemulInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVdmInstemulInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 20
-unsafe extern "C" fn QSI_SystemVdmBopInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVdmBopInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -1963,7 +1995,7 @@ unsafe extern "C" fn QSI_SystemDpcBehaviorInformation(Buffer: PVOID, Size: ULONG
 }
 
 // Class 24 S
-unsafe extern "C" fn SSI_SystemDpcBehaviorInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemDpcBehaviorInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2073,22 +2105,22 @@ unsafe extern "C" fn SSI_SystemTimeAdjustmentInformation(Buffer: PVOID, Size: UL
 }
 
 // Class 29
-unsafe extern "C" fn QSI_SystemSummaryMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemSummaryMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 30
-unsafe extern "C" fn QSI_SystemMirrorMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemMirrorMemoryInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 31
-unsafe extern "C" fn QSI_SystemPerformanceTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPerformanceTraceInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 32
-unsafe extern "C" fn QSI_SystemObsolete0(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemObsolete0(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2105,7 +2137,9 @@ unsafe extern "C" fn QSI_SystemExceptionInformation(Buffer: PVOID, Size: ULONG, 
         let Prcb = KiProcessorBlock[i];
         if !Prcb.is_null() {
             AlignmentFixupCount += (*Prcb).KeAlignmentFixupCount;
-            ExceptionDispatchCount += (*Prcb).KeExceptionDispatchCount;
+            ExceptionDispatchCount = ExceptionDispatchCount.wrapping_add(
+                ntkrnl_sys::cpu::CpuCounter::ExceptionDispatch.sample(Prcb.cast()),
+            );
             // sysinfo.c: `#ifndef _M_ARM` (32-bit ARM) — arm64 counts it too.
             FloatingEmulationCount += (*Prcb).KeFloatingEmulationCount;
         }
@@ -2119,7 +2153,7 @@ unsafe extern "C" fn QSI_SystemExceptionInformation(Buffer: PVOID, Size: ULONG, 
 }
 
 // Class 34
-unsafe extern "C" fn QSI_SystemCrashDumpStateInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemCrashDumpStateInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2181,7 +2215,7 @@ unsafe extern "C" fn QSI_SystemRegistryQuotaInformation(Buffer: PVOID, Size: ULO
 }
 
 // Class 37 S
-unsafe extern "C" fn SSI_SystemRegistryQuotaInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemRegistryQuotaInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2285,12 +2319,12 @@ unsafe extern "C" fn SSI_SystemPrioritySeperation(Buffer: PVOID, Size: ULONG) ->
 }
 
 // Class 40
-unsafe extern "C" fn QSI_SystemVerifierAddDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVerifierAddDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 41
-unsafe extern "C" fn QSI_SystemVerifierRemoveDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVerifierRemoveDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2305,7 +2339,7 @@ unsafe extern "C" fn QSI_SystemProcessorIdleInformation(_Buffer: PVOID, Size: UL
 }
 
 // Class 43
-unsafe extern "C" fn QSI_SystemLegacyDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemLegacyDriverInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2334,6 +2368,48 @@ unsafe extern "C" fn SSI_SystemCurrentTimeZoneInformation(Buffer: PVOID, Size: U
         Err(s) => return s,
     };
     ExpSetTimeZoneInformation(&mut TimeZone)
+}
+
+/// `RTL_DYNAMIC_TIME_ZONE_INFORMATION`, the buffer of class 102.
+#[repr(C)]
+struct DynamicTimeZone {
+    Zone: RTL_TIME_ZONE_INFORMATION,
+    TimeZoneKeyName: [u16; 128],
+    DynamicDaylightTimeDisabled: BOOLEAN,
+}
+const _: () = core::assert!(core::mem::size_of::<DynamicTimeZone>() == 432);
+
+extern "system" {
+    fn RtlQueryDynamicTimeZoneInformation(Information: *mut DynamicTimeZone) -> NTSTATUS;
+}
+
+// Class 102 Q. Exceeds upstream, which fills only the zone and leaves the key name and the
+// daylight switch as the caller had them: they come from the registry here, where
+// RtlSetDynamicTimeZoneInformation puts them.
+unsafe extern "C" fn QSI_SystemDynamicTimeZoneInformation(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+    const NEED: usize = core::mem::size_of::<DynamicTimeZone>();
+    *ReqSize = NEED as ULONG;
+    if Size as usize != NEED {
+        return STATUS_INFO_LENGTH_MISMATCH;
+    }
+    let mut Information: DynamicTimeZone = core::mem::zeroed();
+    let Status = RtlQueryDynamicTimeZoneInformation(&mut Information);
+    if Status < 0 {
+        return Status;
+    }
+    // The zone in force, as class 44 reports it.
+    Information.Zone = core::ptr::read(&raw const ExpTimeZoneInfo);
+    core::ptr::copy_nonoverlapping(&raw const Information as *const u8, Buffer as *mut u8, NEED);
+    STATUS_SUCCESS
+}
+
+// Class 102 S. Like class 44, this makes a zone the registry already holds the running one; the
+// key name and the daylight switch have no kernel state of their own.
+unsafe extern "C" fn SSI_SystemDynamicTimeZoneInformation(Buffer: PVOID, Size: ULONG) -> NTSTATUS {
+    if (Size as usize) < core::mem::size_of::<DynamicTimeZone>() {
+        return STATUS_INFO_LENGTH_MISMATCH;
+    }
+    SSI_SystemCurrentTimeZoneInformation(Buffer, Size)
 }
 
 // Class 45
@@ -2387,7 +2463,7 @@ unsafe extern "C" fn QSI_SystemLookasideInformation(Buffer: PVOID, Size: ULONG, 
 }
 
 // Class 46 S
-unsafe extern "C" fn SSI_SystemTimeSlipNotification(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemTimeSlipNotification(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2431,7 +2507,7 @@ unsafe extern "C" fn SSI_SystemSessionDetach(Buffer: PVOID, Size: ULONG) -> NTST
 }
 
 // Class 49
-unsafe extern "C" fn QSI_SystemSessionInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemSessionInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2482,22 +2558,22 @@ unsafe extern "C" fn QSI_SystemBootEnvironmentInformation(Buffer: PVOID, Size: U
 }
 
 // Class 51 Q
-unsafe extern "C" fn QSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 51 S
-unsafe extern "C" fn SSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemVerifierInformation(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 52 S
-unsafe extern "C" fn SSI_SystemVerifierThunkExtend(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
+extern "C" fn SSI_SystemVerifierThunkExtend(_Buffer: PVOID, _Size: ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 53
-unsafe extern "C" fn QSI_SystemSessionProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemSessionProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
@@ -2537,18 +2613,21 @@ unsafe extern "C" fn QSI_SystemNumaProcessorMap(Buffer: PVOID, Size: ULONG, ReqS
 }
 
 // Class 56
-unsafe extern "C" fn QSI_SystemPrefetcherInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
+extern "C" fn QSI_SystemPrefetcherInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
     STATUS_NOT_IMPLEMENTED
 }
 
 // Class 57
-unsafe extern "C" fn QSI_SystemExtendedProcessInformation(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
-}
+// QSI_SystemProcessInformation::<true>
 
 // Class 58
-unsafe extern "C" fn QSI_SystemRecommendedSharedDataAlignment(_Buffer: PVOID, _Size: ULONG, _ReqSize: *mut ULONG) -> NTSTATUS {
-    STATUS_NOT_IMPLEMENTED
+unsafe extern "C" fn QSI_SystemRecommendedSharedDataAlignment(Buffer: PVOID, Size: ULONG, ReqSize: *mut ULONG) -> NTSTATUS {
+    *ReqSize = core::mem::size_of::<ULONG>() as ULONG;
+    if Size < *ReqSize {
+        return STATUS_INFO_LENGTH_MISMATCH;
+    }
+    core::ptr::write_unaligned(Buffer as *mut ULONG, ntkrnl_sys::ddk::KeGetRecommendedSharedDataAlignment());
+    STATUS_SUCCESS
 }
 
 // Class 60
@@ -2617,64 +2696,62 @@ unsafe extern "C" fn QSI_SystemExtendedHandleInformation(Buffer: PVOID, Size: UL
     (*HandleInformation).NumberOfHandles = 0;
     let mut Index: ULONG = 0;
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock((&raw mut HandleTableListLock).cast(), Mode::Shared, || {
+            let head = core::ptr::addr_of_mut!(HandleTableListHead);
+            let mut next = (*head).Flink;
+            while next != head {
+                let HandleTable = (next as *mut u8)
+                    .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
+                    as *mut _HANDLE_TABLE;
 
-    let head = core::ptr::addr_of_mut!(HandleTableListHead);
-    let mut next = (*head).Flink;
-    while next != head {
-        let HandleTable = (next as *mut u8)
-            .sub(core::mem::offset_of!(_HANDLE_TABLE, HandleTableList))
-            as *mut _HANDLE_TABLE;
-
-        let mut Handle: EXHANDLE = core::mem::zeroed();
-        loop {
-            let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
-            if Entry.is_null() {
-                break;
-            }
-
-            let Object = (*Entry).__bindgen_anon_1.Object;
-            let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
-            if !Object.is_null() && NextFreeTableEntry != -2 {
-                (*HandleInformation).NumberOfHandles += 1;
-
-                if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
-                    *ReqSize += core::mem::size_of::<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>() as ULONG;
-                    if *ReqSize > Size {
-                        Status = STATUS_INFO_LENGTH_MISMATCH;
-                    } else {
-                        let Hdr = ObpGetHandleObject(Entry);
-                        let entry_ptr =
-                            core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
-                        (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR;
-                        (*entry_ptr).CreatorBackTraceIndex = 0;
-                        // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
-                        (*entry_ptr).ObjectTypeIndex = 0;
-                        (*entry_ptr).HandleAttributes =
-                            ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as ULONG;
-                        (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR;
-                        (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
-                        (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
-                        (*entry_ptr).Reserved = 0;
-                        Index += 1;
+                let mut Handle: EXHANDLE = core::mem::zeroed();
+                loop {
+                    let Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
+                    if Entry.is_null() {
+                        break;
                     }
 
-                    ExUnlockHandleTableEntry(HandleTable, Entry);
+                    let Object = (*Entry).__bindgen_anon_1.Object;
+                    let NextFreeTableEntry = (*Entry).__bindgen_anon_2.NextFreeTableEntry;
+                    if !Object.is_null() && NextFreeTableEntry != -2 {
+                        (*HandleInformation).NumberOfHandles += 1;
+
+                        if ExpLockHandleTableEntry(HandleTable, Entry) != 0 {
+                            *ReqSize += core::mem::size_of::<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>() as ULONG;
+                            if *ReqSize > Size {
+                                Status = STATUS_INFO_LENGTH_MISMATCH;
+                            } else {
+                                let Hdr = ObpGetHandleObject(Entry);
+                                let entry_ptr =
+                                    core::ptr::addr_of_mut!((*HandleInformation).Handles[0]).add(Index as usize);
+                                (*entry_ptr).UniqueProcessId = (*HandleTable).UniqueProcessId as ULONG_PTR;
+                                (*entry_ptr).CreatorBackTraceIndex = 0;
+                                // FIXME: ObjectHeader->Type->Index — Type field corrupted; mirrors C #if 0.
+                                (*entry_ptr).ObjectTypeIndex = 0;
+                                (*entry_ptr).HandleAttributes =
+                                    ((*Entry).__bindgen_anon_1.ObAttributes as ULONG_PTR & OBJ_HANDLE_ATTRIBUTES as ULONG_PTR) as ULONG;
+                                (*entry_ptr).HandleValue = Handle.GenericHandleOverlay as ULONG_PTR;
+                                (*entry_ptr).Object = core::ptr::addr_of_mut!((*Hdr).Body) as PVOID;
+                                (*entry_ptr).GrantedAccess = ntkrnl_sys::macros::ObpHandleGrantedAccess(Entry);
+                                (*entry_ptr).Reserved = 0;
+                                Index += 1;
+                            }
+
+                            ExUnlockHandleTableEntry(HandleTable, Entry);
+                        }
+                    }
+
+                    // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
+                    // on every arch, so the old step skipped every other handle on 64-bit.
+                    let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
+                    Handle.__bindgen_anon_1.set_Index(NextIndex);
                 }
+
+                next = (*next).Flink;
             }
-
-            // Index++, not Value += sizeof(HANDLE): handle values step by 4 (two tag bits)
-            // on every arch, so the old step skipped every other handle on 64-bit.
-            let NextIndex = Handle.__bindgen_anon_1.Index() + 1;
-            Handle.__bindgen_anon_1.set_Index(NextIndex);
-        }
-
-        next = (*next).Flink;
-    }
-
-    ExReleasePushLockShared(core::ptr::addr_of_mut!(HandleTableListLock) as *mut _);
-    KeLeaveCriticalRegion();
+        })
+    });
     ExUnlockUserBuffer(Mdl);
 
     Status
@@ -2832,7 +2909,7 @@ static CALL_QS: [QssiCalls; MAX_SYSTEM_INFO_CLASS as usize] = {
     t[2] = si_qx(QSI_SystemPerformanceInformation);
     t[3] = si_qx(QSI_SystemTimeOfDayInformation);
     t[4] = si_qx(QSI_SystemPathInformation);
-    t[5] = si_qx(QSI_SystemProcessInformation);
+    t[5] = si_qx(QSI_SystemProcessInformation::<false>);
     t[6] = si_qx(QSI_SystemCallCountInformation);
     t[7] = si_qx(QSI_SystemDeviceInformation);
     t[8] = si_qx(QSI_SystemProcessorPerformanceInformation);
@@ -2884,7 +2961,7 @@ static CALL_QS: [QssiCalls; MAX_SYSTEM_INFO_CLASS as usize] = {
     t[54] = si_xs(SSI_SystemLoadGdiDriverInSystemSpace);
     t[55] = si_qx(QSI_SystemNumaProcessorMap);
     t[56] = si_qx(QSI_SystemPrefetcherInformation);
-    t[57] = si_qx(QSI_SystemExtendedProcessInformation);
+    t[57] = si_qx(QSI_SystemProcessInformation::<true>);
     t[58] = si_qx(QSI_SystemRecommendedSharedDataAlignment);
     t[60] = si_qx(QSI_SystemNumaAvailableMemory);
     t[64] = si_qx(QSI_SystemExtendedHandleInformation);
@@ -2892,10 +2969,16 @@ static CALL_QS: [QssiCalls; MAX_SYSTEM_INFO_CLASS as usize] = {
     t[73] = si_qx(QSI_SystemLogicalProcessorInformation);
     t[76] = si_qx(QSI_SystemFirmwareTableInformation);
     t[90] = si_qx(QSI_SystemBootEnvironmentInformation);
+    // 91..=101 are not implemented: see LAST_CONTIGUOUS_CLASS.
+    t[102] = si_qs(QSI_SystemDynamicTimeZoneInformation, SSI_SystemDynamicTimeZoneInformation);
     t
 };
 
 unsafe impl Sync for QssiCalls {}
+
+/// Up to here an empty table entry is a class we know and have not written
+/// (STATUS_NOT_IMPLEMENTED). Past it, it is a class we do not have (STATUS_INVALID_INFO_CLASS).
+const LAST_CONTIGUOUS_CLASS: ULONG = 90;
 
 // =============================================================================
 // Public NtQuerySystemInformation / NtSetSystemInformation
@@ -2933,14 +3016,14 @@ unsafe fn query_through_bounce(
     let _guard = ntkrnl_sys::probe::PoolAllocGuard::new(kbuf, TAG_QSI_BOUNCE);
     ntkrnl_sys::probe::safe_copy_raw(kbuf, user_buffer, length as usize)?;
     let status = query(kbuf, length, req_size);
-    if class == SystemProcessInformation {
+    if matches!(class, SystemProcessInformation | SystemExtendedProcessInformation) {
         rebase_process_image_names(kbuf, user_buffer, length);
     }
     ntkrnl_sys::probe::safe_copy_raw(user_buffer, kbuf, length as usize)?;
     Ok(status)
 }
 
-/// SystemProcessInformation is the one class that stores a pointer INTO the buffer
+/// The two process lists (classes 5 and 57) are the only classes that store a pointer INTO the buffer
 /// (`ImageName.Buffer` points at the name it appends after each entry), so a bounced
 /// query has to move those pointers from the pool copy to the caller's buffer.
 unsafe fn rebase_process_image_names(kbuf: PVOID, user_buffer: PVOID, length: ULONG) {
@@ -2977,7 +3060,10 @@ pub unsafe extern "system" fn NtQuerySystemInformation(
     let mut Alignment = core::mem::align_of::<ULONG>() as ULONG;
     let PreviousMode = ExGetPreviousMode();
 
-    if SystemInformationClass >= MAX_SYSTEM_INFO_CLASS {
+    if SystemInformationClass >= MAX_SYSTEM_INFO_CLASS
+        || (SystemInformationClass > LAST_CONTIGUOUS_CLASS
+            && CALL_QS[SystemInformationClass as usize].Query.is_none())
+    {
         return STATUS_INVALID_INFO_CLASS;
     }
 

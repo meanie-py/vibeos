@@ -36,18 +36,18 @@ pub use core::ptr::{addr_of, addr_of_mut};
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
 // `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -517,7 +517,7 @@ pub static mut __wine_dbch___default: *mut __wine_debug_channel =
 // ==== end wine debug channels ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! D3DCOLOR_XRGB { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { (((((((0xff & 0xff) << 24) | (($p0 & 0xff) << 16)) | (($p1 & 0xff) << 8)) | ($p2 & 0xff))) as D3DCOLOR) }; } // gen:aecb8a351e0c
+#[macro_export] macro_rules! D3DCOLOR_XRGB { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { (((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or((::win32macros_rust::c_arith::c_or(((0xffi32 & 0xffi32) << 24i32), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_and($p0, 0xffi32)), 16i32)))), (::win32macros_rust::c_arith::c_shl((::win32macros_rust::c_arith::c_and($p1, 0xffi32)), 8i32)))), (::win32macros_rust::c_arith::c_and($p2, 0xffi32))))) as D3DCOLOR) }; } // gen:c1df0fc36112
 #[macro_export] macro_rules! ICDecompressBegin { ($p0:expr, $p1:expr, $p2:expr $(,)?) => { ICSendMessage((($p0) as _), ((((0x4000 + 0x0000) + 12)) as _), (($p1) as DWORD_PTR), (($p2) as DWORD_PTR)) }; } // gen:f488873244b1
 #[macro_export] macro_rules! ICDecompressEnd { ($p0:expr $(,)?) => { ICSendMessage((($p0) as _), ((((0x4000 + 0x0000) + 14)) as _), ((0) as _), ((0) as _)) }; } // gen:7dd59d0a353a
 #[macro_export] macro_rules! ICDecompressExEnd { ($p0:expr $(,)?) => { ICSendMessage((($p0) as _), ((((0x4000 + 0x0000) + 63)) as _), ((0) as _), ((0) as _)) }; } // gen:3135f6a1ab79
@@ -1176,11 +1176,11 @@ pub use crate::{D3DCOLOR_XRGB, ICDecompressBegin, ICDecompressEnd, ICDecompressE
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/quartz/quartz_private.h:49: #define BYTES_FROM_MEDIATIME(time) ((time) / 10000000) // gen:0ba21609bea0
+// dll/directx/wine/quartz/quartz_private.h:49: #define BYTES_FROM_MEDIATIME(time) ((time) / 10000000) // gen:0bc5e5957bfa
 #[allow(unused_macros)]
 macro_rules! BYTES_FROM_MEDIATIME {
     ($time:expr $(,)?) => {
-        (($time) / 10000000)
+        (::win32macros_rust::c_arith::c_div(($time), 10000000i32))
     };
 }
 #[allow(unused_imports)]

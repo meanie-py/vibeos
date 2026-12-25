@@ -19,7 +19,7 @@ from tools.artifact_inputs import discover
 
 fixture = inputs.fixture
 REPO = Path(inputs.__file__).resolve().parents[1]
-TOOLCHAIN = Path.home() / ".rustup/toolchains/1.92.0-x86_64-unknown-linux-gnu"
+TOOLCHAIN = inputs.PIN_TOOLCHAIN
 ABSENT_LIBRARY = "vibeos_deliberately_absent_native_library_56aac883"
 ABSENT_SYMBOL = "vibeos_deliberately_absent_native_function_56aac883"
 
@@ -32,8 +32,8 @@ def pinned_environment(monkeypatch):
     identity = subprocess.run(
         [str(rustc), "-Vv"], capture_output=True, text=True, check=True
     ).stdout
-    assert identity.startswith("rustc 1.92.0 "), identity
-    monkeypatch.setenv("RUSTUP_TOOLCHAIN", "1.92.0")
+    assert identity.startswith(f"rustc {inputs.PIN} "), identity
+    monkeypatch.setenv("RUSTUP_TOOLCHAIN", inputs.PIN)
 
 
 @pytest.mark.parametrize(

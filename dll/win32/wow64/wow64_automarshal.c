@@ -207,6 +207,23 @@ static void WowAmOut_tagTRACKMOUSEEVENT(const unsigned char *s, unsigned char *d
     WowAmNx(d + 8, s + 8); /* hwndTrack */
     WowAmCpy(d + 12, s + 16, 4); /* dwHoverTime */
 }
+/* struct _D3DKMT_SETVIDPNSOURCEOWNER: 16 -> 32 bytes */
+static void WowAmIn__D3DKMT_SETVIDPNSOURCEOWNER(const unsigned char *s, unsigned char *d)
+{
+    WowAmZero(d, 32);
+    WowAmSx(d + 0, s + 0); /* hDevice */
+    WowAmZx(d + 8, s + 4); /* pType */
+    WowAmZx(d + 16, s + 8); /* pVidPnSourceId */
+    WowAmCpy(d + 24, s + 12, 4); /* VidPnSourceCount */
+}
+
+static void WowAmOut__D3DKMT_SETVIDPNSOURCEOWNER(const unsigned char *s, unsigned char *d)
+{
+    WowAmNx(d + 0, s + 0); /* hDevice */
+    WowAmNx(d + 4, s + 8); /* pType */
+    WowAmNx(d + 8, s + 16); /* pVidPnSourceId */
+    WowAmCpy(d + 12, s + 24, 4); /* VidPnSourceCount */
+}
 
 static NTSTATUS WowAmThunk_NtUserChangeDisplaySettings(ULONG *a)
 {
@@ -280,6 +297,17 @@ static NTSTATUS WowAmThunk_NtUserTrackMouseEvent(ULONG *a)
     if (g0) WowAmOut_tagTRACKMOUSEEVENT(b0, (unsigned char *)(ULONG_PTR)a[0]);
     return (NTSTATUS)(ULONG)r;
 }
+static NTSTATUS WowAmThunk_NtGdiDdDDISetVidPnSourceOwner(ULONG *a)
+{
+    extern ULONGLONG NtGdiDdDDISetVidPnSourceOwner(ULONGLONG);
+    unsigned char b0[32] __attribute__((aligned(16)));
+    const unsigned char *g0 = (const unsigned char *)(ULONG_PTR)a[0];
+    ULONGLONG r;
+    (void)a;
+    if (g0) WowAmIn__D3DKMT_SETVIDPNSOURCEOWNER(g0, b0);
+    r = NtGdiDdDDISetVidPnSourceOwner((g0 ? (ULONGLONG)(ULONG_PTR)b0 : 0));
+    return (NTSTATUS)(ULONG)r;
+}
 
 NTSTATUS Wow64AutoMarshalDispatch(const char *Name, ULONG *Arguments)
 {
@@ -295,6 +323,8 @@ NTSTATUS Wow64AutoMarshalDispatch(const char *Name, ULONG *Arguments)
         return WowAmThunk_NtUserGetMenuBarInfo(Arguments);
     if (WowAmStrEq(Name, "NtUserTrackMouseEvent"))
         return WowAmThunk_NtUserTrackMouseEvent(Arguments);
+    if (WowAmStrEq(Name, "NtGdiDdDDISetVidPnSourceOwner"))
+        return WowAmThunk_NtGdiDdDDISetVidPnSourceOwner(Arguments);
     return WOW64_AUTOMARSHAL_UNIMPL;
 }
 
@@ -303,20 +333,14 @@ NTSTATUS Wow64AutoMarshalDispatch(const char *Name, ULONG *Arguments)
  *   NtGdiDdDDICheckExclusiveOwnership: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDICheckMonitorPowerState: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDICheckOcclusion: not exported by win32ss/win32u/win32u.spec
- *   NtGdiDdDDICloseAdapter: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDICreateAllocation: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDICreateContext: not exported by win32ss/win32u/win32u.spec
- *   NtGdiDdDDICreateDCFromMemory: not exported by win32ss/win32u/win32u.spec
- *   NtGdiDdDDICreateDevice: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDICreateOverlay: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDICreateSynchronizationObject: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDIDestroyAllocation: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDIDestroyContext: not exported by win32ss/win32u/win32u.spec
- *   NtGdiDdDDIDestroyDCFromMemory: not exported by win32ss/win32u/win32u.spec
- *   NtGdiDdDDIDestroyDevice: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDIDestroyOverlay: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDIDestroySynchronizationObject: not exported by win32ss/win32u/win32u.spec
- *   NtGdiDdDDIEscape: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDIFlipOverlay: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDIGetContextSchedulingPriority: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDIGetDeviceState: not exported by win32ss/win32u/win32u.spec
@@ -348,7 +372,6 @@ NTSTATUS Wow64AutoMarshalDispatch(const char *Name, ULONG *Arguments)
  *   NtGdiDdDDISetGammaRamp: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDISetProcessSchedulingPriorityClass: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDISetQueuedLimit: not exported by win32ss/win32u/win32u.spec
- *   NtGdiDdDDISetVidPnSourceOwner: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDISharedPrimaryLockNotification: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDISharedPrimaryUnLockNotification: not exported by win32ss/win32u/win32u.spec
  *   NtGdiDdDDISignalSynchronizationObject: not exported by win32ss/win32u/win32u.spec

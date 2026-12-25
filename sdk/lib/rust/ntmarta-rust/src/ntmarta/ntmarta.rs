@@ -16,7 +16,11 @@ pub unsafe extern "system" fn SetSecurityAccessMask(
 ) {
     *DesiredAccess = 0;
 
-    if (SecurityInformation & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION)) != 0 {
+    // The integrity label is written on WRITE_OWNER, not ACCESS_SYSTEM_SECURITY.
+    if (SecurityInformation
+        & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION))
+        != 0
+    {
         *DesiredAccess |= WRITE_OWNER;
     }
 
@@ -36,8 +40,9 @@ pub unsafe extern "system" fn QuerySecurityAccessMask(
 ) {
     *DesiredAccess = 0;
 
-    if (SecurityInformation & (OWNER_SECURITY_INFORMATION |
-                               GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION)) != 0
+    // The integrity label is read on READ_CONTROL, not ACCESS_SYSTEM_SECURITY.
+    if (SecurityInformation & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                               DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION)) != 0
     {
         *DesiredAccess |= READ_CONTROL;
     }
@@ -94,20 +99,20 @@ unsafe extern "C" fn AccpGetAceStructureSize(AceHeader: PACE_HEADER) -> u32 {
             let Ace = AceHeader as PACCESS_ALLOWED_CALLBACK_OBJECT_ACE;
             Size = FIELD_OFFSET!(ACCESS_ALLOWED_CALLBACK_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         ACCESS_ALLOWED_OBJECT_ACE_TYPE | ACCESS_DENIED_OBJECT_ACE_TYPE => {
             let Ace = AceHeader as PACCESS_ALLOWED_OBJECT_ACE;
             Size = FIELD_OFFSET!(ACCESS_ALLOWED_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         SYSTEM_AUDIT_ACE_TYPE => {
@@ -120,20 +125,20 @@ unsafe extern "C" fn AccpGetAceStructureSize(AceHeader: PACE_HEADER) -> u32 {
             let Ace = AceHeader as PSYSTEM_AUDIT_CALLBACK_OBJECT_ACE;
             Size = FIELD_OFFSET!(SYSTEM_AUDIT_CALLBACK_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         SYSTEM_AUDIT_OBJECT_ACE_TYPE => {
             let Ace = AceHeader as PSYSTEM_AUDIT_OBJECT_ACE;
             Size = FIELD_OFFSET!(SYSTEM_AUDIT_OBJECT_ACE, ObjectType) as DWORD;
             if (*Ace).Flags & ACE_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).ObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
             if (*Ace).Flags & ACE_INHERITED_OBJECT_TYPE_PRESENT != 0 {
-                Size += core::mem::size_of_val(&(*Ace).InheritedObjectType) as u32;
+                Size += core::mem::size_of::<_GUID>() as u32;
             }
         }
         SYSTEM_MANDATORY_LABEL_ACE_TYPE => {
@@ -673,7 +678,10 @@ pub unsafe extern "system" fn AccRewriteGetHandleRights(
                 }
             }
 
-            if (SecurityInfo & SACL_SECURITY_INFORMATION) != 0 && !ppSacl.is_null() {
+            // The label comes back in the SACL slot, as on Windows (its own ACE in a SACL).
+            if (SecurityInfo & (SACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION)) != 0
+                && !ppSacl.is_null()
+            {
                 *ppSacl = core::ptr::null_mut();
                 if GetSecurityDescriptorSacl(
                     pSD,

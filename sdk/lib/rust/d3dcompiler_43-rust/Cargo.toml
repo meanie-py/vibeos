@@ -1,0 +1,22 @@
+# d3dcompiler_43-rust — see src/lib.rs for the module map.
+[package]
+name = "d3dcompiler_43-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "d3dcompiler_43_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+conutils-h = { path = "../conutils-h" }
+strsafe-rust = { path = "../strsafe-rust" }
+winelist-rust = { path = "../winelist-rust" }
+panic-common = { path = "../panic-common", features = ["user"] }
+ntdll-sys = { path = "../ntdll-sys" }
+win32macros-rust = { path = "../win32macros-rust" }
+asmshader-rust = { path = "../asmshader-rust" }
+d3dcompiler-common-rust = { path = "../d3dcompiler-common-rust" }
+varargs-rust = { path = "../varargs-rust" }

@@ -1,5 +1,11 @@
 use win32k_sys::win32k::*;
 
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(pdc as _, ppt as _, count as _) as _ }
+use crate::rect::RECTL_vSetRect as w32r_RECTL_vSetRect;
+#[inline(always)] unsafe fn w32r_DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX { crate::coord::DC_pmxWorldToDevice(pdc as _) as _ }
+
 // Not in ntkrnl_sys::base; declared per-file, as the rest of the crate does.
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 // Shadow the bindgen extern `gajBitsPerFormat: [UCHAR; 0]` (flexible-array decl —
@@ -17,13 +23,10 @@ extern "system" {
     fn EXLATEOBJ_vInitXlateFromDCsEx(pexlo: *mut EXLATEOBJ, pdcSrc: PDC, pdcDest: PDC, Color: DWORD);
 }
 
-// CDECL helpers — _TranslateCOLORREF (cdecl) + FORCEINLINE coord/rect helpers already
-// shimmed cdecl by path_rust_shims.c (w32r_IntLPtoDP / w32r_RECTL_vSetRect).
+// CDECL helper _TranslateCOLORREF. The FORCEINLINE coord/rect helpers (w32r_IntLPtoDP /
+// w32r_RECTL_vSetRect) forward to crate::coord / crate::dib_helpers at the top of the file.
 extern "C" {
     fn TranslateCOLORREF(pdc: PDC, crColor: COLORREF) -> ULONG;
-    fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL;
-    fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: INT, top: INT, right: INT, bottom: INT);
-    fn w32r_DC_pmxWorldToDevice(pdc: PDC) -> PMATRIX;
 }
 
 // FASTCALL helper — @RECTL_vMakeWellOrdered@4 on i386.
@@ -54,7 +57,6 @@ use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 
 // usize-accepting wrappers over ddk/rtl primitives (i386 SIZE_T = u32) — same as font/path.
 #[inline(always)] unsafe fn ExAllocatePoolWithTag(pool: POOL_TYPE, n: usize, tag: u32) -> PVOID { ntkrnl_sys::ddk::ExAllocatePoolWithTag(pool, n as _, tag) }
-#[inline(always)] unsafe fn ExFreePoolWithTag(p: PVOID, tag: u32) { ntkrnl_sys::ddk::ExFreePoolWithTag(p, tag) }
 #[inline(always)] unsafe fn RtlCopyMemory(d: *mut c_void, s: *const c_void, n: usize) { ntkrnl_sys::rtl::RtlCopyMemory(d, s, n as _) }
 
 // NTAPI stdcall helpers — _Name@N on i386.
@@ -1606,51 +1608,56 @@ pub unsafe extern "system" fn NtGdiPolyPatBlt(
     cRects: DWORD,
     Mode: DWORD,
 ) -> BOOL {
-    let mut rb: PPATRECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS = STATUS_SUCCESS;
-    let Ret: BOOL;
-
-    if cRects > 0 {
-        rb = ExAllocatePoolWithTag(
-            PagedPool,
-            core::mem::size_of::<PATRECT>() * cRects as usize,
-            GDITAG_PLGBLT_DATA,
-        ) as PPATRECT;
-        if rb.is_null() {
-            EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
-            return 0;
-        }
-        Status = SafeProbeForRead(
-            pRects as *mut core::ffi::c_void,
-            cRects as usize * core::mem::size_of::<PATRECT>(),
-            1,
-        );
-        // The probe VALIDATES only; this capture is the access, and a fault lands in
-        // Status, which is checked immediately below and frees rb.
-        if NT_SUCCESS(Status)
-            && !crate::copy::capture_from_user(
-                rb as *mut core::ffi::c_void,
-                pRects as *const core::ffi::c_void,
-                cRects as usize * core::mem::size_of::<PATRECT>(),
-            )
-        {
-            Status = STATUS_ACCESS_VIOLATION;
-        }
-
-        if !NT_SUCCESS(Status) {
-            ExFreePoolWithTag(rb as *mut core::ffi::c_void, GDITAG_PLGBLT_DATA);
-            SetLastNtError(Status);
-            return 0;
-        }
+    if cRects == 0 {
+        return IntGdiPolyPatBlt(hDC, dwRop, core::ptr::null_mut(), 0, Mode);
     }
 
-    Ret = IntGdiPolyPatBlt(hDC, dwRop, rb, cRects as INT, Mode);
-
-    if cRects > 0 {
-        ExFreePoolWithTag(rb as *mut core::ffi::c_void, GDITAG_PLGBLT_DATA);
+    // The native loop takes a signed count. Derive one extent for
+    // allocation, probe and capture, including on 32-bit targets.
+    let (Ok(count), Ok(layout)) = (
+        INT::try_from(cRects),
+        core::alloc::Layout::array::<PATRECT>(cRects as usize),
+    ) else {
+        EngSetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    };
+    let bytes = layout.size();
+    let rb = ExAllocatePoolWithTag(
+        PagedPool,
+        bytes,
+        GDITAG_PLGBLT_DATA,
+    ) as PPATRECT;
+    // SAFETY: the blit consumes the captured rectangles before returning.
+    let Some(rb) = kernel_safety::PoolBuffer::adopt(rb, GDITAG_PLGBLT_DATA, ntkrnl_sys::ddk::ExFreePoolWithTag) else {
+        EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        return 0;
+    };
+    let mut Status = SafeProbeForRead(
+        pRects as *mut core::ffi::c_void,
+        bytes,
+        1,
+    );
+    // The probe VALIDATES only; this capture is the access, and a fault lands in
+    // Status, which is checked immediately below and frees rb.
+    if NT_SUCCESS(Status)
+        && !crate::copy::capture_from_user(
+            rb.as_ptr() as *mut core::ffi::c_void,
+            pRects as *const core::ffi::c_void,
+            bytes,
+        )
+    {
+        Status = STATUS_ACCESS_VIOLATION;
     }
 
-    Ret
+    if !NT_SUCCESS(Status) {
+        drop(rb);
+        SetLastNtError(Status);
+        return 0;
+    }
+
+    let ret = IntGdiPolyPatBlt(hDC, dwRop, rb.as_ptr(), count, Mode);
+    drop(rb);
+    ret
 }
 
 #[cfg(target_arch = "x86")]

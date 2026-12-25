@@ -10,13 +10,13 @@ pub type size_t = usize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns (field manual
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns (field manual
 // §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py rewrites C's bare
 // `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it. DPRINT1 PRINTS in this
 // DBG=1 tree: it is win32macros-rust's.
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 pub use win32macros_rust::DPRINT1;
 // The module's own debug.h channels (ERR/WARN/INFO/TRACE, printf-shaped). Macros, never
@@ -904,7 +904,7 @@ pub unsafe fn AHCI_PORT_WRITE(
 #[allow(unused_macros)]
 macro_rules! AHCI_PXCMD_CCS {
     ($value:expr $(,)?) => {
-        ((($value) & AHCI_PXCMD_CCS_MASK) >> AHCI_PXCMD_CCS_SHIFT)
+        (::win32macros_rust::c_arith::c_shr((::win32macros_rust::c_arith::c_and(($value), AHCI_PXCMD_CCS_MASK)), AHCI_PXCMD_CCS_SHIFT))
     };
 }
 #[allow(unused_imports)]
@@ -979,7 +979,7 @@ pub(crate) use ATA_IO_WAIT;
 #[allow(unused_macros)]
 macro_rules! ATA_READ {
     ($port:expr, $ctx:expr, $mmio_flag:expr $(,)?) => {
-        AtaReadPortUchar($port, (*$ctx).__bindgen_anon_1.ChanInfo & $mmio_flag)
+        AtaReadPortUchar($port, (::win32macros_rust::c_arith::c_and((*$ctx).__bindgen_anon_1.ChanInfo, $mmio_flag)) as _)
     };
 }
 #[allow(unused_imports)]
@@ -988,7 +988,7 @@ pub(crate) use ATA_READ;
 #[allow(unused_macros)]
 macro_rules! ATA_READ_BLOCK_16 {
     ($port:expr, $buffer:expr, $count:expr, $ctx:expr, $mmio_flag:expr $(,)?) => {
-        AtaReadBlock16($port, $buffer, $count, (*$ctx).__bindgen_anon_1.ChanInfo & $mmio_flag)
+        AtaReadBlock16($port, $buffer, $count, (::win32macros_rust::c_arith::c_and((*$ctx).__bindgen_anon_1.ChanInfo, $mmio_flag)) as _)
     };
 }
 #[allow(unused_imports)]
@@ -997,7 +997,7 @@ pub(crate) use ATA_READ_BLOCK_16;
 #[allow(unused_macros)]
 macro_rules! ATA_READ_BLOCK_32 {
     ($port:expr, $buffer:expr, $count:expr, $ctx:expr, $mmio_flag:expr $(,)?) => {
-        AtaReadBlock32($port, $buffer, $count, (*$ctx).__bindgen_anon_1.ChanInfo & $mmio_flag)
+        AtaReadBlock32($port, $buffer, $count, (::win32macros_rust::c_arith::c_and((*$ctx).__bindgen_anon_1.ChanInfo, $mmio_flag)) as _)
     };
 }
 #[allow(unused_imports)]
@@ -1063,7 +1063,7 @@ pub unsafe fn ATA_WAIT(
 #[allow(unused_macros)]
 macro_rules! ATA_WRITE {
     ($port:expr, $value:expr, $ctx:expr, $mmio_flag:expr $(,)?) => {
-        AtaWritePortUchar($port, $value, (*$ctx).__bindgen_anon_1.ChanInfo & $mmio_flag)
+        AtaWritePortUchar($port, $value, (::win32macros_rust::c_arith::c_and((*$ctx).__bindgen_anon_1.ChanInfo, $mmio_flag)) as _)
     };
 }
 #[allow(unused_imports)]
@@ -1072,7 +1072,7 @@ pub(crate) use ATA_WRITE;
 #[allow(unused_macros)]
 macro_rules! ATA_WRITE_BLOCK_16 {
     ($port:expr, $buffer:expr, $count:expr, $ctx:expr, $mmio_flag:expr $(,)?) => {
-        AtaWriteBlock16($port, $buffer, $count, (*$ctx).__bindgen_anon_1.ChanInfo & $mmio_flag)
+        AtaWriteBlock16($port, $buffer, $count, (::win32macros_rust::c_arith::c_and((*$ctx).__bindgen_anon_1.ChanInfo, $mmio_flag)) as _)
     };
 }
 #[allow(unused_imports)]
@@ -1081,7 +1081,7 @@ pub(crate) use ATA_WRITE_BLOCK_16;
 #[allow(unused_macros)]
 macro_rules! ATA_WRITE_BLOCK_32 {
     ($port:expr, $buffer:expr, $count:expr, $ctx:expr, $mmio_flag:expr $(,)?) => {
-        AtaWriteBlock32($port, $buffer, $count, (*$ctx).__bindgen_anon_1.ChanInfo & $mmio_flag)
+        AtaWriteBlock32($port, $buffer, $count, (::win32macros_rust::c_arith::c_and((*$ctx).__bindgen_anon_1.ChanInfo, $mmio_flag)) as _)
     };
 }
 #[allow(unused_imports)]
@@ -1090,7 +1090,7 @@ pub(crate) use ATA_WRITE_BLOCK_32;
 #[allow(unused_macros)]
 macro_rules! ATA_WRITE_ULONG {
     ($port:expr, $value:expr, $ctx:expr, $mmio_flag:expr $(,)?) => {
-        AtaWritePortUlong($port, $value, (*$ctx).__bindgen_anon_1.ChanInfo & $mmio_flag)
+        AtaWritePortUlong($port, $value, (::win32macros_rust::c_arith::c_and((*$ctx).__bindgen_anon_1.ChanInfo, $mmio_flag)) as _)
     };
 }
 #[allow(unused_imports)]
@@ -1162,7 +1162,7 @@ pub unsafe fn CountSetBits(x: ULONG) -> ULONG {
 #[allow(unused_macros)]
 macro_rules! DEV_NUMBER {
     ($device:expr $(,)?) => {
-        ((*$device).TransportFlags & DEVICE_NUMBER_MASK)
+        (::win32macros_rust::c_arith::c_and((*$device).TransportFlags, DEVICE_NUMBER_MASK))
     };
 }
 #[allow(unused_imports)]
@@ -1186,7 +1186,7 @@ pub unsafe fn IsPowerOfTwo(x: ULONG) -> BOOLEAN {
 #[allow(unused_macros)]
 macro_rules! MWDMA_MODES {
     ($min_mode:expr, $max_mode:expr $(,)?) => {
-        (NUM_TO_BITMAP!(MWDMA_MODE!(($max_mode) + 1)) & (!NUM_TO_BITMAP!(MWDMA_MODE!($min_mode))))
+        (::win32macros_rust::c_arith::c_and(NUM_TO_BITMAP!(MWDMA_MODE!(::win32macros_rust::c_arith::c_add(($max_mode), 1i32))), (::win32macros_rust::c_arith::c_not(NUM_TO_BITMAP!(MWDMA_MODE!($min_mode))))))
     };
 }
 #[allow(unused_imports)]
@@ -1204,7 +1204,7 @@ pub(crate) use NUM_TO_BITMAP;
 #[allow(unused_macros)]
 macro_rules! PIIX_REG_IDETIM {
     ($Channel:expr $(,)?) => {
-        (0x40 + (($Channel) * 2))
+        (::win32macros_rust::c_arith::c_add(0x40i32, (::win32macros_rust::c_arith::c_mul(($Channel), 2i32))))
     };
 }
 #[allow(unused_imports)]
@@ -1213,7 +1213,7 @@ pub(crate) use PIIX_REG_IDETIM;
 #[allow(unused_macros)]
 macro_rules! PIIX_REG_UDMATIM {
     ($Channel:expr $(,)?) => {
-        (0x4A + ($Channel))
+        (::win32macros_rust::c_arith::c_add(0x4Ai32, ($Channel)))
     };
 }
 #[allow(unused_imports)]
@@ -1330,7 +1330,7 @@ pub(crate) use SIL_REG_XFER_MODE;
 #[allow(unused_macros)]
 macro_rules! UDMA_MODES {
     ($min_mode:expr, $max_mode:expr $(,)?) => {
-        (NUM_TO_BITMAP!(UDMA_MODE!(($max_mode) + 1)) & (!NUM_TO_BITMAP!(UDMA_MODE!($min_mode))))
+        (::win32macros_rust::c_arith::c_and(NUM_TO_BITMAP!(UDMA_MODE!(::win32macros_rust::c_arith::c_add(($max_mode), 1i32))), (::win32macros_rust::c_arith::c_not(NUM_TO_BITMAP!(UDMA_MODE!($min_mode))))))
     };
 }
 #[allow(unused_imports)]
@@ -1357,7 +1357,7 @@ pub(crate) use VIA_SINGLE_CHAN_UDMA_CABLE_PRESENT;
 #[allow(unused_macros)]
 macro_rules! VIA_UDMA_CABLE_PRESENT {
     ($reg32:expr, $channel:expr $(,)?) => {
-        ((($reg32) & (0x10100000u32 >> (($channel as u32) * 16))) != 0)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($reg32), (0x10100000u32 >> (($channel as u32) * 16)))), 0i32))
     };
 }
 #[allow(unused_imports)]
@@ -1366,7 +1366,7 @@ pub(crate) use VIA_UDMA_CABLE_PRESENT;
 #[allow(unused_macros)]
 macro_rules! VIA_UDMA_CLOCK_ENABLED {
     ($reg32:expr, $channel:expr $(,)?) => {
-        ((($reg32) & (0x00080000u32 >> (($channel as u32) * 16))) != 0)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($reg32), (0x00080000u32 >> (($channel as u32) * 16)))), 0i32))
     };
 }
 #[allow(unused_imports)]

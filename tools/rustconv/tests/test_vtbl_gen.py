@@ -127,9 +127,14 @@ class TestFindVtblTables:
         names = [t.name for t in tables]
         assert len(names) == len(set(names)) == 10
         by_name = {t.name: t for t in tables}
-        # The DEFINITION line is recorded, not the forward-declaration line.
-        assert by_name["StorageInternalImpl_Vtbl"].line == 5487
-        assert by_name["TransactedSnapshotImpl_Vtbl"].line == 6397
+        # The DEFINITION line is recorded, not the forward-declaration line. Read from the
+        # file rather than pinned: every Wine sync of storage32.c moves them.
+        lines = STORAGE32_C.read_text(errors="replace").splitlines()
+        for name in ("StorageInternalImpl_Vtbl", "TransactedSnapshotImpl_Vtbl"):
+            hits = [i + 1 for i, line in enumerate(lines) if f"Vtbl {name}" in line]
+            assert len(hits) == 2  # the forward declaration, then the definition
+            assert by_name[name].line == hits[1]
+            assert lines[hits[1] - 1].rstrip().endswith("=")
 
     def test_internal_non_com_vtbl_resolves_from_the_c_header(self):
         """StorageBaseImplVtbl is ole32-internal (storage32.h), not a COM interface,
@@ -248,7 +253,8 @@ class TestRender:
         rust = render_vtbl_tables(STORAGE32_C)
         for t in find_vtbl_tables(STORAGE32_C):
             assert f"pub static {t.name}: {t.type_name} = {t.type_name} {{" in rust
-        assert "storage32.c:5209" in rust  # provenance comment
+        for t in find_vtbl_tables(STORAGE32_C):
+            assert f"storage32.c:{t.line} " in rust  # provenance comment, per table
 
     def test_all_oleaut32_targets_render(self):
         for c in ("connpt.c", "olefont.c", "olepicture.c", "olepropframe.c", "recinfo.c"):
@@ -464,6 +470,32 @@ def test_a_dll_private_vtbl_struct_in_the_tu_itself_resolves(tmp_path):
     ]
 
 
+def test_a_tu_macro_alias_for_a_vtbl_type_resolves_per_pointer_width(tmp_path):
+    # jscript.c: `#define IActiveScriptParseVtbl IActiveScriptParse64Vtbl` under _WIN64,
+    # the 32 one otherwise (activscp.idl's IActiveScriptParse is a cpp_quote alias). No header
+    # declares the alias name, so the resolver refused the whole TU before payment.
+    from rustconv.vtbl_gen import render_vtbl_tables, vtbl_aliases
+
+    rs = tmp_path / "types.rs"
+    rs.write_text(
+        'pub struct P32Vtbl {\n    pub Parse: Option<unsafe extern "system" fn(x: u32)>,\n}\n'
+        'pub struct P64Vtbl {\n    pub Parse: Option<unsafe extern "system" fn(x: u64)>,\n}\n'
+    )
+    c = tmp_path / "jscript.c"
+    c.write_text(
+        "#ifdef _WIN64\n#define PVtbl P64Vtbl\n#else\n#define PVtbl P32Vtbl\n#endif\n"
+        "static HRESULT WINAPI parse(void *x) { return 0; }\n"
+        "static const PVtbl ParseVtbl = {\n    parse,\n};\n"
+    )
+    aliases = vtbl_aliases(c.read_text())
+    assert aliases["PVtbl"].target("amd64") == "P64Vtbl"
+    assert aliases["PVtbl"].target("i386") == "P32Vtbl"
+    out = render_vtbl_tables(c, arch="arm64", rust_sources=[rs], c_headers=[])
+    assert '#[cfg(target_pointer_width = "64")]\npub type PVtbl = P64Vtbl;' in out
+    assert '#[cfg(target_pointer_width = "32")]\npub type PVtbl = P32Vtbl;' in out
+    assert "pub static ParseVtbl: PVtbl = PVtbl {\n    Parse: Some(parse)," in out
+
+
 def test_a_typedef_named_vtbl_resolves_through_its_struct_tag(tmp_path):
     """windowscodecs: `typedef struct _MetadataHandlerVtbl {..} MetadataHandlerVtbl;`."""
     from rustconv import vtbl_gen
@@ -508,3 +540,16 @@ def test_a_private_table_short_of_trailing_fn_pointers_zero_fills_them(tmp_path)
         ("fnSave", "NULL", True),
     ]
     assert "fnSave: None," in t.render()
+
+
+def test_widl_begin_interface_marker_does_not_rename_the_first_slot():
+    """widl puts BEGIN_INTERFACE before QueryInterface; it parsed as the slot's type."""
+    from rustconv.vtbl_gen import _c_struct_fields_in
+
+    text = (
+        "typedef struct IFooVtbl {\n    BEGIN_INTERFACE\n\n"
+        "    HRESULT (STDMETHODCALLTYPE *QueryInterface)(IFoo *This, REFIID riid, void **ppv);\n"
+        "    ULONG (STDMETHODCALLTYPE *AddRef)(IFoo *This);\n\n    END_INTERFACE\n} IFooVtbl;\n"
+    )
+    fields = _c_struct_fields_in(text, "IFooVtbl")
+    assert [f.name for f in fields] == ["QueryInterface", "AddRef"]

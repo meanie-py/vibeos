@@ -90,22 +90,7 @@ list(APPEND FREELDR_NTLDR_SOURCE)
     # ntldr/wlmemory.c    # replaced by Rust (freeldr-rust/src/wlmemory.rs)
     # ntldr/wlregistry.c  # replaced by Rust (freeldr-rust/src/wlregistry.rs)
 
-if(ARCH STREQUAL "i386")
-
-    # i386trap.S now assembled by reactos-link from uefildr-cargo's .asm()
-    # (BIOS freeldr.sys was pruned, so uefildr was the only consumer).
-    list(APPEND FREELDR_COMMON_ASM_SOURCE)
-        # arch/i386/i386trap.S
-        # arch/i386/linux.S
-
-    # setup/legacy unit → Rust (freeldr-rust: i386bug.rs/headless.rs).
-    # list(APPEND FREELDR_ARC_SOURCE
-    #     arch/i386/i386bug.c)   # replaced by Rust (freeldr-rust/src/i386bug.rs)
-    # list(APPEND FREELDR_NTLDR_SOURCE
-    #     ntldr/headless.c)      # replaced by Rust (freeldr-rust/src/headless.rs)
-        # ntldr/arch/i386/winldr.c  # replaced by Rust (freeldr-rust/src/winldr_i386.rs)
-
-elseif(ARCH STREQUAL "amd64")
+if(ARCH STREQUAL "amd64")
     # misc.S now assembled by reactos-link from uefildr-cargo's .asm().
     list(APPEND FREELDR_COMMON_ASM_SOURCE)
         # arch/amd64/misc.S
@@ -126,14 +111,7 @@ else()
     #TBD
 endif()
 
-list(APPEND FREELDR_BASE_SOURCE
     # freeldr.c          # replaced by Rust (freeldr-rust/src/freeldr.rs)
-    lib/strsafe_shim.c)
-    # lib/strsafe_shim.c — variadic RtlStringCbPrintfA out-of-line shim. The
-    # Rust freeldr-rust crate cannot host the variadic def on stable
-    # (c_variadic still unstable for the DEF side); rustconv's degraded
-    # stub silently left %u/%s unformatted in boot paths. Real shim
-    # forwards to ntstrsafe.h's static-inline RtlStringCbVPrintfA.
     # lib/rtl/libsupp.c → Rust (freeldr-rust/src/libsupp.rs). Completing
     # the cohabitation flip (49677d6f wired pub mod, left .c active).
     # lib/rtl/libsupp.c   # replaced by Rust (freeldr-rust/src/libsupp.rs)
@@ -201,17 +179,11 @@ list(APPEND FREELDR_BLRTL_SOURCES
     ${CMAKE_SOURCE_DIR}/sdk/lib/rtl/i386/rtlmem.s
     ${CMAKE_SOURCE_DIR}/sdk/lib/rtl/i386/rtlswap.S
     ${CMAKE_SOURCE_DIR}/sdk/lib/rtl/amd64/debug_asm.S)
-# cport-rust (NS16550 serial, sdk/lib/cportlib/CMakeLists.txt) + hal-rust's
-# minihal variant (hal/halx86/CMakeLists.txt, i386-only) are now DIRECT cargo
-# siblings of the loader link (reactos-link .rust_lib()), not reused from the
-# cmake-built libcport_rust.a / libhal_rust_mini.a. Glob their crate sources so
-# a `.rs` edit re-invokes the (opaque) cargo link. (The cmake `cportlib` /
-# `mini_hal` targets stay deps for the C/asm leftovers — the cport cohab stub
-# and mini_hal's systimer.S asm — which the loaders still reuse.)
+# cport-rust (NS16550 serial, sdk/lib/cportlib/CMakeLists.txt) is a DIRECT cargo sibling
+# of the loader link (reactos-link .rust_lib()), not reused from the cmake-built
+# libcport_rust.a. Glob its sources so a `.rs` edit re-invokes the (opaque) cargo link.
 file(GLOB_RECURSE FREELDR_CPORT_RUST_SOURCES CONFIGURE_DEPENDS
     ${FREELDR_RUST_WORKSPACE_DIR}/cport-rust/src/*.rs)
-file(GLOB_RECURSE FREELDR_HAL_MINI_SOURCES CONFIGURE_DEPENDS
-    ${FREELDR_RUST_WORKSPACE_DIR}/hal-rust/src/*.rs)
 
 # BIOS prune: the legacy PC-AT BIOS loader (freeldr.sys = frldr16 + freeldr_pe,
 # built by pcat.cmake) is gone — x86 boots UEFI-only via uefildr.efi. rosload

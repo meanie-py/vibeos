@@ -3,6 +3,7 @@
 #![allow(static_mut_refs)]
 
 use ntdll_sys::nt::*;
+use super::resources::{name_capacity, HeapBlock, LoaderLock};
 
 // ===========================================================================
 // Prelude — ntdllp.h / ntstatus.h / intrin surface absent from the ntdll-sys
@@ -29,9 +30,6 @@ const DPFLTR_LDR_ID: ULONG = 85;
 const LDRP_UPDATE_REFCOUNT: ULONG = 1;
 const LDRP_UPDATE_DEREFCOUNT: ULONG = 2;
 const LDRP_UPDATE_PIN: ULONG = 3;
-
-// ntrtl.h: maximum byte length of a UNICODE_STRING (USHORT count, even).
-const UNICODE_STRING_MAX_BYTES: USHORT = 65534;
 
 // ntdllp.h: PLDR_APP_COMPAT_DLL_REDIRECTION_CALLBACK_FUNCTION typedef.
 pub type PLDR_APP_COMPAT_DLL_REDIRECTION_CALLBACK_FUNCTION = Option<
@@ -345,6 +343,15 @@ pub unsafe extern "system" fn LdrLockLoaderLock(
     Status
 }
 
+/// Blocking acquisition on the current thread. Keep the native cookie
+/// intact, including zero when the loader is still initializing.
+/// The caller must immediately give it to a same-thread LoaderLock.
+unsafe fn loader_cookie() -> Result<usize, NTSTATUS> {
+    let mut cookie: ULONG_PTR = 0;
+    let status = LdrLockLoaderLock(0, core::ptr::null_mut(), &mut cookie);
+    if NT_SUCCESS(status) { Ok(cookie as usize) } else { Err(status) }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn LdrLoadDll(
     SearchPath: PWSTR,
@@ -518,11 +525,12 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
     let mut p1: PWCHAR;
     let mut p2: PWCHAR;
     let p3: PWCHAR;
-    let mut Locked: BOOLEAN;
+    // Reverse declaration order frees the temporary name before unlocking,
+    // after DynamicString cleanup. Neither guard exists on validation failure.
+    let _loader;
+    let raw_storage;
     let mut RedirectedDll: BOOLEAN;
-    let mut Cookie: ULONG_PTR;
     let LoadFlag: ULONG;
-    let _Length: ULONG;
 
     RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(DynamicString), core::ptr::null_mut(), 0);
     RtlInitEmptyUnicodeString(core::ptr::addr_of_mut!(RawDllName), core::ptr::null_mut(), 0);
@@ -530,9 +538,6 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
     pRedirectName = core::ptr::addr_of_mut!(RedirectName);
 
     RedirectedDll = 0u8;
-    Locked = 0u8;
-    LdrEntry = core::ptr::null_mut();
-    Cookie = 0;
 
     if !DllHandle.is_null() {
         *DllHandle = core::ptr::null_mut();
@@ -546,13 +551,18 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
             break 'quickie;
         }
 
-        if LdrpInLdrInit == 0 {
-            Status = LdrLockLoaderLock(0, core::ptr::null_mut(), core::ptr::addr_of_mut!(Cookie));
-            if !NT_SUCCESS(Status) {
-                break 'quickie;
-            }
-            Locked = 1u8;
-        }
+        // SAFETY: blocking acquisition on this thread, no TRY_ONLY.
+        // Keep the original raise-on-unlock-error policy and cookie width.
+        _loader = match LoaderLock::acquire(
+            LdrpInLdrInit != 0,
+            || loader_cookie(),
+            |cookie| {
+                LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, cookie as ULONG_PTR);
+            },
+        ) {
+            Ok(guard) => guard,
+            Err(status) => return status,
+        };
 
         Status = LdrpApplyFileNameRedirection(
             pRedirectName,
@@ -598,46 +608,40 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
             p1 = p1.add(1);
             if ch == '.' as WCHAR {
                 p2 = p1;
-            } else if *p1 == '\\' as WCHAR {
+            } else if p1 != p3 && *p1 == '\\' as WCHAR {
                 p2 = core::ptr::null_mut();
             }
         }
 
-        if p2.is_null() || *p2 == '\\' as WCHAR || *p2 == '/' as WCHAR {
-            let total_len = (*pRedirectName).Length as ULONG
-                + LdrApiDefaultExtension.Length as ULONG
-                + core::mem::size_of::<WCHAR>() as ULONG;
-            if total_len >= UNICODE_STRING_MAX_BYTES as ULONG {
-                Status = STATUS_NAME_TOO_LONG;
-                break 'quickie;
-            }
+        // A counted input need not have a readable terminator. A trailing
+        // dot suppresses the default extension and is stripped below.
+        let append = p2.is_null() || (p2 != p3 && (*p2 == '\\' as WCHAR || *p2 == '/' as WCHAR));
+        if !append && p2 == p3 {
+            (*pRedirectName).Length -= core::mem::size_of::<WCHAR>() as u16;
+        }
+        let extra = if append { Some(LdrApiDefaultExtension.Length) } else { None };
+        let Some(capacity) = name_capacity((*pRedirectName).Length, extra) else {
+            Status = STATUS_NAME_TOO_LONG;
+            break 'quickie;
+        };
+        RawDllName.MaximumLength = capacity;
 
-            RawDllName.MaximumLength = total_len as u16;
-            RawDllName.Buffer = RtlAllocateHeap(RtlGetProcessHeap(), 0, RawDllName.MaximumLength as SIZE_T) as PWSTR;
-            if RawDllName.Buffer.is_null() {
-                Status = STATUS_NO_MEMORY;
-                break 'quickie;
-            }
-
-            RtlCopyUnicodeString(core::ptr::addr_of_mut!(RawDllName), pRedirectName);
+        // SAFETY: this process heap stays live through drop. The lookup only
+        // borrows the buffer and neither keeps it nor frees it.
+        let Some(storage) = HeapBlock::allocate(
+            RtlGetProcessHeap(),
+            usize::from(RawDllName.MaximumLength),
+            |heap, bytes| RtlAllocateHeap(heap, 0, bytes as SIZE_T),
+            |heap, base| { RtlFreeHeap(heap, 0, base); },
+        ) else {
+            Status = STATUS_NO_MEMORY;
+            break 'quickie;
+        };
+        raw_storage = storage;
+        RawDllName.Buffer = raw_storage.as_ptr().cast();
+        RtlCopyUnicodeString(core::ptr::addr_of_mut!(RawDllName), pRedirectName);
+        if append {
             RtlAppendUnicodeStringToString(core::ptr::addr_of_mut!(RawDllName), core::ptr::addr_of_mut!(LdrApiDefaultExtension));
-        } else {
-            let plen = (*pRedirectName).Length;
-            if plen != 0 {
-                let idx = (plen as usize) / core::mem::size_of::<WCHAR>() - 1;
-                if *(*pRedirectName).Buffer.add(idx) == '.' as WCHAR {
-                    (*pRedirectName).Length -= core::mem::size_of::<WCHAR>() as u16;
-                }
-            }
-
-            RawDllName.MaximumLength = (*pRedirectName).Length + core::mem::size_of::<WCHAR>() as u16;
-            RawDllName.Buffer = RtlAllocateHeap(RtlGetProcessHeap(), 0, RawDllName.MaximumLength as SIZE_T) as PWSTR;
-            if RawDllName.Buffer.is_null() {
-                Status = STATUS_NO_MEMORY;
-                break 'quickie;
-            }
-
-            RtlCopyUnicodeString(core::ptr::addr_of_mut!(RawDllName), pRedirectName);
         }
 
         if LdrpCheckForLoadedDll(
@@ -677,15 +681,6 @@ pub unsafe extern "system" fn LdrGetDllHandleEx(
 
     if !DynamicString.Buffer.is_null() {
         RtlFreeUnicodeString(core::ptr::addr_of_mut!(DynamicString));
-    }
-
-    if !RawDllName.Buffer.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, RawDllName.Buffer as PVOID);
-        RawDllName.Buffer = core::ptr::null_mut();
-    }
-
-    if Locked != 0 {
-        LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, Cookie);
     }
 
     Status
@@ -850,7 +845,7 @@ pub unsafe extern "system" fn LdrQueryProcessModuleInformationEx(
     let mut AnsiString: ANSI_STRING = core::mem::zeroed();
     let mut p: *mut i8 = core::ptr::null_mut();
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
+    let loader = crate::ldr::enter_loader_section(false);
 
     // The caller's buffer is untrusted; a fault is ignored (as the C) so the loader
     // lock below is still released.
@@ -906,7 +901,7 @@ pub unsafe extern "system" fn LdrQueryProcessModuleInformationEx(
 
                 AnsiString.Length = 0;
                 AnsiString.MaximumLength =
-                    core::mem::size_of_val(&(*ModulePtr).FullPathName) as u16;
+                    core::mem::size_of::<[CHAR; 256]>() as u16;
                 AnsiString.Buffer = (*ModulePtr).FullPathName.as_mut_ptr() as *mut i8;
                 RtlUnicodeStringToAnsiString(
                     &mut AnsiString,
@@ -937,7 +932,7 @@ pub unsafe extern "system" fn LdrQueryProcessModuleInformationEx(
         }
     });
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
+    drop(loader);
 
     Status
 }
@@ -993,18 +988,23 @@ pub unsafe extern "system" fn LdrEnumerateLoadedModules(
     let ListHead: PLIST_ENTRY;
     let mut ListEntry: PLIST_ENTRY;
     let mut LdrEntry: PLDR_DATA_TABLE_ENTRY;
-    let mut Status: NTSTATUS;
-    let mut Cookie: ULONG_PTR = 0;
+    let mut Status: NTSTATUS = STATUS_SUCCESS;
     let mut Stop: BOOLEAN = 0u8;
 
     if ReservedFlag != 0 || EnumProc.is_none() {
         return STATUS_INVALID_PARAMETER;
     }
 
-    Status = LdrLockLoaderLock(0, core::ptr::null_mut(), &mut Cookie);
-    if !NT_SUCCESS(Status) {
-        return Status;
-    }
+    // The callback's SEH boundary stays inside the lock. The result of a
+    // non-raising unlock is part of this API's return value.
+    let loader = match LoaderLock::acquire(
+        false,
+        || loader_cookie(),
+        |cookie| { Status = LdrUnlockLoaderLock(0, cookie as ULONG_PTR); },
+    ) {
+        Ok(guard) => guard,
+        Err(status) => return status,
+    };
 
     ListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InLoadOrderModuleList);
     ListEntry = (*ListHead).Flink;
@@ -1024,7 +1024,7 @@ pub unsafe extern "system" fn LdrEnumerateLoadedModules(
         ListEntry = (*ListEntry).Flink;
     }
 
-    Status = LdrUnlockLoaderLock(0, Cookie);
+    drop(loader);
 
     if NT_SUCCESS(Status) {
         Status = STATUS_SUCCESS;
@@ -1037,21 +1037,21 @@ pub unsafe extern "system" fn LdrEnumerateLoadedModules(
 pub unsafe extern "system" fn LdrDisableThreadCalloutsForDll(BaseAddress: PVOID) -> NTSTATUS {
     let mut LdrEntry: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
     let mut Status: NTSTATUS;
-    let mut LockHeld: BOOLEAN;
-    let mut Cookie: ULONG_PTR = 0;
 
     if LdrpShutdownInProgress != 0 {
         return STATUS_SUCCESS;
     }
 
-    LockHeld = 0u8;
-    if LdrpInLdrInit == 0 {
-        Status = LdrLockLoaderLock(0, core::ptr::null_mut(), &mut Cookie);
-        if !NT_SUCCESS(Status) {
-            return Status;
-        }
-        LockHeld = 1u8;
-    }
+    let _loader = match LoaderLock::acquire(
+        LdrpInLdrInit != 0,
+        || loader_cookie(),
+        |cookie| {
+            LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, cookie as ULONG_PTR);
+        },
+    ) {
+        Ok(guard) => guard,
+        Err(status) => return status,
+    };
 
     Status = STATUS_DLL_NOT_FOUND;
     if LdrpCheckForLoadedDllHandle(BaseAddress, &mut LdrEntry) != 0 {
@@ -1061,10 +1061,6 @@ pub unsafe extern "system" fn LdrDisableThreadCalloutsForDll(BaseAddress: PVOID)
         }
     }
 
-    if LockHeld != 0 {
-        LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, Cookie);
-    }
-
     Status
 }
 
@@ -1072,8 +1068,6 @@ pub unsafe extern "system" fn LdrDisableThreadCalloutsForDll(BaseAddress: PVOID)
 pub unsafe extern "system" fn LdrAddRefDll(Flags: ULONG, BaseAddress: PVOID) -> NTSTATUS {
     let mut LdrEntry: PLDR_DATA_TABLE_ENTRY = core::ptr::null_mut();
     let mut Status: NTSTATUS = STATUS_SUCCESS;
-    let mut Cookie: ULONG_PTR = 0;
-    let mut Locked: BOOLEAN = 0u8;
 
     'quickie: {
         if (Flags & !LDR_ADDREF_DLL_PIN) != 0 {
@@ -1081,13 +1075,16 @@ pub unsafe extern "system" fn LdrAddRefDll(Flags: ULONG, BaseAddress: PVOID) -> 
             break 'quickie;
         }
 
-        if LdrpInLdrInit == 0 {
-            Status = LdrLockLoaderLock(0, core::ptr::null_mut(), &mut Cookie);
-            if !NT_SUCCESS(Status) {
-                break 'quickie;
-            }
-            Locked = 1u8;
-        }
+        let _loader = match LoaderLock::acquire(
+            LdrpInLdrInit != 0,
+            || loader_cookie(),
+            |cookie| {
+                LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, cookie as ULONG_PTR);
+            },
+        ) {
+            Ok(guard) => guard,
+            Err(status) => return status,
+        };
 
         if LdrpCheckForLoadedDllHandle(BaseAddress, &mut LdrEntry) != 0 {
             if LdrEntry.is_null() {
@@ -1111,13 +1108,6 @@ pub unsafe extern "system" fn LdrAddRefDll(Flags: ULONG, BaseAddress: PVOID) -> 
         }
     }
 
-    if !NT_SUCCESS(Status) {
-        // Debug print omitted
-    }
-
-    if Locked != 0 {
-        LdrUnlockLoaderLock(LDR_UNLOCK_LOADER_LOCK_FLAG_RAISE_ON_ERRORS, Cookie);
-    }
     Status
 }
 
@@ -1134,12 +1124,8 @@ pub unsafe extern "system" fn LdrUnloadDll(BaseAddress: PVOID) -> NTSTATUS {
     let mut CorImageData: PVOID;
     let mut ComSectionSize: ULONG = 0;
 
+    let loader = super::enter_loader_section(LdrpInLdrInit != 0);
     'quickie: {
-        /* Get the LDR Lock */
-        if LdrpInLdrInit == 0 {
-            RtlEnterCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
-        }
-
         /* Increase the unload count */
         LdrpActiveUnloadCount += 1;
 
@@ -1358,9 +1344,7 @@ pub unsafe extern "system" fn LdrUnloadDll(BaseAddress: PVOID) -> NTSTATUS {
 
     /* Decrease unload count */
     LdrpActiveUnloadCount -= 1;
-    if LdrpInLdrInit == 0 {
-        RtlLeaveCriticalSection(core::ptr::addr_of_mut!(crate::ldr::ldrinit::LdrpLoaderLock));
-    }
+    drop(loader);
 
     /* Return to caller */
     Status
@@ -1423,17 +1407,19 @@ pub unsafe extern "system" fn LdrSetAppCompatDllRedirectionCallback(
 
 #[no_mangle]
 pub unsafe extern "system" fn LdrInitShimEngineDynamic(BaseAddress: PVOID) -> BOOLEAN {
-    let mut Cookie: ULONG_PTR = 0;
-    let Status: NTSTATUS = LdrLockLoaderLock(0, core::ptr::null_mut(), &mut Cookie);
-    if NT_SUCCESS(Status) {
-        if g_pShimEngineModule.is_null() {
-            g_pShimEngineModule = BaseAddress;
-            LdrpGetShimEngineInterface();
-        }
-        LdrUnlockLoaderLock(0, Cookie);
-        return 1u8;
+    // This entry returns a boolean and intentionally ignores unlock status.
+    let Ok(_loader) = LoaderLock::acquire(
+        false,
+        || loader_cookie(),
+        |cookie| { LdrUnlockLoaderLock(0, cookie as ULONG_PTR); },
+    ) else {
+        return 0u8;
+    };
+    if g_pShimEngineModule.is_null() {
+        g_pShimEngineModule = BaseAddress;
+        LdrpGetShimEngineInterface();
     }
-    0u8
+    1u8
 }
 
 

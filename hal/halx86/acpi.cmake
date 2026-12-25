@@ -20,7 +20,7 @@ endif()
 # create the library with a tiny placeholder .c so add_pch has a
 # source to attach to.
 set(HAL_ACPI_STUB ${CMAKE_CURRENT_BINARY_DIR}/lib_hal_acpi_empty.c)
-file(WRITE ${HAL_ACPI_STUB} "/* placeholder: HAL ACPI sources are in hal-rust */\n")
+vibeos_write_if_changed(${HAL_ACPI_STUB} "/* placeholder: HAL ACPI sources are in hal-rust */\n")
 list(APPEND HAL_ACPI_SOURCE ${HAL_ACPI_STUB})
 
 add_library(lib_hal_acpi OBJECT ${HAL_ACPI_SOURCE})

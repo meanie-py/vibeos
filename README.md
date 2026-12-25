@@ -25,9 +25,13 @@ For fun, for science, and for absolutely no practical purpose.
 
 ## Screenshots
 
-Real hardware first: a **physical Raspberry Pi 5**, captured over HDMI at 1080p.
+Real hardware first: a **physical Raspberry Pi 5**, captured over HDMI at 1080p (December 2026).
 
 ![vibeos on a physical Raspberry Pi 5, captured over HDMI](docs/screenshots/pi5_hdmi_desktop.png)
+
+| DirectX diagnostics on amd64 | The i386 desktop |
+|---|---|
+| ![ReactX Diagnostic Tool on amd64](docs/screenshots/amd64_dxdiag.png) | ![My Computer on the i386 desktop](docs/screenshots/i386_desktop.png) |
 
 | Doom on ARM64 (doomgeneric, Win32 GDI) | Registry Editor on ARM64 |
 |---|---|
@@ -37,46 +41,48 @@ Real hardware first: a **physical Raspberry Pi 5**, captured over HDMI at 1080p.
 |---|---|
 | ![Control Panel on ARM64](docs/screenshots/arm64_control_panel.png) | ![Notepad Save As dialog on ARM64](docs/screenshots/arm64_notepad_save.png) |
 
-The QEMU shots are from `appstorm`, the payload that opens and closes about 50 stock applications and Control Panel applets on every arch.
+The QEMU shots are from `appstorm`, the payload that opens, screenshots and closes 51 stock applications and Control Panel applets on every arch, plus a scripted Notepad save (55 of 55 checks passed on amd64 on 2026-12-08).
 
 ---
 
-## Status (October 2026)
+## Status (December 2026)
 
-**All three architectures boot to a graphical desktop, and the boot path is entirely Rust.**
-The kernel and HAL compile zero lines of C. One smoke harness boots i386, amd64 and ARM64 with
+**amd64 and ARM64 boot to a graphical desktop, and the core OS is entirely Rust.** The native
+i386 boot is retired: 32-bit programs run under WoW64.
+No C is compiled into anything a boot image links, apart from the vendored libraries and
+varargs shims listed below. One smoke harness boots amd64 and ARM64 with
 two CPUs each and requires the same real marker on every arch: explorer's `_tWinMain` entered
 and `shell ready` (no idle-detection proxies, no per-arch shortcuts). ARM64 gets there in about
 40 seconds under QEMU.
 
 | Platform | State |
 |---|---|
-| **QEMU i386, amd64, ARM64** | Desktop on all three, `-smp 2`, gated on every merge. amd64 boots under both UEFI and SeaBIOS, and installs from the boot CD onto a blank disk. |
+| **QEMU amd64, ARM64** | Desktop on both, `-smp 2`, gated on every merge. amd64 boots under both UEFI and SeaBIOS, and installs from the boot CD onto a blank disk. 32-bit programs run under WoW64; the native i386 boot is retired. |
 | **Raspberry Pi 4B** (physical) | Desktop on all four cores; USB keyboard, mouse and mass storage; Ethernet and Wi-Fi at once; SD card writes. Network-booted from the build host in about 100 s. |
 | **Raspberry Pi 5** (physical) | Desktop at 1080p over HDMI; USB, SD card, Ethernet through the RP1 southbridge, and Wi-Fi beside it. |
 | **Dell OptiPlex 9020** (physical x86) | Desktop; Realtek's own Windows 10 Wi-Fi driver joins a WPA2 network through a from-scratch Rust supplicant. |
 
 ### Rust translation
 
-**55% of the core OS is Rust, and 89% of the ReactOS-native part.** What is left is mostly
-Wine-derived userland (22% covered) and the DirectX stack. The tree holds 4.1M
-lines of translated Rust (plus 10M lines of generated bindings, which we don't count).
+**The core OS is 100% Rust**, up from 76% in the last refresh of this page (December 9). The
+last C file, conutils' variadic shims, became Rust on December 20 (`e68be63cb28`). The tree
+holds 6.5M lines of translated Rust (plus 19M lines of generated bindings, which we don't
+count). About half of the C it replaced was Wine's (1.68M of 3.40M lines): DirectX and most of
+the Win32 DLLs are Wine code translated function by function, so they are still shaped like the
+C rather than like idiomatic Rust.
 
-| Surface | Rust |
-|---|---:|
-| Kernel (`ntoskrnl.exe`), HAL, `ntdll.dll`, CSR | 100% |
-| win32k: USER / GDI / display drivers | 99–100% |
-| Control Panel applets, keyboard layouts, OpenGL | 100% |
-| Shell, CTF/IME, print spooler, AppCompat | 96–98% |
-| Boot loader (freeldr) | 96% |
-| Driver fleet (storage, filesystems, input, USB, network) | 95% |
-| Services | 92% |
-| In-box applications | 81% |
-| Setup | 51% |
-| Win32 DLLs (mostly Wine) | 34% |
-| DirectX | 0% |
+"Core" is everything a boot CD or live CD image links. What is still C sits outside it:
 
-*Lines of compiled C replaced by Rust, from `tools/codegen port-audit` (then `tools/port_audit.py`) at 2026-10-18.*
+| Still C | Files | Lines | Why |
+|---|---:|---:|---|
+| Vendored libraries (FEX, Mesa, FreeType, ACPICA, Mbed TLS, zlib, …) | 1,004 | 1,008,744 | third-party, kept in C as versioned dependencies |
+| Varargs shims and cohabitation placeholders | 292 | 46,099 | C-variadic trampolines into Rust, plus empty stand-in files; the trampolines are moving onto Rust `va_entry!` thunks (20 files on December 21) |
+| Built but never shipped | 81 | 56,438 | dead static libraries and libraries only tests link: to delete, or keep as reference oracles |
+| Tests | 159 | 45,684 | ReactOS apitests and Wine winetests |
+| Layout asserts, host tools | 14 | 3,417 | compile-time checks and build-time tools that never ship |
+
+*From `tools/codegen port-audit` at `44ecefc1a1a`, 2026-12-20, over the i386, amd64 and ARM64
+build graphs. Rust lines count hand-written `.rs` under `sdk/lib/rust`, at the same commit.*
 
 The per-module ledger, generated from the build graph and stamped with its commit, is
 [`docs/engineering/rust-port-status.md`](docs/engineering/rust-port-status.md).
@@ -85,33 +91,43 @@ The per-module ledger, generated from the build graph and stamped with its commi
 
 vibeos keeps ReactOS's compatibility target and measures it rather than assuming it:
 
-- **Conformance ratchets.** ReactOS's kernel-mode tests (kmtest), 62 user-mode apitest suites
-  and all 128 Wine winetest suites build and run inside the booted guest. Per-assertion results
-  are baselined per arch, and a merge that turns a passing assertion red is rejected.
+- **Conformance ratchets.** ReactOS's kernel-mode tests (kmtest, about 110 per arch) run on every
+  merge on all three arches; results are baselined per assertion, and a merge that turns a
+  passing assertion red is rejected. ReactOS's user-mode apitest suites (65 built on amd64) and
+  Wine's 138 winetest suites build and run inside the booted guest as a payload; the user-mode
+  ratchet has started with `ntdll_apitest` on amd64.
 - **Rust against its own C.** For a translated module, the original C is built alongside as a
   reference and both run the same test in the same guest. setupapi's Wine test suite produces
   byte-identical output from the Rust and the C. On the host, `difftest` grades shipping Rust
   against the genuine C it replaced, with mutants to prove each test can fail.
-- **Real Windows binaries.** Doom (doomgeneric, Win32 GDI) runs as a payload; `appstorm` opens
-  and closes about 50 stock applications and Control Panel applets on every arch; on ARM64,
-  stock **x86-64** Windows programs run through [FEX](https://github.com/FEX-Emu/FEX).
+- **Real Windows binaries.** Google's own Chrome 157 (Chrome for Testing, x64, unmodified) runs
+  multi-process, runs the page's JavaScript, loads HTTPS pages off the internet, and paints a
+  page in a normal window; with its sandbox switched on it has rendered a page, and doing that
+  over the network is next. Doom (doomgeneric, Win32 GDI) runs as a payload; `appstorm`
+  opens and closes 51 stock applications and Control Panel applets on every arch. On amd64,
+  32-bit programs run through WoW64 (`appstorm32`: 50 of 55 checks). On ARM64, stock **x86-64**
+  Windows programs run through [FEX](https://github.com/FEX-Emu/FEX): the whole x86-64 sweep,
+  55 of 55.
 
 ## Recent wins
 
+- 🦀 **The core OS is 100% Rust**: 76% on December 9, and the last C file became Rust on December 20 (`e68be63cb28`). What is left is vendored libraries and varargs shims.
+- 🌐 **Chrome paints a page in a normal window**: the real Chrome 157 binary, multi-process, fetching HTTPS pages through the guest's own Rust network stack. The sandbox over the network is the next rung.
+- 🪟 **32-bit Windows programs on amd64 through WoW64**: every system32 program has a 32-bit twin in SysWOW64, and `appstorm32` passes 50 of 55.
+- 🪦 **The native i386 boot is retired**: the gate still builds i386, for WoW64, but no longer boots it. Two lanes that run 32-bit programs on amd64, `appstorm32` and `wow64-wine`, take its place. Deleting the i386 kernel is the next step.
+- ⚡ **Faster builds**: an unchanged cargo cell is skipped whole (0.1 s instead of 15.6 s, byte-identical output), and a new worktree seeds itself from a published green build (usable in 210 s, against 110 minutes cold).
+- 🧠 **Per-CPU reads a migrating thread could misdirect are fixed**, and a lint keeps new ones out.
+- 🧹 **The last build-time C generators are gone**: d3dcompiler's shader assembler is hand-ported Rust, so flex and bison retired.
+- 🔒 **`unsafe` is ratcheted**: a per-crate count that may only go down.
 - 🍓 **Boots on a real Raspberry Pi 4**: all four cores, USB, Ethernet, SD card, about 100 s from power-on to desktop.
 - 🍓 **And a Raspberry Pi 5**: 1080p HDMI, USB, SD, Ethernet through RP1 at 360 of 360 pings.
 - 📶 **Wi-Fi on both Pis**: a Rust driver for the CYW43455 (an NDIS 6 miniport over SDIO, with WPA2 group rekeys), up beside Ethernet; 9 hours on the Pi 5 with no link loss.
 - 📶 **A real x86 PC gets online over Wi-Fi**: Realtek's stock Windows 10 driver plus a from-scratch Rust WPA2 supplicant.
-- 🔀 **Stock x86-64 Windows apps run on ARM64** under FEX: 25 of them, as real x86-64 processes.
-- 🦀 **The boot path is all Rust**: the kernel and HAL compile zero lines of C.
+- 🔀 **Stock x86-64 Windows apps run on ARM64** under FEX, as real x86-64 processes: the whole sweep, 55 of 55.
 - ⚙️ **The kernel links with Cargo**: kernel, core binaries, drivers and `win32k.sys` are byte-identical to the CMake build apart from the timestamp.
-- 🪟 **user32, comctl32, msvcrt and ucrtbase are Rust**, and the C runtimes link no C at all.
 - 📝 **Whole apps translate for pocket change**: Notepad cost about $0.20, then Paint, the Control Panel and C++/ATL shell extensions.
-- 🧠 **Multiprocessor boots on all three arches**, and every merge is gated on two-CPU boots.
 - 🐛 **A 453-boot soak caught an inherited lock that never locked**: dead code in ReactOS, live once a second CPU exists.
 - 🔒 **61 invented crash codes caught**, and constants no longer pass through the model at all.
-- 🧪 **The conformance suites gate merges**: 62 apitest suites that had never run (they found a win32k crash immediately) and all 128 winetest suites.
-- 🔁 **Upstream ReactOS fixes are used to find bugs**: one sync wave found eleven, two of them crash-class.
 - 💿 **Installs onto a blank disk** from the boot CD, and the installed system boots to the desktop.
 - 👹 **Doom runs.** Of course it does.
 
@@ -158,7 +174,8 @@ a board, checks every service, stages the build (TFTP/HTTP netboot for the Pi 4;
 the Pi 5's own Linux, then a one-shot `tryboot`), power-cycles, and returns a verdict with the
 serial log and the screenshot; `--until TEXT` keeps reading past the desktop for drivers that
 work on after it (the Wi-Fi's join). A Dell OptiPlex 9020 has the same rig with a second
-Pico. Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-bench.md`.
+Pico. There are two rigs for three boards: as of December 2026 the Pi 4's moved to the Pi 5.
+Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-bench.md`.
 
 ## What this is *not*
 
@@ -175,9 +192,12 @@ Pico. Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-ben
 ## Building (for the curious)
 
 Builds from Linux or WSL2. Requires [`llvm-mingw`](https://github.com/mstorsjo/llvm-mingw)
-(20250114, LLVM 19), Rust 1.92 (pinned in `rust-toolchain.toml`, with the
+(20250114, LLVM 19), Rust 1.92 stable (pinned in `rust-toolchain.toml`, with the
 `aarch64-pc-windows-gnullvm`, `x86_64-pc-windows-gnu` and `i686-pc-windows-gnu` targets), and
-`qemu-system-{aarch64,x86_64,i386}`. See
+`qemu-system-{aarch64,x86_64,i386}`. One exception, until the i386 kernel retires and i386
+user mode moves to SSE2: an i386 build also uses the nightly pinned in `.rust-nightly`, for
+its kernel cells and spec stubs, and amd64 needs an i386 build first because its media stages
+SysWOW64 from it. See
 [`docs/engineering/agent-reference.md`](docs/engineering/agent-reference.md) for the full setup.
 
 ```bash

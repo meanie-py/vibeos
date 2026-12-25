@@ -1,12 +1,13 @@
 //! flushbuf.rs — flushbuf.c: Buffers Flushing Support (NpCommonFlushBuffers / NpFsdFlushBuffers).
 #![allow(non_snake_case, non_camel_case_types, dead_code, unused_imports, unused_variables, unused_mut, unused_parens, unused_assignments)]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
 use ntkrnl_sys::base::{NT_SUCCESS, InitializeListHead, InsertHeadList, InsertTailList, RemoveEntryList, RemoveHeadList, RemoveTailList, IsListEmpty};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::driver_ddk::IoCompleteRequest;
-use ntkrnl_sys::inline::common::{FsRtlEnterFileSystem, FsRtlExitFileSystem};
+use ntkrnl_sys::locks::Mode;
 use ntkrnl_sys::inline::tier1::IoGetCurrentIrpStackLocation;
 
 use crate::glue::*;
@@ -79,13 +80,12 @@ pub unsafe extern "system" fn NpFsdFlushBuffers(
     let Status: NTSTATUS;
     // PAGED_CODE();
 
-    FsRtlEnterFileSystem();
-    NpAcquireSharedVcb();
-
-    Status = NpCommonFlushBuffers(DeviceObject, Irp);
-
-    NpReleaseVcb();
-    FsRtlExitFileSystem();
+    // Pageable NPFS dispatch. The device extension owns the live VCB.
+    Status = with_token::<BelowDispatch, _>(|mut run| {
+        run.with_resource(addr_of_mut!((*NpVcb).Lock), Mode::Shared, true, || {
+            NpCommonFlushBuffers(DeviceObject, Irp)
+        })
+    }).unwrap_or(STATUS_INSUFFICIENT_RESOURCES);
 
     if Status != STATUS_PENDING {
         (*Irp).IoStatus.__bindgen_anon_1.Status = Status;

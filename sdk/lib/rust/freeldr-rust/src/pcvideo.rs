@@ -819,7 +819,8 @@ pub unsafe extern "C" fn PcVideoCopyOffScreenBufferToVRAM(Buffer: PVOID) {
             BytesInLastBank as usize,
         );
     } else {
-        unimplemented!();
+        // pcvideo.c: UNIMPLEMENTED, freeldr's DBG=1 notice; the C returns. `unimplemented!()` panicked.
+        UNIMPLEMENTED!();
     }
 }
 
@@ -1059,7 +1060,11 @@ pub unsafe extern "C" fn PcVideoPrepareForReactOS() {
         if PcVideoSetBiosVesaMode(fb.Mode | 0x4000) != 0 {
             return;
         }
-        TRACE!("VBE set mode 0x%x failed; staying in text mode\n", fb.Mode as usize);
+        DbgPrint(
+            b"[FLDR] VBE: mode 0x%x refused; staying in text mode\n\0".as_ptr() as *const i8,
+            fb.Mode as usize,
+        );
+        crate::machpc::ForgetFramebufferDisplay();
     }
     PcVideoSetMode80x25();
     PcVideoHideShowTextCursor(0u8);

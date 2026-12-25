@@ -7,6 +7,93 @@ use core::ffi::c_void;
 extern "system" {
     fn FileTimeToSystemTime(lpFileTime: *const FILETIME, lpSystemTime: LPSYSTEMTIME) -> BOOL;
     fn SystemTimeToFileTime(lpSystemTime: *const SYSTEMTIME, lpFileTime: LPFILETIME) -> BOOL;
+    pub(crate) fn RtlQueryDynamicTimeZoneInformation(Information: *mut RTL_DYNAMIC_TIME_ZONE_INFORMATION) -> NTSTATUS;
+    fn RtlSetDynamicTimeZoneInformation(Information: *mut RTL_DYNAMIC_TIME_ZONE_INFORMATION) -> NTSTATUS;
+}
+
+#[repr(C)]
+pub(crate) struct RTL_DYNAMIC_TIME_ZONE_INFORMATION {
+    pub Zone: RTL_TIME_ZONE_INFORMATION,
+    pub TimeZoneKeyName: [WCHAR; 128],
+    pub DynamicDaylightTimeDisabled: BOOLEAN,
+}
+const _: () = {
+    core::assert!(core::mem::size_of::<RTL_DYNAMIC_TIME_ZONE_INFORMATION>() == 432);
+    core::assert!(core::mem::size_of::<DYNAMIC_TIME_ZONE_INFORMATION>() == 432);
+};
+
+/// The RTL form of a zone, which orders the date fields differently. Names end in a NUL.
+fn rtl_zone(
+    Bias: LONG,
+    StandardName: &[WCHAR; 32],
+    StandardDate: &SYSTEMTIME,
+    StandardBias: LONG,
+    DaylightName: &[WCHAR; 32],
+    DaylightDate: &SYSTEMTIME,
+    DaylightBias: LONG,
+) -> RTL_TIME_ZONE_INFORMATION {
+    let fields = |t: &SYSTEMTIME| TIME_FIELDS {
+        Year: t.wYear as CSHORT,
+        Month: t.wMonth as CSHORT,
+        Day: t.wDay as CSHORT,
+        Hour: t.wHour as CSHORT,
+        Minute: t.wMinute as CSHORT,
+        Second: t.wSecond as CSHORT,
+        Milliseconds: t.wMilliseconds as CSHORT,
+        Weekday: t.wDayOfWeek as CSHORT,
+    };
+    let name = |n: &[WCHAR; 32]| {
+        let mut n = *n;
+        n[31] = 0;
+        n
+    };
+    RTL_TIME_ZONE_INFORMATION {
+        Bias,
+        StandardName: name(StandardName),
+        StandardDate: fields(StandardDate),
+        StandardBias,
+        DaylightName: name(DaylightName),
+        DaylightDate: fields(DaylightDate),
+        DaylightBias,
+    }
+}
+
+/// Makes a zone the registry now holds (`Stored`) the running kernel's.
+unsafe fn apply_zone(Stored: NTSTATUS, Zone: &mut RTL_TIME_ZONE_INFORMATION) -> BOOL {
+    let mut Status = Stored;
+    if NT_SUCCESS(Status) {
+        Status = NtSetSystemInformation(
+            SystemCurrentTimeZoneInformation,
+            Zone as *mut RTL_TIME_ZONE_INFORMATION as PVOID,
+            core::mem::size_of::<RTL_TIME_ZONE_INFORMATION>() as ULONG,
+        );
+    }
+    if !NT_SUCCESS(Status) {
+        BaseSetLastNTError(Status);
+        return FALSE;
+    }
+    TRUE
+}
+
+#[no_mangle]
+pub unsafe extern "system" fn SetDynamicTimeZoneInformation(
+    lpTimeZoneInformation: *const DYNAMIC_TIME_ZONE_INFORMATION,
+) -> BOOL {
+    if lpTimeZoneInformation.is_null() {
+        BaseSetLastNTError(STATUS_INVALID_PARAMETER);
+        return FALSE;
+    }
+    let tz = &*lpTimeZoneInformation;
+    let mut Information = RTL_DYNAMIC_TIME_ZONE_INFORMATION {
+        Zone: rtl_zone(
+            tz.Bias, &tz.StandardName, &tz.StandardDate, tz.StandardBias,
+            &tz.DaylightName, &tz.DaylightDate, tz.DaylightBias,
+        ),
+        TimeZoneKeyName: tz.TimeZoneKeyName,
+        DynamicDaylightTimeDisabled: tz.DynamicDaylightTimeDisabled,
+    };
+    let Status = RtlSetDynamicTimeZoneInformation(&mut Information);
+    apply_zone(Status, &mut Information.Zone)
 }
 
 // ---- file-scope preamble (translated) ----
@@ -53,7 +140,7 @@ pub unsafe fn LL2FILETIME(ll: u64, pft: *mut FILETIME) {
 pub unsafe fn FILETIME2LL(pft: *const FILETIME) -> i64 {
     ((((*pft).dwHighDateTime as i64) << 32) + (*pft).dwLowDateTime as i64)
 }
-unsafe fn IsLeapYear(Year: i32) -> i32 {
+fn IsLeapYear(Year: i32) -> i32 {
     return if Year % 4 == 0 && (Year % 100 != 0 || Year % 400 == 0) {
         1
     } else {
@@ -282,58 +369,13 @@ pub unsafe extern "system" fn GetTimeZoneInformation(
 pub unsafe extern "system" fn SetTimeZoneInformation(
     lpTimeZoneInformation: *const TIME_ZONE_INFORMATION,
 ) -> BOOL {
-    let mut TimeZoneInformation: RTL_TIME_ZONE_INFORMATION = core::mem::zeroed();
-    let mut Status: NTSTATUS;
-
-    TimeZoneInformation.Bias = (*lpTimeZoneInformation).Bias;
-
-    wcsncpy(
-        TimeZoneInformation.StandardName.as_mut_ptr(),
-        (*lpTimeZoneInformation).StandardName.as_ptr(),
-        core::mem::size_of::<[WCHAR; 32]>() / core::mem::size_of::<WCHAR>(),
+    let tz = &*lpTimeZoneInformation;
+    let mut TimeZoneInformation = rtl_zone(
+        tz.Bias, &tz.StandardName, &tz.StandardDate, tz.StandardBias,
+        &tz.DaylightName, &tz.DaylightDate, tz.DaylightBias,
     );
-    TimeZoneInformation.StandardDate.Year = (*lpTimeZoneInformation).StandardDate.wYear as CSHORT;
-    TimeZoneInformation.StandardDate.Month = (*lpTimeZoneInformation).StandardDate.wMonth as CSHORT;
-    TimeZoneInformation.StandardDate.Day = (*lpTimeZoneInformation).StandardDate.wDay as CSHORT;
-    TimeZoneInformation.StandardDate.Hour = (*lpTimeZoneInformation).StandardDate.wHour as CSHORT;
-    TimeZoneInformation.StandardDate.Minute = (*lpTimeZoneInformation).StandardDate.wMinute as CSHORT;
-    TimeZoneInformation.StandardDate.Second = (*lpTimeZoneInformation).StandardDate.wSecond as CSHORT;
-    TimeZoneInformation.StandardDate.Milliseconds = (*lpTimeZoneInformation).StandardDate.wMilliseconds as CSHORT;
-    TimeZoneInformation.StandardDate.Weekday = (*lpTimeZoneInformation).StandardDate.wDayOfWeek as CSHORT;
-    TimeZoneInformation.StandardBias = (*lpTimeZoneInformation).StandardBias;
-
-    wcsncpy(
-        TimeZoneInformation.DaylightName.as_mut_ptr(),
-        (*lpTimeZoneInformation).DaylightName.as_ptr(),
-        core::mem::size_of::<[WCHAR; 32]>() / core::mem::size_of::<WCHAR>(),
-    );
-    TimeZoneInformation.DaylightDate.Year = (*lpTimeZoneInformation).DaylightDate.wYear as CSHORT;
-    TimeZoneInformation.DaylightDate.Month = (*lpTimeZoneInformation).DaylightDate.wMonth as CSHORT;
-    TimeZoneInformation.DaylightDate.Day = (*lpTimeZoneInformation).DaylightDate.wDay as CSHORT;
-    TimeZoneInformation.DaylightDate.Hour = (*lpTimeZoneInformation).DaylightDate.wHour as CSHORT;
-    TimeZoneInformation.DaylightDate.Minute = (*lpTimeZoneInformation).DaylightDate.wMinute as CSHORT;
-    TimeZoneInformation.DaylightDate.Second = (*lpTimeZoneInformation).DaylightDate.wSecond as CSHORT;
-    TimeZoneInformation.DaylightDate.Milliseconds = (*lpTimeZoneInformation).DaylightDate.wMilliseconds as CSHORT;
-    TimeZoneInformation.DaylightDate.Weekday = (*lpTimeZoneInformation).DaylightDate.wDayOfWeek as CSHORT;
-    TimeZoneInformation.DaylightBias = (*lpTimeZoneInformation).DaylightBias;
-
-    Status = RtlSetTimeZoneInformation(&mut TimeZoneInformation);
-    if !NT_SUCCESS(Status) {
-        BaseSetLastNTError(Status);
-        return FALSE;
-    }
-
-    Status = NtSetSystemInformation(
-        SystemCurrentTimeZoneInformation,
-        &mut TimeZoneInformation as *mut RTL_TIME_ZONE_INFORMATION as PVOID,
-        core::mem::size_of::<RTL_TIME_ZONE_INFORMATION>() as ULONG,
-    );
-    if !NT_SUCCESS(Status) {
-        BaseSetLastNTError(Status);
-        return FALSE;
-    }
-
-    return TRUE;
+    let Status = RtlSetTimeZoneInformation(&mut TimeZoneInformation);
+    apply_zone(Status, &mut TimeZoneInformation)
 }
 
 #[no_mangle]

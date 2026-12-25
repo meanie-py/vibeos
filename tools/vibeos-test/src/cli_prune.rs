@@ -146,22 +146,25 @@ impl Fleet<'_> {
         Ok(held)
     }
 
-    /// `prune._select`.
-    fn select(worktrees: Vec<PathBuf>, only: &[String]) -> Result<Vec<PathBuf>> {
-        if only.is_empty() {
-            return Ok(worktrees);
-        }
+    /// `prune._select`, plus `--exclude`: the `--only` worktrees (all when unset) minus
+    /// the excluded ones. A name in either list that matches no worktree is REFUSED: an
+    /// exclusion is how a tree is kept out of a delete, so a typo must stop the run, not
+    /// quietly let it act on the tree it was meant to protect.
+    fn select(worktrees: Vec<PathBuf>, only: &[String], exclude: &[String]) -> Result<Vec<PathBuf>> {
         let names: std::collections::BTreeMap<String, PathBuf> = worktrees.iter().map(|w| (name(w), w.clone())).collect();
-        let mut unknown: Vec<&String> = only.iter().filter(|n| !names.contains_key(*n)).collect();
-        unknown.sort();
-        unknown.dedup();
-        if !unknown.is_empty() {
-            let have: Vec<&String> = names.keys().collect();
-            return Err(refused(format!("--only names no worktree: {} (have: {})",
-                unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
-                have.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+        for (flag, list) in [("--only", only), ("--exclude", exclude)] {
+            let mut unknown: Vec<&String> = list.iter().filter(|n| !names.contains_key(*n)).collect();
+            unknown.sort();
+            unknown.dedup();
+            if !unknown.is_empty() {
+                let have: Vec<&String> = names.keys().collect();
+                return Err(refused(format!("{flag} names no worktree: {} (have: {})",
+                    unknown.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "),
+                    have.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))));
+            }
         }
-        Ok(only.iter().map(|n| names[n].clone()).collect())
+        let chosen: Vec<PathBuf> = if only.is_empty() { worktrees } else { only.iter().map(|n| names[n].clone()).collect() };
+        Ok(chosen.into_iter().filter(|w| !exclude.contains(&name(w))).collect())
     }
 
     /// `retention.verify_fleet`: every lane's CLI honours the interlock; optionally a quiet
@@ -209,6 +212,7 @@ struct Opts {
     min_free_gib: Option<f64>,
     idle_hours: f64,
     only: Vec<String>,
+    exclude: Vec<String>,
 }
 
 /// `prune._prune`: plan, print, and (with apply) delete the eligible trees.
@@ -218,7 +222,7 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
         println!("prune: no git worktrees found");
         return Ok(1);
     }
-    let worktrees = Fleet::select(all, &o.only)?;
+    let worktrees = Fleet::select(all, &o.only, &o.exclude)?;
     if o.apply {
         let control = resolve(&f.hostlock);
         if worktrees.iter().any(|wt| control.starts_with(resolve(wt))) {
@@ -303,37 +307,28 @@ fn full_prune(f: &Fleet, o: &Opts) -> Result<u8> {
     Ok(u8::from(failures > 0))
 }
 
-/// `prune --runs`: CLI run dirs past the retention window.
-fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
-    let root = PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").cloned().unwrap_or_else(|| "/tmp/vibeos-cli".into()));
-    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
-        Ok(p) => p,
-        Err(e) => {
-            println!("PRUNE_REFUSED: {}", e.message);
-            return Ok(2);
-        }
-    };
-    let header = if apply { "PRUNING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
-    println!("vibeos-cli prune --runs — {header}  ({}, older than {}d)\n", root.display(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
-    let delete: Vec<(PathBuf, u64)> = plan["delete"].as_array().into_iter().flatten()
-        .map(|d| (PathBuf::from(d[0].as_str().unwrap_or("")), d[1].as_u64().unwrap_or(0))).collect();
-    for k in plan["kept"].as_array().into_iter().flatten() {
-        println!("  keep   {}  {:5} runs  ({})", fmt_size(k[2].as_u64().unwrap_or(0)), k[1].as_u64().unwrap_or(0), k[0].as_str().unwrap_or(""));
-    }
-    let mark = if apply { "PRUNE " } else { "would " };
-    println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
-    if !apply {
-        println!("\n  → re-run with --apply to delete.");
-        return Ok(0);
-    }
+fn runs_root(f: &Fleet) -> PathBuf {
+    PathBuf::from(f.env.get("VIBEOS_ARTIFACT_ROOT").cloned().unwrap_or_else(|| "/tmp/vibeos-cli".into()))
+}
+
+fn runs_delete(plan: &Value) -> Vec<(PathBuf, u64)> {
+    planned(plan, "delete")
+}
+fn planned(plan: &Value, what: &str) -> Vec<(PathBuf, u64)> {
+    plan[what].as_array().into_iter().flatten()
+        .map(|d| (PathBuf::from(d[0].as_str().unwrap_or("")), d[1].as_u64().unwrap_or(0))).collect()
+}
+
+/// Delete planned run dirs: (freed, failures), or None when the kill switch appeared.
+fn delete_runs(f: &Fleet, root: &Path, delete: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
     let (mut freed, mut failures) = (0u64, 0usize);
-    for (d, sz) in &delete {
+    for (d, sz) in delete {
         // rechecked per run, so a kill switch stops it mid-way
         if f.kill_switch() {
             println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
-            return Ok(2);
+            return None;
         }
-        if d.is_symlink() || d.parent() != Some(root.as_path()) {
+        if d.is_symlink() || d.parent() != Some(root) {
             failures += 1;
             println!("  FAILED {}: not a run dir directly under {}", d.display(), root.display());
             continue;
@@ -346,18 +341,106 @@ fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
             }
         }
     }
-    println!("\n  freed {} ({} runs).", fmt_size(freed), delete.len() - failures);
-    Ok(u8::from(failures > 0))
+    Some((freed, failures))
+}
+
+/// The disk images of kept installs that passed (`run_retention::install_images`), under the
+/// same guards as `delete_runs`.
+fn delete_images(f: &Fleet, root: &Path, runs: &[(PathBuf, u64)]) -> Option<(u64, usize)> {
+    let (mut freed, mut failures) = (0u64, 0usize);
+    for (run, _) in runs {
+        if f.kill_switch() {
+            println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
+            return None;
+        }
+        if run.is_symlink() || run.parent() != Some(root) {
+            failures += 1;
+            println!("  FAILED {}: not a run dir directly under {}", run.display(), root.display());
+            continue;
+        }
+        let (bytes, failed) = vibeos_build::run_retention::retire_install_images(run);
+        freed += bytes;
+        failures += failed.len();
+        for line in failed {
+            println!("  FAILED {line}");
+        }
+    }
+    Some((freed, failures))
+}
+
+/// `prune --runs`: CLI run dirs past the retention window, and the disk images of passed
+/// installs after half a day.
+fn runs(f: &Fleet, apply: bool, max_age_days: Option<f64>) -> Result<u8> {
+    let root = runs_root(f);
+    let plan = match prune_op(f.repo, "runs_plan", json!({"root": root, "now": now(), "max_age_days": max_age_days})) {
+        Ok(p) => p,
+        Err(e) => {
+            println!("PRUNE_REFUSED: {}", e.message);
+            return Ok(2);
+        }
+    };
+    let header = if apply { "PRUNING" } else { "DRY-RUN (nothing deleted; pass --apply)" };
+    println!("vibeos-cli prune --runs — {header}  ({}, older than {}d)\n", root.display(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
+    let delete = runs_delete(&plan);
+    for k in plan["kept"].as_array().into_iter().flatten() {
+        println!("  keep   {}  {:5} runs  ({})", fmt_size(k[2].as_u64().unwrap_or(0)), k[1].as_u64().unwrap_or(0), k[0].as_str().unwrap_or(""));
+    }
+    let mark = if apply { "PRUNE " } else { "would " };
+    println!("  {mark} {}  {:5} runs", fmt_size(delete.iter().map(|(_, s)| s).sum()), delete.len());
+    let images = planned(&plan, "images");
+    if !images.is_empty() {
+        println!("  {mark} {}  {:5} passed installs' disk images (their logs stay)", fmt_size(images.iter().map(|(_, s)| s).sum()), images.len());
+    }
+    if !apply {
+        println!("\n  → re-run with --apply to delete.");
+        return Ok(0);
+    }
+    let Some((freed, failures)) = delete_runs(f, &root, &delete) else {
+        return Ok(2);
+    };
+    let Some((image_bytes, image_failures)) = delete_images(f, &root, &images) else {
+        return Ok(2);
+    };
+    println!("\n  freed {} ({} runs, the disk images of {} more).", fmt_size(freed + image_bytes), delete.len() - failures, images.len());
+    Ok(u8::from(failures + image_failures > 0))
+}
+
+/// The trim plan of every worktree that has one, and how many could not be planned. A tree
+/// removed meanwhile (2026-12-06) is only named. One that is there but cannot be read is named
+/// with its error, gets no plan, so nothing in it is deleted, and makes the run exit 1; it does
+/// not cost the other trees their trim (2026-12-21).
+fn plan_each(worktrees: &[PathBuf], mut plan: impl FnMut(&Path) -> Result<Value>) -> (Vec<(PathBuf, Value)>, usize) {
+    let (mut plans, mut unreadable) = (Vec::new(), 0);
+    for wt in worktrees {
+        match plan(wt) {
+            Ok(p) => plans.push((wt.clone(), p)),
+            Err(_) if vanished(wt) => println!("  SKIPPED {}: worktree removed during the trim", name(wt)),
+            Err(e) => {
+                println!("  FAILED {}: cannot plan it, nothing in it is trimmed: {}", name(wt), e.message);
+                unreadable += 1;
+            }
+        }
+    }
+    (plans, unreadable)
 }
 
 /// `prune --trim`: superseded cargo units + idle ad-hoc target trees.
-fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> {
-    let worktrees = Fleet::select(f.git_worktrees()?, only)?;
+fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String], exclude: &[String]) -> Result<u8> {
+    let worktrees = Fleet::select(f.git_worktrees()?, only, exclude)?;
     if worktrees.is_empty() {
         println!("prune: no git worktrees found");
         return Ok(1);
     }
-    let idle = if idle_hours == 0.0 { 24.0 } else { idle_hours };
+    let idle = if idle_hours == 0.0 {
+        let free = vibeos_build::diskspace::free_bytes(f.repo)?;
+        let idle = vibeos_build::trim::default_idle_hours(free);
+        if idle < 24.0 {
+            println!("prune: only {} free, so idle means {}h instead of 24h", fmt_size(free).trim(), py_g(idle));
+        }
+        idle
+    } else {
+        idle_hours
+    };
     if !idle.is_finite() || idle < 1.0 {
         println!("PRUNE_REFUSED: --trim needs --idle-hours >= 1");
         return Ok(2);
@@ -366,23 +449,16 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
     println!("vibeos-cli prune --trim — {header}  (untouched >= {}h)\n", py_g(idle));
     let total = |p: &Value| p["paths"].as_array().into_iter().flatten().map(|x| x[1].as_u64().unwrap_or(0)).sum::<u64>();
     let n = |p: &Value, k: &str| p[k].as_u64().unwrap_or(0);
-    let mut plans: Vec<(PathBuf, Value)> = Vec::new();
-    for wt in &worktrees {
-        // Lanes remove worktrees while a fleet trim runs (2026-12-06: the whole --apply died
-        // "No such file or directory (os error 2)"). One that vanished is skipped by name; an
-        // error on a worktree that is still there stays fatal.
-        match op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle})) {
-            Ok(p) => plans.push((wt.clone(), p)),
-            Err(_) if vanished(wt) => println!("  SKIPPED {}: worktree removed during the trim", name(wt)),
-            Err(e) => return Err(e),
-        }
-    }
+    let (mut plans, unreadable) = plan_each(&worktrees, |wt| {
+        op(f.repo, "trim_plan_worktree", json!({"worktree": wt, "now": now(), "idle_hours": idle}))
+    });
     plans.sort_by_key(|(_, p)| std::cmp::Reverse(total(p)));
     for (wt, p) in &plans {
         if p["paths"].as_array().is_some_and(|a| !a.is_empty()) {
-            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches)",
+            println!("  {}  {}  ({} superseded units, {} ad-hoc dirs, {} dead custom targets, {} retired layouts, {} idle caches, {} stale incremental, {} unregistered)",
                 fmt_size(total(p)), name(wt), n(p, "superseded_units"), n(p, "adhoc_dirs"), n(p, "dead_targets"),
-                n(p, "retired_dirs"), n(p, "idle_caches"));
+                n(p, "retired_dirs"), n(p, "idle_caches"), n(p, "stale_incremental"),
+                p["unregistered"].as_array().map_or(0, Vec::len));
         }
     }
     // The rustconv port staging root is shared by every lane, so it is outside any --only.
@@ -395,20 +471,56 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
             plans.push((root, staging));
         }
     }
-    println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum()));
+    // So is the lint facts store: evicted least recently used first, down to its cap.
+    if only.is_empty() {
+        let root = vibeos_build::build_policy::lint_facts_dir(f.repo, f.env)?;
+        let facts = op(
+            f.repo,
+            "trim_plan_lint_facts",
+            json!({"root": root, "now": now()}),
+        )?;
+        if facts["paths"].as_array().is_some_and(|a| !a.is_empty()) {
+            println!(
+                "  {}  {}  ({} least recently used lint facts over the cap)",
+                fmt_size(total(&facts)),
+                root.display(),
+                n(&facts, "idle_caches")
+            );
+            plans.push((root, facts));
+        }
+    }
+    // And the CLI's run dirs past their retention (`prune --runs`, same plan and keep rules):
+    // nothing else runs it, and 9,738 of them had regrown to 38.5G (2026-12-13).
+    let (mut old_runs, mut old_images) = (Vec::new(), Vec::new());
+    let runs_dir = runs_root(f);
+    if only.is_empty() {
+        if let Ok(plan) = prune_op(f.repo, "runs_plan", json!({"root": runs_dir, "now": now(), "max_age_days": null})) {
+            old_runs = runs_delete(&plan);
+            old_images = planned(&plan, "images");
+            if !old_images.is_empty() {
+                println!("  {}  {}  (disk images of {} passed installs)", fmt_size(old_images.iter().map(|(_, s)| s).sum()),
+                    runs_dir.display(), old_images.len());
+            }
+            if !old_runs.is_empty() {
+                println!("  {}  {}  ({} CLI runs older than {}d)", fmt_size(old_runs.iter().map(|(_, s)| s).sum()),
+                    runs_dir.display(), old_runs.len(), py_g(plan["max_age_days"].as_f64().unwrap_or(0.0)));
+            }
+        }
+    }
+    let runs_total: u64 = old_runs.iter().chain(&old_images).map(|(_, s)| s).sum();
+    println!("\n  trimmable: {}", fmt_size(plans.iter().map(|(_, p)| total(p)).sum::<u64>() + runs_total));
+    println!("  (hard-linked and shared files count in full: expect about two thirds of that on the disk)");
     if !apply {
         println!("\n  → re-run with --apply to delete.");
-        return Ok(0);
+        return Ok(u8::from(unreadable > 0));
     }
     if f.kill_switch() {
         println!("PRUNE_REFUSED: host maintenance-disabled kill switch is present");
         return Ok(2);
     }
-    let (mut freed, mut failures) = (0u64, 0usize);
+    let (mut freed, mut failures) = (0u64, unreadable);
     for (wt, p) in &plans {
-        let plan = json!({"paths": p["paths"], "superseded_units": n(p, "superseded_units"), "adhoc_dirs": n(p, "adhoc_dirs"),
-            "dead_targets": n(p, "dead_targets"), "retired_dirs": n(p, "retired_dirs"), "idle_caches": n(p, "idle_caches")});
-        let r = match op(f.repo, "trim_apply", json!({"root": wt, "plan": plan})) {
+        let r = match op(f.repo, "trim_apply", json!({"root": wt, "plan": p})) {
             Ok(r) => r,
             Err(_) if vanished(wt) => {
                 println!("  SKIPPED {}: worktree removed during the trim", name(wt));
@@ -425,6 +537,14 @@ fn trim(f: &Fleet, apply: bool, idle_hours: f64, only: &[String]) -> Result<u8> 
         freed += r["freed"].as_u64().unwrap_or(0);
         failures += r["failures"].as_array().map_or(0, Vec::len);
     }
+    let Some((runs_freed, runs_failed)) = delete_runs(f, &runs_dir, &old_runs) else {
+        return Ok(2);
+    };
+    let Some((image_bytes, image_failures)) = delete_images(f, &runs_dir, &old_images) else {
+        return Ok(2);
+    };
+    freed += runs_freed + image_bytes;
+    failures += runs_failed + image_failures;
     println!("  freed {}.", fmt_size(freed));
     Ok(u8::from(failures > 0))
 }
@@ -502,8 +622,10 @@ fn lock_targets(f: &Fleet, only: &[String]) -> Result<Vec<PathBuf>> {
 fn unhonoured(args: &Value) -> Option<String> {
     let mode = ["pin_owner", "unpin_owner", "runs", "trim"].into_iter().find(|m| args[*m] == true)?;
     let flag = format!("--{}", mode.replace('_', "-"));
-    if args["only"].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
-        return Some(format!("--only selects worktrees, and {flag} does not act on worktrees"));
+    for sel in ["only", "exclude"] {
+        if args[sel].as_array().is_some_and(|a| !a.is_empty()) && mode != "trim" {
+            return Some(format!("--{sel} selects worktrees, and {flag} does not act on worktrees"));
+        }
     }
     for knob in ["retain_gib", "min_free_gib"] {
         if !args[knob].is_null() && matches!(mode, "trim" | "runs") {
@@ -520,7 +642,10 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         println!("PRUNE_REFUSED: {r}");
         return Ok(2);
     }
-    let only: Vec<String> = args["only"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+    let names = |k: &str| -> Vec<String> {
+        args[k].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+    };
+    let (only, exclude) = (names("only"), names("exclude"));
     let apply = args["apply"] == true;
     let result = (|| -> Result<u8> {
         if args["pin_owner"] == true || args["unpin_owner"] == true {
@@ -530,7 +655,7 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             return runs(&f, apply, args["max_age_days"].as_f64());
         }
         if args["trim"] == true {
-            return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only);
+            return trim(&f, apply, args["idle_hours"].as_f64().unwrap_or(0.0), &only, &exclude);
         }
         let o = Opts {
             apply,
@@ -540,6 +665,7 @@ pub fn prune(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             min_free_gib: args["min_free_gib"].as_f64(),
             idle_hours: args["idle_hours"].as_f64().unwrap_or(0.0),
             only: only.clone(),
+            exclude: exclude.clone(),
         };
         if !apply {
             return full_prune(&f, &o);
@@ -688,6 +814,7 @@ pub fn retention(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             min_free_gib: policy["min_free_gib"].as_f64(),
             idle_hours: policy["idle_hours"].as_f64().unwrap_or(0.0),
             only: Vec::new(),
+            exclude: Vec::new(),
         })
     })();
     match result {
@@ -717,5 +844,33 @@ mod tests {
         assert!(unhonoured(&json!({"runs": true, "only": ["a"]})).unwrap().contains("--runs does not act"));
         assert!(unhonoured(&json!({"trim": true, "retain_gib": 5.0})).unwrap().starts_with("--retain-gib"));
         assert_eq!(unhonoured(&json!({"retain_gib": 5.0})), None);
+        assert_eq!(unhonoured(&json!({"trim": true, "exclude": ["a"]})), None);
+        assert!(unhonoured(&json!({"runs": true, "exclude": ["a"]})).unwrap().starts_with("--exclude selects"));
+    }
+    #[test]
+    fn a_tree_that_cannot_be_planned_does_not_stop_the_others() {
+        let t = tempfile::tempdir().unwrap();
+        let [good, bad, gone] = ["good", "bad", "gone"].map(|n| t.path().join(n));
+        std::fs::create_dir(&good).unwrap();
+        std::fs::create_dir(&bad).unwrap();
+        let (plans, unreadable) = plan_each(&[bad, gone, good.clone()], |wt| {
+            if wt == good { Ok(json!({"paths": []})) } else { Err(Error::from("x: No such file".to_owned())) }
+        });
+        assert_eq!(plans.iter().map(|(p, _)| p).collect::<Vec<_>>(), [&good]);
+        assert_eq!(unreadable, 1, "a removed worktree is not a failure");
+    }
+    #[test]
+    fn exclude_keeps_a_tree_out_and_a_misspelt_name_stops_the_run() {
+        let fleet: Vec<PathBuf> = ["vibeos", "vibeos-gicv3", "vibeos-fex"].iter().map(|n| PathBuf::from("/w").join(n)).collect();
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let names = |r: Vec<PathBuf>| r.iter().map(|p| name(p)).collect::<Vec<_>>();
+        // --trim with no --only: every tree but the excluded one
+        assert_eq!(names(Fleet::select(fleet.clone(), &[], &s(&["vibeos-gicv3"])).unwrap()), ["vibeos", "vibeos-fex"]);
+        // an --only that names the excluded tree still leaves it out
+        assert_eq!(names(Fleet::select(fleet.clone(), &s(&["vibeos-gicv3", "vibeos-fex"]), &s(&["vibeos-gicv3"])).unwrap()), ["vibeos-fex"]);
+        // a typo would otherwise trim the very tree it meant to protect
+        let e = Fleet::select(fleet.clone(), &[], &s(&["vibeos-gicv"])).unwrap_err();
+        assert!(e.message.contains("--exclude names no worktree: vibeos-gicv"), "{}", e.message);
+        assert_eq!(Fleet::select(fleet.clone(), &[], &[]).unwrap(), fleet);
     }
 }

@@ -127,6 +127,7 @@ class VtblTable:
     line: int  #: 1-based line in the C source
     slots: list[VtblSlot] = field(default_factory=list)
     origin: str = ""  #: where field order came from (provenance, for the doc comment)
+    alias: VtblAlias | None = None  #: type_name is the TU's own macro for this vtbl type
 
     @property
     def method_names(self) -> list[str]:
@@ -281,9 +282,39 @@ _FNPTR_CONV = re.compile(
 )
 
 
+_INTERFACE_MARKERS = re.compile(r"\b(?:BEGIN|END)_INTERFACE\b")
+
+#: Where widl puts the headers it generates from the SDK's .idl, per build dir.
+_WIDL_INCLUDE_DIRS = ("sdk/include/psdk", "sdk/include/reactos", "sdk/include/dxsdk")
+_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
+
+
+def widl_headers(c_file: Path, repo_root: Path) -> list[Path]:
+    """The widl-GENERATED headers `c_file` includes directly, from THIS tree's build dir.
+
+    A shell interface vtbl (shobjidl.idl's IKnownFolderManagerVtbl) exists in C only in
+    the generated header, and a C++-mode island renders it as an opaque
+    `__bindgen_vtable`, so neither com-sys nor the island has its slot order: shellpath.c
+    was refused before payment for want of it. Slot order is the IDL's, so any arch's
+    build dir answers. Only this worktree's: a sibling's headers are another commit's.
+    """
+    names = set(_INCLUDE_RE.findall(_read(c_file)))
+    for arch in ("amd64", "i386", "arm64"):
+        build = repo_root / f"build-{arch}"
+        if not build.is_dir():
+            continue
+        return sorted(
+            build / d / n for d in _WIDL_INCLUDE_DIRS for n in names if (build / d / n).is_file()
+        )
+    return []
+
+
 def _c_struct_fields_in(text: str, struct_name: str) -> list[VtblField] | None:
     """Field order of `struct <struct_name> { .. }` in C text (plain fn pointers)."""
     text = _FNPTR_CONV.sub("(*", text)
+    # widl writes `BEGIN_INTERFACE` on its own line before the first slot; left in, it parses
+    # as that field's type and QueryInterface came back named `HRESULT`.
+    text = _INTERFACE_MARKERS.sub("", text)
     tree = _ts_parse(text.encode())
     src = text.encode()
     found: list[VtblField] | None = None
@@ -455,7 +486,28 @@ _REACTOS_IF = re.compile(
 )
 
 
-def _resolve_reactos_conditionals(text: str) -> str:
+_INT_IF = re.compile(r"^\s*(\w+)\s*(==|!=|>=|<=|>|<)\s*(\d+)\s*$")
+
+
+def int_defines(definitions: list[str]) -> dict[str, int]:
+    """`-DNAME=<int>` / `NAME=<int>` compile definitions, as a name -> value map."""
+    out: dict[str, int] = {}
+    for d in definitions:
+        m = re.fullmatch(r"(?:-D)?(\w+)=(\d+)", d.strip())
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def _decide_int_if(rest: str, defines: dict[str, int]) -> bool | None:
+    m = _INT_IF.match(rest)
+    if not m or m.group(1) not in defines:
+        return None
+    a, op, b = defines[m.group(1)], m.group(2), int(m.group(3))
+    return {"==": a == b, "!=": a != b, ">=": a >= b, "<=": a <= b, ">": a > b, "<": a < b}[op]
+
+
+def _resolve_reactos_conditionals(text: str, defines: dict[str, int] | None = None) -> str:
     """Decide `__REACTOS__` conditionals, the one macro every compile in the tree defines.
 
     A Wine source keeps ReactOS's local changes under `#ifdef __REACTOS__`. Inside a vtbl
@@ -464,14 +516,34 @@ def _resolve_reactos_conditionals(text: str) -> str:
     which counted as an extra slot. Live arms keep their text; dead arms and the directives
     themselves become blank lines, so line numbers are unchanged. A conditional on anything
     else is left as it is (and refused below, if it sits inside a table).
+
+    `defines` adds the module's own integer compile definitions, decided as `#if NAME op N`:
+    d3dx9's ID3DXEffect table carries `#if D3DX_SDK_VERSION >= 26` slots, and the cell's
+    `-DD3DX_SDK_VERSION=36` settles them exactly as its compile does. Only that one shape;
+    anything compound stays undecided.
     """
     out: list[str] = []
     stack: list[bool | None] = []  # True: this arm is live; False: dead; None: undecided
+    # A directive's own comment, which may run onto later lines: devenum's mediacatenum.c has
+    # `#ifdef __REACTOS__ /* parent is used ... needs\n  KEY_CREATE_SUB_KEY ... */`. Compared
+    # with the comment attached, the arm stayed undecided, both `if (` heads reached
+    # tree-sitter, and every table after it was lost (three COM objects with no methods).
+    # While it runs, a continuation line follows its directive: blanked when that was decided.
+    in_comment = False
     for line in text.split("\n"):
+        if in_comment:
+            in_comment = "*/" not in line
+            out.append("" if out[-1] == "" else line)
+            continue
         m = _PP_LINE.match(line)
         dead = any(a is False for a in stack)
         if m:
-            kind, rest = m.group(1), m.group(2).strip()
+            kind, rest = m.group(1), m.group(2)
+            rest = re.sub(r"/\*.*?\*/", " ", rest)
+            if "/*" in rest:
+                rest = rest[: rest.index("/*")]
+                in_comment = True
+            rest = rest.split("//", 1)[0].strip()
             decided: bool | None = None
             if kind == "ifdef" and rest == "__REACTOS__":
                 decided = True
@@ -479,6 +551,8 @@ def _resolve_reactos_conditionals(text: str) -> str:
                 decided = False
             elif kind == "if" and (r := _REACTOS_IF.match(rest)):
                 decided = not r.group("neg")
+            elif kind == "if" and defines:
+                decided = _decide_int_if(rest, defines)
             if kind in ("if", "ifdef", "ifndef"):
                 stack.append(decided)
                 out.append("" if decided is not None else line)
@@ -497,12 +571,69 @@ def _resolve_reactos_conditionals(text: str) -> str:
     return "\n".join(out)
 
 
+_VTBL_ALIAS = re.compile(r"^\s*#\s*define\s+(\w+Vtbl)\s+(\w+Vtbl)\s*$")
+_WIN64_IF = re.compile(r"^(?:ifdef\s+_WIN64|if\s+defined\s*\(?\s*_WIN64\s*\)?)\s*$")
+
+
+@dataclass(frozen=True)
+class VtblAlias:
+    """`#define IActiveScriptParseVtbl IActiveScriptParse64Vtbl` -- the TU names a vtbl type
+    by a macro. `wide`/`narrow` are its _WIN64 / !_WIN64 targets (equal when unconditional)."""
+
+    wide: str
+    narrow: str
+
+    def target(self, arch: str) -> str:
+        return self.wide if arch in ("amd64", "arm64") else self.narrow
+
+    def render(self, name: str) -> str:
+        if self.wide == self.narrow:
+            return f"pub type {name} = {self.wide};"
+        return (
+            f'#[cfg(target_pointer_width = "64")]\npub type {name} = {self.wide};\n'
+            f'#[cfg(target_pointer_width = "32")]\npub type {name} = {self.narrow};'
+        )
+
+
+def vtbl_aliases(text: str) -> dict[str, VtblAlias]:
+    """Object-like `#define <X>Vtbl <Y>Vtbl` lines in a TU, with `#ifdef _WIN64` arms decided.
+
+    jscript.c picks its parse vtbl by pointer width (activscp.idl's IActiveScriptParse is a
+    cpp_quote alias for IActiveScriptParse32/64), so no header declares
+    `IActiveScriptParseVtbl` and the resolver refused the whole file before payment.
+    """
+    wide: dict[str, str] = {}
+    narrow: dict[str, str] = {}
+    stack: list[bool | None] = []  # True: _WIN64 arm, False: !_WIN64 arm, None: other
+    for line in text.split("\n"):
+        m = _PP_LINE.match(line)
+        if m:
+            kind, rest = m.group(1), m.group(2).strip()
+            if kind in ("if", "ifdef", "ifndef"):
+                stack.append(True if _WIN64_IF.match(f"{kind} {rest}") else None)
+            elif kind == "else" and stack and stack[-1] is not None:
+                stack[-1] = not stack[-1]
+            elif kind == "endif" and stack:
+                stack.pop()
+            continue
+        d = _VTBL_ALIAS.match(line)
+        if not d or any(x is None for x in stack):
+            continue
+        arm = next((x for x in reversed(stack) if x is not None), None)
+        if arm in (None, True):
+            wide[d.group(1)] = d.group(2)
+        if arm in (None, False):
+            narrow[d.group(1)] = d.group(2)
+    return {n: VtblAlias(wide=wide[n], narrow=narrow[n]) for n in wide.keys() & narrow.keys()}
+
+
 def find_vtbl_tables(
     c_path: Path,
     arch: str = DEFAULT_ARCH,
     rust_sources: list[Path] | None = None,
     c_headers: list[Path] | None = None,
     resolver: FieldOrderResolver | None = None,
+    defines: dict[str, int] | None = None,
 ) -> list[VtblTable]:
     """Every file-scope `static const <X>Vtbl <Name> = { .. };` table in `c_path`.
 
@@ -525,7 +656,8 @@ def find_vtbl_tables(
         arch=arch, rust_sources=rust_sources, c_headers=c_headers
     )
 
-    text = _resolve_reactos_conditionals(_read(c_path))
+    text = _resolve_reactos_conditionals(_read(c_path), defines)
+    aliases = vtbl_aliases(text)
     src = text.encode()
     tree = _ts_parse(src)
     tables: list[VtblTable] = []
@@ -555,7 +687,8 @@ def find_vtbl_tables(
                 continue
             table_name = src[name_node.start_byte : name_node.end_byte].decode("utf-8", "replace")
 
-            fields, origin = resolver.resolve(type_name)
+            alias = aliases.get(type_name)
+            fields, origin = resolver.resolve(alias.target(arch) if alias else type_name)
             inits = _initializer_values(val_node, src)
             line = node.start_point[0] + 1
 
@@ -614,6 +747,7 @@ def find_vtbl_tables(
                     line=line,
                     slots=slots,
                     origin=origin,
+                    alias=alias,
                 )
             )
     return tables
@@ -641,6 +775,11 @@ def render_vtbl_tables(
             "(method-less COM objects).\n"
             "// Regenerate rather than hand-edit."
         )
+    seen: set[str] = set()
+    for t in tables:
+        if t.alias is not None and t.type_name not in seen:
+            seen.add(t.type_name)
+            parts.append(t.alias.render(t.type_name))
     parts.extend(t.render(c_name=c_path.name) for t in tables)
     return "\n\n".join(parts) + "\n"
 

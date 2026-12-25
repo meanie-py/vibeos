@@ -43,6 +43,41 @@ pub fn enabled(shards: usize, emit_ir: bool) -> bool {
     shards != 0 && !emit_ir
 }
 
+/// The exact compiler a pin file names: the `channel` of rust-toolchain.toml, or the one line
+/// of `.rust-nightly`. It is all of either file that reaches a body, so it alone is in the
+/// storage key: keyed on the file's bytes, a comment and some host targets renamed every
+/// folder and left each lane a second full generation (2026-12-20).
+///
+/// None for a name that moves (`stable`, `nightly`, `1.92`): one folder would then hold two
+/// compilers' bodies.
+pub fn compiler(pin: &str) -> Option<&str> {
+    let mut lines = pin.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
+    let name = if pin.contains("[toolchain]") {
+        lines.find_map(|l| {
+            let value = l.strip_prefix("channel")?.trim_start().strip_prefix('=')?;
+            value.trim_start().strip_prefix('"')?.split_once('"').map(|(name, _)| name)
+        })?
+    } else {
+        lines.next().filter(|_| lines.next().is_none())?
+    };
+    let numbers = |text: &str, separator| {
+        let parts: Vec<&str> = text.split(separator).collect();
+        let digits = |p: &&str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
+        parts.len() == 3 && parts.iter().all(digits)
+    };
+    let exact = match name.strip_prefix("nightly-") {
+        Some(date) => numbers(date, '-'),
+        None => numbers(name, '.'),
+    };
+    exact.then_some(name)
+}
+
+/// What a storage folder is named by and records beside its lock. Trim reads the middle field
+/// (tools/vibeos-build/src/trim.rs, `other_pin`): the compiler, quoted.
+pub fn configuration(target: &[u8], compiler: &str, flags: &dyn std::fmt::Debug) -> String {
+    format!("{target:?}|{compiler:?}|{flags:?}")
+}
+
 /// The storage lock is held until this value is dropped, including on unwinding.
 #[derive(Debug)]
 pub struct Shared {
@@ -117,6 +152,13 @@ impl Shared {
         let _snapshot_lock = acquire_lock(&directory)?;
         check_marker(&directory.join(REQUEST_MARKER), &identity)?;
         let destination = directory.join(name);
+        // Unchanged bytes keep the old file and its mtime: build.rs emits
+        // rerun-if-changed for this path, so rewriting it every run made the cell's
+        // fingerprint stale forever and cargo reran the build script and relinked on
+        // every edge run. Compared under the snapshot lock.
+        if same_bytes(archive, &destination)? {
+            return Ok(destination);
+        }
         let (temporary, temporary_file) = create_temporary(&directory)?;
         drop(temporary_file);
         let result = (|| {
@@ -128,6 +170,27 @@ impl Shared {
             let _ = fs::remove_file(&temporary);
         }
         result
+    }
+}
+
+fn same_bytes(a: &Path, b: &Path) -> io::Result<bool> {
+    let (Ok(ma), Ok(mb)) = (fs::metadata(a), fs::metadata(b)) else {
+        return Ok(false);
+    };
+    if ma.len() != mb.len() || !mb.is_file() {
+        return Ok(false);
+    }
+    let (mut fa, mut fb) = (File::open(a)?, File::open(b)?);
+    let (mut x, mut y) = (vec![0u8; 1 << 20], vec![0u8; 1 << 20]);
+    loop {
+        let n = io::Read::read(&mut fa, &mut x)?;
+        if n == 0 {
+            return Ok(true);
+        }
+        io::Read::read_exact(&mut fb, &mut y[..n])?;
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
     }
 }
 
@@ -215,6 +278,31 @@ fn digest(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_compiler_of_a_pin_file_is_in_the_key() {
+        let toml = |channel: &str| format!("# why\n[toolchain]\nchannel = \"{channel}\"\n");
+        let edited = "# other words, channel = \"9.9.9\"\n[toolchain]\nprofile = \"minimal\"\n\
+            channel = \"1.92.0\" # pinned\ncomponents = [\"rustfmt\"]\ntargets = [\"x\"]\n";
+        assert_eq!(compiler(&toml("1.92.0")), Some("1.92.0"));
+        assert_eq!(compiler(edited), compiler(&toml("1.92.0")), "same compiler, same name");
+        assert_ne!(compiler(&toml("1.100.0")), compiler(&toml("1.92.0")));
+        assert_eq!(compiler("nightly-2025-12-14\n"), Some("nightly-2025-12-14"));
+        for moving in ["stable", "beta", "nightly", "1.92", "1.92.x", ""] {
+            assert_eq!(compiler(&toml(moving)), None, "{moving}");
+            assert_eq!(compiler(moving), None, "{moving}");
+        }
+        // A lane whose trim is from before this form also trims trees that write it. It judges
+        // only a pin in brackets (the file's bytes), and leaves any other to the idle rule.
+        let recorded = configuration(b"x|y", "1.92.0", &["-C a|b"]);
+        assert_eq!(recorded.splitn(3, '|').nth(1), Some("\"1.92.0\""), "{recorded}");
+        // The tree's own two pins, which must differ: a nightly cell never shares a folder.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let pin = |file: &str| fs::read_to_string(root.join(file)).unwrap();
+        let (stable, nightly) = (pin("rust-toolchain.toml"), pin(".rust-nightly"));
+        assert!(compiler(&stable).is_some_and(|c| !c.starts_with("nightly")));
+        assert!(compiler(&nightly).is_some_and(|c| c.starts_with("nightly-")));
+    }
 
     struct TestDirectory(PathBuf);
 
@@ -323,6 +411,25 @@ mod tests {
             .unwrap();
         assert_eq!(replaced, first);
         assert_eq!(fs::read(&first).unwrap(), b"second archive");
+    }
+
+    #[test]
+    fn an_unchanged_archive_keeps_its_snapshot_and_mtime() {
+        let directory = TestDirectory::new();
+        let shared = Shared::acquire(&directory.0, "amd64", "foo", b"stable;target-a", 4).unwrap();
+        let archive = shared.target_dir().join("libfoo.a");
+        fs::write(&archive, b"archive").unwrap();
+        let out = directory.0.join("out");
+        let first = shared.snapshot(&archive, &out, b"feature-a").unwrap();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000);
+        File::options().append(true).open(&first).unwrap().set_modified(old).unwrap();
+        let again = shared.snapshot(&archive, &out, b"feature-a").unwrap();
+        assert_eq!(again, first);
+        assert_eq!(fs::metadata(&again).unwrap().modified().unwrap(), old, "rewritten unchanged");
+        fs::write(&archive, b"archive v2").unwrap();
+        let changed = shared.snapshot(&archive, &out, b"feature-a").unwrap();
+        assert_eq!(fs::read(&changed).unwrap(), b"archive v2");
+        assert_ne!(fs::metadata(&changed).unwrap().modified().unwrap(), old);
     }
 
     #[test]

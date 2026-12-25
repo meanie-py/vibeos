@@ -202,8 +202,21 @@ unsafe fn CmpStoreCachedSecurityOfLength(
     (*Block).DescriptorLength = Length;
     InitializeListHead(&mut (*Block).List);
 
-    CmpFreeKcbCachedSecurity(Kcb);
-    (*Kcb).CachedSecurity = Block;
+    // The caller may hold the KCB lock shared, so two readers can both find the cache empty.
+    // The first block in stays, since its thread may already be reading it: replacing (and
+    // freeing) one is for writers, who hold the lock exclusively.
+    let Slot = core::sync::atomic::AtomicPtr::from_ptr(core::ptr::addr_of_mut!((*Kcb).CachedSecurity));
+    if Slot
+        .compare_exchange(
+            core::ptr::null_mut(),
+            Block,
+            core::sync::atomic::Ordering::AcqRel,
+            core::sync::atomic::Ordering::Acquire,
+        )
+        .is_err()
+    {
+        ExFreePoolWithTag(Block as *mut core::ffi::c_void, TAG_CM_SECURITY_CACHE);
+    }
     STATUS_SUCCESS
 }
 
@@ -221,9 +234,15 @@ unsafe fn CmpStoreCachedSecurityOfLength(
 /// caller (SeQuerySecurityDescriptorInfo, and the Set path underneath it) outlives that
 /// window. Copying also means the rest of this file needs no cell-lifetime awareness —
 /// there is exactly one representation of "this key's descriptor", the cached one.
-pub(crate) unsafe fn CmpCacheSecurityFromHive(Kcb: PCM_KEY_CONTROL_BLOCK) -> PSECURITY_DESCRIPTOR {
+///
+/// The caller holds the KCB lock, which keeps the descriptor in place until it lets go.
+pub(crate) unsafe fn CmpGetKeySecurity(Kcb: PCM_KEY_CONTROL_BLOCK) -> PSECURITY_DESCRIPTOR {
     if Kcb.is_null() {
         return core::ptr::null_mut();
+    }
+    let Assigned = CmpGetCachedSecurity(Kcb);
+    if !Assigned.is_null() {
+        return Assigned;
     }
     let Hive = (*Kcb).__bindgen_anon_2.__bindgen_anon_1.KeyHive;
     let Cell = (*Kcb).__bindgen_anon_2.__bindgen_anon_1.KeyCell;
@@ -427,10 +446,7 @@ pub unsafe extern "system" fn CmpQuerySecurityDescriptor(
     // Assigned descriptor first, then the key's own `sk` cell. A descriptor assigned in
     // this boot is the newer truth: CmpSetSecurityDescriptor caches without yet writing
     // the cell back, so preferring the hive here would serve a stale ACL.
-    let mut ObjectSd = CmpGetCachedSecurity(Kcb);
-    if ObjectSd.is_null() {
-        ObjectSd = CmpCacheSecurityFromHive(Kcb);
-    }
+    let mut ObjectSd = CmpGetKeySecurity(Kcb);
     if !ObjectSd.is_null() {
         let mut SecInfo: SECURITY_INFORMATION = SecurityInformation;
         return SeQuerySecurityDescriptorInfo(
@@ -579,10 +595,7 @@ pub unsafe extern "system" fn CmpSetSecurityDescriptor(
     // only) merges INTO the current descriptor, so the key's real on-disk ACL has to be
     // the base. Editing the World fallback instead would silently discard the owner,
     // group and every ACE the hive shipped.
-    let mut Original = CmpGetCachedSecurity(Kcb);
-    if Original.is_null() {
-        Original = CmpCacheSecurityFromHive(Kcb);
-    }
+    let Original = CmpGetKeySecurity(Kcb);
     let mut ObjectSd = Original;
     let Status = SeSetSecurityDescriptorInfo(
         core::ptr::null_mut(),

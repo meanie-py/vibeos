@@ -4,7 +4,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut distinct_ops: MSIVIEWOPS = unsafe {
+static mut distinct_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             DISTINCT_fetch_int
@@ -46,8 +46,7 @@ static mut distinct_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb): debug-channel macro, no Rust declaration emitted.
 
@@ -163,6 +162,9 @@ unsafe extern "C" fn DISTINCT_execute(view: *mut tagMSIVIEW, record: *mut MSIREC
     }
 
     /* build it */
+    // A re-execute starts a fresh translation array: a stale row_count indexed past it
+    // (Wine 04d87dcc, heap overflow).
+    (*dv).row_count = 0;
     i = 0 as UINT;
     while i < r_count {
         let mut x: *mut *mut distinct_set = core::ptr::addr_of_mut!(rowset);

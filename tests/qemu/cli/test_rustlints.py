@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -295,7 +296,17 @@ def test_bootstrap_failure_is_scanner_error(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "changed_input",
-    ["rust", "conventions", "grants", "engines", "codegen", "template", "build", "capacity"],
+    [
+        "rust",
+        "conventions",
+        "grants",
+        "engines",
+        "codegen",
+        "template",
+        "build",
+        "capacity",
+        "arches",
+    ],
 )
 def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, changed_input):
     monkeypatch.setattr(rustlints.hostjobs, "ensure", lambda repo: Path("/fixture/host-jobs"))
@@ -316,6 +327,8 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
     capacity = tmp_path / "tools/host-jobs/src/build_policy.rs"
     capacity.parent.mkdir(parents=True)
     capacity.write_text("pub const VERSION: u64 = 1;\n")
+    arches = tmp_path / "tools/gate-arches.txt"
+    arches.write_text("amd64\n")
     (tmp_path / "rust-toolchain.toml").write_text("[toolchain]\nchannel='stable'\n")
     conventions = tmp_path / "tools/rustconv/rustconv/conventions.py"
     conventions.parent.mkdir(parents=True)
@@ -326,10 +339,13 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
     engines.write_text("ENGINE_LIBS = {}\n")
     rust = source / "src/main.rs"
     rust.write_text("fn main() {}")
-    builds = []
+    builds, keys = [], []
 
     def build(command, **kwargs):
+        if command[1:] == ["--source-key"]:  # asked of the binary, which says what built it
+            return subprocess.CompletedProcess(command, 0, keys[-1] + "\n", "")
         builds.append(command)
+        keys.append(kwargs["env"]["VIBEOS_SOURCE_KEY"])
         artifact = tmp_path / ".cache/vibeos-lint/target/release/vibeos-lint"
         artifact.parent.mkdir(parents=True, exist_ok=True)
         artifact.write_bytes(b"compiled")
@@ -347,6 +363,8 @@ def test_bootstrap_rejects_sources_changed_during_build(tmp_path, monkeypatch, c
                 (codegen / "src/lib.rs").write_text("pub fn changed() {}")
             elif changed_input == "capacity":
                 capacity.write_text("pub const VERSION: u64 = 2;\n")
+            elif changed_input == "arches":
+                arches.write_text("arm64\n")
             elif changed_input == "build":
                 (buildlib / "src/lib.rs").write_text("pub fn changed() {}")
             else:
@@ -385,6 +403,19 @@ def _native_binary(tmp_path, rule, arch="amd64"):
     )
     assert cp.returncode == 0, cp.stderr
     return json.loads(cp.stdout)[rule]
+
+
+def test_an_arch_without_a_kernel_is_not_a_pass(tmp_path, monkeypatch):
+    def statuses(**kwargs):
+        run = Run("t", "i386")
+        lints.run_binary_lints(run, tmp_path, "i386", strict=True, **kwargs)
+        return {s.status for s in run.stages}
+
+    monkeypatch.delenv("VIBEOS_GATE_UNBUILT", raising=False)
+    assert statuses(asked=True) == {"fail"}
+    assert statuses() == {"skip"}  # a build that makes no kernel
+    monkeypatch.setenv("VIBEOS_GATE_UNBUILT", "i386")
+    assert statuses(asked=True) == {"skip"}  # the gate already reported that build
 
 
 def test_binary_architecture_coverage_is_explicit():
@@ -464,30 +495,6 @@ def test_native_binary_tool_failure_and_empty_corpus_are_not_clean(tmp_path):
     assert "clean" not in result["stdout"]
 
 
-def test_generator_recipe_json_preserves_missing_entries_without_stdout_noise(tmp_path):
-    repo = Path(__file__).resolve().parents[3]
-    build = tmp_path / "build-amd64"
-    build.mkdir()
-    (build / "compile_commands.json").write_text("[]")
-    cp = subprocess.run(
-        [
-            sys.executable,
-            str(repo / "tools/gen_committed_res.py"),
-            "--jobs-json",
-            "--arch",
-            "amd64",
-        ],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    record = json.loads(cp.stdout)
-    assert record["jobs"] == []
-    assert record["messages"].count("NO compile_commands entry") == 4
-    assert not (tmp_path / "sdk").exists(), "recipe discovery must not write generated artifacts"
-
-
 def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_flags(tmp_path):
     repo = Path(__file__).resolve().parents[3]
     runner = rustlints.ensure(repo)
@@ -520,6 +527,8 @@ def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_
         PATH=f"{fake.parent}:{os.environ['PATH']}",
         RUSTC_BOOTSTRAP="must-be-removed",
         SCAN_BINDALL_TARGET_DIR=str(tmp_path / "scratch"),
+        # The fixture root IS the canonical path, so cargo runs directly, not via canon-run.
+        VIBEOS_CANON=str(tmp_path),
     )
     cmd = [
         str(runner),
@@ -540,6 +549,13 @@ def test_native_bindall_refuses_partial_cargo_diagnostics_and_isolates_compiler_
     result = subprocess.run(cmd, env=env, capture_output=True, text=True, check=True)
     record = json.loads(result.stdout)["scan_bind_all_matches"]
     assert record["returncode"] == 1 and "[UNREACHABLE]" in record["stdout"], record
+    # Anywhere else it must run at the canonical path (build scripts replay /tmp/vibeos
+    # compile commands); without tools/canon-run.sh it says so instead of reading clean.
+    away = dict(env, VIBEOS_CANON=str(tmp_path / "elsewhere"))
+    result = subprocess.run(cmd, env=away, capture_output=True, text=True, check=True)
+    record = json.loads(result.stdout)["scan_bind_all_matches"]
+    assert record["returncode"] == 2 and "canonical path" in record["stderr"], record
+    assert not record["stdout"]
 
 
 def test_the_native_check_door_lists_the_same_partition_and_binary_rules():
@@ -556,3 +572,86 @@ def test_the_native_check_door_lists_the_same_partition_and_binary_rules():
 
     assert set(array("EARLY_SOURCE_CHECKS")) == set(lints.EARLY_SOURCE_CHECKS)
     assert array("BINARY_RULES") == list(rustlints.BINARY_RULES)
+    assert array("KERNEL_RULES") == list(rustlints.KERNEL_RULES)
+
+
+def test_an_arch_without_a_kernel_is_judged_by_its_programs():
+    assert rustlints.built_image("i386") == "dll/ntdll/ntdll.dll"
+    assert rustlints.built_image("amd64") == "ntoskrnl/ntoskrnl.exe"
+    assert not set(rustlints.KERNEL_RULES) & set(rustlints.binary_names("i386"))
+    assert set(rustlints.KERNEL_RULES) <= set(rustlints.binary_names("arm64"))
+    assert "scan_ud2" in rustlints.binary_names("i386")
+
+
+def test_freeldr_size_fails_even_a_non_strict_build(tmp_path, monkeypatch):
+    """An over-size BIOS loader cannot boot and an uncopied boot driver stops the installed
+    boot, and a wow64_layer_binding hit kills every 32-bit program, so all three are strict
+    in every build; the other binary lints keep the caller's strictness."""
+    ntos = tmp_path / "build-amd64/ntoskrnl/ntoskrnl.exe"
+    ntos.parent.mkdir(parents=True)
+    ntos.write_text("")
+    names = rustlints.binary_names("amd64")
+    monkeypatch.setattr(
+        rustlints,
+        "run_binary",
+        lambda repo, arch, wanted, invoke: {
+            n: subprocess.CompletedProcess([rustlints.SENTINEL, n], 1, "FAIL", "") for n in wanted
+        },
+    )
+    seen: dict[str, bool] = {}
+
+    def stage(run, repo, name, cmd, *, strict, **kwargs):
+        seen[name] = strict
+
+    monkeypatch.setattr(lints, "_lint_stage", stage)
+    lints.run_binary_lints(Run("t", "amd64"), tmp_path, "amd64", strict=False)
+    assert seen["freeldr_size"] is True
+    assert {n for n, s in seen.items() if s} == {
+        "freeldr_size",
+        "boot_drivers_installed",
+        "wow64_layer_binding",
+    }
+    assert set(seen) == set(names)
+
+
+def test_each_compile_is_recorded_by_its_source_key(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    for key in ("k1", "k2"):
+        rustlints.record_build(store, key, tmp_path / "wt", time.time() - 5)
+    rows = [json.loads(line) for line in (store / ".builds.jsonl").read_text().splitlines()]
+    assert [r["key"] for r in rows] == ["k1", "k2"]
+    assert rows[0]["repo"] == str(tmp_path / "wt") and rows[0]["seconds_with_queue"] >= 5
+
+
+def test_the_lint_bin_store_round_trips_and_refuses_a_damaged_entry(tmp_path: Path) -> None:
+
+    store, built, target = tmp_path / "store", tmp_path / "built", tmp_path / "out/vibeos-lint"
+    target.parent.mkdir()
+    script = b"#!/bin/sh\necho k\n"  # the linter's --source-key
+    built.write_bytes(script)
+    assert not rustlints.store_fetch(store, "k", target)
+    rustlints.store_publish(store, "k", built)
+    rustlints.store_publish(store, "k", built)  # already there: a no-op
+    assert rustlints.store_fetch(store, "k", target)
+    assert target.read_bytes() == script and os.access(target, os.X_OK)
+    (store / "k/vibeos-lint").write_bytes(b"damaged")
+    with pytest.raises(RuntimeError, match="does not match its digest"):
+        rustlints.store_fetch(store, "k", target)
+    assert [p.name for p in store.iterdir()] == ["k"], "no staging dir left behind"
+
+
+def test_a_held_linter_lock_names_its_holder_and_fails_loud(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import fcntl
+
+    path = tmp_path / "vibeos-lint.lock"
+    monkeypatch.setattr(rustlints, "LOCK_REPORT_S", 0.1)
+    monkeypatch.setattr(rustlints, "LOCK_GIVE_UP_S", 1.0)
+    with path.open("w") as held, path.open("w") as waiter:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with pytest.raises(RuntimeError, match=f"held by: {os.getpid()} "):
+            rustlints.lock_exclusive(waiter, path)
+        assert f"held by: {os.getpid()} " in capsys.readouterr().err
+        fcntl.flock(held, fcntl.LOCK_UN)
+        rustlints.lock_exclusive(waiter, path)  # free: taken at once

@@ -68,25 +68,22 @@ pub unsafe extern "system" fn IoGetStackLimits(
 ) {
     let LowLimit = opaque_ptr(LowLimit);
     let HighLimit = opaque_ptr(HighLimit);
-    let Prcb = KeGetCurrentPrcb();
-    let DpcStack = (*Prcb).DpcStack as ULONG_PTR;
-    let StackAddress: ULONG_PTR = 0;
-    // Take the address of the stack-local variable (mirrors C's &StackAddress)
-    let StackAddress: ULONG_PTR = &StackAddress as *const ULONG_PTR as ULONG_PTR;
-
-    RtlpGetStackLimits(LowLimit, HighLimit);
-
-    if (StackAddress < *LowLimit) || (StackAddress > *HighLimit) {
-        if KeGetCurrentIrql() >= DISPATCH_LEVEL {
-            if (*Prcb).DpcRoutineActive != 0
-                && (StackAddress <= DpcStack)
-                && (StackAddress >= DpcStack - KERNEL_STACK_SIZE)
-            {
-                *HighLimit = DpcStack;
-                *LowLimit = DpcStack - KERNEL_STACK_SIZE;
-            }
+    let local = 0usize;
+    let address = (&raw const local).addr();
+    let (mut low, mut high) = (0usize, 0usize);
+    RtlpGetStackLimits(&raw mut low, &raw mut high);
+    if !(low..=high).contains(&address) && KeGetCurrentIrql() >= DISPATCH_LEVEL {
+        use ntkrnl_sys::token::{with_token, Interrupt};
+        // Read the active flag and bounds from the same CPU. No callout
+        // or write through a foreign pointer while interrupts are masked.
+        if let Some(bounds) = with_token::<Interrupt, _>(|mut token| {
+            token.with_current_cpu(|cpu| cpu.dpc_stack_containing(address, KERNEL_STACK_SIZE))
+        }) {
+            (low, high) = bounds;
         }
     }
+    core::ptr::write_volatile(LowLimit, low);
+    core::ptr::write_volatile(HighLimit, high);
 }
 
 #[no_mangle]
@@ -250,6 +247,11 @@ pub unsafe extern "system" fn IoSetHardErrorOrVerifyDevice(
     let Irp = opaque_ptr(Irp);
     let DeviceObject = opaque_ptr(DeviceObject);
     if (*Irp).Tail.Overlay.Thread.is_null() {
+        DPRINT1!(
+            "IoSetHardErrorOrVerifyDevice(0x%p, 0x%p): IRP has no thread, ignoring.\n",
+            Irp,
+            DeviceObject
+        );
         return;
     }
 

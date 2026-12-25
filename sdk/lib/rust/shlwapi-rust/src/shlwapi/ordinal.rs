@@ -4914,8 +4914,68 @@ pub unsafe extern "C" fn ShellMessageBoxWrapW_v(
 
 
 
+/// ShellMessageBoxA [SHLWAPI.@], exported by name since Windows 10 (Wine 40807ae7 moved it
+/// here from shell32). The body is shell32's: a string resource is loaded whole, where
+/// Wine's truncates it at 100 characters.
 #[no_mangle]
-pub unsafe extern "system" fn ZoneComputePaneSize(hwnd: HWND) -> UINT {
+pub unsafe extern "C" fn ShellMessageBoxA_v(
+    hInstance: HINSTANCE,
+    hWnd: HWND,
+    lpText: LPCSTR,
+    lpCaption: LPCSTR,
+    uType: UINT,
+    ap_list: *mut ::core::ffi::c_void,
+) -> INT {
+    let mut szText: *mut ::core::ffi::c_char = core::ptr::null_mut();
+    let mut szTitle = [0 as ::core::ffi::c_char; 100];
+    let pszText: LPCSTR;
+    let mut pszTitle: LPCSTR = szTitle.as_ptr() as LPCSTR;
+    let mut pszTemp: LPSTR = core::ptr::null_mut();
+
+    if IS_INTRESOURCE!(lpCaption) {
+        LoadStringA(hInstance, LOWORD!(lpCaption) as UINT, szTitle.as_mut_ptr() as LPSTR, 100);
+    } else {
+        pszTitle = lpCaption;
+    }
+
+    if IS_INTRESOURCE!(lpText) {
+        // the ANSI length comes from the Unicode resource
+        let mut ptr: *const WCHAR = core::ptr::null();
+        let wlen = LoadStringW(hInstance, LOWORD!(lpText) as UINT, &mut ptr as *mut *const WCHAR as LPWSTR, 0);
+        let len = WideCharToMultiByte(CP_ACP as UINT, 0, ptr, wlen, core::ptr::null_mut(), 0, core::ptr::null(), core::ptr::null_mut());
+        if len > 0 {
+            szText = HeapAlloc(GetProcessHeap(), 0, (len + 1) as SIZE_T) as *mut ::core::ffi::c_char;
+            if !szText.is_null() {
+                LoadStringA(hInstance, LOWORD!(lpText) as UINT, szText as LPSTR, len + 1);
+            }
+        }
+        if szText.is_null() {
+            WARN!("Failed to load id %d\n", LOWORD!(lpText) as UINT);
+            return 0;
+        }
+        pszText = szText as LPCSTR;
+    } else {
+        pszText = lpText;
+    }
+
+    FormatMessageA(
+        (FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_STRING) as DWORD,
+        pszText as LPCVOID,
+        0,
+        0,
+        &mut pszTemp as *mut LPSTR as LPSTR,
+        0,
+        ap_list as *mut va_list,
+    );
+
+    let ret = MessageBoxA(hWnd, pszTemp as LPCSTR, pszTitle, uType | MB_SETFOREGROUND);
+    HeapFree(GetProcessHeap(), 0, szText as PVOID);
+    LocalFree(pszTemp as HLOCAL);
+    ret
+}
+
+#[no_mangle]
+pub extern "system" fn ZoneComputePaneSize(hwnd: HWND) -> UINT {
     // FIXME("\n");
     0x95
 }
@@ -5481,11 +5541,8 @@ pub unsafe extern "system" fn SHPropertyBag_ReadBSTR(ppb: *mut IPropertyBag, psz
     }
 
     hr = SHPropertyBag_ReadType(ppb, pszPropName, core::ptr::addr_of_mut!(varg), (VT_BSTR) as VARTYPE);
-    if hr < 0 {
-        *pbstr = core::ptr::null_mut();
-    } else {
-        *pbstr = V_BSTR!(core::ptr::addr_of_mut!(varg));
-    }
+    let property_string: BSTR = if hr < 0 { core::ptr::null_mut() } else { V_BSTR!(core::ptr::addr_of_mut!(varg)) };
+    unsafe { pbstr.write(property_string) };
 
     return hr;
 }

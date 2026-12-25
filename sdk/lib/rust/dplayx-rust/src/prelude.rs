@@ -36,18 +36,18 @@ pub use core::ptr::{addr_of, addr_of_mut};
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
 // `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -406,31 +406,31 @@ pub use crate::{IDirectPlayLobby_ConnectEx, IDirectPlayX_AddGroupToGroup, IDirec
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/directx/wine/dplayx/dplayx_messages.h:291: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE(mask) (((mask) >> 6) & 0x3) // gen:f4b461594f34
+// dll/directx/wine/dplayx/dplayx_messages.h:291: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE(mask) (((mask) >> 6) & 0x3) // gen:77bc74a40743
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 6) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 6i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_PLAYER_COUNT_SIZE;
-// dll/directx/wine/dplayx/dplayx_messages.h:290: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE(mask) (((mask) >> 4) & 0x3) // gen:00310ad38543
+// dll/directx/wine/dplayx/dplayx_messages.h:290: #define DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE(mask) (((mask) >> 4) & 0x3) // gen:a7a5cd5ad70a
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 4) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 4i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_PLAYER_DATA_LENGTH_SIZE;
-// dll/directx/wine/dplayx/dplayx_messages.h:293: #define DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE(mask) (((mask) >> 9) & 0x3) // gen:e200093da5f8
+// dll/directx/wine/dplayx/dplayx_messages.h:293: #define DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE(mask) (((mask) >> 9) & 0x3) // gen:860d9a2d5064
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 9) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 9i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_SHORTCUT_COUNT_SIZE;
-// dll/directx/wine/dplayx/dplayx_messages.h:289: #define DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE(mask) (((mask) >> 2) & 0x3) // gen:f33b4725ffc4
+// dll/directx/wine/dplayx/dplayx_messages.h:289: #define DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE(mask) (((mask) >> 2) & 0x3) // gen:447e2db2d6e4
 #[allow(unused_macros)]
 macro_rules! DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE {
-    ($mask:expr $(,)?) => { ((($mask) >> 2) & 0x3) };
+    ($mask:expr $(,)?) => { (::win32macros_rust::c_arith::c_and((::win32macros_rust::c_arith::c_shr(($mask), 2i32)), 0x3i32)) };
 }
 #[allow(unused_imports)]
 pub(crate) use DPLAYI_SUPERPACKEDPLAYER_SP_DATA_LENGTH_SIZE;

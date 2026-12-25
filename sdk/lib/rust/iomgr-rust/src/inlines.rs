@@ -24,7 +24,7 @@ use core::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use ntkrnl_sys::base::{InitializeListHead, InsertHeadList, IsListEmpty, RemoveEntryList};
 use ntkrnl_sys::ddk::{
     BOOLEAN, HAL_DISPATCH, KPROCESSOR_MODE, NTSTATUS, PCM_FULL_RESOURCE_DESCRIPTOR,
-    PDEVICE_OBJECT, PEPROCESS, PETHREAD, PEXTENDED_DEVOBJ_EXTENSION, PFILE_OBJECT, PIRP,
+    PDEVICE_OBJECT, PETHREAD, PEXTENDED_DEVOBJ_EXTENSION, PFILE_OBJECT, PIRP,
     PIO_STACK_LOCATION, POPEN_PACKET, PRKEVENT, _CM_FULL_RESOURCE_DESCRIPTOR,
     _IO_STACK_LOCATION, _OPEN_PACKET,
 };
@@ -282,59 +282,12 @@ const IOP_WRITE_TRANSFER: u32 = 1;
 
 extern "C" {
     static mut IoCountOperations: u8; // BOOLEAN
-    static mut IoReadOperationCount: u32;
-    static mut IoWriteOperationCount: u32;
-    static mut IoOtherOperationCount: u32;
-    static mut IoReadTransferCount: i64; // LARGE_INTEGER (QuadPart-equivalent)
-    static mut IoWriteTransferCount: i64;
-    static mut IoOtherTransferCount: i64;
-}
-
-/// PsGetCurrentProcess replicated locally — same cross-crate inline-asm dodge
-/// as `ke-macros::ke_get_current_thread` (see
-/// `feedback_cross_crate_inline_asm.md`). Walks PCR → PRCB → KTHREAD →
-/// ApcState.Process to land on the current EPROCESS.
-#[inline(always)]
-unsafe fn ps_get_current_process() -> PEPROCESS {
-    let pcr: *mut ntkrnl_sys::ddk::_KPCR;
-    #[cfg(target_arch = "x86_64")]
-    {
-        core::arch::asm!(
-            "mov {}, gs:[0x18]",
-            out(reg) pcr,
-            options(nostack, nomem, preserves_flags),
-        );
-    }
-    #[cfg(target_arch = "x86")]
-    {
-        let raw: u32;
-        core::arch::asm!(
-            "mov {:e}, dword ptr fs:[0x1C]",
-            out(reg) raw,
-            options(nostack, nomem, preserves_flags),
-        );
-        pcr = raw as *mut ntkrnl_sys::ddk::_KPCR;
-    }
-    #[cfg(target_arch = "aarch64")]
-    {
-        core::arch::asm!(
-            "mrs {}, tpidr_el1",
-            out(reg) pcr,
-            options(nostack, nomem, preserves_flags),
-        );
-    }
-    let prcb = {
-        #[cfg(target_arch = "x86")]
-        {
-            (*pcr).Prcb
-        }
-        #[cfg(not(target_arch = "x86"))]
-        {
-            (*pcr).__bindgen_anon_1.__bindgen_anon_1.CurrentPrcb
-        }
-    };
-    let thread = (*prcb).CurrentThread as *mut ntkrnl_sys::ddk::_KTHREAD;
-    (*thread).__bindgen_anon_1.ApcState.Process as PEPROCESS
+    static IoReadOperationCount: AtomicU32;
+    static IoWriteOperationCount: AtomicU32;
+    static IoOtherOperationCount: AtomicU32;
+    static IoReadTransferCount: AtomicI64; // LARGE_INTEGER (QuadPart-equivalent)
+    static IoWriteTransferCount: AtomicI64;
+    static IoOtherTransferCount: AtomicI64;
 }
 
 /// Atomic add 1/N to a `LARGE_INTEGER::QuadPart`. Equivalent to
@@ -346,23 +299,24 @@ unsafe fn add_large_statistic(addend: *mut i64, increment: i32) {
 }
 
 /// IopUpdateOperationCount — `static __inline` in `io_x.h`. When operation
-/// counting is enabled, bump the global Read/Write/Other counter (32-bit,
-/// non-atomic — matches the C body) and the per-process LARGE_INTEGER
-/// counter atomically.
+/// counting is enabled, update the global ULONG and the per-process
+/// LARGE_INTEGER atomically. Other CPUs sample the globals without a lock.
 #[no_mangle]
 pub unsafe extern "system" fn IopUpdateOperationCount_shim(transfer_type: u32) {
     if IoCountOperations == 0 {
         return;
     }
-    let process = ps_get_current_process();
+    // One load of the current thread. A private PCR -> PRCB -> CurrentThread walk was here: a thread
+    // migrated partway counted into the process running on the CPU it left, possibly one being freed.
+    let process = ntkrnl_sys::inline::tier1::PsGetCurrentProcess();
     let count_to_change: *mut i64 = if transfer_type == IOP_READ_TRANSFER {
-        IoReadOperationCount = IoReadOperationCount.wrapping_add(1);
+        IoReadOperationCount.fetch_add(1, Ordering::SeqCst);
         core::ptr::addr_of_mut!((*process).ReadOperationCount.QuadPart)
     } else if transfer_type == IOP_WRITE_TRANSFER {
-        IoWriteOperationCount = IoWriteOperationCount.wrapping_add(1);
+        IoWriteOperationCount.fetch_add(1, Ordering::SeqCst);
         core::ptr::addr_of_mut!((*process).WriteOperationCount.QuadPart)
     } else {
-        IoOtherOperationCount = IoOtherOperationCount.wrapping_add(1);
+        IoOtherOperationCount.fetch_add(1, Ordering::SeqCst);
         core::ptr::addr_of_mut!((*process).OtherOperationCount.QuadPart)
     };
     add_large_statistic(count_to_change, 1);
@@ -375,26 +329,26 @@ pub unsafe extern "system" fn IopUpdateTransferCount_shim(transfer_type: u32, tr
     if IoCountOperations == 0 {
         return;
     }
-    let process = ps_get_current_process();
-    let (count_to_change, transfer_to_change): (*mut i64, *mut i64) =
+    let process = ntkrnl_sys::inline::tier1::PsGetCurrentProcess();
+    let (count_to_change, transfer_to_change): (*mut i64, &AtomicI64) =
         if transfer_type == IOP_READ_TRANSFER {
             (
                 core::ptr::addr_of_mut!((*process).ReadTransferCount.QuadPart),
-                core::ptr::addr_of_mut!(IoReadTransferCount),
+                &IoReadTransferCount,
             )
         } else if transfer_type == IOP_WRITE_TRANSFER {
             (
                 core::ptr::addr_of_mut!((*process).WriteTransferCount.QuadPart),
-                core::ptr::addr_of_mut!(IoWriteTransferCount),
+                &IoWriteTransferCount,
             )
         } else {
             (
                 core::ptr::addr_of_mut!((*process).OtherTransferCount.QuadPart),
-                core::ptr::addr_of_mut!(IoOtherTransferCount),
+                &IoOtherTransferCount,
             )
         };
     add_large_statistic(count_to_change, transfer_count as i32);
-    add_large_statistic(transfer_to_change, transfer_count as i32);
+    transfer_to_change.fetch_add(i64::from(transfer_count as i32), Ordering::SeqCst);
 }
 
 // ============================================================================

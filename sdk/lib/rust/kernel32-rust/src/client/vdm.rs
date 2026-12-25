@@ -137,59 +137,21 @@ pub static mut BaseDotExeSuffixName: _UNICODE_STRING = _UNICODE_STRING {
 // ---- conmsg.h console-server protocol (RegisterConsoleVDM uses these; they are
 // NOT in the ntoskrnl bindgen surface, so the relevant subset is declared here,
 // faithful to sdk/include/reactos/subsys/win/conmsg.h). ----
-// COORD (wincon.h) — not in the ntoskrnl bindgen surface.
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct COORD {
-    pub X: SHORT,
-    pub Y: SHORT,
-}
+// COORD (wincon.h): not in the ntoskrnl bindgen surface; winsrv_sys has it, and
+// CONSOLE_REGISTERVDM.VDMBufferSize below is that type.
+pub use winsrv_sys::winsrv::COORD;
 pub const CONSRV_SERVERDLL_INDEX: ULONG = 2;
 // CONSRV_API_NUMBER enum: ConsolepOpenConsole = CONSRV_FIRST_API_NUMBER (512);
 // ConsolepRegisterVDM is the 49th (560).
 pub const ConsolepRegisterVDM: ULONG = 560;
 
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct _CONSOLE_REGISTERVDM {
-    pub ConsoleHandle: HANDLE,
-    pub RegisterFlags: ULONG,
-    pub StartHardwareEvent: HANDLE,
-    pub EndHardwareEvent: HANDLE,
-    pub ErrorHardwareEvent: HANDLE,
-    pub UnusedVar: ULONG,
-    pub VideoStateLength: ULONG,
-    pub VideoState: PVOID,
-    pub UnusedBuffer: PVOID,
-    pub UnusedBufferLength: ULONG,
-    pub VDMBufferSize: COORD,
-    pub VDMBuffer: PVOID,
-}
-pub type CONSOLE_REGISTERVDM = _CONSOLE_REGISTERVDM;
-pub type PCONSOLE_REGISTERVDM = *mut _CONSOLE_REGISTERVDM;
-
-// CONSOLE_API_MESSAGE: the conmsg.h message wrapper. The Data union in the real
-// header holds every console request; here only RegisterVDMRequest is needed, with
-// a trailing pad so the message is large enough for the CSR transport (the C header's
-// CHECK_API_MSG_SIZE guarantees it fits in CSR_API_MESSAGE).
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union _CONSOLE_API_MESSAGE__Data {
-    pub RegisterVDMRequest: CONSOLE_REGISTERVDM,
-    _pad: [u8; 256],
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct _CONSOLE_API_MESSAGE {
-    pub Header: PORT_MESSAGE,
-    pub CsrCaptureData: PCSR_CAPTURE_BUFFER,
-    pub ApiNumber: CSR_API_NUMBER,
-    pub Status: NTSTATUS,
-    pub Reserved: ULONG,
-    pub Data: _CONSOLE_API_MESSAGE__Data,
-}
-pub type CONSOLE_API_MESSAGE = _CONSOLE_API_MESSAGE;
-pub type PCONSOLE_API_MESSAGE = *mut _CONSOLE_API_MESSAGE;
+// CONSOLE_REGISTERVDM / CONSOLE_API_MESSAGE: conmsg.h, from winsrv_sys's bindgen. A local
+// mirror padded the Data union to 256 bytes (296 vs 160 on i386, 320 vs 200 on 64-bit); the
+// message must be the real conmsg.h layout that consrv reads.
+pub use winsrv_sys::winsrv::{
+    _CONSOLE_API_MESSAGE, _CONSOLE_REGISTERVDM, CONSOLE_API_MESSAGE, CONSOLE_REGISTERVDM,
+    PCONSOLE_API_MESSAGE, PCONSOLE_REGISTERVDM,
+};
 
 // ---- win/vdm.h: VDM_COMMAND_INFO + VDMState flags (not in bindgen) ----
 pub const VDM_FLAG_RETRY: USHORT = 0x08;
@@ -343,7 +305,7 @@ pub unsafe extern "system" fn BaseCheckForVDM(
         &mut ApiMessage as *mut BASE_API_MESSAGE as PCSR_API_MESSAGE,
         core::ptr::null_mut(),
         CSR_CREATE_API_NUMBER(BASESRV_SERVERDLL_INDEX, BasepGetVDMExitCode),
-        core::mem::size_of_val(&*GetVdmExitCode) as ULONG,
+        core::mem::size_of::<BASE_GET_VDM_EXIT_CODE>() as ULONG,
     );
     if !NT_SUCCESS(Status) {
         return 0;

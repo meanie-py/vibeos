@@ -9,10 +9,12 @@
 //! are UNIONED (a file live on one arch is live C), and a missing or stale graph is a hard
 //! failure rather than a smaller, more flattering tree.
 //!
-//! OUT OF BUILD IS NOT "TRANSLATED". Upstream carries C this port never built, so the
-//! out-of-build figure is an upper bound; coverage is computed from the `Rust twin`
-//! column (a crate named for the module, up to three directories up), never from
-//! `dead_lines`. Core is the owner's definition (2026-09-25): the base OS, Wine-derived
+//! THE METRIC IS LIVE C, AND THE GOAL IS 0. Each surface reports the C the build still
+//! compiles into a shipped image, by TU and by line; nothing is a ratio. An earlier
+//! `Covered %` divided by the out-of-build C still on disk (a translated `.c` was left behind
+//! with a Rust crate "twin"), so deleting that C would have driven the percentage toward 0
+//! while nothing regressed. Out-of-build C is not read at all now: deleting it cannot move a
+//! number (2026-12-19). Core is the owner's definition (2026-09-25): the base OS, Wine-derived
 //! code INCLUDED -- provenance is a reported column and never moves a file out of core.
 //! Vendored trees (vendor.yaml), applications, tests and host tools are reported apart.
 //!
@@ -153,6 +155,24 @@ pub const SURFACES: &[(&str, &str, &str, &str)] = &[
         "Header layout asserts",
         "compile-time only, links into nothing",
     ),
+    // genincdata.dll is compiled for the target only so the host tool native-geninc can read
+    // structure offsets out of it into asm.inc (sdk/include/asm/CMakeLists.txt); no image
+    // ships it. Rust takes the same offsets from bindgen.
+    (
+        "sdk/include/asm",
+        EXCLUDED,
+        "Host tools",
+        "build-time only, never ships",
+    ),
+    // The boot self-test of clang's NATIVE SEH lowering (`-fms-extensions`, and on i386
+    // `-fasync-exceptions` under -windows-msvc): C by design, since a Rust port would test
+    // nothing (core-residue-tail-plan, Piece 1 decision, 2026-12-12).
+    (
+        "base/system/sehtest",
+        EXCLUDED,
+        "Tests",
+        "apitests + winetests",
+    ),
     (
         "base/applications",
         APP,
@@ -181,9 +201,6 @@ pub const SURFACES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
-/// A family of modules ported into ONE crate, one `src/<module>/` per member (the 89
-/// keyboard layouts read 0% covered after all of them flipped, before this).
-const FAMILY_CRATES: &[(&str, &str)] = &[("dll/keyboard", "kbdlayouts-rust")];
 const HARNESS_SUFFIXES: &[&str] = &["-difftest", "-test", "-tests", "-harness", "-fuzz"];
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -193,33 +210,15 @@ pub struct Row {
     pub note: String,
     pub live_tus: u64,
     pub live_lines: u64,
-    pub dead_tus: u64,
-    pub dead_lines: u64,
-    pub twin_lines: u64,
     pub wine_live_lines: u64,
-    pub wine_twin_lines: u64,
     /// (directory, live TUs, live lines), in first-seen order -- `--detail` sorts it stably
     /// by lines.
     pub live_dirs: Vec<(String, u64, u64)>,
-}
-impl Row {
-    pub fn out_of_build_pct(&self) -> f64 {
-        let total = self.live_lines + self.dead_lines;
-        if total == 0 {
-            0.0
-        } else {
-            100.0 * self.dead_lines as f64 / total as f64
-        }
-    }
-    /// Out-of-build C that a Rust crate stands behind, over all C in the surface.
-    pub fn coverage_pct(&self) -> f64 {
-        let d = self.live_lines + self.twin_lines;
-        if d == 0 {
-            0.0
-        } else {
-            100.0 * self.twin_lines as f64 / d as f64
-        }
-    }
+    /// The live files counted in this row (repo-relative).
+    pub live_files: Vec<String>,
+    /// `--compiled`: token-carrying lines that survive the preprocessor, unioned over the
+    /// arches (`compiled_lines`). None when not measured.
+    pub compiled_lines: Option<u64>,
 }
 
 fn within(rel: &str, prefix: &str) -> bool {
@@ -270,8 +269,200 @@ pub fn provenance(rel: &str, reg: &Registry, winesync: &[String]) -> &'static st
     "native"
 }
 
-/// (bucket, surface, note). Vendored is the ONLY provenance that removes a file from its
-/// surface; anything else unmatched is a hard failure, never a default bucket.
+/// The cohab plumbing every flip leaves behind: C that is kept BY DESIGN, so it is never a
+/// translation target and must not read as one. A cmake target needs one TU even when its
+/// body is all Rust (`rust_cohab_stub.c`, `*_rust_stub.c`: a typedef or an empty file), and
+/// stable Rust cannot define a C-variadic function, so `rust_varargs_shim.c` holds
+/// `va_start` trampolines into the Rust `<name>_v`. Matched by FILE NAME, the convention the
+/// generators (cargo_cell_gen, variadic_shim.py) write. A hand-written `*_rust_shim.c`
+/// provider is real code and stays counted. Before this class, a flipped module's dashboard
+/// row listed its placeholders as "leftovers" to translate (Piece 1 of the core residue
+/// tail, 2026-12-12).
+pub fn is_cohab_plumbing(rel: &str) -> bool {
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    matches!(
+        name,
+        "rust_cohab_stub.c" | "rust_cohab_stub.cpp" | "rust_varargs_shim.c" | "rust_variadic_shim.c"
+    ) || name.ends_with("_rust_stub.c")
+        || HAND_NAMED_PLUMBING.iter().any(|(p, _)| *p == rel)
+}
+
+/// Plumbing written by hand before the file-name convention existed, each named with the
+/// reason it is C by design. Renaming them would ripple through CMake and the cargo cells
+/// that replay their compiles, so they are listed.
+/// Every entry is held to `plumbing_violation`, like the convention-named files: a listed
+/// file that grows real logic fails the survey instead of leaving the ledger quietly.
+pub const HAND_NAMED_PLUMBING: &[(&str, &str)] = &[
+    (
+        "base/shell/explorer/settings_shim.cpp",
+        "Itanium-mangled TaskbarSettings::Save/Load entry points forwarding to explorer-rust",
+    ),
+    (
+        "drivers/usb/usbxhci/rust_stub.c",
+        "placeholder TU (one typedef): the driver was written in Rust",
+    ),
+    (
+        "sdk/lib/rtl/rtl_vista_stub.c",
+        "placeholder TU for rtl_vista: its bodies are rtl-sync",
+    ),
+];
+
+/// Why `src` is NOT plumbing, or None when it is. Plumbing holds no logic of its own:
+/// declarations, typedefs and type definitions; file-scope data with a scalar literal (or a
+/// function name) as its initializer; and functions whose bodies are a straight line of
+/// local declarations, `va_*` macros, at most ONE call (the forward into Rust) and a return.
+/// Control flow, a second call, a nested block, compound assignment, `++`/`--`, arithmetic,
+/// a brace-initialized table or anything the parser cannot read are all logic or data that
+/// a translation owes. tree-sitter does the parsing, so comments and strings never confuse it.
+pub fn plumbing_violation(src: &str, cpp: bool) -> Option<String> {
+    use crate::rank_unused::{parse, Lang};
+    let bytes = src.as_bytes();
+    let tree = parse(if cpp { Lang::Cpp } else { Lang::C }, bytes);
+    let text = |n: tree_sitter::Node| String::from_utf8_lossy(&bytes[n.byte_range()]).into_owned();
+    let line = |n: tree_sitter::Node| n.start_position().row + 1;
+    // A generated export-anchor table (`{ &anchor_0, &anchor_1 }`) is addresses of extern
+    // symbols, so it is a list of scalars too; a table of anything else is data.
+    fn scalar(n: tree_sitter::Node, bytes: &[u8]) -> bool {
+        let lit = |e: tree_sitter::Node| &bytes[e.byte_range()];
+        if n.kind() == "initializer_list" {
+            let mut c = n.walk();
+            // Numbers in a list are a table (wctype.c, sqrt_data.c): only symbols qualify,
+            // plus the `0`/NULL that terminates a generated anchor list.
+            return n.named_children(&mut c).all(|e| {
+                matches!(e.kind(), "identifier" | "null")
+                    || (e.kind() == "number_literal" && lit(e) == b"0")
+                    || (e.kind() == "pointer_expression"
+                        && e.child_by_field_name("argument").is_some_and(|a| a.kind() == "identifier"))
+            });
+        }
+        matches!(
+            n.kind(),
+            "number_literal" | "null" | "nullptr" | "true" | "false" | "identifier" | "char_literal"
+        ) || (n.kind() == "unary_expression"
+            && n.child_by_field_name("argument").is_some_and(|a| a.kind() == "number_literal"))
+    }
+    const VA: &[&str] = &[
+        "va_start", "va_end", "va_copy", "va_arg", "__builtin_va_start", "__builtin_va_end",
+        "__builtin_va_copy", "__builtin_va_arg",
+    ];
+    // `va_arg(ap, void *)` takes a TYPE, which tree-sitter reads as an ERROR: an accessor's
+    // arguments are never code, so the walk does not descend into them.
+    fn walk<'a>(root: tree_sitter::Node<'a>, bytes: &[u8]) -> Vec<tree_sitter::Node<'a>> {
+        let text = |n: tree_sitter::Node| String::from_utf8_lossy(&bytes[n.byte_range()]).into_owned();
+        let mut out = vec![];
+        let mut stack = vec![root];
+        while let Some(n) = stack.pop() {
+            out.push(n);
+            let accessor = n.kind() == "call_expression"
+                && n.child_by_field_name("function")
+                    .is_some_and(|f| matches!(text(f).as_str(), "va_arg" | "__builtin_va_arg"));
+            if !accessor {
+                let mut c = n.walk();
+                let kids: Vec<_> = n.children(&mut c).collect();
+                stack.extend(kids.into_iter().rev());
+            }
+        }
+        out
+    }
+    let body_violation = |body: tree_sitter::Node| -> Option<String> {
+        let all = walk(body, bytes);
+        let mut calls = vec![];
+        for n in all.into_iter().skip(1) {
+            match n.kind() {
+                "if_statement" | "for_statement" | "for_range_loop" | "while_statement"
+                | "do_statement" | "switch_statement" | "goto_statement" | "case_statement"
+                | "conditional_expression" | "seh_try_statement" | "try_statement"
+                | "labeled_statement" => return Some(format!("control flow (`{}`)", n.kind())),
+                "compound_statement" => return Some("a nested block".into()),
+                "update_expression" | "binary_expression" => {
+                    return Some(format!("arithmetic `{}`", text(n)))
+                }
+                "assignment_expression"
+                    if n.child_by_field_name("operator").is_some_and(|o| text(o) != "=") =>
+                {
+                    return Some(format!("compound assignment `{}`", text(n)))
+                }
+                "ERROR" => return Some(format!("unparsed code `{}`", text(n))),
+                "call_expression" => {
+                    let f = n.child_by_field_name("function").map(text).unwrap_or_default();
+                    if !VA.contains(&f.as_str()) {
+                        calls.push(f);
+                    }
+                }
+                _ => {}
+            }
+        }
+        (calls.len() > 1).then(|| format!("{} calls ({})", calls.len(), calls.join(", ")))
+    };
+    fn items<'a>(n: tree_sitter::Node<'a>, out: &mut Vec<tree_sitter::Node<'a>>) {
+        let mut c = n.walk();
+        let kids: Vec<_> = n
+            .named_children(&mut c)
+            .enumerate()
+            // An `#if`'s condition and an `#ifdef`'s name are not items.
+            .filter(|(i, _)| !matches!(n.field_name_for_named_child(*i as u32), Some("condition" | "name")))
+            .map(|(_, ch)| ch)
+            .collect();
+        for ch in kids {
+            match ch.kind() {
+                // Conditional compilation and `extern "C" { }` only wrap more items.
+                k if k.starts_with("preproc_if") || k == "preproc_else" || k == "preproc_elif" => {
+                    items(ch, out)
+                }
+                "linkage_specification" => {
+                    if let Some(b) = ch.child_by_field_name("body") {
+                        if b.kind() == "declaration_list" {
+                            items(b, out)
+                        } else {
+                            out.push(b)
+                        }
+                    }
+                }
+                _ => out.push(ch),
+            }
+        }
+    }
+    let mut top = vec![];
+    items(tree.root_node(), &mut top);
+    for n in top {
+        let why = match n.kind() {
+            "comment" | "preproc_include" | "preproc_def" | "preproc_function_def"
+            | "preproc_call" | "type_definition" | "struct_specifier" | "union_specifier"
+            | "enum_specifier" | "class_specifier" | "alias_declaration" => None,
+            "declaration" => {
+                let mut c = n.walk();
+                let table = n
+                    .children_by_field_name("declarator", &mut c)
+                    .filter(|d| d.kind() == "init_declarator")
+                    .filter_map(|d| d.child_by_field_name("value"))
+                    .find(|v| !scalar(*v, bytes));
+                table.map(|v| {
+                    format!("initialized data `{}`", text(v).chars().take(40).collect::<String>())
+                })
+            }
+            "function_definition" => n
+                .child_by_field_name("body")
+                .and_then(body_violation)
+                .map(|w| {
+                    let name = n
+                        .child_by_field_name("declarator")
+                        .map(text)
+                        .unwrap_or_default();
+                    let name = name.split('(').next().unwrap_or("").trim().to_string();
+                    format!("{name}: {w}")
+                }),
+            "expression_statement" if text(n).trim() == ";" => None,
+            k => Some(format!("a top-level `{k}`")),
+        };
+        if let Some(w) = why {
+            return Some(format!("line {}: {w}", line(n)));
+        }
+    }
+    None
+}
+
+/// (bucket, surface, note). Vendored and cohab plumbing are the ONLY classes that remove a
+/// file from its surface; anything else unmatched is a hard failure, never a default bucket.
 pub fn classify(
     rel: &str,
     reg: &Registry,
@@ -281,6 +472,13 @@ pub fn classify(
             EXCLUDED,
             "Vendored (vendor.yaml)",
             "third-party, kept in C as a versioned dep",
+        ));
+    }
+    if is_cohab_plumbing(rel) {
+        return Ok((
+            EXCLUDED,
+            "Cohab plumbing",
+            "kept C by design: placeholder TUs + C-variadic trampolines into Rust",
         ));
     }
     let mut best: Option<((&str, &str, &str), usize)> = None;
@@ -393,15 +591,265 @@ pub fn excluded_targets(repo: &Path) -> BTreeSet<String> {
     names
 }
 
+/// Build-dir-relative object prefixes owned by TEST targets. A source compiled only into
+/// these is test code wherever the file lives: kmtests compiles `sdk/lib/crt/printf/
+/// streamout.c` into its own `kmtest_printf`, which made 719 lines of test-only C read as
+/// live Support-library residue.
+const TEST_OBJECT_PREFIXES: &[&str] = &["modules/rostests/"];
+
+/// The row for C that compiles but ships in nothing: kept visible (each still wants a
+/// decision -- delete it, or keep it as an oracle) but out of every coverage total.
+pub const UNSHIPPED: &str = "Compiled, unshipped";
+const UNSHIPPED_KEY: &str = "\0unshipped";
+const UNSHIPPED_NOTE: &str =
+    "built, but no livecd/bootcd image links it (dead static libs, libs only tests link): delete, or keep as an oracle";
+
+/// The phony targets that ARE the product: everything an ISO carries is reachable from one.
+pub const SHIP_ROOTS: &[&str] = &["livecd", "bootcd"];
+
+/// Split a ninja path list on unescaped spaces, unescaping `$ `, `$:` and `$$`.
+fn ninja_words(s: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '$' => match chars.next() {
+                Some(n) => cur.push(n),
+                None => cur.push('$'),
+            },
+            ' ' => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// The edges that pack an image rather than link a module: `boot/CMakeFiles/<iso>` (mkisofs),
+/// the cab (`reactos.cab`, `reactos.inf`, `CMakeFiles/reactos_cab`) and its package list
+/// (`boot/bootdata/packages/...`).
+fn is_packaging(out: &str) -> bool {
+    out.starts_with("boot/CMakeFiles/")
+        || out.starts_with("boot/bootdata/packages/")
+        || matches!(out, "reactos.cab" | "reactos.inf" | "CMakeFiles/reactos_cab")
+}
+
+/// Every node of `build.ninja` a [`SHIP_ROOTS`] target reaches: an object file outside it
+/// is compiled into nothing that ships. A source being COMPILED is not the same as it being
+/// in the product: shell32's `evalcmd` static lib and sdk/lib/pathcch's `pathcch_static`
+/// (kernelbase's path.c) are built and linked by no shipped image, and dinput's
+/// `dinput_data_formats` only by two winetests -- all three read as live C and were queued
+/// to be bought.
+///
+/// Explicit and implicit inputs are followed everywhere. Order-only inputs are followed
+/// only out of phony and CUSTOM_COMMAND edges: that is how a cargo-linked module consumes
+/// its `<m>_shims` OBJECT library and the `engine:` static libs reactos-link replays (they
+/// sit after `||` on the reactos-link edge), and how an ISO's file list pulls its modules.
+/// A compile or ordinary link edge's order-only inputs are build ORDER (generated headers,
+/// `add_dependencies`), not content. So is a STATIC ARCHIVE after `||` on an image-PACKAGING
+/// edge ([`is_packaging`]: the ISO, cab, inf and dff steps): each carries every built archive
+/// order-only (48-60 per arch, among them msvcrt's unlinked reference libs msvcrt_shared and
+/// msvcrt_static), while what an image carries is its explicit file list -- mkisofs and cabman
+/// pack no `.a`. Nor does a PHONY edge link anything: CMake writes a target's
+/// `add_dependencies` as explicit inputs of its alias, so `dll/win32/msvcrt/msvcrt: phony ...
+/// libmsvcrt_static.a` and ucrtbase's `msvcrt_shared crtmath vcruntime ...` ("build-order only,
+/// nothing is linked", ucrtbase/CMakeLists.txt) made reference libs read as shipped. An archive
+/// that really ships is reached through the edge that links it: a C link edge's inputs, or a
+/// cargo cell's reactos-link CUSTOM_COMMAND (engine libs after `||`). That edge's `||` also
+/// carries its target's `add_dependencies` (`add_dependencies(msvcrt msvcrt_static)`), so
+/// there the link's own `depfile` decides: reactos-link retargets cargo's dep-info into it,
+/// and it names every archive the link read (msvcrt.dll's: libmemcmp.a and its Rust body, not
+/// libmsvcrt_static.a). Matched by FILE NAME: a cell links its own copy of an engine lib
+/// (`<cell>/out/objs/libstdunk.a` for ac97.sys's `sdk/lib/drivers/sound/stdunk/libstdunk.a`).
+/// A shipped link whose depfile is not written yet (the tree was configured but that cell never
+/// linked) is an ERROR, not a fallback: keeping every archive it is ordered after silently
+/// counted msvcrt's 43K reference lines as shipped on any tree not built since its cells.
+pub fn shipped_nodes(ninja: &Path) -> Result<std::collections::HashSet<String>, String> {
+    let text = std::fs::read_to_string(ninja).map_err(|e| format!("{}: {e}", ninja.display()))?;
+    // output -> (follow order-only?, explicit+implicit inputs, order-only inputs)
+    let mut edges: HashMap<String, usize> = HashMap::new();
+    let mut ins: Vec<(Vec<String>, Vec<String>, bool, bool, bool)> = vec![];
+    // edge -> file names of the archives its depfile says it read (absent: no depfile, or not
+    // written yet)
+    let mut read: HashMap<usize, std::collections::HashSet<String>> = HashMap::new();
+    // edge -> the depfile it declares but that does not exist yet
+    let mut missing: HashMap<usize, String> = HashMap::new();
+    // edge -> its first output, for naming it
+    let mut names: Vec<String> = vec![];
+    let dir = ninja.parent().unwrap_or(Path::new("."));
+    let canon = format!(
+        "/tmp/vibeos/{}/",
+        dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    );
+    let local = |p: &str| -> String {
+        p.strip_prefix(&canon).unwrap_or(p).to_string()
+    };
+    for line in text.lines() {
+        if let Some(dep) = line.strip_prefix("  depfile = ") {
+            let Some(e) = ins.len().checked_sub(1) else { continue };
+            let path = dir.join(local(dep.trim()));
+            if let Ok(body) = std::fs::read_to_string(&path) {
+                let archives = body
+                    .split_whitespace()
+                    .map(|w| w.trim_end_matches(':'))
+                    .filter(|w| w.ends_with(".a") || w.ends_with(".lib"))
+                    .map(|w| w.rsplit('/').next().unwrap_or(w).to_string())
+                    .collect();
+                read.insert(e, archives);
+            } else {
+                missing.insert(e, dep.trim().to_string());
+            }
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("build ") else {
+            continue;
+        };
+        // The first unescaped ':' ends the outputs.
+        let mut cut = None;
+        let b = rest.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'$' {
+                i += 2;
+                continue;
+            }
+            if b[i] == b':' {
+                cut = Some(i);
+                break;
+            }
+            i += 1;
+        }
+        let Some(cut) = cut else { continue };
+        let outs = ninja_words(&rest[..cut]);
+        let mut words = ninja_words(&rest[cut + 1..]).into_iter();
+        let rule = words.next().unwrap_or_default();
+        let (mut main, mut order, mut part) = (vec![], vec![], 0);
+        for w in words {
+            match w.as_str() {
+                "|" => part = 1,
+                "||" => part = 2,
+                "|@" => part = 3,
+                _ if part <= 1 => main.push(w),
+                _ if part == 2 => order.push(w),
+                _ => {}
+            }
+        }
+        let follow = rule == "phony" || rule == "CUSTOM_COMMAND";
+        // Archives this edge does not link: any on a phony alias, order-only ones on a
+        // packaging edge.
+        let phony = rule == "phony";
+        let packs = outs.iter().any(|o| is_packaging(o));
+        names.push(outs.first().cloned().unwrap_or_default());
+        ins.push((main, order, follow, phony, packs));
+        for o in outs {
+            if o != "|" {
+                edges.insert(o, ins.len() - 1);
+            }
+        }
+    }
+    let roots: Vec<&str> = SHIP_ROOTS
+        .iter()
+        .copied()
+        .filter(|r| edges.contains_key(*r))
+        .collect();
+    if roots.is_empty() {
+        return Err(format!(
+            "{} has none of the shipped roots {SHIP_ROOTS:?}, so nothing can be called shipped\n  \
+             fix: ./vibeos-cli build --arch <arch> (a full configure writes them)",
+            ninja.display()
+        ));
+    }
+    let mut seen: std::collections::HashSet<String> = roots.iter().map(|r| r.to_string()).collect();
+    let mut todo: Vec<String> = seen.iter().cloned().collect();
+    let mut unread: std::collections::BTreeSet<String> = Default::default();
+    while let Some(n) = todo.pop() {
+        let Some(&e) = edges.get(&n) else { continue };
+        let (main, order, follow, phony, packs) = &ins[e];
+        let is_archive = |d: &&String| d.ends_with(".a") || d.ends_with(".lib");
+        if missing.contains_key(&e) && *follow && !*phony && !*packs && order.iter().any(|d| is_archive(&d)) {
+            unread.insert(names[e].clone());
+        }
+        // Only an edge whose depfile names an archive read it. An order-only archive on an
+        // edge that declares no depfile is build order, not a link: CMake hands a target's
+        // add_dependencies to its code-generation steps too, so shdocvw_v1.tlb (a widl
+        // CUSTOM_COMMAND) carried libcpprt.a and made the C cpprt read as shipped on arm64.
+        // Every reactos-link edge declares one; a missing one refuses below.
+        let linked = |d: &&String| {
+            read.get(&e)
+                .is_some_and(|r| r.contains(d.rsplit('/').next().unwrap_or(d.as_str())))
+        };
+        // An edge whose depfile records what it read is judged by it for EVERY archive input:
+        // add_cargo_module's EXTRA_DEPENDS land as implicit inputs of the reactos-link edge
+        // (build order for a cold build), so ntoskrnl.exe and ftfd.dll listed libsetjmp.a
+        // there and made the C vcruntime setjmp read as shipped on every arch.
+        let unread_input = |d: &&String| is_archive(d) && read.contains_key(&e) && !linked(d);
+        for d in main.iter().filter(|d| !(*phony && is_archive(d)) && !unread_input(d)).chain(
+            order
+                .iter()
+                .filter(|d| *follow && !(is_archive(d) && (*phony || *packs || !linked(d)))),
+        )
+        {
+            if seen.insert(d.clone()) {
+                todo.push(d.clone());
+            }
+        }
+    }
+    if !unread.is_empty() {
+        let arch = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().trim_start_matches("build-").to_string())
+            .unwrap_or_default();
+        let some: Vec<&str> = unread.iter().take(3).map(String::as_str).collect();
+        // A few unread links on a built tree are ones the default build skips (bootcd's
+        // reactos.exe / usetup.exe): name them as extra targets. Many mean an unbuilt tree.
+        let extra: String = if unread.len() <= 5 {
+            unread.iter().map(|o| format!(" --extra-target {o}")).collect()
+        } else {
+            String::new()
+        };
+        return Err(format!(
+            "{} shipped link(s) in {} have no depfile yet ({}{}), so which archives they read \
+             is unknown, and counting every archive ordered before them would report \
+             reference C as shipped\n  fix: ./vibeos-cli build --arch {arch}{extra}",
+            unread.len(),
+            dir.display(),
+            some.join(", "),
+            if unread.len() > 3 { ", ..." } else { "" },
+        ));
+    }
+    Ok(seen)
+}
+
 /// Repo-relative sources with a compile edge, per arch. HARD FAILS on a missing or stale
 /// graph, and reads only THIS worktree's build dirs (never a sibling's).
 pub fn compiled_sources(
     repo: &Path,
     arches: &[&str],
 ) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let (mut all, tests, unshipped) = compiled_sources_split(repo, arches)?;
+    for (arch, t) in tests.into_iter().chain(unshipped) {
+        all.entry(arch).or_default().extend(t);
+    }
+    Ok(all)
+}
+
+/// [`compiled_sources`], split by who compiles them: `.0` has an edge into a target a
+/// [`SHIP_ROOTS`] product reaches, `.1` holds the sources ALL of whose edges (on that arch)
+/// belong to test targets, and `.2` the rest -- compiled for a non-test target that nothing
+/// shipped links (dead static libs, libs only tests link).
+pub fn compiled_sources_split(repo: &Path, arches: &[&str]) -> Result<SourceSplit, String> {
     let newest_cmake = newest_cmake_mtime(repo);
     let oracles = excluded_targets(repo);
     let mut out = BTreeMap::new();
+    let mut tests = BTreeMap::new();
+    let mut unshipped = BTreeMap::new();
     for &arch in arches {
         let bd = repo.join(format!("build-{arch}"));
         let ninja = bd.join("build.ninja");
@@ -430,9 +878,12 @@ pub fn compiled_sources(
                 err.chars().take(400).collect::<String>()
             ));
         }
+        let shipped_objs = shipped_nodes(&ninja)?;
         let db: Value =
             serde_json::from_slice(&p.stdout).map_err(|e| format!("{arch} compdb: {e}"))?;
         let mut srcs = BTreeSet::new();
+        let mut test_srcs = BTreeSet::new();
+        let mut unshipped_srcs = BTreeSet::new();
         for e in db.as_array().into_iter().flatten() {
             let src = e["file"].as_str().unwrap_or("");
             if e["command"].as_str().is_none_or(str::is_empty)
@@ -440,7 +891,8 @@ pub fn compiled_sources(
             {
                 continue;
             }
-            if let Some(t) = OBJECT_TARGET.captures(e["output"].as_str().unwrap_or("")) {
+            let output = e["output"].as_str().unwrap_or("");
+            if let Some(t) = OBJECT_TARGET.captures(output) {
                 if oracles.contains(&t[1]) {
                     continue;
                 }
@@ -457,12 +909,31 @@ pub fn compiled_sources(
             {
                 continue;
             }
-            srcs.insert(rel.to_string_lossy().into_owned());
+            let rel = rel.to_string_lossy().into_owned();
+            if TEST_OBJECT_PREFIXES.iter().any(|p| output.starts_with(p)) {
+                test_srcs.insert(rel);
+            } else if shipped_objs.contains(output) {
+                srcs.insert(rel);
+            } else {
+                unshipped_srcs.insert(rel);
+            }
         }
+        unshipped_srcs.retain(|s| !srcs.contains(s));
+        test_srcs.retain(|s| !srcs.contains(s) && !unshipped_srcs.contains(s));
         out.insert(arch.to_string(), srcs);
+        tests.insert(arch.to_string(), test_srcs);
+        unshipped.insert(arch.to_string(), unshipped_srcs);
     }
-    Ok(out)
+    Ok((out, tests, unshipped))
 }
+
+/// Per arch: (sources with a shipping edge, sources compiled only into test targets,
+/// sources compiled for non-test targets nothing shipped reaches).
+pub type SourceSplit = (
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeMap<String, BTreeSet<String>>,
+    BTreeMap<String, BTreeSet<String>>,
+);
 
 /// Python's binary line iteration: each `\n` ends a line, and a non-empty tail is one more.
 fn line_count(p: &Path) -> u64 {
@@ -471,50 +942,41 @@ fn line_count(p: &Path) -> u64 {
     n + u64::from(b.last().is_some_and(|&c| c != b'\n'))
 }
 
-pub fn rust_crates(repo: &Path) -> BTreeSet<String> {
-    listing(&repo.join("sdk/lib/rust")).0.into_iter().collect()
-}
 
-/// The Rust crate owning this file's module by the cohab naming convention, walking up to
-/// three levels (`drivers/filesystems/cdfs/create.c` -> `cdfs-rust`).
-pub fn twin_of(rel: &str, crates: &BTreeSet<String>, repo: &Path) -> Option<String> {
-    let mut probe = Path::new(rel).parent()?.to_path_buf();
-    for _ in 0..3 {
-        let name = probe.file_name()?.to_string_lossy().into_owned();
-        for cand in [
-            format!("{name}-rust"),
-            format!("{name}-cargo"),
-            format!("{name}_rust"),
-            name.clone(),
-        ] {
-            if crates.contains(&cand) {
-                return Some(cand);
-            }
-        }
-        let parent = probe
-            .parent()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let parent = if parent.is_empty() {
-            ".".to_string()
-        } else {
-            parent
-        };
-        if let Some(&(_, fam)) = FAMILY_CRATES.iter().find(|(k, _)| *k == parent) {
-            if crates.contains(fam)
-                && repo
-                    .join("sdk/lib/rust")
-                    .join(fam)
-                    .join("src")
-                    .join(&name)
-                    .is_dir()
-            {
-                return Some(fam.to_string());
-            }
-        }
-        probe = probe.parent()?.to_path_buf();
+/// GUID storage TUs: `#include <initguid.h>` plus headers, and no code. Still C in a
+/// shipped binary, so they stay CORE; but `tools/codegen guid-port` converts one for $0,
+/// so the row says so instead of reading as paid translation debt.
+const GUID_TABLES: (&str, &str, &str) = (
+    CORE,
+    "GUID tables",
+    "$0 mechanical: tools/codegen guid-port (hhctrl, wshom)",
+);
+const GUID_TABLES_KEY: &str = "\0guid-tables";
+
+/// A TU that is only preprocessor lines and comments, and includes <initguid.h>: its whole
+/// output is the DEFINE_GUID storage the headers declare (hhctrl.ocx/guid.c).
+pub fn is_guid_table(text: &str) -> bool {
+    let mut code = String::new();
+    let mut rest = text;
+    // Drop /* */ and // comments; a string literal never appears in such a file, and one
+    // that does makes it code anyway.
+    while let Some(i) = rest.find("/*") {
+        code.push_str(&rest[..i]);
+        rest = rest[i + 2..].split_once("*/").map_or("", |(_, r)| r);
     }
-    None
+    code.push_str(rest);
+    let mut initguid = false;
+    for line in code.lines() {
+        let line = line.split("//").next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if !line.starts_with('#') {
+            return false;
+        }
+        initguid |= line.contains("initguid.h");
+    }
+    initguid
 }
 
 /// The rows (in first-seen order, which breaks ties in the ledger) and the per-arch sets.
@@ -522,15 +984,43 @@ pub fn survey(
     repo: &Path,
     arches: &[&str],
 ) -> Result<(Vec<Row>, BTreeMap<String, BTreeSet<String>>), String> {
-    let per_arch = compiled_sources(repo, arches)?;
+    let (shipped, test_built, unshipped_built) = compiled_sources_split(repo, arches)?;
+    let shipped_any: BTreeSet<&String> = shipped.values().flatten().collect();
+    // Unshipped on every arch it compiles for, and built by some non-test target.
+    let unshipped: BTreeSet<String> = unshipped_built
+        .values()
+        .flatten()
+        .filter(|s| !shipped_any.contains(s))
+        .cloned()
+        .collect();
+    // Test-only on EVERY arch it compiles for: an edge into a shipping target on any arch
+    // makes the source live.
+    let test_only: BTreeSet<String> = test_built
+        .values()
+        .flatten()
+        .filter(|s| !shipped_any.contains(s) && !unshipped.contains(*s))
+        .cloned()
+        .collect();
+    let mut per_arch = shipped.clone();
+    for (arch, t) in test_built.iter().chain(&unshipped_built) {
+        per_arch
+            .entry(arch.clone())
+            .or_default()
+            .extend(t.iter().cloned());
+    }
     let live: BTreeSet<&String> = per_arch.values().flatten().collect();
     let reg = crate::vendor_registry::load(repo)?;
-    let crates = rust_crates(repo);
     let ws = winesync_paths(repo)?;
     let mut rows: Vec<Row> = vec![];
     let mut index: HashMap<&'static str, usize> = HashMap::new();
     let mut row_for = |rel: &str, rows: &mut Vec<Row>| -> Result<usize, String> {
-        let (bucket, surface, note) = classify(rel, &reg)?;
+        let (bucket, surface, note) = if rel == UNSHIPPED_KEY {
+            (EXCLUDED, UNSHIPPED, UNSHIPPED_NOTE)
+        } else if rel == GUID_TABLES_KEY {
+            GUID_TABLES
+        } else {
+            classify(rel, &reg)?
+        };
         Ok(*index.entry(surface).or_insert_with(|| {
             rows.push(Row {
                 surface: surface.into(),
@@ -541,12 +1031,47 @@ pub fn survey(
             rows.len() - 1
         }))
     };
+    // The plumbing class is chosen by name, so its content is the evidence: a file in it that
+    // carries logic is a measurement we cannot trust, the same as an unclassified source.
+    let mut bad: Vec<String> = live
+        .iter()
+        .filter(|rel| is_cohab_plumbing(rel) && !reg.is_vendored(rel))
+        .filter_map(|rel| {
+            let src = std::fs::read(repo.join(rel.as_str())).ok()?;
+            let cpp = rel.ends_with(".cpp") || rel.ends_with(".cxx") || rel.ends_with(".cc");
+            plumbing_violation(&String::from_utf8_lossy(&src), cpp).map(|w| format!("{rel}: {w}"))
+        })
+        .collect();
+    if !bad.is_empty() {
+        bad.sort();
+        return Err(format!(
+            "port_audit: {} file(s) classified as cohab plumbing hold code a translation owes \
+             (move the logic into Rust, or drop the file from HAND_NAMED_PLUMBING):\n  {}",
+            bad.len(),
+            bad.join("\n  ")
+        ));
+    }
     for rel in &live {
-        let i = row_for(rel, &mut rows)?;
+        // Only ledger C moves: a source already outside it (vendored, host tools, the
+        // header-layout assert TUs that are compiled precisely so nothing links them) keeps
+        // the row that says why.
+        let i = if unshipped.contains(*rel) && classify(rel, &reg)?.0 != EXCLUDED {
+            row_for(UNSHIPPED_KEY, &mut rows)?
+        } else if test_only.contains(*rel) {
+            row_for("modules/rostests/", &mut rows)?
+        } else if !reg.is_vendored(rel)
+            && std::fs::read(repo.join(rel))
+                .is_ok_and(|b| is_guid_table(&String::from_utf8_lossy(&b)))
+        {
+            row_for(GUID_TABLES_KEY, &mut rows)?
+        } else {
+            row_for(rel, &mut rows)?
+        };
         let n = line_count(&repo.join(rel));
         let r = &mut rows[i];
         r.live_tus += 1;
         r.live_lines += n;
+        r.live_files.push((*rel).clone());
         if provenance(rel, &reg, &ws) == "wine" {
             r.wine_live_lines += n;
         }
@@ -561,41 +1086,6 @@ pub fn survey(
                 e.2 += n;
             }
             None => r.live_dirs.push((dir, 1, n)),
-        }
-    }
-    let skipped = |n: &str| {
-        [".git", "target", "obj-i386", "obj-amd64", "obj-arm64"].contains(&n)
-            || n.starts_with("build-")
-            || n.starts_with('.')
-    };
-    let mut dead: Vec<String> = vec![];
-    walk(repo, &skipped, &mut |dir, f| {
-        let p = dir.join(f);
-        let suffix = Path::new(f)
-            .extension()
-            .map(|e| format!(".{}", e.to_string_lossy().to_lowercase()));
-        if !suffix.is_some_and(|s| SOURCE_SUFFIXES.contains(&s.as_str())) || !p.is_file() {
-            return;
-        }
-        let rel = p.strip_prefix(repo).unwrap().to_string_lossy().into_owned();
-        if !rel.split('/').any(&skipped) && !live.contains(&rel) {
-            dead.push(rel);
-        }
-    });
-    for rel in dead {
-        // On-disk-only areas need no bucket; only the LINK ratchets.
-        let Ok(i) = row_for(&rel, &mut rows) else {
-            continue;
-        };
-        let lines = line_count(&repo.join(&rel));
-        let r = &mut rows[i];
-        r.dead_tus += 1;
-        r.dead_lines += lines;
-        if twin_of(&rel, &crates, repo).is_some() {
-            r.twin_lines += lines;
-            if provenance(&rel, &reg, &ws) == "wine" {
-                r.wine_twin_lines += lines;
-            }
         }
     }
     Ok((rows, per_arch))
@@ -614,41 +1104,27 @@ pub fn commas(n: u64) -> String {
     out
 }
 
-fn pct(twin: u64, live: u64) -> String {
-    if twin + live == 0 {
-        "–".into()
-    } else {
-        format!("{:.0}%", 100.0 * twin as f64 / (twin + live) as f64)
-    }
-}
 
 fn ledger(rows: &[&Row], total: &str) -> Vec<String> {
     let mut out = vec![
-        "| Surface | Live C (TUs) | Live C (lines) | of which Wine | Out of build | Rust twin | Covered |".to_string(),
-        "|---|---:|---:|---:|---:|---:|---:|".to_string(),
+        "| Surface | Live C (TUs) | Live C (lines) | of which Wine |".to_string(),
+        "|---|---:|---:|---:|".to_string(),
     ];
     for r in rows {
         out.push(format!(
-            "| {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {} | {} | {} |",
             r.surface,
             commas(r.live_tus),
             commas(r.live_lines),
             commas(r.wine_live_lines),
-            commas(r.dead_lines),
-            commas(r.twin_lines),
-            pct(r.twin_lines, r.live_lines)
         ));
     }
     let sum = |f: fn(&Row) -> u64| rows.iter().map(|r| f(r)).sum::<u64>();
-    let (tl, tw) = (sum(|r| r.live_lines), sum(|r| r.twin_lines));
     out.push(format!(
-        "| **{total}** | **{}** | **{}** | **{}** | **{}** | **{}** | **{}** |",
+        "| **{total}** | **{}** | **{}** | **{}** |",
         commas(sum(|r| r.live_tus)),
-        commas(tl),
+        commas(sum(|r| r.live_lines)),
         commas(sum(|r| r.wine_live_lines)),
-        commas(sum(|r| r.dead_lines)),
-        commas(tw),
-        pct(tw, tl)
     ));
     out
 }
@@ -666,31 +1142,19 @@ pub fn render(
     let (core, apps) = (by_live(CORE), by_live(APP));
     let mut out = ledger(&core, "CORE TOTAL");
     let wl: u64 = core.iter().map(|r| r.wine_live_lines).sum();
-    let ww: u64 = core.iter().map(|r| r.wine_twin_lines).sum();
     let nl = core.iter().map(|r| r.live_lines).sum::<u64>() - wl;
-    let nw = core.iter().map(|r| r.twin_lines).sum::<u64>() - ww;
     out.extend([
         String::new(),
-        "| Core by provenance | Live C (lines) | Rust twin | Covered |".into(),
-        "|---|---:|---:|---:|".into(),
-        format!(
-            "| ReactOS-native | {} | {} | {} |",
-            commas(nl),
-            commas(nw),
-            pct(nw, nl)
-        ),
-        format!(
-            "| Wine-derived | {} | {} | {} |",
-            commas(wl),
-            commas(ww),
-            pct(ww, wl)
-        ),
+        "| Core by provenance | Live C (lines) |".into(),
+        "|---|---:|".into(),
+        format!("| ReactOS-native | {} |", commas(nl)),
+        format!("| Wine-derived | {} |", commas(wl)),
         String::new(),
     ]);
     out.extend(ledger(&apps, "APPS TOTAL"));
     out.extend([
         String::new(),
-        "| Not ours to translate | Live C (TUs) | Live C (lines) | Why |".into(),
+        "| Not counted | Live C (TUs) | Live C (lines) | Why |".into(),
         "|---|---:|---:|---|".into(),
     ]);
     for r in by_live(EXCLUDED) {
@@ -711,6 +1175,88 @@ pub fn render(
         "*Compile edges per arch: {}; the tables are their union.*",
         counts.join(", ")
     ));
+    out.join("\n")
+}
+
+/// `--compiled`: fill each row's `compiled_lines` by preprocessing its live files on every
+/// arch. A live file with no compile-db entry (the ninja graph and the db disagree) is
+/// counted whole and RETURNED, so the table can say how much of the column is unmeasured.
+fn measure_compiled(repo: &Path, rows: &mut [Row]) -> Result<Vec<(String, u64)>, String> {
+    let wanted: BTreeSet<String> = rows
+        .iter()
+        .flat_map(|r| r.live_files.iter().cloned())
+        .collect();
+    let got = crate::compiled_lines::measure(repo, ARCHES, &wanted)?;
+    let mut unmeasured = vec![];
+    for r in rows.iter_mut() {
+        let mut n = 0;
+        for f in &r.live_files {
+            match got.get(f) {
+                Some(lines) => n += lines.len() as u64,
+                None => {
+                    let whole = line_count(&repo.join(f));
+                    unmeasured.push((f.clone(), whole));
+                    n += whole;
+                }
+            }
+        }
+        r.compiled_lines = Some(n);
+    }
+    Ok(unmeasured)
+}
+
+/// The `--compiled` table: whole-file live lines beside the lines that survive the
+/// preprocessor.
+pub fn render_compiled(rows: &[Row], unmeasured: &[(String, u64)]) -> String {
+    let mut v: Vec<&Row> = rows.iter().filter(|r| r.bucket != EXCLUDED).collect();
+    v.sort_by(|a, b| b.live_lines.cmp(&a.live_lines));
+    let mut out = vec![
+        "| Surface | Live C (lines) | Compiled (lines) | Compiled share |".to_string(),
+        "|---|---:|---:|---:|".to_string(),
+    ];
+    let share = |c: u64, l: u64| {
+        if l == 0 {
+            "–".to_string()
+        } else {
+            format!("{:.0}%", 100.0 * c as f64 / l as f64)
+        }
+    };
+    let (mut tl, mut tc) = (0, 0);
+    for r in &v {
+        let c = r.compiled_lines.unwrap_or(0);
+        tl += r.live_lines;
+        tc += c;
+        out.push(format!(
+            "| {} | {} | {} | {} |",
+            r.surface,
+            commas(r.live_lines),
+            commas(c),
+            share(c, r.live_lines)
+        ));
+    }
+    out.push(format!(
+        "| **TOTAL (core + apps)** | **{}** | **{}** | **{}** |",
+        commas(tl),
+        commas(tc),
+        share(tc, tl)
+    ));
+    out.push(String::new());
+    out.push(
+        "*Compiled = lines carrying a token after `clang -E` with each TU's own command, \
+         unioned over i386/amd64/arm64. Whole-file counts include comments, blanks and \
+         `#if`'d-out regions.*"
+            .into(),
+    );
+    if !unmeasured.is_empty() {
+        let lines: u64 = unmeasured.iter().map(|(_, n)| n).sum();
+        out.push(format!(
+            "*{} live files ({} lines) had no compile-db entry and are counted whole, e.g. {}.*",
+            unmeasured.len(),
+            commas(lines),
+            unmeasured[0].0
+        ));
+    }
+    out.push(String::new());
     out.join("\n")
 }
 
@@ -826,7 +1372,7 @@ fn python_lines(s: &str) -> Vec<&str> {
     out
 }
 
-/// `tools/codegen port-audit [--json|--check|--detail S|--rust|--write-doc|--sources-json]`.
+/// `tools/codegen port-audit [--json|--check|--detail S|--rust|--write-doc|--sources-json] [--compiled]`.
 /// Exit 2 on a measurement that cannot be trusted, as the Python did.
 pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
     let mut mode = "render";
@@ -835,7 +1381,7 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
     let mut flags = BTreeSet::new();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--json" | "--check" | "--rust" | "--write-doc" | "--sources-json" => {
+            "--json" | "--check" | "--rust" | "--write-doc" | "--sources-json" | "--compiled" => {
                 flags.insert(a.as_str());
             }
             "--detail" => detail = Some(it.next().ok_or("--detail requires a SURFACE")?.clone()),
@@ -882,13 +1428,29 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
             }
         };
     }
-    let (rows, per_arch) = match survey(repo, ARCHES) {
+    let (mut rows, per_arch) = match survey(repo, ARCHES) {
         Ok(x) => x,
         Err(e) => {
             eprintln!("port_audit: {e}");
             return Ok(2);
         }
     };
+    if flags.contains("--compiled") {
+        if !matches!(mode, "render" | "json") {
+            return Err("--compiled combines only with the default table or --json".into());
+        }
+        let unmeasured = match measure_compiled(repo, &mut rows) {
+            Ok(u) => u,
+            Err(e) => {
+                eprintln!("port_audit: {e}");
+                return Ok(2);
+            }
+        };
+        if mode == "render" {
+            print!("{}", render_compiled(&rows, &unmeasured));
+            return Ok(0);
+        }
+    }
     match mode {
         "check" => println!(
             "port_audit: every compiled source is classified ({} surfaces)",
@@ -916,14 +1478,16 @@ pub fn cli(repo: &Path, args: &[String]) -> Result<u8, String> {
         "json" => {
             let mut m = serde_json::Map::new();
             for r in &rows {
-                m.insert(
-                    r.surface.clone(),
-                    json!({
-                        "bucket": r.bucket, "dead_lines": r.dead_lines, "dead_tus": r.dead_tus,
-                        "live_lines": r.live_lines, "live_tus": r.live_tus,
-                        "twin_lines": r.twin_lines, "wine_live_lines": r.wine_live_lines,
-                    }),
-                );
+                let mut v = json!({
+                    "bucket": r.bucket,
+                    "live_lines": r.live_lines, "live_tus": r.live_tus,
+                    "wine_live_lines": r.wine_live_lines,
+                });
+                // Only with --compiled, so the default JSON stays byte-identical.
+                if let Some(c) = r.compiled_lines {
+                    v["compiled_lines"] = json!(c);
+                }
+                m.insert(r.surface.clone(), v);
             }
             // serde_json::Map is a BTreeMap here (no preserve_order): sort_keys=True, indent=2.
             println!(
@@ -1080,6 +1644,95 @@ mod tests {
     }
 
     #[test]
+    fn a_guid_table_is_only_preprocessor_lines_including_initguid() {
+        let hhctrl = "/* DO NOT USE THE PRECOMPILED HEADER */\n\n#include <stdarg.h>\n\
+                      #define WIN32_NO_STATUS\n#include <initguid.h>\n#include <wine/itss.h>\n\
+                      /* NO CODE HERE */\n";
+        assert!(is_guid_table(hhctrl));
+        assert!(!is_guid_table("#include <initguid.h>\nint x;\n"));
+        assert!(!is_guid_table("#include <windows.h>\n// initguid.h\n"));
+        assert!(!is_guid_table("#include <initguid.h>\nDEFINE_GUID(X, 1,2,3,4,5,6,7,8,9,10,11);\n"));
+    }
+
+    #[test]
+    fn cohab_plumbing_is_its_own_class_and_real_shims_stay_counted() {
+        let r = reg();
+        for rel in [
+            "base/applications/cmdutils/attrib/rust_varargs_shim.c",
+            "base/applications/cacls/rust_cohab_stub.c",
+            "base/shell/rshell/rust_cohab_stub.cpp",
+            "dll/ntdll/etw/etwtrace_rust_stub.c",
+        ] {
+            assert_eq!(classify(rel, &r).unwrap(), (EXCLUDED, "Cohab plumbing", classify(rel, &r).unwrap().2), "{rel}");
+        }
+        // A provider written by hand is code, and its module's row keeps it.
+        assert_eq!(
+            classify("win32ss/user/winsrv/consrv/consrv_rust_shim.c", &r).unwrap().0,
+            CORE
+        );
+        assert_eq!(classify("dll/win32/kernel32/client/proc.c", &r).unwrap().0, CORE);
+    }
+
+    #[test]
+    fn plumbing_is_proved_by_content_not_name() {
+        // What plumbing looks like: a va_start trampoline, a method forwarder, a va_arg
+        // accessor, a placeholder, an anchor, and a function-pointer initializer.
+        for ok in [
+            "#include <stdarg.h>\nint body_v(int, void*);\nint __cdecl f(int a, ...)\n{\n  va_list ap;\n  int r;\n  va_start(ap, a);\n  r = body_v(a, &ap);\n  va_end(ap);\n  return r;\n}\n",
+            "int f(int a, ...) { va_list ap; va_start(ap, a); int r = g(a, &ap); va_end(ap); return r; }",
+            "int vibeos_va_arg_i32(va_list *ap) { return va_arg(*ap, int); }",
+            "typedef int usbxhci_rust_placeholder;\nconst int __x_placeholder = 0;\n",
+            "void __anchor(void) {}\nstatic void nop(void) {}\nvoid (*fp)(void) = nop;\n",
+            "#if defined(__i386__)\nextern char a0 __asm__(\"_F@4\");\n__attribute__((used)) static const void *const anchors[] = {\n    &a0,\n    0\n};\n#endif\n",
+        ] {
+            assert_eq!(plumbing_violation(ok, false), None, "{ok}");
+        }
+        assert_eq!(
+            plumbing_violation(
+                "extern \"C\" BOOL S(T*);\nBOOL T::Save()\n{\n    return S(this);\n}\n",
+                true
+            ),
+            None
+        );
+        // Logic a translation owes, each refused with a reason.
+        for (bad, why) in [
+            ("int f(int a) { if (a) return g(a); return 0; }", "control flow"),
+            ("int f(int a) { g(a); return h(a); }", "2 calls"),
+            ("int f(int a, ...) { va_list ap; va_start(ap, a); a &= ~4; int r = g(a, &ap); va_end(ap); return r; }", "compound assignment"),
+            ("int f(int a) { return g(a) + 1; }", "arithmetic"),
+            ("static const unsigned short tab[] = { 1, 2, 3 };", "initialized data"),
+            ("int f(int a) { { return g(a); } }", "nested block"),
+        ] {
+            let w = plumbing_violation(bad, false).unwrap_or_default();
+            assert!(w.contains(why), "{bad}: got `{w}`, want `{why}`");
+        }
+    }
+
+    #[test]
+    fn hand_named_plumbing_files_are_plumbing_as_they_stand() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for (rel, why) in HAND_NAMED_PLUMBING {
+            assert!(!why.is_empty(), "{rel}: give the reason it is C by design");
+            let src = std::fs::read_to_string(repo.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+            assert_eq!(plumbing_violation(&src, rel.ends_with(".cpp")), None, "{rel}");
+            assert!(is_cohab_plumbing(rel), "{rel}");
+        }
+        // A stub that IMPLEMENTS something (a constant return, an `if`) is code, listed or not.
+        let dllmain = std::fs::read_to_string(repo.join("dll/win32/kernel32/kernel32_vista/DllMain.c")).unwrap();
+        assert!(plumbing_violation(&dllmain, false).is_some());
+    }
+
+    #[test]
+    fn the_seh_self_test_and_geninc_data_are_not_core() {
+        let r = reg();
+        assert_eq!(classify("base/system/sehtest/sehtest.c", &r).unwrap().1, "Tests");
+        assert_eq!(classify("sdk/include/asm/genincdata.c", &r).unwrap().1, "Host tools");
+        // Their neighbours keep their surfaces.
+        assert_eq!(classify("base/system/smss/smss.c", &r).unwrap().0, CORE);
+        assert_eq!(classify("sdk/include/reactos/guid.c", &r).unwrap().0, CORE);
+    }
+
+    #[test]
     fn rebase_is_textual_and_never_reads_the_canonical_mount() {
         let repo = Path::new("/nonexistent/wt");
         assert_eq!(
@@ -1120,19 +1773,6 @@ mod tests {
     }
 
     #[test]
-    fn coverage_never_counts_untwinned_dead_c_as_translated() {
-        let mut r = Row {
-            live_lines: 100,
-            dead_lines: 900,
-            ..Row::default()
-        };
-        assert_eq!(r.out_of_build_pct(), 90.0);
-        assert_eq!(r.coverage_pct(), 0.0);
-        r.twin_lines = 900;
-        assert_eq!(r.coverage_pct(), 90.0);
-    }
-
-    #[test]
     fn write_doc_replaces_only_the_generated_block_and_refuses_without_one() {
         let t = TempDir::new().unwrap();
         let doc = t.path().join("status.md");
@@ -1160,21 +1800,6 @@ mod tests {
     }
 
     #[test]
-    fn a_family_crate_twins_each_member_it_really_holds() {
-        let t = TempDir::new().unwrap();
-        std::fs::create_dir_all(t.path().join("sdk/lib/rust/kbdlayouts-rust/src/kbdus")).unwrap();
-        let crates = BTreeSet::from(["kbdlayouts-rust".to_string()]);
-        assert_eq!(
-            twin_of("dll/keyboard/kbdus/kbdus.c", &crates, t.path()).as_deref(),
-            Some("kbdlayouts-rust")
-        );
-        assert_eq!(
-            twin_of("dll/keyboard/kbdxx/kbdxx.c", &crates, t.path()),
-            None
-        );
-    }
-
-    #[test]
     fn c_oracle_twins_are_not_live_c() {
         let t = TempDir::new().unwrap();
         let d = t.path().join("base/setup/lib");
@@ -1193,12 +1818,146 @@ mod tests {
     }
 
     #[test]
+    fn a_source_compiled_only_into_tests_is_test_code_wherever_it_lives() {
+        let t = TempDir::new().unwrap();
+        let wt = t.path();
+        std::fs::create_dir_all(wt.join("lib")).unwrap();
+        std::fs::create_dir_all(wt.join("build-x")).unwrap();
+        std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
+        for f in ["a.c", "b.c"] {
+            std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
+        }
+        // kmtests' shape: lib/a.c built only by a target under modules/rostests; lib/b.c
+        // built by that test target AND by a shipping one.
+        // Absolute sources, as CMake writes them.
+        let l = wt.join("lib").display().to_string();
+        std::fs::write(
+            wt.join("build-x/build.ninja"),
+            format!(
+                "rule cc\n  command = cc -c $in -o $out\n\
+                 build modules/rostests/k/CMakeFiles/kp.dir/__/a.c.obj: cc {l}/a.c\n\
+                 build modules/rostests/k/CMakeFiles/kp.dir/__/b.c.obj: cc {l}/b.c\n\
+                 build lib/CMakeFiles/l.dir/b.c.obj: cc {l}/b.c\n\
+                 build livecd: phony lib/CMakeFiles/l.dir/b.c.obj\n"
+            ),
+        )
+        .unwrap();
+        let (shipped, tests, _) = compiled_sources_split(wt, &["x"]).unwrap();
+        let one = |v: &[&str]| {
+            v.iter()
+                .map(|s| s.to_string())
+                .collect::<BTreeSet<String>>()
+        };
+        assert_eq!(shipped["x"], one(&["lib/b.c"]));
+        assert_eq!(tests["x"], one(&["lib/a.c"]));
+        // The union keeps its old meaning for --sources-json.
+        assert_eq!(
+            compiled_sources(wt, &["x"]).unwrap()["x"],
+            one(&["lib/a.c", "lib/b.c"])
+        );
+    }
+
+    #[test]
+    fn compiled_is_not_shipped_unless_a_product_links_it() {
+        let t = TempDir::new().unwrap();
+        let wt = t.path();
+        std::fs::create_dir_all(wt.join("lib")).unwrap();
+        std::fs::create_dir_all(wt.join("build-x")).unwrap();
+        std::fs::write(wt.join("CMakeLists.txt"), "project(x)\n").unwrap();
+        for f in ["dll.c", "shim.c", "eng.c", "dead.c", "ordered.c", "cabbed.c", "aliased.c", "orefd.c", "gen.c", "extra.c"] {
+            std::fs::write(wt.join("lib").join(f), "int x;\n").unwrap();
+        }
+        let l = wt.join("lib").display().to_string();
+        // dll.c: linked into a dll the ISO carries. shim.c/eng.c: the cargo shape -- an OBJECT
+        // lib and an engine static lib sitting after `||` on the reactos-link CUSTOM_COMMAND.
+        // dead.c: evalcmd's shape, a static lib nothing links. ordered.c: a lib that a shipped
+        // dll's ordinary link edge depends on only for ORDER (add_dependencies). cabbed.c:
+        // msvcrt_static's shape, an archive only the image-packaging edges order (the ISO
+        // and the cab list every built archive after `||`). aliased.c: msvcrt_static's other
+        // path, `add_dependencies(msvcrt msvcrt_static)`, an explicit input of the alias.
+        // orefd.c: the same add_dependencies as it lands on the reactos-link edge, after `||`
+        // beside a real engine lib, but absent from the link's depfile. gen.c: shdocvw_v1.tlb's
+        // shape, a code-generation CUSTOM_COMMAND (no depfile) that d.dll takes as an input
+        // and that carries d's add_dependencies archives after `||`; it links nothing. extra.c:
+        // add_cargo_module's EXTRA_DEPENDS shape, an IMPLICIT input of the reactos-link edge that
+        // its depfile does not name (ntoskrnl.exe's libsetjmp.a).
+        std::fs::write(
+            wt.join("build-x/build.ninja"),
+            format!(
+                "rule cc\n  command = cc\nrule AR\n  command = ar\n\
+                 rule C_SHARED_LIBRARY_LINKER__d\n  command = ld\n\
+                 rule CUSTOM_COMMAND\n  command = x\n\
+                 build d/CMakeFiles/d.dir/dll.c.obj: cc {l}/dll.c\n\
+                 build s/CMakeFiles/s_shims.dir/shim.c.obj: cc {l}/shim.c\n\
+                 build e/CMakeFiles/eng.dir/eng.c.obj: cc {l}/eng.c\n\
+                 build x/CMakeFiles/dead.dir/dead.c.obj: cc {l}/dead.c\n\
+                 build o/CMakeFiles/ord.dir/ordered.c.obj: cc {l}/ordered.c\n\
+                 build m/CMakeFiles/cab.dir/cabbed.c.obj: cc {l}/cabbed.c\n\
+                 build m/libcabbed.a: AR m/CMakeFiles/cab.dir/cabbed.c.obj\n\
+                 build r/CMakeFiles/ref.dir/aliased.c.obj: cc {l}/aliased.c\n\
+                 build r/libref.a: AR r/CMakeFiles/ref.dir/aliased.c.obj\n\
+                 build d/d: phony d/d.dll r/libref.a e/libeng.a\n\
+                 build q/CMakeFiles/q.dir/orefd.c.obj: cc {l}/orefd.c\n\
+                 build q/libq.a: AR q/CMakeFiles/q.dir/orefd.c.obj\n\
+                 build reactos.cab: CUSTOM_COMMAND d/d.dll || m/libcabbed.a d/d.dll\n\
+                 build CMakeFiles/reactos_cab: phony reactos.cab || m/libcabbed.a d/d.dll\n\
+                 build boot/CMakeFiles/livecd: CUSTOM_COMMAND || CMakeFiles/reactos_cab m/libcabbed.a s/s.dll\n\
+                 build e/libeng.a: AR e/CMakeFiles/eng.dir/eng.c.obj\n\
+                 build x/libdead.a: AR x/CMakeFiles/dead.dir/dead.c.obj\n\
+                 build o/libord.a: AR o/CMakeFiles/ord.dir/ordered.c.obj\n\
+                 build g/CMakeFiles/gen.dir/gen.c.obj: cc {l}/gen.c\n\
+                 build g/libgen.a: AR g/CMakeFiles/gen.dir/gen.c.obj\n\
+                 build d/d_v1.tlb: CUSTOM_COMMAND d.idl || g/libgen.a\n\
+                 build d/d.dll: C_SHARED_LIBRARY_LINKER__d d/CMakeFiles/d.dir/dll.c.obj d/d_v1.tlb || o/libord.a\n\
+                 build s/s_shims: phony s/CMakeFiles/s_shims.dir/shim.c.obj\n\
+                 build k/CMakeFiles/k.dir/extra.c.obj: cc {l}/extra.c\n\
+                 build k/libk.a: AR k/CMakeFiles/k.dir/extra.c.obj\n\
+                 build s/s.dll | /w/s/s.dll: CUSTOM_COMMAND a.rs | k/libk.a || s/s_shims e/libeng.a q/libq.a\n  \
+                 depfile = /tmp/vibeos/build-x/s/s.d\n\
+                 build livecd: phony d/d s/s.dll boot/CMakeFiles/livecd\n"
+            ),
+        )
+        .unwrap();
+        std::fs::create_dir_all(wt.join("build-x/s")).unwrap();
+        std::fs::write(wt.join("build-x/s/s.d"), "s/s.dll: \\\n  a.rs \\\n  /w/target/s-cargo/out/objs/libeng.a /abs/libbody.a\n").unwrap();
+        let (shipped, tests, unshipped) = compiled_sources_split(wt, &["x"]).unwrap();
+        let one = |v: &[&str]| {
+            v.iter()
+                .map(|s| s.to_string())
+                .collect::<BTreeSet<String>>()
+        };
+        assert_eq!(shipped["x"], one(&["lib/dll.c", "lib/eng.c", "lib/shim.c"]));
+        assert_eq!(
+            unshipped["x"],
+            one(&["lib/aliased.c", "lib/cabbed.c", "lib/dead.c", "lib/extra.c", "lib/gen.c", "lib/ordered.c", "lib/orefd.c"])
+        );
+        assert!(tests["x"].is_empty());
+        // --sources-json still means "compiled".
+        assert_eq!(compiled_sources(wt, &["x"]).unwrap()["x"].len(), 10);
+        // Without the depfile (a shipped link not run yet) the audit refuses rather than
+        // counting every archive after `||` as shipped.
+        std::fs::remove_file(wt.join("build-x/s/s.d")).unwrap();
+        let err = compiled_sources_split(wt, &["x"]).unwrap_err();
+        assert!(err.contains("1 shipped link(s)"), "{err}");
+        assert!(err.contains("s/s.dll"), "{err}");
+        assert!(err.contains("fix: ./vibeos-cli build --arch x --extra-target s/s.dll"), "{err}");
+    }
+
+    #[test]
+    fn a_graph_without_a_product_root_refuses() {
+        let t = TempDir::new().unwrap();
+        let n = t.path().join("build.ninja");
+        std::fs::write(&n, "rule cc\n  command = cc\nbuild a.obj: cc a.c\n").unwrap();
+        assert!(shipped_nodes(&n)
+            .unwrap_err()
+            .contains("none of the shipped roots"));
+    }
+
+    #[test]
     fn numbers_format_as_python_does() {
         assert_eq!(commas(0), "0");
         assert_eq!(commas(999), "999");
         assert_eq!(commas(1000), "1,000");
         assert_eq!(commas(1234567), "1,234,567");
-        assert_eq!(pct(1, 7), "12%"); // 12.5 rounds half-to-even, as Python's :.0f
-        assert_eq!(pct(0, 0), "–");
     }
 }

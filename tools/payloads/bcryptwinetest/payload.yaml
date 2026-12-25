@@ -1,0 +1,30 @@
+# Wine's bcrypt conformance suite, run by the apitest sweep runner.
+#
+# bcrypt's C TUs are Rust (bcrypt-rust, 2026-12-10); smoke reaches none of
+# its hash, cipher, key import/export, signature and key-derivation paths. Wine's own suite is the oracle.
+# Before/after: payload `bcryptwinetestc` runs this same list on a boot whose system32\bcrypt.dll
+# is the pre-flip C; diff the [APITEST:...] lines of the two runs. The list is olewinetest's
+# gen_suites.py pointed at bcrypt (build.sh), minus skips.txt; see olewinetest/payload.yaml for
+# why children start on C:.
+name: bcryptwinetest
+description: Wine bcrypt conformance suite under the apitest sweep runner
+
+build_hint: "bash tools/payloads/apitest/build.sh {arch} && ./vibeos-cli build --arch {arch} --winetests bcrypt && bash tools/payloads/bcryptwinetest/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/bcryptwinetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/bcryptwinetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/bcryptwinetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-{arch}/modules/rostests/winetests/bcrypt/bcrypt_winetest.exe
+    dest: bin/bcrypt_winetest.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600

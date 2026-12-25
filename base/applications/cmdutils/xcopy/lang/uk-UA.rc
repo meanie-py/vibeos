@@ -54,4 +54,5 @@ XCOPY source [dest] [/I] [/S] [/Q] [/F] [/L] [/W] [/T] [/N] [/U]\n\
 дати. Якщо дата не вказана, копіює лише ті файли, які новіші\n\
 в початковій папці\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

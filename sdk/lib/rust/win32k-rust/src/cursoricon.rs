@@ -1,9 +1,15 @@
 #![allow(non_snake_case, non_upper_case_globals, unused_unsafe)]
 use win32k_sys::win32k::*;
+
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(pdc as _, ppt as _, count as _) as _ }
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, PsGetCurrentProcessWin32Process, RtlAddAtomToAtomTable, RtlCompareUnicodeString, RtlDeleteAtomFromAtomTable, RtlLookupAtomInAtomTable, RtlQueryAtomInAtomTable};
 use ntkrnl_sys::rtl::{RtlCopyMemory, RtlZeroMemory};
 use ntkrnl_sys::base::{NT_SUCCESS, STATUS_SUCCESS};
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 // Debug-channel macros — no kernel symbol, no-op.
@@ -22,8 +28,6 @@ const RT_ICON: usize = 3;
 
 extern "C" {
     fn GetW32ThreadInfo() -> *mut core::ffi::c_void;
-    // IntLPtoDP is `static` in coord.c; reach it via the path_rust_shims cdecl shim.
-    fn w32r_IntLPtoDP(pdc: PDC, ppt: LPPOINT, count: INT) -> BOOL;
 }
 
 // co_MsqInsertMouseMessage — FASTCALL (`@co_MsqInsertMouseMessage@16`) on i386.
@@ -122,7 +126,6 @@ unsafe fn UserHMGetHandle<T>(obj: *mut T) -> HANDLE {
     *(obj as *const HANDLE)
 }
 
-
 // IS_INTRESOURCE(ptr) = ((ULONG_PTR)ptr >> 16) == 0. (winuser.h macro)
 #[inline(always)]
 fn IS_INTRESOURCE<T>(ptr: *const T) -> BOOL {
@@ -142,8 +145,6 @@ fn max(a: LONG, b: LONG) -> LONG { if a > b { a } else { b } }
 fn min(a: LONG, b: LONG) -> LONG { if a < b { a } else { b } }
 
 // GDI object-handle type field. GDI_HANDLE_GET_TYPE(h) = h & 0x007f0000.
-#[inline(always)]
-fn GDI_HANDLE_GET_TYPE<T>(h: *mut T) -> ULONG { ((h as usize) & 0x007f0000) as ULONG }
 
 // SURFACE_/BRUSH_ share lock helpers — GDI-object macros (eng/<type>.h), not real
 // fns. Inline-expand via GDIOBJ_* primitives (matches bitmaps.rs/draw.rs).
@@ -177,13 +178,6 @@ unsafe fn ppi_w32pf_flags(ppi: PPROCESSINFO) -> *mut DWORD {
 }
 
 // RECTL_vSetRect / RECTL_vOffsetRect (rect.h FORCEINLINE).
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*prcl).left = left;
-    (*prcl).top = top;
-    (*prcl).right = right;
-    (*prcl).bottom = bottom;
-}
 #[inline(always)]
 unsafe fn RECTL_vOffsetRect(prcl: *mut RECTL, cx: i32, cy: i32) {
     (*prcl).left += cx;
@@ -494,6 +488,11 @@ pub unsafe extern "C" fn IntDestroyCurIconObject(Object: PVOID) -> BOOLEAN {
 #[no_mangle]
 pub unsafe extern "C" fn FreeCurIconObject(Object: PVOID) {
     let CurIcon: PCURICON_OBJECT = Object as PCURICON_OBJECT;
+
+    // A queue that doesn't own the screen cursor can drop it without updating this.
+    if (*IntGetSysCursorInfo()).CurrentCursorObject == CurIcon {
+        (*IntGetSysCursorInfo()).CurrentCursorObject = core::ptr::null_mut();
+    }
 
     if ((*CurIcon).CURSORF_flags & CURSORF_ACON) == 0 {
         let bmpMask: HBITMAP = (*CurIcon).hbmMask;
@@ -1093,14 +1092,19 @@ pub unsafe extern "system" fn NtUserDestroyCursor(hCurIcon: HANDLE, bForce: BOOL
                 break 'leave;
             }
 
-            if ((*CurIcon).CURSORF_flags & CURSORF_CURRENT) != 0 {
-                ret = 0;
+            let Current = ((*CurIcon).CURSORF_flags & CURSORF_CURRENT) != 0;
+            if ((*CurIcon).CURSORF_flags & CURSORF_LRSHARED) != 0 {
+                /* This one is not an error */
+                ret = !Current as BOOL;
                 break 'leave;
             }
 
-            if ((*CurIcon).CURSORF_flags & CURSORF_LRSHARED) != 0 {
-                /* This one is not an error */
-                ret = 1;
+            // DIVERGES from the C, which kept the cursor in use: the call fails, but the handle
+            // is gone (user32:cursoricon test_DestroyCursor). The message queue has a reference
+            // to the object until another cursor is set.
+            if Current {
+                IntDestroyCurIconObject(CurIcon as PVOID);
+                ret = 0;
                 break 'leave;
             }
         }
@@ -2321,7 +2325,6 @@ pub unsafe extern "system" fn NtUserSetSystemCursor(hcur: HCURSOR, id: DWORD) ->
     UserLeave();
     Ret
 }
-
 
 // ABI-corrected extern decls — i386 calling-convention must match the
 // definition; a flat extern "C" decl of a stdcall/fastcall fn is UB -> ud2.

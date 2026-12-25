@@ -1,0 +1,26 @@
+# amd64 system32 modules that get NO SysWOW64 twin, each with why. Every other Win32 module the amd64 media
+# puts in system32 is staged into syswow64 as its i386 build, as Windows x64 ships its whole
+# 32-bit user mode there (payload_closure::system32_twins). i386 is built as user mode only, so the
+# kernel's own images are listed too. Native programs with a 32-bit build (smss, csrss, autochk)
+# are skipped by their PE subsystem and need no line.
+# One module per line: `<name> <why>`. A name the amd64 media no longer ships is an error.
+wow64.dll the WoW64 layer itself: 64-bit, loaded into the native side of every 32-bit process
+wow64cpu.dll the WoW64 CPU layer: 64-bit by definition (it switches the CPU into 32-bit mode)
+wpprecorderum.dll built 64-bit only (dll/win32/CMakeLists.txt); no 32-bit WPP consumer exists
+d3d8thk.dll the i386 build is broken: every export forwards to `_gdi32.DdEntryN` (lld prefixes the undecorated forward target), so it cannot bind; roadmap Known bugs, owner upstream-sync
+win32u.dll the 64-bit wow64.dll imports it, and ntdll searches the guest's own directory (syswow64) first, so an i386 copy there gets bound instead and every WoW64 process dies with 0xC0000139; remove this line once LdrpEnterGuestLayer loads the layer from System32 only
+ntoskrnl.exe the kernel
+ntkrnlmp.exe the kernel
+hal.dll kernel mode: the hardware layer
+halmp.dll kernel mode: the hardware layer
+kdcom.dll kernel mode: debugger transport
+kdstub.dll kernel mode: debugger transport
+bootvid.dll kernel mode: boot screen
+lfbbvid.dll kernel mode: boot screen
+framebuf.dll kernel mode: win32k's display driver
+ftfd.dll kernel mode: win32k's font driver
+# system32 subfolders with no copy, as `<folder>/`. Any other subfolder is copied whole.
+drivers/ kernel drivers and their control panels: the kernel loads them, never a 32-bit process
+drivers/etc/ one copy for both: WoW64 does not redirect it, as on Windows
+config/ the registry hives, which the kernel opens
+spool/prtprocs/x64/ one spooler for both: WoW64 does not redirect spool, as on Windows

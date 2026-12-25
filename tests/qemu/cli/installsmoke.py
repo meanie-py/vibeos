@@ -6,14 +6,15 @@ creation and boot-loader install, and the fastfat/Cc/Cm write paths under them -
 other gate. This verb drives tests/qemu/test_install.py (two VMs over one disk image; see
 its docstring) and reports one verdict + summary.json.
 
-amd64-bios, amd64-uefi and i386-uefi (`amd64`/`i386` alias to UEFI, as for smoke): setup
-installs FreeLdr's boot sectors under BIOS and uefildr.efi under UEFI. arm64 has no IDE bus
-for the two-disk layout yet. Under TCG the install runs 10-60 minutes, so it is its own verb
-rather than a gate stage.
+amd64-bios and amd64-uefi (`amd64` aliases to UEFI, as for smoke): setup installs FreeLdr's
+boot sectors under BIOS and uefildr.efi under UEFI. arm64 has no IDE bus for the two-disk
+layout yet, and i386 no longer boots (x64-primary-plan.md D1). Under TCG the install runs
+10-60 minutes, so it is its own verb rather than a gate stage.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -34,15 +35,43 @@ def _salient(stdout: str) -> list[str]:
 def install_smoke(args, repo: Path) -> int:
     arch = vm_arch(args.arch)
     run = Run("install-smoke", arch)
-    if arch not in ("amd64-bios", "amd64-uefi", "i386-uefi"):
+    if arch not in ("amd64-bios", "amd64-uefi"):
         run.add(
             Stage(
                 "install",
                 status="fail",
-                detail="amd64-bios, amd64-uefi or i386-uefi (arm64 has no IDE bus for the disks)",
+                detail="amd64-bios or amd64-uefi (arm64 has no IDE bus for the disks)",
             )
         )
         return run.finalize(repo)
+    # The target disk and input path (daily-driver plan D1): test_install.py reads them from
+    # the environment, as the native door sets them.
+    target = getattr(args, "target", "ide") or "ide"
+    inp = getattr(args, "input", "ps2") or "ps2"
+    decoy = getattr(args, "decoy", "none") or "none"
+    memory = getattr(args, "memory", "1G") or "1G"
+    smp = int(getattr(args, "smp", 0) or 0)
+    if target in ("usb", "sata") and arch != "amd64-bios":
+        run.add(
+            Stage(
+                "install",
+                status="fail",
+                detail=f"--target {target} is wired for amd64-bios only (the daily-driver layout)",
+            )
+        )
+        return run.finalize(repo)
+    if decoy == target:
+        run.add(Stage("install", status="fail", detail="--decoy cannot share --target's bus"))
+        return run.finalize(repo)
+    env = dict(os.environ)
+    env.update(
+        VIBEOS_INSTALL_TARGET=target,
+        VIBEOS_INSTALL_INPUT=inp,
+        VIBEOS_INSTALL_MEMORY=memory,
+        VIBEOS_INSTALL_DECOY=decoy,
+    )
+    if smp > 0:
+        env["VIBEOS_QEMU_SMP"] = str(smp)
     cmd = [
         sys.executable,
         "-m",
@@ -57,8 +86,11 @@ def install_smoke(args, repo: Path) -> int:
         "--skip-clean-build",
         f"--basetemp={run.dir / 'pytest'}",
     ]
-    cp = run.run(cmd, cwd=repo, stage="install", timeout=_TIMEOUT)
+    cp = run.run(cmd, cwd=repo, stage="install", timeout=_TIMEOUT, env=env)
     ok = cp.returncode == 0
+    # The native door removes a passed run's disks here; this fallback leaves them to
+    # `prune --runs`, which reads this.
+    run.extra["keep_disk"] = bool(getattr(args, "keep_disk", False))
     run.add(
         Stage(
             "install",

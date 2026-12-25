@@ -996,6 +996,7 @@ pub unsafe extern "system" fn NtUserSetThreadLayoutHandles(
             pNewKL as PVOID,
         );
         (*(*pti).pClientInfo).hKL = (*pNewKL).hkl;
+        crate::wow64::Wow64SyncClientInfo(pti);
     }
 
     UserLeave();
@@ -1587,8 +1588,8 @@ unsafe fn UserGetImeInfoEx_impl(
                 && _wcsnicmp(
                     core::ptr::addr_of!((*(*pkl).piiex).wszImeFile) as *const _,
                     core::ptr::addr_of!((*pInfoEx).wszImeFile) as *const _,
-                    (core::mem::size_of_val(&(*(*pkl).piiex).wszImeFile)
-                        / core::mem::size_of_val(&(*(*pkl).piiex).wszImeFile[0]))
+                    (core::mem::size_of::<[u16; 80]>()
+                        / core::mem::size_of::<u16>())
                         as _,
                 ) == 0
             {
@@ -2133,6 +2134,7 @@ pub unsafe extern "C" fn AllocInputContextObject(
     (*ObjHead).rpdesk = pDesk;
     set_head_pti(ObjHead, pti);
     IntReferenceThreadInfo(pti);
+    ntkrnl_sys::ob::ObReferenceObject(pDesk as PVOID);
     core::ptr::write_volatile(HandleOwner, pti as PVOID);
     (*ppi_w32((*pti).ppi)).UserHandleCount += 1;
 
@@ -2162,6 +2164,7 @@ pub unsafe extern "C" fn UserFreeInputContext(Object: PVOID) {
     }
 
     DesktopHeapFree(pDesk, Object);
+    crate::object::ReleaseObjectDesktop(pDesk);
 
     (*ppi_w32((*pti).ppi)).UserHandleCount -= 1;
     IntDereferenceThreadInfo(pti);

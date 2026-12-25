@@ -45,6 +45,9 @@ static const ENTRY Entries[] =
     { __LINE__, {0x000,0xA00}, 1, 0xBEAF, CP_UTF8, 0, "a", 1 },
     { __LINE__, {0x000,0xA00}, 2, 0xBEAF, CP_UTF8, 0, "a", 2 },
     { __LINE__, {0x000,0xA00}, 2, 0xBEAF, CP_UTF8, MB_ERR_INVALID_CHARS, "a", 2 },
+    { __LINE__, {0xA00,0xA00}, 2, 0xBEAF, CP_UTF8, MB_PRECOMPOSED, "a", 2 },
+    { __LINE__, {0xA00,0xA00}, 2, 0xBEAF, CP_UTF8, MB_PRECOMPOSED | MB_COMPOSITE | MB_USEGLYPHCHARS | MB_ERR_INVALID_CHARS, "a", 2 },
+    { __LINE__, {0x000,0xA00}, 0, ERROR_INVALID_FLAGS, CP_UTF8, 0x10, "a", 2 },
     /* negative length */
     { __LINE__, {0x000,0xA00}, 2, 0xBEAF, CP_UTF8, 0, "a", -1 },
     { __LINE__, {0x000,0xA00}, 2, 0xBEAF, CP_UTF8, 0, "a", -2 },

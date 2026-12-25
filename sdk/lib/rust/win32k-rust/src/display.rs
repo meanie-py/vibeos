@@ -471,7 +471,7 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
         return STATUS_UNSUCCESSFUL;
     }
 
-    cbSize = core::mem::size_of_val(&(*pdispdev).DeviceKey) as ULONG;
+    cbSize = core::mem::size_of::<[u16; 128]>() as ULONG;
     RegQueryValue(
         hkey,
         core::ptr::addr_of_mut!((*pGraphicsDevice).szNtDeviceName) as PWCHAR,
@@ -485,12 +485,12 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
     if pustrDevice.is_null() {
         rtl_string_cb_copy_w(
             (*pdispdev).DeviceName.as_mut_ptr(),
-            core::mem::size_of_val(&(*pdispdev).DeviceName),
+            core::mem::size_of::<[u16; 32]>(),
             core::ptr::addr_of!((*pGraphicsDevice).szWinDeviceName) as PWCHAR,
         );
         rtl_string_cb_copy_w(
             (*pdispdev).DeviceString.as_mut_ptr(),
-            core::mem::size_of_val(&(*pdispdev).DeviceString),
+            core::mem::size_of::<[u16; 128]>(),
             (*pGraphicsDevice).pwszDescription,
         );
         (*pdispdev).StateFlags = (*pGraphicsDevice).StateFlags;
@@ -505,7 +505,7 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
             Status = IoGetDeviceProperty(
                 pdo as _,
                 DevicePropertyDeviceDescription,
-                core::mem::size_of_val(&(*pdispdev).DeviceString) as ULONG,
+                core::mem::size_of::<[u16; 128]>() as ULONG,
                 (*pdispdev).DeviceString.as_mut_ptr() as *mut core::ffi::c_void,
                 &mut dwLength,
             );
@@ -528,30 +528,31 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
 
         if Status == STATUS_BUFFER_TOO_SMALL {
             pHardwareId = ExAllocatePoolWithTag(PagedPool, dwLength as _, USERTAG_DISPLAYINFO) as PWCHAR;
-            if pHardwareId.is_null() {
+            // SAFETY: the device query returns synchronously and the ID is copied out.
+            let Some(pHardwareId) = kernel_safety::PoolBuffer::adopt(pHardwareId, USERTAG_DISPLAYINFO, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 return STATUS_INSUFFICIENT_RESOURCES;
-            }
+            };
 
             Status = IoGetDeviceProperty(
                 pdo as _,
                 DevicePropertyHardwareID,
                 dwLength,
-                pHardwareId as *mut core::ffi::c_void,
+                pHardwareId.as_ptr() as *mut core::ffi::c_void,
                 &mut dwLength,
             );
 
             if NT_SUCCESS(Status) {
                 rtl_string_cb_copy_w(
                     (*pdispdev).DeviceID.as_mut_ptr(),
-                    core::mem::size_of_val(&(*pdispdev).DeviceID),
-                    pHardwareId,
+                    core::mem::size_of::<[u16; 128]>(),
+                    pHardwareId.as_ptr(),
                 );
 
                 if !pustrDevice.is_null() {
                     rtl_string_cb_cat_w(
                         (*pdispdev).DeviceID.as_mut_ptr(),
-                        core::mem::size_of_val(&(*pdispdev).DeviceID),
+                        core::mem::size_of::<[u16; 128]>(),
                         wstr!("\\"),
                     );
 
@@ -567,7 +568,7 @@ pub unsafe extern "system" fn UserEnumDisplayDevices(
                 }
             }
 
-            ExFreePoolWithTag(pHardwareId as *mut core::ffi::c_void, USERTAG_DISPLAYINFO);
+            drop(pHardwareId);
         }
     }
 
@@ -752,27 +753,31 @@ pub unsafe extern "system" fn UserOpenDisplaySettingsKey(
     pustrDevice: PUNICODE_STRING,
     bGlobal: BOOL,
 ) -> NTSTATUS {
-    let mut hkey: HKEY = core::ptr::null_mut();
-    let mut dispdev: DISPLAY_DEVICEW = core::mem::zeroed();
-    let mut Status: NTSTATUS;
+    // The C finds the key through UserEnumDisplayDevices, which for a named device looks up its
+    // first MONITOR and fails when none is registered. The mode is saved under the adapter, so
+    // open the adapter's key: a display without a monitor (sysfb) still has a saved mode.
+    // Without this, leaving Direct3D fullscreen failed with DXGI_ERROR_NOT_CURRENTLY_AVAILABLE.
+    if pustrDevice.is_null() {
+        EngpUpdateGraphicsDeviceList();
+    }
 
-    Status = UserEnumDisplayDevices(pustrDevice, 0, &mut dispdev, 0);
-    if !NT_SUCCESS(Status) {
-        return Status;
+    let pGraphicsDevice: PGRAPHICS_DEVICE = EngpFindGraphicsDevice(pustrDevice, 0);
+    if pGraphicsDevice.is_null() {
+        return STATUS_UNSUCCESSFUL;
     }
 
     if bGlobal != 0 {
         // FIXME: Need to fix the registry key somehow
     }
 
-    Status = RegOpenKey(dispdev.DeviceKey.as_mut_ptr(), &mut hkey);
-    if !NT_SUCCESS(Status) {
-        return Status;
+    let hkey: HKEY = crate::device::EngpGetRegistryHandleFromDeviceMap(pGraphicsDevice);
+    if hkey.is_null() {
+        return STATUS_UNSUCCESSFUL;
     }
 
     core::ptr::write_volatile(phkey, hkey);
 
-    Status
+    STATUS_SUCCESS
 }
 
 #[no_mangle]
@@ -904,6 +909,20 @@ pub unsafe extern "system" fn NtUserEnumDisplaySettings(
             ) {
                 Status = st;
                 break 'seh_out;
+            }
+
+            // A driver's mode doesn't say where the display is, but the one in use does: at the
+            // origin and not rotated, unless it says otherwise.
+            if iModeNum == ENUM_CURRENT_SETTINGS || iModeNum == ENUM_REGISTRY_SETTINGS {
+                let fields = (*pdm).dmFields | DM_POSITION | DM_DISPLAYORIENTATION | DM_DISPLAYFIXEDOUTPUT;
+                if let Err(st) = ntkrnl_sys::probe::safe_copy_raw(
+                    core::ptr::addr_of_mut!((*lpDevMode).dmFields) as *mut core::ffi::c_void,
+                    core::ptr::addr_of!(fields) as *const core::ffi::c_void,
+                    core::mem::size_of_val(&fields),
+                ) {
+                    Status = st;
+                    break 'seh_out;
+                }
             }
 
             if cbExtra > 0 && (*pdm).dmDriverExtra > 0 {

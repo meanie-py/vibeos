@@ -102,7 +102,7 @@ unsafe fn UserHeapFree(lpMem: *mut c_void) -> u8 {
 }
 // IsCallProcHandle (class.h): high 16 bits == 0xFFFF.
 #[inline(always)]
-unsafe fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
+fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
     let v = lpWndProc.map(|f| f as usize).unwrap_or(0);
     ((v & 0xFFFF0000) == 0xFFFF0000) as BOOL
 }
@@ -160,12 +160,12 @@ extern "C" {
 }
 #[cfg(any(target_arch = "x86", target_arch = "aarch64"))]
 #[inline(always)]
-unsafe fn mm_user_probe_address() -> usize {
+pub(crate) unsafe fn mm_user_probe_address() -> usize {
     MmUserProbeAddress as usize
 }
 #[cfg(target_arch = "x86_64")]
 #[inline(always)]
-unsafe fn mm_user_probe_address() -> usize {
+pub(crate) unsafe fn mm_user_probe_address() -> usize {
     *MmUserProbeAddress_imp as usize
 }
 
@@ -571,21 +571,12 @@ pub unsafe extern "C" fn LookupFnIdToiCls(FnId: i32, iCls: *mut i32) -> BOOL {
 }
 
 unsafe fn LookupFnIdToiCls_impl(FnId: i32, iCls: *mut i32) -> BOOL {
-    let count = FnidToiCls.len();
-    let mut i = 0;
-    while i < count {
-        if FnidToiCls[i].FnId == FnId {
-            if !iCls.is_null() {
-                *iCls = FnidToiCls[i].ClsId;
-            }
-            return 1;
-        }
-        i += 1;
-    }
+    let entry = FnidToiCls.iter().find(|entry| entry.FnId == FnId);
     if !iCls.is_null() {
-        *iCls = 0;
+        // Optional output can point to uninitialized storage.
+        unsafe { iCls.write(entry.map_or(0, |entry| entry.ClsId)) };
     }
-    0
+    i32::from(entry.is_some())
 }
 
 unsafe fn IntDestroyClass(Class: PCLS) {
@@ -1000,10 +991,11 @@ unsafe fn IntGetClassForDesktop(BaseClass: PCLS, ClassLink: *mut PCLS, Desktop: 
 
             TRACE!(b"Clone Class 0x%p hM 0x%p\n %S\n\0".as_ptr() as PCHAR, Class, (*Class).hModule, (*Class).lpszClientUnicodeMenuName);
 
-            if (*Class).hModule != hModClient &&
+            let user32 = crate::wow64::client_module(GetW32ProcessInfo());
+            if (*Class).hModule != user32 &&
                (*Class).fnid <= FNID_GHOST as u32 &&
                (*Class).fnid >= FNID_BUTTON as u32 {
-                (*Class).hModule = hModClient;
+                (*Class).hModule = user32;
                 TRACE!(b"Clone Class 0x%p Reset hM 0x%p\n\0".as_ptr() as PCHAR, Class, (*Class).hModule);
             }
 
@@ -1463,6 +1455,13 @@ unsafe fn IntCreateClass_impl(
     Class
 }
 
+/// Class lookup ignores the low 16 bits of an instance handle: modules are 64 KB
+/// aligned, and a class registered by 00400000 is found through 0040DEAD (user32's
+/// class winetest, ClassTest). The C compared whole handles.
+fn same_module(a: HINSTANCE, b: HINSTANCE) -> bool {
+    (a as usize) >> 16 == (b as usize) >> 16
+}
+
 unsafe fn IntFindClass(
     Atom: RTL_ATOM,
     hInstance: HINSTANCE,
@@ -1474,7 +1473,7 @@ unsafe fn IntFindClass(
 
     while !Class.is_null() {
         if (*Class).atomClassName == Atom
-            && (hInstance.is_null() || (*Class).hModule == hInstance)
+            && (hInstance.is_null() || same_module((*Class).hModule, hInstance))
             && ((*Class).CSF_flags as u32 & CSF_WOWDEFERDESTROY) == 0
         {
             if !Link.is_null() {
@@ -1609,7 +1608,7 @@ pub unsafe extern "C" fn IntGetClassAtom(
             /* Step 3: Try to find any local class registered by user32 */
             Class = IntFindClass(
                 Atom,
-                hModClient,
+                crate::wow64::client_module(pi),
                 core::ptr::addr_of_mut!((*pi).pclsPrivateList),
                 Link,
             );
@@ -1621,7 +1620,7 @@ pub unsafe extern "C" fn IntGetClassAtom(
             /* Step 4: Try to find any global class registered by user32 */
             Class = IntFindClass(
                 Atom,
-                hModClient,
+                crate::wow64::client_module(pi),
                 core::ptr::addr_of_mut!((*pi).pclsPublicList),
                 Link,
             );
@@ -1928,22 +1927,23 @@ pub unsafe extern "C" fn UserGetClassName(
             let TempBufCap = BufLen.max(1);
             let TempBuf: PWSTR =
                 ExAllocatePoolWithTag(PagedPool, TempBufCap as SIZE_T, USERTAG_CLASS) as PWSTR;
-            if TempBuf.is_null() {
+            // SAFETY: the atom query fills private scratch space copied out before release.
+            let Some(TempBuf) = kernel_safety::PoolBuffer::adopt(TempBuf, USERTAG_CLASS, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 break 'leave;
-            }
+            };
 
             Status = RtlQueryAtomInAtomTable(
                 gAtomTable as _,
                 if Atom != 0 { Atom } else { (*Class).atomNVClassName },
                 core::ptr::null_mut(),
                 core::ptr::null_mut(),
-                TempBuf,
+                TempBuf.as_ptr(),
                 &mut BufLen,
             );
 
             if !NT_SUCCESS(Status) {
-                ExFreePoolWithTag(TempBuf as *mut c_void, USERTAG_CLASS);
+                drop(TempBuf);
                 SetLastNtError(Status);
                 break 'leave;
             }
@@ -1954,19 +1954,19 @@ pub unsafe extern "C" fn UserGetClassName(
             // whatever the caller's buffer held past the name (a zeroed buffer hid it).
             let mut CopyLen = BufLen.min(TempBufCap) as usize;
             if CopyLen + core::mem::size_of::<WCHAR>() <= TempBufCap as usize {
-                *TempBuf.add(CopyLen / core::mem::size_of::<WCHAR>()) = 0;
+                *TempBuf.as_ptr().add(CopyLen / core::mem::size_of::<WCHAR>()) = 0;
                 CopyLen += core::mem::size_of::<WCHAR>();
             }
             if let Err(_st) = ntkrnl_sys::probe::safe_copy_raw(
                 (*ClassName).Buffer as *mut c_void,
-                TempBuf as *const c_void,
+                TempBuf.as_ptr() as *const c_void,
                 CopyLen,
             ) {
-                ExFreePoolWithTag(TempBuf as *mut c_void, USERTAG_CLASS);
+                drop(TempBuf);
                 SetLastNtError(STATUS_ACCESS_VIOLATION);
                 break 'leave;
             }
-            ExFreePoolWithTag(TempBuf as *mut c_void, USERTAG_CLASS);
+            drop(TempBuf);
 
             Ret = (BufLen / core::mem::size_of::<WCHAR>() as ULONG) as INT;
         }
@@ -2455,7 +2455,7 @@ unsafe fn UserGetClassInfo(
         }) as LPCWSTR;
     }
 
-    if hInstance == hModClient {
+    if hInstance == crate::wow64::client_module(GetW32ProcessInfo()) {
         (*lpwcx).hInstance = core::ptr::null_mut();
     } else {
         (*lpwcx).hInstance = hInstance;
@@ -2514,7 +2514,7 @@ pub unsafe extern "fastcall" fn UserRegisterSystemClasses() -> BOOL {
             wc.hInstance = hModuleWin as _;
         } else {
             wc.lpfnWndProc = GETPFNSERVER((*entry).fiId as INT);
-            wc.hInstance = hModClient;
+            wc.hInstance = crate::wow64::client_module(ppi);
         }
 
         wc.cbClsExtra = 0;
@@ -2636,7 +2636,7 @@ pub unsafe extern "C" fn UserRegisterSystemClasses() -> BOOL {
             wc.hInstance = hModuleWin as _;
         } else {
             wc.lpfnWndProc = GETPFNSERVER((*entry).fiId as INT);
-            wc.hInstance = hModClient;
+            wc.hInstance = crate::wow64::client_module(ppi);
         }
 
         wc.cbClsExtra = 0;
@@ -3143,7 +3143,7 @@ pub unsafe extern "system" fn NtUserGetClassInfo(
     }
 
     if hInstance.is_null() {
-        hInstance = hModClient;
+        hInstance = crate::wow64::client_module(GetW32ProcessInfo());
     }
 
     TRACE!(b"GetClassInfo(%wZ, %p)\n\0".as_ptr() as *const _, &SafeClassName, hInstance);

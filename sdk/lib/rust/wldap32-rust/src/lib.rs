@@ -24,6 +24,8 @@ pub mod types; // bindgen island, per arch (gen_driver_types.sh wldap32)
 pub mod types_1; // ber.c's island (TYPES_STEM=types_1 gen_driver_types.sh wldap32-types_1)
 #[macro_use]
 pub mod prelude; // the ONE import surface: types glob + debug macros + CRT externs
+// The C-variadic entry points (va_entry! thunks over the `_v` twins).
+mod va_entries;
 
 #[allow(clippy::module_inception)]
 pub mod wldap32 {
@@ -59,7 +61,3 @@ pub mod wldap32 {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

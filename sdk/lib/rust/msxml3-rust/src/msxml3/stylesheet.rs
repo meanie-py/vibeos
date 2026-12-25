@@ -1,75 +1,80 @@
 use crate::msxml3::dispex::dispex_query_interface;
 use crate::msxml3::domdoc::dom_document_create;
-use crate::msxml3::node::get_node_obj;
 use crate::msxml3::dispex::init_dispex;
-use crate::msxml3::node::node_transform_node_params;
 use crate::prelude::*;
 use core::ffi::c_void;
-
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 static mut xsltemplate_iface_tids: [tid_t; 2] = [IXSLTemplate_tid, NULL_tid];
 
-static mut xsltemplate_dispex: dispex_static_data_t = unsafe {
+static mut xsltemplate_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXSLTemplate_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const xsltemplate_iface_tids as *const tid_t,
-    }
-};
+    };
 
 static mut xslprocessor_iface_tids: [tid_t; 2] = [IXSLProcessor_tid, NULL_tid];
 
-static mut xslprocessor_dispex: dispex_static_data_t = unsafe {
+static mut xslprocessor_dispex: dispex_static_data_t =
     dispex_static_data_t {
         vtbl: ::core::ptr::null::<dispex_static_data_vtbl_t>(),
         disp_tid: IXSLProcessor_tid,
         data: ::core::ptr::null::<dispex_data_t>() as *mut dispex_data_t,
         iface_tids: &raw const xslprocessor_iface_tids as *const tid_t,
-    }
-};
+    };
 
-
-
+#[allow(non_camel_case_types)]
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xsltemplate {
     pub dispex: DispatchEx,
     pub IXSLTemplate_iface: IXSLTemplate,
     pub ref_: LONG,
     pub node: *mut IXMLDOMNode,
 }
+#[allow(non_camel_case_types)]
 pub type Pxsltemplate = *mut xsltemplate;
 
 pub const PROCESSOR_OUTPUT_NOT_SET: i32 = 0;
-pub const PROCESSOR_OUTPUT_STREAM: i32 = 1;        /* IStream or ISequentialStream */
-pub const PROCESSOR_OUTPUT_PERSISTSTREAM: i32 = 2; /* IPersistStream or IPersistStreamInit */
-pub const PROCESSOR_OUTPUT_RESPONSE: i32 = 3;      /* IResponse */
-
+pub const PROCESSOR_OUTPUT_STREAM: i32 = 1; // IStream or ISequentialStream
+pub const PROCESSOR_OUTPUT_PERSISTSTREAM: i32 = 2; // IPersistStream or IPersistStreamInit
+pub const PROCESSOR_OUTPUT_RESPONSE: i32 = 3; // IResponse
+#[allow(non_camel_case_types)]
 #[repr(C)]
-pub union xslprocessor_output {
-    pub unk: *mut IUnknown,
+#[derive(Copy, Clone)]
+pub union xslprocessor_output_object {
+    pub obj: *mut IUnknown,
     pub stream: *mut ISequentialStream,
     pub persiststream: *mut IPersistStream,
     pub response: *mut IResponse,
 }
 
+#[allow(non_camel_case_types)]
 #[repr(C)]
+#[derive(Copy, Clone)]
+pub struct xslprocessor_output {
+    pub object: xslprocessor_output_object,
+    pub type_: output_type,
+    pub output: *mut IUnknown,
+}
+
+#[allow(non_camel_case_types)]
+#[repr(C)]
+#[derive(Copy, Clone)]
 pub struct xslprocessor {
     pub dispex: DispatchEx,
     pub IXSLProcessor_iface: IXSLProcessor,
     pub ref_: LONG,
-
-    pub stylesheet: *mut xsltemplate,
+    pub template: *mut xsltemplate,
     pub input: *mut IXMLDOMNode,
-
     pub output: xslprocessor_output,
-    pub output_type: i32,
     pub outstr: BSTR,
-
     pub params: xslprocessor_params,
 }
+#[allow(non_camel_case_types)]
 pub type Pxslprocessor = *mut xslprocessor;
 
 unsafe extern "C" fn impl_from_IXSLTemplate(mut iface: *mut IXSLTemplate) -> *mut xsltemplate {
@@ -226,14 +231,19 @@ unsafe extern "system" fn xsltemplate_putref_stylesheet(
 
     return S_OK;
 }
+unsafe extern "system" fn xsltemplate_get_stylesheet(mut iface: *mut IXSLTemplate, mut node: *mut *mut IXMLDOMNode) -> HRESULT {
+    let mut template: *mut xsltemplate = impl_from_IXSLTemplate(iface);
 
-unsafe extern "system" fn xsltemplate_get_stylesheet(
-    iface: *mut IXSLTemplate,
-    node: *mut *mut IXMLDOMNode,
-) -> HRESULT {
-    let mut This: *mut xsltemplate = impl_from_IXSLTemplate(iface);
-    WINE_FIXME!("(%p)->(%p): stub\n", This, node);
-    return E_NOTIMPL;
+    if node.is_null() {
+        return E_INVALIDARG;
+    }
+
+    *node = (*template).node;
+    if !(*node).is_null() {
+        IXMLDOMNode_AddRef(*node);
+    }
+
+    return S_OK;
 }
 
 unsafe extern "system" fn xsltemplate_createProcessor(
@@ -305,39 +315,44 @@ unsafe extern "system" fn xslprocessor_AddRef(iface: *mut IXSLProcessor) -> ULON
     TRACE!("%p, refcount %lu.\n", iface, ref_0);
     return ref_0;
 }
-
 unsafe extern "system" fn xslprocessor_Release(iface: *mut IXSLProcessor) -> ULONG {
-    let mut This: *mut xslprocessor = impl_from_IXSLProcessor(iface);
-    let mut ref_0: ULONG = InterlockedDecrement(core::ptr::addr_of_mut!((*This).ref_)) as ULONG;
+    let This: *mut xslprocessor = impl_from_IXSLProcessor(iface);
+    let ref_0: ULONG = InterlockedDecrement(&raw mut (*This).ref_ as *mut ::core::ffi::c_long) as ULONG;
 
     if ref_0 == 0 {
-        let mut par: *mut xslprocessor_par = core::ptr::null_mut::<xslprocessor_par>();
-        let mut par2: *mut xslprocessor_par = core::ptr::null_mut::<xslprocessor_par>();
+        let mut par: *mut xslprocessor_par;
+        let mut par2: *mut xslprocessor_par;
 
         if !(*This).input.is_null() {
             IXMLDOMNode_Release((*This).input);
         }
-        if !(*This).output.unk.is_null() {
-            IUnknown_Release((*This).output.unk);
+        if !(*This).output.object.obj.is_null() {
+            IUnknown_Release((*This).output.object.obj);
+        }
+        if !(*This).output.output.is_null() {
+            IUnknown_Release((*This).output.output);
         }
         SysFreeString((*This).outstr);
 
-        par = ((*This).params.list.next as *mut u8)
-            .offset(-(core::mem::offset_of!(xslprocessor_par, entry) as isize))
-            as *mut xslprocessor_par;
-        par2 = (((*par).entry.next as *mut u8)
-            .offset(-(core::mem::offset_of!(xslprocessor_par, entry) as isize)))
-            as *mut xslprocessor_par;
-        while core::ptr::addr_of_mut!((*par).entry) != core::ptr::addr_of_mut!((*This).params.list) {
-            xslprocessor_par_free(core::ptr::addr_of_mut!((*This).params), par);
+        par = ((*This).params.list.next as *mut ::core::ffi::c_char).offset(
+            -(core::mem::offset_of!(xslprocessor_par, entry)
+                as ::core::ffi::c_ulonglong as isize),
+        ) as *mut xslprocessor_par;
+        par2 = ((*par).entry.next as *mut ::core::ffi::c_char).offset(
+            -(core::mem::offset_of!(xslprocessor_par, entry)
+                as ::core::ffi::c_ulonglong as isize),
+        ) as *mut xslprocessor_par;
+        while &raw mut (*par).entry != &raw mut (*This).params.list {
+            xslprocessor_par_free(&raw mut (*This).params, par);
             par = par2;
-            par2 = (((*par).entry.next as *mut u8)
-                .offset(-(core::mem::offset_of!(xslprocessor_par, entry) as isize)))
-                as *mut xslprocessor_par;
+            par2 = ((*par).entry.next as *mut ::core::ffi::c_char).offset(
+                -(core::mem::offset_of!(xslprocessor_par, entry)
+                    as ::core::ffi::c_ulonglong as isize),
+            ) as *mut xslprocessor_par;
         }
 
-        IXSLTemplate_Release(core::ptr::addr_of_mut!((*(*This).stylesheet).IXSLTemplate_iface));
-        free(This as *mut core::ffi::c_void);
+        IXSLTemplate_Release(&raw mut (*(*This).template).IXSLTemplate_iface);
+        free(This as *mut ::core::ffi::c_void);
     }
 
     return ref_0;
@@ -460,14 +475,17 @@ unsafe extern "system" fn xslprocessor_get_input(iface: *mut IXSLProcessor, inpu
     WINE_FIXME!("(%p)->(%p): stub\n", This, input);
     return E_NOTIMPL;
 }
-unsafe extern "system" fn xslprocessor_get_ownerTemplate(
-    iface: *mut IXSLProcessor,
-    template: *mut *mut IXSLTemplate,
-) -> HRESULT {
-    let This: *mut xslprocessor = impl_from_IXSLProcessor(iface);
+unsafe extern "system" fn xslprocessor_get_ownerTemplate(mut iface: *mut IXSLProcessor, mut template: *mut *mut IXSLTemplate) -> HRESULT {
+    let processor: *mut xslprocessor = impl_from_IXSLProcessor(iface);
 
-    FIXME!("(%p)->(%p): stub\n", This, template);
-    return E_NOTIMPL;
+    if template.is_null() {
+        return E_INVALIDARG;
+    }
+
+    *template = &raw mut (*(*processor).template).IXSLTemplate_iface;
+    IXSLTemplate_AddRef(*template);
+
+    return S_OK;
 }
 
 unsafe extern "system" fn xslprocessor_setStartMode(
@@ -498,135 +516,143 @@ unsafe extern "system" fn xslprocessor_get_startModeURI(
     return E_NOTIMPL;
 }
 
+unsafe extern "C" fn xslprocessor_resolve_output(
+    output: *mut IUnknown,
+    output_type: *mut output_type,
+    typed_output: *mut *mut IUnknown,
+) -> HRESULT {
+    let mut hr: HRESULT;
+
+    if output.is_null() {
+        *output_type = (PROCESSOR_OUTPUT_NOT_SET as u32);
+        *typed_output = core::ptr::null_mut();
+        return S_OK;
+    }
+
+    *output_type = (PROCESSOR_OUTPUT_STREAM as u32);
+    hr = IUnknown_QueryInterface(output, &raw const IID_IStream, typed_output as *mut *mut core::ffi::c_void);
+    if hr < 0 {
+        hr = IUnknown_QueryInterface(output, &raw const IID_ISequentialStream, typed_output as *mut *mut core::ffi::c_void);
+    }
+    if hr < 0 {
+        *output_type = (PROCESSOR_OUTPUT_RESPONSE as u32);
+        hr = IUnknown_QueryInterface(output, &raw const IID_IResponse, typed_output as *mut *mut core::ffi::c_void);
+    }
+    if hr < 0 {
+        *output_type = (PROCESSOR_OUTPUT_PERSISTSTREAM as u32);
+        hr = IUnknown_QueryInterface(output, &raw const IID_IPersistStream, typed_output as *mut *mut core::ffi::c_void);
+    }
+    if hr < 0 {
+        hr = IUnknown_QueryInterface(output, &raw const IID_IPersistStreamInit, typed_output as *mut *mut core::ffi::c_void);
+    }
+    if hr < 0 {
+        *output_type = (PROCESSOR_OUTPUT_NOT_SET as u32);
+        WARN!("failed to get output interface, hr %#lx.\n", hr);
+    }
+
+    hr
+}
 unsafe extern "system" fn xslprocessor_put_output(
     iface: *mut IXSLProcessor,
-    mut var: VARIANT,
+    var: VARIANT,
 ) -> HRESULT {
-    let mut This: *mut xslprocessor = impl_from_IXSLProcessor(iface);
-    let mut output_type: output_type = (PROCESSOR_OUTPUT_NOT_SET as u32);
+    let This: *mut xslprocessor = impl_from_IXSLProcessor(iface);
+    let mut output_type: output_type = (PROCESSOR_OUTPUT_NOT_SET) as output_type;
     let mut output: *mut IUnknown = core::ptr::null_mut();
+    let mut typed_output: *mut IUnknown = core::ptr::null_mut();
     let mut hr: HRESULT = S_OK;
 
-    'sw: {
-        match (V_VT!(&raw mut var)) as i32 {
-            VT_EMPTY => {
-                break 'sw;
-            }
-            VT_UNKNOWN | VT_DISPATCH => {
-                if V_UNKNOWN!(&raw mut var).is_null() {
-                    break 'sw;
-                }
+    match (V_VT!(&var)) as i32 {
+        VT_EMPTY => {}
+        VT_UNKNOWN | VT_DISPATCH => {
+            if V_UNKNOWN!(&var).is_null() {
+            } else {
+                output = V_UNKNOWN!(&var);
+                IUnknown_AddRef(output);
 
-                output_type = (PROCESSOR_OUTPUT_STREAM as u32);
-                hr = IUnknown_QueryInterface(
-                    V_UNKNOWN!(&raw mut var),
-                    &raw const IID_IStream,
-                    &raw mut output as *mut *mut core::ffi::c_void,
-                );
-                if hr < 0 {
-                    hr = IUnknown_QueryInterface(
-                        V_UNKNOWN!(&raw mut var),
-                        &raw const IID_ISequentialStream,
-                        &raw mut output as *mut *mut core::ffi::c_void,
-                    );
-                }
-                if hr < 0 {
-                    output_type = (PROCESSOR_OUTPUT_RESPONSE as u32);
-                    hr = IUnknown_QueryInterface(
-                        V_UNKNOWN!(&raw mut var),
-                        &raw const IID_IResponse,
-                        &raw mut output as *mut *mut core::ffi::c_void,
-                    );
-                }
-                if hr < 0 {
-                    output_type = (PROCESSOR_OUTPUT_PERSISTSTREAM as u32);
-                    hr = IUnknown_QueryInterface(
-                        V_UNKNOWN!(&raw mut var),
-                        &raw const IID_IPersistStream,
-                        &raw mut output as *mut *mut core::ffi::c_void,
-                    );
-                }
-                if hr < 0 {
-                    hr = IUnknown_QueryInterface(
-                        V_UNKNOWN!(&raw mut var),
-                        &raw const IID_IPersistStreamInit,
-                        &raw mut output as *mut *mut core::ffi::c_void,
-                    );
-                }
-                if hr < 0 {
-                    output_type = (PROCESSOR_OUTPUT_NOT_SET as u32);
-                    WARN!("failed to get output interface, hr %#lx.\n", hr);
-                }
-                break 'sw;
+                hr = xslprocessor_resolve_output(output, &mut output_type, &mut typed_output);
             }
-            _ => {
-                FIXME!(
-                    "output type %d not handled\n",
-                    V_VT!(&raw mut var) as c_int
-                );
-                hr = E_FAIL;
-            }
+        }
+        _ => {
+            FIXME!("output type %d not handled\n", V_VT!(&var));
+            hr = E_FAIL;
         }
     }
 
     if hr == S_OK {
-        if !(*This).output.unk.is_null() {
-            IUnknown_Release((*This).output.unk);
+        if !(*This).output.object.obj.is_null() {
+            IUnknown_Release((*This).output.object.obj);
         }
-        (*This).output.unk = output;
-        (*This).output_type = (output_type) as i32;
+        if !(*This).output.output.is_null() {
+            IUnknown_Release((*This).output.output);
+        }
+
+        (*This).output.output = output;
+        (*This).output.object.obj = typed_output;
+        (*This).output.type_ = output_type;
+    } else {
+        if !output.is_null() {
+            IUnknown_Release(output);
+        }
     }
 
-    return hr;
+    hr
 }
-
 unsafe extern "system" fn xslprocessor_get_output(
     iface: *mut IXSLProcessor,
     output: *mut VARIANT,
 ) -> HRESULT {
     let This: *mut xslprocessor = impl_from_IXSLProcessor(iface);
-    TRACE!("(%p)->(%p)\n", This, output);
 
-    if output.is_null() {
-        return E_INVALIDARG;
-    }
+    if output.is_null() { return E_INVALIDARG; }
 
-    if !(*This).output.unk.is_null() {
-        (*output).n1.n2.vt = VT_UNKNOWN as VARTYPE;
-        (*output).n1.n2.n3.punkVal = (*This).output.unk;
-        IUnknown_AddRef((*This).output.unk);
+    if !(*This).output.output.is_null() {
+        V_VT!(output) = (VT_UNKNOWN as u16);
+        V_UNKNOWN!(output) = (*This).output.output;
+        IUnknown_AddRef((*This).output.output);
     } else if !(*This).outstr.is_null() {
-        (*output).n1.n2.vt = VT_BSTR as VARTYPE;
-        (*output).n1.n2.n3.bstrVal = SysAllocString((*This).outstr as *const OLECHAR);
+        V_VT!(output) = (VT_BSTR as u16);
+        V_BSTR!(output) = SysAllocString((*This).outstr);
     } else {
-        (*output).n1.n2.vt = VT_EMPTY as VARTYPE;
+        V_VT!(output) = (VT_EMPTY as u16);
     }
 
     return S_OK;
 }
-
 unsafe extern "system" fn xslprocessor_transform(
     iface: *mut IXSLProcessor,
     ret: *mut VARIANT_BOOL,
 ) -> HRESULT {
     let mut This: *mut xslprocessor = impl_from_IXSLProcessor(iface);
-    let mut stream: *mut ISequentialStream = core::ptr::null_mut();
+    let mut stream: *mut ISequentialStream = core::ptr::null_mut::<ISequentialStream>();
     let mut hr: HRESULT = 0;
 
     if ret.is_null() {
         return E_INVALIDARG;
     }
 
-    if (*This).output_type as u32 == PROCESSOR_OUTPUT_STREAM as u32 {
-        stream = (*This).output.stream;
+    /* Typed output instance is released after each transformation */
+    if !(*This).output.output.is_null() && (*This).output.type_ == (PROCESSOR_OUTPUT_NOT_SET as output_type) {
+        hr = xslprocessor_resolve_output(
+            (*This).output.output,
+            &raw mut (*This).output.type_,
+            &raw mut (*This).output.object.obj,
+        );
+        if (hr) < 0 {
+            return hr;
+        }
+    }
+
+    if (*This).output.type_ == (PROCESSOR_OUTPUT_STREAM as output_type) {
+        stream = (*This).output.object.stream;
         ISequentialStream_AddRef(stream);
-    } else if (*This).output_type as u32 == PROCESSOR_OUTPUT_PERSISTSTREAM as u32
-        || (*This).output_type as u32 == PROCESSOR_OUTPUT_RESPONSE as u32
+    } else if (*This).output.type_ == (PROCESSOR_OUTPUT_PERSISTSTREAM as output_type)
+        || (*This).output.type_ == (PROCESSOR_OUTPUT_RESPONSE as output_type)
     {
         hr = CreateStreamOnHGlobal(
-            core::ptr::null_mut(),
+            core::ptr::null_mut::<core::ffi::c_void>(),
             (TRUE) as BOOL,
-            &raw mut stream as *mut *mut IStream,
+            &raw mut stream as *mut LPSTREAM,
         );
         if hr < 0 {
             return hr;
@@ -636,19 +662,18 @@ unsafe extern "system" fn xslprocessor_transform(
     SysFreeString((*This).outstr);
 
     hr = node_transform_node_params(
-        get_node_obj((*This).input),
-        (*(*This).stylesheet).node,
+        get_node_obj((*This).input as *mut core::ffi::c_void),
+        (*(*This).template).node,
         &raw mut (*This).outstr,
         stream,
         &raw mut (*This).params,
     );
     if hr >= 0 {
-        let mut src: *mut IStream = stream as *mut IStream;
+        let src: *mut IStream = stream as *mut IStream;
 
-        match ((*This).output_type as u32) as i32 {
+        match ((*This).output.type_) as i32 {
             PROCESSOR_OUTPUT_PERSISTSTREAM => {
                 let mut zero: LARGE_INTEGER = core::mem::zeroed();
-
                 /* for IPersistStream* output seekable stream is used */
                 zero.QuadPart = 0;
                 IStream_Seek(
@@ -657,49 +682,42 @@ unsafe extern "system" fn xslprocessor_transform(
                     STREAM_SEEK_SET,
                     core::ptr::null_mut(),
                 );
-                hr = IPersistStream_Load((*This).output.persiststream, src);
+                hr = IPersistStream_Load((*This).output.object.persiststream, src);
             }
-            PROCESSOR_OUTPUT_RESPONSE => 'arm: {
+            PROCESSOR_OUTPUT_RESPONSE => {
                 let mut bound: SAFEARRAYBOUND = core::mem::zeroed();
-                let mut array: *mut SAFEARRAY = core::ptr::null_mut();
-                let mut hglobal: HGLOBAL = core::ptr::null_mut();
+                let mut array: *mut SAFEARRAY = core::ptr::null_mut::<SAFEARRAY>();
+                let mut hglobal: HGLOBAL = core::ptr::null_mut::<core::ffi::c_void>();
                 let mut bin: VARIANT = core::mem::zeroed();
                 let mut size: DWORD = 0;
-                let mut dest: *mut core::ffi::c_void = core::ptr::null_mut();
+                let mut dest: *mut core::ffi::c_void = core::ptr::null_mut::<core::ffi::c_void>();
 
-                hr = GetHGlobalFromStream(src, &raw mut hglobal);
+                hr = GetHGlobalFromStream(src as LPSTREAM, &raw mut hglobal);
                 if hr < 0 {
-                    break 'arm;
+                    // break out of the case
+                } else {
+                    size = GlobalSize(hglobal) as DWORD;
+
+                    bound.lLbound = 0;
+                    bound.cElements = size;
+                    array = SafeArrayCreate((VT_UI1 as u16), 1, &raw mut bound);
+                    if !array.is_null() {
+                        V_VT!(&raw mut bin) = (VT_ARRAY | VT_UI1) as u16;
+                        V_ARRAY!(&raw mut bin) = array;
+
+                        hr = SafeArrayAccessData(array, &raw mut dest);
+                        if hr == S_OK {
+                            let data: *mut core::ffi::c_void = GlobalLock(hglobal) as *mut core::ffi::c_void;
+                            memcpy(dest, data, size as usize);
+                            GlobalUnlock(hglobal);
+                            SafeArrayUnaccessData(array);
+
+                            IResponse_BinaryWrite((*This).output.object.response, bin);
+                        }
+
+                        VariantClear(&raw mut bin);
+                    }
                 }
-                size = (GlobalSize(hglobal)) as u32;
-
-                bound.lLbound = 0;
-                bound.cElements = size;
-                array = SafeArrayCreate(
-                    (VT_UI1 as u16),
-                    1,
-                    &raw mut bound,
-                );
-                if array.is_null() {
-                    break 'arm;
-                }
-
-                V_VT!(&raw mut bin) =
-                    (VT_ARRAY | VT_UI1) as VARTYPE;
-                V_ARRAY!(&raw mut bin) = array;
-
-                hr = SafeArrayAccessData(array, &raw mut dest);
-                if hr == S_OK {
-                    let data: *mut core::ffi::c_void = GlobalLock(hglobal);
-                    memcpy(dest, data, size as usize);
-                    GlobalUnlock(hglobal);
-                    SafeArrayUnaccessData(array);
-
-                    IResponse_BinaryWrite((*This).output.response, bin);
-                }
-
-                VariantClear(&raw mut bin);
-                break 'arm;
             }
             _ => {}
         }
@@ -709,11 +727,18 @@ unsafe extern "system" fn xslprocessor_transform(
         ISequentialStream_Release(stream);
     }
 
-    *ret = (if hr == S_OK {
+    /* Reset resolved typed output object. */
+    if !(*This).output.object.obj.is_null() {
+        IUnknown_Release((*This).output.object.obj);
+    }
+    (*This).output.object.obj = core::ptr::null_mut::<IUnknown>();
+    (*This).output.type_ = (PROCESSOR_OUTPUT_NOT_SET as u32);
+
+    *ret = if hr == S_OK {
         VARIANT_TRUE
     } else {
         VARIANT_FALSE
-    }) as VARIANT_BOOL;
+    };
     return hr;
 }
 
@@ -745,7 +770,7 @@ unsafe extern "C" fn xslprocessor_set_parvalue(var: *const VARIANT, par: *mut xs
             // break;
         }
         _ => {
-            FIXME!("value type %d not handled\n", V_VT!(var) as c_int);
+            FIXME!("value type %d not handled\n", V_VT!(var));
             hr = E_NOTIMPL;
         }
     }
@@ -851,39 +876,31 @@ unsafe extern "system" fn xslprocessor_get_stylesheet(
     return E_NOTIMPL;
 }
 #[no_mangle]
-pub unsafe extern "C" fn XSLProcessor_create(
-    mut template: *mut xsltemplate,
-    mut ppObj: *mut *mut IXSLProcessor,
-) -> HRESULT {
-    let mut This: *mut xslprocessor = core::ptr::null_mut::<xslprocessor>();
-    WINE_TRACE!("(%p)\n", ppObj);
-    This = malloc(core::mem::size_of::<xslprocessor>()) as *mut xslprocessor;
-    if This.is_null() {
+pub unsafe extern "C" fn XSLProcessor_create(template: *mut xsltemplate, ret: *mut *mut IXSLProcessor) -> HRESULT {
+    let mut object: *mut xslprocessor;
+
+    *ret = core::ptr::null_mut();
+
+    object = calloc(1, (core::mem::size_of::<xslprocessor>()) as _) as *mut xslprocessor;
+    if object.is_null() {
         return E_OUTOFMEMORY;
     }
-    (*This).IXSLProcessor_iface.lpVtbl =
-        core::ptr::addr_of!(XSLProcessorVtbl) as *const IXSLProcessorVtbl;
-    (*This).ref_ = 1;
-    (*This).input = core::ptr::null_mut::<IXMLDOMNode>();
-    (*This).output.unk = core::ptr::null_mut::<IUnknown>();
-    (*This).output_type = PROCESSOR_OUTPUT_NOT_SET;
-    (*This).outstr = core::ptr::null_mut::<OLECHAR>();
-    list_init(core::ptr::addr_of_mut!((*This).params.list));
-    (*This).params.count = 0;
-    (*This).stylesheet = template;
-    IXSLTemplate_AddRef(core::ptr::addr_of_mut!((*template).IXSLTemplate_iface));
-    init_dispex(
-        core::ptr::addr_of_mut!((*This).dispex),
-        core::ptr::addr_of_mut!((*This).IXSLProcessor_iface) as *mut IUnknown,
-        core::ptr::addr_of!(xslprocessor_dispex) as *mut dispex_static_data_t,
-    );
-    *ppObj = core::ptr::addr_of_mut!((*This).IXSLProcessor_iface);
-    WINE_TRACE!("returning iface %p\n", *ppObj);
+
+    (*object).IXSLProcessor_iface.lpVtbl = &raw const XSLProcessorVtbl as *const IXSLProcessorVtbl;
+    (*object).ref_ = 1;
+    (*object).output.type_ = (PROCESSOR_OUTPUT_NOT_SET as u32);
+    list_init(&raw mut (*object).params.list);
+    (*object).template = template;
+    IXSLTemplate_AddRef(&raw mut (*template).IXSLTemplate_iface);
+    init_dispex(&raw mut (*object).dispex, &raw mut (*object).IXSLProcessor_iface as *mut IUnknown, &raw mut xslprocessor_dispex);
+
+    *ret = &raw mut (*object).IXSLProcessor_iface;
+
     return S_OK;
 }
 
 // COM vtable tables — generated from stylesheet.c by vtbl_gen.py
-/// stylesheet.c:238 `static const IXSLTemplateVtbl XSLTemplateVtbl`  (slot order: rust:types_amd64.rs)
+/// stylesheet.c:251 `static const IXSLTemplateVtbl XSLTemplateVtbl`  (slot order: rust:types_amd64.rs)
 pub static XSLTemplateVtbl: IXSLTemplateVtbl = IXSLTemplateVtbl {
     QueryInterface: Some(xsltemplate_QueryInterface),
     AddRef: Some(xsltemplate_AddRef),
@@ -897,7 +914,7 @@ pub static XSLTemplateVtbl: IXSLTemplateVtbl = IXSLTemplateVtbl {
     createProcessor: Some(xsltemplate_createProcessor),
 };
 
-/// stylesheet.c:770 `static const IXSLProcessorVtbl XSLProcessorVtbl`  (slot order: rust:types_amd64.rs)
+/// stylesheet.c:834 `static const IXSLProcessorVtbl XSLProcessorVtbl`  (slot order: rust:types_amd64.rs)
 pub static XSLProcessorVtbl: IXSLProcessorVtbl = IXSLProcessorVtbl {
     QueryInterface: Some(xslprocessor_QueryInterface),
     AddRef: Some(xslprocessor_AddRef),

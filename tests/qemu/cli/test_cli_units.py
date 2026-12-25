@@ -632,17 +632,17 @@ def test_stamp_roundtrip(tmp_path: Path):
 
 @pytest.fixture
 def staleness_repo(tmp_path: Path, monkeypatch) -> Path:
-    """A git repo with a fake build-i386/livecd.iso + sdk/lib/rust source, so
+    """A git repo with a fake build-amd64/livecd.iso + sdk/lib/rust source, so
     check_staleness() can be exercised against real make_stamp output."""
     r = tmp_path / "repo"
     (r / "sdk" / "lib" / "rust").mkdir(parents=True)
-    (r / "build-i386").mkdir()
+    (r / "build-amd64").mkdir()
     (r / "docs").mkdir()
     (r / "sdk" / "lib" / "rust" / "x.rs").write_text("fn k(){}\n")
     (r / "docs" / "readme.md").write_text("hi\n")
-    (r / "build-i386" / "livecd.iso").write_bytes(b"ISO-CONTENT-v1")
+    (r / "build-amd64" / "livecd.iso").write_bytes(b"ISO-CONTENT-v1")
     # Model the real repo: build-*/ is gitignored. Without this the fixture's own STAMP
-    # (written into build-i386/ after the commit) shows up as an untracked file and moves
+    # (written into build-amd64/ after the commit) shows up as an untracked file and moves
     # every fingerprint between make_stamp and check_staleness — which is why these tests
     # never matched tier 1 and reached the tier-2 path at all. They passed only because the
     # oracle down there was blind and called everything "clean-diff (non-build change)".
@@ -662,61 +662,61 @@ def staleness_repo(tmp_path: Path, monkeypatch) -> Path:
 
 
 def test_staleness_fresh_cold(staleness_repo: Path):
-    s = provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1)
-    s.write(staleness_repo / "build-i386")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    s = provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1)
+    s.write(staleness_repo / "build-amd64")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale and not v.warm, v.reasons
 
 
 def test_staleness_warm_flag(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=False, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=False, ts=1).write(
+        staleness_repo / "build-amd64"
     )
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and v.warm, "warm build must be fresh-but-flagged"
 
 
 def test_staleness_rust_source_change_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "sdk" / "lib" / "rust" / "x.rs").write_text("fn k(){ /*edit*/ }\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale and not v.fresh
     assert any("rust source changed" in r for r in v.reasons), v.reasons
 
 
 def test_staleness_doc_change_is_clean_diff(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "docs" / "readme.md").write_text("changed doc\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh, f"a doc-only change must not be stale: {v.reasons}"
     assert any("clean-diff" in r for r in v.reasons)
 
 
 def test_staleness_media_missing(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
-    (staleness_repo / "build-i386" / "livecd.iso").unlink()
-    v = provenance.check_staleness(staleness_repo, "i386")
+    (staleness_repo / "build-amd64" / "livecd.iso").unlink()
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.media_missing and v.stale
 
 
 def test_staleness_media_swapped_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     # rebuild media out of band (content changes) without touching git
-    (staleness_repo / "build-i386" / "livecd.iso").write_bytes(b"ISO-CONTENT-v2-different")
+    (staleness_repo / "build-amd64" / "livecd.iso").write_bytes(b"ISO-CONTENT-v2-different")
     # fingerprint still matches (no git change) -> tier-1 says fresh; this is the
     # documented limitation (media swapped with zero source change is rare). The
     # real guard is: a source change escalates and re-hashes media. Verify the
     # escalation path catches a swap WHEN source also moved:
     (staleness_repo / "sdk" / "lib" / "rust" / "x.rs").write_text("fn k(){ }\n// e\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
@@ -990,6 +990,27 @@ def test_cargo_module_rels_parsed(cargo_link_repo: Path):
     assert rels == ["bar/bar.exe"]  # ${_t}.dll variable call site skipped
 
 
+def test_cargo_link_sees_a_cell_declared_with_a_variable(cargo_link_repo: Path):
+    """add_cargo_kernel_dll(${_t} ...) names no output in the text; the link's depfile does."""
+    out = cargo_link_repo / "build-amd64" / "bar"
+    src = cargo_link_repo / "sdk/lib/rust/bar-rust/src/lib.rs"
+    (out / "v.dll").write_bytes(b"PE")
+    (out / "v.dll.d").write_text(
+        "/tmp/vibeos/build-amd64/bar/v.dll: /tmp/vibeos/sdk/lib/rust/bar-rust/src/lib.rs\n"
+    )
+    lst = cargo_link_repo / "build-amd64" / "boot" / "livecd.cmake.lst"
+    lst.write_text(lst.read_text() + "reactos/system32/v.dll=/tmp/vibeos/build-amd64/bar/v.dll\n")
+    for t in (src, cargo_link_repo / "sdk/lib/rust/bar-rust/Cargo.toml"):
+        os.utime(t, (1000, 1000))
+    for t in ("bar.exe", "v.dll"):
+        os.utime(out / t, (2000, 2000))
+    assert provenance.cargo_link_staleness_reasons(cargo_link_repo, "amd64") == []
+    os.utime(src, (3000, 3000))
+    os.utime(out / "bar.exe", (4000, 4000))  # only v.dll missed the relink
+    reasons = provenance.cargo_link_staleness_reasons(cargo_link_repo, "amd64")
+    assert len(reasons) == 1 and "bar/v.dll: stale" in reasons[0], reasons
+
+
 def test_cargo_link_fresh_binary_not_stale(cargo_link_repo: Path):
     exe = cargo_link_repo / "build-amd64" / "bar" / "bar.exe"
     crate = cargo_link_repo / "sdk" / "lib" / "rust" / "bar-rust"
@@ -1180,17 +1201,29 @@ _FLAKE_SERIAL = (
 )
 
 
-def test_triage_known_flake_after_boot_marker_is_still_a_known_flake():
+_TEST_FLAKES = [
+    {
+        "name": "win32k_av_0x1e",
+        "when": "bugcheck",
+        "code": "0x0000001E",
+        "any": ["win32k.sys+0x65EE1"],
+        "note": "test signature",
+    }
+]
+
+
+def test_triage_known_flake_after_boot_marker_is_still_a_known_flake(monkeypatch):
     """A documented flake does not stop being one by firing after the marker.
 
     post_boot_check() used to hardcode known_flake=None, so the SAME arm64 ERESOURCE
     0xE3 (since retired) was auto-retried before the marker and rejected a green-gated
     batch out of the merge queue after it. Both paths must agree.
     """
+    monkeypatch.setattr(triage, "KNOWN_FLAKES", _TEST_FLAKES)
     post = triage.post_boot_check(_FLAKE_SERIAL)
     assert post is not None
     assert post["classification"] == "KNOWN_FLAKE"
-    assert post["known_flake"] == "i386_mp_win32k_av_0x1e"
+    assert post["known_flake"] == "win32k_av_0x1e"
 
     pre = triage.classify(_FLAKE_SERIAL, reached=False, fail_marker=None, debugcon=None)
     assert pre["classification"] == post["classification"]
@@ -1295,13 +1328,13 @@ def test_faulting_pc_uses_p2_for_1e():
     assert triage.faulting_pc(serial) == "0xfffff800421c960c"
 
 
-def test_faulting_pc_takes_the_LAST_bugcheck():
-    # A probe boot can log more than one crash; triage the one it died on.
+def test_faulting_pc_takes_the_FIRST_bugcheck():
+    # A second bugcheck is a consequence of the first, so the first names the crash.
     serial = (
         "*** BUGCHECK: 0x0000001E (0x1, 0x1111111111111111, 0x2, 0x0)\n"
         "*** BUGCHECK: 0x0000001E (0x1, 0x2222222222222222, 0x2, 0x0)\n"
     )
-    assert triage.faulting_pc(serial) == "0x2222222222222222"
+    assert triage.faulting_pc(serial) == "0x1111111111111111"
 
 
 def test_faulting_pc_skips_zero_parameter():
@@ -1324,21 +1357,21 @@ def test_symbolicate_pc_refuses_an_absurd_offset(tmp_path, monkeypatch):
     assert "KTRAP_FRAME_LENGTH" not in out
 
 
-def test_symbolicate_pc_passes_reloc_for_i386_only(tmp_path):
+def test_symbolicate_pc_passes_reloc_only_with_a_reported_base(tmp_path):
     # The index holds FILE VAs, a bugcheck reports RUNTIME VAs. Without --reloc
-    # every i386 kernel PC lands past the end of the index and the offset guard
-    # (correctly) declines — so the fix that stopped it LYING also made it unable
-    # to ANSWER until the reloc was wired through. arm64's base is unknown, so it
-    # must NOT get one and must keep declining.
+    # every kernel PC lands past the end of the index and the offset guard
+    # (correctly) declines. The reloc comes from the boot's [KRNLBASE] line; with no
+    # base reported there is none to pass, and it must keep declining.
     tool = tmp_path / "qemu" / "addr2sym.sh"
     tool.parent.mkdir(parents=True)
     # Echo the argv so the test can assert what was passed.
     tool.write_text('#!/bin/sh\necho "ARGS:$*"\n')
-    serial = "*** BUGCHECK: 0x0000001E (0x1, 0x805148fd, 0x2, 0x0)\n"
+    serial = "*** BUGCHECK: 0x0000001E (0x1, 0xfffff800004f8e5e, 0x2, 0x0)\n"
+    based = "[KRNLBASE] ntoskrnl runtime base=fffff80000400000\n" + serial
 
-    out_i386 = triage.symbolicate_pc(tmp_path, "i386", serial)
-    assert out_i386 is not None
-    assert "--reloc 0x800c3000" in out_i386, out_i386
+    out_amd64 = triage.symbolicate_pc(tmp_path, "amd64", based)
+    assert out_amd64 is not None
+    assert "--reloc 0xfffff80000000000" in out_amd64, out_amd64
 
     out_arm64 = triage.symbolicate_pc(tmp_path, "arm64", serial)
     assert out_arm64 is not None
@@ -1489,7 +1522,8 @@ def test_symbolication_uses_this_boot_kernel_base(tmp_path):
 
 def test_kernel_relocation_prefers_latest_boot_and_preserves_legacy_behavior():
     assert triage.kernel_relocation("arm64", "") is None
-    assert triage.kernel_relocation("i386", "") == "0x800c3000"
+    # No i386 kernel (x64-primary-plan.md D1), so no fixed i386 base either.
+    assert triage.kernel_relocation("i386", "") is None
     assert (
         triage.kernel_relocation("amd64", "[KRNLBASE] ntoskrnl runtime base=fffff80000400000\n")
         == "0xfffff80000000000"
@@ -1641,7 +1675,7 @@ def test_a_drained_out_payload_captures_the_hang_before_it_fails():
 
     spec = {"test": {"launch_marker": "[KMTEST-SWEEP] done", "launch_drain_secs": 2}}
     with pytest.raises(AssertionError):
-        payload_mod.test_payload_launched(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
+        payload_mod._launch(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
     assert calls and "kmtest" in calls[0]
 
 
@@ -1664,7 +1698,7 @@ def test_a_crashed_payload_does_not_capture_a_hang():
 
     spec = {"test": {"launch_marker": "[KMTEST-SWEEP] done", "launch_drain_secs": 2}}
     with pytest.raises(AssertionError):
-        payload_mod.test_payload_launched(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
+        payload_mod._launch(_StubVm(), "arm64", "kmtest", spec)  # type: ignore[arg-type]
     assert calls == []
 
 
@@ -2187,7 +2221,6 @@ class _Reader:
 
 def test_gdbengine_gdb_arch_map():
     assert ge_mod._gdb_arch("amd64") == "i386:x86-64"
-    assert ge_mod._gdb_arch("i386") == "i386"
     assert ge_mod._gdb_arch("arm64") == "aarch64"
 
 
@@ -2493,13 +2526,31 @@ def test_gdbengine_run_until_builds_break_and_then(monkeypatch):
 
 
 def test_repro_verify_parser_wires_arch_and_dispatch():
-    # rung 5: `repro verify --arch i386` routes to repro_mod.repro with repro_cmd=verify
+    # rung 5: `repro verify --arch amd64` routes to repro_mod.repro with repro_cmd=verify
     from .__main__ import build_parser
 
-    ns = build_parser().parse_args(["repro", "verify", "--arch", "i386"])
+    ns = build_parser().parse_args(["repro", "verify", "--arch", "amd64"])
     assert ns.repro_cmd == "verify"
-    assert ns.arch == "i386"
+    assert ns.arch == "amd64"
     assert ns.fn is repro.repro
+
+
+def test_repro_verify_requires_every_first_build_output(tmp_path, monkeypatch):
+    build = tmp_path / "build-i386"
+    build.mkdir()
+    present = build / "present.exe"
+    present.write_bytes(b"first")
+    attempts = []
+
+    def clean(repo, base, label):
+        attempts.append(label)
+        return True
+
+    monkeypatch.setattr(repro, "_cli_build_clean", clean)
+    args = Namespace(arch="i386", artifacts=["present.exe", "missing.exe"])
+    assert repro._cmd_verify(args, tmp_path) == 1
+    assert len(attempts) == 1
+    assert present.read_bytes() == b"first"
 
 
 # --- build: SOURCE_DATE_EPOCH commit-date derivation (det-plan rung 2b) -----
@@ -2622,10 +2673,10 @@ def test_backend_win_path():
 
 def test_backend_windows_qemu_bin():
     d = "/mnt/c/Program Files/qemu"
-    # tcg keeps the per-arch exe
-    assert be_mod.windows_qemu_bin("qemu-system-i386", d, "tcg").endswith("qemu-system-i386.exe")
-    # whpx only exists in the x86_64 emulator → i386 guest uses it
-    assert be_mod.windows_qemu_bin("qemu-system-i386", d, "whpx").endswith("qemu-system-x86_64.exe")
+    # The per-arch exe, whatever the accelerator.
+    assert be_mod.windows_qemu_bin("qemu-system-x86_64", d, "whpx").endswith(
+        "qemu-system-x86_64.exe"
+    )
     assert be_mod.windows_qemu_bin("qemu-system-x86_64", d, "tcg").endswith(
         "qemu-system-x86_64.exe"
     )
@@ -2664,24 +2715,15 @@ def test_backend_rewrite_accel():
     base = ["-M", "pc", "-accel", "kvm", "-cpu", "host", "-m", "512M"]
     # tcg: kvm->tcg AND drop the paired -cpu host
     assert be_mod.rewrite_accel(base, "tcg") == ["-M", "pc", "-accel", "tcg", "-m", "512M"]
-    # whpx: kvm->whpx with PER-ARCH kernel-irqchip (amd64 needs the Hyper-V in-kernel
+    # whpx: kvm->whpx with kernel-irqchip=on (amd64 needs the Hyper-V in-kernel
     # APIC — QEMU's userspace APIC under irqchip=off zeroes guest CR8/IRQL on every VM
-    # exit, bugchecking amd64; i386's PIC HAL needs irqchip=off) and ALSO drop -cpu
-    # host — it faults OVMF on FXSAVE in early firmware, so whpx must fall back to
-    # qemu's default cpu model.
+    # exit, bugchecking amd64) and ALSO drop -cpu host — it faults OVMF on FXSAVE in early
+    # firmware, so whpx must fall back to qemu's default cpu model.
     assert be_mod.rewrite_accel(base, "whpx", "amd64") == [
         "-M",
         "pc",
         "-accel",
         "whpx,kernel-irqchip=on",
-        "-m",
-        "512M",
-    ]
-    assert be_mod.rewrite_accel(base, "whpx", "i386-uefi") == [
-        "-M",
-        "pc",
-        "-accel",
-        "whpx,kernel-irqchip=off",
         "-m",
         "512M",
     ]
@@ -3232,7 +3274,10 @@ def test_canon_ensure_toolchain_missing(tmp_path, monkeypatch):
     repo = tmp_path / "vibeos"
     repo.mkdir()
     monkeypatch.setenv("VIBEOS_ROOT", str(tmp_path))
-    assert canon_mod.ensure_toolchain(repo) is False
+    # Fails loudly naming the directories it searched (not a bare False the caller rewords).
+    with pytest.raises(Exception, match="no llvm-mingw toolchain") as exc:
+        canon_mod.ensure_toolchain(repo)
+    assert str(tmp_path.resolve()) in str(exc.value)
 
 
 # --- gate: parallel driver retry/verdict logic (no QEMU) -------------------
@@ -3243,10 +3288,11 @@ from . import gate as gate_mod  # noqa: E402
 
 
 def _gate_args(**kw):
+    arches: str = kw.pop("arches", "i386,amd64,arm64")
     # no_lint=True by default so retry/verdict tests don't invoke the real
     # per-arch strict-lint subprocess; the lint-gate tests pass no_lint=False.
     base = dict(
-        arches="i386,amd64,arm64",
+        arches=arches,
         retries=2,
         no_build=True,
         clean=False,
@@ -3257,6 +3303,10 @@ def _gate_args(**kw):
         no_stortest=True,
     )
     base.update(kw)
+    # A partial gate refuses an "always" payload lane, so only ask when the gate has both
+    # media. The autouse fixture below owns these variables and restores them.
+    mode = "always" if {"i386", "amd64"} <= set(arches.split(",")) else "never"
+    os.environ["VIBEOS_GATE_APPSTORM32"] = os.environ["VIBEOS_GATE_WOW64_WINE"] = mode
     return Namespace(**base)
 
 
@@ -3274,6 +3324,25 @@ def _fex_ladder_rides_fake_smoke(monkeypatch):
         gate_mod,
         "_fex_media_once",
         lambda repo, root: {"arch": "arm64-fex", "ok": True, "exit": 0, "seconds": 0.0},
+    )
+    # Likewise the payload lanes (gate_run::PAYLOAD_LANES), which a gate building i386 and
+    # amd64 runs when each is due; always, here, so the tests never read this tree's ledgers.
+    # Every other lane keeps its default, even when the gate running these tests forces it on:
+    # a new lane, crt-wine, was missing in a list here (20261224-141806-CTK7LN).
+    for name, mode in list(os.environ.items()):
+        if name.startswith("VIBEOS_GATE_") and mode in ("always", "never"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("VIBEOS_GATE_APPSTORM32", "always")
+    monkeypatch.setenv("VIBEOS_GATE_WOW64_WINE", "always")
+    monkeypatch.setattr(
+        gate_mod,
+        "_payload_lane_once",
+        lambda repo, root, lane, payload, extra: gate_mod._smoke_once(repo, lane, root, extra),
+    )
+    monkeypatch.setattr(
+        gate_mod,
+        "_payload_media_once",
+        lambda repo, root, lane, payload: {"arch": lane, "ok": True, "exit": 0, "seconds": 0.0},
     )
 
 
@@ -3488,6 +3557,40 @@ def test_gate_flake_recovers_on_retry(tmp_path, monkeypatch):
     assert any(k.startswith("amd64:") and "-r" in k for k in fake.calls), fake.calls
 
 
+def test_gate_keeps_a_recovered_lanes_first_attempt(tmp_path, monkeypatch):
+    """A retry that passes used to replace the first attempt, leaving only "first pass was
+    <class>": an MmMdl wedge and the known tebswitch32 hang both read CONFORMANCE_RED, and two
+    OS bugs hid behind it for days (analyst audit, 2026-12-21). The summary must keep the first
+    attempt's signature, run dir and origin, and the report must flag a NEW signature."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))  # an empty flake ledger: nothing is seen before
+    monkeypatch.setenv("VIBEOS_ROOT", str(home))
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    fake = _fake_smoke({"amd64": ["KNOWN_FLAKE", "OK"]})
+    monkeypatch.setattr(gate_mod, "_smoke_once", fake)
+    assert gate_mod.gate(_gate_args(arches="amd64", no_conformance=True), tmp_path) == 0
+    (summary_path,) = tmp_path.glob("*-gate-*/summary.json")
+    summary = json.loads(summary_path.read_text())
+    cell = summary["matrix"]["amd64"]
+    assert cell["recovered"] is True
+    first = cell["first_attempt"]
+    assert first["classification"] == "KNOWN_FLAKE"
+    assert first["run_dir"].endswith("-a1"), first
+    assert first["signature"] == "KNOWN_FLAKE | KNOWN_FLAKE detail", first
+    assert first["origin"] == "host", first  # the fake boot wrote no serial
+    stages = {st["name"]: st for st in summary["stages"]}
+    smoke = stages["smoke:amd64"]
+    assert any(
+        line.startswith("first pass: KNOWN_FLAKE | KNOWN_FLAKE detail (")
+        for line in smoke["salient"]
+    ), smoke
+    rec = stages["recovered"]
+    assert rec["status"] == "warn", rec
+    assert rec["salient"][0].startswith("amd64: KNOWN_FLAKE | KNOWN_FLAKE detail [host] ("), rec
+    assert rec["salient"][0].endswith(" NEW"), rec
+
+
 def test_gate_bugcheck_not_retried(tmp_path, monkeypatch):
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
     fake = _fake_smoke({"i386": ["OK"], "amd64": ["BUGCHECK"], "arm64": ["OK"]})
@@ -3553,11 +3656,72 @@ def test_gate_a_lanes_retries_never_run_concurrently(tmp_path, monkeypatch):
     assert live["max"] == 1, f"a lane ran {live['max']} attempts at once"
 
 
+def _gate_order(tmp_path, monkeypatch, mapping, slow, slow_until, **kw):
+    """Run a fake gate whose `slow` lane finishes only once `slow_until` has started (or after
+    3 s), and return the order in which attempts started, `slow`'s end included."""
+    import threading
+
+    order: list[str] = []
+    seen = threading.Event()
+    inner = _fake_smoke(mapping)
+
+    def smoke(repo, arch, root, extra):
+        order.append(root.name)
+        if root.name == slow_until:
+            seen.set()
+        if arch == slow:
+            seen.wait(3)
+            order.append("slow lane done")
+        return inner(repo, arch, root, extra)
+
+    monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
+    monkeypatch.setattr(gate_mod, "_smoke_once", smoke)
+    rc = gate_mod.gate(_gate_args(**kw), tmp_path)
+    return rc, order
+
+
+def test_gate_reruns_a_flake_while_other_lanes_still_run(tmp_path, monkeypatch):
+    # The rerun of a lane that failed early used to start only after the longest lane, adding
+    # its whole length to the gate (conformance:i386, about 250 s, batch 513).
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["KNOWN_FLAKE", "OK"]}, "arm64", "smoke-amd64-r1"
+    )
+    assert rc == 0
+    assert order.index("smoke-amd64-r1") < order.index("slow lane done"), order
+    # A quick rerun hides nothing: the gate says WARN and keeps the first failure.
+    (summary_path,) = tmp_path.glob("*-gate-*/summary.json")
+    summary = json.loads(summary_path.read_text())
+    assert summary["verdict"] == "WARN", summary["verdict"]
+    first = summary["matrix"]["amd64"]["first_attempt"]
+    assert first["classification"] == "KNOWN_FLAKE" and first["run_dir"].endswith("-a1"), first
+
+
+def test_gate_starved_lane_waits_for_the_others_before_its_rerun(tmp_path, monkeypatch):
+    rc, order = _gate_order(
+        tmp_path, monkeypatch, {"amd64": ["HOST_STARVED", "OK"]}, "arm64", "smoke-amd64-a1"
+    )
+    assert rc == 0
+    assert order.index("smoke-amd64-r1") > order.index("slow lane done"), order
+
+
+def test_gate_a_load_flake_keeps_its_last_rerun_for_a_quiet_machine(tmp_path, monkeypatch):
+    rc, order = _gate_order(
+        tmp_path,
+        monkeypatch,
+        {"amd64": ["NET_FLAKE", "NET_FLAKE", "OK"]},
+        "arm64",
+        "smoke-amd64-r1",
+    )
+    assert rc == 0
+    first, last = order.index("smoke-amd64-r1"), order.index("smoke-amd64-r2")
+    assert first < order.index("slow lane done") < last, order
+
+
 def test_gate_retries_zero_disables_retry(tmp_path, monkeypatch):
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
-    fake = _fake_smoke({"i386": ["KNOWN_FLAKE", "OK"]})
+    fake = _fake_smoke({"arm64": ["KNOWN_FLAKE", "OK"]})
     monkeypatch.setattr(gate_mod, "_smoke_once", fake)
-    rc = gate_mod.gate(_gate_args(arches="i386", retries=0), tmp_path)
+    rc = gate_mod.gate(_gate_args(arches="arm64", retries=0), tmp_path)
     assert rc == 1
     assert not any("-r" in k for k in fake.calls), fake.calls
 
@@ -3703,7 +3867,27 @@ def test_gate_lint_failure_blocks_stamp_but_smokes_run(tmp_path, monkeypatch):
     assert seen, "smokes still run under the T3 policy (informative matrix)"
 
 
-def test_gate_lint_pass_proceeds_and_stamps(tmp_path, monkeypatch):
+def _full_gate_args(monkeypatch, **overrides):
+    """Exercise real stamp eligibility with a successful producer for each lane."""
+    lanes = _fake_smoke({})
+    monkeypatch.setattr(gate_mod, "_ensure_kmtest_payload", lambda *a: (True, ""))
+    monkeypatch.setattr(gate_mod, "_net_once", lambda repo, root: lanes(repo, "net", root, []))
+    for name in ("_conformance_once", "_stortest_once"):
+        monkeypatch.setattr(gate_mod, name, lambda repo, arch, root: lanes(repo, arch, root, []))
+    monkeypatch.setattr(gate_mod, "_cohab_once", _cohab_once_stub(True))
+    monkeypatch.setattr(
+        gate_mod,
+        "_build_once",
+        lambda repo, run, arch, args, **kw: {"arch": arch, "ok": True, "exit": 0, "seconds": 0.01},
+    )
+    args = _gate_args(
+        no_build=False, no_net=False, no_lint=False, no_conformance=False, no_stortest=False
+    )
+    return Namespace(**(vars(args) | overrides))
+
+
+@pytest.mark.parametrize("omitted", [None, "no_build", "no_net", "no_conformance", "no_stortest"])
+def test_gate_lint_pass_proceeds_and_stamps(tmp_path, monkeypatch, omitted):
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
     fake = _fake_smoke({"i386": ["OK"], "amd64": ["OK"], "arm64": ["OK"]})
     monkeypatch.setattr(gate_mod, "_smoke_once", fake)
@@ -3712,10 +3896,11 @@ def test_gate_lint_pass_proceeds_and_stamps(tmp_path, monkeypatch):
     monkeypatch.setattr(gate_mod, "_difftest_once", _difftest_once_stub(ok=True))
     stamped: list = []
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: stamped.append(1))
-    rc = gate_mod.gate(_gate_args(no_lint=False), tmp_path)
+    args = _full_gate_args(monkeypatch, **({omitted: True} if omitted else {}))
+    rc = gate_mod.gate(args, tmp_path)
     assert rc == 0
     assert fake.calls, "a passing lint gate must proceed to smokes"
-    assert stamped, "a full green gate (lints + smokes) mints the push stamp"
+    assert bool(stamped) == (omitted is None)
 
 
 def test_gate_tooling_failure_blocks_stamp(tmp_path, monkeypatch):
@@ -3807,17 +3992,22 @@ def test_gate_cohab_gap_blocks_stamp(tmp_path, monkeypatch):
     assert fake.calls, "smokes still run so the matrix stays informative"
 
 
-@pytest.mark.parametrize("canonical", [True, False])
-def test_gate_defers_tooling_only_while_a_build_will_recreate_its_dir(
-    tmp_path, monkeypatch, canonical
-):
-    """check-tooling reads build-<arch>/compile_commands.json and generated headers.
-
-    A build that must fresh-configure deletes its build dir first, so tooling run
-    beside it reads nothing: 2026-10-09 a green master went AUTO-held red on
-    MacroAuthorityError and five lanes stalled. That case submits tooling after the
-    builds; an already-configured tree keeps the overlap (tooling before builds end).
-    """
+@pytest.mark.parametrize(
+    "state",
+    [
+        "warm",
+        "reconfigure",
+        "missing-header",
+        "missing-db",
+        "stale",
+        "headers-only",
+        "clean",
+        "partial",
+        "failed",
+    ],
+)
+def test_gate_defers_tooling_until_build_inputs_are_ready(tmp_path, monkeypatch, state):
+    """Canonical build directories may still lack headers, compile commands or a kernel."""
     import threading
 
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
@@ -3827,20 +4017,41 @@ def test_gate_defers_tooling_only_while_a_build_will_recreate_its_dir(
     monkeypatch.setattr(gate_mod, "_lint_once", _lint_once_stub(ok=True))
     monkeypatch.setattr(gate_mod, "_difftest_once", _difftest_once_stub(ok=True))
     monkeypatch.setattr(gate_mod, "_cohab_once", _cohab_once_stub(ok=True))
-    monkeypatch.setattr(gate_mod.canon, "is_canonical", lambda build_dir: canonical)
+    monkeypatch.setattr(gate_mod.canon, "is_canonical", lambda build_dir: state != "reconfigure")
+    for arch in ("amd64", "i386", "arm64"):
+        build = tmp_path / f"build-{arch}"
+        build.mkdir()
+        (build / "build.ninja").write_text(
+            "build build.ninja: RERUN_CMAKE | missing.cmake" if state == "stale" else ""
+        )
+        if state not in ("partial", "failed"):
+            (build / ".vibeos-build-stamp.json").touch()
+        media = build / "sdk/include/dxsdk/mediaobj.h"
+        media.parent.mkdir(parents=True)
+        media.touch()
+        if arch != "arm64" or state != "missing-db":
+            (build / "compile_commands.json").write_text("[]")
+        if arch != "i386" or state != "missing-header":
+            header = build / "sdk/include/psdk/winnt.h"
+            header.parent.mkdir(parents=True)
+            header.touch()
+        if arch == "amd64" and state != "headers-only":
+            (build / "ntoskrnl").mkdir()
+            (build / "ntoskrnl/ntoskrnl.exe").touch()
     builds_done = threading.Event()
-    pending = {"n": 3}
+    pending = {"n": 4}  # Three builds and the amd64 restage.
     lock = threading.Lock()
 
-    def build(repo, run, arch, args, **kw):
-        if canonical:
+    def fake_build(repo, run, arch, args, **kw):
+        if state == "warm":
             # Overlap: tooling must be able to start while this build is still running.
-            assert tooling_started.wait(10), "tooling should overlap a configured tree's builds"
+            assert tooling_started.wait(10), "tooling should overlap a warm tree's builds"
         with lock:
             pending["n"] -= 1
             if pending["n"] == 0:
                 builds_done.set()
-        return {"arch": arch, "ok": True, "exit": 0, "seconds": 0.01}
+        ok = state != "failed" or arch != "arm64"
+        return {"arch": arch, "ok": ok, "exit": int(not ok), "seconds": 0.01}
 
     tooling_started = threading.Event()
     order: list[bool] = []
@@ -3850,11 +4061,16 @@ def test_gate_defers_tooling_only_while_a_build_will_recreate_its_dir(
         order.append(builds_done.is_set())
         return _tooling_once_stub(ok=True)(repo, root)
 
-    monkeypatch.setattr(gate_mod, "_build_once", build)
+    monkeypatch.setattr(gate_mod, "_build_once", fake_build)
     monkeypatch.setattr(gate_mod, "_tooling_once", tooling)
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: None)
-    assert gate_mod.gate(_gate_args(no_lint=False, no_build=False), tmp_path) == 0
-    assert order == [not canonical], "tooling ran exactly once, after the builds iff fresh"
+    args = _gate_args(no_lint=False, no_build=False, clean=state == "clean")
+    if state == "failed":
+        assert gate_mod.gate(args, tmp_path) == 1
+        assert not order
+        return
+    assert gate_mod.gate(args, tmp_path) == 0
+    assert order == [state != "warm"], "only warm builds may overlap tooling"
 
 
 def test_gate_cohab_needs_both_a_build_and_the_lint_opt_in(tmp_path, monkeypatch):
@@ -4161,6 +4377,7 @@ def test_check_partitions_preserve_full_coverage(tmp_path, monkeypatch, scope, f
     monkeypatch.setattr(lints, "run_source_lints", source)
     monkeypatch.setattr(lints, "run_committed_drift_guard", guard("drift"))
     monkeypatch.setattr(lints, "run_binary_lints", guard("binary"))
+    monkeypatch.setattr(lints, "run_strict_binary_lints", guard("strict"))
     assert debugcmd_mod.check(Namespace(scope=scope, strict=True, arch="amd64"), tmp_path) == int(
         fail
     )
@@ -4168,8 +4385,8 @@ def test_check_partitions_preserve_full_coverage(tmp_path, monkeypatch, scope, f
         seen
         == {
             "source": ["source"],
-            "arch": ["drift", "binary"],
-            None: ["source", "drift", "binary"],
+            "arch": ["drift", "binary", "strict"],
+            None: ["source", "drift", "binary", "strict"],
         }[scope]
     )
     command = f"check-{scope}" if scope else "check"
@@ -4200,6 +4417,7 @@ def test_check_partition_rejects_ambiguous_or_incomplete_request(tmp_path, monke
 def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     tmp_path, monkeypatch, failed
 ):
+    args = _full_gate_args(monkeypatch)
     built = set()
     seen = []
     stamped = []
@@ -4239,7 +4457,7 @@ def test_gate_runs_source_once_after_build_matrix_and_requires_every_partition(
     monkeypatch.setattr(gate_mod, "_difftest_once", difftest)
     monkeypatch.setattr(gate_mod, "_smoke_once", _spy_smoke_ok([]))
     monkeypatch.setattr(gate_mod, "_write_gate_stamp", lambda *a, **k: stamped.append(1))
-    rc = gate_mod.gate(_gate_args(no_lint=False, no_build=False, no_net=True), tmp_path)
+    rc = gate_mod.gate(args, tmp_path)
     assert sorted(seen) == ["amd64", "arm64", "i386", "source-deferred", "source-early"]
     assert bool(stamped) == (failed is None)
     assert rc == int(failed is not None)
@@ -4853,6 +5071,24 @@ def test_cohab_same_stem_other_binary_is_not_stale(cohab_repo: Path):
     assert _cohab(cohab_repo) == []
 
 
+def test_cohab_cache_hit_of_a_variable_cell_is_not_stale(cohab_repo: Path):
+    """A cell-cache hit restores the PE and its depfile but not cargo's .a, so the .a left by
+    an older build says nothing. Seen on d3dcompiler_43.dll (add_cargo_module(${_target} ...))."""
+    mod = cohab_repo / "build-arm64/drivers/widget"
+    (mod / "widget.sys.d").write_text(
+        "/tmp/vibeos/build-arm64/drivers/widget/widget.sys: "
+        "/tmp/vibeos/sdk/lib/rust/widget-rust/src/lib.rs\n"
+    )
+    src = cohab_repo / "sdk/lib/rust/widget-rust/src/lib.rs"
+    os.utime(src, (3000, 3000))  # newer than cargo's .a (2000)
+    os.utime(mod / "widget.sys", (4000, 4000))  # restored after it
+    assert provenance.cargo_module_rels(cohab_repo) == []
+    assert _cohab(cohab_repo) == []
+    os.utime(src, (5000, 5000))  # a later edit must still be caught
+    reasons = _cohab(cohab_repo)
+    assert reasons and ".rs newer than the built binary" in reasons[0], reasons
+
+
 def test_cohab_cargo_linked_binary_ignores_cmake_staticlib(cohab_repo: Path):
     """Native Git/CMake detection must recognize the cargo link before judging staticlibs."""
     cmake = cohab_repo / "drivers/widget/CMakeLists.txt"
@@ -4888,11 +5124,11 @@ def test_cohab_cargo_output_missing_is_stale(cohab_repo: Path):
 
 
 def test_staleness_c_source_change_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "thing.c").write_text("int f(void){return 2;}\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale and not v.fresh, v.reasons
     assert any("build source changed" in r for r in v.reasons), v.reasons
 
@@ -4916,11 +5152,11 @@ def test_staleness_lint_baseline_change_is_not_stale(staleness_repo: Path):
     (bl / "some_scanner.txt").write_text("accepted finding A\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "baseline")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (bl / "some_scanner.txt").write_text("accepted finding A\naccepted finding B\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
 
 
@@ -4937,15 +5173,15 @@ def test_staleness_pytest_module_edit_is_not_stale(staleness_repo: Path):
     (t.parent / "cli" / "archcfg.py").write_text("X = 1\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "tests")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     t.write_text("def test_a(): pass\ndef test_b(): pass\n")
     (t.parent / "vm.py").write_text("X = 2\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
     (t.parent / "cli" / "archcfg.py").write_text("X = 2\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, "archcfg is harness code that shapes the media, not a test module"
 
 
@@ -4956,11 +5192,11 @@ def test_staleness_cohab_census_rerecord_is_not_stale(staleness_repo: Path):
     census.write_text("ntoskrnl/lpc/reply.c\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "census")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     census.write_text("ntoskrnl/lpc/reply.c\nntoskrnl/lpc/send.c\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
 
 
@@ -4971,41 +5207,41 @@ def test_staleness_other_tools_source_still_stale(staleness_repo: Path):
     (t / "helper.c").write_text("int h(void){return 1;}\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "tools src")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (t / "helper.c").write_text("int h(void){return 2;}\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
     assert any("build source changed" in r for r in v.reasons), v.reasons
 
 
 def test_staleness_cmake_change_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "CMakeLists.txt").write_text("# retarget\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
 def test_staleness_spec_change_is_stale(staleness_repo: Path):
     """A .spec is neither Rust nor C, and it changes the DLL's export table."""
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "thing.spec").write_text("@ stdcall g()\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
 def test_staleness_untracked_c_file_is_stale(staleness_repo: Path):
     """A brand-new, never-committed source still changes the build."""
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "extra.c").write_text("int g(void){return 0;}\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
@@ -5013,11 +5249,11 @@ def test_staleness_old_stamp_without_build_hash_is_loud_not_clean(staleness_repo
     """A stamp written before build_src_hash existed cannot answer the question. It must
     say so, not read as clean — an absent field defaulting to "" that compares equal to
     nothing is the same silent-guess shape this whole fix is about."""
-    s = provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1)
+    s = provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1)
     s.build_src_hash = ""  # simulate a pre-existing stamp
-    s.write(staleness_repo / "build-i386")
+    s.write(staleness_repo / "build-amd64")
     (staleness_repo / "docs" / "readme.md").write_text("force tier 2\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
     assert any("predates build-source fingerprinting" in r for r in v.reasons), v.reasons
 
@@ -5026,12 +5262,12 @@ def test_staleness_doc_change_still_clean_diff(staleness_repo: Path):
     """The must-NOT-fire half: docs are excluded, so a docs-only delta stays FRESH. The
     gate's docs-only fast path depends on this, and an over-broad build-relevant set would
     quietly turn every doc edit into a full rebuild."""
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "docs" / "readme.md").write_text("changed doc\n")
     (staleness_repo / "notes.md").write_text("top-level markdown\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
 
 
@@ -5432,7 +5668,8 @@ def test_gate_builds_are_submitted_concurrently(tmp_path, monkeypatch):
     assert peak == 3, f"builds did not overlap (peak={peak})"
 
 
-def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monkeypatch):
+@pytest.mark.parametrize("broken", ["arm64", "i386"])
+def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monkeypatch, broken):
     """A build failure is fatal for ITS arch only — the rest must still build+smoke so the
     matrix is complete, and the failed arch must never be smoked on stale media."""
     monkeypatch.setattr("tests.qemu.cli.artifacts.ARTIFACT_ROOT", tmp_path)
@@ -5441,8 +5678,8 @@ def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monk
         "_build_once",
         lambda repo, run, arch, args, **kw: {
             "arch": arch,
-            "ok": arch != "arm64",
-            "exit": 0 if arch != "arm64" else 1,
+            "ok": arch != broken,
+            "exit": 0 if arch != broken else 1,
             "seconds": 0.01,
         },
     )
@@ -5450,9 +5687,10 @@ def test_gate_failed_build_skips_that_arch_but_others_still_smoke(tmp_path, monk
     monkeypatch.setattr(gate_mod, "_smoke_once", fake)
     rc = gate_mod.gate(_gate_args(no_build=False, no_net=True), tmp_path)
     assert rc == 1, "a build failure must fail the gate"
-    assert not any(k.startswith("arm64:") for k in fake.calls), fake.calls
-    assert any(k.startswith("i386:") for k in fake.calls), fake.calls
-    assert any(k.startswith("amd64:") for k in fake.calls), fake.calls
+    # i386 builds but never boots (x64-primary-plan.md, cut step 4), so no smoke lane goes red
+    # when its build breaks: the failed build itself has to.
+    booted = {k.split(":")[0] for k in fake.calls} & {"i386", "amd64", "arm64"}
+    assert booted == {"amd64", "arm64"} - {broken}, fake.calls
 
 
 @pytest.mark.parametrize("gated_tree", ["0" * 40, ""])
@@ -5473,7 +5711,7 @@ def test_gate_refuses_to_stamp_a_tree_it_did_not_gate(tmp_path, monkeypatch, tin
         return (gated_tree, False)
 
     monkeypatch.setattr(gate_mod, "_tree_state", moved_tree)
-    rc = gate_mod.gate(_gate_args(no_net=True, no_lint=False), tiny_repo)
+    rc = gate_mod.gate(_full_gate_args(monkeypatch), tiny_repo)
     assert rc == 0, "the gate itself is still green"
     stamps = list((tiny_repo / ".git" / "vibeos-gate-stamps").glob("*.json"))
     assert stamps == [], "stamped a tree the gate never validated"
@@ -5488,7 +5726,7 @@ def test_gate_stamps_the_tree_it_gated(tmp_path, monkeypatch, tiny_repo):
     monkeypatch.setattr(
         gate_mod, "_smoke_once", _fake_smoke({a: ["OK"] for a in ("i386", "amd64", "arm64")})
     )
-    rc = gate_mod.gate(_gate_args(no_net=True, no_lint=False), tiny_repo)
+    rc = gate_mod.gate(_full_gate_args(monkeypatch), tiny_repo)
     assert rc == 0
     tree = subprocess.run(
         ["git", "rev-parse", "HEAD^{tree}"], cwd=tiny_repo, capture_output=True, text=True
@@ -5507,7 +5745,7 @@ def test_gate_refuses_to_stamp_when_dirty_at_start(tmp_path, monkeypatch, tiny_r
     )
     real = gate_mod._tree_state(tiny_repo)
     monkeypatch.setattr(gate_mod, "_tree_state", lambda repo: (real[0], True))
-    gate_mod.gate(_gate_args(no_net=True, no_lint=False), tiny_repo)
+    gate_mod.gate(_full_gate_args(monkeypatch), tiny_repo)
     assert not list((tiny_repo / ".git" / "vibeos-gate-stamps").glob("*.json"))
 
 
@@ -6152,9 +6390,8 @@ def test_faulting_module_offset_only_from_a_pc_parameter():
     assert triage.faulting_module_offset(p3) is None
 
 
-def test_faulting_module_offset_takes_the_LAST_bugcheck():
-    """Same rule as faulting_pc: the crash being triaged is the one the boot died
-    on, not the first the log happens to mention."""
+def test_faulting_module_offset_takes_the_last_line_of_one_bugcheck():
+    """With no second bugcheck in the log, the last offset line counts."""
     serial = "***   P2 = ntoskrnl.exe+0x1111\n***   P2 = ntoskrnl.exe+0x2222\n"
     assert triage.faulting_module_offset(serial) == ("ntoskrnl.exe", 0x2222)
 
@@ -6475,9 +6712,9 @@ def test_probe_present_in_media_reports_nothing_missing(tmp_path):
     from tests.qemu.cli import provenance
 
     _fake_media(
-        tmp_path, "build-i386/livecd.iso", b"\x00" * 100 + b"[MMGUARD] hi\x00" + b"\xff" * 50
+        tmp_path, "build-amd64/livecd.iso", b"\x00" * 100 + b"[MMGUARD] hi\x00" + b"\xff" * 50
     )
-    assert provenance.probes_missing_from_media(tmp_path, "i386", ["[MMGUARD]"]) == []
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", ["[MMGUARD]"]) == []
 
 
 def test_probe_absent_from_media_is_reported_with_the_mtime_and_the_stakes(tmp_path):
@@ -6485,8 +6722,8 @@ def test_probe_absent_from_media_is_reported_with_the_mtime_and_the_stakes(tmp_p
     image, and the old check looked at the module."""
     from tests.qemu.cli import provenance
 
-    _fake_media(tmp_path, "build-i386/livecd.iso", b"a boot image with no probe in it")
-    reasons = provenance.probes_missing_from_media(tmp_path, "i386", ["[KSTACK]"])
+    _fake_media(tmp_path, "build-amd64/livecd.iso", b"a boot image with no probe in it")
+    reasons = provenance.probes_missing_from_media(tmp_path, "amd64", ["[KSTACK]"])
     assert len(reasons) == 1
     assert "[KSTACK]" in reasons[0]
     assert "0 times" in reasons[0]
@@ -6512,22 +6749,22 @@ def test_probe_straddling_a_read_boundary_is_still_found(tmp_path):
 
     chunk = 8 << 20
     body = b"\x00" * (chunk - 4) + b"[MMGUARD]" + b"\x00" * 16
-    _fake_media(tmp_path, "build-i386/livecd.iso", body)
-    assert provenance.probes_missing_from_media(tmp_path, "i386", ["[MMGUARD]"]) == []
+    _fake_media(tmp_path, "build-amd64/livecd.iso", body)
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", ["[MMGUARD]"]) == []
 
 
 def test_missing_media_file_is_named_rather_than_silently_passing(tmp_path):
     from tests.qemu.cli import provenance
 
-    reasons = provenance.probes_missing_from_media(tmp_path, "i386", ["[MMGUARD]"])
+    reasons = provenance.probes_missing_from_media(tmp_path, "amd64", ["[MMGUARD]"])
     assert reasons and "does not exist" in reasons[0]
 
 
 def test_no_literals_requested_is_a_no_op_not_a_failure(tmp_path):
     from tests.qemu.cli import provenance
 
-    assert provenance.probes_missing_from_media(tmp_path, "i386", []) == []
-    assert provenance.probes_missing_from_media(tmp_path, "i386", ["  "]) == []
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", []) == []
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", ["  "]) == []
 
 
 def test_rglob_stable_collects_native_tree_without_following_sibling_links(tmp_path: Path):
@@ -7082,10 +7319,10 @@ def _fake_pytest(monkeypatch, rc: int, out: str = "", verdict: dict | None = Non
 
 def test_stortest_lane_boots_the_gates_media_with_the_stick(tmp_path, monkeypatch):
     seen = _fake_pytest(monkeypatch, 0, verdict={"classification": "", "salient": ["ALL OK"]})
-    r = gate_mod._stortest_once(tmp_path, "i386", tmp_path / "stor")
-    assert r["ok"] and r["arch"] == "stor:i386" and r["classification"] == ""
+    r = gate_mod._stortest_once(tmp_path, "amd64", tmp_path / "stor")
+    assert r["ok"] and r["arch"] == "stor:amd64" and r["classification"] == ""
     assert seen["env"]["VIBEOS_QEMU_STORTEST"] == "1"
-    assert seen["cmd"][seen["cmd"].index("--arch") + 1] == "i386-uefi"
+    assert seen["cmd"][seen["cmd"].index("--arch") + 1] == "amd64-uefi"
     # Never a rebuild: the gate just built these media and the test checks staleness.
     assert "--skip-clean-build" in seen["cmd"]
     assert "--timeout=0" in seen["cmd"]
@@ -7355,8 +7592,9 @@ def _flake_names():
     return {f["name"] for f in KNOWN_FLAKES}
 
 
-def test_mp_beta_flake_signatures_are_registered():
-    assert {"i386_mp_win32k_av_0x1e"} <= _flake_names()
+def test_the_i386_flake_rule_is_retired():
+    """i386_mp_win32k_av_0x1e retired with the i386 boot (x64-primary-plan.md, cut step 4)."""
+    assert "i386_mp_win32k_av_0x1e" not in _flake_names()
 
 
 def test_retired_arm64_signatures_now_block():
@@ -7378,14 +7616,16 @@ def test_retired_arm64_signatures_now_block():
     assert _match_known_flake(e3, "0x000000E3", "bugcheck") is None
 
 
-def test_win32k_signature_is_pinned_to_one_rva():
+def test_win32k_signature_is_pinned_to_one_rva(monkeypatch):
     """A different win32k fault is a different bug and must still go red."""
+    from . import triage
     from .triage import _match_known_flake
 
+    monkeypatch.setattr(triage, "KNOWN_FLAKES", _TEST_FLAKES)
     mine = "*** BUGCHECK: 0x0000001E (0xc0000005, ...)\n***   P2 = win32k.sys+0x65EE1\n"
     other = "*** BUGCHECK: 0x0000001E (0xc0000005, ...)\n***   P2 = win32k.sys+0x12345\n"
     hit = _match_known_flake(mine, "0x0000001E", "bugcheck")
-    assert hit is not None and hit["name"] == "i386_mp_win32k_av_0x1e"
+    assert hit is not None and hit["name"] == "win32k_av_0x1e"
     assert _match_known_flake(other, "0x0000001E", "bugcheck") is None
 
 
@@ -7611,13 +7851,23 @@ def test_kernel_assert_check_keeps_the_old_bugcheck_verdict():
     bad = smoke_mod._kernel_assert_check("boot noise\n" + fired)
     assert bad and bad["classification"] == "KERNEL_ASSERT"
     assert "1 kernel assertion(s) failed" in bad["salient"][0]
-    # Drivers' and ntkrnl-sys's asserts printed before this change too; they keep their own checks.
-    assert (
-        smoke_mod._kernel_assert_check("*** ASSERT FAILED: x at fastfat-rust/src/a.rs:1\n") is None
+    # Any crate counts. Leaving ntkrnl-sys out passed an i386 boot whose page table counts had
+    # overflowed (20261222-123832-xndDam).
+    for where in ("ntkrnl-sys/src/inline/mm.rs:1304", "fastfat-rust/src/a.rs:1"):
+        bad = smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: y at {where}\n")
+        assert bad and bad["classification"] == "KERNEL_ASSERT"
+    # A failed pointer check counts even when a handler took it, except in the crate that
+    # fails them on purpose.
+    line = (
+        "*** RUST POINTER CHECK in {} at src/a.rs:1:2: null pointer dereference occurred; "
+        "raising 0xc0000005\n"
     )
-    assert (
-        smoke_mod._kernel_assert_check("*** ASSERT FAILED: y at ntkrnl-sys/src/mm.rs:954\n") is None
-    )
+    bad = smoke_mod._kernel_assert_check(line.format("fastfat-rust"))
+    assert bad and bad["classification"] == "KERNEL_ASSERT"
+    assert smoke_mod._kernel_assert_check(line.format("ptrcheck-drv")) is None
+    # The kmtest launcher's own C assert follows a hang that has its own verdict.
+    launcher = r"\modules\rostests\kmtests\kmtest\support.c:52"
+    assert smoke_mod._kernel_assert_check(f"*** ASSERT FAILED: x at {launcher}\n") is None
     assert smoke_mod._kernel_assert_check("") is None
 
 
@@ -7661,22 +7911,6 @@ def test_ata_health_check_fails_a_lost_interrupt():
     assert bad and bad["classification"] == "ATA_ASSERT"
     # Someone else's assert is not the ATA stack's.
     assert smoke_mod._ata_health_check("*** ASSERT FAILED: x at fastfat-rust/src/a.rs:1\n") is None
-
-
-def test_legide_check_needs_a_detected_channel(monkeypatch):
-    from . import smoke as smoke_mod
-
-    monkeypatch.setenv("VIBEOS_QEMU_ISA_IDE", "1")
-    forced = "(legide-rust/src/legide/legide.rs:770) LEGIDE_DETECT: probing the channels\n"
-    found = "[DA] PiEnumerateDevice Root\\legide\\0000: 1 children (cs=0x0)\n"
-    assert smoke_mod._legide_check(forced + found) is None
-    bad = smoke_mod._legide_check(found)
-    assert bad and bad["classification"] == "LEGIDE_NOT_ENGAGED"
-    empty = "[DA] PiEnumerateDevice Root\\legide\\0000: 0 children (cs=0x0)\n"
-    bad = smoke_mod._legide_check(forced + empty)
-    assert bad and bad["classification"] == "LEGIDE_NOT_ENGAGED"
-    monkeypatch.delenv("VIBEOS_QEMU_ISA_IDE")
-    assert smoke_mod._legide_check("") is None
 
 
 def test_nvme_boot_must_show_the_namespace_published(monkeypatch):
@@ -9436,11 +9670,11 @@ def test_smoke_payload_boots_the_smokes_firmware_variant(tmp_path):
     spec.parent.mkdir(parents=True)
     spec.write_text("test:\n  launch_drain_secs: 10\n")
     seen = []
-    for arch, boot_arch in (("amd64", "amd64-bios"), ("amd64", "amd64-uefi"), ("i386", None)):
+    for arch, boot_arch in (("amd64", "amd64-bios"), ("amd64", "amd64-uefi"), ("amd64", None)):
         out = _payload_fixture(tmp_path, payloads="p", arch=arch, boot_arch=boot_arch)
         cmd = next(c["kwargs"]["argv"] for c in out["calls"] if c["op"] == "command")
         seen.append(cmd[cmd.index("--arch") + 1])
-    assert seen == ["amd64-bios", "amd64-uefi", "i386-uefi"]
+    assert seen == ["amd64-bios", "amd64-uefi", "amd64-uefi"]
 
 
 def test_smoke_net_payload_refuses_the_bios_boot(tmp_path):
@@ -9851,11 +10085,38 @@ def _owned_stale_dir(tmp_path, monkeypatch, fresh_after):
     return Run("check", "all")
 
 
+def test_audited_early_partition_never_waits_for_configure(tmp_path, monkeypatch):
+    run = _owned_stale_dir(tmp_path, monkeypatch, fresh_after=None)
+    monkeypatch.setattr(
+        lints, "refresh_stale_configures", lambda *a: pytest.fail("early check waited on a build")
+    )
+    # Stop before scanner dispatch. The partition tests audit the scanner reads.
+    monkeypatch.setattr(lints, "source_lint_specs", lambda repo: [])
+    with pytest.raises(ValueError, match="unknown scanner selection"):
+        lints.run_source_lints(run, tmp_path, strict=True, only=set(lints.EARLY_SOURCE_CHECKS))
+
+
 def test_check_waits_for_the_owning_build_to_regenerate(tmp_path, monkeypatch):
     run = _owned_stale_dir(tmp_path, monkeypatch, fresh_after=3)
     assert lints.refresh_stale_configures(run, tmp_path)
     (stage,) = run.stages
     assert (stage.status, stage.detail) == ("ok", "regenerated by the build that owns it")
+
+
+def test_check_regenerates_a_dir_whose_owner_ended_without_doing_it(tmp_path, monkeypatch):
+    run = _owned_stale_dir(tmp_path, monkeypatch, fresh_after=None)
+    ran = []
+    (tmp_path / "lock").write_text("")
+    tries = iter([None, os.open(tmp_path / "lock", os.O_RDWR)])
+    monkeypatch.setattr(lints.hostlock, "acquire_build_dir", lambda *a, **k: next(tries))
+    monkeypatch.setattr(lints, "_configure_stale", lambda *a: None if ran else "older than 3")
+
+    def regenerate(self, argv, **kw):
+        ran.append(argv[-1])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(lints.Run, "run", regenerate)
+    assert lints.refresh_stale_configures(run, tmp_path) and ran == ["build.ninja"]
 
 
 def test_an_owner_that_never_regenerates_fails_the_stage_not_ok(tmp_path, monkeypatch):
@@ -9922,7 +10183,7 @@ def test_check_runs_exactly_the_native_registry():
 def test_a_replayed_rerere_resolution_is_a_warn_stage():
     """The shared rerere cache replays a recorded resolution in every worktree; land's
     merge must name each one rather than let it apply silently."""
-    from tests.qemu.cli import land
+    from . import land
 
     class FakeRun:
         def __init__(self):
@@ -9948,3 +10209,13 @@ def test_a_replayed_rerere_resolution_is_a_warn_stage():
     quiet = FakeRun()
     land._note_rerere(cast(Any, quiet), "Merge made by the 'ort' strategy.\n")
     assert quiet.stages == []
+
+
+def test_gate_arches_fail_closed():
+    from . import land
+
+    full = ("i386", "amd64", "arm64")
+    assert land.parse_gate_arches("") == full
+    assert land.parse_gate_arches("# only a comment\n") == full
+    assert land.parse_gate_arches("amd64\nx86_64\n") == full
+    assert land.parse_gate_arches("# c\namd64\narm64\n") == ("amd64", "arm64")

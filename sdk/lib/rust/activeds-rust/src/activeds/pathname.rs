@@ -26,13 +26,12 @@ pub static mut CLSID_Pathname: GUID = _GUID {
     ],
 };
 
-static mut class_info: [class_info; 1] = unsafe {
+static mut class_info: [class_info; 1] =
     [class_info {
         clsid: &raw const CLSID_Pathname,
         constructor: Pathname_create
             as unsafe extern "C" fn(*const IID, *mut *mut ::core::ffi::c_void) -> HRESULT,
-    }]
-};
+    }];
 
 // WINE_DEFAULT_DEBUG_CHANNEL(activeds)
 

@@ -15,16 +15,9 @@ fn MAKELANGID(p: u32, s: u32) -> u32 {
 }
 
 // ---- file-scope preamble (translated) ----
-#[repr(C)]
-pub struct _LDR_RESOURCE_INFO {
-    pub Type: ULONG,
-    pub Name: ULONG,
-    pub Language: ULONG,
-    pub Data: PVOID,
-    pub Size: ULONG,
-    pub Reserved: PVOID,
-}
-pub type PLDR_RESOURCE_INFO = *mut _LDR_RESOURCE_INFO;
+// LDR_RESOURCE_INFO is the bindgen ddk type (imported above): KsLoadResource hands it to
+// LdrFindResource_U, which reads Type/Name/Language as ULONG_PTR.
+pub type PLDR_RESOURCE_INFO = *mut LDR_RESOURCE_INFO;
 
 #[repr(C)]
 pub struct _IMAGE_RESOURCE_DATA_ENTRY {
@@ -76,7 +69,7 @@ pub unsafe extern "system" fn KsLoadResource(
             if NT_SUCCESS(Status) {
                 Result = AllocateItem(PoolType, Size as usize);
                 if !Result.is_null() {
-                    core::ptr::copy(Data, Result, Size as usize);
+                    ntkrnl_sys::rtl::RtlCopyMemory(Result.cast(), Data.cast(), Size as usize);
                     *Resource = Result;
                     if !ResourceSize.is_null() {
                         *ResourceSize = Size;

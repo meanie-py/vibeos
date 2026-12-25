@@ -7,18 +7,18 @@ use ntkrnl_sys::NT_SUCCESS;
 // `ntkrnl_sys::ddk::Ke{Save,Restore}FloatingPointState` extern on arm64 is a
 // phantom (no link symbol exists). Mirror the FORCEINLINE bodies inline here.
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
-use ntkrnl_sys::ddk::{KeSaveFloatingPointState, KeRestoreFloatingPointState};
+pub(crate) use ntkrnl_sys::ddk::{KeSaveFloatingPointState, KeRestoreFloatingPointState};
 
 #[cfg(target_arch = "aarch64")]
 #[inline(always)]
-unsafe fn KeSaveFloatingPointState(_FloatSave: *mut ntkrnl_sys::ddk::KFLOATING_SAVE) -> ntkrnl_sys::base::NTSTATUS {
+pub(crate) unsafe fn KeSaveFloatingPointState(_FloatSave: *mut ntkrnl_sys::ddk::KFLOATING_SAVE) -> ntkrnl_sys::base::NTSTATUS {
     // arm64: FORCEINLINE stub in xdk/arm64/ke.h returns STATUS_SUCCESS.
     0
 }
 
 #[cfg(target_arch = "aarch64")]
 #[inline(always)]
-unsafe fn KeRestoreFloatingPointState(_FloatSave: *mut ntkrnl_sys::ddk::KFLOATING_SAVE) -> ntkrnl_sys::base::NTSTATUS {
+pub(crate) unsafe fn KeRestoreFloatingPointState(_FloatSave: *mut ntkrnl_sys::ddk::KFLOATING_SAVE) -> ntkrnl_sys::base::NTSTATUS {
     // arm64: FORCEINLINE stub in xdk/arm64/ke.h returns STATUS_SUCCESS.
     0
 }

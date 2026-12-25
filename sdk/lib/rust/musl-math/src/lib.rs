@@ -39,40 +39,48 @@ pub(crate) use MathErr::{Domain, Overflow, Sing, Underflow};
 pub(crate) fn asuint64(x: f64) -> u64 {
     x.to_bits()
 }
+// Every helper that returns a bare float is `extern "C"`: on the builtin i686 triple with
+// -sse,-sse2 (i386 ntdll) rustc rejects a Rust-ABI function returning f64/f32 in xmm0,
+// while the C ABI returns it in st0. For the same reason these go through `transmute` and
+// a `black_box` of the BITS, not core's own from_bits/black_box, which return bare floats.
 #[inline(always)]
-pub(crate) fn asdouble(u: u64) -> f64 {
-    f64::from_bits(u)
+#[allow(unnecessary_transmutes)]
+pub(crate) extern "C" fn asdouble(u: u64) -> f64 {
+    unsafe { core::mem::transmute(u) }
 }
 #[inline(always)]
 pub(crate) fn asuint(x: f32) -> u32 {
     x.to_bits()
 }
 #[inline(always)]
-pub(crate) fn asfloat(u: u32) -> f32 {
-    f32::from_bits(u)
+#[allow(unnecessary_transmutes)]
+pub(crate) extern "C" fn asfloat(u: u32) -> f32 {
+    unsafe { core::mem::transmute(u) }
 }
 
 /// `0x1pE` for a normal exponent.
-pub(crate) const fn p2(e: i32) -> f64 {
-    f64::from_bits(((1023 + e) as u64) << 52)
+#[allow(unnecessary_transmutes)]
+pub(crate) const extern "C" fn p2(e: i32) -> f64 {
+    unsafe { core::mem::transmute(((1023 + e) as u64) << 52) }
 }
-pub(crate) const fn p2f(e: i32) -> f32 {
-    f32::from_bits(((127 + e) as u32) << 23)
+#[allow(unnecessary_transmutes)]
+pub(crate) const extern "C" fn p2f(e: i32) -> f32 {
+    unsafe { core::mem::transmute(((127 + e) as u32) << 23) }
 }
 
 /// `fp_barrier`: keep the compiler from folding an expression whose only purpose is its
 /// rounding or its exception.
 #[inline(always)]
-pub(crate) fn barrier(x: f64) -> f64 {
-    core::hint::black_box(x)
+pub(crate) extern "C" fn barrier(x: f64) -> f64 {
+    asdouble(core::hint::black_box(asuint64(x)))
 }
 #[inline(always)]
-pub(crate) fn barrierf(x: f32) -> f32 {
-    core::hint::black_box(x)
+pub(crate) extern "C" fn barrierf(x: f32) -> f32 {
+    asfloat(core::hint::black_box(asuint(x)))
 }
 
 // musl src/math/__math_{xflow,oflow,uflow,invalid,divzero}.c
-pub(crate) fn xflow(sign: u32, y: f64) -> f64 {
+pub(crate) extern "C" fn xflow(sign: u32, y: f64) -> f64 {
     barrier(if sign != 0 { -y } else { y }) * y
 }
 pub(crate) fn oflow(sign: u32) -> (f64, MathErr) {
@@ -87,7 +95,7 @@ pub(crate) fn invalid(x: f64) -> (f64, MathErr) {
 pub(crate) fn divzero(sign: u32) -> (f64, MathErr) {
     (barrier(if sign != 0 { -1.0 } else { 1.0 }) / 0.0, Sing)
 }
-pub(crate) fn xflowf(sign: u32, y: f32) -> f32 {
+pub(crate) extern "C" fn xflowf(sign: u32, y: f32) -> f32 {
     barrierf(if sign != 0 { -y } else { y }) * y
 }
 pub(crate) fn oflowf(sign: u32) -> (f32, MathErr) {

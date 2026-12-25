@@ -858,10 +858,10 @@ pub unsafe extern "C" fn DoAdminUnlock(
             b"dll/win32/msgina/msgina.c\0".as_ptr() as *const i8,
             b"DoAdminUnlock\0".as_ptr() as *const i8,
             653,
-            b"(%S %S %S)\n\0".as_ptr() as *const i8,
+            // The C prints the password too.
+            b"(%S %S)\n\0".as_ptr() as *const i8,
             UserName,
             Domain,
-            Password,
         );
     }
 
@@ -1357,6 +1357,25 @@ pub unsafe extern "system" fn WlxLogoff(pWlxContext: *mut core::ffi::c_void) {
 
     CloseHandle((*pgContext).UserToken);
     (*pgContext).UserToken = core::ptr::null_mut();
+
+    // Not in the C: Windows' ForceAutoLogon value logs on again after a logoff. Automatic logon
+    // was turned off by the first one, and the password is gone, so read the settings again.
+    let mut hKey: HKEY = core::ptr::null_mut();
+    let mut dwForce: DWORD = 0;
+    if RegOpenKeyExW(
+        HKEY_LOCAL_MACHINE,
+        w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon").as_ptr(),
+        0,
+        KEY_QUERY_VALUE as REGSAM,
+        &raw mut hKey,
+    ) == 0
+    {
+        ReadRegDwordValue(hKey, w!("ForceAutoLogon").as_ptr(), &raw mut dwForce);
+        RegCloseKey(hKey);
+    }
+    if dwForce != 0 {
+        GetRegistrySettings(pgContext);
+    }
 }
 #[no_mangle]
 pub unsafe extern "system" fn WlxShutdown(pWlxContext: *mut core::ffi::c_void, ShutdownType: u32) {

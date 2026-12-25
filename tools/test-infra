@@ -3,40 +3,99 @@
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cache="$repo/.cache/vibeos-test"
+# Was `$1` built from the sources `$2` names? Its digest only proves the copy is whole.
+built_from() { [[ $("$1" --source-key 2>/dev/null) == "$2" ]]; }
 target="$repo/.cache/vibeos-build/target"
 source_key() {
     (
         cd "$repo"
-        sha256sum rust-toolchain.toml tools/host-jobs/src/build_policy.rs
+        # Every file the binary embeds outside the crates' src (include_str!/include_bytes!).
+        sha256sum rust-toolchain.toml tools/host-jobs/src/build_policy.rs tools/gate-arches.txt
         for crate in vibeos-test vibeos-build vibeos-bench; do
             sha256sum "tools/$crate/Cargo.toml" "tools/$crate/Cargo.lock"
             rg --files -0 "tools/$crate/src" | LC_ALL=C sort -z | xargs -0 -r sha256sum
         done
     ) | sha256sum | cut -d ' ' -f 1
 }
+# The host's built harnesses, one per source key, so a new or seeded worktree does not compile
+# it again (about 250 s at --jobs 1, 2026-12-21). The key covers everything the binary embeds
+# and the binary takes its repo from --root, so one built anywhere is the one this worktree
+# would build. VIBEOS_TEST_BIN_STORE, else ~/.cache/vibeos/test-bin; 0 turns it off.
+store=${VIBEOS_TEST_BIN_STORE-${HOME:+$HOME/.cache/vibeos/test-bin}}
+[[ $store == 0 ]] && store=
+store_keep=8
 mkdir -p "$cache"
 key=$(source_key)
 if [[ -x "$cache/vibeos-test" && -f "$cache/source.sha256" && $(<"$cache/source.sha256") == "$key" ]]; then
     exec "$cache/vibeos-test" --root "$repo" "$@"
 fi
+# A raw Ninja cell can arrive before the CLI has bootstrapped the harness.
+# Join the same provisioning lock. Running Cargo directly would skip both
+# cache diagnostics and removal of a previously restored executable.
+if [[ ${1:-} == cell-cache ]]; then
+    spec=${3:-unknown}
+    cell=${spec##*/}
+    echo "cell-cache: ${cell%.cell-cache} provisioning stale or missing harness" >&2
+fi
 exec {provision_lock}>"$cache/provision.lock"
 flock "$provision_lock"
 key=$(source_key)
+if [[ ! -x "$cache/vibeos-test" || ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]] \
+    && [[ -n $store && -f "$store/$key/vibeos-test.sha256" ]]; then
+    cp "$store/$key/vibeos-test" "$cache/vibeos-test.tmp.$$"
+    if [[ $(sha256sum < "$cache/vibeos-test.tmp.$$" | cut -d ' ' -f 1) != $(<"$store/$key/vibeos-test.sha256") ]]; then
+        rm -f "$cache/vibeos-test.tmp.$$"
+        echo "test-infra: bin store entry $store/$key does not match its digest; delete it" >&2
+        exit 2
+    fi
+    chmod 755 "$cache/vibeos-test.tmp.$$"
+    if ! built_from "$cache/vibeos-test.tmp.$$" "$key"; then
+        rm -f "$cache/vibeos-test.tmp.$$"
+        echo "test-infra: bin store entry $store/$key was not built from the sources it is filed under; delete it" >&2
+        exit 2
+    fi
+    mv "$cache/vibeos-test.tmp.$$" "$cache/vibeos-test"
+    printf '%s\n' "$key" > "$cache/source.sha256.tmp.$$"
+    mv "$cache/source.sha256.tmp.$$" "$cache/source.sha256"
+    touch "$store/$key/vibeos-test.sha256" # most recently used
+fi
 if [[ ! -x "$cache/vibeos-test" || ! -f "$cache/source.sha256" || $(<"$cache/source.sha256") != "$key" ]]; then
     (
     unset RUSTUP_TOOLCHAIN RUSTC CARGO_BUILD_RUSTC RUSTC_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_TARGET
     unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTC_BOOTSTRAP CARGO_MAKEFLAGS MAKEFLAGS MFLAGS
     toolchain=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' "$repo/rust-toolchain.toml")
     [[ -n "$toolchain" ]] || { echo "test-infra: missing pinned Rust channel" >&2; exit 2; }
-    export RUSTUP_TOOLCHAIN="$toolchain"
+    export RUSTUP_TOOLCHAIN="$toolchain" VIBEOS_SOURCE_KEY="$key"
+    # test-infra and build-infra share this target dir but not their provision locks. Cargo's
+    # own lock covers its build, not the removal below.
+    mkdir -p "$repo/.cache/vibeos-build"
+    exec {target_lock}>"$repo/.cache/vibeos-build/target.lock"
+    flock "$target_lock"
+    # The source hash changed, so our own crates are rebuilt whatever their dates say: cargo
+    # judges by date, and `build --seed` dates every unchanged source to 2001, so after a
+    # merge and a seed it kept the OLD binary (cli_check.rs drop_own_fingerprints).
+    rm -rf "$target"/release/.fingerprint/vibeos-{test,build,bench}-*
     cargo build --quiet --offline --locked --release --jobs 1 \
         --manifest-path "$repo/tools/vibeos-test/Cargo.toml" --target-dir "$target"
     )
     [[ $(source_key) == "$key" ]] || { echo "test-infra: sources changed during provisioning; retry after edits finish" >&2; exit 2; }
+    built_from "$target/release/vibeos-test" "$key" || { echo "test-infra: cargo left a harness built from other sources" >&2; exit 2; }
     cp "$target/release/vibeos-test" "$cache/vibeos-test.tmp.$$"
     mv "$cache/vibeos-test.tmp.$$" "$cache/vibeos-test"
     printf '%s\n' "$key" > "$cache/source.sha256.tmp.$$"
     mv "$cache/source.sha256.tmp.$$" "$cache/source.sha256"
+    if [[ -n $store ]] && mkdir -p "$store" && [[ ! -e "$store/$key" ]]; then
+        staging="$store/.$key.$$.tmp"
+        rm -rf "$staging"
+        if mkdir "$staging" && cp "$cache/vibeos-test" "$staging/vibeos-test" \
+            && sha256sum < "$staging/vibeos-test" | cut -d ' ' -f 1 > "$staging/vibeos-test.sha256"; then
+            mv -T "$staging" "$store/$key" 2>/dev/null || true # another worktree published it first
+        fi
+        rm -rf "$staging"
+        # Keep the most recently used few.
+        ls -1t --quoting-style=literal -d "$store"/*/vibeos-test.sha256 2>/dev/null | tail -n +$((store_keep + 1)) \
+            | while IFS= read -r old; do rm -rf -- "${old%/vibeos-test.sha256}"; done
+    fi
 fi
 flock -u "$provision_lock"
 exec {provision_lock}>&-

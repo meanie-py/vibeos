@@ -8,7 +8,9 @@
 #![no_main]
 #![allow(internal_features)]
 
+mod version_data; // generated: tools/codegen version-port
+
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
-    panic_lean::panic_lean(b"d3dx9_25-cargo\0", info)
+    panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }

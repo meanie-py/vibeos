@@ -18,6 +18,7 @@ edition = "2021"
 crate-type = ["staticlib"]
 
 [dependencies]
+eh-personality = { path = "../eh-personality" }
 bitmap   = { path = "../bitmap" }   # bitmap.c + bitmap64.c
 compress = { path = "../compress" } # compress.c
 crc32    = { path = "../crc32" }    # crc32.c

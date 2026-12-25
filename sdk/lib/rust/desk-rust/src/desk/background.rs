@@ -493,7 +493,7 @@ unsafe extern "C" fn OnColorButton(hwndDlg: HWND, pData: *mut BACKGROUND_DATA) {
 
     if res == (ERROR_SUCCESS) as i32 {
         let mut dwType: u32 = REG_BINARY;
-        let mut cbData: u32 = core::mem::size_of_val(&(*pData).custom_colors) as u32;
+        let mut cbData: u32 = core::mem::size_of::<[COLORREF; 16]>() as u32;
         res = RegQueryValueEx(
             hKey,
             w!("CustomColors"),
@@ -548,7 +548,7 @@ unsafe extern "C" fn OnColorButton(hwndDlg: HWND, pData: *mut BACKGROUND_DATA) {
                 0,
                 REG_BINARY,
                 (*pData).custom_colors.as_mut_ptr() as LPBYTE,
-                core::mem::size_of_val(&(*pData).custom_colors) as u32
+                core::mem::size_of::<[COLORREF; 16]>() as u32
             );
             RegCloseKey(hKey);
             hKey = core::ptr::null_mut();
@@ -1263,7 +1263,7 @@ pub unsafe extern "system" fn BackgroundPageProc(
                 HEAP_ZERO_MEMORY,
                 (core::mem::size_of::<BACKGROUND_DATA>()) as SIZE_T,
             ) as *mut BACKGROUND_DATA;
-            SetWindowLongPtr(hwndDlg, DWLP_USER, ((pData as isize) as i32) as LPARAM);
+            SetWindowLongPtr(hwndDlg, DWLP_USER, pData as LPARAM);
             gdipStartup.GdiplusVersion = 1;
             gdipStartup.DebugEventCallback = None;
             gdipStartup.SuppressBackgroundThread = (FALSE) as i32;

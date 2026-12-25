@@ -1,7 +1,6 @@
 use win32k_sys::win32k::*;
 use core::ffi::c_void;
 use crate::brushbody::pbrushbody;
-use crate::floatobj::*;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
 
 // Not in ntkrnl_sys::base; declared per-file, as the crate does elsewhere.
@@ -57,54 +56,25 @@ unsafe fn PATH_IsPathOpen(dclevel: *mut c_void) -> BOOL {
 unsafe fn PATH_UnlockPath(ppath: POBJ) { GDIOBJ_vDereferenceObject(ppath); }
 // IntIsEffectiveWidePen (pen.h macro) — inline via BRUSHBODY view.
 #[inline(always)]
-unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
+pub(crate) unsafe fn IntIsEffectiveWidePen(pbr: PBRUSH) -> BOOL {
     let b = pbrushbody(pbr);
     (((*b).lWidth > 1)
         && (((*b).flAttrs & BR_IS_OLDSTYLEPEN) != 0
             || ((*b).ulPenStyle & PS_TYPE_MASK) == PS_GEOMETRIC)) as BOOL
 }
 
-// coord.h transform chain — INTERNAL_APPLY_MATRIX + Int{LP,DP}toDP / CoordLPtoDP
-// are all static inline / macros (no symbols). Inline via the FLOATOBJ shim.
-#[inline(always)]
-unsafe fn INTERNAL_APPLY_MATRIX(matrix: PMATRIX, points: LPPOINT, mut count: u32) -> u8 {
-    while count != 0 {
-        count -= 1;
-        let p = points.offset(count as isize);
-        let mut x: FLOATOBJ = core::mem::zeroed();
-        let mut y: FLOATOBJ = core::mem::zeroed();
-        let mut tmp: FLOATOBJ;
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(x), (*p).x);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efM11));
-        tmp = (*matrix).efM21;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).y);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(x), core::ptr::addr_of_mut!((*matrix).efDx));
-        FLOATOBJ_SetLong(core::ptr::addr_of_mut!(y), (*p).y);
-        FLOATOBJ_Mul(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efM22));
-        tmp = (*matrix).efM12;
-        FLOATOBJ_MulLong(core::ptr::addr_of_mut!(tmp), (*p).x);
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!(tmp));
-        FLOATOBJ_Add(core::ptr::addr_of_mut!(y), core::ptr::addr_of_mut!((*matrix).efDy));
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(x), core::ptr::addr_of_mut!((*p).x)) == 0 { return 0; }
-        if FLOATOBJ_bConvertToLong(core::ptr::addr_of!(y), core::ptr::addr_of_mut!((*p).y)) == 0 { return 0; }
-    }
-    1
-}
+// coord.h transform chain: crate::coord's single port, in this file's types.
 #[inline(always)]
 unsafe fn IntLPtoDP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateWorldToDevice(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt, count as u32) as BOOL
+    crate::coord::IntLPtoDP(pdc, ppt, count as u32) as BOOL
 }
 #[inline(always)]
 unsafe fn IntDPtoLP(pdc: *mut DC, ppt: LPPOINT, count: i32) -> BOOL {
-    DC_vUpdateDeviceToWorld(pdc);
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxDeviceToWorld) as PMATRIX, ppt, count as u32) as BOOL
+    crate::coord::IntDPtoLP(pdc, ppt, count as u32) as BOOL
 }
-// CoordLPtoDP(pdc, ppt) = INTERNAL_LPTODP(pdc, ppt, 1)  [no DC update]
 #[inline(always)]
 unsafe fn CoordLPtoDP(pdc: *mut DC, ppt: LPPOINT) -> BOOL {
-    INTERNAL_APPLY_MATRIX(core::ptr::addr_of_mut!((*(*pdc).pdcattr).mxWorldToDevice) as PMATRIX, ppt, 1) as BOOL
+    crate::coord::CoordLPtoDP(pdc, ppt) as BOOL
 }
 
 // ProbeArrayForRead — FORCEINLINE (reactos probe.h). Validate-only under
@@ -117,7 +87,7 @@ unsafe fn ProbeArrayForRead(_array_ptr: *const c_void, _item_size: usize, _item_
 // The C preamble contains only preprocessor directives and function attributes,
 // which are handled per-function during translation.
 
-const TAG_SHAPE: u32 = 0x70616853;
+const TAG_SHAPE: u32 = 0x70685347; // was 0x70616853; win32ss/reactx/ntddraw/d3d.c compiles 0x70685347 (scan_const_vs_clang)
 
 #[cfg(target_arch = "x86")]
 pub unsafe extern "fastcall" fn AddPenLinesBounds(dc: PDC, count: i32, points: *mut POINT) {
@@ -600,16 +570,17 @@ unsafe fn IntGdiPolyBezierTo_impl(dc: *mut DC, pt: LPPOINT, Count: u32) -> BOOL 
             (core::mem::size_of::<POINT>() * (Count as usize + 1)) as SIZE_T,
             crate::bezier::TAG_BEZIER
         ) as *mut POINT;
-        if !npt.is_null() {
-            (*npt.offset(0)).x = (*pdcattr).ptlCurrent.x;
-            (*npt.offset(0)).y = (*pdcattr).ptlCurrent.y;
+        // SAFETY: the drawing call consumes the point data synchronously.
+        if let Some(npt) = kernel_safety::PoolBuffer::adopt(npt, crate::bezier::TAG_BEZIER, ExFreePoolWithTag) {
+            (*npt.as_ptr().offset(0)).x = (*pdcattr).ptlCurrent.x;
+            (*npt.as_ptr().offset(0)).y = (*pdcattr).ptlCurrent.y;
             memcpy(
-                npt.offset(1) as *mut core::ffi::c_void,
+                npt.as_ptr().offset(1) as *mut core::ffi::c_void,
                 pt as *const core::ffi::c_void,
                 core::mem::size_of::<POINT>() * Count as usize
             );
-            ret = IntGdiPolyBezier(dc, npt, Count + 1);
-            ExFreePoolWithTag(npt as *mut core::ffi::c_void, crate::bezier::TAG_BEZIER);
+            ret = IntGdiPolyBezier(dc, npt.as_ptr(), Count + 1);
+            drop(npt);
         }
     }
     if ret != 0 {
@@ -813,16 +784,17 @@ pub unsafe extern "fastcall" fn IntGdiPolylineTo(dc: *mut DC, pt: LPPOINT, Count
             (core::mem::size_of::<POINT>() * (Count as usize + 1)) as SIZE_T,
             TAG_SHAPE
         ) as *mut POINT;
-        if !pts.is_null() {
-            (*pts.offset(0)).x = (*pdcattr).ptlCurrent.x;
-            (*pts.offset(0)).y = (*pdcattr).ptlCurrent.y;
+        // SAFETY: the drawing call consumes the point data synchronously.
+        if let Some(pts) = kernel_safety::PoolBuffer::adopt(pts, TAG_SHAPE, ExFreePoolWithTag) {
+            (*pts.as_ptr().offset(0)).x = (*pdcattr).ptlCurrent.x;
+            (*pts.as_ptr().offset(0)).y = (*pdcattr).ptlCurrent.y;
             memcpy(
-                pts.offset(1) as *mut core::ffi::c_void,
+                pts.as_ptr().offset(1) as *mut core::ffi::c_void,
                 pt as *const core::ffi::c_void,
                 core::mem::size_of::<POINT>() * Count as usize
             );
-            ret = IntGdiPolyline(dc, pts, (Count + 1) as i32);
-            ExFreePoolWithTag(pts as *mut core::ffi::c_void, TAG_SHAPE);
+            ret = IntGdiPolyline(dc, pts.as_ptr(), (Count + 1) as i32);
+            drop(pts);
         }
     }
     if ret != 0 {
@@ -850,16 +822,17 @@ pub unsafe extern "C" fn IntGdiPolylineTo(dc: *mut DC, pt: LPPOINT, Count: u32) 
             (core::mem::size_of::<POINT>() * (Count as usize + 1)) as SIZE_T,
             TAG_SHAPE
         ) as *mut POINT;
-        if !pts.is_null() {
-            (*pts.offset(0)).x = (*pdcattr).ptlCurrent.x;
-            (*pts.offset(0)).y = (*pdcattr).ptlCurrent.y;
+        // SAFETY: the drawing call consumes the point data synchronously.
+        if let Some(pts) = kernel_safety::PoolBuffer::adopt(pts, TAG_SHAPE, ExFreePoolWithTag) {
+            (*pts.as_ptr().offset(0)).x = (*pdcattr).ptlCurrent.x;
+            (*pts.as_ptr().offset(0)).y = (*pdcattr).ptlCurrent.y;
             memcpy(
-                pts.offset(1) as *mut core::ffi::c_void,
+                pts.as_ptr().offset(1) as *mut core::ffi::c_void,
                 pt as *const core::ffi::c_void,
                 core::mem::size_of::<POINT>() * Count as usize
             );
-            ret = IntGdiPolyline(dc, pts, (Count + 1) as i32);
-            ExFreePoolWithTag(pts as *mut core::ffi::c_void, TAG_SHAPE);
+            ret = IntGdiPolyline(dc, pts.as_ptr(), (Count + 1) as i32);
+            drop(pts);
         }
     }
     if ret != 0 {
@@ -1182,13 +1155,14 @@ pub unsafe extern "system" fn NtGdiPolyDraw(
     cjSizePt = (cpt as usize) * core::mem::size_of::<POINT>();
 
     pjBuffer = ExAllocatePoolWithTag(PagedPool, (cjSizePt + cpt as usize) as SIZE_T, TAG_SHAPE) as PBYTE;
-    if pjBuffer.is_null() {
+    // SAFETY: the drawing call consumes the point data synchronously.
+    let Some(pjBuffer) = kernel_safety::PoolBuffer::adopt(pjBuffer, TAG_SHAPE, ExFreePoolWithTag) else {
         ERR!("Failed to allocate buffer\n");
         return 0;
-    }
+    };
 
-    pptSafe = pjBuffer as PPOINT;
-    pjSafe = pjBuffer.add(cjSizePt);
+    pptSafe = pjBuffer.as_ptr() as PPOINT;
+    pjSafe = pjBuffer.as_ptr().add(cjSizePt);
 
     // C: _SEH2_TRY { ProbeArrayForRead(ppt, sizeof(POINT), cpt, sizeof(LONG));
     // ProbeArrayForRead(pjAttr, sizeof(BYTE), cpt, sizeof(BYTE)); RtlCopyMemory x2; }
@@ -1217,7 +1191,7 @@ pub unsafe extern "system" fn NtGdiPolyDraw(
         }
     };
 
-    ExFreePoolWithTag(pjBuffer as *mut core::ffi::c_void, TAG_SHAPE);
+    drop(pjBuffer);
 
     bResult
 }

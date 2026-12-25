@@ -203,6 +203,7 @@ struct SERVICE_STATUS {
 extern "system" {
     fn CreateEnvironmentBlock(lpEnvironment: *mut LPVOID, hToken: HANDLE, bInherit: BOOL) -> BOOL;
     fn DestroyEnvironmentBlock(lpEnvironment: LPVOID) -> BOOL;
+    fn GetDefaultUserProfileDirectoryW(lpProfileDir: LPWSTR, lpcchSize: *mut DWORD) -> BOOL;
     fn LoadUserProfileW(hToken: HANDLE, lpProfileInfo: *mut PROFILEINFOW) -> BOOL;
     fn UnloadUserProfile(hToken: HANDLE, hProfile: HANDLE) -> BOOL;
     fn SetEntriesInAclW(
@@ -368,7 +369,7 @@ unsafe fn StartUserShell(Session: PWLSESSION) -> BOOL {
 pub unsafe extern "C" fn SetDefaultLanguage(Session: PWLSESSION) -> BOOL {
     let mut ret: BOOL = 0;
     let UserProfile: BOOL;
-    let mut rc: i32;
+    let mut rc: i32 = 0;
     let mut UserKey: HKEY = core::ptr::null_mut();
     let mut hKey: HKEY = core::ptr::null_mut();
     let SubKey: LPCWSTR;
@@ -377,7 +378,7 @@ pub unsafe extern "C" fn SetDefaultLanguage(Session: PWLSESSION) -> BOOL {
     let mut dwSize: u32 = 0;
     let mut Value: LPWSTR = core::ptr::null_mut();
     let mut ValueString: _UNICODE_STRING = core::mem::zeroed();
-    let mut Status: i32;
+    let mut Status: i32 = 0;
     let mut Lcid: LCID = 0;
 
     UserProfile = (!Session.is_null() && !(*Session).UserToken.is_null()) as BOOL;
@@ -490,6 +491,10 @@ pub unsafe extern "C" fn SetDefaultLanguage(Session: PWLSESSION) -> BOOL {
 
             ret = 1;
         }
+    }
+
+    if ret == 0 {
+        ERR!("WL: setting the default language failed (Error %ld, Status 0x%08lx)\n", rc, Status);
     }
 
     if !Value.is_null() {
@@ -891,6 +896,18 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
                 ProfileInfo.lpPolicyPath = (*(*Session).Profile).pszPolicy;
             }
 
+            // A live CD has no room for a profile of the user's own: they use the default user's,
+            // whose settings are loaded from the CD and changed in memory only.
+            let mut LivePath: [u16; MAX_PATH as usize] = [0; MAX_PATH as usize];
+            if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed) {
+                let mut cch = LivePath.len() as DWORD;
+                if GetDefaultUserProfileDirectoryW(LivePath.as_mut_ptr(), &mut cch) == 0 {
+                    ERR!("WL: GetDefaultUserProfileDirectoryW() failed\n");
+                    break 'cleanup;
+                }
+                ProfileInfo.lpProfilePath = LivePath.as_mut_ptr();
+            }
+
             if LoadUserProfileW((*Session).UserToken, core::ptr::addr_of_mut!(ProfileInfo)) == 0 {
                 ERR!("WL: LoadUserProfileW() failed\n");
                 break 'cleanup;
@@ -902,7 +919,7 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         (*Session).Domain = WlStrDup((*Session).MprNotifyInfo.pszDomain);
 
         if CreateUserEnvironment(Session) == 0 {
-            WARN!(b"WL: CreateUserEnvironment() failed\n\0".as_ptr() as *const _);
+            ERR!("WL: CreateUserEnvironment() failed\n");
             break 'cleanup;
         }
 
@@ -910,12 +927,12 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         UpdatePerUserSystemParameters(0, TRUE);
 
         if SetDefaultLanguage(Session) == 0 {
-            WARN!(b"WL: SetDefaultLanguage() failed\n\0".as_ptr() as *const _);
+            ERR!("WL: SetDefaultLanguage() failed\n");
             break 'cleanup;
         }
 
         if AllowAccessOnSession(Session) == 0 {
-            WARN!(b"WL: AllowAccessOnSession() failed to give winsta & desktop access for this session\n\0".as_ptr() as *const _);
+            ERR!("WL: AllowAccessOnSession() failed to give winsta & desktop access for this session\n");
             break 'cleanup;
         }
 
@@ -925,7 +942,7 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
 
         CallNotificationDlls(Session, StartShellHandler);
         if StartUserShell(Session) == 0 {
-            WARN!(b"WL: WlxActivateUserShell() failed\n\0".as_ptr() as *const _);
+            ERR!("WL: WlxActivateUserShell() failed\n");
             break 'cleanup;
         }
         CallNotificationDlls(Session, PostShellHandler);
@@ -978,6 +995,10 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         (*Session).UserToken = core::ptr::null_mut();
         (*Session).LogonId = LuidNone;
     } else {
+        DbgPrint(b"[WINLOGON] logged on as %S, shell started\n\0".as_ptr() as *const i8, (*Session).UserName);
+        if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed) {
+            crate::winlogon::TryStartNetTest();
+        }
         SwitchDesktop((*Session).ApplicationDesktop);
         (*Session).LogonState = STATE_LOGGED_ON;
     }
@@ -1706,6 +1727,19 @@ unsafe extern "system" fn SASWindowProc(
                             wlxAction = WLX_SAS_ACTION_LOGOFF;
                         }
                         Action &= !(EWX_LOGOFF | EWX_FORCE);
+                    }
+
+                    // Not in the C: win32k also reports the logoff that winlogon asked for itself.
+                    // Once that is over there is nothing left to do; going on put up a second
+                    // logon prompt, or started a second automatic logon.
+                    if Flags & EWX_CALLER_WINLOGON != 0
+                        && WLX_LOGGINGOFF(wlxAction)
+                        && matches!(
+                            (*Session).LogonState,
+                            STATE_LOGGED_OFF | STATE_LOGGED_OFF_SAS
+                        )
+                    {
+                        return 1;
                     }
 
                     DoGenericAction(Session, wlxAction);

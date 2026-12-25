@@ -1,0 +1,8 @@
+# exports32: small subtests; what counts is that they run at all. Win10Exports and Wnf are graded, in
+# 64-bit and 32-bit.
+ntdll_apitest32.exe RtlLocale
+ntdll_apitest32.exe RtlGetProcessHeaps
+ntdll_apitest.exe Win10Exports
+ntdll_apitest32.exe Win10Exports
+ntdll_apitest.exe Wnf
+ntdll_apitest32.exe Wnf

@@ -316,8 +316,10 @@ pub unsafe extern "system" fn CDropTargetHelper_CreateInstance(
     hr
 }
 
-/// Mirrors CScopedSetObjectWithSite around the shlwapi drop helper.
-unsafe fn simulate_drop_with_site(
+/// `SH32_SimulateDropWithSite` [SHELL32.INTERNAL]: CScopedSetObjectWithSite around the shlwapi
+/// drop helper. File-static until upstream c891aefdcff made it shell32-wide for
+/// `CFolder::CopyMoveOperation`.
+pub unsafe fn SH32_SimulateDropWithSite(
     drop_target: *mut IDropTarget,
     data_object: *mut IDataObject,
     key_state: DWORD,
@@ -358,7 +360,7 @@ pub unsafe extern "system" fn SHSimulateDropOnClsid(
         return result;
     }
 
-    let result = simulate_drop_with_site(
+    let result = SH32_SimulateDropWithSite(
         drop_target,
         data_object,
         0,

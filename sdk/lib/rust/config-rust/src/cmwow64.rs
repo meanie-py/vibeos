@@ -28,6 +28,17 @@
 //! date, at the cost of not reproducing Windows' "32-bit app genuinely cannot
 //! see this key" behaviour. Revisit if we ever ship 32-bit-only components.
 //!
+//! A RELATIVE OPEN FALLS BACK TOO. A handle inside the view keeps its view, so
+//! `RegOpenKey(HKLM, "Software\Microsoft\Windows NT\CurrentVersion")` followed by
+//! `RegOpenKey(h, "drivers32")` misses as soon as any 32-bit program has created
+//! something under CurrentVersion: the first open finds the 32-bit key, and the
+//! second never crosses SOFTWARE. CmpParseKey then restarts the lookup at the
+//! 64-bit path (`CmpWow64ReparseMiss`), where the rule above applies again. Opens
+//! that ask for DELETE are left to miss: a program deleting a subkey it does not
+//! have must not delete the 64-bit one. KEY_ALL_ACCESS includes DELETE, so a relative
+//! open with it still gets "not found" where a read-only one succeeds: look here first
+//! when a 32-bit program cannot find a key that exists.
+//!
 //! The exemption list is deliberately tiny (see `CmpWow64IsSharedKey`), because
 //! the fallback already covers what an exemption would: a shared key that has
 //! no 32-bit copy resolves to the 64-bit one anyway.
@@ -35,7 +46,7 @@
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ddk::{
-    ACCESS_MASK, CmpConstructName, CmpFree, PACCESS_STATE, PCM_KEY_BODY,
+    ACCESS_MASK, CmpConstructName, CmpFree, ExFreePool, PACCESS_STATE, PCM_KEY_BODY,
     PCM_KEY_CONTROL_BLOCK, PUNICODE_STRING, _UNICODE_STRING,
 };
 use ntkrnl_sys::ex::*;
@@ -80,44 +91,7 @@ const REDIRECT_ROOT_LEN: usize = REDIRECT_ROOT.len() - 1;
 /// Length of `VIEW_NODE` in WCHARs, NUL excluded (leading separator included).
 const VIEW_NODE_LEN: usize = VIEW_NODE.len() - 1;
 
-/// ASCII-case-insensitive compare of two WCHAR runs. Registry path components
-/// on this path are ASCII (`\REGISTRY\MACHINE\SOFTWARE`, `WOW6432NODE`), so a
-/// full RtlUpcaseUnicodeString is not needed and would cost an allocation.
-#[inline]
-unsafe fn eq_ci(a: *const u16, b: *const u16, len: usize) -> bool {
-    for i in 0..len {
-        let mut ca = *a.add(i);
-        let mut cb = *b.add(i);
-        if (b'a' as u16..=b'z' as u16).contains(&ca) {
-            ca -= 0x20;
-        }
-        if (b'a' as u16..=b'z' as u16).contains(&cb) {
-            cb -= 0x20;
-        }
-        if ca != cb {
-            return false;
-        }
-    }
-    true
-}
-
-/// Is `Name[at..]` the start of a `WOW6432NODE` component? Used for
-/// idempotence: a caller that spelled the node itself must not get a second
-/// one spliced in, or `SOFTWARE\WOW6432NODE\WOW6432NODE` results.
-#[inline]
-unsafe fn is_view_node_at(Name: *const u16, NameLen: usize, at: usize) -> bool {
-    // VIEW_NODE carries a leading separator; compare against the bare name.
-    let node = VIEW_NODE.as_ptr().add(1);
-    let node_len = VIEW_NODE_LEN - 1;
-    if NameLen < at + node_len {
-        return false;
-    }
-    if !eq_ci(Name.add(at), node, node_len) {
-        return false;
-    }
-    // Must be a whole component, not a prefix of e.g. "Wow6432NodeX".
-    NameLen == at + node_len || *Name.add(at + node_len) == b'\\' as u16
-}
+use crate::cmparse::{key_name, key_parts};
 
 /// Does the parse want the 32-bit view? Reads the WoW64 selector bits, then
 /// clears them from the access state so they can never reach the access check.
@@ -183,17 +157,28 @@ unsafe fn CmpWow64IsCurrentProcess32Bit() -> bool {
 
 /// Subkeys of `\REGISTRY\MACHINE\SOFTWARE` that are NOT redirected.
 ///
-/// Only the view node itself, for now. Windows keeps a long shared list here
-/// (Policies, Registered Applications, parts of Classes...), but every entry on
-/// it exists to stop a 32-bit app being cut off from a key it needs — which the
-/// miss-fallback in `CmpParseKey` already does, for every key, without a table
-/// to keep in sync. What an exemption adds on top is that 32-bit *writes* also
-/// land in the shared key; add a name here when we find one that needs that.
+/// The view node itself, and `Classes`. Windows keeps a long shared list here
+/// (Policies, Registered Applications, parts of Classes...), but most entries on
+/// it exist to stop a 32-bit app being cut off from a key it needs — which the
+/// miss-fallback in `CmpParseKey` already does for opens, without a table to
+/// keep in sync. What an exemption adds is that 32-bit CREATES land in the shared
+/// key too; add a name here when a create needs that.
+///
+/// `Classes` needs it. ole32 reaches HKCR with NtCreateKey of
+/// `\REGISTRY\Machine\Software\Classes`; redirected, that create made an empty
+/// `WOW6432NODE\Classes`, every class lookup relative to the handle missed (no
+/// fallback below SOFTWARE), and no 32-bit process could resolve a ProgID or
+/// CLSID (comserv32: CO_E_CLASSSTRING for all five). Windows 7+ shares most of
+/// Classes and keeps a 32-bit copy of CLSID, Interface, DirectShow, Media Type and
+/// MediaFoundation, which its installers populate. Nothing populates ours, and our
+/// own servers register a system32 path that resolves per process, so one shared
+/// tree works for them. It is wrong for a third-party 32-bit server, whose
+/// registration replaces the 64-bit one (roadmap, "A 32-bit installer can break").
 #[inline]
-unsafe fn CmpWow64IsSharedKey(Name: *const u16, NameLen: usize) -> bool {
-    is_view_node_at(Name, NameLen, 0)
+fn CmpWow64IsSharedKey(name: &[u16]) -> bool {
+    // The view node constant includes a leading separator and a trailing NUL.
+    key_name::shared_view_component(name, &VIEW_NODE[1..VIEW_NODE_LEN])
 }
-
 
 /// A spliced remaining-name. Owns its pool buffer; `free()` is mandatory.
 pub(crate) struct CmpWow64Name {
@@ -208,6 +193,25 @@ impl CmpWow64Name {
             self.Buffer = core::ptr::null_mut();
         }
     }
+}
+
+/// The full name of `Kcb`, or null when the key is deleted. Free with `CmpFree`.
+unsafe fn construct_key_name(Kcb: PCM_KEY_CONTROL_BLOCK) -> PUNICODE_STRING {
+    // CmpConstructName walks the KCB parent chain and reads hive cells, so it
+    // needs the registry lock AND the KCB shared, with a delete check between —
+    // exactly the sequence CmpQueryKeyName uses (cmsysini.c). We are ahead of
+    // CmpParseKey's own locking here (CmpBuildHashStackAndLookupCache takes the
+    // registry lock), so this acquires and drops its own.
+    CmpLockRegistry();
+    CmpAcquireKcbLockShared(Kcb);
+    let Name = if (*Kcb).__bindgen_anon_1.Delete() != 0 {
+        core::ptr::null_mut()
+    } else {
+        CmpConstructName(Kcb)
+    };
+    CmpReleaseKcbLock(Kcb);
+    CmpUnlockRegistry();
+    Name
 }
 
 /// Build the redirected form of `RemainingName`, or return None if this open
@@ -231,8 +235,9 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
         return None;
     }
 
-    let RemBuf = (*RemainingName).Buffer;
-    let RemLen = (*RemainingName).Length as usize / core::mem::size_of::<u16>();
+    let remaining = *RemainingName;
+    let RemBuf = remaining.Buffer;
+    let RemLen = remaining.Length as usize / core::mem::size_of::<u16>();
     if RemBuf.is_null() || RemLen == 0 {
         return None;
     }
@@ -242,40 +247,22 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
         return None;
     }
 
-
-    // CmpConstructName walks the KCB parent chain and reads hive cells, so it
-    // needs the registry lock AND the KCB shared, with a delete check between —
-    // exactly the sequence CmpQueryKeyName uses (cmsysini.c). We are ahead of
-    // CmpParseKey's own locking here (CmpBuildHashStackAndLookupCache takes the
-    // registry lock), so this acquires and drops its own.
-    CmpLockRegistry();
-    CmpAcquireKcbLockShared(Kcb);
-    let ParentName = if (*Kcb).__bindgen_anon_1.Delete() != 0 {
-        core::ptr::null_mut()
-    } else {
-        CmpConstructName(Kcb)
-    };
-    CmpReleaseKcbLock(Kcb);
-    CmpUnlockRegistry();
-
+    let ParentName = construct_key_name(Kcb);
     if ParentName.is_null() {
         return None;
     }
-    let ParentLen = (*ParentName).Length as usize / core::mem::size_of::<u16>();
-    let ParentBuf = (*ParentName).Buffer;
-
-    // The parent must be a PROPER ancestor of the redirect root: its path is a
-    // prefix of the root, and the root continues with a separator.
-    let matched = ParentLen < REDIRECT_ROOT_LEN
-        && !ParentBuf.is_null()
-        && eq_ci(ParentBuf, REDIRECT_ROOT.as_ptr(), ParentLen)
-        && REDIRECT_ROOT[ParentLen] == b'\\' as u16;
-
+    // CmpConstructName returned a private, initialized allocation. Only a
+    // slice of the static redirect root may outlive the parent allocation.
+    let wanted = if (*ParentName).Buffer.is_null() {
+        None
+    } else {
+        key_parts(*ParentName)
+            .with_units(|parent| key_name::after_parent(&REDIRECT_ROOT[..REDIRECT_ROOT_LEN], parent))
+            .ok()
+            .flatten()
+    };
     CmpFree(ParentName as PVOID, 0);
-
-    if !matched {
-        return None;
-    }
+    let wanted = wanted?;
 
     // Ob hands the remaining name over in two different shapes, and both occur
     // on every boot: WITH a leading separator when the open was by absolute
@@ -284,32 +271,11 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
     // remaining `SYSTEM\...`). Assuming the second shape is what made the first
     // cut of this feature inert: every absolute open compared `\Machine\Softwar`
     // against `MACHINE\SOFTWARE` and silently declined to redirect.
-    let mut Lead: usize = 0;
-    while Lead < RemLen && *RemBuf.add(Lead) == b'\\' as u16 {
-        Lead += 1;
-    }
-
-    // How much of the root the remaining name still has to supply. The +1 skips
-    // the separator that joins parent and remaining name.
-    let Want = REDIRECT_ROOT_LEN - (ParentLen + 1);
-    let split = Lead + Want;
-    if split > RemLen {
-        return None;
-    }
-
-    // RemainingName must actually spell the rest of the root...
-    if !eq_ci(RemBuf.add(Lead), REDIRECT_ROOT.as_ptr().add(ParentLen + 1), Want) {
-        return None;
-    }
-    // ...and stop on a component boundary.
-    if split != RemLen && *RemBuf.add(split) != b'\\' as u16 {
-        return None;
-    }
-
-    // Already inside a view, or naming a shared key: leave it alone.
-    if split != RemLen && CmpWow64IsSharedKey(RemBuf.add(split + 1), RemLen - split - 1) {
-        return None;
-    }
+    // Ob owns the captured parse name for the entire call. Keep only a
+    // checked offset before allocating and copying into the new buffer.
+    let split = key_parts(remaining)
+        .with_units(|text| key_name::redirect_split(text, wanted, CmpWow64IsSharedKey))
+        .ok()??;
 
     // Splice: <root remainder> \WOW6432NODE <rest>
     let NewLen = RemLen + VIEW_NODE_LEN;
@@ -336,4 +302,98 @@ pub(crate) unsafe fn CmpWow64BuildRedirectedName(
     Name.MaximumLength = Bytes as u16;
 
     Some(CmpWow64Name { Name, Buffer: NewBuf })
+}
+
+/// `RemainingName`, relative to a key inside the 32-bit view, was not found:
+/// replace `CompleteName` with the same key's 64-bit path. True means the caller
+/// returns STATUS_REPARSE, and Ob looks the new name up from the root, as it does
+/// for a registry symbolic link.
+///
+/// # Safety
+/// The arguments are the parse procedure's own; `CompleteName` owns a pool buffer
+/// (`CmpGetSymbolicLink` replaces it the same way), and `RemainingName` may point
+/// into it.
+pub(crate) unsafe fn CmpWow64ReparseMiss(
+    ParseObject: PVOID,
+    AccessState: PACCESS_STATE,
+    CompleteName: PUNICODE_STRING,
+    RemainingName: PUNICODE_STRING,
+) -> bool {
+    const DELETE: ACCESS_MASK = 0x0001_0000;
+
+    let ParseObject = opaque_ptr(ParseObject);
+    let CompleteName = opaque_ptr(CompleteName);
+    let RemainingName = opaque_ptr(RemainingName);
+
+    if ParseObject.is_null() || CompleteName.is_null() || RemainingName.is_null() {
+        return false;
+    }
+    if !AccessState.is_null()
+        && ((*AccessState).RemainingDesiredAccess | (*AccessState).OriginalDesiredAccess) & DELETE != 0
+    {
+        return false;
+    }
+    let Kcb: PCM_KEY_CONTROL_BLOCK = (*(ParseObject as PCM_KEY_BODY)).KeyControlBlock;
+    if Kcb.is_null() {
+        return false;
+    }
+
+    let ParentName = construct_key_name(Kcb);
+    if ParentName.is_null() {
+        return false;
+    }
+    let root = &REDIRECT_ROOT[..REDIRECT_ROOT_LEN];
+    let separator = [b'\\' as u16];
+    let replaced = key_parts(*ParentName)
+        .with_units(|parent| {
+            let below = key_name::below_view(root, &VIEW_NODE[..VIEW_NODE_LEN], parent)?;
+            key_parts(*RemainingName)
+                .with_units(|rest| {
+                    let rest = &rest[rest.iter().take_while(|&&c| c == separator[0]).count()..];
+                    // The node itself has no 64-bit counterpart.
+                    if rest.is_empty()
+                        || (below.is_empty()
+                            && key_name::first_component_is(rest, &VIEW_NODE[1..VIEW_NODE_LEN]))
+                    {
+                        return None;
+                    }
+                    pool_name(&[root, below, &separator, rest])
+                })
+                .ok()
+                .flatten()
+        })
+        .ok()
+        .flatten();
+    CmpFree(ParentName as PVOID, 0);
+
+    let Some(Name) = replaced else {
+        return false;
+    };
+    ExFreePool((*CompleteName).Buffer as PVOID);
+    *CompleteName = Name;
+    true
+}
+
+/// Concatenate `parts` into a NUL-terminated pool string.
+unsafe fn pool_name(parts: &[&[u16]]) -> Option<_UNICODE_STRING> {
+    let units: usize = parts.iter().map(|p| p.len()).sum();
+    let bytes = (units + 1) * core::mem::size_of::<u16>();
+    if bytes > u16::MAX as usize {
+        return None;
+    }
+    let buffer = ExAllocatePoolWithTag(PagedPool, bytes, TAG_WOW64_REDIRECT) as PWSTR;
+    if buffer.is_null() {
+        return None;
+    }
+    let mut at = buffer;
+    for part in parts {
+        core::ptr::copy_nonoverlapping(part.as_ptr(), at, part.len());
+        at = at.add(part.len());
+    }
+    *at = 0;
+    let mut name: _UNICODE_STRING = core::mem::zeroed();
+    name.Buffer = buffer;
+    name.Length = (bytes - core::mem::size_of::<u16>()) as u16;
+    name.MaximumLength = bytes as u16;
+    Some(name)
 }

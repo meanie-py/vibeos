@@ -278,6 +278,45 @@ def test_glob_ties_are_read_per_arch_from_the_islands(tmp_path):
     assert pr.glob_ties(src, src / "m", sys_src) == {"KeGetCurrentIrql": ["x86"]}
 
 
+def test_a_header_beside_a_kept_c_tu_is_the_modules_not_the_platforms(tmp_path, monkeypatch):
+    """dmband keeps dmusic's dmobject.c C; dmobject.h's stream_reset_chunk_data inline was
+    routed to "the -sys crate's job", which no -sys crate will ever do."""
+    repo = tmp_path
+    (repo / "dll" / "dmband").mkdir(parents=True)
+    (repo / "dll" / "dmband" / "track.c").write_text("int f(void) { return srcd(0); }\n")
+    shared = repo / "dll" / "dmusic"
+    shared.mkdir(parents=True)
+    (shared / "dmobject.c").write_text("int g(void) { return 0; }\n")
+    header = shared / "dmobject.h"
+    header.write_text("static inline int\nsrcd(int a)\n{\n    return a;\n}\n")
+    monkeypatch.setattr(port, "REPO", repo)
+    monkeypatch.setattr(
+        macro_authority, "included_headers", lambda root, src, arch="amd64": {header}
+    )
+    state = {
+        "module_dir": "dll/dmband",
+        "tus": ["dll/dmband/track.c"],
+        "keep_c": ["dll/dmusic/dmobject.c"],
+        "stages": [{"stage": "resolve", "undefined": ["srcd"]}],
+    }
+    units, skipped = port.discover_header_units(state)
+    assert units == {"dll/dmusic/dmobject.h": "dll/dmband/track.c"} and not skipped
+
+
+def test_keep_c_tus_count_as_linked_definitions(tmp_path, monkeypatch):
+    """A function a --keep-c TU defines links into the same image: an extern, not a
+    "header inline (port it ...)" refusal."""
+    (tmp_path / "dmusic").mkdir()
+    (tmp_path / "dmusic" / "dmobject.c").write_text(
+        "HRESULT dmobject_init(void *o)\n{\n    return 0;\n}\n"
+        "static int helper(void)\n{\n    return 1;\n}\n"
+    )
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    got = port._keep_c_defined({"keep_c": ["dmusic/dmobject.c"]})
+    assert "dmobject_init" in got
+    assert port._keep_c_defined({}) == set()
+
+
 def test_a_header_beside_a_compiled_sibling_tu_is_the_modules(tmp_path, monkeypatch):
     """d3d10 compiles d3dcompiler_43's utils.c, so d3dcompiler_43/utils.h's inline
     `read_u32` is d3d10's to translate, not "a platform header, the -sys crate's job"."""

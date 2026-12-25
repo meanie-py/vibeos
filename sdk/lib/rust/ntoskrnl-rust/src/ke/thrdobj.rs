@@ -101,7 +101,8 @@ const THREAD_ALERT_INCREMENT: KPRIORITY = 0x2;
 const IO_NO_INCREMENT: KPRIORITY = 0;
 const MUTANT_INCREMENT: KPRIORITY = 1;
 
-const MaximumWorkQueue: usize = 3; // header value; the hand copy said 7
+// extypes.h adds 4 queues only at NTDDI >= WIN8; ntos.cmake builds ntoskrnl at 0x05020400.
+const MaximumWorkQueue: usize = 3;
 const HyperCriticalWorkQueue: usize = 2;
 
 const OriginalApcEnvironment: usize = 0;
@@ -148,7 +149,7 @@ macro_rules! ASSERT {
 }
 
 macro_rules! UNIMPLEMENTED {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED!() };
 }
 
 macro_rules! UNREFERENCED_PARAMETER {
@@ -925,7 +926,8 @@ pub unsafe extern "system" fn KeCapturePersistentThreadState(
 ) {
     let CurrentThread = opaque_ptr(CurrentThread);
     let ThreadState = opaque_ptr(ThreadState);
-    unimplemented!();
+    // thrdobj.c: UNIMPLEMENTED, a DBG=1 notice; the C returns. `unimplemented!()` panicked.
+    UNIMPLEMENTED!();
 }
 
 #[no_mangle]
@@ -987,7 +989,7 @@ pub unsafe extern "system" fn KeRevertToUserAffinityThread() {
     (*CurrentThread).IdealProcessor = *kt_UserIdealProcessor(CurrentThread);
     *kt_SystemAffinityActive(CurrentThread) = 0;
 
-    Prcb = KeGetCurrentPrcb();
+    Prcb = ntkrnl_sys::cpu::pinned_prcb();
     if ((*Prcb).SetMember & (*CurrentThread).Affinity) == 0 {
         KiAcquirePrcbLock(Prcb);
 
@@ -1084,7 +1086,7 @@ pub unsafe extern "system" fn KeSetSystemAffinityThread(Affinity: KAFFINITY) {
         (*CurrentThread).IdealProcessor = KeFindNextRightSetAffinity((*CurrentThread).IdealProcessor, Affinity);
     }
 
-    Prcb = KeGetCurrentPrcb();
+    Prcb = ntkrnl_sys::cpu::pinned_prcb();
     if ((*Prcb).SetMember & (*CurrentThread).Affinity) == 0 {
         KiAcquirePrcbLock(Prcb);
 
@@ -1326,7 +1328,7 @@ pub unsafe extern "system" fn KeTerminateThread(Increment: KPRIORITY) {
     KiRundownThread(Thread);
 
     KiReleaseDispatcherLockFromSynchLevel();
-    KiSwapThread(Thread, KeGetCurrentPrcb());
+    KiSwapThread(Thread, ntkrnl_sys::cpu::pinned_prcb());
 }
 
 // ============================================================================

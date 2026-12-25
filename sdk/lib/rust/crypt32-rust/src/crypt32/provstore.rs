@@ -12,7 +12,7 @@ pub static CRYPT_OID_OPEN_STORE_PROV_FUNC: [::core::ffi::c_char; 21] = unsafe {
     ::core::mem::transmute::<[u8; 21], [::core::ffi::c_char; 21]>(*b"CertDllOpenStoreProv\0")
 };
 
-static mut ProvStoreVtbl: store_vtbl_t = unsafe {
+static mut ProvStoreVtbl: store_vtbl_t =
     store_vtbl_t {
         addref: Some(ProvStore_addref as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE) -> ()),
         release: Some(
@@ -100,8 +100,7 @@ static mut ProvStoreVtbl: store_vtbl_t = unsafe {
                     as unsafe extern "C" fn(*mut WINECRYPT_CERTSTORE, *mut context_t) -> BOOL,
             ),
         },
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(crypt): debug channel is provided by the DPRINT1!/ERR!/WARN! macros.
 
@@ -137,13 +136,14 @@ unsafe extern "C" fn ProvStore_release(cert_store: *mut WINECRYPT_CERTSTORE, fla
     let store: *mut WINE_PROVIDERSTORE = cert_store as *mut WINE_PROVIDERSTORE;
     let mut ref_0: LONG;
 
-    if flags != 0 {
+    if flags & !CERT_CLOSE_STORE_FORCE_FLAG != 0 {
         FIXME!("Unimplemented flags %lx\n", flags);
     }
 
     ref_0 = InterlockedDecrement(core::ptr::addr_of_mut!((*store).hdr.ref_) as *mut ::core::ffi::c_long) as LONG;
 
-    if ref_0 != 0 {
+    // wine-11.x: CERT_CLOSE_STORE_FORCE_FLAG frees the store whatever its refcount
+    if ref_0 != 0 && flags & CERT_CLOSE_STORE_FORCE_FLAG == 0 {
         return ERROR_SUCCESS;
     }
 

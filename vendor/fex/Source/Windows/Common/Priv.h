@@ -56,10 +56,15 @@ public:
 };
 
 
-#define UNIMPLEMENTED()                        \
-  do {                                         \
-    NtTerminateProcess(NtCurrentProcess(), 0); \
-    __fastfail(0);                             \
+// VIBEOS PATCH (unimplemented is an error): upstream exits with 0 and says nothing, so a guest
+// that died here, abort() included, looked like one that had finished.
+#define UNIMPLEMENTED()                                                                      \
+  do {                                                                                       \
+    DbgPrint("[FEX] pid %u: %s is not implemented (%s:%d); ending the process\n",            \
+             static_cast<unsigned>(reinterpret_cast<uintptr_t>(GetCurrentTEB()->ClientId.UniqueProcess)), \
+             __func__, __FILE_NAME__, __LINE__);                                            \
+    NtTerminateProcess(NtCurrentProcess(), static_cast<LONG>(0xC0000002)); /* STATUS_NOT_IMPLEMENTED */ \
+    __fastfail(0);                                                                           \
   } while (0)
 
 #define DLLEXPORT_FUNC(Ret, Name, Args) \

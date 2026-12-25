@@ -91,7 +91,14 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
     // TRACE("LogonType %lu\n", LogonType);
     TRACE!(b"LogonType %lu\n\0".as_ptr() as *const u8 as *const i8, LogonType);
 
+    // The session stays listed when this fails, and LsapDeleteLogonSession frees its buffers, so
+    // the failure paths below clear each one they free.
     (*Session).LogonType = LogonType;
+
+    // RtlValidateUnicodeString accepts NULL, but both names are read below.
+    if UserName.is_null() || LogonDomain.is_null() {
+        return STATUS_INVALID_PARAMETER;
+    }
 
     Status = RtlValidateUnicodeString(0u32, UserName as PCUNICODE_STRING);
     if !(Status >= 0) {
@@ -122,6 +129,7 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
         // Cleanup and fail
         if !(*Session).UserName.Buffer.is_null() {
             RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).UserName.Buffer as PVOID);
+            (*Session).UserName.Buffer = core::ptr::null_mut();
         }
         return STATUS_INVALID_PARAMETER;
     }
@@ -139,6 +147,7 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
             // Cleanup and fail
             if !(*Session).UserName.Buffer.is_null() {
                 RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).UserName.Buffer as PVOID);
+                (*Session).UserName.Buffer = core::ptr::null_mut();
             }
             return STATUS_INSUFFICIENT_RESOURCES;
         }
@@ -167,9 +176,11 @@ pub unsafe extern "C" fn LsapSetLogonSessionData(
         // Cleanup and fail
         if !(*Session).LogonDomain.Buffer.is_null() {
             RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).LogonDomain.Buffer as PVOID);
+            (*Session).LogonDomain.Buffer = core::ptr::null_mut();
         }
         if !(*Session).UserName.Buffer.is_null() {
             RtlFreeHeap(RtlGetProcessHeap(), 0, (*Session).UserName.Buffer as PVOID);
+            (*Session).UserName.Buffer = core::ptr::null_mut();
         }
         return STATUS_INSUFFICIENT_RESOURCES;
     }

@@ -103,7 +103,7 @@ pub static mut IID_ITextHost2: GUID = _GUID {
 
 static mut typelib: *mut ITypeLib = ::core::ptr::null::<ITypeLib>() as *mut ITypeLib;
 
-static mut tid_ids: [*const IID; 6] = unsafe {
+static mut tid_ids: [*const IID; 6] =
     [
         &raw const GUID_NULL,
         &raw const IID_ITextDocument,
@@ -111,8 +111,7 @@ static mut tid_ids: [*const IID; 6] = unsafe {
         &raw const IID_ITextSelection,
         &raw const IID_ITextFont,
         &raw const IID_ITextPara,
-    ]
-};
+    ];
 
 static mut typeinfos: [*mut ITypeInfo; 6] = [::core::ptr::null::<ITypeInfo>() as *mut ITypeInfo; 6];
 
@@ -1553,7 +1552,7 @@ unsafe extern "system" fn IRichEditOle_fnGetObjectCount(mut iface: *mut IRichEdi
 
 unsafe extern "system" fn IRichEditOle_fnHandsOffStorage(iface: *mut IRichEditOle, iob: LONG) -> HRESULT {
     let services: *mut text_services = impl_from_IRichEditOle(iface);
-    FIXME!("stub {:p}\n", services);
+    FIXME!("stub %p\n", services);
     let _ = iob;
     return E_NOTIMPL;
 }
@@ -3711,6 +3710,9 @@ unsafe extern "system" fn TextPara_SetStyle(iface: *mut ITextPara, value: LONG) 
 unsafe extern "system" fn TextPara_GetAlignment(iface: *mut ITextPara, value: *mut LONG) -> HRESULT {
     let mut This: *mut ITextParaImpl = impl_from_ITextPara(iface);
     WINE_FIXME!("(%p)->(%p)\n", This, value);
+    if !value.is_null() {
+        *value = 0;
+    }
     return E_NOTIMPL;
 }
 

@@ -1,5 +1,9 @@
 # `vibeos-lint`: the source lint suite as one Rust binary
 
+**Status (2026-12-20): landed; reference.** The source suite runs from the Rust binary. "Batches 5-8" below lists the
+checks that stay in Python. Owner: lint-rs. **Open:** the single-digit latency target and more memory reduction (last sections).
+"The problem, measured" describes the suite before the rewrite.
+
 **Opened 2026-10-16** (user's call). Worktree `/home/curi/Projects/os-playground/vibeos-lint`,
 branch `lint-rs`. Read `AGENTS.md` first: every rule there applies to this lane.
 
@@ -403,8 +407,9 @@ the original scanners' behavior. No baseline or OS source changed.
 
 Python scanner entrypoints and their dedicated pytest files are retired. The
 translation pipeline keeps pure case-pattern helpers in `tools/case_patterns.py`;
-the separate declaration fixer remains in `tools/fix_cc_mismatch.py`, with its
-write-path controls. Those utilities do not run as source lint stages.
+the declaration fixer is `vibeos-lint --fix-cc-mismatch` (ported 2026-12-08; it shares
+the scanner's regexes and i386 file filter, so the two judge one declaration set), and
+does not run as a source lint stage.
 
 Additional candidate plugins and shared compiler/history/module facts are
 checkpointed on this branch, but are not routed until their own parity is proven.

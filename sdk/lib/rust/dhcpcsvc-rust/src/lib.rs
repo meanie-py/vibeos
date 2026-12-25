@@ -38,6 +38,9 @@ pub mod dhcp {
 }
 
 #[allow(clippy::module_inception)]
+// util.c's C-variadic log entries (va_entry! thunks over the `_v` twins in dhcp/util.rs).
+mod va_entries;
+
 pub mod dhcpcsvc {
     pub mod dhcpcsvc; // the service entry (ServiceMain) + RPC server glue
 }
@@ -47,7 +50,3 @@ pub mod dhcpcsvc {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

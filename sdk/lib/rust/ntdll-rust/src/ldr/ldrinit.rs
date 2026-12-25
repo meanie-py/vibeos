@@ -4,6 +4,7 @@
 
 use ntdll_sys::nt::*;
 use core::ffi::c_void;
+use super::resources::HeapBlock;
 
 // w! — NUL-terminated UTF-16 array from an ASCII literal (2-aligned 'static;
 // a b"...\0" byte string cast to *const u16 is both ANSI-not-wide and
@@ -579,11 +580,10 @@ pub unsafe extern "system" fn LdrQueryImageFileKeyOption(
     let mut KeyInfo: [ULONG; 256] = [0; 256];
     let mut ValueNameString: _UNICODE_STRING = core::mem::zeroed();
     let mut IntegerString: _UNICODE_STRING = core::mem::zeroed();
-    let KeyInfoSize: ULONG;
     let mut ResultSize: ULONG = 0;
     let mut KeyValueInformation: PKEY_VALUE_PARTIAL_INFORMATION =
         KeyInfo.as_mut_ptr() as PKEY_VALUE_PARTIAL_INFORMATION;
-    let mut FreeHeap: BOOLEAN = 0u8;
+    let mut key_storage = None;
     let mut Status: NTSTATUS;
 
     Status = RtlInitUnicodeStringEx(&mut ValueNameString, ValueName);
@@ -601,23 +601,31 @@ pub unsafe extern "system" fn LdrQueryImageFileKeyOption(
     );
 
     if Status == STATUS_BUFFER_OVERFLOW {
-        KeyInfoSize = core::mem::size_of::<KEY_VALUE_PARTIAL_INFORMATION>() as ULONG
-            + (*KeyValueInformation).DataLength;
-        KeyValueInformation =
-            RtlAllocateHeap(RtlGetProcessHeap(), 0, KeyInfoSize as _) as PKEY_VALUE_PARTIAL_INFORMATION;
-        if !KeyValueInformation.is_null() {
-            Status = ZwQueryValueKey(
-                KeyHandle,
-                &mut ValueNameString,
-                KeyValuePartialInformation,
-                KeyValueInformation as PVOID,
-                KeyInfoSize,
-                &mut ResultSize,
-            );
-            FreeHeap = 1u8;
-        } else {
-            Status = STATUS_NO_MEMORY;
-        }
+        let Some(bytes) = (*KeyValueInformation).DataLength.checked_add(
+            core::mem::size_of::<KEY_VALUE_PARTIAL_INFORMATION>() as ULONG,
+        ) else {
+            return STATUS_NO_MEMORY;
+        };
+        // Only the overflow retry uses the process heap. Keep the original
+        // allocation through conversion, even on a failed second query.
+        let Some(block) = HeapBlock::allocate(
+            RtlGetProcessHeap(),
+            bytes as usize,
+            |heap, size| RtlAllocateHeap(heap, 0, size as SIZE_T),
+            |heap, base| { RtlFreeHeap(heap, 0, base); },
+        ) else {
+            return STATUS_NO_MEMORY;
+        };
+        KeyValueInformation = block.as_ptr() as PKEY_VALUE_PARTIAL_INFORMATION;
+        key_storage = Some(block);
+        Status = ZwQueryValueKey(
+            KeyHandle,
+            &mut ValueNameString,
+            KeyValuePartialInformation,
+            KeyValueInformation as PVOID,
+            bytes,
+            &mut ResultSize,
+        );
     }
 
     if NT_SUCCESS(Status) {
@@ -690,9 +698,7 @@ pub unsafe extern "system" fn LdrQueryImageFileKeyOption(
         }
     }
 
-    if FreeHeap != 0 {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, KeyValueInformation as PVOID);
-    }
+    drop(key_storage);
 
     Status
 }
@@ -755,7 +761,9 @@ pub unsafe extern "system" fn LdrpFetchAddressOfSecurityCookie(BaseAddress: PVOI
     let mut DirSize: ULONG = 0;
     let mut Cookie: PVOID = core::ptr::null_mut();
 
-    if RtlImageNtHeader(BaseAddress).is_null() {
+    // A foreign image's cookie is its own loader's to set, and a PE32's load config has GuardFlags
+    // where the 64-bit layout has SecurityCookie.
+    if RtlImageNtHeader(BaseAddress).is_null() || crate::ldr::ldrutils::LdrpIsForeignMachineImage(BaseAddress) {
         return core::ptr::null_mut();
     }
 
@@ -795,7 +803,7 @@ pub unsafe extern "system" fn LdrpInitializeThread(_Context: PCONTEXT) {
     let Status: NTSTATUS;
     let mut EntryPoint: PVOID;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     Status = RtlAllocateActivationContextStack(core::ptr::addr_of_mut!(
         (*NtCurrentTeb()).ActivationContextStackPointer
@@ -898,7 +906,7 @@ pub unsafe extern "system" fn LdrpInitializeThread(_Context: PCONTEXT) {
         }
     }
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 }
 
 #[no_mangle]
@@ -922,21 +930,27 @@ pub unsafe extern "system" fn LdrpRunInitializeRoutines(Context: PCONTEXT) -> NT
     LdrpEnsureLoaderLockIsHeld();
 
     Count = LdrpClearLoadInProgress();
-    if Count != 0 {
-        if Count > 16 {
-            LdrRootEntry = RtlAllocateHeap(
-                LdrpHeap,
-                0,
-                ((Count as usize) * core::mem::size_of::<PLDR_DATA_TABLE_ENTRY>()) as _,
-            ) as *mut PLDR_DATA_TABLE_ENTRY;
-            if LdrRootEntry.is_null() {
-                return STATUS_NO_MEMORY;
-            }
-        } else {
-            LdrRootEntry = LocalArray.as_mut_ptr();
-        }
-    } else {
+    // The list snapshot stays live through every nested initializer. Retain
+    // the allocating loader heap even if a callback changes loader state.
+    let root_storage;
+    if Count == 0 {
         LdrRootEntry = core::ptr::null_mut();
+    } else if Count as usize <= LocalArray.len() {
+        LdrRootEntry = LocalArray.as_mut_ptr();
+    } else {
+        let Ok(layout) = core::alloc::Layout::array::<PLDR_DATA_TABLE_ENTRY>(Count as usize) else {
+            return STATUS_NO_MEMORY;
+        };
+        let Some(block) = HeapBlock::allocate(
+            LdrpHeap,
+            layout.size(),
+            |heap, bytes| RtlAllocateHeap(heap, 0, bytes as SIZE_T),
+            |heap, base| { RtlFreeHeap(heap, 0, base); },
+        ) else {
+            return STATUS_NO_MEMORY;
+        };
+        root_storage = block;
+        LdrRootEntry = root_storage.as_ptr().cast();
     }
 
     ListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InInitializationOrderModuleList);
@@ -1120,10 +1134,6 @@ pub unsafe extern "system" fn LdrpRunInitializeRoutines(Context: PCONTEXT) -> NT
 
     LdrpTopLevelDllBeingLoadedTeb = OldTldTeb;
 
-    if LdrRootEntry != LocalArray.as_mut_ptr() {
-        RtlFreeHeap(LdrpHeap, 0, LdrRootEntry as PVOID);
-    }
-
     Status
 }
 
@@ -1154,7 +1164,7 @@ pub unsafe extern "system" fn LdrShutdownProcess() -> NTSTATUS {
     LdrpShutdownThreadId = (*NtCurrentTeb()).RealClientId.UniqueThread;
     LdrpShutdownInProgress = 1u8;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     if (*SharedUserData).TraceLogging != 0 {
         // FIXME
@@ -1233,7 +1243,7 @@ pub unsafe extern "system" fn LdrShutdownProcess() -> NTSTATUS {
         RtlDeactivateActivationContextUnsafeFast(core::ptr::addr_of_mut!(ActCtx));
     }
 
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 
     STATUS_SUCCESS
 }
@@ -1249,7 +1259,7 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         core::mem::zeroed();
     let mut EntryPoint: PVOID;
 
-    RtlEnterCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    let loader = super::enter_loader_section(false);
 
     ListHead = core::ptr::addr_of_mut!((*crate::ldr::ldrinit::LdrpLdrData()).InInitializationOrderModuleList);
     NextEntry = (*ListHead).Blink;
@@ -1335,7 +1345,7 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
     }
 
     LdrpFreeTls();
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(LdrpLoaderLock));
+    drop(loader);
 
     if !(*Teb).TlsExpansionSlots.is_null() {
         RtlFreeHeap(RtlGetProcessHeap(), 0, (*Teb).TlsExpansionSlots as PVOID);
@@ -1356,11 +1366,15 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
 
         n = 1;
         while n <= FlsHighIndex {
-            let raw_cb: PVOID = (*(*NtCurrentTeb()).ProcessEnvironmentBlock)
-                .FlsCallback
-                .offset(n as isize)
-                .read();
-            lpCallback = core::mem::transmute::<PVOID, PFLS_CALLBACK_FUNCTION>(raw_cb);
+            // PEB.FlsCallback holds FLS_CALLBACK_INFO pairs {Callback, Unknown}, the layout
+            // both allocators write (kernel32 FlsAlloc, RtlFlsAllocEx). Indexing it as single
+            // pointers read slot n's callback from pair n/2: with chrome_elf in slot 1 and
+            // chrome.exe in slot 2, chrome_elf's UCRT destroy_fls ran on chrome.exe's ptd and
+            // freed chrome.exe's static exception-action table, and PartitionAlloc's free CHECK
+            // fired (the ~46% crashpad-handler int3 at chrome_elf+0x11d0c1).
+            let callbacks = (*(*NtCurrentTeb()).ProcessEnvironmentBlock).FlsCallback
+                as *const crate::rtl::fls::FLS_CALLBACK_INFO;
+            lpCallback = (*callbacks.add(n as usize)).Callback;
             if lpCallback.is_some() && !(*core::ptr::addr_of!((*pFlsData).Data).cast::<PVOID>().add(n as usize)).is_null() {
                 (lpCallback.unwrap())(*core::ptr::addr_of!((*pFlsData).Data).cast::<PVOID>().add(n as usize));
             }
@@ -1815,6 +1829,8 @@ pub unsafe extern "system" fn LdrpInitializeDotLocalSupport(ProcessParameters: P
         + LdrpDotLocal.Length as u32
         + core::mem::size_of::<u16>() as u32;
 
+    // Keep the allocation separate from the mutable string descriptor.
+    let storage;
     if RequiredSize as usize <= core::mem::size_of_val(&LocalBuffer) {
         RtlInitEmptyUnicodeString(
             &mut DotLocal,
@@ -1822,13 +1838,18 @@ pub unsafe extern "system" fn LdrpInitializeDotLocalSupport(ProcessParameters: P
             core::mem::size_of_val(&LocalBuffer) as u16,
         );
     } else if RequiredSize <= 0xFFFE {
-        DotLocal.Buffer = RtlAllocateHeap(RtlGetProcessHeap(), 0, RequiredSize as _) as *mut u16;
-        DotLocal.Length = 0;
-        DotLocal.MaximumLength = RequiredSize as u16;
+        let Some(block) = HeapBlock::allocate(
+            RtlGetProcessHeap(),
+            RequiredSize as usize,
+            |heap, size| RtlAllocateHeap(heap, 0, size as SIZE_T),
+            |heap, base| { RtlFreeHeap(heap, 0, base); },
+        ) else {
+            return;
+        };
+        storage = block;
+        RtlInitEmptyUnicodeString(&mut DotLocal, storage.as_ptr().cast(), RequiredSize as u16);
     } else {
-        DotLocal.Buffer = core::ptr::null_mut();
-        DotLocal.Length = 0;
-        DotLocal.MaximumLength = 0;
+        return;
     }
 
     if !DotLocal.Buffer.is_null() {
@@ -1841,10 +1862,6 @@ pub unsafe extern "system" fn LdrpInitializeDotLocalSupport(ProcessParameters: P
             if RtlDoesFileExists_UStr(&mut DotLocal) != 0 {
                 (*ProcessParameters).Flags |= RTL_USER_PROCESS_PARAMETERS_PRIVATE_DLL_PATH;
             }
-        }
-
-        if DotLocal.Buffer != LocalBuffer.as_mut_ptr() {
-            RtlFreeHeap(RtlGetProcessHeap(), 0, DotLocal.Buffer as *mut core::ffi::c_void);
         }
     }
 }
@@ -2228,7 +2245,7 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
             -1isize as HANDLE,
             ProcessAffinityMask,
             core::ptr::addr_of_mut!((*Peb).ImageProcessAffinityMask) as PVOID,
-            core::mem::size_of_val(&(*Peb).ImageProcessAffinityMask) as ULONG,
+            core::mem::size_of::<ULONG_PTR>() as ULONG,
         );
     }
 
@@ -2267,9 +2284,8 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
         TLS_MINIMUM_AVAILABLE,
     );
     RtlSetBit(&mut TlsBitMap, 0);
-    /* arm64: the slot ntdll's own `_errno` lives in (crtexports.rs), taken
+    /* The slot ntdll's own `_errno` lives in (crtexports.rs), taken
      * before anything can TlsAlloc it. */
-    #[cfg(target_arch = "aarch64")]
     RtlSetBit(&mut TlsBitMap, crate::crtexports::NTDLL_TLS_ERRNO);
     RtlInitializeBitMap(
         &mut TlsExpansionBitMap,
@@ -2300,13 +2316,26 @@ pub unsafe extern "system" fn LdrpInitializeProcess(
         HeapFlags |= HEAP_CREATE_ALIGN_16;
     }
 
+    // The heap sizes, at the width the image declares, like the load config above. The 64-bit
+    // view of a PE32 header finds LoaderFlags and NumberOfRvaAndSizes in SizeOfHeapReserve and
+    // the export directory in SizeOfHeapCommit, so under WoW64 an i386 exe that exports anything
+    // asked for terabytes and died here with STATUS_NO_MEMORY (ntdll_apitest32, 2026-12-22).
+    let (HeapReserve, HeapCommit) = {
+        let h32 = NtHeader as PIMAGE_NT_HEADERS32;
+        if (*h32).OptionalHeader.Magic as u32 == IMAGE_NT_OPTIONAL_HDR32_MAGIC {
+            ((*h32).OptionalHeader.SizeOfHeapReserve as SIZE_T, (*h32).OptionalHeader.SizeOfHeapCommit as SIZE_T)
+        } else {
+            ((*NtHeader).OptionalHeader.SizeOfHeapReserve as SIZE_T, (*NtHeader).OptionalHeader.SizeOfHeapCommit as SIZE_T)
+        }
+    };
+
     /* Setup the Heap */
     RtlInitializeHeapManager();
     (*Peb).ProcessHeap = RtlCreateHeap(
         HeapFlags,
         core::ptr::null_mut(),
-        (*NtHeader).OptionalHeader.SizeOfHeapReserve as SIZE_T,
-        (*NtHeader).OptionalHeader.SizeOfHeapCommit as SIZE_T,
+        HeapReserve,
+        HeapCommit,
         core::ptr::null_mut(),
         &mut HeapParameters,
     );

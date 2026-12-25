@@ -30,7 +30,10 @@ _IFACE_RE = re.compile(
     r"^pub struct (I[A-Z]\w*) \{\n\s*pub (?:_base: \w+|vtable_: \*const \w+__bindgen_vtable),\n\}",
     re.M,
 )
-_NAME_RE = re.compile(r"^pub (?:struct|union|enum|type|const|static(?: mut)?) (\w+)", re.M)
+_NAME_RE = re.compile(
+    r"^pub (?:struct|union|enum|type|const|static(?: mut)?) (\w+)|^pub use self::\w+ as (\w+);",
+    re.M,
+)
 
 
 def interfaces(island: str) -> list[str]:
@@ -58,8 +61,12 @@ def items(text: str) -> list[tuple[str | None, str]]:
         depth += ln.count("{") - ln.count("}")
         if depth == 0 and ln.rstrip().endswith(("}", ";")):
             body = "".join(cur)
+            # bindgen's `typedef enum tagX {..} X;` is `pub type tagX` plus `pub use self::tagX
+            # as X;`, and the alias names X. Unnamed, merge never appended it: once rapps' C++
+            # pass stopped emitting oaidl's enums the C pass brought tagINVOKEKIND & co. without
+            # INVOKEKIND, TYPEKIND, .. (24 E0412 on a plain re-island).
             m = _NAME_RE.search(body)
-            out.append((m.group(1) if m else None, body))
+            out.append(((m.group(1) or m.group(2)) if m else None, body))
             cur = []
     if cur or pending:
         out.append((None, "".join([*cur, *pending])))
@@ -170,10 +177,13 @@ def methods(island: str) -> str:
             sig = ", ".join(["&mut self", *ps])
             r = f" -> {ret.rstrip(',').strip()}" if ret else ""
             args = ", ".join(["self", *names])
+            # The slot's binding must not be a parameter's name: IBrowserService2's
+            # `AllowViewResize(f: BOOL)` made `Some(f) => f(self, f)` call the BOOL.
+            slot = "__slot" if "f" in names else "f"
             fns.append(
                 f"    pub unsafe fn {name}({sig}){r} {{\n"
                 f"        match (*self.lpVtbl).{name} {{\n"
-                f"            Some(f) => f({args}),\n"
+                f"            Some({slot}) => {slot}({args}),\n"
                 f'            None => panic!("{n}::{name}: null vtable slot"),\n'
                 "        }\n    }\n"
             )

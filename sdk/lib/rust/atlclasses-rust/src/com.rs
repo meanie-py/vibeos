@@ -34,10 +34,32 @@ pub fn failed(hr: HRESULT) -> bool {
 /// for `CComSingleThreadModel`); the interlocked form is correct for both, so it is used.
 /// `CComMultiThreadModel`'s critical section guards `Lock()`/`Unlock()`, which a module
 /// calls by name and `cpp_app` refuses until one does.
-#[derive(Clone, Copy, Default)]
+///
+/// `m_pOuterUnknown` is `CComContainedObject<T>::m_pUnkOuter`: the controlling unknown of an
+/// AGGREGATED object (null otherwise), to which `cpp_app`'s IUnknown for an aggregatable
+/// class delegates. ATL keeps it in a union with `m_dwRef`; here it is a field of its own,
+/// so a contained object's count is untouched (the inner unknown, [`crate::dll`]'s
+/// `CComAggObject`, keeps the aggregate's).
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct CComObjectRootEx {
     pub m_dwRef: i32,
+    pub m_pOuterUnknown: *mut c_void,
+}
+
+impl Default for CComObjectRootEx {
+    fn default() -> Self {
+        CComObjectRootEx { m_dwRef: 0, m_pOuterUnknown: core::ptr::null_mut() }
+    }
+}
+
+impl CComObjectRootEx {
+    /// `CComObjectRootEx::_AtlInitialConstruct()` — atlcom.h: `m_critsec.Init()`. This port's
+    /// root carries no critical section (objects are single-apartment and the
+    /// thread-model lock is a no-op), so there is nothing to initialize and it cannot fail.
+    pub fn _AtlInitialConstruct(&mut self) -> i32 {
+        0 // S_OK
+    }
 }
 
 /// `CComCoClass<T, pclsid>`: no data, only static members (`CreateInstance`, `Error`,
@@ -54,21 +76,80 @@ pub struct ComMapEntry {
     pub offset: usize,
 }
 
+/// THIS copy of atl_rust's count. Every staticlib carries its own copy of this crate, so a
+/// DLL linking several Rust COM crates (browseui-cargo: browseui-rust, shellbars-rust,
+/// shellfind-rust) has one count per crate, and the host's `DllCanUnloadNow` saw only its
+/// own objects -- C++ has one `_pAtlModule` per DLL. A GUEST crate (feature
+/// `guest-module-lock`) counts on the host's instead, through the host's
+/// [`export_module_lock!`] pair: shell32/rshell's `MenuBandRustModuleLock` precedent.
 static MODULE_LOCKS: AtomicI32 = AtomicI32::new(0);
+
+/// This copy's own count, +1 (what a host exports to its guests).
+pub fn local_module_lock() -> i32 {
+    MODULE_LOCKS.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+/// This copy's own count, -1.
+pub fn local_module_unlock() -> i32 {
+    MODULE_LOCKS.fetch_sub(1, Ordering::SeqCst) - 1
+}
+
+/// This copy's own count.
+pub fn local_module_lock_count() -> i32 {
+    MODULE_LOCKS.load(Ordering::SeqCst)
+}
+
+#[cfg(feature = "guest-module-lock")]
+extern "system" {
+    fn AtlRustHostModuleLock() -> i32;
+    fn AtlRustHostModuleUnlock() -> i32;
+    fn AtlRustHostModuleLockCount() -> i32;
+}
+
+/// The host side of `guest-module-lock`: the DLL's own count, exported for the guest crates
+/// it links. Invoked once, in the crate whose `DllCanUnloadNow` the DLL exports. It forwards
+/// to the LOCAL count, so it is right whether or not cargo unified the guest feature into the
+/// host's own atl_rust (then the host's `module_lock` reaches the same count through it).
+#[macro_export]
+macro_rules! export_module_lock {
+    () => {
+        #[no_mangle]
+        pub extern "system" fn AtlRustHostModuleLock() -> i32 {
+            $crate::com::local_module_lock()
+        }
+        #[no_mangle]
+        pub extern "system" fn AtlRustHostModuleUnlock() -> i32 {
+            $crate::com::local_module_unlock()
+        }
+        #[no_mangle]
+        pub extern "system" fn AtlRustHostModuleLockCount() -> i32 {
+            $crate::com::local_module_lock_count()
+        }
+    };
+}
 
 /// `_pAtlModule->Lock()`: a live `CComObject` holds the module (its constructor).
 pub fn module_lock() -> i32 {
-    MODULE_LOCKS.fetch_add(1, Ordering::SeqCst) + 1
+    #[cfg(feature = "guest-module-lock")]
+    return unsafe { AtlRustHostModuleLock() };
+    #[cfg(not(feature = "guest-module-lock"))]
+    local_module_lock()
 }
 
 /// `_pAtlModule->Unlock()` (the `CComObject` destructor).
 pub fn module_unlock() -> i32 {
-    MODULE_LOCKS.fetch_sub(1, Ordering::SeqCst) - 1
+    #[cfg(feature = "guest-module-lock")]
+    return unsafe { AtlRustHostModuleUnlock() };
+    #[cfg(not(feature = "guest-module-lock"))]
+    local_module_unlock()
 }
 
 /// `_pAtlModule->GetLockCount()`: what `DllCanUnloadNow` asks.
 pub fn module_lock_count() -> i32 {
-    MODULE_LOCKS.load(Ordering::SeqCst)
+    #[cfg(feature = "guest-module-lock")]
+    return unsafe { AtlRustHostModuleLockCount() };
+    #[cfg(not(feature = "guest-module-lock"))]
+    local_module_lock_count()
 }
 
 /// `InternalAddRef`.
@@ -95,6 +176,24 @@ pub unsafe fn com_add_ref(p: *mut c_void) -> u32 {
     type AddRef = unsafe extern "system" fn(*mut c_void) -> u32;
     let vtbl = *(p as *const *const AddRef);
     (*vtbl.add(1))(p)
+}
+
+/// `IUnknown::Release` through a vtable: slot 2 of any interface.
+pub unsafe fn com_release(p: *mut c_void) -> u32 {
+    type Release = unsafe extern "system" fn(*mut c_void) -> u32;
+    let vtbl = *(p as *const *const Release);
+    (*vtbl.add(2))(p)
+}
+
+/// `IUnknown::QueryInterface` through a vtable: slot 0 of any interface.
+pub unsafe fn com_query_interface(
+    p: *mut c_void,
+    riid: *const c_void,
+    ppv: *mut *mut c_void,
+) -> HRESULT {
+    type Qi = unsafe extern "system" fn(*mut c_void, *const c_void, *mut *mut c_void) -> HRESULT;
+    let vtbl = *(p as *const *const Qi);
+    (*vtbl)(p, riid, ppv)
 }
 
 /// `AtlInternalQueryInterface` over a `BEGIN_COM_MAP` table. `IID_IUnknown` answers with
@@ -280,5 +379,20 @@ mod tests {
             let hr = internal_query_interface(this, &[], IID_IUNKNOWN.as_ptr() as _, none);
             assert_eq!(hr, E_POINTER);
         }
+    }
+}
+
+#[cfg(all(test, feature = "guest-module-lock"))]
+mod guest_lock_tests {
+    // The host's pair, as browseui-rust exports it; this test binary is host and guest.
+    crate::export_module_lock!();
+
+    #[test]
+    fn a_guest_counts_on_the_hosts_lock() {
+        let before = super::local_module_lock_count();
+        assert_eq!(super::module_lock(), before + 1, "through AtlRustHostModuleLock");
+        assert_eq!(super::local_module_lock_count(), before + 1);
+        assert_eq!(super::module_lock_count(), before + 1);
+        assert_eq!(super::module_unlock(), before);
     }
 }

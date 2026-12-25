@@ -2,9 +2,10 @@
 
 Stable Rust can declare and call a C-variadic function but cannot DEFINE one (`c_variadic`,
 E0658), so c2rust's `fn F(a: A, mut args: ...)` never compiles here. The tree's answer is
-`varargs-rust`: a 3-line C trampoline does the `va_start` and calls a fixed-arity Rust twin
-`F_v(a, ap_list)`, which reads arguments through `VaArgs` -- the logic stays in Rust. Ten
-modules wrote that pair by hand (storport, pcix, shell32, msvcrt, ...); this writes it.
+`varargs-rust`: a `va_entry!` naked thunk lays the argument list out contiguously and calls
+a fixed-arity Rust twin `F_v(a, ap_list)`, which reads arguments through `VaArgs`. This
+writes the twin and the crate's `src/va_entries.rs` (through `tools/codegen va-entries`);
+modules translated before that carried a generated C trampoline, `rust_varargs_shim.c`.
 
 THE ORACLE IS THE C. A twin is written only for a function the module's C defines with `...`
 after the same number of fixed parameters. The trampoline's prototype is spelled in primitive
@@ -19,8 +20,12 @@ needs the callee's `va_list` spelling, which is a decision, not a rewrite.
 from __future__ import annotations
 
 import re
+import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_REPO = Path(__file__).resolve().parents[3]
 
 _DEF = re.compile(
     r"(?P<attrs>(?:#\[[^\]]*\]\s*)*)(?P<vis>pub(?:\([^)]*\))?\s+)?unsafe\s+extern\s+\"C\"\s+fn\s+"
@@ -125,6 +130,37 @@ def _forwarded_va_list(body: str) -> str:
             continue
         body = body[: d.end()] + start.sub(f"{v} = *(ap_list as *mut {ty});", body[d.end() :])
         body = re.sub(rf"\s*va_end!\s*\(\s*{v}\s*\)\s*;", "", body)
+    return _pulled_va_list(body)
+
+
+# C's `va_arg(vl, T)` on a local list. The model spells the type either as the C does or as
+# `core::mem::size_of::<T>()` (avifil32's AVISaveA pulled `va_arg(vl, size_of::<PAVISTREAM>())`,
+# E0425 on all three arches: there is no `va_arg` in Rust).
+_VA_ARG_CALL = (
+    r"\bva_arg\s*!?\s*\(\s*{v}\s*,\s*"
+    r"(?:(?:::)?(?:core|std)::mem::size_of::<(?P<sz>[^()]+?)>\s*\(\s*\)|(?P<ty>[^(),]+?))\s*\)"
+)
+
+
+def _pulled_va_list(body: str) -> str:
+    """A local list the body only PULLS from (C `va_list vl; va_start(vl, x); .. va_arg(vl, T)`)
+    becomes the caller's list as `VaArgs`, each `va_arg` its `.arg::<T>()`. `_forwarded_va_list`
+    bound it as a by-value copy of `*ap_list`, right for a list handed on to a `v*printf`, but
+    then nothing implements the pulls. A list that is ALSO used any other way is left as it is:
+    mixing the pullers with a forwarded copy is a decision, not a rewrite."""
+    for d in re.finditer(
+        r"let\s+mut\s+(?P<v>[A-Za-z_]\w*)\s*:\s*va_list\s*=\s*\*\(ap_list as \*mut va_list\);",
+        body,
+    ):
+        v = d.group("v")
+        pull = re.compile(_VA_ARG_CALL.format(v=re.escape(v)))
+        rest = body[d.end() :]
+        if not pull.search(rest) or re.search(rf"\b{v}\b", pull.sub("", rest)):
+            continue
+        rest = pull.sub(
+            lambda m, v=v: f"{v}.arg::<{(m.group('sz') or m.group('ty')).strip()}>()", rest
+        )
+        return body[: d.start()] + f"let mut {v} = varargs_rust::VaArgs::from_ptr(ap_list);" + rest
     return body
 
 
@@ -192,6 +228,7 @@ def rewrite(text: str) -> Rewrite:
         ):
             body = "{\n    let mut " + arg + ": va_list = core::mem::zeroed();" + body[1:]
         body, forwarded = _forwarding_locals(body)
+        body = _pulled_va_list(body)
         if re.search(rf"\b{arg}\b", body) and arg not in forwarded:
             out.refused[name] = (
                 f"`{arg}` is passed on, not walked (forwarding a va_list): write this one by hand"
@@ -218,8 +255,8 @@ def rewrite(text: str) -> Rewrite:
         # the declaration when the island already has one, and must not orphan the comment.
         decl = (
             f'\n\nextern "C" {{\n'
-            f"    // The C-variadic entry is a trampoline in rust_varargs_shim.c (stable Rust\n"
-            f"    // cannot define one); it `va_start`s and calls `{name}_v` above.\n"
+            f"    // The C-variadic entry is a trampoline in src/va_entries.rs (stable Rust\n"
+            f"    // cannot define one): a va_entry! thunk that calls `{name}_v` above.\n"
             f"    pub fn {name}({decl_params}, ...){' ' + ret if ret else ''};\n}}\n"
         )
         out.text = out.text[: m.start()] + twin + decl + out.text[body_close + 1 :]
@@ -379,6 +416,9 @@ def c_primitive(rust_type: str, maps: list[dict[str, str]]) -> str:
     for aliases in maps:
         t = rust_type.strip()
         for _ in range(12):
+            # bindgen spells a nullable fn pointer `::core::option::Option<..>` (avifil32's
+            # AVISAVECALLBACK), a translation the bare `Option<..>`: both are one pointer.
+            t = re.sub(r"^(?:::)?(?:core|std)::option::", "", t)
             if t.startswith(("*mut", "*const", "&", "Option<")):
                 seen.add("void *")
                 break
@@ -441,55 +481,78 @@ def _split_top(params: str) -> list[str]:
     return out
 
 
-SHIM_PULLERS = """\
-#include <stdarg.h>
+def write_entries(crate: Path, entries: dict[str, tuple[str, str]]) -> Path:
+    """(Re)write `<crate>/src/va_entries.rs`: one varargs-rust `va_entry!` per C-variadic entry.
 
-/* va_arg pullers -- mirrored by the extern block in sdk/lib/rust/varargs-rust/src/lib.rs. */
-int                vibeos_va_arg_i32(void *app) { return va_arg(*(va_list *)app, int); }
-unsigned int       vibeos_va_arg_u32(void *app) { return va_arg(*(va_list *)app, unsigned int); }
-long long          vibeos_va_arg_i64(void *app) { return va_arg(*(va_list *)app, long long); }
-unsigned long long vibeos_va_arg_u64(void *app)
-                   { return va_arg(*(va_list *)app, unsigned long long); }
-double             vibeos_va_arg_f64(void *app) { return va_arg(*(va_list *)app, double); }
-void *             vibeos_va_arg_ptr(void *app) { return va_arg(*(va_list *)app, void *); }
-"""
-
-
-def write_shim(module_dir: Path, entries: dict[str, tuple[str, str]]) -> Path:
-    """(Re)write `<module_dir>/rust_varargs_shim.c` for `entries` = {name: (tu path, trampoline)}.
-
+    `entries` = {name: (tu path, C trampoline)}. The trampolines are the spec, handed to
+    `tools/codegen va-entries` (the one implementation of the C -> `va_entry!` mapping, which
+    also converts the modules' older `rust_varargs_shim.c`); nothing C is left in the module.
     Generated whole each time from the crate's twins, so it never drifts from them.
     """
     body = "\n".join(
-        f"/* {name} -- C definition in {Path(tu).name}; logic in Rust `{name}_v`. */\n{tramp}"
+        f"/* {name} -- C definition in {Path(tu).name}. */\n{tramp}"
         for name, (tu, tramp) in sorted(entries.items())
     )
-    text = (
-        "/* rust_varargs_shim.c -- GENERATED by rustconv (variadic_shim.py); do not edit.\n"
-        " *\n"
-        " * Stable Rust cannot define a C-variadic function (`c_variadic`), so each entry below\n"
-        " * is a trampoline: it `va_start`s and calls the Rust twin `<name>_v` with `&ap`.\n"
-        " * Prototypes are primitive C (ABI-identical on every arch) so no module header -- and\n"
-        " * none of its definitions -- is pulled in. Not a translation reverted to C.\n"
-        " */\n\n" + SHIM_PULLERS + "\n" + body
-    )
-    path = module_dir / "rust_varargs_shim.c"
-    path.write_text(text)
-    return path
+    out = crate / "src" / "va_entries.rs"
+    with tempfile.TemporaryDirectory() as tmp:
+        spec = Path(tmp) / "trampolines.c"
+        spec.write_text("#include <stdarg.h>\n\n" + body)
+        subprocess.run(
+            [
+                str(_REPO / "tools" / "codegen"),
+                "va-entries",
+                "--shim",
+                str(spec),
+                "--label",
+                "the crate's `_v` twins (rustconv variadic_shim)",
+                "--output",
+                str(out),
+            ],
+            check=True,
+        )
+    lib = crate / "src" / "lib.rs"
+    text = lib.read_text()
+    if not re.search(r"^mod va_entries;", text, re.M):
+        line = (
+            "// The C-variadic entry points (va_entry! thunks over the `_v` twins).\n"
+            "mod va_entries;\n"
+        )
+        m = re.search(r"^pub mod prelude;[^\n]*\n", text, re.M)
+        text = text[: m.end()] + line + text[m.end() :] if m else text.rstrip("\n") + "\n\n" + line
+        lib.write_text(text)
+    return out
+
+
+def drop_generated_shim(module_dir: Path) -> bool:
+    """Delete a `rust_varargs_shim.c` this generator wrote before it emitted `va_entries.rs`
+    (hand-written shims are left for a person: they do more than forward)."""
+    shim = module_dir / "rust_varargs_shim.c"
+    if shim.is_file() and "GENERATED by rustconv (variadic_shim.py)" in shim.read_text(
+        errors="replace"
+    ):
+        shim.unlink()
+        return True
+    return False
 
 
 def ensure_dependency(cargo_toml: Path) -> bool:
     text = cargo_toml.read_text()
-    if re.search(r"^varargs-rust\s*=", text, re.M):
+    dep = 'varargs-rust = { path = "../varargs-rust", features = ["rust-pullers"] }'
+    if dep in text:
         return False
-    text = re.sub(
-        r"^\[dependencies\]\s*\n",
-        "[dependencies]\n"
-        "# C-variadic entry points -> rust_varargs_shim.c (stable Rust cannot define one).\n"
-        'varargs-rust = { path = "../varargs-rust" }\n',
-        text,
-        count=1,
-        flags=re.M,
+    # An older crate's plain dependency (its C shim defined the pullers) gains the feature.
+    text, n = re.subn(
+        r'^varargs-rust\s*=\s*\{\s*path\s*=\s*"\.\./varargs-rust"\s*\}', dep, text, flags=re.M
     )
+    if not n:
+        text = re.sub(
+            r"^\[dependencies\]\s*\n",
+            "[dependencies]\n"
+            "# C-variadic entry points: va_entry! thunks (src/va_entries.rs); `rust-pullers` for\n"
+            "# the vibeos_va_arg_* readers the `_v` twins call.\n" + dep + "\n",
+            text,
+            count=1,
+            flags=re.M,
+        )
     cargo_toml.write_text(text)
     return True

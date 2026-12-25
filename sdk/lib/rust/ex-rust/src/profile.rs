@@ -176,6 +176,7 @@ pub unsafe extern "system" fn NtCreateProfile(
     }
 
     if BucketSize > 31 || BucketSize < 2 {
+        DPRINT1!("Bucket size invalid\n");
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -184,10 +185,12 @@ pub unsafe extern "system" fn NtCreateProfile(
         BucketsRequired += 1;
     }
     if BucketsRequired > (BufferSize / core::mem::size_of::<ULONG>() as ULONG) as usize {
+        DPRINT1!("Bucket size too small\n");
         return STATUS_BUFFER_TOO_SMALL;
     }
 
     if ((RangeBase as ULONG_PTR).wrapping_add(RangeSize)) < RangeSize {
+        DPRINT1!("Range too big\n");
         return STATUS_BUFFER_OVERFLOW;
     }
 
@@ -231,6 +234,7 @@ pub unsafe extern "system" fn NtCreateProfile(
         pProcess = core::ptr::null_mut();
 
         if SeSinglePrivilegeCheck(SeSystemProfilePrivilege, PreviousMode) == 0 {
+            DPRINT1!("NtCreateProfile: Caller requires the SeSystemProfilePrivilege privilege!\n");
             return STATUS_PRIVILEGE_NOT_HELD;
         }
     }
@@ -357,6 +361,10 @@ pub unsafe extern "system" fn NtStartProfile(ProfileHandle: HANDLE) -> NTSTATUS 
         return Status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Profile) = crate::HANDLE_REFS.adopt(Profile) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     KeWaitForSingleObject(
         core::ptr::addr_of_mut!(ExpProfileMutex) as PVOID,
         _KWAIT_REASON_Executive,
@@ -365,9 +373,9 @@ pub unsafe extern "system" fn NtStartProfile(ProfileHandle: HANDLE) -> NTSTATUS 
         core::ptr::null_mut(),
     );
 
-    if !(*Profile).LockedBufferAddress.is_null() {
+    if !(*Profile.as_ptr()).LockedBufferAddress.is_null() {
         KeReleaseMutex(core::ptr::addr_of_mut!(ExpProfileMutex), 0u8);
-        ObDereferenceObject(Profile as PVOID);
+        drop(Profile);
         return STATUS_PROFILING_NOT_STOPPED;
     }
 
@@ -379,13 +387,13 @@ pub unsafe extern "system" fn NtStartProfile(ProfileHandle: HANDLE) -> NTSTATUS 
 
     if ProfileObject.is_null() {
         KeReleaseMutex(core::ptr::addr_of_mut!(ExpProfileMutex), 0u8);
-        ObDereferenceObject(Profile as PVOID);
+        drop(Profile);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
-    (*Profile).Mdl = IoAllocateMdl(
-        (*Profile).Buffer,
-        (*Profile).BufferSize,
+    (*Profile.as_ptr()).Mdl = IoAllocateMdl(
+        (*Profile.as_ptr()).Buffer,
+        (*Profile.as_ptr()).BufferSize,
         0u8,
         0u8,
         core::ptr::null_mut(),
@@ -394,34 +402,34 @@ pub unsafe extern "system" fn NtStartProfile(ProfileHandle: HANDLE) -> NTSTATUS 
     // The C caught MmProbeAndLockPages' raise in _SEH2_TRY and ran the cleanup below. With a
     // raising call and a hard-coded STATUS_SUCCESS, that arm was dead: a bad profile buffer
     // bugchecked and leaked the mutex, the profile reference and the KPROFILE.
-    let probe_result = MmTryProbeAndLockPages((*Profile).Mdl, PreviousMode, _LOCK_OPERATION_IoWriteAccess);
+    let probe_result = MmTryProbeAndLockPages((*Profile.as_ptr()).Mdl, PreviousMode, _LOCK_OPERATION_IoWriteAccess);
 
     if probe_result < 0 {
         KeReleaseMutex(core::ptr::addr_of_mut!(ExpProfileMutex), 0u8);
-        ObDereferenceObject(Profile as PVOID);
+        drop(Profile);
         ExFreePoolWithTag(ProfileObject as PVOID, TAG_PROFILE);
         return probe_result;
     }
 
-    TempLockedBufferAddress = MmMapLockedPages((*Profile).Mdl, 0i8);
+    TempLockedBufferAddress = MmMapLockedPages((*Profile.as_ptr()).Mdl, 0i8);
 
-    (*Profile).ProfileObject = ProfileObject;
+    (*Profile.as_ptr()).ProfileObject = ProfileObject;
     KeInitializeProfile(
         ProfileObject,
-        core::ptr::addr_of_mut!((*(*Profile).Process).Pcb),
-        (*Profile).RangeBase,
-        (*Profile).RangeSize,
-        (*Profile).BucketSize,
-        (*Profile).ProfileSource,
-        (*Profile).Affinity,
+        core::ptr::addr_of_mut!((*(*Profile.as_ptr()).Process).Pcb),
+        (*Profile.as_ptr()).RangeBase,
+        (*Profile.as_ptr()).RangeSize,
+        (*Profile.as_ptr()).BucketSize,
+        (*Profile.as_ptr()).ProfileSource,
+        (*Profile.as_ptr()).Affinity,
     );
 
     KeStartProfile(ProfileObject, TempLockedBufferAddress);
 
-    (*Profile).LockedBufferAddress = TempLockedBufferAddress;
+    (*Profile.as_ptr()).LockedBufferAddress = TempLockedBufferAddress;
 
     KeReleaseMutex(core::ptr::addr_of_mut!(ExpProfileMutex), 0u8);
-    ObDereferenceObject(Profile as PVOID);
+    drop(Profile);
     STATUS_SUCCESS
 }
 
@@ -442,6 +450,10 @@ pub unsafe extern "system" fn NtStopProfile(ProfileHandle: HANDLE) -> NTSTATUS {
     if Status < 0 {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Profile) = crate::HANDLE_REFS.adopt(Profile) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     KeWaitForSingleObject(
         core::ptr::addr_of_mut!(ExpProfileMutex) as PVOID,
@@ -451,21 +463,21 @@ pub unsafe extern "system" fn NtStopProfile(ProfileHandle: HANDLE) -> NTSTATUS {
         core::ptr::null_mut(),
     );
 
-    if (*Profile).LockedBufferAddress.is_null() {
+    if (*Profile.as_ptr()).LockedBufferAddress.is_null() {
         Status = STATUS_PROFILING_NOT_STARTED;
     } else {
-        KeStopProfile((*Profile).ProfileObject);
+        KeStopProfile((*Profile.as_ptr()).ProfileObject);
 
-        MmUnmapLockedPages((*Profile).LockedBufferAddress, (*Profile).Mdl);
-        MmUnlockPages((*Profile).Mdl);
-        IoFreeMdl((*Profile).Mdl);
-        ExFreePoolWithTag((*Profile).ProfileObject as PVOID, TAG_PROFILE);
+        MmUnmapLockedPages((*Profile.as_ptr()).LockedBufferAddress, (*Profile.as_ptr()).Mdl);
+        MmUnlockPages((*Profile.as_ptr()).Mdl);
+        IoFreeMdl((*Profile.as_ptr()).Mdl);
+        ExFreePoolWithTag((*Profile.as_ptr()).ProfileObject as PVOID, TAG_PROFILE);
 
-        (*Profile).LockedBufferAddress = core::ptr::null_mut();
+        (*Profile.as_ptr()).LockedBufferAddress = core::ptr::null_mut();
     }
 
     KeReleaseMutex(core::ptr::addr_of_mut!(ExpProfileMutex), 0u8);
-    ObDereferenceObject(Profile as PVOID);
+    drop(Profile);
     Status
 }
 

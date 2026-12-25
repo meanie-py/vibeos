@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:uuid", "engine:wine", "engine:pseh", "engine:oldnames", "import:comdlg32", "import:shell32", "import:winspool", "import:wintrust", "import:gdi32", "import:comctl32", "import:advapi32", "import:user32", "import:rpcrt4", "import:version", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
-        "x86_64" => &["body", "engine:uuid", "engine:wine", "engine:pseh", "engine:oldnames", "import:comdlg32", "import:shell32", "import:winspool", "import:wintrust", "import:gdi32", "import:comctl32", "import:advapi32", "import:user32", "import:rpcrt4", "import:version", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
-        "aarch64" => &["body", "engine:uuid", "engine:wine", "engine:pseh", "engine:oldnames", "import:comdlg32", "import:shell32", "import:winspool", "import:wintrust", "import:gdi32", "import:comctl32", "import:advapi32", "import:user32", "import:rpcrt4", "import:version", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
+        "x86" => &["body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "import:comdlg32", "import:shell32", "import:winspool", "import:wintrust", "import:gdi32", "import:comctl32", "import:advapi32", "import:user32", "import:rpcrt4", "import:version", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
+        "x86_64" => &["body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "import:comdlg32", "import:shell32", "import:winspool", "import:wintrust", "import:gdi32", "import:comctl32", "import:advapi32", "import:user32", "import:rpcrt4", "import:version", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:delayimp_rust"],
+        "aarch64" => &["body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:pseh", "engine:oldnames", "import:comdlg32", "import:shell32", "import:winspool", "import:wintrust", "import:gdi32", "import:comctl32", "import:advapi32", "import:user32", "import:rpcrt4", "import:version", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 

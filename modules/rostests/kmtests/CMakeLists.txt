@@ -135,6 +135,7 @@ add_subdirectory(ntos_cc)
 add_subdirectory(ntos_io)
 add_subdirectory(ntos_mm)
 add_subdirectory(ntos_po)
+add_subdirectory(ntos_ps)
 add_subdirectory(tcpip)
 
 list(APPEND COMMON_SOURCE
@@ -177,6 +178,7 @@ list(APPEND KMTEST_DRV_SOURCE
 
     example/Example.c
     example/KernelType.c
+    hal/HalDmaExports.c
     hal/HalSystemInfo.c
     npfs/NpfsConnect.c
     npfs/NpfsCreate.c
@@ -201,6 +203,7 @@ list(APPEND KMTEST_DRV_SOURCE
     rtl/RtlUtf8KM.c
     ntos_ex/ExTimer.c
     ntos_ex/ExUuid.c
+    ntos_fsrtl/FsRtlContexts.c
     ntos_fsrtl/FsRtlDissect.c
     ntos_fsrtl/FsRtlExpression.c
     ntos_fsrtl/FsRtlLegal.c
@@ -212,9 +215,11 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_io/IoPnpEventStorm.c
     ntos_io/IoEvent.c
     ntos_io/IoFilesystem.c
+    ntos_io/IoFsRegistration.c
     ntos_io/IoInterrupt.c
     ntos_io/IoIrp.c
     ntos_io/IoMdl.c
+    ntos_io/IoTimer.c
     ntos_io/IoVolume.c
     ntos_kd/KdSystemDebugControl.c
     ntos_ke/KeApc.c
@@ -225,17 +230,21 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_ke/KeGuardedMutex.c
     ntos_ke/KeIrql.c
     ntos_ke/KeMutex.c
+    ntos_ke/KeNmi.c
     ntos_ke/KeProcessor.c
     ntos_ke/KeSpinLock.c
     ntos_ke/KeTimer.c
+    ntos_mm/MmFlushImage.c
     ntos_mm/MmMapIoSpaceEx.c
     ntos_mm/MmMdl.c
     ntos_mm/MmReservedMapping.c
     ntos_mm/MmSection.c
+    ntos_mm/MmUnmapFlush.c
     ntos_mm/ZwAllocateVirtualMemory.c
     ntos_mm/ZwCreateSection.c
     ntos_mm/ZwMapViewOfSection.c
     ntos_ob/ObHandle.c
+    ntos_ob/ObOpenCreating.c
     ntos_ob/ObQuery.c
     ntos_ob/ObReference.c
     ntos_ob/ObSecurity.c
@@ -243,6 +252,7 @@ list(APPEND KMTEST_DRV_SOURCE
     ntos_ob/ObType.cpp
     ntos_ob/ObTypes.cpp
     ntos_ob/ObWait.c
+    ntos_ps/PsJob.c
     ntos_ps/PsNotify.c
     ntos_ps/PsQuota.c
     ntos_se/SeHelpers.c
@@ -261,6 +271,7 @@ if(ARCH STREQUAL "i386" OR ARCH STREQUAL "amd64")
         kmtest_drv/vm_detect.S)
     list(APPEND KMTEST_DRV_SOURCE
         ${KMTEST_DRV_ASM}
+        hal/HalPciConfig.c
         hal/HalPortIo.c)
 endif()
 
@@ -335,6 +346,7 @@ list(APPEND KMTEST_SOURCE
     ntos_mm/MmMapLockedPagesSpecifyCache_user.c
     ntos_mm/NtCreateSection_user.c
     ntos_po/PoIrp_user.c
+    ntos_ps/PsExitTeb_user.c
     tcpip/TcpIp_user.c
     ${COMMON_SOURCE}
 
@@ -385,6 +397,7 @@ add_dependencies(kmtest_drivers
     mmmaplockedpagesspecifycache_drv
     ntcreatesection_drv
     poirp_drv
+    psexitteb_drv
     tcpip_drv
     cccopyread_drv
     ccmapdata_drv)

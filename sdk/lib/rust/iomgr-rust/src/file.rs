@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch}};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -494,6 +495,10 @@ unsafe fn IopCheckDeviceAndDriver(
         != 0)
         || ((*DeviceObject).Flags & DO_DEVICE_INITIALIZING != 0)
     {
+        DPRINT1!(
+            "\nYou are seeing this because the following ROS driver: %wZ\nsucks. Please fix its AddDevice routine.\n",
+            core::ptr::addr_of!((*(*DeviceObject).DriverObject).DriverName)
+        );
         return STATUS_NO_SUCH_DEVICE;
     } else if ((*DeviceObject).Flags & DO_EXCLUSIVE != 0)
         && ((*DeviceObject).ReferenceCount != 0)
@@ -865,6 +870,7 @@ pub unsafe extern "system" fn IopParseDevice(
 
             if AccessGranted == 0 {
                 IopDereferenceDeviceObject(CurrentDeviceObject, 0u8);
+                DPRINT1!("Traverse access failed!\n");
                 return STATUS_ACCESS_DENIED;
             }
         }
@@ -1539,6 +1545,7 @@ unsafe fn IopGetDevicePDO(DeviceObject: PDEVICE_OBJECT) -> PDEVICE_OBJECT {
 }
 
 unsafe fn IopSetDeviceSecurityDescriptor(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     DeviceObject: PDEVICE_OBJECT,
     SecurityInformation: *mut u32,
     SecurityDescriptor: PSECURITY_DESCRIPTOR,
@@ -1546,16 +1553,15 @@ unsafe fn IopSetDeviceSecurityDescriptor(
     GenericMapping: PGENERIC_MAPPING,
 ) -> NTSTATUS {
     loop {
-        KeEnterCriticalRegion();
-        ExAcquireResourceSharedLite(&raw mut IopSecurityResource, 1);
-
-        let OldSecurityDescriptor = (*DeviceObject).SecurityDescriptor;
-        if !OldSecurityDescriptor.is_null() {
-            ObReferenceSecurityDescriptor(OldSecurityDescriptor, 1);
-        }
-
-        ExReleaseResourceLite(&raw mut IopSecurityResource);
-        KeLeaveCriticalRegion();
+        let Some(OldSecurityDescriptor) = run.with_resource(&raw mut IopSecurityResource, Mode::Shared, true, || {
+            let OldSecurityDescriptor = (*DeviceObject).SecurityDescriptor;
+            if !OldSecurityDescriptor.is_null() {
+                ObReferenceSecurityDescriptor(OldSecurityDescriptor, 1);
+            }
+            OldSecurityDescriptor
+        }) else {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        };
 
         let mut NewSecurityDescriptor = OldSecurityDescriptor;
         let Status = SeSetSecurityDescriptorInfo(
@@ -1578,28 +1584,38 @@ unsafe fn IopSetDeviceSecurityDescriptor(
         let Status = ObLogSecurityDescriptor(NewSecurityDescriptor, &mut CachedSecurityDescriptor, 1);
         ExFreePool(NewSecurityDescriptor as PVOID);
         if Status < 0 {
-            ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 1);
+            if !OldSecurityDescriptor.is_null() {
+                ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 1);
+            }
             return Status;
         }
 
-        KeEnterCriticalRegion();
-        ExAcquireResourceExclusiveLite(&raw mut IopSecurityResource, 1);
-        if (*DeviceObject).SecurityDescriptor == OldSecurityDescriptor {
-            (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
-            ExReleaseResourceLite(&raw mut IopSecurityResource);
-            KeLeaveCriticalRegion();
-            ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 2);
+        let replaced = run.with_resource(&raw mut IopSecurityResource, Mode::Exclusive, true, || {
+            if (*DeviceObject).SecurityDescriptor == OldSecurityDescriptor {
+                (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
+                true
+            } else {
+                false
+            }
+        });
+        // Release the snapshot reference after unlocking. A successful swap
+        // also retires the old device reference. A null snapshot owned neither.
+        if !OldSecurityDescriptor.is_null() {
+            let count = if replaced == Some(true) { 2 } else { 1 };
+            ObDereferenceSecurityDescriptor(OldSecurityDescriptor, count);
+        }
+        if replaced == Some(true) {
             return Status;
         }
-        ExReleaseResourceLite(&raw mut IopSecurityResource);
-        KeLeaveCriticalRegion();
-
-        ObDereferenceSecurityDescriptor(OldSecurityDescriptor, 1);
         ObDereferenceSecurityDescriptor(CachedSecurityDescriptor, 1);
+        if replaced.is_none() {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
     }
 }
 
 unsafe fn IopSetDeviceSecurityDescriptors(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     UpperDeviceObject: PDEVICE_OBJECT,
     PhysicalDeviceObject: PDEVICE_OBJECT,
     SecurityInformation: *mut u32,
@@ -1613,6 +1629,7 @@ unsafe fn IopSetDeviceSecurityDescriptors(
 
     loop {
         let TmpStatus = IopSetDeviceSecurityDescriptor(
+            run,
             CurrentDO,
             SecurityInformation,
             SecurityDescriptor,
@@ -1640,6 +1657,26 @@ unsafe fn IopSetDeviceSecurityDescriptors(
 // Equivalent: the security procedure only ever receives a file or a device object.
 #[no_mangle]
 pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-vs-c
+    ObjectBody: PVOID,
+    OperationCode: u32,
+    SecurityInformation: *mut u32,
+    SecurityDescriptor: PSECURITY_DESCRIPTOR,
+    BufferLength: *mut ULONG,
+    OldSecurityDescriptor: *mut PSECURITY_DESCRIPTOR,
+    PoolType: u32,
+    GenericMapping: PGENERIC_MAPPING,
+    _AccessMode: KPROCESSOR_MODE,
+) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        get_set_security_object(
+            &mut run, ObjectBody, OperationCode, SecurityInformation, SecurityDescriptor,
+            BufferLength, OldSecurityDescriptor, PoolType, GenericMapping, _AccessMode,
+        )
+    })
+}
+
+unsafe fn get_set_security_object(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     ObjectBody: PVOID,
     OperationCode: u32,
     SecurityInformation: *mut u32,
@@ -1691,11 +1728,12 @@ pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-
                 let mut CachedSecurityDescriptor: PSECURITY_DESCRIPTOR = null_mut();
                 Status = ObLogSecurityDescriptor(SecurityDescriptor, &mut CachedSecurityDescriptor, 1);
                 if Status >= 0 {
-                    KeEnterCriticalRegion();
-                    ExAcquireResourceExclusiveLite(&raw mut IopSecurityResource, 1);
-                    (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
-                    ExReleaseResourceLite(&raw mut IopSecurityResource);
-                    KeLeaveCriticalRegion();
+                    if run.with_resource(&raw mut IopSecurityResource, Mode::Exclusive, true, || {
+                        (*DeviceObject).SecurityDescriptor = CachedSecurityDescriptor;
+                    }).is_none() {
+                        ObDereferenceSecurityDescriptor(CachedSecurityDescriptor, 1);
+                        return STATUS_INSUFFICIENT_RESOURCES;
+                    }
                 }
             }
             return Status;
@@ -1703,6 +1741,7 @@ pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-
             let PDO = IopGetDevicePDO(DeviceObject);
             let Status = if !PDO.is_null() {
                 let s = IopSetDeviceSecurityDescriptors(
+                    run,
                     DeviceObject,
                     PDO,
                     SecurityInformation,
@@ -1714,6 +1753,7 @@ pub unsafe extern "system" fn IopGetSetSecurityObject( // nolint: compare-const-
                 s
             } else {
                 IopSetDeviceSecurityDescriptor(
+                    run,
                     DeviceObject,
                     SecurityInformation,
                     SecurityDescriptor,
@@ -2348,28 +2388,35 @@ unsafe fn IopCreateFile(
 
     if (AccessMode != 0i8) || (Options & IO_CHECK_CREATE_PARAMETERS != 0) {
         if FileAttributes & !FILE_ATTRIBUTE_VALID_FLAGS != 0 {
+            DPRINT1!("File Create 'FileAttributes' Parameter contains invalid flags!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if ShareAccess & !FILE_SHARE_VALID_FLAGS != 0 {
+            DPRINT1!("File Create 'ShareAccess' Parameter contains invalid flags!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if Disposition > FILE_MAXIMUM_DISPOSITION {
+            DPRINT1!("File Create 'Disposition' Parameter is out of range!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if CreateOptions & !FILE_VALID_OPTION_FLAGS != 0 {
+            DPRINT1!("File Create 'CreateOptions' parameter contains invalid flags!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if (CreateOptions & (FILE_SYNCHRONOUS_IO_ALERT | FILE_SYNCHRONOUS_IO_NONALERT) != 0)
             && (DesiredAccess & SYNCHRONIZE == 0)
         {
+            DPRINT1!("File Create 'CreateOptions' parameter FILE_SYNCHRONOUS_IO_* requested, but 'DesiredAccess' does not have SYNCHRONIZE!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if (CreateOptions & FILE_DELETE_ON_CLOSE != 0) && (DesiredAccess & DELETE == 0) {
+            DPRINT1!("File Create 'CreateOptions' parameter FILE_DELETE_ON_CLOSE requested, but 'DesiredAccess' does not have DELETE!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if (CreateOptions & (FILE_SYNCHRONOUS_IO_NONALERT | FILE_SYNCHRONOUS_IO_ALERT))
             == (FILE_SYNCHRONOUS_IO_NONALERT | FILE_SYNCHRONOUS_IO_ALERT)
         {
+            DPRINT1!("File Create 'FileAttributes' parameter both FILE_SYNCHRONOUS_IO_NONALERT and FILE_SYNCHRONOUS_IO_ALERT specified!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if (CreateOptions & FILE_DIRECTORY_FILE != 0)
@@ -2388,6 +2435,7 @@ unsafe fn IopCreateFile(
                     | FILE_OPEN_REPARSE_POINT)
                 != 0)
         {
+            DPRINT1!("File Create 'CreateOptions' Parameter has flags incompatible with FILE_DIRECTORY_FILE!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if (CreateOptions & FILE_DIRECTORY_FILE != 0)
@@ -2396,21 +2444,25 @@ unsafe fn IopCreateFile(
             && (Disposition != FILE_OPEN)
             && (Disposition != FILE_OPEN_IF)
         {
+            DPRINT1!("File Create 'CreateOptions' Parameter FILE_DIRECTORY_FILE requested, but 'Disposition' is not FILE_CREATE/FILE_OPEN/FILE_OPEN_IF!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if (CreateOptions & FILE_COMPLETE_IF_OPLOCKED != 0)
             && (CreateOptions & FILE_RESERVE_OPFILTER != 0)
         {
+            DPRINT1!("File Create 'CreateOptions' Parameter both FILE_COMPLETE_IF_OPLOCKED and FILE_RESERVE_OPFILTER specified!\n");
             return STATUS_INVALID_PARAMETER;
         }
         if (CreateOptions & FILE_NO_INTERMEDIATE_BUFFERING != 0)
             && (DesiredAccess & FILE_APPEND_DATA != 0)
         {
+            DPRINT1!("File Create 'CreateOptions' parameter FILE_NO_INTERMEDIATE_BUFFERING requested, but 'DesiredAccess' FILE_APPEND_DATA requires it!\n");
             return STATUS_INVALID_PARAMETER;
         }
 
         if CreateFileType == CreateFileTypeNamedPipe {
             if ExtraCreateParameters.is_null() {
+                DPRINT1!("Invalid parameter: ExtraCreateParameters == 0!\n");
                 return STATUS_INVALID_PARAMETER;
             }
             let NamedPipeCreateParameters = ExtraCreateParameters as PNAMED_PIPE_CREATE_PARAMETERS;
@@ -2421,10 +2473,12 @@ unsafe fn IopCreateFile(
                 || ((Disposition < FILE_OPEN) || (Disposition > FILE_OPEN_IF))
                 || (CreateOptions & !FILE_VALID_PIPE_OPTION_FLAGS != 0)
             {
+                DPRINT1!("Invalid named pipe create\n");
                 return STATUS_INVALID_PARAMETER;
             }
         } else if CreateFileType == CreateFileTypeMailslot {
             if ExtraCreateParameters.is_null() {
+                DPRINT1!("Invalid parameter: ExtraCreateParameters == 0!\n");
                 return STATUS_INVALID_PARAMETER;
             }
             if (ShareAccess & FILE_SHARE_DELETE != 0)
@@ -2432,6 +2486,7 @@ unsafe fn IopCreateFile(
                 || (Disposition != FILE_CREATE)
                 || (CreateOptions & !FILE_VALID_MAILSLOT_OPTION_FLAGS != 0)
             {
+                DPRINT1!("Invalid mailslot create\n");
                 return STATUS_INVALID_PARAMETER;
             }
         }
@@ -2505,6 +2560,7 @@ unsafe fn IopCreateFile(
             let mut EaErrorOffset: ULONG = 0;
             Status = IoCheckEaBufferValidity((*OpenPacket).EaBuffer, EaLength, &mut EaErrorOffset);
             if Status < 0 {
+                DPRINT1!("Invalid EA buffer\n");
                 let written = ntkrnl_sys::probe::write_user(
                     core::ptr::addr_of_mut!((*IoStatusBlock).__bindgen_anon_1.Status),
                     Status,
@@ -2537,6 +2593,7 @@ unsafe fn IopCreateFile(
             (*OpenPacket).EaBuffer = ExAllocatePoolWithTag(NonPagedPool as u32, EaLength as usize, TAG_EA);
             if (*OpenPacket).EaBuffer.is_null() {
                 ExFreePool(OpenPacket as PVOID);
+                DPRINT1!("Failed to allocate open packet EA buffer\n");
                 return STATUS_INSUFFICIENT_RESOURCES;
             }
             (*OpenPacket).EaLength = EaLength;
@@ -2545,6 +2602,7 @@ unsafe fn IopCreateFile(
             let mut EaErrorOffset: ULONG = 0;
             Status = IoCheckEaBufferValidity((*OpenPacket).EaBuffer, EaLength, &mut EaErrorOffset);
             if Status < 0 {
+                DPRINT1!("Invalid EA buffer\n");
                 ExFreePool((*OpenPacket).EaBuffer);
                 // C: under _SEH2_TRY; the status being returned is already an error.
                 let _ = write_back(IoStatusBlock, _IO_STATUS_BLOCK {
@@ -3472,12 +3530,14 @@ pub unsafe extern "system" fn NtCancelIoFile(
     let mut NextEntry: PLIST_ENTRY;
 
     if PreviousMode != KernelMode {
-        probe_user_buffer_write(
+        if let Err(status) = probe_user_buffer_write(
             IoStatusBlock as *const core::ffi::c_void,
             core::mem::size_of::<_IO_STATUS_BLOCK>(),
             core::mem::align_of::<_IO_STATUS_BLOCK>(),
             PreviousMode,
-        ).map_err(|e| return e).ok();
+        ) {
+            return status;
+        }
     }
 
     Status = ObReferenceObjectByHandle(
@@ -3490,6 +3550,10 @@ pub unsafe extern "system" fn NtCancelIoFile(
     );
     if Status < 0 { return Status; }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(FileObject) = crate::HANDLE_REFS.adopt(FileObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     // [guard] KeRaiseIrql(APC_LEVEL as u8, &mut OldIrql);
     let irql_guard_0 = unsafe { ntkrnl_sys::guards::IrqlGuard::raise(APC_LEVEL as u8) };
     Thread = PsGetCurrentThread();
@@ -3499,7 +3563,7 @@ pub unsafe extern "system" fn NtCancelIoFile(
     NextEntry = (*ListHead).Flink;
     while NextEntry != ListHead {
         Irp = (NextEntry as usize - core::mem::offset_of!(_IRP, ThreadListEntry)) as PIRP;
-        if (*Irp).Tail.Overlay.OriginalFileObject == FileObject {
+        if (*Irp).Tail.Overlay.OriginalFileObject == FileObject.as_ptr() {
             IoCancelIrp(Irp);
             OurIrpsInList = 1u8;
         }
@@ -3519,7 +3583,7 @@ pub unsafe extern "system" fn NtCancelIoFile(
             NextEntry = (*ListHead).Flink;
             while NextEntry != ListHead {
                 Irp = (NextEntry as usize - core::mem::offset_of!(_IRP, ThreadListEntry)) as PIRP;
-                if (*Irp).Tail.Overlay.OriginalFileObject == FileObject {
+                if (*Irp).Tail.Overlay.OriginalFileObject == FileObject.as_ptr() {
                     OurIrpsInList = 1u8;
                     break;
                 }
@@ -3538,7 +3602,7 @@ pub unsafe extern "system" fn NtCancelIoFile(
         Err(e) => e,
     };
 
-    ObDereferenceObject(FileObject as PVOID);
+    drop(FileObject);
     Status
 }
 

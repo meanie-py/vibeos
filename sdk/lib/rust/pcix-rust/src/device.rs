@@ -298,7 +298,7 @@ pub unsafe extern "system" fn Device_GetAdditionalResourceDescriptors(
     mut IoDescriptor: PIO_RESOURCE_DESCRIPTOR,
 ) {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"Device_GetAdditionalResourceDescriptors\0" as *const u8 as *const ::core::ffi::c_char,
         b"drivers/bus/pcix/device.c\0" as *const u8
             as *const ::core::ffi::c_char,
@@ -314,7 +314,7 @@ pub unsafe extern "system" fn Device_ResetDevice(
     PciData: PPCI_COMMON_HEADER,
 ) {
     DbgPrint(
-        b"ERROR:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as *const core::ffi::c_char,
+        b"ERROR:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as *const core::ffi::c_char,
         b"Device_ResetDevice\0".as_ptr() as *const core::ffi::c_char,
         b"drivers/bus/pcix/device.c\0".as_ptr()
             as *const core::ffi::c_char,

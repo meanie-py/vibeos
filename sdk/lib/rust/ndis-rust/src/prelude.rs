@@ -10,14 +10,16 @@ pub type size_t = usize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros.
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+// ndis's include/debug.h defines its OWN UNIMPLEMENTED:
+// `NDIS_DbgPrint(MIN_TRACE, ("Unimplemented.\n", __FUNCTION__))` (the extra argument is unused).
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { $crate::NDIS_DbgPrint!($crate::prelude::MIN_TRACE, "Unimplemented.\n") }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ndis's own debug.h (DBG=1 arm): `NDIS_DbgPrint(level, ("fmt", args))` prints when the level
@@ -572,7 +574,7 @@ pub type PTR_FILTER = *mut _X_FILTER;
 #[macro_export] macro_rules! MmGetMdlByteCount { ($p0:expr $(,)?) => { (*$p0).ByteCount }; }
 #[macro_export] macro_rules! MmGetMdlByteOffset { ($p0:expr $(,)?) => { (*$p0).ByteOffset }; }
 #[macro_export] macro_rules! MmGetMdlVirtualAddress { ($p0:expr $(,)?) => { ((((((*$p0).StartVa) as PCHAR)).wrapping_add(((*$p0).ByteOffset) as usize)) as PVOID) }; }
-#[macro_export] macro_rules! MmGetSystemAddressForMdl { ($p0:expr $(,)?) => { (if (((*$p0).MdlFlags & (0x0001 | 0x0004))) as isize != 0 { (*$p0).MappedSystemVa } else { MmMapLockedPages((($p0) as _), ((KernelMode) as _)) }) }; }
+#[macro_export] macro_rules! MmGetSystemAddressForMdl { ($p0:expr $(,)?) => { (if ((::win32macros_rust::c_arith::c_and((*$p0).MdlFlags, (0x0001i32 | 0x0004i32)))) as isize != 0 { (*$p0).MappedSystemVa } else { MmMapLockedPages((($p0) as _), ((KernelMode) as _)) }) }; }
 #[macro_export] macro_rules! NDIS_GET_PACKET_CANCEL_ID { ($p0:expr $(,)?) => { (*(((((($p0) as PUCHAR)).wrapping_add(((*$p0).Private.NdisPacketOobOffset) as usize)).wrapping_add((core::mem::size_of::<NDIS_PACKET_OOB_DATA>()) as usize)) as PNDIS_PACKET_EXTENSION)).NdisPacketInfo[(PacketCancelId) as usize] }; }
 #[macro_export] macro_rules! NDIS_GET_PACKET_HEADER_SIZE { ($p0:expr $(,)?) => { (*((((($p0) as PUCHAR)).wrapping_add(((*$p0).Private.NdisPacketOobOffset) as usize)) as PNDIS_PACKET_OOB_DATA)).HeaderSize }; }
 #[macro_export] macro_rules! NDIS_GET_PACKET_STATUS { ($p0:expr $(,)?) => { (*((((($p0) as PUCHAR)).wrapping_add(((*$p0).Private.NdisPacketOobOffset) as usize)) as PNDIS_PACKET_OOB_DATA)).Status }; }

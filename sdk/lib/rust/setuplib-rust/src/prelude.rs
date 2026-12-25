@@ -32,8 +32,8 @@ pub use core::ptr::{addr_of, addr_of_mut};
         }
     }};
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, DPRINT1, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -224,7 +224,7 @@ pub(crate) use DoesFileExist;
 #[allow(unused_macros)]
 macro_rules! GetDiskSizeInBytes {
     ($DiskEntry:expr $(,)?) => {
-        ((*$DiskEntry).SectorCount.QuadPart * (*$DiskEntry).BytesPerSector)
+        (::win32macros_rust::c_arith::c_mul((*$DiskEntry).SectorCount.QuadPart, (*$DiskEntry).BytesPerSector))
     };
 }
 #[allow(unused_imports)]
@@ -242,7 +242,7 @@ pub(crate) use GetLogicalPartitionCount;
 #[allow(unused_macros)]
 macro_rules! GetPartEntryOffsetInBytes {
     ($PartEntry:expr $(,)?) => {
-        (((*$PartEntry).StartSector.QuadPart) * ((*(*$PartEntry).DiskEntry).BytesPerSector))
+        (::win32macros_rust::c_arith::c_mul(((*$PartEntry).StartSector.QuadPart), ((*(*$PartEntry).DiskEntry).BytesPerSector)))
     };
 }
 #[allow(unused_imports)]
@@ -251,7 +251,7 @@ pub(crate) use GetPartEntryOffsetInBytes;
 #[allow(unused_macros)]
 macro_rules! GetPartEntrySizeInBytes {
     ($PartEntry:expr $(,)?) => {
-        (((*$PartEntry).SectorCount.QuadPart) * ((*(*$PartEntry).DiskEntry).BytesPerSector))
+        (::win32macros_rust::c_arith::c_mul(((*$PartEntry).SectorCount.QuadPart), ((*(*$PartEntry).DiskEntry).BytesPerSector)))
     };
 }
 #[allow(unused_imports)]
@@ -513,7 +513,7 @@ pub(crate) use UnMapAndCloseFile;
 #[allow(unused_macros)]
 macro_rules! VersionInfo32_Children {
     ($ver:expr $(,)?) => {
-        ((VersionInfo32_Value!($ver) + ((((*$ver).wValueLength as ULONG_PTR) * (if (*$ver).wType != 0 { 2 } else { 1 }) + 3) & !3)) as PCVS_VERSION_INFO_STRUCT32)
+        ((::win32macros_rust::c_arith::c_add(VersionInfo32_Value!($ver), ((((*$ver).wValueLength as ULONG_PTR) * (if (*$ver).wType != 0 { 2 } else { 1 }) + 3) & !3))) as PCVS_VERSION_INFO_STRUCT32)
     };
 }
 #[allow(unused_imports)]

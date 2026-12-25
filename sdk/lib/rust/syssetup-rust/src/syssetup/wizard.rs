@@ -21,11 +21,25 @@ pub struct _TIMEZONE_ENTRY {
     pub Description: [WCHAR; 128],
     pub StandardName: [WCHAR; 32],
     pub DaylightName: [WCHAR; 32],
+    pub TimeZoneKeyName: [WCHAR; 128],
     pub TimezoneInfo: REG_TZI_FORMAT,
     pub Index: ULONG,
 }
 pub type TIMEZONE_ENTRY = _TIMEZONE_ENTRY;
 pub type PTIMEZONE_ENTRY = *mut _TIMEZONE_ENTRY;
+
+/// winbase.h `DYNAMIC_TIME_ZONE_INFORMATION`: a zone, its `Time Zones` key and the daylight switch.
+#[repr(C)]
+struct DYNAMIC_TIME_ZONE_INFORMATION {
+    Zone: TIME_ZONE_INFORMATION,
+    TimeZoneKeyName: [WCHAR; 128],
+    DynamicDaylightTimeDisabled: BOOLEAN,
+}
+const _: () = core::assert!(core::mem::size_of::<DYNAMIC_TIME_ZONE_INFORMATION>() == 432);
+
+unsafe extern "system" {
+    fn SetDynamicTimeZoneInformation(lpTimeZoneInformation: *const DYNAMIC_TIME_ZONE_INFORMATION) -> BOOL;
+}
 
 // wizard.c:381
 pub static s_szProductOptions: [WCHAR; 48] = wide!("SYSTEM\\CurrentControlSet\\Control\\ProductOptions");
@@ -435,6 +449,15 @@ unsafe extern "system" fn GplDlgProc(
 
     (FALSE) as i64
 }
+// precomp.h (upstream a4b6fe9630e): the property sheet's own button ids (MFC/Spy++ values,
+// Windows-compatible) and the ShowDlgItem macro.
+const ID_WIZBACK: c_int = 0x3023;
+const ID_WIZNEXT: c_int = 0x3024;
+#[inline(always)]
+unsafe fn ShowDlgItem(hDlg: HWND, nID: c_int, nCmdShow: u32) -> BOOL {
+    ShowWindow(GetDlgItem(hDlg, nID), nCmdShow as c_int)
+}
+
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn WelcomeDlgProc(
     hwndDlg: HWND,
@@ -480,11 +503,17 @@ unsafe extern "system" fn WelcomeDlgProc(
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("WelcomePage") as LPCWSTR);
+                    // Only "Next" for the first page, and no "Back" (upstream a4b6fe9630e).
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_NEXT);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     if (*pSetupData).UnattendSetup != 0 {
                         SetWindowLongPtr(hwndDlg, (DWLP_MSGRESULT) as c_int, (IDD_ACKPAGE) as LONG_PTR);
                         return TRUE;
                     }
+                }
+
+                PSN_KILLACTIVE => {
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_SHOW);
                 }
 
                 PSN_WIZNEXT => {
@@ -550,11 +579,17 @@ unsafe extern "system" fn WelcomeDlgProc(
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("WelcomePage") as LPCWSTR);
+                    // Only "Next" for the first page, and no "Back" (upstream a4b6fe9630e).
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_NEXT);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     if (*pSetupData).UnattendSetup != 0 {
                         SetWindowLongPtr(hwndDlg, ((DWLP_MSGRESULT)) as c_int, ((IDD_ACKPAGE)) as LONG_PTR);
                         return (TRUE) as i64;
                     }
+                }
+
+                PSN_KILLACTIVE => {
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_SHOW);
                 }
 
                 PSN_WIZNEXT => {
@@ -2177,6 +2212,7 @@ unsafe extern "C" fn GetLargerTimeZoneEntry(SetupData: PSETUPDATA, Index: DWORD)
 }
 unsafe extern "C" fn RetrieveTimeZone(
     hZoneKey: HKEY,
+    TimeZoneKeyName: LPCWSTR,
     Context: PVOID,
 ) -> LONG {
     let mut lError: LONG;
@@ -2193,9 +2229,14 @@ unsafe extern "C" fn RetrieveTimeZone(
         return (ERROR_NOT_ENOUGH_MEMORY) as i32;
     }
 
-    DescriptionSize = core::mem::size_of_val(&(*Entry).Description) as ULONG;
-    StandardNameSize = core::mem::size_of_val(&(*Entry).StandardName) as ULONG;
-    DaylightNameSize = core::mem::size_of_val(&(*Entry).DaylightName) as ULONG;
+    let cchKeyName = lstrlenW(TimeZoneKeyName) as usize;
+    if cchKeyName < 128 {
+        core::ptr::copy_nonoverlapping(TimeZoneKeyName, (*Entry).TimeZoneKeyName.as_mut_ptr(), cchKeyName);
+    }
+
+    DescriptionSize = core::mem::size_of::<[u16; 128]>() as ULONG;
+    StandardNameSize = core::mem::size_of::<[u16; 32]>() as ULONG;
+    DaylightNameSize = core::mem::size_of::<[u16; 32]>() as ULONG;
 
     lError = QueryTimeZoneData(hZoneKey,
                                core::ptr::addr_of_mut!((*Entry).Index),
@@ -2270,12 +2311,15 @@ unsafe extern "C" fn DestroyTimeZoneList(SetupData: PSETUPDATA) {
 
     (*SetupData).TimeZoneListTail = core::ptr::null_mut();
 }
-unsafe extern "C" fn ShowTimeZoneList(hwnd: HWND, SetupData: PSETUPDATA, mut dwEntryIndex: DWORD) {
+/// The default zone is UTC on every install, whatever the language: its `Index` in hivetz.inf.
+const UTC_ZONE_INDEX: DWORD = 1043;
+
+// `dwEntryIndex` is a zone's `Index`. The C first looked it up as a language ID (tzlib's
+// GetTimeZoneListIndex), so 1043, UTC, came out as 0x413, Dutch, and Amsterdam.
+unsafe extern "C" fn ShowTimeZoneList(hwnd: HWND, SetupData: PSETUPDATA, dwEntryIndex: DWORD) {
     let mut Entry: PTIMEZONE_ENTRY;
     let mut dwIndex: DWORD = 0;
     let mut dwCount: DWORD;
-
-    GetTimeZoneListIndex(&mut dwEntryIndex);
 
     Entry = (*SetupData).TimeZoneListHead;
     while !Entry.is_null() {
@@ -2350,7 +2394,7 @@ unsafe fn UpdateAutoDaylightCheckbox(hwndDlg: HWND, Entry: PTIMEZONE_ENTRY) {
     SetAutoDaylightCheckbox(hwndDlg, !Entry.is_null() && HasDaylightSavingTime(Entry));
 }
 
-unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA) {
+unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA, AutoDaylight: bool) {
     let mut TimeZoneInformation: TIME_ZONE_INFORMATION = core::mem::zeroed();
     let mut Entry: PTIMEZONE_ENTRY;
     let dwIndex: DWORD;
@@ -2372,6 +2416,9 @@ unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA) {
 
         i += 1;
         Entry = (*Entry).Next;
+    }
+    if Entry.is_null() {
+        return; /* an empty list: the C dereferences it */
     }
 
     wcscpy(
@@ -2398,7 +2445,11 @@ unsafe extern "C" fn SetLocalTimeZone(hwnd: HWND, SetupData: PSETUPDATA) {
         core::mem::size_of::<SYSTEMTIME>()
     );
 
-    SetTimeZoneInformation(core::ptr::addr_of_mut!(TimeZoneInformation));
+    SetDynamicTimeZoneInformation(&DYNAMIC_TIME_ZONE_INFORMATION {
+        Zone: TimeZoneInformation,
+        TimeZoneKeyName: (*Entry).TimeZoneKeyName,
+        DynamicDaylightTimeDisabled: !AutoDaylight as BOOLEAN,
+    });
 }
 unsafe extern "C" fn GetLocalSystemTime(hwnd: HWND, SetupData: PSETUPDATA) -> BOOL {
     let mut Date: SYSTEMTIME = core::mem::zeroed();
@@ -2441,12 +2492,9 @@ unsafe extern "C" fn WriteDateTimeSettings(hwndDlg: HWND, SetupData: PSETUPDATA)
 
     GetLocalSystemTime(hwndDlg, SetupData);
     SetLocalTimeZone(GetDlgItem(hwndDlg, (IDC_TIMEZONELIST) as i32),
-                     SetupData);
-
-    SetAutoDaylight(
-        (SendDlgItemMessage(hwndDlg, (IDC_AUTODAYLIGHT) as i32, (BM_GETCHECK) as u32, 0, 0)
-            != BST_UNCHECKED as LRESULT) as BOOL,
-    );
+                     SetupData,
+                     SendDlgItemMessage(hwndDlg, (IDC_AUTODAYLIGHT) as i32, (BM_GETCHECK) as u32, 0, 0)
+                         != BST_UNCHECKED as LRESULT);
     if SetSystemLocalTime(hwndDlg, SetupData) == 0 {
         if 0 == LoadStringW(hDllInstance, (IDS_REACTOS_SETUP) as u32, Title.as_mut_ptr(), (ARRAYSIZE!(Title)) as i32) {
             wcscpy(Title.as_mut_ptr(), w!("ReactOS Setup") as LPWSTR);
@@ -2492,19 +2540,15 @@ unsafe extern "system" fn DateTimePageDlgProc(
                         && HasDaylightSavingTime(Entry),
                 );
             } else {
-                /* Get the default time zone index from the registry */
-                let mut dwEntryIndex: DWORD = (1 as i32).wrapping_neg() as u32;
-                GetTimeZoneListIndex(&mut dwEntryIndex);
-
                 ShowTimeZoneList(
                     GetDlgItem(hwndDlg, (IDC_TIMEZONELIST) as i32),
                     SetupData,
-                    (1 as i32).wrapping_neg() as u32,
+                    UTC_ZONE_INDEX,
                 );
 
                 /* Set the auto-daylight checkbox based on whether
                  * the selected timezone observes DST */
-                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, dwEntryIndex));
+                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, UTC_ZONE_INDEX));
             }
         }
 
@@ -2619,19 +2663,15 @@ unsafe extern "system" fn DateTimePageDlgProc(
                         && HasDaylightSavingTime(Entry),
                 );
             } else {
-                /* Get the default time zone index from the registry */
-                let mut dwEntryIndex: DWORD = (1 as i32).wrapping_neg() as u32;
-                GetTimeZoneListIndex(&mut dwEntryIndex);
-
                 ShowTimeZoneList(
                     GetDlgItem(hwndDlg, (IDC_TIMEZONELIST) as i32),
                     SetupData,
-                    (1 as i32).wrapping_neg() as u32,
+                    UTC_ZONE_INDEX,
                 );
 
                 /* Set the auto-daylight checkbox based on whether
                  * the selected timezone observes DST */
-                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, dwEntryIndex));
+                UpdateAutoDaylightCheckbox(hwndDlg, GetSelectedTimeZoneEntry(SetupData, UTC_ZONE_INDEX));
             }
         }
 
@@ -3410,6 +3450,7 @@ unsafe extern "system" fn ProcessPageDlgProc(
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("ProcessPage") as LPCWSTR);
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), 0);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     RunItemCompletionThread(hwndDlg);
                 }
 
@@ -3517,6 +3558,7 @@ unsafe extern "system" fn ProcessPageDlgProc(
                 PSN_SETACTIVE => {
                     LogItem!(w!("BEGIN") as LPCWSTR, w!("ProcessPage") as LPCWSTR);
                     PropSheet_SetWizButtons!(GetParent(hwndDlg), 0);
+                    ShowDlgItem(GetParent(hwndDlg), ID_WIZBACK, SW_HIDE);
                     RunItemCompletionThread(hwndDlg);
                 }
 
@@ -3582,20 +3624,52 @@ unsafe extern "system" fn ProcessPageDlgProc(
 
     (FALSE) as i64
 }
-unsafe extern "C" fn SetInstallationCompleted() {
+/// globals.h (upstream 30b02d038e0): %SystemRoot%\system32\$winnt$.inf, the setup INF.
+#[no_mangle]
+pub unsafe extern "C" fn GetSetupInfPath(szPath: PWSTR, cchMax: UINT) {
+    GetSystemDirectoryW(szPath, cchMax);
+    wcscat(szPath, w!("\\$winnt$.inf") as LPCWSTR);
+}
+
+/// addons.c's RunCommandAndWait. addons.c is not built here (its only C caller, install.c,
+/// is Rust), so the unattended hooks below get their own copy.
+#[no_mangle]
+pub unsafe extern "C" fn RunCommandAndWait(Command: PWCHAR) -> HRESULT {
+    let mut si: STARTUPINFOW = core::mem::zeroed();
+    si.cb = core::mem::size_of::<STARTUPINFOW>() as DWORD;
+    let mut pi: PROCESS_INFORMATION = core::mem::zeroed();
+    let mut ExitCode: DWORD = 0;
+
+    if CreateProcessW(
+        core::ptr::null_mut(),
+        Command,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        (FALSE) as i32,
+        0,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        &mut si,
+        &mut pi,
+    ) != 0
+    {
+        WaitForSingleObject(pi.hProcess, INFINITE as DWORD);
+        GetExitCodeProcess(pi.hProcess, &mut ExitCode);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        if ExitCode == 0 {
+            return 0; // S_OK
+        }
+    }
+    ::win32macros_rust::HRESULT_FROM_WIN32!(GetLastError()) as HRESULT
+}
+
+/// Upstream 30b02d038e0: InstallDate first, then (unattended only) the INF's
+/// [SetupParams] UserExecute command, and only then clear SystemSetupInProgress.
+unsafe extern "C" fn SetInstallationCompleted(Unattended: BOOL) {
     let mut hKey: HKEY = core::ptr::null_mut();
     let InProgress: DWORD = 0;
-    let mut InstallDate: DWORD;
-
-    if RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-                       w!("SYSTEM\\Setup") as LPCWSTR,
-                       0,
-                       KEY_WRITE,
-                       &mut hKey) == (ERROR_SUCCESS) as i32
-    {
-        RegSetValueExW(hKey, w!("SystemSetupInProgress") as LPCWSTR, 0, (REG_DWORD) as u32, (&InProgress as *const DWORD) as LPBYTE, core::mem::size_of::<DWORD>() as DWORD);
-        RegCloseKey(hKey);
-    }
+    let InstallDate: DWORD;
 
     if RegOpenKeyExW(HKEY_LOCAL_MACHINE,
                        w!("Software\\Microsoft\\Windows NT\\CurrentVersion") as LPCWSTR,
@@ -3605,6 +3679,37 @@ unsafe extern "C" fn SetInstallationCompleted() {
     {
         InstallDate = time(core::ptr::null_mut()) as DWORD;
         RegSetValueExW(hKey, w!("InstallDate") as LPCWSTR, 0, (REG_DWORD) as u32, (&InstallDate as *const DWORD) as LPBYTE, core::mem::size_of::<DWORD>() as DWORD);
+        RegCloseKey(hKey);
+    }
+
+    if Unattended != 0 {
+        let mut szInf: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        let mut szInfCmd: [WCHAR; MAX_PATH as usize * 4] = [0; MAX_PATH as usize * 4];
+        let mut szCmd: [WCHAR; MAX_PATH as usize * 4] = [0; MAX_PATH as usize * 4];
+
+        GetSetupInfPath(szInf.as_mut_ptr(), szInf.len() as UINT);
+        if GetPrivateProfileStringW(
+            w!("SetupParams") as LPCWSTR,
+            w!("UserExecute") as LPCWSTR,
+            w!("") as LPCWSTR,
+            szInfCmd.as_mut_ptr(),
+            szInfCmd.len() as DWORD,
+            szInf.as_ptr(),
+        ) != 0
+            && szInfCmd[0] != 0
+        {
+            ExpandEnvironmentStringsW(szInfCmd.as_ptr(), szCmd.as_mut_ptr(), szCmd.len() as DWORD);
+            RunCommandAndWait(szCmd.as_mut_ptr());
+        }
+    }
+
+    if RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                       w!("SYSTEM\\Setup") as LPCWSTR,
+                       0,
+                       KEY_WRITE,
+                       &mut hKey) == (ERROR_SUCCESS) as i32
+    {
+        RegSetValueExW(hKey, w!("SystemSetupInProgress") as LPCWSTR, 0, (REG_DWORD) as u32, (&InProgress as *const DWORD) as LPBYTE, core::mem::size_of::<DWORD>() as DWORD);
         RegCloseKey(hKey);
     }
 }
@@ -3630,13 +3735,17 @@ unsafe extern "system" fn FinishDlgProc(
             );
             if (*SetupData).UnattendSetup != 0 {
                 KillTimer(hwndDlg, 1);
-                SetInstallationCompleted();
+                SetInstallationCompleted(TRUE);
                 PostQuitMessage(0);
             }
+
+            // Upstream a4b6fe9630e: make sure the wizard is visible and in front.
+            ShowWindow(GetParent(hwndDlg), SW_SHOW as c_int);
+            SwitchToThisWindow(GetParent(hwndDlg), TRUE);
         }
 
         WM_DESTROY => {
-            SetInstallationCompleted();
+            SetInstallationCompleted(FALSE);
             PostQuitMessage(0);
             return TRUE;
         }
@@ -3668,7 +3777,12 @@ unsafe extern "system" fn FinishDlgProc(
 
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
-                    PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_FINISH);
+                    let hWndParent = GetParent(hwndDlg);
+
+                    // Only "Finish"; hide "Back" and "Next". 300 steps of 50 ms: a 15 s countdown.
+                    PropSheet_SetWizButtons!(hWndParent, PSWIZB_FINISH);
+                    ShowDlgItem(hWndParent, ID_WIZBACK, SW_HIDE);
+                    ShowDlgItem(hWndParent, ID_WIZNEXT, SW_HIDE);
 
                     SendDlgItemMessage(
                         hwndDlg,
@@ -3728,13 +3842,17 @@ unsafe extern "system" fn FinishDlgProc(
             );
             if (*SetupData).UnattendSetup != 0 {
                 KillTimer(hwndDlg, 1);
-                SetInstallationCompleted();
+                SetInstallationCompleted(TRUE);
                 PostQuitMessage(0);
             }
+
+            // Upstream a4b6fe9630e: make sure the wizard is visible and in front.
+            ShowWindow(GetParent(hwndDlg), SW_SHOW as c_int);
+            SwitchToThisWindow(GetParent(hwndDlg), TRUE);
         }
 
         WM_DESTROY => {
-            SetInstallationCompleted();
+            SetInstallationCompleted(FALSE);
             PostQuitMessage(0);
             return (TRUE) as i64;
         }
@@ -3766,7 +3884,12 @@ unsafe extern "system" fn FinishDlgProc(
 
             match ((*lpnm).code) as i32 {
                 PSN_SETACTIVE => {
-                    PropSheet_SetWizButtons!(GetParent(hwndDlg), PSWIZB_FINISH);
+                    let hWndParent = GetParent(hwndDlg);
+
+                    // Only "Finish"; hide "Back" and "Next". 300 steps of 50 ms: a 15 s countdown.
+                    PropSheet_SetWizButtons!(hWndParent, PSWIZB_FINISH);
+                    ShowDlgItem(hWndParent, ID_WIZBACK, SW_HIDE);
+                    ShowDlgItem(hWndParent, ID_WIZNEXT, SW_HIDE);
 
                     SendDlgItemMessage(
                         hwndDlg,
@@ -4099,6 +4222,8 @@ pub unsafe extern "C" fn ProcessUnattendSection(pSetupData: PSETUPDATA) {
     }
 
     (*pSetupData).UnattendSetup = (TRUE) as i32;
+    // For a file that names no zone; index 0 is the Date Line.
+    (*pSetupData).TimeZoneIndex = UTC_ZONE_INDEX;
 
     if SetupFindFirstLineW(
         (*pSetupData).hSetupInf,
@@ -4155,6 +4280,10 @@ pub unsafe extern "C" fn ProcessUnattendSection(pSetupData: PSETUPDATA) {
         {
             if ARRAYSIZE!((*pSetupData).AdminPassword) > LineLength {
                 wcscpy((*pSetupData).AdminPassword.as_mut_ptr(), szValue.as_ptr());
+            }
+        } else if _wcsicmp(szName.as_ptr(), w!("AutoLogon") as LPCWSTR) == 0 {
+            if _wcsicmp(szValue.as_ptr(), w!("yes") as LPCWSTR) == 0 {
+                super::security::AUTO_LOGON_ASKED.store(true, core::sync::atomic::Ordering::Relaxed);
             }
         } else if _wcsicmp(szName.as_ptr(), w!("TimeZoneIndex") as LPCWSTR)
             == 0
@@ -4635,8 +4764,7 @@ pub unsafe extern "C" fn ProcessSetupInf(
 
     (*pSetupData).hSetupInf = INVALID_HANDLE_VALUE;
 
-    GetSystemDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
-    wcscat(szPath.as_mut_ptr(), w!("\\$winnt$.inf") as LPCWSTR);
+    GetSetupInfPath(szPath.as_mut_ptr(), _countof!(szPath));
 
     (*pSetupData).hSetupInf = SetupOpenInfFileW(
         szPath.as_ptr(),

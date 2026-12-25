@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:uuid", "engine:c:cpprt", "import:comdlg32", "import:shell32", "import:user32", "import:gdi32", "import:advapi32", "import:comctl32", "import:msvcrt", "import:kernel32", "import:rpcrt4", "import:shlwapi", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
-        "x86_64" => &["body", "engine:uuid", "engine:c:cpprt", "import:comdlg32", "import:shell32", "import:user32", "import:gdi32", "import:advapi32", "import:comctl32", "import:msvcrt", "import:kernel32", "import:rpcrt4", "import:shlwapi", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:oldnames", "import:kernel32_vista", "engine:pseh"],
-        "aarch64" => &["body", "engine:uuid", "engine:c:cpprt", "import:comdlg32", "import:shell32", "import:user32", "import:gdi32", "import:advapi32", "import:comctl32", "import:msvcrt", "import:kernel32", "import:rpcrt4", "import:shlwapi", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
+        "x86" => &["body", "engine:uuid", "engine:crate:cpprt-rust::TRUE", "import:comdlg32", "import:shell32", "import:user32", "import:gdi32", "import:advapi32", "import:comctl32", "import:msvcrt", "import:kernel32", "import:rpcrt4", "import:shlwapi", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
+        "x86_64" => &["body", "engine:uuid", "engine:crate:cpprt-rust::TRUE", "import:comdlg32", "import:shell32", "import:user32", "import:gdi32", "import:advapi32", "import:comctl32", "import:msvcrt", "import:kernel32", "import:rpcrt4", "import:shlwapi", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:pseh"],
+        "aarch64" => &["body", "engine:uuid", "engine:crate:cpprt-rust::TRUE", "import:comdlg32", "import:shell32", "import:user32", "import:gdi32", "import:advapi32", "import:comctl32", "import:msvcrt", "import:kernel32", "import:rpcrt4", "import:shlwapi", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk"],
         _ => unreachable!(),
     };
 
@@ -56,7 +56,7 @@ fn main() {
     }
     link
         .rust_staticlib("mspaint-rust")
-        .c_from_compile_db("mspaint_shims", &["base/applications/mspaint/rust_varargs_shim.c", "base/applications/mspaint/rust_cohab_stub.cpp"])
+        .c_from_compile_db("mspaint_shims", &["base/applications/mspaint/rust_cohab_stub.cpp"])
         .rc("base/applications/mspaint/rsrc.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("dll/win32/comdlg32/comdlg32.spec", "comdlg32.dll", "comdlg32")
         .import_lib("dll/win32/shell32/shell32.spec", "shell32.dll", "shell32")

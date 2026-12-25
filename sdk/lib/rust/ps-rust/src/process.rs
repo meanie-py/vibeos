@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ddk::*;
 // ke globals across the crate boundary as link symbols (#[no_mangle] in
 // ntoskrnl-rust ke/*). crate-split Phase 1b.
@@ -227,36 +228,33 @@ pub unsafe extern "system" fn PsGetNextProcessThread(
     let process = opaque_ptr(process);
     let thread = opaque_ptr(thread);
     let mut found_thread: PETHREAD = core::ptr::null_mut();
-    let list_head: PLIST_ENTRY;
-    let mut entry: PLIST_ENTRY;
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut (*(process as *mut _EPROCESS)).ProcessLock, ntkrnl_sys::locks::Mode::Shared, || {
+            let list_head: PLIST_ENTRY;
+            let mut entry: PLIST_ENTRY;
+            if !thread.is_null() {
+                entry = (*(thread as *mut _ETHREAD)).ThreadListEntry.Flink;
+            } else {
+                entry = (*(process as *mut _EPROCESS)).ThreadListHead.Flink;
+            }
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockShared(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
+            list_head = core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ThreadListHead) as PLIST_ENTRY;
 
-    if !thread.is_null() {
-        entry = (*(thread as *mut _ETHREAD)).ThreadListEntry.Flink;
-    } else {
-        entry = (*(process as *mut _EPROCESS)).ThreadListHead.Flink;
-    }
+            while list_head != entry {
+                // CONTAINING_RECORD(Entry, ETHREAD, ThreadListEntry)
+                found_thread = (entry as *mut u8).sub(
+                    core::mem::offset_of!(_ETHREAD, ThreadListEntry)
+                ) as PETHREAD;
 
-    list_head = core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ThreadListHead) as PLIST_ENTRY;
+                if ObReferenceObjectSafe(found_thread as PVOID) != 0 {
+                    break;
+                }
 
-    while list_head != entry {
-        // CONTAINING_RECORD(Entry, ETHREAD, ThreadListEntry)
-        found_thread = (entry as *mut u8).sub(
-            core::mem::offset_of!(_ETHREAD, ThreadListEntry)
-        ) as PETHREAD;
-
-        if ObReferenceObjectSafe(found_thread as PVOID) != 0 {
-            break;
-        }
-
-        found_thread = core::ptr::null_mut();
-        entry = (*entry).Flink;
-    }
-
-    ExReleasePushLockShared(core::ptr::addr_of_mut!((*(process as *mut _EPROCESS)).ProcessLock));
-    KeLeaveCriticalRegion();
+                found_thread = core::ptr::null_mut();
+                entry = (*entry).Flink;
+            }
+        })
+    });
 
     if !thread.is_null() {
         ObDereferenceObject(thread as PVOID);
@@ -389,7 +387,7 @@ pub unsafe extern "system" fn PsChangeQuantumTable(
     core::ptr::copy_nonoverlapping(
         quantum_table as *const u8,
         (*(&raw mut PspForegroundQuantum)).as_mut_ptr() as *mut u8,
-        core::mem::size_of_val(&*(&raw const PspForegroundQuantum)),
+        core::mem::size_of::<[CHAR; 3]>(),
     );
 
     if immediate != 0 {
@@ -1303,26 +1301,24 @@ pub unsafe extern "system" fn PsSetProcessWin32Process(
 
     status = STATUS_SUCCESS;
 
-    KeEnterCriticalRegion();
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*proc).ProcessLock));
-
-    if !win32_process.is_null() {
-        if ((*proc).__bindgen_anon_2.Flags & PSF_PROCESS_DELETE_BIT as u32) == 0 &&
-           (*proc).Win32Process.is_null() {
-            (*proc).Win32Process = win32_process as *mut PVOID;
-        } else {
-            status = STATUS_PROCESS_IS_TERMINATING;
-        }
-    } else {
-        if (*proc).Win32Process == old_win32_process as *mut PVOID {
-            (*proc).Win32Process = core::ptr::null_mut();
-        } else {
-            status = STATUS_UNSUCCESSFUL;
-        }
-    }
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*proc).ProcessLock));
-    KeLeaveCriticalRegion();
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut (*proc).ProcessLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+            if !win32_process.is_null() {
+                if ((*proc).__bindgen_anon_2.Flags & PSF_PROCESS_DELETE_BIT as u32) == 0 &&
+                   (*proc).Win32Process.is_null() {
+                    (*proc).Win32Process = win32_process as *mut PVOID;
+                } else {
+                    status = STATUS_PROCESS_IS_TERMINATING;
+                }
+            } else {
+                if (*proc).Win32Process == old_win32_process as *mut PVOID {
+                    (*proc).Win32Process = core::ptr::null_mut();
+                } else {
+                    status = STATUS_UNSUCCESSFUL;
+                }
+            }
+        })
+    });
 
     status
 }
@@ -1577,6 +1573,17 @@ pub unsafe extern "system" fn NtOpenProcess(
 const PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS: ULONG = 0x0000_0001;
 const STATUS_NO_MORE_ENTRIES: NTSTATUS = 0x8000_001A_u32 as i32;
 
+/// Whether an object, a process or thread the caller holds a reference to, is still being created:
+/// listed, but not yet through ObInsertObject. ObOpenObjectByPointer refuses it, and a walk has to
+/// pass over it, or it would end there. Once clear, the bit stays clear.
+macro_rules! being_created {
+    ($object:expr) => {
+        (&raw const (*ntkrnl_sys::macros::OBJECT_TO_OBJECT_HEADER($object as PVOID)).Flags).read_volatile()
+            & OB_FLAG_CREATE_INFO
+            != 0
+    };
+}
+
 /// Opens `object` for the caller and stores the handle through `new_handle`, closing it
 /// again if that store faults. Consumes the caller's reference on `object`.
 unsafe fn PspOpenNextObject(
@@ -1586,6 +1593,7 @@ unsafe fn PspOpenNextObject(
     desired_access: ACCESS_MASK,
     previous_mode: KPROCESSOR_MODE,
     new_handle: PHANDLE,
+    kind: &core::ffi::CStr,
 ) -> NTSTATUS {
     let mut handle: HANDLE = core::ptr::null_mut();
     let status = ObOpenObjectByPointer(
@@ -1599,10 +1607,12 @@ unsafe fn PspOpenNextObject(
     );
     ObDereferenceObject(object);
     if status < 0 {
+        DPRINT1!("Failed to open next %s object\n", kind.as_ptr());
         return status;
     }
 
     if let Err(s) = probe_write_user(new_handle, handle, previous_mode) {
+        DPRINT1!("Exception while accessing the new %s handle\n", kind.as_ptr());
         ObCloseHandle(handle, previous_mode);
         return s;
     }
@@ -1623,10 +1633,12 @@ pub unsafe extern "system" fn NtGetNextProcess(
     let mut process: PEPROCESS = core::ptr::null_mut();
 
     if let Err(s) = probe_write_user(NewProcessHandle, core::ptr::null_mut(), previous_mode) {
+        DPRINT1!("Exception while accessing NewProcessHandle\n");
         return s;
     }
 
     if Flags & !PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS != 0 {
+        DPRINT1!("Invalid flags %lx\n", Flags);
         return STATUS_INVALID_PARAMETER;
     }
     let reverse = Flags & PROCESS_GET_NEXT_FLAGS_PREVIOUS_PROCESS != 0;
@@ -1643,12 +1655,16 @@ pub unsafe extern "system" fn NtGetNextProcess(
             core::ptr::null_mut(),
         );
         if status < 0 {
+            DPRINT1!("Failed to reference process handle 0x%p\n", ProcessHandle);
             return status;
         }
     }
 
     // Drops the reference on `process`.
-    let next = PsGetNextProcessEx(process, reverse);
+    let mut next = PsGetNextProcessEx(process, reverse);
+    while !next.is_null() && being_created!(next) {
+        next = PsGetNextProcessEx(next, reverse);
+    }
     if next.is_null() {
         return STATUS_NO_MORE_ENTRIES;
     }
@@ -1660,6 +1676,7 @@ pub unsafe extern "system" fn NtGetNextProcess(
         DesiredAccess,
         previous_mode,
         NewProcessHandle,
+        c"process",
     )
 }
 
@@ -1679,11 +1696,13 @@ pub unsafe extern "system" fn NtGetNextThread(
     let mut thread: PETHREAD = core::ptr::null_mut();
 
     if let Err(s) = probe_write_user(NewThreadHandle, core::ptr::null_mut(), previous_mode) {
+        DPRINT1!("Exception while accessing NewThreadHandle\n");
         return s;
     }
 
     // Reserved, must be 0.
     if Flags != 0 {
+        DPRINT1!("Warning: NtGetNextThread Flags %lx\n", Flags);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -1698,9 +1717,14 @@ pub unsafe extern "system" fn NtGetNextThread(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference process handle 0x%p\n", ProcessHandle);
         return status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(process) = crate::HANDLE_REFS.adopt(process) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     if !ThreadHandle.is_null() {
         status = ObReferenceObjectByHandle(
             ThreadHandle,
@@ -1711,14 +1735,18 @@ pub unsafe extern "system" fn NtGetNextThread(
             core::ptr::null_mut(),
         );
         if status < 0 {
-            ObDereferenceObject(process as PVOID);
+            DPRINT1!("Failed to reference thread handle 0x%p\n", ThreadHandle);
+            drop(process);
             return status;
         }
     }
 
     // Drops the reference on `thread`.
-    let next = PsGetNextProcessThread(process, thread);
-    ObDereferenceObject(process as PVOID);
+    let mut next = PsGetNextProcessThread(process.as_ptr(), thread);
+    while !next.is_null() && being_created!(next) {
+        next = PsGetNextProcessThread(process.as_ptr(), next);
+    }
+    drop(process);
     if next.is_null() {
         return STATUS_NO_MORE_ENTRIES;
     }
@@ -1730,6 +1758,7 @@ pub unsafe extern "system" fn NtGetNextThread(
         DesiredAccess,
         previous_mode,
         NewThreadHandle,
+        c"thread",
     )
 }
 

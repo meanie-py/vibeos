@@ -13,7 +13,21 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
+/// On a 32-bit x86 test target, compile the C reference with SSE2 and SSE float math, the
+/// way Rust's i686 targets compile the code under test. Without it gcc's `-m32
+/// -march=i686` has no SSE2, so the reference's SSE intrinsics fail to inline. Worse, its
+/// doubles would round through the x87 stack with excess precision, so a float difftest
+/// would grade the FPU, not the translation. cc-rs reads TARGET_CFLAGS at every compile,
+/// so setting it once here covers every cc::Build below.
+fn sse2_reference_on_x86() {
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86") {
+        let old = env::var("TARGET_CFLAGS").unwrap_or_default();
+        env::set_var("TARGET_CFLAGS", format!("{old} -msse2 -mfpmath=sse").trim());
+        println!("cargo:rerun-if-env-changed=TARGET_CFLAGS");
+    }
+}
 fn main() {
+    sse2_reference_on_x86();
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     // sdk/lib/rust/cnt-difftest → repo root is 4 up.
     let repo = manifest.ancestors().nth(4).unwrap().to_path_buf();
@@ -65,9 +79,10 @@ fn main() {
     let mut units: Vec<(&str, String)> = vec![
         ("strlen", format!("typedef char _TCHAR;\n#define _tcslen ref_strlen\n#include <stddef.h>\n{}", inc(s("string/tcslen.h")))),
         ("strncpy", format!("typedef char _TCHAR;\n#define _tcsncpy ref_strncpy\n#include <stddef.h>\n{}", inc(s("string/tcsncpy.h")))),
-        ("strcmp", format!("typedef char _TCHAR;\n#define _tcscmp ref_strcmp\n{}", inc(s("string/tcscmp.h")))),
+        // Unsigned, as C has it and Windows does it, where these headers compare plain `char`.
+        ("strcmp", format!("typedef unsigned char _TCHAR;\n#define _tcscmp ref_strcmp\n{}", inc(s("string/tcscmp.h")))),
         ("strnlen", format!("typedef char _TCHAR;\n#define _tcsnlen ref_strnlen\n#include <stddef.h>\n{}", inc(s("string/tcsnlen.h")))),
-        ("strncmp", format!("typedef char _TCHAR;\n#define _tcsncmp ref_strncmp\n#include <stddef.h>\n{}", inc(s("string/tcsncmp.h")))),
+        ("strncmp", format!("typedef unsigned char _TCHAR;\n#define _tcsncmp ref_strncmp\n#include <stddef.h>\n{}", inc(s("string/tcsncmp.h")))),
         ("strchr_x", format!("typedef char _TCHAR;\n#define _XINT int\n#define _tcschr ref_strchr\n{}", inc(s("string/tcschr.h")))),
         ("strrchr_x", format!("typedef char _TCHAR;\n#define _XINT int\n#define _tcsrchr ref_strrchr\n{}", inc(s("string/tcsrchr.h")))),
         // _strtoi64_l defined here too — rename so it doesn't collide
@@ -204,11 +219,13 @@ fn main() {
         ("stricmp_nt", format!(
             "#define __cdecl\n#define _Check_return_\n#define _In_z_\n\
              #define _In_\n#define _In_reads_or_z_(x)\n\
+             #include <string.h>\n#define char unsigned char\n\
              #define _stricmp ref_stricmp\n{}",
             inc(s("string/_stricmp_nt.c")))),
         ("strnicmp_nt", format!(
             "#define __cdecl\n#define _Check_return_\n#define _In_z_\n\
              #define _In_\n#define _In_reads_or_z_(x)\n\
+             #include <string.h>\n#define char unsigned char\n\
              #define _strnicmp ref_strnicmp\n{}",
             inc(s("string/_strnicmp_nt.c")))),
         ("wcsicmp_nt", format!(
@@ -878,13 +895,14 @@ fn main() {
         fs::write(&w, body).unwrap();
         build.file(&w);
     }
-    // cnt-rust's OWN scanf trampoline (the irreducible C half — Rust
-    // can't define variadics on stable). It provides the public
-    // sscanf/swscanf + cnt_va_next_ptr and calls cnt_v*scanf from the
-    // cnt-rust rlib (resolved at the final test link).
-    let trampoline =
-        repo.join("sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c");
-    build.file(&trampoline);
+    // The public sscanf/swscanf & co. in C, over cnt-rust's cnt_v*scanf. Windows targets have
+    // them in Rust (cabi/manual.rs); a SysV va_list needs C.
+    let trampoline = refstub.join("scanf_trampoline.c");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        build.file(&trampoline);
+    }
+    // The Windows x87 control word, set before main on i686 (a no-op TU elsewhere).
+    build.file(refstub.join("windows_fpu.c"));
     println!("cargo:rerun-if-changed={}", trampoline.display());
     println!("cargo:rerun-if-changed={}", crt.display());
     println!("cargo:rerun-if-changed={}", refstub.display());

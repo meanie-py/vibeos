@@ -133,7 +133,7 @@ pub unsafe extern "system" fn GetInheritanceSourceW(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetInheritanceSourceA(
+pub extern "system" fn GetInheritanceSourceA(
     pObjectName: LPSTR,
     ObjectType: SE_OBJECT_TYPE,
     SecurityInfo: SECURITY_INFORMATION,
@@ -636,7 +636,7 @@ pub unsafe extern "system" fn GetEffectiveRightsFromAclA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetAuditedPermissionsFromAclW(
+pub extern "system" fn GetAuditedPermissionsFromAclW(
     pacl: PACL,
     pTrustee: PTRUSTEE_W,
     pSuccessfulAuditedRights: PACCESS_MASK,

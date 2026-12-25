@@ -11,6 +11,12 @@ use std::{
 #[path = "../../host-jobs/src/build_policy.rs"]
 pub mod capacity;
 use capacity::Capacity;
+// Callers keep one door; see build_reporting.rs for why these live outside the identity.
+pub use crate::build_reporting::{
+    dry_run_work, host_jobs_status, host_jobs_status_at, ninja_log_edges, ninja_work,
+    regen_reasons, release_leaked_sccache, utility_only, without_regen_edge,
+};
+use crate::build_reporting::{ccache, sccache};
 pub type Environment = BTreeMap<String, String>;
 fn refused(message: impl Into<String>) -> Error {
     Error::classified("PolicyError", message)
@@ -210,6 +216,13 @@ pub fn cache_make(repo: &Path, env: &Environment) -> Result<CacheEnv> {
         sccache_bin: which("sccache", env)?,
     })
 }
+/// The fleet-shared lint facts store (`vibeos-lint` `facts_store::dir`: the same rule).
+pub fn lint_facts_dir(repo: &Path, env: &Environment) -> Result<PathBuf> {
+    match env.get("VIBEOS_LINT_FACTS_DIR").filter(|s| !s.is_empty()) {
+        Some(d) => Ok(PathBuf::from(d)),
+        None => Ok(fleet_root(repo, env)?.join("lint-facts")),
+    }
+}
 pub fn cache_environment(cache: &CacheEnv) -> Environment {
     let mut e = Environment::new();
     if cache.ccache_bin.is_some() {
@@ -320,48 +333,13 @@ pub fn host_environment(
     policy_environment(&mut env, policy)?;
     Ok(env)
 }
-fn policy_environment(env: &mut Environment, policy: Option<&Value>) -> Result<()> {
+pub(crate) fn policy_environment(env: &mut Environment, policy: Option<&Value>) -> Result<()> {
     if let Some(p) = policy {
         let c = capacity(p)?;
         env.insert("VIBEOS_HOST_JOB_SLOTS".into(), c.slots().to_string());
         env.insert("VIBEOS_HOST_CPU_LEASES".into(), c.leases.to_string());
     }
     Ok(())
-}
-pub fn host_jobs_status(repo: &Path) -> Result<Value> {
-    host_jobs_status_at(repo, &std::env::vars().collect(), &policy_dir(repo)?)
-}
-pub fn host_jobs_status_at(repo: &Path, ambient: &Environment, root: &Path) -> Result<Value> {
-    let runner = repo.join(".cache/host-jobs/host-jobs");
-    if !runner.exists() {
-        return Ok(json!({"available":false}));
-    }
-    let mut env = ambient.clone();
-    policy_environment(&mut env, read(root)?.as_ref())?;
-    let result = crate::artifact_executor::supervised_output(
-        Command::new(runner).arg("--status").env_clear().envs(env),
-        Some(std::time::Duration::from_secs(30)),
-    )?;
-    if result.code != 0 {
-        return Err(Error::new(format!(
-            "host-jobs status failed: {}",
-            result.stderr
-        )));
-    }
-    Ok(serde_json::from_str(&result.stdout)?)
-}
-/// How many edges a ninja run executed, from its progress lines. `[0/n]` is the
-/// CONFIGURE_DEPENDS glob re-check pseudo-edge, not work, and "no work to do" is
-/// authoritative over anything printed above it: an always->=1 count would hide the
-/// double-rebuilt cohab cell this number exists to expose.
-pub fn ninja_work(text: &str) -> Result<usize> {
-    Ok(if text.contains("ninja: no work to do.") {
-        0
-    } else {
-        regex::Regex::new(r"(?m)^\[([1-9]\d*)/\d+\]")?
-            .find_iter(text)
-            .count()
-    })
 }
 /// The `-D` options that move the cached Rust storage shard counts to the requested
 /// ones; a null request leaves the cached value alone.
@@ -424,50 +402,6 @@ pub fn source_date_epoch(repo: &Path) -> Result<Option<String>> {
             None
         },
     )
-}
-fn sccache(text: &str) -> Value {
-    let Ok(v) = serde_json::from_str::<Value>(text) else {
-        return json!({});
-    };
-    let stats = v.get("stats").unwrap_or(&v);
-    if !stats.is_object() {
-        return json!({});
-    }
-    fn total(v: &Value) -> i128 {
-        let v = v.get("counts").unwrap_or(v);
-        if let Some(m) = v.as_object() {
-            return m
-                .values()
-                .filter_map(|v| {
-                    v.as_number()
-                        .and_then(|n| n.to_string().parse::<i128>().ok())
-                })
-                .sum();
-        }
-        v.as_number()
-            .and_then(|n| n.to_string().parse().ok())
-            .unwrap_or(0)
-    }
-    let hits = total(&stats["cache_hits"]);
-    let misses = total(&stats["cache_misses"]);
-    let denom = hits + misses;
-    json!({"requests":total(&stats["compile_requests"]),"hits":hits,"misses":misses,"hit_rate":if denom==0 {0.0} else {hits as f64/denom as f64},
-        "non_cacheable":total(&stats["requests_not_cacheable"]),"non_cacheable_reasons":stats.get("not_cached").cloned().unwrap_or_else(||json!({})),"cache_errors":total(&stats["cache_errors"]),"compilations":total(&stats["compilations"])})
-}
-fn ccache(text: &str) -> Value {
-    let mut counts = BTreeMap::new();
-    for line in text.lines() {
-        let p: Vec<_> = line.split('\t').collect();
-        if p.len() == 2 {
-            if let Ok(n) = p[1].trim().parse::<u64>() {
-                counts.insert(p[0].trim(), n as u128);
-            }
-        }
-    }
-    let hits = counts.get("direct_cache_hit").copied().unwrap_or(0)
-        + counts.get("preprocessed_cache_hit").copied().unwrap_or(0);
-    let misses = counts.get("cache_miss").copied().unwrap_or(0);
-    json!({"hits":hits,"misses":misses,"hit_rate":if hits+misses==0 {0.0} else {hits as f64/(hits+misses) as f64}})
 }
 pub fn dispatch(request: &Value) -> Result<Value> {
     let a = &request["kwargs"];
@@ -630,24 +564,5 @@ mod tests {
         fs::remove_file(root.join("build-policy.json")).unwrap();
         std::os::unix::fs::symlink(root.join("missing"), root.join("build-policy.json")).unwrap();
         assert_eq!(read(root).unwrap_err().kind.as_deref(), Some("PolicyError"));
-    }
-    #[test]
-    fn ninja_work_counts_executed_edges_only() {
-        // "relinked N" is the signal: a re-affirm that relinks every build is a wiring bug.
-        assert_eq!(ninja_work("ninja: no work to do.\n").unwrap(), 0);
-        let three = "[1/3] Building kernel-rust\n[2/3] Linking ntoskrnl.exe\n[3/3] done\n";
-        assert_eq!(ninja_work(three).unwrap(), 3);
-        // only at line start: a diagnostic quoting a progress line must not count
-        assert_eq!(ninja_work("note: see [1/3] in the log\n").unwrap(), 0);
-        // VERBATIM no-op re-affirm: [0/n] is the glob re-check pseudo-edge
-        let glob = "[0/2] Re-checking globbed directories...\nninja: no work to do.\n";
-        assert_eq!(ninja_work(glob).unwrap(), 0);
-        // "no work to do" is authoritative over earlier progress lines
-        assert_eq!(
-            ninja_work("[1/2] Building x\nninja: no work to do.\n").unwrap(),
-            0
-        );
-        let real = "[0/2] Re-checking globbed directories...\n[1/1] Linking ntoskrnl.exe\n";
-        assert_eq!(ninja_work(real).unwrap(), 1);
     }
 }

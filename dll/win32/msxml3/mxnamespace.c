@@ -28,7 +28,7 @@
 #include "ole2.h"
 #include "msxml6.h"
 
-#include "msxml_dispex.h"
+#include "msxml_private.h"
 
 #include "wine/debug.h"
 
@@ -45,15 +45,9 @@ struct nscontext
     struct list entry;
 
     struct ns *ns;
-    int   count;
-    int   max_alloc;
+    size_t count;
+    size_t capacity;
 };
-
-#define DEFAULT_PREFIX_ALLOC_COUNT 16
-
-static const WCHAR xmlW[] = {'x','m','l',0};
-static const WCHAR xmluriW[] = {'h','t','t','p',':','/','/','w','w','w','.','w','3','.','o','r','g',
-    '/','X','M','L','/','1','9','9','8','/','n','a','m','e','s','p','a','c','e',0};
 
 typedef struct
 {
@@ -84,11 +78,8 @@ static HRESULT declare_prefix(namespacemanager *This, const WCHAR *prefix, const
     struct ns *ns;
     int i;
 
-    if (ctxt->count == ctxt->max_alloc)
-    {
-        ctxt->max_alloc *= 2;
-        ctxt->ns = realloc(ctxt->ns, ctxt->max_alloc * sizeof(*ctxt->ns));
-    }
+    if (!array_reserve((void **)&ctxt->ns, &ctxt->capacity, ctxt->count + 1, sizeof(*ctxt->ns)))
+        return E_OUTOFMEMORY;
 
     if (!prefix) prefix = emptyW;
 
@@ -173,21 +164,18 @@ static struct nscontext* alloc_ns_context(void)
 {
     struct nscontext *ctxt;
 
-    ctxt = malloc(sizeof(*ctxt));
-    if (!ctxt) return NULL;
+    if (!(ctxt = calloc(1, sizeof(*ctxt))))
+        return NULL;
 
-    ctxt->count = 0;
-    ctxt->max_alloc = DEFAULT_PREFIX_ALLOC_COUNT;
-    ctxt->ns = malloc(ctxt->max_alloc * sizeof(*ctxt->ns));
-    if (!ctxt->ns)
+    if (!array_reserve((void **)&ctxt->ns, &ctxt->capacity, 1, sizeof(*ctxt->ns)))
     {
         free(ctxt);
         return NULL;
     }
 
     /* first allocated prefix is always 'xml' */
-    ctxt->ns[0].prefix = SysAllocString(xmlW);
-    ctxt->ns[0].uri = SysAllocString(xmluriW);
+    ctxt->ns[0].prefix = SysAllocString(L"xml");
+    ctxt->ns[0].uri = SysAllocString(L"http://www.w3.org/XML/1998/namespace");
     ctxt->count++;
     if (!ctxt->ns[0].prefix || !ctxt->ns[0].uri)
     {
@@ -273,13 +261,11 @@ static HRESULT WINAPI namespacemanager_popContext(IMXNamespaceManager *iface)
 static HRESULT WINAPI namespacemanager_declarePrefix(IMXNamespaceManager *iface,
     const WCHAR *prefix, const WCHAR *namespaceURI)
 {
-    static const WCHAR xmlnsW[] = {'x','m','l','n','s',0};
-
     namespacemanager *This = impl_from_IMXNamespaceManager( iface );
 
     TRACE("(%p)->(%s %s)\n", This, debugstr_w(prefix), debugstr_w(namespaceURI));
 
-    if (prefix && (!wcscmp(prefix, xmlW) || !wcscmp(prefix, xmlnsW) || !namespaceURI))
+    if (prefix && (!wcscmp(prefix, L"xml") || !wcscmp(prefix, L"xmlns") || !namespaceURI))
         return E_INVALIDARG;
 
     return declare_prefix(This, prefix, namespaceURI);

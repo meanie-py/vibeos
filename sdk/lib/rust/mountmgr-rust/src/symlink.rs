@@ -999,42 +999,29 @@ pub unsafe extern "C" fn DeleteSymbolicLinkNameFromMemory(
         DeviceEntry = (*DeviceEntry).Flink;
     }
 }
+/// # Safety
+/// The descriptor and counted name are readable, stable kernel storage
+/// through the prefix comparison. The copied letter may outlive the name.
+pub(crate) unsafe fn suggested_letter(name: *const _UNICODE_STRING) -> Option<u16> {
+    if name.is_null() || (*name).Length != 28 {
+        return None;
+    }
+    let letter = kernel_safety::UnicodeParts {
+        length: (*name).Length,
+        maximum_length: (*name).MaximumLength,
+        buffer: (*name).Buffer,
+    }
+    .with_units(crate::ddk_shims::name_scan::suggested_suffix)
+    .ok()??;
+
+    // Keep the native case mapping for the prefix. Unlike the DDK macro,
+    // this path accepts 0xffff as the unassigned drive-letter marker.
+    (RtlPrefixUnicodeString(&raw const DosDevices, name, 1) != 0).then_some(letter)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn IsDriveLetter(SymbolicName: PUNICODE_STRING) -> BOOLEAN {
-    let mut Letter: WCHAR = 0;
-    let mut Colon: WCHAR = 0;
-    if (*SymbolicName).Length as usize
-        != (DosDevices.Length as usize)
-            .wrapping_add(
-                (2 as usize).wrapping_mul(core::mem::size_of::<WCHAR>() as usize),
-            )
-    {
-        return 0;
-    }
-    if RtlPrefixUnicodeString(
-        &raw const DosDevices as PCUNICODE_STRING,
-        SymbolicName as PCUNICODE_STRING,
-        1,
-    ) == 0
-    {
-        return 0;
-    }
-    Letter = *(*SymbolicName).Buffer.offset(
-        (DosDevices.Length as usize)
-            .wrapping_div(core::mem::size_of::<WCHAR>() as usize) as isize,
-    );
-    if (Letter < 0x41u16 || Letter > 0x5Au16) && Letter != 0xFFFFu16 {
-        return 0;
-    }
-    Colon = *(*SymbolicName).Buffer.offset(
-        (DosDevices.Length as usize)
-            .wrapping_div(core::mem::size_of::<WCHAR>() as usize)
-            .wrapping_add(1usize) as isize,
-    );
-    if Colon != 0x3Au16 {
-        return 0;
-    }
-    return 1;
+    suggested_letter(SymbolicName).is_some() as BOOLEAN
 }
 #[no_mangle]
 pub unsafe extern "C" fn MountMgrQuerySymbolicLink(

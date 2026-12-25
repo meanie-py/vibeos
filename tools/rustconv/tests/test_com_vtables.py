@@ -120,3 +120,33 @@ def test_a_capitalized_parameter_cannot_be_read_as_a_constant_pattern():
     impls = com_vtables.methods(island)
     assert "pub unsafe fn Help(&mut self, Unknown_: ULONG) -> HRESULT {" in impls
     assert "Some(f) => f(self, Unknown_)," in impls
+
+
+def test_a_parameter_named_f_does_not_shadow_the_slot():
+    island = (
+        "#[repr(C)]\npub struct IFoo {\n    pub lpVtbl: *mut IFooVtbl,\n}\n"
+        "#[repr(C)]\npub struct IFooVtbl {\n"
+        "    pub QueryInterface: ::core::option::Option<unsafe extern \"system\" fn(This: *mut IFoo, riid: *const IID, ppvObject: *mut *mut c_void) -> HRESULT>,\n"
+        "    pub AllowViewResize: ::core::option::Option<unsafe extern \"system\" fn(This: *mut IFoo, f: BOOL) -> HRESULT>,\n"
+        "}\n"
+    )
+    impls = com_vtables.methods(island)
+    assert "Some(__slot) => __slot(self, f)," in impls
+    assert "Some(f) => f(self, riid, ppvObject)," in impls
+
+
+def test_an_enum_typedef_the_c_pass_brings_keeps_its_alias():
+    """`typedef enum tagINVOKEKIND {..} INVOKEKIND;` is `pub type tagINVOKEKIND` plus
+    `pub use self::tagINVOKEKIND as INVOKEKIND;`. When only the C pass has the enum, both
+    must come over: rapps lost INVOKEKIND, TYPEKIND and five more (24 E0412)."""
+    c_pass = C_PASS + (
+        "pub const tagINVOKEKIND_INVOKE_FUNC: tagINVOKEKIND = 1;\n"
+        "pub type tagINVOKEKIND = ::core::ffi::c_uint;\n"
+        "pub use self::tagINVOKEKIND as INVOKEKIND;\n"
+        "pub use self::tagHR as HRESULT;\n"
+    )
+    text, _ = com_vtables.merge(CXX_ISLAND, c_pass)
+    assert "pub type tagINVOKEKIND = ::core::ffi::c_uint;" in text
+    assert "pub use self::tagINVOKEKIND as INVOKEKIND;" in text
+    # An alias for a name the island already defines is still not appended.
+    assert "as HRESULT;" not in text

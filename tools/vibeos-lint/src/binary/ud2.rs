@@ -5,6 +5,12 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+/// What decides this module's per-binary findings (`BinaryContext::memo`).
+fn memo_identity() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| crate::binary::rule_identity(&[("binary/ud2.rs", include_bytes!("ud2.rs"))]))
+}
+
 const EXPECTED_UD2: &[&str] = &[
     "unwrap_unchecked",
     "unreachable_unchecked",
@@ -240,6 +246,26 @@ fn find_tool(ctx: &BinaryContext, arch: &str, nm: bool) -> Option<String> {
     }
     None
 }
+fn is_rust(ctx: &BinaryContext, identity: &str, nm: &str, p: &Path) -> Result<Value, String> {
+    let params = json!({"path": p, "tool": nm});
+    ctx.memo("scan_ud2:is_rust", identity, &params, || {
+        let o = ctx.command(nm, &[p.to_string_lossy().into_owned()])?;
+        Ok(json!(o.contains("rust_begin_unwind")))
+    })
+}
+fn kernel_facts(
+    ctx: &BinaryContext,
+    identity: &str,
+    obj: &str,
+    kernel: &Path,
+    arch: &str,
+) -> Result<Value, String> {
+    let params = json!({"path": kernel, "tool": obj, "arch": arch});
+    ctx.memo("scan_ud2:kernel", identity, &params, || {
+        let text = objdump(ctx, obj, kernel, "objdump failed")?;
+        Ok(json!(facts(text.lines().map(str::to_string), arch, None)))
+    })
+}
 fn find_rust_binaries(
     ctx: &BinaryContext,
     nm: &str,
@@ -264,12 +290,11 @@ fn find_rust_binaries(
     let found: Vec<Result<Option<PathBuf>, String>> = paths
         .par_iter()
         .map(|p| {
-            let o = ctx.command(nm, &[p.to_string_lossy().into_owned()])?;
-            Ok(if o.contains("rust_begin_unwind") {
-                Some(p.clone())
-            } else {
-                None
-            })
+            // Memoized: only this answer is needed, not every binary's symbol table again.
+            let rust = is_rust(ctx, memo_identity(), nm, p)?
+                .as_bool()
+                .ok_or("findings cache for scan_ud2:is_rust: not a bool")?;
+            Ok(rust.then(|| p.clone()))
         })
         .collect();
     let mut bins = Vec::new();
@@ -318,25 +343,36 @@ fn print_driver(out: &mut String, title: &str, fs: &[Value]) {
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let arch = ctx.arch.as_str();
     let kernel = ctx.build_dir.join("ntoskrnl/ntoskrnl.exe");
-    if !kernel.exists() {
+    // An arch without a kernel has only the sweep over its programs and DLLs.
+    let has_kernel = vibeos_build::provenance::has_kernel(arch);
+    if has_kernel && !kernel.exists() {
         return Err(format!("ERROR: {} not found", kernel.display()));
     }
     let obj = find_tool(ctx, arch, false).ok_or_else(|| "ERROR: No objdump found".to_string())?;
     let (findings, driver_bad, driver_known, corpus_count, bins_count) =
         rayon::scope(|_| -> Result<_, String> {
-            let k = facts(
-                objdump(ctx, &obj, &kernel, "objdump failed")?
-                    .lines()
-                    .map(str::to_string),
-                arch,
-                None,
-            );
+            let k: Vec<Value> = if has_kernel {
+                let k = kernel_facts(ctx, memo_identity(), &obj, &kernel, arch)?;
+                serde_json::from_value(k)
+                    .map_err(|e| format!("findings cache for scan_ud2:kernel: {e}"))?
+            } else {
+                Vec::new()
+            };
             let nm = find_tool(ctx, arch, true)
                 .ok_or_else(|| "no nm found — driver sweep cannot run".to_string())?;
             let (bins, corpus) = find_rust_binaries(ctx, &nm)?;
             let all: Vec<Result<Vec<Value>, String>> = bins
                 .par_iter()
-                .map(|p| scan_one(ctx, &obj, p, arch))
+                .map(|p| {
+                    let params = json!({"path": p, "tool": obj, "arch": arch});
+                    ctx.memo("scan_ud2", memo_identity(), &params, || {
+                        Ok(json!(scan_one(ctx, &obj, p, arch)?))
+                    })
+                    .and_then(|v| {
+                        serde_json::from_value::<Vec<Value>>(v)
+                            .map_err(|e| format!("findings cache for scan_ud2: {e}"))
+                    })
+                })
                 .collect();
             let mut bad = Vec::new();
             let mut known = Vec::new();
@@ -365,7 +401,11 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     };
     stdout.push_str(&format!(
         "Scanning {} ({}) for {}...\n",
-        kernel.display(),
+        if has_kernel {
+            kernel.display().to_string()
+        } else {
+            "programs and DLLs".into()
+        },
         arch,
         kind
     ));
@@ -466,12 +506,24 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     } else {
         stdout.push_str("\nPASSED: All findings are in expected or known-CGU locations.\n");
     }
-    Ok(CheckOutput::new(stdout, if failed { 1 } else { 0 }))
+    Ok(CheckOutput::new(stdout, if failed { 1 } else { 0 }).reading(corpus_count, vec![]))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remembered_answers_keep_their_findings_and_every_input_misses() {
+        use crate::binary::tests::assert_memo_misses_on_every_input as check;
+        let bad = "0046b360 <MmBad>:\n  46b360: 0f 0b ud2\n";
+        assert_eq!(facts(bad.lines().map(str::to_owned), "i386", None)[0]["expected"], false);
+        check("0046b360 <MmBad>:\n  46b360: c3 retl\n", bad, &|c, id, tool, p| {
+            kernel_facts(c, id, tool, p, "i386").unwrap()
+        });
+        check("T main\n", "T rust_begin_unwind\n", &|c, id, tool, p| {
+            is_rust(c, id, tool, p).unwrap()
+        });
+    }
     #[test]
     fn x86_expected_and_unexpected_ud2() {
         let input="0046b350 <_panic_cold>:\n  46b350: 0f 0b ud2\n0046b360 <MmBad>:\n  46b360: 0f 0b ud2\n";

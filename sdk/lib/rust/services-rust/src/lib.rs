@@ -15,6 +15,20 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 #![allow(dead_code)]
 
+/// The C's DPRINT1: `(file:line) message`, always on. Arguments go to DbgPrint as C varargs.
+macro_rules! DPRINT1 {
+    ($fmt:literal $(, $arg:expr)* $(,)?) => {
+        $crate::DbgPrint(
+            concat!("(", file!(), ":", line!(), ") ", $fmt, "\0").as_ptr()
+                as *const core::ffi::c_char
+            $(, $arg)*
+        )
+    };
+}
+extern "C" {
+    fn DbgPrint(Format: *const core::ffi::c_char, ...) -> u32;
+}
+
 // services.h private types + svcctl RPC lock-status structs + extern Scm*
 // helpers. Shared by all flipped modules.
 pub mod types;
@@ -59,6 +73,3 @@ pub mod services;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}

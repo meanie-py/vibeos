@@ -37,6 +37,18 @@ extern "system" {
     fn lstrcpyA(lpString1: LPSTR, lpString2: LPCSTR) -> LPSTR;
     fn lstrlenA(lpString: LPCSTR) -> INT;
 }
+extern "system" {
+    // xdk/rtlfuncs.h, under an NT6 guard that ntdll-sys's bindings do not set.
+    fn RtlUnicodeToUTF8N(
+        UTF8StringDestination: LPSTR,
+        UTF8StringMaxByteCount: ULONG,
+        UTF8StringActualByteCount: *mut ULONG,
+        UnicodeStringSource: LPCWSTR,
+        UnicodeStringByteCount: ULONG,
+    ) -> NTSTATUS;
+}
+/// ntstatus.h
+const STATUS_SOME_NOT_MAPPED: NTSTATUS = 0x0000_0107;
 extern "C" {
     fn strlen(s: *const i8) -> usize;
 }
@@ -101,156 +113,6 @@ pub const NLS_SECTION_SECURITY_DESCRIPTOR_SIZE: usize =
                     (1 as usize).wrapping_mul(::core::mem::size_of::<[DWORD; 1]>() as usize),
                 ),
         );
-
-static mut UTF8Length: [::core::ffi::c_char; 128] = [
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    1 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    2 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    3 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-    0 as ::core::ffi::c_int as ::core::ffi::c_char,
-];
-
-static mut UTF8Mask: [::core::ffi::c_uchar; 6] = [
-    0x7f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    0x1f as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    0xf as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    0x7 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    0x3 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-    0x1 as ::core::ffi::c_int as ::core::ffi::c_uchar,
-];
-
-static mut UTF8LBound: [::core::ffi::c_ulong; 7] = [
-    0 as ::core::ffi::c_int as ::core::ffi::c_ulong,
-    0x80 as ::core::ffi::c_int as ::core::ffi::c_ulong,
-    0x800 as ::core::ffi::c_int as ::core::ffi::c_ulong,
-    0x10000 as ::core::ffi::c_int as ::core::ffi::c_ulong,
-    0x200000 as ::core::ffi::c_int as ::core::ffi::c_ulong,
-    0x2000000 as ::core::ffi::c_int as ::core::ffi::c_ulong,
-    0xffffffff as ::core::ffi::c_uint as ::core::ffi::c_ulong,
-];
 
 static mut CodePageListHead: LIST_ENTRY = LIST_ENTRY {
     Flink: ::core::ptr::null::<_LIST_ENTRY>() as *mut _LIST_ENTRY,
@@ -996,172 +858,41 @@ pub unsafe extern "C" fn IntGetCodePageEntry(mut CodePage: UINT) -> PCODEPAGE_EN
     SetLastError(SavedLastError);
     return CodePageEntry;
 }
+/// The last error for a failed UTF-8 conversion; `true` when `status` is no failure.
+unsafe fn utf8_status(status: NTSTATUS, reject_invalid: bool) -> bool {
+    if status == STATUS_SOME_NOT_MAPPED {
+        if reject_invalid {
+            SetLastError(ERROR_NO_UNICODE_TRANSLATION);
+        }
+        return !reject_invalid;
+    }
+    if status < 0 {
+        crate::k32_externs::BaseSetLastNTError(status);
+        return false;
+    }
+    true
+}
+
+/// Wine's mbstowcs_utf8 (upstream 37986cf6e6): ntdll converts, one decoder for the system.
 unsafe fn IntMultiByteToWideCharUTF8(
     Flags: DWORD,
-    mut MultiByteString: LPCSTR,
+    MultiByteString: LPCSTR,
     MultiByteCount: INT,
-    mut WideCharString: LPWSTR,
-    mut WideCharCount: INT,
+    WideCharString: LPWSTR,
+    WideCharCount: INT,
 ) -> INT {
-    let mut MbsEnd: LPCSTR = core::ptr::null();
-    let mut MbsPtrSave: LPCSTR = core::ptr::null();
-    let mut Char: UCHAR = 0;
-    let mut TrailLength: UCHAR = 0;
-    // UINT, not WCHAR: a 4-byte UTF-8 sequence decodes above U+FFFF and must
-    // survive long enough to be split into a surrogate pair.
-    let mut WideChar: UINT = 0;
-    let mut Count: LONG = 0;
-    let mut CharIsValid: BOOL = 0;
-    let mut StringIsValid: BOOL = 1;
-    let InvalidChar: WCHAR = 0xFFFD;
-
-    if Flags != 0 && Flags != MB_ERR_INVALID_CHARS {
+    if Flags & !(MB_PRECOMPOSED | MB_COMPOSITE | MB_USEGLYPHCHARS | MB_ERR_INVALID_CHARS) != 0 {
         SetLastError(ERROR_INVALID_FLAGS);
         return 0;
     }
-
-    if WideCharCount == 0 {
-        MbsEnd = MultiByteString.offset(MultiByteCount as isize);
-        while MultiByteString < MbsEnd {
-            Char = *MultiByteString as UCHAR;
-            MultiByteString = MultiByteString.offset(1);
-            if (Char as i32) < 0x80 {
-                TrailLength = 0;
-            } else if (Char as i32) & 0xC0 == 0x80 {
-                TrailLength = 0;
-                StringIsValid = 0;
-            } else {
-                TrailLength = UTF8Length[(Char as i32 - 0x80) as usize] as UCHAR;
-                if TrailLength == 0 {
-                    StringIsValid = 0;
-                } else {
-                    CharIsValid = 1;
-                    MbsPtrSave = MultiByteString;
-                    WideChar = (Char as i32 & UTF8Mask[TrailLength as usize] as i32) as UINT;
-                    while TrailLength != 0 && MultiByteString < MbsEnd {
-                        if (*MultiByteString as i32) & 0xC0 != 0x80 {
-                            StringIsValid = 0;
-                            CharIsValid = StringIsValid;
-                            break;
-                        } else {
-                            WideChar = ((WideChar as i32) << 6 | *MultiByteString as i32 & 0x7F) as UINT;
-                            MultiByteString = MultiByteString.offset(1);
-                            TrailLength = TrailLength.wrapping_sub(1);
-                        }
-                    }
-                    if CharIsValid == 0
-                        || (WideChar as u32)
-                            < UTF8LBound[UTF8Length[(Char as i32 - 0x80) as usize] as usize]
-                    {
-                        MultiByteString = MbsPtrSave;
-                    } else if WideChar > 0xFFFF {
-                        /* Above the BMP: encodes as a UTF-16 surrogate PAIR, so it
-                         * costs a second code unit. Upstream-Commit: 5635d244fc2 */
-                        WideCharCount += 1;
-                    }
-                }
-            }
-            WideCharCount += 1;
-        }
-
-        if TrailLength != 0 {
-            WideCharCount += 1;
-            StringIsValid = 0;
-        }
-
-        if Flags == MB_ERR_INVALID_CHARS && StringIsValid == 0 {
-            SetLastError(ERROR_NO_UNICODE_TRANSLATION);
-            return 0;
-        }
-
-        return WideCharCount;
-    }
-
-    MbsEnd = MultiByteString.offset(MultiByteCount as isize);
-    Count = 0;
-    while Count < WideCharCount as LONG && MultiByteString < MbsEnd {
-        Char = *MultiByteString as UCHAR;
-        MultiByteString = MultiByteString.offset(1);
-        if (Char as i32) < 0x80 {
-            *WideCharString = Char as WCHAR;
-            WideCharString = WideCharString.offset(1);
-            TrailLength = 0;
-        } else if (Char as i32) & 0xC0 == 0x80 {
-            *WideCharString = InvalidChar;
-            WideCharString = WideCharString.offset(1);
-            TrailLength = 0;
-            StringIsValid = 0;
-        } else {
-            TrailLength = UTF8Length[(Char as i32 - 0x80) as usize] as UCHAR;
-            if TrailLength == 0 {
-                *WideCharString = InvalidChar;
-                WideCharString = WideCharString.offset(1);
-                StringIsValid = 0;
-            } else {
-                CharIsValid = 1;
-                MbsPtrSave = MultiByteString;
-                WideChar = (Char as i32 & UTF8Mask[TrailLength as usize] as i32) as UINT;
-                while TrailLength != 0 && MultiByteString < MbsEnd {
-                    if (*MultiByteString as i32) & 0xC0 != 0x80 {
-                        StringIsValid = 0;
-                        CharIsValid = StringIsValid;
-                        break;
-                    } else {
-                        WideChar = ((WideChar as i32) << 6 | *MultiByteString as i32 & 0x7F) as UINT;
-                        MultiByteString = MultiByteString.offset(1);
-                        TrailLength = TrailLength.wrapping_sub(1);
-                    }
-                }
-                if CharIsValid != 0
-                    && UTF8LBound[UTF8Length[(Char as i32 - 0x80) as usize] as usize]
-                        <= WideChar as u32
-                {
-                    if WideChar > 0xFFFF {
-                        /* UTF-16 surrogate pair */
-                        let Scalar = WideChar - 0x10000;
-                        *WideCharString = (0xD800 | (Scalar >> 10)) as WCHAR;
-                        WideCharString = WideCharString.offset(1);
-                        Count += 1;
-                        /* No room for the low half: this is a hard failure, not a
-                         * partial conversion -- breaking here would fall through to
-                         * the tail and report a success count. */
-                        if Count >= WideCharCount as LONG {
-                            SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                            return 0;
-                        }
-                        *WideCharString = (0xDC00 | (Scalar & 0x3FF)) as WCHAR;
-                        WideCharString = WideCharString.offset(1);
-                    } else {
-                        *WideCharString = WideChar as WCHAR;
-                        WideCharString = WideCharString.offset(1);
-                    }
-                } else {
-                    *WideCharString = InvalidChar;
-                    WideCharString = WideCharString.offset(1);
-                    MultiByteString = MbsPtrSave;
-                    StringIsValid = 0;
-                }
-            }
-        }
-        Count += 1;
-    }
-
-    if TrailLength != 0 && Count < WideCharCount as LONG && MultiByteString < MbsEnd {
-        *WideCharString = InvalidChar;
-        WideCharCount += 1;
-    }
-
-    if MultiByteString < MbsEnd {
-        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+    // Twice an INT still fits the 32-bit byte count.
+    let dst = if WideCharCount == 0 { core::ptr::null_mut() } else { WideCharString };
+    let mut bytes: ULONG = 0;
+    let status = RtlUTF8ToUnicodeN(dst, WideCharCount as ULONG * 2, &mut bytes, MultiByteString, MultiByteCount as ULONG);
+    if !utf8_status(status, Flags & MB_ERR_INVALID_CHARS != 0) {
         return 0;
     }
-
-    if Flags == MB_ERR_INVALID_CHARS && (StringIsValid == 0 || TrailLength != 0) {
-        SetLastError(ERROR_NO_UNICODE_TRANSLATION);
-        return 0;
-    }
-
-    return Count;
+    (bytes / 2) as INT
 }
 unsafe fn IntMultiByteToWideCharCP(
     CodePage: UINT,
@@ -1181,6 +912,12 @@ unsafe fn IntMultiByteToWideCharCP(
     CodePageEntry = IntGetCodePageEntry(CodePage);
     if CodePageEntry.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
+
+    // An unknown flag is an error on Windows; the C ignored it. An unknown page comes first.
+    if Flags & !(MB_PRECOMPOSED | MB_COMPOSITE | MB_USEGLYPHCHARS | MB_ERR_INVALID_CHARS) != 0 {
+        SetLastError(ERROR_INVALID_FLAGS as DWORD);
         return 0;
     }
 
@@ -1253,7 +990,8 @@ unsafe fn IntMultiByteToWideCharCP(
                 // wide char, so WideCharCount is incremented unconditionally (the C
                 // increments every loop iteration — the DeepSeek `continue` here dropped
                 // the count for single-byte chars → returned 0, breaking every caller).
-                if DBCSOffset != 0 && MultiByteString < MbsEnd {
+                // A NUL is never a trail byte: the conversion below keeps it, so count it.
+                if DBCSOffset != 0 && MultiByteString < MbsEnd && *MultiByteString != 0 {
                     MultiByteString = MultiByteString.offset(1);
                 }
 
@@ -1429,120 +1167,34 @@ unsafe fn IntWideCharToMultiByteSYMBOL(
     }
     MaxLen
 }
+/// Wine's wcstombs_utf8 (upstream 37986cf6e6). A lone surrogate becomes U+FFFD, or an error under
+/// WC_ERR_INVALID_CHARS. Since Windows 10 1709 the default character may be passed; it is unused.
 unsafe fn IntWideCharToMultiByteUTF8(
-    CodePage: UINT,
     Flags: DWORD,
-    mut WideCharString: LPCWSTR,
-    mut WideCharCount: INT,
-    mut MultiByteString: LPSTR,
+    WideCharString: LPCWSTR,
+    WideCharCount: INT,
+    MultiByteString: LPSTR,
     MultiByteCount: INT,
-    DefaultChar: LPCSTR,
     UsedDefaultChar: LPBOOL,
 ) -> INT {
-    let mut TempLength: INT;
-    let mut Char: DWORD;
-
-    if Flags != 0 {
+    if Flags & !(WC_DISCARDNS | WC_SEPCHARS | WC_DEFAULTCHAR | WC_ERR_INVALID_CHARS | WC_COMPOSITECHECK | WC_NO_BEST_FIT_CHARS) != 0 {
         SetLastError(ERROR_INVALID_FLAGS);
         return 0;
     }
-
-    /* Does caller query for output buffer size? */
-    if MultiByteCount == 0 {
-        TempLength = 0;
-        while WideCharCount != 0 {
-            TempLength += 1;
-            if *WideCharString as u32 >= 0x80 {
-                TempLength += 1;
-                if *WideCharString as u32 >= 0x800 {
-                    TempLength += 1;
-                    if *WideCharString as u32 >= 0xd800
-                        && (*WideCharString as u32) < 0xdc00
-                        && WideCharCount >= 1
-                        && *WideCharString.offset(1) as u32 >= 0xdc00
-                        && *WideCharString.offset(1) as u32 <= 0xe000
-                    {
-                        WideCharCount -= 1;
-                        WideCharString = WideCharString.offset(1);
-                        TempLength += 1;
-                    }
-                }
-            }
-            WideCharCount -= 1;
-            WideCharString = WideCharString.offset(1);
-        }
-        return TempLength;
+    if !UsedDefaultChar.is_null() {
+        *UsedDefaultChar = FALSE;
     }
-
-    TempLength = MultiByteCount;
-    while WideCharCount != 0 {
-        Char = *WideCharString as DWORD;
-        if Char < 0x80 {
-            if TempLength == 0 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-            TempLength -= 1;
-            *MultiByteString = Char as CHAR;
-            MultiByteString = MultiByteString.offset(1);
-        } else if Char < 0x800 {
-            /* 0x80-0x7ff: 2 bytes */
-            if TempLength < 2 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-            *MultiByteString.offset(1) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(0) = (0xc0 | Char) as CHAR;
-            MultiByteString = MultiByteString.offset(2);
-            TempLength -= 2;
-        } else if Char >= 0xd800
-            && Char < 0xdc00
-            && WideCharCount >= 1
-            && (*WideCharString.offset(1) as u32) >= 0xdc00
-            && (*WideCharString.offset(1) as u32) < 0xe000
-        {
-            /* surrogate pair 0x10000-0x10ffff: 4 bytes */
-            WideCharCount -= 1;
-            WideCharString = WideCharString.offset(1);
-
-            if TempLength < 4 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-
-            Char = (Char.wrapping_sub(0xd800)) << 10;
-            Char |= (*WideCharString as u32).wrapping_sub(0xdc00);
-            Char = Char.wrapping_add(0x10000);
-
-            *MultiByteString.offset(3) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(2) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(1) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(0) = (0xf0 | Char) as CHAR;
-            MultiByteString = MultiByteString.offset(4);
-            TempLength -= 4;
-        } else {
-            /* 0x800-0xffff: 3 bytes */
-            if TempLength < 3 {
-                SetLastError(ERROR_INSUFFICIENT_BUFFER);
-                break;
-            }
-            *MultiByteString.offset(2) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(1) = (0x80 | (Char & 0x3f)) as CHAR;
-            Char >>= 6;
-            *MultiByteString.offset(0) = (0xe0 | Char) as CHAR;
-            MultiByteString = MultiByteString.offset(3);
-            TempLength -= 3;
-        }
-        WideCharCount -= 1;
-        WideCharString = WideCharString.offset(1);
+    // RtlUnicodeToUTF8N takes the source's size in bytes, in 32 bits.
+    let dst = if MultiByteCount == 0 { core::ptr::null_mut() } else { MultiByteString };
+    let mut bytes: ULONG = 0;
+    let status = RtlUnicodeToUTF8N(dst, MultiByteCount as ULONG, &mut bytes, WideCharString, WideCharCount as ULONG * 2);
+    if !utf8_status(status, Flags & WC_ERR_INVALID_CHARS != 0) {
+        return 0;
     }
-
-    MultiByteCount - TempLength
+    if status == STATUS_SOME_NOT_MAPPED && !UsedDefaultChar.is_null() {
+        *UsedDefaultChar = TRUE;
+    }
+    bytes as INT
 }
 unsafe fn IntIsValidSBCSMapping(
     CodePageTable: PCPTABLEINFO,
@@ -1604,6 +1256,14 @@ unsafe fn IntWideCharToMultiByteCP(
     CodePageEntry = IntGetCodePageEntry(CodePage);
     if CodePageEntry.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER as DWORD);
+        return 0;
+    }
+
+    // As in IntMultiByteToWideCharCP. The mask: WC_DISCARDNS, WC_SEPCHARS, WC_DEFAULTCHAR,
+    // WC_ERR_INVALID_CHARS, WC_COMPOSITECHECK, WC_NO_BEST_FIT_CHARS.
+    if Flags & !0x6F0 != 0 {
+        // nolint: mask-vs-c (every WC_ flag, listed above; the C checks none)
+        SetLastError(ERROR_INVALID_FLAGS as DWORD);
         return 0;
     }
 
@@ -2212,7 +1872,7 @@ pub unsafe extern "system" fn MultiByteToWideChar(
         }
     }
 }
-unsafe fn utf7_can_directly_encode(codepoint: WCHAR) -> BOOL {
+fn utf7_can_directly_encode(codepoint: WCHAR) -> BOOL {
     static DIRECTLY_ENCODABLE_TABLE: [BOOL; 123] = [
         1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -2563,7 +2223,7 @@ pub unsafe extern "system" fn GetCPInfoExA(
         CPInfo.CodePageName.as_ptr(),
         -1,
         (*lpCPInfoEx).CodePageName.as_mut_ptr(),
-        core::mem::size_of_val(&(*lpCPInfoEx).CodePageName) as i32,
+        core::mem::size_of::<[i8; 260]>() as i32,
         core::ptr::null(),
         core::ptr::null_mut(),
     );
@@ -2597,18 +2257,12 @@ pub unsafe extern "system" fn WideCharToMultiByte(
 
     match CodePage {
         65001 => {
-            if !DefaultChar.is_null() || !UsedDefaultChar.is_null() {
-                SetLastError(ERROR_INVALID_PARAMETER as DWORD);
-                return 0;
-            }
             return IntWideCharToMultiByteUTF8(
-                CodePage,
                 Flags,
                 WideCharString,
                 WideCharCount,
                 MultiByteString,
                 MultiByteCount,
-                DefaultChar,
                 UsedDefaultChar,
             );
         }
@@ -2747,7 +2401,7 @@ pub unsafe extern "system" fn CreateNlsSecurityDescriptor(
 pub unsafe extern "system" fn IsValidUILanguage(langid: LANGID) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const ::core::ffi::c_char,
         2475 as ::core::ffi::c_int,
         b"IsValidUILanguage\0".as_ptr() as *const ::core::ffi::c_char,
@@ -2771,7 +2425,7 @@ pub unsafe extern "system" fn NlsConvertIntegerToString(
 ) {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const ::core::ffi::c_char,
         2484 as ::core::ffi::c_int,
         b"NlsConvertIntegerToString\0".as_ptr() as *const ::core::ffi::c_char,
@@ -2789,7 +2443,7 @@ pub unsafe extern "system" fn NlsConvertIntegerToString(
 pub unsafe extern "system" fn SetCPGlobal(CodePage: UINT) -> UINT {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const i8,
         2492i32,
         b"SetCPGlobal\0".as_ptr() as *const i8,
@@ -2813,7 +2467,7 @@ pub unsafe extern "system" fn ValidateLCType(
 ) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as u32);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const i8,
         2503i32,
         b"ValidateLCType\0".as_ptr() as *const i8,
@@ -2832,7 +2486,7 @@ pub unsafe extern "system" fn ValidateLCType(
 pub unsafe extern "system" fn NlsResetProcessLocale() -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const i8,
         2514i32,
         b"NlsResetProcessLocale\0".as_ptr() as *const i8,
@@ -2850,7 +2504,7 @@ pub unsafe extern "system" fn NlsResetProcessLocale() -> BOOL {
 pub unsafe extern "system" fn GetDefaultSortkeySize(mut lpUnknown: LPVOID) {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const i8,
         2525i32,
         b"GetDefaultSortkeySize\0".as_ptr() as *const i8,
@@ -2868,7 +2522,7 @@ pub unsafe extern "system" fn GetDefaultSortkeySize(mut lpUnknown: LPVOID) {
 pub unsafe extern "system" fn GetLinguistLangSize(mut lpUnknown: LPVOID) {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as u32);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const i8,
         2536i32,
         b"GetLinguistLangSize\0".as_ptr() as *const i8,
@@ -2887,7 +2541,7 @@ pub unsafe extern "system" fn GetLinguistLangSize(mut lpUnknown: LPVOID) {
 pub unsafe extern "system" fn ValidateLocale(LocaleId: ULONG) -> BOOL {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const i8,
         2547i32,
         b"ValidateLocale\0".as_ptr() as *const i8,
@@ -2906,7 +2560,7 @@ pub unsafe extern "system" fn ValidateLocale(LocaleId: ULONG) -> BOOL {
 pub unsafe extern "system" fn NlsGetCacheUpdateCount() -> ULONG {
     SetLastError(ERROR_CALL_NOT_IMPLEMENTED as DWORD);
     if DbgPrint(
-        b"(%s:%d) %s() is unimplemented!()\n\0".as_ptr() as *const i8,
+        b"(%s:%d) %s() is UNIMPLEMENTED!\n\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/winnls/string/nls.c\0".as_ptr() as *const i8,
         2558i32,
         b"NlsGetCacheUpdateCount\0".as_ptr() as *const i8,

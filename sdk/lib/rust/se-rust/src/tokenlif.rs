@@ -281,6 +281,7 @@ pub unsafe extern "system" fn SepCreateToken(
     }
 
     if status < 0 {
+        DPRINT1!("ObCreateObject() failed (Status 0x%lx)\n", status);
         return status;
     }
 
@@ -300,7 +301,7 @@ pub unsafe extern "system" fn SepCreateToken(
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token_source).SourceName.as_ptr(),
         (*access_token).TokenSource.SourceName.as_mut_ptr(),
-        core::mem::size_of_val(&(*token_source).SourceName),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     (*access_token).ExpirationTime = *expiration_time;
@@ -312,6 +313,7 @@ pub unsafe extern "system" fn SepCreateToken(
     (*access_token).AuthenticationId = *authentication_id;
     status = SepRmReferenceLogonSession(&mut (*access_token).AuthenticationId);
     if status < 0 {
+        DPRINT1!("SepRmReferenceLogonSession() failed (Status 0x%lx)\n", status);
         (*access_token).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
         ObDereferenceObject(access_token as PVOID);
         return status;
@@ -319,6 +321,7 @@ pub unsafe extern "system" fn SepCreateToken(
 
     status = SepRmInsertLogonSessionIntoToken(access_token);
     if status < 0 {
+        DPRINT1!("SepRmInsertLogonSessionIntoToken() failed (Status 0x%lx)\n", status);
         ObDereferenceObject(access_token as PVOID);
         return status;
     }
@@ -337,9 +340,9 @@ pub unsafe extern "system" fn SepCreateToken(
             // (Quit dereferences the half-built token).
             let dst = (*access_token).Privileges as *mut u8;
             if let Err(code) = ntkrnl_sys::seh::try_except_all(|| {
-                core::ptr::copy_nonoverlapping(
-                    privileges as *const u8,
-                    dst,
+                ntkrnl_sys::rtl::RtlCopyMemory(
+                    dst.cast(),
+                    privileges.cast(),
                     (privilege_count * core::mem::size_of::<_LUID_AND_ATTRIBUTES>() as ULONG) as usize,
                 )
             }) {
@@ -411,6 +414,7 @@ pub unsafe extern "system" fn SepCreateToken(
         &mut default_owner_index,
     );
     if status < 0 {
+        DPRINT1!("SepFindPrimaryGroupAndDefaultOwner failed (Status 0x%lx)\n", status);
         ObDereferenceObject(access_token as PVOID);
         return status;
     }
@@ -453,6 +457,7 @@ pub unsafe extern "system" fn SepCreateToken(
             token_handle,
         );
         if status < 0 {
+            DPRINT1!("ObInsertObject() failed (Status 0x%lx)\n", status);
             return status;
         }
     } else {
@@ -503,6 +508,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
         &mut access_token as *mut PTOKEN as *mut PVOID,
     );
     if status < 0 {
+        DPRINT1!("ObCreateObject() failed (Status 0x%lx)\n", status);
         return status;
     }
 
@@ -523,7 +529,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token).TokenSource.SourceName.as_ptr(),
         (*access_token).TokenSource.SourceName.as_mut_ptr(),
-        core::mem::size_of_val(&(*token).TokenSource.SourceName),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     (*access_token).AuthenticationId = (*token).AuthenticationId;
@@ -541,6 +547,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
 
     status = SepRmReferenceLogonSession(&mut (*access_token).AuthenticationId);
     if status < 0 {
+        DPRINT1!("SepRmReferenceLogonSession() failed (Status 0x%lx)\n", status);
         (*access_token).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
         SepReleaseTokenLock(token);
         ObDereferenceObject(access_token as PVOID);
@@ -549,6 +556,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
 
     status = SepRmInsertLogonSessionIntoToken(access_token);
     if status < 0 {
+        DPRINT1!("SepRmInsertLogonSessionIntoToken() failed (Status 0x%lx)\n", status);
         SepReleaseTokenLock(token);
         ObDereferenceObject(access_token as PVOID);
         return status;
@@ -593,6 +601,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
             &mut variable_length_remaining,
         );
         if status < 0 {
+            DPRINT1!("RtlCopySidAndAttributesArray(UserAndGroups) failed (Status 0x%lx)\n", status);
             SepReleaseTokenLock(token);
             ObDereferenceObject(access_token as PVOID);
             return status;
@@ -607,6 +616,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("SepFindPrimaryGroupAndDefaultOwner failed (Status 0x%lx)\n", status);
         SepReleaseTokenLock(token);
         ObDereferenceObject(access_token as PVOID);
         return status;
@@ -631,6 +641,7 @@ pub unsafe extern "system" fn SepDuplicateToken(
             &mut variable_length_remaining,
         );
         if status < 0 {
+            DPRINT1!("RtlCopySidAndAttributesArray(RestrictedSids) failed (Status 0x%lx)\n", status);
             SepReleaseTokenLock(token);
             ObDereferenceObject(access_token as PVOID);
             return status;
@@ -780,6 +791,7 @@ unsafe fn SepPerformTokenFiltering(
         &mut access_token as *mut PTOKEN as *mut PVOID,
     );
     if status < 0 {
+        DPRINT1!("SepPerformTokenFiltering(): Failed to create the filtered token object (Status 0x%lx)\n", status);
         SepReleaseTokenLock(token);
         return status;
     }
@@ -803,7 +815,7 @@ unsafe fn SepPerformTokenFiltering(
     core::ptr::copy_nonoverlapping( // nolint: silent-failure (byte-array pointee — count==bytes)
         (*token).TokenSource.SourceName.as_ptr(),
         (*access_token).TokenSource.SourceName.as_mut_ptr(),
-        core::mem::size_of_val(&(*token).TokenSource.SourceName),
+        core::mem::size_of::<[i8; 8]>(),
     );
 
     (*access_token).AuthenticationId = (*token).AuthenticationId;
@@ -818,6 +830,7 @@ unsafe fn SepPerformTokenFiltering(
 
     status = SepRmReferenceLogonSession(&mut (*access_token).AuthenticationId);
     if status < 0 {
+        DPRINT1!("SepPerformTokenFiltering(): Failed to reference the logon session (Status 0x%lx)\n", status);
         (*access_token).TokenFlags |= TOKEN_SESSION_NOT_REFERENCED;
         ObDereferenceObject(access_token as PVOID);
         SepReleaseTokenLock(token);
@@ -826,6 +839,7 @@ unsafe fn SepPerformTokenFiltering(
 
     status = SepRmInsertLogonSessionIntoToken(access_token);
     if status < 0 {
+        DPRINT1!("SepPerformTokenFiltering(): Failed to insert the logon session into token (Status 0x%lx)\n", status);
         ObDereferenceObject(access_token as PVOID);
         SepReleaseTokenLock(token);
         return status;
@@ -870,6 +884,7 @@ unsafe fn SepPerformTokenFiltering(
             &mut variable_length_remaining,
         );
         if status < 0 {
+            DPRINT1!("SepPerformTokenFiltering(): Failed to copy the groups into token (Status 0x%lx)\n", status);
             ObDereferenceObject(access_token as PVOID);
             SepReleaseTokenLock(token);
             return status;
@@ -895,6 +910,7 @@ unsafe fn SepPerformTokenFiltering(
             &mut variable_length_remaining,
         );
         if status < 0 {
+            DPRINT1!("SepPerformTokenFiltering(): Failed to copy the restricted SIDs into token (Status 0x%lx)\n", status);
             ObDereferenceObject(access_token as PVOID);
             SepReleaseTokenLock(token);
             return status;
@@ -904,6 +920,7 @@ unsafe fn SepPerformTokenFiltering(
     if !restricted_sids_into_token.is_null() {
         for restricted_sids_in_list in 0..restricted_sids_count {
             if (*restricted_sids_into_token.offset(restricted_sids_in_list as isize)).Attributes != 0 {
+                DPRINT1!("SepPerformTokenFiltering(): There mustn't be any attributes to restricted SIDs!\n");
                 ObDereferenceObject(access_token as PVOID);
                 SepReleaseTokenLock(token);
                 return STATUS_INVALID_PARAMETER;
@@ -957,6 +974,7 @@ unsafe fn SepPerformTokenFiltering(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("SepPerformTokenFiltering(): Failed searching for the primary group (Status 0x%lx)\n", status);
         ObDereferenceObject(access_token as PVOID);
         SepReleaseTokenLock(token);
         return status;
@@ -1147,6 +1165,7 @@ pub unsafe extern "system" fn SeFilterToken(
         &mut access_token,
     );
     if status < 0 {
+        DPRINT1!("SeFilterToken(): Failed to filter the token (Status 0x%lx)\n", status);
         return status;
     }
 
@@ -1159,6 +1178,7 @@ pub unsafe extern "system" fn SeFilterToken(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("SeFilterToken(): Failed to insert the filtered token (Status 0x%lx)\n", status);
         return status;
     }
 
@@ -1528,6 +1548,7 @@ pub unsafe extern "system" fn NtDuplicateToken(
         &mut qos_present,
     );
     if status < 0 {
+        DPRINT1!("NtDuplicateToken() failed to capture QoS! Status: 0x%x\n", status);
         return status;
     }
 
@@ -1540,29 +1561,35 @@ pub unsafe extern "system" fn NtDuplicateToken(
         handle_information,
     );
     if status < 0 {
+        DPRINT1!("Failed to reference token (Status 0x%lx)\n", status);
         SepReleaseSecurityQualityOfService(captured_security_quality_of_service, previous_mode, 0);
         return status;
     }
 
-    if (*token).TokenType == TOKEN_TYPE_TokenImpersonation {
-        if qos_present != 0 && (*captured_security_quality_of_service).ImpersonationLevel > (*token).ImpersonationLevel {
-            ObDereferenceObject(token as PVOID);
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(token) = crate::HANDLE_REFS.adopt(token) else {
+        SepReleaseSecurityQualityOfService(captured_security_quality_of_service, previous_mode, 0);
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    if (*token.as_ptr()).TokenType == TOKEN_TYPE_TokenImpersonation {
+        if qos_present != 0 && (*captured_security_quality_of_service).ImpersonationLevel > (*token.as_ptr()).ImpersonationLevel {
+            drop(token);
             SepReleaseSecurityQualityOfService(captured_security_quality_of_service, previous_mode, 0);
             return STATUS_BAD_IMPERSONATION_LEVEL;
         }
     }
 
-    if (*token).TokenType == TOKEN_TYPE_TokenImpersonation
+    if (*token.as_ptr()).TokenType == TOKEN_TYPE_TokenImpersonation
         && token_type == TOKEN_TYPE_TokenPrimary
-        && (*token).ImpersonationLevel < SECURITY_IMPERSONATION_LEVEL_SecurityImpersonation
+        && (*token.as_ptr()).ImpersonationLevel < SECURITY_IMPERSONATION_LEVEL_SecurityImpersonation
     {
-        ObDereferenceObject(token as PVOID);
+        drop(token);
         SepReleaseSecurityQualityOfService(captured_security_quality_of_service, previous_mode, 0);
         return STATUS_BAD_IMPERSONATION_LEVEL;
     }
 
     status = SepDuplicateToken(
-        token,
+        token.as_ptr(),
         object_attributes,
         effective_only,
         token_type,
@@ -1571,7 +1598,7 @@ pub unsafe extern "system" fn NtDuplicateToken(
         &mut new_token,
     );
 
-    ObDereferenceObject(token as PVOID);
+    drop(token);
 
     if status >= 0 {
         let granted_access = if desired_access != 0 {
@@ -1683,9 +1710,14 @@ pub unsafe extern "system" fn NtFilterToken(
         handle_info,
     );
     if status < 0 {
+        DPRINT1!("NtFilterToken(): Failed to reference the token (Status 0x%lx)\n", status);
         return status;
     }
 
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(token) = crate::HANDLE_REFS.adopt(token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     if !sids_to_disable.is_null() {
         status = SeCaptureSidAndAttributesArray(
             core::ptr::addr_of_mut!((*sids_to_disable).Groups) as *mut _,
@@ -1699,7 +1731,8 @@ pub unsafe extern "system" fn NtFilterToken(
             &mut result_length,
         );
         if status < 0 {
-            ObDereferenceObject(token as PVOID);
+            DPRINT1!("NtFilterToken(): Failed to capture the SIDs (Status 0x%lx)\n", status);
+            drop(token);
             if !captured_sids.is_null() {
                 SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
             }
@@ -1726,7 +1759,8 @@ pub unsafe extern "system" fn NtFilterToken(
             &mut result_length,
         );
         if status < 0 {
-            ObDereferenceObject(token as PVOID);
+            DPRINT1!("NtFilterToken(): Failed to capture the privileges (Status 0x%lx)\n", status);
+            drop(token);
             if !captured_sids.is_null() {
                 SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
             }
@@ -1753,7 +1787,8 @@ pub unsafe extern "system" fn NtFilterToken(
             &mut result_length,
         );
         if status < 0 {
-            ObDereferenceObject(token as PVOID);
+            DPRINT1!("NtFilterToken(): Failed to capture the restricted SIDs (Status 0x%lx)\n", status);
+            drop(token);
             if !captured_sids.is_null() {
                 SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
             }
@@ -1768,7 +1803,7 @@ pub unsafe extern "system" fn NtFilterToken(
     }
 
     status = SepPerformTokenFiltering(
-        token,
+        token.as_ptr(),
         captured_privileges,
         captured_sids,
         captured_restricted_sids,
@@ -1780,7 +1815,8 @@ pub unsafe extern "system" fn NtFilterToken(
         &mut filtered_token,
     );
     if status < 0 {
-        ObDereferenceObject(token as PVOID);
+        DPRINT1!("NtFilterToken(): Failed to filter the token (Status 0x%lx)\n", status);
+        drop(token);
         if !captured_sids.is_null() {
             SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
         }
@@ -1808,7 +1844,8 @@ pub unsafe extern "system" fn NtFilterToken(
         &mut filtered_token_handle,
     );
     if status < 0 {
-        ObDereferenceObject(token as PVOID);
+        DPRINT1!("NtFilterToken(): Failed to insert the filtered token (Status 0x%lx)\n", status);
+        drop(token);
         if !captured_sids.is_null() {
             SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);
         }
@@ -1825,7 +1862,7 @@ pub unsafe extern "system" fn NtFilterToken(
         status = s;
     }
 
-    ObDereferenceObject(token as PVOID);
+    drop(token);
 
     if !captured_sids.is_null() {
         SeReleaseSidAndAttributesArray(captured_sids, previous_mode, 1);

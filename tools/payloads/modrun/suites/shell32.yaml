@@ -1,0 +1,50 @@
+# shell32 (dll/win32/shell32 -> shell32-rust): the known-folder table behind
+# SHGetKnownFolderPath / SHGetFolderPathW (shellpath.c's CSIDL_Data). No oracle: shell32 is
+# the system's, so the expectations state what the C computes (probes/knownfolders.c).
+# The C's SHGetKnownFolderPath is csidl_from_id() over that table, then
+# SHGetFolderPathAndSubDirW; KnownFolderManager's FolderDescriptions read is unreachable here
+# (shellole.c's class table is #ifndef __REACTOS__).
+module: shell32
+variants:
+  rust: '%SystemRoot%\bin\modrun\knownfolders.exe'
+stage:
+  - {src: 'tools/payloads/modrun/probes/knownfolders-{arch}.exe', dest: bin/modrun/knownfolders.exe}
+cases:
+  # Rows 0x00-0x3e. Their paths come from the registry's User Shell Folders first, so these
+  # are what explorer's desktop and Start menu resolve through.
+  - id: classic
+    expect:
+      - 'csidl desktop 00000000 %USERPROFILE%\Desktop'
+      - 'csidl personal 00000000 %USERPROFILE%\Documents'
+      - 'csidl appdata 00000000 %USERPROFILE%\AppData\Roaming'
+      - 'csidl local_appdata 00000000 %USERPROFILE%\AppData\Local'
+      - 'csidl startmenu 00000000 %USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu'
+      - 'csidl programs 00000000 %USERPROFILE%\AppData\Roaming\Microsoft\Windows\Start Menu\Programs'
+      - 'csidl common_startmenu 00000000 %ALLUSERSPROFILE%\Microsoft\Windows\Start Menu'
+      - 'csidl common_appdata 00000000 %ALLUSERSPROFILE%'
+      - 'csidl fonts 00000000 %SystemRoot%\Fonts'
+      - 'csidl system 00000000 %SystemRoot%\System32'
+      - 'known desktop 00000000 %USERPROFILE%\Desktop'
+      - 'known documents 00000000 %USERPROFILE%\Documents'
+      - 'known roamingappdata 00000000 %USERPROFILE%\AppData\Roaming'
+      - 'known programdata 00000000 %ALLUSERSPROFILE%'
+      - 'probe done'
+    timeout: 120
+  # Rows 0x3f.. (Vista+ folders with no classic CSIDL), from upstream's Wine-11.16 sync of
+  # shellpath.c (fe98aaf5443). shell32-rust had the pre-sync 63-row table and answered
+  # 80070002 for every one until shellpath.rs was re-ported from the synced C (118 rows).
+  # Each resolves through its parent: Downloads = FOLDERID_Profile (CSIDL_Type_User,
+  # %USERPROFILE%) + "Downloads"; Public = %PUBLIC%, which the probe prints expanded.
+  - id: vista
+    expect:
+      - 'known downloads 00000000 %USERPROFILE%\Downloads'
+      - 'known savedgames 00000000 %USERPROFILE%\Saved Games'
+      - 'known links 00000000 %USERPROFILE%\Links'
+      - 'known contacts 00000000 %USERPROFILE%\Contacts'
+      - 'known searches 00000000 %USERPROFILE%\Searches'
+      - 'known localapplow 00000000 %USERPROFILE%\AppData\LocalLow'
+      - 'known public 00000000 X:\Users\Public'
+      - 'known publicdownloads 00000000 X:\Users\Public\Downloads'
+      - 'known userprofiles 00000000 X:\Users'
+      - 'probe done'
+    timeout: 120

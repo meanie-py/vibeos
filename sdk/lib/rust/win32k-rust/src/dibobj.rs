@@ -5,6 +5,7 @@ use core::ffi::c_void;
 use crate::floatobj::*;
 use crate::surface::gajBitsPerFormat;
 use crate::dib_helpers::abs;
+use crate::rect::RECTL_vSetRect;
 
 // File-local, matching copy.rs / safe_user_io.rs in this crate.
 const STATUS_ACCESS_VIOLATION: NTSTATUS = 0xC0000005_u32 as NTSTATUS;
@@ -67,7 +68,6 @@ const TAG_GBMI: u32 = u32::from_le_bytes(*b"GBmi");
 #[inline(always)] unsafe fn NtCurrentProcess() -> HANDLE { (-1isize as usize) as HANDLE }
 #[inline(always)] unsafe fn PALETTE_ShareLockPalette(h: HPALETTE) -> PPALETTE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE }
 #[inline(always)] fn ROP4_FROM_INDEX(index: u32) -> u32 { index | (index << 8) }
-#[inline(always)] unsafe fn RECTL_vSetRect(prcl: *mut RECTL, l: i32, t: i32, r: i32, b: i32) { (*prcl).left = l; (*prcl).top = t; (*prcl).right = r; (*prcl).bottom = b; }
 
 // ---- real exported symbols ----
 // BitmapFormat, SetLastNtError, RECTL_vMakeWellOrdered = FASTCALL.
@@ -298,8 +298,6 @@ unsafe fn IntSetDIBits_impl(
     ColorUse: u32,
 ) -> i32 {
     let SourceBitmap: HBITMAP;
-    let psurfDst: PSURFACE;
-    let psurfSrc: PSURFACE;
     let mut result: i32 = 0;
     let mut rcDst: RECT = core::mem::zeroed();
     let mut ptSrc: POINTL = core::mem::zeroed();
@@ -339,19 +337,21 @@ unsafe fn IntSetDIBits_impl(
         Bits as *mut core::ffi::c_void,
         0,
     );
-    if SourceBitmap.is_null() {
+    // Acquire the temporary bitmap first. Its two surface holds retire
+    // in reverse order before deletion, including either partial failure.
+    unsafe fn delete_bitmap(h: HBITMAP) { GreDeleteObject(h.cast()); }
+    use crate::scoped::LocalOwner;
+    let Some(bitmap) = LocalOwner::claim(SourceBitmap, delete_bitmap) else {
         EngSetLastError(ERROR_NO_SYSTEM_RESOURCES);
         return 0;
-    }
-
-    psurfDst = SURFACE_ShareLockSurface(hBitmap);
-    psurfSrc = SURFACE_ShareLockSurface(SourceBitmap);
+    };
+    let Some(dst) = LocalOwner::claim(SURFACE_ShareLockSurface(hBitmap), SURFACE_ShareUnlockSurface)
+        else { return 0 };
+    let Some(src) = LocalOwner::claim(SURFACE_ShareLockSurface(bitmap.raw()), SURFACE_ShareUnlockSurface)
+        else { return 0 };
+    let (psurfDst, psurfSrc) = (dst.raw(), src.raw());
 
     'cleanup: {
-        if !(!psurfSrc.is_null() && !psurfDst.is_null()) {
-            break 'cleanup;
-        }
-
         ppalDIB = CreateDIBPalette(bmi, DC, ColorUse);
         if ppalDIB.is_null() {
             EngSetLastError(ERROR_NO_SYSTEM_RESOURCES);
@@ -392,14 +392,6 @@ unsafe fn IntSetDIBits_impl(
     if !ppalDIB.is_null() {
         PALETTE_ShareUnlockPalette(ppalDIB);
     }
-    if !psurfSrc.is_null() {
-        SURFACE_ShareUnlockSurface(psurfSrc);
-    }
-    if !psurfDst.is_null() {
-        SURFACE_ShareUnlockSurface(psurfDst);
-    }
-    GreDeleteObject(SourceBitmap as *mut core::ffi::c_void);
-
     result
 }
 
@@ -855,7 +847,18 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             rgbQuads = (*Info).bmiColors.as_mut_ptr();
         }
 
-        if width < 0 || (bpp == 0 && !Bits.is_null()) {
+        // Without Bits the caller may only be asking for the format, and then nothing but
+        // biSize and biBitCount has to be set.
+        if !Bits.is_null() && (width < 0 || bpp == 0) {
+            ScanLines = 0;
+            break 'done;
+        }
+
+        // Only the format query takes a bitmap that couldn't be selected into the DC.
+        if bpp != 0
+            && ((*psurf).flags & API_BITMAP) != 0
+            && crate::dcobjs::DC_bIsBitmapCompatible(pDC, psurf) == 0
+        {
             ScanLines = 0;
             break 'done;
         }
@@ -899,6 +902,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                 if (*Info).bmiHeader.biBitCount <= 8 && (*Info).bmiHeader.biClrUsed == 0 {
                     (*Info).bmiHeader.biClrUsed = 1u32 << (*Info).bmiHeader.biBitCount;
                 }
+                (*Info).bmiHeader.biClrImportant = (*Info).bmiHeader.biClrUsed;
 
                 ScanLines = 1;
                 break 'done;
@@ -1195,7 +1199,8 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             GreDeleteObject(hBmpDest as *mut core::ffi::c_void);
             EXLATEOBJ_vCleanup(&mut exlo);
         } else {
-            ScanLines = 1;
+            // Success, not a number of scan lines.
+            ScanLines = (width >= 0 && (*Info).bmiHeader.biSizeImage != 0) as UINT;
         }
 
         break 'done;
@@ -2385,6 +2390,9 @@ unsafe fn DIB_BitmapInfoSize_impl(info: *const BITMAPINFO, coloruse: u16) -> i32
 
     if (*info).bmiHeader.biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>() {
         let core_hdr = info as *const BITMAPCOREHEADER;
+        if (*core_hdr).bcBitCount == 0 {
+            return core::mem::size_of::<BITMAPCOREHEADER>() as i32;
+        }
         colors = if (*core_hdr).bcBitCount <= 8 {
             1u32 << (*core_hdr).bcBitCount
         } else {
@@ -2392,6 +2400,9 @@ unsafe fn DIB_BitmapInfoSize_impl(info: *const BITMAPINFO, coloruse: u16) -> i32
         };
         return (core::mem::size_of::<BITMAPCOREHEADER>() as u32 + colors * colorsize) as i32;
     } else {
+        if (*info).bmiHeader.biBitCount == 0 {
+            return (*info).bmiHeader.biSize as i32;
+        }
         colors = (*info).bmiHeader.biClrUsed;
         if colors > 256 {
             colors = 256;

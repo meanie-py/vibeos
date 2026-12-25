@@ -53,8 +53,6 @@ pub mod kdcom;
 pub mod kdpacket;
 pub mod utils;
 
-#[cfg(target_arch = "x86")]
-pub mod i386_sup;
 #[cfg(target_arch = "x86_64")]
 pub mod amd64_sup;
 
@@ -65,9 +63,3 @@ pub mod amd64_sup;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-// `core` / `compiler_builtins` emit `.eh_frame` refs to `rust_eh_personality`.
-// Panic = abort never unwinds, but the symbol must resolve. Same stub as
-// kdcom-rust / hal-rust / kernel-rust.
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}

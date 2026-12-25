@@ -26,7 +26,7 @@ use ntkrnl_sys::ddk::{
     _DEVOBJ_EXTENSION,
     PACL,
     RtlCreateSecurityDescriptor, RtlSetDaclSecurityDescriptor,
-    IopGetDeviceNode, IopFreeDeviceNode, IopCreateVpb, IopRemoveTimerFromTimerList,
+    IopGetDeviceNode, IopFreeDeviceNode, IopCreateVpb,
     IopSynchronousCall, IopShutdownBaseFileSystems,
     RtlEqualSid, RtlGetAce, ExAcquireResourceExclusiveLite,
     ExFreePool, RtlInitUnicodeString,
@@ -135,7 +135,7 @@ use ntkrnl_sys::{opaque_ptr, opaque_ptr_const};
 const STATUS_NO_SUCH_DEVICE: NTSTATUS = 0xC000000Eu32 as i32;
 const STATUS_VOLUME_DISMOUNTED: NTSTATUS = 0xC000026Eu32 as i32;
 
-static mut IopDeviceObjectNumber: ULONG = 0;
+static NEXT_DEVICE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 #[no_mangle]
 pub static mut ShutdownListHead: LIST_ENTRY = unsafe { core::mem::zeroed() };
 #[no_mangle]
@@ -153,7 +153,6 @@ extern "system" {
 const DACL_SET: ULONG = 4;
 
 const TAG_SHUTDOWN_ENTRY: ULONG = 0x54554853;
-const TAG_IO_TIMER: ULONG = 0x4D544F49;
 
 #[cfg(target_pointer_width = "64")]
 const MEMORY_ALLOCATION_ALIGNMENT: usize = 16;
@@ -513,6 +512,7 @@ unsafe fn IopEditDeviceList(
             } else {
                 while (*Previous).NextDevice != DeviceObject {
                     if (*Previous).NextDevice.is_null() {
+                        DPRINT1!("Failed to remove PDO %p (not found)\n", DeviceObject);
                         KeReleaseQueuedSpinLock(LockQueueIoDatabaseLock, OldIrql);
                         return;
                     }
@@ -567,6 +567,10 @@ pub unsafe extern "system" fn IopUnloadDevice(DeviceObject: PDEVICE_OBJECT) {
     }
 
     if (*DriverObject).DriverUnload.is_none() {
+        DPRINT1!(
+            "No DriverUnload function on PnP driver! '%wZ' will not be unloaded!\n",
+            core::ptr::addr_of!((*DriverObject).DriverName)
+        );
         return;
     }
 
@@ -717,7 +721,8 @@ pub unsafe extern "system" fn IopGetRelatedTargetDevice(
 
     Stack.MajorFunction = IRP_MJ_PNP;
     Stack.MinorFunction = IRP_MN_QUERY_DEVICE_RELATIONS;
-    Stack.Parameters.QueryDeviceRelations.Type = 0;
+    Stack.Parameters.QueryDeviceRelations.Type =
+        ntkrnl_sys::ddk::_DEVICE_RELATION_TYPE_TargetDeviceRelation;
     Stack.FileObject = FileObject;
 
     let mut DeviceRelations: PVOID = core::ptr::null_mut();
@@ -1102,7 +1107,7 @@ pub unsafe extern "system" fn IoCreateDevice(
             AutoNameBuffer.as_mut_ptr(),
             AutoNameBuffer.len(),
             crate::wstr!("\\Device\\%08lx"),
-            InterlockedIncrementUL(core::ptr::addr_of_mut!(IopDeviceObjectNumber) as *mut ULONG),
+            NEXT_DEVICE.fetch_add(1, core::sync::atomic::Ordering::SeqCst).wrapping_add(1),
         );
         RtlInitUnicodeString(core::ptr::addr_of_mut!(AutoName), AutoNameBuffer.as_ptr());
         DeviceName = core::ptr::addr_of_mut!(AutoName);
@@ -1193,11 +1198,9 @@ pub unsafe extern "system" fn IoDeleteDevice(DeviceObject: PDEVICE_OBJECT) {
         IoUnregisterShutdownNotification(DeviceObject);
     }
 
-    let Timer = (*DeviceObject).Timer;
-    if !Timer.is_null() {
-        IopRemoveTimerFromTimerList(Timer);
-        ExFreePoolWithTag(Timer as PVOID, TAG_IO_TIMER);
-    }
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::AtMostDispatch, _>(|mut token| {
+        crate::iotimer::delete_device_timer(&mut token, DeviceObject);
+    });
 
     if ((*DeviceObject).Flags & DO_DEVICE_HAS_NAME) != 0 {
         ObMakeTemporaryObject(DeviceObject as PVOID);

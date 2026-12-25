@@ -291,10 +291,24 @@ static void probe_dbgrpt(void)
     SAY("%s dbgrpt: %d checks, %d failed\n", d, g_checks - n0, g_fail - f0);
 }
 
+/* ntdll's own copy (cnt-rust cabi/manual.rs), the one scanf it exports. */
+static void probe_ntdll(void)
+{
+    sscanf_t psscanf = (sscanf_t)(void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "sscanf");
+    int a[7] = {0};
+    char s[16] = "";
+    /* 2 fixed + 8 variadic pointers: crosses x0..x7 */
+    int r = psscanf ? psscanf("1 2 3 word 4 5 6 7", "%d %d %d %15s %d %d %d %d", &a[0], &a[1], &a[2], s,
+                              &a[3], &a[4], &a[5], &a[6]) : -1;
+    check("ntdll.dll", "sscanf 8 targets", r == 8 && !strcmp(s, "word") && a[0] == 1 && a[1] == 2 && a[2] == 3
+          && a[3] == 4 && a[4] == 5 && a[5] == 6 && a[6] == 7);
+}
+
 int __cdecl main(void)
 {
     probe("msvcrt.dll");
     probe("ucrtbase.dll");
+    probe_ntdll();
     probe_dbgrpt();
     SAY("%d checks, %d failed\n", g_checks, g_fail);
     SAY("done %s\n", g_fail ? "FAIL" : "PASS");

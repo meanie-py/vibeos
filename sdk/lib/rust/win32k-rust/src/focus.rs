@@ -5,6 +5,7 @@ use ntkrnl_sys::ddk::{PsGetCurrentProcessWin32Process, PsGetCurrentThreadWin32Th
 use ntkrnl_sys::ddk::ExFreePoolWithTag;
 use ntkrnl_sys::ob::ObDereferenceObject;
 use ntkrnl_sys::interlocked::{InterlockedIncrement, InterlockedDecrement};
+use crate::rect::RECTL_vSetRect;
 
 // USERTAG_WINDOWLIST pool tag = 'lwsU' (tags.h). C 4-char literal is big-endian;
 // the LE byte order is the literal reversed -> "Uswl".
@@ -50,7 +51,7 @@ unsafe fn UserHMGetHandle<T>(pobj: *mut T) -> HWND {
 // sits at 2*usize (8 i386 / 16 amd64/arm64) — HANDLE+DWORD (=12 on 64-bit) would
 // MISS the tail padding. (Matches simplecall.rs/class.rs head_pti.)
 #[inline(always)]
-unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
+pub(crate) unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
     let off = 2 * core::mem::size_of::<usize>();
     *((head as *const u8).add(off) as *const PTHREADINFO)
 }
@@ -61,7 +62,7 @@ unsafe fn head_pti(head: *const _THRDESKHEAD) -> PTHREADINFO {
 // Returns the ddk ETHREAD ptr type (PsGetThreadId's param) — identical layout to
 // win32k_sys::PETHREAD but a distinct nominal type.
 #[inline(always)]
-unsafe fn pti_pEThread(pti: PTHREADINFO) -> *mut ntkrnl_sys::ddk::_ETHREAD {
+pub(crate) unsafe fn pti_pEThread(pti: PTHREADINFO) -> *mut ntkrnl_sys::ddk::_ETHREAD {
     *(pti as *const *mut ntkrnl_sys::ddk::_ETHREAD)
 }
 
@@ -174,13 +175,6 @@ unsafe fn UserDerefObjectCo<T>(obj: *mut T) {
 // ---- cross-file win32k symbols (decoration verified via llvm-nm in Phase 2) ----
 // FASTCALL (`@Name@N`) on i386, cdecl elsewhere.
 // RECTL_vSetRect (rect.h FORCEINLINE — no symbol) reimplemented inline.
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prc: LPRECTL, left: i32, top: i32, right: i32, bottom: i32) {
-    (*prc).left = left;
-    (*prc).top = top;
-    (*prc).right = right;
-    (*prc).bottom = bottom;
-}
 
 // RtlEqualMemory(d, s, n) = !memcmp(d, s, n) (rtlfuncs.h macro — no symbol).
 #[inline(always)]
@@ -706,7 +700,7 @@ unsafe fn IntActivateWindow_impl(
 
         UserRefObjectCo(Wnd as *mut core::ffi::c_void, &mut Ref);
 
-        if gpqForeground.is_null() {
+        if gpqForeground.is_null() && (*Wnd).head.rpdesk == gpdeskInputDesktop {
             co_IntSetForegroundMessageQueue(Wnd, pti, Type as BOOL, 0);
         } else {
             if (*pmq).spwndActive == Wnd {
@@ -837,24 +831,26 @@ unsafe fn co_IntSendActivateMessages_impl(WindowPrev: PWND, Window: PWND, MouseA
 
         if !(*Window).spwndPrev.is_null() {
             let phwndTopLevel: *mut HWND;
-            let mut phwndCurrent: *mut HWND;
-            let mut pwndCurrent: PWND;
             let pwndDesktop: PWND;
 
             pwndDesktop = co_GetDesktopWindow(Window);
             if (*Window).spwndParent == pwndDesktop {
                 phwndTopLevel = IntWinListChildren(pwndDesktop);
-                phwndCurrent = phwndTopLevel;
-                while !(*phwndCurrent).is_null() {
-                    pwndCurrent = UserGetWindowObject(*phwndCurrent);
+                // DIVERGES from the C, which went from top to bottom: each popup landed above the
+                // one before, so every activation turned their order around. The C did not check
+                // for a null list either.
+                if !phwndTopLevel.is_null() {
+                    let Count = (0..).take_while(|n| !(*phwndTopLevel.add(*n)).is_null()).count();
+                    for n in (0..Count).rev() {
+                        let pwndCurrent = UserGetWindowObject(*phwndTopLevel.add(n));
 
-                    if !pwndCurrent.is_null() && (*pwndCurrent).spwndOwner == Window {
-                        co_WinPosSetWindowPos(pwndCurrent, HWND_TOP, 0, 0, 0, 0,
-                            (SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE) as UINT);
+                        if !pwndCurrent.is_null() && (*pwndCurrent).spwndOwner == Window {
+                            co_WinPosSetWindowPos(pwndCurrent, HWND_TOP, 0, 0, 0, 0,
+                                (SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE) as UINT);
+                        }
                     }
-                    phwndCurrent = phwndCurrent.add(1);
+                    ExFreePoolWithTag(phwndTopLevel as *mut core::ffi::c_void, USERTAG_WINDOWLIST);
                 }
-                ExFreePoolWithTag(phwndTopLevel as *mut core::ffi::c_void, USERTAG_WINDOWLIST);
             }
         }
     }
@@ -1090,6 +1086,10 @@ unsafe extern "C" fn IsAllowedFGActive(pti: PTHREADINFO, Wnd: PWND) -> BOOL {
 unsafe fn IsAllowedFGActive_impl(pti: PTHREADINFO, Wnd: PWND) -> BOOL {
     if ToggleFGActivate(pti) == 0
         || (*pti).rpdesk != gpdeskInputDesktop
+        // A thread can change desktop after its queue was attached to a window's: without this, a
+        // window that co_IntSetForegroundAndFocusWindow refuses would come straight back to it,
+        // for ever.
+        || (*Wnd).head.rpdesk != gpdeskInputDesktop
         || (*pti).MessageQueue == gpqForeground
         || IsFGLocked() != 0
         || ((*Wnd).ExStyle & WS_EX_NOACTIVATE) != 0
@@ -1303,7 +1303,10 @@ unsafe fn co_IntSetForegroundMessageQueue_impl(
             core::ptr::null_mut()
         };
 
-        if !pumqPrev.is_null() && pumq == pumqPrev {
+        // DIVERGES from the C, which has no `pumqPrev != pumqChg`: its queues cannot move between
+        // desktops (see IntSetFocusMessageQueue). One that moves here can have been foreground
+        // before too, and this would then deactivate the window just activated.
+        if !pumqPrev.is_null() && pumq == pumqPrev && pumqPrev != pumqChg {
             let tid = if !Wnd.is_null() {
                 PsGetThreadId(pti_pEThread(head_pti(core::ptr::addr_of!((*Wnd).head))))
             } else {
@@ -1354,7 +1357,11 @@ unsafe fn co_IntSetForegroundAndFocusWindow_impl(
     PrevForegroundQueue = IntGetFocusMessageQueue();
     pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
 
-    if !Wnd.is_null() && !PrevForegroundQueue.is_null() {
+    // DIVERGES from the C, which never looks: as on Windows, a window that is not on the input
+    // desktop can become its own queue's active window, but not foreground.
+    let OnInputDesktop: bool = Wnd.is_null() || (*Wnd).head.rpdesk == gpdeskInputDesktop;
+
+    if OnInputDesktop && !Wnd.is_null() && !PrevForegroundQueue.is_null() {
         if (*head_pti(core::ptr::addr_of!((*Wnd).head))).MessageQueue == PrevForegroundQueue {
             if (*pti).MessageQueue == PrevForegroundQueue {
                 Ret = IntUserSetActiveWindow(Wnd, MouseActivate, 1, 0);
@@ -1384,12 +1391,13 @@ unsafe fn co_IntSetForegroundAndFocusWindow_impl(
         }
     }
 
-    if (((IsFGLocked() == 0) || (*pti).ppi == gppiInputProvider)
-        && ((CanForceFG((*pti).ppi) != 0)
-            || ((*pti).TIF_flags
-                & (TIF_SYSTEMTHREAD | TIF_CSRSSTHREAD | TIF_ALLOWFOREGROUNDACTIVATE)
-                != 0)))
-        || (*pti).ppi == ppiScrnSaver
+    if OnInputDesktop
+        && ((((IsFGLocked() == 0) || (*pti).ppi == gppiInputProvider)
+            && ((CanForceFG((*pti).ppi) != 0)
+                || ((*pti).TIF_flags
+                    & (TIF_SYSTEMTHREAD | TIF_CSRSSTHREAD | TIF_ALLOWFOREGROUNDACTIVATE)
+                    != 0)))
+            || (*pti).ppi == ppiScrnSaver)
     {
         ToggleFGActivate(pti);
 
@@ -2179,14 +2187,19 @@ unsafe fn IntAllowSetForegroundWindow_impl(dwProcessId: DWORD) -> BOOL {
 pub unsafe extern "system" fn NtUserGetForegroundWindow() -> HWND {
     UserEnterExclusive();
 
-    let Ret = UserGetForegroundWindow();
+    // Not in the C: a thread on a desktop that is not shown is told that nothing is foreground.
+    let pti: PTHREADINFO = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    let Ret = if (*pti).rpdesk == gpdeskInputDesktop {
+        UserGetForegroundWindow()
+    } else {
+        core::ptr::null_mut()
+    };
 
     UserLeave();
     Ret
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtUserSetActiveWindow(hWnd: HWND) -> HWND {
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let hWndPrev: HWND;
     let mut Window: PWND;
     let pwndPrev: PWND;
@@ -2212,12 +2225,13 @@ pub unsafe extern "system" fn NtUserSetActiveWindow(hWnd: HWND) -> HWND {
             } else {
                 core::ptr::null_mut()
             };
-            if !Window.is_null() {
-                UserRefObjectCo(Window, core::ptr::addr_of_mut!(Ref));
-            }
-            UserSetActiveWindow(Window);
-            if !Window.is_null() {
-                UserDerefObjectCo(Window);
+            if let Some(original) = core::ptr::NonNull::new(Window) {
+                crate::scoped::with_window(
+                    hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                    |_| UserSetActiveWindow(Window),
+                );
+            } else {
+                UserSetActiveWindow(Window);
             }
             Ret = if !hWndPrev.is_null() && IntIsWindow(hWndPrev) != 0 {
                 hWndPrev
@@ -2244,7 +2258,6 @@ pub unsafe extern "system" fn NtUserSetCapture(hWnd: HWND) -> HWND {
 #[no_mangle]
 pub unsafe extern "system" fn NtUserSetFocus(hWnd: HWND) -> HWND {
     let mut Window: PWND;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut ret: HWND = core::ptr::null_mut();
 
     UserEnterExclusive();
@@ -2252,13 +2265,12 @@ pub unsafe extern "system" fn NtUserSetFocus(hWnd: HWND) -> HWND {
     'exit: {
         if !hWnd.is_null() {
             Window = UserGetWindowObject(hWnd);
-            if Window.is_null() {
-                break 'exit;
-            }
+            let Some(original) = core::ptr::NonNull::new(Window) else { break 'exit; };
 
-            UserRefObjectCo(Window, &mut Ref);
-            ret = co_UserSetFocus(Window);
-            UserDerefObjectCo(Window);
+            ret = crate::scoped::with_window(
+                hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                |_| co_UserSetFocus(Window),
+            );
         } else {
             ret = co_UserSetFocus(core::ptr::null_mut());
         }

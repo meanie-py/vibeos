@@ -972,7 +972,7 @@ unsafe fn make_discover(ip: *mut _interface_info, lease: *mut _client_lease) {
     // bytes — a massive stack overrun past both arrays.
     core::ptr::write_bytes(option_elements.as_mut_ptr() as *mut u8, 0, core::mem::size_of::<[_tree_cache; 256]>());
     core::ptr::write_bytes(options.as_mut_ptr() as *mut u8, 0, core::mem::size_of::<[*mut _tree_cache; 256]>());
-    core::ptr::write_bytes(&mut (*(*ip).client).packet as *mut _ as *mut u8, 0, core::mem::size_of_val(&(*(*ip).client).packet));
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet), 0, 1);
 
     // Set DHCP_MESSAGE_TYPE to DHCPDISCOVER
     let mut i: i32 = (DHO_DHCP_MESSAGE_TYPE) as i32;
@@ -1028,10 +1028,10 @@ unsafe fn make_discover(ip: *mut _interface_info, lease: *mut _client_lease) {
     (*(*ip).client).packet.secs = 0;
     (*(*ip).client).packet.flags = 0;
 
-    core::ptr::write_bytes(&mut (*(*ip).client).packet.ciaddr as *mut _ as *mut u8, 0, core::mem::size_of_val(&(*(*ip).client).packet.ciaddr));
-    core::ptr::write_bytes(&mut (*(*ip).client).packet.yiaddr as *mut _ as *mut u8, 0, core::mem::size_of_val(&(*(*ip).client).packet.yiaddr));
-    core::ptr::write_bytes(&mut (*(*ip).client).packet.siaddr as *mut _ as *mut u8, 0, core::mem::size_of_val(&(*(*ip).client).packet.siaddr));
-    core::ptr::write_bytes(&mut (*(*ip).client).packet.giaddr as *mut _ as *mut u8, 0, core::mem::size_of_val(&(*(*ip).client).packet.giaddr));
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.ciaddr), 0, 1);
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.yiaddr), 0, 1);
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.siaddr), 0, 1);
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.giaddr), 0, 1);
     core::ptr::copy_nonoverlapping(
         (*ip).hw_address.haddr.as_ptr(),
         (*(*ip).client).packet.chaddr.as_mut_ptr(),
@@ -1047,11 +1047,7 @@ unsafe fn make_request(ip: *mut interface_info, lease: *mut client_lease) {
     let mut i: i32;
 
     core::ptr::write_bytes(options.as_mut_ptr(), 0, 256);
-    core::ptr::write_bytes(
-        &mut (*((*ip).client)).packet as *mut _ as *mut u8,
-        0,
-        core::mem::size_of_val(&(*((*ip).client)).packet),
-    );
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet), 0, 1);
 
     /* Set DHCP_MESSAGE_TYPE to DHCPREQUEST */
     i = DHO_DHCP_MESSAGE_TYPE as i32;
@@ -1135,29 +1131,13 @@ unsafe fn make_request(ip: *mut interface_info, lease: *mut client_lease) {
         );
         (*((*ip).client)).packet.flags = 0;
     } else {
-        core::ptr::write_bytes(
-            &mut (*((*ip).client)).packet.ciaddr as *mut _ as *mut u8,
-            0,
-            core::mem::size_of_val(&(*((*ip).client)).packet.ciaddr),
-        );
+        core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.ciaddr), 0, 1);
         (*((*ip).client)).packet.flags = 0;
     }
 
-    core::ptr::write_bytes(
-        &mut (*((*ip).client)).packet.yiaddr as *mut _ as *mut u8,
-        0,
-        core::mem::size_of_val(&(*((*ip).client)).packet.yiaddr),
-    );
-    core::ptr::write_bytes(
-        &mut (*((*ip).client)).packet.siaddr as *mut _ as *mut u8,
-        0,
-        core::mem::size_of_val(&(*((*ip).client)).packet.siaddr),
-    );
-    core::ptr::write_bytes(
-        &mut (*((*ip).client)).packet.giaddr as *mut _ as *mut u8,
-        0,
-        core::mem::size_of_val(&(*((*ip).client)).packet.giaddr),
-    );
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.yiaddr), 0, 1);
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.siaddr), 0, 1);
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.giaddr), 0, 1);
     core::ptr::copy_nonoverlapping(
         (*ip).hw_address.haddr.as_ptr(),
         (*((*ip).client)).packet.chaddr.as_mut_ptr(),
@@ -1332,21 +1312,11 @@ pub unsafe extern "C" fn make_release(
         ((*lease).address.iabuf.as_ptr()) as *const c_void,
         (*lease).address.len as usize,
     );
-    memset(
-        (&mut (*(*ip).client).packet.yiaddr as *mut _ as *mut u8) as *mut c_void,
-        0,
-        core::mem::size_of_val(&(*lease).address.iabuf),  // approximate; replace with proper size
-    );
-    memset(
-        (&mut (*(*ip).client).packet.siaddr as *mut _ as *mut u8) as *mut c_void,
-        0,
-        core::mem::size_of_val(&(*lease).address.iabuf),
-    );
-    memset(
-        (&mut (*(*ip).client).packet.giaddr as *mut _ as *mut u8) as *mut c_void,
-        0,
-        core::mem::size_of_val(&(*lease).address.iabuf),
-    );
+    // Each wire address is one IPv4 field. The 16-byte lease buffer size
+    // would clear adjacent fields, including the start of chaddr.
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.yiaddr), 0, 1);
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.siaddr), 0, 1);
+    core::ptr::write_bytes(core::ptr::addr_of_mut!((*(*ip).client).packet.giaddr), 0, 1);
     memcpy(
         ((*(*ip).client).packet.chaddr.as_mut_ptr()) as *mut c_void,
         ((*ip).hw_address.haddr.as_ptr()) as *const c_void,
@@ -2421,7 +2391,7 @@ unsafe extern "C" fn dhcpoffer(packet: *mut _packet) {
 
     lease = (*(*ip).client).offered_leases;
     while !lease.is_null() {
-        if ((*lease).address.len == (core::mem::size_of_val(&(*(*packet).raw).yiaddr)) as i32) && (memcmp((*lease).address.iabuf.as_ptr() as *const core::ffi::c_void, &(*(*packet).raw).yiaddr as *const _ as *const core::ffi::c_void, (*lease).address.len as usize) == 0) {
+        if ((*lease).address.len == (core::mem::size_of::<ntdll_sys::nt::in_addr>()) as i32) && (memcmp((*lease).address.iabuf.as_ptr() as *const core::ffi::c_void, &(*(*packet).raw).yiaddr as *const _ as *const core::ffi::c_void, (*lease).address.len as usize) == 0) {
             debug(b"%s already seen.\0".as_ptr() as *const i8, name);
             return;
         }

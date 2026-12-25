@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_INSUFFICIENT_RESOURCES};
 use ntkrnl_sys::constants::*;
@@ -22,7 +23,7 @@ extern "system" {
 extern "C" {
     // PspLock/Unlock functions: imported via ddk::* (bindgen extern "C")
     fn PspClearCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
-    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG);
+    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
 }
 
 const TAG_PS_IMPERSONATION: ULONG = 0x6D497350;
@@ -203,6 +204,7 @@ unsafe fn PspWriteTebImpersonationInfo(
 }
 
 unsafe fn PspAssignPrimaryToken(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     Process: PEPROCESS,
     Token: HANDLE,
     AccessToken: PACCESS_TOKEN,
@@ -225,10 +227,15 @@ unsafe fn PspAssignPrimaryToken(
         }
     }
 
-    Status = SeExchangePrimaryToken(Process, NewToken, &OldToken as *const _ as *mut PACCESS_TOKEN);
+    Status = SeExchangePrimaryToken(Process, NewToken, &raw mut OldToken);
 
-    PspLockProcessSecurityExclusive(Process);
-    PspUnlockProcessSecurityExclusive(Process);
+    // Intentional empty barrier after the exchange. Drain existing shared
+    // slow-path readers before dropping the old process token reference.
+    run.with_push_lock(
+        &raw mut (*(Process as *mut _EPROCESS)).ProcessLock,
+        ntkrnl_sys::locks::Mode::Exclusive,
+        || (),
+    );
 
     if Status >= 0 {
         ObDereferenceObject(OldToken as PVOID);
@@ -297,7 +304,9 @@ pub unsafe extern "system" fn PspSetPrimaryToken(
         }
     }
 
-    Status = PspAssignPrimaryToken(Process, core::ptr::null_mut(), NewToken);
+    Status = with_token::<BelowDispatch, _>(|mut run| {
+        PspAssignPrimaryToken(&mut run, Process, core::ptr::null_mut(), NewToken)
+    });
     if Status >= 0 {
         Status = ObGetObjectSecurity(
             Process as PVOID,
@@ -366,7 +375,6 @@ pub unsafe extern "system" fn NtOpenProcessTokenEx(
 ) -> NTSTATUS {
     let ProcessHandle = opaque_ptr(ProcessHandle);
     let TokenHandle = opaque_ptr(TokenHandle);
-    let mut Token: PACCESS_TOKEN = core::ptr::null_mut();
     let mut hToken: HANDLE = core::ptr::null_mut();
     let PreviousMode = ExGetPreviousMode();
     let mut Status: NTSTATUS;
@@ -379,23 +387,23 @@ pub unsafe extern "system" fn NtOpenProcessTokenEx(
 
     let HandleAttributes = ObpValidateAttributes(HandleAttributes, PreviousMode);
 
-    Status = PsOpenTokenOfProcess(ProcessHandle, &Token as *const _ as *mut PACCESS_TOKEN);
+    let token = match reference_process_token(ProcessHandle) {
+        Ok((_, token)) => token,
+        Err(status) => return status,
+    };
+    Status = ObOpenObjectByPointer(
+        token.as_ptr(),
+        HandleAttributes,
+        core::ptr::null_mut(),
+        DesiredAccess,
+        SeTokenObjectType as POBJECT_TYPE,
+        PreviousMode,
+        &mut hToken,
+    );
+    drop(token);
     if Status >= 0 {
-        Status = ObOpenObjectByPointer(
-            Token as PVOID,
-            HandleAttributes,
-            core::ptr::null_mut(),
-            DesiredAccess,
-            SeTokenObjectType as POBJECT_TYPE,
-            PreviousMode,
-            &mut hToken,
-        );
-        ObDereferenceObject(Token as PVOID);
-
-        if Status >= 0 {
-            if let Err(s) = probe_write_user(TokenHandle, hToken, PreviousMode) {
-                return s;
-            }
+        if let Err(s) = probe_write_user(TokenHandle, hToken, PreviousMode) {
+            return s;
         }
     }
 
@@ -410,13 +418,13 @@ pub unsafe extern "system" fn PsReferencePrimaryToken(Process: PEPROCESS) -> PAC
     Token = ObFastReferenceObject(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Token));
 
     if Token.is_null() {
-        PspLockProcessSecurityShared(Process);
-
-        Token = ObFastReferenceObjectLocked(core::ptr::addr_of_mut!(
-            (*(Process as *mut _EPROCESS)).Token
-        ));
-
-        PspUnlockProcessSecurityShared(Process);
+        with_token::<BelowDispatch, _>(|mut run| {
+            run.with_push_lock(&raw mut (*(Process as *mut _EPROCESS)).ProcessLock, ntkrnl_sys::locks::Mode::Shared, || {
+                Token = ObFastReferenceObjectLocked(core::ptr::addr_of_mut!(
+                    (*(Process as *mut _EPROCESS)).Token
+                ));
+            })
+        });
     }
 
     Token
@@ -429,6 +437,22 @@ pub unsafe extern "system" fn PsOpenTokenOfProcess(
 ) -> NTSTATUS {
     let ProcessHandle = opaque_ptr(ProcessHandle);
     let Token = opaque_ptr(Token);
+    let (status, token) = match reference_process_token(ProcessHandle) {
+        Ok(result) => result,
+        Err(error) => return error,
+    };
+    // This internal PS ABI takes kernel storage even for user-mode handle
+    // lookups. Transfer the reference only after a successful output copy.
+    if let Err(error) = probe_write_user(Token, token.as_ptr(), KernelMode) {
+        return error;
+    }
+    let _ = token.into_raw();
+    status
+}
+
+unsafe fn reference_process_token(
+    ProcessHandle: HANDLE,
+) -> Result<(NTSTATUS, kernel_safety::ObRef<core::ffi::c_void>), NTSTATUS> {
     let mut Process: PEPROCESS = core::ptr::null_mut();
     let Status: NTSTATUS;
 
@@ -437,15 +461,18 @@ pub unsafe extern "system" fn PsOpenTokenOfProcess(
         PROCESS_QUERY_INFORMATION,
         PsProcessType as POBJECT_TYPE,
         ExGetPreviousMode(),
-        &Process as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Process) as *mut PVOID,
         core::ptr::null_mut(),
     );
-    if Status >= 0 {
-        *Token = PsReferencePrimaryToken(Process);
-        ObDereferenceObject(Process as PVOID);
+    if Status < 0 {
+        return Err(Status);
     }
-
-    Status
+    // SAFETY: each successful lookup transfers one ordinary OB count.
+    let process = crate::HANDLE_REFS.adopt(Process)
+        .ok_or(ntkrnl_sys::constants::STATUS_UNSUCCESSFUL)?;
+    let token = crate::HANDLE_REFS.adopt(PsReferencePrimaryToken(process.as_ptr()))
+        .ok_or(ntkrnl_sys::constants::STATUS_NO_TOKEN)?;
+    Ok((Status, token))
 }
 
 #[no_mangle]
@@ -469,23 +496,27 @@ pub unsafe extern "system" fn PsAssignImpersonationToken(
         TOKEN_IMPERSONATE,
         SeTokenObjectType as POBJECT_TYPE,
         ExGetPreviousMode(),
-        &Token as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Token) as *mut PVOID,
         core::ptr::null_mut(),
     );
     if Status < 0 {
         return Status;
     }
 
-    if SeTokenType(Token) != TokenImpersonation {
-        ObDereferenceObject(Token as PVOID);
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(Token) = crate::HANDLE_REFS.adopt(Token) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
+    if SeTokenType(Token.as_ptr()) != TokenImpersonation {
+        drop(Token);
         return STATUS_BAD_TOKEN_TYPE;
     }
 
-    ImpersonationLevel = SeTokenImpersonationLevel(Token);
+    ImpersonationLevel = SeTokenImpersonationLevel(Token.as_ptr());
 
-    Status = PsImpersonateClient(Thread, Token, 0u8, 0u8, ImpersonationLevel);
+    Status = PsImpersonateClient(Thread, Token.as_ptr(), 0u8, 0u8, ImpersonationLevel);
 
-    ObDereferenceObject(Token as PVOID);
+    drop(Token);
     Status
 }
 
@@ -500,15 +531,15 @@ pub unsafe extern "system" fn PsRevertThreadToSelf(Thread: PETHREAD) {
     let mut Token: PACCESS_TOKEN = core::ptr::null_mut();
 
     if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-        PspLockThreadSecurityExclusive(Thread);
+        with_token::<BelowDispatch, _>(|mut run| {
+            run.with_push_lock(&raw mut (*(Thread as *mut _ETHREAD)).ThreadLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
+                    PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
 
-        if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-            PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
-
-            Token = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PACCESS_TOKEN;
-        }
-
-        PspUnlockThreadSecurityExclusive(Thread);
+                    Token = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PACCESS_TOKEN;
+                }
+            })
+        });
 
         if !Token.is_null() {
             ObDereferenceObject(Token as PVOID);
@@ -520,6 +551,19 @@ pub unsafe extern "system" fn PsRevertThreadToSelf(Thread: PETHREAD) {
 
 #[no_mangle]
 pub unsafe extern "system" fn PsImpersonateClient(
+    Thread: PETHREAD,
+    Token: PACCESS_TOKEN,
+    CopyOnOpen: BOOLEAN,
+    EffectiveOnly: BOOLEAN,
+    ImpersonationLevel: ULONG,
+) -> NTSTATUS {
+    with_token::<BelowDispatch, _>(|mut run| {
+        impersonate_client(&mut run, Thread, Token, CopyOnOpen, EffectiveOnly, ImpersonationLevel)
+    })
+}
+
+unsafe fn impersonate_client(
+    run: &mut ntkrnl_sys::token::RunToken<'_, BelowDispatch>,
     Thread: PETHREAD,
     Token: PACCESS_TOKEN,
     CopyOnOpen: BOOLEAN,
@@ -540,15 +584,13 @@ pub unsafe extern "system" fn PsImpersonateClient(
 
     if Token.is_null() {
         if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-            PspLockThreadSecurityExclusive(Thread);
+            run.with_push_lock(&raw mut (*(Thread as *mut _ETHREAD)).ThreadLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
+                    PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
 
-            if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-                PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
-
-                OldToken = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PACCESS_TOKEN;
-            }
-
-            PspUnlockThreadSecurityExclusive(Thread);
+                    OldToken = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PACCESS_TOKEN;
+                }
+            });
             PspWriteTebImpersonationInfo(Thread, PsGetCurrentThread());
         }
     } else {
@@ -635,24 +677,22 @@ pub unsafe extern "system" fn PsImpersonateClient(
             }
         }
 
-        PspLockThreadSecurityExclusive(Thread);
+        run.with_push_lock(&raw mut (*(Thread as *mut _ETHREAD)).ThreadLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+            if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
+                OldToken = (*Impersonation).Token as PACCESS_TOKEN;
+            } else {
+                PspSetCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
+            }
 
-        if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-            OldToken = (*Impersonation).Token as PACCESS_TOKEN;
-        } else {
-            PspSetCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
-        }
+            (*Impersonation).ImpersonationLevel = ImpersonationLevel;
+            (*Impersonation).CopyOnOpen = CopyOnOpen;
+            (*Impersonation).EffectiveOnly = EffectiveOnly;
+            (*Impersonation).Token = ImpersonationToken;
 
-        (*Impersonation).ImpersonationLevel = ImpersonationLevel;
-        (*Impersonation).CopyOnOpen = CopyOnOpen;
-        (*Impersonation).EffectiveOnly = EffectiveOnly;
-        (*Impersonation).Token = ImpersonationToken;
-
-        if CopiedToken == 0 {
-            ObReferenceObject(ImpersonationToken as PVOID);
-        }
-
-        PspUnlockThreadSecurityExclusive(Thread);
+            if CopiedToken == 0 {
+                ObReferenceObject(ImpersonationToken as PVOID);
+            }
+        });
 
         PspWriteTebImpersonationInfo(Thread, PsGetCurrentThread());
     }
@@ -696,17 +736,8 @@ pub unsafe extern "system" fn PsReferenceEffectiveToken(
         PspUnlockProcessSecurityShared(Process);
     }
 
-    Token = ObFastReferenceObject(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Token));
-
-    if Token.is_null() {
-        PspLockProcessSecurityShared(Process);
-
-        Token = ObFastReferenceObjectLocked(core::ptr::addr_of_mut!(
-            (*(Process as *mut _EPROCESS)).Token
-        ));
-
-        PspUnlockProcessSecurityShared(Process);
-    }
+    // Share the primary-token fast path and its scoped fallback.
+    Token = PsReferencePrimaryToken(Process);
 
     *TokenType = TokenPrimary;
     *EffectiveOnly = 0u8;
@@ -729,19 +760,19 @@ pub unsafe extern "system" fn PsReferenceImpersonationToken(
         return core::ptr::null_mut();
     }
 
-    PspLockThreadSecurityShared(Thread);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut (*(Thread as *mut _ETHREAD)).ThreadLock, ntkrnl_sys::locks::Mode::Shared, || {
+            if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
+                ObReferenceObject((*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PVOID);
+                *ImpersonationLevel =
+                    (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).ImpersonationLevel;
+                *CopyOnOpen = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).CopyOnOpen;
+                *EffectiveOnly = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).EffectiveOnly;
 
-    if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-        ObReferenceObject((*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PVOID);
-        *ImpersonationLevel =
-            (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).ImpersonationLevel;
-        *CopyOnOpen = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).CopyOnOpen;
-        *EffectiveOnly = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).EffectiveOnly;
-
-        Token = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PACCESS_TOKEN;
-    }
-
-    PspUnlockThreadSecurityShared(Thread);
+                Token = (*(*(Thread as *mut _ETHREAD)).ImpersonationInfo).Token as PACCESS_TOKEN;
+            }
+        })
+    });
     Token
 }
 
@@ -764,22 +795,21 @@ pub unsafe extern "system" fn PsDisableImpersonation(
 ) -> BOOLEAN {
     let Thread = opaque_ptr(Thread);
     let mut Impersonation: PPS_IMPERSONATION_INFORMATION = core::ptr::null_mut();
-    let OldFlags: LONG;
 
     if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-        PspLockThreadSecurityExclusive(Thread);
+        with_token::<BelowDispatch, _>(|mut run| {
+            run.with_push_lock(&raw mut (*(Thread as *mut _ETHREAD)).ThreadLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                let OldFlags: LONG = PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
 
-        OldFlags = PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
-
-        if OldFlags & CT_ACTIVE_IMPERSONATION_INFO_BIT as LONG != 0 {
-            Impersonation = (*(Thread as *mut _ETHREAD)).ImpersonationInfo;
-            (*ImpersonationState).Token = (*Impersonation).Token;
-            (*ImpersonationState).CopyOnOpen = (*Impersonation).CopyOnOpen;
-            (*ImpersonationState).EffectiveOnly = (*Impersonation).EffectiveOnly;
-            (*ImpersonationState).Level = (*Impersonation).ImpersonationLevel;
-        }
-
-        PspUnlockThreadSecurityExclusive(Thread);
+                if OldFlags & CT_ACTIVE_IMPERSONATION_INFO_BIT as LONG != 0 {
+                    Impersonation = (*(Thread as *mut _ETHREAD)).ImpersonationInfo;
+                    (*ImpersonationState).Token = (*Impersonation).Token;
+                    (*ImpersonationState).CopyOnOpen = (*Impersonation).CopyOnOpen;
+                    (*ImpersonationState).EffectiveOnly = (*Impersonation).EffectiveOnly;
+                    (*ImpersonationState).Level = (*Impersonation).ImpersonationLevel;
+                }
+            })
+        });
 
         if !Impersonation.is_null() {
             return 1u8;
@@ -800,28 +830,27 @@ pub unsafe extern "system" fn PsRestoreImpersonation(
 ) {
     let Thread = opaque_ptr(Thread);
     let mut Token: PACCESS_TOKEN = core::ptr::null_mut();
-    let Impersonation: PPS_IMPERSONATION_INFORMATION;
 
-    PspLockThreadSecurityExclusive(Thread);
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut (*(Thread as *mut _ETHREAD)).ThreadLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+            let Impersonation = (*(Thread as *mut _ETHREAD)).ImpersonationInfo;
 
-    Impersonation = (*(Thread as *mut _ETHREAD)).ImpersonationInfo;
+            if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
+                Token = (*Impersonation).Token as PACCESS_TOKEN;
+            }
 
-    if (*(Thread as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.ActiveImpersonationInfo() != 0 {
-        Token = (*Impersonation).Token as PACCESS_TOKEN;
-    }
+            if !ImpersonationState.is_null() {
+                (*Impersonation).ImpersonationLevel = (*ImpersonationState).Level;
+                (*Impersonation).CopyOnOpen = (*ImpersonationState).CopyOnOpen;
+                (*Impersonation).EffectiveOnly = (*ImpersonationState).EffectiveOnly;
+                (*Impersonation).Token = (*ImpersonationState).Token;
 
-    if !ImpersonationState.is_null() {
-        (*Impersonation).ImpersonationLevel = (*ImpersonationState).Level;
-        (*Impersonation).CopyOnOpen = (*ImpersonationState).CopyOnOpen;
-        (*Impersonation).EffectiveOnly = (*ImpersonationState).EffectiveOnly;
-        (*Impersonation).Token = (*ImpersonationState).Token;
-
-        PspSetCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
-    } else {
-        PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
-    }
-
-    PspUnlockThreadSecurityExclusive(Thread);
+                PspSetCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
+            } else {
+                PspClearCrossThreadFlag(Thread, CT_ACTIVE_IMPERSONATION_INFO_BIT);
+            }
+        })
+    });
 
     if !Token.is_null() {
         ObDereferenceObject(Token as PVOID);
@@ -860,36 +889,44 @@ pub unsafe extern "system" fn NtImpersonateThread(
         THREAD_DIRECT_IMPERSONATION,
         PsThreadType as POBJECT_TYPE,
         PreviousMode,
-        &Thread as *const _ as *mut PVOID,
+        core::ptr::addr_of_mut!(Thread) as *mut PVOID,
         core::ptr::null_mut(),
     );
     if Status >= 0 {
+        // SAFETY: the successful handle lookup transferred one reference.
+        let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+            return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+        };
         Status = ObReferenceObjectByHandle(
             ThreadToImpersonateHandle,
             THREAD_IMPERSONATE,
             PsThreadType as POBJECT_TYPE,
             PreviousMode,
-            &ThreadToImpersonate as *const _ as *mut PVOID,
+            core::ptr::addr_of_mut!(ThreadToImpersonate) as *mut PVOID,
             core::ptr::null_mut(),
         );
         if Status >= 0 {
+            // SAFETY: the successful handle lookup transferred one reference.
+            let Some(ThreadToImpersonate) = crate::HANDLE_REFS.adopt(ThreadToImpersonate) else {
+                return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+            };
             Status = SeCreateClientSecurity(
-                ThreadToImpersonate,
+                ThreadToImpersonate.as_ptr(),
                 SecurityQualityOfService,
                 0u8,
                 &mut ClientContext,
             );
             if Status >= 0 {
-                SeImpersonateClient(&mut ClientContext, Thread);
+                SeImpersonateClient(&mut ClientContext, Thread.as_ptr());
                 if !ClientContext.ClientToken.is_null() {
                     ObDereferenceObject(ClientContext.ClientToken as PVOID);
                 }
             }
 
-            ObDereferenceObject(ThreadToImpersonate as PVOID);
+            drop(ThreadToImpersonate);
         }
 
-        ObDereferenceObject(Thread as PVOID);
+        drop(Thread);
     }
 
     Status

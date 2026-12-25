@@ -1,4 +1,5 @@
 use win32k_sys::win32k::*;
+use win32k_sys::window_dpi;
 use ntkrnl_sys::inline::ke::NtCurrentTeb;
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag, KeAttachProcess, KeDetachProcess, ObReferenceObjectByPointer, RtlAllocateHeap, RtlFreeHeap};
 use ntkrnl_sys::ob::ObDereferenceObject;
@@ -156,12 +157,18 @@ unsafe fn IS_IMM_MODE() -> BOOL {
 #[inline(always)]
 unsafe fn IntIsDesktopWindow(WndObj: PWND) -> BOOL { ((*WndObj).spwndParent.is_null()) as BOOL }
 #[inline(always)]
-unsafe fn UserIsDesktopWindow(pWnd: PWND) -> BOOL {
+pub(crate) unsafe fn UserIsDesktopWindow(pWnd: PWND) -> BOOL {
     (!pWnd.is_null() && (*pWnd).fnid == FNID_DESKTOP) as BOOL
 }
 #[inline(always)]
-unsafe fn UserIsMessageWindow(pWnd: PWND) -> BOOL {
+pub(crate) unsafe fn UserIsMessageWindow(pWnd: PWND) -> BOOL {
     (!pWnd.is_null() && (*pWnd).fnid == FNID_MESSAGEWND) as BOOL
+}
+
+/// The DPI awareness that `Parent` gives its children: a top-level window keeps its own.
+unsafe fn ParentDpiKind(Parent: PWND) -> Option<u32> {
+    let top_level = UserIsDesktopWindow(Parent) != 0 || UserIsMessageWindow(Parent) != 0;
+    (!top_level).then(|| window_dpi::from_ex_style2((*Parent).ExStyle2))
 }
 #[inline(always)]
 fn IS_WND_CHILD(pwnd: PWND) -> UINT { unsafe { (*pwnd).style & WS_CHILD } }
@@ -179,11 +186,11 @@ unsafe fn ISITHOOKED(hook: INT) -> BOOL {
     (((*pti).fsHooks & HOOKID_TO_FLAG(hook)) != 0) as BOOL
 }
 #[inline(always)]
-unsafe fn IntIsBroadcastHwnd(hWnd: HWND) -> BOOL {
+fn IntIsBroadcastHwnd(hWnd: HWND) -> BOOL {
     (hWnd == HWND_BROADCAST as HWND || hWnd == HWND_TOPMOST) as BOOL
 }
 #[inline(always)]
-unsafe fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
+fn IsCallProcHandle(lpWndProc: WNDPROC) -> BOOL {
     let v = lpWndProc.map(|f| f as usize).unwrap_or(0);
     ((v & 0xFFFF0000) == 0xFFFF0000) as BOOL
 }
@@ -1436,7 +1443,10 @@ unsafe fn IntSendDestroyMsg(hWnd: HWND) {
 }
 
 unsafe fn UserFreeWindowInfo(ti: PTHREADINFO, Wnd: PWND) {
-    let ClientInfo: PCLIENTINFO = GetWin32ClientInfo();
+    // The same block as the C's GetWin32ClientInfo(), but not read through the TEB pointer: that is
+    // stale in a thread that stands in for the desktop thread (IntDesktopObjectDelete).
+    let ClientInfo: PCLIENTINFO =
+        (*(PsGetCurrentThreadWin32Thread() as PTHREADINFO)).pClientInfo as PCLIENTINFO;
 
     if Wnd.is_null() {
         return;
@@ -1456,7 +1466,7 @@ unsafe fn UserFreeWindowInfo(ti: PTHREADINFO, Wnd: PWND) {
 }
 
 #[no_mangle]
-unsafe extern "C" fn co_UserFreeWindow(
+pub(crate) unsafe extern "C" fn co_UserFreeWindow(
     Window: PWND,
     ProcessData: PPROCESSINFO,
     ThreadData: PTHREADINFO,
@@ -2152,6 +2162,9 @@ unsafe fn co_IntSetParent_impl(Wnd: PWND, WndNewParent: PWND) -> PWND {
     (*Wnd).ExStyle2 &= !WS_EX2_LINKED;
 
     WndSetParent(Wnd, WndNewParent);
+    if let Some(kind) = ParentDpiKind(WndNewParent) {
+        (*Wnd).ExStyle2 = window_dpi::set_in_ex_style2((*Wnd).ExStyle2, kind);
+    }
 
     if ((*Wnd).style & WS_CHILD) != 0
         && !(*Wnd).spwndOwner.is_null()
@@ -2233,12 +2246,7 @@ pub unsafe extern "C" fn co_UserSetParent(hWndChild: HWND, hWndNewParent: HWND) 
 }
 
 unsafe fn co_UserSetParent_impl(hWndChild: HWND, hWndNewParent: HWND) -> HWND {
-    let mut Wnd: PWND = core::ptr::null_mut();
-    let mut WndParent: PWND;
-    let WndOldParent: PWND;
     let mut hWndOldParent: HWND = core::ptr::null_mut();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
-    let mut ParentRef: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     if IntIsBroadcastHwnd(hWndChild) != 0 || IntIsBroadcastHwnd(hWndNewParent) != 0 {
         EngSetLastError(ERROR_INVALID_PARAMETER);
@@ -2250,28 +2258,27 @@ unsafe fn co_UserSetParent_impl(hWndChild: HWND, hWndNewParent: HWND) -> HWND {
         return core::ptr::null_mut();
     }
 
-    if !hWndNewParent.is_null() {
-        WndParent = UserGetWindowObject(hWndNewParent);
-        if WndParent.is_null() {
-            return core::ptr::null_mut();
-        }
-    } else {
-        WndParent = UserGetWindowObject(IntGetDesktopWindow());
-        if WndParent.is_null() {
-            return core::ptr::null_mut();
-        }
-    }
-
-    Wnd = UserGetWindowObject(hWndChild);
-    if Wnd.is_null() {
+    let parent_handle = if hWndNewParent.is_null() { IntGetDesktopWindow() } else { hWndNewParent };
+    let parent = UserGetWindowObject(parent_handle);
+    let Some(parent_ref) = core::ptr::NonNull::new(parent as PVOID) else {
         return core::ptr::null_mut();
-    }
+    };
+    let child = UserGetWindowObject(hWndChild);
+    let Some(child_ref) = core::ptr::NonNull::new(child as PVOID) else {
+        return core::ptr::null_mut();
+    };
 
-    UserRefObjectCo(Wnd as PVOID, core::ptr::addr_of_mut!(Ref));
-    UserRefObjectCo(WndParent as PVOID, core::ptr::addr_of_mut!(ParentRef));
-    WndOldParent = co_IntSetParent(Wnd, WndParent);
-    UserDerefObjectCo(WndParent as PVOID);
-    UserDerefObjectCo(Wnd as PVOID);
+    // Thread rundown is LIFO. Release the new parent before the child.
+    // The returned old parent carries its own separate reference.
+    let WndOldParent = crate::scoped::with_window(
+        hWndChild, child_ref, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+        |_| {
+            crate::scoped::with_window(
+                parent_handle, parent_ref, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                |_| co_IntSetParent(child, parent),
+            )
+        },
+    );
 
     if !WndOldParent.is_null() {
         hWndOldParent = UserHMGetHandle(WndOldParent as PVOID);
@@ -2777,6 +2784,7 @@ unsafe fn IntCreateWindow(
     let mut MenuChanged: BOOL = 0;
     let bUnicodeWindow: BOOL;
     let pcpd: PCALLPROCDATA;
+    let (dwVer, dpi_kind) = window_dpi::split_version(dwVer);
 
     pti = if !pdeskCreated.is_null() { gptiDesktopThread } else { GetW32ThreadInfo() };
 
@@ -2847,6 +2855,12 @@ unsafe fn IntCreateWindow(
         (*pWnd).hModule = (*Cs).hInstance;
         (*pWnd).style = ((*Cs).style as u32) & !WS_VISIBLE;
         (*pWnd).ExStyle = (*Cs).dwExStyle;
+        let dpi_kind = if ParentWindow.is_null() {
+            window_dpi::KIND_PER_MONITOR // the desktop, or its message window
+        } else {
+            ParentDpiKind(ParentWindow).unwrap_or(dpi_kind)
+        };
+        (*pWnd).ExStyle2 = window_dpi::set_in_ex_style2((*pWnd).ExStyle2, dpi_kind);
         (*pWnd).cbwndExtra = (*(*pWnd).pcls).cbwndExtra as DWORD;
         (*pWnd).pActCtx = acbiBuffer as *mut _;
 
@@ -2911,18 +2925,6 @@ unsafe fn IntCreateWindow(
             (*pWnd).lpfnWndProc = (*(*pWnd).pcls).lpfnWndProc;
         }
 
-        if (*(*pWnd).pcls).fnid <= FNID_GHOST && (*(*pWnd).pcls).fnid >= FNID_BUTTON {
-            if bUnicodeWindow != 0 {
-                if GETPFNCLIENTA((*(*pWnd).pcls).fnid as INT) == (*pWnd).lpfnWndProc {
-                    (*pWnd).lpfnWndProc = GETPFNCLIENTW((*(*pWnd).pcls).fnid as INT);
-                }
-            } else {
-                if GETPFNCLIENTW((*(*pWnd).pcls).fnid as INT) == (*pWnd).lpfnWndProc {
-                    (*pWnd).lpfnWndProc = GETPFNCLIENTA((*(*pWnd).pcls).fnid as INT);
-                }
-            }
-        }
-
         if bUnicodeWindow == 0 {
             (*pWnd).state |= WNDS_ANSICREATOR;
         }
@@ -2947,6 +2949,22 @@ unsafe fn IntCreateWindow(
             } else {
                 (*pWnd).state &= !WNDS_ANSIWINDOWPROC;
                 (*pWnd).set_Unicode(1);
+            }
+        }
+
+        /* A control has an ANSI and a wide procedure, and the window gets the one that its flag
+         * says. The C goes by the creator here, so a wide window of a class whose procedure was
+         * put back with SetClassLongPtrA got the wide one with the ANSI flag: it read ANSI
+         * messages as wide text, past their end. 64-bit Windows 11 still garbles the text of such
+         * a window; 32-bit programs there get the ANSI procedure, as here. */
+        if (*(*pWnd).pcls).fnid <= FNID_GHOST && (*(*pWnd).pcls).fnid >= FNID_BUTTON {
+            let fnid = (*(*pWnd).pcls).fnid as INT;
+            if ((*pWnd).state & WNDS_ANSIWINDOWPROC) != 0 {
+                if GETPFNCLIENTW(fnid) == (*pWnd).lpfnWndProc {
+                    (*pWnd).lpfnWndProc = GETPFNCLIENTA(fnid);
+                }
+            } else if GETPFNCLIENTA(fnid) == (*pWnd).lpfnWndProc {
+                (*pWnd).lpfnWndProc = GETPFNCLIENTW(fnid);
             }
         }
 
@@ -3359,6 +3377,7 @@ pub unsafe extern "fastcall" fn co_UserCreateWindowEx(
                     let hKL = (*(*pti).KeyboardLayout).hkl;
                     co_IntSendMessage(hImeWnd, WM_IME_SYSTEM, IMS_ACTIVATELAYOUT as WPARAM, hKL as LPARAM);
                     (*(*pti).pClientInfo).CI_flags &= !(CI_IMMACTIVATE as ULONG_PTR);
+                    crate::wow64::Wow64SyncClientInfo(pti);
                 }
 
                 UserDerefObjectCo(pwndDefaultIme as PVOID);
@@ -3758,6 +3777,7 @@ pub unsafe extern "C" fn co_UserCreateWindowEx(
                     let hKL = (*(*pti).KeyboardLayout).hkl;
                     co_IntSendMessage(hImeWnd, WM_IME_SYSTEM, IMS_ACTIVATELAYOUT as WPARAM, hKL as LPARAM);
                     (*(*pti).pClientInfo).CI_flags &= !(CI_IMMACTIVATE as ULONG_PTR);
+                    crate::wow64::Wow64SyncClientInfo(pti);
                 }
 
                 UserDerefObjectCo(pwndDefaultIme as PVOID);
@@ -4109,7 +4129,6 @@ pub unsafe extern "system" fn NtUserCreateWindowEx(
 
 fastcall_fn! {
 unsafe fn IntDestroyOwnedWindows(Window: PWND) {
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     let List = IntWinListOwnedPopups(Window);
     if List.is_null() {
@@ -4118,17 +4137,19 @@ unsafe fn IntDestroyOwnedWindows(Window: PWND) {
 
     let mut phWnd = List;
     while !(*phWnd).is_null() {
-        let pWnd = ValidateHwndNoErr(*phWnd);
-        if pWnd.is_null() {
+        let handle = *phWnd;
+        let pWnd = ValidateHwndNoErr(handle);
+        let Some(original) = core::ptr::NonNull::new(pWnd as PVOID) else {
             phWnd = phWnd.add(1);
             continue;
-        }
+        };
 
         WndSetOwner(pWnd, core::ptr::null_mut());
         if IntWndBelongsToThread(pWnd, PsGetCurrentThreadWin32Thread() as PTHREADINFO) != 0 {
-            UserRefObjectCo(pWnd as PVOID, core::ptr::addr_of_mut!(Ref));
-            co_UserDestroyWindow(pWnd as PVOID);
-            UserDerefObjectCo(pWnd as PVOID);
+            crate::scoped::with_window(
+                handle, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                |_| co_UserDestroyWindow(pWnd as PVOID),
+            );
         } else {
             ERR!("IntWndBelongsToThread(0x%p) is FALSE, ignoring.\n", pWnd);
         }
@@ -4226,7 +4247,9 @@ unsafe extern "C" fn co_UserDestroyWindow(Object: PVOID) -> BOOLEAN {
         }
     }
 
-    if (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndActive == Window {
+    let WasActive =
+        (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndActive == Window;
+    if WasActive {
         (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndActive = core::ptr::null_mut();
     }
     if (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndFocus == Window {
@@ -4237,6 +4260,11 @@ unsafe extern "C" fn co_UserDestroyWindow(Object: PVOID) -> BOOLEAN {
     }
     if (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndCapture == Window {
         (*(*HEAD_pti(core::ptr::addr_of!((*Window).head))).MessageQueue).spwndCapture = core::ptr::null_mut();
+    }
+    // DIVERGES from the C, which leaves a program that is not in front without an active window. In
+    // front, IntSendDestroyMsg below sees to it.
+    if WasActive && !gpqForeground.is_null() && (*ti).MessageQueue != gpqForeground {
+        co_WinPosActivateOtherWindow(Window);
     }
 
     if !(*ti).pDeskInfo.is_null() {
@@ -4308,18 +4336,18 @@ unsafe extern "C" fn co_UserDestroyWindow(Object: PVOID) -> BOOLEAN {
     1u8
 }
 #[no_mangle]
-pub unsafe extern "system" fn NtUserDestroyWindow(Wnd: HWND) -> BOOLEAN {
+pub unsafe extern "system" fn NtUserDestroyWindow(Wnd: HWND) -> BOOL {
     let Window: PWND;
-    let mut ret: BOOLEAN = 0u8;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
+    let mut ret: BOOL = 0;
 
     UserEnterExclusive();
 
     Window = UserGetWindowObject(Wnd);
-    if !Window.is_null() {
-        UserRefObjectCo(Window as PVOID, &mut Ref);
-        ret = co_UserDestroyWindow(Window as PVOID);
-        UserDerefObjectCo(Window as PVOID);
+    if let Some(original) = core::ptr::NonNull::new(Window as PVOID) {
+        ret = crate::scoped::with_window(
+            Wnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| co_UserDestroyWindow(Window as PVOID),
+        ) as BOOL;
     }
 
     UserLeave();

@@ -100,6 +100,28 @@ fn action_key(v: &str) -> bool {
         && v.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
+/// Next to a cargo consumer's archives, in its build script's OUT_DIR
+/// (`body-storage/refs/<ref id>.json`): which action its lane ref names, for the cell cache.
+/// A hit restores the cell without running this script, so the cache records these rows
+/// with the entry and binds them again when it restores, or GC would collect a body the
+/// lane still links (vibeos-test's cell_cache.rs, STORE_REFS).
+fn remember_ref(consumer: &str, action: &str, archive: &Path, reference: &Path) -> Result<()> {
+    let Some(out) = consumer.strip_prefix("cargo:").and_then(|r| r.split('|').nth(1)) else {
+        return Ok(());
+    };
+    let dir = Path::new(out).join("body-storage/refs");
+    if !Path::new(out).is_dir() {
+        return Ok(()); // a consumer named without a build script (tests, tools)
+    }
+    fs::create_dir_all(&dir)?;
+    let name = reference.file_name().ok_or_else(|| fail("a durable reference without a file name"))?;
+    let path = dir.join(name);
+    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
+    let row = json!({"consumer":consumer,"action_key":action,"archive":archive});
+    fs::write(&tmp, inputs::canonical(&row)?)?;
+    fs::rename(&tmp, &path)?;
+    Ok(())
+}
 pub fn supervisor_config(path: &Path) -> Result<Value> {
     let v = read_json(path)?;
     if v["schema"] != SCHEMA {
@@ -344,6 +366,8 @@ impl<H: RuntimeHost> Supervisor<H> {
         host: H,
     ) -> Result<Self> {
         let started = Instant::now();
+        // Before any cargo runs under this supervisor: cells decide freshness from it.
+        crate::artifact_api::refresh_identity_stamp(repo)?;
         let context_dir = af::resolve(context_dir)?;
         fs::create_dir_all(&context_dir)?;
         let private = tempfile::Builder::new()
@@ -435,6 +459,8 @@ impl<H: RuntimeHost> Supervisor<H> {
         self.summary["timings"]["provision_seconds"] = json!(start.elapsed().as_secs_f64());
         let provision = provision?;
         self.summary["toolchain_key"] = json!(inputs::digest(&provision)?);
+        // Cells watch only the output-determining part of the provision (no host libs).
+        crate::artifact_api::refresh_toolchain_stamp(&repo, &provision)?;
         let store = storage::Store::new(&store_root).map_err(se)?;
         let session = store.session().map_err(se)?;
         self.store = Some(store);
@@ -509,8 +535,14 @@ impl<H: RuntimeHost> Supervisor<H> {
         let start = Instant::now();
         let check = self.host.provision(toolchain);
         self.summary["timings"]["postcheck_seconds"] = json!(start.elapsed().as_secs_f64());
+        // Host runtime library bytes may change mid-build (unattended-upgrades); they key
+        // nothing, so they fail nothing (artifact_executor::without_host_runtime_digests).
+        let same = |r: &Value| {
+            crate::artifact_executor::without_host_runtime_digests(r)
+                == crate::artifact_executor::without_host_runtime_digests(provision)
+        };
         match check {
-            Ok(r) if &r == provision => {
+            Ok(r) if same(&r) => {
                 self.summary["toolchain_postcheck"] = json!("identical");
                 Ok(())
             }
@@ -783,7 +815,7 @@ fn execute_with(
     let mut command = Command::new(broker);
     command
         .args(["--kind", "compile", "--"])
-        .arg(std::env::current_exe()?)
+        .arg(crate::process::self_exe()?)
         // The child must serve THIS repo. Without --root it falls back to the compile-time
         // CARGO_MANIFEST_DIR, which is /tmp/vibeos/tools/vibeos-build/../.. when build-infra
         // was provisioned inside a canon-run mount: every fresh tree then failed "isolated
@@ -861,6 +893,8 @@ pub fn watches(repo: &Path, discovery: &Value) -> Result<Vec<String>> {
         }
     }
     paths.extend(crate::artifact_api::implementation_watches(repo)?);
+    // Written by the supervisor at open; absent means no supervisor provisioned it (fails below).
+    paths.insert(crate::artifact_api::toolchain_stamp_path(repo));
     paths.insert(repo.join("rust-toolchain.toml"));
     for path in &paths {
         if !path.exists() || path.is_symlink() {
@@ -1162,6 +1196,7 @@ fn request_inner<H: RuntimeHost>(
         let reference = store
             .bind(&repo.to_string_lossy(), consumer, expected, &session)
             .map_err(se)?;
+        remember_ref(consumer, expected, &handle.blob_path().map_err(se)?, &reference)?;
         let peak = builds
             .iter()
             .filter_map(|r| r["sampled_target_peak_allocated_bytes"].as_u64())

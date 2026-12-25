@@ -11,7 +11,7 @@
 //    (it was written for a stale 4-arg "Synchronize BOOLEAN" KiIpiSendPacket
 //    that no longer matches the real 5-arg PKIPI_WORKER-based signature
 //    used by the only two real callers in the tree today: KeIpiGenericCall
-//    and i386/cpu.rs's KiFlushTargetEntireTb).
+//    and the retired i386 kernel's KiFlushTargetEntireTb).
 //  - Why the outer cfg for KiIpiServiceRoutine was widened from
 //    `any(x86, arm)` to `not(x86_64)` (it silently didn't exist at all for
 //    aarch64 before, which is wrong: ipi.c's `#if defined(_M_ARM) ||
@@ -207,8 +207,8 @@ pub unsafe extern "fastcall" fn KiIpiSend(
 ) {
     #[cfg(feature = "smp")]
     {
-        // IPI_FREEZE is NOT a request bit: the freeze protocol (i386/freeze.rs
-        // KxFreezeExecution) stages Prcb->IpiFrozen = IPI_FROZEN_STATE_TARGET_
+        // IPI_FREEZE is NOT a request bit: the freeze protocol
+        // (KxFreezeExecution) stages Prcb->IpiFrozen = IPI_FROZEN_STATE_TARGET_
         // FREEZE (5) on every target BEFORE this call, and KiIpiServiceRoutine
         // dispatches on that exact STATE. OR-ing bit 4 here turned the staged
         // 5 into 0x15, the handler's exact-state compare rejected its own
@@ -279,7 +279,7 @@ pub unsafe extern "C" fn KiIpiSend(
 // inline if we're one of our own targets) -- adapted from the historical
 // 4-arg/"Synchronize BOOLEAN" shape to the real 5-arg PKIPI_WORKER-based
 // signature that's actually declared today and actually used by
-// KeIpiGenericCall and i386/cpu.rs's KiFlushTargetEntireTb:
+// KeIpiGenericCall (and by the retired i386 KiFlushTargetEntireTb):
 //
 //   CurrentPrcb->WorkerRoutine  = WorkerFunction   (the PKIPI_WORKER meta-fn,
 //                                                    e.g. KiIpiGenericCallTarget
@@ -315,7 +315,7 @@ pub unsafe extern "system" fn KiIpiSendPacket(
         // call and trained everyone to ignore it.
         ntkrnl_sys::ASSERT!(KeGetCurrentIrql() >= DISPATCH_LEVEL);
 
-        let CurrentPrcb = KeGetCurrentPrcb();
+        let CurrentPrcb = ntkrnl_sys::cpu::pinned_prcb();
 
         // Publish the packet on our own Prcb -- InterlockedExchange* in the
         // C, plain atomic stores here (single writer: the sending CPU).
@@ -517,11 +517,11 @@ pub unsafe extern "C" fn KiIpiSignalPacketDoneAndStall(
 // CurrentPacket[1], CurrentPacket[2])`). The 1-arg version was written to
 // match ipi.c's dead/`#if 0` 4-parameter "Synchronize BOOLEAN" KiIpiSendPacket,
 // which is NOT the signature actually declared or actually called anywhere in
-// this tree -- the real callers (KeIpiGenericCall, i386/cpu.rs's
-// KiFlushTargetEntireTb) both use the 5-parameter PKIPI_WORKER-based
+// this tree -- the real callers (KeIpiGenericCall, and the
+// retired i386 KiFlushTargetEntireTb) use the 5-parameter PKIPI_WORKER-based
 // KiIpiSendPacket, whose WorkerFunction parameter IS a real
 // `fn(PacketContext, Parameter1, Parameter2, Parameter3)` (see
-// KiFlushTargetEntireTb's own declared signature in i386/cpu.rs -- it takes
+// KiFlushTargetEntireTb's declared signature -- it took
 // exactly these 4 parameters). Calling it with only 1 argument supplied was
 // undefined behavior (the callee would read uninitialized register/stack
 // slots for its other 3 parameters). This is the "must change" case per
@@ -536,30 +536,12 @@ pub unsafe extern "system" fn KiIpiServiceRoutine(
 ) -> BOOLEAN {
     #[cfg(feature = "smp")]
     {
-        let Prcb = KeGetCurrentPrcb();
+        let Prcb = ntkrnl_sys::cpu::pinned_prcb();
 
-        // Freeze dispatch — STATE-based, not a request bit (see KiIpiSend's
-        // IPI_FREEZE special case). amd64 delivers freeze via NMI; i386 rides
-        // this same 0xE1 vector, so check the staged state here, FIRST (the
-        // owner is spinning in KxFreezeExecution until we flip to FROZEN).
-        // Needs the real TrapFrame for KiSaveProcessorState — the packet
-        // self-service path (KiIpiSendPacket self-target) passes NULL and a
-        // freeze never self-targets, so skipping there loses nothing: the
-        // interrupt stays pending in the LAPIC and the real ISR delivers it.
-        // Known gap vs NT (accepted until i386 gets an NMI path): a CPU
-        // parked at IPI_LEVEL (e.g. inside a generic-call worker) can't take
-        // 0xE1 and freezes only after it returns below IPI_LEVEL.
-        #[cfg(target_arch = "x86")] // nolint: cfg-vs-c (i386 IPI freeze handler (SMP), Rust-only)
-        {
-            if !TrapFrame.is_null()
-                && core::ptr::read_volatile(core::ptr::addr_of!((*Prcb).IpiFrozen))
-                    == IPI_FROZEN_STATE_TARGET_FREEZE as _
-            {
-                crate::ke::i386::freeze::KiProcessorFreezeHandler(TrapFrame, ExceptionFrame);
-            }
-        }
-        // arm64: the same staged state, delivered on the IPI SGI (no NMI here).
-        #[cfg(target_arch = "aarch64")] // nolint: cfg-vs-c (arm64 freeze target, Rust-only; i386 has its own arm above)
+        // Freeze dispatch is STATE-based, not a request bit (see KiIpiSend's
+        // IPI_FREEZE special case). amd64 delivers freeze via NMI, so only arm64
+        // checks the staged state here, delivered on the IPI SGI (no NMI here).
+        #[cfg(target_arch = "aarch64")] // nolint: cfg-vs-c (arm64 freeze target, Rust-only)
         {
             crate::ke::arm64::stubs::KiArm64FreezeHandler();
         }
@@ -639,7 +621,7 @@ pub unsafe extern "system" fn KiIpiServiceRoutine(
 #[cfg(not(target_arch = "x86_64"))]
 #[cfg(feature = "smp")]
 unsafe fn ipi_wait_report(which: &[u8], count: u32) {
-    let me = KeGetCurrentPrcb();
+    let me = ntkrnl_sys::cpu::pinned_prcb();
     ntkrnl_sys::driver_ddk::DbgPrint(
         b"[IPI] KeIpiGenericCall stuck in %s: Count=%u TargetSet=%llx\n\0".as_ptr() as _,
         which.as_ptr(),
@@ -688,7 +670,7 @@ pub unsafe extern "system" fn KeIpiGenericCall(
     {
         Count = KeNumberProcessors as ULONG;
         Affinity = KeActiveProcessors;
-        Prcb = KeGetCurrentPrcb();
+        Prcb = ntkrnl_sys::cpu::pinned_prcb();
         Affinity &= !(*Prcb).SetMember;
     }
 
@@ -733,7 +715,7 @@ pub unsafe extern "system" fn KeIpiGenericCall(
     {
         if Affinity != 0 {
             // Sanity check
-            ntkrnl_sys::ASSERT!(Prcb == KeGetCurrentPrcb());
+            ntkrnl_sys::ASSERT!(Prcb == ntkrnl_sys::cpu::pinned_prcb());
 
             // Wait for every target to signal done via KiIpiSignalPacketDone,
             // which clears its bit in Prcb->TargetSet (published by

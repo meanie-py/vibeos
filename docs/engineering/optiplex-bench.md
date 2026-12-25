@@ -7,10 +7,12 @@ machinery at this board (its own lease, `VIBEOS_BENCH_BOARD=optiplex`).
 
 | Part | What | How to reach it |
 |---|---|---|
-| Power | The Pi 4's Shelly plug | `tools/optiplex/power.sh status / cycle` |
+| Power | Shelly `shellyplugusg4-e8f60a7df904` (<plug-ip>; the Pi 4's first plug). On 2026-12-08, with the OptiPlex off, it read off and 0.0 W | `tools/optiplex/power.sh status / cycle` |
 | Keyboard, mouse, disk | Pico `picousb5` | `tools/optiplex/pico.sh ...` |
-| Screen | Capture card `vid_345f` behind a VGA-to-HDMI converter (the 9020 has VGA and DisplayPort, no HDMI; the converter needs its USB power lead) | `tools/optiplex/hdmi.sh out.png` |
+| Screen | Capture card `vid_345f` behind a DisplayPort-to-HDMI converter (the 9020 has VGA and DisplayPort, no HDMI). **The converter needs its USB power lead**: unpowered, the card gets no signal and every frame is solid RGB (7,7,7), byte-identical with the board on or off (2026-12-19, after the bench fell); the Pi card's no-signal frame is colour bars. Only one program can open the card, so close the Windows Camera app before `hdmi.sh` | `tools/optiplex/hdmi.sh out.png` |
 | Serial | The 9020's COM1, RS-232 to a Prolific PL2303GT on the host: Windows **COM7**, 115200 8N1. coreboot logs every boot here (`debug_level = Debug`), and VibeOS's loader and kernel debug output follow (`/DEBUGPORT=COM1 /BAUDRATE=115200`) | `tools/optiplex/serial.sh up / status`; the live capture is named in `<bench>/serial-current.json`. `python3 tools/pi4/serial_times.py <capture dir> --gaps 10` (or `--lines`) puts arrival times on the latest boot. The board boots the MP pair (`ntkrnlmp.exe`, `halmp.dll`), which a bugcheck still prints as `ntoskrnl.exe+` and `hal.dll+`: symbolicate those frames as `./vibeos-cli sym --arch amd64 halmp.dll+0x...` |
+
+Any lane may use the board while it holds the lease; ask the user before writing its NVMe. The full rule, and which bench media are scratch: [pi4-bench.md](pi4-bench.md), "Who may use the benches".
 
 The Pi 5 keeps the other card (`vid_534d`, `tools/pi5/env.sh`).
 
@@ -40,6 +42,20 @@ bytes differ from the stock image (the option bit and the CMOS checksum).
 
 ## Pico notes
 
+- **SeaBIOS's boot menu: `tools/optiplex/bootmenu.sh <entry> [cold|now]`** (2026-12-18).
+  Entries: 1 DVD, 2 the USB stick, 3 the NVMe (its GRUB netboots VibeOS), 4-6 payloads.
+  SeaBIOS boots a bootable stick ahead of the NVMe, so netbooting with a bootable stick in the
+  board needs the menu. One `pico.sh key ESC`, or one long `--repeat`, misses it: the reset
+  stops the host polling the Pico (`host_not_polling`, `usb_reset`, and the rest of the repeat
+  is dropped), and SeaBIOS starts polling only after the handoff. The script waits for
+  coreboot's `Jumping to boot code` on serial, sends short ESC bursts for 3 s, then the entry's
+  digit until 8 s (the menu was up at handoff+4..7 s and timed out to the stick by +9).
+  `now` is for a reboot you started yourself (Ventoy's F5 > Power > Reboot keeps the Pico
+  powered). Stray digits stop GRUB's countdown: press ENTER on its entry.
+- **The bench HTTP server does not survive a host reboot.** With it down, iPXE prints
+  `Connection timed out` for `optiplex.ipxe` and retries forever, which looks like a hung
+  board. `netboot.sh stage` / `stage-setup` now start it (`vibeos-cli pi4 services http`,
+  idempotent) and fail unless `optiplex.ipxe` answers 200.
 - **The Pico drives SeaBIOS and Ventoy since picousb `0f43f4f`** (2026-10-09). A
   BIOS polls only the boot keyboard; the old firmware queued a mouse release per
   control session that never completed and then blocked its single HID FIFO, so
@@ -60,7 +76,7 @@ bytes differ from the stock image (the option bit and the CMOS checksum).
 Hands-free from a plug cycle: SeaBIOS boots the NVMe, whose GRUB (`/boot/grub/grub.cfg`,
 first entry, 3 s timeout) chainloads `ipxe.lkrn` (iPXE v2.0.0, **i386** build; the
 x86_64 one reboot-loops here) with an embedded script that chains
-`http://192.168.1.183:8069/optiplex.ipxe`, which `sanboot`s `vibeos-amd64.iso` from the
+`http://<bench-host>:8069/optiplex.ipxe`, which `sanboot`s `vibeos-amd64.iso` from the
 bench HTTP server's payload directory.
 
 ```bash
@@ -125,7 +141,7 @@ tools/optiplex/netboot.sh stage && tools/optiplex/power.sh cycle 10
 ```
 
 PnP's installer reaches the device about four minutes into boot, after every other
-unmatched device. An `ndisprobe.txt` in that directory (`arp 192.168.1.1 0.0.0.0`) points
+unmatched device. An `ndisprobe.txt` in that directory (`arp <router> 0.0.0.0`) points
 ndisprobe at the LAN's router.
 
 **Realtek RTL8153B, XP x64 driver 5.23 (`rtux64xp.sys`, 2026-10-11):** installs from its own
@@ -149,13 +165,13 @@ the hub's port again, while the Wi-Fi stick needs none.
 **NDIS 6 (2026-10-14):** ndis.sys runs NDIS 6 miniports. On this board Realtek's stock
 **Windows 10** driver for the hub's RTL8153 (`rtux64w10.sys` 10.38, NDIS 6.40 on KMDF 1.15, from a
 Windows DriverStore) installs, reads the chip's MAC, links at 1000 Mb/s, and carries netstack's
-traffic: DHCP 192.168.1.19, gateway ping, DNS, host ping 1.5 ms (`VIBEOS_VENDOR_DRIVERS=<dir>
+traffic: DHCP <optiplex-lease>, gateway ping, DNS, host ping 1.5 ms (`VIBEOS_VENDOR_DRIVERS=<dir>
 VIBEOS_PAYLOAD=ndisprobe,vendordrv`, `OPTIPLEX_BOOT_OPTIONS=/NETSTACK=NDIS`). Getting a Windows 10
 driver that far took five fixes, in the field manual under "A Windows 10 vendor driver never
 starts". The RTL8821CU stick's driver (`rtwlanu.sys`, Windows 10's inbox copy) is a WDI
 miniport; ndis.sys's WDI upper edge (`wdi.rs`) brings it up, scans (24 networks, the hidden
 `Piconet` guest network among them by a directed probe), associates, runs the WPA2-Personal
-handshake (`wpa.rs`), and carries netstack's traffic (2026-10-15): DHCP 192.168.1.7 from the
+handshake (`wpa.rs`), and carries netstack's traffic (2026-10-15): DHCP <optiplex-wifi-lease> from the
 router through the guest network, gateway ping, DNS. Build with
 `VIBEOS_WIFI_CONFIG=<file> VIBEOS_VENDOR_DRIVERS=<rtwlanu dir> VIBEOS_PAYLOAD=ndisprobe,vendordrv`
 and boot with `OPTIPLEX_BOOT_OPTIONS=/NETSTACK=NDIS`. The file holds `ssid=`, `psk=` (the
@@ -176,4 +192,7 @@ under "A vendor Wi-Fi driver starts only when tracing slows it down". Where an i
 
 - Audio: an HD Audio codec function driver for the ALC280, and the HDMI audio verb timeouts.
 - USB: no SuperSpeed hub support in usbhub.
+- IDE mode: never tried. If the firmware can put the SATA controller in IDE mode (nobody has checked
+  whether this Libreboot build has the setting), boot with `/IDEDMA` and run `tools/payloads/idesum` on a
+  SATA disk with nothing important on it. A pass gives uniata's `TESTED_IDE` its first real chip.
 - The netboot pull: freeldr reads 62 KB per INT 13h call; bigger reads would cut it.

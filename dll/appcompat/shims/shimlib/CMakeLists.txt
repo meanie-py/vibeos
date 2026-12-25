@@ -2,7 +2,6 @@
 list(APPEND SOURCE
     # shimlib.c  # replaced by Rust (sdk/lib/rust/shimlib-rust/src/shimlib/shimlib.rs)
     rust_cohab_stub.c
-    rust_varargs_shim.c
     shimlib.h
     # These .inl functions are included so they show up in vs
     setup_shim.inl

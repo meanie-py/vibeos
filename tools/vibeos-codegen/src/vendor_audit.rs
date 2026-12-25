@@ -18,6 +18,7 @@ const SRC: &[&str] = &[".c", ".cpp", ".cxx", ".cc", ".h", ".hpp", ".hxx"];
 const SUSPECT_SKIP: &[&str] = &[
     ".git",
     ".claude",
+    ".cache",
     "build-i386",
     "build-amd64",
     "build-arm64",
@@ -556,6 +557,23 @@ fn prose_accounted(f: &str, s: &str) -> bool {
 }
 
 // License declarations and grant gaps use the same path-local, marker-pruned snapshot.
+/// `LICENSE: See end of file for license information.` (bcdec.h, the stb-style single-file
+/// libraries) names no terms: it points at a licence block at the END of the file, which is
+/// what has to be judged. The last `LICENSE:` in the file opens that block; its next ~800
+/// characters must name a FLOSS licence (bcdec.h: "ALTERNATIVE A - MIT License").
+fn licence_at_end_is_floss(v: &str, text: &str) -> bool {
+    static POINTER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(?:see|at)\b.*\bend of (?:this |the )?file\b").unwrap());
+    if !POINTER.is_match(v) {
+        return false;
+    }
+    let Some(at) = text.rfind("LICENSE:") else { return false };
+    let block = &text[at + "LICENSE:".len()..];
+    let end = block.char_indices().nth(800).map_or(block.len(), |(i, _)| i);
+    let block = &block[..end];
+    !POINTER.is_match(block.lines().next().unwrap_or("")) && FLOSS.is_match(block)
+}
+
 pub fn declared_licences(reg: &Registry, s: &AuditSnapshot) -> Vec<(String, String, usize)> {
     // Python uses each Tree.path and Our.path (the singular field only), then
     // `rel_dir.startswith(registered)`, which is a raw string-prefix test.
@@ -588,7 +606,7 @@ pub fn declared_licences(reg: &Registry, s: &AuditSnapshot) -> Vec<(String, Stri
             continue;
         };
         let v = m[1].trim().trim_end_matches("*/").trim();
-        if FLOSS.is_match(v) {
+        if FLOSS.is_match(v) || licence_at_end_is_floss(v, text) {
             continue;
         }
         let key = v.to_lowercase();
@@ -1035,31 +1053,37 @@ pub fn inventory(
                 }
             }
         }
+        // Other tooling renames and removes entries while this walks (the gate's fex-media
+        // step swaps qemu/fex's `.ramdisk-*` trees as the tooling stage audits; batch 479's
+        // gate died on it). An entry that vanished between its listing and its read was never
+        // part of the tree being audited, so it is left out; one that is still there and
+        // cannot be read fails, and a required input is read below whatever the walk saw.
+        let entries = match fs::read_dir(root.join(rel)) {
+            Err(e) if gone(&e) && !rel.as_os_str().is_empty() => return Ok(()),
+            r => r.map_err(|e| format!("vendor inventory {}: {e}", rel.display()))?,
+        };
         out.directories.insert(name.clone());
         out.ordered_directories.push(name);
-        let entries = fs::read_dir(root.join(rel))
-            .map_err(|e| format!("vendor inventory {}: {e}", rel.display()))?;
         let mut dirs = Vec::new();
         for entry in entries {
-            let entry = entry.map_err(|e| e.to_string())?;
+            let entry = match entry {
+                Err(e) if gone(&e) => continue,
+                r => r.map_err(|e| e.to_string())?,
+            };
             let path = rel.join(entry.file_name());
             let name = path.to_string_lossy().replace('\\', "/");
-            let kind = entry.file_type().map_err(|e| e.to_string())?;
+            let kind = match entry.file_type() {
+                Err(e) if gone(&e) => continue,
+                r => r.map_err(|e| e.to_string())?,
+            };
             // read_dir already supplies the file type on supported filesystems.
             // Only symlinks need a separate stat to preserve os.walk's treatment
             // of directory links (recorded, but never descended).
             if kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()) {
                 out.directories.insert(name.clone());
-                if !kind.is_symlink()
-                    && ![
-                        ".git",
-                        ".claude",
-                        "build-i386",
-                        "build-amd64",
-                        "build-arm64",
-                    ]
-                    .contains(&name.as_str())
-                {
+                // Root-relative exclusions only. Concurrent tooling creates
+                // and removes scratch trees in .cache during this walk.
+                if !kind.is_symlink() && !skip_suspect(&name) {
                     dirs.push(path);
                 }
             } else {
@@ -1070,7 +1094,12 @@ pub fn inventory(
                 });
                 let text = if source || required.contains(&name) || entry.file_name() == "VENDORED"
                 {
-                    read(&name)?
+                    match read(&name) {
+                        Err(_) if !required.contains(&name) && !root.join(&path).exists() => {
+                            continue
+                        }
+                        r => r?,
+                    }
                 } else {
                     String::new()
                 };
@@ -1082,6 +1111,9 @@ pub fn inventory(
             walk(root, read, &dir, required, out)?;
         }
         Ok(())
+    }
+    fn gone(e: &std::io::Error) -> bool {
+        e.kind() == std::io::ErrorKind::NotFound
     }
     let mut out = AuditSnapshot {
         // Standalone --root registries do not inherit this project's tolerated
@@ -1113,6 +1145,71 @@ mod tests {
     }
     fn base_registry() -> Value {
         serde_json::json!({"trees":[{"path":"vendor/a","name":"A","reason":"fixture","license":"MIT","license_note":"none","translate":"keep"}],"ours":[],"containers":[]})
+    }
+
+    #[test]
+    fn inventory_skips_only_the_checkout_cache_and_keeps_named_inputs() {
+        let temp = crate::resources::TempDir::new().unwrap();
+        let root = temp.path();
+        for name in [
+            ".cache/suite-discovery-example/generated.c",
+            ".cache/NOTICE",
+            "vendor/.cache/source.c",
+            ".cache-other/source.c",
+        ] {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, name).unwrap();
+        }
+        let registry = serde_json::json!({"license_file":".cache/NOTICE"});
+        let snapshot = inventory(root, &registry, &|name| {
+            fs::read_to_string(root.join(name)).map_err(|e| e.to_string())
+        })
+        .unwrap();
+        assert!(!snapshot
+            .directories
+            .contains(".cache/suite-discovery-example"));
+        for name in [
+            ".cache/NOTICE",
+            "vendor/.cache/source.c",
+            ".cache-other/source.c",
+        ] {
+            assert_eq!(snapshot.file(name), Some(name));
+        }
+    }
+
+    #[test]
+    fn inventory_leaves_out_what_vanishes_mid_walk_and_still_fails_on_what_cannot_be_read() {
+        let temp = crate::resources::TempDir::new().unwrap();
+        let root = temp.path();
+        for name in ["d/first.c", "d/vanish.c", "d/sub/inner.c", "vendor.yaml"] {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, name).unwrap();
+        }
+        // Subdirectories are walked after their parent's files, so removing d/sub while
+        // d/first.c is read makes its read_dir fail NotFound, as a swapped .ramdisk-* tree did.
+        let read = |name: &str| -> Result<String, String> {
+            match name {
+                "d/first.c" => fs::remove_dir_all(root.join("d/sub")).unwrap(),
+                "d/vanish.c" => {
+                    fs::remove_file(root.join(name)).unwrap();
+                    return Err("No such file or directory".into());
+                }
+                "d/broken.c" => return Err("Permission denied".into()),
+                _ => {}
+            }
+            fs::read_to_string(root.join(name)).map_err(|e| e.to_string())
+        };
+        let snapshot = inventory(root, &serde_json::json!({}), &read).unwrap();
+        assert_eq!(snapshot.file("d/first.c"), Some("d/first.c"));
+        assert_eq!(snapshot.file("d/vanish.c"), None);
+        assert!(!snapshot.files.contains_key("d/sub/inner.c"));
+        assert!(!snapshot.ordered_directories.contains(&"d/sub".to_string()));
+        fs::write(root.join("d/broken.c"), "x").unwrap();
+        fs::create_dir_all(root.join("d/sub")).unwrap();
+        let err = inventory(root, &serde_json::json!({}), &read).unwrap_err();
+        assert!(err.contains("Permission denied"), "{err}");
     }
 
     #[test]
@@ -1216,6 +1313,19 @@ mod tests {
         assert_eq!(drift.len(), 1);
         assert_eq!(drift[0].2.get("GPL-2.0-only"), Some(&1));
         assert_eq!(drift[0].2.get("GPL (prose)"), Some(&1));
+    }
+
+    #[test]
+    fn licence_pointer_to_end_of_file_is_judged_there() {
+        let mit = "/* x.h\n   LICENSE: See end of file for license information.\n*/\nint x;\n/* LICENSE:\nALTERNATIVE A - MIT License\n*/\n";
+        assert!(licence_at_end_is_floss("See end of file for license information.", mit));
+        let none = "/* LICENSE: See end of file for license information. */\nint x;\n/* LICENSE:\nAll rights reserved.\n*/\n";
+        assert!(!licence_at_end_is_floss("See end of file for license information.", none));
+        // Only a pointer is followed: a real non-FLOSS declaration stays a finding.
+        assert!(!licence_at_end_is_floss("Proprietary", mit));
+        // A file whose only LICENSE: is the pointer itself has no block to judge.
+        let lone = "/* LICENSE: See end of file for license information. MIT elsewhere */\n";
+        assert!(!licence_at_end_is_floss("See end of file for license information.", lone));
     }
 
     #[test]

@@ -99,7 +99,11 @@ def derive_copy(rust: str, island_texts: list[str]) -> tuple[str, list[str]]:
     while changed:
         changed = False
         for n in sorted(candidates - proven):
-            fields = [unwrap(f) for f in _FIELD.findall(items[n].group("body"))]
+            # A trailing `// ...` on a field line must not hide the field: unmatched, a
+            # non-POD field with a comment would be SKIPPED and the struct proven Copy anyway
+            # (dwrite's `name_pattern` lost both its fields to their comments).
+            body = re.sub(r"//[^\n]*", "", items[n].group("body"))
+            fields = [unwrap(f) for f in _FIELD.findall(body)]
             if fields and all(_is_pod(f, known | proven, aliases) for f in fields):
                 proven.add(n)
                 changed = True

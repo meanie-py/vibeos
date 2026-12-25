@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:wine", "engine:uuid", "engine:c:cpprt", "import:apphelp", "import:ole32", "import:oleaut32", "import:shlwapi", "import:comctl32", "import:sfc_os", "import:shell32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "import:ntdll", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk", "engine:delayimp_rust"],
-        "x86_64" => &["body", "engine:wine", "engine:uuid", "engine:c:cpprt", "import:apphelp", "import:ole32", "import:oleaut32", "import:shlwapi", "import:comctl32", "import:sfc_os", "import:shell32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "import:ntdll", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:delayimp_rust"],
-        "aarch64" => &["body", "engine:wine", "engine:uuid", "engine:c:cpprt", "import:apphelp", "import:ole32", "import:oleaut32", "import:shlwapi", "import:comctl32", "import:sfc_os", "import:shell32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "import:ntdll", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk", "engine:delayimp_rust"],
+        "x86" => &["body", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:crate:cpprt-rust::TRUE", "import:apphelp", "import:ole32", "import:oleaut32", "import:shlwapi", "import:comctl32", "import:sfc_os", "import:shell32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "import:ntdll", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk", "engine:delayimp_rust"],
+        "x86_64" => &["body", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:crate:cpprt-rust::TRUE", "import:apphelp", "import:ole32", "import:oleaut32", "import:shlwapi", "import:comctl32", "import:sfc_os", "import:shell32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "import:ntdll", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:delayimp_rust"],
+        "aarch64" => &["body", "engine:crate:wine-rust::TRUE", "engine:uuid", "engine:crate:cpprt-rust::TRUE", "import:apphelp", "import:ole32", "import:oleaut32", "import:shlwapi", "import:comctl32", "import:sfc_os", "import:shell32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "import:ntdll", "engine:oldnames", "import:kernel32_vista", "engine:pseh", "engine:chkstk", "engine:delayimp_rust"],
         _ => unreachable!(),
     };
 
@@ -46,7 +46,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("acppage-rust")
-        .c_from_compile_db("acppage_shims", &["dll/shellext/acppage/rust_cohab_stub.cpp", "dll/shellext/acppage/rust_varargs_shim.c"])
+        .c_from_compile_db("acppage_shims", &["dll/shellext/acppage/rust_cohab_stub.cpp"])
         .rc("dll/shellext/acppage/ACPPage.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/shellext/acppage/acppage.spec", "acppage.dll")
         .delay_import_lib("dll/appcompat/apphelp/apphelp.spec", "apphelp.dll", "apphelp")

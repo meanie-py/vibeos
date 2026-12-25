@@ -170,6 +170,20 @@ def test_shared_macro_list_is_refreshed_in_place(tmp_path):
     assert not pr.refresh_shared_macros(p, src)
 
 
+def test_assert_is_never_reexported_by_name(tmp_path):
+    """`pub use win32macros_rust::{assert}` is E0659 against core's `assert!` in every crate;
+    preludes forward it with a textual `macro_rules!` instead."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! assert {}\n#[macro_export]\nmacro_rules! LOWORD {}\n"
+    )
+    p = tmp_path / "prelude.rs"
+    p.write_text("pub use win32macros_rust::{assert, LOWORD, OLD};\n")
+    assert pr.refresh_shared_macros(p, src)
+    assert "pub use win32macros_rust::{LOWORD};" in p.read_text()
+
+
 def test_a_local_macro_in_a_shared_crate_is_not_reexported(tmp_path):
     """Only `#[macro_export]` macros are importable from a shared crate's root.
     win32macros-rust's `wine_dbgstr_variant` defines a function-local `at!`; listed by name
@@ -184,6 +198,47 @@ def test_a_local_macro_in_a_shared_crate_is_not_reexported(tmp_path):
     p.write_text("pub use win32macros_rust::{OLD};\n")
     assert pr.refresh_shared_macros(p, src)
     assert "pub use win32macros_rust::{LOWORD};" in p.read_text()
+
+
+def test_a_core_prelude_macro_is_forwarded_not_reexported(tmp_path):
+    """win32macros-rust's `assert` (2026-12-06) listed in the by-name `pub use` reaches every
+    module through `use crate::prelude::*`, a glob, which is ambiguous with core's `assert!`:
+    dxgi's first check had ten E0659s. It gets a textual `macro_rules!` forwarder instead,
+    once -- the second refresh sees the forwarder as the prelude's own and changes nothing."""
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! LOWORD {}\n#[macro_export]\nmacro_rules! assert {}\n"
+    )
+    p = tmp_path / "prelude.rs"
+    p.write_text("pub use win32macros_rust::{LOWORD};\n")
+    assert pr.refresh_shared_macros(p, src)
+    text = p.read_text()
+    assert "pub use win32macros_rust::{LOWORD};" in text
+    assert (
+        "macro_rules! assert {\n    ($($t:tt)*) => { ::win32macros_rust::assert!($($t)*) };" in text
+    )
+    assert not pr.refresh_shared_macros(p, src)
+    assert p.read_text() == text
+
+
+def test_a_const_assert_names_core_under_the_forwarder(tmp_path):
+    """The forwarder calls the CRT's `_assert`: E0015 in msi suminfo.rs's layout checks."""
+    body = "fn f(p: *const u8) { assert!(!p.is_null()); }\n"
+    (tmp_path / "m.rs").write_text(
+        "// don't open a \"string\n"
+        "const _: () = {\n    assert!(A == 1);\n    core::assert!(B == 2);\n};\n"
+        "const T: [u8; 2] = { assert!(C == ';' as u8); [0; 2] };\n"
+        "fn g() { const { assert!(D) }; assert!(x); }\n" + body
+    )
+    assert pr.qualify_crate_const_asserts(tmp_path) == []  # no forwarder, nothing to fix
+    (tmp_path / "prelude.rs").write_text("macro_rules! assert {\n    () => {};\n}\n")
+    assert pr.qualify_crate_const_asserts(tmp_path) == [tmp_path / "m.rs"]
+    text = (tmp_path / "m.rs").read_text()
+    for const in ("A == 1", "B == 2", "C == ';' as u8", "D"):
+        assert f" core::assert!({const})" in text
+    assert "}; assert!(x); }" in text and body in text
+    assert pr.qualify_crate_const_asserts(tmp_path) == []
 
 
 def test_a_sibling_definition_is_imported_and_promoted(tmp_path):
@@ -257,6 +312,26 @@ def test_shared_crates_are_reexported_by_path_and_depended_on(tmp_path):
     assert "pub use strsafe_rust::ntstrsafe::{RtlStringCchCopyW};" in text
     assert set(changed) == {"strsafe_rust", "strsafe_rust::ntstrsafe"}
     assert 'strsafe-rust = { path = "../strsafe-rust" }' in (crate / "Cargo.toml").read_text()
+    assert pr.refresh_shared_crates(crate, ws) == []
+
+
+def test_a_core_prelude_macro_is_forwarded_not_named(tmp_path):
+    """d3d8's 11.23 resolve named win32macros' `assert` in the glob-imported prelude: E0659
+    against core's `assert!` at every call. It must arrive as a textual forwarder, once."""
+    ws = tmp_path
+    (ws / "win32macros-rust" / "src").mkdir(parents=True)
+    (ws / "win32macros-rust" / "src" / "lib.rs").write_text(
+        "#[macro_export]\nmacro_rules! LOWORD {}\n#[macro_export]\nmacro_rules! assert {}\n"
+    )
+    crate = ws / "x-rust"
+    (crate / "src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[package]\nname = "x"\n\n[dependencies]\n')
+    (crate / "src" / "prelude.rs").write_text("pub use win32macros_rust::{LOWORD};\n")
+    pr.refresh_shared_crates(crate, ws)
+    text = (crate / "src" / "prelude.rs").read_text()
+    assert "pub use win32macros_rust::{LOWORD};" in text
+    assert text.count("macro_rules! assert {") == 1
+    assert "::win32macros_rust::assert!($($t)*)" in text
     assert pr.refresh_shared_crates(crate, ws) == []
 
 
@@ -720,6 +795,27 @@ def test_a_delay_imported_library_is_an_export_authority(tmp_path):
     assert names is not None and {"Sleep", "SelectPartition"} <= names
 
 
+def test_a_cargo_cells_delay_import_is_an_export_authority(tmp_path):
+    # ...and the same once the module is a cargo cell: devenum's build.rs delay-imports
+    # msvfw32, and resolve refused ICInfo/ICOpen/ICGetInfo/ICClose as "a header inline".
+    repo = tmp_path / "repo"
+    (repo / "app").mkdir(parents=True)
+    (repo / "lib").mkdir()
+    cell = repo / "sdk" / "lib" / "rust" / "app-cargo"
+    cell.mkdir(parents=True)
+    (repo / "app" / "CMakeLists.txt").write_text(
+        "add_cargo_module(app app-cargo app.dll KIND win32dll)\n"
+    )
+    (cell / "build.rs").write_text(
+        '.delay_import_lib("lib/msvfw32.spec", "msvfw32.dll", "msvfw32")\n'
+        '.import_lib("lib/kernel32.spec", "kernel32.dll", "kernel32")\n'
+    )
+    (repo / "lib" / "kernel32.spec").write_text("@ stdcall Sleep(long)\n")
+    (repo / "lib" / "msvfw32.spec").write_text("@ stdcall ICClose(long)\n")
+    names = pr.module_exports(repo / "app", repo)
+    assert names is not None and {"Sleep", "ICClose"} <= names
+
+
 def test_a_consensus_copy_nothing_names_is_not_live(tmp_path):
     from rustconv.prelude_resolve import BEGIN, END, Item, live_copies
 
@@ -784,6 +880,36 @@ def test_a_grammar_the_module_compiles_counts_as_its_own_definitions(tmp_path):
     assert pr._grammar_definitions(tmp_path, cmake) == {"XSLPattern_to_XPath"}
 
 
+def test_math_h_float_inlines_render_as_wrappers_not_externs():
+    """gdiplus: sinf/cosf/powf/fmodf/hypotf copied as externs from cnt-rust (which IMPLEMENTS
+    them) linked on 64-bit and were undefined on i386, where msvcrt exports none of them and
+    math.h makes each an inline over the double function."""
+    copied = {
+        "sinf": Item("fn", "fn sinf(x: f32) -> f32;", "C", "cnt-rust/src/cabi/math.rs"),
+        "hypotf": Item("fn", "fn hypotf(x: f32, y: f32) -> f32;", "C", "x"),
+        "sin": Item("fn", "fn sin(x: f64) -> f64;", "C", "calc-rust/src/prelude.rs"),
+    }
+    out = render(copied)
+    # extern "C": the i686 cells build -sse,-sse2, where the Rust ABI refuses an f32.
+    assert 'pub unsafe extern "C" fn sinf(x: f32) -> f32' in out
+    assert "unsafe { sin(x as f64) as f32 }" in out
+    assert "unsafe { _hypot(x as f64, y as f64) as f32 }" in out
+    assert "pub fn sin(x: f64) -> f64;" in out
+    assert "pub fn sinf(" not in out and "pub fn hypotf(" not in out
+
+
+def test_rtl_byteswap_is_the_intrinsic_not_an_import():
+    """dbghelp: RtlUlongByteSwap copied from the byteswap crate was undefined at link."""
+    copied = {
+        "RtlUlongByteSwap": Item(
+            "fn", "fn RtlUlongByteSwap(source: u32) -> u32;", "C", "byteswap/src/lib.rs"
+        )
+    }
+    out = render(copied)
+    assert "pub fn RtlUlongByteSwap(source: u32) -> u32 {\n    source.swap_bytes()\n}" in out
+    assert 'extern "C"' not in out
+
+
 def test_a_kernel_driver_without_a_spec_exports_nothing(tmp_path):
     """cdrom-rust's own WDF_*_INIT bodies were copied into ucx01000 as imports (8 link errors)."""
     import subprocess
@@ -804,3 +930,90 @@ def test_a_kernel_driver_without_a_spec_exports_nothing(tmp_path):
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     assert crate_exports_nothing(rust / "drv-rust") is True
     assert crate_exports_nothing(rust / "lib-rust") is False
+
+
+def test_a_cargo_cell_s_engine_libs_are_its_static_links_but_never_its_own_c(tmp_path):
+    # fusion: CMake links only `oldnames`; the cell's build.rs links `engine:wine`, which
+    # defines ros_dbg_log (every WINE_TRACE!'s callee).
+    from rustconv.prelude_resolve import _cargo_cell_static_libs
+
+    cell = tmp_path / "sdk" / "lib" / "rust" / "fusion-cargo"
+    cell.mkdir(parents=True)
+    (cell / "build.rs").write_text(
+        '"x86" => &["engine:c:fusion_common", "engine:uuid", "engine:wine", "import:ntdll",'
+        ' "engine:oldnames", "body"],\n'
+    )
+    cmake = "add_cargo_module(fusion fusion-cargo fusion.dll\n    KIND win32dll)\n"
+    assert _cargo_cell_static_libs(cmake, tmp_path) == ["oldnames", "uuid", "wine"]
+    assert _cargo_cell_static_libs("add_library(x STATIC a.c)\n", tmp_path) == []
+
+
+def test_static_lib_symbols_read_the_cohab_rust_half_and_undecorate_i386(tmp_path):
+    # qcap links strmbase, which is cohab-flipped: libstrmbase.a is only the stub, and the
+    # API lives in libstrmbase_rust.a beside it. On i386 a stdcall export is `_Name@N`.
+    nm = tmp_path / ".build-tools" / "llvm-mingw" / "bin" / "llvm-nm"
+    nm.parent.mkdir(parents=True)
+    nm.write_text(
+        "#!/bin/sh\n"
+        'for a in "$@"; do case "$a" in\n'
+        '  *libstrmbase.a) echo "00000000 T _rust_cohab_stub" ;;\n'
+        '  *libstrmbase_rust.a) echo "00000000 T _CopyMediaType@8"; '
+        'echo "00000000 T _strmbase_filter_init"; echo "00000000 T @FastOne@4" ;;\n'
+        "esac; done\n"
+    )
+    nm.chmod(0o755)
+    lib = tmp_path / "build-i386" / "sdk" / "lib" / "strmbase"
+    lib.mkdir(parents=True)
+    (lib / "libstrmbase.a").write_bytes(b"")
+    (lib / "libstrmbase_rust.a").write_bytes(b"")
+    got = pr._static_lib_symbols("target_link_libraries(x PRIVATE strmbase)", tmp_path, "i386")
+    assert {"CopyMediaType", "strmbase_filter_init", "FastOne", "rust_cohab_stub"} <= got
+
+
+def test_a_bit31_status_clang_read_unsigned_still_renders_as_ntstatus():
+    # wine-11.23 d3dwine: `NTSTATUS = 0xC000000D` is out of range for i32 (deny lint).
+    from rustconv.prelude_resolve import render_facts
+
+    block = render_facts(
+        {
+            "STATUS_INVALID_PARAMETER": ("NTSTATUS", 0xC000000D, "directx.c"),
+            "E_FAIL": ("HRESULT", -2147467259, "x.c"),
+            "SMALL": ("i32", 16, "x.c"),
+        }
+    )
+    assert "STATUS_INVALID_PARAMETER: NTSTATUS = 0xC000000D_u32 as NTSTATUS;" in block
+    assert "E_FAIL: HRESULT = 0x80004005_u32 as HRESULT;" in block
+    assert "SMALL: i32 = 0x10;" in block
+
+
+def test_shared_provides_counts_a_submodule_only_for_its_exported_macros(tmp_path):
+    """win32macros' `pub mod c_arith;` holds `pub fn c_neg`: reachable as
+    `win32macros_rust::c_arith::c_neg`, not from the root. Re-exporting it from the root
+    broke every crate `port resolve` touched (E0432); a glob re-export and an exported
+    macro DO reach the root."""
+    src = tmp_path / "win32macros-rust" / "src"
+    src.mkdir(parents=True)
+    (src / "lib.rs").write_text(
+        "pub mod c_arith;\nmod crt_math;\npub use crt_math::*;\npub fn debugstr_w() {}\n"
+    )
+    (src / "c_arith.rs").write_text(
+        "pub fn c_neg() {}\n#[macro_export]\nmacro_rules! C_SHOUT { () => {} }\n"
+    )
+    (src / "crt_math.rs").write_text("pub fn ceilf() {}\n")
+    names = pr.shared_provides(tmp_path)[("win32macros_rust", "")]
+    assert {"debugstr_w", "ceilf", "C_SHOUT"} <= names
+    assert "c_neg" not in names
+
+
+def test_oldnames_aliases_count_as_linked(tmp_path):
+    """oldnames is a dlltool import lib built from a .def (no lib<name>.a, no .spec).
+    Missing it, `port resolve` dropped msi's wcsdup/wcsupr externs as unlinkable."""
+    d = tmp_path / "sdk" / "lib" / "crt"
+    d.mkdir(parents=True)
+    (d / "moldname-msvcrt.def").write_text(
+        "LIBRARY msvcrt.dll\n\nEXPORTS\nwcsdup==_wcsdup\ndaylight==_daylight DATA\n; c\n"
+    )
+    syms = pr._static_lib_symbols(
+        "target_link_libraries(msi_shims PRIVATE uuid oldnames)", tmp_path, "amd64"
+    )
+    assert {"wcsdup", "daylight"} <= syms

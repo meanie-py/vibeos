@@ -36,8 +36,8 @@ pub unsafe extern "system" fn ForwardIrpAndForget(
         );
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver(lower_device, Irp)
+    // SAFETY: both extension layouts supply the attached lower device.
+    ntkrnl_sys::forward::with_lower(lower_device, Irp, |request| request.pass())
 }
 #[no_mangle]
 pub unsafe extern "C" fn IssueSyncIoControlRequest(
@@ -70,10 +70,11 @@ pub unsafe extern "C" fn IssueSyncIoControlRequest(
         core::mem::size_of::<KEVENT>(),
         TAG_PARTMGR,
     ) as PKEVENT;
-    if Event.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Event) = kernel_safety::PoolBuffer::adopt(Event, TAG_PARTMGR, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
-    KeInitializeEvent(Event as PRKEVENT, _EVENT_TYPE_NotificationEvent, 0u8);
+    };
+    KeInitializeEvent(Event.as_ptr() as PRKEVENT, _EVENT_TYPE_NotificationEvent, 0u8);
 
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
     let Irp = IoBuildDeviceIoControlRequest(
@@ -84,18 +85,18 @@ pub unsafe extern "C" fn IssueSyncIoControlRequest(
         OutputBuffer,
         OutputBufferLength,
         InternalDeviceIoControl,
-        Event,
+        Event.as_ptr(),
         &mut IoStatusBlock,
     );
     if Irp.is_null() {
-        ExFreePoolWithTag(Event as PVOID, TAG_PARTMGR);
+        drop(Event);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
     let Status = IoCallDriver(DeviceObject, Irp);
     let final_status = if Status == STATUS_PENDING {
         (KeWaitForSingleObject)(
-            Event as PVOID,
+            Event.as_ptr() as PVOID,
             _KWAIT_REASON_Executive,
             0i8, // KernelMode (KPROCESSOR_MODE)
             0u8,
@@ -106,6 +107,6 @@ pub unsafe extern "C" fn IssueSyncIoControlRequest(
         Status
     };
 
-    ExFreePoolWithTag(Event as PVOID, TAG_PARTMGR);
+    drop(Event);
     final_status
 }

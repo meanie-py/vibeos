@@ -838,6 +838,23 @@ def unseal_wide_literals(
             )
 
     for wide in sealed.wides:
+        # A token written as a declaration's TYPE (`static content_typeW: TOKEN = TOKEN;`,
+        # mshtml navigate.c) stands for the contract's type there, not for the value: the
+        # value substituted in type position is a parse error that hid a paid body from the
+        # stitch. The type was given to the model for exactly this declaration.
+        rust = re.sub(
+            rf"(\b(?:static|const|let)\s+(?:mut\s+)?[A-Za-z_]\w*\s*:\s*){re.escape(wide.placeholder)}(?=\s*=)",
+            lambda m, t=wide.rust_type: m.group(1) + t,
+            rust,
+        )
+        # Likewise a turbofish: `sizeof(L"mhtml:")` came back as `size_of::<TOKEN>()`, and the
+        # value there (`size_of::<[0x006Du16, ..]>()`) does not parse -- inetcomm's
+        # MimeOleObjectFromMoniker was rejected for it and bought twice.
+        rust = re.sub(
+            rf"(::<\s*){re.escape(wide.placeholder)}(?=\s*>)",
+            lambda m, t=wide.rust_type: m.group(1) + t,
+            rust,
+        )
         rust = rust.replace(wide.placeholder, wide.restore)
     return rust
 

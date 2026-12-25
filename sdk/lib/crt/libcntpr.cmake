@@ -18,15 +18,13 @@ list(APPEND LIBCNTPR_SOURCE
 # libcntpr_rust.a below). REMOVE_ITEM here — NOT commenting the family
 # cmakes — because CRT_*_SOURCE (user-mode msvcrt) embeds the same
 # ${LIBCNTPR_*_SOURCE} vars; the swap must touch libcntpr alone.
-# Files kept on disk (never-delete rule). Kept C (NOT removed):
-# wctype/winesup/mbstrlen/exp2f/_invoke_matherr/fltused (UNCOVERED) +
-# atol (_atoldbl). bsearch/lfind are now Rust (Wave SEARCH below).
-# mbstrlen/exp2f/_invoke_matherr are kernel-dead (no callers) and each
-# carries a wrinkle (NlsLeadByteInfo global / no powf / static-mut+struct)
-# so they stay C. wctype.c is only the dead wine_wctype_table data
-# (no funcs; unused by the linked iswctype). winesup.c stays C but its
-# _internal_handle_float is now dead (the Rust scanf engine does its own
-# f64 synth — see the Wave SCANF block below).
+# Files kept on disk (never-delete rule). winesup/mbstrlen/exp2f/
+# _invoke_matherr/fltused/atol/vprintf are Rust objects now (add_library below). bsearch/lfind are now Rust (Wave SEARCH below).
+# They are kernel-dead (no callers) and each carries a wrinkle (NlsLeadByteInfo
+# global / no powf / static-mut+struct) that keeps it out of cnt-rust's single
+# codegen unit, hence objects. (wctype.c, the wine_wctype_table data, is gone.)
+# winesup's _internal_handle_float is dead too (the Rust scanf engine does its
+# own f64 synth — see the Wave SCANF block below).
 # Wave WCS flips the kernel (_LIBCNT_) slice of wcs.c — the 8 pure wide
 # leaves (_wcsnset/_wcsrev/wcscoll/wcspbrk/wcs{cpy,ncpy,cat,ncat}_s) →
 # cabi/wcs.rs. The rest of wcs.c is #ifndef _LIBCNT_ (msvcrt-only:
@@ -124,6 +122,20 @@ list(REMOVE_ITEM LIBCNTPR_SOURCE
     # va_end` shells that call the Rust engine.
     printf/streamout.c
     printf/wstreamout.c
+    # The va_list shells: cnt-rust cabi/printf_shells.rs (same _sxprintf body, a
+    # by-value `char*` va_list). The `...` shells too, as varargs-rust va_entry!
+    # thunks over them (2026-12-10).
+    printf/sprintf.c
+    printf/_snprintf.c
+    printf/swprintf.c
+    printf/_swprintf.c
+    printf/_snwprintf.c
+    printf/_vsnprintf.c
+    printf/_vsnwprintf.c
+    printf/vsprintf.c
+    printf/vswprintf.c
+    printf/_vscprintf.c
+    printf/_vscwprintf.c
     # Wave MATH-CLASS: IEEE-754 predicates + integer abs flip to cnt-rust
     # (cabi/math.rs) — pure bit ops, no FP arithmetic, uniform on all 3
     # arches (i386 no-SSE safe). All-arch common LIBCNTPR_MATH_SOURCE.
@@ -560,15 +572,39 @@ endif()
 set_source_files_properties(${LIBCNTPR_ASM_SOURCE} PROPERTIES COMPILE_DEFINITIONS "NO_RTL_INLINES;_NTSYSTEM_;_NTDLLBUILD_;_LIBCNT_;__CRT__NO_INLINE;CRTDLL")
 add_asm_files(libcntpr_asm ${LIBCNTPR_ASM_SOURCE})
 
-# Wave SCANF: the kernel's variadic scanf shell. scanf.c (full C engine)
-# is REMOVE_ITEM'd above; cnt-rust owns the engine (cnt_v*scanf in
-# cabi/manual.rs, no-SSE-safe). The irreducible C-variadic public
-# wrappers (sscanf/swscanf/_snscanf/_snwscanf + cnt_va_next_ptr) are the
-# tiny scanf_trampoline.c — Rust can't DEFINE variadics on stable. It
-# gets libcntpr's _LIBCNT_ compile defs (below) and links against the
-# cnt_v*scanf in libcntpr_rust.a. (CRT/msvcrt keeps the full C scanf.c.)
-list(APPEND LIBCNTPR_SOURCE
-    ${CMAKE_SOURCE_DIR}/sdk/lib/rust/cnt-rust/src/cabi/scanf_trampoline.c)
+# scanf.c (the full C engine) is REMOVE_ITEM'd above: sscanf & co. are cnt-rust's cabi/manual.rs.
+# (CRT/msvcrt has its own.)
+
+# wctype.c (wine_wctype_table, 17,152 u16 of generated data): nothing the kernel links reads
+# it (iswctype is cnt-rust's), and its one shipped reader anywhere is kernel32, which has the
+# table in kernel32-rust (string/wine_wctype_table.rs, `tools/codegen wine-wctype`).
+list(REMOVE_ITEM LIBCNTPR_SOURCE string/wctype.c)
+
+# The rest of the plain-C members, as Rust objects (sdk/lib/rust/libcntpr-objects/README.md):
+# one object per C file, so each stays a lazily pulled archive member as the C was.
+set(_libcntpr_objects
+        string/atol.c:atol
+        math/exp2f.c:exp2f
+        misc/fltused.c:fltused
+        math/_invoke_matherr.c:invoke_matherr
+        mbstring/mbstrlen.c:mbstrlen
+        printf/vprintf.c:vprintf
+        string/winesup.c:winesup)
+if(ARCH STREQUAL "i386")
+    # cnt-rust owns it on amd64/arm64 (the MATH-TIERB removal above)
+    list(APPEND _libcntpr_objects math/nexttowardf.c:nexttowardf)
+elseif(ARCH STREQUAL "arm64")
+    # the musl sqrt's helpers (math/math.cmake's arm64 list)
+    list(APPEND _libcntpr_objects math/__math_invalid.c:math_invalid math/sqrt_data.c:sqrt_data)
+endif()
+foreach(_pair ${_libcntpr_objects})
+    string(REPLACE ":" ";" _pair ${_pair})
+    list(GET _pair 0 _c)
+    list(GET _pair 1 _rs)
+    list(REMOVE_ITEM LIBCNTPR_SOURCE ${_c})
+    add_rust_object(_obj ${CMAKE_SOURCE_DIR}/sdk/lib/rust/libcntpr-objects/${_rs}.rs)
+    list(APPEND LIBCNTPR_SOURCE ${_obj})
+endforeach()
 
 add_library(libcntpr STATIC ${LIBCNTPR_SOURCE} ${libcntpr_asm})
 target_compile_definitions(libcntpr
@@ -578,6 +614,8 @@ target_compile_definitions(libcntpr
     _LIBCNT_
     __CRT__NO_INLINE
     CRTDLL)
+# arm64 has no C or asm member left, only Rust objects, so name the linker language.
+set_target_properties(libcntpr PROPERTIES LINKER_LANGUAGE C)
 add_dependencies(libcntpr psdk asm)
 
 # ── Rust integration: cnt-rust → libcntpr cohabitation swap ──────────
@@ -586,6 +624,7 @@ add_dependencies(libcntpr psdk asm)
 # ntoskrnl and hal, so this must be a libcntpr-level link (the
 # rtl-rust route serves librtl only). Mirrors librtl's rust_rtl hook.
 set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
 rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cnt-rust-target" cnt-rust-lib)
 if(ARCH STREQUAL "i386")
     set(RUST_TARGET "i686-pc-windows-gnu")
@@ -619,7 +658,7 @@ elseif(ARCH STREQUAL "arm64")
 endif()
 
 set(RUST_CNT_LIB "${CMAKE_CURRENT_BINARY_DIR}/libcntpr_rust.a")
-# Track EVERY .rs under the three cnt-* crates, not a hand-curated list.
+# Track EVERY .rs under the cnt-* crates and their path dependencies, not a hand-curated list.
 # The old explicit DEPENDS named `core_rs/mod.rs` but none of its
 # submodules (mem.rs, str.rs, …), so editing e.g. the memset core never
 # re-ran cargo — a stale libcntpr_rust.a silently masked source fixes
@@ -630,6 +669,7 @@ file(GLOB_RECURSE CNT_RUST_SOURCES CONFIGURE_DEPENDS
     ${RUST_WORKSPACE_DIR}/cnt-rust-lib/src/*.rs
     ${RUST_WORKSPACE_DIR}/cnt-ctype/src/*.rs
     ${RUST_WORKSPACE_DIR}/musl-math/src/*.rs
+    ${RUST_WORKSPACE_DIR}/varargs-rust/src/*.rs
 )
 add_custom_command(
     OUTPUT ${RUST_CNT_LIB}
@@ -648,7 +688,7 @@ add_custom_command(
             ${RUST_WORKSPACE_DIR}/cnt-rust/Cargo.toml
             ${RUST_WORKSPACE_DIR}/cnt-rust/build.rs
             ${RUST_WORKSPACE_DIR}/musl-math/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
     COMMENT "Building Rust libcntpr umbrella (${RUST_TARGET})"
 )
 add_custom_target(rust_cnt DEPENDS ${RUST_CNT_LIB})

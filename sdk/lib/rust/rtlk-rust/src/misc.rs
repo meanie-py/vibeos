@@ -96,35 +96,15 @@ pub unsafe extern "system" fn RtlGetNtProductType(ProductType: PNT_PRODUCT_TYPE)
     let buffer_key_length: ULONG =
         core::mem::size_of::<KEY_VALUE_PARTIAL_INFORMATION>() as ULONG + (256 * 2);
     #[no_mangle]
-    pub static mut WORKSTATION_PRODUCT: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 10,
-        MaximumLength: 12,
-        Buffer: w!("WinNT").as_ptr() as *mut u16,
-    };
+    pub static mut WORKSTATION_PRODUCT: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("WinNT");
     #[no_mangle]
-    pub static mut LANMAN_PRODUCT: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 16,
-        MaximumLength: 18,
-        Buffer: w!("LanmanNT").as_ptr() as *mut u16,
-    };
+    pub static mut LANMAN_PRODUCT: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("LanmanNT");
     #[no_mangle]
-    pub static mut SERVER_PRODUCT: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 16,
-        MaximumLength: 18,
-        Buffer: w!("ServerNT").as_ptr() as *mut u16,
-    };
+    pub static mut SERVER_PRODUCT: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("ServerNT");
     #[no_mangle]
-    pub static mut KEY_PRODUCT: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 160,
-        MaximumLength: 162,
-        Buffer: w!("\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Control\\ProductOptions").as_ptr() as *mut u16,
-    };
+    pub static mut KEY_PRODUCT: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("\\Registry\\Machine\\SYSTEM\\CurrentControlSet\\Control\\ProductOptions");
     #[no_mangle]
-    pub static mut VALUE_NT_PRODUCT: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 22,
-        MaximumLength: 24,
-        Buffer: w!("ProductType").as_ptr() as *mut u16,
-    };
+    pub static mut VALUE_NT_PRODUCT: _UNICODE_STRING = win32macros_rust::RTL_CONSTANT_STRING!("ProductType");
 
     let buffer_key = ExAllocatePoolWithTag(PagedPool, buffer_key_length as SIZE_T, PRODUCT_TAG);
     if buffer_key.is_null() {
@@ -217,7 +197,7 @@ struct KEY_VALUE_PARTIAL_INFORMATION {
 }
 
 // i386's `@RtlPrefetchMemoryNonTemporal@8` is prefetch_asm.rs (the prefetch.S port):
-// it starts with `ret`, which ke/i386/kiinit.rs patches to a NOP at boot to enable the
+// it starts with `ret`, which the retired i386 kernel patched to a NOP at boot to enable the
 // loop. An empty Rust stub here binds the same name and the patch then runs it off its
 // end (i386 BUGCHECK 0x1E, EIP=0, in kmtest RtlMemoryKM). Non-x86 only.
 #[cfg(not(target_arch = "x86"))]

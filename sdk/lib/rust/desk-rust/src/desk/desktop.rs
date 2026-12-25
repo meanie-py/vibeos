@@ -254,7 +254,7 @@ pub unsafe extern "C" fn SetDesktopSettings(pData: PDESKTOP_DATA) {
             IconChange[i as usize].IconName,
             dwType,
             (*pData).Icon[i as usize].szPath.as_ptr() as *const core::ffi::c_void,
-            core::mem::size_of_val(&(*pData).Icon[i as usize].szPath) as u32
+            core::mem::size_of::<[u16; 260]>() as u32
         );
         if IconChange[i as usize].TitleId == IDS_TITLE_BIN_0 {
             SHSetValue(
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn SetDesktopSettings(pData: PDESKTOP_DATA) {
                 core::ptr::null(),
                 dwType,
                 (*pData).Icon[i as usize].szPath.as_ptr() as *const core::ffi::c_void,
-                core::mem::size_of_val(&(*pData).Icon[i as usize].szPath) as u32
+                core::mem::size_of::<[u16; 260]>() as u32
             );
         }
         (*pData).bIconChanged[i as usize] = (FALSE) as i32;
@@ -339,7 +339,7 @@ unsafe extern "C" fn DesktopOnInitDialog(hwndDlg: HWND, pData: *mut DESKTOP_DATA
 
         StringCchCopy(szClassPath.as_mut_ptr(), (_countof!(szClassPath)) as usize, szUserClass.as_ptr());
         StringCchCat(szClassPath.as_mut_ptr(), (_countof!(szClassPath)) as usize, IconChange[i as usize].CLSID);
-        cbData = core::mem::size_of_val(&(*pData).LocalIcon[i as usize].szTitle) as u32;
+        cbData = core::mem::size_of::<[u16; 40]>() as u32;
 
         if SHGetValue(
             HKEY_CURRENT_USER,
@@ -416,7 +416,7 @@ pub unsafe extern "system" fn DesktopPageProc(
             let ppsp = lParam as *mut PROPSHEETPAGE;
             let pData = (*ppsp).lParam as *mut DESKTOP_DATA;
 
-            SetWindowLongPtr(hwndDlg, DWLP_USER, ((pData as isize) as i32) as LPARAM);
+            SetWindowLongPtr(hwndDlg, DWLP_USER, pData as LPARAM);
             DesktopOnInitDialog(hwndDlg, pData);
         }
 

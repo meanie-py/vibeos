@@ -13,10 +13,10 @@ use core::ffi::c_void;
 use crate::types::*;
 use crate::glue::*;
 
-// IofCallDriver / IofCompleteRequest are fastcall on i386 (ecx/edx), cdecl on
+// IofCompleteRequest uses fastcall on i386 (ecx/edx), cdecl on
 // amd64/arm64 — import from ddk (bindgen emits the correct per-arch ABI). RtlAssert
 // is the crate::glue no-op. DbgPrint is the variadic cdecl ntoskrnl export.
-use ntkrnl_sys::ddk::{IofCallDriver, IofCompleteRequest};
+use ntkrnl_sys::ddk::IofCompleteRequest;
 
 // ObfDereferenceObject is fastcall on i386. Declared locally (cfg-gated) rather
 // than imported from ddk so the return type stays the crate-local LONG_PTR
@@ -70,8 +70,8 @@ pub type PDETACH_DEVICE_WORK_ITEM = *mut _DETACH_DEVICE_WORK_ITEM;
 const APC_LEVEL: i32 = 1;
 
 const FILE_DEVICE_DISK_FILE_SYSTEM: u32 = 0x00000008;
-const FM_TAG_REGISTRY_DATA: u32 = 0x67655266; // 'fReg' or similar
-const FM_TAG_DISPATCH_TABLE: u32 = 0x70736944; // 'Disp'
+const FM_TAG_REGISTRY_DATA: u32 = 0x72744D46; // was 0x67655266; drivers/filters/fltmgr/Interface.c compiles 0x72744D46 (scan_const_vs_clang)
+const FM_TAG_DISPATCH_TABLE: u32 = 0x69664D46; // was 0x70736944; drivers/filters/fltmgr/Interface.c compiles 0x69664D46 (scan_const_vs_clang)
 const STATUS_DEVICE_ALREADY_ATTACHED: NTSTATUS = 0xC0000038u32 as NTSTATUS;
 unsafe fn FltpCleanupDeviceObject(mut DeviceObject: PDEVICE_OBJECT) {
     let mut DeviceExtension: PFLTMGR_DEVICE_EXTENSION =
@@ -649,8 +649,12 @@ pub unsafe extern "system" fn FltpDispatch(
         );
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IofCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp);
+    // SAFETY: control-device requests already returned. This device is attached.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 #[no_mangle]
 pub unsafe extern "system" fn FltpCreate(mut DeviceObject: PDEVICE_OBJECT, mut Irp: PIRP) -> NTSTATUS {
@@ -741,8 +745,12 @@ pub unsafe extern "system" fn FltpCreate(mut DeviceObject: PDEVICE_OBJECT, mut I
         );
     }
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IofCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp) as NTSTATUS;
+    // SAFETY: attached creates have no filter completion registered.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 
 #[no_mangle]
@@ -791,8 +799,12 @@ pub unsafe extern "system" fn FltpFsControl(
     } else {
     };
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IoCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp) as NTSTATUS;
+    // SAFETY: the file system owns completion for this frame.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 
 #[no_mangle]
@@ -821,9 +833,12 @@ pub unsafe extern "system" fn FltpDeviceControl(
         (!DeviceExtension.is_null() && !(*DeviceExtension).AttachedToDeviceObject.is_null()) as i32,
     );
 
-    /* Just pass the IRP down the stack */
-    IoSkipCurrentIrpStackLocation(Irp);
-    return IoCallDriver((*DeviceExtension).AttachedToDeviceObject, Irp);
+    // SAFETY: local control requests returned above. The attached stack owns this one.
+    return ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).AttachedToDeviceObject,
+        Irp,
+        |request| request.pass(),
+    );
 }
 
 #[no_mangle]

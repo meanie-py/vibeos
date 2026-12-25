@@ -1254,7 +1254,7 @@ static mut resource_type_table: [wined3d_shader_resource_type; 5] = [
 ];
 
 #[no_mangle]
-pub static mut sm1_shader_frontend: wined3d_shader_frontend = unsafe {
+pub static mut sm1_shader_frontend: wined3d_shader_frontend =
     wined3d_shader_frontend {
         shader_init: Some(
             shader_sm1_init
@@ -1285,8 +1285,7 @@ pub static mut sm1_shader_frontend: wined3d_shader_frontend = unsafe {
             shader_sm1_is_end
                 as unsafe extern "C" fn(*mut ::core::ffi::c_void, *mut *const DWORD) -> BOOL,
         ),
-    }
-};
+    };
 
 pub const WINED3D_SM1_DCL_USAGE_SHIFT: u32 = 0;
 pub const WINED3D_SM1_DCL_USAGE_MASK: u32 = 0xf;
@@ -1420,6 +1419,7 @@ pub const WINED3D_SM1_OP_COMMENT: u32 = 0xfffe;
 pub const WINED3D_SM1_OP_END: u32 = 0xffff;
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_sm1_opcode_info {
     pub opcode: u32,
     pub dst_count: u32,
@@ -1430,6 +1430,7 @@ pub struct wined3d_sm1_opcode_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct wined3d_sm1_data {
     pub shader_version: wined3d_shader_version,
     pub opcode_table: *const wined3d_sm1_opcode_info,

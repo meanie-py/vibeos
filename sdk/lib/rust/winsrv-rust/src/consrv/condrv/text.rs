@@ -16,7 +16,7 @@ extern "C" {
     pub fn CONSOLE_SCREEN_BUFFER_Initialize( Buffer: *mut PCONSOLE_SCREEN_BUFFER, Console: PCONSOLE, Type: u32, Size: usize, ) -> i32;
 }
 // IS_FULL_WIDTH is a C macro in the original source; the consrv Rust shim
-// (consrv_rust_shim.c) provides a real __stdcall implementation → "system".
+// (consrv/shim.rs) provides a real __stdcall implementation → "system".
 extern "system" {
     pub fn IS_FULL_WIDTH(c: u16) -> u32;
 }

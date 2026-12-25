@@ -284,6 +284,16 @@ impl Host for DoctorPrefix<'_> {
     }
 }
 fn pi4(c: &mut Context<'_>) -> Result<Value> {
+    // Before the doctor, whose plug stage only warns: with no plug wired to the Pi 4, a
+    // boot must not go on to cycle whatever plug a stale default names (the Pi 5's did).
+    if crate::bench_readonly::plug(c.root, &c.env, "pi4")?.is_none() {
+        return c.fail(
+            "BENCH_UNHEALTHY",
+            "plug",
+            "no plug wired to the Pi 4",
+            json!(["set PI4_PLUG (tools/pi4/env.sh) once a plug feeds the Pi 4"]),
+        );
+    }
     if !flag(c.args, "skip_doctor") {
         let mut prefix = DoctorPrefix(&mut *c.host);
         crate::bench_readonly::doctor(c.root, &c.env, "pi4", None, &mut prefix)?;

@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 // One declaration per external symbol: the variant matching the C prototype.
 use crate::pnp::PoSetPowerState;
@@ -354,11 +355,13 @@ pub static mut GUID_DEVICE_FAN: GUID = GUID {
 // states (PowerDeviceD0.., PowerSystemWorking..) come from the ddk imports.
 use crate::shared::*;
 
-pub const ACPI_D_STATE_COUNT: ULONG = 4;
+// acpi_bus.h's `power.states[4]`: the C loops to ACPI_D_STATE_COUNT, which the vendored
+// ACPICA makes 5 (D3_COLD), one past that array. Named for the array, not the macro.
+pub const ACPI_BUS_D_STATES: ULONG = 4;
 pub const ACPI_STATE_D0: ULONG = 0;
 pub const ACPI_STATE_D1: ULONG = 1;
 pub const ACPI_STATE_D2: ULONG = 2;
-pub const ACPI_STATE_D3: ULONG = 3;
+pub const ACPI_STATE_D3_HOT: ULONG = 3;
 
 // Values match acpica/include/acrestyp.h (LEVEL_SENSITIVE/POS_DECODE/
 // READ_ONLY_MEMORY are the 0-valued members of their pairs; TYPE_A/B/F are
@@ -773,7 +776,7 @@ pub unsafe extern "C" fn Bus_PDO_QueryDeviceCaps(
     (*deviceCapabilities).DeviceState[PowerSystemSleeping3 as usize] = PowerDeviceD3;
 
     i = 0;
-    while i < ACPI_D_STATE_COUNT && !device.is_null() {
+    while i < ACPI_BUS_D_STATES && !device.is_null() {
         if (*device).power.states[i as usize].flags.valid() != 0 {
             match i {
                 0 => {
@@ -2121,7 +2124,8 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
     DeviceCapabilities: PDEVICE_CAPABILITIES,
 ) -> NTSTATUS {
     let mut ioStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut pnpEvent: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut status: NTSTATUS;
     let targetObject: PDEVICE_OBJECT;
     let irpStack: PIO_STACK_LOCATION;
@@ -2133,7 +2137,7 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
     (*DeviceCapabilities).Address = !0u32;
     (*DeviceCapabilities).UINumber = !0u32;
 
-    KeInitializeEvent(&mut pnpEvent, _EVENT_TYPE_NotificationEvent, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0u8);
 
     targetObject = IoGetAttachedDeviceReference(DeviceObject);
 
@@ -2143,7 +2147,7 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
         core::ptr::null_mut(),
         0,
         core::ptr::null_mut(),
-        &mut pnpEvent,
+        event_ptr,
         &mut ioStatus,
     );
 
@@ -2161,13 +2165,9 @@ pub unsafe extern "C" fn Bus_GetDeviceCapabilities(
 
         status = IoCallDriver(targetObject, pnpIrp);
         if status == STATUS_PENDING {
-            KeWaitForSingleObject(
-                &mut pnpEvent as *mut _ as *mut core::ffi::c_void,
-                _KWAIT_REASON_Executive,
-                0i8,
-                0u8,
-                core::ptr::null_mut(),
-            );
+            with_token::<BelowDispatch, _>(|token| {
+                token.wait_event(event_ptr.cast(), |_| ())
+            });
             status = ioStatus.__bindgen_anon_1.Status;
         }
     }

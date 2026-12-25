@@ -364,7 +364,7 @@ mod _force_ke_macros_symbols {
     // 2026-05-08: `KiExitSystemCallDebugChecks` translated from
     // `ke_rust_shims.c` `_saved_*` outline to a direct Rust impl in
     // `ke-macros` (i386-only — FORCEINLINE in `trap_x.h`). No force-pull
-    // needed: the existing caller in `ke/i386/traphdlr.rs` already
+    // needed: its caller in the retired i386 kernel
     // references the bare stdcall name (`_KiExitSystemCallDebugChecks@8`).
     #[cfg(target_arch = "x86")]
     #[used]
@@ -1571,8 +1571,6 @@ mod _force_shim_symbols {
             fn KiGetGdtDescriptorBase();
             fn KiGetGdtEntry();
             fn KiInitGdtEntry();
-            fn KiRestoreXState();
-            fn KiSaveXState();
             fn KiSendEOI();
             fn KiSetGdtDescriptorBase();
             fn KiSetGdtDescriptorLimit();
@@ -1617,7 +1615,7 @@ mod _force_shim_symbols {
             KfRaiseIrql,
         ];
         #[used]
-        static REFS_C: [unsafe extern "C" fn(); 34] = [
+        static REFS_C: [unsafe extern "C" fn(); 32] = [
             KeGetPcr,
             KeMemoryBarrier,
             KeQueryInterruptHandler,
@@ -1625,8 +1623,6 @@ mod _force_shim_symbols {
             KiGetGdtDescriptorBase,
             KiGetGdtEntry,
             KiInitGdtEntry,
-            KiRestoreXState,
-            KiSaveXState,
             KiSendEOI,
             KiSetGdtDescriptorBase,
             KiSetGdtDescriptorLimit,
@@ -1666,9 +1662,3 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     // through the same panic-common body.
     panic_common::panic_common("ntoskrnl", info)
 }
-
-// At opt-level=0, the compiler emits .eh_frame data that references this symbol.
-// Since we use panic=abort, unwinding never occurs, but we still need the symbol.
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

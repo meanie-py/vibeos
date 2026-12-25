@@ -204,7 +204,7 @@ static mut default_channel_mask: [UINT32; 7] = [
     KSAUDIO_SPEAKER_5POINT1 as UINT32,
 ];
 
-static mut video_formats: [uncompressed_video_format; 34] = unsafe {
+static mut video_formats: [uncompressed_video_format; 34] =
     [
         uncompressed_video_format {
             subtype: &raw const MFVideoFormat_RGB1,
@@ -478,8 +478,7 @@ static mut video_formats: [uncompressed_video_format; 34] = unsafe {
             yuv: 0 as ::core::ffi::c_uchar,
             compression: (BI_RGB as i32),
         },
-    ]
-};
+    ];
 
 static mut known_rates: [frame_rate; 8] = [
     frame_rate {
@@ -3720,7 +3719,7 @@ unsafe extern "system" fn presentation_descriptor_SetBlob(
     let mut presentation_desc: *mut presentation_desc = impl_from_IMFPresentationDescriptor(iface);
 
     TRACE!(
-        "{:p}, {}, {:p}, {}.\n",
+        "%p, %s, %p, %u.\n",
         iface,
         debugstr_attr(key),
         buf,

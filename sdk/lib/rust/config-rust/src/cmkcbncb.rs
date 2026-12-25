@@ -13,7 +13,7 @@ use ntkrnl_sys::ddk::{
     CmpAcquireKcbLockExclusive, CmpAcquireKcbLockExclusiveByIndex,
     CmpAcquireTwoKcbLocksExclusiveByKey, CmpAddToDelayedClose,
     CmpAllocate, CmpAllocateKeyControlBlock, CmpCompareCompressedName,
-    CmpCompressedNameSize, CmpConvertKcbSharedToExclusive,
+    CmpConvertKcbSharedToExclusive,
     CmpDelayDerefKeyControlBlock, CmpFlushNotify, CmpFree,
     CmpFreeKeyControlBlock, CmpInitializeDelayedCloseTable,
     CmpReleaseKcbLock, CmpReleaseKcbLockByIndex, CmpReleaseKcbLockByKey,
@@ -30,6 +30,7 @@ use ntkrnl_sys::ddk::{
 use core::ffi::c_void;
 
 use ntkrnl_sys::opaque_ptr;
+use crate::cmapi::{KEY_HIVE_ENTRY, KEY_HIVE_EXIT};
 use crate::inlines::{HvGetCell, HvReleaseCell};
 // Type alias: bindgen renames the hash-table entry struct, but the C source
 // uses an internal alias `CmpHashTableEntry` for the same type.
@@ -252,36 +253,31 @@ pub unsafe extern "system" fn CmpInsertKeyHash(
 pub unsafe extern "system" fn CmpGetNameControlBlock(NodeName: PUNICODE_STRING) -> PCM_NAME_CONTROL_BLOCK {
     let NodeName = opaque_ptr(NodeName);
     let mut Ncb: PCM_NAME_CONTROL_BLOCK = core::ptr::null_mut();
-    let mut ConvKey: u32 = 0;
     let mut p: *mut u16;
     let mut pp: *mut u16;
     let mut i: u32;
-    let mut IsCompressed: u8 = 1u8;
     let mut Found: u8 = 0u8;
     let mut HashEntry: PCM_NAME_HASH;
     let mut NcbSize: u32;
-    let mut Length: u16;
 
-    p = (*NodeName).Buffer;
-    i = 0;
-    while i < (*NodeName).Length as u32 {
-        if *p != 0x5Cu16 {
-            ConvKey = COMPUTE_HASH_CHAR(ConvKey, *p);
-        }
-        p = p.offset(1);
-        i += core::mem::size_of::<u16>() as u32;
-    }
-
-    Length = ((*NodeName).Length / core::mem::size_of::<u16>() as u16) as u16;
-    i = 0;
-    while i < ((*NodeName).Length / core::mem::size_of::<u16>() as u16) as u32 {
-        if (*(*NodeName).Buffer.offset(i as isize)) > 0xFFu16 {
-            Length = (*NodeName).Length;
-            IsCompressed = 0u8;
-            break;
-        }
-        i += 1;
-    }
+    // CmpCreateKeyControlBlock supplies a stable parser component. Hash
+    // the original units and decide the cache encoding in the same pass.
+    let Ok((ConvKey, IsCompressed, Length)) = crate::cmparse::key_parts(*NodeName)
+        .with_units(|text| {
+            let mut hash = 0;
+            let mut compressed = true;
+            for &unit in text {
+                if unit != 0x5c {
+                    hash = COMPUTE_HASH_CHAR(hash, unit);
+                }
+                compressed &= unit <= 0xff;
+            }
+            let bytes = if compressed { text.len() } else { core::mem::size_of_val(text) };
+            (hash, compressed as u8, bytes as u16)
+        })
+    else {
+        return core::ptr::null_mut();
+    };
 
     CmpAcquireNcbLockExclusiveByKey(ConvKey);
 
@@ -671,10 +667,8 @@ pub unsafe extern "system" fn CmpCreateKeyControlBlock(
     let mut FoundKcb: PCM_KEY_CONTROL_BLOCK = core::ptr::null_mut();
     let mut NodeName: _UNICODE_STRING;
     let mut ConvKey: u32 = 0;
-    let mut i: u32;
     let mut IsFake: u8;
     let mut HashLock: u8;
-    let mut p: *mut u16;
 
     // C: HiveFlags & HIVE_IS_UNLOADING (0x20). 0x200 is not a HiveFlags bit at all,
     // so this guard never fired for any hive in any state.
@@ -690,22 +684,25 @@ pub unsafe extern "system" fn CmpCreateKeyControlBlock(
         ConvKey = (*Parent).__bindgen_anon_2.__bindgen_anon_1.ConvKey;
     }
 
+    // A captured parse component or the static registry root. End the
+    // borrow before advancing the descriptor or acquiring a hash lock.
     NodeName = *KeyName;
-
-    while NodeName.Length != 0 && (*NodeName.Buffer == 0x005C) {
-        NodeName.Buffer = NodeName.Buffer.offset(1);
-        NodeName.Length = NodeName.Length.wrapping_sub(2);
-    }
-
-    p = NodeName.Buffer;
-    i = 0;
-    while i < NodeName.Length as u32 {
-        if *p != 0x005C {
-            ConvKey = COMPUTE_HASH_CHAR(ConvKey, *p);
+    let Ok((skip, hash)) = crate::cmparse::key_parts(NodeName).with_units(|text| {
+        let skip = text.iter().take_while(|&&unit| unit == 0x5c).count();
+        let mut hash = ConvKey;
+        for &unit in &text[skip..] {
+            if unit != 0x5c {
+                hash = COMPUTE_HASH_CHAR(hash, unit);
+            }
         }
-        p = p.offset(1);
-        i = i.wrapping_add(2);
-    }
+        (skip, hash)
+    }) else {
+        return core::ptr::null_mut();
+    };
+    ConvKey = hash;
+    NodeName.Buffer = NodeName.Buffer.wrapping_add(skip);
+    NodeName.Length -= (skip * 2) as u16;
+    NodeName.MaximumLength -= (skip * 2) as u16;
 
     Kcb = CmpAllocateKeyControlBlock();
     if Kcb.is_null() {
@@ -842,32 +839,28 @@ pub unsafe extern "system" fn CmpConstructName(Kcb: PCM_KEY_CONTROL_BLOCK) -> PU
     let mut MyKcb: PCM_KEY_CONTROL_BLOCK;
     let mut KeyNode: PCM_KEY_NODE;
     let mut DeletedKey: u8 = 0u8;
-    let mut TargetBuffer: PWSTR;
-    let mut CurrentNameW: PWSTR;
-    let mut CurrentName: *mut u8;
-    let mut i: u32;
+    use crate::cmparse::key_name::{component_bytes, component_slot, fill_component};
 
     NameLength = 0;
     MyKcb = Kcb;
 
     while !MyKcb.is_null() {
         let nb = (*MyKcb).NameBlock;
-        if (*nb).Compressed == 0 {
-            NameLength = NameLength.wrapping_add((*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength);
-        } else {
-            NameLength = NameLength.wrapping_add(CmpCompressedNameSize(
-                (*nb).__bindgen_anon_1.__bindgen_anon_1.Name.as_mut_ptr(),
-                (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength as ULONG,
-            ));
-        }
-
-        NameLength = NameLength.wrapping_add(core::mem::size_of::<u16>() as u16);
+        // NameLength is always bytes. Only compressed cache entries use
+        // one byte per UTF-16 unit. Count each separator exactly once.
+        let stored = (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength;
+        let Some(total) = component_bytes(stored, (*nb).Compressed != 0)
+            .and_then(|bytes| NameLength.checked_add(bytes))
+        else {
+            return core::ptr::null_mut();
+        };
+        NameLength = total;
 
         MyKcb = (*MyKcb).ParentKcb;
     }
 
     let KeyName: PUNICODE_STRING = CmpAllocate(
-        (NameLength as u32).wrapping_add(core::mem::size_of::<_UNICODE_STRING>() as u32) as _,
+        (usize::from(NameLength) + core::mem::size_of::<_UNICODE_STRING>()) as _,
         1u8,
         0x20434d54u32,
     ) as PUNICODE_STRING;
@@ -877,10 +870,8 @@ pub unsafe extern "system" fn CmpConstructName(Kcb: PCM_KEY_CONTROL_BLOCK) -> PU
     }
 
     (*KeyName).Buffer = KeyName.offset(1) as PWSTR;
-    (*KeyName).Length = NameLength;
-    (*KeyName).MaximumLength = NameLength;
-
-    NameLength = 0;
+    // Publish the length only after filling every unit in the allocation.
+    let mut remaining = usize::from(NameLength) / 2;
     MyKcb = Kcb;
 
     while !MyKcb.is_null() {
@@ -907,54 +898,39 @@ pub unsafe extern "system" fn CmpConstructName(Kcb: PCM_KEY_CONTROL_BLOCK) -> PU
         }
 
         let nb = (*MyKcb).NameBlock;
-        NameLength = NameLength.wrapping_add(
-            ((*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength as u32)
-                .wrapping_add(1)
-                .wrapping_mul(core::mem::size_of::<u16>() as u32) as u16,
+        let cached = component_bytes(
+            (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength,
+            (*nb).Compressed != 0,
         );
-        TargetBuffer = ((*KeyName).Buffer as usize)
-            .wrapping_add(
-                ((*KeyName)
-                    .Length
-                    .wrapping_sub(NameLength)
-                    .wrapping_div(core::mem::size_of::<u16>() as u16)
-                    as usize)
-                    .wrapping_mul(core::mem::size_of::<u16>()),
-            ) as PWSTR;
-
-        *TargetBuffer = 0x005Cu16;
-
-        if (*nb).Compressed == 0 {
-            if ((*MyKcb).__bindgen_anon_5.Flags() & (0x00000001 | 0x00000002)) != 0 || KeyNode.is_null() {
-                CurrentNameW = (*nb).__bindgen_anon_1.__bindgen_anon_1.Name.as_mut_ptr();
+        // Preserve the cached spelling for roots, mounts and deleted keys: a hive
+        // root's own cell does not hold the name the hive is mounted under.
+        // Live cells carry their own compression flag, which need not agree
+        // with the cache encoding of a Latin-1 name.
+        let (source, stored, compressed) =
+            if ((*MyKcb).__bindgen_anon_5.Flags() & (KEY_HIVE_ENTRY | KEY_HIVE_EXIT)) != 0 || KeyNode.is_null() {
+                (
+                    core::ptr::addr_of!((*nb).__bindgen_anon_1.__bindgen_anon_1.Name).cast::<u8>(),
+                    (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength,
+                    (*nb).Compressed != 0,
+                )
             } else {
-                // KeyNode is #[repr(packed)] — get the field address via offset_of! to avoid
-                // creating an unaligned reference.
-                CurrentNameW = (KeyNode as *mut u8)
-                    .add(core::mem::offset_of!(_CM_KEY_NODE, Name)) as PWSTR;
-            }
+                (
+                    core::ptr::addr_of!((*KeyNode).Name).cast::<u8>(),
+                    core::ptr::addr_of!((*KeyNode).NameLength).read_unaligned(),
+                    core::ptr::addr_of!((*KeyNode).Flags).read_unaligned() & crate::cmapi::KEY_COMP_NAME != 0,
+                )
+            };
 
-            i = 0;
-            while i < (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength as u32 {
-                *TargetBuffer.offset((i.wrapping_add(1)) as isize) = *CurrentNameW;
-                CurrentNameW = CurrentNameW.offset(1);
-                i = i.wrapping_add(1);
-            }
-        } else {
-            if ((*MyKcb).__bindgen_anon_5.Flags() & (0x00000001 | 0x00000002)) != 0 || KeyNode.is_null() {
-                CurrentName = (*nb).__bindgen_anon_1.__bindgen_anon_1.Name.as_mut_ptr() as *mut u8;
-            } else {
-                CurrentName = (KeyNode as *mut u8)
-                    .add(core::mem::offset_of!(_CM_KEY_NODE, Name));
-            }
-
-            i = 0;
-            while i < (*nb).__bindgen_anon_1.__bindgen_anon_1.NameLength as u32 {
-                *TargetBuffer.offset((i.wrapping_add(1)) as isize) = *CurrentName as u16;
-                CurrentName = CurrentName.offset(1);
-                i = i.wrapping_add(1);
-            }
-        }
+        let slot = component_slot(remaining, cached, stored, compressed).filter(|range| {
+            // SAFETY: the cache or pinned hive cell supplies exactly stored
+            // initialized bytes, possibly unaligned. The slot lies in the
+            // still-unwritten prefix of the separate, private allocation.
+            let input = core::slice::from_raw_parts(source, usize::from(stored));
+            let target = core::slice::from_raw_parts_mut(
+                (*KeyName).Buffer.add(range.start).cast(), range.len(),
+            );
+            fill_component(target, input, compressed)
+        });
 
         if !KeyNode.is_null() {
             HvReleaseCell(
@@ -962,10 +938,21 @@ pub unsafe extern "system" fn CmpConstructName(Kcb: PCM_KEY_CONTROL_BLOCK) -> PU
                 (*MyKcb).__bindgen_anon_2.__bindgen_anon_1.KeyCell,
             );
         }
+        let Some(range) = slot else {
+            CmpFree(KeyName.cast(), 0);
+            return core::ptr::null_mut();
+        };
+        remaining = range.start;
 
         MyKcb = (*MyKcb).ParentKcb;
     }
 
+    if remaining != 0 {
+        CmpFree(KeyName.cast(), 0);
+        return core::ptr::null_mut();
+    }
+    (*KeyName).Length = NameLength;
+    (*KeyName).MaximumLength = NameLength;
     KeyName
 }
 

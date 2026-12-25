@@ -26,8 +26,9 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
+// WINAPI in the C: `extern "system"` (the translation's `extern "C"` is wrong on i386).
 static mut pPropVariantChangeType: Option<
-    unsafe extern "C" fn(
+    unsafe extern "system" fn(
         *mut PROPVARIANT,
         *const PROPVARIANT,
         PROPVAR_CHANGE_FLAGS,
@@ -90,9 +91,9 @@ pub struct property_data {
 
 pub const SECT_HDR_SIZE: usize = core::mem::size_of::<property_section_header>();
 const _: () = {
-    assert!(core::mem::size_of::<property_set_header>() == 28);
-    assert!(core::mem::size_of::<format_id_offset>() == 20);
-    assert!(core::mem::size_of::<property_data>() == 12);
+    core::assert!(core::mem::size_of::<property_set_header>() == 28);
+    core::assert!(core::mem::size_of::<format_id_offset>() == 20);
+    core::assert!(core::mem::size_of::<property_data>() == 12);
 };
 
 pub const PID_DICTIONARY_MSI: u32 = 0;
@@ -124,7 +125,7 @@ unsafe extern "C" fn get_type(uiProperty: UINT) -> UINT {
         PID_SUBJECT | PID_AUTHOR | PID_KEYWORDS | PID_COMMENTS | PID_TEMPLATE | PID_LASTAUTHOR | PID_REVNUMBER | PID_APPNAME | PID_TITLE => {
             return VT_LPSTR;
         }
-        PID_LASTPRINTED | PID_CREATE_DTM | PID_LASTSAVE_DTM => {
+        PID_LASTPRINTED | PID_CREATE_DTM | PID_LASTSAVE_DTM | PID_EDITTIME => {
             return VT_FILETIME;
         }
         PID_WORDCOUNT | PID_CHARCOUNT | PID_PAGECOUNT => {
@@ -166,7 +167,7 @@ unsafe extern "C" fn propvar_changetype(
     pPropVariantChangeType = ::core::mem::transmute::<
         *mut ::core::ffi::c_void,
         Option<
-            unsafe extern "C" fn(
+            unsafe extern "system" fn(
                 *mut PROPVARIANT,
                 *const PROPVARIANT,
                 PROPVAR_CHANGE_FLAGS,
@@ -247,6 +248,11 @@ unsafe extern "C" fn read_properties_from_data(
             as *mut property_data;
 
         /* check we don't run off the end of the data */
+        // `sz - dwOffset - 4` below underflowed for an offset past the end (Wine 4e576414).
+        if ((*idofs.offset(i as isize)).dwOffset as u64) + (::core::mem::size_of::<DWORD>() as u64) > sz as u64 {
+            ERR!("not enough data\n");
+            break;
+        }
         size = (sz.wrapping_sub((*idofs.offset(i as isize)).dwOffset) as usize)
             .wrapping_sub(::core::mem::size_of::<DWORD>() as usize) as DWORD;
         if ::core::mem::size_of::<DWORD>() as usize > size as usize
@@ -263,6 +269,11 @@ unsafe extern "C" fn read_properties_from_data(
 
         property.vt = (*propdata).type_ as VARTYPE;
         if (*propdata).type_ == VT_LPSTR {
+            // a zero length made `str[len - 1] = 0` write before the block (Wine e6eac2d1)
+            if (*(&raw mut (*propdata).u.str as *mut property_data_u_str)).len == 0 {
+                WARN!("zero length string\n");
+                break;
+            }
             let mut str: *mut ::core::ffi::c_char =
                 malloc((*(&raw mut (*propdata).u.str as *mut property_data_u_str)).len as size_t) as *mut ::core::ffi::c_char;
             memcpy(

@@ -1258,6 +1258,9 @@ unsafe extern "C" fn InstallMbrBootCodeToDisk(
     );
 }
 
+/// SYSTEM | HIDDEN | READONLY for the FreeLoader files (upstream f94c10416ee).
+const PROTECT_ATTRIBS: ULONG = FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_READONLY;
+
 unsafe extern "C" fn InstallBootloaderFiles(
     SystemRootPath: PCUNICODE_STRING,
     SourceRootPath: PCUNICODE_STRING,
@@ -1299,6 +1302,9 @@ unsafe extern "C" fn InstallBootloaderFiles(
         return Status;
     }
 
+    // Upstream f94c10416ee: protect the file; optional, so errors are ignored.
+    crate::setuplib::filesup::SetupSetFileAttributes(DstPath.as_ptr(), PROTECT_ATTRIBS);
+
     CombinePaths(
         SrcPath.as_mut_ptr(),
         (ARRAYSIZE!(SrcPath)) as _,
@@ -1331,6 +1337,9 @@ unsafe extern "C" fn InstallBootloaderFiles(
         );
         return Status;
     }
+
+    // Upstream f94c10416ee: protect the file; optional, so errors are ignored.
+    crate::setuplib::filesup::SetupSetFileAttributes(DstPath.as_ptr(), PROTECT_ATTRIBS);
 
     return STATUS_SUCCESS;
 }
@@ -2351,11 +2360,7 @@ pub unsafe extern "system" fn InstallBootcodeToRemovable(
 
     Status = GetDeviceInfo_UStr(&mut RootDrive, core::ptr::null_mut(), &mut DeviceInfo);
     if ((NT_SUCCESS!(Status)) == 0) {
-        static mut DeviceFloppy: _UNICODE_STRING = _UNICODE_STRING {
-            Length: 0,
-            MaximumLength: 0,
-            Buffer: RUSTCONV_WSTR_CB94D5A2FA8B.as_ptr() as *mut u16,
-        };
+        static mut DeviceFloppy: _UNICODE_STRING = RTL_CONSTANT_STRING!("\\Device\\Floppy");
 
         DPRINT1!(
             b"FileFsDeviceInformation failed (Status 0x%08lx)\n\0".as_ptr() as *const i8,

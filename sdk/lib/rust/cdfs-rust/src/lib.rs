@@ -72,6 +72,7 @@ pub mod strucsup;
 pub mod verfysup;
 pub mod volinfo;
 pub mod workque;
+pub mod filobsup; // filobsup.c, Haiku 5.5 (2026-12-07 buy)
 pub mod write;
 
 // staticlib (libcdfs_rust.a) needs a panic handler + eh personality (no_std cohab),
@@ -81,7 +82,3 @@ pub mod write;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

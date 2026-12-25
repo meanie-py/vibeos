@@ -76,6 +76,7 @@ fn on_path(env: &Environment, exe: &str) -> bool {
 }
 
 /// `run_difftests`: each harness in its own cargo invocation. True iff all green.
+/// For `arch == "i686"` only the harnesses ported to it run, and a stage names the rest.
 fn run_difftests(
     repo: &Path,
     env: &Environment,
@@ -83,12 +84,29 @@ fn run_difftests(
     crates: Option<&[String]>,
     cases: &[String],
     test_target: &str,
+    arch: &str,
 ) -> Result<bool> {
     let ws = repo.join("sdk/lib/rust");
-    let names = match crates {
+    let mut names = match crates {
         Some(c) => c.to_vec(),
         None => difftest::discover(repo),
     };
+    if arch == "i686" {
+        let (ready, not): (Vec<String>, Vec<String>) =
+            names.into_iter().partition(|n| difftest::i686_ready(repo, n));
+        names = ready;
+        // Not a silent subset: the harnesses i686 does not grade are named every run.
+        run.add(Stage::new(
+            "i686-scope",
+            "ok",
+            &format!(
+                "{} harness(es) on {}; not ported (no `i686 = true`): {}",
+                names.len(),
+                difftest::I686,
+                if not.is_empty() { not.join(", ") } else { "none".into() }
+            ),
+        ));
+    }
     if names.is_empty() {
         run.add(Stage::new(
             "discover",
@@ -102,7 +120,7 @@ fn run_difftests(
         return Ok(false);
     }
     let mut all_ok = true;
-    for build in difftest::plan(repo, &names, cases, test_target) {
+    for build in difftest::plan(repo, &names, cases, test_target, arch) {
         let name = build["name"].as_str().unwrap_or("").to_owned();
         let cp = run.command(
             repo,
@@ -129,8 +147,19 @@ fn run_difftests(
     Ok(all_ok)
 }
 
-/// `vibeos-cli difftest [--only NAME[,NAME]] [--case NAME ... --test-target T]`.
+/// `vibeos-cli difftest [--only NAME[,NAME]] [--case NAME ... --test-target T]
+/// [--arch host|i686|all]`.
 pub fn difftest(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let arch = args["arch"].as_str().unwrap_or("host");
+    let arches: &[&str] = match arch {
+        "host" => &["host"],
+        "i686" => &["i686"],
+        "all" => &["host", "i686"],
+        other => {
+            println!("unknown --arch {other}: host, i686 or all");
+            return Ok(2);
+        }
+    };
     let mut only: Option<Vec<String>> = None;
     if let Some(raw) = args["only"].as_str().filter(|s| !s.is_empty()) {
         let known = difftest::discover(repo);
@@ -153,6 +182,22 @@ pub fn difftest(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
             println!("known: {}", if k.is_empty() { "(none)" } else { &k });
             return Ok(2);
         }
+        if arch == "i686" {
+            // `--only` names what to grade; on i686 a harness that was never ported would
+            // run nothing and read as green, so refuse it instead.
+            let unported: Vec<&str> = wanted
+                .iter()
+                .filter(|c| !difftest::i686_ready(repo, c))
+                .map(String::as_str)
+                .collect();
+            if !unported.is_empty() {
+                println!(
+                    "not ported to i686 (no `i686 = true` in [package.metadata.difftest]): {}",
+                    unported.join(", ")
+                );
+                return Ok(2);
+            }
+        }
         only = Some(wanted);
     }
     let cases: Vec<String> = args["case"]
@@ -172,12 +217,26 @@ pub fn difftest(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     // The oracle's own inputs first. The harnesses still run afterwards, so one command
     // reports both facts rather than hiding the second behind the first.
     let fresh = check_generated(repo, env, &mut run)?;
-    let ok = if cases.is_empty() {
-        run_difftests(repo, env, &mut run, only.as_deref(), &[], "diff")?
-    } else {
-        let target = args["test_target"].as_str().unwrap_or("diff");
-        run_difftests(repo, env, &mut run, only.as_deref(), &cases, target)?
-    };
+    let target = args["test_target"].as_str().unwrap_or("diff");
+    let mut ok = true;
+    for a in arches {
+        let (c, t): (&[String], &str) = if cases.is_empty() { (&[], "diff") } else { (&cases, target) };
+        // Under `all`, a harness that names an i686 target (seh, kbdimage32, rpcrt4-ndr32)
+        // is i686-only: grade it in the i686 pass, not twice.
+        let crates: Option<Vec<String>> = if arch == "all" && *a == "host" {
+            let base = only.clone().unwrap_or_else(|| difftest::discover(repo));
+            Some(
+                base.into_iter()
+                    .filter(|n| {
+                        !difftest::crate_target(repo, n).is_some_and(|t| t.starts_with("i686"))
+                    })
+                    .collect(),
+            )
+        } else {
+            only.clone()
+        };
+        ok &= run_difftests(repo, env, &mut run, crates.as_deref(), c, t, a)?;
+    }
     if !fresh {
         run.classification = "DIFFTEST_STALE_ORACLE".into();
     } else if !ok {

@@ -23,6 +23,7 @@ sdk/lib/rust/kernel32-rust/src/string/sortkey.rs: fn compare_unicode_weights: `c
 sdk/lib/rust/msi-rust/src/msi/dialog.rs: fn dialog_vcl_add_drives: `continue` skips the while loop's trailing `i` update
 sdk/lib/rust/msi-rust/src/msi/streams.rs: fn load_streams: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/msi-rust/src/msi/string.rs: fn msi_load_string_table: `continue` skips the while loop's trailing `offset` update
+sdk/lib/rust/msvfw32-rust/src/msvfw32/msvideo_main.rs: fn enum_compressors: `continue` skips the while loop's trailing `total` update
 sdk/lib/rust/msxml3-rust/src/msxml3/element.rs: fn variant_from_dt: `continue` skips the while loop's trailing `len_0` update
 sdk/lib/rust/netcfgx-rust/src/netcfgx/netinstall.rs: fn ScanForInfFile: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/ntdll-rust/src/ldr/ldrinit.rs: fn LdrpInitializeTls: `continue` skips the while loop's trailing `LdrpNumberOfTlsEntries` update
@@ -47,11 +48,16 @@ sdk/lib/rust/serial-rust/src/rw.rs: fn SerialWrite: `continue` skips the while l
 sdk/lib/rust/shell32-rust/src/layout.rs: fn _layout_InitLayouts: `continue` skips the while loop's trailing `(*pInfo).m_margin2.cy` update
 sdk/lib/rust/shell32-rust/src/query_associations.rs: fn string_cch_format_one_w: `continue` skips the while loop's trailing `input` update
 sdk/lib/rust/shell32-rust/src/wine/shellord.rs: fn SHCreatePropSheetExtArrayEx: loop ends in a do-while condition that `continue` skips
-sdk/lib/rust/shell32-rust/src/wine/shellpath.rs: fn PathQualifyExW: `continue` skips the while loop's trailing `*pch_path` update
 sdk/lib/rust/sysdm-rust/src/sysdm/userprofile.rs: fn GetProfileSize: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/syssetup-rust/src/syssetup/netinstall.rs: fn ScanForInfFile: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/syssetup-rust/src/syssetup/security.rs: fn ApplyAuditEvents: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/tapi32-rust/src/tapi32/line.rs: fn lineGetTranslateCapsA: `continue` skips the while loop's trailing `pCardEntry` update
+sdk/lib/rust/tapi32-rust/src/tapi32/line.rs: fn lineGetTranslateCapsA: `continue` skips the while loop's trailing `pLocEntry` update
 sdk/lib/rust/umpnpmgr-rust/src/umpnpmgr/event.rs: fn PnpEventThread: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_password: `continue` skips the while loop's trailing `*ptr` update
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_path_hierarchical: `continue` skips the while loop's trailing `*ptr` update
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_reg_name: `continue` skips the while loop's trailing `*ptr` update
+sdk/lib/rust/urlmon-rust/src/urlmon/uri.rs: fn parse_username: `continue` skips the while loop's trailing `*ptr` update
 sdk/lib/rust/user32-rust/src/controls/edit.rs: fn EDIT_BuildLineDefs_ML: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/user32-rust/src/controls/scrollbar.rs: fn ScrollTrackScrollBar_impl: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/user32-rust/src/windows/mdi.rs: fn CascadeWindows: `continue` skips the while loop's trailing `ret` update
@@ -59,3 +65,4 @@ sdk/lib/rust/win32k-rust/src/freetype.rs: fn IntDeleteRegFontEntries: loop ends 
 sdk/lib/rust/win32k-rust/src/gradient.rs: fn IntEngGradientFillRect: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/win32k-rust/src/ntmouse.rs: fn NtUserGetMouseMovePointsEx: loop ends in a do-while condition that `continue` skips
 sdk/lib/rust/win32k-rust/src/window.rs: fn NtUserBuildHwndList: loop ends in a do-while condition that `continue` skips
+sdk/lib/rust/mshtml-rust/src/mshtml/conpoint.rs: fn EnumConnections_Next: `continue` skips the while loop's trailing `fetched` update

@@ -10,6 +10,7 @@
 #![cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 #![allow(non_snake_case, non_upper_case_globals, dead_code, unused_unsafe, unused_imports, unused_variables, unused_mut)]
 
+use ntkrnl_sys::hal_ddk::_CM_SHARE_DISPOSITION_CmResourceShareShared as CmResourceShareShared;
 use ntkrnl_sys::hal_ddk::{
     BOOLEAN, CCHAR, HANDLE, KIRQL, KSPIN_LOCK, NTSTATUS, PVOID, UCHAR, ULONG, ULONG_PTR, USHORT,
     BUS_HANDLER, CM_FULL_RESOURCE_DESCRIPTOR, CM_PARTIAL_RESOURCE_DESCRIPTOR, CM_RESOURCE_LIST,
@@ -339,18 +340,11 @@ unsafe fn KeRaiseIrql(new_irql: KIRQL, old_irql: PKIRQL) {
     core::arch::asm!("mov cr8, {}", in(reg) new, options(nomem, nostack, preserves_flags));
 }
 
-// KeAcquireSpinLockAtDpcLevel is a kernel macro/inline, NOT a linkable symbol
-// (declaring it in an extern block leaks an unresolved import — fatal under
-// `--features minihal` where ntoskrnl is not linked). Under UP + DUMMY_PSEH it
-// collapses to a no-op: the C call sites here always immediately follow
-// `KeRaiseIrql(HIGH_LEVEL, OldIrql)` which performs the actual serialization,
-// and the matching release path calls the real `KeReleaseSpinLock` (which
-// lowers IRQL). This is identical for the minihal and non-minihal builds —
-// pcibus.c's `HalpPCISynchronizeType{1,2}` are in the common region (above the
-// first `#ifndef _MINIHAL_` at C:603), so they are compiled under -D_MINIHAL_
-// too and the spinlock acquire is the same no-op there.
-#[inline(always)]
-unsafe fn KeAcquireSpinLockAtDpcLevel(_spin_lock: *mut KSPIN_LOCK) {}
+// The HAL's own acquire, because the Ke* export doesn't link under `--features minihal`. It excludes
+// other CPUs on halmp and is a fence in FreeLDR. This was an empty fn, on the reasoning that raising
+// to HIGH_LEVEL serializes; that holds on one CPU only. Config access is two port steps (address to
+// CF8, data through CFC), so two CPUs could interleave and reach each other's device.
+use super::spinlock::kx_acquire_spinlock;
 
 // RtlCopyMemory is a memmove-style macro in C; on i386 it's not exported.
 // Use core::ptr::copy_nonoverlapping for non-overlapping copies (used in
@@ -408,7 +402,7 @@ pub unsafe extern "system" fn HalpPCISynchronizeType1(
     
     /* Acquire the lock */
     KeRaiseIrql(HIGH_LEVEL as KIRQL, OldIrql);
-    KeAcquireSpinLockAtDpcLevel(&raw mut HalpPCIConfigLock);
+    kx_acquire_spinlock(&raw mut HalpPCIConfigLock);
 }
 
 #[no_mangle]
@@ -457,7 +451,7 @@ pub unsafe extern "system" fn HalpPCISynchronizeType2(
     (*PciCfg).u.bits.set_AddressBase((*BusData).Config.Type2.Base as u16);
 
     KeRaiseIrql(HIGH_LEVEL as u8, OldIrql);
-    KeAcquireSpinLockAtDpcLevel(&raw mut HalpPCIConfigLock);
+    kx_acquire_spinlock(&raw mut HalpPCIConfigLock);
 
     PciCfg2Cse.u.AsUCHAR = 0;
     PciCfg2Cse.u.bits.set_Enable(1);
@@ -1483,7 +1477,7 @@ pub unsafe extern "system" fn HalpAssignPCISlotResources(
         && 0xFF != PciConfig.u.type0.InterruptLine
     {
         (*Descriptor).Type = CmResourceTypeInterrupt as u8;
-        (*Descriptor).ShareDisposition = 2;
+        (*Descriptor).ShareDisposition = CmResourceShareShared as u8;
         (*Descriptor).Flags = CM_RESOURCE_INTERRUPT_LEVEL_SENSITIVE;
         (*Descriptor).u.Interrupt.Level = PciConfig.u.type0.InterruptLine as ULONG;
         (*Descriptor).u.Interrupt.Vector = PciConfig.u.type0.InterruptLine as ULONG;

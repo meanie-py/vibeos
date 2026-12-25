@@ -274,6 +274,7 @@ pub type PCM_FRAMEBUF_DEVICE_DATA = *mut CM_FRAMEBUF_DEVICE_DATA;
 
 // ---- device extension ----
 
+// nolint: struct-vs-clang (Rust-only: sysfb.c is not compiled; the Rust port keeps it in the static DISPLAY, no longer a device extension, and only sysfb-rust reads it (clients go through IOCTLs); adds Headless)
 #[repr(C)]
 pub struct SYSFB_DEVICE_EXTENSION {
     pub FrameBufferPhysical: PHYSICAL_ADDRESS,
@@ -1161,195 +1162,21 @@ unsafe extern "system" fn SysFbDeviceControl(DeviceObject: PDEVICE_OBJECT, Irp: 
 
 // ---- Discover framebuffer from ARC config tree ----
 
-/// Append `value` in decimal at `at`; returns the new end.
-fn push_decimal(buf: &mut [u16], mut at: usize, value: u32) -> usize {
-    let mut digits = [0u16; 10];
-    let mut v = value;
-    let mut k = 0;
-    loop {
-        digits[k] = b'0' as u16 + (v % 10) as u16;
-        k += 1;
-        v /= 10;
-        if v == 0 {
-            break;
-        }
-    }
-    while k > 0 {
-        k -= 1;
-        buf[at] = digits[k];
-        at += 1;
-    }
-    at
-}
-
 unsafe fn SysFbDiscoverFramebuffer(DevExt: PSYSFB_DEVICE_EXTENSION) -> NTSTATUS {
-    let mut Status: NTSTATUS;
-    let mut hDisplay: HANDLE = core::ptr::null_mut();
-    let mut ObjectAttributes: OBJECT_ATTRIBUTES = core::mem::zeroed();
-    let mut KeyName: _UNICODE_STRING = core::mem::zeroed();
-    let mut ValueName: _UNICODE_STRING = core::mem::zeroed();
-    let mut ResultLength: ULONG = 0;
-    let mut Found = false;
-
-    // ARC config tree: HARDWARE\DESCRIPTION\System\MultifunctionAdapter
-    //   \<N>\DisplayController\<M>. The loader hangs the display off its ISA
-    // (BIOS) or UEFI adapter, and N counts every adapter written before it: the
-    // PCI BIOS key plus ONE PER PCI BUS, then ACPI. A board with a few bridges
-    // (the OptiPlex 9020's root ports) puts it at 4 or later, past the 0..3 this
-    // used to try, and the boot ended in BUGCHECK 0xB4 with a working VBE
-    // framebuffer described in the tree. Walk every index the loader could use.
-    // (No RtlStringCchPrintfW in ntkrnl-sys: the path is assembled by hand.)
-    let prefix = wsz!(b"\\Registry\\Machine\\HARDWARE\\DESCRIPTION\\System\\MultifunctionAdapter\\");
-    let middle = wsz!(b"\\DisplayController\\");
-    let mut path: [u16; 128] = [0; 128];
-
-    'outer: for AdapterIdx in 0u32..64 {
-        for InstanceIdx in 0u32..2 {
-            let mut n = 0usize;
-            for &c in &prefix[..prefix.len() - 1] {
-                path[n] = c;
-                n += 1;
-            }
-            n = push_decimal(&mut path, n, AdapterIdx);
-            for &c in &middle[..middle.len() - 1] {
-                path[n] = c;
-                n += 1;
-            }
-            n = push_decimal(&mut path, n, InstanceIdx);
-            path[n] = 0;
-
-            RtlInitUnicodeString(&mut KeyName, path.as_ptr());
-            InitializeObjectAttributes(
-                &mut ObjectAttributes,
-                &mut KeyName,
-                OBJ_CASE_INSENSITIVE | OBJ_KERNEL_HANDLE,
-                core::ptr::null_mut(),
-                core::ptr::null_mut(),
-            );
-            Status = ZwOpenKey(&mut hDisplay, KEY_READ, &mut ObjectAttributes);
-            if NT_SUCCESS(Status) {
-                DPRINT1!("[sysfb] Found DisplayController at adapter %lu instance %lu\n",
-                    AdapterIdx, InstanceIdx);
-                Found = true;
-                break 'outer;
-            }
-        }
-    }
-
-    if !Found {
-        DPRINT1!("[sysfb] DisplayController not found in ARC config tree\n");
+    let Some(found) = bootfb_rust::find() else {
+        DPRINT1!("[sysfb] No framebuffer described in the ARC config tree\n");
         return STATUS_NOT_FOUND;
-    }
-
-    // Read "Configuration Data" value
-    let cfgdata = wsz!(b"Configuration Data");
-    RtlInitUnicodeString(&mut ValueName, cfgdata.as_ptr());
-    Status = ZwQueryValueKey(
-        hDisplay,
-        &mut ValueName,
-        KeyValuePartialInformation,
-        core::ptr::null_mut(),
-        0,
-        &mut ResultLength,
-    );
-    if Status != STATUS_BUFFER_TOO_SMALL && Status != STATUS_BUFFER_OVERFLOW {
-        DPRINT1!("[sysfb] No Configuration Data value: 0x%08lx\n", Status as u32);
-        ZwClose(hDisplay);
-        return STATUS_NOT_FOUND;
-    }
-
-    let BufferSize = ResultLength;
-    let Buffer = ExAllocatePoolWithTag(PagedPool, BufferSize as _, TAG_SYSFB) as *mut u8;
-    if Buffer.is_null() {
-        ZwClose(hDisplay);
-        return STATUS_INSUFFICIENT_RESOURCES;
-    }
-
-    Status = ZwQueryValueKey(
-        hDisplay,
-        &mut ValueName,
-        KeyValuePartialInformation,
-        Buffer as PVOID,
-        BufferSize,
-        &mut ResultLength,
-    );
-    ZwClose(hDisplay);
-
-    if !NT_SUCCESS(Status) {
-        DPRINT1!("[sysfb] Failed to read Configuration Data: 0x%08lx\n", Status as u32);
-        ExFreePoolWithTag(Buffer as PVOID, TAG_SYSFB);
-        return Status;
-    }
-
-    let ValueInfo = Buffer as PKEY_VALUE_PARTIAL_INFORMATION;
-    if ((*ValueInfo).DataLength as usize) < core::mem::size_of::<CM_FULL_RESOURCE_DESCRIPTOR>() {
-        DPRINT1!("[sysfb] Configuration Data too small: %lu bytes\n", (*ValueInfo).DataLength);
-        ExFreePoolWithTag(Buffer as PVOID, TAG_SYSFB);
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    let FullResDesc = core::ptr::addr_of!((*ValueInfo).Data) as PCM_FULL_RESOURCE_DESCRIPTOR;
-    let PartialList = core::ptr::addr_of!((*FullResDesc).PartialResourceList) as *const CM_PARTIAL_RESOURCE_LIST;
-    let count = (*PartialList).Count;
-
-    DPRINT1!("[sysfb] Configuration Data: %lu partial descriptors\n", count);
-
-    let mut FrameBufferOffset: ULONG = 0;
-    let mut i: u32 = 0;
-    while i < count {
-        // PartialDescriptors is a flexible array of CM_PARTIAL_RESOURCE_DESCRIPTOR.
-        let PartialDesc: PCM_PARTIAL_RESOURCE_DESCRIPTOR =
-            core::ptr::addr_of!((*PartialList).PartialDescriptors) as PCM_PARTIAL_RESOURCE_DESCRIPTOR;
-        let PartialDesc = PartialDesc.add(i as usize);
-
-        if (*PartialDesc).Type == CmResourceTypeMemory as u8 {
-            (*DevExt).FrameBufferPhysical.QuadPart = (*PartialDesc).u.Memory.Start.QuadPart;
-            (*DevExt).FrameBufferSize = (*PartialDesc).u.Memory.Length;
-            DPRINT1!("[sysfb] Memory resource: size=0x%lx\n", (*DevExt).FrameBufferSize);
-        } else if (*PartialDesc).Type == CmResourceTypeDeviceSpecific as u8 {
-            // The CM_FRAMEBUF_DEVICE_DATA follows immediately after this descriptor.
-            let FramebufData = PartialDesc.add(1) as PCM_FRAMEBUF_DEVICE_DATA;
-            FrameBufferOffset = (*FramebufData).FrameBufferOffset;
-            (*DevExt).ScreenWidth = (*FramebufData).ScreenWidth;
-            (*DevExt).ScreenHeight = (*FramebufData).ScreenHeight;
-            (*DevExt).PixelsPerScanLine = (*FramebufData).PixelsPerScanLine;
-            (*DevExt).BitsPerPixel = (*FramebufData).BitsPerPixel;
-            (*DevExt).RedMask = (*FramebufData).PixelMasks.RedMask;
-            (*DevExt).GreenMask = (*FramebufData).PixelMasks.GreenMask;
-            (*DevExt).BlueMask = (*FramebufData).PixelMasks.BlueMask;
-            (*DevExt).ScreenStride = (*DevExt).PixelsPerScanLine * ((*DevExt).BitsPerPixel / 8);
-            DPRINT1!("[sysfb] Display: %lux%lu, %lu BPP, stride=%lu\n",
-                (*DevExt).ScreenWidth, (*DevExt).ScreenHeight, (*DevExt).BitsPerPixel, (*DevExt).ScreenStride);
-        }
-        i += 1;
-    }
-
-    ExFreePoolWithTag(Buffer as PVOID, TAG_SYSFB);
-
-    if (*DevExt).FrameBufferPhysical.QuadPart == 0 || (*DevExt).ScreenWidth == 0 {
-        DPRINT1!("[sysfb] Incomplete framebuffer info from ARC tree\n");
-        return STATUS_NOT_FOUND;
-    }
-
-    // The memory resource is the whole video RAM; the visible frame starts
-    // FrameBufferOffset into it (framebuf.h, and how bootvid maps it).
-    if FrameBufferOffset != 0 {
-        if (*DevExt).FrameBufferSize != 0 && FrameBufferOffset >= (*DevExt).FrameBufferSize {
-            DPRINT1!("[sysfb] FrameBufferOffset 0x%lx is past the 0x%lx-byte memory resource\n",
-                FrameBufferOffset, (*DevExt).FrameBufferSize);
-            return STATUS_INVALID_PARAMETER;
-        }
-        (*DevExt).FrameBufferPhysical.QuadPart += FrameBufferOffset as i64;
-        if (*DevExt).FrameBufferSize != 0 {
-            (*DevExt).FrameBufferSize -= FrameBufferOffset;
-        }
-        DPRINT1!("[sysfb] Visible frame at offset 0x%lx into the memory resource\n", FrameBufferOffset);
-    }
-
-    if (*DevExt).FrameBufferSize == 0 {
-        (*DevExt).FrameBufferSize = (*DevExt).ScreenStride * (*DevExt).ScreenHeight;
-    }
-
+    };
+    (*DevExt).FrameBufferPhysical.QuadPart = found.physical as _;
+    (*DevExt).FrameBufferSize = found.size;
+    (*DevExt).ScreenWidth = found.width;
+    (*DevExt).ScreenHeight = found.height;
+    (*DevExt).PixelsPerScanLine = found.stride;
+    (*DevExt).BitsPerPixel = found.bits_per_pixel;
+    (*DevExt).ScreenStride = found.stride * (found.bits_per_pixel / 8);
+    (*DevExt).RedMask = found.red;
+    (*DevExt).GreenMask = found.green;
+    (*DevExt).BlueMask = found.blue;
     STATUS_SUCCESS
 }
 
@@ -1433,7 +1260,9 @@ unsafe fn SysFbWriteServiceConfig(DevExt: PSYSFB_DEVICE_EXTENSION) -> NTSTATUS {
     let device0 = wsz!(b"Device0");
     let installed = wsz!(b"InstalledDisplayDrivers");
     let descr_name = wsz!(b"Device Description");
-    let descr_val = wsz!(b"QEMU Framebuffer");
+    // The name display.inf gives the device (SysFb.DeviceDesc). This used to say "QEMU
+    // Framebuffer", which EnumDisplayDevices then reported on the OptiPlex's Intel iGPU too.
+    let descr_val = wsz!(b"Firmware framebuffer");
     // "framebuf\0\0" — double-NUL-terminated MULTI_SZ. wsz! adds the final
     // NUL; the inner one terminates the single string, the wsz NUL is the
     // list terminator.

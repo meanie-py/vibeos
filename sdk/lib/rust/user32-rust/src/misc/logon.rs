@@ -50,7 +50,7 @@ pub unsafe extern "system" fn RegisterServicesProcess(ServicesProcessId: DWORD) 
         core::ptr::addr_of_mut!(ApiMessage) as PCSR_API_MESSAGE,
         core::ptr::null_mut(),
         CSR_CREATE_API_NUMBER(USERSRV_SERVERDLL_INDEX, UserpRegisterServicesProcess),
-        core::mem::size_of_val(&*RegisterServicesProcessRequest) as u32,
+        core::mem::size_of::<USER_REGISTER_SERVICES_PROCESS>() as u32,
     );
 
     if !NT_SUCCESS(ApiMessage.Status) {

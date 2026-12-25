@@ -32,7 +32,9 @@ pub const OURS_REFERENCE: &[(&str, &str)] = &[
     ("chkstk", "sdk/lib/crt/CMakeFiles/chkstk.dir"),
     ("wine", "sdk/lib/libwine/CMakeFiles/wine.dir"),
     ("setjmp", "sdk/lib/vcruntime/CMakeFiles/setjmp.dir"),
-    ("pseh", "sdk/lib/pseh/CMakeFiles/pseh.dir"),
+    // The whole dir: dummy.c's globals are a Rust object in rust-objects/ (add_rust_object),
+    // the i386 asm in CMakeFiles/pseh.dir; amd64/arm64 pseh.dir holds nothing now.
+    ("pseh", "sdk/lib/pseh"),
 ];
 
 fn re(p: &'static str) -> &'static Regex {
@@ -48,7 +50,46 @@ const ARCH_TAGS: &[(&str, &[&str])] = &[
     ("arm64", &["arm64", "win64"]),
 ];
 
+/// The Rust archive ucrtbase.dll's last link read, and the directory its own objects are in.
+///
+/// A cell-cache hit links nothing, and its depfile leaves out everything under the cell's own
+/// target dir. Its copies are then in `<release>/ucrtbase-cargo.cell-objs/body/` (vibeos-test's
+/// cell_cache.rs), beside the hit's `ucrtbase.exe.cell-cache` marker; a real build deletes both.
 pub fn cell_link(root: &Path, build: &Path) -> Option<(PathBuf, PathBuf)> {
+    real_link(root, build).or_else(|| restored_link(root, build))
+}
+fn restored_link(root: &Path, build: &Path) -> Option<(PathBuf, PathBuf)> {
+    let arch = build.file_name()?.to_str()?.strip_prefix("build-")?;
+    let shard = format!("cell-link-v1-{arch}-");
+    let list = |d: &Path| {
+        std::fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect::<Vec<_>>()
+    };
+    // Of several shards' markers, the newest is the last hit.
+    list(&root.join("sdk/lib/rust/target"))
+        .iter()
+        .filter(|d| {
+            d.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with(&shard))
+        })
+        .flat_map(|d| list(d))
+        .map(|triple| triple.join("release"))
+        .filter_map(|release| {
+            let body = release.join("ucrtbase-cargo.cell-objs/body");
+            let archive = body.join("libcrt_shared_cargo.a");
+            let hit = std::fs::metadata(release.join("ucrtbase.exe.cell-cache"))
+                .and_then(|m| m.modified())
+                .ok()?;
+            archive.is_file().then_some((hit, (archive, body)))
+        })
+        .max_by_key(|(hit, _)| *hit)
+        .map(|(_, link)| link)
+}
+fn real_link(root: &Path, build: &Path) -> Option<(PathBuf, PathBuf)> {
     let dep = std::fs::read_to_string(build.join("dll/win32/ucrtbase/ucrtbase.dll.d")).ok()?;
     let real = |t: &str| match t.strip_prefix("/tmp/vibeos/") {
         Some(rest) => root.join(rest),
@@ -76,6 +117,10 @@ pub fn cell_own_objects(root: &Path, build: &Path) -> Vec<PathBuf> {
     let Some((_, out)) = cell_link(root, build) else {
         return Vec::new();
     };
+    let restored = out.join("module_stubs.o");
+    if restored.is_file() {
+        return vec![restored];
+    }
     let mut found: Vec<PathBuf> = objects_under(&out.join("objs"))
         .into_iter()
         .filter(|p| {

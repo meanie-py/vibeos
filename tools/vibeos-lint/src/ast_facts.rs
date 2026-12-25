@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn clang_path(root: &Path) -> Result<PathBuf, String> {
+pub(crate) fn clang_path(root: &Path) -> Result<PathBuf, String> {
     let mut candidates = vec![root.to_path_buf()];
     if let Some(parent) = root.parent() {
         let mut siblings = std::fs::read_dir(parent)

@@ -147,7 +147,7 @@ unsafe extern "system" fn ServiceControlHandler(
             ERROR_SUCCESS
         }
         _ => {
-            TRACE!("  Control {} received\n", dwControl);
+            TRACE!("  Control %lu received\n", dwControl);
             ERROR_CALL_NOT_IMPLEMENTED
         }
     }

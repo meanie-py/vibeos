@@ -16,7 +16,7 @@ if "--version" in sys.argv:
 args = sys.argv[1:]
 qmp = args[args.index("-qmp") + 1].split("unix:", 1)[1].split(",", 1)[0]
 serial = args[args.index("-chardev") + 1].split("path=", 1)[1].split(",", 1)[0]
-events = Path(os.environ["CP_EVENTS"])
+events = Path(os.environ["VIBEOS_FAKE_CP_EVENTS"])
 
 
 def event(name):
@@ -29,7 +29,7 @@ server.bind(qmp)
 server.listen()
 ser = socket.socket(socket.AF_UNIX)
 ser.connect(serial)
-ser.sendall(os.environ.get("CP_SERIAL", "READY\n").encode())
+ser.sendall(os.environ.get("VIBEOS_FAKE_CP_SERIAL", "READY\n").encode())
 
 
 def monitor():
@@ -42,16 +42,25 @@ def monitor():
         result = {}
         if op == "human-monitor-command":
             op = request["arguments"]["command-line"]
-            if op.startswith(("savevm ", "loadvm ")):
-                result = os.environ.get("CP_SNAPSHOT_ERROR", "")
+            if op == "loadvm vibeos-tb-flush":
+                result = "Error: Snapshot 'vibeos-tb-flush' does not exist in one or more devices"
+            elif op == "info jit":
+                result = "TB count            0"
+            elif op.startswith(("savevm ", "loadvm ")):
+                result = os.environ.get("VIBEOS_FAKE_CP_SNAPSHOT_ERROR", "")
             elif op == "info registers -a":
-                result = os.environ.get("CP_REGISTERS", "CPU#0\nPC=1111 SP=2222")
+                result = os.environ.get("VIBEOS_FAKE_CP_REGISTERS", "CPU#0\nPC=1111 SP=2222")
             else:
                 result = ""
         elif op == "query-status":
-            result = {"running": False, "status": os.environ.get("CP_STOP_STATE", "paused")}
+            result = {
+                "running": False,
+                "status": os.environ.get("VIBEOS_FAKE_CP_STOP_STATE", "paused"),
+            }
         elif op == "query-cpus-fast":
-            result = [{"cpu-index": i} for i in range(int(os.environ.get("CP_VCPUS", "1")))]
+            result = [
+                {"cpu-index": i} for i in range(int(os.environ.get("VIBEOS_FAKE_CP_VCPUS", "1")))
+            ]
         event(op)
         stream.write((json.dumps({"return": result}) + "\n").encode())
         if op == "quit":

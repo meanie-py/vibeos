@@ -40,9 +40,6 @@ extern "C" {
     fn KiInvalidSystemThreadStartupExit();
     fn KiUserThreadStartupExit();
     fn KiServiceExit3();
-    fn KiSaveXState(SaveArea: *mut _XSAVE_AREA, Mask: u64);
-    fn KiRestoreXState(SaveArea: *mut _XSAVE_AREA, Mask: u64);
-    fn __writecr3(value: u64);
     fn __writemsr(msr: ULONG, value: u64);
 }
 
@@ -69,8 +66,8 @@ const INITIAL_FPCSR: USHORT = 0x27f;
 // ndk/amd64/ketypes.h: the bits amd64 cpu.rs KiGetFeatureBits actually sets. These were
 // 1 << 25 / 1 << 26, bits nothing sets, so a new thread never got an XSAVE-format FPU area.
 const KF_XSTATE: u64 = 0x0080_0000;
-const KF_XSAVES: u64 = 0x0000_0040_0000_0000;
 const XSTATE_MASK_LEGACY_FLOATING_POINT: u64 = 1 << 0;
+const XSTATE_MASK_LEGACY: u8 = 3; // x87 and SSE
 const RPL_MASK: USHORT = 3;
 const CONTEXT_AMD64: ULONG = 0x00100000;
 const CONTEXT_CONTROL: ULONG = 0x00100001;
@@ -109,11 +106,7 @@ pub unsafe extern "system" fn KiInitializeContextThread(
     if (KeFeatureBits & KF_XSTATE) != 0 {
         let XSaveArea = (*Thread).StateSaveArea as *mut _XSAVE_AREA;
         (*XSaveArea).Header.Mask |= XSTATE_MASK_LEGACY_FLOATING_POINT;
-
-        if (KeFeatureBits & KF_XSAVES) != 0 {
-            (*XSaveArea).Header.CompactionMask |= 0x8000000000000000u64 |
-                                                  XSTATE_MASK_LEGACY_FLOATING_POINT;
-        }
+        // CompactionMask stays 0: KiSaveXState uses the standard layout.
     }
 
     if !Context.is_null() {
@@ -124,7 +117,10 @@ pub unsafe extern "system" fn KiInitializeContextThread(
         (*Thread).KernelStack = InitFrame as PVOID;
         (*Thread).__bindgen_anon_5.__bindgen_anon_2.PreviousMode = 1i8;
 
-        (*Thread).__bindgen_anon_5.__bindgen_anon_6.NpxState = (*SharedUserData).XState.EnabledFeatures as u8;
+        // Not 0 means that the switch saves and loads the thread's floating point state. Without
+        // XSAVE no features are enabled, but every processor has x87 and SSE.
+        (*Thread).__bindgen_anon_5.__bindgen_anon_6.NpxState =
+            (*SharedUserData).XState.EnabledFeatures as u8 | XSTATE_MASK_LEGACY;
         (*Thread).Header.__bindgen_anon_1.__bindgen_anon_1.__bindgen_anon_1.NpxIrql = PASSIVE_LEVEL as u8;
 
         let ContextFlags = (*Context).ContextFlags & !CONTEXT_DEBUG_REGISTERS;
@@ -207,19 +203,24 @@ pub unsafe extern "system" fn KiSwapContextResume(
     (*(*Pcr).__bindgen_anon_1.__bindgen_anon_1.TssBase).Rsp0 = (*NewThread).InitialStack as u64;
     (*Pcr).Prcb.RspBase = (*(*Pcr).__bindgen_anon_1.__bindgen_anon_1.TssBase).Rsp0;
 
-    // xstate save/restore — using forced fxsave64/fxrstor64 in C shim
-    // to avoid xsaves64/xrstors64 crash on KVM
+    // Kernel threads have no floating point state (NpxState is 0).
     if (*OldThread).__bindgen_anon_5.__bindgen_anon_6.NpxState != 0 {
-        KiSaveXState((*OldThread).StateSaveArea as *mut _XSAVE_AREA, (*OldThread).__bindgen_anon_5.__bindgen_anon_6.NpxState as u64);
+        ntkrnl_sys::inline::ke_amd64::KiSaveXState(
+            (*OldThread).StateSaveArea as PVOID,
+            (*SharedUserData).XState.EnabledFeatures,
+        );
     }
     if (*NewThread).__bindgen_anon_5.__bindgen_anon_6.NpxState != 0 {
-        KiRestoreXState((*NewThread).StateSaveArea as *mut _XSAVE_AREA, (*NewThread).__bindgen_anon_5.__bindgen_anon_6.NpxState as u64);
+        ntkrnl_sys::inline::ke_amd64::KiRestoreXState(
+            (*NewThread).StateSaveArea as PVOID,
+            (*SharedUserData).XState.EnabledFeatures,
+        );
     }
 
     OldProcess = (*OldThread).__bindgen_anon_1.ApcState.Process;
     NewProcess = (*NewThread).__bindgen_anon_1.ApcState.Process;
     if OldProcess != NewProcess {
-        __writecr3((*NewProcess).DirectoryTableBase[0]);
+        crate::ke::amd64::stubs::KiSwapProcess(NewProcess, OldProcess);
     }
 
     (*Pcr).__bindgen_anon_1.NtTib.Self_ = (*NewThread).Teb as *mut ntkrnl_sys::ddk::_NT_TIB;
@@ -231,12 +232,31 @@ pub unsafe extern "system" fn KiSwapContextResume(
         // per-CPU and shared, so it must track the incoming thread's TEB32 on
         // every switch. TEB32 lives at TEB64 + 0x2000 (MmCreateTeb's combined
         // low region). Only the base bytes are rewritten — the boot GDT's
-        // 32-bit-data/ring-3 type flags (Flags1/Flags2) stay intact.
-        let eproc = NewProcess as *mut ntkrnl_sys::ddk::_EPROCESS;
-        if !(*eproc).Wow64Process.is_null() {
+        // 32-bit-data/ring-3 type flags (Flags1/Flags2) stay intact. No `fs`
+        // reload is needed here: wow64cpu's EnterGuest loads `fs` on every
+        // entry to 32-bit code, and interrupt exits reload it from the trap
+        // frame, so the descriptor is the only state that has to be right.
+        //
+        // Whether to write it is decided by the thread's OWNER, not
+        // ApcState.Process (kernel_safety::wow64::cmteb_base, host-tested).
+        // CreateProcess attaches the parent's thread to the child to build its
+        // PEB before the child is WoW64; asking the attached process skipped
+        // the rewrite for a switch-in inside that window, and the appstorm32
+        // launcher went back to 32-bit code on a freed sibling's TEB32 (hung
+        // 7 of 24 boots at -smp 2, flake-farm 20261218-022528 / -034223).
+        let is_wow64 = |p: PKPROCESS| {
+            let e = p as *mut ntkrnl_sys::ddk::_EPROCESS;
+            !e.is_null() && !(*e).Wow64Process.is_null()
+        };
+        let incoming = kernel_safety::wow64::SwitchIn {
+            teb: (*NewThread).Teb as usize,
+            owner_is_wow64: is_wow64((*NewThread).Process),
+            attached_is_wow64: is_wow64(NewProcess),
+        };
+        if let Some(teb32) =
+            kernel_safety::wow64::cmteb_base(incoming, ntkrnl_sys::wow64::WOW64_TEB32_OFFSET)
+        {
             const KGDT64_R3_CMTEB: usize = 0x50; // selector == GDT byte offset
-            let teb32 =
-                (*NewThread).Teb as usize + ntkrnl_sys::wow64::WOW64_TEB32_OFFSET;
             let gdt = (*Pcr).__bindgen_anon_1.__bindgen_anon_1.GdtBase as usize;
             let cmteb = (gdt + KGDT64_R3_CMTEB) as *mut ntkrnl_sys::ddk::_KGDTENTRY64;
             (*cmteb).__bindgen_anon_1.BaseLow = (teb32 & 0xFFFF) as u16;
@@ -244,7 +264,7 @@ pub unsafe extern "system" fn KiSwapContextResume(
                 ((teb32 >> 16) & 0xFF) as u8;
             (*cmteb).__bindgen_anon_1.__bindgen_anon_1.Bytes.BaseHigh =
                 ((teb32 >> 24) & 0xFF) as u8;
-            (*cmteb).__bindgen_anon_1.BaseUpper = 0; // TEB32 < 4GB
+            (*cmteb).__bindgen_anon_1.BaseUpper = 0; // cmteb_base: below 4GB
         }
     }
 

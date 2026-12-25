@@ -1,0 +1,47 @@
+# wow64winetest-slow -- the subtests that take minutes each (user32 msg, sysparams and win; the
+# list is SLOW in ../wow64winetest/build.sh), as 32-bit programs under WoW64 on amd64. They are
+# `wow64-wine-slow:amd64`, daily, in a gate that does not also run `wow64-wine:amd64`.
+#   ./vibeos-cli build --arch i386 --test-tree --winetests <wow64winetest/suites.txt, comma-joined>
+#   VIBEOS_PAYLOAD=wow64winetest-slow ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload wow64winetest-slow
+name: wow64winetest-slow
+description: Wine's slow user32 subtests, the i386 build, under WoW64 on amd64
+arches: [amd64]
+
+# The files whose changes this lane tests: `vibeos-cli land` reminds a branch that touches one.
+# A directory ends in `/`; vibeos-test fails if a path is gone.
+covers:
+  - sdk/lib/rust/user32-rust/
+  - sdk/lib/rust/user32_vista-rust/
+  - sdk/lib/rust/win32k-rust/
+  - sdk/lib/rust/win32k-kernel-rust/
+  - sdk/lib/rust/wow64-rust/
+  - sdk/lib/rust/wow64cpu-rust/
+  - sdk/include/wine/test.h
+  - modules/rostests/winetests/user32/
+  - tools/payloads/wow64winetest-slow/
+
+build_hint: "bash tools/payloads/apitest/build.sh i386 && ./vibeos-cli build --arch i386 --test-tree --winetests $(grep -v '^#' tools/payloads/wow64winetest/suites.txt | paste -sd,) && bash tools/payloads/wow64winetest-slow/build.sh amd64"
+rebuild: always
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/wow64winetest-slow/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/wow64winetest-slow/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/wow64winetest-slow/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386-tests/modules/rostests/winetests/user32/user32_winetest.exe
+    dest: bin/user32_winetest.exe
+
+test:
+  quiet: true
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
+  # The sweep reports at least once a minute about a test that is past its 120 s.
+  progress_stall_secs: 300

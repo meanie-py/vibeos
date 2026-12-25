@@ -1,6 +1,7 @@
 """rustconv port: the hand-offs it automates are idempotent and land where they should."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,72 @@ def test_a_dead_ifndef_reactos_case_arm_is_dropped(tmp_path):
     assert "DLL_WINE_PREATTACH" not in out and "return FALSE" not in out
     assert "        DLL_PROCESS_ATTACH => {" in out
     assert port._drop_dead_arms(rs, c) == []
+
+
+_PREATTACH_C = (
+    "BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)\n{\n    switch (reason)\n    {\n"
+    "#ifndef __REACTOS__\n        case DLL_WINE_PREATTACH:\n            return FALSE;\n#endif\n"
+    "        case DLL_PROCESS_ATTACH:\n            hInst = h;\n    }\n    return TRUE;\n}\n"
+)
+
+
+def test_a_dropped_arms_gate_goes_with_it(tmp_path):
+    # mstask: the Wine-only arm went, its `#[cfg(any())]` stayed and gated DLL_PROCESS_ATTACH.
+    c = tmp_path / "m.c"
+    c.write_text(_PREATTACH_C)
+    rs = tmp_path / "m.rs"
+    rs.write_text(
+        "fn DllMain(reason: DWORD) -> BOOL {\n    match reason {\n"
+        "        #[cfg(not(__REACTOS__))]\n        DLL_WINE_PREATTACH => return FALSE,\n"
+        "        DLL_PROCESS_ATTACH => {\n            hInst = h;\n        }\n"
+        "        _ => {}\n    }\n    return TRUE;\n}\n"
+    )
+    assert port._reactos_gates(rs) == 1
+    assert port._drop_dead_arms(rs, c) == ["DLL_WINE_PREATTACH"]
+    out = rs.read_text()
+    assert "match reason {\n        DLL_PROCESS_ATTACH => {" in out and "cfg" not in out
+    port._refuse_gated_live_arms(rs, c)
+
+
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        "#[cfg(any())] /* C: #ifndef __REACTOS__ */\n",
+        "#[allow(unreachable_code)]\n        #[cfg(any())]\n",
+        "#[cfg(any())]\n        // prefer native version\n",
+        '#[cfg(all(\n            target_arch = "x86",\n            not(test)\n        ))]\n',
+        "#[allow(unreachable_patterns)] // Wine only\n",
+    ],
+)
+def test_a_dropped_arm_takes_every_attribute_with_it(tmp_path, attrs):
+    c = tmp_path / "m.c"
+    c.write_text(_PREATTACH_C)
+    rs = tmp_path / "m.rs"
+    before = "        // the live comment of the match\n        A => {}\n"
+    after = "        DLL_PROCESS_ATTACH => {\n            hInst = h;\n        }\n"
+    rs.write_text(
+        f"    match reason {{\n{before}        {attrs}        DLL_WINE_PREATTACH => return FALSE,\n{after}    }}\n"
+    )
+    assert port._drop_dead_arms(rs, c) == ["DLL_WINE_PREATTACH"]
+    assert rs.read_text() == f"    match reason {{\n{before}{after}    }}\n"
+
+
+def test_a_gate_on_a_case_the_c_compiles_is_refused(tmp_path):
+    c = tmp_path / "m.c"
+    c.write_text(_PREATTACH_C)
+    rs = tmp_path / "m.rs"
+    gated = (
+        "    match reason {{\n        #[cfg(any())] /* C: #ifndef __REACTOS__ */\n"
+        "        {} => {{}}\n{}"
+    )
+    rs.write_text(gated.format("DLL_PROCESS_ATTACH", ""))
+    with pytest.raises(port.PortError, match=r"m\.rs:3: DLL_PROCESS_ATTACH"):
+        port._refuse_gated_live_arms(rs, c)
+    rs.write_text(gated.format("DLL_WINE_PREATTACH", ""))
+    port._refuse_gated_live_arms(rs, c)
+    # The dead half of an #ifdef pair: the live half is there too.
+    rs.write_text(gated.format("DLL_PROCESS_ATTACH", "        DLL_PROCESS_ATTACH => {}\n"))
+    port._refuse_gated_live_arms(rs, c)
 
 
 def test_a_translations_own_wine_debug_channel_storage_is_dropped(tmp_path):
@@ -164,20 +231,6 @@ def test_to_buy_sums_the_resume_cache_lines():
     assert port._to_buy("Resumed 8 unit(s) from cache") == 0
 
 
-def test_a_failed_glob_import_is_reported_as_masking():
-    def e0432(line: int, text: str) -> dict:
-        span = {
-            "is_primary": True,
-            "file_name": "a.rs",
-            "line_start": line,
-            "text": [{"text": text}],
-        }
-        return {"level": "error", "code": {"code": "E0432"}, "spans": [span]}
-
-    diags = [e0432(1, "use x::*;"), e0432(2, "use crate::y::Z;")]
-    assert port._masking_glob(diags) == ["a.rs:1"]
-
-
 def test_tokens_reads_both_log_formats():
     log = "  [3] A OK (6118/16287)  [running $0.07]\n  [4/9] B... OK (6736 in / 1312 out)\n"
     assert port._tokens(log) == (2, 12854, 17599)
@@ -242,6 +295,57 @@ def test_a_whole_module_bank_loses_a_table_cppapp_now_renders(tmp_path, monkeypa
     assert "g_Table" not in (mods / "f.rs").read_text()
 
 
+def test_a_whole_module_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
+    """d3dwine's 29 whole-module banks (`f.rs:*`) were exempt from the C pin: integrate after
+    the wine-11.23 sync would have put every module's 11.19 text back, silently."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    c = tmp_path / "m" / "f.c"
+    c.write_text("int A(int x)\n{\n    return x;\n}\nint B(void) { return A(1); }\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A(x: i32) -> i32 {\n    x\n}\n")
+    port.stage_hand("m", ["f.rs:*"])
+    bank = json.loads((tmp_path / "state" / "m" / "hand" / "f.*.json").read_text())
+    assert bank["c_sha"]
+    assert port.apply_hand("m") == 1
+    c.write_text(c.read_text().replace("return A(1);", "return A(2);"))  # ANY item changed
+    with pytest.raises(port.PortError, match=r"changed: f\.rs:\*"):
+        port.apply_hand("m")
+
+
+def test_a_legacy_whole_module_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypatch):
+    """A `*` bank from before c_sha: a purchase for ANY function of its unit since capture
+    means replaying it would overwrite that purchase."""
+    import os
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(tmp_path / "responses"))
+    state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"], "module_dir": "m"}
+    hand = tmp_path / "state" / "m" / "hand"
+    hand.mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "f.c").write_text("int A(void)\n{\n    return 1;\n}\n")
+    mods = tmp_path / "sdk" / "lib" / "rust" / "m-rust" / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "f.rs").write_text("fn A() -> i32 { 2 }\n")
+    entry = hand / "f.*.json"
+    entry.write_text(json.dumps({"file": "f.rs", "name": "*", "text": "fn A() -> i32 { 1 }\n"}))
+    os.utime(entry, (1_000_000, 1_000_000))
+    assert port.apply_hand("m") == 1  # nothing bought since: applied as before
+    run = tmp_path / "responses" / "20261209-f.c-run-1"
+    run.mkdir(parents=True)
+    (run / "123_A.rs").write_text("fn A() -> i32 { 2 }\n")
+    with pytest.raises(port.PortError, match=r"f\.rs:\* \(bought since"):
+        port.apply_hand("m")
+
+
 def test_a_hand_bank_over_changed_c_is_refused(tmp_path, monkeypatch):
     """mmc_new's CAddDialog::OnCommand bank kept `new CSnapin(CacheEntry)` through the sync
     that added the node id: a bank replays by NAME, so its C is pinned at capture."""
@@ -280,7 +384,7 @@ def test_a_legacy_hand_bank_with_a_newer_purchase_is_refused(tmp_path, monkeypat
     monkeypatch.setattr(port, "REPO", tmp_path)
     monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
     responses = tmp_path / "tools" / "rustconv" / ".responses"
-    monkeypatch.setattr("rustconv.response_cache.RESPONSES_DIR", responses)
+    monkeypatch.setenv("RUSTCONV_RESPONSES_DIR", str(responses))
     state = {"stem": "m", "crate": "m-rust", "stages": [], "tus": ["m/f.c"]}
     (tmp_path / "state" / "m" / "hand").mkdir(parents=True)
     (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(state))
@@ -908,6 +1012,91 @@ def test_flip_lists_the_variadic_shim_when_integrate_wrote_one(tmp_path, monkeyp
     assert port.flip_cmake(out, state) == out, "idempotent"
 
 
+def test_flip_lists_every_rust_shim_beside_the_varargs_one(tmp_path, monkeypatch):
+    """windowscodecs keeps libpng/libjpeg's setjmp guards in rust_setjmp_shim.c: a jmp_buf
+    cannot live in a Rust frame. flip must list it exactly like the variadic shim."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    for n in ("rust_varargs_shim.c", "rust_setjmp_shim.c"):
+        (tmp_path / "m" / n).write_text("/* shim */\n")
+    state = {"stem": "m", "crate": "m-rust", "target": "m", "module_dir": "m", "tus": ["m/a.c"]}
+    cml = "list(APPEND SOURCE\n    a.c\n    m.h)\n\nadd_executable(m ${SOURCE} m.rc)\n"
+    out = port.flip_cmake(cml, state)
+    assert "    rust_cohab_stub.c\n    rust_setjmp_shim.c\n    rust_varargs_shim.c\n    m.h)" in out
+    assert port.flip_cmake(out, state) == out, "idempotent"
+
+
+def test_shims_list_closing_on_its_last_source_still_names_every_live_source():
+    """windowscodecs: the list's `)` rode on a generated widl proxy, so the flip found no live
+    source at all and refused the cell half."""
+    cml = (
+        "add_library(windowscodecs_shims OBJECT\n"
+        "    # bitmap.c  # replaced by Rust (windowscodecs-rust/src/windowscodecs/bitmap.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    rust_setjmp_shim.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/proxy.dlldata.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/windowscodecs_wincodec_p.c)\n"
+        "target_link_libraries(windowscodecs_shims PRIVATE wine)\n"
+    )
+    assert port._live_shim_sources(cml, "windowscodecs") == [
+        "rust_cohab_stub.c",
+        "rust_setjmp_shim.c",
+        "proxy.dlldata.c",
+        "windowscodecs_wincodec_p.c",
+    ]
+    own_line = "add_library(m_shims OBJECT\n    # a.c  # replaced by Rust (m-rust/src/a.rs)\n    rust_cohab_stub.c\n)\n"
+    assert port._live_shim_sources(own_line, "m") == ["rust_cohab_stub.c"]
+
+
+def test_a_cell_declared_inside_an_if_block_is_still_recognized():
+    """dbghelp's cell sits indented under `if(NOT (NOT CMAKE_CROSSCOMPILING))`: column-0
+    anchors missed it, so flip called a cell that compiled every TU 'already flipped'."""
+    cml = (
+        "if(NOT (NOT CMAKE_CROSSCOMPILING))\n"
+        "    add_library(dbghelp_shims OBJECT coff.c dbghelp.c rosstubs.c)\n"
+        "    add_cargo_module(dbghelp dbghelp-cargo dbghelp.dll\n"
+        "        KIND win32dll)\n"
+        "endif()\n"
+    )
+    state = {"stem": "dbghelp", "target": "dbghelp", "tus": ["dll/win32/dbghelp/coff.c"]}
+    assert port._body_less_cell(cml, "dbghelp") == "dbghelp-cargo"
+    assert port._cell_compiles_translated_tus(cml, state)
+    assert port._live_shim_sources(cml, "dbghelp") == ["coff.c", "dbghelp.c", "rosstubs.c"]
+    exploded = port._explode_inline_sources(cml, "dbghelp_shims")
+    assert (
+        "    add_library(dbghelp_shims OBJECT\n        coff.c\n        dbghelp.c\n        rosstubs.c)"
+        in exploded
+    )
+
+
+def test_flip_comments_the_targets_own_list_not_a_host_list_naming_the_same_tu():
+    """dbghelp: the host `dbghelphost` SOURCE list (stays C) names dbghelp.c before the cell's
+    shims do; the flip commented the host list and left the shims compiling the C."""
+    cml = (
+        "if(NOT CMAKE_CROSSCOMPILING)\n"
+        "    list(APPEND SOURCE\n"
+        "        dbghelp.c\n"
+        "        )\n"
+        "    add_library(dbghelphost ${SOURCE})\n"
+        "else()\n"
+        "    add_library(dbghelp_shims OBJECT\n"
+        "        dbghelp.c\n"
+        "        rosstubs.c)\n"
+        "endif()\n"
+    )
+    state = {
+        "stem": "dbghelp",
+        "target": "dbghelp",
+        "module_dir": "dll/win32/dbghelp",
+        "crate": "dbghelp-rust",
+        "tus": ["dll/win32/dbghelp/dbghelp.c"],
+    }
+    out = port._comment_out_tus(cml, state, "dbghelp_shims")
+    host, cell = out.split("else()")
+    assert "        dbghelp.c\n" in host and "# dbghelp.c" not in host
+    assert "# dbghelp.c  # replaced by Rust" in cell
+
+
 def test_crt_data_is_read_through_its_accessor(tmp_path):
     # clipbrd/mplay32: `__argc`/`__wargv` are dllimport data, reachable only via the IAT slot.
     rs = tmp_path / "main.rs"
@@ -1157,6 +1346,25 @@ def test_a_copy_naming_its_source_crates_private_type_is_refused(tmp_path, monke
     assert port._private_types(rel, set()) == {"super::super::CntCmpFn"}
 
 
+def test_a_copy_naming_a_crate_the_target_lacks_is_refused(tmp_path):
+    # msi got shell32's `RegisterTypeLib(tlib: *mut com_sys::ITypeLib, ..)`: E0433.
+    from rustconv.prelude_resolve import Item
+
+    item = Item(
+        "fn",
+        "pub fn RegisterTypeLib(tlib: *mut com_sys::ITypeLib, n: ::core::ffi::c_int);",
+        '"system"',
+        "shell32-rust/src/registration.rs",
+    )
+    (tmp_path / "Cargo.toml").write_text(
+        '[package]\nname = "x"\n[dependencies]\nntdll-sys = { path = "../ntdll-sys" }\n'
+    )
+    deps = port._dependency_idents(tmp_path)
+    assert deps == {"ntdll_sys"}
+    assert port._private_types(item, {"ITypeLib"}, deps) == {"com_sys::ITypeLib"}
+    assert port._private_types(item, {"ITypeLib"}, deps | {"com_sys"}) == set()
+
+
 def test_a_negative_fact_of_an_unsigned_type_is_its_bit_pattern():
     # calc: clang evaluated _UI64_MAX to -1; `pub const _UI64_MAX: u64 = -1;` is E0600.
     from rustconv.prelude_resolve import render_facts
@@ -1200,7 +1408,8 @@ def test_reactos_gates_are_settled_to_the_live_arm(tmp_path):
     for live in ("live1()", "live2()", "live3()", "keep()"):
         assert live in out
     assert "wine1" not in out and "wine3" not in out
-    assert "#[cfg(any())]\n    wine2();" in out and "#[cfg(any())]\n    {\n        wine4();" in out
+    gate = "#[cfg(any())] /* C: #ifndef __REACTOS__ */"
+    assert f"{gate}\n    wine2();" in out and f"{gate}\n    {{\n        wine4();" in out
     assert 'feature = "reactos"' not in out
 
 
@@ -1304,6 +1513,46 @@ def test_an_island_copy_of_a_dependencys_class_becomes_its_re_export(tmp_path):
     text = island.read_text()
     assert "pub use cicero_rust::cicero::cpp_classes::CUIFWindow;" in text
     assert "vtable_" not in text and "#[derive" not in text and "KEEP" in text
+
+
+def test_the_islands_call_wrappers_go_with_an_interface_cppapp_lays_out(tmp_path):
+    # rshell: cppapp lays out IWinEventHandler from its DECLARE_INTERFACE_, wrappers too;
+    # the island's `impl IWinEventHandler` beside them was E0592 for every method.
+    src = tmp_path / "src"
+    src.mkdir()
+    island = src / "types_amd64.rs"
+    island.write_text(
+        "pub struct IWinEventHandler {\n    pub lpVtbl: *mut IWinEventHandlerVtbl,\n}\n"
+        "impl IWinEventHandler {\n    pub unsafe fn AddRef(&mut self) -> ULONG {\n"
+        "        match x { Some(f) => f(self), None => panic!() }\n    }\n}\n"
+        "impl KEEP {\n    pub fn k() {}\n}\n"
+    )
+    generated = (
+        "pub struct IWinEventHandler {\n    pub lpVtbl: *mut IWinEventHandlerVtbl,\n}\n"
+        "impl IWinEventHandler {\n}\n"
+    )
+    assert port._defer_island_classes(src, "rshell", generated) == ["IWinEventHandler"]
+    text = island.read_text()
+    assert "AddRef" not in text and "impl KEEP {" in text
+    assert "pub use crate::rshell::cpp_classes::IWinEventHandler;" in text
+
+
+def test_an_island_reexport_follows_a_static_cppapp_now_renders(tmp_path):
+    # rshell: CLSID_QuickLaunchBand moved from the unit into cpp_classes.rs, and the island
+    # still re-exported the unit's copy, which drop_generated_statics had removed (E0603).
+    src = tmp_path / "src"
+    src.mkdir()
+    island = src / "types_amd64.rs"
+    island.write_text(
+        "pub use crate::rshell::CQuickLaunchBand_cpp_h::CLSID_QuickLaunchBand;\n"
+        "pub use crate::rshell::misc_cpp_h::KeepMe;\n"
+    )
+    generated = "pub static mut CLSID_QuickLaunchBand: GUID = GUID { Data1: 0 };\n"
+    assert port._defer_island_classes(src, "rshell", generated) == ["CLSID_QuickLaunchBand"]
+    assert island.read_text() == (
+        "pub use crate::rshell::cpp_classes::CLSID_QuickLaunchBand; // port cppapp owns it\n"
+        "pub use crate::rshell::misc_cpp_h::KeepMe;\n"
+    )
 
 
 def test_resolve_wires_a_dependencys_pub_definitions_once(tmp_path):
@@ -1766,7 +2015,40 @@ def test_guid_libraries_are_every_sdk_lib_the_target_links(tmp_path):
     )
     libs = port.guid_libraries(cm)
     assert {"uuid", "dmoguids", "mfuuid", "strmiids", "dxguid"} <= set(libs)
-    assert "wine" not in libs and "oldnames" not in libs  # sdk/lib/<name> must exist
+    # libwine's C lives in sdk/lib/libwine (no sdk/lib/wine), but `wine` is Rust now:
+    # sdk/lib/rust/wine-rust defines the registrar GUIDs register.c's ATL_INITGUID include
+    # used to, so a module linking it must not define them again.
+    assert "wine" in libs
+    assert "oldnames" not in libs  # neither sdk/lib/oldnames nor oldnames-rust exists
+
+
+def test_an_object_librarys_guid_libraries_are_its_consumers(tmp_path, monkeypatch):
+    # shellbars is an OBJECT library; uuid comes from browseui, which links it. Reading only
+    # shellbars' own CMakeLists found no GUID library, so its IID copies shipped #[no_mangle].
+    for lib in ("uuid", "atl_classes"):
+        (tmp_path / "sdk" / "lib" / lib).mkdir(parents=True)
+    obj = tmp_path / "dll" / "win32" / "browseui" / "shellbars"
+    obj.mkdir(parents=True)
+    (obj / "CMakeLists.txt").write_text(
+        "add_library(shellbars OBJECT ${SOURCE})\n"
+        "target_link_libraries(shellbars PRIVATE atl_classes)\n"
+    )
+    (obj.parent / "CMakeLists.txt").write_text(
+        "# target_link_libraries(unrelated PRIVATE shellbars dxguid)\n"
+        "target_link_libraries(browseui_shims PRIVATE shellbars uuid wine)\n"
+    )
+    (tmp_path / "build-amd64" / "dll").mkdir(parents=True)
+    (tmp_path / "build-amd64" / "dll" / "CMakeLists.txt").write_text(
+        "target_link_libraries(stale PRIVATE shellbars strmiids)\n"
+    )
+    (tmp_path / "sdk" / "lib" / "dxguid").mkdir()
+    (tmp_path / "sdk" / "lib" / "strmiids").mkdir()
+    # Its own Rust crate is the one being integrated, not a GUID library it links.
+    (tmp_path / "sdk" / "lib" / "rust" / "shellbars-rust" / "src").mkdir(parents=True)
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    port._target_links_index.cache_clear()
+    assert port.guid_libraries(obj / "CMakeLists.txt") == ["atl_classes", "uuid"]
+    port._target_links_index.cache_clear()
 
 
 def test_a_guid_library_ported_to_rust_is_still_a_guid_library(tmp_path, monkeypatch):
@@ -2189,7 +2471,47 @@ def test_a_guid_the_island_defers_to_the_prelude_gets_storage(tmp_path, monkeypa
         "fn f() { q(&IID_IDsDriverNotify); g(__wine_dbch_ds); }\n"
     )
     block, refused = port.initguid_storage({"module_dir": "dll/ds"}, crate, crate / "src" / "ds")
-    assert "pub static IID_IDsDriverNotify: GUID = GUID { Data1: 0x00363EF44" in block
+    assert "pub static IID_IDsDriverNotify: GUID = GUID { Data1: 0x363EF44" in block
+    assert refused == []
+
+
+def test_a_spec_exported_guid_and_a_user_mode_iunknown_get_storage(tmp_path, monkeypatch):
+    # avifil32: `@ extern CLSID_AVISimpleUnMarshal` (no Rust names it), and IID_IUnknown had
+    # two values because the DDK's punknown.h spells its Data4 differently -- a user-mode
+    # module never includes it. Both failed avifil32's link on every arch.
+    import subprocess
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    mod = tmp_path / "dll" / "avi"
+    mod.mkdir(parents=True)
+    (mod / "guid.c").write_text("#include <initguid.h>\n#include <vfw.h>\n")
+    (mod / "avi.spec").write_text("@ stdcall AVIFileInit()\n@ extern CLSID_AVISimpleUnMarshal\n")
+    inc = tmp_path / "sdk" / "include"
+    (inc / "psdk").mkdir(parents=True)
+    (inc / "ddk").mkdir(parents=True)
+    (inc / "psdk" / "vfw.h").write_text(
+        "#define DEFINE_AVIGUID(name, l, w1, w2) \\\n"
+        "    DEFINE_GUID(name, l, w1, w2, 0xC0,0,0,0,0,0,0,0x46)\n"
+        "DEFINE_AVIGUID(CLSID_AVISimpleUnMarshal,0x00020009, 0, 0);\n"
+    )
+    (inc / "psdk" / "unknown.h").write_text(
+        "DEFINE_GUID(IID_IUnknown, 0x00000000, 0x0000, 0x0000, "
+        "0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46);\n"
+    )
+    (inc / "ddk" / "punknown.h").write_text(
+        "DEFINE_GUID(IID_IUnknown, 0x00000000, 0x0000, 0x0000, "
+        "0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x46);\n"
+    )
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    crate = tmp_path / "avi-rust"
+    (crate / "src" / "avi").mkdir(parents=True)
+    (crate / "src" / "types_amd64.rs").write_text("    pub static IID_IUnknown: GUID;\n")
+    (crate / "src" / "avi" / "api.rs").write_text("fn f() { q(&IID_IUnknown); }\n")
+    state = {"module_dir": "dll/avi", "usermode": True}
+    block, refused = port.initguid_storage(state, crate, crate / "src" / "avi")
+    assert "pub static CLSID_AVISimpleUnMarshal: GUID = GUID { Data1: 0x20009" in block
+    assert "Data4: [0xC0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x46] };" in block.split("IID_IUnknown")[1]
     assert refused == []
 
 
@@ -2232,6 +2554,65 @@ def test_a_body_less_module_flips_into_its_cargo_cell(tmp_path, monkeypatch):
     assert '.c_from_compile_db("ds_shims", &["dll/ds/rust_cohab_stub.c"])' in out
     assert '&["engine:uuid", "body", "import:ntdll", "engine:oldnames"]' in out
     assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_cell_already_linking_its_body_still_drops_the_flipped_c(tmp_path, monkeypatch):
+    # jscript-cargo linked jscript-rust (for decode_source) while replaying every C TU; the
+    # "already links the crate" early return left all 26 flipped TUs in the cell's compile.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "_crate_uses_float", lambda crate: False)
+    monkeypatch.setattr(port, "_flip_output", lambda state, tu: tmp_path / f"r/{Path(tu).stem}.rs")
+    (tmp_path / "dll/js").mkdir(parents=True)
+    state = {
+        "stem": "js",
+        "crate": "js-rust",
+        "target": "js",
+        "module_dir": "dll/js",
+        "tus": ["dll/js/a.c"],
+        "usermode": True,
+    }
+    cml = (
+        "add_library(js_shims OBJECT a.c ${CMAKE_CURRENT_BINARY_DIR}/gen.tab.c)\n"
+        "add_cargo_module(js js-cargo js.dll\n    KIND win32dll\n    BODY_CRATE js-rust\n"
+        "    DESTINATION x)\n"
+    )
+    new = port.flip_cmake(cml, state)
+    build_rs = (
+        '        "x86" => &["x.o", "body", "engine:uuid"],\n'
+        "    Linker::new(target_json)\n"
+        '        .rust_staticlib("js-rust")\n'
+        '        .c_from_compile_db("js_shims", &["dll/js/a.c", "dll/js/gen.tab.c"])\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert (
+        '.c_from_compile_db("js_shims", &["dll/js/rust_cohab_stub.c", "dll/js/gen.tab.c"])' in out
+    )
+    assert out.count('.rust_staticlib("js-rust")') == 1
+    assert '&["x.o", "body", "engine:uuid"]' in out
+    assert "body_rustflags" not in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+
+
+def test_a_cell_gaining_a_body_reports_panics_through_panic_common():
+    # wininet-cargo kept panic-lean after its flip, so the body's first panic printed no
+    # message and no location.
+    toml = (
+        '[[bin]]\nname = "w"\n\n[dependencies]\npanic-lean = { path = "../panic-lean" }\n'
+        '[build-dependencies]\nreactos-link = { path = "../reactos-link" }\n'
+    )
+    main = (
+        "#[panic_handler]\nfn panic(info: &core::panic::PanicInfo) -> ! {\n"
+        '    panic_lean::panic_lean(b"w-cargo\\0", info)\n}\n'
+    )
+    t, m = port._flip_cell_panic_handler(toml, main, usermode=True)
+    assert 'panic-common = { path = "../panic-common", features = ["user"] }' in t
+    assert "panic-lean" not in t
+    assert "reactos-link" in t
+    assert 'panic_common::panic_common(env!("CARGO_PKG_NAME"), info)' in m
+    assert "panic_lean" not in m
+    assert port._flip_cell_panic_handler(t, m, usermode=True) == (t, m)
+    kt, _ = port._flip_cell_panic_handler(toml, main, usermode=False)
+    assert 'features = ["kernel"]' in kt
 
 
 def test_a_kept_source_from_another_module_dir_stays_live(tmp_path, monkeypatch):
@@ -2363,6 +2744,40 @@ def test_a_body_less_kernel_driver_flips_with_its_body_linked(tmp_path, monkeypa
     assert port._flip_cell_build_rs(out, state, new) == out
 
 
+def test_a_kernel_body_imports_ntoskrnl_even_when_its_c_did_not(tmp_path, monkeypatch):
+    # dxgthk: the C imported only win32k; the Rust body's panic handler and memcpy bind in
+    # ntoskrnl, so the flipped link had KeBugCheckEx/DbgPrint/RtlWalkFrameChain undefined.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    state = {"stem": "x", "crate": "x-rust", "target": "x", "module_dir": "win32ss/x"}
+    state |= {"tus": ["win32ss/x/main.c"], "usermode": False}
+    new = "add_library(x_shims OBJECT\n    # main.c  # replaced by Rust (r)\n    rust_cohab_stub.c\n    )\n"
+    build_rs = (
+        "    let link_order: &[&str] = match arch.as_str() {\n"
+        '        "x86" => &["import:win32k"],\n'
+        "        _ => unreachable!(),\n"
+        "    };\n"
+        "    Linker::new(target_json)\n"
+        '        .c_from_compile_db("x_shims", &["win32ss/x/main.c"])\n'
+        '        .import_lib("win32ss/win32k.spec", "win32k.sys", "win32k")\n'
+    )
+    out = port._flip_cell_build_rs(build_rs, state, new)
+    assert '"x86" => &["body", "import:ntoskrnl", "import:win32k"]' in out
+    assert '.import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")' in out
+    assert port._flip_cell_build_rs(out, state, new) == out
+    # ...and a re-flip repairs a cell an earlier flip left without it.
+    broken = out.replace(port._NTOSKRNL_IMPORT, "").replace('"import:ntoskrnl", ', "")
+    assert port._flip_cell_build_rs(broken, state, new) == out
+
+
+def test_an_assembly_shim_stays_in_the_cell():
+    # win32u: sys-stubs.S is every export; the flip's live list held only C and dropped it.
+    cml = (
+        "add_library(win32u_shims OBJECT\n    # main.c  # replaced by Rust (r)\n"
+        "    rust_cohab_stub.c\n    sys-stubs.S)\n"
+    )
+    assert port._live_shim_sources(cml, "win32u") == ["rust_cohab_stub.c", "sys-stubs.S"]
+
+
 def test_a_dead_tu_is_recorded_not_a_module_wide_refusal(capsys):
     # dinput: four joystick/effect TUs >90% inside a FALSE `#if`. translate already scoped
     # DEAD_TU to its own file (24dad9bc219); derive refused every TU in the module.
@@ -2414,6 +2829,30 @@ def test_a_fact_the_first_tu_cannot_evaluate_is_retried_in_the_next(tmp_path, mo
     asked.clear()
     assert port._resolve_facts(state, prelude, ["DIJOFS_X"]) == []
     assert asked == ["data.c", "joy.c"]  # refused in the first, answered by the next
+
+
+def test_a_fact_the_island_now_defines_is_not_probed_back_in(tmp_path, monkeypatch):
+    # vbscript: the stale pass dropped 12 VT_* facts the consensus block aliases to the
+    # island's VARENUM, and the switch-fact seed asked for them again -- re-written every run.
+    from rustconv import sdk_facts
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m/a.c").write_text("int b = VT_BOOL;\n")
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text(
+        port.prelude_resolve.render_facts({"VT_BOOL": ("i32", 11, "a.c")})
+        + "pub const VT_BOOL: VARENUM = VARENUM_VT_BOOL; // island enum\n"
+    )
+    asked: list[str] = []
+    monkeypatch.setattr(sdk_facts, "resolve", lambda repo, tu, names: asked.append(names))
+    monkeypatch.setattr(port, "_island_constants", lambda state: {"VT_BOOL"})
+    monkeypatch.setattr(port, "_own_object_macros", lambda state: set())
+    monkeypatch.setattr(port, "_known_types", lambda state: set())
+    state = {"tus": ["m/a.c"], "data_tus": [], "usermode": True}
+    port._resolve_facts(state, prelude, ["VT_BOOL"])
+    assert asked == []
+    assert prelude.read_text().count("pub const VT_BOOL") == 1
 
 
 def test_an_array_size_compare_against_a_widened_index_is_widened(tmp_path, monkeypatch):
@@ -2575,6 +3014,21 @@ def test_a_module_twin_of_an_island_enum_constant_is_dropped(tmp_path, monkeypat
     assert "WINED3D_TSS_INVALID = 18 recalled by the model" in capsys.readouterr().out
 
 
+def test_an_island_constant_that_is_no_enum_member_is_no_twin(tmp_path, monkeypatch, capsys):
+    """lpk: bidi.c's own enum (`B` = 13, `ON` = 0) against wingdi's plain `#define`s."""
+    monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
+    monkeypatch.setattr(port, "_stem_sources", lambda state: [tmp_path / "src/l/bidi.rs"])
+    (tmp_path / "src/l").mkdir(parents=True)
+    (tmp_path / "src/types_i386.rs").write_text(
+        "pub const ILLUMINANT_B: u32 = 2;\npub const ICM_ON: u32 = 2;\n"
+    )
+    own = "pub const ON: i32 = 0;\npub const B: i32 = 13;\n"
+    (tmp_path / "src/l/bidi.rs").write_text(own)
+    assert port._drop_island_enum_twins({}) == []
+    assert (tmp_path / "src/l/bidi.rs").read_text() == own
+    assert "recalled" not in capsys.readouterr().out
+
+
 def test_a_dangling_sibling_import_is_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(port, "_crate_dir", lambda state: tmp_path)
     m = tmp_path / "src" / "d3d9"
@@ -2604,6 +3058,63 @@ def test_a_module_own_cast_macro_is_not_left_to_the_sdk_lowering(monkeypatch):
     assert port._cast_topped_sdk_macros(state, {"D3DFMT_RESZ", "HKEY_CURRENT_USER"}) == {
         "HKEY_CURRENT_USER"
     }
+
+
+def test_resolve_names_cast_macros_even_after_the_macros_stage_ran():
+    # svchost: `port macros` ran before security.rs existed, so the HKEY_LOCAL_MACHINE and
+    # E_FAIL it used were cast macros resolve would not copy -- and nothing named them.
+    names = {"HKEY_LOCAL_MACHINE", "E_FAIL"}
+    never = port._cast_macro_report("svchost", {"stages": []}, names)
+    ran = port._cast_macro_report("svchost", {"stages": [{"stage": "macros"}]}, names)
+    for line in (never, ran):
+        assert "E_FAIL" in line and "HKEY_LOCAL_MACHINE" in line
+        assert "port macros svchost" in line
+    assert "never run" in never and "re-run" in ran
+    # fleet9: a macros pass made before the last integrate saw no bodies.
+    stale = port._cast_macro_report(
+        "svchost", {"stages": [{"stage": "macros"}, {"stage": "integrate"}]}, names
+    )
+    assert "since the last integrate" in stale
+
+
+def test_a_multiline_signature_with_the_same_types_is_not_rewritten():
+    # svchost: every resolve flattened ScDomainIdToSid's three-line signature to one line.
+    multi = "\n    SourceSid: PSID,\n    DomainId: ULONG,\n    DestinationSid: *mut PSID,\n"
+    one = "SourceSid: PSID, DomainId: ULONG, DestinationSid: *mut PSID"
+    assert port._same_signature(one, "NTSTATUS", multi, "NTSTATUS")
+    assert not port._same_signature(one.replace("ULONG", "DWORD"), "NTSTATUS", multi, "NTSTATUS")
+    assert not port._same_signature(one, "BOOL", multi, "NTSTATUS")
+
+
+def test_resolve_reports_what_its_last_round_left():
+    line = port._still_unresolved_report({"HKEY_LOCAL_MACHINE", "E_FAIL"})
+    assert "STILL UNRESOLVED" in line and "E_FAIL, HKEY_LOCAL_MACHINE" in line
+
+
+def test_a_macros_pass_made_before_integrate_does_not_count_as_ran():
+    # fleet9: translate -> macros ("nothing to port": no bodies yet) -> integrate -> resolve.
+    # A bare ever-ran test was satisfied, and every HRESULT stayed unresolved in silence.
+    st = lambda *names: [{"stage": n} for n in names]  # noqa: E731
+    assert not port._macros_ran_since_integrate(st("translate", "macros", "integrate", "resolve"))
+    assert not port._macros_ran_since_integrate(st("translate", "integrate", "resolve"))
+    assert port._macros_ran_since_integrate(st("integrate", "resolve", "macros", "resolve"))
+    assert port._macros_ran_since_integrate(st("resolve", "macros"))  # replay, mid-sequence
+    assert not port._macros_ran_since_integrate([])
+
+
+def test_a_c_port_does_not_buy_its_cxx_lane(tmp_path, monkeypatch):
+    # shimgvw: derive kept loader.cpp out of the C island, and translate bought it anyway.
+    state = {"stem": "shimgvw", "tus": ["m/loader.cpp", "m/util.c", "m/old.cpp"]}
+    monkeypatch.setattr(port, "_tu_output", lambda st, tu: tmp_path / Path(tu).name)
+    (tmp_path / "old.cpp").write_text("x")  # already has output: nothing to buy, not skipped
+    monkeypatch.setattr(port, "_has_body", lambda p: p.is_file())
+    picked = list(state["tus"])
+    assert port._without_cxx_lane(state, picked, None) == ["m/util.c", "m/old.cpp"]
+    # Naming it is the request that is wrong: refused, never quietly dropped.
+    with pytest.raises(port.PortError, match="cppapp"):
+        port._without_cxx_lane(state, ["m/loader.cpp"], ["loader.cpp"])
+    # A cppapp port owns its C++ TUs.
+    assert port._without_cxx_lane({**state, "cppapp": True}, picked, None) == picked
 
 
 def test_a_fn_pointer_alias_takes_its_c_typedefs_convention(tmp_path, monkeypatch):
@@ -2727,6 +3238,28 @@ def test_flip_refuses_a_stub_only_cell_whose_build_rs_links_a_body(tmp_path, mon
         port.stage_flip("d3dwine")
 
 
+def test_a_reflip_resyncs_a_build_rs_that_dropped_kept_c(tmp_path, monkeypatch):
+    # dmband, 2026-12-07: the flip wrote build.rs from a shims list whose kept-C TU was spelled
+    # `${REACTOS_SOURCE_DIR}/..`, dropped it, and the cell linked without band.c. A re-flip of
+    # the finished cell rewrites build.rs's C list and nothing else.
+    _stub_only_cell(
+        tmp_path,
+        monkeypatch,
+        '    Linker::new(t)\n        .rust_staticlib("d3dwine-rust")\n'
+        '        .c_from_compile_db("d3dwine_shims", &["m/rust_cohab_stub.c"])\n',
+        crate="d3dwine-rust",
+    )
+    cml = tmp_path / "m" / "CMakeLists.txt"
+    cml.write_text(
+        cml.read_text().replace("rust_varargs_shim.c)", "${REACTOS_SOURCE_DIR}/k/kept.c)")
+    )
+    before = cml.read_text()
+    port.stage_flip("d3dwine")
+    rs = (tmp_path / "sdk/lib/rust/d3dwine-cargo/build.rs").read_text()
+    assert '&["m/rust_cohab_stub.c", "k/kept.c"]' in rs
+    assert cml.read_text() == before
+
+
 def test_flip_resumes_when_build_rs_links_no_body_yet(tmp_path, monkeypatch):
     # quartz: the CMake half flipped, build.rs still compiles the C and links no Rust body.
     # stage_flip goes past the refusal (it then reaches flip_cmake; stop it there).
@@ -2790,8 +3323,7 @@ def test_a_model_struct_under_the_typedef_name_becomes_an_alias_of_c2rusts_tag(t
     mods = tmp_path / "src"
     mods.mkdir()
     (mods / "shape.rs").write_text(
-        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\n"
-        "pub type Keep = u32;\n"
+        "#[repr(C)]\npub struct VowelComponents {\n    pub base: WCHAR,\n}\npub type Keep = u32;\n"
     )
     got = port.alias_model_type_twins(mods, {"VowelComponents": "tagVowelComponents"})
     assert got == {"VowelComponents": ["shape.rs"]}
@@ -2939,7 +3471,7 @@ def test_guid_values_read_a_generated_idl_header(tmp_path):
     named_only.write_text("/* CLSID_XMLParser is in xmlparser.h */\n")
     assert port._guid_values("CLSID_XMLParser", [named_only]) == set()
     assert port._guid_values("CLSID_XMLParser", [named_only, h]) == {
-        ("0xf5078f19", "0xc551", "0x11d3", "0x89, 0xb9, 0x00, 0x00, 0xf8, 0x1f, 0xe2, 0x21")
+        ("0xF5078F19", "0xC551", "0x11D3", "0x89, 0xB9, 0x0, 0x0, 0xF8, 0x1F, 0xE2, 0x21")
     }
 
 
@@ -2981,6 +3513,23 @@ def test_a_plain_tu_whose_c_changed_is_stale(tmp_path, monkeypatch):
     assert not port._unit_stale(state, tu)
     (tmp_path / tu).write_text("int f(void) { return 2; }\n")
     assert port._unit_stale(state, tu)
+
+
+def test_guid_values_reads_decimal_fields(tmp_path):
+    """gdiplusimaging.h spells Data4 bytes as bare `0`: a hex-only pattern found no value, so
+    ImageFormatEMF/WMF got no storage and gdiplus failed to link."""
+    h = tmp_path / "g.h"
+    h.write_text(
+        "DEFINE_GUID(ImageFormatEMF,       0xb96b3cac, 0x728, 0x11d3, "
+        "0x9d, 0x7b, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e);\n"
+        "DEFINE_GUID(IID_X, 0x1UL, 2, 0x3, 0x4, 5, 6, 7, 8, 9, 10, 11);\n"
+    )
+    assert port._guid_values("ImageFormatEMF", [h]) == {
+        ("0xB96B3CAC", "0x728", "0x11D3", "0x9D, 0x7B, 0x0, 0x0, 0xF8, 0x1E, 0xF3, 0x2E")
+    }
+    assert port._guid_values("IID_X", [h]) == {
+        ("0x1", "0x2", "0x3", "0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB")
+    }
 
 
 def test_a_c2rust_wide_literal_address_becomes_a_const_block(tmp_path):
@@ -3027,6 +3576,17 @@ def test_a_flipped_shims_list_ending_in_a_generated_source_keeps_it_live():
     assert _live_shim_sources(one_line, "x") == ["a.c", "b.c"]
     bare = "add_library(x_shims OBJECT\n    # a.c  # replaced by Rust (a.rs)\n    s.c\n)\n"
     assert _live_shim_sources(bare, "x") == ["s.c"]
+    # dmband keeps dmusic's band.c C (`port derive --keep-c`), spelled from the source root.
+    kept = (
+        "add_library(dmband_shims OBJECT\n"
+        "    # bandtrack.c  # replaced by Rust (bandtrack.rs)\n"
+        "    rust_cohab_stub.c\n"
+        "    ${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c)\n"
+    )
+    assert _live_shim_sources(kept, "dmband") == [
+        "rust_cohab_stub.c",
+        "${REACTOS_SOURCE_DIR}/dll/directx/wine/dmusic/band.c",
+    ]
 
 
 def test_a_flipped_modules_tchar_block_survives_a_re_resolve(tmp_path, monkeypatch):
@@ -3091,3 +3651,449 @@ def test_flip_cell_keeps_generated_sources_and_a_same_line_close(tmp_path, monke
     )
     out = port._flip_cell_build_rs(build_rs, state, cml)
     assert '.c_from_compile_db("ifl_shims", &["boot/i/rust_cohab_stub.c", "boot/i/fat.c"])' in out
+
+
+def test_a_per_module_hand_file_targets_only_its_module(tmp_path):
+    # mshtml: `impl_from_IEnumVARIANT` is a static in two TUs over two types; a crate-wide
+    # hand/<Fn>.rs could only ever replace the first module's copy.
+    crate = tmp_path / "m-rust"
+    mods = crate / "src" / "m"
+    mods.mkdir(parents=True)
+    (mods / "a.rs").write_text("fn impl_from_X() -> *mut A {\n    bought_a()\n}\n")
+    (mods / "b.rs").write_text("fn impl_from_X() -> *mut B {\n    bought_b()\n}\n")
+    (crate / "hand" / "b").mkdir(parents=True)
+    (crate / "hand" / "b" / "impl_from_X.rs").write_text(
+        "fn impl_from_X() -> *mut B {\n    hand_b()\n}\n"
+    )
+    assert port.apply_hand_bodies(crate, "m") == ["b::impl_from_X"]
+    assert "bought_a()" in (mods / "a.rs").read_text()
+    assert "hand_b()" in (mods / "b.rs").read_text()
+    (crate / "hand" / "c").mkdir()
+    (crate / "hand" / "c" / "impl_from_X.rs").write_text("fn impl_from_X() {}\n")
+    with pytest.raises(port.PortError, match="has no module `c`"):
+        port.apply_hand_bodies(crate, "m")
+
+
+def test_a_skipped_hand_body_is_added_where_it_is_called(tmp_path):
+    # `translate --skip-fn comp_value` leaves no item for hand/comp_value.rs to replace
+    # (mshtml G1 and G2 both ended on that error). It belongs to the one module calling it.
+    crate = tmp_path / "x-rust"
+    src = crate / "src" / "x"
+    src.mkdir(parents=True)
+    (src / "body.rs").write_text("unsafe fn get() -> i32 {\n    comp_value(1)\n}\n")
+    (src / "other.rs").write_text("fn other() {}\n")
+    (crate / "hand").mkdir()
+    (crate / "hand" / "comp_value.rs").write_text("fn comp_value(v: i32) -> i32 {\n    v\n}\n")
+    assert port.apply_hand_bodies(crate, "x") == ["comp_value (added to body)"]
+    assert "fn comp_value(v: i32)" in (src / "body.rs").read_text()
+    assert "comp_value" not in (src / "other.rs").read_text()
+
+    # A name nothing calls is a typo, not a skip.
+    (crate / "hand" / "comp_value.rs").rename(crate / "hand" / "comp_valeu.rs")
+    with pytest.raises(port.PortError, match="none calls it"):
+        port.apply_hand_bodies(crate, "x")
+    (crate / "hand" / "comp_valeu.rs").unlink()
+
+    # Two callers: the per-module form must say which one owns it.
+    (src / "other.rs").write_text("fn other() -> i32 {\n    helper(2)\n}\n")
+    (src / "body.rs").write_text("fn get() -> i32 {\n    helper(1)\n}\n")
+    (crate / "hand" / "helper.rs").write_text("fn helper(v: i32) -> i32 {\n    v\n}\n")
+    with pytest.raises(port.PortError, match="2 call it"):
+        port.apply_hand_bodies(crate, "x")
+    (crate / "hand" / "helper.rs").unlink()
+    (crate / "hand" / "body").mkdir()
+    (crate / "hand" / "body" / "helper.rs").write_text("fn helper(v: i32) -> i32 {\n    v\n}\n")
+    assert port.apply_hand_bodies(crate, "x") == ["body::helper (added)"]
+    assert "fn helper" not in (src / "other.rs").read_text()
+
+
+def test_a_kept_layout_define_is_found_for_an_unrenamed_module(tmp_path, monkeypatch):
+    """crypt32's `port derive --layout-define CERT_CHAIN_PARA_HAS_EXTRA_FIELDS`: the derive
+    that has to honour it runs before the stem is known (an un-renamed module), so the set is
+    looked up by module_dir -- keyed by stem alone it silently came back empty."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    monkeypatch.setattr(port, "STATE_ROOT", tmp_path / "state")
+    mod = tmp_path / "dll" / "win32" / "m"
+    mod.mkdir(parents=True)
+    st = {
+        "stem": "m",
+        "module_dir": "dll/win32/m",
+        "target": "m",
+        "stages": [],
+        "layout_keep": ["X_HAS_EXTRA_FIELDS"],
+    }
+    (tmp_path / "state" / "m").mkdir(parents=True)
+    (tmp_path / "state" / "m" / "state.json").write_text(json.dumps(st))
+    assert port._layout_keep(mod, None, None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "m", None) == {"X_HAS_EXTRA_FIELDS"}
+    assert port._layout_keep(mod, "other", None) == frozenset()
+    assert port._layout_keep(mod, None, "m") == {"X_HAS_EXTRA_FIELDS"}
+    other = tmp_path / "dll" / "win32" / "n"
+    other.mkdir()
+    assert port._layout_keep(other, None, None) == frozenset()
+
+
+def test_a_rederive_keeps_the_hand_block_and_names_a_knob_it_drops(capsys):
+    old = SCRIPT.replace(
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n',
+        '    DRIVER_DIR="${SRC}/dll/win32/alpha"\n'
+        '    UNBLOCK="IStream"\n'
+        "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n",
+    )
+    arm = '  alpha)\n    USERMODE=1\n    DRIVER_DIR="${SRC}/dll/win32/alpha"\n    ;;\n'
+    new = port.upsert_profile_arm(old, arm, "alpha")
+    assert "    # >>> hand\n    REAL_UNIONS=1\n    # <<< hand\n    ;;" in new
+    assert "UNBLOCK" not in new
+    err = capsys.readouterr().err
+    assert "DROPS UNBLOCK," in err and "REAL_UNIONS" not in err
+    port.upsert_profile_arm(new, arm, "alpha")
+    assert "WARNING" not in capsys.readouterr().err
+
+
+def test_require_built_accepts_add_subdirectory_arguments(tmp_path):
+    # dll/win32 configures the declined combase as `add_subdirectory(combase EXCLUDE_FROM_ALL)`
+    # under VIBEOS_PORT_UNBUILT; a commented-out one (`#add_subdirectory(liccpa)`) still refuses.
+    (tmp_path / "CMakeLists.txt").write_text(
+        "#add_subdirectory(liccpa)\nif(X)\n    add_subdirectory(combase EXCLUDE_FROM_ALL)\nendif()\n"
+        "add_subdirectory(combasex)\n"
+    )
+    for d in ("combase", "liccpa", "comb"):
+        (tmp_path / d).mkdir()
+    port.require_built(tmp_path / "combase")
+    for d in ("liccpa", "comb"):
+        with pytest.raises(port.PortError):
+            port.require_built(tmp_path / d)
+
+
+def test_wine_debug_storage_takes_every_attribute_of_the_struct(tmp_path):
+    # vbscript_main.rs: derive_copy had put `#[derive(Copy, Clone)]` between `#[repr(C)]` and
+    # the struct, and the strip left both on the next item -- E0774 on a `pub const`.
+    rs = tmp_path / "m.rs"
+    rs.write_text(
+        "#[repr(C)]\n#[derive(Copy, Clone)]\npub struct __wine_debug_channel {\n"
+        "    pub flags: u8,\n}\n\npub const MIN_BLOCK_SIZE: i32 = 128;\n"
+    )
+    assert "__wine_debug_channel" in port._wine_debug_storage(rs)
+    assert rs.read_text().lstrip() == "pub const MIN_BLOCK_SIZE: i32 = 128;\n"
+
+
+def test_guid_storage_a_kept_c_file_defines_is_read_from_its_object(tmp_path, monkeypatch):
+    # vbscript: parser.tab.c stays C, and vbscript.h includes <initguid.h>, so its object
+    # defines CLSID_VBScript; the translated TUs' objects are not consulted.
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    d = tmp_path / "build-amd64/dll/win32/vb/CMakeFiles/vb_shims.dir"
+    d.mkdir(parents=True)
+    (d / "parser.tab.c.obj").write_text("CLSID_VBScript\nparser_parse\n")
+    (d / "main.c.obj").write_text("CLSID_Translated\n")
+    (d / "vb.rc.obj").write_text("CLSID_Resource\n")
+    nm = tmp_path / ".build-tools/llvm-mingw/bin/x86_64-w64-mingw32-nm"
+    nm.parent.mkdir(parents=True)
+    # Fake nm: every line of the object is a defined read-only symbol.
+    nm.write_text('#!/bin/sh\nsed "s/^/00000000 R /" "$3"\n')
+    nm.chmod(0o755)
+    (tmp_path / "dll/win32/vb").mkdir(parents=True)
+    (tmp_path / "dll/win32/vb/CMakeLists.txt").write_text(
+        "add_library(vb_shims OBJECT main.c ${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c)\n"
+    )
+    state = {"module_dir": "dll/win32/vb", "tus": ["dll/win32/vb/main.c"]}
+    assert port.kept_c_guid_symbols(state) == {"CLSID_VBScript"}
+
+
+def test_kept_c_guid_storage_refuses_without_a_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x/CMakeLists.txt").write_text("add_library(x OBJECT kept.c)\n")
+    with pytest.raises(port.PortError, match="build-amd64"):
+        port.kept_c_guid_symbols({"module_dir": "x", "tus": []})
+
+
+def test_kept_c_sources_are_the_cmake_files_the_port_does_not_translate(tmp_path, monkeypatch):
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    m = tmp_path / "dll/vb"
+    m.mkdir(parents=True)
+    (m / "CMakeLists.txt").write_text(
+        "add_library(vb_shims OBJECT\n    # lex.c  # replaced by Rust\n    main.c\n"
+        "    ${CMAKE_CURRENT_BINARY_DIR}/parser.tab.c)\n"
+    )
+    state = {"module_dir": "dll/vb", "tus": ["dll/vb/main.c", "dll/vb/lex.c"]}
+    assert port.kept_c_sources(state) == ["parser.tab.c"]
+    assert port.kept_c_guid_symbols({**state, "tus": state["tus"] + ["x/parser.tab.c"]}) == set()
+
+
+def test_a_camel_case_sdk_constant_the_c_names_is_evaluated(tmp_path, monkeypatch):
+    # vfw.h's `#define streamtypeVIDEO mmioFOURCC('v','i','d','s')`: integrate drops the
+    # model's copy for clang to answer, so the UPPER_CASE test must not keep clang from it.
+    from types import SimpleNamespace
+
+    from rustconv import sdk_facts
+
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m/a.c").write_text(
+        'if (t == streamtypeVIDEO) f(); /* inCommentOnly */ s = "inStringOnly";\n'
+    )
+    prelude = tmp_path / "prelude.rs"
+    prelude.write_text("")
+    asked: list[list[str]] = []
+
+    def fake(repo, tu, names):
+        asked.append(sorted(names))
+        fact = SimpleNamespace(
+            name="streamtypeVIDEO", value=0x73646976, c_type="DWORD|unsigned long", literal=None
+        )
+        return SimpleNamespace(facts=[fact], unresolved={})
+
+    monkeypatch.setattr(sdk_facts, "resolve", fake)
+    monkeypatch.setattr(port, "_island_constants", lambda state: set())
+    monkeypatch.setattr(port, "_own_object_macros", lambda state: set())
+    monkeypatch.setattr(port, "_known_types", lambda state: set())
+    state = {"tus": ["m/a.c"], "usermode": True}
+    left = port._resolve_facts(state, prelude, ["streamtypeVIDEO", "inCommentOnly", "inStringOnly"])
+    assert asked == [["streamtypeVIDEO"]]
+    assert left == ["inCommentOnly", "inStringOnly"]
+    assert "streamtypeVIDEO" in prelude.read_text()
+
+
+def test_a_call_in_a_define_body_is_not_a_c_definition(tmp_path):
+    """dbgeng: `#define EnumProcessModulesEx(a, ..) EnumProcessModules(a, ..)` made the
+    definition scan run past the line to the next function's `{`, so resolve refused to
+    import psapi's EnumProcessModules as "defined by this module's C"."""
+    tu = tmp_path / "m.c"
+    tu.write_text(
+        "#define EnumProcessModulesEx(a, b, c, d, e) EnumProcessModules(a, b, c, d)\n"
+        "#define WRAP(x) \\\n    Inner(x)\n\n"
+        "static int helper(void)\n{\n    return EnumProcessModulesEx(0, 0, 0, 0, 0);\n}\n"
+    )
+    assert port._c_defined_names([tu]) == {"helper"}
+
+
+def test_replay_never_names_a_model_its_caller_did_not(monkeypatch):
+    """`port replay dbgeng --fix-cap 0` opened a deepseek-v4-pro run dir on a Haiku lane:
+    its translate and first macros passes hardcoded "deepseek"."""
+    seen: list[str] = []
+
+    def record(*_a, model=None, **_k):
+        seen.append(model)
+
+    monkeypatch.setattr(port, "stage_translate", record)
+    monkeypatch.setattr(port, "stage_macros", record)
+    monkeypatch.setattr(port, "stage_fix", record, raising=False)
+    for name in ("apply_hand", "stage_resolve", "stage_integrate", "_module_texts"):
+        monkeypatch.setattr(port, name, lambda *a, **k: {})
+    monkeypatch.setattr(port, "load_state", lambda *_a: {"crate": "x-rust"})
+    monkeypatch.setattr(port, "_repair", lambda *_a: "ok")
+    try:
+        port.stage_replay("x", model="haiku")
+    except Exception:
+        pass  # the later stages are not this test's business
+    assert seen and set(seen) == {"haiku"}, seen
+
+
+def test_live_shim_sources_keeps_assembly():
+    """wow64cpu's flipped shims keep wow64cpu.S; the flipped build.rs must compile it too."""
+    cml = (
+        'if(ARCH STREQUAL "amd64")\n'
+        "    add_library(wow64cpu_shims OBJECT\n"
+        "        # wow64cpu.c  # replaced by Rust (sdk/lib/rust/wow64cpu-rust/src/wow64cpu/"
+        "wow64cpu.rs)\n"
+        "        rust_cohab_stub.c\n"
+        "        wow64cpu.S)\n"
+        "endif()\n"
+    )
+    assert port._live_shim_sources(cml, "wow64cpu") == ["rust_cohab_stub.c", "wow64cpu.S"]
+
+
+def test_island_struct_over_a_non_copy_template_loses_its_copy_derive():
+    island = (
+        "#[repr(C)]\n#[derive(Debug)]\npub struct ATL_CComHeapPtr<T> {\n"
+        "    pub _base: CHeapPtr<T>,\n}\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct CNSCBand_CItemData {\n"
+        "    pub absolutePidl: ATL_CComHeapPtr<ITEMIDLIST>,\n    pub expanded: BOOL,\n}\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Holder {\n"
+        "    pub d: CNSCBand_CItemData,\n}\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Plain {\n    pub x: BOOL,\n}\n"
+    )
+    out = port._drop_copy_over_non_copy(island)
+    assert "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct CNSCBand_CItemData" not in out
+    assert "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Holder" not in out
+    assert "#[derive(Copy, Clone)]\n#[repr(C)]\npub struct Plain" in out
+    assert "#[repr(C)]\npub struct CNSCBand_CItemData" in out
+
+
+def test_a_c_port_of_a_mixed_module_islands_only_its_c_tus():
+    # shimgvw: four C TUs and loader.cpp. Islanded -x c++, gdiplus.h took its C++ branch and
+    # GpImage/Status vanished; the C port buys only the C, and loader.cpp stays C++.
+    d = port.REPO / "dll/win32/shimgvw"
+    tus = [d / n for n in ("anime.c", "comsup.c", "loader.cpp", "shimgvw.c", "util.c")]
+    island, cxx = port._island_tus(tus, cppapp=False, stem="shimgvw")
+    assert [p.name for p in cxx] == ["loader.cpp"]
+    assert [p.name for p in island] == ["anime.c", "comsup.c", "shimgvw.c", "util.c"]
+
+
+def test_a_pure_module_keeps_its_own_island_language():
+    d = port.REPO / "base/applications/sndrec"
+    cxx_only = [d / "sndrec.cpp", d / "audio.cpp"]
+    assert port._island_tus(cxx_only, cppapp=True, stem="sndrec") == (cxx_only, [])
+    c_only = [d / "a.c", d / "b.c"]
+    assert port._island_tus(c_only, cppapp=False, stem="x") == (c_only, [])
+
+
+def test_a_cppapp_port_that_would_buy_c_too_is_refused():
+    d = port.REPO / "dll/win32/shimgvw"
+    with pytest.raises(port.PortError, match="keep-c"):
+        port._island_tus([d / "util.c", d / "loader.cpp"], cppapp=True, stem="shimgvw")
+
+
+def _lock_workspace(root):
+    """A workspace shaped like the flip's: a cell depending on panic-lean, locked."""
+    import subprocess
+
+    for name in ("panic-lean", "panic-common"):
+        (root / name / "src").mkdir(parents=True)
+        (root / name / "Cargo.toml").write_text(
+            f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n'
+        )
+        (root / name / "src" / "lib.rs").write_text("")
+    (root / "inseng-cargo" / "src").mkdir(parents=True)
+    (root / "inseng-cargo" / "src" / "lib.rs").write_text("")
+    (root / "Cargo.toml").write_text(
+        '[workspace]\nmembers = ["panic-lean", "panic-common", "inseng-cargo"]\nresolver = "2"\n'
+    )
+    _cell_manifest(root, "panic-lean")
+    subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--offline"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _cell_manifest(root, panic):
+    (root / "inseng-cargo" / "Cargo.toml").write_text(
+        '[package]\nname = "inseng-cargo"\nversion = "0.1.0"\nedition = "2021"\n\n'
+        f'[dependencies]\n{panic} = {{ path = "../{panic}" }}\n'
+    )
+
+
+@pytest.mark.skipif(shutil.which("cargo") is None, reason="needs cargo")
+def test_a_manifest_the_lock_disagrees_with_is_caught_and_the_flip_resyncs_it(tmp_path):
+    # The inseng flip rewrote panic-lean -> panic-common in the cell's manifest and left the
+    # lock naming panic-lean; every build rewrote the lock mid-run and voided itself.
+    _lock_workspace(tmp_path)
+    assert port.cargo_lock_drift(tmp_path) is None
+    _cell_manifest(tmp_path, "panic-common")
+    drift = port.cargo_lock_drift(tmp_path)
+    assert drift and "lock" in drift.lower(), drift
+    assert port.sync_cargo_lock(tmp_path) is True
+    assert port.cargo_lock_drift(tmp_path) is None
+    assert '"panic-common"' in (tmp_path / "Cargo.lock").read_text()
+    assert port.sync_cargo_lock(tmp_path) is False  # settled: a second sync changes nothing
+
+
+_SHDOCVW_CML = """add_library(shdocvw_sublib OBJECT
+    CNSCBand.cpp
+    utility.cpp)
+target_link_libraries(shdocvw_sublib PRIVATE atl_classes)
+
+add_library(shdocvw_shims OBJECT shdocvw_main.c shlinstobj.c)
+add_cargo_module(shdocvw shdocvw-cargo shdocvw.dll
+    KIND win32dll
+    DESTINATION reactos/system32
+    DELAY_IMPORTS
+    EXTRA_DEPENDS shdocvw_shims psdk shdocvw_sublib)
+"""
+
+_SHDOCVW_RS = """//! The module is C, compiled and linked by reactos-link: there is no Rust body.
+fn main() {
+    let link_order: &[&str] = match arch.as_str() {
+        "x86" => &["engine:uuid", "import:shell32", "import:kernel32", "engine:oldnames"],
+        _ => unreachable!(),
+    };
+    Linker::new(target_json)
+        .c_from_compile_db("shdocvw_shims", &["dll/win32/shdocvw/shdocvw_main.c", "dll/win32/shdocvw/shlinstobj.c"])
+        .whole_c_objects("shdocvw_shims")
+        .c_from_compile_db("shdocvw_sublib", &["dll/win32/shdocvw/CNSCBand.cpp", "dll/win32/shdocvw/utility.cpp"])
+        .whole_c_objects("shdocvw_sublib")
+        .link_order(link_order)
+}
+"""
+
+
+def _sublib_state():
+    return {
+        "stem": "shdocvw_sublib",
+        "crate": "shdocvw_sublib-rust",
+        "target": "shdocvw_sublib",
+        "module_dir": "dll/win32/shdocvw",
+        "tus": ["dll/win32/shdocvw/CNSCBand.cpp", "dll/win32/shdocvw/utility.cpp"],
+        "cppapp": True,
+        "cpp_tus": ["dll/win32/shdocvw/CNSCBand.cpp", "dll/win32/shdocvw/utility.cpp"],
+    }
+
+
+def test_a_sublib_of_a_cargo_cell_flips_into_the_cell_as_a_sibling_body(tmp_path, monkeypatch):
+    """shdocvw_sublib: the classic flip wrote rust_staticlib_variant on an OBJECT library the
+    cell replays, and the cell went on compiling C++ that was no longer listed."""
+    monkeypatch.setattr(port, "REPO", tmp_path)
+    (tmp_path / "dll/win32/shdocvw").mkdir(parents=True)
+    state = _sublib_state()
+    assert port._hosting_cell(_SHDOCVW_CML, "shdocvw_sublib") == ("shdocvw", "shdocvw-cargo")
+    assert port._hosting_cell(_SHDOCVW_CML, "shdocvw_shims") is None
+    cml = port.flip_cmake(_SHDOCVW_CML, state)
+    assert "rust_staticlib_variant" not in cml
+    assert "# CNSCBand.cpp  # replaced by Rust" in cml
+    assert "    rust_cohab_stub.cpp\n" in cml
+    assert "    DELAY_IMPORTS\n    BODY_CRATES shdocvw_sublib-rust\n" in cml
+    assert port.flip_cmake(cml, state) == cml, "idempotent"
+    rs = port._flip_sublib_build_rs(_SHDOCVW_RS, state, cml)
+    assert '.rust_lib("shdocvw_sublib-rust", &[], true)' in rs
+    assert ".rust_staticlib(" not in rs, "the module's own body slot stays free"
+    assert '.c_from_compile_db("shdocvw_sublib", &["dll/win32/shdocvw/rust_cohab_stub.cpp"])' in rs
+    assert '"engine:uuid", "body", "import:shell32"' in rs
+    assert port._flip_sublib_build_rs(rs, state, cml) == rs, "idempotent"
+    # The module's own port (iedlls's shdocvw-rust) then takes BODY_CRATE beside it.
+    own = {
+        **_sublib_state(),
+        "stem": "shdocvw",
+        "crate": "shdocvw-rust",
+        "target": "shdocvw",
+        "tus": ["dll/win32/shdocvw/shdocvw_main.c", "dll/win32/shdocvw/shlinstobj.c"],
+    }
+    both = port._flip_cell_cmake(cml, own)
+    assert "BODY_CRATE shdocvw-rust" in both and "BODY_CRATES shdocvw_sublib-rust" in both
+
+
+def test_a_guest_crate_gains_the_atl_features_it_links_with(tmp_path):
+    toml = tmp_path / "Cargo.toml"
+    toml.write_text(
+        '[dependencies]\natlclasses-rust = { path = "../atlclasses-rust", features = ["com", '
+        '"variant"] }\nx = 1\n'
+    )
+    assert port._add_atl_features(toml, ("dll", "guest-module-lock"))
+    assert (
+        'atlclasses-rust = { path = "../atlclasses-rust", features = ["com", "dll", '
+        '"guest-module-lock", "variant"] }\nx = 1\n' in toml.read_text()
+    )
+    assert not port._add_atl_features(toml, ("dll",))
+
+
+def test_regenerating_cpp_classes_keeps_struct_waivers():
+    old = (
+        "// ---- CA (a.cpp)\n"
+        "// nolint: struct-vs-clang (Rust-only: a.cpp is not compiled)\n"
+        "#[repr(C)]\n"
+        "pub struct CA {\n    pub a: u32,\n}\n"
+        "// nolint: struct-vs-clang (gone)\n"
+        "#[repr(C)]\n"
+        "pub struct CGone {\n}\n"
+    )
+    new = (
+        "// ---- CA (a.cpp)\n"
+        "#[derive(Copy, Clone)]\n#[repr(C)]\n"
+        "pub struct CA {\n    pub a: u32,\n    pub b: u32,\n}\n"
+        "#[repr(C)]\npub struct CB {\n}\n"
+    )
+    got = port.keep_struct_waivers(old, new)
+    assert got.splitlines()[1] == "// nolint: struct-vs-clang (Rust-only: a.cpp is not compiled)"
+    assert got.count("nolint") == 1  # CGone's waiver has no type left; CB never had one
+    assert port.keep_struct_waivers(got, got) == got  # idempotent

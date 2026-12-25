@@ -10,6 +10,8 @@
 
 pub mod types;
 pub mod glue;
+// The C-variadic exports (va_entry! thunks over the `_v` twins).
+mod va_entries;
 pub mod descriptor;
 pub mod disk;
 pub mod error;
@@ -24,5 +26,3 @@ pub mod usbstor;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

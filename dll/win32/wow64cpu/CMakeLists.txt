@@ -76,6 +76,11 @@ set(_wow64_extras
     ${REACTOS_SOURCE_DIR}/build-i386/base/applications/msconfig/msconfig.exe
     ${REACTOS_SOURCE_DIR}/build-i386/base/applications/sndrec32/sndrec32.exe
     ${REACTOS_SOURCE_DIR}/build-i386/base/applications/kbswitch/kbswitch.exe
+    # 32-bit dxdiag, for shellprobe's WoW64 run (tools/payloads/shellprobe): its System page
+    # reads SMBIOS and GlobalMemoryStatusEx, both of which were broken for 32-bit callers.
+    # (timedate.cpl is not staged: its WoW64 check is done, 20261212-205717-mRFcH3, and as an
+    # entry here it went in twice, once as a closure root, which put a timedate000.cpl on the CD.)
+    ${REACTOS_SOURCE_DIR}/build-i386/base/applications/dxdiag/dxdiag.exe
     ${REACTOS_SOURCE_DIR}/tools/doom/doom-i386.exe
     # sqlite32: a third-party STRESS guest (real SQLite, tools/stress/sqlite/build.sh).
     # Built on demand, so absent from a normal tree -- which is exactly what this
@@ -89,12 +94,13 @@ set(_wow64_extras
     # machine-verdicted (0x600D), graded from ladder.py's OPTIONAL table.
     ${REACTOS_SOURCE_DIR}/tools/stress/lua/lua32.exe
     # Wine's own conformance suites, i386, run under WoW64 by winlogon's
-    # TryStartWow64Winetest. Present only after an i386 `build --rostests`, so
-    # the EXISTS filter above is the opt-in: a normal tree stages nothing and a
-    # rostests tree stages them automatically, with no third flag to forget.
-    # Also a closure root, like every other guest -- a winetest links more of
-    # the CRT than any applet here does.
-    ${REACTOS_SOURCE_DIR}/build-i386/modules/rostests/winetests/user32/user32_winetest.exe
+    # TryStartWow64Winetest. Present only after an i386 test-tree build
+    # (`vibeos-cli build --arch i386 --test-tree --winetests user32`, which the
+    # gate runs), so the EXISTS filter above is the opt-in: a normal tree stages
+    # nothing. From build-i386-tests, never build-i386, so the canonical tree
+    # carries no sticky winetest option. Also a closure root, like every other
+    # guest -- a winetest links more of the CRT than any applet here does.
+    ${REACTOS_SOURCE_DIR}/build-i386-tests/modules/rostests/winetests/user32/user32_winetest.exe
     )
 
 set(_wow64_guest_ok TRUE)
@@ -127,13 +133,23 @@ endif()
 # ancestor directory: creating an entry bumps that directory's mtime, which
 # ninja sees. Outside `if(_wow64_guest_ok)` on purpose -- the refused case is
 # the one that needs it.
-foreach(_f ${_wow64_ladder} ${_wow64_extras})
-    set(_dep ${_f})
-    while(NOT EXISTS ${_dep})
-        get_filename_component(_dep ${_dep} DIRECTORY)
-    endwhile()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
-endforeach()
+#
+# But NOT when staging is deferred. VIBEOS_WOW64_NO_STAGE means a gate is
+# rebuilding build-i386 at the same moment, so these files are relinked
+# mid-build by design, and every one of them then post-dates build.ninja: the
+# gate's ninja-reaffirm re-ran cmake, and the rewritten build.ninja relinked 36
+# amd64 targets (gate 20261208-101725, 21 i386 exes relinked 10:22-10:29). A
+# deferred build stages none of them, and the restage build that follows turns
+# the option off, which re-configures anyway, so the dependency buys nothing here.
+if(NOT VIBEOS_WOW64_NO_STAGE)
+    foreach(_f ${_wow64_ladder} ${_wow64_extras})
+        set(_dep ${_f})
+        while(NOT EXISTS ${_dep})
+            get_filename_component(_dep ${_dep} DIRECTORY)
+        endwhile()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
+    endforeach()
+endif()
 set(_wow64_extras_present "")
 foreach(_f ${_wow64_extras})
     if(EXISTS ${_f})
@@ -160,6 +176,15 @@ if(_wow64_guest_ok)
                 # (comctl32 -> msvfw32 for the Animate control). The livecd has
                 # room; see string_referenced in the tool for the measurement.
                 --library-literals
+                # An i386 twin of every Win32 program in system32, as Windows x64 ships.
+                # WoW64 redirects a 32-bit process's system32 to syswow64, so a program
+                # with no twin is "file not found" to it: vdmprobe measured a `.bat` from a
+                # 32-bit process failing with error 2 for want of cmd.exe, and reg, regsvr32,
+                # rundll32, msiexec, xcopy... had the same gap. Derived from the committed
+                # boot/media/{i386,amd64}.json, not named here, and the tool fails if an amd64
+                # system32 program has no i386 build at all. Cost, measured 2026-12-12:
+                # 127 programs + 18 DLLs, the staged set 194 -> 303 MB unstripped.
+                --system32-twins
                 # Every guest we STAGE is also a closure root. It was not always so:
                 # the roots were the stock applets, and a ladder guest's imports were
                 # covered only because some applet happened to import the same DLLs.
@@ -169,7 +194,19 @@ if(_wow64_guest_ok)
                 # is currently a no-op (measured: same 64 modules), which is the point
                 # — it costs nothing and stops depending on luck.
                 ${_wow64_ladder}
-                ${_wow64_extras_present})
+                ${_wow64_extras_present}
+                # hid.dll: in user32_winetest's closure and in no other root's. A root of its
+                # own (a closure root only, so the closure stages it once, not an extra that
+                # add_cd_file would stage a second time) puts it in syswow64 whether or not this
+                # tree built the winetest, so boot/media/amd64.json is the same either way;
+                # without it the committed manifest was stale for one kind of tree or the other
+                # (gate 20261220-205045-AE6rhG). Always built: system32 ships it.
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/hid/hid.dll
+                # The legacy CRTs: nothing here imports them, but Windows ships all three in
+                # SysWOW64 and old 32-bit programs link them (tools/payloads/crtmath loads them).
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/crtdll/crtdll.dll
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt20/msvcrt20.dll
+                ${REACTOS_SOURCE_DIR}/build-i386/dll/win32/msvcrt40/msvcrt40.dll)
     execute_process(
         COMMAND python3 ${_wow64_closure_args}
         OUTPUT_VARIABLE _wow64_closure
@@ -197,13 +234,18 @@ if(_wow64_guest_ok)
     list(LENGTH _wow64_lines _wow64_n)
     message(STATUS "WOW64 E4: staging ${_wow64_n} i386 SysWOW64 modules + hello32/gui32 onto livecd")
     set(_wow64_has_comctl32 FALSE)
+    set(_wow64_has_gdiplus FALSE)
+    set(_wow64_staged_names "")
     foreach(_line ${_wow64_lines})
         string(REPLACE "\t" ";" _kv "${_line}")
         list(GET _kv 0 _name)
         list(GET _kv 1 _path)
+        list(APPEND _wow64_staged_names ${_name})
         add_cd_file(FILE ${_path} DESTINATION reactos/syswow64 NAME_ON_CD ${_name} FOR livecd)
         if(_name STREQUAL "comctl32.dll")
             set(_wow64_has_comctl32 ${_path})
+        elseif(_name STREQUAL "gdiplus.dll")
+            set(_wow64_has_gdiplus ${_path})
         endif()
     endforeach()
     # The x86 side-by-side assemblies. A 64-bit Windows carries both
@@ -219,6 +261,17 @@ if(_wow64_guest_ok)
                         DESTINATION reactos/winsxs/manifests FOR livecd)
         endforeach()
     endif()
+    # And GDI+, which many 32-bit programs name in their manifest: without these the lookup
+    # fails and they run on whatever gdiplus.dll the search path finds.
+    if(_wow64_has_gdiplus)
+        foreach(_v 1.0.14393.0 1.1.7601.23038)
+            set(_asm x86_microsoft.windows.gdiplus_6595b64144ccf1df_${_v}_none_deadbeef)
+            add_cd_file(FILE ${_wow64_has_gdiplus} DESTINATION reactos/winsxs/${_asm}
+                        NAME_ON_CD gdiplus.dll FOR livecd)
+            add_cd_file(FILE ${REACTOS_SOURCE_DIR}/dll/win32/gdiplus/${_asm}.manifest
+                        DESTINATION reactos/winsxs/manifests FOR livecd)
+        endforeach()
+    endif()
     # The nine graded guests: the existence gate above already proved every one
     # of them, so these are unconditional.
     foreach(_f ${_wow64_ladder})
@@ -230,6 +283,12 @@ if(_wow64_guest_ok)
     # kbswitch, plus testgui and the stock four) -- only no longer all-or-nothing
     # with the guests.
     foreach(_f ${_wow64_extras_present})
+        # Most stock applets are system32 programs, so --system32-twins staged them already.
+        get_filename_component(_leaf ${_f} NAME)
+        string(TOLOWER ${_leaf} _leaf)
+        if(_leaf IN_LIST _wow64_staged_names)
+            continue()
+        endif()
         if("${_f}" MATCHES "doom-i386\\.exe$")
             # winlogon launches it by the name it expects, not the build's.
             add_cd_file(FILE ${_f} DESTINATION reactos/syswow64 NAME_ON_CD doom.exe FOR livecd)
@@ -244,6 +303,16 @@ if(_wow64_guest_ok)
     endif()
 endif()
 
+# spawn32/spawn64 rung 16's DOS/16-bit images (build-hello-compute.sh), beside each guest:
+# the livecd is read-only, so the rung cannot write them. Not PEs, so not closure roots.
+foreach(_vdm vdmdos.com vdmmz.exe vdmne16.exe)
+    set(_vdm_file ${REACTOS_SOURCE_DIR}/build-fex-hello/${_vdm})
+    if(EXISTS ${_vdm_file} AND NOT VIBEOS_WOW64_NO_STAGE)
+        add_cd_file(FILE ${_vdm_file} DESTINATION reactos/syswow64 FOR livecd)
+        add_cd_file(FILE ${_vdm_file} DESTINATION reactos/system32 FOR livecd)
+    endif()
+endforeach()
+
 # hello64.exe — the BTCpu64 M1 guest (docs/engineering/wow64-x64-guest-design.md,
 # Fork B). On arm64 it runs under FEX; HERE it runs natively, and that is the
 # point: the same binary passing on real x86-64 hardware semantics is the oracle
@@ -256,11 +325,14 @@ endif()
 foreach(_x64_guest hello64 gui64 win64 file64 async64 marshal64 fault64 thread64
                    selfmod64 reg64 spawn64 apc64)
     set(_x64_exe ${REACTOS_SOURCE_DIR}/build-fex-hello/${_x64_guest}.exe)
-    set(_dep ${_x64_exe})
-    while(NOT EXISTS ${_dep})
-        get_filename_component(_dep ${_dep} DIRECTORY)
-    endwhile()
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
+    # Deferred: not staged below, so not a dependency either (see the i386 loop above).
+    if(NOT VIBEOS_WOW64_NO_STAGE)
+        set(_dep ${_x64_exe})
+        while(NOT EXISTS ${_dep})
+            get_filename_component(_dep ${_dep} DIRECTORY)
+        endwhile()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_dep})
+    endif()
     if(EXISTS ${_x64_exe} AND NOT VIBEOS_WOW64_NO_STAGE)
         add_cd_file(FILE ${_x64_exe} DESTINATION reactos/system32 FOR livecd)
     else()
@@ -279,15 +351,19 @@ endif()
 endif()
 
 if(ARCH STREQUAL "amd64")
-    # wow64cpu.dll is C, and cargo compiles and links it:
+    # wow64cpu.dll is all Rust (wow64cpu-rust) and cargo links it:
     # sdk/lib/rust/wow64cpu-cargo (reactos-link, generated by tools/cargo_cell_gen.py).
     # The C still compiled, in an OBJECT library whose compile the cargo link replays.
     # Generated inputs those compiles read, ordered before them.
-    add_library(wow64cpu_shims OBJECT wow64cpu.c wow64cpu.S)
+    add_library(wow64cpu_shims OBJECT
+        # wow64cpu.c  # replaced by Rust (sdk/lib/rust/wow64cpu-rust/src/wow64cpu/wow64cpu.rs)
+        rust_cohab_stub.c
+        wow64cpu.S)
     target_link_libraries(wow64cpu_shims PRIVATE libntdll libwow64)
     add_dependencies(wow64cpu_shims psdk)
     add_cargo_module(wow64cpu wow64cpu-cargo wow64cpu.dll
         KIND win32dll
+        BODY_CRATE wow64cpu-rust
         DESTINATION reactos/system32
         EXTRA_DEPENDS wow64cpu_shims psdk)
 endif()

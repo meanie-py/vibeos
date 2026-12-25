@@ -58,7 +58,7 @@ macro_rules! IS_ATOM {
 fn IntToPtr(i: INT) -> WPARAM { i as isize as WPARAM }
 // PtrToUint(p): truncate a pointer to UINT (basetsd.h).
 #[inline(always)]
-unsafe fn PtrToUint<T>(p: *mut T) -> UINT { p as usize as UINT }
+fn PtrToUint<T>(p: *mut T) -> UINT { p as usize as UINT }
 // UlongToHandle(u): ULONG → HANDLE (basetsd.h).
 #[inline(always)]
 fn UlongToHandle(u: DWORD) -> HANDLE { u as usize as HANDLE }
@@ -1403,6 +1403,7 @@ pub unsafe extern "C" fn IntRemoveHook(Object: PVOID) -> BOOLEAN {
             }
 
             (*(*ptiHook).pClientInfo).fsHooks = (*ptiHook).fsHooks;
+            crate::wow64::Wow64SyncClientInfo(ptiHook);
 
             if bOtherProcess != 0 {
                 KeUnstackDetachProcess(core::ptr::addr_of_mut!(ApcState) as _);
@@ -1503,6 +1504,7 @@ pub unsafe extern "system" fn co_HOOK_CallHooks(
             (*Hook).phkNext = IntGetNextHook(Hook);
             if !ClientInfo.is_null() {
                 (*ClientInfo).phkCurrent = Hook;
+                crate::wow64::Wow64SyncClientInfo(pti);
             }
             Result = (co_IntCallHookProc(
                 HookId,
@@ -1517,6 +1519,7 @@ pub unsafe extern "system" fn co_HOOK_CallHooks(
             )) as _;
             if !ClientInfo.is_null() {
                 (*ClientInfo).phkCurrent = SaveHook;
+                crate::wow64::Wow64SyncClientInfo(pti);
             }
             (*pti).sphkCurrent = SaveHook;
             (*Hook).phkNext = core::ptr::null_mut();
@@ -1715,6 +1718,7 @@ pub unsafe extern "system" fn co_HOOK_CallHooks(
             (*Hook).phkNext = IntGetNextHook(Hook);
             if !ClientInfo.is_null() {
                 (*ClientInfo).phkCurrent = Hook;
+                crate::wow64::Wow64SyncClientInfo(pti);
             }
             Result = (co_IntCallHookProc(
                 HookId,
@@ -1729,6 +1733,7 @@ pub unsafe extern "system" fn co_HOOK_CallHooks(
             )) as _;
             if !ClientInfo.is_null() {
                 (*ClientInfo).phkCurrent = SaveHook;
+                crate::wow64::Wow64SyncClientInfo(pti);
             }
             (*pti).sphkCurrent = SaveHook;
             (*Hook).phkNext = core::ptr::null_mut();
@@ -1925,6 +1930,7 @@ pub unsafe extern "system" fn NtUserCallNextHookEx(
         ClientInfo = (*pti).pClientInfo;
 
         (*ClientInfo).phkCurrent = NextObj;
+        crate::wow64::Wow64SyncClientInfo(pti);
 
         if !ClientInfo.is_null() && !NextObj.is_null() {
             (*NextObj).phkNext = IntGetNextHook(NextObj);
@@ -2105,6 +2111,7 @@ pub unsafe extern "system" fn NtUserSetWindowsHookEx(
                 if (*ptiHook).ppi == (*pti).ppi {
                     (*(*ptiHook).pClientInfo).fsHooks = (*ptiHook).fsHooks;
                     (*(*ptiHook).pClientInfo).phkCurrent = core::ptr::null_mut();
+                    crate::wow64::Wow64SyncClientInfo(ptiHook);
                 } else {
                     let mut ApcState: _KAPC_STATE = core::mem::zeroed();
 
@@ -2114,6 +2121,7 @@ pub unsafe extern "system" fn NtUserSetWindowsHookEx(
                     );
                     (*(*ptiHook).pClientInfo).fsHooks = (*ptiHook).fsHooks;
                     (*(*ptiHook).pClientInfo).phkCurrent = core::ptr::null_mut();
+                    crate::wow64::Wow64SyncClientInfo(ptiHook);
                     KeUnstackDetachProcess(&mut ApcState as *mut _ as _);
                 }
             }
@@ -2128,6 +2136,7 @@ pub unsafe extern "system" fn NtUserSetWindowsHookEx(
             (*(*(*ptiHook).rpdesk).pDeskInfo).fsHooks |= HOOKID_TO_FLAG(HookId);
             (*ptiHook).sphkCurrent = core::ptr::null_mut();
             (*(*ptiHook).pClientInfo).phkCurrent = core::ptr::null_mut();
+            crate::wow64::Wow64SyncClientInfo(ptiHook);
         }
 
         RtlInitUnicodeString(

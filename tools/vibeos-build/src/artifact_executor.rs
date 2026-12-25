@@ -25,7 +25,16 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-pub const PIN: &str = "1.92.0-x86_64-unknown-linux-gnu";
+// Callers keep one door. How long the build driver lets a stage run decides no artifact byte,
+// so it lives outside the identity.
+pub use crate::stage_supervision::{
+    broker_demand, demand_of, load_extension, oversubscription, supervised_spool,
+    supervised_spool_scaled, waiting_share, Extension, MAX_LOAD_FACTOR,
+};
+/// The rustup toolchain directory the executor runs (`rust-toolchain.toml`'s channel).
+pub fn pin() -> &'static str {
+    crate::toolchain_pin::rustup_name()
+}
 pub const CANON: &str = "/tmp/vibeos";
 pub const WORKSPACE: &str = "sdk/lib/rust";
 pub const PREPARED_SCHEMA: &str = "vibeos-prepared-body-inputs-v1";
@@ -35,7 +44,7 @@ pub const TARGETS: [(&str, &str); 3] = [
     ("i386", "i686-pc-windows-gnu"),
     ("arm64", "aarch64-pc-windows-gnullvm"),
 ];
-fn fail(message: impl Into<String>) -> Error {
+pub(crate) fn fail(message: impl Into<String>) -> Error {
     Error::new(message).with_kind("RuntimeError")
 }
 fn obj<'a>(v: &'a Value, name: &str) -> Result<&'a Map<String, Value>> {
@@ -66,9 +75,6 @@ fn bool_opt(v: &Value, key: &str, default: bool) -> Result<bool> {
 }
 fn strings(v: &Value, name: &str) -> Result<Vec<String>> {
     arr(v, name)?.iter().map(|v| string(v, name)).collect()
-}
-fn digest_bytes(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
 }
 fn read_json(path: &Path) -> Result<Value> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
@@ -145,32 +151,43 @@ impl Default for ExecutorOptions {
 /// as if it had compiled them. A unit with no warnings still gets a line: the record also
 /// says which units were built. A replay line that is not JSON is a hard error.
 pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
-    fn fingerprint_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+    /// Every cargo unit's fingerprint directory, named as its unit. Cargo up to 1.92 keeps them
+    /// as `.fingerprint/<pkg>-<hash>/`; cargo 1.100's build-dir layout as
+    /// `build/<pkg>/<hash>/fingerprint/` (rust-1.100-bump-plan.md §3a item 1). Both are read,
+    /// so the bump cannot turn this into the "no units" error below.
+    fn unit_dirs(dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
         for e in fs::read_dir(dir)? {
             let e = e?;
             if !e.file_type()?.is_dir() {
                 continue;
             }
             if e.file_name() == ".fingerprint" {
-                out.push(e.path());
+                for u in fs::read_dir(e.path())? {
+                    let u = u?;
+                    if u.file_type()?.is_dir() {
+                        out.push((u.file_name().to_string_lossy().into_owned(), u.path()));
+                    }
+                }
+            } else if e.file_name() == "fingerprint"
+                && dir.parent().and_then(|p| p.parent()).and_then(Path::file_name)
+                    == Some(std::ffi::OsStr::new("build"))
+            {
+                let hash = dir.file_name().unwrap_or_default().to_string_lossy();
+                let pkg = dir.parent().and_then(Path::file_name).unwrap_or_default();
+                out.push((format!("{}-{hash}", pkg.to_string_lossy()), e.path()));
             } else {
-                fingerprint_dirs(&e.path(), out)?;
+                unit_dirs(&e.path(), out)?;
             }
         }
         Ok(())
     }
-    let mut roots = vec![];
-    fingerprint_dirs(target, &mut roots)?;
-    roots.sort();
+    let mut dirs = vec![];
+    unit_dirs(target, &mut dirs)?;
+    dirs.sort();
     let (mut text, mut units, mut messages) = (String::new(), 0u64, 0u64);
-    for root in roots {
-        let mut dirs: Vec<_> = fs::read_dir(&root)?.collect::<std::io::Result<_>>()?;
-        dirs.sort_by_key(|e| e.file_name());
-        for unit in dirs {
-            if !unit.file_type()?.is_dir() {
-                continue;
-            }
-            let mut files: Vec<_> = fs::read_dir(unit.path())?.collect::<std::io::Result<_>>()?;
+    {
+        for (unit_name, unit_path) in dirs {
+            let mut files: Vec<_> = fs::read_dir(&unit_path)?.collect::<std::io::Result<_>>()?;
             files.sort_by_key(|e| e.file_name());
             let mut found = vec![];
             for f in files {
@@ -191,10 +208,19 @@ pub fn collect_diagnostics(target: &Path, destination: &Path) -> Result<Value> {
             }
             units += 1;
             messages += found.len() as u64;
-            let row = json!({"unit": unit.file_name().to_string_lossy(), "messages": found});
+            let row = json!({"unit": unit_name, "messages": found});
             text.push_str(&serde_json::to_string(&row)?);
             text.push('\n');
         }
+    }
+    // A cell that built has units. None means this reader no longer sees how cargo lays out
+    // its build dir (cargo 1.100 has no `.fingerprint/`): publishing that as "no warnings"
+    // would let rust_ub_deny pass builds it never read.
+    if units == 0 {
+        return Err(fail(format!(
+            "{}: a built cell has no cargo units (neither `.fingerprint/<unit>/` nor `build/<pkg>/<hash>/fingerprint/`), so its diagnostics cannot be read (did cargo's build-dir layout change again?)",
+            target.display()
+        )));
     }
     fs::write(destination, &text)?;
     let mut record = file_digest(destination)?;
@@ -278,7 +304,7 @@ pub fn value_digest(value: &Value) -> Result<String> {
 pub fn implementation_identity() -> Result<Value> {
     let policy = crate::artifact_api::implementation_identity()?;
     Ok(
-        json!({"executor_source":{"sha256":digest_bytes(include_bytes!("artifact_executor.rs")),"bytes":include_bytes!("artifact_executor.rs").len()},"native_build_policy":{"schema":policy["schema"],"sources":policy["sources"]},"support_sources":{}}),
+        json!({"executor_source":{"sha256":policy["sources"]["tools/vibeos-build/src/artifact_executor.rs"]},"native_build_policy":{"schema":policy["schema"],"sources":policy["sources"]},"support_sources":{}}),
     )
 }
 pub fn tree_identity(root: &Path) -> Result<Value> {
@@ -328,13 +354,45 @@ pub fn tree_identity(root: &Path) -> Result<Value> {
         json!({"sha256":value_digest(&inventory)?,"files":inventory["files"].as_object().unwrap().len()}),
     )
 }
+/// Is a mounted input a host runtime library (libc, libgcc_s, libstdc++, ...) rather than part
+/// of the pinned toolchain or the native tools?
+pub fn is_host_runtime(target: &str) -> bool {
+    !(target.starts_with("/toolchain/") || target.starts_with("/native-tools/"))
+}
+
+/// A provision without the host runtime libraries' digests. Their PATHS stay (the worker
+/// binds them, and a changed library set still changes the recipe); their BYTES do not key an
+/// action, fail a postcheck, or fail a mount check.
+///
+/// unattended-upgrades stays on (the user's call, 2026-12-12), so libgcc-s1/libstdc++6 can
+/// change under a running build. Keyed and postchecked on those bytes, every build that
+/// crossed an upgrade died at close ("provisioned executable/runtime changed:
+/// /lib/x86_64-linux-gnu/libgcc_s.so.1"; it killed CRT's gendib gate and a vbscript build).
+/// Measured in the store the same day: 1707 bodies built under both the old and the new
+/// libgcc_s/libstdc++, otherwise identical actions, produced byte-identical archives in all
+/// 1707 cases. Anything under /toolchain or /native-tools, and the rustc version, still
+/// key, postcheck and mount-check byte for byte.
+pub fn without_host_runtime_digests(tool: &Value) -> Value {
+    let mut tool = tool.clone();
+    if let Some(mounted) = tool
+        .get_mut("mounted_inputs")
+        .and_then(Value::as_object_mut)
+    {
+        mounted.retain(|target, _| !is_host_runtime(target));
+    }
+    tool
+}
 pub fn provisioned_copy(tool: &Value) -> Result<Value> {
-    let result: Value = serde_json::from_slice(&inputs::canonical(tool)?)?;
+    let result: Value =
+        serde_json::from_slice(&inputs::canonical(&without_host_runtime_digests(tool))?)?;
     if !result["rustc"]
         .as_str()
-        .is_some_and(|v| v.starts_with("rustc 1.92.0 "))
+        .is_some_and(|v| v.starts_with(&crate::toolchain_pin::rustc_identity_prefix()))
     {
-        return Err(fail("provisioned recipe requires pinned rustc 1.92.0"));
+        return Err(fail(format!(
+            "provisioned recipe requires pinned rustc {}",
+            crate::toolchain_pin::channel()
+        )));
     }
     let inputs = obj(
         &result["mounted_inputs"],
@@ -365,7 +423,10 @@ pub fn provisioned_copy(tool: &Value) -> Result<Value> {
         if !p.is_absolute() || p.components().any(|c| c == Component::ParentDir) {
             return Err(fail("provisioned runtime library path is not canonical"));
         }
-        required.insert(name(p)?);
+        // Host runtime libraries are bound by path, not pinned by digest.
+        if !is_host_runtime(&name(p)?) {
+            required.insert(name(p)?);
+        }
     }
     for v in native.values() {
         if !Path::new(text(v, "native executable path")?).is_absolute() {
@@ -478,8 +539,11 @@ pub fn provision(toolchain: &Path) -> Result<Value> {
         inputs.insert(name(p)?, file_digest(p)?);
     }
     let version = checked_output(Command::new(toolchain.join("bin/rustc")).arg("-Vv"), 120)?.stdout;
-    if !version.starts_with("rustc 1.92.0 ") {
-        return Err(fail("executor requires pinned rustc 1.92.0"));
+    if !version.starts_with(&crate::toolchain_pin::rustc_identity_prefix()) {
+        return Err(fail(format!(
+            "executor requires pinned rustc {}",
+            crate::toolchain_pin::channel()
+        )));
     }
     Ok(
         json!({"rustc":version,"native_tools":native,"mounted_inputs":inputs,"runtime_libraries":libraries}),
@@ -933,10 +997,19 @@ fn verify_mount_leaves(config: &Value, tool: &Value) -> Result<()> {
         paths.insert(target.clone(), path(source, "native source")?);
     }
     for library in arr(&tool["runtime_libraries"], "runtime libraries")? {
-        paths.insert(
-            string(library, "runtime library")?,
-            path(library, "runtime library")?,
-        );
+        let host = path(library, "runtime library")?;
+        let target = string(library, "runtime library")?;
+        if is_host_runtime(&target) {
+            // Bound by path; its bytes may change under a running build (see
+            // without_host_runtime_digests). It must still be a real file.
+            if !host.is_file() {
+                return Err(fail(format!(
+                    "provisioned runtime library missing: {target}"
+                )));
+            }
+            continue;
+        }
+        paths.insert(target, host);
     }
     for (target, host) in paths {
         if file_digest(&host)? != tool["mounted_inputs"][&target] {
@@ -1235,14 +1308,16 @@ static SIGNAL_USERS: Mutex<(usize, Option<(libc::sigaction, libc::sigaction)>)> 
 extern "C" fn interrupted(signal: libc::c_int) {
     INTERRUPTED.store(signal, Ordering::SeqCst);
 }
-struct SignalGuard;
+pub(crate) struct SignalGuard;
 impl SignalGuard {
-    fn install() -> Result<Self> {
+    pub(crate) fn install() -> Result<Self> {
         let mut users = SIGNAL_USERS.lock().unwrap_or_else(|p| p.into_inner());
         if users.0 == 0 {
             INTERRUPTED.store(0, Ordering::SeqCst);
             let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
-            action.sa_sigaction = interrupted as usize;
+            // Through a pointer cast: a direct fn -> integer cast is `function_casts_as_integer`
+            // on rustc 1.100 (rust-1.100-bump-plan.md §3a item 4).
+            action.sa_sigaction = interrupted as extern "C" fn(libc::c_int) as *const () as usize;
             unsafe { libc::sigemptyset(&mut action.sa_mask) };
             action.sa_flags = 0;
             let mut old_int = unsafe { std::mem::zeroed() };
@@ -1275,7 +1350,7 @@ impl Drop for SignalGuard {
         }
     }
 }
-fn check_interrupted() -> Result<()> {
+pub(crate) fn check_interrupted() -> Result<()> {
     match INTERRUPTED.load(Ordering::SeqCst) {
         0 => Ok(()),
         libc::SIGINT => {
@@ -1285,15 +1360,19 @@ fn check_interrupted() -> Result<()> {
     }
 }
 /// Only children created in their own new session are ever selected for termination.
-struct OwnedWorker {
-    child: Child,
+pub(crate) struct OwnedWorker {
+    pub(crate) child: Child,
     group: libc::pid_t,
 }
 impl OwnedWorker {
     fn spawn(args: &[String], stdout: Stdio, stderr: Stdio) -> Result<Self> {
         Self::spawn_command(&mut command(args)?, stdout, stderr)
     }
-    fn spawn_command(command: &mut Command, stdout: Stdio, stderr: Stdio) -> Result<Self> {
+    pub(crate) fn spawn_command(
+        command: &mut Command,
+        stdout: Stdio,
+        stderr: Stdio,
+    ) -> Result<Self> {
         Self::spawn_scope(command, stdout, stderr, true)
     }
     fn spawn_scope(
@@ -1344,12 +1423,12 @@ impl OwnedWorker {
         };
         Ok(Self { child, group })
     }
-    fn signal_group(&self, signal: libc::c_int) {
+    pub(crate) fn signal_group(&self, signal: libc::c_int) {
         unsafe {
             libc::kill(-self.group, signal);
         }
     }
-    fn stop(&mut self) -> Result<()> {
+    pub(crate) fn stop(&mut self) -> Result<()> {
         if self.child.try_wait()?.is_some() {
             return Ok(());
         }
@@ -1368,7 +1447,7 @@ impl OwnedWorker {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
-    fn code(&mut self) -> Result<Option<i32>> {
+    pub(crate) fn code(&mut self) -> Result<Option<i32>> {
         Ok(self
             .child
             .try_wait()?
@@ -1740,9 +1819,9 @@ fn run_engine<H: RunHost>(output: &Path, host: &mut H) -> Result<Value> {
         check_interrupted()?;
         stage = "toolchain-postcheck";
         let started = Instant::now();
-        let tool_now = host.provision(&toolchain)?;
+        let tool_now = without_host_runtime_digests(&host.provision(&toolchain)?);
         report["toolchain_postcheck_seconds"] = json!(started.elapsed().as_secs_f64());
-        let identical = tool_now == report["context"]["toolchain"];
+        let identical = tool_now == without_host_runtime_digests(&report["context"]["toolchain"]);
         report["toolchain_postcheck"] = json!(if identical {
             "identical"
         } else {
@@ -1795,7 +1874,7 @@ pub fn cli(args: &[String]) -> Result<u8> {
     let mut toolchain =
         PathBuf::from(std::env::var_os("HOME").ok_or("HOME missing for default toolchain")?)
             .join(".rustup/toolchains")
-            .join(PIN);
+            .join(pin());
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -1871,65 +1950,6 @@ pub fn cli(args: &[String]) -> Result<u8> {
 
 #[cfg(test)]
 mod tests {
-    fn sleep(seconds: &str) -> Command {
-        let mut command = Command::new("sh");
-        command.args(["-c", &format!("sleep {seconds}")]);
-        command
-    }
-
-    fn spool(
-        mut command: Command,
-        limit_ms: u64,
-        load: Option<f64>,
-    ) -> (i32, bool, Option<super::Extension>) {
-        let dir = tempfile::tempdir().unwrap();
-        let measure = move || load.unwrap();
-        super::supervised_spool_scaled(
-            &mut command,
-            File::create(dir.path().join("out")).unwrap(),
-            File::create(dir.path().join("err")).unwrap(),
-            Some(Duration::from_millis(limit_ms)),
-            load.is_some().then_some(&measure as &dyn Fn() -> f64),
-        )
-        .unwrap()
-    }
-
-    #[test]
-    fn a_load_scaled_deadline_extends_once_by_the_load_it_measures() {
-        // 0.3s budget, 0.7s of work, host at 4x: extended to 1.2s, so it finishes.
-        let (code, timed_out, ext) = spool(sleep("0.7"), 300, Some(4.0));
-        assert_eq!((code, timed_out), (0, false));
-        let ext = ext.unwrap();
-        assert_eq!((ext.factor, ext.granted), (4.0, Duration::from_millis(900)));
-    }
-
-    #[test]
-    fn an_idle_host_or_an_unscaled_budget_still_times_out() {
-        let (code, timed_out, ext) = spool(sleep("5"), 200, Some(0.5));
-        assert_eq!((code, timed_out), (124, true));
-        assert_eq!(
-            ext.unwrap().granted,
-            Duration::ZERO,
-            "re-measured, nothing granted"
-        );
-        let (code, timed_out, ext) = spool(sleep("5"), 200, None);
-        assert_eq!((code, timed_out, ext), (124, true, None));
-    }
-
-    #[test]
-    fn a_hang_still_fails_and_the_factor_is_capped() {
-        // 10x is capped at 4x: 0.2s + 0.6s, then killed (well before the 5 s sleep ends).
-        let mut budget = test_budget::fixed(Duration::from_secs(3));
-        let (code, timed_out, ext) = spool(sleep("5"), 200, Some(10.0));
-        assert_eq!((code, timed_out), (124, true));
-        assert_eq!(ext.unwrap().granted, Duration::from_millis(600));
-        budget.check(|| "the capped extension did not kill the hang".into());
-        assert_eq!(
-            super::load_extension(Duration::from_secs(10), f64::NAN),
-            Duration::ZERO
-        );
-    }
-
     #[test]
     fn concurrent_supervised_runs_share_signal_supervision() {
         // Two runs in one process at once (cargo test's threads, or any caller with workers)
@@ -1953,6 +1973,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn diagnostics_read_cargo_1_100s_build_dir_layout_too() {
+        // cargo 1.100: build/<pkg>/<hash>/{out,fingerprint}/, no `.fingerprint/`. Cargo 1.92
+        // cannot produce it, so this fixture is the test until the bump (§3a item 1).
+        let t = tempfile::tempdir().unwrap();
+        let target = t.path().join("target");
+        let lib = target.join("x86_64-pc-windows-gnu/release/build/beep-rust/0123456789abcdef");
+        fs::create_dir_all(lib.join("fingerprint")).unwrap();
+        fs::create_dir_all(lib.join("out")).unwrap();
+        let warn = r#"{"$message_type":"diagnostic","message":"m","code":{"code":"static_mut_refs"}}"#;
+        fs::write(lib.join("fingerprint/output-lib-beep_rust"), format!("{warn}\n")).unwrap();
+        // A build script's own out/ that happens to hold a dir named `fingerprint` deeper down
+        // is not a unit: only build/<pkg>/<hash>/fingerprint counts.
+        fs::create_dir_all(lib.join("out/x/fingerprint")).unwrap();
+        let out = t.path().join("diagnostics.jsonl");
+        let record = collect_diagnostics(&target, &out).unwrap();
+        assert_eq!(
+            (record["units"].as_u64(), record["messages"].as_u64()),
+            (Some(1), Some(1))
+        );
+        let row: Value =
+            serde_json::from_str(fs::read_to_string(&out).unwrap().lines().next().unwrap())
+                .unwrap();
+        assert_eq!(row["unit"], "beep-rust-0123456789abcdef");
+    }
 
     #[test]
     fn diagnostics_record_every_unit_from_cargos_replay_files_and_refuse_a_corrupt_one() {
@@ -2000,6 +2046,15 @@ mod tests {
             "{}",
             err.message
         );
+        // A build dir with no cargo units in either layout is an error, not "no warnings".
+        let bare = t.path().join("bare-target");
+        fs::create_dir_all(bare.join("x86_64-pc-windows-gnu/release/build")).unwrap();
+        let err = collect_diagnostics(&bare, &out).unwrap_err();
+        assert!(
+            err.message.contains("has no cargo units"),
+            "{}",
+            err.message
+        );
     }
     fn write(root: &Path, relative: &str, content: &str) {
         let p = root.join(relative);
@@ -2017,12 +2072,73 @@ mod tests {
         for target in targets {
             mounted.insert(target.into(), json!({"sha256":"a".repeat(64),"bytes":1}));
         }
-        json!({"rustc":"rustc 1.92.0 fixture\n","mounted_inputs":mounted,"native_tools":{"/native-tools/bin/llvm-dlltool":root.join("llvm-dlltool"),"/native-tools/lib/libLLVM.so.19.1":root.join("libLLVM.so.19.1")},"runtime_libraries":[]})
+        json!({"rustc":format!("{}fixture\n", crate::toolchain_pin::rustc_identity_prefix()),"mounted_inputs":mounted,"native_tools":{"/native-tools/bin/llvm-dlltool":root.join("llvm-dlltool"),"/native-tools/lib/libLLVM.so.19.1":root.join("libLLVM.so.19.1")},"runtime_libraries":[]})
+    }
+    /// Host runtime library bytes key nothing; toolchain, native-tool and library-set
+    /// changes still do, and the mount check still fails loud on toolchain bytes.
+    #[test]
+    fn host_runtime_bytes_neither_key_nor_fail_but_the_toolchain_does() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let chain = root.join("chain");
+        fs::create_dir_all(chain.join("bin")).unwrap();
+        let file = |p: &Path, text: &str| {
+            fs::write(p, text).unwrap();
+            p.to_owned()
+        };
+        let cargo = file(&chain.join("bin/cargo"), "cargo");
+        let rustc = file(&chain.join("bin/rustc"), "rustc");
+        let dlltool = file(&root.join("llvm-dlltool"), "dlltool");
+        let llvm = file(&root.join("libLLVM.so.19.1"), "llvm");
+        let libgcc = file(&root.join("libgcc_s.so.1"), "libgcc v1");
+        let lib = libgcc.to_string_lossy().into_owned();
+        let provision = || {
+            let mut mounted = Map::new();
+            for (target, host) in [
+                ("/toolchain/bin/cargo", &cargo),
+                ("/toolchain/bin/rustc", &rustc),
+                ("/native-tools/bin/llvm-dlltool", &dlltool),
+                ("/native-tools/lib/libLLVM.so.19.1", &llvm),
+                (lib.as_str(), &libgcc),
+            ] {
+                mounted.insert(target.into(), file_digest(host).unwrap());
+            }
+            json!({"rustc":format!("{}fixture\n", crate::toolchain_pin::rustc_identity_prefix()),"mounted_inputs":mounted,
+                "native_tools":{"/native-tools/bin/llvm-dlltool":dlltool,"/native-tools/lib/libLLVM.so.19.1":llvm},
+                "runtime_libraries":[lib]})
+        };
+        let config = json!({"toolchain": chain});
+        let before = provisioned_copy(&provision()).unwrap();
+        assert!(
+            before["mounted_inputs"].get(&lib).is_none(),
+            "host lib digest keyed"
+        );
+        verify_mount_leaves(&config, &before).unwrap();
+
+        // unattended-upgrades: same key, mount check and postcheck comparison still pass.
+        fs::write(&libgcc, "libgcc v2").unwrap();
+        assert_eq!(provisioned_copy(&provision()).unwrap(), before);
+        assert_eq!(without_host_runtime_digests(&provision()), before);
+        verify_mount_leaves(&config, &before).unwrap();
+
+        // A changed library SET is a different recipe.
+        let mut more = provision();
+        more["runtime_libraries"] = json!([lib, "/lib/x86_64-linux-gnu/libz.so.1"]);
+        assert_ne!(without_host_runtime_digests(&more), before);
+
+        // Toolchain and native-tool bytes: new key, and the mount check refuses.
+        fs::write(&rustc, "rustc patched").unwrap();
+        assert_ne!(provisioned_copy(&provision()).unwrap(), before);
+        assert!(verify_mount_leaves(&config, &before).is_err());
+        fs::write(&rustc, "rustc").unwrap();
+        fs::write(&dlltool, "dlltool patched").unwrap();
+        assert_ne!(provisioned_copy(&provision()).unwrap(), before);
+        assert!(verify_mount_leaves(&config, &before).is_err());
     }
     fn toolchain() -> PathBuf {
         PathBuf::from(std::env::var_os("HOME").unwrap())
             .join(".rustup/toolchains")
-            .join(PIN)
+            .join(pin())
     }
     #[test]
     fn exact_request_context_keeps_arch_flags_features_and_explicit_environment() {
@@ -2422,6 +2538,8 @@ mod tests {
                 .unwrap()
                 .join(format!("target/{AMD64}/release/libbody.a"));
             fs::create_dir_all(archive.parent().unwrap())?;
+            // A real build leaves a fingerprint unit, which the diagnostics reader needs.
+            fs::create_dir_all(archive.with_file_name(".fingerprint/body-0123456789abcdef"))?;
             let delay = if self.failure == "sampling" || self.failure == "interrupt" {
                 "sleep 30; "
             } else {
@@ -2829,7 +2947,8 @@ mod tests {
     /// holds the inherited fd. `/proc/locks` cannot either: for an flock its pid is the
     /// process that TOOK the lock, which in the inherited-lease case may have exited while a
     /// child keeps the open file description. So scan every process's fds for the file's
-    /// (dev, inode), skipping this test's own handle.
+    /// (dev, inode), skipping this test's own handle. Links first: following each one to its
+    /// file took 40 s on a host with 80,000 descriptors, some on /mnt/c (2026-12-19).
     fn lease_holders(path: &Path) -> String {
         use std::os::unix::fs::MetadataExt;
         let Ok(meta) = fs::metadata(path) else {
@@ -2853,8 +2972,9 @@ mod tests {
                 .flatten()
                 .flatten()
                 .any(|fd| {
-                    fs::metadata(fd.path())
-                        .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
+                    fs::read_link(fd.path()).is_ok_and(|to| to.file_name() == path.file_name())
+                        && fs::metadata(fd.path())
+                            .is_ok_and(|m| m.dev() == meta.dev() && m.ino() == meta.ino())
                 });
             if holds {
                 let stat = fs::read_to_string(proc_entry.path().join("stat")).unwrap_or_default();
@@ -2888,34 +3008,40 @@ mod tests {
     }
     #[test]
     fn a_lease_leak_names_the_process_holding_it_not_the_departed_locker() {
+        use std::io::{Read, Write};
+        use std::process::Stdio;
+
         let temp = tempfile::tempdir().unwrap();
         let lease = temp.path().join("lease.lock");
-        // flock(1) takes the lock and exits; the shell forks a sleeper that inherits the
-        // open file description and exits too. /proc/locks keeps flock(1)'s pid.
-        let status = Command::new("sh")
-            .arg("-c")
-            .arg("exec 9>>\"$1\"; flock -x 9; sleep 30 9>&9 & echo $! > \"$1.pid\"")
+        // Both flock(1) and the shell exit, leaving the lock with an orphan.
+        // Keep a copy of stdin on fd 8 because background jobs get /dev/null.
+        let mut shell = Command::new("sh")
+            .arg("-ec")
+            .arg(r#"exec 8<&0 9>>"$1"; flock -x 9; cat <&8 & echo $! > "$1.pid""#)
             .arg("sh")
             .arg(&lease)
-            .status()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
             .unwrap();
-        assert!(status.success());
+        let mut input = shell.stdin.take().unwrap();
+        assert!(shell.wait().unwrap().success());
         let holder: u32 = fs::read_to_string(temp.path().join("lease.lock.pid"))
             .unwrap()
             .trim()
             .parse()
             .unwrap();
-        // An orphan, not our child: kill it by pid however the assertion goes.
-        struct Kill(u32);
-        impl Drop for Kill {
-            fn drop(&mut self) {
-                unsafe { libc::kill(self.0 as i32, libc::SIGKILL) };
-            }
-        }
-        let _kill = Kill(holder);
+
+        // Wait for exec before scanning /proc. Closing the pipe releases the
+        // holder even on panic, regardless of how long the scan takes.
+        input.write_all(b"x").unwrap();
+        let mut echo = [0];
+        shell.stdout.take().unwrap().read_exact(&mut echo).unwrap();
+        assert_eq!(echo, *b"x");
         let report = lease_holders(&lease);
+        drop(input);
         assert!(
-            report.contains(&format!("pid {holder} ")) && report.contains("sleep 30"),
+            report.contains(&format!("pid {holder} ")) && report.contains("): cat"),
             "{report}"
         );
     }
@@ -3038,109 +3164,4 @@ mod tests {
             );
         }
     }
-}
-
-/// Capture an owned-command CONTROLLER to files without retaining its output in
-/// RAM. The controller/runner protocol pins the command session until all
-/// descendants close their inherited output descriptors, including on failure.
-/// Never extend a load-scaled deadline past this multiple of the configured one: a host at
-/// 10x is not one a verdict should wait on. Mirrors tools/pytest_plugins/host_budget.py.
-pub const MAX_LOAD_FACTOR: f64 = 4.0;
-
-/// Runnable work per CPU right now (1-minute load average over online CPUs); 1.0 or less
-/// means the host is not the bottleneck.
-pub fn oversubscription() -> f64 {
-    let mut load = [0f64; 3];
-    // SAFETY: getloadavg writes at most 3 doubles into the array we own.
-    if unsafe { libc::getloadavg(load.as_mut_ptr(), 1) } < 1 {
-        return 1.0;
-    }
-    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-    load[0] / cpus as f64
-}
-
-/// Extra time to grant a deadline of `limit` that expired at `factor` oversubscription.
-pub fn load_extension(limit: Duration, factor: f64) -> Duration {
-    if factor.is_finite() && factor > 1.0 {
-        limit.mul_f64(factor.min(MAX_LOAD_FACTOR) - 1.0)
-    } else {
-        Duration::ZERO
-    }
-}
-
-/// A load-scaled deadline's one re-measure: the factor it read and the time it granted.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Extension {
-    pub factor: f64,
-    pub granted: Duration,
-}
-
-/// `timeout` is a wall-clock budget. With `load_scaled` it is the budget on an idle host:
-/// at expiry the host is re-measured ONCE, and an oversubscribed one (load per CPU above 1)
-/// extends the deadline by that factor, capped at MAX_LOAD_FACTOR in all. A real hang never
-/// finishes, so it still fails, only later; a build that is merely slow because 70 lanes
-/// share the CPUs passes.
-pub fn supervised_spool(
-    command: &mut Command,
-    stdout: File,
-    stderr: File,
-    timeout: Option<Duration>,
-) -> Result<(i32, bool)> {
-    supervised_spool_scaled(command, stdout, stderr, timeout, None).map(|(c, t, _)| (c, t))
-}
-
-pub fn supervised_spool_scaled(
-    command: &mut Command,
-    mut stdout: File,
-    mut stderr: File,
-    timeout: Option<Duration>,
-    load: Option<&dyn Fn() -> f64>,
-) -> Result<(i32, bool, Option<Extension>)> {
-    let _signals = SignalGuard::install()?;
-    let mut worker = OwnedWorker::spawn_command(command, Stdio::piped(), Stdio::piped())?;
-    let mut out = worker.child.stdout.take().ok_or("missing command stdout")?;
-    let mut err = worker.child.stderr.take().ok_or("missing command stderr")?;
-    let out_thread = std::thread::spawn(move || std::io::copy(&mut out, &mut stdout));
-    let err_thread = std::thread::spawn(move || std::io::copy(&mut err, &mut stderr));
-    let started = Instant::now();
-    let mut timed_out = false;
-    let mut limit = timeout;
-    let mut extension: Option<Extension> = None;
-    let result = (|| -> Result<i32> {
-        loop {
-            check_interrupted()?;
-            if let Some(code) = worker.code()? {
-                return Ok(code);
-            }
-            if limit.is_some_and(|l| started.elapsed() >= l) {
-                if let (Some(measure), None, Some(base)) = (load, extension, timeout) {
-                    let factor = measure();
-                    let granted = load_extension(base, factor);
-                    extension = Some(Extension { factor, granted });
-                    if !granted.is_zero() {
-                        limit = Some(base + granted);
-                        continue;
-                    }
-                }
-                timed_out = true;
-                return Ok(124);
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    })();
-    // Signal only before reaping this private controller PID. The runner in its
-    // separate pinned session receives parent death and performs group cleanup.
-    if timed_out || result.is_err() {
-        worker.signal_group(libc::SIGTERM);
-        worker.stop()?;
-    }
-    let out_result = out_thread
-        .join()
-        .map_err(|_| fail("command stdout spooler failed"))?;
-    let err_result = err_thread
-        .join()
-        .map_err(|_| fail("command stderr spooler failed"))?;
-    out_result?;
-    err_result?;
-    Ok((result?, timed_out, extension))
 }

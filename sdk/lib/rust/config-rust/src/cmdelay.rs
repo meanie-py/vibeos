@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::base::*;
@@ -48,7 +49,7 @@ pub static CMDELAY_CONTROL_VECTOR: ntkrnl_sys::SubVector<1> =
 
 // CMP_ASSERT_KCB_LOCK is a macro in C. With NDEBUG it's a no-op.
 #[inline]
-unsafe fn CMP_ASSERT_KCB_LOCK(_Kcb: PCM_KEY_CONTROL_BLOCK) {}
+fn CMP_ASSERT_KCB_LOCK(_Kcb: PCM_KEY_CONTROL_BLOCK) {}
 
 extern "C" {
     fn ExInitializeWorkItem(
@@ -213,8 +214,13 @@ pub unsafe extern "system" fn CmpDelayDerefKCBDpcRoutine(
 
 #[no_mangle]
 pub unsafe extern "system" fn CmpDelayDerefKCBWorker(Context: PVOID) {
-    let Context = opaque_ptr(Context);
-    CmpLockRegistry();
+    // Not in the C: CmUnloadKey runs this itself, with a Context, holding the registry lock
+    // exclusively. Closing a key only queues its last reference, for up to five seconds, so a hive
+    // whose keys had all just been closed looked in use and could not be unloaded.
+    let exclusive = !Context.is_null();
+    if !exclusive {
+        CmpLockRegistry();
+    }
     KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpDelayDerefKCBLock));
 
     while !IsListEmpty(core::ptr::addr_of_mut!(CmpDelayDerefKCBListHead)) {
@@ -226,15 +232,24 @@ pub unsafe extern "system" fn CmpDelayDerefKCBWorker(Context: PVOID) {
         (*Entry).ListEntry.Flink = core::ptr::null_mut();
         (*Entry).ListEntry.Blink = core::ptr::null_mut();
 
-        CmpDereferenceKeyControlBlock((*Entry).Kcb);
+        if exclusive {
+            ntkrnl_sys::ddk::CmpDereferenceKeyControlBlockWithLock((*Entry).Kcb, 1);
+        } else {
+            CmpDereferenceKeyControlBlock((*Entry).Kcb);
+        }
         CmpFreeDelayItem(Entry as PVOID);
 
         KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpDelayDerefKCBLock));
     }
 
-    CmpDelayDerefKCBWorkItemActive = 0u8;
+    // The timer that a queued reference started still runs the worker, which then has less to do.
+    if !exclusive {
+        CmpDelayDerefKCBWorkItemActive = 0u8;
+    }
     KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpDelayDerefKCBLock));
-    CmpUnlockRegistry();
+    if !exclusive {
+        CmpUnlockRegistry();
+    }
 }
 
 #[no_mangle]
@@ -284,24 +299,24 @@ pub unsafe extern "system" fn CmpDelayDerefKeyControlBlock(Kcb: PCM_KEY_CONTROL_
 
     (*Entry).Kcb = Kcb;
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpDelayDerefKCBLock));
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex((&raw mut CmpDelayDerefKCBLock).cast(), || {
+            InsertTailList(
+                core::ptr::addr_of_mut!(CmpDelayDerefKCBListHead),
+                core::ptr::addr_of_mut!((*Entry).ListEntry)
+            );
 
-    InsertTailList(
-        core::ptr::addr_of_mut!(CmpDelayDerefKCBListHead),
-        core::ptr::addr_of_mut!((*Entry).ListEntry)
-    );
-
-    if CmpDelayDerefKCBWorkItemActive == 0 {
-        CmpDelayDerefKCBWorkItemActive = 1u8;
-        Timeout.QuadPart =(CmpDelayDerefKCBIntervalInSeconds as i64) * -10000000i64;
-        KeSetTimer(
-            core::ptr::addr_of_mut!(CmpDelayDerefKCBTimer),
-            Timeout,
-            core::ptr::addr_of_mut!(CmpDelayDerefKCBDpc)
-        );
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpDelayDerefKCBLock));
+            if CmpDelayDerefKCBWorkItemActive == 0 {
+                CmpDelayDerefKCBWorkItemActive = 1u8;
+                Timeout.QuadPart =(CmpDelayDerefKCBIntervalInSeconds as i64) * -10000000i64;
+                KeSetTimer(
+                    core::ptr::addr_of_mut!(CmpDelayDerefKCBTimer),
+                    Timeout,
+                    core::ptr::addr_of_mut!(CmpDelayDerefKCBDpc)
+                );
+            }
+        })
+    });
 }
 
 #[no_mangle]
@@ -373,18 +388,18 @@ pub unsafe extern "system" fn CmpAddToDelayedClose(
 
     InterlockedIncrement(core::ptr::addr_of_mut!(CmpDelayedCloseElements) as *mut i32);
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpDelayedCloseTableLock));
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex((&raw mut CmpDelayedCloseTableLock).cast(), || {
+            InsertHeadList(
+                core::ptr::addr_of_mut!(CmpDelayedLRUListHead),
+                core::ptr::addr_of_mut!((*Entry).DelayedLRUList),
+            );
 
-    InsertHeadList(
-        core::ptr::addr_of_mut!(CmpDelayedLRUListHead),
-        core::ptr::addr_of_mut!((*Entry).DelayedLRUList),
-    );
-
-    if (CmpDelayedCloseElements > CmpDelayedCloseSize) && (CmpDelayCloseWorkItemActive == 0) {
-        CmpArmDelayedCloseTimer();
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpDelayedCloseTableLock));
+            if (CmpDelayedCloseElements > CmpDelayedCloseSize) && (CmpDelayCloseWorkItemActive == 0) {
+                CmpArmDelayedCloseTimer();
+            }
+        })
+    });
 }
 
 #[no_mangle]
@@ -401,11 +416,11 @@ pub unsafe extern "system" fn CmpRemoveFromDelayedClose(Kcb: PCM_KEY_CONTROL_BLO
 
     Entry = (*Kcb).DelayCloseEntry as PCM_DELAYED_CLOSE_ENTRY;
     // ASSERT(Entry)
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpDelayedCloseTableLock));
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*Entry).DelayedLRUList));
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpDelayedCloseTableLock));
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex((&raw mut CmpDelayedCloseTableLock).cast(), || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*Entry).DelayedLRUList));
+        })
+    });
 
     CmpFreeDelayItem(Entry as PVOID);
 

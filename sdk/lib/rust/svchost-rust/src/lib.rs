@@ -22,6 +22,7 @@ pub mod svchost {
     pub mod rpcsrv;
     pub mod netbios;
     pub mod svchost;
+    pub mod security;
 }
 
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
@@ -30,7 +31,3 @@ pub mod svchost {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

@@ -170,6 +170,9 @@ const fn hive_entry(
     }
 }
 
+/// Where SECURITY stands in CmpMachineHiveList.
+pub(crate) const SECURITY_HIVE_INDEX: u32 = 1;
+
 #[no_mangle]
 pub static mut CmpMachineHiveList: [_HIVE_LIST_ENTRY; 7] = [
     hive_entry(HL_HARDWARE_NAME.as_ptr() as *mut WCHAR,

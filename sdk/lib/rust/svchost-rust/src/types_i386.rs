@@ -143,8 +143,8 @@ pub const SERVICE_NOTIFY_PAUSED: u32 = 64;
 pub const SERVICE_NOTIFY_CREATED: u32 = 128;
 pub const SERVICE_NOTIFY_DELETED: u32 = 256;
 pub const SERVICE_NOTIFY_DELETE_PENDING: u32 = 512;
-pub const SERVICES_ACTIVE_DATABASE: &[u8; 15] = b"ServicesActive\0";
-pub const SERVICES_FAILED_DATABASE: &[u8; 15] = b"ServicesFailed\0";
+pub const SERVICES_ACTIVE_DATABASE: &[u16; 15] = &[0x0053, 0x0065, 0x0072, 0x0076, 0x0069, 0x0063, 0x0065, 0x0073, 0x0041, 0x0063, 0x0074, 0x0069, 0x0076, 0x0065, 0x0000]; // L"ServicesActive"
+pub const SERVICES_FAILED_DATABASE: &[u16; 15] = &[0x0053, 0x0065, 0x0072, 0x0076, 0x0069, 0x0063, 0x0065, 0x0073, 0x0046, 0x0061, 0x0069, 0x006C, 0x0065, 0x0064, 0x0000]; // L"ServicesFailed"
 pub const SC_GROUP_IDENTIFIER: u8 = 43u8;
 pub const RPC_C_EP_ALL_ELTS: u32 = 0;
 pub const RPC_C_EP_MATCH_BY_IF: u32 = 1;
@@ -2782,3 +2782,139 @@ pub struct IApartmentShutdownVtbl {
 pub struct IApartmentShutdown {
     pub lpVtbl: *mut IApartmentShutdownVtbl,
 }
+pub const _ACCESS_MODE_NOT_USED_ACCESS: _ACCESS_MODE = 0;
+pub const _ACCESS_MODE_GRANT_ACCESS: _ACCESS_MODE = 1;
+pub const _ACCESS_MODE_SET_ACCESS: _ACCESS_MODE = 2;
+pub const _ACCESS_MODE_DENY_ACCESS: _ACCESS_MODE = 3;
+pub const _ACCESS_MODE_REVOKE_ACCESS: _ACCESS_MODE = 4;
+pub const _ACCESS_MODE_SET_AUDIT_SUCCESS: _ACCESS_MODE = 5;
+pub const _ACCESS_MODE_SET_AUDIT_FAILURE: _ACCESS_MODE = 6;
+pub type _ACCESS_MODE = ::core::ffi::c_uint;
+pub use self::_ACCESS_MODE as ACCESS_MODE;
+pub const _SE_OBJECT_TYPE_SE_UNKNOWN_OBJECT_TYPE: _SE_OBJECT_TYPE = 0;
+pub const _SE_OBJECT_TYPE_SE_FILE_OBJECT: _SE_OBJECT_TYPE = 1;
+pub const _SE_OBJECT_TYPE_SE_SERVICE: _SE_OBJECT_TYPE = 2;
+pub const _SE_OBJECT_TYPE_SE_PRINTER: _SE_OBJECT_TYPE = 3;
+pub const _SE_OBJECT_TYPE_SE_REGISTRY_KEY: _SE_OBJECT_TYPE = 4;
+pub const _SE_OBJECT_TYPE_SE_LMSHARE: _SE_OBJECT_TYPE = 5;
+pub const _SE_OBJECT_TYPE_SE_KERNEL_OBJECT: _SE_OBJECT_TYPE = 6;
+pub const _SE_OBJECT_TYPE_SE_WINDOW_OBJECT: _SE_OBJECT_TYPE = 7;
+pub const _SE_OBJECT_TYPE_SE_DS_OBJECT: _SE_OBJECT_TYPE = 8;
+pub const _SE_OBJECT_TYPE_SE_DS_OBJECT_ALL: _SE_OBJECT_TYPE = 9;
+pub const _SE_OBJECT_TYPE_SE_PROVIDER_DEFINED_OBJECT: _SE_OBJECT_TYPE = 10;
+pub const _SE_OBJECT_TYPE_SE_WMIGUID_OBJECT: _SE_OBJECT_TYPE = 11;
+pub const _SE_OBJECT_TYPE_SE_REGISTRY_WOW64_32KEY: _SE_OBJECT_TYPE = 12;
+pub const _SE_OBJECT_TYPE_SE_REGISTRY_WOW64_64KEY: _SE_OBJECT_TYPE = 13;
+pub type _SE_OBJECT_TYPE = ::core::ffi::c_uint;
+pub use self::_SE_OBJECT_TYPE as SE_OBJECT_TYPE;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_UNKNOWN: _TRUSTEE_TYPE = 0;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_USER: _TRUSTEE_TYPE = 1;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_GROUP: _TRUSTEE_TYPE = 2;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_DOMAIN: _TRUSTEE_TYPE = 3;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_ALIAS: _TRUSTEE_TYPE = 4;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_WELL_KNOWN_GROUP: _TRUSTEE_TYPE = 5;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_DELETED: _TRUSTEE_TYPE = 6;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_INVALID: _TRUSTEE_TYPE = 7;
+pub const _TRUSTEE_TYPE_TRUSTEE_IS_COMPUTER: _TRUSTEE_TYPE = 8;
+pub type _TRUSTEE_TYPE = ::core::ffi::c_uint;
+pub use self::_TRUSTEE_TYPE as TRUSTEE_TYPE;
+pub const _TRUSTEE_FORM_TRUSTEE_IS_SID: _TRUSTEE_FORM = 0;
+pub const _TRUSTEE_FORM_TRUSTEE_IS_NAME: _TRUSTEE_FORM = 1;
+pub const _TRUSTEE_FORM_TRUSTEE_BAD_FORM: _TRUSTEE_FORM = 2;
+pub const _TRUSTEE_FORM_TRUSTEE_IS_OBJECTS_AND_SID: _TRUSTEE_FORM = 3;
+pub const _TRUSTEE_FORM_TRUSTEE_IS_OBJECTS_AND_NAME: _TRUSTEE_FORM = 4;
+pub type _TRUSTEE_FORM = ::core::ffi::c_uint;
+pub use self::_TRUSTEE_FORM as TRUSTEE_FORM;
+pub const _MULTIPLE_TRUSTEE_OPERATION_NO_MULTIPLE_TRUSTEE: _MULTIPLE_TRUSTEE_OPERATION = 0;
+pub const _MULTIPLE_TRUSTEE_OPERATION_TRUSTEE_IS_IMPERSONATE: _MULTIPLE_TRUSTEE_OPERATION = 1;
+pub type _MULTIPLE_TRUSTEE_OPERATION = ::core::ffi::c_uint;
+pub use self::_MULTIPLE_TRUSTEE_OPERATION as MULTIPLE_TRUSTEE_OPERATION;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _TRUSTEE_A {
+    pub pMultipleTrustee: *mut _TRUSTEE_A,
+    pub MultipleTrusteeOperation: MULTIPLE_TRUSTEE_OPERATION,
+    pub TrusteeForm: TRUSTEE_FORM,
+    pub TrusteeType: TRUSTEE_TYPE,
+    pub ptstrName: LPSTR,
+}
+pub type TRUSTEE_A = _TRUSTEE_A;
+pub type PTRUSTEE_A = *mut _TRUSTEE_A;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _TRUSTEE_W {
+    pub pMultipleTrustee: *mut _TRUSTEE_W,
+    pub MultipleTrusteeOperation: MULTIPLE_TRUSTEE_OPERATION,
+    pub TrusteeForm: TRUSTEE_FORM,
+    pub TrusteeType: TRUSTEE_TYPE,
+    pub ptstrName: LPWSTR,
+}
+pub type TRUSTEE_W = _TRUSTEE_W;
+pub type PTRUSTEE_W = *mut _TRUSTEE_W;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _EXPLICIT_ACCESS_A {
+    pub grfAccessPermissions: DWORD,
+    pub grfAccessMode: ACCESS_MODE,
+    pub grfInheritance: DWORD,
+    pub Trustee: TRUSTEE_A,
+}
+pub type PEXPLICIT_ACCESS_A = *mut _EXPLICIT_ACCESS_A;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _EXPLICIT_ACCESS_W {
+    pub grfAccessPermissions: DWORD,
+    pub grfAccessMode: ACCESS_MODE,
+    pub grfInheritance: DWORD,
+    pub Trustee: TRUSTEE_W,
+}
+pub type PEXPLICIT_ACCESS_W = *mut _EXPLICIT_ACCESS_W;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _OBJECTS_AND_SID {
+    pub ObjectsPresent: DWORD,
+    pub ObjectTypeGuid: GUID,
+    pub InheritedObjectTypeGuid: GUID,
+    pub pSid: *mut SID,
+}
+pub type POBJECTS_AND_SID = *mut _OBJECTS_AND_SID;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _OBJECTS_AND_NAME_A {
+    pub ObjectsPresent: DWORD,
+    pub ObjectType: SE_OBJECT_TYPE,
+    pub ObjectTypeName: LPSTR,
+    pub InheritedObjectTypeName: LPSTR,
+    pub ptstrName: LPSTR,
+}
+pub type POBJECTS_AND_NAME_A = *mut _OBJECTS_AND_NAME_A;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _OBJECTS_AND_NAME_W {
+    pub ObjectsPresent: DWORD,
+    pub ObjectType: SE_OBJECT_TYPE,
+    pub ObjectTypeName: LPWSTR,
+    pub InheritedObjectTypeName: LPWSTR,
+    pub ptstrName: LPWSTR,
+}
+pub type POBJECTS_AND_NAME_W = *mut _OBJECTS_AND_NAME_W;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct INHERITED_FROMA {
+    pub GenerationGap: LONG,
+    pub AncestorName: LPSTR,
+}
+pub type PINHERITED_FROMA = *mut INHERITED_FROMA;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct INHERITED_FROMW {
+    pub GenerationGap: LONG,
+    pub AncestorName: LPWSTR,
+}
+pub type PINHERITED_FROMW = *mut INHERITED_FROMW;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct _FN_OBJECT_MGR_FUNCTIONS {
+    pub Placeholder: ULONG,
+}
+pub type PFN_OBJECT_MGR_FUNCTS = *mut _FN_OBJECT_MGR_FUNCTIONS;

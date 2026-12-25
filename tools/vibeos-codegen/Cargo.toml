@@ -27,5 +27,15 @@ tree-sitter-cpp = "=0.23.4"
 # and tree-sitter are several times slower: `vendored --notices` on the repo took 30-45 s
 # against 3 s optimized. Optimizing only the dependencies keeps our own crate quick to
 # rebuild and makes the regex-heavy commands fast; the deps compile once into the cache.
+
+[dev-dependencies]
+# Test binaries spawn the cargo worker directly (cargo_orchestrate::cargo_worker_command).
+vibeos-build = { path = "../vibeos-build", features = ["direct-worker"] }
+
+# Line numbers in a backtrace, without the full debug info that made the binary 237 MB:
+# tools/codegen keeps several per host.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package."*"]
 opt-level = 2

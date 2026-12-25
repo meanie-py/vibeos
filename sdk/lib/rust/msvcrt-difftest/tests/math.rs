@@ -34,8 +34,8 @@
 //! THREAD DATA IS PER-SIDE, and that is what makes several of these rows possible.
 //! `msvcrt_get_thread_data` is in refstub/msvcrt.h's anti-circularity namespace, so the
 //! reference reaches refimpl.c's `msvcrt_ref_get_thread_data` and the subject reaches
-//! subjectimpl.c's — two `thread_data_t`s. `_ecvt`/`_fcvt` cache their result buffer in one,
-//! and `__fpecode` returns a pointer straight into it, so the two sides legitimately hand
+//! subjectimpl.c's — two `thread_data_t`s. `__fpecode` returns a pointer straight into one,
+//! so the two sides legitimately hand
 //! back DIFFERENT addresses and the row asserts identity-per-side rather than equality.
 //! String results are still copied out immediately after their own side's call: with separate
 //! buffers that is no longer load-bearing, but it costs nothing and it is the habit that keeps
@@ -87,12 +87,12 @@ extern "C" {
     fn ref__matherr(e: *mut CException) -> c_int;
 
     // ── the matherr-bearing transcendentals ──────────────────────────────────────────────
-    fn MSVCRT_atanf(x: f32) -> f32;
-    fn ref_MSVCRT_atanf(x: f32) -> f32;
-    fn MSVCRT_sqrtf(x: f32) -> f32;
-    fn ref_MSVCRT_sqrtf(x: f32) -> f32;
-    fn MSVCRT_tanhf(x: f32) -> f32;
-    fn ref_MSVCRT_tanhf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn MSVCRT_atanf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn ref_MSVCRT_atanf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn MSVCRT_sqrtf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn ref_MSVCRT_sqrtf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn MSVCRT_tanhf(x: f32) -> f32;
+    #[cfg(not(target_arch = "x86"))] fn ref_MSVCRT_tanhf(x: f32) -> f32;
     fn MSVCRT_asin(x: f64) -> f64;
     fn ref_MSVCRT_asin(x: f64) -> f64;
     fn MSVCRT_atan(x: f64) -> f64;
@@ -105,8 +105,9 @@ extern "C" {
     fn ref_MSVCRT_tanh(x: f64) -> f64;
 
     // ── classification and sign ──────────────────────────────────────────────────────────
-    fn _fpclassf(num: f32) -> c_int;
-    fn ref__fpclassf(num: f32) -> c_int;
+    // atanf/sqrtf/tanhf/_fpclassf are `-arch=!i386` in msvcrt.spec: nothing to grade on x86.
+    #[cfg(not(target_arch = "x86"))] fn _fpclassf(num: f32) -> c_int;
+    #[cfg(not(target_arch = "x86"))] fn ref__fpclassf(num: f32) -> c_int;
     fn _chgsign(num: f64) -> f64;
     fn ref__chgsign(num: f64) -> f64;
 
@@ -135,24 +136,6 @@ extern "C" {
     fn ref_MSVCRT__rotl64(num: u64, shift: c_int) -> u64;
     fn MSVCRT__rotr64(num: u64, shift: c_int) -> u64;
     fn ref_MSVCRT__rotr64(num: u64, shift: c_int) -> u64;
-
-    // ── the decimal conversions ──────────────────────────────────────────────────────────
-    fn _ecvt(number: f64, ndigits: c_int, decpt: *mut c_int, sign: *mut c_int) -> *mut c_char;
-    fn ref__ecvt(number: f64, ndigits: c_int, decpt: *mut c_int, sign: *mut c_int) -> *mut c_char;
-    fn _fcvt(number: f64, ndigits: c_int, decpt: *mut c_int, sign: *mut c_int) -> *mut c_char;
-    fn ref__fcvt(number: f64, ndigits: c_int, decpt: *mut c_int, sign: *mut c_int) -> *mut c_char;
-    fn _gcvt(number: f64, ndigit: c_int, buff: *mut c_char) -> *mut c_char;
-    fn ref__gcvt(number: f64, ndigit: c_int, buff: *mut c_char) -> *mut c_char;
-    fn _ecvt_s(buf: *mut c_char, len: usize, number: f64, ndigits: c_int,
-               decpt: *mut c_int, sign: *mut c_int) -> c_int;
-    fn ref__ecvt_s(buf: *mut c_char, len: usize, number: f64, ndigits: c_int,
-                   decpt: *mut c_int, sign: *mut c_int) -> c_int;
-    fn _fcvt_s(buf: *mut c_char, size: usize, number: f64, ndigits: c_int,
-               decpt: *mut c_int, sign: *mut c_int) -> c_int;
-    fn ref__fcvt_s(buf: *mut c_char, size: usize, number: f64, ndigits: c_int,
-                   decpt: *mut c_int, sign: *mut c_int) -> c_int;
-    fn _gcvt_s(buff: *mut c_char, size: usize, number: f64, digits: c_int) -> c_int;
-    fn ref__gcvt_s(buff: *mut c_char, size: usize, number: f64, digits: c_int) -> c_int;
 
     // ── the FPU control-word family ──────────────────────────────────────────────────────
     fn _control87(newval: c_uint, mask: c_uint) -> c_uint;
@@ -199,27 +182,59 @@ const E_DOM: c_int = 33;
 // FP state discipline
 // ─────────────────────────────────────────────────────────────────────────────────────────
 
+#[cfg(target_arch = "x86")]
+use core::arch::x86 as arch;
+#[cfg(target_arch = "x86_64")]
+use core::arch::x86_64 as arch;
+
+/// The FP control state a call can change: MXCSR in the low half, and on i386 the x87
+/// control word in the high half (`_control87` and friends write both there).
 #[allow(deprecated)]
+fn fp_state() -> u64 {
+    let mut x87 = 0u16;
+    // SAFETY: reads MXCSR, and on x86 stores the x87 control word into a live local.
+    let csr = unsafe {
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("fnstcw word ptr [{p}]", p = in(reg) &mut x87, options(nostack));
+        arch::_mm_getcsr()
+    };
+    csr as u64 | (x87 as u64) << 32
+}
+/// Restore a `fp_state`. On x86 the x87 status flags are cleared before the control word
+/// is loaded: once a call has unmasked an exception, a flag still pending from earlier math
+/// traps (SIGFPE) at the next waiting x87 instruction, so each side starts clean.
+#[allow(deprecated)]
+fn set_fp_state(v: u64) {
+    #[cfg(target_arch = "x86")]
+    let cw = (v >> 32) as u16;
+    // SAFETY: writes MXCSR, and on x86 clears the x87 flags and loads a control word read
+    // back from a previous `fp_state`.
+    unsafe {
+        arch::_mm_setcsr(v as u32);
+        #[cfg(target_arch = "x86")]
+        core::arch::asm!("fnclex", "fldcw word ptr [{p}]", p = in(reg) &cw, options(nostack));
+    }
+}
 fn mxcsr() -> u32 {
-    unsafe { core::arch::x86_64::_mm_getcsr() }
+    fp_state() as u32
 }
-
-#[allow(deprecated)]
 fn set_mxcsr(v: u32) {
-    unsafe { core::arch::x86_64::_mm_setcsr(v) }
+    set_fp_state((fp_state() & !0xffff_ffff) | v as u64);
 }
 
-/// Run `subject` then `reference` from the SAME MXCSR, and leave the register as it was found.
-/// Returns both results plus the MXCSR each side left behind, so the register write is graded
-/// as well as the return value — for `_control87` the register write IS the function.
-fn paired_fp<T>(mut subject: impl FnMut() -> T, mut reference: impl FnMut() -> T) -> (T, u32, T, u32) {
-    let entry = mxcsr();
+/// Run `subject` then `reference` from the SAME FP control state, and leave it as it was found.
+/// Returns both results plus the state each side left behind (`fp_state`: MXCSR, and the x87
+/// control word on i386), so the register write is graded as well as the return value — for
+/// `_control87` the register write IS the function.
+fn paired_fp<T>(mut subject: impl FnMut() -> T, mut reference: impl FnMut() -> T) -> (T, u64, T, u64) {
+    let entry = fp_state();
+    set_fp_state(entry);
     let s = subject();
-    let s_csr = mxcsr();
-    set_mxcsr(entry);
+    let s_csr = fp_state();
+    set_fp_state(entry);
     let r = reference();
-    let r_csr = mxcsr();
-    set_mxcsr(entry);
+    let r_csr = fp_state();
+    set_fp_state(entry);
     (s, s_csr, r, r_csr)
 }
 
@@ -393,19 +408,6 @@ fn row_f(what: &str, x: f32, subj: unsafe extern "C" fn(f32) -> f32, refr: unsaf
     }
 }
 
-/// Copy a NUL-terminated C string out RIGHT NOW. `_ecvt`/`_fcvt` return a pointer into the
-/// shared `thread_data_t`, so the reference's call overwrites what the subject returned.
-unsafe fn take(p: *const c_char) -> Option<String> {
-    if p.is_null() {
-        return None;
-    }
-    let mut n = 0usize;
-    while *p.add(n) != 0 {
-        n += 1;
-    }
-    Some(String::from_utf8_lossy(core::slice::from_raw_parts(p as *const u8, n)).into_owned())
-}
-
 fn main() {
     eprintln!("\nmath.c differential\n");
     let mut rows = 0usize;
@@ -440,6 +442,7 @@ fn main() {
         row_d("tanh", x, MSVCRT_tanh, ref_MSVCRT_tanh);
         rows += 4;
     }
+    #[cfg(not(target_arch = "x86"))]
     for x in floats() {
         row_f("atanf", x, MSVCRT_atanf, ref_MSVCRT_atanf);
         row_f("tanhf", x, MSVCRT_tanhf, ref_MSVCRT_tanhf);
@@ -503,6 +506,7 @@ fn main() {
             rows += 1;
         }
     }
+    #[cfg(not(target_arch = "x86"))]
     for x in floats() {
         // sqrtf's negative path is the same fold, one precision down.
         unsafe {
@@ -531,6 +535,7 @@ fn main() {
 
     // ── classification, sign, magnitude ──────────────────────────────────────────────────
     unsafe {
+        #[cfg(not(target_arch = "x86"))]
         for x in floats() {
             assert_eq!(_fpclassf(x), ref__fpclassf(x),
                        "_fpclassf({x:?} = {:#010x})", x.to_bits());
@@ -602,186 +607,9 @@ fn main() {
         }
     }
 
-    // ── _ecvt / _fcvt / _gcvt and the _s forms ───────────────────────────────────────────
-    //
-    // THESE TWO HAVE AN UNGRADEABLE DOMAIN, and it is the C's, not the port's. Both print
-    // into a `char buf[80]` with `_snprintf`, which on overflow fills all 80 bytes and
-    // writes NO terminator — and then both READ THE BUFFER BACK with an unbounded
-    // `while (*ptr1 != '\0')`. Past the boundary they walk into stack garbage, so the two
-    // sides read two different stacks and no comparison means anything. `_ecvt` goes
-    // further: `len` is then -1 and `memmove(buf, buf + 1, len--)` is a `(size_t)-1` copy.
-    //
-    // `_ecvt` clamps `ndigits` to 72 to stay inside 80 ("8 : space for sign, dec point, e,
-    // 4 for exponent and one for terminating '\0'", says the comment) — but the arithmetic
-    // is short by one for a THREE-digit exponent with a sign, so `_ecvt(-1e300, 72)` is over
-    // the line anyway. `_fcvt` does not clamp at all, so anything whose integer part is long
-    // (1e300 is 301 digits) is over it at ndigits=0.
-    //
-    // So the rows ASK, rather than assume: the formatted length is measured with the same
-    // formatter through a count-only call, and a case that would not fit is skipped and
-    // COUNTED. A silent cap here would read as "the cvt family is graded" when the
-    // interesting wide cases were dropped.
-    let mut cvt_skipped = 0usize;
-    unsafe {
-        // `_ecvt` at math.c:1754 and 1762: ndigits clamped to 72, then `prec = ndigits`,
-        // `if (prec < 1) prec = 2`, printed as `"%.*le"` with `prec - 1`.
-        let ecvt_fits = |num: f64, nd: c_int| -> bool {
-            let mut prec = nd.min(80 - 8);
-            if prec < 1 {
-                prec = 2;
-            }
-            _snprintf(core::ptr::null_mut(), 0, b"%.*le\0".as_ptr() as *const c_char,
-                      prec - 1, num) < 80
-        };
-        // `_fcvt` at math.c:1851: `"%.*f"` with `ndigits < 0 ? 0 : ndigits`, unclamped.
-        let fcvt_fits = |num: f64, nd: c_int| -> bool {
-            _snprintf(core::ptr::null_mut(), 0, b"%.*f\0".as_ptr() as *const c_char,
-                      if nd < 0 { 0 } else { nd }, num) < 80
-        };
-        // INFINITY and NAN are the second ungradeable domain, and a different mechanism to
-        // the overflow above. `_ecvt` assumes the text it printed has the shape
-        // `d.ddddde[+-]NN` — it writes `buf[prec] = '\0'` and then `sscanf(buf + prec + 1,
-        // "%d")` to recover the exponent. `%.*le` gives it "inf" (three characters), so both
-        // of those index PAST the string, into whatever the 80-byte `efcvt_buffer` last
-        // held. That buffer lives in the SHARED thread data, so what they find is the other
-        // side's leftovers — the two sides disagree for a reason that is about call order,
-        // not about either implementation.
-        let cvt_gradeable = |num: f64, nd: c_int| -> bool {
-            num.is_finite() && ecvt_fits(num, nd) && fcvt_fits(num, nd)
-        };
-
-        let numbers = [0.0f64, -0.0, 1.0, -1.0, 0.5, 123.456, -123.456, 1e-5, 1e20, -1e20,
-                       f64::INFINITY, f64::NEG_INFINITY, f64::NAN, 9.999_999_999_9,
-                       1e300, 5e-324, 0.1, 2.5, -2.5];
-        for &num in &numbers {
-            for nd in [-1i32, 0, 1, 2, 5, 15, 17, 40, 72, 73, 80, 100] {
-                // `_gcvt` is graded for EVERY input: it `sprintf`s straight into the
-                // caller's buffer and never reads it back, so none of the domain below
-                // applies to it.
-                let mut sbuf = [0u8; 256];
-                let mut rbuf = [0u8; 256];
-                subj_errno_set(ERRNO_SEED);
-                let sp = take(_gcvt(num, nd, sbuf.as_mut_ptr() as *mut c_char));
-                let se = subj_errno_get();
-                ref_errno_set(ERRNO_SEED);
-                let rp = take(ref__gcvt(num, nd, rbuf.as_mut_ptr() as *mut c_char));
-                assert_eq!((sp, se, sbuf), (rp, ref_errno_get(), rbuf),
-                           "_gcvt({num:?}, {nd})");
-                rows += 1;
-
-                if !cvt_gradeable(num, nd) {
-                    cvt_skipped += 1;
-                    continue;
-                }
-                // `_ecvt` — capture immediately: the buffer lives in the SHARED thread data.
-                let (mut sd, mut ss) = (0i32, 0i32);
-                subj_errno_set(ERRNO_SEED);
-                let sp = take(_ecvt(num, nd, &mut sd, &mut ss));
-                let se = subj_errno_get();
-                let (mut rd, mut rs) = (0i32, 0i32);
-                ref_errno_set(ERRNO_SEED);
-                let rp = take(ref__ecvt(num, nd, &mut rd, &mut rs));
-                assert_eq!((sp, sd, ss, se), (rp, rd, rs, ref_errno_get()),
-                           "_ecvt({num:?}, {nd})");
-
-                let (mut sd, mut ss) = (0i32, 0i32);
-                subj_errno_set(ERRNO_SEED);
-                let sp = take(_fcvt(num, nd, &mut sd, &mut ss));
-                let se = subj_errno_get();
-                let (mut rd, mut rs) = (0i32, 0i32);
-                ref_errno_set(ERRNO_SEED);
-                let rp = take(ref__fcvt(num, nd, &mut rd, &mut rs));
-                assert_eq!((sp, sd, ss, se), (rp, rd, rs, ref_errno_get()),
-                           "_fcvt({num:?}, {nd})");
-                rows += 2;
-            }
-        }
-
-        // The `_s` forms, whose contract is the refusal: a bad size or a NULL buffer must
-        // reach the invalid-parameter handler and return an errno CODE rather than set errno.
-        for &num in &numbers {
-            for &(len, nd) in &[(0usize, 5i32), (1, 5), (2, 5), (8, 5), (32, 5), (256, 5),
-                                (256, 0), (256, -1), (256, 80), (256, 100)] {
-                // `_ecvt_s`/`_fcvt_s` carry the same `char buf[80]` as their unsuffixed
-                // twins, so the same domain is ungradeable for the same reason.
-                //
-                // AND A SECOND ONE, which is msvcrt's own and which this port reproduces
-                // exactly: a destination SMALLER than the conversion HANGS. math.c:1961-1966
-                //
-                //     if ((ptr1 - buf) < stop) {
-                //         if (size > 1) { *ptr2++ = *ptr1++; size--; }
-                //     } else ptr1++;
-                //
-                // has no `else` on the inner `if`, so once `size` reaches 1 with digits still
-                // to copy, neither pointer moves and the `while` spins forever. The same
-                // shape appears again in the fraction loop below it. `_fcvt_s(1e20, 5)` into
-                // an 8-byte buffer is enough to hit it, and the Rust hangs in exactly the
-                // same loop — which is correct behaviour for a faithful port and useless as a
-                // row. `size == 0` is kept, because that one takes the EINVAL refusal before
-                // any of this and IS the `_s` contract worth grading.
-                let printed = _snprintf(core::ptr::null_mut(), 0,
-                                        b"%.*f\0".as_ptr() as *const c_char,
-                                        if nd < 0 { 0 } else { nd }, num);
-                if !cvt_gradeable(num, nd) || (len != 0 && (len as c_int) <= printed) {
-                    cvt_skipped += 1;
-                    continue;
-                }
-                let mut sbuf = [0x5au8; 256];
-                let mut rbuf = [0x5au8; 256];
-                let (mut sd, mut ss) = (0i32, 0i32);
-                let (mut rd, mut rs) = (0i32, 0i32);
-
-                subj_invalid_pmt_reset();
-                subj_errno_set(ERRNO_SEED);
-                let sr = _ecvt_s(sbuf.as_mut_ptr() as *mut c_char, len, num, nd, &mut sd, &mut ss);
-                let s = (sr, subj_errno_get(), subj_invalid_pmt_count(), sd, ss, sbuf);
-                ref_invalid_pmt_reset();
-                ref_errno_set(ERRNO_SEED);
-                let rr = ref__ecvt_s(rbuf.as_mut_ptr() as *mut c_char, len, num, nd, &mut rd, &mut rs);
-                let r = (rr, ref_errno_get(), ref_invalid_pmt_count(), rd, rs, rbuf);
-                assert_eq!(s, r, "_ecvt_s({num:?}, len={len}, nd={nd})");
-
-                let mut sbuf = [0x5au8; 256];
-                let mut rbuf = [0x5au8; 256];
-                subj_invalid_pmt_reset();
-                subj_errno_set(ERRNO_SEED);
-                let sr = _fcvt_s(sbuf.as_mut_ptr() as *mut c_char, len, num, nd, &mut sd, &mut ss);
-                let s = (sr, subj_errno_get(), subj_invalid_pmt_count(), sd, ss, sbuf);
-                ref_invalid_pmt_reset();
-                ref_errno_set(ERRNO_SEED);
-                let rr = ref__fcvt_s(rbuf.as_mut_ptr() as *mut c_char, len, num, nd, &mut rd, &mut rs);
-                let r = (rr, ref_errno_get(), ref_invalid_pmt_count(), rd, rs, rbuf);
-                assert_eq!(s, r, "_fcvt_s({num:?}, len={len}, nd={nd})");
-
-                let mut sbuf = [0x5au8; 256];
-                let mut rbuf = [0x5au8; 256];
-                subj_invalid_pmt_reset();
-                subj_errno_set(ERRNO_SEED);
-                let sr = _gcvt_s(sbuf.as_mut_ptr() as *mut c_char, len, num, nd);
-                let s = (sr, subj_errno_get(), subj_invalid_pmt_count(), sbuf);
-                ref_invalid_pmt_reset();
-                ref_errno_set(ERRNO_SEED);
-                let rr = ref__gcvt_s(rbuf.as_mut_ptr() as *mut c_char, len, num, nd);
-                let r = (rr, ref_errno_get(), ref_invalid_pmt_count(), rbuf);
-                assert_eq!(s, r, "_gcvt_s({num:?}, len={len}, nd={nd})");
-                rows += 3;
-            }
-        }
-
-        // NULL buffer / NULL out-parameters — the arms `_gcvt` handles itself with errno.
-        subj_errno_set(0);
-        let s = (take(_gcvt(1.0, 5, core::ptr::null_mut())), subj_errno_get());
-        ref_errno_set(0);
-        let r = (take(ref__gcvt(1.0, 5, core::ptr::null_mut())), ref_errno_get());
-        assert_eq!(s, r, "_gcvt(NULL buffer)");
-        let mut b = [0u8; 64];
-        subj_errno_set(0);
-        let s = (take(_gcvt(1.0, -1, b.as_mut_ptr() as *mut c_char)), subj_errno_get());
-        ref_errno_set(0);
-        let r = (take(ref__gcvt(1.0, -1, b.as_mut_ptr() as *mut c_char)), ref_errno_get());
-        assert_eq!(s, r, "_gcvt(negative ndigit)");
-        rows += 2;
-    }
+    // _ecvt, _fcvt, _gcvt and their _s forms follow Windows and not the C, which read back a
+    // truncated 80-byte buffer and never returned when the caller's was too small.
+    // tests/windows.rs grades them.
 
     // ── the FPU control-word family ──────────────────────────────────────────────────────
     //
@@ -828,15 +656,16 @@ fn main() {
             let (mut scur, mut rcur) = (0u32, 0u32);
             subj_invalid_pmt_reset();
             subj_errno_set(ERRNO_SEED);
-            let entry = mxcsr();
+            let entry = fp_state();
+            set_fp_state(entry);
             let sret = _controlfp_s(&mut scur, newval, mask);
-            let s = (sret, subj_errno_get(), subj_invalid_pmt_count(), scur, mxcsr());
-            set_mxcsr(entry);
+            let s = (sret, subj_errno_get(), subj_invalid_pmt_count(), scur, fp_state());
+            set_fp_state(entry);
             ref_invalid_pmt_reset();
             ref_errno_set(ERRNO_SEED);
             let rret = ref__controlfp_s(&mut rcur, newval, mask);
-            let r = (rret, ref_errno_get(), ref_invalid_pmt_count(), rcur, mxcsr());
-            set_mxcsr(entry);
+            let r = (rret, ref_errno_get(), ref_invalid_pmt_count(), rcur, fp_state());
+            set_fp_state(entry);
             assert_eq!(s, r, "_controlfp_s({newval:#x}, {mask:#x})");
             rows += 4;
         }
@@ -926,10 +755,7 @@ fn main() {
         rows += 3;
     }
 
-    eprintln!("\nmath: {rows} rows ({cvt_skipped} cvt cases skipped, all in the two domains \
-               the comments above the _ecvt/_fcvt blocks name: inputs that overflow the C's \
-               own 80-byte scratch and then read back stack garbage, and `_s` destinations \
-               smaller than the conversion, where msvcrt's own copy loop spins forever)\n");
+    eprintln!("\nmath: {rows} rows\n");
 }
 
 /// The value the overriding handler substitutes — arbitrary, but not a value any real path

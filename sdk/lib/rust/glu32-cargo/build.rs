@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:c:cpprt", "engine:pseh", "import:opengl32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "body", "engine:oldnames", "import:kernel32_vista", "engine:chkstk"],
-        "x86_64" => &["engine:c:cpprt", "engine:pseh", "import:opengl32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "body", "engine:oldnames", "import:kernel32_vista"],
-        "aarch64" => &["engine:c:cpprt", "engine:pseh", "import:opengl32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "body", "engine:oldnames", "import:kernel32_vista", "engine:chkstk"],
+        "x86" => &["engine:crate:cpprt-rust::TRUE", "engine:pseh", "body", "import:opengl32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:chkstk"],
+        "x86_64" => &["engine:crate:cpprt-rust::TRUE", "engine:pseh", "body", "import:opengl32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista"],
+        "aarch64" => &["engine:crate:cpprt-rust::TRUE", "engine:pseh", "body", "import:opengl32", "import:gdi32", "import:msvcrt", "import:kernel32", "import:ntdll", "toolchain:libc++.a", "toolchain:libc++abi.a", "toolchain:libunwind.a", "toolchain:libwinpthread.a", "engine:c:stdc++compat", "engine:crate:gcc-compat-rust::TRUE", "engine:oldnames", "import:kernel32_vista", "engine:chkstk"],
         _ => unreachable!(),
     };
 

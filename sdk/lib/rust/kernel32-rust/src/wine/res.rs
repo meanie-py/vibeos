@@ -227,7 +227,6 @@ unsafe fn find_resourceA(
     name: LPCSTR,
     lang: WORD,
 ) -> HRSRC {
-    let mut status: NTSTATUS;
     let mut nameW: _UNICODE_STRING = unsafe { core::mem::zeroed() };
     let mut typeW: _UNICODE_STRING = unsafe { core::mem::zeroed() };
     let mut info: LDR_RESOURCE_INFO = unsafe { core::mem::zeroed() };
@@ -236,37 +235,33 @@ unsafe fn find_resourceA(
     nameW.Buffer = core::ptr::null_mut();
     typeW.Buffer = core::ptr::null_mut();
 
-    // __TRY block (DUMMY_PSEH: runs unconditionally, __EXCEPT is dead code)
-    'done: {
-        status = get_res_nameA(name, &mut nameW);
-        if status != STATUS_SUCCESS {
-            break 'done;
+    // __TRY ... __EXCEPT_PAGE_FAULT { SetLastError(ERROR_INVALID_PARAMETER); }: a garbage
+    // type or name pointer fails the lookup instead of faulting the caller.
+    if ntdll_sys::seh::page_fault_try(|| {
+        let mut status: NTSTATUS;
+        'done: {
+            status = get_res_nameA(name, &mut nameW);
+            if status != STATUS_SUCCESS {
+                break 'done;
+            }
+            status = get_res_nameA(type_, &mut typeW);
+            if status != STATUS_SUCCESS {
+                break 'done;
+            }
+            info.Type = typeW.Buffer as ULONG_PTR;
+            info.Name = nameW.Buffer as ULONG_PTR;
+            info.Language = lang as ULONG_PTR;
+            status = LdrFindResource_U(hModule as PVOID, &mut info, 3, &mut entry);
         }
-        status = get_res_nameA(type_, &mut typeW);
         if status != STATUS_SUCCESS {
-            break 'done;
+            SetLastError(RtlNtStatusToDosError(status));
         }
-        info.Type = typeW.Buffer as ULONG_PTR;
-        info.Name = nameW.Buffer as ULONG_PTR;
-        info.Language = lang as ULONG_PTR;
-        status = LdrFindResource_U(hModule as PVOID, &mut info, 3, &mut entry);
-    }
-    if status != STATUS_SUCCESS {
-        SetLastError(RtlNtStatusToDosError(status));
+    })
+    .is_none()
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
     }
 
-    // __EXCEPT_PAGE_FAULT handler
-    // In Rust we cannot have SEH, so we wrap the try block in a way that
-    // catches access violations. For a faithful transliteration, we keep
-    // the structure but note that actual SEH is not available.
-    // The page fault handler would set ERROR_INVALID_PARAMETER.
-    // Since we cannot catch page faults in Rust, we just proceed.
-    // The original code would catch STATUS_ACCESS_VIOLATION and set
-    // ERROR_INVALID_PARAMETER. We simulate this by checking if entry is null
-    // after the call, but that's not exactly the same. For now, we just
-    // keep the structure as a comment.
-    // __EXCEPT_PAGE_FAULT:
-    // SetLastError(ERROR_INVALID_PARAMETER);
 
     // get_res_nameA allocated a string name (RtlCreateUnicodeStringFromAsciiz);
     // an integer one is the id itself.
@@ -284,7 +279,6 @@ unsafe fn find_resourceW(
     name: LPCWSTR,
     lang: WORD,
 ) -> HRSRC {
-    let mut status: NTSTATUS;
     let mut nameW: _UNICODE_STRING = unsafe { core::mem::zeroed() };
     let mut typeW: _UNICODE_STRING = unsafe { core::mem::zeroed() };
     let mut info: LDR_RESOURCE_INFO = unsafe { core::mem::zeroed() };
@@ -293,23 +287,31 @@ unsafe fn find_resourceW(
     nameW.Buffer = core::ptr::null_mut();
     typeW.Buffer = core::ptr::null_mut();
 
-    // __TRY block (DUMMY_PSEH: runs unconditionally, __EXCEPT is dead code)
-    'done: {
-        status = get_res_nameW(name, &mut nameW);
-        if status != STATUS_SUCCESS {
-            break 'done;
+    // __TRY ... __EXCEPT_PAGE_FAULT { SetLastError(ERROR_INVALID_PARAMETER); }: a garbage
+    // type or name pointer fails the lookup instead of faulting the caller.
+    if ntdll_sys::seh::page_fault_try(|| {
+        let mut status: NTSTATUS;
+        'done: {
+            status = get_res_nameW(name, &mut nameW);
+            if status != STATUS_SUCCESS {
+                break 'done;
+            }
+            status = get_res_nameW(r#type, &mut typeW);
+            if status != STATUS_SUCCESS {
+                break 'done;
+            }
+            info.Type = typeW.Buffer as ULONG_PTR;
+            info.Name = nameW.Buffer as ULONG_PTR;
+            info.Language = lang as ULONG_PTR;
+            status = LdrFindResource_U(hModule as PVOID, &mut info, 3, &mut entry);
         }
-        status = get_res_nameW(r#type, &mut typeW);
         if status != STATUS_SUCCESS {
-            break 'done;
+            SetLastError(RtlNtStatusToDosError(status));
         }
-        info.Type = typeW.Buffer as ULONG_PTR;
-        info.Name = nameW.Buffer as ULONG_PTR;
-        info.Language = lang as ULONG_PTR;
-        status = LdrFindResource_U(hModule as PVOID, &mut info, 3, &mut entry);
-    }
-    if status != STATUS_SUCCESS {
-        SetLastError(RtlNtStatusToDosError(status));
+    })
+    .is_none()
+    {
+        SetLastError(ERROR_INVALID_PARAMETER);
     }
 
     if IS_INTRESOURCE!(nameW.Buffer) == 0 {
@@ -551,7 +553,7 @@ pub unsafe extern "system" fn EnumResourceNamesA(
     let mut i: i32;
     let mut ret: BOOL = 0;
     let mut len: DWORD = 0;
-    let mut newlen: DWORD;
+    let mut newlen: DWORD = 0;
     let mut name: LPSTR = core::ptr::null_mut();
     let mut status: NTSTATUS;
     let mut typeW: _UNICODE_STRING = unsafe { core::mem::zeroed() };
@@ -559,7 +561,7 @@ pub unsafe extern "system" fn EnumResourceNamesA(
     let mut basedir: *mut IMAGE_RESOURCE_DIRECTORY = core::ptr::null_mut();
     let mut resdir: *mut IMAGE_RESOURCE_DIRECTORY = core::ptr::null_mut();
     let mut et: *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-    let mut str_: *const IMAGE_RESOURCE_DIR_STRING_U;
+    let mut str_: *const IMAGE_RESOURCE_DIR_STRING_U = core::ptr::null();
 
     TRACE!(
         "%p %s %p %lx\n",
@@ -591,9 +593,9 @@ pub unsafe extern "system" fn EnumResourceNamesA(
     }
 
     et = resdir.add(1) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-    // DUMMY_PSEH: the _SEH2_TRY body runs unconditionally; the _SEH2_EXCEPT
-    // handler (ret=0; status=ACCESS_VIOLATION) is dead code under USE_DUMMY_PSEH.
-    {
+    // __TRY ... __EXCEPT_PAGE_FAULT { ret = FALSE; status = STATUS_ACCESS_VIOLATION; }: a
+    // resource directory or callback that faults fails the enumeration, not the caller.
+    if ntdll_sys::seh::page_fault_try(|| {
             for i in 0..((*resdir).NumberOfNamedEntries + (*resdir).NumberOfIdEntries) as i32 {
                 if rde_name_is_string(et.add(i as usize)) != 0 {
                     str_ = ((basedir as *const u8).add(rde_name_offset(et.add(i as usize)) as usize))
@@ -614,7 +616,7 @@ pub unsafe extern "system" fn EnumResourceNamesA(
                         name = HeapAlloc(GetProcessHeap(), 0, (len + 1) as usize) as LPSTR;
                         if name.is_null() {
                             ret = 0;
-                            break 'done;
+                            break;
                         }
                     }
                     WideCharToMultiByte(
@@ -641,6 +643,11 @@ pub unsafe extern "system" fn EnumResourceNamesA(
                     break;
                 }
             }
+    })
+    .is_none()
+    {
+        ret = 0;
+        status = STATUS_ACCESS_VIOLATION;
     }
     } // 'done
 
@@ -670,7 +677,7 @@ pub unsafe extern "system" fn EnumResourceNamesW(
     let mut basedir: *mut IMAGE_RESOURCE_DIRECTORY = core::ptr::null_mut();
     let mut resdir: *mut IMAGE_RESOURCE_DIRECTORY = core::ptr::null_mut();
     let mut et: *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-    let mut str: *const IMAGE_RESOURCE_DIR_STRING_U;
+    let mut str: *const IMAGE_RESOURCE_DIR_STRING_U = core::ptr::null();
 
     TRACE!(
         "%p %s %p %lx\0".as_ptr() as *const i8,
@@ -701,8 +708,9 @@ pub unsafe extern "system" fn EnumResourceNamesW(
     }
 
     et = (resdir.offset(1)) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-    // DUMMY_PSEH: __TRY runs unconditionally, __EXCEPT is dead code.
-    {
+    // __TRY ... __EXCEPT_PAGE_FAULT { ret = FALSE; status = STATUS_ACCESS_VIOLATION; }: a
+    // resource directory or callback that faults fails the enumeration, not the caller.
+    if ntdll_sys::seh::page_fault_try(|| {
         {
             i = 0;
             while i < ((*resdir).NumberOfNamedEntries + (*resdir).NumberOfIdEntries) as i32 {
@@ -744,9 +752,13 @@ pub unsafe extern "system" fn EnumResourceNamesW(
                 i += 1;
             }
         }
+    })
+    .is_none()
+    {
+        ret = 0;
+        status = STATUS_ACCESS_VIOLATION;
     }
     } // 'done
-    // __EXCEPT_PAGE_FAULT handler is dead code under USE_DUMMY_PSEH.
     if !(typeW.Buffer as usize >> 16 == 0) {
         HeapFree(GetProcessHeap(), 0, typeW.Buffer as *mut core::ffi::c_void);
     }
@@ -764,7 +776,7 @@ pub unsafe extern "system" fn EnumResourceLanguagesA(
     lpfun: ENUMRESLANGPROCA,
     lparam: LONG_PTR,
 ) -> BOOL {
-    let mut i: i32;
+    let mut i: i32 = 0;
     let mut ret: BOOL = 0;
     let mut status: NTSTATUS;
     let mut typeW: _UNICODE_STRING = unsafe { core::mem::zeroed() };
@@ -811,8 +823,9 @@ pub unsafe extern "system" fn EnumResourceLanguagesA(
     }
 
     et = (resdir.offset(1)) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-    // __TRY (DUMMY_PSEH: runs unconditionally, __EXCEPT is dead code)
-    {
+    // __TRY ... __EXCEPT_PAGE_FAULT { ret = FALSE; status = STATUS_ACCESS_VIOLATION; }: a
+    // resource directory or callback that faults fails the enumeration, not the caller.
+    if ntdll_sys::seh::page_fault_try(|| {
         i = 0;
         while i < ((*resdir).NumberOfNamedEntries + (*resdir).NumberOfIdEntries) as i32 {
             ret = lpfun.unwrap()(
@@ -827,6 +840,11 @@ pub unsafe extern "system" fn EnumResourceLanguagesA(
             }
             i += 1;
         }
+    })
+    .is_none()
+    {
+        ret = 0;
+        status = STATUS_ACCESS_VIOLATION;
     }
     } // 'done
 
@@ -850,7 +868,7 @@ pub unsafe extern "system" fn EnumResourceLanguagesW(
     lpfun: ENUMRESLANGPROCW,
     lparam: LONG_PTR,
 ) -> BOOL {
-    let mut i: i32;
+    let mut i: i32 = 0;
     let mut ret: BOOL = 0;
     let mut status: NTSTATUS;
     let mut typeW: _UNICODE_STRING = unsafe { core::mem::zeroed() };
@@ -896,8 +914,9 @@ pub unsafe extern "system" fn EnumResourceLanguagesW(
     }
 
     et = (resdir.offset(1)) as *const IMAGE_RESOURCE_DIRECTORY_ENTRY;
-    // __TRY (DUMMY_PSEH: runs unconditionally, __EXCEPT is dead code)
-    {
+    // __TRY ... __EXCEPT_PAGE_FAULT { ret = FALSE; status = STATUS_ACCESS_VIOLATION; }: a
+    // resource directory or callback that faults fails the enumeration, not the caller.
+    if ntdll_sys::seh::page_fault_try(|| {
         i = 0;
         while i < ((*resdir).NumberOfNamedEntries + (*resdir).NumberOfIdEntries) as i32 {
             ret = lpfun.unwrap()(
@@ -912,6 +931,11 @@ pub unsafe extern "system" fn EnumResourceLanguagesW(
             }
             i += 1;
         }
+    })
+    .is_none()
+    {
+        ret = 0;
+        status = STATUS_ACCESS_VIOLATION;
     }
     } // 'done
 

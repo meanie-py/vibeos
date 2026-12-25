@@ -10,7 +10,7 @@ fn main() {
 
     // The C left, and its part of cmake's C rule; reactos-link adds what every C
     // compile shares from reactos-link/cflags/c.<arch>.flags (Linker::c_compiled).
-    let c_sources: &[&str] = &["base/setup/reactos/rust_varargs_shim.c", "vendor/treelist/treelist.c"];
+    let c_sources: &[&str] = &["vendor/treelist/treelist.c"];
     let c_includes: &[&str] = &[
         "@build/base/setup/reactos",
         "base/setup/reactos",

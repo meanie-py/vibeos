@@ -1,6 +1,7 @@
 use crate::binary::{BinaryContext, CheckOutput};
 use regex::Regex;
-use std::collections::BTreeSet;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -21,6 +22,8 @@ const ARCHIVE_SOURCES: &[&str] = &[
     "sdk/lib/rust/msvcrt-crt-cargo/src",
     "sdk/lib/rust/cnt-rust/src",
 ];
+/// First line of a cell's `<exe>.body-sources`.
+const BODY_SOURCES: &str = "vibeos-body-sources-v1";
 const NO_C_TWIN: &[(&str, &str)] = &[
     (
         "cpp_rtti",
@@ -154,6 +157,7 @@ fn refusal_error(message: &str) -> bool {
         "llvm-nm not found at ",
         " missing — cannot tell what the Rust side defines.",
         " is OLDER than ",
+        " was built from other contents of ",
         "could not ask ninja for ",
         "`ninja -t commands ",
         " missing — generated objects must come from THIS worktree",
@@ -164,6 +168,7 @@ fn refusal_error(message: &str) -> bool {
 }
 fn refusal_output(message: String) -> CheckOutput {
     CheckOutput {
+        coverage: None,
         stdout: String::new(),
         stderr: format!("{message}\n"),
         returncode: 1,
@@ -174,6 +179,13 @@ fn refusal_output(message: String) -> CheckOutput {
 /// beside the PE under the canonical /tmp/vibeos path. Only a tree that still links msvcrt
 /// through cmake has the fixed build-dir ARCHIVE, and a stale copy of that one is never
 /// rebuilt, so the depfile wins whenever it names an archive.
+///
+/// A cell-cache hit links nothing and builds no OUT_DIR, and the depfile it restores leaves
+/// out everything under the cell's own target dir, the archive included. Its archive is then
+/// the copy the hit restored (`<release>/msvcrt-cargo.cell-objs/body/`, vibeos-test's
+/// cell_cache.rs), found through the hit's `<exe>.cell-cache` marker, which holds the depfile
+/// as recorded. A real build deletes the marker and the copy before cargo runs, so a marker
+/// stands only for a hit; of several shards' markers, the newest is the last hit.
 fn archive_path(root: &Path, build: &Path) -> PathBuf {
     let linked = fs::read_to_string(build.join("dll/win32/msvcrt/msvcrt.dll.d"))
         .ok()
@@ -186,12 +198,131 @@ fn archive_path(root: &Path, build: &Path) -> PathBuf {
                     None => PathBuf::from(t),
                 })
         });
-    linked.unwrap_or_else(|| build.join(ARCHIVE))
+    let Some(linked) = linked else {
+        return restored_archive(root, build).unwrap_or_else(|| build.join(ARCHIVE));
+    };
+    if linked.is_file() {
+        return linked;
+    }
+    let restored = linked
+        .to_string_lossy()
+        .split_once("/build/")
+        .map(|(release, _)| PathBuf::from(release))
+        .filter(|release| release.join(format!("{LINK_TARGET}.exe.cell-cache")).is_file())
+        .map(|release| {
+            release
+                .join(format!("{LINK_TARGET}-cargo.cell-objs/body"))
+                .join(linked.file_name().unwrap_or_default())
+        });
+    restored.filter(|p| p.is_file()).unwrap_or(linked)
+}
+/// The body archive the newest cell-cache hit of msvcrt on this build's arch restored.
+fn restored_archive(root: &Path, build: &Path) -> Option<PathBuf> {
+    let arch = build.file_name()?.to_string_lossy().strip_prefix("build-")?.to_owned();
+    let shard = format!("cell-link-v1-{arch}-");
+    let mut best: Option<(SystemTime, PathBuf)> = None;
+    for dir in fs::read_dir(root.join("sdk/lib/rust/target")).ok()?.flatten() {
+        if !dir.file_name().to_string_lossy().starts_with(&shard) {
+            continue;
+        }
+        for triple in fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+            let release = triple.path().join("release");
+            let marker = release.join(format!("{LINK_TARGET}.exe.cell-cache"));
+            let Ok(text) = fs::read_to_string(&marker) else { continue };
+            let Some(name) = text
+                .split_whitespace()
+                .map(|t| t.trim_end_matches(':'))
+                .find(|t| t.ends_with("/libmsvcrt_crt_cargo.a"))
+                .and_then(|t| Path::new(t).file_name().map(|n| n.to_owned()))
+            else {
+                continue;
+            };
+            let copy = release.join(format!("{LINK_TARGET}-cargo.cell-objs/body")).join(name);
+            let Ok(when) = fs::metadata(&marker).and_then(|m| m.modified()) else { continue };
+            if copy.is_file() && best.as_ref().is_none_or(|(t, _)| when > *t) {
+                best = Some((when, copy));
+            }
+        }
+    }
+    best.map(|(_, p)| p)
+}
+/// What the cell recorded of the archive's sources, judged against this tree.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Provenance {
+    Current,
+    /// The source whose contents are not the ones the archive was built from.
+    Differs(String),
+    /// No record, or one of another archive: nothing is known.
+    Unknown,
+}
+fn sha256(path: &Path) -> Result<String, String> {
+    let mut hash = Sha256::new();
+    fs::File::open(path)
+        .and_then(|mut f| std::io::copy(&mut f, &mut hash))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(format!("{:x}", hash.finalize()))
+}
+/// Reads `<release>/<target>.exe.body-sources` (vibeos-test's cell_cache.rs writes it on every
+/// good run or hit of a RESTORE_BODY_ARCHIVES cell): the archive's hash and the hash of every
+/// source it was built from. Only the archive's own `crates` (repo-relative directories, each
+/// ending in `/`) count; the rest of the list is the link's.
+pub(crate) fn provenance(root: &Path, archive: &Path, target: &str, crates: &[String]) -> Result<Provenance, String> {
+    let name = format!("{target}.exe.body-sources");
+    let Some(record) = archive.ancestors().map(|d| d.join(&name)).find(|p| p.is_file()) else {
+        return Ok(Provenance::Unknown);
+    };
+    let text = fs::read_to_string(&record).map_err(|e| format!("{}: {e}", record.display()))?;
+    let mut lines = text.lines();
+    if lines.next() != Some(BODY_SOURCES) {
+        return Ok(Provenance::Unknown);
+    }
+    let own = |rel: &str| crates.iter().any(|c| rel.starts_with(c.as_str()));
+    let rows: Vec<(&str, &str)> = lines.filter_map(|l| l.split_once('\t')).collect();
+    let built = sha256(archive)?;
+    if !rows.contains(&("archive", built.as_str())) {
+        return Ok(Provenance::Unknown);
+    }
+    let sources: BTreeMap<&str, &str> = rows
+        .iter()
+        .filter(|(id, rel)| *id != "archive" && *id != "dir" && own(rel))
+        .map(|(id, rel)| (*rel, *id))
+        .collect();
+    if sources.is_empty() {
+        return Ok(Provenance::Unknown);
+    }
+    for (rel, id) in &sources {
+        let file = root.join(rel);
+        if !file.is_file() || sha256(&file)? != *id {
+            return Ok(Provenance::Differs((*rel).to_owned()));
+        }
+    }
+    // A build script that lists a directory reads the names in it too.
+    for (_, dir) in rows.iter().filter(|(id, rel)| *id == "dir" && own(rel)) {
+        let mut files = Vec::new();
+        tree_rs_files(&root.join(dir), &mut files)?;
+        for file in files {
+            let rel = relative_display(root, &file);
+            if !sources.contains_key(rel.as_str()) {
+                return Ok(Provenance::Differs(rel));
+            }
+        }
+    }
+    Ok(Provenance::Current)
 }
 fn require_fresh(ctx: &BinaryContext, build: &Path) -> Result<(), String> {
     let archive = archive_path(&ctx.root, build);
     if !archive.is_file() {
         return Err(format!("verify_cohab_coverage: {} missing — cannot tell what the Rust side defines.\n  fix: ./vibeos-cli build --arch {}", archive.display(), ctx.arch));
+    }
+    let crates: Vec<String> =
+        ARCHIVE_SOURCES.iter().map(|src| src.strip_suffix("src").unwrap_or(src).to_owned()).collect();
+    match provenance(&ctx.root, &archive, LINK_TARGET, &crates)? {
+        Provenance::Current => return Ok(()),
+        Provenance::Differs(rel) => {
+            return Err(format!("verify_cohab_coverage: {} for {} was built from other contents of {rel} — every finding would be staleness, not a missing symbol.\n  fix: ./vibeos-cli build --arch {} (if it stays, the file is dated before the last build: touch it)", archive.file_name().unwrap_or_default().to_string_lossy(), ctx.arch, ctx.arch));
+        }
+        // An archive built before cells recorded their sources: dates are all there is.
+        Provenance::Unknown => {}
     }
     let archive_mtime = archive
         .metadata()
@@ -450,6 +581,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     if pairs == 0 {
         stderr.push_str("verify_cohab_coverage: --check with 0 pairs compared — the build layout moved or no arch was built, so this run proves nothing.\n  fix: ./vibeos-cli build --arch i386\n");
         return Ok(CheckOutput {
+            coverage: None,
             stdout,
             stderr,
             returncode: 1,
@@ -457,6 +589,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     }
     let _ = FAMILY_NAME; // retained as named family metadata for report/debug contexts
     Ok(CheckOutput {
+        coverage: None,
         stdout,
         stderr,
         returncode: if findings.is_empty() { 0 } else { 1 },
@@ -465,6 +598,47 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
 
 #[cfg(test)]
 mod tests {
+    /// A real build's archive is the one in the OUT_DIR the depfile names; a cell-cache hit,
+    /// which builds no OUT_DIR, is answered by the copy it restored, and only while the hit's
+    /// marker stands (a real build deletes both).
+    #[test]
+    fn archive_path_takes_a_hits_restored_copy_only_beside_its_marker() {
+        let root = std::env::temp_dir().join(format!("vibeos-cohab-archive-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let build = root.join("build-i386");
+        let rel = "sdk/lib/rust/target/cell-link-v1-i386-8/i686-pc-windows-gnu/release";
+        let release = root.join(rel);
+        let linked = release.join("build/msvcrt-cargo-0123/out/body-storage/ab/libmsvcrt_crt_cargo.a");
+        fs::create_dir_all(build.join("dll/win32/msvcrt")).unwrap();
+        fs::write(
+            build.join("dll/win32/msvcrt/msvcrt.dll.d"),
+            format!("msvcrt.dll: /tmp/vibeos/{rel}/build/msvcrt-cargo-0123/out/body-storage/ab/libmsvcrt_crt_cargo.a\n"),
+        )
+        .unwrap();
+        let copy = release.join("msvcrt-cargo.cell-objs/body/libmsvcrt_crt_cargo.a");
+        fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        fs::write(&copy, "restored").unwrap();
+        assert_eq!(archive_path(&root, &build), linked, "no marker: the copy is not trusted");
+        fs::write(release.join("msvcrt.exe.cell-cache"), "").unwrap();
+        assert_eq!(archive_path(&root, &build), copy, "a hit: its restored copy");
+        fs::create_dir_all(linked.parent().unwrap()).unwrap();
+        fs::write(&linked, "built").unwrap();
+        assert_eq!(archive_path(&root, &build), linked, "the OUT_DIR's archive wins when it exists");
+        // A real hit: the restored depfile names nothing under the cell's target dir, and
+        // the marker holds the depfile as recorded.
+        fs::remove_file(&linked).unwrap();
+        fs::write(build.join("dll/win32/msvcrt/msvcrt.dll.d"), "msvcrt.dll: /tmp/vibeos/dll/win32/msvcrt/msvcrt.spec\n").unwrap();
+        fs::write(
+            release.join("msvcrt.exe.cell-cache"),
+            format!("/tmp/vibeos/{rel}/msvcrt.exe: /tmp/vibeos/{rel}/build/msvcrt-cargo-0123/out/body-storage/ab/libmsvcrt_crt_cargo.a\n"),
+        )
+        .unwrap();
+        assert_eq!(archive_path(&root, &build), copy, "found through the marker");
+        fs::remove_file(release.join("msvcrt.exe.cell-cache")).unwrap();
+        assert_eq!(archive_path(&root, &build), build.join(ARCHIVE), "no hit, no copy");
+        let _ = fs::remove_dir_all(root);
+    }
+
     use super::*;
 
     fn fixture_root(label: &str) -> PathBuf {
@@ -636,6 +810,66 @@ mod tests {
         assert!(require_fresh(&ctx, &build)
             .unwrap_err()
             .contains("OLDER than"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn contents_not_dates_decide_whether_a_recorded_archive_is_current() {
+        let root = fixture_root("provenance");
+        let build = root.join("build-i386");
+        let release = root.join("sdk/lib/rust/target/cell-link-v1-i386-8/t/release");
+        let archive = release.join("build/msvcrt-cargo-1/out/body-storage/ab/libmsvcrt_crt_cargo.a");
+        let depfile = build.join("dll/win32/msvcrt/msvcrt.dll.d");
+        let math = "sdk/lib/rust/cnt-rust/src/math.rs";
+        let body = "sdk/lib/rust/msvcrt-crt-cargo/src";
+        let put = |path: &Path, text: &str| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let date = |rel: &str, when: SystemTime| {
+            let file = fs::File::options().write(true).open(root.join(rel)).unwrap();
+            file.set_modified(when).unwrap();
+        };
+        let (later, long_ago) = (
+            SystemTime::now() + Duration::from_secs(10),
+            SystemTime::now() - Duration::from_secs(99999),
+        );
+        put(&archive, "archive");
+        put(&depfile, &format!("msvcrt.dll: {}\n", archive.display()));
+        put(&root.join(math), "v1");
+        put(&root.join(body).join("lib.rs"), "lib");
+        put(&root.join("sdk/lib/rust/reactos-link/src/lib.rs"), "the linker, not the body");
+        let sum = |p: &Path| sha256(p).unwrap();
+        let record = release.join("msvcrt.exe.body-sources");
+        put(&record, &format!(
+            "{BODY_SOURCES}\narchive\t{}\ndir\t{body}\n{}\t{math}\n{}\t{body}/lib.rs\n0\tsdk/lib/rust/reactos-link/src/lib.rs\n",
+            sum(&archive), sum(&root.join(math)), sum(&root.join(body).join("lib.rs"))));
+        let ctx = fixture_ctx(&root);
+        let check = || require_fresh(&ctx, &build);
+
+        // Gate 20261222-044110: git rewrote math.rs with the same bytes.
+        date(math, later);
+        assert_eq!(check(), Ok(()));
+        // A real change is refused whatever its date says.
+        fs::write(root.join(math), "v2").unwrap();
+        for when in [later, long_ago] {
+            date(math, when);
+            let why = check().unwrap_err();
+            assert!(why.contains("other contents of") && why.contains(math), "{why}");
+            assert!(refusal_error(&why));
+        }
+        fs::write(root.join(math), "v1").unwrap();
+        // A file added where the build lists a directory, and one the build never read.
+        let added = root.join(body).join("new.rs");
+        fs::write(&added, "").unwrap();
+        assert!(check().unwrap_err().contains("new.rs"));
+        fs::remove_file(&added).unwrap();
+        fs::write(root.join("sdk/lib/rust/cnt-rust/src/unused.rs"), "").unwrap();
+        assert_eq!(check(), Ok(()));
+        // Another archive than the recorded one: the record says nothing, dates decide.
+        fs::write(&archive, "another").unwrap();
+        date(math, later);
+        assert!(check().unwrap_err().contains("OLDER than"));
         fs::remove_dir_all(root).unwrap();
     }
 

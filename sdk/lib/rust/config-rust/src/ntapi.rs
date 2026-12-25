@@ -104,9 +104,10 @@ const TAG_CM: ULONG = u32::from_be_bytes(*b"  MC");
 const PRODUCT_ACTIVATION_VERSION: ULONG = 7749; // ntapi.c
 const FILE_WRITE_DATA: ACCESS_MASK = 0x00000002;
 
-// Stub macros (DUMMY_PSEH builds — these compile-out)
+// reactos/debug.h's UNIMPLEMENTED_ONCE: the notice, once per call site. It PRINTS in this DBG=1
+// tree (it has nothing to do with DUMMY_PSEH).
 macro_rules! UNIMPLEMENTED_ONCE {
-    () => {};
+    () => { ::win32macros_rust::UNIMPLEMENTED_ONCE!() };
 }
 
 // probe.h's ProbeForReadUnicodeString: range-check and capture the header. The C
@@ -1294,21 +1295,25 @@ pub unsafe extern "system" fn NtFlushKey(KeyHandle: HANDLE) -> NTSTATUS {
     if !NT_SUCCESS(Status) {
         return Status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(KeyObject) = crate::HANDLE_REFS.adopt(KeyObject) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
 
     CmpLockRegistry();
 
-    CmpAcquireKcbLockShared((*KeyObject).KeyControlBlock);
+    CmpAcquireKcbLockShared((*KeyObject.as_ptr()).KeyControlBlock);
 
-    if (*(*KeyObject).KeyControlBlock).__bindgen_anon_1.Delete() != 0 {
+    if (*(*KeyObject.as_ptr()).KeyControlBlock).__bindgen_anon_1.Delete() != 0 {
         Status = STATUS_KEY_DELETED;
     } else {
-        Status = CmFlushKey((*KeyObject).KeyControlBlock, 0u8);
+        Status = CmFlushKey((*KeyObject.as_ptr()).KeyControlBlock, 0u8);
     }
 
-    CmpReleaseKcbLock((*KeyObject).KeyControlBlock);
+    CmpReleaseKcbLock((*KeyObject.as_ptr()).KeyControlBlock);
     CmpUnlockRegistry();
 
-    ObDereferenceObject(KeyObject as PVOID);
+    drop(KeyObject);
     Status
 }
 

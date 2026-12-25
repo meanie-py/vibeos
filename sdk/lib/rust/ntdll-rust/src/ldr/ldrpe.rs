@@ -16,11 +16,11 @@ const IMAGE_ORDINAL_FLAG: ULONG_PTR = 0x8000_0000;
 const IMAGE_ORDINAL_FLAG: ULONG_PTR = 0x8000_0000_0000_0000;
 
 #[inline]
-unsafe fn IMAGE_SNAP_BY_ORDINAL(ordinal: ULONG_PTR) -> BOOLEAN {
+fn IMAGE_SNAP_BY_ORDINAL(ordinal: ULONG_PTR) -> BOOLEAN {
     ((ordinal & IMAGE_ORDINAL_FLAG) != 0) as BOOLEAN
 }
 #[inline]
-unsafe fn IMAGE_ORDINAL(ordinal: ULONG_PTR) -> ULONG_PTR {
+fn IMAGE_ORDINAL(ordinal: ULONG_PTR) -> ULONG_PTR {
     ordinal & 0xffff
 }
 #[inline]
@@ -1074,7 +1074,7 @@ pub unsafe extern "system" fn LdrpLoadImportModule(
         if ((*ImpDescName).Length as ULONG
             + LdrApiDefaultExtension.Length as ULONG
             + core::mem::size_of::<WCHAR>() as ULONG)
-            >= core::mem::size_of_val(&(*Teb).StaticUnicodeBuffer) as ULONG
+            >= core::mem::size_of::<[WCHAR; 261]>() as ULONG
         {
             DbgPrintEx(
                 DPFLTR_LDR_ID,

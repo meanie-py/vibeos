@@ -1,0 +1,213 @@
+# wow64winetest on amd64 (native WoW64): the i386 subtests, from every suite in suites.txt, that
+# pass (exit 0). Each must keep reporting PASS (tools/vibeos-test/src/payload.rs, grade_ratchet);
+# the grader lists a new pass as a win: add it. Measured 2026-12-21, smoke
+# 20261221-080241-aX2uld (23 suites): 23 of 55 subtests pass, 32 fail, 0 time out (user32's
+# msg, sysparams and win are graded by ../wow64winetest-slow, in a boot of their own).
+# Per-subtest failure COUNTS for user32 class and wsprintf are graded every gate by
+# smoke:amd64's ladder (tools/conformance-baseline/amd64/wow64-winetest.txt).
+#
+# `crash` rows: subtests that die before printing their summary. Any other subtest that does so
+# fails the payload (payload.rs, grade_crashes). There are none since 2026-12-22; what the last
+# eight were: docs/product/known-bugs-closed.md, "Eight 32-bit winetest subtests died".
+#
+# 2026-12-22, 20261222-073133-ZhlLvS, with SysWOW64 carrying the whole 32-bit user mode: inetmib1
+# and oledlg `main` join (their DLLs were missing). shcore leaves: it used to exit 0 by running
+# no test, and now runs 226 with 4 failures, as natively. wmiutils `path` leaves too: it exits 0
+# with 0 tests run (its COM class has no 32-bit registration), so its PASS proves nothing.
+#
+# `empty` rows: subtests that run 0 tests. Any other that does so fails the payload.
+# `lines` rows: the failing subtests, in `Test failed` lines (not Wine's summary, which counts a
+# child process's failures twice). More than the row fails the payload; fewer is reported: lower
+# the row. `N-M` is a count that varies: over N is only noted. Measured on da42ea90aa9 in
+# 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest.
+# `ran` rows: the least number of tests a subtest must execute; fewer fails the payload, because a
+# skipped check leaves no line. Failures in child processes, which Wine adds to the parent's count,
+# are left out since 2026-12-24, so that fixing one is no missing check. The numbers of tests in
+# the notes here still include them (class 20, input 388, scroll 2, winstation 1 in
+# 20261223-223939-8Arieq). The same in 20261222-111523-yXbWqA, 20261222-112232-Ka6aWV and
+# 20261222-124409-QAK7IF, but for mstask (runs in full since 2026-12-22, one run) and input
+# (5625 to 5628, so held at 5600).
+#
+# 2026-12-22, 20261222-132446-7WIExL: raw input and the mouse history work for 32-bit programs
+# (user32 input), and SysWOW64 has the type libraries and wbem files native i386 has (msxml3,
+# wmiutils path). input and path now run as many tests as natively: 5775 and 271. input's count
+# still varies by a few (5774 to 5778 in 20261222-132446-7WIExL, 141341-tgfrql and
+# 181222-EkQ0Pf, with 599 failures in each of the last two), so its row is held at 5750.
+# dialog: CallNextHookEx now calls the next hook in a 32-bit program, which fixes line 805 and lets the
+# test run 29 more checks; line 2229 fails on 2 of those (48, was 46; native i386 fails it 118 times).
+# Two runs agree: 20261223-003617-DluEqZ and 20261223-004510-dw91Zr.
+# dialog runs fewer checks since a button marks itself pressed before it takes the focus: the
+# MessageBox hook then runs 2 deep, as on Windows 11, not until the kernel stack ran out, and every
+# level ran the hook's checks again (504 with 56 failures, was 1092 with 98).
+# Two runs agree: 20261223-100302-UyUn3H and 20261223-100839-LNViCO.
+# httpreq looks up test.winehq.org. Without an answer it skips that part and 6 checks fail once;
+# with one it runs 405 checks, the same 6 fail once more, and so does line 1838
+# (20261223-020520-LqnNdK). Whether the answer comes in time varies, so exactly those may fail,
+# and its `ran` row stays at the 119 of a run without one.
+empty msxml3_winetest.exe xmlview
+empty user32_winetest.exe generated
+lines cryptnet_winetest.exe cryptnet 11
+lines hlink_winetest.exe hlink 42
+lines imagehlp_winetest.exe image 41
+lines imagehlp_winetest.exe integrity 24
+lines msxml3_winetest.exe domdoc 205
+lines msxml3_winetest.exe httpreq 0
+may msxml3_winetest.exe httpreq httpreq.c:1401 2
+may msxml3_winetest.exe httpreq httpreq.c:1405 2
+may msxml3_winetest.exe httpreq httpreq.c:1409 2
+may msxml3_winetest.exe httpreq httpreq.c:1410 2
+may msxml3_winetest.exe httpreq httpreq.c:1415 2
+may msxml3_winetest.exe httpreq httpreq.c:1416 2
+may msxml3_winetest.exe httpreq httpreq.c:1838 1
+lines msxml3_winetest.exe saxreader 25
+lines msxml3_winetest.exe schema 7
+lines msxml3_winetest.exe xmldoc 11
+lines oleacc_winetest.exe main 19
+lines propsys_winetest.exe propsys 22
+lines shcore_winetest.exe shcore 4
+lines sti_winetest.exe sti 1
+lines sxs_winetest.exe cache 3
+lines user32_winetest.exe class 3
+lines user32_winetest.exe cursoricon 31
+# dce: 11 lines in most runs; one had two more (477, 494), hence 11-13. If checks at 152 to 225,
+# 689, 710 or 724 fail, win32k again compares a GDI handle at full width: see payloads/dcwidth.
+lines user32_winetest.exe dce 11-13
+lines user32_winetest.exe dde 21
+lines user32_winetest.exe dialog 56
+# input: 3 of these are test_ClipCursor_process on a desktop that is not shown. The sweep runs as
+# SYSTEM on a live CD where nobody is logged on (roadmap: "A SYSTEM process given a desktop name").
+# Known until it is decided whether the live CD logs a user on by default.
+lines user32_winetest.exe input 211
+lines user32_winetest.exe listbox 6
+lines user32_winetest.exe menu 16
+lines user32_winetest.exe monitor 19
+lines user32_winetest.exe scroll 12
+lines user32_winetest.exe text 36
+lines user32_winetest.exe winstation 4
+lines wmiutils_winetest.exe path 6
+ran activeds_winetest.exe activeds 48
+ran credui_winetest.exe credui 5
+ran cryptnet_winetest.exe cryptnet 141
+ran hlink_winetest.exe browse_ctx 30
+ran hlink_winetest.exe hlink 640
+ran imagehlp_winetest.exe image 204
+ran imagehlp_winetest.exe integrity 55
+ran inetmib1_winetest.exe main 67
+ran jsproxy_winetest.exe jsproxy 36
+ran msrle32_winetest.exe msrle 45
+ran mstask_winetest.exe task 70
+ran mstask_winetest.exe task_scheduler 21
+ran mstask_winetest.exe task_trigger 128
+ran msxml3_winetest.exe domdoc 38493
+ran msxml3_winetest.exe httpreq 119
+ran msxml3_winetest.exe saxreader 9117
+ran msxml3_winetest.exe schema 643
+ran msxml3_winetest.exe xmldoc 295
+ran msxml3_winetest.exe xmlparser 14
+ran ntdsapi_winetest.exe ntdsapi 25
+ran oleacc_winetest.exe main 1270
+ran oledlg_winetest.exe main 65
+ran pdh_winetest.exe pdh 250
+ran propsys_winetest.exe propsys 809
+ran shcore_winetest.exe shcore 226
+ran sti_winetest.exe sti 10
+ran sxs_winetest.exe cache 41
+ran sxs_winetest.exe name 61
+ran sxs_winetest.exe sxs 7
+ran twain_32_winetest.exe dsm 8
+ran user32_winetest.exe broadcast 32
+ran user32_winetest.exe class 910
+ran user32_winetest.exe clipboard 54904
+ran user32_winetest.exe combo 460
+ran user32_winetest.exe cursoricon 5053
+ran user32_winetest.exe dce 209
+ran user32_winetest.exe dde 956
+ran user32_winetest.exe dialog 504
+ran user32_winetest.exe edit 263171
+ran user32_winetest.exe input 5362
+ran user32_winetest.exe listbox 1497
+ran user32_winetest.exe menu 14538
+ran user32_winetest.exe monitor 849
+ran user32_winetest.exe resource 140
+ran user32_winetest.exe scroll 235
+ran user32_winetest.exe static 443
+ran user32_winetest.exe text 892
+ran user32_winetest.exe uitools 42
+ran user32_winetest.exe winstation 334
+ran user32_winetest.exe wsprintf 58
+ran wmiutils_winetest.exe path 271
+ran wtsapi32_winetest.exe wtsapi 17
+ran xinput1_3_winetest.exe xinput 138
+result activeds_winetest.exe activeds
+result credui_winetest.exe credui
+result hlink_winetest.exe browse_ctx
+result inetmib1_winetest.exe main
+result jsproxy_winetest.exe jsproxy
+result msrle32_winetest.exe msrle
+result mstask_winetest.exe task
+result mstask_winetest.exe task_scheduler
+result mstask_winetest.exe task_trigger
+result msxml3_winetest.exe xmlparser
+result ntdsapi_winetest.exe ntdsapi
+result oledlg_winetest.exe main
+result pdh_winetest.exe pdh
+result sxs_winetest.exe name
+result sxs_winetest.exe sxs
+result twain_32_winetest.exe dsm
+result user32_winetest.exe broadcast
+result user32_winetest.exe clipboard
+result user32_winetest.exe combo
+result user32_winetest.exe edit
+result user32_winetest.exe resource
+result user32_winetest.exe static
+result user32_winetest.exe uitools
+result user32_winetest.exe wsprintf
+result wtsapi32_winetest.exe wtsapi
+result xinput1_3_winetest.exe xinput
+#
+# msvcrt and ucrtbase, 2026-12-23, 20261223-095827-C0FfN2. The counts match Windows 11's 32-bit
+# DLLs but for cpp +1 and locale +1. Why each failing line stays:
+# docs/engineering/crt-kept-differences.md.
+empty msvcrt_winetest.exe headers
+result msvcrt_winetest.exe data
+result msvcrt_winetest.exe dir
+result msvcrt_winetest.exe environ
+result msvcrt_winetest.exe locale
+result msvcrt_winetest.exe misc
+result msvcrt_winetest.exe printf
+result msvcrt_winetest.exe scanf
+result msvcrt_winetest.exe signal
+result msvcrt_winetest.exe time
+result ucrtbase_winetest.exe cpp
+result ucrtbase_winetest.exe environ
+result ucrtbase_winetest.exe file
+result ucrtbase_winetest.exe misc
+result ucrtbase_winetest.exe printf
+result ucrtbase_winetest.exe scanf
+result ucrtbase_winetest.exe string
+result ucrtbase_winetest.exe thread
+lines msvcrt_winetest.exe cpp 1
+lines msvcrt_winetest.exe file 1
+lines msvcrt_winetest.exe heap 1
+lines msvcrt_winetest.exe string 2
+ran msvcrt_winetest.exe cpp 629
+ran msvcrt_winetest.exe data 15
+ran msvcrt_winetest.exe dir 367
+ran msvcrt_winetest.exe environ 109
+ran msvcrt_winetest.exe file 1101
+ran msvcrt_winetest.exe heap 646
+ran msvcrt_winetest.exe locale 452
+ran msvcrt_winetest.exe misc 833
+ran msvcrt_winetest.exe printf 992
+ran msvcrt_winetest.exe scanf 149
+ran msvcrt_winetest.exe signal 15
+ran msvcrt_winetest.exe string 410063
+ran msvcrt_winetest.exe time 333
+ran ucrtbase_winetest.exe cpp 33
+ran ucrtbase_winetest.exe environ 123
+ran ucrtbase_winetest.exe file 119
+ran ucrtbase_winetest.exe misc 198593
+ran ucrtbase_winetest.exe printf 1950
+ran ucrtbase_winetest.exe scanf 363
+ran ucrtbase_winetest.exe string 787359
+ran ucrtbase_winetest.exe thread 60

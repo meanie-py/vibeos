@@ -118,11 +118,11 @@ const MAX_ATOM_LEN: i32 = 255;
 // IS_ATOM / IS_INTRESOURCE — wine/winuser macros: a pointer with the high bits
 // clear (value < 0x10000) is an atom / int-resource. Faithful to the C macros.
 #[inline]
-unsafe fn IS_INTRESOURCE(p: *const c_void) -> bool {
+fn IS_INTRESOURCE(p: *const c_void) -> bool {
     (p as usize) >> 16 == 0
 }
 #[inline]
-unsafe fn IS_ATOM(p: *const c_void) -> bool {
+fn IS_ATOM(p: *const c_void) -> bool {
     // user32p.h: IS_ATOM(x) == (((ULONG_PTR)x) > 0 && ((ULONG_PTR)x) < 0x10000)
     // Upper bound is 0x10000 (high bits clear), NOT MAXINTATOM (0xC000) — real
     // class atoms are >= 0xC000, so a 0xC000 bound misclassifies them as strings.

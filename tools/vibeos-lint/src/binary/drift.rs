@@ -69,9 +69,6 @@ fn command(
     cmd.output()
         .map_err(|e| format!("cannot run {program}: {e}"))
 }
-fn cmd_args(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|s| (*s).to_owned()).collect()
-}
 fn fmt_arch(template: &str, arch: &str) -> String {
     template.replace("{arch}", arch)
 }
@@ -228,67 +225,83 @@ fn check_cflags(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
     Ok(())
 }
 
-fn check_res_arch(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<String, String> {
-    let recipes = vibeos_codegen::resources::committed_jobs(&ctx.root, arch)?;
-    let messages = recipes.messages;
-    let Some(jobs) = recipes.jobs else {
-        add(
-            rows,
-            ".res",
-            format!("*-{arch}"),
-            SKIP,
-            format!("no build-{arch}"),
-        );
-        return Ok(messages);
-    };
-    for raw in jobs {
-        let stem = &raw.0;
+/// The per-family committed resources (`tools/codegen <family>-res`): the kernel's and
+/// win32k's `.rc.res` link inputs (not on i386, which has no kernel) and ntdll's. Until this ran nothing
+/// compared these with their sources. A changed boot bitmap left `ntoskrnl-<arch>.rc.res` shipping the old logo,
+/// and hal and win32k had been carrying a stale version string for a release.
+fn check_family_res(ctx: &BinaryContext, arch: &str, rows: &mut Vec<Row>) -> Result<(), String> {
+    let mut families = vec![("ntdll", "ntdll"), ("ntdll", "ntdll_vista")];
+    if arch != "i386" {
+        families.extend([("ntoskrnl", "ntoskrnl"), ("win32k", "win32k")]);
+    }
+    for (family, module) in families {
+        let name = format!("{module}-{arch}");
         let tmp = TempDir::new()?;
-        let job = match vibeos_codegen::resources::localize_job(&ctx.root, &raw, tmp.path()) {
+        // ntoskrnl and win32k regenerate from sources and the pinned toolchain alone, so
+        // an error is the checker failing, never a verdict. ntdll's .rc includes the
+        // message-compiled ntstatus.rc that a build generates: "cannot judge" only when that
+        // file is absent (no build-<arch>, or a headers-only one), never on any other error.
+        // A SKIP grades WARN, and a broken checker riding as WARN is how these went stale.
+        let generated = format!("build-{arch}/sdk/include/reactos/mc/ntstatus.rc");
+        let can_skip = family == "ntdll" && !ctx.root.join(&generated).is_file();
+        let unverifiable = |rows: &mut Vec<Row>, error: String| {
+            if can_skip {
+                add(
+                    rows,
+                    ".res",
+                    name.clone(),
+                    SKIP,
+                    format!("{generated} not built"),
+                );
+            } else {
+                add(
+                    rows,
+                    ".res",
+                    name.clone(),
+                    DRIFT,
+                    format!("cannot regenerate: {error}"),
+                );
+            }
+        };
+        let job = match vibeos_codegen::resources::plan(&ctx.root, family, module, arch, tmp.path())
+        {
             Ok(job) => job,
             Err(error) => {
-                add(rows, ".res", format!("{stem}-{arch}"), SKIP, error);
+                unverifiable(rows, error);
                 continue;
             }
         };
         let fresh = match vibeos_codegen::resources::execute(&job, tmp.path()) {
             Ok(bytes) => bytes,
             Err(error) => {
-                add(rows, ".res", format!("{stem}-{arch}"), SKIP, error);
+                unverifiable(rows, error);
                 continue;
             }
         };
         if !job.output.exists() {
-            add(
-                rows,
-                ".res",
-                format!("{stem}-{arch}"),
-                DRIFT,
-                "committed copy MISSING",
-            );
+            add(rows, ".res", name, DRIFT, "committed copy MISSING");
             continue;
         }
         add(
             rows,
             ".res",
-            format!("{stem}-{arch}"),
+            name,
             if read_bytes(&job.output)? == fresh {
                 OK
             } else {
                 DRIFT
             },
-            "regen vs committed",
+            format!("regen vs committed (tools/codegen {family}-res --arch {arch})"),
         );
     }
-    Ok(messages)
+    Ok(())
 }
 
-fn check_res(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<String, String> {
-    let mut messages = String::new();
+fn check_res(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
     for arch in selected_arches(ctx) {
-        messages += &check_res_arch(ctx, arch, rows)?;
+        check_family_res(ctx, arch, rows)?;
     }
-    Ok(messages)
+    Ok(())
 }
 
 fn check_bugcodes(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
@@ -336,62 +349,6 @@ fn check_bugcodes(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String
             break;
         }
     }
-    Ok(())
-}
-
-fn check_gendib(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> {
-    let src = ctx.root.join("sdk/tools/gendib/gendib.c");
-    let Some((arch, cmdir)) = selected_arches(ctx).into_iter().find_map(|arch| {
-        let cmdir = ctx.root.join(format!("build-{arch}/win32ss/gdi/dib"));
-        cmdir.join("dib8gen.c").exists().then_some((arch, cmdir))
-    }) else {
-        add(rows, "gendib", "*", SKIP, "no build dir");
-        return Ok(());
-    };
-    if !src.exists() {
-        add(rows, "gendib", arch, SKIP, "no build dir");
-        return Ok(());
-    }
-    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());
-    let tmp = TempDir::new()?;
-    let tool = tmp.path().join("native-gendib");
-    let compile = command(
-        &ctx.root,
-        &cc,
-        &cmd_args(&["-O2", "-o", &tool.to_string_lossy(), &src.to_string_lossy()]),
-        Some(&ctx.root),
-    )?;
-    if !compile.status.success() {
-        add(rows, "gendib", arch, SKIP, "tool build failed");
-        return Ok(());
-    }
-    let generated = command(
-        &ctx.root,
-        &tool.to_string_lossy(),
-        &[tmp.path().to_string_lossy().into_owned()],
-        Some(&ctx.root),
-    )?;
-    if !generated.status.success() {
-        add(rows, "gendib", arch, SKIP, "gendib run failed");
-        return Ok(());
-    }
-    let mut bad = Vec::new();
-    for name in ["dib8gen.c", "dib16gen.c", "dib32gen.c"] {
-        if read_bytes(&tmp.path().join(name))? != read_bytes(&cmdir.join(name))? {
-            bad.push(name);
-        }
-    }
-    add(
-        rows,
-        "gendib",
-        arch,
-        if bad.is_empty() { OK } else { DRIFT },
-        if bad.is_empty() {
-            "3 .c vs build dir".to_owned()
-        } else {
-            bad.join(",")
-        },
-    );
     Ok(())
 }
 
@@ -541,7 +498,60 @@ fn check_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) -> Result<(), String> 
             vibeos_codegen::layout_checks::offset_checks(&ctx.root, arch, &mut log)
         }
     });
+    let mut log = vec![];
+    let generated = vibeos_codegen::module_offsets::blocks(&ctx.root, &mut log);
+    compare_module_offsets(
+        ctx,
+        rows,
+        generated.and_then(|g| {
+            let unmanaged = vibeos_codegen::module_offsets::unmanaged(&ctx.root, &g)?;
+            Ok((g, unmanaged))
+        }),
+    );
     Ok(())
+}
+/// The kernel crates' committed "BEGIN OFFSET CHECKS" blocks vs this tree's C. A generator
+/// failure, a stale block, or a marker block no manifest entry owns is DRIFT.
+fn compare_module_offsets(
+    ctx: &BinaryContext,
+    rows: &mut Vec<Row>,
+    generated: Result<
+        (
+            std::collections::BTreeMap<std::path::PathBuf, String>,
+            Vec<std::path::PathBuf>,
+        ),
+        String,
+    >,
+) {
+    let (status, detail) = match generated {
+        Err(e) => (
+            DRIFT,
+            format!("generator failed: {}", e.lines().next().unwrap_or("")),
+        ),
+        Ok((blocks, unmanaged)) => {
+            let mut bad: Vec<String> = unmanaged
+                .iter()
+                .map(|p| format!("{} (unmanaged)", p.display()))
+                .collect();
+            for (rel, block) in &blocks {
+                let fresh = fs::read_to_string(ctx.root.join(rel)).is_ok_and(|content| {
+                    vibeos_codegen::module_offsets::committed(&content) == Some(block.as_str())
+                });
+                if !fresh {
+                    bad.push(rel.display().to_string());
+                }
+            }
+            if bad.is_empty() {
+                (
+                    OK,
+                    format!("C headers vs {} files' committed blocks", blocks.len()),
+                )
+            } else {
+                (DRIFT, format!("stale: {}", bad.join(", ")))
+            }
+        }
+    };
+    add(rows, "layout", "module_offsets", status, detail);
 }
 /// Compare each `<name>_<arch>.rs` that `generate(name, arch)` renders with the committed
 /// copy; a generator failure on any arch is DRIFT, never a skip.
@@ -571,19 +581,54 @@ fn compare_layout(
     }
 }
 
+/// wow64's generated CSR message table (`tools/codegen csr-layout`) vs this tree's i386 and
+/// amd64 C layouts: a header change that moves a field must regenerate it.
+fn check_csr_layout(ctx: &BinaryContext, rows: &mut Vec<Row>) {
+    let out = vibeos_codegen::csr_layout::OUTPUT;
+    let missing: Vec<&str> = ["i386", "amd64"]
+        .into_iter()
+        .filter(|a| {
+            !ctx.root
+                .join(format!("build-{a}/compile_commands.json"))
+                .is_file()
+        })
+        .collect();
+    if !missing.is_empty() {
+        add(
+            rows,
+            "layout",
+            "csr_layout",
+            SKIP,
+            format!("needs build-{}", missing.join(",")),
+        );
+        return;
+    }
+    let (status, detail) = match vibeos_codegen::csr_layout::render(&ctx.root) {
+        Err(e) => (
+            DRIFT,
+            format!("generator failed: {}", e.lines().next().unwrap_or("")),
+        ),
+        Ok(fresh) if fs::read_to_string(ctx.root.join(out)).is_ok_and(|c| c == fresh) => {
+            (OK, "C headers vs committed CSR table".to_owned())
+        }
+        Ok(_) => (DRIFT, format!("{out} is stale")),
+    };
+    add(rows, "layout", "csr_layout", status, detail);
+}
+
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut rows = Vec::new();
+    check_csr_layout(ctx, &mut rows);
     check_geninc(ctx, &mut rows)?;
     check_cflags(ctx, &mut rows)?;
-    let messages = check_res(ctx, &mut rows)?;
+    check_res(ctx, &mut rows)?;
     check_widl(ctx, &mut rows)?;
     check_bugcodes(ctx, &mut rows)?;
-    check_gendib(ctx, &mut rows)?;
     check_layout(ctx, &mut rows)?;
     let drift = rows.iter().filter(|row| row.2 == DRIFT).count();
     let checked = rows.iter().filter(|row| row.2 == OK).count();
     let skipped = rows.iter().filter(|row| row.2 == SKIP).count();
-    let mut out = messages;
+    let mut out = String::new();
     for (kind, name, status, detail) in &rows {
         let mark = match *status {
             OK => "✅",
@@ -598,7 +643,7 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         "\n  {checked} OK, {drift} DRIFT, {skipped} skipped (no build dir)\n"
     ));
     if drift > 0 {
-        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → python3 tools/gen_committed_res.py [--arch …]\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then verify_sizes.py + tools/verify_offsets.py\n");
+        out.push_str("\nDRIFT — committed fallback(s) are STALE vs cmake. Regenerate:\n  cflags  → tools/codegen cflags --arch <arch>\n  .res    → tools/codegen <family>-res --arch <arch> (ntoskrnl, win32k, ntdll)\n  geninc  → self-hosted; if it drifts, the genincdata flags are stale\n            (tools/codegen cflags --arch <arch> --target genincdata) or a\n            ks*.template.h / genincdata.c change altered the .asmdef\n  widl .rs→ reactos-link RPC replay (see cargo-drive-cmake-off-roadmap WS3)\n  layout  → sdk/lib/rust/ntkrnl-sys/generate_bindings.sh, install the staged\n            bindgen_*.rs, then tools/codegen layout-checks (it also regenerates\n            the kernel crates' BEGIN OFFSET CHECKS blocks)\n  csr     → tools/codegen csr-layout (wow64's CSR message table)\n");
         return Ok(CheckOutput::new(out, 1));
     }
     if checked == 0 {
@@ -643,6 +688,40 @@ mod tests {
                 Ok("correct\n".into())
             }),
             [DRIFT, DRIFT]
+        );
+    }
+    #[test]
+    fn module_offsets_drift_on_a_stale_block_an_unmanaged_one_or_a_failure() {
+        use vibeos_codegen::module_offsets::{BEGIN, END};
+        let t = TempDir::new().unwrap();
+        let rel = std::path::PathBuf::from("sdk/lib/rust/x-rust/src/lib.rs");
+        let block = format!("{BEGIN}\nfresh\n{END}");
+        fs::create_dir_all(t.0.join("sdk/lib/rust/x-rust/src")).unwrap();
+        fs::write(t.0.join(&rel), format!("code\n{block}\n")).unwrap();
+        let ctx = BinaryContext::new(t.0.clone(), t.0.clone(), "amd64".into());
+        let run = |g: Result<
+            (
+                std::collections::BTreeMap<std::path::PathBuf, String>,
+                Vec<std::path::PathBuf>,
+            ),
+            String,
+        >| {
+            let mut rows = vec![];
+            compare_module_offsets(&ctx, &mut rows, g);
+            (rows[0].2, rows[0].3.clone())
+        };
+        let ok = std::collections::BTreeMap::from([(rel.clone(), block.clone())]);
+        assert_eq!(run(Ok((ok.clone(), vec![]))).0, OK);
+        let stale =
+            std::collections::BTreeMap::from([(rel.clone(), format!("{BEGIN}\nnew\n{END}"))]);
+        assert_eq!(run(Ok((stale, vec![]))).0, DRIFT);
+        let (status, detail) = run(Ok((ok, vec!["sdk/lib/rust/y.rs".into()])));
+        assert!(status == DRIFT && detail.contains("unmanaged"));
+        assert_eq!(run(Err("clang".into())).0, DRIFT);
+        // Never writes the committed file.
+        assert_eq!(
+            fs::read_to_string(t.0.join(&rel)).unwrap(),
+            format!("code\n{block}\n")
         );
     }
     #[test]

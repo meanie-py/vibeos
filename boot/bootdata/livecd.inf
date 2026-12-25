@@ -15,6 +15,12 @@ HKU,".DEFAULT\Keyboard Layout\Toggle","Hotkey",0x00000000,"1"
 HKU,".DEFAULT\Keyboard Layout\Toggle","Language Hotkey",0x00000000,"1"
 HKU,".DEFAULT\Keyboard Layout\Toggle","Layout Hotkey",0x00000000,"2"
 
+; Alt+numpad hex input (upstream 26c126153f2)
+HKU,".DEFAULT\Control Panel\Input Method","EnableHexNumpad",0x00000000,"1"
+
+; A logon needs the user's locale; on an installed system setup writes it
+HKU,".DEFAULT\Control Panel\International","Locale",0x00000000,"00000409"
+
 ; Cdrom class driver
 HKLM,"SYSTEM\CurrentControlSet\Services\Cdrom","Start",0x00010001,0x00000000
 
@@ -76,6 +82,9 @@ HKCU,"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders","Co
 HKCU,"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ComDlg32",,0x00000012
 HKCU,"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ComDlg32\LastVisitedMRU",,0x00000012
 HKCU,"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ComDlg32\OpenSaveMRU",,0x00000012
+
+; Who logs on when the live CD is booted with /USERLOGON
+HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon","DefaultUserName",0x00000000,"Administrator"
 
 ; Policies overrides
 HKLM,"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon","DisableLockWorkstation",0x00010001,1

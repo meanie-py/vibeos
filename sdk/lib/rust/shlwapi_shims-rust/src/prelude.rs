@@ -36,18 +36,18 @@ pub use core::ptr::{addr_of, addr_of_mut};
 pub use crate::{ERR, FIXME, TRACE, WARN};
 // A Wine module's ReactOS-only TUs use reactos/debug.h too (crypt32's unixlib.c:
 // `UNIMPLEMENTED;`), so the Wine prelude carries the ReactOS no-ops as well.
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros. DPRINT is off, but its arguments still
 // type-check (DBG_TYPECHECK: a never-called closure), so a stale one is a compile error
 // rather than silently swallowed tokens.
 #[macro_export] macro_rules! DPRINT {
     ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) };
 }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::WINE_UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= ATL ========================================================================
@@ -149,20 +149,20 @@ pub use crate::{V_BSTR, V_UI4, V_UINT, V_UNKNOWN, V_VT, min};
 // ==== end SDK header macros ====
 
 // ==== port macros: the module's own C macros (generated -- `rustconv port macros`) ====
-// dll/win32/shlwapi/propbag.cpp:22: #define MODE_CAN_READ(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_WRITE) // gen:23dfca4cacac
+// dll/win32/shlwapi/propbag.cpp:22: #define MODE_CAN_READ(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_WRITE) // gen:d62450773cb5
 #[allow(unused_macros)]
 macro_rules! MODE_CAN_READ {
     ($dwMode:expr $(,)?) => {
-        ((($dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_WRITE)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($dwMode), (STGM_READ | STGM_WRITE | STGM_READWRITE))), STGM_WRITE))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use MODE_CAN_READ;
-// dll/win32/shlwapi/propbag.cpp:24: #define MODE_CAN_WRITE(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_READ) // gen:5e7a2f3cb8a1
+// dll/win32/shlwapi/propbag.cpp:24: #define MODE_CAN_WRITE(dwMode) (((dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_READ) // gen:5740326d6da0
 #[allow(unused_macros)]
 macro_rules! MODE_CAN_WRITE {
     ($dwMode:expr $(,)?) => {
-        ((($dwMode) & (STGM_READ | STGM_WRITE | STGM_READWRITE)) != STGM_READ)
+        (::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and(($dwMode), (STGM_READ | STGM_WRITE | STGM_READWRITE))), STGM_READ))
     };
 }
 #[allow(unused_imports)]

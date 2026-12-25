@@ -185,7 +185,21 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
         }
         AddressSpace = core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).Vm);
 
-        MmLockAddressSpace(AddressSpace);
+        // Divergence: the C blocks here, and that deadlocks (upstream CORE-20761). The
+        // holder may itself be waiting for this pass to free a page: a commit or a memory
+        // query needs a page table page under this lock (MiMakeSystemAddressValid, then
+        // MmRebalanceMemoryConsumersAndWait). Every thread that later runs out of pages
+        // would wait behind the two. So never block: skip the page and come back next pass.
+        if ntkrnl_sys::ddk::KeTryToAcquireGuardedMutex(core::ptr::addr_of_mut!(
+            (*(Process as *mut _EPROCESS)).AddressCreationLock
+        )) == 0
+        {
+            ExReleaseRundownProtection(core::ptr::addr_of_mut!(
+                (*(Process as *mut _EPROCESS)).RundownProtect
+            ));
+            ObDereferenceObject(Process as PVOID);
+            return STATUS_UNSUCCESSFUL;
+        }
 
         MemoryArea = MmLocateMemoryAreaByAddress(AddressSpace, Address);
         if MemoryArea.is_null() || (*MemoryArea).DeleteInProgress != 0 {
@@ -227,10 +241,30 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
 
             Segment = (*MemoryArea).SectionData.Segment;
 
-            MmLockSectionSegment(Segment);
+            // Same rule for the segment lock: a fault in another process that maps this
+            // segment holds it while MmCreateVirtualMapping waits for a page table page.
+            if ntkrnl_sys::inline::ex::_ExTryToAcquireFastMutex(core::ptr::addr_of_mut!((*Segment).Lock)) == 0 {
+                if Process != PsInitialSystemProcess as PEPROCESS {
+                    KeDetachProcess();
+                }
+                MmUnlockAddressSpace(AddressSpace);
+                ExReleaseRundownProtection(core::ptr::addr_of_mut!(
+                    (*(Process as *mut _EPROCESS)).RundownProtect
+                ));
+                ObDereferenceObject(Process as PVOID);
+                return STATUS_UNSUCCESSFUL;
+            }
+            (*Segment).Locked = 1u8;
 
             Entry = MmGetPageEntrySectionSegment(Segment, core::ptr::addr_of_mut!(Offset));
-            if Entry != 0 && MM_IS_WAIT_PTE(Entry) {
+            // Divergence: the C unmaps a private page first, then finds there is no swap and
+            // maps it back. If the unmap freed the page table, mapping it back needs a page,
+            // in the thread that is meant to free them. So take the swap entry first, and
+            // leave the page mapped when there is none.
+            let waiting = Entry != 0 && MM_IS_WAIT_PTE(Entry);
+            let needs_swap = !waiting && Page != PFN_FROM_SSE(Entry) && MmGetSavedSwapEntryPage(Page as _) == 0;
+            let reserved: SWAPENTRY = if needs_swap { MmAllocSwapPage() } else { 0 };
+            if waiting || (needs_swap && reserved == 0) {
                 MmUnlockSectionSegment(Segment);
                 if Process != PsInitialSystemProcess as PEPROCESS {
                     KeDetachProcess();
@@ -267,30 +301,11 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
 
                 SwapEntry = MmGetSavedSwapEntryPage(Page as _);
 
-                if SwapEntry == 0 && Dirty != 0 {
-                    SwapEntry = MmAllocSwapPage();
-                    if SwapEntry == 0 {
-                        let Region = MmFindRegion(
-                            MA_GetStartingAddress(MemoryArea) as PVOID,
-                            core::ptr::addr_of_mut!((*MemoryArea).SectionData.RegionListHead),
-                            Address,
-                            core::ptr::null_mut(),
-                        );
-
-                        MmCreateVirtualMapping(Process, Address, (*Region).Protect, Page as _);
-                        MmInsertRmap(Page, Process, Address);
-                        MmSetDirtyPage(Process, Address);
-
-                        MmUnlockAddressSpace(AddressSpace);
-                        if Process != PsInitialSystemProcess as PEPROCESS {
-                            KeDetachProcess();
-                        }
-                        ExReleaseRundownProtection(core::ptr::addr_of_mut!(
-                            (*(Process as *mut _EPROCESS)).RundownProtect
-                        ));
-                        ObDereferenceObject(Process as PVOID);
-
-                        return STATUS_UNSUCCESSFUL;
+                if reserved != 0 {
+                    if Dirty != 0 {
+                        SwapEntry = reserved;
+                    } else {
+                        MmFreeSwapPage(reserved);
                     }
                 }
 
@@ -410,7 +425,11 @@ pub unsafe extern "system" fn MmPageOutPhysicalAddress(Page: PFN_NUMBER) -> NTST
         if !Segment.is_null() {
             let Released: BOOLEAN;
 
-            MmLockSectionSegment(Segment);
+            if ntkrnl_sys::inline::ex::_ExTryToAcquireFastMutex(core::ptr::addr_of_mut!((*Segment).Lock)) == 0 {
+                MmDereferenceSegment(Segment);
+                return STATUS_UNSUCCESSFUL;
+            }
+            (*Segment).Locked = 1u8;
 
             // The page must still be a ReactOS-Mm page that this segment entry names: a
             // stale association would free a frame something else now owns. arm64 never
@@ -674,7 +693,14 @@ pub unsafe extern "system" fn MmGetSegmentRmap(Page: PFN_NUMBER, RawOffset: *mut
         if RMAP_IS_SEGMENT((*current_entry).Address) {
             Result = (*current_entry).Process as PVOID;
             *RawOffset = ((*current_entry).Address as ULONG_PTR & !RMAP_SEGMENT_MASK) as ULONG;
-            if /* TODO: _CACHE_SECTION_PAGE_TABLE not in bindgen */ false {
+            // The C refuses a segment that is being deleted, and this check was once stubbed to
+            // `false`. MmDereferenceSegmentWithLock sets MM_SEGMENT_INDELETE under the PFN lock,
+            // then drops the lock and frees the segment's pages, page tables and the segment.
+            // The segment rmap stays on the page until that is done, so page-out on another CPU
+            // still finds it here, and MmGetSectionAssociation would take the refcount 0 -> 1
+            // on memory that is being freed.
+            let page_table = Result as *mut crate::mm::section_table::_CACHE_SECTION_PAGE_TABLE;
+            if *(*(*page_table).Segment).Flags & MM_SEGMENT_INDELETE != 0 {
                 return core::ptr::null_mut();
             }
 

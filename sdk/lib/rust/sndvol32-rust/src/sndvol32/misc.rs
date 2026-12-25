@@ -113,7 +113,7 @@ pub unsafe extern "C" fn LoadAndFormatString_v(
                              0,
                              lpTarget as LPWSTR,
                              0,
-                             // the trampoline's `&ap` (rust_varargs_shim.c) is the va_list *
+                             // the thunk's `&ap` (src/va_entries.rs) is the va_list *
                              ap_list as *mut va_list);
 
         LocalFree(lpFormat as HLOCAL);

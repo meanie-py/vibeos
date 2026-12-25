@@ -56,7 +56,6 @@
 #![allow(clippy::comparison_chain)]
 
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicI32, Ordering};
 
 use crate::bnum::{log10i, Bnum, BNUM_PREC64, LIMB_DIGITS, LIMB_MAX, P10S};
 
@@ -121,12 +120,10 @@ pub const LEN_LONG: i32 = 2;
 /// dll/win32/msvcrt/include/limits.h:7
 const MB_LEN_MAX: usize = 5;
 
-/// wcs.c:49 — `static BOOL n_format_enabled = TRUE;`. Shared by BOTH engine
-/// widths and by `_get_printf_count_output`/`_set_printf_count_output`
-/// (wcs.c:61-74, shells owed to integration). The C is a plain non-atomic BOOL;
-/// relaxed atomics are the same codegen class without edition-2024 static-mut
-/// friction.
-pub static N_FORMAT_ENABLED: AtomicI32 = AtomicI32::new(1);
+/// Whether printf's `%n` stores the count: never, as in Windows 11's msvcrt.dll (asked directly,
+/// 32-bit and 64-bit, 2026-12-23), which returns -1 with EINVAL and has no
+/// `_set_printf_count_output` export to change that. The C allowed it (wcs.c:49).
+const N_FORMAT_ENABLED: bool = false;
 
 // ── externs ───────────────────────────────────────────────────────────────────
 //
@@ -723,6 +720,7 @@ unsafe extern "C" fn pf_output_special_fp<C: PfChar>(
     locale: *mut c_void,
     legacy_msvcrt_compat: bool,
     three_digit_exp: bool,
+    msvcrt: bool,
 ) -> i32 {
     let mut pfx = [C::of(0); 16]; // printf.h:287 APICHAR pfx[16]
     let mut sfx = [C::of(0); 8]; //             …, sfx[8]
@@ -756,8 +754,19 @@ unsafe extern "C" fn pf_output_special_fp<C: PfChar>(
 
     // workaround a bug in native implementation (printf.h:306-308)
     if flags.format == b'g' || flags.format == b'G' {
+        if msvcrt {
+            // printf.h took one from the default and from 0 too, and printed "%.0g" and
+            // "%#g" wrongly.
+            flags.precision = match flags.precision {
+                -1 => 6,
+                0 => 1,
+                p => p,
+            };
+        }
         flags.precision -= 1;
     }
+    // "%#.0f" keeps the point: "1.".
+    let bare_point = msvcrt && flags.precision == 0 && flags.alternate;
 
     let pfx0 = pfx.as_mut_ptr();
     let mut p = pfx0;
@@ -835,7 +844,7 @@ unsafe extern "C" fn pf_output_special_fp<C: PfChar>(
     // printf.h:355-356 — a truncating precision ROUNDS by bumping the char just
     // before the cut point (negative index back from the NUL); precision 0 bumps
     // the leading '1' itself. Native-compat oddity, kept.
-    if flags.precision >= 0 && flags.precision < frac_len {
+    if flags.precision >= 0 && flags.precision < frac_len && !bare_point {
         let q = p.offset((flags.precision - frac_len - 1) as isize);
         *q = C::from_u32((*q).u().wrapping_add(1));
     }
@@ -882,7 +891,7 @@ unsafe extern "C" fn pf_output_special_fp<C: PfChar>(
         if in_set(b"fFeE", flags.format as u32) {
             sfx_len = 6;
         } else if flags.format == b'a' || flags.format == b'A' {
-            sfx_len = 13;
+            sfx_len = if msvcrt { 6 } else { 13 };
         }
     }
     sfx_len += p.offset_from(sfx0) as i32 - frac_len;
@@ -891,7 +900,7 @@ unsafe extern "C" fn pf_output_special_fp<C: PfChar>(
         flags.field_length -= sfx_len;
     }
     if flags.precision >= 0 {
-        if flags.precision == 0 {
+        if flags.precision == 0 && !bare_point {
             flags.precision -= 1;
         }
         flags.precision += pfx_len - frac_len;
@@ -929,7 +938,12 @@ unsafe extern "C" fn pf_output_hex_fp<C: PfChar>(
     flags: &mut PfFlags,
     locale: *mut c_void,
     standard_rounding: bool,
+    msvcrt: bool,
 ) -> i32 {
+    if msvcrt && flags.precision == -1 {
+        flags.precision = 6; // as for the other float conversions; ucrtbase prints all 13
+    }
+
     // printf.h:415-418 — digits[2][16], selected by Format=='A'.
     const DIG_L: &[u8; 16] = b"0123456789abcdef";
     const DIG_U: &[u8; 16] = b"0123456789ABCDEF";
@@ -994,6 +1008,11 @@ unsafe extern "C" fn pf_output_hex_fp<C: PfChar>(
     // printf.h:453-456 — 13 hex digits, least-significant nibble first from the
     // bottom of `mant`, written back-to-front. `p` is NOT advanced.
     let digits: &[u8; 16] = if flags.format == b'A' { DIG_U } else { DIG_L };
+    // The first dropped digit alone decides, and msvcrt keeps an 8 down where ucrtbase
+    // rounds it up.
+    let rounds_up_from = if msvcrt { 9 } else { 8 };
+    let first_dropped = MANT_BITS / 4 - 1 - flags.precision.clamp(0, MANT_BITS / 4 - 1);
+    let digit_rounds_up = (mant >> (4 * first_dropped)) & 15 >= rounds_up_from;
     let mut r_i: i32 = MANT_BITS / 4 - 1;
     while r_i >= 0 {
         *p.offset(r_i as isize) = C::of(digits[(mant & 15) as usize]);
@@ -1004,7 +1023,7 @@ unsafe extern "C" fn pf_output_hex_fp<C: PfChar>(
     if flags.precision == 0 {
         // printf.h:457-459 — round-to-integer on the first digit; without '#'
         // the decimal point itself is dropped (p steps back onto it).
-        if (*p).u() >= b'8' as u32 {
+        if digit_rounds_up {
             let q = p.offset(-2);
             *q = C::from_u32((*q).u().wrapping_add(1));
         }
@@ -1017,7 +1036,7 @@ unsafe extern "C" fn pf_output_hex_fp<C: PfChar>(
 
         let cut = (*p.offset(flags.precision as isize)).u();
         if !standard_rounding {
-            round_up = cut >= b'8' as u32;
+            round_up = digit_rounds_up;
         } else if cut > b'8' as u32 {
             round_up = true;
         } else if cut == b'8' as u32 {
@@ -1217,107 +1236,26 @@ unsafe fn pf_integer_conv<C: PfChar>(buf: *mut C, flags: &mut PfFlags, mut x: i6
 
 // ── %e/%E/%f/%F/%g/%G — the bignum float formatter (printf.h:603-982) ─────────
 
-/// printf.h:603-982 — `pf_output_fp`. Converts the (non-negative, finite) double
-/// into base-10 limbs with `crate::bnum` (the SAME engine `strtod` parses with —
-/// bit-agreement between the two is the whole reason bnum.rs is shared), rounds
-/// at the requested position, then streams digits limb-by-limb through
-/// `pf_integer_conv`.
-// allow(unused_assignments): the carry-overflow fixups store round_pos/round_limb
-// (printf.h:726-731, 738-743) that nothing reads afterwards — the C does the
-// same dead store, and we transcribe rather than optimize it away.
+/// printf.h:659-766 — rounds `b` to `round_pos` significant digits (counted from the first digit of its
+/// top limb) and returns the limb that holds the last of them. A carry out of the top moves
+/// `first_limb_len` and `radix_pos`.
+// allow(unused_assignments): the carry-overflow fixups store round_pos, which nothing reads
+// afterwards — the C does the same dead store.
 #[allow(unused_assignments)]
-unsafe extern "C" fn pf_output_fp<C: PfChar>(
-    pf_puts: PutsClbk<C>,
-    puts_ctx: *mut c_void,
-    v: f64,
-    flags: &mut PfFlags,
-    locale: *mut c_void,
-    three_digit_exp: bool,
-    standard_rounding: bool,
-) -> i32 {
-    let mut e2: i32 = 0;
-    let mut e10: i32 = 0;
-    // printf.h:609-613 — the C stack-allocates FIELD_OFFSET(struct bnum,
-    // data[BNUM_PREC64]) bytes; our Bnum borrows the limb buffer directly.
-    let mut bnum_data = [0u32; BNUM_PREC64];
-    let mut b = Bnum { b: 0, e: 1, size: BNUM_PREC64 as i32, data: &mut bnum_data };
-    let mut buf = [C::of(0); LIMB_DIGITS as usize + 1]; // printf.h:614
-    let mut trim_tail = false;
+fn pf_round(b: &mut Bnum, mut round_pos: i32, first_limb_len: &mut i32, radix_pos: &mut i32, standard_rounding: bool) -> i32 {
     let mut round_up = false;
-    // printf.h:616 — `pf_flags f;` is UNINITIALIZED in the C; only Format/PadZero
-    // (set below) and Precision (set before every use) are read, and
-    // pf_integer_conv's read of f.Alternate is inert under Format='d' (base 10 —
-    // the alternate branch tests base 16/8 only). Zero-init is the safe
-    // equivalent of that garbage.
-    let mut f = PfFlags::default();
-
-    if flags.precision == -1 {
-        flags.precision = 6; // printf.h:621-622 (NOTE: a NEGATIVE precision from
-                             // "%.*f" that isn't exactly -1 is NOT normalized —
-                             // C quirk, kept by not clamping here)
-    }
-
-    // printf.h:624-651 — seed the bignum from frexp's mantissa bits.
-    let mut v = v;
-    v = frexp(v, &mut e2);
-    if f64_bits(&v) << 1 != 0 {
-        // C: `if(v)` — any nonzero double (sign bit ignored; v >= 0 here anyway)
-        let mut m: u64 = 1u64 << (MANT_BITS - 1);
-        m |= f64_bits(&v) & ((1u64 << (MANT_BITS - 1)) - 1);
-        b.b = 0;
-        b.e = 2;
-        b.set(0, (m % LIMB_MAX as u64) as u32);
-        b.set(1, (m / LIMB_MAX as u64) as u32);
-        e2 -= MANT_BITS;
-
-        while e2 > 0 {
-            let shift = if e2 > 29 { 29 } else { e2 };
-            if b.lshift(shift) {
-                e10 += LIMB_DIGITS;
-            }
-            e2 -= shift;
-        }
-        while e2 < 0 {
-            let shift = if -e2 > 9 { 9 } else { -e2 };
-            if b.rshift(shift) {
-                e10 -= LIMB_DIGITS;
-            }
-            e2 += shift;
-        }
+    let mut round_limb: i32 = if round_pos <= *first_limb_len {
+        b.e + (*first_limb_len - round_pos) / LIMB_DIGITS - 1
     } else {
-        b.b = 0;
-        b.e = 1;
-        b.set(0, 0);
-        e10 = -LIMB_DIGITS;
-    }
-
-    // printf.h:653-657
-    let mut first_limb_len: i32 = if b.at(b.e - 1) == 0 {
-        1
-    } else {
-        log10i(b.at(b.e - 1)) as i32 + 1
-    };
-    let mut radix_pos: i32 = first_limb_len + LIMB_DIGITS + e10;
-
-    // printf.h:659-667 — where (limb + digit-in-limb) rounding happens.
-    let mut round_pos: i32 = flags.precision;
-    if flags.format == b'f' || flags.format == b'F' {
-        round_pos += radix_pos;
-    } else if flags.precision == 0 || flags.format == b'e' || flags.format == b'E' {
-        round_pos += 1;
-    }
-    let mut round_limb: i32 = if round_pos <= first_limb_len {
-        b.e + (first_limb_len - round_pos) / LIMB_DIGITS - 1
-    } else {
-        b.e - (round_pos - first_limb_len - 1) / LIMB_DIGITS - 2
+        b.e - (round_pos - *first_limb_len - 1) / LIMB_DIGITS - 2
     };
 
     if b.b <= round_limb && round_limb < b.e {
         // printf.h:669-746 — the round position falls INSIDE the stored limbs.
-        if round_pos <= first_limb_len {
-            round_pos = first_limb_len - round_pos; // printf.h:671
+        if round_pos <= *first_limb_len {
+            round_pos = *first_limb_len - round_pos; // printf.h:671
         } else {
-            round_pos = LIMB_DIGITS - (round_pos - first_limb_len) % LIMB_DIGITS; // printf.h:673
+            round_pos = LIMB_DIGITS - (round_pos - *first_limb_len) % LIMB_DIGITS; // printf.h:673
             if round_pos == LIMB_DIGITS {
                 round_pos = 0;
             }
@@ -1393,9 +1331,9 @@ unsafe extern "C" fn pf_output_fp<C: PfChar>(
                 } else {
                     log10i(b.at(b.e - 1)) as i32 + 1
                 };
-                if n != first_limb_len {
-                    first_limb_len = n;
-                    radix_pos += 1;
+                if n != *first_limb_len {
+                    *first_limb_len = n;
+                    *radix_pos += 1;
 
                     round_pos += 1;
                     if round_pos == LIMB_DIGITS {
@@ -1405,8 +1343,8 @@ unsafe extern "C" fn pf_output_fp<C: PfChar>(
                 }
             } else if i == b.e {
                 // printf.h:733-744 — carried clean off the top: new limb "1".
-                first_limb_len = 1;
-                radix_pos += 1;
+                *first_limb_len = 1;
+                *radix_pos += 1;
                 b.e += 1;
 
                 round_pos += 1;
@@ -1440,9 +1378,103 @@ unsafe extern "C" fn pf_output_fp<C: PfChar>(
         b.set(round_limb, round_up as u32);
         b.b = round_limb;
         b.e = b.b + 1;
-        first_limb_len = 1;
-        radix_pos += 1;
+        *first_limb_len = 1;
+        *radix_pos += 1;
     }
+    round_limb
+}
+
+/// printf.h:603-982 — `pf_output_fp`. Converts the (non-negative, finite) double
+/// into base-10 limbs with `crate::bnum` (the SAME engine `strtod` parses with —
+/// bit-agreement between the two is the whole reason bnum.rs is shared), rounds
+/// at the requested position, then streams digits limb-by-limb through
+/// `pf_integer_conv`.
+unsafe extern "C" fn pf_output_fp<C: PfChar>(
+    pf_puts: PutsClbk<C>,
+    puts_ctx: *mut c_void,
+    v: f64,
+    flags: &mut PfFlags,
+    locale: *mut c_void,
+    three_digit_exp: bool,
+    standard_rounding: bool,
+    msvcrt: bool,
+) -> i32 {
+    let zero = f64_bits(&v) << 1 == 0;
+    let mut e2: i32 = 0;
+    let mut e10: i32 = 0;
+    // printf.h:609-613 — the C stack-allocates FIELD_OFFSET(struct bnum,
+    // data[BNUM_PREC64]) bytes; our Bnum borrows the limb buffer directly.
+    let mut bnum_data = [0u32; BNUM_PREC64];
+    let mut b = Bnum { b: 0, e: 1, size: BNUM_PREC64 as i32, data: &mut bnum_data };
+    let mut buf = [C::of(0); LIMB_DIGITS as usize + 1]; // printf.h:614
+    let mut trim_tail = false;
+    // printf.h:616 — `pf_flags f;` is UNINITIALIZED in the C; only Format/PadZero
+    // (set below) and Precision (set before every use) are read, and
+    // pf_integer_conv's read of f.Alternate is inert under Format='d' (base 10 —
+    // the alternate branch tests base 16/8 only). Zero-init is the safe
+    // equivalent of that garbage.
+    let mut f = PfFlags::default();
+
+    if flags.precision == -1 {
+        flags.precision = 6; // printf.h:621-622
+    }
+
+    // printf.h:624-651 — seed the bignum from frexp's mantissa bits.
+    let mut v = v;
+    v = frexp(v, &mut e2);
+    if f64_bits(&v) << 1 != 0 {
+        // C: `if(v)` — any nonzero double (sign bit ignored; v >= 0 here anyway)
+        let mut m: u64 = 1u64 << (MANT_BITS - 1);
+        m |= f64_bits(&v) & ((1u64 << (MANT_BITS - 1)) - 1);
+        b.b = 0;
+        b.e = 2;
+        b.set(0, (m % LIMB_MAX as u64) as u32);
+        b.set(1, (m / LIMB_MAX as u64) as u32);
+        e2 -= MANT_BITS;
+
+        while e2 > 0 {
+            let shift = if e2 > 29 { 29 } else { e2 };
+            if b.lshift(shift) {
+                e10 += LIMB_DIGITS;
+            }
+            e2 -= shift;
+        }
+        while e2 < 0 {
+            let shift = if -e2 > 9 { 9 } else { -e2 };
+            if b.rshift(shift) {
+                e10 -= LIMB_DIGITS;
+            }
+            e2 += shift;
+        }
+    } else {
+        b.b = 0;
+        b.e = 1;
+        b.set(0, 0);
+        e10 = -LIMB_DIGITS;
+    }
+
+    // printf.h:653-657
+    let mut first_limb_len: i32 = if b.at(b.e - 1) == 0 {
+        1
+    } else {
+        log10i(b.at(b.e - 1)) as i32 + 1
+    };
+    let mut radix_pos: i32 = first_limb_len + LIMB_DIGITS + e10;
+
+    if msvcrt {
+        // Windows' msvcrt has 17 significant digits to print and no more: past them come
+        // zeros, and it is this number that the next step rounds. ucrtbase is exact.
+        pf_round(&mut b, 17, &mut first_limb_len, &mut radix_pos, false);
+    }
+
+    // printf.h:659-667 — where (limb + digit-in-limb) rounding happens.
+    let mut round_pos: i32 = flags.precision;
+    if flags.format == b'f' || flags.format == b'F' {
+        round_pos += radix_pos;
+    } else if flags.precision == 0 || flags.format == b'e' || flags.format == b'E' {
+        round_pos += 1;
+    }
+    let round_limb = pf_round(&mut b, round_pos, &mut first_limb_len, &mut radix_pos, standard_rounding);
 
     if flags.format == b'g' || flags.format == b'G' {
         // printf.h:768-779 — %g picks %f or %e ('g'-1 / 'g'-2) and rebases the
@@ -1454,7 +1486,10 @@ unsafe extern "C" fn pf_output_fp<C: PfChar>(
             if flags.precision == 0 {
                 flags.precision += 1;
             }
-            flags.precision -= radix_pos;
+            // msvcrt counts no digit of a zero as significant: "%#g" is 0.000000.
+            if !(msvcrt && zero) {
+                flags.precision -= radix_pos;
+            }
         } else {
             flags.format -= 2; // 'g'→'e', 'G'→'E'
             if flags.precision > 0 {
@@ -1881,8 +1916,8 @@ unsafe fn pf_printf<C: PfChar>(
             p = p.add(1);
         }
 
-        // parse the precision (printf.h:1083-1100). NOTE a negative "%.*"
-        // precision is stored AS IS (only ==-1 later means "default") — quirk.
+        // parse the precision (printf.h:1083-1100). A negative "%.*" one means the default, as
+        // in the C standard and in both of Windows' CRTs (printf.h kept it, and printed "0.").
         flags.precision = -1;
         if (*p).u() == b'.' as u32 {
             flags.precision = 0;
@@ -1899,7 +1934,7 @@ unsafe fn pf_printf<C: PfChar>(
                     }
                 }
 
-                flags.precision = pf_args(args_ctx, i, VT_INT, valist).get_int;
+                flags.precision = pf_args(args_ctx, i, VT_INT, valist).get_int.max(-1);
             } else {
                 while (*p).u() >= b'0' as u32 && (*p).u() <= b'9' as u32 {
                     flags.precision = flags
@@ -2015,7 +2050,7 @@ unsafe fn pf_printf<C: PfChar>(
             i = pf_output_format_apichar::<C>(pf_puts, puts_ctx, buf.as_ptr(), -1, &mut flags, locale);
         } else if flags.format == b'n' {
             // printf.h:1164-1174
-            if N_FORMAT_ENABLED.load(Ordering::Relaxed) == 0 {
+            if !N_FORMAT_ENABLED {
                 // MSVCRT_INVALID_PMT("'n' format specifier disabled", EINVAL)
                 crate::invalid_pmt(crate::EINVAL);
                 return -1;
@@ -2102,9 +2137,10 @@ unsafe fn pf_printf<C: PfChar>(
                     locale,
                     legacy_msvcrt_compat,
                     three_digit_exp,
+                    !ucrt_semantics,
                 );
             } else if flags.format == b'a' || flags.format == b'A' {
-                i = pf_output_hex_fp::<C>(pf_puts, puts_ctx, val, &mut flags, locale, standard_rounding);
+                i = pf_output_hex_fp::<C>(pf_puts, puts_ctx, val, &mut flags, locale, standard_rounding, !ucrt_semantics);
             } else {
                 i = pf_output_fp::<C>(
                     pf_puts,
@@ -2114,8 +2150,13 @@ unsafe fn pf_printf<C: PfChar>(
                     locale,
                     three_digit_exp,
                     standard_rounding,
+                    !ucrt_semantics,
                 );
             }
+        } else if flags.format == b'%' {
+            // "%5%" prints one '%', unpadded, in both of Windows' CRTs. (printf.h re-scanned
+            // it as the start of the next conversion and lost it.)
+            i = pf_puts(puts_ctx, 1, p);
         } else {
             // printf.h:1228-1236 — unknown conversion.
             if invoke_invalid_param_handler {

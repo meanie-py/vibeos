@@ -3,7 +3,9 @@
 // are x86/amd64-only; arm64 bindgen omits them. Gate the entire module accordingly.
 #![cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
+use core::sync::atomic::{AtomicI32, Ordering};
 use crate::glue::*;
 use core::ffi::{c_char, c_int, c_long, c_uchar, c_uint, c_ushort};
 use ntkrnl_sys::globals::*;
@@ -56,11 +58,10 @@ extern "C" {
 }
 #[no_mangle]
 pub unsafe extern "C" fn __int2c() {
-    // debug-break intrinsic stub — empty body is correct
+    core::arch::asm!("int 0x2c", options(nomem, nostack));
 }
 
 extern "C" {
-    fn RtlStringCchPrintfW(pszDest: *mut u16, cchDest: usize, pszFormat: *const u16, ...) -> NTSTATUS;
 }
 
 // Private DISK_DETECT_INFO struct (file-local to geometry.c — not the public DISK_DETECTION_INFO).
@@ -82,14 +83,13 @@ pub const PARTITION_TABLE_OFFSET: usize = 0x1be / 2;
 pub const BOOT_SIGNATURE_OFFSET: usize = (0x200 / 2) - 1;
 pub const BOOT_RECORD_SIGNATURE: u16 = 0xaa55;
 
-// geometry.c file-scope globals (BIOS Int13 disk-detection state). `static mut`
-// matches the C mutable file-statics; no Sync needed.
+// BIOS Int13 disk-detection state. The interlocked usage count also has concurrent readers.
 #[no_mangle]
 pub static mut DetectInfoList: PDISK_DETECT_INFO = core::ptr::null_mut();
 #[no_mangle]
 pub static mut DetectInfoCount: ULONG = 0;
 #[no_mangle]
-pub static mut DetectInfoUsedCount: LONG = 0;
+pub static DetectInfoUsedCount: AtomicI32 = AtomicI32::new(0);
 
 
 const APC_LEVEL: u32 = 1;
@@ -457,7 +457,7 @@ pub unsafe extern "system" fn DiskScanBusDetectInfo(
         );
 
         let fmt_percent_d: &[u16] = &[0x0025, 0x0064, 0x0000];
-        status = RtlStringCchPrintfW(
+        status = strsafe_rust::RtlStringCchPrintfW!(
             core::ptr::addr_of_mut!(buffer) as *mut u16,
             buffer.len() - 1,
             fmt_percent_d.as_ptr() as *const u16,
@@ -555,7 +555,7 @@ pub unsafe extern "system" fn DiskScanBusDetectInfo(
                     0x0050, 0x0065, 0x0072, 0x0069, 0x0070, 0x0068, 0x0065,
                     0x0072, 0x0061, 0x006C, 0x0000,
                 ];
-                status = RtlStringCchPrintfW(
+                status = strsafe_rust::RtlStringCchPrintfW!(
                     core::ptr::addr_of_mut!(buffer) as *mut u16,
                     buffer.len() - 1,
                     fmt_percent_d_diskperipheral.as_ptr() as *const u16,
@@ -618,7 +618,7 @@ pub unsafe extern "system" fn DiskScanBusDetectInfo(
                         diskNumber,
                     );
 
-                    status = RtlStringCchPrintfW(
+                    status = strsafe_rust::RtlStringCchPrintfW!(
                         core::ptr::addr_of_mut!(buffer) as *mut u16,
                         buffer.len() - 1,
                         fmt_percent_d.as_ptr() as *const u16,
@@ -1025,7 +1025,7 @@ pub unsafe extern "system" fn DiskUpdateGeometry(
         (*diskData).GeometrySource = DiskGeometryFromBios;
         (*diskInfo).Device = (*FdoExtension).__bindgen_anon_1.CommonExtension.as_ref().DeviceObject;
 
-        InterlockedIncrement(core::ptr::addr_of_mut!(DetectInfoUsedCount) as *mut i32);
+        DetectInfoUsedCount.fetch_add(1, Ordering::SeqCst);
     } else {
         StorDebugPrint(
             2,
@@ -1131,7 +1131,10 @@ pub unsafe extern "system" fn DiskUpdateRemovableGeometry(
     }
 
     // NT_ASSERT(TEST_FLAG(FdoExtension->DeviceObject->Characteristics, FILE_REMOVABLE_MEDIA))
-    if ((*(*FdoExtension).LowerPdo).Characteristics as u32 & 0x1u32) == 0 {
+    // The FDO's own flags, as the C reads them: this once read LowerPdo (the port driver's PDO,
+    // which never carries FILE_REMOVABLE_MEDIA), so every removable disk (a real USB stick)
+    // tripped the assertion on each capacity read.
+    if ((*(*commonExtension).DeviceObject).Characteristics as u32 & 0x1u32) == 0 {
         DbgPrint(
             b"Assertion failed at %s(%d): %s\n\0".as_ptr() as *const i8,
             b"drivers/storage/class/disk/geometry.c\0"
@@ -1165,7 +1168,8 @@ pub unsafe extern "system" fn DiskGetPortGeometry(
         core::ptr::addr_of_mut!((*FdoExtension).__bindgen_anon_1.CommonExtension) as *mut COMMON_DEVICE_EXTENSION;
     let mut irp: *mut IRP = core::ptr::null_mut();
     let mut irpStack: *mut IO_STACK_LOCATION;
-    let mut event: KEVENT = core::mem::zeroed();
+    let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+    let event_ptr = storage.get();
     let mut status: NTSTATUS = 0;
 
     // PAGED_CODE() expansion
@@ -1196,24 +1200,21 @@ pub unsafe extern "system" fn DiskGetPortGeometry(
     (*irpStack).Parameters.DeviceIoControl.OutputBufferLength =
         core::mem::size_of::<DISK_GEOMETRY>() as u32;
     (*irp).AssociatedIrp.SystemBuffer = Geometry as *mut core::ffi::c_void;
-    KeInitializeEvent(&mut event as *mut KEVENT, _EVENT_TYPE_SynchronizationEvent, 0u8);
+    KeInitializeEvent(event_ptr, _EVENT_TYPE_SynchronizationEvent, 0u8);
     IoSetCompletionRoutine(
         irp,
         Some(ClassSignalCompletion),
-        &mut event as *mut KEVENT as *mut core::ffi::c_void,
+        event_ptr.cast(),
         1u8,
         1u8,
         1u8,
     );
     status = IoCallDriver((*commonExtension).LowerDeviceObject, irp);
     if status == STATUS_PENDING {
-        KeWaitForSingleObject(
-            &mut event as *mut KEVENT as *mut core::ffi::c_void,
-            _KWAIT_REASON_Executive,
-            (0u8) as KPROCESSOR_MODE,
-            0u8,
-            core::ptr::null_mut(),
-        );
+        // ClassSignalCompletion stops completion and signals the caller before IoFreeIrp.
+        with_token::<BelowDispatch, _>(|token| {
+            token.wait_event(event_ptr.cast(), |_| ())
+        });
         status = (*irp).IoStatus.__bindgen_anon_1.Status;
     }
     IoFreeIrp(irp);
@@ -1258,8 +1259,9 @@ pub unsafe extern "C" fn DiskIsNT4Geometry(
     ) as PUSHORT;
 
     if !readBuffer.is_null() {
-        let mut event: KEVENT = core::mem::zeroed();
-        KeInitializeEvent(&raw mut event, _EVENT_TYPE_NotificationEvent, 0);
+        let storage = core::pin::pin!(core::cell::UnsafeCell::<KEVENT>::new(core::mem::zeroed()));
+        let event_ptr = storage.get();
+        KeInitializeEvent(event_ptr, _EVENT_TYPE_NotificationEvent, 0);
 
         let mut diskOffset: LARGE_INTEGER = core::mem::zeroed();
         diskOffset.QuadPart = 0 as LONGLONG;
@@ -1273,7 +1275,7 @@ pub unsafe extern "C" fn DiskIsNT4Geometry(
             readBuffer as *mut core::ffi::c_void,
             (*FdoExtension).DiskGeometry.BytesPerSector,
             &raw mut diskOffset,
-            &raw mut event,
+            event_ptr,
             &raw mut ioStatus,
         );
 
@@ -1285,13 +1287,9 @@ pub unsafe extern "C" fn DiskIsNT4Geometry(
             status = IoCallDriver((*FdoExtension).__bindgen_anon_1.CommonExtension.as_ref().DeviceObject, irp);
 
             if status == STATUS_PENDING {
-                KeWaitForSingleObject(
-                    &raw mut event as *mut _,
-                    _KWAIT_REASON_Executive,
-                    (0i32) as i8,
-                    0,
-                    core::ptr::null_mut(),
-                );
+                with_token::<BelowDispatch, _>(|token| {
+                    token.wait_event(event_ptr.cast(), |_| ())
+                });
                 status = ioStatus.__bindgen_anon_1.Status;
             }
 
@@ -1386,13 +1384,14 @@ pub unsafe extern "C" fn DiskDriverReinitialization(
         return;
     }
 
-    if (DetectInfoCount as u32).wrapping_sub(DetectInfoUsedCount as u32) != 1 {
+    let used = DetectInfoUsedCount.load(Ordering::SeqCst);
+    if (DetectInfoCount as u32).wrapping_sub(used as u32) != 1 {
         TracePrint(
             3,
             TRACE_FLAG_GENERAL,
             b"DiskDriverReinitialization: %d of %d geometry entries used - will not attempt match\n\0"
                 .as_ptr() as *const i8,
-            DetectInfoUsedCount,
+            used,
             DetectInfoCount,
         );
         return;
@@ -1668,7 +1667,7 @@ pub unsafe extern "C" fn DiskGetDetectInfo(
         core::ptr::write_bytes(
             &raw mut (*DetectInfo).__bindgen_anon_1.__bindgen_anon_1.ExInt13 as *mut u8,
             0,
-            core::mem::size_of_val(&(*DetectInfo).__bindgen_anon_1.__bindgen_anon_1.ExInt13),
+            core::mem::size_of::<ntkrnl_sys::ddk::_DISK_EX_INT13_INFO>(),
         );
     }
 

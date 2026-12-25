@@ -1,4 +1,14 @@
 //! Deterministic host-side generators. Rendering is shared with drift checks.
+/// The checkout this process serves when a command is given no `--root`. tools/codegen names it.
+/// The compile-time path is only for a binary run straight from cargo: worktrees share built
+/// copies, and there it names whichever one compiled this, so a command that fell back to it
+/// would read and write another lane's files.
+pub fn checkout() -> std::path::PathBuf {
+    match std::env::var_os("VIBEOS_CODEGEN_CHECKOUT") {
+        Some(root) => root.into(),
+        None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+    }
+}
 pub mod asm;
 pub mod baseaddress;
 pub mod cargo_units;
@@ -9,20 +19,29 @@ pub mod cnt;
 pub mod cohab_census;
 pub mod cohab_registry;
 pub mod com;
+pub mod compiled_lines;
 pub mod constants;
 pub mod crt_probes;
+pub mod csr_layout;
 pub mod ctype;
 pub mod data;
+pub mod gendib;
 pub mod dead_assignments;
 pub mod delay;
 pub mod export_census;
 pub mod extern_to_use;
 pub mod global_barrier;
+pub mod guid_port;
+pub mod version_port;
 pub mod guidlib;
 pub mod layout_checks;
+pub mod module_offsets;
 pub mod marshal;
 pub mod messages;
 pub mod module_facts;
+pub mod obref_codemod;
+mod ownership_codemod;
+pub mod pool_codemod;
 pub mod payload;
 pub mod port_audit;
 pub mod probe;
@@ -30,13 +49,23 @@ pub mod rank_unused;
 pub mod ref_protos;
 pub mod resources;
 pub mod rpc;
+pub mod timezones;
 pub mod rustc_suggestions;
+pub mod sibling_drift;
 pub mod sortdefault;
 pub mod source_walk;
 pub mod tables;
+pub mod trampoline;
 pub mod ucrt_burndown;
 pub mod ucrt_cases;
+pub mod ucrt_refset;
 pub mod unorm;
+mod unsafe_adoption;
+mod unsafe_boundaries;
+pub mod unsafe_census;
+pub mod unsafe_lower;
+pub mod upstream;
+pub mod va_entries;
 pub mod vendor_audit;
 pub mod vendored_cli;
 pub mod vendor_registry;
@@ -60,9 +89,13 @@ pub const GENERATORS: &[&str] = &[
     "winerror-consts",
     "lcid",
     "ssdt",
+    "w32k-napi",
+    "gendib",
     "nls",
     "msvcrt-errlist",
     "unorm",
+    "wine-wctype",
+    "timezones",
 ];
 
 pub struct Output {
@@ -151,6 +184,40 @@ pub fn generate(
             })
             .collect();
     }
+    if name == "timezones" {
+        if output.is_some() {
+            return Err("timezones emits two files; --output is unsupported".into());
+        }
+        let rgs = input.map_or_else(|| root.join("dll/win32/kernelbase/wine/kernelbase.rgs"), Path::to_path_buf);
+        let out = timezones::generate(&read(&rgs)?, &read(&root.join("boot/bootdata/hivesft.inf"))?)?;
+        return Ok(vec![
+            Output { path: root.join("boot/bootdata/hivetz.inf"), text: out.hive },
+            Output { path: root.join("dll/win32/tzres/tzres.rc"), text: out.names },
+        ]);
+    }
+    if name == "gendib" {
+        return Ok([8u32, 16, 32]
+            .into_iter()
+            .map(|bpp| Output {
+                path: root.join(format!("sdk/lib/rust/win32k-rust/src/dib{bpp}gen.rs")),
+                text: gendib::generate(bpp),
+            })
+            .collect());
+    }
+    if name == "w32k-napi" {
+        let dir = root.join("win32ss");
+        let path = output
+            .map(Path::to_owned)
+            .unwrap_or_else(|| root.join("sdk/lib/rust/win32k-rust/src/napi.rs"));
+        return Ok(vec![Output {
+            path,
+            text: data::w32k_napi(
+                &read(&dir.join("w32ksvc32.h"))?,
+                &read(&dir.join("w32ksvc64.h"))?,
+                &read(&dir.join("w32ksvcfail.h"))?,
+            )?,
+        }]);
+    }
     if name == "unorm" {
         let ucd = root.join("vendor/unicode-ucd").join(unorm::UCD_VERSION);
         let path = output
@@ -191,6 +258,10 @@ pub fn generate(
             "dll/win32/msvcrt/errno.c",
             "sdk/lib/rust/msvcrt-crt-rust/src/msvcrt/errno.rs",
         ),
+        "wine-wctype" => (
+            "sdk/lib/crt/string/wctype.c",
+            "sdk/lib/rust/kernel32-rust/src/string/wine_wctype_table.rs",
+        ),
         _ => unreachable!(),
     };
     let path = output
@@ -222,6 +293,7 @@ pub fn generate(
             tables::winerror_consts(&read(&source_path)?, &headers)?
         }
         "lcid" => tables::lcid(&read(&source_path)?)?,
+        "wine-wctype" => tables::wine_wctype(&read(&source_path)?)?,
         "ssdt" => data::ssdt(&read(&source_path)?)?,
         "msvcrt-errlist" => replace_block(
             &read(&path)?,

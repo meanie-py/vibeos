@@ -13,7 +13,7 @@
 //! kept on disk per the never-delete rule). ACPI types/exports come from
 //! acpica-sys; kernel calls from ntkrnl-sys.
 //!
-//! `AcpiOsPrintf` (C-variadic) stays a tiny C shim (acpi_printf_shim.c); under
+//! `AcpiOsPrintf` (C-variadic) is a varargs-rust `va_entry!` thunk in osl.rs; under
 //! the driver's NDEBUG build `AcpiOsVprintf` is a no-op anyway.
 
 // ASSERT is debug_assert! (ntkrnl_sys::dbgassert): checked in a debug build, never
@@ -57,6 +57,3 @@ pub mod driver_main;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

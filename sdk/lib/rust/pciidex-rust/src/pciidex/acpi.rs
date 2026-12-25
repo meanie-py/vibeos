@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IoAllocateIrp, IoGetAttachedDeviceReference, KEVENT, KeInitializeEvent, KeWaitForSingleObject, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP};
+use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IoAllocateIrp, IoFreeIrp, IoGetAttachedDeviceReference, KEVENT, KeInitializeEvent, KeWaitForSingleObject, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PIO_STACK_LOCATION, PIRP};
 use core::ffi::c_void;
 
 unsafe extern "C" fn AtaAcpiEvaluateObject(
@@ -17,11 +17,27 @@ unsafe extern "C" fn AtaAcpiEvaluateObject(
 
     TopDeviceObject = IoGetAttachedDeviceReference(DeviceObject);
 
+    // METHOD_BUFFERED returns the result in place, so the system buffer must fit both
+    // directions (upstream f71c372d6da). It used to be the caller's InputBuffer, which a
+    // result longer than the input overran, and the output was then copied out of it.
+    let mut SystemBufferLength: ULONG = InputBufferLength;
+    if !OutputBuffer.is_null() {
+        SystemBufferLength = SystemBufferLength.max(OutputBufferLength);
+    }
+    let SystemBuffer: PVOID =
+        ExAllocatePoolZero(NonPagedPool, SystemBufferLength as usize, TAG_PCIIDEX) as PVOID;
+    if SystemBuffer.is_null() {
+        Status = STATUS_INSUFFICIENT_RESOURCES;
+        ObDereferenceObject((TopDeviceObject).cast());
+        return Status;
+    }
+    RtlCopyMemory!(SystemBuffer, InputBuffer as *const core::ffi::c_void, InputBufferLength as usize);
+
     Irp = IoAllocateIrp((*TopDeviceObject).StackSize, 0);
     if Irp.is_null() {
         Status = STATUS_INSUFFICIENT_RESOURCES;
     } else {
-        (*Irp).AssociatedIrp.SystemBuffer = InputBuffer;
+        (*Irp).AssociatedIrp.SystemBuffer = SystemBuffer;
         (*Irp).UserBuffer = OutputBuffer as PVOID;
         (*Irp).Flags |= IRP_BUFFERED_IO | IRP_INPUT_OPERATION;
         (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_NOT_SUPPORTED;
@@ -54,11 +70,17 @@ unsafe extern "C" fn AtaAcpiEvaluateObject(
             Status = (*Irp).IoStatus.__bindgen_anon_1.Status;
         }
 
-        RtlCopyMemory!(
-            OutputBuffer as *mut core::ffi::c_void,
-            InputBuffer as *const core::ffi::c_void,
-            min((*Irp).IoStatus.Information, OutputBufferLength as ULONG_PTR),
-        );
+        if !OutputBuffer.is_null() {
+            RtlCopyMemory!(
+                OutputBuffer as *mut core::ffi::c_void,
+                SystemBuffer as *const core::ffi::c_void,
+                min((*Irp).IoStatus.Information, OutputBufferLength as ULONG_PTR),
+            );
+        }
+
+        // The completion routine returns STATUS_MORE_PROCESSING_REQUIRED, so the IRP is ours
+        // to free; it used to leak one per evaluation.
+        IoFreeIrp(Irp);
 
         if !OutputBuffer.is_null() && NT_SUCCESS!(Status) {
             ASSERT!((*OutputBuffer).Signature == ACPI_EVAL_OUTPUT_BUFFER_SIGNATURE);
@@ -73,6 +95,7 @@ unsafe extern "C" fn AtaAcpiEvaluateObject(
         }
     }
 
+    ExFreePoolWithTag(SystemBuffer, TAG_PCIIDEX);
     ObDereferenceObject((TopDeviceObject).cast());
     return Status;
 }

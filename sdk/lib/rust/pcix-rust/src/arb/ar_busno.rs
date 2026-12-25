@@ -119,7 +119,7 @@ pub unsafe extern "system" fn arbusno_Initializer(Instance: PVOID) -> NTSTATUS {
     core::ptr::write_bytes(
         core::ptr::addr_of_mut!((*Arbiter).CommonInstance) as *mut u8,
         0,
-        core::mem::size_of_val(&(*Arbiter).CommonInstance),
+        core::mem::size_of::<ntkrnl_sys::ddk::ARBITER_INSTANCE>(),
     );
 
     let FdoExtension = (*Arbiter).BusFdoExtension;

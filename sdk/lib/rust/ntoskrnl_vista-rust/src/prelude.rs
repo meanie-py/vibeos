@@ -10,14 +10,14 @@ pub type size_t = usize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros.
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -318,8 +318,8 @@ pub const FIELDS_SIZE: LONG = (core::mem::offset_of!(
 )) as LONG;
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! BooleanFlagOn { ($p0:expr, $p1:expr $(,)?) => { ((((($p0 & $p1) != 0) as c_int)) as BOOLEAN) }; }
-#[macro_export] macro_rules! IsReparseTagMicrosoft { ($p0:expr $(,)?) => { ($p0 & 0x80000000) }; }
+#[macro_export] macro_rules! BooleanFlagOn { ($p0:expr, $p1:expr $(,)?) => { ((((::win32macros_rust::c_arith::c_ne((::win32macros_rust::c_arith::c_and($p0, $p1)), 0i32)) as c_int)) as BOOLEAN) }; }
+#[macro_export] macro_rules! IsReparseTagMicrosoft { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0x80000000u32)) }; }
 pub const STATUS_FT_READ_FROM_COPY: NTSTATUS = 0x40000035usize as NTSTATUS;
 pub const STATUS_IO_REPARSE_DATA_INVALID: NTSTATUS = 0xc0000278usize as NTSTATUS;
 pub const STATUS_IO_REPARSE_TAG_INVALID: NTSTATUS = 0xc0000276usize as NTSTATUS;

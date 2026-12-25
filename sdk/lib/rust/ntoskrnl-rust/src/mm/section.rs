@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -65,11 +66,8 @@ use ntkrnl_sys::ddk::{
     KeBugCheck,
     KeBugCheckEx,
     KeDelayExecutionThread,
-    KeInitializeEvent,
     KeStackAttachProcess,
     KeUnstackDetachProcess,
-    KeWaitForSingleObject,
-    KEVENT,
     KPROCESSOR_MODE,
     LARGE_INTEGER,
     MDL,
@@ -145,7 +143,6 @@ extern "system" {
     #[link_name = "MmGetPageEntrySectionSegment"]
     fn MmGetPageEntrySectionSegmentDdk(Segment: PVOID, Offset: *const u64) -> ULONG_PTR;
     fn MmBuildMdlFromPages(Mdl: *mut MDL, Pages: *const PFN_NUMBER);
-    fn MmUnmapLockedPages(MappedSystemVa: PVOID, Mdl: *mut MDL);
     fn MmReleasePageMemoryConsumer(Type: ULONG, Page: ULONG_PTR) -> NTSTATUS;
     fn MmGetSavedSwapEntryPage(Page: ULONG_PTR) -> ULONG_PTR;
     fn MmSetSavedSwapEntryPage(Page: ULONG_PTR, SwapEntry: ULONG_PTR);
@@ -717,11 +714,18 @@ unsafe fn ImageSectionObjectFromSegment(Segment: PMM_SECTION_SEGMENT) -> PMM_IMA
     ) as PMM_IMAGE_SECTION_OBJECT
 }
 
-unsafe fn MiWritePage(Segment: PMM_SECTION_SEGMENT, SegOffset: i64, Page: PFN_NUMBER) -> NTSTATUS {
-    let mut IoStatus: _IO_STATUS_BLOCK = core::mem::zeroed();
-    let mut Event: KEVENT = core::mem::zeroed();
-    let mut MdlBase: [u8; core::mem::size_of::<MDL>() + core::mem::size_of::<PFN_NUMBER>()] = core::mem::zeroed();
-    let Mdl = MdlBase.as_mut_ptr() as *mut MDL;
+unsafe fn MiWritePage(
+    token: RunToken<'_, BelowDispatch>,
+    Segment: PMM_SECTION_SEGMENT,
+    SegOffset: i64,
+    Page: PFN_NUMBER,
+) -> NTSTATUS {
+    // The native PFN array immediately follows the aligned descriptor.
+    #[repr(C)]
+    struct SinglePage { mdl: MDL, pfn: PFN_NUMBER }
+    const _: () = assert!(core::mem::offset_of!(SinglePage, pfn) == core::mem::size_of::<MDL>());
+    let mut storage = core::mem::MaybeUninit::<SinglePage>::zeroed();
+    let Mdl = storage.as_mut_ptr().cast::<MDL>();
     let FileObject = (*Segment).FileObject;
     let mut FileOffset = LARGE_INTEGER { QuadPart: (*Segment).Image.FileOffset as i64 + SegOffset };
 
@@ -729,16 +733,9 @@ unsafe fn MiWritePage(Segment: PMM_SECTION_SEGMENT, SegOffset: i64, Page: PFN_NU
     MmBuildMdlFromPages(Mdl, core::ptr::addr_of!(Page));
     (*Mdl).MdlFlags |= 0x02; // MDL_PAGES_LOCKED — caller pre-locked the page
 
-    KeInitializeEvent(core::ptr::addr_of_mut!(Event), 0, 0u8);
-    let Status = IoSynchronousPageWrite(FileObject, Mdl, core::ptr::addr_of_mut!(FileOffset), core::ptr::addr_of_mut!(Event), core::ptr::addr_of_mut!(IoStatus));
-    let Status = if Status == STATUS_PENDING {
-        KeWaitForSingleObject(core::ptr::addr_of_mut!(Event) as PVOID, 0, 0i8, 0u8, core::ptr::null_mut());
-        IoStatus.__bindgen_anon_1.Status
-    } else { Status };
-
-    if (*Mdl).MdlFlags & 0x01 != 0 {
-        MmUnmapLockedPages((*Mdl).MappedSystemVa, Mdl);
-    }
+    let (Status, _) = token.page_io(Mdl, false, |mdl, event, iosb| {
+        IoSynchronousPageWrite(FileObject, mdl, &raw mut FileOffset, event, iosb)
+    });
 
     if !NT_SUCCESS(Status) {
         ntkrnl_sys::driver_ddk::DbgPrint(c"[MM] MiWritePage FAILED st=%08lx off=%I64x fo=%p\n".as_ptr(),
@@ -793,7 +790,9 @@ unsafe extern "C" fn FreeSegmentPage(Segment: PMM_SECTION_SEGMENT, Offset: PLARG
     MmUnlockSectionSegment(Segment as PVOID);
     let Page = PFN_FROM_SSE(Entry);
     if IS_DIRTY_SSE(Entry) {
-        MiWritePage(Segment, (*Offset).QuadPart, Page as PFN_NUMBER);
+        with_token::<BelowDispatch, _>(|token| {
+            MiWritePage(token, Segment, (*Offset).QuadPart, Page as PFN_NUMBER)
+        });
     }
     MmReleasePageMemoryConsumer(MC_USER, Page);
 }
@@ -909,15 +908,16 @@ unsafe fn MiCopyFromUserPage(DestPage: PFN_NUMBER, SrcAddress: *const core::ffi:
 }
 
 unsafe fn MmMakeSegmentResident(
+    token: RunToken<'_, BelowDispatch>,
     Segment: PMM_SECTION_SEGMENT, Offset: i64, Length: ULONG,
     _ValidDataLength: PLARGE_INTEGER, SetDirty: BOOLEAN
 ) -> NTSTATUS {
     extern "system" {
     fn MmRequestPageMemoryConsumer(Type: ULONG, CanWait: BOOLEAN, Page: *mut ULONG_PTR) -> NTSTATUS;
     fn MmBuildMdlFromPages(Mdl: *mut MDL, Pages: *const PFN_NUMBER);
-    fn MmUnmapLockedPages(MappedSystemVa: PVOID, Mdl: *mut MDL);
 }
 
+    let mut waits = token.into_waits();
     // Use 16K readahead chunks instead of 64K (workaround for IoPageRead hang with >=32K reads on i386 CDFS)
     const READAHEAD_CHUNK: usize = 16 * 1024;
     let mut RangeStart = Offset - (Offset % READAHEAD_CHUNK as i64);
@@ -928,6 +928,16 @@ unsafe fn MmMakeSegmentResident(
     if (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0 {
         if RangeEnd > (*Segment).RawLength.QuadPart {
             RangeEnd = (*Segment).RawLength.QuadPart;
+        }
+    } else {
+        // No readahead past the file's end: such a page would stay cached with whatever the
+        // file system put there, and answer for the file's data once the file has grown over
+        // it (kmtest CcSetFileSizes). What the caller asked for is still read, wherever it is.
+        let Header = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
+        if !Header.is_null() {
+            let PageEnd = |End: i64| (End + PAGE_SIZE as i64 - 1) & !(PAGE_SIZE as i64 - 1);
+            let Useful = core::cmp::max(PageEnd(Offset + Length as i64), PageEnd((*Header).FileSize.QuadPart));
+            RangeEnd = core::cmp::min(RangeEnd, Useful);
         }
     }
 
@@ -1035,51 +1045,53 @@ unsafe fn MmMakeSegmentResident(
             }
             (*Mdl).MdlFlags |= 0x0002 | 0x0040; // MDL_PAGES_LOCKED | MDL_IO_PAGE_READ
             let mut FileOffset = LARGE_INTEGER { QuadPart: (*Segment).Image.FileOffset as i64 + ChunkOffset };
-            let mut Event: KEVENT = core::mem::zeroed();
-            KeInitializeEvent(core::ptr::addr_of_mut!(Event), 0, 0u8);
             let mut OldIrql: KIRQL = 0;
             KeRaiseIrql(APC_LEVEL as KIRQL, core::ptr::addr_of_mut!(OldIrql));
-            let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
-            let mut Status = IoPageRead((*Segment).FileObject, Mdl, core::ptr::addr_of_mut!(FileOffset), core::ptr::addr_of_mut!(Event), core::ptr::addr_of_mut!(Iosb));
-            if Status == STATUS_PENDING {
-                KeWaitForSingleObject(core::ptr::addr_of_mut!(Event) as PVOID, 0, 0i8, 0u8, core::ptr::null_mut());
-                Status = Iosb.__bindgen_anon_1.Status;
-            }
-            // ARM's instruction fetch is not coherent with its data cache. The
-            // read above filled these pages through the D-cache, so until the
-            // lines are cleaned to the point of unification an instruction fetch
-            // from them reads whatever the RAM held before - on a Raspberry Pi 4,
-            // smss died with STATUS_ILLEGAL_INSTRUCTION on the first `stp` of
-            // RtlSetUnhandledExceptionFilter, a page of zeros decoding as UDF.
-            // QEMU models no caches, so only hardware shows it. Clean through a
-            // system mapping (A72 caches are physically indexed, so any alias
-            // reaches the lines) and invalidate the I-cache, which may hold stale
-            // instructions for a recycled physical page even when the driver
-            // wrote by DMA. Image segments only: data-file pages are never
-            // executed from this path. The existing cleanup below unmaps
-            // whatever mapping is present, including one made here.
-            #[cfg(target_arch = "aarch64")]
-            if NT_SUCCESS(Status) && (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0 {
-                if (*Mdl).MdlFlags & 0x01 == 0 {
-                    use ntkrnl_sys::ddk::{
-                        MmMapLockedPagesSpecifyCache, _MEMORY_CACHING_TYPE_MmCached,
-                        _MM_PAGE_PRIORITY_HighPagePriority, _MODE_KernelMode,
-                    };
-                    // A CACHED alias, so the clean below reaches the same lines the
-                    // read dirtied. Bugcheck on failure (the 1) rather than skip it.
-                    MmMapLockedPagesSpecifyCache(
-                        Mdl as _, _MODE_KernelMode as _, _MEMORY_CACHING_TYPE_MmCached,
-                        core::ptr::null_mut(), 1, _MM_PAGE_PRIORITY_HighPagePriority as ULONG,
-                    );
-                }
-                ntkrnl_sys::inline::ke::KeSweepICache((*Mdl).MappedSystemVa, ReadLength as ULONG_PTR);
-            }
-            if (*Mdl).MdlFlags & 0x01 != 0 {
-                MmUnmapLockedPages((*Mdl).MappedSystemVa, Mdl);
-            }
+            // On ARM64, image reads need a D-cache clean and I-cache
+            // invalidation before unmapping, even for DMA. QEMU does not
+            // model the Pi 4's split caches. Keep the MDL locked throughout.
+            let executable = cfg!(target_arch = "aarch64") && (*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0;
+            // The entry bound remains true across the raise. Each chunk
+            // consumes its own brand even when completion is synchronous.
+            debug_assert!(ntkrnl_sys::ke::KeGetCurrentIrql() == APC_LEVEL as KIRQL);
+            let (mut Status, Transferred) = waits.step(|token| {
+                token.page_io(Mdl, executable, |mdl, event, iosb| {
+                    IoPageRead((*Segment).FileObject, mdl, &raw mut FileOffset, event, iosb)
+                })
+            });
             KeLowerIrql(OldIrql);
             if Status == STATUS_END_OF_FILE {
                 Status = STATUS_SUCCESS;
+            } else if NT_SUCCESS(Status) {
+                // Every frame here came zeroed (MmAllocPage takes MiRemoveZeroPage), so a
+                // short transfer leaves zeros, not an earlier owner's bytes. That is right
+                // past the file's end, and wrong anywhere else: the page would silently
+                // read as zeros. So the bytes due are those up to FileSize (the segment
+                // holds the file, so the size is stable).
+                //
+                // Images too: RawLength is the header's SizeOfRawData, never checked against
+                // the file, so the last section of a truncated EXE, or one rounded up
+                // without padding, runs past the end. A read that starts there succeeds
+                // above as END_OF_FILE; one that straddles the end must agree with it.
+                let Header = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
+                let Expected = if Header.is_null() {
+                    0
+                } else {
+                    (*Header).FileSize.QuadPart.saturating_sub(FileOffset.QuadPart).clamp(0, ReadLength as i64) as usize
+                };
+                if Transferred < Expected {
+                    // Map nothing rather than zeros the file does not hold: fail the read,
+                    // and the unwind below frees the frames and clears the wait slots.
+                    static SHORT_READS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+                    if SHORT_READS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 32 {
+                        ntkrnl_sys::driver_ddk::DbgPrint(
+                            c"[MM] short paging read: fo=%p off=%I64x len=%lx expected=%Ix got=%Ix image=%u\n".as_ptr(),
+                            (*Segment).FileObject, FileOffset.QuadPart, ReadLength, Expected, Transferred,
+                            ((*Segment).SegFlags & MM_DATAFILE_SEGMENT == 0) as u32,
+                        );
+                    }
+                    Status = STATUS_IN_PAGE_ERROR;
+                }
             }
             if !NT_SUCCESS(Status) {
                 for i in 0..BYTES_TO_PAGES(ReadLength as usize) {
@@ -1313,15 +1325,34 @@ pub unsafe extern "system" fn MmCanFileBeTruncated(
     Ret
 }
 
+/// Free every cached page of an image segment; 0 if one is mapped or in the page file. The caller
+/// holds a reference on the image: each page freed here drops one.
 unsafe fn MiPurgeImageSegment(Segment: PMM_SECTION_SEGMENT) -> BOOLEAN {
     MmLockSectionSegment(Segment as PVOID);
-    let PageTable = RtlEnumerateGenericTable(core::ptr::addr_of_mut!((*Segment).PageTable), 1u8);
-    if PageTable.is_null() {
-        MmUnlockSectionSegment(Segment as PVOID);
-        return 1u8;
+    // By index, not RtlEnumerateGenericTable: the lookups below splay the tree being walked. Tables
+    // only go away with the segment, so the count holds while it is locked.
+    let table = core::ptr::addr_of_mut!((*Segment).PageTable);
+    for element in 0..RtlNumberGenericTableElements(table) {
+        let page_table = RtlGetElementGenericTable(table, element) as PCACHE_SECTION_PAGE_TABLE;
+        for i in 0..(*page_table).PageEntries.len() {
+            let mut offset = LARGE_INTEGER {
+                QuadPart: (*page_table).FileOffset.QuadPart + (i * PAGE_SIZE as usize) as i64,
+            };
+            // Not a raw read as in the C: this takes the page back if it is on the standby list.
+            let entry = MmGetPageEntrySectionSegment(Segment as PVOID, core::ptr::addr_of!(offset.QuadPart));
+            if entry == 0 {
+                continue;
+            }
+            if IS_SWAP_FROM_SSE(entry) || SHARE_COUNT_FROM_SSE(entry) > 0 {
+                MmUnlockSectionSegment(Segment as PVOID);
+                return 0u8;
+            }
+            MmSetPageEntrySectionSegment(Segment, &mut offset, 0);
+            MmReleasePageMemoryConsumer(MC_USER, PFN_FROM_SSE(entry));
+        }
     }
     MmUnlockSectionSegment(Segment as PVOID);
-    0u8
+    1u8
 }
 
 #[no_mangle]
@@ -1352,23 +1383,44 @@ pub unsafe extern "system" fn MmFlushImageSection(
             return 0u8;
         }
 
-        (*ImageSectionObject).SegFlags |= 0x80000000;
+        (*ImageSectionObject).SegFlags |= MM_IMAGE_SECTION_FLUSH_DELETE;
         InterlockedIncrement64(core::ptr::addr_of_mut!((*ImageSectionObject).RefCount) as *mut i64);
         MiReleasePfnLock(OldIrql);
 
+        let mut purged = true;
         for i in 0..(*ImageSectionObject).NrSegments {
-            if MiPurgeImageSegment(&mut *(*ImageSectionObject).Segments.add(i as usize)) == 0 {
+            if MiPurgeImageSegment((*ImageSectionObject).Segments.add(i as usize)) == 0 {
+                purged = false;
                 break;
             }
         }
 
+        // Ours should be the last reference, so that dropping it frees the image. A page repurposed from
+        // standby holds one until the balancer clears its slot, and page-out takes one briefly. Wake the
+        // balancer and wait; don't drain here. The drain can drop the last reference on some other file's
+        // segment, which writes and closes that file, and our caller holds this file's lock.
         OldIrql = MiAcquirePfnLock();
-        if (*ImageSectionObject).SegFlags & 0x80000000 == 0 {
-            MmDereferenceSegmentWithLock(&mut *(*ImageSectionObject).Segments, OldIrql);
-            return 0u8;
+        let mut tries = 0;
+        while purged
+            && tries < 20
+            && (*ImageSectionObject).SegFlags & MM_IMAGE_SECTION_FLUSH_DELETE != 0
+            && core::ptr::read_volatile(core::ptr::addr_of!((*ImageSectionObject).RefCount)) > 1
+        {
+            MiReleasePfnLock(OldIrql);
+            crate::mm::balance::MmRebalanceMemoryConsumers();
+            KeDelayExecutionThread(0i8, 0u8, core::ptr::addr_of!(TinyTime) as *mut _);
+            OldIrql = MiAcquirePfnLock();
+            tries += 1;
         }
-        MmDereferenceSegmentWithLock(&mut *(*ImageSectionObject).Segments, OldIrql);
-        return 1u8;
+
+        // A section created meanwhile clears the flag. Otherwise, with references left, the old image
+        // stays attached to the file: deny the write rather than let the next run execute old pages.
+        // The C asserts here and returns TRUE.
+        let gone = purged
+            && (*ImageSectionObject).SegFlags & MM_IMAGE_SECTION_FLUSH_DELETE != 0
+            && core::ptr::read_volatile(core::ptr::addr_of!((*ImageSectionObject).RefCount)) == 1;
+        MmDereferenceSegmentWithLock((*ImageSectionObject).Segments, OldIrql);
+        return gone as BOOLEAN;
     }
     0u8
 }
@@ -1781,7 +1833,9 @@ pub unsafe extern "system" fn MmMakeDataSectionResident(
     let ValidDataLength = opaque_ptr(ValidDataLength);
     let segment = MiGrabDataSection(SectionObjectPointer);
 
-    let status = MmMakeSegmentResident(segment, Offset, Length, ValidDataLength, 0u8);
+    let status = with_token::<BelowDispatch, _>(|token| {
+        MmMakeSegmentResident(token, segment, Offset, Length, ValidDataLength, 0u8)
+    });
     MmDereferenceSegment(segment);
     status
 }
@@ -1891,7 +1945,9 @@ pub unsafe extern "system" fn MmFlushSegment(
     flush_start.QuadPart = (flush_start.QuadPart as u64 & !(PAGE_SIZE as u64 - 1)) as i64;
 
     while flush_start.QuadPart < flush_end.QuadPart {
-        let entry = MmGetPageEntrySectionSegment(segment as PVOID, core::ptr::addr_of!(flush_start.QuadPart));
+        // Peek: a standby page is never dirty, and claiming each one would empty the standby list of the
+        // file's pages on every unmap.
+        let entry = crate::mm::section_table::MiPeekPageEntrySectionSegment(segment, &mut flush_start);
 
         if IS_DIRTY_SSE(entry) {
             MmCheckDirtySegment(segment, &mut flush_start, 0u8, 0u8);
@@ -1965,7 +2021,9 @@ pub unsafe extern "system" fn MmCheckDirtySegment(
             }
 
             if status >= 0 {
-                status = MiWritePage(Segment, (*Offset).QuadPart, page);
+                status = with_token::<BelowDispatch, _>(|token| {
+                    MiWritePage(token, Segment, (*Offset).QuadPart, page)
+                });
             } else {
                 static REPORTED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
                 if REPORTED.fetch_add(1, core::sync::atomic::Ordering::Relaxed) < 8 {
@@ -2414,7 +2472,10 @@ pub unsafe extern "system" fn MmNotPresentFaultSectionView(
 
         FsRtlAcquireFileExclusive((*Segment).FileObject);
         let FcbHeader = (*(*Segment).FileObject).FsContext as PFSRTL_COMMON_FCB_HEADER;
-        Status = MmMakeSegmentResident(Segment, Offset.QuadPart as i64, PAGE_SIZE as ULONG, core::ptr::addr_of_mut!((*FcbHeader).ValidDataLength), 0u8);
+        Status = with_token::<BelowDispatch, _>(|token| {
+            MmMakeSegmentResident(token, Segment, Offset.QuadPart as i64, PAGE_SIZE as ULONG,
+                &raw mut (*FcbHeader).ValidDataLength, 0u8)
+        });
         FsRtlReleaseFile((*Segment).FileObject);
 
         MmLockAddressSpace(AddressSpace);
@@ -2702,17 +2763,23 @@ pub unsafe extern "system" fn MmQuerySectionView(
 
     if (*MemoryArea).VadNode.u.VadFlags.VadType() as u32 == VadImageMap {
         let Segment = (*MemoryArea).SectionData.Segment;
-        let ImageSectionObject = ImageSectionObjectFromSegment(Segment);
-        let SectionSegments = (*ImageSectionObject).Segments;
+        // This area's own segment: an image is one memory area per PE section, and only the
+        // headers' area starts at the image base. (The translation used the first segment's
+        // VirtualAddress, 0, so VirtualQuery of a code address gave .text's start, not the
+        // module.)
         (*Info).AllocationBase = ((MA_GetStartingAddress(MemoryArea) as ULONG_PTR)
-            - (*SectionSegments).Image.VirtualAddress as ULONG_PTR) as PVOID;
+            - (*Segment).Image.VirtualAddress as ULONG_PTR) as PVOID;
         (*Info).Type = MEM_IMAGE;
+        // DIVERGES from section.c, which reports the PE section's own protection. An image is
+        // one allocation, and Windows gives PAGE_EXECUTE_WRITECOPY for any address in it.
+        (*Info).AllocationProtect = PAGE_EXECUTE_WRITECOPY;
     } else {
         (*Info).AllocationBase = MA_GetStartingAddress(MemoryArea) as PVOID;
         (*Info).Type = MEM_MAPPED;
+        (*Info).AllocationProtect = ntkrnl_sys::mm::MmProtectToValue
+            [(*MemoryArea).VadNode.u.VadFlags.Protection() as usize];
     }
     (*Info).BaseAddress = RegionBaseAddress;
-    (*Info).AllocationProtect = PAGE_READONLY;
     (*Info).RegionSize = (*Region).Length;
     (*Info).State = MEM_COMMIT;
     (*Info).Protect = (*Region).Protect;
@@ -3522,6 +3589,12 @@ pub unsafe extern "system" fn MiRosUnmapViewOfSection(
         }
     } else {
         let Segment = (*MemoryArea).SectionData.Segment;
+        // Read before the unmap, which may free the memory area.
+        let Vad = core::ptr::addr_of!((*MemoryArea).VadNode);
+        let mut ViewOffset = LARGE_INTEGER { QuadPart: (*MemoryArea).SectionData.ViewOffset as i64 };
+        let mut ViewSize: SIZE_T = PAGE_SIZE as SIZE_T
+            + ((((*Vad).EndingVpn - (*Vad).StartingVpn) as SIZE_T) << PAGE_SHIFT);
+
         InterlockedIncrement64((*Segment).ReferenceCount as *mut i64);
 
         Status = MmUnmapViewOfSegment(AddressSpace, BaseAddress);
@@ -3532,6 +3605,28 @@ pub unsafe extern "system" fn MiRosUnmapViewOfSection(
         if ((*(*Segment).Flags) & MM_PHYSICALMEMORY_SEGMENT) == 0 {
             let FileObject = (*Segment).FileObject;
             FsRtlAcquireFileExclusive(FileObject);
+
+            // An auto-delete file whose last handle closed has nothing worth writing.
+            let doomed = (*FileObject).Flags & FO_DELETE_ON_CLOSE != 0
+                && (*FileObject).Flags & FO_CLEANUP_COMPLETE != 0;
+            // Write the view's dirty pages now. The final dereference also writes them, but the cache can
+            // hold the segment long after this process has exited. The C means to do this for the last
+            // view only, but the VAD's ControlArea it tests is never set on these views, so it runs on
+            // every unmap there too.
+            if !doomed {
+                while ViewSize > 0 {
+                    let FlushSize = core::cmp::min(ViewSize, (ULONG::MAX & !(PAGE_SIZE as ULONG - 1)) as SIZE_T);
+                    MmFlushSegment(
+                        (*FileObject).SectionObjectPointer,
+                        &mut ViewOffset,
+                        FlushSize as ULONG,
+                        core::ptr::null_mut(),
+                    );
+                    ViewSize -= FlushSize;
+                    ViewOffset.QuadPart += FlushSize as i64;
+                }
+            }
+
             FsRtlReleaseFile(FileObject);
         }
 

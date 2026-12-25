@@ -582,12 +582,6 @@ pub unsafe extern "system" fn NtGdiCreateHalftonePalette(hDC: HDC) -> HPALETTE {
     let mut PalEntries: [PALETTEENTRY; 256] = [core::mem::zeroed(); 256];
     let mut hpal: HPALETTE = core::ptr::null_mut();
 
-    let pdc: PDC = DC_LockDc(hDC);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return core::ptr::null_mut();
-    }
-
     RtlZeroMemory(
         PalEntries.as_mut_ptr() as *mut _,
         core::mem::size_of::<[PALETTEENTRY; 256]>(),
@@ -607,11 +601,24 @@ pub unsafe extern "system" fn NtGdiCreateHalftonePalette(hDC: HDC) -> HPALETTE {
         i += 1;
     }
 
-    let ppal: PPALETTE = PALETTE_ShareLockPalette((*pdc).dclevel.hpal);
-    if !ppal.is_null() && ((*ppal).flFlags & PAL_INDEXED) != 0 {
-        // FIXME: optimize the palette for the current palette
-        // UNIMPLEMENTED
-    } else {
+    // Without a DC the halftone palette is the default one.
+    let mut indexed = false;
+    if !hDC.is_null() {
+        let pdc: PDC = DC_LockDc(hDC);
+        if pdc.is_null() {
+            EngSetLastError(ERROR_INVALID_HANDLE);
+            return core::ptr::null_mut();
+        }
+        let ppal: PPALETTE = PALETTE_ShareLockPalette((*pdc).dclevel.hpal);
+        if !ppal.is_null() {
+            indexed = ((*ppal).flFlags & PAL_INDEXED) != 0;
+            PALETTE_ShareUnlockPalette(ppal);
+        }
+        DC_UnlockDc(pdc);
+    }
+
+    // FIXME: optimize the palette for the DC's current one when that is indexed.
+    if !indexed {
         let mut r: i32 = 0;
         while r < 6 {
             let mut g: i32 = 0;
@@ -638,12 +645,6 @@ pub unsafe extern "system" fn NtGdiCreateHalftonePalette(hDC: HDC) -> HPALETTE {
             i += 1;
         }
     }
-
-    if !ppal.is_null() {
-        PALETTE_ShareUnlockPalette(ppal);
-    }
-
-    DC_UnlockDc(pdc);
 
     let ppal2: PPALETTE = PALETTE_AllocPalWithHandle(
         PAL_INDEXED,
@@ -1149,7 +1150,6 @@ pub unsafe extern "system" fn NtGdiUpdateColors(hDC: HDC) -> BOOL {
     let Wnd: PWND;
     let calledFromUser: BOOL;
     let ret: BOOL;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     calledFromUser = UserIsEntered();
 
@@ -1157,8 +1157,9 @@ pub unsafe extern "system" fn NtGdiUpdateColors(hDC: HDC) -> BOOL {
         UserEnterExclusive();
     }
 
-    Wnd = UserGetWindowObject(IntWindowFromDC(hDC));
-    if Wnd.is_null() {
+    let handle = IntWindowFromDC(hDC);
+    Wnd = UserGetWindowObject(handle);
+    let Some(original) = core::ptr::NonNull::new(Wnd) else {
         EngSetLastError(ERROR_INVALID_WINDOW_HANDLE);
 
         if calledFromUser == 0 {
@@ -1166,11 +1167,12 @@ pub unsafe extern "system" fn NtGdiUpdateColors(hDC: HDC) -> BOOL {
         }
 
         return 0;
-    }
+    };
 
-    UserRefObjectCo(Wnd, &mut Ref);
-    ret = co_UserRedrawWindow(Wnd, core::ptr::null_mut(), core::ptr::null_mut(), RDW_INVALIDATE);
-    UserDerefObjectCo(Wnd);
+    ret = crate::scoped::with_window(
+        handle, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+        |_| co_UserRedrawWindow(Wnd, core::ptr::null_mut(), core::ptr::null_mut(), RDW_INVALIDATE),
+    );
 
     if calledFromUser == 0 {
         UserLeave();

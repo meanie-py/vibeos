@@ -530,11 +530,9 @@ unsafe fn MiZeroPfn(PageFrameNumber: PFN_NUMBER) {
     TempPte.set_page_frame_number((PageFrameNumber as usize) as PFN_NUMBER);
 
     if (*Pfn1).cache_attribute() == (MiWriteCombined) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_COMBINED(&mut TempPte);
+        MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
     } else if (*Pfn1).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_THROUGH(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     MI_WRITE_VALID_PTE(ZeroPte, TempPte);
@@ -565,11 +563,9 @@ unsafe fn MiCopyPfn(DestPage: PFN_NUMBER, SrcPage: PFN_NUMBER) {
     TempPte.set_page_frame_number((DestPage as usize) as PFN_NUMBER);
 
     if (*DestPfn).cache_attribute() == (MiWriteCombined) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_COMBINED(&mut TempPte);
+        MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
     } else if (*DestPfn).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_THROUGH(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     MI_WRITE_VALID_PTE(&mut (*SysPtes.add(0)), TempPte);
@@ -578,7 +574,7 @@ unsafe fn MiCopyPfn(DestPage: PFN_NUMBER, SrcPage: PFN_NUMBER) {
     TempPte.set_page_frame_number((SrcPage as usize) as PFN_NUMBER);
 
     if (*SrcPfn).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     MI_WRITE_VALID_PTE(&mut (*SysPtes.add(1)), TempPte);
@@ -606,9 +602,9 @@ unsafe fn MiResolveDemandZeroFault(
     // TempPte.soft_protection() -- so name the caller and dump the software PTE
     // it read it out of. One line per boot; this is a hot path.
     if Protection & (ntkrnl_sys::mm::MM_PROTECT_ACCESS as ULONG) == 0 {
-        static mut DZ_REPORTED: bool = false;
-        if !DZ_REPORTED {
-            DZ_REPORTED = true;
+        static DZ_REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        // One-shot report: the atomic swap prints exactly once, no static mut.
+        if !DZ_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
             let loc = core::panic::Location::caller();
             let mut buf = [0u8; 64];
             let src = loc.file().as_bytes();
@@ -699,6 +695,12 @@ unsafe fn MiResolveDemandZeroFault(
         }
     }
 
+    // Out of pages. The PTE is left exactly as it was (still invalid), and the PFN
+    // lock is released in BOTH modes: the one we took (OldIrql == MM_NOIRQL on entry)
+    // and the caller's (the prototype-PTE path hands its lock in). A caller that gets
+    // STATUS_NO_MEMORY back therefore holds no PFN lock and must not complete the
+    // fault; MmArmAccessFault rebalances and retries a kernel fault, and waits or
+    // fails a user one.
     if PageFrameNumber == 0 {
         MiReleasePfnLock(OldIrql);
         return STATUS_NO_MEMORY;
@@ -841,11 +843,9 @@ unsafe fn MiCompleteProtoPteFault(
     Protection &= !(MM_PROTECT_SPECIAL as ULONG_PTR);
 
     if (*Pfn1).cache_attribute() == (MiWriteCombined) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_COMBINED(&mut TempPte);
+        MI_MAKE_PTE_WRITE_COMBINE(&mut TempPte);
     } else if (*Pfn1).cache_attribute() == (MiNonCached) as u16 {
-        MI_PAGE_DISABLE_CACHE(&mut TempPte);
-        MI_PAGE_WRITE_THROUGH(&mut TempPte);
+        MI_MAKE_PTE_NON_CACHED(&mut TempPte);
     }
 
     if Address < MmSystemRangeStart {
@@ -1217,6 +1217,34 @@ unsafe fn MiResolveProtoPteFault(
             Process,
             OldIrql,
         );
+
+        // DIVERGES from the C, which only ASSERTs success here although the resolver
+        // returns STATUS_NO_MEMORY when no page is free (an upstream ReactOS bug). With
+        // ASSERT non-fatal the C path fell through into MiCompleteProtoPteFault with
+        // the prototype PTE still invalid and the PFN lock already released: it built
+        // a hardware PTE from garbage and released the PFN lock a second time, which
+        // corrupted the IRQL/working-set state and ended in BUGCHECK 0xBE (arm64
+        // kmtest MmMdl, which drains physical memory while win32k faults a session
+        // page). On failure the resolver has released the PFN lock -- the same
+        // "returns unlocked" contract as every other exit of this function -- and left
+        // both PTEs untouched, so propagate: MiDispatchFault drops the OutPfn lock
+        // count, and MmArmAccessFault releases the working set and rebalances.
+        if Status < 0 {
+            // One line per boot, so a soak can tell this path ran (kmtest MmMdl's
+            // TestProtoFaultOutOfMemory aims at it, but cannot force it).
+            static PROTO_DZ_OOM_REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+            // One-shot report: the atomic swap prints exactly once, no static mut.
+            if !PROTO_DZ_OOM_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
+                ntkrnl_sys::driver_ddk::DbgPrint(
+                    b"[MM] prototype demand-zero fault out of pages: Address=%p status=0x%08lX, failing the fault to MmAccessFault\n\0"
+                        .as_ptr() as *const i8,
+                    Address,
+                    Status as u32,
+                );
+            }
+            return Status;
+        }
+
         #[cfg(feature = "MI_TRACE_PFNS")]
         {
             if !TrapInformation.is_null() {
@@ -1224,8 +1252,6 @@ unsafe fn MiResolveProtoPteFault(
                     (*(TrapInformation as PKTRAP_FRAME)).Eip as PVOID;
             }
         }
-
-        ASSERT!(Status >= 0);
     }
 
     ASSERT!(((*PointerPte).valid() as usize) == 0);
@@ -1286,7 +1312,11 @@ unsafe fn MiDispatchFault(
                 LockIrql,
                 TrapInformation,
             );
-            ASSERT!(Status == STATUS_SUCCESS);
+            // The C asserts STATUS_SUCCESS, but out of pages the demand-zero and
+            // copy-on-write resolvers fail with STATUS_NO_MEMORY, the PFN lock released
+            // and the PTE still invalid; MmArmAccessFault's kernel path rebalances and
+            // retries on exactly that status.
+            ASSERT!(Status == STATUS_SUCCESS || Status == STATUS_NO_MEMORY);
 
             ASSERT!(OldIrql == KeGetCurrentIrql());
             ASSERT!(OldIrql <= APC_LEVEL);
@@ -1497,9 +1527,9 @@ unsafe fn MiDispatchFault(
     if TempPte.soft_protection() & (ntkrnl_sys::mm::MM_PROTECT_ACCESS as ULONG) == 0
         || TempPte.Long != (*PointerPte).Long
     {
-        static mut SNAP_REPORTED: bool = false;
-        if !SNAP_REPORTED {
-            SNAP_REPORTED = true;
+        static SNAP_REPORTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        // One-shot report: the atomic swap prints exactly once, no static mut.
+        if !SNAP_REPORTED.swap(true, core::sync::atomic::Ordering::Relaxed) {
             ntkrnl_sys::driver_ddk::DbgPrint(
                 b"[DZSNAP] Address=%p Pte=%p snapshot=0x%016llX live=0x%016llX                   snap_prot=%u live_prot=%u snap_proto=%u live_proto=%u\n\0"
                     .as_ptr() as *const i8,
@@ -1761,7 +1791,7 @@ pub unsafe extern "system" fn MmArmAccessFault(
     }
 
     if Address >= MmSystemRangeStart {
-        if Mode == 1 {
+        if Mode == ntkrnl_sys::constants::UserMode {
             return STATUS_ACCESS_VIOLATION;
         }
 
@@ -2467,11 +2497,15 @@ pub unsafe extern "system" fn MmArmAccessFault(
             return Status;
         }
 
-        let _is_user_addr = Address <= MM_HIGHEST_USER_ADDRESS as PVOID
-            || MiIsUserPte(Address as PMMPTE as *mut c_void) != 0;
+        // A page table for a user address counts too, but only with three or more paging levels
+        // (the C's _MI_PAGING_LEVELS >= 3). i386 counts per 4 MB of user space in an array of 768;
+        // a page table's address would index one past its end, and nothing takes that count back.
+        let is_user_addr = Address <= MM_HIGHEST_USER_ADDRESS as PVOID;
         #[cfg(target_pointer_width = "64")]
-        let _is_user_addr = _is_user_addr || MiIsUserPde(Address as PMMPDE as *mut c_void) != 0;
-        if _is_user_addr {
+        let is_user_addr = is_user_addr
+            || MiIsUserPte(Address as PMMPTE as *mut c_void) != 0
+            || MiIsUserPde(Address as PMMPDE as *mut c_void) != 0;
+        if is_user_addr {
             MiIncrementPageTableReferences(Address);
         }
 

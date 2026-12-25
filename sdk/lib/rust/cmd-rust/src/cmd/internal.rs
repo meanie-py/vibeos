@@ -283,11 +283,18 @@ pub unsafe extern "C" fn cmd_mkdir(mut param: LPTSTR) -> INT {
 }
 #[no_mangle]
 pub unsafe extern "C" fn DeleteFolder(Directory: LPTSTR) -> BOOL {
+    const ERROR_FILENAME_EXCED_RANGE: DWORD = 206; // winerror.h
     let mut pFileName: LPTSTR = core::ptr::null_mut();
     let mut hFile: HANDLE = core::ptr::null_mut();
     let mut f: WIN32_FIND_DATA = core::mem::zeroed();
     let mut dwAttribs: DWORD = 0;
     let mut szFullPath: [TCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
+
+    /* Room for a separator, the wildcard and the terminator; the C does not look, here or below */
+    if _tcslen(Directory) as usize + 3 > szFullPath.len() {
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
+        return (FALSE) as BOOL;
+    }
 
     _tcscpy(core::ptr::addr_of_mut!(szFullPath) as *mut TCHAR, Directory);
     pFileName = (core::ptr::addr_of_mut!(szFullPath) as *mut TCHAR).add(
@@ -331,6 +338,19 @@ pub unsafe extern "C" fn DeleteFolder(Directory: LPTSTR) -> BOOL {
                     break 'body;
                 }
 
+                if pFileName.offset_from(szFullPath.as_ptr()) as usize
+                    + _tcslen(core::ptr::addr_of_mut!(f.cFileName) as *mut TCHAR) as usize
+                    >= szFullPath.len()
+                {
+                    /* Couldn't delete it: print out the error and go on, as below */
+                    ErrorMessage(
+                        ERROR_FILENAME_EXCED_RANGE,
+                        (&[0x0025, 0x0073, 0x0000u16]).as_ptr() /* _T "%s" */,
+                        core::ptr::addr_of_mut!(f.cFileName) as *mut TCHAR,
+                    );
+                    break 'body;
+                }
+
                 _tcscpy(
                     pFileName,
                     core::ptr::addr_of_mut!(f.cFileName) as *mut TCHAR,
@@ -345,6 +365,7 @@ pub unsafe extern "C" fn DeleteFolder(Directory: LPTSTR) -> BOOL {
                         /* Couldn't delete the file, print out the error */
                         ErrorMessage(
                             GetLastError(),
+                            (&[0x0025, 0x0073, 0x0000u16]).as_ptr() /* _T "%s" */,
                             core::ptr::addr_of_mut!(szFullPath) as *mut TCHAR,
                         );
 
@@ -365,6 +386,7 @@ pub unsafe extern "C" fn DeleteFolder(Directory: LPTSTR) -> BOOL {
                         /* Couldn't delete the file, print out the error */
                         ErrorMessage(
                             GetLastError(),
+                            (&[0x0025, 0x0073, 0x0000u16]).as_ptr() /* _T "%s" */,
                             core::ptr::addr_of_mut!(szFullPath) as *mut TCHAR,
                         );
 

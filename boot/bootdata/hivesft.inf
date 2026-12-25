@@ -171,6 +171,10 @@ HKLM,"SOFTWARE\Microsoft\DirectPlay\Service Providers\Serial Connection For Dire
 HKLM,"SOFTWARE\Microsoft\DirectPlay\Service Providers\Serial Connection For DirectPlay","Guid",,"{0F1D6860-88D9-11cf-9C4E-00A0C905425E}"
 HKLM,"SOFTWARE\Microsoft\DirectPlay\Service Providers\Serial Connection For DirectPlay","Path",,"dpmodemx.dll"
 
+; NetSH
+HKLM,"SOFTWARE\Microsoft\NetSh",,0x00000012
+HKLM,"SOFTWARE\Microsoft\NetSh","2",0x00000002,"ifmon.dll"
+
 ; RPC
 HKLM,"SOFTWARE\Microsoft\Rpc",,0x00000012
 HKLM,"SOFTWARE\Microsoft\Rpc\NetBios",,0x00000012
@@ -218,6 +222,7 @@ HKLM,"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\write.exe","Path",0x00
 HKLM,"SOFTWARE\Microsoft\Windows\CurrentVersion\Applets",,0x00000012
 
 ; default shell
+HKLM,"SOFTWARE\Policies",,0x00000012
 HKLM,"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies",,0x00000012
 HKLM,"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer",,0x00000012
 HKLM,"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer","NoSimpleStartMenu",0x00010003,1
@@ -2314,7 +2319,7 @@ GMT_MINUS_12_A_DESC    ="(GMT-12:00) International Date Line West"
 GMT_MINUS_12_A_DAYLIGHT="Dateline Daylight Time"
 GMT_MINUS_12_A_STANDARD="Dateline Standard Time"
 
-GMT_MINUS_11_A_DESC    ="(GMT-11:00) Midway Island, Samoa"
+GMT_MINUS_11_A_DESC    ="(GMT+13:00) Samoa"
 GMT_MINUS_11_A_DAYLIGHT="Samoa Daylight Time"
 GMT_MINUS_11_A_STANDARD="Samoa Standard Time"
 
@@ -2382,7 +2387,7 @@ GMT_MINUS_0330_A_DESC    ="(GMT-03:30) Newfoundland"
 GMT_MINUS_0330_A_DAYLIGHT="Newfoundland Daylight Time"
 GMT_MINUS_0330_A_STANDARD="Newfoundland Standard Time"
 
-GMT_MINUS_03_A_DESC    ="(GMT-03:00) Santiago"
+GMT_MINUS_03_A_DESC    ="(GMT-04:00) Santiago"
 GMT_MINUS_03_A_DAYLIGHT="Pacific SA Daylight Time"
 GMT_MINUS_03_A_STANDARD="Pacific SA Standard Time"
 
@@ -2394,7 +2399,7 @@ GMT_MINUS_03_C_DESC    ="(GMT-03:00) Buenos Aires, Georgetown"
 GMT_MINUS_03_C_DAYLIGHT="SA Eastern Daylight Time"
 GMT_MINUS_03_C_STANDARD="SA Eastern Standard Time"
 
-GMT_MINUS_03_D_DESC    ="(GMT-03:00) Greenland"
+GMT_MINUS_03_D_DESC    ="(GMT-02:00) Greenland"
 GMT_MINUS_03_D_DAYLIGHT="Greenland Daylight Time"
 GMT_MINUS_03_D_STANDARD="Greenland Standard Time"
 
@@ -3309,7 +3314,7 @@ GMT_MINUS_12_A_DESC    ="(GMT-12:00) Międzynarodowa linia zmiany daty - Zachód
 GMT_MINUS_12_A_DAYLIGHT="Czas letni linii zmiany czasu"
 GMT_MINUS_12_A_STANDARD="Czas standardowy linii zmiany czasu"
 
-GMT_MINUS_11_A_DESC    ="(GMT-11:00) Wyspa Midway, Saoma"
+GMT_MINUS_11_A_DESC    ="(GMT+13:00) Samoa"
 GMT_MINUS_11_A_DAYLIGHT="Samoa (czas letni)"
 GMT_MINUS_11_A_STANDARD="Samoa (czas standardowy)"
 
@@ -3377,7 +3382,7 @@ GMT_MINUS_0330_A_DESC    ="(GMT-03:30) Nowa Fundlandia"
 GMT_MINUS_0330_A_DAYLIGHT="Nowa Fundlandia (czas letni)"
 GMT_MINUS_0330_A_STANDARD="Nowa Fundlandia (czas standardowy)"
 
-GMT_MINUS_03_A_DESC    ="(GMT-03:00) Santiago"
+GMT_MINUS_03_A_DESC    ="(GMT-04:00) Santiago"
 GMT_MINUS_03_A_DAYLIGHT="Letni czas pacyficzny (Ameryka Południowa)"
 GMT_MINUS_03_A_STANDARD="Standardowy czas pacyficzny (Ameryka Południowa)"
 
@@ -3389,7 +3394,7 @@ GMT_MINUS_03_C_DESC    ="(GMT-03:00) Buenos Aires, Georgetown"
 GMT_MINUS_03_C_DAYLIGHT="Wschodni czas standardowy (Ameryka Południowa)"
 GMT_MINUS_03_C_STANDARD="Wschodni czas letni (Ameryka Południowa)"
 
-GMT_MINUS_03_D_DESC    ="(GMT-03:00) Grenlandia"
+GMT_MINUS_03_D_DESC    ="(GMT-02:00) Grenlandia"
 GMT_MINUS_03_D_DAYLIGHT="Grenlandia (czas letni)"
 GMT_MINUS_03_D_STANDARD="Grenlandia (czas standardowy)"
 
@@ -3896,7 +3901,7 @@ GMT_MINUS_12_A_DESC    ="(UTC-12:00) Dată internațională de vest"
 GMT_MINUS_12_A_DAYLIGHT="Oră de vest diurnă"
 GMT_MINUS_12_A_STANDARD="Oră de vest standard"
 
-GMT_MINUS_11_A_DESC    ="(UTC-11:00) Atolul Midway, Samoa"
+GMT_MINUS_11_A_DESC    ="(UTC+13:00) Samoa"
 GMT_MINUS_11_A_DAYLIGHT="Oră de Samoa diurnă"
 GMT_MINUS_11_A_STANDARD="Oră de Samoa standard"
 
@@ -3964,7 +3969,7 @@ GMT_MINUS_0330_A_DESC    ="(UTC-03:30) Newfoundland"
 GMT_MINUS_0330_A_DAYLIGHT="Ora insulei Newfoundland diurnă"
 GMT_MINUS_0330_A_STANDARD="Ora insulei Newfoundland standard"
 
-GMT_MINUS_03_A_DESC    ="(UTC-03:00) Santiago"
+GMT_MINUS_03_A_DESC    ="(UTC-04:00) Santiago"
 GMT_MINUS_03_A_DAYLIGHT="Ora pacificului a Americii de Sud diurnă"
 GMT_MINUS_03_A_STANDARD="Ora pacificului a Americii de Sud standard"
 
@@ -3976,7 +3981,7 @@ GMT_MINUS_03_C_DESC    ="(UTC-03:00) Buenos Aires, Georgetown"
 GMT_MINUS_03_C_DAYLIGHT="Ora de est a Americii de Sud diurnă"
 GMT_MINUS_03_C_STANDARD="Ora de est a Americii de Sud standard"
 
-GMT_MINUS_03_D_DESC    ="(UTC-03:00) Groenlanda"
+GMT_MINUS_03_D_DESC    ="(UTC-02:00) Groenlanda"
 GMT_MINUS_03_D_DAYLIGHT="Ora insulei Groenlanda diurnă"
 GMT_MINUS_03_D_STANDARD="Ora insulei Groenlanda standard"
 
@@ -4480,7 +4485,7 @@ COUNTRY_ZM="Замбия"
 COUNTRY_ZW="Зимбабве"
 
 GMT_MINUS_12_A_DESC     ="(GMT-12:00) Меридиан смены дат (запад)"
-GMT_MINUS_11_A_DESC     ="(GMT-11:00) о. Мидуэй, Саома"
+GMT_MINUS_11_A_DESC     ="(GMT+13:00) Самоа"
 GMT_MINUS_10_A_DESC     ="(GMT-10:00) Гавайи"
 GMT_MINUS_09_A_DESC     ="(GMT-09:00) Аляска"
 GMT_MINUS_08_A_DESC     ="(GMT-08:00) Тихоокеанское время (США и Канада)"
@@ -4497,10 +4502,10 @@ GMT_MINUS_05_C_DESC     ="(GMT-05:00) Богота, Кито, Лима, Риу-�
 GMT_MINUS_04_A_DESC     ="(GMT-04:00) Атлантическое время (Канада)"
 GMT_MINUS_04_B_DESC     ="(GMT-04:00) Ла-Пас"
 GMT_MINUS_0330_A_DESC   ="(GMT-03:30) Ньюфауленд"
-GMT_MINUS_03_A_DESC     ="(GMT-03:00) Сантьяго"
+GMT_MINUS_03_A_DESC     ="(GMT-04:00) Сантьяго"
 GMT_MINUS_03_B_DESC     ="(GMT-03:00) Бразилия"
 GMT_MINUS_03_C_DESC     ="(GMT-03:00) Буэнос-Айрес, Джорджтаун"
-GMT_MINUS_03_D_DESC     ="(GMT-03:00) Гренландия"
+GMT_MINUS_03_D_DESC     ="(GMT-02:00) Гренландия"
 GMT_MINUS_02_A_DESC     ="(GMT-02:00) Среднеатлантическое время"
 GMT_MINUS_01_A_DESC     ="(GMT-01:00) Азорские о-ва"
 GMT_MINUS_01_B_DESC     ="(GMT-01:00) о-ва Зелёного мыса"
@@ -5321,7 +5326,7 @@ GMT_MINUS_12_A_DESC    ="(GMT-12:00) 国際日付変更線西"
 GMT_MINUS_12_A_DAYLIGHT="日付変更線サマータイム"
 GMT_MINUS_12_A_STANDARD="日付変更線標準時"
 
-GMT_MINUS_11_A_DESC    ="(GMT-11:00) サモア・ミッドウェイ島"
+GMT_MINUS_11_A_DESC    ="(GMT+13:00) サモア"
 GMT_MINUS_11_A_DAYLIGHT="サモア夏時間"
 GMT_MINUS_11_A_STANDARD="サモア標準時"
 
@@ -5389,7 +5394,7 @@ GMT_MINUS_0330_A_DESC    ="(GMT-03:30) ニューファウンドランド"
 GMT_MINUS_0330_A_DAYLIGHT="ニューファンドランド夏時間"
 GMT_MINUS_0330_A_STANDARD="ニューファンドランド標準時"
 
-GMT_MINUS_03_A_DESC    ="(GMT-03:00) サンティアゴ"
+GMT_MINUS_03_A_DESC    ="(GMT-04:00) サンティアゴ"
 GMT_MINUS_03_A_DAYLIGHT="パシフィックSA夏時間"
 GMT_MINUS_03_A_STANDARD="パシフィックSA標準時"
 
@@ -5401,7 +5406,7 @@ GMT_MINUS_03_C_DESC    ="(GMT-03:00) ブエノスアイレス、ジョージタ�
 GMT_MINUS_03_C_DAYLIGHT="SA 東部夏時間"
 GMT_MINUS_03_C_STANDARD="SA 東部標準時"
 
-GMT_MINUS_03_D_DESC    ="(GMT-03:00) グリーンランド"
+GMT_MINUS_03_D_DESC    ="(GMT-02:00) グリーンランド"
 GMT_MINUS_03_D_DAYLIGHT="グリーンランド夏時間"
 GMT_MINUS_03_D_STANDARD="グリーンランド標準時"
 
@@ -5908,7 +5913,7 @@ GMT_MINUS_12_A_DESC    ="(GMT-12:00) 国际日期变更线西"
 GMT_MINUS_12_A_DAYLIGHT="国际日期变更线夏令时"
 GMT_MINUS_12_A_STANDARD="国际日期变更线标准时间"
 
-GMT_MINUS_11_A_DESC    ="(GMT-11:00) 中途岛，萨摩亚群岛"
+GMT_MINUS_11_A_DESC    ="(GMT+13:00) 萨摩亚群岛"
 GMT_MINUS_11_A_DAYLIGHT="萨摩亚群岛夏令时"
 GMT_MINUS_11_A_STANDARD="萨摩亚群岛标准时间"
 
@@ -5976,7 +5981,7 @@ GMT_MINUS_0330_A_DESC    ="(GMT-03:30) 纽芬兰"
 GMT_MINUS_0330_A_DAYLIGHT="纽芬兰夏令时"
 GMT_MINUS_0330_A_STANDARD="纽芬兰标准时间"
 
-GMT_MINUS_03_A_DESC    ="(GMT-03:00) 圣地亚哥"
+GMT_MINUS_03_A_DESC    ="(GMT-04:00) 圣地亚哥"
 GMT_MINUS_03_A_DAYLIGHT="太平洋南美洲夏令时"
 GMT_MINUS_03_A_STANDARD="太平洋南美洲标准时间"
 
@@ -5988,7 +5993,7 @@ GMT_MINUS_03_C_DESC    ="(GMT-03:00) 布宜诺斯艾利斯，乔治敦"
 GMT_MINUS_03_C_DAYLIGHT="南美洲东部夏令时"
 GMT_MINUS_03_C_STANDARD="南美洲东部标准时间"
 
-GMT_MINUS_03_D_DESC    ="(GMT-03:00) 格陵兰"
+GMT_MINUS_03_D_DESC    ="(GMT-02:00) 格陵兰"
 GMT_MINUS_03_D_DAYLIGHT="格陵兰夏令时"
 GMT_MINUS_03_D_STANDARD="格陵兰标准时间"
 
@@ -6495,7 +6500,7 @@ GMT_MINUS_12_A_DESC    ="(GMT-12:00) Eniwetok, Kwajalein"
 GMT_MINUS_12_A_DAYLIGHT="Horário de verão da Linha Internacional de data"
 GMT_MINUS_12_A_STANDARD="Horário padrão da Linha Internacional de data"
 
-GMT_MINUS_11_A_DESC    ="(GMT-11:00) Ilhas Midway, Samoa"
+GMT_MINUS_11_A_DESC    ="(GMT+13:00) Samoa"
 GMT_MINUS_11_A_DAYLIGHT="Horário de verão de Samoa"
 GMT_MINUS_11_A_STANDARD="Horário padrão de Samoa"
 
@@ -6563,7 +6568,7 @@ GMT_MINUS_0330_A_DESC    ="(GMT-03:30) Terra Nova"
 GMT_MINUS_0330_A_DAYLIGHT="Horário de verão Terra Nova"
 GMT_MINUS_0330_A_STANDARD="Horário padrão Terra Nova"
 
-GMT_MINUS_03_A_DESC    ="(GMT-03:00) Santiago"
+GMT_MINUS_03_A_DESC    ="(GMT-04:00) Santiago"
 GMT_MINUS_03_A_DAYLIGHT="Horário de verão do SA Pacifico"
 GMT_MINUS_03_A_STANDARD="Horário padrão do SA Pacifico"
 
@@ -6575,7 +6580,7 @@ GMT_MINUS_03_C_DESC    ="(GMT-03:00) Buenos Aires, Georgetown"
 GMT_MINUS_03_C_DAYLIGHT="Horário de verão SA Leste"
 GMT_MINUS_03_C_STANDARD="Horário padrão SA Leste"
 
-GMT_MINUS_03_D_DESC    ="(GMT-03:00) Gronelândia"
+GMT_MINUS_03_D_DESC    ="(GMT-02:00) Gronelândia"
 GMT_MINUS_03_D_DAYLIGHT="Horário de verão Gronelândia"
 GMT_MINUS_03_D_STANDARD="Horário padrão Gronelândia"
 
@@ -7082,7 +7087,7 @@ GMT_MINUS_12_A_DESC    ="(GMT-12:00) Uluslararası Batı Tarih Çizgisi"
 GMT_MINUS_12_A_DAYLIGHT="Tarih Çizgisi Yaz Saati"
 GMT_MINUS_12_A_STANDARD="Tarih Çizgisi Standart Saati"
 
-GMT_MINUS_11_A_DESC    ="(GMT-11:00) Midway Adası, Samoa"
+GMT_MINUS_11_A_DESC    ="(GMT+13:00) Samoa"
 GMT_MINUS_11_A_DAYLIGHT="Samoa Yaz Saati"
 GMT_MINUS_11_A_STANDARD="Samoa Standart Saati"
 
@@ -7150,7 +7155,7 @@ GMT_MINUS_0330_A_DESC    ="(GMT-03:30) Newfoundland"
 GMT_MINUS_0330_A_DAYLIGHT="Newfoundland Yaz Saati"
 GMT_MINUS_0330_A_STANDARD="Newfoundland Standart Saati"
 
-GMT_MINUS_03_A_DESC    ="(GMT-03:00) Santiago"
+GMT_MINUS_03_A_DESC    ="(GMT-04:00) Santiago"
 GMT_MINUS_03_A_DAYLIGHT="Güney Amerika Pasifik Yaz Saati"
 GMT_MINUS_03_A_STANDARD="Güney Amerika Pasifik Standart Saati"
 
@@ -7162,7 +7167,7 @@ GMT_MINUS_03_C_DESC    ="(GMT-03:00) Buenos Aires, Georgetown"
 GMT_MINUS_03_C_DAYLIGHT="Güney Amerika Doğu Yaz Saati"
 GMT_MINUS_03_C_STANDARD="Güney Amerika Doğu Standart Saati"
 
-GMT_MINUS_03_D_DESC    ="(GMT-03:00) Grönland"
+GMT_MINUS_03_D_DESC    ="(GMT-02:00) Grönland"
 GMT_MINUS_03_D_DAYLIGHT="Grönland Yaz Saati"
 GMT_MINUS_03_D_STANDARD="Grönland Standart Saati"
 

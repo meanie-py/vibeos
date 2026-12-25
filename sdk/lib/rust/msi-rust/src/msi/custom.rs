@@ -132,7 +132,7 @@ static mut custom_action_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITIC
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut custom_action_cs: CRITICAL_SECTION = unsafe {
+static mut custom_action_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const custom_action_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -140,15 +140,13 @@ static mut custom_action_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
-static mut pending_custom_actions: list = unsafe {
+static mut pending_custom_actions: list =
     list {
         next: &raw const pending_custom_actions as *mut list,
         prev: &raw const pending_custom_actions as *mut list,
-    }
-};
+    };
 
 pub const CUSTOM_ACTION_TYPE_MASK: i32 = 0x3F;
 
@@ -303,6 +301,9 @@ unsafe extern "C" fn get_deferred_action(
     let mut deferred: LPWSTR = core::ptr::null_mut::<WCHAR>();
     let mut len: DWORD = 0;
 
+    if usersid.is_null() || prodcode.is_null() {
+        return core::ptr::null_mut(); // Wine b12c118c
+    }
     if actiondata.is_null() {
         return wcsdup(action as *const wchar_t) as *mut WCHAR;
     }
@@ -314,6 +315,9 @@ unsafe extern "C" fn get_deferred_action(
         + lstrlenW(RUSTCONV_WSTR_9161CA7CD0FC.as_ptr())
         - 7) as DWORD;
     deferred = malloc((len as usize).wrapping_mul(core::mem::size_of::<WCHAR>())) as LPWSTR;
+    if deferred.is_null() {
+        return core::ptr::null_mut();
+    }
 
     swprintf(
         deferred as *mut wchar_t,
@@ -529,11 +533,10 @@ unsafe extern "C" fn custom_get_thread_return(package: *mut MSIPACKAGE, thread: 
     GetExitCodeThread(thread, core::ptr::addr_of_mut!(rc));
 
     match rc {
-        ERROR_FUNCTION_NOT_CALLED | ERROR_SUCCESS | ERROR_INSTALL_USEREXIT | ERROR_INSTALL_FAILURE => {
+        // ERROR_NO_MORE_ITEMS is passed through: it skips the remaining actions (Wine 65d26d9b)
+        ERROR_FUNCTION_NOT_CALLED | ERROR_SUCCESS | ERROR_INSTALL_USEREXIT | ERROR_INSTALL_FAILURE
+        | ERROR_NO_MORE_ITEMS => {
             return rc;
-        }
-        ERROR_NO_MORE_ITEMS => {
-            return ERROR_SUCCESS;
         }
         ERROR_INSTALL_SUSPEND => {
             ACTION_ForceReboot(package);
@@ -699,17 +702,13 @@ unsafe extern "C" fn custom_proc_body(context: *mut core::ffi::c_void) {
     (*call).r = custom_proc_wrapper((*call).fn_, (*call).hPackage);
 }
 
-unsafe extern "C" fn page_fault_only(
-    context: *mut ::core::ffi::c_void,
-    pointers: *mut ::core::ffi::c_void,
+/// Any exception a custom action raises fails the action, not the host (Wine d91a8a7c:
+/// __EXCEPT_PAGE_FAULT -> __EXCEPT_ALL).
+unsafe extern "C" fn any_exception(
+    _context: *mut ::core::ffi::c_void,
+    _pointers: *mut ::core::ffi::c_void,
 ) -> ::core::ffi::c_long {
-    return (if (*(*(pointers as *mut EXCEPTION_POINTERS)).ExceptionRecord).ExceptionCode
-        == EXCEPTION_ACCESS_VIOLATION as DWORD
-    {
-        EXCEPTION_EXECUTE_HANDLER
-    } else {
-        EXCEPTION_CONTINUE_SEARCH
-    }) as ::core::ffi::c_long;
+    EXCEPTION_EXECUTE_HANDLER as ::core::ffi::c_long
 }
 
 #[no_mangle]
@@ -816,7 +815,7 @@ pub unsafe extern "C" fn __wine_msi_call_dll_function(client_pid: DWORD, guid: *
             Some(custom_proc_body as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()),
             &raw mut call as *mut ::core::ffi::c_void,
             Some(
-                page_fault_only
+                any_exception
                     as unsafe extern "C" fn(
                         *mut ::core::ffi::c_void,
                         *mut ::core::ffi::c_void,
@@ -827,12 +826,13 @@ pub unsafe extern "C" fn __wine_msi_call_dll_function(client_pid: DWORD, guid: *
         ) != 0
         {
             ERR!(
-                "Custom action (%s:%s) caused a page fault: %#lx\n",
+                "Custom action (%s:%s) caused an exception: %#lx\n",
                 debugstr_w(dll),
                 debugstr_a(proc_0 as *const ::core::ffi::c_char),
                 code
             );
-            r = ERROR_SUCCESS as UINT;
+            // a crashed action is a failed install, not a success (Wine 5dfcf810)
+            r = ERROR_INSTALL_FAILURE as UINT;
         } else {
             r = call.r;
         }
@@ -876,11 +876,13 @@ unsafe extern "C" fn get_admin_token() -> HANDLE {
     return linked.LinkedToken;
 }
 
-unsafe extern "C" fn custom_start_server(package: *mut MSIPACKAGE, arch: DWORD) -> DWORD {
+unsafe extern "C" fn custom_start_server(package: *mut MSIPACKAGE, arch: DWORD, mut machine: USHORT) -> DWORD {
     let mut path: [WCHAR; (MAX_PATH) as _] = core::mem::zeroed();
     let mut cmdline: [WCHAR; (MAX_PATH + 23) as _] = core::mem::zeroed();
     let mut pi: PROCESS_INFORMATION = core::mem::zeroed();
-    let mut si: STARTUPINFOW = core::mem::zeroed();
+    let mut si: STARTUPINFOEXW = core::mem::zeroed();
+    si.StartupInfo.cb = core::mem::size_of::<STARTUPINFOEXW>() as DWORD;
+    let mut flags: DWORD = 0;
     let mut buffer: [WCHAR; 24] = core::mem::zeroed();
     let mut token: HANDLE;
     // C leaves it uninitialised; Wow64DisableWow64FsRedirection writes it before any read.
@@ -915,7 +917,9 @@ unsafe extern "C" fn custom_start_server(package: *mut MSIPACKAGE, arch: DWORD) 
         core::ptr::null_mut(),
     );
     if pipe == INVALID_HANDLE_VALUE {
-        ERR!("failed to create custom action client pipe: %lu\n", GetLastError());
+        let error = GetLastError();
+        ERR!("failed to create custom action client pipe: %lu\n", error);
+        return error; // Wine 7dd800b3: the server was started anyway, with no pipe
     }
 
     if (core::mem::size_of::<*mut core::ffi::c_void>() == 8 as usize || is_wow64 != 0)
@@ -942,6 +946,33 @@ unsafe extern "C" fn custom_start_server(package: *mut MSIPACKAGE, arch: DWORD) 
 
     token = get_admin_token();
 
+    // An x64 custom action on a host that is not x64 (arm64) needs an x64 msiexec server:
+    // ask for that machine type explicitly (Wine a1e2ee08).
+    let mut process_machine: USHORT = 0;
+    let mut native_machine: USHORT = 0;
+    IsWow64Process2(GetCurrentProcess(), &mut process_machine, &mut native_machine);
+    if machine == IMAGE_FILE_MACHINE_AMD64 as USHORT && native_machine != IMAGE_FILE_MACHINE_AMD64 as USHORT {
+        let mut size: SIZE_T = 0;
+        InitializeProcThreadAttributeList(core::ptr::null_mut(), 1, 0, &mut size);
+        si.lpAttributeList = malloc(size as usize);
+        // Wine used a fixed 1024 bytes and ignored every result: only ask for the machine
+        // type when the list really was set up.
+        if !si.lpAttributeList.is_null()
+            && InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &mut size) != 0
+            && UpdateProcThreadAttribute(
+                si.lpAttributeList,
+                0,
+                PROC_THREAD_ATTRIBUTE_MACHINE_TYPE,
+                &mut machine as *mut USHORT as *mut ::core::ffi::c_void,
+                core::mem::size_of::<USHORT>() as SIZE_T,
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+            ) != 0
+        {
+            flags = EXTENDED_STARTUPINFO_PRESENT as DWORD;
+        }
+    }
+
     if is_wow64 != 0 && arch == SCS_64BIT_BINARY as DWORD {
         Wow64DisableWow64FsRedirection(addr_of_mut!(cookie));
         CreateProcessAsUserW(
@@ -951,10 +982,10 @@ unsafe extern "C" fn custom_start_server(package: *mut MSIPACKAGE, arch: DWORD) 
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             (FALSE as DWORD) as BOOL,
-            0 as DWORD,
+            flags,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
-            addr_of_mut!(si),
+            addr_of_mut!(si.StartupInfo),
             addr_of_mut!(pi),
         );
         Wow64RevertWow64FsRedirection(cookie);
@@ -966,10 +997,10 @@ unsafe extern "C" fn custom_start_server(package: *mut MSIPACKAGE, arch: DWORD) 
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             (FALSE as DWORD) as BOOL,
-            0 as DWORD,
+            flags,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
-            addr_of_mut!(si),
+            addr_of_mut!(si.StartupInfo),
             addr_of_mut!(pi),
         );
     }
@@ -977,6 +1008,7 @@ unsafe extern "C" fn custom_start_server(package: *mut MSIPACKAGE, arch: DWORD) 
     if !token.is_null() {
         CloseHandle(token);
     }
+    free(si.lpAttributeList);
 
     CloseHandle(pi.hThread);
 
@@ -1087,7 +1119,7 @@ unsafe extern "system" fn custom_client_thread(arg: LPVOID) -> DWORD {
     return rc;
 }
 
-unsafe extern "C" fn get_binary_type(mut name: *const WCHAR, mut type_0: *mut DWORD) -> BOOL {
+unsafe extern "C" fn get_binary_type(mut name: *const WCHAR, mut type_0: *mut DWORD, machine: *mut USHORT) -> BOOL {
     let mut hfile: HANDLE = core::ptr::null_mut();
     let mut mapping: HANDLE = core::ptr::null_mut();
     let mut status: NTSTATUS = 0;
@@ -1129,6 +1161,7 @@ unsafe extern "C" fn get_binary_type(mut name: *const WCHAR, mut type_0: *mut DW
             if status != 0 {
                 return (FALSE) as BOOL;
             }
+            *machine = info.Machine as USHORT;
             match (info.Machine as core::ffi::c_int) as u32 {
                 IMAGE_FILE_MACHINE_I386 | IMAGE_FILE_MACHINE_ARMNT => {
                     *type_0 = SCS_32BIT_BINARY as DWORD;
@@ -1142,6 +1175,7 @@ unsafe extern "C" fn get_binary_type(mut name: *const WCHAR, mut type_0: *mut DW
             }
         }
         STATUS_INVALID_IMAGE_WIN_64 => {
+            *machine = IMAGE_FILE_MACHINE_UNKNOWN as USHORT;
             *type_0 = SCS_64BIT_BINARY as DWORD;
             return (TRUE) as BOOL;
         }
@@ -1160,7 +1194,7 @@ unsafe extern "C" fn do_msidbCustomActionTypeDll(
     let mut status: RPC_STATUS;
     let mut ret: BOOL;
 
-    info = malloc(core::mem::size_of::<custom_action_info>() as size_t) as *mut custom_action_info;
+    info = calloc(1, core::mem::size_of::<custom_action_info>() as _) as *mut custom_action_info;
     if info.is_null() {
         return core::ptr::null_mut();
     }
@@ -1197,6 +1231,7 @@ unsafe extern "C" fn do_msidbCustomActionTypeDll(
         );
         if status != (RPC_S_OK as RPC_STATUS) {
             ERR!("RpcServerUseProtseqEp failed: %#lx\n", status);
+            free_custom_action_data(info); // Wine 5a88abc0: info stayed on the pending list
             return core::ptr::null_mut();
         }
 
@@ -1210,13 +1245,15 @@ unsafe extern "C" fn do_msidbCustomActionTypeDll(
         );
         if status != (RPC_S_OK as RPC_STATUS) {
             ERR!("RpcServerRegisterIfEx failed: %#lx\n", status);
+            free_custom_action_data(info);
             return core::ptr::null_mut();
         }
 
         (*(*info).package).set_rpc_server_started((1) as _);
     }
 
-    ret = get_binary_type(source, core::ptr::addr_of_mut!((*info).arch));
+    let mut machine: USHORT = IMAGE_FILE_MACHINE_UNKNOWN as USHORT;
+    ret = get_binary_type(source, core::ptr::addr_of_mut!((*info).arch), &mut machine);
     if ret == 0 {
         (*info).arch = (if core::mem::size_of::<*mut core::ffi::c_void>() == 8 as usize {
             SCS_64BIT_BINARY
@@ -1234,7 +1271,7 @@ unsafe extern "C" fn do_msidbCustomActionTypeDll(
         return core::ptr::null_mut();
     }
 
-    custom_start_server(package, (*info).arch);
+    custom_start_server(package, (*info).arch, machine);
 
     (*info).handle = CreateThread(
         core::ptr::null_mut(),
@@ -1270,7 +1307,7 @@ unsafe extern "C" fn HANDLE_CustomType1(
     // REACTOS && _M_AMD64 block: kept as executable code, disabled for this (non-REACTOS) build.
     if false {
         let mut arch: DWORD = 0;
-        get_binary_type((*binary).tmpfile, core::ptr::addr_of_mut!(arch));
+        get_binary_type((*binary).tmpfile, core::ptr::addr_of_mut!(arch), &mut 0);
         if arch == SCS_32BIT_BINARY as DWORD {
             ERR!("%s is a 32 bit custom action. Returning as ERROR_SUCCESS\n", debugstr_w(source));
             return ERROR_SUCCESS as UINT; // HACK: NO WOW64! return as executed though it's not true
@@ -1467,7 +1504,7 @@ unsafe extern "C" fn HANDLE_CustomType17(
     // not enabled in this build (the anchor omits it), so the block is kept but unreachable.
     if false {
         let mut arch: DWORD = 0;
-        get_binary_type((*file).TargetPath, &mut arch);
+        get_binary_type((*file).TargetPath, &mut arch, &mut 0);
         if arch == SCS_32BIT_BINARY as DWORD {
             ERR!(
                 "%s is a 32 bit custom action. Returning as ERROR_SUCCESS\n",
@@ -1565,7 +1602,8 @@ unsafe extern "C" fn HANDLE_CustomType19(
 
 unsafe extern "C" fn build_msiexec_args(filename: *const WCHAR, params: *const WCHAR) -> *mut WCHAR {
     let mut len_filename: UINT = lstrlenW(filename as LPCWSTR) as UINT;
-    let mut len_params: UINT = lstrlenW(params as LPCWSTR) as UINT;
+    // params is optional; the C wrote a separator and lstrcpyW'd a NULL (Wine c64f5444)
+    let mut len_params: UINT = if params.is_null() { 0 } else { lstrlenW(params as LPCWSTR) as UINT };
     let mut len: UINT = ARRAY_SIZE!(RUSTCONV_WSTR_F7C8B2C5C8C5) as UINT - 1;
     let mut ret: *mut WCHAR;
 
@@ -1598,11 +1636,13 @@ unsafe extern "C" fn build_msiexec_args(filename: *const WCHAR, params: *const W
     len = len.wrapping_add(1);
     *ret.offset(fresh21 as isize) = '"' as i32 as WCHAR;
 
-    let fresh22 = len;
-    len = len.wrapping_add(1);
-    *ret.offset(fresh22 as isize) = ' ' as i32 as WCHAR;
-
-    lstrcpyW(ret.offset(len as isize), params as LPCWSTR);
+    if !params.is_null() {
+        *ret.offset(len as isize) = ' ' as WCHAR;
+        len = len.wrapping_add(1);
+        lstrcpyW(ret.offset(len as isize), params as LPCWSTR);
+    } else {
+        *ret.offset(len as isize) = 0;
+    }
     return ret;
 }
 
@@ -2257,7 +2297,8 @@ pub unsafe extern "C" fn ACTION_CustomAction(mut package: *mut MSIPACKAGE, mut a
             7 => {
                 /* Concurrent install from substorage */
                 deformat_string(package, target, core::ptr::addr_of_mut!(deformated));
-                rc = HANDLE_CustomType7(package, source, target, type_0 as INT, action);
+                // the deformatted target was computed and then not used (Wine 073eef9c)
+                rc = HANDLE_CustomType7(package, source, deformated, type_0 as INT, action);
                 free((deformated).cast());
             }
             17 => {

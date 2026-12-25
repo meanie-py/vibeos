@@ -43,7 +43,16 @@ static SUMMARY_LINE: LazyLock<Regex> = LazyLock::new(|| {
         r"|^\s*matched to a C proto\s*: *\d+$",
         r"|^\s*no C proto \(internal\)\s*: *\d+$",
         r"|^\s*signature OK\s*: *\d+$",
-        r"|^\s*mismatches\s*: *\d+)",
+        r"|^\s*mismatches\s*: *\d+",
+        // scan_const_vs_clang's report lines: what it could NOT compare (pointer/struct/GUID
+        // constants clang cannot make integers of) and its tallies. Listed, never failed.
+        // ... and `cannot judge:` -- a C twin whose header the build generates and this build
+        // (headers-only, partial) has not made; the gate judges it after its own builds.
+        r"|^\s*const-vs-clang (?:unevaluable|summary|cannot judge): ",
+        // scan_struct_vs_clang's: types it could not compare and names with no C record.
+        r"|^\s*struct-vs-clang (?:unevaluable|no-c-match|summary|cannot judge): ",
+        // scan_comment_named_literals': twins it could not probe, and its tallies.
+        r"|^\s*comment-literal (?:unevaluable|summary): )",
     ))
 });
 // Finding identity WITHOUT line/column, so LINE DRIFT is not a new finding: a comment
@@ -67,6 +76,14 @@ static INNER_LOCATION: LazyLock<Regex> = LazyLock::new(|| {
     re(
         r"(?P<f>[\w./+-]+\.(?:rs|c|h|cpp|hpp|py|md|txt|cmake|spec|toml|sh|S|s|asm|inc)):\d+(?::\d+)?\b",
     )
+});
+// scan_struct_vs_clang's provenance: `(C `struct X` in <tu>, defined in <hdr>; flags ...)`.
+// The TU is whichever candidate answered the layout probe first, and that depends on tree
+// state (d3d.c on master, safe_user_io.c on a branch that adds a TU), so keyed on it a
+// grandfathered row flipped to "new" (research's A/B, 2026-12-18). The identity is the Rust
+// site, the C type and the size/offset diffs per arch; where clang found it is information.
+static STRUCT_VS_CLANG_PROVENANCE: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"^(?P<head>.*\bstruct-vs-clang .*\(C `[^`]*`) in [^)]*\)$")
 });
 static CRASH: LazyLock<Regex> =
     LazyLock::new(|| re(r"(?m)^(?:Traceback \(most recent call last\):|FATAL:)"));
@@ -114,10 +131,14 @@ pub fn splitlines(s: &str) -> Vec<&str> {
     out
 }
 
+/// Reserved source-rule output for missing build inputs. Keep it out of
+/// baselines, but require another check once the producer has completed.
+pub const NOT_READY: &str = "NOT_READY: build-";
+
 pub fn finding_lines(out: &str) -> BTreeSet<String> {
     splitlines(out)
         .into_iter()
-        .filter(|l| !py_strip(l).is_empty() && !SUMMARY_LINE.is_match(l))
+        .filter(|l| !l.starts_with(NOT_READY) && !py_strip(l).is_empty() && !SUMMARY_LINE.is_match(l))
         .map(|l| py_rstrip(l).to_owned())
         .collect()
 }
@@ -159,9 +180,9 @@ fn finding_key_outer(line: &str) -> String {
     line.to_owned()
 }
 pub fn finding_key(line: &str) -> String {
-    INNER_LOCATION
-        .replace_all(&finding_key_outer(line), "$f")
-        .into_owned()
+    let key = finding_key_outer(line);
+    let key = STRUCT_VS_CLANG_PROVENANCE.replace(&key, "$head)");
+    INNER_LOCATION.replace_all(&key, "$f").into_owned()
 }
 
 /// Current lines whose key the baseline does not cover, keeping their real locations.
@@ -219,6 +240,8 @@ pub fn rel(text: &str, repo: &Path) -> String {
         .replace(root.as_ref(), "")
 }
 
+/// A tool's accepted findings. `#` lines are comments: they head a block of rows that is
+/// marked apart from the rest (see [`keep_blocks`]).
 pub fn baseline(repo: &Path, tool: &str) -> Result<BTreeSet<String>, String> {
     let path = repo.join(BASELINE_DIR).join(format!("{tool}.txt"));
     match fs::read(&path) {
@@ -227,12 +250,51 @@ pub fn baseline(repo: &Path, tool: &str) -> Result<BTreeSet<String>, String> {
                 .map_err(|e| format!("{}: not UTF-8: {e}", path.display()))?;
             Ok(splitlines(&text)
                 .into_iter()
-                .filter(|l| !py_strip(l).is_empty())
+                .filter(|l| !py_strip(l).is_empty() && !l.starts_with('#'))
                 .map(|l| py_rstrip(l).to_owned())
                 .collect())
         }
         Err(_) => Ok(BTreeSet::new()),
     }
+}
+
+/// The text of a re-captured baseline. A finding listed under a `#` comment in the old text
+/// stays under it, so rows marked as owed do not turn into ordinary accepted ones when
+/// someone re-blesses the file. Everything else goes first, sorted; a block whose findings
+/// are all gone goes with them.
+fn keep_blocks(old: &str, cur: &BTreeSet<String>) -> String {
+    let mut blocks: Vec<(Vec<&str>, BTreeMap<String, usize>)> = Vec::new();
+    let mut in_comment = false;
+    for line in splitlines(old) {
+        if line.starts_with('#') {
+            if !in_comment {
+                blocks.push(Default::default());
+            }
+            blocks.last_mut().unwrap().0.push(py_rstrip(line));
+        } else if let (false, Some(block)) = (py_strip(line).is_empty(), blocks.last_mut()) {
+            *block.1.entry(finding_key(py_rstrip(line))).or_default() += 1;
+        }
+        in_comment = line.starts_with('#');
+    }
+    let mut rows: Vec<Vec<&str>> = vec![Vec::new(); blocks.len() + 1];
+    for line in cur {
+        let key = finding_key(line);
+        let block = blocks.iter_mut().position(|(_, keys)| {
+            keys.get_mut(&key)
+                .filter(|n| **n > 0)
+                .map(|n| *n -= 1)
+                .is_some()
+        });
+        rows[block.map_or(0, |b| b + 1)].push(line);
+    }
+    let mut out = rows[0].clone();
+    for ((comment, _), rows) in blocks.iter().zip(&rows[1..]) {
+        if !rows.is_empty() {
+            out.extend(comment);
+            out.extend(rows);
+        }
+    }
+    out.iter().map(|l| format!("{l}\n")).collect()
 }
 
 fn text_of(v: &Value, key: &str) -> String {
@@ -337,13 +399,38 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
     let cur = finding_lines(&text);
     let base = baseline(repo, name)?;
     let new = new_findings(&cur, &base);
+    let pending: Vec<_> = text.lines().filter(|l| l.starts_with(NOT_READY)).collect();
+    if !pending.is_empty() {
+        let mut salient: Vec<_> = pending.iter().take(3).map(|l| l.to_string()).collect();
+        let mut detail = format!(
+            "not ready: {} build prerequisite(s) missing or stale",
+            pending.len()
+        );
+        if !new.is_empty() {
+            detail.push_str(&format!(", {} new findings", new.len()));
+            salient.insert(0, new[0].clone());
+        }
+        // Advisory lints nested in a build warn. Standalone checks (including
+        // --only) and gate partitions fail, so no stamp can bless this scan.
+        let mut result = stage(
+            if fail_new { "fail" } else { "warn" },
+            Some(rc),
+            &detail,
+            salient,
+        );
+        if fail_new && new.is_empty() {
+            result["classification"] = json!("NOT_READY");
+        }
+        return Ok(result);
+    }
     // NEW vs baseline is the gate, not the exit code: most scanners exit nonzero
     // whenever any (possibly baselined) finding exists.
     // A rule that only says it CANNOT JUDGE (the build it reads was not made from this
     // tree) is a verdict about build state, not about the source. A standalone `check`
     // (`unjudged_ok`) runs before any build of the tree, so there it is a named warning;
     // the gate re-runs these rules after its own builds, where it stays fatal (a stage the
-    // fresh build lacks IS the regression), and so does every other caller.
+    // fresh build lacks IS the regression) unless that build itself failed (below), and so
+    // does every other caller.
     let unjudged = UNJUDGED_MARK;
     if !new.is_empty()
         && item["unjudged_ok"].as_bool().unwrap_or(false)
@@ -354,6 +441,37 @@ pub fn classify(repo: &Path, item: &Value) -> Result<Value, String> {
             Some(rc),
             &format!(
                 "{} cannot judge: the build it reads is not this tree's; the gate judges it after its builds",
+                new.len()
+            ),
+            new.into_iter().take(3).collect(),
+        ));
+    }
+    // The gate's own build for an arch failed (or, for amd64, its WoW64 stage was never
+    // staged): a rule that cannot judge THAT build is reporting the build failure a second
+    // time, and the build stage already carries it. smp's gate 20261209-194000-nGtvNY
+    // timed out all three builds and then also failed generated_manifests_fresh on
+    // "build-amd64 carries nothing under reactos/syswow64", which sent the lane hunting
+    // manifest rows. Only a finding naming `build-<arch>` of such an arch is excused.
+    let unbuilt: Vec<String> = item["unjudged_arches"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.as_str().map(|a| format!("build-{a}")))
+        .collect();
+    let excused = |l: &String| {
+        l.contains(unjudged)
+            && unbuilt.iter().any(|b| {
+                l.match_indices(b.as_str()).any(|(i, _)| {
+                    !l[i + b.len()..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                })
+            })
+    };
+    if !new.is_empty() && new.iter().all(excused) {
+        return Ok(stage(
+            "warn",
+            Some(rc),
+            &format!(
+                "{} cannot judge: this gate's build of that arch did not complete (the build stage is the failure)",
                 new.len()
             ),
             new.into_iter().take(3).collect(),
@@ -415,6 +533,11 @@ pub fn capture(repo: &Path, items: &[Value]) -> Result<Value, String> {
         } else {
             format!("{stdout}\n{stderr}")
         };
+        if text.lines().any(|l| l.starts_with(NOT_READY)) {
+            return Err(format!(
+                "NOT_READY: {name} missing build inputs; refusing baseline update"
+            ));
+        }
         planned.push((name.to_owned(), finding_lines(&rel(&text, repo))));
     }
     let dir = repo.join(BASELINE_DIR);
@@ -422,11 +545,8 @@ pub fn capture(repo: &Path, items: &[Value]) -> Result<Value, String> {
     let mut out = serde_json::Map::new();
     for (name, cur) in planned {
         let prev = baseline(repo, &name)?;
-        let mut body = cur.iter().cloned().collect::<Vec<_>>().join("\n");
-        if !cur.is_empty() {
-            body.push('\n');
-        }
         let path = dir.join(format!("{name}.txt"));
+        let body = keep_blocks(&fs::read_to_string(&path).unwrap_or_default(), &cur);
         fs::write(&path, body).map_err(|e| format!("{}: {e}", path.display()))?;
         out.insert(
             name,
@@ -536,6 +656,17 @@ mod tests {
         assert_eq!(new_findings(&two, &base).len(), 1);
     }
     #[test]
+    fn struct_vs_clang_keys_ignore_which_tu_answered() {
+        let on = |tu: &str, sizes: &str| {
+            format!("r/a.rs:60: struct-vs-clang d3d-rust X: size_of {sizes} on i386 (C `struct _X` in {tu}, defined in h/x.h)")
+        };
+        let master = on("dll/d3d/d3d.c", "48 (rust) vs 144 (C)");
+        assert_eq!(finding_key(&master), finding_key(&on("dll/u/safe_user_io.c; flags derived from its CMakeLists", "48 (rust) vs 144 (C)")));
+        assert_eq!(finding_key(&master), "r/a.rs: struct-vs-clang d3d-rust X: size_of 48 (rust) vs 144 (C) on i386 (C `struct _X`)");
+        assert_ne!(finding_key(&master), finding_key(&on("dll/d3d/d3d.c", "48 (rust) vs 152 (C)")));
+        assert_ne!(finding_key(&master), finding_key(&master.replace("`struct _X`", "`struct _Y`")));
+    }
+    #[test]
     fn every_location_shape_drops_only_the_line() {
         assert_eq!(
             finding_key("  [C_MACRO] a/b.rs:177: msg"),
@@ -630,6 +761,48 @@ mod tests {
         assert_eq!(run(&mixed, Some(true))["status"], "fail");
     }
     #[test]
+    fn the_gate_excuses_cannot_judge_only_for_an_arch_whose_build_it_failed() {
+        let dir = tempdir();
+        let repo = dir.as_path();
+        let run = |out: &str, unbuilt: &[&str]| {
+            let i = json!({"name":"u","returncode":1,"stdout":out,"stderr":"","strict":true,
+                           "unjudged_arches":unbuilt});
+            classify(repo, &i).unwrap()
+        };
+        // smp's gate: amd64's build timed out, and the manifest rule could not judge it.
+        let wow = "boot/media/amd64.json: cannot judge: build-amd64 carries nothing under reactos/syswow64\n";
+        let w = run(wow, &["amd64"]);
+        assert_eq!(w["status"], "warn");
+        assert!(w["detail"].as_str().unwrap().contains("did not complete"));
+        // The build that IS this tree's and completed: still fatal.
+        assert_eq!(run(wow, &["i386"])["status"], "fail");
+        assert_eq!(run(wow, &[])["status"], "fail");
+        // build-arm64 is not build-arm64ec: the arch must end at a word boundary.
+        assert_eq!(run("build-arm64ec: cannot judge: x\n", &["arm64"])["status"], "fail");
+        // A real finding beside an excused one fails the stage.
+        let mixed = format!("{wow}boot/media/amd64.json: stale row foo.dll\n");
+        assert_eq!(run(&mixed, &["amd64"])["status"], "fail");
+    }
+    #[test]
+    fn missing_inputs_block_checks_and_capture_without_becoming_findings() {
+        let dir = tempdir();
+        let text = "NOT_READY: build-arm64 missing objects of wine";
+        let mut item = json!({"name":"verify_ucrtbase_cohab","returncode":0,
+                              "stdout":text,"new_fail":true,"unjudged_ok":true});
+        let v = classify(&dir, &item).unwrap();
+        assert_eq!(v["status"], "fail");
+        assert_eq!(v["classification"], "NOT_READY");
+        assert!(finding_lines(text).is_empty());
+        assert!(capture(&dir, &[item.clone()]).unwrap_err().contains("NOT_READY"));
+        item["stdout"] = json!(format!("{text}\nreal mismatch"));
+        let v = classify(&dir, &item).unwrap();
+        assert_eq!(v["status"], "fail");
+        assert_eq!(v["salient"][0], "real mismatch");
+        item["new_fail"] = json!(false);
+        assert_eq!(classify(&dir, &item).unwrap()["status"], "warn");
+    }
+
+    #[test]
     fn capture_refuses_everything_when_one_scan_crashed() {
         let dir = tempdir();
         let repo = dir.as_path();
@@ -649,6 +822,27 @@ mod tests {
         );
     }
     #[test]
+    fn a_marked_block_is_not_stale_and_survives_a_recapture() {
+        let dir = tempdir();
+        let repo = dir.as_path();
+        let file = repo.join(BASELINE_DIR).join("t.txt");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(
+            &file,
+            "a.rs:1: old\nc.rs:3: fixed\n# unmasked 2026-12-19\n# owed\nb.rs:2: owed\n# gone\nd.rs:4: gone\n",
+        )
+        .unwrap();
+        let base = baseline(repo, "t").unwrap();
+        assert_eq!(base.len(), 4, "{base:?}");
+        let item =
+            json!({"name":"t","returncode":1,"stdout":"b.rs:9: owed\na.rs:1: old\nz.rs:5: new\n","stderr":""});
+        capture(repo, &[item]).unwrap();
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            "a.rs:1: old\nz.rs:5: new\n# unmasked 2026-12-19\n# owed\nb.rs:9: owed\n"
+        );
+    }
+    #[test]
     fn splitlines_matches_python() {
         assert_eq!(
             splitlines("a\r\nb\rc\x0cd\u{2028}e\n"),
@@ -657,7 +851,7 @@ mod tests {
         assert_eq!(splitlines("a\n\nb"), vec!["a", "", "b"]);
         assert!(splitlines("").is_empty());
     }
-    fn tempdir() -> std::path::PathBuf {
+    fn tempdir() -> crate::TestDir {
         let p = std::env::temp_dir().join(format!(
             "vibeos-verdict-{}-{:?}",
             std::process::id(),
@@ -665,7 +859,7 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).unwrap();
-        p
+        crate::TestDir(p)
     }
 }
 

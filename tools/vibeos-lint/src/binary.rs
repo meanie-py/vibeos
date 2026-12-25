@@ -2,6 +2,7 @@
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::RefCell,
     collections::HashMap,
     fs::{self, File},
     io::{Read, Write},
@@ -12,13 +13,17 @@ use std::{
 };
 
 mod bindall;
-mod cohab;
+mod boot_drivers;
+pub(crate) mod cohab;
 mod drift;
 mod flex;
 mod freeldr;
 mod i386_abi;
+mod import_shadows;
 mod imports;
 mod ir;
+mod lost_fns;
+mod mem_calls;
 mod sacred;
 mod shim_members;
 mod sign_compare;
@@ -27,6 +32,7 @@ mod ud2;
 mod unwind;
 mod warnings;
 mod wide_strings;
+mod wow64_layer;
 
 pub const RULES: &[&str] = &[
     "freeldr_size",
@@ -34,10 +40,13 @@ pub const RULES: &[&str] = &[
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
+    "boot_drivers_installed",
+    "wow64_layer_binding",
     "committed_drift",
     "verify_layout",
     "verify_cohab_coverage",
@@ -48,7 +57,9 @@ pub const RULES: &[&str] = &[
     "scan_captures",
     "scan_ir_mismatch",
     "scan_sign_compare_minmax",
+    "scan_lost_functions",
     "scan_dropped_shim_members",
+    "scan_import_shadows",
 ];
 pub const STAGING: &[&str] = &[
     "boot/stripped",
@@ -67,13 +78,27 @@ pub struct CheckOutput {
     pub stdout: String,
     pub stderr: String,
     pub returncode: i32,
+    /// What the rule read, for `judge`. A rule in `COUNTED` that passes must say.
+    pub coverage: Option<Coverage>,
+}
+/// How many files a rule read, and the names of those it was to read and could not find.
+#[derive(Default, Debug, Clone, PartialEq)]
+pub struct Coverage {
+    pub read: usize,
+    pub missing: Vec<String>,
 }
 impl CheckOutput {
+    #[must_use]
+    pub fn reading(mut self, read: usize, missing: Vec<String>) -> Self {
+        self.coverage = Some(Coverage { read, missing });
+        self
+    }
     pub fn new(stdout: String, returncode: i32) -> Self {
         Self {
             stdout,
             returncode,
             stderr: String::new(),
+            coverage: None,
         }
     }
 }
@@ -88,18 +113,74 @@ pub struct BinaryContext {
     /// `lint --update-baseline`: a rule with its own baseline rewrites this arch's entries.
     pub update_baseline: bool,
     pub crates: Vec<String>,
+    /// Where extraction records and findings memos live (`default_facts`).
+    pub facts: PathBuf,
     commands: Mutex<HashMap<String, Cached>>,
     digests: Mutex<HashMap<PathBuf, (Stamp, String)>>,
 }
+struct Extraction {
+    tool: PathBuf,
+    key: String,
+    snapshots: Vec<(PathBuf, PathBuf, Stamp)>,
+    /// (placeholder, the argument as given) for each input the key holds by content alone.
+    named: Vec<(String, String)>,
+}
+
+thread_local! {
+    /// The extractions a findings memo's computation made on this thread (`BinaryContext::memo`).
+    static RECORDING: RefCell<Option<Vec<Value>>> = const { RefCell::new(None) };
+}
+
+/// The source identity of a rule's per-binary computation: the rule's own module plus what
+/// every rule shares (this file, `regexes.rs`, the crate lockfile). A rule calling into
+/// another module must add it (`memo_rules_cover_their_modules` enforces it).
+///
+/// A file's closing test module is left out: it cannot change a finding, and a one-word
+/// edit to a test here made every lane rescan every binary (35% of a day's 18,628 recorded
+/// findings repeated a known rule and content, with the same result each time, 2026-12-21).
+pub(crate) fn rule_identity(rule: &[(&str, &[u8])]) -> String {
+    let shared: [(&str, &[u8]); 3] = [
+        ("binary.rs", include_bytes!("binary.rs")),
+        ("regexes.rs", include_bytes!("regexes.rs")),
+        ("Cargo.lock", include_bytes!("../Cargo.lock")),
+    ];
+    let hashes: std::collections::BTreeMap<&str, String> = shared
+        .iter()
+        .chain(rule)
+        .map(|(name, bytes)| (*name, hex(without_tests(bytes))))
+        .collect();
+    hex(json!(hashes).to_string())
+}
+
+/// `source` up to its `#[cfg(test)] mod tests { ... }`, when that module is the last thing
+/// in the file; the whole of it otherwise, so code after a test module always counts.
+fn without_tests(source: &[u8]) -> &[u8] {
+    let Ok(text) = std::str::from_utf8(source) else {
+        return source;
+    };
+    let Some(at) = text.find("\n#[cfg(test)]\nmod tests {\n") else {
+        return source;
+    };
+    match text[at..].find("\n}\n") {
+        Some(end) if text[at + end + 3..].trim().is_empty() => &source[..at],
+        _ => source,
+    }
+}
+
+/// `VIBEOS_LINT_FINDINGS_CACHE=0` recomputes every finding (the equivalence switch).
+pub fn findings_cache_enabled() -> bool {
+    std::env::var("VIBEOS_LINT_FINDINGS_CACHE").as_deref() != Ok("0")
+}
+
 #[derive(Debug, PartialEq, Eq, Clone)]
-struct Stamp {
+pub(crate) struct Stamp {
     len: u64,
     modified: std::time::SystemTime,
     inode: u64,
     device: u64,
     ctime: (i64, i64),
 }
-fn stamp(p: &Path) -> Result<Stamp, String> {
+pub(crate) fn stamp(p: &Path) -> Result<Stamp, String> {
     use std::os::unix::fs::MetadataExt;
     let m = fs::metadata(p).map_err(|e| format!("{}: {e}", p.display()))?;
     Ok(Stamp {
@@ -109,6 +190,30 @@ fn stamp(p: &Path) -> Result<Stamp, String> {
         device: m.dev(),
         ctime: (m.ctime(), m.ctime_nsec()),
     })
+}
+impl Stamp {
+    pub(crate) fn record(&self) -> Value {
+        let mtime = self
+            .modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos().to_string())
+            .unwrap_or_default();
+        json!([self.len, mtime, self.inode, self.device, self.ctime.0, self.ctime.1])
+    }
+    /// Changed so recently that a rewrite in the same clock tick, at the same length, would
+    /// leave the stamp as it is: such a file's digest is not persisted (git's racy-clean rule).
+    pub(crate) fn racy(&self) -> bool {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(i64::MAX);
+        let mtime = self
+            .modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(i64::MAX);
+        now - self.ctime.0.max(mtime) < 2
+    }
 }
 fn hex(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes.as_ref()))
@@ -128,8 +233,32 @@ pub fn executable(name: &str) -> Option<PathBuf> {
 }
 /// Records unused for this many days are evicted (`VIBEOS_BINARY_CACHE_DAYS`).
 const CACHE_DAYS: f64 = 7.0;
-/// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`).
-const CACHE_GIB: f64 = 8.0;
+/// Then oldest-first down to this many GiB (`VIBEOS_BINARY_CACHE_GIB`). One store serves
+/// every worktree; each used to keep its own, capped at 8.
+const CACHE_GIB: f64 = 32.0;
+
+/// Stands for the worktree root in every key and record, so a store serves every worktree:
+/// lanes link byte-identical images (1,496 of 1,642 i386 images, at commits 318 files apart,
+/// 2026-12-20), but each keyed and filed its records under its own path, so a new, seeded or
+/// trimmed lane disassembled everything again (979 s against 43 s warm).
+const ROOT_TOKEN: &str = "@@vibeos-worktree@@";
+/// Text holding this was not written by `portable`/`portable_out` and is never stored.
+const TOKEN_PREFIX: &str = "@@vibeos-";
+
+/// The host's one store: `VIBEOS_BINARY_FACTS_DIR`, else `~/.cache/vibeos/binary-facts`.
+/// Unit tests keep theirs inside their fixture root.
+fn default_facts(root: &Path) -> PathBuf {
+    let local = root.join(".cache/binary-facts-rust");
+    if cfg!(test) {
+        return local;
+    }
+    if let Some(dir) = std::env::var_os("VIBEOS_BINARY_FACTS_DIR").filter(|d| !d.is_empty()) {
+        return dir.into();
+    }
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map_or(local, |h| Path::new(&h).join(".cache/vibeos/binary-facts"))
+}
 
 fn env_f64(name: &str, default: f64) -> f64 {
     std::env::var(name)
@@ -137,6 +266,27 @@ fn env_f64(name: &str, default: f64) -> f64 {
         .and_then(|v| v.parse::<f64>().ok())
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(default)
+}
+
+/// Findings records are small; drop those unused for `CACHE_DAYS` (a rule or build change
+/// leaves its old records behind).
+fn sweep_findings(dir: &Path) {
+    let max_age =
+        Duration::from_secs_f64(env_f64("VIBEOS_BINARY_CACHE_DAYS", CACHE_DAYS) * 86400.0);
+    let now = std::time::SystemTime::now();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .map(|m| now.duration_since(m).unwrap_or_default() > max_age)
+            .unwrap_or(false);
+        if old {
+            let _ = fs::remove_file(e.path());
+        }
+    }
 }
 
 /// Sweep at most hourly per cache (a `.swept` stamp), so a check's hundreds of lint
@@ -216,6 +366,7 @@ pub(crate) fn sweep_cache(
 
 impl BinaryContext {
     pub fn new(root: PathBuf, build_dir: PathBuf, arch: String) -> Self {
+        let facts = default_facts(&root);
         Self {
             root,
             build_dir,
@@ -226,9 +377,57 @@ impl BinaryContext {
             include_declarations: false,
             update_baseline: false,
             crates: Vec::new(),
+            facts,
             commands: Mutex::new(HashMap::new()),
             digests: Mutex::new(HashMap::new()),
         }
+    }
+    /// `text` with this worktree's root replaced by `ROOT_TOKEN`; None when the text holds
+    /// the token already, which then could not be told from a root and is not stored.
+    fn portable(&self, text: &str) -> Option<String> {
+        if text.contains(TOKEN_PREFIX) {
+            return None;
+        }
+        Some(self.rooted(text))
+    }
+    /// `text` with the root replaced, unchecked (`portable` checks).
+    fn rooted(&self, text: &str) -> String {
+        let root = self.root.to_string_lossy();
+        if root.is_empty() {
+            return text.to_owned();
+        }
+        text.replace(&format!("{root}/"), &format!("{ROOT_TOKEN}/"))
+    }
+    /// The inverse of `portable`, for this worktree.
+    fn local(&self, text: &str) -> String {
+        text.replace(&format!("{ROOT_TOKEN}/"), &format!("{}/", self.root.to_string_lossy()))
+    }
+    /// A tool's output as stored: each input it was named by replaced with that input's
+    /// placeholder (longest first, so no path rewrites part of another), then the root.
+    fn portable_out(&self, text: &str, named: &[(String, String)]) -> Option<String> {
+        if text.contains(TOKEN_PREFIX) {
+            return None;
+        }
+        let mut order: Vec<&(String, String)> = named.iter().collect();
+        order.sort_by_key(|(_, given)| std::cmp::Reverse(given.len()));
+        let mut out = text.to_owned();
+        for (placeholder, given) in order {
+            out = out.replace(given.as_str(), placeholder);
+        }
+        Some(self.rooted(&out))
+    }
+    /// The inverse of `portable_out`, with THIS caller's paths.
+    fn local_out(&self, text: &str, named: &[(String, String)]) -> String {
+        let mut out = text.to_owned();
+        for (placeholder, given) in named {
+            out = out.replace(placeholder.as_str(), given);
+        }
+        self.local(&out)
+    }
+    /// A key part: `portable`, or the text itself when it cannot be (the key then is this
+    /// worktree's alone, which is safe).
+    fn keyed(&self, text: &str) -> String {
+        self.portable(text).unwrap_or_else(|| text.to_owned())
     }
     pub fn objdump(&self) -> String {
         let p = self.root.join(".build-tools/llvm-mingw/bin/llvm-objdump");
@@ -246,6 +445,29 @@ impl BinaryContext {
                 return Ok((resolved, initial, d.clone()));
             }
         }
+        // A digest recorded by an earlier run, while the file's stamp is unchanged: a warm
+        // lint otherwise re-reads every image to check its memos, which after a build under
+        // load came from disk (113 s of a 2.3 s scan, 2026-12-20).
+        let persisted = findings_cache_enabled().then(|| {
+            let dir = self.facts.join("digests-v1");
+            dir.join(format!("{}.json", hex(resolved.to_string_lossy().as_bytes())))
+        });
+        if let Some(path) = &persisted {
+            let known = fs::read_to_string(path)
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .filter(|v| v["path"] == resolved.to_string_lossy().as_ref())
+                .filter(|v| v["stamp"] == initial.record())
+                .and_then(|v| v["sha256"].as_str().map(str::to_owned))
+                .filter(|d| d.len() == 64);
+            if let Some(d) = known {
+                self.digests
+                    .lock()
+                    .unwrap()
+                    .insert(resolved.clone(), (initial.clone(), d.clone()));
+                return Ok((resolved, initial, d));
+            }
+        }
         let mut hash = Sha256::new();
         let mut f = File::open(&resolved).map_err(|e| e.to_string())?;
         let mut buf = [0; 65536];
@@ -260,36 +482,68 @@ impl BinaryContext {
             return Err(format!("input changed while hashing: {}", p.display()));
         }
         let d = format!("{:x}", hash.finalize());
+        if let Some(path) = persisted.filter(|_| !initial.racy()) {
+            let dir = path.parent().unwrap();
+            if fs::create_dir_all(dir).is_ok() {
+                static SWEPT: std::sync::Once = std::sync::Once::new();
+                SWEPT.call_once(|| sweep_findings(dir));
+                let tmp = dir.join(format!(
+                    ".{}.{}.{:?}.tmp",
+                    path.file_stem().unwrap().to_string_lossy(),
+                    std::process::id(),
+                    std::thread::current().id()
+                ));
+                let record = json!({"path": resolved, "stamp": initial.record(), "sha256": d});
+                if fs::write(&tmp, record.to_string()).is_ok() {
+                    let _ = fs::rename(&tmp, &path); // a lost write only costs a re-hash
+                }
+                let _ = fs::remove_file(&tmp);
+            }
+        }
         self.digests
             .lock()
             .unwrap()
             .insert(resolved.clone(), (initial.clone(), d.clone()));
         Ok((resolved, initial, d))
     }
-    pub fn command(&self, program: &str, args: &[String]) -> Result<String, String> {
+    /// The content-addressed key of one extraction: the tool's bytes, its args, every input
+    /// file's content and the env. Shared by `command` and by findings-cache validation.
+    fn extraction(&self, program: &str, args: &[String]) -> Result<Extraction, String> {
         let tool =
             executable(program).ok_or_else(|| format!("cannot resolve executable: {program}"))?;
         // The cached value is the TOOL's stdout, so the key is the tool, its args, every
         // input's content and the env, and NOT this binary: keying on current_exe() made
         // every vibeos-lint rebuild (each merge touching it) miss the whole cache and write
         // a second copy of it (one no-op rebuild: +607 records; fleet ~300G, 2026-11-29).
-        let mut inputs = vec![tool.clone()];
+        // Inputs are keyed by content and file name, not by where they sit: lanes, and the
+        // cells of one lane, hold byte-identical copies at different paths (3,977 per-cell
+        // implib archives on i386 alone, rustconv-speedrun 2026-12-20). An argument naming
+        // one becomes a placeholder, in the key and in the stored output. Only path-like
+        // arguments (with a '/'): a bare name could match unrelated output text.
+        let file = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let (_, tool_stamp, tool_digest) = self.digest(&tool)?;
+        let mut snapshots = vec![(tool.clone(), fs::canonicalize(&tool).map_err(|e| e.to_string())?, tool_stamp)];
+        let mut identities = vec![json!(["tool", file(&tool), tool_digest])];
+        let mut named = Vec::new();
+        let mut key_args = Vec::new();
         for arg in args {
             let p = PathBuf::from(arg);
-            let p = if p.is_absolute() {
-                p
-            } else {
-                self.root.join(p)
-            };
-            if p.is_file() {
-                inputs.push(p)
+            let p = if p.is_absolute() { p } else { self.root.join(p) };
+            if !p.is_file() {
+                key_args.push(self.keyed(arg));
+                continue;
             }
-        }
-        let mut identities = Vec::new();
-        let mut snapshots = Vec::new();
-        for p in &inputs {
-            let (resolved, s, d) = self.digest(p)?;
-            identities.push(json!([p, resolved, d]));
+            let (resolved, s, d) = self.digest(&p)?;
+            if arg.contains('/') {
+                let placeholder = format!("{TOKEN_PREFIX}input-{}@@", named.len());
+                identities.push(json!([placeholder, file(&p), d]));
+                key_args.push(placeholder.clone());
+                named.push((placeholder, arg.clone()));
+            } else {
+                let (path, real) = (p.to_string_lossy(), resolved.to_string_lossy());
+                identities.push(json!([self.keyed(&path), self.keyed(&real), d]));
+                key_args.push(self.keyed(arg));
+            }
             snapshots.push((p, resolved, s));
         }
         let env: std::collections::BTreeMap<_, _> = std::env::vars()
@@ -300,16 +554,113 @@ impl BinaryContext {
                     || k.starts_with("LLVM_")
                     || ["LANG", "LANGUAGE", "PATH", "SYSTEMROOT", "TZ"].contains(&k.as_str())
             })
+            .map(|(k, v)| (k, self.keyed(&v)))
             .collect();
-        let key = hex(json!([
-            "binary-extraction-v2",
-            self.root,
-            program,
-            args,
-            identities,
-            env
+        let key = hex(json!(["binary-extraction-v4", key_args, identities, env]).to_string());
+        Ok(Extraction {
+            tool,
+            key,
+            snapshots,
+            named,
+        })
+    }
+    /// Memoize one binary's RAW findings for one rule (never baseline-filtered: baselines
+    /// and waivers apply after, on every run, so editing one needs no invalidation).
+    ///
+    /// A no-op build used to re-derive every finding from cached extractions: one amd64
+    /// binary lint decompressed, parsed and re-hashed 7.2 GB of disassembly text to reprint
+    /// unchanged findings (137 CPU-s and 355 s of a 447 s no-op build under load,
+    /// 2026-12-12).
+    ///
+    /// The record holds the result and every extraction `f` made, keyed by content (tool
+    /// bytes, args, input bytes, env: `extraction`). A hit requires each recorded
+    /// extraction to re-key identically, plus the same rule identity, root, arch and
+    /// `params`. Nothing is mtime-based. `f` must read ONLY through `self.command`, on the
+    /// calling thread (no rayon inside); a direct file read would go unrecorded.
+    pub fn memo(
+        &self,
+        rule: &str,
+        identity: &str,
+        params: &Value,
+        f: impl FnOnce() -> Result<Value, String>,
+    ) -> Result<Value, String> {
+        if !findings_cache_enabled() {
+            return f();
+        }
+        let dir = self.facts.join("findings-v2");
+        let name = hex(json!([
+            "findings-v2",
+            rule,
+            identity,
+            self.arch,
+            self.keyed(&params.to_string())
         ])
         .to_string());
+        let path = dir.join(format!("{name}.json"));
+        let hit = fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&self.local(&t)).ok())
+            .filter(|v| v["name"] == name.as_str())
+            .filter(|v| {
+                v["calls"].as_array().is_some_and(|calls| {
+                    calls.iter().all(|c| {
+                        let (Some(program), Some(args), Some(key)) =
+                            (c[0].as_str(), c[1].as_array(), c[2].as_str())
+                        else {
+                            return false;
+                        };
+                        let args: Option<Vec<String>> =
+                            args.iter().map(|a| a.as_str().map(str::to_owned)).collect();
+                        args.is_some_and(|args| {
+                            self.extraction(program, &args).is_ok_and(|e| e.key == key)
+                        })
+                    })
+                })
+            });
+        if let Some(v) = hit {
+            if let Ok(f) = File::options().write(true).open(&path) {
+                let _ = f.set_modified(std::time::SystemTime::now()); // eviction by last use
+            }
+            return Ok(v["value"].clone());
+        }
+        let outer = RECORDING.with(|r| r.borrow_mut().replace(Vec::new()));
+        if outer.is_some() {
+            return Err(format!("nested findings memo for {rule}"));
+        }
+        let result = f();
+        let calls = RECORDING
+            .with(|r| r.borrow_mut().take())
+            .unwrap_or_default();
+        let value = result?;
+        let record = json!({"name": name, "rule": rule, "calls": calls, "value": value}).to_string();
+        let Some(record) = self.portable(&record) else {
+            return Ok(value);
+        };
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        static SWEPT: std::sync::Once = std::sync::Once::new();
+        SWEPT.call_once(|| sweep_findings(&dir));
+        let tmp = dir.join(format!(
+            ".{name}.{}.{:?}.tmp",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        fs::write(&tmp, record).map_err(|e| e.to_string())?;
+        fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+        Ok(value)
+    }
+    pub fn command(&self, program: &str, args: &[String]) -> Result<String, String> {
+        let Extraction {
+            tool,
+            key,
+            snapshots,
+            named,
+        } = self.extraction(program, args)?;
+        // A findings memo running on this thread depends on this extraction.
+        RECORDING.with(|r| {
+            if let Some(calls) = r.borrow_mut().as_mut() {
+                calls.push(json!([program, args, key]));
+            }
+        });
         let cell = self
             .commands
             .lock()
@@ -332,7 +683,7 @@ impl BinaryContext {
         };
         let _command_lock = cell.lock().map_err(|_| "binary command lock poisoned")?;
         let value = (|| {
-            let cache = self.root.join(".cache/binary-facts-rust");
+            let cache = self.facts.clone();
             fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
             static SWEPT: std::sync::Once = std::sync::Once::new();
             SWEPT.call_once(|| sweep_if_due(&cache));
@@ -360,10 +711,10 @@ impl BinaryContext {
                         record.display()
                     )
                 })?;
-                let out = v["stdout"]
+                let stored = v["stdout"]
                     .as_str()
                     .ok_or("corrupt binary facts cache stdout")?;
-                if v["key"] != key || v["sha256"] != hex(out) {
+                if v["key"] != key || v["sha256"] != hex(stored) {
                     return Err(format!(
                         "corrupt binary facts cache {}; remove record and retry",
                         record.display()
@@ -374,13 +725,13 @@ impl BinaryContext {
                 if let Ok(f) = File::options().write(true).open(&record) {
                     let _ = f.set_modified(std::time::SystemTime::now());
                 }
-                return Ok(out.into());
+                return Ok(self.local_out(stored, &named));
             }
             let out = checked_command(&self.root, &tool, args)?;
             verify()?;
-            if enabled {
+            if let Some(stored) = self.portable_out(&out, &named).filter(|_| enabled) {
                 let tmp = cache.join(format!(".{key}.{}.tmp", std::process::id()));
-                let payload = json!({"key":key,"stdout":out,"sha256":hex(&out)}).to_string();
+                let payload = json!({"key":key,"stdout":stored,"sha256":hex(&stored)}).to_string();
                 let result = (|| -> Result<(), String> {
                     let mut f = File::create(&tmp).map_err(|e| e.to_string())?;
                     f.write_all(
@@ -510,7 +861,152 @@ fn checked_command(root: &Path, tool: &Path, args: &[String]) -> Result<String, 
 /// a baseline was written.
 pub const UPDATES_BASELINE: &[&str] = &["scan_self_recursive", "rust_ub_deny"];
 
+/// The rules `check --scope arch` runs after a link: each must have read something, and
+/// everything it was to read. The others belong to a build step or a door that names their
+/// inputs, and fail there on a missing one.
+pub const COUNTED: &[&str] = &[
+    "freeldr_size",
+    "scan_ud2",
+    "sacred_primitives",
+    "rust_ub_deny",
+    "scan_self_recursive",
+    "scan_mem_self_calls",
+    "scan_flex_array_panic",
+    "scan_export_thunks",
+    "scan_xchg_ebx_deref",
+    "scan_unresolved_imports",
+    "boot_drivers_installed",
+    "wow64_layer_binding",
+    "scan_import_shadows",
+];
+const EXCEPTIONS: &str = "tools/binary_rule_exceptions.txt";
+
+/// One row of `EXCEPTIONS`: a rule, the arches, a file name (None: the whole rule), why.
+#[derive(Debug, Clone, PartialEq)]
+struct Exception {
+    rule: String,
+    arches: Vec<String>,
+    file: Option<String>,
+    reason: String,
+}
+
+fn parse_exceptions(text: &str) -> Result<Vec<Exception>, String> {
+    let mut rows = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut words = line.split_whitespace();
+        let (rule, arches, file) = (words.next(), words.next(), words.next());
+        let reason = words.collect::<Vec<_>>().join(" ");
+        let (Some(rule), Some(arches), Some(file), false) = (rule, arches, file, reason.is_empty())
+        else {
+            return Err(format!(
+                "{EXCEPTIONS}:{}: want `<rule> <arches> <file or -> <reason>`",
+                i + 1
+            ));
+        };
+        if !COUNTED.contains(&rule) {
+            return Err(format!(
+                "{EXCEPTIONS}:{}: {rule} is not a rule that counts its files",
+                i + 1
+            ));
+        }
+        rows.push(Exception {
+            rule: rule.into(),
+            arches: arches.split(',').map(str::to_owned).collect(),
+            file: (file != "-").then(|| file.to_owned()),
+            reason,
+        });
+    }
+    Ok(rows)
+}
+
+fn exceptions(root: &Path) -> Result<Vec<Exception>, String> {
+    match fs::read_to_string(root.join(EXCEPTIONS)) {
+        Ok(text) => parse_exceptions(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("{EXCEPTIONS}: {e}")),
+    }
+}
+
+/// The row that excuses one file (or, for None, the whole rule) on this arch.
+fn excuse<'a>(
+    rows: &'a [Exception],
+    name: &str,
+    arch: &str,
+    file: Option<&str>,
+) -> Option<&'a Exception> {
+    rows.iter()
+        .find(|r| r.rule == name && r.arches.iter().any(|a| a == arch) && r.file.as_deref() == file)
+}
+
+/// Whether a file `name` could not find is one it should have: not excused by a row.
+pub fn owed(ctx: &BinaryContext, name: &str, missing: &[String]) -> Result<bool, String> {
+    let rows = exceptions(&ctx.root)?;
+    Ok(missing
+        .iter()
+        .any(|f| excuse(&rows, name, &ctx.arch, Some(f)).is_none()))
+}
+
+/// A pass is a pass only if the rule read what it was to read. A rule that already failed
+/// keeps its own verdict.
+fn judge(name: &str, arch: &str, mut out: CheckOutput, rows: &[Exception]) -> CheckOutput {
+    if out.returncode != 0 || !COUNTED.contains(&name) {
+        return out;
+    }
+    let fail = |out: &mut CheckOutput, why: String| {
+        out.stderr
+            .push_str(&format!("COVERAGE: {name} on {arch}: {why}\n"));
+        out.returncode = 2;
+    };
+    let Some(seen) = out.coverage.clone() else {
+        fail(&mut out, "the rule does not say what it read".into());
+        return out;
+    };
+    let row = |file: Option<&str>| excuse(rows, name, arch, file);
+    let missing: Vec<&str> = seen
+        .missing
+        .iter()
+        .map(String::as_str)
+        .filter(|f| row(Some(f)).is_none())
+        .collect();
+    if seen.read == 0 {
+        match row(None) {
+            Some(r) => out
+                .stdout
+                .push_str(&format!("NOT APPLICABLE on {arch}: {}\n", r.reason)),
+            None => fail(
+                &mut out,
+                format!(
+                    "nothing to read, so nothing was judged. fix: ./vibeos-cli build --arch {arch}"
+                ),
+            ),
+        }
+    } else if !missing.is_empty() {
+        let shown = missing
+            .iter()
+            .take(20)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        fail(
+            &mut out,
+            format!(
+                "coverage too low: {} of {} files read, {} missing: {shown}{}. \
+                 fix: ./vibeos-cli build --arch {arch}",
+                seen.read,
+                seen.read + missing.len(),
+                missing.len(),
+                if missing.len() > 20 { ", ..." } else { "" }
+            ),
+        );
+    }
+    out
+}
+
 pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
+    let rows = exceptions(&ctx.root)?;
     for n in names {
         if !RULES.contains(&n.as_str()) {
             return Err(format!("unknown binary rule: {n}"));
@@ -532,9 +1028,12 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "sacred_primitives" => sacred::run(ctx),
             "rust_ub_deny" => warnings::run(ctx),
             "scan_self_recursive" => simple::self_recursive(ctx),
+            "scan_mem_self_calls" => mem_calls::run(ctx),
             "scan_export_thunks" => simple::export_thunks(ctx),
             "scan_xchg_ebx_deref" => simple::xchg_ebx_deref(ctx),
             "scan_unresolved_imports" => imports::run(ctx),
+            "boot_drivers_installed" => boot_drivers::run(ctx),
+            "wow64_layer_binding" => wow64_layer::run(ctx),
             "scan_flex_array_panic" => flex::run(ctx),
             "committed_drift" => drift::run(ctx),
             "verify_layout" => drift::layout(ctx),
@@ -546,14 +1045,22 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "scan_captures" => ir::captures(ctx, &ctx.inputs),
             "scan_ir_mismatch" => ir::mismatch(ctx, &ctx.inputs, ctx.include_declarations),
             "scan_sign_compare_minmax" => sign_compare::run(ctx),
+            "scan_lost_functions" => lost_fns::run(ctx),
             "scan_dropped_shim_members" => shim_members::run(ctx),
+            "scan_import_shadows" => import_shadows::run(ctx),
             _ => unreachable!(),
         }
         .unwrap_or_else(|e| CheckOutput {
             stdout: String::new(),
             stderr: format!("FATAL: {name}: {e}\n"),
             returncode: 2,
+            coverage: None,
         });
+        let output = if ctx.update_baseline {
+            output
+        } else {
+            judge(name, &ctx.arch, output, &rows)
+        };
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!("TIMING\t{name}\t{:.3}", started.elapsed().as_secs_f64());
         }
@@ -572,8 +1079,100 @@ pub fn explain(ctx: &BinaryContext, substring: &str) -> Result<CheckOutput, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn pass() -> CheckOutput {
+        CheckOutput::new("OK\n".into(), 0)
+    }
+
+    #[test]
+    fn a_rule_that_read_nothing_does_not_pass() {
+        let out = judge("scan_ud2", "i386", pass().reading(0, vec![]), &[]);
+        assert_eq!(out.returncode, 2);
+        assert!(out.stderr.contains("nothing to read"), "{}", out.stderr);
+        assert_eq!(
+            judge("scan_ud2", "i386", pass().reading(1, vec![]), &[]).returncode,
+            0
+        );
+    }
+
+    #[test]
+    fn a_counted_rule_must_say_what_it_read() {
+        assert_eq!(judge("scan_ud2", "i386", pass(), &[]).returncode, 2);
+        // One that is not run by `check --scope arch` need not.
+        assert_eq!(judge("scan_captures", "i386", pass(), &[]).returncode, 0);
+    }
+
+    #[test]
+    fn a_missing_file_is_named_and_a_finding_keeps_its_own_verdict() {
+        let gone = || pass().reading(705, vec!["calc.exe".into()]);
+        let out = judge("scan_flex_array_panic", "i386", gone(), &[]);
+        assert_eq!(out.returncode, 2);
+        assert!(
+            out.stderr.contains("705 of 706") && out.stderr.contains("calc.exe"),
+            "{}",
+            out.stderr
+        );
+        let mut found = gone();
+        found.returncode = 1;
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", found, &[]).returncode,
+            1
+        );
+    }
+
+    #[test]
+    fn an_exception_covers_its_own_arch_and_file_only() {
+        let rows = parse_exceptions(
+            "# why\nfreeldr_size i386,arm64 - amd64 only\nscan_flex_array_panic i386 bmfd.dll not asked for\n",
+        )
+        .unwrap();
+        let none = || pass().reading(0, vec![]);
+        let out = judge("freeldr_size", "i386", none(), &rows);
+        assert_eq!(out.returncode, 0);
+        assert!(
+            out.stdout.contains("NOT APPLICABLE on i386: amd64 only"),
+            "{}",
+            out.stdout
+        );
+        assert_eq!(judge("freeldr_size", "amd64", none(), &rows).returncode, 2);
+        let lacks = |f: &str| pass().reading(9, vec![f.into()]);
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", lacks("bmfd.dll"), &rows).returncode,
+            0
+        );
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", lacks("calc.exe"), &rows).returncode,
+            2
+        );
+        assert_eq!(
+            judge("scan_flex_array_panic", "arm64", lacks("bmfd.dll"), &rows).returncode,
+            2
+        );
+    }
+
+    #[test]
+    fn the_committed_exceptions_parse_and_a_row_needs_a_reason() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(!exceptions(&root).unwrap().is_empty());
+        assert!(parse_exceptions("freeldr_size i386 -\n").is_err());
+        assert!(parse_exceptions("no_such_rule i386 - why\n").is_err());
+    }
+
     static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    fn fixture() -> (PathBuf, BinaryContext, PathBuf) {
+    /// A child process writes the script: had this (multithreaded) test process held the
+    /// write fd, another test's fork could inherit it until that child's exec, and running
+    /// the script in that window fails with ETXTBSY ("Text file busy"). `sh` never forks
+    /// while it holds the fd, so nothing else can.
+    fn write_tool(tool: &Path, script: &str) {
+        let ok = std::process::Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+            .arg(tool)
+            .arg(script)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not write the fixture tool");
+    }
+    fn fixture() -> (crate::TestDir, BinaryContext, PathBuf) {
         let root = std::env::temp_dir().join(format!(
             "vibeos-binary-{}-{}",
             std::process::id(),
@@ -582,11 +1181,264 @@ mod tests {
         fs::create_dir_all(root.join("build-amd64")).unwrap();
         let ctx = BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
         let tool = root.join("objdump");
-        use std::os::unix::fs::PermissionsExt;
-        fs::write(&tool, "#!/bin/sh\nprintf x >> \"$1.calls\"\ncat \"$1\"\n").unwrap();
-        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
-        (root, ctx, tool)
+        write_tool(&tool, "#!/bin/sh\nprintf x >> \"$1.calls\"\ncat \"$1\"\n");
+        (crate::TestDir(root), ctx, tool)
     }
+    /// A later process takes a recorded digest while the stamp holds, and hashes again the
+    /// moment anything about the file changes, even with its old length and mtime.
+    #[test]
+    fn a_recorded_digest_is_reused_only_while_the_stamp_holds() {
+        let (root, ctx, _) = fixture();
+        let file = root.join("image.dll");
+        fs::write(&file, "aaaa").unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(60);
+        let set = |t| File::options().write(true).open(&file).unwrap().set_modified(t).unwrap();
+        set(old);
+        std::thread::sleep(Duration::from_millis(2100)); // past the racy window for ctime
+        let (_, _, first) = ctx.digest(&file).unwrap();
+        let dir = ctx.facts.join("digests-v1");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "the digest is recorded");
+
+        // Poison the record: a fresh process that trusts it returns the poisoned value,
+        // which proves the record, not the bytes, answered.
+        let rec = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+        let poisoned = fs::read_to_string(&rec).unwrap().replace(&first, &"0".repeat(64));
+        fs::write(&rec, poisoned).unwrap();
+        let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
+        assert_eq!(fresh().digest(&file).unwrap().2, "0".repeat(64));
+
+        // Same length, same mtime, new bytes: ctime moved, so it hashes again.
+        fs::write(&file, "bbbb").unwrap();
+        set(old);
+        let (_, _, again) = fresh().digest(&file).unwrap();
+        assert_eq!(again, hex("bbbb"));
+    }
+
+    /// Two worktrees with byte-identical images share one store: the second neither runs the
+    /// tool nor reruns a memo, and gets text naming ITS paths. Different bytes still miss.
+    #[test]
+    fn worktrees_share_records_by_content_and_each_reads_its_own_paths() {
+        let (a, ctx_a, _) = fixture();
+        let (b, mut ctx_b, _) = fixture();
+        ctx_b.facts = ctx_a.facts.clone();
+        // A tool that names its input, as objdump does in its header line. Outside both roots,
+        // as the shared toolchain each worktree links to is.
+        let shared = PathBuf::from(format!("{}-tool", a.display()));
+        fs::create_dir_all(&shared).unwrap();
+        let named = shared.join("named");
+        let ok = std::process::Command::new("sh")
+            .args(["-c", "printf '%s' \"$1\" > \"$0\" && chmod 755 \"$0\""])
+            .arg(&named)
+            .arg(format!("#!/bin/sh\nprintf x >> {}\necho \"$1: file format\"\ncat \"$1\"\n", shared.join("calls").display()))
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "could not write the naming tool");
+        let image = |root: &Path, bytes: &str| {
+            let p = root.join("build-amd64/x.dll");
+            fs::write(&p, bytes).unwrap();
+            vec![p.to_string_lossy().into_owned()]
+        };
+        let (args_a, args_b) = (image(&a, "same"), image(&b, "same"));
+        // The same bytes and name elsewhere in A: one record, with this copy's path in it.
+        fs::create_dir_all(a.join("build-amd64/copy")).unwrap();
+        fs::write(a.join("build-amd64/copy/x.dll"), "same").unwrap();
+        let copy = vec![a.join("build-amd64/copy/x.dll").to_string_lossy().into_owned()];
+        let tool_s = named.to_str().unwrap();
+        assert_eq!(ctx_a.command(tool_s, &args_a).unwrap(), format!("{}: file format\nsame", args_a[0]));
+        assert_eq!(ctx_b.command(tool_s, &args_b).unwrap(), format!("{}: file format\nsame", args_b[0]));
+        assert_eq!(ctx_a.command(tool_s, &copy).unwrap(), format!("{}: file format\nsame", copy[0]));
+        assert_eq!(fs::read_to_string(shared.join("calls")).unwrap(), "x", "B and A's copy hit one record");
+        let stored = fs::read_dir(&ctx_a.facts).unwrap().filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().ends_with(".json.zst")).unwrap().path();
+        let text = String::from_utf8(zstd::stream::decode_all(fs::read(stored).unwrap().as_slice()).unwrap()).unwrap();
+        assert!(text.contains("@@vibeos-input-0@@") && !text.contains(a.to_str().unwrap()), "{text}");
+
+        let runs = std::cell::Cell::new(0);
+        let scan = |c: &BinaryContext, args: &Vec<String>| {
+            c.memo("test_rule", "id", &json!({"path": args[0]}), || {
+                runs.set(runs.get() + 1);
+                Ok(json!([args[0], c.command(tool_s, args)?]))
+            })
+            .unwrap()
+        };
+        assert_eq!(scan(&ctx_a, &args_a)[0], args_a[0]);
+        assert_eq!(scan(&ctx_b, &args_b)[0], args_b[0], "B's own path in A's memo");
+        assert_eq!(runs.get(), 1, "B's memo hit A's");
+        image(&b, "other");
+        assert!(scan(&ctx_b, &args_b)[1].as_str().unwrap().ends_with("other"));
+        assert_eq!(runs.get(), 2, "different bytes miss");
+        // Text that already holds the token is computed and returned, but never stored.
+        let odd = image(&b, ROOT_TOKEN);
+        let before = fs::read_dir(&ctx_a.facts).unwrap().count();
+        assert!(ctx_b.command(tool_s, &odd).unwrap().ends_with(ROOT_TOKEN));
+        assert_eq!(fs::read_dir(&ctx_a.facts).unwrap().count(), before + 1, "only its lock");
+    }
+
+    /// A findings memo reruns its computation exactly when something it read changed: an
+    /// input's bytes (even with the old mtime), the tool's bytes, the params or the rule
+    /// identity. Otherwise a fresh process gets the recorded value without running it.
+    #[test]
+    fn findings_memo_reruns_on_any_recorded_input_change() {
+        let (root, ctx, tool) = fixture();
+        let binary = root.join("memo.exe");
+        fs::write(&binary, "bad").unwrap();
+        let args = vec![binary.to_string_lossy().into_owned()];
+        let runs = std::cell::Cell::new(0);
+        let scan = |c: &BinaryContext, identity: &str, params: Value| {
+            c.memo("test_rule", identity, &params, || {
+                runs.set(runs.get() + 1);
+                Ok(json!(c.command(tool.to_str().unwrap(), &args)?))
+            })
+            .unwrap()
+        };
+        let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
+        let p = json!({"path": binary});
+        assert_eq!(scan(&ctx, "id1", p.clone()), "bad");
+        assert_eq!(scan(&fresh(), "id1", p.clone()), "bad");
+        assert_eq!(runs.get(), 1, "an unchanged input must not rerun");
+
+        // Same length and mtime, different bytes: content keys it, not mtime.
+        let old = fs::metadata(&binary).unwrap().modified().unwrap();
+        fs::write(&binary, "nop").unwrap();
+        File::options()
+            .write(true)
+            .open(&binary)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(old))
+            .unwrap();
+        assert_eq!(scan(&fresh(), "id1", p.clone()), "nop");
+        assert_eq!(runs.get(), 2);
+
+        let script = fs::read_to_string(&tool).unwrap();
+        write_tool(&tool, &format!("{script}# v2\n"));
+        assert_eq!(scan(&fresh(), "id1", p.clone()), "nop");
+        assert_eq!(runs.get(), 3, "a changed tool must rerun");
+
+        scan(&fresh(), "id2", p.clone());
+        assert_eq!(runs.get(), 4, "a changed rule identity must rerun");
+        scan(&fresh(), "id2", json!({"path": binary, "explain": true}));
+        assert_eq!(runs.get(), 5, "changed params must rerun");
+        scan(&fresh(), "id2", p.clone());
+        assert_eq!(runs.get(), 5);
+    }
+
+    #[test]
+    fn a_failed_scan_is_not_memoized_and_memos_do_not_nest() {
+        let (root, ctx, _) = fixture();
+        let p = json!({"path": root.join("x")});
+        assert!(ctx.memo("t", "id", &p, || Err("boom".into())).is_err());
+        let runs = std::cell::Cell::new(0);
+        let v = ctx.memo("t", "id", &p, || {
+            runs.set(runs.get() + 1);
+            Ok(json!(1))
+        });
+        assert_eq!(v.unwrap(), json!(1));
+        assert_eq!(
+            runs.get(),
+            1,
+            "the failure must not have been recorded as a result"
+        );
+        let nested = ctx.memo("outer", "id", &p, || {
+            ctx.memo("inner", "id", &p, || Ok(json!(0)))
+        });
+        assert!(nested.unwrap_err().contains("nested"));
+    }
+
+    /// The memoized rules' identity is their own module plus `binary.rs`, `regexes.rs` and
+    /// the lockfile. A rule that starts calling another crate module must add it there, unless
+    /// no finding can depend on it: `width` only sets how many workers scan at once.
+    #[test]
+    fn memo_rules_cover_their_modules() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for rule in ["simple", "flex", "ud2", "sacred"] {
+            let text = fs::read_to_string(src.join(format!("binary/{rule}.rs"))).unwrap();
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            for (at, _) in code.match_indices("crate::") {
+                let module: String = code[at + 7..]
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
+                assert!(
+                    ["binary", "regexes", "width"].contains(&module.as_str()),
+                    "binary/{rule}.rs reaches crate::{module}, which its memo identity omits"
+                );
+            }
+            assert!(
+                !code.contains("super::"),
+                "binary/{rule}.rs reaches a sibling via super::"
+            );
+        }
+    }
+
+    /// What a memoized rule's result may depend on, each tried on the real rule function:
+    /// `scan(ctx, identity, tool, binary)` returns its findings, which must differ between the
+    /// `clean` and the `bad` tool output.
+    pub(crate) fn assert_memo_misses_on_every_input(
+        clean: &str,
+        bad: &str,
+        scan: &dyn Fn(&BinaryContext, &str, &str, &Path) -> Value,
+    ) {
+        let (root, ctx, tool) = fixture();
+        let bin = root.join("build-amd64/x.dll");
+        fs::write(&bin, bad).unwrap();
+        // The rules pass options first; the fixture tool prints its last argument's file.
+        let script = "#!/bin/sh\nfor f; do :; done\ncat \"$f\"\n";
+        write_tool(&tool, script);
+        let t = tool.to_str().unwrap();
+        let records = || fs::read_dir(ctx.facts.join("findings-v2")).map_or(0, |d| d.count());
+        let fresh = || BinaryContext::new(root.clone(), root.join("build-amd64"), "amd64".into());
+        let found = scan(&ctx, "rule v1", t, &bin);
+        assert_eq!(records(), 1);
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), found, "a remembered finding is reported");
+
+        // The record answers, not a rescan: a poisoned one comes back as poisoned.
+        let path = fs::read_dir(ctx.facts.join("findings-v2")).unwrap().next().unwrap().unwrap().path();
+        let good = fs::read_to_string(&path).unwrap();
+        let mut poisoned: Value = serde_json::from_str(&good).unwrap();
+        poisoned["value"] = json!("poisoned");
+        fs::write(&path, poisoned.to_string()).unwrap();
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), "poisoned", "the record is what answers");
+
+        // Rule or allowlist: both are source of the rule's module, so both are its identity.
+        assert_eq!(scan(&fresh(), "rule v2", t, &bin), found, "a changed rule rescans");
+        assert_eq!(records(), 2);
+        // The disassembler: other bytes, so the poisoned record no longer applies.
+        write_tool(&tool, &format!("{script}# v2\n"));
+        assert_eq!(scan(&fresh(), "rule v1", t, &bin), found, "a changed tool rescans");
+        // The binary, with its old mtime.
+        let old = fs::metadata(&bin).unwrap().modified().unwrap();
+        fs::write(&bin, clean).unwrap();
+        File::options().write(true).open(&bin).unwrap().set_modified(old).unwrap();
+        assert_ne!(scan(&fresh(), "rule v1", t, &bin), found, "a changed binary rescans");
+    }
+
+    #[test]
+    fn a_rule_identity_covers_code_and_leaves_out_only_the_closing_test_module() {
+        let id = |s: &str| rule_identity(&[("r.rs", s.as_bytes())]);
+        let base = "const ALLOW: &[&str] = &[\"a\"];\n";
+        let tests = |body: &str| format!("\n#[cfg(test)]\nmod tests {{\n    {body}\n}}\n");
+        assert_eq!(id(&format!("{base}{}", tests("x"))), id(&format!("{base}{}", tests("y"))));
+        assert_ne!(id(base), id(&base.replace("\"a\"", "\"a\", \"b\"")), "an allowlist edit");
+        assert_ne!(
+            id(&format!("{base}{}fn f() {{}}\n", tests("x"))),
+            id(&format!("{base}{}fn g() {{}}\n", tests("x"))),
+            "code after the test module"
+        );
+        for (name, source) in [
+            ("binary", &include_bytes!("binary.rs")[..]),
+            ("ud2", &include_bytes!("binary/ud2.rs")[..]),
+            ("sacred", &include_bytes!("binary/sacred.rs")[..]),
+        ] {
+            assert!(without_tests(source).len() < source.len(), "{name}: its tests are left out");
+        }
+        let ud2 = without_tests(include_bytes!("binary/ud2.rs"));
+        let ud2 = std::str::from_utf8(ud2).unwrap();
+        for list in ["EXPECTED_UD2", "EXPECTED_SPIN", "NORETURN_CALLEES", "fn known_driver"] {
+            assert!(ud2.contains(list), "scan_ud2's identity must hold {list}");
+        }
+    }
+
     #[test]
     fn content_cache_revalidates_bytes_and_tools() {
         let (root, ctx, tool) = fixture();
@@ -618,7 +1470,6 @@ mod tests {
             fresh.command(tool.to_str().unwrap(), &args).unwrap(),
             "changed"
         );
-        let _ = fs::remove_dir_all(root);
     }
     #[test]
     fn the_cache_sweep_evicts_unused_then_oldest_and_spares_held_records() {
@@ -700,7 +1551,6 @@ mod tests {
             records, 1,
             "the second call hit, so there is still one record"
         );
-        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -726,7 +1576,6 @@ mod tests {
             .command(tool.to_str().unwrap(), &args)
             .unwrap_err()
             .contains("invalid PE"));
-        let _ = fs::remove_dir_all(root);
     }
     #[test]
     fn corpus_prunes_before_descent_and_keeps_each_scanners_policy() {
@@ -747,6 +1596,5 @@ mod tests {
         let default = ctx.binaries(SUFFIXES, STAGING).unwrap();
         assert_eq!(default.len(), 3);
         assert!(default.iter().any(|p| p.ends_with("boot/staging/copy.exe")));
-        let _ = fs::remove_dir_all(root);
     }
 }

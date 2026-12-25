@@ -61,6 +61,7 @@ from .call_seal import (
     unseal_calls,
 )
 from .callgraph import extract_call_graph, topological_sort
+from .cast_precedence import parenthesize_cast_targets
 from .catalog import build_catalog, print_catalog_stats
 from .checker import check_all_targets, print_check_report
 from .config import (
@@ -72,14 +73,14 @@ from .config import (
     NTOSKRNL_DIR,
     REACTOS_ROOT,
     RUST_DIR,
-    RUSTCONV_RESPONSES_DIR,
     SHELL32_ISLAND_FILES,
     TARGETS,
     cost_usd,
+    default_model,
     detect_target,
-    get_backend,
     make_user_dll_target,
 )
+from .config import responses_dir as config_responses_dir
 from .cpp_bridge import validate_reference, write_bridge
 from .cpp_com import (
     KEPT_DIAGNOSTICS_STRIPPED,
@@ -171,7 +172,6 @@ from .resolver import print_resolve_result, resolve
 from .resolver import resolve as file_resolve
 from .response_cache import (
     PREAMBLE_KEY,
-    RESPONSES_DIR,
     ExactBodyTranslationMemory,
     ResponseCache,
     bank_base,
@@ -179,6 +179,7 @@ from .response_cache import (
     require_no_namespace_rebuy,
 )
 from .response_cache import _hash as _response_body_hash
+from .response_cache import responses_dir as response_cache_dir
 from .scanner import _CPP_SUFFIXES, print_scan_result, scan_file
 from .seh_classifier import classify_directory, classify_file, print_classification, to_json
 from .sink import (
@@ -191,7 +192,13 @@ from .sink import (
 from .spec_parser import parse_spec
 from .stitcher import stitch_file
 from .table_audit import audit_tables
-from .vtbl_gen import VtblResolveError, find_vtbl_tables
+from .vtbl_gen import (
+    VtblArityError,
+    VtblResolveError,
+    find_vtbl_tables,
+    int_defines,
+    widl_headers,
+)
 from .wide_seal import (
     WideSealError,
     render_wide_statics,
@@ -240,6 +247,41 @@ def _strip_vtbl_statics(rust: str) -> str:
             if depth <= 0 and ln.rstrip().endswith(";"):
                 dropping = False
             continue
+        out.append(ln)
+    return "\n".join(out)
+
+
+# The stdcall-family conventions a C function pointer can carry. WINAPIV is cdecl, so it is
+# deliberately absent.
+_STDCALL_PTR_CONV = r"(?:WINAPI|CALLBACK|APIENTRY|NTAPI|__stdcall|STDMETHODCALLTYPE|PASCAL)"
+
+
+def _c2rust_fnptr_static_abi(rust: str, c_text: str) -> str:
+    """Give a c2rust function-pointer static the C's own calling convention.
+
+    c2rust runs for a 64-bit target, where `WINAPI` expands to nothing, so it spells every
+    function pointer `unsafe extern "C" fn`. On i386 that is a real ABI bug, not a spelling:
+    advpack's `static HRESULT (WINAPI *pExtract)(SESSION*, LPCSTR)` came out cdecl, and
+    calling cabinet's stdcall `Extract` through it leaves 8 bytes on the stack every call.
+    A static whose C declarator is `(<stdcall-family> *name)` gets `extern "system"`, which is
+    stdcall on i386 and the platform C ABI elsewhere -- exactly what WINAPI means.
+    """
+    names = {
+        m.group(1)
+        for m in re.finditer(rf"\(\s*{_STDCALL_PTR_CONV}\s*\*\s*([A-Za-z_]\w*)\s*\)", c_text)
+    }
+    if not names:
+        return rust
+    out: list[str] = []
+    current: str | None = None
+    for ln in rust.splitlines():
+        m = re.match(r"\s*(?:pub\s+)?static(?:\s+mut)?\s+([A-Za-z_]\w*)\s*:", ln)
+        if m:
+            current = m.group(1) if m.group(1) in names else None
+        if current:
+            ln = ln.replace('extern "C" fn', 'extern "system" fn')
+            if ln.rstrip().endswith(";"):
+                current = None
         out.append(ln)
     return "\n".join(out)
 
@@ -353,7 +395,7 @@ MODEL_ALIASES = {
 def resolve_model(model_str: str | None) -> str:
     """Resolve model name, supporting aliases."""
     if not model_str:
-        return DEFAULT_MODELS[get_backend()]
+        return default_model()
     return MODEL_ALIASES.get(model_str, model_str)
 
 
@@ -941,6 +983,26 @@ def _preamble_has_translatable_content(preamble_src: str, tu_text: str | None = 
             prefix = r"\s+".join(map(re.escape, stripped.split()))
             if re.search(rf"^\s*{prefix}\s+(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\(", tu_text, re.M):
                 continue
+        # A specifier macro the TU only uses to head its function definitions (loadperf
+        # stubs.c: `#define LOADPERF_FUNCTION DWORD WINAPI`, then `LOADPERF_FUNCTION\n
+        # BackupPerfRegistryToFileW(...)`). The functions are translated with it expanded,
+        # so it has no Rust rendering of its own; the model said "no declarations to emit"
+        # in prose, which does not parse, and the TU went to NO BODY twice with 8/8 bodies.
+        d = re.match(
+            r"^#\s*define\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*)$", stripped
+        )
+        if d and tu_text is not None:
+            name = re.escape(d.group(1))
+            uses = [
+                u
+                for u in re.finditer(rf"(?<![\w#]){name}\b", tu_text)
+                if not re.search(r"#\s*define\s+$", tu_text[max(0, u.start() - 40) : u.start()])
+            ]
+            if uses and all(
+                re.match(rf"{name}\s+(?:[A-Za-z_]\w*\s+)*[A-Za-z_]\w*\s*\(", tu_text[u.start() :])
+                for u in uses
+            ):
+                continue
         return True  # any surviving token => real content
     return False
 
@@ -1355,6 +1417,8 @@ def _unseal_worker(
     rust = escape_nonascii_byte_strings(rust)
     # wine's `priv` (a reserved Rust keyword) as a parameter or local does not parse.
     rust = raw_reserved_keywords(rust)
+    # C's `(int)x << n` as `x as c_int << n` does not parse (`<` opens generics after `as`).
+    rust = parenthesize_cast_targets(rust)
     # Sealed tokens the model omitted that live only in code the build never executes
     # (`#if`-disabled arms, DUMMY_PSEH except-blocks). Accepted, but printed: relaxing a
     # guarantee silently is the failure mode sealing exists to prevent (dead_regions.py).
@@ -1607,6 +1671,22 @@ def cmd_difftest_gen(args):
     return 0
 
 
+def _crate_package_name(arg: str) -> str:
+    """A cargo package name from a package name OR a crate directory.
+
+    `crate-repair sdk/lib/rust/jscript-rust` reached cargo as `-p sdk/lib/rust/jscript-rust`
+    and died on "invalid character `/` in package name" after a full workspace scan. A
+    directory holding a Cargo.toml is read for its `[package] name`.
+    """
+    toml = Path(arg) / "Cargo.toml"
+    if not toml.is_file():
+        return arg
+    m = re.search(r'(?ms)^\[package\].*?^name\s*=\s*"([^"]+)"', toml.read_text())
+    if m is None:
+        raise SystemExit(f"crate-repair: {toml} has no [package] name")
+    return m.group(1)
+
+
 def cmd_crate_repair(args):
     """Close the mechanical rustc roots of a whole crate deterministically, for $0.
 
@@ -1616,8 +1696,9 @@ def cmd_crate_repair(args):
     >=2 targets independently propose the identical replacement — a cast inferred
     from one arch bakes that arch's width and silently breaks the other two.
     """
+    crate = _crate_package_name(args.crate)
     session = crate_repair.repair_crate(
-        args.crate,
+        crate,
         root=RUST_DIR,
         targets=args.arches,
         rules=args.rules,
@@ -1629,7 +1710,7 @@ def cmd_crate_repair(args):
         features=args.features.split(",") if args.features else (),
     )
     crate_repair.print_session(session, as_json=args.json)
-    if session.status in ("regressed", "max_passes"):
+    if session.status in ("regressed", "masked", "max_passes"):
         sys.exit(1)
 
 
@@ -2258,6 +2339,14 @@ def _already_translated(
     return where, len(hits), len(c_names)
 
 
+class _CommaAppend(argparse.Action):
+    """A string option whose repeats join with commas: `--fn a --fn b,c` -> "a,b,c"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        prev = getattr(namespace, self.dest, None)
+        setattr(namespace, self.dest, f"{prev},{values}" if prev else values)
+
+
 def _unmatched_fn_names(fn_arg: str, found: set[str]) -> set[str]:
     """`--fn` names (comma-separated) that matched in NO translated file."""
     return {n.strip() for n in fn_arg.split(",") if n.strip()} - found
@@ -2576,7 +2665,12 @@ def cmd_translate(args):
         spec = {}
     catalog_fn_names = set(catalog.functions.keys())
 
-    model = resolve_model(args.model)
+    if getattr(args, "deterministic_only", False) and not args.model:
+        # This run buys nothing, so the model is only a label: the same Haiku name a paid
+        # default run would carry, never the NoDefaultModel refusal (no key is needed).
+        model = DEFAULT_MODELS["claude"]
+    else:
+        model = resolve_model(args.model)
     mode = getattr(args, "mode", "idiomatic")
     # `use_claude` here means "this backend takes a separate system prompt"
     # (Claude cached block / DeepSeek system message). Gemini gets the rules
@@ -2733,6 +2827,7 @@ def cmd_translate(args):
         print(f"{'=' * 60}", file=sys.stderr)
 
         capped = False  # set if --cost-cap is hit mid-file
+        vtbl_defines: dict[str, int] = {}  # the TU's integer -D, set from its profile below
         scan = scan_file(c_file)
         if c_file.suffix.lower() == ".c":
             validate_reference(c_file)
@@ -2765,6 +2860,7 @@ def cmd_translate(args):
                     file=sys.stderr,
                 )
             print(f"  [substrate] {derived.module.name}: profile audit passed", file=sys.stderr)
+            vtbl_defines = int_defines(derived.module.definitions)
             # The COM vtbl tables are generated AFTER every body is bought, and an
             # unresolvable slot order refuses there -- with the money already spent. winhttp's
             # request.c paid $0.22 for 139 bodies and then refused on IWinHttpRequestVtbl
@@ -2775,9 +2871,13 @@ def cmd_translate(args):
                 find_vtbl_tables(
                     c_file,
                     rust_sources=sorted(_pre_dir.glob("types*.rs")) if _pre_dir.is_dir() else [],
-                    c_headers=sorted(c_file.parent.glob("*.h")),
+                    c_headers=sorted(c_file.parent.glob("*.h"))
+                    + widl_headers(c_file, REACTOS_ROOT),
+                    defines=vtbl_defines,
                 )
-            except VtblResolveError as e:
+            # An arity refusal is as final as a resolve refusal: effect.c's undecidable
+            # `#if` inside a table came out as a traceback that stopped the whole run.
+            except (VtblResolveError, VtblArityError) as e:
                 raise ValueError(
                     f"{c_file.name}: refusing BEFORE payment -- its COM vtbl tables cannot be "
                     f"generated, so the bodies could not be assembled:\n{e}\n  Derive the "
@@ -3664,7 +3764,7 @@ def cmd_translate(args):
         partial_replayed: set[str] = set()
         partial_rejects: dict[str, str] = {}
         if cpp_com_mode and not no_resume:
-            run_dirs = sorted(RESPONSES_DIR.glob(f"*-{c_file.name}"), reverse=True)
+            run_dirs = sorted(response_cache_dir().glob(f"*-{c_file.name}"), reverse=True)
             for dep in sorted_deps:
                 if (
                     dep.name in deterministic_workers
@@ -4089,7 +4189,29 @@ def cmd_translate(args):
                             )
                             cache.put_rejected(dp.name, r.rust_code, str(error))
                             parallel_errors.append(str(error))
-                            print(f"  [{fi}] {dp.name} AUDIT REJECT: {error}", file=sys.stderr)
+                            # A rejected body was BILLED: count it, and let it reach the cap.
+                            # Skipping it put the DX batch's $0.0236 of rejects in the ledger
+                            # but not in "Total spent", so --cost-cap could overshoot ~7%.
+                            running_cost += cost_usd(
+                                model,
+                                r.input_tokens,
+                                r.output_tokens,
+                                r.cache_read_tokens,
+                                cache_write_tokens=r.cache_write_tokens,
+                            )
+                            print(
+                                f"  [{fi}] {dp.name} AUDIT REJECT: {error}"
+                                f"  [running ${running_cost:.4f}]",
+                                file=sys.stderr,
+                            )
+                            if cost_cap is not None and running_cost >= cost_cap:
+                                stop.set()
+                                capped = True
+                                print(
+                                    f"  ⛔ COST CAP ${running_cost:.2f} ≥ ${cost_cap:.2f} "
+                                    f"— halting new calls",
+                                    file=sys.stderr,
+                                )
                             continue
                         translated[dp.name] = body
                         # The cache keeps the RAW sealed reply: it is what the model said,
@@ -4387,10 +4509,28 @@ def cmd_translate(args):
                         **_result_fields(result, elapsed_ms),
                     )
                     sequential_errors.append(str(error))
+                    # The final rejected attempt was billed too (earlier ones are counted
+                    # in the retry loop): count it, and honour the cap before moving on.
+                    running_cost += cost_usd(
+                        model,
+                        result.input_tokens,
+                        result.output_tokens,
+                        result.cache_read_tokens,
+                        cache_write_tokens=result.cache_write_tokens,
+                    )
                     print(
-                        f"  [{func_idx}] {dep.name} AUDIT REJECT: {error}",
+                        f"  [{func_idx}] {dep.name} AUDIT REJECT: {error}"
+                        f"  [running ${running_cost:.4f}]",
                         file=sys.stderr,
                     )
+                    if cost_cap is not None and running_cost >= cost_cap:
+                        print(
+                            f"  ⛔ COST CAP HIT: ${running_cost:.2f} ≥ ${cost_cap:.2f} after "
+                            f"{dep.name}",
+                            file=sys.stderr,
+                        )
+                        capped = True
+                        break
                     continue
                 translated[dep.name] = body
                 # Persist the RAW sealed reply for cross-run resume (see the parallel path).
@@ -4719,6 +4859,9 @@ def cmd_translate(args):
         # 149/149 with our hand-written tables), so let it own them exclusively.
         if c2rust_preamble.strip():
             c2rust_preamble = _strip_vtbl_statics(c2rust_preamble)
+            c2rust_preamble = _c2rust_fnptr_static_abi(
+                c2rust_preamble, c_file.read_text(errors="replace")
+            )
 
         # c2rust DATA preamble wins over the LLM's: prepend the compiler-exact
         # static/const tables, and strip any LLM-emitted item with the same name
@@ -4928,7 +5071,8 @@ def cmd_translate(args):
         vtbls = find_vtbl_tables(
             c_file,
             rust_sources=_islands,
-            c_headers=sorted(c_file.parent.glob("*.h")),
+            c_headers=sorted(c_file.parent.glob("*.h")) + widl_headers(c_file, REACTOS_ROOT),
+            defines=vtbl_defines,
         )
         # A real `static` item only: the preamble's own `// static IShellPropSheetExtVtbl
         # efvtIShellPropSheetExt: skipped` note matched a bare `NAME:` and deskadp shipped all
@@ -5404,7 +5548,7 @@ def cmd_body_audit(args):
 
 def cmd_bank_audit(args):
     """Report paid translation output that never made it into the tree."""
-    responses = Path(args.responses) if args.responses else RUSTCONV_RESPONSES_DIR
+    responses = Path(args.responses) if args.responses else config_responses_dir()
     rust_root = Path(args.tree) if args.tree else RUST_DIR
     if not responses.is_dir():
         raise ValueError(f"no response bank at {responses}")
@@ -5435,7 +5579,9 @@ def _c2rust_renamed_definitions(code: str, expected: set[str]) -> str:
     return code
 
 
-def main():
+def build_parser() -> argparse.ArgumentParser:
+    """The whole rustconv CLI, every subcommand: main() parses with it, and the tests walk
+    it (no paid subcommand may default to a non-Haiku model)."""
     parser = argparse.ArgumentParser(
         prog="rustconv",
         description="C-to-Rust translation pipeline for ReactOS ntoskrnl",
@@ -5526,7 +5672,9 @@ def main():
         "crate-repair",
         help="Bounded deterministic repair of a whole-crate cargo check (no LLM)",
     )
-    p.add_argument("crate", help="cargo package name, e.g. wkssvc-rust")
+    p.add_argument(
+        "crate", help="cargo package name (wkssvc-rust) or its directory (sdk/lib/rust/wkssvc-rust)"
+    )
     p.add_argument(
         "--arches",
         nargs="+",
@@ -5636,7 +5784,7 @@ def main():
     p = sub.add_parser("semdiff", help="Find C↔Rust semantic/behavioral divergences (LLM)")
     p.add_argument("file", help="C source file (.c)")
     p.add_argument("--rust", default=None, help="Rust file (.rs); auto-located by stem if omitted")
-    p.add_argument("--model", default="deepseek", help="Model (default deepseek-v4-pro)")
+    p.add_argument("--model", default="haiku", help="Model (default haiku)")
     p.add_argument("--only", default=None, help="Comma-separated function names to diff")
     p.add_argument("--max-fns", type=int, default=None, help="Cap number of functions diffed")
     p.add_argument("--no-cache", action="store_true", help="Ignore per-pair response cache")
@@ -5946,7 +6094,10 @@ def main():
     p.add_argument(
         "--fn",
         dest="fn",
-        help="Translate only this function, or a comma-separated bounded worker set",
+        # Repeats accumulate: as a plain `store`, `--fn a --fn b` silently kept only `b`, and
+        # a subset buy went out with one function of ten (the --skip-fn trap, again).
+        action=_CommaAppend,
+        help="Translate only this function, or a comma-separated bounded worker set. Repeatable.",
     )
     p.add_argument(
         "--skip-fn",
@@ -6119,7 +6270,11 @@ def main():
 
     port_mod.add_parser(sub)
     fn_alias_audit.add_parser(sub)
+    return parser
 
+
+def main():
+    parser = build_parser()
     args = parser.parse_args()
 
     commands = {

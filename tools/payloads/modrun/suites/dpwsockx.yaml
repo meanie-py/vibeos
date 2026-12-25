@@ -1,0 +1,31 @@
+# dpwsockx (dll/directx/wine/dpwsockx -> dpwsockx-rust), DirectPlay's TCP/IP service provider.
+# The probe plays dplayx: its own IDirectPlaySP stores the SP and player data and logs every
+# call, and it drives the callback table SPInit fills -- GetCaps both ways, every stub, Open
+# (the SP's listening sockets and thread), local and remote players, groups and their
+# connection-reference red-black trees (walked and printed sorted), and real UDP and TCP sends
+# to sockets the probe owns, whose bytes it prints.
+# One probe (probes/dpwsockx.c), staged twice: as dpwsockx_c.exe it loads the pre-flip C
+# (dpwsockx_c.dll, from c_oracle.cmake) beside it, under any other name the system dpwsockx.dll.
+# Both print values only, so the outputs must match byte for byte.
+module: dpwsockx
+variants:
+  c: '%SystemRoot%\bin\modrun\dpwsockx_c.exe'
+  rust: '%SystemRoot%\bin\modrun\dpwsockx_probe.exe'
+ninja: [dpwsockx_c]
+stage:
+  - {src: 'tools/payloads/modrun/probes/dpwsockx-{arch}.exe', dest: bin/modrun/dpwsockx_c.exe}
+  - {src: 'tools/payloads/modrun/probes/dpwsockx-{arch}.exe', dest: bin/modrun/dpwsockx_probe.exe}
+  - {src: 'build-{arch}/dll/directx/wine/dpwsockx/dpwsockx_c.dll', dest: bin/modrun/dpwsockx_c.dll}
+cases:
+  - id: logic
+    expect: ['init tcpip hr=00000000', 'Open hr=00000000', 'accepted 1', 'probe done']
+    timeout: 180
+  # Removing a group's LAST reference to a connection. The C finds the ref in the group's
+  # tree and then rb_removes it from the PLAYER's -- the tree its loop is walking -- so the
+  # group keeps a freed node and the player's tree is rewired around one it never held. The
+  # Rust removes it from the group's tree.
+  - id: invalid
+    args: invalid
+    expect: ['g10 refs 2', 'probe done']
+    timeout: 180
+    xfail: "the C rb_removes the group's last connection ref from the player's tree (RemovePlayerFromGroup), leaving a freed node in the group's"

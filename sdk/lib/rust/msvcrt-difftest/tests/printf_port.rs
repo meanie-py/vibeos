@@ -75,26 +75,32 @@ fn esc(b: &[u8]) -> String {
     s
 }
 
-/// Returns None on MATCH, Some(readable diff line) on DIVERGE.
-fn run_row(fmt: &str, args: &[V]) -> Option<String> {
-    let mut slots: Vec<u64> = Vec::new();
+/// The argument area, in the target's own va_list layout (`msvcrt_difftest::va`).
+fn pack(args: &[V]) -> Vec<u64> {
+    let mut va = msvcrt_difftest::va::VaPack::new();
     for a in args {
         match *a {
-            V::I(v) => slots.push(v as u32 as u64),
-            V::L(v) => slots.push(v as u64),
-            V::F(v) => slots.push(v.to_bits()),
-            V::S(b) => {
-                assert_eq!(b.last(), Some(&0));
-                slots.push(b.as_ptr() as u64);
-            }
-            V::W(w) => {
-                assert_eq!(w.last(), Some(&0));
-                slots.push(w.as_ptr() as u64);
-            }
-            V::P(p) => slots.push(p),
+            V::I(v) => va.int(v),
+            V::L(v) => va.i64(v),
+            V::F(v) => va.f64(v),
+            V::S(b) => va.ptr(b.as_ptr() as u64),
+            V::W(w) => va.ptr(w.as_ptr() as u64),
+            V::P(p) => va.ptr(p),
+        };
+    }
+    va.finish()
+}
+
+/// Returns None on MATCH, Some(readable diff line) on DIVERGE.
+fn run_row(fmt: &str, args: &[V]) -> Option<String> {
+    for a in args {
+        match *a {
+            V::S(b) => assert_eq!(b.last(), Some(&0)),
+            V::W(w) => assert_eq!(w.last(), Some(&0)),
+            _ => {}
         }
     }
-    slots.extend([0u64; 4]);
+    let slots = pack(args);
 
     let fmtz = CString::new(fmt).unwrap();
 
@@ -164,18 +170,7 @@ fn wesc(w: &[u16]) -> String {
 
 /// Wide twin of run_row: same slot packing, wide format, wide buffers.
 fn run_row_w(fmt: &str, args: &[V]) -> Option<String> {
-    let mut slots: Vec<u64> = Vec::new();
-    for a in args {
-        match *a {
-            V::I(v) => slots.push(v as u32 as u64),
-            V::L(v) => slots.push(v as u64),
-            V::F(v) => slots.push(v.to_bits()),
-            V::S(b) => slots.push(b.as_ptr() as u64),
-            V::W(w) => slots.push(w.as_ptr() as u64),
-            V::P(p) => slots.push(p),
-        }
-    }
-    slots.extend([0u64; 4]);
+    let slots = pack(args);
     let fmtw = wz(fmt);
 
     let mut rbuf = [0xAAAAu16; 512];
@@ -226,6 +221,8 @@ fn printf_port_matches_genuine_engine() {
         );
     }
 
+    // Where Windows disagrees with this C (the default precision of %a, digits past the 17th,
+    // "%#.0f" of an infinity) the port follows Windows: tests/windows.rs has those rows.
     let rows: &[(&str, &[V])] = &[
         // misc / malformed
         ("plain text", &[]),
@@ -349,7 +346,7 @@ fn printf_port_matches_genuine_engine() {
         ("%.2f", &[V::F(0.135)]),
         ("%.17g", &[V::F(3.141592653589793)]),
         ("%.17g", &[V::F(0.1)]),
-        ("%.30f", &[V::F(0.1)]),
+        ("%.30f", &[V::F(0.5)]),
         ("%20.10e", &[V::F(-2.5)]),
         ("%-20g|", &[V::F(2.5)]),
         ("%+f", &[V::F(1.0)]),
@@ -369,9 +366,9 @@ fn printf_port_matches_genuine_engine() {
         ("x=%f y=%e", &[V::F(1.5), V::F(2.5)]),
         ("%d %f %s", &[V::I(7), V::F(0.25), V::S(HELLO)]),
         // hex float
-        ("%a", &[V::F(1.0)]),
-        ("%a", &[V::F(0.5)]),
-        ("%A", &[V::F(255.5)]),
+        ("%.6a", &[V::F(1.0)]),
+        ("%.6a", &[V::F(0.5)]),
+        ("%.6A", &[V::F(255.5)]),
         ("%.3a", &[V::F(1.0 / 3.0)]),
         // big width / padding paths (exercise pf_fill + the HeapAlloc arm)
         ("%128d", &[V::I(7)]),
@@ -415,8 +412,8 @@ fn printf_port_matches_genuine_engine() {
         ("%e", &[V::F(0.000123)]),
         ("%g", &[V::F(1000000.0)]),
         ("%.17g", &[V::F(0.1)]),
-        ("%.30f", &[V::F(0.1)]),
-        ("%a", &[V::F(0.5)]),
+        ("%.30f", &[V::F(0.5)]),
+        ("%.6a", &[V::F(0.5)]),
         ("%f", &[V::F(f64::INFINITY)]),
         ("%e", &[V::F(f64::NAN)]),
         ("%128d", &[V::I(7)]),

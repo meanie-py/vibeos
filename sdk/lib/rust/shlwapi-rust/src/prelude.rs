@@ -153,7 +153,7 @@ pub const VT_UI4: i32 = 0x13; // clang, ordinal.c
 pub const VT_UINT: i32 = 0x17; // clang, ordinal.c
 // ==== end port facts ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn IUnknown_CPContainerInvokeParam(container: *mut IUnknown, riid: *const IID, dispId: DISPID, buffer: *mut VARIANTARG, cParams: DWORD, ...) -> HRESULT;
     pub fn SHPackDispParams(params: *mut DISPPARAMS, args: *mut VARIANTARG, cnt: UINT, ...) -> HRESULT;
@@ -534,6 +534,13 @@ extern "system" {
 }
 // ==== end port resolve ====
 
+// hand: ShellMessageBoxA (Wine 40807ae7)
+extern "system" {
+    pub fn LoadStringA(hInstance: HINSTANCE, uID: UINT, lpBuffer: LPSTR, cchBufferMax: ::core::ffi::c_int) -> ::core::ffi::c_int;
+    pub fn FormatMessageA(dwFlags: DWORD, lpSource: LPCVOID, dwMessageId: DWORD, dwLanguageId: DWORD, lpBuffer: LPSTR, nSize: DWORD, Arguments: *mut va_list) -> DWORD;
+    pub fn MessageBoxA(hWnd: HWND, lpText: LPCSTR, lpCaption: LPCSTR, uType: UINT) -> ::core::ffi::c_int;
+}
+
 // ==== port resolve: cross-TU definitions (generated) ====
 pub use crate::shlwapi::path::PathCombineA;
 pub use crate::shlwapi::path::PathCombineW;
@@ -713,7 +720,7 @@ pub type PTCH = LPWSTR;
 // ==== end UNICODE TCHAR family ====
 
 // ==== port macros: SDK header macros, lowered from the preprocessor's own expansion (generated -- re-run `rustconv port macros`) ====
-#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { ($p0 & 0xFFFF) }; } // gen:cf237b6d05e9
+#[macro_export] macro_rules! HRESULT_CODE { ($p0:expr $(,)?) => { (::win32macros_rust::c_arith::c_and($p0, 0xFFFFi32)) }; } // gen:1686272814c2
 #[macro_export] macro_rules! IQueryAssociations_GetKey { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr $(,)?) => { ((*(*$p0).lpVtbl).GetKey).unwrap_unchecked()((($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _)) }; } // gen:76942a27d739
 #[macro_export] macro_rules! IQueryAssociations_GetString { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr, $p5:expr $(,)?) => { ((*(*$p0).lpVtbl).GetString).unwrap_unchecked()((($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _), (($p5) as _)) }; } // gen:29cbe7992cf3
 #[macro_export] macro_rules! IQueryAssociations_Init { ($p0:expr, $p1:expr, $p2:expr, $p3:expr, $p4:expr $(,)?) => { ((*(*$p0).lpVtbl).Init).unwrap_unchecked()((($p0) as _), (($p1) as _), (($p2) as _), (($p3) as _), (($p4) as _)) }; } // gen:6bab3b17c250
@@ -963,29 +970,29 @@ macro_rules! IS_DIGIT {
 }
 #[allow(unused_imports)]
 pub(crate) use IS_DIGIT;
-// dll/win32/shlwapi/istream.c:37: #define STGM_ACCESS_MODE(stgm) ((stgm)&0x0000f) // gen:0ad892f929c6
+// dll/win32/shlwapi/istream.c:37: #define STGM_ACCESS_MODE(stgm) ((stgm)&0x0000f) // gen:3e4959c5a843
 #[allow(unused_macros)]
 macro_rules! STGM_ACCESS_MODE {
     ($stgm:expr $(,)?) => {
-        (($stgm) & 0x0000f)
+        (::win32macros_rust::c_arith::c_and(($stgm), 0x0000fi32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use STGM_ACCESS_MODE;
-// dll/win32/shlwapi/istream.c:39: #define STGM_CREATE_MODE(stgm) ((stgm)&0x0f000) // gen:1a02503545bc
+// dll/win32/shlwapi/istream.c:39: #define STGM_CREATE_MODE(stgm) ((stgm)&0x0f000) // gen:4240bcce2e86
 #[allow(unused_macros)]
 macro_rules! STGM_CREATE_MODE {
     ($stgm:expr $(,)?) => {
-        (($stgm) & 0x0f000)
+        (::win32macros_rust::c_arith::c_and(($stgm), 0x0f000i32))
     };
 }
 #[allow(unused_imports)]
 pub(crate) use STGM_CREATE_MODE;
-// dll/win32/shlwapi/istream.c:38: #define STGM_SHARE_MODE(stgm) ((stgm)&0x000f0) // gen:6bf6ef2fae9b
+// dll/win32/shlwapi/istream.c:38: #define STGM_SHARE_MODE(stgm) ((stgm)&0x000f0) // gen:5b309f73fce0
 #[allow(unused_macros)]
 macro_rules! STGM_SHARE_MODE {
     ($stgm:expr $(,)?) => {
-        (($stgm) & 0x000f0)
+        (::win32macros_rust::c_arith::c_and(($stgm), 0x000f0i32))
     };
 }
 #[allow(unused_imports)]

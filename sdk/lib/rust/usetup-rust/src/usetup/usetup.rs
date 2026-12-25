@@ -69,10 +69,6 @@ pub static RUSTCONV_WSTR_0946A42E27B2: [u16; 13] = [
     0x006Du16, 0x0073, 0x006D, 0x0069, 0x006E, 0x0063, 0x0068, 0x006F, 0x002E, 0x0074,
     0x0074, 0x0063, 0x0000,
 ];
-pub static RUSTCONV_WSTR_123946225403: [u16; 17] = [
-    0x005Cu16, 0x0044, 0x0065, 0x0076, 0x0069, 0x0063, 0x0065, 0x005C, 0x0046, 0x006C,
-    0x006F, 0x0070, 0x0070, 0x0079, 0x0030, 0x005C, 0x0000,
-];
 pub static RUSTCONV_WSTR_28AC66B7B537: [u16; 9] = [0x005Cu16, 0x0052, 0x0065, 0x0061, 0x0063, 0x0074, 0x004F, 0x0053, 0x0000];
 pub static RUSTCONV_WSTR_603653C2EA23: [u16; 10] = [0x0067u16, 0x0075, 0x006C, 0x0069, 0x006D, 0x002E, 0x0074, 0x0074, 0x0063, 0x0000];
 pub static RUSTCONV_WSTR_840220BD5E07: [u16; 12] = [
@@ -522,7 +518,7 @@ unsafe extern "C" fn UpdateKBLayout() {
     if newLayout != 0 {
         ListEntry = GetFirstListEntry(USetupData.LayoutList);
         while !ListEntry.is_null() {
-            let pszLayoutId: PCWSTR = (*(*(GetListEntryData(ListEntry) as *mut PGENENTRY))).Id;
+            let pszLayoutId: PCWSTR = (*(GetListEntryData(ListEntry) as PGENENTRY)).Id;
             let LayoutId: KLID = if !pszLayoutId.is_null() {
                 wcstoul(pszLayoutId, core::ptr::null_mut(), 16)
             } else {
@@ -546,7 +542,7 @@ unsafe extern "system" fn GetSettingDescription(
         Buffer,
         cchBufferSize as usize,
         b"%S\0".as_ptr() as *const i8,
-        (*(*(GetListEntryData(Entry) as *mut PGENENTRY))).Value,
+        (*(GetListEntryData(Entry) as PGENENTRY)).Value,
     );
 }
 
@@ -774,10 +770,8 @@ unsafe extern "C" fn LanguagePage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
             }
             RedrawGenericList(&mut ListUi);
         } else if (*Ir).Event.KeyEvent.uChar.AsciiChar == 0x0D {
-            SelectedLanguageId = (*(*(GetListEntryData(
-                GetCurrentListEntry(USetupData.LanguageList),
-            ) as *mut PGENENTRY)))
-                .Id;
+            SelectedLanguageId =
+                (*(GetListEntryData(GetCurrentListEntry(USetupData.LanguageList)) as PGENENTRY)).Id;
 
             USetupData.LanguageId = (wcstol(
                 SelectedLanguageId,
@@ -800,10 +794,8 @@ unsafe extern "C" fn LanguagePage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
         }
 
         if RefreshPage != 0 {
-            NewLanguageId = (*(*(GetListEntryData(
-                GetCurrentListEntry(USetupData.LanguageList),
-            ) as *mut PGENENTRY)))
-                .Id;
+            NewLanguageId =
+                (*(GetListEntryData(GetCurrentListEntry(USetupData.LanguageList)) as PGENENTRY)).Id;
 
             if wcscmp(SelectedLanguageId, NewLanguageId) != 0 {
                 MUIClearPage(LANGUAGE_PAGE);
@@ -894,7 +886,7 @@ unsafe extern "C" fn UpgradeRepairPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     let mut ListUi: GENERIC_LIST_UI = core::mem::zeroed();
 
     if PartitionList.is_null() {
-        PartitionList = CreatePartitionList();
+        PartitionList = CreatePartitionListSettled();
         if PartitionList.is_null() {
             MUIDisplayError(ERROR_DRIVE_INFORMATION, Ir, POPUP_WAIT_ENTER);
             return QUIT_PAGE;
@@ -960,7 +952,7 @@ unsafe extern "C" fn UpgradeRepairPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
 
                 DPRINT1!(
                     b"Selected installation for repair: \"%S\" ; DiskNumber = %d , PartitionNumber = %d\n\0".as_ptr() as *const i8,
-                    (*CurrentInstallation).InstallationName,
+                    (*CurrentInstallation).InstallationName.as_ptr(),
                     (*CurrentInstallation).DiskNumber,
                     (*CurrentInstallation).PartitionNumber,
                 );
@@ -1246,13 +1238,47 @@ unsafe extern "C" fn IsMediumLargeEnough(SizeInBytes: u64) -> u8 {
     return (TRUE) as u8;
 }
 
+/// The partition list, once a disk that is still arriving has had time to. A USB disk is the
+/// slow one: usbstor is added with the rest of the boot's devices, but it reports its disk
+/// child only after its own INQUIRY/READ CAPACITY round trips, by which time the initial
+/// "no pending installs" wait has already returned. Installing onto a USB disk (the only
+/// disk on the machine) then failed with "Setup could not find a harddisk". The C builds
+/// the list once. An empty list is retried for up to 20 s, each round waiting for the PnP
+/// manager's pending installs again; a machine that has a disk pays nothing.
+unsafe fn CreatePartitionListSettled() -> *mut PARTLIST {
+    let mut List = CreatePartitionList();
+    let mut Round = 0;
+    while !List.is_null() && IsListEmpty(&mut (*List).DiskListHead) != false && Round < 20 {
+        let mut Second = LARGE_INTEGER {
+            QuadPart: -10_000_000,
+        };
+        NtDelayExecution(FALSE as BOOLEAN, &mut Second);
+        WaitNoPendingInstallEvents(core::ptr::null_mut());
+        DestroyPartitionList(List);
+        List = CreatePartitionList();
+        Round += 1;
+    }
+    if Round > 0 {
+        DPRINT1!(
+            b"[USETUP] disk list settled after %d s: %s\n\0".as_ptr() as *const i8,
+            Round as i32,
+            if !List.is_null() && IsListEmpty(&mut (*List).DiskListHead) == false {
+                b"found a disk\0".as_ptr()
+            } else {
+                b"still no disk\0".as_ptr()
+            } as *const i8,
+        );
+    }
+    List
+}
+
 unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     let mut ListUi: PARTLIST_UI = core::mem::zeroed();
     let mut Error: ULONG;
     let mut MaxTargetSize: ULONGLONG;
 
     if PartitionList.is_null() {
-        PartitionList = CreatePartitionList();
+        PartitionList = CreatePartitionListSettled();
         if PartitionList.is_null() {
             MUIDisplayError(ERROR_DRIVE_INFORMATION, Ir, POPUP_WAIT_ENTER);
             return QUIT_PAGE;
@@ -1307,6 +1333,29 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
             'once: {
                 /* If DestinationDiskNumber or DestinationPartitionNumber are invalid
                  * (see below), don't select the partition and show the list instead */
+                // Not in the C: -2 is setuplib's "DestinationDiskBus" (CheckUnattendedSetup).
+                // The list then holds only that bus's disks; install onto the one disk left,
+                // and stop if the bus has none or several rather than guess.
+                if USetupData.DestinationDiskNumber == -2 {
+                    let mut Count = 0u32;
+                    let mut Only: ULONG = 0;
+                    let mut Entry = (*PartitionList).DiskListHead.Flink;
+                    while Entry != &mut (*PartitionList).DiskListHead as PLIST_ENTRY {
+                        Only = (*CONTAINING_RECORD!(Entry, DISKENTRY, ListEntry)).DiskNumber;
+                        Count += 1;
+                        Entry = (*Entry).Flink;
+                    }
+                    if Count != 1 {
+                        PopupError(
+                            b"Setup found no single disk on the unattended DestinationDiskBus;\nit will not choose one.\n\0".as_ptr() as PCCH,
+                            core::ptr::null(),
+                            Ir,
+                            POPUP_WAIT_ENTER,
+                        );
+                        return QUIT_PAGE;
+                    }
+                    USetupData.DestinationDiskNumber = Only as LONG;
+                }
                 if USetupData.DestinationDiskNumber == -1
                     || USetupData.DestinationPartitionNumber == -1
                 {
@@ -1395,8 +1444,11 @@ unsafe extern "C" fn SelectPartitionPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
                  * Check whether the user wants to install ReactOS on a disk that
                  * is not recognized by the computer's firmware and if so, display
                  * a warning since such disks may not be bootable.
+                 * Not in the C: UEFI firmware gives no such list of disks (see setuplib's
+                 * GetSystemDisk), so there the warning would come up for every disk.
                  */
-                if (*(*CurrentPartition).DiskEntry).MediaType == FixedMedia
+                if USetupData.ArchType != _ARCHITECTURE_TYPE_ARCH_Efi
+                    && (*(*CurrentPartition).DiskEntry).MediaType == FixedMedia
                     && (*(*CurrentPartition).DiskEntry).BiosFound == 0
                 {
                     PopupError(
@@ -2311,7 +2363,7 @@ unsafe extern "system" fn FsVolCallback(
                         ERROR_FORMATTING_PARTITION,
                         Ir,
                         POPUP_WAIT_ANY_KEY,
-                        (*(*FmtInfo).Volume).Info.DeviceName,
+                        (*(*FmtInfo).Volume).Info.DeviceName.as_ptr(),
                     );
                     (*FsVolContext).NextPageOnAbort = QUIT_PAGE;
                     return FSVOL_ABORT;
@@ -2329,7 +2381,7 @@ unsafe extern "system" fn FsVolCallback(
                         Buffer.as_mut_ptr(),
                         core::mem::size_of_val(&Buffer),
                         b"Setup is currently unable to check a partition formatted in %S.\n\n  \x07  Press ENTER to continue Setup.\n  \x07  Press F3 to quit Setup.\0".as_ptr() as *const i8,
-                        (*(*ChkInfo).Volume).Info.FileSystem,
+                        (*(*ChkInfo).Volume).Info.FileSystem.as_ptr(),
                     );
 
                     PopupError(
@@ -2912,8 +2964,6 @@ unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     DestroyProgressBar(CopyContext.MemoryBars[1 as usize]);
     DestroyProgressBar(CopyContext.MemoryBars[2 as usize]);
 
-    InstallSetupInfFile(&mut USetupData as *mut USETUP_DATA);
-
     return REGISTRY_PAGE;
 }
 
@@ -3108,11 +3158,7 @@ unsafe extern "C" fn BootLoaderRemovableDiskPage(Ir: PINPUT_RECORD) -> i32 {
                     at = 0;
                     continue;
                 } else if (*Ir).Event.KeyEvent.uChar.AsciiChar as i32 == 0x0D {
-                    static mut FloppyDrive: _UNICODE_STRING = _UNICODE_STRING {
-                        Length: 0,
-                        MaximumLength: 0,
-                        Buffer: RUSTCONV_WSTR_123946225403.as_ptr() as *mut u16,
-                    };
+                    static mut FloppyDrive: _UNICODE_STRING = RTL_CONSTANT_STRING!("\\Device\\Floppy0\\");
                     Status = InstallBootcodeToRemovable(
                         USetupData.ArchType,
                         &FloppyDrive,
@@ -3180,7 +3226,7 @@ unsafe extern "C" fn BootLoaderHardDiskPage(Ir: PINPUT_RECORD) -> BOOLEAN {
             ERROR_WRITE_BOOT,
             Ir,
             POPUP_WAIT_ENTER,
-            (*(*SystemPartition).Volume).Info.FileSystem,
+            (*(*SystemPartition).Volume).Info.FileSystem.as_ptr(),
         );
     } else if (Status) as u32 == ERROR_INSTALL_BOOTCODE {
         MUIDisplayError(
@@ -3191,7 +3237,7 @@ unsafe extern "C" fn BootLoaderHardDiskPage(Ir: PINPUT_RECORD) -> BOOLEAN {
         );
     } else if Status == STATUS_NOT_SUPPORTED {
         PopupError(
-            b"Setup does not currently support installing\n\0".as_ptr() as PCCH,
+            b"Setup does not currently support installing\nthe bootloader on the computer you are using.\nPress ENTER to continue anyway.\0".as_ptr() as PCCH,
             MUIGetString(STRING_CONTINUE),
             Ir,
             POPUP_WAIT_ENTER,
@@ -3206,7 +3252,7 @@ unsafe extern "C" fn BootLoaderHardDiskPage(Ir: PINPUT_RECORD) -> BOOLEAN {
         RtlStringCbPrintfA!(
             Buffer.as_mut_ptr(),
             core::mem::size_of::<[CHAR; (MAX_PATH) as _]>(),
-            b"Setup could not install the bootloader.\n\0".as_ptr() as PCCH,
+            b"Setup could not install the bootloader.\n(Status 0x%08lx).\nPress ENTER to continue anyway.\0".as_ptr() as PCCH,
             Status,
         );
         PopupError(
@@ -3417,6 +3463,11 @@ unsafe extern "C" fn QuitPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
 
 unsafe extern "C" fn SuccessPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     MUIDisplayPage(SUCCESS_PAGE);
+
+    // The C does this right after the file copy. The answer file can hold a password, so a setup
+    // that is cancelled or fails before this point must not have put it on the disk.
+    InstallSetupInfFile(&mut USetupData as *mut USETUP_DATA);
+
     // Not in the C: stage 1's end marker for the install smoke.
     DPRINT1!(b"[USETUP] installation succeeded\n\0".as_ptr() as *const i8);
 

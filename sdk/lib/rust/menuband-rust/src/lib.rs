@@ -89,11 +89,3 @@ pub mod menu_toolbars;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-// Every vibeos crate compiles panic="abort", so the personality routine is never invoked;
-// but rustc still references it from the (dead) unwind tables, so lld demands the symbol in
-// any DLL that links this staticlib standalone (rshell has no other provider). Stub it, like
-// the other standalone staticlibs (user32-rust, atapi-rust, …). `_Unwind_Resume` comes from
-// panic-common.
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

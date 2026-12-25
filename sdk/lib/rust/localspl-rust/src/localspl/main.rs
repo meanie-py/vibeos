@@ -115,15 +115,14 @@ pub static mut wszDefaultDocumentName: [WCHAR; 25] = unsafe {
 };
 
 #[no_mangle]
-pub static mut wszPrintProviderInfo: [PCWSTR; 3] = unsafe {
+pub static mut wszPrintProviderInfo: [PCWSTR; 3] =
     [
         RUSTCONV_C2R_WSTR_AB6F5D973C42.as_ptr(),
         RUSTCONV_C2R_WSTR_ED5B630C04E2.as_ptr(),
         RUSTCONV_C2R_WSTR_D97C39AECAAA.as_ptr(),
-    ]
-};
+    ];
 
-static mut _PrintProviderFunctions: PRINTPROVIDOR = unsafe {
+static mut _PrintProviderFunctions: PRINTPROVIDOR =
     _PRINTPROVIDOR {
         fpOpenPrinter: Some(
             LocalOpenPrinter,
@@ -281,8 +280,7 @@ static mut _PrintProviderFunctions: PRINTPROVIDOR = unsafe {
         fpFlushPrinter: None,
         fpSendRecvBidiData: None,
         fpAddDriverCatalog: None,
-    }
-};
+    };
 
 unsafe extern "C" fn _InitializeLocalSpooler() -> BOOL {
     let wszPrintersPath: [WCHAR; 10] = [0x005Cu16, 0x0050, 0x0052, 0x0049, 0x004E, 0x0054, 0x0045, 0x0052, 0x0053, 0x0000];

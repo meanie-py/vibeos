@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "x86_64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:wine", "engine:c:wine_dll_register", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "x86_64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["body", "engine:c:libxml2", "engine:c:iconv-static", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:crate:wine-dll-register-rust::TRUE", "engine:c:zlib", "import:libxslt", "import:urlmon", "import:ws2_32", "import:shlwapi", "import:bcrypt", "import:oleaut32", "import:ole32", "import:user32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
         _ => unreachable!(),
     };
 
@@ -64,7 +64,7 @@ fn main() {
     }
     link
         .rust_staticlib("msxml3-rust")
-        .c_from_compile_db("msxml3_shims", &["dll/win32/msxml3/rust_cohab_stub.c", "dll/win32/msxml3/rust_varargs_shim.c", "dll/win32/msxml3/xslpattern.yy.c", "dll/win32/msxml3/xslpattern.tab.c"])
+        .c_from_compile_db("msxml3_shims", &["dll/win32/msxml3/rust_cohab_stub.c"])
         .whole_c_objects("msxml3_shims")
         .rc("dll/win32/msxml3/version.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/msxml3/msxml3.spec", "msxml3.dll")

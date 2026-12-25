@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use crate::types::*;
 use crate::glue::*;
 use ntkrnl_sys::globals::*;
@@ -639,21 +640,16 @@ pub unsafe extern "system" fn IKsProcessingObject_fnReset(
         lpVtblKsProcessingObject,
     ) as *mut IKsFilterImpl;
 
-    KeWaitForSingleObject(
-        &mut (*This).ProcessingMutex as *mut _ as PVOID,
-        _KWAIT_REASON_Executive,
-        0i8,
-        0u8,
-        core::ptr::null_mut(),
-    );
-
-    if !(*((*This).Filter.Descriptor)).Dispatch.is_null() {
-        if let Some(reset_fn) = (*(*((*This).Filter.Descriptor)).Dispatch).Reset {
-            reset_fn(&mut (*This).Filter);
-        }
-    }
-
-    KeReleaseMutex(&mut (*This).ProcessingMutex, 0u8);
+    // The filter owns this KMUTEX for the whole synchronous reset callback.
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((&raw mut (*This).ProcessingMutex).cast(), |_, _| {
+            if !(*((*This).Filter.Descriptor)).Dispatch.is_null() {
+                if let Some(reset_fn) = (*(*((*This).Filter.Descriptor)).Dispatch).Reset {
+                    reset_fn(&mut (*This).Filter);
+                }
+            }
+        })
+    });
 }
 #[no_mangle]
 pub unsafe extern "system" fn IKsProcessingObject_fnTriggerNotification(
@@ -850,7 +846,7 @@ pub unsafe extern "system" fn IKsFilter_fnDoAllNecessaryPinsExist(
     iface: *mut IKsFilter,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnDoAllNecessaryPinsExist\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/filter.c\0"
             .as_ptr() as *const i8,
@@ -866,7 +862,7 @@ pub unsafe extern "system" fn IKsFilter_fnCreateNode(
     ListEntry: PLIST_ENTRY,
 ) -> NTSTATUS {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsFilter_fnCreateNode\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/filter.c\0".as_ptr() as *const ::core::ffi::c_char,
         481i32,
@@ -900,34 +896,27 @@ pub unsafe extern "system" fn IKsFilter_fnAddProcessPin(
 ) -> NTSTATUS {
     let This: *mut IKsFilterImpl = CONTAINING_RECORD!(iface, IKsFilterImpl, Header.OuterUnknown);
 
-    KeWaitForSingleObject(
-        &mut (*This).ProcessingMutex as *mut _ as PVOID,
-        _KWAIT_REASON_Executive,
-        0i8,
-        FALSE,
-        core::ptr::null_mut(),
-    );
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((&raw mut (*This).ProcessingMutex).cast(), |_, _| {
+            let Status = _KsEdit(
+                (*This).Filter.Bag,
+                &mut (*((*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize))).Pins as *mut _ as *mut PVOID,
+                (((*((*This).Filter.Descriptor)).PinDescriptorsCount as ULONG).wrapping_add(1) as usize)
+                    .wrapping_mul(core::mem::size_of::<PVOID>()) as ULONG,
+                ((*((*This).Filter.Descriptor)).PinDescriptorsCount as usize)
+                    .wrapping_mul(core::mem::size_of::<PVOID>()) as ULONG,
+                0,
+            );
 
-    let Status = _KsEdit(
-        (*This).Filter.Bag,
-        &mut (*((*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize))).Pins as *mut _ as *mut PVOID,
-        (((*((*This).Filter.Descriptor)).PinDescriptorsCount as ULONG).wrapping_add(1) as usize)
-            .wrapping_mul(core::mem::size_of::<PVOID>()) as ULONG,
-        ((*((*This).Filter.Descriptor)).PinDescriptorsCount as usize)
-            .wrapping_mul(core::mem::size_of::<PVOID>()) as ULONG,
-        0,
-    );
-
-    if NT_SUCCESS(Status) {
-        let idx = (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count as isize;
-        *((*((*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize))).Pins.offset(idx)) = ProcessPin;
-        (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count =
-            (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count.wrapping_add(1);
-    }
-
-    KeReleaseMutex(&mut (*This).ProcessingMutex as *mut _, FALSE);
-
-    Status
+            if NT_SUCCESS(Status) {
+                let idx = (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count as isize;
+                *((*((*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize))).Pins.offset(idx)) = ProcessPin;
+                (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count =
+                    (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count.wrapping_add(1);
+            }
+            Status
+        })
+    })
 }
 
 #[no_mangle]
@@ -935,45 +924,37 @@ pub unsafe extern "system" fn IKsFilter_fnRemoveProcessPin(
     iface: *mut IKsFilter,
     ProcessPin: PKSPROCESSPIN,
 ) -> NTSTATUS {
-    let mut Index: ULONG;
-    let mut Count: ULONG;
-    let mut Pins: *mut PKSPROCESSPIN;
-
     let This: *mut IKsFilterImpl = CONTAINING_RECORD!(iface, IKsFilterImpl, Header.OuterUnknown);
 
-    KeWaitForSingleObject(
-        &mut (*This).ProcessingMutex as *mut _ as PVOID,
-        _KWAIT_REASON_Executive,
-        0i8,
-        FALSE,
-        core::ptr::null_mut(),
-    );
+    with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((&raw mut (*This).ProcessingMutex).cast(), |_, _| {
+            let mut Index: ULONG;
+            let mut Count: ULONG;
+            let mut Pins: *mut PKSPROCESSPIN;
+            Count = (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count;
+            Pins = (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Pins;
 
-    Count = (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count;
-    Pins = (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Pins;
+            Index = 0;
+            while Index < Count {
+                if *Pins.offset(Index as isize) == ProcessPin {
+                    core::ptr::copy(
+                        Pins.offset((Index + 1) as isize),
+                        Pins.offset(Index as isize),
+                        (Count - (Index + 1)) as usize,
+                    );
+                    break;
+                }
+                Index += 1;
+            }
 
-    Index = 0;
-    while Index < Count {
-        if *Pins.offset(Index as isize) == ProcessPin {
-            core::ptr::copy(
-                Pins.offset((Index + 1) as isize),
-                Pins.offset(Index as isize),
-                (Count - (Index + 1)) as usize,
-            );
-            break;
-        }
-        Index += 1;
-    }
+            (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count -= 1;
 
-    (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count -= 1;
-
-    if (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count == 0 {
-        (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Pins = core::ptr::null_mut();
-    }
-
-    KeReleaseMutex(&mut (*This).ProcessingMutex as *mut _ as PKMUTEX, FALSE);
-
-    STATUS_SUCCESS
+            if (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Count == 0 {
+                (*(*This).ProcessPinIndex.offset((*(*ProcessPin).Pin).Id as isize)).Pins = core::ptr::null_mut();
+            }
+            STATUS_SUCCESS
+        })
+    })
 }
 
 #[no_mangle]
@@ -983,7 +964,7 @@ pub unsafe extern "system" fn IKsFilter_fnReprepareProcessPipeSection(
     Data: PULONG,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnReprepareProcessPipeSection\0".as_ptr() as PCHAR,
         b"drivers/ksfilter/ks/filter.c\0".as_ptr() as PCHAR,
         599i32,
@@ -998,7 +979,7 @@ pub unsafe extern "system" fn IKsFilter_fnDeliverResetState(
     ResetState: KSRESET,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnDeliverResetState\0".as_ptr() as PCHAR,
         b"drivers/ksfilter/ks/filter.c\0".as_ptr() as PCHAR,
         610i32,
@@ -1010,7 +991,7 @@ pub unsafe extern "system" fn IKsFilter_fnIsFrameHolding(
     iface: *mut IKsFilter,
 ) -> BOOL {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCHAR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCHAR,
         b"IKsFilter_fnIsFrameHolding\0".as_ptr() as *const i8,
         b"drivers/ksfilter/ks/filter.c\0"
             .as_ptr() as *const i8,
@@ -1026,7 +1007,7 @@ pub unsafe extern "system" fn IKsFilter_fnRegisterForCopyCallbacks(
     Register: BOOL,
 ) {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"IKsFilter_fnRegisterForCopyCallbacks\0".as_ptr() as *const ::core::ffi::c_char,
         b"drivers/ksfilter/ks/filter.c\0"
             .as_ptr() as *const ::core::ffi::c_char,
@@ -1717,46 +1698,41 @@ pub unsafe extern "system" fn IKsFilter_DispatchCreatePin(
     let mut This: *mut IKsFilterImpl;
     let mut CreateItem: PKSOBJECT_CREATE_ITEM;
     let mut Connect: PKSPIN_CONNECT = core::ptr::null_mut();
-    let mut Status: NTSTATUS;
 
     CreateItem = *((*Irp).Tail.Overlay.__bindgen_anon_1.__bindgen_anon_1.DriverContext.as_mut_ptr() as *mut PKSOBJECT_CREATE_ITEM);
     This = (*CreateItem).Context as *mut IKsFilterImpl;
 
-    KeWaitForSingleObject(
-        (*This).Header.ControlMutex as PVOID,
-        _KWAIT_REASON_Executive,
-        0i8,
-        0u8,
-        core::ptr::null_mut(),
-    );
-
-    Status = KspValidateConnectRequest(
-        Irp,
-        (*(*This).Filter.Descriptor).PinDescriptorsCount,
-        (*(*This).Filter.Descriptor).PinDescriptors as PVOID,
-        (*(*This).Filter.Descriptor).PinDescriptorSize,
-        &mut Connect as *mut PKSPIN_CONNECT,
-    );
-
-    if NT_SUCCESS(Status) {
-        if (*(*This).PinInstanceCount.offset((*Connect).PinId as isize))
-            < (*(*(*This).Filter.Descriptor).PinDescriptors.offset((*Connect).PinId as isize)).InstancesPossible
-        {
-            Status = KspCreatePin(
-                DeviceObject,
+    let Status = with_token::<BelowDispatch, _>(|token| {
+        token.with_mutant((*This).Header.ControlMutex.cast(), |_, _| {
+            let mut Status: NTSTATUS;
+            Status = KspValidateConnectRequest(
                 Irp,
-                (*This).Header.KsDevice,
-                (*This).FilterFactory,
-                &mut (*This).Header.OuterUnknown as *mut _ as *mut IKsFilter,
-                Connect,
-                (*(*This).Filter.Descriptor).PinDescriptors.offset((*Connect).PinId as isize) as *mut KSPIN_DESCRIPTOR_EX,
+                (*(*This).Filter.Descriptor).PinDescriptorsCount,
+                (*(*This).Filter.Descriptor).PinDescriptors as PVOID,
+                (*(*This).Filter.Descriptor).PinDescriptorSize,
+                &mut Connect as *mut PKSPIN_CONNECT,
             );
-        } else {
-            Status = STATUS_UNSUCCESSFUL;
-        }
-    }
 
-    KeReleaseMutex((*This).Header.ControlMutex, 0u8);
+            if NT_SUCCESS(Status) {
+                if (*(*This).PinInstanceCount.offset((*Connect).PinId as isize))
+                    < (*(*(*This).Filter.Descriptor).PinDescriptors.offset((*Connect).PinId as isize)).InstancesPossible
+                {
+                    Status = KspCreatePin(
+                        DeviceObject,
+                        Irp,
+                        (*This).Header.KsDevice,
+                        (*This).FilterFactory,
+                        &mut (*This).Header.OuterUnknown as *mut _ as *mut IKsFilter,
+                        Connect,
+                        (*(*This).Filter.Descriptor).PinDescriptors.offset((*Connect).PinId as isize) as *mut KSPIN_DESCRIPTOR_EX,
+                    );
+                } else {
+                    Status = STATUS_UNSUCCESSFUL;
+                }
+            }
+            Status
+        })
+    });
 
     if Status != STATUS_PENDING {
         (*Irp).IoStatus.__bindgen_anon_1.Status = Status;

@@ -1010,8 +1010,9 @@ pub static RUSTCONV_C2R_WSTR_AB06815ADA2F: [u16; 15] = [
     0x0044u16, 0x0075, 0x0070, 0x006C, 0x0069, 0x0063, 0x0061, 0x0074, 0x0065, 0x0046,
     0x0069, 0x006C, 0x0065, 0x0073, 0x0000,
 ];
+// "MigrateFeatureStates": the C misspelled it "MigrateFeutureStates" (Wine d77ca597)
 pub static RUSTCONV_C2R_WSTR_AEC9DA9A005E: [u16; 21] = [
-    0x004Du16, 0x0069, 0x0067, 0x0072, 0x0061, 0x0074, 0x0065, 0x0046, 0x0065, 0x0075,
+    0x004Du16, 0x0069, 0x0067, 0x0072, 0x0061, 0x0074, 0x0065, 0x0046, 0x0065, 0x0061,
     0x0074, 0x0075, 0x0072, 0x0065, 0x0053, 0x0074, 0x0061, 0x0074, 0x0065, 0x0073,
     0x0000,
 ];
@@ -1393,7 +1394,7 @@ static mut is_64bit: BOOL = (::core::mem::size_of::<*mut ::core::ffi::c_void>() 
     > ::core::mem::size_of::<::core::ffi::c_int>() as usize)
     as ::core::ffi::c_int;
 
-static mut StandardActions: [C2RustUnnamed_25; 79] = unsafe {
+static mut StandardActions: [C2RustUnnamed_25; 79] =
     [
         C2RustUnnamed_25 {
             action: RUSTCONV_C2R_WSTR_61A8823EC699.as_ptr() as *const WCHAR,
@@ -2008,8 +2009,7 @@ static mut StandardActions: [C2RustUnnamed_25; 79] = unsafe {
             handler: None,
             action_rollback: ::core::ptr::null::<WCHAR>(),
         },
-    ]
-};
+    ];
 
 // COBJMACROS: preprocessor flag only, no Rust declaration needed.
 
@@ -2332,6 +2332,9 @@ pub unsafe extern "C" fn msi_parse_command_line(package: *mut MSIPACKAGE, szComm
             ((len.wrapping_add(1 as DWORD)) as usize)
                 * core::mem::size_of::<WCHAR>(),
         ) as *mut WCHAR;
+        if prop.is_null() {
+            return ERROR_OUTOFMEMORY as UINT; // Wine 6f6f8cc2
+        }
         memcpy(
             prop as *mut ::core::ffi::c_void,
             ptr as *const ::core::ffi::c_void,
@@ -2352,6 +2355,10 @@ pub unsafe extern "C" fn msi_parse_command_line(package: *mut MSIPACKAGE, szComm
             ((wcslen(ptr2) as usize) + (1 as usize))
                 * core::mem::size_of::<WCHAR>(),
         ) as *mut WCHAR;
+        if val.is_null() {
+            free(prop as *mut core::ffi::c_void);
+            return ERROR_OUTOFMEMORY as UINT;
+        }
         len = parse_prop(ptr2, val, core::ptr::addr_of_mut!(num_quotes)) as DWORD;
         if num_quotes % (2 as i32) != 0 {
             WARN!("unbalanced quotes\n");
@@ -4452,7 +4459,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
             == INSTALLSTATE_DEFAULT as ::core::ffi::c_int
         {
             TRACE!(
-                "{} was default, setting to local\n",
+                "%s was default, setting to local\n",
                 debugstr_w((*component).Component as *const WCHAR)
             );
             (*component).Action = INSTALLSTATE_LOCAL;
@@ -4482,7 +4489,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
 
             if (*component).num_clients > 0 {
                 TRACE!(
-                    "multiple clients uses {} - disallowing uninstallation\n",
+                    "multiple clients uses %s - disallowing uninstallation\n",
                     debugstr_w((*component).Component as *const WCHAR)
                 );
                 (*component).Action = INSTALLSTATE_UNKNOWN;
@@ -4490,7 +4497,7 @@ pub unsafe extern "C" fn MSI_SetFeatureStates(package: *mut MSIPACKAGE) -> UINT 
         }
 
         TRACE!(
-            "component {} (installed {} request {} action {})\n",
+            "component %s (installed %d request %d action %d)\n",
             debugstr_w((*component).Component as *const WCHAR),
             (*component).Installed as ::core::ffi::c_int,
             (*component).ActionRequest as ::core::ffi::c_int,
@@ -4841,34 +4848,11 @@ pub unsafe extern "C" fn msi_normalize_path(in_0: *const WCHAR) -> *mut WCHAR {
     return ret;
 }
 
-unsafe extern "C" fn get_install_location(package: *mut MSIPACKAGE) -> *mut WCHAR {
-    let mut hkey: HKEY = core::ptr::null_mut();
-    let mut path: *mut WCHAR = core::ptr::null_mut();
-    if (*package).ProductCode.is_null() {
-        return core::ptr::null_mut();
-    }
-    if MSIREG_OpenInstallProps(
-        (*package).ProductCode as LPCWSTR,
-        (*package).Context,
-        core::ptr::null(),
-        core::ptr::addr_of_mut!(hkey),
-        (FALSE) as BOOL,
-    ) != 0
-    {
-        return core::ptr::null_mut();
-    }
-    path = msi_reg_get_val_str(hkey, RUSTCONV_WSTR_78CC81EE96C2.as_ptr() as *const WCHAR) as *mut WCHAR;
-    if !path.is_null() && *path.offset(0 as isize) == 0 {
-        free(path as *mut core::ffi::c_void);
-        path = core::ptr::null_mut();
-    }
-    RegCloseKey(hkey);
-    path
-}
-
 unsafe extern "C" fn is_admin_install(package: *mut MSIPACKAGE) -> BOOL {
     let action: *mut WCHAR = msi_dup_property((*package).db, RUSTCONV_WSTR_4E6156A8C01F.as_ptr() as *const WCHAR) as *mut WCHAR;
-    let ret: BOOL = (!action.is_null() && wcscmp(action, RUSTCONV_WSTR_A06822469B5D.as_ptr() as *const WCHAR) != 0) as i32;
+    // C: `action && !wcscmp(action, L"ADMIN")`. The translation had `!= 0`: every install
+    // but an administrative one was taken for one.
+    let ret: BOOL = (!action.is_null() && wcscmp(action, RUSTCONV_WSTR_A06822469B5D.as_ptr() as *const WCHAR) == 0) as i32;
     free(action as *mut core::ffi::c_void);
     return ret;
 }
@@ -4886,13 +4870,12 @@ pub unsafe extern "C" fn msi_resolve_target_folder(mut package: *mut MSIPACKAGE,
         return;
     }
     if wcscmp((*folder).Directory as *const WCHAR, RUSTCONV_WSTR_0DF720EF4A76.as_ptr()) == 0 {
-        path = get_install_location(package);
-        if path.is_null()
-            && (load_prop == 0 || {
-                path = msi_dup_property((*package).db, RUSTCONV_WSTR_0DF720EF4A76.as_ptr());
-                path.is_null()
-            })
-        {
+        // Installed components are kept where they are by set_installed_component_dirs;
+        // TARGETDIR no longer jumps to the product's InstallLocation (Wine 34c80fd6).
+        if load_prop == 0 || {
+            path = msi_dup_property((*package).db, RUSTCONV_WSTR_0DF720EF4A76.as_ptr());
+            path.is_null()
+        } {
             path = msi_dup_property((*package).db, RUSTCONV_WSTR_3401421DAFBA.as_ptr());
         }
         if is_admin_install(package) != 0 {
@@ -4967,6 +4950,75 @@ unsafe extern "C" fn get_volume_space_required(package: *mut MSIPACKAGE) -> ULON
     return ret;
 }
 
+/// Installed components stay where they are, regardless of what the directory table says
+/// (Wine 34c80fd6): an upgrade that resolved TARGETDIR afresh moved them.
+unsafe fn set_installed_component_dirs(package: *mut MSIPACKAGE) {
+    let mut comp = ((*package).components.next as *mut ::core::ffi::c_char)
+        .offset(-(core::mem::offset_of!(MSICOMPONENT, entry) as isize)) as *mut MSICOMPONENT;
+    while core::ptr::addr_of_mut!((*comp).entry) != core::ptr::addr_of_mut!((*package).components) {
+        let next = ((*comp).entry.next as *mut ::core::ffi::c_char)
+            .offset(-(core::mem::offset_of!(MSICOMPONENT, entry) as isize)) as *mut MSICOMPONENT;
+        'next: {
+            if (*comp).Installed != INSTALLSTATE_LOCAL
+                || (*comp).ComponentId.is_null()
+                || (*comp).Directory.is_null()
+            {
+                break 'next;
+            }
+            if (*comp).Attributes
+                & (msidbComponentAttributesRegistryKeyPath | msidbComponentAttributesODBCDataSource) as INT
+                != 0
+            {
+                break 'next;
+            }
+            let mut dummy: WCHAR = 0;
+            let mut len: DWORD = 0;
+            let state = crate::msi::msi::MsiGetComponentPathExW(
+                (*package).ProductCode as LPCWSTR,
+                (*comp).ComponentId as LPCWSTR,
+                core::ptr::null(),
+                (*package).Context,
+                &mut dummy,
+                &mut len,
+            );
+            if state != INSTALLSTATE_MOREDATA || len < 3 {
+                break 'next;
+            }
+            len += 1;
+            let path = malloc((len as usize) * core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+            if path.is_null() {
+                break 'next;
+            }
+            let state = crate::msi::msi::MsiGetComponentPathExW(
+                (*package).ProductCode as LPCWSTR,
+                (*comp).ComponentId as LPCWSTR,
+                core::ptr::null(),
+                (*package).Context,
+                path,
+                &mut len,
+            );
+            if (state == INSTALLSTATE_LOCAL || state == INSTALLSTATE_ABSENT)
+                && len >= 3
+                && *path.add(1) == ':' as WCHAR
+                && *path.add(2) == '\\' as WCHAR
+            {
+                let p = wcsrchr(path, '\\' as WCHAR) as *mut WCHAR;
+                if p != path.add(2) {
+                    *p = 0;
+                    TRACE!(
+                        "setting %s to installed location %s\n",
+                        debugstr_w((*comp).Directory as *const WCHAR),
+                        debugstr_w(path)
+                    );
+                    msi_set_property((*package).db, (*comp).Directory as *const WCHAR, path, -1);
+                }
+            }
+            free(path as *mut core::ffi::c_void);
+        }
+        comp = next;
+    }
+}
+
 unsafe extern "C" fn ACTION_CostFinalize(package: *mut MSIPACKAGE) -> UINT {
     let mut comp: *mut MSICOMPONENT = core::ptr::null_mut();
     let mut view: *mut MSIQUERY = core::ptr::null_mut();
@@ -4974,6 +5026,10 @@ unsafe extern "C" fn ACTION_CostFinalize(package: *mut MSIPACKAGE) -> UINT {
     let mut primary_key: *mut WCHAR = core::ptr::null_mut();
     let mut primary_folder: *mut WCHAR = core::ptr::null_mut();
     let mut rc: UINT = 0;
+
+    /* read components states from the registry */
+    ACTION_GetComponentInstallStates(package);
+    set_installed_component_dirs(package);
 
     msi_resolve_target_folder(package, RUSTCONV_WSTR_0DF720EF4A76.as_ptr(), (TRUE) as BOOL);
 
@@ -4994,8 +5050,6 @@ unsafe extern "C" fn ACTION_CostFinalize(package: *mut MSIPACKAGE) -> UINT {
     }
     get_client_counts(package);
 
-    /* read components states from the registry */
-    ACTION_GetComponentInstallStates(package);
     ACTION_GetFeatureInstallStates(package);
 
     if process_overrides(

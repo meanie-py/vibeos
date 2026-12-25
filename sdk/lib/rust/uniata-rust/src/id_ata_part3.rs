@@ -96,16 +96,11 @@ pub static mut BuildNumber: ULONG = 0x0;
 extern "C" {
     fn _strnicmp(a: PCCHAR, b: PCCHAR, n: usize) -> core::ffi::c_int;
     fn strncpy(dst: *mut CHAR, src: *const CHAR, n: usize) -> *mut CHAR;
-    // vibeos_vsnprintf — the `_vsnprintf` forwarder in drivers/storage/ide/uniata/
-    // rust_varargs_shim.c. Stable Rust cannot name a `va_list` (`c_variadic`,
-    // rust-lang#44930), so it holds a POINTER to the C frame's va_list and the shim
-    // derefs it into the real ntoskrnl `_vsnprintf`. Buffer + NUL termination stay here.
-    fn vibeos_vsnprintf(
-        buf: *mut CHAR,
-        n: usize,
-        fmt: *const CHAR,
-        ap: *mut core::ffi::c_void,
-    ) -> core::ffi::c_int;
+    // ntoskrnl's export. `_PrintNtConsole_v` holds a POINTER to its caller's va_list (`&ap`,
+    // from the va_entry! thunk in src/va_entries.rs); on every Windows target a `va_list` is
+    // a `char *` passed by value, so the call site reads it through that pointer, as the C did.
+    fn _vsnprintf(buf: *mut CHAR, n: usize, fmt: *const CHAR, ap: *mut core::ffi::c_char)
+        -> core::ffi::c_int;
 }
 
 // Wide format string L"%2.2x" used by EncodeVendorStr's swprintf.
@@ -287,7 +282,7 @@ pub unsafe extern "system" fn IdeReadWrite(
             let cmd_ptr = (*ata_req_ahci(AtaReq)).ahci_cmd_ptr;
             RtlZeroMemory(
                 (*cmd_ptr).cfis.as_mut_ptr() as PVOID,
-                core::mem::size_of_val(&(*ata_req_ahci_cmd0(AtaReq)).cfis),
+                core::mem::size_of::<[u8; 64]>(),
             );
 
             fis_size = UniataAhciSetupFIS_H2D(
@@ -728,7 +723,20 @@ pub unsafe extern "system" fn AtapiSendCommand(
         // check if DMA read/write. The C control-flow with several gotos
         // (call_dma_setup / setup_dma) is flattened with a `do_setup_dma` flag.
         let mut do_setup_dma = false;
-        if g_opt_AtapiNoDma != 0 {
+        // The same request ended in a bus reset last time: repeat it in PIO. The C notes
+        // the request for CD drives as well, but looks at the note only for disks.
+        let mut pio_retry = false;
+        if (*deviceExtension).HwFlags & UNIATA_AHCI == 0
+            && (*LunExt).errRetry != 0
+            && (*ata_req_core(AtaReq)).bcount != 0
+            && (*ata_req_core(AtaReq)).lba as ULONGLONG == (*LunExt).errLastLba
+            && (*ata_req_core(AtaReq)).bcount == (*LunExt).errBCount
+        {
+            pio_retry = true;
+            (*ata_req_core(AtaReq)).Flags |= REQ_FLAG_FORCE_DOWNRATE as UCHAR;
+            (*LunExt).errRetry = 0;
+        }
+        if g_opt_AtapiNoDma != 0 || pio_retry {
             use_dma = FALSE as BOOLEAN;
         } else if (*deviceExtension).HwFlags & UNIATA_AHCI != 0 {
             use_dma = TRUE as BOOLEAN;
@@ -3104,7 +3112,7 @@ unsafe fn atapi_startio_ioctl(
                         RtlCopyMemory(
                             (*ChanInfo).QueueStat.as_mut_ptr() as PVOID,
                             (*cur_chan).QueueStat.as_ptr() as PVOID,
-                            core::mem::size_of_val(&(*ChanInfo).QueueStat),
+                            core::mem::size_of::<[i64; 8]>(),
                         );
                         (*ChanInfo).ReorderCount = (*cur_chan).ReorderCount;
                         (*ChanInfo).IntersectCount = (*cur_chan).IntersectCount;
@@ -3347,11 +3355,11 @@ const DEBUG_MSG_BUFFER_SIZE: usize = 512;
 pub unsafe extern "C" fn _PrintNtConsole_v(DebugMessage: PCCH, ap: *mut core::ffi::c_void) {
     let mut dbg_print_tmp_buff: [UCHAR; DEBUG_MSG_BUFFER_SIZE] = [0; DEBUG_MSG_BUFFER_SIZE];
 
-    vibeos_vsnprintf(
+    _vsnprintf(
         dbg_print_tmp_buff.as_mut_ptr() as *mut CHAR,
         DEBUG_MSG_BUFFER_SIZE - 1,
         DebugMessage as *const CHAR,
-        ap,
+        *(ap as *mut *mut core::ffi::c_char),
     );
 
     dbg_print_tmp_buff[DEBUG_MSG_BUFFER_SIZE - 1] = 0;
@@ -3767,6 +3775,14 @@ pub unsafe extern "system" fn DriverEntry(
         if AtapiRegCheckDevValue(core::ptr::null_mut(), CHAN_NOT_SPECIFIED, DEVNUM_NOT_SPECIFIED, L_VBOX.as_ptr(), (g_opt_VirtualMachine == VM_VBOX) as ULONG) != 0 {
             g_opt_VirtualMachine = VM_VBOX;
         }
+        g_opt_BootDma = crate::dma_choice::Options {
+            no_dma: ntkrnl_sys::bootopt::boot_option(b"IDENODMA", &mut []).is_some(),
+            dma: ntkrnl_sys::bootopt::boot_option(b"IDEDMA", &mut []).is_some(),
+        };
+        if g_opt_BootDma.no_dma {
+            DbgPrint(b"[UNIATA] /IDENODMA: IDE drives stay in PIO\n\0".as_ptr().cast());
+        }
+
         if IgnoreIsaCompatiblePci == 0 || IgnoreNativePci == 0 {
             UniataEnumBusMasterController(DriverObject, RegistryPath as PVOID);
         }

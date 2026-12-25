@@ -15,7 +15,12 @@ edition = "2021"
 crate-type = ["rlib"]
 
 [dependencies]
+dbgprint-rust = { path = "../dbgprint-rust" }
+kernel-safety = { path = "../kernel-safety" }
 # Type + extern-fn substrate (LPCP_MESSAGE, PORT_MESSAGE, Ob*/Ke*/Ex*/Mm*/Rtl*).
 # Default features to match ntoskrnl-rust so workspace feature unification is a
 # no-op.
 ntkrnl-sys = { path = "../ntkrnl-sys" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

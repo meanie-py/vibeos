@@ -167,3 +167,28 @@ def comment_spans(text: str) -> list[bool]:
         else:
             i += 1
     return inside
+
+
+#: C keywords tree-sitter's error recovery can present as a function NAME or a CALLEE. An
+#: `if` head split by `#ifdef`/`#else` (devenum's property_bag_Write) recovers as a
+#: call_expression whose function is `if`; the call sealer then tokenized both `if (` heads
+#: as callees, and the model faithfully wrote `__RUSTCONV_CALL_0002__ (cond) {` -- unparseable,
+#: rejected twice, paid twice.
+C_KEYWORDS = frozenset(
+    {
+        "if",
+        "else",
+        "while",
+        "for",
+        "do",
+        "switch",
+        "case",
+        "return",
+        "break",
+        "continue",
+        "goto",
+        "default",
+        "sizeof",
+        "typeof",
+    }
+)

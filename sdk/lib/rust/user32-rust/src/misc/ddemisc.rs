@@ -11,10 +11,10 @@
 
 use win32k_sys::win32k::*;
 // One declaration per external symbol: the variant matching the C prototype.
+use crate::winbase::CRITICAL_SECTION;
 use crate::windows::message::EnterCriticalSection;
 use crate::windows::message::GlobalAlloc;
 use crate::windows::window::HeapAlloc;
-use crate::windows::message::InitializeCriticalSection;
 use crate::windows::message::LeaveCriticalSection;
 // The crate's own functions: the definition is the declaration.
 use crate::windows::class::GetWindowLongPtrW;
@@ -437,30 +437,17 @@ pub static WDML_szEventClass: [u16; 11] = [
     0x44, 0x44, 0x45, 0x4D, 0x4C, 0x45, 0x76, 0x65, 0x6E, 0x74, 0x00,
 ]; // "DDEMLEvent\0"
 
-// CRITICAL_SECTION protecting the instance list. The C file uses a static
-// initializer with a critsect_debug; we lazily InitializeCriticalSection it once.
-#[repr(C)]
-struct CRITICAL_SECTION_STORE {
-    raw: [u8; 64],
-}
-static mut WDML_CritSect: CRITICAL_SECTION_STORE = CRITICAL_SECTION_STORE { raw: [0; 64] };
-static mut WDML_CritSect_Init: BOOL = 0;
+// Protects the instance list. A free lock from the start: creating it on first use let
+// two threads both create it, the second one resetting a lock the first already held.
+static mut WDML_CritSect: CRITICAL_SECTION = CRITICAL_SECTION::UNLOCKED;
 
 #[inline]
-unsafe fn WDML_EnsureCritSect() {
-    if WDML_CritSect_Init == 0 {
-        InitializeCriticalSection((core::ptr::addr_of_mut!(WDML_CritSect) as *mut c_void).cast());
-        WDML_CritSect_Init = 1;
-    }
-}
-#[inline]
 unsafe fn WDML_Enter() {
-    WDML_EnsureCritSect();
-    EnterCriticalSection((core::ptr::addr_of_mut!(WDML_CritSect) as *mut c_void).cast());
+    EnterCriticalSection(&raw mut WDML_CritSect);
 }
 #[inline]
 unsafe fn WDML_Leave() {
-    LeaveCriticalSection((core::ptr::addr_of_mut!(WDML_CritSect) as *mut c_void).cast());
+    LeaveCriticalSection(&raw mut WDML_CritSect);
 }
 
 // helpers mirroring the ATOM2HSZ / HSZ2ATOM macros
@@ -2304,18 +2291,29 @@ pub unsafe extern "system" fn DdeEnableCallback(idInst: DWORD, hConv: HCONV, wCm
 /// WDML_GetConv
 #[no_mangle]
 pub unsafe extern "C" fn WDML_GetConv(hConv: HCONV, checkConnected: BOOL) -> *mut WDML_CONV {
-    let pConv = hConv as *mut WDML_CONV;
-
-    if pConv.is_null() || (*pConv).magic != WDML_CONV_MAGIC {
-        return core::ptr::null_mut();
+    // The C reads the magic number at the handle's address, but a program may ask about a
+    // conversation it has closed (user32_winetest dde does), whose memory is freed. So the handle
+    // has to be one of this thread's open conversations, which only this thread adds and removes.
+    let mut pConv: *mut WDML_CONV = core::ptr::null_mut();
+    WDML_Enter();
+    let mut pInstance = WDML_InstanceList;
+    while !pInstance.is_null() && pConv.is_null() {
+        if (*pInstance).threadID == GetCurrentThreadId() {
+            for side in [WDML_CLIENT_SIDE, WDML_SERVER_SIDE] {
+                let mut open = (*pInstance).convs[side];
+                while !open.is_null() && pConv.is_null() {
+                    if open as HCONV == hConv {
+                        pConv = open;
+                    }
+                    open = (*open).next;
+                }
+            }
+        }
+        pInstance = (*pInstance).next;
     }
+    WDML_Leave();
 
-    if (*pConv).instance.is_null() {
-        return core::ptr::null_mut();
-    }
-
-    if (*(*pConv).instance).threadID != GetCurrentThreadId() {
-        (*(*pConv).instance).lastError = DMLERR_INVALIDPARAMETER;
+    if pConv.is_null() || (*pConv).magic != WDML_CONV_MAGIC || (*pConv).instance.is_null() {
         return core::ptr::null_mut();
     }
 

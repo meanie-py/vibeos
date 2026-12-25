@@ -734,7 +734,10 @@ fn defined_data_symbols(src: &str) -> Vec<String> {
             continue;
         }
         let Some(end) = line.find(['[', '=']) else { continue };
-        let head = &line[..end];
+        // Trimmed: in `int MSVCRT__adjust_fdiv = 0;` the head ends in a space, and the
+        // backward identifier walk below stopped there with an empty name, silently
+        // dropping the symbol from the rename wall (a duplicate-symbol link error on i686).
+        let head = line[..end].trim_end();
         if head.contains('(') {
             continue; // a function, or a function-pointer declarator we should not guess at
         }
@@ -902,7 +905,21 @@ fn reactos_guarded_symbols(src: &str) -> std::collections::HashSet<String> {
     out
 }
 
+/// On a 32-bit x86 test target, compile the C reference with SSE2 and SSE float math, the
+/// way Rust's i686 targets compile the code under test. Without it gcc's `-m32
+/// -march=i686` has no SSE2, so the reference's SSE intrinsics fail to inline. Worse, its
+/// doubles would round through the x87 stack with excess precision, so a float difftest
+/// would grade the FPU, not the translation. cc-rs reads TARGET_CFLAGS at every compile,
+/// so setting it once here covers every cc::Build below.
+fn sse2_reference_on_x86() {
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86") {
+        let old = env::var("TARGET_CFLAGS").unwrap_or_default();
+        env::set_var("TARGET_CFLAGS", format!("{old} -msse2 -mfpmath=sse").trim());
+        println!("cargo:rerun-if-env-changed=TARGET_CFLAGS");
+    }
+}
 fn main() {
+    sse2_reference_on_x86();
     let this_crate = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     // sdk/lib/rust/<crate> → repo root is 4 up.
     let repo = this_crate.ancestors().nth(4).unwrap().to_path_buf();
@@ -1079,10 +1096,13 @@ fn main() {
     // renaming it here as well would collide with that.
     let math_src = fs::read_to_string(&math_c).unwrap();
     let math_reactos_guarded = reactos_guarded_symbols(&math_src);
+    // `defines_symbol` proves a FUNCTION definition, so it filters the function scrape only:
+    // applied after the data scrape was chained in, it dropped math.c's one data export
+    // (`MSVCRT__adjust_fdiv`, i386-only), and the i686 link then saw it twice.
     let math_symbols: Vec<String> = defined_symbols(&math_src)
         .into_iter()
-        .chain(defined_data_symbols(&math_src))
         .filter(|n| defines_symbol(&math_src, n))
+        .chain(defined_data_symbols(&math_src))
         .filter(|n| n != "math_error")
         .filter(|n| !math_reactos_guarded.contains(n.as_str()))
         .filter(|name| !NAMESPACED_SYMBOLS.contains(&name.as_str()))
@@ -4125,8 +4145,18 @@ fn main() {
             .define("_WIN64", None);
         tu
     };
-    objects.extend(cpp_pair_tu(&cpp_c, &cpp_prelude_h).compile_intermediates());
-    objects.extend(cpp_pair_tu(&except_c, &except_prelude_h).compile_intermediates());
+    // The C++ EH pair is the Win64 design (_WIN64, the amd64 objects' symbol lists, the
+    // Win64 layouts msvcrt_cpp_layout.h pins). i386 C++ EH is frame-based SEH
+    // (except_i386.c), a different reference that nothing here models, so on a 32-bit x86
+    // test target the pair, and tests/cpp.rs, sit out. The other TUs, floats included, grade
+    // on i686.
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() != Ok("x86") {
+        objects.extend(cpp_pair_tu(&cpp_c, &cpp_prelude_h).compile_intermediates());
+        objects.extend(cpp_pair_tu(&except_c, &except_prelude_h).compile_intermediates());
+    }
+    // cppimpl.c stays on every target: besides the pair's environment it carries the
+    // `__wrap_signal` the `--wrap=signal` below needs (the subject's `signal` still shadows
+    // glibc's for Rust's startup on i686).
     objects.extend(cppimpl_build.compile_intermediates());
 
     objects.extend(refimpl_build.compile_intermediates());
@@ -4220,4 +4250,23 @@ fn main() {
         repo.join("sdk/lib/crt/printf/streamout.c").display()
     );
     println!("cargo:rerun-if-changed=build.rs");
+
+    // tests/windows.rs: the crtvalue payload, compiled for the host.
+    let payload = repo.join("tools/payloads/crtvalue");
+    if manifest.join("winhost").is_dir() {
+        cc::Build::new()
+            .file(payload.join("crtvalue.c"))
+            .define("HOST", None)
+            .include(manifest.join("winhost"))
+            .flag("-fshort-wchar")
+            .flag("-fno-builtin")
+            .flag(format!("-Wa,-I{}", payload.display())) // .incbin
+            .warnings(false)
+            .cargo_metadata(false)
+            .compile("crtvalue");
+        // An archive, so that only the test that calls it links it.
+        println!("cargo:rustc-link-arg-tests={}", out.join("libcrtvalue.a").display());
+    }
+    println!("cargo:rerun-if-changed={}", payload.display());
+    println!("cargo:rerun-if-changed={}", manifest.join("winhost").display());
 }

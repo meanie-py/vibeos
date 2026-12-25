@@ -95,11 +95,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
 
-// staticlib needs an eh personality (no_std cohab).
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
-
 unsafe fn wcslen(p: *const u16) -> usize {
     let mut n = 0;
     while *p.add(n) != 0 {

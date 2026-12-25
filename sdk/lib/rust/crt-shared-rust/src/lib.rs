@@ -50,6 +50,8 @@ pub mod undname;
 #[cfg(feature = "cpp")]
 pub mod cpp;
 #[cfg(feature = "cpp")]
+mod seh;
+#[cfg(feature = "cpp")]
 pub mod cpp_rtti;
 
 // except.c: the exception DISPATCHER — the C signal layer (`signal`/`raise` and the SEH filter

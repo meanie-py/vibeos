@@ -165,9 +165,8 @@ pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
 #[cfg(feature = "smp")]
 #[inline]
 pub unsafe fn KeGetCurrentProcessorNumber() -> ULONG {
-    // KPRCB.Number is CHAR/UCHAR-sized on x86 and USHORT on amd64/arm64 in
-    // the NT layouts; the bindgen field is typed per arch — widen to ULONG.
-    (*KeGetCurrentPrcb()).Number as ULONG
+    // The CPU accessor accounts for each architecture’s Number width.
+    crate::cpu::current_number() as ULONG
 }
 
 // ============================================================================
@@ -1335,7 +1334,7 @@ pub unsafe fn KiAcquireDispatcherLockAtSynchLevel() {
 pub unsafe fn KiAcquireDispatcherLockAtSynchLevel() {
     crate::ASSERT!(crate::ke::KeGetCurrentIrql() >= SYNCH_LEVEL);
     ddk::KeAcquireQueuedSpinLockAtDpcLevel(core::ptr::addr_of_mut!(
-        (*KeGetCurrentPrcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK]
+        (*crate::cpu::pinned_prcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK]
     ));
 }
 
@@ -1349,7 +1348,7 @@ pub unsafe fn KiReleaseDispatcherLockFromSynchLevel() {}
 #[inline]
 pub unsafe fn KiReleaseDispatcherLockFromSynchLevel() {
     ddk::KeReleaseQueuedSpinLockFromDpcLevel(core::ptr::addr_of_mut!(
-        (*KeGetCurrentPrcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK]
+        (*crate::cpu::pinned_prcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK]
     ));
 }
 
@@ -1362,7 +1361,7 @@ pub unsafe fn KiRescheduleThread(_new_thread: BOOLEAN, _cpu: ULONG) {}
 #[cfg(feature = "smp")]
 #[inline]
 pub unsafe fn KiRescheduleThread(new_thread: BOOLEAN, cpu: ULONG) {
-    if new_thread != 0 && (*KeGetCurrentPrcb()).Number as ULONG != cpu {
+    if new_thread != 0 && crate::cpu::current_number() as ULONG != cpu {
         ddk::KiIpiSend(1 << cpu, IPI_DPC);
     }
 }
@@ -1465,7 +1464,7 @@ pub unsafe fn KiRequestApcInterrupt(_need_apc: BOOLEAN, _processor: UCHAR) {}
 #[inline]
 pub unsafe fn KiRequestApcInterrupt(need_apc: BOOLEAN, processor: UCHAR) {
     if need_apc != 0 {
-        if (*KeGetCurrentPrcb()).Number as UCHAR != processor {
+        if crate::cpu::current_number() as UCHAR != processor {
             ddk::KiIpiSend(1 << processor, IPI_APC);
         } else {
             ddk::HalRequestSoftwareInterrupt(APC_LEVEL);
@@ -1489,7 +1488,7 @@ pub unsafe fn KiAcquireTimerLock(hand: ULONG) -> ddk::PKSPIN_LOCK_QUEUE {
     let lock_index =
         ((hand >> LOCK_QUEUE_TIMER_LOCK_SHIFT) & (LOCK_QUEUE_TIMER_TABLE_LOCKS - 1)) as usize;
     let lock_queue = core::ptr::addr_of_mut!(
-        (*KeGetCurrentPrcb()).LockQueue[LOCK_QUEUE_TIMER_TABLE_LOCK + lock_index]
+        (*crate::cpu::pinned_prcb()).LockQueue[LOCK_QUEUE_TIMER_TABLE_LOCK + lock_index]
     );
     ddk::KeAcquireQueuedSpinLockAtDpcLevel(lock_queue);
     lock_queue
@@ -1542,7 +1541,7 @@ pub unsafe fn KiReleaseDispatcherLock(old_irql: KIRQL) {
 #[inline]
 pub unsafe fn KiReleaseDispatcherLock(old_irql: KIRQL) {
     ddk::KeReleaseQueuedSpinLockFromDpcLevel(core::ptr::addr_of_mut!(
-        (*KeGetCurrentPrcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK]
+        (*crate::cpu::pinned_prcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK]
     ));
     KiExitDispatcher(old_irql);
 }
@@ -1691,7 +1690,7 @@ pub unsafe fn rq_inflight_unmark(thread: ddk::PKTHREAD) {
 #[cfg(feature = "smp")]
 #[inline]
 pub unsafe fn KiInsertDeferredReadyListRequeue(thread: ddk::PKTHREAD) {
-    let prcb = KeGetCurrentPrcb();
+    let prcb = crate::cpu::pinned_prcb();
     let _ = rq_inflight_mark(thread); // ensure marked; collision expected/legal
     rq_waker_stamp(thread, 9000);
     kt_set_state(thread, ddk::_KTHREAD_STATE_DeferredReady as u8);
@@ -1706,7 +1705,7 @@ pub unsafe fn KiInsertDeferredReadyListRequeue(thread: ddk::PKTHREAD) {
 #[inline]
 #[track_caller]
 pub unsafe fn KiInsertDeferredReadyList(thread: ddk::PKTHREAD) {
-    let prcb = KeGetCurrentPrcb();
+    let prcb = crate::cpu::pinned_prcb();
 
     // §9.56 double-defer oracle (0x59) — LIFECYCLE v2 (2026-07-13): the mark
     // now lives from WAKE (this push) to PROMOTION-to-Running (unmark at the
@@ -1889,7 +1888,7 @@ pub unsafe fn KiAcquireDeviceQueueLock(
     device_queue: ddk::PKDEVICE_QUEUE,
     device_lock: ddk::PKLOCK_QUEUE_HANDLE,
 ) {
-    let prcb = KeGetCurrentPrcb();
+    let prcb = crate::cpu::pinned_prcb();
     if prcb_dpc_thread_active(prcb) {
         KeAcquireInStackQueuedSpinLock(
             core::ptr::addr_of_mut!((*device_queue).Lock) as *mut ULONG_PTR,
@@ -1907,7 +1906,7 @@ pub unsafe fn KiAcquireDeviceQueueLock(
 /// KiReleaseDeviceQueueLock — release device queue lock.
 #[inline]
 pub unsafe fn KiReleaseDeviceQueueLock(device_lock: ddk::PKLOCK_QUEUE_HANDLE) {
-    let prcb = KeGetCurrentPrcb();
+    let prcb = crate::cpu::pinned_prcb();
     if prcb_dpc_thread_active(prcb) {
         KeReleaseInStackQueuedSpinLock(device_lock);
     } else {
@@ -2300,7 +2299,7 @@ pub unsafe fn ki_check_not_running(thread: ddk::PKTHREAD, caller_line: u64) {
             // yet the race happened => hypothesis (4) early-release/handoff bug.
             // Not-held(0) => hypothesis (2) this readier bypassed the dispatcher lock.
             let disp_lock_ptr =
-                (*KeGetCurrentPrcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK].Lock as *const usize;
+                (*crate::cpu::pinned_prcb()).LockQueue[LOCK_QUEUE_DISPATCHER_LOCK].Lock as *const usize;
             let disp_held = if disp_lock_ptr.is_null() { 0xFFu32 }
                 else { (core::ptr::read_volatile(disp_lock_ptr) & 1) as u32 };
             crate::driver_ddk::DbgPrint(
@@ -2383,7 +2382,7 @@ pub unsafe fn ki_rq_integrity(prcb: ddk::PKPRCB, priority: u32, site: u64) {
 
 #[cfg_attr(feature = "smp", track_caller)]
 pub unsafe fn KxQueueReadyThread(thread: ddk::PKTHREAD, prcb: ddk::PKPRCB) {
-    crate::ASSERT!(prcb == KeGetCurrentPrcb());
+    crate::ASSERT!(prcb == crate::cpu::pinned_prcb());
     #[cfg(feature = "smp")]
     {
         crate::ASSERT!((*prcb).PrcbLock != 0);
@@ -2591,7 +2590,7 @@ pub unsafe fn KxQueueReadyThread(thread: ddk::PKTHREAD, prcb: ddk::PKPRCB) {
 /// does once Preempted is cleared; NextThread was selected for this PRCB, so
 /// its affinity already admits it.
 pub unsafe fn KiRequeueStandbyThreadLocked(thread: ddk::PKTHREAD, prcb: ddk::PKPRCB) {
-    crate::ASSERT!(prcb == KeGetCurrentPrcb());
+    crate::ASSERT!(prcb == crate::cpu::pinned_prcb());
     #[cfg(feature = "smp")]
     crate::ASSERT!((*prcb).PrcbLock != 0);
     crate::ASSERT!(kt_state_read(thread) == ddk::_KTHREAD_STATE_Standby as u8);
@@ -2943,7 +2942,7 @@ pub unsafe fn KiSatisfyObjectWait(object: *mut ddk::_KMUTANT, thread: ddk::PKTHR
 #[inline]
 pub unsafe fn KiAddThreadToWaitList(thread: ddk::PKTHREAD, swappable: BOOLEAN) {
     if swappable != 0 {
-        let prcb = KeGetCurrentPrcb();
+        let prcb = crate::cpu::pinned_prcb();
         crate::base::InsertTailList(
             core::ptr::addr_of_mut!((*prcb).WaitListHead),
             kt_wait_list_entry(thread),
@@ -3199,7 +3198,7 @@ pub unsafe fn KeGetTrapFramePc(trap_frame: ddk::PKTRAP_FRAME) -> ULONG_PTR {
 pub unsafe fn KiRundownThread(thread: ddk::PKTHREAD) {
     #[cfg(target_arch = "x86")]
     {
-        let prcb = KeGetCurrentPrcb();
+        let prcb = crate::cpu::pinned_prcb();
         if (*prcb).NpxThread == thread {
             (*prcb).NpxThread = core::ptr::null_mut();
         }

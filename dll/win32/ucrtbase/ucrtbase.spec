@@ -627,7 +627,7 @@
 @ cdecl _lock_locales()
 @ cdecl _locking(long long long)
 @ cdecl _logb(double) # logb
-@ cdecl -arch=!i386 _logbf(float) logbf
+@ cdecl -arch=!i386 _logbf(float)
 @ cdecl -stub -arch=i386 _longjmpex(ptr long)
 @ cdecl _lrotl(long long)
 @ cdecl _lrotr(long long)
@@ -1204,7 +1204,7 @@
 @ cdecl _o__lock_file(ptr) _lock_file
 @ cdecl _o__locking(long long long) _locking
 @ cdecl _o__logb(double) logb
-@ cdecl -arch=!i386 _o__logbf(float) logbf
+@ cdecl -arch=!i386 _o__logbf(float) _logbf
 @ cdecl _o__lsearch(ptr ptr ptr long ptr) _lsearch
 @ cdecl _o__lsearch_s() _lsearch_s # FIXME: params
 @ cdecl _o__lseek(long long long) _lseek
@@ -1798,7 +1798,7 @@
 @ cdecl _o_nexttowardf(float double) nexttowardf
 @ cdecl _o_nexttowardl(double double) nextafter
 @ cdecl _o_pow(double double) pow
-@ cdecl -arch=!i386 _o_powf(float float) powf
+@ cdecl _o_powf(float float) powf
 @ cdecl _o_putc(long ptr) putc
 @ cdecl _o_putchar(long) putchar
 @ cdecl _o_puts(str) puts
@@ -2524,7 +2524,7 @@
 @ stub norml
 @ cdecl perror(str)
 @ cdecl pow(double double)
-@ cdecl -arch=!i386 powf(float float)
+@ cdecl powf(float float)
 @ cdecl putc(long ptr)
 @ cdecl putchar(long)
 @ cdecl puts(str)

@@ -199,7 +199,7 @@
 @ stub -version=0xA00+ EnterCriticalPolicySectionInternal
 @ stub -version=0xA00+ EnterSynchronizationBarrier
 @ stub -version=0xA00+ EnumDeviceDrivers
-@ stub -version=0xA00+ EnumDynamicTimeZoneInformation
+@ stdcall EnumDynamicTimeZoneInformation(long ptr) advapi32.EnumDynamicTimeZoneInformation
 @ stub -version=0xA00+ EnumPageFilesA
 @ stub -version=0xA00+ EnumPageFilesW
 @ stub -version=0xA00+ EnumProcessModules
@@ -273,7 +273,7 @@
 @ stub -version=0xA00+ GetDiskSpaceInformationW
 @ stub -version=0xA00+ GetDiskSpaceInformationWCOS
 @ stub -version=0xA00+ GetDurationFormatEx
-@ stub -version=0xA00+ GetDynamicTimeZoneInformationEffectiveYears
+@ stdcall GetDynamicTimeZoneInformationEffectiveYears(ptr ptr ptr) advapi32.GetDynamicTimeZoneInformationEffectiveYears
 @ stub -version=0xA00+ GetEffectivePackageStatusForUser
 @ stub -version=0xA00+ GetEffectivePackageStatusForUserSid
 @ stub -version=0xA00+ GetEightBitStringToUnicodeSizeRoutine
@@ -807,7 +807,7 @@
 @ stub -version=0xA00+ SetConsoleHistoryInfo
 @ stub -version=0xA00+ SetConsoleScreenBufferInfoEx
 @ stub -version=0xA00+ SetCurrentConsoleFontEx
-@ stub -version=0xA00+ SetDynamicTimeZoneInformation
+@ stdcall SetDynamicTimeZoneInformation(ptr) kernel32.SetDynamicTimeZoneInformation
 @ stub -version=0xA00+ SetEventWhenCallbackReturns # -> NTDLL.TpCallbackSetEventOnCompletion
 @ stub -version=0xA00+ SetExtensionProperty
 @ stub -version=0xA00+ SetFileAttributesFromAppW
@@ -1243,7 +1243,7 @@
 @ stdcall EqualPrefixSid(ptr ptr) advapi32.EqualPrefixSid
 @ stdcall EqualSid(ptr ptr) advapi32.EqualSid
 @ stdcall EscapeCommFunction(long long) kernel32.EscapeCommFunction
-@ stdcall EventActivityIdControl(long ptr) advapi32.EventActivityIdControl
+@ stdcall EventActivityIdControl(long ptr) ntdll.EtwEventActivityIdControl
 @ stdcall EventEnabled(int64 ptr) advapi32.EventEnabled
 @ stdcall EventRegister(ptr ptr ptr ptr) advapi32.EventRegister
 @ stdcall EventSetInformation(int64 long ptr long) advapi32.EventSetInformation

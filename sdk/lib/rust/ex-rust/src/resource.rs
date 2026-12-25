@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, AtMostDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::ke::{KSPIN_LOCK, DbgBreakPoint, KeBugCheckEx};
@@ -230,6 +231,7 @@ unsafe fn ExpCheckForApcsDisabled(Irql: KIRQL, Resource: PERESOURCE, Thread: PKT
         && (*(Thread as PETHREAD)).__bindgen_anon_7.__bindgen_anon_1.SystemThread() == 0
         && kthread_combined_apc_disable(Thread) == 0
     {
+        DPRINT1!("EX: resource: APCs still enabled before resource %p acquire/release !!!\n", Resource);
         DbgBreakPoint();
     }
 }
@@ -268,6 +270,7 @@ unsafe fn ExpAllocateExclusiveWaiterEvent(Resource: PERESOURCE, LockHandle: PKLO
             )
             .is_null()
             {
+                DPRINT1!("WARNING: Handling race condition\n");
                 ExFreePoolWithTag(Event as PVOID, TAG_RESOURCE_EVENT);
             }
 
@@ -303,6 +306,7 @@ unsafe fn ExpAllocateSharedWaiterSemaphore(
             )
             .is_null()
             {
+                DPRINT1!("WARNING: Handling race condition\n");
                 ExFreePoolWithTag(Semaphore as PVOID, TAG_RESOURCE_SEMAPHORE);
             }
 
@@ -514,13 +518,33 @@ unsafe fn ExpWaitForResource(Resource: PERESOURCE, Object: PVOID) {
 
         if WaitCount > ExpResourceTimeoutCount {
             WaitCount = 0;
-            #[cfg(debug_assertions)]
-            {
-                let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-                ExAcquireResourceLock(Resource, &mut LockHandle);
-                DbgBreakPoint();
-                ExReleaseResourceLock(Resource, &mut LockHandle);
+            let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
+            ExAcquireResourceLock(Resource, &mut LockHandle);
+            // Who holds the resource. The C prints this in debug builds only.
+            let flag = |set: bool, name: &'static [u8]| if set { name.as_ptr() } else { c"".as_ptr().cast() };
+            DPRINT1!("Resource @ %p\n", Resource);
+            DPRINT1!(
+                " ActiveEntries = %04lx  Flags = %s%s%s\n",
+                (*Resource).ActiveEntries as ULONG,
+                flag(IsOwnedExclusive(Resource), b"IsOwnedExclusive \0"),
+                flag(IsSharedWaiting(Resource), b"SharedWaiter \0"),
+                flag(IsExclusiveWaiting(Resource), b"ExclusiveWaiter \0")
+            );
+            DPRINT1!(" NumberOfExclusiveWaiters = %04lx\n", (*Resource).NumberOfExclusiveWaiters as ULONG);
+            let print_owner = |entry: *const _OWNER_ENTRY| {
+                DPRINT1!("   Thread = %p, Count = %02x\n", (*entry).OwnerThread, owner_get_count(entry));
+            };
+            print_owner(&raw const (*Resource).OwnerEntry);
+            let table = (*Resource).OwnerTable;
+            if !table.is_null() {
+                for i in 1..owner_get_table_size(table) {
+                    print_owner(table.add(i as usize));
+                }
             }
+            #[cfg(debug_assertions)]
+            DbgBreakPoint();
+            DPRINT1!("EX - Rewaiting\n");
+            ExReleaseResourceLock(Resource, &mut LockHandle);
         }
 
         if IsBoostAllowed(Resource) {
@@ -915,15 +939,12 @@ pub unsafe extern "system" fn ExConvertExclusiveToSharedLite(Resource: PERESOURC
 pub unsafe extern "system" fn ExDeleteResourceLite(Resource: PERESOURCE) -> NTSTATUS {
     ExpVerifyResource(Resource);
 
-    let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-    KeAcquireInStackQueuedSpinLock(
-        core::ptr::addr_of_mut!(ExpResourceSpinLock),
-        &mut LockHandle,
-    );
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY);
-
-    KeReleaseInStackQueuedSpinLock(&mut LockHandle);
+    // The global resource list uses the queued protocol even on UP.
+    with_token::<AtMostDispatch, _>(|mut token| {
+        token.with_queued_spin_lock(&raw mut ExpResourceSpinLock, || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY);
+        });
+    });
 
     if !(*Resource).OwnerTable.is_null() {
         ExFreePoolWithTag((*Resource).OwnerTable as PVOID, TAG_RESOURCE_TABLE);
@@ -972,16 +993,15 @@ pub unsafe extern "system" fn ExInitializeResourceLite(Resource: PERESOURCE) -> 
 
     KeInitializeSpinLock(core::ptr::addr_of_mut!((*Resource).SpinLock));
 
-    let mut LockHandle: KLOCK_QUEUE_HANDLE = core::mem::zeroed();
-    KeAcquireInStackQueuedSpinLock(
-        core::ptr::addr_of_mut!(ExpResourceSpinLock),
-        &mut LockHandle,
-    );
-    InsertTailList(
-        core::ptr::addr_of_mut!(ExpSystemResourcesList) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY,
-    );
-    KeReleaseInStackQueuedSpinLock(&mut LockHandle);
+    // The global resource list uses the queued protocol even on UP.
+    with_token::<AtMostDispatch, _>(|mut token| {
+        token.with_queued_spin_lock(&raw mut ExpResourceSpinLock, || {
+            InsertTailList(
+                core::ptr::addr_of_mut!(ExpSystemResourcesList) as PLIST_ENTRY,
+                core::ptr::addr_of_mut!((*Resource).SystemResourcesList) as PLIST_ENTRY,
+            );
+        });
+    });
 
     STATUS_SUCCESS
 }

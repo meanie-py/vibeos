@@ -3,11 +3,9 @@
 # EFI platform ID, used in environ/CMakelists.txt for bootmgfw filename naming also.
 if(ARCH STREQUAL "amd64")
     set(EFI_PLATFORM_ID "x64")
-elseif(ARCH STREQUAL "i386")
-    set(EFI_PLATFORM_ID "ia32")
 elseif(ARCH STREQUAL "arm64")
     set(EFI_PLATFORM_ID "aa64")
-else()
+elseif(NOT ARCH STREQUAL "i386") # user mode only: no loader, no boot media
     message(FATAL_ERROR "Unknown ARCH '" ${ARCH} "', cannot generate a valid UEFI boot filename.")
 endif()
 
@@ -15,15 +13,24 @@ if(DEFINED EFI_PLATFORM_ID)
     # uefildr.efi is now a cargo-driven custom_target (no $<TARGET_FILE:>), so
     # reference its known output path. boot_images.cmake is include()'d from
     # boot/CMakeLists.txt, so CMAKE_CURRENT_BINARY_DIR == build-<arch>/boot and
-    # the loader lands at freeldr/freeldr/uefildr.efi under it. `DEPENDS uefildr`
-    # (the custom_target) keeps efisys rebuilding when the loader relinks.
-    add_custom_target(efisys
+    # the loader lands at freeldr/freeldr/uefildr.efi under it.
+    #
+    # A command with an OUTPUT, not a bare custom_target: an output-less target runs
+    # on EVERY ninja invocation, and the ISO that carries efisys.bin rebuilt after it,
+    # so a warm build's ninja-reaffirm could never read no-op ("relinked 2 target(s)"
+    # on an otherwise idle tree). The file DEPENDS (both are custom-command outputs
+    # with rules) re-run it exactly when the boot sector or the loader changes.
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin
         COMMAND native-fatten ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin -format 2880 EFIBOOT
             -boot ${CMAKE_CURRENT_BINARY_DIR}/freeldr/bootsect/fat.bin
             -mkdir EFI -mkdir EFI/BOOT
             -add ${CMAKE_CURRENT_BINARY_DIR}/freeldr/freeldr/uefildr.efi EFI/BOOT/boot${EFI_PLATFORM_ID}.efi
         DEPENDS native-fatten fat uefildr
+            ${CMAKE_CURRENT_BINARY_DIR}/freeldr/bootsect/fat.bin
+            ${CMAKE_CURRENT_BINARY_DIR}/freeldr/freeldr/uefildr.efi
         VERBATIM)
+    add_custom_target(efisys DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/efisys.bin)
 endif()
 
 # ISO image EFI boot parameters
@@ -42,7 +49,7 @@ file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/empty)
 set(ISO_BIOS_BOOT_PARAMS)
 set(ISO_BIOS_REGTEST_BOOT_PARAMS)
 set(_iso_bios FALSE)
-if(ARCH STREQUAL "i386" OR ARCH STREQUAL "amd64")
+if(ARCH STREQUAL "amd64")
     set(_iso_bios TRUE)
     set(_isombr_file  ${CMAKE_CURRENT_BINARY_DIR}/freeldr/bootsect/isombr.bin)
     set(_isoboot_file ${CMAKE_CURRENT_BINARY_DIR}/freeldr/bootsect/isoboot.bin)
@@ -193,7 +200,8 @@ add_user_profile_dirs(${CMAKE_CURRENT_BINARY_DIR}/livecd.cmake.lst "Users" "Defa
 # the boot set is 70-92% DWARF that the PE loader never maps but freeldr
 # streams off the CD at ~2.2MB/s (see docs/engineering/performance-investigation.md).
 # The build tree keeps full DWARF — every sym tool reads build-dir binaries.
-if(ARCH STREQUAL "arm64")
+if(ARCH STREQUAL "arm64" OR ARCH STREQUAL "i386")
+    # i386 makes no media: its `livecd` is the dependency list `usermode` is picked from.
     # arm64 boots a FAT ramdisk, not an ISO: qemu/mkramdisk.sh lays this same
     # livecd.$<CONFIG>.lst out into ramdisk.img (tools/ramdisk_tree.py), so here
     # `livecd` only has to BUILD everything the list names. Every add_cd_file(FOR

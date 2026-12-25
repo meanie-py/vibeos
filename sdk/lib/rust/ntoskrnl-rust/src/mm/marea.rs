@@ -26,13 +26,11 @@ use ntkrnl_sys::ddk::{
     MiFindEmptyAddressRangeDownTree,
     MiFindEmptyAddressRangeInTree,
     MiInsertVad,
-    MiLockProcessWorkingSet,
     MiLockProcessWorkingSetUnsafe,
     MiLockWorkingSet,
     MiMakeProtectionMask,
     MiRemoveNode,
     MiRosUnmapViewOfSection,
-    MiUnlockProcessWorkingSet,
     MiUnlockProcessWorkingSetUnsafe,
     MiUnlockWorkingSet,
     MmGetAddressSpaceOwner,
@@ -56,7 +54,9 @@ extern "system" {
     fn MmDeleteVirtualMapping(Process: ntkrnl_sys::ddk::PEPROCESS, Address: PVOID, WasDirty: *mut BOOLEAN, Page: *mut ntkrnl_sys::ddk::PFN_NUMBER) -> BOOLEAN;
 }
 
-const MI_STATIC_MEMORY_AREAS: usize = 32;
+// Deliberate headroom over mm.h's 13/14: marea.c's bound ASSERT is not ported, so an
+// overflow would write past the static array before pool init.
+const MI_STATIC_MEMORY_AREAS: usize = 32; // nolint: const-vs-clang (deliberate headroom, see above)
 const TAG_MAREA: u32 = u32::from_be_bytes(*b"Mrea");
 
 #[no_mangle]
@@ -324,12 +324,11 @@ pub unsafe extern "system" fn MmFreeMemoryArea(
         }
         
         if ((*MemoryArea).VadNode.StartingVpn as ULONG_PTR) < MmSystemRangeStart as ULONG_PTR >> PAGE_SHIFT {
-            MiLockProcessWorkingSet(PsGetCurrentProcess() as ntkrnl_sys::ddk::PEPROCESS, PsGetCurrentThread() as ntkrnl_sys::ddk::PETHREAD);
-            MiRemoveNode(
-                core::ptr::addr_of_mut!((*MemoryArea).VadNode) as PMMADDRESS_NODE,
-                core::ptr::addr_of_mut!((*(Process as *mut ntkrnl_sys::ddk::_EPROCESS)).VadRoot),
-            );
-            MiUnlockProcessWorkingSet(PsGetCurrentProcess() as ntkrnl_sys::ddk::PEPROCESS, PsGetCurrentThread() as ntkrnl_sys::ddk::PETHREAD);
+            // The attach above selected this address space's owner.
+            // Finish callbacks before locking and unlock before detaching.
+            super::working_set::exclusive(Process.cast(), |exclusive| {
+                exclusive.remove((&raw mut (*MemoryArea).VadNode).cast());
+            });
         } else {
             MiLockWorkingSet(PsGetCurrentThread(), (core::ptr::addr_of_mut!(MmSystemCacheWs) as ntkrnl_sys::ddk::PMMSUPPORT));
             MiRemoveNode(
@@ -460,7 +459,11 @@ pub unsafe extern "system" fn MmCreateMemoryArea(
         if !MmGetAddressSpaceOwner(AddressSpace).is_null() {
             let start = ((*MemoryArea).VadNode.StartingVpn as ULONG_PTR) << PAGE_SHIFT;
             let end = (((*MemoryArea).VadNode.EndingVpn as ULONG_PTR) + 1) << PAGE_SHIFT;
-            crate::arm64::page::MiPurgeStaleUserPtes(start, end);
+            let owner = MmGetAddressSpaceOwner(AddressSpace).cast();
+            let thread = PsGetCurrentThread().cast();
+            ntkrnl_sys::inline::mm::MiLockProcessWorkingSetUnsafe(owner, thread);
+            crate::arm64::page::MiPurgeStaleUserPtes(start, end, false);
+            ntkrnl_sys::inline::mm::MiUnlockProcessWorkingSetUnsafe(owner, thread);
         }
     }
 

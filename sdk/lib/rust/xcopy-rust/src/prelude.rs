@@ -65,6 +65,34 @@ pub use win32macros_rust::{ALIGN_UP, ARRAYSIZE, ARRAY_SIZE, ASSERT, C_ASSERT, Co
 
 // The island re-exports the base NT identity: pub use ntdll_sys::nt::*;
 
+// hand: xcopy at wine-11.23 (get_arg's malloc; XCOPY_IsSameFile, Wine 9aa6da0a)
+pub const FILE_SHARE_READ: DWORD = 1;
+pub const FILE_SHARE_WRITE: DWORD = 2;
+pub const FILE_SHARE_DELETE: DWORD = 4;
+pub const OPEN_EXISTING: DWORD = 3;
+pub const ERROR_FILENAME_EXCED_RANGE: DWORD = 206;
+pub const STRING_NOCOPYTOSELF: UINT = 118; // xcopy.h; types_*.rs predate it
+#[repr(C)]
+#[allow(non_camel_case_types, non_snake_case)]
+pub struct BY_HANDLE_FILE_INFORMATION {
+    pub dwFileAttributes: DWORD,
+    pub ftCreationTime: FILETIME,
+    pub ftLastAccessTime: FILETIME,
+    pub ftLastWriteTime: FILETIME,
+    pub dwVolumeSerialNumber: DWORD,
+    pub nFileSizeHigh: DWORD,
+    pub nFileSizeLow: DWORD,
+    pub nNumberOfLinks: DWORD,
+    pub nFileIndexHigh: DWORD,
+    pub nFileIndexLow: DWORD,
+}
+extern "C" {
+    pub fn malloc(size: usize) -> *mut c_void;
+}
+extern "system" {
+    pub fn GetFileInformationByHandle(file: HANDLE, info: *mut BY_HANDLE_FILE_INFORMATION) -> BOOL;
+}
+
 // ==== port resolve: tree consensus (generated -- re-run `rustconv port resolve`) ====
 pub const CSTR_EQUAL: u32 = 2; // appwiz-rust/src/types_amd64.rs
 pub const DATE_SHORTDATE: u32 = 1; // appwiz-rust/src/types_amd64.rs
@@ -180,7 +208,7 @@ pub const INVALID_FILE_ATTRIBUTES: DWORD = (((-(1 as c_int))) as DWORD);
 pub const LOCALE_USER_DEFAULT: DWORD = ((((((((0x0) as USHORT)) as DWORD) << 16) | ((((((((((0x01) as USHORT)) as c_int) << 10) | ((((0x00) as USHORT)) as c_int))) as USHORT)) as DWORD))) as DWORD);
 // ==== end SDK header macros ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn XCOPY_wprintf(format: *const WCHAR, ...) -> i32;
 }

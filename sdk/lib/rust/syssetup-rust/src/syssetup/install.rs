@@ -3,6 +3,51 @@ use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
+/// Blank every `Key=value` line's value in an answer file, in place and at its own length, so
+/// the bytes on disk are overwritten and nothing after them moves. `wide`: the file is UTF-16LE.
+/// Returns whether anything changed.
+fn BlankInfValue(File: &mut [u8], Key: &str, wide: bool) -> bool {
+    let w = if wide { 2 } else { 1 };
+    let unit = |f: &[u8], i: usize| if wide { u16::from_le_bytes([f[i], f[i + 1]]) } else { f[i] as u16 };
+    let blank = |c: u16| c == b' ' as u16 || c == b'\t' as u16;
+    let len = File.len() / w * w;
+    let mut changed = false;
+    let mut line = if wide { 2.min(len) } else { 0 }; // past the byte order mark
+    while line < len {
+        let mut end = line;
+        while end < len && !matches!(unit(File, end), 10 | 13) {
+            end += w;
+        }
+        let mut at = line;
+        while at < end && blank(unit(File, at)) {
+            at += w;
+        }
+        let mut key = Key.bytes();
+        while at < end && key.clone().next().is_some_and(|k| unit(File, at) < 128 && k.eq_ignore_ascii_case(&(unit(File, at) as u8))) {
+            key.next();
+            at += w;
+        }
+        while at < end && blank(unit(File, at)) {
+            at += w;
+        }
+        if key.next().is_none() && at < end && unit(File, at) == b'=' as u16 {
+            at += w;
+            while at < end {
+                if !blank(unit(File, at)) {
+                    File[at] = b' ';
+                    if wide {
+                        File[at + 1] = 0;
+                    }
+                    changed = true;
+                }
+                at += w;
+            }
+        }
+        line = end + w;
+    }
+    changed
+}
+
 #[no_mangle]
 pub static mut hSysSetupInf: HINF = INVALID_HANDLE_VALUE;
 #[no_mangle]
@@ -912,6 +957,9 @@ unsafe extern "C" fn AdjustStatusMessageWindow(hwndDlg: HWND, pDlgData: *mut DLG
     yNew = yOld - (cyNew - cyOld) / 2;
     MoveWindow(hwndDlg, xNew, yNew, cxNew, cyNew, (TRUE) as i32);
 }
+const IDB_BRAND_BANNER: u16 = 100; // reactos/rosbrand.h
+const IDB_BRAND_BANNERLINE: u16 = 101;
+
 #[cfg(target_arch = "x86")]
 unsafe extern "system" fn StatusMessageWindowProc(
     hwndDlg: HWND,
@@ -941,23 +989,29 @@ unsafe extern "system" fn StatusMessageWindowProc(
             if !pDlgData.is_null() {
                 SetWindowLongPtrW(hwndDlg, (DWLP_USER) as c_int, ((pDlgData)) as LONG_PTR);
 
-                (*pDlgData).hLogoBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_REACTOS),
-                    IMAGE_BITMAP,
-                    0,
-                    0,
-                    LR_DEFAULTCOLOR,
-                ) as HBITMAP;
-
-                (*pDlgData).hBarBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_LINE),
-                    IMAGE_BITMAP,
-                    0,
-                    0,
-                    LR_DEFAULTCOLOR,
-                ) as HBITMAP;
+                // Upstream 9ac0265bf4e: the banner and its line moved from syssetup's resources
+                // (IDB_REACTOS/IDB_LINE, gone from syssetup.rc) to rosbrand.dll. FreeLibrary too
+                // (the C leaks the module): LoadImageW has copied the bitmaps by then.
+                let hBrand = LoadLibraryExW(w!("rosbrand.dll"), core::ptr::null_mut(), LOAD_LIBRARY_AS_DATAFILE);
+                if !hBrand.is_null() {
+                    (*pDlgData).hLogoBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNER),
+                        IMAGE_BITMAP,
+                        0,
+                        0,
+                        LR_DEFAULTCOLOR,
+                    ) as HBITMAP;
+                    (*pDlgData).hBarBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNERLINE),
+                        IMAGE_BITMAP,
+                        0,
+                        0,
+                        LR_DEFAULTCOLOR,
+                    ) as HBITMAP;
+                    FreeLibrary(hBrand);
+                }
                 GetObject(
                     (*pDlgData).hBarBitmap as HGDIOBJ,
                     core::mem::size_of::<BITMAP>() as i32,
@@ -1012,6 +1066,22 @@ unsafe extern "system" fn StatusMessageWindowProc(
 
         WM_DRAWITEM => {
             let lpDis = lParam as LPDRAWITEMSTRUCT;
+
+            // Upstream 9ac0265bf4e: the banner is an owner-drawn control now too.
+            if (*lpDis).CtlID == IDC_ROSLOGO && !(*pDlgData).hLogoBitmap.is_null() {
+                let mut bm: BITMAP = core::mem::zeroed();
+                let hdcMem = CreateCompatibleDC((*lpDis).hDC);
+                let hOld = SelectObject(hdcMem, (*pDlgData).hLogoBitmap as HGDIOBJ);
+                GetObject(
+                    (*pDlgData).hLogoBitmap as HGDIOBJ,
+                    core::mem::size_of::<BITMAP>() as i32,
+                    &mut bm as *mut _ as LPVOID,
+                );
+                BitBlt((*lpDis).hDC, 0, 0, bm.bmWidth, bm.bmHeight, hdcMem, 0, 0, SRCCOPY);
+                SelectObject(hdcMem, hOld);
+                DeleteDC(hdcMem);
+                return TRUE;
+            }
 
             if (*lpDis).CtlID != IDC_BAR {
                 return FALSE;
@@ -1104,23 +1174,29 @@ unsafe extern "system" fn StatusMessageWindowProc(
             if !pDlgData.is_null() {
                 SetWindowLongPtrW(hwndDlg, (DWLP_USER) as c_int, ((pDlgData as isize)) as LONG_PTR);
 
-                (*pDlgData).hLogoBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_REACTOS),
-                    (IMAGE_BITMAP) as u32,
-                    0,
-                    0,
-                    (LR_DEFAULTCOLOR) as u32,
-                ) as HBITMAP;
-
-                (*pDlgData).hBarBitmap = LoadImageW(
-                    hDllInstance,
-                    MAKEINTRESOURCEW!(IDB_LINE),
-                    (IMAGE_BITMAP) as u32,
-                    0,
-                    0,
-                    (LR_DEFAULTCOLOR) as u32,
-                ) as HBITMAP;
+                // Upstream 9ac0265bf4e: the banner and its line moved from syssetup's resources
+                // (IDB_REACTOS/IDB_LINE, gone from syssetup.rc) to rosbrand.dll. FreeLibrary too
+                // (the C leaks the module): LoadImageW has copied the bitmaps by then.
+                let hBrand = LoadLibraryExW(w!("rosbrand.dll"), core::ptr::null_mut(), LOAD_LIBRARY_AS_DATAFILE);
+                if !hBrand.is_null() {
+                    (*pDlgData).hLogoBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNER),
+                        (IMAGE_BITMAP) as u32,
+                        0,
+                        0,
+                        (LR_DEFAULTCOLOR) as u32,
+                    ) as HBITMAP;
+                    (*pDlgData).hBarBitmap = LoadImageW(
+                        hBrand as HINSTANCE,
+                        MAKEINTRESOURCEW!(IDB_BRAND_BANNERLINE),
+                        (IMAGE_BITMAP) as u32,
+                        0,
+                        0,
+                        (LR_DEFAULTCOLOR) as u32,
+                    ) as HBITMAP;
+                    FreeLibrary(hBrand);
+                }
                 GetObject(
                     (*pDlgData).hBarBitmap as HGDIOBJ,
                     core::mem::size_of::<BITMAP>() as i32,
@@ -1175,6 +1251,22 @@ unsafe extern "system" fn StatusMessageWindowProc(
 
         WM_DRAWITEM => {
             let lpDis = lParam as LPDRAWITEMSTRUCT;
+
+            // Upstream 9ac0265bf4e: the banner is an owner-drawn control now too.
+            if (*lpDis).CtlID == (IDC_ROSLOGO) as u32 && !(*pDlgData).hLogoBitmap.is_null() {
+                let mut bm: BITMAP = core::mem::zeroed();
+                let hdcMem = CreateCompatibleDC((*lpDis).hDC);
+                let hOld = SelectObject(hdcMem, (*pDlgData).hLogoBitmap as HGDIOBJ);
+                GetObject(
+                    (*pDlgData).hLogoBitmap as HGDIOBJ,
+                    core::mem::size_of::<BITMAP>() as i32,
+                    &mut bm as *mut _ as LPVOID,
+                );
+                BitBlt((*lpDis).hDC, 0, 0, bm.bmWidth, bm.bmHeight, hdcMem, 0, 0, (SRCCOPY) as u32);
+                SelectObject(hdcMem, hOld);
+                DeleteDC(hdcMem);
+                return (TRUE) as i64;
+            }
 
             if (*lpDis).CtlID != (IDC_BAR) as u32 {
                 return (FALSE) as i64;
@@ -1300,7 +1392,8 @@ unsafe extern "C" fn ReadRegSzKey(
     *pValue = pwszValue;
     return (ERROR_SUCCESS) as i32;
 }
-unsafe extern "C" fn IsConsoleBoot() -> i32 {
+/// Whether the system was booted with the option `Option` (the C's IsConsoleBoot, for any option).
+unsafe extern "C" fn HasBootOption(Option: LPCWSTR) -> i32 {
     let mut hControlKey: HKEY = core::ptr::null_mut();
     let mut pwszSystemStartOptions: LPWSTR = core::ptr::null_mut();
     let mut pwszCurrentOption: LPWSTR;
@@ -1344,7 +1437,7 @@ unsafe extern "C" fn IsConsoleBoot() -> i32 {
         if !pwszNextOption.is_null() {
             *pwszNextOption = 0u16 as u16;
         }
-        if _wcsicmp(pwszCurrentOption, w!("CONSOLE") as LPCWSTR) == 0 {
+        if _wcsicmp(pwszCurrentOption, Option) == 0 {
             // DPRINT removed
             bConsoleBoot = (TRUE) as i32;
             loop {
@@ -1376,8 +1469,7 @@ unsafe extern "C" fn PreprocessUnattend(IsInstall: BOOL) {
     let mut bDefaultThemesOff: BOOL;
 
     if IsInstall != 0 {
-        GetSystemDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
-        wcscat(szPath.as_mut_ptr(), w!("\\$winnt$.inf") as PCWSTR);
+        GetSetupInfPath(szPath.as_mut_ptr(), _countof!(szPath));
     } else {
         GetWindowsDirectoryW(szPath.as_mut_ptr(), _countof!(szPath));
         wcscat(szPath.as_mut_ptr(), w!("\\unattend.inf") as PCWSTR);
@@ -1417,6 +1509,51 @@ unsafe extern "C" fn PreprocessUnattend(IsInstall: BOOL) {
         core::ptr::null_mut(),
         if bDefaultThemesOff != 0 { core::ptr::null() } else { szValue.as_ptr() }
     );
+
+    if IsInstall != 0 {
+        ProcessDetachedProgram(szPath.as_ptr());
+    }
+}
+
+/// Upstream 30b02d038e0: the INF's [GuiUnattended] DetachedProgram (+ Arguments), started
+/// before installation. Both are environment-expanded and joined with one space.
+unsafe fn ProcessDetachedProgram(pszInf: PCWSTR) {
+    let mut szInfApp: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut szInfArg: [WCHAR; MAX_PATH as usize * 3] = [0; MAX_PATH as usize * 3];
+    let mut szCmd: [WCHAR; MAX_PATH as usize * 4] = [0; MAX_PATH as usize * 4];
+
+    if GetPrivateProfileStringW(
+        w!("GuiUnattended") as PCWSTR,
+        w!("DetachedProgram") as PCWSTR,
+        w!("") as PCWSTR,
+        szInfApp.as_mut_ptr(),
+        szInfApp.len() as DWORD,
+        pszInf,
+    ) == 0
+        || szInfApp[0] == 0
+    {
+        return;
+    }
+    // The returned count includes the NUL, so szCmd[cch - 1] is where the space goes.
+    let cch = ExpandEnvironmentStringsW(szInfApp.as_ptr(), szCmd.as_mut_ptr(), (szCmd.len() - 1) as DWORD) as usize;
+    // The C indexes szCmd[cch] unchecked; a count past the buffer means the expansion did not
+    // fit (nothing was written), so append arguments only to one that did.
+    if GetPrivateProfileStringW(
+        w!("GuiUnattended") as PCWSTR,
+        w!("Arguments") as PCWSTR,
+        w!("") as PCWSTR,
+        szInfArg.as_mut_ptr(),
+        szInfArg.len() as DWORD,
+        pszInf,
+    ) != 0
+        && cch != 0
+        && cch < szCmd.len()
+    {
+        szCmd[cch - 1] = b' ' as WCHAR;
+        szCmd[cch] = 0;
+        ExpandEnvironmentStringsW(szInfArg.as_ptr(), szCmd.as_mut_ptr().add(cch), (szCmd.len() - cch) as DWORD);
+    }
+    RunCommandAndWait(szCmd.as_mut_ptr());
 }
 unsafe extern "C" fn CommonInstall() -> BOOL {
     let mut hThread: HANDLE = core::ptr::null_mut();
@@ -1447,7 +1584,7 @@ unsafe extern "C" fn CommonInstall() -> BOOL {
             break 'Exit;
         }
 
-        if IsConsoleBoot() == 0 {
+        if HasBootOption(w!("CONSOLE") as LPCWSTR) == 0 {
             hThread = CreateThread(
                 core::ptr::null_mut(),
                 0,
@@ -1596,6 +1733,18 @@ unsafe extern "C" fn InstallLiveCD() -> u32 {
     // so by now a shell is usually up: launching userinit then would start a second one.
     if !GetShellWindow().is_null() {
         DPRINT1!("[SYSSETUP] InstallLiveCD: shell already running, not starting userinit\n");
+        // That shell drew the desktop before RegistrationPhase2 wrote the shell folders'
+        // DefaultIcon keys (shell32's mycomputer.rgs), so it cached My Computer as the
+        // blank-page fallback and kept it. Upstream never has this order (userinit starts
+        // the shell after registration). Tell it what any installer does after registering:
+        // the associations changed, so its icon cache goes and the desktop redraws.
+        SHChangeNotify(SHCNE_ASSOCCHANGED as LONG, SHCNF_IDLIST as UINT, core::ptr::null(), core::ptr::null());
+        return 0;
+    }
+
+    // winlogon logs a user on and starts that user's shell; one started here would be SYSTEM's.
+    if HasBootOption(w!("USERLOGON") as LPCWSTR) != 0 {
+        DPRINT1!("[SYSSETUP] InstallLiveCD: the logon starts the shell, not starting userinit\n");
         return 0;
     }
 
@@ -2022,6 +2171,53 @@ unsafe extern "C" fn SaveDefaultUserHive() -> u32 {
     dwError
 }
 unsafe extern "C" fn InstallReactOS() -> u32 {
+    // Overwrite the Administrator password in setup's answer file. Setup needs it until it has
+    // finished: one that is interrupted starts again from the answer file. So the "setup is done"
+    // mark goes to the disk first. Not in the C, which leaves the password there.
+    let ClearAnswerFilePassword = || {
+        let mut hKey: HKEY = core::ptr::null_mut();
+        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, w!("SYSTEM\\Setup") as PCWSTR, 0, KEY_READ, &mut hKey) == ERROR_SUCCESS as LSTATUS {
+            RegFlushKey(hKey);
+            RegCloseKey(hKey);
+        }
+
+        let mut szPath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+        crate::syssetup::wizard::GetSetupInfPath(szPath.as_mut_ptr(), MAX_PATH as UINT);
+        let hFile = CreateFileW(
+            szPath.as_ptr(),
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            core::ptr::null_mut(),
+            OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL,
+            core::ptr::null_mut(),
+        );
+        let mut done = false;
+        if hFile != INVALID_HANDLE_VALUE {
+            let len = GetFileSize(hFile, core::ptr::null_mut());
+            let mut cb: DWORD = 0;
+            let buf = RtlAllocateHeap(RtlGetProcessHeap(), 0, len as SIZE_T) as *mut u8;
+            if !buf.is_null() && ReadFile(hFile, buf as LPVOID, len, &mut cb, core::ptr::null_mut()) != 0 && cb == len {
+                let File = core::slice::from_raw_parts_mut(buf, len as usize);
+                let wide = File.starts_with(&[0xFF, 0xFE]);
+                done = !BlankInfValue(File, "AdminPassword", wide)
+                    || (SetFilePointer(hFile, 0, core::ptr::null_mut(), FILE_BEGIN) == 0
+                        && WriteFile(hFile, buf as LPCVOID, len, &mut cb, core::ptr::null_mut()) != 0
+                        && FlushFileBuffers(hFile) != 0);
+                for byte in File {
+                    core::ptr::write_volatile(byte, 0);
+                }
+            }
+            if !buf.is_null() {
+                RtlFreeHeap(RtlGetProcessHeap(), 0, buf as LPVOID);
+            }
+            CloseHandle(hFile);
+        }
+        if !done {
+            DPRINT1!("Could not clear the answer file's password (error %lu)\n", GetLastError());
+        }
+    };
+
     let mut szBuffer: [u16; (MAX_PATH) as usize] = [0; (MAX_PATH) as usize];
     let mut hKey: HKEY = core::ptr::null_mut();
     let hHotkeyThread: *mut core::ffi::c_void;
@@ -2121,6 +2317,7 @@ unsafe extern "C" fn InstallReactOS() -> u32 {
 
         SetupCloseInfFile(hSysSetupInf);
         SetSetupType(0);
+        ClearAnswerFilePassword();
 
         if !hHotkeyThread.is_null() {
             PostThreadMessage(GetThreadId(hHotkeyThread), (WM_QUIT) as u32, 0, 0);

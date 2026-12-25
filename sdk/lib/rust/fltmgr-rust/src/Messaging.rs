@@ -1,3 +1,4 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch, RunToken};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -115,18 +116,15 @@ pub unsafe extern "system" fn FltCreateCommunicationPort(
             ServerPort as PHANDLE,
         ) as NTSTATUS;
         if NT_SUCCESS(Status) {
-            /* Lock the connection list */
-            ExAcquireFastMutex(core::ptr::addr_of_mut!((*Filter).ConnectionList.mLock));
-
-            /* Add the new port object to the connection list and increment the count */
-            InsertTailList(
-                core::ptr::addr_of_mut!((*Filter).ConnectionList.mList),
-                core::ptr::addr_of_mut!((*PortObject).FilterLink),
-            );
-            (*Filter).ConnectionList.mCount = (*Filter).ConnectionList.mCount.wrapping_add(1);
-
-            /* Unlock the connection list */
-            ExReleaseFastMutex(core::ptr::addr_of_mut!((*Filter).ConnectionList.mLock));
+            with_token::<BelowDispatch, _>(|mut run| {
+                run.with_fast_mutex((&raw mut (*Filter).ConnectionList.mLock).cast(), || {
+                    InsertTailList(
+                        core::ptr::addr_of_mut!((*Filter).ConnectionList.mList),
+                        core::ptr::addr_of_mut!((*PortObject).FilterLink),
+                    );
+                    (*Filter).ConnectionList.mCount = (*Filter).ConnectionList.mCount.wrapping_add(1);
+                })
+            });
         }
     }
 
@@ -211,7 +209,9 @@ pub unsafe extern "C" fn FltpMsgCreate(
     /* Check if this is a caller wanting to connect */
     if (*StackPtr).MajorFunction as core::ffi::c_int == IRP_MJ_CREATE as core::ffi::c_int {
         /* Create the client port for this connection and exit */
-        Status = CreateClientPort((*StackPtr).FileObject, Irp);
+        Status = with_token::<BelowDispatch, _>(|mut run| {
+            CreateClientPort(&mut run, (*StackPtr).FileObject, Irp)
+        });
     } else {
         Status = STATUS_INVALID_PARAMETER;
     }
@@ -266,13 +266,12 @@ pub unsafe extern "system" fn FltpServerPortClose(
 
     /* Lock the connection list */
     Lock = core::ptr::addr_of_mut!((*(*PortObject).Filter).ConnectionList.mLock) as PFAST_MUTEX;
-    ExAcquireFastMutex(Lock);
-
-    /* Remove the server port object from the list */
-    RemoveEntryList(core::ptr::addr_of_mut!((*PortObject).FilterLink));
-
-    /* Unlock the connection list */
-    ExReleaseFastMutex(Lock);
+    // Finish unlinking before the final filter dereference.
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_fast_mutex(Lock, || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*PortObject).FilterLink));
+        })
+    });
 
     /* Remove the rundown protection we added to stop the owner from tearing us down */
     FltObjectDereference((*PortObject).Filter as PVOID);
@@ -301,30 +300,21 @@ pub unsafe extern "system" fn FltpClientPortClose(
 }
 #[no_mangle]
 pub unsafe extern "C" fn FltpDisconnectPort(mut PortObject: PFLT_PORT_OBJECT) -> BOOLEAN {
-    let mut Disconnected: BOOLEAN = 0 as BOOLEAN;
-
-    /* Lock the port object while we disconnect it */
-    ExAcquireFastMutex(core::ptr::addr_of_mut!((*PortObject).Lock));
-
-    /* Make sure we have a valid connection */
-    if (*PortObject).Disconnected as core::ffi::c_int == 0 {
-        /* Let any waiters know we're dusconnecing */
-        KeSetEvent(
-            core::ptr::addr_of_mut!((*PortObject).DisconnectEvent) as PVOID,
-            0 as KPRIORITY,
-            0 as BOOLEAN,
-        );
-
-        // cleanup everything in the message queue (PortObject->MsgQ.Csq)
-
-        /* Set the disconnected state to true */
-        (*PortObject).Disconnected = 1 as BOOLEAN;
-        Disconnected = 1 as BOOLEAN;
-    }
-
-    /* Unlock and exit*/
-    ExReleaseFastMutex(core::ptr::addr_of_mut!((*PortObject).Lock));
-    return Disconnected;
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_fast_mutex((&raw mut (*PortObject).Lock).cast(), || {
+            if (*PortObject).Disconnected != 0 {
+                return 0;
+            }
+            // Only the first caller signals the waiters and owns the disconnect.
+            KeSetEvent(
+                core::ptr::addr_of_mut!((*PortObject).DisconnectEvent) as PVOID,
+                0 as KPRIORITY,
+                0 as BOOLEAN,
+            );
+            (*PortObject).Disconnected = 1;
+            1
+        })
+    })
 }
 
 #[no_mangle]
@@ -575,7 +565,11 @@ pub unsafe extern "system" fn FltpCancelMessageWaiter(Csq: PIO_CSQ, Irp: PIRP) {
     (*Irp).IoStatus.Information = 0;
     IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
 }
-unsafe fn CreateClientPort(mut FileObject: PFILE_OBJECT, mut Irp: PIRP) -> NTSTATUS {
+unsafe fn CreateClientPort(
+    run: &mut RunToken<'_, BelowDispatch>,
+    mut FileObject: PFILE_OBJECT,
+    mut Irp: PIRP,
+) -> NTSTATUS {
     const FLT_PORT_ALL_ACCESS: u32 = STANDARD_RIGHTS_ALL | 0x0001; // fltkernel.h: FLT_PORT_CONNECT | STANDARD_RIGHTS_ALL
     const STATUS_CONNECTION_COUNT_LIMIT: NTSTATUS = 0xC0000246u32 as NTSTATUS;
 
@@ -683,13 +677,13 @@ unsafe fn CreateClientPort(mut FileObject: PFILE_OBJECT, mut Irp: PIRP) -> NTSTA
                                 /* Add the client port CCB to the file object */
                                 (*FileObject).FsContext2 = PortCCB as PVOID;
 
-                                /* Lock the port list on the filter and add this new port object to the list */
-                                ExAcquireFastMutex(core::ptr::addr_of_mut!((*(*ServerPortObject).Filter).PortList.mLock));
-                                InsertTailList(
-                                    core::ptr::addr_of_mut!((*(*ServerPortObject).Filter).PortList.mList),
-                                    core::ptr::addr_of_mut!((*ClientPortObject).FilterLink),
-                                );
-                                ExReleaseFastMutex(core::ptr::addr_of_mut!((*(*ServerPortObject).Filter).PortList.mLock));
+                                // ConnectNotify has returned. Publish the link before dropping the filter reference.
+                                run.with_fast_mutex((&raw mut (*(*ServerPortObject).Filter).PortList.mLock).cast(), || {
+                                    InsertTailList(
+                                        core::ptr::addr_of_mut!((*(*ServerPortObject).Filter).PortList.mList),
+                                        core::ptr::addr_of_mut!((*ClientPortObject).FilterLink),
+                                    );
+                                });
                             }
 
                             /* We're done with the filter object, decremement the count */
@@ -774,7 +768,7 @@ unsafe fn InitializeMessageWaiterQueue(
     return STATUS_SUCCESS;
 }
 
-const FM_TAG_CCB: u32 = 0x62434d46; // 'FMCb'
+const FM_TAG_CCB: u32 = 0x62634D46; // was 0x62434D46; drivers/filters/fltmgr/Messaging.c compiles 0x62634D46 (scan_const_vs_clang)
 unsafe fn CreatePortCCB(mut PortObject: PFLT_PORT_OBJECT) -> PPORT_CCB {
     let mut PortCCB: PPORT_CCB;
 

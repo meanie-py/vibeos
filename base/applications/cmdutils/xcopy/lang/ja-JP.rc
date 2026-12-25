@@ -55,4 +55,5 @@ XCOPY 送り元 [送り先] [/I] [/S] [/Q] [/F] [/L] [/W] [/T] [/N] [/U]\n\
 \t\tファイルをコピーします。日付が指定されない場合は、\n\
 \t\tコピー先がコピー元より古いファイルだけコピーします。\n\n"
 
+    STRING_NOCOPYTOSELF, "File cannot be copied onto itself.\n"
 }

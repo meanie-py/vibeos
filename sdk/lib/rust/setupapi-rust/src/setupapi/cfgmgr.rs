@@ -2377,7 +2377,7 @@ pub unsafe extern "system" fn CM_Get_Child_Ex(
 
     if !hMachine.is_null() {
         BindingHandle = (*(hMachine as PMACHINE_INFO)).BindingHandle;
-        if BindingHandle == CR_FAILURE as RPC_BINDING_HANDLE {
+        if BindingHandle.is_null() {
             return CR_FAILURE as CONFIGRET;
         }
 

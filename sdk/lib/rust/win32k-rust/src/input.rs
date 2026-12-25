@@ -377,8 +377,6 @@ pub unsafe extern "system" fn RawInputThreadMain() {
     ByteOffset.QuadPart = 0;
 
     ptiRawInput = GetW32ThreadInfo();
-    (*ptiRawInput).TIF_flags |= TIF_SYSTEMTHREAD as u32;
-    (*(*ptiRawInput).pClientInfo).dwTIFlags = (*ptiRawInput).TIF_flags;
 
     KeSetPriorityThread(
         core::ptr::addr_of_mut!((*PsGetCurrentThread()).Tcb) as *mut _,
@@ -828,7 +826,7 @@ unsafe fn UserAttachThreadInput_impl(
                 RtlCopyMemory(
                     core::ptr::addr_of_mut!((*(*ptiTo).MessageQueue).CaretInfo) as *mut _,
                     core::ptr::addr_of_mut!((*(*ptiFrom).MessageQueue).CaretInfo) as *const _,
-                    core::mem::size_of_val(&(*(*ptiTo).MessageQueue).CaretInfo),
+                    core::mem::size_of::<_THRDCARETINFO>(),
                 );
                 IntSetFocusMessageQueue(core::ptr::null_mut());
                 IntSetFocusMessageQueue((*ptiTo).MessageQueue);
@@ -922,7 +920,7 @@ unsafe fn UserAttachThreadInput_impl(
     RtlCopyMemory(
         (*(*ptiTo).MessageQueue).afKeyState.as_mut_ptr() as *mut _,
         (*(&raw const gafAsyncKeyState)).as_ptr() as *const _,
-        core::mem::size_of_val(&*(&raw const gafAsyncKeyState)),
+        core::mem::size_of::<[u8; 64]>(),
     );
 
     (*(*ptiTo).MessageQueue).msgDblClk.message = 0;

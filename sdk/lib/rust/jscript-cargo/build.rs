@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:oldnames", "engine:c:wine_dll_register", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "x86_64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:oldnames", "engine:c:wine_dll_register", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
-        "aarch64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:wine", "engine:oldnames", "engine:c:wine_dll_register", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "x86_64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
+        "aarch64" => &["dll/win32/jscript/jsglobal_t.o", "dll/win32/jscript/jscript_classes_r.o", "body", "engine:uuid", "engine:crate:wine-rust::TRUE", "engine:oldnames", "engine:crate:wine-dll-register-rust::TRUE", "import:user32", "import:ole32", "import:oleaut32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll"],
         _ => unreachable!(),
     };
 
@@ -48,7 +48,7 @@ fn main() {
 
     Linker::new(target_json)
         .rust_staticlib("jscript-rust")
-        .c_from_compile_db("jscript_shims", &["dll/win32/jscript/activex.c", "dll/win32/jscript/array.c", "dll/win32/jscript/arraybuf.c", "dll/win32/jscript/bool.c", "dll/win32/jscript/compile.c", "dll/win32/jscript/date.c", "dll/win32/jscript/dispex.c", "dll/win32/jscript/engine.c", "dll/win32/jscript/enumerator.c", "dll/win32/jscript/error.c", "dll/win32/jscript/function.c", "dll/win32/jscript/global.c", "dll/win32/jscript/jscript.c", "dll/win32/jscript/jscript_main.c", "dll/win32/jscript/json.c", "dll/win32/jscript/jsregexp.c", "dll/win32/jscript/jsstr.c", "dll/win32/jscript/jsutils.c", "dll/win32/jscript/lex.c", "dll/win32/jscript/math.c", "dll/win32/jscript/number.c", "dll/win32/jscript/object.c", "dll/win32/jscript/regexp.c", "dll/win32/jscript/set.c", "dll/win32/jscript/string.c", "dll/win32/jscript/vbarray.c", "dll/win32/jscript/guid.c", "dll/win32/jscript/cc_parser.tab.c", "dll/win32/jscript/parser.tab.c"])
+        .c_from_compile_db("jscript_shims", &["dll/win32/jscript/rust_cohab_stub.c", "dll/win32/jscript/cc_parser.tab.c", "dll/win32/jscript/parser.tab.c"])
         .rc("dll/win32/jscript/rsrc.rc", rc_includes, rc_flags, rc_defines)
         .spec2def("dll/win32/jscript/jscript.spec", "jscript.dll")
         .import_lib("win32ss/user/user32/user32.spec", "user32.dll", "user32")

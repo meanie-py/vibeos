@@ -1,5 +1,17 @@
 # Core residue tail
 
+> **Status 2026-12-20:** nearly finished. The ledger in
+> [rust-port-status.md](../rust-port-status.md) counts 19 live C files, 2,022 lines, in core
+> (measured 2026-12-19), against the 37K this plan opened with. Most of the list under "The
+> pieces" is done.
+>
+> **Owner:** the CRT lane (`msvcrt-homebrew`), assigned 2026-12-04 by the user via control-plane.
+>
+> **Next:** the C left in that ledger, then the 4 AssocQueryKey failures and the two shlwapi
+> suites that still crash (RESUME HERE, items 2 and 3).
+>
+> **Done when:** the ledger's core live C is zero.
+
 Owner: the CRT lane (msvcrt-homebrew), assigned 2026-12-04 by the user via control-plane.
 Queued after the arm64 CRT float exports and the wine_vdmx `tmHeight` bug (roadmap Known
 bugs). Budget: Haiku only (`-m haiku`), up to $15 per request; $199 of credit expires
@@ -71,6 +83,23 @@ starting a piece: never price from this list.
 
 ## Status
 
+### RESUME HERE (2026-12-14 01:15, msvcrt-homebrew @ the AssocCreate commits)
+
+The association elements are served: `1cd935ea0fa` (elements.cpp + evalcmd.cpp hand-ported
+into shlwapi_shims-rust, AssocCreate routes to AssocCreateElement, shlwapi strings/spec
+restored, CQueryAssociations' registry fallback removed) and `27a93b83a60` + the census
+reword (shlwapi_apitest's SEH-provoking sources get native SEH). amd64 shlwapigrade
+(`/tmp/vibeos-cli/20261214-001209-r3o8of-smoke-amd64`): AssocQueryKey 108 failures -> 4,
+AssocQueryString crash -> 0. The 2 cdfs RETURN NARROWED
+findings are fixed on master (`78e59515997`); difftest green.
+Next:
+1. ~~Gate and land~~ DONE: both commits are on master.
+2. The 4 AssocQueryKey failures (AssocQueryKey.c:179/184/196): an unregistered extension
+   returns ERROR_NOT_FOUND / ERROR_NO_ASSOCIATION where Windows returns S_OK (a key for
+   the bare extension). Compare against shlwapigradec first.
+3. IsQSForward.cpp (C++, still dummy SEH) and SHPropertyBag (faults in the test itself)
+   still crash their suites, the same as on 2026-12-04.
+
 2026-12-05: ndk/tests excluded, cmlib retired, and the five GUID libraries are Rust
 (e1538a71252): `tools/codegen guid-lib` generates uuid-rust/dxguid-rust/strmiids-rust/
 mfuuid-rust/dmoguids-rust (4,556 GUIDs) from the C `<lib>_c` reference targets, and
@@ -117,9 +146,12 @@ attempts below.
   (i386 read EDX), and msvcrt's own `_finddata_t` aliases (32-bit time on amd64/arm64). All
   fixed; `scan_crt_time_width` (vibeos-lint) and `port resolve` now refuse the class, both
   reading the 13 names from msvcrt.spec.
-- **tftpd (owed): grade `processRequest` against its pre-flip C**, with `rustconv.c_oracle`
-  plus a modrun suite over its request parsing. Smoke never starts the service, and this is
-  the function that took nine attempts.
+- **tftpd `processRequest`: graded, PASS (783f8a266b6, 2026-12-05).** modrun suite `tftpd`
+  with probe `tools/payloads/modrun/probes/tftpd.c` drives the pre-flip C (`tftpd_c`) and the
+  Rust over loopback UDP: reads, option negotiation, netascii, a write and read-back, malformed
+  requests. amd64: C and Rust byte-identical. It found octet transfers opened in text mode
+  (strcmp polarity; now the rule `scan_strcmp_polarity_vs_c`) and an AFD defect that left a
+  socket bound on an exited thread deaf.
 - **installfreeldr (flipped 2026-12-06, $0.02): graded, PASS on i386/amd64** (the only arches
   that build it). `ninja installfreeldr` generates fat.h/fat32.h -- no bootcd needed -- and
   rustconv now derives it (a cargo cell and its `_shims` are one owner; arches whose
@@ -128,7 +160,8 @@ attempts below.
   against fat.bin/fat32.bin with the BPB kept. The grading found the C's backup loop inverted
   (`!(GetLastError() != ERROR_ALREADY_EXISTS)`: no `.001` after `.000`, endless retry on any
   other error), fixed in the Rust with the divergence commented.
-- **explorer `mediabtns.cpp`, rshell `CQuickLaunchBand.cpp`/`misc.cpp` (owed):** new C++ inside
+- **explorer `mediabtns.cpp` (DONE, `e59b95a16dd`), rshell `CQuickLaunchBand.cpp`/`misc.cpp` (DONE,
+  `07acf07fea1`); were owed:** new C++ inside
   big existing crates (explorer-rust; rshell has a cargo cell but no -rust crate). These need
   per-file translation into the existing crate, not `port scaffold`.
 
@@ -141,3 +174,40 @@ attempts below.
   `IGNORE_FIRST` offset survived until `-+`/`-a-` cases were added. Not graded: the
   Windows-ABI varargs glue (rust_varargs_shim.c -> warnx_v), which a SysV host cannot run.
 Next: the per-piece queue (CRT math/printf leftovers, sehtest, then the owed items above).
+
+### Piece 1 batch (2026-12-12), Haiku, all three seals: $0.04
+
+- **Translated and flipped:** localmon/ui (localui-rust, 694), bthprops, filebrowser, dxgthk,
+  win32u (DllMain hand-written: Haiku's preamble reply would not parse, twice; the exports are
+  the sys-stubs.S syscall stubs and stay asm), svchost `security.cxx` ($0.01; plain C in a
+  `.cxx`, so `rustconv translate --free-functions`; svchost now has no C).
+- **Retired, no translation needed:** the `consrv`, `usersrv` and `csrlib` cmake targets held
+  only a placeholder or shim TU, and nothing linked them. `consrv_rust_shim.c` already had a
+  Rust twin (`winsrv-rust/src/consrv/shim.rs`), and winsrv-cargo stopped linking `libconsrv.a`
+  at Axis B. The winlogon/services `*_rust_stub.c` placeholders are dropped; each `*_c` OBJECT
+  library keeps its generated RPC stub for the decoration probe and binary-drift check.
+- **Kept on purpose:** `rtl_um` (rostests' rtl_unittest links it) and `etwtrace`
+  (advapi32_shims links it), both stub-only.
+- **Excluded: sehtest.c** stays C by design: it is the clang native-SEH self-test, so a Rust
+  port would test nothing.
+- **Plumbing, not translation targets:** most of the remaining per-module "leftovers" are
+  generated `rust_cohab_stub.c` export anchors, `const int` stubs and varargs trampolines.
+  port-audit should classify these separately (done: the name rule, then the content guard below).
+- **Plumbing is proved by content (2026-12-17, research lane).** The class was chosen by file
+  name alone, so nothing stopped a convention-named file from holding real code.
+  `plumbing_violation` (port_audit.rs, tree-sitter) now holds every file in it to "no
+  logic": declarations, literal or address-list data, and bodies of local declarations,
+  `va_*`, at most one call and a return. Control flow, a second call, arithmetic, compound
+  assignment or a numeric table fails the survey, like an unclassified source. All 229 pass.
+  Seven hand-named shims that predate the naming convention are listed in
+  `HAND_NAMED_PLUMBING`, each with its reason, instead of being renamed. sehtest now sits under Tests (the 2026-12-12 decision had
+  never reached the tool), and sdk/include/asm/genincdata.c under Host tools (only
+  native-geninc reads it). Core: 267 TUs / 108,135 lines -> 258 / 107,514. Left out on
+  purpose: ole32 rpcss_seh.c / stubmanager_seh.c have real control flow around their guard
+  (windowscodecs' rust_setjmp_shim.c was ported 2026-12-20: `setjmp_guard.rs`, graded in the
+  guest by `tools/payloads/wicjmp` against the C shim on all three arches); conutils_variadic_shims.c masks a flag and
+  dbgprint_variadic.c formats. Those are owed as translations of their logic, with only the
+  `...` entry left in C.
+- **Queue, checked 2026-12-20:** done are printui and ntprint (`81c51dba849`), msctf/msctfime/msutb
+  (`2aaa2514729`), dxapi (`c5fb14a2e57`), normaliz (`4711352575c`) and acppage (`37ec7cf6c84`).
+  shimlib has a crate. ntgdi has none; whether it still has live C is for `port-audit` to say.

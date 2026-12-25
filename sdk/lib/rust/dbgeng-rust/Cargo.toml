@@ -1,0 +1,22 @@
+# dbgeng-rust — see src/lib.rs for the module map.
+[package]
+name = "dbgeng-rust"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+name = "dbgeng_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+
+[dependencies]
+conutils-h = { path = "../conutils-h" }
+strsafe-rust = { path = "../strsafe-rust" }
+# C-variadic entry points: va_entry! thunks (src/va_entries.rs); `rust-pullers` for the
+# vibeos_va_arg_* readers the `_v` twins call, which the C shim used to define.
+varargs-rust = { path = "../varargs-rust", features = ["rust-pullers"] }
+winelist-rust = { path = "../winelist-rust" }
+panic-common = { path = "../panic-common", features = ["user"] }
+ntdll-sys = { path = "../ntdll-sys" }
+win32macros-rust = { path = "../win32macros-rust" }

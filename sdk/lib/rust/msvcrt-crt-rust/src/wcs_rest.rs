@@ -433,19 +433,37 @@ pub unsafe extern "C" fn wcstoul(
     _wcstoul_l(s, end, base, null_mut())
 }
 
+/// The wide `atoi`: like `atoi` it wraps at 32 bits and never touches errno (wcs.c
+/// saturated and set ERANGE, which Windows' msvcrt does only for the 64-bit form).
+unsafe fn wtoi_wrapping(str_: *const wchar_t, locale: _locale_t) -> c_int {
+    if MSVCRT_CHECK_PMT!(!str_.is_null()) == 0 {
+        return 0;
+    }
+    let mut p = str_;
+    while crate::_iswspace_l(*p as u32, locale as *mut c_void) != 0 {
+        p = p.add(1);
+    }
+    let negative = *p == b'-' as wchar_t;
+    if negative || *p == b'+' as wchar_t {
+        p = p.add(1);
+    }
+    let mut ret: c_int = 0;
+    loop {
+        // No need to stop at NUL separately: it is not a digit.
+        let v = wctoint(*p, 10);
+        if v < 0 {
+            break;
+        }
+        ret = ret.wrapping_mul(10).wrapping_add(v);
+        p = p.add(1);
+    }
+    if negative { ret.wrapping_neg() } else { ret }
+}
+
 /// `_wtoi_l (MSVCRT.@)`
 #[no_mangle]
 pub unsafe extern "C" fn _wtoi_l(str_: *const wchar_t, locale: _locale_t) -> c_int {
-    let mut ret = _wcstoi64_l(str_, null_mut(), 10, locale);
-
-    if ret > INT_MAX as i64 {
-        ret = INT_MAX as i64;
-        *_errno() = ERANGE as c_int;
-    } else if ret < INT_MIN {
-        ret = INT_MIN;
-        *_errno() = ERANGE as c_int;
-    }
-    ret as c_int
+    wtoi_wrapping(str_, locale)
 }
 
 /// `_wtoi (MSVCRT.@)`
@@ -457,16 +475,7 @@ pub unsafe extern "C" fn _wtoi(str_: *const wchar_t) -> c_int {
 /// `_wtol_l (MSVCRT.@)`
 #[no_mangle]
 pub unsafe extern "C" fn _wtol_l(str_: *const wchar_t, locale: _locale_t) -> __msvcrt_long {
-    let mut ret = _wcstoi64_l(str_, null_mut(), 10, locale);
-
-    if ret > LONG_MAX {
-        ret = LONG_MAX;
-        *_errno() = ERANGE as c_int;
-    } else if ret < LONG_MIN {
-        ret = LONG_MIN;
-        *_errno() = ERANGE as c_int;
-    }
-    ret as __msvcrt_long
+    wtoi_wrapping(str_, locale)
 }
 
 /// `_wtol (MSVCRT.@)`
@@ -475,43 +484,10 @@ pub unsafe extern "C" fn _wtol(str_: *const wchar_t) -> __msvcrt_long {
     _wtol_l(str_, null_mut())
 }
 
-/// `_wtoi64_l (MSVCRT.@)`
-///
-/// A completely separate parser from `_wcstoi64_l`, and a much older one: no base
-/// support, no `endptr`, no digit-folding table, and — the part that matters — **no
-/// overflow check**. `"99999999999999999999"` comes back wrapped, not saturated, and
-/// errno is untouched. Every arithmetic step below is spelled `wrapping_*` so the Rust
-/// reproduces that instead of trapping on it.
+/// `_wtoi64_l (MSVCRT.@)`: saturates with ERANGE, as Windows does (wcs.c wrapped).
 #[no_mangle]
 pub unsafe extern "C" fn _wtoi64_l(str_: *const wchar_t, locale: _locale_t) -> i64 {
-    let mut running_total: u64 = 0;
-    let mut b_minus = false;
-    let mut str_ = str_;
-
-    while crate::_iswspace_l(*str_ as u32, locale as *mut c_void) != 0 {
-        str_ = str_.add(1);
-    }
-
-    if *str_ == b'+' as wchar_t {
-        str_ = str_.add(1);
-    } else if *str_ == b'-' as wchar_t {
-        b_minus = true;
-        str_ = str_.add(1);
-    }
-
-    while *str_ >= b'0' as wchar_t && *str_ <= b'9' as wchar_t {
-        running_total = running_total
-            .wrapping_mul(10)
-            .wrapping_add(*str_ as u64)
-            .wrapping_sub(b'0' as u64);
-        str_ = str_.add(1);
-    }
-
-    if b_minus {
-        running_total.wrapping_neg() as i64
-    } else {
-        running_total as i64
-    }
+    _wcstoi64_l(str_, null_mut(), 10, locale)
 }
 
 /// `_wtoi64 (MSVCRT.@)`
@@ -915,6 +891,12 @@ pub unsafe extern "C" fn wcrtomb_s(
 pub unsafe extern "C" fn wcrtomb(dst: *mut c_char, ch: wchar_t, s: *mut mbstate_t) -> size_t {
     if !s.is_null() {
         *s = 0;
+    }
+    // Windows answers a null `dst` with the character's length; wctomb says 0, "no state".
+    let codepage = (*get_locinfo()).lc_codepage;
+    if dst.is_null() && codepage != 0 {
+        let n = WideCharToMultiByte(codepage, 0, &ch, 1, null_mut(), 0, null(), null_mut());
+        return if n == 0 { MINUS_ONE } else { n as size_t };
     }
     wctomb(dst, ch) as size_t
 }

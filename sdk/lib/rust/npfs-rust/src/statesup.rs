@@ -5,6 +5,7 @@
 
 use core::ptr::{addr_of, addr_of_mut, null_mut};
 
+use ntkrnl_sys::token::{AtMostDispatch, RunToken};
 use ntkrnl_sys::base::{NT_SUCCESS, InitializeListHead, InsertHeadList, InsertTailList, RemoveEntryList, RemoveHeadList, RemoveTailList, IsListEmpty};
 use ntkrnl_sys::ddk::*;
 use ntkrnl_sys::driver_ddk::IoCompleteRequest;
@@ -254,7 +255,8 @@ pub unsafe extern "system" fn NpSetDisconnectedPipeState(
     Status
 }
 
-pub unsafe extern "system" fn NpSetListeningPipeState(
+pub(crate) unsafe fn NpSetListeningPipeState(
+    token: &mut RunToken<'_, AtMostDispatch>,
     Ccb: PNP_CCB,
     Irp: PIRP,
     List: PLIST_ENTRY,
@@ -267,6 +269,7 @@ pub unsafe extern "system" fn NpSetListeningPipeState(
         // listening block straight-line (with an early-return guard).
         FILE_PIPE_DISCONNECTED_STATE => {
             Status = NpCancelWaiter(
+                token,
                 addr_of_mut!((*NpVcb).WaitQueue),
                 addr_of_mut!((*(*Ccb).Fcb).FullName),
                 STATUS_SUCCESS,
@@ -343,7 +346,8 @@ pub unsafe extern "system" fn NpSetListeningPipeState(
     Status
 }
 
-pub unsafe extern "system" fn NpSetClosingPipeState(
+pub(crate) unsafe fn NpSetClosingPipeState(
+    token: &mut RunToken<'_, AtMostDispatch>,
     Ccb: PNP_CCB,
     Irp: PIRP,
     NamedPipeEnd: ULONG,
@@ -401,7 +405,7 @@ pub unsafe extern "system" fn NpSetClosingPipeState(
 
             NpDeleteCcb(Ccb, List);
             if (*Fcb).CurrentInstances == 0 {
-                NpDeleteFcb(Fcb, List);
+                NpDeleteFcb(token, Fcb, List);
             }
         }
 
@@ -426,7 +430,7 @@ pub unsafe extern "system" fn NpSetClosingPipeState(
 
             NpDeleteCcb(Ccb, List);
             if (*Fcb).CurrentInstances == 0 {
-                NpDeleteFcb(Fcb, List);
+                NpDeleteFcb(token, Fcb, List);
             }
         }
 
@@ -470,7 +474,7 @@ pub unsafe extern "system" fn NpSetClosingPipeState(
 
             NpDeleteCcb(Ccb, List);
             if (*Fcb).CurrentInstances == 0 {
-                NpDeleteFcb(Fcb, List);
+                NpDeleteFcb(token, Fcb, List);
             }
         }
 

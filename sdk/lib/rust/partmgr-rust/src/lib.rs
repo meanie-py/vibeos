@@ -31,11 +31,9 @@ pub mod ddk_shims;
 pub mod partition;
 pub mod partmgr;
 pub mod utils;
+pub mod guid_data; // generated: tools/codegen guid-port partmgr-cargo
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

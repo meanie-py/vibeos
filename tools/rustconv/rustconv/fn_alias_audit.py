@@ -156,4 +156,4 @@ def main(args) -> int:
         targets=["i386", "amd64", "arm64"],
     )
     crate_repair.print_session(session)
-    return 0 if session.status not in ("regressed", "max_passes") else 1
+    return 0 if session.status not in ("regressed", "masked", "max_passes") else 1

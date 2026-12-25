@@ -1,4 +1,20 @@
 
+# The full test does not build on arm64: x86-only intrinsics, CONTEXT flags, XState (see the
+# parent's note). These tests do; each one added here needs its line in the arm64 test list.
+if(ARCH STREQUAL "arm64")
+    add_executable(ntdll_apitest
+        RtlLocale.c
+        Win10Exports.c
+        Wnf.c
+        testlist_arm64.c)
+    set_source_files_properties(RtlLocale.c PROPERTIES COMPILE_OPTIONS "-Wno-format")
+    target_link_libraries(ntdll_apitest wine ${PSEH_LIB})
+    set_module_type(ntdll_apitest win32cui)
+    add_importlibs(ntdll_apitest advapi32 user32 msvcrt kernel32 ntdll)
+    add_rostests_file(TARGET ntdll_apitest)
+    return()
+endif()
+
 add_subdirectory(load_notifications)
 add_subdirectory(empty_dll)
 
@@ -64,6 +80,7 @@ list(APPEND SOURCE
     NtGetCurrentProcessorNumberEx.c
     NtImpersonateAnonymousToken.c
     NtLoadUnloadKey.c
+    NtGetNlsSectionPtr.c
     NtMapViewOfSection.c
     NtMutant.c
     NtNotifyChangeMultipleKeys.c
@@ -146,6 +163,7 @@ list(APPEND SOURCE
     RtlUnicodeStringToAnsiString.c
     RtlUnicodeStringToCountedOemString.c
     RtlUnicodeToOemN.c
+    RtlUpcaseUnicodeChar.c
     RtlUpcaseUnicodeStringToCountedOemString.c
     RtlValidateUnicodeString.c
     RtlxUnicodeStringToAnsiSize.c
@@ -153,6 +171,8 @@ list(APPEND SOURCE
     StackOverflow.c
     SystemInfo.c
     UserModeException.c
+    Win10Exports.c
+    Wnf.c
     Timer.c
     precomp.h)
 

@@ -31,7 +31,7 @@ pub union C2RustUnnamed_31 {
     pub sampler: d3d10_effect_sampler_desc,
 }
 
-static mut null_technique: d3d10_effect_technique = unsafe {
+static mut null_technique: d3d10_effect_technique =
     d3d10_effect_technique {
         ID3D10EffectTechnique_iface: ID3D10EffectTechnique {
             lpVtbl: &raw const d3d10_effect_technique_vtbl,
@@ -44,10 +44,9 @@ static mut null_technique: d3d10_effect_technique = unsafe {
         },
         pass_count: 0,
         passes: ::core::ptr::null::<d3d10_effect_pass>() as *mut d3d10_effect_pass,
-    }
-};
+    };
 
-static mut null_pass: d3d10_effect_pass = unsafe {
+static mut null_pass: d3d10_effect_pass =
     d3d10_effect_pass {
         ID3D10EffectPass_iface: ID3D10EffectPass {
             lpVtbl: &raw const d3d10_effect_pass_vtbl,
@@ -59,7 +58,7 @@ static mut null_pass: d3d10_effect_pass = unsafe {
             count: 0,
         },
         dependencies: d3d10_effect_prop_dependencies {
-            entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+            entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
             count: 0,
             capacity: 0,
         },
@@ -81,10 +80,9 @@ static mut null_pass: d3d10_effect_pass = unsafe {
         stencil_ref: 0,
         sample_mask: 0,
         blend_factor: [0.; 4],
-    }
-};
+    };
 
-static mut null_type: d3d10_effect_type = unsafe {
+static mut null_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -110,10 +108,9 @@ static mut null_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut null_local_buffer: d3d10_effect_variable = unsafe {
+static mut null_local_buffer: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_constant_buffer_vtbl as *const ID3D10EffectVariableVtbl,
@@ -151,16 +148,15 @@ static mut null_local_buffer: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_variable: d3d10_effect_variable = unsafe {
+static mut null_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_variable_vtbl,
@@ -198,16 +194,15 @@ static mut null_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_scalar_variable: d3d10_effect_variable = unsafe {
+static mut null_scalar_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_scalar_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -245,16 +240,15 @@ static mut null_scalar_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_vector_variable: d3d10_effect_variable = unsafe {
+static mut null_vector_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_vector_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -292,16 +286,15 @@ static mut null_vector_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_matrix_variable: d3d10_effect_variable = unsafe {
+static mut null_matrix_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_matrix_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -339,16 +332,15 @@ static mut null_matrix_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_string_variable: d3d10_effect_variable = unsafe {
+static mut null_string_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_string_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -386,16 +378,15 @@ static mut null_string_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_render_target_view_variable: d3d10_effect_variable = unsafe {
+static mut null_render_target_view_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_render_target_view_variable_vtbl
@@ -434,16 +425,15 @@ static mut null_render_target_view_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_depth_stencil_view_variable: d3d10_effect_variable = unsafe {
+static mut null_depth_stencil_view_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_depth_stencil_view_variable_vtbl
@@ -482,16 +472,15 @@ static mut null_depth_stencil_view_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_shader_variable: d3d10_effect_variable = unsafe {
+static mut null_shader_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -529,16 +518,15 @@ static mut null_shader_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_blend_variable: d3d10_effect_variable = unsafe {
+static mut null_blend_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_blend_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -576,16 +564,15 @@ static mut null_blend_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_depth_stencil_variable: d3d10_effect_variable = unsafe {
+static mut null_depth_stencil_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_depth_stencil_variable_vtbl
@@ -624,16 +611,15 @@ static mut null_depth_stencil_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_rasterizer_variable: d3d10_effect_variable = unsafe {
+static mut null_rasterizer_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_rasterizer_variable_vtbl
@@ -672,16 +658,15 @@ static mut null_rasterizer_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut null_sampler_variable: d3d10_effect_variable = unsafe {
+static mut null_sampler_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_sampler_variable_vtbl
@@ -720,19 +705,18 @@ static mut null_sampler_variable: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
 static mut null_srvs: [*mut ID3D10ShaderResourceView; 128] =
     [::core::ptr::null::<ID3D10ShaderResourceView>() as *mut ID3D10ShaderResourceView; 128];
 
-static mut null_shader_resource_variable: d3d10_effect_variable = unsafe {
+static mut null_shader_resource_variable: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_resource_variable_vtbl
@@ -758,8 +742,7 @@ static mut null_shader_resource_variable: d3d10_effect_variable = unsafe {
                 parent: 0,
             },
         },
-    }
-};
+    };
 
 static mut anonymous_name: [::core::ffi::c_char; 11] =
     unsafe { ::core::mem::transmute::<[u8; 11], [::core::ffi::c_char; 11]>(*b"$Anonymous\0") };
@@ -773,7 +756,7 @@ static mut anonymous_pixelshader_name: [::core::ffi::c_char; 12] =
 static mut anonymous_geometryshader_name: [::core::ffi::c_char; 15] =
     unsafe { ::core::mem::transmute::<[u8; 15], [::core::ffi::c_char; 15]>(*b"geometryshader\0") };
 
-static mut anonymous_vs_type: d3d10_effect_type = unsafe {
+static mut anonymous_vs_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -799,10 +782,9 @@ static mut anonymous_vs_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut anonymous_ps_type: d3d10_effect_type = unsafe {
+static mut anonymous_ps_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -828,10 +810,9 @@ static mut anonymous_ps_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut anonymous_gs_type: d3d10_effect_type = unsafe {
+static mut anonymous_gs_type: d3d10_effect_type =
     d3d10_effect_type {
         ID3D10EffectType_iface: ID3D10EffectType {
             lpVtbl: &raw const d3d10_effect_type_vtbl,
@@ -857,10 +838,9 @@ static mut anonymous_gs_type: d3d10_effect_type = unsafe {
         row_count: 0,
         elementtype: ::core::ptr::null::<d3d10_effect_type>() as *mut d3d10_effect_type,
         members: ::core::ptr::null::<d3d10_effect_type_member>() as *mut d3d10_effect_type_member,
-    }
-};
+    };
 
-static mut anonymous_vs: d3d10_effect_variable = unsafe {
+static mut anonymous_vs: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -898,16 +878,15 @@ static mut anonymous_vs: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut anonymous_ps: d3d10_effect_variable = unsafe {
+static mut anonymous_ps: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -945,16 +924,15 @@ static mut anonymous_ps: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
-static mut anonymous_gs: d3d10_effect_variable = unsafe {
+static mut anonymous_gs: d3d10_effect_variable =
     d3d10_effect_variable {
         ID3D10EffectVariable_iface: ID3D10EffectVariable {
             lpVtbl: &raw const d3d10_effect_shader_variable_vtbl as *const ID3D10EffectVariableVtbl,
@@ -992,14 +970,13 @@ static mut anonymous_gs: d3d10_effect_variable = unsafe {
                 },
                 index: 0,
                 dependencies: d3d10_effect_prop_dependencies {
-                    entries: ::core::ptr::null_mut::<d3d10_effect_prop_dependency>(),
+                    entries: (::core::ptr::null_mut::<d3d10_effect_prop_dependency>()).cast(),
                     count: 0,
                     capacity: 0,
                 },
             },
         },
-    }
-};
+    };
 
 static mut preshader_ops: [preshader_op_info; 49] = unsafe {
     [
@@ -1699,7 +1676,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 112 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, rasterizer) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1708,7 +1685,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 120 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, depth_stencil) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1717,7 +1694,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 128 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, blend) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1753,8 +1730,8 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 64 as ::core::ffi::c_ulonglong as LONG,
-        index_offset: 72 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, vs.shader) as LONG,
+        index_offset: core::mem::offset_of!(d3d10_effect_pass, vs.index) as LONG,
     },
     d3d10_effect_state_property_info {
         name: b"Pass.PixelShader\0" as *const u8 as *const ::core::ffi::c_char,
@@ -1762,8 +1739,8 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 80 as ::core::ffi::c_ulonglong as LONG,
-        index_offset: 88 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, ps.shader) as LONG,
+        index_offset: core::mem::offset_of!(d3d10_effect_pass, ps.index) as LONG,
     },
     d3d10_effect_state_property_info {
         name: b"Pass.GeometryShader\0" as *const u8 as *const ::core::ffi::c_char,
@@ -1771,8 +1748,8 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 96 as ::core::ffi::c_ulonglong as LONG,
-        index_offset: 104 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, gs.shader) as LONG,
+        index_offset: core::mem::offset_of!(d3d10_effect_pass, gs.index) as LONG,
     },
     d3d10_effect_state_property_info {
         name: b"Pass.StencilRef\0" as *const u8 as *const ::core::ffi::c_char,
@@ -1780,7 +1757,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 136 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, stencil_ref) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1789,7 +1766,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 4 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 144 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, blend_factor) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1798,7 +1775,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_PASS,
-        offset: 140 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_pass, sample_mask) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1807,7 +1784,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 0 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, FillMode) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1816,7 +1793,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 4 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, CullMode) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1825,7 +1802,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 8 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, FrontCounterClockwise) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1834,7 +1811,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 12 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, DepthBias) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1843,7 +1820,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 16 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, DepthBiasClamp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1852,7 +1829,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 20 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, SlopeScaledDepthBias) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1861,7 +1838,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 24 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, DepthClipEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1870,7 +1847,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 28 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, ScissorEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1879,7 +1856,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 32 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, MultisampleEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1888,7 +1865,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_RASTERIZER,
-        offset: 36 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_RASTERIZER_DESC, AntialiasedLineEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1897,7 +1874,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 0 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, DepthEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1906,7 +1883,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 4 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, DepthWriteMask) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1915,7 +1892,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 8 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, DepthFunc) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1924,7 +1901,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 12 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, StencilEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1933,7 +1910,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 16 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, StencilReadMask) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1942,7 +1919,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 17 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, StencilWriteMask) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1952,7 +1929,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 20 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, FrontFace.StencilFailOp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1962,7 +1939,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 24 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, FrontFace.StencilDepthFailOp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1972,7 +1949,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 28 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, FrontFace.StencilPassOp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1982,7 +1959,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 32 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, FrontFace.StencilFunc) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -1991,7 +1968,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 36 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, BackFace.StencilFailOp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2001,7 +1978,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 40 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, BackFace.StencilDepthFailOp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2010,7 +1987,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 44 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, BackFace.StencilPassOp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2019,7 +1996,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_DEPTHSTENCIL,
-        offset: 48 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_DEPTH_STENCIL_DESC, BackFace.StencilFunc) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2028,7 +2005,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 0 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, AlphaToCoverageEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2037,7 +2014,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 8 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 4 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, BlendEnable) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2046,7 +2023,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 36 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, SrcBlend) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2055,7 +2032,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 40 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, DestBlend) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2064,7 +2041,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 44 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, BlendOp) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2073,7 +2050,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 48 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, SrcBlendAlpha) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2082,7 +2059,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 52 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, DestBlendAlpha) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2091,7 +2068,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 56 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, BlendOpAlpha) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2100,7 +2077,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 8 as UINT,
         container_type: D3D10_C_BLEND,
-        offset: 60 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(D3D10_BLEND_DESC, RenderTargetWriteMask) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2109,7 +2086,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 0 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.Filter) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2118,7 +2095,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 4 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.AddressU) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2127,7 +2104,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 8 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.AddressV) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2136,7 +2113,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 12 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.AddressW) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2145,7 +2122,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 16 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.MipLODBias) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2154,7 +2131,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 20 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.MaxAnisotropy) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2163,7 +2140,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 24 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.ComparisonFunc) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2172,7 +2149,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 4 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 28 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.BorderColor) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2181,7 +2158,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 44 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.MinLOD) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2190,7 +2167,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 48 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, desc.MaxLOD) as LONG,
         index_offset: 0,
     },
     d3d10_effect_state_property_info {
@@ -2199,7 +2176,7 @@ static mut property_infos: [d3d10_effect_state_property_info; 56] = [
         size: 1 as UINT,
         count: 1 as UINT,
         container_type: D3D10_C_SAMPLER,
-        offset: 56 as ::core::ffi::c_ulonglong as LONG,
+        offset: core::mem::offset_of!(d3d10_effect_sampler_desc, texture) as LONG,
         index_offset: 0,
     },
 ];
@@ -2272,7 +2249,7 @@ static mut default_sampler_desc: D3D10_SAMPLER_DESC = D3D10_SAMPLER_DESC {
     MaxLOD: FLT_MAX,
 };
 
-static mut d3d10_effect_state_storage_info: [d3d10_effect_state_storage_info; 4] = unsafe {
+static mut d3d10_effect_state_storage_info: [d3d10_effect_state_storage_info; 4] =
     [
         d3d10_effect_state_storage_info {
             id: D3D10_SVT_RASTERIZER,
@@ -2294,8 +2271,7 @@ static mut d3d10_effect_state_storage_info: [d3d10_effect_state_storage_info; 4]
             size: ::core::mem::size_of::<D3D10_SAMPLER_DESC>() as SIZE_T,
             default_state: &raw const default_sampler_desc as *const ::core::ffi::c_void,
         },
-    ]
-};
+    ];
 
 pub const TAG_FX10: u32 = 0x30315846;
 pub const TAG_FXLC: u32 = 0x434C5846;
@@ -2448,6 +2424,7 @@ pub struct d3d10_effect_state_property_info {
 }
 
 #[repr(C)]
+#[derive(Copy, Clone)]
 pub struct d3d10_effect_so_decl {
     pub entries: *mut D3D10_SO_DECLARATION_ENTRY,
     pub capacity: SIZE_T,
@@ -2691,13 +2668,13 @@ unsafe extern "C" fn pres_ineg(args: *mut *mut f32, n: u32, instr: *const presha
     }
 }
 unsafe extern "C" fn pres_not(args: *mut *mut f32, n: u32, instr: *const preshader_instr) {
-    let arg1 = *args.offset(0 as isize) as *mut i32;
-    let retval = *args.offset(1 as isize);
+    let arg1 = *args.add(0) as *mut i32;
+    let retval = *args.add(1);
     let mut i: u32 = 0;
     while i < (*instr).comp_count() {
-        let v: i32 = !*arg1.offset(0 as isize);
-        *retval.offset(i as isize) = f32::from_bits(v as u32);
-        i = i.wrapping_add(1);
+        let v: i32 = !*arg1.add(0);
+        *retval.add(i as usize) = f32::from_bits(v as u32);
+        i += 1;
     }
 }
 
@@ -3110,16 +3087,14 @@ unsafe extern "C" fn pres_and(args: *mut *mut f32, n: u32, instr: *const preshad
     }
 }
 unsafe extern "C" fn pres_or(args: *mut *mut f32, n: u32, instr: *const preshader_instr) {
-    let arg1: *mut u32 = *args.offset(0 as isize) as *mut u32;
-    let arg2: *mut u32 = *args.offset(1 as isize) as *mut u32;
-    let retval: *mut f32 = *args.offset(2 as isize);
-    let mut i: u32;
-
-    i = 0;
+    let arg1 = *args.add(0) as *mut u32;
+    let arg2 = *args.add(1) as *mut u32;
+    let retval = *args.add(2);
+    let mut i: u32 = 0;
     while i < (*instr).comp_count() {
-        let v: u32 = *arg1.offset(0 as isize) | *arg2.offset(0 as isize);
-        *retval.offset(i as isize) = f32::from_bits(v);
-        i = i.wrapping_add(1);
+        let v: u32 = *arg1.add(0) | *arg2.add(0);
+        *retval.add(i as usize) = f32::from_bits(v);
+        i += 1;
     }
 }
 unsafe extern "C" fn pres_xor(args: *mut *mut f32, n: u32, instr: *const preshader_instr) {
@@ -3290,23 +3265,22 @@ unsafe extern "C" fn d3d10_effect_preshader_get_reg_ptr(p: *const d3d10_effect_p
     }
 }
 unsafe extern "C" fn d3d10_effect_preshader_eval(p: *mut d3d10_effect_preshader) -> HRESULT {
-    let mut i: core::ffi::c_uint = 0;
-    let mut j: core::ffi::c_uint = 0;
-    let mut regt: core::ffi::c_uint = 0;
-    let mut offset: core::ffi::c_uint = 0;
-    let mut instr_count: core::ffi::c_uint = 0;
-    let mut arg_count: core::ffi::c_uint = 0;
+    let mut i: u32 = 0;
+    let mut j: u32 = 0;
+    let mut regt: u32 = 0;
+    let mut offset: u32 = 0;
+    let mut instr_count: u32 = 0;
+    let mut arg_count: u32 = 0;
     let mut ip: *const DWORD = ID3D10Blob_GetBufferPointer((*p).code) as *const DWORD;
     let mut ins: preshader_instr = core::mem::zeroed();
-    let mut dst: *mut core::ffi::c_float = core::ptr::null_mut();
-    let mut args: [*mut core::ffi::c_float; 9] =
-        [core::ptr::null_mut(); 9];
+    let mut dst: *mut f32;
+    let mut args: [*mut f32; 9] = [core::ptr::null_mut(); 9];
 
     dst = d3d10_effect_preshader_get_reg_ptr(p, (D3D10_REG_TABLE_RESULT) as d3d10_reg_table_type, 0);
     memset(
         dst as *mut core::ffi::c_void,
         0,
-        core::mem::size_of::<core::ffi::c_float>().wrapping_mul((*p).reg_tables[D3D10_REG_TABLE_RESULT as usize].count as usize),
+        (core::mem::size_of::<f32>()).wrapping_mul((*p).reg_tables[D3D10_REG_TABLE_RESULT as usize].count as usize),
     );
 
     /* Update constant buffer */
@@ -3314,29 +3288,34 @@ unsafe extern "C" fn d3d10_effect_preshader_eval(p: *mut d3d10_effect_preshader)
     i = 0;
     while i < (*p).vars_count {
         let v: *mut d3d10_ctab_var = (*p).vars.add(i as usize);
+        let size: usize;
+
+        /* Constant table variables are allocated at register granularity.
+           Corresponding constant buffer variables does not share same alignment,
+           overall buffer size alignment to 16 bytes also does not help. */
+        size = min!(
+            ((*v).length as usize).wrapping_mul(core::mem::size_of::<f32>()),
+            (*(*(*v).v).type_).size_unpacked as usize,
+        );
         memcpy(
-            dst.offset((*v).offset as isize) as *mut core::ffi::c_void,
-            (*(*(*v).v).buffer)
-                .u
-                .buffer
-                .local_buffer
-                .offset((*(*v).v).buffer_offset as isize) as *const core::ffi::c_void,
-            ((*v).length as usize).wrapping_mul(core::mem::size_of::<core::ffi::c_float>()),
+            dst.add((*v).offset as usize) as *mut core::ffi::c_void,
+            (*(*(*v).v).buffer).u.buffer.local_buffer.add((*(*v).v).buffer_offset as usize) as *const core::ffi::c_void,
+            size,
         );
         i = i.wrapping_add(1);
     }
 
-    instr_count = *ip as core::ffi::c_uint;
+    instr_count = *ip as u32;
     ip = ip.add(1);
 
     i = 0;
     while i < instr_count {
-        *(&raw mut ins as *mut DWORD) = *ip;
+        *(core::ptr::addr_of_mut!(ins) as *mut DWORD) = *ip;
         ip = ip.add(1);
-        arg_count = (1 as DWORD).wrapping_add(*ip) as core::ffi::c_uint;
+        arg_count = (1 as DWORD).wrapping_add(*ip) as u32;
         ip = ip.add(1);
 
-        if arg_count as usize > ARRAY_SIZE!(args) as usize {
+        if arg_count > ARRAY_SIZE!(args) {
             return E_FAIL;
         }
 
@@ -3344,9 +3323,9 @@ unsafe extern "C" fn d3d10_effect_preshader_eval(p: *mut d3d10_effect_preshader)
         j = 0;
         while j < arg_count {
             ip = ip.add(1); /* TODO: argument register flags are currently ignored */
-            regt = *ip as core::ffi::c_uint;
+            regt = *ip as u32;
             ip = ip.add(1);
-            offset = *ip as core::ffi::c_uint;
+            offset = *ip as u32;
             ip = ip.add(1);
 
             args[j as usize] = d3d10_effect_preshader_get_reg_ptr(p, regt as d3d10_reg_table_type, offset);
@@ -3356,9 +3335,9 @@ unsafe extern "C" fn d3d10_effect_preshader_eval(p: *mut d3d10_effect_preshader)
         (*d3d10_effect_get_op_info(ins.opcode() as core::ffi::c_int))
             .func
             .unwrap_unchecked()(
-            args.as_mut_ptr() as *mut *mut core::ffi::c_float,
+            args.as_mut_ptr() as *mut *mut f32,
             arg_count,
-            &raw mut ins,
+            core::ptr::addr_of_mut!(ins),
         );
         i = i.wrapping_add(1);
     }
@@ -3368,7 +3347,7 @@ unsafe extern "C" fn d3d10_effect_preshader_eval(p: *mut d3d10_effect_preshader)
 unsafe extern "C" fn d3d10_effect_clear_prop_dependencies(d: *mut d3d10_effect_prop_dependencies) {
     let mut i: ::core::ffi::c_uint = 0;
     while (i as SIZE_T) < (*d).count {
-        let dep: *mut d3d10_effect_prop_dependency = (*d).entries.offset(i as isize);
+        let dep: *mut d3d10_effect_prop_dependency = ((*d).entries.offset(i as isize)).cast();
         match (*dep).operation {
             D3D10_EOO_INDEX_EXPRESSION => {
                 d3d10_effect_preshader_clear(&raw mut (*dep).__bindgen_anon_1.index_expr.index);
@@ -4693,34 +4672,31 @@ unsafe extern "C" fn parse_fx10_annotation(data: *const c_char, data_size: size_
 
     return S_OK;
 }
-unsafe extern "C" fn parse_fx10_annotations(data: *const core::ffi::c_char, data_size: size_t, ptr: *mut *const core::ffi::c_char, effect: *mut d3d10_effect, annotations: *mut d3d10_effect_annotations) -> HRESULT {
-    let mut i: core::ffi::c_uint = 0;
-    let mut hr: HRESULT = 0;
+unsafe extern "C" fn parse_fx10_annotations(data: *const core::ffi::c_char, data_size: usize, ptr: *mut *const core::ffi::c_char, effect: *mut d3d10_effect, annotations: *mut d3d10_effect_annotations) -> HRESULT {
+    let mut i: core::ffi::c_uint;
+    let mut hr: HRESULT;
 
-    (*annotations).elements = calloc(((*annotations).count as size_t) as _, (core::mem::size_of::<d3d10_effect_variable>() as size_t) as _) as *mut d3d10_effect_variable;
-    if (*annotations).elements.is_null()
-    {
-        ERR!(b"Failed to allocate annotations memory.\n\0".as_ptr() as *const core::ffi::c_char);
+    (*annotations).elements = calloc((*annotations).count as _, core::mem::size_of::<d3d10_effect_variable>() as _) as *mut d3d10_effect_variable;
+    if (*annotations).elements.is_null() {
+        ERR!(b"Failed to allocate annotations memory.\n\0".as_ptr() as PCHAR);
         return E_OUTOFMEMORY;
     }
 
     i = 0;
-    while i < (*annotations).count
-    {
-        let a: *mut d3d10_effect_variable = (*annotations).elements.offset(i as isize);
+    while i < (*annotations).count {
+        let a: *mut d3d10_effect_variable = (*annotations).elements.add(i as usize);
 
         (*a).effect = effect;
         (*a).buffer = core::ptr::addr_of_mut!(null_local_buffer);
 
         hr = parse_fx10_annotation(data, data_size, ptr, a);
-        if hr < 0
-        {
+        if hr < 0 {
             return hr;
         }
         i = i.wrapping_add(1);
     }
 
-    hr
+    S_OK
 }
 unsafe extern "C" fn parse_fx10_anonymous_shader(e: *mut d3d10_effect, basetype: D3D_SHADER_VARIABLE_TYPE, s: *mut d3d10_effect_anonymous_shader) -> HRESULT {
     let v: *mut d3d10_effect_variable = &raw mut (*s).shader;
@@ -5279,7 +5255,8 @@ unsafe extern "C" fn d3d10_effect_add_prop_dependency(d: *mut d3d10_effect_prop_
 
     let idx = (*d).count;
     (*d).count += 1;
-    *(*d).entries.add(idx as usize) = *dep;
+    // C `d->entries[d->count++] = *dep;` -- a struct copy into the freshly reserved slot.
+    (*d).entries.add(idx as usize).write(core::ptr::read(dep));
 
     S_OK
 }
@@ -6052,7 +6029,7 @@ unsafe extern "C" fn parse_fx10_object_variable(
             return E_FAIL;
         }
 
-        if (*storage_info).size as usize > core::mem::size_of_val(&(*v).u.state.desc) {
+        if (*storage_info).size as usize > core::mem::size_of::<d3d10_effect_state_object_variable__bindgen_ty_1>() {
             ERR!(b"Invalid storage size %#Ix.\n\0".as_ptr() as *const core::ffi::c_char, (*storage_info).size);
             return E_FAIL;
         }
@@ -10488,10 +10465,12 @@ unsafe extern "system" fn d3d10_effect_blend_variable_GetBackingStore(iface: *mu
         return E_FAIL;
     }
 
-    v = d3d10_get_state_variable(v, index as core::ffi::c_uint, core::ptr::addr_of_mut!((*(*v).effect).blend_states));
+    v = d3d10_get_state_variable(v, index, core::ptr::addr_of_mut!((*(*v).effect).blend_states));
     if v.is_null() {
         return E_FAIL;
     }
+
+    d3d10_effect_update_dependent_props(core::ptr::addr_of_mut!((*v).u.state.dependencies), core::ptr::addr_of_mut!((*v).u.state.desc) as *mut core::ffi::c_void);
 
     *desc = (*v).u.state.desc.blend;
 
@@ -10812,22 +10791,23 @@ unsafe extern "system" fn d3d10_effect_rasterizer_variable_GetRasterizerState(if
     return S_OK;
 }
 
-unsafe extern "system" fn d3d10_effect_rasterizer_variable_GetBackingStore(
-    iface: *mut ID3D10EffectRasterizerVariable,
-    index: UINT,
-    desc: *mut D3D10_RASTERIZER_DESC,
-) -> HRESULT {
+unsafe extern "system" fn d3d10_effect_rasterizer_variable_GetBackingStore(iface: *mut ID3D10EffectRasterizerVariable, index: UINT, desc: *mut D3D10_RASTERIZER_DESC) -> HRESULT {
     let mut v: *mut d3d10_effect_variable = impl_from_ID3D10EffectRasterizerVariable(iface);
 
-    if (*(*iface).lpVtbl).IsValid.unwrap_unchecked()(iface) == 0 {
+    if ((*(*iface).lpVtbl).IsValid.unwrap_unchecked())(iface) == 0 {
         WARN!(b"Invalid variable.\n\0".as_ptr() as PCHAR);
         return E_FAIL;
     }
 
-    v = d3d10_get_state_variable(v, index as core::ffi::c_uint, core::ptr::addr_of_mut!((*(*v).effect).rs_states));
+    v = d3d10_get_state_variable(v, index, core::ptr::addr_of_mut!((*(*v).effect).rs_states));
     if v.is_null() {
         return E_FAIL;
     }
+
+    d3d10_effect_update_dependent_props(
+        core::ptr::addr_of_mut!((*v).u.state.dependencies),
+        core::ptr::addr_of_mut!((*v).u.state.desc) as *mut core::ffi::c_void,
+    );
 
     *desc = (*v).u.state.desc.rasterizer;
 
@@ -10991,7 +10971,7 @@ unsafe extern "system" fn d3d10_effect_sampler_variable_GetBackingStore(
     let mut v: *mut d3d10_effect_variable = impl_from_ID3D10EffectSamplerVariable(iface);
 
     if ((*(*iface).lpVtbl).IsValid.unwrap_unchecked())(iface) == 0 {
-        WARN!("Invalid variable.\n");
+        WARN!(b"Invalid variable.\n\0".as_ptr() as *const core::ffi::c_char);
         return E_FAIL;
     }
 
@@ -11000,9 +10980,14 @@ unsafe extern "system" fn d3d10_effect_sampler_variable_GetBackingStore(
         return E_FAIL;
     }
 
+    d3d10_effect_update_dependent_props(
+        &raw mut (*v).u.state.dependencies,
+        &raw mut (*v).u.state.desc as *mut core::ffi::c_void,
+    );
+
     *desc = (*v).u.state.desc.sampler.desc;
 
-    return S_OK;
+    S_OK
 }
 unsafe extern "C" fn impl_from_ID3D10EffectType(iface: *mut ID3D10EffectType) -> *mut d3d10_effect_type {
     CONTAINING_RECORD!(iface, d3d10_effect_type, ID3D10EffectType_iface)
@@ -11165,7 +11150,7 @@ unsafe extern "C" fn d3d10_create_effect(data: *mut core::ffi::c_void, data_size
     if device.is_null() {
         return (D3DERR_INVALIDCALL) as HRESULT;
     }
-    object = calloc(1, (core::mem::size_of::<d3d10_effect>() as SIZE_T) as u32) as *mut d3d10_effect;
+    object = calloc(1, core::mem::size_of::<d3d10_effect>()) as *mut d3d10_effect;
     if object.is_null() {
         return E_OUTOFMEMORY;
     }

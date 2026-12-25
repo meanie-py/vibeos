@@ -54,6 +54,8 @@ pub(crate) use wstr;
 
 pub mod types;
 pub mod glue;
+// The C-variadic exports (va_entry! thunks over the `_v` twins).
+mod va_entries;
 pub mod debug;
 pub mod device;
 pub mod endpoint;
@@ -61,6 +63,7 @@ pub mod iface;
 pub mod ioctl;
 pub mod iso;
 pub mod msi;
+pub mod epstats;
 pub mod pnp;
 pub mod power;
 pub mod queue;
@@ -74,5 +77,3 @@ pub mod usbport;
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

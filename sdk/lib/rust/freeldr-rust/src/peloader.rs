@@ -781,8 +781,8 @@ pub unsafe extern "C" fn PeLdrFreeDataTableEntry(Entry: PLDR_DATA_TABLE_ENTRY) {
     FrLdrHeapFree(Entry as *mut core::ffi::c_void, TAG_WLDR_DTE);
 }
 
-const TAG_WLDR_NAME: u32 = 0x4E524C57;
-const TAG_WLDR_DTE: u32 = 0x45544457;
+const TAG_WLDR_NAME: u32 = 0x6D4E6C57; // was 0x4E524C57; boot/freeldr/freeldr/lib/peloader.c compiles 0x6D4E6C57 (scan_const_vs_clang)
+const TAG_WLDR_DTE: u32 = 0x65446C57; // was 0x45544457; boot/freeldr/freeldr/lib/peloader.c compiles 0x65446C57 (scan_const_vs_clang)
 
 #[no_mangle]
 pub unsafe extern "C" fn PeLdrLoadImageEx(

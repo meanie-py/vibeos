@@ -320,6 +320,8 @@ unsafe fn SepAnalyzeAcesFromDacl(
                             );
                         }
                     }
+                } else {
+                    DPRINT1!("Unsupported ACE type 0x%lx\n", (*CurrentAce).Header.AceType as ULONG);
                 }
             }
 
@@ -423,6 +425,8 @@ unsafe fn SepAnalyzeAcesFromDacl(
                             );
                         }
                     }
+                } else {
+                    DPRINT1!("Unsupported ACE type 0x%lx\n", (*CurrentAce).Header.AceType as ULONG);
                 }
             }
 
@@ -431,7 +435,84 @@ unsafe fn SepAnalyzeAcesFromDacl(
     }
 }
 
+/// The mandatory-integrity (no-write-up) check, applied around the DACL check as Windows
+/// applies it: before the DACL looks at anything. A token below the object's level is refused
+/// outright when it explicitly asks for a right the label withholds, and has those rights
+/// stripped from a MAXIMUM_ALLOWED grant (a grant left empty is a denial). Rights the caller
+/// was already granted are kept. `crate::integrity` has the level and policy rules.
 unsafe fn SepAccessCheckWorker(
+    SecurityDescriptor: PSECURITY_DESCRIPTOR,
+    ClientAccessToken: PACCESS_TOKEN,
+    PrimaryAccessToken: PACCESS_TOKEN,
+    PrincipalSelfSid: PSID,
+    DesiredAccess: ACCESS_MASK,
+    ObjectTypeList: POBJECT_TYPE_LIST_INTERNAL,
+    ObjectTypeListLength: ULONG,
+    PreviouslyGrantedAccess: ACCESS_MASK,
+    GenericMapping: PGENERIC_MAPPING,
+    AccessMode: KPROCESSOR_MODE,
+    UseResultList: BOOLEAN,
+    Privileges: *mut PPRIVILEGE_SET,
+    GrantedAccessList: PACCESS_MASK,
+    AccessStatusList: PNTSTATUS,
+    // true from NtAccessCheck* (a caller asking about a token it holds), false from an
+    // object open (SeAccessCheck); only the integrity denial log reads it.
+    ViaAccessCheckApi: bool,
+) -> BOOLEAN {
+    let token = if !ClientAccessToken.is_null() { ClientAccessToken } else { PrimaryAccessToken } as PTOKEN;
+    let denied = crate::integrity::denied_for(SecurityDescriptor, token, GenericMapping);
+    let results = if UseResultList != 0 { ObjectTypeListLength.max(1) as usize } else { 1 };
+    if denied != 0 && DesiredAccess != 0 {
+        let mut desired = DesiredAccess;
+        let mut previous = PreviouslyGrantedAccess;
+        RtlMapGenericMask(&mut desired, GenericMapping);
+        if previous != 0 {
+            RtlMapGenericMask(&mut previous, GenericMapping);
+        }
+        if desired & !MAXIMUM_ALLOWED & denied & !previous != 0 {
+            crate::integrity::report_denial(token, desired, denied, true, ViaAccessCheckApi, GenericMapping);
+            if !Privileges.is_null() {
+                *Privileges = core::ptr::null_mut();
+            }
+            for i in 0..results {
+                *GrantedAccessList.add(i) = 0;
+                *AccessStatusList.add(i) = STATUS_ACCESS_DENIED;
+            }
+            return 0;
+        }
+        let keep = !denied | previous;
+        SepAccessCheckWorkerDacl(
+            SecurityDescriptor, ClientAccessToken, PrimaryAccessToken, PrincipalSelfSid,
+            DesiredAccess, ObjectTypeList, ObjectTypeListLength, PreviouslyGrantedAccess,
+            GenericMapping, AccessMode, UseResultList, Privileges, GrantedAccessList,
+            AccessStatusList,
+        );
+        let mut all = 1u8;
+        for i in 0..results {
+            if *AccessStatusList.add(i) >= 0 {
+                if *GrantedAccessList.add(i) & !keep != 0 {
+                    crate::integrity::report_denial(token, desired, denied, false, ViaAccessCheckApi, GenericMapping);
+                }
+                *GrantedAccessList.add(i) &= keep;
+                if *GrantedAccessList.add(i) == 0 {
+                    *AccessStatusList.add(i) = STATUS_ACCESS_DENIED;
+                }
+            }
+            if *AccessStatusList.add(i) < 0 {
+                all = 0;
+            }
+        }
+        return all;
+    }
+    SepAccessCheckWorkerDacl(
+        SecurityDescriptor, ClientAccessToken, PrimaryAccessToken, PrincipalSelfSid,
+        DesiredAccess, ObjectTypeList, ObjectTypeListLength, PreviouslyGrantedAccess,
+        GenericMapping, AccessMode, UseResultList, Privileges, GrantedAccessList,
+        AccessStatusList,
+    )
+}
+
+unsafe fn SepAccessCheckWorkerDacl(
     SecurityDescriptor: PSECURITY_DESCRIPTOR,
     ClientAccessToken: PACCESS_TOKEN,
     PrimaryAccessToken: PACCESS_TOKEN,
@@ -463,6 +544,7 @@ unsafe fn SepAccessCheckWorker(
 
     if DesiredAccess == 0 {
         if PreviouslyGrantedAccess == 0 {
+            DPRINT1!("The caller has no previously granted access gained!\n");
             Status = STATUS_ACCESS_DENIED;
             if UseResultList == 0 {
                 *GrantedAccessList = PreviouslyGrantedAccess;
@@ -594,6 +676,7 @@ unsafe fn SepAccessCheckWorker(
         if RemainingAccess == MAXIMUM_ALLOWED && previously_granted_access != 0 {
             Status = STATUS_SUCCESS;
         } else {
+            DPRINT1!("The DACL has no ACEs and the caller has no previously granted access!\n");
             previously_granted_access = 0;
             Status = STATUS_ACCESS_DENIED;
         }
@@ -947,6 +1030,7 @@ unsafe fn SepAccessCheck(
 
     if UseResultList != 0 {
         if ObjectTypeListLength == 0 {
+            DPRINT1!("The object type list is empty\n");
             return STATUS_INVALID_PARAMETER;
         }
 
@@ -1004,6 +1088,7 @@ unsafe fn SepAccessCheck(
     };
 
     if DesiredAccess & (GENERIC_READ | GENERIC_WRITE | GENERIC_EXECUTE | GENERIC_ALL) != 0 {
+        DPRINT1!("Some generic rights are not mapped\n");
         return STATUS_GENERIC_NOT_MAPPED;
     }
 
@@ -1016,6 +1101,7 @@ unsafe fn SepAccessCheck(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to reference token (Status 0x%08lx)\n", Status);
         return Status;
     }
 
@@ -1025,6 +1111,7 @@ unsafe fn SepAccessCheck(
     }
 
     if (*Token).ImpersonationLevel < 1 {
+        DPRINT1!("Impersonation level < SecurityIdentification\n");
         ObDereferenceObject(Token as PVOID);
         return STATUS_BAD_IMPERSONATION_LEVEL;
     }
@@ -1036,6 +1123,7 @@ unsafe fn SepAccessCheck(
         &mut CapturedObjectTypeList as *mut POBJECT_TYPE_LIST_INTERNAL,
     );
     if Status < 0 {
+        DPRINT1!("Failed to capture the object type list (Status 0x%08lx)\n", Status);
         ObDereferenceObject(Token as PVOID);
         return Status;
     }
@@ -1049,6 +1137,7 @@ unsafe fn SepAccessCheck(
         PreviousMode,
     );
     if Status < 0 {
+        DPRINT1!("SePrivilegePolicyCheck failed (Status 0x%08lx)\n", Status);
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
 
@@ -1123,12 +1212,14 @@ unsafe fn SepAccessCheck(
         &mut CapturedSecurityDescriptor as *mut PSECURITY_DESCRIPTOR,
     );
     if Status < 0 {
+        DPRINT1!("Failed to capture the Security Descriptor\n");
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
         return Status;
     }
 
     if CapturedSecurityDescriptor.is_null() {
+        DPRINT1!("Security Descriptor is NULL\n");
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
         return STATUS_INVALID_SECURITY_DESCR;
@@ -1137,6 +1228,7 @@ unsafe fn SepAccessCheck(
     if SepGetOwnerFromDescriptor(CapturedSecurityDescriptor).is_null()
         || SepGetGroupFromDescriptor(CapturedSecurityDescriptor).is_null()
     {
+        DPRINT1!("Security Descriptor does not have a valid group or owner\n");
         SeReleaseSecurityDescriptor(CapturedSecurityDescriptor, PreviousMode, 0u8);
         SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
         ObDereferenceObject(Token as PVOID);
@@ -1152,6 +1244,7 @@ unsafe fn SepAccessCheck(
             &mut CapturedPrincipalSelfSid as *mut PSID,
         );
         if Status < 0 {
+            DPRINT1!("Failed to capture the principal self SID (Status 0x%08lx)\n", Status);
             SeReleaseSecurityDescriptor(CapturedSecurityDescriptor, PreviousMode, 0u8);
             SeReleaseObjectTypeList(CapturedObjectTypeList, PreviousMode);
             ObDereferenceObject(Token as PVOID);
@@ -1205,6 +1298,7 @@ unsafe fn SepAccessCheck(
             core::ptr::null_mut(),
             GrantedAccess,
             AccessStatus,
+            true,
         );
     }
 
@@ -1294,6 +1388,7 @@ pub unsafe extern "system" fn SeAccessCheck(
     if DesiredAccess == 0 {
         *GrantedAccess = previously_granted_access;
         if previously_granted_access == 0 {
+            DPRINT1!("Request for zero access to an object. Denying.\n");
             *AccessStatus = STATUS_ACCESS_DENIED;
             ret = 0u8;
         } else {
@@ -1316,6 +1411,7 @@ pub unsafe extern "system" fn SeAccessCheck(
             Privileges,
             GrantedAccess,
             AccessStatus,
+            false,
         );
     }
 

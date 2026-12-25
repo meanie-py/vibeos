@@ -1,0 +1,142 @@
+# waived: the Rust layout differs on purpose; each type carries its reason beside its definition.
+struct-vs-clang waived: aclui-rust _CHECKLISTWND (sdk/lib/rust/aclui-rust/src/aclui/checklist.rs:29): layouts differ (amd64: size_of 272 (rust) vs 264 (C); arm64: size_of 272 (rust) vs 264 (C); i386: size_of 232 (rust) vs 220 (C))
+struct-vs-clang waived: arm64input-rust _VIRTIO_INPUT_DEV (sdk/lib/rust/arm64input-rust/src/arm64input.rs:241): layouts differ (arm64: size_of 192 (rust) vs 120 (C))
+struct-vs-clang waived: certmgr-rust CStore (sdk/lib/rust/certmgr-rust/src/certmgr/cpp_classes.rs:152): layouts differ (amd64: size_of 64 (rust) vs 88 (C); arm64: size_of 64 (rust) vs 88 (C); i386: size_of 32 (rust) vs 44 (C))
+struct-vs-clang waived: certmgr-rust CStoreList (sdk/lib/rust/certmgr-rust/src/certmgr/cpp_classes.rs:182): layouts differ (amd64: size_of 32 (rust) vs 56 (C); arm64: size_of 32 (rust) vs 56 (C); i386: size_of 16 (rust) vs 28 (C))
+struct-vs-clang waived: cleanmgr-rust CCleanupHandlerList (sdk/lib/rust/cleanmgr-rust/src/cleanmgr/cpp_classes.rs:182): layouts differ (amd64: size_of 32 (rust) vs 56 (C); arm64: size_of 32 (rust) vs 56 (C); i386: size_of 16 (rust) vs 28 (C))
+struct-vs-clang waived: devmgr-rust CDeviceView (sdk/lib/rust/devmgr-rust/src/devmgr/cpp_classes.rs:679): layouts differ (amd64: size_of 152 (rust) vs 200 (C); arm64: size_of 152 (rust) vs 200 (C); i386: size_of 76 (rust) vs 100 (C))
+struct-vs-clang waived: dnslib-rust DNS_RECORD (sdk/lib/rust/dnslib-rust/src/dnslib/types.rs:170): layouts differ (amd64: size_of 56 (rust) vs 88 (C); arm64: size_of 56 (rust) vs 88 (C); i386: size_of 48 (rust) vs 64 (C))
+struct-vs-clang waived: explorer-rust CBalloonQueue (sdk/lib/rust/explorer-rust/src/explorer/syspager.rs:718): layouts differ (amd64: size_of 64 (rust) vs 88 (C); arm64: size_of 64 (rust) vs 88 (C); i386: size_of 32 (rust) vs 44 (C))
+struct-vs-clang waived: hidclass-rust HIDCLASS_PDO_DEVICE_EXTENSION (sdk/lib/rust/hidclass-rust/src/types.rs:161): layouts differ (amd64: size_of 280 (rust) vs 272 (C); arm64: size_of 280 (rust) vs 272 (C); i386: size_of 220 (rust) vs 216 (C))
+struct-vs-clang waived: hidparser-rust HID_COLLECTION_CONTEXT (sdk/lib/rust/hidparser-rust/src/context.rs:39): layouts differ (amd64: size_of 16 (rust) vs 8 (C); arm64: size_of 16 (rust) vs 8 (C))
+struct-vs-clang waived: kernel32-rust format_args (sdk/lib/rust/kernel32-rust/src/string/format_msg.rs:75): layouts differ (amd64: size_of 40 (rust) vs 24 (C); arm64: size_of 40 (rust) vs 24 (C); i386: size_of 28 (rust) vs 12 (C))
+struct-vs-clang waived: mmc_new-rust CWndProcThunk (sdk/lib/rust/mmc_new-rust/src/windowimpl.rs:91): layouts differ (amd64: size_of 40 (rust) vs 32 (C), offset_of(cd) 16 (rust) vs 8 (C); arm64: size_of 40 (rust) vs 32 (C), offset_of(cd) 16 (rust) vs 8 (C); i386: size_of 20 (rust) vs 16 (C), offset_of(cd) 8 (rust) vs 4 (C))
+struct-vs-clang waived: npfs-rust NP_CCB (sdk/lib/rust/npfs-rust/src/types.rs:164): layouts differ (amd64: size_of 208 (rust) vs 192 (C); arm64: size_of 208 (rust) vs 192 (C); i386: size_of 136 (rust) vs 128 (C))
+struct-vs-clang waived: ole32-rust IStreamVtbl (sdk/lib/rust/ole32-rust/src/roapi.rs:133): layouts differ (amd64: size_of 48 (rust) vs 112 (C); arm64: size_of 48 (rust) vs 112 (C); i386: size_of 24 (rust) vs 56 (C))
+struct-vs-clang waived: ole32-rust MIDL_STUB_MESSAGE (sdk/lib/rust/ole32-rust/src/ring/usrmarshal.rs:289): layouts differ (amd64: size_of 136 (rust) vs 400 (C); arm64: size_of 136 (rust) vs 400 (C); i386: size_of 80 (rust) vs 220 (C))
+struct-vs-clang waived: ole32-rust class_reg_data (sdk/lib/rust/ole32-rust/src/compobj/types.rs:225): layouts differ (amd64: offset_of(u) 0 (rust) vs 8 (C); arm64: offset_of(u) 0 (rust) vs 8 (C); i386: offset_of(u) 0 (rust) vs 4 (C))
+struct-vs-clang waived: oleaut32-rust OLEFontImpl (sdk/lib/rust/oleaut32-rust/src/olefont.rs:109): layouts differ (amd64: size_of 136 (rust) vs 128 (C), offset_of(ref_) 48 (rust) vs 40 (C), offset_of(description) 56 (rust) vs 48 (C), offset_of(gdiFont) 96 (rust) vs 88 (C), offset_of(dirty) 104 (rust) vs 96 (C), offset_of(cyLogical) 108 (rust) vs 100 (C), offset_of(cyHimetric) 112 (rust) vs 104 (C), offset_of(nRealHeight) 116 (rust) vs 108 (C), offset_of(pPropertyNotifyCP) 120 (rust) vs 112 (C), offset_of(pFontEventsCP) 128 (rust) vs 120 (C); arm64: size_of 136 (rust) vs 128 (C), offset_of(ref_) 48 (rust) vs 40 (C), offset_of(description) 56 (rust) vs 48 (C), offset_of(gdiFont) 96 (rust) vs 88 (C), offset_of(dirty) 104 (rust) vs 96 (C), offset_of(cyLogical) 108 (rust) vs 100 (C), offset_of(cyHimetric) 112 (rust) vs 104 (C), offset_of(nRealHeight) 116 (rust) vs 108 (C), offset_of(pPropertyNotifyCP) 120 (rust) vs 112 (C), offset_of(pFontEventsCP) 128 (rust) vs 120 (C); i386: size_of 96 (rust) vs 88 (C), offset_of(ref_) 24 (rust) vs 20 (C), offset_of(description) 32 (rust) vs 24 (C), offset_of(gdiFont) 64 (rust) vs 56 (C), offset_of(dirty) 68 (rust) vs 60 (C), offset_of(cyLogical) 72 (rust) vs 64 (C), offset_of(cyHimetric) 76 (rust) vs 68 (C), offset_of(nRealHeight) 80 (rust) vs 72 (C), offset_of(pPropertyNotifyCP) 84 (rust) vs 76 (C), offset_of(pFontEventsCP) 88 (rust) vs 80 (C))
+struct-vs-clang waived: pci-rust _FDO_DEVICE_EXTENSION (sdk/lib/rust/pci-rust/src/shared.rs:112): layouts differ (amd64: size_of 120 (rust) vs 80 (C); arm64: size_of 120 (rust) vs 80 (C); i386: size_of 68 (rust) vs 48 (C))
+struct-vs-clang waived: pci-rust _PCI_DEVICE (sdk/lib/rust/pci-rust/src/shared.rs:53): layouts differ (amd64: size_of 304 (rust) vs 296 (C); arm64: size_of 304 (rust) vs 296 (C); i386: size_of 288 (rust) vs 280 (C))
+struct-vs-clang waived: rapps-rust CAppDB (sdk/lib/rust/rapps-rust/src/rapps/cpp_classes.rs:455): layouts differ (amd64: size_of 56 (rust) vs 104 (C); arm64: size_of 56 (rust) vs 104 (C); i386: size_of 28 (rust) vs 52 (C))
+struct-vs-clang waived: shell32-rust IApplicationDestinationsImpl (sdk/lib/rust/shell32-rust/src/wine/shellpath.rs:3013): layouts differ (amd64: size_of 16 (rust) vs 12 (C); arm64: size_of 16 (rust) vs 12 (C))
+struct-vs-clang waived: shell32-rust IApplicationDocumentListsImpl (sdk/lib/rust/shell32-rust/src/wine/shellpath.rs:3021): layouts differ (amd64: size_of 16 (rust) vs 12 (C); arm64: size_of 16 (rust) vs 12 (C))
+struct-vs-clang waived: sysfb-rust SYSFB_DEVICE_EXTENSION (sdk/lib/rust/sysfb-rust/src/sysfb.rs:279): layouts differ (amd64: size_of 88 (rust) vs 80 (C); arm64: size_of 88 (rust) vs 80 (C))
+struct-vs-clang waived: user32-rust EDITSTATE (sdk/lib/rust/user32-rust/src/controls/edit.rs:294): layouts differ (amd64: offset_of(ime_status) 184 (rust) vs 232 (C), offset_of(lock_count) 188 (rust) vs 184 (C), offset_of(tabs_count) 192 (rust) vs 188 (C), offset_of(tabs) 200 (rust) vs 192 (C), offset_of(first_line_def) 208 (rust) vs 200 (C), offset_of(hloc32W) 216 (rust) vs 208 (C), offset_of(hloc32A) 224 (rust) vs 216 (C), offset_of(hlocapp) 232 (rust) vs 224 (C); arm64: offset_of(ime_status) 184 (rust) vs 232 (C), offset_of(lock_count) 188 (rust) vs 184 (C), offset_of(tabs_count) 192 (rust) vs 188 (C), offset_of(tabs) 200 (rust) vs 192 (C), offset_of(first_line_def) 208 (rust) vs 200 (C), offset_of(hloc32W) 216 (rust) vs 208 (C), offset_of(hloc32A) 224 (rust) vs 216 (C), offset_of(hlocapp) 232 (rust) vs 224 (C); i386: offset_of(ime_status) 144 (rust) vs 172 (C), offset_of(lock_count) 148 (rust) vs 144 (C), offset_of(tabs_count) 152 (rust) vs 148 (C), offset_of(tabs) 156 (rust) vs 152 (C), offset_of(first_line_def) 160 (rust) vs 156 (C), offset_of(hloc32W) 164 (rust) vs 160 (C), offset_of(hloc32A) 168 (rust) vs 164 (C), offset_of(hlocapp) 172 (rust) vs 168 (C))
+struct-vs-clang waived: user32_optional_vista-rust DISPLAYCONFIG_PATH_INFO (sdk/lib/rust/user32_optional_vista-rust/src/user32_optional_vista/sysparams.rs:167): layouts differ (amd64: size_of 72 (rust) vs 88 (C), offset_of(targetInfo) 20 (rust) vs 24 (C), offset_of(flags) 68 (rust) vs 80 (C); arm64: size_of 72 (rust) vs 88 (C), offset_of(targetInfo) 20 (rust) vs 24 (C), offset_of(flags) 68 (rust) vs 80 (C); i386: size_of 72 (rust) vs 88 (C), offset_of(targetInfo) 20 (rust) vs 24 (C), offset_of(flags) 68 (rust) vs 80 (C))
+struct-vs-clang waived: user32_optional_vista-rust DISPLAYCONFIG_PATH_TARGET_INFO (sdk/lib/rust/user32_optional_vista-rust/src/user32_optional_vista/sysparams.rs:128): layouts differ (amd64: size_of 48 (rust) vs 56 (C), offset_of(rotation) 20 (rust) vs 24 (C), offset_of(scaling) 24 (rust) vs 28 (C), offset_of(refreshRate) 28 (rust) vs 32 (C), offset_of(scanLineOrdering) 36 (rust) vs 40 (C), offset_of(targetAvailable) 40 (rust) vs 44 (C), offset_of(statusFlags) 44 (rust) vs 48 (C); arm64: size_of 48 (rust) vs 56 (C), offset_of(rotation) 20 (rust) vs 24 (C), offset_of(scaling) 24 (rust) vs 28 (C), offset_of(refreshRate) 28 (rust) vs 32 (C), offset_of(scanLineOrdering) 36 (rust) vs 40 (C), offset_of(targetAvailable) 40 (rust) vs 44 (C), offset_of(statusFlags) 44 (rust) vs 48 (C); i386: size_of 48 (rust) vs 56 (C), offset_of(rotation) 20 (rust) vs 24 (C), offset_of(scaling) 24 (rust) vs 28 (C), offset_of(refreshRate) 28 (rust) vs 32 (C), offset_of(scanLineOrdering) 36 (rust) vs 40 (C), offset_of(targetAvailable) 40 (rust) vs 44 (C), offset_of(statusFlags) 44 (rust) vs 48 (C))
+struct-vs-clang waived: zipfldr-rust CZipEnumerator (sdk/lib/rust/zipfldr-rust/src/zipfldr/cpp_classes.rs:179): layouts differ (amd64: size_of 48 (rust) vs 72 (C), offset_of(m_nCodePage) 40 (rust) vs 64 (C); arm64: size_of 48 (rust) vs 72 (C), offset_of(m_nCodePage) 40 (rust) vs 64 (C); i386: size_of 24 (rust) vs 36 (C), offset_of(m_nCodePage) 20 (rust) vs 32 (C))
+# not checked, first reported 2026-12-19: skipped silently before. Owed: each needs its C or Rust probe fixed.
+sdk/lib/rust/advapi32-rust/src: struct-vs-clang advapi32-rust: not checked: C twin dll/win32/advapi32/misc/sysfunc.c cannot be probed
+sdk/lib/rust/bootvid-rust/src/pc.rs:61: struct-vs-clang bootvid-rust HAL_PRIVATE_DISPATCH: not checked: its C TU has errors of its own
+sdk/lib/rust/cabinet-rust/src: struct-vs-clang cabinet-rust: not checked: C twin dll/win32/cabinet/fci.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/autorun.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/class.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/classwmi.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/clntirp.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/create.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/debug.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/history.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/lock.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/obsolete.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/power.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/retry.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/utils.c cannot be probed
+sdk/lib/rust/classpnp-rust/src: struct-vs-clang classpnp-rust: not checked: C twin drivers/storage/class/classpnp/xferpkt.c cannot be probed
+sdk/lib/rust/crt-shared-rust/src: struct-vs-clang crt-shared-rust: not checked: C twin dll/win32/msvcrt/cpp.c cannot be probed
+sdk/lib/rust/crt-shared-rust/src: struct-vs-clang crt-shared-rust: not checked: C twin dll/win32/msvcrt/except.c cannot be probed
+sdk/lib/rust/crt-shared-rust/src: struct-vs-clang crt-shared-rust: not checked: C twin dll/win32/msvcrt/except_arm64.c cannot be probed
+sdk/lib/rust/crt-shared-rust/src: struct-vs-clang crt-shared-rust: not checked: C twin dll/win32/msvcrt/except_i386.c cannot be probed
+sdk/lib/rust/crt-shared-rust/src: struct-vs-clang crt-shared-rust: not checked: C twin dll/win32/msvcrt/except_x86_64.c cannot be probed
+sdk/lib/rust/crt-shared-rust/src: struct-vs-clang crt-shared-rust: not checked: C twin dll/win32/msvcrt/undname.c cannot be probed
+sdk/lib/rust/dnsapi-rust/src: struct-vs-clang dnsapi-rust: not checked: C twin dll/win32/dnsapi/context.c cannot be probed
+sdk/lib/rust/dnsapi-rust/src: struct-vs-clang dnsapi-rust: not checked: C twin dll/win32/dnsapi/memory.c cannot be probed
+sdk/lib/rust/dnsapi-rust/src: struct-vs-clang dnsapi-rust: not checked: C twin dll/win32/dnsapi/names.c cannot be probed
+sdk/lib/rust/dnsapi-rust/src: struct-vs-clang dnsapi-rust: not checked: C twin dll/win32/dnsapi/query.c cannot be probed
+sdk/lib/rust/dnsapi-rust/src: struct-vs-clang dnsapi-rust: not checked: C twin dll/win32/dnsapi/record.c cannot be probed
+sdk/lib/rust/dnsapi-rust/src: struct-vs-clang dnsapi-rust: not checked: C twin dll/win32/dnsapi/stubs.c cannot be probed
+sdk/lib/rust/evr-rust/src/evr/mixer.rs:106: struct-vs-clang evr-rust video_mixer: not checked: its C TU has errors of its own
+sdk/lib/rust/fastfat-rust/src/ddk_shims.rs:220: struct-vs-clang fastfat-rust MOVE_FILE_DATA32: not checked: no arch both sides could evaluate
+sdk/lib/rust/freeldr-rust/src/bootmgr.rs:34: struct-vs-clang freeldr-rust OS_LOADING_METHOD: not checked: its Rust did not compile in the probe
+sdk/lib/rust/freeldr-rust/src/oslist.rs:27: struct-vs-clang freeldr-rust OperatingSystemItem: not checked: its Rust did not compile in the probe
+sdk/lib/rust/freeldr-rust/src/uefidisk.rs:52: struct-vs-clang freeldr-rust GPT_TABLE_HEADER: not checked: its Rust did not compile in the probe
+sdk/lib/rust/freeldr-rust/src/uefidisk.rs:72: struct-vs-clang freeldr-rust GPT_PARTITION_ENTRY: not checked: its Rust did not compile in the probe
+sdk/lib/rust/freeldr-rust/src/uefidisk.rs:84: struct-vs-clang freeldr-rust DISKCONTEXT: not checked: its Rust did not compile in the probe
+sdk/lib/rust/freeldr-rust/src/uefidisk.rs:94: struct-vs-clang freeldr-rust INTERNAL_UEFI_DISK: not checked: its Rust did not compile in the probe
+sdk/lib/rust/freeldr-rust/src/uefisetup.rs:18: struct-vs-clang freeldr-rust MACHVTBL: not checked: its Rust did not compile in the probe
+sdk/lib/rust/freeldr-rust/src/vidfb.rs:51: struct-vs-clang freeldr-rust _FRAMEBUFFER_INFO: not checked: its Rust did not compile in the probe
+sdk/lib/rust/menuband-rust/src/menu_focus_manager.rs:46: struct-vs-clang menuband-rust CMenuFocusManager: not checked: its C TU has errors of its own
+sdk/lib/rust/mlang-rust/src/mlang/mlang.rs:332: struct-vs-clang mlang-rust SCRIPTINFO: not checked: its C TU has errors of its own
+sdk/lib/rust/msgina-rust/src/dimmedwindow.rs:178: struct-vs-clang msgina-rust CDimmedWindow: not checked: its C TU has errors of its own
+sdk/lib/rust/ntdll-rust/src/rtl/ntuserpfn.rs:27: struct-vs-clang ntdll-rust NTUSER_PFN: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/cpu.rs:47: struct-vs-clang ntoskrnl-rust CPU_INFO: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/kiinit.rs:100: struct-vs-clang ntoskrnl-rust KTHREAD: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/kiinit.rs:105: struct-vs-clang ntoskrnl-rust _KAPC_STATE: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/kiinit.rs:110: struct-vs-clang ntoskrnl-rust _EPROCESS: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/kiinit.rs:95: struct-vs-clang ntoskrnl-rust _ETHREAD: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/amd64/usercall.rs:49: struct-vs-clang ntoskrnl-rust UCALLOUT_FRAME: not checked: no arch both sides could evaluate
+sdk/lib/rust/ntoskrnl-rust/src/ke/arm64/kiinit.rs:597: struct-vs-clang ntoskrnl-rust _KTIMER_TABLE_ENTRY: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/clock.rs:47: struct-vs-clang ntoskrnl-rust KUSER_SHARED_DATA: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-rust/src/ke/clock.rs:54: struct-vs-clang ntoskrnl-rust KTIMER_TABLE_ENTRY: not checked: its C TU has errors of its own
+sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/autorun.c cannot be probed
+sdk/lib/rust/ntoskrnl-vista-rust/src: struct-vs-clang ntoskrnl-vista-rust: not checked: C twin drivers/storage/class/classpnp/class.c cannot be probed
+sdk/lib/rust/opengl32-rust/src: struct-vs-clang opengl32-rust: not checked: C twin dll/opengl/opengl32/swimpl.c cannot be probed
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic.rs:13: struct-vs-clang recyclebin-rust RecycleBinGeneric: not checked: its Rust did not compile in the probe
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_generic_enumerator.rs:13: struct-vs-clang recyclebin-rust RecycleBinGenericEnum: not checked: its Rust did not compile in the probe
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:17: struct-vs-clang recyclebin-rust IRecycleBin5: not checked: its Rust did not compile in the probe
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:22: struct-vs-clang recyclebin-rust CStringW: not checked: its Rust did not compile in the probe
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:25: struct-vs-clang recyclebin-rust CZZWStr: not checked: its Rust did not compile in the probe
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5.rs:30: struct-vs-clang recyclebin-rust RecycleBin5: not checked: its Rust did not compile in the probe
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs:14: struct-vs-clang recyclebin-rust RecycleBin5File: not checked: its Rust did not compile in the probe
+sdk/lib/rust/recyclebin-rust/src/shellrecyclebin/recyclebin_v5_enumerator.rs:23: struct-vs-clang recyclebin-rust RecycleBin5Enum: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-heappage/src/heappage.rs:137: struct-vs-clang rtl-heappage _DPH_BLOCK_INFORMATION: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-heappage/src/heappage.rs:156: struct-vs-clang rtl-heappage _DPH_HEAP_BLOCK: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-heappage/src/heappage.rs:180: struct-vs-clang rtl-heappage _DPH_HEAP_ROOT: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-heapuser/src/heapuser.rs:15: struct-vs-clang rtl-heapuser _HEAP: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-misc/src/memstream.rs:12: struct-vs-clang rtl-misc GUID: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-misc/src/memstream.rs:20: struct-vs-clang rtl-misc _RTL_MEMORY_STREAM: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-misc/src/memstream.rs:34: struct-vs-clang rtl-misc IStream: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-misc/src/memstream.rs:59: struct-vs-clang rtl-misc FILETIME: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-misc/src/memstream.rs:62: struct-vs-clang rtl-misc STATSTG: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-misc/src/res.rs:27: struct-vs-clang rtl-misc IMAGE_RESOURCE_DIR_STRING_U: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-sync/src/condvar.rs:43: struct-vs-clang rtl-sync _COND_VAR_WAIT_ENTRY: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-sync/src/locale.rs:45: struct-vs-clang rtl-sync _LOCALE_ENTRY: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-sync/src/srw.rs:164: struct-vs-clang rtl-sync _RTLP_SRWLOCK_SHARED_WAKE: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-sync/src/srw.rs:185: struct-vs-clang rtl-sync _RTLP_SRWLOCK_WAITBLOCK: not checked: its Rust did not compile in the probe
+sdk/lib/rust/rtl-sync/src/wait.rs:22: struct-vs-clang rtl-sync _RTLP_WAIT: not checked: its Rust did not compile in the probe
+sdk/lib/rust/shell32-rust/src/dialogs/filetypes_tu.rs:108: struct-vs-clang shell32-rust EDITTYPE_DIALOG: not checked: its C TU has errors of its own
+sdk/lib/rust/spapisup-rust/src: struct-vs-clang spapisup-rust: not checked: C twin base/setup/reactos/spapisup/fileqsup.c cannot be probed
+sdk/lib/rust/spapisup-rust/src: struct-vs-clang spapisup-rust: not checked: C twin base/setup/usetup/spapisup/cabinet.c cannot be probed
+sdk/lib/rust/uiautomationcore-rust/src: struct-vs-clang uiautomationcore-rust: not checked: C twin dll/win32/uiautomationcore/uia_client.c cannot be probed
+sdk/lib/rust/uiautomationcore-rust/src: struct-vs-clang uiautomationcore-rust: not checked: C twin dll/win32/uiautomationcore/uia_com_client.c cannot be probed
+sdk/lib/rust/uiautomationcore-rust/src: struct-vs-clang uiautomationcore-rust: not checked: C twin dll/win32/uiautomationcore/uia_event.c cannot be probed
+sdk/lib/rust/uiautomationcore-rust/src: struct-vs-clang uiautomationcore-rust: not checked: C twin dll/win32/uiautomationcore/uia_ids.c cannot be probed
+sdk/lib/rust/uiautomationcore-rust/src: struct-vs-clang uiautomationcore-rust: not checked: C twin dll/win32/uiautomationcore/uia_main.c cannot be probed
+sdk/lib/rust/uiautomationcore-rust/src: struct-vs-clang uiautomationcore-rust: not checked: C twin dll/win32/uiautomationcore/uia_provider.c cannot be probed
+sdk/lib/rust/uiautomationcore-rust/src: struct-vs-clang uiautomationcore-rust: not checked: C twin dll/win32/uiautomationcore/uia_utils.c cannot be probed
+sdk/lib/rust/usbdex-rust/src: struct-vs-clang usbdex-rust: not checked: C twin sdk/lib/drivers/usbdex/usbdex.c cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/bulkio.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/cmdring.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/ctrlxfer.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/dmapool.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/epctx.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/epstate.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/hc.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/intr.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/isoxfer.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/mmio.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/rootports.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/slotdev.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/slots.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/xferring.cpp cannot be probed
+sdk/lib/rust/usbxhci-rust/src: struct-vs-clang usbxhci-rust: not checked: C twin drivers/usb/usbxhci/xhcientry.cpp cannot be probed
+sdk/lib/rust/user32-rust/src: struct-vs-clang user32-rust: not checked: C twin win32ss/user/user32/windows/cursoricon.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/d3d.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/d3dkmt.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/dd.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/ddraw.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/ddsurf.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/dvp.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/dxeng.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/eng.c cannot be probed
+sdk/lib/rust/win32k-rust/src: struct-vs-clang win32k-rust: not checked: C twin win32ss/reactx/ntddraw/mocomp.c cannot be probed

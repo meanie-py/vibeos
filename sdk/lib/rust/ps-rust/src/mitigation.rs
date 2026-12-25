@@ -128,13 +128,15 @@ pub unsafe extern "C" fn PsVibeDynamicCodeBlocked(process: PVOID) -> u8 {
     1
 }
 
-unsafe fn reference_process(handle: HANDLE, access: ACCESS_MASK, mode: KPROCESSOR_MODE) -> Result<*mut _EPROCESS, NTSTATUS> {
+unsafe fn reference_process(handle: HANDLE, access: ACCESS_MASK, mode: KPROCESSOR_MODE) -> Result<kernel_safety::ObRef<_EPROCESS>, NTSTATUS> {
     let mut process: PVOID = core::ptr::null_mut();
     let status = ObReferenceObjectByHandle(handle, access, PsProcessType, mode, &mut process, core::ptr::null_mut());
     if status < 0 {
         Err(status)
     } else {
-        Ok(process as *mut _EPROCESS)
+        // SAFETY: pass on exactly the count returned by the successful lookup.
+        crate::HANDLE_REFS.adopt(process as *mut _EPROCESS)
+            .ok_or(ntkrnl_sys::constants::STATUS_UNSUCCESSFUL)
     }
 }
 
@@ -153,16 +155,16 @@ pub unsafe fn set_process_mitigation(handle: HANDLE, buffer: PVOID, length: ULON
         Ok(p) => p,
         Err(s) => return s,
     };
-    let status = if process != PsGetCurrentProcess() as *mut _EPROCESS {
+    let status = if process.as_ptr() != PsGetCurrentProcess() as *mut _EPROCESS {
         STATUS_INVALID_PARAMETER
     } else if info.policy == PROCESS_STRICT_HANDLE_CHECK_POLICY {
-        let old = strict_handle_flags(process);
+        let old = strict_handle_flags(process.as_ptr());
         if info.flags & !STRICT_HANDLE_KNOWN != 0 {
             STATUS_NOT_SUPPORTED
         } else if old & !info.flags != 0 {
             STATUS_ACCESS_DENIED // a mitigation, once on, stays on
         } else {
-            let atomic = &*(vibe_mitigation_word(process) as *const core::sync::atomic::AtomicUsize);
+            let atomic = &*(vibe_mitigation_word(process.as_ptr()) as *const core::sync::atomic::AtomicUsize);
             atomic.fetch_or(info.flags as usize, core::sync::atomic::Ordering::SeqCst);
             STATUS_SUCCESS
         }
@@ -175,9 +177,9 @@ pub unsafe fn set_process_mitigation(handle: HANDLE, buffer: PVOID, length: ULON
         // the signature policy and others and CHECK each call (sandbox quest, step 8).
         if info.flags != 0 && (1..32).contains(&info.policy) && info.policy != 5 {
             let bit = 1usize << (8 + info.policy as usize);
-            let atomic = &*(vibe_mitigation_word(process) as *const core::sync::atomic::AtomicUsize);
+            let atomic = &*(vibe_mitigation_word(process.as_ptr()) as *const core::sync::atomic::AtomicUsize);
             atomic.fetch_or(bit, core::sync::atomic::Ordering::SeqCst);
-            let name = core::ptr::addr_of!((*process).ImageFileName) as *const u8;
+            let name = core::ptr::addr_of!((*process.as_ptr()).ImageFileName) as *const u8;
             dbgprint_rust::dbg_print!(
                 b"[PS] %.16s: mitigation policy %d flags 0x%x accepted, NOT ENFORCED\n\0",
                 name,
@@ -193,18 +195,18 @@ pub unsafe fn set_process_mitigation(handle: HANDLE, buffer: PVOID, length: ULON
     } else if info.flags & !KNOWN != 0 {
         STATUS_NOT_SUPPORTED
     } else {
-        let old = dynamic_code_flags(process);
+        let old = dynamic_code_flags(process.as_ptr());
         if old & PROHIBIT_DYNAMIC_CODE != 0 && info.flags & PROHIBIT_DYNAMIC_CODE == 0 {
             STATUS_ACCESS_DENIED // a process cannot lift ACG from itself
         } else {
             let bits = (if info.flags & PROHIBIT_DYNAMIC_CODE != 0 { EPROCESS_FLAG_PROHIBIT_DYNAMIC_CODE } else { 0 })
                 | (if info.flags & ALLOW_THREAD_OPT_OUT != 0 { EPROCESS_FLAG_DYNAMIC_CODE_OPT_OUT } else { 0 });
-            let atomic = &*(process_flags(process) as *const core::sync::atomic::AtomicU32);
+            let atomic = &*(process_flags(process.as_ptr()) as *const core::sync::atomic::AtomicU32);
             atomic.fetch_or(bits, core::sync::atomic::Ordering::SeqCst);
             STATUS_SUCCESS
         }
     };
-    ObDereferenceObject(process as PVOID);
+    drop(process);
     status
 }
 
@@ -223,11 +225,11 @@ pub unsafe fn query_process_mitigation(handle: HANDLE, buffer: PVOID, length: UL
         Err(s) => return s,
     };
     info.flags = match info.policy {
-        PROCESS_DYNAMIC_CODE_POLICY => dynamic_code_flags(process),
-        PROCESS_STRICT_HANDLE_CHECK_POLICY => strict_handle_flags(process),
+        PROCESS_DYNAMIC_CODE_POLICY => dynamic_code_flags(process.as_ptr()),
+        PROCESS_STRICT_HANDLE_CHECK_POLICY => strict_handle_flags(process.as_ptr()),
         _ => 0,
     };
-    ObDereferenceObject(process as PVOID);
+    drop(process);
     if let Err(s) = probe_write_user::<PolicyInformation>(buffer as *mut PolicyInformation, info, mode) {
         return s;
     }
@@ -254,8 +256,12 @@ pub unsafe fn set_thread_dynamic_code(handle: HANDLE, buffer: PVOID, length: ULO
     if status < 0 {
         return status;
     }
+    // SAFETY: the successful handle lookup transferred one reference.
+    let Some(thread) = crate::HANDLE_REFS.adopt(thread) else {
+        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+    };
     let current = PsGetCurrentThread() as *mut _ETHREAD;
-    let status = if thread as *mut _ETHREAD != current {
+    let status = if thread.as_ptr() as *mut _ETHREAD != current {
         STATUS_INVALID_PARAMETER
     } else if value > 1 {
         STATUS_INVALID_PARAMETER
@@ -270,6 +276,6 @@ pub unsafe fn set_thread_dynamic_code(handle: HANDLE, buffer: PVOID, length: ULO
         );
         STATUS_SUCCESS
     };
-    ObDereferenceObject(thread);
+    drop(thread);
     status
 }

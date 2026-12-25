@@ -723,7 +723,7 @@ unsafe fn MENU_NormalizeMenuItemInfoStruct(pmii_in: *const MENUITEMINFOW, pmii_o
         || ((*pmii_in).cbSize != core::mem::size_of::<MENUITEMINFOW>() as u32
             && (*pmii_in).cbSize
                 != (core::mem::size_of::<MENUITEMINFOW>()
-                    - core::mem::size_of_val(&(*pmii_in).hbmpItem)) as u32)
+                    - core::mem::size_of::<HBITMAP>()) as u32)
     {
         SetLastError(ERROR_INVALID_PARAMETER);
         return FALSE;
@@ -1897,6 +1897,12 @@ pub unsafe extern "system" fn ChangeMenuW(
 
         _ => InsertMenuW(hMenu, cmd, flags, cmdInsert as UINT_PTR, lpszNewItem),
     }
+}
+
+/// The system call takes x and y apart; a 64-bit caller passes the `POINT` in one register.
+#[no_mangle]
+pub unsafe extern "system" fn MenuItemFromPoint(hWnd: HWND, hMenu: HMENU, pt: POINT) -> INT {
+    NtUserMenuItemFromPoint(hWnd, hMenu, pt.x as DWORD, pt.y as DWORD)
 }
 
 #[no_mangle]

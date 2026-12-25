@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 type Names = BTreeSet<String>;
-type Imports = BTreeMap<String, Vec<String>>;
+pub(crate) type Imports = BTreeMap<String, Vec<String>>;
 fn u16_at(d: &[u8], o: usize) -> Result<u16, String> {
     Ok(u16::from_le_bytes(
         d.get(o..o.checked_add(2).ok_or("offset overflow")?)
@@ -24,14 +24,14 @@ fn u64_at(d: &[u8], o: usize) -> Result<u64, String> {
             .unwrap(),
     ))
 }
-struct Pe<'a> {
+pub(crate) struct Pe<'a> {
     data: &'a [u8],
     wide: bool,
     dirs: Vec<(u32, u32)>,
     sections: Vec<(u32, u32, u32, u32)>,
 }
 impl<'a> Pe<'a> {
-    fn new(data: &'a [u8]) -> Result<Self, String> {
+    pub(crate) fn new(data: &'a [u8]) -> Result<Self, String> {
         if data.get(..2) != Some(b"MZ") {
             return Err("no MZ header".into());
         }
@@ -118,7 +118,8 @@ impl<'a> Pe<'a> {
         let o = self.off(rva)?;
         self.cstr(u32_at(self.data, o + 12)?).map(Some)
     }
-    fn imports(&self) -> Result<Imports, String> {
+    /// The ordinary import directory (not delay imports): DLL -> imported names (ordinals skipped).
+    pub(crate) fn imports(&self) -> Result<Imports, String> {
         let Some(&(rva, _)) = self.dirs.get(1) else {
             return Ok(Imports::new());
         };
@@ -156,7 +157,8 @@ impl<'a> Pe<'a> {
         Ok(result)
     }
 }
-fn corpus(build: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
+/// The media's modules by name, and the rows whose file is not there.
+fn corpus(build: &Path) -> Result<(BTreeMap<String, PathBuf>, Vec<String>), String> {
     let list = build.join("boot/livecd.Debug.lst");
     let text = fs::read_to_string(&list).map_err(|_| {
         format!(
@@ -168,7 +170,7 @@ fn corpus(build: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
         "/tmp/vibeos/{}/",
         build.file_name().unwrap_or_default().to_string_lossy()
     );
-    let mut files = BTreeMap::new();
+    let (mut files, mut missing) = (BTreeMap::new(), Vec::new());
     for line in text.lines() {
         let Some((dest, src)) = line.split_once('=') else {
             continue;
@@ -181,6 +183,15 @@ fn corpus(build: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
         }
         let p = if let Some(s) = src.strip_prefix(&canon) {
             build.join(s)
+        } else if src.starts_with("/tmp/vibeos/build-")
+            || dest.to_lowercase().contains("/syswow64/")
+        {
+            // amd64 media stage the i386 build's modules in syswow64: that arch's run reads
+            // them, against that arch's exports. The 32-bit programs that a tree may hold
+            // outside git (doom, lua) land there too.
+            continue;
+        } else if let Some(s) = src.strip_prefix("/tmp/vibeos/") {
+            build.parent().unwrap_or(build).join(s)
         } else {
             PathBuf::from(src)
         };
@@ -194,9 +205,11 @@ fn corpus(build: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
                         .to_lowercase(),
                 )
                 .or_insert(p);
+        } else {
+            missing.push(dest.rsplit('/').next().unwrap_or(dest).to_owned());
         }
     }
-    Ok(files)
+    Ok((files, missing))
 }
 fn resolve(
     imports: &BTreeMap<String, Option<Imports>>,
@@ -269,7 +282,9 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
     let mut imports = BTreeMap::new();
     let mut exports = BTreeMap::new();
     let mut names = BTreeMap::new();
-    for (name, path) in corpus(&build)? {
+    let (files, missing) = corpus(&build)?;
+    let read = files.len();
+    for (name, path) in files {
         let data = fs::read(path).map_err(|e| e.to_string())?;
         match Pe::new(&data) {
             Ok(pe) => {
@@ -296,11 +311,34 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         build.file_name().unwrap_or_default().to_string_lossy(),
         findings.len()
     );
-    Ok(CheckOutput::new(out, i32::from(!findings.is_empty())))
+    Ok(CheckOutput::new(out, i32::from(!findings.is_empty())).reading(read, missing))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_media_file_that_is_not_there_is_named() {
+        let root = std::env::temp_dir().join(format!("imports-corpus-{}", std::process::id()));
+        let build = root.join("build-amd64");
+        fs::create_dir_all(build.join("boot")).unwrap();
+        fs::write(
+            build.join("boot/livecd.Debug.lst"),
+            "reactos/system32/a.dll=/tmp/vibeos/build-amd64/a.dll\n\
+             reactos/system32/gone.dll=/tmp/vibeos/build-amd64/gone.dll\n\
+             reactos/syswow64/b.dll=/tmp/vibeos/build-i386/b.dll\n\
+             reactos/syswow64/guest.exe=/tmp/vibeos/tests/test.dll\n\
+             reactos/bin/test.dll=/tmp/vibeos/tests/test.dll\n\
+             reactos/a.txt=/tmp/vibeos/build-amd64/a.txt\n",
+        )
+        .unwrap();
+        fs::create_dir_all(root.join("tests")).unwrap();
+        fs::write(build.join("a.dll"), "").unwrap();
+        fs::write(root.join("tests/test.dll"), "").unwrap();
+        let (files, missing) = corpus(&build).unwrap();
+        assert_eq!(files.keys().collect::<Vec<_>>(), ["a.dll", "test.dll"]);
+        assert_eq!(missing, ["gone.dll"]);
+        let _ = fs::remove_dir_all(root);
+    }
     #[test]
     fn kernel_variants() {
         let imports = BTreeMap::from([(

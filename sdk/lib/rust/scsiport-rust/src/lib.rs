@@ -57,12 +57,11 @@ pub mod power;
 pub mod registry;
 pub mod scsi;
 pub mod scsiport;
+// The C-variadic exports (va_entry! thunks over the `_v` twins in scsiport.rs).
+mod va_entries;
 pub mod stubs;
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

@@ -193,42 +193,71 @@ unsafe extern "C" fn apply_filepatch(package: *mut MSIPACKAGE, patch: *const WCH
     return ret;
 }
 #[no_mangle]
-pub unsafe extern "C" fn msi_get_file_version_info(
-    package: *mut MSIPACKAGE,
-    path: *const WCHAR,
-    buflen: DWORD,
-    buffer: *mut BYTE,
-) -> DWORD {
-    let mut size: DWORD;
-    let mut handle: DWORD;
+/// The file's version resource in a malloc'd block the caller frees, or NULL (Wine
+/// 1cdf256e: one call instead of a size call and a fill call, which raced a file
+/// changing in between).
+pub unsafe extern "C" fn msi_get_file_version_info(package: *mut MSIPACKAGE, mut path: *const WCHAR) -> *mut BYTE {
+    let mut temppath: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut sysdir: [WCHAR; MAX_PATH as usize] = [0; MAX_PATH as usize];
+    let mut buffer: *mut BYTE = core::ptr::null_mut();
+
     msi_disable_fs_redirection(package);
-    if !buffer.is_null() {
-        size = GetFileVersionInfoW(path as LPCWSTR, 0, buflen, buffer as LPVOID) as DWORD;
-    } else {
-        handle = 0;
-        size = GetFileVersionInfoSizeW(path as LPCWSTR, core::ptr::addr_of_mut!(handle));
+    // GetFileVersionInfo maps the file through the loader, which redirects system32 to
+    // syswow64 under WoW64 whatever the FS redirection state: a 64-bit package's
+    // system32 file is read through sysnative instead (Wine e389ceb7).
+    if is_wow64 != 0 && is_platform_64bit((*package).platform) {
+        let sysdir_len = GetSystemDirectoryW(sysdir.as_mut_ptr(), MAX_PATH) as usize;
+        if sysdir_len != 0
+            && sysdir_len < sysdir.len()
+            && wcsnicmp(path, sysdir.as_ptr(), sysdir_len) == 0
+            && *path.add(sysdir_len) == '\\' as WCHAR
+        {
+            // the Windows directory: sysdir up to its last backslash
+            let windir_len = sysdir[..sysdir_len].iter().rposition(|&c| c == '\\' as WCHAR).unwrap_or(0);
+            const SYSNATIVE: [WCHAR; 10] = [0x5C, 0x73, 0x79, 0x73, 0x6E, 0x61, 0x74, 0x69, 0x76, 0x65];
+            let rest = path.add(sysdir_len);
+            let rest_len = wcslen(rest) as usize;
+            // Wine's swprintf truncated an over-long result: read the original path then
+            if windir_len + SYSNATIVE.len() + rest_len < temppath.len() {
+                temppath[..windir_len].copy_from_slice(&sysdir[..windir_len]);
+                temppath[windir_len..windir_len + SYSNATIVE.len()].copy_from_slice(&SYSNATIVE);
+                core::ptr::copy_nonoverlapping(
+                    rest,
+                    temppath.as_mut_ptr().add(windir_len + SYSNATIVE.len()),
+                    rest_len + 1,
+                );
+                path = temppath.as_ptr();
+            }
+        }
+    }
+    'done: {
+        let size = GetFileVersionInfoSizeW(path as LPCWSTR, core::ptr::null_mut());
+        if size == 0 {
+            break 'done;
+        }
+        buffer = malloc(size as usize) as *mut BYTE;
+        if buffer.is_null() {
+            break 'done;
+        }
+        if GetFileVersionInfoW(path as LPCWSTR, 0, size, buffer as LPVOID) == 0 {
+            free(buffer as *mut core::ffi::c_void);
+            buffer = core::ptr::null_mut();
+        }
     }
     msi_revert_fs_redirection(package);
-    return size;
+    buffer
 }
 #[no_mangle]
 pub unsafe extern "C" fn msi_get_disk_file_version(mut package: *mut MSIPACKAGE, mut filename: *const WCHAR) -> *mut VS_FIXEDFILEINFO {
     let mut ptr: *mut VS_FIXEDFILEINFO = ::core::ptr::null_mut::<VS_FIXEDFILEINFO>();
     let mut ret: *mut VS_FIXEDFILEINFO = ::core::ptr::null_mut::<VS_FIXEDFILEINFO>();
-    let mut version_size: DWORD = 0;
     let mut size: UINT = 0;
     let mut version: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 
-    version_size = msi_get_file_version_info(package, filename, 0 as DWORD, ::core::ptr::null_mut::<BYTE>());
-    if version_size == 0 {
-        return ::core::ptr::null_mut::<VS_FIXEDFILEINFO>();
-    }
-    version = malloc(version_size as size_t);
+    version = msi_get_file_version_info(package, filename) as *mut ::core::ffi::c_void;
     if version.is_null() {
         return ::core::ptr::null_mut::<VS_FIXEDFILEINFO>();
     }
-
-    msi_get_file_version_info(package, filename, version_size, version as *mut BYTE);
 
     if VerQueryValueW(version as LPCVOID, RUSTCONV_WSTR_B7FC02907B1F.as_ptr() as LPCWSTR, &raw mut ptr as *mut LPVOID, &raw mut size) == 0
     {
@@ -956,7 +985,7 @@ pub unsafe extern "C" fn msi_patch_assembly(
     let mut name: *mut IAssemblyName = core::ptr::null_mut();
     let mut iter: *mut IAssemblyEnum = core::ptr::null_mut();
 
-    iter = msi_create_assembly_enum(package, (*assembly).display_name as *const WCHAR);
+    iter = msi_create_assembly_enum((*assembly).display_name as *const WCHAR);
     if iter.is_null() {
         return ERROR_FUNCTION_FAILED as UINT;
     }
@@ -1001,7 +1030,7 @@ pub unsafe extern "C" fn msi_patch_assembly(
             break;
         }
 
-        path = msi_get_assembly_path(package, displayname);
+        path = msi_get_assembly_path(displayname);
         if !path.is_null() {
             if msi_copy_file(
                 package,
@@ -1172,7 +1201,7 @@ unsafe extern "C" fn move_file(
         return (FALSE) as BOOL;
     }
 
-    if options == 0 /* msidbMoveFileOptionsMove */ {
+    if options == 1 /* msidbMoveFileOptionsMove */ {
         ret = msi_move_file(package, source, dest, MOVEFILE_REPLACE_EXISTING);
         if ret == 0 {
             WARN!("msi_move_file failed: %lu\n", GetLastError());

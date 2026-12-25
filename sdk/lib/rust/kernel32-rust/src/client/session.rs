@@ -9,7 +9,7 @@ pub unsafe extern "system" fn DosPathToSessionPathW(
     OutPath: *mut LPWSTR,
 ) -> DWORD {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0" as *const u8 as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0" as *const u8 as PCSTR,
         b"DosPathToSessionPathW\0" as *const u8 as *const ::core::ffi::c_char,
         b"dll/win32/kernel32/client/session.c\0"
             as *const u8 as *const ::core::ffi::c_char,
@@ -24,7 +24,7 @@ pub unsafe extern "system" fn DosPathToSessionPathA(
     OutPath: *mut LPSTR,
 ) -> DWORD {
     DbgPrint(
-        b"WARNING:  %s at %s:%d is unimplemented!()\n\0".as_ptr() as PCSTR,
+        b"WARNING:  %s at %s:%d is UNIMPLEMENTED!\n\0".as_ptr() as PCSTR,
         b"DosPathToSessionPathA\0".as_ptr() as *const i8,
         b"dll/win32/kernel32/client/session.c\0"
             .as_ptr() as *const i8,

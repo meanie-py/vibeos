@@ -83,12 +83,11 @@ pub union C2RustUnnamed_1 {
     pub c2rust_unnamed: C2RustUnnamed_2,
 }
 
-static mut providers: list = unsafe {
+static mut providers: list =
     list {
         next: &raw const providers as *mut list,
         prev: &raw const providers as *mut list,
-    }
-};
+    };
 
 static mut providers_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -103,7 +102,7 @@ static mut providers_cs_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_S
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut providers_cs: CRITICAL_SECTION = unsafe {
+static mut providers_cs: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const providers_cs_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -111,8 +110,7 @@ static mut providers_cs: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(crypt);  (debug channel registration macro; no Rust declaration emitted)
 
@@ -805,15 +803,16 @@ unsafe extern "C" fn CRYPT_GetCachedSIP(pgSubject: *const GUID) -> *mut WINE_SIP
     ) as *mut WINE_SIP_PROVIDER;
     while &raw mut (*provider).entry != &raw mut providers {
         if IsEqualGUID!(pgSubject, &raw mut (*provider).subject) != false {
+            ret = provider;
             break;
         }
         provider = ((*provider).entry.next as *mut u8).offset(
             -(core::mem::offset_of!(WINE_SIP_PROVIDER, entry) as isize),
         ) as *mut WINE_SIP_PROVIDER;
     }
-    if !provider.is_null() && IsEqualGUID!(pgSubject, &raw mut (*provider).subject) != false {
-        ret = provider;
-    }
+    // wine-11.x fix: the match is taken inside the loop. 10.0 re-tested `provider` after it,
+    // and when nothing matched `provider` is the list HEAD seen as a WINE_SIP_PROVIDER, so
+    // the after-loop IsEqualGUID read `subject` from past the static `providers`.
     LeaveCriticalSection(&raw mut providers_cs);
     return ret;
 }

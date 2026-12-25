@@ -1408,20 +1408,30 @@ unsafe extern "system" fn WindowProc(hwnd: HWND, uMsg: UINT, wParam: WPARAM, lPa
     CallWindowProcW((*this_).m_fnOldWndProc, hwnd, uMsg, wParam, lParam)
 }
 
-// CCopyMoveToMenu.cpp:62-121 BrowseCallbackProc — file-static SHBrowseForFolder
-// callback the scanner missed; hand-translated faithfully.
+// CCopyMoveToMenu.cpp:20-31 IsValidTarget (upstream 16bb138e325): the folder being copied
+// from is a valid target only for a copy; otherwise any existing path, or the desktop.
+unsafe fn IsValidTarget(pThis: *mut CMoveToMenu, pidl: LPCITEMIDLIST) -> BOOL {
+    let mut szPath: [WCHAR; MAX_PATH] = [0; MAX_PATH];
+    if ILIsEqual(pidl, (*pThis).m_pidlFolder) != 0 {
+        return (CMoveToMenu_GetFileOp_body(pThis) == FO_COPY) as BOOL;
+    }
+    SHGetPathFromIDListW(pidl, szPath.as_mut_ptr());
+    (_ILIsDesktop(pidl) != 0 || PathFileExistsW(szPath.as_ptr()) != 0) as BOOL
+}
+
+const BFFM_SETEXPANDED: UINT = 0x0400 + 106; // shlobj.h:1294, WM_USER + 106
+const CSIDL_PERSONAL_: INT = 0x0005; // shlobj.h:2225
+const CSIDL_DRIVES_: INT = 0x0011; // shlobj.h:2236
+
+// CCopyMoveToMenu.cpp:75-123 BrowseCallbackProc — file-static SHBrowseForFolder callback,
+// at upstream 16bb138e325: `this` comes from lpData on every message (the window's
+// GWLP_USERDATA is only set for WindowProc's subclass), the dialog opens on My Documents
+// with My Computer expanded, and both OK-button decisions go through IsValidTarget.
 unsafe extern "system" fn BrowseCallbackProc(hwnd: HWND, uMsg: UINT, lParam: LPARAM, lpData: LPARAM) -> INT {
-    let mut this_ = GetWindowLongPtr(hwnd, GWLP_USERDATA) as *mut CMoveToMenu;
+    let this_ = lpData as *mut CMoveToMenu;
 
     match uMsg {
         BFFM_INITIALIZED => {
-            SetWindowLongPtr(hwnd, GWLP_USERDATA, lpData as LONG_PTR);
-            this_ = lpData as *mut CMoveToMenu;
-
-            // Select initial directory
-            SendMessageW(hwnd, BFFM_SETSELECTIONW, FALSE as WPARAM,
-                         (*this_).m_pidlFolder as LPARAM);
-
             // Set caption
             let strCaption = CStringW::new_from_lpcwstr(
                 CMoveToMenu_GetCaptionStringID_body(this_) as usize as LPCWSTR);
@@ -1432,35 +1442,37 @@ unsafe extern "system" fn BrowseCallbackProc(hwnd: HWND, uMsg: UINT, lParam: LPA
                 CMoveToMenu_GetButtonStringID_body(this_) as usize as LPCWSTR);
             SetDlgItemTextW(hwnd, IDOK as INT, strCopyOrMove.as_ptr());
 
-            // Subclassing
+            // Subclassing (TODO upstream: replace this with BIF_VALIDATE)
+            SetWindowLongPtr(hwnd, GWLP_USERDATA, lpData as LONG_PTR);
             (*this_).m_fnOldWndProc = core::mem::transmute::<LONG_PTR, WNDPROC>(
                 SetWindowLongPtr(hwnd, GWLP_WNDPROC,
                     WindowProc as unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT
                         as usize as LONG_PTR));
 
-            // Disable OK
-            PostMessageW(hwnd, BFFM_ENABLEOK, 0, FALSE as LPARAM);
+            // Expand "My Computer" (CComHeapPtr: freed with CoTaskMemFree)
+            let drivesPidl = crate::wine::pidl::SHCloneSpecialIDList(hwnd, CSIDL_DRIVES_, TRUE);
+            if !drivesPidl.is_null() {
+                SendMessageW(hwnd, BFFM_SETEXPANDED, FALSE as WPARAM, drivesPidl as LPARAM);
+                CoTaskMemFree(drivesPidl as LPVOID);
+            }
+
+            // Select initial directory (TODO upstream: remember the last one used)
+            let pidl = crate::wine::pidl::SHCloneSpecialIDList(hwnd, CSIDL_PERSONAL_, TRUE);
+            if !pidl.is_null() {
+                SendMessageW(hwnd, BFFM_SETSELECTIONW, FALSE as WPARAM, pidl as LPARAM);
+            }
+            let ok = !pidl.is_null() && IsValidTarget(this_, pidl) != 0;
+            SendMessageW(hwnd, BFFM_ENABLEOK, 0, ok as LPARAM);
+            if !pidl.is_null() {
+                CoTaskMemFree(pidl as LPVOID);
+            }
         }
         BFFM_SELCHANGED => {
-            if !this_.is_null() {
-                let mut szPath: [WCHAR; MAX_PATH] = [0; MAX_PATH];
-                let pidl = lParam as LPCITEMIDLIST;
+            let pidl = lParam as LPCITEMIDLIST;
+            PostMessageW(hwnd, BFFM_ENABLEOK, 0, IsValidTarget(this_, pidl) as LPARAM);
 
-                szPath[0] = 0;
-                SHGetPathFromIDListW(pidl, szPath.as_mut_ptr());
-
-                if ILIsEqual(pidl, (*this_).m_pidlFolder) != 0 {
-                    PostMessageW(hwnd, BFFM_ENABLEOK, 0,
-                                 (CMoveToMenu_GetFileOp_body(this_) == FO_COPY) as LPARAM);
-                } else if PathFileExistsW(szPath.as_ptr()) != 0 || _ILIsDesktop(pidl) != 0 {
-                    PostMessageW(hwnd, BFFM_ENABLEOK, 0, TRUE as LPARAM);
-                } else {
-                    PostMessageW(hwnd, BFFM_ENABLEOK, 0, FALSE as LPARAM);
-                }
-
-                // the text box will be updated later soon, ignore it
-                (*this_).m_bIgnoreTextBoxChange = TRUE;
-            }
+            // the text box will be updated later soon, ignore it
+            (*this_).m_bIgnoreTextBoxChange = TRUE;
         }
         _ => {}
     }

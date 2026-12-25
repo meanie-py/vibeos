@@ -1,23 +1,28 @@
+use crate::prelude::*;
+use crate::vfatlib::chkdsk::ChkdskCallback;
 use crate::vfatlib::fat12::Fat12Format;
 use crate::vfatlib::fat16::Fat16Format;
 use crate::vfatlib::fat32::Fat32Format;
-use crate::prelude::*;
 use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
-// @c2rust file-scope data (compiler-exact tables/statics)
-#[no_mangle]
-pub static mut ChkdskCallback: PFMIFSCALLBACK = None;
+/// Is this a hard disk (partitioned, and booted by the BIOS as drive 0x80), as opposed to a
+/// floppy (a superfloppy at offset 0, drive 0x00)?
+///
+/// Not the C: vfatlib tests `MediaType == FixedMedia`, so a USB stick (`RemovableMedia`, the
+/// media type of removable *hard disks*; floppies have their own `F3_*`/`F5_*` types) was
+/// formatted as a superfloppy even through `\Device\HarddiskN\PartitionM`: offset 0, no
+/// hidden sectors, the whole disk's length, and BIOS drive 0x00. Its FAT32 boot sector then
+/// read floppy 0 ("Disk error") on the OptiPlex 9020, and LBA 14 of the disk instead of the
+/// partition's. QEMU's install disk is `removable=off` (FixedMedia), which hid it.
+pub(crate) fn is_hard_disk_media(media: MEDIA_TYPE) -> bool {
+    media == FixedMedia || media == RemovableMedia
+}
 
-#[no_mangle]
-pub static mut FsCheckFlags: ULONG = 0;
-
-#[no_mangle]
-pub static mut FsCheckMemQueue: PVOID =
-    ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void;
-
-#[no_mangle]
-pub static mut FsCheckTotalFiles: ULONG = 0;
+/// The BPB's BIOS drive number: 0x80 for a hard disk, 0x00 for a floppy.
+pub(crate) fn bios_drive_number(media: MEDIA_TYPE) -> u8 {
+    if is_hard_disk_media(media) { 0x80 } else { 0x00 }
+}
 
 #[no_mangle]
 pub unsafe extern "system" fn VfatFormat(
@@ -90,7 +95,7 @@ pub unsafe extern "system" fn VfatFormat(
         return (FALSE) as BOOLEAN;
     }
 
-    if DiskGeometry.MediaType == FixedMedia {
+    if is_hard_disk_media(DiskGeometry.MediaType) {
         DPRINT!("Cylinders %I64d\n", DiskGeometry.Cylinders.QuadPart);
         DPRINT!("TracksPerCylinder %ld\n", DiskGeometry.TracksPerCylinder);
         DPRINT!("SectorsPerTrack %ld\n", DiskGeometry.SectorsPerTrack);
@@ -140,7 +145,13 @@ pub unsafe extern "system" fn VfatFormat(
      * If it doesn't, we will determine the FAT type based on size and offset */
 
     if PartitionInfo.PartitionStyle == PARTITION_STYLE_MBR {
-        if PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_FAT_12 as u8) {
+        // Not the C: a volume starting at byte 0 is a superfloppy (no MBR), whose partition type
+        // the disk driver makes up (PARTITION_FAT_16 whatever its size), so it says nothing about
+        // the file system. The C trusted it and formatted a blank 4 GiB removable disk as FAT16
+        // with 524030 clusters (over 8x FAT16's limit), which nothing else could read.
+        if PartitionInfo.StartingOffset.QuadPart == 0 {
+            // Fall through to the size rule below.
+        } else if PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_FAT_12 as u8) {
             FatType = FAT_12;
         } else if PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_FAT_16 as u8)
             || PartitionInfo.__bindgen_anon_1.Mbr.PartitionType == (PARTITION_HUGE as u8)
@@ -382,213 +393,4 @@ pub unsafe extern "C" fn VfatPrint_v(Format: PCHAR, ap_list: *mut ::core::ffi::c
 
 
     VfatPrintV(Format, (args_0).cast());
-
-}
-
-
-
-#[no_mangle]
-pub unsafe extern "system" fn VfatChkdsk(
-    DriveRoot: PUNICODE_STRING,
-    Callback: PFMIFSCALLBACK,
-    mut FixErrors: BOOLEAN,
-    Verbose: BOOLEAN,
-    CheckOnlyIfDirty: BOOLEAN,
-    ScanDrive: BOOLEAN,
-    pUnknown1: PVOID,
-    pUnknown2: PVOID,
-    pUnknown3: PVOID,
-    pUnknown4: PVOID,
-    ExitStatus: PULONG,
-) -> BOOLEAN {
-    let mut verify: BOOLEAN = 0;
-    let mut salvage_files: BOOLEAN = 0;
-    let mut free_clusters: ULONG = 0;
-    let mut fs: DOS_FS = core::mem::zeroed();
-    let mut Status: NTSTATUS = 0;
-    let mut DriveLetter: [WCHAR; 2] = ['0' as WCHAR, 0 as WCHAR];
-
-    UNREFERENCED_PARAMETER!(pUnknown1);
-    UNREFERENCED_PARAMETER!(pUnknown2);
-    UNREFERENCED_PARAMETER!(pUnknown3);
-    UNREFERENCED_PARAMETER!(pUnknown4);
-
-    RtlZeroMemory!(core::ptr::addr_of_mut!(fs) as PVOID, core::mem::size_of::<DOS_FS>());
-
-    /* Store callback pointer */
-    ChkdskCallback = Callback;
-    FsCheckMemQueue = core::ptr::null_mut();
-
-    /* Set parameters */
-    FsCheckFlags = 0;
-    if Verbose != 0 {
-        FsCheckFlags |= (FSCHECK_VERBOSE | FSCHECK_LIST_FILES) as u32;
-    }
-    if FixErrors != 0 {
-        FsCheckFlags |= (FSCHECK_READ_WRITE as u32);
-    }
-
-    FsCheckTotalFiles = 0;
-
-    verify = (TRUE as u8);
-    salvage_files = (TRUE as u8);
-
-    /* Open filesystem and lock it */
-    Status = fs_open(DriveRoot, (FsCheckFlags & (FSCHECK_READ_WRITE as u32)) as i32);
-    if Status == STATUS_ACCESS_DENIED {
-        /* We failed to lock, ask the caller whether we should continue */
-        if (Callback.unwrap_unchecked())(
-            VOLUMEINUSE,
-            0,
-            core::ptr::null_mut(),
-        ) != 0
-        {
-            Status = STATUS_SUCCESS;
-        }
-    }
-    if !NT_SUCCESS!(Status) {
-        fs_close((FALSE as i32));
-        *ExitStatus = STATUS_DISK_CORRUPT_ERROR as ULONG;
-        return (FALSE) as BOOLEAN;
-    }
-
-    if CheckOnlyIfDirty != 0 && fs_isdirty() == 0 {
-        /* Unlock volume if required */
-        if (FsCheckFlags & (FSCHECK_READ_WRITE as u32)) != 0 {
-            fs_lock((FALSE) as BOOLEAN);
-        }
-
-        /* No need to check FS */
-        Status = if fs_close(0) == 0 {
-            STATUS_SUCCESS
-        } else {
-            STATUS_DISK_CORRUPT_ERROR
-        };
-        *ExitStatus = Status as ULONG;
-        return (Status == STATUS_SUCCESS) as BOOLEAN;
-    } else if CheckOnlyIfDirty != 0 && fs_isdirty() != 0 {
-        if (FsCheckFlags & (FSCHECK_READ_WRITE as u32)) == 0
-            && (FsCheckFlags & (FSCHECK_INTERACTIVE as u32)) == 0
-        {
-            fs_close((FALSE as i32));
-            *ExitStatus = STATUS_DISK_CORRUPT_ERROR as ULONG;
-            return (FALSE) as BOOLEAN;
-        }
-    }
-
-    read_boot(core::ptr::addr_of_mut!(fs));
-
-    if verify != 0 {
-        VfatPrint(b"Starting check/repair pass.\n\0".as_ptr() as PCHAR);
-    }
-
-    loop {
-        read_fat(core::ptr::addr_of_mut!(fs));
-        if !(scan_root(core::ptr::addr_of_mut!(fs)) != 0) {
-            break;
-        }
-        qfree(core::ptr::addr_of_mut!(FsCheckMemQueue));
-    }
-
-    if ScanDrive != 0 {
-        fix_bad(core::ptr::addr_of_mut!(fs));
-    }
-
-    if salvage_files != 0 {
-        reclaim_file(core::ptr::addr_of_mut!(fs));
-    } else {
-        reclaim_free(core::ptr::addr_of_mut!(fs));
-    }
-
-    free_clusters = update_free(core::ptr::addr_of_mut!(fs)) as ULONG;
-    file_unused();
-    qfree(core::ptr::addr_of_mut!(FsCheckMemQueue));
-    if verify != 0 {
-        FsCheckTotalFiles = 0;
-        VfatPrint(b"Starting verification pass.\n\0".as_ptr() as PCHAR);
-        read_fat(core::ptr::addr_of_mut!(fs));
-        scan_root(core::ptr::addr_of_mut!(fs));
-        reclaim_free(core::ptr::addr_of_mut!(fs));
-        qfree(core::ptr::addr_of_mut!(FsCheckMemQueue));
-    }
-
-    if fs_changed() != 0 {
-        if (FsCheckFlags & (FSCHECK_READ_WRITE as u32)) != 0 {
-            if (FsCheckFlags & (FSCHECK_INTERACTIVE as u32)) != 0 {
-                FixErrors = ((get_key(
-                    b"yn\0".as_ptr() as PCHAR,
-                    b"Perform changes ? (y/n)\0".as_ptr() as PCHAR,
-                ) as i32)
-                    == ('y' as i32)) as BOOLEAN;
-                if FixErrors != 0 {
-                    FsCheckFlags |= (FSCHECK_READ_WRITE as u32);
-                } else {
-                    FsCheckFlags &= (!(FSCHECK_READ_WRITE)) as u32;
-                }
-            } else {
-                VfatPrint(b"Performing changes.\n\0".as_ptr() as PCHAR);
-            }
-        } else {
-            VfatPrint(b"Leaving filesystem unchanged.\n\0".as_ptr() as PCHAR);
-        }
-    }
-
-    if (*(*DriveRoot).Buffer.add(0) == ('\\' as WCHAR))
-        && (*(*DriveRoot).Buffer.add(1) == ('?' as WCHAR))
-        && (*(*DriveRoot).Buffer.add(2) == ('?' as WCHAR))
-        && (*(*DriveRoot).Buffer.add(3) == ('\\' as WCHAR))
-    {
-        DriveLetter[0] =
-            (*(*DriveRoot).Buffer.add(4) & 0x5F) as WCHAR; // 0x5f for Uppercase letter
-        VfatPrint(
-            b"Chkdsk complete for Volume %S.\n\0".as_ptr() as PCHAR,
-            core::ptr::addr_of_mut!(DriveLetter) as *mut WCHAR,
-        );
-        VfatPrint(
-            b"%10u files on disk.\n\n\0".as_ptr() as PCHAR,
-            FsCheckTotalFiles,
-        );
-        VfatPrint(
-            b"%10u bytes per cluster.\n\0".as_ptr() as PCHAR,
-            fs.cluster_size,
-        );
-        VfatPrint(
-            b"%10lu total clusters on the disk.\n\0".as_ptr() as PCHAR,
-            fs.data_clusters,
-        );
-        VfatPrint(
-            b"%10lu clusters available on the disk.\n\0".as_ptr() as PCHAR,
-            free_clusters,
-        );
-    } else {
-        VfatPrint(
-            b"%wZ: %u files, %lu/%lu clusters\n\0".as_ptr() as PCHAR,
-            DriveRoot,
-            FsCheckTotalFiles,
-            (fs.data_clusters as ULONG).wrapping_sub(free_clusters),
-            fs.data_clusters,
-        );
-    }
-
-    if (FsCheckFlags & (FSCHECK_READ_WRITE as u32)) != 0 {
-        /* Dismount the volume */
-        fs_dismount();
-
-        /* Unlock the volume */
-        fs_lock((FALSE) as BOOLEAN);
-    }
-
-    // https://technet.microsoft.com/en-us/library/cc730714.aspx
-    // https://support.microsoft.com/en-us/kb/265533
-
-    /* Close the volume */
-    Status = if fs_close((FsCheckFlags & (FSCHECK_READ_WRITE as u32)) as i32)
-        == 0
-    {
-        STATUS_SUCCESS
-    } else {
-        STATUS_DISK_CORRUPT_ERROR
-    };
-    *ExitStatus = Status as ULONG;
-    return (Status == STATUS_SUCCESS) as BOOLEAN;
 }

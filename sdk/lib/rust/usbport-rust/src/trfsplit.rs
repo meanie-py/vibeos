@@ -364,6 +364,12 @@ pub unsafe extern "system" fn USBPORT_CancelSplitTransfer(mut SplitTransfer: PUS
         core::ptr::addr_of_mut!(OldIrql),
     );
     RemoveEntryList(core::ptr::addr_of_mut!((*SplitTransfer).SplitLink));
+    // DIVERGES FROM THE C, which tests the list AFTER releasing TransferSpinLock. On SMP,
+    // USBPORT_DoneSplitTransfer (FlushDoneTransfers, another CPU) can remove the last sibling
+    // meanwhile and complete the parent -- then both see the list empty, and the parent is
+    // completed (and freed) AND queued on CancelList. Decided under the lock, exactly one of
+    // the two sees its own removal empty the list, as DoneSplitTransfer already does.
+    let LastSplit = IsListEmpty(core::ptr::addr_of_mut!((*ParentTransfer).SplitTransfersList));
     KeReleaseSpinLock(
         (core::ptr::addr_of_mut!((*ParentTransfer).TransferSpinLock) as *mut usize),
         OldIrql,
@@ -371,7 +377,7 @@ pub unsafe extern "system" fn USBPORT_CancelSplitTransfer(mut SplitTransfer: PUS
 
     ExFreePool(SplitTransfer as PVOID);
 
-    if IsListEmpty(core::ptr::addr_of_mut!((*ParentTransfer).SplitTransfersList)) {
+    if LastSplit {
         InsertTailList(
             core::ptr::addr_of_mut!((*Endpoint).CancelList),
             core::ptr::addr_of_mut!((*ParentTransfer).TransferLink),

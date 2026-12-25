@@ -346,7 +346,10 @@ impl CStringW {
         loop {
             if capacity > i32::MAX as usize || !value.reserve(capacity) { break; }
             let count = LoadStringW(
-                GetModuleHandleW(core::ptr::null()), id, value.buffer, capacity as INT,
+                crate::island::shell32_hInstance,
+                id,
+                value.buffer,
+                capacity as INT,
             );
             if count <= 0 {
                 value.len = 0;
@@ -415,7 +418,6 @@ use crate::recycle_bin_tu::SHEmptyRecycleBinW;
 use crate::wine::shellpath::SHGetSpecialFolderLocation;
 use crate::shell32::shlexec::ShellExecuteExW;
 // One declaration per external symbol: island.rs.
-use crate::island::GetModuleHandleW;
 use crate::island::HeapAlloc;
 use crate::island::HeapReAlloc;
 use crate::island::LoadStringW;

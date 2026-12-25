@@ -368,7 +368,7 @@ pub use crate::{CreateWindow, FillMemory, IS_IME_HKL, IS_SPECIAL_HKL, MAKEINTRES
 #[allow(unused_macros)]
 macro_rules! IS_KOREAN_IME_HKL {
     ($hKL:expr $(,)?) => {
-        ((HandleToUlong!($hKL) & IME_HKL_MASK) == 0xE0000412)
+        (::win32macros_rust::c_arith::c_eq((::win32macros_rust::c_arith::c_and(HandleToUlong!($hKL), IME_HKL_MASK)), 0xE0000412u32))
     };
 }
 #[allow(unused_imports)]

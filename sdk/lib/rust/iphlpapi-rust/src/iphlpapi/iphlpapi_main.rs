@@ -1576,7 +1576,8 @@ unsafe fn GetOwnerModuleFromTagEntry(
     let mut hAdvapi32: HANDLE;
     let mut SysDir: [u16; 260] = [0; 260];
     let mut BasicInfo: PTCPIP_OWNER_MODULE_BASIC_INFO;
-    let mut _I_QueryTagInformation: Option<unsafe extern "C" fn(PVOID, DWORD, PVOID) -> u32>;
+    // NTAPI in the C: `extern "system"`, or i386 returns with ESP 12 bytes off.
+    let mut _I_QueryTagInformation: Option<unsafe extern "system" fn(PVOID, DWORD, PVOID) -> u32>;
     let mut ServiceQuery = ServiceQueryStruct {
         ProcessId: 0,
         ServiceTag: 0,
@@ -1614,7 +1615,7 @@ unsafe fn GetOwnerModuleFromTagEntry(
         return GetLastError();
     }
 
-    _I_QueryTagInformation = core::mem::transmute::<PVOID, Option<unsafe extern "C" fn(PVOID, DWORD, PVOID) -> u32>>(
+    _I_QueryTagInformation = core::mem::transmute::<PVOID, Option<unsafe extern "system" fn(PVOID, DWORD, PVOID) -> u32>>(
         GetProcAddress(hAdvapi32 as HINSTANCE, b"I_QueryTagInformation\0".as_ptr() as LPCSTR) as PVOID
     );
     if _I_QueryTagInformation.is_none() {

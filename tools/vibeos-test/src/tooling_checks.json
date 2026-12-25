@@ -141,6 +141,11 @@
     [
       ".",
       ".",
+      "tools/test_tool_freshness.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_resource_codegen.py"
     ],
     [
@@ -236,6 +241,11 @@
     [
       ".",
       ".",
+      "tools/test_lint_findings_cache.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_cargo_link_context.py"
     ],
     [
@@ -256,11 +266,6 @@
     [
       ".",
       ".",
-      "tools/test_rust_storage_report.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_artifact_inputs.py"
     ],
     [
@@ -272,11 +277,6 @@
       ".",
       ".",
       "tools/test_artifact_executor.py"
-    ],
-    [
-      ".",
-      ".",
-      "tools/test_artifact_economics.py"
     ],
     [
       ".",
@@ -386,11 +386,6 @@
     [
       ".",
       ".",
-      "tools/test_ucrt_tier2_refset.py"
-    ],
-    [
-      ".",
-      ".",
       "tools/test_ucrt_tier2_sweep.py"
     ],
     [
@@ -407,6 +402,16 @@
       ".",
       ".",
       "tools/test_wine_gap.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/test_wine_pin.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/test_flipped_upstream_drift.py"
     ],
     [
       ".",
@@ -521,6 +526,11 @@
     [
       ".",
       ".",
+      "tools/test_case_patterns.py"
+    ],
+    [
+      ".",
+      ".",
       "tools/test_merge_drivers.py"
     ],
     [
@@ -532,6 +542,11 @@
       ".",
       ".",
       "tools/pytest_plugins/test_host_budget.py"
+    ],
+    [
+      ".",
+      ".",
+      "tools/pytest_plugins/test_host_grow.py"
     ]
   ]
 }

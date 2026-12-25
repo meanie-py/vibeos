@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["engine:wdmguid", "engine:c:acpica", "engine:c:memcmp", "engine:cntpr_rust", "engine:pseh", "body", "import:ntoskrnl", "import:hal", "engine:chkstk"],
-        "x86_64" => &["engine:wdmguid", "engine:c:acpica", "engine:c:memcmp", "engine:cntpr_rust", "engine:pseh", "body", "import:ntoskrnl", "import:hal"],
-        "aarch64" => &["engine:wdmguid", "engine:c:acpica", "engine:c:memcmp", "engine:cntpr_rust", "engine:pseh", "body", "import:ntoskrnl", "import:hal", "engine:chkstk"],
+        "x86" => &["engine:wdmguid", "engine:c:acpica", "engine:crate:memcmp-rust::TRUE", "engine:cntpr_rust", "engine:pseh", "body", "import:ntoskrnl", "import:hal", "engine:chkstk"],
+        "x86_64" => &["engine:wdmguid", "engine:c:acpica", "engine:crate:memcmp-rust::TRUE", "engine:cntpr_rust", "engine:pseh", "body", "import:ntoskrnl", "import:hal"],
+        "aarch64" => &["engine:wdmguid", "engine:c:acpica", "engine:crate:memcmp-rust::TRUE", "engine:cntpr_rust", "engine:pseh", "body", "import:ntoskrnl", "import:hal", "engine:chkstk"],
         _ => unreachable!(),
     };
 
@@ -53,7 +53,6 @@ fn main() {
     link
         .rust_staticlib("acpi-rust")
         .rust_user_target()
-        .c_from_compile_db("acpi_shims", &["drivers/bus/acpi/acpi_printf_shim.c"])
         .rc("drivers/bus/acpi/acpi.rc", rc_includes, rc_flags, rc_defines)
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")
         .import_lib("hal/hal.spec", "hal.dll", "hal")

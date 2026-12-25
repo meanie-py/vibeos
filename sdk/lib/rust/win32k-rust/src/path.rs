@@ -2,15 +2,45 @@
 // The FORCEINLINE / macro / arch-divergent eng helpers this file calls (FLOATOBJ_*,
 // XFORMOBJ_*, MatrixS2XForm/XFormToMatrix, Coord*/Int*toLP, RECTL_vSetRect/lGet*,
 // GDI_HANDLE_GET_TYPE, DC_pszlViewportExt, IntIsEffectiveWidePen,
-// KeSave/RestoreFloatingPointState, the gef0/1/2 constants) have no callable symbol
-// on one or more arches, so they are reached through plain-cdecl `w32r_*` wrappers in
-// gdi/ntgdi/path_rust_shims.c (reuses the C soft-float / matrix logic instead of
-// reimplementing it). Exported PATH_* keep their path.h ABI (FASTCALL dual-cfg vs
+// KeSave/RestoreFloatingPointState, the gef0/1/2 constants) are reached through the
+// `w32r_*` forwarders below, onto the crate's single Rust port of each (crate::floatobj,
+// crate::coord, ...). They were a C shim, gdi/ntgdi/path_rust_shims.c, until 2026-12-10. Exported PATH_* keep their path.h ABI (FASTCALL dual-cfg vs
 // cdecl). DbgPrint replaces the TRACE debug macro. ~117 mechanical POINT/POINTL +
 // int casts were auto-applied via a rustc-JSON-span fixer; transmute() bridges the
 // layout-identical POINT/POINTL struct-value assignments.
 use win32k_sys::win32k::*;
-extern "C" { fn w32r_KeSaveFloatingPointState(p: *mut core::ffi::c_void) -> NTSTATUS; fn w32r_KeRestoreFloatingPointState(p: *mut core::ffi::c_void); }
+
+// The FORCEINLINE / macro helpers below were cdecl exports of a C shim (`*_rust_shims.c`)
+// until 2026-12-10. They forward to the crate's single Rust port of each header inline.
+#[inline(always)] unsafe fn w32r_KeSaveFloatingPointState(p: *mut core::ffi::c_void) -> NTSTATUS { crate::float::KeSaveFloatingPointState(p as _) as _ }
+#[inline(always)] unsafe fn w32r_KeRestoreFloatingPointState(p: *mut core::ffi::c_void) { crate::float::KeRestoreFloatingPointState(p as _); }
+use crate::rect::RECTL_vSetRect as w32r_RECTL_vSetRect;
+#[inline(always)] unsafe fn w32r_DC_pszlViewportExt(pdc: PDC) -> PSIZEL { crate::coord::DC_pszlViewportExt(pdc as _) as _ }
+#[inline(always)] unsafe fn w32r_pgef(n: i32) -> *mut FLOATOBJ { (match n { 1 => core::ptr::addr_of!(crate::floatobj::gef1), 2 => core::ptr::addr_of!(crate::floatobj::gef2), 16 => core::ptr::addr_of!(crate::floatobj::gef16), _ => core::ptr::addr_of!(crate::floatobj::gef0) }) as *mut FLOATOBJ }
+#[inline(always)] unsafe fn w32r_XFORMOBJ_vInit(pxo: *mut EXFORMOBJ, pmx: *mut MATRIX) { crate::coord::XFORMOBJ_vInit(pxo as _, pmx as _); }
+#[inline(always)] unsafe fn w32r_XFORMOBJ_bApplyXform(pxo: *mut EXFORMOBJ, iMode: ULONG, cPoints: ULONG, pvOut: PPOINTL, pvIn: PPOINTL) -> BOOL { crate::coord::XFORMOBJ_bApplyXform(pxo as _, iMode as _, cPoints as _, pvOut as _, pvIn as _) as _ }
+#[inline(always)] unsafe fn w32r_MatrixS2XForm(pxform: *mut XFORML, pmx: *mut MATRIX) { crate::coord::MatrixToXForm(pxform as _, pmx as _); }
+#[inline(always)] unsafe fn w32r_XFormToMatrix(pmx: *mut MATRIX, pxform: *mut XFORML) { crate::coord::XFormToMatrix(pmx as _, pxform as _); }
+#[inline(always)] unsafe fn w32r_IntIsEffectiveWidePen(pbrLine: PBRUSH) -> BOOL { crate::line::IntIsEffectiveWidePen(pbrLine as _) as _ }
+#[inline(always)] unsafe fn w32r_IntDPtoLP(pdc: PDC, ppt: PPOINTL, count: UINT) -> BOOLEAN { crate::coord::IntDPtoLP(pdc as _, ppt as _, count as _) as _ }
+#[inline(always)] unsafe fn w32r_ftGdiGetGlyphOutline(pdc: PDC, wch: WCHAR, format: UINT, pgm: LPGLYPHMETRICS, cjBuf: ULONG, pvBuf: PVOID, pmat2: *const MAT2, bIgnoreRotation: BOOL) -> ULONG { crate::freetype::ftGdiGetGlyphOutline(pdc as _, wch as _, format as _, pgm as _, cjBuf as _, pvBuf as _, pmat2 as _, bIgnoreRotation as _) as _ }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Add(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Add(pf as _, pf1 as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_AddLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Div(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ) { crate::floatobj::FLOATOBJ_Div(pf as _, pf1 as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG) { crate::floatobj::FLOATOBJ_MulLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL) { crate::floatobj::FLOATOBJ_SetFloat(pf as _, f as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_bConvertToLong(pf: *mut FLOATOBJ, pl: *mut LONG) -> BOOLEAN { crate::floatobj::FLOATOBJ_bConvertToLong(pf as _, pl as _) as _ }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_SetLong(pf: PFLOATOBJ, l: i32) { crate::floatobj::FLOATOBJ_SetLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_DivLong(pf: PFLOATOBJ, l: i32) { crate::floatobj::FLOATOBJ_DivLong(pf as _, l as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_Sub(pf: PFLOATOBJ, pf2: PFLOATOBJ) { crate::floatobj::FLOATOBJ_Sub(pf as _, pf2 as _); }
+#[inline(always)] unsafe fn w32r_FLOATOBJ_GetFloat(pf: PFLOATOBJ) -> FLOATL { crate::floatobj::FLOATOBJ_GetFloat(pf as _) as _ }
+#[inline(always)] unsafe fn w32r_SafeProbeForWrite(Address: *mut core::ffi::c_void, Length: u32, Alignment: u32) -> i32 { crate::safe_user_io::SafeProbeForWrite(Address as _, Length as _, Alignment as _) as _ }
+#[inline(always)] unsafe fn w32r_IntLPtoDP(dc: *mut DC, points: *mut POINT, count: INT) -> BOOL { crate::coord::IntLPtoDP(dc as _, points as _, count as _) as _ }
+#[inline(always)] unsafe fn w32r_CoordLPtoDP(dc: PDC, pt: *mut POINT) { crate::coord::CoordLPtoDP(dc as _, pt as _); }
+#[inline(always)] unsafe fn w32r_RECTL_lGetWidth(rect: *mut RECTL) -> LONG { crate::dib_helpers::RECTL_lGetWidth(rect as _) as _ }
+#[inline(always)] unsafe fn w32r_RECTL_lGetHeight(rect: *mut RECTL) -> LONG { crate::dib_helpers::RECTL_lGetHeight(rect as _) as _ }
+#[inline(always)] unsafe fn w32r_INTERNAL_LPTODP(dc: PDC, p: *mut POINT, count: INT) { crate::coord::INTERNAL_LPTODP(dc as _, p as _, count as _); }
+#[inline(always)] unsafe fn w32r_GDI_HANDLE_GET_TYPE(hobj: *mut core::ffi::c_void) -> DWORD { (hobj as usize & GDI_HANDLE_TYPE_MASK as usize) as DWORD }
 use ntkrnl_sys::base::NT_SUCCESS;
 use core::ffi::{c_void, c_uint};
 use core::cmp::min;
@@ -21,10 +51,7 @@ use core::cmp::min;
 unsafe fn ExAllocatePoolWithTag(pool: POOL_TYPE, n: usize, tag: u32) -> PVOID {
     ntkrnl_sys::ddk::ExAllocatePoolWithTag(pool, n as _, tag)
 }
-#[inline(always)]
-unsafe fn ExFreePoolWithTag(p: PVOID, tag: u32) {
-    ntkrnl_sys::ddk::ExFreePoolWithTag(p, tag)
-}
+use ntkrnl_sys::ddk::ExFreePoolWithTag;
 #[inline(always)]
 unsafe fn RtlZeroMemory(d: *mut c_void, n: usize) {
     ntkrnl_sys::rtl::RtlZeroMemory(d, n as _)
@@ -69,46 +96,17 @@ unsafe fn memcpy(d: *mut c_void, s: *const c_void, n: usize) -> *mut c_void {
 }
 
 // Helper functions dropped by rustconv (correct ABI fixed at link if needed).
-extern "C" {
-    fn w32r_RECTL_vSetRect(prcl: *mut RECTL, left: LONG, top: LONG, right: LONG, bottom: LONG);
-    fn w32r_DC_pszlViewportExt(pdc: PDC) -> PSIZEL;
-    fn w32r_pgef(n: i32) -> *mut FLOATOBJ;
-    fn w32r_XFORMOBJ_vInit(pxo: *mut XFORMOBJ, pmx: *mut MATRIX);
-    fn w32r_XFORMOBJ_bApplyXform(pxo: *mut XFORMOBJ, iMode: ULONG, cPoints: ULONG, pvOut: PPOINTL, pvIn: PPOINTL) -> BOOL;
-    fn w32r_MatrixS2XForm(pxform: *mut XFORML, pmx: *mut MATRIX);
-    fn w32r_XFormToMatrix(pmx: *mut MATRIX, pxform: *mut XFORML);
-    fn w32r_IntIsEffectiveWidePen(pbrLine: PBRUSH) -> BOOL;
-    fn w32r_IntDPtoLP(pdc: PDC, ppt: PPOINTL, count: UINT) -> BOOLEAN;
-    fn w32r_ftGdiGetGlyphOutline(pdc: PDC, wch: WCHAR, format: UINT, pgm: LPGLYPHMETRICS, cjBuf: ULONG, pvBuf: PVOID, pmat2: *const MAT2, bIgnoreRotation: BOOL) -> ULONG;
-}
 
 extern "C" {
-    fn w32r_FLOATOBJ_Add(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ);
-    fn w32r_FLOATOBJ_AddLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_Div(pf: *mut FLOATOBJ, pf1: *mut FLOATOBJ);
-    fn w32r_FLOATOBJ_MulLong(pf: *mut FLOATOBJ, l: LONG);
-    fn w32r_FLOATOBJ_SetFloat(pf: *mut FLOATOBJ, f: FLOATL);
-    fn w32r_FLOATOBJ_bConvertToLong(pf: *mut FLOATOBJ, pl: *mut LONG) -> BOOLEAN;
-    fn w32r_FLOATOBJ_SetLong(pf: PFLOATOBJ, l: i32);
-    fn w32r_FLOATOBJ_DivLong(pf: PFLOATOBJ, l: i32);
-    fn w32r_FLOATOBJ_Sub(pf: PFLOATOBJ, pf2: PFLOATOBJ);
-    fn w32r_FLOATOBJ_GetFloat(pf: PFLOATOBJ) -> FLOATL;
-    fn w32r_SafeProbeForWrite(Address: *mut core::ffi::c_void, Length: u32, Alignment: u32) -> i32;
-    fn w32r_IntLPtoDP(dc: *mut DC, points: *mut POINT, count: INT) -> BOOL;
     fn DbgPrint(fmt: *const i8, ...);
-    fn w32r_CoordLPtoDP(dc: PDC, pt: *mut POINT);
     fn GDI_Bezier(Points: *const POINT, count: INT, nPtsOut: *mut INT) -> *mut POINT;
-    fn w32r_RECTL_lGetWidth(rect: *mut RECTL) -> LONG;
-    fn w32r_RECTL_lGetHeight(rect: *mut RECTL) -> LONG;
     fn cos(x: f64) -> f64;
     fn fabs(x: f64) -> f64;
     fn sin(x: f64) -> f64;
     fn atan2(y: f64, x: f64) -> f64;
     fn ceil(x: f64) -> f64;
     fn floor(x: f64) -> f64;
-    fn w32r_INTERNAL_LPTODP(dc: PDC, p: *mut POINT, count: INT);
     fn sqrt(x: f64) -> f64;
-    fn w32r_GDI_HANDLE_GET_TYPE(hobj: *mut core::ffi::c_void) -> DWORD;
 }
 // drop_gdiobj_macro_externs: dropped 2 bogus extern decl(s) for GDI-object macro(s): PATH_LockPath, PATH_UnlockPath — these are macros in gdi/eng/<type>.h or gdi/ntgdi/<type>.h, not real fns. Inline-expand via GDIOBJ_* primitives per win32k_translation_prompt.md §6.
 // ---- file-scope preamble (translated) ----
@@ -301,7 +299,9 @@ unsafe fn GdiPathDPtoLP_impl(
     ppt: PPOINT,
     count: INT,
 ) -> BOOL {
-    let mut xo: XFORMOBJ = core::mem::zeroed();
+    // win32k's XFORMOBJ is EXFORMOBJ (a MATRIX*, 8 bytes on 64-bit), not winddi's 4-byte one:
+    // vInit stores the pointer into this local, which overran a 4-byte slot on amd64/arm64.
+    let mut xo: EXFORMOBJ = core::mem::zeroed();
 
     w32r_XFORMOBJ_vInit(
         core::ptr::addr_of_mut!(xo),
@@ -909,8 +909,8 @@ unsafe fn PATH_RoundRect_impl(
     ell_width = min(w32r_RECTL_lGetWidth(&mut ellipse), w32r_RECTL_lGetWidth(&mut rect));
     ell_height = min(w32r_RECTL_lGetHeight(&mut ellipse), w32r_RECTL_lGetHeight(&mut rect));
 
-    xOffset = EngMulDiv(ell_width, 44771525, 200000000);
-    yOffset = EngMulDiv(ell_height, 44771525, 200000000);
+    xOffset = crate::math::eng_mul_div(ell_width, 44771525, 200000000);
+    yOffset = crate::math::eng_mul_div(ell_height, 44771525, 200000000);
     DbgPrint(
         b"xOffset %d, yOffset %d, Rect WxH: %dx%d.\n\0".as_ptr() as *const i8,
         xOffset,
@@ -919,8 +919,8 @@ unsafe fn PATH_RoundRect_impl(
         w32r_RECTL_lGetHeight(&mut rect),
     );
 
-    ell_width = EngMulDiv(ell_width, 1, 2);
-    ell_height = EngMulDiv(ell_height, 1, 2);
+    ell_width = crate::math::eng_mul_div(ell_width, 1, 2);
+    ell_height = crate::math::eng_mul_div(ell_height, 1, 2);
 
     points[0].x = rect.right;
     points[0].y = rect.top + ell_height;
@@ -1002,8 +1002,8 @@ pub unsafe extern "C" fn PATH_Ellipse(dc: PDC, x1: INT, y1: INT, x2: INT, y2: IN
     bottom.x = rect.right - xRadius;
     bottom.y = rect.bottom;
 
-    xOffset = EngMulDiv(w32r_RECTL_lGetWidth(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
-    yOffset = EngMulDiv(w32r_RECTL_lGetHeight(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
+    xOffset = crate::math::eng_mul_div(w32r_RECTL_lGetWidth(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
+    yOffset = crate::math::eng_mul_div(w32r_RECTL_lGetHeight(core::ptr::addr_of_mut!(rect)), 55428475, 200000000);
 
     let pPath: PPATH = PATH_LockPath((*dc).dclevel.hPath);
     if pPath.is_null() {
@@ -1353,6 +1353,8 @@ unsafe fn PATH_PolyBezierTo_impl(dc: PDC, pts: *const POINT, cbPoints: DWORD) ->
         return 0;
     }
 
+    // Picks up a MoveTo made since the path began, as LineTo does.
+    PATH_MoveTo(dc, pPath);
     let ret = add_log_points_new_stroke(dc, pPath, pts, cbPoints, PT_BEZIERTO as BYTE);
 
     PATH_UnlockPath(pPath);
@@ -1558,6 +1560,8 @@ unsafe fn PATH_PolylineTo_impl(dc: PDC, pts: *const POINT, cbPoints: DWORD) -> B
         return 0;
     }
 
+    // Picks up a MoveTo made since the path began, as LineTo does.
+    PATH_MoveTo(dc, pPath);
     ret = add_log_points_new_stroke(dc, pPath, pts, cbPoints, PT_LINETO as BYTE);
     PATH_UnlockPath(pPath);
     ret
@@ -1847,10 +1851,11 @@ unsafe fn PATH_PathToRegion_impl(
         (((*pPath).numEntriesUsed / 2) as usize) * core::mem::size_of::<ULONG>(),
         TAG_PATH,
     ) as PULONG;
-    if counts.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(counts) = kernel_safety::PoolBuffer::adopt(counts, TAG_PATH, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
         return 0;
-    }
+    };
 
     pos = 0;
     polygons = 0;
@@ -1860,25 +1865,25 @@ unsafe fn PATH_PathToRegion_impl(
             i += 1;
             continue;
         }
-        *counts.offset(polygons as isize) = (i - pos) as ULONG;
+        *counts.as_ptr().offset(polygons as isize) = (i - pos) as ULONG;
         polygons += 1;
         pos = i;
         i += 1;
     }
     if i > pos + 1 {
-        *counts.offset(polygons as isize) = (i - pos) as ULONG;
+        *counts.as_ptr().offset(polygons as isize) = (i - pos) as ULONG;
         polygons += 1;
     }
 
     Ret = REGION_SetPolyPolygonRgn(
         Rgn,
         (*pPath).pPoints,
-        counts,
+        counts.as_ptr(),
         polygons as _,
         Mode,
     );
 
-    ExFreePoolWithTag(counts as *mut core::ffi::c_void, TAG_PATH);
+    drop(counts);
 
     Ret
 }
@@ -2643,26 +2648,27 @@ unsafe fn PATH_WidenPathEx_impl(dc: *mut DC, pPath: PPATH) -> PPATH {
     }
 
     elp = ExAllocatePoolWithTag(PagedPool, size as usize, TAG_PATH) as LPEXTLOGPEN;
-    if elp.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(elp) = kernel_safety::PoolBuffer::adopt(elp, TAG_PATH, ExFreePoolWithTag) else {
         EngSetLastError(ERROR_OUTOFMEMORY);
         return core::ptr::null_mut();
-    }
+    };
 
-    GreGetObject((*pdcattr).hpen, size, elp as *mut core::ffi::c_void);
+    GreGetObject((*pdcattr).hpen, size, elp.as_ptr() as *mut core::ffi::c_void);
 
     obj_type = w32r_GDI_HANDLE_GET_TYPE((*pdcattr).hpen);
     if obj_type == GDI_OBJECT_TYPE_PEN {
-        penStyle = (*(elp as *mut LOGPEN)).lopnStyle;
+        penStyle = (*(elp.as_ptr() as *mut LOGPEN)).lopnStyle;
     } else if obj_type == GDI_OBJECT_TYPE_EXTPEN {
-        penStyle = (*elp).elpPenStyle;
+        penStyle = (*elp.as_ptr()).elpPenStyle;
     } else {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);
-        ExFreePoolWithTag(elp as *mut core::ffi::c_void, TAG_PATH);
+        drop(elp);
         return core::ptr::null_mut();
     }
 
-    penWidth = (*elp).elpWidth;
-    ExFreePoolWithTag(elp as *mut core::ffi::c_void, TAG_PATH);
+    penWidth = (*elp.as_ptr()).elpWidth;
+    drop(elp);
 
     if obj_type == GDI_OBJECT_TYPE_EXTPEN && (PS_TYPE_MASK & penStyle) == PS_COSMETIC {
         EngSetLastError(ERROR_CAN_NOT_COMPLETE);
@@ -2790,29 +2796,30 @@ unsafe fn PATH_add_outline_impl(
                             TAG_PATH,
                         ) as *mut POINT;
 
-                        if pts.is_null() {
+                        // SAFETY: the path copies curve points before the temporary array is freed.
+                        let Some(pts) = kernel_safety::PoolBuffer::adopt(pts, TAG_PATH, ExFreePoolWithTag) else {
                             break 'cleanup;
-                        }
+                        };
 
                         let ptfx = ((curve as *mut i8).sub(core::mem::size_of::<POINTFX>())
                             as *mut POINTFX)
                             .read();
 
-                        (*pts.add(0)).x = x + int_from_fixed(ptfx.x);
-                        (*pts.add(0)).y = y - int_from_fixed(ptfx.y);
+                        (*pts.as_ptr().add(0)).x = x + int_from_fixed(ptfx.x);
+                        (*pts.as_ptr().add(0)).y = y - int_from_fixed(ptfx.y);
 
                         let mut i: WORD = 0;
                         while i < (*curve).cpfx {
-                            (*pts.add((i + 1) as usize)).x =
+                            (*pts.as_ptr().add((i + 1) as usize)).x =
                                 x + int_from_fixed((*curve).apfx.as_ptr().add(i as usize).read().x);
-                            (*pts.add((i + 1) as usize)).y =
+                            (*pts.as_ptr().add((i + 1) as usize)).y =
                                 y - int_from_fixed((*curve).apfx.as_ptr().add(i as usize).read().y);
                             i += 1;
                         }
 
-                        PATH_BezierTo(pPath, pts, ((*curve).cpfx as INT) + 1);
+                        PATH_BezierTo(pPath, pts.as_ptr(), ((*curve).cpfx as INT) + 1);
 
-                        ExFreePoolWithTag(pts as *mut core::ffi::c_void, TAG_PATH);
+                        drop(pts);
                     }
                     _ => {
                         break 'cleanup;
@@ -2921,10 +2928,11 @@ unsafe fn PATH_ExtTextOut_impl(
 
         if dwSize != 0 {
             outline = ExAllocatePoolWithTag(PagedPool, dwSize as usize, TAG_PATH);
-            if outline.is_null() {
+            // SAFETY: the path consumes this glyph outline before the next iteration.
+            let Some(outline) = kernel_safety::PoolBuffer::adopt(outline, TAG_PATH, ExFreePoolWithTag) else {
                 PATH_UnlockPath(pPath);
                 return FALSE as BOOL;
-            }
+            };
 
             w32r_ftGdiGetGlyphOutline(
                 dc,
@@ -2932,7 +2940,7 @@ unsafe fn PATH_ExtTextOut_impl(
                 ggo_flags,
                 &mut gm,
                 dwSize,
-                outline,
+                outline.as_ptr(),
                 &mut identity,
                 TRUE as BOOL,
             );
@@ -2942,11 +2950,11 @@ unsafe fn PATH_ExtTextOut_impl(
                 pPath,
                 x + offset.x,
                 y + offset.y,
-                outline as *mut TTPOLYGONHEADER,
+                outline.as_ptr() as *mut TTPOLYGONHEADER,
                 dwSize,
             );
 
-            ExFreePoolWithTag(outline, TAG_PATH);
+            drop(outline);
         }
 
         if !dx.is_null() {
@@ -3440,26 +3448,27 @@ pub unsafe extern "system" fn NtGdiGetPath(
             let count = (*pPath).numEntriesUsed as usize;
             let pts_bytes = count * core::mem::size_of::<POINT>();
             let tmp = ExAllocatePoolWithTag(PagedPool, pts_bytes, TAG_PATH) as *mut POINT;
-            if tmp.is_null() {
+            // SAFETY: the transform is in place and only copies leave this scope.
+            let Some(tmp) = kernel_safety::PoolBuffer::adopt(tmp, TAG_PATH, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 break 'done;
-            }
-            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp as *mut u8, pts_bytes);
-            if GdiPathDPtoLP(dc, tmp, count as INT) == 0 {
-                ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            };
+            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp.as_ptr() as *mut u8, pts_bytes);
+            if GdiPathDPtoLP(dc, tmp.as_ptr(), count as INT) == 0 {
+                drop(tmp);
                 EngSetLastError(ERROR_ARITHMETIC_OVERFLOW);
                 break 'done;
             }
             let ok = crate::copy::publish_to_user(
                 Points as *mut core::ffi::c_void,
-                tmp as *const core::ffi::c_void,
+                tmp.as_ptr() as *const core::ffi::c_void,
                 pts_bytes,
             ) && crate::copy::publish_to_user(
                 Types as *mut core::ffi::c_void,
                 (*pPath).pFlags as *const core::ffi::c_void,
                 count,
             );
-            ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            drop(tmp);
             if !ok {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
                 break 'done;
@@ -3530,26 +3539,27 @@ pub unsafe extern "system" fn NtGdiGetPath(
             let count = (*pPath).numEntriesUsed as usize;
             let pts_bytes = count * core::mem::size_of::<POINT>();
             let tmp = ExAllocatePoolWithTag(PagedPool, pts_bytes, TAG_PATH) as *mut POINT;
-            if tmp.is_null() {
+            // SAFETY: the transform is in place and only copies leave this scope.
+            let Some(tmp) = kernel_safety::PoolBuffer::adopt(tmp, TAG_PATH, ExFreePoolWithTag) else {
                 EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
                 break 'done;
-            }
-            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp as *mut u8, pts_bytes);
-            if GdiPathDPtoLP(dc, tmp, count as INT) == 0 {
-                ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            };
+            core::ptr::copy_nonoverlapping((*pPath).pPoints as *const u8, tmp.as_ptr() as *mut u8, pts_bytes);
+            if GdiPathDPtoLP(dc, tmp.as_ptr(), count as INT) == 0 {
+                drop(tmp);
                 EngSetLastError(ERROR_ARITHMETIC_OVERFLOW);
                 break 'done;
             }
             let ok = crate::copy::publish_to_user(
                 Points as *mut core::ffi::c_void,
-                tmp as *const core::ffi::c_void,
+                tmp.as_ptr() as *const core::ffi::c_void,
                 pts_bytes,
             ) && crate::copy::publish_to_user(
                 Types as *mut core::ffi::c_void,
                 (*pPath).pFlags as *const core::ffi::c_void,
                 count,
             );
-            ExFreePoolWithTag(tmp as PVOID, TAG_PATH);
+            drop(tmp);
             if !ok {
                 EngSetLastError(ERROR_INVALID_PARAMETER);
                 break 'done;
@@ -3972,7 +3982,6 @@ pub unsafe extern "system" fn NtGdiWidenPath(hDC: HDC) -> BOOL {
     DC_UnlockDc(pdc);
     Ret
 }
-
 
 // ============================================================================
 // ORIGINAL C SOURCE
@@ -7098,7 +7107,6 @@ pub unsafe extern "system" fn NtGdiWidenPath(hDC: HDC) -> BOOL {
 // ============================================================================
 // END ORIGINAL C SOURCE
 // ============================================================================
-
 
 // ABI-corrected extern decls — i386 calling-convention must match the
 // definition; a flat extern "C" decl of a stdcall/fastcall fn is UB -> ud2.

@@ -539,11 +539,14 @@ fn unreferenced(build: &Path, path: &str) -> Result<bool> {
     } else if parts.len() >= 3
         && (parts[..2] == ["tools", "fex"]
             || parts[..2] == ["tools", "payloads"]
-            || parts[..2] == ["vendor", "fex"])
+            || parts[..2] == ["vendor", "fex"]
+            || parts[..2] == ["boot", "media"])
     {
         // Each named by its own path wherever a build reads it. A payload's sources build
         // through its own build.sh and vendored FEX is arm64's alone, so an edit to either
-        // made every arm64 payload iteration rebuild amd64 for nothing.
+        // made every arm64 payload iteration rebuild amd64 for nothing. A committed media
+        // list (boot/media/<arch>.json) is read by its own arch's build: writing amd64's
+        // made build-i386 "not built from this tree" and refused appstorm32 on amd64.
         format!("/{path}")
     } else {
         return Ok(false);
@@ -690,7 +693,7 @@ fn reachable_python(root: &Path) -> Option<HashSet<String>> {
     }
     Some(found)
 }
-fn guest_current(root: &Path, name: &str, build: &Path) -> Result<()> {
+pub(crate) fn guest_current(root: &Path, name: &str, build: &Path) -> Result<()> {
     let leaf = build.file_name().and_then(|x| x.to_str()).unwrap_or("");
     let arch = leaf
         .strip_prefix("build-")
@@ -717,7 +720,12 @@ fn guest_current(root: &Path, name: &str, build: &Path) -> Result<()> {
     if let Ok(iter) = fs::read_dir(dir) {
         for e in iter.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            if n.ends_with(&format!(".{arch}.json")) {
+            // A `build --usermode` i386 tree built every user-mode program a guest set
+            // stages (cli_build::USERMODE_RECEIPT_ARCH), so its receipt counts here.
+            if n.ends_with(&format!(".{arch}.json"))
+                || (arch == "i386"
+                    && n.ends_with(&format!(".{}.json", crate::cli_build::USERMODE_RECEIPT_ARCH)))
+            {
                 let t = n.split('.').next().unwrap_or("").to_owned();
                 let m = e.metadata().and_then(|x| x.modified()).ok();
                 receipts.push((m, t));
@@ -1145,6 +1153,7 @@ mod tests {
         // Payload sources and vendored FEX are judged by the records, as tools/fex is:
         // with none, nothing is proven.
         assert!(!unreferenced(tmp.path(), "tools/payloads/appstorm/appstorm.c").unwrap());
+        assert!(!unreferenced(tmp.path(), "boot/media/amd64.json").unwrap());
         assert!(!unreferenced(
             tmp.path(),
             "vendor/fex/FEXCore/Source/Interface/Core/Core.cpp"
@@ -1214,6 +1223,22 @@ mod tests {
         // The edit lands in the same second as the fixture's `git add`; the check runs in a
         // later one. A fresh-mtime index copy made git trust the stale stat data here.
         assert!(guest_current(root, "demo", &build).is_err(), "same-size edit missed");
+    }
+    #[test]
+    fn a_usermode_receipt_vouches_for_i386_guests_only() {
+        let (tmp, amd64) = fixture();
+        let root = tmp.path();
+        let receipts = root.join(".git/vibeos-build-receipts");
+        let full = fs::read_dir(&receipts).unwrap().next().unwrap().unwrap().path();
+        let tree = full.file_name().unwrap().to_string_lossy().split('.').next().unwrap().to_owned();
+        fs::remove_file(&full).unwrap();
+        let i386 = root.join("build-i386");
+        fs::create_dir_all(&i386).unwrap();
+        assert!(guest_current(root, "demo", &i386).is_err(), "no receipt at all");
+        let name = format!("{tree}.{}.json", crate::cli_build::USERMODE_RECEIPT_ARCH);
+        fs::write(receipts.join(name), "{}").unwrap();
+        assert!(guest_current(root, "demo", &i386).is_ok(), "usermode build-i386");
+        assert!(guest_current(root, "demo", &amd64).is_err(), "not an amd64 build");
     }
     #[test]
     fn receipt_rejects_code_and_cmake_but_accepts_docs() {

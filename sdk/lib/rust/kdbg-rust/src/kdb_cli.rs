@@ -144,15 +144,19 @@ pub struct _KDB_DEBUGGER_COMMAND {
 
 // `KdbDebuggerCommands` and `ComponentTable` (and the corresponding
 // `_Count` constants) used to be declared here as `extern "C" [T; 0]`
-// pointing at C definitions in `kdbg_rust_shims.c`. The zero-length decl
+// pointing at C definitions. The zero-length decl
 // made any indexing fold to a panic. They now live in
 // `super::tables::{KdbDebuggerCommands, ComponentTable}` as properly-sized
 // Rust statics; consumers use `.len()` instead of the count constants.
 pub use super::tables::{ComponentTable, KdbDebuggerCommands};
 
-// CSTRING-based prompt string descriptor (opaque to Rust here).
+/// kdb_cli.c: `const CSTRING KdbPromptStr = RTL_CONSTANT_STRING("kdb:> ");`
+pub const KdbPromptStr: CSTRING = CSTRING {
+    Length: 6,
+    MaximumLength: 7,
+    Buffer: c"kdb:> ".as_ptr(),
+};
 extern "C" {
-    pub static KdbPromptStr: CSTRING;
     pub static mut KdbCliCallbacks: [PVOID; 10];
     pub static mut KdbUseIntelSyntax: BOOLEAN;
     pub static mut KdbBreakOnModuleLoad: BOOLEAN;
@@ -289,8 +293,6 @@ extern "C" {
     fn strcmp(s1: *const i8, s2: *const i8) -> i32;
     fn strcspn(s: *const i8, reject: *const i8) -> usize;
     fn _vsnprintf(buffer: *mut i8, count: usize, format: *const i8, ap: va_list) -> i32;
-    // va_start/va_end live in C compiler intrinsics; KdbpPrint definition
-    // lives in a C shim (kdbg_rust_shims.c), we never call them from Rust.
     fn isspace(c: i32) -> i32;
     fn strncmp(s1: *const u8, s2: *const u8, n: usize) -> i32;
     // KDB_ACCESS_TYPE_TO_STRING / NPX_STATE_TO_STRING / KDB_ENTER_CONDITION_TO_STRING
@@ -314,7 +316,6 @@ extern "C" {
     fn KeGetContextFrameRegister(ctx: PCONTEXT) -> ULONG_PTR;
     fn KeSetContextFrameRegister(ctx: PCONTEXT, frame: ULONG_PTR);
 
-    // KdbpPrint and KdbPrintf are C variadics — defined in kdbg_rust_shims.c.
     fn KdbPuts(s: PCSTR);
     fn KdbpInsertBreakPoint(
         Address: ULONG_PTR,
@@ -387,7 +388,7 @@ extern "C" {
     fn RosSymFreeAggregate(Aggregate: PROSSYM_AGGREGATE);
 }
 extern "C" {
-    /// `Ke386GetLocalDescriptorTable` is exported by kdbg_rust_shims.c as cdecl.
+    /// `Ke386GetLocalDescriptorTable` is exported by ke-macros as cdecl.
     fn Ke386GetLocalDescriptorTable(Limit: *mut USHORT);
     fn KeSetContextPc(Context: PCONTEXT, Pc: ULONG_PTR);
 }
@@ -3253,8 +3254,7 @@ pub unsafe extern "system" fn KdbpPager(
     KdbpPagerInternal(Buffer, BufLength, 1u8);
 }
 
-// KdbpPrint is a C variadic — its definition lives in kdbg_rust_shims.c
-// (Rust does not support variadic non-extern fn definitions on stable).
+// KdbpPrint has no Rust definition: every caller uses the `kdbp_print!` macro.
 //
 // unsafe fn KdbpPrint(Format: PSTR, ...) {
 //     static mut Buffer: [CHAR; 4096] = [0; 4096];
@@ -3295,7 +3295,7 @@ pub unsafe extern "system" fn KdbRegisterCliCallback(
     let mut i: ULONG;
 
     i = 0;
-    while i < (core::mem::size_of_val(&*(&raw const KdbCliCallbacks)) / core::mem::size_of::<PVOID>()) as ULONG {
+    while i < (core::mem::size_of::<[PVOID; 10]>() / core::mem::size_of::<PVOID>()) as ULONG {
         if Deregister != 0 {
             if KdbCliCallbacks[i as usize] == Callback {
                 KdbCliCallbacks[i as usize] = core::ptr::null_mut();
@@ -3322,7 +3322,7 @@ unsafe fn KdbpInvokeCliCallbacks(
 
     type KdbCliCallback = unsafe extern "C" fn(PCHAR, ULONG, *mut PCHAR) -> BOOLEAN;
     i = 0;
-    while i < (core::mem::size_of_val(&*(&raw const KdbCliCallbacks)) / core::mem::size_of::<PVOID>()) as ULONG {
+    while i < (core::mem::size_of::<[PVOID; 10]>() / core::mem::size_of::<PVOID>()) as ULONG {
         let cb_ptr = KdbCliCallbacks[i as usize];
         if !cb_ptr.is_null() {
             let callback: KdbCliCallback = core::mem::transmute(cb_ptr);
@@ -3347,7 +3347,7 @@ unsafe fn KdbpDoCommand(
     static mut Argv: [PCHAR; 256] = [core::ptr::null_mut(); 256];
     static mut OrigCommand: [CHAR; 1024] = [0; 1024];
 
-    RtlStringCbCopyA((*(&raw mut OrigCommand)).as_mut_ptr() as PSTR, core::mem::size_of_val(&*(&raw const OrigCommand)), Command as PCSTR);
+    RtlStringCbCopyA((*(&raw mut OrigCommand)).as_mut_ptr() as PSTR, core::mem::size_of::<[CHAR; 1024]>(), Command as PCSTR);
 
     Argc = 0;
     p = Command;
@@ -3441,7 +3441,7 @@ pub unsafe extern "C" fn KdbpCliMainLoop(
         let CmdLen: usize = KdbPrompt(
             b"\0".as_ptr() as PCSTR,
             (*(&raw mut Command)).as_mut_ptr(),
-            core::mem::size_of_val(&*(&raw const Command)),
+            core::mem::size_of::<[CHAR; 1024]>(),
         );
         if CmdLen == 0 {
             continue;
@@ -3449,7 +3449,7 @@ pub unsafe extern "C" fn KdbpCliMainLoop(
             KdbRepeatLastCommand = 1u8;
             RtlStringCbCopyA(
                 (*(&raw mut LastCommand)).as_mut_ptr() as PSTR,
-                core::mem::size_of_val(&*(&raw const LastCommand)),
+                core::mem::size_of::<[CHAR; 1024]>(),
                 (*(&raw const Command)).as_ptr() as PCSTR,
             );
 
@@ -3457,7 +3457,7 @@ pub unsafe extern "C" fn KdbpCliMainLoop(
         } else if KdbRepeatLastCommand != 0 {
             RtlStringCbCopyA(
                 (*(&raw mut Command)).as_mut_ptr() as PSTR,
-                core::mem::size_of_val(&*(&raw const Command)),
+                core::mem::size_of::<[CHAR; 1024]>(),
                 (*(&raw const LastCommand)).as_ptr() as PCSTR,
             );
         }

@@ -19,7 +19,7 @@ BASE = 0xFFFFF78000000000
 def scripted(config, tmp_path, values):
     path = tmp_path / "qmp-script.json"
     path.write_text(json.dumps(values))
-    config["env"]["FAKE_QMP_SCRIPT"] = str(path)
+    config["env"]["VIBEOS_FAKE_QMP_SCRIPT"] = str(path)
 
 
 def test_native_capture_reads_every_cpu_stack_and_frame_chain(fake_config, tmp_path):
@@ -42,7 +42,7 @@ def test_native_capture_reads_every_cpu_stack_and_frame_chain(fake_config, tmp_p
         assert "CPU#0 stack x /23gx 0xffff800000300000" in capture
         assert "CPU#1 stack x /23gx 0xffff800000500000" in capture
         assert "ret=ffff800000100044" in capture and "ret=ffff800000100088" in capture
-        commands = Path(fake_config["env"]["FAKE_QEMU_EVENTS"]).read_text().splitlines()
+        commands = Path(fake_config["env"]["VIBEOS_FAKE_QEMU_EVENTS"]).read_text().splitlines()
         assert "cpu 0" in commands
 
 
@@ -72,7 +72,7 @@ def test_native_hang_resamples_clock_and_pcs(fake_config, tmp_path, clock2, chan
         text = work.read_text()
         assert verdict in text and "boot watchdog" in text
         assert (artifact / "hang-cpustate.txt").read_text() == text
-        commands = Path(fake_config["env"]["FAKE_QEMU_EVENTS"]).read_text().splitlines()
+        commands = Path(fake_config["env"]["VIBEOS_FAKE_QEMU_EVENTS"]).read_text().splitlines()
         assert commands.count("info registers -a") == 2, "deadline getter must not resample"
 
 

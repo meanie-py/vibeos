@@ -482,9 +482,10 @@ pub unsafe extern "system" fn IopCreateArcNamesCd(LoaderBlock: PLOADER_PARAMETER
 unsafe fn IopAssignCdArcNameFromDisk(LoaderBlock: PLOADER_PARAMETER_BLOCK, Expected: ULONG) -> NTSTATUS {
     let DiskCount = (*IoGetConfigurationInformation()).DiskCount;
     let Buffer = ExAllocatePoolWithTag(NonPagedPoolCacheAligned, 2048, TAG_IO) as *mut ULONG;
-    if Buffer.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(Buffer) = kernel_safety::PoolBuffer::adopt(Buffer, TAG_IO, ExFreePoolWithTag) else {
         return STATUS_INSUFFICIENT_RESOURCES;
-    }
+    };
     let mut Result: NTSTATUS = STATUS_SUCCESS;
     for Disk in 0..DiskCount {
         let mut Name: [i8; 64] = [0; 64];
@@ -515,7 +516,7 @@ unsafe fn IopAssignCdArcNameFromDisk(LoaderBlock: PLOADER_PARAMETER_BLOCK, Expec
         let Irp = IoBuildSynchronousFsdRequest(
             IRP_MJ_READ,
             DeviceObject,
-            Buffer as PVOID,
+            Buffer.as_ptr() as PVOID,
             2048,
             core::ptr::addr_of_mut!(Offset),
             core::ptr::addr_of_mut!(Event),
@@ -536,7 +537,7 @@ unsafe fn IopAssignCdArcNameFromDisk(LoaderBlock: PLOADER_PARAMETER_BLOCK, Expec
             }
             if Status >= 0 {
                 for i in 0..(2048 / core::mem::size_of::<ULONG>()) {
-                    CheckSum = CheckSum.wrapping_add(*Buffer.add(i));
+                    CheckSum = CheckSum.wrapping_add(*Buffer.as_ptr().add(i));
                 }
             }
         }
@@ -577,7 +578,7 @@ unsafe fn IopAssignCdArcNameFromDisk(LoaderBlock: PLOADER_PARAMETER_BLOCK, Expec
         }
         RtlFreeUnicodeString(core::ptr::addr_of_mut!(NameW));
     }
-    ExFreePoolWithTag(Buffer as PVOID, TAG_IO);
+    drop(Buffer);
     Result
 }
 
@@ -602,6 +603,15 @@ pub unsafe extern "system" fn IopCreateArcNames(LoaderBlock: PLOADER_PARAMETER_B
     // Check if we only have one disk on the machine
     SingleDisk = ((*(*ArcDiskInfo).DiskSignatureListHead.Flink).Flink
         == core::ptr::addr_of_mut!((*ArcDiskInfo).DiskSignatureListHead) as *mut _) as BOOLEAN;
+
+    // IopMarkBootPartition calls this again while it waits for a boot device that is still
+    // enumerating (upstream 2b15735e98c), so drop the previous pass's names first.
+    RtlFreeUnicodeString(core::ptr::addr_of_mut!(IoArcHalDeviceName));
+    RtlFreeUnicodeString(core::ptr::addr_of_mut!(IoArcBootDeviceName));
+    if !IoLoaderArcBootDeviceName.is_null() {
+        ExFreePoolWithTag(IoLoaderArcBootDeviceName as PVOID, TAG_IO);
+        IoLoaderArcBootDeviceName = core::ptr::null_mut();
+    }
 
     // Create the global HAL partition name
     sprintf(

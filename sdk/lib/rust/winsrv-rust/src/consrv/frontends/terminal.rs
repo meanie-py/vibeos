@@ -165,7 +165,7 @@ pub(crate) unsafe fn ConSrvLoadFrontEnd(
     let mut i: ULONG;
 
     i = 0;
-    while i < (core::mem::size_of_val(&*&raw const FrontEndLoadingMethods) / core::mem::size_of::<(
+    while i < (core::mem::size_of::<[FrontEndLoadingMethod; 1]>() / core::mem::size_of::<(
         [CHAR; 80],
         FRONTEND_LOAD,
         FRONTEND_UNLOAD,
@@ -492,6 +492,8 @@ pub(crate) unsafe fn ConioWriteConsole(
                 i += 1;
                 continue;
             } else if *Buffer.add(i as usize) == 0x0008 {
+                let OldX = (*Buff).CursorPosition.X;
+
                 if (*Buff).CursorPosition.X == 0 && (*Buff).CursorPosition.Y == 0 {
                     i += 1;
                     continue;
@@ -541,8 +543,10 @@ pub(crate) unsafe fn ConioWriteConsole(
                 }
                 (*Ptr).Attributes &= !COMMON_LVB_SBCSDBCS;
 
-                UpdateRect.Left = min(UpdateRect.Left, (*Buff).CursorPosition.X);
-                UpdateRect.Right = max(UpdateRect.Right, (*Buff).CursorPosition.X);
+                // Back over a double-width character: redraw from where the cursor was, not
+                // just the cell it lands on (upstream 9533ad790a9).
+                UpdateRect.Left = min(UpdateRect.Left, min((*Buff).CursorPosition.X, OldX));
+                UpdateRect.Right = max(UpdateRect.Right, max((*Buff).CursorPosition.X, OldX));
                 i += 1;
                 continue;
             } else if *Buffer.add(i as usize) == 0x0009 {
@@ -651,6 +655,10 @@ pub(crate) unsafe fn ConioWriteConsole(
             }
             (*Ptr).Attributes &= !COMMON_LVB_SBCSDBCS;
             (*Ptr).Attributes |= COMMON_LVB_TRAILING_BYTE;
+
+            // The trailing cell is drawn too (upstream 9533ad790a9). Upstream writes `Right++`,
+            // which runs past the buffer once a wrap has put Right at the last column.
+            UpdateRect.Right = max(UpdateRect.Right, (*Buff).CursorPosition.X);
         } else {
             (*Ptr).Char.UnicodeChar = *Buffer.add(i as usize);
             if Attrib != 0 {
@@ -820,7 +828,7 @@ pub(crate) unsafe fn ResetFrontEnd(Console: PCONSOLE) {
 
     RtlZeroMemory(
         core::ptr::addr_of_mut!((*ConSrvConsole).FrontEndIFace) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&(*ConSrvConsole).FrontEndIFace),
+        core::mem::size_of::<winsrv_sys::winsrv::_FRONTEND>(),
     );
     InitConSrvTermVtblIfNeeded();
     // C source: `ConSrvConsole->FrontEndIFace.Vtbl = &ConSrvTermVtbl;` —

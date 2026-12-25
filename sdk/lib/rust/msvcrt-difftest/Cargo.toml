@@ -15,6 +15,11 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[package.metadata.difftest]
+# Ported to i686 (i386 user mode): `vibeos-cli difftest --arch i686` grades it with
+# --target i686-unknown-linux-gnu, and the gate runs both (`--arch all`).
+i686 = true
+
 [dependencies]
 # Grade THE SHIPPING ARTIFACT. `msvcrt-crt-rust` is what msvcrt.dll actually
 # links; its wrappers delegate to `cnt_rust::core_rs` but ADAPT it (unsigned-
@@ -231,4 +236,10 @@ harness = false
 [[test]]
 name = "cpp"
 path = "tests/cpp.rs"
+harness = false
+
+# Windows 11's recorded answers, where the suites above have ReactOS's C.
+[[test]]
+name = "windows"
+path = "tests/windows.rs"
 harness = false

@@ -80,7 +80,9 @@ pub type PSTRETCHRECTFUNC = Option<unsafe extern "system" fn(
     Rop4: ROP4,
 ) -> u8>;
 
-const ROP4_NOOP: ROP4 = 0xAA0029;
+// inteng.h: R3_OPINDEX_NOOP | (R3_OPINDEX_NOOP << 8). Rop4 here is the index form; the old
+// 0xAA0029 was the ROP3 *code* for D, which no Rop4 ever equals, so the no-op exit never fired.
+const ROP4_NOOP: ROP4 = 0xAAAA;
 
 unsafe extern "system" fn CallDibStretchBlt(
     psoDest: *mut SURFOBJ,

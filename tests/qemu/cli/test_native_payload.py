@@ -106,15 +106,11 @@ def test_launch_honors_the_payload_own_verdict_and_rejects_unknown_graders(vm):
     # post_marker_secs 0: the post-marker BUGCHECK watch runs on the wall clock, and this
     # fake guest answers serial reads instantly, so it would spin out its idle window.
     quiet = {"launch_marker": "done", "post_marker_secs": 0}
-    payload.test_payload_launched(
-        vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "VERDICT=PASS"}}
-    )
+    payload._launch(vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "VERDICT=PASS"}})
     with pytest.raises(AssertionError, match="lacks"):
-        payload.test_payload_launched(
-            vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "other verdict"}}
-        )
+        payload._launch(vm, "amd64", "demo", {"test": {**quiet, "pass_marker": "other verdict"}})
     with pytest.raises(ValueError, match="unknown payload grader"):
-        payload.test_payload_launched(
+        payload._launch(
             vm, "amd64", "demo", {"test": {"launch_marker": "done", "grader": "typo.py"}}
         )
 
@@ -182,3 +178,80 @@ def test_hammer_checks_bytes_counters_and_guest_survival(vm):
         instance.state["counter_wrong"] = True
         with pytest.raises(AssertionError, match="phantom successes"):
             payload.test_payload_tcp_hammer(vm, "amd64-net", "httpd", spec)
+
+
+SERIAL_6LC7FL = Path(__file__).parent / "data" / "modrun-6Lc7Fl-arm64.serial"
+
+
+class ReplayVM(VM):
+    """A guest whose serial is a saved run: `_boot_output` is what the boot fixture holds,
+    and the stream hands out the rest once, as serial reads after `loadvm ready` would."""
+
+    def __init__(self, root: Path, boot: str, stream: str):
+        super().__init__(root)
+        self._boot_output = boot
+        self.stream = [stream]
+
+    def serial_output(self, timeout):
+        return self.stream.pop() if self.stream else ""
+
+
+def _live_verdict(tmp_path: Path, boot: str, stream: str) -> str | None:
+    spec = {"test": {"launch_marker": "[MODRUN] done", "grader": "modrun", "post_marker_secs": 0}}
+    try:
+        vm = cast(Any, ReplayVM(tmp_path, boot, stream))
+        payload._launch(vm, "arm64", "modrun", spec)
+    except AssertionError as error:
+        return str(error)
+    return None
+
+
+def test_modrun_live_grade_matches_the_saved_serial_6Lc7Fl(tmp_path, monkeypatch):
+    # 20261206-071053-6Lc7Fl: the boot fixture's copy ended just before modrun's first
+    # case, `savevm ready` caught the guest further on, and the drain after `loadvm ready`
+    # resumed at the Rust variant. Live: "ipconfig.plain: c: not on the media"; the saved
+    # serial regraded PASS. save_snapshot now returns the boot output it drained up to the
+    # snapshot and vm.py adopts it, so live and post-hoc read the same bytes.
+    from tools.payloads.modrun import modrun
+
+    monkeypatch.setenv("MODRUN_SUITES", "ipconfig")
+    text = SERIAL_6LC7FL.read_text()
+    boot_end = text.index("[MODRUN] case ipconfig.plain")
+    snapshot = text.index("[MODRUN] start ipconfig.plain rust")
+    _, failures = modrun.grade(text, "arm64")
+    posthoc = None if not failures else "\n".join(failures)
+
+    # As the harness now hands it over: boot output through the snapshot, then the stream.
+    fixed = _live_verdict(tmp_path, text[:snapshot], text[snapshot:])
+    assert (fixed is None) == (posthoc is None), (fixed, posthoc)
+
+    # The old hand-over (the wait_for_boot copy, then the post-loadvm stream) lost the
+    # window between them: the run's exact live failure, so this test can tell them apart.
+    stale = _live_verdict(tmp_path, text[:boot_end], text[snapshot:])
+    assert stale is not None and "ipconfig.plain: c: not on the media" in stale, stale
+
+
+def test_save_snapshot_adopts_the_native_boot_output():
+    from tests.qemu.vm import QemuVM
+
+    vm = cast(Any, object.__new__(QemuVM))
+    vm._boot_output = "boot marker\n"
+    vm._call = lambda op, **kw: "boot marker\n[MODRUN] case x variants=2\n"
+    QemuVM.save_snapshot(vm, "ready")
+    assert vm._boot_output.endswith("[MODRUN] case x variants=2\n")
+
+
+def test_checks_a_payload_does_not_declare_are_skipped_before_setup():
+    """Each test that is set up rewinds the VM, so a check with nothing to do must not get
+    that far. The launch check always does: without it, nothing would boot."""
+
+    def skipped(test):
+        return {p.id: bool(p.marks) for p in payload.payload_params(test, ["httpd", "doom"])}
+
+    specs = {n: payload.load_spec(n)["test"] for n in ("httpd", "doom")}
+    for test, section in payload.OPTIONAL_CHECKS.items():
+        assert hasattr(payload, test)
+        assert skipped(test) == {n: not t.get(section) for n, t in specs.items()}
+    assert skipped("test_payload_launched") == {"httpd": False, "doom": False}
+    assert not skipped("test_payload_tcp_hammer")["httpd"]
+    assert skipped("test_payload_tcp_hammer")["doom"]

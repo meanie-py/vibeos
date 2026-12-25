@@ -2,7 +2,7 @@
 include(ExternalProject)
 
 function(setup_host_tools)
-    list(APPEND HOST_TOOLS asmpp bin2c widl gendib cabman fatten hpp isohybrid mkhive mkisofs obj2bin spec2def geninc mkshelllink txt2nls utf16le xml2sdb)
+    list(APPEND HOST_TOOLS asmpp bin2c widl cabman fatten hpp isohybrid mkhive mkisofs obj2bin spec2def geninc mkshelllink txt2nls utf16le xml2sdb)
     list(APPEND HOST_TOOLS pefixup)
     if (ARCH STREQUAL "i386")
         list(APPEND HOST_TOOLS rsym)
@@ -103,7 +103,12 @@ function(setup_host_tools)
         ${REACTOS_SOURCE_DIR}/sdk/lib/inflib/*
         ${REACTOS_SOURCE_DIR}/sdk/lib/3rdparty/*
         ${REACTOS_SOURCE_DIR}/dll/win32/dbghelp/*
-        ${REACTOS_SOURCE_DIR}/sdk/include/*.h)
+        ${REACTOS_SOURCE_DIR}/sdk/include/*.h
+        # Rust host tools (cargo inside the sub-build); src + manifests only, never target/.
+        ${REACTOS_SOURCE_DIR}/tools/spec2def/src/*)
+    list(APPEND _host_tools_srcs
+        ${REACTOS_SOURCE_DIR}/tools/spec2def/Cargo.toml
+        ${REACTOS_SOURCE_DIR}/tools/spec2def/Cargo.lock)
     ExternalProject_Add_StepDependencies(host-tools build ${_host_tools_srcs})
 
     ExternalProject_Get_Property(host-tools INSTALL_DIR)

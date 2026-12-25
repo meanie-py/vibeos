@@ -43,8 +43,12 @@ extern "system" {
     fn IoCallDriver(device: PDEVICE_OBJECT, irp: PIRP) -> NTSTATUS;
 }
 
-const IOCTL_GET_SYS_BUTTON_EVENT: ULONG = 0x220000;
-const IOCTL_GET_SYS_BUTTON_CAPS: ULONG = 0x220004;
+// poclass.h: CTL_CODE(FILE_DEVICE_BATTERY, 0x51 / 0x50, METHOD_BUFFERED, FILE_READ_ACCESS).
+// These were 0x220000 / 0x220004 (FILE_DEVICE_UNKNOWN functions 0 and 1), codes no button
+// driver answers, so the power manager never learned a power/sleep/lid button's caps.
+// scan_const_contradictions caught it against i8042prt's and mouclass's (clang-derived) values.
+const IOCTL_GET_SYS_BUTTON_EVENT: ULONG = 0x294144;
+const IOCTL_GET_SYS_BUTTON_CAPS: ULONG = 0x294140;
 const SYS_BUTTON_POWER: ULONG = 0x01;
 const SYS_BUTTON_SLEEP: ULONG = 0x02;
 const SYS_BUTTON_LID: ULONG = 0x04;
@@ -229,6 +233,7 @@ pub unsafe extern "system" fn PopGetSysButtonInner(
         );
         IoCallDriver(device_object, irp);
     } else {
+        DPRINT1!("IoBuildDeviceIoControlRequest() failed\n");
         ExFreePoolWithTag(sys_button_context as PVOID, 0x49574F50);
     }
 
@@ -242,12 +247,14 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallback(
 ) -> NTSTATUS {
     let notification_structure = opaque_ptr(notification_structure);
     let context = opaque_ptr(context);
-    PopAddRemoveSysCapsCallbackInner(notification_structure, context)
+    ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
+        PopAddRemoveSysCapsCallbackInner(tok, notification_structure, context)
+    })
 }
 
-#[no_mangle]
 #[inline(always)]
-pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
+unsafe fn PopAddRemoveSysCapsCallbackInner(
+    tok: ntkrnl_sys::token::RunToken<'_, ntkrnl_sys::token::Passive>,
     notification_structure: PVOID,
     context: PVOID,
 ) -> NTSTATUS {
@@ -315,6 +322,7 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
             0,
         );
         if status < 0 {
+            DPRINT1!("ZwOpenFile() failed with status 0x%08lx\n", status);
             return status;
         }
         status = ObReferenceObjectByHandle(
@@ -326,6 +334,7 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
             core::ptr::null_mut(),
         );
         if status < 0 {
+            DPRINT1!("ObReferenceObjectByHandle() failed with status 0x%08lx\n", status);
             ZwClose(file_handle);
             return status;
         }
@@ -345,6 +354,7 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
             &mut io_status_block,
         );
         if irp.is_null() {
+            DPRINT1!("IoBuildDeviceIoControlRequest() failed\n");
             ZwClose(file_handle);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
@@ -352,19 +362,18 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
         if status == STATUS_PENDING {
             // RunToken pilot: synchronous-IRP wait via the CPS token API; the
             // IOSB read runs in the continuation, after the re-brand.
-            status = ntkrnl_sys::token::with_token::<ntkrnl_sys::token::Passive, _>(|tok| {
-                ntkrnl_sys::token::wait_for(
-                    tok,
-                    &mut event as *mut KEVENT as PVOID,
-                    _KWAIT_REASON_Suspended as u32,
-                    0i8,
-                    0u8,
-                    core::ptr::null_mut(),
-                    |_tok, _wait_status| io_status_block.__bindgen_anon_1.Status,
-                )
-            });
+            status = ntkrnl_sys::token::wait_for(
+                tok,
+                &mut event as *mut KEVENT as PVOID,
+                _KWAIT_REASON_Suspended as u32,
+                0i8,
+                0u8,
+                core::ptr::null_mut(),
+                |_tok, _wait_status| io_status_block.__bindgen_anon_1.Status,
+            );
         }
         if status < 0 {
+            DPRINT1!("Sending IOCTL_GET_SYS_BUTTON_CAPS failed with status 0x%08x\n", status);
             ZwClose(file_handle);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
@@ -387,6 +396,7 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
             0x49574F50,
         ) as PSYS_BUTTON_CONTEXT;
         if sys_button_context.is_null() {
+            DPRINT1!("ExAllocatePoolWithTag() failed\n");
             ZwClose(file_handle);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
@@ -394,6 +404,7 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
         (*sys_button_context).WorkItem = IoAllocateWorkItem(device_object);
         (*sys_button_context).DeviceObject = device_object;
         if (*sys_button_context).WorkItem.is_null() {
+            DPRINT1!("IoAllocateWorkItem() failed\n");
             ZwClose(file_handle);
             ExFreePoolWithTag(sys_button_context as PVOID, 0x49574F50);
             return STATUS_INSUFFICIENT_RESOURCES;
@@ -408,6 +419,7 @@ pub unsafe extern "system" fn PopAddRemoveSysCapsCallbackInner(
         ZwClose(file_handle);
         return STATUS_SUCCESS;
     } else {
+        DPRINT1!("Removal of a power capable device not implemented\n");
         return STATUS_NOT_IMPLEMENTED;
     }
 }

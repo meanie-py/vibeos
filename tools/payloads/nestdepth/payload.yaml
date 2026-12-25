@@ -1,0 +1,26 @@
+# nestdepth: window procedures that send themselves the same message again, which stops 31 deep as on
+# Windows. A 64-bit program runs the cases, then starts a 32-bit build of itself.
+# It also starts 500 window threads and prints what they take: a stack's reserve costs address space
+# (system PTEs), not memory.
+# arm64 FAILs until its kernel stacks grow on demand: it commits them whole, so they stay at 72KB.
+#   tools/payloads/nestdepth/build.sh
+#   VIBEOS_PAYLOAD=nestdepth ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload nestdepth
+name: nestdepth
+description: window messages nest 31 deep, as on Windows, 64-bit and WoW64
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/nestdepth/build.sh"
+
+binaries:
+  - src: tools/payloads/nestdepth/nestdepth-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/nestdepth.exe
+  - src: tools/payloads/nestdepth/nestdepth-i386.exe
+    root: image
+    dest: nestdepth/nestdepth32.exe
+
+test:
+  launch_marker: "[NESTDEPTH] done"
+  pass_marker: "[NESTDEPTH] done VERDICT=PASS"
+  launch_drain_secs: 240

@@ -12,7 +12,7 @@ use crate::prelude::*;
 use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, IO_STACK_LOCATION, IoCsqInitialize, KeInitializeEvent, KeInitializeMutex, KeReadStateEvent, KeReleaseMutex, KeWaitForSingleObject, MmIsDriverVerifying, _EVENT_TYPE_NotificationEvent, _OBJECT_ATTRIBUTES, ObReferenceObjectByHandle, PCUNICODE_STRING, PDEVICE_OBJECT, PGUID, PUNICODE_STRING, PWCH, PsCreateSystemThread, PsTerminateSystemThread, _EVENT_TYPE_SynchronizationEvent, ZwClose};
 use core::ffi::c_void;
 
-const WdfExecutionLevelPassive: WDF_EXECUTION_LEVEL = 1;
+const WdfExecutionLevelPassive: WDF_EXECUTION_LEVEL = 2; // wdfobject.h; the model recalled 1
 
 
 
@@ -877,7 +877,7 @@ pub unsafe fn UCX_CONTROLLER_CONFIG_INIT(Config: PUCX_CONTROLLER_CONFIG, DeviceD
     (*Config).PciDeviceInfo.DeviceId = MAXLONG as _;
     UcxpCopyAnsiString(
         (*Config).DeviceDescription.as_mut_ptr() as PCHAR,
-        core::mem::size_of_val(&(*Config).DeviceDescription) as SIZE_T,
+        core::mem::size_of::<[u8; 40]>() as SIZE_T,
         DeviceDescription,
     );
 }

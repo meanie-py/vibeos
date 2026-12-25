@@ -272,7 +272,7 @@ unsafe fn lpcp_store_message_header(
     )
 }
 
-unsafe fn LpcpMoveMessageHeader(
+pub(crate) unsafe fn LpcpMoveMessageHeader(
     Destination: PPORT_MESSAGE,
     Origin: PPORT_MESSAGE,
     MessageType: ULONG,
@@ -331,52 +331,16 @@ pub unsafe extern "system" fn NtReplyPort(
     let PortHandle = opaque_ptr(PortHandle);
     let mut status: NTSTATUS;
     let previous_mode = KeGetPreviousMode();
-    let mut captured_reply_message: PORT_MESSAGE = core::mem::zeroed();
     let mut port: PLPCP_PORT_OBJECT = core::ptr::null_mut();
     let mut message: PLPCP_MESSAGE;
     let thread = PsGetCurrentThread();
     let mut wakeup_thread: PETHREAD = core::ptr::null_mut();
 
-    if previous_mode != 0i8 {
-        // VALIDATE-FIRST. The C wraps this probe AND the capture read in one
-        // `_SEH2_TRY` whose handler is `_SEH2_YIELD(return
-        // _SEH2_GetExceptionCode())` (reply.c:209-217). The translation kept
-        // the probe and the read and dropped the handler, so under
-        // DUMMY_PSEH an unprivileged caller passing a bad ReplyMessage to
-        // this syscall bugchecked the box. A range check proves where a
-        // buffer IS, never that it stays mapped, so the CAPTURE has to be
-        // fault-protected too -- converting only the probe just moves the
-        // same bugcheck one frame along into the raw dereference below.
-        //
-        // The C reads via `*(volatile PORT_MESSAGE*)`, which was dropped by
-        // the translation; probe_read_user's single fetch restores that
-        // once-only semantics (no TOCTOU window for the caller to mutate the
-        // message between separate field reads).
-        captured_reply_message =
-            match ntkrnl_sys::probe::probe_read_generic::<PORT_MESSAGE>(
-                ReplyMessage as *const PORT_MESSAGE,
-                // reply.c uses sizeof(ULONG); align_of::<PORT_MESSAGE>() is 8.
-                core::mem::size_of::<ULONG>(),
-                previous_mode,
-            ) {
-                Ok(v) => v,
-                Err(st) => return st,
-            };
-    } else {
-        // Kernel-mode caller: no probe, but still one fault-tolerant fetch.
-        captured_reply_message = match ntkrnl_sys::probe::read_back(ReplyMessage as *const PORT_MESSAGE) {
-            Ok(v) => v,
-            Err(st) => return st,
-        };
-    }
-
-    if (captured_reply_message.u1.s1.DataLength as ULONG
-        + core::mem::size_of::<PORT_MESSAGE>() as ULONG)
-        > captured_reply_message.u1.s1.TotalLength as ULONG
-    {
-        return STATUS_INVALID_PARAMETER;
-    }
-
+    let snapshot = match crate::incoming::Incoming::read(ReplyMessage, previous_mode) {
+        Ok(value) => value,
+        Err(st) => return st,
+    };
+    let mut captured_reply_message = *snapshot.header();
     if captured_reply_message.MessageId == 0 {
         return STATUS_INVALID_PARAMETER;
     }
@@ -393,13 +357,13 @@ pub unsafe extern "system" fn NtReplyPort(
         return status;
     }
 
-    if (captured_reply_message.u1.s1.TotalLength as ULONG > (*port).MaxMessageLength as ULONG)
-        || (captured_reply_message.u1.s1.TotalLength as ULONG
-            <= captured_reply_message.u1.s1.DataLength as ULONG)
-    {
-        ObDereferenceObject(port as PVOID);
-        return STATUS_PORT_MESSAGE_TOO_LONG;
-    }
+    let bounded = match snapshot.bind((*port).MaxMessageLength as u32) {
+        Ok(value) => value,
+        Err(st) => {
+            ObDereferenceObject(port as PVOID);
+            return st;
+        }
+    };
 
     status = PsLookupProcessThreadByCid(
         core::ptr::addr_of_mut!(captured_reply_message.__bindgen_anon_1.ClientId),
@@ -432,28 +396,13 @@ pub unsafe extern "system" fn NtReplyPort(
         return STATUS_REPLY_MESSAGE_MISMATCH;
     }
 
-    // FAULT-PROTECTED: reply.c:293-310 wraps this call in _SEH2_TRY whose
-    // handler frees the port-zone message WITH LpcpLock HELD AND RELEASED,
-    // drops two object references, and returns the exception code. The
-    // translation dropped the handler, so a bad ReplyMessage payload here did
-    // not merely crash -- it crashed while holding LpcpLock. Note the free
-    // flags: LPCP_LOCK_HELD | LPCP_LOCK_RELEASE is how the lock gets released
-    // on this path, so an early `return` that skipped it would deadlock every
-    // later LPC call rather than fail one.
-    {
-        let st = LpcpMoveMessageChecked(
-            core::ptr::addr_of_mut!((*message).Request),
-            core::ptr::addr_of_mut!(captured_reply_message),
-            (ReplyMessage as usize + core::mem::size_of::<PORT_MESSAGE>()) as PVOID,
-            LPC_REPLY,
-            core::ptr::null_mut(),
-        );
-        if st < 0 {
-            LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-            ObDereferenceObject(wakeup_thread as PVOID);
-            ObDereferenceObject(port as PVOID);
-            return st;
-        }
+    // Reply matching holds LpcpLock. The failure path releases it
+    // together with the unpublished message and both object references.
+    if let Err(st) = bounded.write(message, LPC_REPLY, core::ptr::null_mut()) {
+        LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
+        ObDereferenceObject(wakeup_thread as PVOID);
+        ObDereferenceObject(port as PVOID);
+        return st;
     }
 
     ObReferenceObject(wakeup_thread as PVOID);
@@ -581,18 +530,23 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
         }
     }
 
-    if !ReplyMessage.is_null() {
-        if (captured_reply_message.u1.s1.DataLength as ULONG
-            + core::mem::size_of::<PORT_MESSAGE>() as ULONG)
-            > captured_reply_message.u1.s1.TotalLength as ULONG
-        {
-            return STATUS_INVALID_PARAMETER;
-        }
-
+    // Preserve the probe order above. A timeout fault takes precedence
+    // over a malformed reply, and no user header is fetched twice.
+    let snapshot = if ReplyMessage.is_null() {
+        None
+    } else {
         if captured_reply_message.MessageId == 0 {
             return STATUS_INVALID_PARAMETER;
         }
-    }
+        match crate::incoming::Incoming::from_header(
+            ReplyMessage,
+            previous_mode,
+            captured_reply_message,
+        ) {
+            Ok(value) => Some(value),
+            Err(st) => return st,
+        }
+    };
 
     status = ObReferenceObjectByHandle(
         PortHandle,
@@ -606,15 +560,16 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
         return status;
     }
 
-    if !ReplyMessage.is_null() {
-        if (captured_reply_message.u1.s1.TotalLength as ULONG > (*port).MaxMessageLength as ULONG)
-            || (captured_reply_message.u1.s1.TotalLength as ULONG
-                <= captured_reply_message.u1.s1.DataLength as ULONG)
-        {
+    let reply = match snapshot
+        .map(|s| s.bind((*port).MaxMessageLength as u32))
+        .transpose()
+    {
+        Ok(value) => value,
+        Err(st) => {
             ObDereferenceObject(port as PVOID);
-            return STATUS_PORT_MESSAGE_TOO_LONG;
+            return st;
         }
-    }
+    };
 
     if ((*port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CLIENT_PORT {
         if (*port).ConnectionPort == port {
@@ -639,7 +594,7 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
         receive_port = port;
     }
 
-    if !ReplyMessage.is_null() {
+    if let Some(reply) = reply {
         status = PsLookupProcessThreadByCid(
             core::ptr::addr_of_mut!(captured_reply_message.__bindgen_anon_1.ClientId),
             core::ptr::null_mut(),
@@ -680,27 +635,17 @@ pub unsafe extern "system" fn NtReplyWaitReceivePortEx(
             return STATUS_REPLY_MESSAGE_MISMATCH;
         }
 
-        // FAULT-PROTECTED: reply.c:538-556. Same shape as the NtReplyPort site
-        // above and NOT the same cleanup -- this handler additionally drops
-        // connection_port, CONDITIONALLY, before the other two. Copied from the
-        // C rather than assumed symmetric with its neighbour.
-        {
-            let st = LpcpMoveMessageChecked(
-                core::ptr::addr_of_mut!((*message).Request),
-                core::ptr::addr_of_mut!(captured_reply_message),
-                (ReplyMessage as usize + core::mem::size_of::<PORT_MESSAGE>()) as PVOID,
-                LPC_REPLY,
-                core::ptr::null_mut(),
-            );
-            if st < 0 {
-                LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
-                if !connection_port.is_null() {
-                    ObDereferenceObject(connection_port as PVOID);
-                }
-                ObDereferenceObject(wakeup_thread as PVOID);
-                ObDereferenceObject(port as PVOID);
-                return st;
+        // The fresh zone message is private until the payload has been
+        // copied and its padding cleared. This path also owns the optional
+        // connection port. Preserve the native locked failure cleanup.
+        if let Err(st) = reply.write(message, LPC_REPLY, core::ptr::null_mut()) {
+            LpcpFreeToPortZone(message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
+            if !connection_port.is_null() {
+                ObDereferenceObject(connection_port as PVOID);
             }
+            ObDereferenceObject(wakeup_thread as PVOID);
+            ObDereferenceObject(port as PVOID);
+            return st;
         }
 
         ObReferenceObject(wakeup_thread as PVOID);
@@ -991,6 +936,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference port handle: 0x%lx\n", status);
         return status;
     }
 
@@ -1000,6 +946,12 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         core::ptr::addr_of_mut!(client_thread),
     );
     if status < 0 {
+        DPRINT1!(
+            "Failed to lookup client thread for [0x%p:0x%p]: 0x%lx\n",
+            captured_message.__bindgen_anon_1.ClientId.UniqueProcess,
+            captured_message.__bindgen_anon_1.ClientId.UniqueThread,
+            status
+        );
         ObDereferenceObject(port as PVOID);
         return status;
     }
@@ -1009,6 +961,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     if ((*client_thread).LpcReplyMessageId != captured_message.MessageId)
         || (captured_message.MessageId == 0)
     {
+        DPRINT1!("LpcReplyMessageId mismatch: 0x%lx/0x%lx.\n", (*client_thread).LpcReplyMessageId, captured_message.MessageId);
         status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -1017,6 +970,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     }
 
     if LpcpValidateClientPort(client_thread, port) == 0 {
+        DPRINT1!("LpcpValidateClientPort failed\n");
         status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -1030,6 +984,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         captured_message.__bindgen_anon_1.ClientId,
     );
     if info_message.is_null() {
+        DPRINT1!("LpcpFindDataInfoMessage failed\n");
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -1040,6 +995,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     data_info = LpcpGetDataInfoFromMessage(core::ptr::addr_of_mut!((*info_message).Request));
 
     if Index >= (*data_info).NumberOfEntries {
+        DPRINT1!("Message data index %lu out of bounds (%lu in msg)\n", Index, (*data_info).NumberOfEntries);
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -1055,6 +1011,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         .add(Index as usize);
 
     if BufferLength > (*entry).DataLength {
+        DPRINT1!("Trying to read more data (%lu) than available (%lu)\n", BufferLength, (*entry).DataLength);
         status = STATUS_INVALID_PARAMETER;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(client_thread as PVOID);
@@ -1089,6 +1046,7 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
     }
 
     if status < 0 {
+        DPRINT1!("MmCopyVirtualMemory failed: 0x%lx\n", status);
         ObDereferenceObject(client_thread as PVOID);
         ObDereferenceObject(port as PVOID);
         return status;
@@ -1102,16 +1060,18 @@ pub unsafe extern "system" fn LpcpCopyRequestData(
         // passes a bad ReturnLength still gets the operation's real status,
         // because the data WAS copied and only the courtesy length write
         // failed. Propagating the error here would turn a successful copy into
-        // a reported failure, which is why `let _ =` is correct rather than
-        // lazy -- the C decided this, not us.
+        // a reported failure, which is why the error is only printed.
         let staged_len = local_return_length as ULONG;
-        let _ = ntkrnl_sys::probe::safe_copy_to_user(
+        let written = ntkrnl_sys::probe::safe_copy_to_user(
             ReturnLength as *mut core::ffi::c_void,
             core::ptr::addr_of!(staged_len) as *const core::ffi::c_void,
             core::mem::size_of::<ULONG>(),
             core::mem::size_of::<ULONG>(),
             previous_mode,
         );
+        if written.is_err() {
+            DPRINT1!("Exception writing ReturnLength, ignoring\n");
+        }
     }
 
     ObDereferenceObject(client_thread as PVOID);

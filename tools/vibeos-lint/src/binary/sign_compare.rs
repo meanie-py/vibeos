@@ -39,7 +39,7 @@ use std::{
 };
 
 const CANON: &str = "/tmp/vibeos"; // builds run at the canonical bind-mount path
-const AREAS: &[&str] = &[
+pub(crate) const AREAS: &[&str] = &[
     "ntoskrnl",
     "hal",
     "win32ss",
@@ -266,7 +266,7 @@ fn def_name(t: &str) -> &str {
     t.trim_start_matches("-D").split('=').next().unwrap_or("")
 }
 
-fn command(ctx: &BinaryContext, p: &Path, e: &Entry) -> Vec<String> {
+fn command(ctx: &BinaryContext, p: &Path, e: &Entry, tail: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     let mut skip = false;
     for a in e.args.iter().map(|a| real(&ctx.root, a)) {
@@ -368,16 +368,217 @@ fn command(ctx: &BinaryContext, p: &Path, e: &Entry) -> Vec<String> {
             out.push(d.into());
         }
     }
-    for f in [
-        "-fsyntax-only",
-        "-Wno-everything",
-        "-Wsign-compare",
-        "-ferror-limit=0",
-    ] {
-        out.push(f.into());
-    }
+    out.extend(tail.iter().map(|f| f.to_string()));
     out.push(p.display().to_string());
     out
+}
+
+/// Every flipped TU's borrowed compile: the live TUs, the donor flag sets, and the header
+/// index the missing-header retry draws on. Shared with `lost_fns`.
+pub(crate) struct Flipped {
+    pub live: HashSet<PathBuf>,
+    by_dir: BTreeMap<PathBuf, Entry>,
+    headers: HashMap<String, Vec<PathBuf>>,
+}
+
+impl Flipped {
+    pub(crate) fn load(ctx: &BinaryContext) -> Result<Self, String> {
+        let (live, by_dir) = load(ctx)?;
+        Ok(Self {
+            live,
+            by_dir,
+            headers: header_index(ctx),
+        })
+    }
+
+    /// The nearest live TU's flags, then a driver's and a Win32 DLL's, for a TU the
+    /// nearest cannot parse (a user-mode file beside kernel code, or ntoskrnl/hal, which
+    /// have no live C left at all).
+    fn donors(&self, ctx: &BinaryContext, p: &Path) -> Vec<&Entry> {
+        let area_donor = |pre: &str| {
+            let pre = ctx.root.join(pre);
+            self.by_dir
+                .iter()
+                .find(|(d, _)| d.starts_with(&pre))
+                .map(|(_, e)| e)
+        };
+        let mut donors: Vec<&Entry> = p
+            .parent()
+            .and_then(|d| donor(&ctx.root, d, &self.by_dir))
+            .into_iter()
+            .collect();
+        for f in [area_donor("drivers"), area_donor("dll/win32")]
+            .into_iter()
+            .flatten()
+        {
+            if !donors.iter().any(|d| std::ptr::eq(*d, f)) {
+                donors.push(f);
+            }
+        }
+        donors
+    }
+
+    /// Run clang over `p` with `tail` (the mode flags), under each donor in turn, and keep
+    /// the parse ranked best by (aborted, errors): a fatal error is one error that hides the
+    /// rest of the TU, so it must not beat a full parse with a few. Returns (stdout, stderr,
+    /// error count); a clean parse stops the search.
+    /// `p` parsed under its donors' flags plus `tail`: (`reduce` of clang's stdout, its
+    /// stderr, error count). Each clang run goes through [`invoke`]'s cache.
+    pub(crate) fn clang(
+        &self,
+        ctx: &BinaryContext,
+        p: &Path,
+        tail: &[&str],
+        reduce: &Reduce,
+    ) -> Result<(Value, String, usize), String> {
+        let mut best: Option<((bool, usize), (Value, String, usize))> = None;
+        for e in self.donors(ctx, p) {
+            // a borrowed flag set lacks the module's own include dirs: add
+            // the dir that supplies each missing header and parse again
+            let mut extra: Vec<String> = Vec::new();
+            let (mut stdout, mut stderr) = (Value::Null, String::new());
+            for _ in 0..8 {
+                let mut args = command(ctx, p, e, tail);
+                let tu = args.pop().unwrap_or_default();
+                args.extend(extra.iter().cloned());
+                args.push(tu);
+                (stdout, stderr) = invoke(ctx, &args, Path::new(&e.dir), reduce)?;
+                let add = missing_header()
+                    .captures(&stderr)
+                    .and_then(|c| resolve(&self.headers, &c[1], p))
+                    .map(|d| format!("-I{}", d.display()));
+                match add {
+                    Some(flag) if !extra.contains(&flag) => extra.push(flag),
+                    _ => break,
+                }
+            }
+            let errs = stderr.lines().filter(|l| l.contains(" error: ")).count();
+            let rank = (stderr.contains("fatal error: "), errs);
+            if best.as_ref().is_none_or(|b| rank < b.0) {
+                best = Some((rank, (stdout, stderr, errs)));
+            }
+            if errs == 0 {
+                break;
+            }
+        }
+        Ok(best.map(|b| b.1).unwrap_or_default())
+    }
+}
+
+/// What a caller keeps of clang's stdout, and an identity that changes when that does.
+/// Only the reduction is cached: a `-E` of every flipped TU would be gigabytes.
+pub(crate) struct Reduce {
+    pub identity: String,
+    pub f: fn(&str, &Path) -> Value,
+}
+impl Reduce {
+    /// Callers that read only stderr.
+    pub fn none() -> Self {
+        Self {
+            identity: "none".into(),
+            f: |_, _| Value::Null,
+        }
+    }
+}
+
+/// Shared-store namespace of these clang runs.
+const NS_CLANG: &str = "flipped-clang-v1";
+static DIGESTS: std::sync::LazyLock<crate::facts_store::Memo> =
+    std::sync::LazyLock::new(Default::default);
+static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One clang run (`args`, last = the TU) in `cwd`: (`reduce` of stdout, stderr).
+///
+/// A no-op lint used to re-run all of them: 1,369 `-E` for scan_lost_functions and 379
+/// `-fsyntax-only` for scan_sign_compare_minmax, ~340 CPU-s of a warm amd64 binary lint
+/// (2026-12-13). Results live in the fleet facts store, keyed by the compiler's bytes, the
+/// command, cwd and the reduction (root-normalised), and re-verified against the CONTENT
+/// of every file clang read (its `-MD` list; after a fatal error, which writes none, the
+/// TU and the include directories' listings), as `const_vs_clang`'s probes are.
+/// `VIBEOS_BINARY_CACHE=0` or `VIBEOS_LINT_FACTS_CACHE=0` runs clang every time.
+fn invoke(
+    ctx: &BinaryContext,
+    args: &[String],
+    cwd: &Path,
+    reduce: &Reduce,
+) -> Result<(Value, String), String> {
+    use crate::facts_store as fs_;
+    use sha2::{Digest, Sha256};
+    let root = &ctx.root;
+    let here = root.display().to_string();
+    let norm = |t: &str| t.replace(&here, "<root>");
+    let share = fs_::enabled() && std::env::var("VIBEOS_BINARY_CACHE").map_or(true, |v| v != "0");
+    let store = fs_::dir(root);
+    let mut hasher = Sha256::new();
+    for part in [
+        NS_CLANG.to_owned(),
+        crate::rules::const_vs_clang::compiler_id(&args[0]),
+        norm(&cwd.display().to_string()),
+        reduce.identity.clone(),
+    ]
+    .into_iter()
+    .chain(args.iter().map(|a| norm(a)))
+    {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part.as_bytes());
+    }
+    let key = fs_::hex(hasher.finalize());
+    if share {
+        if let Some(hit) = fs_::get_memo(&store, NS_CLANG, &key, root, Some(&DIGESTS)) {
+            if let Some(stderr) = hit["stderr"].as_str() {
+                return Ok((hit["out"].clone(), stderr.replace("<root>", &here)));
+            }
+        }
+    }
+    let deps = std::env::temp_dir().join(format!(
+        "vibeos-lint-flipped-{}-{}.d",
+        std::process::id(),
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let _ = fs::remove_file(&deps);
+    let (tu, flags) = args[1..].split_last().ok_or("empty clang command")?;
+    let deps_s = deps.to_string_lossy().into_owned();
+    let o = Command::new(&args[0])
+        .args(flags)
+        .args(["-MD", "-MF", &deps_s])
+        .arg(tu)
+        .current_dir(cwd)
+        .output()
+        .map_err(|err| format!("{}: {err}", args[0]))?;
+    let stdout = String::from_utf8_lossy(&o.stdout);
+    let stderr = String::from_utf8_lossy(&o.stderr).into_owned();
+    let out = (reduce.f)(&stdout, Path::new(tu));
+    let listed = fs::read_to_string(&deps);
+    let _ = fs::remove_file(&deps);
+    if share {
+        let mut found = fs_::Discovered::default();
+        let abs = |f: &str| crate::modules::normalize(&cwd.join(f));
+        match listed {
+            Ok(d) => {
+                for f in crate::rules::const_vs_clang::make_deps(&d) {
+                    found.add_file_memo(root, &abs(&f), &DIGESTS);
+                }
+            }
+            Err(_) => {
+                found.add_file_memo(root, &abs(tu), &DIGESTS);
+                for a in flags {
+                    if let Some(d) = a.strip_prefix("-I").or_else(|| a.strip_prefix("-isystem")) {
+                        if !d.is_empty() {
+                            found.add_listing(root, &abs(d), &DIGESTS);
+                        }
+                    }
+                }
+            }
+        }
+        let _ = fs_::put(
+            &store,
+            NS_CLANG,
+            &key,
+            &found,
+            serde_json::json!({"stderr": norm(&stderr), "out": out}),
+        );
+    }
+    Ok((out, stderr))
 }
 
 /// The diagnostics in clang's stderr that are `-Wsign-compare` on a min/max.
@@ -514,31 +715,19 @@ fn ungenerated<'a>(ctx: &BinaryContext, gen: &'a [String], missing: &str) -> Opt
 }
 
 pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
-    let (live, by_dir) = load(ctx)?;
+    let flipped = Flipped::load(ctx)?;
     let gen = generated_headers(
         &fs::read_to_string(ctx.build_dir.join("build.ninja")).unwrap_or_default(),
     );
-    let headers = header_index(ctx);
     let mut files = Vec::new();
     for area in AREAS {
         walk(&ctx.root.join(area), &mut files);
     }
-    // Fallbacks for a TU the nearest donor cannot parse (a user-mode file
-    // beside kernel code, or ntoskrnl/hal, which have no live C left at all).
-    let area_donor = |pre: &str| {
-        let pre = ctx.root.join(pre);
-        by_dir
-            .iter()
-            .find(|(d, _)| d.starts_with(&pre))
-            .map(|(_, e)| e)
-    };
-    let fallbacks: Vec<&Entry> = [area_donor("drivers"), area_donor("dll/win32")]
-        .into_iter()
-        .flatten()
-        .collect();
     let mut scan = Vec::new();
     for p in files {
-        if live.contains(&p) || foreign_arch(&ctx.arch, p.strip_prefix(&ctx.root).unwrap_or(&p)) {
+        if flipped.live.contains(&p)
+            || foreign_arch(&ctx.arch, p.strip_prefix(&ctx.root).unwrap_or(&p))
+        {
             continue;
         }
         let Ok(src) = fs::read_to_string(&p)
@@ -549,61 +738,20 @@ pub fn run(ctx: &BinaryContext) -> Result<CheckOutput, String> {
         if !minmax().is_match(&src) {
             continue;
         }
-        let mut donors: Vec<&Entry> = p
-            .parent()
-            .and_then(|d| donor(&ctx.root, d, &by_dir))
-            .into_iter()
-            .collect();
-        for f in &fallbacks {
-            if !donors.iter().any(|d| std::ptr::eq(*d, *f)) {
-                donors.push(f);
-            }
-        }
-        scan.push((p, src, donors));
+        scan.push((p, src));
     }
+    const TAIL: &[&str] = &[
+        "-fsyntax-only",
+        "-Wno-everything",
+        "-Wsign-compare",
+        "-ferror-limit=0",
+    ];
     let results: Vec<_> = scan
         .par_iter()
-        .map(|(p, src, donors)| {
+        .map(|(p, src)| {
             let rel = p.strip_prefix(&ctx.root).unwrap_or(p).display().to_string();
-            // ranked by (aborted, errors): a fatal error is one error that hides
-            // the rest of the TU, so it must not beat a full parse with a few
-            let mut best: Option<((bool, usize), (Vec<String>, usize, String))> = None;
-            for e in donors {
-                // a borrowed flag set lacks the module's own include dirs: add
-                // the dir that supplies each missing header and parse again
-                let mut extra: Vec<String> = Vec::new();
-                let mut stderr = String::new();
-                for _ in 0..8 {
-                    let mut args = command(ctx, p, e);
-                    let tu = args.pop().unwrap_or_default();
-                    args.extend(extra.iter().cloned());
-                    args.push(tu);
-                    let o = Command::new(&args[0])
-                        .args(&args[1..])
-                        .current_dir(&e.dir)
-                        .output()
-                        .map_err(|err| format!("{}: {err}", args[0]))?;
-                    stderr = String::from_utf8_lossy(&o.stderr).into_owned();
-                    let add = missing_header()
-                        .captures(&stderr)
-                        .and_then(|c| resolve(&headers, &c[1], p))
-                        .map(|d| format!("-I{}", d.display()));
-                    match add {
-                        Some(flag) if !extra.contains(&flag) => extra.push(flag),
-                        _ => break,
-                    }
-                }
-                let r = hits(&p.display().to_string(), &rel, src, &stderr);
-                let clean = r.1 == 0;
-                let rank = (stderr.contains("fatal error: "), r.1);
-                if best.as_ref().is_none_or(|b| rank < b.0) {
-                    best = Some((rank, r));
-                }
-                if clean {
-                    break;
-                }
-            }
-            let (h, errs, first) = best.map(|b| b.1).unwrap_or_default();
+            let (_, stderr, _) = flipped.clang(ctx, p, TAIL, &Reduce::none())?;
+            let (h, errs, first) = hits(&p.display().to_string(), &rel, src, &stderr);
             Ok((rel, h, errs, first))
         })
         .collect::<Result<_, String>>()?;

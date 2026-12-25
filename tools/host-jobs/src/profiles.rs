@@ -37,6 +37,10 @@ pub fn identity(kind: &str, args: &[std::ffi::OsString]) -> String {
 
     let mut a = FNV_OFFSET_A;
     let mut b = FNV_OFFSET_B;
+    // An edge's profile holds compile peaks only (telemetry::edge_records). Profiles written
+    // before its workers were measured hold cargo + the sccache client (0.26 GiB where a
+    // compile is 1-2 GiB), so edges start over under a key of their own.
+    let kind = if kind == "edge" { "edge+workers" } else { kind };
     feed(&mut a, &mut b, kind.as_bytes());
     feed(&mut a, &mut b, normalized_cwd.as_bytes());
     let mut temp_value = false;
@@ -165,13 +169,57 @@ fn read_peak(path: &Path) -> io::Result<Option<usize>> {
 }
 
 /// Read a recorded peak in KiB. Invalid on-disk values are reported as errors.
+/// A key's current profile and its run window, oldest first. Reads only.
+pub fn show(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    Ok((
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    ))
+}
+
+/// Delete a key's profile and history, under the key's lock, returning what was there. The
+/// next run of that command reserves its kind's floor and learns its peak afresh. This is
+/// the sanctioned correction for a profile learned from bad measurements (the pre-f81f4559dfc
+/// vfork double count left full-lint windows holding peaks of twice the real RSS): delete
+/// only, never a hand-written value.
+pub fn forget(root: &Path, key: &str) -> io::Result<(Option<usize>, Vec<usize>)> {
+    validate_key(key)?;
+    if !root.exists() {
+        return Ok((None, Vec::new()));
+    }
+    let _lock = lock_for(root, key)?;
+    let had = (
+        read_peak(&root.join(key))?,
+        read_history(&history_path(root, key))?,
+    );
+    for path in [
+        root.join(key),
+        history_path(root, key),
+        tool_path(root, key),
+        wide_path(root, key),
+        durations_path(root, key),
+    ] {
+        match fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(had)
+}
+
 pub fn load_peak(root: &Path, key: &str) -> io::Result<Option<usize>> {
     validate_key(key)?;
     if !root.exists() {
         return Ok(None);
     }
     let _lock = lock_for(root, key)?;
-    read_peak(&root.join(key))
+    Ok(read_peak(&root.join(key))?.max(wide_peak(root, key, super::now())?))
 }
 
 /// How many recent runs the estimate covers: a peak not seen again in this many runs ages out.
@@ -192,6 +240,192 @@ pub fn next_profile(previous: Option<usize>, window: &[usize], max_step_down: us
 
 fn history_path(root: &Path, key: &str) -> PathBuf {
     root.join(".history").join(key)
+}
+
+/// Peaks of a command that runs at different widths, one per line: `peak_kib width ms later`.
+/// Beside the profile, not in it: older brokers read and lower that file by their own rule.
+fn wide_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".wide").join(key)
+}
+
+/// One run's peak, the most slots it held, when, and how many runs since could have shown it
+/// again.
+struct WidePeak {
+    peak: usize,
+    width: usize,
+    at_ms: u64,
+    later: usize,
+}
+
+/// The peaks that still count at `now_ms`. A damaged line is forgotten, as in the history.
+fn read_wide(root: &Path, key: &str, now_ms: u64) -> io::Result<Vec<WidePeak>> {
+    let text = match fs::read_to_string(wide_path(root, key)) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let line = |l: &str| -> Option<WidePeak> {
+        let n: Vec<u64> = l
+            .split(' ')
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        let [peak, width, at_ms, later] = n[..] else {
+            return None;
+        };
+        Some(WidePeak {
+            peak: peak as usize,
+            width: width as usize,
+            at_ms,
+            later: later as usize,
+        })
+    };
+    let recent = |w: &WidePeak| now_ms.saturating_sub(w.at_ms) <= MAX_AGE.as_millis() as u64;
+    Ok(text.lines().filter_map(line).filter(recent).collect())
+}
+
+fn wide_peak(root: &Path, key: &str, now_ms: u64) -> io::Result<Option<usize>> {
+    Ok(read_wide(root, key, now_ms)?.iter().map(|w| w.peak).max())
+}
+
+/// Record the peak of a run that started on `from` slots and ended on `to`. Call it before
+/// `record_peak`, which then keeps the profile at or above it.
+///
+/// A peak ages out after WINDOW runs that started at least as wide as it was, or after MAX_AGE:
+/// a narrow run says nothing about a wide one. Five narrow runs of test_scanner_controls once
+/// left 1,378 MiB reserved for an 8-wide run that used 5,235 (2026-12-22). A run that grew
+/// ages out only what its first width could have shown: it may have widened for a moment.
+pub fn record_wide(
+    root: &Path,
+    key: &str,
+    peak: usize,
+    (from, to): (usize, usize),
+    now_ms: u64,
+) -> io::Result<()> {
+    validate_key(key)?;
+    fs::create_dir_all(root.join(".wide"))?;
+    let _lock = lock_for(root, key)?;
+    let mut kept = read_wide(root, key, now_ms)?;
+    for w in kept.iter_mut().filter(|w| from >= w.width) {
+        w.later += 1;
+    }
+    // One that the new peak covers, in size and in width, can never decide anything again.
+    kept.retain(|w| w.later < WINDOW && !(peak >= w.peak && to >= w.width));
+    kept.push(WidePeak {
+        peak,
+        width: to,
+        at_ms: now_ms,
+        later: 0,
+    });
+    let text: String = kept
+        .iter()
+        .map(|w| format!("{} {} {} {}\n", w.peak, w.width, w.at_ms, w.later))
+        .collect();
+    replace(root, key, &wide_path(root, key), &text)
+}
+
+fn tool_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".tool").join(key)
+}
+
+fn durations_path(root: &Path, key: &str) -> PathBuf {
+    root.join(".durations").join(key)
+}
+
+/// Runs of a command kept to judge whether it is short (`is_short`).
+pub const DURATION_WINDOW: usize = 20;
+/// Fewer runs than this and a command is not known to be short: a new kind of job cannot
+/// jump the queue on no evidence.
+pub const SHORT_MIN_SAMPLES: usize = 5;
+/// A command whose p90 run is at most this is short.
+pub const SHORT_P90_MS: u64 = 30_000;
+
+/// Record one run's wall time in ms, keeping the last `DURATION_WINDOW`.
+pub fn record_duration(root: &Path, key: &str, elapsed_ms: u64) -> io::Result<()> {
+    validate_key(key)?;
+    fs::create_dir_all(root.join(".durations"))?;
+    let _lock = lock_for(root, key)?;
+    let path = durations_path(root, key);
+    // A zero-ms run is a real (instant) run: read_history drops zeros, so store at least 1.
+    let mut window = read_history(&path)?;
+    window.push(usize::try_from(elapsed_ms.max(1)).unwrap_or(usize::MAX));
+    let excess = window.len().saturating_sub(DURATION_WINDOW);
+    window.drain(..excess);
+    let line: Vec<String> = window.iter().map(usize::to_string).collect();
+    replace(root, key, &path, &format!("{}\n", line.join(" ")))
+}
+
+/// The p90 of `key`'s recorded run times, once it has `SHORT_MIN_SAMPLES`.
+pub fn duration_p90(root: &Path, key: &str) -> Option<u64> {
+    validate_key(key).ok()?;
+    let mut window = read_history(&durations_path(root, key)).ok()?;
+    if window.len() < SHORT_MIN_SAMPLES {
+        return None;
+    }
+    window.sort_unstable();
+    let at = (window.len() * 9).div_ceil(10) - 1;
+    Some(window[at] as u64)
+}
+
+/// Whether `key` is a short job: learned, with a p90 run of at most `SHORT_P90_MS`. Unknown
+/// is long.
+pub fn is_short(root: &Path, key: &str) -> bool {
+    duration_p90(root, key).is_some_and(|p| p <= SHORT_P90_MS)
+}
+
+/// Which build of the program a run used: dev, inode, size and mtime of `args[0]`
+/// (resolved through PATH). Cheap, no hashing: this runs on admission.
+///
+/// A rebuild of an UNCHANGED binary still changes mtime, so this reads "changed" more often
+/// than the tool really changed. That is fine, because it is consulted only for an oversize
+/// head about to drain the fleet (main.rs reestimate). Don't "fix" it by hashing the binary
+/// on this hot path.
+pub fn tool_identity(args: &[std::ffi::OsString]) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let first = Path::new(args.first()?);
+    let path = if first.components().count() > 1 {
+        first.to_path_buf()
+    } else {
+        env::split_paths(&env::var_os("PATH")?)
+            .map(|d| d.join(first))
+            .find(|p| p.is_file())?
+    };
+    let m = fs::metadata(path).ok()?;
+    Some(format!(
+        "{}:{}:{}:{}.{}",
+        m.dev(),
+        m.ino(),
+        m.size(),
+        m.mtime(),
+        m.mtime_nsec()
+    ))
+}
+
+/// Remember which build of the tool wrote `key`'s latest reading.
+pub fn record_tool(root: &Path, key: &str, args: &[std::ffi::OsString]) -> io::Result<()> {
+    validate_key(key)?;
+    let Some(id) = tool_identity(args) else {
+        return Ok(());
+    };
+    let _lock = lock_for(root, key)?;
+    fs::create_dir_all(root.join(".tool"))?;
+    fs::write(tool_path(root, key), id)
+}
+
+/// Whether `key`'s profile was learned from a different build of the tool than `args`
+/// would run now. Unknown on either side is "not changed": only a positive difference
+/// may discount a learned profile.
+pub fn tool_changed(root: &Path, key: &str, args: &[std::ffi::OsString]) -> bool {
+    if validate_key(key).is_err() {
+        return false;
+    }
+    match (
+        fs::read_to_string(tool_path(root, key)),
+        tool_identity(args),
+    ) {
+        (Ok(recorded), Some(now)) => recorded != now,
+        _ => false,
+    }
 }
 
 fn read_history(path: &Path) -> io::Result<Vec<usize>> {
@@ -225,12 +459,13 @@ fn replace(root: &Path, key: &str, target: &Path, text: &str) -> io::Result<()> 
 /// Record a run's peak in KiB (`next_profile`). The profile file stays ONE number, the
 /// format every older broker reads; the window lives beside it in `.history/<key>`. An older
 /// broker sharing the directory still only ever raises the number, which is safe.
+/// Returns the profile before and after this run, so the run's record can say what it did.
 pub fn record_peak(
     root: &Path,
     key: &str,
     peak_kib: usize,
     max_step_down: usize,
-) -> io::Result<()> {
+) -> io::Result<(Option<usize>, usize)> {
     validate_key(key)?;
     if peak_kib == 0 {
         return Err(io::Error::new(
@@ -247,13 +482,15 @@ pub fn record_peak(
     let excess = window.len().saturating_sub(WINDOW);
     window.drain(..excess);
     let previous = read_peak(&target)?;
-    let next = next_profile(previous, &window, max_step_down);
+    let mut counted = window.clone();
+    counted.extend(wide_peak(root, key, super::now())?);
+    let next = next_profile(previous, &counted, max_step_down);
     let line: Vec<String> = window.iter().map(usize::to_string).collect();
     replace(root, key, &history, &format!("{}\n", line.join(" ")))?;
     if previous != Some(next) {
         replace(root, key, &target, &format!("{next}\n"))?;
     }
-    Ok(())
+    Ok((previous, next))
 }
 
 /// A profile untouched this long is gone: its command changed or stopped running. The
@@ -288,6 +525,9 @@ pub fn prune(root: &Path, max_age: std::time::Duration) -> io::Result<usize> {
         for path in [
             root.join(key),
             history_path(root, key),
+            tool_path(root, key),
+            wide_path(root, key),
+            durations_path(root, key),
             root.join(".locks").join(key),
         ] {
             match fs::remove_file(&path) {
@@ -337,6 +577,33 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_command_is_short_only_once_learned_and_judged_by_its_p90() {
+        let f = Fixture::new();
+        let key = "ab".repeat(16);
+        assert!(!is_short(&f.0, &key), "no history: long");
+        for _ in 0..SHORT_MIN_SAMPLES - 1 {
+            record_duration(&f.0, &key, 2_000).unwrap();
+        }
+        assert!(!is_short(&f.0, &key), "too few runs: long");
+        record_duration(&f.0, &key, 0).unwrap(); // an instant run still counts
+        assert!(is_short(&f.0, &key));
+        assert_eq!(duration_p90(&f.0, &key), Some(2_000));
+        // Two slow runs in ten put the p90 over the line.
+        for ms in [1_000, 1_000, 1_000, 90_000, 90_000] {
+            record_duration(&f.0, &key, ms).unwrap();
+        }
+        assert_eq!(duration_p90(&f.0, &key), Some(90_000));
+        assert!(!is_short(&f.0, &key));
+        // The window forgets: twenty quick runs make it short again.
+        for _ in 0..DURATION_WINDOW {
+            record_duration(&f.0, &key, 500).unwrap();
+        }
+        assert!(is_short(&f.0, &key));
+        forget(&f.0, &key).unwrap();
+        assert!(!is_short(&f.0, &key), "forget drops the durations too");
     }
 
     #[test]
@@ -390,6 +657,38 @@ mod tests {
         assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(257));
     }
 
+    #[test]
+    fn forget_deletes_profile_and_window_and_show_only_reads() {
+        let fixture = Fixture::new();
+        let key = "0123456789abcdef0123456789abcdef";
+        const GIB: usize = 1 << 20;
+        for peak in [9 * GIB, 18 * GIB, 9 * GIB] {
+            record_peak(&fixture.0, key, peak, 0).unwrap();
+        }
+        let shown = show(&fixture.0, key).unwrap();
+        assert_eq!(shown, (Some(18 * GIB), vec![9 * GIB, 18 * GIB, 9 * GIB]));
+        assert_eq!(
+            show(&fixture.0, key).unwrap(),
+            shown,
+            "show must not change anything"
+        );
+        assert_eq!(forget(&fixture.0, key).unwrap(), shown);
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), None);
+        assert!(!history_path(&fixture.0, key).exists());
+        // The next run learns afresh: its peak is the whole window.
+        record_peak(&fixture.0, key, 9 * GIB, 0).unwrap();
+        assert_eq!(load_peak(&fixture.0, key).unwrap(), Some(9 * GIB));
+        forget(&fixture.0, key).unwrap();
+        assert_eq!(
+            forget(&fixture.0, key).unwrap(),
+            (None, Vec::new()),
+            "idempotent"
+        );
+        assert_eq!(
+            forget(&fixture.0, "../escape").unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
     #[test]
     fn corrupt_profiles_and_keys_are_rejected() {
         let fixture = Fixture::new();
@@ -521,6 +820,87 @@ mod tests {
         assert_eq!(
             normalize_path(&top.join("tools/x.py").to_string_lossy(), Some(&top)),
             "$REPO/tools/x.py"
+        );
+    }
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef";
+    /// A run as telemetry records it.
+    fn run(root: &Path, peak: usize, from: usize, to: usize) -> usize {
+        record_wide(root, KEY, peak, (from, to), crate::now()).unwrap();
+        record_peak(root, KEY, peak, 60).unwrap();
+        load_peak(root, KEY).unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_narrow_run_raises_a_wide_peak_but_never_ages_it_out() {
+        let f = Fixture::new();
+        assert_eq!(run(&f.0, 5000, 8, 8), 5000);
+        for _ in 0..20 {
+            assert_eq!(run(&f.0, 1000, 1, 1), 5000);
+            assert_eq!(
+                run(&f.0, 1100, 7, 7),
+                5000,
+                "nearly as wide is still narrower"
+            );
+            assert_eq!(
+                run(&f.0, 1200, 1, 8),
+                5000,
+                "one that grew was wide for a moment"
+            );
+        }
+        assert_eq!(run(&f.0, 6000, 1, 1), 6000);
+        // Any five runs age out the narrow record; the wide one takes five as wide.
+        for _ in 0..4 {
+            assert!(run(&f.0, 900, 8, 8) >= 5000);
+        }
+        let after: Vec<usize> = (0..120).map(|_| run(&f.0, 900, 8, 8)).collect();
+        assert!(
+            after.windows(2).all(|w| w[0] - w[1] <= 60),
+            "faster than the headroom: {after:?}"
+        );
+        assert_eq!(after.last(), Some(&900));
+        let lines = fs::read_to_string(wide_path(&f.0, KEY))
+            .unwrap()
+            .lines()
+            .count();
+        assert!(lines <= WINDOW, "{lines}");
+    }
+
+    #[test]
+    fn a_wide_peak_expires_after_a_week_without_a_wide_run() {
+        let f = Fixture::new();
+        let week = MAX_AGE.as_millis() as u64;
+        record_wide(&f.0, KEY, 5000, (8, 8), crate::now() - week + 60_000).unwrap();
+        assert_eq!(load_peak(&f.0, KEY).unwrap(), Some(5000));
+        forget(&f.0, KEY).unwrap();
+        assert!(!wide_path(&f.0, KEY).exists());
+        record_wide(&f.0, KEY, 5000, (8, 8), crate::now() - week - 1000).unwrap();
+        assert_eq!(load_peak(&f.0, KEY).unwrap(), None);
+        assert_eq!(run(&f.0, 1000, 1, 1), 1000);
+    }
+
+    #[test]
+    fn an_older_broker_reads_the_profile_and_cannot_lower_the_wide_peak() {
+        let f = Fixture::new();
+        run(&f.0, 5000, 8, 8);
+        assert_eq!(run(&f.0, 1000, 1, 1), 5000);
+        // One number, the wide peak in it: what an older broker reads and reserves by.
+        assert_eq!(fs::read_to_string(f.0.join(KEY)).unwrap(), "5000\n");
+        // It records narrow runs by its own rule, to the same two files.
+        fs::write(f.0.join(KEY), "1000\n").unwrap();
+        fs::write(history_path(&f.0, KEY), "1000 1000 1000 1000 1000\n").unwrap();
+        assert_eq!(load_peak(&f.0, KEY).unwrap(), Some(5000));
+        assert_eq!(run(&f.0, 1000, 1, 1), 5000);
+        assert_eq!(
+            fs::read_to_string(f.0.join(KEY)).unwrap(),
+            "5000\n",
+            "put right for it too"
+        );
+        fs::write(wide_path(&f.0, KEY), "5000 8 x 0\n7\n\n").unwrap();
+        assert_eq!(
+            load_peak(&f.0, KEY).unwrap(),
+            Some(5000),
+            "a damaged file leaves the profile"
         );
     }
 

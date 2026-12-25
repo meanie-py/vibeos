@@ -9,7 +9,7 @@ pub const WC_STATICW: [::core::ffi::c_ushort; 7] = unsafe {
     ::core::mem::transmute::<[u8; 14], [::core::ffi::c_ushort; 7]>(*b"S\0t\0a\0t\0i\0c\0\0\0")
 };
 
-static mut staticPaintFunc: [pfPaint; 32] = unsafe {
+static mut staticPaintFunc: [pfPaint; 32] =
     [
         Some(STATIC_PaintTextfn as unsafe extern "C" fn(HWND, HDC, DWORD) -> ()),
         Some(STATIC_PaintTextfn as unsafe extern "C" fn(HWND, HDC, DWORD) -> ()),
@@ -43,8 +43,7 @@ static mut staticPaintFunc: [pfPaint; 32] = unsafe {
         None,
         None,
         None,
-    ]
-};
+    ];
 
 
 pub const HFONT_GWL_OFFSET: usize = 0;

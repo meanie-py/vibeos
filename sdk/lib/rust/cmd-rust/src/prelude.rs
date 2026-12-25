@@ -10,14 +10,14 @@ pub type size_t = usize;
 pub use core::ptr::{addr_of, addr_of_mut};
 
 // ================= debug ======================================================================
-// reactos/debug.h DPRINT/UNIMPLEMENTED — no-op MACROS, never out-of-line fns
+// reactos/debug.h DPRINT/UNIMPLEMENTED — MACROS, never out-of-line fns
 // (field manual §9.65: an out-of-line no-op is an optimization barrier). debug_macros.py
 // rewrites C's bare `UNIMPLEMENTED;` to `UNIMPLEMENTED!()`, so the prelude must have it.
-// DPRINT1 PRINTS in this DBG=1 tree, kernel and user mode alike: it comes from
+// DPRINT1 and UNIMPLEMENTED PRINT in this DBG=1 tree, kernel and user mode alike: it comes from
 // win32macros-rust with the other macros.
 #[macro_export] macro_rules! DPRINT  { ($($arg:tt)*) => { ::win32macros_rust::DBG_TYPECHECK!($($arg)*) }; }
-#[macro_export] macro_rules! UNIMPLEMENTED { ($($arg:tt)*) => {{}}; }
-#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { ($($arg:tt)*) => {{}}; }
+#[macro_export] macro_rules! UNIMPLEMENTED { () => { ::win32macros_rust::UNIMPLEMENTED!() }; }
+#[macro_export] macro_rules! UNIMPLEMENTED_ONCE { () => {{ static __WARNED: ::core::sync::atomic::AtomicBool = ::core::sync::atomic::AtomicBool::new(false); if !__WARNED.swap(true, ::core::sync::atomic::Ordering::Relaxed) { $crate::UNIMPLEMENTED!() } }}; }
 pub use crate::{DPRINT, UNIMPLEMENTED, UNIMPLEMENTED_ONCE};
 
 // ================= CRT ========================================================================
@@ -122,6 +122,7 @@ extern "C" {
     pub fn _getdrive() -> ::core::ffi::c_int; // msvcrt-sys/src/bindgen_i386.rs
     pub fn _pclose(file: *mut FILE) -> i32; // msvcrt-crt-rust/src/msvcrt/process.rs
     pub fn _vswprintf(str_: *mut u16, format: *const u16, args: *mut u8) -> i32; // msvcrt-crt-rust/src/printf_shells.rs
+    pub fn _vsnwprintf(str_: *mut u16, count: usize, format: *const u16, args: *mut u8) -> i32; // msvcrt.spec
     pub fn _wcsdup(arg1: *const wchar_t) -> *mut wchar_t; // msvcrt-sys/src/bindgen_i386.rs
     pub fn _wcsnicmp(a: *const u16, b: *const u16, n: usize) -> c_int; // desk-rust/src/prelude.rs
     pub fn _wcsupr(s: LPWSTR) -> LPWSTR; // shell32-rust/src/prelude.rs
@@ -613,7 +614,7 @@ pub type STARTUPINFO = STARTUPINFOW;
 pub type WIN32_FIND_DATA = WIN32_FIND_DATAW;
 // ==== end UNICODE TCHAR family ====
 
-// ==== port variadic: C-variadic entry points, trampolines in the module's rust_varargs_shim.c (generated -- `rustconv port integrate`) ====
+// ==== port variadic: C-variadic entry points, va_entry! thunks in the crate's src/va_entries.rs (generated -- `rustconv port integrate`) ====
 extern "C" {
     pub fn CmdTrace(type_0: INT, file: LPCSTR, line: INT, func: LPCSTR, fmt: LPCSTR, ...);
     pub fn ConFormatMessage(Stream: PCON_STREAM, MessageId: DWORD, ...);

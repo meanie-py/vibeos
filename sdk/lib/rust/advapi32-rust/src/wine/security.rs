@@ -1803,7 +1803,7 @@ pub unsafe extern "system" fn PrivilegeCheck(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetSecurityInfoExA(
+pub extern "system" fn GetSecurityInfoExA(
     hObject: HANDLE,
     ObjectType: SE_OBJECT_TYPE,
     SecurityInfo: SECURITY_INFORMATION,
@@ -1818,7 +1818,7 @@ pub unsafe extern "system" fn GetSecurityInfoExA(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn GetSecurityInfoExW(
+pub extern "system" fn GetSecurityInfoExW(
     hObject: HANDLE,
     ObjectType: SE_OBJECT_TYPE,
     SecurityInfo: SECURITY_INFORMATION,
@@ -2380,7 +2380,7 @@ unsafe fn ParseStringAclToAcl(
             } else {
                 core::ptr::null_mut()
             };
-            if ParseStringSidToSid(StringAcl, psid, &mut sidlen) != 0 {
+            if ParseStringSidToSid(StringAcl, b')' as WCHAR, psid, &mut sidlen) != 0 {
                 while *StringAcl != 0 && *StringAcl != ')' as u16 {
                     StringAcl = StringAcl.add(1);
                 }
@@ -2478,7 +2478,7 @@ unsafe fn ParseStringSecurityDescriptorToSecurityDescriptor(
                 'O' => {
                     let mut bytes: DWORD = 0;
 
-                    if ParseStringSidToSid(tok, lpNext as PSID, &mut bytes) == 0 {
+                    if ParseStringSidToSid(tok, 0, lpNext as PSID, &mut bytes) == 0 {
                         break 'lend;
                     }
 
@@ -2493,7 +2493,7 @@ unsafe fn ParseStringSecurityDescriptorToSecurityDescriptor(
                 'G' => {
                     let mut bytes: DWORD = 0;
 
-                    if ParseStringSidToSid(tok, lpNext as PSID, &mut bytes) == 0 {
+                    if ParseStringSidToSid(tok, 0, lpNext as PSID, &mut bytes) == 0 {
                         break 'lend;
                     }
 
@@ -3149,11 +3149,11 @@ pub unsafe extern "system" fn ConvertStringSidToSidW(StringSid: LPCWSTR, Sid: *m
         SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
     } else if StringSid.is_null() || Sid.is_null() {
         SetLastError(ERROR_INVALID_PARAMETER);
-    } else if ParseStringSidToSid(StringSid, core::ptr::null_mut(), &mut cBytes) != 0 {
+    } else if ParseStringSidToSid(StringSid, 0, core::ptr::null_mut(), &mut cBytes) != 0 {
         let pSid: PSID = LocalAlloc(0, cBytes as _) as PSID;
         *Sid = pSid;
 
-        bret = ParseStringSidToSid(StringSid, pSid, &mut cBytes);
+        bret = ParseStringSidToSid(StringSid, 0, pSid, &mut cBytes);
         if bret == 0 {
             LocalFree(*Sid as _);
         }
@@ -3522,11 +3522,11 @@ pub unsafe extern "system" fn DuplicateToken(
         DuplicateTokenHandle,
     )
 }
-unsafe fn ComputeStringSidSize(StringSid: LPCWSTR) -> DWORD {
+unsafe fn ComputeStringSidSize(StringSid: LPCWSTR, Stop: WCHAR) -> DWORD {
     let mut StringSid = StringSid;
     if *StringSid.offset(0) == 'S' as u16 && *StringSid.offset(1) == '-' as u16 {
         let mut ctok: i32 = 0;
-        while *StringSid != 0 {
+        while *StringSid != 0 && *StringSid != Stop {
             if *StringSid == '-' as u16 {
                 ctok += 1;
             }
@@ -3562,7 +3562,15 @@ unsafe fn ComputeStringSidSize(StringSid: LPCWSTR) -> DWORD {
 
     GetSidLengthRequired(0)
 }
-unsafe fn ParseStringSidToSid(StringSid: LPCWSTR, pSid: PSID, cBytes: LPDWORD) -> BOOL {
+/// Parses the SID at the start of `StringSid`, which ends at the terminator or at `Stop`:
+/// `)` inside an ACE, 0 for a SID on its own. The C always read to the terminator, so an ACE
+/// with a written-out SID took every later ACE into its SID, and only worked as the last one.
+unsafe fn ParseStringSidToSid(
+    StringSid: LPCWSTR,
+    Stop: WCHAR,
+    pSid: PSID,
+    cBytes: LPDWORD,
+) -> BOOL {
     let mut bret: BOOL = 0;
     let pisid: *mut SID = pSid as *mut SID;
     let mut StringSid = StringSid;
@@ -3581,7 +3589,7 @@ unsafe fn ParseStringSidToSid(StringSid: LPCWSTR, pSid: PSID, cBytes: LPDWORD) -
             break 'lend;
         }
 
-        *cBytes = ComputeStringSidSize(StringSid);
+        *cBytes = ComputeStringSidSize(StringSid, Stop);
         if pisid.is_null() {
             return 1;
         }
@@ -3603,7 +3611,7 @@ unsafe fn ParseStringSidToSid(StringSid: LPCWSTR, pSid: PSID, cBytes: LPDWORD) -
 
             (*pisid).SubAuthorityCount = csubauth as u8;
 
-            while *StringSid != 0 && *StringSid != b'-' as u16 {
+            while *StringSid != 0 && *StringSid != Stop && *StringSid != b'-' as u16 {
                 StringSid = StringSid.add(1);
             }
             if *StringSid == b'-' as u16 {
@@ -3618,18 +3626,20 @@ unsafe fn ParseStringSidToSid(StringSid: LPCWSTR, pSid: PSID, cBytes: LPDWORD) -
             (*pisid).IdentifierAuthority.Value[3] = ((identAuth & 0xff0000) >> 16) as u8;
             (*pisid).IdentifierAuthority.Value[2] = ((identAuth & 0xff000000) >> 24) as u8;
 
-            while *StringSid != 0 && *StringSid != b'-' as u16 {
+            while *StringSid != 0 && *StringSid != Stop && *StringSid != b'-' as u16 {
                 StringSid = StringSid.add(1);
             }
             if *StringSid == b'-' as u16 {
                 StringSid = StringSid.add(1);
             }
 
-            while *StringSid != 0 {
-                *(*pisid).SubAuthority.as_mut_ptr().add(i as usize) = atoiW(StringSid) as u32;
+            while *StringSid != 0 && *StringSid != Stop {
+                // Unsigned: atoiW, as in the C, has no room for a sub-authority of 2^31 or more.
+                *(*pisid).SubAuthority.as_mut_ptr().add(i as usize) =
+                    strtoulW(StringSid, core::ptr::null_mut(), 10);
                 i += 1;
 
-                while *StringSid != 0 && *StringSid != b'-' as u16 {
+                while *StringSid != 0 && *StringSid != Stop && *StringSid != b'-' as u16 {
                     StringSid = StringSid.add(1);
                 }
                 if *StringSid == b'-' as u16 {
@@ -3776,7 +3786,7 @@ pub unsafe extern "system" fn GetWindowsAccountDomainSid(
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn EqualDomainSid(
+pub extern "system" fn EqualDomainSid(
     pSid1: PSID,
     pSid2: PSID,
     pfEqual: *mut BOOL,

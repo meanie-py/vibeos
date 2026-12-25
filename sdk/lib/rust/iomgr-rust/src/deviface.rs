@@ -121,6 +121,7 @@ unsafe fn IopBuildSymbolicLink(
     let mut MungedDeviceString: _UNICODE_STRING = core::mem::zeroed();
     let Status = RtlDuplicateUnicodeString(0, DeviceString, &mut MungedDeviceString);
     if Status < 0 {
+        DPRINT1!("RtlDuplicateUnicodeString() failed, Status 0x%08lx\n", Status);
         return Status;
     }
 
@@ -141,6 +142,7 @@ unsafe fn IopBuildSymbolicLink(
     SymbolicLink.MaximumLength = Length;
     SymbolicLink.Buffer = ExAllocatePoolWithTag(PagedPool, SymbolicLink.MaximumLength as _, TAG_IO) as *mut u16;
     if SymbolicLink.Buffer.is_null() {
+        DPRINT1!("ExAllocatePoolWithTag() failed\n");
         RtlFreeUnicodeString(&mut MungedDeviceString);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
@@ -181,30 +183,38 @@ unsafe fn IopSeparateSymbolicLink(
     ReferenceStringPresent: PBOOLEAN,
     InterfaceClassGuid: LPGUID,
 ) -> NTSTATUS {
-    if RtlPrefixUnicodeString(&raw const KERNEL_MODE_PREFIX, SymbolicLinkName, 0u8) == 0 &&
-       RtlPrefixUnicodeString(&raw const USER_MODE_PREFIX, SymbolicLinkName, 0u8) == 0 {
+    if SymbolicLinkName.is_null() {
         return STATUS_INVALID_PARAMETER;
     }
+    // SAFETY: the interface routines supply a stable kernel descriptor
+    // or their own duplicate. Return byte offsets, never the borrowed slice.
+    let name = *SymbolicLinkName;
+    let parts = kernel_safety::UnicodeParts {
+        buffer: name.Buffer,
+        length: name.Length,
+        maximum_length: name.MaximumLength,
+    };
+    let Ok(Some(ReferenceStringOffset)) = parts.with_units(|units| {
+        let rest = units.strip_prefix(&KERNEL_MODE_PREFIX_BUF)
+            .or_else(|| units.strip_prefix(&USER_MODE_PREFIX_BUF))?;
+        // The native parser treats a leading separator as no reference.
+        let split = rest.iter().position(|&ch| ch == 0x5c)
+            .filter(|&index| index != 0)
+            .unwrap_or(rest.len());
+        if split < GUID_STRING_CHARS + 1 {
+            return None;
+        }
+        // Bounded by the counted byte length, which fits in a USHORT.
+        Some((split * core::mem::size_of::<u16>()) as u16)
+    }) else {
+        DPRINT1!("Invalid link name %wZ\n", SymbolicLinkName);
+        return STATUS_INVALID_PARAMETER;
+    };
 
     let mut LinkNameNoPrefix: _UNICODE_STRING = core::mem::zeroed();
-    LinkNameNoPrefix.Buffer = (*SymbolicLinkName).Buffer.add((KERNEL_MODE_PREFIX.Length / 2) as usize);
-    LinkNameNoPrefix.Length = (*SymbolicLinkName).Length - KERNEL_MODE_PREFIX.Length;
+    LinkNameNoPrefix.Buffer = name.Buffer.add(KERNEL_MODE_PREFIX_BUF.len());
+    LinkNameNoPrefix.Length = name.Length - core::mem::size_of_val(&KERNEL_MODE_PREFIX_BUF) as u16;
     LinkNameNoPrefix.MaximumLength = LinkNameNoPrefix.Length;
-
-    let mut ReferenceStringOffset = 0u16;
-    for i in 0..(LinkNameNoPrefix.Length / 2) {
-        if *LinkNameNoPrefix.Buffer.add(i as usize) == b'\\' as u16 {
-            ReferenceStringOffset = i * 2;
-            break;
-        }
-    }
-    if ReferenceStringOffset == 0 {
-        ReferenceStringOffset = LinkNameNoPrefix.Length;
-    }
-
-    if ReferenceStringOffset < (GUID_STRING_BYTES + 2) as u16 {
-        return STATUS_INVALID_PARAMETER;
-    }
 
     let mut ReferenceStringReal: _UNICODE_STRING = core::mem::zeroed();
     ReferenceStringReal.Buffer = LinkNameNoPrefix.Buffer.add((ReferenceStringOffset / 2) as usize);
@@ -217,8 +227,8 @@ unsafe fn IopSeparateSymbolicLink(
     GuidStringReal.MaximumLength = GuidStringReal.Length;
 
     if !PrefixString.is_null() {
-        (*PrefixString).Buffer = (*SymbolicLinkName).Buffer;
-        (*PrefixString).Length = KERNEL_MODE_PREFIX.Length;
+        (*PrefixString).Buffer = name.Buffer;
+        (*PrefixString).Length = core::mem::size_of_val(&KERNEL_MODE_PREFIX_BUF) as u16;
         (*PrefixString).MaximumLength = (*PrefixString).Length;
     }
 
@@ -249,6 +259,7 @@ unsafe fn IopSeparateSymbolicLink(
     if !InterfaceClassGuid.is_null() {
         let Status = RtlGUIDFromString(&mut GuidStringReal, InterfaceClassGuid);
         if Status < 0 {
+            DPRINT1!("RtlGUIDFromString() failed, Status 0x%08lx\n", Status);
             return Status;
         }
     }
@@ -276,6 +287,7 @@ unsafe fn IopOpenOrCreateSymbolicLinkSubKeys(
 
     let mut Status = RtlDuplicateUnicodeString(0, SymbolicLinkName, &mut SymbolicLink);
     if Status < 0 {
+        DPRINT1!("RtlDuplicateUnicodeString() failed, Status 0x%08lx\n", Status);
         return Status;
     }
 
@@ -289,6 +301,7 @@ unsafe fn IopOpenOrCreateSymbolicLinkSubKeys(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to separate symbolic link %wZ, Status 0x%08lx\n", core::ptr::addr_of!(SymbolicLink), Status);
         RtlFreeUnicodeString(&mut SymbolicLink);
         return Status;
     }
@@ -328,6 +341,7 @@ unsafe fn IopOpenOrCreateSymbolicLinkSubKeys(
     }
 
     if Status < 0 {
+        DPRINT1!("Failed to create or open %wZ, Status 0x%08lx\n", core::ptr::addr_of!(SymbolicLink), Status);
         RtlFreeUnicodeString(&mut SymbolicLink);
         return Status;
     }
@@ -351,6 +365,7 @@ unsafe fn IopOpenOrCreateSymbolicLinkSubKeys(
     }
 
     if Status < 0 {
+        DPRINT1!("Failed to create or open %wZ, Status 0x%08lx\n", core::ptr::addr_of!(ReferenceString), Status);
         if !DeviceKeyHandle.is_null() {
             ZwClose(DeviceKeyHandle);
         }
@@ -426,6 +441,7 @@ unsafe fn OpenRegistryHandlesFromSymbolicLink(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to parse symbolic link %wZ, Status 0x%08lx\n", SymbolicLinkName, Status);
         return Status;
     }
 
@@ -436,6 +452,7 @@ unsafe fn OpenRegistryHandlesFromSymbolicLink(
         DesiredAccess | KEY_ENUMERATE_SUB_KEYS,
     );
     if Status < 0 {
+        DPRINT1!("Failed to open %wZ, Status 0x%08lx\n", core::ptr::addr_of!(BaseKeyU), Status);
         return Status;
     }
 
@@ -655,11 +672,13 @@ pub unsafe extern "system" fn IoGetDeviceInterfaceAlias(
     let mut kvInfo: PKEY_VALUE_FULL_INFORMATION = core::ptr::null_mut();
 
     if SymbolicLinkName.is_null() || AliasInterfaceClassGuid.is_null() {
+        DPRINT1!("IoGetDeviceInterfaceAlias() invalid symbolic link or alias class GUID\n");
         return STATUS_INVALID_PARAMETER;
     }
 
     let mut Status = RtlStringFromGUID(AliasInterfaceClassGuid, &mut AliasGuidString);
     if Status < 0 {
+        DPRINT1!("RtlStringFromGUID() failed, Status 0x%08lx\n", Status);
         return Status;
     }
 
@@ -671,6 +690,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaceAlias(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to open device instance key for %wZ, Status 0x%08lx\n", SymbolicLinkName, Status);
         RtlFreeUnicodeString(&mut AliasGuidString);
         return Status;
     }
@@ -684,11 +704,13 @@ pub unsafe extern "system" fn IoGetDeviceInterfaceAlias(
     Status = IopGetRegistryValue(DeviceKey, DEVICE_INSTANCE_W.as_ptr() as PWSTR, &mut kvInfo);
     ZwClose(DeviceKey);
     if Status < 0 {
+        DPRINT1!("Failed get device instance value, Status 0x%08lx\n", Status);
         RtlFreeUnicodeString(&mut AliasGuidString);
         return Status;
     }
 
     if (*kvInfo).Type != REG_SZ || (*kvInfo).DataLength == 0 || (*kvInfo).DataLength > MAXUSHORT as u32 {
+        DPRINT1!("Wrong or empty instance value\n");
         RtlFreeUnicodeString(&mut AliasGuidString);
         return STATUS_INVALID_PARAMETER;
     }
@@ -708,6 +730,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaceAlias(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to separate symbolic link %wZ, Status 0x%08lx\n", SymbolicLinkName, Status);
         RtlFreeUnicodeString(&mut AliasGuidString);
         return Status;
     }
@@ -722,6 +745,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaceAlias(
         &mut AliasSymbolicLink,
     );
     if Status < 0 {
+        DPRINT1!("Failed to build alias symbolic link, Status 0x%08lx\n", Status);
         RtlFreeUnicodeString(&mut AliasGuidString);
         return Status;
     }
@@ -734,6 +758,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaceAlias(
         &mut AliasInstanceKey,
     );
     if Status < 0 {
+        DPRINT1!("Failed to open alias symbolic link key, Status 0x%08lx\n", Status);
         RtlFreeUnicodeString(&mut AliasSymbolicLink);
         RtlFreeUnicodeString(&mut AliasGuidString);
         return Status;
@@ -867,6 +892,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
 
                 Status = ZwQueryValueKey(DeviceKey, &mut DeviceInstanceName, 2, PartialInfo as PVOID, NeededLength, &mut NeededLength);
                 if Status < 0 {
+                    DPRINT1!("ZwQueryValueKey #2 failed (%x)\n", Status);
                     ExFreePool(PartialInfo as PVOID);
                     break;
                 }
@@ -957,6 +983,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                     }
                     continue;
                 } else if Status < 0 {
+                    DPRINT1!("ZwOpenKey() failed with status 0x%08lx\n", Status);
                     break;
                 }
 
@@ -980,11 +1007,13 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
 
                     Status = ZwQueryValueKey(ControlKey, &mut LinkedName, 2, PartialInfo as PVOID, NeededLength, &mut NeededLength);
                     if Status < 0 {
+                        DPRINT1!("ZwQueryValueKey #2 failed (%x)\n", Status);
                         ExFreePool(PartialInfo as PVOID);
                         break;
                     }
 
                     if (*PartialInfo).Type != REG_DWORD || (*PartialInfo).DataLength != 4 {
+                        DPRINT1!("Bad registry read\n");
                         ExFreePool(PartialInfo as PVOID);
                         break;
                     }
@@ -1009,6 +1038,7 @@ pub unsafe extern "system" fn IoGetDeviceInterfaces(
                         continue;
                     }
                 } else {
+                    DPRINT1!("ZwQueryValueKey #1 failed (%x)\n", Status);
                     break;
                 }
             }
@@ -1211,11 +1241,15 @@ pub unsafe extern "system" fn IoRegisterDeviceInterface(
     }
 
     if !ReferenceString.is_null() {
-        for i in 0..((*ReferenceString).Length / 2) as usize {
-            let ch = *(*ReferenceString).Buffer.add(i);
-            if ch == b'\\' as u16 || ch == b'/' as u16 {
-                return STATUS_INVALID_DEVICE_REQUEST;
-            }
+        // SAFETY: this optional driver-supplied kernel name stays readable
+        // and unchanged through the validation pass, before opening keys.
+        let reference = kernel_safety::UnicodeParts {
+            buffer: (*ReferenceString).Buffer,
+            length: (*ReferenceString).Length,
+            maximum_length: (*ReferenceString).MaximumLength,
+        };
+        if reference.with_units(|s| s.iter().any(|&ch| matches!(ch, 0x5c | 0x2f))) != Ok(false) {
+            return STATUS_INVALID_DEVICE_REQUEST;
         }
     }
 
@@ -1445,6 +1479,7 @@ pub unsafe extern "system" fn IoRegisterDeviceInterface(
     };
 
     if SymLinkStatus < 0 {
+        DPRINT1!("IoCreateSymbolicLink() failed with status 0x%08lx\n", SymLinkStatus);
         ZwClose(SubKey);
         ZwClose(InterfaceKey);
         ZwClose(ClassKey);
@@ -1475,6 +1510,7 @@ pub unsafe extern "system" fn IoRegisterDeviceInterface(
     if Status >= 0 {
         *(*SymbolicLinkName).Buffer.add(1) = b'?' as u16;
     } else {
+        DPRINT1!("ZwSetValueKey() failed with status 0x%08lx\n", Status);
         ExFreePool((*SymbolicLinkName).Buffer as PVOID);
     }
 
@@ -1499,6 +1535,7 @@ pub unsafe extern "system" fn IoSetDeviceInterfaceState(
     Enable: BOOLEAN,
 ) -> NTSTATUS {
     let SymbolicLinkName = opaque_ptr(SymbolicLinkName);
+    let mut encoded_instance: _UNICODE_STRING = core::mem::zeroed();
     let mut GuidString: _UNICODE_STRING = core::mem::zeroed();
     let mut InstanceHandle = core::ptr::null_mut();
     let mut ControlHandle = core::ptr::null_mut();
@@ -1506,56 +1543,28 @@ pub unsafe extern "system" fn IoSetDeviceInterfaceState(
     let mut DeviceInstance: _UNICODE_STRING = core::mem::zeroed();
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut DeviceGuid: GUID = core::mem::zeroed();
-    // L"\\??\\" — 4 wide chars, Length = 8
-    const DOSDEV1_W: [u16; 5] = [0x5C, 0x3F, 0x3F, 0x5C, 0];
-    let mut DosDevicesPrefix1: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: DOSDEV1_W.as_ptr() as *mut u16,
-    };
-    // L"\\\\?\\" — 4 wide chars, Length = 8
-    const DOSDEV2_W: [u16; 5] = [0x5C, 0x5C, 0x3F, 0x5C, 0];
-    let mut DosDevicesPrefix2: _UNICODE_STRING = _UNICODE_STRING {
-        Length: 8,
-        MaximumLength: 10,
-        Buffer: DOSDEV2_W.as_ptr() as *mut u16,
-    };
-
-    if SymbolicLinkName.is_null() {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    if RtlPrefixUnicodeString(&DosDevicesPrefix1, SymbolicLinkName, 0u8) == 0 &&
-       RtlPrefixUnicodeString(&DosDevicesPrefix2, SymbolicLinkName, 0u8) == 0 {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    let mut LinkNameNoPrefix: _UNICODE_STRING = core::mem::zeroed();
-    LinkNameNoPrefix.Buffer = (*SymbolicLinkName).Buffer.add((DosDevicesPrefix1.Length / 2) as usize);
-    LinkNameNoPrefix.Length = (*SymbolicLinkName).Length - DosDevicesPrefix1.Length;
-    LinkNameNoPrefix.MaximumLength = LinkNameNoPrefix.Length;
-
-    let mut ReferenceStringOffset = 0u16;
-    for i in 0..(LinkNameNoPrefix.Length / 2) {
-        if *LinkNameNoPrefix.Buffer.add(i as usize) == b'\\' as u16 {
-            ReferenceStringOffset = i * 2;
-            break;
-        }
-    }
-    if ReferenceStringOffset == 0 {
-        ReferenceStringOffset = LinkNameNoPrefix.Length;
-    }
-
-    if ReferenceStringOffset < (GUID_STRING_BYTES + 2) as u16 {
-        return STATUS_INVALID_PARAMETER;
-    }
-
-    GuidString.Buffer = LinkNameNoPrefix.Buffer.add(((ReferenceStringOffset - GUID_STRING_BYTES as u16) / 2) as usize);
-    GuidString.Length = GUID_STRING_BYTES as u16;
-    GuidString.MaximumLength = GuidString.Length;
-
-    let mut Status = RtlGUIDFromString(&mut GuidString, &mut DeviceGuid);
+    // Use the same checked boundaries as the registry-key path. The
+    // descriptor points at the caller's kernel name until the private copy.
+    let mut Status = IopSeparateSymbolicLink(
+        SymbolicLinkName,
+        core::ptr::null_mut(),
+        &mut encoded_instance,
+        &mut GuidString,
+        core::ptr::null_mut(),
+        core::ptr::null_mut(),
+        &mut DeviceGuid,
+    );
     if Status < 0 {
+        // The GUID text is only filled in once the name has the right form.
+        if GuidString.Length != 0 {
+            DPRINT1!(
+                "RtlGUIDFromString() invalid GUID '%wZ' in link name '%wZ'\n",
+                core::ptr::addr_of!(GuidString),
+                SymbolicLinkName
+            );
+        } else {
+            DPRINT1!("IoSetDeviceInterfaceState() invalid link name '%wZ'\n", SymbolicLinkName);
+        }
         return Status;
     }
 
@@ -1595,6 +1604,7 @@ pub unsafe extern "system" fn IoSetDeviceInterfaceState(
     );
     ZwClose(InstanceHandle);
     if Status < 0 {
+        DPRINT1!("Failed to create the Control subkey\n");
         return Status;
     }
 
@@ -1616,11 +1626,13 @@ pub unsafe extern "system" fn IoSetDeviceInterfaceState(
     );
     ZwClose(ControlHandle);
     if Status < 0 {
+        DPRINT1!("Failed to write the Linked value\n");
         return Status;
     }
 
-    DeviceInstance.Length = ((GuidString.Buffer as usize - LinkNameNoPrefix.Buffer as usize) / 2 - 1) as u16 * 2;
+    DeviceInstance.Length = encoded_instance.Length;
     if DeviceInstance.Length == 0 {
+        DPRINT1!("No device instance in link name '%wZ'\n", SymbolicLinkName);
         return STATUS_OBJECT_NAME_NOT_FOUND;
     }
 
@@ -1631,7 +1643,7 @@ pub unsafe extern "system" fn IoSetDeviceInterfaceState(
     }
 
     core::ptr::copy_nonoverlapping(
-        LinkNameNoPrefix.Buffer as *const u8,
+        encoded_instance.Buffer as *const u8,
         DeviceInstance.Buffer as *mut u8,
         DeviceInstance.Length as usize,
     );
@@ -1645,6 +1657,10 @@ pub unsafe extern "system" fn IoSetDeviceInterfaceState(
     let PhysicalDeviceObject = IopGetDeviceObjectFromDeviceInstance(&mut DeviceInstance);
 
     if PhysicalDeviceObject.is_null() {
+        DPRINT1!(
+            "IopGetDeviceObjectFromDeviceInstance failed to find device object for %wZ\n",
+            core::ptr::addr_of!(DeviceInstance)
+        );
         ExFreePoolWithTag(DeviceInstance.Buffer as PVOID, TAG_IO);
         return STATUS_OBJECT_NAME_NOT_FOUND;
     }

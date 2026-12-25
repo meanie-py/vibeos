@@ -360,15 +360,15 @@ unsafe extern "system" fn KeyboardDeviceCallout(
 pub unsafe extern "system" fn InitKeyboardImpl() -> NTSTATUS {
     RtlZeroMemory(
         core::ptr::addr_of_mut!(gafAsyncKeyState) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*(&raw const gafAsyncKeyState)),
+        core::mem::size_of::<[u8; 64]>(),
     );
     RtlZeroMemory(
         core::ptr::addr_of_mut!(gafAsyncKeyStateRecentDown) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*(&raw const gafAsyncKeyStateRecentDown)),
+        core::mem::size_of::<[u8; 32]>(),
     );
     RtlZeroMemory(
         core::ptr::addr_of_mut!(gKeyboardInfo) as *mut core::ffi::c_void,
-        core::mem::size_of_val(&*(&raw const gKeyboardInfo)),
+        core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_ATTRIBUTES>(),
     );
     // AT-101 with 12 F-keys unless the firmware says otherwise. Upstream e67f8b0d72d dropped
     // these defaults, leaving Type 0 when the firmware lists no keyboard (UEFI, arm64).
@@ -497,9 +497,9 @@ pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
         // LEDs match what the keys will now do (upstream leaves that to its LED sync thread,
         // which needs the device-list RIT).
         gIndicators.UnitId = 0;
-        kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32, core::ptr::null_mut(), 0);
+        kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_SET_INDICATORS, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_INDICATOR_PARAMETERS>() as u32, core::ptr::null_mut(), 0);
     } else {
-        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of_val(&*(&raw const gIndicators)) as u32);
+        Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_INDICATORS, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gIndicators) as *mut _, core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_INDICATOR_PARAMETERS>() as u32);
         if !NT_SUCCESS(Status) {
             gIndicators.LedFlags = 0;
             gIndicators.UnitId = 0;
@@ -522,7 +522,7 @@ pub unsafe extern "system" fn UserInitKeyboard(hKeyboardDevice: HANDLE) {
         (gIndicators.LedFlags & KEYBOARD_SCROLL_LOCK_ON as u16) as i32,
     );
 
-    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_ATTRIBUTES, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _, core::mem::size_of_val(&*(&raw const gKeyboardInfo)) as u32);
+    Status = kbd_ioctl(hKeyboardDevice, IOCTL_KEYBOARD_QUERY_ATTRIBUTES, core::ptr::null_mut(), 0, core::ptr::addr_of_mut!(gKeyboardInfo) as *mut _, core::mem::size_of::<win32k_sys::win32k::_KEYBOARD_ATTRIBUTES>() as u32);
 
     if !NT_SUCCESS(Status) {}
 
@@ -1204,9 +1204,11 @@ unsafe fn IntTranslateKbdMessage_impl(lpMsg: LPMSG, flags: UINT) -> BOOL {
         );
         if !pDefKL.is_null() {
             (*(*pti).pClientInfo).hKL = (*pDefKL).hkl;
+            crate::wow64::Wow64SyncClientInfo(pti);
             pKbdTbl = (*(*pDefKL).spkf).pKbdTbl;
         } else {
             (*(*pti).pClientInfo).hKL = core::ptr::null_mut();
+            crate::wow64::Wow64SyncClientInfo(pti);
             pKbdTbl = core::ptr::null_mut();
         }
     } else {
@@ -1717,7 +1719,7 @@ unsafe fn UserRawInputProcessKeyboardInput(
     let hRawInput = crate::rawinput::UserCreateRawInput(
         pti,
         RIM_TYPEKEYBOARD,
-        pDeviceInfo as HANDLE,
+        crate::rawinput::RawInputDeviceHandle(pDeviceInfo),
         wParam,
         &kb as *const RAWKEYBOARD as *const c_void,
         core::mem::size_of::<RAWKEYBOARD>() as UINT,
@@ -1968,11 +1970,12 @@ unsafe fn NtUserToUnicodeEx_impl(
     }
 
     pwszBuff = ExAllocatePoolWithTag(NonPagedPool, (core::mem::size_of::<WCHAR>() as INT * cchBuff) as _, TAG_STRING) as PWCHAR;
-    if pwszBuff.is_null() {
+    // SAFETY: the translation writes this scratch buffer and the caller receives a copy.
+    let Some(pwszBuff) = kernel_safety::PoolBuffer::adopt(pwszBuff, TAG_STRING, ExFreePoolWithTag) else {
         ERR!("ExAllocatePoolWithTag failed\n");
         return 0;
-    }
-    RtlZeroMemory(pwszBuff as *mut c_void, core::mem::size_of::<WCHAR>() * cchBuff as usize);
+    };
+    RtlZeroMemory(pwszBuff.as_ptr() as *mut c_void, core::mem::size_of::<WCHAR>() * cchBuff as usize);
 
     UserEnterExclusive(); // Note: We modify wchDead static variable
 
@@ -1988,18 +1991,18 @@ unsafe fn NtUserToUnicodeEx_impl(
     if !pKl.is_null() {
         iRet = IntToUnicodeEx(
             wVirtKey, wScanCode, afKeyState.as_mut_ptr(),
-            pwszBuff, cchBuff, wFlags, (*(*pKl).spkf).pKbdTbl,
+            pwszBuff.as_ptr(), cchBuff, wFlags, (*(*pKl).spkf).pKbdTbl,
         );
 
         if iRet != 0 {
-            Status = _MmCopyToCaller(pwszBuffUnsafe as *mut c_void, pwszBuff as *const c_void, (cchBuff * core::mem::size_of::<WCHAR>() as INT) as ULONG);
+            Status = _MmCopyToCaller(pwszBuffUnsafe as *mut c_void, pwszBuff.as_ptr() as *const c_void, (cchBuff * core::mem::size_of::<WCHAR>() as INT) as ULONG);
         }
     } else {
         ERR!("No keyboard layout ?!\n");
         Status = STATUS_INVALID_HANDLE;
     }
 
-    ExFreePoolWithTag(pwszBuff as *mut c_void, TAG_STRING);
+    drop(pwszBuff);
 
     if !NT_SUCCESS(Status) {
         iRet = 0;

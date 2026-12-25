@@ -120,6 +120,15 @@ pub unsafe extern "system" fn NtUserInitializeClientPfnArrays(
 ) -> NTSTATUS {
     let mut Status: NTSTATUS = STATUS_SUCCESS;
 
+    // A WoW64 guest: wow64.dll keeps the 32-bit proc tables on its side and passes
+    // only where the guest's user32 is, for the system classes (wow64.rs client_module).
+    if pfnClientA.is_null() && crate::wow64::IsWow64Process() {
+        UserEnterExclusive();
+        crate::wow64::set_guest_user32(crate::misc::GetW32ProcessInfo(), hmodUser);
+        UserLeave();
+        return STATUS_SUCCESS;
+    }
+
     if ClientPfnInit != 0 {
         // The global tables are set. A user32 of another build (an x86-64 guest
         // on arm64) keeps its own: see pfnclient.rs.
@@ -184,7 +193,7 @@ pub unsafe extern "system" fn NtUserInitializeClientPfnArrays(
         ) || !crate::copy::capture_from_user(
             core::ptr::addr_of_mut!((*gpsi).aStoCidPfn) as *mut core::ffi::c_void,
             pfnClientW as *const core::ffi::c_void,
-            core::mem::size_of_val(&(*gpsi).aStoCidPfn),
+            core::mem::size_of::<[WNDPROC; 7]>(),
         ) {
             Status = STATUS_ACCESS_VIOLATION;
         } else {
@@ -427,7 +436,7 @@ pub unsafe extern "system" fn NtUserProcessConnect(
     let W32Process: PPROCESSINFO;
 
     if pUserConnect.is_null()
-        || Size as usize != core::mem::size_of_val(&*pUserConnect)
+        || Size as usize != core::mem::size_of::<USERCONNECT>()
     {
         return STATUS_UNSUCCESSFUL;
     }

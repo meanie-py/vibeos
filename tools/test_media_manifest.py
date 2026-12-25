@@ -128,14 +128,24 @@ def test_a_build_carrying_payload_rostests_is_refused_not_filtered():
         },
     }
     assert m.committed(clean, "amd64") is clean
-    dirty = json.loads(json.dumps(clean))
-    dirty["cds"]["livecd"]["entries"].append(
+    # The gate's own user32_winetest (gate_child's i386 `--winetests user32`) is a local
+    # stage like kmtests (filtered by without_local_stages), not a reason to refuse the list.
+    gate = json.loads(json.dumps(clean))
+    gate["cds"]["livecd"]["entries"].append(
         [
             "reactos/syswow64/user32_winetest.exe",
             "repo:build-i386/modules/rostests/winetests/user32/user32_winetest.exe",
         ]
     )
-    with pytest.raises(m.MediaError, match=r"winetests.*ENABLE_ROSTESTS_APITESTS=OFF"):
+    assert m.committed(gate, "amd64") == gate
+    dirty = json.loads(json.dumps(clean))
+    dirty["cds"]["livecd"]["entries"].append(
+        [
+            "reactos/syswow64/msxml3_winetest.exe",
+            "repo:build-i386/modules/rostests/winetests/msxml3/msxml3_winetest.exe",
+        ]
+    )
+    with pytest.raises(m.MediaError, match=r"winetests.*--reconcile-sticky"):
         m.committed(dirty, "amd64")
 
 
@@ -196,3 +206,15 @@ def test_a_write_that_would_drop_a_whole_staged_directory_is_refused():
     # a few entries going is an ordinary removal, not a missing stage
     have["cds"]["livecd"]["entries"] = have["cds"]["livecd"]["entries"][-4:]
     assert m.vanished_dirs(have, want) == []
+
+
+def test_a_stage_gone_from_a_directory_that_keeps_other_entries_is_seen():
+    # amd64's syswow64: NLS files from the amd64 build beside binaries staged from build-i386.
+    nls = [[f"reactos/syswow64/c_{i}.nls", f"build:media/nls/c_{i}.nls"] for i in range(12)]
+    i386 = [[f"reactos/syswow64/m{i}.dll", f"repo:build-i386/m{i}.dll"] for i in range(12)]
+    have = {"cds": {"livecd": {"entries": nls + i386}}}
+    want = {"cds": {"livecd": {"entries": nls}}}
+    assert m.vanished_dirs(have, want) == ["reactos/syswow64 (from build-i386)"]
+    assert m.vanished_dirs(have, have) == []
+    # the whole directory gone is reported once, as the directory
+    assert m.vanished_dirs(have, {"cds": {"livecd": {"entries": []}}}) == ["reactos/syswow64"]

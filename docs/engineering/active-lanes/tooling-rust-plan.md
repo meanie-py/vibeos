@@ -1,6 +1,16 @@
 # Tooling rewrites — `lint-rs`
 
-Status checked against this checkout on 2026-11-07. This is the lane’s current
+> **Status 2026-12-20:** active. The 2026-12-13 order (admission, prune, edge tickets) has landed:
+> nested slot lending (`a0df17c40fd`), prune's cargo liveness (`d58c634a1e6`), edge tickets
+> (`cb05ea02706`) and learned edge peaks (`4d540a2b744`). spec2def is Rust (`ea7a6c4ebc6`).
+>
+> **Owner:** `lint-rs`.
+>
+> **Next:** pefixup to Rust, step 2 of "Next lane: C-era build tools". Not started on master.
+>
+> **Done when:** no C-era program is needed inside a module's build (steps 1-5 of that section).
+
+This is the lane’s current
 work queue; the linked component documents retain implementation details.
 The execution order below is proposed next work, not an instruction to launch it.
 
@@ -8,7 +18,168 @@ The execution order below is proposed next work, not an instruction to launch it
 > owns this queue: rewriting the Python and other tooling in Rust. (Control-plane also handed it the
 > `scan_self_recursive.txt` arch column, but that was already done: ca224a9dee4, 2026-11-29.)
 
-## RESUME HERE (2026-12-08, overnight 4a run)
+## RESUME HERE (2026-12-13)
+
+Landed 12-12/13 (lint-rs): artifact-watch-identity (360), findings-cache + lint-facts-store +
+diag-fingerprint-guard (362). Landed: `lint-facts-clang` 442aa036c34 (clang
+probes in the fleet-shared facts store, zstd entries).
+
+Control-plane's order (2026-12-13): **admission → prune → edge tickets.**
+
+1. **Admission.** Two lints reserved 23.8 GiB with 5.3 GiB resident; 24 jobs (2 GiB
+   links/compiles) waited at 6/18 slots. The blocking term is `fits`'s
+   `available - headroom - unconsumed`.
+   - Measured 2026-12-13 (whole-tree lint, clang caches warm, under the broker): RSS climbs
+     steadily from 2 to 6 GiB and stays near the top until the end. There is no early peak,
+     so RSS-plus-remaining-peak and phase-aware reservations would reserve about the same.
+     Learned reservations are about peak + 25% (11.9 G vs 5.9-8.0 G tree peaks), not wildly
+     over. The real cost is queue time: whole-tree lints queued 2,212-4,744 s for 227-2,587 s
+     of work, so shortening lints (the clang caches, 364) shrinks the queue directly. Re-measure
+     `queue_ms` after 364 lands.
+   - Fixed: a cargo under a lint ticket (check-tooling's `cargo test`s, check's linter
+     bootstrap; this was the "msvcrt-homebrew cargo build under a lint ticket") took the
+     6 GiB lint floor. Now it takes 2 GiB plus its learned peak, unless a compiler wrapper is
+     set.
+   - Next lever if the queue stays long: the lint's own 6-8 GiB peak.
+2. **Prune** (`trim.rs` / `cli_prune.rs` are this lane's), delete-only, under the host lock.
+   Landed (`d58c634a1e6`):
+   - CARGO LIVENESS: whole cargo dirs (ad-hoc triple/`debug/` dirs, port staging `target-*`,
+     and new: hand-run `tools/<tool>/target`) are idle once every `.cargo-lock` in them is
+     free and nothing changed for 1h, instead of the 24h window an active lane never
+     reaches. `apply` holds those locks while it empties the dir and keeps the lock files.
+   - `prune --trim` (fleet-wide, no `--only`) also deletes `prune --runs`'s plan: same keep
+     rules, same per-run delete. It had regrown to 38.5G (9,738 dirs).
+   - Survey, iedlls `sdk/lib/rust/target` at 101G: 58G is three per-triple `debug/` check
+     trees (~11G build-script `out/` + ~11G incremental each, one unit per crate, all live).
+     The writers are debug `cargo check`s into the default target: `rustconv check`
+     (checker.py), island_adopt, prelude_resolve, the fix_*.py scripts, hand-run cargo. NOT
+     crate-repair, which checks `--release`. Superseded-unit pruning cannot reach live
+     trees; liveness does.
+   - **Ride the next fleet-wide invalidation:** `[profile.dev] incremental = false` in
+     sdk/lib/rust/Cargo.toml would stop ~33G of incremental per such lane at the source.
+     But the workspace manifest (artifact_inputs.rs:420) and the cargo config (:679) are
+     artifact-key inputs, so the line rebuilds every cell fleet-wide. Land it with the Rust
+     1.100 bump (rust-1.100-bump-plan.md), which invalidates everything anyway.
+   - Surveyed 2026-12-13: the non-port stems of `~/vibeos-rust-staging` hold ~14G of cargo
+     `target/`s (batch*-preview up to 2.9G, artifact-* harnesses), some inside evidence stores
+     (`artifact-pilot/store/v1/quarantine/...`). Not planned: too mixed to reap by rule; ask
+     their owners to delete them, or add per-stem rules if they grow.
+3. **Edge tickets** (landed, `cb05ea02706`). `add_cargo_module` launches cargo through
+   `host-jobs --kind edge` (host-jobs.cmake `VIBEOS_EDGE_LAUNCHER`). One slot, a 2 GiB floor
+   raised by a learned peak; everything under it passes through on its grant
+   (`VIBEOS_HOST_JOB_HELD`), since a cell's cargo runs one step at a time. Off switch:
+   `VIBEOS_EDGE_TICKETS=0`.
+   - Real amd64 build (stale tree, all 702 edges): 0 failures; brokered CPU 4,529 s of the
+     build's 5,395 s (~84%); edge peaks p50 0.24, p99 1.35, max 2.10 GiB (one edge 5% over
+     the floor, no OOM).
+   - A/B, 20 touched build.rs, alternating (2026-12-13, load 20-31 on 24 cores): edges on,
+     wall 303/233 s, ~40 tickets, brokered CPU 115-144 s, edge queue 34-53 s in all. Edges
+     off: wall 226/483 s, ~740 inner tickets, brokered CPU 22-23 s, queue 6 s and 1,721 s
+     (1,669 s of it on link slots). No regression within the noise.
+   - Follow-up, DONE 2026-12-18 (`4d540a2b744`, edges reserve their learned peak): the 2 GiB floor sat far above the p50 edge peak (0.24 GiB). Collect a
+     day of edge rows, then consider letting edges learn below the floor once workers are
+     attributed (`cache_observation`).
+   - **Latent bug, FIXED on master (a0df17c40fd):** a NESTED ticket (a child that strips `VIBEOS_HOST_JOB_HELD`
+     and takes its own, as `test_artifact_dlltool` does) still needs a free CPU slot, while
+     its parent holds one and waits on it. With every slot held by such parents, nothing
+     runs. Proven by mutating the edge saturation test (children with HELD stripped:
+     deadlock at its 60 s budget). Fix: a nested ticket borrows its parent's slot while the
+     parent waits on it (make's jobserver token, `cpu_lent_by`); test
+     a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot deadlocks without.
+4. No-op fast path, if ever: hash the same inputs cargo does, never mtimes. Required tests:
+   a build.rs edit, an env change, a feature flip and a toolchain bump each rebuild.
+
+Owed: a per-lane refs index in the artifact store for `rust_ub_deny` (it reads all 92,565
+fleet refs, ~26 s); the lane-side freshness false-stale.
+- Make it per BUILD, not per lane (2026-12-18, after the integrator's ca30db16717). When
+  the store serves a body, record (lane, build dir, arch, action_key), and have
+  `store_served` read only this build's own served keys. Today it matches refs by linked
+  OUT_DIR (from the .d files), and an OUT_DIR names the consumer cell, not the body it
+  linked. ca30db16717 drops refs whose body crate is absent from the tree (a bounced
+  framedyn/schannel batch false-redded 421 on all three arches). A body still in the tree
+  but no longer linked by its cell still counts: the common cohab state, a revert-to-C
+  branch or a swapped body. Per-build served keys are exact identity and remove the scan.
+
+## Next lane: C-era build tools, toward a pure cargo workspace (inventory 2026-12-18)
+
+Asked by the user (via control-plane): after the broker queue, retire the build tools that
+still need a C-era program, so the build can become a pure cargo workspace. Inventory taken
+on master b9fb31f0322. Module counts are CMakeLists that call the wrapper, from `git grep`.
+"Cells" means the cargo cell path (`sdk/lib/rust/reactos-link`), which today repeats each
+of these outside cmake.
+
+| Tool (in-tree C lines) | Invoked by | Users | Rust today |
+|---|---|---|---|
+| spec2def (2,053) | `spec2def()` in cmake; reactos-link `.spec2def()` compiles `sdk/tools/spec2def/spec2def.c` with the host cc per cell | 487 CMakeLists, 687 `.spec` | **done 2026-12-19**, `tools/spec2def` (`ea7a6c4ebc6`) |
+| pefixup (708) | gcc.cmake post-link (`--dll/--exe`, `--delayimport`) | every PE module | none |
+| windmc (binutils) | `add_message_headers` (`COMMAND_MC`), plus `mc_rc_numeric_type.cmake` working around llvm-rc's lack of MESSAGETABLE | 11 CMakeLists, 25 `.mc` | `messages.rs`: bugcodes.mc to a Rust header only |
+| windres (binutils / llvm-mingw), with wpp (3,083) and utf16le (315) | `CMAKE_RC_COMPILER`; reactos-link `rc.rs` replays cmake's command token for token | 157 CMakeLists, 5,159 `.rc` (most are per-language includes) | `resources.rs` drives windres for 4 kernel `-res` crates; no Rust RC compiler |
+| widl (26,092) | `add_idl_headers` 30, `add_rpc_files` 28, `add_typelib` 22, `generate_idl_iids` 12, `add_iid_library` 2 | 73 CMakeLists, 414 `.idl` | `widl_rust`: an RPC SERVER stub `_s.c` to Rust over midl-rt; `guidlib`: IID libraries from the built archives. Headers, proxies (`_p.c`), client stubs and typelibs still come from C widl |
+| Media/image: mkhive (2,908), cabman (801), mkisofs (248), isohybrid (1,357), fatten (6,544), mkshelllink (797), xml2sdb (6,025), txt2nls (548), hpp (688), hhpcomp (594), kbdtool (3,101) | registry hives, CAB/ISO/FAT media, shell links, the shim DB, NLS tables, header preprocessing, help, keyboard layouts | 1-7 call sites each; `add_cd_file` 118 | `gendib` (ported), `sortdefault`/`unorm` NLS tables |
+| Codegen helpers: bin2c (180), geninc (229), obj2bin (179), asmpp (1,485), rsym (2,970, i386 only) | a few cmake rules (5 or fewer each) | small | none; rsym retires with the i386 kernel |
+| unicode (123,288, mostly tables) | wine-derived table generator | build-time tables | `unorm` covers normalization |
+
+**Proposed order.** By leverage over effort, each step proven byte-identical on all three
+arches before cmake switches:
+
+1. **spec2def → Rust**, as a library both `vibeos-codegen` and reactos-link call. It has
+   the largest reach (487 modules, and every cell compiles the C tool today), is small, and
+   is pure text in, text out. The oracle is free: run C spec2def and the port over all 687
+   specs × 3 arches and diff the `.def`/stub output.
+   **Done 2026-12-19:** `tools/spec2def` (library plus binary) is what cmake and reactos-link
+   run. Its output matched the C tool's byte for byte on all 1,140 commands of a real build
+   and on 30,909 of 30,915 sweep cases. In the other six the C tool crashes (a buffer
+   overflow on `vssapi.spec`, with flags no build uses on it) and the port does not.
+   `spec2def.c` stays in the tree as the oracle (`spec2def-oracle`).
+2. **pefixup → Rust**: every PE goes through it, and the code is small. It edits PE headers,
+   so the oracle is byte compares of fixed-up images. It fits in `vibeos-build`, next to
+   payload_pe.
+3. **Message tables (.mc) → Rust**: generalize `messages.rs` to emit the `.h`, `.rc` and
+   `.bin` windmc does. The set is small (25 files), and it also removes the llvm-rc
+   MESSAGETABLE workaround.
+4. **widl, in slices**: (a) IID/GUID data (`generate_idl_iids`, `add_iid_library`), next to
+   guidlib; (b) client/proxy stubs, extending widl_rust past server stubs; (c) headers,
+   where the large consumer is C. As modules turn Rust, a header is needed only while a C
+   consumer remains, so it shrinks on its own. Typelibs last. This is the biggest port,
+   so it goes slice by slice.
+5. **Resources (.rc → .res)**: a Rust RC compiler means a preprocessor, the RC grammar,
+   codepages and every resource type. windres is a toolchain program like the linker, not
+   an in-tree C tool, so it can stay longest. Revisit once 1-4 are done, or replace it by
+   committing `.res` outputs where a module's resources never change.
+6. **Media/image tools**: these run after linking, in `vibeos-build`'s media stage, not in
+   a module's build, so they do not block a cargo workspace. Port each one when it is next
+   touched. mkhive and cabman come first, since every boot medium needs them.
+
+## Earlier RESUME (2026-12-11 night)
+
+Branches, and where each stood (confirm with `./vibeos-cli land-status --tip <sha>`, not this
+list). All were sent to the integrator and accepted:
+- 351 (gating): `integrator-mechs` d3f9b3d2ebe (`--fix-silent-unimplemented`; guid_libs_fresh
+  refuses a stale `_c` archive and reads `.ninja_log` for restat edges, after bouncing 349)
+  + `small-gaps` fc12246ed99 (all missing build dirs in one message; `build-infra
+  ensure-toolchain`, called by bench-infra).
+- Solo after 351: `disk-priority` 5676a711837 (an `integration`-class disk claim counts only
+  integration leases; gate 350 was refused at 200.9 GiB free behind 175.7 GiB of lane
+  reservations).
+- Then `sccache-attrib` e148c7cdb7e (host-jobs matches a cache-miss rustc worker by cmdline
+  when a sibling canon-run namespace denies its environ; A/B 5 MiB none_long -> 694 MiB worker).
+- Parked, KEEP: `memory-scopes` / `memory-scopes-merge` (see the PARKED entry below).
+- `combo-tooling-0808` can be retired: a no-resolution merge whose parents are all on master
+  (told control-plane; not deleted).
+
+**The rust-floor proposal is reset.** The 12-10/11 kept-log data was the sccache CLIENT
+(714/736 compiled misses at 5-7 MiB), not rustc. After `sccache-attrib` lands, collect a day
+of records whose `cache_observation` is "worker" and only then bring a floor change to
+control-plane. Admission already takes max(floor, learned) for rust/cargo.
+
+**Done 2026-12-19: the 12 GiB build disk budget follows the build.** Still charged whole at
+admission; a running build then holds the smaller of its unwritten budget and what its
+remaining ninja edges can write (`diskspace::held`, with the measurements beside it).
+
+Still owed, no longer blocked: the MCFG-skip reason row in flipped-drift-queue.md. The file is on
+master now and has no such row.
+
+## Earlier RESUME (2026-12-08, overnight 4a run)
 
 Quest order (user, via control-plane): **4a** = finish the homegrown Python (tests/qemu/cli +
 tools/*.py, not rustconv; pi4/pi5 deferred). Then **4b** = sdk/tools one at a time, each
@@ -92,12 +263,121 @@ against the Python on a real corpus before the Python was deleted.
   importer left. Its BUILD_CFGS table matched the Rust `build_cfgs` entry for entry, but the
   Rust error for an unknown build cfg still told people to edit the dead .py, where a
   change does nothing. It now names link_model.rs.
-- **(a) NEXT:** survey the next-largest Python tools that are not facades
-  (ucrt_tier2_refset.py, verify_offsets.py, rust_storage_report.py, scan_sibling_drift.py)
-  for callers and gate use, and pick by that. widl_to_rust.py is the widl-to-rust-native
-  lane's.
-- **Owed:** MemoryMax systemd scopes for builds (conformance's idea). Hard-fail when sudo
-  is unavailable; never silently run unscoped. Still owed from the 12-06 park: noop-check
+- **(a) done:** scan-sibling-drift (`tools/codegen scan-sibling-drift`;
+  scan_sibling_drift.py is its exec facade). Byte-identical against the last full Python
+  on 16 worktrees' sdk/lib/rust in the widest text mode (`--min-score 0 --min-lines 0
+  --top 100000 -v`) and in full JSON. The port reproduces difflib.SequenceMatcher
+  (autojunk off) exactly, its block-recursion order included. One fix: the Python's
+  `if kw not in reasons` compared a bare keyword against `keyword:`-prefixed entries, so
+  it never fired and a reason repeated once per opcode. On this tree that is 49 of 3,703
+  lines, every one a reasons line, with scores and order unchanged; the proof ran against
+  a copy patched the same way. Speed in the unoptimized `tools/codegen` build: 33 s vs
+  the Python's 121 s. Getting there took two fixes: newline prefix sums instead of
+  rescanning for every line number (155 s -> 40 s), and an allocation-free name-pair
+  prefilter plus dense difflib rows.
+- Surveyed 2026-12-08, not ports: lint_parity.py is the deliberate replay harness for
+  retired scanners. fix_cc_mismatch.py is a live `--fix` rewriter (its scanner half is
+  the cc_mismatch plugin), so it is a real port, owed.
+- **Closed, no change (2026-12-08):** folding `widl-to-rust` and `layout-checks` into
+  tools/codegen's `-h`/`--list` carve-out. Neither parser answers `-h` itself, so the
+  carve-out would turn help into an argument error.
+- **Sent 2026-12-08 (amd64 ninja-reaffirm "relinked 36", gate 20261208-101725):**
+  `wow64-defer-no-reconfigure` @ 5daead41fe5 + `urlmon-proxy-clsid-stable` @ dcc7b02a836,
+  paired in one slot. Causes: dll/win32/wow64cpu's nearest-existing-ancestor loops put
+  build-i386/build-fex-hello exes in amd64's CMAKE_CONFIGURE_DEPENDS even under
+  VIBEOS_WOW64_NO_STAGE, so a concurrent i386 relink re-ran amd64's cmake; urlmon's
+  `file(WRITE)` re-stamped force-included proxy_clsid.h on every configure (23 of the 35
+  reproduced edges); efisys was output-less, so it ran every time ("relinked 2" in 665 of
+  1,180 builds). The reaffirm counter now counts outputs whose `.ninja_log` mtime falls in
+  the stage. Appended bytes were wrong: a cmake re-run recompacts the log, and run B read
+  4874. Proof: fixed reads no-op (20261208-164257-Inj9gx, -174945-Wd0395); reverted plus a
+  mid-build touch reads "relinked 35" (-174553-g7FbxP). Done when the gate's amd64
+  reaffirm line reads no-op. Still unexplained: cmlib, services/winlogon/lsasrv/samsrv and
+  the kernels also relinked in the reverted run (follow-on edges of the re-configure?
+  unproven).
+- **Sent 2026-12-08:** `self-exe-deleted` @ 30e1786d649. Self-spawns used
+  `current_exe()`, which reads "<path> (deleted)" once a lane rebuilds .cache/vibeos-test
+  mid-build (exit 127 at ninja-reaffirm, run 20261208-141619-6wcsms). Now
+  `vibeos_build::process::self_exe()`. `codegen-one-fingerprint` @ 29fd5b7171e: the
+  build policy's CARGO_INCREMENTAL=0 split vibeos-codegen into two profile fingerprints,
+  so gates recompiled 219 MB under provision.lock (297's tooling false-red).
+  bdc9103e8f8 (ninja stages honour VIBEOS_BUILD_TIMEOUT) rides inside the wow64 branch.
+- **Landed 2026-12-08 (batch 294, ea0689f38c5):** host-jobs reads build-policy.json for
+  its slot cap (18, not nproc 24), and the build door measures disk growth under the
+  outer reservation. Lesson: the cap lives in each worktree's own `.cache/host-jobs`, so a
+  lane that has not merged master keeps over-committing the host. vibeos-reaffirm did,
+  at 18:00, until merged.
+- **(a) done, both items of the 12-08 NEXT:** fix_cc_mismatch.py's fixer is
+  `vibeos-lint --fix-cc-mismatch` (13a3e0af168), and ucrt_tier2_refset.py is
+  `tools/codegen ucrt-refset` (below). widl_to_rust.py is the widl-to-rust-native lane's.
+- **Owed, low priority (control-plane, 2026-12-08):** `rustconv difftest-contract` needs
+  an i386 host profile and a hook for mutants that edit the RUST side. rpcrt4's NDR
+  difftest had to be hand-rolled as two crates for lack of both (rpcrt4-ndr-difftest +
+  rpcrt4-ndr32-difftest are the reference), and an i386-only bug class shipped through
+  the gap.
+- **Pre-existing flake, unowned:** vibeos-build `trim::tests::apply_leaves_a_profile_a_cargo_build_holds`
+  failed once under host load, 3/3 alone.
+- **(a) done (2026-12-08):** ucrt_tier2_refset.py -> `tools/codegen ucrt-refset`, and
+  RE-TARGETED at the same time (CRT's decision (b)): the Python could not run since
+  sdk/lib/ucrt was deleted. The reference is now Microsoft's C at Tier 1's REFERENCE_REV,
+  compiled in `.cache/ucrt-ref/<rev>/` with that rev's own CMake flags. The two Rust sides
+  are cargo-built from the cells' crate and RUSTFLAGS, because nothing had produced them
+  since the cargo-cell cutover, so every Tier 2 run since 12-04 graded 11-21 bodies.
+  ucrt-cases reads the refset's `.exports` manifest, not the (now empty) burn-down, under
+  a per-arch floor (`tools/payloads/ucrtdiff/graded-floor`). Proof: the Python run over the
+  SAME reference objects, through a scratch root, gives sha256-identical libucrt_ref.a on
+  all three arches, and libucrt_rust.a / libucrt_ours.a / .refalias / the rerouted ref on
+  i386. export_census.py lost `parse_spec` (its last importer) and is a pure facade.
+  Graded end to end on arm64 (2026-12-09, after 7534da34b18 fixed the LdrShutdownThread
+  FLS walk that had crashed every shard at thread exit): 8 shards, 711 exports, 674 MATCH /
+  31 DIFF / 2 FAULT (the same two _ismbclegal rows as before) / 4 NORUST, 0 NOCASES.
+- **(a) DONE:** rust_storage_report.py is retired. The native `inventory` already had the
+  CLI (`--arch` build scope, bounded summary, exit 2 on incomplete) and disk-optimization.md
+  already pointed at it. The facade's 11 tests, test_rust_storage.py's inventory test and all
+  9 of test_artifact_economics.py now run in Rust (cli_inventory.rs, with economics over a
+  real inventory). The `inventory_measure` op went with its last caller, and the Python
+  door's `inventory` refuses (native-only). scan_sibling_drift.py (an exec facade over
+  `tools/codegen scan-sibling-drift`) is retired with it; its one control is a Rust test.
+- **(a) DONE: ntoskrnl-rust/verify_offsets.py retired, its blocks gated again.** It had
+  not worked for months: the manifest named pre-crate-split paths (every one missing) and it
+  read `build-<arch>` from outside the worktree. `tools/codegen layout-checks` now renders
+  the 15 generated `BEGIN OFFSET CHECKS` blocks from this tree's C too
+  (vibeos_codegen::module_offsets, manifest tools/vibeos-codegen/src/module_offsets.toml).
+  The drift check has a `layout module_offsets` row. Oracle: 14 of 15 committed blocks
+  matched byte for byte. The 15th, fsrtl filelock.rs, had been hand-edited for
+  LOCK_SHARED_RANGE's deliberate `FileObject` extension; that is now `rust_only` in the
+  manifest, with its two asserts hand-written after the block. The Python's silent paths
+  now fail loudly: a manifest struct the file lost, an arm64/amd64 disagreement, and a
+  marker block nobody generates. mm/section.rs's block is `hand_written` (its C type is
+  gone).
+- **(a) NEXT:** widl_to_rust.py is the widl-to-rust-native lane's; nothing else is queued here.
+- **Correction:** cc-mismatch-fix removed 8 Python tests from test_scanner_controls.py,
+  not 4.
+- **Owed: host-jobs cannot see the rustc that sccache runs (measured 2026-12-10).**
+  Every rustc job in job-metrics had a cache worker the sampler only reached after it
+  exited (EACCES on /proc/<pid>/environ for a zombie, not a permission problem), so the
+  recorded peaks are the CLIENT: <=45 MiB compile, ~200 MiB link. Real wait4 maxrss for the
+  same production compiles without sccache: shell32_rust 1439 MiB, ntkrnl_sys 1222 MiB,
+  ntoskrnl_rust 408, wininet_rust 387. So admission.rs is right to keep the 4 GiB rust
+  floor over a learned profile. Learned crate-class profiles (simulated: ~20x less rust
+  reservation) need exact server-side accounting first: a compiler shim that waits on
+  rustc and records RUSAGE_CHILDREN maxrss by request marker, proven not to perturb
+  sccache's cache key. The profile store itself is fine (bounded, pruned at 7 days), and
+  argv near-duplicates only cost ~0.3 points of hit rate.
+- **PARKED 2026-12-10: per-job MemoryMax scopes** (conformance's idea; control-plane's
+  call). Built on branch `memory-scopes` (e6c45913f24; KEEP it, do not delete), which
+  uses `sudo -n systemd-run --scope` + `setpriv --init-groups`, with a fail-loud preflight.
+  It works outside builds. It cannot reach the jobs it exists for: every build runs
+  under `tools/canon-run.sh`'s `unshare --map-root-user` user namespace (uid_map
+  `0 1000 1`; root files show as uid 65534), where sudo cannot run, so every build job
+  was refused. Options: (a) a helper OUTSIDE the namespace, started by vibeos-cli before
+  canon-run, that scopes a job's pid over a unix socket via `sudo busctl …
+  StartTransientUnit PIDs=[pid]` (canon-run does not unshare PIDs, so the pid is the
+  same). Per-job, no host change, but a privileged daemon on the hot path. (b) one scope
+  around the whole canon-run per build: easy, but a runaway kills the build unattributed.
+  Neither bounds the sccache server's rustc. **Reopen when** earlyoom's journal shows
+  kills of innocent jobs; control-plane is putting (a) to the user.
+- Still owed from the 12-06 park: noop-check
   @ 5afd3266e26 (redo its verification builds, then send); the MCFG-skip reason in
   flipped-drift-queue.md.
 
@@ -157,8 +437,8 @@ Validation evidence:
   final smoke variants. The gate stamp records tree
   `b9fc5dcb2baad142099235f1206cb2322471e548`.
 
-Details: [QEMU/testing ownership and evidence](../qemu-testing-rust-port.md),
-[build migration](../build-infra-rust-plan.md),
+Details: [QEMU/testing ownership and evidence](../qemu-execution-layer.md#native-test-infrastructure-mechanisms),
+[build migration](../build-infra-native.md),
 [native build library](../../../tools/vibeos-build/README.md).
 
 ## Outstanding work, in proposed order
@@ -677,6 +957,16 @@ reserved `vibeos-cli: exit=N` last line.
     `inventory` read a top-level `errors` key the report never has, so an incomplete
     survey exited 0; its test mocked the same wrong shape. Owed: `prepare`, `experiment`,
     `build-body` and `repair` beyond their refusals.
+    The standalone CLI is native too (2026-12-09): `inventory --arch A` surveys build-A as a
+    build tree, and without `--output` it prints the old script's bounded summary (exit 2
+    when incomplete). rust_storage_report.py is a facade: `measure()` is the native
+    `inventory_measure` op, and its old command line prints the same bytes. Parity against
+    its last full version: --arch i386 --no-hash, workspace --no-hash, a hashed root,
+    --build-root, a missing root and the --detailed report, byte-identical apart from the
+    five wall-clock lines; both doors agree. Its five monkeypatch tests (open/read races,
+    path and root replacement after hashing, unreadable) and the classify cases are Rust
+    tests on a cfg(test) hook; the rest of test_rust_storage_report.py now runs the native
+    code through the facade.
   - Every `vibeos-cli` command now has a native body. Routing, in groups as their parity
     completes, each with its own fallback through ONE wrapper line:
     `VIBEOS_<CMD>_DOOR=python` (upper-cased, `-` as `_`; `gate`/`check` keep their names,
@@ -773,6 +1063,44 @@ have an explicit external-API reason.
 
 ### Owed lint fixes (lint-rs)
 
+- **A flipped module whose C twin is missing must be a finding, not a silent pass (filed
+  2026-12-18 by upstream-sync, a prerequisite for deleting flipped C).**
+  - `vibeos-lint/src/lib.rs` collects C twins with git ls-files, and a missing file hits
+    `NotFound => {}` and is skipped.
+  - About 42 of about 210 rules read the twin, and would pass with nothing to check once the C
+    is gone:
+    - the 20 `needs_c_twins` rules;
+    - about 17 that read .c source sets directly (res_id_vs_c, extern_decl_drift,
+      verify_translation_literals, varargs_shim_parity, …).
+  - Only const_vs_clang, struct_vs_clang and comment_named_literals already fail visibly.
+  - Wanted:
+    1. A missing twin for a flipped TU (cohab registry / flip comment) is a finding.
+    2. The twin root comes from `VIBEOS_C_ORACLE_ROOT` when it is set, which is the
+       `tools/codegen upstream oracle` temp root holding our baseline C.
+  - This must land before the first deletion. Plan and inventory:
+    `upstream-sync-plan.md`, "What blocks deleting the C".
+- **Boot-verify the ex-rust lockdep forwarding (owed, 2026-12-14).** kernel-rust's
+  `lockdep` now reaches ex-rust's pushlock park checks (escape-hatch audit). Proven at compile
+  time (a `compile_error!` under the cfg), never booted. An amd64 `--lockdep` build in the
+  vibeos-lint worktree twice hit its stage budget under fleet load (3h, ninja 390/430;
+  /tmp/vibeos-cli/20261213-230253-AGDtZz-build-amd64). Resume with
+  `VIBEOS_BUILD_TIMEOUT=7200 ./vibeos-cli build --arch amd64 --lockdep`, then
+  `./vibeos-cli smoke --arch amd64`, and hand the run dir to the integrator. Pass = the
+  desktop marker with no lockdep self-deadlock report. A report is a real finding the dead
+  checks were hiding, not a regression in the forwarding.
+- **Cargo features no build can enable (filed 2026-12-13, escape-hatch audit).** 41 features
+  are declared, and 39 of them gate code, but no default list, Cargo.toml forward, cell
+  build.rs, cmake file or vibeos-cli flag can turn them on. They are mostly translated C
+  `#ifdef`s that the C also leaves off: ntoskrnl-rust/pae (15 sites), conutils USE_CRT (14),
+  cdrom ENABLE_AACS_TESTING (13), framebuf experimental_mouse_cursor_support (10), fastfat
+  FASTFATDBG (8), ntoskrnl MI_TRACE_PFNS/NEWCC/arm64_uart_trace, hal sarch_pc98/sarch_xbox,
+  and so on. That code is never compiled, so it rots exactly like the escape hatches did, but
+  it is not an escape hatch: no flag reaches it, so `ESCAPE_HATCH_FLAVORS` is the wrong home.
+  Decide per module (check it, delete it, or record it as dead C), then make the class a
+  lint: a declared feature with cfg uses and no enabler. Survey script (python3.12, run from the repo root):
+  `~/vibeos-rust-staging/lint-rs/orphan_feats.py`. The survey is generous: any build script naming the bare string counts
+  as an enabler, which is why it could not have caught ex-rust/lockdep. The lint needs real
+  per-crate feature resolution.
 - `scan_irql_balance` sleep edges are NAME-ONLY across crates: any same-named fn anywhere
   in the workspace (sdhc/vioblk/scsidisk's waiting `fn transfer`) makes a caller "may
   sleep". smp-bringup fixed the comment-token half (47d1b395272: edges now skip comments).

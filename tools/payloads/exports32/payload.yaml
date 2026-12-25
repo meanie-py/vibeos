@@ -1,0 +1,28 @@
+# exports32 -- a 32-bit exe WITH an export table starts under WoW64. ntdll_apitest.exe has one
+# (it is a .def-built exe); the other test exes do not, which is why nothing noticed that the
+# 64-bit loader read the export directory as the image's heap commit and refused to start it
+# with STATUS_NO_MEMORY (exit code 128, no test output). It also runs the test of ntdll's newer
+# exports (Win10Exports), 64-bit and 32-bit.
+name: exports32
+description: a 32-bit exe with an export table, under WoW64
+arches: [amd64]
+
+build_hint: 'VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 && VIBEOS_PAYLOAD= ./vibeos-cli build --arch i386 --test-tree --apitests --winetests ntdll && bash tools/payloads/apitest/build.sh {arch} && VIBEOS_PAYLOAD=exports32 ./vibeos-cli build --arch {arch} --apitests'
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/exports32/suites.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/exports32/skip.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/exports32/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386-tests/modules/rostests/apitests/ntdll/ntdll_apitest.exe
+    dest: bin/ntdll_apitest32.exe
+
+test:
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 900
+  launch_idle_secs: 300

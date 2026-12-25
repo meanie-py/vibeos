@@ -19,6 +19,23 @@ fn flag(v: &Value, k: &str) -> bool {
 fn n(v: &Value, k: &str, d: i64) -> i64 {
     v.get(k).and_then(Value::as_i64).unwrap_or(d)
 }
+/// The vCPU count to boot. An unset `--smp` means the GATE's count: a by-hand run that
+/// silently booted one CPU while the gate booted two once "reproduced" an SMP-only
+/// bugcheck as 9/9 clean. `--smp 0` keeps the old meaning: no -smp passed (one vCPU)
+/// and the `kmtest.txt` baseline.
+fn smp_of(args: &Value) -> i64 {
+    args.get("smp")
+        .and_then(Value::as_i64)
+        .unwrap_or_else(|| crate::gate_child::CONFORMANCE_SMP.parse().unwrap())
+}
+/// Processors the guest actually ran, from the IPI self-test every arch prints
+/// (`worker ran on 0x3 == active set OK`): the active-set mask's popcount.
+fn observed_cpus(serial: &str) -> Option<u32> {
+    let re = regex::Regex::new(r"worker ran on 0x([0-9a-fA-F]+) == active set").unwrap();
+    re.captures(serial)
+        .and_then(|c| u64::from_str_radix(&c[1], 16).ok())
+        .map(u64::count_ones)
+}
 fn txt(p: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
 }
@@ -58,7 +75,7 @@ fn ledger(a: &Value, e: &BTreeMap<String, String>) -> PathBuf {
 }
 fn baseline(root: &Path, a: &Value, args: &Value) -> PathBuf {
     let base = s(args, "arch").split('-').next().unwrap_or("");
-    let smp = n(args, "smp", 0);
+    let smp = smp_of(args);
     a.get("baseline_dir")
         .and_then(Value::as_str)
         .map(PathBuf::from)
@@ -87,9 +104,30 @@ pub fn cache_bools(path: &Path) -> BTreeMap<String, bool> {
         })
         .collect()
 }
-pub fn media_payload_gap(build: &Path) -> Option<String> {
+/// Probes the conformance boot carries beside kmtest, per arch. They are independent
+/// payloads graded from the same serial log, never parsed as kmtest rows, so no baseline
+/// moves for them. tebswitch32 checks the amd64 WoW64 TEB32 descriptor end to end
+/// (ke/amd64/thrdini.rs; the appstorm32 launcher hang, 7 of 24 boots at -smp 2). amd64
+/// only: that descriptor is amd64's, and arm64 base media stages no syswow64, so there the
+/// probe dies loading syswow64\ntdll.dll (conformance 20261219-125941-UF7YhS).
+pub fn cobooted(arch: &str) -> &'static [&'static str] {
+    match arch {
+        "amd64" => &["tebswitch32"],
+        _ => &[],
+    }
+}
+/// The VIBEOS_PAYLOAD value a conformance (or gate) build of `arch` uses.
+pub fn conformance_payloads(arch: &str) -> String {
+    std::iter::once("kmtest")
+        .chain(cobooted(arch).iter().copied())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+pub fn media_payload_gap(build: &Path, arch: &str, require_cobooted: bool) -> Option<String> {
     let stamp = build.join("payload-selection.json");
-    let fix = "drop --no-build (conformance builds with VIBEOS_PAYLOAD=kmtest) or build with it";
+    let want = conformance_payloads(arch);
+    let fix =
+        format!("drop --no-build (conformance builds with VIBEOS_PAYLOAD={want}) or build with it");
     let raw = match fs::read(&stamp) {
         Ok(x) => x,
         Err(_) => {
@@ -104,12 +142,25 @@ pub fn media_payload_gap(build: &Path) -> Option<String> {
         Err(e) => return Some(format!("{} is unreadable ({e}); {fix}", stamp.display())),
     };
     let names = value.get("payloads").cloned().unwrap_or(json!([]));
-    if !names
+    // Exactly {kmtest}, or {kmtest} plus this arch's co-booted probes: any other payload
+    // would run beside the sweep ungraded and perturb it. Under --gate the probes are
+    // required, so the guard cannot silently drop out of the media.
+    let mut have: Vec<&str> = names
         .as_array()
-        .is_some_and(|a| a.iter().any(|v| v == "kmtest"))
-    {
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    have.sort_unstable();
+    let mut full: Vec<&str> = want.split(',').collect();
+    full.sort_unstable();
+    let ok = have == full || (!require_cobooted && have == ["kmtest"]);
+    if !ok {
+        let accepted = if require_cobooted || want == "kmtest" {
+            format!("'{want}'")
+        } else {
+            format!("'kmtest' or '{want}'")
+        };
         return Some(format!(
-            "this media was built with payloads {names}, not 'kmtest'; {fix}"
+            "this media was built with payloads {names}, not {accepted}; {fix}"
         ));
     }
     let c = cache_bools(&build.join("CMakeCache.txt"));
@@ -120,6 +171,84 @@ pub fn media_payload_gap(build: &Path) -> Option<String> {
         return Some(format!("{} was configured without the kmtest corpus (ENABLE_ROSTESTS_KMTESTS=OFF); drop --no-build (conformance passes --kmtests) or `vibeos-cli build --arch <arch> --kmtests` with VIBEOS_PAYLOAD=kmtest",build.file_name().unwrap_or_default().to_string_lossy()));
     }
     None
+}
+/// The payloads the sweep's pytest drains: kmtest plus each of this arch's co-booted probes
+/// the media carries. A probe must be drained to its own done line: explorer runs Startup
+/// items one at a time, so a probe starts only after kmtest's sweep ends, and draining
+/// kmtest alone stopped reading 19.8 s into tebswitch32's 20 s run (PROBE_HUNG, conformance
+/// 20261219-190644-PHoyt1).
+pub fn drained_payloads(build: &Path, arch: &str) -> String {
+    let media: Vec<String> = fs::read(build.join("payload-selection.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
+        .and_then(|v| v["payloads"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    std::iter::once("kmtest")
+        .chain(
+            cobooted(arch)
+                .iter()
+                .copied()
+                .filter(|p| media.iter().any(|m| m == p)),
+        )
+        .collect::<Vec<_>>()
+        .join(",")
+}
+/// Grade each co-booted probe the media carries from the conformance serial. The verdict
+/// names its own reason: a hang is the WoW64 fs bug's symptom, so a missing `done` line
+/// is red, and a probe that never started (the guest died first) is told apart from one
+/// that wedged.
+pub fn probe_verdicts(build: &Path, serial: &str) -> Vec<(String, String)> {
+    let media: Vec<String> = fs::read(build.join("payload-selection.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok())
+        .and_then(|v| v["payloads"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    let mut out = Vec::new();
+    for name in media {
+        let tag = match name.as_str() {
+            "tebswitch32" => "[TEBSWITCH] ",
+            _ => continue,
+        };
+        let line = |what: &str| {
+            serial
+                .find(&format!("{tag}{what}"))
+                .map(|at| serial[at..].lines().next().unwrap_or("").trim().to_owned())
+        };
+        let why = if let Some(l) = line("done PASS") {
+            format!("PASS ({l})")
+        } else if let Some(l) = line("done FAIL") {
+            format!("PROBE_FAIL ({l})")
+        } else if line("start").is_some() {
+            "PROBE_HUNG: started, never printed its done line".to_owned()
+        } else {
+            "PROBE_NEVER_RAN: no start line (the guest died or the payload never launched)"
+                .to_owned()
+        };
+        out.push((name, why));
+    }
+    out
+}
+/// The system processes the kernel reported a fatal user exception in, one entry per line:
+/// amd64 prints `[KI-EXC] services.exe teb=...`, i386 `[KI-EXC] services.exe second chance: ...`.
+/// Programs a test may crash on purpose are not listed.
+pub fn system_process_faults(serial: &str) -> Vec<String> {
+    let fault = regex::Regex::new(
+        r"(?i)\[KI-EXC\] ((?:smss|csrss|winlogon|services|lsass|svchost|setup|userinit|explorer)\.exe) (?:teb=|second chance)[^\r\n]*",
+    )
+    .unwrap();
+    fault
+        .captures_iter(serial)
+        .map(|c| {
+            let code = c[0].split_whitespace().find(|w| w.starts_with("code=")).unwrap_or("");
+            format!("{} {code}", c[1].to_lowercase()).trim_end().to_owned()
+        })
+        .collect()
 }
 pub fn provisioning_gaps(root: &Path, arch: &str) -> Vec<String> {
     let mut gaps = Vec::new();
@@ -140,14 +269,8 @@ pub fn provisioning_gaps(root: &Path, arch: &str) -> Vec<String> {
     if !p.exists() {
         gaps.push(format!("missing {} -> mkramdisk fails with \"payload 'kmtest': src missing\"\n    fix: bash tools/payloads/kmtest/build.sh {arch}",p.display()));
     }
-    if arch == "arm64" {
-        for name in ["QEMU_EFI.fd", "efivars.fd"] {
-            let p = root.join("qemu").join(name);
-            if !p.exists() {
-                gaps.push(format!("missing {} (gitignored firmware blob)\n    fix: cp <main-checkout>/qemu/{name} {}",p.display(),p.display()));
-            }
-        }
-    }
+    // Firmware is provisioned from the pinned store (crate::firmware), not hand-copied.
+    gaps.extend(crate::firmware::gaps_for(root, arch));
     gaps
 }
 /// Intentional tightening: even a payload-bearing image must prove current source.
@@ -282,11 +405,12 @@ fn once(
 ) -> Result<i64> {
     let raw = s(args, "arch");
     let arch = raw.split('-').next().unwrap_or("");
-    if !matches!(arch, "i386" | "amd64" | "arm64") {
+    // kmtest is kernel-mode: i386 has no kernel to run it (x64-primary-plan.md D1).
+    if !matches!(arch, "amd64" | "arm64") {
         return Err(Error::new(format!("unsupported conformance arch {raw}")));
     }
     let pa = pytest_arch(raw);
-    let smp = n(args, "smp", 0);
+    let smp = smp_of(args);
     if smp < 0 {
         return Err(Error::new("negative SMP count"));
     }
@@ -314,7 +438,11 @@ fn once(
     }
     let mut e = env(a)?;
     if flag(args, "no_build") {
-        if let Some(gap) = media_payload_gap(&root.join(format!("build-{arch}"))) {
+        if let Some(gap) = media_payload_gap(
+            &root.join(format!("build-{arch}")),
+            arch,
+            flag(args, "gate"),
+        ) {
             emit(h, format!("[conformance] --no-build refused: {gap}"), true)?;
             return Ok(2);
         }
@@ -325,10 +453,13 @@ fn once(
             return Ok(2);
         }
         let mut be = e.clone();
-        be.insert("VIBEOS_PAYLOAD".into(), "kmtest".into());
+        be.insert("VIBEOS_PAYLOAD".into(), conformance_payloads(arch));
         emit(
             h,
-            format!("[conformance] building {arch} with VIBEOS_PAYLOAD=kmtest ..."),
+            format!(
+                "[conformance] building {arch} with VIBEOS_PAYLOAD={} ...",
+                conformance_payloads(arch)
+            ),
             false,
         )?;
         let r = command(
@@ -377,7 +508,7 @@ fn once(
         run.to_string_lossy().into_owned(),
     );
     e.insert("VIBEOS_SERIAL_TIMESTAMPS".into(), "1".into());
-    if matches!(arch, "i386" | "amd64") {
+    if arch == "amd64" {
         e.entry("VIBEOS_WRITABLE_ROOT".into()).or_insert("1".into());
     }
     let quiet = parse(
@@ -404,7 +535,7 @@ fn once(
         "--arch".into(),
         pa.into(),
         "--payload".into(),
-        "kmtest".into(),
+        drained_payloads(&root.join(format!("build-{arch}")), arch),
         "--skip-clean-build".into(),
         "--timeout".into(),
         timeout.to_string(),
@@ -518,6 +649,33 @@ fn once(
             false,
         )?;
     }
+    let cpus = observed_cpus(&serial);
+    if smp > 1 && cpus.is_some_and(|c| i64::from(c) != smp) {
+        emit(h,format!("[conformance] --smp {smp} but the guest's active set has {} processor(s); this is not an SMP result. Serial: {}",cpus.unwrap_or(0),log.display()),true)?;
+        return Ok(2);
+    }
+    let probes = probe_verdicts(&root.join(format!("build-{arch}")), &serial);
+    for (name, why) in &probes {
+        emit(h, format!("[conformance] co-booted {name}: {why}"), false)?;
+    }
+    let probe_red: Vec<String> = probes
+        .iter()
+        .filter(|(_, why)| !why.starts_with("PASS"))
+        .map(|(n, why)| format!("{n}: {why}"))
+        .collect();
+    // What no baseline can excuse. A baseline says which failure COUNTS are already known, so
+    // without one those stay report-only; a guest that died, wedged or lost a system process
+    // is broken whatever the counts are. (Three of eight smp 4 boots hung and exited 0.)
+    let faults = system_process_faults(&serial);
+    let mut broken = Vec::new();
+    if !bug.is_null() {
+        broken.push(format!("BUGCHECK: {}", bug.as_str().map_or_else(|| bug.to_string(), str::to_owned)));
+    } else if done.is_null() {
+        broken.push("SWEEP DID NOT FINISH".to_owned());
+    }
+    if !faults.is_empty() {
+        broken.push(format!("SYSTEM PROCESS CRASHED: {}", faults.join(", ")));
+    }
     let have = bp.is_file();
     let base = if have {
         parse(root, "load_baseline", json!({"path":bp}))?
@@ -539,15 +697,15 @@ fn once(
             });
         }
     }
-    let newpasses: Vec<Value> = results
+    let newly_ok: Vec<&Value> = results
         .iter()
         .filter(|r| {
             r["status"] == "OK"
                 && (base.get(s(r, "name")).is_none()
                     || bads.contains(&base[s(r, "name")]["status"]))
         })
-        .map(|r| r["name"].clone())
         .collect();
+    let (newpasses, incomplete) = split_new_passes(&newly_ok);
     if write {
         let previous = if have { txt(&bp)? } else { String::new() };
         let selected: Vec<Value> = results
@@ -615,7 +773,18 @@ fn once(
             false,
         )?;
     }
-    let summary = json!({"suite":"kmtest","arch":arch,"pytest_arch":pa,"smp":smp,"mp_kernel":serial.contains("ntkrnlmp.exe"),"writable_root":serial.contains("ArcBootDeviceName=ramdisk(0)"),"launched":results.len(),"ok":ok,"bad":bad,"sweep_done":done,"bugcheck":bug,"kernel_asserts":asserts,"sweep_rc":sweep_rc,"elapsed_s":(elapsed*10.).round()/10.,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"results_file":rp,"serial_log":log,"serial_log_live":log,"hang_cpustate":if state.is_file(){json!(state)}else{Value::Null},"hang_pcs":pcs});
+    let mut summary = json!({"suite":"kmtest","arch":arch,"pytest_arch":pa,"smp":smp,"cpus":cpus,"mp_kernel":serial.contains("ntkrnlmp.exe"),"writable_root":serial.contains("ArcBootDeviceName=ramdisk(0)"),"launched":results.len(),"ok":ok,"bad":bad,"sweep_done":done,"bugcheck":bug,"kernel_asserts":asserts,"sweep_rc":sweep_rc,"elapsed_s":(elapsed*10.).round()/10.,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"results_file":rp,"serial_log":log,"serial_log_live":log,"hang_cpustate":if state.is_file(){json!(state)}else{Value::Null},"hang_pcs":pcs});
+    let media = crate::smoke_like::media_path(root, pa, &e);
+    summary["media_source"] = vibeos_build::provenance::media_source(root, pa, &media);
+    summary
+        .as_object_mut()
+        .unwrap()
+        .extend(vibeos_build::cli_artifacts::tree_fields(&run, Some(root)));
+    summary["probes"] = json!(probes
+        .iter()
+        .map(|(n, w)| json!({"name": n, "verdict": w}))
+        .collect::<Vec<_>>());
+    summary["system_process_faults"] = json!(faults);
     fs::write(
         run.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,
@@ -634,8 +803,26 @@ fn once(
     crate::farm::append_record(&ledger(a, &e), &rec)?;
     rounds.push(rec.clone());
     let sigs = h.call("conformance_signatures", json!({"record":rec}))?;
-    h.call("ledger_append",json!({"repo":root,"cmd":"conformance","arch":arch,"verdict":if shape=="clean"{"OK"}else{"FAIL"},"classification":shape,"duration_ms":(elapsed*1000.) as u64,"extra":{"suite":"kmtest","smp":smp,"mp_kernel":summary["mp_kernel"],"launched":results.len(),"ok":ok,"bad":bad,"bugcheck":bug,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"sigs":sigs,"dirty":dirty,"run_id":run.file_name().unwrap_or_default().to_string_lossy(),"preserved":rec["preserved"]}}))?;
+    // The gate's conformance lane reads these back for a retried lane's first attempt
+    // (first_attempt.rs), so a summary names its own failure, not only the ledger row.
+    let mut signed = summary.clone();
+    signed["shape"] = json!(shape);
+    signed["sigs"] = sigs.clone();
+    fs::write(run.join("summary.json"), serde_json::to_vec_pretty(&signed)?)?;
+    h.call("ledger_append",json!({"repo":root,"cmd":"conformance","arch":arch,"verdict":if shape=="clean"{"OK"}else{"FAIL"},"classification":shape,"duration_ms":(elapsed*1000.) as u64,"extra":{"suite":"kmtest","smp":smp,"cpus":summary["cpus"],"mp_kernel":summary["mp_kernel"],"launched":results.len(),"ok":ok,"bad":bad,"bugcheck":bug,"have_baseline":have,"regressions":regress,"new_passes":newpasses,"sigs":sigs,"dirty":dirty,"run_id":run.file_name().unwrap_or_default().to_string_lossy(),"preserved":rec["preserved"]}}))?;
     emit(h,format!("\nconformance kmtest {arch} — launched={} ok={ok} bad={bad} sweep={} ({elapsed:.0}s)\n  results: {}\n  summary: {}",results.len(),if done.is_null(){"DID NOT FINISH"}else{"done"},rp.display(),run.join("summary.json").display()),false)?;
+    for why in &broken {
+        emit(h, format!("  {why}"), false)?;
+    }
+    // A co-booted probe is red on its own terms, not as a kmtest regression.
+    if !probe_red.is_empty() {
+        emit(
+            h,
+            format!("  CO-BOOTED PROBE RED: {}", probe_red.join("; ")),
+            false,
+        )?;
+    }
+    let broken = !broken.is_empty() || !probe_red.is_empty();
     if !have {
         emit(
             h,
@@ -645,7 +832,7 @@ fn once(
             ),
             false,
         )?;
-        return Ok(0);
+        return Ok(i64::from(broken && !flag(args, "report_only")));
     }
     if !newpasses.is_empty() {
         emit(
@@ -654,12 +841,15 @@ fn once(
             false,
         )?;
     }
+    if !incomplete.is_empty() {
+        emit(h, format!("  NEW, BUT NOT A CLEAN PASS: {}", incomplete.join(", ")), false)?;
+    }
     // Fail loud by default: a red ratchet used to exit 0 unless --gate was passed,
     // and recorded verdict OK on a sweep with 105 of 105 tests bad. --report-only
     // keeps exit 0 for probes that read summary.json themselves; the runner still
     // writes a WARN verdict naming every reason.
     let fail = i64::from(!flag(args, "report_only"));
-    let mut code = 0;
+    let mut code = if broken { fail } else { 0 };
     if !asserts.is_empty() {
         emit(
             h,
@@ -849,28 +1039,65 @@ pub fn dispatch(root: &Path, request: &Value, h: &mut dyn Host) -> Result<Value>
             )?;
             Ok(Value::Null)
         }
-        "conformance_media_payload_gap" => {
-            Ok(json!(media_payload_gap(Path::new(s(a, "build_dir")))))
-        }
+        "conformance_media_payload_gap" => Ok(json!(media_payload_gap(
+            Path::new(s(a, "build_dir")),
+            s(a, "arch"),
+            a["require_cobooted"] == true,
+        ))),
         "conformance_provisioning_gaps" => Ok(json!(provisioning_gaps(root, s(a, "arch")))),
         "conformance_cache_bools" => Ok(json!(cache_bools(Path::new(s(a, "path"))))),
         "conformance_check_freshness" => freshness(root, a, s(a, "arch"), &env(a)?),
         _ => Err(Error::new("unknown conformance orchestration operation")),
     }
 }
+/// `status` is OK for any test that ran to its end, failed checks included, so a new row with a
+/// failed or skipped check is not a new pass: name it with its counts.
+fn split_new_passes(rows: &[&Value]) -> (Vec<Value>, Vec<String>) {
+    let (mut clean, mut rest) = (Vec::new(), Vec::new());
+    for r in rows {
+        let n = |k: &str| r[k].as_i64().unwrap_or(0);
+        if n("fail") == 0 && n("skip") == 0 {
+            clean.push(r["name"].clone());
+        } else {
+            let name = r["name"].as_str().unwrap_or("?");
+            rest.push(format!("{name} (fail={} skip={})", n("fail"), n("skip")));
+        }
+    }
+    (clean, rest)
+}
+
+#[cfg(test)]
+mod new_pass_tests {
+    use super::*;
+    #[test]
+    fn a_new_row_with_failed_or_skipped_checks_is_not_a_new_pass() {
+        // 20261220-122929-1MIOjM listed both of these under NEW PASSES.
+        let rows = [
+            json!({"name":"MmUnmapFlush","status":"OK","pass":12,"fail":0,"skip":0}),
+            json!({"name":"HalPciConfig","status":"OK","pass":6,"fail":4,"skip":0}),
+            json!({"name":"MmFlushImage","status":"OK","pass":2,"fail":0,"skip":1}),
+        ];
+        let (clean, rest) = split_new_passes(&rows.iter().collect::<Vec<_>>());
+        assert_eq!(clean, [json!("MmUnmapFlush")]);
+        assert_eq!(rest, ["HalPciConfig (fail=4 skip=0)", "MmFlushImage (fail=0 skip=1)"]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn missing_and_non_payload_media_refused() {
         let d = tempfile::tempdir().unwrap();
-        assert!(media_payload_gap(d.path()).unwrap().contains("missing"));
+        assert!(media_payload_gap(d.path(), "arm64", false)
+            .unwrap()
+            .contains("missing"));
         fs::write(
             d.path().join("payload-selection.json"),
             r#"{"payloads":[]}"#,
         )
         .unwrap();
-        assert!(media_payload_gap(d.path())
+        assert!(media_payload_gap(d.path(), "arm64", false)
             .unwrap()
             .contains("not 'kmtest'"));
         fs::write(
@@ -883,9 +1110,76 @@ mod tests {
             "ENABLE_ROSTESTS:BOOL=OFF\nENABLE_ROSTESTS_KMTESTS:BOOL=OFF\n",
         )
         .unwrap();
-        assert!(media_payload_gap(d.path())
+        assert!(media_payload_gap(d.path(), "arm64", false)
             .unwrap()
             .contains("without the kmtest corpus"));
+    }
+    #[test]
+    fn conformance_media_holds_exactly_kmtest_and_the_arch_probes() {
+        let d = tempfile::tempdir().unwrap();
+        let with = |names: &str, arch: &str, gate: bool| {
+            fs::write(
+                d.path().join("payload-selection.json"),
+                format!(r#"{{"payloads":{names}}}"#),
+            )
+            .unwrap();
+            media_payload_gap(d.path(), arch, gate)
+        };
+        assert_eq!(conformance_payloads("amd64"), "kmtest,tebswitch32");
+        assert_eq!(conformance_payloads("arm64"), "kmtest");
+        assert!(with(r#"["kmtest","tebswitch32"]"#, "amd64", true).is_none());
+        assert!(with(r#"["tebswitch32","kmtest"]"#, "amd64", true).is_none());
+        assert!(with(r#"["kmtest"]"#, "arm64", true).is_none());
+        assert!(with(r#"["kmtest","tebswitch32"]"#, "arm64", false).is_some());
+        // A bare kmtest image is fine by hand, but the gate must carry the guard.
+        assert!(with(r#"["kmtest"]"#, "amd64", false).is_none());
+        assert!(with(r#"["kmtest"]"#, "amd64", true).is_some());
+        // Never a superset.
+        assert!(with(r#"["kmtest","tebswitch32","doom"]"#, "amd64", false).is_some());
+        assert!(with(r#"["kmtest","doom"]"#, "amd64", false).is_some());
+    }
+    #[test]
+    fn the_sweep_drains_every_cobooted_probe_on_the_media() {
+        let d = tempfile::tempdir().unwrap();
+        let media = |names: &str| {
+            fs::write(
+                d.path().join("payload-selection.json"),
+                format!(r#"{{"payloads":{names}}}"#),
+            )
+            .unwrap();
+        };
+        media(r#"["kmtest","tebswitch32"]"#);
+        assert_eq!(drained_payloads(d.path(), "amd64"), "kmtest,tebswitch32");
+        // A hand-built kmtest-only image drains kmtest alone.
+        media(r#"["kmtest"]"#);
+        assert_eq!(drained_payloads(d.path(), "amd64"), "kmtest");
+        // Not this arch's probe: never drained (nor accepted by the media check).
+        media(r#"["kmtest","tebswitch32"]"#);
+        assert_eq!(drained_payloads(d.path(), "arm64"), "kmtest");
+    }
+    #[test]
+    fn a_cobooted_probe_is_graded_on_its_own_and_a_missing_done_is_red() {
+        let d = tempfile::tempdir().unwrap();
+        let verdict = |serial: &str| probe_verdicts(d.path(), serial);
+        fs::write(
+            d.path().join("payload-selection.json"),
+            r#"{"payloads":["kmtest"]}"#,
+        )
+        .unwrap();
+        assert!(
+            verdict("[TEBSWITCH] done FAIL x\n").is_empty(),
+            "not on the media: not graded"
+        );
+        fs::write(
+            d.path().join("payload-selection.json"),
+            r#"{"payloads":["kmtest","tebswitch32"]}"#,
+        )
+        .unwrap();
+        let one = |serial: &str| verdict(serial).remove(0).1;
+        assert!(one("[TEBSWITCH] start\n[TEBSWITCH] done PASS checks=9\n").starts_with("PASS"));
+        assert!(one("[TEBSWITCH] done FAIL checks=3 first=worker 1\n").starts_with("PROBE_FAIL"));
+        assert!(one("[TEBSWITCH] start workers=8\n[KMTEST-SWEEP] done\n").starts_with("PROBE_HUNG"));
+        assert!(one("*** BUGCHECK: 0x1E\n").starts_with("PROBE_NEVER_RAN"));
     }
     #[test]
     fn missing_freshness_evidence_fails_loud() {
@@ -940,7 +1234,6 @@ mod tests {
 // `let pa = pytest_arch(raw);`. Replaces Python _PYTEST_ARCH implementation tests.
 fn pytest_arch(raw: &str) -> &str {
     match raw {
-        "i386" => "i386-uefi",
         "amd64" => "amd64-uefi",
         _ => raw,
     }
@@ -951,10 +1244,8 @@ mod arch_policy_controls {
     #[test]
     fn pytest_arch_normalization_preserves_explicit_variants() {
         assert_eq!(pytest_arch("amd64"), "amd64-uefi");
-        assert_eq!(pytest_arch("i386"), "i386-uefi");
         assert_eq!(pytest_arch("arm64"), "arm64");
         assert_eq!(pytest_arch("amd64-uefi"), "amd64-uefi");
-        assert_eq!(pytest_arch("i386-bios"), "i386-bios");
     }
 }
 
@@ -1037,14 +1328,17 @@ mod controller_fixture_tests {
     }
     impl Fixture {
         fn new(baseline: Option<&str>, serials: Vec<String>) -> Self {
+            Self::for_arch("arm64", baseline, serials)
+        }
+        fn for_arch(arch: &str, baseline: Option<&str>, serials: Vec<String>) -> Self {
             let tmp = tempfile::tempdir().unwrap();
             let repo = tmp.path().join("repo");
-            let build = repo.join("build-arm64");
+            let build = repo.join(format!("build-{arch}"));
             fs::create_dir_all(&build).unwrap();
             fs::create_dir_all(repo.join(".build-tools/llvm-mingw")).unwrap();
             fs::create_dir_all(repo.join("tools/payloads/kmtest")).unwrap();
             fs::write(
-                repo.join("tools/payloads/kmtest/kmtest-sweep-arm64.exe"),
+                repo.join(format!("tools/payloads/kmtest/kmtest-sweep-{arch}.exe")),
                 b"fixture",
             )
             .unwrap();
@@ -1055,12 +1349,15 @@ mod controller_fixture_tests {
             fs::write(repo.join("source.c"), "int fixture;\n").unwrap();
             fs::write(repo.join(".gitignore"), "build-*/\n.build-tools/\n").unwrap();
             fs::write(build.join("livecd.iso"), b"fixture media").unwrap();
+            // What the gate builds for this arch: kmtest plus its co-booted probes.
+            let wanted = conformance_payloads(arch);
+            let media: Vec<&str> = wanted.split(',').collect();
             fs::write(
                 build.join("payload-selection.json"),
-                r#"{"payloads":["kmtest"]}"#,
+                json!({ "payloads": media }).to_string(),
             )
             .unwrap();
-            let bp = repo.join("tools/conformance-baseline/arm64/kmtest.txt");
+            let bp = repo.join(format!("tools/conformance-baseline/{arch}/kmtest.txt"));
             if let Some(text) = baseline {
                 fs::create_dir_all(bp.parent().unwrap()).unwrap();
                 fs::write(&bp, text).unwrap();
@@ -1075,14 +1372,14 @@ mod controller_fixture_tests {
                 "VIBEOS_ARTIFACT_STORE_ROOT".into(),
                 tmp.path().join("store").to_string_lossy().into_owned(),
             );
-            let cfg = json!({"boot_media_rel":"build-arm64/livecd.iso","staged_bins_rel":[],"needs_mkramdisk":false});
-            let stamp=vibeos_build::provenance::dispatch(&repo,&json!({"op":"provenance_make_stamp","kwargs":{"repo":repo,"arch":"arm64","cfg":cfg,"cold":true,"ts":1,"env":env}})).unwrap();
+            let cfg = json!({"boot_media_rel":format!("build-{arch}/livecd.iso"),"staged_bins_rel":[],"needs_mkramdisk":false});
+            let stamp=vibeos_build::provenance::dispatch(&repo,&json!({"op":"provenance_make_stamp","kwargs":{"repo":repo,"arch":arch,"cfg":cfg,"cold":true,"ts":1,"env":env}})).unwrap();
             vibeos_build::provenance::dispatch(
                 &repo,
                 &json!({"op":"provenance_stamp_write","kwargs":{"build_dir":build,"stamp":stamp}}),
             )
             .unwrap();
-            let options = json!({"args":{"arch":"arm64","no_build":true,"repeat":1,"timeout":1,"write_baseline":false,"smp":0,"gate":true},"env":env,"cfgs":{"arm64":cfg},"farm_dir":tmp.path().join("farm")});
+            let options = json!({"args":{"arch":arch,"no_build":true,"repeat":1,"timeout":1,"write_baseline":false,"smp":0,"gate":true},"env":env,"cfgs":{arch:cfg},"farm_dir":tmp.path().join("farm")});
             let outputs = tmp.path().join("outputs");
             fs::create_dir(&outputs).unwrap();
             Self {
@@ -1106,7 +1403,7 @@ mod controller_fixture_tests {
         }
     }
     fn serial(name: &str, pass: u64, fail: u64) -> String {
-        format!("[KMTEST-SWEEP] launch {name}\n[KMTEST:END {name} pass={pass} fail={fail} skip=0]\n[KMTEST-SWEEP] exit {name} code=0\n[KMTEST-SWEEP] done total=1\n")
+        format!("[TEBSWITCH] start\n[KMTEST-SWEEP] launch {name}\n[KMTEST:END {name} pass={pass} fail={fail} skip=0]\n[TEBSWITCH] done PASS checks=1\n[KMTEST-SWEEP] exit {name} code=0\n[KMTEST-SWEEP] done total=1\n")
     }
     #[test]
     fn build_asks_for_corpus_and_failed_first_build_never_sweeps() {
@@ -1158,14 +1455,59 @@ mod controller_fixture_tests {
         assert_eq!(isolated.host.sweeps, 4);
     }
     #[test]
-    fn no_baseline_remains_report_only_but_durable_ledger_records_failure() {
+    fn no_baseline_excuses_counts_but_never_a_broken_guest() {
+        // Unknown failure counts stay report-only.
+        assert_eq!(Fixture::new(None, vec![serial("A", 9, 1)]).run()["code"], 0);
+        let good = serial("A", 10, 0);
+        let hung = good.replace("[TEBSWITCH] done PASS checks=1\n", "");
+        let amd64 = "[KI-EXC] services.exe teb=000007fffffac000 code=0xc0000005 addr=0 rip=0\n";
+        let i386 = "[KI-EXC] lsass.exe second chance: code=0xc0000005 addr=0 eip=0\n";
+        for (log, why) in [
+            (hung, "PROBE_HUNG"),
+            (format!("{amd64}{good}"), "SYSTEM PROCESS CRASHED: services.exe code=0xc0000005"),
+            (format!("{i386}{good}"), "SYSTEM PROCESS CRASHED: lsass.exe code=0xc0000005"),
+            ("guest progress\n".to_owned(), "SWEEP DID NOT FINISH"),
+        ] {
+            for floor in [None, Some("A OK pass=10 fail=0 skip=0\n")] {
+                let mut f = Fixture::for_arch("amd64", floor, vec![log.clone()]);
+                assert_eq!(f.run()["code"], 1, "{why}, baseline: {}", floor.is_some());
+                assert!(f.host.printed.join("\n").contains(why), "{why}");
+                let mut quiet = Fixture::for_arch("amd64", floor, vec![log.clone()]);
+                quiet.options["args"]["report_only"] = json!(true);
+                assert_eq!(quiet.run()["code"], 0, "{why}, --report-only");
+            }
+        }
+        // A test program's own crash, and the kernel's other [KI-EXC] lines, are not faults.
+        let other = "[KI-EXC] kmtest_.exe teb=0 code=0xc0000005\n[KI-EXC] STACK_OVERFLOW dispatch: rsp=0\n";
+        assert_eq!(Fixture::for_arch("amd64", None, vec![format!("{other}{good}")]).run()["code"], 0);
         let mut f = Fixture::new(None, vec!["*** BUGCHECK: 0x0000001E\n".into()]);
         let r = f.run();
-        assert_eq!(r["code"], 0);
+        assert_eq!(r["code"], 1);
         assert_eq!(f.host.ledgers.len(), 1);
         assert_eq!(f.host.ledgers[0]["verdict"], "FAIL");
         assert_eq!(f.host.ledgers[0]["extra"]["have_baseline"], false);
         assert_eq!(r["rounds"].as_array().unwrap().len(), 1);
+    }
+    #[test]
+    fn a_hung_cobooted_probe_fails_the_stage_without_touching_the_kmtest_ratchet() {
+        let floor = "A OK pass=10 fail=0 skip=0\n";
+        let green = Fixture::for_arch("amd64", Some(floor), vec![serial("A", 10, 0)]).run();
+        assert_eq!(green["code"], 0);
+        // The fs bug's shape: the probe starts and never finishes; kmtest is clean.
+        let hung = serial("A", 10, 0).replace("[TEBSWITCH] done PASS checks=1\n", "");
+        let mut f = Fixture::for_arch("amd64", Some(floor), vec![hung]);
+        let r = f.run();
+        assert_eq!(r["code"], 1);
+        assert_eq!(r["rounds"][0]["regressions"], json!([]));
+        assert!(r["rounds"][0]["probes"][0]["verdict"]
+            .as_str()
+            .unwrap()
+            .starts_with("PROBE_HUNG"));
+        assert_eq!(
+            txt(&f.baseline).unwrap(),
+            floor,
+            "no baseline moves for a probe"
+        );
     }
     #[test]
     fn wholesale_reseed_refuses_coverage_loss_unless_forced() {
@@ -1258,6 +1600,26 @@ mod controller_fixture_tests {
         assert!(f.host.ledgers.is_empty());
     }
     // Insert inside conformance_run::controller_fixture_tests (uses its real Fixture).
+    #[test]
+    fn an_unset_smp_boots_the_gates_count_and_zero_keeps_one_vcpu() {
+        assert_eq!(smp_of(&json!({})), 2);
+        assert_eq!(smp_of(&json!({"smp": null})), 2);
+        assert_eq!(smp_of(&json!({"smp": 0})), 0);
+        assert_eq!(smp_of(&json!({"smp": 4})), 4);
+        let root = Path::new("/r");
+        assert!(baseline(root, &json!({}), &json!({"arch": "amd64"})).ends_with("amd64/kmtest-smp2.txt"));
+        assert!(baseline(root, &json!({}), &json!({"arch": "amd64", "smp": 0})).ends_with("amd64/kmtest.txt"));
+    }
+
+    #[test]
+    fn the_observed_cpu_count_is_the_ipi_self_tests_active_set() {
+        let two = "[SMP] KeIpiGenericCall self-test: worker ran on 0x3 == active set OK";
+        let one = "[SMP] KeIpiGenericCall self-test: worker ran on 0x1 == active set OK";
+        assert_eq!(observed_cpus(two), Some(2));
+        assert_eq!(observed_cpus(one), Some(1));
+        assert_eq!(observed_cpus("no self-test line"), None);
+    }
+
     #[test]
     fn ledger_records_the_kernel_observed_in_serial_instead_of_the_smp_flag() {
         // The shipped MP kernel is often booted with no explicit --smp at all.

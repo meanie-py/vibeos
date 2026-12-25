@@ -1,9 +1,9 @@
 use std::{fs, io::Write, path::PathBuf};
-use vibeos_codegen::{crt_probes, ctype, probe, ucrt_cases};
+use vibeos_codegen::{crt_probes, ctype, ucrt_cases};
 pub const NAMES: &[&str] = &["ctype-tables", "msvcrt-consts", "seh-layout", "ucrt-cases"];
 
 pub fn run(raw: Vec<String>) -> Result<u8, String> {
-    let mut root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut root = vibeos_codegen::checkout();
     let (mut name, mut output, mut dir, mut arch, mut cache) = (None, None, None, None, None);
     let (mut check, mut stdout, mut stats, mut reverse, mut ast_json, mut recipe_json) =
         (false, false, false, false, false, false);
@@ -111,8 +111,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
             vec![(path, updated)]
         }
         "msvcrt-consts" | "seh-layout" => {
-            let values = probe::harvest(&root, &crt_probes::recipe(&name)?)?;
-            let rendered = crt_probes::render(&name, &values)?;
+            let rendered = crt_probes::generate(&root, &name)?;
             if output.is_some() && rendered.len() != 1 {
                 return Err("--output requires a single generated header; use --output-dir".into());
             }
@@ -149,9 +148,7 @@ pub fn run(raw: Vec<String>) -> Result<u8, String> {
             if let Some(report) = ucrt_cases::quarantine_report(&selection) {
                 eprintln!("{report}")
             }
-            if selection.rows.is_empty() {
-                eprintln!("gen-ucrt-tier2-cases ({arch}): no generator-drivable exports left")
-            }
+            ucrt_cases::check_floor(&root, &arch, selection.rows.len())?;
             if stats {
                 print!("{}", ucrt_cases::stats(&arch, &selection.rows));
                 return Ok(0);

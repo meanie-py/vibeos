@@ -23,6 +23,7 @@ pub mod Volume;
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]
 pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
+    // PRCB: stale-ok, exported accessor; the caller owns the hazard
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 
@@ -31,5 +32,3 @@ pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}

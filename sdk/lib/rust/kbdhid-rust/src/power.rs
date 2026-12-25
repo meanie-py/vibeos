@@ -3,7 +3,7 @@
 
 use ntkrnl_sys::base::NTSTATUS;
 use ntkrnl_sys::ddk::{PDEVICE_OBJECT, PIRP};
-use ntkrnl_sys::driver_ddk::{IoCallDriver, PoCallDriver, PoStartNextPowerIrp};
+use ntkrnl_sys::driver_ddk::{PoCallDriver, PoStartNextPowerIrp};
 use ntkrnl_sys::inline::tier1::{IoSkipCurrentIrpStackLocation};
 use crate::types::PKBDHID_DEVICE_EXTENSION;
 
@@ -28,6 +28,10 @@ pub unsafe extern "system" fn KbdHid_SystemControl(
 ) -> NTSTATUS {
     let DeviceExtension = (*DeviceObject).DeviceExtension as PKBDHID_DEVICE_EXTENSION;
 
-    IoSkipCurrentIrpStackLocation(Irp);
-    IoCallDriver((*DeviceExtension).NextDeviceObject, Irp)
+    // SAFETY: this is system control. The power path uses PoCallDriver.
+    ntkrnl_sys::forward::with_lower(
+        (*DeviceExtension).NextDeviceObject,
+        Irp,
+        |request| request.pass(),
+    )
 }

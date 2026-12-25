@@ -16,7 +16,6 @@ extern "system" {
 
 // ---- macro reimpls (no exported symbol) ----
 // GDI_HANDLE_GET_TYPE(h) = type bits of a GDI handle.
-#[inline(always)] unsafe fn GDI_HANDLE_GET_TYPE(handle: HCOLORSPACE) -> u32 { ((handle as usize) & 0x007f0000) as u32 }
 // COLORSPACEOBJ_* (color.h) over GDIOBJ_* primitives.
 #[inline(always)] unsafe fn COLORSPACEOBJ_AllocCSWithHandle() -> PCOLORSPACE {
     GDIOBJ_AllocObjWithHandle(GDI_OBJECT_TYPE_COLORSPACE as ULONG, core::mem::size_of::<COLORSPACE>() as ULONG) as PCOLORSPACE
@@ -29,6 +28,7 @@ extern "system" {
 // ---- dropped-preamble helpers ----
 use ntkrnl_sys::base::{STATUS_SUCCESS, STATUS_NO_MEMORY};
 use ntkrnl_sys::ddk::{ExAllocatePoolWithTag, ExFreePoolWithTag};
+use crate::gdiobj::GDI_HANDLE_GET_TYPE;
 // PALETTE_Share{Lock,Unlock}Palette macros (palette.h) over GDIOBJ_* primitives.
 #[inline(always)] unsafe fn PALETTE_ShareLockPalette(h: HPALETTE) -> PPALETTE { GDIOBJ_ShareLockObj(h as HGDIOBJ, GDI_OBJECT_TYPE_PALETTE as DWORD) as PPALETTE }
 #[inline(always)] unsafe fn PALETTE_ShareUnlockPalette(p: PPALETTE) { GDIOBJ_vDereferenceObject(core::ptr::addr_of_mut!((*p).BaseObject)); }
@@ -198,16 +198,17 @@ pub unsafe extern "system" fn NtGdiGetDeviceGammaRamp(hDC: HDC, Ramp: LPVOID) ->
         core::mem::size_of::<GAMMARAMP>() as _,
         GDITAG_ICM,
     ) as PGAMMARAMP;
-    if SafeRamp.is_null() {
+    // SAFETY: the DC operations copy the ramp and retain no pointer to this buffer.
+    let Some(SafeRamp) = kernel_safety::PoolBuffer::adopt(SafeRamp, GDITAG_ICM, ExFreePoolWithTag) else {
         DC_UnlockDc(dc);
         EngSetLastError(STATUS_NO_MEMORY as u32);
         return 0;
-    }
+    };
 
-    Ret = IntGetDeviceGammaRamp((*dc).ppdev as HDEV, SafeRamp);
+    Ret = IntGetDeviceGammaRamp((*dc).ppdev as HDEV, SafeRamp.as_ptr());
     if Ret == 0 {
         DC_UnlockDc(dc);
-        ExFreePoolWithTag(SafeRamp as LPVOID, GDITAG_ICM);
+        drop(SafeRamp);
         return Ret;
     }
 
@@ -217,7 +218,7 @@ pub unsafe extern "system" fn NtGdiGetDeviceGammaRamp(hDC: HDC, Ramp: LPVOID) ->
     if NT_SUCCESS(Status)
         && !crate::copy::publish_to_user(
             Ramp as *mut core::ffi::c_void,
-            SafeRamp as *const core::ffi::c_void,
+            SafeRamp.as_ptr() as *const core::ffi::c_void,
             core::mem::size_of::<GAMMARAMP>(),
         )
     {
@@ -225,7 +226,7 @@ pub unsafe extern "system" fn NtGdiGetDeviceGammaRamp(hDC: HDC, Ramp: LPVOID) ->
     }
 
     DC_UnlockDc(dc);
-    ExFreePoolWithTag(SafeRamp as LPVOID, GDITAG_ICM);
+    drop(SafeRamp);
 
     if !NT_SUCCESS(Status) {
         SetLastNtError(Status);
@@ -479,18 +480,19 @@ pub unsafe extern "system" fn NtGdiSetDeviceGammaRamp(hDC: HDC, Ramp: LPVOID) ->
         core::mem::size_of::<GAMMARAMP>() as _,
         GDITAG_ICM,
     ) as PGAMMARAMP;
-    if SafeRamp.is_null() {
+    // SAFETY: the DC operations copy the ramp and retain no pointer to this buffer.
+    let Some(SafeRamp) = kernel_safety::PoolBuffer::adopt(SafeRamp, GDITAG_ICM, ExFreePoolWithTag) else {
         DC_UnlockDc(dc);
         EngSetLastError(STATUS_NO_MEMORY as ULONG);
         return 0;
-    }
+    };
 
     Status = SafeProbeForRead(Ramp, core::mem::size_of::<GAMMARAMP>() as _, 1);
     // The probe VALIDATES only; this copy is the access. A fault lands in Status,
     // which is checked just below -- one _SEH2_TRY's worth of behaviour.
     if NT_SUCCESS(Status)
         && !crate::copy::capture_from_user(
-            SafeRamp as PVOID,
+            SafeRamp.as_ptr() as PVOID,
             Ramp,
             core::mem::size_of::<GAMMARAMP>() as _,
         )
@@ -500,14 +502,14 @@ pub unsafe extern "system" fn NtGdiSetDeviceGammaRamp(hDC: HDC, Ramp: LPVOID) ->
 
     if !NT_SUCCESS(Status) {
         DC_UnlockDc(dc);
-        ExFreePoolWithTag(SafeRamp as PVOID, GDITAG_ICM);
+        drop(SafeRamp);
         SetLastNtError(Status);
         return 0;
     }
 
-    Ret = IntSetDeviceGammaRamp((*dc).ppdev as HDEV, SafeRamp, 1);
+    Ret = IntSetDeviceGammaRamp((*dc).ppdev as HDEV, SafeRamp.as_ptr(), 1);
     DC_UnlockDc(dc);
-    ExFreePoolWithTag(SafeRamp as PVOID, GDITAG_ICM);
+    drop(SafeRamp);
     Ret
 }
 #[no_mangle]

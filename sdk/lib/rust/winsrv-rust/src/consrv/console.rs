@@ -105,7 +105,7 @@ macro_rules! FIELD_OFFSET {
 // ---- file-scope preamble (translated) ----
 pub(crate) static mut ConsoleListSize: ULONG = 0;
 pub(crate) static mut ConsoleList: *mut PCONSRV_CONSOLE = core::ptr::null_mut();
-pub(crate) static mut ListLock: RTL_RESOURCE = unsafe { core::mem::zeroed() };
+pub(crate) static mut ListLock: core::mem::MaybeUninit<RTL_RESOURCE> = core::mem::MaybeUninit::zeroed();
 
 // C source has these `// static` commented-out (console.c:30,35).
 // They feed the dead-code `ConDrvInsertConsole` only. Keep as
@@ -122,17 +122,17 @@ pub const CONSOLE_VALID_CONTROL_MODES: ULONG = (ENABLE_EXTENDED_FLAGS as u32) | 
 // console.c file-scope macros — bindgen doesn't see file-static macros.
 #[inline]
 pub(crate) unsafe fn ConSrvLockConsoleListExclusive() -> BOOLEAN {
-    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(ListLock), 1)
+    RtlAcquireResourceExclusive(core::ptr::addr_of_mut!(ListLock).cast(), 1)
 }
 
 #[inline]
 pub(crate) unsafe fn ConSrvLockConsoleListShared() -> BOOLEAN {
-    RtlAcquireResourceShared(core::ptr::addr_of_mut!(ListLock), 1)
+    RtlAcquireResourceShared(core::ptr::addr_of_mut!(ListLock).cast(), 1)
 }
 
 #[inline]
 pub(crate) unsafe fn ConSrvUnlockConsoleList() {
-    RtlReleaseResource(core::ptr::addr_of_mut!(ListLock));
+    RtlReleaseResource(core::ptr::addr_of_mut!(ListLock).cast());
 }
 
 pub(crate) unsafe fn ConDrvInsertConsole(Console: PCONSOLE) -> NTSTATUS {
@@ -403,7 +403,8 @@ pub unsafe extern "C" fn ConSrvReleaseConsole(
 pub unsafe extern "system" fn ConSrvInitConsoleSupport() {
     ConsoleListSize = 0;
     ConsoleList = core::ptr::null_mut();
-    RtlInitializeResource(core::ptr::addr_of_mut!(ListLock));
+    RtlInitializeResource(core::ptr::addr_of_mut!(ListLock).cast());
+    super::frontends::gui::guiterm::GuiInitRequests();
 }
 
 // Recovered dropped translation of console.c:ConSrvInitConsole (NTAPI).
@@ -580,7 +581,7 @@ pub unsafe extern "system" fn ConSrvInitConsole(
     RtlCopyMemory(
         core::ptr::addr_of_mut!((*Console).Colors) as *mut core::ffi::c_void,
         core::ptr::addr_of!((*ConsoleInfo).ColorTable) as *const core::ffi::c_void,
-        core::mem::size_of_val(&(*ConsoleInfo).ColorTable),
+        core::mem::size_of::<[u32; 16]>(),
     );
 
     /* Create the Initialization Events */

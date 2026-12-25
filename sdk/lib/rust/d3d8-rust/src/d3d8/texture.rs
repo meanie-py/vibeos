@@ -4,13 +4,12 @@ use core::ffi::c_void;
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
 
-static mut d3d8_texture_wined3d_parent_ops: wined3d_parent_ops = unsafe {
+static mut d3d8_texture_wined3d_parent_ops: wined3d_parent_ops =
     wined3d_parent_ops {
         wined3d_object_destroyed: Some(
             d3d8_texture_wined3d_object_destroyed,
         ),
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(d3d8)
 
@@ -50,25 +49,31 @@ unsafe extern "C" fn d3d8_texture_incref(texture: *mut d3d8_texture) -> ULONG {
     return ref_;
 }
 
-unsafe extern "C" fn d3d8_texture_decref(mut texture: *mut d3d8_texture) -> ULONG {
-    let mut ref_0: ULONG = InterlockedDecrement(
-        &raw mut (*texture).resource.refcount as *mut ::core::ffi::c_long
-            as *mut ::core::ffi::c_long,
-    ) as ULONG;
-    WINE_TRACE!("%p decreasing refcount to %lu.\n", texture, ref_0);
+unsafe extern "C" fn d3d8_texture_decref(texture: *mut d3d8_texture) -> ULONG {
+    let mut ref_0: ULONG;
+
+    if (*texture).resource.refcount == 0 {
+        WARN!("Texture does not have any references.\n");
+        return 0;
+    }
+
+    ref_0 = InterlockedDecrement(core::ptr::addr_of_mut!((*texture).resource.refcount)) as ULONG;
+
     if ref_0 == 0 {
-        let mut parent_device: *mut IDirect3DDevice8 =
-            &raw mut (*(*texture).parent_device).IDirect3DDevice8_iface;
-        let mut surface: *mut d3d8_surface = ::core::ptr::null_mut::<d3d8_surface>();
+        let parent_device: *mut IDirect3DDevice8 =
+            core::ptr::addr_of_mut!((*(*texture).parent_device).IDirect3DDevice8_iface);
+        let mut surface: *mut d3d8_surface;
+
         wined3d_mutex_lock();
-        surface = ((*texture).rtv_list.next as *mut ::core::ffi::c_char).offset(
-            -(core::mem::offset_of!(d3d8_surface, rtv_entry) as isize),
-        ) as *mut d3d8_surface;
-        while &raw mut (*surface).rtv_entry != &raw mut (*texture).rtv_list {
+        // LIST_FOR_EACH_ENTRY over a wine `struct list` (next/prev), not an NT list.
+        let head: *mut list = core::ptr::addr_of_mut!((*texture).rtv_list);
+        let mut entry: *mut list = (*head).next;
+        while entry != head {
+            surface = (entry as *mut u8)
+                .sub(core::mem::offset_of!(d3d8_surface, rtv_entry)) as *mut d3d8_surface;
+            let next: *mut list = (*entry).next;
             wined3d_rendertarget_view_decref((*surface).wined3d_rtv);
-            surface = ((*surface).rtv_entry.next as *mut ::core::ffi::c_char).offset(
-                -(core::mem::offset_of!(d3d8_surface, rtv_entry) as isize),
-            ) as *mut d3d8_surface;
+            entry = next;
         }
         wined3d_texture_decref(d3d8_texture_get_draw_texture(texture));
         wined3d_mutex_unlock();
@@ -76,7 +81,7 @@ unsafe extern "C" fn d3d8_texture_decref(mut texture: *mut d3d8_texture) -> ULON
         /* Release the device last, as it may cause the device to be destroyed. */
         IDirect3DDevice8_Release(parent_device);
     }
-    return ref_0;
+    ref_0
 }
 
 unsafe extern "C" fn d3d8_texture_preload(texture: *mut d3d8_texture) {
@@ -348,7 +353,7 @@ unsafe extern "system" fn d3d8_texture_2d_AddDirtyRect(iface: *mut IDirect3DText
     let texture: *mut d3d8_texture = impl_from_IDirect3DTexture8(iface);
     let mut hr: HRESULT;
 
-    TRACE!("iface {:p}, dirty_rect {}.\n", iface, wine_dbgstr_rect(dirty_rect));
+    TRACE!("iface %p, dirty_rect %s.\n", iface, wine_dbgstr_rect(dirty_rect));
 
     wined3d_mutex_lock();
     if dirty_rect.is_null() {
@@ -664,7 +669,7 @@ unsafe extern "system" fn d3d8_texture_cube_AddDirtyRect(
     let mut hr: HRESULT = 0;
 
     TRACE!(
-        "iface {:p}, face {:#x}, dirty_rect {}.\n",
+        "iface %p, face %#x, dirty_rect %s.\n",
         iface,
         face as u32,
         wine_dbgstr_rect(dirty_rect)

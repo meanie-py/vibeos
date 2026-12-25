@@ -3,6 +3,7 @@ use crate::wow64::wow64_cb_automarshal::LONGLONG;
 use crate::wow64::wow64_cb_automarshal::ULONG;
 // Deterministic UTF-16 literals, generated from the C by rustconv (--seal-wide); the model never saw the bytes.
 use crate::prelude::*;
+use crate::wow64::runtime_data;
 pub static RUSTCONV_WSTR_80073828D8A0: [u16; 10] = [0x006Eu16, 0x0074, 0x0064, 0x006C, 0x006C, 0x002E, 0x0064, 0x006C, 0x006C, 0x0000];
 pub static RUSTCONV_WSTR_86A7B64C8DDA: [u16; 16] = [
     0x0043u16, 0x003A, 0x005C, 0x0052, 0x0065, 0x0061, 0x0063, 0x0074, 0x004F, 0x0053,
@@ -252,6 +253,10 @@ pub const UPP64_ENVIRONMENT_OFF: usize = 0x80;
 pub const UPP64_WINDOWTITLE_OFF: usize = 0xB0;
 
 pub const UPP64_DESKTOPINFO_OFF: usize = 0xC0;
+
+pub const UPP64_SHELLINFO_OFF: usize = 0xD0;
+
+pub const UPP64_RUNTIMEDATA_OFF: usize = 0xE0;
 
 pub const UPP64_CONSOLEHANDLE_OFF: usize = 0x10;
 
@@ -923,12 +928,69 @@ unsafe extern "system" fn Wow64pPrepareForExceptionHook(R: *mut EXCEPTION_RECORD
                 (*C).Edi,
                 (*C).Ebp,
             );
+            Wow64pLogGuestStack((*C).Esp);
+            Wow64pLogGuestCallers((*C).Ebp);
         }
     }
     (*Ctx).Rip = Wow64pKiUserExceptionDispatcher32 as ULONG_PTR as DWORD64;
     (*Ctx).Rsp = Esp as DWORD64;
     (*Ctx).EFlags &= !(0x400 as DWORD); /* cld — fault may have been mid-rep-movs */
     NtContinue(Ctx, FALSE as BOOLEAN); /* resume in the guest dispatcher; never returns */
+}
+/// The top of the guest stack after a guest AV. A jump through a NULL pointer leaves eip=0 and
+/// nothing else naming the caller: `[esp]` is its return address, to match against the module
+/// bases. Read with NtReadVirtualMemory so a bad Esp cannot fault inside the fault handler.
+unsafe fn Wow64pLogGuestStack(Esp: DWORD) {
+    let mut Top: [ULONG; 8] = [0; 8];
+    let mut Got: SIZE_T = 0;
+    if NtReadVirtualMemory(
+        -1isize as HANDLE,
+        Esp as ULONG_PTR as PVOID,
+        Top.as_mut_ptr() as PVOID,
+        core::mem::size_of_val(&Top) as SIZE_T,
+        &mut Got,
+    ) >= 0
+        && Got == core::mem::size_of_val(&Top) as SIZE_T
+    {
+        DbgPrint(
+            b"[FEX-WOW64C]   stack @%08lx: %08lx %08lx %08lx %08lx %08lx %08lx %08lx %08lx\n\0".as_ptr()
+                as PCSTR,
+            Esp, Top[0], Top[1], Top[2], Top[3], Top[4], Top[5], Top[6], Top[7],
+        );
+    }
+}
+/// Reads a value of the guest's, or `None` where it has no memory. Never faults.
+unsafe fn Wow64pReadGuest<T: Copy + Default>(Address: DWORD) -> Option<T> {
+    let mut Value = T::default();
+    let mut Got: SIZE_T = 0;
+    let St = NtReadVirtualMemory(
+        -1isize as HANDLE,
+        Address as ULONG_PTR as PVOID,
+        &raw mut Value as PVOID,
+        core::mem::size_of::<T>() as SIZE_T,
+        &mut Got,
+    );
+    (St >= 0 && Got == core::mem::size_of::<T>() as SIZE_T).then_some(Value)
+}
+/// The return addresses up the guest's frame pointers after a guest AV. The words at the top of
+/// the stack hold leftovers too; these are the real callers, as long as each keeps its frame.
+unsafe fn Wow64pLogGuestCallers(mut Ebp: DWORD) {
+    for _ in 0..4 {
+        let mut Row: [ULONG; 6] = [0; 6];
+        for Caller in &mut Row {
+            let Some([Next, Return]) = Wow64pReadGuest::<[ULONG; 2]>(Ebp) else { break };
+            *Caller = Return;
+            /* Frames only go up; anything else ends the walk. */
+            Ebp = if Next > Ebp { Next } else { 0 };
+        }
+        if Row[0] == 0 {
+            return;
+        }
+        DbgPrint(
+            b"[FEX-WOW64C]   callers: %08lx %08lx %08lx %08lx %08lx %08lx\n\0".as_ptr() as PCSTR,
+            Row[0], Row[1], Row[2], Row[3], Row[4], Row[5],
+        );
+    }
 }
 #[cfg(target_arch = "aarch64")] // `#ifdef _M_ARM64` in the C
 unsafe extern "C" fn Wow64pRedirectGuestFault(Info: *mut EXCEPTION_POINTERS) -> BOOLEAN {
@@ -1022,6 +1084,8 @@ unsafe extern "C" fn Wow64pRedirectGuestFault(Info: *mut EXCEPTION_POINTERS) -> 
                 (*C).Edi,
                 (*C).Ebp,
             );
+            Wow64pLogGuestStack((*C).Esp);
+            Wow64pLogGuestCallers((*C).Ebp);
         }
     }
 
@@ -1560,6 +1624,32 @@ unsafe extern "C" fn Wow64pCopyEnvironment32(Upp32: *mut WOW64_RTL_USER_PROCESS_
     );
 }
 
+/// MAX_PATH WCHARs, the room RtlCreateProcessParameters gives CurrentDirectory.
+const CURDIR_BUFFER_BYTES: USHORT = 260 * 2;
+
+/// The least that the 32-bit process parameters get.
+const PARAMS32_MIN_BYTES: SIZE_T = 0x2000;
+
+/// The arena space of a string of `Length` bytes: its NUL, then rounded up to a ULONG, as
+/// Wow64pCopyUstr32 advances.
+const fn ustr32_room(Length: USHORT) -> SIZE_T {
+    (Length as SIZE_T + 2 + 3) & !3
+}
+
+/// Bytes for the 32-bit process parameters and the strings copied in after them, given the
+/// strings' lengths. A command line alone can be 64 KB.
+fn params32_bytes(Lengths: [USHORT; 7], RuntimeData: USHORT) -> SIZE_T {
+    let Fixed = core::mem::size_of::<WOW64_RTL_USER_PROCESS_PARAMETERS32>() as SIZE_T + 3;
+    let Strings: SIZE_T = Lengths.into_iter().map(ustr32_room).sum();
+    /* The current directory may grow to its full buffer, and an empty DllPath gets a default. */
+    let Size = Fixed + Strings + CURDIR_BUFFER_BYTES as SIZE_T + DEFAULT_DLL_PATH_ROOM
+        + runtime_data::room(RuntimeData as usize) as SIZE_T;
+    Size.max(PARAMS32_MIN_BYTES)
+}
+
+/// The default DllPath, 40 WCHARs with its NUL.
+const DEFAULT_DLL_PATH_ROOM: SIZE_T = 40 * 2;
+
 unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
     let mut Peb64: PBYTE = (NtCurrentTeb() as PBYTE).offset(0 as isize);
     let mut Upp64: PBYTE = core::ptr::null_mut::<BYTE>();
@@ -1567,7 +1657,6 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         core::ptr::null_mut::<WOW64_RTL_USER_PROCESS_PARAMETERS32>();
     let mut Arena: PBYTE = core::ptr::null_mut::<BYTE>();
     let mut Block: PBYTE = core::ptr::null_mut::<BYTE>();
-    let mut Size: SIZE_T = 0x2000 as SIZE_T;
 
     Peb64 = *((NtCurrentTeb() as PBYTE).offset(0x60 as isize) as *mut PBYTE);
     Upp64 = *(Peb64.offset(PEB64_PROCESS_PARAMETERS_OFF as isize) as *mut PBYTE);
@@ -1579,6 +1668,19 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         return;
     }
 
+    let Size: SIZE_T = params32_bytes(
+        [
+            UPP64_CURDIR_OFF,
+            UPP64_DLLPATH_OFF,
+            UPP64_IMAGEPATHNAME_OFF,
+            UPP64_COMMANDLINE_OFF,
+            UPP64_WINDOWTITLE_OFF,
+            UPP64_DESKTOPINFO_OFF,
+            UPP64_SHELLINFO_OFF,
+        ]
+        .map(|Offset| *(Upp64.add(Offset as usize) as *const USHORT)),
+        *(Upp64.add(UPP64_RUNTIMEDATA_OFF) as *const USHORT),
+    );
     Block = Wow64pAllocBelow2G(
         Size,
         PAGE_READWRITE as ULONG,
@@ -1623,6 +1725,17 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         Upp64.offset(UPP64_CURDIR_OFF as isize),
         core::ptr::addr_of_mut!(Arena),
     );
+    /* This one string is a buffer, not a copy: the guest's RtlSetCurrentDirectory_U writes
+     * the new directory into it and refuses a path longer than MaximumLength. Sized to the
+     * starting directory, every chdir to a longer path failed. RtlCreateProcessParameters
+     * reserves MAX_PATH characters; so does this. */
+    if (*Upp32).CurrentDirectoryPath.Buffer != 0
+        && (*Upp32).CurrentDirectoryPath.MaximumLength < CURDIR_BUFFER_BYTES
+    {
+        Arena = ((*Upp32).CurrentDirectoryPath.Buffer as ULONG_PTR as PBYTE)
+            .add(CURDIR_BUFFER_BYTES as usize);
+        (*Upp32).CurrentDirectoryPath.MaximumLength = CURDIR_BUFFER_BYTES;
+    }
     (*Upp32).CurrentDirectoryHandle =
         *(Upp64.offset(UPP64_CURDIRHANDLE_OFF as isize) as *mut ULONGLONG) as ULONG;
     Wow64pCopyUstr32(
@@ -1650,6 +1763,11 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
         Upp64.offset(UPP64_DESKTOPINFO_OFF as isize),
         core::ptr::addr_of_mut!(Arena),
     );
+    Wow64pCopyUstr32(
+        core::ptr::addr_of_mut!((*Upp32).ShellInfo),
+        Upp64.add(UPP64_SHELLINFO_OFF),
+        core::ptr::addr_of_mut!(Arena),
+    );
     Wow64pCopyEnvironment32(Upp32, Upp64);
 
     if (*Upp32).DllPath.Length as ::core::ffi::c_int == 0 as ::core::ffi::c_int {
@@ -1674,6 +1792,22 @@ unsafe extern "C" fn Wow64pBuildProcessParams32(mut Peb32: ULONG_PTR) {
             ((core::mem::size_of::<[u16; 40]>() + 3 as usize)
                 & !(3 as usize)) as isize,
         );
+    }
+
+    /* The files a C runtime parent left open for this child, with 32-bit handles. */
+    let Data = Upp64.add(UPP64_RUNTIMEDATA_OFF);
+    let Bytes = *(Data as *const USHORT) as usize;
+    let Source = *(Data.add(8) as *const *const u8);
+    if Bytes != 0 && !Source.is_null() {
+        let Written = runtime_data::convert(
+            core::slice::from_raw_parts(Source, Bytes),
+            8,
+            core::slice::from_raw_parts_mut(Arena, runtime_data::room(Bytes)),
+            4,
+        );
+        (*Upp32).RuntimeData.Length = Written as USHORT;
+        (*Upp32).RuntimeData.MaximumLength = Written as USHORT;
+        (*Upp32).RuntimeData.Buffer = Arena as ULONG_PTR as ULONG;
     }
 
     *((Peb32 as PBYTE).offset(PEB32_PROCESS_PARAMETERS_OFF as isize) as *mut ULONG) =
@@ -1815,6 +1949,7 @@ unsafe extern "C" fn Wow64pThreadInit(
     StackBase: ULONG,
     StackLimit: ULONG,
     DeallocationStack: ULONG,
+    Routine: ULONG,
     What: *const i8,
 ) {
     let mut Teb32: PBYTE = Wow64pCurrentTeb32();
@@ -1852,6 +1987,16 @@ unsafe extern "C" fn Wow64pThreadInit(
      * at 0x1fae000 while TEB64 covered [0x1fb0000, 0x20b0000)). Displacement
      * asserted against the bindgen _TEB32 in ntkrnl-sys::wow64. */
     *(Teb32.offset(0xE0C as isize) as *mut ULONG) = DeallocationStack; /* TEB32.DeallocationStack */
+
+    /* The 64-bit thread was created with one of our own routines, or a placeholder, as its
+     * start address. Give the kernel the guest's, for whoever asks where the thread began. */
+    let mut Win32Start: ULONG_PTR = Routine as ULONG_PTR;
+    NtSetInformationThread(
+        -2isize as HANDLE, /* NtCurrentThread() */
+        9,                 /* ThreadQuerySetWin32StartAddress */
+        core::ptr::addr_of_mut!(Win32Start) as PVOID,
+        core::mem::size_of::<ULONG_PTR>() as ULONG,
+    );
 
     Wow64pBTCpuThreadInit.unwrap_unchecked()();
 
@@ -1939,6 +2084,8 @@ unsafe extern "system" fn Wow64pGuestThreadStart(Parameter: PVOID) -> ULONG {
         Seed.StackBase,
         Seed.StackLimit,
         Seed.DeallocationStack,
+        /* kernel32 passes the thread's routine in eax; ntdll starts it directly. */
+        if Seed.Eax != 0 { Seed.Eax } else { Seed.Eip },
         b"guest thread\0".as_ptr() as *const i8,
     );
 
@@ -2151,13 +2298,13 @@ pub unsafe extern "system" fn Wow64StartGuestThreadFrom64(Start: ULONG_PTR, Para
              Param as ULONG,
              Stack);
     Wow64pThreadInit(core::ptr::addr_of_mut!(StartCtx), Top, Stack as ULONG_PTR as ULONG,
-                     Stack as ULONG_PTR as ULONG, b"thread from 64-bit\0".as_ptr() as *const i8);
+                     Stack as ULONG_PTR as ULONG, Start as ULONG, b"thread from 64-bit\0".as_ptr() as *const i8);
 
     DbgPrint(b"[FEX-WOW64C] thread from 64-bit: entry failed, exiting thread\n\0".as_ptr() as PCSTR);
     RtlExitUserThread(0xC0000001 as ULONG as LONG);
 }
 
-unsafe extern "C" fn Wow64pLowerW(c: WCHAR) -> WCHAR {
+extern "C" fn Wow64pLowerW(c: WCHAR) -> WCHAR {
     return if c >= 0x0041u16 && c <= 0x005Au16 {
         (c - 0x0041u16 + 0x0061u16) as WCHAR
     } else {
@@ -2313,6 +2460,17 @@ pub unsafe fn Wow64SuspendLocalThreadForTerminate(Thread: HANDLE) -> bool {
     }
     Suspend(Thread, core::ptr::null_mut()) >= 0
 }
+/// Native stack reserve for a thread started in ANOTHER process, sized from the
+/// guest stack its creator asked for.
+///
+/// It must be passed explicitly: given 0 for a foreign process, `RtlCreateUserThread`
+/// uses the allocation granularity, so every 32-bit program started by a 32-bit
+/// parent ran on 64 KiB of native stack and nested window callbacks overflowed it.
+/// The 256 KiB floor is the one kernel32 applies when a 64-bit parent starts it.
+pub(crate) fn Wow64pForeignStackReserve(StackBase: ULONG, DeallocationStack: ULONG) -> SIZE_T {
+    core::cmp::max(256 * 1024, StackBase.saturating_sub(DeallocationStack)) as SIZE_T
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn Wow64pApcRoutineFor(Thread: HANDLE) -> PVOID {
     let mut Tbi: [ULONGLONG; 6] = [0; 6];
@@ -2485,7 +2643,7 @@ pub unsafe extern "C" fn Wow64CreateForeignGuestThread(
         core::ptr::null_mut(),
         CreateSuspended,
         0 as ULONG,
-        0 as SIZE_T,
+        Wow64pForeignStackReserve(StackBase, DeallocationStack),
         0 as SIZE_T,
         core::mem::transmute::<*mut c_void, _>(RemoteStart),
         Remote,
@@ -2956,6 +3114,7 @@ pub unsafe extern "system" fn Wow64LdrpInitialize(Context: PVOID) {
             (GuestStack as ULONG_PTR as ULONG).wrapping_add(GuestStackSize),
             GuestStack as ULONG_PTR as ULONG,
             GuestStack as ULONG_PTR as ULONG,
+            ImageBase32.wrapping_add(EntryRva),
             b"initial thread\0".as_ptr() as *const ::core::ffi::c_char,
         );
     }
@@ -2965,7 +3124,7 @@ pub unsafe extern "system" fn Wow64LdrpInitialize(Context: PVOID) {
 }
 
 #[no_mangle]
-pub unsafe extern "system" fn Wow64ProcessPendingCrossProcessItems() {}
+pub extern "system" fn Wow64ProcessPendingCrossProcessItems() {}
 
 #[no_mangle]
 pub unsafe extern "system" fn DllMain(hDll: HINSTANCE, dwReason: DWORD, lpReserved: LPVOID) -> BOOL {

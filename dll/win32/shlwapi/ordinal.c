@@ -5227,6 +5227,47 @@ INT WINAPIV ShellMessageBoxWrapW(HINSTANCE hInstance, HWND hWnd, LPCWSTR lpText,
     return ret;
 }
 
+/*************************************************************************
+ *              ShellMessageBoxA [SHLWAPI.@]
+ *
+ * Import from Wine-11.23 (40807ae7).
+ */
+int WINAPIV ShellMessageBoxA(HINSTANCE hInstance, HWND hWnd, LPCSTR lpText,
+                             LPCSTR lpCaption, UINT uType, ...)
+{
+    char szText[100],szTitle[100];
+    LPCSTR pszText = szText, pszTitle = szTitle;
+    LPSTR pszTemp;
+    __ms_va_list args;
+    int ret;
+
+    __ms_va_start(args, uType);
+
+    TRACE("(%p,%p,%p,%p,%08x)\n", hInstance, hWnd, lpText, lpCaption, uType);
+
+    if (IS_INTRESOURCE(lpCaption))
+        LoadStringA(hInstance, LOWORD(lpCaption), szTitle, sizeof(szTitle));
+    else
+        pszTitle = lpCaption;
+
+    if (IS_INTRESOURCE(lpText))
+        LoadStringA(hInstance, LOWORD(lpText), szText, sizeof(szText));
+    else
+        pszText = lpText;
+
+    FormatMessageA(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_STRING,
+                   pszText, 0, 0, (LPSTR)&pszTemp, 0, &args);
+
+    __ms_va_end(args);
+
+#ifdef __REACTOS__
+    uType |= MB_SETFOREGROUND;
+#endif
+    ret = MessageBoxA(hWnd, pszTemp, pszTitle, uType);
+    LocalFree(pszTemp);
+    return ret;
+}
+
 /***********************************************************************
  *              ZoneComputePaneSize [SHLWAPI.382]
  */

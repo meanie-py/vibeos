@@ -102,7 +102,11 @@ pub const BUTTON_BMCLICK: u32 = 0x100;
 
 pub const MAX_BTN_TYPE: usize = 16;
 
-pub static maxCheckState: [WORD; 12] = [
+// MAX_BTN_TYPE entries, as the C sizes them: WM_CREATE admits types up to 0xF
+// (BS_SPLITBUTTON .. BS_DEFCOMMANDLINK), and the C's zero fill gives them BST_UNCHECKED and no
+// paint function. Twelve-entry tables made those types index out of bounds, a panic-abort
+// on the first WM_PAINT/WM_ENABLE/BM_SETCHECK.
+pub static maxCheckState: [WORD; MAX_BTN_TYPE] = [
     BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
     BST_CHECKED as WORD,
@@ -113,13 +117,17 @@ pub static maxCheckState: [WORD; 12] = [
     BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
     BST_CHECKED as WORD,
+    BST_UNCHECKED as WORD,
+    BST_UNCHECKED as WORD,
+    BST_UNCHECKED as WORD,
+    BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
     BST_UNCHECKED as WORD,
 ];
 
 pub type pfButtonPaint = Option<unsafe extern "system" fn(hwnd: HWND, hdc: HDC, action: UINT)>;
 
-pub static btnPaintFunc: [pfButtonPaint; 12] = [
+pub static btnPaintFunc: [pfButtonPaint; MAX_BTN_TYPE] = [
     Some(PB_Paint),
     Some(PB_Paint),
     Some(CB_Paint),
@@ -132,6 +140,10 @@ pub static btnPaintFunc: [pfButtonPaint; 12] = [
     Some(CB_Paint),
     None,
     Some(OB_Paint),
+    None,
+    None,
+    None,
+    None,
 ];
 
 pub static buttonW: [WCHAR; 7] = [
@@ -344,26 +356,32 @@ pub unsafe extern "system" fn ButtonWndProc_common(
             }
         }
 
-        WM_LBUTTONDBLCLK => {
+        WM_LBUTTONDBLCLK
             if (style & BS_NOTIFY as LONG) != 0
                 || btn_type == BS_RADIOBUTTON
                 || btn_type == BS_USERBUTTON
-                || btn_type == BS_OWNERDRAW
-            {
-                BUTTON_NOTIFY_PARENT(hWnd, BN_DOUBLECLICKED);
-            } else {
-                /* fall through to WM_LBUTTONDOWN */
+                || btn_type == BS_OWNERDRAW =>
+        {
+            BUTTON_NOTIFY_PARENT(hWnd, BN_DOUBLECLICKED);
+        }
+        WM_LBUTTONDBLCLK | WM_LBUTTONDOWN => {
+            /* Diverges from the C, which marks the button pressed after SetFocus. Windows 11 (user32 and
+             * comctl32 v6) marks it first, so:
+             * - a radio button sees in WM_SETFOCUS that it is being clicked, and reports one
+             *   BN_CLICKED (on release), not two;
+             * - a second press while the first is still taking the focus does not take it again. A
+             *   WH_CBT hook that clicks a button of the window being activated ran 2 deep on Windows,
+             *   and until the stack ran out here (user32:dialog, test_MessageBox).
+             * SetFocus runs hooks and window procedures, which may release or destroy the button: only
+             * one that is still pressed is drawn so. */
+            if get_button_state(hWnd) & BUTTON_BTNPRESSED as LONG == 0 {
                 SetCapture(hWnd);
-                SetFocus(hWnd);
                 set_button_state(hWnd, get_button_state(hWnd) | BUTTON_BTNPRESSED as LONG);
+                SetFocus(hWnd);
+            }
+            if get_button_state(hWnd) & BUTTON_BTNPRESSED as LONG != 0 {
                 SendMessageW(hWnd, BM_SETSTATE, TRUE as WPARAM, 0);
             }
-        }
-        WM_LBUTTONDOWN => {
-            SetCapture(hWnd);
-            SetFocus(hWnd);
-            set_button_state(hWnd, get_button_state(hWnd) | BUTTON_BTNPRESSED as LONG);
-            SendMessageW(hWnd, BM_SETSTATE, TRUE as WPARAM, 0);
         }
 
         WM_KEYUP | WM_LBUTTONUP => {

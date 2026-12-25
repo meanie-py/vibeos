@@ -1,3 +1,4 @@
+use ntkrnl_sys::{locks::Mode, token::{with_token, BelowDispatch, RunToken}};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ex::*;
@@ -26,8 +27,6 @@ use ntkrnl_sys::ddk::{
     // Push lock operations
     ExAcquirePushLockExclusive,
     ExReleasePushLockExclusive,
-    ExAcquirePushLockShared,
-    ExReleasePushLockShared,
     ExBlockPushLock,
     ExfUnblockPushLock,
     ExWaitOnPushLock,
@@ -711,89 +710,88 @@ unsafe fn ExpMoveFreeHandles(HandleTable: PHANDLE_TABLE) -> ULONG {
     }
 
     if ht_strictfifo(HandleTable) == 0 {
-        if InterlockedCompareExchange(
-            core::ptr::addr_of_mut!((*HandleTable).FirstFree) as *mut LONG,
-            LastFree as LONG,
-            0,
-        ) == 0 {
+        let head = &raw mut (*HandleTable).FirstFree as *mut LONG;
+        let mut first = InterlockedCompareExchange(head, LastFree as LONG, 0);
+        if first == 0 {
             return LastFree;
+        }
+
+        // Another thread installed a free list first (upstream b68e5b81b6). Returning here would
+        // leak every handle on ours, so find our last entry and link their list after it.
+        let mut Handle: EXHANDLE = core::mem::zeroed();
+        Handle.Value = LastFree as _;
+        let mut tail = ExpLookupHandleTableEntry(HandleTable, Handle);
+        while hte_nextfree(tail) != 0 {
+            Handle.Value = hte_nextfree(tail) as ULONG as _;
+            tail = ExpLookupHandleTableEntry(HandleTable, Handle);
+        }
+        loop {
+            hte_set_nextfree(tail, first);
+            let seen = InterlockedCompareExchange(head, LastFree as LONG, first);
+            if seen == first {
+                return LastFree;
+            }
+            first = seen;
         }
     }
 
+    // Strict FIFO would have to reverse the entries. The C asserts here; nothing sets StrictFIFO.
     LastFree
 }
 
 unsafe fn ExpAllocateHandleTableEntry(
+    token: &mut RunToken<'_, BelowDispatch>,
     HandleTable: PHANDLE_TABLE,
     NewHandle: PEXHANDLE,
 ) -> PHANDLE_TABLE_ENTRY {
-    let mut OldValue: ULONG;
-    let mut NewValue: ULONG;
     let mut Entry: PHANDLE_TABLE_ENTRY;
     let mut Handle: EXHANDLE = core::mem::zeroed();
-    let mut Result: BOOLEAN;
 
     loop {
-        OldValue = (*HandleTable).FirstFree;
-        while OldValue == 0 {
-            KeEnterCriticalRegion();
-            ExAcquirePushLockExclusive(core::ptr::addr_of_mut!((*HandleTable).HandleTableLock[0]));
-
-            OldValue = (*HandleTable).FirstFree;
-            if OldValue != 0 {
-                ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*HandleTable).HandleTableLock[0]));
-                KeLeaveCriticalRegion();
-                break;
-            }
-
-            OldValue = ExpMoveFreeHandles(HandleTable);
-            if OldValue != 0 {
-                ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*HandleTable).HandleTableLock[0]));
-                KeLeaveCriticalRegion();
-                break;
-            }
-
-            Result = ExpAllocateHandleTableEntrySlow(HandleTable, 1u8);
-
-            ExReleasePushLockExclusive(core::ptr::addr_of_mut!((*HandleTable).HandleTableLock[0]));
-            KeLeaveCriticalRegion();
-            OldValue = (*HandleTable).FirstFree;
-
-            if Result == 0 {
-                if OldValue == 0 {
+        let mut head = (*HandleTable).FirstFree;
+        while head == 0 {
+            // Only expansion requires a fresh read *after* unlock. Moving
+            // free handles can return a nonzero value distinct from FirstFree.
+            let lock = &raw mut (*HandleTable).HandleTableLock[0];
+            let expanded = token.with_push_lock(lock, Mode::Exclusive, || {
+                head = (*HandleTable).FirstFree;
+                if head == 0 {
+                    head = ExpMoveFreeHandles(HandleTable);
+                }
+                if head != 0 {
+                    return None;
+                }
+                Some(ExpAllocateHandleTableEntrySlow(HandleTable, 1u8))
+            });
+            if let Some(result) = expanded {
+                head = (*HandleTable).FirstFree;
+                if result == 0 && head == 0 {
                     (*NewHandle).GenericHandleOverlay = core::ptr::null_mut();
                     return core::ptr::null_mut();
                 }
             }
         }
 
-        Handle.Value = (OldValue & FREE_HANDLE_MASK) as _;
-
+        Handle.Value = (head & FREE_HANDLE_MASK) as _;
         Entry = ExpLookupHandleTableEntry(HandleTable, Handle);
 
         let mut OldHandle: EXHANDLE = core::mem::zeroed();
-        OldHandle.Value = OldValue as _;
-        let i = (exhandle_index(core::ptr::addr_of!(OldHandle)) % 4) as ULONG;
-        KeEnterCriticalRegion();
-        ExAcquirePushLockShared(core::ptr::addr_of_mut!((*HandleTable).HandleTableLock[i as usize]));
-
-        if OldValue != *(core::ptr::addr_of!((*HandleTable).FirstFree) as *const ULONG) {
-            ExReleasePushLockShared(core::ptr::addr_of_mut!((*HandleTable).HandleTableLock[i as usize]));
-            KeLeaveCriticalRegion();
-            continue;
-        }
-
-        NewValue = hte_nextfree(Entry) as ULONG;
-        let NewValue1 = InterlockedCompareExchange(
-            core::ptr::addr_of_mut!((*HandleTable).FirstFree) as *mut LONG,
-            NewValue as LONG,
-            OldValue as LONG,
-        ) as ULONG;
-
-        ExReleasePushLockShared(core::ptr::addr_of_mut!((*HandleTable).HandleTableLock[i as usize]));
-        KeLeaveCriticalRegion();
-
-        if NewValue1 == OldValue {
+        OldHandle.Value = head as _;
+        let i = (exhandle_index(&raw const OldHandle) % 4) as usize;
+        let lock = &raw mut (*HandleTable).HandleTableLock[i];
+        let claimed = token.with_push_lock(lock, Mode::Shared, || {
+            // Stale head and lost compare-exchange both retry after unlock.
+            if head != (*HandleTable).FirstFree {
+                return false;
+            }
+            let next = hte_nextfree(Entry);
+            InterlockedCompareExchange(
+                &raw mut (*HandleTable).FirstFree as *mut LONG,
+                next as LONG,
+                head as LONG,
+            ) as ULONG == head
+        });
+        if claimed {
             break;
         }
     }
@@ -814,27 +812,14 @@ pub unsafe extern "system" fn ExCreateHandleTable(Process: PEPROCESS) -> PHANDLE
         return core::ptr::null_mut();
     }
 
-    // DBG: ExCreateHandleTable after ExpAllocateHandleTable
-
-    KeEnterCriticalRegion();
-
-    // DBG: after KeEnterCriticalRegion
-
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-
-    // DBG: after ExAcquirePushLockExclusive
-
-    InsertTailList(
-        core::ptr::addr_of_mut!(HandleTableListHead) as PLIST_ENTRY,
-        core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY,
-    );
-
-    // DBG: after InsertTailList
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-    KeLeaveCriticalRegion();
-
-    // DBG: ExCreateHandleTable returning
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut HandleTableListLock, Mode::Exclusive, || {
+            InsertTailList(
+                core::ptr::addr_of_mut!(HandleTableListHead) as PLIST_ENTRY,
+                core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY,
+            );
+        })
+    });
 
     HandleTable
 }
@@ -851,7 +836,9 @@ pub unsafe extern "system" fn ExCreateHandle(
 
     Handle.GenericHandleOverlay = core::ptr::null_mut();
 
-    NewEntry = ExpAllocateHandleTableEntry(HandleTable, &mut Handle);
+    NewEntry = with_token::<BelowDispatch, _>(|mut token| {
+        ExpAllocateHandleTableEntry(&mut token, HandleTable, &mut Handle)
+    });
     if !NewEntry.is_null() {
         KeEnterCriticalRegion();
 
@@ -948,14 +935,12 @@ pub unsafe extern "system" fn ExUnlockHandleTableEntry(
 #[no_mangle]
 pub unsafe extern "system" fn ExRemoveHandleTable(HandleTable: PHANDLE_TABLE) {
     let HandleTable = opaque_ptr(HandleTable);
-    KeEnterCriticalRegion();
-    ExAcquirePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-
-    RemoveEntryList(core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY);
-    InitializeListHead(core::ptr::addr_of_mut!((*HandleTable).HandleTableList));
-
-    ExReleasePushLockExclusive(core::ptr::addr_of_mut!(HandleTableListLock));
-    KeLeaveCriticalRegion();
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_push_lock(&raw mut HandleTableListLock, Mode::Exclusive, || {
+            RemoveEntryList(core::ptr::addr_of_mut!((*HandleTable).HandleTableList) as PLIST_ENTRY);
+            InitializeListHead(core::ptr::addr_of_mut!((*HandleTable).HandleTableList));
+        })
+    });
 }
 
 #[no_mangle]
@@ -2793,7 +2778,7 @@ pub unsafe extern "system" fn ExEnumHandleTable(
 #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
 extern "system" {
     fn KdbpGetHexNumber(s: *mut core::ffi::c_char, out: *mut core::ffi::c_void)
-        -> ntkrnl_sys::base::ULONG;
+        -> ntkrnl_sys::base::BOOLEAN;
     static mut IoFileObjectType: ntkrnl_sys::ddk::POBJECT_TYPE;
     static CmpKeyObjectType: ntkrnl_sys::ddk::POBJECT_TYPE;
     // NTAPI on i386 (stdcall) — wrong ABI here breaks i386 boot via the

@@ -151,13 +151,72 @@ pub fn markers(c: &Config) -> Vec<String> {
         .map(|(g, _)| format!("{g}.exe exit = "))
         .collect()
 }
+/// Serial lines interleave under `-smp`: another CPU's output lands in the middle of
+/// winlogon's DbgPrint, so `[WINLOGON] hello64.exe exit = 0x600d` arrived as
+/// `[WINLOGON] he[IRQL-CHK] PspCreateProcess-after-InitSecurity ...` and, three lines later,
+/// `llo64.exe exit = 0x600d (0x600D = PASS)` -- a passing guest the ladder called "never
+/// reported a verdict" (gate S7rfxB, arm64-fex, 2026-12-08). A `[WINLOGON] ` fragment cut off
+/// by another `[TAG]` is rejoined with the next line that does not open with `[`, which is its
+/// continuation; the interrupting text stays as a line of its own. Every verdict search reads
+/// this text, never the raw serial.
+pub fn rejoin(text: &str) -> String {
+    let cut = re(r"^(.*?)(\[WINLOGON\] [^\[]*?)(\[[A-Z][A-Z0-9_-]*\].*)$");
+    let mut out: Vec<String> = Vec::new();
+    let mut pending: Option<usize> = None;
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        if let Some(at) = pending {
+            if !line.is_empty() && !line.starts_with('[') {
+                out[at].push_str(line);
+                pending = None;
+                continue;
+            }
+        }
+        if let Some(c) = cut.captures(line) {
+            out.push(c[2].to_owned());
+            pending = Some(out.len() - 1);
+            out.push(format!("{}{}", &c[1], &c[3]));
+        } else {
+            out.push(line.to_owned());
+        }
+    }
+    let mut joined = out.join("\n");
+    joined.push('\n');
+    joined
+}
+/// `[WINLOGON] <guest>.exe exit = 0x..` per guest, over the rejoined text. A guest whose
+/// verdict line is lost anyway falls back to the kernel's own record of the exit:
+/// `[PROC-TERM] PID=<n> ExitStatus=0x..` for the PID its `created (PID n)` line names, the
+/// first such record after that line (arm64 only; the same status GetExitCodeProcess reads).
 pub fn verdicts(text: &str) -> Result<BTreeMap<String, u64>> {
+    let text = rejoin(text);
     let mut seen = BTreeMap::new();
-    for cap in re(r"\[WINLOGON\] ([A-Za-z0-9_]+)\.exe exit = 0x([0-9a-fA-F]+)").captures_iter(text)
+    for cap in re(r"\[WINLOGON\] ([A-Za-z0-9_]+)\.exe exit = 0x([0-9a-fA-F]+)").captures_iter(&text)
     {
         let code = u64::from_str_radix(&cap[2], 16)
             .map_err(|_| Error::new("ladder exit code exceeds u64 range"))?;
         seen.insert(cap[1].into(), code);
+    }
+    let created = re(r"\[WINLOGON\] (?:ARM64: )?([A-Za-z0-9_]+)\.exe [^\n]*?created \(PID (\d+)");
+    for c in created.captures_iter(&text) {
+        if seen.contains_key(&c[1]) {
+            continue;
+        }
+        // Only this process's lifetime: from its created line up to the next created line
+        // naming the same PID. PIDs are reused here (spawn32 and fexprobe saw 704 twice),
+        // so a record before the line, or after a later reuse, belongs to another process.
+        let after = &text[c.get(0).map_or(0, |m| m.end())..];
+        let reuse = re(&format!(r"created \(PID {}\b", &c[2]));
+        let after = &after[..reuse.find(after).map_or(after.len(), |m| m.start())];
+        let term = re(&format!(
+            r"\[PROC-TERM\] PID={} ExitStatus=0x([0-9a-fA-F]+)",
+            &c[2]
+        ));
+        if let Some(t) = term.captures(after) {
+            let code = u64::from_str_radix(&t[1], 16)
+                .map_err(|_| Error::new("ladder exit code exceeds u64 range"))?;
+            seen.insert(c[1].into(), code);
+        }
     }
     Ok(seen)
 }
@@ -179,8 +238,27 @@ pub fn winetests_crashed(text: &str) -> BTreeMap<String, String> {
         .map(|c| (c[1].into(), c[2].into()))
         .collect()
 }
+/// Subtests that exited 0 and wrote nothing. Every Wine test prints a summary line, so this is a
+/// guest that never ran its test, not one with no failures: on one-processor arm64 each guest
+/// ended with status 0 before its first instruction.
+pub fn winetests_silent(text: &str) -> BTreeSet<String> {
+    re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): exit = 0 failure\(s\), 0 bytes")
+        .captures_iter(text)
+        .map(|c| c[1].into())
+        .collect()
+}
 pub fn winetests_timed_out(text: &str) -> Vec<String> {
     re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): TIMED OUT,")
+        .captures_iter(text)
+        .map(|c| c[1].into())
+        .collect()
+}
+/// Subtests winlogon declined to run because the boot is a kmtest conformance boot (its
+/// sweep grades timing-sensitive kernel tests; winlogon.rs TryStartWow64Winetest). Printed
+/// per subtest, and only when the media carries the sweep's list, so it is evidence, not a
+/// guess: a subtest without this line that never reports is still a miss.
+pub fn winetests_skipped(text: &str) -> BTreeSet<String> {
+    re(r"\[WT\] ([A-Za-z0-9_/]+:[A-Za-z0-9_]+): skipped - kmtest conformance boot")
         .captures_iter(text)
         .map(|c| c[1].into())
         .collect()
@@ -195,6 +273,118 @@ pub fn winetests_lost(text: &str) -> Result<Vec<String>> {
         .filter(|n| !done.contains(n))
         .collect())
 }
+/// The committed WoW64 winetest baseline: `<suite>:<subtest> <failures>` rows, `#` comments.
+pub const WINETEST_BASELINE: &str = "wow64-winetest.txt";
+/// The Wine oracle under WoW64, graded as a ratchet (the conformance pattern): every subtest in
+/// the baseline must report, and with no more failures than it records. A crash, a timeout, a
+/// subtest that never reports, or a count above the baseline is a regression; a count below it
+/// is a win to record. Subtests the baseline does not list (a sweep boot) are only reported.
+pub fn grade_winetests(baseline: &str, text: &str) -> Result<(String, Vec<String>)> {
+    let got = winetests(text)?;
+    let crashed = winetests_crashed(text);
+    let timed_out = winetests_timed_out(text);
+    let skipped = winetests_skipped(text);
+    let silent = winetests_silent(text);
+    let (mut report, mut bad, mut wins, mut idle) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (n, line) in baseline.lines().enumerate() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (name, want) = line
+            .split_once(char::is_whitespace)
+            .and_then(|(k, v)| Some((k, v.trim().parse::<u64>().ok()?)))
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "{WINETEST_BASELINE}:{}: want `<suite>:<subtest> <failures>`, got {line:?}",
+                    n + 1
+                ))
+            })?;
+        match got.get(name) {
+            Some(_) if silent.contains(name) => {
+                bad.push(format!("{name}: exited 0 and printed nothing, so its test never ran"))
+            }
+            Some(&have) if have > want => {
+                bad.push(format!("{name}: {have} failure(s), baseline {want}"))
+            }
+            Some(&have) if have < want => wins.push(format!(
+                "{name}: {have} failure(s), baseline {want}: lower the baseline"
+            )),
+            Some(_) => report.push(format!("{name}={want}")),
+            None if crashed.contains_key(name) => {
+                bad.push(format!("{name}: CRASHED, exit = {}", crashed[name]))
+            }
+            None if timed_out.iter().any(|t| t == name) => bad.push(format!("{name}: TIMED OUT")),
+            None if skipped.contains(name) => idle.push(name.to_string()),
+            None => bad.push(format!(
+                "{name}: never reported (not run, or the guest died first)"
+            )),
+        }
+    }
+    let listed: BTreeSet<&str> = baseline
+        .lines()
+        .filter_map(|l| l.split('#').next()?.split_whitespace().next())
+        .collect();
+    let extra: Vec<String> = got
+        .iter()
+        .filter(|(k, _)| !listed.contains(k.as_str()))
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect();
+    let mut out = format!("winetest baseline: {} held", report.len());
+    if !idle.is_empty() {
+        out.push_str(&format!(
+            "; not applicable (kmtest conformance boot, winlogon skips the winetest): {}",
+            idle.join(", ")
+        ));
+    }
+    if !wins.is_empty() {
+        out.push_str(&format!("; WINS: {}", wins.join("; ")));
+    }
+    if !extra.is_empty() {
+        out.push_str(&format!("; not in the baseline: {}", extra.join(", ")));
+    }
+    Ok((out, bad))
+}
+/// `grade_winetests` for a boot: null when there is nothing to grade (no baseline for this
+/// machine, or media without `user32_winetest.exe` in syswow64, as every lane whose i386 tree
+/// was built without `--winetests user32` has), else `{"summary"}` or a LADDER_FAIL whose
+/// salient names the regressed subtests. `required` (the gate) makes the missing exe a
+/// failure: it builds only where GNU windres is installed, and skips itself quietly elsewhere.
+pub fn winetest_check(
+    repo: &Path,
+    arch: &str,
+    media: Option<&str>,
+    text: &str,
+    required: bool,
+) -> Result<Value> {
+    // The harness's arch carries the firmware (amd64-uefi); the baseline is per machine.
+    let machine = arch.split('-').next().unwrap_or(arch);
+    let path = repo.join(format!(
+        "tools/conformance-baseline/{machine}/{WINETEST_BASELINE}"
+    ));
+    let Ok(baseline) = fs::read_to_string(&path) else {
+        return Ok(Value::Null);
+    };
+    let exe: BTreeSet<String> = ["user32_winetest.exe".to_string()].into_iter().collect();
+    if !read_media(repo, arch, "syswow64", &exe, media).is_some_and(|s| !s.is_empty()) {
+        if required {
+            return Ok(json!({"classification":"LADDER_FAIL","salient":[
+                "user32_winetest.exe is not in the media's syswow64, so the WoW64 winetests did not run",
+                format!("build it into the i386 test tree with `./vibeos-cli build --arch i386 --test-tree --winetests {}` (needs GNU windres: binutils-mingw-w64), then rebuild amd64", crate::gate_child::wow64_suites(repo).unwrap_or_else(|_| "user32".into())),
+                format!("baseline: {}", path.display()),
+            ]}));
+        }
+        return Ok(Value::Null);
+    }
+    let (summary, bad) = grade_winetests(&baseline, text)?;
+    if bad.is_empty() {
+        return Ok(json!({"summary": summary}));
+    }
+    let mut salient = bad;
+    salient.push(format!("baseline: {}", path.display()));
+    Ok(json!({"classification":"LADDER_FAIL","salient":salient,"summary":summary}))
+}
 pub fn sweeps_unfinished(text: &str) -> Vec<String> {
     let done: BTreeSet<_> =
         re(r"\[WT\] ([A-Za-z0-9_/]+): (?:sweep complete|--list produced no subtest)")
@@ -208,11 +398,10 @@ pub fn sweeps_unfinished(text: &str) -> Vec<String> {
         .collect()
 }
 pub fn optional_in_flight(c: &Config, text: &str) -> Vec<String> {
+    let seen = verdicts(text).unwrap_or_default();
     c.optional
         .iter()
-        .filter(|(g, _)| {
-            text.contains(&format!("{g}.exe (")) && !text.contains(&format!("{g}.exe exit = "))
-        })
+        .filter(|(g, _)| text.contains(&format!("{g}.exe (")) && !seen.contains_key(g.as_str()))
         .map(|(g, _)| g.clone())
         .collect()
 }
@@ -225,12 +414,13 @@ pub fn watch_complete(
     if program_done_expected {
         return Ok(text.contains(PROGRAM_DONE));
     }
-    if !markers(c).iter().all(|m| text.contains(m)) {
+    let seen = verdicts(text)?;
+    if !c.ladder.iter().all(|(g, _)| seen.contains_key(g)) {
         return Ok(false);
     }
     let mut pending = optional_in_flight(c, text);
     for g in optional_staged {
-        if !text.contains(&format!("{g}.exe exit = ")) && !pending.contains(g) {
+        if !seen.contains_key(g) && !pending.contains(g) {
             pending.push(g.clone());
         }
     }
@@ -385,6 +575,24 @@ pub fn summary(c: &Config, text: &str) -> Result<String> {
             )
         }
     ))
+}
+/// `VIBEOS_LADDER_ONLY=hello32,thread32`: grade these guests alone and stop the drain once they
+/// have reported. For a boot that asks one question of the guests (the gate's one-CPU boot),
+/// not for a full ladder: winlogon still starts the others, and nothing grades them.
+pub fn only(mut config: Config, raw: Option<&str>) -> Result<Config> {
+    let Some(raw) = raw.filter(|s| !s.is_empty()) else {
+        return Ok(config);
+    };
+    let known: Vec<_> = config.ladder.drain(..).chain(config.staged_ladder.drain(..)).collect();
+    config.optional.clear();
+    config.diagnostic.clear();
+    for name in raw.split(',') {
+        let guest = known.iter().find(|(g, _)| g == name).ok_or_else(|| {
+            Error::new(format!("VIBEOS_LADDER_ONLY={raw:?}: {name:?} is not a ladder guest"))
+        })?;
+        config.ladder.push(guest.clone());
+    }
+    Ok(config)
 }
 pub fn drain_floor(raw: Option<&str>) -> Result<f64> {
     let Some(raw) = raw.filter(|s| !s.is_empty()) else {
@@ -656,7 +864,14 @@ pub fn guests_to_refresh(c: &Config, repo: &Path) -> Result<Vec<String>> {
         .chain(c.diagnostic.iter())
         .chain(c.staged_ladder.iter())
     {
-        if c.ladder.iter().any(|(n, _)| n == g)
+        // An absent staged (x86-64) guest is owed as much as an absent ladder guest. Only the
+        // ladder's used to count, so a cold amd64 build, which has no build-amd64 importlibs
+        // when the guests are first built, never listed the x86-64 ones, never deferred them,
+        // and shipped without all eleven; the next unchanged build then added them.
+        if c.ladder
+            .iter()
+            .chain(c.staged_ladder.iter())
+            .any(|(n, _)| n == g)
             && !repo.join(format!("build-fex-hello/{g}.exe")).is_file()
         {
             out.push(format!("{g} (absent)"));
@@ -793,6 +1008,13 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
         "ladder_sweeps_unfinished" => json!(sweeps_unfinished(serial()?)),
         "ladder_optional_in_flight" => json!(optional_in_flight(&config, serial()?)),
         "ladder_check" => check(&config, serial()?, &staged)?,
+        "ladder_winetest_check" => winetest_check(
+            root,
+            string(a, "arch")?,
+            media,
+            serial()?,
+            a["required"] == true,
+        )?,
         "ladder_summary" => json!(summary(&config, serial()?)?),
         "ladder_diagnostic_tail" => json!(diagnostic_tail(
             &config,
@@ -807,8 +1029,9 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
         "ladder_watch_state" => {
             let text = serial()?;
             let mut pending = optional_in_flight(&config, text);
+            let seen = verdicts(text)?;
             for g in &staged {
-                if !text.contains(&format!("{g}.exe exit = ")) && !pending.contains(g) {
+                if !seen.contains_key(g) && !pending.contains(g) {
                     pending.push(g.clone());
                 }
             }
@@ -876,6 +1099,20 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn only_grades_the_named_guests_and_finishes_with_them() {
+        let c = only(Config::default(), Some("hello32,thread64")).unwrap();
+        let one = "[WINLOGON] hello32.exe exit = 0x600d\n[WINLOGON] gui32.exe exit = 0x0\n";
+        assert!(!watch_complete(&c, one, &[], false).unwrap());
+        assert!(!check(&c, one, &[]).unwrap().is_null());
+        let both = format!("{one}[WINLOGON] thread64.exe exit = 0x600d\n");
+        assert!(watch_complete(&c, &both, &[], false).unwrap());
+        assert!(check(&c, &both, &[]).unwrap().is_null());
+        let silent = both.replace("thread64.exe exit = 0x600d", "thread64.exe exit = 0x0");
+        assert!(!check(&c, &silent, &[]).unwrap().is_null());
+        assert!(only(Config::default(), Some("hello32,nosuch")).is_err());
+        assert_eq!(only(Config::default(), None).unwrap().ladder, Config::default().ladder);
+    }
+    #[test]
     fn staged_unreported_is_owed_and_no_early_finish() {
         let c = Config::default();
         let text = c
@@ -890,10 +1127,120 @@ mod tests {
         assert!(watch_complete(&c, &format!("{text}{PROGRAM_DONE}"), &[], true).unwrap());
     }
     #[test]
+    fn verdict_split_by_another_cpu_is_rejoined() {
+        // gate S7rfxB (arm64-fex, -smp 2): the verdict cut by [IRQL-CHK] lines.
+        let s = "[WINLOGON] hello64.exe (x86-64 guest) created (PID 752) - waiting\r\n\
+                 [WINLOGON] he[IRQL-CHK] PspCreateProcess-after-InitSecurity irql=0\r\n\
+                 [IRQL-CHK] before-ObInitProcess irql=0\r\n\
+                 llo64.exe exit = 0x600d (0x600D = PASS)\r\n";
+        assert_eq!(verdicts(s).unwrap().get("hello64"), Some(&0x600d));
+        assert!(rejoin(s).contains("[IRQL-CHK] PspCreateProcess-after-InitSecurity irql=0\n"));
+        // An unsplit line, and a [WINLOGON] line holding a bracket, are left alone.
+        let t = "[WINLOGON] a.exe exit = 0x1\n[WINLOGON] b [X] c\n[Y] d\n";
+        assert_eq!(verdicts(t).unwrap().get("a"), Some(&1));
+    }
+    #[test]
+    fn lost_verdict_falls_back_to_proc_term_for_the_created_pid() {
+        let s = "[PROC-TERM] PID=752 ExitStatus=0x00000001\n\
+                 [WINLOGON] hello64.exe (x86-64 guest) created (PID 752) - waiting\n\
+                 [PROC-TERM] PID=75 ExitStatus=0x00000002\n\
+                 [PROC-TERM] PID=752 ExitStatus=0x0000600D\n";
+        assert_eq!(verdicts(s).unwrap().get("hello64"), Some(&0x600d));
+        assert!(!verdicts("[WINLOGON] x.exe created (PID 9)\n")
+            .unwrap()
+            .contains_key("x"));
+        // The guest's own record never printed, and a later process reused the PID: not its.
+        let r = "[WINLOGON] x.exe created (PID 9) - waiting\n\
+                 [WINLOGON] y.exe created (PID 9) - waiting\n\
+                 [PROC-TERM] PID=9 ExitStatus=0x0000600D\n";
+        assert!(!verdicts(r).unwrap().contains_key("x"));
+        assert_eq!(verdicts(r).unwrap().get("y"), Some(&0x600d));
+    }
+    #[test]
+    fn an_absent_x64_guest_is_owed_and_deferred_until_build_amd64_has_importlibs() {
+        let c = Config::default();
+        let repo = std::env::temp_dir().join(format!("ladder-absent-x64-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(repo.join("build-fex-hello")).unwrap();
+        for (g, _) in &c.ladder {
+            fs::write(repo.join(format!("build-fex-hello/{g}.exe")), b"").unwrap();
+        }
+        // The fixture has no guest sources, so the present guests also read as stale; only
+        // the absent entries are this test's.
+        let absent = |todo: Vec<String>| {
+            todo.into_iter()
+                .filter(|t| t.ends_with("(absent)"))
+                .collect::<Vec<_>>()
+        };
+        let todo = absent(guests_to_refresh(&c, &repo).unwrap());
+        let staged: Vec<String> = c.staged_ladder.iter().map(|(g, _)| g.clone()).collect();
+        let owed: Vec<String> = todo
+            .iter()
+            .map(|t| t.split(' ').next().unwrap().to_owned())
+            .collect();
+        assert_eq!(owed, staged, "every absent x86-64 guest is owed");
+        // A cold amd64 tree: no build-amd64 importlibs yet, so all of them wait for the first ninja.
+        assert_eq!(x64_refresh_deferred(&c, &repo, &todo), todo);
+        let lib = repo.join(&c.guest_prereq_x64);
+        fs::create_dir_all(lib.parent().unwrap()).unwrap();
+        fs::write(&lib, b"").unwrap();
+        assert!(
+            x64_refresh_deferred(&c, &repo, &todo).is_empty(),
+            "after the first ninja, none waits"
+        );
+        for g in &staged {
+            fs::write(repo.join(format!("build-fex-hello/{g}.exe")), b"").unwrap();
+        }
+        assert!(absent(guests_to_refresh(&c, &repo).unwrap()).is_empty());
+        fs::remove_dir_all(&repo).unwrap();
+    }
+    #[test]
     fn native_x86_never_borrows_arm64_media() {
         assert!(!uses_ramdisk("amd64", None));
         assert!(uses_ramdisk("arm64", None));
         assert!(!uses_ramdisk("unknown", None));
+    }
+    #[test]
+    fn the_winetest_baseline_is_a_ratchet() {
+        let base = "# comment\nuser32:wsprintf 0\nuser32:class 7\n";
+        let ok = "[WT] user32:wsprintf: exit = 0 failure(s), 9 bytes\n[WT] user32:class: exit = 7 failure(s), 9 bytes\n";
+        let (s, bad) = grade_winetests(base, ok).unwrap();
+        assert!(bad.is_empty() && s.contains("2 held"), "{s}");
+        let better = ok.replace("exit = 7", "exit = 5");
+        let (s, bad) = grade_winetests(base, &better).unwrap();
+        assert!(bad.is_empty() && s.contains("WINS: user32:class: 5"), "{s}");
+        let worse = ok.replace("exit = 7", "exit = 8");
+        assert_eq!(
+            grade_winetests(base, &worse).unwrap().1,
+            ["user32:class: 8 failure(s), baseline 7"]
+        );
+        // A guest that wrote nothing did not run its test; it is not "0 failures, a win".
+        let silent = ok.replace("exit = 7 failure(s), 9 bytes", "exit = 0 failure(s), 0 bytes");
+        let (s, bad) = grade_winetests(base, &silent).unwrap();
+        assert!(!s.contains("WINS") && bad.len() == 1, "{s}");
+        assert!(bad[0].contains("user32:class: exited 0 and printed nothing"), "{bad:?}");
+        let crashed = "[WT] user32:wsprintf: exit = 0 failure(s), 9 bytes\n[WT] user32:class: CRASHED, exit = 0xc0000005\n";
+        assert!(grade_winetests(base, crashed).unwrap().1[0].contains("CRASHED"));
+        let gone = "[WT] user32:wsprintf: exit = 0 failure(s), 9 bytes\n";
+        assert!(grade_winetests(base, gone).unwrap().1[0].contains("never reported"));
+        let sweep = format!("{ok}[WT] user32:msg: exit = 40 failure(s), 9 bytes\n");
+        let (s, bad) = grade_winetests(base, &sweep).unwrap();
+        assert!(
+            bad.is_empty() && s.contains("not in the baseline: user32:msg=40"),
+            "{s}"
+        );
+        assert!(grade_winetests("user32:class seven\n", ok).is_err());
+        // A kmtest conformance boot: winlogon skips each subtest and says so. Not applicable,
+        // but only for the subtests it named: one with no line at all is still a miss
+        // (gate 20261220-205045-AE6rhG read both as "never reported").
+        let conf = "[WT] user32:wsprintf: skipped - kmtest conformance boot\n[WT] user32:class: skipped - kmtest conformance boot\n";
+        let (s, bad) = grade_winetests(base, conf).unwrap();
+        assert!(bad.is_empty() && s.contains("not applicable") && s.contains("user32:class"), "{s}");
+        let half = "[WT] user32:wsprintf: skipped - kmtest conformance boot\n";
+        assert_eq!(
+            grade_winetests(base, half).unwrap().1,
+            ["user32:class: never reported (not run, or the guest died first)"]
+        );
     }
     #[test]
     fn crashed_timed_out_and_unreported_winetests_are_distinct() {

@@ -33,7 +33,7 @@ pub static RUSTCONV_C2R_WSTR_ADAABD1CCF26: [u16; 19] = [
 pub static RUSTCONV_C2R_WSTR_B79F7E106334: [u16; 6] = [0x0064u16, 0x0069, 0x0072, 0x0074, 0x0079, 0x0000];
 pub static RUSTCONV_C2R_WSTR_FFA3F54C0D9E: [u16; 7] = [0x0076u16, 0x006F, 0x006C, 0x0075, 0x006D, 0x0065, 0x0000];
 
-static mut HandlersList: [HandlerItem; 4] = unsafe {
+static mut HandlersList: [HandlerItem; 4] =
     [
         HandlerItem {
             Handler: Some(
@@ -79,8 +79,7 @@ static mut HandlersList: [HandlerItem; 4] = unsafe {
             Command: RUSTCONV_C2R_WSTR_FFA3F54C0D9E.as_ptr() as *const TCHAR,
             Desc: RUSTCONV_C2R_WSTR_64698653071B.as_ptr() as *const TCHAR,
         },
-    ]
-};
+    ];
 
 pub static mut DIRTY_NAME: [TCHAR; 6] = [b'd' as TCHAR, b'i' as TCHAR, b'r' as TCHAR, b't' as TCHAR, b'y' as TCHAR, 0];
 pub static mut DIRTY_HELP: [TCHAR; 26] = [b'M' as TCHAR, b'a' as TCHAR, b'n' as TCHAR, b'i' as TCHAR, b'p' as TCHAR, b'u' as TCHAR, b'l' as TCHAR, b'a' as TCHAR, b't' as TCHAR, b'e' as TCHAR, b's' as TCHAR, b' ' as TCHAR, b't' as TCHAR, b'h' as TCHAR, b'e' as TCHAR, b' ' as TCHAR, b'd' as TCHAR, b'i' as TCHAR, b'r' as TCHAR, b't' as TCHAR, b'y' as TCHAR, b' ' as TCHAR, b'b' as TCHAR, b'i' as TCHAR, b't' as TCHAR, 0];
@@ -96,8 +95,8 @@ unsafe extern "C" fn PrintUsage(Command: *const TCHAR) {
         (&[0x0020, 0x0000u16]).as_ptr() /* _T " " */,
         Command,
         core::ptr::addr_of!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 4]>()
+            / core::mem::size_of::<HandlerItem>())
             as core::ffi::c_int,
     );
 }
@@ -108,8 +107,8 @@ pub unsafe extern "C" fn wmain(argc: i32, argv: *mut *const TCHAR) -> i32 {
         argc,
         argv,
         core::ptr::addr_of_mut!(HandlersList) as *mut HandlerItem,
-        (core::mem::size_of_val(&*core::ptr::addr_of!(HandlersList))
-            / core::mem::size_of_val(&(*core::ptr::addr_of!(HandlersList))[0]))
+        (core::mem::size_of::<[HandlerItem; 4]>()
+            / core::mem::size_of::<HandlerItem>())
             as i32,
         Some(PrintUsage as unsafe extern "C" fn(*const TCHAR) -> ()),
     );

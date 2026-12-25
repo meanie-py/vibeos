@@ -67,7 +67,7 @@ unsafe extern "C" fn XCOPY_wprintf_v(mut format: *const WCHAR, ap_list: *mut ::c
     static mut toConsole: BOOL = (TRUE as i32);
     static mut traceOutput: BOOL = (FALSE as i32);
 
-    // The C trampoline (rust_varargs_shim.c) already va_start'd; take the copy the Rust twin
+    // The va_entry! thunk (src/va_entries.rs) already built the va_list; take the copy the Rust twin
     // receives, as the C did with its own __ms_va_list.
     let mut parms: va_list = *(ap_list as *mut va_list);
     let mut nOut: DWORD = 0;
@@ -365,6 +365,35 @@ unsafe extern "C" fn XCOPY_ProcessExcludeList(mut parms: *mut WCHAR) -> BOOL {
     return (FALSE) as BOOL;
 }
 
+/// XCOPY_IsSameFile: whether two paths name the same file (Wine 9aa6da0a, from cmd's
+/// builtins.c): same volume serial and file index. A macro, expanded in XCOPY_DoCopy's
+/// unsafe body, so it adds no unsafe surface.
+macro_rules! XCOPY_IsSameFile {
+    ($name1:expr, $name2:expr) => {{
+        let share = FILE_SHARE_DELETE | FILE_SHARE_READ | FILE_SHARE_WRITE;
+        let mut same = false;
+        let mut info1: BY_HANDLE_FILE_INFORMATION = ::core::mem::zeroed();
+        let mut info2: BY_HANDLE_FILE_INFORMATION = ::core::mem::zeroed();
+        let mut file2: HANDLE = INVALID_HANDLE_VALUE;
+        let file1 = CreateFileW($name1, 0, share, ::core::ptr::null_mut(), OPEN_EXISTING, 0, ::core::ptr::null_mut());
+        if file1 != INVALID_HANDLE_VALUE && GetFileInformationByHandle(file1, &mut info1) != 0 {
+            file2 = CreateFileW($name2, 0, share, ::core::ptr::null_mut(), OPEN_EXISTING, 0, ::core::ptr::null_mut());
+            if file2 != INVALID_HANDLE_VALUE && GetFileInformationByHandle(file2, &mut info2) != 0 {
+                same = info1.dwVolumeSerialNumber == info2.dwVolumeSerialNumber
+                    && info1.nFileIndexHigh == info2.nFileIndexHigh
+                    && info1.nFileIndexLow == info2.nFileIndexLow;
+            }
+        }
+        if file1 != INVALID_HANDLE_VALUE {
+            CloseHandle(file1);
+        }
+        if file2 != INVALID_HANDLE_VALUE {
+            CloseHandle(file2);
+        }
+        same
+    }};
+}
+
 unsafe extern "C" fn XCOPY_DoCopy(
     mut srcstem: *mut WCHAR,
     mut srcspec: *mut WCHAR,
@@ -400,14 +429,16 @@ unsafe extern "C" fn XCOPY_DoCopy(
         (MAX_PATH as SIZE_T).wrapping_mul(::core::mem::size_of::<WCHAR>() as SIZE_T),
     ) as *mut WCHAR;
 
-    'cleanup: {
+    {
         /* Build the search info into a single parm */
         lstrcpyW(inputpath as LPWSTR, srcstem as LPCWSTR);
         lstrcatW(inputpath as LPWSTR, srcspec as LPCWSTR);
 
         /* Search 1 - Look for matching files */
         h = FindFirstFileW(inputpath as LPCWSTR, finddata as LPWIN32_FIND_DATAW);
-        while h != INVALID_HANDLE_VALUE && findres != 0 {
+        // Wine b8588256: an error stops the walk here, so FindClose and the frees below
+        // still run (the old `goto cleanup` leaked the find handle)
+        while h != INVALID_HANDLE_VALUE && ret == 0 && findres != 0 {
             skipFile = (FALSE as i32);
 
             /* Ignore . and .. */
@@ -642,6 +673,10 @@ unsafe extern "C" fn XCOPY_DoCopy(
                 if skipFile == 0
                     && destAttribs != INVALID_FILE_ATTRIBUTES
                     && (flags & OPT_NOPROMPT) == 0
+                    && !XCOPY_IsSameFile!(
+                        &raw mut copyFrom as *const WCHAR,
+                        &raw mut copyTo as *const WCHAR
+                    )
                 {
                     let mut count_0: DWORD = 0;
                     let mut answer_0: [::core::ffi::c_char; 10] =
@@ -706,8 +741,8 @@ unsafe extern "C" fn XCOPY_DoCopy(
 
                 /* Output a status message */
                 if skipFile == 0 {
-                    if (flags & OPT_QUIET) != 0 {
-                        /* Skip message */
+                    if (flags & OPT_QUIET) != 0 || (flags & OPT_SRCPROMPT) != 0 {
+                        /* Skip message (/P already showed the name) */
                     } else if (flags & OPT_FULL) != 0 {
                         let infostr: [WCHAR; 10] = [0x0025u16, 0x0031, 0x0020, 0x002D, 0x003E, 0x0020, 0x0025, 0x0032, 0x000A, 0x0000];
 
@@ -745,20 +780,28 @@ unsafe extern "C" fn XCOPY_DoCopy(
                         (FALSE) as BOOL,
                     ) == 0
                     {
+                        // Wine 9aa6da0a / f41f6780: copying a file onto itself is its own
+                        // error, fatal even under /C
+                        skipFile = (TRUE as i32);
                         let mut error: DWORD = GetLastError();
-                        XCOPY_wprintf(
-                            XCOPY_LoadMessage(STRING_COPYFAIL),
-                            &raw mut copyFrom as *mut WCHAR,
-                            &raw mut copyTo as *mut WCHAR,
-                            error,
-                        );
-                        XCOPY_FailMessage(error);
-
-                        if (flags & OPT_IGNOREERRORS) != 0 {
-                            skipFile = (TRUE as i32);
+                        if XCOPY_IsSameFile!(
+                            &raw mut copyFrom as *const WCHAR,
+                            &raw mut copyTo as *const WCHAR
+                        ) {
+                            XCOPY_wprintf(XCOPY_LoadMessage(STRING_NOCOPYTOSELF));
+                            ret = RC_INITERROR as i32;
                         } else {
-                            ret = (RC_WRITEERROR as i32);
-                            break 'cleanup;
+                            XCOPY_wprintf(
+                                XCOPY_LoadMessage(STRING_COPYFAIL),
+                                &raw mut copyFrom as *mut WCHAR,
+                                &raw mut copyTo as *mut WCHAR,
+                                error,
+                            );
+                            XCOPY_FailMessage(error);
+
+                            if (flags & OPT_IGNOREERRORS) == 0 {
+                                ret = (RC_WRITEERROR as i32);
+                            }
                         }
                     } else {
                         if skipFile == 0 {
@@ -794,12 +837,14 @@ unsafe extern "C" fn XCOPY_DoCopy(
             }
 
             /* Find next file */
-            findres = FindNextFileW(h, finddata as LPWIN32_FIND_DATAW);
+            if ret == 0 {
+                findres = FindNextFileW(h, finddata as LPWIN32_FIND_DATAW);
+            }
         }
         FindClose(h);
 
         /* Search 2 - do subdirs */
-        if (flags & OPT_RECURSIVE) != 0 {
+        if ret == 0 && (flags & OPT_RECURSIVE) != 0 {
             /* If /E is supplied, create the directory now */
             if (flags & OPT_EMPTYDIR) != 0 && (flags & OPT_SIMULATE) == 0 {
                 XCOPY_CreateDirectory(deststem);
@@ -870,7 +915,7 @@ unsafe extern "C" fn is_whitespace(c: WCHAR) -> BOOL {
     return (c == ' ' as u16 || c == '\t' as u16) as BOOL;
 }
 
-unsafe extern "C" fn skip_whitespace(mut p: *mut WCHAR) -> *mut WCHAR {
+unsafe extern "C" fn skip_whitespace(mut p: *const WCHAR) -> *const WCHAR {
     while *p != 0 && is_whitespace(*p) != 0 {
         p = p.offset(1);
     }
@@ -881,96 +926,101 @@ unsafe extern "C" fn is_digit(c: WCHAR) -> BOOL {
     return (c as i32 >= '0' as i32 && c as i32 <= '9' as i32) as i32;
 }
 
-unsafe extern "C" fn find_end_of_word(
-    word: *const WCHAR,
-    end: *mut *mut WCHAR,
-) -> ::core::ffi::c_int {
-    let mut in_quotes: BOOL = (FALSE as i32);
-    let mut ptr: *const WCHAR = word;
-    loop {
-        while *ptr != '\0' as WCHAR
-            && *ptr != '"' as WCHAR
-            && (in_quotes != 0 || is_whitespace(*ptr) == 0)
-        {
-            ptr = ptr.offset(1);
-        }
+/// Wine 28831f9d/c9314151/676ecbe7: copy the next argument of `*cmdline` into a malloc'd
+/// `*arg` and advance past it and its trailing blanks. An argument ends at a blank or at a
+/// '/' (so "/S/E" and "src/S" split) unless quoted; a leading '/' belongs to it. Quotes
+/// stay in: only the source and destination have theirs stripped.
+unsafe extern "C" fn get_arg(cmdline: *mut *const WCHAR, arg: *mut *mut WCHAR) -> ::core::ffi::c_int {
+    let mut ptr: *const WCHAR = *cmdline;
+    let mut in_quotes = false;
+
+    if *ptr == '/' as WCHAR {
+        ptr = ptr.add(1);
+    }
+    while *ptr != 0 {
         if *ptr == '"' as WCHAR {
-            in_quotes = (in_quotes == 0) as ::core::ffi::c_int as BOOL;
-            ptr = ptr.offset(1);
+            in_quotes = !in_quotes;
         }
-        /* Odd number of double quotes is illegal for XCOPY */
-        if in_quotes != 0 && *ptr == '\0' as WCHAR {
-            return (RC_INITERROR as i32);
-        }
-        if *ptr == '\0' as WCHAR || (in_quotes == 0 && is_whitespace(*ptr) != 0) {
+        if (*ptr == '/' as WCHAR || is_whitespace(*ptr) != 0) && !in_quotes {
             break;
         }
+        ptr = ptr.add(1);
     }
-    *end = ptr as *mut WCHAR;
-    return (RC_OK as i32);
+    /* Odd number of double quotes is illegal for XCOPY */
+    if in_quotes {
+        return RC_INITERROR as ::core::ffi::c_int;
+    }
+
+    let len = ptr.offset_from(*cmdline) as usize;
+    *arg = malloc((len + 1) * ::core::mem::size_of::<WCHAR>()) as *mut WCHAR;
+    if (*arg).is_null() {
+        return RC_INITERROR as ::core::ffi::c_int;
+    }
+    memcpy(*arg as *mut ::core::ffi::c_void, *cmdline as *const ::core::ffi::c_void, len * ::core::mem::size_of::<WCHAR>());
+    *(*arg).add(len) = 0;
+
+    *cmdline = skip_whitespace(ptr);
+    return RC_OK as ::core::ffi::c_int;
 }
 
-unsafe extern "C" fn strip_quotes(word: *mut WCHAR, end: *mut *mut WCHAR) {
-    let mut rp: *mut WCHAR = word;
+/* Remove all double quotes from a word */
+unsafe extern "C" fn strip_quotes(mut word: *mut WCHAR) {
     let mut wp: *mut WCHAR = word;
-    while *rp != 0 as WCHAR {
-        if *rp == '"' as u16 {
-            rp = rp.offset(1);
-            continue;
+    while *word != 0 {
+        if *word != '"' as WCHAR {
+            if wp < word {
+                *wp = *word;
+            }
+            wp = wp.add(1);
         }
-        if wp < rp {
-            *wp = *rp;
-        }
-        wp = wp.offset(1);
-        rp = rp.offset(1);
+        word = word.add(1);
     }
-    *wp = 0 as WCHAR;
-    *end = wp;
+    *wp = 0;
 }
 
+/// Wine 11.23's parser. Wine exit()s on a bad argument; this returns the same code and
+/// wmain returns it, so the process exits the same way with `word` freed. RC_HELP is
+/// wmain's cue to exit RC_OK after /?.
 unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplieddestination: *mut WCHAR, pflags: *mut DWORD) -> ::core::ffi::c_int {
     let EXCLUDE: [u16; 9] = [0x0045u16, 0x0058, 0x0043, 0x004C, 0x0055, 0x0044, 0x0045, 0x003A, 0x0000];
     let mut flags: DWORD = *pflags;
-    let mut cmdline: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
+    let mut cmdline: *const WCHAR = GetCommandLineW();
     let mut word: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    let mut end: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    let mut next: *mut WCHAR = ::core::ptr::null_mut::<WCHAR>();
-    let mut rc: ::core::ffi::c_int = RC_INITERROR as ::core::ffi::c_int;
+    let mut rc: ::core::ffi::c_int;
 
-    cmdline = _wcsdup(GetCommandLineW()) as *mut WCHAR;
-    if cmdline.is_null() {
+    /* Skip first arg, which is the program name */
+    rc = get_arg(&mut cmdline, &mut word);
+    if rc != RC_OK as ::core::ffi::c_int {
         return rc;
     }
+    free(word as *mut ::core::ffi::c_void);
+    word = ::core::ptr::null_mut();
 
     'out: {
-        /* Skip first arg, which is the program name */
-        rc = find_end_of_word(cmdline, ::core::ptr::addr_of_mut!(word));
-        if rc != RC_OK as ::core::ffi::c_int {
-            break 'out;
-        }
-        word = skip_whitespace(word);
-
-        while *word != 0 {
-            let mut first: WCHAR = 0;
-            rc = find_end_of_word(word, ::core::ptr::addr_of_mut!(end));
+        while *cmdline != 0 {
+            rc = get_arg(&mut cmdline, &mut word);
             if rc != RC_OK as ::core::ffi::c_int {
+                word = ::core::ptr::null_mut();
                 break 'out;
             }
-
-            next = skip_whitespace(end);
-            first = *word.offset(0 as isize);
-            *end = '\0' as WCHAR;
-            strip_quotes(word, ::core::ptr::addr_of_mut!(end));
             WINE_TRACE!(b"Processing Arg: '%s'\n\0".as_ptr() as *const i8, wine_dbgstr_w(word));
 
             /* First non-switch parameter is source, second is destination */
-            if first != '/' as WCHAR {
+            if *word != '/' as WCHAR {
+                strip_quotes(word);
+                // Both buffers are wmain's MAX_PATH arrays; Wine's lstrcpyW overran them
+                if lstrlenW(word) >= MAX_PATH as i32 {
+                    XCOPY_FailMessage(ERROR_FILENAME_EXCED_RANGE);
+                    rc = RC_INITERROR as ::core::ffi::c_int;
+                    break 'out;
+                }
                 if *suppliedsource.offset(0 as isize) == 0x00 as WCHAR {
                     lstrcpyW(suppliedsource, word);
                 } else if *supplieddestination.offset(0 as isize) == 0x00 as WCHAR {
                     lstrcpyW(supplieddestination, word);
                 } else {
                     XCOPY_wprintf(XCOPY_LoadMessage(STRING_INVPARMS as UINT));
+                    rc = RC_INITERROR as ::core::ffi::c_int;
                     break 'out;
                 }
             } else {
@@ -978,13 +1028,13 @@ unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplied
                      Note: Windows docs say /P prompts when dest is created
                            but tests show it is done for each src file
                            regardless of the destination                   */
-                let mut skip: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+                let mut p: *mut WCHAR = word.add(1);
                 let mut rest: *mut WCHAR;
 
-                while *word.offset(0 as isize) != 0 {
-                    rest = ::core::ptr::null_mut::<WCHAR>();
+                while *p != 0 {
+                    rest = p.add(1);
 
-                    match toupper((*word.offset(1 as isize)) as _) {
+                    match toupper((*p) as _) {
                         73 /* 'I' */ => {
                             flags |= OPT_ASSUMEDIR as DWORD;
                         }
@@ -1039,23 +1089,24 @@ unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplied
 
                         /* E can be /E or /EXCLUDE */
                         69 /* 'E' */ => {
-                            if CompareStringW(
-                                LOCALE_USER_DEFAULT as LCID,
-                                (NORM_IGNORECASE | SORT_STRINGSORT) as DWORD,
-                                word.offset(1 as isize) as LPCWSTR,
-                                8 as ::core::ffi::c_int,
-                                ::core::ptr::addr_of!(EXCLUDE) as LPCWSTR,
-                                -(1 as ::core::ffi::c_int),
-                            ) == CSTR_EQUAL as ::core::ffi::c_int
+                            // Wine 237a2f64: never compare 8 characters past a shorter switch
+                            if lstrlenW(p) >= 8
+                                && CompareStringW(
+                                    LOCALE_USER_DEFAULT as LCID,
+                                    (NORM_IGNORECASE | SORT_STRINGSORT) as DWORD,
+                                    p as LPCWSTR,
+                                    8 as ::core::ffi::c_int,
+                                    ::core::ptr::addr_of!(EXCLUDE) as LPCWSTR,
+                                    -(1 as ::core::ffi::c_int),
+                                ) == CSTR_EQUAL as ::core::ffi::c_int
                             {
-                                if XCOPY_ProcessExcludeList(word.offset(9 as isize)) != 0 {
+                                if XCOPY_ProcessExcludeList(p.add(8)) != 0 {
                                     XCOPY_FailMessage(ERROR_INVALID_PARAMETER as DWORD);
+                                    rc = RC_INITERROR as ::core::ffi::c_int;
                                     break 'out;
                                 } else {
                                     flags |= OPT_EXCLUDELIST as DWORD;
-
-                                    /* Do not support concatenated switches onto exclude lists yet */
-                                    rest = end;
+                                    rest = p.add(lstrlenW(p) as usize);
                                 }
                             } else {
                                 flags |= (OPT_EMPTYDIR | OPT_RECURSIVE) as DWORD;
@@ -1064,11 +1115,10 @@ unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplied
 
                         /* D can be /D or /D: */
                         68 /* 'D' */ => {
-                            if *word.offset(2 as isize) == ':' as WCHAR
-                                && is_digit(*word.offset(3 as isize)) != 0
+                            if *p.add(1) == ':' as WCHAR && is_digit(*p.add(2)) != 0
                             {
                                 let mut st: SYSTEMTIME = ::core::mem::zeroed();
-                                let mut pos: *mut WCHAR = word.offset(3 as isize);
+                                let mut pos: *mut WCHAR = p.add(2);
                                 let mut isError: BOOL = FALSE as BOOL;
                                 memset(
                                     ::core::ptr::addr_of_mut!(st) as *mut ::core::ffi::c_void,
@@ -1159,6 +1209,7 @@ unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplied
                                     );
                                 } else {
                                     XCOPY_FailMessage(ERROR_INVALID_PARAMETER as DWORD);
+                                    rc = RC_INITERROR as ::core::ffi::c_int;
                                     break 'out;
                                 }
                             } else {
@@ -1167,9 +1218,9 @@ unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplied
                         }
 
                         45 /* '-' */ => {
-                            if toupper((*word.offset(2 as isize)) as _) == 'Y' as ::core::ffi::c_int {
+                            if toupper((*p.add(1)) as _) == 'Y' as ::core::ffi::c_int {
                                 flags &= !(OPT_NOPROMPT as DWORD);
-                                rest = word.offset(3 as isize);
+                                rest = p.add(2); /* Skip over 2 characters */
                             }
                         }
                         63 /* '?' */ => {
@@ -1183,33 +1234,19 @@ unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplied
                         _ => {
                             WINE_TRACE!(
                                 b"Unhandled parameter '%s'\n\0".as_ptr() as *const i8,
-                                wine_dbgstr_w(word),
+                                wine_dbgstr_w(p),
                             );
-                            XCOPY_wprintf(XCOPY_LoadMessage(STRING_INVPARM as UINT), word);
+                            XCOPY_wprintf(XCOPY_LoadMessage(STRING_INVPARM as UINT), p);
+                            rc = RC_INITERROR as ::core::ffi::c_int;
                             break 'out;
                         }
                     }
 
-                    /* Unless overridden above, skip over the '/' and the first character */
-                    if rest.is_null() {
-                        rest = word.offset(2 as isize);
-                    }
-
-                    /* By now, rest should point either to the null after the
-                       switch, or the beginning of the next switch if there
-                       was no whitespace between them                          */
-                    if skip == 0 && *rest != 0 && *rest != '/' as WCHAR {
-                        WINE_FIXME!(
-                            b"Unexpected characters found and ignored '%s'\n\0".as_ptr() as *const i8,
-                            wine_dbgstr_w(rest),
-                        );
-                        skip = 1 as ::core::ffi::c_int;
-                    } else {
-                        word = rest;
-                    }
+                    p = rest;
                 }
             }
-            word = next;
+            free(word as *mut ::core::ffi::c_void);
+            word = ::core::ptr::null_mut();
         }
 
         /* Default the destination if not supplied */
@@ -1224,7 +1261,7 @@ unsafe extern "C" fn XCOPY_ParseCommandLine(suppliedsource: *mut WCHAR, supplied
         rc = RC_OK as ::core::ffi::c_int;
     }
 
-    free(cmdline as *mut ::core::ffi::c_void);
+    free(word as *mut ::core::ffi::c_void);
     return rc;
 }
 

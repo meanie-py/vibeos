@@ -46,7 +46,7 @@ unsafe fn ISITHOOKED(id: INT) -> u32 {
 
 // IS_ATOM(ptr) (atom.h macro): (((ULONG_PTR)(ptr) > 0x0) && ((ULONG_PTR)(ptr) <= MAXWORD)).
 #[inline(always)]
-unsafe fn IS_ATOM<T>(ptr: *const T) -> bool {
+fn IS_ATOM<T>(ptr: *const T) -> bool {
     let v = ptr as usize;
     v > 0 && v <= 0xffff
 }
@@ -458,7 +458,7 @@ unsafe extern "C" fn IntCleanupMessageImpl() -> NTSTATUS {
     STATUS_SUCCESS
 }
 
-unsafe fn is_pointer_message(message: UINT, wparam: WPARAM) -> core::ffi::c_int {
+fn is_pointer_message(message: UINT, wparam: WPARAM) -> core::ffi::c_int {
     if message >= (8 * core::mem::size_of_val(&message_pointer_flags)) as UINT {
         return 0;
     }
@@ -872,6 +872,44 @@ unsafe fn UnpackParam(lParamPacked: LPARAM, Msg: UINT, wParam: WPARAM, lParam: L
     STATUS_INVALID_PARAMETER
 }
 
+/// WM_NCCALCSIZE's struct holds a pointer to a WINDOWPOS. `params` is win32k's copy of it, with
+/// room for the WINDOWPOS after it: bring that in too and point at it, so that everything
+/// after the capture works on win32k's own memory. The C keeps the caller's pointer and takes
+/// the bytes that followed its struct. One that cannot be read becomes an empty WINDOWPOS.
+unsafe fn capture_nccalcsize_pos(params: *mut NCCALCSIZE_PARAMS) {
+    let pos = params.add(1) as PWINDOWPOS;
+    let from = (*params).lppos;
+    if from.is_null()
+        || !NT_SUCCESS(MmCopyFromCaller(pos as PVOID, from as PVOID, core::mem::size_of::<WINDOWPOS>() as _))
+    {
+        *pos = core::mem::zeroed();
+    }
+    (*params).lppos = pos;
+}
+
+/// The other direction: the rectangles, and the WINDOWPOS to where the caller keeps it. The
+/// caller's own `lppos` stays as it was.
+unsafe fn return_nccalcsize(user: *mut NCCALCSIZE_PARAMS, kernel: *const NCCALCSIZE_PARAMS) -> NTSTATUS {
+    let mut to: PWINDOWPOS = core::ptr::null_mut();
+    let Status = MmCopyToCaller(
+        user as PVOID,
+        kernel as PVOID,
+        core::mem::offset_of!(NCCALCSIZE_PARAMS, lppos) as _,
+    );
+    if NT_SUCCESS(Status)
+        && NT_SUCCESS(MmCopyFromCaller(
+            core::ptr::addr_of_mut!(to) as PVOID,
+            core::ptr::addr_of!((*user).lppos) as PVOID,
+            core::mem::size_of::<PWINDOWPOS>() as _,
+        ))
+        && !to.is_null()
+    {
+        // A bad pointer got an empty WINDOWPOS on the way in; there is nowhere to return it.
+        let _ = MmCopyToCaller(to as PVOID, kernel.add(1) as PVOID, core::mem::size_of::<WINDOWPOS>() as _);
+    }
+    Status
+}
+
 fastcall_fn! {
 unsafe fn CopyMsgToKernelMem(
     KernelModeMsg: *mut MSG,
@@ -949,6 +987,9 @@ unsafe fn CopyMsgToKernelMem(
                 ExFreePoolWithTag(KernelMem, TAG_MSG);
                 return Status;
             }
+            if (*UserModeMsg).message == WM_NCCALCSIZE && (*UserModeMsg).wParam != 0 {
+                capture_nccalcsize_pos(KernelMem as *mut NCCALCSIZE_PARAMS);
+            }
         } else {
             core::ptr::write_bytes(KernelMem as *mut u8, 0, Size as usize);
         }
@@ -975,7 +1016,16 @@ unsafe fn CopyMsgToUserMem(
     }
 
     if Size != 0 {
-        if ((*MsgMemoryEntry).Flags & MMS_FLAG_WRITE) != 0 {
+        if (*UserModeMsg).message == WM_NCCALCSIZE && (*UserModeMsg).wParam != 0 {
+            Status = return_nccalcsize(
+                (*UserModeMsg).lParam as *mut NCCALCSIZE_PARAMS,
+                (*KernelModeMsg).lParam as *const NCCALCSIZE_PARAMS,
+            );
+            if !NT_SUCCESS(Status) {
+                ExFreePool((*KernelModeMsg).lParam as PVOID);
+                return Status;
+            }
+        } else if ((*MsgMemoryEntry).Flags & MMS_FLAG_WRITE) != 0 {
             Status = MmCopyToCaller(
                 (*UserModeMsg).lParam as PVOID,
                 (*KernelModeMsg).lParam as PVOID,
@@ -1047,7 +1097,7 @@ pub unsafe extern "C" fn IdlePong() {
     }
 }
 
-unsafe fn is_message_broadcastable(msg: UINT) -> BOOL {
+fn is_message_broadcastable(msg: UINT) -> BOOL {
     (msg < WM_USER || msg >= 0xc000) as BOOL
 }
 
@@ -1061,7 +1111,7 @@ unsafe extern "C" fn GetWakeMask(first: UINT, last: UINT) -> UINT {
     GetWakeMask_impl(first, last)
 }
 
-unsafe fn GetWakeMask_impl(first: UINT, last: UINT) -> UINT {
+fn GetWakeMask_impl(first: UINT, last: UINT) -> UINT {
     let mut mask: UINT = QS_POSTMESSAGE | QS_SENDMESSAGE;
 
     if first != 0 || last != 0 {
@@ -1284,6 +1334,12 @@ unsafe fn IntCallWndProcRet(
     let mut Csw: CREATESTRUCTW = core::mem::zeroed();
     let mut lParam = lParam;
 
+    // A desktop's own window can outlive the desktop while it handles a message, and then has none
+    // (IntDesktopObjectDelete).
+    if (*Window).head.rpdesk.is_null() {
+        return;
+    }
+
     if ISITHOOKED(WH_CALLWNDPROCRET.try_into().unwrap()) == 0
         && ((*(*(*Window).head.rpdesk).pDeskInfo).fsHooks
             & HOOKID_TO_FLAG(WH_CALLWNDPROCRET.try_into().unwrap()))
@@ -1468,78 +1524,96 @@ unsafe fn IntDispatchMessage_impl(pMsg: PMSG) -> LRESULT {
         }
     }
 
-    if Window.is_null() {
-        return 0;
-    }
+    let Some(original) = core::ptr::NonNull::new(Window) else { return 0 };
+    // Retain the object through all re-entry. Native thread rundown can
+    // drain the stack entry if a callback never returns.
+    crate::scoped::with_window(
+        (*pMsg).hwnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+        |ticket| {
+            if (*pMsg).message == WM_PAINT {
+                (*Window).state |= WNDS_PAINTNOTPROCESSED;
+            }
 
-    if (*pMsg).message == WM_PAINT {
-        (*Window).state |= WNDS_PAINTNOTPROCESSED;
-    }
+            let server = (*Window).state & WNDS_SERVERSIDEWINDOWPROC != 0;
+            if server {
+                TRACE!(b"Dispatch: Server Side Window Procedure\n\0".as_ptr() as *const i8);
+                match (*Window).fnid as u32 {
+                    FNID_DESKTOP => {
+                        DoCallBack = (DesktopWindowProc(
+                            Window,
+                            (*pMsg).message,
+                            (*pMsg).wParam,
+                            (*pMsg).lParam,
+                            core::ptr::addr_of_mut!(retval),
+                        ) == 0) as BOOL;
+                    }
+                    FNID_MESSAGEWND => {
+                        DoCallBack = (UserMessageWindowProc(
+                            Window,
+                            (*pMsg).message,
+                            (*pMsg).wParam,
+                            (*pMsg).lParam,
+                            core::ptr::addr_of_mut!(retval),
+                        ) == 0) as BOOL;
+                    }
+                    FNID_MENU => {
+                        DoCallBack = (PopupMenuWndProc(
+                            Window,
+                            (*pMsg).message,
+                            (*pMsg).wParam,
+                            (*pMsg).lParam,
+                            core::ptr::addr_of_mut!(retval),
+                        ) == 0) as BOOL;
+                    }
+                    _ => {}
+                }
+            }
 
-    if (*Window).state & WNDS_SERVERSIDEWINDOWPROC != 0 {
-        TRACE!(b"Dispatch: Server Side Window Procedure\n\0".as_ptr() as *const i8);
-        match (*Window).fnid as u32 {
-            FNID_DESKTOP => {
-                DoCallBack = (DesktopWindowProc(
-                    Window,
+            if DoCallBack != 0 {
+                // A server-side procedure may itself have called out. Resolve the
+                // saved HWND again before reading the procedure or its ANSI flag.
+                if server && ticket.revalidate(dispatch_window).is_none() {
+                    return retval;
+                }
+                retval = co_IntCallWindowProc(
+                    (*Window).lpfnWndProc,
+                    u8::from((*Window).Unicode() == 0),
+                    (*pMsg).hwnd,
                     (*pMsg).message,
                     (*pMsg).wParam,
                     (*pMsg).lParam,
-                    core::ptr::addr_of_mut!(retval),
-                ) == 0) as BOOL;
+                    -1,
+                );
             }
-            FNID_MESSAGEWND => {
-                DoCallBack = (UserMessageWindowProc(
-                    Window,
-                    (*pMsg).message,
-                    (*pMsg).wParam,
-                    (*pMsg).lParam,
-                    core::ptr::addr_of_mut!(retval),
-                ) == 0) as BOOL;
+
+            if (*pMsg).message != WM_PAINT {
+                return retval;
             }
-            FNID_MENU => {
-                DoCallBack = (PopupMenuWndProc(
-                    Window,
-                    (*pMsg).message,
-                    (*pMsg).wParam,
-                    (*pMsg).lParam,
-                    core::ptr::addr_of_mut!(retval),
-                ) == 0) as BOOL;
+            let Some(live) = ticket.revalidate(dispatch_window) else { return retval };
+            let Window = live.as_ptr();
+            if (*Window).state & WNDS_PAINTNOTPROCESSED != 0 {
+                (*Window).state2 &= !WNDS2_WMPAINTSENT;
+                ERR!(
+                    "Message WM_PAINT count %d Internal Paint Set? %s\n",
+                    (*head_pti(Window)).cPaintsReady,
+                    if (*Window).state & WNDS_INTERNALPAINT != 0 {
+                        b"TRUE\0".as_ptr()
+                    } else {
+                        b"FALSE\0".as_ptr()
+                    },
+                );
+                IntPaintWindow(Window);
             }
-            _ => {}
-        }
-    }
 
-    if DoCallBack != 0 {
-        retval = co_IntCallWindowProc(
-            (*Window).lpfnWndProc,
-            (((*Window).Unicode() == 0) as BOOL).try_into().unwrap(),
-            (*pMsg).hwnd,
-            (*pMsg).message,
-            (*pMsg).wParam,
-            (*pMsg).lParam,
-            -1,
-        );
-    }
+            retval
+        },
+    )
+}
 
-    if (*pMsg).message == WM_PAINT
-        && VerifyWnd(Window) != core::ptr::null_mut()
-        && (*Window).state & WNDS_PAINTNOTPROCESSED != 0
-    {
-        (*Window).state2 &= !WNDS2_WMPAINTSENT;
-        ERR!(
-            "Message WM_PAINT count %d Internal Paint Set? %s\n",
-            (*head_pti(Window)).cPaintsReady,
-            if (*Window).state & WNDS_INTERNALPAINT != 0 {
-                b"TRUE\0".as_ptr()
-            } else {
-                b"FALSE\0".as_ptr()
-            },
-        );
-        IntPaintWindow(Window);
-    }
+unsafe fn dispatch_window(hwnd: HWND) -> PWND {
+    let current = UserGetObjectNoErr(gHandleTable, hwnd.cast(), TYPE_WINDOW as _) as PWND;
+    VerifyWnd(current)
 
-    retval
 }
 
 /// The C's `GotMessage:` label, which every successful path of co_IntPeekMessage jumps to:
@@ -1552,6 +1626,29 @@ unsafe fn GotMessage(pti: PTHREADINFO, Msg: PMSG, RemoveMessages: BOOL) -> BOOL 
         crate::rawinput::UserUpdatePrevRawInput(pti, Msg);
     }
     1
+}
+
+/// Handles one queued internal event (window activation and the like); false when there is none.
+unsafe fn dispatch_internal_event(pti: PTHREADINFO, Window: PWND) -> bool {
+    let mut eExtraInfo: LONG_PTR = 0;
+    let mut eMsg: MSG = core::mem::zeroed();
+    let mut dwQEvent: DWORD = 0;
+    if MsqPeekMessage(
+        pti,
+        1,
+        Window,
+        0,
+        0,
+        QS_EVENT,
+        &mut eExtraInfo,
+        &mut dwQEvent,
+        &mut eMsg,
+    ) == 0
+    {
+        return false;
+    }
+    handle_internal_events(pti, Window, dwQEvent, eExtraInfo, &mut eMsg);
+    true
 }
 
 #[no_mangle]
@@ -1637,6 +1734,12 @@ pub unsafe extern "system" fn co_IntPeekMessage(
             return GotMessage(pti, Msg, RemoveMessages);
         }
 
+        // DIVERGES from the C, which looks at the input first: a key without a window waits until this
+        // thread has made its window active (see co_IntProcessKeyboardMessage).
+        if crate::msgqueue::next_key_has_no_window(pti) && dispatch_internal_event(pti, Window) {
+            continue;
+        }
+
         if ((ProcessMask & QS_INPUT) != 0 || (ProcessMask & QS_RAWINPUT) != 0)
             && co_MsqPeekHardwareMessage(
                 pti,
@@ -1651,25 +1754,8 @@ pub unsafe extern "system" fn co_IntPeekMessage(
             return GotMessage(pti, Msg, RemoveMessages);
         }
 
-        {
-            let mut eExtraInfo: LONG_PTR = 0;
-            let mut eMsg: MSG = core::mem::zeroed();
-            let mut dwQEvent: DWORD = 0;
-            if MsqPeekMessage(
-                pti,
-                1,
-                Window,
-                0,
-                0,
-                QS_EVENT,
-                &mut eExtraInfo,
-                &mut dwQEvent,
-                &mut eMsg,
-            ) != 0
-            {
-                handle_internal_events(pti, Window, dwQEvent, eExtraInfo, &mut eMsg);
-                continue;
-            }
+        if dispatch_internal_event(pti, Window) {
+            continue;
         }
 
         while co_MsqDispatchOneSentMessage(pti) != 0 {
@@ -1683,14 +1769,7 @@ pub unsafe extern "system" fn co_IntPeekMessage(
 
         if (ProcessMask & QS_PAINT) != 0
             && (*pti).cPaintsReady != 0
-            && IntGetPaintMessage(
-                Window,
-                MsgFilterMin,
-                MsgFilterMax,
-                pti,
-                Msg,
-                RemoveMessages,
-            ) != 0
+            && IntGetPaintMessage(Window, MsgFilterMin, MsgFilterMax, pti, Msg, RemoveMessages) != 0
         {
             return GotMessage(pti, Msg, RemoveMessages);
         }
@@ -1861,9 +1940,11 @@ pub unsafe extern "system" fn co_IntGetPeekMessage(
         } else {
             if RemoveMsg & PM_NOYIELD == 0 {
                 IdlePing();
-                UserLeave();
-                ZwYieldExecution();
-                UserEnterExclusive();
+                crate::scoped::outside_user(
+                    || UserLeave(),
+                    || UserEnterExclusive(),
+                    || { ZwYieldExecution(); },
+                );
                 IdlePong();
             }
             break;
@@ -1981,9 +2062,11 @@ pub unsafe extern "system" fn co_IntGetPeekMessage(
         } else {
             if RemoveMsg & PM_NOYIELD == 0 {
                 IdlePing();
-                UserLeave();
-                ZwYieldExecution();
-                UserEnterExclusive();
+                crate::scoped::outside_user(
+                    || UserLeave(),
+                    || UserEnterExclusive(),
+                    || { ZwYieldExecution(); },
+                );
                 IdlePong();
             }
             break;
@@ -2633,7 +2716,9 @@ unsafe fn co_IntSendMessageWithCallBack(
                     hWnd,
                     Msg,
                     CompletionCallbackContext,
-                    Result.try_into().unwrap(),
+                    // An LRESULT is signed and Result holds its bits: the callback receives
+                    // the window's answer unchanged.
+                    Result as LRESULT,
                 );
             }
         }
@@ -2884,7 +2969,6 @@ unsafe extern "C" fn IntCallMsgFilter(lpmsg: LPMSG, code: INT) -> BOOL {
 
     Ret
 }
-#[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
     let mut msg: MSG = core::mem::zeroed();
@@ -2895,86 +2979,11 @@ pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
 
     UserEnterExclusive();
 
-    wDragWidth = UserGetSystemMetrics((SM_CXDRAG as INT).try_into().unwrap()) as ULONG;
-    wDragHeight = UserGetSystemMetrics((SM_CYDRAG as INT).try_into().unwrap()) as ULONG;
-
-    rect.left = pt.x - wDragWidth as LONG;
-    rect.right = pt.x + wDragWidth as LONG;
-
-    rect.top = pt.y - wDragHeight as LONG;
-    rect.bottom = pt.y + wDragHeight as LONG;
-
-    co_UserSetCapture(hWnd);
-
-    'exit: loop {
-        loop {
-            while co_IntGetPeekMessage(
-                &mut msg,
-                core::ptr::null_mut(),
-                WM_MOUSEFIRST,
-                WM_MOUSELAST,
-                PM_REMOVE,
-                0,
-            ) != 0
-                || co_IntGetPeekMessage(
-                    &mut msg,
-                    core::ptr::null_mut(),
-                    WM_QUEUESYNC,
-                    WM_QUEUESYNC,
-                    PM_REMOVE,
-                    0,
-                ) != 0
-                || co_IntGetPeekMessage(
-                    &mut msg,
-                    core::ptr::null_mut(),
-                    WM_KEYFIRST,
-                    WM_KEYLAST,
-                    PM_REMOVE,
-                    0,
-                ) != 0
-            {
-                if msg.message == WM_LBUTTONUP {
-                    co_UserSetCapture(core::ptr::null_mut());
-                    break 'exit;
-                }
-                if msg.message == WM_MOUSEMOVE {
-                    let tmp_x = LOWORD(msg.lParam as DWORD) as i16 as LONG;
-                    let tmp_y = HIWORD(msg.lParam as DWORD) as i16 as LONG;
-                    if RECTL_bPointInRect((&mut rect as *mut _ as _), tmp_x, tmp_y) == 0 {
-                        co_UserSetCapture(core::ptr::null_mut());
-                        Ret = 1;
-                        break 'exit;
-                    }
-                }
-                if msg.message == WM_KEYDOWN {
-                    if msg.wParam == VK_ESCAPE as WPARAM {
-                        co_UserSetCapture(core::ptr::null_mut());
-                        Ret = 1;
-                        break 'exit;
-                    }
-                }
-                if msg.message == WM_QUEUESYNC {
-                    co_HOOK_CallHooks(WH_CBT.try_into().unwrap(), HCBT_QS as INT, 0, 0);
-                }
-            }
-            co_IntWaitMessage(core::ptr::null_mut(), 0, 0);
-        }
+    // Nothing to track once the button is up, as on Windows.
+    if crate::msgqueue::UserGetKeyState(VK_LBUTTON as DWORD) & 0x8000 == 0 {
+        UserLeave();
+        return 0;
     }
-
-    UserLeave();
-    Ret
-}
-
-#[cfg(not(target_arch = "x86"))]
-#[no_mangle]
-pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
-    let mut msg: MSG = core::mem::zeroed();
-    let mut rect: RECT = core::mem::zeroed();
-    let wDragWidth: ULONG;
-    let wDragHeight: ULONG;
-    let mut Ret: BOOL = 0;
-
-    UserEnterExclusive();
 
     wDragWidth = UserGetSystemMetrics(SM_CXDRAG as _) as ULONG;
     wDragHeight = UserGetSystemMetrics(SM_CYDRAG as _) as ULONG;
@@ -3019,9 +3028,8 @@ pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
                     break 'exit;
                 }
                 if msg.message == WM_MOUSEMOVE {
-                    let tmp_x = LOWORD(msg.lParam as DWORD) as i16 as LONG;
-                    let tmp_y = HIWORD(msg.lParam as DWORD) as i16 as LONG;
-                    if RECTL_bPointInRect(&mut rect as *mut _ as _ , tmp_x, tmp_y) == 0 {
+                    // The C compared lParam, which is relative to the window; pt is on the screen.
+                    if RECTL_bPointInRect(&mut rect as *mut _ as _, msg.pt.x, msg.pt.y) == 0 {
                         co_UserSetCapture(core::ptr::null_mut());
                         Ret = 1;
                         break 'exit;
@@ -3575,7 +3583,6 @@ pub unsafe extern "system" fn NtUserMessageCall(
     let mut lResult: LRESULT = 0;
     let mut Ret: BOOL = 0;
     let mut Window: PWND = core::ptr::null_mut();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
     UserEnterExclusive();
@@ -3636,22 +3643,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
             }
         }
         FNID_DEFWINDOWPROC => {
-            if !hWnd.is_null() {
+            lResult = if hWnd.is_null() {
+                IntDefWindowProc(Window, Msg, wParam, klParam, Ansi)
+            } else {
                 Window = UserGetWindowObject(hWnd);
-                if Window.is_null() {
+                let Some(original) = core::ptr::NonNull::new(Window) else {
                     if CapturedSize != 0 {
                         ExFreePool(KernelModeMsg.lParam as PVOID);
                     }
                     UserLeave();
                     return 0;
-                }
-                UserRefObjectCo(Window, &mut Ref);
-            }
-            lResult = IntDefWindowProc(Window, Msg, wParam, klParam, Ansi);
+                };
+                crate::scoped::with_window(
+                    hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                    |_| IntDefWindowProc(Window, Msg, wParam, klParam, Ansi),
+                )
+            };
             Ret = 1;
-            if !hWnd.is_null() {
-                UserDerefObjectCo(Window);
-            }
         }
         FNID_SENDNOTIFYMESSAGE => {
             Ret = UserSendNotifyMessage(hWnd, Msg, wParam, lParam);
@@ -4179,13 +4187,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     ClientInfo = core::ptr::null_mut();
                 }
 
+                crate::wow64::Wow64SyncClientInfo(pti);
+
                 if ClientInfo.is_null() || NextObj.is_null() {
                     break 'block;
                 }
 
                 (*NextObj).phkNext = IntGetNextHook(NextObj);
 
-                if (*Hook).HookId == WH_CALLWNDPROC.try_into().unwrap() {
+                // Diverges from the C, which calls Hook's own procedure again here, so the
+                // hook that called CallNextHookEx ran twice and the next one never did.
+                // The next hook may unhook itself, and Hook is current again once it returns
+                // (it may call CallNextHookEx a second time).
+                let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
+                UserRefObjectCo(NextObj as _, &mut Ref);
+                (*pti).sphkCurrent = NextObj;
+
+                if (*NextObj).HookId == WH_CALLWNDPROC.try_into().unwrap() {
                     let mut CWP: CWPSTRUCT = core::mem::zeroed();
                     CWP.hwnd = hWnd;
                     CWP.message = Msg;
@@ -4193,7 +4211,7 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     CWP.lParam = lParam;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -4211,11 +4229,11 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWP as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 } else {
                     let mut CWPR: CWPRETSTRUCT = core::mem::zeroed();
@@ -4231,12 +4249,12 @@ pub unsafe extern "system" fn NtUserMessageCall(
                         core::ptr::addr_of!((*ClientInfo).dwHookData) as *const core::ffi::c_void,
                         core::mem::size_of::<ULONG_PTR>(),
                     ) {
-                        break 'block;
+                        dwHookData = 0;
                     }
                     CWPR.lResult = dwHookData as _;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -4254,13 +4272,22 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWPR as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 }
+
+                (*pti).sphkCurrent = Hook;
+                crate::copy::publish_to_user(
+                    core::ptr::addr_of_mut!((*ClientInfo).phkCurrent) as *mut core::ffi::c_void,
+                    core::ptr::addr_of!(Hook) as *const core::ffi::c_void,
+                    core::mem::size_of_val(&Hook),
+                );
+                crate::wow64::Wow64SyncClientInfo(pti);
+                UserDerefObjectCo(NextObj as _);
             }
         }
         _ => {}
@@ -4315,7 +4342,6 @@ pub unsafe extern "system" fn NtUserMessageCall(
     let mut lResult: LRESULT = 0;
     let mut Ret: BOOL = 0;
     let mut Window: PWND = core::ptr::null_mut();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut Status: NTSTATUS;
 
     UserEnterExclusive();
@@ -4376,22 +4402,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
             }
         }
         FNID_DEFWINDOWPROC => {
-            if !hWnd.is_null() {
+            lResult = if hWnd.is_null() {
+                IntDefWindowProc(Window, Msg, wParam, klParam, Ansi)
+            } else {
                 Window = UserGetWindowObject(hWnd);
-                if Window.is_null() {
+                let Some(original) = core::ptr::NonNull::new(Window) else {
                     if CapturedSize != 0 {
                         ExFreePool(KernelModeMsg.lParam as PVOID);
                     }
                     UserLeave();
                     return 0;
-                }
-                UserRefObjectCo(Window, &mut Ref);
-            }
-            lResult = IntDefWindowProc(Window, Msg, wParam, klParam, Ansi);
+                };
+                crate::scoped::with_window(
+                    hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+                    |_| IntDefWindowProc(Window, Msg, wParam, klParam, Ansi),
+                )
+            };
             Ret = 1;
-            if !hWnd.is_null() {
-                UserDerefObjectCo(Window);
-            }
         }
         FNID_SENDNOTIFYMESSAGE => {
             Ret = UserSendNotifyMessage(hWnd, Msg, wParam, lParam);
@@ -4919,13 +4946,23 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     ClientInfo = core::ptr::null_mut();
                 }
 
+                crate::wow64::Wow64SyncClientInfo(pti);
+
                 if ClientInfo.is_null() || NextObj.is_null() {
                     break 'block;
                 }
 
                 (*NextObj).phkNext = IntGetNextHook(NextObj);
 
-                if (*Hook).HookId == WH_CALLWNDPROC as i32 {
+                // Diverges from the C, which calls Hook's own procedure again here, so the
+                // hook that called CallNextHookEx ran twice and the next one never did.
+                // The next hook may unhook itself, and Hook is current again once it returns
+                // (it may call CallNextHookEx a second time).
+                let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
+                UserRefObjectCo(NextObj as _, &mut Ref);
+                (*pti).sphkCurrent = NextObj;
+
+                if (*NextObj).HookId == WH_CALLWNDPROC as i32 {
                     let mut CWP: CWPSTRUCT = core::mem::zeroed();
                     CWP.hwnd = hWnd;
                     CWP.message = Msg;
@@ -4933,7 +4970,7 @@ pub unsafe extern "system" fn NtUserMessageCall(
                     CWP.lParam = lParam;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -4951,11 +4988,11 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWP as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 } else {
                     let mut CWPR: CWPRETSTRUCT = core::mem::zeroed();
@@ -4971,12 +5008,12 @@ pub unsafe extern "system" fn NtUserMessageCall(
                         core::ptr::addr_of!((*ClientInfo).dwHookData) as *const core::ffi::c_void,
                         core::mem::size_of::<ULONG_PTR>(),
                     ) {
-                        break 'block;
+                        dwHookData = 0;
                     }
                     CWPR.lResult = dwHookData as _;
 
                     lResult = co_IntCallHookProc(
-                        (*Hook).HookId,
+                        (*NextObj).HookId,
                         HC_ACTION.try_into().unwrap(),
                         // Probe is validate-only; the C had probe AND this load in
                         // one _SEH2_TRY. CLIENTINFO is user-mapped.
@@ -4994,13 +5031,22 @@ pub unsafe extern "system" fn NtUserMessageCall(
                             }
                         },
                         &mut CWPR as *mut _ as LPARAM,
-                        (*Hook).Proc,
-                        (*Hook).ihmod as INT,
-                        (*Hook).offPfn,
-                        (*Hook).Ansi,
-                        &mut (*Hook).ModuleName,
+                        (*NextObj).Proc,
+                        (*NextObj).ihmod as INT,
+                        (*NextObj).offPfn,
+                        (*NextObj).Ansi,
+                        &mut (*NextObj).ModuleName,
                     );
                 }
+
+                (*pti).sphkCurrent = Hook;
+                crate::copy::publish_to_user(
+                    core::ptr::addr_of_mut!((*ClientInfo).phkCurrent) as *mut core::ffi::c_void,
+                    core::ptr::addr_of!(Hook) as *const core::ffi::c_void,
+                    core::mem::size_of_val(&Hook),
+                );
+                crate::wow64::Wow64SyncClientInfo(pti);
+                UserDerefObjectCo(NextObj as _);
             }
         }
         _ => {}
@@ -5105,6 +5151,7 @@ pub unsafe extern "system" fn NtUserWaitForInputIdle(
     while !pti.is_null() {
         (*pti).TIF_flags |= TIF_WAITFORINPUTIDLE;
         (*(*pti).pClientInfo).dwTIFlags = (*pti).TIF_flags;
+        crate::wow64::Wow64SyncClientInfo(pti);
         pti = (*pti).ptiSibling;
     }
     KeUnstackDetachProcess(&mut ApcState as *mut _ as _);
@@ -5171,6 +5218,7 @@ pub unsafe extern "system" fn NtUserWaitForInputIdle(
     while !pti.is_null() {
         (*pti).TIF_flags &= !TIF_WAITFORINPUTIDLE;
         (*(*pti).pClientInfo).dwTIFlags = (*pti).TIF_flags;
+        crate::wow64::Wow64SyncClientInfo(pti);
         pti = (*pti).ptiSibling;
     }
     (*ppi_w32pf_flags(W32Process)) &= !W32PF_WAITFORINPUTIDLE;

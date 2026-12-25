@@ -729,7 +729,7 @@ impl GenetPhy {
 }
 
 pub struct GenetRxToken {
-    data: Vec<u8>,
+    pub(crate) data: Vec<u8>,
 }
 
 impl phy::RxToken for GenetRxToken {

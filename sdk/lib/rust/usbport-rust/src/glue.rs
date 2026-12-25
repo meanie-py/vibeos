@@ -3,7 +3,7 @@
 //! their own extern blocks). Mirrors the usbehci/ohci/uhci miniport glue.
 #![allow(unused_imports)]
 
-// C-variadic entry points live in drivers/usb/usbport/rust_varargs_shim.c (stable Rust
+// C-variadic entry points are va_entry! thunks in src/va_entries.rs (stable Rust
 // cannot DEFINE one — c_variadic, rust-lang#44930). `VaArgs` reads their va_list.
 use varargs_rust::VaArgs;
 
@@ -248,21 +248,24 @@ pub struct USBUSER_REQUEST_HEADER {
 }
 pub type PUSBUSER_REQUEST_HEADER = *mut USBUSER_REQUEST_HEADER;
 
-#[repr(C)]
+// usbuser.h/usbioctl.h are under <pshpack1.h>: packed, as in C.
+#[repr(C, packed)]
 pub struct USB_UNICODE_NAME {
     pub Length: ULONG,
     pub String: [u16; 1],
 }
 pub type PUSB_UNICODE_NAME = *mut USB_UNICODE_NAME;
 
-#[repr(C)]
+// usbuser.h/usbioctl.h are under <pshpack1.h>: packed, as in C.
+#[repr(C, packed)]
 pub struct USBUSER_CONTROLLER_UNICODE_NAME {
     pub Header: USBUSER_REQUEST_HEADER,
     pub UnicodeName: USB_UNICODE_NAME,
 }
 pub type PUSBUSER_CONTROLLER_UNICODE_NAME = *mut USBUSER_CONTROLLER_UNICODE_NAME;
 
-#[repr(C)]
+// usbuser.h/usbioctl.h are under <pshpack1.h>: packed, as in C.
+#[repr(C, packed)]
 pub struct USB_HCD_DRIVERKEY_NAME {
     pub ActualLength: ULONG,
     pub DriverKeyName: [u16; 1],
@@ -339,6 +342,9 @@ pub unsafe extern "C" fn IoSetCancelRoutine(
 // CC = ntkrnl-sys bindgen_i386 decl class (callers import THAT decl; a mismatched
 // shim def in the same crate folds every such call to ud2 — the 2026-07-18 i386
 // driver-fleet bomb class).
+// amd64 imports ntoskrnl's KeInitializeSpinLock (ntoskrnl.spec); arm64 has no export, and
+// i386's is the decorated stdcall name this cdecl decl cannot bind, so they keep this copy.
+#[cfg(not(target_arch = "x86_64"))]
 #[no_mangle]
 pub unsafe extern "C" fn KeInitializeSpinLock(SpinLock: *mut usize) {
     *SpinLock = 0;
@@ -503,8 +509,8 @@ unsafe fn strsafe_vformat_w(
     }
 }
 
-/// Fixed-arity twin of the `RtlStringCbPrintfW` C-variadic entry point in
-/// `drivers/usb/usbport/rust_varargs_shim.c`. The C side exists only to do the
+/// Fixed-arity twin of the `RtlStringCbPrintfW` C-variadic entry point, a va_entry!
+/// thunk in src/va_entries.rs. The thunk exists only to do the
 /// `va_start` that stable Rust cannot (`c_variadic`, rust-lang#44930); `ap` is a
 /// pointer to its `va_list`. All the logic lives here — see the module header of
 /// `varargs-rust` for the contract.
@@ -560,6 +566,7 @@ pub unsafe extern "system" fn IsEqualGUIDAligned(
 #[cfg(target_arch = "aarch64")]
 #[no_mangle]
 pub unsafe extern "C" fn KeGetCurrentPrcb() -> ntkrnl_sys::ddk::PKPRCB {
+    // PRCB: stale-ok, exported accessor; the caller owns the hazard
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 

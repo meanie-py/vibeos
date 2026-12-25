@@ -46980,7 +46980,7 @@ pub struct _REG_TZI_FORMAT {
 pub type REG_TZI_FORMAT = _REG_TZI_FORMAT;
 pub type PREG_TZI_FORMAT = *mut _REG_TZI_FORMAT;
 pub type PENUM_TIMEZONE_CALLBACK =
-    ::core::option::Option<unsafe extern "C" fn(hZoneKey: HKEY, Context: PVOID) -> LONG>;
+    ::core::option::Option<unsafe extern "C" fn(hZoneKey: HKEY, TimeZoneKeyName: LPCWSTR, Context: PVOID) -> LONG>;
 unsafe extern "C" {
     pub fn GetTimeZoneListIndex(pIndex: PULONG) -> BOOL;
 }

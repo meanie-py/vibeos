@@ -18,14 +18,11 @@
 //! `i686-pc-windows-gnu` + `RUSTFLAGS=-C target-feature=-sse,-sse2` — exactly
 //! the cmake custom_command's proven configuration (NOT the softfloat kernel
 //! json; switching targets would change codegen of the entire translated
-//! body). The C residue (DirectDraw, gendib tables, FORCEINLINE shims,
-//! safe_user_io, user/rtl, i386 floatobj + dib asm) stays cmake-compiled as
-//! `libwin32k_residue.a` and is reused FIRST in the static-lib group so the
-//! C-before-Rust cohab first-match precedence matches the old link, where the
-//! residue was force-linked objects ahead of the Rust archive.
+//! body). win32k has no C left (2026-12-12): its last residue, napi.h's syscall
+//! tables and gendib's DIB routines, is generated Rust (`tools/codegen w32k-napi`,
+//! `tools/codegen gendib`). Only i386's dib/floatobj asm remains, assembled here.
 //!
-//! Run `ninja` in build-<arch>/ first (the cargo link reuses only cmake's
-//! genuine C residue — libwin32k_residue.a + libdxguid.a). The former CRT-floor
+//! Run `ninja` in build-<arch>/ first (the cargo link reuses libdxguid.a). The former CRT-floor
 //! reuses are all dropped: libpseh.a + liblibcntpr.a (win32k references nothing
 //! from pseh; the libcntpr C-variadic floor is compiled in-cargo via
 //! c_from_compile_db), and now libcntpr_rust.a (→ `.rust_lib("cnt-rust-lib")`),
@@ -48,12 +45,6 @@ fn main() {
     //     arch matters only for the .a path, which we don't reuse — the engine
     //     self-hosts the import lib from the spec.
     let (target_json, res, entry, image_base): (&str, &str, &str, u64) = match arch.as_str() {
-        "x86" => (
-            "i686-kernel.json",
-            "win32k-i386.rc.res",
-            "_DriverEntry@8",
-            0x0001_0000,
-        ),
         "x86_64" => (
             "x86_64-pc-windows-gnu",
             "win32k-amd64.rc.res",
@@ -74,52 +65,13 @@ fn main() {
     // returns stay C). Mirrors libcntpr.cmake's CNT_RUST_FEATURES + classpnp.
     let cnt_feats: &[&str] = if arch == "x86" { &[] } else { &["float"] };
 
-    // cmake C / cohab static libs, in the cmake link-line order. The residue
-    // archive comes FIRST (it was force-linked objects in the cmake link, so
-    // archive-position-first preserves the C-first --allow-multiple-definition
-    // cohab precedence over libwin32k_kernel_rust.a, which the engine emits
-    // after this group via rust_staticlib).
-    // WS5 cmake-off (2026-06-21): libwin32k_residue.a is now compiled IN-cargo
-    // (the last win32k cmake .a). Its 13 members split by provenance:
-    //   - 5 *_rust_shims.c + (i386) floatobj.c → c_from_compile_db (replay when
-    //     cmake configured; their lines of clibs/<arch>/win32k_residue.recipe when
-    //     cmake-off).
-    //   - 3 gendib DIB tables (dib{8,16,32}gen.c, GENERATED) → the `.gendib()`
-    //     marker: replay finds them under build-<arch>/; cmake-off runs the
-    //     self-hosted native-gendib (byte-identical to cmake's) and puts them where
-    //     the recipe's commands name them.
-    //   - (i386) 4 asm (3 dib*_hline/colorfill.s + floatobj.S) → asm_archive.
-    // amd64/arm64 have only the 5 shims + 3 gendib (no floatobj/asm).
-    let mut residue_c: Vec<&str> = vec![
-        "win32ss/user/ntuser/main_rust_shims.c",
-        "win32ss/gdi/ntgdi/ntbitblt_rust_shims.c",
-        "win32ss/gdi/ntgdi/font_rust_shims.c",
-        "win32ss/gdi/ntgdi/path_rust_shims.c",
-        "win32ss/gdi/ntgdi/freetype_rust_shims.c",
-        // gendib-generated (build-<arch>-relative; resolved per branch):
-        "win32ss/gdi/dib/dib8gen.c",
-        "win32ss/gdi/dib/dib16gen.c",
-        "win32ss/gdi/dib/dib32gen.c",
-    ];
-    let residue_asm: &[&str] = if arch == "x86" {
-        residue_c.push("win32ss/gdi/eng/i386/floatobj.c");
-        &[
-            "win32ss/gdi/dib/i386/dib24bpp_hline.s",
-            "win32ss/gdi/dib/i386/dib32bpp_hline.s",
-            "win32ss/gdi/dib/i386/dib32bpp_colorfill.s",
-            "win32ss/gdi/eng/i386/floatobj.S",
-            // x87 pow/fmod: this cell's cnt-rust-lib is the builtin no-SSE i686 build,
-            // which leaves them to the asm (cnt-rust/src/cabi/math.rs, `pow`).
-            "sdk/lib/crt/math/i386/pow_asm.s",
-            "sdk/lib/crt/math/i386/fmod_asm.s",
-        ]
-    } else {
-        &[]
-    };
+    // No C or asm of win32k's own: napi.h's syscall tables (`tools/codegen w32k-napi`) and
+    // gendib's DIB routines (`tools/codegen gendib`, graded by gendib-difftest) are generated
+    // Rust.
 
     let static_libs: Vec<&str> = vec![
-        // libwin32k_residue.a → c_from_compile_db("win32k_residue") + .gendib()
-        // + asm_archive (above/below) — 2026-06-21, the last win32k cmake .a.
+        // libwin32k_residue.a → in-cargo 2026-06-21, all Rust (+ i386 asm_archive)
+        // 2026-12-12.
         // libpseh.a DROPPED — win32k references NOTHING from it. Offline nm
         // drop-test (undefined across libwin32k_residue + libwin32k_kernel_rust
         // ∩ libpseh defs) = EMPTY on both i386 (full seh.s runtime + volatiles)
@@ -156,21 +108,8 @@ fn main() {
         //     The win32k cold link is the oracle if any arch still pulls it.
     ];
 
-    // The irreducible C-variadic printf shells (sprintf/_snwprintf/… = thin
-    // `va_start; vsnwprintf(...)` over the now-Rust streamout engine). Arch-
-    // independent. Mirrors ntoskrnl-cargo's cntpr_residue.
-    let cntpr_residue: &[&str] = &[
-        "sdk/lib/crt/printf/sprintf.c",
-        "sdk/lib/crt/printf/swprintf.c",
-        "sdk/lib/crt/printf/vsprintf.c",
-        "sdk/lib/crt/printf/_snprintf.c",
-        "sdk/lib/crt/printf/_snwprintf.c",
-        "sdk/lib/crt/printf/_vsnprintf.c",
-        "sdk/lib/crt/printf/_vsnwprintf.c",
-        // _vscwprintf (wide char-count) — win32k's body pulls it transitively;
-        // its only dep is wstreamout, which the Rust CRT provides.
-        "sdk/lib/crt/printf/_vscwprintf.c",
-    ];
+    // The printf shells (sprintf/_snwprintf/…) are Rust: cnt-rust cabi/printf_shells.rs,
+    // from cnt-rust-lib (the `...` ones as varargs-rust va_entry! thunks, 2026-12-10).
 
     let mut linker = Linker::new(target_json)
         // The translated body — built with the user hardfloat target exactly
@@ -190,33 +129,8 @@ fn main() {
         // win32k.def. The cmake-side spec2def(... ADD_IMPORTLIB) stays — the
         // libwin32k import lib consumers (framebuf etc.) are independent.
         .spec2def("win32ss/win32k.spec", "win32k.sys");
-    if arch == "x86" {
-        // cmake: RUST_WIN32K_EXTRA_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2"
-        // — kernel-mode code must not touch SSE state on i386.
-        linker = linker.rust_build_rustflags("-C target-feature=-sse,-sse2");
-    }
-    linker = linker
-        .static_libs(&static_libs)
-        // libwin32k_residue.a compiled in-cargo (WS5): the 5 shims + (i386)
-        // floatobj.c + 3 gendib tables, replay/committed dual-branch + native-
-        // gendib. C-first in the link group (before the Rust body), preserving
-        // the cohab precedence the old residue-archive-first reuse had.
-        .c_from_compile_db("win32k_residue", &residue_c)
-        .gendib("win32k_residue");
-    if !residue_asm.is_empty() {
-        // i386 dib/floatobj asm (was in libwin32k_residue.a) → in-group archive.
-        linker = linker.asm_archive("win32k_residue_asm", residue_asm);
-    }
+    linker = linker.static_libs(&static_libs);
     linker
-        // Compile the cntpr C-variadic printf floor in-cargo as self-contained
-        // headerless c_shims (WS1 cmake-off, 2026-06-21): the shells #include the
-        // shared _sxprintf.c / _vscwprintf.c engine, now headerless behind
-        // -DCRT_PRINTF_HEADERLESS — cc-rs compiles them directly, no
-        // compile_commands.json replay. Each verified disasm-identical vs the
-        // header build (WS1 harness). This is win32k's ONLY former C floor, so it
-        // now links free of cmake's compile_commands.json.
-        .c_shims(cntpr_residue)
-        .c_shim_flags(&["-DCRT_PRINTF_HEADERLESS"])
         // cmake add_importlibs(win32k ntoskrnl hal ftfd), self-hosted from
         // each .spec (spec2def + dlltool) like every other cargo cut.
         .import_lib("ntoskrnl/ntoskrnl.spec", "ntoskrnl.exe", "ntoskrnl")

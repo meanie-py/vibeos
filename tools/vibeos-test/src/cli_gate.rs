@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{mpsc, Arc, Mutex};
-use vibeos_build::{build_policy::Environment, cli_artifacts, Error, Result};
+use vibeos_build::{build_policy::Environment, cli_artifacts, warmth, Error, Result};
 
 /// What every host (the coordinator's and each child's) shares.
 struct Shared {
@@ -338,6 +338,12 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
                 false,
                 json!({"root": root, "extra": list()}),
             ),
+            l if crate::gate_run::payload_lane(l).is_some() => (
+                "payload_lane".into(),
+                false,
+                json!({"root": root, "extra": list(), "lane": l,
+                       "payload": crate::gate_run::payload_lane(l).map(|p| p.payload)}),
+            ),
             l => (
                 "smoke".into(),
                 false,
@@ -345,10 +351,20 @@ fn task(a: &Value) -> Result<(String, bool, Value)> {
             ),
         },
         "fexmedia" => ("fex_media".into(), false, json!({"root": root})),
+        "payloadmedia" => (
+            "payload_media".into(),
+            false,
+            json!({"root": root, "lane": lane,
+                   "payload": crate::gate_run::payload_lane(lane)
+                       .ok_or_else(|| Error::new(format!("payloadmedia for unknown lane {lane:?}")))?
+                       .payload}),
+        ),
+        // `extra` carries the deferred stage's `unbuilt` arches (gate_run), which the lint
+        // child hands to `check` so it can tell an unbuilt tree from a stale one.
         "lint" => (
             "check".into(),
             false,
-            json!({"kind": "lint", "arch": lane, "root": root}),
+            json!({"kind": "lint", "arch": lane, "root": root, "extra": extra}),
         ),
         "cohab" => ("cohab".into(), false, json!({"arch": lane, "root": root})),
         "tooling" => (
@@ -451,7 +467,22 @@ impl GateHost {
         })();
         let status = status.map_err(|e| Error::new(format!("NativeError: {}", e.message)));
         let admission = diskspace::admission_lines(status, arches.len());
+        let stale = stale_hooks(&repo);
         self.shared.with_run(|run| {
+            if !stale.is_empty() {
+                let detail = format!(
+                    "installed git hooks differ from this tree's: {}",
+                    stale.join(", ")
+                );
+                run.log(
+                    &format!(
+                        "WARNING: {detail}. Unless this batch changes them, install master's: \
+                         `bash tools/install-git-hooks.sh` in a tree at master\n"
+                    ),
+                    None,
+                )?;
+                run.add(Stage::new("git-hooks", "warn", detail));
+            }
             for line in &admission {
                 run.log(&format!("{line}\n"), None)?;
             }
@@ -529,10 +560,14 @@ impl GateHost {
         Ok(json!(false))
     }
 
+    fn known_signatures(&mut self, a: &Value) -> Result<Value> {
+        crate::first_attempt::known_context(&self.shared.repo, &self.shared.env, a)
+    }
     fn stamp(&mut self, a: &Value) -> Result<Value> {
         let result = crate::gate_stamp::dispatch(
             &self.shared.repo,
-            &json!({"op": "gate_stamp_write", "kwargs": {"arches": a["arches"], "gated": a["gated"]}}),
+            &json!({"op": "gate_stamp_write", "kwargs": {"arches": a["arches"], "built": a["built"], "gated": a["gated"],
+                "named": self.shared.env.get(warmth::GATE_TREE)}}),
         )?;
         self.shared.with_run(|run| {
             if let Some(log) = result["log"].as_str().filter(|l| !l.is_empty()) {
@@ -565,6 +600,7 @@ impl Host for GateHost {
             "gate_ladder" => self.ladder(&a),
             "gate_tooling_waits" => self.tooling_waits(&a),
             "gate_stamp" => self.stamp(&a),
+            "gate_known_signatures" => self.known_signatures(&a),
             "print" => {
                 let text = a["text"].as_str().unwrap_or("");
                 if a["stderr"] == true {
@@ -634,6 +670,15 @@ pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     let run = Run::new("gate", &label)?;
     let run_dir = run.dir.clone();
     let (tx, rx) = mpsc::channel();
+    let mut env = env.clone();
+    env.remove(warmth::GATE_TREE);
+    match warmth::worktree_tree(repo) {
+        Ok(tree) => {
+            env.insert(warmth::GATE_TREE.into(), warmth::gate_tree(repo, &tree));
+        }
+        Err(e) => eprintln!("[gate] no name for the source tree, so each lane asks git itself: {e}"),
+    }
+    let env = &env;
     let shared = Arc::new(Shared {
         repo: repo.to_owned(),
         python: crate::cli_tooling::wrapper_python(repo, env),
@@ -685,9 +730,66 @@ pub fn gate(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     }
 }
 
+/// The hooks in `tools/git-hooks` whose installed copy is missing or different. The copies are
+/// shared by every worktree and nothing refreshes them: a four-day-old pre-push refused a
+/// green batch (2026-12-23). Only a warning, since a batch that changes a hook differs until
+/// it has landed.
+fn stale_hooks(repo: &Path) -> Vec<String> {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks"])
+        .current_dir(repo)
+        .output();
+    let installed = match out {
+        Ok(o) if o.status.success() => repo.join(String::from_utf8_lossy(&o.stdout).trim()),
+        _ => return Vec::new(),
+    };
+    let ours = std::fs::read_dir(repo.join("tools/git-hooks"));
+    let mut stale: Vec<String> = ours
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            std::fs::read(e.path()).ok() != std::fs::read(installed.join(e.file_name())).ok()
+        })
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    stale.sort();
+    stale
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hooks_that_are_missing_or_old_are_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let git = |args: &[&str]| {
+            let mut c = std::process::Command::new("git");
+            assert!(c.args(args).current_dir(repo).status().unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["config", "core.hooksPath", "installed"]);
+        assert!(
+            stale_hooks(repo).is_empty(),
+            "a tree without hooks of its own"
+        );
+        for d in ["tools/git-hooks", "installed"] {
+            std::fs::create_dir_all(repo.join(d)).unwrap();
+        }
+        for (hook, copy) in [
+            ("pre-push", Some("old")),
+            ("pre-commit", Some("new")),
+            ("post-checkout", None),
+        ] {
+            std::fs::write(repo.join("tools/git-hooks").join(hook), "new").unwrap();
+            if let Some(text) = copy {
+                std::fs::write(repo.join("installed").join(hook), text).unwrap();
+            }
+        }
+        assert_eq!(stale_hooks(repo), ["post-checkout", "pre-push"]);
+    }
 
     fn t(v: Value) -> (String, bool, Value) {
         task(&v).unwrap()
@@ -727,6 +829,9 @@ mod tests {
             t(json!({"kind":"tooling","lane":"","root":r})).2["kind"],
             "tooling"
         );
+        let (op, _, a) = t(json!({"kind":"lint","lane":"source-deferred","root":r,
+                                  "extra":{"unbuilt":["amd64"]}}));
+        assert_eq!((op.as_str(), a["extra"]["unbuilt"].clone()), ("check", json!(["amd64"])));
         assert_eq!(
             t(json!({"kind":"difftest","lane":"","root":r})).2["kind"],
             "difftest"

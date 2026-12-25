@@ -1,7 +1,8 @@
+use ntkrnl_sys::token::{with_token, BelowDispatch};
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{
     CM_DELAY_ALLOC, CM_KEY_CONTROL_BLOCK, CmpAllocate, CmpFree,
-    KeAcquireGuardedMutex, KeInitializeGuardedMutex, KeReleaseGuardedMutex,
+    KeInitializeGuardedMutex,
     KGUARDED_MUTEX, PCM_ALLOC_PAGE, PCM_DELAY_ALLOC, PCM_KEY_CONTROL_BLOCK,
     _CM_ALLOC_PAGE, _CM_DELAY_ALLOC,
 };
@@ -32,7 +33,7 @@ extern "C" {
 // CMP_ASSERT_HASH_ENTRY_LOCK is a debug-only macro (ASSERT) in
 // ntoskrnl/include/internal/cm_x.h — translate to a no-op in release builds.
 #[inline(always)]
-unsafe fn CMP_ASSERT_HASH_ENTRY_LOCK(_k: u32) {}
+fn CMP_ASSERT_HASH_ENTRY_LOCK(_k: u32) {}
 
 // CmpGetAllocPageFromKcb / CmpGetAllocPageFromDelayAlloc — page-aligned
 // down-cast of the input pointer (cm_x.h).
@@ -65,7 +66,6 @@ pub unsafe extern "system" fn CmpInitCmPrivateDelayAlloc() {
 pub unsafe extern "system" fn CmpFreeKeyControlBlock(mut Kcb: PCM_KEY_CONTROL_BLOCK) {
     let mut Kcb = opaque_ptr(Kcb);
     let mut i: u32;
-    let mut AllocPage: PCM_ALLOC_PAGE;
 
     i = 0;
     while i < 4 {
@@ -77,86 +77,89 @@ pub unsafe extern "system" fn CmpFreeKeyControlBlock(mut Kcb: PCM_KEY_CONTROL_BL
         return;
     }
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpAllocBucketLock));
+    // Keep the bucket guarded until every entry on a reclaimed page is unlinked.
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex((&raw mut CmpAllocBucketLock).cast(), || {
+            CMP_ASSERT_HASH_ENTRY_LOCK((*Kcb).__bindgen_anon_2.__bindgen_anon_1.ConvKey);
 
-    CMP_ASSERT_HASH_ENTRY_LOCK((*Kcb).__bindgen_anon_2.__bindgen_anon_1.ConvKey);
+            InsertTailList(
+                core::ptr::addr_of_mut!(CmpFreeKCBListHead),
+                core::ptr::addr_of_mut!((*Kcb).__bindgen_anon_4.FreeListEntry)
+            );
 
-    InsertTailList(
-        core::ptr::addr_of_mut!(CmpFreeKCBListHead),
-        core::ptr::addr_of_mut!((*Kcb).__bindgen_anon_4.FreeListEntry)
-    );
+            let AllocPage = CmpGetAllocPageFromKcb(Kcb);
 
-    AllocPage = CmpGetAllocPageFromKcb(Kcb);
+            (*AllocPage).FreeCount += 1;
+            if (*AllocPage).FreeCount == CM_KCBS_PER_PAGE {
+                i = 0;
+                while i < CM_KCBS_PER_PAGE {
+                    Kcb = ((AllocPage as ULONG_PTR) +
+                           core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) +
+                           (i as usize * core::mem::size_of::<CM_KEY_CONTROL_BLOCK>())) as PCM_KEY_CONTROL_BLOCK;
 
-    (*AllocPage).FreeCount += 1;
-    if (*AllocPage).FreeCount == CM_KCBS_PER_PAGE {
-        i = 0;
-        while i < CM_KCBS_PER_PAGE {
-            Kcb = ((AllocPage as ULONG_PTR) +
-                   core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) +
-                   (i as usize * core::mem::size_of::<CM_KEY_CONTROL_BLOCK>())) as PCM_KEY_CONTROL_BLOCK;
+                    RemoveEntryList(core::ptr::addr_of_mut!((*Kcb).__bindgen_anon_4.FreeListEntry));
+                    i += 1;
+                }
 
-            RemoveEntryList(core::ptr::addr_of_mut!((*Kcb).__bindgen_anon_4.FreeListEntry));
-            i += 1;
-        }
-
-        CmpFree(AllocPage as *mut core::ffi::c_void, TAG_KCB);
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpAllocBucketLock));
+                CmpFree(AllocPage as *mut core::ffi::c_void, TAG_KCB);
+            }
+        })
+    });
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn CmpAllocateKeyControlBlock() -> PCM_KEY_CONTROL_BLOCK {
-    let mut NextEntry: PLIST_ENTRY;
-    let mut CurrentKcb: PCM_KEY_CONTROL_BLOCK;
-    let mut AllocPage: PCM_ALLOC_PAGE;
-    let mut i: u32;
-
     if CmpAllocInited != 0 {
-        KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpAllocBucketLock));
+        // A failed page allocation leaves the bucket before the single-KCB fallback.
+        let cached = with_token::<BelowDispatch, _>(|mut run| {
+            run.with_guarded_mutex((&raw mut CmpAllocBucketLock).cast(), || {
+                let mut NextEntry: PLIST_ENTRY;
+                let mut CurrentKcb: PCM_KEY_CONTROL_BLOCK;
+                let mut AllocPage: PCM_ALLOC_PAGE;
+                let mut i: u32;
 
-        'search_kcb: loop {
-            if !IsListEmpty(core::ptr::addr_of_mut!(CmpFreeKCBListHead)) {
-                NextEntry = RemoveHeadList(core::ptr::addr_of_mut!(CmpFreeKCBListHead));
+                'search_kcb: loop {
+                    if !IsListEmpty(core::ptr::addr_of_mut!(CmpFreeKCBListHead)) {
+                        NextEntry = RemoveHeadList(core::ptr::addr_of_mut!(CmpFreeKCBListHead));
 
-                CurrentKcb = ((NextEntry as usize) - core::mem::offset_of!(CM_KEY_CONTROL_BLOCK, __bindgen_anon_4)) as PCM_KEY_CONTROL_BLOCK;
+                        CurrentKcb = ((NextEntry as usize) - core::mem::offset_of!(CM_KEY_CONTROL_BLOCK, __bindgen_anon_4)) as PCM_KEY_CONTROL_BLOCK;
 
-                AllocPage = CmpGetAllocPageFromKcb(CurrentKcb);
+                        AllocPage = CmpGetAllocPageFromKcb(CurrentKcb);
 
-                (*AllocPage).FreeCount -= 1;
+                        (*AllocPage).FreeCount -= 1;
 
-                KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpAllocBucketLock));
+                        return Some(CurrentKcb);
+                    }
 
-                return CurrentKcb;
-            }
+                    AllocPage = CmpAllocate(PAGE_SIZE as _, 1u8, TAG_KCB) as PCM_ALLOC_PAGE;
+                    if !AllocPage.is_null() {
+                        (*AllocPage).FreeCount = CM_KCBS_PER_PAGE;
 
-            AllocPage = CmpAllocate(PAGE_SIZE as _, 1u8, TAG_KCB) as PCM_ALLOC_PAGE;
-            if !AllocPage.is_null() {
-                (*AllocPage).FreeCount = CM_KCBS_PER_PAGE;
+                        i = 0;
+                        while i < CM_KCBS_PER_PAGE {
+                            CurrentKcb = ((AllocPage as ULONG_PTR) + core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) + (i as usize) * core::mem::size_of::<CM_KEY_CONTROL_BLOCK>()) as PCM_KEY_CONTROL_BLOCK;
 
-                i = 0;
-                while i < CM_KCBS_PER_PAGE {
-                    CurrentKcb = ((AllocPage as ULONG_PTR) + core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) + (i as usize) * core::mem::size_of::<CM_KEY_CONTROL_BLOCK>()) as PCM_KEY_CONTROL_BLOCK;
+                            (*CurrentKcb).__bindgen_anon_1.set_PrivateAlloc(1);
+                            (*CurrentKcb).DelayCloseEntry = core::ptr::null_mut();
+                            InsertTailList(core::ptr::addr_of_mut!(CmpFreeKCBListHead),
+                                           core::ptr::addr_of_mut!((*CurrentKcb).__bindgen_anon_4.FreeListEntry));
 
-                    (*CurrentKcb).__bindgen_anon_1.set_PrivateAlloc(1);
-                    (*CurrentKcb).DelayCloseEntry = core::ptr::null_mut();
-                    InsertTailList(core::ptr::addr_of_mut!(CmpFreeKCBListHead),
-                                   core::ptr::addr_of_mut!((*CurrentKcb).__bindgen_anon_4.FreeListEntry));
+                            i += 1;
+                        }
 
-                    i += 1;
+                        continue 'search_kcb;
+                    }
+
+                    break None;
                 }
-
-                continue 'search_kcb;
-            }
-
-            break;
+            })
+        });
+        if let Some(kcb) = cached {
+            return kcb;
         }
-
-        KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpAllocBucketLock));
     }
 
-    CurrentKcb = CmpAllocate(core::mem::size_of::<CM_KEY_CONTROL_BLOCK>() as _, 1u8, TAG_KCB) as PCM_KEY_CONTROL_BLOCK;
+    let CurrentKcb = CmpAllocate(core::mem::size_of::<CM_KEY_CONTROL_BLOCK>() as _, 1u8, TAG_KCB) as PCM_KEY_CONTROL_BLOCK;
     if !CurrentKcb.is_null() {
         (*CurrentKcb).__bindgen_anon_1.set_PrivateAlloc(0);
         (*CurrentKcb).DelayCloseEntry = core::ptr::null_mut();
@@ -167,87 +170,86 @@ pub unsafe extern "system" fn CmpAllocateKeyControlBlock() -> PCM_KEY_CONTROL_BL
 
 #[no_mangle]
 pub unsafe extern "system" fn CmpAllocateDelayItem() -> *mut core::ffi::c_void {
-    let mut Entry: PCM_DELAY_ALLOC;
-    let mut AllocPage: PCM_ALLOC_PAGE;
-    let mut i: u32;
-    let mut NextEntry: PLIST_ENTRY;
+    // Both the successful pop and allocation failure release the same bucket.
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex((&raw mut CmpDelayAllocBucketLock).cast(), || {
+            let mut Entry: PCM_DELAY_ALLOC;
+            let mut AllocPage: PCM_ALLOC_PAGE;
+            let mut i: u32;
+            let mut NextEntry: PLIST_ENTRY;
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpDelayAllocBucketLock));
+            'SearchList: loop {
+                if !IsListEmpty(core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead)) {
+                    NextEntry = RemoveHeadList(core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead));
 
-    'SearchList: loop {
-        if !IsListEmpty(core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead)) {
-            NextEntry = RemoveHeadList(core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead));
+                    Entry = (NextEntry as usize - core::mem::offset_of!(_CM_DELAY_ALLOC, ListEntry)) as PCM_DELAY_ALLOC;
 
-            Entry = (NextEntry as usize - core::mem::offset_of!(_CM_DELAY_ALLOC, ListEntry)) as PCM_DELAY_ALLOC;
+                    (*Entry).ListEntry.Flink = core::ptr::null_mut();
+                    (*Entry).ListEntry.Blink = core::ptr::null_mut();
 
-            (*Entry).ListEntry.Flink = core::ptr::null_mut();
-            (*Entry).ListEntry.Blink = core::ptr::null_mut();
+                    AllocPage = CmpGetAllocPageFromDelayAlloc(Entry as *const core::ffi::c_void);
 
-            AllocPage = CmpGetAllocPageFromDelayAlloc(Entry as *const core::ffi::c_void);
+                    (*AllocPage).FreeCount -= 1;
 
-            (*AllocPage).FreeCount -= 1;
+                    return Entry as *mut core::ffi::c_void;
+                }
 
-            KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpDelayAllocBucketLock));
-            return Entry as *mut core::ffi::c_void;
-        }
+                AllocPage = CmpAllocate(PAGE_SIZE as _, 1u8, TAG_CM) as PCM_ALLOC_PAGE;
+                if !AllocPage.is_null() {
+                    (*AllocPage).FreeCount = CM_DELAYS_PER_PAGE;
 
-        AllocPage = CmpAllocate(PAGE_SIZE as _, 1u8, TAG_CM) as PCM_ALLOC_PAGE;
-        if !AllocPage.is_null() {
-            (*AllocPage).FreeCount = CM_DELAYS_PER_PAGE;
+                    i = 0;
+                    while i < CM_DELAYS_PER_PAGE {
+                        Entry = ((AllocPage as ULONG_PTR) +
+                                 core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) +
+                                 (i as usize) * core::mem::size_of::<_CM_DELAY_ALLOC>()) as PCM_DELAY_ALLOC;
+                        InsertTailList(
+                            core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead),
+                            core::ptr::addr_of_mut!((*Entry).ListEntry)
+                        );
 
-            i = 0;
-            while i < CM_DELAYS_PER_PAGE {
-                Entry = ((AllocPage as ULONG_PTR) +
-                         core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) +
-                         (i as usize) * core::mem::size_of::<_CM_DELAY_ALLOC>()) as PCM_DELAY_ALLOC;
-                InsertTailList(
-                    core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead),
-                    core::ptr::addr_of_mut!((*Entry).ListEntry)
-                );
+                        (*Entry).Kcb = core::ptr::null_mut();
+                        i += 1;
+                    }
 
-                (*Entry).Kcb = core::ptr::null_mut();
-                i += 1;
+                    continue 'SearchList;
+                }
+
+                break core::ptr::null_mut();
             }
-
-            continue 'SearchList;
-        }
-
-        break;
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpDelayAllocBucketLock));
-    core::ptr::null_mut()
+        })
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn CmpFreeDelayItem(Entry: PVOID) {
     let Entry = opaque_ptr(Entry);
-    let mut AllocEntry: PCM_DELAY_ALLOC = Entry as PCM_DELAY_ALLOC;
-    let mut AllocPage: PCM_ALLOC_PAGE;
-    let mut i: ULONG;
+    with_token::<BelowDispatch, _>(|mut run| {
+        run.with_guarded_mutex((&raw mut CmpDelayAllocBucketLock).cast(), || {
+            let mut AllocEntry: PCM_DELAY_ALLOC = Entry as PCM_DELAY_ALLOC;
+            let mut AllocPage: PCM_ALLOC_PAGE;
+            let mut i: ULONG;
 
-    KeAcquireGuardedMutex(core::ptr::addr_of_mut!(CmpDelayAllocBucketLock));
+            InsertTailList(core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead),
+                           core::ptr::addr_of_mut!((*AllocEntry).ListEntry));
 
-    InsertTailList(core::ptr::addr_of_mut!(CmpFreeDelayItemsListHead),
-                   core::ptr::addr_of_mut!((*AllocEntry).ListEntry));
+            AllocPage = CmpGetAllocPageFromDelayAlloc(Entry);
 
-    AllocPage = CmpGetAllocPageFromDelayAlloc(Entry);
+            (*AllocPage).FreeCount += 1;
+            if (*AllocPage).FreeCount == CM_DELAYS_PER_PAGE {
+                i = 0;
+                while i < CM_DELAYS_PER_PAGE {
+                    AllocEntry = ((AllocPage as ULONG_PTR) +
+                                 core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) +
+                                 (i as ULONG_PTR) * core::mem::size_of::<CM_DELAY_ALLOC>()) as PCM_DELAY_ALLOC;
+                    RemoveEntryList(core::ptr::addr_of_mut!((*AllocEntry).ListEntry));
+                    i += 1;
+                }
 
-    (*AllocPage).FreeCount += 1;
-    if (*AllocPage).FreeCount == CM_DELAYS_PER_PAGE {
-        i = 0;
-        while i < CM_DELAYS_PER_PAGE {
-            AllocEntry = ((AllocPage as ULONG_PTR) +
-                         core::mem::offset_of!(_CM_ALLOC_PAGE, AllocPage) +
-                         (i as ULONG_PTR) * core::mem::size_of::<CM_DELAY_ALLOC>()) as PCM_DELAY_ALLOC;
-            RemoveEntryList(core::ptr::addr_of_mut!((*AllocEntry).ListEntry));
-            i += 1;
-        }
-
-        CmpFree(AllocPage as PVOID, TAG_CM);
-    }
-
-    KeReleaseGuardedMutex(core::ptr::addr_of_mut!(CmpDelayAllocBucketLock));
+                CmpFree(AllocPage as PVOID, TAG_CM);
+            }
+        })
+    });
 }
 
 

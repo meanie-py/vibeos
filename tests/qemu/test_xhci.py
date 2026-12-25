@@ -21,7 +21,7 @@ from tests.qemu.vm import PROJECT_DIR, USB_STICK_FILE, USB_STICK_TEXT, QemuVM
 def xhci_preflight(arch: str) -> None:
     if os.environ.get("VIBEOS_QEMU_XHCI") != "1":
         pytest.skip("requires the explicit xHCI keyboard/mouse rig")
-    media_arch = {"i386-uefi": "i386", "amd64-uefi": "amd64"}.get(arch, arch)
+    media_arch = {"amd64-uefi": "amd64"}.get(arch, arch)
     freshness = check_staleness(PROJECT_DIR, media_arch)
     assert freshness.fresh, f"Rebuild {media_arch} media: {freshness.reasons}"
 
@@ -130,15 +130,27 @@ def _type(vm: QemuVM, text: str) -> None:
             _tap(vm, [ch])
 
 
+def _stick_raw(image: Path, raw: Path) -> None:
+    """The live stick as a raw image: a shared read (-U) while QEMU runs. A failure names
+    qemu-img's own words: gate MxMpvN's stor:i386 kept only "exit status 1", after a complete
+    boot, reading a windows-host QEMU's image through /mnt/c."""
+    cp = subprocess.run(
+        ["qemu-img", "convert", "-U", "-O", "raw", str(image), str(raw)],
+        capture_output=True,
+        text=True,
+    )
+    if cp.returncode:
+        raise AssertionError(
+            f"qemu-img convert -U {image} failed ({cp.returncode}): "
+            f"{(cp.stderr or cp.stdout).strip() or 'no output'}"
+        )
+
+
 def _stick_file(image: Path, name: str) -> bytes | None:
     """Read one file off the stick image while QEMU runs (-U: shared read)."""
     with tempfile.TemporaryDirectory() as td:
         raw = Path(td) / "stick.raw"
-        subprocess.run(
-            ["qemu-img", "convert", "-U", "-O", "raw", str(image), str(raw)],
-            check=True,
-            capture_output=True,
-        )
+        _stick_raw(image, raw)
         out = Path(td) / name
         r = subprocess.run(
             ["mcopy", "-n", "-i", f"{raw}@@1M", f"::/{name}", str(out)], capture_output=True
@@ -150,11 +162,7 @@ def _stick_file_year(image: Path, name: str) -> str:
     """The year mtools gives `name`'s FAT time stamp: what a correct `dir` shows."""
     with tempfile.TemporaryDirectory() as td:
         raw = Path(td) / "stick.raw"
-        subprocess.run(
-            ["qemu-img", "convert", "-U", "-O", "raw", str(image), str(raw)],
-            check=True,
-            capture_output=True,
-        )
+        _stick_raw(image, raw)
         r = subprocess.run(
             ["mdir", "-i", f"{raw}@@1M", f"::/{name}"], check=True, capture_output=True, text=True
         )

@@ -33,7 +33,8 @@ can use again:
     only the ineligible ones still build into shards, and the rest are dead weight
     (13 G of shards in one lane on 2026-10-16). Its `.body-storage.lock` mtime is the
     last use (reactos-link stamps it on every acquire); a shard locked right now is
-    never a candidate.
+    never a candidate. One whose recorded toolchain pin is not the tree's goes after an
+    hour: its name covers the pinned compiler, so no build here can ask for it again.
 
 Unlike `prune`, this never costs a warm build: everything it removes is unreachable by the
 current build configuration, so it can run on live lanes. Two guards keep that true:
@@ -88,6 +89,8 @@ class TrimPlan:
     dead_targets: int = 0
     retired_dirs: int = 0
     idle_caches: int = 0
+    # Those of `paths` that trim_apply looks up in cargo's register once more.
+    unregistered: list[str] = field(default_factory=list)
     kept_units: int = 0  # superseded twins kept because a live unit links them
 
     @property
@@ -103,6 +106,7 @@ def _plan(value: dict) -> TrimPlan:
         dead_targets=value["dead_targets"],
         retired_dirs=value["retired_dirs"],
         idle_caches=value.get("idle_caches", 0),
+        unregistered=value.get("unregistered", []),
         kept_units=value.get("kept_units", 0),
     )
 
@@ -143,6 +147,7 @@ def apply(worktree: Path, plan: TrimPlan) -> tuple[int, int]:
         "dead_targets": plan.dead_targets,
         "retired_dirs": plan.retired_dirs,
         "idle_caches": plan.idle_caches,
+        "unregistered": plan.unregistered,
     }
     result = native.call("trim_apply", {"root": str(worktree), "plan": plan_json})
     for line in result["failures"]:

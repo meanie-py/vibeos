@@ -22,10 +22,12 @@ use crate::debugcmd::{check_needs_inventory, check_plan, CheckArgs};
 
 /// Audited scanners that may run beside the builds (`lints.EARLY_SOURCE_CHECKS`; a test
 /// holds the two equal).
-pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
+pub const EARLY_SOURCE_CHECKS: [&str; 9] = [
     "scan_invented_constants",
     "scan_extern_decl_drift",
     "scan_octal_literals",
+    "scan_byte_step_one",
+    "scan_loop_invariant_cond",
     "scan_type_alias_contradictions",
     "scan_irql_balance",
     "scan_ob_refcount",
@@ -33,17 +35,44 @@ pub const EARLY_SOURCE_CHECKS: [&str; 7] = [
 ];
 
 /// Post-link plugins, in stage order (`rustlints.BINARY_RULES`).
-pub const BINARY_RULES: [&str; 9] = [
+pub const BINARY_RULES: [&str; 12] = [
     "freeldr_size",
     "scan_ud2",
     "sacred_primitives",
     "rust_ub_deny",
     "scan_self_recursive",
+    "scan_mem_self_calls",
     "scan_flex_array_panic",
     "scan_export_thunks",
     "scan_xchg_ebx_deref",
     "scan_unresolved_imports",
+    "boot_drivers_installed",
+    "wow64_layer_binding",
 ];
+
+/// The post-link rules about the kernel or its boot media, for an arch that has a kernel. The
+/// others read programs and DLLs too, so they judge i386 (user mode under WoW64) as before.
+pub const KERNEL_RULES: [&str; 2] = ["sacred_primitives", "boot_drivers_installed"];
+
+/// Post-link rules that run ONLY in `check --strict --scope arch` (the gate's arch lint lane),
+/// never in plain `build`'s post-build lint step, and in their own vibeos-lint process that
+/// starts BEFORE the shared BINARY_RULES invocation and is collected after it, so the two
+/// overlap instead of adding up (`rustlints.STRICT_BINARY_RULES`). scan_import_shadows reads
+/// every cell's link line and archives: ~350 s per arch at one CPU on a cold extraction cache,
+/// ~30 s warm (2026-12-20), too much for every cached build.
+pub const STRICT_BINARY_RULES: [&str; 1] = ["scan_import_shadows"];
+
+/// Host-broker width for a strict-only invocation: these rules parallelise inside (rayon over
+/// cells), so they hold more than the one CPU `lint_width` grants a single rule.
+const STRICT_BINARY_WIDTH: usize = 4;
+
+/// Binary lints whose finding is a boot that cannot succeed, so a non-strict (warm) build
+/// FAILS on them instead of warning (the Python door's ALWAYS_STRICT_BINARY, which the port
+/// dropped). freeldr_size: an image over MAX_FREELDR_PE_SIZE bug-checks every BIOS boot;
+/// boot_drivers_installed: an uncopied boot-start driver stops the installed disk's first
+/// boot at a message box; wow64_layer_binding: every 32-bit program dies at start.
+const ALWAYS_STRICT_BINARY: [&str; 3] =
+    ["freeldr_size", "boot_drivers_installed", "wow64_layer_binding"];
 
 /// A finished process, as the verdict protocol carries it.
 #[derive(Clone, Debug, PartialEq)]
@@ -117,6 +146,7 @@ pub fn lint_fingerprint(repo: &Path) -> Result<String> {
         library.join("Cargo.toml"),
         library.join("Cargo.lock"),
         repo.join("tools/host-jobs/src/build_policy.rs"),
+        repo.join("tools/gate-arches.txt"),
     ];
     files.extend(walk(library.join("src"), true)?);
     files.extend(walk(codegen.join("src"), true)?);
@@ -138,6 +168,51 @@ pub fn lint_fingerprint(repo: &Path) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+/// Make cargo rebuild our own `crates` in `target_dir`. Cargo judges a path crate by file
+/// dates, and `build --seed` dates every unchanged source to 2001: after a merge and a seed
+/// it called a linter built from the old sources fresh, and the bootstrap stamped and
+/// published that binary under the new sources' key, one rule short (2026-12-21). Callers
+/// run cargo only when the source hash changed, so the dates have nothing to add.
+fn drop_own_fingerprints(target_dir: &Path, crates: &[&str]) -> Result<()> {
+    let dir = target_dir.join("release/.fingerprint");
+    let entries = match fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.rsplit_once('-').is_some_and(|(krate, _)| crates.contains(&krate)) {
+            fs::remove_dir_all(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Fail unless the linter at `bin` was built from the sources `key` names. Its digest only
+/// proves the copy is whole.
+fn require_source_key(bin: &Path, key: &str, what: &str) -> Result<()> {
+    // The copy was just written: a child another thread forked meanwhile may hold its write
+    // descriptor until it execs, and running the file then fails with ETXTBSY.
+    let mut tries = 0;
+    let out = loop {
+        match Command::new(bin).arg("--source-key").stdin(Stdio::null()).output() {
+            Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && tries < 50 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            out => break out?,
+        }
+    };
+    let said = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if out.status.success() && said == key {
+        return Ok(());
+    }
+    let said = if said.is_empty() { "nothing" } else { &said };
+    Err(Error::new(format!("vibeos-lint: {what} was not built from these sources (key {key}, it says {said})")))
+}
+
 fn flock(file: &fs::File, mode: libc::c_int) -> bool {
     // SAFETY: flock on a descriptor we own for the duration of the call.
     unsafe { libc::flock(file.as_raw_fd(), mode) == 0 }
@@ -146,6 +221,10 @@ fn flock(file: &fs::File, mode: libc::c_int) -> bool {
 /// `rustlints.ensure`: this checkout's vibeos-lint, rebuilt under the shared lock when its
 /// sources moved, through the host-jobs broker.
 pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
+    lint_binary_with(repo, lint_store(), vibeos_build::cargo_orchestrate::ensure_host_jobs)
+}
+
+fn lint_binary_with(repo: &Path, store: Option<PathBuf>, broker: fn(&Path) -> Result<PathBuf>) -> Result<PathBuf> {
     let source = repo.join("tools/vibeos-lint");
     let target = repo.join(".cache/vibeos-lint/vibeos-lint");
     fs::create_dir_all(target.parent().unwrap())?;
@@ -158,12 +237,23 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     if target.is_file() && fs::read_to_string(&stamp).is_ok_and(|s| s == key) {
         return Ok(target);
     }
-    let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
+    if let Some(store) = &store {
+        if lint_store_fetch(store, &key, &target)? {
+            fs::write(&stamp, &key)?;
+            return Ok(target);
+        }
+    }
+    let broker = broker(repo)?;
     let build = target.with_file_name("target");
+    drop_own_fingerprints(&build, &["vibeos-lint", "vibeos-codegen", "vibeos-build"])?;
     let mut cmd = Command::new(broker);
+    // Four slots: a rebuild took 104 s on four jobs, 345 s on one, for the same CPU
+    // (2026-12-21). Elastic, so it starts on two when four are not free.
     cmd.args([
         "--kind",
         "lint",
+        "--cpus",
+        "2-4",
         "--",
         "cargo",
         "build",
@@ -171,11 +261,12 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
         "--locked",
         "--release",
     ])
-    .args(["--jobs", "1", "--manifest-path"])
+    .args(["--jobs", "@HOST_JOB_CPUS@", "--manifest-path"])
     .arg(source.join("Cargo.toml"))
     .arg("--target-dir")
     .arg(&build)
     .current_dir(repo)
+    .env("VIBEOS_SOURCE_KEY", &key)
     .stdin(Stdio::null());
     for k in [
         "RUSTUP_TOOLCHAIN",
@@ -188,6 +279,7 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     ] {
         cmd.env_remove(k);
     }
+    let started = std::time::SystemTime::now();
     let out = cmd.output()?;
     let artifact = build.join("release/vibeos-lint");
     if !out.status.success() || !artifact.is_file() {
@@ -201,6 +293,7 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
             "vibeos-lint sources changed during bootstrap; rerun after edits finish",
         ));
     }
+    require_source_key(&artifact, &key, "the binary cargo just built")?;
     let temporary = target.with_file_name(format!("vibeos-lint.{}.tmp", std::process::id()));
     let result = (|| -> Result<()> {
         fs::copy(&artifact, &temporary)?;
@@ -212,7 +305,115 @@ pub fn lint_binary(repo: &Path) -> Result<PathBuf> {
     })();
     let _ = fs::remove_file(&temporary);
     result?;
+    if let Some(store) = &store {
+        record_lint_build(store, &key, repo, started)?;
+        lint_store_publish(store, &key, &target)?;
+    }
     Ok(target)
+}
+
+/// The host's built vibeos-lint binaries, one per source fingerprint, so a new or seeded
+/// worktree does not compile it again (442 s of a seeded i386 build, 2026-12-20). The binary
+/// names no worktree path outside its tests, and the fingerprint covers every file it embeds,
+/// so one built anywhere is the one this worktree would build. `VIBEOS_LINT_BIN_STORE`, else
+/// `~/.cache/vibeos/lint-bin`; `0` turns it off.
+fn lint_store() -> Option<PathBuf> {
+    match std::env::var_os("VIBEOS_LINT_BIN_STORE") {
+        Some(v) if v == "0" => None,
+        Some(v) if !v.is_empty() => Some(v.into()),
+        _ => std::env::var_os("HOME")
+            .filter(|h| !h.is_empty())
+            .map(|h| Path::new(&h).join(".cache/vibeos/lint-bin")),
+    }
+}
+
+/// Keep this many binaries (about 23 MB each), most recently used first. At 8, with about
+/// 100 compiles a day, 29 worktrees ran 22 different linters and the store held 5 of them
+/// (2026-12-21), so a lane coming back to an older one compiled it again.
+const LINT_STORE_KEEP: usize = 100;
+
+/// One line per compile, `<store>/.builds.jsonl`: the fingerprint of the sources it built
+/// (uncommitted edits included), the worktree, when it started and how long it took, queue
+/// included. A repeated key is a compile the store should have saved.
+fn record_lint_build(store: &Path, key: &str, repo: &Path, started: std::time::SystemTime) -> Result<()> {
+    let at = started.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    let took = started.elapsed().unwrap_or_default().as_secs();
+    let row = json!({"key": key, "repo": repo, "started_s": at, "seconds_with_queue": took, "door": "rust"});
+    fs::create_dir_all(store)?;
+    let mut log = fs::File::options().create(true).append(true).open(store.join(".builds.jsonl"))?;
+    std::io::Write::write_all(&mut log, format!("{row}\n").as_bytes())?;
+    Ok(())
+}
+
+fn sha256_file(p: &Path) -> Result<String> {
+    Ok(format!("{:x}", Sha256::digest(fs::read(p)?)))
+}
+
+/// Copy the stored binary for `key` to `target`. Ok(false) when none is stored; an entry
+/// whose bytes do not match its recorded digest fails loud, naming what to delete.
+fn lint_store_fetch(store: &Path, key: &str, target: &Path) -> Result<bool> {
+    let entry = store.join(key);
+    let (bin, sum) = (entry.join("vibeos-lint"), entry.join("vibeos-lint.sha256"));
+    if !entry.exists() {
+        return Ok(false);
+    }
+    let want = fs::read_to_string(&sum).map_err(|e| {
+        Error::new(format!("vibeos-lint store entry {} has no digest ({e}); delete it", entry.display()))
+    })?;
+    let temporary = target.with_file_name(format!("vibeos-lint.{}.tmp", std::process::id()));
+    let result = (|| -> Result<()> {
+        fs::copy(&bin, &temporary)?;
+        if sha256_file(&temporary)? != want.trim() {
+            return Err(Error::new(format!(
+                "vibeos-lint store entry {} does not match its digest; delete it",
+                entry.display()
+            )));
+        }
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))?;
+        require_source_key(&temporary, key, &format!("store entry {} (delete it)", entry.display()))?;
+        fs::rename(&temporary, target)?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(&temporary);
+    result?;
+    let _ = fs::File::options()
+        .write(true)
+        .open(&sum)
+        .and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    Ok(true)
+}
+
+/// Store `built` under `key` (atomically: a whole entry or none), then drop all but the
+/// `LINT_STORE_KEEP` most recently used.
+fn lint_store_publish(store: &Path, key: &str, built: &Path) -> Result<()> {
+    fs::create_dir_all(store)?;
+    let entry = store.join(key);
+    if !entry.exists() {
+        let staging = store.join(format!(".{key}.{}.tmp", std::process::id()));
+        let _ = fs::remove_dir_all(&staging);
+        fs::create_dir_all(&staging)?;
+        fs::copy(built, staging.join("vibeos-lint"))?;
+        fs::write(staging.join("vibeos-lint.sha256"), sha256_file(built)?)?;
+        if fs::rename(&staging, &entry).is_err() {
+            let _ = fs::remove_dir_all(&staging); // another worktree published it first
+        }
+    }
+    let mut entries: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(store)?
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| {
+            let used = fs::metadata(e.path().join("vibeos-lint.sha256"))
+                .and_then(|m| m.modified())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            (used, e.path())
+        })
+        .collect();
+    entries.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, old) in entries.into_iter().skip(LINT_STORE_KEEP) {
+        let _ = fs::remove_dir_all(old);
+    }
+    Ok(())
 }
 
 /// Every source rule in stage order: the registry, from `--list-rules`.
@@ -652,6 +853,38 @@ fn try_build_dir_lock(env: &Environment, build: &Path, arch: &str) -> Result<Opt
     Ok(Some(file))
 }
 
+/// What came of a stale configure whose build dir may belong to a running build.
+enum Owned {
+    Lock(fs::File),
+    /// Its owner regenerated it.
+    Fresh,
+    /// It is still owned, and still stale for this reason.
+    Busy(String),
+}
+
+/// The build dir's lock, or what its owner does meanwhile. The lock is tried every time: its
+/// owner may end without regenerating anything, and a `host-status` that looks at it, or a
+/// process its last owner was starting, holds it for a moment. One try took such a moment for
+/// a build, and check waited 300 s for it and failed.
+fn own_or_wait(
+    mut lock: impl FnMut() -> Result<Option<fs::File>>,
+    mut stale: impl FnMut() -> Option<String>,
+    wait: Duration,
+    poll: Duration,
+) -> Result<Owned> {
+    let deadline = Instant::now() + wait;
+    loop {
+        if let Some(held) = lock()? {
+            return Ok(Owned::Lock(held));
+        }
+        match stale() {
+            None => return Ok(Owned::Fresh),
+            Some(why) if Instant::now() >= deadline => return Ok(Owned::Busy(why)),
+            Some(_) => std::thread::sleep(poll),
+        }
+    }
+}
+
 /// `refresh_stale_configures`: regenerate each build-*/build.ninja older than its cmake
 /// inputs before a scanner reads it, never against a running build (which regenerates it
 /// itself, first; check waits for that, bounded). False when one could not be refreshed.
@@ -671,23 +904,21 @@ fn refresh_stale_configures(run: &mut Run, repo: &Path, env: &Environment) -> Re
         let dname = build.file_name().unwrap().to_string_lossy().into_owned();
         let name = format!("reconfigure:{dname}");
         let arch = dname.trim_start_matches("build-").to_owned();
-        let Some(lock) = try_build_dir_lock(env, &build, &arch)? else {
-            let wait = regen_wait();
-            let deadline = Instant::now() + Duration::from_secs_f64(wait.max(0.0));
-            let why = loop {
-                let why = configure_stale(repo, &build);
-                if why.is_none() || Instant::now() >= deadline {
-                    break why;
-                }
-                std::thread::sleep(Duration::from_secs(2));
-            };
-            match why {
-                None => run.add(Stage::new(
+        let wait = regen_wait();
+        let owned = own_or_wait(
+            || try_build_dir_lock(env, &build, &arch),
+            || configure_stale(repo, &build),
+            Duration::from_secs_f64(wait.max(0.0)),
+            Duration::from_secs(2),
+        )?;
+        let Owned::Lock(lock) = owned else {
+            match owned {
+                Owned::Lock(_) | Owned::Fresh => run.add(Stage::new(
                     &name,
                     "ok",
                     "regenerated by the build that owns it",
                 )),
-                Some(why) => {
+                Owned::Busy(why) => {
                     ok = false;
                     run.add(
                         Stage::new(
@@ -748,6 +979,14 @@ fn refresh_stale_configures(run: &mut Run, repo: &Path, env: &Environment) -> Re
 
 // ---- the source lints --------------------------------------------------------------------
 
+// A build holds its directory lock while queued for disk. Reconfiguring
+// there would serialize source-only checks behind a producer they never read.
+fn needs_configure(only: Option<&BTreeSet<String>>) -> bool {
+    !only.is_some_and(|set| {
+        !set.is_empty() && set.iter().all(|n| EARLY_SOURCE_CHECKS.contains(&n.as_str()))
+    })
+}
+
 /// `run_source_lints`: refresh stale configures, run the selected rules in one shared
 /// process, classify them in registry order, headline a shared failure.
 pub fn source_lints(
@@ -761,7 +1000,7 @@ pub fn source_lints(
     python: &str,
     unjudged_ok: bool,
 ) -> Result<()> {
-    if !refresh_stale_configures(run, repo, env)? {
+    if needs_configure(only) && !refresh_stale_configures(run, repo, env)? {
         // Every build-dir reader would refuse the same stale configure; say it once.
         run.classification = "SCANNER_ERROR".into();
         return Ok(());
@@ -793,9 +1032,18 @@ pub fn source_lints(
         run_many(Some(run), repo, &ported, python)
     };
     let names: Vec<String> = todo.iter().map(|s| s.name.clone()).collect();
+    // A gate whose build of an arch failed names it here (gate_child::check), so a rule
+    // that cannot judge that build is not a second, misleading red (verdict::classify).
+    let unbuilt = unbuilt_arches(env);
     let items: Vec<Value> = todo
         .iter()
-        .map(|s| item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok))
+        .map(|s| {
+            let mut v = item(&s.name, s.kind, strict, new_fail, false, done.get(&s.name), unjudged_ok);
+            if !unbuilt.is_empty() {
+                v["unjudged_arches"] = json!(unbuilt);
+            }
+            v
+        })
         .collect();
     let verdicts = verdicts(repo, "classify", &items)?;
     let verdicts = verdicts.as_array().cloned().unwrap_or_default();
@@ -832,6 +1080,7 @@ pub fn source_lints(
 fn binary_names(arch: &str) -> Vec<String> {
     BINARY_RULES
         .iter()
+        .filter(|n| vibeos_build::provenance::has_kernel(arch) || !KERNEL_RULES.contains(n))
         .filter(|n| {
             (**n != "scan_export_thunks" || arch == "amd64")
                 && (**n != "scan_xchg_ebx_deref" || arch == "i386")
@@ -886,25 +1135,64 @@ pub(crate) fn split_binary_output(cp: &Done, names: &[String]) -> Result<HashMap
     Ok(out)
 }
 
-/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding its real
-/// width, min(CPUs, 8) — vibeos-lint's own default — so the broker admits against load it
+/// Slots a vibeos-lint run can use: a whole-tree run averaged 5 to 7 cores on its 8, but a
+/// binary rule is one worker. Over 10 hours of 2026-12-19, 191 binary runs held 20.5 slot-hours
+/// and used 4.7; one rule took 12.2 s on one slot and 13.8 s on eight (amd64 medians).
+fn lint_width(argv: &[String], cpus: usize) -> usize {
+    let binary = argv
+        .iter()
+        .position(|a| a == "--binary-rules")
+        .and_then(|i| argv.get(i + 1));
+    let wide = binary.is_some_and(|names| {
+        names.split(',').all(|n| STRICT_BINARY_RULES.contains(&n))
+    });
+    if wide {
+        return cpus.min(STRICT_BINARY_WIDTH);
+    }
+    cpus.min(binary.map_or(8, |names| names.split(',').count().min(3)))
+}
+
+/// The broker's `--cpus` for a vibeos-lint `argv`. The binary rules are a few seconds of work
+/// on a warm tree (3.8-11.8 s, 2026-12-21), yet a fixed-width ticket waited 18-75 s under
+/// build load to gather three slots at once, so they are elastic (`1-N`): they start on
+/// whatever is free, up to their width. The whole-tree source lint keeps its fixed width;
+/// narrowed, it runs for minutes.
+fn lint_cpus_arg(argv: &[String], cpus: usize) -> String {
+    let width = lint_width(argv, cpus);
+    if argv.iter().any(|a| a == "--binary-rules") && width > 1 {
+        format!("1-{width}")
+    } else {
+        width.to_string()
+    }
+}
+
+/// `argv` (a vibeos-lint invocation) under the host broker as a `lint` job holding the width
+/// it can use (`lint_width`), so the broker admits against load it
 /// can see; vibeos-lint sizes its pools to the grant (VIBEOS_HOST_JOB_CPUS). EVERY launch
 /// goes through here: the binary rules ran unbrokered at full host width until 2026-12-08.
 pub(crate) fn brokered_lint(repo: &Path, argv: Vec<String>) -> Result<Vec<String>> {
     let broker = vibeos_build::cargo_orchestrate::ensure_host_jobs(repo)?;
-    let width = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min(8);
+    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+    Ok(lint_ticket(broker.display().to_string(), argv, cpus))
+}
+
+fn lint_ticket(broker: String, argv: Vec<String>, cpus: usize) -> Vec<String> {
+    let width = lint_cpus_arg(&argv, cpus);
     let mut full = vec![
-        broker.display().to_string(),
+        broker,
         "--kind".into(),
         "lint".into(),
         "--cpus".into(),
-        width.to_string(),
-        "--".into(),
+        width,
     ];
+    // The whole-tree lint runs for minutes, so one started narrow widens as slots free up
+    // (vibeos-lint's `width`). A binary rule is over too soon.
+    if !argv.iter().any(|a| a == "--binary-rules") {
+        full.push("--grow".into());
+    }
+    full.push("--".into());
     full.extend(argv);
-    Ok(full)
+    full
 }
 
 /// `rustlints.run_binary`.
@@ -1014,22 +1302,58 @@ fn committed_drift(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str)
     run.add(st);
 }
 
+/// The arches whose build this gate already reported as failed (gate_child::check).
+fn unbuilt_arches(env: &Environment) -> Vec<&str> {
+    env.get("VIBEOS_GATE_UNBUILT")
+        .map(|v| v.split(',').filter(|a| !a.is_empty()).collect())
+        .unwrap_or_default()
+}
+
+/// `vibeos_build::provenance::built_image`, relative to the repo.
+fn built_image(arch: &str) -> String {
+    format!(
+        "build-{arch}/{}",
+        vibeos_build::provenance::built_image(arch)
+    )
+}
+
+/// The post-link rules of an arch that is not built (`built_image`). `check --strict` was asked
+/// to judge that arch, so this fails, unless the gate says its build failed: that is one red,
+/// not two. A build that makes no such image (`--usermode`, a test tree) skips them.
+fn not_built(run: &mut Run, arch: &str, names: &[&str], strict: bool, unbuilt: bool) {
+    let kernel = built_image(arch);
+    for name in names {
+        run.add(if !strict {
+            Stage::new(name, "skip", format!("no {kernel}"))
+        } else if unbuilt {
+            Stage::new(name, "skip", format!("the gate's {arch} build failed"))
+        } else {
+            let mut st = Stage::new(
+                name,
+                "fail",
+                format!("no {kernel}: nothing was judged. fix: ./vibeos-cli build --arch {arch}"),
+            );
+            st.exit = 2;
+            st
+        });
+    }
+}
+
 /// `run_binary_lints`: post-link plugins in one invocation, judged by their exit codes.
 pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool, python: &str) -> Result<()> {
-    if !repo
-        .join(format!("build-{arch}/ntoskrnl/ntoskrnl.exe"))
-        .is_file()
-    {
-        for name in BINARY_RULES {
-            run.add(Stage::new(name, "skip", "no binary"));
-        }
+    if !repo.join(built_image(arch)).is_file() {
+        // A build knows what it made; only `check --strict` was asked to judge the arch.
+        not_built(run, arch, &BINARY_RULES, false, false);
         return Ok(());
     }
     let names = binary_names(arch);
     let results = run_binary(run, repo, arch, &names, python, "lint:binary:shared");
     for name in BINARY_RULES {
         let Some(cp) = results.get(name) else {
-            let reason = if name == "scan_export_thunks" {
+            let reason =
+                if !vibeos_build::provenance::has_kernel(arch) && KERNEL_RULES.contains(&name) {
+                    "this arch has no kernel"
+                } else if name == "scan_export_thunks" {
                 "amd64-only scan"
             } else {
                 "i386-only scan"
@@ -1037,25 +1361,119 @@ pub(crate) fn binary_lints(run: &mut Run, repo: &Path, arch: &str, strict: bool,
             run.add(Stage::new(name, "skip", reason));
             continue;
         };
-        run.log(
-            &format!("{}{}", cp.stdout, cp.stderr),
-            Some(&format!("native binary lint: {name}")),
-        )?;
-        let v = verdicts(
-            repo,
-            "classify",
-            &[item(name, "run", strict, None, true, Some(cp), false)],
-        )?;
-        let v = v.as_array().cloned().unwrap_or_default();
-        record(run, &[name.to_owned()], &v, &BTreeSet::new());
+        record_binary(run, repo, name, cp, strict)?;
     }
     Ok(())
 }
 
-fn strict_arch_checks(run: &mut Run, repo: &Path, arch: Option<&str>, python: &str) -> Result<()> {
+/// One binary rule's verdict: its output logged, classified and recorded as a stage.
+fn record_binary(run: &mut Run, repo: &Path, name: &str, cp: &Done, strict: bool) -> Result<()> {
+    run.log(
+        &format!("{}{}", cp.stdout, cp.stderr),
+        Some(&format!("native binary lint: {name}")),
+    )?;
+    let v = verdicts(
+        repo,
+        "classify",
+        &[item(
+            name,
+            "run",
+            strict || ALWAYS_STRICT_BINARY.contains(&name),
+            None,
+            true,
+            Some(cp),
+            false,
+        )],
+    )?;
+    let mut v = v.as_array().cloned().unwrap_or_default();
+    // A rule that read only part of its input and found nothing: `land` passes this on.
+    let part = splitlines(&cp.stdout).iter().find_map(|l| l.strip_prefix("JUDGED ONLY ").map(str::to_owned));
+    if let (Some(part), Some(v)) = (part, v.first_mut().filter(|v| v["status"] == "ok")) {
+        v["detail"] = json!(format!("judged only {part}"));
+        let notes = run.extra["notes"].as_array().cloned().unwrap_or_default();
+        run.extra["notes"] = notes.into_iter().chain([json!(format!("{name}: judged only {part}"))]).collect();
+    }
+    record(run, &[name.to_owned()], &v, &BTreeSet::new());
+    Ok(())
+}
+
+/// Start the STRICT_BINARY_RULES in their own brokered vibeos-lint process; `join` it after
+/// the shared invocation. Its output is captured here, not through `Run::command`, which
+/// needs the `&mut Run` the shared invocation is holding.
+fn spawn_strict_binary(
+    repo: &Path,
+    arch: &str,
+    python: &str,
+) -> std::thread::JoinHandle<HashMap<String, Done>> {
+    let names: Vec<String> = STRICT_BINARY_RULES.iter().map(|n| (*n).to_owned()).collect();
+    let argv = lint_binary(repo).and_then(|runner| {
+        brokered_lint(
+            repo,
+            vec![
+                runner.display().to_string(),
+                "--root".into(),
+                repo.display().to_string(),
+                "--binary-rules".into(),
+                names.join(","),
+                "--arch".into(),
+                arch.into(),
+                "--python".into(),
+                python.into(),
+            ],
+        )
+    });
+    let repo = repo.to_path_buf();
+    std::thread::spawn(move || {
+        let attempt = || -> Result<HashMap<String, Done>> {
+            let argv = argv?;
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
+                .current_dir(&repo)
+                .output()
+                .map_err(|e| Error::new(format!("{}: {e}", argv[0])))?;
+            let cp = Done {
+                returncode: i64::from(out.status.code().unwrap_or(2)),
+                stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+                stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+            };
+            split_binary_output(&cp, &names)
+        };
+        attempt().unwrap_or_else(|e| {
+            names
+                .iter()
+                .map(|n| (n.clone(), Done::fatal(format!("FATAL: vibeos-lint: {}", e.message))))
+                .collect()
+        })
+    })
+}
+
+fn strict_arch_checks(
+    run: &mut Run,
+    repo: &Path,
+    env: &Environment,
+    arch: Option<&str>,
+    python: &str,
+) -> Result<()> {
     committed_drift(run, repo, arch, python);
     if let Some(arch) = arch {
+        let built = repo.join(built_image(arch)).is_file();
+        if !built {
+            let unbuilt = unbuilt_arches(env).contains(&arch);
+            not_built(run, arch, &BINARY_RULES, true, unbuilt);
+            not_built(run, arch, &STRICT_BINARY_RULES, true, unbuilt);
+            return Ok(());
+        }
+        let strict_only = spawn_strict_binary(repo, arch, python);
         binary_lints(run, repo, arch, true, python)?;
+        let results = strict_only
+            .join()
+            .map_err(|_| Error::new("strict binary lints: worker panicked"))?;
+        for name in STRICT_BINARY_RULES {
+            let cp = results.get(name).cloned().unwrap_or_else(|| {
+                Done::fatal(format!("FATAL: vibeos-lint returned no {name} result"))
+            });
+            record_binary(run, repo, name, &cp, true)?;
+        }
     }
     Ok(())
 }
@@ -1177,6 +1595,21 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
         run.add_value(st.clone());
     }
     let arch = text("arch");
+    // The modes that run every build-dir reader. `--only` keeps each rule's own fix line.
+    let reads_builds = match mode {
+        "scope" => matches!(plan["scope"].as_str(), Some("source" | "source-deferred")),
+        "partial" => false,
+        _ => true,
+    };
+    let seed = if reads_builds {
+        crate::headers::ready(&mut run, repo)?
+    } else {
+        Some(crate::cli_seed::worktree_lock(repo, true).map_err(Error::new)?)
+    };
+    let Some(_seed) = seed else {
+        run.classification = "SCANNER_ERROR".into();
+        return run.finalize(repo);
+    };
     match mode {
         "scope" => match plan["scope"].as_str().unwrap_or("") {
             scope @ ("source-early" | "source-deferred") => {
@@ -1213,7 +1646,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                     .into_iter()
                     .flatten()
                     .filter_map(|s| s["name"].as_str())
-                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:"))
+                    .filter(|n| *n != "partial" && !n.starts_with("reconfigure:") && !n.starts_with("headers:"))
                     .map(str::to_owned)
                     .collect();
                 let unchecked: Vec<String> = specs
@@ -1241,7 +1674,7 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                 }
             }
             "source" => source_lints(&mut run, repo, env, &specs, true, None, None, &python, false)?,
-            _ => strict_arch_checks(&mut run, repo, arch, &python)?,
+            _ => strict_arch_checks(&mut run, repo, env, arch, &python)?,
         },
         "partial" => {
             let only = names_of(&plan["only"]);
@@ -1273,7 +1706,9 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
                 true,
             )?;
             if strict {
-                strict_arch_checks(&mut run, repo, arch, &python)?;
+                strict_arch_checks(&mut run, repo, env, arch, &python)?;
+            } else {
+                run.extra["notes"] = json!([crate::land_lints::after_check()]);
             }
         }
     }
@@ -1282,7 +1717,207 @@ pub fn check(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
 
 #[cfg(test)]
 mod tests {
+    /// i386 has no kernel: its rules wait for ntdll, and only the two about a kernel are out.
+    #[test]
+    fn an_arch_without_a_kernel_is_judged_by_its_programs() {
+        assert_eq!(built_image("i386"), "build-i386/dll/ntdll/ntdll.dll");
+        assert_eq!(built_image("amd64"), "build-amd64/ntoskrnl/ntoskrnl.exe");
+        let (i386, amd64) = (binary_names("i386"), binary_names("amd64"));
+        for rule in KERNEL_RULES {
+            assert!(
+                !i386.iter().any(|n| n == rule) && amd64.iter().any(|n| n == rule),
+                "{rule}"
+            );
+        }
+        for rule in [
+            "scan_ud2",
+            "scan_unresolved_imports",
+            "scan_xchg_ebx_deref",
+            "rust_ub_deny",
+        ] {
+            assert!(i386.iter().any(|n| n == rule), "{rule}");
+        }
+    }
+
+    /// An arch that was to be judged and is not built is a failure, never a quiet skip.
+    #[test]
+    fn an_arch_that_is_not_built_is_not_a_pass() {
+        let status = |strict, unbuilt| {
+            let mut run = Run::new("check-test", "i386").unwrap();
+            not_built(&mut run, "i386", &["scan_ud2"], strict, unbuilt);
+            run.state()["stages"][0]["status"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(status(true, false), "fail");
+        assert_eq!(
+            status(true, true),
+            "skip",
+            "the gate already reported that build"
+        );
+        assert_eq!(status(false, false), "skip", "a build that makes no kernel");
+        let env: Environment = [("VIBEOS_GATE_UNBUILT".to_owned(), "arm64,i386".to_owned())].into();
+        assert_eq!(unbuilt_arches(&env), ["arm64", "i386"]);
+        assert!(unbuilt_arches(&Environment::default()).is_empty());
+    }
+
+    /// The whole step, with a real lock that no build holds: gone after half a second.
+    #[test]
+    fn a_stale_configure_is_regenerated_though_its_lock_was_taken_for_a_moment() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (repo, build) = (tmp.path().join("r"), tmp.path().join("r/build-i386"));
+        fs::create_dir_all(&build).unwrap();
+        let input = repo.join("CMakeLists.txt");
+        fs::write(&input, "").unwrap();
+        fs::write(build.join("build.ninja"), format!("build build.ninja: RERUN | {}\n", input.display())).unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(60);
+        fs::File::options().write(true).open(build.join("build.ninja")).unwrap().set_modified(old).unwrap();
+        assert!(configure_stale(&repo, &build).is_some());
+        let mut env: Environment = std::env::vars().collect();
+        env.insert("VIBEOS_HOSTLOCK_DIR".into(), tmp.path().join("locks").display().to_string());
+        let looked_at = try_build_dir_lock(&env, &build, "i386").unwrap().unwrap();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            looked_at.unlock().unwrap();
+        });
+        let mut run = Run::new("check-test", "all").unwrap();
+        refresh_stale_configures(&mut run, &repo, &env).unwrap();
+        // Its command goes through this program, which is no vibeos-test here, so only that
+        // check started the regeneration can be seen, not what it did.
+        let said = run.state()["stages"].to_string();
+        assert!(!said.contains("a running build owns"), "check blamed a build that was not there: {said}");
+        assert!(said.contains("reconfigure:build-i386"), "{said}");
+    }
+
+    #[test]
+    fn a_build_dir_that_only_looked_owned_is_taken_on_a_later_try() {
+        use super::{own_or_wait, Owned};
+        use std::time::Duration;
+        let ms = Duration::from_millis;
+        let file = || std::fs::File::open("/dev/null").unwrap();
+        let mut tries = 0;
+        let mut second = || {
+            tries += 1;
+            Ok((tries == 2).then(file))
+        };
+        let stale = || Some("older than 3 inputs".to_owned());
+        assert!(matches!(own_or_wait(&mut second, stale, Duration::from_secs(60), ms(1)).unwrap(), Owned::Lock(_)));
+        assert_eq!(tries, 2);
+        assert!(matches!(own_or_wait(|| Ok(None), || None, ms(0), ms(1)).unwrap(), Owned::Fresh));
+        let busy = own_or_wait(|| Ok(None), stale, ms(5), ms(1)).unwrap();
+        assert!(matches!(busy, Owned::Busy(why) if why == "older than 3 inputs"));
+    }
+
+    #[test]
+    fn a_stored_lint_binary_is_reused_verified_and_bounded() {
+        let dir = std::env::temp_dir().join(format!("vibeos-lint-store-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (store, a, b) = (dir.join("store"), dir.join("a"), dir.join("b"));
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        // `built` says the key it was built from, as the linter's --source-key does. A child
+        // writes it, so no other test's fork can hold its write descriptor.
+        let linter = |at: &Path, key: &str| {
+            let script = format!("#!/bin/sh\necho {key}\n");
+            let put = ["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\""];
+            assert!(Command::new("sh").args(put).arg(at).arg(&script).status().unwrap().success());
+            script
+        };
+        let built = linter(&a.join("vibeos-lint"), "k1");
+        assert!(!lint_store_fetch(&store, "k1", &b.join("vibeos-lint")).unwrap(), "nothing stored yet");
+        lint_store_publish(&store, "k1", &a.join("vibeos-lint")).unwrap();
+        assert!(lint_store_fetch(&store, "k1", &b.join("vibeos-lint")).unwrap());
+        assert_eq!(fs::read_to_string(b.join("vibeos-lint")).unwrap(), built);
+        assert!(!lint_store_fetch(&store, "k2", &b.join("vibeos-lint")).unwrap(), "another key misses");
+
+        fs::write(store.join("k1/vibeos-lint"), "tampered").unwrap();
+        let e = lint_store_fetch(&store, "k1", &b.join("vibeos-lint")).unwrap_err();
+        assert!(e.message.contains("does not match its digest"), "{}", e.message);
+        assert_eq!(fs::read_to_string(b.join("vibeos-lint")).unwrap(), built, "target untouched");
+
+        // Whole and correctly digested, but filed under sources it was not built from: what
+        // the fleet shared on 2026-12-21.
+        lint_store_publish(&store, "k3", &a.join("vibeos-lint")).unwrap();
+        let e = lint_store_fetch(&store, "k3", &b.join("vibeos-lint")).unwrap_err();
+        assert!(e.message.contains("was not built from these sources (key k3, it says k1)"), "{}", e.message);
+        fs::remove_dir_all(store.join("k3")).unwrap();
+
+        let started = std::time::SystemTime::now() - Duration::from_secs(5);
+        record_lint_build(&store, "k1", &a, started).unwrap();
+        record_lint_build(&store, "k1", &b, started).unwrap();
+        for i in 0..LINT_STORE_KEEP + 3 {
+            lint_store_publish(&store, &format!("n{i}"), &a.join("vibeos-lint")).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(fs::read_dir(&store).unwrap().count(), LINT_STORE_KEEP + 1, "and the build log");
+        let log = fs::read_to_string(store.join(".builds.jsonl")).unwrap();
+        let rows: Vec<Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(rows.len(), 2, "pruning keeps the build log");
+        assert!(rows.iter().all(|r| r["key"] == "k1" && r["seconds_with_queue"].as_u64() >= Some(5)));
+        assert_ne!(rows[0]["repo"], rows[1]["repo"]);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Real cargo, the three real crate names, every file dated 2001 as a seed leaves it.
+    #[test]
+    fn a_linter_whose_sources_changed_without_a_newer_date_is_rebuilt() {
+        fn broker(repo: &Path) -> Result<PathBuf> {
+            let path = repo.join("broker");
+            let script = "#!/bin/bash\nwhile [[ $1 != -- ]]; do shift; done; shift\nexec \"${@//@HOST_JOB_CPUS@/1}\"\n";
+            let put = ["-c", "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\""];
+            assert!(Command::new("sh").args(put).arg(&path).arg(script).status()?.success());
+            Ok(path)
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        let write = |rel: &str, text: &str| {
+            let path = repo.join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, text).unwrap();
+            let seeded = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+            fs::File::options().write(true).open(&path).unwrap().set_modified(seeded).unwrap();
+        };
+        let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        write("rust-toolchain.toml", &fs::read_to_string(real.join("rust-toolchain.toml")).unwrap());
+        for f in ["tools/gate-arches.txt", "tools/host-jobs/src/build_policy.rs", "tools/rustconv/rustconv/conventions.py", "tools/vendor-grants.json", "tools/cargo_cell_gen.py"] {
+            write(f, "{}");
+        }
+        let head = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[workspace]\n[dependencies]\n");
+        write("tools/vibeos-build/Cargo.toml", &head("vibeos-build"));
+        write("tools/vibeos-build/Cargo.lock", "version = 4\n");
+        write("tools/vibeos-codegen/Cargo.toml", &(head("vibeos-codegen") + "vibeos-build = { path = \"../vibeos-build\" }\n"));
+        write("tools/vibeos-codegen/src/lib.rs", "pub use vibeos_build::ANSWER;\n");
+        write("tools/vibeos-lint/Cargo.toml", &(head("vibeos-lint") + "vibeos-codegen = { path = \"../vibeos-codegen\" }\n"));
+        write(
+            "tools/vibeos-lint/Cargo.lock",
+            "version = 4\n[[package]]\nname = \"vibeos-build\"\nversion = \"0.1.0\"\n[[package]]\nname = \"vibeos-codegen\"\nversion = \"0.1.0\"\ndependencies = [\"vibeos-build\"]\n[[package]]\nname = \"vibeos-lint\"\nversion = \"0.1.0\"\ndependencies = [\"vibeos-codegen\"]\n",
+        );
+        write(
+            "tools/vibeos-lint/src/main.rs",
+            "fn main() { let key = std::env::args().any(|a| a == \"--source-key\"); println!(\"{}\", if key { env!(\"VIBEOS_SOURCE_KEY\") } else { vibeos_codegen::ANSWER }); }\n",
+        );
+        let store = tmp.path().join("store");
+        for answer in ["old", "new", "old"] {
+            write("tools/vibeos-build/src/lib.rs", &format!("pub const ANSWER: &str = \"{answer}\";\n"));
+            let linter = lint_binary_with(&repo, Some(store.clone()), broker).unwrap();
+            let said = Command::new(linter).output().unwrap().stdout;
+            assert_eq!(String::from_utf8_lossy(&said).trim(), answer);
+        }
+        let log = fs::read_to_string(store.join(".builds.jsonl")).unwrap();
+        assert_eq!(log.lines().count(), 2, "the third came from the store");
+    }
+
     use super::*;
+
+    #[test]
+    fn only_audited_source_checks_can_skip_configure() {
+        let mut early = EARLY_SOURCE_CHECKS.map(String::from).into_iter().collect();
+        assert!(!needs_configure(Some(&early)));
+        early.insert("scan_struct_vs_clang".into());
+        assert!(needs_configure(Some(&early)));
+        assert!(needs_configure(None));
+    }
 
     #[test]
     fn splitlines_is_pythons() {
@@ -1348,4 +1983,30 @@ mod tests {
         mixed.insert("b".into(), Done::fatal("other".into()));
         assert_eq!(shared_cause(&names, &mixed), None);
     }
+}
+
+#[test]
+fn a_binary_rule_run_holds_no_more_slots_than_it_has_rules() {
+    let width = |args: &[&str], cpus| {
+        lint_width(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), cpus)
+    };
+    assert_eq!(width(&["lint", "--rules", "a"], 18), 8);
+    assert_eq!(width(&["lint", "--binary-rules", "a", "--arch", "i386"], 18), 1);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b"], 18), 2);
+    assert_eq!(width(&["lint", "--binary-rules", "a,b,c,d,e,f,g,h,i"], 18), 3);
+    assert_eq!(width(&["lint", "--rules", "a"], 2), 2);
+}
+
+#[test]
+fn the_binary_rules_take_an_elastic_ticket_and_the_source_lint_a_fixed_one() {
+    let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let binary = v(&["vibeos-lint", "--binary-rules", "a,b,c,d", "--arch", "i386"]);
+    assert_eq!(lint_cpus_arg(&binary, 18), "1-3");
+    assert_eq!(lint_cpus_arg(&binary, 1), "1", "one CPU: nothing to stretch");
+    let source = v(&["vibeos-lint", "--root", "/r"]);
+    assert_eq!(lint_cpus_arg(&source, 18), "8");
+    // Only the lint that reads its width again from the ticket may be given more slots.
+    let ticket = |argv| lint_ticket("host-jobs".into(), argv, 18).join(" ");
+    assert!(ticket(source).starts_with("host-jobs --kind lint --cpus 8 --grow -- vibeos-lint"));
+    assert!(ticket(binary).starts_with("host-jobs --kind lint --cpus 1-3 -- vibeos-lint"));
 }

@@ -255,7 +255,9 @@ fn boot(
     sha: &str,
     dirty: bool,
 ) -> Result<Value> {
-    let run = Run::new("stress", arch)?;
+    let mut run = Run::new("stress", arch)?;
+    let media = crate::smoke_like::media_path(repo, arch, env);
+    run.extra["media_source"] = vibeos_build::provenance::media_source(repo, arch, &media);
     let mut knobs = profile.env.clone();
     if profile.smp != 0 {
         knobs.insert("VIBEOS_QEMU_SMP".into(), profile.smp.to_string());
@@ -268,7 +270,10 @@ fn boot(
     boot_env.extend(knobs.clone());
     let started = Instant::now();
     let mut options = request_options(repo, args, &boot_env, Some(&run))?;
-    for (k, v) in [("arch", json!(arch)), ("until", json!("")), ("fail_on", Value::Null),
+    // `--until`: a payload's done line keeps the boot running through the payload's own
+    // window; the default (the arch boot marker) ends it at the desktop.
+    let until = args["until"].as_str().unwrap_or("");
+    for (k, v) in [("arch", json!(arch)), ("until", json!(until)), ("fail_on", Value::Null),
                    ("idx", json!(0)), ("total", json!(1))] {
         options[k] = v;
     }

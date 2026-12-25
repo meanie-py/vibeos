@@ -120,6 +120,7 @@ pub unsafe extern "C" fn LsarStartRpcServer() -> NTSTATUS {
         core::ptr::null_mut(),
     );
     if Status != RPC_S_OK {
+        WARN!("RpcServerUseProtseqEpW() failed (Status %lx)\n", Status);
         return I_RpcMapWin32Status(Status);
     }
 
@@ -129,6 +130,7 @@ pub unsafe extern "C" fn LsarStartRpcServer() -> NTSTATUS {
         core::ptr::null_mut(),
     );
     if Status != RPC_S_OK {
+        WARN!("RpcServerRegisterIf() failed (Status %lx)\n", Status);
         return I_RpcMapWin32Status(Status);
     }
 
@@ -136,6 +138,7 @@ pub unsafe extern "C" fn LsarStartRpcServer() -> NTSTATUS {
 
     Status = RpcServerListen(1, 20, 1);
     if Status != RPC_S_OK {
+        WARN!("RpcServerListen() failed (Status %lx)\n", Status);
         return I_RpcMapWin32Status(Status);
     }
 
@@ -425,6 +428,7 @@ pub unsafe extern "system" fn LsarSetSecurityObject(
         &mut DbObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject failed (Status 0x%08lx)\n", Status);
         return Status;
     }
 
@@ -472,6 +476,7 @@ pub unsafe extern "system" fn LsarSetSecurityObject(
         if SecurityInformation & OWNER_SECURITY_INFORMATION != 0 {
             Status = I_RpcMapWin32Status(RpcImpersonateClient(core::ptr::null_mut()));
             if !NT_SUCCESS(Status) {
+                ERR!("RpcImpersonateClient returns 0x%08lx\n", Status);
                 break 'done;
             }
 
@@ -483,6 +488,7 @@ pub unsafe extern "system" fn LsarSetSecurityObject(
             );
             RpcRevertToSelf();
             if !NT_SUCCESS(Status) {
+                ERR!("NtOpenThreadToken returns 0x%08lx\n", Status);
                 break 'done;
             }
         }
@@ -495,6 +501,7 @@ pub unsafe extern "system" fn LsarSetSecurityObject(
             TokenHandle,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("RtlSetSecurityObject failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -504,6 +511,9 @@ pub unsafe extern "system" fn LsarSetSecurityObject(
             RelativeSd,
             RtlLengthSecurityDescriptor(RelativeSd),
         );
+        if !NT_SUCCESS(Status) {
+            ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
+        }
     }
 
     if !TokenHandle.is_null() {
@@ -537,21 +547,31 @@ pub unsafe extern "system" fn LsarOpenPolicy(
     PolicyHandle: *mut LSAPR_HANDLE,
 ) -> NTSTATUS {
     let mut PolicyObject: PLSA_DB_OBJECT = core::ptr::null_mut();
-    let Status: NTSTATUS;
+    let mut Status: NTSTATUS = STATUS_UNSUCCESSFUL;
 
     RtlEnterCriticalSection(core::ptr::addr_of_mut!(PolicyHandleTableLock));
 
-    Status = LsapOpenDbObject(
-        core::ptr::null_mut(),
-        core::ptr::null_mut(),
-        w!("Policy").as_ptr() as PWSTR,
-        LsaDbPolicyObject,
-        DesiredAccess,
-        0u8,
-        core::ptr::addr_of_mut!(PolicyObject),
+    // DIVERGES from lsarpc.c, which leaves the lock only on the normal path. The RPC server
+    // catches what this call raises and answers with a fault, so an exception in here left
+    // the lock owned by a pool thread that then went away, and every later LsaOpenPolicy
+    // served by another thread waited for good.
+    ntdll_sys::seh::try_finally(
+        &mut Status,
+        |Status| {
+            *Status = LsapOpenDbObject(
+                core::ptr::null_mut(),
+                core::ptr::null_mut(),
+                w!("Policy").as_ptr() as PWSTR,
+                LsaDbPolicyObject,
+                DesiredAccess,
+                0u8,
+                core::ptr::addr_of_mut!(PolicyObject),
+            );
+        },
+        |_, _abnormal| {
+            RtlLeaveCriticalSection(core::ptr::addr_of_mut!(PolicyHandleTableLock));
+        },
     );
-
-    RtlLeaveCriticalSection(core::ptr::addr_of_mut!(PolicyHandleTableLock));
 
     if NT_SUCCESS(Status) {
         *PolicyHandle = PolicyObject as LSAPR_HANDLE;
@@ -594,6 +614,7 @@ pub unsafe extern "system" fn LsarQueryInformationPolicy(
         }
 
         _ => {
+            ERR!("Invalid InformationClass!\n");
             return STATUS_INVALID_PARAMETER;
         }
     }
@@ -662,6 +683,7 @@ pub unsafe extern "system" fn LsarQueryInformationPolicy(
         }
 
         _ => {
+            ERR!("Invalid InformationClass!\n");
             Status = STATUS_INVALID_PARAMETER;
         }
     }
@@ -702,6 +724,7 @@ pub unsafe extern "system" fn LsarSetInformationPolicy(
             DesiredAccess = POLICY_SET_DEFAULT_QUOTA_LIMITS;
         }
         _ => {
+            ERR!("Invalid InformationClass!\n");
             return STATUS_INVALID_PARAMETER;
         }
     }
@@ -907,6 +930,7 @@ pub unsafe extern "system" fn LsarCreateAccount(
         &mut PolicyObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -956,6 +980,7 @@ pub unsafe extern "system" fn LsarEnumerateAccounts(
         &mut PolicyObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -976,6 +1001,7 @@ pub unsafe extern "system" fn LsarEnumerateAccounts(
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapRegQueryKeyInfo returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -1357,16 +1383,19 @@ pub unsafe extern "system" fn LsarCreateSecret(
             &mut PolicyObject,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
             return Status;
         }
 
         Status = NtQuerySystemTime(&mut Time);
         if !NT_SUCCESS(Status) {
+            ERR!("NtQuerySystemTime failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
         Status = LsapCreateSecretSd(&mut SecretSd, &mut SecretSdSize);
         if !NT_SUCCESS(Status) {
+            ERR!("LsapCreateAccountSd returned 0x%08lx\n", Status);
             return Status;
         }
 
@@ -1380,6 +1409,7 @@ pub unsafe extern "system" fn LsarCreateSecret(
             &mut SecretObject,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapCreateDbObject failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -1390,6 +1420,7 @@ pub unsafe extern "system" fn LsarCreateSecret(
             core::mem::size_of::<LARGE_INTEGER>() as ULONG,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapSetObjectAttribute (CurrentTime) failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -1400,6 +1431,7 @@ pub unsafe extern "system" fn LsarCreateSecret(
             core::mem::size_of::<LARGE_INTEGER>() as ULONG,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapSetObjectAttribute (OldTime) failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -1487,6 +1519,7 @@ pub unsafe extern "system" fn LsarOpenAccount(
         &mut PolicyObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -1517,6 +1550,7 @@ pub unsafe extern "system" fn LsarEnumeratePrivilegesAccount(
         &mut AccountObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -1573,6 +1607,7 @@ pub unsafe extern "system" fn LsarAddPrivilegesToAccount(
         &mut AccountObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -1737,6 +1772,7 @@ pub unsafe extern "system" fn LsarRemovePrivilegesFromAccount(
         &mut AccountObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -1880,6 +1916,7 @@ pub unsafe extern "system" fn LsarGetQuotasForAccount(
         &mut AccountObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Invalid handle (Status %lx)\n", Status);
         return Status;
     }
 
@@ -1910,6 +1947,7 @@ pub unsafe extern "system" fn LsarSetQuotasForAccount(
         &mut AccountObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Invalid handle (Status %lx)\n", Status);
         return Status;
     }
 
@@ -1970,6 +2008,7 @@ pub unsafe extern "system" fn LsarGetSystemAccessAccount(
         &mut AccountObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Invalid handle (Status %lx)\n", Status);
         return Status;
     }
 
@@ -1998,6 +2037,7 @@ pub unsafe extern "system" fn LsarSetSystemAccessAccount(
         &mut AccountObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Invalid handle (Status %lx)\n", Status);
         return Status;
     }
 
@@ -2062,6 +2102,7 @@ pub unsafe extern "system" fn LsarOpenSecret(
         &mut PolicyObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -2075,6 +2116,7 @@ pub unsafe extern "system" fn LsarOpenSecret(
         &mut SecretObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapOpenDbObject failed (Status 0x%08lx)\n", Status);
         // goto done
     }
 
@@ -2110,6 +2152,7 @@ pub unsafe extern "system" fn LsarSetSecret(
         &mut SecretObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -2126,11 +2169,13 @@ pub unsafe extern "system" fn LsarSetSecret(
             CurrentValueLength,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
         Status = NtQuerySystemTime(&mut Time);
         if !NT_SUCCESS(Status) {
+            ERR!("NtQuerySystemTime failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -2141,6 +2186,7 @@ pub unsafe extern "system" fn LsarSetSecret(
             core::mem::size_of::<LARGE_INTEGER>() as ULONG,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -2156,6 +2202,7 @@ pub unsafe extern "system" fn LsarSetSecret(
             OldValueLength,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -2165,6 +2212,9 @@ pub unsafe extern "system" fn LsarSetSecret(
             core::ptr::addr_of_mut!(Time) as *mut core::ffi::c_void,
             core::mem::size_of::<LARGE_INTEGER>() as ULONG,
         );
+        if !NT_SUCCESS(Status) {
+            ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
+        }
     }
 
     Status
@@ -2195,6 +2245,7 @@ pub unsafe extern "system" fn LsarQuerySecret(
         &mut SecretObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -2368,6 +2419,7 @@ pub unsafe extern "system" fn LsarLookupPrivilegeValue(
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Invalid handle (Status %lx)\n", Status);
         return Status;
     }
 
@@ -2396,6 +2448,7 @@ pub unsafe extern "system" fn LsarLookupPrivilegeName(
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Invalid handle\n");
         return Status;
     }
 
@@ -2422,6 +2475,7 @@ pub unsafe extern "system" fn LsarLookupPrivilegeDisplayName(
         core::ptr::null_mut(),
     );
     if !NT_SUCCESS(Status) {
+        ERR!("Invalid handle\n");
         return Status;
     }
 
@@ -2454,6 +2508,7 @@ pub unsafe extern "system" fn LsarDeleteObject(
         &mut DbObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -2463,6 +2518,7 @@ pub unsafe extern "system" fn LsarDeleteObject(
 
     Status = LsapDeleteDbObject(DbObject);
     if !NT_SUCCESS(Status) {
+        ERR!("LsapDeleteDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -2524,6 +2580,7 @@ pub unsafe extern "system" fn LsarEnumerateAccountsWithUserRight(
             &mut PolicyObject,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
             return Status;
         }
 
@@ -2534,6 +2591,7 @@ pub unsafe extern "system" fn LsarEnumerateAccountsWithUserRight(
             &mut AccountsKeyHandle,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapRegOpenKey returned 0x%08lx\n", Status);
             return Status;
         }
 
@@ -2544,6 +2602,7 @@ pub unsafe extern "system" fn LsarEnumerateAccountsWithUserRight(
             core::ptr::null_mut(),
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapRegOpenKey returned 0x%08lx\n", Status);
             return Status;
         }
 
@@ -2776,17 +2835,20 @@ pub unsafe extern "system" fn LsarEnumerateAccountRights(
         &mut AccountHandle,
     );
     if !NT_SUCCESS(Status) {
+        WARN!("LsarOpenAccount returned 0x%08lx\n", Status);
         return Status;
     }
 
     'done: loop {
         Status = LsarEnumeratePrivilegesAccount(AccountHandle, &mut PrivilegeSet);
         if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+            WARN!("LsarEnumeratePrivilegesAccount returned 0x%08lx\n", Status);
             break 'done;
         }
 
         Status = LsarGetSystemAccessAccount(AccountHandle, &mut SystemAccess);
         if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+            WARN!("LsarGetSystemAccessAccount returned 0x%08lx\n", Status);
             break 'done;
         }
 
@@ -2826,6 +2888,7 @@ pub unsafe extern "system" fn LsarEnumerateAccountRights(
                     &mut PrivilegeString,
                 );
                 if !NT_SUCCESS(Status) {
+                    WARN!("LsarLookupPrivilegeName returned 0x%08lx\n", Status);
                     break 'done;
                 }
 
@@ -2846,6 +2909,7 @@ pub unsafe extern "system" fn LsarEnumerateAccountRights(
                 PrivilegeString = core::ptr::null_mut();
                 Status = LsapLookupAccountRightName(1u32 << i, &mut PrivilegeString);
                 if !NT_SUCCESS(Status) {
+                    WARN!("LsarLookupAccountRightName returned 0x%08lx\n", Status);
                     break 'done;
                 }
 
@@ -2945,6 +3009,7 @@ pub unsafe extern "system" fn LsarAddAccountRights(
         &mut PolicyObject,
     );
     if !NT_SUCCESS(Status) {
+        WARN!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -2952,11 +3017,13 @@ pub unsafe extern "system" fn LsarAddAccountRights(
         /* Open the account */
         Status = LsarpOpenAccount(PolicyObject, AccountSid, 0, &mut AccountObject);
         if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+            WARN!("LsarpOpenAccount returned 0x%08lx\n", Status);
             break 'done;
         } else if Status == STATUS_OBJECT_NAME_NOT_FOUND {
             /* Create a new account if it does not yet exist */
             Status = LsarpCreateAccount(PolicyObject, AccountSid, 0, &mut AccountObject);
             if !NT_SUCCESS(Status) {
+                WARN!("LsarpCreateAccount returned 0x%08lx\n", Status);
                 break 'done;
             }
         }
@@ -3003,6 +3070,7 @@ pub unsafe extern "system" fn LsarAddAccountRights(
                     &mut Size,
                 );
                 if !NT_SUCCESS(Status) {
+                    WARN!("LsapGetObjectAttribute() failed (Status 0x%08lx)\n", Status);
                     break 'done;
                 }
             }
@@ -3053,6 +3121,7 @@ pub unsafe extern "system" fn LsarAddAccountRights(
                     Size,
                 );
                 if !NT_SUCCESS(Status) {
+                    WARN!("LsapSetObjectAttribute() failed (Status 0x%08lx)\n", Status);
                     break 'done;
                 }
             }
@@ -3162,12 +3231,14 @@ pub unsafe extern "system" fn LsarRemoveAccountRights(
         &mut PolicyObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
     'done: {
         Status = LsarpOpenAccount(PolicyObject, AccountSid, 0, &mut AccountObject);
         if !NT_SUCCESS(Status) && Status != STATUS_OBJECT_NAME_NOT_FOUND {
+            ERR!("LsarpOpenAccount returned 0x%08lx\n", Status);
             break 'done;
         }
 
@@ -3197,6 +3268,7 @@ pub unsafe extern "system" fn LsarRemoveAccountRights(
                     &mut Size,
                 );
                 if !NT_SUCCESS(Status) {
+                    ERR!("LsapGetObjectAttribute() failed (Status 0x%08lx)\n", Status);
                     break 'done;
                 }
 
@@ -3269,6 +3341,7 @@ pub unsafe extern "system" fn LsarRemoveAccountRights(
                         Size,
                     );
                     if !NT_SUCCESS(Status) {
+                        ERR!("LsapSetObjectAttribute() failed (Status 0x%08lx)\n", Status);
                         break 'done;
                     }
                 }
@@ -3286,6 +3359,7 @@ pub unsafe extern "system" fn LsarRemoveAccountRights(
             }
 
             if (Size != 0) && (RightsToRemove != 0) {
+                ERR!("Rights: 0x%lx\n", SystemAccess);
                 i = 0;
                 while i < (*UserRights).Entries {
                     Value = LsapLookupAccountRightValue(core::ptr::addr_of_mut!(
@@ -3296,6 +3370,7 @@ pub unsafe extern "system" fn LsarRemoveAccountRights(
                     }
                     i += 1;
                 }
+                ERR!("New Rights: 0x%lx\n", SystemAccess);
 
                 Status = LsapSetObjectAttribute(
                     AccountObject,
@@ -3379,6 +3454,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
         &mut PolicyObject,
     );
     if !NT_SUCCESS(Status) {
+        ERR!("LsapValidateDbObject returned 0x%08lx\n", Status);
         return Status;
     }
 
@@ -3393,6 +3469,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
             &mut SecretsObject,
         );
         if !NT_SUCCESS(Status) {
+            ERR!("LsapOpenDbObject failed (Status 0x%08lx)\n", Status);
             break 'done;
         }
 
@@ -3407,6 +3484,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
                 &mut SecretObject,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("LsapOpenDbObject failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
@@ -3425,6 +3503,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
                 &mut SecretObject,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("LsapCreateDbObject failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
@@ -3433,6 +3512,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
 
             Status = NtQuerySystemTime(&mut Time);
             if !NT_SUCCESS(Status) {
+                ERR!("NtQuerySystemTime failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
@@ -3443,6 +3523,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
                 ValueLength,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
@@ -3453,11 +3534,13 @@ pub unsafe extern "system" fn LsarStorePrivateData(
                 core::mem::size_of::<LARGE_INTEGER>() as ULONG,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
             Status = NtQuerySystemTime(&mut Time);
             if !NT_SUCCESS(Status) {
+                ERR!("NtQuerySystemTime failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
@@ -3468,6 +3551,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
                 0,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
                 break 'done;
             }
 
@@ -3478,6 +3562,7 @@ pub unsafe extern "system" fn LsarStorePrivateData(
                 core::mem::size_of::<LARGE_INTEGER>() as ULONG,
             );
             if !NT_SUCCESS(Status) {
+                ERR!("LsapSetObjectAttribute failed (Status 0x%08lx)\n", Status);
             }
         }
     }

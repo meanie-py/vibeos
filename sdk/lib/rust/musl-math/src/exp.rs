@@ -38,7 +38,7 @@ fn specialcase(tmp: f64, mut sbits: u64, ki: u64, scale_down: u64, mul: f64) -> 
             y = 0.0;
         }
         // The underflow exception, signalled explicitly.
-        core::hint::black_box(barrier(p2(-1022)) * p2(-1022));
+        crate::barrier(barrier(p2(-1022)) * p2(-1022));
         return (p2(-1022) * y, MathErr::Underflow);
     }
     ok(p2(-1022) * y)
@@ -109,7 +109,9 @@ pub fn exp2(x: f64) -> (f64, MathErr) {
                 return uflow(0);
             }
         }
-        if 2 * asuint64(x) > 2 * asuint64(928.0) {
+        // musl's `2*asuint64(x)` is UNSIGNED arithmetic that drops the sign bit (|x| > 928);
+        // a plain `*` panics on any negative x in a debug build (i686 difftest, 2026-12-21).
+        if asuint64(x).wrapping_mul(2) > asuint64(928.0).wrapping_mul(2) {
             abstop = 0;
         }
     }

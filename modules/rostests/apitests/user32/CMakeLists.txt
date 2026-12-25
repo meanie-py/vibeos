@@ -2,6 +2,7 @@ add_subdirectory(makeimg)
 
 list(APPEND SOURCE
     AttachThreadInput.c
+    ButtonPress.c
     ../include/msgtrace.c
     CharFuncs.c
     CloseWindow.c
@@ -23,10 +24,12 @@ list(APPEND SOURCE
     GetKeyState.c
     GetMessageTime.c
     GetPeekMessage.c
+    GetScrollBarInfo.c
     GetSetWindowInt.c
     GetSystemMetrics.c
     GetUserObjectInformation.c
     GetWindowPlacement.c
+    IconFileEntries.c
     GW_ENABLEDPOPUP.c
     InitializeLpkHooks.c
     IsServerSideWindow.c
@@ -35,10 +38,12 @@ list(APPEND SOURCE
     LoadImage.c
     LoadImageGCC.c
     LookupIconIdFromDirectoryEx.c
+    MenuItemFromPoint.c
     MenuUI.c
     MessageStateAnalyzer.c
     NcPaintRgn.c
     NextDlgItem.c
+    PointArguments.c
     PrivateExtractIcons.c
     RealGetWindowClass.c
     RedrawWindow.c

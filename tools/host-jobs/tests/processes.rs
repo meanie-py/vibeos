@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
     process::{Child, Command, Stdio},
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 // Keep a private process group alive until the fixture's ownership pipe closes.
 // A panic or a killed Cargo/test parent must not leave barrier waiters holding
@@ -148,6 +148,123 @@ fn a_weighted_job_holds_its_width_and_others_wait_for_whole_slots() {
     f.release("z", &mut z);
 }
 #[test]
+fn a_waiting_wide_job_keeps_freed_slots_from_the_jobs_behind_it() {
+    // Without the hold, `late` takes a free slot at once and every slot that frees goes to
+    // whatever is behind `wide`, so under load it only ever starts narrowed, at aging.
+    let f = Fixture::new();
+    let mut a = spawn_wide(&f, "1", "a");
+    f.wait("a");
+    let mut b = spawn_wide(&f, "1", "b");
+    f.wait("b");
+    // 2 of 4 busy: the 4-wide job waits, holding the two free slots.
+    let mut wide = spawn_wide(&f, "4", "wide");
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("wide").exists(), "wide started narrowed before aging");
+    let mut late = spawn_wide(&f, "1", "late");
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late took a slot wide was gathering");
+    // The dispatcher says so: two slots held for `wide`, `late` waiting behind the hold.
+    let last = fs::read_to_string(f.0.join("dispatch-last.json")).unwrap();
+    assert!(last.contains("\"held_for_wide\":2,"), "{last}");
+    assert!(last.contains("\"behind_wide_hold\":1"), "{last}");
+    assert!(last.contains("\"free_cpus\":0,"), "held slots are not free: {last}");
+    f.release("a", &mut a);
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late took the slot a freed");
+    f.release("b", &mut b);
+    f.wait("wide");
+    assert_eq!(
+        fs::read_to_string(f.0.join("wide.width")).unwrap().trim(),
+        "4 4",
+        "wide gathered its full width"
+    );
+    thread::sleep(Duration::from_millis(150));
+    assert!(!f.0.join("late").exists(), "late started over the slot budget");
+    f.release("wide", &mut wide);
+    f.wait("late");
+    f.release("late", &mut late);
+    // The record says what each waited for, and what the hold cost: two or three slots for as
+    // long as `wide` waited, and at least one that `late` wanted.
+    let metrics = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let field = |line: &str, key: &str| -> u64 {
+        let rest = line.split(&format!("\"{key}\":")).nth(1).unwrap_or_else(|| panic!("{key}: {line}"));
+        rest[..rest.find([',', '}']).unwrap()].parse().unwrap()
+    };
+    let of = |name: &str| {
+        metrics.lines().find(|l| l.contains(&format!("{name}.width"))).unwrap_or_else(|| panic!("{metrics}"))
+    };
+    let (w, l) = (of("wide"), of("late"));
+    let held = field(w, "held_ms");
+    assert!(held >= 300, "{w}");
+    assert!(field(w, "held_slot_ms") >= 2 * held, "{w}");
+    assert!(field(w, "held_wanted_slot_ms") >= 150, "{w}");
+    assert!(field(l, "behind_wide_hold") >= 300, "{l}");
+    assert!(field(l, "cpus_full") >= 100, "wide's own run is not a hold: {l}");
+    // The reasons add up to the queue time, less the moment between grant and start.
+    let reasons = w.split("\"wait_ms\":{").nth(1).unwrap().split('}').next().unwrap();
+    let total: u64 = reasons.split(',').map(|kv| kv.rsplit(':').next().unwrap().parse::<u64>().unwrap()).sum();
+    let queued = field(w, "queue_ms");
+    assert!(total <= queued && queued - total < 1_500, "{total} of {queued}: {w}");
+    assert!(!of("a").contains("held_ms"), "a job that never held says nothing: {}", of("a"));
+}
+#[test]
+fn an_edge_tags_its_children_so_its_cache_workers_are_measured() {
+    // sccache forwards the request's environment to the compiler it runs in its server, so
+    // the marker is what attributes that worker's memory to this edge.
+    let f = Fixture::new();
+    for kind in ["edge", "lint"] {
+        let out = f.0.join(format!("{kind}.marker"));
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg(format!(
+                "printf %s \"$VIBEOS_HOST_MEMORY_REQUEST\" > '{}'",
+                out.display()
+            ))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let marker = fs::read_to_string(&out).unwrap();
+        assert_eq!(!marker.is_empty(), kind == "edge", "{kind}: {marker:?}");
+    }
+}
+/// An edge's record says which step its time went to; no other kind's does.
+#[test]
+fn an_edge_records_its_time_by_step() {
+    let f = Fixture::new();
+    // A process the sampler must name: a copy of `sleep` called `rustc`.
+    let rustc = f.0.join("rustc");
+    fs::copy("/usr/bin/sleep", &rustc).unwrap();
+    for kind in ["edge", "lint"] {
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg(format!("'{}' 0.6; sleep 0.3", rustc.display()))
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = |kind: &str| {
+        log.lines()
+            .find(|l| l.contains(&format!("\"kind\":\"{kind}\"")))
+            .unwrap()
+            .to_owned()
+    };
+    assert!(!row("lint").contains("steps_ms"));
+    let edge = row("edge");
+    let after = |text: &str, key: &str| -> u64 {
+        let rest = &text[text.find(key).unwrap_or_else(|| panic!("{key} in {text}")) + key.len()..];
+        rest.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap()
+    };
+    let steps = &edge[edge.find("\"steps_ms\":{").expect("steps")..];
+    let steps = &steps[..steps.find('}').unwrap()];
+    let (rustc, cargo) = (after(steps, "\"rustc\":"), after(steps, "\"cargo\":"));
+    assert!(rustc >= 300 && cargo > 0, "{steps}");
+    let elapsed = after(&edge, "\"elapsed_ms\":");
+    assert!(elapsed.abs_diff(rustc + cargo) <= 50, "{steps} of {elapsed}");
+}
+#[test]
 fn capacity_and_link_wait_does_not_consume_cpu() {
     let f = Fixture::new();
     let mut a = f.spawn("link", "a");
@@ -278,6 +395,225 @@ fn cache_guardian_survives_supervisor_and_does_not_leak_into_daemon() {
     assert!(String::from_utf8(result.stdout)
         .unwrap()
         .contains("\"jobs\":[]"));
+}
+
+/// `--cpus N` as `class` on an 8-slot host, until `release-<name>` appears.
+fn spawn_class(f: &Fixture, class: &str, kind: &str, cpus: &str, name: &str) -> Child {
+    spawn_class_mib(f, class, kind, cpus, "4", name)
+}
+
+/// `spawn_class` asking for `mib` of a 128 MiB budget.
+fn spawn_class_mib(f: &Fixture, class: &str, kind: &str, cpus: &str, mib: &str, name: &str) -> Child {
+    f.command()
+        .env("VIBEOS_HOST_MEMORY_MIB", "128")
+        .env("VIBEOS_HOST_JOB_MEMORY_MIB", mib)
+        .env("VIBEOS_HOST_JOB_SLOTS", "8")
+        .env("VIBEOS_HOST_JOB_AGED_MS", "1500")
+        .env("VIBEOS_JOB_CLASS", class)
+        .args(["--kind", kind, "--cpus", cpus, "--", "sh", "-c"])
+        .arg(format!(
+            "echo $VIBEOS_HOST_JOB_CPUS > '{0}.width'; touch '{0}'; while test ! -f '{1}'; do sleep .02; done",
+            f.0.join(name).display(),
+            f.0.join(format!("release-{name}")).display()
+        ))
+        .spawn()
+        .unwrap()
+}
+
+/// The floor left to lanes is for a lane job that starts on it. A slot kept for one that does
+/// not, whatever stops it, is only an idle slot, and the gate's own small jobs waited for it.
+#[test]
+fn a_slot_no_waiting_lane_starts_on_goes_to_the_gate() {
+    for (kind, cpus, why) in [("lint", "2", "too wide"), ("link", "1", "the link cap is taken")] {
+        let f = Fixture::new();
+        // One job may hold at most half the slots, so seven take two. The link slot is one of
+        // them: the fixture allows one link.
+        let mut gate = spawn_class(&f, "integration", "lint", "4", "gate");
+        let mut wide = spawn_class(&f, "integration", "lint", "2", "wide");
+        let mut link = spawn_class(&f, "integration", "link", "1", "link");
+        for name in ["gate", "wide", "link"] {
+            f.wait(name);
+        }
+        let mut lane = spawn_class(&f, "interactive", kind, cpus, "lane");
+        thread::sleep(Duration::from_millis(150));
+        let mut more = spawn_class(&f, "integration", "compile", "1", "more");
+        f.wait("more");
+        assert!(!f.0.join("lane").exists(), "lane should wait: {why}");
+        f.release("link", &mut link);
+        f.release("wide", &mut wide);
+        f.wait("lane");
+        for (name, child) in [("gate", &mut gate), ("more", &mut more), ("lane", &mut lane)] {
+            f.release(name, child);
+        }
+    }
+}
+
+/// A gate job the floor only narrows keeps its place in the race for memory: lane jobs behind it
+/// take neither the memory it waits for, nor, once it could start, the memory it is about to use.
+#[test]
+fn a_gate_job_the_floor_narrows_does_not_lose_its_memory_to_lanes() {
+    let f = Fixture::new();
+    let mut wide = spawn_class(&f, "integration", "lint", "4", "wide");
+    let mut hog = spawn_class_mib(&f, "integration", "lint", "1", "64", "hog");
+    f.wait("wide");
+    f.wait("hog");
+    // Three slots are free, and the floor leaves one of them to a waiting lane.
+    let mut gate = spawn_class_mib(&f, "integration", "lint", "2-4", "96", "gate");
+    thread::sleep(Duration::from_millis(150));
+    let mut lanes: Vec<Child> = (0..3)
+        .map(|i| spawn_class_mib(&f, "interactive", "compile", "1", "40", &format!("l{i}")))
+        .collect();
+    let none_started = |when: &str| {
+        thread::sleep(Duration::from_millis(400));
+        for i in 0..3 {
+            assert!(!f.0.join(format!("l{i}")).exists(), "l{i} took the gate's memory {when}");
+        }
+    };
+    none_started("while it waited");
+    // Now the gate fits, still narrowed (three of its four), and so would a lane in its place.
+    f.release("hog", &mut hog);
+    f.wait("gate");
+    none_started("as it started");
+    f.release("gate", &mut gate);
+    for (i, lane) in lanes.iter_mut().enumerate() {
+        f.wait(&format!("l{i}"));
+        f.release(&format!("l{i}"), lane);
+    }
+    f.release("wide", &mut wide);
+}
+
+/// A wide lane job behind a gate that would fill every slot still gets its turn: once aged, it
+/// takes the floor's slot, though more of the gate's jobs wait ahead of it.
+#[test]
+fn a_wide_lane_job_gets_the_floor_once_it_has_aged() {
+    let f = Fixture::new();
+    let mut gate: Vec<Child> =
+        (0..8).map(|i| spawn_class(&f, "integration", "compile", "1", &format!("g{i}"))).collect();
+    for i in 0..8 {
+        f.wait(&format!("g{i}"));
+    }
+    let mut lane = spawn_class(&f, "interactive", "lint", "4", "lane");
+    let mut more: Vec<Child> =
+        (0..2).map(|i| spawn_class(&f, "integration", "compile", "1", &format!("m{i}"))).collect();
+    thread::sleep(Duration::from_millis(200));
+    // Too wide for one slot and not aged: the gate keeps going.
+    f.release("g0", &mut gate[0]);
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    while !f.0.join("m0").exists() && !f.0.join("m1").exists() {
+        end.check(|| "a gate job on the freed slot".into());
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!f.0.join("lane").exists());
+    thread::sleep(Duration::from_millis(1600));
+    f.release("g1", &mut gate[1]);
+    f.wait("lane");
+    assert_eq!(fs::read_to_string(f.0.join("lane.width")).unwrap().trim(), "1", "narrowed");
+    assert!(!(f.0.join("m0").exists() && f.0.join("m1").exists()), "the slot was the lane's");
+    f.release("lane", &mut lane);
+    for i in 2..8 {
+        f.release(&format!("g{i}"), &mut gate[i]);
+    }
+    for (i, child) in more.iter_mut().enumerate() {
+        f.wait(&format!("m{i}"));
+        f.release(&format!("m{i}"), child);
+    }
+}
+
+/// A gate that holds every slot still lets a waiting lane job in: the next slot to free goes to
+/// the lane, though the gate's own ticket sorts first, and the gate gets the one after.
+#[test]
+fn a_gate_holding_every_slot_leaves_the_next_one_to_a_waiting_lane() {
+    let f = Fixture::new();
+    let spawn = |class: &str, name: &str| {
+        f.command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "8")
+            .env("VIBEOS_JOB_CLASS", class)
+            .args(["--kind", "compile", "--", "sh", "-c"])
+            .arg(format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ))
+            .spawn()
+            .unwrap()
+    };
+    // No lane is waiting: the gate takes all eight.
+    let mut gate: Vec<Child> = (0..8)
+        .map(|i| spawn("integration", &format!("g{i}")))
+        .collect();
+    for i in 0..8 {
+        f.wait(&format!("g{i}"));
+    }
+    let mut more = spawn("integration", "more");
+    let mut lane = spawn("interactive", "lane");
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    loop {
+        let out = f.command().arg("--status").output().unwrap();
+        let s = String::from_utf8(out.stdout).unwrap();
+        if s.matches("\"state\":\"waiting\"").count() == 2 {
+            break;
+        }
+        end.check(|| format!("two waiting tickets: {s}"));
+        thread::sleep(Duration::from_millis(10));
+    }
+    f.release("g0", &mut gate[0]);
+    f.wait("lane");
+    assert!(!f.0.join("more").exists(), "the gate took the lane's slot");
+    f.release("g1", &mut gate[1]);
+    f.wait("more");
+    f.release("lane", &mut lane);
+    f.release("more", &mut more);
+    for (i, g) in gate.iter_mut().enumerate().skip(2) {
+        f.release(&format!("g{i}"), g);
+    }
+}
+
+/// A slot lock with no ticket behind it is named in --status with the process holding it.
+#[test]
+fn status_names_a_slot_held_without_a_ticket() {
+    let f = Fixture::new();
+    let status = || {
+        let out = f.command().arg("--status").output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let mut a = f.spawn("compile", "a");
+    f.wait("a");
+    assert!(status().contains("\"foreign_slots\":[]"), "a ticketed slot");
+    f.release("a", &mut a);
+    let slot = fs::File::open(f.0.join("job-cpu-001")).unwrap();
+    slot.lock().unwrap();
+    let s = status();
+    let want = format!(
+        "\"foreign_slots\":[{{\"slot\":1,\"holders\":[{{\"pid\":{},",
+        std::process::id()
+    );
+    assert!(s.contains(&want), "{s}");
+    drop(slot);
+    assert!(status().contains("\"foreign_slots\":[]"));
+}
+
+/// A command that is not itself a cache client can still start one (a cargo cell edge and a
+/// `lint -- cargo build` both reach sccache through RUSTC_WRAPPER), and the server outlives
+/// it. On 2026-12-18 nine of the host's 18 slots were locked by idle sccache servers.
+#[test]
+fn a_daemon_started_below_a_job_keeps_no_slot() {
+    let f = Fixture::new();
+    for kind in ["edge", "lint"] {
+        let left = f
+            .command()
+            .args(["--kind", kind, "--", "sh", "-c"])
+            .arg("sleep 60 >/dev/null 2>&1 &")
+            .status()
+            .unwrap();
+        assert!(left.success());
+    }
+    // Both daemons are alive; both slots must still be grantable at once.
+    let mut a = f.spawn("compile", "a");
+    let mut b = f.spawn("compile", "b");
+    f.wait("a");
+    f.wait("b");
+    f.release("a", &mut a);
+    f.release("b", &mut b);
 }
 
 #[test]
@@ -451,6 +787,39 @@ fn queued_compilers_with_registration_barrier(delayed: bool) {
     }
 }
 
+/// Reap a runner: its wait status, and the CPU time it and its children used. `None`: still
+/// running, and `block` was false. Drop the `Child` next and never signal it: its pid is free.
+fn reap(child: &Child, block: bool) -> Option<(i32, Duration)> {
+    /// `struct rusage`: user and system time, then 14 counters.
+    #[repr(C)]
+    struct Usage {
+        time: [[std::ffi::c_long; 2]; 2],
+        _counters: [std::ffi::c_long; 14],
+    }
+    unsafe extern "C" {
+        fn wait4(pid: i32, status: *mut i32, options: i32, usage: *mut Usage) -> i32;
+    }
+    const WNOHANG: i32 = 1;
+    let mut status = 0;
+    let mut used = Usage {
+        time: [[0; 2]; 2],
+        _counters: [0; 14],
+    };
+    let options = if block { 0 } else { WNOHANG };
+    let got = unsafe { wait4(child.id() as i32, &mut status, options, &mut used) };
+    assert!(got >= 0, "wait4: {}", std::io::Error::last_os_error());
+    if got == 0 {
+        return None;
+    }
+    let part = |[s, us]: [std::ffi::c_long; 2]| {
+        Duration::from_secs(s as u64) + Duration::from_micros(us as u64)
+    };
+    Some((status, used.time.into_iter().map(part).sum()))
+}
+
+/// CPU one contended handoff may cost, in uncontended runner starts.
+const HANDOFF_LIMIT: f64 = 30.0;
+
 #[test]
 fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
     #[repr(C)]
@@ -535,54 +904,52 @@ fn more_than_128_waiters_work_with_low_file_descriptor_limit() {
             }
         }
     }
-    // What 144 runner starts cost on this host RIGHT NOW, uncontended: each one
-    // spawns, admits at once and runs `true`, which is exactly the work one
-    // contended handoff below does. A fixed 5 s budget measured the host instead
-    // of the scheduler: under a merge-queue gate plus four fleet builds it failed
-    // at 127/144 and rejected lanes that had not touched host-jobs (2026-10-04).
-    // The probe is 48 uncontended runner starts x 3: what one contended handoff below costs.
-    // It runs once here, before the release, and again at expiry if the budget runs out,
-    // because a baseline taken only BEFORE the contention measured a host that load then
-    // slowed (failed at load ~55 on 2026-12-05, passing 5/5 alone).
-    let probe = || {
-        let solo = Fixture::new();
-        let t0 = Instant::now();
-        for _ in 0..48 {
-            let status = solo
-                .command()
-                .env("VIBEOS_HOST_JOB_SLOTS", "1")
-                .args(["--kind", "compile", "--", "true"])
-                .status()
-                .unwrap();
-            assert!(status.success());
-        }
-        t0.elapsed() * 3
-    };
-    // A normal completion must wake the next cohort immediately. The former
-    // wake-all/full-scan convoy took over 12 seconds here (against a baseline of
-    // about 1 s), and one-second timeout driven handoffs would take minutes; both
-    // stay far outside three baselines plus slack, while scheduler noise scales
-    // with the baseline it inflates.
-    let mut deadline = test_budget::Budget::scaled(probe, |baseline| {
-        (baseline * 3 + Duration::from_secs(2)).max(Duration::from_secs(5))
-    });
+    // Two bugs to catch. A convoy, where each handoff makes every waiter queue for the lock or
+    // rescan the tickets, burns CPU, so it is judged by CPU time: a busy host stretches the
+    // wall clock and hardly moves that. The unit is an uncontended start of the same runner.
+    // Healthy is 6-12 units a handoff, since every handoff wakes every waiter; a broker that
+    // rescanned the tickets on every wake cost 125-143.
+    let solo = Fixture::new();
+    let mut unit = Duration::ZERO;
+    for _ in 0..48 {
+        let child = solo
+            .command()
+            .env("VIBEOS_HOST_JOB_SLOTS", "1")
+            .args(["--kind", "compile", "--", "true"])
+            .spawn()
+            .unwrap();
+        let (status, cpu) = reap(&child, true).unwrap();
+        assert_eq!(status, 0);
+        unit += cpu;
+    }
+    unit /= 48;
+    // A missed wake sleeps instead, and leaves each handoff to the 1 s timeout: 144 of them
+    // take minutes. A healthy run takes 3-4 s, and 11 s sharing one core with three busy loops.
+    let mut deadline = test_budget::fixed(Duration::from_secs(60));
     f.release("blocker", &mut blocker);
-    loop {
-        let mut finished = 0;
-        for child in &mut waiters.0 {
-            if let Some(status) = child.try_wait().unwrap() {
-                assert!(status.success());
-                finished += 1;
+    let (mut spent, mut failed) = (Duration::ZERO, 0);
+    while !waiters.0.is_empty() {
+        waiters.0.retain(|child| match reap(child, false) {
+            Some((status, cpu)) => {
+                spent += cpu;
+                failed += usize::from(status != 0);
+                false
             }
-        }
-        if finished == 144 {
-            break;
-        }
+            None => true,
+        });
+        assert_eq!(failed, 0, "queued runners failed");
+        let finished = 144 - waiters.0.len();
         deadline.check(|| {
-            format!("only {finished}/144 normal handoffs completed; possible admission convoy or missed wake")
+            format!("only {finished}/144 handoffs completed: a missed wake, or a convoy")
         });
         thread::sleep(Duration::from_millis(10));
     }
+    let cost = spent.as_secs_f64() / 144.0 / unit.as_secs_f64();
+    println!("a handoff cost {cost:.1} uncontended starts ({unit:?} of CPU each)");
+    assert!(
+        cost < HANDOFF_LIMIT,
+        "admission convoy: a handoff cost {cost:.1} uncontended starts of CPU"
+    );
 }
 
 #[test]
@@ -1111,4 +1478,604 @@ fn fixture_panic_closes_descendant_output_and_removes_its_directory() {
     assert_eq!(child.wait().unwrap().signal(), Some(9));
     reader.join().unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn a_waiting_ticket_picks_up_a_profile_corrected_while_it_waits() {
+    // 400 MiB free. `held` takes 64; `queued` has no profile yet, so it asks for the 512 MiB
+    // compile floor and cannot start beside `held`. A profile written for it WHILE it waits
+    // (what --forget-profile then a relearn does) must reach it without resubmission.
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: Option<&str>| {
+        let mut c = f.command();
+        c.env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "400")
+            .env("VIBEOS_HOST_JOB_REESTIMATE_MS", "50");
+        match mib {
+            Some(m) => c.env("VIBEOS_HOST_JOB_MEMORY_MIB", m),
+            None => c.env_remove("VIBEOS_HOST_JOB_MEMORY_MIB"),
+        };
+        c.args([
+            "--kind",
+            "compile",
+            "--",
+            "sh",
+            "-c",
+            &format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ),
+        ])
+        .spawn()
+        .unwrap()
+    };
+    let mut held = spawn("held", Some("64"));
+    f.wait("held");
+    let mut queued = spawn("queued", None);
+    // Its ticket names the profile key it was estimated from.
+    let mut end = test_budget::fixed(Duration::from_secs(10));
+    let (ticket, key) = loop {
+        let found = fs::read_dir(f.0.join("jobs"))
+            .unwrap()
+            .flatten()
+            .find_map(|e| {
+                let body = fs::read_to_string(e.path()).ok()?;
+                if !body.contains("release-queued") {
+                    return None;
+                }
+                let key = body
+                    .split_once("\"profile\":\"")?
+                    .1
+                    .split('"')
+                    .next()?
+                    .to_owned();
+                Some((e.path(), key))
+            });
+        if let Some(found) = found {
+            break found;
+        }
+        end.check(|| "no ticket for `queued`".into());
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert!(fs::read_to_string(&ticket)
+        .unwrap()
+        .contains("\"memory_kib\":524288,"));
+    thread::sleep(Duration::from_millis(300));
+    assert!(
+        !f.0.join("queued").exists(),
+        "512 MiB does not fit beside 64 in 400"
+    );
+    let profiles = f.0.join("memory-profiles");
+    fs::create_dir_all(&profiles).unwrap();
+    fs::write(profiles.join(&key), "8192\n").unwrap();
+    // Re-estimated: max(8 MiB x 1.25 + 64 MiB, the 256 MiB profiled minimum) = 256 MiB,
+    // which fits beside `held` -- so it starts while `held` still runs.
+    f.wait("queued");
+    assert!(!f.0.join("release-held").exists());
+    f.release("queued", &mut queued);
+    f.release("held", &mut held);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = log.lines().find(|l| l.contains("release-queued")).unwrap();
+    assert!(row.contains("\"memory_kib\":262144,"), "{row}");
+    assert_eq!(
+        row.matches("\"profile\":").count(),
+        1,
+        "one profile field: {row}"
+    );
+}
+
+#[test]
+fn a_profiled_edge_reserves_its_profile_not_the_floor() {
+    let f = Fixture::new();
+    let run = || {
+        let status = f
+            .command()
+            .env_remove("VIBEOS_HOST_JOB_MEMORY_MIB")
+            .env("VIBEOS_HOST_MEMORY_MIB", "4096")
+            .args(["--kind", "edge", "--", "cargo", "--version"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    run();
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let first = log.lines().last().unwrap();
+    assert!(first.contains("\"memory_kib\":2097152,"), "unprofiled: the floor: {first}");
+    assert!(first.contains("\"profile_after_kib\":null"), "a hit starts no profile: {first}");
+    let key = first.split("\"profile_key\":\"").nth(1).unwrap().split('"').next().unwrap();
+    fs::create_dir_all(f.0.join("memory-profiles")).unwrap();
+    fs::write(f.0.join("memory-profiles").join(key), "400000\n").unwrap();
+    run();
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let second = log.lines().last().unwrap();
+    assert!(
+        second.contains(&format!("\"memory_kib\":{},", 400000 + 400000 / 4 + 64 * 1024)),
+        "profiled: its compile peak: {second}"
+    );
+}
+
+#[test]
+fn a_lint_job_is_kept_long_term_with_its_profile_move_and_a_compile_is_not() {
+    // 2026-12-10: a full-lint profile jumped to 13.9G and no job in job-metrics.jsonl (which
+    // turns over in ~6 min) could say which tree's run wrote it.
+    let f = Fixture::new();
+    let run = |kind: &str| {
+        let status = f
+            .command()
+            .args(["--kind", kind, "--", "python3", "-c", "x=bytearray(24*1024*1024)"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    run("lint");
+    run("compile");
+    let main = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    assert_eq!(main.lines().count(), 2, "{main}");
+    let kept = fs::read_to_string(f.0.join("job-metrics-kept.jsonl")).unwrap();
+    let lines: Vec<&str> = kept.lines().collect();
+    assert_eq!(lines.len(), 1, "only the lint job is kept: {kept}");
+    assert!(lines[0].contains("\"kind\":\"lint\""), "{}", lines[0]);
+    // Its first recording: no profile before, the learned one after, under its key.
+    assert!(lines[0].contains("\"profile_before_kib\":null"), "{}", lines[0]);
+    assert!(lines[0].contains("\"profile_key\":\""), "{}", lines[0]);
+    let after: usize = lines[0]
+        .split("\"profile_after_kib\":")
+        .nth(1)
+        .unwrap()
+        .trim_end_matches(|c| c == '}' || c == '\n')
+        .parse()
+        .unwrap();
+    assert!(after >= 24 * 1024, "the learned profile covers the 24 MiB peak: {after}");
+}
+
+/// `profiles::tool_identity` for a bare program name, resolved the same way.
+fn identity_of(program: &str) -> String {
+    use std::os::unix::fs::MetadataExt;
+    let path = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|d| d.join(program))
+        .find(|p| p.is_file())
+        .unwrap();
+    let m = fs::metadata(path).unwrap();
+    format!("{}:{}:{}:{}.{}", m.dev(), m.ino(), m.size(), m.mtime(), m.mtime_nsec())
+}
+
+/// Batch 330 (2026-12-10) waited ~40 min to drain the fleet for a lint profile its own fix
+/// had made stale. An oversize head whose profile came from another build of its tool is
+/// re-estimated at the kind's default and starts beside running work; with the SAME build,
+/// the profile is trusted and it keeps waiting.
+fn oversize_head_with_tool(recorded: impl Fn() -> String) -> (bool, String) {
+    let f = Fixture::new();
+    let spawn = |name: &str, mib: Option<&str>| {
+        let mut c = f.command();
+        c.env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("VIBEOS_HOST_MEMORY_AVAILABLE_MIB", "700")
+            .env("VIBEOS_HOST_JOB_REESTIMATE_MS", "50");
+        match mib {
+            Some(m) => c.env("VIBEOS_HOST_JOB_MEMORY_MIB", m),
+            None => c.env_remove("VIBEOS_HOST_JOB_MEMORY_MIB"),
+        };
+        c.args([
+            "--kind",
+            "compile",
+            "--",
+            "sh",
+            "-c",
+            &format!(
+                "touch '{}'; while test ! -f '{}'; do sleep .02; done",
+                f.0.join(name).display(),
+                f.0.join(format!("release-{name}")).display()
+            ),
+        ])
+        .spawn()
+        .unwrap()
+    };
+    // The key `queued` will have, learned from its first run (default estimate, fits).
+    let mut probe = spawn("queued", None);
+    f.wait("queued");
+    f.release("queued", &mut probe);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let key = log
+        .lines()
+        .find(|l| l.contains("release-queued"))
+        .and_then(|l| l.split_once("\"profile_key\":\"")?.1.split('"').next().map(str::to_owned))
+        .unwrap();
+    for name in ["queued", "release-queued"] {
+        fs::remove_file(f.0.join(name)).unwrap();
+    }
+    // Now a learned 640 MiB peak: 640 x 1.25 + 64 = 864 MiB, within the fixture's 1024 MiB
+    // budget (over it, submission refuses outright) but over the ~700 an idle host has, so
+    // an oversize head. The compile default (512) beside `held` (64) fits in 700.
+    let profiles = f.0.join("memory-profiles");
+    fs::write(profiles.join(&key), format!("{}\n", 640 * 1024)).unwrap();
+    fs::write(profiles.join(".tool").join(&key), recorded()).unwrap();
+    let mut held = spawn("held", Some("64"));
+    f.wait("held");
+    let mut queued = spawn("queued", None);
+    let started = {
+        let mut end = test_budget::fixed(Duration::from_secs(3));
+        loop {
+            if f.0.join("queued").exists() {
+                break true;
+            }
+            if !end.within() {
+                break false;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let held_running = !f.0.join("release-held").exists();
+    f.release("held", &mut held);
+    f.wait("queued");
+    f.release("queued", &mut queued);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let row = log.lines().filter(|l| l.contains("release-queued")).last().unwrap().to_owned();
+    (started && held_running, row)
+}
+
+#[test]
+fn an_oversize_head_whose_tool_changed_is_reestimated_and_does_not_drain() {
+    let (beside, row) = oversize_head_with_tool(|| "0:0:0:0.0".into());
+    assert!(beside, "a stale profile must not make it wait for `held` to finish");
+    assert!(row.contains("\"stale_profile_kib\":"), "{row}");
+    assert!(row.contains("\"memory_kib\":524288,"), "the compile default: {row}");
+}
+
+#[test]
+fn an_oversize_head_with_the_same_tool_keeps_its_profile_and_waits() {
+    let (beside, row) = oversize_head_with_tool(|| identity_of("sh"));
+    assert!(!beside, "a profile from this very build is trusted: it waits for the drain");
+    assert!(!row.contains("stale_profile_kib"), "{row}");
+}
+
+/// A cargo cell edge ticket (`--kind edge`) under saturation: more edges than CPU slots, each
+/// running brokered children the way cargo runs build.rs, the body executor and rustc. The
+/// children pass through on the edge's grant (VIBEOS_HOST_JOB_HELD), so an edge never waits
+/// on a ticket of its own child: no deadlock however many edges hold the slots. The edges
+/// themselves are metered: never more running than there are slots.
+#[test]
+fn edges_saturating_every_slot_finish_with_children_on_their_grant() {
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let edges: Vec<Child> = (0..6)
+        .map(|n| {
+            f.command()
+                .args(["--kind", "edge", "--", "sh", "-c"])
+                .arg(format!(
+                    "{broker} --kind compile -- sleep .2 && {broker} --kind link -- sleep .2 \
+                     && touch '{}'",
+                    f.0.join(format!("edge-{n}")).display()
+                ))
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let mut end = test_budget::fixed(Duration::from_secs(60));
+    for (n, mut e) in edges.into_iter().enumerate() {
+        loop {
+            if let Some(status) = e.try_wait().unwrap() {
+                assert!(status.success(), "edge {n}: {status}");
+                break;
+            }
+            end.check(|| format!("edge {n} never finished: a deadlock"));
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(f.0.join(format!("edge-{n}")).exists());
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let rows: Vec<&str> = log.lines().collect();
+    assert!(
+        rows.iter().all(|r| r.contains("\"kind\":\"edge\"")),
+        "children took tickets of their own instead of the edge's grant:\n{log}"
+    );
+    assert_eq!(rows.len(), 6, "{log}");
+    let field = |r: &str, k: &str| -> u64 {
+        r.split(&format!("\"{k}\":"))
+            .nth(1)
+            .and_then(|t| t.split(|c: char| !c.is_ascii_digit()).next())
+            .and_then(|t| t.parse().ok())
+            .unwrap_or_else(|| panic!("{k} missing: {r}"))
+    };
+    let spans: Vec<(u64, u64)> = rows
+        .iter()
+        .map(|r| {
+            let start = field(r, "created_ms") + field(r, "queue_ms");
+            (start, start + field(r, "elapsed_ms"))
+        })
+        .collect();
+    let most = spans
+        .iter()
+        .map(|(s, _)| spans.iter().filter(|(a, b)| a <= s && s < b).count())
+        .max()
+        .unwrap();
+    assert!(most <= 2, "{most} edges ran at once on 2 slots: {spans:?}");
+}
+
+/// VIBEOS_EDGE_TICKETS=0: an edge runs its command directly, and a child takes its own ticket.
+#[test]
+fn the_edge_off_switch_runs_the_edge_unbrokered() {
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let status = f
+        .command()
+        .env("VIBEOS_EDGE_TICKETS", "0")
+        .args(["--kind", "edge", "--", "sh", "-c"])
+        .arg(format!("{broker} --kind compile -- true"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    assert!(!log.contains("\"kind\":\"edge\""), "{log}");
+    assert_eq!(log.matches("\"kind\":\"compile\"").count(), 1, "{log}");
+}
+
+/// The jobserver token: parents holding EVERY CPU slot each launch children that take their
+/// own (nested) tickets, as a pytest stripping VIBEOS_HOST_JOB_HELD does. Before lending, a
+/// nested child needed a free slot while its parent held one and waited on it: with every
+/// slot so held, nothing ran again. Now a parent's first running child borrows its slot.
+#[test]
+fn a_nested_child_borrows_its_parents_slot_when_parents_hold_every_slot() {
+    let f = Fixture::new();
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let parents: Vec<Child> = (0..4)
+        .map(|n| {
+            f.command()
+                .args(["--kind", "compile", "--", "sh", "-c"])
+                .arg(format!(
+                    "env -u VIBEOS_HOST_JOB_HELD {broker} --kind compile -- sleep .2 && \
+                     env -u VIBEOS_HOST_JOB_HELD {broker} --kind compile -- sleep .2 && \
+                     touch '{}'",
+                    f.0.join(format!("parent-{n}")).display()
+                ))
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let mut end = test_budget::fixed(Duration::from_secs(60));
+    for (n, mut p) in parents.into_iter().enumerate() {
+        loop {
+            if let Some(status) = p.try_wait().unwrap() {
+                assert!(status.success(), "parent {n}: {status}");
+                break;
+            }
+            end.check(|| format!("parent {n} never finished: a deadlock"));
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let children: Vec<&str> = log.lines().filter(|l| l.contains("\"nested_in\":")).collect();
+    assert_eq!(children.len(), 8, "{log}");
+    assert!(
+        children.iter().all(|c| c.contains("\"cpu_lent_by\":")),
+        "every child ran on its waiting parent's slot:\n{log}"
+    );
+}
+
+/// A `--cpus <cpus> --grow` lint of `class` on an 8-slot host, until `release-<name>` appears.
+/// Its shell writes the width it started at and the ticket it is given to `<name>.width`.
+fn spawn_growing(f: &Fixture, class: &str, cpus: &str, name: &str) -> Child {
+    growing(f, class, cpus, name).spawn().unwrap()
+}
+fn growing(f: &Fixture, class: &str, cpus: &str, name: &str) -> Command {
+    let mut command = f.command();
+    command
+        .env("VIBEOS_HOST_JOB_SLOTS", "8")
+        .env("VIBEOS_JOB_CLASS", class)
+        .args(["--kind", "lint", "--cpus", cpus, "--grow", "--", "sh", "-c"])
+        .arg(format!(
+            "echo \"$VIBEOS_HOST_JOB_CPUS ${{VIBEOS_HOST_JOB_TICKET:-none}}\" > '{0}.width'; touch '{0}'; \
+             while test ! -f '{1}'; do sleep .02; done",
+            f.0.join(name).display(),
+            f.0.join(format!("release-{name}")).display()
+        ));
+    command
+}
+/// The width a growing job started at, and the ticket it reads its width from.
+fn growing_ticket(f: &Fixture, name: &str) -> (String, PathBuf) {
+    let line = fs::read_to_string(f.0.join(format!("{name}.width"))).unwrap();
+    let (width, ticket) = line.trim().split_once(' ').unwrap();
+    (width.into(), ticket.into())
+}
+/// The number at the start of `key`'s value, or of its list.
+fn field(body: &str, key: &str) -> Option<usize> {
+    let value = body.split_once(&format!("\"{key}\":"))?.1.trim_start_matches('[');
+    value.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
+}
+/// None too while the ticket is half written: it is rewritten in place.
+fn ticket_field(ticket: &PathBuf, key: &str) -> Option<usize> {
+    let body = fs::read_to_string(ticket).ok()?;
+    body.ends_with('}').then(|| field(&body, key))?
+}
+fn wait_weight(ticket: &PathBuf, want: usize) {
+    let mut end = test_budget::fixed(Duration::from_secs(20));
+    while ticket_field(ticket, "cpu_weight") != Some(want) {
+        end.check(|| format!("weight {want}: {:?}", fs::read_to_string(ticket)));
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+/// Which of the 8 slot files somebody holds, whatever the tickets say.
+fn locked_slots(f: &Fixture) -> Vec<usize> {
+    unsafe extern "C" {
+        fn flock(fd: i32, op: i32) -> i32;
+    }
+    use std::os::fd::AsRawFd;
+    (0..8)
+        .filter(|i| {
+            fs::File::open(f.0.join(format!("job-cpu-{i:03}")))
+                .is_ok_and(|file| unsafe { flock(file.as_raw_fd(), 2 | 4) } != 0)
+        })
+        .collect()
+}
+
+/// A narrowed job takes the slots that free up while it runs, after the jobs that wait for them,
+/// and its ticket never names a slot it has not locked.
+#[test]
+fn a_narrowed_job_grows_into_slots_nobody_waits_for() {
+    let f = Fixture::new();
+    let mut others: Vec<Child> =
+        (0..7).map(|i| spawn_class(&f, "interactive", "compile", "1", &format!("o{i}"))).collect();
+    for i in 0..7 {
+        f.wait(&format!("o{i}"));
+    }
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1");
+    // Two jobs wait for the first two slots that free up: they get them, not the lint.
+    let mut next: Vec<Child> =
+        (0..2).map(|i| spawn_class(&f, "interactive", "compile", "1", &format!("n{i}"))).collect();
+    thread::sleep(Duration::from_millis(200));
+    f.release("o0", &mut others[0]);
+    f.release("o1", &mut others[1]);
+    f.wait("n0");
+    f.wait("n1");
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(1), "no slot was left over");
+    // Nobody waits for these five; it asked for four in all.
+    for i in 2..7 {
+        f.release(&format!("o{i}"), &mut others[i]);
+    }
+    wait_weight(&ticket, 4);
+    let body = fs::read_to_string(&ticket).unwrap();
+    let slots = body.split_once("\"cpu_slots\":[").unwrap().1.split_once(']').unwrap().0;
+    let slots: Vec<usize> = slots.split(',').map(|s| s.parse().unwrap()).collect();
+    let locked = locked_slots(&f);
+    assert_eq!(slots.len(), 4);
+    assert!(slots.iter().all(|slot| locked.contains(slot)), "{slots:?} of {locked:?}");
+    assert_eq!(locked.len(), 6, "its four and the two that waited: {locked:?}");
+    f.release("lint", &mut lint);
+    f.release("n0", &mut next[0]);
+    f.release("n1", &mut next[1]);
+    assert_eq!(locked_slots(&f), Vec::<usize>::new());
+    let metrics = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let line = metrics.lines().find(|l| l.contains("cpu_grown_from")).expect("the run's record");
+    assert_eq!((field(line, "cpu_grown_from"), field(line, "cpu_weight")), (Some(1), Some(4)));
+}
+
+/// A job that starts narrow reserves, from the start, for the width it may grow to: the peak of
+/// its command's wide runs, which narrow runs (and an older broker's record of them) leave alone.
+#[test]
+fn a_narrow_start_reserves_for_the_wide_run_it_may_become() {
+    let f = Fixture::new();
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    assert_eq!(growing_ticket(&f, "lint"), ("4".into(), "none".into()), "alone: full width");
+    f.release("lint", &mut lint);
+    let log = fs::read_to_string(f.0.join("job-metrics.jsonl")).unwrap();
+    let key = log.split("\"profile_key\":\"").nth(1).unwrap().split('"').next().unwrap();
+    let profiles = f.0.join("memory-profiles");
+    let wide = profiles.join(".wide").join(key);
+    let line = fs::read_to_string(&wide).unwrap();
+    let [_, width, at, later] = line.trim().split(' ').collect::<Vec<_>>()[..] else {
+        panic!("{line}")
+    };
+    assert_eq!((width, later), ("4", "0"), "{line}");
+    fs::write(&wide, format!("400000 4 {at} 0\n")).unwrap();
+    fs::write(profiles.join(key), "1000\n").unwrap();
+    for name in ["lint", "release-lint", "lint.width"] {
+        fs::remove_file(f.0.join(name)).unwrap();
+    }
+
+    // Not `spawn_class`: any job may dispatch, by its own budget, and those have 128 MiB.
+    let mut others: Vec<Child> =
+        (0..7).map(|i| spawn_growing(&f, "interactive", "1", &format!("o{i}"))).collect();
+    for i in 0..7 {
+        f.wait(&format!("o{i}"));
+    }
+    // By its profile now, not the fixture's fixed estimate.
+    let mut lint = growing(&f, "interactive", "1-4", "lint")
+        .env_remove("VIBEOS_HOST_JOB_MEMORY_MIB")
+        .spawn()
+        .unwrap();
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1");
+    let reserved = 400000 + 400000 / 4 + 64 * 1024;
+    assert_eq!(ticket_field(&ticket, "memory_kib"), Some(reserved));
+    for (i, other) in others.iter_mut().enumerate() {
+        f.release(&format!("o{i}"), other);
+    }
+    wait_weight(&ticket, 4);
+    assert_eq!(ticket_field(&ticket, "memory_kib"), Some(reserved), "grown, on the same reservation");
+    f.release("lint", &mut lint);
+    let after = fs::read_to_string(&wide).unwrap();
+    assert!(after.contains(&format!("400000 4 {at} 0\n")), "a grown run ages nothing: {after}");
+}
+
+/// Beside a gate a lane job grows only as far as a new lane job could start: not into the reserve.
+#[test]
+fn a_lane_job_does_not_grow_into_the_landing_reserve() {
+    let f = Fixture::new();
+    let mut gate = spawn_class(&f, "integration", "compile", "1", "gate");
+    let mut lanes: Vec<Child> =
+        (0..3).map(|i| spawn_class(&f, "interactive", "compile", "1", &format!("l{i}"))).collect();
+    f.wait("gate");
+    for i in 0..3 {
+        f.wait(&format!("l{i}"));
+    }
+    let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+    f.wait("lint");
+    let (width, ticket) = growing_ticket(&f, "lint");
+    assert_eq!(width, "1", "lanes hold four of eight, their most beside a gate");
+    thread::sleep(Duration::from_millis(2500));
+    assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(1), "three slots free, all reserved");
+    f.release("l0", &mut lanes[0]);
+    wait_weight(&ticket, 2);
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(ticket_field(&ticket, "cpu_weight"), Some(2), "one lane slot came free");
+    f.release("gate", &mut gate);
+    wait_weight(&ticket, 4);
+    for i in 1..3 {
+        f.release(&format!("l{i}"), &mut lanes[i]);
+    }
+    f.release("lint", &mut lint);
+}
+
+/// Killed at any moment, a grown job leaves nothing behind: its guardian holds every slot, so the
+/// first pass after its death finds them all free and its ticket gone.
+#[test]
+fn a_grown_job_killed_gives_every_slot_back() {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    // Spread over a growth step (one a second), so some kills land before it and some after.
+    for delay in [0, 300, 900, 1000, 1100, 1700] {
+        let f = Fixture::new();
+        let mut other = spawn_class(&f, "interactive", "lint", "4", "other");
+        let mut fill = spawn_class(&f, "interactive", "lint", "3", "fill");
+        f.wait("other");
+        f.wait("fill");
+        let mut lint = spawn_growing(&f, "interactive", "1-4", "lint");
+        f.wait("lint");
+        let (width, ticket) = growing_ticket(&f, "lint");
+        assert_eq!(width, "1");
+        f.release("other", &mut other);
+        thread::sleep(Duration::from_millis(delay));
+        let guardian = loop {
+            if let Some(pid) = ticket_field(&ticket, "guardian_pid") {
+                break pid as i32;
+            }
+        };
+        assert_eq!(unsafe { kill(guardian, 9) }, 0);
+        let _ = lint.wait();
+        // Four slots only a dead lint could still hold, beside `fill`'s three.
+        let mut after = spawn_class(&f, "interactive", "lint", "4", "after");
+        f.wait("after");
+        assert_eq!(locked_slots(&f).len(), 7, "killed after {delay} ms");
+        assert!(!ticket.exists(), "killed after {delay} ms");
+        fs::write(f.0.join("release-lint"), "").unwrap();
+        f.release("after", &mut after);
+        f.release("fill", &mut fill);
+    }
+}
+
+/// A job that got its full width, or never asked to grow, is told of no ticket to follow.
+#[test]
+fn only_a_narrowed_growing_job_is_given_its_ticket() {
+    let f = Fixture::new();
+    let mut full = spawn_growing(&f, "interactive", "4", "full");
+    f.wait("full");
+    let line = fs::read_to_string(f.0.join("full.width")).unwrap();
+    assert_eq!(line.trim(), "4 none");
+    f.release("full", &mut full);
 }

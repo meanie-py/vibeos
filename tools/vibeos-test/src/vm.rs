@@ -144,6 +144,26 @@ fn child_exited(pid: u32) -> Result<bool> {
     Ok(unsafe { info.si_pid() } != 0)
 }
 
+/// The variables the VM's guardian and QEMU are given, each for a reason:
+/// - PATH and LD_LIBRARY_PATH find QEMU, its libraries and powershell.exe, which the guardian
+///   runs to end a Windows QEMU; HOME and TMPDIR are where QEMU puts temporary overlays;
+/// - G_MESSAGES_DEBUG and QEMU_* (QEMU_MODULE_DIR) are what the QEMU binaries name themselves;
+/// - LANG and LC_* decide how Windows programs' output is decoded;
+/// - WSL* (WSL_INTEROP, WSLENV) let a WSL process start a Windows one;
+/// - VIBEOS_* are this repo's own.
+///
+/// No display or sound: every VM started here has `-display none` (`winref --show` opens a
+/// window, but starts its QEMU itself). The owner file names what was
+/// withheld, so that a VM that misses a variable can be told from one that fails otherwise.
+fn guest_host_needs(name: &str) -> bool {
+    let named = matches!(
+        name,
+        "PATH" | "LD_LIBRARY_PATH" | "HOME" | "TMPDIR" | "LANG" | "G_MESSAGES_DEBUG"
+    ) || ["LC_", "QEMU_", "WSL", "VIBEOS_"].iter().any(|prefix| name.starts_with(prefix));
+    // Whatever a later name is for, a secret is never a VM's business.
+    named && !["TOKEN", "KEY", "SECRET", "PASS", "CREDENTIAL"].iter().any(|word| name.to_ascii_uppercase().contains(word))
+}
+
 /// Independent guardian survives API-server SIGTERM/SIGKILL. QEMU is its private
 /// session leader and remains unreaped until group cleanup is complete, reserving
 /// the numeric group identity through signals. Only the recorded UID is touched
@@ -192,13 +212,6 @@ pub fn guardian_worker(descriptor: &Path) -> Result<u8> {
         .stderr(File::create(&stderr)?);
     if let Some(cwd) = config["cwd"].as_str().filter(|s| !s.is_empty()) {
         command.current_dir(cwd);
-    }
-    if let Some(e) = config["env"].as_object() {
-        for (k, v) in e {
-            if let Some(v) = v.as_str() {
-                command.env(k, v);
-            }
-        }
     }
     let guardian = std::process::id();
     unsafe {
@@ -345,6 +358,33 @@ fn default_boot_timeout() -> f64 {
 /// savevm/loadvm move the guest's whole RAM through QEMU; far past the interactive QMP deadline
 /// on a large guest under host load, so they get their own.
 pub const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(600);
+/// A snapshot name no image holds; see `Vm::load_snapshot`.
+const FLUSH_SNAPSHOT: &str = "vibeos-tb-flush";
+/// How the error of a broken serial line starts; smoke finds a payload boot's class by it.
+pub const SERIAL_LOST: &str = "serial reader stopped";
+
+/// Judge `info jit` taken on the stopped guest right after a loadvm: TCG must hold no
+/// translated code, since all of it was made from the RAM that loadvm just replaced.
+fn check_translations_discarded(info_jit: &str) -> Result<()> {
+    // KVM and WHPX translate nothing, so there is nothing to go stale.
+    if info_jit.contains("only available with accel=tcg") {
+        return Ok(());
+    }
+    let count = info_jit
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix("TB count")?.trim().parse::<u64>().ok());
+    match count {
+        Some(0) => Ok(()),
+        Some(n) => Err(Error::new(format!(
+            "loadvm left stale code: QEMU still holds {n} translated blocks of the RAM it replaced, \
+             so the guest would execute old pages. See Vm::load_snapshot."
+        ))),
+        None => Err(Error::new(format!(
+            "loadvm: cannot tell whether QEMU discarded its translated code; `info jit` said: {}",
+            info_jit.trim()
+        ))),
+    }
+}
 fn default_qmp_timeout() -> f64 {
     10.0
 }
@@ -373,6 +413,10 @@ pub struct VmConfig {
     pub common_args: Vec<String>,
     #[serde(default)]
     pub disk_args: Vec<String>,
+    /// VIBEOS_QEMU_EXTRA_ARGS, appended after everything else so they can name any bus the
+    /// rig declared (see config.rs).
+    #[serde(default)]
+    pub extra_args: Vec<String>,
     #[serde(default)]
     pub network_args: Vec<String>,
     #[serde(default)]
@@ -418,34 +462,133 @@ pub struct VmConfig {
     #[serde(default)]
     pub required_milestones: Vec<String>,
 }
+/// The host side of one guestfwd. Windows' localhost relay sometimes accepts QEMU's connection
+/// and drops it without it ever reaching the listener in WSL, or takes 100 s over it, so QEMU
+/// gets this VM's own address (`backend::own_ip`). QEMU connects once, at launch, and a lost
+/// connection left the guestfwd dead for the whole boot; `reconnect-ms` makes it try again. It
+/// also makes the first connection in the background, and QEMU drops what the guest sends before
+/// there is one:
+/// `Vm::release_guest` keeps the guest paused until then.
+///
+/// Windows launches only: `reconnect-ms` needs QEMU 9.2, and the Linux QEMU here (8.2.2) refuses
+/// it. The Linux launch keeps `cmd:cat`, which has no connection to lose.
+fn guestfwd_chardev(id: &str, host: &str, port: u16) -> String {
+    format!("socket,id={id},host={host},port={port},server=off,reconnect-ms=500")
+}
+/// How long the guest stays paused for its guestfwds' connections; the relay has stalled for 31 s.
+const GUESTFWD_WAIT: Duration = Duration::from_secs(90);
+/// What the echo logs in `dir` say about QEMU's own connections: empty on a clean run. A
+/// connection Windows dropped never reached the server, so a rescue by `reconnect-ms` shows as a
+/// first connection well after the other guestfwds', which QEMU opens together at launch.
+pub fn guestfwd_notes(dir: &Path) -> Vec<String> {
+    let mut logs: Vec<(String, Vec<f64>)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let id = name.split_once("_echo-")?.1.strip_suffix(".log")?.to_owned();
+            let accepted = fs::read_to_string(e.path())
+                .ok()?
+                .lines()
+                .filter(|l| l.contains(": accepted from "))
+                .filter_map(|l| l.strip_prefix("[+")?.split_once(']')?.0.trim().parse().ok())
+                .collect();
+            Some((id, accepted))
+        })
+        .collect();
+    logs.sort_by(|a, b| a.0.cmp(&b.0));
+    let launch = logs
+        .iter()
+        .filter_map(|l| l.1.first())
+        .copied()
+        .fold(f64::INFINITY, f64::min);
+    // QEMU opens them within about a second of its launch.
+    let stalled = (launch.is_finite() && launch > 5.0)
+        .then(|| format!("guestfwds: the first connection took {launch:.1} s"));
+    stalled
+        .into_iter()
+        .chain(logs.iter().filter_map(|(id, accepted)| match accepted.as_slice() {
+            [] => Some(format!("guestfwd {id}: never connected")),
+            [first, ..] if first - launch > 0.3 => Some(format!(
+                "guestfwd {id}: rescued by reconnect, {:.1} s after the others connected",
+                first - launch
+            )),
+            [_] => None,
+            many => Some(format!(
+                "guestfwd {id}: {} connections, reconnected",
+                many.len()
+            )),
+        }))
+        .collect()
+}
 struct EchoServer {
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
     port: u16,
+    connected: Arc<AtomicBool>,
+}
+/// Whether every server in `echo` has its connection, waiting up to `limit` for them.
+fn all_connected(echo: &[EchoServer], limit: Duration) -> bool {
+    let end = Instant::now() + limit;
+    loop {
+        if echo.iter().all(|e| e.connected.load(Ordering::Acquire)) {
+            return true;
+        }
+        if Instant::now() >= end {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 impl EchoServer {
-    fn new() -> Result<Self> {
+    /// `log` records what reached the host side of a guestfwd and what went back. When the
+    /// guest reports a lost echo, this is what tells a request that never left QEMU from a
+    /// reply that never returned to the guest.
+    fn new(log: &Path) -> Result<Self> {
+        let log = Arc::new(fs::File::create(log)?);
+        let start = Instant::now();
+        let note = move |conn: usize, what: std::fmt::Arguments<'_>| {
+            let line = format!(
+                "[+{:9.3}] conn {conn}: {what}\n",
+                start.elapsed().as_secs_f64()
+            );
+            let _ = (&*log).write_all(line.as_bytes());
+        };
         let listener = std::net::TcpListener::bind(("0.0.0.0", 0))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
+        let connected = Arc::new(AtomicBool::new(false));
+        let seen = connected.clone();
         let h = thread::spawn(move || {
+            let mut conn = 0usize;
             while !flag.load(Ordering::Acquire) {
                 match listener.accept() {
-                    Ok((mut stream, _)) => {
+                    Ok((mut stream, peer)) => {
+                        conn += 1;
+                        seen.store(true, Ordering::Release);
                         let closed = flag.clone();
+                        let note = note.clone();
                         thread::spawn(move || {
+                            note(conn, format_args!("accepted from {peer}"));
                             let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
                             let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
                             let mut buf = [0u8; 65536];
                             while !closed.load(Ordering::Acquire) {
                                 match stream.read(&mut buf) {
-                                    Ok(0) => break,
+                                    Ok(0) => {
+                                        note(conn, format_args!("peer closed"));
+                                        break;
+                                    }
                                     Ok(n) => {
-                                        if stream.write_all(&buf[..n]).is_err() {
+                                        note(conn, format_args!("received {n} bytes"));
+                                        if let Err(e) = stream.write_all(&buf[..n]) {
+                                            note(conn, format_args!("write failed: {e}"));
                                             break;
                                         }
+                                        note(conn, format_args!("echoed {n} bytes"));
                                     }
                                     Err(e)
                                         if matches!(
@@ -453,7 +596,10 @@ impl EchoServer {
                                             std::io::ErrorKind::WouldBlock
                                                 | std::io::ErrorKind::TimedOut
                                         ) => {}
-                                    Err(_) => break,
+                                    Err(e) => {
+                                        note(conn, format_args!("read failed: {e}"));
+                                        break;
+                                    }
                                 }
                             }
                         });
@@ -469,6 +615,7 @@ impl EchoServer {
             stop,
             thread: Some(h),
             port,
+            connected,
         })
     }
 }
@@ -486,6 +633,8 @@ pub struct Vm {
     pub serial: SerialClient,
     pub qmp: QmpClient,
     pub boot_output: String,
+    /// `wait_for_boot` ran, so `stop` keeps the debug console for its grader.
+    booted: bool,
     pub launch_timings: BTreeMap<String, f64>,
     pub gdb_host: String,
     pub gdb_port: u16,
@@ -501,6 +650,8 @@ pub struct Vm {
     lock: Option<PathBuf>,
     admission: Option<Admission>,
     echo: Vec<EchoServer>,
+    /// QEMU was started paused, for `release_guest` to let go.
+    held: bool,
     sock_dir: tempfile::TempDir,
     detached: bool,
     pending_media: bool,
@@ -593,6 +744,7 @@ impl Vm {
             serial: SerialClient::new(),
             qmp: QmpClient::new(),
             boot_output: String::new(),
+            booted: false,
             launch_timings: BTreeMap::new(),
             gdb_host: "127.0.0.1".into(),
             gdb_port,
@@ -608,6 +760,7 @@ impl Vm {
             lock: None,
             admission: None,
             echo: Vec::new(),
+            held: false,
             sock_dir,
             detached: false,
             pending_media,
@@ -755,7 +908,11 @@ impl Vm {
             thread::sleep(Duration::from_millis(20));
         }
     }
-    fn make_command(&mut self, accel: &str) -> Result<Vec<String>> {
+    fn make_command(
+        &mut self,
+        accel: &str,
+        prepared: Option<backend::PreparedMedia>,
+    ) -> Result<Vec<String>> {
         self.serial = SerialClient::new();
         self.qmp = QmpClient::new();
         self.echo.clear();
@@ -772,7 +929,13 @@ impl Vm {
         }
         let mut common = self.config.common_args.clone();
         let serial = self.serial_args();
-        let mut arch = self.config.arch_args.clone();
+        let (mut arch, staged_disks) = match prepared {
+            Some(media) => {
+                media.validate()?;
+                (media.arch, Some(media.disks))
+            }
+            None => (self.config.arch_args.clone(), None),
+        };
         let (network, ports) = crate::config::network_args_with(
             &self.config.arch,
             self.config.backend == "windows-host",
@@ -795,7 +958,8 @@ impl Vm {
                 None => {
                     let ser = self.sock_dir.path().join("serial.sock");
                     self.serial.listen(&ser)?;
-                    format!("socket,id=ser0,path={},server=off", ser.display())
+                    let copy = self.serial_copy();
+                    format!("socket,id=ser0,path={},server=off,logfile={},logappend=off", ser.display(), copy.display())
                 }
             };
             let mut cmd = vec![
@@ -835,6 +999,7 @@ impl Vm {
                 ]);
             }
             cmd.extend(arch);
+            cmd.extend(self.config.extra_args.clone());
             return crate::config::apply_stress_knobs(&cmd, &self.config.arch, &self.config.env);
         }
         let host = self.config.windows["host_addr"]
@@ -872,18 +1037,33 @@ impl Vm {
             .as_ref()
             .ok_or("Windows staging is not prepared")?
             .clone();
-        arch = crate::config::acpitable_relative(&backend::stage_media_paths(&arch, &staging)?);
-        let disks = backend::stage_media_paths(&self.config.disk_args, &staging)?;
+        let disks = if let Some(disks) = staged_disks {
+            disks
+        } else {
+            arch = backend::stage_media_paths(&arch, &staging)?;
+            backend::stage_media_paths(&self.config.disk_args, &staging)?
+        };
+        arch = crate::config::acpitable_relative(&arch);
         if !is_arm {
             arch = backend::rewrite_accel(&arch, accel, &self.config.arch, &self.config.env);
         }
         let (arch, ids) = backend::rewrite_netdev(&arch, "gf")?;
         let mut echo = Vec::new();
+        // Straight to this VM, not through the relay behind 127.0.0.1, which loses connections.
+        let echo_host = if host == "127.0.0.1" {
+            backend::own_ip()?
+        } else {
+            host.clone()
+        };
         for id in ids {
-            let server = EchoServer::new()?;
+            let log = self
+                .config
+                .live_log
+                .with_file_name(format!("{}_echo-{id}.log", self.config.arch));
+            let server = EchoServer::new(&log)?;
             echo.extend([
                 "-chardev".into(),
-                format!("socket,id={id},host={host},port={},server=off", server.port),
+                guestfwd_chardev(&id, &echo_host, server.port),
             ]);
             self.echo.push(server);
         }
@@ -901,7 +1081,10 @@ impl Vm {
                     fs::write(&file, b"")?;
                     format!("file,id=ser0,path={}", backend::win_path(&file)?)
                 }
-                None => format!("socket,id=ser0,host={host},port={ser},server=off"),
+                None => {
+                    let copy = backend::win_path(&self.serial_copy())?;
+                    format!("socket,id=ser0,host={host},port={ser},server=off,logfile={copy},logappend=off")
+                }
             },
         ];
         cmd.extend(serial);
@@ -927,8 +1110,17 @@ impl Vm {
                 cmd.push("-S".into());
             }
         }
+        // A checkpoint capture and record/replay own the guest's start themselves.
+        self.held = !echo.is_empty()
+            && !(self.config.gdb && self.config.gdb_wait)
+            && !self.capture_restrict_network
+            && self.env("VIBEOS_QEMU_RR").is_none_or(|v| v.trim().is_empty());
+        if self.held {
+            cmd.push("-S".into());
+        }
         cmd.extend(echo);
         cmd.extend(arch);
+        cmd.extend(backend::stage_media_paths(&self.config.extra_args, &staging)?);
         self.net_host = backend::gateway_ip()?;
         crate::config::apply_stress_knobs(&cmd, &self.config.arch, &self.config.env)
     }
@@ -957,7 +1149,7 @@ impl Vm {
                 c.arg(op);
                 c
             } else {
-                let mut c = Command::new(std::env::current_exe()?);
+                let mut c = Command::new(vibeos_build::process::self_exe()?);
                 c.args(["--diagnostic-worker", op]);
                 c
             };
@@ -1115,11 +1307,26 @@ impl Vm {
         Ok(())
     }
     pub fn start(&mut self) -> Result<Value> {
-        let result = self.start_inner();
+        // Released outside start_inner, whose launch lock keeps every other VM from starting.
+        let result = match self.start_inner() {
+            Ok(_) if self.held => self.release_guest().and_then(|()| self.handles()),
+            started => started,
+        };
         if result.is_err() {
             let _ = self.stop();
         }
         result
+    }
+    /// Let a guest that was started paused run, once the echo servers have their connections. A
+    /// guestfwd that never gets one is its tests' failure to report (and `guestfwd_notes`').
+    fn release_guest(&mut self) -> Result<()> {
+        let waiting = Instant::now();
+        all_connected(&self.echo, GUESTFWD_WAIT);
+        self.launch_timings
+            .insert("guestfwd_wait_seconds".into(), waiting.elapsed().as_secs_f64());
+        self.qmp.execute("cont", json!({}))?;
+        self.held = false;
+        Ok(())
     }
     fn start_inner(&mut self) -> Result<Value> {
         if self.guardian.is_some() {
@@ -1171,6 +1378,7 @@ impl Vm {
             self.config.arch_args = prepared.arch_args;
             self.config.common_args = prepared.common_args;
             self.config.disk_args = prepared.disk_args;
+            self.config.extra_args = prepared.extra_args;
             self.config.serial_args = prepared.serial_args;
             self.pending_media = false;
         }
@@ -1186,6 +1394,23 @@ impl Vm {
                 .tempdir_in(&root)?;
             self.staging = Some(temp.keep());
         }
+        // No port selection outside the handshake. A checkpoint prepares its own
+        // guest, and custom network arguments can introduce file paths between
+        // arch and disk arguments, so keep those on the original path.
+        let mut prepared = match &self.staging {
+            Some(dir)
+                if self.config.backend == "windows-host"
+                    && self.checkpoint.is_null()
+                    && self.config.network_args.is_empty() =>
+            {
+                Some(backend::PreparedMedia::stage(
+                    &self.config.arch_args,
+                    &self.config.disk_args,
+                    dir,
+                )?)
+            }
+            _ => None,
+        };
         self.launch_timings.insert(
             "media_prepare_seconds".into(),
             preparation.elapsed().as_secs_f64(),
@@ -1223,7 +1448,14 @@ impl Vm {
         let launch = Instant::now();
         for attempt in 0..attempts {
             let _ = fs::remove_file(self.sock_dir.path().join("qmp.sock"));
-            let raw_command = self.make_command(&accel)?;
+            // The guardian removes staging on stop. Even an all-readonly guest
+            // needs its private directory back for serial and launch files.
+            if attempt > 0 {
+                if let Some(dir) = &self.staging {
+                    fs::create_dir_all(dir)?;
+                }
+            }
+            let raw_command = self.make_command(&accel, prepared.take())?;
             if self.capture_restrict_network {
                 let (template, media) = crate::checkpoint::validate_template(&raw_command)?;
                 self.capture_plan = json!({"argv":template,"media":media});
@@ -1235,12 +1467,20 @@ impl Vm {
             };
             let owner = self.config.owner_pid;
             let server = std::process::id();
-            let descriptor = json!({"argv":command,"cwd":self.staging.as_ref().map(|p|p.to_string_lossy().into_owned()).unwrap_or_default(),"env":self.config.env,"owner_pid":owner,"owner_tick":tick(owner).ok_or("VM client owner is not alive")?,"server_pid":server,"server_tick":tick(server).ok_or("VM API owner is not alive")?,"deadline":now()+self.config.max_lifetime,"status":self.status,"stderr":self.stderr,"uid":self.uid,"stop":false,"detached":false,"retain_staging_until_release":self.capture_restrict_network || self.retain_staging || !self.checkpoint.is_null(),"staging":self.staging,"lease_fds":self.admission.as_ref().map(Admission::inherited_fds).unwrap_or_default()});
+            let mut given: BTreeMap<String, String> = std::env::vars().collect();
+            given.extend(self.config.env.clone());
+            let withheld: Vec<String> = given.keys().filter(|name| !guest_host_needs(name)).cloned().collect();
+            given.retain(|name, _| guest_host_needs(name));
+            let descriptor = json!({"env_withheld":withheld,"argv":command,"cwd":self.staging.as_ref().map(|p|p.to_string_lossy().into_owned()).unwrap_or_default(),"owner_pid":owner,"owner_tick":tick(owner).ok_or("VM client owner is not alive")?,"server_pid":server,"server_tick":tick(server).ok_or("VM API owner is not alive")?,"deadline":now()+self.config.max_lifetime,"status":self.status,"stderr":self.stderr,"uid":self.uid,"stop":false,"detached":false,"retain_staging_until_release":self.capture_restrict_network || self.retain_staging || !self.checkpoint.is_null(),"staging":self.staging,"lease_fds":self.admission.as_ref().map(Admission::inherited_fds).unwrap_or_default()});
             atomic_json(&self.descriptor, &descriptor)?;
             let mut guard = Command::new(std::env::current_exe()?);
             guard
                 .arg("vm-guardian")
                 .arg(&self.descriptor)
+                // Directly, and never through the descriptor: that file stays in the run
+                // folder, and 3,002 of them held the session's messaging token (2026-12-22).
+                .env_clear()
+                .envs(&given)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(
@@ -1416,6 +1656,15 @@ impl Vm {
             _ => self.config.work_dir.join("serial.log"),
         })
     }
+    /// QEMU's own log of the serial line. Read only when the connection breaks: QEMU goes on
+    /// writing here what it then no longer sends.
+    fn serial_copy(&self) -> PathBuf {
+        let dir = match &self.staging {
+            Some(staging) if self.config.backend == "windows-host" => staging,
+            _ => &self.config.work_dir,
+        };
+        dir.join("serial.copy")
+    }
     pub fn handles(&self) -> Result<Value> {
         Ok(
             json!({"serial_file":self.serial_file(),"argv":read_json(&self.descriptor).ok().and_then(|v|v.get("argv").cloned()).unwrap_or_else(||json!([])),"qemu_pid":self.pid,"gdb_host":self.gdb_host,"gdb_port":self.gdb_port,"net_host":self.net_host,"win_uid":self.uid,"staging":self.staging,"live_log":self.config.live_log,"launch_timings":self.launch_timings,"boot_output":self.boot_output,"config":self.config,"network":self.network,"capture_plan":self.capture_plan,"admission":self.admission.as_ref().map(Admission::receipt)}),
@@ -1485,9 +1734,18 @@ impl Vm {
         }
     }
     pub fn poll_serial(&mut self, timeout: f64) -> Result<String> {
-        let out = self.serial.read_available(dur(timeout)?)?;
+        let mut out = self.serial.read_available(dur(timeout)?)?;
         if out.is_empty() {
             if let Some(code) = self.poll_exit()? {
+                // The copy is looked at only now and then: take what QEMU wrote at its end.
+                if self.serial.on_copy().is_some() {
+                    self.serial.set_external_alive(false);
+                    let mut ended = || Ok(false);
+                    out = self.serial.read_available_with_probe(Duration::from_secs(5), Some(&mut ended))?;
+                    if !out.is_empty() {
+                        return Ok(out);
+                    }
+                }
                 // The owner records WHY it stopped QEMU; a lifetime-cap SIGTERM otherwise reads
                 // as a bare "-15" and nobody can tell it from a crash (batch 214).
                 let reason = read_json(&self.status)
@@ -1499,23 +1757,109 @@ impl Vm {
                     None => Error::new(format!("QEMU exited with code {code}")),
                 });
             }
+            if let Some(why) = self.serial.stopped() {
+                self.serial_go_on(&why)?;
+            }
         }
         Ok(out)
     }
+    /// QEMU's own view of the serial line: `disconnected:tcp:...` once the connection is gone.
+    fn serial_line(&mut self) -> Result<String> {
+        let all = self.qmp.execute("query-chardev", json!({}))?;
+        let line = all["return"].as_array().into_iter().flatten().find(|c| c["label"] == "ser0");
+        Ok(line.and_then(|c| c["filename"].as_str()).unwrap_or("not listed").to_owned())
+    }
+    /// The reader ended: go on from QEMU's own copy, or say what is wrong. An exiting QEMU closes the serial line too, but its
+    /// monitor first: one that still answers there runs on, and what its guest prints is lost
+    /// on the line (QEMU drops it without a word). Batch 524's appstorm32 then looked like a hung guest for
+    /// five minutes, while the sweep went on.
+    fn serial_go_on(&mut self, why: &str) -> Result<()> {
+        let line = self.serial_line();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while line.is_err() && Instant::now() < deadline {
+            if let Some(code) = self.poll_exit()? {
+                return Err(Error::new(format!("QEMU exited with code {code}")));
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        let qemu = match line {
+            Ok(line) => format!("QEMU still runs and has the line as {line}"),
+            Err(e) => format!("QEMU has not exited, and its monitor does not answer ({})", e.message),
+        };
+        let copy = self.serial_copy();
+        let windows = self.config.backend == "windows-host";
+        if let Err(e) = self.serial.continue_from_copy(&copy, windows, why) {
+            return Err(Error::new(format!("{SERIAL_LOST}: {why}; {qemu}. What the guest printed since is lost, so this says nothing about the guest (no going on from QEMU's own copy: {})", e.message))
+                .with_kind("SerialLost"));
+        }
+        // Counted from these files: smoke turns each into a warning (`serial_copy_stage`).
+        let note = json!({"arch":self.config.arch,"why":why,"qemu":qemu,"at":chrono::Local::now().to_rfc3339()});
+        eprintln!("[serial] connection lost, continued from QEMU's copy: {why}; {qemu}");
+        atomic_json(&self.beside_live_log("serial-copy.json"), &note)
+    }
+    /// Wait for the boot marker, and leave what a later grader needs beside the live log:
+    /// `<arch>_boot.json` here and `<arch>_debugcon.bin` at `stop` (payload_boot.rs).
     pub fn wait_for_boot(&mut self) -> Result<String> {
-        let result = if self.config.boot_marker.is_empty() {
-            self.serial.read_until_idle(
-                Duration::from_secs(5),
-                dur(self.config.boot_timeout)?,
-                self.config.min_boot_bytes,
-            )
-        } else {
-            self.serial
-                .read_until(&self.config.boot_marker, dur(self.config.boot_timeout)?)
+        let started = Instant::now();
+        let mut silent = None;
+        let result = self.wait_for_boot_marker(&mut silent);
+        let missing: Vec<_> = self
+            .config
+            .required_milestones
+            .iter()
+            .filter(|m| !self.boot_output.contains(m.as_str()))
+            .collect();
+        self.booted = true;
+        // Not fatal here: a grader that finds no record fails the run itself.
+        if let Err(e) = atomic_json(
+            &self.beside_live_log("boot.json"),
+            &json!({"arch":self.config.arch,"reached":result.is_ok(),"seconds":started.elapsed().as_secs_f64(),
+                "silent_seconds":silent,"missing_milestones":missing,
+                "error":result.as_ref().err().map(|e| e.message.clone())}),
+        ) {
+            eprintln!("cannot record the boot: {}", e.message);
+        }
+        result
+    }
+    fn beside_live_log(&self, name: &str) -> PathBuf {
+        self.config
+            .live_log
+            .with_file_name(format!("{}_{name}", self.config.arch))
+    }
+    /// `silent`: how long the guest had printed nothing when the wait failed, read before the
+    /// hang capture spends its own seconds.
+    fn wait_for_boot_marker(&mut self, silent: &mut Option<f64>) -> Result<String> {
+        let end = Instant::now() + dur(self.config.boot_timeout)?;
+        let result = loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let result = if self.config.boot_marker.is_empty() {
+                self.serial.read_until_idle(
+                    Duration::from_secs(5),
+                    left,
+                    self.config.min_boot_bytes,
+                )
+            } else {
+                self.serial.read_until(&self.config.boot_marker, left)
+            };
+            // A failed wait has taken nothing, so the next one starts at the same place.
+            match (&result, self.serial.ended()) {
+                (Err(_), Some(why)) if self.poll_exit()?.is_none() => {
+                    match self.serial_go_on(&why) {
+                        Ok(()) => continue,
+                        Err(e) if e.kind.as_deref() == Some("SerialLost") => {
+                            self.boot_output = self.serial.partial_output.clone();
+                            return Err(e);
+                        }
+                        Err(_) => break result,
+                    }
+                }
+                _ => break result,
+            }
         };
         match result {
             Ok(s) => self.boot_output = s,
             Err(e) => {
+                *silent = Some(self.serial.snapshot().1.as_secs_f64());
                 self.boot_output = self.serial.partial_output.clone();
                 if e.message.to_ascii_lowercase().contains("closed") {
                     let deadline = Instant::now() + Duration::from_millis(250);
@@ -1584,13 +1928,36 @@ impl Vm {
         }
         Ok(())
     }
+    /// The only door to `loadvm`: load `name`, leave the guest STOPPED and return the reply.
+    ///
+    /// Never send `stop` and then `loadvm`. QEMU 10.2 and later discard TCG's translated code in
+    /// a state-change hook that `loadvm` reaches only by stopping a RUNNING guest; on a stopped
+    /// one the hook is skipped, and the vCPUs go on executing code translated from whatever each
+    /// frame held before the load (services.exe ran a csrsrv.dll page that way).
+    ///
+    /// So a `loadvm` of a name that does not exist does the stopping: it fires the hook, fails,
+    /// and leaves the guest stopped. That also lets the serial drain run on a quiet guest, and a
+    /// checkpoint compare registers before anything executes. Older QEMU discards the code in
+    /// the real load instead; the check after it holds for both.
+    pub fn load_snapshot(&mut self, name: &str) -> Result<String> {
+        // The hook needs a running guest; a caller may hand us a paused one (`-S`, a debugger).
+        self.qmp.hmp("cont")?;
+        let reply = self
+            .qmp
+            .hmp_with_timeout(&format!("loadvm {FLUSH_SNAPSHOT}"), SNAPSHOT_TIMEOUT)?;
+        if reply.trim().is_empty() {
+            return Err(Error::new(format!("a snapshot named {FLUSH_SNAPSHOT} exists; it must not")));
+        }
+        self.drain_paused()?;
+        let reply = self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)?;
+        if !reply.contains("Error") {
+            check_translations_discarded(&self.qmp.hmp("info jit")?)?;
+        }
+        Ok(reply)
+    }
     pub fn restore_snapshot(&mut self, name: &str) -> Result<()> {
         validate_snapshot(name)?;
-        self.qmp.hmp("stop")?;
-        let result = (|| {
-            self.drain_paused()?;
-            self.qmp.hmp_with_timeout(&format!("loadvm {name}"), SNAPSHOT_TIMEOUT)
-        })();
+        let result = self.load_snapshot(name);
         let resumed = self.qmp.hmp("cont");
         let result = result?;
         resumed?;
@@ -1641,11 +2008,7 @@ impl Vm {
             .into()
     }
     fn guest_clock(&mut self) -> String {
-        let base: u64 = if self.config.arch.starts_with("i386") {
-            0xffdf0000
-        } else {
-            0xfffff78000000000
-        };
+        let base: u64 = 0xfffff78000000000;
         let body = self.diagnostic_hmp(&format!("x /3wx 0x{:x}", base + 8));
         let words = monitor_words(&body);
         if words.len() < 3 {
@@ -1756,15 +2119,143 @@ impl Vm {
         }
         Ok(chunks.join("\n\n") + "\n")
     }
+    /// Every guest thread, for a hang whose thread is on no CPU (`thread_dump`); amd64 only.
+    /// The VM is stopped for the walk, so the lists cannot move under it.
+    fn capture_guest_threads(&mut self) -> String {
+        if !self.config.arch.starts_with("amd64") {
+            return String::new();
+        }
+        // A CPU caught in user mode shows the user GS, not its KPCR: let it run on and look again.
+        let mut kpcrs = std::collections::BTreeMap::new();
+        let mut cpus = 0;
+        let mut stopped = false;
+        for _ in 0..40 {
+            if stopped {
+                let _ = self.qmp.hmp("cont");
+                thread::sleep(Duration::from_millis(50));
+            }
+            stopped = self.qmp.hmp("stop").is_ok();
+            let registers = self.diagnostic_hmp("info registers -a");
+            cpus = crate::verdict::cpu_pcs(&registers).len();
+            for (cpu, gs) in crate::verdict::cpu_gs_bases(&registers) {
+                if let Ok(base) = u64::from_str_radix(&gs, 16) {
+                    if base >= 0xffff_8000_0000_0000 {
+                        kpcrs.insert(cpu, base);
+                    }
+                }
+            }
+            if cpus == 0 || kpcrs.len() >= cpus {
+                break;
+            }
+        }
+        let clock = self.diagnostic_hmp("x /2wx 0xfffff78000000008");
+        let now = match monitor_words(&clock)[..] {
+            [low, high, ..] => Some(high << 32 | low),
+            _ => None,
+        };
+        let kpcrs: Vec<(u64, u64)> = kpcrs.into_iter().collect();
+        let report = crate::thread_dump::report(
+            &mut |at, words| {
+                let body = self.qmp.hmp(&format!("x /{words}gx 0x{at:x}")).ok()?;
+                let read = monitor_words(&body);
+                (read.len() == words).then_some(read)
+            },
+            &kpcrs,
+            cpus,
+            now,
+        );
+        if stopped {
+            let _ = self.qmp.hmp("cont");
+        }
+        format!("\n{report}\n")
+    }
+    /// Save a stalled payload's guest RAM (the guest's RAM size, ~550 MB at the default) and
+    /// return its path. A thread dump says who waits, not for whom: the event's owner and the
+    /// user stacks are only in RAM, and a rare stall is gone once the VM stops.
+    fn save_guest_ram(&mut self) -> Result<PathBuf> {
+        let root = PathBuf::from(self.env("VIBEOS_HANG_RAM_DIR").unwrap_or(HANG_RAM_DIR));
+        let dir = root.join(self.repo.file_name().unwrap_or_default());
+        fs::create_dir_all(&dir)?;
+        let free = vibeos_build::diskspace::free_bytes(&dir)?;
+        if free < HANG_RAM_MIN_FREE {
+            return Err(Error::new(format!(
+                "{} has {} GiB free, under the {} GiB floor",
+                dir.display(),
+                free >> 30,
+                HANG_RAM_MIN_FREE >> 30
+            )));
+        }
+        prune_ram_images(&dir, HANG_RAM_KEEP - 1)?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let path = dir.join(format!("{}-{stamp}-{}.elf", self.config.arch, self.uid));
+        let target = if self.config.backend == "windows-host" {
+            crate::backend::win_path(&path)?
+        } else {
+            path.display().to_string()
+        };
+        // HMP reports a failed dump in its answer, not as an error.
+        let answer = self
+            .qmp
+            .hmp_with_timeout(&format!("dump-guest-memory {target}"), Duration::from_secs(180));
+        let problem = match answer {
+            Ok(text) if text.trim().is_empty() => return Ok(path),
+            Ok(text) => format!("QEMU: {}", text.trim()),
+            Err(e) => e.message,
+        };
+        let _ = fs::remove_file(&path);
+        Err(Error::new(problem))
+    }
+    /// `VIBEOS_HOLD_ON_HANG=<secs>`: keep the hung VM alive that long after its state is saved,
+    /// answering monitor commands appended to `<dir>/hold.cmd` in `<dir>/hold.out`. Creating
+    /// `<dir>/hold.release` ends it. The monitor belongs to this process, so a file is how
+    /// anyone else reaches it, on every backend.
+    fn hold_on_hang(&mut self, dir: &Path) {
+        let Some(secs) = self
+            .env("VIBEOS_HOLD_ON_HANG")
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|s| *s > 0)
+        else {
+            return;
+        };
+        let (cmd, out) = (dir.join("hold.cmd"), dir.join("hold.out"));
+        eprintln!("[hold] hung VM kept for {secs}s: append monitor commands to {}, read {}, create hold.release to end", cmd.display(), out.display());
+        let deadline = Instant::now() + Duration::from_secs(secs);
+        let mut done = 0;
+        while Instant::now() < deadline && !dir.join("hold.release").exists() {
+            let text = fs::read_to_string(&cmd).unwrap_or_default();
+            // Only whole lines: the last one may still be being written.
+            let whole = text.rfind('\n').map_or("", |i| &text[..i]);
+            for line in whole.lines().skip(done).map(str::to_owned).collect::<Vec<_>>() {
+                done += 1;
+                let answer = if line.trim() == "threads" {
+                    self.capture_guest_threads()
+                } else {
+                    self.diagnostic_hmp(line.trim())
+                };
+                let written = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&out)
+                    .and_then(|mut f| writeln!(f, "> {line}\n{answer}"));
+                if let Err(e) = written {
+                    eprintln!("[hold] cannot write {}: {e}", out.display());
+                }
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+    }
     pub fn save_hang_state(&mut self, phase: &str) -> Result<String> {
         let first = self
             .capture_cpu_state()
             .unwrap_or_else(|e| format!("<capture failed: {}>\n", e.message));
-        self.hang_cpu_state = first.clone();
+        let threads1 = self.capture_guest_threads();
         thread::sleep(Duration::from_secs(5));
         let second = self
             .capture_cpu_state()
             .unwrap_or_else(|e| format!("<resample failed: {}>\n", e.message));
+        let threads2 = self.capture_guest_threads();
         let pcs1 = crate::verdict::cpu_pcs(&first);
         let pcs2 = crate::verdict::cpu_pcs(&second);
         let clock = |s: &str| -> Option<u64> {
@@ -1794,7 +2285,18 @@ impl Vm {
         } else {
             format!("FAULT-LOOP — kernel execution at user PC {faults:?}; {verdict}")
         };
-        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{verdict}\n\n=== first sample ===\n{first}\n=== resample (5s later) ===\n{second}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
+        let serial = {
+            let (text, age, _) = self.serial.snapshot();
+            let reader = match (self.serial.ended(), self.serial.on_copy()) {
+                (Some(why), _) => why,
+                (None, Some(why)) => format!("on QEMU's copy, since {why}"),
+                (None, None) => "running".into(),
+            };
+            let line = self.serial_line().unwrap_or_else(|e| format!("<{}>", e.message));
+            format!("serial: reader {reader}; {} bytes, the last {:.0}s ago; QEMU has the line as {line}", text.chars().count(), age.as_secs_f64())
+        };
+        let text=format!("phase: {phase}\narch: {}\nsmp: {}\nboot_timeout: {}\n{serial}\n{verdict}\n\n=== first sample ===\n{first}{threads1}\n=== resample (5s later) ===\n{second}{threads2}",self.config.arch,self.env("VIBEOS_QEMU_SMP").unwrap_or("1"),self.config.boot_timeout);
+        self.hang_cpu_state = format!("{serial}\n{first}");
         let mut dirs = vec![self.config.work_dir.clone()];
         if let Some(dir) = self.env("VIBEOS_ARTIFACT_DIR") {
             dirs.push(PathBuf::from(dir));
@@ -1806,7 +2308,19 @@ impl Vm {
                 eprintln!("cannot persist hang CPU state: {e}");
             }
         }
-        Ok(first)
+        let dir = self
+            .env("VIBEOS_ARTIFACT_DIR")
+            .map_or_else(|| self.config.work_dir.clone(), PathBuf::from);
+        if hang_wants_ram(phase, self.env("VIBEOS_HANG_RAM")) {
+            let note = match self.save_guest_ram() {
+                Ok(path) => format!("guest RAM saved: {}", path.display()),
+                Err(e) => format!("guest RAM NOT saved: {}", e.message),
+            };
+            eprintln!("[hang] {note}");
+            let _ = fs::write(dir.join("guest-ram.txt"), note + "\n");
+        }
+        self.hold_on_hang(&dir);
+        Ok(self.hang_cpu_state.clone())
     }
     pub fn read_debugcon(&self) -> Result<Vec<u8>> {
         let path = if self.config.backend == "windows-host" {
@@ -1940,15 +2454,19 @@ impl Vm {
         })?;
         fs::create_dir_all(&dir)?;
         let out = Path::new(&dir).join("usbdisk.qcow2");
-        let status = std::process::Command::new("qemu-img")
+        let done = std::process::Command::new("qemu-img")
             .args(["convert", "-U", "-O", "qcow2"])
             .arg(&src)
             .arg(&out)
-            .status()?;
-        if !status.success() {
+            .stdin(std::process::Stdio::null())
+            .output()?;
+        if !done.status.success() {
+            // qemu-img's own words: a bare exit status lost them (gate MxMpvN, stor:i386).
             return Err(Error::new(format!(
-                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed: {status}",
-                src.display()
+                "VIBEOS_QEMU_USB_STICK_KEEP: qemu-img convert {} failed ({}): {}",
+                src.display(),
+                done.status,
+                String::from_utf8_lossy(&done.stderr).trim()
             )));
         }
         Ok(())
@@ -1959,6 +2477,15 @@ impl Vm {
         }
         // Before the stop: a confirmed Windows stop removes the staging dir the stick lives in.
         let kept = self.keep_usb_stick();
+        if std::mem::take(&mut self.booted) {
+            // The kernel's last words when it panics are here and nowhere else.
+            if let Err(e) = self
+                .read_debugcon()
+                .and_then(|raw| Ok(fs::write(self.beside_live_log("debugcon.bin"), raw)?))
+            {
+                eprintln!("cannot keep the debug console: {}", e.message);
+            }
+        }
         let result = self.stop_attempt();
         kept?;
         if result.is_ok() {
@@ -2344,7 +2871,12 @@ impl VmManager {
             "vm_qmp_wait_event" => json!(vm.qmp.wait_event(text("name")?, dur(timeout())?)?),
             "vm_save_snapshot" => {
                 vm.save_snapshot(a["name"].as_str().unwrap_or("ready"))?;
-                Value::Null
+                // The boot output AS OF the snapshot: save_snapshot drained what the guest
+                // printed between the boot marker and `stop` into it. Every later loadvm
+                // resumes after those bytes, so a caller holding the wait_for_boot copy has
+                // lost them for good (6Lc7Fl: modrun's first case, printed in that window,
+                // graded "not on the media" live and PASS from the saved serial).
+                json!(vm.boot_output)
             }
             "vm_restore_snapshot" => {
                 vm.restore_snapshot(a["name"].as_str().unwrap_or("ready"))?;
@@ -2398,6 +2930,30 @@ impl VmManager {
     }
 }
 
+/// Where stalls leave guest RAM, one directory per worktree: Windows QEMU can write there and
+/// it is not the build disk. `VIBEOS_HANG_RAM_DIR` moves it, `VIBEOS_HANG_RAM=0` turns it off.
+const HANG_RAM_DIR: &str = "/mnt/c/temp/vibeos-hang-ram";
+const HANG_RAM_KEEP: usize = 5;
+const HANG_RAM_MIN_FREE: u64 = 50 << 30;
+/// Delete all but the newest `keep` images in `dir`.
+fn prune_ram_images(dir: &Path, keep: usize) -> Result<()> {
+    let mut images = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|e| e == "elf") {
+            images.push((fs::metadata(&path)?.modified()?, path));
+        }
+    }
+    images.sort();
+    for (_, path) in images.iter().rev().skip(keep) {
+        fs::remove_file(path)?;
+    }
+    Ok(())
+}
+/// Only a payload's stall: boot timeouts are common under load, and each image is ~550 MB.
+fn hang_wants_ram(phase: &str, setting: Option<&str>) -> bool {
+    phase.starts_with("payload ") && setting != Some("0")
+}
 fn monitor_words(body: &str) -> Vec<u64> {
     let body = body.split_once(':').map(|(_, s)| s).unwrap_or(body);
     regex::Regex::new(r"0x([0-9a-fA-F]+)")
@@ -2405,4 +2961,134 @@ fn monitor_words(body: &str) -> Vec<u64> {
         .captures_iter(body)
         .filter_map(|c| u64::from_str_radix(&c[1], 16).ok())
         .collect()
+}
+
+#[cfg(test)]
+mod echo_log_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_newest_ram_images_are_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..7u64 {
+            let f = File::create(dir.path().join(format!("{i}.elf"))).unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1000 - i)).unwrap();
+        }
+        File::create(dir.path().join("note.txt")).unwrap();
+        prune_ram_images(dir.path(), 4).unwrap();
+        let mut left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["0.elf", "1.elf", "2.elf", "3.elf", "note.txt"]);
+    }
+    #[test]
+    fn only_a_payload_stall_saves_guest_ram() {
+        let stall = "payload wow64winetest: no \"[APITEST-SWEEP] \" line for 300s";
+        assert!(hang_wants_ram(stall, None));
+        assert!(!hang_wants_ram(stall, Some("0")));
+        assert!(!hang_wants_ram("boot-wait timeout", None));
+    }
+
+    #[test]
+    fn a_vm_is_given_what_it_needs_and_never_a_secret() {
+        for name in ["PATH", "TMPDIR", "WSL_INTEROP", "WSLENV", "LC_ALL", "QEMU_MODULE_DIR", "VIBEOS_QEMU_RR"] {
+            assert!(guest_host_needs(name), "{name}");
+        }
+        for name in ["CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID", "VIBEOS_X_TOKEN", "VIBEOS_API_KEY", "QEMU_SECRET", "WSL_PASSWORD", "VIBEOS_token", "LC_CREDENTIALS", "PATHS"] {
+            assert!(!guest_host_needs(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_guestfwd_reconnects_when_its_connection_is_dropped() {
+        let arg = guestfwd_chardev("gf2", "127.0.0.1", 34369);
+        assert!(arg.starts_with("socket,id=gf2,host=127.0.0.1,port=34369,server=off"), "{arg}");
+        assert!(arg.contains(",reconnect-ms="), "{arg}");
+    }
+
+    #[test]
+    fn an_echo_server_answers_on_the_address_windows_gets() {
+        let Ok(ip) = backend::own_ip() else {
+            return; // a host without a default route
+        };
+        assert!(!ip.starts_with("127."), "{ip}");
+        let dir = tempfile::tempdir().unwrap();
+        let echo = [EchoServer::new(&dir.path().join("echo.log")).unwrap()];
+        let _client = std::net::TcpStream::connect((ip.as_str(), echo[0].port)).unwrap();
+        assert!(all_connected(&echo, Duration::from_secs(20)));
+    }
+
+    #[test]
+    fn the_echo_logs_tell_a_rescue_from_a_clean_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let put = |id: &str, text: &str| {
+            fs::write(dir.path().join(format!("amd64-uefi-net_echo-{id}.log")), text).unwrap()
+        };
+        let conn = |at: &str, n: u32| format!("[+{at:>9}] conn {n}: accepted from 127.0.0.1:44922\n");
+        put("gf0", &(conn("1.107", 1) + "[+   23.974] conn 1: received 24 bytes\n"));
+        put("gf1", &conn("1.108", 1));
+        put("gf2", &conn("1.107", 1));
+        assert!(guestfwd_notes(dir.path()).is_empty());
+        put("gf0", "");
+        put("gf1", &(conn("1.108", 1) + &conn("9.500", 2)));
+        put("gf2", &conn("1.640", 1));
+        assert_eq!(
+            guestfwd_notes(dir.path()),
+            [
+                "guestfwd gf0: never connected",
+                "guestfwd gf1: 2 connections, reconnected",
+                "guestfwd gf2: rescued by reconnect, 0.5 s after the others connected",
+            ]
+        );
+        // 20261222-113320-tmU141: all three were late, so none was later than the others.
+        put("gf0", &conn("31.625", 1));
+        put("gf1", &conn("31.634", 1));
+        put("gf2", &conn("31.618", 1));
+        assert_eq!(
+            guestfwd_notes(dir.path()),
+            ["guestfwds: the first connection took 31.6 s"]
+        );
+    }
+
+    #[test]
+    fn the_guest_waits_until_every_guestfwd_has_connected() {
+        let dir = tempfile::tempdir().unwrap();
+        let echo: Vec<EchoServer> = (0..2)
+            .map(|i| EchoServer::new(&dir.path().join(format!("{i}.log"))).unwrap())
+            .collect();
+        let _first = std::net::TcpStream::connect(("127.0.0.1", echo[0].port)).unwrap();
+        assert!(!all_connected(&echo, Duration::from_millis(300)));
+        let port = echo[1].port;
+        let late = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(300));
+            std::net::TcpStream::connect(("127.0.0.1", port)).unwrap()
+        });
+        assert!(all_connected(&echo, Duration::from_secs(20)));
+        late.join().unwrap();
+        assert!(all_connected(&[], Duration::ZERO));
+    }
+
+    #[test]
+    fn the_echo_log_records_both_directions_of_a_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("echo.log");
+        let server = EchoServer::new(&log).unwrap();
+        let mut client = std::net::TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+        client.write_all(b"probe").unwrap();
+        let mut reply = [0u8; 5];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(&reply, b"probe");
+        drop(client);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut text = String::new();
+        while !text.contains("peer closed") && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+            text = fs::read_to_string(&log).unwrap();
+        }
+        for want in ["conn 1: accepted", "received 5 bytes", "echoed 5 bytes", "peer closed"] {
+            assert!(text.contains(want), "{want:?} missing from {text:?}");
+        }
+    }
 }

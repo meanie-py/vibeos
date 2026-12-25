@@ -1,0 +1,161 @@
+# wow64winetest -- Wine conformance suites as x86 GUESTS: the stock i386 winetest exes named in
+# suites.txt (user32, msxml3 and the portwinetest set, from the i386 test tree, build-i386-tests:
+# build.sh says why) and the i386 apitest sweep runner, run under native WoW64 on amd64. It is
+# `wow64-wine:amd64`, the second lane that replaces booting the i386 kernel (x64-primary-plan.md,
+# Cut plan P2): a 32-bit regression in user32, gdi32, ntdll, a ported Wine DLL or the WoW64
+# layer itself turns it red. Add a suite to suites.txt plus a binaries entry below.
+#   ./vibeos-cli build --arch i386 --test-tree --winetests <suites.txt, comma-joined>
+#   VIBEOS_PAYLOAD=wow64winetest ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload wow64winetest
+# Graded by ratchet-amd64.txt: one `result <suite> <subtest> PASS` line per subtest that passes
+# (the sweep's own verdict line, exit code 0); a listed subtest that fails or never reports is a
+# regression, a new pass is reported as a win to add. The failing subtests are held to their count
+# of `Test failed` lines, and one that starts running 0 tests fails. The sweep runs from bin, outside
+# system32, so the exe's imports resolve from syswow64, which carries the shipping i386 DLLs.
+name: wow64winetest
+description: Wine's user32, msxml3 and portwinetest suites, the i386 builds, under WoW64 on amd64 (the post-i386 32-bit user-mode lane)
+arches: [amd64]
+
+# The files whose changes this lane tests: `vibeos-cli land` reminds a branch that touches one.
+# A directory ends in `/`; vibeos-test fails if a path is gone.
+covers:
+  - sdk/lib/rust/user32-rust/
+  - sdk/lib/rust/user32_vista-rust/
+  - sdk/lib/rust/win32k-rust/
+  - sdk/lib/rust/win32k-kernel-rust/
+  - sdk/lib/rust/wow64-rust/
+  - sdk/lib/rust/wow64cpu-rust/
+  - sdk/include/wine/test.h
+  - sdk/lib/rust/gdi32-rust/
+  - sdk/lib/rust/msxml3-rust/
+  - sdk/lib/rust/pdh-rust/
+  - sdk/lib/rust/wtsapi32-rust/
+  - sdk/lib/rust/imagehlp-rust/
+  - sdk/lib/rust/credui-rust/
+  - sdk/lib/rust/ntdsapi-rust/
+  - sdk/lib/rust/jsproxy-rust/
+  - sdk/lib/rust/sti-rust/
+  - sdk/lib/rust/wmiutils-rust/
+  - sdk/lib/rust/sxs-rust/
+  - sdk/lib/rust/inetmib1-rust/
+  - sdk/lib/rust/twain_32-rust/
+  - sdk/lib/rust/activeds-rust/
+  - sdk/lib/rust/xinput1_3-rust/
+  - sdk/lib/rust/msrle32-rust/
+  - sdk/lib/rust/oledlg-rust/
+  - sdk/lib/rust/propsys-rust/
+  - sdk/lib/rust/cryptnet-rust/
+  - sdk/lib/rust/oleacc-rust/
+  - sdk/lib/rust/hlink-rust/
+  - sdk/lib/rust/shcore-rust/
+  - sdk/lib/rust/mstask-rust/
+  - sdk/lib/rust/msvcrt-crt-rust/
+  - sdk/lib/rust/crt-shared-rust/
+  - sdk/lib/rust/cnt-rust/
+  - sdk/lib/rust/ucrt-rust/
+  - modules/rostests/winetests/msvcrt/
+  - modules/rostests/winetests/ucrtbase/
+  - modules/rostests/winetests/user32/
+  - modules/rostests/winetests/msxml3/
+  - modules/rostests/winetests/pdh/
+  - modules/rostests/winetests/wtsapi32/
+  - modules/rostests/winetests/imagehlp/
+  - modules/rostests/winetests/credui/
+  - modules/rostests/winetests/ntdsapi/
+  - modules/rostests/winetests/jsproxy/
+  - modules/rostests/winetests/sti/
+  - modules/rostests/winetests/wmiutils/
+  - modules/rostests/winetests/sxs/
+  - modules/rostests/winetests/inetmib1/
+  - modules/rostests/winetests/twain_32/
+  - modules/rostests/winetests/activeds/
+  - modules/rostests/winetests/xinput1_3/
+  - modules/rostests/winetests/msrle32/
+  - modules/rostests/winetests/oledlg/
+  - modules/rostests/winetests/propsys/
+  - modules/rostests/winetests/cryptnet/
+  - modules/rostests/winetests/oleacc/
+  - modules/rostests/winetests/hlink/
+  - modules/rostests/winetests/shcore/
+  - modules/rostests/winetests/mstask/
+  - tools/payloads/wow64winetest/
+
+build_hint: "bash tools/payloads/apitest/build.sh i386 && ./vibeos-cli build --arch i386 --test-tree --winetests $(grep -v '^#' tools/payloads/wow64winetest/suites.txt | paste -sd,) && bash tools/payloads/wow64winetest/build.sh amd64"
+# build.sh is a check (it builds nothing): run it on every staging, so a stale test tree is
+# refused rather than shipped.
+rebuild: always
+
+binaries:
+  - src: tools/payloads/apitest/apitest-sweep-{arch}.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/apitest-sweep.exe
+  - src: tools/payloads/wow64winetest/winetest-suites-{arch}.txt
+    dest: bin/apitest-suites.txt
+  - src: tools/payloads/wow64winetest/winetest-skip-{arch}.txt
+    dest: bin/apitest-skip.txt
+  - src: tools/payloads/wow64winetest/cwd.txt
+    dest: bin/apitest-cwd.txt
+  - src: build-i386-tests/modules/rostests/winetests/user32/user32_winetest.exe
+    dest: bin/user32_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/msxml3/msxml3_winetest.exe
+    dest: bin/msxml3_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/pdh/pdh_winetest.exe
+    dest: bin/pdh_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/wtsapi32/wtsapi32_winetest.exe
+    dest: bin/wtsapi32_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/imagehlp/imagehlp_winetest.exe
+    dest: bin/imagehlp_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/credui/credui_winetest.exe
+    dest: bin/credui_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/ntdsapi/ntdsapi_winetest.exe
+    dest: bin/ntdsapi_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/jsproxy/jsproxy_winetest.exe
+    dest: bin/jsproxy_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/sti/sti_winetest.exe
+    dest: bin/sti_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/wmiutils/wmiutils_winetest.exe
+    dest: bin/wmiutils_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/sxs/sxs_winetest.exe
+    dest: bin/sxs_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/inetmib1/inetmib1_winetest.exe
+    dest: bin/inetmib1_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/twain_32/twain_32_winetest.exe
+    dest: bin/twain_32_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/activeds/activeds_winetest.exe
+    dest: bin/activeds_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/xinput1_3/xinput1_3_winetest.exe
+    dest: bin/xinput1_3_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/msrle32/msrle32_winetest.exe
+    dest: bin/msrle32_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/oledlg/oledlg_winetest.exe
+    dest: bin/oledlg_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/propsys/propsys_winetest.exe
+    dest: bin/propsys_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/cryptnet/cryptnet_winetest.exe
+    dest: bin/cryptnet_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/oleacc/oleacc_winetest.exe
+    dest: bin/oleacc_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/hlink/hlink_winetest.exe
+    dest: bin/hlink_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/shcore/shcore_winetest.exe
+    dest: bin/shcore_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/mstask/mstask_winetest.exe
+    dest: bin/mstask_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/msvcrt/msvcrt_winetest.exe
+    dest: bin/msvcrt_winetest.exe
+  - src: build-i386-tests/modules/rostests/winetests/ucrtbase/ucrtbase_winetest.exe
+    dest: bin/ucrtbase_winetest.exe
+
+test:
+  # Without this, winlogon's tour of stock i386 applets runs beside the suites: clipbrd reopens the
+  # clipboard after every change (`user32 edit` then pastes nothing), and the applets' windows
+  # take focus and CPU time.
+  quiet: true
+  launch_marker: "[APITEST-SWEEP] done"
+  launch_drain_secs: 3600
+  launch_idle_secs: 600
+  # The sweep bounds every subtest (120s, +10s kill, +15s pipe join), so 5 minutes without one
+  # of its lines is a stuck sweeper. Unarmed, one held a gate for 68 minutes while the desktop
+  # kept printing (20261221-165628-IwxiJy). Its lines are "[APITEST-SWEEP] ".
+  progress_stall_secs: 300

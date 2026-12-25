@@ -102,8 +102,9 @@ def test_idle_adhoc_triple_and_debug_trees_go_whole(tmp_path):
     for name in ("x86_64-pc-windows-gnu", "debug", "i686-unknown-linux-gnu"):
         unit(root / name / "release", "foo", "a" * 16, age_days=3)
         age_tree(root / name, 3)
-    unit(root / "aarch64-pc-windows-gnullvm" / "release", "foo", "a" * 16, age_days=0.2)
-    age_tree(root / "aarch64-pc-windows-gnullvm", 0.2)
+    # Inside the cargo floor (1h): a loop between two runs keeps it, lock free or not.
+    unit(root / "aarch64-pc-windows-gnullvm" / "release", "foo", "a" * 16, age_days=0.02)
+    age_tree(root / "aarch64-pc-windows-gnullvm", 0.02)
     # CMake-owned dirs are never ad-hoc, however old.
     for name in ("win32k-cargo-win32k_kernel_rust-rustlib", "release"):
         unit(root / name / "release", "foo", "a" * 16, age_days=30)
@@ -141,7 +142,8 @@ def test_prune_trim_dry_run_deletes_nothing(tmp_path, monkeypatch, capsys):
 
 def test_port_staging_trims_idle_targets_and_never_state(tmp_path):
     root = tmp_path / "port"
-    for stem, days in (("idle", 3), ("busy", 0.2)):
+    # "busy" ran 30 min ago: inside the cargo floor (1h).
+    for stem, days in (("idle", 3), ("busy", 0.02)):
         d = root / stem
         (d / "hand").mkdir(parents=True)
         (d / "state.json").write_text("{}")
@@ -152,7 +154,9 @@ def test_port_staging_trims_idle_targets_and_never_state(tmp_path):
     assert [p for p, _ in plan.paths] == [root / "idle" / "target-amd64"]
     freed, failures = trim.apply(root, plan)
     assert failures == 0 and freed > 0
-    assert not (root / "idle" / "target-amd64").exists()
+    # Emptied under cargo's own locks, which stay for any cargo waiting on them.
+    left = [p for p in (root / "idle" / "target-amd64").rglob("*") if p.is_file()]
+    assert [p.name for p in left] == [".cargo-lock"] * len(left)
     assert (root / "idle" / "state.json").exists() and (root / "idle" / "hand").is_dir()
     assert (root / "busy" / "target-amd64").exists()
 
@@ -243,6 +247,7 @@ def test_body_shards_retire_when_no_build_has_acquired_them_for_days(tmp_path):
     held = target / "body-storage-v1-arm64-1e1531d0eeccac08-1-rustlib"
     for shard in (used, idle, held):
         (shard / "release/deps").mkdir(parents=True)
+        (shard / "release/deps/libx.rlib").write_text("x")
         (shard / ".body-storage.lock").write_text("")
     now = 2_000_000_000.0
     old = now - trim.BODY_SHARD_IDLE_SECONDS - 60

@@ -16,6 +16,9 @@ pub mod explorer {
     pub mod util;
     // Tier A (procedural) — translated + integrated 2026-07-04.
     pub mod notifyiconscust;
+    // mediabtns.cpp — CMultimediaBackend, the WinMM mixer behind the volume
+    // keys; a member of taskswnd's CTaskSwitchWnd.
+    pub mod mediabtns;
     pub mod rshell;
     pub mod shellservice;
     pub mod startmnu;
@@ -83,6 +86,3 @@ pub mod explorer {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}

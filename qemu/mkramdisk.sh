@@ -507,7 +507,11 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             # Roots-only literal scan, NOT --library-literals: that adds ~25 MB
             # (stripped) on top of the guest headroom the image is sized with.
-            CLOSURE=$(python3 "$PROJECT_DIR/tools/fex/wow64-closure.py" \
+            # --no-strip + this ramdisk's own strip pass: build-i386's boot/stripped twins
+            # exist only once i386's livecd target has run, which a `build --usermode` tree
+            # never does (x64-primary-plan.md cut step 2). Taking them when present and raw
+            # files otherwise made the staged bytes depend on whether i386 built its media.
+            CLOSURE=$(python3 "$PROJECT_DIR/tools/fex/wow64-closure.py" --no-strip \
                           --build-dir "$PROJECT_DIR/build-i386" "$TESTGUI32") || {
                 echo "[!] VIBEOS_FEX=1: SysWOW64 import closure is INCOMPLETE (see above)."
                 echo "[!]   Refusing to stage a partial set — a half-bound module crashes"
@@ -516,8 +520,11 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             }
             echo "$CLOSURE" | while IFS=$'\t' read -r name path; do
                 [ -n "$name" ] || continue
-                mcopy -o -i "$RAMDISK_IMG" "$path" "::/reactos/syswow64/$name"
-            done
+                twin=$("$PROJECT_DIR/tools/build-infra" strip-cd-media --file "$path" \
+                    --cache "$STRIP_CACHE" --objcopy "$STRIP_OBJCOPY") || {
+                    echo "[!] VIBEOS_FEX=1: stripping $path failed"; exit 1; }
+                mcopy -o -i "$RAMDISK_IMG" "$twin" "::/reactos/syswow64/$name" || exit 1
+            done || exit 1
             echo "[*]   staged $(echo "$CLOSURE" | wc -l) SysWOW64 modules"
             # testgui.exe — the M11 guest: a STOCK, unmodified ReactOS i386 GUI
             # app (real msvcrt CRT startup, real import table, real window +
@@ -525,6 +532,18 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             # gaps; this one can't dodge anything.
             echo "[*] VIBEOS_FEX=1 — staging syswow64/testgui.exe (M11 stock-binary guest)"
             mcopy -o -i "$RAMDISK_IMG" "$TESTGUI32" ::/reactos/syswow64/testgui.exe
+            # syswow64/cmd.exe: a 32-bit process that runs a `.bat` or `cmd /c` names
+            # system32\cmd.exe, and WoW64 redirects that here (spawn32 rung 15 grades it).
+            # Its imports are already in the closure above (measured: 189 modules either
+            # way). The amd64 livecd stages every system32 program's twin
+            # (--system32-twins); this ramdisk does not yet, at ~250 MB of guest RAM (owed,
+            # x64-primary-plan.md).
+            CMD32="$PROJECT_DIR/build-i386/base/shell/cmd/cmd.exe"
+            if [ -f "$CMD32" ]; then
+                mcopy -o -i "$RAMDISK_IMG" "$CMD32" ::/reactos/syswow64/cmd.exe
+            else
+                fex_soft "VIBEOS_FEX=1: i386 cmd.exe missing - spawn32 rung 15 will fail"
+            fi
             # The NATIVE arm64 build of the same app, into system32. This is the
             # A/B control: same source, same user32-rust, one running native and
             # one under WoW64. Without it there is no way to tell a WoW64 bug
@@ -671,6 +690,15 @@ if [ "${VIBEOS_FEX:-0}" = "1" ]; then
             echo "[*] VIBEOS_FEX=1 — staging syswow64/spawn32.exe (process-creation guest)"
             mmd -i "$RAMDISK_IMG" ::/reactos/syswow64 2>/dev/null || true
             mcopy -o -i "$RAMDISK_IMG" "$SPAWN32" ::/reactos/syswow64/spawn32.exe
+            # rung 16's DOS/16-bit images, beside spawn32 and spawn64 (build-hello-compute.sh).
+            for V in vdmdos.com vdmmz.exe vdmne16.exe; do
+                if [ -f "$PROJECT_DIR/build-fex-hello/$V" ]; then
+                    mcopy -o -i "$RAMDISK_IMG" "$PROJECT_DIR/build-fex-hello/$V" "::/reactos/syswow64/$V"
+                    mcopy -o -i "$RAMDISK_IMG" "$PROJECT_DIR/build-fex-hello/$V" "::/reactos/system32/$V"
+                else
+                    fex_soft "VIBEOS_FEX=1: $V not built - spawn32/spawn64 rung 16 will fail"
+                fi
+            done
         else
             fex_soft "VIBEOS_FEX=1: spawn32.exe not built ($SPAWN32) — that ladder rung will not run"
         fi

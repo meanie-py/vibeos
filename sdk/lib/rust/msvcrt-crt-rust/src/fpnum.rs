@@ -117,6 +117,10 @@ const WEOF: u16 = 0xFFFF;
 /// `strtod_scanf_ctx` (scanf.h:151-196), which is a fourth implementation of this same
 /// get/unget pair — one that can also *fail* (`ctx.err`).
 pub(crate) trait CharSrc {
+    /// scanf's float syntax, which differs from strtod's in two ways on Windows: `d` is
+    /// not an exponent letter, and an exponent with no digits stays consumed ("1e+x" reads
+    /// 1 and leaves "x") where strtod gives it back.
+    const SCANF: bool = false;
     /// # Safety
     /// The cursor must point into a NUL-terminated string.
     unsafe fn get(&mut self) -> u16;
@@ -188,16 +192,6 @@ impl CharSrc for WStrSrc {
 
 // ── fpnum_double (string.c:365-477) ───────────────────────────────────────────
 
-/// The four-line `struct fpnum` literal `I10_OUTPUT` builds by hand before calling
-/// `fpnum_double`, exported for `string_l`. An adapter rather than `pub(crate)` on
-/// `FpNum`/`FpMod`/`fpnum_double`: the round mode is not a free choice — `I10_OUTPUT`
-/// is the only caller outside the parser and it always wants `FP_ROUND_EVEN`, so
-/// pinning it here keeps the enum private and the call site unable to get it wrong.
-pub(crate) fn ld80_fpnum_double(sign: i32, exp: i32, m: u64, d: &mut f64) -> i32 {
-    let mut num = fpnum(sign, exp, m, RoundEven);
-    fpnum_double(&mut num, d)
-}
-
 /// scanf.h:416-418 — the `%f` arm's two calls, as one adapter:
 ///
 /// ```c
@@ -207,8 +201,7 @@ pub(crate) fn ld80_fpnum_double(sign: i32, exp: i32, m: u64, d: &mut f64) -> i32
 ///
 /// The `fpnum_double` return (ERANGE) is discarded exactly as the C discards it — scanf
 /// sets no errno for an out-of-range `%f`. An adapter rather than `pub(crate)` on the
-/// pair, for the same reason as `ld80_fpnum_double`: `FpNum`, `FpMod` and the round mode
-/// stay private and the call site cannot get the `ldouble` flag wrong (scanf always
+/// pair: `FpNum`, `FpMod` and the round mode stay private and the call site cannot get the `ldouble` flag wrong (scanf always
 /// passes FALSE).
 ///
 /// `cur` is an out-param, not a return: a Rust-ABI `-> f64` hard-errors on the no-SSE
@@ -588,7 +581,10 @@ unsafe fn fpnum_parse_bnum<S: CharSrc>(
 
     // exponent. NOTE msvcrt accepts 'd'/'D' as well as 'e'/'E' — a Fortran-ism it has
     // never dropped.
-    if nch == b'e' as u16 || nch == b'E' as u16 || nch == b'd' as u16 || nch == b'D' as u16 {
+    if nch == b'e' as u16
+        || nch == b'E' as u16
+        || !S::SCANF && (nch == b'd' as u16 || nch == b'D' as u16)
+    {
         let mut e: i32 = 0;
         let mut sg: i32 = 1;
 
@@ -631,10 +627,12 @@ unsafe fn fpnum_parse_bnum<S: CharSrc>(
             if nch != WEOF {
                 s.unget();
             }
-            if found_sign {
+            if !S::SCANF {
+                if found_sign {
+                    s.unget();
+                }
                 s.unget();
             }
-            s.unget();
         }
     } else if nch != WEOF {
         s.unget();
@@ -941,14 +939,17 @@ pub unsafe extern "C" fn strtod(str_: *const u8, end: *mut *mut u8) -> f64 {
     _strtod_l(str_, end, core::ptr::null_mut())
 }
 
+/// `atof`: a range error is not reported and errno is left alone, as on Windows (string.c
+/// went through `strtod`, which clears errno and sets ERANGE).
 #[no_mangle]
 pub unsafe extern "C" fn atof(str_: *const u8) -> f64 {
-    _strtod_l(str_, core::ptr::null_mut(), core::ptr::null_mut())
+    _atof_l(str_, core::ptr::null_mut())
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn _atof_l(str_: *const u8, locale: *mut c_void) -> f64 {
-    _strtod_l(str_, core::ptr::null_mut(), locale)
+    let mut err = 0;
+    strtod_helper(str_, core::ptr::null_mut(), locale, &mut err)
 }
 
 /// `_atoflt_l`. Note it reports UNDERFLOW off the *float* (`value->f`, after the
@@ -1001,15 +1002,30 @@ pub unsafe extern "C" fn _atodbl(value: *mut CrtDouble, str_: *mut u8) -> i32 {
 
 // ── the wide family (wcs.c:558-604) ───────────────────────────────────────────
 
-/// `_wcstod_l`. Deliberately NOT a call to `strtod_helper`-with-a-wide-source: the C
-/// wrote this one out separately and it differs — **there is no `*_errno() = 0` up
-/// front.** Transcribe the file you are replacing, not the one next to it.
 #[no_mangle]
 pub unsafe extern "C" fn _wcstod_l(
     str_: *const u16,
     end: *mut *mut u16,
     locale: *mut c_void,
 ) -> f64 {
+    wcstod_helper(str_, end, locale, core::ptr::null_mut())
+}
+
+/// The wide `strtod_helper`, with the same `perr` rule. `_wcstod_l` clears errno on entry
+/// like `_strtod_l`: Windows does (wcs.c left it out).
+#[inline]
+unsafe extern "C" fn wcstod_helper(
+    str_: *const u16,
+    end: *mut *mut u16,
+    locale: *mut c_void,
+    perr: *mut i32,
+) -> f64 {
+    if !perr.is_null() {
+        *perr = 0;
+    } else {
+        *crate::_errno() = 0;
+    }
+
     if !crate::check_pmt(!str_.is_null()) {
         if !end.is_null() {
             *end = core::ptr::null_mut();
@@ -1035,7 +1051,9 @@ pub unsafe extern "C" fn _wcstod_l(
 
     let mut ret = 0.0f64;
     let err = fpnum_double(&mut fp, &mut ret);
-    if err != 0 {
+    if !perr.is_null() {
+        *perr = err;
+    } else if err != 0 {
         *crate::_errno() = err;
     }
     ret
@@ -1055,12 +1073,13 @@ pub unsafe extern "C" fn wcstod(str_: *const u16, end: *mut *mut u16) -> f64 {
 
 #[no_mangle]
 pub unsafe extern "C" fn _wtof(str_: *const u16) -> f64 {
-    _wcstod_l(str_, core::ptr::null_mut(), core::ptr::null_mut())
+    _wtof_l(str_, core::ptr::null_mut())
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn _wtof_l(str_: *const u16, locale: *mut c_void) -> f64 {
-    _wcstod_l(str_, core::ptr::null_mut(), locale)
+    let mut err = 0;
+    wcstod_helper(str_, core::ptr::null_mut(), locale, &mut err)
 }
 
 // ── the 80-bit family (string.c:1517-1587) ────────────────────────────────────
@@ -1116,9 +1135,18 @@ pub unsafe extern "C" fn __STRINGTOLD_L(
     }
 
     let mut v = WineBrokenLdouble::default();
+    let exp = fp.exp;
     let err = fpnum_ldouble(&mut fp, &mut v);
     if err != 0 {
-        ret = if v.x80[2] & 0x7fff != 0 { 2 } else { 1 };
+        // Windows reports 1 only when the exponent is out of its range altogether. A value
+        // that merely rounds to zero, such as 1.82e-4951, is a plain 0.
+        ret = if v.x80[2] & 0x7fff != 0 {
+            2
+        } else if exp < -(1 << LDBL_EXP_BITS) {
+            1
+        } else {
+            0
+        };
     }
 
     // memcpy(value_, value, sizeof(*value_)) — 10 of the 12 bytes. See the type docs.

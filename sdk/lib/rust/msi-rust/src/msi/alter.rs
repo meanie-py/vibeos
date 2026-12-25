@@ -3,7 +3,7 @@ use core::ffi::c_void;
 
 // ---- file-scope preamble (translated) ----
 // @c2rust file-scope data (compiler-exact tables/statics)
-static mut alter_ops: MSIVIEWOPS = unsafe {
+static mut alter_ops: MSIVIEWOPS =
     tagMSIVIEWOPS {
         fetch_int: Some(
             ALTER_fetch_int as unsafe extern "C" fn(*mut tagMSIVIEW, UINT, UINT, *mut UINT) -> UINT,
@@ -47,8 +47,7 @@ static mut alter_ops: MSIVIEWOPS = unsafe {
         add_column: None,
         sort: None,
         drop: None,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(msidb);  -- debug channel declaration, handled by the crate's DPRINT macros
 

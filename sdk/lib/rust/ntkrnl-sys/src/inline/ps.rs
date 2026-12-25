@@ -2,6 +2,7 @@
 
 use crate::base::*;
 use crate::ddk;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 // ============================================================================
 // PspSetCrossThreadFlag / PspSetProcessFlag / PspClearProcessFlag
@@ -9,26 +10,26 @@ use crate::ddk;
 
 /// PspSetCrossThreadFlag — InterlockedOr on Thread->CrossThreadFlags.
 #[inline]
-pub unsafe fn PspSetCrossThreadFlag(thread: ddk::PETHREAD, flag: ULONG) {
+pub unsafe fn PspSetCrossThreadFlag(thread: ddk::PETHREAD, flag: ULONG) -> i32 {
     let flags_ptr = core::ptr::addr_of_mut!((*thread).__bindgen_anon_7.CrossThreadFlags) as *mut i32;
     let atomic = core::sync::atomic::AtomicI32::from_ptr(flags_ptr);
-    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst);
+    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst)
 }
 
-/// PspSetProcessFlag — InterlockedOr on Process->Flags.
+/// PspSetProcessFlag — InterlockedOr on Process->Flags, so it returns the previous flags.
 #[inline]
-pub unsafe fn PspSetProcessFlag(process: ddk::PEPROCESS, flag: ULONG) {
+pub unsafe fn PspSetProcessFlag(process: ddk::PEPROCESS, flag: ULONG) -> i32 {
     let flags_ptr = core::ptr::addr_of_mut!((*process).__bindgen_anon_2.Flags) as *mut i32;
     let atomic = core::sync::atomic::AtomicI32::from_ptr(flags_ptr);
-    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst);
+    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst)
 }
 
 /// PspClearProcessFlag — InterlockedAnd on Process->Flags with ~Flag.
 #[inline]
-pub unsafe fn PspClearProcessFlag(process: ddk::PEPROCESS, flag: ULONG) {
+pub unsafe fn PspClearProcessFlag(process: ddk::PEPROCESS, flag: ULONG) -> i32 {
     let flags_ptr = core::ptr::addr_of_mut!((*process).__bindgen_anon_2.Flags) as *mut i32;
     let atomic = core::sync::atomic::AtomicI32::from_ptr(flags_ptr);
-    atomic.fetch_and(!(flag as i32), core::sync::atomic::Ordering::SeqCst);
+    atomic.fetch_and(!(flag as i32), core::sync::atomic::Ordering::SeqCst)
 }
 
 // ============================================================================
@@ -64,8 +65,8 @@ const PSP_MAX_CREATE_PROCESS_NOTIFY: usize = 64; // nolint: shadowed-c-define
 const PSP_MAX_LOAD_IMAGE_NOTIFY: usize = 64; // nolint: shadowed-c-define
 
 extern "C" {
-    static mut PspThreadNotifyRoutineCount: ULONG;
-    static mut PspProcessNotifyRoutineCount: ULONG;
+    static PspThreadNotifyRoutineCount: AtomicU32;
+    static PspProcessNotifyRoutineCount: AtomicU32;
     static mut PspThreadNotifyRoutine: [ddk::EX_CALLBACK; PSP_MAX_CREATE_THREAD_NOTIFY];
     static mut PspProcessNotifyRoutine: [ddk::EX_CALLBACK; PSP_MAX_CREATE_PROCESS_NOTIFY];
     static mut PspLoadImageNotifyRoutine: [ddk::EX_CALLBACK; PSP_MAX_LOAD_IMAGE_NOTIFY];
@@ -78,10 +79,10 @@ pub unsafe fn PspRunCreateThreadNotifyRoutines(
     current_thread: ddk::PETHREAD,
     create: BOOLEAN,
 ) {
-    if PspThreadNotifyRoutineCount != 0 {
+    if PspThreadNotifyRoutineCount.load(Ordering::SeqCst) != 0 {
         for i in 0..PSP_MAX_CREATE_THREAD_NOTIFY {
             super::ex::ExDoCallBack(
-                &mut PspThreadNotifyRoutine[i],
+                &raw mut PspThreadNotifyRoutine[i],
                 (*current_thread).Cid.UniqueProcess as PVOID,
                 (*current_thread).Cid.UniqueThread as PVOID,
                 create as ULONG_PTR as PVOID,
@@ -96,10 +97,10 @@ pub unsafe fn PspRunCreateProcessNotifyRoutines(
     current_process: ddk::PEPROCESS,
     create: BOOLEAN,
 ) {
-    if PspProcessNotifyRoutineCount != 0 {
+    if PspProcessNotifyRoutineCount.load(Ordering::SeqCst) != 0 {
         for i in 0..PSP_MAX_CREATE_PROCESS_NOTIFY {
             super::ex::ExDoCallBack(
-                &mut PspProcessNotifyRoutine[i],
+                &raw mut PspProcessNotifyRoutine[i],
                 (*current_process).InheritedFromUniqueProcessId as PVOID,
                 (*current_process).UniqueProcessId as PVOID,
                 create as ULONG_PTR as PVOID,
@@ -117,7 +118,7 @@ pub unsafe fn PspRunLoadImageNotifyRoutines(
 ) {
     for i in 0..PSP_MAX_LOAD_IMAGE_NOTIFY {
         super::ex::ExDoCallBack(
-            &mut PspLoadImageNotifyRoutine[i],
+            &raw mut PspLoadImageNotifyRoutine[i],
             full_image_name as PVOID,
             process_id as PVOID,
             image_info as PVOID,

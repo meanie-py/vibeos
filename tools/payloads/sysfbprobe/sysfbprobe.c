@@ -17,11 +17,15 @@
  * outlives a boot) checks that a Device Manager disable survives a reboot. First run: disable
  * the idle root instance, register itself under Run, reboot. Second run: the root must come
  * up stopped with CM_PROB_DISABLED and CONFIGFLAG_DISABLED still set; enable it, clean up.
+ * It also checks that text setup's screen driver can't take the display from the desktop.
+ * Both runs also check that the desktop is Administrator's own (check_user).
  * Verdict: "[SYSFBPROBE] done VERDICT=PASS|FAIL". */
 #include <windows.h>
+#include <winioctl.h>
 #include <setupapi.h>
 #include <cfgmgr32.h>
 #include <regstr.h>
+#include <userenv.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -198,8 +202,19 @@ static void wait_plugplay(void)
  * On the Pi 5 the probe used to read the root instance first and saw no class at all. */
 static void wait_installs(void)
 {
-    DWORD t0 = GetTickCount();
-    DWORD ret = CMP_WaitNoPendingInstallEvents(300000);
+    DWORD t0 = GetTickCount(), ret;
+    /* A device without a driver (the q35's e1000e) opens newdev's wizard, and its install stays
+     * pending until somebody answers. Cancel it, as a user would. It must be on this desktop:
+     * umpnpmgr once started it on the services' hidden window station, where it blocked every
+     * later install, so a wizard this cannot find is a failure (the wait times out). */
+    do {
+        ret = CMP_WaitNoPendingInstallEvents(2000);
+        HWND wizard = ret == WAIT_TIMEOUT ? FindWindowA(NULL, "New Hardware Wizard") : NULL;
+        if (wizard && IsWindowVisible(wizard)) {
+            SAY("cancelling the New Hardware Wizard after %lu ms\n", GetTickCount() - t0);
+            PostMessageA(wizard, WM_COMMAND, IDCANCEL, 0);
+        }
+    } while (ret == WAIT_TIMEOUT && GetTickCount() - t0 < 300000);
     SAY("pending device installs: wait -> %lu after %lu ms\n", ret, GetTickCount() - t0);
     CHECK(ret == WAIT_OBJECT_0, "device installs still pending (wait -> %lu)\n", ret);
 }
@@ -295,14 +310,66 @@ static void cycle_root(void)
 static const char RUN_KEY[] = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const char RUN_VALUE[] = "sysfbpersist";
 
-/* When this boot started, in seconds since 1601: the clock now less the uptime. Two runs in
- * one boot agree to within a few seconds. */
-static ULONGLONG boot_time(void)
+/* Created volatile by the run that requests the reboot: the registry drops volatile keys at
+ * every boot, so while it exists this is still that boot. A clock comparison (system time
+ * minus GetTickCount, 60 s slack) did this before and once took the real reboot for the same
+ * boot under TCG (install-smoke 20261219-144833-8irq4I), so the probe never ran its check. */
+static const char BOOT_KEY[] = "Software\\sysfbprobe-reboot-requested";
+
+/* The installed desktop belongs to Administrator: the token, the profile folder, the variables
+ * userinit gave the shell, and a registry hive the user can write (it once had the rights of
+ * the SYSTEM process that made it, which refused the user and left explorer no desktop). */
+static void check_user(void)
 {
-    FILETIME ft;
-    GetSystemTimeAsFileTime(&ft);
-    ULONGLONG now = (((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime) / 10000000ULL;
-    return now - GetTickCount() / 1000;
+    static const char EXPECT[] = "Administrator", HOME[] = "\\Users\\Administrator";
+    char user[64] = "", profile[MAX_PATH] = "", env[MAX_PATH] = "", home[MAX_PATH] = "", drive[8] = "";
+    DWORD len = sizeof(user);
+    CHECK(GetUserNameA(user, &len) && _stricmp(user, EXPECT) == 0, "user is '%s'\n", user);
+
+    HANDLE token;
+    CHECK(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token), "no token: %lu\n", GetLastError());
+    len = sizeof(profile);
+    CHECK(GetUserProfileDirectoryA(token, profile, &len), "GetUserProfileDirectory: %lu\n", GetLastError());
+    CloseHandle(token);
+    GetEnvironmentVariableA("USERPROFILE", env, sizeof(env));
+    GetEnvironmentVariableA("HOMEPATH", home, sizeof(home));
+    GetEnvironmentVariableA("HOMEDRIVE", drive, sizeof(drive));
+    SAY("user=%s profile=%s USERPROFILE=%s HOMEDRIVE=%s HOMEPATH=%s\n", user, profile, env, drive, home);
+    CHECK(strlen(profile) > 2 && _stricmp(profile + 2, HOME) == 0, "profile folder is '%s'\n", profile);
+    CHECK(_stricmp(env, profile) == 0, "USERPROFILE is '%s', not '%s'\n", env, profile);
+    CHECK(_stricmp(home, HOME) == 0 && _strnicmp(drive, profile, 2) == 0,
+          "HOMEDRIVE '%s', HOMEPATH '%s'\n", drive, home);
+
+    HKEY key;
+    LONG err = RegCreateKeyExA(HKEY_CURRENT_USER, "Software\\sysfbprobe-user", 0, NULL, 0, KEY_ALL_ACCESS,
+                               NULL, &key, NULL);
+    CHECK(err == ERROR_SUCCESS, "creating a key under HKEY_CURRENT_USER: %ld\n", err);
+    if (err == ERROR_SUCCESS) {
+        RegCloseKey(key);
+        RegDeleteKeyA(HKEY_CURRENT_USER, "Software\\sysfbprobe-user");
+    }
+}
+
+/* Text setup's screen driver starts on installed systems too, and any program can open it. It
+ * must not take the display while win32k has it. */
+static void check_text_screen_refused(void)
+{
+    HANDLE screen = CreateFileA("\\\\.\\BlueScreen", GENERIC_READ | GENERIC_WRITE,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    CHECK(screen != INVALID_HANDLE_VALUE, "opening the text screen failed: %lu\n", GetLastError());
+    if (screen == INVALID_HANDLE_VALUE)
+        return;
+    const DWORD reset_screen = CTL_CODE(FILE_DEVICE_SCREEN, 0x800, METHOD_BUFFERED, FILE_WRITE_ACCESS);
+    ULONG enable = 1;
+    DWORD got = 0;
+    BOOL taken = DeviceIoControl(screen, reset_screen, &enable, sizeof(enable), NULL, 0, &got, NULL);
+    CHECK(!taken, "the text screen took the display from the desktop\n");
+    /* Written text is kept by the driver and must not reach the picture. */
+    WriteFile(screen, "text setup", 10, &got, NULL);
+    CloseHandle(screen);
+    check_screen("text screen");
+    if (!taken)
+        SAY("text screen: refused while the desktop runs\n");
 }
 
 static int persist(void)
@@ -315,22 +382,16 @@ static int persist(void)
     if (second) {
         /* Explorer runs a Run value registered while it is still working through its
          * startup entries, so the first run's own registration can start a second run in
-         * the same session, as the reboot is under way. The state file names the boot
-         * that wrote it; only a later boot is the second run. */
-        char text[32] = {0};
-        DWORD got = 0;
-        HANDLE f = CreateFileA(state, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-        if (f != INVALID_HANDLE_VALUE) {
-            ReadFile(f, text, sizeof(text) - 1, &got, NULL);
-            CloseHandle(f);
-        }
-        ULONGLONG then = _strtoui64(text, NULL, 10), now = boot_time();
-        if ((now > then ? now - then : then - now) < 60) {
+         * the same session, as the reboot is under way. Only a later boot is the second run. */
+        HKEY same;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, BOOT_KEY, 0, KEY_READ, &same) == ERROR_SUCCESS) {
+            RegCloseKey(same);
             SAY("persist: started again in the boot that requested the reboot; nothing to do\n");
             return 0;
         }
     }
     expect_root_disabled = second;
+    check_user();
 
     wait_plugplay();
     wait_installs();
@@ -353,16 +414,16 @@ static int persist(void)
         flags = config_flags(root_id);
         CHECK(!up && problem == CM_PROB_DISABLED && (flags & CONFIGFLAG_DISABLED),
               "disable: started=%d problem=%lu ConfigFlags=0x%lx\n", up, problem, flags);
-        /* Written before the Run value can fire: see the same-boot check above. */
+        /* Before the Run value can fire: see the same-boot check above. */
+        HKEY boot;
+        CHECK(RegCreateKeyExA(HKEY_LOCAL_MACHINE, BOOT_KEY, 0, NULL, REG_OPTION_VOLATILE, KEY_READ, NULL, &boot,
+                              NULL) == ERROR_SUCCESS,
+              "creating the volatile key %s failed\n", BOOT_KEY);
+        RegCloseKey(boot);
         HANDLE f = CreateFileA(state, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
         CHECK(f != INVALID_HANDLE_VALUE, "creating %s failed: %lu\n", state, GetLastError());
-        if (f != INVALID_HANDLE_VALUE) {
-            char text[32];
-            DWORD put = 0;
-            _ui64toa(boot_time(), text, 10);
-            WriteFile(f, text, (DWORD)strlen(text), &put, NULL);
+        if (f != INVALID_HANDLE_VALUE)
             CloseHandle(f);
-        }
         HKEY run;
         CHECK(RegCreateKeyExA(HKEY_LOCAL_MACHINE, RUN_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &run, NULL) ==
                       ERROR_SUCCESS &&
@@ -388,6 +449,7 @@ static int persist(void)
         SAY("persist: root enabled: started=%d problem=%lu ConfigFlags=0x%lx\n", up, problem, flags);
         CHECK(up && problem == 0 && !(flags & CONFIGFLAG_DISABLED), "re-enable after the reboot failed\n");
         check_screen("persist");
+        check_text_screen_refused();
         HKEY run;
         if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, RUN_KEY, 0, KEY_SET_VALUE, &run) == ERROR_SUCCESS) {
             RegDeleteValueA(run, RUN_VALUE);

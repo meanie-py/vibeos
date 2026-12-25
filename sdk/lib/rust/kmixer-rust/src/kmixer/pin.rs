@@ -24,7 +24,7 @@ pub static mut KSPROPSETID_Connection: GUID = _GUID {
     ],
 };
 
-static mut PinTable: KSDISPATCH_TABLE = unsafe {
+static mut PinTable: KSDISPATCH_TABLE =
     KSDISPATCH_TABLE {
         DeviceIoControl: Some(
             Pin_fnDeviceIoControl,
@@ -48,8 +48,7 @@ static mut PinTable: KSDISPATCH_TABLE = unsafe {
         FastWrite: Some(
             Pin_fnFastWrite,
         ),
-    }
-};
+    };
 
 // #define NDEBUG (empty object-like macro, no value to emit)
 #[no_mangle]

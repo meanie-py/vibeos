@@ -46,10 +46,8 @@ static mut hDllInstance: HINSTANCE = core::ptr::null_mut();
 /// The body of the C's variadic `FormatMessageBox`, with the `va_list` passed IN.
 ///
 /// DEFINING a C-variadic is the one thing stable Rust cannot do (`c_variadic`), so the
-/// variadic entry point — the only place `va_start` may legally appear — lives in
-/// `netid_varargs_shim.c` and immediately hands control back here. All logic stays in Rust;
-/// this is a shim for a language gap, not a translation reverted to C. See
-/// `sdk/lib/rust/varargs-rust` for the pattern.
+/// variadic entry point is a varargs-rust `va_entry!` thunk (src/va_entries.rs;
+/// `netid_varargs_shim.c` until 2026-12-21) that hands control straight here.
 ///
 /// `ap` is a POINTER to the C frame's `va_list`, never the `va_list` by value: `va_list` is
 /// `char*` on our three Windows targets but an array-of-struct on SysV x86-64, and the
@@ -95,7 +93,7 @@ pub unsafe extern "C" fn netid_FormatMessageBox_body(
 }
 
 extern "C" {
-    /// The variadic entry point in netid_varargs_shim.c. Callers use this exactly as the C
+    /// The variadic entry point (the va_entry! thunk in src/va_entries.rs). Callers use this exactly as the C
     /// called the original `FormatMessageBox`.
     pub fn FormatMessageBox(hDlg: HWND, uType: u32, dwMessage: u32, ...) -> i32;
 }
@@ -113,7 +111,7 @@ unsafe extern "C" fn GetComputerNames(
                             &mut KeyHandle)) as u32;
     if dwError == ERROR_SUCCESS
     {
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szHostName) as u32;
+        dwSize = core::mem::size_of::<[u16; 64]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"N\0V\0 \0H\0o\0s\0t\0N\0a\0m\0e\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -121,7 +119,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szHostName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szOldHostName) as u32;
+        dwSize = core::mem::size_of::<[u16; 64]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"H\0o\0s\0t\0N\0a\0m\0e\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -129,7 +127,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szOldHostName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szDomainName) as u32;
+        dwSize = core::mem::size_of::<[u16; 256]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"N\0V\0 \0D\0o\0m\0a\0i\0n\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -137,7 +135,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szDomainName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szOldDomainName) as u32;
+        dwSize = core::mem::size_of::<[u16; 256]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"D\0o\0m\0a\0i\0n\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -145,7 +143,7 @@ unsafe extern "C" fn GetComputerNames(
                          (*pNetIdData).szOldDomainName.as_mut_ptr() as LPBYTE,
                          &mut dwSize);
 
-        dwSize = core::mem::size_of_val(&(*pNetIdData).bSyncDomainWithMembership) as u32;
+        dwSize = core::mem::size_of::<i32>() as u32;
         if RegQueryValueExW(KeyHandle,
                              win32macros_rust::wide_bytes!(b"S\0y\0n\0c\0D\0o\0m\0a\0i\0n\0W\0i\0t\0h\0M\0e\0m\0b\0e\0r\0s\0h\0i\0p\0\0\0") as *const u16,
                              core::ptr::null_mut(),
@@ -166,7 +164,7 @@ unsafe extern "C" fn GetComputerNames(
                             &mut KeyHandle)) as u32;
     if dwError == ERROR_SUCCESS
     {
-        dwSize = core::mem::size_of_val(&(*pNetIdData).szComputerName) as u32;
+        dwSize = core::mem::size_of::<[u16; 16]>() as u32;
         RegQueryValueExW(KeyHandle,
                          win32macros_rust::wide_bytes!(b"C\0o\0m\0p\0u\0t\0e\0r\0N\0a\0m\0e\0\0\0") as *const u16,
                          core::ptr::null_mut(),
@@ -268,7 +266,7 @@ unsafe extern "system" fn DNSSuffixPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPA
             pNetIdData = lParam as *mut NETIDDATA;
             if pNetIdData != core::ptr::null_mut()
             {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i32);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
 
                 SetDlgItemTextW(hDlg, 1011, (*pNetIdData).szDomainName.as_ptr());
                 SendDlgItemMessage(hDlg, 115, BM_SETCHECK, (*pNetIdData).bSyncDomainWithMembership as WPARAM, 0);
@@ -352,7 +350,7 @@ unsafe extern "system" fn DNSSuffixPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPA
             pNetIdData = lParam as *mut NETIDDATA;
             if pNetIdData != core::ptr::null_mut()
             {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i64);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
 
                 SetDlgItemTextW(hDlg, 1011, (*pNetIdData).szDomainName.as_ptr());
                 SendDlgItemMessage(hDlg, 115, BM_SETCHECK, (*pNetIdData).bSyncDomainWithMembership as WPARAM, 0);
@@ -609,7 +607,7 @@ unsafe extern "C" fn NetworkDlg_OnOK(
                            0,
                            REG_DWORD,
                            core::ptr::addr_of_mut!((*pNetIdData).bSyncDomainWithMembership) as LPBYTE,
-                           core::mem::size_of_val(&(*pNetIdData).bSyncDomainWithMembership) as u32);
+                           core::mem::size_of::<i32>() as u32);
             RegCloseKey(KeyHandle);
         }
 
@@ -632,7 +630,7 @@ unsafe extern "system" fn NetworkPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPARA
         WM_INITDIALOG => {
             let pNetIdData = lParam as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i32);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 NetworkDlg_OnInitDialog(hDlg, pNetIdData);
                 EnableWindow(GetDlgItem(hDlg, (IDOK) as i32), (FALSE) as i32);
             }
@@ -699,7 +697,7 @@ unsafe extern "system" fn NetworkPropDlgProc(hDlg: HWND, Msg: u32, wParam: WPARA
         WM_INITDIALOG => {
             let pNetIdData = lParam as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hDlg, DWLP_USER, (pNetIdData as isize) as i64);
+                SetWindowLongPtr(hDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 NetworkDlg_OnInitDialog(hDlg, pNetIdData);
                 EnableWindow(GetDlgItem(hDlg, (IDOK) as i32), (FALSE) as i32);
             }
@@ -885,7 +883,7 @@ unsafe extern "system" fn NetIDPageProc(
                 (core::mem::size_of::<NETIDDATA>()) as u32,
             ) as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (pNetIdData as isize) as i32);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 GetComputerNames(pNetIdData);
                 SetFullComputerName(hwndDlg, IDC_COMPUTERNAME, pNetIdData);
                 NetIDPage_OnInitDialog(hwndDlg, pNetIdData);
@@ -936,7 +934,7 @@ unsafe extern "system" fn NetIDPageProc(
                 }
                 HeapFree(GetProcessHeap(), 0, pNetIdData as LPVOID);
                 pNetIdData = core::ptr::null_mut();
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (0 as isize) as i32);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, 0 as LONG_PTR);
             }
         }
 
@@ -965,7 +963,7 @@ unsafe extern "system" fn NetIDPageProc(
                 (core::mem::size_of::<NETIDDATA>()) as u64,
             ) as *mut NETIDDATA;
             if !pNetIdData.is_null() {
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (pNetIdData as isize) as i64);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, pNetIdData as LONG_PTR);
                 GetComputerNames(pNetIdData);
                 SetFullComputerName(hwndDlg, IDC_COMPUTERNAME, pNetIdData);
                 NetIDPage_OnInitDialog(hwndDlg, pNetIdData);
@@ -1016,7 +1014,7 @@ unsafe extern "system" fn NetIDPageProc(
                 }
                 HeapFree(GetProcessHeap(), 0, pNetIdData as LPVOID);
                 pNetIdData = core::ptr::null_mut();
-                SetWindowLongPtr(hwndDlg, DWLP_USER, (0 as isize) as i64);
+                SetWindowLongPtr(hwndDlg, DWLP_USER, 0 as LONG_PTR);
             }
         }
 

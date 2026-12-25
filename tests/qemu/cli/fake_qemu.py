@@ -10,14 +10,16 @@ import threading
 import time
 from pathlib import Path
 
-attempts = os.environ.get("FAKE_QEMU_ATTEMPTS")
+attempts = os.environ.get("VIBEOS_FAKE_QEMU_ATTEMPTS")
 if attempts:
     attempt_path = Path(attempts)
     attempt = int(attempt_path.read_text()) + 1 if attempt_path.exists() else 1
     attempt_path.write_text(str(attempt))
-    if attempt <= int(os.environ.get("FAKE_QEMU_FAILURES", "0")):
+    if attempt <= int(os.environ.get("VIBEOS_FAKE_QEMU_FAILURES", "0")):
         print(
-            os.environ.get("FAKE_QEMU_FAILURE_MESSAGE", "Could not set up host forwarding rule"),
+            os.environ.get(
+                "VIBEOS_FAKE_QEMU_FAILURE_MESSAGE", "Could not set up host forwarding rule"
+            ),
             file=sys.stderr,
         )
         sys.exit(1)
@@ -25,12 +27,17 @@ if attempts:
 args = sys.argv[1:]
 qmp = args[args.index("-qmp") + 1].split("unix:", 1)[1].split(",", 1)[0]
 serial = args[args.index("-chardev") + 1].split("path=", 1)[1].split(",", 1)[0]
-events = Path(os.environ["FAKE_QEMU_EVENTS"])
+events = Path(os.environ["VIBEOS_FAKE_QEMU_EVENTS"])
 script = (
-    json.loads(Path(os.environ["FAKE_QMP_SCRIPT"]).read_text())
-    if os.environ.get("FAKE_QMP_SCRIPT")
+    json.loads(Path(os.environ["VIBEOS_FAKE_QMP_SCRIPT"]).read_text())
+    if os.environ.get("VIBEOS_FAKE_QMP_SCRIPT")
     else {}
 )
+
+
+# QEMU 10.2+: translated code is discarded only when `loadvm` itself stops a live guest.
+live = True
+blocks = 7
 
 
 def event(name):
@@ -48,6 +55,7 @@ event(f"pid={os.getpid()}")
 
 
 def monitor():
+    global live, blocks
     conn, _ = server.accept()
     stream = conn.makefile("rwb", buffering=0)
     stream.write(b'{"QMP":{}}\n')
@@ -61,7 +69,17 @@ def monitor():
                 result = "CPU#0\nPC=fffff80000100000 SP=fffff80000200000\n"
             elif command.startswith("x /"):
                 result = "fffff78000000008: 0x10 0x0 0x0"
+            elif command == "info jit":
+                result = f"TB count            {blocks}\r\ncross page TB count 0 (0%)\r\n"
+            elif command.startswith("loadvm"):
+                blocks = 0 if live else blocks
+                result = ""
+                if command == "loadvm vibeos-tb-flush":
+                    live = False
+                    result = "Error: Snapshot 'vibeos-tb-flush' does not exist"
             else:
+                live = command == "cont" or (live and command != "stop")
+                blocks = 7 if command == "cont" else blocks
                 result = ""
             scripted = script.get(command)
             if scripted is not None:
@@ -69,7 +87,7 @@ def monitor():
                     result = scripted.pop(0) if len(scripted) > 1 else scripted[0]
                 else:
                     result = scripted
-            if command.startswith("loadvm"):
+            if command.startswith("loadvm") and not result:
                 ser.sendall(b"RESTORED\n")
         else:
             event(command)

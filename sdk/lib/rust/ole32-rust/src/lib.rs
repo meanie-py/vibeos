@@ -7,7 +7,7 @@
 //! rpc.c, ftmarshal.c, git.c). The mechanical ring (ifs/streams/monikers/
 //! clipboard/...) and Tier-D (storage32/stg_prop/stg_stream + the OLE-embedding
 //! cluster: datacache/defaulthandler/oleobj) both arrive via the rustconv track. Lane ledgers: ~/vibeos-rust-staging/ole32-lane-{a,b}/MANIFEST.md;
-//! strategy: docs/engineering/active-lanes/ole-com-translation-audit.md.
+//! strategy: docs/engineering/archive/ole-com-translation-audit.md.
 #![no_std]
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals)]
 
@@ -17,9 +17,6 @@
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[no_mangle]
-extern "C" fn rust_eh_personality() {}
 
 #[path = "compobj/mod.rs"]
 pub mod compobj;
@@ -49,3 +46,4 @@ pub mod wine_list;
 pub mod winemacros;
 
 pub mod ring;
+pub mod guid_data; // generated: tools/codegen guid-port ole32-cargo

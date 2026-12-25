@@ -100,7 +100,7 @@ pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFF; /* 20 bits for the PFN */
 // (MiIsMemoryTypeInvisible), and uniata's above-4 GiB bounce buffer copied over
 // PIO data and past the end of the caller's buffer. Hostile `mem` (6 GiB) boots it.
 #[cfg(target_arch = "x86_64")]
-pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFFFFFF; /* 36 bits for the PFN */
+pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFFFFFF; /* 36 bits for the PFN */ // nolint: const-vs-clang (deliberate: describe all RAM, not the mm.h 8 GiB cap; see above)
 #[cfg(target_arch = "aarch64")]
 pub const MM_MAX_PAGE: PFN_NUMBER = 0xFFFFFFFFF; /* 36 bits for the PFN */
 pub const TEMP_HEAP_SIZE: SIZE_T = 32 * 1024 * 1024;
@@ -488,9 +488,9 @@ pub const _TYPE_OF_MEMORY_LoaderMaximum: TYPE_OF_MEMORY = 29;
 
 // freeldr layout / PE / heap constants.
 pub type POOL_TYPE = u32;
-pub const FREELDR_BASE: usize = 0xF800;
-pub const FREELDR_PE_BASE: usize = 0x10000;
-pub const FREELDR_SECTION_COUNT: usize = 4;
+pub const FREELDR_BASE: usize = 0xF800; // nolint: const-vs-clang (x86 PC BIOS layout; the arm64 C value is the UEFI image base this path does not use)
+pub const FREELDR_PE_BASE: usize = 0x10000; // nolint: const-vs-clang (x86 PC BIOS layout; the arm64 C value is the UEFI image base this path does not use)
+pub const FREELDR_SECTION_COUNT: usize = 4; // nolint: const-vs-clang (a linker property; meminit.rs checks it as a minimum, the Rust image has more sections)
 // 4 GiB of flat loader address range. arm64's is 0x100000 in mm.h: the i386
 // 0xFFFFF left the last page below 4 GiB out of the loader's page lookup table.
 // The amd64 UEFI loader runs with 4 GiB mapped. The amd64 BIOS loader does NOT: it
@@ -552,7 +552,7 @@ pub unsafe fn MmExtendLoaderIdentityMap() {}
 // The Rust-integrated freeldr_pe.exe is 426KB (.eh_frame/.reloc/.buildid from
 // the Rust toolchain), bugchecking on OptionalHeader.SizeOfImage check.
 pub const MEMORY_MARGIN: usize = 0x90000;
-pub const MAX_FREELDR_PE_SIZE: usize = MEMORY_MARGIN - FREELDR_PE_BASE - MM_PAGE_SIZE;
+pub const MAX_FREELDR_PE_SIZE: usize = MEMORY_MARGIN - FREELDR_PE_BASE - MM_PAGE_SIZE; // nolint: const-vs-clang (x86 BIOS layout via MEMORY_MARGIN; arm64 UEFI loads elsewhere)
 pub const REDZONE_MARK: u64 = 0xCCCCCCCCCCCCCCCC;
 pub const REDZONE_ALLOCATION: usize = 24;
 pub const REDZONE_LOW_OFFSET: usize = 16;
@@ -772,12 +772,14 @@ pub unsafe extern "C" fn UlongToPtr(ul: ULONG) -> *mut core::ffi::c_void {
 pub unsafe extern "C" fn ULongToPtr(ul: ULONG) -> *mut core::ffi::c_void {
     ul as usize as *mut core::ffi::c_void
 }
-// DbgBreakPoint: i386/amd64 lib/debug.c is replaced by Rust, so this empty
-// stub is the sole provider there. arm64's still-active C arch/arm64/debug.c
+// DbgBreakPoint: i386/amd64 lib/debug.c is replaced by Rust, so this is the
+// sole provider there. arm64's still-active C arch/arm64/debug.c
 // owns the real `brk #0xF000` implementation (uefi.cmake:41) — exclude the
 // Rust stub on aarch64 to avoid a duplicate-symbol cold-link collision.
 #[cfg(not(target_arch = "aarch64"))]
-#[no_mangle] extern "system" fn DbgBreakPoint() {}
+#[no_mangle] extern "system" fn DbgBreakPoint() {
+    unsafe { core::arch::asm!("int3", options(nomem, nostack)) }
+}
 
 // fs.h DEVVTBL — vtable; ARC_* are ddk Option<extern "C" fn> (bindgen-exact).
 use ntkrnl_sys::ddk::{ARC_CLOSE, ARC_GET_FILE_INFORMATION, ARC_OPEN, ARC_READ, ARC_SEEK};
@@ -1097,6 +1099,7 @@ pub const TAG_HW_RESOURCE_LIST: ULONG = u32::from_be_bytes(*b"lRwH");
 // the CM_FRAMEBUF_DEVICE_DATA (ScreenWidth stayed 0), failed discovery, and
 // bugchecked 0xB4 VIDEO_DRIVER_INIT_FAILURE. machpc.rs already had it right.
 pub const CmResourceTypeDeviceSpecific: u8 = 5; // CM_RESOURCE_TYPE
+pub const CmResourceTypeDma: u8 = 4; // CM_RESOURCE_TYPE
 // arc.h IDENTIFIER_FLAG bits not already pulled from ddk by consumers.
 pub const IDENTIFIER_FLAG_Input: i32 = 0x20;
 pub const IDENTIFIER_FLAG_Output: i32 = 0x40;

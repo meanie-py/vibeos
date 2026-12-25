@@ -1,3 +1,17 @@
+# Write a configure-time generated file only when its bytes change. A bare file(WRITE)
+# re-stamps it on every configure, so its object recompiles, its archive is rewritten and
+# everything linking that archive is out of date (the HAL and cmlib placeholder TUs did
+# this on each reconfigure). file(CONFIGURE) needs CMake 3.18; the floor is 3.17.
+function(vibeos_write_if_changed path content)
+    if(EXISTS "${path}")
+        file(READ "${path}" _old)
+        if(_old STREQUAL content)
+            return()
+        endif()
+    endif()
+    file(WRITE "${path}" "${content}")
+endfunction()
+
 
 function(add_dependency_node _node)
     if(GENERATE_DEPENDENCY_GRAPH)
@@ -954,4 +968,73 @@ function(set_target_cpp_properties _target)
     if (_CPP_WITH_RTTI)
         set_target_properties(${_target} PROPERTIES WITH_CXX_RTTI TRUE)
     endif()
+endfunction()
+
+# `usermode`: every livecd dependency except kernel-mode and boot-loader ones, with no
+# media image. It is what another arch consumes from this tree -- amd64's SysWOW64 closure
+# and system32 twins, the ladder guests, arm64's FEX staging all read build-i386's user-mode
+# PEs -- so i386 can be built without its kernel (x64-primary-plan.md, Cut plan step 2).
+# livecd's MANUALLY_ADDED_DEPENDENCIES holds every edge, both add_cd_file(TARGET) and the
+# cargo cells' by-hand add_dependencies. A C module is classified by REACTOS_MODULE_TYPE, a
+# cargo cell by its add_cargo_module KIND. Native-subsystem images (smss, csrss: nativecui /
+# KIND native) run in USER mode and stay: amd64's system32-twins pass reads every i386
+# system32 program's PE header to skip exactly those, so a tree without them cannot be
+# configured against (measured: "system32 twin csrss.exe: No such file"). KIND native also
+# covers rosload, the boot loader, which is dropped by name below.
+# Deferred to the end of the top-level directory, when every edge and type is known.
+set(VIBEOS_KERNEL_MODULE_TYPES kernel kerneldll kernelmodedriver kmdfdriver wdmdriver)
+set(VIBEOS_NON_USER_CARGO_KINDS kerneldll kernelmodedriver kmdfdriver wdmdriver kernelexe efi biosloader)
+set(VIBEOS_BOOT_IMAGE_TARGETS efisys uefildr isoboot isombr bcd_hive rosload)
+function(vibeos_add_usermode_target)
+    get_target_property(_targets livecd MANUALLY_ADDED_DEPENDENCIES)
+    list(REMOVE_DUPLICATES _targets)
+    set(_keep)
+    set(_dropped)
+    set(_untyped)
+    foreach(_t ${_targets})
+        get_target_property(_type ${_t} REACTOS_MODULE_TYPE)
+        get_target_property(_kind ${_t} VIBEOS_CARGO_KIND)
+        if((_type AND _type IN_LIST VIBEOS_KERNEL_MODULE_TYPES)
+           OR (_kind AND _kind IN_LIST VIBEOS_NON_USER_CARGO_KINDS)
+           OR _t IN_LIST VIBEOS_BOOT_IMAGE_TARGETS)
+            list(APPEND _dropped ${_t})
+            continue()
+        endif()
+        if(NOT _type AND NOT _kind)
+            list(APPEND _untyped ${_t})
+        endif()
+        list(APPEND _keep ${_t})
+    endforeach()
+    add_custom_target(usermode)
+    add_dependencies(usermode ${_keep})
+    list(LENGTH _keep _nk)
+    list(LENGTH _dropped _nd)
+    string(REPLACE ";" "\n" _k "${_keep}")
+    string(REPLACE ";" " " _d "${_dropped}")
+    string(REPLACE ";" " " _u "${_untyped}")
+    file(WRITE ${CMAKE_BINARY_DIR}/usermode-targets.txt
+         "# kept ${_nk}, dropped ${_nd}\n# dropped: ${_d}\n# kept with no module type: ${_u}\n${_k}\n")
+    # The files the dropped targets would write, relative to the build dir, one per line:
+    # what a --usermode tree is MISSING on purpose. amd64's system32-twins pass reads every
+    # i386 system32 program to skip the non-Win32 ones, and the media manifest lists the
+    # kernel there (ntoskrnl.exe, ntkrnlmp.exe); it skips a missing file only when this
+    # list names it, and still fails on any other missing program.
+    set(_dropped_files)
+    foreach(_t ${_dropped})
+        get_target_property(_outs ${_t} CARGO_OUTPUTS)
+        if(_outs)
+            foreach(_o ${_outs})
+                file(RELATIVE_PATH _r ${CMAKE_BINARY_DIR} ${_o})
+                list(APPEND _dropped_files ${_r})
+            endforeach()
+        else()
+            get_target_property(_ty ${_t} TYPE)
+            if(_ty MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
+                list(APPEND _dropped_files "$<PATH:RELATIVE_PATH,$<TARGET_FILE:${_t}>,${CMAKE_BINARY_DIR}>")
+            endif()
+        endif()
+    endforeach()
+    list(JOIN _dropped_files "\n" _df)
+    file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/usermode-dropped.txt CONTENT "${_df}\n")
+    message(STATUS "usermode: ${_nk} livecd targets kept, ${_nd} kernel-mode/boot dropped (usermode-targets.txt)")
 endfunction()

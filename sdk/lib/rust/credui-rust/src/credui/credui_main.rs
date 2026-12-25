@@ -32,12 +32,11 @@ pub static TOOLTIPS_CLASSW: [::core::ffi::c_ushort; 17] = unsafe {
 
 static mut hinstCredUI: HINSTANCE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;
 
-static mut pending_credentials_list: list = unsafe {
+static mut pending_credentials_list: list =
     list {
         next: &raw const pending_credentials_list as *mut list,
         prev: &raw const pending_credentials_list as *mut list,
-    }
-};
+    };
 
 static mut critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTION_DEBUG {
         Type: 0 as WORD,
@@ -52,7 +51,7 @@ static mut critsect_debug: CRITICAL_SECTION_DEBUG = unsafe { _RTL_CRITICAL_SECTI
         __bindgen_anon_1: _RTL_CRITICAL_SECTION_DEBUG__bindgen_ty_1 { Spare: [0; 1] },
     }};
 
-static mut csPendingCredentials: CRITICAL_SECTION = unsafe {
+static mut csPendingCredentials: CRITICAL_SECTION =
     _RTL_CRITICAL_SECTION {
         DebugInfo: &raw const critsect_debug as PRTL_CRITICAL_SECTION_DEBUG,
         LockCount: -(1 as ::core::ffi::c_int) as LONG,
@@ -60,8 +59,7 @@ static mut csPendingCredentials: CRITICAL_SECTION = unsafe {
         OwningThread: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         LockSemaphore: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
         SpinCount: 0 as ULONG_PTR,
-    }
-};
+    };
 
 // WINE_DEFAULT_DEBUG_CHANNEL(credui): debug-channel macro, no Rust declaration emitted.
 

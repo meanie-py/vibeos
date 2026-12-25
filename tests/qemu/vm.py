@@ -245,18 +245,6 @@ class Arm64NetConfig(ArchConfig):
     _variant = "arm64-net"
 
 
-class I386Config(ArchConfig):
-    _variant = "i386-uefi"
-
-
-class I386UefiConfig(I386Config):
-    pass
-
-
-class I386UefiNetConfig(ArchConfig):
-    _variant = "i386-uefi-net"
-
-
 class Amd64Config(ArchConfig):
     _variant = "amd64-uefi"
 
@@ -279,8 +267,6 @@ ARCH_CONFIGS = {
         Arm64Config,
         Arm64TestKernelConfig,
         Arm64NetConfig,
-        I386UefiConfig,
-        I386UefiNetConfig,
         Amd64UefiConfig,
         Amd64UefiNetConfig,
         Amd64BiosConfig,
@@ -310,6 +296,9 @@ class QemuVM:
     gdb_port: int
     net_host: str
     launch_timings: dict[str, float]
+    accel: str = ""
+    # Set by the `vm` fixture when savevm is impossible: tests then share one live VM.
+    no_ready_snapshot: bool = False
 
     def __init__(
         self,
@@ -419,7 +408,11 @@ class QemuVM:
         self.config.__dict__.update(handles.get("config", {}))
         self.config.__dict__.update(handles.get("network", {}))
         if handles.get("qemu_pid"):
-            self._proc = _OwnedProcess(self, handles["qemu_pid"], handles.get("argv", []))
+            argv = handles.get("argv", [])
+            self._proc = _OwnedProcess(self, handles["qemu_pid"], argv)
+            # The accelerator QEMU was really given, after the `whpx` -> `tcg` fallback.
+            accel = argv[argv.index("-accel") + 1] if "-accel" in argv else ""
+            self.accel = accel.split(",")[0]
 
     def start(self):
         if isinstance(self.config, ArchConfig) and (
@@ -462,7 +455,13 @@ class QemuVM:
         return self._call("serial_output", timeout=timeout)
 
     def save_snapshot(self, name="ready"):
-        self._call("save_snapshot", name=name)
+        # The native side drains what the guest printed between the boot marker and the
+        # snapshot into its boot output and returns it. Adopt it: every loadvm resumes AFTER
+        # those bytes, so the wait_for_boot copy would lose them for every _boot_output
+        # reader (test_payload's live grader lost modrun's first case this way, 6Lc7Fl).
+        boot_output = self._call("save_snapshot", name=name)
+        if isinstance(boot_output, str):
+            self._boot_output = boot_output
 
     def restore_snapshot(self, name="ready"):
         self._call("restore_snapshot", name=name)

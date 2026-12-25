@@ -21,14 +21,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
         "--arch",
         default="arm64",
-        # BIOS boot is gone: x86 is UEFI-only (i386-uefi / amd64-uefi). The
-        # legacy "i386"/"amd64" BIOS arches were dropped with the BIOS prune.
+        # x86 boots amd64 only: i386 is a build arch with no kernel
+        # (x64-primary-plan.md D1). amd64-bios is the legacy-BIOS boot.
         choices=[
             "arm64",
             "arm64-test",
             "arm64-net",
-            "i386-uefi",
-            "i386-uefi-net",
             "amd64-uefi",
             "amd64-uefi-net",
             "amd64-bios",
@@ -101,7 +99,7 @@ def _ensure_clean_rust_build(arch: str) -> None:
     def _wrap(cmd: list[str]) -> list[str]:
         return canon.wrap(PROJECT_DIR, cmd) if canon.is_canonical(build_dir) else cmd
 
-    build_target = "livecd" if _base_arch(arch) in ("i386", "amd64") else "ntoskrnl"
+    build_target = "livecd" if _base_arch(arch) == "amd64" else "ntoskrnl"
     ninja = subprocess.run(
         _wrap(["ninja", build_target]),
         cwd=build_dir,
@@ -142,29 +140,6 @@ def _ensure_clean_rust_build(arch: str) -> None:
         print("[pytest] arm64 ramdisk refreshed (boot.img re-staged)")
 
 
-def _run_post_build_checks(arch: str) -> list[str]:
-    """Run static analysis on the built binary. Returns list of warnings."""
-    warnings = []
-    build_dir = PROJECT_DIR / f"build-{_base_arch(arch)}"
-    ntoskrnl = build_dir / "ntoskrnl" / "ntoskrnl.exe"
-    if not ntoskrnl.exists():
-        return warnings
-
-    from tests.qemu.cli import rustlints
-
-    result = rustlints.run_binary(
-        PROJECT_DIR,
-        _base_arch(arch),
-        ["scan_ud2"],
-        lambda cmd: subprocess.run(cmd, cwd=PROJECT_DIR, capture_output=True, text=True),
-    )["scan_ud2"]
-    if result.returncode:
-        warnings.append(f"ud2 scan failed: {result.stdout}{result.stderr}")
-        print(f"\n[pytest] WARNING: {warnings[-1]}")
-
-    return warnings
-
-
 @pytest.fixture(scope="session")
 def vm(
     arch: str, tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
@@ -189,7 +164,9 @@ def vm(
 
     if not request.config.getoption("--skip-clean-build"):
         _ensure_clean_rust_build(arch)
-    _run_post_build_checks(arch)
+    # No binary scan here: the build's own lint stage runs scan_ud2 (and test_ud2 does under
+    # pytest). This one took the worktree's linter lock, and while a stale linter compiled
+    # behind it, every net smoke fixture spent its 600 s timeout waiting (gate nOoRuG).
 
     config = get_arch_config(arch)
     work_dir = tmp_path_factory.mktemp(f"qemu-{arch}")
@@ -298,13 +275,19 @@ def vm(
         # to no-per-test-snapshot isolation (restore_vm below already no-ops
         # when the snapshot doesn't exist) instead of erroring the whole
         # suite. Only for this known accelerator limitation; anything else
-        # still hard-fails. See docs/engineering/windows-host-qemu-whpx-spike.md.
-        if "State blocked" in str(e) and getattr(vm, "_win_accel", "") == "whpx":
+        # still hard-fails. See docs/engineering/qemu-execution-layer.md#whpx-bring-up-status.
+        if "State blocked" in str(e) and vm.accel == "whpx":
             print(
                 "[pytest] WARNING: savevm unsupported under WHPX (migration "
                 "blockers) — running WITHOUT per-test snapshot isolation; "
                 "tests share one live VM sequentially"
             )
+            vm.no_ready_snapshot = True
+        elif "does not support snapshots" in str(e):
+            # A raw disk added through VIBEOS_QEMU_EXTRA_ARGS, which the host reads after
+            # the run (tools/payloads/idesum). QEMU refuses before it saves anything.
+            print(f"[pytest] no `ready` snapshot ({e}); tests share one live VM")
+            vm.no_ready_snapshot = True
         else:
             raise
 
@@ -319,14 +302,18 @@ def restore_vm(vm: QemuVM) -> Iterator[None]:
         os.environ.get("VIBEOS_QEMU_RR", "").strip()
         or os.environ.get("VIBEOS_QEMU_USB_STICK_KEEP", "").strip()
         or vm._nvme_enabled()
+        or vm.no_ready_snapshot
     ):
-        # No snapshot under record/replay, a kept USB stick or the NVMe rig (see the vm
-        # fixture), and
+        # No snapshot under record/replay, a kept USB stick, the NVMe rig or WHPX (see the
+        # vm fixture), and
         # HMP loadvm stops and restarts the VM before it finds that out.
         yield
         return
     try:
         vm.restore_snapshot("ready")
-    except (RuntimeError, BrokenPipeError, ConnectionError, OSError):
+    except ConnectionError:
+        # QEMU is gone; the test reports that better than its setup would. Anything else is
+        # a restore that did not happen, or that left stale code behind: a verdict on that
+        # guest means nothing, so it must not be swallowed.
         pass
     yield

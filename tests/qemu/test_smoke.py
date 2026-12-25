@@ -77,8 +77,8 @@ def _symbolicate_bugcheck(serial_output: str, arch: str) -> str:
     # Try to symbolicate crash address (P2 for 0x1E)
     crash_addr = int(p2, 16) if bugcode.upper() == "0X0000001E" else None
     if crash_addr:
-        # PE ImageBase: i386=0x80400000, amd64=varies
-        image_bases = {"i386": 0x80400000, "amd64": 0xFFFFF80000000000}
+        # PE ImageBase: amd64=varies
+        image_bases = {"amd64": 0xFFFFF80000000000}
         base = image_bases.get(arch, 0)
         if crash_addr > base:
             rva = crash_addr - base
@@ -88,7 +88,7 @@ def _symbolicate_bugcheck(serial_output: str, arch: str) -> str:
             ntoskrnl = PROJECT_DIR / f"build-{arch}" / "ntoskrnl" / "ntoskrnl.exe"
             if ntoskrnl.exists():
                 try:
-                    triple = {"i386": "i686", "amd64": "x86_64", "arm64": "aarch64"}
+                    triple = {"amd64": "x86_64", "arm64": "aarch64"}
                     names = [f"{triple[base_arch(arch)]}-w64-mingw32-objdump", "llvm-objdump"]
                     candidates = names + [
                         str(PROJECT_DIR / ".build-tools/llvm-mingw/bin" / name) for name in names
@@ -247,7 +247,7 @@ def test_post_shell_ready_input(vm: QemuVM, arch: str) -> None:
     if arch == "arm64":
         pytest.skip(
             "arm64 uses idle-detect boot + serial-hack input; "
-            "post-input gate is i386/amd64 (QMP input-send-event)"
+            "post-input gate is amd64 (QMP input-send-event)"
         )
 
     # Clear serial backlog so the post-injection scan only sees input fallout.
@@ -296,7 +296,7 @@ def test_post_shell_ready_input(vm: QemuVM, arch: str) -> None:
         f"VM not running after input: {status.get('return')}"
     )
 
-    # HARD (i386/amd64): the injected keystroke must actually REACH the
+    # HARD (amd64): the injected keystroke must actually REACH the
     # keyboard class driver — delivery, not just "win32k didn't crash".
     # kbdclass.c ClassCallback emits this one-shot marker on the first real
     # key (i8042prt/usbkbd -> kbdclass). Boot markers structurally cannot
@@ -406,14 +406,20 @@ def test_start_menu_opens(vm: QemuVM, arch: str) -> None:
     # area to the right of the vertical "ReactOS" sidebar. On the blue
     # wallpaper this region is dark; menu open flips it predominantly light.
     # Give explorer up to 20s — first-open loads shell links under TCG.
+    # The classic menu is a FIXED pixel size anchored bottom-left above the
+    # taskbar (≈ x 3..172, ≈275 px tall at 640x480 and at 1280x800 alike), so
+    # the panel region is measured in pixels from that corner. It used to be
+    # scaled off 640x480 (x 7.5%..25%, y 42%..90%), which at 1280x800 sampled
+    # x 96..320 / y 336..720 -- mostly wallpaper: an open menu read 19% lit
+    # and the gate failed with the menu on screen. Right of the ~30 px sidebar,
+    # below the first items, above the taskbar.
+    def _panel_box(img) -> tuple[int, int, int, int]:
+        _w, h = img.size
+        return (35, h - 240, 160, h - 45)
+
     def _menu_panel_lit(img) -> float:
         """Fraction of light-gray pixels in the start-menu panel region."""
-        w, h = img.size
-        # Region scaled off the 640x480 classic layout (menu ≈ x 5..170,
-        # y 181..453; sidebar occupies the left ~35px of it).
-        x0, x1 = int(w * 0.075), int(w * 0.25)
-        y0, y1 = int(h * 0.42), int(h * 0.90)
-        px = img.crop((x0, y0, x1, y1)).getdata()
+        px = img.crop(_panel_box(img)).getdata()
         lit = sum(1 for (r, g, b) in px if min(r, g, b) > 150)
         return lit / max(1, len(px))
 
@@ -429,8 +435,7 @@ def test_start_menu_opens(vm: QemuVM, arch: str) -> None:
     # loads shell links from disk under TCG, and an occasional swallowed
     # chord (see priming note above) should not fail the gate.
     def _region(img):
-        w, h = img.size
-        return img.crop((int(w * 0.075), int(h * 0.42), int(w * 0.25), int(h * 0.90)))
+        return img.crop(_panel_box(img))
 
     def _region_changed(a, b) -> bool:
         return ImageChops.difference(_region(a), _region(b)).getbbox() is not None
@@ -523,14 +528,14 @@ def test_post_shell_ready_mouse(vm: QemuVM, arch: str) -> None:
     pixel-diff effect assertion is structurally flaky here. Robust effect
     verification is the in-guest agent (AppCase.probe seam). This gate is
     the non-flaky half: a mouse storm must not kill win32k. It is a real
-    regression gate independent of input *reaching userland* — on i386
-    (PS/2 dead until the ACPI-HAL backport) the events are dropped at the
-    bus, so the OS still must not fault handling the empty path.
+    regression gate independent of input *reaching userland*: if the events
+    are dropped at the bus, the OS still must not fault handling the empty
+    path.
     """
     if arch == "arm64":
         pytest.skip(
             "arm64 uses idle-detect boot + serial-hack input; "
-            "mouse-dispatch gate is i386/amd64 (QMP input-send-event)"
+            "mouse-dispatch gate is amd64 (QMP input-send-event)"
         )
 
     vm.serial_output(timeout=1.0)  # clear backlog
@@ -618,13 +623,13 @@ def test_arm64input_delivery(vm: QemuVM, arch: str) -> None:
     but non-fatal — the pointer accumulate+EV_SYN-flush path is a distinct
     secondary slice with a tracked remaining arm64 wrinkle.
 
-    i386/amd64 have no arm64input driver — covered by
+    amd64 has no arm64input driver — covered by
     test_post_shell_ready_input / _mouse instead.
     """
     if arch != "arm64":
         pytest.skip(
             "arm64input is the arm64-only bespoke virtio-mmio "
-            "driver; i386/amd64 use test_post_shell_ready_input"
+            "driver; amd64 uses test_post_shell_ready_input"
         )
 
     vm.serial_output(timeout=2.0)  # drain backlog so the scan sees fallout
@@ -810,7 +815,7 @@ def test_idle_cpu_not_spinning(vm: QemuVM, arch: str) -> None:
     so it flags only the catastrophic-spin class, never normal jitter.
 
     KVM-only by construction: the baseline calibration above assumes the
-    HLT-idle vCPU thread sleeps under -accel kvm (i386/amd64). arm64 has
+    HLT-idle vCPU thread sleeps under -accel kvm (amd64). arm64 has
     no KVM on an x86 host (pure TCG) and no GIC, so it busy-polls at idle
     and TCG pegs a host core regardless of guest idle health — the host-%
     signal is meaningless there. Skipped on arm64 for the same reason its
@@ -822,7 +827,7 @@ def test_idle_cpu_not_spinning(vm: QemuVM, arch: str) -> None:
         pytest.skip(
             "arm64 is TCG (no KVM on x86 host) + no GIC: busy-polls "
             "at idle so host-CPU%% is not a valid idle signal; this "
-            "gate is -accel kvm-only (i386/amd64)"
+            "gate is -accel kvm-only (amd64)"
         )
 
     if getattr(vm, "_backend", "native") == "windows-host":

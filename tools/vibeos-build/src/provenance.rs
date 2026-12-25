@@ -28,6 +28,23 @@ fn request_env() -> BTreeMap<String, String> {
         .unwrap_or_else(|| std::env::vars().collect())
 }
 pub const STAMP_NAME: &str = ".vibeos-build-stamp.json";
+
+/// Whether `arch` has a kernel of its own: exactly the arches that boot. i386 is user mode only.
+#[must_use]
+pub fn has_kernel(arch: &str) -> bool {
+    crate::gate_arches().contains(&arch)
+}
+/// The image, relative to `build-<arch>`, that says an arch is built as far as the post-link
+/// lints need: its kernel, or ntdll for an arch that has none.
+#[must_use]
+pub fn built_image(arch: &str) -> &'static str {
+    if has_kernel(arch) {
+        "ntoskrnl/ntoskrnl.exe"
+    } else {
+        "dll/ntdll/ntdll.dll"
+    }
+}
+
 pub const NON_BUILD_PATHSPEC: &[&str] = &[
     ":(exclude)docs",
     ":(exclude)*.md",
@@ -607,11 +624,45 @@ impl CrateMap {
         let p = Path::new(rel);
         let stem = p.file_stem()?.to_string_lossy();
         if let Some(ext) = p.extension() {
-            if let Some(found) = self.stem(
-                repo,
-                &format!("{}_{}", stem, ext.to_string_lossy().to_lowercase()),
-            ) {
+            let qualified = format!("{}_{}", stem, ext.to_string_lossy().to_lowercase());
+            if let Some(found) = self.stem(repo, &qualified) {
                 return Some(found);
+            }
+            // A type library belongs to widl even when a DLL shares its stem.
+            if ext.eq_ignore_ascii_case("tlb") {
+                return None;
+            }
+            // An extension-qualified Cargo cell can share a stem with a
+            // different DLL. Follow its own BODY_CRATE (msacm32.drv) or
+            // just its Cargo depfile for a C-only cell.
+            let cmake = repo.join(p.parent()?).join("CMakeLists.txt");
+            if let Ok(text) = fs::read_to_string(cmake) {
+                let filename = p.file_name()?.to_str()?;
+                let cell = format!("{qualified}-cargo");
+                static CALL: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+                    Regex::new(r"(?m)^\s*add_cargo_module\(([^()]*)\)").unwrap()
+                });
+                for call in CALL.captures_iter(&text) {
+                    let mut words = call[1]
+                        .lines()
+                        .flat_map(|line| line.split('#').next().unwrap_or("").split_whitespace());
+                    if words.next() != Some(filename)
+                        || words.next() != Some(cell.as_str())
+                        || words.next() != Some(filename)
+                    {
+                        continue;
+                    }
+                    if !words.any(|arg| matches!(arg, "BODY_CRATE" | "BODY_CRATES")) {
+                        return None;
+                    }
+                    if let Some(found) = words
+                        .next()
+                        .and_then(|n| n.strip_suffix("-rust"))
+                        .and_then(|body| self.stem(repo, body))
+                    {
+                        return Some(found);
+                    }
+                }
             }
         }
         self.stem(repo, &stem)
@@ -888,6 +939,23 @@ fn cargo_module_rels(repo: &Path) -> Result<Vec<String>> {
     }
     Ok(unique(rels))
 }
+/// The binaries in `scope` that cargo links: the ones `cargo_module_rels` can name, plus the ones
+/// whose CMake call holds a variable (`add_cargo_module(${_target} ...)` in a helper: the
+/// d3dcompiler/d3dx versions, bootvid, libpng), known by the depfile only a cargo link writes.
+/// Missing those fails both ways. The staticlib check calls a cell-cache hit stale, because a hit
+/// restores the PE and leaves the old .a; and the link check never sees a really stale PE.
+fn cargo_linked_rels<'a>(
+    repo: &Path,
+    build: &Path,
+    scope: impl IntoIterator<Item = &'a String>,
+) -> Result<BTreeSet<String>> {
+    let named: BTreeSet<_> = cargo_module_rels(repo)?.into_iter().collect();
+    Ok(scope
+        .into_iter()
+        .filter(|rel| named.contains(*rel) || cargo_depfile(&build.join(rel)).is_file())
+        .cloned()
+        .collect())
+}
 fn canonical_input(repo: &Path, build: &Path, word: &str) -> PathBuf {
     let word = word.replace("$$", "$");
     let path = Path::new(&word);
@@ -956,15 +1024,25 @@ fn dep_words(input: &str) -> Result<Vec<String>> {
     }
     Ok(out)
 }
-fn cargo_link_inputs(repo: &Path, build: &Path, artifact: &Path) -> Result<Vec<PathBuf>> {
+fn cargo_depfile(artifact: &Path) -> PathBuf {
     // add_cargo_module writes `<out>.cargo.d` for a module named like its output
     // (activeds.tlb), `<out>.d` otherwise.
     let cargo_d = PathBuf::from(format!("{}.cargo.d", artifact.display()));
-    let depfile = if cargo_d.is_file() {
+    if cargo_d.is_file() {
         cargo_d
     } else {
         PathBuf::from(format!("{}.d", artifact.display()))
-    };
+    }
+}
+
+fn link_covers(artifact: &Path, newest_ns: i128) -> Result<bool> {
+    Ok(mt_ns(artifact)? >= newest_ns
+        || crate::depfile::verified_link_ns(artifact, &cargo_depfile(artifact))
+            .is_some_and(|linked| linked >= newest_ns))
+}
+
+fn cargo_link_inputs(repo: &Path, build: &Path, artifact: &Path) -> Result<Vec<PathBuf>> {
+    let depfile = cargo_depfile(artifact);
     let result = (|| -> Result<Vec<PathBuf>> {
         let txt = text(&depfile)?.replace("\\\n", " ");
         let rule = txt.lines().next().ok_or("empty dependency file")?;
@@ -1056,10 +1134,7 @@ fn cargo_link_staleness_reasons(repo: &Path, arch: &str, cfg: &Config) -> Result
     crate::depfile::check_compile_snapshot(&build)
         .map_err(|e| error(format!("cannot verify compile commands: {e}; run `build`")))?;
     let mut reasons = Vec::new();
-    for rel in cargo_module_rels(repo)? {
-        if !scope.contains(&rel) {
-            continue;
-        }
+    for rel in cargo_linked_rels(repo, &build, &scope)? {
         let artifact = build.join(&rel);
         if !artifact.is_file() {
             continue;
@@ -1072,10 +1147,10 @@ fn cargo_link_staleness_reasons(repo: &Path, arch: &str, cfg: &Config) -> Result
                 newest = Some((n, p));
             }
         }
-        let (_, p) = newest.ok_or("empty cargo input closure")?;
+        let (newest_ns, p) = newest.ok_or("empty cargo input closure")?;
         let newest = mt(&p)?;
         let artifact_mt = mt(&artifact)?;
-        if artifact_mt < newest {
+        if !link_covers(&artifact, newest_ns)? {
             let d = newest - artifact_mt;
             let note = if d < 2.0 {
                 " [<2s — possibly same-run ordering; confirm the binary is newer than the SOURCE it compiled, not merely close]".into()
@@ -1104,7 +1179,7 @@ fn cohab_staleness_reasons(
         return Ok(reasons);
     }
     let index = StaticlibIndex::new(repo, &build, store)?;
-    let cargo_rels: BTreeSet<_> = cargo_module_rels(repo)?.into_iter().collect();
+    let cargo_rels = cargo_linked_rels(repo, &build, &rels)?;
     for rel in rels {
         let crate_dir = map
             .rel(repo, &rel)
@@ -1120,7 +1195,10 @@ fn cohab_staleness_reasons(
         let newest_rs = newest_rs_mtime(&crate_dir)?;
         let (cargo, copied) = crate_staticlibs(&crate_dir, &index)?;
         if (cargo.is_none() && copied.is_none()) || cargo_rels.contains(&rel) {
-            if newest_rs > 0.0 && mt(&artifact)? < newest_rs {
+            if newest_rs > 0.0 && mt(&artifact)? < newest_rs
+                && !(cargo_rels.contains(&rel)
+                    && link_covers(&artifact, (newest_rs * 1e9).ceil() as i128)?)
+            {
                 reasons.push(format!("{rel}: stale — {crate_name} has .rs newer than the built binary (cohab flip not rebuilt; `build` force-rebuilds it, or add to ninja_targets)"));
             }
             continue;
@@ -1191,6 +1269,59 @@ impl Stamp {
         fs::rename(tmp, &path)?;
         Ok(path)
     }
+}
+/// What the media a run boots was built from, for its summary.json: media can lag HEAD.
+/// `{commit, dirty, built_ts}` from the build stamp, or `commit: null` with a `why` when no
+/// stamp vouches for this file. Null when the media does not exist.
+pub fn media_source(repo: &Path, arch: &str, media: &Path) -> Value {
+    if !media.is_file() {
+        return Value::Null;
+    }
+    let unknown = |why: String| json!({"commit": null, "dirty": null, "why": why});
+    let stem = media.file_stem().unwrap_or_default().to_string_lossy();
+    let sidecar = media.with_file_name(format!("{stem}.provenance.json"));
+    if sidecar.is_file() {
+        let source = fs::read(&sidecar)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+            .map_or(Value::Null, |v| v["source"].clone());
+        let mut out = unknown(format!(
+            "{} names a source tree hash only",
+            pathstr(&sidecar)
+        ));
+        out["source_tree"] = source;
+        return out;
+    }
+    let build = build_dir(repo, arch);
+    let Some(stamp) = Stamp::read(&build) else {
+        return unknown(format!(
+            "no build stamp in {}: the last build did not finish, or was headers-only",
+            pathstr(&build)
+        ));
+    };
+    if stamp.head_sha.is_empty() {
+        return unknown("the build stamp predates head_sha".into());
+    }
+    let same = |a: &Path, b: &Path| match (resolve(a), resolve(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    };
+    if !same(media, &repo.join(&stamp.boot_media)) {
+        return unknown(format!(
+            "the build stamp is for {}, not this media",
+            stamp.boot_media
+        ));
+    }
+    match (mt(media), mt(&build.join(STAMP_NAME))) {
+        (Ok(image), Ok(stamped)) if image <= stamped => {}
+        _ => return unknown("the media is newer than its build stamp".into()),
+    }
+    // The fingerprint of an unscoped clean tree is HEAD with an empty diff and status.
+    let mut clean = Sha256::new();
+    clean.update(&stamp.head_sha);
+    clean.update([0, 0]);
+    json!({"commit": stamp.head_sha, "dirty": format!("{:x}", clean.finalize()) != stamp.git_fingerprint,
+           "built_ts": stamp.ts})
 }
 /// Repo paths the build DECLARES it reads, from this build dir: every input of every
 /// build.ninja edge (explicit, implicit and order-only, the CMake regeneration edge included)
@@ -1469,7 +1600,9 @@ fn check_staleness(repo: &Path, arch: &str, cfg: &Config, store: &Path) -> Stale
 fn check_staleness_inner(repo: &Path, arch: &str, cfg: &Config, store: &Path) -> Result<Staleness> {
     let build = build_dir(repo, arch);
     let media = repo.join(&cfg.boot_media_rel);
-    if !media.is_file() {
+    // An empty path: the arch makes no boot media, and only the build is judged.
+    let makes_media = !cfg.boot_media_rel.is_empty();
+    if makes_media && !media.is_file() {
         return Ok(Staleness::stale(
             vec!["boot media absent — run `build`".into()],
             false,
@@ -1550,7 +1683,7 @@ fn check_staleness_inner(repo: &Path, arch: &str, cfg: &Config, store: &Path) ->
             }
         }
     }
-    if !mastered_elsewhere && sha_file(&media) != stamp.boot_media_sha {
+    if makes_media && !mastered_elsewhere && sha_file(&media) != stamp.boot_media_sha {
         reasons.push("boot media changed since stamp (rebuilt out of band?)".into());
     }
     if reasons.is_empty() {
@@ -1972,6 +2105,47 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     #[test]
+    fn extension_qualified_cells_do_not_inherit_the_dll_body() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let map = CrateMap {
+            members: None,
+            linked: None,
+        };
+        for name in ["foo-rust", "foodrv-rust"] {
+            let dir = repo.join("sdk/lib/rust").join(name);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("Cargo.toml"), "").unwrap();
+        }
+        fs::create_dir(repo.join("dll")).unwrap();
+        fs::write(
+            repo.join("dll/CMakeLists.txt"),
+            "add_cargo_module(foo.acm foo_acm-cargo foo.acm KIND win32dll)\n\
+             add_cargo_module(foo.drv foo_drv-cargo foo.drv\n BODY_CRATE foodrv-rust)",
+        )
+        .unwrap();
+        assert_eq!(map.rel(repo, "dll/foo.acm"), None);
+        assert_eq!(
+            map.rel(repo, "dll/foo.drv"),
+            Some(repo.join("sdk/lib/rust/foodrv-rust"))
+        );
+        assert_eq!(
+            map.rel(repo, "dll/foo.dll"),
+            Some(repo.join("sdk/lib/rust/foo-rust"))
+        );
+    }
+    #[test]
+    fn a_type_library_never_maps_to_its_dlls_crate() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let krate = repo.join("sdk/lib/rust/mshtml-rust");
+        fs::create_dir_all(&krate).unwrap();
+        fs::write(krate.join("Cargo.toml"), "[package]\nname = \"mshtml-rust\"\n").unwrap();
+        let map = CrateMap { members: None, linked: None };
+        assert_eq!(map.rel(repo, "dll/win32/mshtml/mshtml.dll"), Some(krate.clone()));
+        assert_eq!(map.rel(repo, "dll/win32/mshtml.tlb/mshtml.tlb"), None);
+    }
+    #[test]
     fn glob_matching_preserves_unicode_classes_and_relative_components() {
         assert!(match_component(&glob_tokens("x[0-9]?.rs"), "x3é.rs"));
         assert!(!match_component(&glob_tokens("x[!0-9]*.rs"), "x3.rs"));
@@ -2008,6 +2182,37 @@ mod tests {
         git(&["git", "add", "-A"]);
         git(&["git", "commit", "-qm", "docs"]);
         assert_eq!(fp, git_fingerprint(repo, &scope).unwrap());
+    }
+    #[test]
+    fn identical_link_proof_covers_only_its_candidate_and_inputs() {
+        let dir = tempfile::tempdir().unwrap();
+        let stage = dir.path().join("stage");
+        fs::create_dir(&stage).unwrap();
+        let pe = dir.path().join("a.exe");
+        let dep = cargo_depfile(&pe);
+        let candidate = stage.join("a.exe");
+        fs::write(&pe, "PE").unwrap();
+        fs::File::open(&pe).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+        fs::write(&dep, "a.exe: a.rs").unwrap();
+        fs::write(&candidate, "PE").unwrap();
+        let linked = mt_ns(&candidate).unwrap();
+        let publish = || crate::depfile::publish_outputs(
+            &stage, &[pathstr(&pe)], b"a.exe: a.rs",
+        ).unwrap();
+        assert!(!link_covers(&pe, linked).unwrap());
+        publish();
+        assert_eq!(mt_ns(&pe).unwrap(), 0);
+        assert!(link_covers(&pe, linked).unwrap());
+        assert!(!link_covers(&pe, linked + 1).unwrap());
+        fs::write(&dep, "a.exe: b.rs").unwrap();
+        assert!(!link_covers(&pe, linked).unwrap());
+        fs::write(&dep, "a.exe: a.rs").unwrap();
+        fs::write(&pe, "NO").unwrap();
+        fs::File::open(&pe).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+        assert!(!link_covers(&pe, linked).unwrap());
+        fs::write(&candidate, "PE").unwrap();
+        publish();
+        assert!(crate::depfile::verified_link_ns(&pe, &dep).is_none());
     }
     #[test]
     fn copied_pe_depfile_requires_current_complete_local_evidence() {
@@ -2257,6 +2462,54 @@ mod index_copy_controls {
     }
 }
 #[cfg(test)]
+mod no_boot_media {
+    use super::*;
+    #[test]
+    fn an_arch_without_media_is_judged_by_its_build_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path();
+        let git = |args: &[&str]| {
+            assert!(std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(args)
+                .status()
+                .unwrap()
+                .success());
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "t@t"]);
+        git(&["config", "user.name", "t"]);
+        fs::create_dir_all(repo.join("sdk/lib/rust")).unwrap();
+        fs::write(repo.join("sdk/lib/rust/a.rs"), "pub fn x() {}\n").unwrap();
+        fs::write(repo.join(".gitignore"), "build-*/\n").unwrap();
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "a"]);
+        let build = repo.join("build-i386");
+        fs::create_dir_all(&build).unwrap();
+        fs::write(build.join("build.ninja"), "").unwrap();
+        let cfg = |rel: &str| Config {
+            boot_media_rel: rel.into(),
+            staged_bins_rel: vec![],
+            needs_mkramdisk: false,
+        };
+        let judge = |c: &Config| check_staleness(repo, "i386", c, &repo.join("store"));
+        let unbuilt = judge(&cfg(""));
+        assert!(
+            !unbuilt.fresh && !unbuilt.media_missing,
+            "{:?}",
+            unbuilt.reasons
+        );
+        let stamp = make_stamp(repo, "i386", true, 0, &cfg("")).unwrap();
+        fs::write(build.join(STAMP_NAME), serde_json::to_vec(&stamp).unwrap()).unwrap();
+        let built = judge(&cfg(""));
+        assert!(built.fresh && !built.media_missing, "{:?}", built.reasons);
+        assert!(judge(&cfg("build-i386/livecd.iso")).media_missing);
+        fs::write(repo.join("sdk/lib/rust/a.rs"), "pub fn moved() {}\n").unwrap();
+        assert!(!judge(&cfg("")).fresh);
+    }
+}
+#[cfg(test)]
 mod arm64_media_dir {
     use super::*;
     fn cfg(boot: &str) -> Config {
@@ -2305,5 +2558,85 @@ mod arm64_media_dir {
         fs::remove_file(build.join(STAMP_NAME)).unwrap();
         fs::write(&sidecar, b"{\"build_stamp_sha256\": \"\"}").unwrap();
         assert_eq!(mastered_from_reasons(&build, &media).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod media_source_tests {
+    use super::*;
+    fn git(repo: &Path, args: &[&str]) {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(repo)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(["-c", "core.hooksPath=/dev/null"])
+            .args(args)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "git {args:?}");
+    }
+    /// A committed tree whose build-amd64/livecd.iso was just stamped.
+    fn built(edit: bool) -> (tempfile::TempDir, PathBuf, String) {
+        let t = tempfile::tempdir().unwrap();
+        let repo = t.path();
+        git(repo, &["init", "-q"]);
+        fs::write(repo.join(".gitignore"), "build-*\n").unwrap();
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "one"]);
+        if edit {
+            fs::write(repo.join("edit.rs"), "x").unwrap();
+        }
+        let media = repo.join("build-amd64/livecd.iso");
+        fs::create_dir_all(media.parent().unwrap()).unwrap();
+        fs::write(&media, "iso").unwrap();
+        let head = git_head(repo).unwrap();
+        let stamp: Stamp = serde_json::from_value(json!({"arch":"amd64","ts":7,
+            "git_fingerprint":git_fingerprint(repo, &[]).unwrap(),"rust_src_hash":"",
+            "boot_media":"build-amd64/livecd.iso","boot_media_sha":"","cold":false,"head_sha":head}))
+        .unwrap();
+        stamp.write(media.parent().unwrap()).unwrap();
+        (t, media, head)
+    }
+    #[test]
+    fn media_names_the_commit_it_was_built_from_not_head() {
+        let (t, media, built_from) = built(false);
+        git(t.path(), &["commit", "-qm", "two", "--allow-empty"]);
+        assert_ne!(git_head(t.path()).unwrap(), built_from);
+        assert_eq!(
+            media_source(t.path(), "amd64-uefi", &media),
+            json!({"commit": built_from, "dirty": false, "built_ts": 7})
+        );
+        let (t, media, _) = built(true);
+        assert_eq!(media_source(t.path(), "amd64", &media)["dirty"], true);
+    }
+    #[test]
+    fn media_no_stamp_vouches_for_has_no_commit() {
+        let why = |t: &Path, m: &Path| {
+            let v = media_source(t, "amd64", m);
+            assert!(v["commit"].is_null(), "{v}");
+            v["why"].as_str().unwrap().to_owned()
+        };
+        let (t, media, _) = built(false);
+        let other = media.with_file_name("other.iso");
+        fs::write(&other, "iso").unwrap();
+        assert!(why(t.path(), &other).contains("not this media"));
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        let file = fs::File::options().write(true).open(&media).unwrap();
+        file.set_modified(later).unwrap();
+        assert!(why(t.path(), &media).contains("newer than its build stamp"));
+        fs::remove_file(media.with_file_name(STAMP_NAME)).unwrap();
+        assert!(why(t.path(), &media).contains("no build stamp"));
+        fs::write(
+            media.with_file_name("livecd.provenance.json"),
+            r#"{"source":"abc"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            media_source(t.path(), "amd64", &media)["source_tree"],
+            "abc"
+        );
+        assert!(why(t.path(), &media).contains("source tree hash only"));
+        assert!(media_source(t.path(), "amd64", &t.path().join("none.iso")).is_null());
     }
 }

@@ -68,7 +68,7 @@ pub static RUSTCONV_C2R_WSTR_F4506A259167: [u16; 5] = [0x0076u16, 0x0069, 0x0065
 pub static RUSTCONV_C2R_WSTR_FC6CCB328C4F: [u16; 6] = [0x0067u16, 0x0072, 0x006F, 0x0075, 0x0070, 0x0000];
 
 #[no_mangle]
-pub static mut cmds: [COMMAND; 21] = unsafe {
+pub static mut cmds: [COMMAND; 21] =
     [
         _COMMAND {
             name: RUSTCONV_C2R_WSTR_188462D6BDEB.as_ptr() as *mut WCHAR,
@@ -154,8 +154,7 @@ pub static mut cmds: [COMMAND; 21] = unsafe {
             name: ::core::ptr::null::<WCHAR>() as *mut WCHAR,
             func: None,
         },
-    ]
-};
+    ];
 
 #[no_mangle]
 pub static mut hModuleNetMsg: HMODULE = ::core::ptr::null::<HINSTANCE__>() as *mut HINSTANCE__;

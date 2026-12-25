@@ -383,6 +383,20 @@ pub unsafe extern "C" fn DeleteJob(pJob: PJOB) -> LONG {
 
     return lError;
 }
+const SDDL_REVISION_1: DWORD = 1; // sddl.h
+const DACL_SECURITY_INFORMATION: DWORD = 4; // winnt.h
+const WRITE_DAC: DWORD = 0x0004_0000; // winnt.h
+extern "system" {
+    fn ConvertStringSecurityDescriptorToSecurityDescriptorA(
+        text: *const core::ffi::c_char,
+        revision: DWORD,
+        sd: *mut PVOID,
+        size: *mut DWORD,
+    ) -> BOOL;
+    fn RegSetKeySecurity(key: HKEY, what: DWORD, sd: PVOID) -> LONG;
+    fn LocalFree(memory: PVOID) -> PVOID;
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn LoadJobs() -> LONG {
     let mut Schedule: SCHEDULE = core::mem::zeroed();
@@ -402,11 +416,30 @@ pub unsafe extern "C" fn LoadJobs() -> LONG {
             0,
             core::ptr::null_mut(),
             REG_OPTION_NON_VOLATILE,
-            KEY_READ,
+            KEY_READ | WRITE_DAC,
             core::ptr::null_mut(),
             &raw mut hJobsKey,
             core::ptr::null_mut(),
         );
+        if lError != ERROR_SUCCESS as LONG {
+            break 'done;
+        }
+
+        // System and Administrators only, as Windows keeps its own list of tasks. The keys below
+        // inherit.
+        let mut sd: PVOID = core::ptr::null_mut();
+        if ConvertStringSecurityDescriptorToSecurityDescriptorA(
+            b"D:P(A;CI;KA;;;SY)(A;CI;KA;;;BA)\0".as_ptr().cast(),
+            SDDL_REVISION_1,
+            &mut sd,
+            core::ptr::null_mut(),
+        ) == 0
+        {
+            lError = GetLastError() as LONG;
+            break 'done;
+        }
+        lError = RegSetKeySecurity(hJobsKey, DACL_SECURITY_INFORMATION, sd);
+        LocalFree(sd);
         if lError != ERROR_SUCCESS as LONG {
             break 'done;
         }
@@ -495,22 +528,22 @@ pub unsafe extern "C" fn LoadJobs() -> LONG {
                     (*pJob).Flags = Schedule.Flags;
 
                     /* Acquire the job list lock exclusively */
-                    RtlAcquireResourceExclusive(&raw mut JobListLock, TRUE as BOOLEAN);
+                    seh_lock::with_resource_exclusive(&raw mut JobListLock, || {
 
-                    /* Assign a new job ID */
-                    let fresh_job_id = dwNextJobId;
-                    dwNextJobId = dwNextJobId.wrapping_add(1);
-                    (*pJob).JobId = fresh_job_id;
-                    dwJobCount = dwJobCount.wrapping_add(1);
+                        /* Assign a new job ID */
+                        let fresh_job_id = dwNextJobId;
+                        dwNextJobId = dwNextJobId.wrapping_add(1);
+                        (*pJob).JobId = fresh_job_id;
+                        dwJobCount = dwJobCount.wrapping_add(1);
 
-                    /* Append the new job to the job list */
-                    InsertTailList(&raw mut JobListHead, &raw mut (*pJob).JobEntry);
+                        /* Append the new job to the job list */
+                        InsertTailList(&raw mut JobListHead, &raw mut (*pJob).JobEntry);
 
-                    /* Calculate the next start time */
-                    CalculateNextStartTime(pJob);
+                        /* Calculate the next start time */
+                        CalculateNextStartTime(pJob);
 
-                    /* Release the job list lock */
-                    RtlReleaseResource(&raw mut JobListLock);
+                        /* Release the job list lock */
+                    });
 
                     pJob = core::ptr::null_mut();
                 }

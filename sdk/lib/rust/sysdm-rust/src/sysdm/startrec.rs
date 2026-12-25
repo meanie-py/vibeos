@@ -625,7 +625,7 @@ unsafe extern "C" fn WriteStartupRecoveryOptions(hwndDlg: HWND, pStartInfo: *mut
             hwndDlg,
             (IDC_STRRECDUMPFILE) as i32,
             WM_GETTEXT,
-            (core::mem::size_of_val(&(*pStartInfo).szDumpFile) / core::mem::size_of::<u16>()) as WPARAM,
+            (core::mem::size_of::<[WCHAR; MAX_PATH as usize]>() / core::mem::size_of::<u16>()) as WPARAM,
             (*pStartInfo).szDumpFile.as_ptr() as LPARAM,
         );
         RegSetValueExW(
@@ -641,7 +641,7 @@ unsafe extern "C" fn WriteStartupRecoveryOptions(hwndDlg: HWND, pStartInfo: *mut
             hwndDlg,
             (IDC_STRRECDUMPFILE) as i32,
             WM_GETTEXT,
-            (core::mem::size_of_val(&(*pStartInfo).szDumpFile) / core::mem::size_of::<u16>()) as WPARAM,
+            (core::mem::size_of::<[WCHAR; MAX_PATH as usize]>() / core::mem::size_of::<u16>()) as WPARAM,
             (*pStartInfo).szDumpFile.as_ptr() as LPARAM,
         );
         RegSetValueExW(
@@ -724,12 +724,12 @@ unsafe extern "C" fn LoadRecoveryOptions(hwndDlg: HWND, pStartInfo: *mut STARTIN
         (*pStartInfo).dwCrashDumpEnabled = dwValue;
     }
 
-    dwValueLength = core::mem::size_of_val(&(*pStartInfo).szDumpFile) as DWORD;
+    dwValueLength = core::mem::size_of::<[WCHAR; MAX_PATH as usize]>() as DWORD;
     if RegQueryValueExW(hKey, w!("DumpFile") as *const u16, core::ptr::null_mut(), &mut dwType, (*pStartInfo).szDumpFile.as_mut_ptr() as LPBYTE, &mut dwValueLength) != (ERROR_SUCCESS) as i32 {
         (*pStartInfo).szDumpFile[0] = 0;
     }
 
-    dwValueLength = core::mem::size_of_val(&(*pStartInfo).szMinidumpDir) as DWORD;
+    dwValueLength = core::mem::size_of::<[WCHAR; MAX_PATH as usize]>() as DWORD;
     if RegQueryValueExW(hKey, w!("MinidumpDir") as *const u16, core::ptr::null_mut(), &mut dwType, (*pStartInfo).szMinidumpDir.as_mut_ptr() as LPBYTE, &mut dwValueLength) != (ERROR_SUCCESS) as i32 {
         (*pStartInfo).szMinidumpDir[0] = 0;
     }
@@ -941,7 +941,7 @@ pub unsafe extern "system" fn StartRecDlgProc(
                                     hwndDlg,
                                     (IDC_STRRECDUMPFILE) as i32,
                                     WM_GETTEXT,
-                                    (core::mem::size_of_val(&(*pStartInfo).szDumpFile) / core::mem::size_of::<u16>()) as WPARAM,
+                                    (core::mem::size_of::<[WCHAR; MAX_PATH as usize]>() / core::mem::size_of::<u16>()) as WPARAM,
                                     (*pStartInfo).szDumpFile.as_ptr() as LPARAM,
                                 );
                             } else if (*pStartInfo).dwCrashDumpEnabled == 3 {
@@ -949,7 +949,7 @@ pub unsafe extern "system" fn StartRecDlgProc(
                                     hwndDlg,
                                     (IDC_STRRECDUMPFILE) as i32,
                                     WM_GETTEXT,
-                                    (core::mem::size_of_val(&(*pStartInfo).szMinidumpDir) / core::mem::size_of::<u16>()) as WPARAM,
+                                    (core::mem::size_of::<[WCHAR; MAX_PATH as usize]>() / core::mem::size_of::<u16>()) as WPARAM,
                                     (*pStartInfo).szMinidumpDir.as_ptr() as LPARAM,
                                 );
                             }

@@ -342,6 +342,10 @@ typedef struct _USBPORT_DEVICE_EXTENSION {
   /* Transfers */
   LIST_ENTRY MapTransferList;
   KSPIN_LOCK MapTransferSpinLock;
+  /* usbport-rust only: TRUE while one transfer owns DeviceObject->Queue.Wcb, i.e. between
+     the AllocateAdapterChannel that FlushMapTransfers issues and the end of its
+     USBPORT_MapTransfer callback. Guarded by MapTransferSpinLock. */
+  LONG MapTransferBusy;
   LIST_ENTRY DoneTransferList;
   KSPIN_LOCK DoneTransferSpinLock;
   KDPC TransferFlushDpc;
@@ -395,10 +399,12 @@ typedef struct _USBPORT_DEVICE_EXTENSION {
   KSPIN_LOCK TtSpinLock;
 
   /* Miniport extension should be aligned on 0x100 */
+  /* (MapTransferBusy took 1 ULONG of this on 32-bit and 2 on 64-bit, where it is padded to
+     the next LIST_ENTRY's 8-byte alignment: the C_ASSERTs below hold the size.) */
 #ifndef _WIN64
-  ULONG Padded[64];
+  ULONG Padded[63];
 #else
-  ULONG Padded[30];
+  ULONG Padded[28];
 #endif
 
 } USBPORT_DEVICE_EXTENSION, *PUSBPORT_DEVICE_EXTENSION;

@@ -64,8 +64,8 @@ pub unsafe extern "system" fn EnumDisplayDevicesA(
             DisplayDeviceW.DeviceName.as_ptr(),
             -1,
             (*lpDisplayDevice).DeviceName.as_mut_ptr(),
-            (core::mem::size_of_val(&(*lpDisplayDevice).DeviceName)
-                / core::mem::size_of_val(&(*lpDisplayDevice).DeviceName[0])) as i32,
+            (core::mem::size_of::<[CHAR; 32]>()
+                / core::mem::size_of::<CHAR>()) as i32,
             core::ptr::null(),
             core::ptr::null_mut(),
         );
@@ -75,8 +75,8 @@ pub unsafe extern "system" fn EnumDisplayDevicesA(
             DisplayDeviceW.DeviceString.as_ptr(),
             -1,
             (*lpDisplayDevice).DeviceString.as_mut_ptr(),
-            (core::mem::size_of_val(&(*lpDisplayDevice).DeviceString)
-                / core::mem::size_of_val(&(*lpDisplayDevice).DeviceString[0])) as i32,
+            (core::mem::size_of::<[CHAR; 128]>()
+                / core::mem::size_of::<CHAR>()) as i32,
             core::ptr::null(),
             core::ptr::null_mut(),
         );
@@ -86,8 +86,8 @@ pub unsafe extern "system" fn EnumDisplayDevicesA(
             DisplayDeviceW.DeviceID.as_ptr(),
             -1,
             (*lpDisplayDevice).DeviceID.as_mut_ptr(),
-            (core::mem::size_of_val(&(*lpDisplayDevice).DeviceID)
-                / core::mem::size_of_val(&(*lpDisplayDevice).DeviceID[0])) as i32,
+            (core::mem::size_of::<[CHAR; 128]>()
+                / core::mem::size_of::<CHAR>()) as i32,
             core::ptr::null(),
             core::ptr::null_mut(),
         );
@@ -97,8 +97,8 @@ pub unsafe extern "system" fn EnumDisplayDevicesA(
             DisplayDeviceW.DeviceKey.as_ptr(),
             -1,
             (*lpDisplayDevice).DeviceKey.as_mut_ptr(),
-            (core::mem::size_of_val(&(*lpDisplayDevice).DeviceKey)
-                / core::mem::size_of_val(&(*lpDisplayDevice).DeviceKey[0])) as i32,
+            (core::mem::size_of::<[CHAR; 128]>()
+                / core::mem::size_of::<CHAR>()) as i32,
             core::ptr::null(),
             core::ptr::null_mut(),
         );
@@ -577,6 +577,11 @@ pub unsafe extern "system" fn ChangeDisplaySettingsExW(
     let rc: LONG;
     let mut DeviceName: _UNICODE_STRING = core::mem::zeroed();
     let mut pDeviceName: PUNICODE_STRING = &mut DeviceName;
+
+    // The size a DEVMODEW had before Windows 95 is the least that Windows takes.
+    if !lpDevMode.is_null() && ((*lpDevMode).dmSize as usize) < FIELD_OFFSET!(DEVMODEW, dmICMMethod) {
+        return DISP_CHANGE_BADMODE;
+    }
 
     if lpszDeviceName != core::ptr::null_mut() {
         RtlInitUnicodeString(pDeviceName, lpszDeviceName as PCWSTR);

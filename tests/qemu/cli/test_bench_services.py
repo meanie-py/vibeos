@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-EXECUTABLE = ROOT / "tools" / "bench-infra"
+PROVISION = ROOT / "tools" / "bench-infra"
+EXECUTABLE = ROOT / ".cache" / "vibeos-bench" / "linux" / "vibeos-bench"
 
 
 def free_port(kind):
@@ -22,9 +23,11 @@ def free_port(kind):
 def provisioned():
     # bench-infra compiles vibeos-bench (--release --jobs 1) on first use after a source
     # change. Pay that here, so the 30 s "did not start" deadlines time the server and not
-    # cargo: on a fresh merge under check-tooling load the build alone outran them.
+    # cargo: on a fresh merge under check-tooling load the build alone outran them. The servers
+    # are then started without bench-infra: it waits for a lock that another test's Windows
+    # build of the same tool can hold for longer than that (20261224-025949-wsafCN).
     subprocess.run(
-        [str(EXECUTABLE), "--help"],
+        [str(PROVISION), "--help"],
         cwd=ROOT,
         check=True,
         stdout=subprocess.DEVNULL,
@@ -38,7 +41,7 @@ def launch(tmp_path):
 
     def start(service, port):
         process = subprocess.Popen(
-            [str(EXECUTABLE), service, str(tmp_path), "127.0.0.1", str(port)],
+            [str(EXECUTABLE), "--root", str(ROOT), service, str(tmp_path), "127.0.0.1", str(port)],
             cwd=ROOT,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,

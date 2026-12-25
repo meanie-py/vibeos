@@ -180,15 +180,16 @@ pub unsafe extern "C" fn PiNotifyDeviceInterfaceChange(
         core::mem::size_of::<_DEVICE_INTERFACE_CHANGE_NOTIFICATION>(),
         TAG_PNP_NOTIFY,
     ) as PDEVICE_INTERFACE_CHANGE_NOTIFICATION;
-    if notifyStruct.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(notifyStruct) = kernel_safety::PoolBuffer::adopt(notifyStruct, TAG_PNP_NOTIFY, ExFreePoolWithTag) else {
         return;
-    }
+    };
 
-    (*notifyStruct).Version = 1;
-    (*notifyStruct).Size = core::mem::size_of::<_DEVICE_INTERFACE_CHANGE_NOTIFICATION>() as u16;
-    (*notifyStruct).Event = *Event;
-    (*notifyStruct).InterfaceClassGuid = *InterfaceClassGuid;
-    (*notifyStruct).SymbolicLinkName = SymbolicLinkName;
+    (*notifyStruct.as_ptr()).Version = 1;
+    (*notifyStruct.as_ptr()).Size = core::mem::size_of::<_DEVICE_INTERFACE_CHANGE_NOTIFICATION>() as u16;
+    (*notifyStruct.as_ptr()).Event = *Event;
+    (*notifyStruct.as_ptr()).InterfaceClassGuid = *InterfaceClassGuid;
+    (*notifyStruct.as_ptr()).SymbolicLinkName = SymbolicLinkName;
 
     crate::dbg_print!(
         b"[PNPN] IfaceChange class=%08x link=%wZ\r\n\0",
@@ -207,7 +208,7 @@ pub unsafe extern "C" fn PiNotifyDeviceInterfaceChange(
         ) as PPNP_NOTIFY_ENTRY;
 
         if IsEqualGUID(
-            core::ptr::addr_of!((*notifyStruct).InterfaceClassGuid),
+            core::ptr::addr_of!((*notifyStruct.as_ptr()).InterfaceClassGuid),
             core::ptr::addr_of!((*nEntry).union_data.Guid),
         ) == 0u8
         {
@@ -217,14 +218,14 @@ pub unsafe extern "C" fn PiNotifyDeviceInterfaceChange(
 
         PiProcessSingleNotification(
             nEntry,
-            notifyStruct as PVOID,
+            notifyStruct.as_ptr() as PVOID,
             core::ptr::addr_of_mut!(PiNotifyDeviceInterfaceLock),
             core::ptr::addr_of_mut!(entry),
         );
     }
 
     KeReleaseGuardedMutex(core::ptr::addr_of_mut!(PiNotifyDeviceInterfaceLock));
-    ExFreePoolWithTag(notifyStruct as PVOID, TAG_PNP_NOTIFY);
+    drop(notifyStruct);
 }
 
 #[no_mangle]
@@ -234,13 +235,14 @@ pub unsafe extern "C" fn PiNotifyHardwareProfileChange(Event: LPCGUID) {
         core::mem::size_of::<_HWPROFILE_CHANGE_NOTIFICATION>(),
         TAG_PNP_NOTIFY,
     ) as PHWPROFILE_CHANGE_NOTIFICATION;
-    if notifyStruct.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(notifyStruct) = kernel_safety::PoolBuffer::adopt(notifyStruct, TAG_PNP_NOTIFY, ExFreePoolWithTag) else {
         return;
-    }
+    };
 
-    (*notifyStruct).Version = 1;
-    (*notifyStruct).Size = core::mem::size_of::<_HWPROFILE_CHANGE_NOTIFICATION>() as u16;
-    (*notifyStruct).Event = *Event;
+    (*notifyStruct.as_ptr()).Version = 1;
+    (*notifyStruct.as_ptr()).Size = core::mem::size_of::<_HWPROFILE_CHANGE_NOTIFICATION>() as u16;
+    (*notifyStruct.as_ptr()).Event = *Event;
 
     KeAcquireGuardedMutex(core::ptr::addr_of_mut!(PiNotifyHwProfileLock));
 
@@ -254,14 +256,14 @@ pub unsafe extern "C" fn PiNotifyHardwareProfileChange(Event: LPCGUID) {
 
         PiProcessSingleNotification(
             nEntry,
-            notifyStruct as PVOID,
+            notifyStruct.as_ptr() as PVOID,
             core::ptr::addr_of_mut!(PiNotifyHwProfileLock),
             core::ptr::addr_of_mut!(entry),
         );
     }
 
     KeReleaseGuardedMutex(core::ptr::addr_of_mut!(PiNotifyHwProfileLock));
-    ExFreePoolWithTag(notifyStruct as PVOID, TAG_PNP_NOTIFY);
+    drop(notifyStruct);
 }
 
 #[no_mangle]
@@ -450,6 +452,11 @@ pub unsafe extern "system" fn IoRegisterPlugPlayNotification(
             KeReleaseGuardedMutex(core::ptr::addr_of_mut!(PiNotifyTargetDeviceLock));
         }
         _ => {
+            DPRINT1!(
+                "%s: unknown EventCategory 0x%x UNIMPLEMENTED\n",
+                b"IoRegisterPlugPlayNotification\0".as_ptr(),
+                EventCategory
+            );
             ObDereferenceObject(DriverObject as PVOID);
             ExFreePoolWithTag(Entry as PVOID, TAG_PNP_NOTIFY);
             return STATUS_NOT_SUPPORTED;

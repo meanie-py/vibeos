@@ -51,6 +51,12 @@ fn run() -> Result<(), String> {
                 ))
             }
             "--arch" => arch = Some(args.next().ok_or("--arch requires architecture")?),
+            // The source key the bootstrap built this from (VIBEOS_SOURCE_KEY then), so it can
+            // refuse a binary that came from other sources.
+            "--source-key" => {
+                println!("{}", option_env!("VIBEOS_SOURCE_KEY").unwrap_or("none"));
+                return Ok(());
+            }
             "--list-binary-rules" => {
                 for name in vibeos_lint::binary::RULES {
                     println!("{name}");
@@ -97,11 +103,85 @@ fn run() -> Result<(), String> {
                 println!("{}", vibeos_lint::diff_check::check(&root, &range, tree.as_deref())?);
                 return Ok(());
             }
+            "--fix-cc-mismatch" => {
+                // tools/fix_cc_mismatch.py --fix, ported. Rewrites sdk/lib/rust in place.
+                let (moved, refused) =
+                    vibeos_lint::rules::cc_mismatch::fix_tree(&std::fs::canonicalize(&root).map_err(|e| e.to_string())?)?;
+                for line in &moved {
+                    println!("{line}");
+                }
+                for line in &refused {
+                    println!("REFUSED {line}");
+                }
+                eprintln!(
+                    "\nmoved {} declaration(s); refused {} in generated islands (their DEFINITION \
+                     is the suspect side — judge against the C header)",
+                    moved.len(),
+                    refused.len()
+                );
+                return Ok(());
+            }
+            "--fix-silent-unimplemented" => {
+                // The integrator's fix_silent_unimpl.py, as a mechanism: rewrite stale silent
+                // UNIMPLEMENTED/_ONCE preludes to profile_derive's form. FILEs, or all of sdk/lib/rust.
+                let files: Vec<std::path::PathBuf> = args.by_ref().map(Into::into).collect();
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let (fixed, refused) =
+                    vibeos_lint::rules::silent_unimplemented::fix_files(&root, &files)?;
+                for line in &fixed {
+                    println!("{line}");
+                }
+                for line in &refused {
+                    println!("REFUSED {line}");
+                }
+                eprintln!("fixed {} file(s); refused {}", fixed.len(), refused.len());
+                return if refused.is_empty() { Ok(()) } else { Err("some files were refused".into()) };
+            }
+            "--update-unsafe-counts" => {
+                // Rewrite scan_unsafe_surface's per-crate counts from the tree (tightens
+                // the ratchet after a burn-down; records a new crate's first entry).
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let now = vibeos_lint::rules::unsafe_surface::current_counts(&root)?;
+                let path = root.join(vibeos_lint::rules::unsafe_surface::COUNTS);
+                let old = std::fs::read_to_string(&path).unwrap_or_default();
+                let was = vibeos_lint::rules::unsafe_surface::parse_counts(&old);
+                for (k, v) in &now {
+                    let w = was.get(k).copied().unwrap_or(0);
+                    if *v != w {
+                        println!("{k}: {w} -> {v}");
+                    }
+                }
+                std::fs::write(&path, vibeos_lint::rules::unsafe_surface::render_counts(&now))
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                eprintln!("wrote {}", path.display());
+                return Ok(());
+            }
+            "--fix-const-assert" => {
+                // Lift inline `const { assert!(..) };` guards that name no generic to
+                // `const _: () = ..;` items, which `cargo check` evaluates. FILEs, or all of
+                // sdk/lib/rust.
+                let files: Vec<std::path::PathBuf> = args.by_ref().map(Into::into).collect();
+                let root = std::fs::canonicalize(&root).map_err(|e| e.to_string())?;
+                let (fixed, left) =
+                    vibeos_lint::rules::unchecked_const_assert::fix_files(&root, &files)?;
+                for line in &fixed {
+                    println!("{line}");
+                }
+                eprintln!(
+                    "fixed {} file(s); {left} site(s) left that need a hand (generic, macro, value)",
+                    fixed.len()
+                );
+                return Ok(());
+            }
             "--help" | "-h" => {
                 println!("vibeos-lint [--root REPO] [--path SOURCE] (--rules a,b | --all-ported | --list-rules)");
                 println!("vibeos-lint --root REPO --diff-check RANGE [--patch-tree TREE]   (the integrator's content check, JSON)");
                 println!("vibeos-lint --root REPO --binary-rules a,b --arch ARCH [--build-dir PATH] [--path INPUT]");
                 println!("vibeos-lint --list-binary-rules");
+                println!("vibeos-lint --root REPO --fix-cc-mismatch   (move mismatching decls to their definition's convention)");
+                println!("vibeos-lint --root REPO --fix-silent-unimplemented [FILE]...   (silent UNIMPLEMENTED preludes -> generator form)");
+                println!("vibeos-lint --root REPO --fix-const-assert [FILE]...   (inline const asserts -> checked `const _` items)");
+                println!("vibeos-lint --root REPO --update-unsafe-counts   (rewrite scan_unsafe_surface's per-crate counts)");
                 return Ok(());
             }
             _ => return Err(format!("unknown argument: {arg}")),
@@ -136,8 +216,8 @@ fn run() -> Result<(), String> {
         // Binary rules fan out on rayon's GLOBAL pool (ud2, sign_compare) and each worker
         // runs llvm-objdump: size it to the grant, or it is the whole host's width
         // (2026-12-08: gate lint runs at 200-290% CPU each, load 110 with 4/18 slots used).
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(pool_width()?)
+        set_width()?;
+        vibeos_lint::width::pool(usize::MAX)
             .build_global()
             .map_err(|e| format!("binary rules: worker pool: {e}"))?;
         if let Some(substring) = binary_explain {
@@ -202,9 +282,8 @@ fn run() -> Result<(), String> {
         Err(std::env::VarError::NotPresent) => None,
         Err(error) => return Err(format!("VIBEOS_LINT_AST_CACHE_NODES: {error}")),
     };
-    let jobs = pool_width()?;
-    let builder = rayon::ThreadPoolBuilder::new().num_threads(jobs);
-    let pool = builder.build().map_err(|e| e.to_string())?;
+    set_width()?;
+    let pool = vibeos_lint::width::pool(usize::MAX).build().map_err(|e| e.to_string())?;
     let results = pool.install(|| {
         let needs = SourceNeeds {
             workspace_rust: selected.iter().any(|r| {
@@ -235,10 +314,11 @@ fn run() -> Result<(), String> {
         }
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!(
-                "TIMING\tsource_snapshot\t{:.3}\t{} files\t{} bytes",
+                "TIMING\tsource_snapshot\t{:.3}\t{} files\t{} bytes{}",
                 started.elapsed().as_secs_f64(),
                 corpus.files.len(),
-                corpus.files.iter().map(|f| f.bytes().len()).sum::<usize>()
+                corpus.files.iter().map(|f| f.bytes().len()).sum::<usize>(),
+                vibeos_lint::memory_note()
             );
         }
         let started = std::time::Instant::now();
@@ -288,8 +368,9 @@ fn main() {
 /// How many workers this run may use: VIBEOS_LINT_JOBS, else the width the host broker
 /// granted (`host-jobs --cpus N` sets VIBEOS_HOST_JOB_CPUS), else min(CPUs, 8). Each worker
 /// may hold a large generated-source AST, and a binary rule's worker runs llvm-objdump, so
-/// spawning past the grant is load the broker admitted nobody for.
-fn pool_width() -> Result<usize, String> {
+/// spawning past the grant is load the broker admitted nobody for. A narrowed run that may
+/// grow is given its ticket (VIBEOS_HOST_JOB_TICKET) and widens as that says.
+fn set_width() -> Result<(), String> {
     let jobs = std::env::var("VIBEOS_LINT_JOBS")
         .ok()
         .map(|raw| {
@@ -299,15 +380,24 @@ fn pool_width() -> Result<usize, String> {
                 .ok_or("VIBEOS_LINT_JOBS must be positive")
         })
         .transpose()?;
-    let granted = std::env::var("VIBEOS_HOST_JOB_CPUS")
-        .ok()
-        .and_then(|n| n.parse::<usize>().ok())
-        .filter(|&n| n > 0);
-    Ok(match jobs.or(granted) {
+    let count = |name| {
+        std::env::var(name).ok().and_then(|n| n.parse::<usize>().ok()).filter(|&n| n > 0)
+    };
+    let granted = count("VIBEOS_HOST_JOB_CPUS");
+    if let (None, Some(granted), Some(ticket)) =
+        (jobs, granted, std::env::var_os("VIBEOS_HOST_JOB_TICKET"))
+    {
+        let most = count("VIBEOS_HOST_JOB_CPUS_REQUESTED").unwrap_or(granted);
+        vibeos_lint::width::start(granted, most, Some(ticket.into()));
+        return Ok(());
+    }
+    let jobs = match jobs.or(granted) {
         Some(jobs) => jobs,
         None => std::thread::available_parallelism()
             .map_err(|e| format!("available CPU parallelism: {e}"))?
             .get()
             .min(8),
-    })
+    };
+    vibeos_lint::width::start(jobs, jobs, None);
+    Ok(())
 }

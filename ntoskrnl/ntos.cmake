@@ -300,9 +300,9 @@ list(APPEND SOURCE
     #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/thread.c
     #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/win32.c
     # ps_rust_shims.c — replaced by Rust (ntkrnl-sys/src/inline/ps.rs + shim_exports.rs)
-    # rtl/ (kernel) — replaced by Rust (ntoskrnl-rust/src/rtl/)
-    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/libsupp.c
-    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/misc.c
+    # rtl/ (kernel) — replaced by Rust (rtlk-rust, split out of ntoskrnl-rust)
+    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/libsupp.c  — replaced by Rust (sdk/lib/rust/rtlk-rust/src/libsupp.rs)
+    #${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/misc.c  — replaced by Rust (sdk/lib/rust/rtlk-rust/src/misc.rs)
     # se/ — replaced by Rust (ntoskrnl-rust/src/se/)
     #${REACTOS_SOURCE_DIR}/ntoskrnl/se/access.c
     #${REACTOS_SOURCE_DIR}/ntoskrnl/se/accesschk.c
@@ -324,7 +324,6 @@ list(APPEND SOURCE
     # Split-out minimal trampolines — see docs/engineering/shim-elimination.md.
     # Each has narrowly-scoped headers and survives the future cargo-driven
     # cc-rs build path.
-    ${REACTOS_SOURCE_DIR}/ntoskrnl/variadic_shims.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/lto_workaround.c
     ${REACTOS_SOURCE_DIR}/ntoskrnl/mm_lock_outlines.c
     # arm64_uart.c retired — ARM64_UART_TRACE / _HEX now in shim_exports.rs.
@@ -354,51 +353,7 @@ endif()
 
 list(APPEND ASM_SOURCE ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/zw.S)
 
-if(ARCH STREQUAL "i386")
-    list(APPEND ASM_SOURCE
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/i386/fastinterlck_asm.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ex/i386/ioport.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/ctxswitch.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/trap.s
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/usercall_asm.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/zeropage.S
-        ${REACTOS_SOURCE_DIR}/ntoskrnl/rtl/i386/prefetch.S)
-    list(APPEND SOURCE
-        # config/i386/cmhardwr.c — replaced by Rust (ntoskrnl-rust/src/config/i386/cmhardwr.rs)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/config/i386/cmhardwr.c
-        # kd64/i386/kdx86.c — replaced by Rust (ntoskrnl-rust/src/kd64/i386/kdx86.rs)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/kd64/i386/kdx86.c
-        # ke/i386/ — replaced by Rust (ntoskrnl-rust/src/ke/i386/)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/abios.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/cpu.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/context.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/exp.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/freeze.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/irqobj.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/kiinit.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/ldt.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/mtrr.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/patpge.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/thrdini.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/traphdlr.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/usercall.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/i386/v86vdm.c
-        # ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/i386/page.c (Rust)
-        # ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/i386/procsup.c (Rust)
-        # ${REACTOS_SOURCE_DIR}/ntoskrnl/mm/ARM3/i386/init.c (Rust)
-        # ps/i386/ — replaced by Rust (ntoskrnl-rust/src/ps/i386/)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/i386/psctx.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ps/i386/psldt.c
-        # vdm/ — replaced by Rust (ntoskrnl-rust/src/vdm/)
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/vdm/vdmmain.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/vdm/vdmexec.c
-        # ke/x86x64/cpuinfo.c — new upstream shared x86/x64 CPU-info TU (post-fork).
-        # NOT enabled: ke/i386/cpu.c and ke/amd64/cpu.c are Rust here, so a live
-        # cpuinfo.c would duplicate symbols the Rust twins already export.
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cpuinfo.c
-        #${REACTOS_SOURCE_DIR}/ntoskrnl/ke/x86x64/cacheinfo.c  # Replaced by Rust (upstream 83a6af0773b)
-    )
-elseif(ARCH STREQUAL "amd64")
+if(ARCH STREQUAL "amd64")
     list(APPEND ASM_SOURCE
         ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/amd64/boot.S
         ${REACTOS_SOURCE_DIR}/ntoskrnl/ke/amd64/ctxswitch.S
@@ -487,14 +442,7 @@ if(NOT _WINKD_)
         #list(APPEND SOURCE ${REACTOS_SOURCE_DIR}/ntoskrnl/kd/arm64/kdserial.c)
     endif()
 
-    if(KDBG AND NOT ARCH STREQUAL "arm64")
-        # kdbg generic — replaced by Rust (ntoskrnl-rust/src/kdbg/)
-        # kdbg_rust_shims.c provides variadic KdbPrintf/KdbpPrint that
-        # Rust can't define on stable, plus file-private statics from
-        # the C kdb_cli.c that Rust references via extern decls.
-        list(APPEND SOURCE
-            ${REACTOS_SOURCE_DIR}/ntoskrnl/kdbg/kdbg_rust_shims.c)
-    endif()
+    # kdbg generic — replaced by Rust (kdbg-rust), with no C left
 
     # kd/ generic — replaced by Rust (ntoskrnl-rust/src/kd/)
     #list(APPEND SOURCE

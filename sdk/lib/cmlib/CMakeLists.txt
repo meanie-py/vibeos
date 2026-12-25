@@ -61,7 +61,7 @@ if(CMAKE_CROSSCOMPILING)
     # Add a placeholder TU (mirrors the HAL lib_hal_*_empty.c pattern); the real
     # Hv*/Cm* symbols come from libcmlib_rust.a linked below.
     set(CMLIB_KERNEL_STUB ${CMAKE_CURRENT_BINARY_DIR}/cmlib_rust_placeholder.c)
-    file(WRITE ${CMLIB_KERNEL_STUB} "/* placeholder: kernel cmlib sources are in cmlib-rust (libcmlib_rust.a) */\n")
+    vibeos_write_if_changed(${CMLIB_KERNEL_STUB} "/* placeholder: kernel cmlib sources are in cmlib-rust (libcmlib_rust.a) */\n")
     list(APPEND CMLIB_KERNEL_SOURCE ${CMLIB_KERNEL_STUB})
     add_library(cmlib ${CMLIB_KERNEL_SOURCE})
     add_dependencies(cmlib bugcodes xdk)
@@ -71,6 +71,7 @@ if(CMAKE_CROSSCOMPILING)
 
     # ── Rust integration: cmlib-rust → kernel cmlib cohabitation ──────────
     set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+    reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
     rust_storage_target(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/cmlib-rust-target" cmlib-rust)
     # NOTE: unlike libcntpr's cohab hook, cmlib-rust does NOT use
     # `-C no-prepopulate-passes`. That flag leaves trivial code unoptimized, so an
@@ -111,7 +112,7 @@ if(CMAKE_CROSSCOMPILING)
         DEPENDS
             ${CMLIB_RUST_SOURCES}
             ${RUST_WORKSPACE_DIR}/cmlib-rust/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
         COMMENT "Building Rust cmlib umbrella (${RUST_TARGET})"
     )
     add_custom_target(rust_cmlib DEPENDS ${RUST_CMLIB_LIB})

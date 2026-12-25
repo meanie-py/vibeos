@@ -298,6 +298,34 @@ pub fn sym(repo: &Path, args: &Value) -> Result<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stand-in for the build: `make` is the shell that puts the image there.
+    fn verify(make: &str) -> u8 {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (repo, cli) = (dir.path(), dir.path().join("vibeos-cli"));
+        std::fs::create_dir(repo.join("build-amd64")).unwrap();
+        // The least that parses as an image: the headers, no sections.
+        let mut image = [b"MZ".as_slice(), &[0; 0x3a], &0x40u32.to_le_bytes(), b"PE\0\0", &0x8664u16.to_le_bytes()].concat();
+        image.resize(0x100, 0);
+        std::fs::write(repo.join("build-amd64/a.dll"), image).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        std::fs::File::options().write(true).open(repo.join("build-amd64/a.dll")).unwrap().set_modified(old).unwrap();
+        std::fs::copy(repo.join("build-amd64/a.dll"), repo.join("kept")).unwrap();
+        std::fs::File::options().write(true).open(repo.join("kept")).unwrap().set_modified(old).unwrap();
+        std::fs::write(&cli, format!("#!/bin/sh\n[ \"$*\" = 'build --arch amd64 --clean --no-cache' ] && [ $VIBEOS_CELL_CACHE = 0 ] || exit 9\necho x >> runs\nn=$(wc -l < runs)\no=build-amd64/a.dll\n{make}\n")).unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        repro_verify(repo, &json!({"arch": "amd64", "artifacts": ["a.dll"]}), false).unwrap()
+    }
+
+    #[test]
+    fn repro_verify_judges_only_what_both_builds_made() {
+        assert_eq!(verify("cat kept > $o"), 0);
+        assert_eq!(verify("{ cat kept; echo $n; } > $o"), 1, "made different on purpose");
+        assert_eq!(verify("[ -f $o ] || cp -p kept $o"), 2, "neither build made it");
+        assert_eq!(verify("[ $n = 1 ] && cat kept > $o || cp -p kept $o"), 2, "the second put an old one back");
+        assert_eq!(verify("exit 3"), 1);
+    }
     #[test]
     fn hex_addresses_parse_as_python_int_base_16_does() {
         assert_eq!(parse_hex("0x12D10"), Some(0x12d10));
@@ -350,14 +378,32 @@ fn diffoscope(a: &Path, b: &Path) {
     }
 }
 
-/// `vibeos-cli build --arch A --clean`, streaming to the terminal; true on success.
-fn build_clean(repo: &Path, arch: &str, label: &str) -> bool {
-    println!("\n[repro verify] {label}: build --arch {arch} --clean ...");
+/// `vibeos-cli build --arch A --clean` with every cache of compiled output off, streaming to
+/// the terminal: when it started, or None if it failed.
+fn build_clean(repo: &Path, arch: &str, label: &str) -> Option<std::time::SystemTime> {
+    println!("\n[repro verify] {label}: build --arch {arch} --clean --no-cache, no cell cache ...");
+    // From a file, as the images' own times are: the kernel stamps files with a clock that can
+    // lag `SystemTime::now()` by a tick, and a quick build then looked older than its start.
+    let since = match tempfile::tempfile().and_then(|f| f.metadata()?.modified()) {
+        Ok(t) => t,
+        Err(e) => {
+            println!("[repro verify] {label}: no start time: {e}");
+            return None;
+        }
+    };
     Command::new(repo.join("vibeos-cli"))
-        .args(["build", "--arch", arch, "--clean"])
+        .args(["build", "--arch", arch, "--clean", "--no-cache"])
+        .env("VIBEOS_CELL_CACHE", "0")
         .current_dir(repo)
         .status()
         .is_ok_and(|s| s.success())
+        .then_some(since)
+}
+
+/// Whether the build that started at `since` wrote `image`. A file it left alone, or put back
+/// with its old date, says nothing about what a second build makes.
+fn made_since(image: &Path, since: std::time::SystemTime) -> bool {
+    std::fs::metadata(image).and_then(|m| m.modified()).is_ok_and(|t| t >= since)
 }
 
 /// `vibeos-cli repro compare|report|diff-dirs|verify` (repro.py): the determinism gauge.
@@ -400,8 +446,8 @@ pub fn repro(repo: &Path, args: &Value) -> Result<u8> {
 }
 
 /// Two cold builds of this commit at the same path must be byte-identical. The artifacts are
-/// DELETED between them: `build --clean` does not remove the copied-out cargo module exes,
-/// so without that ninja would skip the relink and report a false "identical".
+/// deleted between them, and one that either build did not write itself is not judged: exit 2,
+/// never "identical".
 fn repro_verify(repo: &Path, args: &Value, diff: bool) -> Result<u8> {
     let base = crate::smoke_run::base_arch(args["arch"].as_str().unwrap_or(""));
     let build_dir = repo.join(format!("build-{base}"));
@@ -409,34 +455,41 @@ fn repro_verify(repo: &Path, args: &Value, diff: bool) -> Result<u8> {
     if artifacts.is_empty() {
         artifacts = strings(&repro_call(repo, "default_artifacts", json!({}))?);
     }
-    if !build_clean(repo, &base, "build #1 (cold)") {
+    let Some(first) = build_clean(repo, &base, "build #1 (cold)") else {
         println!("[repro verify] build #1 FAILED");
         return Ok(1);
-    }
+    };
+    let mut unmade = Vec::new();
     let snap = tempfile::Builder::new().prefix("repro-verify-").tempdir()?;
     let mut snapped = Vec::new();
     for rel in &artifacts {
         let src = build_dir.join(rel);
-        if src.is_file() {
-            let dst = snap.path().join(rel.replace('/', "__"));
-            std::fs::copy(&src, &dst)?;
-            if let Ok(m) = std::fs::metadata(&src).and_then(|m| m.modified()) {
-                let _ = std::fs::File::options().write(true).open(&dst).and_then(|f| f.set_modified(m));
-            }
-            snapped.push((rel.clone(), dst));
+        if !src.is_file() {
+            println!("  ! {rel}: missing after build #1");
+            return Ok(1);
         }
+        if !made_since(&src, first) {
+            unmade.push(format!("{rel} (build #1)"));
+        }
+        let dst = snap.path().join(snapped.len().to_string());
+        std::fs::copy(&src, &dst)?;
+        if let Ok(m) = std::fs::metadata(&src).and_then(|m| m.modified()) {
+            let _ = std::fs::File::options().write(true).open(&dst).and_then(|f| f.set_modified(m));
+        }
+        snapped.push((rel.clone(), dst));
     }
     if snapped.is_empty() {
         println!("[repro verify] no artifacts found under {} after build #1", build_dir.display());
         return Ok(1);
     }
     for (rel, _) in &snapped {
-        let _ = std::fs::remove_file(build_dir.join(rel));
+        std::fs::remove_file(build_dir.join(rel))
+            .map_err(|e| Error::new(format!("repro verify: cannot force a relink of {rel}: {e}")))?;
     }
-    if !build_clean(repo, &base, "build #2 (cold, forced relink)") {
+    let Some(second) = build_clean(repo, &base, "build #2 (cold, forced relink)") else {
         println!("[repro verify] build #2 FAILED");
         return Ok(1);
-    }
+    };
     println!("\n[repro verify] byte-identity {base}: build #1 vs build #2");
     let mut any_diff = false;
     for (rel, snap_path) in &snapped {
@@ -445,6 +498,9 @@ fn repro_verify(repo: &Path, args: &Value, diff: bool) -> Result<u8> {
             println!("  ! {rel}: missing after build #2");
             any_diff = true;
             continue;
+        }
+        if !made_since(&b, second) {
+            unmade.push(format!("{rel} (build #2)"));
         }
         let rep = repro_call(repo, "compare", json!({"a": snap_path, "b": b, "name": rel}))?;
         print_lines(&rep);
@@ -460,11 +516,16 @@ fn repro_verify(repo: &Path, args: &Value, diff: bool) -> Result<u8> {
         "{}",
         if any_diff {
             "  → NOT reproducible (cold build-twice differs)"
+        } else if !unmade.is_empty() {
+            "  → NOT PROVEN: these files were not made by the build they are judged by:"
         } else {
             "  → cold build-twice BYTE-IDENTICAL ✓"
         }
     );
-    Ok(u8::from(any_diff))
+    for u in &unmade {
+        println!("      {u}");
+    }
+    Ok(if any_diff { 1 } else if unmade.is_empty() { 0 } else { 2 })
 }
 
 const IMPLICIT: &str = "/sys/module/hv_utils/parameters/timesync_implicit";

@@ -60,7 +60,6 @@ fn boot_request(lane: &str, env: &BTreeMap<String, String>) -> (String, Value, V
     let arch = base_arch(lane);
     let boot_arch = match lane {
         "amd64-bios" => "amd64-bios",
-        "i386" => "i386-uefi",
         "amd64" => "amd64-uefi",
         other => other,
     };
@@ -202,6 +201,21 @@ pub fn preserve_failure(farm: &Path, run_dir: &Path, record: &Value) -> Result<P
             let name = src.file_name().unwrap_or_default().to_string_lossy();
             if src.is_file() && name.contains("serial") && name.ends_with(".log") {
                 fs::copy(&src, dst.join(name.as_ref()))?;
+            }
+        }
+    }
+    // A payload boot's serial and pytest log live under `payload/` (smoke points the payload
+    // stage's VIBEOS_ARTIFACT_DIR there), which the loop above never enters either. Only
+    // full.log was kept, which cuts off before the bugcheck parameter block: of ten usbstorm
+    // 0xFE boots, six were kept with no P1 at all, so the double-map ones could not be told
+    // from any other 0xFE once /tmp was pruned.
+    let payload = run_dir.join("payload");
+    if payload.is_dir() {
+        for entry in fs::read_dir(&payload)? {
+            let src = entry?.path();
+            let name = src.file_name().unwrap_or_default().to_string_lossy();
+            if src.is_file() && name.ends_with(".log") {
+                fs::copy(&src, dst.join(format!("payload-{name}")))?;
             }
         }
     }
@@ -509,6 +523,17 @@ fn sample_record(boot: &Boot, sha: &str, dirty: bool, env: &BTreeMap<String, Str
     {
         rec[k] = v.clone();
     }
+    // A green boot that special pool covered only in part, or not at all, must not read as clean.
+    let results = std::slice::from_ref(r);
+    let covered = crate::smoke_run::special_pool_evidence(&boot.run_dir, results, env)
+        .unwrap_or_else(|e| json!({"status":"warn","detail":format!("special pool evidence unreadable: {e}")}));
+    if !covered.is_null() {
+        if covered["status"] == "fail" && flag(&rec, "ok") {
+            rec["ok"] = json!(false);
+            rec["classification"] = json!("SPECIALPOOL_NOT_ARMED");
+        }
+        rec["special_pool"] = covered;
+    }
     rec
 }
 pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -531,6 +556,9 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     } else {
         arches
     };
+    if arches.iter().any(|a| a == "i386") {
+        return Err(crate::config::I386_NO_BOOT.into());
+    }
     let minutes = args.get("minutes").and_then(Value::as_f64).unwrap_or(0.0);
     if !minutes.is_finite() || minutes < 0.0 {
         return Err("farm minutes must be finite and nonnegative".into());
@@ -749,6 +777,7 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     }
     drop(tx);
     let (mut done, mut total, mut fails) = (0, 0u64, 0u64);
+    let (mut uncovered, mut uncovered_why) = (0u64, String::new());
     let mut by: BTreeMap<String, u64> = BTreeMap::new();
     // Every polite check that said "wait", by reason (the text before its detail). A soak
     // that yields its whole budget must not finish reading like a clean empty run.
@@ -816,6 +845,10 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                         s(&rec, "outcome")
                     };
                     *by.entry(state.into()).or_default() += 1;
+                    if matches!(rec["special_pool"]["status"].as_str(), Some("warn" | "fail")) {
+                        uncovered += 1;
+                        uncovered_why = s(&rec["special_pool"], "detail").to_owned();
+                    }
                     say(
                         host,
                         format!(
@@ -859,6 +892,12 @@ pub fn run(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             serde_json::to_string(&by)?
         ),
     )?;
+    if uncovered > 0 {
+        say(
+            host,
+            format!("[farm] special pool: {uncovered} of {total} boots not fully covered; the last: {uncovered_why}"),
+        )?;
+    }
     let yields: u64 = yielded.values().sum();
     if yields > 0 {
         say(
@@ -1159,6 +1198,15 @@ mod tests {
     }
 
     use super::*;
+    #[test]
+    fn i386_is_refused_before_any_boot() {
+        let tmp = tempfile::tempdir().unwrap();
+        for arches in ["i386", "amd64,i386-uefi"] {
+            let args = json!({"args": {"arches": arches, "boots": 1}});
+            let error = run(tmp.path(), &args, &mut Output(Vec::new())).unwrap_err();
+            assert!(error.to_string().contains("i386 no longer boots"), "{error}");
+        }
+    }
     struct Output(Vec<String>);
     impl Host for Output {
         fn call(&mut self, op: &str, args: Value) -> Result<Value> {
@@ -1204,6 +1252,57 @@ mod tests {
             fs::read(kept.join("guest_serial.log")).unwrap(),
             b"serial evidence"
         );
+    }
+    #[test]
+    fn a_payload_boots_serial_is_preserved_with_its_failure() {
+        let d = tempfile::tempdir().unwrap();
+        let run = d.path().join("run");
+        fs::create_dir_all(run.join("payload")).unwrap();
+        fs::write(run.join("full.log"), "payload suite (usbstorm) FAILED\n").unwrap();
+        fs::write(
+            run.join("payload/amd64-bios_serial.log"),
+            "*** BUGCHECK: 0x000000FE (0x00000000000d0b1e, ...)\n",
+        )
+        .unwrap();
+        fs::write(run.join("payload/pytest.log"), "1 failed").unwrap();
+        fs::write(run.join("payload/amd64-bios_launch.json"), "{}").unwrap();
+        let record =
+            json!({"classification":"BUGCHECK","outcome":"payload_fail","ts":"t","arch":"amd64-bios"});
+        let kept = preserve_failure(&d.path().join("farm"), &run, &record).unwrap();
+        assert!(fs::read_to_string(kept.join("payload-amd64-bios_serial.log"))
+            .unwrap()
+            .contains("0x00000000000d0b1e"));
+        assert!(kept.join("payload-pytest.log").is_file());
+        assert!(!kept.join("payload-amd64-bios_launch.json").exists());
+    }
+    #[test]
+    fn a_green_boot_with_special_pool_unarmed_is_recorded_as_a_failure() {
+        let d = tempfile::tempdir().unwrap();
+        let log = d.path().join("serial.log");
+        let env = BTreeMap::from([("VIBEOS_TRIPWIRE".to_string(), "SPECIALPOOL=*".to_string())]);
+        let record = |serial: &str| {
+            fs::write(&log, serial).unwrap();
+            let boot = Boot {
+                arch: "amd64".into(),
+                worker: 0,
+                index: 1,
+                result: json!({"ok":true,"serial_log":log}),
+                run_dir: d.path().into(),
+                duration: 1.0,
+                log: log.clone(),
+            };
+            sample_record(&boot, "sha", false, &env)
+        };
+        let unarmed = record("shell ready\n");
+        assert_eq!(unarmed["ok"], false);
+        assert_eq!(unarmed["classification"], "SPECIALPOOL_NOT_ARMED");
+        let partial = record(
+            "[TRIPWIRE] special pool ACTIVE (routing verified)\n\
+             [TRIPWIRE] special pool holds 80666 allocations\n\
+             [TRIPWIRE] special pool MISS: memory low (4 so far; tag Desk, 64 bytes)\n",
+        );
+        assert_eq!(partial["ok"], true);
+        assert_eq!(partial["special_pool"]["status"], "warn");
     }
     #[test]
     fn report_separates_tripwire_signals_from_red_boots() {

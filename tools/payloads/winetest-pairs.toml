@@ -1,0 +1,137 @@
+# Every Wine-suite before/after pair: <m>winetest (the shipping Rust) and <m>winetestc (the
+# pre-flip C from `python -m rustconv.c_oracle`). `tools/codegen winetest-pair --all` writes
+# both payload directories from this file; the `winetest_pairs_fresh` check fails when they
+# differ from it. An empty table is an import pair; see tools/vibeos-codegen/src/payload/pair.rs
+# for the fields. A `<m>winetest/skips.txt`, when present, is honoured by both halves.
+
+[atl80]
+
+[avifil32]
+reach = "com"
+
+[comdlg32]
+
+[crypt32]
+
+[faultrep]
+
+[fusion]
+also_stage = [
+    "Microsoft.NET/Framework/v1.0.3705",
+    "Microsoft.NET/Framework/v1.1.4322",
+    "Microsoft.NET/Framework/v2.0.50727",
+]
+
+[itss]
+reach = "com"
+
+[jscript]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: jscript is also loaded through
+other paths (KnownDlls for urlmon/wininet, every importer in the process, and COM
+activation from the registered InprocServer32 for urlmon's and jscript's classes),
+and all of those would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
+[msacm32]
+
+[mshtml]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: mshtml is also reached through COM
+activation of its registered InprocServer32 classes (HTMLDocument, the protocols) and loaded by
+name by urlmon, ieframe and shdocvw, all of which would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
+[msvfw32]
+
+[msxml3]
+reach = "com"
+forwarders = { msxml2 = "msxmlb", msxml4 = "msxmld", msxml6 = "msxmlf" }
+
+[msxml4]
+# The suite only CoCreateInstance's the *40 CLSIDs. msxml4's own code is its registration
+# (regsvr32 of the C repoints those CLSIDs at it); DllGetClassObject forwards to the
+# shipping msxml3. Nothing forwards INTO msxml4, so no forwarders.
+reach = "com"
+
+[msxml6]
+# As msxml4, for the *60 CLSIDs.
+reach = "com"
+
+[ncrypt]
+
+[riched20]
+
+[riched32]
+
+[scrrun]
+reach = "com"
+
+[setupapi]
+
+[shlwapi]
+
+[urlmon]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: urlmon is also loaded through
+other paths (KnownDlls for urlmon/wininet, every importer in the process, and COM
+activation from the registered InprocServer32 for urlmon's and jscript's classes),
+and all of those would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
+[usp10]
+
+[uxtheme]
+
+[windowscodecsext]
+
+[winhttp]
+c_timeouts = "a suite that hangs on the C is the oracle's own result (notification without DNS)."
+
+[wininet]
+reach = "replace"
+why = """
+A renamed copy reaches only the test exe's OWN imports: wininet is also loaded through
+other paths (KnownDlls for urlmon/wininet, every importer in the process, and COM
+activation from the registered InprocServer32 for urlmon's and jscript's classes),
+and all of those would still bind the shipping Rust.
+"""
+c_timeouts = "a suite that hangs on the C is the oracle's own result."
+
+[winmm]
+reach = "replace"
+why = """
+The audio mappers are single-instance drivers loaded from the shared Drivers32 registry
+key (midimap's MIDIMAP_drvOpen refuses a second open), so with two winmm instances in the
+process whichever opens the mappers second gets none, and the C did. Its "MIDI mapper"
+and wave-mapper subtests then silently re-tested device 0 (midiOutGetDevCaps(MIDI_MAPPER)
+= INVALHANDLE, DRVM_MAPPER_PREFERRED_GET failed: 5), grading nothing.
+"""
+c_timeouts = """
+the pre-flip C deadlocks in midi's MIDI-mapper section on i386 (midiOutClose never
+returns); that hang is the oracle's own result.
+"""
+
+[wintrust]
+
+[wshom]
+# The suite reaches WshShell/WshNetwork only through CoCreateInstance.
+dll_dir = "dll/win32/wshom.ocx"
+suffix = "ocx"
+reach = "com"
+
+[xinput1_3]
+# The suite LoadLibrary's xinput1_1..1_4 and xinput9_1_0 by name; 1_1 and 1_2 forward
+# every export to xinput1_3, so their renamed copies reach the C too. xinput9_1_0 also
+# forwards, but its name is longer than any same-length alias, so it grades the Rust in
+# both halves; xinput1_4 is a separate DLL (the same Rust source with its 1_4 feature)
+# with no C oracle of its own, so it too grades the Rust in both halves.
+forwarders = { xinput1_1 = "xinput1_a", xinput1_2 = "xinput1_b" }
+
+[xmllite]

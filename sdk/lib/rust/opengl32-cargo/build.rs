@@ -15,9 +15,9 @@ fn main() {
     };
 
     let link_order: &[&str] = match arch.as_str() {
-        "x86" => &["body", "engine:c:mesa", "engine:wine", "engine:pseh", "import:gdi32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
-        "x86_64" => &["body", "engine:c:mesa", "engine:wine", "engine:pseh", "import:gdi32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
-        "aarch64" => &["body", "engine:c:mesa", "engine:wine", "engine:pseh", "import:gdi32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86" => &["body", "engine:c:mesa", "engine:crate:wine-rust::TRUE", "engine:pseh", "import:gdi32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
+        "x86_64" => &["body", "engine:c:mesa", "engine:crate:wine-rust::TRUE", "engine:pseh", "import:gdi32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:oldnames"],
+        "aarch64" => &["body", "engine:c:mesa", "engine:crate:wine-rust::TRUE", "engine:pseh", "import:gdi32", "import:user32", "import:advapi32", "import:msvcrt", "import:kernel32", "import:ntdll", "engine:chkstk", "engine:oldnames"],
         _ => unreachable!(),
     };
 

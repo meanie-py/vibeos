@@ -12,7 +12,7 @@ import pytest
 
 from tests.qemu.qmp_client import QmpClient
 from tests.qemu.serial_client import SerialClient
-from tools.qemu_infra_compat import DedicatedSession
+from tools.qemu_infra_compat import DedicatedSession, NativeError
 
 
 @pytest.fixture
@@ -32,7 +32,7 @@ def fake_config(tmp_path):
         "min_boot_bytes": 0,
         "env": {
             **os.environ,
-            "FAKE_QEMU_EVENTS": str(events),
+            "VIBEOS_FAKE_QEMU_EVENTS": str(events),
             "VIBEOS_QEMU_LOCK_DIR": str(tmp_path / "locks"),
             "VIBEOS_HOSTLOCK_DIR": str(tmp_path / "host"),
             "VIBEOS_BUILD_POLICY_DIR": str(tmp_path / "policy"),
@@ -74,14 +74,66 @@ def test_native_vm_snapshot_preserves_restored_output(fake_config):
         assert "RESTORED" in session.call(
             "vm_serial_read_until", {"id": vm, "marker": "RESTORED", "timeout": 2}
         )
-        events = Path(fake_config["env"]["FAKE_QEMU_EVENTS"]).read_text().splitlines()
+        events = Path(fake_config["env"]["VIBEOS_FAKE_QEMU_EVENTS"]).read_text().splitlines()
         assert events[events.index("savevm ready") - 1] == "stop"
         assert events[events.index("savevm ready") + 1] == "cont"
-        assert events[events.index("loadvm ready") - 1] == "stop"
-        assert events[events.index("loadvm ready") + 1] == "cont"
+        # Never `stop` then `loadvm`: the load would skip QEMU's flush of translated code.
+        load = events.index("loadvm ready")
+        assert events[load - 2 : load + 3] == [
+            "cont",
+            "loadvm vibeos-tb-flush",
+            "loadvm ready",
+            "info jit",
+            "cont",
+        ]
         session.call("vm_stop", {"id": vm})
         wait_gone(pid)
         assert not list(Path(fake_config["env"]["VIBEOS_QEMU_LOCK_DIR"]).glob("*.json"))
+
+
+@pytest.mark.parametrize(
+    ("info_jit", "error"),
+    [
+        ("TB flush count      0\r\nTB count            6162", "still holds 6162 translated"),
+        ("unknown command: 'info jit'", "cannot tell whether"),
+        ("Error: JIT information is only available with accel=tcg", None),
+    ],
+)
+def test_restore_refuses_stale_translated_code(fake_config, tmp_path, info_jit, error):
+    script = tmp_path / "qmp-script.json"
+    script.write_text(json.dumps({"info jit": info_jit}))
+    fake_config["env"]["VIBEOS_FAKE_QMP_SCRIPT"] = str(script)
+    with DedicatedSession() as session:
+        vm = create(session, fake_config)
+        session.call("vm_start", {"id": vm})
+        session.call("vm_wait_for_boot", {"id": vm})
+        session.call("vm_save_snapshot", {"id": vm, "name": "ready"})
+        if error:
+            with pytest.raises(NativeError, match=error):
+                session.call("vm_restore_snapshot", {"id": vm, "name": "ready"})
+        else:
+            session.call("vm_restore_snapshot", {"id": vm, "name": "ready"})
+
+
+def test_the_environment_reaches_no_file_and_the_vm_gets_only_what_it_needs(fake_config, tmp_path):
+    marker = "marker-value-5f1c9e"
+    fake_config["env"]["SOME_SESSION_TOKEN"] = marker
+    fake_config["env"]["VIBEOS_WANTED"] = "wanted"
+    with DedicatedSession() as session:
+        vm = create(session, fake_config)
+        pid = session.call("vm_start", {"id": vm})["qemu_pid"]
+        guardian = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+        for process in (pid, guardian):
+            given = Path(f"/proc/{process}/environ").read_bytes().split(b"\0")
+            assert b"VIBEOS_WANTED=wanted" in given
+            assert not [v for v in given if v.startswith((b"SOME_SESSION_TOKEN", b"CLAUDE"))]
+        session.call("vm_wait_for_boot", {"id": vm})
+        session.call("vm_stop", {"id": vm})
+        wait_gone(pid)
+    files = [p for p in tmp_path.rglob("*") if p.is_file()]
+    owner = json.loads((tmp_path / "work/native-vm-owner.json").read_text())
+    assert "SOME_SESSION_TOKEN" in owner["env_withheld"] and "env" not in owner
+    assert not [p for p in files if marker.encode() in p.read_bytes()]
 
 
 def test_api_server_death_cleans_vm_independently(fake_config):

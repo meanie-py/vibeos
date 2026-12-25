@@ -27,6 +27,7 @@ const STATUS_WAIT_1: NTSTATUS = 0x00000001;
 const STATUS_WAIT_2: NTSTATUS = 0x00000002;
 const STATUS_USER_APC: NTSTATUS = 0x000000C0;
 use core::ffi::c_void;
+use crate::rect::RECTL_vSetRect;
 const STATUS_ACCESS_VIOLATION: i32 = 0xC0000005_u32 as i32;
 
 // --- NTAPI/stdcall (`_Name@N`) eng exports. extern "system" = stdcall i386. ---
@@ -121,13 +122,6 @@ unsafe fn UserHMGetHandle<T>(obj: *mut T) -> HWND {
 #[inline(always)]
 unsafe fn RECTL_bPointInRect(prcl: *const RECTL, x: LONG, y: LONG) -> BOOLEAN {
     (x >= (*prcl).left && x < (*prcl).right && y >= (*prcl).top && y < (*prcl).bottom) as BOOLEAN
-}
-#[inline(always)]
-unsafe fn RECTL_vSetRect(prcl: *mut RECTL, left: LONG, top: LONG, right: LONG, bottom: LONG) {
-    (*prcl).left = left;
-    (*prcl).top = top;
-    (*prcl).right = right;
-    (*prcl).bottom = bottom;
 }
 // HandleToLong(h) = (LONG)(LONG_PTR)h (basetsd.h).
 #[inline(always)]
@@ -321,7 +315,7 @@ pub static mut usmList: LIST_ENTRY = LIST_ENTRY {
 };
 
 // Pool tag for both message kinds (tags.h: 'Usrm').
-const TAG_USRMSG: ULONG = 0x4d525355;
+const TAG_USRMSG: ULONG = 0x47534D55; // was 0x4D525355; win32ss/reactx/ntddraw/d3d.c compiles 0x47534D55 (scan_const_vs_clang)
 
 #[no_mangle]
 pub unsafe extern "system" fn MsqInitializeImpl() -> NTSTATUS {
@@ -1425,6 +1419,8 @@ unsafe fn co_MsqDispatchOneSentMessage_impl(pti: PTHREADINFO) -> BOOLEAN {
 
     if (!(*Message).ptiSender.is_null() && pti != (*Message).ptiSender)
         || (!(*Message).ptiCallBackSender.is_null() && pti != (*Message).ptiCallBackSender)
+        // No sender at all: a notification from a thread that has exited.
+        || ((*Message).ptiSender.is_null() && (*Message).ptiCallBackSender.is_null())
     {
         (*(*pti).pcti).CTI_flags |= CTI_INSENDMESSAGE;
     }
@@ -1482,18 +1478,17 @@ unsafe fn co_MsqDispatchOneSentMessage_impl(pti: PTHREADINFO) -> BOOLEAN {
             );
         }
 
-        if (*Message).CompletionCallback.is_some() {
-            if !(*Message).ptiCallBackSender.is_null() {
-                (*Message).lResult = Result;
-                (*Message).QS_Flags |= QS_SMRESULT;
+        // A callback whose sender has exited (MsqDetachCallbackSender) ends here like a notification.
+        if (*Message).CompletionCallback.is_some() && !(*Message).ptiCallBackSender.is_null() {
+            (*Message).lResult = Result;
+            (*Message).QS_Flags |= QS_SMRESULT;
 
-                RemoveEntryList(core::ptr::addr_of_mut!((*Message).ListEntry));
-                InsertTailList(
-                    core::ptr::addr_of_mut!((*(*Message).ptiCallBackSender).SentMessagesListHead),
-                    core::ptr::addr_of_mut!((*Message).ListEntry),
-                );
-                MsqWakeQueue((*Message).ptiCallBackSender, QS_SENDMESSAGE, 1);
-            }
+            RemoveEntryList(core::ptr::addr_of_mut!((*Message).ListEntry));
+            InsertTailList(
+                core::ptr::addr_of_mut!((*(*Message).ptiCallBackSender).SentMessagesListHead),
+                core::ptr::addr_of_mut!((*Message).ListEntry),
+            );
+            MsqWakeQueue((*Message).ptiCallBackSender, QS_SENDMESSAGE, 1);
             Ret = 1;
             break 'exit;
         }
@@ -1730,6 +1725,15 @@ unsafe fn co_MsqSendMessage_impl(
     HookMessage: INT,
     uResult: *mut ULONG_PTR,
 ) -> NTSTATUS {
+    // The wait can reenter user code. Keep only the raw output address and
+    // perform each write at its original point, including the timeout path.
+    let output = core::ptr::NonNull::new(uResult);
+    let write_result = |value: ULONG_PTR| {
+        if let Some(out) = output {
+            unsafe { out.as_ptr().write(value) };
+        }
+    };
+
     let pti: PTHREADINFO;
     let SaveMsg: PUSER_SENT_MESSAGE;
     let Message: PUSER_SENT_MESSAGE;
@@ -1747,9 +1751,7 @@ unsafe fn co_MsqSendMessage_impl(
             TRACE!(b"Send message from dying thread %u\n\0".as_ptr() as *const i8, Msg);
             co_MsqSendMessageAsync(ptirec, Wnd, Msg, wParam, lParam, None, 0, 0, HookMessage);
         }
-        if !uResult.is_null() {
-            *uResult = -1i64 as ULONG_PTR;
-        }
+        write_result(-1i64 as ULONG_PTR);
         TRACE!(
             b"MsqSM: Msg %u Current pti %lu or Rec pti %lu\n\0".as_ptr() as *const i8,
             Msg,
@@ -1761,9 +1763,7 @@ unsafe fn co_MsqSendMessage_impl(
 
     if IsThreadSuspended(ptirec) != 0 {
         ERR!("Sending to Suspended Thread Msg %lx\n", Msg);
-        if !uResult.is_null() {
-            *uResult = -1i64 as ULONG_PTR;
-        }
+        write_result(-1i64 as ULONG_PTR);
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -1776,18 +1776,14 @@ unsafe fn co_MsqSendMessage_impl(
                     if (*gpsi).atomSysClass[ICLS_EDIT as usize] == (*(*pWnd).pcls).atomClassName
                         && (*pWnd).style & (ES_PASSWORD as u32) != 0
                     {
-                        if !uResult.is_null() {
-                            *uResult = -1i64 as ULONG_PTR;
-                        }
+                        write_result(-1i64 as ULONG_PTR);
                         ERR!("Running across the border without a passport!\n");
                         EngSetLastError(ERROR_ACCESS_DENIED);
                         return STATUS_UNSUCCESSFUL;
                     }
                 }
                 x if x == WM_NOTIFY => {
-                    if !uResult.is_null() {
-                        *uResult = -1i64 as ULONG_PTR;
-                    }
+                    write_result(-1i64 as ULONG_PTR);
                     ERR!("Running across the border without a passport!\n");
                     return STATUS_UNSUCCESSFUL;
                 }
@@ -1796,9 +1792,7 @@ unsafe fn co_MsqSendMessage_impl(
         }
 
         if Msg == WM_CREATE || Msg == WM_NCCREATE {
-            if !uResult.is_null() {
-                *uResult = -1i64 as ULONG_PTR;
-            }
+            write_result(-1i64 as ULONG_PTR);
             ERR!("Can not tell the other State we have Create!\n");
             return STATUS_UNSUCCESSFUL;
         }
@@ -1807,9 +1801,7 @@ unsafe fn co_MsqSendMessage_impl(
     Message = AllocateUserMessage(1);
     if Message.is_null() {
         ERR!("MsqSendMessage(): Not enough memory to allocate a message\n");
-        if !uResult.is_null() {
-            *uResult = -1i64 as ULONG_PTR;
-        }
+        write_result(-1i64 as ULONG_PTR);
         return STATUS_INSUFFICIENT_RESOURCES;
     }
 
@@ -2031,13 +2023,7 @@ unsafe fn co_MsqSendMessage_impl(
     );
 
     if WaitStatus != STATUS_TIMEOUT {
-        if !uResult.is_null() {
-            *uResult = if STATUS_WAIT_0 == WaitStatus {
-                Result as ULONG_PTR
-            } else {
-                0
-            };
-        }
+        write_result(if STATUS_WAIT_0 == WaitStatus { Result as ULONG_PTR } else { 0 });
     }
 
     WaitStatus
@@ -2556,6 +2542,30 @@ unsafe extern "C" fn co_IntProcessKeyboardMessage(Msg: *mut MSG, RemoveMessages:
     let mut Ret: BOOL = TRUE as BOOL;
     let mut bKeyUpDown: BOOL = FALSE as BOOL;
     let pti: PTHREADINFO = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+
+    // DIVERGES from the C: a key pressed right after the front window changed was queued before this
+    // thread had made its window active, so it names no window and counts as a system key. It goes to
+    // the window that has the focus now, as an ordinary key unless it is Alt or F10, as on Windows 11
+    // (tools/payloads/nextwin). The C handed it out without a window and it was lost.
+    if (*Msg).hwnd.is_null() {
+        let Focus: PWND = (*(*pti).MessageQueue).spwndFocus;
+        if !Focus.is_null() && head_pti(Focus) == pti {
+            (*Msg).hwnd = UserHMGetHandle(Focus);
+            let Key = (*Msg).wParam as i32;
+            let IsSystemKey = (HIWORD((*Msg).lParam as DWORD) & KF_ALTDOWN) != 0
+                || Key == VK_F10 as i32
+                || Key == VK_MENU as i32
+                || Key == VK_LMENU as i32
+                || Key == VK_RMENU as i32;
+            if !IsSystemKey {
+                if (*Msg).message == WM_SYSKEYDOWN {
+                    (*Msg).message = WM_KEYDOWN;
+                } else if (*Msg).message == WM_SYSKEYUP {
+                    (*Msg).message = WM_KEYUP;
+                }
+            }
+        }
+    }
     let uMsg: UINT = (*Msg).message;
 
     if uMsg == VK_PACKET as UINT {
@@ -2735,12 +2745,26 @@ unsafe extern "C" fn filter_contains_hw_range(first: UINT, mut last: UINT) -> IN
     1
 }
 
-unsafe fn is_mouse_message(message: UINT) -> BOOL {
+fn is_mouse_message(message: UINT) -> BOOL {
     ((message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)
         || (message >= WM_XBUTTONDOWN && message <= WM_XBUTTONDBLCLK)
         || (message >= WM_MBUTTONDOWN && message <= WM_MBUTTONDBLCLK)
         || (message >= WM_LBUTTONDOWN && message <= WM_RBUTTONDBLCLK)) as BOOL
 }
+/// The next hardware message is a key that was queued while its program had no active window.
+pub unsafe fn next_key_has_no_window(pti: PTHREADINFO) -> bool {
+    let Head: PLIST_ENTRY =
+        core::ptr::addr_of_mut!((*(*pti).MessageQueue).HardwareMessagesListHead);
+    let First: PLIST_ENTRY = (*Head).Flink;
+    if First == Head {
+        return false;
+    }
+    let Message = (First as *mut u8)
+        .offset(-(core::mem::offset_of!(USER_MESSAGE, ListEntry) as isize))
+        as PUSER_MESSAGE;
+    (*Message).Msg.hwnd.is_null() && IS_KBD_MESSAGE((*Message).Msg.message) != 0
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn co_MsqPeekHardwareMessage(
     pti: PTHREADINFO,
@@ -3078,7 +3102,7 @@ unsafe fn MsqInitializeMessageQueue_impl(
     RtlCopyMemory(
         (*MessageQueue).afKeyState.as_mut_ptr() as *mut _,
         (*(&raw const gafAsyncKeyState)).as_ptr() as *const _,
-        core::mem::size_of_val(&*(&raw const gafAsyncKeyState)) as _,
+        core::mem::size_of::<[u8; 64]>() as _,
     );
     (*MessageQueue).ptiMouse = pti;
     (*MessageQueue).ptiKeyboard = pti;
@@ -3095,9 +3119,11 @@ unsafe fn MsqInitializeMessageQueue_impl(
 // memory (user32:msg's SetParent thread: BUGCHECK 0x1E at
 // co_MsqDispatchOneSentMessage's InsertTailList, or in KeSetEvent from the
 // inlined MsqWakeQueue). Called from the thread-exit callout while the
-// THREADINFO is still whole, this drops the callback from every message that
-// names it, so the receiver treats it as a notify message and frees it (every
-// callback message is created with SMF_RECEIVERFREE).
+// THREADINFO is still whole, this takes the sender off every message that names
+// it, so the receiver frees the message after running the window procedure (every
+// callback message is created with SMF_RECEIVERFREE). CompletionCallback stays,
+// because InSendMessageEx tells the window procedure from it that this is a
+// callback message.
 pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
     unsafe fn detach(ListHead: PLIST_ENTRY, pti: PTHREADINFO) {
         let mut Entry = (*ListHead).Flink;
@@ -3107,7 +3133,6 @@ pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
                 as PUSER_SENT_MESSAGE;
             if (*Message).ptiCallBackSender == pti {
                 (*Message).ptiCallBackSender = core::ptr::null_mut();
-                (*Message).CompletionCallback = None;
             }
             Entry = (*Entry).Flink;
         }
@@ -3125,6 +3150,24 @@ pub(crate) unsafe fn MsqDetachCallbackSender(pti: PTHREADINFO) {
             ptiOther = (*ptiOther).ptiSibling;
         }
         ppi = (*ppi).ppiNext;
+    }
+}
+
+/// Queues the notification `Msg` to `pWnd` from the current thread while that thread exits,
+/// when the ordinary senders no longer send. The message does not name its sender, whose
+/// THREADINFO is gone by the time it is received.
+pub(crate) unsafe fn MsqNotifyFromExitingThread(pWnd: PWND, Msg: UINT) {
+    let pti = PsGetCurrentThreadWin32Thread() as PTHREADINFO;
+    let ptiReceiver = head_pti(pWnd);
+    if (*pWnd).state & WNDS_DESTROYED != 0
+        || ptiReceiver == pti
+        || (*ptiReceiver).TIF_flags & TIF_INCLEANUP != 0
+    {
+        return;
+    }
+    let hwnd = *(pWnd as *const HWND); // head.h
+    if co_MsqSendMessageAsync_impl(ptiReceiver, hwnd, Msg, 0, 0, None, 0, 0, MSQ_NORMAL as INT) != 0 {
+        MsqDetachCallbackSender(pti);
     }
 }
 
@@ -3678,6 +3721,7 @@ pub unsafe extern "system" fn NtUserSetKeyboardState(pKeyState: LPBYTE) -> BOOL 
             SafeKeyState.len(),
         ) {
             SetLastNtError(STATUS_ACCESS_VIOLATION);
+            UserLeave();
             return 0;
         }
         let mut i: UINT = 0;
@@ -3728,6 +3772,7 @@ pub unsafe extern "system" fn NtUserSetKeyboardState(pKeyState: LPBYTE) -> BOOL 
             SafeKeyState.len(),
         ) {
             SetLastNtError(STATUS_ACCESS_VIOLATION);
+            UserLeave();
             return 0;
         }
         let mut i: UINT = 0;

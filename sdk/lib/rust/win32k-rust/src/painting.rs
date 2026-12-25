@@ -436,71 +436,61 @@ unsafe fn IntCalcWindowRgn_impl(Wnd: PWND, Client: i32) -> HRGN {
 
 fastcall_fn! {
 unsafe fn IntGetNCUpdateRgn(Window: PWND, Validate: i32) -> HRGN {
-    let hRgnNonClient: HRGN;
-    let hRgnWindow: HRGN;
-    let RgnType: u32;
-    let NcType: u32;
-    let mut update: RECT = core::mem::zeroed();
-
-    if (*Window).hrgnUpdate != core::ptr::null_mut()
-        && (*Window).hrgnUpdate != HRGN_WINDOW
-    {
-        hRgnNonClient = IntCalcWindowRgn(Window, 0);
-
-        if hRgnNonClient == core::ptr::null_mut() {
-            return HRGN_WINDOW;
-        }
-
-        hRgnWindow = IntCalcWindowRgn(Window, 1);
-        if hRgnWindow == core::ptr::null_mut() {
-            GreDeleteObject(hRgnNonClient as _ );
-            return HRGN_WINDOW;
-        }
-
-        NcType = IntGdiGetRgnBox(hRgnNonClient, &mut update as *mut _ as _ ) as u32;
-
-        RgnType = NtGdiCombineRgn(hRgnNonClient, hRgnNonClient, hRgnWindow, RGN_DIFF as i32) as u32;
-
-        if RgnType == ERROR {
-            GreDeleteObject(hRgnWindow as _ );
-            GreDeleteObject(hRgnNonClient as _ );
-            return HRGN_WINDOW;
-        } else if RgnType == NULLREGION {
-            GreDeleteObject(hRgnWindow as _ );
-            GreDeleteObject(hRgnNonClient as _ );
-            (*Window).state &= !WNDS_UPDATEDIRTY;
-            return core::ptr::null_mut();
-        }
-
-        if Validate != 0 {
-            if NtGdiCombineRgn((*Window).hrgnUpdate, (*Window).hrgnUpdate, hRgnWindow, RGN_AND as i32) as u32 == NULLREGION {
-                IntGdiSetRegionOwner((*Window).hrgnUpdate, GDI_OBJ_HMGR_POWNED);
-                GreDeleteObject((*Window).hrgnUpdate as _ );
-                (*Window).state &= !WNDS_UPDATEDIRTY;
-                (*Window).hrgnUpdate = core::ptr::null_mut();
-                if (*Window).state & WNDS_INTERNALPAINT == 0 {
-                    MsqDecPaintCountQueue(head_pti(Window));
-                }
-            }
-        }
-
-        if NcType == SIMPLEREGION {
-            let mut window: RECT = core::mem::zeroed();
-            IntGetWindowRect(Window, &mut window as *mut _ as _ );
-
-            if IntEqualRect(&mut window as *mut _ as _, &mut update as *mut _ as _) != 0 {
-                GreDeleteObject(hRgnNonClient as _ );
-                GreDeleteObject(hRgnWindow as _ );
-                return HRGN_WINDOW;
-            }
-        }
-
-        GreDeleteObject(hRgnWindow as _ );
-
-        return hRgnNonClient;
-    } else {
+    if (*Window).hrgnUpdate.is_null() || (*Window).hrgnUpdate == HRGN_WINDOW {
         return (*Window).hrgnUpdate;
     }
+
+    // WM_NCPAINT gets what needs painting, inside the client area too and whether or not the
+    // window has a frame; HRGN_WINDOW only where that is all of the window, with what other
+    // windows or the edge of the screen hide (Windows 11: user32_apitest NcPaintRgn). Upstream
+    // passes the frame's part alone, and sends no message where that is empty.
+    let hRgnPaint: HRGN = IntCalcWindowRgn(Window, 0);
+    if hRgnPaint.is_null() {
+        return HRGN_WINDOW;
+    }
+    let hRgnClient: HRGN = IntCalcWindowRgn(Window, 1);
+    if hRgnClient.is_null() {
+        GreDeleteObject(hRgnPaint as _ );
+        return HRGN_WINDOW;
+    }
+
+    let mut update: RECT = core::mem::zeroed();
+    let UpdateType = IntGdiGetRgnBox((*Window).hrgnUpdate, &mut update as *mut _ as _ ) as u32;
+    let PaintType = NtGdiCombineRgn(hRgnPaint, hRgnPaint, (*Window).hrgnUpdate, RGN_AND as i32) as u32;
+    if PaintType == ERROR || PaintType == NULLREGION {
+        GreDeleteObject(hRgnClient as _ );
+        GreDeleteObject(hRgnPaint as _ );
+        if PaintType == ERROR {
+            return HRGN_WINDOW;
+        }
+        (*Window).state &= !WNDS_UPDATEDIRTY;
+        return core::ptr::null_mut();
+    }
+
+    if Validate != 0 {
+        if NtGdiCombineRgn((*Window).hrgnUpdate, (*Window).hrgnUpdate, hRgnClient, RGN_AND as i32) as u32 == NULLREGION {
+            IntGdiSetRegionOwner((*Window).hrgnUpdate, GDI_OBJ_HMGR_POWNED);
+            GreDeleteObject((*Window).hrgnUpdate as _ );
+            (*Window).state &= !WNDS_UPDATEDIRTY;
+            (*Window).hrgnUpdate = core::ptr::null_mut();
+            if (*Window).state & WNDS_INTERNALPAINT == 0 {
+                MsqDecPaintCountQueue(head_pti(Window));
+            }
+        }
+    }
+    GreDeleteObject(hRgnClient as _ );
+
+    if UpdateType == SIMPLEREGION {
+        let mut window: RECT = core::mem::zeroed();
+        IntGetWindowRect(Window, &mut window as *mut _ as _ );
+
+        if IntEqualRect(&mut window as *mut _ as _, &mut update as *mut _ as _) != 0 {
+            GreDeleteObject(hRgnPaint as _ );
+            return HRGN_WINDOW;
+        }
+    }
+
+    hRgnPaint
 }
 }
 
@@ -1370,7 +1360,7 @@ unsafe fn IntGetPaintMessage(
     }
 
     if (*Thread).TIF_flags & TIF_SYSTEMTHREAD != 0 {
-        ERR!("WM_PAINT is in a System Thread!\n");
+        WARN!("WM_PAINT is in a System Thread!\n");
     }
 
     StartWnd = UserGetDesktopWindow();
@@ -1891,92 +1881,61 @@ unsafe fn IntFillWindow_impl(
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtUserBeginPaint(hWnd: HWND, UnsafePs: *mut PAINTSTRUCT) -> HDC {
-    let mut Window: PWND;
-    let mut Ps: PAINTSTRUCT = core::mem::zeroed();
-    let Status: NTSTATUS;
-    let hDC: HDC;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
-    let mut Ret: HDC = core::ptr::null_mut();
-
     UserEnterExclusive();
 
-    'cleanup: {
-        Window = UserGetWindowObject(hWnd);
-        if Window.is_null() {
-            break 'cleanup;
-        }
-
-        UserRefObjectCo(Window, &mut Ref);
-
-        hDC = IntBeginPaint(Window, &mut Ps);
-
-        Status = MmCopyToCaller(
-            UnsafePs as *mut core::ffi::c_void,
-            &mut Ps as *mut PAINTSTRUCT as *mut core::ffi::c_void,
-            core::mem::size_of::<PAINTSTRUCT>() as usize,
-        );
-        if !NT_SUCCESS(Status) {
-            SetLastNtError(Status);
-            break 'cleanup;
-        }
-
-        Ret = hDC;
-    }
-
-    if !Window.is_null() {
-        UserDerefObjectCo(Window);
-    }
+    let window = UserGetWindowObject(hWnd);
+    let result = if let Some(original) = core::ptr::NonNull::new(window) {
+        crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| {
+                let mut ps: PAINTSTRUCT = core::mem::zeroed();
+                let dc = IntBeginPaint(window, &mut ps);
+                let status = MmCopyToCaller(
+                    UnsafePs.cast(),
+                    (&raw mut ps).cast(),
+                    core::mem::size_of::<PAINTSTRUCT>(),
+                );
+                if !NT_SUCCESS(status) {
+                    SetLastNtError(status);
+                    return core::ptr::null_mut();
+                }
+                dc
+            },
+        )
+    } else {
+        core::ptr::null_mut()
+    };
 
     UserLeave();
-    Ret
+    result
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtUserEndPaint(hWnd: HWND, pUnsafePs: *const PAINTSTRUCT) -> BOOL {
-    let mut Status: NTSTATUS = STATUS_SUCCESS;
-    let Window: PWND;
-    let mut Ps: PAINTSTRUCT = core::mem::zeroed();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
-    let mut Ret: BOOL = 0;
-
     UserEnterExclusive();
 
-    'cleanup: {
-        Window = UserGetWindowObject(hWnd);
-        if Window.is_null() {
-            break 'cleanup;
-        }
-
-        UserRefObjectCo(Window, &mut Ref);
-
-        Status = SafeProbeForRead(
-            pUnsafePs as *mut core::ffi::c_void,
-            core::mem::size_of::<PAINTSTRUCT>(),
-            1,
-        );
-        // The probe VALIDATES only; this capture is the access, and a fault lands in
-        // Status, which is checked immediately below.
-        if NT_SUCCESS(Status)
-            && !crate::copy::capture_from_user(
-                &mut Ps as *mut PAINTSTRUCT as *mut core::ffi::c_void,
-                pUnsafePs as *const core::ffi::c_void,
-                core::mem::size_of::<PAINTSTRUCT>(),
-            )
-        {
-            Status = STATUS_ACCESS_VIOLATION;
-        }
-        if !NT_SUCCESS(Status) {
-            break 'cleanup;
-        }
-
-        Ret = IntEndPaint(Window, &mut Ps);
-    }
-
-    if !Window.is_null() {
-        UserDerefObjectCo(Window);
-    }
+    let window = UserGetWindowObject(hWnd);
+    let result = if let Some(original) = core::ptr::NonNull::new(window) {
+        crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| {
+                let mut ps: PAINTSTRUCT = core::mem::zeroed();
+                let size = core::mem::size_of::<PAINTSTRUCT>();
+                let status = SafeProbeForRead(pUnsafePs as *mut core::ffi::c_void, size, 1);
+                // Probing does not perform the copy. Capture can still fail.
+                if !NT_SUCCESS(status)
+                    || !crate::copy::capture_from_user((&raw mut ps).cast(), pUnsafePs.cast(), size)
+                {
+                    return 0;
+                }
+                IntEndPaint(window, &mut ps)
+            },
+        )
+    } else {
+        0
+    };
 
     UserLeave();
-    Ret
+    result
 }
 #[no_mangle]
 pub unsafe extern "system" fn NtUserFillWindow(
@@ -1988,7 +1947,6 @@ pub unsafe extern "system" fn NtUserFillWindow(
     let mut ret: BOOL = 0;
     let pWnd: PWND;
     let mut pWndParent: PWND = core::ptr::null_mut();
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
 
     UserEnterExclusive();
 
@@ -1998,9 +1956,7 @@ pub unsafe extern "system" fn NtUserFillWindow(
         }
 
         pWnd = UserGetWindowObject(hWnd);
-        if pWnd.is_null() {
-            break 'exit;
-        }
+        let Some(original) = core::ptr::NonNull::new(pWnd) else { break 'exit; };
 
         if !hWndParent.is_null() {
             pWndParent = UserGetWindowObject(hWndParent);
@@ -2009,9 +1965,10 @@ pub unsafe extern "system" fn NtUserFillWindow(
             }
         }
 
-        UserRefObjectCo(pWnd, &mut Ref);
-        ret = IntFillWindow(pWndParent, pWnd, hDC, hBrush);
-        UserDerefObjectCo(pWnd);
+        ret = crate::scoped::with_window(
+            hWnd, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| IntFillWindow(pWndParent, pWnd, hDC, hBrush),
+        );
     }
 
     UserLeave();
@@ -2246,17 +2203,15 @@ pub unsafe extern "system" fn NtUserRedrawWindow(
     let mut SafeUpdateRect: RECTL = core::mem::zeroed();
     let Wnd: PWND;
     let mut Ret: BOOL = 0;
-    let mut Ref: USER_REFERENCE_ENTRY = core::mem::zeroed();
     let mut Status: NTSTATUS = STATUS_SUCCESS as NTSTATUS;
     let mut RgnUpdate: PREGION = core::ptr::null_mut();
 
     UserEnterExclusive();
 
     'exit: {
-        Wnd = UserGetWindowObject(if !hWnd.is_null() { hWnd } else { IntGetDesktopWindow() });
-        if Wnd.is_null() {
-            break 'exit;
-        }
+        let target = if !hWnd.is_null() { hWnd } else { IntGetDesktopWindow() };
+        Wnd = UserGetWindowObject(target);
+        let Some(original) = core::ptr::NonNull::new(Wnd) else { break 'exit; };
 
         if !lprcUpdate.is_null() {
             Status = SafeProbeForRead(
@@ -2311,20 +2266,21 @@ pub unsafe extern "system" fn NtUserRedrawWindow(
             ERR!("NTRW: Caller is passing Window Region 1\n");
         }
 
-        UserRefObjectCo(Wnd, &mut Ref);
-
-        Ret = co_UserRedrawWindow(
-            Wnd,
-            if !lprcUpdate.is_null() {
-                &SafeUpdateRect
-            } else {
-                core::ptr::null()
+        Ret = crate::scoped::with_window(
+            target, original, core::mem::zeroed(), UserRefObjectCo, UserDerefObjectCo,
+            |_| {
+                co_UserRedrawWindow(
+                    Wnd,
+                    if !lprcUpdate.is_null() {
+                        &SafeUpdateRect
+                    } else {
+                        core::ptr::null()
+                    },
+                    RgnUpdate,
+                    flags,
+                ) as BOOL
             },
-            RgnUpdate,
-            flags,
-        ) as BOOL;
-
-        UserDerefObjectCo(Wnd);
+        );
     }
 
     UserLeave();

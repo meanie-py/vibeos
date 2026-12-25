@@ -1,3 +1,4 @@
+use core::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
@@ -404,8 +405,8 @@ const IoWriteAccess: u32 = 1;
 
 // CC globals
 extern "system" {
-    static mut CcDataFlushes: ULONG;
-    static mut CcDataPages: LONG;
+    static CcDataFlushes: AtomicU32;
+    static CcDataPages: AtomicU32;
 }
 
 #[no_mangle]
@@ -1341,9 +1342,9 @@ pub unsafe extern "system" fn IoSynchronousPageWrite(
     if !(*FileObject).SectionObjectPointer.is_null()
         && !(*(*FileObject).SectionObjectPointer).SharedCacheMap.is_null()
     {
-        InterlockedIncrement(core::ptr::addr_of_mut!(CcDataFlushes) as *mut LONG);
+        CcDataFlushes.fetch_add(1, SeqCst);
         let pages = ((MmGetMdlByteCount(Mdl) + 0xFFF) >> 12) as LONG;
-        InterlockedExchangeAdd(core::ptr::addr_of_mut!(CcDataPages) as *mut LONG, pages);
+        CcDataPages.fetch_add(pages as u32, SeqCst);
     }
 
     DeviceObject = IoGetRelatedDeviceObject(FileObject);
@@ -3094,7 +3095,7 @@ pub unsafe extern "system" fn NtSetInformationFile(
         return STATUS_INFO_LENGTH_MISMATCH;
     }
 
-    if PreviousMode != 0i8 {
+    if PreviousMode != ntkrnl_sys::constants::KernelMode {
         // C: under _SEH2_TRY, whose handler returns the exception code.
         if let Err(status) = probe_user_buffer_write(
             IoStatusBlock as *const core::ffi::c_void,
@@ -3998,14 +3999,11 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
-        if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
-            return Status;
-        }
-    }
-
+    // Answered without the file lock, which the C takes first: a blocked read holds it, and a child
+    // that inherits a pipe its parent is reading asks for its type at startup (GetFileType). The
+    // lock never guarded the answer: the open file keeps the device, whose type and characteristics
+    // are fixed, and mounting changes the VPB under its own spin lock, which IopGetMountFlag takes.
+    // Network files still go to their driver, under the lock.
     if FsInformationClass == FileFsDeviceInformation
         && ((*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0
             || (*(*FileObject).DeviceObject).DeviceType != FILE_DEVICE_NETWORK_FILE_SYSTEM)
@@ -4032,13 +4030,19 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
             Err(e) => e,
         };
 
-        if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-            IopUnlockFileObject(FileObject);
-        }
-
         ObDereferenceObject(FileObject as PVOID);
         return Status;
-    } else if FsInformationClass == FileFsDriverPathInformation {
+    }
+
+    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject, PreviousMode);
+        if Status != STATUS_SUCCESS {
+            ObDereferenceObject(FileObject as PVOID);
+            return Status;
+        }
+    }
+
+    if FsInformationClass == FileFsDriverPathInformation {
         let mut DriverPathInfo: PVOID = core::ptr::null_mut();
 
         // C: the capture, the DriverInPath store and the IoStatusBlock stores are one

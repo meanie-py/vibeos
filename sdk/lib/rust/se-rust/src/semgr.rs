@@ -95,7 +95,7 @@ extern "C" {
         s: PSECURITY_DESCRIPTOR,
     );
     fn ExInitializeResource(Resource: *mut ERESOURCE);
-    fn PspClearCrossThreadFlag(Thread: PETHREAD, Flag: ULONG);
+    fn PspClearCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
 }
 
 const CT_ACTIVE_IMPERSONATION_INFO_BIT: ULONG = 0x8;
@@ -340,27 +340,28 @@ unsafe fn SepInitializationPhase1() -> BOOLEAN {
         + RtlLengthSid(SeAliasAdminsSid)
         + RtlLengthSid(SeWorldSid);
     dacl = ExAllocatePoolWithTag(NonPagedPool, dacl_length as SIZE_T, TAG_SE) as PACL;
-    if dacl.is_null() {
+    // SAFETY: local tagged storage, released after the last native use.
+    let Some(dacl) = kernel_safety::PoolBuffer::adopt(dacl, TAG_SE, ExFreePoolWithTag) else {
         return 0u8;
-    }
+    };
 
-    status = RtlCreateAcl(dacl, dacl_length, ACL_REVISION as ULONG);
+    status = RtlCreateAcl(dacl.as_ptr(), dacl_length, ACL_REVISION as ULONG);
 
-    status = RtlAddAccessAllowedAce(dacl, ACL_REVISION as ULONG, DIRECTORY_ALL_ACCESS, SeLocalSystemSid);
+    status = RtlAddAccessAllowedAce(dacl.as_ptr(), ACL_REVISION as ULONG, DIRECTORY_ALL_ACCESS, SeLocalSystemSid);
 
     status = RtlAddAccessAllowedAce(
-        dacl,
+        dacl.as_ptr(),
         ACL_REVISION,
         READ_CONTROL | DIRECTORY_TRAVERSE | DIRECTORY_QUERY,
         SeAliasAdminsSid,
     );
 
-    status = RtlAddAccessAllowedAce(dacl, ACL_REVISION as ULONG, DIRECTORY_TRAVERSE, SeWorldSid);
+    status = RtlAddAccessAllowedAce(dacl.as_ptr(), ACL_REVISION as ULONG, DIRECTORY_TRAVERSE, SeWorldSid);
 
     status = RtlSetDaclSecurityDescriptor(
         &mut security_descriptor as *mut _SECURITY_DESCRIPTOR as PVOID,
         1u8,
-        dacl,
+        dacl.as_ptr(),
         0u8,
     );
 
@@ -383,7 +384,7 @@ unsafe fn SepInitializationPhase1() -> BOOLEAN {
         &mut object_attributes,
     );
 
-    ExFreePoolWithTag(dacl as PVOID, TAG_SE);
+    drop(dacl);
 
     static mut EVENT_NAME: [u16; 31] = [
         b'L' as u16, b'S' as u16, b'A' as u16, b'_' as u16, b'A' as u16,
@@ -483,8 +484,13 @@ pub unsafe extern "system" fn SeQuerySecurityAccessMask(
 ) {
     *desired_access = 0;
 
+    // The label is readable on READ_CONTROL and writable on WRITE_OWNER, not on
+    // ACCESS_SYSTEM_SECURITY like the rest of the SACL it lives in.
     if (security_information
-        & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION))
+        & (OWNER_SECURITY_INFORMATION
+            | GROUP_SECURITY_INFORMATION
+            | DACL_SECURITY_INFORMATION
+            | crate::integrity::LABEL_SECURITY_INFORMATION))
         != 0
     {
         *desired_access |= READ_CONTROL;
@@ -502,7 +508,12 @@ pub unsafe extern "system" fn SeSetSecurityAccessMask(
 ) {
     *desired_access = 0;
 
-    if (security_information & (OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION)) != 0 {
+    if (security_information
+        & (OWNER_SECURITY_INFORMATION
+            | GROUP_SECURITY_INFORMATION
+            | crate::integrity::LABEL_SECURITY_INFORMATION))
+        != 0
+    {
         *desired_access |= WRITE_OWNER;
     }
 

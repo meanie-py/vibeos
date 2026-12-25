@@ -24,7 +24,8 @@ pub fn vm_arch(s: &str) -> Result<String> {
         return Ok(s.into());
     }
     Ok(match base_arch(s).as_str() {
-        "i386" => "i386-uefi",
+        // i386 is a build arch only (x64-primary-plan.md D1, cut step 5).
+        "i386" => return Err(Error::new("i386 no longer boots (native i386 retired, x64-primary-plan.md D1); its user mode runs under WoW64 on amd64")),
         "amd64" => "amd64-uefi",
         "arm64" => "arm64",
         _ => return Err(Error::new(format!("unknown smoke arch {s}"))),
@@ -41,7 +42,7 @@ fn summary(output: &str) -> String {
         .map(|s| s.trim_matches(['=', ' ']).to_owned())
         .unwrap_or_default()
 }
-fn logfiles(dir: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn logfiles(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir)? {
         let p = entry?.path();
@@ -57,6 +58,23 @@ fn logfiles(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 fn read_lossy(p: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&fs::read(p)?).into_owned())
+}
+/// What a payload could not check yet: its `[TAG] TODO <what>` lines. A pass shows them in the
+/// result, where a line in the serial log would be missed.
+fn todo_lines(serial: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in serial.lines() {
+        let Some((tag, what)) = line.trim().split_once("] TODO ") else {
+            continue;
+        };
+        let known = tag.strip_prefix('[').is_some_and(|t| {
+            !t.is_empty() && t.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'-')
+        });
+        if known && !found.iter().any(|f| f == what) {
+            found.push(what.to_string());
+        }
+    }
+    found
 }
 struct Context<'a> {
     root: &'a Path,
@@ -157,7 +175,33 @@ impl<'a> Context<'a> {
         }
         self.call(op, Value::Object(a))
     }
+    /// One warning per VM whose serial line broke and was read on from QEMU's copy: nothing is
+    /// missing, but the count shows how often the connection fails.
+    fn serial_copy_stage(&mut self) -> Result<()> {
+        let mut notes = Vec::new();
+        let mut dirs = vec![self.run_dir.clone()];
+        for entry in fs::read_dir(&self.run_dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                dirs.push(path);
+            }
+        }
+        for dir in dirs {
+            for entry in fs::read_dir(dir)? {
+                let path = entry?.path();
+                if path.to_string_lossy().ends_with("_serial-copy.json") {
+                    let note: Value = serde_json::from_slice(&fs::read(&path)?)?;
+                    notes.push(json!(format!("{}: {}; {}", text(&note, "arch"), text(&note, "why"), text(&note, "qemu"))));
+                }
+            }
+        }
+        if notes.is_empty() {
+            return Ok(());
+        }
+        self.stage("serial-copy", "warn", "serial connection lost, continued from QEMU's copy", json!(notes))
+    }
     fn finish(&mut self) -> Result<Value> {
+        self.serial_copy_stage()?;
         self.call("finalize", json!({}))
     }
     fn python(&self) -> String {
@@ -261,7 +305,10 @@ fn net_stage(c: &mut Context<'_>) -> Result<()> {
     let stdout = text(&proc, "stdout");
     let stderr = text(&proc, "stderr");
     c.log("network pytest", &format!("{stdout}{stderr}"))?;
-    let summary = summary(stdout);
+    let mut summary = summary(stdout).to_string();
+    for note in crate::vm::guestfwd_notes(&c.run_dir.join("net")) {
+        summary.push_str(&format!("; {note}"));
+    }
     if proc["returncode"].as_i64() == Some(0) {
         return c.stage("net", "ok", summary, json!([]));
     }
@@ -372,8 +419,10 @@ fn payload_plan(
         // smoke's one vCPU those applets take most of the CPU for the whole boot (osk and
         // magnify blitting in win32k), which a long payload measures as its own slowness.
         p.quiet |= spec_truthy(&test["quiet"]);
+        // `{root}` is this tree: QEMU needs an absolute path to a payload's own disk image.
         if spec_truthy(&test["qemu_extra_args"]) {
-            p.extra.push(spec_string(&test["qemu_extra_args"]))
+            let extra = spec_string(&test["qemu_extra_args"]);
+            p.extra.push(extra.replace("{root}", &root.to_string_lossy()))
         }
         if spec_truthy(&test["net"]) && !p.pytest_arch.ends_with("-net") {
             if p.pytest_arch == "amd64-bios" {
@@ -434,6 +483,8 @@ fn payload_stage(
         "--timeout".into(),
         timeout.to_string(),
         "-q".into(),
+        // A passing payload's notes ("better than N, lower its row") belong in the log too.
+        "-rP".into(),
         "-p".into(),
         "no:cacheprovider".into(),
     ];
@@ -501,6 +552,14 @@ fn payload_stage(
         );
     }
     if passed {
+        let mut todo = Vec::new();
+        for path in logfiles(&dir)? {
+            todo.extend(todo_lines(&read_lossy(&path)?));
+        }
+        if !todo.is_empty() {
+            let detail = format!("{summary}; not checked yet: {}", todo.join("; "));
+            return c.stage(&stage, "warn", detail, json!(todo));
+        }
         return c.stage(&stage, "ok", summary, json!([]));
     }
     let catalog =
@@ -513,6 +572,14 @@ fn payload_stage(
         c.class(text(&crash, "classification"))?
     }
     let mut salient = crash["salient"].as_array().cloned().unwrap_or_default();
+    // pytest prints it more than once; the exception's own line is enough.
+    let lost = text(&proc, "stdout").lines().find_map(|l| l.find(crate::vm::SERIAL_LOST).map(|at| l[at..].to_owned()));
+    if let Some(lost) = lost {
+        if crash.is_null() && matches!(c.classification()?.as_str(), "" | "NET_FLAKE") {
+            c.class("SERIAL_LOST")?
+        }
+        salient.push(json!(lost));
+    }
     salient.extend([
         json!(summary),
         json!(format!(
@@ -546,8 +613,6 @@ fn qemu_preflight(c: &mut Context<'_>, boot_arch: &str) -> Result<Value> {
     )?;
     let qemu = if boot_arch.starts_with("arm64") {
         "qemu-system-aarch64"
-    } else if boot_arch.starts_with("i386") {
-        "qemu-system-i386"
     } else {
         "qemu-system-x86_64"
     };
@@ -584,6 +649,55 @@ fn boot_evidence(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
     }
     c.update(json!({"extra":extra}))
 }
+/// What `SPECIALPOOL=` covered in the VMs of these boots, payload ones too: the worst of their
+/// `smoke_checks::special_pool_check` results, or null when it wasn't asked for.
+pub fn special_pool_evidence(run_dir: &Path, results: &[Value], env: &Env) -> Result<Value> {
+    let mut logs: Vec<PathBuf> = results
+        .iter()
+        .map(|r| text(r, "serial_log"))
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    for idx in 1..=results.len() {
+        let dir = run_dir.join(if idx == 1 {
+            "payload".into()
+        } else {
+            format!("payload{idx}")
+        });
+        if dir.is_dir() {
+            logs.extend(logfiles(&dir)?)
+        }
+    }
+    let rank = |v: &Value| match v["status"].as_str() {
+        Some("fail") => 3,
+        Some("warn") => 2,
+        Some(_) => 1,
+        None => 0,
+    };
+    let mut worst = Value::Null;
+    for path in logs.iter().filter(|p| p.is_file()) {
+        let stage = smoke_checks::special_pool_check(&read_lossy(path)?, env);
+        if rank(&stage) > rank(&worst) {
+            worst = stage
+        }
+    }
+    Ok(worst)
+}
+fn special_pool_stage(c: &mut Context<'_>, results: &[Value]) -> Result<()> {
+    let worst = special_pool_evidence(&c.run_dir, results, &c.env)?;
+    if worst.is_null() {
+        return Ok(());
+    }
+    if worst["status"] == "fail" && c.classification()?.is_empty() {
+        c.class("SPECIALPOOL_NOT_ARMED")?
+    }
+    c.stage(
+        "special-pool",
+        text(&worst, "status"),
+        text(&worst, "detail"),
+        worst["salient"].clone(),
+    )
+}
 fn fail_preflight(
     c: &mut Context<'_>,
     class: &str,
@@ -608,6 +722,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
                     format!("booting like {}", l.run.display()),
                     json!(l.lines),
                 )?;
+                if let Some(media) = l.boot_media {
+                    c.set_env("VIBEOS_BOOT_MEDIA", media.to_string_lossy())?;
+                }
                 liked = l.options;
                 options = &liked;
             }
@@ -628,7 +745,9 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     c.update(json!({"extra":{"invocation":{
         "args": crate::smoke_like::record(options),
         "media": crate::smoke_like::identity(&media),
-    }}}))?;
+    },
+        "media_source": vibeos_build::provenance::media_source(root, text(options, "arch"), &media),
+    }}))?;
     let raw_arch = text(options, "arch");
     let arch = base_arch(raw_arch);
     let boot_arch = vm_arch(raw_arch)?;
@@ -648,6 +767,31 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
         c.set_env("VIBEOS_QEMU_MEMORY", memory)?;
         c.update(json!({"extra":{"vm_memory":memory}}))?
+    }
+    let payload_only = flag(options, "payload_only");
+    if payload_only {
+        let mut bad: Vec<_> = crate::payload_boot::EXCLUDED
+            .iter()
+            .filter(|k| options.get(**k).is_some_and(|v| flag(options, k) || v.as_str().is_some_and(|s| !s.is_empty())))
+            .map(|k| format!("--{}", k.replace('_', "-")))
+            .collect();
+        if options["repeat"].as_i64().unwrap_or(1) > 1 {
+            bad.push("--repeat".into())
+        }
+        let none = text(options, "payload").trim_matches([' ', ',']).is_empty() && !flag(options, "doom");
+        if none || !bad.is_empty() {
+            return fail_preflight(
+                &mut c,
+                "BAD_ARGS",
+                "payload-only",
+                if bad.is_empty() {
+                    "--payload-only needs --payload".into()
+                } else {
+                    format!("--payload-only has no boot of its own for {}", bad.join(", "))
+                },
+                json!([]),
+            );
+        }
     }
     if !text(options, "media").is_empty() {
         let image = PathBuf::from(text(options, "media"));
@@ -741,13 +885,17 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         // Payload media runs its payload at every boot, so a ladder on it grades the rungs
         // under the payload's load, not on their own: an appstorm64 build's ladder lost apc32
         // to the commit limit (20261108-001052-6ydze5nk) beside 86 x64 processes.
-        // Except kmtest: every full gate stages its conformance sweep and runs the amd64
-        // ladder on that media (gate_child's --kmtests), so the ladder's whole pass record is
-        // beside it. Refusing it failed every gate (batch 156).
+        // Except the gate's own conformance payloads: every full gate stages its conformance
+        // sweep (kmtest, plus the arch's co-booted probes such as amd64's tebswitch32) and runs
+        // the amd64 ladder on that media (gate_child's --kmtests), so the ladder's whole pass
+        // record is beside it. Refusing it failed every gate (batch 156 for kmtest, batch 473
+        // once tebswitch32 joined amd64's conformance media).
+        let gate_media = crate::conformance_run::conformance_payloads(&arch);
+        let gate_media: Vec<&str> = gate_media.split(',').collect();
         let staged = c.call("payload_stamp", json!({"arch":arch}))?;
         let staged: Vec<String> = serde_json::from_value::<Vec<String>>(staged)?
             .into_iter()
-            .filter(|p| p != "kmtest")
+            .filter(|p| !gate_media.contains(&p.as_str()))
             .collect();
         if !staged.is_empty() {
             return fail_preflight(
@@ -858,7 +1006,10 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         wanted.push("doom".into())
     }
     if !wanted.is_empty() {
-        let staged = c.call("payload_stamp", json!({"arch":arch}))?;
+        // Supplied media (the gate's appstorm32 lane) carries its own stamp beside it;
+        // build-<arch>'s describes build-<arch>/livecd.iso, not it.
+        let media = c.env.get("VIBEOS_BOOT_MEDIA").cloned().unwrap_or_default();
+        let staged = c.call("payload_stamp", json!({"arch":arch,"media":media}))?;
         let staged: Vec<String> = serde_json::from_value(staged)?;
         let absent: Vec<_> = wanted
             .iter()
@@ -954,20 +1105,6 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             },
             json!([]),
         )?
-    }
-    if flag(options, "isa_ide") {
-        if arch != "i386" {
-            return fail_preflight(
-                &mut c,
-                "BAD_ARGS",
-                "isa-ide",
-                "--isa-ide is i386-only (legide)",
-                json!([]),
-            );
-        }
-        c.set_env("VIBEOS_QEMU_ISA_IDE", "1")?;
-        c.token("LEGIDE_DETECT")?;
-        c.stage("isa-ide", "warn", "disk on ISA IDE 0x1E8 IRQ 11", json!([]))?
     }
     if let Some(gic) = options.get("gic").filter(|v| !v.is_null()) {
         let gic = gic.as_i64().ok_or("gic must be an integer")?;
@@ -1071,7 +1208,13 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     for idx in 0..total {
         let mut request = a.as_object().cloned().unwrap_or_default();
         request.extend(json!({"arch":arch,"boot_arch":boot_arch,"run_dir":c.run_dir,"env":c.env,"until":until,"fail_on":fail_on,"idx":idx,"total":total,"want_ladder":flag(options,"ladder"),"attach":flag(options,"attach_on_fail")}).as_object().unwrap().clone());
-        let r = c.call("smoke_one_boot", json!(request))?;
+        let r = if payload_only {
+            payload_stage(&mut c, &arch, &wanted.join(","), 0, 1, memory, Some(&boot_arch))?;
+            let env = json!(c.env);
+            crate::payload_boot::grade(c.host, &arch, &env, &c.run_dir.join("payload"))?
+        } else {
+            c.call("smoke_one_boot", json!(request))?
+        };
         let ok = flag(&r, "ok");
         let name = if total > 1 {
             format!("run{}", idx + 1)
@@ -1157,7 +1300,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     if flag(options, "doom") && !payloads.split(',').any(|p| p == "doom") {
         payloads = format!("{payloads},doom").trim_matches(',').into()
     }
-    if !payloads.is_empty() && guest_reached_desktop(&results) {
+    if !payload_only && !payloads.is_empty() && guest_reached_desktop(&results) {
         for idx in 0..actual_total {
             payload_stage(
                 &mut c,
@@ -1170,6 +1313,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             )?
         }
     }
+    special_pool_stage(&mut c, &results)?;
     if actual_total > 1 {
         c.update(json!({"extra":{"flake_rate":format!("{passes}/{actual_total}")}}))?;
         if passes > 0 && passes < actual_total {
@@ -1302,6 +1446,12 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
             a.get("known_flakes")
                 .unwrap_or(&crate::verdict::known_flakes()),
         )?,
+        "smoke_run_payload_boot_grade" => crate::payload_boot::grade(
+            host,
+            text(a, "arch"),
+            &a["env"],
+            Path::new(text(a, "payload_dir")),
+        )?,
         "smoke_run_payload_plan" => {
             let p = payload_plan(
                 root,
@@ -1352,6 +1502,13 @@ pub fn dispatch(root: &Path, request: &Value, host: &mut dyn Host) -> Result<Val
 mod tests {
     use super::*;
     #[test]
+    fn a_payloads_todo_lines_reach_the_result_once() {
+        let serial = "[INHERIT] TODO 32-to-64: not checked\r\n[INHERIT] TODO 32-to-64: not checked\n\
+                      [INHERIT] done PASS\nerr:[x] TODO no\n[a b] TODO no\n";
+        assert_eq!(todo_lines(serial), ["32-to-64: not checked"]);
+        assert!(todo_lines("[INHERIT] done PASS").is_empty());
+    }
+    #[test]
     fn launch_failures_do_not_discard_payload_coverage() {
         assert!(guest_reached_desktop(&[
             json!({"ok":true}),
@@ -1370,14 +1527,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("tools/payloads/load");
         fs::create_dir_all(&p).unwrap();
-        fs::write(p.join("payload.yaml"),"test:\n  launch_drain_secs: 7200\n  vm_memory: 2G\n  qemu_extra_args: '-device e1000'\n  net: true\n").unwrap();
+        fs::write(p.join("payload.yaml"),"test:\n  launch_drain_secs: 7200\n  vm_memory: 2G\n  qemu_extra_args: '-device e1000 -drive file={root}/d.img'\n  net: true\n").unwrap();
         let plan = payload_plan(dir.path(), "load", "amd64", Some("amd64-bios"), "").unwrap();
         assert!(plan.refusal.is_some());
         let plan = payload_plan(dir.path(), "load", "amd64", None, "768M").unwrap();
         assert_eq!(plan.drain, 7200.);
         assert_eq!(plan.memory, "768M");
         assert_eq!(plan.pytest_arch, "amd64-uefi-net");
-        assert_eq!(plan.extra, vec!["-device e1000"]);
+        assert_eq!(
+            plan.extra,
+            vec![format!("-device e1000 -drive file={}/d.img", dir.path().display())]
+        );
     }
     #[test]
     fn payload_quiet_reaches_the_plan() {
@@ -1494,6 +1654,25 @@ mod tests {
         };
         let _ = smoke(dir.path(), &args, &mut host);
         assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
+        // amd64's gate media also co-boots tebswitch32 (conformance_payloads): still gate media.
+        let mut host = PreflightHost {
+            state: json!({"classification":"","stages":[],"extra":{}}),
+            fresh: true,
+            boots: 0,
+            staged: vec!["kmtest".into(), "tebswitch32".into()],
+        };
+        let amd64 = json!({"run_dir":dir.path(),"args":{"arch":"amd64","ladder":true,"no_net":true},"env":{}});
+        let _ = smoke(dir.path(), &amd64, &mut host);
+        assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
+        // ...but only on amd64: arm64 has no co-booted probe, so tebswitch32 there is a payload.
+        let mut host = PreflightHost {
+            state: json!({"classification":"","stages":[],"extra":{}}),
+            fresh: true,
+            boots: 0,
+            staged: vec!["kmtest".into(), "tebswitch32".into()],
+        };
+        assert_eq!(smoke(dir.path(), &args, &mut host).unwrap(), 1);
+        assert_eq!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
         // The FEX stage's media: --fex-out-dir stages no payloads, whatever the stamp says.
         let mut host = PreflightHost {
             state: json!({"classification":"","stages":[],"extra":{}}),

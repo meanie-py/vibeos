@@ -624,6 +624,7 @@ pub unsafe extern "system" fn KeLeaveCriticalRegion() {
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn KeGetCurrentPrcb() -> PKPRCB {
+    // PRCB: stale-ok, exported KeGetCurrentPrcb symbol; returns the pointer, no field access
     ntkrnl_sys::inline::ke::KeGetCurrentPrcb()
 }
 
@@ -1793,7 +1794,7 @@ pub unsafe extern "C" fn KiAcquirePrcbLock(prcb: PKPRCB) {
                 ntkrnl_sys::bugcodes::INVALID_WORK_QUEUE_ITEM,
                 (0x64u64 << 40) as _,
                 lr as _,
-                (*ntkrnl_sys::inline::ke::KeGetCurrentPrcb()).Number as _,
+                ntkrnl_sys::cpu::current_number() as _,
                 0,
             );
         }
@@ -2441,11 +2442,6 @@ mod ke_amd64_exports {
         ntkrnl_sys::inline::ke_amd64::KiSetGdtDescriptorLimit(entry, limit)
     }
 
-    // KiSaveXState / KiRestoreXState — provided by ke_rust_shims.c (C version)
-    // which properly checks KeFeatureBits and uses xsaves64/xsaveopt64/xsave64.
-    // The Rust inline version in ntkrnl-sys is simplified and incorrect for KVM
-    // (doesn't mask XSTATE_MASK_LEGACY_SSE, doesn't check KF_XSAVES/KF_XSAVEOPT).
-
     #[no_mangle]
     pub unsafe extern "C" fn KiSendEOI() {
         ntkrnl_sys::inline::ke_amd64::KiSendEOI()
@@ -2669,7 +2665,7 @@ pub unsafe extern "fastcall" fn KeAcquireQueuedSpinLock(
 ) -> KIRQL {
     let mut old_irql: KIRQL = 0;
     ntkrnl_sys::inline::tier1::KeRaiseIrql(ntkrnl_sys::base::DISPATCH_LEVEL, &mut old_irql);
-    let prcb = ntkrnl_sys::inline::ke::KeGetCurrentPrcb();
+    let prcb = ntkrnl_sys::cpu::pinned_prcb();
     ntkrnl_sys::inline::ke::KxAcquireSpinLock(
         (*prcb).LockQueue[LockNumber as usize].Lock as *mut _,
     );
@@ -2684,7 +2680,7 @@ pub unsafe extern "fastcall" fn KeAcquireQueuedSpinLockRaiseToSynch(
 ) -> KIRQL {
     let mut old_irql: KIRQL = 0;
     ntkrnl_sys::inline::tier1::KeRaiseIrql(ntkrnl_sys::inline::ke::SYNCH_LEVEL, &mut old_irql);
-    let prcb = ntkrnl_sys::inline::ke::KeGetCurrentPrcb();
+    let prcb = ntkrnl_sys::cpu::pinned_prcb();
     ntkrnl_sys::inline::ke::KxAcquireSpinLock(
         (*prcb).LockQueue[LockNumber as usize].Lock as *mut _,
     );
@@ -2698,7 +2694,7 @@ pub unsafe extern "fastcall" fn KeReleaseQueuedSpinLock(
     LockNumber: ntkrnl_sys::ddk::KSPIN_LOCK_QUEUE_NUMBER,
     OldIrql: KIRQL,
 ) {
-    let prcb = ntkrnl_sys::inline::ke::KeGetCurrentPrcb();
+    let prcb = ntkrnl_sys::cpu::pinned_prcb();
     ntkrnl_sys::inline::ke::KxReleaseSpinLock(
         (*prcb).LockQueue[LockNumber as usize].Lock as *mut _,
     );

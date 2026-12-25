@@ -36,6 +36,15 @@ add_subdirectory(clusapi)
 # does not export them. Half-adopting the split is how you get a tree that links and
 # then misbehaves. Sources are on disk; see upstream-sync-merge-decisions.md.
 #add_subdirectory(combase)
+# VIBEOS_PORT_UNBUILT (cache, default OFF) CONFIGURES the declined combase and
+# uiautomationcore, never builds or ships them: EXCLUDE_FROM_ALL, and their own add_cd_file
+# lines are commented out. It exists so `rustconv port` has their compile commands and IDL
+# headers to translate from (combase-rust / uiautomationcore-rust, linked by no cargo cell).
+# Turning it on changes no image.
+if(VIBEOS_PORT_UNBUILT)
+    add_subdirectory(combase EXCLUDE_FROM_ALL)
+    add_subdirectory(uiautomationcore EXCLUDE_FROM_ALL)
+endif()
 add_subdirectory(comcat)
 add_subdirectory(comctl32)
 add_subdirectory(comdlg32)
@@ -245,6 +254,7 @@ add_subdirectory(tbs)
 add_subdirectory(themeui)
 add_subdirectory(traffic)
 add_subdirectory(twain_32)
+add_subdirectory(tzres)
 add_subdirectory(ucdfs)
 add_subdirectory(ucrtbase)
 add_subdirectory(ufat)

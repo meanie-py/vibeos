@@ -37,7 +37,7 @@ pub const LZERROR_UNKNOWNALG:   INT = -8;
 
 // ---- cohab glue: HandleToLong/LongToHandle FORCEINLINE intrinsics (winnt.h) ----
 #[inline]
-unsafe fn LongToHandle(l_long: i32) -> HANDLE {
+fn LongToHandle(l_long: i32) -> HANDLE {
     l_long as isize as HANDLE
 }
 
@@ -52,7 +52,7 @@ unsafe fn _lwrite(hFile: HFILE, lpBuffer: *mut CHAR, uBytes: LONG) -> i32 {
     _hwrite(hFile, lpBuffer as LPCSTR, uBytes) as i32
 }
 #[inline]
-unsafe fn IS_LZ_HANDLE(h: HFILE) -> bool {
+fn IS_LZ_HANDLE(h: HFILE) -> bool {
     h >= LZ_MIN_HANDLE && h < LZ_MIN_HANDLE + MAX_LZSTATES as HFILE
 }
 #[inline]

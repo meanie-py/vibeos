@@ -22,12 +22,12 @@ list(APPEND RTL_WINE_SOURCE
 
 list(APPEND SOURCE
     ${RTL_WINE_SOURCE}
-    dbgprint_variadic.c  # C-variadic trampolines for rtl-diag (DbgPrint/DbgPrintEx/DbgPrintReturnControlC + wine_dbg_*)
-    # wine_debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # dbgprint_variadic.c  # C-variadic trampolines, now va_entry! thunks (sdk/lib/rust/rtl-diag/src/va_entries.rs)
+    # wine_debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # access.c — replaced by Rust implementation (sdk/lib/rust/access/)
     # acl.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ACL)
-    # appverifier.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-    # assert.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # appverifier.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
+    # assert.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # atom.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ATM)
     # avltable.c — replaced by Rust implementation (sdk/lib/rust/avltable/)
     # bitmap.c — replaced by Rust implementation (sdk/lib/rust/bitmap/)
@@ -35,13 +35,13 @@ list(APPEND SOURCE
     # compress.c — replaced by Rust implementation (sdk/lib/rust/compress/)
     # crc32.c — replaced by Rust implementation (sdk/lib/rust/crc32/)
     # critical.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
-    # dbgbuffer.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-    # debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # dbgbuffer.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
+    # debug.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # dos8dot3.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi)
     # encode.c — replaced by Rust implementation (sdk/lib/rust/encode/)
     # env.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave ENV)
     # error.c — replaced by Rust implementation (sdk/lib/rust/rtl-error/)
-    # exception.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # exception.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # fls.c (upstream bf45318bc5b) — replaced by Rust: ntdll-rust src/rtl/fls.rs (user-mode
     #   only, so it lives in ntdll rather than the shared rtl; the kernel never calls it).
     #fls.c
@@ -51,7 +51,7 @@ list(APPEND SOURCE
     # heapdbg.c — replaced by Rust implementation (sdk/lib/rust/rtl-heap/heapdbg.rs)
     # heappage.c — replaced by Rust implementation (sdk/lib/rust/rtl-heappage/)
     # heapuser.c — replaced by Rust implementation (sdk/lib/rust/rtl-heapuser/)
-    # image.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # image.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # interlck.c — replaced by Rust implementation (sdk/lib/rust/interlck/)
     # largeint.c — replaced by Rust implementation (sdk/lib/rust/largeint/)
     # locale.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC-locale)
@@ -61,15 +61,15 @@ list(APPEND SOURCE
     #   which ntoskrnl.spec now exports (ntoskrnl gets its rtl surface from rtl-rust).
     #memres.c
     # memstream.c — replaced by Rust implementation (sdk/lib/rust/rtl-misc/, Wave MISC)
-    # message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # message.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # network.c — replaced by Rust implementation (sdk/lib/rust/network/, Wave NET: RtlIpv4*/RtlIpv6*)
-    # nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi + nls_tables)
+    # nls.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/nls_tables.rs + cabi)
     # path.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PATH)
     # ppb.c — replaced by Rust implementation (sdk/lib/rust/rtl-ppb/)
     # prefix.c — replaced by Rust implementation (sdk/lib/rust/prefix/)
-    # priv.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PRIV)
+    # priv.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs, Wave PRIV)
     # process.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave PRC)
-    # processor.c (upstream-new, 2026) — replaced by Rust (rtl-strings cabi): it defines
+    # processor.c (upstream-new, 2026) — replaced by Rust (sdk/lib/rust/rtl-strings/src/cabi/mod.rs): it defines
     #   RtlGetCurrentProcessorNumber, which rtl-strings already owned, plus the two new
     #   exports RtlIsProcessorFeaturePresent and RtlGetCurrentProcessorNumberEx, now
     #   ported beside it.
@@ -81,7 +81,7 @@ list(APPEND SOURCE
     # resource.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave RES)
     # rxact.c — replaced by Rust implementation (sdk/lib/rust/rtl-rxact/)
     # sd.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SD)
-    # security.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SEC)
+    # security.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs, Wave SEC)
     # sid.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave SID)
     # slist.c — replaced by Rust implementation (sdk/lib/rust/slist/, Wave SLIST: Init/First/QueryDepth/PushList + RtlpUse16ByteSLists; Push/Pop/Flush already Rust)
     # splaytree.c — replaced by Rust implementation (sdk/lib/rust/splaytree/)
@@ -89,10 +89,10 @@ list(APPEND SOURCE
     # thread.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave THR)
     # time.c — replaced by Rust implementation (sdk/lib/rust/time/)
     # timezone.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi, Wave TZ)
-    # trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
-    # unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/ cabi)
+    # trace.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
+    # unicode.c — replaced by Rust implementation (sdk/lib/rust/rtl-strings/src/cabi/mod.rs)
     # unicodeprefix.c — replaced by Rust implementation (sdk/lib/rust/uniprefix/)
-    # vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic shims in dbgprint_variadic.c
+    # vectoreh.c — replaced by Rust (sdk/lib/rust/rtl-diag/); C-variadic entries in rtl-diag/src/va_entries.rs
     # version.c — replaced by Rust implementation (sdk/lib/rust/rtl-version/)
     # wait.c — replaced by Rust implementation (sdk/lib/rust/rtl-sync/, Wave SYNC)
     # workitem.c — replaced by Rust implementation (sdk/lib/rust/rtl-threadpool/)
@@ -117,7 +117,7 @@ elseif(ARCH STREQUAL "amd64")
         # amd64/slist.S — replaced by Rust SList (sdk/lib/rust/slist/)
         amd64/unwind-asm.s)
     list(APPEND SOURCE
-        # bitmap64.c — replaced by Rust implementation (sdk/lib/rust/bitmap/ ops64)
+        # bitmap64.c — replaced by Rust implementation (sdk/lib/rust/bitmap/src/ops64.rs)
         # byteswap.c — replaced by Rust implementation (sdk/lib/rust/byteswap/)
         # amd64/dynfntbl.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/amd64/dynfntbl.rs)
         # amd64/except.c — replaced by Rust implementation (sdk/lib/rust/rtl-except/src/amd64/except.rs)
@@ -144,6 +144,7 @@ add_dependencies(rtl psdk asm)
 
 # Rust integration — map ARCH to Rust target triple (GNU/LLVM targets, not MSVC)
 set(RUST_WORKSPACE_DIR "${CMAKE_SOURCE_DIR}/sdk/lib/rust")
+reactos_rust_workspace_inputs(RUST_WORKSPACE_INPUTS "${RUST_WORKSPACE_DIR}" Cargo.toml)
 set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
 if(ARCH STREQUAL "i386")
     set(RUST_TARGET "i686-pc-windows-gnu")
@@ -283,6 +284,9 @@ add_custom_command(
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/debug.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/dbgbuffer.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/wine_debug.rs
+            ${RUST_WORKSPACE_DIR}/rtl-diag/src/va_entries.rs
+            ${RUST_WORKSPACE_DIR}/varargs-rust/src/lib.rs
+            ${RUST_WORKSPACE_DIR}/varargs-rust/Cargo.toml
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/exception.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/src/vectoreh.rs
             ${RUST_WORKSPACE_DIR}/rtl-diag/Cargo.toml
@@ -329,15 +333,16 @@ add_custom_command(
             ${RUST_WORKSPACE_DIR}/time/Cargo.toml
             ${RUST_WORKSPACE_DIR}/rtl-rust/src/lib.rs
             ${RUST_WORKSPACE_DIR}/rtl-rust/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
     COMMENT "Building Rust RTL umbrella (${RUST_TARGET})"
 )
 add_custom_target(rust_rtl DEPENDS ${RUST_RTL_RUST_LIB})
 add_dependencies(rtl rust_rtl)
 target_link_libraries(rtl PRIVATE ${RUST_RTL_RUST_LIB})
 
-    # utf8.c — replaced by Rust (utf8 crate, linked below).
-    # condvar.c / runonce.c / srw.c / locale.c — replaced by Rust implementation
+    # utf8.c — replaced by Rust (sdk/lib/rust/utf8/src/lib.rs, linked below).
+    # condvar.c — replaced by Rust (sdk/lib/rust/rtl-sync/src/condvar.rs), with:
+    # runonce.c / srw.c / locale.c — replaced by Rust implementation
     #   (sdk/lib/rust/rtl-sync/, Wave SYNC + the `vista` feature). The standalone
     #   ntdll_vista.dll forwarder now links the rtl-sync `vista` archive directly
     #   via reactos-link `.rust_lib("rtl-sync", ["vista"])` (see
@@ -375,7 +380,7 @@ add_custom_command(
     DEPENDS ${RUST_WORKSPACE_DIR}/utf8/src/lib.rs
             ${RUST_WORKSPACE_DIR}/utf8/src/conv.rs
             ${RUST_WORKSPACE_DIR}/utf8/Cargo.toml
-            ${RUST_WORKSPACE_DIR}/Cargo.toml
+            ${RUST_WORKSPACE_INPUTS}
     COMMENT "Building Rust UTF-8 library (${RUST_TARGET})"
 )
 add_custom_target(rust_utf8 DEPENDS ${RUST_UTF8_LIB})

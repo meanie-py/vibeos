@@ -160,6 +160,11 @@ pub fn smoke(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     cmd.extend(text_lines(&a["extra"]));
     let mut env = env(a);
     env["VIBEOS_ARTIFACT_ROOT"] = json!(root);
+    if arch == "amd64" {
+        // The gate's i386 build carries user32_winetest (build(), below), so its absence
+        // here is a red ladder, not a quiet skip.
+        env["VIBEOS_LADDER_REQUIRE_WINETEST"] = json!("1");
+    }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;
     let seconds = start.elapsed().as_secs_f64();
@@ -275,10 +280,18 @@ pub fn fex_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         json!({"arch":"arm64-fex","ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}),
     )
 }
+/// What fex_ladder's one-CPU boot grades: an x86 guest, an x64 guest and one with threads.
+const ONE_CPU_GUESTS: &str = "hello32,hello64,thread32";
 /// The boot half of `ladder:arm64-fex`: the ordinary `smoke --arch arm64 --ladder` pointed at
 /// the media fex_media mastered. It never skips: the plain gate's arm64 ladder reports "skip"
 /// on media without guests, which is how an arm64 FEX x64 regression (536a9761765) landed green
 /// in batch 179.
+///
+/// It boots twice, on the lane's CPU count and then on one: the CPU layers configure themselves
+/// by processor count (TSO emulation is off on one), and from 2026-12-04 to 2026-12-21 every
+/// guest died at start on one processor while this lane, at two, stayed green. The second boot
+/// grades one x86 guest, one x64 guest and one with threads, then stops: it asks whether guests
+/// run at all on one processor.
 pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let mut smoke_args = a.clone();
     smoke_args["arch"] = json!("arm64");
@@ -286,7 +299,173 @@ pub fn fex_ladder(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> 
     smoke_env["VIBEOS_ARM64_MEDIA_DIR"] = json!(FEX_MEDIA_DIR);
     smoke_args["env"] = smoke_env;
     let mut r = smoke(repo, &smoke_args, host)?;
+    if r["ok"] == true {
+        let first = r["seconds"].as_f64().unwrap_or(0.0);
+        let mut extra = text_lines(&a["extra"]);
+        match extra.iter().position(|f| f == "--smp") {
+            Some(at) if at + 1 < extra.len() => extra[at + 1] = "1".into(),
+            _ => extra.extend(["--smp".to_string(), "1".to_string()]),
+        }
+        smoke_args["extra"] = json!(extra);
+        smoke_args["root"] = json!(PathBuf::from(s(a, "root", "")).join("smp1"));
+        smoke_args["env"]["VIBEOS_LADDER_ONLY"] = json!(ONE_CPU_GUESTS);
+        let mut one = smoke(repo, &smoke_args, host)?;
+        one["seconds"] = json!(first + one["seconds"].as_f64().unwrap_or(0.0));
+        if one["ok"] != true {
+            one["salient"] = json!(format!("on one CPU: {}", s(&one, "salient", "")));
+        }
+        r = one;
+    }
     r["arch"] = json!("arm64-fex");
+    Ok(r)
+}
+/// Where the gate masters a payload lane's media (gate_run::PAYLOAD_LANES), repo-relative.
+/// Inside build-amd64 because the payload compiler infers the media arch from the list's path
+/// (payload_build::media_manifest); plain build-amd64/livecd.iso stays what smoke:amd64 boots
+/// while these stages run beside it.
+pub fn payload_media_dir(payload: &str) -> String {
+    format!("build-amd64/media-{payload}")
+}
+/// `build-amd64/build.ninja`'s livecd mastering command, rewritten to write the stripped list
+/// and the ISO into payload_media_dir. Every rewrite must land: a command that still names the
+/// stock outputs would overwrite the media smoke:amd64 is booting.
+pub fn payload_master_command(ninja: &str, payload: &str) -> Result<String> {
+    let mut lines = ninja.lines();
+    lines
+        .find(|l| l.starts_with("build boot/CMakeFiles/livecd ") || l.starts_with("build boot/CMakeFiles/livecd:"))
+        .ok_or("build.ninja has no `build boot/CMakeFiles/livecd` edge")?;
+    let command = lines
+        .take_while(|l| l.starts_with("  "))
+        .find_map(|l| l.trim_start().strip_prefix("COMMAND = "))
+        .ok_or("build.ninja's livecd edge has no COMMAND")?;
+    let dir = payload_media_dir(payload);
+    let mut out = command.to_owned();
+    for (from, to) in [
+        ("/build-amd64/boot/livecd.stripped.lst".to_owned(), format!("/{dir}/livecd.stripped.lst")),
+        ("/build-amd64/livecd.iso".to_owned(), format!("/{dir}/livecd.iso")),
+    ] {
+        if !out.contains(&from) {
+            return Err(Error::new(format!("the livecd command never names {from}; its shape changed, so the {payload} remaster cannot redirect it")));
+        }
+        out = out.replace(&from, &to);
+    }
+    if !out.contains("strip-cd-media") || !out.contains("mkisofs") {
+        return Err(Error::new("the livecd command no longer runs strip-cd-media + mkisofs"));
+    }
+    Ok(out)
+}
+/// The media half of a payload lane (`appstorm32:amd64`, `wow64-wine:amd64`). A payload
+/// autostarts from the Startup folder, so it cannot share smoke:amd64's media, and a second
+/// amd64 build of identical binaries would double the gate. Like fex_media this masters the
+/// gate's own build a second time: the payload's binaries (the payload compiler's own
+/// ensure_built, so every payload builds the way `build` builds it), then build-amd64's own
+/// livecd command with VIBEOS_PAYLOAD=<payload>, redirected into payload_media_dir.
+pub fn payload_media(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let root = PathBuf::from(s(a, "root", ""));
+    fs::create_dir_all(&root)?;
+    let lane = s(a, "lane", "").to_owned();
+    let payload = s(a, "payload", "").to_owned();
+    let start = Instant::now();
+    let fail = |class: &str, step: &str, rc: i64, why: String| {
+        json!({"arch":lane,"verdict":"FAIL","classification":class,"ok":false,
+               "retryable":false,"exit":rc,"seconds":start.elapsed().as_secs_f64(),
+               "run_dir":root,"salient":format!("{step}: {why}")})
+    };
+    if payload.is_empty() {
+        return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 1, "no payload named".into()));
+    }
+    if let Some((arch, dir)) = payload_test_tree(&payload) {
+        // Its binaries come from a test tree. `build` makes the i386 one in a building gate, but
+        // not under --no-build, and a later `--test-tree --winetests user32` narrows it: the
+        // lane then failed on a stale tree (20261221-173857-2O6OD5). A no-op when current.
+        let suites = match payload_suites(repo, dir) {
+            Ok(s) => s,
+            Err(e) => return Ok(fail("PAYLOAD_BUILD_FAIL", "the payload's suite list", 1, e.to_string())),
+        };
+        let tests = test_tree_command(repo, arch, &suites);
+        let cp = execute(host, repo, &root, json!(tests), env(a), Value::Null)?;
+        let rc = cp["returncode"].as_i64().unwrap_or(1);
+        if rc != 0 {
+            let why = format!("`{}` exited {rc}: {}", tests[1..].join(" "), last_words(&console(&cp), 240));
+            return Ok(fail("PAYLOAD_BUILD_FAIL", "test tree", rc, why));
+        }
+    }
+    if let Err(e) = vibeos_build::ops::api(
+        repo,
+        &json!({"op":"payload_build_ensure_built","kwargs":{"names":[payload],"arch":"amd64"}}),
+    ) {
+        return Ok(fail("PAYLOAD_BUILD_FAIL", "payload-build", 1, e.to_string()));
+    }
+    let master = match fs::read_to_string(repo.join("build-amd64/build.ninja"))
+        .map_err(Error::from)
+        .and_then(|n| payload_master_command(&n, &payload))
+    {
+        Ok(c) => c,
+        Err(e) => return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 1, e.to_string())),
+    };
+    let dir = repo.join(payload_media_dir(&payload));
+    fs::create_dir_all(&dir)?;
+    let iso = dir.join("livecd.iso");
+    let _ = fs::remove_file(&iso);
+    let _ = fs::remove_file(dir.join("payload-selection.json"));
+    let mut ambient = env(a);
+    ambient["VIBEOS_PAYLOAD"] = json!(payload);
+    let cmd: Vec<String> = vec![
+        "bash".into(),
+        repo.join("tools/canon-run.sh").to_string_lossy().into_owned(),
+        "bash".into(),
+        "-c".into(),
+        master,
+    ];
+    let cp = execute(host, repo, &root, json!(cmd), ambient, Value::Null)?;
+    let rc = cp["returncode"].as_i64().unwrap_or(1);
+    let out = console(&cp);
+    let log = root.join("payload-media.log");
+    fs::write(&log, &out)?;
+    if rc != 0 {
+        return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", rc, format!("exited {rc}: {}  (full: {})", last_words(&out, 240), log.display())));
+    }
+    if !iso.is_file() {
+        return Ok(fail("PAYLOAD_MEDIA_FAIL", "payload-media", 0, format!("the remaster exited 0 but wrote no {}", iso.display())));
+    }
+    // The payload stamp smoke's payload-check reads beside supplied media (payload_stamp).
+    fs::write(
+        dir.join("payload-selection.json"),
+        serde_json::to_vec(&json!({"payloads":[payload]}))?,
+    )?;
+    Ok(json!({"arch":lane,"ok":true,"exit":0,"seconds":start.elapsed().as_secs_f64(),"run_dir":root}))
+}
+/// The boot half of a payload lane: `smoke --arch amd64 --payload <payload> --payload-only` on the media
+/// payload_media mastered, graded by the payload's own ratchet-amd64.txt (payload.rs).
+pub fn payload_lane(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
+    let lane = s(a, "lane", "").to_owned();
+    let payload = s(a, "payload", "").to_owned();
+    let mut smoke_args = a.clone();
+    smoke_args["arch"] = json!("amd64");
+    let mut extra = text_lines(&a["extra"]);
+    // One boot: the payload's own, held to every check the smoke boot makes (payload_boot.rs).
+    extra.extend(["--payload".into(), payload.clone(), "--payload-only".into()]);
+    smoke_args["extra"] = json!(extra);
+    let mut smoke_env = env(a);
+    smoke_env["VIBEOS_BOOT_MEDIA"] = json!(repo.join(payload_media_dir(&payload)).join("livecd.iso"));
+    // A writable root remasters build-amd64/livecd.iso; it cannot boot supplied media.
+    if let Some(m) = smoke_env.as_object_mut() {
+        m.remove("VIBEOS_WRITABLE_ROOT");
+    }
+    smoke_args["env"] = smoke_env;
+    let mut r = smoke(repo, &smoke_args, host)?;
+    r["arch"] = json!(lane);
+    if r["ok"] == true {
+        // The schedule's record (gate_run::payload_due).
+        let ledger = repo.join(gate_run::payload_ledger(&lane));
+        if let Some(dir) = ledger.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        fs::write(&ledger, serde_json::to_vec(&json!({"at":at,"run":s(a, "root", "")}))?)?;
+    }
     Ok(r)
 }
 /// CPUs the gate's conformance lanes boot with (the smoke lanes' `--smp 2`, gate_run.rs submit).
@@ -341,9 +520,72 @@ pub fn conformance(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value>
             .take(6)
             .collect()
     }
+    let (detail_dir, signature) = if ok {
+        (Value::Null, String::new())
+    } else {
+        conformance_signature(&output)
+    };
     Ok(
-        json!({"arch":format!("conf:{arch}"),"verdict":if ok{"PASS"}else{"RATCHET"},"classification":if ok{""}else{"CONFORMANCE_RED"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if salient.is_empty(){if ok{String::new()}else{format!("conformance exited {}",cp["returncode"])}}else{salient.join("; ")}}),
+        json!({"arch":format!("conf:{arch}"),"verdict":if ok{"PASS"}else{"RATCHET"},"classification":if ok{""}else{"CONFORMANCE_RED"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"detail_dir":detail_dir,"signature":signature,"salient":if salient.is_empty(){if ok{String::new()}else{format!("conformance exited {}",cp["returncode"])}}else{salient.join("; ")}}),
     )
+}
+/// A red conformance round's run dir (its `summary:` line) and its signature: the ratchet
+/// signatures conformance_run recorded in that summary.json (cli_report::
+/// conformance_signatures), then each co-booted probe that went red. Two CONFORMANCE_REDs
+/// with different causes (an MmMdl wedge, the tebswitch32 probe hang) must not read alike.
+fn conformance_signature(output: &str) -> (Value, String) {
+    let summary = output
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("summary: "))
+        .map(|p| PathBuf::from(p.trim()));
+    let mut sigs: Vec<String> = summary
+        .as_ref()
+        .and_then(|p| fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .map(|v| {
+            v["sigs"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|s| s.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    sigs.extend(
+        output
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("CO-BOOTED PROBE RED: "))
+            .map(|p| format!("probe {}", p.trim())),
+    );
+    let dir = summary
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .map_or(Value::Null, |d| json!(d));
+    (dir, sigs.join("; "))
+}
+/// The net suite's failing tests, by name: a missing echo-back, a TDI self-test and a
+/// winsock round trip are three different receive-path symptoms, all NET_FLAKE.
+fn net_signature(output: &str) -> String {
+    let rows: Vec<(&str, bool)> = output
+        .lines()
+        .filter_map(|l| {
+            let (rest, error) = match l.strip_prefix("FAILED ") {
+                Some(r) => (r, false),
+                None => (l.strip_prefix("ERROR ")?, true),
+            };
+            let name = rest.split(" - ").next().unwrap_or(rest);
+            let name = name.rsplit("::").next().unwrap_or(name).trim();
+            Some((name, error && rest.contains("Timeout (>")))
+        })
+        .collect();
+    // Every test erroring on the fixture timeout is one event: the VM never came up for the
+    // suite (a host-side launch problem), not N network failures.
+    if !rows.is_empty() && rows.iter().all(|(_, t)| *t) {
+        return format!("fixture timeout ({} tests)", rows.len());
+    }
+    let mut names: Vec<&str> = rows.iter().map(|(n, _)| *n).collect();
+    names.sort_unstable();
+    names.dedup();
+    names.join(", ")
 }
 pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let root = PathBuf::from(s(a, "root", ""));
@@ -351,8 +593,6 @@ pub fn stortest(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
     let arch = s(a, "arch", "");
     let vm_arch = if arch == "amd64" {
         "amd64-uefi"
-    } else if arch == "i386" {
-        "i386-uefi"
     } else {
         arch
     };
@@ -488,8 +728,9 @@ pub fn net(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         .or_else(|| s(&cp, "stdout", "").trim().lines().last())
         .unwrap_or("");
     let starved = !ok && host.call("gate_starved", json!({"text":output}))? == true;
+    let guestfwd = crate::vm::guestfwd_notes(&root);
     Ok(
-        json!({"arch":"net","verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
+        json!({"arch":"net","guestfwd":guestfwd,"verdict":if ok{"OK"}else{"FAIL"},"classification":if ok{""}else if starved{"HOST_STARVED"}else{"NET_FLAKE"},"signature":if ok{String::new()}else{let n=net_signature(&output);if n.is_empty(){String::new()}else{format!("NET_FLAKE {n}")}},"ok":ok,"retryable":!ok,"seconds":start.elapsed().as_secs_f64(),"run_dir":root,"salient":if ok{""}else if starved{"net lane never booted — queued on host CPU leases the whole run (§9.84); `vibeos-cli ps` names the holder"}else{summary.trim_matches(['=',' '])}}),
     )
 }
 pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
@@ -524,13 +765,44 @@ pub fn build(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         cmd.push("--keep-going".into())
     }
     let mut env = Value::Null;
-    if args["no_conformance"] != true {
+    if crate::gate_run::boot_arches(&[arch.to_owned()]).is_empty() {
+        // No kernel of this arch boots, so nothing runs the kmtests, and a payload named in
+        // the caller's environment is for the arches that do.
+        env = self::env(a);
+        env["VIBEOS_PAYLOAD"] = json!("");
+    } else if args["no_conformance"] != true {
         cmd.push("--kmtests".into());
         env = self::env(a);
-        env["VIBEOS_PAYLOAD"] = json!("kmtest");
+        // kmtest plus the arch's co-booted probes (tebswitch32 on amd64), graded by
+        // the conformance stage from the same boot: no extra boot for the guard.
+        env["VIBEOS_PAYLOAD"] = json!(crate::conformance_run::conformance_payloads(arch));
     }
+    let label = if restage {
+        format!("build:{arch}:restage")
+    } else {
+        format!("build:{arch}")
+    };
     let start = Instant::now();
-    let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":format!("build:{arch}{}",if restage{":restage"}else{""}),"env":env}))?;
+    let cp=host.call("command",json!({"argv":cmd,"cwd":repo,"stage":label,"env":env}))?;
+    if arch == "i386" && cp["returncode"] == 0 {
+        // The WoW64 oracle suites in the i386 TEST TREE (build-i386-tests), so build-i386 never
+        // carries a sticky winetest option. amd64's syswow64 stages user32's from there
+        // (wow64cpu/CMakeLists.txt), smoke:amd64's ladder grades it against
+        // tools/conformance-baseline/amd64/wow64-winetest.txt, and wow64-wine:amd64 runs every
+        // suite in wow64winetest/suites.txt whole. 23 targets, not the corpus: ~5 min cold,
+        // a no-op warm.
+        let suites = wow64_suites(repo)?;
+        let tests = test_tree_command(repo, "i386", &suites);
+        let tp = host.call(
+            "command",
+            json!({"argv":tests,"cwd":repo,"stage":"build:i386:tests","env":self::env(a)}),
+        )?;
+        if tp["returncode"] != 0 {
+            return Ok(
+                json!({"arch":arch,"ok":false,"exit":tp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&tp,"stdout","")),"door":run_door(s(&tp,"stdout","")),"salient":format!("build --arch i386 --test-tree --winetests {suites} failed: {}",last_words(s(&tp,"stdout",""),240))}),
+            );
+        }
+    }
     Ok(
         json!({"arch":arch,"ok":cp["returncode"]==0,"exit":cp["returncode"],"seconds":start.elapsed().as_secs_f64(),"classification":classification(s(&cp,"stdout","")),"door":run_door(s(&cp,"stdout",""))}),
     )
@@ -551,11 +823,16 @@ pub fn check(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
             }
         }
         "tooling" => cmd.push("check-tooling".into()),
-        "difftest" => cmd.push("difftest".into()),
+        // host and the i686 port (i386 user mode under WoW64): one gate check, both ABIs.
+        "difftest" => cmd.extend(["difftest".into(), "--arch".into(), "all".into()]),
         _ => return Err("unknown gate check kind".into()),
     }
     let mut env = env(a);
     env["VIBEOS_ARTIFACT_ROOT"] = json!(root);
+    let unbuilt = text_lines(&a["extra"]["unbuilt"]);
+    if kind == "lint" && !unbuilt.is_empty() {
+        env["VIBEOS_GATE_UNBUILT"] = json!(unbuilt.join(","));
+    }
     let start = Instant::now();
     let cp = execute(host, repo, &root, json!(cmd), env, Value::Null)?;
     let console = console(&cp);
@@ -702,6 +979,8 @@ pub fn dispatch(repo: &Path, r: &Value, host: &mut dyn Host) -> Result<Value> {
         "gate_child_smoke" => smoke(repo, a, host)?,
         "gate_child_fex_media" => fex_media(repo, a, host)?,
         "gate_child_fex_ladder" => fex_ladder(repo, a, host)?,
+        "gate_child_payload_media" => payload_media(repo, a, host)?,
+        "gate_child_payload_lane" => payload_lane(repo, a, host)?,
         "gate_child_conformance" => conformance(repo, a, host)?,
         "gate_child_stortest" => stortest(repo, a, host)?,
         "gate_child_net" => net(repo, a, host)?,
@@ -864,6 +1143,22 @@ mod fex_ladder_tests {
         }
     }
     #[test]
+    fn a_payload_remaster_never_writes_the_stock_media() {
+        let ninja = "build boot/CMakeFiles/livecd | ${cmake_ninja_workdir}boot/CMakeFiles/livecd: CUSTOM_COMMAND x\n  COMMAND = cd /tmp/vibeos/build-amd64/boot && /tmp/vibeos/tools/build-infra strip-cd-media --lst /tmp/vibeos/build-amd64/boot/livecd.Debug.lst --out /tmp/vibeos/build-amd64/boot/livecd.stripped.lst --cache /tmp/vibeos/build-amd64/boot/stripped && /tmp/vibeos/build-amd64/host-tools/bin/mkisofs -o /tmp/vibeos/build-amd64/livecd.iso -path-list /tmp/vibeos/build-amd64/boot/livecd.stripped.lst && isohybrid /tmp/vibeos/build-amd64/livecd.iso\n  DESC = x\n";
+        let c = super::payload_master_command(ninja, "appstorm32").unwrap();
+        assert!(!c.contains("/build-amd64/livecd.iso"), "{c}");
+        assert!(!c.contains("/boot/livecd.stripped.lst"), "{c}");
+        assert_eq!(c.matches("/build-amd64/media-appstorm32/livecd.iso").count(), 2);
+        assert_eq!(c.matches("/build-amd64/media-appstorm32/livecd.stripped.lst").count(), 2);
+        // The stock list it reads and the shared strip cache stay where they are.
+        assert!(c.contains("--lst /tmp/vibeos/build-amd64/boot/livecd.Debug.lst"));
+        assert!(c.contains("--cache /tmp/vibeos/build-amd64/boot/stripped"));
+        // A command of another shape is refused, not run half-redirected.
+        let other = ninja.replace("/tmp/vibeos/build-amd64/livecd.iso", "/tmp/vibeos/build-amd64/boot.iso");
+        assert!(super::payload_master_command(&other, "appstorm32").is_err());
+        assert!(super::payload_master_command("rule x\n", "appstorm32").is_err());
+    }
+    #[test]
     fn the_ladder_boots_arm64_on_the_fex_media_only() {
         let dir = tempfile::tempdir().unwrap();
         let mut host = Fake {
@@ -882,6 +1177,37 @@ mod fex_ladder_tests {
         );
         assert_eq!(r["arch"], "arm64-fex");
     }
+    /// A smoke that records an OK verdict in its artifact root, except on `red` CPUs.
+    struct Smokes {
+        cpus: Vec<String>,
+        red: &'static str,
+    }
+    impl Host for Smokes {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            let argv = text_lines(&a["argv"]);
+            let cpus = argv[argv.iter().position(|f| f == "--smp").unwrap() + 1].clone();
+            let run = PathBuf::from(a["env"]["VIBEOS_ARTIFACT_ROOT"].as_str().unwrap()).join("run");
+            let red = cpus == self.red;
+            fs::create_dir_all(&run)?;
+            let verdict = if red { "FAIL" } else { "OK" };
+            fs::write(run.join("summary.json"), json!({"verdict":verdict,"command":"smoke"}).to_string())?;
+            let only = &a["env"]["VIBEOS_LADDER_ONLY"];
+            assert_eq!(only == ONE_CPU_GUESTS, cpus == "1", "{only}");
+            self.cpus.push(cpus);
+            Ok(json!({"returncode": i32::from(red), "stdout": "", "stderr": ""}))
+        }
+    }
+    #[test]
+    fn the_ladder_also_boots_one_cpu_and_either_boot_can_fail_it() {
+        for (red, cpus, ok) in [("", vec!["2", "1"], true), ("1", vec!["2", "1"], false), ("2", vec!["2"], false)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut host = Smokes { cpus: vec![], red };
+            let mut a = args(dir.path());
+            a["extra"] = json!(["--no-net", "--smp", "2", "--ladder"]);
+            let r = fex_ladder(Path::new("/repo"), &a, &mut host).unwrap();
+            assert_eq!((host.cpus, r["ok"] == true), (cpus.iter().map(|c| c.to_string()).collect(), ok), "red on {red:?}: {r}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -894,5 +1220,116 @@ mod run_door_tests {
         let out = format!("build i386 OK\nfull log:  {}\nexit 0\n", dir.path().join("full.log").display());
         assert_eq!(run_door(&out), json!("native"));
         assert_eq!(run_door("no run dir here\n"), Value::Null);
+    }
+}
+
+/// The test tree a payload stages from: its arch, and the payload directory listing its suites.
+fn payload_test_tree(payload: &str) -> Option<(&'static str, &'static str)> {
+    match payload {
+        "wow64winetest" | "wow64winetest-slow" => Some(("i386", "wow64winetest")),
+        "crtwinetest" => Some(("amd64", "crtwinetest")),
+        _ => None,
+    }
+}
+/// The build of that test tree.
+fn test_tree_command(repo: &Path, arch: &str, suites: &str) -> Vec<String> {
+    let cli = repo.join("vibeos-cli").to_string_lossy().into_owned();
+    [&cli, "build", "--arch", arch, "--test-tree", "--winetests", suites].map(String::from).to_vec()
+}
+/// wow64winetest/suites.txt, comma-joined: the suites the gate's i386 test tree builds.
+pub fn wow64_suites(repo: &Path) -> Result<String> {
+    payload_suites(repo, "wow64winetest")
+}
+/// tools/payloads/<payload>/suites.txt, comma-joined.
+fn payload_suites(repo: &Path, payload: &str) -> Result<String> {
+    let p = repo.join("tools/payloads").join(payload).join("suites.txt");
+    let text = fs::read_to_string(&p).map_err(|e| Error::new(format!("{}: {e}", p.display())))?;
+    let list = parse_suites(&text);
+    if list.is_empty() {
+        return Err(Error::new(format!("{}: lists no suites", p.display())));
+    }
+    Ok(list.join(","))
+}
+fn parse_suites(text: &str) -> Vec<&str> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+#[cfg(test)]
+mod wow64_suites_tests {
+    #[test]
+    fn comments_and_blanks_are_not_suites() {
+        assert_eq!(super::parse_suites("# x\nuser32\n\n  msxml3 \n"), ["user32", "msxml3"]);
+    }
+    #[test]
+    fn the_committed_list_starts_with_user32() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let suites = super::wow64_suites(&root).unwrap();
+        assert!(suites.starts_with("user32,"));
+        assert_eq!(super::payload_suites(&root, "crtwinetest").unwrap(), "msvcrt,ucrtbase");
+        assert_eq!(super::test_tree_command(&root, "i386", &suites)[1..], ["build", "--arch", "i386", "--test-tree", "--winetests", &suites]);
+    }
+}
+#[cfg(test)]
+mod build_line_tests {
+    use super::*;
+    struct Lines(Vec<Value>);
+    impl Host for Lines {
+        fn call(&mut self, _: &str, a: Value) -> Result<Value> {
+            self.0.push(a);
+            Ok(json!({"returncode":0,"stdout":"","stderr":""}))
+        }
+    }
+    fn lines(arch: &str) -> Vec<Value> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut host = Lines(vec![]);
+        build(&root, &json!({"arch":arch,"args":{},"env":{"VIBEOS_PAYLOAD":"kmtest"}}), &mut host).unwrap();
+        host.0
+    }
+    #[test]
+    fn only_an_arch_that_boots_builds_the_kmtests_and_their_payload() {
+        for arch in vibeos_build::ARCHES {
+            let boots = vibeos_build::gate_arches().contains(&arch);
+            let line = &lines(arch)[0];
+            let argv = line["argv"].as_array().unwrap();
+            assert_eq!(argv.contains(&json!("--kmtests")), boots, "{arch}: {line}");
+            assert!(argv.contains(&json!("--reconcile-sticky")), "{arch}: {line}");
+            assert_eq!(line["env"]["VIBEOS_PAYLOAD"] != json!(""), boots, "{arch}: {line}");
+        }
+    }
+    #[test]
+    fn i386_still_builds_the_test_tree_the_wow64_suites_come_from() {
+        let all = lines("i386");
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!(all[1]["stage"], "build:i386:tests");
+        assert!(all[1]["argv"].as_array().unwrap().contains(&json!("--test-tree")));
+    }
+}
+#[cfg(test)]
+mod first_attempt_signature_tests {
+    use super::*;
+    #[test]
+    fn a_red_conformance_round_signs_with_its_ratchet_and_its_red_probes() {
+        let d = tempfile::tempdir().unwrap();
+        let summary = d.path().join("summary.json");
+        fs::write(&summary, json!({"sigs":["MmMdl: OK -> TIMEOUT"]}).to_string()).unwrap();
+        let out = format!(
+            "conformance kmtest amd64 — launched=61\n  results: x\n  summary: {}\n  \
+             CO-BOOTED PROBE RED: tebswitch32: PROBE_HUNG: started, never printed its done line\n",
+            summary.display()
+        );
+        let (dir, sig) = conformance_signature(&out);
+        assert_eq!(dir, json!(d.path()));
+        assert_eq!(
+            sig,
+            "MmMdl: OK -> TIMEOUT; probe tebswitch32: PROBE_HUNG: started, never printed its done line"
+        );
+    }
+    #[test]
+    fn the_net_suite_signs_by_failing_test_and_a_dead_fixture_is_one_event() {
+        let out = "FAILED tests/qemu/test_net.py::test_outbound_tcp_client - AssertionError: x\n\
+                   FAILED tests/qemu/test_net.py::test_tdi_selftest_roundtrip - y\n";
+        assert_eq!(net_signature(out), "test_outbound_tcp_client, test_tdi_selftest_roundtrip");
+        let dead = "ERROR tests/qemu/test_net.py::test_boot_with_nic - Failed: Timeout (>600.0s) f\n\
+                    ERROR tests/qemu/test_net.py::test_dns_resolve - Failed: Timeout (>600.0s) f\n";
+        assert_eq!(net_signature(dead), "fixture timeout (2 tests)");
     }
 }

@@ -302,7 +302,19 @@ fn media_for(
         media = media::smp_selected_iso(&media, work)?;
     }
     if enabled(env, "VIBEOS_QEMU_STORTEST") {
-        media = media::stortest_selected_iso(&media, work)?;
+        media = media::boot_option_iso(&media, work, "STORTEST")?;
+    }
+    // The live CD logs Administrator on instead of starting the shell as SYSTEM.
+    if enabled(env, "VIBEOS_QEMU_USERLOGON") {
+        media = media::boot_option_iso(&media, work, "USERLOGON")?;
+    }
+    // uniata keeps every IDE drive in PIO.
+    if enabled(env, "VIBEOS_QEMU_IDENODMA") {
+        media = media::boot_option_iso(&media, work, "IDENODMA")?;
+    }
+    // uniata uses DMA on IDE controllers that nobody has tested yet, too.
+    if enabled(env, "VIBEOS_QEMU_IDEDMA") {
+        media = media::boot_option_iso(&media, work, "IDEDMA")?;
     }
     Ok(media)
 }
@@ -406,6 +418,7 @@ fn boot_args(
     let arm = arch.starts_with("arm64");
     let hazards = hostile_hazards(env)?;
     let mut machine = machine_args(arch, env)?;
+    crate::firmware::ensure_for(root, arch)?;
     let image = media_for(root, arch, work, env)?;
     let mem = if hazards.contains("mem") && (arm || arch.starts_with("amd64-uefi")) {
         "6G".into()
@@ -467,19 +480,11 @@ fn boot_args(
         return Ok(machine);
     }
     if arch != "amd64-bios" {
-        let (code, vars_src, vars_name) = if arch.starts_with("i386") {
-            (
-                root.join("qemu/OVMF32_CODE.fd"),
-                root.join("qemu/OVMF32_VARS.fd"),
-                "ovmf32_vars.qcow2",
-            )
-        } else {
-            (
-                PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd"),
-                PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd"),
-                "ovmf_vars.qcow2",
-            )
-        };
+        let (code, vars_src, vars_name) = (
+            PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd"),
+            PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd"),
+            "ovmf_vars.qcow2",
+        );
         let vars = work.join(vars_name);
         firmware(&vars_src, &vars)?;
         machine.extend([
@@ -570,14 +575,16 @@ pub fn devices(
     env: &BTreeMap<String, String>,
 ) -> Result<(Vec<String>, Vec<String>)> {
     let arm = arch.starts_with("arm64");
-    let i386 = arch.starts_with("i386");
     let scratch = work.join("scratch.qcow2");
     media::empty_qcow2(&scratch)?;
     let mut disks = vec![
         "-drive".into(),
         format!("file={},format=qcow2,if=none,id=scratch", scratch.display()),
     ];
-    if !i386 {
+    // VIBEOS_QEMU_NO_SCRATCH leaves it unattached: a disk that enumerates after
+    // virtio-blk (USB mass storage) is otherwise not disk 0, and the install rehearsal's
+    // unattend.inf installs onto disk 0 (it partitioned the 64 MB scratch disk instead).
+    if !enabled(env, "VIBEOS_QEMU_NO_SCRATCH") {
         disks.extend([
             "-device".into(),
             if arm {
@@ -711,20 +718,6 @@ pub fn devices(
             ]);
         }
     }
-    if i386 && enabled(env, "VIBEOS_QEMU_ISA_IDE") {
-        let d = work.join("isaidedisk.qcow2");
-        stick(&d, 16, 64, false)?;
-        disks.extend([
-            "-drive".into(),
-            format!("file={},format=qcow2,if=none,id=isaidehd", d.display()),
-        ]);
-        common.extend([
-            "-device".into(),
-            "isa-ide,iobase=0x1e8,iobase2=0x3ee,irq=11,id=isaide".into(),
-            "-device".into(),
-            "ide-hd,bus=isaide.0,drive=isaidehd".into(),
-        ]);
-    }
     disks.extend(temp_disk_args(arch, work, env)?);
     Ok((disks, common))
 }
@@ -750,12 +743,19 @@ pub fn timeout_policy(
     }
     Ok((boot_timeout, silence))
 }
+pub(crate) const I386_NO_BOOT: &str =
+    "i386 no longer boots (native i386 retired, x64-primary-plan.md D1): build it with \
+     `build --arch i386 --usermode` and run its programs under WoW64 on amd64";
 fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig> {
     let arch = request["arch"]
         .as_str()
         .ok_or("VM requires explicit arch")?;
+    if arch.starts_with("i386") {
+        // D1 (x64-primary-plan.md, cut step 5): i386 is a build arch only. Its user mode
+        // runs under WoW64 on amd64 (and FEX on arm64); there is no i386 kernel to boot.
+        return Err(Error::new(I386_NO_BOOT));
+    }
     let arch = match arch {
-        "i386" => "i386-uefi",
         "amd64" => "amd64-uefi",
         v => v,
     };
@@ -763,8 +763,6 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         "arm64",
         "arm64-test",
         "arm64-net",
-        "i386-uefi",
-        "i386-uefi-net",
         "amd64-uefi",
         "amd64-uefi-net",
         "amd64-bios",
@@ -832,11 +830,15 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
     if let Some(n) = smp {
         common.extend(["-smp".into(), n.to_string()]);
     }
+    // Extra args go LAST on the command line, not into `common`: QEMU resolves `bus=` at the
+    // point a -device appears, so a payload hanging a device on the boot medium's controller
+    // (usbstorm's second disk on `xhci.0`) must come after the arch args that declare it.
     let extra = text(&env, "VIBEOS_QEMU_EXTRA_ARGS");
-    if !extra.is_empty() {
-        common
-            .extend(shlex::split(extra).ok_or("VIBEOS_QEMU_EXTRA_ARGS has invalid shell quoting")?);
-    }
+    let extra_args = if extra.is_empty() {
+        Vec::new()
+    } else {
+        shlex::split(extra).ok_or("VIBEOS_QEMU_EXTRA_ARGS has invalid shell quoting")?
+    };
     let (boot_timeout, silence) = timeout_policy(if arm { 180.0 } else { 360.0 }, 120.0, &env)?;
     let live = request
         .get("serial_log")
@@ -868,8 +870,6 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         arch: arch.into(),
         qemu_bin: if arm {
             "qemu-system-aarch64"
-        } else if arch.starts_with("i386") {
-            "qemu-system-i386"
         } else {
             "qemu-system-x86_64"
         }
@@ -877,6 +877,7 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         arch_args: args,
         common_args: common,
         disk_args,
+        extra_args,
         network_args: Vec::new(),
         serial_args: console_uart_args(arch, "ser0", &env)?,
         backend: request["backend"].as_str().unwrap_or("native").into(),
@@ -888,8 +889,6 @@ fn resolve_inner(root: &Path, request: &Value, prepare: bool) -> Result<VmConfig
         qmp_timeout: if arm { 60.0 } else { 10.0 },
         min_boot_bytes: if arm {
             5000
-        } else if arch.starts_with("i386") {
-            500
         } else {
             1000
         },
@@ -1015,9 +1014,10 @@ pub fn dispatch(root: &Path, request: &Value) -> Result<Value> {
             Path::new(a["iso"].as_str().ok_or("missing iso")?),
             Path::new(a["work_dir"].as_str().ok_or("missing work_dir")?)
         )?),
-        "vm_stortest_selected_iso" => json!(media::stortest_selected_iso(
+        "vm_stortest_selected_iso" => json!(media::boot_option_iso(
             Path::new(a["iso"].as_str().ok_or("missing iso")?),
-            Path::new(a["work_dir"].as_str().ok_or("missing work_dir")?)
+            Path::new(a["work_dir"].as_str().ok_or("missing work_dir")?),
+            "STORTEST"
         )?),
         "vm_testkernel_boot_img" => json!(media::testkernel_boot_img(
             Path::new(a["src"].as_str().ok_or("missing src")?),
@@ -1144,6 +1144,18 @@ mod usb_stick_tests {
             let v: Value = serde_json::from_slice(&info.stdout).unwrap();
             assert_eq!(v["virtual-size"].as_u64(), Some(96 * 1024 * 1024));
         }
+    }
+
+    #[test]
+    fn extra_args_ride_last_not_in_common() {
+        // usbstorm hangs a second disk on the boot medium's `xhci.0`: QEMU resolves `bus=` in
+        // argv order, so the extra args must not sit in `common`, which precedes the arch args.
+        let work = tempfile::tempdir().unwrap();
+        let request = json!({"arch":"amd64-bios","work_dir":work.path(),
+            "env":{"VIBEOS_QEMU_EXTRA_ARGS":"-device usb-storage,bus=xhci.0,drive=d2"}});
+        let c = resolve_inner(work.path(), &request, false).unwrap();
+        assert_eq!(c.extra_args, ["-device", "usb-storage,bus=xhci.0,drive=d2"]);
+        assert!(!c.common_args.iter().any(|a| a.contains("drive=d2")));
     }
 
     fn which(tool: &str) -> bool {

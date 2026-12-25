@@ -108,176 +108,124 @@ extern "system" { fn SafeProbeForRead(a: *const core::ffi::c_void, l: usize, al:
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreDPtoLP(hdc: HDC, lpPoints: LPPOINT, nCount: i32) -> i32 {
-    let dc: PDC;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-    IntDPtoLP(dc, lpPoints as LPPOINT, nCount);
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return 0; };
+    IntDPtoLP(dc.raw(), lpPoints as LPPOINT, nCount);
+    drop(dc);
     return 1;
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreDPtoLP(hdc: HDC, lpPoints: LPPOINT, nCount: i32) -> i32 {
-    let dc: PDC;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-    IntDPtoLP(dc, lpPoints as LPPOINT, nCount);
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return 0; };
+    IntDPtoLP(dc.raw(), lpPoints as LPPOINT, nCount);
+    drop(dc);
     return 1;
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreLPtoDP(hdc: HDC, lpPoints: LPPOINT, nCount: i32) -> i32 {
-    let dc: PDC;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-    IntLPtoDP(dc, lpPoints, nCount);
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return 0; };
+    IntLPtoDP(dc.raw(), lpPoints, nCount);
+    drop(dc);
     return 1;
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreLPtoDP(hdc: HDC, lpPoints: LPPOINT, nCount: i32) -> i32 {
-    let dc: PDC;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-    IntLPtoDP(dc, lpPoints, nCount);
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return 0; };
+    IntLPtoDP(dc.raw(), lpPoints, nCount);
+    drop(dc);
     return 1;
+}
+
+/// # Safety
+/// DC locking must be legal on this thread. Keep this acquisition on the
+/// same thread, balance nested locks first and finish raw uses before drop.
+/// Leave last-error policy to the caller.
+pub(crate) unsafe fn try_lock_dc(hdc: HDC) -> Option<crate::scoped::LocalOwner<_DC>> {
+    unsafe fn unlock(p: PDC) { DC_UnlockDc(p) }
+    // SAFETY: a non-null DC_LockDc result carries exactly one unlock.
+    crate::scoped::LocalOwner::claim(DC_LockDc(hdc), unlock)
+}
+
+/// # Safety
+/// Same as try_lock_dc. Report a failed acquisition as ERROR_INVALID_HANDLE.
+pub(crate) unsafe fn lock_dc(hdc: HDC) -> Option<crate::scoped::LocalOwner<_DC>> {
+    let owner = try_lock_dc(hdc);
+    if owner.is_none() {
+        EngSetLastError(ERROR_INVALID_HANDLE);
+    }
+    owner
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreGetBkMode(hdc: HDC) -> i32 {
-    let dc: PDC;
-    let lBkMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    lBkMode = (*(*dc).pdcattr).lBkMode;
-    DC_UnlockDc(dc);
-    return lBkMode;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).lBkMode
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreGetBkMode(hdc: HDC) -> i32 {
-    let dc: PDC;
-    let lBkMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    lBkMode = (*(*dc).pdcattr).lBkMode;
-    DC_UnlockDc(dc);
-    return lBkMode;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).lBkMode
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreGetBkColor(hdc: HDC) -> COLORREF {
-    let dc: PDC;
-    let crBk: COLORREF;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    crBk = (*(*dc).pdcattr).ulBackgroundClr;
-    DC_UnlockDc(dc);
-    return crBk;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).ulBackgroundClr
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreGetBkColor(hdc: HDC) -> COLORREF {
-    let dc: PDC;
-    let crBk: COLORREF;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    crBk = (*(*dc).pdcattr).ulBackgroundClr;
-    DC_UnlockDc(dc);
-    return crBk;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _ };
+    (*(*dc.raw()).pdcattr).ulBackgroundClr
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreGetMapMode(hdc: HDC) -> i32 {
-    let dc: PDC;
     let iMapMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    iMapMode = (*(*dc).pdcattr).iMapMode;
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    iMapMode = (*(*dc.raw()).pdcattr).iMapMode;
+    drop(dc);
     return iMapMode;
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreGetMapMode(hdc: HDC) -> i32 {
-    let dc: PDC;
     let iMapMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    iMapMode = (*(*dc).pdcattr).iMapMode;
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    iMapMode = (*(*dc.raw()).pdcattr).iMapMode;
+    drop(dc);
     return iMapMode;
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreGetTextColor(hdc: HDC) -> COLORREF {
-    let dc: PDC;
     let ulForegroundClr: u32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    ulForegroundClr = (*(*dc).pdcattr).ulForegroundClr;
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    ulForegroundClr = (*(*dc.raw()).pdcattr).ulForegroundClr;
+    drop(dc);
     return ulForegroundClr;
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreGetTextColor(hdc: HDC) -> COLORREF {
-    let dc: PDC;
     let ulForegroundClr: u32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    ulForegroundClr = (*(*dc).pdcattr).ulForegroundClr;
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    ulForegroundClr = (*(*dc.raw()).pdcattr).ulForegroundClr;
+    drop(dc);
     return ulForegroundClr;
 }
 
@@ -285,16 +233,11 @@ pub unsafe extern "C" fn GreGetTextColor(hdc: HDC) -> COLORREF {
 #[no_mangle]
 unsafe extern "fastcall" fn IntGdiSetBkColor(hDC: HDC, color: COLORREF) -> COLORREF {
     let mut oldColor: COLORREF;
-    let dc: PDC;
     let pdcattr: PDC_ATTR;
     let hBrush: HBRUSH;
 
-    dc = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    pdcattr = (*dc).pdcattr;
+    let Some(dc) = lock_dc(hDC) else { return CLR_INVALID as _; };
+    pdcattr = (*dc.raw()).pdcattr;
 
     oldColor = (*pdcattr).ulBackgroundClr;
     (*pdcattr).ulBackgroundClr = color;
@@ -304,7 +247,7 @@ unsafe extern "fastcall" fn IntGdiSetBkColor(hDC: HDC, color: COLORREF) -> COLOR
         (*pdcattr).crBackgroundClr = color;
     }
     hBrush = (*pdcattr).hbrush as _;
-    DC_UnlockDc(dc);
+    drop(dc);
     NtGdiSelectBrush(hDC, hBrush);
     return oldColor;
 }
@@ -313,16 +256,11 @@ unsafe extern "fastcall" fn IntGdiSetBkColor(hDC: HDC, color: COLORREF) -> COLOR
 #[no_mangle]
 unsafe extern "C" fn IntGdiSetBkColor(hDC: HDC, color: COLORREF) -> COLORREF {
     let mut oldColor: COLORREF;
-    let dc: PDC;
     let pdcattr: PDC_ATTR;
     let hBrush: HBRUSH;
 
-    dc = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    pdcattr = (*dc).pdcattr;
+    let Some(dc) = lock_dc(hDC) else { return CLR_INVALID as _; };
+    pdcattr = (*dc.raw()).pdcattr;
 
     oldColor = (*pdcattr).ulBackgroundClr;
     (*pdcattr).ulBackgroundClr = color;
@@ -332,7 +270,7 @@ unsafe extern "C" fn IntGdiSetBkColor(hDC: HDC, color: COLORREF) -> COLORREF {
         (*pdcattr).crBackgroundClr = color;
     }
     hBrush = (*pdcattr).hbrush as _;
-    DC_UnlockDc(dc);
+    drop(dc);
     NtGdiSelectBrush(hDC, hBrush);
     return oldColor;
 }
@@ -341,19 +279,14 @@ unsafe extern "C" fn IntGdiSetBkColor(hDC: HDC, color: COLORREF) -> COLORREF {
 #[no_mangle]
 pub unsafe extern "fastcall" fn IntGdiSetBkMode(hDC: HDC, Mode: i32) -> i32 {
     let oldMode: COLORREF;
-    let dc: PDC;
     let pdcattr: PDC_ATTR;
 
-    dc = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    pdcattr = (*dc).pdcattr;
+    let Some(dc) = lock_dc(hDC) else { return CLR_INVALID as _; };
+    pdcattr = (*dc.raw()).pdcattr;
     oldMode = (*pdcattr).lBkMode as u32;
     (*pdcattr).jBkMode = Mode as u8;
     (*pdcattr).lBkMode = Mode as i32;
-    DC_UnlockDc(dc);
+    drop(dc);
     return oldMode as _;
 }
 
@@ -361,19 +294,14 @@ pub unsafe extern "fastcall" fn IntGdiSetBkMode(hDC: HDC, Mode: i32) -> i32 {
 #[no_mangle]
 pub unsafe extern "C" fn IntGdiSetBkMode(hDC: HDC, Mode: i32) -> i32 {
     let oldMode: COLORREF;
-    let dc: PDC;
     let pdcattr: PDC_ATTR;
 
-    dc = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    pdcattr = (*dc).pdcattr;
+    let Some(dc) = lock_dc(hDC) else { return CLR_INVALID as _; };
+    pdcattr = (*dc.raw()).pdcattr;
     oldMode = (*pdcattr).lBkMode as u32;
     (*pdcattr).jBkMode = Mode as u8;
     (*pdcattr).lBkMode = Mode as i32;
-    DC_UnlockDc(dc);
+    drop(dc);
     return oldMode as _;
 }
 
@@ -384,16 +312,11 @@ pub unsafe extern "fastcall" fn IntGdiSetTextAlign(
     Mode: u32,
 ) -> u32 {
     let mut prevAlign: u32;
-    let dc: *mut DC;
     let pdcattr: PDC_ATTR;
     let mut mode_adjusted: u32;
 
-    dc = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return GDI_ERROR;
-    }
-    pdcattr = (*dc).pdcattr;
+    let Some(dc) = lock_dc(hDC) else { return GDI_ERROR; };
+    pdcattr = (*dc.raw()).pdcattr;
     prevAlign = (*pdcattr).lTextAlign as u32;
     (*pdcattr).lTextAlign = Mode as i32;
     mode_adjusted = Mode;
@@ -403,7 +326,7 @@ pub unsafe extern "fastcall" fn IntGdiSetTextAlign(
         }
     }
     (*pdcattr).flTextAlign = mode_adjusted & TA_MASK;
-    DC_UnlockDc(dc);
+    drop(dc);
     return prevAlign;
 }
 
@@ -414,16 +337,11 @@ pub unsafe extern "C" fn IntGdiSetTextAlign(
     Mode: u32,
 ) -> u32 {
     let mut prevAlign: u32;
-    let dc: *mut DC;
     let pdcattr: PDC_ATTR;
     let mut mode_adjusted: u32;
 
-    dc = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return GDI_ERROR;
-    }
-    pdcattr = (*dc).pdcattr;
+    let Some(dc) = lock_dc(hDC) else { return GDI_ERROR; };
+    pdcattr = (*dc.raw()).pdcattr;
     prevAlign = (*pdcattr).lTextAlign as u32;
     (*pdcattr).lTextAlign = Mode as i32;
     mode_adjusted = Mode;
@@ -433,22 +351,17 @@ pub unsafe extern "C" fn IntGdiSetTextAlign(
         }
     }
     (*pdcattr).flTextAlign = mode_adjusted & TA_MASK;
-    DC_UnlockDc(dc);
+    drop(dc);
     return prevAlign;
 }
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn IntGdiSetTextColor(hDC: HDC, color: COLORREF) -> COLORREF {
     let crOldColor: COLORREF;
-    let pdc: PDC;
     let pdcattr: PDC_ATTR;
 
-    pdc = DC_LockDc(hDC);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    pdcattr = (*pdc).pdcattr;
+    let Some(pdc) = lock_dc(hDC) else { return CLR_INVALID as _; };
+    pdcattr = (*pdc.raw()).pdcattr;
 
     crOldColor = (*pdcattr).ulForegroundClr as COLORREF;
     (*pdcattr).ulForegroundClr = color as u32;
@@ -458,11 +371,11 @@ pub unsafe extern "fastcall" fn IntGdiSetTextColor(hDC: HDC, color: COLORREF) ->
         (*pdcattr).crForegroundClr = color;
     }
 
-    DC_vUpdateTextBrush(pdc);
-    DC_vUpdateLineBrush(pdc);
-    DC_vUpdateFillBrush(pdc);
+    DC_vUpdateTextBrush(pdc.raw());
+    DC_vUpdateLineBrush(pdc.raw());
+    DC_vUpdateFillBrush(pdc.raw());
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
 
     return crOldColor;
 }
@@ -471,15 +384,10 @@ pub unsafe extern "fastcall" fn IntGdiSetTextColor(hDC: HDC, color: COLORREF) ->
 #[no_mangle]
 pub unsafe extern "C" fn IntGdiSetTextColor(hDC: HDC, color: COLORREF) -> COLORREF {
     let crOldColor: COLORREF;
-    let pdc: PDC;
     let pdcattr: PDC_ATTR;
 
-    pdc = DC_LockDc(hDC);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    pdcattr = (*pdc).pdcattr;
+    let Some(pdc) = lock_dc(hDC) else { return CLR_INVALID as _; };
+    pdcattr = (*pdc.raw()).pdcattr;
 
     crOldColor = (*pdcattr).ulForegroundClr as COLORREF;
     (*pdcattr).ulForegroundClr = color as u32;
@@ -489,11 +397,11 @@ pub unsafe extern "C" fn IntGdiSetTextColor(hDC: HDC, color: COLORREF) -> COLORR
         (*pdcattr).crForegroundClr = color;
     }
 
-    DC_vUpdateTextBrush(pdc);
-    DC_vUpdateLineBrush(pdc);
-    DC_vUpdateFillBrush(pdc);
+    DC_vUpdateTextBrush(pdc.raw());
+    DC_vUpdateLineBrush(pdc.raw());
+    DC_vUpdateFillBrush(pdc.raw());
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
 
     return crOldColor;
 }
@@ -502,20 +410,15 @@ pub unsafe extern "C" fn IntGdiSetTextColor(hDC: HDC, color: COLORREF) -> COLORR
 #[no_mangle]
 pub unsafe extern "fastcall" fn IntSetDCBrushColor(hdc: HDC, crColor: COLORREF) -> COLORREF {
     let mut OldColor: COLORREF = CLR_INVALID as u32;
-    let dc: PDC = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    } else {
-        OldColor = (*(*dc).pdcattr).ulBrushClr as COLORREF;
-        (*(*dc).pdcattr).ulBrushClr = crColor as u32;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    OldColor = (*(*dc.raw()).pdcattr).ulBrushClr as COLORREF;
+    (*(*dc.raw()).pdcattr).ulBrushClr = crColor as u32;
 
-        if (*(*dc).pdcattr).crBrushClr != crColor {
-            (*(*dc).pdcattr).ulDirty_ |= DIRTY_FILL;
-            (*(*dc).pdcattr).crBrushClr = crColor;
-        }
+    if (*(*dc.raw()).pdcattr).crBrushClr != crColor {
+        (*(*dc.raw()).pdcattr).ulDirty_ |= DIRTY_FILL;
+        (*(*dc.raw()).pdcattr).crBrushClr = crColor;
     }
-    DC_UnlockDc(dc);
+    drop(dc);
     return OldColor;
 }
 
@@ -523,20 +426,15 @@ pub unsafe extern "fastcall" fn IntSetDCBrushColor(hdc: HDC, crColor: COLORREF) 
 #[no_mangle]
 pub unsafe extern "C" fn IntSetDCBrushColor(hdc: HDC, crColor: COLORREF) -> COLORREF {
     let mut OldColor: COLORREF = CLR_INVALID as u32;
-    let dc: PDC = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    } else {
-        OldColor = (*(*dc).pdcattr).ulBrushClr as COLORREF;
-        (*(*dc).pdcattr).ulBrushClr = crColor as u32;
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    OldColor = (*(*dc.raw()).pdcattr).ulBrushClr as COLORREF;
+    (*(*dc.raw()).pdcattr).ulBrushClr = crColor as u32;
 
-        if (*(*dc).pdcattr).crBrushClr != crColor {
-            (*(*dc).pdcattr).ulDirty_ |= DIRTY_FILL;
-            (*(*dc).pdcattr).crBrushClr = crColor;
-        }
+    if (*(*dc.raw()).pdcattr).crBrushClr != crColor {
+        (*(*dc.raw()).pdcattr).ulDirty_ |= DIRTY_FILL;
+        (*(*dc.raw()).pdcattr).crBrushClr = crColor;
     }
-    DC_UnlockDc(dc);
+    drop(dc);
     return OldColor;
 }
 
@@ -548,22 +446,18 @@ pub unsafe extern "fastcall" fn GreSetBrushOrg(
     y: i32,
     pptOut: LPPOINT,
 ) -> BOOL {
-    let pdc: PDC = DC_LockDc(hdc);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
+    let Some(pdc) = lock_dc(hdc) else { return 0; };
 
     if !pptOut.is_null() {
-        *(pptOut as *mut _POINTL) = (*(*pdc).pdcattr).ptlBrushOrigin;
+        *(pptOut as *mut _POINTL) = (*(*pdc.raw()).pdcattr).ptlBrushOrigin;
     }
 
-    (*(*pdc).pdcattr).ptlBrushOrigin.x = x;
-    (*(*pdc).pdcattr).ptlBrushOrigin.y = y;
+    (*(*pdc.raw()).pdcattr).ptlBrushOrigin.x = x;
+    (*(*pdc.raw()).pdcattr).ptlBrushOrigin.y = y;
 
-    DC_vSetBrushOrigin(pdc, x, y);
+    DC_vSetBrushOrigin(pdc.raw(), x, y);
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
     1
 }
 
@@ -575,22 +469,18 @@ pub unsafe extern "C" fn GreSetBrushOrg(
     y: i32,
     pptOut: LPPOINT,
 ) -> BOOL {
-    let pdc: PDC = DC_LockDc(hdc);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
+    let Some(pdc) = lock_dc(hdc) else { return 0; };
 
     if !pptOut.is_null() {
-        *(pptOut as *mut _POINTL) = (*(*pdc).pdcattr).ptlBrushOrigin;
+        *(pptOut as *mut _POINTL) = (*(*pdc.raw()).pdcattr).ptlBrushOrigin;
     }
 
-    (*(*pdc).pdcattr).ptlBrushOrigin.x = x;
-    (*(*pdc).pdcattr).ptlBrushOrigin.y = y;
+    (*(*pdc.raw()).pdcattr).ptlBrushOrigin.x = x;
+    (*(*pdc.raw()).pdcattr).ptlBrushOrigin.y = y;
 
-    DC_vSetBrushOrigin(pdc, x, y);
+    DC_vSetBrushOrigin(pdc.raw(), x, y);
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
     1
 }
 
@@ -598,22 +488,20 @@ pub unsafe extern "C" fn GreSetBrushOrg(
 #[no_mangle]
 unsafe extern "fastcall" fn IntSetDCPenColor(hdc: HDC, crColor: COLORREF) -> COLORREF {
     let OldColor: COLORREF;
-    let dc: PDC;
     
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
+    let Some(dc) = try_lock_dc(hdc) else {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return CLR_INVALID as _;
-    }
+    };
 
-    OldColor = (*(*dc).pdcattr).ulPenClr as COLORREF;
-    (*(*dc).pdcattr).ulPenClr = crColor as u32;
+    OldColor = (*(*dc.raw()).pdcattr).ulPenClr as COLORREF;
+    (*(*dc.raw()).pdcattr).ulPenClr = crColor as u32;
 
-    if (*(*dc).pdcattr).crPenClr != crColor {
-        (*(*dc).pdcattr).ulDirty_ |= DIRTY_LINE;
-        (*(*dc).pdcattr).crPenClr = crColor;
+    if (*(*dc.raw()).pdcattr).crPenClr != crColor {
+        (*(*dc.raw()).pdcattr).ulDirty_ |= DIRTY_LINE;
+        (*(*dc.raw()).pdcattr).crPenClr = crColor;
     }
-    DC_UnlockDc(dc);
+    drop(dc);
     return OldColor;
 }
 
@@ -621,36 +509,32 @@ unsafe extern "fastcall" fn IntSetDCPenColor(hdc: HDC, crColor: COLORREF) -> COL
 #[no_mangle]
 unsafe extern "C" fn IntSetDCPenColor(hdc: HDC, crColor: COLORREF) -> COLORREF {
     let OldColor: COLORREF;
-    let dc: PDC;
     
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
+    let Some(dc) = try_lock_dc(hdc) else {
         EngSetLastError(ERROR_INVALID_PARAMETER);
         return CLR_INVALID as _;
-    }
+    };
 
-    OldColor = (*(*dc).pdcattr).ulPenClr as COLORREF;
-    (*(*dc).pdcattr).ulPenClr = crColor as u32;
+    OldColor = (*(*dc.raw()).pdcattr).ulPenClr as COLORREF;
+    (*(*dc.raw()).pdcattr).ulPenClr = crColor as u32;
 
-    if (*(*dc).pdcattr).crPenClr != crColor {
-        (*(*dc).pdcattr).ulDirty_ |= DIRTY_LINE;
-        (*(*dc).pdcattr).crPenClr = crColor;
+    if (*(*dc.raw()).pdcattr).crPenClr != crColor {
+        (*(*dc.raw()).pdcattr).ulDirty_ |= DIRTY_LINE;
+        (*(*dc.raw()).pdcattr).crPenClr = crColor;
     }
-    DC_UnlockDc(dc);
+    drop(dc);
     return OldColor;
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreSetStretchBltMode(hDC: HDC, iStretchMode: i32) -> i32 {
-    let mut pdc: PDC;
     let mut pdcattr: PDC_ATTR;
     let mut oSMode: i32 = 0;
     let mut iStretchMode = iStretchMode;
 
-    pdc = DC_LockDc(hDC);
-    if !pdc.is_null() {
-        pdcattr = (*pdc).pdcattr;
+    if let Some(pdc) = try_lock_dc(hDC) {
+        pdcattr = (*pdc.raw()).pdcattr;
         oSMode = (*pdcattr).lStretchBltMode;
         (*pdcattr).lStretchBltMode = iStretchMode;
 
@@ -659,7 +543,7 @@ pub unsafe extern "fastcall" fn GreSetStretchBltMode(hDC: HDC, iStretchMode: i32
         }
 
         (*pdcattr).jStretchBltMode = iStretchMode as u8;
-        DC_UnlockDc(pdc);
+        drop(pdc);
     }
     oSMode
 }
@@ -667,14 +551,12 @@ pub unsafe extern "fastcall" fn GreSetStretchBltMode(hDC: HDC, iStretchMode: i32
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreSetStretchBltMode(hDC: HDC, iStretchMode: i32) -> i32 {
-    let mut pdc: PDC;
     let mut pdcattr: PDC_ATTR;
     let mut oSMode: i32 = 0;
     let mut iStretchMode = iStretchMode;
 
-    pdc = DC_LockDc(hDC);
-    if !pdc.is_null() {
-        pdcattr = (*pdc).pdcattr;
+    if let Some(pdc) = try_lock_dc(hDC) {
+        pdcattr = (*pdc.raw()).pdcattr;
         oSMode = (*pdcattr).lStretchBltMode;
         (*pdcattr).lStretchBltMode = iStretchMode;
 
@@ -683,7 +565,7 @@ pub unsafe extern "C" fn GreSetStretchBltMode(hDC: HDC, iStretchMode: i32) -> i3
         }
 
         (*pdcattr).jStretchBltMode = iStretchMode as u8;
-        DC_UnlockDc(pdc);
+        drop(pdc);
     }
     oSMode
 }
@@ -691,58 +573,40 @@ pub unsafe extern "C" fn GreSetStretchBltMode(hDC: HDC, iStretchMode: i32) -> i3
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn GreGetGraphicsMode(hdc: HDC) -> i32 {
-    let dc: PDC;
     let GraphicsMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    GraphicsMode = (*(*dc).pdcattr).iGraphicsMode;
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    GraphicsMode = (*(*dc.raw()).pdcattr).iGraphicsMode;
+    drop(dc);
     return GraphicsMode;
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn GreGetGraphicsMode(hdc: HDC) -> i32 {
-    let dc: PDC;
     let GraphicsMode: i32;
-    dc = DC_LockDc(hdc);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return CLR_INVALID as _;
-    }
-    GraphicsMode = (*(*dc).pdcattr).iGraphicsMode;
-    DC_UnlockDc(dc);
+    let Some(dc) = lock_dc(hdc) else { return CLR_INVALID as _; };
+    GraphicsMode = (*(*dc.raw()).pdcattr).iGraphicsMode;
+    drop(dc);
     return GraphicsMode;
 }
 
 #[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "fastcall" fn DCU_SetDcUndeletable(hDC: HDC) {
-    let dc: PDC = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return;
-    }
+    let Some(dc) = lock_dc(hDC) else { return; };
 
-    (*dc).fs |= (DC_PERMANANT as i32);
-    DC_UnlockDc(dc);
+    (*dc.raw()).fs |= (DC_PERMANANT as i32);
+    drop(dc);
     return;
 }
 
 #[cfg(not(target_arch = "x86"))]
 #[no_mangle]
 pub unsafe extern "C" fn DCU_SetDcUndeletable(hDC: HDC) {
-    let dc: PDC = DC_LockDc(hDC);
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return;
-    }
+    let Some(dc) = lock_dc(hDC) else { return; };
 
-    (*dc).fs |= DC_PERMANANT as i32 ;
-    DC_UnlockDc(dc);
+    (*dc.raw()).fs |= DC_PERMANANT as i32 ;
+    drop(dc);
     return;
 }
 
@@ -877,22 +741,17 @@ pub unsafe extern "system" fn NtGdiCancelDC(hDC: HDC) -> i32 {
 #[no_mangle]
 pub unsafe extern "system" fn IntGdiSetHookFlags(hDC: HDC, Flags: u16) -> u16 {
     let wRet: u16;
-    let dc: *mut DC = DC_LockDc(hDC);
+    let Some(dc) = lock_dc(hDC) else { return 0; };
 
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-
-    wRet = ((*dc).fs & (DC_DIRTY_RAO as i32)) as u16;
+    wRet = ((*dc.raw()).fs & (DC_DIRTY_RAO as i32)) as u16;
 
     if (Flags & DCHF_INVALIDATEVISRGN as u16) != 0 {
-        (*dc).fs |= (DC_DIRTY_RAO as i32);
+        (*dc.raw()).fs |= (DC_DIRTY_RAO as i32);
     } else if (Flags & DCHF_VALIDATEVISRGN as u16) != 0 || Flags == 0 {
         //(*dc).fs &= !(DC_DIRTY_RAO as i32);
     }
 
-    DC_UnlockDc(dc);
+    drop(dc);
 
     wRet
 }
@@ -901,22 +760,17 @@ pub unsafe extern "system" fn IntGdiSetHookFlags(hDC: HDC, Flags: u16) -> u16 {
 #[no_mangle]
 pub unsafe extern "system" fn IntGdiSetHookFlags(hDC: HDC, Flags: u16) -> u16 {
     let wRet: u16;
-    let dc: *mut DC = DC_LockDc(hDC);
+    let Some(dc) = lock_dc(hDC) else { return 0; };
 
-    if dc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-
-    wRet = ((*dc).fs & (DC_DIRTY_RAO as i32)) as u16;
+    wRet = ((*dc.raw()).fs & (DC_DIRTY_RAO as i32)) as u16;
 
     if (Flags & DCHF_INVALIDATEVISRGN as u16) != 0 {
-        (*dc).fs |= DC_DIRTY_RAO as i32 ;
+        (*dc.raw()).fs |= DC_DIRTY_RAO as i32 ;
     } else if (Flags & DCHF_VALIDATEVISRGN as u16) != 0 || Flags == 0 {
         //(*dc).fs &= !(DC_DIRTY_RAO as i32);
     }
 
-    DC_UnlockDc(dc);
+    drop(dc);
 
     wRet
 }
@@ -927,7 +781,6 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
     Result: *mut DWORD,
 ) -> BOOL {
     let mut Ret: BOOL = 1;
-    let pdc: PDC;
     let pdcattr: PDC_ATTR;
 
     let mut SafeResult: DWORD = 0;
@@ -938,12 +791,8 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
         return 0;
     }
 
-    pdc = DC_LockDc(hDC);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-    pdcattr = (*pdc).pdcattr;
+    let Some(pdc) = lock_dc(hDC) else { return 0; };
+    pdcattr = (*pdc.raw()).pdcattr;
 
     match u {
         GdiGetJournal => {}
@@ -962,22 +811,22 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
 
         GdiGetArcDirection => {
             if ((*pdcattr).dwLayout & LAYOUT_RTL) != 0 {
-                SafeResult = AD_CLOCKWISE - ((((*pdc).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD);
+                SafeResult = AD_CLOCKWISE - ((((*pdc.raw()).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD);
             } else {
-                SafeResult = ((((*pdc).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD) + AD_COUNTERCLOCKWISE;
+                SafeResult = ((((*pdc.raw()).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD) + AD_COUNTERCLOCKWISE;
             }
         }
 
         GdiGetEMFRestorDc => {
-            SafeResult = (*pdc).dclevel.lSaveDepth as DWORD;
+            SafeResult = (*pdc.raw()).dclevel.lSaveDepth as DWORD;
         }
 
         GdiGetFontLanguageInfo => {
-            SafeResult = IntGetFontLanguageInfo(pdc);
+            SafeResult = IntGetFontLanguageInfo(pdc.raw());
         }
 
         GdiGetIsMemDc => {
-            SafeResult = (*pdc).dctype;
+            SafeResult = (*pdc.raw()).dctype;
         }
 
         GdiGetMapMode => {
@@ -1016,7 +865,7 @@ pub unsafe extern "system" fn NtGdiGetDCDword(
         }
     }
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
     Ret
 }
 #[no_mangle]
@@ -1027,7 +876,6 @@ pub unsafe extern "system" fn NtGdiGetAndSetDCDword(
     pdwResult: *mut DWORD,
 ) -> BOOL {
     let mut Ret: BOOL = 1;
-    let pdc: PDC;
     let pdcattr: PDC_ATTR;
 
     let mut SafeResult: DWORD = 0;
@@ -1038,22 +886,18 @@ pub unsafe extern "system" fn NtGdiGetAndSetDCDword(
         return 0;
     }
 
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
-        EngSetLastError(ERROR_INVALID_HANDLE);
-        return 0;
-    }
-    pdcattr = (*pdc).pdcattr;
+    let Some(pdc) = lock_dc(hdc) else { return 0; };
+    pdcattr = (*pdc.raw()).pdcattr;
 
     match u {
         GdiGetSetEPSPrintingEscape => {
-            SafeResult = ((*pdc).fs & (DC_EPSPRINTINGESCAPE as i32)) as u32;
-            (*pdc).fs &= !(DC_EPSPRINTINGESCAPE as i32);
+            SafeResult = ((*pdc.raw()).fs & (DC_EPSPRINTINGESCAPE as i32)) as u32;
+            (*pdc.raw()).fs &= !(DC_EPSPRINTINGESCAPE as i32);
         }
 
         GdiGetSetCopyCount => {
-            SafeResult = (*pdc).ulCopyCount;
-            (*pdc).ulCopyCount = dwIn;
+            SafeResult = (*pdc.raw()).ulCopyCount;
+            (*pdc.raw()).ulCopyCount = dwIn;
         }
 
         GdiGetSetTextAlign => {
@@ -1084,7 +928,7 @@ pub unsafe extern "system" fn NtGdiGetAndSetDCDword(
         }
 
         GdiGetSetMapMode => {
-            SafeResult = IntGdiSetMapMode(pdc, dwIn as i32) as u32;
+            SafeResult = IntGdiSetMapMode(pdc.raw(), dwIn as i32) as u32;
         }
 
         GdiGetSetArcDirection => {
@@ -1093,19 +937,19 @@ pub unsafe extern "system" fn NtGdiGetAndSetDCDword(
                 Ret = 0;
             } else {
                 if (*pdcattr).dwLayout & LAYOUT_RTL != 0 {
-                    SafeResult = AD_CLOCKWISE - (((*pdc).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD;
+                    SafeResult = AD_CLOCKWISE - (((*pdc.raw()).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD;
                     if dwIn == AD_CLOCKWISE {
-                        (*pdc).dclevel.flPath &= !DCPATH_CLOCKWISE;
+                        (*pdc.raw()).dclevel.flPath &= !DCPATH_CLOCKWISE;
                     } else {
-                        (*pdc).dclevel.flPath |= DCPATH_CLOCKWISE;
+                        (*pdc.raw()).dclevel.flPath |= DCPATH_CLOCKWISE;
                     }
                 } else {
-                    SafeResult = (((*pdc).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD +
+                    SafeResult = (((*pdc.raw()).dclevel.flPath & DCPATH_CLOCKWISE) != 0) as DWORD +
                                  AD_COUNTERCLOCKWISE;
                     if dwIn == AD_COUNTERCLOCKWISE {
-                        (*pdc).dclevel.flPath &= !DCPATH_CLOCKWISE;
+                        (*pdc.raw()).dclevel.flPath &= !DCPATH_CLOCKWISE;
                     } else {
-                        (*pdc).dclevel.flPath |= DCPATH_CLOCKWISE;
+                        (*pdc.raw()).dclevel.flPath |= DCPATH_CLOCKWISE;
                     }
                 }
             }
@@ -1138,7 +982,7 @@ pub unsafe extern "system" fn NtGdiGetAndSetDCDword(
         }
     }
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
     Ret
 }
 
@@ -1188,17 +1032,15 @@ pub unsafe extern "system" fn NtGdiGetBoundsRect(
     flags: u32,
 ) -> u32 {
     let mut ret: u32;
-    let pdc: PDC;
     let mut rc: RECT = core::mem::zeroed();
     let Status: i32;
 
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
+    let Some(pdc) = try_lock_dc(hdc) else {
         return 0;
-    }
+    };
 
     if (flags & DCB_WINDOWMGR) == 0 {
-        rc = *(core::ptr::addr_of!((*pdc).erclBoundsApp) as *const tagRECT);
+        rc = *(core::ptr::addr_of!((*pdc.raw()).erclBoundsApp) as *const tagRECT);
 
         if RECTL_bIsEmptyRect(&rc as *const RECT as *const RECTL) != 0 {
             rc.left = 0;
@@ -1208,11 +1050,11 @@ pub unsafe extern "system" fn NtGdiGetBoundsRect(
             ret = DCB_RESET;
         } else {
             let mut rcRgn: RECTL = core::mem::zeroed();
-            if ((*pdc).fs & (DC_DIRTY_RAO as i32)) != 0 {
-                CLIPPING_UpdateGCRegion(pdc);
+            if ((*pdc.raw()).fs & (DC_DIRTY_RAO as i32)) != 0 {
+                CLIPPING_UpdateGCRegion(pdc.raw());
             }
-            if REGION_GetRgnBox((*pdc).prgnRao, &mut rcRgn) == 0 {
-                REGION_GetRgnBox((*pdc).prgnVis, &mut rcRgn);
+            if REGION_GetRgnBox((*pdc.raw()).prgnRao, &mut rcRgn) == 0 {
+                REGION_GetRgnBox((*pdc.raw()).prgnVis, &mut rcRgn);
             }
             rc.left = max(rc.left, 0);
             rc.top = max(rc.top, 0);
@@ -1220,9 +1062,9 @@ pub unsafe extern "system" fn NtGdiGetBoundsRect(
             rc.bottom = min(rc.bottom, rcRgn.bottom - rcRgn.top);
             ret = DCB_SET;
         }
-        IntDPtoLP(pdc, &mut rc as *mut RECT as LPPOINT, 2);
+        IntDPtoLP(pdc.raw(), &mut rc as *mut RECT as LPPOINT, 2);
     } else {
-        rc = *(core::ptr::addr_of!((*pdc).erclBounds) as *const tagRECT);
+        rc = *(core::ptr::addr_of!((*pdc.raw()).erclBounds) as *const tagRECT);
         ret = DCB_SET;
     }
 
@@ -1242,19 +1084,19 @@ pub unsafe extern "system" fn NtGdiGetBoundsRect(
 
     if (flags & DCB_RESET) != 0 {
         if (flags & DCB_WINDOWMGR) == 0 {
-            (*pdc).erclBoundsApp.left = INT_MAX;
-            (*pdc).erclBoundsApp.top = INT_MAX;
-            (*pdc).erclBoundsApp.right = INT_MIN;
-            (*pdc).erclBoundsApp.bottom = INT_MIN;
+            (*pdc.raw()).erclBoundsApp.left = INT_MAX;
+            (*pdc.raw()).erclBoundsApp.top = INT_MAX;
+            (*pdc.raw()).erclBoundsApp.right = INT_MIN;
+            (*pdc.raw()).erclBoundsApp.bottom = INT_MIN;
         } else {
-            (*pdc).erclBounds.left = INT_MAX;
-            (*pdc).erclBounds.top = INT_MAX;
-            (*pdc).erclBounds.right = INT_MIN;
-            (*pdc).erclBounds.bottom = INT_MIN;
+            (*pdc.raw()).erclBounds.left = INT_MAX;
+            (*pdc.raw()).erclBounds.top = INT_MAX;
+            (*pdc.raw()).erclBounds.right = INT_MIN;
+            (*pdc.raw()).erclBounds.bottom = INT_MIN;
         }
     }
 
-    DC_UnlockDc(pdc);
+    drop(pdc);
     ret
 }
 #[cfg(target_arch = "x86")]
@@ -1265,34 +1107,32 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
     flags: u32,
 ) -> u32 {
     let mut ret: u32;
-    let pdc: PDC;
     let mut rcl: RECTL = core::mem::zeroed();
 
     if (flags & DCB_ENABLE) != 0 && (flags & DCB_DISABLE) != 0 {
         return 0;
     }
 
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
+    let Some(pdc) = try_lock_dc(hdc) else {
         return 0;
-    }
+    };
 
     ret = DCB_RESET;
-    ret = (if ((*pdc).fs & ((DC_ACCUM_APP as i32) | (DC_ACCUM_WMGR as i32))) != 0 { DCB_ENABLE } else { DCB_DISABLE }) |
-          (if RECTL_bIsEmptyRect(core::ptr::addr_of!((*pdc).erclBoundsApp)) != 0 { ret & DCB_SET } else { DCB_SET });
+    ret = (if ((*pdc.raw()).fs & ((DC_ACCUM_APP as i32) | (DC_ACCUM_WMGR as i32))) != 0 { DCB_ENABLE } else { DCB_DISABLE }) |
+          (if RECTL_bIsEmptyRect(core::ptr::addr_of!((*pdc.raw()).erclBoundsApp)) != 0 { ret & DCB_SET } else { DCB_SET });
     ret |= flags & DCB_WINDOWMGR;
 
     if (flags & DCB_RESET) != 0 {
         if (flags & DCB_WINDOWMGR) == 0 {
-            (*pdc).erclBoundsApp.left = INT_MAX;
-            (*pdc).erclBoundsApp.top = INT_MAX;
-            (*pdc).erclBoundsApp.right = INT_MIN;
-            (*pdc).erclBoundsApp.bottom = INT_MIN;
+            (*pdc.raw()).erclBoundsApp.left = INT_MAX;
+            (*pdc.raw()).erclBoundsApp.top = INT_MAX;
+            (*pdc.raw()).erclBoundsApp.right = INT_MIN;
+            (*pdc.raw()).erclBoundsApp.bottom = INT_MIN;
         } else {
-            (*pdc).erclBounds.left = INT_MAX;
-            (*pdc).erclBounds.top = INT_MAX;
-            (*pdc).erclBounds.right = INT_MIN;
-            (*pdc).erclBounds.bottom = INT_MIN;
+            (*pdc.raw()).erclBounds.left = INT_MAX;
+            (*pdc.raw()).erclBounds.top = INT_MAX;
+            (*pdc.raw()).erclBounds.right = INT_MIN;
+            (*pdc.raw()).erclBounds.bottom = INT_MIN;
         }
     }
 
@@ -1300,7 +1140,7 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
         {
             let __SehStatus = SafeProbeForRead(prc as *const core::ffi::c_void, core::mem::size_of::<RECT>(), 1);
             if !NT_SUCCESS(__SehStatus) {
-                DC_UnlockDc(pdc);
+                drop(pdc);
                 return 0;
             }
         }
@@ -1312,23 +1152,23 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
             prc as *const core::ffi::c_void,
             core::mem::size_of::<_RECTL>(),
         ) {
-            DC_UnlockDc(pdc);
+            drop(pdc);
             return 0;
         }
 
         RECTL_vMakeWellOrdered(core::ptr::addr_of_mut!(rcl));
 
         if (flags & DCB_WINDOWMGR) == 0 {
-            IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcl) as *mut POINT, 2);
+            IntLPtoDP(pdc.raw(), core::ptr::addr_of_mut!(rcl) as *mut POINT, 2);
             RECTL_bUnionRect(
-                core::ptr::addr_of_mut!((*pdc).erclBoundsApp),
-                core::ptr::addr_of!((*pdc).erclBoundsApp),
+                core::ptr::addr_of_mut!((*pdc.raw()).erclBoundsApp),
+                core::ptr::addr_of!((*pdc.raw()).erclBoundsApp),
                 core::ptr::addr_of!(rcl),
             );
         } else {
             RECTL_bUnionRect(
-                core::ptr::addr_of_mut!((*pdc).erclBounds),
-                core::ptr::addr_of!((*pdc).erclBounds),
+                core::ptr::addr_of_mut!((*pdc.raw()).erclBounds),
+                core::ptr::addr_of!((*pdc.raw()).erclBounds),
                 core::ptr::addr_of!(rcl),
             );
         }
@@ -1336,19 +1176,19 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
 
     if (flags & DCB_ENABLE) != 0 {
         if (flags & DCB_WINDOWMGR) == 0 {
-            (*pdc).fs |= (DC_ACCUM_APP as i32);
+            (*pdc.raw()).fs |= (DC_ACCUM_APP as i32);
         } else {
-            (*pdc).fs |= (DC_ACCUM_WMGR as i32);
+            (*pdc.raw()).fs |= (DC_ACCUM_WMGR as i32);
         }
     }
     if (flags & DCB_DISABLE) != 0 {
         if (flags & DCB_WINDOWMGR) == 0 {
-            (*pdc).fs &= !(DC_ACCUM_APP as i32);
+            (*pdc.raw()).fs &= !(DC_ACCUM_APP as i32);
         } else {
-            (*pdc).fs &= !(DC_ACCUM_WMGR as i32);
+            (*pdc.raw()).fs &= !(DC_ACCUM_WMGR as i32);
         }
     }
-    DC_UnlockDc(pdc);
+    drop(pdc);
     ret
 }
 
@@ -1360,34 +1200,32 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
     flags: u32,
 ) -> u32 {
     let mut ret: u32;
-    let pdc: PDC;
     let mut rcl: RECTL = core::mem::zeroed();
 
     if (flags & DCB_ENABLE) != 0 && (flags & DCB_DISABLE) != 0 {
         return 0;
     }
 
-    pdc = DC_LockDc(hdc);
-    if pdc.is_null() {
+    let Some(pdc) = try_lock_dc(hdc) else {
         return 0;
-    }
+    };
 
     ret = DCB_RESET;
-    ret = (if ((*pdc).fs & ((DC_ACCUM_APP as i32) | (DC_ACCUM_WMGR as i32))) != 0 { DCB_ENABLE } else { DCB_DISABLE }) |
-          (if RECTL_bIsEmptyRect(core::ptr::addr_of!((*pdc).erclBoundsApp)) != 0 { ret & DCB_SET } else { DCB_SET });
+    ret = (if ((*pdc.raw()).fs & ((DC_ACCUM_APP as i32) | (DC_ACCUM_WMGR as i32))) != 0 { DCB_ENABLE } else { DCB_DISABLE }) |
+          (if RECTL_bIsEmptyRect(core::ptr::addr_of!((*pdc.raw()).erclBoundsApp)) != 0 { ret & DCB_SET } else { DCB_SET });
     ret |= flags & DCB_WINDOWMGR;
 
     if (flags & DCB_RESET) != 0 {
         if (flags & DCB_WINDOWMGR) == 0 {
-            (*pdc).erclBoundsApp.left = INT_MAX;
-            (*pdc).erclBoundsApp.top = INT_MAX;
-            (*pdc).erclBoundsApp.right = INT_MIN;
-            (*pdc).erclBoundsApp.bottom = INT_MIN;
+            (*pdc.raw()).erclBoundsApp.left = INT_MAX;
+            (*pdc.raw()).erclBoundsApp.top = INT_MAX;
+            (*pdc.raw()).erclBoundsApp.right = INT_MIN;
+            (*pdc.raw()).erclBoundsApp.bottom = INT_MIN;
         } else {
-            (*pdc).erclBounds.left = INT_MAX;
-            (*pdc).erclBounds.top = INT_MAX;
-            (*pdc).erclBounds.right = INT_MIN;
-            (*pdc).erclBounds.bottom = INT_MIN;
+            (*pdc.raw()).erclBounds.left = INT_MAX;
+            (*pdc.raw()).erclBounds.top = INT_MAX;
+            (*pdc.raw()).erclBounds.right = INT_MIN;
+            (*pdc.raw()).erclBounds.bottom = INT_MIN;
         }
     }
 
@@ -1395,7 +1233,7 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
         {
             let __SehStatus = SafeProbeForRead(prc as *const core::ffi::c_void, core::mem::size_of::<RECT>(), 1);
             if !NT_SUCCESS(__SehStatus) {
-                DC_UnlockDc(pdc);
+                drop(pdc);
                 return 0;
             }
         }
@@ -1407,23 +1245,23 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
             prc as *const core::ffi::c_void,
             core::mem::size_of::<_RECTL>(),
         ) {
-            DC_UnlockDc(pdc);
+            drop(pdc);
             return 0;
         }
 
         RECTL_vMakeWellOrdered(core::ptr::addr_of_mut!(rcl));
 
         if (flags & DCB_WINDOWMGR) == 0 {
-            IntLPtoDP(pdc, core::ptr::addr_of_mut!(rcl) as *mut POINT, 2);
+            IntLPtoDP(pdc.raw(), core::ptr::addr_of_mut!(rcl) as *mut POINT, 2);
             RECTL_bUnionRect(
-                core::ptr::addr_of_mut!((*pdc).erclBoundsApp),
-                core::ptr::addr_of!((*pdc).erclBoundsApp),
+                core::ptr::addr_of_mut!((*pdc.raw()).erclBoundsApp),
+                core::ptr::addr_of!((*pdc.raw()).erclBoundsApp),
                 core::ptr::addr_of!(rcl),
             );
         } else {
             RECTL_bUnionRect(
-                core::ptr::addr_of_mut!((*pdc).erclBounds),
-                core::ptr::addr_of!((*pdc).erclBounds),
+                core::ptr::addr_of_mut!((*pdc.raw()).erclBounds),
+                core::ptr::addr_of!((*pdc.raw()).erclBounds),
                 core::ptr::addr_of!(rcl),
             );
         }
@@ -1431,19 +1269,19 @@ pub unsafe extern "system" fn NtGdiSetBoundsRect(
 
     if (flags & DCB_ENABLE) != 0 {
         if (flags & DCB_WINDOWMGR) == 0 {
-            (*pdc).fs |= DC_ACCUM_APP as i32 ;
+            (*pdc.raw()).fs |= DC_ACCUM_APP as i32 ;
         } else {
-            (*pdc).fs |= DC_ACCUM_WMGR as i32 ;
+            (*pdc.raw()).fs |= DC_ACCUM_WMGR as i32 ;
         }
     }
     if (flags & DCB_DISABLE) != 0 {
         if (flags & DCB_WINDOWMGR) == 0 {
-            (*pdc).fs &= !(DC_ACCUM_APP as i32);
+            (*pdc.raw()).fs &= !(DC_ACCUM_APP as i32);
         } else {
-            (*pdc).fs &= !(DC_ACCUM_WMGR as i32);
+            (*pdc.raw()).fs &= !(DC_ACCUM_WMGR as i32);
         }
     }
-    DC_UnlockDc(pdc);
+    drop(pdc);
     ret
 }
 

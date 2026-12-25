@@ -355,7 +355,7 @@ unsafe extern "C" fn SettingsOnInitDialog(hwndDlg: HWND) {
         return;
     }
 
-    SetWindowLongPtr(hwndDlg, DWLP_USER, ((pData as isize) as i32) as LPARAM);
+    SetWindowLongPtr(hwndDlg, DWLP_USER, pData as LPARAM);
 
     (*pData).DisplayDeviceList = core::ptr::null_mut();
     displayDevice.cb = core::mem::size_of::<DISPLAY_DEVICE>() as u32;
@@ -378,7 +378,7 @@ unsafe extern "C" fn SettingsOnInitDialog(hwndDlg: HWND) {
         memset(
             (*pData).hSpectrumBitmaps.as_mut_ptr() as *mut core::ffi::c_void,
             0,
-            core::mem::size_of_val(&(*pData).hSpectrumBitmaps),
+            core::mem::size_of::<[HBITMAP; NUM_SPECTRUM_BITMAPS as usize]>(),
         );
         return;
     } else if Result == 1 {

@@ -20,13 +20,12 @@ pub mod netid {
     pub mod netid;
 }
 
+// The C-variadic entry point (a va_entry! thunk over the body in netid/netid.rs).
+mod va_entries;
+
 // staticlib needs a panic handler + eh personality (no_std cohab); std supplies them under test.
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
     panic_common::panic_common(env!("CARGO_PKG_NAME"), info)
 }
-
-#[cfg(not(test))]
-#[no_mangle]
-pub extern "C" fn rust_eh_personality() {}
