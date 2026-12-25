@@ -995,12 +995,37 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         (*Session).UserToken = core::ptr::null_mut();
         (*Session).LogonId = LuidNone;
     } else {
-        DbgPrint(b"[WINLOGON] logged on as %S, shell started\n\0".as_ptr() as *const i8, (*Session).UserName);
-        if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed) {
-            crate::winlogon::TryStartNetTest();
-        }
+        DbgPrint(
+            b"[WINLOGON] logged on as %S, shell started\n\0".as_ptr() as *const i8,
+            (*Session).UserName,
+        );
         SwitchDesktop((*Session).ApplicationDesktop);
         (*Session).LogonState = STATE_LOGGED_ON;
+        // Once a boot, not again when somebody logs on after a logoff.
+        static STARTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed)
+            && !STARTED.swap(true, core::sync::atomic::Ordering::Relaxed)
+        {
+            // After the state above, which StartProgram reads. On a thread: it waits for each
+            // program, and this one has the SAS window's messages.
+            let hThread = CreateThread(
+                core::ptr::null_mut(),
+                0,
+                Some(crate::winlogon::RunTestPrograms),
+                core::ptr::null_mut(),
+                0,
+                core::ptr::null_mut(),
+            );
+            if hThread.is_null() {
+                DbgPrint(
+                    b"[WINLOGON] no thread for the test programs (error %lu): none will run\n\0"
+                        .as_ptr() as *const i8,
+                    GetLastError(),
+                );
+            } else {
+                CloseHandle(hThread);
+            }
+        }
     }
     ret
 }
