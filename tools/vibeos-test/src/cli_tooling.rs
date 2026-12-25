@@ -200,6 +200,13 @@ fn built_tree(repo: &Path, run: &mut Run) -> Result<()> {
 
 /// `vibeos-cli check-tooling`.
 pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    // A gate sets this for its lanes, and rust_ub_deny and the artifact store read more under
+    // it. A test that took its mode from it passed here and failed only in batch 528's gate.
+    // So no test inherits it; one that means a mode says so and covers both.
+    std::env::remove_var(vibeos_build::warmth::GATE_TREE);
+    let mut env = env.clone();
+    env.remove(vibeos_build::warmth::GATE_TREE);
+    let env = &env;
     // Its marshal/codegen compile tests and the mingw-vtable scanner control use the real
     // toolchain, so a fresh worktree needs the link `build` and `check` make. Without it they
     // failed ENOENT (2026-12-06, a never-built worktree).
