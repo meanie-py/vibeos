@@ -139,13 +139,31 @@ fn payload_sources(root: &Path, name: &str) -> Result<Vec<PathBuf>> {
     files.retain(|p| !ignored.contains(&resolved(root, &p.to_string_lossy())));
     Ok(files)
 }
-/// The newest source and its mtime: what a "still stale" output is measured against, so the
+/// The mtime `build --seed` gives every file that matches the seed's commit (2001-09-09 UTC).
+const SEED_DATE: std::time::Duration = std::time::Duration::from_secs(1_000_000_000);
+/// When a source last changed in this tree. A seeded tree dates unchanged files `SEED_DATE`, so
+/// next to it every output that was ever built looks newer: an appstorm-i386.exe two months
+/// older than its source was staged as current. For those the ctime says when the file arrived.
+fn source_time(p: &Path) -> Option<std::time::SystemTime> {
+    use std::os::unix::fs::MetadataExt;
+    let m = fs::metadata(p).ok()?;
+    let t = m.modified().ok()?;
+    if t != std::time::UNIX_EPOCH + SEED_DATE {
+        return Some(t);
+    }
+    let since = std::time::Duration::new(
+        u64::try_from(m.ctime()).ok()?,
+        u32::try_from(m.ctime_nsec()).ok()?,
+    );
+    Some(std::time::UNIX_EPOCH + since)
+}
+/// The newest source and its time: what a "still stale" output is measured against, so the
 /// error can name it (a concurrent build of another arch once tripped this, and the message
 /// said only which output was stale -- not which file was newer).
 fn newest_source(root: &Path, name: &str) -> Result<Option<(PathBuf, std::time::SystemTime)>> {
     Ok(payload_sources(root, name)?
         .into_iter()
-        .filter_map(|p| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .filter_map(|p| Some((source_time(&p)?, p)))
         .max_by_key(|(t, _)| *t)
         .map(|(t, p)| (p, t)))
 }
@@ -153,7 +171,9 @@ fn stale(root: &Path, name: &str, arch: &str) -> Result<Vec<PathBuf>> {
     let spec = payload_spec::load(root, name)?;
     let dir = root.join("tools/payloads").join(name);
     let files = payload_sources(root, name)?;
-    let newest = files
+    let newest = files.iter().filter_map(|p| source_time(p)).max();
+    // A committed output is dated like the sources: only an edit makes it stale.
+    let edited = files
         .iter()
         .filter_map(|p| fs::metadata(p).ok()?.modified().ok())
         .max();
@@ -168,11 +188,12 @@ fn stale(root: &Path, name: &str, arch: &str) -> Result<Vec<PathBuf>> {
         if p.starts_with(&parent)
             && !sources.contains(&p)
             && (!p.is_file()
-                || newest.is_some_and(|n| {
-                    fs::metadata(&p)
-                        .and_then(|m| m.modified())
-                        .map_or(true, |t| t < n)
-                }))
+                || fs::metadata(&p)
+                    .and_then(|m| m.modified())
+                    .map_or(true, |t| {
+                        let committed = t == std::time::UNIX_EPOCH + SEED_DATE;
+                        (if committed { edited } else { newest }).is_some_and(|n| t < n)
+                    }))
         {
             out.push(p);
         }
