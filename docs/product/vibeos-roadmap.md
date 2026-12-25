@@ -2375,6 +2375,27 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   The `inherit` payload reports the
   same gap as TODO for a 32-bit parent and a 64-bit child, and grades it once the child starts.
   **Owner:** CRT (taken over from fex 2026-12-23). **Plan:** this entry. **Next:** add the spawn32 rung that launches a native exe, so the failure is graded. **Done when:** that rung passes on amd64.
+- **An installed amd64 system can't run 32-bit programs: the installer ships no SysWOW64 (OPEN,
+  found 2026-12-24 by CRT; needed for Phase 1 item 4, the daily driver).** After an installation
+  `system32` has `wow64.dll` and `wow64cpu.dll`, but there is no `SysWOW64` folder and none of the
+  live CD's 32-bit DLLs. The WoW64 layer itself works there: with `syswow64` and the x86 `winsxs`
+  assemblies copied from the live CD onto an installed disk, the `keep32` test and
+  `tools/payloads/rename32` pass. Also missing on both media: `Program Files (x86)` and its
+  variables (`ProgramFiles(x86)`, `ProgramW6432`). The 32-bit set is about 121 MB; the install CD is
+  about 590 MB, so both together pass the 700 MB of a CD, which has to be decided, not drift in.
+  **Owner:** CRT. **Plan:** this entry. **Next:** `Program Files (x86)` and the environment, compared
+  with Windows 11; then the 32-bit files in `reactos.cab` with setup's folder list and free-space
+  check, without the test programs. **Done when:** `install-smoke` runs a 32-bit program on the
+  installed system without files copied in, and every file in `SysWOW64` is a 32-bit image.
+- **A 32-bit program that opens a registry key missing from `Wow6432Node` gets the 64-bit key
+  (OPEN, kept on purpose for now).** Windows reports the key as missing. The fallback
+  (`config-rust/src/cmwow64.rs`) is there because `Wow6432Node` starts empty. Wrong answers are
+  possible for an installer that looks for an earlier 32-bit copy of its program or runtime and
+  finds the 64-bit one, for a program that takes a file path from there and loads that DLL (error
+  193), and for uninstallers listing entries. A program that opens such a key to write changes the
+  64-bit one. **Owner:** CRT. **Plan:** this entry. **Next:** compare
+  what the 32-bit and the 64-bit DLLs register, and fill `Wow6432Node` in setup from that.
+  **Done when:** the fallback is gone and `reg32` checks that a missing key is missing.
 - **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
   research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
   fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails
