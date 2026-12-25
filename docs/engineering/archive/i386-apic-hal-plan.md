@@ -1,3 +1,8 @@
+> **ARCHIVED 2026-12-25** — the i386 HAL this plan built (APIC default, PIC behind `--hal-pic`) was
+> deleted with the native i386 kernel in `cf86ca76914` (2026-12-24; the last commit with it is tagged
+> `i386-kernel-final`, `231ff199509`). The amd64 HAL is always APIC and does not depend on this plan.
+> Kept as history.
+
 # i386 APIC HAL — Phase A work plan (lane brief)
 
 **Status (2026-12-20): landed; reference** for the default APIC HAL and the `--hal-pic` escape hatch.
