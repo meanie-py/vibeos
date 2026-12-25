@@ -1209,19 +1209,11 @@ tree built no rostests. So, in order:
    merge message. Tag `i386-kernel-final` marks `231ff199509`, the last master commit with the
    kernel (two merges before the cut).
    **Left over after the cut** (read from `cf86ca76914`; none of it is built for a kernel any more):
-   - the `gcc.cmake` kernel-kind arm (:808-833), `cargo-cell-args.sh:15, 52-57` and
-     `[target.i686-kernel]` in `sdk/lib/rust/.cargo/config.toml:18`. No crate under
-     `sdk/lib/rust` has an `i686-kernel.json`, so they match nothing. The only
-     `i686-kernel.json` left is `tools/spec-stubs-core/`'s, gone since step 7. Step 7 left the arms and the section, without the
-     nightly pin and the `-sse` flag they read;
    - `ntkrnl-sys/src/{bindgen,hal_bindgen,offset_check,size_check}_i386.rs` and
      `inline/ke_i386.rs`, with the 8 `scan_cc_mismatch` baseline rows for `bindgen_i386.rs`;
    - 30 files under `ntoskrnl/*/i386` and `boot/freeldr/*/i386`, classified in
      `~/vibeos-rust-staging/i386-cut/leftovers-after-cut.md`: 2 still built for amd64, 21 the C
      originals of Rust that amd64 builds, 6 only for i386 kernel branches, 1 with no user;
-   - `build-and-test.sh` in ntoskrnl-cargo, hal-cargo, kdcom-cargo and bootvid-cargo, which build
-     for the `i686-kernel` target, gone since step 7, so they cannot run; only docs name them (found
-     by conformance);
    - `compile_asm_with_gcc` (`sdk/cmake/gcc.cmake:1691`), which has no caller;
    - `target_arch = "x86"` branches in Rust that has no i386 build any more: at most 2,891 lines
      in 211 files of ntoskrnl-rust, ntkrnl-sys, win32k* and hal* (an upper bound, by conformance:
