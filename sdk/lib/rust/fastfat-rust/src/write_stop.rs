@@ -183,9 +183,13 @@ unsafe fn registry_writes() -> bool {
 }
 
 unsafe fn begin(irp_context: PIRP_CONTEXT, vcb: *mut VCB, file: PFILE_OBJECT) -> NTSTATUS {
+    // A handle that shares no write access counts as a lock, and the checker's is one.
+    let locked_by_another = (*vcb).VcbState & VCB_STATE_FLAG_LOCKED != 0
+        && (*vcb).FileObjectWithVcbLocked != file.cast();
     // Any other volume can be locked. A second volume can't get here while one is stopped.
     if (*vcb).VcbState & VCB_STATE_FLAG_BOOT_OR_PAGING_FILE == 0
-        || (*vcb).VcbState & (VCB_STATE_FLAG_LOCKED | VCB_STATE_FLAG_WRITE_PROTECTED) != 0
+        || (*vcb).VcbState & VCB_STATE_FLAG_WRITE_PROTECTED != 0
+        || locked_by_another
         || PAGING_FILE_OPENED.load(SeqCst)
         || registry_writes()
         || !STOPPED.load(SeqCst).is_null()
