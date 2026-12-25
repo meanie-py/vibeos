@@ -9442,15 +9442,18 @@ release a cached page; and it trimmed only below 256 free pages. **Fix.** The se
 reclaim into "return UNSUCCESSFUL" hides the work, not just the crash: when memory runs out on
 arm64 only, grep for them first.
 
-### Every register reads `0x0090009000900090` or all FF (arm64): page frame 0 was used as memory
-**Symptom.** A 0x1E whose trap frame holds one value everywhere, `PC`, `LR`, `SP` and `ESR`
-included. **Cause.** On QEMU's arm64 `virt` machine physical address 0 is the firmware's flash, not
-RAM, and `MiRemoveAnyPage` returns frame 0 when no page is free. Writes there are lost. The
-first page reads as FF, or as `0x0090009000900090` at every address once some write happened to be
-the flash's program command (0x40). Checked on QEMU 11.1.0 with a bare program that writes and reads
-address 0. On amd64 there is RAM at 0, so the same mistake looks different there. **What to do.**
-Look at the free page count just before the crash, then for the allocation that took its page
-without checking for 0. The trap frame itself is lost, so its addresses say nothing about the code.
+### Every register reads the same odd value (arm64): page frame 0 was used as memory
+**Symptom.** A 0x1E whose trap frame holds one value everywhere, `PC`, `LR` and `ESR` included: all
+FF, `0x0090009000900090`, `0x00b000b000b000b0` or zeros. **Cause.** On QEMU's arm64 `virt` machine
+physical address 0 is the firmware's flash, not RAM, and `MiRemoveAnyPage` returns frame 0 when no
+page is free. Writes there are lost, but the flash takes some of them as commands, and those decide
+what it reads as from then on: 0x40 gives 0x0090, 0x10 and 0xE8 give 0x00b0, 0x98 mostly zeros.
+Checked on QEMU 11.1.0 with a bare program. On amd64 there is RAM at 0, so the same mistake looks
+different there. **What to do.** The pattern is only a hint, zeros most of all. The proof is the
+stack's page list: read the PTEs from `StackLimit` to `StackBase`; frames of 0 there settle it
+(20261225-101412-dwL58o: 9 pages, then 9 zeros up to the top; the diagnostic branch `kstack-chain`
+prints the list). A thread starts at the top of its stack and faults its way down to the first real
+page, so the depth of the trap frame says how many pages were missing, not how deep the code was.
 
 ### Other Mm one-offs
 - **A registry/hive addition that "shouldn't matter" trips an early 0x50** `[§9.10]`: the config
