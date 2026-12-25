@@ -1,4 +1,5 @@
 use crate::binary::{BinaryContext, CheckOutput};
+use vibeos_build::artifact_ref_owners as ref_owners;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -172,6 +173,10 @@ fn merge_sites(units: &[Unit]) -> Vec<Site> {
 }
 /// The artifact store root, as vibeos-build's cargo_orchestrate and the census resolve it.
 fn store_root() -> PathBuf {
+    if cfg!(test) {
+        // A test that needs a store makes one; two read all of the host's, 150 s at load 30.
+        return PathBuf::from("/nonexistent");
+    }
     std::env::var_os("VIBEOS_ARTIFACT_STORE_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -277,20 +282,34 @@ fn ref_index_path(facts: &Path, store: &Path, lane: &str) -> PathBuf {
     facts.join("store-refs-v1").join(format!("{key}.json"))
 }
 
-fn ref_facts(p: &Path, lane: &str) -> Result<RefFacts, String> {
+/// The lint's own list of whose each reference is, one per store.
+fn owners_path(facts: &Path, store: &Path) -> PathBuf {
+    let key = <sha2::Sha256 as sha2::Digest>::digest(store.to_string_lossy().as_bytes());
+    facts.join("ref-owners-v1").join(format!("{key:x}.bin"))
+}
+
+/// A ref's facts for `lane`, and its owner if `id`, the name it has in the store, proves it.
+fn ref_facts(
+    p: &Path,
+    lane: &str,
+    id: Option<&[u8; 32]>,
+) -> Result<(RefFacts, Option<[u8; 16]>), String> {
     let text = fs::read_to_string(p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-    if !text.contains(lane) {
-        return Ok(None); // cheap pre-filter: most of the fleet's refs are other lanes'
+    let r: Value = match serde_json::from_str(&text) {
+        Ok(r) => r,
+        Err(_) if !text.contains(lane) => return Ok((None, None)), // another lane's to report
+        Err(e) => return Err(format!("store ref {}: {e}", p.display())),
+    };
+    let consumer = r["consumer"].as_str().unwrap_or("");
+    let theirs = r["lane"].as_str().unwrap_or("");
+    let owner = id
+        .filter(|id| ref_owners::names(id, theirs, consumer))
+        .map(|_| ref_owners::lane_id(theirs));
+    if theirs != lane {
+        return Ok((None, owner));
     }
-    let r: Value =
-        serde_json::from_str(&text).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-    if r["lane"].as_str() != Some(lane) {
-        return Ok(None);
-    }
-    Ok(Some((
-        r["consumer"].as_str().unwrap_or("").to_owned(),
-        r["action_key"].as_str().map(str::to_owned),
-    )))
+    let key = r["action_key"].as_str().map(str::to_owned);
+    Ok((Some((consumer.to_owned(), key)), owner))
 }
 
 /// `read` a file that other lanes' builds may replace meanwhile: again if its stamp moved under
@@ -325,6 +344,23 @@ fn store_served_indexed(
     packages: &BTreeMap<String, PathBuf>,
     facts: Option<&Path>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
+    // A gate reads every ref all the same and fails if one it would pass over is its own.
+    let prove = std::env::var_os("VIBEOS_GATE_TREE").is_some()
+        || std::env::var("VIBEOS_REF_OWNERS").as_deref() == Ok("check");
+    store_served_proving(lane, build, arch, store, local, packages, facts, prove)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn store_served_proving(
+    lane: &Path,
+    build: &Path,
+    arch: &str,
+    store: &Path,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+    facts: Option<&Path>,
+    prove: bool,
+) -> Result<(Vec<Site>, usize, usize), String> {
     let timing = std::env::var("VIBEOS_LINT_TIMINGS").as_deref() == Ok("1");
     let mut last = std::time::Instant::now();
     let mut lap = |name: &str| {
@@ -343,10 +379,9 @@ fn store_served_indexed(
         format!("/cell-link-v1-{arch}-"),
         format!("-{arch}-cargo-link/"),
     ];
-    // Every lane's refs share one directory (92,565 files / 372 MB on 2026-12-12), and the
-    // lane is only in the content, so each is read; in parallel, as one build's lint pass
-    // spent 50-70 s of mostly I/O wait here reading them one by one under fleet load.
-    // Owed: a per-lane ref index in the store so this reads only this lane's refs.
+    // Every lane's refs share one directory, and the lane is only in the content. One whose
+    // owner is known to be another lane is passed over by its name (ref_owners); this lane's
+    // and new ones are read, in parallel. Owed: a folder per lane in the store.
     let paths: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
@@ -361,21 +396,40 @@ fn store_served_indexed(
         .and_then(|p| fs::read(p).ok())
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    // Per ref: (name, the stamp to index it under, or None if racy, its facts).
-    let read: Vec<(String, Option<Value>, RefFacts)> = {
+    let mut owners = index_path
+        .as_ref()
+        .and(facts)
+        .map(|f| ref_owners::Owners::load(owners_path(f, store)));
+    let me = ref_owners::lane_id(&lane_s);
+    let foreign = |id: Option<[u8; 32]>| {
+        id.and_then(|id| owners.as_ref()?.owner(&id)).is_some_and(|o| *o != me)
+    };
+    lap("owners");
+    type Owner = Option<([u8; 32], [u8; 16])>;
+    // Per ref: (name, the stamp to index it under, or None if racy, its facts), and its owner
+    // if this run learned it.
+    let (read, learned): (Vec<(String, Option<Value>, RefFacts)>, Vec<Owner>) = {
         use rayon::prelude::*;
         paths
             .par_iter()
-            .map(|p| -> Result<(String, Option<Value>, RefFacts), String> {
+            .filter_map(|p| {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                let id = ref_owners::name_id(&name);
+                let foreign = foreign(id);
+                (!foreign || prove).then_some((p, name, id, foreign))
+            })
+            .map(|(p, name, id, foreign)| {
+                let mut owner = None;
                 let read = settled(p, "store ref", |stamp| {
                     let record = stamp.record();
                     if let Some((s, known)) = index.get(&name) {
-                        if *s == record {
+                        // "Not mine" under a store name is read once more, for whose it is.
+                        if *s == record && !prove && (known.is_some() || id.is_none()) {
                             return Ok((name.clone(), Some(record), known.clone()));
                         }
                     }
-                    let found = ref_facts(p, &lane_s)?;
+                    let (found, whose) = ref_facts(p, &lane_s, id.as_ref())?;
+                    owner = id.zip(whose);
                     Ok((name.clone(), (!stamp.racy()).then_some(record), found))
                 });
                 // Removed since the folder was listed: any lane's build or a clean-up does that.
@@ -385,12 +439,35 @@ fn store_served_indexed(
                     && fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
                 {
                     let known = index.get(&name).and_then(|(_, known)| known.clone());
-                    return Ok((name, None, known));
+                    return Ok(((name, None, known), None));
                 }
-                read
+                if foreign && read.as_ref().is_ok_and(|r| r.2.is_some()) {
+                    return Err(format!(
+                        "store ref {}: listed as another lane's, but it is this one's; \
+                         delete the ref-owners-v1 folder and report this",
+                        p.display()
+                    ));
+                }
+                read.map(|mut r| {
+                    if owner.is_some() && r.2.is_none() {
+                        r.1 = None; // the owners file answers for it from now on
+                    }
+                    (r, owner)
+                })
             })
-            .collect::<Result<_, String>>()?
+            .collect::<Result<Vec<_>, String>>()?
+            .into_iter()
+            .unzip()
     };
+    if let Some(owners) = &mut owners {
+        let new = learned.into_iter().flatten().filter(|(n, _)| owners.owner(n).is_none());
+        let new = new.collect();
+        let live = |n: &[u8; 32]| {
+            let hex: String = n.iter().map(|b| format!("{b:02x}")).collect();
+            refs.join(hex + ".json").exists()
+        };
+        owners.learn(new, paths.len(), live);
+    }
     if let Some(path) = &index_path {
         let fresh: HashMap<&String, (&Value, &RefFacts)> = read
             .iter()
@@ -443,10 +520,15 @@ fn store_served_indexed(
             .collect::<Result<_, String>>()?;
     let mut actions: BTreeMap<String, String> = found.into_iter().flatten().collect(); // key -> body
     lap("select");
-    actions.extend(restored_actions(lane, arch, store, local, packages, facts)?);
+    let mut restored = restored_actions(lane, arch, store, local, packages, facts)?;
+    // One this lane's own ref names is its own, whatever else made the same bytes.
+    restored.by_bytes.retain(|key, _| !actions.contains_key(key));
+    actions.extend(std::mem::take(&mut restored.actions));
     lap("restored_actions");
     let (mut sites, mut units, mut missing) = (vec![], 0, vec![]);
+    let mut source_hashes = HashMap::new();
     for (key, body) in &actions {
+        let before = sites.len();
         let path = store.join("v1/actions").join(format!("{key}.json"));
         let action: Value = serde_json::from_str(
             &fs::read_to_string(&path)
@@ -473,6 +555,9 @@ fn store_served_indexed(
                     sites.push(site);
                 }
             }
+        }
+        if sites.len() > before && restored.is_foreign(key, lane, store, &mut source_hashes) {
+            sites.truncate(before);
         }
     }
     lap("actions");
@@ -587,12 +672,108 @@ fn action_facts(store: &Path, facts: Option<&Path>) -> Result<Vec<(String, Actio
     Ok(read.into_iter().map(|(k, _, f)| (k, f)).collect())
 }
 
+/// What `restored_actions` found.
+#[derive(Default)]
+struct Restored {
+    /// Action key -> body: one action per distinct (archive, diagnostics).
+    actions: BTreeMap<String, String>,
+    /// The (archive, diagnostics) each of those stands for.
+    by_bytes: BTreeMap<String, (String, String)>,
+    /// Archive -> every action that made it, with its diagnostics.
+    makers: BTreeMap<String, Vec<(String, String)>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sources {
+    Same,
+    Differ,
+    Unknown,
+}
+
+impl Restored {
+    /// Whether the warnings of `key` belong to other sources than this tree's. The bytes alone
+    /// do not say: on 2026-12-25 a line one lane had tried in ntkrnl-sys, in a function 92
+    /// bodies did not use, turned every tree red that restored one of them. They are left out
+    /// only if every action with them is proven to come from other source text, by each file's
+    /// hash, and another action with these bytes and the same settings comes from exactly this
+    /// tree's, so its warnings are the ones that count. Anything not proven keeps counting.
+    fn is_foreign(
+        &self,
+        key: &str,
+        lane: &Path,
+        store: &Path,
+        hashes: &mut HashMap<String, Option<String>>,
+    ) -> bool {
+        let Some((archive, record)) = self.by_bytes.get(key) else {
+            return false;
+        };
+        let (with, others): (Vec<_>, Vec<_>) =
+            self.makers[archive].iter().partition(|(_, r)| r == record);
+        let ours: Vec<_> = others
+            .iter()
+            .map(|(k, _)| sources(k, lane, store, hashes))
+            .filter(|(found, _)| *found == Sources::Same)
+            .map(|(_, settings)| settings)
+            .collect();
+        with.iter().all(|(k, _)| {
+            let (found, settings) = sources(k, lane, store, hashes);
+            found == Sources::Differ && ours.contains(&settings)
+        })
+    }
+}
+
+/// The workspace's own two files change whenever any crate comes or goes. What a body takes from
+/// them, its profiles and its part of the lock, is in the action's descriptor (the store
+/// refuses crates that inherit anything else, lints too), so they alone make no other sources.
+const WORKSPACE_FILES: [&str; 2] = ["sdk/lib/rust/Cargo.toml", "sdk/lib/rust/Cargo.lock"];
+
+/// How the sources an action was compiled from compare with this tree's, and the settings it
+/// was compiled with. `hashes` keeps this tree's files: Some(sha256), or None for one it does
+/// not have.
+fn sources(
+    key: &str,
+    lane: &Path,
+    store: &Path,
+    hashes: &mut HashMap<String, Option<String>>,
+) -> (Sources, Value) {
+    let unknown = (Sources::Unknown, Value::Null);
+    let path = store.join("v1/actions").join(format!("{key}.json"));
+    let action: Option<Value> =
+        fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok());
+    let Some(action) = action else {
+        return unknown;
+    };
+    let Some(files) = action["input_inventory"].as_object() else {
+        return unknown;
+    };
+    let mut verdict = if files.is_empty() { Sources::Unknown } else { Sources::Same };
+    for (file, facts) in files {
+        let Some(theirs) = facts["sha256"].as_str() else {
+            return unknown;
+        };
+        if !hashes.contains_key(file) {
+            let ours = match fs::read(lane.join(file)) {
+                Ok(b) => Some(format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(b))),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return unknown,
+            };
+            hashes.insert(file.clone(), ours);
+        }
+        if hashes[file].as_deref() != Some(theirs) && !WORKSPACE_FILES.contains(&file.as_str()) {
+            verdict = Sources::Differ;
+        }
+    }
+    let of = &action["descriptor"];
+    let settings = ["context", "lock", "profiles", "request", "resolver"];
+    (verdict, settings.iter().map(|k| of[k].clone()).collect())
+}
+
 /// The store actions behind cells the whole-cell cache restored. A hit runs no build script,
 /// so it binds no ref and its depfile names no OUT_DIR: without this a tree built from hits
 /// read 6-12 units here instead of about 3,000, and passed. The cache keeps the recorded
 /// depfile in `<exe>.cell-cache`; its store blobs are the bodies, and a blob's actions carry
 /// the diagnostics. Where several actions made the same bytes with different diagnostics,
-/// all of them count.
+/// all of them count, but for those `Restored::is_foreign` proves to be another tree's.
 fn restored_actions(
     lane: &Path,
     arch: &str,
@@ -600,7 +781,7 @@ fn restored_actions(
     local: &BTreeSet<String>,
     packages: &BTreeMap<String, PathBuf>,
     facts: Option<&Path>,
-) -> Result<BTreeMap<String, String>, String> {
+) -> Result<Restored, String> {
     static BLOB: OnceLock<Regex> = OnceLock::new();
     let blob = BLOB.get_or_init(|| Regex::new(r"/v1/blobs/sha256/../([0-9a-f]{64})").unwrap());
     let subdirs = |d: &Path| -> Vec<PathBuf> {
@@ -631,11 +812,12 @@ fn restored_actions(
         }
     }
     if blobs.is_empty() {
-        return Ok(BTreeMap::new());
+        return Ok(Restored::default());
     }
     // (blob, diagnostics) -> (action, body): one action per distinct record.
     let mut found: BTreeMap<(String, String), (String, String)> = BTreeMap::new();
     let mut named = BTreeSet::new();
+    let mut makers: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     for (key, (archive, body, record)) in action_facts(store, facts)? {
         let Some(archive) = archive.filter(|a| blobs.contains(a)) else {
             continue;
@@ -648,6 +830,7 @@ fn restored_actions(
             continue; // as for refs: built here this time, or not in this tree
         }
         let record = record.unwrap_or_default(); // empty: reported by the caller
+        makers.entry(archive.clone()).or_default().push((key.clone(), record.clone()));
         let entry = found
             .entry((archive, record))
             .or_insert_with(|| (key.clone(), body.clone()));
@@ -665,7 +848,12 @@ fn restored_actions(
             lost.join(", ")
         ));
     }
-    Ok(found.into_values().collect())
+    let mut restored = Restored { makers, ..Restored::default() };
+    for (bytes, (key, body)) in found {
+        restored.by_bytes.insert(key.clone(), bytes);
+        restored.actions.insert(key, body);
+    }
+    Ok(restored)
 }
 
 /// The warnings of bodies that restored cells built privately in the lane that recorded them
@@ -1075,10 +1263,13 @@ mod tests {
         // The ref index: refs newer than two seconds are read and not indexed; older ones
         // are answered from it while their stamp holds, and read again once it moves.
         let facts = root.join("facts");
+        // Said outright, not taken from the environment: inside a gate everything is read.
         let indexed = |facts: &Path| {
-            store_served_indexed(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(facts))
-                .unwrap()
-                .2
+            store_served_proving(
+                &lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(facts), false,
+            )
+            .unwrap()
+            .2
         };
         assert_eq!(indexed(&facts), 1);
         let index = ref_index_path(&facts, &store, &lane.to_string_lossy());
@@ -1119,6 +1310,48 @@ mod tests {
         assert_eq!(indexed(&facts), 2);
         fs::remove_file(&gone).unwrap();
         assert_eq!(indexed(&facts), 1);
+
+        // Refs under the names the store gives: another lane's is read once and then passed over
+        // by its name, unless `prove`; this lane's always counts, whatever became of the file.
+        let named = |lane: &Path, n: u32, c: &str, k: &str| {
+            let consumer = format!("cargo:{c}-cargo|{}|{c}-rust|[]|true|false", out(n, c));
+            let id = vibeos_build::artifact_store::canonical(&serde_json::json!([lane, consumer]));
+            let name = format!("{:x}.json", <sha2::Sha256 as sha2::Digest>::digest(id.unwrap()));
+            let text = serde_json::json!({"lane":lane,"action_key":k,"consumer":consumer});
+            write(&store.join("v1/refs").join(&name), &text.to_string());
+            name
+        };
+        let facts = root.join("facts2");
+        let go = |prove| {
+            store_served_proving(
+                &lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(&facts), prove,
+            )
+            .map(|r| r.2)
+        };
+        let theirs = named(&root.join("elsewhere"), 3, "nod", &key('b'));
+        assert_eq!(go(false), Ok(1));
+        fs::write(store.join("v1/refs").join(&theirs), "{ not json").unwrap();
+        assert_eq!((go(false), go(true)), (Ok(1), Ok(1)));
+        let ours = named(&lane, 3, "nod", &key('b'));
+        assert_eq!((go(false), go(true)), (Ok(2), Ok(2)));
+        let owners = || ref_owners::Owners::load(owners_path(&facts, &store));
+        let id = |name: &str| ref_owners::name_id(name).unwrap();
+        let me = ref_owners::lane_id(&lane.to_string_lossy());
+        assert_eq!(owners().owner(&id(&ours)), Some(&me));
+        assert!(owners().owner(&id(&theirs)).is_some_and(|o| *o != me));
+        for left in [&b"not this format"[..], b""] {
+            for f in fs::read_dir(facts.join("ref-owners-v1")).unwrap().flatten() {
+                fs::write(f.path(), left).unwrap();
+            }
+            assert_eq!(go(false), Ok(2));
+        }
+        // Nothing in the code can write a wrong owner; if one were there, `prove` finds it.
+        fs::remove_dir_all(&facts).unwrap();
+        owners().learn(vec![(id(&ours), ref_owners::lane_id("/x"))], 9, |_| true);
+        assert_eq!(go(false), Ok(1));
+        assert!(go(true).unwrap_err().contains("it is this one's"));
+        fs::remove_file(store.join("v1/refs").join(ours)).unwrap();
+        fs::remove_file(store.join("v1/refs").join(theirs)).unwrap();
         assert_eq!(sites.len(), 1);
         assert_eq!(
             (sites[0].path.as_str(), sites[0].line),
@@ -1312,6 +1545,98 @@ mod tests {
         write(&fp.join("invoked.timestamp"), "");
         let _ = time;
     }
+    #[test]
+    fn a_restored_bodys_warning_counts_unless_it_is_proven_to_be_another_trees() {
+        let root = temp();
+        let (lane, build, store) = (root.join("lane"), root.join("lane/build-amd64"), root.join("store"));
+        fs::create_dir_all(store.join("v1/refs")).unwrap();
+        fs::create_dir_all(&build).unwrap();
+        let source = "sdk/lib/rust/shared/src/lib.rs";
+        let sha = |t: &str| format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(t));
+        write(&lane.join(source), "ours");
+        // The cell is a hit: only its marker names the body's bytes.
+        let bytes = "ab".repeat(32);
+        write(
+            &lane.join("sdk/lib/rust/target/cell-link-v1-amd64-5/t/release/a.exe.cell-cache"),
+            &format!("a.exe: /s/v1/blobs/sha256/ab/{bytes}\n"),
+        );
+        let packages: BTreeMap<_, _> = [("body-rust".to_string(), lane.join("body"))].into();
+        // An action with these bytes: its sources, and whether it carries the warning.
+        let settings = std::cell::Cell::new("one");
+        let action = |key: char, sources: Value, warns: bool| {
+            let msg = r#"{"$message_type":"diagnostic","level":"warning","message":"x","code":{"code":"static_mut_refs"},"spans":[{"is_primary":true,"file_name":"shared/src/lib.rs","line_start":7,"column_start":9}]}"#;
+            let text = format!("{{\"unit\":\"{key}\",\"messages\":[{}]}}\n", if warns { msg } else { "" });
+            let id = sha(&text);
+            write(&store.join(format!("v1/blobs/sha256/{}/{id}", &id[..2])), &text);
+            write(
+                &store.join(format!("v1/actions/{}.json", key.to_string().repeat(64))),
+                &serde_json::json!({
+                    "configuration":{"effective_config":{"argv":["-p","body-rust"]}},
+                    "descriptor":{"profiles":settings.get()},
+                    "input_inventory":sources,
+                    "outputs":[{"role":"archive","sha256":bytes},{"role":"diagnostics","sha256":id}],
+                })
+                .to_string(),
+            );
+        };
+        let from = |text: &str| serde_json::json!({source: {"bytes": 4, "sha256": sha(text)}});
+        let sites = || {
+            store_served(&lane, &build, "amd64", &store, &BTreeSet::new(), &packages).unwrap().0.len()
+        };
+        // Ours is clean, the other tree's warns: green.
+        action('a', from("ours"), false);
+        action('b', from("theirs"), true);
+        assert_eq!(sites(), 0);
+        // A file this tree does not have is other sources too.
+        action('b', serde_json::json!({"sdk/lib/rust/shared/src/new.rs": {"sha256": sha("x")}}), true);
+        assert_eq!(sites(), 0);
+        // The workspace's crate list and lock are not a body's sources; its other files are.
+        let with_workspace = |text: &str| {
+            let mut files = from(text);
+            for f in WORKSPACE_FILES {
+                files[f] = serde_json::json!({"sha256": sha("another crate list")});
+            }
+            files
+        };
+        write(&lane.join(WORKSPACE_FILES[0]), "this tree's crate list");
+        action('a', with_workspace("ours"), false);
+        action('b', with_workspace("theirs"), true);
+        assert_eq!(sites(), 0);
+        action('b', with_workspace("ours"), true);
+        assert_eq!(sites(), 1);
+        // Ours is clean but was compiled with other settings: that may be why.
+        settings.set("two");
+        action('a', from("ours"), false);
+        settings.set("one");
+        action('b', from("theirs"), true);
+        assert_eq!(sites(), 1);
+        action('a', from("ours"), false);
+        assert_eq!(sites(), 0);
+        // Without the hash, or the list of sources, nothing is proven.
+        action('b', serde_json::json!({source: {"bytes": 4}}), true);
+        assert_eq!(sites(), 1);
+        for nothing in [Value::Null, serde_json::json!({})] {
+            action('b', nothing, true);
+            assert_eq!(sites(), 1);
+        }
+        // Ours warns, the other tree fixed it: red.
+        action('a', from("ours"), true);
+        action('b', from("theirs"), false);
+        assert_eq!(sites(), 1);
+        // Both warn, in one record: red.
+        action('b', from("theirs"), true);
+        assert_eq!(sites(), 1);
+        // No action left that is ours, so the other tree's is all there is: red.
+        fs::remove_file(store.join(format!("v1/actions/{}.json", "a".repeat(64)))).unwrap();
+        assert_eq!(sites(), 1);
+        // Clean again beside ours, and red once this tree is edited: then neither is ours.
+        action('a', from("ours"), false);
+        assert_eq!(sites(), 0);
+        write(&lane.join(source), "edited");
+        assert_eq!(sites(), 1);
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn warnings_of_bodies_restored_cells_built_privately_are_read_once() {
         let lane = temp();

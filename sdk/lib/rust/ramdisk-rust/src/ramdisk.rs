@@ -751,8 +751,8 @@ pub unsafe extern "system" fn RamdiskCreateRamdisk(
 
     /* Look at the disk type */
     if DiskType == RAMDISK_BOOT_DISK {
-        /* We only allow this as an early-init boot */
-        if KeLoaderBlock.is_null() {
+        /* We only allow this as an early-init boot. Only the kernel creates a boot disk */
+        if KeLoaderBlock.is_null() || (*Irp).RequestorMode != 0 {
             return STATUS_INVALID_PARAMETER;
         }
 
@@ -1164,12 +1164,59 @@ pub unsafe extern "system" fn RamdiskReadWriteReal(
     }
 }
 
+/* Whether the caller of this create request is the kernel, SYSTEM or an administrator */
+unsafe fn MayOpenBus(Irp: PIRP) -> bool {
+    use ntkrnl_sys::ddk;
+
+    if (*Irp).RequestorMode == 0 {
+        return true;
+    }
+
+    let AccessState = (*(*IoGetCurrentIrpStackLocation(Irp))
+        .Parameters
+        .Create
+        .SecurityContext)
+        .AccessState;
+    let mut Granted: ddk::ACCESS_MASK = 0;
+    let mut Status: NTSTATUS = STATUS_ACCESS_DENIED;
+    let mut Privileges: ddk::PPRIVILEGE_SET = core::ptr::null_mut();
+    let Allowed = ddk::SeAccessCheck(
+        core::ptr::addr_of!(crate::access::BUS_DEVICE)
+            .cast_mut()
+            .cast(),
+        core::ptr::addr_of_mut!((*AccessState).SubjectSecurityContext),
+        0,
+        FILE_READ_DATA | FILE_WRITE_DATA,
+        0,
+        core::ptr::addr_of_mut!(Privileges),
+        ddk::IoGetFileObjectGenericMapping(),
+        (*Irp).RequestorMode,
+        core::ptr::addr_of_mut!(Granted),
+        core::ptr::addr_of_mut!(Status),
+    );
+    if !Privileges.is_null() {
+        ddk::SeFreePrivileges(Privileges);
+    }
+    Allowed != 0
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn RamdiskOpenClose(
     DeviceObject: PDEVICE_OBJECT,
     Irp: PIRP,
 ) -> NTSTATUS {
     // RD_TRACE("[RAMDISK-DRV] OpenClose\r\n");
+    /* Only SYSTEM and Administrators may open the bus device */
+    if (*((*DeviceObject).DeviceExtension as PRAMDISK_BUS_EXTENSION)).Type == RamdiskBus
+        && (*IoGetCurrentIrpStackLocation(Irp)).MajorFunction as u32 == IRP_MJ_CREATE as u32
+        && !MayOpenBus(Irp)
+    {
+        (*Irp).IoStatus.Information = 0;
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_ACCESS_DENIED;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
+        return STATUS_ACCESS_DENIED;
+    }
+
     /* Complete the IRP */
     (*Irp).IoStatus.Information = 1;
     (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_SUCCESS;
@@ -1215,6 +1262,19 @@ pub unsafe extern "system" fn RamdiskReadWrite(
         IoCompleteRequest(Irp, IO_DISK_INCREMENT as i8);
         ReturnStatus = Status;
         return ReturnStatus;
+    }
+
+    /* A request must lie inside the disk */
+    if !crate::range::is_inside(
+        (*IoStackLocation).Parameters.Read.ByteOffset.QuadPart,
+        (*IoStackLocation).Parameters.Read.Length,
+        (*DeviceExtension).DiskLength.QuadPart,
+    ) {
+        Status = STATUS_INVALID_PARAMETER;
+        (*Irp).IoStatus.__bindgen_anon_1.Status = Status;
+        (*Irp).IoStatus.Information = 0;
+        IoCompleteRequest(Irp, IO_NO_INCREMENT as i8);
+        return Status;
     }
 
     /* See if we want to do this sync or async */
@@ -1327,11 +1387,8 @@ pub unsafe extern "system" fn RamdiskDeviceControl(
                     }
                 }
                 _ => {
-                    /* We don't handle anything else yet */
-                    crate::UNIMPLEMENTED_DBGBREAK!(
-                        b"FSCTL: 0x%lx is UNSUPPORTED!\n\0".as_ptr() as *const i8,
-                        (*IoStackLocation).Parameters.DeviceIoControl.IoControlCode,
-                    );
+                    /* The bus device takes this one request */
+                    break 'outer;
                 }
             }
         } else {
@@ -2460,8 +2517,8 @@ pub unsafe extern "system" fn RamdiskScsi(
 
     DeviceExtension = (*DeviceObject).DeviceExtension as PRAMDISK_BUS_EXTENSION;
 
-    /* Having a proper device is mandatory */
-    if (*DeviceExtension).State > RamdiskStateStopped {
+    /* Having a proper drive is mandatory */
+    if (*DeviceExtension).Type == RamdiskBus || (*DeviceExtension).State > RamdiskStateStopped {
         Status = STATUS_DEVICE_DOES_NOT_EXIST;
 
         /* CompleteIRP */

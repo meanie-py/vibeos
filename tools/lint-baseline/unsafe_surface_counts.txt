@@ -73,7 +73,7 @@ charmap-rust 47
 chcp-rust 1
 chkdsk-rust 6
 cicero-rust 2166
-classpnp-rust 455
+classpnp-rust 437
 clb-rust 9
 cleanmgr-rust 174
 clip-rust 3
@@ -166,7 +166,7 @@ devmgmt-rust 1
 devmgr-rust 462
 dhcpcsvc-rust 163
 dinput-rust 326
-disk-rust 130
+disk-rust 129
 diskpart-rust 143
 dllhost-rust 1
 dmband-rust 58
@@ -251,7 +251,7 @@ gendib-difftest 13
 generictable 51
 getopt-rust 16
 getuname-rust 2
-hal-rust 869
+hal-rust 868
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21
@@ -522,7 +522,7 @@ qmgr-rust 162
 quartz-rust 1320
 query-rust 7
 qwave-rust 12
-ramdisk-rust 43
+ramdisk-rust 44
 random 4
 rapps-rust 1786
 rapps_com-rust 2
@@ -530,6 +530,7 @@ rasadhlp-rust 7
 rasapi32-rust 60
 rasdlg-rust 9
 rasman-rust 7
+reactos-link 2
 reactos-rust 82
 recyclebin-rust 391
 reg-rust 86
@@ -582,8 +583,9 @@ schedsvc-rust 23
 schtasks-rust 18
 scrnsave-rust 8
 scrrun-rust 323
+scsi-sense 17
 scsidisk-rust 4
-scsiport-rust 158
+scsiport-rust 160
 sdbinst-rust 21
 sdhc-rust 44
 se-rust 263
@@ -692,7 +694,7 @@ ufatx-rust 1
 uiautomationcore-rust 780
 umandlg-rust 17
 umpnpmgr-rust 131
-uniata-rust 295
+uniata-rust 297
 uniprefix 20
 unorm-rust 7
 updspapi-rust 3
@@ -728,8 +730,8 @@ vbscript-rust 885
 verifier-rust 9
 version-rust 44
 vf-rust 4
-vfatlib-difftest 3
-vfatlib-rust 22
+vfatlib-difftest 4
+vfatlib-rust 28
 vfatxlib-rust 10
 vioblk-rust 58
 virtdisk-rust 15

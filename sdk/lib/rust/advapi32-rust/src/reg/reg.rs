@@ -332,6 +332,10 @@ unsafe fn CreateNestedKey(
     LocalObjectAttributes.ObjectName = core::ptr::addr_of_mut!(LocalKeyName);
     FullNameLength = (LocalKeyName.Length as ULONG) / core::mem::size_of::<u16>() as ULONG;
 
+    // The parents belong in the registry view the caller named. The C leaves the flags out, so a
+    // 64-bit program asking for a new key two levels down in the 32-bit view got "not found".
+    let view = samDesired & (KEY_WOW64_32KEY | KEY_WOW64_64KEY);
+
     LocalKeyHandle = core::ptr::null_mut();
 
     while Status == STATUS_OBJECT_NAME_NOT_FOUND {
@@ -346,7 +350,7 @@ unsafe fn CreateNestedKey(
 
         Status = NtCreateKey(
             core::ptr::addr_of_mut!(LocalKeyHandle),
-            KEY_CREATE_SUB_KEY,
+            KEY_CREATE_SUB_KEY | view,
             core::ptr::addr_of_mut!(LocalObjectAttributes),
             0,
             core::ptr::null_mut(),
@@ -385,7 +389,7 @@ unsafe fn CreateNestedKey(
 
         Status = NtCreateKey(
             core::ptr::addr_of_mut!(LocalKeyHandle),
-            KEY_CREATE_SUB_KEY,
+            KEY_CREATE_SUB_KEY | view,
             core::ptr::addr_of_mut!(LocalObjectAttributes),
             0,
             core::ptr::null_mut(),

@@ -219,6 +219,13 @@ bash ../tools/canon-run.sh cmake .          # Re-configure (from any build-*/ di
   normally. amd64 and arm64 have no published snapshot yet, so build those normally.
 - **After merging master, build warm** (plain `build --arch X`). Don't delete a build dir
   to re-seed it.
+- **Each cell's cargo sees only its own crates.** `tools/build-infra small-workspace -- cargo …`
+  binds a Cargo.toml and Cargo.lock cut to the cell's crate over the real ones, for that cargo
+  alone: loading all 1,600 members cost about a second per cargo call. Paths and settings stay
+  the same, so the bytes do too. The build script and what it starts read the real files. An
+  error naming `small workspace:` means the workspace holds something the cut doesn't know;
+  teach `tools/vibeos-build/src/small_workspace.rs`. `VIBEOS_SMALL_WORKSPACE=0` shows cargo
+  the whole workspace.
 - **The whole-cell cache** wraps every cargo cell (`tools/test-infra cell-cache`). An
   unchanged cell restores its `.exe` and depfile in about 0.1 s instead of running cargo.
   Each cell prints one stderr line: `cell-cache: <cell>.exe hit <key> (Ns)`, `miss,
@@ -301,10 +308,11 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The main sanctioned nightly user is the **i386 kernel** `*-cargo` cell: it needs
-`-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`. It *retires* with the i386 kernel.
-The i386 spec stubs (`tools/spec-stubs-core`) also build on it, until i386 user mode may assume SSE2.
+The one sanctioned nightly user is the **i386 spec stubs** (`tools/spec-stubs-core`): they
+need `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
+provides a no-SSE `core`), pinned in `.rust-nightly`, until i386 user mode may assume SSE2.
+The i386 kernel cells that also used it were deleted with the native i386 kernel
+(`cf86ca76914`, 2026-12-24).
 amd64/arm64 build the **builtin triples** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
@@ -393,9 +401,6 @@ bash qemu/run.sh --arch arm64 --gui            # GUI with virtio input
 
 # amd64 — LiveCD ISO boot
 bash qemu/run.sh --arch amd64                  # Serial console
-
-# i386 — LiveCD ISO boot
-bash qemu/run.sh --arch i386                   # Serial console
 
 # Common options
 bash qemu/run.sh --arch arm64 --debug          # Pause for GDB on :1234
@@ -926,8 +931,8 @@ above the actual count (hidden headroom); a new crate with no row is admitted, u
 an INFO line. After a burn-down, or to add a new crate's row, run `tools/vibeos-lint`'s `vibeos-lint --root . --update-unsafe-counts`
 (about 4 s) and commit the file.
 
-A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. hal's
-`--hal-pic`) is type-checked by `check-tooling`'s `rust:escape-hatch-flavors` check; when you add such
+A feature flavor that ships behind an escape hatch (no default build compiles it, e.g. ntoskrnl's
+`--lockdep`) is type-checked by `check-tooling`'s `rust:escape-hatch-flavors` check; when you add such
 an opt-out, add its (package, target, features) row to `ESCAPE_HATCH_FLAVORS` in
 `tools/vibeos-test/src/tooling.rs`, or it will rot unseen.
 
