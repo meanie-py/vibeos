@@ -543,6 +543,45 @@ impl Cache {
         fs::rename(&tmp, &dst)?;
         Ok(h)
     }
+    /// `put_blob` of a file: the blob shares the file's disk blocks where it can.
+    fn put_file(&self, src: &Path) -> Result<String> {
+        let bytes = fs::read(src)?;
+        let h = sha(&bytes);
+        let dst = self.blob(&h);
+        if !dst.is_file() {
+            fs::create_dir_all(dst.parent().unwrap())?;
+            let tmp = dst.with_extension(format!("tmp.{}", std::process::id()));
+            // Judged by the clone's own bytes: `src` may have changed since it was read.
+            if clone_file(&fs::File::open(src)?, &tmp)? && hash_file(&tmp)? == h {
+                fs::File::open(&tmp)?.sync_all()?;
+                fs::set_permissions(&tmp, fs::Permissions::from_mode(0o444))?;
+                fs::rename(&tmp, &dst)?;
+                return Ok(h);
+            }
+            let _ = fs::remove_file(&tmp);
+        }
+        self.put_blob(&bytes)
+    }
+    /// Blob `id` at `dst`, sharing its disk blocks where it can. A later write to `dst` gets
+    /// blocks of its own, so the blob stays as it is; a hard link would let it be changed.
+    fn restore(&self, dst: &Path, id: &str) -> Result<()> {
+        // Opened before it is read and checked: a blob is never written in place, so the same
+        // inode still under its name has the bytes that were checked.
+        let blob = fs::File::open(self.blob(id))?;
+        let bytes = self.read_blob(id)?;
+        if fs::read(dst).is_ok_and(|old| old == bytes) {
+            return Ok(());
+        }
+        fs::create_dir_all(dst.parent().unwrap())?;
+        let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
+        let same = blob.metadata()?.ino() == fs::metadata(self.blob(id))?.ino();
+        if !(same && clone_file(&blob, &tmp)?) {
+            fs::write(&tmp, bytes)?;
+        }
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
+        fs::rename(&tmp, dst)?;
+        Ok(())
+    }
     fn lists(&self, action: &str) -> Vec<(SystemTime, Vec<String>)> {
         let Ok(rd) = fs::read_dir(self.action_dir(action)) else { return vec![] };
         let mut v: Vec<_> = rd
@@ -597,19 +636,23 @@ fn touch(p: &Path) {
     }
 }
 
-/// Write `bytes` to `dst` unless it already holds exactly them (restat then sees the
-/// old mtime and prunes the edge's consumers).
-fn restore(dst: &Path, bytes: &[u8]) -> Result<()> {
-    if fs::read(dst).is_ok_and(|old| old == bytes) {
-        return Ok(());
+/// A new file `dst` that shares all disk blocks with `src` (a reflink). False, with the reason
+/// said once, where the file system cannot: the caller writes the bytes instead. Cell outputs
+/// lay on the disk once in the cache and once more in every tree (2026-12-25).
+fn clone_file(src: &fs::File, dst: &Path) -> Result<bool> {
+    use std::os::fd::AsRawFd;
+    let _ = fs::remove_file(dst);
+    let new = fs::File::options().write(true).create_new(true).open(dst)?;
+    // SAFETY: FICLONE takes the source's descriptor by value; both files are open.
+    if unsafe { libc::ioctl(new.as_raw_fd(), libc::FICLONE, src.as_raw_fd()) } == 0 {
+        return Ok(true);
     }
-    fs::create_dir_all(dst.parent().unwrap())?;
-    let tmp = dst.with_extension(format!("cellcache.{}", std::process::id()));
-    let _ = fs::remove_file(&tmp);
-    fs::write(&tmp, bytes)?;
-    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
-    fs::rename(&tmp, dst)?;
-    Ok(())
+    let why = std::io::Error::last_os_error();
+    drop(new);
+    fs::remove_file(dst)?;
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| eprintln!("cell-cache: {} does not share disk blocks with the cache ({why}): copied", dst.display()));
+    Ok(false)
 }
 
 fn run_chain(spec: &Spec) -> Result<i32> {
@@ -1076,12 +1119,11 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
             }
         }
         for (o, b) in spec.outs.iter().zip(&outs) {
-            let bytes = cache.read_blob(b)?;
             fs::create_dir_all(Path::new(o).parent().unwrap())?;
             // The marker holds the depfile as recorded, so a check can still see what the
             // restored one leaves out (vibeos-lint's rust_ub_deny reads the store blobs).
             fs::write(restored_marker(o), &text)?;
-            restore(Path::new(o), &bytes)?;
+            cache.restore(Path::new(o), b)?;
         }
         if let Some(dir) = restored_objs(spec) {
             if dir.exists() {
@@ -1090,7 +1132,7 @@ fn serve_with(spec: &Spec, cache: &Cache, roots: &Roots, env: &BTreeMap<String, 
             // Made even when empty: "this cell built no such archive" is an answer.
             fs::create_dir_all(&dir)?;
             for (id, name) in objs.iter().filter_map(|o| o.split_once('\t')) {
-                restore(&dir.join(name), &cache.read_blob(id)?)?;
+                cache.restore(&dir.join(name), id)?;
             }
         }
         // A fresh consumer has neither the producer's Cargo intermediates
@@ -1285,11 +1327,11 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
     };
     let mut blobs = vec![];
     for o in &spec.outs {
-        blobs.push(cache.put_blob(&fs::read(o)?)?);
+        blobs.push(cache.put_file(Path::new(o))?);
     }
     for a in objs {
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
-        blobs.push(format!("{}\t{name}", cache.put_blob(&fs::read(&a)?)?));
+        blobs.push(format!("{}\t{name}", cache.put_file(&a)?));
     }
     if needs_mark(spec, &dep_text) {
         blobs.push(format!("{}\t{BY_RECORD}", cache.put_blob(b"cargo\n")?));
@@ -1302,11 +1344,11 @@ fn record(spec: &Spec, cache: &Cache, roots: &Roots, scope: &Scope, action: &str
                        out/body-storage archive".into());
         }
         if let Some(stubs) = stubs_object(&found[0]) {
-            blobs.push(format!("{}\t{STUBS_OBJECT}", cache.put_blob(&fs::read(stubs)?)?));
+            blobs.push(format!("{}\t{STUBS_OBJECT}", cache.put_file(Path::new(&stubs))?));
         }
         for a in found {
             let name = a.file_name().unwrap().to_string_lossy().into_owned();
-            blobs.push(format!("{}\t{BODY_DIR}{name}", cache.put_blob(&fs::read(&a)?)?));
+            blobs.push(format!("{}\t{BODY_DIR}{name}", cache.put_file(&a)?));
         }
     }
     if let Some(rows) = private_warnings(spec, &dep_text, scope)? {
@@ -1374,6 +1416,60 @@ mod tests {
 
     fn roots(canon: &Path, real: Option<&Path>) -> Roots {
         Roots { canon: canon.to_string_lossy().into(), real: real.map(|r| r.to_string_lossy().into()) }
+    }
+
+    /// The physical start of each extent of `p`.
+    fn extents(p: &Path) -> Vec<u64> {
+        use std::os::fd::AsRawFd;
+        let f = fs::File::open(p).unwrap();
+        f.sync_all().unwrap();
+        // struct fiemap (32 bytes) and room for 64 struct fiemap_extent (56 bytes each).
+        let mut b = vec![0u64; 4 + 7 * 64];
+        b[1] = u64::MAX;
+        b[3] = 64;
+        const FS_IOC_FIEMAP: u64 = 0xC020_660B;
+        let rc = unsafe { libc::ioctl(f.as_raw_fd(), FS_IOC_FIEMAP as _, b.as_mut_ptr()) };
+        assert_eq!(rc, 0, "{}", std::io::Error::last_os_error());
+        let n = (b[2] >> 32) as usize;
+        (0..n).map(|i| b[4 + 7 * i + 1]).collect()
+    }
+
+    #[test]
+    fn tree_and_cache_share_disk_blocks_and_a_write_to_one_leaves_the_other() {
+        let t = tempfile::tempdir().unwrap();
+        let cache = Cache { dir: t.path().join("cells"), blind_wait: BLIND_WAIT };
+        let (made, back) = (t.path().join("made.exe"), t.path().join("deep/back.exe"));
+        let bytes: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+        fs::write(&made, &bytes).unwrap();
+        let can = clone_file(&fs::File::open(&made).unwrap(), &t.path().join("probe")).unwrap();
+        let id = cache.put_file(&made).unwrap();
+        // As old as can be: a restored file is dated now, not with the blob's date, or ninja
+        // would find it older than its inputs.
+        let blob = cache.blob(&id);
+        fs::File::open(&blob).unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+        let started = SystemTime::now() - Duration::from_secs(2);
+        cache.restore(&back, &id).unwrap();
+        assert!(fs::metadata(&back).unwrap().modified().unwrap() >= started);
+        assert_eq!((fs::read(&blob).unwrap(), fs::read(&back).unwrap()), (bytes.clone(), bytes.clone()));
+        assert_eq!(fs::metadata(&blob).unwrap().permissions().mode() & 0o777, 0o444);
+        assert_eq!(fs::metadata(&back).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_ne!(fs::metadata(&blob).unwrap().ino(), fs::metadata(&back).unwrap().ino());
+        if can {
+            assert_eq!(extents(&made), extents(&blob));
+            assert_eq!(extents(&blob), extents(&back));
+        } else {
+            eprintln!("no shared blocks on {}: only the copies were tested", t.path().display());
+        }
+        // Linking steps rewrite the output in place.
+        use std::io::{Seek, Write};
+        let mut f = fs::File::options().write(true).open(&back).unwrap();
+        f.seek(std::io::SeekFrom::Start(5000)).unwrap();
+        f.write_all(b"patched").unwrap();
+        assert!(cache.read_blob(&id).unwrap() == bytes, "the blob is untouched");
+        // A damaged blob is refused, not handed on.
+        fs::set_permissions(&blob, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::write(&blob, "other").unwrap();
+        assert!(cache.restore(&back, &id).is_err());
     }
 
     #[test]
