@@ -4,7 +4,6 @@
 // PURPOSE:     Program control routines
 // PROGRAMMERS: Casper S. Hornstrup (chorns@users.sourceforge.net)
 //              Vizzini (vizzini@plasmic.com)
-//
 // REVISIONS:
 //   CSH 01/08-2000 Created
 //   3 Oct 2003 Vizzini - Formatting and minor bugfixes
