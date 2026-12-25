@@ -19,10 +19,11 @@ that is gone comes from the tag that keeps it (C_TAG, or `--c-tag`), else from g
 A source found nowhere, or a row of the old queue whose file is no source any more, is an ERROR.
 
 Its PORT POINT is the commit that last REWROTE the Rust that owns it: the latest commit whose
-diff touches at least half the lines of that `.rs` (its creation always does). The `.rs` comes
+diff touches at least half the lines of that `.rs`, or else the one that created it. The `.rs` comes
 from the cohab registry (`tools/codegen cohab-registry`), else `<stem>.rs` inside the crate the
 flip comment names; with several, the EARLIEST port point wins, so drift is over- rather than
-undercounted.
+undercounted. Where neither works, tools/upstream-c-map.toml names the `.rs`, or says why we
+don't have the file at all; an entry of it that matches nothing is an ERROR.
 The drift is the non-merge upstream commits in `port..merge-base(HEAD, upstream)` that touch
 the C: commits the Rust was not translated from. Our own edits to dead C are never counted
 (they are not upstream ancestors). When neither names a `.rs`, the Rust is located by SYMBOLS:
@@ -71,6 +72,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cohab_census
 import source_walk
+
+try:
+    import tomllib  # type: ignore[reportMissingImports]
+except ModuleNotFoundError:
+    import tomli as tomllib  # type: ignore[reportMissingImports]
 
 REPO = cohab_census.REPO
 PATH_RE = re.compile(r"^#\s*(\$\{[A-Z_]+\}/)?([\w./+-]+\.(?:c|cpp|cc))\b")
@@ -306,10 +312,39 @@ def candidate_crates(c: str, texts: list[str], reg: dict[str, dict]) -> list[Pat
     return roots
 
 
+C_MAP = Path("tools/upstream-c-map.toml")
+
+
+@functools.cache
+def c_map() -> tuple[dict[str, str], dict[str, str]]:
+    """The hand-kept table: C file -> its `.rs`, and file or directory -> why we lack it."""
+    data = tomllib.loads((REPO / C_MAP).read_text())
+    located = {c: f"sdk/lib/rust/{rs}" for c, rs in data["located"].items()}
+    gone = sorted(rs for rs in located.values() if not (REPO / rs).is_file())
+    if gone:
+        raise DriftError(f"{C_MAP} names Rust that isn't there: {', '.join(gone)}")
+    return located, data["left_out"]
+
+
+def left_out(c: str, reasons: dict[str, str]) -> str | None:
+    """The table's entry (a file, or a directory with its "/") that covers `c`."""
+    return next((p for p in reasons if c == p or (p.endswith("/") and c.startswith(p))), None)
+
+
+def unused_entries(
+    located: dict[str, str], reasons: dict[str, str], sources: Iterable[str]
+) -> list[str]:
+    """Entries that match no upstream source: a typo, or a file upstream has dropped."""
+    names = set(sources)
+    used = {left_out(c, reasons) for c in names}
+    return sorted([c for c in located if c not in names] + [p for p in reasons if p not in used])
+
+
 def rust_files(
     c: str, texts: list[str], reg: dict[str, dict], text: Callable[[], str]
 ) -> tuple[list[str], str]:
-    """The `.rs` that owns `c` and how it was found: the registry's (`rust`), else
+    """The `.rs` that owns `c` and how it was found: the registry's (`rust`), else the one
+    tools/upstream-c-map.toml names (`map`), else
     `<stem>.rs` in a candidate crate (`rust`), else the files of a candidate crate that
     DEFINE the C's functions (`symbols`). Empty means UNLOCATED: the caller lists it
     rather than guess a port point (the CMake comment's date once hid CQueryAssociations'
@@ -318,6 +353,8 @@ def rust_files(
     files = [f for f in entry.get("rust_files") or [] if (REPO / f).is_file()]
     if files:
         return files, "rust"
+    if c in c_map()[0]:
+        return [c_map()[0][c]], "map"
     # `# loaddlg.cpp  # replaced by Rust (sdk/lib/rust/rapps-rust/src/rapps/loaddlg_cpp_h.rs)`:
     # the flip comment names the owner outright, as every port-cppapp module does. Without
     # this, rapps' certificate-pinning rework (7772194f8f2) went unlisted.
@@ -448,7 +485,8 @@ def files_defining(syms: set[str], index: dict[str, tuple[set[str], set[str]]]) 
 
 
 def port_point(rs: str) -> str | None:
-    """The latest commit that rewrote at least REWRITE_FRACTION of `rs`."""
+    """The latest commit that rewrote at least REWRITE_FRACTION of `rs`, else the one that
+    created it: a file that grew step by step, or came with a merge, has no such commit."""
     try:
         size = max(1, len((REPO / rs).read_text(errors="replace").splitlines()))
     except OSError:
@@ -463,7 +501,8 @@ def port_point(rs: str) -> str | None:
         numeric = len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit()
         if commit and numeric and int(parts[0]) + int(parts[1]) >= REWRITE_FRACTION * size:
             return commit  # newest first
-    return None
+    added = git("log", "-m", "--follow", "--diff-filter=A", "--format=%H", "--", rs).split()
+    return added[-1] if added else None
 
 
 _SHA_RE = re.compile(r"\b[0-9a-f]{9,40}\b")
@@ -600,10 +639,12 @@ changed AFTER its Rust was translated. **commits** are those upstream changes, n
 Comment- and whitespace-only commits are already filtered out ({cosmetic} of them).
 `<sha>(cited)` marks a commit the Rust cites by SHA as ported ({cited} of them): a claim
 someone looked, not proof the port is complete. Verify before setting `mirrored`.
-**dated** says how the Rust was found: `rust` (the registry or `<stem>.rs`) or `symbols`
+**dated** says how the Rust was found: `rust` (the registry or `<stem>.rs`), `map`
+(`tools/upstream-c-map.toml`, kept by hand) or `symbols`
 (the crate files that define the C's functions); either way the port point is the commit
 that last rewrote that `.rs`. UNLOCATED flips (no Rust found, so no port point) are listed
-at the end for someone to map by hand.
+at the end: what we may still lack. What we leave out on purpose is in the same table, with
+the reason, and not here.
 Method and caveats: the docstring of `tools/flipped_upstream_drift.py`.
 
 Upstream merge-base: `{base}`. {n} files, {lines} changed lines.
@@ -661,7 +702,8 @@ def emit_doc(doc: Path, rows: list[dict], base: str, unlocated: list[dict] | Non
         "Neither the cohab registry, `<stem>.rs`, nor a symbol search of the crate the flip "
         "names found the Rust, so there is no port point. The commits are every upstream change "
         "since the first Rust landed, so some may predate the port; files with none are left "
-        "out. Map each by hand (fix its flip comment or the registry) and regenerate.\n"
+        "out. For each, port it, or say in `tools/upstream-c-map.toml` where it is or why we "
+        "don't take it, and regenerate.\n"
     )
     if gone:
         out.append(
@@ -729,7 +771,12 @@ def run(a: argparse.Namespace) -> int:
     log = git("log", "--no-merges", "--no-renames", "--format=", "--name-only",
               f"{first_rust()}..{base}")  # fmt: skip
     touched = set(log.splitlines())
-    todo = [(c, cmakes) for c, cmakes in srcs.items() if c in touched]
+    located, reasons = c_map()
+    unused = unused_entries(located, reasons, srcs)
+    if unused:
+        raise DriftError(f"{C_MAP} has entries that match no source: {', '.join(unused)}")
+    skipped = {c: why for c in srcs if c in touched and (why := left_out(c, reasons))}
+    todo = [(c, cmakes) for c, cmakes in srcs.items() if c in touched and c not in skipped]
     with ThreadPoolExecutor(16) as ex:
         found = [r for r in ex.map(lambda s: drift(s[1], s[0], base, reg, c_tag), todo) if r]
     changed_third_party = sum(c in touched for c in third_party)
@@ -747,7 +794,8 @@ def run(a: argparse.Namespace) -> int:
     print(
         f"{gone} of the sources are no longer in our tree. Left out: {len(third_party)} "
         f"third-party files that upstream has and no CMake file of ours names "
-        f"({changed_third_party} changed), {len(prose)} names in comments that never were a file"
+        f"({changed_third_party} changed), {len(skipped)} changed files that "
+        f"{C_MAP} gives a reason for, {len(prose)} names in comments that never were a file"
     )
     if a.doc is not None:
         doc = a.doc if a.doc.is_absolute() else REPO / a.doc
