@@ -1213,6 +1213,32 @@ unsafe extern "C" fn MsgiUnicodeToAnsiMessage(
 ) -> BOOL {
     MsgiUnicodeToAnsiMessage_impl(hwnd, AnsiMsg, UnicodeMsg)
 }
+/// Zero bytes behind the ANSI copies of a message's text, as on Windows 11: programs do pass
+/// such text on to a wide function (Wine's own dialog test calls DefWindowProcW from an ANSI
+/// procedure), which then stops right behind it instead of reading on through the heap.
+const ANSI_COPY_PADDING: usize = 8;
+
+/// `RtlUnicodeStringToAnsiString` into a new string with that padding. `RtlFreeAnsiString` frees it.
+unsafe fn MsgiAnsiCopy(Ansi: &mut ANSI_STRING, Unicode: &mut UNICODE_STRING) -> bool {
+    let Size = RtlUnicodeStringToAnsiSize(Unicode);
+    if Size == 0 || Size > 0xffff {
+        return false;
+    }
+    let Buffer = RtlAllocateHeap(
+        GetProcessHeap(),
+        HEAP_ZERO_MEMORY,
+        (Size as usize + ANSI_COPY_PADDING) as SIZE_T,
+    ) as PCHAR;
+    if Buffer.is_null() {
+        return false;
+    }
+    RtlInitEmptyAnsiString(Ansi, Buffer, Size as USHORT);
+    let Copied = NT_SUCCESS(RtlUnicodeStringToAnsiString(Ansi, Unicode, 0));
+    if !Copied {
+        RtlFreeHeap(GetProcessHeap(), 0, Buffer as PVOID);
+    }
+    Copied
+}
 unsafe fn MsgiUnicodeToAnsiMessage_impl(hwnd: HWND, AnsiMsg: LPMSG, UnicodeMsg: LPMSG) -> BOOL {
     let mut AnsiString: ANSI_STRING = core::mem::zeroed();
     let mut UnicodeString: UNICODE_STRING = core::mem::zeroed();
@@ -1237,11 +1263,13 @@ unsafe fn MsgiUnicodeToAnsiMessage_impl(hwnd: HWND, AnsiMsg: LPMSG, UnicodeMsg: 
             }
             let CsA = RtlAllocateHeap(
                 GetProcessHeap(),
-                0,
+                HEAP_ZERO_MEMORY,
                 (core::mem::size_of::<CREATESTRUCTA>()
                     + core::mem::size_of::<MDICREATESTRUCTA>()
                     + NameSize as usize
-                    + ClassSize as usize) as SIZE_T,
+                    + ANSI_COPY_PADDING
+                    + ClassSize as usize
+                    + ANSI_COPY_PADDING) as SIZE_T,
             ) as *mut CREATESTRUCTA;
             if CsA.is_null() {
                 return 0;
@@ -1265,7 +1293,7 @@ unsafe fn MsgiUnicodeToAnsiMessage_impl(hwnd: HWND, AnsiMsg: LPMSG, UnicodeMsg: 
                 RtlInitUnicodeString(&mut UnicodeString, (*CsW).lpszClass);
                 RtlInitEmptyAnsiString(
                     &mut AnsiString,
-                    (pmdi_cs.add(1) as PCHAR).add(NameSize as usize),
+                    (pmdi_cs.add(1) as PCHAR).add(NameSize as usize + ANSI_COPY_PADDING),
                     ClassSize as USHORT,
                 );
                 Status = RtlUnicodeStringToAnsiString(&mut AnsiString, &mut UnicodeString, 0);
@@ -1328,7 +1356,7 @@ unsafe fn MsgiUnicodeToAnsiMessage_impl(hwnd: HWND, AnsiMsg: LPMSG, UnicodeMsg: 
                 return 1;
             }
             RtlInitUnicodeString(&mut UnicodeString, (*UnicodeMsg).lParam as PWSTR);
-            if !NT_SUCCESS(RtlUnicodeStringToAnsiString(&mut AnsiString, &mut UnicodeString, 1)) {
+            if !MsgiAnsiCopy(&mut AnsiString, &mut UnicodeString) {
                 return 0;
             }
             (*AnsiMsg).lParam = AnsiString.Buffer as LPARAM;
@@ -1341,11 +1369,7 @@ unsafe fn MsgiUnicodeToAnsiMessage_impl(hwnd: HWND, AnsiMsg: LPMSG, UnicodeMsg: 
         {
             if (*UnicodeMsg).lParam != 0 && listbox_has_strings((*AnsiMsg).hwnd) != 0 {
                 RtlInitUnicodeString(&mut UnicodeString, (*UnicodeMsg).lParam as PWSTR);
-                if !NT_SUCCESS(RtlUnicodeStringToAnsiString(
-                    &mut AnsiString,
-                    &mut UnicodeString,
-                    1,
-                )) {
+                if !MsgiAnsiCopy(&mut AnsiString, &mut UnicodeString) {
                     return 0;
                 }
                 (*AnsiMsg).lParam = AnsiString.Buffer as LPARAM;
@@ -1359,11 +1383,7 @@ unsafe fn MsgiUnicodeToAnsiMessage_impl(hwnd: HWND, AnsiMsg: LPMSG, UnicodeMsg: 
         {
             if (*UnicodeMsg).lParam != 0 && combobox_has_strings((*AnsiMsg).hwnd) != 0 {
                 RtlInitUnicodeString(&mut UnicodeString, (*UnicodeMsg).lParam as PWSTR);
-                if !NT_SUCCESS(RtlUnicodeStringToAnsiString(
-                    &mut AnsiString,
-                    &mut UnicodeString,
-                    1,
-                )) {
+                if !MsgiAnsiCopy(&mut AnsiString, &mut UnicodeString) {
                     return 0;
                 }
                 (*AnsiMsg).lParam = AnsiString.Buffer as LPARAM;
@@ -1378,22 +1398,14 @@ unsafe fn MsgiUnicodeToAnsiMessage_impl(hwnd: HWND, AnsiMsg: LPMSG, UnicodeMsg: 
             *cs = *((*UnicodeMsg).lParam as *mut MDICREATESTRUCTA);
             if !IS_ATOM((*cs).szClass) {
                 RtlInitUnicodeString(&mut UnicodeString, (*cs).szClass as LPCWSTR);
-                if !NT_SUCCESS(RtlUnicodeStringToAnsiString(
-                    &mut AnsiString,
-                    &mut UnicodeString,
-                    1,
-                )) {
+                if !MsgiAnsiCopy(&mut AnsiString, &mut UnicodeString) {
                     HeapFree(GetProcessHeap(), 0, cs as LPVOID);
                     return 0;
                 }
                 (*cs).szClass = AnsiString.Buffer;
             }
             RtlInitUnicodeString(&mut UnicodeString, (*cs).szTitle as LPCWSTR);
-            if !NT_SUCCESS(RtlUnicodeStringToAnsiString(
-                &mut AnsiString,
-                &mut UnicodeString,
-                1,
-            )) {
+            if !MsgiAnsiCopy(&mut AnsiString, &mut UnicodeString) {
                 if !IS_ATOM((*cs).szClass) {
                     RtlInitAnsiString(&mut AnsiString, (*cs).szClass);
                     RtlFreeAnsiString(&mut AnsiString);

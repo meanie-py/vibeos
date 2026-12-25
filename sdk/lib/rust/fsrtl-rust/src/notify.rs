@@ -1,6 +1,7 @@
 use ntkrnl_sys::globals::*;
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
+use ntkrnl_sys::driver_ddk::IoCompleteRequest;
 use ntkrnl_sys::ex::*;
 use ntkrnl_sys::interlocked::*;
 use ntkrnl_sys::mm::*;
@@ -68,20 +69,6 @@ const IRP_SYNCHRONOUS_PAGING_IO: u32 = 0x00000040;
 const SL_PENDING_RETURNED: u8 = 0x01;
 const FILE_ACTION_RENAMED_OLD_NAME: ULONG = 4;
 const TAG_NOTIFY_SYNC: u32 = u32::from_le_bytes(*b"FSNS"); // 'SNSF'
-
-#[cfg(target_arch = "x86")]
-extern "fastcall" {
-    fn IofCompleteRequest(irp: PIRP, priority_boost: i8);
-}
-#[cfg(not(target_arch = "x86"))]
-extern "C" {
-    fn IofCompleteRequest(irp: PIRP, priority_boost: i8);
-}
-
-#[inline(always)]
-unsafe fn IoCompleteRequest(irp: PIRP, priority_boost: i8) {
-    IofCompleteRequest(irp, priority_boost);
-}
 
 extern "system" {
     fn RtlxOemStringToUnicodeSize(string: PSTRING) -> u32;

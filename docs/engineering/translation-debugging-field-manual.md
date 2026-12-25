@@ -479,7 +479,10 @@ itself a translation), the in-crate definition, or the C prototype. **Guards:** 
 definition: vs the in-crate `#[no_mangle]` definition, the island, and for C returns the
 cohab/stub definitions; reports `RETURN NARROWED` for a pointer/8-byte definition read
 narrower and for a non-boolean word read as one byte; a merely narrower read elsewhere is not
-reported, since little-endian takes the low bytes), `extern_static_width` (statics over C
+reported, since little-endian takes the low bytes; `LINKED RETURN WIDTH` and `RETURN OF
+NOTHING` compare with the definition in ANOTHER crate of the same image, or of a DLL that
+exports the name, and say whether a caller reads the result: ps-rust tested a LONG that
+ntoskrnl-rust's PspClearCrossThreadFlag never returned), `extern_static_width` (statics over C
 `__asm__`-labelled data), `extern_arity` (parameter COUNT), `bool_width`, `varargs_spec_arity`.
 Scope the oracle to what the crate LINKS: kernel and user mode each have a `RegEnumValueW` and
 they are not the same function (win32k's takes 7 parameters, the Win32 one 8 — a global
@@ -5854,6 +5857,20 @@ one is why to check all by hand (first seen in `brfolder.cpp`).
   regeneration would have silently downgraded a correct file: when generator and shipped artifact
   disagree, diff before trusting the generator. Repo-wide 12 C++ structs hold `CComPtr`/`CStringW`/
   `CComHeapPtr` members and only one had a Rust port.
+- **`CComPtr` operations that lose half of what they do** (Explorer died at every double-click and at
+  the Run box, 2026-12-24; each bug hid the next). In C++ a copy adds a reference, `Release()`
+  also clears the pointer, and a container's `operator=` copies its storage. Written out by hand
+  they became: `CComPtr { p: raw }` for a copy (no AddRef: the menu kept freed extensions; call
+  AddRef first, or move the owner), `Release(*pCM)` without `*pCM = null` (the caller's
+  guard released the menu again), and `ptr::read(&list)` for `=` (two owners of one buffer; use
+  `clone()`). `CStringW s(MAKEINTRESOURCEW(id))` is the same kind of loss: it loads the string, while
+  `id as *mut u16` is a pointer to nothing. A ported `CStringW` must load from its own module
+  (`shell32_hInstance`), not `GetModuleHandleW(NULL)`, which is the program. **Symptoms:** a call into
+  the heap after the action already worked; heap damage in ntdll with typed text as a pointer; a
+  menu that never opens, with only `Got exception in hooked DefWindowProc` in the log. Page heap
+  (`GlobalFlag` = `0x02000000` under Image File Execution Options) moves the fault to the first
+  wrong use. Counting `Unhandled exception` misses deaths: csrss may end the program instead, so
+  count `(explorer.exe) status=0x` other than 0. Tests: modrun `shell32_refs`; the install test's clicks.
 - **A ported guard gets exactly ONE definition** (unlike an `extern` decl, re-declared per module 530
   times in shell32-rust). `CRegKeyHandleArray` (shfldr.h) was re-derived in `cfs_folder.rs` and
   `desktop_folder.rs`, both copies lost the destructor (up to 16 leaked HKEYs per right-click); a
@@ -8768,6 +8785,26 @@ the walk never enters build output, an OSError is unreadable *source*, and a sca
 returns a short list, which for a lint means "clean". The gate classifies a scanner that died as a
 CRASH rather than rendering findings.
 
+### A payload stalls with "last progress line: <none>" and serial.log ends mid-line
+
+The guest may be fine and the serial line broken. Windows' QEMU connects to our listener
+through the WSL localhost relay; if that connection closes, QEMU drops everything the guest
+prints and says nothing, and the guest runs on (its port still accepts every byte). In batch
+524 the 32-bit sweep reached its 20th program while the harness waited five minutes for a
+line and reported PAYLOAD_STALL. It was 1 of 933 kept boots, and who closed the connection
+was not recorded.
+
+The harness now reads on from `serial.copy`, which QEMU itself writes beside the staged
+media (`logfile=`; it goes on when the connection is gone), so nothing is missing. The run
+gets a `serial-copy` warning with the cause and the time; count those to see how often the
+connection fails. QEMU on Windows writes that file in text mode, one `\r` before each `\n`,
+which the reader takes out. Only if the copy cannot be used does the boot fail, at once, with
+`serial reader stopped` and the class `SERIAL_LOST`.
+`hang-cpustate.txt` has a `serial:` line for every hang: `reader running` with
+`tcp:... <-> ...` means the line stood and the silence is the guest's; `disconnected:` means
+it broke. By hand, ask QMP `query-chardev`. The debugcon file is no sign of life: it is
+copied when the VM stops and holds the boot loader's text.
+
 ### A rare unit-test failure in the HARNESS is a bug report, not noise - and the wall clock is not monotonic
 
 **Symptom.** `test_queue_is_fifo_by_arrival` failed ~1 run in 80, only under parallel load, 80/80
@@ -11258,6 +11295,28 @@ uniata, finding no PnP device, legacy-probed the same AHCI registers. Legacy IDE
 `UniAta_Inst` section; media/inf/CMakeLists.txt re-points the controller rows to it unless
 `VIBEOS_ATA_STACK` is on. install-smoke's `_check_one_storage_owner` fails any boot that starts
 uniata while pciide takes a PCI controller. **Repro:** `install-smoke --arch amd64-bios --target sata`.
+
+### IDE disks and the CD run in PIO, or data read by DMA is in doubt
+
+**Symptom.** The CD or an IDE disk is several times slower than the controller allows, or you suspect the
+transfer mode behind bad data. **Look first** at the line each drive prints at boot:
+`[UNIATA] ch=0 dev=1: WDMA2 on chip 8086:7010 (tested chip)`. PIO there means no DMA at all. "chip not
+tested, PIO" is on purpose: that controller's timing code has only been read, never run, so its drives
+stay in PIO. The boot option `/IDEDMA` (`VIBEOS_QEMU_IDEDMA=1` for a smoke) tries DMA there; use a disk
+with nothing important on it. Once `idesum` passes, add the chip to `TESTED_IDE` (uniata `dma_choice.rs`).
+**Cause, 2026-12.** A `break` lost in translation sent every known controller on into the "unknown chip"
+case, which leaves the drive in PIO. Nothing failed, so only a QEMU trace showed it
+(`-trace enable=ide_dma_cb` prints nothing in PIO). **Switch it off.** The boot option `/IDENODMA`
+keeps IDE drives in PIO and wins over `/IDEDMA`; `VIBEOS_QEMU_IDENODMA=1` sets it for a smoke, and for setup and the installed
+disk in install-smoke. AHCI is not affected. **Check the data.** The `idesum` payload writes and reads a
+raw disk with odd sizes and page-crossing buffers and reads the CD; boot the same disk with DMA, with
+`/IDENODMA`, and with DMA again, then let the host read it: `tools/payloads/idesum/mkdisk.py check`.
+**Error paths.** QEMU's `blkdebug` fails one request on a chosen sector: put the disk behind
+`driver=raw,file.driver=blkdebug,file.inject-error.0.event=read_aio,file.inject-error.0.errno=5,file.inject-error.0.sector=N,file.inject-error.0.once=on,file.image.driver=file,file.image.filename=...`
+with `rerror=report,werror=report`. **Lesson.** A passing run proves nothing until the trace shows the
+error fired: a first write test aimed at a sector that is only ever read, and passed.
+The PIIX4 needs `-machine x-south-bridge=piix4-isa`; a second IDE controller next to the PIIX3 claims the
+same ports, and the firmware then finds no CD.
 
 ### One driverless device stops every later device install: its wizard is on a hidden desktop
 

@@ -119380,7 +119380,7 @@ unsafe extern "system" {
     pub fn NtUserDestroyInputContext(hIMC: HIMC) -> BOOL;
 }
 unsafe extern "system" {
-    pub fn NtUserDestroyWindow(Wnd: HWND) -> BOOLEAN;
+    pub fn NtUserDestroyWindow(Wnd: HWND) -> BOOL;
 }
 unsafe extern "system" {
     pub fn NtUserDisableThreadIme(dwThreadID: DWORD) -> BOOL;
@@ -119764,7 +119764,7 @@ unsafe extern "system" {
     pub fn NtUserGetThreadState(Routine: DWORD) -> DWORD_PTR;
 }
 unsafe extern "system" {
-    pub fn NtUserGetTitleBarInfo(hwnd: HWND, pti: PTITLEBARINFO) -> BOOLEAN;
+    pub fn NtUserGetTitleBarInfo(hwnd: HWND, pti: PTITLEBARINFO) -> BOOL;
 }
 unsafe extern "system" {
     pub fn NtUserGetUpdateRect(hWnd: HWND, lpRect: LPRECTL, fErase: BOOL) -> BOOL;

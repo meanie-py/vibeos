@@ -302,7 +302,7 @@ pub unsafe extern "system" fn KsWriteFile(
     Status = IoCallDriver(DeviceObject, Irp);
 
     if Status == STATUS_PENDING {
-        if (*FileObject).Flags & 0x00000001 != 0 {
+        if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
             KeWaitForSingleObject(Event as _, _KWAIT_REASON_Executive, RequestorMode, 0u8, core::ptr::null_mut());
             Status = (*IoStatusBlock).__bindgen_anon_1.Status;
         }

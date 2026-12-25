@@ -430,12 +430,17 @@ pub fn check(repo: &Path, a: &Value) -> Result<Value> {
         );
         args["env"] = json!(env);
     }
-    // On trial: the check runs traced, and its receipt only says whether it would be skipped.
+    // The check runs traced, unless this lane may skip it on a receipt (tooling_trace.rs).
     // A fault of the trial's own never fails the check: it is said in the output instead.
     let mut trial = None;
     let mut fault = None;
     if let Some(root) = a["trace_root"].as_str().filter(|_| crate::tooling_trace::traced(label)) {
         match start_trial(Path::new(root), repo, label, a, &args) {
+            Ok((t, ..)) if t.skips().is_some() => {
+                let said = t.skips().unwrap_or_default();
+                t.skipped()?;
+                return Ok(json!({"returncode":0,"result":[label, true, said],"skipped":said}));
+            }
             Ok((t, argv, env)) => {
                 args["argv"] = json!(argv);
                 trial = Some((t, Instant::now(), env));
@@ -511,7 +516,7 @@ fn helper_needs(checks: &[Value], lookups: &[Value]) -> (bool, bool) {
 
 /// One worker per Cargo target directory. Keep the individual broker calls,
 /// results and output order, but never hold a slot waiting for our own Cargo.
-fn check_batches(repo: &Path, checks: &[Value]) -> Result<Vec<Vec<usize>>> {
+fn check_batches(repo: &Path, checks: &[Value], times: &Times) -> Result<Vec<Vec<usize>>> {
     let mut by_target = BTreeMap::new();
     let mut batches: Vec<Vec<usize>> = vec![];
     for (i, check) in checks.iter().enumerate() {
@@ -532,10 +537,95 @@ fn check_batches(repo: &Path, checks: &[Value]) -> Result<Vec<Vec<usize>>> {
         }
         batches[index].push(i);
     }
-    // Start the long binary equivalence check early. The result collector
-    // restores plan order independently of the worker schedule.
-    batches.sort_by_key(|batch| checks[batch[0]]["label"] != "pytest:tools/test_lint_findings_cache.py");
+    // The long ones first, or the run ends on one that a worker only reached after the short
+    // ones: two of the five longest stood at places 123 and 130 of 136 (2026-12-24). One that
+    // nobody has timed goes ahead of them all, once. The result collector restores plan order
+    // independently of the worker schedule.
+    let seconds = |batch: &Vec<usize>| -> f64 {
+        batch.iter().map(|&i| usual(times, s(&checks[i], "label", "")).unwrap_or(f64::INFINITY)).sum()
+    };
+    batches.sort_by(|a, b| seconds(b).total_cmp(&seconds(a)));
     Ok(batches)
+}
+
+/// The last seconds that each check took when it ran and passed, newest last, waiting for a
+/// slot included. Only the order of the checks comes from it, never whether one runs.
+type Times = BTreeMap<String, Vec<f64>>;
+const TIMES_KEPT: usize = 9;
+
+/// Beside the receipts, so all worktrees of the clone share it.
+fn times_file(repo: &Path) -> Result<PathBuf> {
+    Ok(receipts::root(repo)?.join("check-times"))
+}
+
+/// No file, or one that does not read, is no times: the checks then start in plan order.
+fn read_times(repo: &Path) -> Times {
+    let text = times_file(repo).ok().and_then(|p| std::fs::read(p).ok());
+    text.and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default()
+}
+
+/// The median of what `label` took lately.
+fn usual(times: &Times, label: &str) -> Option<f64> {
+    let mut v = times.get(label)?.clone();
+    v.sort_by(f64::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
+/// Adds this run's checks. Two runs that end together can lose one's times, which costs
+/// nothing but a sample; the file itself is always whole.
+fn keep_times(repo: &Path, stages: &[Value]) -> Result<()> {
+    let mut times = read_times(repo);
+    for st in stages.iter().filter(|st| st["detail"] == "executed" && st["status"] == "ok") {
+        let (Some(label), Some(seconds)) = (st["name"].as_str(), st["seconds"].as_f64()) else { continue };
+        let kept = times.entry(label.into()).or_default();
+        kept.push(seconds);
+        let old = kept.len().saturating_sub(TIMES_KEPT);
+        kept.drain(..old);
+    }
+    let path = times_file(repo)?;
+    let dir = path.parent().unwrap();
+    std::fs::create_dir_all(dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut tmp, &times).map_err(|e| Error::new(e.to_string()))?;
+    tmp.persist(path).map_err(|e| Error::new(e.to_string()))?;
+    Ok(())
+}
+
+#[test]
+fn checks_start_longest_first_by_what_they_took_lately() {
+    let t = tempfile::tempdir().unwrap();
+    let repo = t.path();
+    assert!(std::process::Command::new("git").args(["init", "-q"]).current_dir(repo).status().unwrap().success());
+    let checks = [
+        json!({"label":"short","cmd":["a"]}),
+        json!({"label":"half","cmd":["cargo","--target-dir","t"]}),
+        json!({"label":"long","cmd":["b"]}),
+        json!({"label":"other half","cmd":["cargo","--target-dir","t"]}),
+    ];
+    let order = || check_batches(repo, &checks, &read_times(repo)).unwrap();
+    assert_eq!(order(), [vec![0], vec![1, 3], vec![2]], "nothing timed: plan order");
+    let run = |rows: &[(&str, f64, &str, &str)]| {
+        let rows: Vec<Value> = rows.iter()
+            .map(|(n, t, detail, status)| json!({"name":n,"seconds":t,"detail":detail,"status":status}))
+            .collect();
+        keep_times(repo, &rows).unwrap()
+    };
+    let ran = |n, t| (n, t, "executed", "ok");
+    run(&[ran("short", 2.), ran("half", 60.), ran("other half", 60.)]);
+    assert_eq!(order(), [vec![2], vec![1, 3], vec![0]], "one nobody timed comes first");
+    // Neither a reused result nor a failed run says how long the check takes.
+    run(&[ran("long", 100.), ("short", 900., "reused", "ok"), ("short", 900., "executed", "fail")]);
+    assert_eq!(order(), [vec![1, 3], vec![2], vec![0]], "a batch counts as the sum of its checks");
+    run(&[ran("half", 900.)]);
+    run(&[ran("half", 60.)]);
+    assert_eq!(usual(&read_times(repo), "half"), Some(60.), "one slow run does not move it");
+    for _ in 0..TIMES_KEPT {
+        run(&[ran("long", 300.)]);
+    }
+    assert_eq!(read_times(repo)["long"], [300.; TIMES_KEPT]);
+    assert_eq!(order(), [vec![2], vec![1, 3], vec![0]], "the check got longer");
+    std::fs::write(times_file(repo).unwrap(), "torn").unwrap();
+    assert_eq!(order(), [vec![0], vec![1, 3], vec![2]]);
 }
 
 #[test]
@@ -544,9 +634,7 @@ fn binary_equivalence_uses_a_bounded_grant_without_xdist() {
     for jobs in [1, 8] {
         let plan = plan(&repo, &json!({"jobs":jobs})).unwrap();
         let checks = plan["checks"].as_array().unwrap();
-        let first = check_batches(&repo, checks).unwrap()[0][0];
-        let check = &checks[first];
-        assert_eq!(check["label"], "pytest:tools/test_lint_findings_cache.py");
+        let check = checks.iter().find(|c| c["label"] == "pytest:tools/test_lint_findings_cache.py").unwrap();
         assert_eq!(check["cpus"], jobs.min(3));
         assert!(!check["cmd"].as_array().unwrap().iter().any(|arg| arg == "-n"));
     }
@@ -561,7 +649,7 @@ fn cargo_batches_resolve_aliases_and_leave_other_jobs_independent() {
         json!({"cmd":["cargo", "test", "--target-dir",repo.join("src/../target")]}),
         json!({"cmd":["ruff", "check"]}),
     ];
-    assert_eq!(check_batches(repo, &checks).unwrap(), vec![vec![0, 2], vec![1], vec![3]]);
+    assert_eq!(check_batches(repo, &checks, &Times::new()).unwrap(), vec![vec![0, 2], vec![1], vec![3]]);
 }
 
 #[test]
@@ -659,7 +747,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         }
     }
     linter.transpose()?;
-    let batches = check_batches(repo, checks)?;
+    let batches = check_batches(repo, checks, &read_times(repo))?;
     let next = AtomicUsize::new(0);
     let outputs = Mutex::new(vec![]);
     std::thread::scope(|scope| {
@@ -733,7 +821,7 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         lines.push_str(&format!(
             "  {} {label:width$}{}\n",
             if warned { "⚠" } else if ok { "✓" } else { "✗" },
-            if warned { format!("  {}", s(st, "detail", "")) } else { String::new() }
+            if warned || st["skipped"] == true { format!("  {}", s(st, "detail", "")) } else { String::new() }
         ));
         if !ok {
             failed.push((
@@ -745,6 +833,10 @@ pub fn run(repo: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         if let Some(t) = r.get("timing") {
             timings.push(t.clone())
         }
+    }
+    // An order that cannot be kept is no reason to fail a check.
+    if let Err(e) = keep_times(repo, &stages) {
+        lines.push_str(&format!("The checks' times were not kept, so their order is older: {e}\n"));
     }
     if let Some(error) = receipt_error {
         log(&dir, "receipt-validation", &error)?;
@@ -842,6 +934,10 @@ fn execute(
             .collect()
     };
     let mut value = json!({"stage":{"name":if revalidate{format!("{label}:revalidation")}else{label.into()},"exit":out["returncode"].as_i64().unwrap_or(if ok{0}else{1}),"seconds":started.elapsed().as_secs_f64(),"status":if ok{"ok"}else{"fail"},"detail":if revalidate{"revalidated"}else if reused{"reused"}else{"executed"},"salient":salient},"output":output});
+    if out["skipped"].is_string() {
+        value["stage"]["detail"] = out["skipped"].clone();
+        value["stage"]["skipped"] = json!(true);
+    }
     // A check that passed is not failed for it, but it must be seen: every run would leave more.
     if let Some(why) = out["left_behind"].as_str() {
         if ok {

@@ -70,6 +70,13 @@ pub unsafe extern "system" fn EngDeleteDriverObj(
         }
     }
 
+    // The caller's own lock, if it says it holds one, plus ours. VMware's display driver
+    // passes bLocked without having locked the object, and Windows fails that call.
+    if (*pedo).baseobj.cExclusiveLock as u32 != if bLocked != 0 { 2 } else { 1 } {
+        GDIOBJ_vUnlockObject(pedo as POBJ);
+        return 0;
+    }
+
     (*pedo).drvobj.pFreeProc = None;
 
     if bLocked != 0 {

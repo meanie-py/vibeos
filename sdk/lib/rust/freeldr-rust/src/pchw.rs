@@ -249,7 +249,7 @@ unsafe fn DetectBiosFloppyPeripheral(ControllerKey: PCONFIGURATION_COMPONENT_DAT
         (*PartialResourceList).Count = 1;
 
         PartialDescriptor = core::ptr::addr_of_mut!((*PartialResourceList).PartialDescriptors[0]);
-        (*PartialDescriptor).Type = 8;
+        (*PartialDescriptor).Type = CmResourceTypeDeviceSpecific;
         (*PartialDescriptor).ShareDisposition = CmResourceShareUndetermined as u8;
         (*PartialDescriptor).u.DeviceSpecificData.DataSize = core::mem::size_of::<_CM_FLOPPY_DEVICE_DATA>() as ULONG;
 
@@ -329,7 +329,7 @@ unsafe fn DetectBiosFloppyController(BusKey: PCONFIGURATION_COMPONENT_DATA) -> P
     (*PartialDescriptor).u.Interrupt.Affinity = 0xFFFFFFFF;
 
     PartialDescriptor = (core::ptr::addr_of_mut!((*PartialResourceList).PartialDescriptors) as *mut _CM_PARTIAL_RESOURCE_DESCRIPTOR).add(2);
-    (*PartialDescriptor).Type = 3;
+    (*PartialDescriptor).Type = CmResourceTypeDma;
     (*PartialDescriptor).ShareDisposition = CmResourceShareUndetermined as u8;
     (*PartialDescriptor).Flags = 0;
     (*PartialDescriptor).u.Dma.Channel = 2;

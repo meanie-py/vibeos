@@ -36,7 +36,7 @@ extern "system" {
 }
 extern "C" {
 
-    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG);
+    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
     fn KeGetExceptionFrame(Thread: *mut _KTHREAD) -> PKEXCEPTION_FRAME;
     fn KeGetTrapFrame(Thread: *mut _KTHREAD) -> PKTRAP_FRAME;
 }
@@ -251,6 +251,18 @@ unsafe extern "system" fn PspUserThreadStartup(StartRoutine: PKSTART_ROUTINE, St
 }
 
 unsafe fn PspUnhandledExceptionInSystemThread(ExceptionPointers: *mut EXCEPTION_POINTERS) -> LONG {
+    let record = &*(*ExceptionPointers).ExceptionRecord;
+    DPRINT1!("PS: Unhandled Kernel Mode Exception Pointers = 0x%p\n", ExceptionPointers);
+    DPRINT1!(
+        "Code %x Addr %p Info0 %p Info1 %p Info2 %p Info3 %p\n",
+        record.ExceptionCode,
+        record.ExceptionAddress,
+        record.ExceptionInformation[0],
+        record.ExceptionInformation[1],
+        record.ExceptionInformation[2],
+        record.ExceptionInformation[3]
+    );
+
     KeBugCheckEx(
         SYSTEM_THREAD_EXCEPTION_NOT_HANDLED,
         (*(*ExceptionPointers).ExceptionRecord).ExceptionCode as ULONG_PTR,

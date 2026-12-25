@@ -1262,6 +1262,7 @@ unsafe fn IntWideCharToMultiByteCP(
     // As in IntMultiByteToWideCharCP. The mask: WC_DISCARDNS, WC_SEPCHARS, WC_DEFAULTCHAR,
     // WC_ERR_INVALID_CHARS, WC_COMPOSITECHECK, WC_NO_BEST_FIT_CHARS.
     if Flags & !0x6F0 != 0 {
+        // nolint: mask-vs-c (every WC_ flag, listed above; the C checks none)
         SetLastError(ERROR_INVALID_FLAGS as DWORD);
         return 0;
     }

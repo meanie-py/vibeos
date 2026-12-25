@@ -111,6 +111,7 @@ unsafe fn ExpGetTimeZoneId(
 
     Status = RtlQueryTimeZoneInformation(core::ptr::addr_of_mut!(ExpTimeZoneInfo));
     if Status < 0 {
+        DPRINT1!("RtlQueryTimeZoneInformation failed (Status 0x%08lx)\n", Status);
         return 0u8;
     }
 
@@ -124,6 +125,7 @@ unsafe fn ExpGetTimeZoneId(
             1u8,
         ) == 0u8
         {
+            DPRINT1!("RtlCutoverTimeToSystemTime for StandardDate failed\n");
             return 0u8;
         }
 
@@ -134,6 +136,7 @@ unsafe fn ExpGetTimeZoneId(
             1u8,
         ) == 0u8
         {
+            DPRINT1!("RtlCutoverTimeToSystemTime for DaylightDate failed\n");
             return 0u8;
         }
 
@@ -257,6 +260,7 @@ pub unsafe extern "system" fn ExRefreshTimeZoneInformation(
         core::ptr::addr_of_mut!(NewTimeZoneBias),
     );
     if Success == 0 {
+        DPRINT1!("ExpGetTimeZoneId failed\n");
         return 0u8;
     }
 
@@ -290,6 +294,7 @@ pub unsafe extern "C" fn ExpSetTimeZoneInformation(
 
     Status = RtlQueryTimeZoneInformation(core::ptr::addr_of_mut!(ExpTimeZoneInfo));
     if Status < 0 {
+        DPRINT1!("RtlQueryTimeZoneInformation failed (Status 0x%08lx)\n", Status);
         return 0u8 as NTSTATUS;
     }
 
@@ -307,6 +312,7 @@ pub unsafe extern "C" fn ExpSetTimeZoneInformation(
         core::ptr::addr_of_mut!(NewTimeZoneBias),
     );
     if Success == 0 {
+        DPRINT1!("ExpGetTimeZoneId failed\n");
         return STATUS_UNSUCCESSFUL;
     }
 
@@ -392,6 +398,7 @@ pub unsafe extern "system" fn NtSetSystemTime(
     }
 
     if SeSinglePrivilegeCheck(SeSystemtimePrivilege, PreviousMode) == 0 {
+        DPRINT1!("NtSetSystemTime: Caller requires the SeSystemtimePrivilege privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 

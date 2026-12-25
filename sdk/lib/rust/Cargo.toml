@@ -680,6 +680,7 @@ members = [
     "conime-cargo",
     "bootok-cargo",
     "schannel-tls-difftest",
+    "vfatlib-difftest",
     "dns-wire",
     "dns-wire-difftest",
     "portcls-rust",
@@ -812,6 +813,7 @@ members = [
     "nlssort-rust",
     # The character cells of blue.sys's text screen: every write clipped to the memory it has.
     "textscreen-rust",
+    "bootfb-rust",
     "wcwidth-rust",
     "conutils-h",
     "atlclasses-rust",

@@ -245,6 +245,7 @@ pub unsafe extern "C" fn create_mbcinfo(cp: i32, lcid: LCID, old_mbcinfo: pthrea
 
     // Windows' CRT has its own Johab ranges, which add 0x81-0x83 and 0xd8 to the code page's.
     if newcp == 1361 && cpi.MaxCharSize == 2 {
+        // nolint: assign-literal-vs-c (Windows 11's Johab ranges, which the C lacks)
         cpi.LeadByte = [0x81, 0xd3, 0xd8, 0xde, 0xe0, 0xf9, 0, 0, 0, 0, 0, 0];
     }
     bytes = cpi.LeadByte.as_mut_ptr();

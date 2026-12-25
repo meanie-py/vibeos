@@ -84,6 +84,7 @@ extern "C" {
 }
 
 extern "system" {
+    fn ExpWnfExitProcess(Process: PVOID);
     fn DbgPrompt(prompt: PCHAR, response: PCHAR, length: ULONG) -> ULONG;
     fn KeBugCheck(code: ULONG);
     fn ExFreePool(ptr: PVOID);
@@ -101,8 +102,8 @@ extern "system" {
     fn PsGetCurrentProcess() -> PEPROCESS;
 }
 extern "C" {
-    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG);
-    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG);
+    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG) -> LONG;
+    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG) -> LONG;
 }
 
 // PspW32ProcessCallout and PspW32ThreadCallout are function pointer VARIABLES
@@ -842,6 +843,7 @@ unsafe fn PspExitThread(exit_status: NTSTATUS) {
 
         if !(*(current_process as *mut _EPROCESS)).VdmObjects.is_null() {}
 
+        ExpWnfExitProcess(current_process.cast());
         ObKillProcess(current_process);
 
         if !(*(current_process as *mut _EPROCESS)).SectionObject.is_null() {

@@ -2596,17 +2596,17 @@ pub unsafe extern "system" fn AtapiChipInit(
                         }
                     } else {
                         if c == CHAN_NOT_SPECIFIED {
-                            c = 0;
-                            while c < (*deviceExtension).NumberChannels {
-                                let unit01 = (c & 1) as ULONG_PTR;
-                                let unit10 = (c & 2) as ULONG_PTR;
+                            // Its own counter: c still has to say "whole controller"
+                            // for the interrupt enable below.
+                            for ch in 0..(*deviceExtension).NumberChannels {
+                                let unit01 = (ch & 1) as ULONG_PTR;
+                                let unit10 = (ch & 2) as ULONG_PTR;
                                 if (ChipFlags & SIINOSATAIRQ) != 0 {
                                     AtapiWritePortEx4(core::ptr::null_mut(),
                                         &mut (*deviceExtension).BaseIoAddressSATA_0 as *mut _
                                             as ULONGIO_PTR,
                                         (0x148 + (unit01 << 7) + (unit10 << 8)) as ULONG, 0);
                                 }
-                                c += 1;
                             }
                         } else {
                             let unit01 = (c & 1) as ULONG_PTR;

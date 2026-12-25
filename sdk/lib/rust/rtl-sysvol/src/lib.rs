@@ -427,7 +427,7 @@ unsafe fn RtlpSysVolTakeOwnership(
         ObjectAttributes.Length = core::mem::size_of::<_OBJECT_ATTRIBUTES>() as u32;
         ObjectAttributes.RootDirectory = core::ptr::null_mut();
         ObjectAttributes.ObjectName = DirectoryPath;
-        ObjectAttributes.Attributes = 0;
+        ObjectAttributes.Attributes = 0; // nolint: assign-literal-vs-c (InitializeObjectAttributes; the C's name is a privilege's Attributes)
         ObjectAttributes.SecurityDescriptor = SecurityDescriptor;
         ObjectAttributes.SecurityQualityOfService = core::ptr::null_mut();
 

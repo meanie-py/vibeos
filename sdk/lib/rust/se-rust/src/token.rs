@@ -208,12 +208,6 @@ const TOKEN_QUERY: ACCESS_MASK = 0x8;
 const TOKEN_IMPERSONATE: ACCESS_MASK = 0x4;
 const THREAD_QUERY_INFORMATION: ACCESS_MASK = 0x40;
 const THREAD_IMPERSONATE: ACCESS_MASK = 0x100;
-// 0x1F03FF = STANDARD_RIGHTS_REQUIRED|SYNCHRONIZE|0x3FF. xdk/pstypes.h picks this
-// under `#if (NTDDI_VERSION >= NTDDI_VISTA) ... #else`, and this tree builds
-// -D_WIN32_WINNT=0x502 (Server 2003), so the PRE-Vista branch is the live one. The
-// Vista value 0x1FFFFF asks for 0xFC00 of thread rights the object's GENERIC_MAPPING
-// does not grant, which an open would refuse rather than silently narrow.
-const THREAD_ALL_ACCESS: ACCESS_MASK = 0x1F03FF;
 const SECURITY_DESCRIPTOR_REVISION: ULONG = 1;
 
 const TOKEN_HAS_TRAVERSE_PRIVILEGE: ULONG = 0x1;
@@ -280,6 +274,7 @@ pub unsafe extern "C" fn SepCreateTokenLock(token: PTOKEN) -> NTSTATUS {
         TAG_SE_TOKEN_LOCK,
     ) as *mut ERESOURCE;
     if (*token).TokenLock.is_null() {
+        DPRINT1!("SepCreateTokenLock(): Failed to allocate memory!\n");
         return STATUS_INSUFFICIENT_RESOURCES;
     }
     ExInitializeResourceLite((*token).TokenLock);
@@ -444,6 +439,7 @@ unsafe fn SepImpersonateAnonymousToken(
         &mut include_everyone_value_data,
     );
     if status < 0 {
+        DPRINT1!("SepRegQueryHelper(): Failed to query the registry value (Status 0x%lx)\n", status);
         return status;
     }
 
@@ -460,17 +456,20 @@ unsafe fn SepImpersonateAnonymousToken(
         previous_mode,
     );
     if status < 0 {
+        DPRINT1!("SepImpersonateAnonymousToken(): Couldn't be able to use the token, bail out...\n");
         return status;
     }
 
     let process_token =
         PsReferencePrimaryToken(PsGetCurrentProcess() as *mut _EPROCESS);
     if process_token.is_null() {
+        DPRINT1!("SepImpersonateAnonymousToken(): Couldn't be able to get the process' primary token, bail out...\n");
         ObDereferenceObject(token_to_impersonate as PVOID);
         return STATUS_UNSUCCESSFUL;
     }
 
     if SeTokenIsRestricted(process_token) != 0 {
+        DPRINT1!("SepImpersonateAnonymousToken(): The process is restricted, can't do anything. Bail out...\n");
         PsDereferencePrimaryToken(process_token);
         ObDereferenceObject(token_to_impersonate as PVOID);
         return STATUS_ACCESS_DENIED;
@@ -490,6 +489,7 @@ unsafe fn SepImpersonateAnonymousToken(
         SecurityImpersonation,
     );
     if status < 0 {
+        DPRINT1!("SepImpersonateAnonymousToken(): Failed to impersonate, bail out...\n");
         ObDereferenceObject(token_to_impersonate as PVOID);
         return status;
     }
@@ -642,6 +642,7 @@ pub unsafe extern "C" fn SepRebuildDynamicPartOfToken(
             TAG_TOKEN_DYNAMIC,
         );
         if new_dynamic_part.is_null() {
+            DPRINT1!("SepRebuildDynamicPartOfToken(): Insufficient resources to allocate new dynamic part!\n");
             return STATUS_INSUFFICIENT_RESOURCES;
         }
 
@@ -857,6 +858,7 @@ unsafe fn SepOpenThreadToken(
             &mut token_handle,
         );
         if status < 0 {
+            DPRINT1!("Failed to open the thread's token object (Status 0x%lx)\n", status);
             return status;
         }
         *opened_token_handle = token_handle;
@@ -873,16 +875,19 @@ unsafe fn SepOpenThreadToken(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference the object thread (Status 0x%lx)\n", status);
         return status;
     }
 
     if thread != thread2 {
+        DPRINT1!("One of the threads aren't the same (original thread 0x%p, thread 0x%p)\n", thread, thread2);
         ObDereferenceObject(thread2 as PVOID);
         return STATUS_OBJECT_TYPE_MISMATCH;
     }
 
     let primary_token = PsReferencePrimaryToken((*thread2).ThreadsProcess);
     if primary_token.is_null() {
+        DPRINT1!("Failed to reference the primary token of thread\n");
         ObDereferenceObject(thread2 as PVOID);
         return STATUS_NO_TOKEN;
     }
@@ -894,6 +899,7 @@ unsafe fn SepOpenThreadToken(
         primary_token as PVOID,
     );
     if status < 0 {
+        DPRINT1!("Failed to create an impersonation token DACL (Status 0x%lx)\n", status);
         ObDereferenceObject(thread2 as PVOID);
         return status;
     }
@@ -904,6 +910,7 @@ unsafe fn SepOpenThreadToken(
         SECURITY_DESCRIPTOR_REVISION,
     );
     if status < 0 {
+        DPRINT1!("Failed to create a security descriptor (Status 0x%lx)\n", status);
         ExFreePoolWithTag(dacl as PVOID, TAG_ACL);
         ObDereferenceObject(thread2 as PVOID);
         return status;
@@ -916,6 +923,7 @@ unsafe fn SepOpenThreadToken(
         0u8,
     );
     if status < 0 {
+        DPRINT1!("Failed to set the DACL to the security descriptor (Status 0x%lx)\n", status);
         ExFreePoolWithTag(dacl as PVOID, TAG_ACL);
         ObDereferenceObject(thread2 as PVOID);
         return status;
@@ -940,6 +948,7 @@ unsafe fn SepOpenThreadToken(
         &mut new_token,
     );
     if status < 0 {
+        DPRINT1!("Failed to duplicate the token (Status 0x%lx)\n", status);
         ExFreePoolWithTag(dacl as PVOID, TAG_ACL);
         ObDereferenceObject(thread2 as PVOID);
         return status;
@@ -956,6 +965,7 @@ unsafe fn SepOpenThreadToken(
         &mut token_handle,
     );
     if status < 0 {
+        DPRINT1!("Failed to insert the token object (Status 0x%lx)\n", status);
         ExFreePoolWithTag(dacl as PVOID, TAG_ACL);
         ObDereferenceObject(new_token as PVOID);
         ObDereferenceObject(thread2 as PVOID);
@@ -972,6 +982,7 @@ unsafe fn SepOpenThreadToken(
         impersonation_level,
     );
     if status < 0 {
+        DPRINT1!("Failed to impersonate the client (Status 0x%lx)\n", status);
         ObCloseHandle(token_handle, previous_mode);
         ObDereferenceObject(new_token as PVOID);
         ObDereferenceObject(thread2 as PVOID);
@@ -1129,6 +1140,7 @@ unsafe extern "system" fn SepDeleteToken(object_body: PVOID) {
     if !(*access_token).LogonSession.is_null() {
         let status = SepRmRemoveLogonSessionFromToken(access_token);
         if status < 0 {
+            DPRINT1!("SepDeleteToken(): Failed to remove the logon session from token (Status: 0x%lx)\n", status);
             return;
         }
     }
@@ -1547,6 +1559,7 @@ pub unsafe extern "system" fn SeTokenCanImpersonate(
     }
 
     if impersonation_level > (*token_to_impersonate).ImpersonationLevel {
+        DPRINT1!("Cannot impersonate a client above the permitted impersonation level!\n");
         SepReleaseTokenLock(token_to_impersonate);
         SepReleaseTokenLock(process_token);
         return 0u8;
@@ -1562,12 +1575,14 @@ pub unsafe extern "system" fn SeTokenCanImpersonate(
             (*(*token_to_impersonate).UserAndGroups.offset(0)).Sid,
         ) == 0
         {
+            DPRINT1!("Server and client aren't the same user!\n");
             SepReleaseTokenLock(token_to_impersonate);
             SepReleaseTokenLock(process_token);
             return 0u8;
         }
 
         if SeTokenIsRestricted(process_token as PVOID) != SeTokenIsRestricted(token_to_impersonate as PVOID) {
+            DPRINT1!("Attempting to impersonate a less restricted client token, bail out!\n");
             SepReleaseTokenLock(token_to_impersonate);
             SepReleaseTokenLock(process_token);
             return 0u8;
@@ -1609,6 +1624,7 @@ pub unsafe extern "system" fn NtOpenThreadTokenEx(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("Failed to reference the object thread (Status 0x%lx)\n", status);
         return status;
     }
 
@@ -1627,6 +1643,7 @@ pub unsafe extern "system" fn NtOpenThreadTokenEx(
     }
 
     if impersonation_level == SecurityAnonymous {
+        DPRINT1!("The thread token has anonymous security, can't open it\n");
         PsDereferenceImpersonationToken(token);
         ObDereferenceObject(thread as PVOID);
         return STATUS_CANT_OPEN_ANONYMOUS;
@@ -1666,6 +1683,7 @@ pub unsafe extern "system" fn NtOpenThreadTokenEx(
     ObDereferenceObject(thread as PVOID);
 
     if status < 0 {
+        DPRINT1!("Failed to open the thread's token (Status 0x%lx)\n", status);
         return status;
     }
 
@@ -1714,6 +1732,7 @@ pub unsafe extern "system" fn NtCompareTokens(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("ObReferenceObjectByHandle() failed (Status 0x%lx)\n", status);
         return status;
     }
     // SAFETY: the successful handle lookup transferred one reference.
@@ -1731,6 +1750,7 @@ pub unsafe extern "system" fn NtCompareTokens(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("ObReferenceObjectByHandle() failed (Status 0x%lx)\n", status);
         drop(first_token);
         return status;
     }
@@ -1775,6 +1795,7 @@ pub unsafe extern "system" fn NtImpersonateAnonymousToken(
         core::ptr::null_mut(),
     );
     if status < 0 {
+        DPRINT1!("NtImpersonateAnonymousToken(): Failed to reference the object (Status 0x%lx)\n", status);
         return status;
     }
     // SAFETY: the successful handle lookup transferred one reference.
@@ -1783,6 +1804,9 @@ pub unsafe extern "system" fn NtImpersonateAnonymousToken(
     };
 
     let status = SepImpersonateAnonymousToken(thread.as_ptr(), previous_mode);
+    if status < 0 {
+        DPRINT1!("NtImpersonateAnonymousToken(): Failed to impersonate the token (Status 0x%lx)\n", status);
+    }
 
     drop(thread);
     status

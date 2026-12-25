@@ -242,6 +242,9 @@ pub mod smoke_markers_pinned;
 pub mod verify_svc_numbering;
 pub mod verify_tables;
 pub mod verify_ucrtbase_cohab;
+pub mod assign_literal_vs_c;
+pub mod case_vs_c;
+pub mod mask_vs_c;
 
 /// Every source rule, in the order `check` runs and reports them. This list IS check's
 /// stage order for both doors (Python's `lints.source_lint_specs` reads it through
@@ -987,6 +990,18 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // tools/vibeos-lint/src/rules/compare_const_vs_c.rs): crypt32's CertAddStoreToCollection
         // compared the store type with E_INVALIDARG for StoreTypeCollection.
         Box::new(compare_const_vs_c::CompareConstVsC),
+        // A bare number assigned or compared where the C twin names a constant of another value
+        // (native Rust rule, tools/vibeos-lint/src/rules/assign_literal_vs_c.rs): PspExitThread
+        // sent LPC type 4 for LPC_CLIENT_DIED, 6, and csrss kept every ended thread.
+        Box::new(assign_literal_vs_c::AssignLiteralVsC),
+        // A bare mask that is none of the bits the C twin uses on that field (native Rust rule,
+        // tools/vibeos-lint/src/rules/mask_vs_c.rs): PspDeleteProcess tested CreateReported for
+        // HasAddressSpace, FsRtlCheckOplock IRP_NOCACHE for IRP_PAGING_IO.
+        Box::new(mask_vs_c::MaskVsC),
+        // A C `case` the Rust's numeric match arms left out (native Rust rule,
+        // tools/vibeos-lint/src/rules/case_vs_c.rs): ConsoleControlDispatcher took 6, shutdown, for
+        // the last close.
+        Box::new(case_vs_c::CaseVsC),
         // A DEVICE_OBJECT pointer cast to a device-extension type for the C's ->DeviceExtension
         // (native Rust rule, tools/vibeos-lint/src/rules/devobj_as_extension.rs): six classpnp sites
         // wrote the release-queue spinlock into the device object. Gated at zero.

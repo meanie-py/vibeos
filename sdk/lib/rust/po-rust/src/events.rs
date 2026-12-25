@@ -233,6 +233,7 @@ pub unsafe extern "system" fn PopGetSysButtonInner(
         );
         IoCallDriver(device_object, irp);
     } else {
+        DPRINT1!("IoBuildDeviceIoControlRequest() failed\n");
         ExFreePoolWithTag(sys_button_context as PVOID, 0x49574F50);
     }
 
@@ -321,6 +322,7 @@ unsafe fn PopAddRemoveSysCapsCallbackInner(
             0,
         );
         if status < 0 {
+            DPRINT1!("ZwOpenFile() failed with status 0x%08lx\n", status);
             return status;
         }
         status = ObReferenceObjectByHandle(
@@ -332,6 +334,7 @@ unsafe fn PopAddRemoveSysCapsCallbackInner(
             core::ptr::null_mut(),
         );
         if status < 0 {
+            DPRINT1!("ObReferenceObjectByHandle() failed with status 0x%08lx\n", status);
             ZwClose(file_handle);
             return status;
         }
@@ -351,6 +354,7 @@ unsafe fn PopAddRemoveSysCapsCallbackInner(
             &mut io_status_block,
         );
         if irp.is_null() {
+            DPRINT1!("IoBuildDeviceIoControlRequest() failed\n");
             ZwClose(file_handle);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
@@ -369,6 +373,7 @@ unsafe fn PopAddRemoveSysCapsCallbackInner(
             );
         }
         if status < 0 {
+            DPRINT1!("Sending IOCTL_GET_SYS_BUTTON_CAPS failed with status 0x%08x\n", status);
             ZwClose(file_handle);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
@@ -391,6 +396,7 @@ unsafe fn PopAddRemoveSysCapsCallbackInner(
             0x49574F50,
         ) as PSYS_BUTTON_CONTEXT;
         if sys_button_context.is_null() {
+            DPRINT1!("ExAllocatePoolWithTag() failed\n");
             ZwClose(file_handle);
             return STATUS_INSUFFICIENT_RESOURCES;
         }
@@ -398,6 +404,7 @@ unsafe fn PopAddRemoveSysCapsCallbackInner(
         (*sys_button_context).WorkItem = IoAllocateWorkItem(device_object);
         (*sys_button_context).DeviceObject = device_object;
         if (*sys_button_context).WorkItem.is_null() {
+            DPRINT1!("IoAllocateWorkItem() failed\n");
             ZwClose(file_handle);
             ExFreePoolWithTag(sys_button_context as PVOID, 0x49574F50);
             return STATUS_INSUFFICIENT_RESOURCES;
@@ -412,6 +419,7 @@ unsafe fn PopAddRemoveSysCapsCallbackInner(
         ZwClose(file_handle);
         return STATUS_SUCCESS;
     } else {
+        DPRINT1!("Removal of a power capable device not implemented\n");
         return STATUS_NOT_IMPLEMENTED;
     }
 }

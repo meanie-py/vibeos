@@ -581,6 +581,7 @@ unsafe extern "C" fn init_category_name(
     (TRUE) as u8
 }
 
+// EMPTY-BY-DESIGN: locale names are only kept from msvcr110 on.
 unsafe extern "C" fn set_lc_locale_name(
     locinfo: pthreadlocinfo,
     cat: i32,
