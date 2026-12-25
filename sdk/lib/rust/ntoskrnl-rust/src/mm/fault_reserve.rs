@@ -11,10 +11,13 @@
 //! thread that waits with it blocks them. The balancer, and programs without a window, free
 //! pages without it.
 
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::ddk::{
     KeAreAllApcsDisabled, KeDelayExecutionThread, KPROCESSOR_MODE, _EPROCESS, _EXCEPTION_RECORD,
 };
+use ntkrnl_sys::inline::ke::KeQueryInterruptTime;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ps::PsGetCurrentProcess;
 
@@ -34,6 +37,25 @@ const STATUS_IN_PAGE_ERROR: NTSTATUS = 0xC000_0006_u32 as NTSTATUS;
 /// The pages set aside, taken off the free lists. Guarded by the PFN lock.
 static mut PAGES: [PFN_NUMBER; RESERVE] = [0; RESERVE];
 static mut HELD: usize = 0;
+
+/// Vital faults that found no free page, and the longest one of them waited, in 100 ns units.
+static FAULTS: AtomicU32 = AtomicU32::new(0);
+static LONGEST: AtomicU64 = AtomicU64::new(0);
+
+/// Counts a vital fault that got its page. Prints at the 1st, 2nd, 4th, 8th ... and at each
+/// new longest wait of a tenth of a second or more.
+fn note(waited: u64) {
+    let faults = FAULTS.fetch_add(1, Ordering::Relaxed) + 1;
+    let before = LONGEST.fetch_max(waited, Ordering::Relaxed);
+    if faults.is_power_of_two() || (waited > before && waited >= 1_000_000) {
+        crate::dbg_print!(
+            b"[MM] vital faults without a free page: %u, this one waited %u ms, the longest %u ms\n\0",
+            faults,
+            (waited / 10_000) as u32,
+            (waited.max(before) / 10_000) as u32,
+        );
+    }
+}
 
 /// Fills the reserve while there is plenty free. The balancer calls this on every pass.
 pub unsafe fn refill() {
@@ -77,6 +99,7 @@ pub unsafe fn is_vital(mode: KPROCESSOR_MODE) -> bool {
 /// another thread and come back here. The caller holds no working-set lock.
 pub unsafe fn wait_for_page(address: PVOID, pc: ULONG_PTR) -> bool {
     if release() {
+        note(0);
         return true;
     }
     // The memory manager's own locks are taken at raised IRQL or with all APCs disabled. A
@@ -86,11 +109,13 @@ pub unsafe fn wait_for_page(address: PVOID, pc: ULONG_PTR) -> bool {
         let tick = 2 * i64::from(crate::ke::clock::KeMaximumIncrement);
         let mut interval: LARGE_INTEGER = core::mem::zeroed();
         interval.QuadPart = -tick;
+        let start = KeQueryInterruptTime();
         let mut left = WAIT;
         while left > 0 {
             MmRebalanceMemoryConsumers();
             KeDelayExecutionThread(0, 0, core::ptr::addr_of_mut!(interval).cast());
             if MmAvailablePages != 0 || release() {
+                note(KeQueryInterruptTime() - start);
                 return true;
             }
             left -= tick;
