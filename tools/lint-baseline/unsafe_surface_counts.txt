@@ -582,6 +582,7 @@ schedsvc-rust 23
 schtasks-rust 18
 scrnsave-rust 8
 scrrun-rust 323
+scsi-sense 17
 scsidisk-rust 4
 scsiport-rust 160
 sdbinst-rust 21
