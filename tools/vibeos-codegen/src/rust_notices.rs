@@ -559,7 +559,7 @@ pub fn check_row(row: &Row, text: Option<&str>, wanted: &Wanted) -> Option<Strin
         ));
     };
     if row.seal == PENDING {
-        return None;
+        return Some(format!("{}: its notice was never written; {FIX}", row.rs));
     }
     let Some((have, _)) = own_block(text) else {
         return Some(format!(
@@ -803,7 +803,8 @@ mod tests {
             Some("fn a() {}\n"),
             &wanted(&row, &c("/* Copyright A */"))
         )
-        .is_none());
+        .unwrap()
+        .contains("never written"));
         row.seal = seal(&b);
         let w = wanted(&row, &c("/* Copyright A */"));
         assert!(check_row(&row, Some(&good), &w).is_none());

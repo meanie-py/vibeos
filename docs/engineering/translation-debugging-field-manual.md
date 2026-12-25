@@ -10,6 +10,9 @@ Entries are **Symptom → Cause → Fix**, one incident compressed to its reusab
 commit-by-commit narrative lives in `git log`; this file holds only what you need to recognise
 the bug again.
 
+Line numbers cited in `.rs` files from before the copyright notices went in (the commit "rust-notices:
+write the notice of every listed file") are too low by the length of that file's notice.
+
 **Three meta-rules that recur in every section:**
 - **A green i386 does NOT exonerate a flip**, and a green 64-bit does not exonerate i386.
   Most single-arch deterministic crashes are real bugs the other arches luck-mask. Build and
