@@ -152,9 +152,10 @@ def _triple(cp: subprocess.CompletedProcess):
 def test_cached_binary_findings_equal_uncached(tmp_path):
     # A built tree, not just a build dir: `build --headers-only` (which `check` needs)
     # makes build-<arch> with no binaries, and every binary rule then dies FATAL.
-    built = [a for a in ("amd64", "i386", "arm64") if (REPO / f"build-{a}/ntoskrnl").is_dir()]
-    arch = next((a for a in built if (REPO / f"build-{a}/ntoskrnl/ntoskrnl.exe").is_file()), None)
-    assert arch, "needs a built tree (ntoskrnl.exe): ./vibeos-cli build --arch amd64"
+    arches = ("amd64", "i386", "arm64")
+    image = rustlints.built_image
+    arch = next((a for a in arches if (REPO / f"build-{a}" / image(a)).is_file()), None)
+    assert arch, "needs a built tree: ./vibeos-cli build --arch i386"
     names = [n for n in MEMOIZED if n in rustlints.binary_names(arch)]
     root = tmp_path / "frozen"
     root.mkdir()
