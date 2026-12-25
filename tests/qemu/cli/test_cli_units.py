@@ -8925,9 +8925,7 @@ def test_payload_is_current_by_content_not_by_date(tmp_path, monkeypatch):
     (d / "payload.yaml").write_text(
         "name: demo\nbinaries:\n  - src: tools/payloads/demo/demo-{arch}.exe\n    dest: demo.exe\n"
     )
-    (d / "build.sh").write_text(
-        'echo "built ${DEMO_ONLY:-all}" > "$(dirname "$0")/demo-$1.exe"\n'
-    )
+    (d / "build.sh").write_text('echo "built ${DEMO_ONLY:-all}" > "$(dirname "$0")/demo-$1.exe"\n')
     (d / "demo.c").write_text('#include "../../../shared/a.h"\n#include "gone.h"\n')
     (tmp_path / "shared" / "a.h").write_text('__asm__(".incbin \\"table.bin\\"");\n')
     (tmp_path / "shared" / "table.bin").write_bytes(b"\xff\x00one")
@@ -8964,7 +8962,7 @@ def test_payload_is_current_by_content_not_by_date(tmp_path, monkeypatch):
     assert rebuilt()  # another compiler
     assert not rebuilt()
     with (d / "build.sh").open("a") as f:
-        f.write('# from build-amd64 in a comment\n')
+        f.write("# from build-amd64 in a comment\n")
     assert rebuilt()
     assert not rebuilt()
     with (d / "build.sh").open("a") as f:
