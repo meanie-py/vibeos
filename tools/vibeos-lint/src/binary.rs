@@ -18,7 +18,6 @@ pub(crate) mod cohab;
 mod drift;
 mod flex;
 mod freeldr;
-mod i386_abi;
 mod import_shadows;
 mod imports;
 mod ir;
@@ -51,7 +50,6 @@ pub const RULES: &[&str] = &[
     "verify_layout",
     "verify_cohab_coverage",
     "verify_arm64_unwind",
-    "scan_i386_sse_abi",
     "lint_wide_strings",
     "scan_bind_all_matches",
     "scan_captures",
@@ -1040,7 +1038,6 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             "verify_cohab_coverage" => cohab::run(ctx),
             "verify_arm64_unwind" => unwind::run(ctx),
             "lint_wide_strings" => wide_strings::run(ctx),
-            "scan_i386_sse_abi" => i386_abi::run(ctx),
             "scan_bind_all_matches" => bindall::run(ctx),
             "scan_captures" => ir::captures(ctx, &ctx.inputs),
             "scan_ir_mismatch" => ir::mismatch(ctx, &ctx.inputs, ctx.include_declarations),

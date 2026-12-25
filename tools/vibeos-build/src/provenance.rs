@@ -100,7 +100,7 @@ fn base_arch(s: &str) -> String {
 }
 fn stem(arch: &str) -> Option<&'static str> {
     match arch {
-        "i386" => Some("i686-kernel"),
+        "i386" => Some("i686-pc-windows-gnu"),
         "amd64" => Some("x86_64-pc-windows-gnu"),
         "arm64" => Some("aarch64-pc-windows-gnullvm"),
         _ => None,

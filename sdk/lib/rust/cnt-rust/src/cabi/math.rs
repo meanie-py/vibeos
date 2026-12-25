@@ -1503,11 +1503,9 @@ pub extern "C" fn log_fdlibm(x: f64) -> f64 {
 // (pow(2, 0.5) == 0). Both shipped as msvcrt.dll's and ucrtbase.dll's exports on every
 // arch, and in libcntpr in place of i386's real x87 `log10_asm.s`/`pow_asm.s`.
 //
-// Now: the `libm` crate (musl's, MIT) wherever it can build -- including the i386 kernel
-// cells, whose `x86-softfloat` json passes f64 in integer registers. The one place it cannot
-// is the BUILTIN i686 triple with -sse,-sse2, where rustc refuses libm's Rust-ABI f64 functions
-// outright. There i386 ntdll takes `pow` from `pow_win32.rs`, and win32k still links the x87
-// `pow_asm.s`/`fmod_asm.s`. (i386 msvcrt.dll is a cell of its own, all Rust.)
+// Now: the `libm` crate (musl's, MIT) wherever it can build -- every target we
+// build. The one place it cannot is an i686 without SSE2, where rustc refuses libm's Rust-ABI f64
+// functions outright. i386 ntdll takes `pow` from `pow_win32.rs`. (i386 msvcrt.dll is a cell of its own, all Rust.)
 
 /// `double log10(double)`.
 #[cfg(cnt_libm)]

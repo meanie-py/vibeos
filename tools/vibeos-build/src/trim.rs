@@ -958,18 +958,24 @@ fn other_pin(shard: &Path, pins: &[String]) -> bool {
     let known = |open, close| pin.starts_with(open) && pin.ends_with(close);
     (known('[', ']') || known('"', '"')) && !pins.iter().any(|p| p == pin)
 }
-/// The two pins as this tree's own reactos-link records them: the compiler's name, or in a
+/// The pins as this tree's own reactos-link records them: the compiler's name, or in a
 /// tree from before that the file's bytes. Told by its source, since `prune` also trims other
 /// worktrees: judged by this tool's form, every shard an older lane uses would go.
 fn tree_pins(worktree: &Path) -> Option<Vec<String>> {
     let read = |f: &str| fs::read_to_string(worktree.join(f)).ok();
-    let (stable, nightly) = (read("rust-toolchain.toml")?, read(".rust-nightly")?);
+    let stable = read("rust-toolchain.toml")?;
+    // Only a lane from before i386 user mode moved to the stable pin has one.
+    let nightly = read(".rust-nightly");
     let storage = read("sdk/lib/rust/reactos-link/src/body_storage.rs")?;
     if !storage.contains("pub fn compiler(pin: &str)") {
-        return Some([stable, nightly].map(|t| format!("{:?}", t.as_bytes())).into());
+        let files = [Some(stable), nightly].into_iter().flatten();
+        return Some(files.map(|t| format!("{:?}", t.as_bytes())).collect());
     }
     let channel = crate::toolchain_pin::parse_channel(&stable)?;
-    Some([channel, nightly.trim()].map(|name| format!("{name:?}")).into())
+    let names = [Some(channel), nightly.as_deref().map(str::trim)]
+        .into_iter()
+        .flatten();
+    Some(names.map(|name| format!("{name:?}")).collect())
 }
 /// Nothing left but lock files: what `apply` leaves of a shard.
 fn only_locks(dir: &Path) -> bool {
@@ -984,7 +990,7 @@ fn only_locks(dir: &Path) -> bool {
 /// every acquire) is three days old, or an hour for one of another toolchain pin.
 fn idle_body_shards(worktree: &Path, target_root: &Path, now: f64) -> Result<Vec<PathBuf>> {
     let mut dead = Vec::new();
-    // Both, or no shard is judged by its pin.
+    // Without them no shard is judged by its pin.
     let pins = tree_pins(worktree);
     if !target_root.is_dir() {
         return Ok(dead);
@@ -2145,7 +2151,10 @@ mod tests {
         // What is left is not planned again, and without a pin to compare nothing goes early.
         assert!(going(4000.0).0.is_empty());
         let old = shard(3, "channel = \"1.92.0\"\n");
+        // A tree without a nightly pin has no use for a nightly's shard either.
         fs::remove_file(wt.join(".rust-nightly")).unwrap();
+        assert_eq!(going(4000.0).0, [nightly.clone(), old.clone()]);
+        fs::remove_file(wt.join("rust-toolchain.toml")).unwrap();
         assert!(going(4000.0).0.is_empty());
         let after = going(BODY_SHARD_IDLE_SECONDS + 60.0).0;
         assert_eq!(after, [stable, nightly, old, unknown], "the three-day rule is as it was");
@@ -2159,17 +2168,15 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         for f in [
             "rust-toolchain.toml",
-            ".rust-nightly",
             "sdk/lib/rust/reactos-link/src/body_storage.rs",
         ] {
             fs::create_dir_all(wt.join(f).parent().unwrap()).unwrap();
             fs::copy(root.join(f), wt.join(f)).unwrap();
         }
         let bytes = fs::read(wt.join("rust-toolchain.toml")).unwrap();
-        let nightly = fs::read_to_string(wt.join(".rust-nightly")).unwrap();
         let names = [
             format!("{:?}", crate::toolchain_pin::channel()),
-            format!("{:?}", nightly.trim()),
+            format!("{:?}", "nightly-2025-12-14"),
             format!("{:?}", "1.0.0"),
             format!("{bytes:?}"),
         ];
@@ -2190,7 +2197,11 @@ mod tests {
             let plan = plan_worktree(wt, now() + 4000.0, 24.0).unwrap();
             plan.paths.into_iter().map(|(p, _)| p).collect()
         };
-        assert_eq!(going(), shards[2..], "another compiler's, and the older name of this one");
+        assert_eq!(
+            going(),
+            shards[1..],
+            "another compiler's, and the older name of this one"
+        );
         // A lane that has not merged the naming still uses the bytes.
         fs::write(wt.join("sdk/lib/rust/reactos-link/src/body_storage.rs"), "").unwrap();
         assert_eq!(going(), shards[..3]);

@@ -292,8 +292,8 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(verify_constants_enums::VerifyConstantsEnums),
         Box::new(lint_kernel::LintKernel),
         // Stable-toolchain RATCHET: no `#![feature(...)]` in the workspace, no
-        // RUSTC_BOOTSTRAP in the build graph. The i386 `-Z build-std` cell (gcc.cmake,
-        // RUSTUP_TOOLCHAIN from .rust-nightly) is the ONE sanctioned nightly user.
+        // RUSTC_BOOTSTRAP or `-Z build-std` in the build graph, and no `-sse` target feature
+        // (rustc 1.100 refuses it on the builtin i686 triple).
         // Baseline is EMPTY, so any finding is NEW and fails. Exists because the lane
         // drove this to zero and a concurrent lane re-introduced it the same day.
         Box::new(nightly_surface::NightlySurface),

@@ -361,7 +361,7 @@ def test_each_architecture_recipe_compiles_its_own_triple_with_its_audited_flags
     )
     assert i386["target"] == {"builtin": "i686-pc-windows-gnu"}
     assert "i686-pc-windows-gnu" in i386["effective_config"]["argv"]
-    assert i386["environment"]["RUSTFLAGS"].startswith("-C target-feature=-sse,-sse2 -C dlltool=")
+    assert i386["environment"]["RUSTFLAGS"].startswith("-C dlltool=")
     assert i386 != amd64
     for arch, triple in executor.TARGETS.items():
         for kernel in (False, True):
@@ -374,10 +374,10 @@ def test_each_architecture_recipe_compiles_its_own_triple_with_its_audited_flags
             assert context["effective_flags"] == (
                 (flags + " " if flags else "") + "-C dlltool=/native-tools/bin/llvm-dlltool"
             )
-    # Flags from another arch's recipe, or none at all where SSE must be off, are refused.
-    for target, flags in (("i686-pc-windows-gnu", ""), ("x86_64-pc-windows-gnu", "-C opt-level=3")):
+    # Flags no recipe has are refused.
+    for target in ("i686-pc-windows-gnu", "x86_64-pc-windows-gnu"):
         with pytest.raises(RuntimeError, match="unaudited RUSTFLAGS"):
-            executor.request_context(toolchain, tool, "body", target=target, flags=flags)
+            executor.request_context(toolchain, tool, "body", target=target, flags="-C opt-level=3")
     with pytest.raises(RuntimeError, match="builtin recipe triple"):
         executor.request_context(toolchain, tool, "body", target="i686-kernel", flags="")
 
