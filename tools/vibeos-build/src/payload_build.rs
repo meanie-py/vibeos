@@ -180,11 +180,12 @@ fn build_flags(root: &Path, name: &str, env: impl Fn(&str) -> Option<String>) ->
     out.dedup();
     out
 }
-/// The files a script names as `$ROOT/...` or `$HERE/...`, such as a generator it runs.
+/// The files a script names below `$ROOT/`, `$HERE/` or its own folder, such as a generator it
+/// runs.
 fn script_files(root: &Path, script: &Path, text: &str) -> Vec<PathBuf> {
     let dir = script.parent().unwrap_or(root);
     let mut out = Vec::new();
-    for (var, base) in [("$ROOT/", root), ("${ROOT}/", root), ("$HERE/", dir), ("${HERE}/", dir)] {
+    for (var, base) in [("$ROOT/", root), ("${ROOT}/", root), ("$HERE/", dir), ("${HERE}/", dir), ("[0]}\")/", dir)] {
         for t in text.split(var).skip(1) {
             let end = t
                 .find(|c: char| !c.is_ascii_alphanumeric() && !"._-/".contains(c))
@@ -197,16 +198,28 @@ fn script_files(root: &Path, script: &Path, text: &str) -> Vec<PathBuf> {
     }
     out
 }
-/// Whether build.sh takes something from a `build-<arch>` folder. The record can't tell whether
-/// that is still the same, so such a payload is built every time.
+/// Whether build.sh, or a script it names, takes something from a `build-<arch>` folder. The
+/// record can't tell whether that is still the same, so such a payload is built every time.
 fn uses_build_dir(root: &Path, name: &str) -> bool {
-    let script = root.join("tools/payloads").join(name).join("build.sh");
-    let text = fs::read_to_string(script).unwrap_or_default();
-    text.lines().filter(|l| !l.trim_start().starts_with('#')).any(|l| {
-        l.split("build-").skip(1).any(|t| {
-            t.starts_with(['$', '"', '{']) || ["i386", "amd64", "arm64"].iter().any(|a| t.starts_with(a))
-        })
-    })
+    let mut left = vec![root.join("tools/payloads").join(name).join("build.sh")];
+    let mut seen = HashSet::new();
+    while let Some(script) = left.pop().map(|p| resolved(root, &p.to_string_lossy())) {
+        if !script.extension().is_some_and(|x| x == "sh" || x == "py") || !seen.insert(script.clone()) {
+            continue;
+        }
+        let text = fs::read_to_string(&script).unwrap_or_default();
+        let names_one = text.lines().filter(|l| !l.trim_start().starts_with('#')).any(|l| {
+            l.split("build-").skip(1).any(|t| {
+                t.starts_with(['$', '"', '{'])
+                    || ["i386", "amd64", "arm64"].iter().any(|a| t.starts_with(a))
+            })
+        });
+        if names_one {
+            return true;
+        }
+        left.extend(script_files(root, &script, &text));
+    }
+    false
 }
 /// The first line of `clang --version` of the toolchain the payloads are built with.
 fn compiler(root: &Path) -> String {
@@ -1038,6 +1051,7 @@ pub fn dispatch(root: &Path, req: &Value) -> Result<Value> {
             kw.get("spec").ok_or_else(|| err("missing spec"))?,
             arch
         )?)),
+        "uses_build_dir" => Ok(json!(uses_build_dir(root, field(kw, "name")?))),
         "stale_binaries" => Ok(json!(stale(root, field(kw, "name")?, arch)?)),
         "borrowed_builds" => Ok(json!(borrowed(root, field(kw, "name")?, arch)?)),
         "borrowed_owners" => {
