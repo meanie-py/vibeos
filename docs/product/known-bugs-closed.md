@@ -2,6 +2,80 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **winlogon stops dead after a guest exits, and a 60-SECOND WaitForSingleObject timeout
+  never fires. OPEN, and it invalidates the amd64 `--ladder` verdict** (2026-09-21).
+  Signature: the kernel prints `[EXIT-THR] image=marshal32.exe exit_status=0x600d` — the
+  guest PASSED — but winlogon's own `[WINLOGON] marshal32.exe exit = 0x600d` never
+  appears, no later guest is launched, and `ladder.check` then reports the eight
+  remaining guests as "never reported a verdict". Measured over a 956-second boot: the
+  machine stays ALIVE the whole time (the netstack self-tests keep running and logging
+  afterwards), so this is winlogon wedged, not the VM dead or starved.
+  **The load-bearing detail is the timeout.** `TryStartWow64Marshal` waits
+  `WaitForSingleObject(Pi.hProcess, 60_000)`; more than 500 seconds elapsed after the
+  guest exited and it never returned, so the anomaly is not "the process did not signal"
+  — it is a bounded wait that does not time out. Alongside it, something sends
+  `WM_ENTERIDLE` to a thread `IsThreadSuspended` calls suspended, about 2.4 times a
+  second forever (1202 sends in the tail); if that thread is winlogon's, "suspended" is
+  the truth and the question becomes who suspended it.
+  Same predicate as the console hang above, which is either a coincidence or the link.
+  Diagnosis notes so the next attempt does not re-walk this: it is NOT host starvation
+  (three earlier boots were misread that way — by rate all boots run 27-39 serial
+  lines/s, and doubling the drain from 470s to 956s bought 670 more lines, not more
+  progress), and it is NOT a tight spin (1202 sends in ~500s is idle, not CPU-bound).
+  A boot at 2026-09-21 00:45 ran the same guests 11/11, so it is recent; the amd64 media
+  changed only by winlogon.exe between the two, which is suspicious but unproven —
+  nothing in that diff runs before marshal32.
+  **Rate (2026-10-04):** 1 miss in 25 queue-batch gates (04:11-15:09, `smoke-amd64-a1`
+  serial, `[WINLOGON] marshal32.exe exit =` present or not). The miss (gate
+  `20261004-145947-0qwjkolk`) held master as LADDER_FAIL beside a real DIFFTEST_FAIL; a
+  lone LADDER_FAIL with this signature is this entry, not the batch under test.
+  **Owner:** conformance. **Plan:** this entry. **Next:** count misses of `marshal32.exe exit =` in
+  recent amd64 gate serials, since the waits now go through `WaitGuestOrEnd` (9376a3093d4). **Done
+  when:** the cause of the stuck wait is found and fixed, or the miss count is 0 over an agreed
+  number of gates.
+  *Closed 2026-12-25 (docs audit) as no longer reproducing, cause NOT found, by this registry's rule for flakes:
+  old rate 1 miss in 25 amd64 boots (above, one `smoke-amd64-a1` boot per gate); 0 misses in 420 amd64 boots
+  with at least 4 VMs running at once (the gate median): 113 gate, 28 farm and 279 other boots, where about 17
+  were expected. All qualifying amd64 boots on disk: 1,438, 0 misses; 3 left out because their log ends with no
+  winlogon line after the exit. A boot counts when winlogon logs anything after marshal32's last exit (a
+  cut-off line counts). All of them run the waits through `WaitGuestOrEnd` (`9376a3093d4`). Limits: the load
+  is a lower bound (deleted run folders are missing), builds running alongside are not counted, and "at least
+  4" is conformance's threshold. Search: conformance's `marshal32-load.py`. If it comes back, the signature
+  is a bounded 60-second wait that never returns.*
+- **FAT file dates showed as 01/01/1601 in `dir`** (FIXED 2026-10-08). fastfat's directory
+  query passed only the time half of the FAT stamp to its time converter, so the date read as
+  zero. `test_xhci.py::test_usb_stick_dir_dates` covers it. Owed from the same hunt: the crate
+  re-declares its own functions in `extern` blocks hundreds of times (13,141 across 104 crates),
+  which hides type mismatches from rustc; converting them to `crate::` imports, as was done here
+  for timesup, is the fix. Field manual, "An `extern` declaration for a symbol YOUR OWN CRATE
+  defines". Also owed: a file VibeOS wrote from the **Pi 4** (`REDIR.TXT` on the bench stick)
+  carries the date 08/05/2097. The same write path stamps the right year in QEMU, so suspect
+  the Pi 4's clock (no RTC; whatever UEFI hands over) before fastfat. **Root cause (FIXED
+  2026-10-18):** the arm64 HAL read QEMU's PL031 address (0x09010000) as the clock on every
+  board, so on the Pis it read whatever sits there: 2097 on the Pi 4, 0 (1970, an all-zero FAT
+  date) on the Pi 5. The HAL now reads it only on QEMU and otherwise boots at 2025-01-01, and
+  netstack sets the time by SNTP once it has a lease (DHCP option 42, else `pool.ntp.org`).
+  Pi 5 run `20261018-133122-fds63jk5`: `sntp: time set from 172.233.157.223: 2026-10-18
+  17:33:20 UTC`, seconds from the host's clock. Files written before the sync still carry the
+  fallback date.
+  **Second cause (FIXED 2026-11-01): the time SNTP set did not stay set.** After 13 days up,
+  the Pi 4 read 1:25 AM, 2025-01-01. `NtSetSystemTime` ends in `ExpSetTimeZoneInformation`,
+  which (as in the C) sets the system time back from `HalQueryRealTimeClock`, trusting that
+  `HalSetRealTimeClock` just wrote the RTC. The arm64 HAL's set was a no-op and its query
+  returned the fixed fallback, so every sync put the clock back to 2025-01-01 00:00. Each
+  6-hourly sync's "clock was N s off" was the time since the previous sync. The HAL now keeps
+  the time it is given as an offset from the generic timer (and writes QEMU's PL031 load
+  register), so the clock runs on from each set.
+  **Owner:** none.
+  *Closed 2026-12-25 (docs audit): all three causes FIXED (2026-10-08, 2026-10-18, 2026-11-01; commits not named
+  here). The owed `extern` conversion moved to its own open entry, "Crates re-declare their own functions".*
+- **q35: a device install never finishes on the installed system** (FIXED 2026-12-21). The
+  "New Hardware Wizard" for the driverless e1000e opened on the services' hidden window station,
+  and umpnpmgr waited on it for the rest of the session. Field manual: "One driverless device
+  stops every later device install". `install-smoke --arch amd64-bios --target sata` passes with
+  its persist stage: `20261221-161318-DF0HAy`.
+  *Closed 2026-12-25 (docs audit): FIXED 2026-12-21 in `928b80785fb`, per its own text; it had stayed in the live
+  registry because its headline did not say FIXED.*
 - **A program that asks about a DDE conversation it has closed reads freed memory (FIXED,
   2026-12-24).** `user32_winetest dde` calls `DdeQueryConvInfo` after `DdeDisconnect` on purpose,
   and `WDML_GetConv` read the freed conversation, as the C does. It crashed when the heap had given
