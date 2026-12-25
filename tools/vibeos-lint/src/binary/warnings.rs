@@ -1,4 +1,4 @@
-use crate::binary::{BinaryContext, CheckOutput};
+use crate::binary::{ref_owners, BinaryContext, CheckOutput};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -172,6 +172,10 @@ fn merge_sites(units: &[Unit]) -> Vec<Site> {
 }
 /// The artifact store root, as vibeos-build's cargo_orchestrate and the census resolve it.
 fn store_root() -> PathBuf {
+    if cfg!(test) {
+        // A test that needs a store makes one; two read all of the host's, 150 s at load 30.
+        return PathBuf::from("/nonexistent");
+    }
     std::env::var_os("VIBEOS_ARTIFACT_STORE_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -277,20 +281,28 @@ fn ref_index_path(facts: &Path, store: &Path, lane: &str) -> PathBuf {
     facts.join("store-refs-v1").join(format!("{key}.json"))
 }
 
-fn ref_facts(p: &Path, lane: &str) -> Result<RefFacts, String> {
+/// A ref's facts for `lane`, and its owner if `id`, the name it has in the store, proves it.
+fn ref_facts(
+    p: &Path,
+    lane: &str,
+    id: Option<&[u8; 32]>,
+) -> Result<(RefFacts, Option<[u8; 16]>), String> {
     let text = fs::read_to_string(p).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-    if !text.contains(lane) {
-        return Ok(None); // cheap pre-filter: most of the fleet's refs are other lanes'
+    let r: Value = match serde_json::from_str(&text) {
+        Ok(r) => r,
+        Err(_) if !text.contains(lane) => return Ok((None, None)), // another lane's to report
+        Err(e) => return Err(format!("store ref {}: {e}", p.display())),
+    };
+    let consumer = r["consumer"].as_str().unwrap_or("");
+    let theirs = r["lane"].as_str().unwrap_or("");
+    let owner = id
+        .filter(|id| ref_owners::names(id, theirs, consumer))
+        .map(|_| ref_owners::lane_id(theirs));
+    if theirs != lane {
+        return Ok((None, owner));
     }
-    let r: Value =
-        serde_json::from_str(&text).map_err(|e| format!("store ref {}: {e}", p.display()))?;
-    if r["lane"].as_str() != Some(lane) {
-        return Ok(None);
-    }
-    Ok(Some((
-        r["consumer"].as_str().unwrap_or("").to_owned(),
-        r["action_key"].as_str().map(str::to_owned),
-    )))
+    let key = r["action_key"].as_str().map(str::to_owned);
+    Ok((Some((consumer.to_owned(), key)), owner))
 }
 
 /// `read` a file that other lanes' builds may replace meanwhile: again if its stamp moved under
@@ -325,6 +337,23 @@ fn store_served_indexed(
     packages: &BTreeMap<String, PathBuf>,
     facts: Option<&Path>,
 ) -> Result<(Vec<Site>, usize, usize), String> {
+    // A gate reads every ref all the same and fails if one it would pass over is its own.
+    let prove = std::env::var_os("VIBEOS_GATE_TREE").is_some()
+        || std::env::var("VIBEOS_REF_OWNERS").as_deref() == Ok("check");
+    store_served_proving(lane, build, arch, store, local, packages, facts, prove)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn store_served_proving(
+    lane: &Path,
+    build: &Path,
+    arch: &str,
+    store: &Path,
+    local: &BTreeSet<String>,
+    packages: &BTreeMap<String, PathBuf>,
+    facts: Option<&Path>,
+    prove: bool,
+) -> Result<(Vec<Site>, usize, usize), String> {
     let timing = std::env::var("VIBEOS_LINT_TIMINGS").as_deref() == Ok("1");
     let mut last = std::time::Instant::now();
     let mut lap = |name: &str| {
@@ -343,10 +372,9 @@ fn store_served_indexed(
         format!("/cell-link-v1-{arch}-"),
         format!("-{arch}-cargo-link/"),
     ];
-    // Every lane's refs share one directory (92,565 files / 372 MB on 2026-12-12), and the
-    // lane is only in the content, so each is read; in parallel, as one build's lint pass
-    // spent 50-70 s of mostly I/O wait here reading them one by one under fleet load.
-    // Owed: a per-lane ref index in the store so this reads only this lane's refs.
+    // Every lane's refs share one directory, and the lane is only in the content. One whose
+    // owner is known to be another lane is passed over by its name (ref_owners); this lane's
+    // and new ones are read, in parallel. Owed: a folder per lane in the store.
     let paths: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
@@ -361,21 +389,40 @@ fn store_served_indexed(
         .and_then(|p| fs::read(p).ok())
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    // Per ref: (name, the stamp to index it under, or None if racy, its facts).
-    let read: Vec<(String, Option<Value>, RefFacts)> = {
+    let mut owners = index_path
+        .as_ref()
+        .and(facts)
+        .map(|f| ref_owners::Owners::load(f, store));
+    let me = ref_owners::lane_id(&lane_s);
+    let foreign = |id: Option<[u8; 32]>| {
+        id.and_then(|id| owners.as_ref()?.owner(&id)).is_some_and(|o| *o != me)
+    };
+    lap("owners");
+    type Owner = Option<([u8; 32], [u8; 16])>;
+    // Per ref: (name, the stamp to index it under, or None if racy, its facts), and its owner
+    // if this run learned it.
+    let (read, learned): (Vec<(String, Option<Value>, RefFacts)>, Vec<Owner>) = {
         use rayon::prelude::*;
         paths
             .par_iter()
-            .map(|p| -> Result<(String, Option<Value>, RefFacts), String> {
+            .filter_map(|p| {
                 let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                let id = ref_owners::name_id(&name);
+                let foreign = foreign(id);
+                (!foreign || prove).then_some((p, name, id, foreign))
+            })
+            .map(|(p, name, id, foreign)| {
+                let mut owner = None;
                 let read = settled(p, "store ref", |stamp| {
                     let record = stamp.record();
                     if let Some((s, known)) = index.get(&name) {
-                        if *s == record {
+                        // "Not mine" under a store name is read once more, for whose it is.
+                        if *s == record && !prove && (known.is_some() || id.is_none()) {
                             return Ok((name.clone(), Some(record), known.clone()));
                         }
                     }
-                    let found = ref_facts(p, &lane_s)?;
+                    let (found, whose) = ref_facts(p, &lane_s, id.as_ref())?;
+                    owner = id.zip(whose);
                     Ok((name.clone(), (!stamp.racy()).then_some(record), found))
                 });
                 // Removed since the folder was listed: any lane's build or a clean-up does that.
@@ -385,12 +432,35 @@ fn store_served_indexed(
                     && fs::metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
                 {
                     let known = index.get(&name).and_then(|(_, known)| known.clone());
-                    return Ok((name, None, known));
+                    return Ok(((name, None, known), None));
                 }
-                read
+                if foreign && read.as_ref().is_ok_and(|r| r.2.is_some()) {
+                    return Err(format!(
+                        "store ref {}: listed as another lane's, but it is this one's; \
+                         delete the ref-owners-v1 folder and report this",
+                        p.display()
+                    ));
+                }
+                read.map(|mut r| {
+                    if owner.is_some() && r.2.is_none() {
+                        r.1 = None; // the owners file answers for it from now on
+                    }
+                    (r, owner)
+                })
             })
-            .collect::<Result<_, String>>()?
+            .collect::<Result<Vec<_>, String>>()?
+            .into_iter()
+            .unzip()
     };
+    if let Some(owners) = &mut owners {
+        let new = learned.into_iter().flatten().filter(|(n, _)| owners.owner(n).is_none());
+        let new = new.collect();
+        let live = |n: &[u8; 32]| {
+            let hex: String = n.iter().map(|b| format!("{b:02x}")).collect();
+            refs.join(hex + ".json").exists()
+        };
+        owners.learn(new, paths.len(), live);
+    }
     if let Some(path) = &index_path {
         let fresh: HashMap<&String, (&Value, &RefFacts)> = read
             .iter()
@@ -1119,6 +1189,48 @@ mod tests {
         assert_eq!(indexed(&facts), 2);
         fs::remove_file(&gone).unwrap();
         assert_eq!(indexed(&facts), 1);
+
+        // Refs under the names the store gives: another lane's is read once and then passed over
+        // by its name, unless `prove`; this lane's always counts, whatever became of the file.
+        let named = |lane: &Path, n: u32, c: &str, k: &str| {
+            let consumer = format!("cargo:{c}-cargo|{}|{c}-rust|[]|true|false", out(n, c));
+            let id = vibeos_build::artifact_store::canonical(&serde_json::json!([lane, consumer]));
+            let name = format!("{:x}.json", <sha2::Sha256 as sha2::Digest>::digest(id.unwrap()));
+            let text = serde_json::json!({"lane":lane,"action_key":k,"consumer":consumer});
+            write(&store.join("v1/refs").join(&name), &text.to_string());
+            name
+        };
+        let facts = root.join("facts2");
+        let go = |prove| {
+            store_served_proving(
+                &lane, &build, "amd64", &store, &BTreeSet::new(), &packages, Some(&facts), prove,
+            )
+            .map(|r| r.2)
+        };
+        let theirs = named(&root.join("elsewhere"), 3, "nod", &key('b'));
+        assert_eq!(go(false), Ok(1));
+        fs::write(store.join("v1/refs").join(&theirs), "{ not json").unwrap();
+        assert_eq!((go(false), go(true)), (Ok(1), Ok(1)));
+        let ours = named(&lane, 3, "nod", &key('b'));
+        assert_eq!((go(false), go(true)), (Ok(2), Ok(2)));
+        let owners = || ref_owners::Owners::load(&facts, &store);
+        let id = |name: &str| ref_owners::name_id(name).unwrap();
+        let me = ref_owners::lane_id(&lane.to_string_lossy());
+        assert_eq!(owners().owner(&id(&ours)), Some(&me));
+        assert!(owners().owner(&id(&theirs)).is_some_and(|o| *o != me));
+        for left in [&b"not this format"[..], b""] {
+            for f in fs::read_dir(facts.join("ref-owners-v1")).unwrap().flatten() {
+                fs::write(f.path(), left).unwrap();
+            }
+            assert_eq!(go(false), Ok(2));
+        }
+        // Nothing in the code can write a wrong owner; if one were there, `prove` finds it.
+        fs::remove_dir_all(&facts).unwrap();
+        owners().learn(vec![(id(&ours), ref_owners::lane_id("/x"))], 9, |_| true);
+        assert_eq!(go(false), Ok(1));
+        assert!(go(true).unwrap_err().contains("it is this one's"));
+        fs::remove_file(store.join("v1/refs").join(ours)).unwrap();
+        fs::remove_file(store.join("v1/refs").join(theirs)).unwrap();
         assert_eq!(sites.len(), 1);
         assert_eq!(
             (sites[0].path.as_str(), sites[0].line),
