@@ -220,64 +220,92 @@ fn plain(comment: &str) -> Vec<String> {
 /// The lines of a notice without what is none: a history keeps the lines that say who and when,
 /// and after the last licence text only credits stay. What stays is word for word.
 fn names_and_terms(lines: &[String]) -> Vec<String> {
-    /// One paragraph, whether it is licence text and whether it stays after the last such.
-    struct Part(Vec<String>, bool, bool);
+    #[derive(Default)]
+    struct Part {
+        lines: Vec<String>,
+        /// Licence text: all before the last such part stays, but for histories.
+        legal: bool,
+        credit: bool,
+        history: bool,
+    }
     let mut parts: Vec<Part> = Vec::new();
-    // The history's place in `parts` once its heading was seen.
-    let mut history: Option<usize> = None;
+    let mut in_history = false;
     let mut heading = false;
     for para in lines
         .split(|l| l.trim().is_empty())
         .filter(|p| !p.is_empty())
     {
         let mut para = para;
-        if history.is_none() {
-            if let Some(at) = para.iter().position(|l| HISTORY.is_match(l)) {
-                if at > 0 {
-                    let text = para[..at].join("\n");
-                    let legal = LEGAL.is_match(&text);
-                    let credit = CREDIT.is_match(&text) || ORIGIN.is_match(&text);
-                    parts.push(Part(para[..at].to_vec(), legal, credit));
-                }
-                history = Some(parts.len());
-                parts.push(Part(vec![para[at].clone()], false, false));
-                para = &para[at + 1..];
+        let at = para.iter().position(|l| HISTORY.is_match(l));
+        if let Some(at) = at.filter(|_| !in_history) {
+            in_history = true;
+            if at > 0 {
+                let text = para[..at].join("\n");
+                parts.push(Part {
+                    lines: para[..at].to_vec(),
+                    legal: LEGAL.is_match(&text),
+                    credit: CREDIT.is_match(&text) || ORIGIN.is_match(&text),
+                    history: false,
+                });
             }
+            parts.push(Part {
+                lines: vec![para[at].clone()],
+                credit: ENTRY.is_match(&para[at]),
+                history: true,
+                ..Part::default()
+            });
+            para = &para[at + 1..];
         }
         let text = para.join("\n");
         let legal = LEGAL.is_match(&text);
         let origin = ORIGIN.is_match(&text);
-        let entries = || para.iter().filter(|l| ENTRY.is_match(l)).cloned();
-        match history {
-            Some(at) if !legal => {
-                if origin {
-                    parts[at].0.extend_from_slice(para);
-                } else {
-                    parts[at].0.extend(entries());
+        let change = para.first().is_some_and(|l| CHANGE.is_match(l));
+        if !legal && (in_history || change) {
+            let entries: Vec<_> = para
+                .iter()
+                .filter(|l| origin || ENTRY.is_match(l))
+                .cloned()
+                .collect();
+            if entries.is_empty() {
+                continue;
+            }
+            match parts.last_mut() {
+                Some(last) if last.history => {
+                    last.lines.extend(entries);
+                    last.credit = true;
                 }
-                parts[at].2 = parts[at].0.len() > 1 || ENTRY.is_match(&parts[at].0[0]);
+                _ => parts.push(Part {
+                    lines: entries,
+                    credit: true,
+                    history: true,
+                    ..Part::default()
+                }),
             }
-            None if !legal && para.first().is_some_and(|l| CHANGE.is_match(l)) => {
-                parts.push(Part(entries().collect(), false, true));
-            }
-            _ => {
-                let credit = CREDIT.is_match(&text) || origin;
-                parts.push(Part(para.to_vec(), legal, credit || heading));
-                // `Author:` and the like with the name in the next paragraph.
-                heading = (legal || credit) && para.len() == 1 && text.trim_end().ends_with(':');
-            }
+            continue;
         }
+        let credit = CREDIT.is_match(&text) || origin;
+        parts.push(Part {
+            lines: para.to_vec(),
+            legal,
+            credit: credit || heading,
+            history: false,
+        });
+        // `Author:` and the like with the name in the next paragraph.
+        heading = (legal || credit) && para.len() == 1 && text.trim_end().ends_with(':');
     }
-    let last = parts.iter().rposition(|p| p.1).unwrap_or(0);
+    let last = parts.iter().rposition(|p| p.legal).unwrap_or(0);
     let mut out = Vec::new();
-    for (i, Part(lines, _, stays)) in parts.into_iter().enumerate() {
-        if (i > last || history == Some(i)) && !stays {
+    for (i, part) in parts.into_iter().enumerate() {
+        if (i > last || part.history) && !part.credit && !part.legal {
+            continue;
+        }
+        if part.lines.is_empty() {
             continue;
         }
         if !out.is_empty() {
             out.push(String::new());
         }
-        out.extend(lines);
+        out.extend(part.lines);
     }
     out
 }
@@ -632,6 +660,44 @@ mod tests {
             lines("/*\n * Changes:\n * more\n *\n * Permission is granted\n * to all. Copyright A\n */"),
             ["Permission is granted", "to all. Copyright A"]
         );
+    }
+
+    /// Headers from our tree, one per kind of licence, and one long change log. A line that the
+    /// notice leaves out has a `~` in front; every other line has to be in it, in order.
+    #[test]
+    fn whole_licences_and_every_name_come_through() {
+        // A ruler between paragraphs may stay or go.
+        let has_words = |l: &str| l.contains(char::is_alphanumeric);
+        let mut wrong = String::new();
+        for header in include_str!("../tests/data/notice_headers.txt")
+            .split("=== ")
+            .skip(1)
+        {
+            let (name, marked) = header.split_once('\n').unwrap();
+            let c = marked.replace("\n~", "\n");
+            let left_out: BTreeSet<String> = marked
+                .lines()
+                .filter_map(|l| l.strip_prefix('~'))
+                .map(|l| {
+                    plain(&format!("//{l}"))
+                        .concat()
+                        .trim_matches([' ', '*', '/'])
+                        .into()
+                })
+                .collect();
+            let kept = notice(&format!("{c}int x;\n"));
+            let mut kept = kept.iter().filter(|l| has_words(l)).peekable();
+            for (comment, _) in leading_comments(&c) {
+                for line in plain(comment).iter().filter(|l| has_words(l)) {
+                    let is_kept = kept.next_if_eq(&line).is_some();
+                    if is_kept == left_out.contains(line.trim_matches([' ', '*', '/'])) {
+                        wrong += &format!("{name}: kept: {is_kept}: {line}\n");
+                    }
+                }
+            }
+            assert_eq!(kept.next(), None, "{name}: not from the header");
+        }
+        assert!(wrong.is_empty(), "{wrong}");
     }
 
     #[test]
