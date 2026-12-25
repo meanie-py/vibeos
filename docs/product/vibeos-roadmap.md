@@ -387,6 +387,14 @@ that, these items in this order (item 9 was added 2026-12-18):
      [`bindgen-consolidation-plan.md`](../engineering/bindgen-consolidation-plan.md). **Next:** its
      stage 0 (hash check and census). **Done when:** no module keeps a private copy of a shared
      type.
+   - **Retired C without a known Rust file.** `scan_retired_c_edit` fails a branch that fixes such C
+     and not its Rust, but for 88 files of `tools/cohab-registry.json` (66 still on disk, among them
+     `ntoskrnl/mm/section.c`, `ntoskrnl/ke/x86x64/cpuinfo.c` and four of consrv) no list names the
+     Rust, so it prints a note only. The files:
+     `~/vibeos-rust-staging/upstream-sync/retired-c-without-known-rust.txt`.
+     **Owner:** none; whoever changes one adds its row. **Plan:** this entry. **Next:**
+     `tools/codegen rust-notices --add <rs> <c>` for the kernel's. **Done when:** the rule has no
+     file left to note.
    - **C oracles.** difftest, modrun and `c_oracle` grade Rust against the C it replaced. Exit:
      build oracles from a pinned "C baseline" commit instead of the live tree, then delete a
      module's translated C once its own tests stand alone. Deleting translated C changes the

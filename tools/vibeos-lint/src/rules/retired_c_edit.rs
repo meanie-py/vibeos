@@ -126,6 +126,8 @@ fn is_live(root: &Path, c: &str) -> Result<bool, String> {
 struct Twins {
     rust_of: BTreeMap<String, Vec<String>>,
     unregistered: BTreeSet<String>,
+    /// Retired C for which neither list names a `.rs` that exists.
+    unmapped: BTreeSet<String>,
 }
 
 fn findings(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, String> {
@@ -248,6 +250,7 @@ fn twins(root: &Path) -> Result<Twins, String> {
             out.rust_of.entry(c.clone()).or_default().push(rs.to_owned());
         }
     }
+    out.unmapped.extend(rows.keys().cloned());
     for row in load(root)?.rows {
         for c in row.sources.iter().filter(|c| !c.contains(':') && !c.ends_with(".h")) {
             if !rows.contains_key(c) {
@@ -259,7 +262,29 @@ fn twins(root: &Path) -> Result<Twins, String> {
             }
         }
     }
+    let has_rust = |c: &String| {
+        out.rust_of.get(c).is_some_and(|rs| rs.iter().any(|r| root.join(r).is_file()))
+    };
+    let unmapped = out.unmapped.iter().filter(|c| !has_rust(c)).cloned().collect();
+    out.unmapped = unmapped;
     Ok(out)
+}
+
+/// A line per file of `unmapped` that the branch changes: a note, for nothing says which Rust to
+/// look at.
+fn notes(root: &Path, mainline: &str, twins: &Twins) -> Result<Vec<String>, String> {
+    let base = git(root, &["merge-base", "HEAD", mainline])?.trim().to_owned();
+    let touched = git(root, &["diff", "--name-only", "--no-renames", "--diff-filter=M", &base])?;
+    Ok(touched
+        .lines()
+        .filter(|c| twins.unmapped.contains(*c))
+        .map(|c| {
+            format!(
+                "{c} changes, and no list says which Rust replaced it. If it has some, check that \
+                 it has the change, and add the pair: `tools/codegen rust-notices --add <rs> {c}`"
+            )
+        })
+        .collect())
 }
 
 impl Rule for RetiredCEdit {
@@ -270,7 +295,11 @@ impl Rule for RetiredCEdit {
         false
     }
     fn run(&self, c: &Corpus) -> Result<Vec<String>, String> {
-        findings(&c.root, MAINLINE, &twins(&c.root)?)
+        let twins = twins(&c.root)?;
+        for note in notes(&c.root, MAINLINE, &twins)? {
+            eprintln!("note: scan_retired_c_edit: {note}");
+        }
+        findings(&c.root, MAINLINE, &twins)
     }
 }
 
@@ -394,6 +423,17 @@ mod tests {
         assert!(!live("dll/m/CMakeLists.txt", "    # a.c  # replaced by Rust\n    aa.c data.c\n"));
         assert!(!live("dll/n/CMakeLists.txt", "add_library(n a.c)\n"));
         assert!(!live("dll/m/c_oracle.cmake", "add_library(m_c a.c)\n"));
+    }
+
+    #[test]
+    fn a_change_to_c_without_a_known_rust_is_a_note() {
+        let r = Repo::new();
+        let twins = Twins { unmapped: BTreeSet::from([C.to_owned()]), ..Twins::default() };
+        r.git(&["checkout", "-q", "-b", "side"]);
+        assert!(notes(r.0.path(), "main", &twins).unwrap().is_empty());
+        r.commit("fix", &[(C, "int a(void) { return 9; }\n")]);
+        assert_eq!(notes(r.0.path(), "main", &twins).unwrap().len(), 1);
+        assert!(findings(r.0.path(), "main", &twins).unwrap().is_empty());
     }
 
     #[test]
