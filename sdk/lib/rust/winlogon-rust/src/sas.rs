@@ -1001,7 +1001,11 @@ unsafe fn HandleLogon(Session: PWLSESSION) -> BOOL {
         );
         SwitchDesktop((*Session).ApplicationDesktop);
         (*Session).LogonState = STATE_LOGGED_ON;
-        if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed) {
+        // Once a boot, not again when somebody logs on after a logoff.
+        static STARTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+        if crate::winlogon::LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed)
+            && !STARTED.swap(true, core::sync::atomic::Ordering::Relaxed)
+        {
             // After the state above, which StartProgram reads. On a thread: it waits for each
             // program, and this one has the SAS window's messages.
             let hThread = CreateThread(

@@ -145,6 +145,7 @@ pub unsafe extern "C" fn IsLiveCD() -> BOOL {
     let mut NextOption: LPWSTR;
     let mut rc: LONG;
     let mut ret: BOOL = 0;
+    let mut logon = true;
 
     'cleanup: {
         rc = RegOpenKeyExW(
@@ -182,16 +183,18 @@ pub unsafe extern "C" fn IsLiveCD() -> BOOL {
             {
                 ret = 1;
             }
-            // winlogon logs a user on, as on an installed system: no language page.
-            if _wcsicmp(CurrentOption, w!("USERLOGON").as_ptr() as LPWSTR) == 0 {
-                ret = 0;
-                break 'cleanup;
+            if _wcsicmp(CurrentOption, w!("NOLOGON").as_ptr() as LPWSTR) == 0 {
+                logon = false;
             }
             CurrentOption = if !NextOption.is_null() {
                 NextOption.add(1)
             } else {
                 core::ptr::null_mut()
             };
+        }
+        // winlogon logs a user on, as on an installed system: no language page.
+        if logon {
+            ret = 0;
         }
     }
 

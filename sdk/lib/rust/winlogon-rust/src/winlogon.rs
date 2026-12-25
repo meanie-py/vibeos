@@ -3021,6 +3021,11 @@ unsafe fn StartProgram(
     Pi: *mut PROCESS_INFORMATION,
 ) -> BOOL {
     if (*WLSession).LogonState != STATE_LOGGED_ON || (*WLSession).UserToken.is_null() {
+        // The user has logged off again: what is left of the list must not run as SYSTEM instead.
+        if LIVE_LOGON.load(core::sync::atomic::Ordering::Relaxed) {
+            SetLastError(ERROR_NO_TOKEN as DWORD);
+            return 0;
+        }
         return CreateProcessW(
             Path, Line, ProcessSd, ThreadSd, Inherit, Flags, Env, Dir, Si, Pi,
         );
@@ -3649,7 +3654,7 @@ pub unsafe extern "system" fn RunTestPrograms(_Parameter: LPVOID) -> DWORD {
     0
 }
 
-/// Booted with /USERLOGON: the live CD logs a user on.
+/// The live CD logs a user on, which it does unless booted with /NOLOGON.
 pub static LIVE_LOGON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 #[no_mangle]
@@ -3898,7 +3903,15 @@ pub unsafe extern "system" fn WinMain(
     }
 
     /* Check for pending setup */
+    let mut hGranted: HANDLE = null_mut();
     if crate::setup::GetSetupType() != 0 {
+        /* syssetup sets it on a live CD, once the groups have their privileges. */
+        hGranted = CreateEventW(
+            null_mut(),
+            1,
+            0,
+            wstr!("Global\\LiveCdPrivilegesGranted").as_ptr(),
+        );
         DbgPrint(b"[WINLOGON] Setup mode detected, launching setup...\n\0".as_ptr() as *const i8);
         crate::setup::RunSetup();
     }
@@ -3966,9 +3979,9 @@ pub unsafe extern "system" fn WinMain(
     /* An installed system logs a user on, as the C does: Ctrl+Alt+Del posted to our own SAS
      * window makes msgina log on (by itself when AutoAdminLogon is set), and HandleLogon loads
      * the profile and starts userinit as that user, which starts the shell. SetupType is
-     * nonzero for the live CD and during GUI setup; those take the shortcut below, which runs
-     * explorer as SYSTEM, unless the live CD was booted with /USERLOGON. Without a SAS window
-     * no logon can start, so that falls back too. */
+     * nonzero for the live CD and during GUI setup. The live CD (/MININT) logs on too, unless
+     * it was booted with /NOLOGON; that, GUI setup, and a missing SAS window, without which no
+     * logon can start, take the shortcut below, which runs explorer as SYSTEM. */
     let mut Options: [u16; 512] = [0; 512];
     let mut cbOptions = size_of::<[u16; 512]>() as DWORD;
     let mut logon = crate::setup::GetSetupType() == 0;
@@ -3982,10 +3995,20 @@ pub unsafe extern "system" fn WinMain(
         &mut cbOptions,
     ) == ERROR_SUCCESS as LONG
     {
-        let live = Options
-            .split(|c| *c == b' ' as u16 || *c == 0)
-            .any(|word| word.iter().copied().eq("USERLOGON".encode_utf16()));
+        let booted_with = |name: &str| {
+            Options
+                .split(|c| *c == b' ' as u16 || *c == 0)
+                .any(|word| word.iter().copied().eq(name.encode_utf16()))
+        };
+        let live = booted_with("MININT") && !booted_with("NOLOGON");
         LIVE_LOGON.store(live, core::sync::atomic::Ordering::Relaxed);
+        /* A token gets its privileges at the logon, so they have to be granted by then. */
+        if live && !hGranted.is_null() && WaitForSingleObject(hGranted, 30_000) != WAIT_OBJECT_0 {
+            DbgPrint(
+                b"[WINLOGON] ERR! setup has not granted the privileges: the user logs on without them\n\0"
+                    .as_ptr() as *const i8,
+            );
+        }
         logon |= live;
     }
     if logon && !(*WLSession).SASWindow.is_null() {
@@ -4002,6 +4025,12 @@ pub unsafe extern "system" fn WinMain(
         WaitForever();
     }
 
+    if logon {
+        DbgPrint(
+            b"[WINLOGON] ERR! no SAS window, so no logon: the shell runs as SYSTEM\n\0".as_ptr()
+                as *const i8,
+        );
+    }
     DbgPrint(b"[WINLOGON] Init complete. Spawning explorer.exe...\n\0".as_ptr() as *const i8);
 
     /* Spawn explorer.exe (shell — creates desktop, taskbar) */

@@ -304,9 +304,9 @@ fn media_for(
     if enabled(env, "VIBEOS_QEMU_STORTEST") {
         media = media::boot_option_iso(&media, work, "STORTEST")?;
     }
-    // The live CD logs Administrator on instead of starting the shell as SYSTEM.
-    if enabled(env, "VIBEOS_QEMU_USERLOGON") {
-        media = media::boot_option_iso(&media, work, "USERLOGON")?;
+    // The live CD starts the shell as SYSTEM instead of logging Administrator on.
+    if enabled(env, "VIBEOS_QEMU_NOLOGON") {
+        media = media::boot_option_iso(&media, work, "NOLOGON")?;
     }
     // uniata keeps every IDE drive in PIO.
     if enabled(env, "VIBEOS_QEMU_IDENODMA") {
