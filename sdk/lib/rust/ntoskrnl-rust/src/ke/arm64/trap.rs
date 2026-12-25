@@ -851,6 +851,9 @@ pub unsafe extern "C" fn KiSynchronousExceptionHandler(
                 0x80000002u32 as i32 // STATUS_DATATYPE_MISALIGNMENT
             } else if MmStatus == STATUS_GUARD_PAGE_VIOLATION || MmStatus == STATUS_STACK_OVERFLOW {
                 MmStatus
+            } else if MmStatus == STATUS_NO_MEMORY {
+                // As amd64's trap.S does: the page could not be brought in.
+                0xC000_0006_u32 as i32 // STATUS_IN_PAGE_ERROR
             } else {
                 STATUS_ACCESS_VIOLATION
             };
@@ -860,6 +863,10 @@ pub unsafe extern "C" fn KiSynchronousExceptionHandler(
             ExRec.NumberParameters = 2;
             ExRec.ExceptionInformation[0] = if IsWrite { 1 } else { 0 };
             ExRec.ExceptionInformation[1] = (*TrapFrame).__bindgen_anon_2.__bindgen_anon_1.FaultAddress;
+            if MmStatus == STATUS_NO_MEMORY {
+                ExRec.NumberParameters = 3;
+                ExRec.ExceptionInformation[2] = MmStatus as u32 as _;
+            }
             KiDispatchException(
                 &mut ExRec as *mut EXCEPTION_RECORD,
                 ExceptionFrame,

@@ -318,3 +318,4 @@ CcCopyWrite OK pass=221 fail=13 skip=0 exit=0
     assert CcCopyWrite_drv.c:450
 KeNmi OK pass=28 fail=0 skip=0 exit=0
 KeProcessor OK pass=6 fail=0 skip=0 exit=0
+MmGrowStack OK pass=20 fail=0 skip=0 exit=0
