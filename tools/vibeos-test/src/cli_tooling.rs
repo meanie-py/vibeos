@@ -139,11 +139,15 @@ fn tooling(repo: &Path, env: &Environment, run: &mut Run, options: &Value) -> Re
     Ok(result["code"].as_u64().unwrap_or(1) as u8)
 }
 
-/// A tree a binary lint can read: some arch's linked kernel, which `build --headers-only` never makes.
+/// A tree a binary lint can read: some arch's `built_image`, which `build --headers-only` never makes.
 fn has_built_tree(repo: &Path) -> bool {
-    ["i386", "amd64", "arm64"]
-        .iter()
-        .any(|a| repo.join(format!("build-{a}/ntoskrnl/ntoskrnl.exe")).is_file())
+    ["i386", "amd64", "arm64"].iter().any(|a| {
+        repo.join(format!(
+            "build-{a}/{}",
+            vibeos_build::provenance::built_image(a)
+        ))
+        .is_file()
+    })
 }
 
 const SEED_FIX: &str = "git merge origin/master && ./vibeos-cli build --arch i386 --seed \

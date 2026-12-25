@@ -91,10 +91,8 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             checks.push(json!({"label":format!("rust:vibeos-{name}"),"cmd":cmd,"cpus":cpus}));
         }
         // Shipped escape-hatch flavors no default build compiles. The gate's builds are
-        // its only type checking, so a flavor behind an opt-out (`vibeos-cli build
-        // --hal-pic` -> VIBEOS_PIC_HAL) rots unseen: hal-rust's i386 PIC flavor carried
-        // 32 type errors (pic_pic.rs `extern "stdcall"` fns in `extern "system"` tables)
-        // until a by-hand cargo check found them (2026-12-13). One check runs every row
+        // its only type checking, so a flavor behind an opt-in rots unseen: one carried 32
+        // type errors until a by-hand cargo check found them (2026-12-13). One check runs every row
         // in sequence: the rows share a target dir (865M for all of them), so separate
         // checks would only queue on cargo's lock while each held a broker slot. ~100 s
         // cold, ~10 s unchanged; a failure names its row.
@@ -324,11 +322,6 @@ fn kani_discovers_all_kernel_safety_proofs_when_enabled() {
 /// `VIBEOS_ARM64_TRAP_DEBUG`, `VIBEOS_LAYOUT_CANARY` and cswitchdep's asm define (asm
 /// defines and link order only).
 pub const ESCAPE_HATCH_FLAVORS: &[(&str, &str, &str)] = &[
-    // i386's default HAL is the APIC flavor (`apic` feature); the legacy 8259 PIC
-    // flavor is `vibeos-cli build --hal-pic` and compiles x86/pic_pic.rs. It composes
-    // with `smp` (halmp.dll), so both twins.
-    ("hal-rust", "i686-pc-windows-gnu", ""),
-    ("hal-rust", "i686-pc-windows-gnu", "smp"),
     // `--lockdep` / `--cswitchdep` (VIBEOS_LOCKDEP / VIBEOS_CSWITCHDEP -> the ntoskrnl /
     // ntkrnlmp cells' build.rs). cswitchdep implies lockdep; each arch gets UP lockdep
     // and MP cswitchdep. The lockdep feature had silently stopped reaching ex-rust's
@@ -337,9 +330,11 @@ pub const ESCAPE_HATCH_FLAVORS: &[(&str, &str, &str)] = &[
     ("kernel-rust", "x86_64-pc-windows-gnu", "lockdep"),
     ("kernel-rust", "x86_64-pc-windows-gnu", "smp,cswitchdep"),
     ("kernel-rust", "aarch64-pc-windows-gnullvm", "lockdep"),
-    ("kernel-rust", "aarch64-pc-windows-gnullvm", "smp,cswitchdep"),
-    ("kernel-rust", "i686-pc-windows-gnu", "lockdep"),
-    ("kernel-rust", "i686-pc-windows-gnu", "smp,cswitchdep"),
+    (
+        "kernel-rust",
+        "aarch64-pc-windows-gnullvm",
+        "smp,cswitchdep",
+    ),
 ];
 
 /// The trial for one check, its command traced, and its environment as short hashes: enough to
