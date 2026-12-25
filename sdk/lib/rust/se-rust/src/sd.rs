@@ -905,73 +905,87 @@ pub unsafe extern "system" fn SeValidSecurityDescriptor(
     let SecurityDescriptor = _SecurityDescriptor as PISECURITY_DESCRIPTOR_RELATIVE;
 
     if Length < SECURITY_DESCRIPTOR_MIN_LENGTH as ULONG {
+        DPRINT1!("Invalid Security Descriptor length\n");
         return 0u8;
     }
 
     if (*SecurityDescriptor).Revision != SECURITY_DESCRIPTOR_REVISION1 as u8 {
+        DPRINT1!("Invalid Security Descriptor revision\n");
         return 0u8;
     }
 
     if (*SecurityDescriptor).Control & SE_SELF_RELATIVE == 0 {
+        DPRINT1!("No self-relative Security Descriptor\n");
         return 0u8;
     }
 
     SdLength = core::mem::size_of::<_SECURITY_DESCRIPTOR_RELATIVE>() as ULONG;
 
     if (*SecurityDescriptor).Owner == 0 {
+        DPRINT1!("No Owner SID\n");
         return 0u8;
     }
 
     if (*SecurityDescriptor).Owner % core::mem::size_of::<ULONG>() as ULONG != 0 {
+        DPRINT1!("Invalid Owner SID alignment\n");
         return 0u8;
     }
 
     if ((*SecurityDescriptor).Owner > Length) ||
        (Length - (*SecurityDescriptor).Owner < core::mem::size_of::<_SID>() as ULONG)
     {
+        DPRINT1!("Owner SID not within bounds\n");
         return 0u8;
     }
 
     Sid = ((SecurityDescriptor as usize) + (*SecurityDescriptor).Owner as usize) as PISID;
     if (*Sid).Revision != SID_REVISION as u8 {
+        DPRINT1!("Invalid Owner SID revision\n");
         return 0u8;
     }
 
     SdLength += core::mem::size_of::<_SID>() as ULONG + ((*Sid).SubAuthorityCount as ULONG - 1) * core::mem::size_of::<ULONG>() as ULONG ;
     if Length < SdLength {
+        DPRINT1!("Invalid Owner SID size\n");
         return 0u8;
     }
 
     if (*SecurityDescriptor).Group != 0 {
         if (*SecurityDescriptor).Group % core::mem::size_of::<ULONG>() as ULONG != 0 {
+            DPRINT1!("Invalid Group SID alignment\n");
             return 0u8;
         }
 
         if ((*SecurityDescriptor).Group > Length) ||
            (Length - (*SecurityDescriptor).Group < core::mem::size_of::<_SID>() as ULONG)
         {
+            DPRINT1!("Group SID not within bounds\n");
             return 0u8;
         }
 
         Sid = ((SecurityDescriptor as usize) + (*SecurityDescriptor).Group as usize) as PSID as PISID;
         if (*Sid).Revision != SID_REVISION as u8 {
+            DPRINT1!("Invalid Group SID revision\n");
             return 0u8;
         }
 
         SdLength += core::mem::size_of::<_SID>() as ULONG + ((*Sid).SubAuthorityCount as ULONG - 1) * core::mem::size_of::<ULONG>() as ULONG ;
         if Length < SdLength {
+            DPRINT1!("Invalid Group SID size\n");
             return 0u8;
         }
     }
 
     if (*SecurityDescriptor).Dacl != 0 {
         if (*SecurityDescriptor).Dacl % core::mem::size_of::<ULONG>() as ULONG != 0 {
+            DPRINT1!("Invalid DACL alignment\n");
             return 0u8;
         }
 
         if ((*SecurityDescriptor).Dacl > Length) ||
            (Length - (*SecurityDescriptor).Dacl < core::mem::size_of::<ACL>() as ULONG)
         {
+            DPRINT1!("DACL not within bounds\n");
             return 0u8;
         }
 
@@ -979,22 +993,26 @@ pub unsafe extern "system" fn SeValidSecurityDescriptor(
 
         SdLength += (*Acl).AclSize as ULONG;
         if Length < SdLength {
+            DPRINT1!("Invalid DACL size\n");
             return 0u8;
         }
 
         if RtlValidAcl(Acl) == 0 {
+            DPRINT1!("Invalid DACL\n");
             return 0u8;
         }
     }
 
     if (*SecurityDescriptor).Sacl != 0 {
         if (*SecurityDescriptor).Sacl % core::mem::size_of::<ULONG>() as ULONG != 0 {
+            DPRINT1!("Invalid SACL alignment\n");
             return 0u8;
         }
 
         if ((*SecurityDescriptor).Sacl > Length) ||
            (Length - (*SecurityDescriptor).Sacl < core::mem::size_of::<ACL>() as ULONG)
         {
+            DPRINT1!("SACL not within bounds\n");
             return 0u8;
         }
 
@@ -1002,10 +1020,12 @@ pub unsafe extern "system" fn SeValidSecurityDescriptor(
 
         SdLength += (*Acl).AclSize as ULONG;
         if Length < SdLength {
+            DPRINT1!("Invalid SACL size\n");
             return 0u8;
         }
 
         if RtlValidAcl(Acl) == 0 {
+            DPRINT1!("Invalid SACL\n");
             return 0u8;
         }
     }
@@ -1320,6 +1340,7 @@ pub unsafe extern "system" fn SeAssignSecurityEx(
 
     Descriptor = ExAllocatePoolWithTag(PagedPool, Length as SIZE_T, TAG_SD) as PISECURITY_DESCRIPTOR_RELATIVE;
     if Descriptor.is_null() {
+        DPRINT1!("ExAlloctePool() failed\n");
         SeUnlockSubjectContext(SubjectContext);
         core::ptr::write_volatile(NewDescriptor, core::ptr::null_mut());
         return STATUS_INSUFFICIENT_RESOURCES;

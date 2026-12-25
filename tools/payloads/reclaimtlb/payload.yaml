@@ -1,0 +1,20 @@
+# reclaimtlb: when memory runs low, a page the kernel takes from a running program must be gone on
+# every processor before it is reused. Needs two processors and little memory.
+#   VIBEOS_PAYLOAD=reclaimtlb ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload reclaimtlb --smp 2
+name: reclaimtlb
+description: "no processor keeps using a page the kernel took back"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/reclaimtlb/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/reclaimtlb/reclaimtlb-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/reclaimtlb.exe
+
+test:
+  vm_memory: 1G
+  launch_marker: "[RECLAIMTLB] done"
+  pass_marker: "[RECLAIMTLB] done PASS"
+  launch_drain_secs: 900

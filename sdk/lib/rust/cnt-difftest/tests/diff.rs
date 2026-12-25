@@ -3020,7 +3020,8 @@ fn diff_ctype() {
             assert_eq!(cabi::isspace(c), ref_isspace(c), "isspace {c}");
             assert_eq!(cabi::isupper(c), ref_isupper(c), "isupper {c}");
             assert_eq!(cabi::isxdigit(c), ref_isxdigit(c), "isxdigit {c}");
-            assert_eq!(cabi::__isascii(c), ref_isascii_n(c), "__isascii {c}");
+            // The C looks at the low byte only; Windows and the C header at the whole value.
+            assert_eq!(cabi::__isascii(c), (ref_isascii_n(c) != 0 && c >> 8 == 0) as i32, "__isascii {c}");
             assert_eq!(cabi::__toascii(c), ref_toascii_n(c), "__toascii {c}");
             assert_eq!(cabi::__iscsym(c), ref_iscsym_n(c), "__iscsym {c}");
             assert_eq!(cabi::__iscsymf(c), ref_iscsymf_n(c), "__iscsymf {c}");
@@ -3034,7 +3035,7 @@ fn diff_ctype() {
     for c in 0u32..=0xFFFF {
         let c = c as u16;
         unsafe {
-            assert_eq!(cabi::iswascii(c), ref_iswascii(c), "iswascii {c}");
+            assert_eq!(cabi::iswascii(c), (ref_iswascii(c) != 0 && c >> 8 == 0) as i32, "iswascii {c}");
             assert_eq!(cabi::iswalnum(c), ref_iswalnum(c), "iswalnum {c}");
             assert_eq!(cabi::iswalpha(c), ref_iswalpha(c), "iswalpha {c}");
             assert_eq!(cabi::iswcntrl(c), ref_iswcntrl(c), "iswcntrl {c}");

@@ -5,6 +5,7 @@ use crate::wow64::wow64_automarshal::Wow64AutoMarshalDispatch;
 use crate::wow64::wow64_cb_automarshal::{cb_down, cb_up, Wow64CbFindMarshal};
 use crate::wow64::csr_layout::CsrLayout;
 use crate::wow64::csr_marshal;
+use crate::wow64::runtime_data;
 use crate::wow64::wow64_pfnmap::Wow64pMapClientProc;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetGuest;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetPsi;
@@ -1646,7 +1647,10 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
      * rejected the guest's length with STATUS_INFO_LENGTH_MISMATCH and GlobalMemoryStatusEx
      * failed in every 32-bit process: 32-bit dxdiag showed no memory or page file. Query the
      * native record and narrow each SIZE_T (saturating, as Windows' WoW64 does for sizes). */
-    if Class == 1 /* ProcessQuotaLimits */ {
+    if Class == 1
+    /* ProcessQuotaLimits */
+    {
+        // nolint: assign-literal-vs-c (ProcessQuotaLimits, which the C lacks)
         #[repr(C)]
         struct Quota64 { f: [SIZE_T; 5], time: i64 }
         #[repr(C)]
@@ -1678,7 +1682,10 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationProcess(a: *mut ULONG) -> NTS
         }
         return St;
     }
-    if Class == 3 /* ProcessVmCounters */ {
+    if Class == 3
+    /* ProcessVmCounters */
+    {
+        // nolint: assign-literal-vs-c (the C lacks this class)
         /* VM_COUNTERS_EX: PeakVirtualSize, VirtualSize, PageFaultCount (ULONG), then nine
          * SIZE_Ts; the plain VM_COUNTERS is the same minus the last (PrivateUsage). */
         #[repr(C)]
@@ -2257,10 +2264,7 @@ unsafe extern "C" fn Wow64Manual_NtDeleteValueKey(a: *mut ULONG) -> NTSTATUS {
     let mut Name: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
     return NtDeleteValueKey(
         widen_handle(args[0]) as HANDLE,
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(Name),
-            args[1],
-        )).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(Name), args[1])).cast(),
     );
 }
 
@@ -2568,6 +2572,35 @@ unsafe extern "C" fn Wow64Manual_NtSetSecurityObject(a: *mut ULONG) -> NTSTATUS 
     NtSetSecurityObject(widen_handle(args[0]), args[1], Descriptor as usize)
 }
 
+/* Only the descriptor's layout differs; the kernel reads the name and the type unaligned. */
+unsafe extern "C" fn Wow64Manual_NtCreateWnfStateName(a: *mut ULONG) -> NTSTATUS {
+    unsafe extern "system" {
+        fn NtCreateWnfStateName(
+            Name: usize,
+            Lifetime: ULONG,
+            Scope: ULONG,
+            Persist: u8,
+            Type: usize,
+            Maximum: ULONG,
+            Descriptor: usize,
+        ) -> NTSTATUS;
+    }
+    let Some(args) = capture_args::<7>(a) else {
+        return INVALID_GUEST_FRAME;
+    };
+    let mut Sd = security_descriptor::SecurityDescriptor64::default();
+    let Descriptor = security_descriptor::marshal(&raw mut Sd, args[6]);
+    NtCreateWnfStateName(
+        args[0] as usize,
+        args[1],
+        args[2],
+        args[3] as u8,
+        args[4] as usize,
+        args[5],
+        Descriptor as usize,
+    )
+}
+
 unsafe extern "C" fn Wow64Manual_NtAccessCheck(a: *mut ULONG) -> NTSTATUS {
     unsafe extern "system" {
         fn NtAccessCheck(
@@ -2612,14 +2645,8 @@ unsafe extern "C" fn Wow64Manual_NtAccessCheckAndAuditAlarm(a: *mut ULONG) -> NT
             args[0],
         )).cast(),
         args[1] as ULONG_PTR as PVOID,
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(TypeName),
-            args[2],
-        )).cast(),
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(ObjName),
-            args[3],
-        )).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(TypeName), args[2])).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(ObjName), args[3])).cast(),
         security_descriptor::marshal(&raw mut Sd, args[4]) as ULONG_PTR as PVOID,
         args[5] as ACCESS_MASK,
         (args[6] as ULONG_PTR as PVOID).cast(),
@@ -2659,14 +2686,8 @@ unsafe extern "C" fn Wow64Manual_NtOpenObjectAuditAlarm(a: *mut ULONG) -> NTSTAT
             args[0],
         )).cast(),
         args[1] as ULONG_PTR as PVOID,
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(TypeName),
-            args[2],
-        )).cast(),
-        (Wow64pMarshalUstr(
-            core::ptr::addr_of_mut!(ObjName),
-            args[3],
-        )).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(TypeName), args[2])).cast(),
+        (Wow64pMarshalUstr(core::ptr::addr_of_mut!(ObjName), args[3])).cast(),
         security_descriptor::marshal(&raw mut Sd, args[4]) as ULONG_PTR as PVOID,
         widen_handle(args[5]) as HANDLE,
         args[6] as ACCESS_MASK,
@@ -7284,6 +7305,14 @@ unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
     }
 }
 
+/// A Wow64pIoctlAlloc block, freed when dropped.
+struct HeapBlock(PVOID);
+impl Drop for HeapBlock {
+    fn drop(&mut self) {
+        unsafe { Wow64pIoctlFree(self.0) }
+    }
+}
+
 unsafe extern "C" fn Wow64Manual_NtQueryObject(a: *mut ULONG) -> NTSTATUS {
     let Obj: HANDLE = *a.add(0 as usize) as LONG as LONG_PTR as HANDLE;
     let Class: ULONG = *a.add(1 as usize);
@@ -10049,6 +10078,9 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
     let mut Remote64: ULONGLONG;
     let mut St: NTSTATUS;
     let mut i: u32;
+    let mut Heap = HeapBlock(core::ptr::null_mut());
+    let mut RuntimeData: PVOID = core::ptr::null_mut();
+    let mut RuntimeDataBytes = 0usize;
 
     /* Where the guest put its own block. */
     St = NtReadVirtualMemory(
@@ -10277,6 +10309,36 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
             } else {
                 0u64
             };
+        /* The handles in it widen too; the copy goes after this block. */
+        let Bytes = Blk64[0xe0] as usize | (Blk64[0xe1] as usize) << 8;
+        if _b != 0 && Bytes != 0 {
+            /* The 32-bit bytes, then room for the wide ones. */
+            Heap.0 = Wow64pIoctlAlloc((Bytes + runtime_data::room(Bytes)) as SIZE_T);
+            if Heap.0.is_null() {
+                return 0xC0000017 as u32 as NTSTATUS; /* STATUS_NO_MEMORY */
+            }
+            St = NtReadVirtualMemory(
+                Process,
+                (_b as ULONG_PTR).wrapping_add(StrBase) as PVOID,
+                Heap.0,
+                Bytes as SIZE_T,
+                &raw mut Done,
+            );
+            if St < 0 {
+                return St;
+            }
+            let Both = core::slice::from_raw_parts_mut(
+                Heap.0 as *mut u8,
+                Bytes + runtime_data::room(Bytes),
+            );
+            let (Narrow, Wide) = Both.split_at_mut(Bytes);
+            RuntimeDataBytes = runtime_data::convert(Narrow, 4, Wide, 8);
+            if RuntimeDataBytes > USHORT::MAX as usize {
+                return 0xC000000D as u32 as NTSTATUS; /* STATUS_INVALID_PARAMETER */
+            }
+            RuntimeData = Wide.as_mut_ptr() as PVOID;
+            Size += RuntimeDataBytes as SIZE_T;
+        }
     }
 
     St = NtAllocateVirtualMemory(
@@ -10293,6 +10355,25 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
             St,
         );
         return St;
+    }
+
+    if RuntimeDataBytes != 0 {
+        let At = (Remote as *mut u8).wrapping_add(core::mem::size_of_val(&Blk64));
+        /* RuntimeData: Length, MaximumLength, Buffer. */
+        let Length = (RuntimeDataBytes as USHORT).to_le_bytes();
+        Blk64[0xe0..0xe2].copy_from_slice(&Length);
+        Blk64[0xe2..0xe4].copy_from_slice(&Length);
+        Blk64[0xe8..0xf0].copy_from_slice(&(At as ULONGLONG).to_le_bytes());
+        St = NtWriteVirtualMemory(
+            Process,
+            At as PVOID,
+            RuntimeData as PVOID,
+            RuntimeDataBytes as SIZE_T,
+            &raw mut Done,
+        );
+        if St < 0 {
+            return St;
+        }
     }
 
     St = NtWriteVirtualMemory(
@@ -10769,6 +10850,13 @@ pub unsafe extern "C" fn Wow64ManualDispatch(Name: *const ::core::ffi::c_char, A
     }
     if Wow64pStrEq(Name, b"NtSetSecurityObject\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtSetSecurityObject(Arguments);
+    }
+    if Wow64pStrEq(
+        Name,
+        b"NtCreateWnfStateName\0" as *const u8 as *const ::core::ffi::c_char,
+    ) != 0
+    {
+        return Wow64Manual_NtCreateWnfStateName(Arguments);
     }
     if Wow64pStrEq(Name, b"NtAccessCheck\0" as *const u8 as *const ::core::ffi::c_char) != 0 {
         return Wow64Manual_NtAccessCheck(Arguments);

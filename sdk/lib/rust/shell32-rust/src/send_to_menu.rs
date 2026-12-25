@@ -891,7 +891,10 @@ impl CStringW {
         let mut value = Self::new();
         let mut stack = [0u16; 256];
         let count = LoadStringW(
-            GetModuleHandleW(core::ptr::null()), id, stack.as_mut_ptr(), stack.len() as INT,
+            crate::island::shell32_hInstance,
+            id,
+            stack.as_mut_ptr(),
+            stack.len() as INT,
         );
         if count > 0 { value.append_ptr_len(stack.as_ptr(), count as usize); }
         value
@@ -932,8 +935,12 @@ impl CStringW {
     pub unsafe fn format(&mut self, format: LPCWSTR, arg: LPCWSTR) {
         let mut resource = [0u16; 256];
         let format = if (format as usize) <= 0xffff {
-            LoadStringW(GetModuleHandleW(core::ptr::null()), format as usize as UINT,
-                resource.as_mut_ptr(), resource.len() as INT);
+            LoadStringW(
+                crate::island::shell32_hInstance,
+                format as usize as UINT,
+                resource.as_mut_ptr(),
+                resource.len() as INT,
+            );
             resource.as_ptr()
         } else { format };
         self.len = 0;
@@ -999,7 +1006,6 @@ use crate::island::DestroyIcon;
 use crate::island::DestroyMenu;
 use crate::island::DrawIconEx;
 use crate::island::GetMenuItemInfoW;
-use crate::island::GetModuleHandleW;
 use crate::island::GetSystemMetrics;
 use crate::island::HeapReAlloc;
 use crate::island::InsertMenuItemW;
@@ -1299,7 +1305,7 @@ pub unsafe fn CSendToMenu_InsertSendToItems_body(this: *mut CSendToMenu, hMenu: 
     }
     if idCmd == idCmdFirst {
         let mut str_none_buf: [u16; 256] = [0u16; 256];
-        let h_instance = GetModuleHandleW(core::ptr::null());
+        let h_instance = crate::island::shell32_hInstance;
         let len = LoadStringW(
             h_instance,
             IDS_NONE as u32,
@@ -1389,7 +1395,9 @@ pub unsafe fn CSendToMenu_QueryContextMenu_body(this: *mut CSendToMenu, hMenu: H
         return E_FAIL;
     }
     let cItems = CSendToMenu_InsertSendToItems_body(this, hSubMenu, idCmdFirst, 0);
-    let p_sz = IDS_SENDTO_MENU as usize as *mut u16;
+    // C++ `CStringW strSendTo(MAKEINTRESOURCEW(id))` loads the string; the number is no pointer.
+    let mut strSendTo = CStringW::from_resource(IDS_SENDTO_MENU);
+    let p_sz = strSendTo.as_mut_ptr();
     let mut mii = MENUITEMINFOW {
         cbSize: core::mem::size_of::<MENUITEMINFOW>() as u32,
         fMask: MIIM_TYPE | MIIM_ID | MIIM_STATE | MIIM_SUBMENU,

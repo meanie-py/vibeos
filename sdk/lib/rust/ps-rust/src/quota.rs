@@ -144,6 +144,11 @@ unsafe fn PspChargeProcessQuotaSpecifiedPool(
         && quota_block != core::ptr::addr_of_mut!(PspDefaultQuotaBlock)
     {
         if quota_type == PsPageFile {
+            DPRINT1!(
+                "PspChargeProcessQuotaSpecifiedPool(): Quota amount exceeds the limit on page file quota (limit -- %lu || amount -- %lu)\n",
+                (*quota_block).QuotaEntry[quota_type].Limit,
+                amount
+            );
             return STATUS_PAGEFILE_QUOTA_EXCEEDED;
         }
 
@@ -155,6 +160,7 @@ unsafe fn PspChargeProcessQuotaSpecifiedPool(
         {
             PspReturnExcessQuotas(quota_type, &mut returned_quotas);
             if returned_quotas == 0 {
+                DPRINT1!("PspChargeProcessQuotaSpecifiedPool(): Failed to free some resources in order to raise quota limits...\n");
                 // [guard-drop] KeReleaseSpinLock(core::ptr::addr_of_mut!(PspQuotaLock) as ntkrnl_sys::ke::PKSPIN_LOCK, old_irql);
                 return STATUS_QUOTA_EXCEEDED;
             }
@@ -174,6 +180,11 @@ unsafe fn PspChargeProcessQuotaSpecifiedPool(
         if (*quota_block).QuotaEntry[quota_type].Usage + amount
             > (*quota_block).QuotaEntry[quota_type].Limit
         {
+            DPRINT1!(
+                "PspChargeProcessQuotaSpecifiedPool(): Quota amount exceeds the limit (limit -- %lu || amount -- %lu)\n",
+                (*quota_block).QuotaEntry[quota_type].Limit,
+                amount
+            );
             return STATUS_QUOTA_EXCEEDED;
         }
     }
@@ -430,6 +441,7 @@ pub unsafe extern "system" fn PsChargeSharedPoolQuota(
             amount_to_charge_paged,
         );
         if status < 0 {
+            DPRINT1!("PsChargeSharedPoolQuota(): Failed to charge the shared pool quota (Status 0x%lx)\n", status);
             return core::ptr::null_mut();
         }
     }
@@ -442,6 +454,7 @@ pub unsafe extern "system" fn PsChargeSharedPoolQuota(
             amount_to_charge_non_paged,
         );
         if status < 0 {
+            DPRINT1!("PsChargeSharedPoolQuota(): Failed to charge the shared pool quota (Status 0x%lx). Attempting to return some paged pool back...\n", status);
             PspReturnProcessQuotaSpecifiedPool(
                 core::ptr::null_mut(),
                 (*(process as *mut _EPROCESS)).QuotaBlock,
@@ -616,6 +629,7 @@ pub unsafe extern "system" fn PspSetQuotaLimits(
     let mut saved_apc_state: _KAPC_STATE = core::mem::zeroed();
 
     if let Err(s) = probe_user_buffer(quota_limits, quota_limits_length as usize, core::mem::size_of::<ULONG>(), previous_mode) {
+        DPRINT1!("Exception while copying data\n");
         return s;
     }
 
@@ -627,6 +641,7 @@ pub unsafe extern "system" fn PspSetQuotaLimits(
             core::mem::align_of::<ULONG>(),
             previous_mode,
         ) {
+            DPRINT1!("Exception while copying data\n");
             return s;
         }
         captured_quota_limits.WorkingSetLimit = 0;
@@ -643,6 +658,7 @@ pub unsafe extern "system" fn PspSetQuotaLimits(
             core::mem::align_of::<ULONG>(),
             previous_mode,
         ) {
+            DPRINT1!("Exception while copying data\n");
             return s;
         }
 
@@ -652,6 +668,7 @@ pub unsafe extern "system" fn PspSetQuotaLimits(
             || ((captured_quota_limits.Flags & QUOTA_LIMITS_HARDWS_MAX_ENABLE) != 0
                 && (captured_quota_limits.Flags & QUOTA_LIMITS_HARDWS_MAX_DISABLE) != 0)
         {
+            DPRINT1!("Invalid quota flags: 0x%lx\n", captured_quota_limits.Flags);
             return STATUS_INVALID_PARAMETER;
         }
 
@@ -661,9 +678,11 @@ pub unsafe extern "system" fn PspSetQuotaLimits(
             || (captured_quota_limits.Reserved4 != 0)
             || (captured_quota_limits.CpuRateLimit.RateData != 0)
         {
+            DPRINT1!("Invalid value: (%lx,%lx,%lx,%lx,%lx)\n", captured_quota_limits.WorkingSetLimit, captured_quota_limits.Reserved2, captured_quota_limits.Reserved3, captured_quota_limits.Reserved4, captured_quota_limits.CpuRateLimit.RateData);
             return STATUS_INVALID_PARAMETER;
         }
     } else {
+        DPRINT1!("Invalid quota size: 0x%lx\n", quota_limits_length);
         return STATUS_INFO_LENGTH_MISMATCH;
     }
 

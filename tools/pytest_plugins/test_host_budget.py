@@ -69,10 +69,11 @@ def test_a_narrowed_grant_scales_the_timeout(monkeypatch):
 
 
 def test_a_narrowed_run_waits_longer_before_failing(pytester, monkeypatch):
-    # 1 s configured, granted 1 of 3 slots: a 2 s test passes, where unscaled it would fail.
+    # 1 s configured, granted 1 of 20 slots: a 2 s test passes, where unscaled it would fail.
+    # With 1 of 3, a loaded host used up the one second between them (2026-12-24).
     pytester.makepyfile("import time\ndef test_slow():\n    time.sleep(2)\n")
     pytester.makeconftest("import host_budget\nhost_budget.oversubscription = lambda: 1.0\n")
-    monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS_REQUESTED", "3")
+    monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS_REQUESTED", "20")
     monkeypatch.setenv("VIBEOS_HOST_JOB_CPUS", "1")
     result = pytester.runpytest_subprocess("-p", "host_budget", "--timeout", "1")
     assert result.ret == 0, result.stdout.str()

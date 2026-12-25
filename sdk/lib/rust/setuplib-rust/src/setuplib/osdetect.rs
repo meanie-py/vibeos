@@ -702,7 +702,7 @@ unsafe extern "C" fn FindNTOSInstallations(
         PathBuffer.as_mut_ptr(),
         _countof!(PathBuffer),
         RUSTCONV_WSTR_BCF3913447D5.as_ptr(),
-        (*Volume).Info.DeviceName,
+        (*Volume).Info.DeviceName.as_ptr(),
     );
     RtlInitUnicodeString(&mut VolumeRootPath, PathBuffer.as_mut_ptr());
 

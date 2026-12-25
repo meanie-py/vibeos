@@ -88,28 +88,10 @@ pub static MonthLengths: [[i32; 12]; 2] = [
 
 pub static MAX_SECONDS: i32 = 59;
 
-// `time.c:69` is a THREE-armed ladder and this DLL takes the FIRST arm:
-//
-//     #if _MSVCR_VER == 0
-//     #define MIN_GMTIME64_TIME 0
-//     #define MAX_GMTIME64_TIME _MAX__TIME64_T
-//     #elif _MSVCR_VER >= 140                  <- not this one
-//     #else                                    <- nor this one
-//     #define MIN_GMTIME64_TIME -43200
-//     #define MAX_GMTIME64_TIME (_MAX__TIME64_T + 46800)
-//     #endif
-//
-// The translation took the `#else`, which is not a compile error and not a wrong
-// *number* — it is the wrong ARM, and it widens `_gmtime64_s`'s accepted range at
-// both ends: 43,200 seconds of pre-epoch input that msvcrt rejects with EINVAL, and
-// 46,800 seconds past `_MAX__TIME64_T` that it also rejects. `--seal-facts` protects
-// constant OCCURRENCES; it cannot see which `#if` arm defined the constant, so this
-// class is unguarded and has to be checked by hand against the `_MSVCR_VER` the
-// build really uses. `_MAX__TIME64_T` itself is taken from the island rather than
-// spelled out — it is 0x7_93406FFF, and the arithmetic to expand that by hand is
-// exactly where the original went wrong.
-pub const MIN_GMTIME64_TIME: i64 = 0;
-pub const MAX_GMTIME64_TIME: i64 = _MAX__TIME64_T as i64;
+// Windows 11's msvcrt.dll takes the wider range, whatever Wine's rule for version 0 says:
+// Wine's msvcrt `time` test runs its limits there and passes (2026-12-23).
+pub const MIN_GMTIME64_TIME: i64 = -43200;
+pub const MAX_GMTIME64_TIME: i64 = _MAX__TIME64_T as i64 + 46800;
 
 // ── the four EXPORTED globals ──────────────────────────────────────────────────
 // `#[no_mangle]`, and that is the whole flip for them. msvcrt.dll exports `_daylight`,
@@ -622,7 +604,7 @@ pub unsafe extern "C" fn _gmtime64_s(res: *mut tm, secs: *const __time64_t) -> e
         return (EINVAL) as i32;
     }
 
-    time = (*secs as u64) * (TICKSPERSEC as u64) + TICKS_1601_TO_1970;
+    time = (*secs as u64).wrapping_mul(TICKSPERSEC as u64).wrapping_add(TICKS_1601_TO_1970);
 
     ft.dwHighDateTime = (time >> 32) as u32;
     ft.dwLowDateTime = time as u32;
@@ -669,6 +651,15 @@ pub unsafe extern "C" fn _gmtime32_s(res: *mut tm, secs: *const __time32_t) -> e
 
     if !secs.is_null() {
         secs64 = *secs as __time64_t;
+        if !res.is_null() && (MIN_GMTIME64_TIME..0).contains(&secs64) {
+            // Windows' 32-bit form does not step back into 1969: -43200 is hour -12 of
+            // 1 January 1970.
+            _gmtime64_s(res, &0);
+            (*res).tm_hour = *secs / 3600;
+            (*res).tm_min = *secs % 3600 / 60;
+            (*res).tm_sec = *secs % 60;
+            return 0;
+        }
         return _gmtime64_s(res, &secs64);
     }
     return _gmtime64_s(res, core::ptr::null());
@@ -683,7 +674,11 @@ pub unsafe extern "C" fn _gmtime32(secs: *const __time32_t) -> *mut tm {
     }
 
     secs64 = (*secs) as i64;
-    _gmtime64(&secs64)
+    let ret = _gmtime64(&secs64);
+    if !ret.is_null() {
+        _gmtime32_s(ret, secs);
+    }
+    ret
 }
 
 #[no_mangle]

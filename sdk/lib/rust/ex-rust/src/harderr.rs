@@ -545,6 +545,7 @@ pub unsafe extern "system" fn NtSetDefaultHardErrorPort(PortHandle: HANDLE) -> N
         PreviousMode,
     ) == 0u8
     {
+        DPRINT1!("NtSetDefaultHardErrorPort: Caller requires the SeTcbPrivilege privilege!\n");
         return STATUS_PRIVILEGE_NOT_HELD;
     }
 

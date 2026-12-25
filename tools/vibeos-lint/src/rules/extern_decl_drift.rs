@@ -12,6 +12,7 @@ static SOURCES: &[SourceSet] = &[
     SourceSet::tree("drift_rust", &["sdk/lib/rust"], &["rs"], &[]).with_inputs(),
     SourceSet::tree("drift_manifests", &["sdk/lib/rust"], &[], &["Cargo.toml"]).with_inputs(),
     SourceSet::tracked("drift_c", &["c"], &[]),
+    SourceSet::tracked("drift_specs", &["spec"], &[]),
 ];
 const PTR: &str = "ptr";
 const ARCHES: &[(&str, usize)] = &[("i386", 4), ("amd64", 8), ("arm64", 8)];
@@ -44,6 +45,10 @@ struct Facts {
     defs: BTreeMap<String, Vec<(String, String, Sig, String)>>,
     decls: BTreeMap<String, Vec<(String, usize, Sig, bool, String)>>,
     called: BTreeMap<String, BTreeSet<String>>,
+    /// The called names whose result some call in the file reads.
+    read: BTreeMap<String, BTreeSet<String>>,
+    /// Declarations (path, line) that hold on 32-bit only, where a pointer has 4 bytes.
+    only_32: BTreeSet<(String, usize)>,
     statics_def: BTreeMap<String, Vec<(String, String, String)>>,
     statics_decl: BTreeMap<String, Vec<(String, usize, String)>>,
     ret_def: BTreeMap<String, Vec<(String, String, String)>>,
@@ -62,6 +67,10 @@ fn merge_facts(dst: &mut Facts, src: Facts) {
     }
     for (path, values) in src.called {
         dst.called.entry(path).or_default().extend(values);
+    }
+    dst.only_32.extend(src.only_32);
+    for (path, values) in src.read {
+        dst.read.entry(path).or_default().extend(values);
     }
     for (name, values) in src.statics_def {
         dst.statics_def.entry(name).or_default().extend(values);
@@ -327,6 +336,12 @@ fn file_facts(
                         .entry(p.clone())
                         .or_default()
                         .insert(text(fun, src).to_owned());
+                    if result_read(n) {
+                        all.read
+                            .entry(p.clone())
+                            .or_default()
+                            .insert(text(fun, src).to_owned());
+                    }
                 }
             }
         }
@@ -350,6 +365,9 @@ fn file_facts(
                     s.variadic,
                     ident.to_owned(),
                 ));
+                if only_32(n, src) {
+                    all.only_32.insert((p.clone(), ln + 1));
+                }
                 all.ret_decl.entry(sym.clone()).or_default().push((
                     p.clone(),
                     ln + 1,
@@ -400,6 +418,54 @@ fn file_facts(
         }
     }
     Ok(())
+}
+/// Whether this declaration, or its `extern` block, is compiled or gets this name on 32-bit
+/// only: `cfg(target_pointer_width = "32")`, `cfg_attr(target_arch = "x86", link_name = ..)`.
+fn only_32(decl: tree_sitter::Node<'_>, src: &str) -> bool {
+    let mut at = Some(decl);
+    while let Some(n) = at {
+        let mut before = n.prev_named_sibling();
+        while let Some(a) = before.filter(|a| matches!(a.kind(), "attribute_item" | "line_comment" | "block_comment")) {
+            let t = text(a, src);
+            if a.kind() == "attribute_item"
+                && !t.contains("not(")
+                && (t.contains("target_arch = \"x86\"") || t.contains("target_pointer_width = \"32\""))
+            {
+                return true;
+            }
+            before = a.prev_named_sibling();
+        }
+        at = n.parent();
+    }
+    false
+}
+/// Whether the value of this call goes anywhere: not for `f();`, `unsafe { f() };` or
+/// `let _ = f();`.
+fn result_read(call: tree_sitter::Node<'_>) -> bool {
+    let mut n = call;
+    while let Some(up) = n.parent() {
+        match up.kind() {
+            "expression_statement" => {
+                // The tail expression of a block may stand here without its `;`.
+                let ends = up.child(up.child_count().saturating_sub(1) as _);
+                if ends.is_some_and(|c| c.kind() == ";") {
+                    return false;
+                }
+                n = up;
+            }
+            // Only the last thing in a block is the block's value.
+            "block" if up.named_child(up.named_child_count().saturating_sub(1) as _) != Some(n) => {
+                return false;
+            }
+            "block" | "unsafe_block" | "parenthesized_expression" => n = up,
+            "let_declaration" => {
+                let to = up.child_by_field_name("pattern");
+                return to.is_none_or(|p| p.kind() != "_");
+            }
+            _ => return true,
+        }
+    }
+    true
 }
 fn has_export_attr(sibling: Option<&SiblingAttrs>) -> bool {
     sibling.is_some_and(|a| a.exported)
@@ -823,6 +889,132 @@ fn compare_returns(
     }
 }
 
+/// For each crate, the crates it is linked into one image with: some library an image takes
+/// whole (`crate-type` staticlib, such as kernel-rust) or image package (`*-cargo`) depends on
+/// both, directly or not. An image's package itself names few crates: CMake hands it the library.
+fn linked_with(manifests: &[&SourceFile]) -> BTreeMap<PathBuf, BTreeSet<PathBuf>> {
+    let path_re = crate::regexes::cached(r#"(?m)\bpath\s*=\s*"\.\./([A-Za-z0-9_./-]+)""#).unwrap();
+    let mut deps = BTreeMap::<PathBuf, BTreeSet<PathBuf>>::new();
+    let mut whole = BTreeSet::new();
+    for m in manifests {
+        let dir = m.path.parent().unwrap();
+        let on = path_re.captures_iter(&m.text);
+        let on = on.map(|c| dir.parent().unwrap_or(dir).join(&c[1])).collect();
+        deps.insert(dir.to_path_buf(), on);
+        let image = dir.to_string_lossy().ends_with("-cargo");
+        if image || m.text.contains("\"staticlib\"") || m.text.contains("\"cdylib\"") {
+            whole.insert(dir.to_path_buf());
+        }
+    }
+    let mut out = BTreeMap::<PathBuf, BTreeSet<PathBuf>>::new();
+    for image in &whole {
+        let mut all = BTreeSet::new();
+        let mut todo = vec![image.clone()];
+        while let Some(dir) = todo.pop() {
+            if all.insert(dir.clone()) {
+                todo.extend(deps.get(&dir).into_iter().flatten().cloned());
+            }
+        }
+        for dir in &all {
+            out.entry(dir.clone()).or_default().extend(all.iter().cloned());
+        }
+    }
+    out
+}
+/// The names some DLL exports (`@ stdcall Name(...)`, `12 cdecl -arch=i386 Name(...)`).
+fn spec_exports<'a>(specs: impl Iterator<Item = &'a SourceFile>) -> BTreeSet<&'a str> {
+    let line = crate::regexes::cached(
+        r"(?m)^\s*(?:@|\d+)\s+(?:stdcall|cdecl|fastcall|varargs|thiscall)\s+(?:-\S+\s+)*([A-Za-z_]\w*)\s*\(",
+    )
+    .unwrap();
+    specs
+        .flat_map(|f| line.captures_iter(&f.text).map(|c| c.get(1).unwrap().as_str()))
+        .collect()
+}
+/// A declaration against the Rust definition in ANOTHER crate of the same image, or else of a
+/// DLL that exports the name. rustc checks neither: `PspClearCrossThreadFlag` returned nothing in ntoskrnl-rust, ps-rust declared it
+/// `-> LONG` and tested the result, which was whatever the register held.
+fn compare_linked_returns(
+    manifests: &[&SourceFile],
+    exported: &BTreeSet<&str>,
+    crate_dirs: &BTreeSet<PathBuf>,
+    facts: &Facts,
+    ty: &mut Types,
+    out: &mut Vec<String>,
+) {
+    let linked = linked_with(manifests);
+    let crate_of = |path: &str| {
+        let dir = Path::new(path).ancestors().find(|d| crate_dirs.contains(*d));
+        dir.map(Path::to_path_buf)
+    };
+    let by_crate = |of: &BTreeMap<String, BTreeSet<String>>| {
+        let mut all = BTreeMap::<PathBuf, BTreeSet<String>>::new();
+        for (path, names) in of {
+            if let Some(dir) = crate_of(path) {
+                all.entry(dir).or_default().extend(names.iter().cloned());
+            }
+        }
+        all
+    };
+    let (called, read) = (by_crate(&facts.called), by_crate(&facts.read));
+    for (sym, sites) in &facts.ret_decl {
+        let Some(defs) = facts.ret_def.get(sym) else {
+            continue;
+        };
+        for (path, line, rty, ident) in sites {
+            let Some(owner) = crate_of(path) else {
+                continue;
+            };
+            // `-> !` on a function that never returns is right, whatever its definition says.
+            if matches!(rty.as_str(), "" | "()" | "!") || !called.get(&owner).is_some_and(|c| c.contains(ident)) {
+                continue;
+            }
+            if defs.iter().any(|(o, _, _)| Path::new(o) == owner) {
+                continue; // compare_returns has the crate's own definition
+            }
+            let near = linked.get(&owner);
+            let mut near = defs
+                .iter()
+                .filter(|(o, _, _)| near.is_some_and(|n| n.contains(Path::new(o))))
+                .collect::<Vec<_>>();
+            let is_read = read.get(&owner).is_some_and(|c| c.contains(ident));
+            // Across DLLs only where it does harm: the generated type islands declare many
+            // results after newer Windows headers, and no caller reads them.
+            if near.is_empty() && is_read && exported.contains(sym.as_str()) {
+                near.extend(defs);
+            }
+            let defs = near;
+            let used = if is_read { "result read" } else { "result not read" };
+            let widths = defs
+                .iter()
+                .map(|(_, _, t)| if t.is_empty() { None } else { c_width(t, ty) })
+                .collect::<BTreeSet<_>>();
+            let (Some((_, at, dty)), 1) = (defs.first(), widths.len()) else {
+                continue;
+            };
+            if dty.is_empty() {
+                out.push(format!("{path}:{line}: {sym}: RETURN OF NOTHING decl `-> {rty}`, but {at} returns nothing [{used}]"));
+                continue;
+            }
+            let (Some(mut cw), Some(mut dw)) = (c_width(rty, ty), widths.into_iter().next().flatten())
+            else {
+                continue;
+            };
+            let ptr = if facts.only_32.contains(&(path.clone(), *line)) { Some(4) } else { arch_ptr(path) };
+            if let Some(ptr) = ptr {
+                for w in [&mut cw, &mut dw] {
+                    if w == PTR {
+                        *w = ptr.to_string();
+                    }
+                }
+            }
+            if read_undefined(&dw, &cw) {
+                out.push(format!("{path}:{line}: {sym}: LINKED RETURN WIDTH decl `-> {rty}` ({cw}) wider than `-> {dty}` ({dw}) in {at} [{used}]"));
+            }
+        }
+    }
+}
+
 impl Rule for ExternDeclDrift {
     fn name(&self) -> &'static str {
         "scan_extern_decl_drift"
@@ -1112,6 +1304,8 @@ impl Rule for ExternDeclDrift {
                 }
             }
         }
+        let exported = spec_exports(c.sources("drift_specs"));
+        compare_linked_returns(&manifests, &exported, &crate_dirs, &facts, &mut types, &mut out);
         out.sort();
         out.dedup();
         Ok(out)
@@ -1286,6 +1480,77 @@ extern "C" {
         run(&refs)
     }
 
+    /// ps-rust calls what ntoskrnl-rust defines; `image` says whether one package links both.
+    fn two_crates(image: bool, def: &str, decl: &str, call: &str) -> Vec<String> {
+        let both = "ps-rust = { path = \"../ps-rust\" }\nkernel-rust = { path = \"../kernel-rust\" }\n";
+        run_owned(vec![
+            ("ntoskrnl-cargo/Cargo.toml".into(), "[package]\n".into()),
+            ("all-rust/Cargo.toml".into(), format!("[lib]\ncrate-type = [\"staticlib\"]\n[dependencies]\n{}", if image { both } else { "" })),
+            ("kernel-rust/Cargo.toml".into(), "[dependencies]\nntoskrnl-rust = { path = \"../ntoskrnl-rust\" }\n".into()),
+            ("ntoskrnl-rust/Cargo.toml".into(), "[package]\n".into()),
+            ("ps-rust/Cargo.toml".into(), "[package]\n".into()),
+            ("ntoskrnl-rust/src/a.rs".into(), format!("#[no_mangle]\npub unsafe extern \"C\" fn Flag(t: u32) {def} {{ loop {{}} }}\n")),
+            ("ps-rust/src/ffi.rs".into(), format!("pub type BOOL = i32;\nextern \"C\" {{ pub fn Flag(t: u32) {decl}; }}\n")),
+            ("ps-rust/src/b.rs".into(), format!("use crate::ffi::*;\npub unsafe fn go() -> bool {{ {call} }}\n")),
+        ])
+    }
+    #[test]
+    fn a_result_from_a_function_that_returns_nothing_is_reported_across_crates() {
+        let got = two_crates(true, "", "-> i32", "Flag(1) != 0");
+        assert_eq!(got, ["ps-rust/src/ffi.rs:2: Flag: RETURN OF NOTHING decl `-> i32`, but ntoskrnl-rust/src/a.rs returns nothing [result read]"]);
+        for dropped in ["Flag(1); true", "unsafe { Flag(1) }; true", "let _ = Flag(1); true", "unsafe { Flag(1); } true"] {
+            let got = two_crates(true, "", "-> i32", dropped);
+            assert!(got.len() == 1 && got[0].ends_with("[result not read]"), "{dropped}: {got:?}");
+        }
+        for read in ["let x = unsafe { Flag(1) }; x != 0", "if Flag(1) == 0 { return true } false", "Flag(1); Flag(2) == 1"] {
+            assert!(two_crates(true, "", "-> i32", read)[0].ends_with("[result read]"), "{read}");
+        }
+        assert!(two_crates(false, "", "-> i32", "Flag(1) != 0").is_empty(), "never in one image");
+        assert!(two_crates(true, "", "", "Flag(1); true").is_empty(), "both return nothing");
+        assert!(two_crates(true, "-> i32", "-> i32", "Flag(1) != 0").is_empty());
+        assert!(two_crates(true, "-> i32", "", "Flag(1); true").is_empty(), "a result nobody asked for");
+    }
+    #[test]
+    fn a_result_from_another_dll_is_checked_when_that_dll_exports_the_name() {
+        let tree = |spec: &str| {
+            run_owned(vec![
+                ("gdi32-rust/Cargo.toml".into(), "[package]\n".into()),
+                ("user32-rust/Cargo.toml".into(), "[package]\n".into()),
+                ("gdi32-rust/src/a.rs".into(), "#[no_mangle]\npub extern \"C\" fn Setup() {}\n".into()),
+                ("user32-rust/src/b.rs".into(), "extern \"C\" { fn Setup() -> i32; }\nfn go() -> bool { unsafe { Setup() != 0 } }\n".into()),
+                ("win32ss/gdi32.spec".into(), spec.into()),
+            ])
+        };
+        for spec in ["@ stdcall Setup()\n", "12 cdecl -arch=i386 Setup()"] {
+            let got = tree(spec);
+            assert!(got.len() == 1 && got[0].contains("RETURN OF NOTHING"), "{spec}: {got:?}");
+        }
+        assert!(tree("@ stdcall SetupOther()\n@ stub Setup\n").is_empty(), "two programs, one name");
+    }
+    #[test]
+    fn a_pointer_sized_result_is_checked_only_where_the_declaration_holds() {
+        let tree = |attr: &str, block: &str| {
+            run_owned(vec![
+                ("user32-rust/Cargo.toml".into(), "[package]\n".into()),
+                ("rapps-rust/Cargo.toml".into(), "[package]\n".into()),
+                ("user32-rust/src/a.rs".into(), "#[no_mangle]\npub extern \"C\" fn GetLong() -> i32 { 0 }\n".into()),
+                ("rapps-rust/src/b.rs".into(), format!("{block}\nextern \"C\" {{\n    {attr}\n    fn GetLongPtr() -> isize;\n}}\nfn go() -> isize {{ unsafe {{ GetLongPtr() }} }}\n")),
+                ("user32.spec".into(), "@ stdcall GetLong()\n".into()),
+            ])
+        };
+        let named = "#[link_name = \"GetLong\"]";
+        let got = tree(named, "");
+        assert!(got.len() == 1 && got[0].contains("GetLong: LINKED RETURN WIDTH"), "{got:?}");
+        assert_eq!(tree(named, "#[cfg(not(target_arch = \"x86\"))]").len(), 1);
+        assert!(tree("#[cfg_attr(target_arch = \"x86\", link_name = \"GetLong\")]", "").is_empty());
+        assert!(tree(named, "#[cfg(target_pointer_width = \"32\")]").is_empty());
+    }
+    #[test]
+    fn a_byte_declared_as_a_bool_is_reported_across_crates() {
+        let got = two_crates(true, "-> u8", "-> BOOL", "Flag(1) != 0");
+        assert!(got.len() == 1 && got[0].contains("LINKED RETURN WIDTH decl `-> BOOL` (4) wider than `-> u8` (1)"), "{got:?}");
+        assert!(two_crates(true, "-> u8", "-> u8", "Flag(1) != 0").is_empty());
+    }
     #[test]
     fn substrate_width_drift_requires_dependency_and_call() {
         let bad = "fn ExAllocatePoolWithTag(PoolType: ULONG, NumberOfBytes: u32) -> *mut u8;";

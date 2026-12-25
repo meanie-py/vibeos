@@ -831,6 +831,8 @@ pub unsafe extern "system" fn CmpInitHiveFromFile(
     let mut Operation: u32;
     let mut FileType: u32;
     let mut NewHive: PCMHIVE = core::ptr::null_mut();
+    let mut Access: u32 = 0;
+    let mut IoStatusBlock: ntkrnl_sys::ddk::_IO_STATUS_BLOCK = core::mem::zeroed();
 
     *Hive = core::ptr::null_mut();
 
@@ -899,6 +901,19 @@ pub unsafe extern "system" fn CmpInitHiveFromFile(
             ZwClose(LogHandle);
         }
         return Status;
+    }
+
+    // Not in the C: a hive opened for reading only (see may_open_read_only) is never written back,
+    // like the live CD's system hives.
+    Status = ntkrnl_sys::ddk::ZwQueryInformationFile(
+        FileHandle,
+        &mut IoStatusBlock,
+        &mut Access as *mut u32 as *mut core::ffi::c_void,
+        core::mem::size_of::<u32>() as u32,
+        ntkrnl_sys::ddk::_FILE_INFORMATION_CLASS_FileAccessInformation as _,
+    );
+    if NT_SUCCESS(Status) && Access & 0x0002 == 0 {
+        (*NewHive).Hive.HiveFlags |= HIVE_VOLATILE;
     }
 
     *Hive = NewHive;

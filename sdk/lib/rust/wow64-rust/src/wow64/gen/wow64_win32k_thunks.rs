@@ -35,6 +35,8 @@ unsafe impl Sync for WOW64_THUNK_ENTRY {}
 unsafe fn long(a: *mut u32, s: usize) -> usize { *a.add(s) as i32 as isize as usize }
 #[inline(always)]
 unsafe fn ptr(a: *mut u32, s: usize) -> *mut c_void { *a.add(s) as i32 as isize as *mut c_void }
+#[inline(always)]
+unsafe fn int64(a: *mut u32, s: usize) -> u64 { *a.add(s) as u64 | (*a.add(s + 1) as u64) << 32 }
 
 unsafe extern "system" {
     fn NtGdiAbortDoc(_: *mut c_void) -> i32;
@@ -2431,10 +2433,10 @@ unsafe extern "C" fn wow64_thunk_NtUserDisableThreadIme(a: *mut u32) -> i32 {
 // NtUserDispatchMessage: WOW64_NEEDS_MANUAL — listed in --manual-list (struct layout). Table entry left None.
 
 unsafe extern "system" {
-    fn NtUserDragDetect(_: *mut c_void, _: *mut c_void, _: usize) -> i32;
+    fn NtUserDragDetect(_: *mut c_void, _: u64) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtUserDragDetect(a: *mut u32) -> i32 {
-    NtUserDragDetect(ptr(a, 0), ptr(a, 1), long(a, 2))
+    NtUserDragDetect(ptr(a, 0), int64(a, 1))
 }
 
 unsafe extern "system" {
@@ -3844,24 +3846,24 @@ unsafe extern "C" fn wow64_thunk_NtGdiEngAssociateSurface(a: *mut u32) -> i32 {
 }
 
 unsafe extern "system" {
-    fn NtGdiEngCreateBitmap(_: usize, _: usize, _: usize, _: usize, _: usize, _: *mut c_void) -> i32;
+    fn NtGdiEngCreateBitmap(_: u64, _: usize, _: usize, _: usize, _: *mut c_void) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtGdiEngCreateBitmap(a: *mut u32) -> i32 {
-    NtGdiEngCreateBitmap(long(a, 0), long(a, 1), long(a, 2), long(a, 3), long(a, 4), ptr(a, 5))
+    NtGdiEngCreateBitmap(int64(a, 0), long(a, 2), long(a, 3), long(a, 4), ptr(a, 5))
 }
 
 unsafe extern "system" {
-    fn NtGdiEngCreateDeviceSurface(_: *mut c_void, _: usize, _: usize, _: usize) -> i32;
+    fn NtGdiEngCreateDeviceSurface(_: *mut c_void, _: u64, _: usize) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtGdiEngCreateDeviceSurface(a: *mut u32) -> i32 {
-    NtGdiEngCreateDeviceSurface(ptr(a, 0), long(a, 1), long(a, 2), long(a, 3))
+    NtGdiEngCreateDeviceSurface(ptr(a, 0), int64(a, 1), long(a, 3))
 }
 
 unsafe extern "system" {
-    fn NtGdiEngCreateDeviceBitmap(_: *mut c_void, _: usize, _: usize, _: usize) -> i32;
+    fn NtGdiEngCreateDeviceBitmap(_: *mut c_void, _: u64, _: usize) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtGdiEngCreateDeviceBitmap(a: *mut u32) -> i32 {
-    NtGdiEngCreateDeviceBitmap(ptr(a, 0), long(a, 1), long(a, 2), long(a, 3))
+    NtGdiEngCreateDeviceBitmap(ptr(a, 0), int64(a, 1), long(a, 3))
 }
 
 unsafe extern "system" {
@@ -4394,10 +4396,10 @@ unsafe extern "C" fn wow64_thunk_NtUserGetMonitorInfo(a: *mut u32) -> i32 {
 }
 
 unsafe extern "system" {
-    fn NtUserMonitorFromPoint(_: usize, _: usize, _: usize) -> i32;
+    fn NtUserMonitorFromPoint(_: u64, _: usize) -> i32;
 }
 unsafe extern "C" fn wow64_thunk_NtUserMonitorFromPoint(a: *mut u32) -> i32 {
-    NtUserMonitorFromPoint(long(a, 0), long(a, 1), long(a, 2))
+    NtUserMonitorFromPoint(int64(a, 0), long(a, 2))
 }
 
 unsafe extern "system" {

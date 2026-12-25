@@ -179,7 +179,7 @@ def pristine_ref(vm: QemuVM):
     _drain(vm, 2.0)
     # Idle/spin discriminator at steady state (KVM HLT-idle ~0%, spin ~100%).
     # amd64 showed an 88% KiUnwaitThread storm here; this surfaces whether
-    # i386's desktop is the clean idle baseline (and is the owed smoke-TODO).
+    # the desktop is a clean idle baseline.
     try:
         assert vm._proc is not None
         idle = cpu_pct(vm._proc.pid, 2.0)
@@ -205,7 +205,7 @@ def test_snapshot_app_launch(vm: QemuVM, arch: str, pristine_ref, case: AppCase)
     if arch == "arm64":
         pytest.skip(
             "arm64 uses idle-detect boot + serial-hack input; "
-            "GUI-drive PoC is i386/amd64 (QMP input-send-event)"
+            "GUI-drive PoC is amd64 (QMP input-send-event)"
         )
 
     # autouse `restore_vm` already rewound us to pristine `ready`.

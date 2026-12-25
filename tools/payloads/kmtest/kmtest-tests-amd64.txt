@@ -97,6 +97,7 @@ KeFloatPointState
 KeGuardedMutex
 KeIrql
 KeMutex
+KeNmi
 KeSpinLock
 KeTimer
 MmMapIoSpaceEx

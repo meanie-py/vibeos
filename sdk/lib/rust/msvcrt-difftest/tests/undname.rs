@@ -173,6 +173,7 @@ unsafe fn text(p: *const c_char, cap: usize) -> Vec<u8> {
 fn main() {
     eprintln!("\nundname differential — {} names x {} flag sets\n", CORPUS.len(), FLAGS.len());
     let mut rows = 0usize;
+    let mut left_over = 0usize;
 
     for &mangled in CORPUS {
         let c_mangled = std::ffi::CString::new(mangled).unwrap();
@@ -200,12 +201,22 @@ fn main() {
                     r.is_null(),
                     "{mangled} @ {flags:#06x}: one side returned NULL and the other did not"
                 );
+                // Read before the block is freed below.
+                let want = text(r, 1 << 16);
+                let mut windows_rule = false;
                 if !s.is_null() {
-                    let (st, rt) = (text(s, 1 << 16), text(r, 1 << 16));
-                    assert_eq!(
+                    let (st, rt) = (text(s, 1 << 16), want.clone());
+                    // Asked for a type (0x2000) and given a `?symbol`, Windows returns the input
+                    // unchanged. The C reads what it can as a type and drops the rest.
+                    windows_rule = flags & 0x2000 != 0
+                        && mangled.starts_with('?')
+                        && st == mangled.as_bytes()
+                        && st != rt;
+                    assert!(
+                        windows_rule || st == rt,
+                        "{mangled} @ {flags:#06x}: demangled differently: {:?}, reference {:?}",
                         String::from_utf8_lossy(&st),
-                        String::from_utf8_lossy(&rt),
-                        "{mangled} @ {flags:#06x}: demangled differently"
+                        String::from_utf8_lossy(&rt)
                     );
                     // The caller owns this block; the ledger below would otherwise read
                     // every no-buffer row as a leak.
@@ -230,7 +241,10 @@ fn main() {
                 // only) and the two either side of the exact fit. A row that only ever
                 // passes a generous buffer never enters this path at all, which is the
                 // vacuous-arm trap the field manual records for the `_s` printf shells.
-                let want = text(r, 1 << 16);
+                if windows_rule {
+                    left_over += 1;
+                    continue;
+                }
                 for &n in &[1usize, 2, want.len(), want.len() + 1, want.len() + 8] {
                     let mut sb = vec![0xAAu8; n + 64];
                     let mut rb = vec![0xAAu8; n + 64];
@@ -299,5 +313,7 @@ fn main() {
         }
     }
 
+    assert!(left_over > 0, "no name reached Windows' unchanged-input rule");
+    eprintln!("  {left_over} symbols came back unchanged when asked for as types");
     eprintln!("\nundname: {rows} rows, allocation ledger balanced on both sides\n");
 }

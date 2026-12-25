@@ -194,17 +194,20 @@ unsafe fn ExpValidateNlsLocaleId(LocaleId: LCID) -> NTSTATUS {
         &mut NlsLocalKeyAttrs,
     );
     if Status < 0 {
+        DPRINT1!("Failed to open %wZ (Status 0x%lx)\n", &raw const NlsLocaleKeyPath, Status);
         return Status;
     }
 
     Status = ZwOpenKey(&mut AltSortKey, KEY_QUERY_VALUE, &mut AltSortKeyAttrs);
     if Status < 0 {
+        DPRINT1!("Failed to open %wZ (Status 0x%lx)\n", &raw const AltSortKeyPath, Status);
         ZwClose(NlsLocaleKey);
         return Status;
     }
 
     Status = ZwOpenKey(&mut LangGroupKey, KEY_QUERY_VALUE, &mut LangGroupKeyAttrs);
     if Status < 0 {
+        DPRINT1!("Failed to open %wZ (Status 0x%lx)\n", &raw const LangGroupPath, Status);
         ZwClose(AltSortKey);
         ZwClose(NlsLocaleKey);
         return Status;
@@ -229,6 +232,7 @@ unsafe fn ExpValidateNlsLocaleId(LocaleId: LCID) -> NTSTATUS {
             &mut ReturnedLength,
         );
         if Status < 0 {
+            DPRINT1!("Failed to query value from Alternate Sorts key (Status 0x%lx)\n", Status);
             ZwClose(LangGroupKey);
             ZwClose(AltSortKey);
             ZwClose(NlsLocaleKey);
@@ -239,6 +243,11 @@ unsafe fn ExpValidateNlsLocaleId(LocaleId: LCID) -> NTSTATUS {
     if (*BufferKey).Type != REG_SZ
         || (*BufferKey).DataLength < core::mem::size_of::<u16>() as ULONG
     {
+        DPRINT1!(
+            "The queried locale is of bad value type or length (Type %lu, DataLength %lu)\n",
+            (*BufferKey).Type,
+            (*BufferKey).DataLength
+        );
         Status = STATUS_OBJECT_NAME_NOT_FOUND;
         ZwClose(LangGroupKey);
         ZwClose(AltSortKey);
@@ -256,6 +265,7 @@ unsafe fn ExpValidateNlsLocaleId(LocaleId: LCID) -> NTSTATUS {
         &mut ReturnedLength,
     );
     if Status < 0 {
+        DPRINT1!("Failed to query value from Language Groups key (Status 0x%lx)\n", Status);
         ZwClose(LangGroupKey);
         ZwClose(AltSortKey);
         ZwClose(NlsLocaleKey);
@@ -263,6 +273,7 @@ unsafe fn ExpValidateNlsLocaleId(LocaleId: LCID) -> NTSTATUS {
     }
 
     if ExpValidateNlsLocaleData(BufferKey) == 0 {
+        DPRINT1!("The locale data is not valid!\n");
         Status = STATUS_OBJECT_NAME_NOT_FOUND;
     }
 

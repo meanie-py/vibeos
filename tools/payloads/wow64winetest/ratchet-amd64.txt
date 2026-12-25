@@ -21,7 +21,10 @@
 # the row. `N-M` is a count that varies: over N is only noted. Measured on da42ea90aa9 in
 # 20261222-111523-yXbWqA and 20261222-112232-Ka6aWV, which agree on every subtest.
 # `ran` rows: the least number of tests a subtest must execute; fewer fails the payload, because a
-# skipped check leaves no line. The same in 20261222-111523-yXbWqA, 20261222-112232-Ka6aWV and
+# skipped check leaves no line. Failures in child processes, which Wine adds to the parent's count,
+# are left out since 2026-12-24, so that fixing one is no missing check. The numbers of tests in
+# the notes here still include them (class 20, input 388, scroll 2, winstation 1 in
+# 20261223-223939-8Arieq). The same in 20261222-111523-yXbWqA, 20261222-112232-Ka6aWV and
 # 20261222-124409-QAK7IF, but for mstask (runs in full since 2026-12-22, one run) and input
 # (5625 to 5628, so held at 5600).
 #
@@ -113,7 +116,7 @@ ran sxs_winetest.exe name 61
 ran sxs_winetest.exe sxs 7
 ran twain_32_winetest.exe dsm 8
 ran user32_winetest.exe broadcast 32
-ran user32_winetest.exe class 930
+ran user32_winetest.exe class 910
 ran user32_winetest.exe clipboard 54904
 ran user32_winetest.exe combo 460
 ran user32_winetest.exe cursoricon 5053
@@ -121,16 +124,16 @@ ran user32_winetest.exe dce 209
 ran user32_winetest.exe dde 956
 ran user32_winetest.exe dialog 504
 ran user32_winetest.exe edit 263171
-ran user32_winetest.exe input 5750
+ran user32_winetest.exe input 5362
 ran user32_winetest.exe listbox 1497
 ran user32_winetest.exe menu 14538
 ran user32_winetest.exe monitor 849
 ran user32_winetest.exe resource 140
-ran user32_winetest.exe scroll 237
+ran user32_winetest.exe scroll 235
 ran user32_winetest.exe static 443
 ran user32_winetest.exe text 892
 ran user32_winetest.exe uitools 42
-ran user32_winetest.exe winstation 335
+ran user32_winetest.exe winstation 334
 ran user32_winetest.exe wsprintf 58
 ran wmiutils_winetest.exe path 271
 ran wtsapi32_winetest.exe wtsapi 17
@@ -161,3 +164,50 @@ result user32_winetest.exe uitools
 result user32_winetest.exe wsprintf
 result wtsapi32_winetest.exe wtsapi
 result xinput1_3_winetest.exe xinput
+#
+# msvcrt and ucrtbase, 2026-12-23, 20261223-095827-C0FfN2. The counts match Windows 11's 32-bit
+# DLLs but for cpp +1 and locale +1. Why each failing line stays:
+# docs/engineering/crt-kept-differences.md.
+empty msvcrt_winetest.exe headers
+result msvcrt_winetest.exe data
+result msvcrt_winetest.exe dir
+result msvcrt_winetest.exe environ
+result msvcrt_winetest.exe locale
+result msvcrt_winetest.exe misc
+result msvcrt_winetest.exe printf
+result msvcrt_winetest.exe scanf
+result msvcrt_winetest.exe signal
+result msvcrt_winetest.exe time
+result ucrtbase_winetest.exe cpp
+result ucrtbase_winetest.exe environ
+result ucrtbase_winetest.exe file
+result ucrtbase_winetest.exe misc
+result ucrtbase_winetest.exe printf
+result ucrtbase_winetest.exe scanf
+result ucrtbase_winetest.exe string
+result ucrtbase_winetest.exe thread
+lines msvcrt_winetest.exe cpp 1
+lines msvcrt_winetest.exe file 1
+lines msvcrt_winetest.exe heap 1
+lines msvcrt_winetest.exe string 2
+ran msvcrt_winetest.exe cpp 629
+ran msvcrt_winetest.exe data 15
+ran msvcrt_winetest.exe dir 367
+ran msvcrt_winetest.exe environ 109
+ran msvcrt_winetest.exe file 1101
+ran msvcrt_winetest.exe heap 646
+ran msvcrt_winetest.exe locale 452
+ran msvcrt_winetest.exe misc 833
+ran msvcrt_winetest.exe printf 992
+ran msvcrt_winetest.exe scanf 149
+ran msvcrt_winetest.exe signal 15
+ran msvcrt_winetest.exe string 410063
+ran msvcrt_winetest.exe time 333
+ran ucrtbase_winetest.exe cpp 33
+ran ucrtbase_winetest.exe environ 123
+ran ucrtbase_winetest.exe file 119
+ran ucrtbase_winetest.exe misc 198593
+ran ucrtbase_winetest.exe printf 1950
+ran ucrtbase_winetest.exe scanf 363
+ran ucrtbase_winetest.exe string 787359
+ran ucrtbase_winetest.exe thread 60

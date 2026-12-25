@@ -576,10 +576,10 @@ def _demoted(name: str, args: list[str] | None) -> list[str] | None:
         return args
     from .. import backend as be
 
-    return be.rewrite_accel(args, "tcg", "amd64" if "Amd64" in name else "i386")
+    return be.rewrite_accel(args, "tcg", "amd64")
 
 
-@pytest.mark.parametrize("config", ["Amd64UefiConfig", "I386UefiConfig"])
+@pytest.mark.parametrize("config", ["Amd64UefiConfig"])
 def test_x86_configs_are_refused_for_ATAPI_rather_than_recorded_dead(config, tmp_path):
     """x86 boots its ISO from `ide-cd`, and QEMU 9.0.2's blkreplay stalls that path
     — the guest never leaves the OVMF screen clear. Measured by wrapping one drive
@@ -1412,7 +1412,7 @@ def test_record_preserves_guest_crash_trace_but_fails_requested_diagnostic_error
     assert (trace / "record-serial.log").read_text().startswith("*** BUGCHECK")
 
 
-@pytest.mark.parametrize("arch", ["i386-uefi", "amd64-uefi", "amd64-bios"])
+@pytest.mark.parametrize("arch", ["amd64-uefi", "amd64-bios"])
 def test_record_preserves_parser_arch_alias_at_the_boot_boundary(tmp_path, monkeypatch, arch):
     from types import SimpleNamespace
 

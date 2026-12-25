@@ -442,7 +442,7 @@ unsafe extern "C" fn AddUserProfile(
     let mut hFile: *mut core::ffi::c_void;
     let mut SystemTime: SYSTEMTIME = core::mem::zeroed();
     let mut ullProfileSize: u64;
-    let mut bUnknownProfile: u8 = 0;
+    let mut bUnknownProfile: i32 = 0;
     let mut dwError: u32;
 
     dwSize = MAX_PATH * core::mem::size_of::<u16>() as u32;
@@ -492,7 +492,7 @@ unsafe extern "C" fn AddUserProfile(
         pProfileSid,
         ARRAYSIZE!(szNameBuffer),
         szNameBuffer.as_mut_ptr(),
-        (core::ptr::addr_of_mut!(bUnknownProfile)).cast(),
+        core::ptr::addr_of_mut!(bUnknownProfile),
     ) == 0
     {
         return;
@@ -538,7 +538,7 @@ unsafe extern "C" fn AddUserProfile(
 
     (*pProfileData).dwRefCount = dwRefCount;
     (*pProfileData).dwState = dwState;
-    (*pProfileData).bUnknownProfile = (bUnknownProfile) as i32;
+    (*pProfileData).bUnknownProfile = bUnknownProfile;
 
     ptr = ((pProfileData as usize) + core::mem::size_of::<PROFILEDATA>()) as PWSTR;
     (*pProfileData).pszFullName = ptr;

@@ -1378,7 +1378,11 @@ unsafe fn SpiGetSet_SPI_SETPOWEROFFTIMEOUT(uiParam: UINT, fl: FLONG) -> UINT_PTR
 }
 
 unsafe fn SpiGetSet_SPI_GETLOWPOWERACTIVE(pvParam: PVOID, fl: FLONG) -> UINT_PTR {
-    SpiGetInt(pvParam, core::ptr::addr_of_mut!(gspv.iPwrOffTimeout) as PVOID, fl)
+    SpiGetInt(
+        pvParam,
+        core::ptr::addr_of_mut!(gspv.bLowPwrActive) as PVOID,
+        fl,
+    )
 }
 
 unsafe fn SpiGetSet_SPI_GETPOWEROFFACTIVE(pvParam: PVOID, fl: FLONG) -> UINT_PTR {

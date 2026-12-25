@@ -3999,14 +3999,11 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-        Status = IopLockFileObject(FileObject, PreviousMode);
-        if Status != STATUS_SUCCESS {
-            ObDereferenceObject(FileObject as PVOID);
-            return Status;
-        }
-    }
-
+    // Answered without the file lock, which the C takes first: a blocked read holds it, and a child
+    // that inherits a pipe its parent is reading asks for its type at startup (GetFileType). The
+    // lock never guarded the answer: the open file keeps the device, whose type and characteristics
+    // are fixed, and mounting changes the VPB under its own spin lock, which IopGetMountFlag takes.
+    // Network files still go to their driver, under the lock.
     if FsInformationClass == FileFsDeviceInformation
         && ((*FileObject).Flags & FO_DIRECT_DEVICE_OPEN != 0
             || (*(*FileObject).DeviceObject).DeviceType != FILE_DEVICE_NETWORK_FILE_SYSTEM)
@@ -4033,13 +4030,19 @@ pub unsafe extern "system" fn NtQueryVolumeInformationFile(
             Err(e) => e,
         };
 
-        if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
-            IopUnlockFileObject(FileObject);
-        }
-
         ObDereferenceObject(FileObject as PVOID);
         return Status;
-    } else if FsInformationClass == FileFsDriverPathInformation {
+    }
+
+    if (*FileObject).Flags & FO_SYNCHRONOUS_IO != 0 {
+        Status = IopLockFileObject(FileObject, PreviousMode);
+        if Status != STATUS_SUCCESS {
+            ObDereferenceObject(FileObject as PVOID);
+            return Status;
+        }
+    }
+
+    if FsInformationClass == FileFsDriverPathInformation {
         let mut DriverPathInfo: PVOID = core::ptr::null_mut();
 
         // C: the capture, the DriverInPath store and the IoStatusBlock stores are one

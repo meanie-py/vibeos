@@ -1111,7 +1111,7 @@ unsafe extern "C" fn GetWakeMask(first: UINT, last: UINT) -> UINT {
     GetWakeMask_impl(first, last)
 }
 
-unsafe fn GetWakeMask_impl(first: UINT, last: UINT) -> UINT {
+fn GetWakeMask_impl(first: UINT, last: UINT) -> UINT {
     let mut mask: UINT = QS_POSTMESSAGE | QS_SENDMESSAGE;
 
     if first != 0 || last != 0 {
@@ -1628,6 +1628,29 @@ unsafe fn GotMessage(pti: PTHREADINFO, Msg: PMSG, RemoveMessages: BOOL) -> BOOL 
     1
 }
 
+/// Handles one queued internal event (window activation and the like); false when there is none.
+unsafe fn dispatch_internal_event(pti: PTHREADINFO, Window: PWND) -> bool {
+    let mut eExtraInfo: LONG_PTR = 0;
+    let mut eMsg: MSG = core::mem::zeroed();
+    let mut dwQEvent: DWORD = 0;
+    if MsqPeekMessage(
+        pti,
+        1,
+        Window,
+        0,
+        0,
+        QS_EVENT,
+        &mut eExtraInfo,
+        &mut dwQEvent,
+        &mut eMsg,
+    ) == 0
+    {
+        return false;
+    }
+    handle_internal_events(pti, Window, dwQEvent, eExtraInfo, &mut eMsg);
+    true
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn co_IntPeekMessage(
     Msg: PMSG,
@@ -1711,6 +1734,12 @@ pub unsafe extern "system" fn co_IntPeekMessage(
             return GotMessage(pti, Msg, RemoveMessages);
         }
 
+        // DIVERGES from the C, which looks at the input first: a key without a window waits until this
+        // thread has made its window active (see co_IntProcessKeyboardMessage).
+        if crate::msgqueue::next_key_has_no_window(pti) && dispatch_internal_event(pti, Window) {
+            continue;
+        }
+
         if ((ProcessMask & QS_INPUT) != 0 || (ProcessMask & QS_RAWINPUT) != 0)
             && co_MsqPeekHardwareMessage(
                 pti,
@@ -1725,25 +1754,8 @@ pub unsafe extern "system" fn co_IntPeekMessage(
             return GotMessage(pti, Msg, RemoveMessages);
         }
 
-        {
-            let mut eExtraInfo: LONG_PTR = 0;
-            let mut eMsg: MSG = core::mem::zeroed();
-            let mut dwQEvent: DWORD = 0;
-            if MsqPeekMessage(
-                pti,
-                1,
-                Window,
-                0,
-                0,
-                QS_EVENT,
-                &mut eExtraInfo,
-                &mut dwQEvent,
-                &mut eMsg,
-            ) != 0
-            {
-                handle_internal_events(pti, Window, dwQEvent, eExtraInfo, &mut eMsg);
-                continue;
-            }
+        if dispatch_internal_event(pti, Window) {
+            continue;
         }
 
         while co_MsqDispatchOneSentMessage(pti) != 0 {
@@ -1757,14 +1769,7 @@ pub unsafe extern "system" fn co_IntPeekMessage(
 
         if (ProcessMask & QS_PAINT) != 0
             && (*pti).cPaintsReady != 0
-            && IntGetPaintMessage(
-                Window,
-                MsgFilterMin,
-                MsgFilterMax,
-                pti,
-                Msg,
-                RemoveMessages,
-            ) != 0
+            && IntGetPaintMessage(Window, MsgFilterMin, MsgFilterMax, pti, Msg, RemoveMessages) != 0
         {
             return GotMessage(pti, Msg, RemoveMessages);
         }
@@ -2964,7 +2969,6 @@ unsafe extern "C" fn IntCallMsgFilter(lpmsg: LPMSG, code: INT) -> BOOL {
 
     Ret
 }
-#[cfg(target_arch = "x86")]
 #[no_mangle]
 pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
     let mut msg: MSG = core::mem::zeroed();
@@ -2975,86 +2979,11 @@ pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
 
     UserEnterExclusive();
 
-    wDragWidth = UserGetSystemMetrics((SM_CXDRAG as INT).try_into().unwrap()) as ULONG;
-    wDragHeight = UserGetSystemMetrics((SM_CYDRAG as INT).try_into().unwrap()) as ULONG;
-
-    rect.left = pt.x - wDragWidth as LONG;
-    rect.right = pt.x + wDragWidth as LONG;
-
-    rect.top = pt.y - wDragHeight as LONG;
-    rect.bottom = pt.y + wDragHeight as LONG;
-
-    co_UserSetCapture(hWnd);
-
-    'exit: loop {
-        loop {
-            while co_IntGetPeekMessage(
-                &mut msg,
-                core::ptr::null_mut(),
-                WM_MOUSEFIRST,
-                WM_MOUSELAST,
-                PM_REMOVE,
-                0,
-            ) != 0
-                || co_IntGetPeekMessage(
-                    &mut msg,
-                    core::ptr::null_mut(),
-                    WM_QUEUESYNC,
-                    WM_QUEUESYNC,
-                    PM_REMOVE,
-                    0,
-                ) != 0
-                || co_IntGetPeekMessage(
-                    &mut msg,
-                    core::ptr::null_mut(),
-                    WM_KEYFIRST,
-                    WM_KEYLAST,
-                    PM_REMOVE,
-                    0,
-                ) != 0
-            {
-                if msg.message == WM_LBUTTONUP {
-                    co_UserSetCapture(core::ptr::null_mut());
-                    break 'exit;
-                }
-                if msg.message == WM_MOUSEMOVE {
-                    let tmp_x = LOWORD(msg.lParam as DWORD) as i16 as LONG;
-                    let tmp_y = HIWORD(msg.lParam as DWORD) as i16 as LONG;
-                    if RECTL_bPointInRect((&mut rect as *mut _ as _), tmp_x, tmp_y) == 0 {
-                        co_UserSetCapture(core::ptr::null_mut());
-                        Ret = 1;
-                        break 'exit;
-                    }
-                }
-                if msg.message == WM_KEYDOWN {
-                    if msg.wParam == VK_ESCAPE as WPARAM {
-                        co_UserSetCapture(core::ptr::null_mut());
-                        Ret = 1;
-                        break 'exit;
-                    }
-                }
-                if msg.message == WM_QUEUESYNC {
-                    co_HOOK_CallHooks(WH_CBT.try_into().unwrap(), HCBT_QS as INT, 0, 0);
-                }
-            }
-            co_IntWaitMessage(core::ptr::null_mut(), 0, 0);
-        }
+    // Nothing to track once the button is up, as on Windows.
+    if crate::msgqueue::UserGetKeyState(VK_LBUTTON as DWORD) & 0x8000 == 0 {
+        UserLeave();
+        return 0;
     }
-
-    UserLeave();
-    Ret
-}
-
-#[cfg(not(target_arch = "x86"))]
-#[no_mangle]
-pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
-    let mut msg: MSG = core::mem::zeroed();
-    let mut rect: RECT = core::mem::zeroed();
-    let wDragWidth: ULONG;
-    let wDragHeight: ULONG;
-    let mut Ret: BOOL = 0;
-
-    UserEnterExclusive();
 
     wDragWidth = UserGetSystemMetrics(SM_CXDRAG as _) as ULONG;
     wDragHeight = UserGetSystemMetrics(SM_CYDRAG as _) as ULONG;
@@ -3099,9 +3028,8 @@ pub unsafe extern "system" fn NtUserDragDetect(hWnd: HWND, pt: POINT) -> BOOL {
                     break 'exit;
                 }
                 if msg.message == WM_MOUSEMOVE {
-                    let tmp_x = LOWORD(msg.lParam as DWORD) as i16 as LONG;
-                    let tmp_y = HIWORD(msg.lParam as DWORD) as i16 as LONG;
-                    if RECTL_bPointInRect(&mut rect as *mut _ as _ , tmp_x, tmp_y) == 0 {
+                    // The C compared lParam, which is relative to the window; pt is on the screen.
+                    if RECTL_bPointInRect(&mut rect as *mut _ as _, msg.pt.x, msg.pt.y) == 0 {
                         co_UserSetCapture(core::ptr::null_mut());
                         Ret = 1;
                         break 'exit;

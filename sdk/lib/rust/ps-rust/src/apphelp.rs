@@ -203,11 +203,11 @@ unsafe extern "system" fn ApphelpShimCacheCompareRoutine(
         1u8,
     );
     if result < 0 {
-        0
+        ntkrnl_sys::ddk::_RTL_GENERIC_COMPARE_RESULTS_GenericLessThan
     } else if result == 0 {
-        1
+        ntkrnl_sys::ddk::_RTL_GENERIC_COMPARE_RESULTS_GenericEqual
     } else {
-        2
+        ntkrnl_sys::ddk::_RTL_GENERIC_COMPARE_RESULTS_GenericGreaterThan
     }
 }
 
@@ -224,15 +224,25 @@ unsafe extern "system" fn ApphelpShimCacheFreeRoutine(_Table: *mut _RTL_AVL_TABL
 
 unsafe fn ApphelpCacheParse(Data: *mut u8, DataLength: ULONG) -> NTSTATUS {
     if DataLength < CACHE_HEADER_SIZE_NT_52 {
+        DPRINT1!("SHIMS: ApphelpCacheParse not enough data for a minimal header (0x%x)\n", DataLength);
         return STATUS_INVALID_PARAMETER;
     }
 
     let header = Data as PSHIM_PERSISTENT_CACHE_HEADER;
     if (*header).Magic != SHIM_CACHE_MAGIC {
+        DPRINT1!("SHIMS: ApphelpCacheParse found invalid magic (0x%x)\n", (*header).Magic);
         return STATUS_INVALID_PARAMETER;
     }
 
     let num_entries = (*header).NumEntries;
+    let names = SHIM_CACHE_HEADER_SIZE as u64
+        + num_entries as u64 * SHIM_PERSISTENT_CACHE_ENTRY_SIZE as u64;
+    if names > DataLength as u64 {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    // The table and its list change under the cache's lock.
+    ApphelpCacheAcquireLock();
     for cur in 0..num_entries {
         let persistent = (Data as usize
             + SHIM_CACHE_HEADER_SIZE as usize
@@ -242,7 +252,16 @@ unsafe fn ApphelpCacheParse(Data: *mut u8, DataLength: ULONG) -> NTSTATUS {
         let mut string: _UNICODE_STRING = core::mem::zeroed();
         string.Length = (*persistent).ImageName.Length;
         string.MaximumLength = (*persistent).ImageName.MaximumLength;
-        string.Buffer = ((*persistent).ImageName.Buffer as usize + Data as usize) as *mut u16;
+        let name = (*persistent).ImageName.Buffer as u64;
+        if name < names
+            || name > DataLength as u64
+            || string.MaximumLength as u64 > DataLength as u64 - name
+            || string.Length > string.MaximumLength
+        {
+            ApphelpCacheReleaseLock();
+            return STATUS_INVALID_PARAMETER;
+        }
+        string.Buffer = (name as usize + Data as usize) as *mut u16;
 
         let mut entry: SHIM_CACHE_ENTRY = core::mem::zeroed();
         entry.Persistent = *persistent;
@@ -251,21 +270,30 @@ unsafe fn ApphelpCacheParse(Data: *mut u8, DataLength: ULONG) -> NTSTATUS {
             core::ptr::addr_of_mut!(string) as PCUNICODE_STRING,
         );
 
+        let mut new_element: BOOLEAN = 0;
         let result = RtlInsertElementGenericTableAvl(
             core::ptr::addr_of_mut!(ApphelpShimCache),
             core::ptr::addr_of_mut!(entry) as PVOID,
             core::mem::size_of::<SHIM_CACHE_ENTRY>() as ULONG,
-            core::ptr::null_mut(),
+            core::ptr::addr_of_mut!(new_element),
         ) as PSHIM_CACHE_ENTRY;
         if result.is_null() {
+            DPRINT1!("SHIMS: ApphelpCacheParse insert failed\n");
             ApphelpFreeUnicodeString(core::ptr::addr_of_mut!(entry.Persistent.ImageName));
+            ApphelpCacheReleaseLock();
             return STATUS_INVALID_PARAMETER;
+        }
+        if new_element == 0 {
+            // Already in the table: keep the entry in use.
+            ApphelpFreeUnicodeString(core::ptr::addr_of_mut!(entry.Persistent.ImageName));
+            continue;
         }
         InsertTailList(
             core::ptr::addr_of_mut!(ApphelpShimCacheAge) as PLIST_ENTRY,
             core::ptr::addr_of_mut!((*result).List) as PLIST_ENTRY,
         );
     }
+    ApphelpCacheReleaseLock();
     STATUS_SUCCESS
 }
 
@@ -277,6 +305,7 @@ unsafe fn ApphelpCacheRead() -> BOOLEAN {
         core::ptr::addr_of_mut!(AppCompatKeyAttributes),
     );
     if status < 0 {
+        DPRINT1!("SHIMS: ApphelpCacheRead could not even open Session Manager\\AppCompatCache (0x%x)\n", status);
         return 0u8;
     }
 
@@ -346,6 +375,10 @@ unsafe fn ApphelpCacheWrite() -> BOOLEAN {
     length = (length + 7) & !7;
 
     let buffer = ApphelpAlloc(length) as *mut u8;
+    if buffer.is_null() {
+        ApphelpCacheReleaseLock();
+        return 0u8;
+    }
     let mut buffer_name_pos = buffer.add(length as usize);
     let header = buffer as PSHIM_PERSISTENT_CACHE_HEADER;
     let mut write_entry =
@@ -390,6 +423,8 @@ unsafe fn ApphelpCacheWrite() -> BOOLEAN {
             length,
         );
         ZwClose(key_handle);
+    } else {
+        DPRINT1!("SHIMS: ApphelpCacheWrite could not even open Session Manager\\AppCompatCache (0x%x)\n", status);
     }
 
     ApphelpFree(buffer as PVOID);
@@ -481,6 +516,9 @@ unsafe fn ApphelpValidateData(
             status = STATUS_SUCCESS;
         }
     }
+    if status < 0 {
+        DPRINT1!("SHIMS: ApphelpValidateData: invalid data passed\n");
+    }
     status
 }
 
@@ -533,6 +571,7 @@ unsafe fn ApphelpCacheLookupEntry(ImageName: PUNICODE_STRING, ImageHandle: HANDL
                 core::ptr::addr_of_mut!((*entry).List) as PLIST_ENTRY,
             );
         } else {
+            DPRINT1!("SHIMS: ApphelpCacheLookupEntry: file info mismatch (%lx)\n", status);
             status = STATUS_NOT_FOUND;
             ApphelpCacheRemoveEntryNolock(entry);
         }
@@ -543,10 +582,14 @@ unsafe fn ApphelpCacheLookupEntry(ImageName: PUNICODE_STRING, ImageHandle: HANDL
 }
 
 unsafe fn ApphelpCacheRemoveEntry(ImageName: PUNICODE_STRING) -> NTSTATUS {
+    // The table compares whole entries, so the name goes into one.
+    let mut lookup: SHIM_CACHE_ENTRY = core::mem::zeroed();
+    lookup.Persistent.ImageName = *ImageName;
+
     ApphelpCacheAcquireLock();
     let entry = RtlLookupElementGenericTableAvl(
         core::ptr::addr_of_mut!(ApphelpShimCache),
-        ImageName as PVOID,
+        core::ptr::addr_of_mut!(lookup) as PVOID,
     ) as PSHIM_CACHE_ENTRY;
     let status = ApphelpCacheRemoveEntryNolock(entry);
     ApphelpCacheReleaseLock();
@@ -556,6 +599,7 @@ unsafe fn ApphelpCacheRemoveEntry(ImageName: PUNICODE_STRING) -> NTSTATUS {
 unsafe fn ApphelpCacheAccessCheck() -> NTSTATUS {
     if ExGetPreviousMode() != 0 {
         if SeSinglePrivilegeCheck(SeTcbPrivilege, 1i8) == 0 {
+            DPRINT1!("SHIMS: ApphelpCacheAccessCheck failed\n");
             return STATUS_ACCESS_DENIED;
         }
     }
@@ -615,6 +659,7 @@ unsafe fn ApphelpCacheUpdateEntry(ImageName: PUNICODE_STRING, ImageHandle: HANDL
         if RtlNumberGenericTableElementsAvl(core::ptr::addr_of_mut!(ApphelpShimCache))
             > MAX_SHIM_ENTRIES
         {
+            DPRINT1!("SHIMS: ApphelpCacheUpdateEntry: Cache growing too big, dropping oldest item\n");
             let remove = (ApphelpShimCacheAge.Blink as usize
                 - core::mem::offset_of!(SHIM_CACHE_ENTRY, List))
                 as PSHIM_CACHE_ENTRY;
@@ -662,10 +707,11 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
     let mut handle: HANDLE = INVALID_HANDLE_VALUE;
 
     if ApphelpCacheEnabled == 0 {
+        DPRINT1!("NtApphelpCacheControl: ApphelpCacheEnabled == 0\n");
         return status;
     }
-    match Service {
-        0 => {
+    match Service as u32 {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceLookup => {
             status = ApphelpValidateData(
                 ServiceData,
                 core::ptr::addr_of_mut!(image_name),
@@ -675,7 +721,7 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 status = ApphelpCacheLookupEntry(core::ptr::addr_of_mut!(image_name), handle);
             }
         }
-        1 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceRemove => {
             status = ApphelpValidateData(
                 ServiceData,
                 core::ptr::addr_of_mut!(image_name),
@@ -685,7 +731,7 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 status = ApphelpCacheRemoveEntry(core::ptr::addr_of_mut!(image_name));
             }
         }
-        2 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceUpdate => {
             status = ApphelpCacheAccessCheck();
             if status >= 0 {
                 status = ApphelpValidateData(
@@ -698,13 +744,13 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 }
             }
         }
-        3 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceFlush => {
             status = ApphelpCacheFlush();
         }
-        4 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpCacheServiceDump => {
             status = ApphelpCacheDump();
         }
-        5 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpDBGReadRegistry => {
             ApphelpCacheFlush();
             status = if ApphelpCacheRead() != 0 {
                 STATUS_SUCCESS
@@ -712,14 +758,16 @@ pub unsafe extern "system" fn NtApphelpCacheControl(
                 STATUS_NOT_FOUND
             };
         }
-        6 => {
+        ntkrnl_sys::ddk::_APPHELPCACHESERVICECLASS_ApphelpDBGWriteRegistry => {
             status = if ApphelpCacheWrite() != 0 {
                 STATUS_SUCCESS
             } else {
                 STATUS_NOT_FOUND
             };
         }
-        _ => {}
+        _ => {
+            DPRINT1!("SHIMS: NtApphelpCacheControl( Invalid service requested )\n");
+        }
     }
     if !image_name.Buffer.is_null() {
         ApphelpFreeUnicodeString(core::ptr::addr_of_mut!(image_name));

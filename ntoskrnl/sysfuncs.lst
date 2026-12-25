@@ -303,3 +303,13 @@ NtGetNextProcess 5
 NtGetNextThread 6
 NtInitializeNlsFiles 3
 NtGetNlsSectionPtr 5
+NtCreateWnfStateName 7
+NtDeleteWnfStateData 2
+NtDeleteWnfStateName 1
+NtGetCompleteWnfStateSubscription 6
+NtQueryWnfStateData 6
+NtQueryWnfStateNameInformation 5
+NtSetWnfProcessNotificationEvent 1
+NtSubscribeWnfStateChange 4
+NtUnsubscribeWnfStateChange 1
+NtUpdateWnfStateData 7

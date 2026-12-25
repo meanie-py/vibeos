@@ -48,6 +48,8 @@ pub const RETRYABLE: &[&str] = &[
     "LAUNCH_FAIL",
     "NET_FLAKE",
     "HOST_STARVED",
+    // The connection to the guest's serial port broke, and its serial shows no crash.
+    "SERIAL_LOST",
     "CONFORMANCE_RED",
     // The guest was graded; the harness could not prove its VM stopped.
     "VM_CLEANUP_FAIL",
@@ -94,6 +96,14 @@ pub const PAYLOAD_LANES: &[PayloadLane] = &[
         payload: "wow64winetest-slow",
         period_secs: 24 * 3600,
         after: Some("wow64-wine"),
+    },
+    // Wine's 64-bit C runtime tests; wow64-wine runs the 32-bit ones.
+    PayloadLane {
+        lane: "crt-wine",
+        stage: "crt-wine:amd64",
+        payload: "crtwinetest",
+        period_secs: 24 * 3600,
+        after: None,
     },
 ];
 pub const PAYLOAD_LANE_NEEDS: &[&str] = &["i386", "amd64"];
@@ -171,6 +181,11 @@ pub fn retryable(cls: &str, summary: &Value) -> bool {
 /// a quiet machine.
 pub fn retry_waits(cls: &str, next: usize, retries: usize) -> bool {
     cls == "HOST_STARVED" || (matches!(cls, "NET_FLAKE" | "HANG_TIMEOUT") && next > retries)
+}
+/// A lane whose serial line broke is repeated once. Broken again, it stays red: that is no
+/// longer a rare accident of the host.
+pub fn lost_again(first: &str, last: &str, next: usize) -> bool {
+    next > 2 && first == "SERIAL_LOST" && last == "SERIAL_LOST"
 }
 #[derive(Clone)]
 struct Task {
@@ -291,6 +306,7 @@ impl Gate<'_> {
         if r["ok"] == true
             || r["retryable"] != true
             || next > retries + 1
+            || lost_again(s(r, "classification", ""), class, next)
             || (busy && retry_waits(class, next, retries))
         {
             return Ok(());
@@ -1143,6 +1159,9 @@ mod payload_schedule_tests {
             assert!(!retry_waits(class, 2, 2) && !retry_waits(class, 3, 2), "{class}");
         }
         assert!(retry_waits("HOST_STARVED", 2, 2));
+        assert!(!lost_again("SERIAL_LOST", "SERIAL_LOST", 2), "the one repeat");
+        assert!(lost_again("SERIAL_LOST", "SERIAL_LOST", 3));
+        assert!(!lost_again("LAUNCH_FAIL", "SERIAL_LOST", 3) && !lost_again("SERIAL_LOST", "LAUNCH_FAIL", 3));
         for class in ["NET_FLAKE", "HANG_TIMEOUT"] {
             assert!(!retry_waits(class, 2, 2), "{class}: the first rerun starts at once");
             assert!(retry_waits(class, 3, 2) && retry_waits(class, 2, 1), "{class}: the last one waits");

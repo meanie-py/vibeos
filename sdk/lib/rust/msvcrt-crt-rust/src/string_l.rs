@@ -20,13 +20,6 @@
 
 use crate::prelude::*;
 
-// `dll/win32/msvcrt/include/math.h:63/:67` — the TU's own include closure. Only
-// `I10_OUTPUT` uses them, which is why they are here rather than in the prelude.
-extern "C" {
-    fn log10(x: f64) -> f64;
-    fn floor(x: f64) -> f64;
-}
-
 // ── _strdup ──────────────────────────────────────────────────────────────────
 
 /// `_strdup` — and `_mbsdup`, which msvcrt.spec forwards to this same symbol
@@ -271,7 +264,7 @@ pub unsafe extern "C" fn _atoflt(value: *mut crate::fpnum::CrtFloat, str_: *mut 
 // ── $I10_OUTPUT ──────────────────────────────────────────────────────────────
 
 /// `#define I10_OUTPUT_MAX_PREC 21` (string.c:2663).
-const I10_OUTPUT_MAX_PREC: c_int = 21;
+const I10_OUTPUT_MAX_PREC: usize = crate::ld80_digits::MAX_DIGITS;
 
 /// `struct _I10_OUTPUT_DATA` (string.c:2665).
 #[repr(C)]
@@ -279,7 +272,7 @@ pub struct _I10_OUTPUT_DATA {
     pub pos: i16,
     pub sign: c_char,
     pub len: u8,
-    pub str: [c_char; I10_OUTPUT_MAX_PREC as usize + 1],
+    pub str: [c_char; I10_OUTPUT_MAX_PREC + 1],
 }
 
 /// `typedef struct {UCHAR ld[10];} MSVCRT__LDOUBLE;` (msvcrt.h:84, the `__REACTOS__` arm).
@@ -301,15 +294,14 @@ struct WINE_BROKEN_LDOUBLE {
 /// `$I10_OUTPUT` — print an x87 80-bit extended value into `data` for MSVC's `%Lf`.
 ///
 /// Returns 0 for NaN/INF (with the `1#INF` / `1#QNAN` / `1#SNAN` string), 1 otherwise.
-/// The C's own FIXME stands: native sets the last byte of `data->str` to '0' or '9' for
-/// reasons nobody has worked out, and this — like the C — always leaves it '0'.
+/// Digits and rounding: see `ld80_digits`.
 ///
 /// msvcrt.spec exports it as `$I10_OUTPUT` on i386 and x86_64 only; the body is compiled
 /// unconditionally on arm64, where nothing can reach it.
 #[no_mangle]
 pub unsafe extern "C" fn I10_OUTPUT(
     ld80_: MSVCRT__LDOUBLE,
-    mut prec: c_int,
+    prec: c_int,
     flag: c_int,
     data: *mut _I10_OUTPUT_DATA,
 ) -> c_int {
@@ -340,92 +332,23 @@ pub unsafe extern "C" fn I10_OUTPUT(
         return 0;
     }
 
-    // `num.exp = (ld80.x80[2] & 0x7fff) - 0x3fff - 63;` — the operand is `ULONG`, so the
-    // subtraction is UNSIGNED and only then narrowed to `int`. An exponent field of 0
-    // therefore lands at -16254, which `fpnum_double` flushes to zero, rather than being
-    // read as a huge positive.
-    let mut d: f64 = 0.0;
-    crate::fpnum::ld80_fpnum_double(
-        if (ld80.x80[2] & 0x8000) != 0 { -1 } else { 1 },
-        (ld80.x80[2] & 0x7fff).wrapping_sub(0x3fff).wrapping_sub(63) as c_int,
-        ld80.x80[0] as u64 | ((ld80.x80[1] as u64) << 32),
-        &mut d,
-    );
+    // An exponent field of 0 counts as 1, as the x87 reads it.
+    let exp = (ld80.x80[2] & 0x7fff).max(1) as c_int - 0x3fff - 63;
+    let mant = ld80.x80[0] as u64 | ((ld80.x80[1] as u64) << 32);
+    let out = crate::ld80_digits::digits(mant, exp, prec, flag & 1 != 0);
 
-    if d < 0.0 {
-        (*data).sign = b'-' as c_char;
-        d = -d;
-    } else {
-        (*data).sign = b' ' as c_char;
-    }
-
-    if (flag & 1) != 0 {
-        // `int exp = 1 + floor(log10(d));`
-        //
-        // `d` is INFINITE whenever `fpnum_double` overflowed (any x87 exponent field
-        // above ~0x40FE does it), and C's `(int)` of a non-finite double is UB that the
-        // targets already answer differently: x86's `cvttsd2si` yields INT_MIN, arm64's
-        // `fcvtzs` saturates to INT_MAX. Rust's `as` saturates, i.e. it agrees with the
-        // arm64 C. Both extremes converge two lines down — whichever way `exp` goes,
-        // `prec` wraps deeply negative and the `prec < 0` arm forces `d = 0.0, prec = 0`
-        // — so the emitted digits are the same either way. `wrapping_*` because that is
-        // signed overflow on exactly that path.
-        let exp = (1.0 + floor(log10(d))) as c_int;
-
-        prec = prec.wrapping_add(exp);
-        if exp < 0 {
-            prec = prec.wrapping_sub(1);
-        }
-    }
-    prec = prec.wrapping_sub(1);
-
-    if prec.wrapping_add(1) > I10_OUTPUT_MAX_PREC {
-        prec = I10_OUTPUT_MAX_PREC - 1;
-    } else if prec < 0 {
-        d = 0.0;
-        prec = 0;
-    }
-    // From here `prec` is in 0..=20, which is what keeps every index below inside `buf`.
-
-    let mut format = [0 as c_char; 8];
-    let mut buf = [0 as c_char; I10_OUTPUT_MAX_PREC as usize + 9]; // 9 = "0.e+0000" + NUL
-    sprintf(format.as_mut_ptr(), c_str(b"%%.%dle\0"), prec);
-    sprintf(buf.as_mut_ptr(), format.as_ptr(), d);
-
-    // `%.*le` gives `D.DDDe+XXX`, so overwriting the '.' with the leading digit leaves the
-    // mantissa contiguous at buf+1 and puts the exponent's sign at buf+prec+3.
-    buf[1] = buf[0];
-    (*data).pos = crate::atoi(buf.as_ptr().add(prec as usize + 3) as *const u8) as i16;
-    if buf[1] != b'0' as c_char {
-        (*data).pos = (*data).pos.wrapping_add(1);
-    }
-
-    let mut p = buf.as_ptr().add(prec as usize + 1);
-    while p > buf.as_ptr().add(1) && *p == b'0' as c_char {
-        p = p.sub(1);
-    }
-    (*data).len = p.offset_from(buf.as_ptr()) as u8;
-
+    (*data).pos = out.pos as i16;
+    (*data).sign = if (ld80.x80[2] & 0x8000) != 0 { b'-' } else { b' ' } as c_char;
+    (*data).len = out.len as u8;
+    // The NUL ends the result; Windows leaves the digits it rounded off after it.
+    let mut text = out.text;
+    let end = out.written.max(out.len + 1);
+    text[out.len] = 0;
     memcpy(
         (*data).str.as_mut_ptr() as *mut c_void,
-        buf.as_ptr().add(1) as *const c_void,
-        (*data).len as size_t,
+        text.as_ptr() as *const c_void,
+        end as size_t,
     );
-    // Pointer write, not `str[len]`: an index would add a bounds check the C does not
-    // have. (`len <= prec + 1 <= 21` here, so it is in range — but the habit is the one
-    // that stops a bindgen `[T; 1]` from panicking somewhere else.)
-    *(*data).str.as_mut_ptr().add((*data).len as usize) = 0;
-
-    // The trailing zeros stripped above are restored PAST the NUL, where native leaves
-    // them. `data->len` is a BYTE, so it widens to `int` for this arithmetic.
-    if buf[1] != b'0' as c_char && prec - (*data).len as c_int + 1 > 0 {
-        memcpy(
-            (*data).str.as_mut_ptr().add((*data).len as usize + 1) as *mut c_void,
-            buf.as_ptr().add((*data).len as usize + 1) as *const c_void,
-            (prec - (*data).len as c_int + 1) as size_t,
-        );
-    }
-
     1
 }
 

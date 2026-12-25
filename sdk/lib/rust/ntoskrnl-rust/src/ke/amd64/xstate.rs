@@ -30,6 +30,10 @@ const XSTATE_MASK_SUPERVISOR: u64 = XSTATE_MASK_IPT
     | XSTATE_MASK_UINTR
     | XSTATE_MASK_LBR;
 
+/// What this kernel enables in XCR0: x87, SSE and AVX. The switch saves exactly these, and programs see
+/// in XCR0 that the others (AVX-512, AMX) are off.
+const XSTATE_MASK_ENABLED: u64 = 0b111;
+
 const CPUID_EXTENDED_STATE: i32 = 0x0D;
 const CPUID_EXTENDED_STATE_MAIN_LEAF: i32 = 0x00;
 const CPUID_EXTENDED_STATE_SUB_LEAF: i32 = 0x01;
@@ -147,7 +151,7 @@ unsafe fn KiGetXStateConfiguration(XStateConfig: PXSTATE_CONFIGURATION) {
 
     SupportedUserMask &= !XSTATE_MASK_LARGE_FEATURES;
 
-    SupportedUserMask &= XSTATE_MASK_ALLOWED;
+    SupportedUserMask &= XSTATE_MASK_ENABLED;
 
     let mut ExtStateSub: CpuidExtendedStateSubLeafRegs = core::mem::zeroed();
     __cpuidex(
@@ -157,14 +161,18 @@ unsafe fn KiGetXStateConfiguration(XStateConfig: PXSTATE_CONFIGURATION) {
     );
 
     (*XStateConfig).__bindgen_anon_1.__bindgen_anon_1.set_OptimizedSave((ExtStateSub.eax.xsaveopt & 1) as ULONG);
-    (*XStateConfig).__bindgen_anon_1.__bindgen_anon_1.set_CompactionEnabled((ExtStateSub.eax.xsavec & 1) as ULONG);
-    (*XStateConfig).__bindgen_anon_1.__bindgen_anon_1.set_ExtendedFeatureDisable((ExtStateSub.eax.xfd & 1) as ULONG);
+    // KiSaveXState writes the standard layout, so the offsets below are the standard ones too.
+    (*XStateConfig)
+        .__bindgen_anon_1
+        .__bindgen_anon_1
+        .set_CompactionEnabled(0);
+    (*XStateConfig)
+        .__bindgen_anon_1
+        .__bindgen_anon_1
+        .set_ExtendedFeatureDisable((ExtStateSub.eax.xfd & 1) as ULONG);
 
+    // Supervisor state exists in the compacted layout only, and nothing here uses any.
     SupportedSupervisorMask = 0;
-    if (ExtStateSub.eax.xsaves & 1) != 0 {
-        SupportedSupervisorMask = ((ExtStateSub.edx as u64) << 32) | (ExtStateSub.ecx.uint32 as u64);
-        SupportedSupervisorMask &= XSTATE_MASK_ALLOWED & XSTATE_MASK_SUPERVISOR;
-    }
 
     SupportedComponentMask = SupportedUserMask | SupportedSupervisorMask;
 
@@ -309,7 +317,9 @@ pub unsafe extern "system" fn KiInitializeXStateConfiguration(ProcessorNumber: U
         CPUID_EXTENDED_STATE_MAIN_LEAF,
     );
 
-    if ExtStateMain.ebx > (*SharedUserData).XState.Size {
+    // The processor now says how much XSAVE writes for the enabled features; the area has to hold it.
+    if ExtStateMain.ebx as usize > KeXStateLength as usize {
+        KeBugCheck(MULTIPROCESSOR_CONFIGURATION_NOT_SUPPORTED);
     }
 
     if (*SharedUserData).XState.EnabledSupervisorFeatures != 0 {

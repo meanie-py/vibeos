@@ -214,6 +214,7 @@ pub unsafe extern "system" fn SeRmInitPhase1() -> BOOLEAN {
         (2 * PAGE_SIZE) as ULONG,
     );
     if Status < 0 {
+        DPRINT1!("Security: Rm Command Port creation failed: 0x%lx\n", Status);
         return 0u8;
     }
 
@@ -233,6 +234,7 @@ pub unsafe extern "system" fn SeRmInitPhase1() -> BOOLEAN {
         0u8,
     );
     if Status < 0 {
+        DPRINT1!("Security: LSA Init Event creation failed: 0x%lx\n", Status);
         return 0u8;
     }
 
@@ -246,6 +248,7 @@ pub unsafe extern "system" fn SeRmInitPhase1() -> BOOLEAN {
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Security: Rm Command Server Thread creation failed: 0x%lx\n", Status);
         return 0u8;
     }
 
@@ -277,6 +280,7 @@ unsafe fn SepAdtInitializeBounds() {
         || (ListBounds.MinLength < 16)
         || (ListBounds.MaxLength - ListBounds.MinLength < 16)
     {
+        DPRINT1!("ListBounds invalid: %lu, %lu\n", ListBounds.MinLength, ListBounds.MaxLength);
         return;
     }
 
@@ -308,6 +312,7 @@ pub unsafe extern "system" fn SepRmInsertLogonSessionIntoToken(Token: PTOKEN) ->
         LOGONS.with(&mut run, |db| {
             let LogonSession = db.find(&raw mut (*Token).AuthenticationId);
             if LogonSession.is_null() {
+                DPRINT1!("SepRmInsertLogonSessionIntoToken(): Couldn't insert the logon session into the specific access token!\n");
                 return STATUS_NO_SUCH_LOGON_SESSION;
             }
 
@@ -317,6 +322,7 @@ pub unsafe extern "system" fn SepRmInsertLogonSessionIntoToken(Token: PTOKEN) ->
                 TAG_LOGON_SESSION,
             ) as PSEP_LOGON_SESSION_REFERENCES;
             if (*Token).LogonSession.is_null() {
+                DPRINT1!("SepRmInsertLogonSessionIntoToken(): Couldn't allocate new logon session into the memory pool!\n");
                 return STATUS_INSUFFICIENT_RESOURCES;
             }
 
@@ -343,6 +349,7 @@ pub unsafe extern "system" fn SepRmRemoveLogonSessionFromToken(Token: PTOKEN) ->
         LOGONS.with(&mut run, |db| {
             let LogonSession = db.find(&raw mut (*Token).AuthenticationId);
             if LogonSession.is_null() {
+                DPRINT1!("SepRmRemoveLogonSessionFromToken(): Couldn't remove the logon session from the access token!\n");
                 return STATUS_NO_SUCH_LOGON_SESSION;
             }
 
@@ -383,11 +390,13 @@ unsafe fn SepRmDeleteLogonSession(run: &mut RunToken<'_, Passive>, LogonLuid: PL
             if RtlEqualLuid(LogonLuid, &raw const SeSystemAuthenticationId) != 0
                 || RtlEqualLuid(LogonLuid, &raw const SeAnonymousAuthenticationId) != 0
             {
+                DPRINT1!("SepRmDeleteLogonSession(): We're not allowed to delete anonymous/system sessions!\n");
                 return Err(STATUS_BAD_LOGON_SESSION_STATE);
             }
             if !map.is_null() {
                 let status = SepCleanupLUIDDeviceMapDirectory(LogonLuid);
                 if status < 0 {
+                    DPRINT1!("SepRmDeleteLogonSession(): Failed to clean the LUID device map directory of the logon (Status: 0x%lx)\n", status);
                     return Err(status);
                 }
                 ObfDereferenceDeviceMap(map);
@@ -419,6 +428,21 @@ pub unsafe extern "C" fn SepRmReferenceLogonSession(LogonLuid: PLUID) -> NTSTATU
     })
 }
 
+/// The object directory that holds the drive letters of one logon session. csrss creates its
+/// parent. Creation and cleanup must agree on this name.
+fn device_map_directory(id: &LUID) -> [u16; 63] {
+    let hex = |value: ULONG, digit: u32| b"0123456789abcdef"[(value >> (28 - 4 * digit)) as usize & 15];
+    let text = b"\\Sessions\\0\\DosDevices\\".iter().copied()
+        .chain((0..8).map(|d| hex(id.HighPart as ULONG, d)))
+        .chain([b'-'])
+        .chain((0..8).map(|d| hex(id.LowPart, d)));
+    let mut name = [0u16; 63]; // 40 characters, so the rest stays zero
+    for (to, from) in name.iter_mut().zip(text) {
+        *to = from.into();
+    }
+    name
+}
+
 unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
     if LogonLuid.is_null() {
         return STATUS_INVALID_PARAMETER;
@@ -435,20 +459,7 @@ unsafe fn SepCleanupLUIDDeviceMapDirectory(LogonLuid: PLUID) -> NTSTATUS {
         );
     }
 
-    let mut Buffer: [u16; 63] = [0; 63];
-    let written = {
-        let mut pos = 0;
-        let prefix = b"\\Sessions\\0\\DosDevices\\\0";
-        for &ch in prefix {
-            if pos >= 63 {
-                break;
-            }
-            Buffer[pos] = ch as u16;
-            pos += 1;
-        }
-        pos
-    };
-
+    let Buffer = device_map_directory(&*LogonLuid);
     let mut DirectoryName: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut DirectoryName, Buffer.as_ptr());
 
@@ -614,6 +625,7 @@ unsafe fn SepRmCommandServerThreadInit() -> BOOLEAN {
 
     let mut Status = ZwWaitForSingleObject(SeLsaInitEvent, 0u8, core::ptr::null_mut());
     if Status < 0 {
+        DPRINT1!("Security Rm Init: Waiting for LSA Init Event failed 0x%lx\n", Status);
         Result = 0u8;
     } else {
         ObCloseHandle(SeLsaInitEvent, 0i8); // KernelMode
@@ -623,6 +635,7 @@ unsafe fn SepRmCommandServerThreadInit() -> BOOLEAN {
 
         Status = ZwListenPort(SeRmCommandPort, &mut Message.Header);
         if Status < 0 {
+            DPRINT1!("Security Rm Init: Listen to Command Port failed 0x%lx\n", Status);
             Result = 0u8;
         } else {
             RemotePortView.Length = core::mem::size_of::<REMOTE_PORT_VIEW>() as ULONG;
@@ -636,10 +649,12 @@ unsafe fn SepRmCommandServerThreadInit() -> BOOLEAN {
                 &mut RemotePortView,
             );
             if Status < 0 {
+                DPRINT1!("Security Rm Init: Accept Connect to Command Port failed 0x%lx\n", Status);
                 Result = 0u8;
             } else {
                 Status = ZwCompleteConnectPort(SepRmCommandMessagePort);
                 if Status < 0 {
+                    DPRINT1!("Security Rm Init: Complete Connect to Command Port failed 0x%lx\n", Status);
                     Result = 0u8;
                 } else {
                     SectionSize.QuadPart = PAGE_SIZE as i64;
@@ -653,6 +668,7 @@ unsafe fn SepRmCommandServerThreadInit() -> BOOLEAN {
                         core::ptr::null_mut(),
                     );
                     if Status < 0 {
+                        DPRINT1!("Security Rm Init: Create Memory Section for LSA port failed: 0x%lx\n", Status);
                         Result = 0u8;
                     } else {
                         PortView.Length = core::mem::size_of::<PORT_VIEW>() as ULONG;
@@ -679,6 +695,7 @@ unsafe fn SepRmCommandServerThreadInit() -> BOOLEAN {
                             core::ptr::null_mut(),
                         );
                         if Status < 0 {
+                            DPRINT1!("Security Rm Init: Connect to LSA Port failed 0x%lx\n", Status);
                             Result = 0u8;
                         } else {
                             SepCommandPortViewBase = PortView.ViewBase;
@@ -707,6 +724,7 @@ unsafe fn SepRmCommandServerThreadInit() -> BOOLEAN {
 
 unsafe extern "system" fn SepRmCommandServerThread(_StartContext: PVOID) {
     if SepRmCommandServerThreadInit() == 0 {
+        DPRINT1!("Security: Terminating Rm Command Server Thread\n");
         return;
     }
 
@@ -730,6 +748,7 @@ unsafe fn command_loop(run: RunToken<'_, Passive>) {
             &mut Message.Header,
         );
         if Status < 0 {
+            DPRINT1!("Failed to get message: 0x%lx\n", Status);
             ReplyMessage = core::ptr::null_mut();
             continue;
         }
@@ -755,6 +774,10 @@ unsafe fn command_loop(run: RunToken<'_, Passive>) {
         }
 
         if Message.Header.u2.s2.Type != _LPC_TYPE_LPC_REQUEST as CSHORT {
+            DPRINT1!(
+                "SepRmCommandServerThread: unexpected message type: 0x%x\n",
+                Message.Header.u2.s2.Type as i32
+            );
             ReplyMessage = core::ptr::null_mut();
             continue;
         }
@@ -773,6 +796,7 @@ unsafe fn command_loop(run: RunToken<'_, Passive>) {
                 SepRmDeleteLogonSession(&mut run, &mut Message.u.LogonLuid)
             }),
             _ => {
+                DPRINT1!("SepRmDispatchRequest: invalid API number: 0x%lx\n", Message.ApiNumber);
                 ReplyMessage = core::ptr::null_mut();
                 STATUS_INVALID_PARAMETER
             }
@@ -827,7 +851,7 @@ unsafe fn get_device_map(
     };
 
     let mut LocalMap: PDEVICE_MAP = core::ptr::null_mut();
-    let mut Buffer: [u16; 63] = [0; 63];
+    let Buffer = device_map_directory(&id);
     let mut DirectoryName: _UNICODE_STRING = core::mem::zeroed();
     RtlInitUnicodeString(&mut DirectoryName, Buffer.as_ptr());
 
@@ -869,6 +893,9 @@ unsafe fn get_device_map(
         ZwClose(DirectoryHandle);
     }
 
+    if Status < 0 {
+        DPRINT1!("The drive letter directory of logon session %08lx-%08lx could not be made (Status: 0x%lx)\n", id.HighPart, id.LowPart, Status);
+    }
     LOGONS.with(run, |_| {
         if Status >= 0 {
             if !(*session).pDeviceMap.is_null() {
@@ -893,6 +920,7 @@ pub unsafe extern "system" fn SeMarkLogonSessionForTerminationNotification(Logon
         LOGONS.with(&mut run, |db| {
             let session = db.find(LogonId);
             if session.is_null() {
+                DPRINT1!("SeMarkLogonSessionForTerminationNotification(): Logon session couldn't be found!\n");
                 return STATUS_NOT_FOUND;
             }
             (*session).Flags |= 0x1; // SEP_LOGON_SESSION_TERMINATION_NOTIFY

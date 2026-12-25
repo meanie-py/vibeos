@@ -32,6 +32,8 @@ macro_rules! w {
     }};
 }
 
+pub(crate) use w;
+
 // Upstream f0a83320d79 ("Use Vista style users folder") retired the localized folder-name
 // string table (resources.h IDS_*): every folder below is now named by its table entry alone,
 // under %SystemDrive%\Users and %SystemDrive%\ProgramData.

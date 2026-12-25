@@ -78,13 +78,27 @@ pub struct CheckOutput {
     pub stdout: String,
     pub stderr: String,
     pub returncode: i32,
+    /// What the rule read, for `judge`. A rule in `COUNTED` that passes must say.
+    pub coverage: Option<Coverage>,
+}
+/// How many files a rule read, and the names of those it was to read and could not find.
+#[derive(Default, Debug, Clone, PartialEq)]
+pub struct Coverage {
+    pub read: usize,
+    pub missing: Vec<String>,
 }
 impl CheckOutput {
+    #[must_use]
+    pub fn reading(mut self, read: usize, missing: Vec<String>) -> Self {
+        self.coverage = Some(Coverage { read, missing });
+        self
+    }
     pub fn new(stdout: String, returncode: i32) -> Self {
         Self {
             stdout,
             returncode,
             stderr: String::new(),
+            coverage: None,
         }
     }
 }
@@ -847,7 +861,152 @@ fn checked_command(root: &Path, tool: &Path, args: &[String]) -> Result<String, 
 /// a baseline was written.
 pub const UPDATES_BASELINE: &[&str] = &["scan_self_recursive", "rust_ub_deny"];
 
+/// The rules `check --scope arch` runs after a link: each must have read something, and
+/// everything it was to read. The others belong to a build step or a door that names their
+/// inputs, and fail there on a missing one.
+pub const COUNTED: &[&str] = &[
+    "freeldr_size",
+    "scan_ud2",
+    "sacred_primitives",
+    "rust_ub_deny",
+    "scan_self_recursive",
+    "scan_mem_self_calls",
+    "scan_flex_array_panic",
+    "scan_export_thunks",
+    "scan_xchg_ebx_deref",
+    "scan_unresolved_imports",
+    "boot_drivers_installed",
+    "wow64_layer_binding",
+    "scan_import_shadows",
+];
+const EXCEPTIONS: &str = "tools/binary_rule_exceptions.txt";
+
+/// One row of `EXCEPTIONS`: a rule, the arches, a file name (None: the whole rule), why.
+#[derive(Debug, Clone, PartialEq)]
+struct Exception {
+    rule: String,
+    arches: Vec<String>,
+    file: Option<String>,
+    reason: String,
+}
+
+fn parse_exceptions(text: &str) -> Result<Vec<Exception>, String> {
+    let mut rows = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut words = line.split_whitespace();
+        let (rule, arches, file) = (words.next(), words.next(), words.next());
+        let reason = words.collect::<Vec<_>>().join(" ");
+        let (Some(rule), Some(arches), Some(file), false) = (rule, arches, file, reason.is_empty())
+        else {
+            return Err(format!(
+                "{EXCEPTIONS}:{}: want `<rule> <arches> <file or -> <reason>`",
+                i + 1
+            ));
+        };
+        if !COUNTED.contains(&rule) {
+            return Err(format!(
+                "{EXCEPTIONS}:{}: {rule} is not a rule that counts its files",
+                i + 1
+            ));
+        }
+        rows.push(Exception {
+            rule: rule.into(),
+            arches: arches.split(',').map(str::to_owned).collect(),
+            file: (file != "-").then(|| file.to_owned()),
+            reason,
+        });
+    }
+    Ok(rows)
+}
+
+fn exceptions(root: &Path) -> Result<Vec<Exception>, String> {
+    match fs::read_to_string(root.join(EXCEPTIONS)) {
+        Ok(text) => parse_exceptions(&text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("{EXCEPTIONS}: {e}")),
+    }
+}
+
+/// The row that excuses one file (or, for None, the whole rule) on this arch.
+fn excuse<'a>(
+    rows: &'a [Exception],
+    name: &str,
+    arch: &str,
+    file: Option<&str>,
+) -> Option<&'a Exception> {
+    rows.iter()
+        .find(|r| r.rule == name && r.arches.iter().any(|a| a == arch) && r.file.as_deref() == file)
+}
+
+/// Whether a file `name` could not find is one it should have: not excused by a row.
+pub fn owed(ctx: &BinaryContext, name: &str, missing: &[String]) -> Result<bool, String> {
+    let rows = exceptions(&ctx.root)?;
+    Ok(missing
+        .iter()
+        .any(|f| excuse(&rows, name, &ctx.arch, Some(f)).is_none()))
+}
+
+/// A pass is a pass only if the rule read what it was to read. A rule that already failed
+/// keeps its own verdict.
+fn judge(name: &str, arch: &str, mut out: CheckOutput, rows: &[Exception]) -> CheckOutput {
+    if out.returncode != 0 || !COUNTED.contains(&name) {
+        return out;
+    }
+    let fail = |out: &mut CheckOutput, why: String| {
+        out.stderr
+            .push_str(&format!("COVERAGE: {name} on {arch}: {why}\n"));
+        out.returncode = 2;
+    };
+    let Some(seen) = out.coverage.clone() else {
+        fail(&mut out, "the rule does not say what it read".into());
+        return out;
+    };
+    let row = |file: Option<&str>| excuse(rows, name, arch, file);
+    let missing: Vec<&str> = seen
+        .missing
+        .iter()
+        .map(String::as_str)
+        .filter(|f| row(Some(f)).is_none())
+        .collect();
+    if seen.read == 0 {
+        match row(None) {
+            Some(r) => out
+                .stdout
+                .push_str(&format!("NOT APPLICABLE on {arch}: {}\n", r.reason)),
+            None => fail(
+                &mut out,
+                format!(
+                    "nothing to read, so nothing was judged. fix: ./vibeos-cli build --arch {arch}"
+                ),
+            ),
+        }
+    } else if !missing.is_empty() {
+        let shown = missing
+            .iter()
+            .take(20)
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        fail(
+            &mut out,
+            format!(
+                "coverage too low: {} of {} files read, {} missing: {shown}{}. \
+                 fix: ./vibeos-cli build --arch {arch}",
+                seen.read,
+                seen.read + missing.len(),
+                missing.len(),
+                if missing.len() > 20 { ", ..." } else { "" }
+            ),
+        );
+    }
+    out
+}
+
 pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
+    let rows = exceptions(&ctx.root)?;
     for n in names {
         if !RULES.contains(&n.as_str()) {
             return Err(format!("unknown binary rule: {n}"));
@@ -895,7 +1054,13 @@ pub fn run(ctx: &BinaryContext, names: &[String]) -> Result<Value, String> {
             stdout: String::new(),
             stderr: format!("FATAL: {name}: {e}\n"),
             returncode: 2,
+            coverage: None,
         });
+        let output = if ctx.update_baseline {
+            output
+        } else {
+            judge(name, &ctx.arch, output, &rows)
+        };
         if std::env::var_os("VIBEOS_LINT_TIMINGS").is_some() {
             eprintln!("TIMING\t{name}\t{:.3}", started.elapsed().as_secs_f64());
         }
@@ -914,6 +1079,84 @@ pub fn explain(ctx: &BinaryContext, substring: &str) -> Result<CheckOutput, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn pass() -> CheckOutput {
+        CheckOutput::new("OK\n".into(), 0)
+    }
+
+    #[test]
+    fn a_rule_that_read_nothing_does_not_pass() {
+        let out = judge("scan_ud2", "i386", pass().reading(0, vec![]), &[]);
+        assert_eq!(out.returncode, 2);
+        assert!(out.stderr.contains("nothing to read"), "{}", out.stderr);
+        assert_eq!(
+            judge("scan_ud2", "i386", pass().reading(1, vec![]), &[]).returncode,
+            0
+        );
+    }
+
+    #[test]
+    fn a_counted_rule_must_say_what_it_read() {
+        assert_eq!(judge("scan_ud2", "i386", pass(), &[]).returncode, 2);
+        // One that is not run by `check --scope arch` need not.
+        assert_eq!(judge("scan_captures", "i386", pass(), &[]).returncode, 0);
+    }
+
+    #[test]
+    fn a_missing_file_is_named_and_a_finding_keeps_its_own_verdict() {
+        let gone = || pass().reading(705, vec!["calc.exe".into()]);
+        let out = judge("scan_flex_array_panic", "i386", gone(), &[]);
+        assert_eq!(out.returncode, 2);
+        assert!(
+            out.stderr.contains("705 of 706") && out.stderr.contains("calc.exe"),
+            "{}",
+            out.stderr
+        );
+        let mut found = gone();
+        found.returncode = 1;
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", found, &[]).returncode,
+            1
+        );
+    }
+
+    #[test]
+    fn an_exception_covers_its_own_arch_and_file_only() {
+        let rows = parse_exceptions(
+            "# why\nfreeldr_size i386,arm64 - amd64 only\nscan_flex_array_panic i386 bmfd.dll not asked for\n",
+        )
+        .unwrap();
+        let none = || pass().reading(0, vec![]);
+        let out = judge("freeldr_size", "i386", none(), &rows);
+        assert_eq!(out.returncode, 0);
+        assert!(
+            out.stdout.contains("NOT APPLICABLE on i386: amd64 only"),
+            "{}",
+            out.stdout
+        );
+        assert_eq!(judge("freeldr_size", "amd64", none(), &rows).returncode, 2);
+        let lacks = |f: &str| pass().reading(9, vec![f.into()]);
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", lacks("bmfd.dll"), &rows).returncode,
+            0
+        );
+        assert_eq!(
+            judge("scan_flex_array_panic", "i386", lacks("calc.exe"), &rows).returncode,
+            2
+        );
+        assert_eq!(
+            judge("scan_flex_array_panic", "arm64", lacks("bmfd.dll"), &rows).returncode,
+            2
+        );
+    }
+
+    #[test]
+    fn the_committed_exceptions_parse_and_a_row_needs_a_reason() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(!exceptions(&root).unwrap().is_empty());
+        assert!(parse_exceptions("freeldr_size i386 -\n").is_err());
+        assert!(parse_exceptions("no_such_rule i386 - why\n").is_err());
+    }
+
     static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     /// A child process writes the script: had this (multithreaded) test process held the
     /// write fd, another test's fork could inherit it until that child's exec, and running

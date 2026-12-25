@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     net::{Shutdown, TcpListener, TcpStream, ToSocketAddrs},
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
@@ -120,10 +120,48 @@ fn unicode_offset(text: &str, count: usize) -> usize {
         .unwrap_or(text.len())
 }
 
+/// QEMU on Windows writes a chardev's `logfile` in text mode: a `\r` goes before every `\n`.
+/// This takes it out again, over any split into chunks.
+#[derive(Default)]
+struct TextMode {
+    held: bool,
+}
+impl TextMode {
+    fn undo(&mut self, raw: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(raw.len());
+        for &byte in raw {
+            if std::mem::take(&mut self.held) && byte != b'\n' {
+                out.push(b'\r');
+            }
+            if byte == b'\r' {
+                self.held = true;
+            } else {
+                out.push(byte);
+            }
+        }
+        out
+    }
+}
+/// Where `raw` goes on after `received`; None if it does not begin with exactly that.
+fn copy_offset(raw: &[u8], received: &[u8], text_mode: bool) -> Option<usize> {
+    let mut at = 0;
+    for &want in received {
+        let added = text_mode && raw.get(at..at + 2) == Some(b"\r\n");
+        at += usize::from(added);
+        if raw.get(at) != Some(&want) {
+            return None;
+        }
+        at += 1;
+    }
+    Some(at)
+}
+
 struct SerialBuffer {
     bytes: Vec<u8>,
     last: Instant,
     dead: bool,
+    /// What ended the reader and when, if it was the connection.
+    end: Option<(String, chrono::DateTime<chrono::Local>)>,
     error: Option<String>,
 }
 pub struct SerialClient {
@@ -139,6 +177,8 @@ pub struct SerialClient {
     file: Option<PathBuf>,
     alive: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     external_alive: Arc<AtomicBool>,
+    /// Why the text comes from QEMU's own copy now, once the connection is gone.
+    on_copy: Option<String>,
 }
 impl Default for SerialClient {
     fn default() -> Self {
@@ -154,6 +194,7 @@ impl SerialClient {
                 bytes: Vec::new(),
                 last: Instant::now(),
                 dead: false,
+                end: None,
                 error: None,
             })),
             closed: Arc::new(AtomicBool::new(false)),
@@ -165,6 +206,7 @@ impl SerialClient {
             file: None,
             alive: None,
             external_alive: Arc::new(AtomicBool::new(true)),
+            on_copy: None,
         }
     }
     pub fn listen(&mut self, path: &Path) -> Result<()> {
@@ -251,6 +293,46 @@ impl SerialClient {
             self.writer = Some(s.clone_stream()?);
             stream = Some(s);
         }
+        self.start_reader(stream, file, None);
+        Ok(())
+    }
+    /// Go on from `copy`, QEMU's own log of the line, after the connection ended (`why`). It
+    /// must begin with exactly what was received; from there on it is followed until QEMU ends
+    /// (`set_external_alive(false)`).
+    pub fn continue_from_copy(&mut self, copy: &Path, text_mode: bool, why: &str) -> Result<()> {
+        if self.on_copy.is_some() {
+            return Err("QEMU's copy of the serial line ended too".into());
+        }
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+        let raw = fs::read(copy)?;
+        let mut file = File::open(copy)?;
+        {
+            let mut b = self.shared.lock().unwrap();
+            let at = copy_offset(&raw, &b.bytes, text_mode).ok_or_else(|| {
+                Error::new(format!(
+                    "QEMU's copy of the serial line ({} bytes) does not begin with the {} bytes received",
+                    raw.len(),
+                    b.bytes.len()
+                ))
+            })?;
+            file.seek(SeekFrom::Start(at as u64))?;
+            b.dead = false;
+            b.end = None;
+        }
+        self.on_copy = Some(why.into());
+        self.writer = None;
+        self.alive = Some(Arc::new(|| true));
+        self.start_reader(None, Some(file), text_mode.then(TextMode::default));
+        Ok(())
+    }
+    pub fn on_copy(&self) -> Option<&str> {
+        self.on_copy.as_deref()
+    }
+    fn start_reader(&mut self, mut stream: Option<Stream>, mut file: Option<File>, mut text_mode: Option<TextMode>) {
+        // A copy lies on a Windows drive, where every look costs milliseconds.
+        let look = Duration::from_millis(if self.on_copy.is_some() { 250 } else { 50 });
         let shared = self.shared.clone();
         let closed = self.closed.clone();
         let tee = self.tee.clone();
@@ -292,7 +374,7 @@ impl SerialClient {
                                 && alive.as_ref().is_some_and(|a| a())
                             {
                                 producer_finished = false;
-                                thread::sleep(Duration::from_millis(50));
+                                thread::sleep(look);
                                 continue;
                             }
                             if !producer_finished {
@@ -302,10 +384,13 @@ impl SerialClient {
                         }
                         if let Ok(mut b) = shared.lock() {
                             b.dead = true;
+                            b.end = Some(("the connection was closed (end of stream)".into(), chrono::Local::now()));
                         }
                         break;
                     }
                     Ok(n) => {
+                        let undone = text_mode.as_mut().map(|t| t.undo(&buf[..n]));
+                        let data = undone.as_deref().unwrap_or(&buf[..n]);
                         let now = Instant::now();
                         let mut tee_error = None;
                         if let Some(f) = &mut tee {
@@ -314,7 +399,7 @@ impl SerialClient {
                                 let start = *first.get_or_insert(now);
                                 let prefix =
                                     format!("[+{:9.3}] ", now.duration_since(start).as_secs_f64());
-                                for &byte in &buf[..n] {
+                                for &byte in data {
                                     if bol {
                                         text.extend_from_slice(prefix.as_bytes());
                                     }
@@ -322,7 +407,7 @@ impl SerialClient {
                                     bol = byte == b'\n' || byte == b'\r';
                                 }
                             } else {
-                                text.extend_from_slice(&buf[..n]);
+                                text.extend_from_slice(data);
                             }
                             if let Err(e) = f.write_all(&text).and_then(|_| f.flush()) {
                                 tee_error = Some(format!(
@@ -337,12 +422,12 @@ impl SerialClient {
                         // that the requested durable write failed.
                         let tail = {
                             let mut b = shared.lock().unwrap();
-                            b.bytes.extend_from_slice(&buf[..n]);
+                            b.bytes.extend_from_slice(data);
                             b.last = now;
                             if let Some(message) = tee_error {
                                 b.error.get_or_insert(message);
                             }
-                            b.bytes[b.bytes.len().saturating_sub(n + 80)..].to_vec()
+                            b.bytes[b.bytes.len().saturating_sub(data.len() + 80)..].to_vec()
                         };
                         if let Some(s) = &mut stream {
                             if tail.windows(5).any(|x| x == b"kdb:>") {
@@ -366,6 +451,15 @@ impl SerialClient {
                         if closed.load(Ordering::Acquire) {
                             break;
                         }
+                        // A connection does not come back from an error. The text so far is
+                        // still handed over; `stopped` then gives the reason.
+                        if stream.is_some() {
+                            if let Ok(mut b) = shared.lock() {
+                                b.dead = true;
+                                b.end = Some((format!("the connection failed ({e})"), chrono::Local::now()));
+                            }
+                            break;
+                        }
                         if let Ok(mut b) = shared.lock() {
                             b.error.get_or_insert_with(|| e.to_string());
                         }
@@ -374,7 +468,6 @@ impl SerialClient {
                 }
             }
         }));
-        Ok(())
     }
     pub fn snapshot(&self) -> (String, Duration, bool) {
         let b = self.shared.lock().unwrap();
@@ -517,6 +610,25 @@ impl SerialClient {
             let _ = h.join();
         }
         self.listener = None;
+    }
+    /// Why nothing can arrive any more: the reader has ended, though nobody closed this client.
+    /// None while it reads, and as long as text it did read is still to be taken.
+    pub fn stopped(&self) -> Option<String> {
+        let taken = self.shared.lock().unwrap_or_else(|e| e.into_inner()).bytes.len() <= self.pos;
+        self.ended().filter(|_| taken)
+    }
+    /// The same, whether or not its text has been taken.
+    pub fn ended(&self) -> Option<String> {
+        if self.closed.load(Ordering::Acquire) {
+            return None;
+        }
+        let b = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        let why = match &b.end {
+            Some((why, at)) => format!("{why} at {}", at.format("%H:%M:%S%.3f")),
+            None if self.reader.as_ref().is_some_and(JoinHandle::is_finished) => "the reader thread ended".into(),
+            None => return None,
+        };
+        Some(format!("{why}, after {} bytes, the last one {:.1}s ago", b.bytes.len(), b.last.elapsed().as_secs_f64()))
     }
     pub fn consumed_position(&self) -> usize {
         self.pos
@@ -797,6 +909,155 @@ mod tests {
     fn latin1_is_byte_preserving() {
         assert_eq!(latin1(&[b'a', 255]), "aÿ");
         assert_eq!(unicode_offset("aÿ", 2), 3);
+    }
+    /// The boot wait takes the text up to the marker, then the payload wait goes on reading,
+    /// while the guest never pauses. On a busy machine, 40 times: nothing may be missing.
+    /// (200 rounds with twice as many burners as CPUs passed as well, 2026-12-24.)
+    #[test]
+    fn no_byte_is_lost_between_the_boot_wait_and_the_next_reader() {
+        let busy = Arc::new(AtomicBool::new(true));
+        let burners: Vec<_> = (0..8)
+            .map(|_| {
+                let busy = busy.clone();
+                thread::spawn(move || {
+                    while busy.load(Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                })
+            })
+            .collect();
+        for round in 0..40 {
+            let mut client = SerialClient::new();
+            let port = client.listen_tcp("127.0.0.1", 0).unwrap();
+            let guest = thread::spawn(move || {
+                let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                let mut sent = String::new();
+                for n in 0..400 {
+                    let text = if n == 100 + round % 7 { "shell ready\n".into() } else { format!("line {n}\n") };
+                    line.write_all(text.as_bytes()).unwrap();
+                    sent += &text;
+                }
+                sent
+            });
+            client.accept(Duration::from_secs(60)).unwrap();
+            let mut got = client.read_until("shell ready", Duration::from_secs(60)).unwrap();
+            assert!(got.ends_with("shell ready"));
+            while client.stopped().is_none() {
+                got += &client.read_available(Duration::from_millis(20)).unwrap();
+            }
+            assert_eq!(got, guest.join().unwrap(), "round {round}");
+        }
+        busy.store(false, Ordering::Relaxed);
+        for burner in burners {
+            burner.join().unwrap();
+        }
+    }
+    #[test]
+    fn a_reader_that_ended_says_so_only_after_its_text_is_taken() {
+        let mut client = SerialClient::new();
+        assert!(client.stopped().is_none(), "nothing was ever connected");
+        let port = client.listen_tcp("127.0.0.1", 0).unwrap();
+        let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.accept(Duration::from_secs(60)).unwrap();
+        assert!(client.stopped().is_none());
+        line.write_all(b"cut in the mid").unwrap();
+        drop(line);
+        while !client.snapshot().2 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(client.stopped().is_none(), "there is text to take");
+        assert_eq!(client.read_available(Duration::ZERO).unwrap(), "cut in the mid");
+        let why = client.stopped().unwrap();
+        assert!(why.starts_with("the connection was closed (end of stream) at "), "{why}");
+        assert!(why.contains(", after 14 bytes, "), "{why}");
+        client.close();
+        assert!(client.stopped().is_none(), "closed on purpose");
+    }
+    #[test]
+    fn a_connection_that_fails_is_told_from_one_that_was_closed() {
+        let mut client = SerialClient::new();
+        let port = client.listen_tcp("127.0.0.1", 0).unwrap();
+        let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.accept(Duration::from_secs(60)).unwrap();
+        line.write_all(b"text").unwrap();
+        while client.snapshot().0 != "text" {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // Closing with no linger resets the connection.
+        let linger = libc::linger { l_onoff: 1, l_linger: 0 };
+        // SAFETY: a live socket, and a linger of the size given.
+        let set = unsafe {
+            libc::setsockopt(std::os::fd::AsRawFd::as_raw_fd(&line), libc::SOL_SOCKET, libc::SO_LINGER,
+                std::ptr::from_ref(&linger).cast(), std::mem::size_of::<libc::linger>() as u32)
+        };
+        assert_eq!(set, 0);
+        drop(line);
+        while !client.snapshot().2 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(client.read_available(Duration::ZERO).unwrap(), "text");
+        let why = client.stopped().unwrap();
+        assert!(why.starts_with("the connection failed (Connection reset by peer"), "{why}");
+        assert_eq!(client.read_available(Duration::ZERO).unwrap(), "", "not an I/O error of our own log");
+    }
+    #[test]
+    fn a_copy_written_in_text_mode_is_undone_exactly() {
+        let text: &[u8] = b"a\nb\r\nc\r\r\nd\re\n\n\rf\n";
+        let mut raw = Vec::new();
+        for &byte in text {
+            if byte == b'\n' {
+                raw.push(b'\r');
+            }
+            raw.push(byte);
+        }
+        for received in 0..=text.len() {
+            let at = copy_offset(&raw, &text[..received], true).unwrap();
+            for chunk in 1..=raw.len() {
+                let mut mode = TextMode::default();
+                let mut got = text[..received].to_vec();
+                for part in raw[at..].chunks(chunk) {
+                    got.extend(mode.undo(part));
+                }
+                assert_eq!(got, text, "after {received}, in chunks of {chunk}");
+            }
+            assert_eq!(copy_offset(text, &text[..received], false), Some(received));
+        }
+        assert_eq!(copy_offset(&raw, b"a\nX", true), None, "another line's copy");
+        assert_eq!(copy_offset(b"a", b"a\n", true), None, "a copy that is too short");
+    }
+    #[test]
+    fn a_broken_line_goes_on_from_the_copy_without_a_gap() {
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("serial.copy");
+        let mut client = SerialClient::new();
+        let port = client.listen_tcp("127.0.0.1", 0).unwrap();
+        client.set_tee(&dir.path().join("serial.log"), "").unwrap();
+        let mut line = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.accept(Duration::from_secs(60)).unwrap();
+        line.write_all(b"one\ntw").unwrap();
+        drop(line);
+        while client.ended().is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        fs::write(&copy, b"another VM").unwrap();
+        let wrong = client.continue_from_copy(&copy, true, "test").unwrap_err();
+        assert!(wrong.message.contains("does not begin with the 6 bytes received"), "{}", wrong.message);
+        assert!(client.ended().is_some(), "still ended, so the next read says it again");
+        fs::write(&copy, b"one\r\ntwo\r\nshell").unwrap();
+        client.continue_from_copy(&copy, true, "test").unwrap();
+        assert!(client.ended().is_none());
+        // QEMU goes on writing while a wait is under way.
+        let mut more = OpenOptions::new().append(true).open(&copy).unwrap();
+        let writer = thread::spawn(move || more.write_all(b" ready\r\nthree\r\n").unwrap());
+        let mut got = client.read_until("shell ready", Duration::from_secs(60)).unwrap();
+        writer.join().unwrap();
+        client.set_external_alive(false);
+        while client.stopped().is_none() {
+            got += &client.read_available(Duration::from_millis(20)).unwrap();
+        }
+        assert_eq!(got, "one\ntwo\nshell ready\nthree\n");
+        assert_eq!(fs::read_to_string(dir.path().join("serial.log")).unwrap(), got);
+        assert!(client.continue_from_copy(&copy, true, "test").is_err(), "only once");
     }
     #[test]
     fn events_are_bounded() {

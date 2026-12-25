@@ -429,7 +429,7 @@ pub fn kernel_runtime_base(serial: &str) -> String {
         .map(|n| format!("{n:#x}"))
         .unwrap_or_default()
 }
-pub fn kernel_relocation(arch: &str, serial: &str) -> Option<String> {
+pub fn kernel_relocation(_arch: &str, serial: &str) -> Option<String> {
     if let Some(c) = re(KERNEL_BASE).captures_iter(serial).last() {
         let base = hex(&c[1])?;
         return Some(if base >= PE_BASE {
@@ -438,11 +438,7 @@ pub fn kernel_relocation(arch: &str, serial: &str) -> Option<String> {
             format!("-0x{:x}", PE_BASE - base)
         });
     }
-    if matches!(arch, "i386" | "i386-uefi") {
-        Some("0x800c3000".into())
-    } else {
-        None
-    }
+    None
 }
 /// The serial up to the second bugcheck, if there is one. The first is the crash; a later one is
 /// its consequence (run 20261223-015730-SiYQBE went on into a pool error), and must not be the
@@ -802,11 +798,9 @@ pub fn symbol_resolve(
 /// the user-mode index, and resolving it there measured the distance from a user
 /// module's base (`ntkrnlmp.exe+0xfffff800000f8e5e`).
 pub fn is_kernel_va(arch: &str, addr: u64) -> bool {
-    if arch.starts_with("i386") {
-        addr >= 0x8000_0000
-    } else {
-        addr >= 0xffff_8000_0000_0000
-    }
+    // i386 has no kernel (x64-primary-plan.md D1): every i386 address is a WoW64 process's,
+    // and a large-address-aware one's user space reaches 4 GB.
+    !arch.starts_with("i386") && addr >= 0xffff_8000_0000_0000
 }
 pub fn is_kernel_module(name: &str) -> bool {
     matches!(
@@ -918,14 +912,12 @@ pub fn kernel_resolve(
         };
         (addr, Some(r))
     } else if let Some(t) = &serial_text {
-        if !arch.starts_with("i386") && !re(KERNEL_BASE).is_match(t) {
+        if !re(KERNEL_BASE).is_match(t) {
             return format!(
                 "{addr:#x} -> (kernel address, but the --serial log has no [KRNLBASE] line; pass --kernel-base)"
             );
         }
         (addr, kernel_relocation(arch, t))
-    } else if arch.starts_with("i386") {
-        (addr, kernel_relocation(arch, ""))
     } else {
         return format!(
             "{addr:#x} -> (kernel address: the kernel is relocated at boot; pass --serial <that boot's serial log> or --kernel-base <its [KRNLBASE]>)"
@@ -1421,7 +1413,7 @@ mod tests {
     fn sym_routes_kernel_addresses_and_declines_without_a_base() {
         assert!(is_kernel_va("amd64", 0xfffff800004f8e5e));
         assert!(!is_kernel_va("amd64", 0x7ffb70078fd));
-        assert!(is_kernel_va("i386", 0x80c31000));
+        assert!(!is_kernel_va("i386", 0x80c31000), "a WoW64 address above 2 GB");
         assert!(!is_kernel_va("i386", 0x7c800000));
         let root = tempfile::tempdir().unwrap();
         let out = kernel_resolve(

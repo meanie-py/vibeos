@@ -23,7 +23,7 @@ extern "system" {
 extern "C" {
     // PspLock/Unlock functions: imported via ddk::* (bindgen extern "C")
     fn PspClearCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
-    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG);
+    fn PspSetCrossThreadFlag(Thread: PETHREAD, Flag: ULONG) -> LONG;
 }
 
 const TAG_PS_IMPERSONATION: ULONG = 0x6D497350;

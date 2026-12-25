@@ -21,7 +21,7 @@ def _git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
 
-@pytest.mark.parametrize("arch", ["i386", "amd64", "arm64"])
+@pytest.mark.parametrize("arch", ["amd64", "arm64"])
 def test_native_conformance_round_crosses_real_ledger_callback(tmp_path, monkeypatch, arch):
     repo = tmp_path / "lane"
     build = repo / f"build-{arch}"

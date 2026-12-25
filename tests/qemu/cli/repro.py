@@ -21,10 +21,12 @@ exactly the build-twice-in-two-paths verification methodology the plan calls for
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from tools import build_infra_compat as native
@@ -84,12 +86,23 @@ def _cmd_diff_dirs(args) -> int:
 
 
 def _cli_build_clean(repo: Path, base_arch: str, label: str) -> bool:
-    """Run a cold `vibeos-cli build --arch <base> --clean` as a subprocess (reuses the exact
+    """Run a cold `vibeos-cli build --arch <base> --clean`, with every cache of compiled
+    output off, as a subprocess (reuses the exact
     build path: target nuke, cargo relink, lints, stamp). Returns True on success."""
-    print(f"\n[repro verify] {label}: build --arch {base_arch} --clean ...")
+    print(f"\n[repro verify] {label}: build --arch {base_arch} --clean --no-cache ...")
     cp = subprocess.run(
-        [sys.executable, "-m", "tests.qemu.cli", "build", "--arch", base_arch, "--clean"],
+        [
+            sys.executable,
+            "-m",
+            "tests.qemu.cli",
+            "build",
+            "--arch",
+            base_arch,
+            "--clean",
+            "--no-cache",
+        ],
         cwd=str(repo),
+        env={**os.environ, "VIBEOS_CELL_CACHE": "0"},
     )
     return cp.returncode == 0
 
@@ -99,10 +112,8 @@ def _cmd_verify(args, repo: Path) -> int:
 
     The reproducibility gauge — if two cold builds of the same commit at the same path differ,
     something nondeterministic leaked (the rungs 1/2 fixes are exactly what make this pass).
-    Between the builds we DELETE the artifacts: `vibeos-cli build --clean` nukes the rust
-    target dirs + `lib*_rust.a` but NOT the copied-out cargo module exes (deterministic-builds-
-    plan.md §stale-cargo / task #41), so without removing them ninja would see the stale copy
-    as current and skip the relink — a false "identical". Removing them forces a genuine relink.
+    Between the builds we DELETE the artifacts, and a file that either build did not write
+    itself is not judged: exit 2, never "identical".
 
     NOTE: cross-WORKTREE byte-identity (the dedup payoff) comes from the canonical build
     path (cli.canon — every worktree builds at /tmp/vibeos), making it equivalent to this
@@ -113,6 +124,8 @@ def _cmd_verify(args, repo: Path) -> int:
     build_dir = repo / f"build-{base}"
     artifacts = args.artifacts or list(_call("default_artifacts"))
 
+    unmade: list[str] = []
+    since = time.time()
     if not _cli_build_clean(repo, base, "build #1 (cold)"):
         print("[repro verify] build #1 FAILED")
         return 1
@@ -125,6 +138,8 @@ def _cmd_verify(args, repo: Path) -> int:
             print(f"  ! {rel}: missing after build #1")
             shutil.rmtree(snap, ignore_errors=True)
             return 1
+        if src.stat().st_mtime < since:
+            unmade.append(f"{rel} (build #1)")
         dst = snap / str(len(snapped))
         shutil.copy2(src, dst)
         snapped.append((rel, dst))
@@ -142,6 +157,7 @@ def _cmd_verify(args, repo: Path) -> int:
             shutil.rmtree(snap, ignore_errors=True)
             return 1
 
+    since = time.time()
     if not _cli_build_clean(repo, base, "build #2 (cold, forced relink)"):
         print("[repro verify] build #2 FAILED")
         shutil.rmtree(snap, ignore_errors=True)
@@ -155,6 +171,8 @@ def _cmd_verify(args, repo: Path) -> int:
             print(f"  ! {rel}: missing after build #2")
             any_diff = True
             continue
+        if b.stat().st_mtime < since:
+            unmade.append(f"{rel} (build #2)")
         rep = _call("compare", a=snap_path, b=b, name=rel)
         _print(rep)
         if not rep["identical"]:
@@ -163,12 +181,15 @@ def _cmd_verify(args, repo: Path) -> int:
                 _run_diffoscope(snap_path, b)
     shutil.rmtree(snap, ignore_errors=True)
     print()
-    print(
-        "  → NOT reproducible (cold build-twice differs)"
-        if any_diff
-        else "  → cold build-twice BYTE-IDENTICAL ✓"
-    )
-    return 1 if any_diff else 0
+    if any_diff:
+        print("  → NOT reproducible (cold build-twice differs)")
+        return 1
+    if unmade:
+        print("  → NOT PROVEN: these files were not made by the build they are judged by:")
+        print("\n".join(f"      {u}" for u in unmade))
+        return 2
+    print("  → cold build-twice BYTE-IDENTICAL ✓")
+    return 0
 
 
 def repro(args, repo: Path) -> int:

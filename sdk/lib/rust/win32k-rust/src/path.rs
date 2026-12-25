@@ -1353,6 +1353,8 @@ unsafe fn PATH_PolyBezierTo_impl(dc: PDC, pts: *const POINT, cbPoints: DWORD) ->
         return 0;
     }
 
+    // Picks up a MoveTo made since the path began, as LineTo does.
+    PATH_MoveTo(dc, pPath);
     let ret = add_log_points_new_stroke(dc, pPath, pts, cbPoints, PT_BEZIERTO as BYTE);
 
     PATH_UnlockPath(pPath);
@@ -1558,6 +1560,8 @@ unsafe fn PATH_PolylineTo_impl(dc: PDC, pts: *const POINT, cbPoints: DWORD) -> B
         return 0;
     }
 
+    // Picks up a MoveTo made since the path began, as LineTo does.
+    PATH_MoveTo(dc, pPath);
     ret = add_log_points_new_stroke(dc, pPath, pts, cbPoints, PT_LINETO as BYTE);
     PATH_UnlockPath(pPath);
     ret

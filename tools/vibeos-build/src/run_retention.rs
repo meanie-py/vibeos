@@ -13,6 +13,11 @@
 //! - its summary.json is `incomplete` and names a pid that is still alive (a running command);
 //! - a KEPT run's summary.json names it (a gate keeps the child runs it reports).
 //!
+//! A kept install-smoke run that passed still loses its disk images after `IMAGE_HOURS`: two
+//! disks and a CD copy, about 1.3 GB, against a few MB for its logs and pages (58 GB of the
+//! 123 under the root, 2026-12-23). The run itself drops them when it passes
+//! (`cli_front.rs install_smoke`); this is for runs from before that.
+//!
 //! The Python facade (`tests/qemu/cli/prune.py`) prints the plan and deletes.
 use crate::Result;
 use regex::Regex;
@@ -23,6 +28,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 pub const DEFAULT_MAX_AGE_DAYS: f64 = 3.0;
+/// How long a passed install keeps the disk images it was not asked to keep.
+pub const IMAGE_HOURS: f64 = 12.0;
+/// What a run that lost its images says, in its output and its summary.json.
+pub const IMAGES_REMOVED: &str = "disk images removed because the run passed; --keep-disk keeps them";
 
 fn run_name() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -59,6 +68,80 @@ fn tree_size(p: &Path) -> u64 {
     fs::read_dir(p)
         .map(|rd| rd.flatten().map(|e| tree_size(&e.path())).sum())
         .unwrap_or(0)
+}
+
+/// The disks and CD copies test_install.py leaves in `<run>/pytest/install<n>/`, by name.
+/// Everything else there is evidence and stays. Links are never followed.
+pub fn install_images(run: &Path) -> Vec<(PathBuf, u64)> {
+    let real = |p: &Path| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    let base = run.join("pytest");
+    if !real(run) || !real(&base) {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for dir in fs::read_dir(&base).into_iter().flatten().flatten() {
+        if !dir.file_name().to_string_lossy().starts_with("install") || !real(&dir.path()) {
+            continue;
+        }
+        for f in fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+            let name = f.file_name().to_string_lossy().into_owned();
+            let image = matches!(name.as_str(), "install.qcow2" | "finished.qcow2") || name.ends_with(".iso");
+            if let (true, Ok(m)) = (image, fs::symlink_metadata(f.path())) {
+                if m.is_file() {
+                    found.push((f.path(), std::os::unix::fs::MetadataExt::blocks(&m) * 512));
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Remove a run's disk images: the bytes freed and what could not be removed.
+pub fn remove_install_images(run: &Path) -> (u64, Vec<String>) {
+    let (mut freed, mut failures) = (0, Vec::new());
+    for (image, size) in install_images(run) {
+        match fs::remove_file(&image) {
+            Ok(()) => freed += size,
+            Err(e) => failures.push(format!("{}: {e}", image.display())),
+        }
+    }
+    (freed, failures)
+}
+
+/// `remove_install_images` for a finished run: its summary.json says so. The dates stay as they
+/// were, or the run would count as recent again and outlive its window.
+pub fn retire_install_images(run: &Path) -> (u64, Vec<String>) {
+    let (freed, mut failures) = remove_install_images(run);
+    let summary = run.join("summary.json");
+    let note = || -> std::io::Result<()> {
+        let dates = [fs::metadata(&summary)?.modified()?, fs::metadata(run)?.modified()?];
+        let mut v: Value = serde_json::from_str(&fs::read_to_string(&summary)?)?;
+        v["install_images"] = json!(IMAGES_REMOVED);
+        let tmp = run.join("summary.json.tmp");
+        fs::write(&tmp, serde_json::to_string_pretty(&v)? + "\n")?;
+        fs::rename(&tmp, &summary)?;
+        fs::File::open(&summary)?.set_modified(dates[0])?;
+        fs::File::open(run)?.set_modified(dates[1])
+    };
+    if freed > 0 {
+        if let Err(e) = note() {
+            failures.push(format!("{}: {e}", summary.display()));
+        }
+    }
+    (freed, failures)
+}
+
+/// Whether a kept run is a passed install that nobody asked to keep the disks of.
+fn images_expired(r: &Run, now: f64) -> bool {
+    let v: Value = serde_json::from_str(&r.summary).unwrap_or(Value::Null);
+    r.key.starts_with("install-smoke-")
+        && !r.live
+        && !r.pinned
+        && v["incomplete"] != true
+        && v["verdict"] == "OK"
+        && v["keep_disk"] != true
+        && now - r.newest_mtime >= IMAGE_HOURS * 3600.0
 }
 
 fn pid_alive(proc_root: &Path, pid: u64) -> bool {
@@ -180,9 +263,16 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
     let runs = scan(&root, &proc_root);
     let mut kept: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
     let mut delete = Vec::new();
+    let mut images = Vec::new();
     for (r, why) in decide(&runs, now, days) {
         match why {
             Some(w) => {
+                if images_expired(r, now) {
+                    let size: u64 = install_images(&r.path).iter().map(|x| x.1).sum();
+                    if size > 0 {
+                        images.push(json!([r.path, size]));
+                    }
+                }
                 let k = kept.entry(w).or_default();
                 k.0 += 1;
                 k.1 += r.size;
@@ -192,6 +282,7 @@ pub fn dispatch_plan(a: &Value) -> Result<Value> {
     }
     Ok(json!({
         "delete": delete,
+        "images": images,
         "kept": kept.iter().map(|(w, (n, sz))| json!([w, n, sz])).collect::<Vec<_>>(),
         "max_age_days": days,
     }))
@@ -302,5 +393,57 @@ mod tests {
         assert_eq!(names, vec!["build-amd64", "build-i386"]);
         assert_eq!(runs[0].size, 1);
         assert!(runs[1].live, "a running command's run dir is live");
+    }
+
+    #[test]
+    fn a_passed_install_loses_its_images_after_the_window_and_nothing_else() {
+        let t = tempfile::tempdir().unwrap();
+        let outside = t.path().join("outside.iso");
+        fs::write(&outside, "mine").unwrap();
+        let make = |name: &str, summary: Value| {
+            let run = t.path().join("runs").join(name);
+            let inner = run.join("pytest/install0");
+            fs::create_dir_all(inner.join("pages")).unwrap();
+            for f in ["install.qcow2", "finished.qcow2", "bootcd-bus.iso", "serial.log", "pages/1.png"] {
+                fs::write(inner.join(f), "x".repeat(5000)).unwrap();
+            }
+            std::os::unix::fs::symlink(&outside, inner.join("linked.iso")).unwrap();
+            std::os::unix::fs::symlink(&inner, run.join("pytest/installcurrent")).unwrap();
+            fs::write(run.join("summary.json"), summary.to_string()).unwrap();
+            run
+        };
+        let passed = make("20261220-100000-aaaaaa-install-smoke-amd64-bios", json!({"verdict": "OK"}));
+        for (name, summary) in [
+            ("20261220-100001-bbbbbb-install-smoke-amd64-bios", json!({"verdict": "FAIL"})),
+            ("20261220-100002-cccccc-install-smoke-amd64-bios", json!({"verdict": "OK", "keep_disk": true})),
+            ("20261220-100003-dddddd-install-smoke-amd64-bios", json!({"verdict": "RUNNING", "incomplete": true})),
+            ("20261220-100004-eeeeee-smoke-amd64", json!({"verdict": "OK"})),
+        ] {
+            make(name, summary);
+        }
+        let pinned = make("20261220-100005-ffffff-install-smoke-amd64-bios", json!({"verdict": "OK"}));
+        fs::write(pinned.join(".pin"), "").unwrap();
+        let plan = |hours: f64| {
+            let at = crate::trim::now() + hours * 3600.0;
+            dispatch_plan(&json!({"root": t.path().join("runs"), "now": at})).unwrap()
+        };
+        assert_eq!(plan(11.0)["images"], json!([]));
+        let due = plan(13.0);
+        assert_eq!(due["delete"], json!([]));
+        assert_eq!(due["images"].as_array().unwrap().len(), 1);
+        assert_eq!(due["images"][0][0], json!(passed));
+        let date = fs::metadata(passed.join("summary.json")).unwrap().modified().unwrap();
+        let (freed, failures) = retire_install_images(&passed);
+        assert!(freed >= 15000 && failures.is_empty(), "{freed} {failures:?}");
+        let mut left: Vec<_> = fs::read_dir(passed.join("pytest/install0")).unwrap().flatten()
+            .map(|e| e.file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["linked.iso", "pages", "serial.log"]);
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "mine");
+        let summary = passed.join("summary.json");
+        assert_eq!(fs::metadata(&summary).unwrap().modified().unwrap(), date);
+        let v: Value = serde_json::from_str(&fs::read_to_string(&summary).unwrap()).unwrap();
+        assert_eq!((&v["verdict"], &v["install_images"]), (&json!("OK"), &json!(IMAGES_REMOVED)));
+        assert_eq!(plan(13.0)["images"], json!([]));
     }
 }

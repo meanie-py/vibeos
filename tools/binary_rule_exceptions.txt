@@ -1,0 +1,19 @@
+# Where a post-link lint rule has nothing to read, and why that is right.
+#
+# A rule of `check --scope arch` reports how many files it was to read and how many it read
+# (tools/vibeos-lint/src/binary.rs, `judge`). None read, or one of them missing, fails the
+# rule, unless a row here says so:
+#
+#   <rule> <arch>[,<arch>] <file name, or - for the whole rule> <reason>
+#
+# A row for a file excuses that file alone; the rest must be there. A row is a claim about the
+# build, not a way to get past a tree that has not been built.
+
+freeldr_size i386,arm64 - the BIOS loader is built for amd64 only
+
+# `ninja` makes these only when asked for by name.
+scan_flex_array_panic i386,amd64,arm64 audio_test.exe no media, suite or other target asks for it
+scan_flex_array_panic i386,amd64,arm64 bmfd.dll no media, suite or other target asks for it
+scan_flex_array_panic i386,amd64,arm64 setuplib_probe.exe no media, suite or other target asks for it
+scan_flex_array_panic i386,amd64,arm64 skiplist_test.exe no media, suite or other target asks for it
+scan_flex_array_panic i386,amd64,arm64 storahci.sys no media, suite or other target asks for it

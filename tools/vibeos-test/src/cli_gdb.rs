@@ -32,7 +32,6 @@ const HELPER_FILES: [&str; 16] = [
     "debug_block.py", // DWARF-free decoders over VIBEOS_DEBUG_BLOCK
 ];
 const KRNLBASE: &str = r"\[KRNLBASE\] ntoskrnl runtime base=(?:0x)?([0-9a-fA-F]+)";
-const PE_IMAGE_BASE: i128 = 0x400000;
 
 fn err(m: impl Into<String>) -> Error {
     Error::new(m.into())
@@ -40,7 +39,6 @@ fn err(m: impl Into<String>) -> Error {
 
 fn gdb_arch(arch: &str) -> &str {
     match arch {
-        "i386" => "i386",
         "amd64" => "i386:x86-64",
         "arm64" => "aarch64",
         other => other,
@@ -243,8 +241,7 @@ impl Engine {
     /// One `gdb-multiarch -batch`: connect, source helpers, relocate, the verbs, always
     /// detach+quit. Combined output; the host timeout is a hard safety net.
     fn run_gdb(&self, run: &mut DebugRun, verb_ex: &[String], timeout: f64, relocate: bool) -> Result<String> {
-        // An i386 guest under whpx runs on the 64-bit emulator, whose gdbstub speaks x86-64.
-        let arch = if run.arch == "i386" && run.accel == "whpx" { "i386:x86-64" } else { gdb_arch(&run.arch) };
+        let arch = gdb_arch(&run.arch);
         let mut ex: Vec<String> = vec![
             "-ex".into(), format!("set architecture {arch}"),
             "-ex".into(), format!("file {}", run.kernel_image),
@@ -331,49 +328,12 @@ impl Engine {
         Ok(true)
     }
 
-    /// i386 PE symbols are decorated (`_KeBugCheckEx@20`) and gdb does not load them, so a
-    /// bare name never armed: resolve it from the image's own table and break on the
-    /// relocated address (file VA - PE ImageBase + runtime base).
-    fn decorated(&self, run: &DebugRun, brk: &str) -> String {
-        let ident = brk.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && brk.chars().all(|c| c.is_alphanumeric() || c == '_');
-        if !run.arch.starts_with("i386") || !ident {
-            return brk.to_owned();
-        }
-        let nm = self.repo.join(".build-tools/llvm-mingw/bin/llvm-nm");
-        let cwd = std::env::current_dir().unwrap_or_default();
-        let Ok(r) = vibeos_build::cli_artifacts::command(&json!({"dir": null, "repo": cwd, "cwd": cwd,
-            "argv": [nm, run.kernel_image], "env": null, "timeout": 60})) else { return brk.to_owned() };
-        if r["launch_error"].is_string() || r["timed_out"] == true {
-            return brk.to_owned();
-        }
-        let mut text = std::collections::BTreeMap::new();
-        for line in r["stdout"].as_str().unwrap_or("").lines() {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() == 3 && matches!(parts[1], "T" | "t") {
-                if let Ok(v) = i128::from_str_radix(parts[0], 16) {
-                    text.insert(parts[2].to_owned(), v);
-                }
-            }
-        }
-        let mut exact = vec![format!("_{brk}")];
-        exact.extend(text.keys().filter(|n| n.starts_with(&format!("_{brk}@"))).cloned());
-        let Some(hit) = exact.iter().find(|n| text.contains_key(*n)) else { return brk.to_owned() };
-        let Ok(base) = i128::from_str_radix(run.kernel_runtime_base.trim_start_matches("0x"), 16) else {
-            return brk.to_owned();
-        };
-        if run.kernel_runtime_base.is_empty() {
-            return brk.to_owned();
-        }
-        format!("*{:#x}", text[hit] - PE_IMAGE_BASE + base)
-    }
-
     fn run_until(&self, run: &mut DebugRun, brk: &str, timeout: f64, then: &[String]) -> Result<String> {
         if !self.await_kernel_base(run, timeout)? {
             return Ok(format!("=== BREAKPOINT NOT SET: the kernel never printed [KRNLBASE] within {timeout:.0}s, \
                                so a symbol would resolve to its unrelocated link address ==="));
         }
-        let mut verb_ex = vec!["-ex".into(), format!("break {}", self.decorated(run, brk)),
+        let mut verb_ex = vec!["-ex".into(), format!("break {brk}"),
                                "-ex".into(), format!("bounded-continue {}", py_float(timeout))];
         for t in then.iter().filter(|t| !t.is_empty()) {
             verb_ex.extend(["-ex".into(), format!("echo --- {t} ---\\n"), "-ex".into(), expand_verb(t)?]);
@@ -549,8 +509,7 @@ fn probe_once(e: &Engine, run: &DebugRun, script: &Path, timeout: f64) -> Result
          path = pathlib.Path({})\nexec(compile(path.read_text(), str(path), 'exec'), scope)\n\
          result = scope['VIBEOS_PROBE_RESULT']\npathlib.Path({}).write_text(json.dumps(result))\n",
         pyrepr(&dir), py_float(timeout), pyrepr(&saved), pyrepr(&result_path));
-    let arch = if run.arch.starts_with("i386") && run.accel == "whpx" { "i386:x86-64".to_owned() }
-               else { gdb_arch(&crate::smoke_run::base_arch(&run.arch)).to_owned() };
+    let arch = gdb_arch(&crate::smoke_run::base_arch(&run.arch)).to_owned();
     let command = vec![
         gdb_bin()?.display().to_string(), "-q".into(), "-nx".into(), "-batch".into(),
         "-ex".into(), format!("set architecture {arch}"),

@@ -37,14 +37,13 @@ import pytest
 from tests.qemu.vm import (
     Amd64UefiNetConfig,
     Arm64NetConfig,
-    I386UefiNetConfig,
     QemuVM,
 )
 
-_NET_CONFIG_TYPES = (Amd64UefiNetConfig, I386UefiNetConfig, Arm64NetConfig)
+_NET_CONFIG_TYPES = (Amd64UefiNetConfig, Arm64NetConfig)
 
 
-def _net_config(vm: QemuVM) -> Amd64UefiNetConfig | I386UefiNetConfig | Arm64NetConfig:
+def _net_config(vm: QemuVM) -> Amd64UefiNetConfig | Arm64NetConfig:
     """vm.config as the net config it must be: only those forward the guest ports."""
     cfg = vm.config
     assert isinstance(cfg, _NET_CONFIG_TYPES), f"{type(cfg).__name__} forwards no guest ports"
@@ -95,7 +94,7 @@ MARK_SET_IOCTL = "[NETSTACK] SET_INFO self-test: route program OK"
 MARK_M10_CONNECTED = "[NETSTACK] M10: interrupt-driven RX connected"
 MARK_M10_IRQ = "[NETSTACK] M10: first RX interrupt serviced"
 
-_NET_CONFIGS = ("amd64-uefi-net", "i386-uefi-net", "arm64-net")
+_NET_CONFIGS = ("amd64-uefi-net", "arm64-net")
 
 
 def _require_net_config(vm: QemuVM) -> None:

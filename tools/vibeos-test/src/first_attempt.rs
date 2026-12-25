@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 /// Classifications that are the host's by definition: nothing about the guest is graded.
 const HOST_CLASSES: &[&str] = &[
     "HOST_STARVED",
+    "SERIAL_LOST",
     "LAUNCH_FAIL",
     "VM_CLEANUP_FAIL",
     "DISK_ADMISSION_FAIL",

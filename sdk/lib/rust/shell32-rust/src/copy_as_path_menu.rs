@@ -238,7 +238,10 @@ impl CStringW {
         let mut value = Self::new();
         let mut stack = [0u16; 256];
         let count = LoadStringW(
-            GetModuleHandleW(core::ptr::null()), id, stack.as_mut_ptr(), stack.len() as INT,
+            crate::island::shell32_hInstance,
+            id,
+            stack.as_mut_ptr(),
+            stack.len() as INT,
         );
         if count > 0 { value.append_ptr_len(stack.as_ptr(), count as usize); }
         value
@@ -297,7 +300,6 @@ use crate::prelude::memset;
 use crate::shell32::dllmain::Shell32RustGetCommandStringImpl as SHELL_GetCommandStringImpl;
 use crate::shell32::dllmain::Shell32RustMapContextMenuVerbToCmdId as SHELL_MapContextMenuVerbToCmdId;
 // One declaration per external symbol: island.rs.
-use crate::island::GetModuleHandleW;
 use crate::island::GlobalAlloc;
 use crate::island::HeapAlloc;
 use crate::island::HeapReAlloc;

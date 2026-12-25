@@ -12,8 +12,8 @@ Invoke it via the repo-root wrapper (worktree-aware — finds the right Python):
 ./vibeos-cli <subcommand> --arch <arch> [opts]
 ```
 
-`<arch>` is one of `i386 amd64 arm64` (or the explicit `i386-uefi`/`amd64-uefi`
-aliases — x86 boots UEFI now, BIOS is dead). **There is no default arch on
+`<arch>` is one of `amd64 arm64` (or the explicit `amd64-uefi`/`amd64-bios`), and `i386`
+for `build` only: it feeds SysWOW64 and no longer boots. **There is no default arch on
 purpose** — agents bisecting across arches must say which one, every time.
 
 ---
@@ -102,12 +102,16 @@ provenance stamp.
   what differs (i386: a usable build in 3.5 minutes, against 110 cold). It only starts a build
   that is not there. It refuses, with the reason, when this arch already has outputs here, no
   snapshot is published, the snapshot's commit is not an ancestor of HEAD, or the toolchain
-  differs. After merging master, build warm; don't delete a build dir to seed again.
+  differs. After merging master, build warm: seeding again costs 10 to 20 minutes an arch.
+  It is worth that where a tree's build output has grown by tens of GB that no other tree
+  shares. With nothing running in the tree, delete `build-i386`, `build-amd64`, `build-arm64`
+  and `sdk/lib/rust/target` (keep `.cache` and `.responses`), then seed i386 first.
   Headers-only output (what `check` makes for an arch that was never built) does not block
   it: the seed discards that, and the next `check` makes the other arches' again.
 - **`--publish-seed`** publishes this build as that snapshot. It needs a green build of a clean
-  tree. You rarely need it: `land --direct` publishes i386 after every gated push. Only i386
-  is proven, so amd64 and arm64 are not published. Snapshots live in
+  tree. You rarely need it: `land --direct` publishes all three arches after every
+  gated push. Publish from a tree that linked its own cells: one that was
+  seeded itself has cargo's records only of what it has linked since. Snapshots live in
   `~/.local/share/vibeos/seeds/<arch>`; `VIBEOS_SEED_DIR` moves them, and must name a
   directory on the worktrees' filesystem. Design and proofs: `docs/engineering/build-cost-plan.md`.
 
@@ -129,8 +133,11 @@ provenance stamp.
   `canonize` stage, one-time full rebuild). Raw ninja against a canonical dir:
   `bash ../tools/canon-run.sh ninja <target>` from inside it.
   `--seed` provisions it from the published snapshot instead.
-- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: nukes
-  **every** discovered rust target dir + every `lib*_rust.a`, then rebuilds. The
+- **Warm by default** (incremental — fast iteration). `--clean` is *cold*: it removes
+  every rust target dir, **every file cargo publishes from one** (read from `build.ninja`, not a
+  list) **and every other PE image** in the build dir, so each cell is linked again or restored by the cell cache, whose key covers its inputs.
+  The `clean-check` stage says how many of each, and fails if any image is older than the build.
+  `VIBEOS_CELL_CACHE=0` links them all. C objects stay. The
   stamp records which mode was used; warm builds are flagged because cargo
   incremental *can mask regressions*.
 - **Cache is MANDATORY** (disable with `--no-cache` / `VIBEOS_BUILD_CACHE=0`):
@@ -414,7 +421,7 @@ tripwire arming, sha and duration; failure artifacts are copied out of
 reboot-volatile `/tmp`. `farm-report` clusters failures into ranked
 `(arch, classification, stop code, top symbol)` families with sample paths —
 a 1-in-50 flake becomes overnight statistics instead of lore. Canonical
-overnight soak: `farm --arches i386,amd64,arm64 --minutes 480 --tripwire
+overnight soak: `farm --arches amd64,arm64 --minutes 480 --tripwire
 "SPECIALPOOL=*"`. Staleness-gated like smoke.
 
 **`farm --payload NAME` soaks a payload instead of a bare boot.** Every boot runs
@@ -519,7 +526,9 @@ A rerun starts as soon as the attempt before it failed, beside the lanes still r
 unless load itself is the cause: `HOST_STARVED` always waits for the other lanes to end,
 and `NET_FLAKE` and a slow `HANG_TIMEOUT` keep their last attempt for then
 (`gate_run::retry_waits`). Retry-eligible: a *documented*
-flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), or a
+flake (`KNOWN_FLAKE` / `FLAKY`), an environment failure (`LAUNCH_FAIL`), a serial line
+that broke while QEMU ran on (`SERIAL_LOST`: QEMU's own copy of it was no help either, and
+nothing before it shows a crash; repeated once, a second break stays red), or a
 `HANG_TIMEOUT` that smoke characterized as **slow/contended** (serial still
 flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
 
@@ -613,7 +622,8 @@ flowing at the deadline) with **no** kernel census/lockdep wedge self-report.
   `./vibeos-cli build-bench --arches i386 amd64 arm64 --repeat 2` runs the build
   matrix alongside early source checks, then runs deferred source and architecture
   checks after the artifacts exist. Add `--clean` for clean build outputs; it does
-  **not** clear shared compiler caches. A clean committed tree is required, and
+  **not** clear shared compiler caches, nor the cell cache (`VIBEOS_CELL_CACHE=0`). Clean times
+  from before 2026-12-24 left about 700 cells an arch unbuilt. A clean committed tree is required, and
   input changes fail the benchmark. This measures resource use, not boot correctness.
   Summaries and per-child artifacts live under `.cache/build-bench/` by default
   (`--output` selects a new summary path). Independent `/proc` samples stream every
@@ -654,7 +664,9 @@ Lanes land by messaging the integration session (`merge <branch> @ <sha> — <wh
 `docs/engineering/active-lanes/integration.md`). Plain `land` prints that message
 with the branch, sha, subjects and touched paths filled in, and exits 2 without
 pushing anything. It refuses a dirty tree or detached HEAD first, so the sha it
-prints always holds the work it describes.
+prints always holds the work it describes. It also refuses while a lint on built files has an
+open finding in this tree: a build or `check --strict --scope arch` of one of the branch's commits
+found it, and none has been clean since. The request names what nobody has judged for this commit.
 
 The merge train `land` used to start (a queue under `$GIT_COMMON_DIR/vibeos-queue/`,
 conducted by whichever lane found the land lock free, with batch splitting, base
@@ -669,6 +681,7 @@ The integrator's landing: one serialized critical section under the fleet-wide
 FIFO land lock, `fetch → merge origin/master → gate → push HEAD:master`.
 The integrator runs it as `land --direct --cold --skip-lint`: the gate builds from
 scratch and runs every lint itself, so the preflights below would only repeat it.
+It refuses at once a commit whose lints on built files already have an open finding.
 After a gated push, and with the land lock released, it publishes the i386 build for other
 worktrees' `build --seed` (stage `seed:i386`). A failure there is a warning: the push stands.
 
@@ -812,6 +825,12 @@ every other boot starts from the livecd. Drives `tests/qemu/test_install.py`; on
 stage fails within seconds, with the loader's debugcon tail and the serial attached. About an
 hour under TCG, so it is its own verb and not a gate stage.
 
+**Setup's pages.** The test takes screenshots during text setup, reads their text back, and fails
+when the screen stays blank or a page never appears. The pictures are in `<run>/pytest/install0/
+pages/`, named by page. A plain `amd64-uefi` install also answers setup's questions by keyboard,
+page by page (`VIBEOS_INSTALL_KEYBOARD=0` or `=1` decides it for any arch); the GUI stage is
+always unattended. `VIBEOS_INSTALL_RESOLUTION=3840x2160` starts the UEFI firmware in that resolution.
+
 **The real board's layout** (daily-driver plan D1): `--target nvme|usb` installs onto, and
 boots, an NVMe disk (behind a PCI bridge, as on the board; see below) or a USB mass-storage
 disk on its own qemu-xhci (`usb` is amd64-bios only); `--input xhci` takes the i8042 away and
@@ -823,8 +842,9 @@ mapped above 4 GiB, which SeaBIOS's NVMe driver refuses ("Can not map memory bar
 4Gig"), so it boots nothing. A bridge's non-prefetchable window is 32-bit, which keeps it low.
 
 Iterating on the installed system (GUI setup, userenv, winlogon, ...) without replaying text
-setup: every run leaves the disk exactly as setup left it at `<basetemp>/install0/
-install.qcow2` (copy it before the next run). `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
+setup: a run with `--keep-disk` leaves the disk exactly as setup left it at `<basetemp>/install0/
+install.qcow2` (copy it before the next run). Without it a run that passes removes its disk
+images and CD copies and keeps its logs; a failed or pinned one keeps everything. `VIBEOS_INSTALL_STAGE1_DISK=<that copy>` starts
 stage 2 from it, and `VIBEOS_INSTALL_REFRESH=syssetup.dll,winlogon.exe` first copies this
 build's outputs for those names over every installed copy (CD files and reactos.cab files
 alike), the kernel and drivers included. Only a change to text setup itself needs a full run.
@@ -1165,14 +1185,16 @@ retained beyond the console tail, with actual subprocess timings in `commands.js
 A retry gets a separate directory; runner exceptions and interrupts retain failed
 summaries, and a killed run leaves the standard `INCOMPLETE` marker.
 
-**Traced receipts, on trial.** A receipt that hashes every tool file is almost never valid twice
+**Traced receipts.** A receipt that hashes every tool file is almost never valid twice
 (195 of about 15,000 steps, 21-22 Dec 2026). `tools/vibeos-test/src/tooling_trace.rs` runs a listed check under
 `test-infra read-trace`, which records at the kernel every file it reads, folder it lists and path it
 does not find, and keys the receipt on those, the command and its environment. The check is given
-only the variables listed for it there, so sessions share receipts and no other value is recorded. Nothing is skipped yet:
-each run adds a line to `<git common dir>/vibeos-tooling-receipts/traced/trial.jsonl` with `would_skip`,
+only the variables listed for it there, so sessions share receipts and no other value is recorded. A lane
+skips a check listed in `SKIPPED` (pyright on rustconv, so far) when a receipt matches; its line says whose
+receipt, and `VIBEOS_TOOLING_CACHE=0` runs everything. The integrator's tree never skips. Each run adds a line to `<git common dir>/vibeos-tooling-receipts/traced/trial.jsonl` with `would_skip`,
 `ok` and, when no receipt was kept, `not_kept`: why. A failing check that would have been skipped is
-reported in its output; the receipt then misses an input.
+reported in its output; the receipt then misses an input, and no tree skips until someone has explained it
+and removed `traced/skipping-off`.
 
 ### `difftest [--only NAME[,NAME]] [--case NAME ... --test-target T] [--arch host|i686|all]`
 `--arch i686` grades the harnesses ported to 32-bit x86, i386 user mode (`i686 = true` in
@@ -1298,18 +1320,18 @@ for the remaining measurement and invalidation work.
 # targeted source-scanner investigation (explicitly partial; never a landing gate)
 ./vibeos-cli check --arch amd64 --strict --only scan_orphan_modules,verify_match_consts
 
-# edit Rust → fast warm check it still boots i386
-./vibeos-cli build  --arch i386 && ./vibeos-cli smoke --arch i386
+# edit Rust → fast warm check it still boots
+./vibeos-cli build  --arch amd64 && ./vibeos-cli smoke --arch amd64
 
 # before believing green / handing off: cold build, all three
 for a in i386 amd64 arm64; do ./vibeos-cli build --arch $a --clean; done
-for a in i386 amd64 arm64; do ./vibeos-cli smoke --arch $a; done
+for a in amd64 arm64; do ./vibeos-cli smoke --arch $a; done
 
 # chase a flake
 ./vibeos-cli smoke --arch amd64 --repeat 5
 
 # a boot is hanging early — watch a specific marker, fail fast
-./vibeos-cli boot --arch i386 --until "KiSystemStartup" --fail-on "BugCheck"
+./vibeos-cli boot --arch amd64 --until "KiSystemStartup" --fail-on "BugCheck"
 
 # kernel BUGCHECK — gdb over the real (UEFI) boot (debug verbs take POSITIONAL arch)
 RUN=$(./vibeos-cli debug start amd64 --gdb | tail -1)
@@ -1338,7 +1360,7 @@ is the design rationale and section references (`§N`) cited throughout the code
 
 ## Gotchas worth internalizing
 
-- **No default arch** — always pass `--arch`. Aliases: `i386`/`amd64` resolve to
+- **No default arch** — always pass `--arch`. Alias: `amd64` resolves to
   the UEFI boot config; `base_arch()` keys the build dir, `vm_arch()` keys the
   boot config.
 - **Warm build flag is a warning, not a pass** — cargo incremental can mask a

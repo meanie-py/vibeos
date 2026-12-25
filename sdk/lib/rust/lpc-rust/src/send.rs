@@ -699,6 +699,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             core::mem::size_of::<ULONG>(),
             PreviousMode,
         ) {
+            DPRINT1!("Got exception\n");
             return st;
         }
         // Staged through MaybeUninit rather than written straight into
@@ -714,6 +715,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             LpcRequest as *const core::ffi::c_void,
             core::mem::size_of::<PORT_MESSAGE>(),
         ) {
+            DPRINT1!("Got exception\n");
             return st;
         }
         CapturedLpcRequest = Staging.assume_init();
@@ -723,6 +725,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             core::mem::size_of::<ULONG>(),
             PreviousMode,
         ) {
+            DPRINT1!("Got exception\n");
             return st;
         }
 
@@ -739,6 +742,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             PreviousMode,
         );
         if Status < 0 {
+            DPRINT1!("LpcpVerifyMessageDataInfo failed\n");
             return Status;
         }
     } else {
@@ -749,6 +753,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
         };
         Status = LpcpVerifyMessageDataInfo(LpcRequest, core::ptr::addr_of_mut!(NumberOfDataEntries));
         if Status < 0 {
+            DPRINT1!("LpcpVerifyMessageDataInfo failed\n");
             return Status;
         }
     }
@@ -758,6 +763,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
     if LpcpGetMessageType(core::ptr::addr_of_mut!(CapturedLpcRequest)) == LPC_REQUEST {
         Callback = 1u8;
     } else if LpcpGetMessageType(core::ptr::addr_of_mut!(CapturedLpcRequest)) != 0 {
+        DPRINT1!("Not a kernel-mode message!\n");
         return STATUS_INVALID_PARAMETER;
     } else {
         CapturedLpcRequest.u2.s2.Type |= LPC_REQUEST as i16;
@@ -769,6 +775,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
     if ((CapturedLpcRequest.u1.s1.DataLength as ULONG) + core::mem::size_of::<PORT_MESSAGE>() as ULONG)
         > (CapturedLpcRequest.u1.s1.TotalLength as ULONG)
     {
+        DPRINT1!("Invalid message length: %u, %u\n", CapturedLpcRequest.u1.s1.DataLength, CapturedLpcRequest.u1.s1.TotalLength);
         return STATUS_INVALID_PARAMETER;
     }
 
@@ -787,12 +794,14 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
     if (CapturedLpcRequest.u1.s1.TotalLength as ULONG) > (*Port).MaxMessageLength as ULONG
         || (CapturedLpcRequest.u1.s1.TotalLength as ULONG) <= (CapturedLpcRequest.u1.s1.DataLength as ULONG)
     {
+        DPRINT1!("Invalid message length: %u, %u\n", CapturedLpcRequest.u1.s1.DataLength, CapturedLpcRequest.u1.s1.TotalLength);
         ObDereferenceObject(Port as PVOID);
         return STATUS_PORT_MESSAGE_TOO_LONG;
     }
 
     Message = LpcpAllocateFromPortZone();
     if Message.is_null() {
+        DPRINT1!("Failed to allocate a message!\n");
         ObDereferenceObject(Port as PVOID);
         return STATUS_NO_MEMORY;
     }
@@ -826,6 +835,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
         ) {
             Ok(msg) => msg.u2.s2.DataInfoOffset,
             Err(st) => {
+                DPRINT1!("Got exception!\n");
                 LpcpFreeToPortZone(Message, 0);
                 ObDereferenceObject(Port as PVOID);
                 return st;
@@ -840,12 +850,14 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             ) {
                 Ok(n) => n,
                 Err(st) => {
+                    DPRINT1!("Got exception!\n");
                     LpcpFreeToPortZone(Message, 0);
                     ObDereferenceObject(Port as PVOID);
                     return st;
                 }
             };
             if NumberOfEntries != NumberOfDataEntries {
+                DPRINT1!("NumberOfEntries has changed: %u, %u\n", NumberOfEntries, NumberOfDataEntries);
                 LpcpFreeToPortZone(Message, 0);
                 ObDereferenceObject(Port as PVOID);
                 return STATUS_INVALID_PARAMETER;
@@ -860,6 +872,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
             core::ptr::addr_of_mut!((*Thread).Cid) as PCLIENT_ID,
         );
         if Status < 0 {
+            DPRINT1!("Got exception!\n");
             LpcpFreeToPortZone(Message, 0);
             ObDereferenceObject(Port as PVOID);
             return Status;
@@ -872,6 +885,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
         if ((*Port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_CONNECTION_PORT {
             QueuePort = (*Port).ConnectedPort;
             if QueuePort.is_null() {
+                DPRINT1!("No connected port\n");
                 LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
                 ObDereferenceObject(Port as PVOID);
                 return STATUS_PORT_DISCONNECTED;
@@ -887,6 +901,7 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
                 ConnectionPort = (*Port).ConnectionPort;
                 QueuePort = ConnectionPort;
                 if ConnectionPort.is_null() {
+                    DPRINT1!("No connection port\n");
                     LpcpFreeToPortZone(Message, LPCP_LOCK_HELD | LPCP_LOCK_RELEASE);
                     ObDereferenceObject(Port as PVOID);
                     return STATUS_PORT_DISCONNECTED;
@@ -979,6 +994,9 @@ pub unsafe extern "system" fn NtRequestWaitReplyPort(
                 0,
                 core::ptr::null_mut(),
             );
+            if Status < 0 {
+                DPRINT1!("Got exception!\n");
+            }
 
             if (LpcpGetMessageType(core::ptr::addr_of_mut!((*Message).Request)) == LPC_REQUEST)
                 && ((*Message).Request.u2.s2.DataInfoOffset != 0)

@@ -1,0 +1,127 @@
+//! What uniata does after an IDE transfer (transfer_end.rs), from the register values.
+//! QEMU's controllers never report an error of their own, so no guest reaches that part.
+#[path = "../../../sdk/lib/rust/uniata-rust/src/transfer_end.rs"]
+mod transfer_end;
+use transfer_end::*;
+
+const READY: u8 = 0x50; // DRDY | DSC
+const DRIVE_FAILED: u8 = 0x51;
+const INTERRUPT: u8 = 0x04; // the bus master's interrupt bit, always set at the end
+
+const DISK: Failed = Failed {
+    atapi: false,
+    ahci: false,
+    dma: true,
+    sectors: true,
+    lowered: false,
+    retry: 0,
+    mode: 0x45,
+    error: 0,
+    engine_status: INTERRUPT,
+};
+const CD: Failed = Failed { atapi: true, mode: 0x42, ..DISK };
+
+#[test]
+fn one_side_reporting_an_error_is_enough() {
+    assert!(!failed(READY, INTERRUPT));
+    assert!(failed(DRIVE_FAILED, INTERRUPT));
+    assert!(failed(READY, INTERRUPT | ENGINE_ERROR));
+    assert!(failed(READY, ENGINE_ERROR));
+    assert!(failed(DRIVE_FAILED, INTERRUPT | ENGINE_ERROR));
+}
+
+#[test]
+fn an_error_survives_stopping_the_engine() {
+    let mut flags = 0x104;
+    engine_stopped(&mut flags, INTERRUPT | ENGINE_ERROR);
+    // The register reads clean by now.
+    let status = engine_status(&mut flags, true, 0);
+    assert!(failed(READY, status));
+    assert_eq!(flags, 0x104, "taken once, other flags untouched");
+    assert!(!failed(READY, engine_status(&mut flags, true, INTERRUPT)), "the next transfer is clean");
+}
+
+#[test]
+fn a_clean_stop_is_success_and_a_kept_error_is_not_pios() {
+    let mut flags = 0;
+    engine_stopped(&mut flags, INTERRUPT);
+    assert!(!failed(READY, engine_status(&mut flags, true, INTERRUPT)));
+    engine_stopped(&mut flags, ENGINE_ERROR);
+    assert!(!failed(READY, engine_status(&mut flags, false, 0)));
+    assert_eq!(flags, 0);
+}
+
+/// The modes a disk request that keeps failing goes through.
+#[test]
+fn a_disk_steps_down_to_pio_and_then_fails() {
+    for engine_only in [true, false] {
+        let mut f = Failed { engine_status: if engine_only { ENGINE_ERROR } else { INTERRUPT }, ..DISK };
+        let mut modes = Vec::new();
+        loop {
+            let (next, retry) = after_error(&f);
+            if next == Next::Fail {
+                break;
+            }
+            assert_eq!(next, Next::Lower);
+            let (udma, wdma) = (RETRY_UDMA[retry as usize], RETRY_WDMA[retry as usize]);
+            modes.push((udma, wdma));
+            f = Failed { retry, lowered: true, dma: udma >= 0 || wdma >= 0, ..f };
+        }
+        assert_eq!(modes, [(2, 2), (-1, 2), (-1, -1)]);
+        assert!(!f.dma, "the last try was PIO");
+    }
+}
+
+#[test]
+fn no_disk_error_is_repeated_for_ever() {
+    for ahci in [false, true] {
+        let mut f = Failed { ahci, ..DISK };
+        let tries = (0..100).take_while(|_| {
+            let (next, retry) = after_error(&f);
+            f.retry = retry;
+            next != Next::Fail
+        });
+        assert!(tries.count() < TRIES as usize);
+    }
+    // AHCI adds TRIES for an error it can't recover from.
+    assert_eq!(after_error(&Failed { ahci: true, retry: TRIES, ..DISK }).0, Next::Fail);
+    assert_eq!(after_error(&Failed { retry: u8::MAX, ..DISK }).0, Next::Fail);
+}
+
+#[test]
+fn a_cd_request_is_repeated_once_in_pio_when_the_transfer_failed() {
+    let engine = Failed { engine_status: ENGINE_ERROR, ..CD };
+    let crc = Failed { error: 0xB4, ..CD };
+    let hardware = Failed { error: 0x44, mode: 0x44, ..CD };
+    for f in [engine, crc, hardware] {
+        assert_eq!(after_error(&f), (Next::Pio, 0));
+        assert_eq!(after_error(&Failed { lowered: true, ..f }).0, Next::Fail);
+        assert_eq!(after_error(&Failed { lowered: true, dma: false, ..f }).0, Next::Fail);
+    }
+}
+
+#[test]
+fn other_cd_errors_are_reported_at_once() {
+    for error in [0x24, 0x34, 0x54, 0x64] {
+        // not ready, medium, illegal request, unit attention
+        assert_eq!(after_error(&Failed { error, ..CD }).0, Next::Fail);
+    }
+    let engine = Failed { engine_status: ENGINE_ERROR, ..CD };
+    assert_eq!(after_error(&Failed { sectors: false, ..engine }).0, Next::Fail);
+    assert_eq!(after_error(&Failed { ahci: true, ..engine }).0, Next::Fail);
+}
+
+#[test]
+fn a_drive_stays_in_the_lower_mode_once_that_is_common() {
+    let mut n = [0; TRIES as usize];
+    assert!(stay_lower(&mut n, 1, 0, false), "a disk that fails from the start");
+    let mut n = [0; TRIES as usize];
+    assert!(!stay_lower(&mut n, 1, 30_000, false), "one bad sector among many requests");
+    let mut n = [0; TRIES as usize];
+    assert!(!stay_lower(&mut n, 0, 0, true));
+    assert!(stay_lower(&mut n, 0, 1, true));
+    // A bus reset on the last try leaves the count one past the statistics.
+    let mut n = [0; TRIES as usize];
+    stay_lower(&mut n, TRIES, 100, false);
+    assert_eq!(n, [0, 0, 0, 0, 0, 1]);
+}

@@ -1,0 +1,4 @@
+# The Wine suites crt-wine:amd64 runs, one per line. Read by build.sh and by the gate's test-tree
+# build (gate_child::payload_test_tree).
+msvcrt
+ucrtbase

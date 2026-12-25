@@ -90,10 +90,11 @@ unsafe fn append_nul_w(ctx: *mut StrCtxW) {
 /// wcs.c:881-891 — `_vsnprintf`. The `_MSVCR_VER < 140` body; the `>=140` build
 /// replaces it with `__stdio_common_vsprintf`, which msvcrt.dll does not compile.
 ///
-/// Note there is no NULL/`len` validation and no truncation report: the return is the
-/// engine's would-have-written count and the trailing NUL is appended THROUGH the
-/// callback, so it is dropped rather than forced when the buffer is full. Both are
-/// contract, not oversight.
+/// A NULL format, or a NULL buffer with a `len`, is refused with -1 and EINVAL. The C checks
+/// neither; Windows 11's msvcrt does (asked directly, 32-bit and 64-bit, 2026-12-23).
+/// There is no truncation report: the return is the engine's would-have-written count and
+/// the trailing NUL is appended THROUGH the callback, so it is dropped rather than forced
+/// when the buffer is full. That is contract, not oversight.
 #[no_mangle]
 pub unsafe extern "C" fn _vsnprintf(
     str_: *mut u8,
@@ -101,20 +102,7 @@ pub unsafe extern "C" fn _vsnprintf(
     format: *const u8,
     valist: *mut u8,
 ) -> i32 {
-    let mut ctx = StrCtxA { len, buf: str_ };
-    let mut ap = valist;
-    let ret = pf_printf_a(
-        puts_clbk_str_a,
-        &mut ctx as *mut StrCtxA as *mut c_void,
-        format,
-        core::ptr::null_mut(),
-        0,
-        arg_clbk_valist,
-        core::ptr::null_mut(),
-        &mut ap,
-    );
-    append_nul_a(&mut ctx);
-    ret
+    _vsnprintf_l(str_, len, format, core::ptr::null_mut(), valist)
 }
 
 /// wcs.c:949-960 — `_vsnprintf_l`.
@@ -126,6 +114,23 @@ pub unsafe extern "C" fn _vsnprintf_l(
     locale: *mut c_void,
     valist: *mut u8,
 ) -> i32 {
+    if !crate::check_pmt(!str_.is_null() || len == 0) {
+        return -1;
+    }
+    store_a(str_, len, format, locale, valist)
+}
+
+/// Writes at most `len` units, or only counts where `str_` is NULL.
+unsafe fn store_a(
+    str_: *mut u8,
+    len: usize,
+    format: *const u8,
+    locale: *mut c_void,
+    valist: *mut u8,
+) -> i32 {
+    if !crate::check_pmt(!format.is_null()) {
+        return -1;
+    }
     let mut ctx = StrCtxA { len, buf: str_ };
     let mut ap = valist;
     let ret = pf_printf_a(
@@ -178,7 +183,7 @@ pub unsafe extern "C" fn vsprintf_s(
 /// storing.
 #[no_mangle]
 pub unsafe extern "C" fn _vscprintf(format: *const u8, valist: *mut u8) -> i32 {
-    _vsnprintf_l(core::ptr::null_mut(), INT_MAX_SZ, format, core::ptr::null_mut(), valist)
+    store_a(core::ptr::null_mut(), INT_MAX_SZ, format, core::ptr::null_mut(), valist)
 }
 
 /// wcs.c:1184-1188 — `_vscprintf_l`.
@@ -188,7 +193,7 @@ pub unsafe extern "C" fn _vscprintf_l(
     locale: *mut c_void,
     valist: *mut u8,
 ) -> i32 {
-    _vsnprintf_l(core::ptr::null_mut(), INT_MAX_SZ, format, locale, valist)
+    store_a(core::ptr::null_mut(), INT_MAX_SZ, format, locale, valist)
 }
 
 /// wcs.c:1193-1218 — `_vscprintf_p_l`: the positional (`%1$s`) counting form.
@@ -439,20 +444,7 @@ pub unsafe extern "C" fn _vsnwprintf(
     format: *const u16,
     valist: *mut u8,
 ) -> i32 {
-    let mut ctx = StrCtxW { len, buf: str_ };
-    let mut ap = valist;
-    let ret = pf_printf_w(
-        puts_clbk_str_w,
-        &mut ctx as *mut StrCtxW as *mut c_void,
-        format,
-        core::ptr::null_mut(),
-        0,
-        arg_clbk_valist,
-        core::ptr::null_mut(),
-        &mut ap,
-    );
-    append_nul_w(&mut ctx);
-    ret
+    _vsnwprintf_l(str_, len, format, core::ptr::null_mut(), valist)
 }
 
 /// wcs.c:1380-1390 — `_vsnwprintf_l`.
@@ -464,6 +456,23 @@ pub unsafe extern "C" fn _vsnwprintf_l(
     locale: *mut c_void,
     valist: *mut u8,
 ) -> i32 {
+    if !crate::check_pmt(!str_.is_null() || len == 0) {
+        return -1;
+    }
+    store_w(str_, len, format, locale, valist)
+}
+
+/// Writes at most `len` units, or only counts where `str_` is NULL.
+unsafe fn store_w(
+    str_: *mut u16,
+    len: usize,
+    format: *const u16,
+    locale: *mut c_void,
+    valist: *mut u8,
+) -> i32 {
+    if !crate::check_pmt(!format.is_null()) {
+        return -1;
+    }
     let mut ctx = StrCtxW { len, buf: str_ };
     let mut ap = valist;
     let ret = pf_printf_w(
@@ -500,7 +509,7 @@ pub unsafe extern "C" fn _vswprintf_l(
 /// wcs.c:1782-1785 — `_vscwprintf`.
 #[no_mangle]
 pub unsafe extern "C" fn _vscwprintf(format: *const u16, args: *mut u8) -> i32 {
-    _vsnwprintf(core::ptr::null_mut(), INT_MAX_SZ, format, args)
+    store_w(core::ptr::null_mut(), INT_MAX_SZ, format, core::ptr::null_mut(), args)
 }
 
 /// wcs.c:1790-1793 — `_vscwprintf_l`.
@@ -510,7 +519,7 @@ pub unsafe extern "C" fn _vscwprintf_l(
     locale: *mut c_void,
     args: *mut u8,
 ) -> i32 {
-    _vsnwprintf_l(core::ptr::null_mut(), INT_MAX_SZ, format, locale, args)
+    store_w(core::ptr::null_mut(), INT_MAX_SZ, format, locale, args)
 }
 
 // ── wide: the `_s` bounded family (wcs.c:1017-1045, 1471-1488) ───────────────

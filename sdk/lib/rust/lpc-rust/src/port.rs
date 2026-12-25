@@ -279,10 +279,12 @@ pub unsafe extern "system" fn NtImpersonateClientOfPort(
         core::ptr::null_mut(),
     );
     if Status < 0 {
+        DPRINT1!("Failed to reference port handle: 0x%lx\n", Status);
         return Status;
     }
 
     if ((*Port).Flags & LPCP_PORT_TYPE_MASK) != LPCP_COMMUNICATION_PORT {
+        DPRINT1!("Port is not a communication port\n");
         Status = STATUS_INVALID_PORT_HANDLE;
         ObDereferenceObject(Port as PVOID);
         if !ConnectedPort.is_null() {
@@ -300,6 +302,7 @@ pub unsafe extern "system" fn NtImpersonateClientOfPort(
         core::ptr::addr_of_mut!(ClientThread),
     );
     if Status < 0 {
+        DPRINT1!("Failed to lookup client thread: 0x%lx\n", Status);
         ObDereferenceObject(Port as PVOID);
         if !ConnectedPort.is_null() {
             ObDereferenceObject(ConnectedPort as PVOID);
@@ -314,6 +317,7 @@ pub unsafe extern "system" fn NtImpersonateClientOfPort(
 
     ConnectedPort = (*Port).ConnectedPort;
     if ConnectedPort.is_null() || ObReferenceObjectSafe(ConnectedPort as PVOID) == 0u8 {
+        DPRINT1!("Failed to reference the connected port\n");
         ConnectedPort = core::ptr::null_mut();
         Status = STATUS_PORT_DISCONNECTED;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
@@ -328,6 +332,7 @@ pub unsafe extern "system" fn NtImpersonateClientOfPort(
     }
 
     if ((*ClientThread).__bindgen_anon_5.LpcReplyMessage as usize & LPCP_THREAD_FLAG_NO_IMPERSONATION) != 0 {
+        DPRINT1!("Reply message has no impersonation flag set\n");
         Status = STATUS_ACCESS_DENIED;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(Port as PVOID);
@@ -341,6 +346,7 @@ pub unsafe extern "system" fn NtImpersonateClientOfPort(
     }
 
     if ((*ClientThread).LpcReplyMessageId != MessageId) || (MessageId == 0) {
+        DPRINT1!("LpcReplyMessageId mismatch: 0x%lx/0x%lx.\n", (*ClientThread).LpcReplyMessageId, MessageId);
         Status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(Port as PVOID);
@@ -354,6 +360,7 @@ pub unsafe extern "system" fn NtImpersonateClientOfPort(
     }
 
     if LpcpValidateClientPort(ClientThread, Port) == 0u8 {
+        DPRINT1!("LpcpValidateClientPort failed\n");
         Status = STATUS_REPLY_MESSAGE_MISMATCH;
         KeReleaseGuardedMutex(core::ptr::addr_of_mut!(LpcpLock));
         ObDereferenceObject(Port as PVOID);
@@ -390,6 +397,7 @@ pub unsafe extern "system" fn NtImpersonateClientOfPort(
         core::ptr::addr_of_mut!(ClientContext),
     );
     if Status < 0 {
+        DPRINT1!("SeCreateClientSecurity failed\n");
         ObDereferenceObject(Port as PVOID);
         if !ConnectedPort.is_null() {
             ObDereferenceObject(ConnectedPort as PVOID);

@@ -1,0 +1,31 @@
+# fpflags: does a thread's floating-point state stay its own? Threads that share a processor hold values of
+# their own in the x87, SSE and AVX registers and check them after every switch, by timer and by call;
+# new threads must start clean. In a 64-bit and then in a 32-bit process. fpexc prints what code finds after
+# an exception whose handler changed the registers; that isn't part of the verdict yet. By CRT's lane.
+#   VIBEOS_PAYLOAD=fpflags ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload fpflags --smp 1      # qemu64: no XSAVE
+#   VIBEOS_QEMU_EXTRA_ARGS="-cpu max" ./vibeos-cli smoke ...       # XSAVE and AVX
+name: fpflags
+description: "a thread's floating-point state stays its own"
+arches: [amd64]
+
+build_hint: "tools/payloads/fpflags/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/fpflags/fpflags64.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/fpflags64.exe
+  - src: tools/payloads/fpflags/fpflags32.exe
+    root: image
+    dest: fpflags/fpflags32.exe
+  - src: tools/payloads/fpflags/fpexc32.exe
+    root: image
+    dest: fpflags/fpexc32.exe
+  - src: tools/payloads/fpflags/fpexc64.exe
+    root: image
+    dest: fpflags/fpexc64.exe
+
+test:
+  launch_marker: "[FPFLAGS] all done"
+  pass_marker: "[FPFLAGS] all done PASS"
+  launch_drain_secs: 1500

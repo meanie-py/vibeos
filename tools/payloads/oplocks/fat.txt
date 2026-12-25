@@ -1,0 +1,6 @@
+create vdisk file=C:\winref\fat.vhd maximum=128 type=fixed
+select vdisk file=C:\winref\fat.vhd
+attach vdisk
+create partition primary
+format fs=fat quick label=FAT
+assign letter=X

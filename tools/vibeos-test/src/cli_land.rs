@@ -1335,6 +1335,10 @@ fn direct_body(repo: &Path, env: &Environment, args: &Value, run: &mut Run) -> R
         return Ok(());
     }
     refuse_lane_history(repo, &remote, &head)?;
+    let runs = env.get("VIBEOS_ARTIFACT_ROOT").map_or("/tmp/vibeos-cli", String::as_str);
+    if let Some(why) = crate::land_lints::direct(repo, Path::new(runs), &head) {
+        return abort(why);
+    }
     let behind = git_ok(repo, &["merge-base", "--is-ancestor", &remote, &head]);
     let tree = git(repo, &["rev-parse", "HEAD^{tree}"])?;
     let stamp = fresh_full_stamp(repo, &tree, now(), None)?.is_some();

@@ -10,26 +10,26 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 /// PspSetCrossThreadFlag — InterlockedOr on Thread->CrossThreadFlags.
 #[inline]
-pub unsafe fn PspSetCrossThreadFlag(thread: ddk::PETHREAD, flag: ULONG) {
+pub unsafe fn PspSetCrossThreadFlag(thread: ddk::PETHREAD, flag: ULONG) -> i32 {
     let flags_ptr = core::ptr::addr_of_mut!((*thread).__bindgen_anon_7.CrossThreadFlags) as *mut i32;
     let atomic = core::sync::atomic::AtomicI32::from_ptr(flags_ptr);
-    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst);
+    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst)
 }
 
-/// PspSetProcessFlag — InterlockedOr on Process->Flags.
+/// PspSetProcessFlag — InterlockedOr on Process->Flags, so it returns the previous flags.
 #[inline]
-pub unsafe fn PspSetProcessFlag(process: ddk::PEPROCESS, flag: ULONG) {
+pub unsafe fn PspSetProcessFlag(process: ddk::PEPROCESS, flag: ULONG) -> i32 {
     let flags_ptr = core::ptr::addr_of_mut!((*process).__bindgen_anon_2.Flags) as *mut i32;
     let atomic = core::sync::atomic::AtomicI32::from_ptr(flags_ptr);
-    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst);
+    atomic.fetch_or(flag as i32, core::sync::atomic::Ordering::SeqCst)
 }
 
 /// PspClearProcessFlag — InterlockedAnd on Process->Flags with ~Flag.
 #[inline]
-pub unsafe fn PspClearProcessFlag(process: ddk::PEPROCESS, flag: ULONG) {
+pub unsafe fn PspClearProcessFlag(process: ddk::PEPROCESS, flag: ULONG) -> i32 {
     let flags_ptr = core::ptr::addr_of_mut!((*process).__bindgen_anon_2.Flags) as *mut i32;
     let atomic = core::sync::atomic::AtomicI32::from_ptr(flags_ptr);
-    atomic.fetch_and(!(flag as i32), core::sync::atomic::Ordering::SeqCst);
+    atomic.fetch_and(!(flag as i32), core::sync::atomic::Ordering::SeqCst)
 }
 
 // ============================================================================

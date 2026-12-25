@@ -642,8 +642,8 @@ pub unsafe extern "system" fn KiInitializeKernelMachineDependent(
         if FeatureBits & KF_AVX != 0 { 1u8 } else { 0u8 };
     (*SharedUserData).ProcessorFeatures[PF_AVX2_INSTRUCTIONS_AVAILABLE] =
         if FeatureBits & KF_AVX2 != 0 { 1u8 } else { 0u8 };
-    (*SharedUserData).ProcessorFeatures[PF_AVX512F_INSTRUCTIONS_AVAILABLE] =
-        if FeatureBits & KF_AVX512F != 0 { 1u8 } else { 0u8 };
+    // Not enabled in XCR0, see XSTATE_MASK_ENABLED.
+    (*SharedUserData).ProcessorFeatures[PF_AVX512F_INSTRUCTIONS_AVAILABLE] = 0u8;
 
     (*SharedUserData).__bindgen_anon_1.__bindgen_anon_1.set_NXSupportPolicy(NX_SUPPORT_POLICY_OPTIN as u8);
 

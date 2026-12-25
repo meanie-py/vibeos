@@ -56,7 +56,7 @@ const DbgKmUnloadDllApi: ULONG = 6; // header value; the hand copy said 5
 const LPC_DEBUG_EVENT: i16 = 0x08;
 
 extern "C" {
-    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> ULONG;
+    fn PspSetProcessFlag(Process: PEPROCESS, Flags: ULONG) -> LONG;
 }
 extern "system" {
     fn KeQuerySystemTime(CurrentTime: *mut LARGE_INTEGER);
@@ -142,7 +142,7 @@ pub unsafe extern "system" fn DbgkCreateThread(Thread: PETHREAD, StartAddress: P
     process_flags = PspSetProcessFlag(
         process,
         PSF_CREATE_REPORTED_BIT | PSF_IMAGE_NOTIFY_DONE_BIT,
-    );
+    ) as ULONG;
 
     if (process_flags & PSF_IMAGE_NOTIFY_DONE_BIT) == 0
         && PsImageNotifyEnabled.load(core::sync::atomic::Ordering::SeqCst) != 0

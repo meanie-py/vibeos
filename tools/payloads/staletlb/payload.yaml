@@ -1,0 +1,19 @@
+# staletlb: a page that one processor protects, unmaps or decommits must be gone on the others when
+# the call returns. Needs two processors; it fails on one.
+#   VIBEOS_PAYLOAD=staletlb ./vibeos-cli build --arch <arch>
+#   ./vibeos-cli smoke --arch <arch> --payload staletlb --smp 2
+name: staletlb
+description: "no processor keeps using a page after another took it away"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/staletlb/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/staletlb/staletlb-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/staletlb.exe
+
+test:
+  launch_marker: "[STALETLB] done"
+  pass_marker: "[STALETLB] done PASS"
+  launch_drain_secs: 600

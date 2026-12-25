@@ -26,3 +26,5 @@ oleacc
 hlink
 shcore
 mstask
+msvcrt
+ucrtbase

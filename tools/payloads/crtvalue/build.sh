@@ -18,6 +18,13 @@ if [ "$ARCHES" = record ]; then
     printf '@echo off\r\n%%~dp0crtvalue-amd64.exe\r\n%%~dp0crtvalue-i386.exe\r\n' > "$D/run.cmd"
     exit 0
 fi
+if [ "$ARCHES" = known ]; then # known ARM64LOG AMD64LOG I386LOG: known.inc from the KEPT lines of three guest logs
+    { echo "/* function, kind (see known() in crtvalue.c), then the count on arm64, amd64, i386. Counts are of"
+      echo " * results; for isw* and towupper a result covers a block of 256 characters. Written by build.sh known. */"
+      for i in 2 3 4; do grep -a 'KEPT ' "${!i:?three logs: arm64 amd64 i386}" | tr -d '\r' | sed "s/.*KEPT /$i /"; done |
+        awk '{ k = $2 "\", \x27" $3; n[k, $1] = $4; s[k] } END { for (k in s) printf "K(\"%s\x27, %d, %d, %d)\n", k, n[k, 2], n[k, 3], n[k, 4] }' | LC_ALL=C sort; } > "$HERE/known.inc.new"
+    mv "$HERE/known.inc.new" "$HERE/known.inc"; exit 0
+fi
 cd "$HERE" # .incbin "win11-*.txt"
 for A in $ARCHES; do
     # GUI subsystem + classic msvcrt, same recipe and reasons as ../regdiff/build.sh.

@@ -11,6 +11,8 @@ pub mod shared {
         UNIPROCESSOR.load(core::sync::atomic::Ordering::Relaxed)
     }
 }
+#[path = "../../rtl-sync/src/cs_debug_slots.rs"]
+pub mod cs_debug_slots;
 #[path = "../../rtl-sync/src/srw.rs"]
 pub mod srw;
 

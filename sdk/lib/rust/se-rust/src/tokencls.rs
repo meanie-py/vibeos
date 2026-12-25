@@ -547,6 +547,7 @@ pub unsafe extern "system" fn SeQueryInformationToken(
         }
 
         _ => {
+            DPRINT1!("SeQueryInformationToken(%d) invalid information class\n", TokenInformationClass);
             status = STATUS_INVALID_INFO_CLASS;
         }
     }
@@ -1062,7 +1063,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
             // attribute, returned as a TOKEN_MANDATORY_LABEL / one-group TOKEN_GROUPS (the
             // same {SID_AND_ATTRIBUTES, SID} layout after the header).
             25 | 28 => {
-                let label = TokenInformationClass as ULONG == 25;
+                let label = TokenInformationClass as ULONG == 25; // nolint: assign-literal-vs-c (TokenIntegrityLevel, which the C lacks)
                 let (mask, header) = if label {
                     (SE_GROUP_INTEGRITY, core::mem::size_of::<TOKEN_MANDATORY_LABEL>())
                 } else {
@@ -1113,6 +1114,7 @@ pub unsafe extern "system" fn NtQueryInformationToken(
             }
 
             _ => {
+                DPRINT1!("NtQueryInformationToken(%d) invalid information class\n", TokenInformationClass);
                 status = STATUS_INVALID_INFO_CLASS;
             }
         }

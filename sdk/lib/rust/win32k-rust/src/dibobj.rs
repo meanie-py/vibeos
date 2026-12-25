@@ -847,7 +847,18 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             rgbQuads = (*Info).bmiColors.as_mut_ptr();
         }
 
-        if width < 0 || (bpp == 0 && !Bits.is_null()) {
+        // Without Bits the caller may only be asking for the format, and then nothing but
+        // biSize and biBitCount has to be set.
+        if !Bits.is_null() && (width < 0 || bpp == 0) {
+            ScanLines = 0;
+            break 'done;
+        }
+
+        // Only the format query takes a bitmap that couldn't be selected into the DC.
+        if bpp != 0
+            && ((*psurf).flags & API_BITMAP) != 0
+            && crate::dcobjs::DC_bIsBitmapCompatible(pDC, psurf) == 0
+        {
             ScanLines = 0;
             break 'done;
         }
@@ -891,6 +902,7 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
                 if (*Info).bmiHeader.biBitCount <= 8 && (*Info).bmiHeader.biClrUsed == 0 {
                     (*Info).bmiHeader.biClrUsed = 1u32 << (*Info).bmiHeader.biBitCount;
                 }
+                (*Info).bmiHeader.biClrImportant = (*Info).bmiHeader.biClrUsed;
 
                 ScanLines = 1;
                 break 'done;
@@ -1187,7 +1199,8 @@ pub unsafe extern "system" fn GreGetDIBitsInternal(
             GreDeleteObject(hBmpDest as *mut core::ffi::c_void);
             EXLATEOBJ_vCleanup(&mut exlo);
         } else {
-            ScanLines = 1;
+            // Success, not a number of scan lines.
+            ScanLines = (width >= 0 && (*Info).bmiHeader.biSizeImage != 0) as UINT;
         }
 
         break 'done;
@@ -2377,6 +2390,9 @@ unsafe fn DIB_BitmapInfoSize_impl(info: *const BITMAPINFO, coloruse: u16) -> i32
 
     if (*info).bmiHeader.biSize as usize == core::mem::size_of::<BITMAPCOREHEADER>() {
         let core_hdr = info as *const BITMAPCOREHEADER;
+        if (*core_hdr).bcBitCount == 0 {
+            return core::mem::size_of::<BITMAPCOREHEADER>() as i32;
+        }
         colors = if (*core_hdr).bcBitCount <= 8 {
             1u32 << (*core_hdr).bcBitCount
         } else {
@@ -2384,6 +2400,9 @@ unsafe fn DIB_BitmapInfoSize_impl(info: *const BITMAPINFO, coloruse: u16) -> i32
         };
         return (core::mem::size_of::<BITMAPCOREHEADER>() as u32 + colors * colorsize) as i32;
     } else {
+        if (*info).bmiHeader.biBitCount == 0 {
+            return (*info).bmiHeader.biSize as i32;
+        }
         colors = (*info).bmiHeader.biClrUsed;
         if colors > 256 {
             colors = 256;

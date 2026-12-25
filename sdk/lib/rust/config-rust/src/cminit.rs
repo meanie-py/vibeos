@@ -335,6 +335,38 @@ pub unsafe extern "system" fn CmpDestroyHive(CmHive: PCMHIVE) -> NTSTATUS {
     STATUS_SUCCESS
 }
 
+/// Whether a hive file that could not be opened for writing may be opened for reading instead.
+/// A live boot keeps the registry's changes in memory, so there a hive on a read-only volume is as
+/// good as any. Everywhere else the changes would be lost without a word, so the open fails.
+fn may_open_read_only(live_boot: bool, refused: NTSTATUS, volume_attributes: u32) -> bool {
+    live_boot
+        && matches!(refused, STATUS_ACCESS_DENIED | STATUS_MEDIA_WRITE_PROTECTED)
+        && volume_attributes & FILE_READ_ONLY_VOLUME != 0
+}
+const STATUS_ACCESS_DENIED: NTSTATUS = 0xC000_0022_u32 as NTSTATUS;
+const STATUS_MEDIA_WRITE_PROTECTED: NTSTATUS = 0xC000_00A2_u32 as NTSTATUS;
+const FILE_READ_ONLY_VOLUME: u32 = 0x0008_0000;
+
+#[cfg(test)]
+mod read_only_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_live_boot_opens_a_hive_read_only_and_only_on_a_read_only_volume() {
+        for refused in [STATUS_ACCESS_DENIED, STATUS_MEDIA_WRITE_PROTECTED] {
+            assert!(may_open_read_only(true, refused, FILE_READ_ONLY_VOLUME | 3));
+            assert!(!may_open_read_only(false, refused, FILE_READ_ONLY_VOLUME));
+            assert!(!may_open_read_only(true, refused, 3));
+        }
+        let sharing_violation = 0xC000_0043_u32 as NTSTATUS;
+        assert!(!may_open_read_only(
+            true,
+            sharing_violation,
+            FILE_READ_ONLY_VOLUME
+        ));
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn CmpOpenHiveFiles(
     BaseName: PCUNICODE_STRING,
@@ -365,8 +397,8 @@ pub unsafe extern "system" fn CmpOpenHiveFiles(
     let mut ObjectAttributes: _OBJECT_ATTRIBUTES = core::mem::zeroed();
     let mut IoStatusBlock: _IO_STATUS_BLOCK = core::mem::zeroed();
     let AttributeFlags: u32;
-    let ShareMode: u32;
-    let DesiredAccess: u32;
+    let mut ShareMode: u32;
+    let mut DesiredAccess: u32;
     let mut CreateDisposition: u32;
     let IoFlags: u32;
     let mut CompressionState: u16;
@@ -437,6 +469,43 @@ pub unsafe extern "system" fn CmpOpenHiveFiles(
         core::ptr::null_mut(),
         0,
     );
+
+    // Not in the C: see may_open_read_only. The file has to be open to ask about its volume.
+    if DesiredAccess & 2 != 0
+        && may_open_read_only(CmpMiniNTBoot != 0, Status, FILE_READ_ONLY_VOLUME)
+    {
+        // FILE_FS_ATTRIBUTE_INFORMATION, with room for the file system's name.
+        let mut Volume = [0u32; 32];
+        let Opened = ZwCreateFile(
+            Primary,
+            0x0001 | 0x00100000, // FILE_READ_DATA | SYNCHRONIZE
+            &mut ObjectAttributes,
+            &mut IoStatusBlock,
+            core::ptr::null_mut(),
+            AttributeFlags,
+            0x00000001, // FILE_SHARE_READ
+            1,          // FILE_OPEN
+            0x00000020 | IoFlags,
+            core::ptr::null_mut(),
+            0,
+        );
+        if Opened >= 0 {
+            let Asked = ZwQueryVolumeInformationFile(
+                *Primary,
+                &mut IoStatusBlock,
+                Volume.as_mut_ptr() as *mut core::ffi::c_void,
+                core::mem::size_of_val(&Volume) as u32,
+                ntkrnl_sys::ddk::_FSINFOCLASS_FileFsAttributeInformation as _,
+            );
+            if Asked >= 0 && may_open_read_only(true, Status, Volume[0]) {
+                DesiredAccess = 0x0001;
+                ShareMode = 0x00000001;
+                Status = Opened;
+            } else {
+                ZwClose(*Primary);
+            }
+        }
+    }
 
     if Status < 0 {
         crate::dbg_print!(
@@ -567,7 +636,11 @@ pub unsafe extern "system" fn CmpOpenHiveFiles(
         return STATUS_SUCCESS;
     }
 
-    CreateDisposition = if CmpShareSystemHives != 0 { 1 } else { 3 };
+    CreateDisposition = if CmpShareSystemHives != 0 || DesiredAccess & 2 == 0 {
+        1
+    } else {
+        3
+    };
     if *PrimaryDisposition == 2 {
         CreateDisposition = FILE_SUPERSEDE;
     }

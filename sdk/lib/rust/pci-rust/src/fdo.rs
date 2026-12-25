@@ -266,7 +266,7 @@ unsafe fn FdoEnumerateDevices(DeviceObject: PDEVICE_OBJECT) -> NTSTATUS {
             // PdoStartDevice ORs its enables into this cached Command, so the
             // bit survives device start.
             if pci_config.Header.BaseClass == PCI_CLASS_SERIAL_BUS_CTLR
-                && pci_config.Header.SubClass == 0x03
+                && pci_config.Header.SubClass == 0x03 // nolint: assign-literal-vs-c (PCI_SUBCLASS_SB_USB: our xHCI hand-off, not in the C)
                 && pci_config.Header.ProgIf == 0x30
             {
                 let mut command: u16 = pci_config.Header.Command | 0x0400;

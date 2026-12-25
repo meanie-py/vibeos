@@ -23,7 +23,6 @@ use vibeos_build::{Error, Result};
 pub const KNOBS: &[&str] = &[
     "smp",
     "ahci",
-    "isa_ide",
     "gic",
     "smmu",
     "cpu",

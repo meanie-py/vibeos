@@ -2291,18 +2291,29 @@ pub unsafe extern "system" fn DdeEnableCallback(idInst: DWORD, hConv: HCONV, wCm
 /// WDML_GetConv
 #[no_mangle]
 pub unsafe extern "C" fn WDML_GetConv(hConv: HCONV, checkConnected: BOOL) -> *mut WDML_CONV {
-    let pConv = hConv as *mut WDML_CONV;
-
-    if pConv.is_null() || (*pConv).magic != WDML_CONV_MAGIC {
-        return core::ptr::null_mut();
+    // The C reads the magic number at the handle's address, but a program may ask about a
+    // conversation it has closed (user32_winetest dde does), whose memory is freed. So the handle
+    // has to be one of this thread's open conversations, which only this thread adds and removes.
+    let mut pConv: *mut WDML_CONV = core::ptr::null_mut();
+    WDML_Enter();
+    let mut pInstance = WDML_InstanceList;
+    while !pInstance.is_null() && pConv.is_null() {
+        if (*pInstance).threadID == GetCurrentThreadId() {
+            for side in [WDML_CLIENT_SIDE, WDML_SERVER_SIDE] {
+                let mut open = (*pInstance).convs[side];
+                while !open.is_null() && pConv.is_null() {
+                    if open as HCONV == hConv {
+                        pConv = open;
+                    }
+                    open = (*open).next;
+                }
+            }
+        }
+        pInstance = (*pInstance).next;
     }
+    WDML_Leave();
 
-    if (*pConv).instance.is_null() {
-        return core::ptr::null_mut();
-    }
-
-    if (*(*pConv).instance).threadID != GetCurrentThreadId() {
-        (*(*pConv).instance).lastError = DMLERR_INVALIDPARAMETER;
+    if pConv.is_null() || (*pConv).magic != WDML_CONV_MAGIC || (*pConv).instance.is_null() {
         return core::ptr::null_mut();
     }
 

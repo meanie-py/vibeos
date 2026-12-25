@@ -4126,6 +4126,7 @@ mod msvcrt;
 
 // Wave 16 — string.c's remaining `_l` exports (plus `_strdup`, `_atoflt`, `I10_OUTPUT`).
 pub mod string_l;
+mod ld80_digits;
 
 // Wave 16 — the scanf ENGINE. `dll/win32/msvcrt/scanf.h` is a template `#include`d 16
 // times from scanf.c under every WIDE_SCANF/SECURE/STRING/STRING_LEN/CONSOLE
