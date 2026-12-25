@@ -1918,13 +1918,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   with the most users. **Done when:** what is left in both suites is in a committed baseline with a
   reason.
 
-- **arm64: a C driver always reads processor 0 (OPEN, 2026-12-25).** `KeGetCurrentProcessorNumber` in
-  `sdk/include/xdk/arm64/ke.h` returns 0 (a FIXME since the port), so per-processor slots of C drivers
-  (ndis `IndicatedPacket`, for one) are shared by all processors. The Rust side and the export
-  `KeGetCurrentProcessorNumberEx` are right. Seen by kmtest `KeProcessor` with two processors
-  (`20261225-010541-ExLW4k`). **Owner:** smp-bringup. **Next:** read the number through `KeGetPcr()`, as
-  amd64 does. **Done when:** a kmtest compares the header's answer with the export on every processor.
-
 - **amd64: the performance counter is the raw TSC on every machine (OPEN, 2026-12-24).**
   `KeQueryPerformanceCounter` (`hal-rust/src/x86/tsc.rs`) returns the current processor's TSC and assumes
   that all processors count in step at a constant rate. Our own reset of the boot processor's TSC broke
