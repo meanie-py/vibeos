@@ -1322,8 +1322,15 @@ mod tests {
             blob.exists()
         };
         let collecting = store.gc_lock().unwrap();
+        // Held until 0.4 s after the publisher waits for it, however long it takes to get there:
+        // the kernel lists a blocked waiter as "-> FLOCK ... dev:inode".
+        let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(at.join("v1/locks/gc.lock")).unwrap());
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(700));
+            let waits = |l: &str| l.contains("-> FLOCK") && l.contains(&format!(":{inode} "));
+            while !fs::read_to_string("/proc/locks").unwrap().lines().any(waits) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::thread::sleep(Duration::from_millis(400));
             drop(collecting);
         });
         let record = publish(&a, "i386", &seeds, &at).unwrap();

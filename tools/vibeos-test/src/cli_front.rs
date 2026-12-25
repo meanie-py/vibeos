@@ -779,11 +779,12 @@ fn land(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
     )
     // A reminder: what stops it must not stop the request.
     .unwrap_or_else(|e| format!("\n\nCOULD NOT CHECK which lanes cover these files: {e}\n"));
+    let unsafe_note = crate::land_lints::unrecorded(repo, Path::new(&runs), &head, &paths.lines().collect::<Vec<_>>());
     println!(
         "Lanes do not land themselves: the integration session merges, gates and pushes\n\
          (docs/engineering/active-lanes/integration.md). Send it this, via SendMessage to\n\
          the integrator in ListAgents:\n\n    merge {} @ {head} — {what}; touches {touches}\n\n\
-         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{lint_note}{lane_note}{baseline_note}",
+         Then keep working. `./vibeos-cli land-status --tip <sha>` says when it is on master.{lint_note}{lane_note}{unsafe_note}{baseline_note}",
         branch.stdout
     );
     Ok(2)

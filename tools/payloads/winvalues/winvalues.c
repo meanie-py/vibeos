@@ -195,6 +195,21 @@ static DWORD WINAPI cache_user(void *arg)
     return 0;
 }
 
+static BOOL running_as_system(void)
+{
+    BYTE user[128], system[SECURITY_MAX_SID_SIZE];
+    DWORD size = sizeof(system), got;
+    HANDLE token;
+    BOOL same;
+
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return TRUE; /* then it must pass */
+    same = !GetTokenInformation(token, TokenUser, user, sizeof(user), &got) ||
+           !CreateWellKnownSid(WinLocalSystemSid, NULL, system, &size) ||
+           EqualSid(((TOKEN_USER *)user)->User.Sid, system);
+    CloseHandle(token);
+    return same;
+}
+
 static void compatibility_cache(void)
 {
     BOOLEAN was;
@@ -206,8 +221,13 @@ static void compatibility_cache(void)
     check("compatibility cache, no such service", (ULONG)NtApphelpCacheControl(6, NULL), 0xC000000D);
     if (sizeof(void *) == 4) return; /* the rest passes a structure: once, from the 64-bit program */
 
-    /* Without it nothing below can run: a failure, so that a skipped part cannot pass. */
+    /* Changing the cache takes SeTcbPrivilege, which SYSTEM has and an administrator does not:
+     * payload.yaml boots once more without a logon for this part. SYSTEM without it is a failure. */
     ULONG status = RtlAdjustPrivilege(7 /* SeTcbPrivilege */, TRUE, FALSE, &was);
+    if (status == 0xC0000061 && !running_as_system()) {
+        DbgPrint(TAG "%s INFO compatibility cache, changes: NOT RUN as this user, only in the boot without a logon\n", BITS);
+        return;
+    }
     check("compatibility cache, SeTcbPrivilege", status, 0);
     if (status) return;
     /* The shutdown before this boot saved number 9999, if this disk has run the program before. */

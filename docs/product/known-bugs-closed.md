@@ -2,6 +2,76 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **A program that asks about a DDE conversation it has closed reads freed memory (FIXED,
+  2026-12-24).** `user32_winetest dde` calls `DdeQueryConvInfo` after `DdeDisconnect` on purpose,
+  and `WDML_GetConv` read the freed conversation, as the C does. It crashed when the heap had given
+  the page back: once in 69 `dde` runs of the 32-bit lane (`20261224-112654-St0qnm`, c0000005 at
+  DdeQueryConvInfo+0x29). The handle now has to be one of the thread's open conversations.
+  - **Owner:** research. If `dde` crashes again, it is something else.
+  *Closed 2026-12-25 (docs audit): Fixed in `85a8708bdc9` (batch 525); research agreed nothing is open.*
+- **Character types and case differ from Windows 11 (FIXED in batch 517, 2026-12-23, by
+  upstream-sync; found by CRT).** Compared on the host with CRT's dump of real Windows 11
+  (`~/vibeos-rust-staging/msvcrt-homebrew/win-chartypes.txt`: compare only, never commit it or
+  generate from it).
+  - `l_intl.nls`, the case table the kernel compares names with, folded Cyrillic to the wrong
+    letters (the mappings of U+10428 and up, cut to 16 bits): "и" and "А" were one file name, "а"
+    and "А" were two. It is now Wine 11.19's: no mapping Windows has is missing or different, and
+    202 characters newer than Windows' table fold as well. The change is one commit, so that it
+    can be reverted alone.
+  - **Upgrading a system installed before that change:** a registry key whose name has one of the
+    affected letters may no longer be found, although it is still listed. A hive's subkey lists
+    are sorted and hashed by this table and are not rebuilt; the way to repair such a key is to
+    create it again. Affected: 543 uppercase and 530 lowercase mappings, among them Cyrillic Ш-Я
+    and а-э, and some Latin, Greek, Georgian, Cherokee, Coptic and Glagolitic letters. ASCII is
+    not. Below U+0100 it is only the micro sign (U+00B5), which no longer uppercases to U+039C.
+    No hive we ship has a name with such a letter. FAT directories are not sorted, so files are
+    found as before, except that names which differ only in such letters may now be one name, or two.
+  - `towupper` in ntdll and the kernel uses that table; it knew code page 1252 only.
+  - GetStringTypeW: 70 characters now have Windows' type. **Deliberate, keep:** 85 Cherokee
+    letters are uppercase (Unicode 8 gave them lowercase ones), and 1,841 characters Windows leaves
+    undefined have a type.
+  **Tests:** ntdll_apitest RtlUpcaseUnicodeChar, kernel32_apitest GetStringTypeW, both in the
+  `nls` payload.
+  *Closed 2026-12-25 (docs audit): Fixed in batch 517; upstream-sync agreed nothing is open.*
+- **i386 msvcrt.dll's `pow` and `fmod` followed C99 where 32-bit Windows' do not (FIXED,
+  2026-12-22 by msvcrt-homebrew).** Windows 11 (26300.9457) measured per DLL with
+  `tools/payloads/ntpow/crtprobe.c`: 32-bit msvcrt, msvcrt20, msvcrt40 and crtdll give NaN and EDOM
+  for any NaN operand of `pow`, for `pow(±1, -inf)` and for `fmod(x, ±inf)`; ucrtbase and 64-bit
+  msvcrt answer as C99 does. Every CRT sets EDOM for `fmod(x, 0)`, which ours did not. Now
+  cnt-rust's `msvcrt-math` feature; graded by `crtpow-difftest` (host, every row and errno) and
+  the `ntpow` payload (guest, all four DLLs). Known difference, kept: 64-bit ucrtbase gives NaN
+  for `pow(1, sNaN)` and `pow(sNaN, 0)`, ours 1.
+  *Closed 2026-12-25 (docs audit): Fixed 2026-12-22, graded by `crtpow-difftest` and the `ntpow` payload; CRT agreed nothing is open. The ucrtbase difference above is kept on purpose.*
+- **Text setup was invisible (FIXED 2026-12-24).** blue.sys drew in VGA text memory (0xB8000),
+  which the graphics mode that both loaders hand over doesn't show. It now draws its cells into the
+  loader's framebuffer (bootfb-rust, textscreen-rust), enlarged by the largest whole number that
+  fits. install-smoke keeps a screenshot of every page and fails when one can't be read; amd64-uefi
+  is installed by keyboard, amd64-bios unattended (`VIBEOS_INSTALL_KEYBOARD`). Seen in QEMU: all 17
+  pages at 1280x800, 1920x1080 and 3840x2160 (UEFI) and at 1024x768 (BIOS, where the text is not
+  enlarged and so is small), and a bugcheck raised while blue.sys held its lock. No real machine has
+  shown it yet. A whole page takes 73 ms to draw at 3840x2160 under TCG and 12 ms at 1280x800;
+  during the file copy, drawing takes about 1% of the time at both. Text at 1024x768 can only grow if
+  the BIOS loader picks a mode of at least 1280x800; that is not planned.
+  *Closed 2026-12-25 (docs audit): Fixed in `15966e2e36b`; fex agreed nothing is open.*
+- **An NMI ended in the wrong bugcheck, or hung (FIXED 2026-12-24, amd64).** nmidebug.sys, a boot driver
+  on every install, called the address of `KiBugCheckData[4]` as a function, as the C does, and claimed
+  every NMI. On 521's CD an NMI at the desktop became bugcheck 0xFC, as if software had failed; during
+  text setup the processor faulted again and again without a message. Now nmidebug claims an NMI only
+  to break into an attached debugger, and one that no callback claims is bugcheck 0x80, "Hardware
+  malfunction" (parameter 2 is port 0x61). One processor at a time offers its NMI to the callbacks:
+  two that bugchecked from their NMI handlers would wait for each other's freeze forever. Tests:
+  `tests/qemu/test_nmi.py` (unclaimed, 1 and 4 processors; by hand, no gate lane runs it) and the
+  kmtest `KeNmi` (claimed). Not tried: an attached debugger, a real machine.
+  *Closed 2026-12-25 (docs audit): Fixed in `10e15353214`; fex agreed. What stays open, a gate lane for `test_nmi.py`, is a new entry in the live registry.*
+- **`user32 edit` in the wow64-wine lane: a paste sometimes came back empty (FIXED 2026-12-22).**
+  `edit.c:3265/3285/3288: Unexpected len 0 in edit`. The clipboard behaved correctly: winlogon's
+  tour of stock i386 applets ran beside the suites, and its clipbrd.exe reopens the clipboard after
+  every change, so WM_PASTE's OpenClipboard was refused on all three of the test's tries. With the
+  tour, 40 runs of `edit` failed 6 checks and had 316 opens refused (20261222-021650-pI0KQX,
+  -022741-b3Ym9U); with `quiet: true` in the payload, 40 runs failed none and had none refused
+  (-025105-6i1QHo, -025539-wllTZY). The tour still runs in plain smokes, and `--payload constorm`
+  covers the csrss console hang that these busy boots used to hit by accident.
+  *Closed 2026-12-25 (docs audit): Fixed in `cf16ae877f5` (owner fex, `a38cbc63ac7`); the entry names its evidence runs.*
 - **i386: 0x1E with EIP in no module during CD-ROM arrival (open, seen once 2026-11-08,
   upstream-sync lane; owner unassigned, storage).** `BUGCHECK 0x1E (0xc0000005, 0x00210292, ...)`
   with Ebp=8, right after `[MNTMGR] arrival` of the QEMU DVD-ROM and a scsiport "unknown ioctl
@@ -13,7 +83,7 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   first thing to look at. Not investigated.
   *i386-retirement: moot once the native i386 kernel is removed (kernel-side CD-ROM arrival path).*
   **Owner:** none. **Plan:** this entry. **Next:** symbolize the cdrom.sys and ntoskrnl stack words from that run. **Done when:** the bad pointer is explained and fixed, or the native i386 kernel retires.
-  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this: it was seen only on native i386 boot, and the kernel-side CD-ROM arrival path it ran is gone. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this: it was seen only on native i386 boot, and the kernel-side CD-ROM arrival path it ran is gone. The native i386 kernel was deleted in `cf86ca76914` (batch 527).*
 - **A winetest's child processes each hang for 30s on bare i386. OPEN** (2026-09-21).
   `class.c:1252` spawns `<exe> class <classname>` fifteen times with
   `bInheritHandles=FALSE` and waits; every wait times out
@@ -27,14 +97,14 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   **Owner:** none. **Plan:** this entry. **Next:** rerun the native control without
   `DETACHED_PROCESS`. **Done when:** `class.c:1252` children exit without the 30s timeout, or the
   entry is closed as moot with the i386 kernel.
-  *Closed 2026-12-25 (docs audit): retired, not fixed. This was the native half of the winetest A/B only; the WoW64 half was never affected. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+  *Closed 2026-12-25 (docs audit): retired, not fixed. This was the native half of the winetest A/B only; the WoW64 half was never affected. The native i386 kernel was deleted in `cf86ca76914` (batch 527).*
 - **i386 "session-pool gate" `BAD gate Type=0x80`** (§9.24) — REFRAMED to pushlock-class (stack
   `_EX_PUSH_LOCK_WAIT_BLOCK.WakeGate`, not session pool); not reproducing, likely closed by the
   §9.13 WS-pushlock fixes. Re-open only on a live recurrence → GDB watchpoint on the WakeGate byte.
   *i386-retirement: moot once the native i386 kernel is removed.*
   **Owner:** none. **Plan:** this entry. **Next:** nothing until a recurrence. **Done when:**
   closed as not reproducing, at the latest when the native i386 kernel goes.
-  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this: it never recurred, and only the native i386 kernel showed it. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this: it never recurred, and only the native i386 kernel showed it. The native i386 kernel was deleted in `cf86ca76914` (batch 527).*
 - **Idle stealing on i386 loses completion APCs: dead-frame completions (PARKED by
   decision 2026-12-12, smp-bringup; found 2026-12-10).** `usb-starve` (KiIdleSchedule: an
   idle CPU takes threads stranded on a busy peer's ready queue) bounced from batch 334 on
@@ -87,7 +157,7 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   `conformance-smp` (356), so the first 9 "clean" rounds and a special-pool "no fire" were
   void.
   **Owner:** none (parked by smp-bringup). **Plan:** this entry. **Next:** none while parked; resume from "Next suspect" above if i386 needs idle stealing. **Done when:** the native i386 kernel retires, or i386 conformance `--smp 2` passes with stealing on.
-  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this ("the native i386 kernel retires"). The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this ("the native i386 kernel retires"). The native i386 kernel was deleted in `cf86ca76914` (batch 527).*
 - **`SHFileOperationW(FO_COPY)` with progress UI crashes on i386 (open, found 2026-10-17,
   cpp-cluster).** mydocs' drop handler copies the dropped files with `FOF_ALLOWUNDO |
   FOF_FILESONLY | FOF_MULTIDESTFILES | FOF_NOCONFIRMMKDIR`, so no `FOF_SILENT`, and that makes
@@ -102,7 +172,7 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   case of a boot saw `CLSID_ProgressDialog` as REGDB_E_CLASSNOTREG); syssetup now sets
   `HKLM\SYSTEM\Setup\VibeosRegistrationDone` and modrun waits for it (FIXED).
   **Owner:** none. **Plan:** this entry. **Next:** find the call that jumps to `0x7f` after winmm loads its drivers. **Done when:** the `drop-copyui` case passes on i386 without its xfail, or the i386 kernel retires.
-  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this; the crash was in the native i386 modrun guest, and amd64 and arm64 copied both files. The `drop-copyui` i386 xfail in `tools/payloads/modrun/suites/mydocs.yaml:28` is still there; i386 no longer boots, so it never runs. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this; the crash was in the native i386 modrun guest, and amd64 and arm64 copied both files. The `drop-copyui` i386 xfail in `tools/payloads/modrun/suites/mydocs.yaml:28` is still there; i386 no longer boots, so it never runs. The native i386 kernel was deleted in `cf86ca76914` (batch 527).*
 - **32-bit user32 `msg` and `dialog` crashed reading ANSI text as wide (FIXED 2026-12-24, CRT; `msg`
   filed 2026-12-23 by research).** c0000005 in `str_len16` (cnt-rust) from DefWindowProcW's
   WM_NCCREATE, which counts the window's name with wcslen. `msg`: `20261223-101728-u6Vk2E` and
