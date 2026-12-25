@@ -128,6 +128,12 @@ pub fn plan(repo: &Path, a: &Value) -> Result<Value> {
             "--manifest-path","sdk/lib/rust/Cargo.toml","-p","panic-common","--features","raw",
             "--target-dir",".cache/panic-common/test-target",
             "--test","pointer_messages"]}));
+        // Sense data comes from the device, and no virtual disk sends the descriptor format, so
+        // no boot reaches most of this.
+        checks.push(json!({"label":"rust:scsi-sense","cmd":[
+            "cargo","test","--offline","--locked","--jobs","1","--lib",
+            "--manifest-path","sdk/lib/rust/Cargo.toml","-p","scsi-sense",
+            "--target-dir",".cache/scsi-sense/test-target"]}));
         // The misuse test invokes rustc and stays on stable. Run the host
         // models twice, with independent reports and no inherited overrides.
         // The pinned Miri defaults to Stacked Borrows. Recheck on pin bumps.

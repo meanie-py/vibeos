@@ -258,6 +258,51 @@ def _target_args(disk: Path, boot: bool) -> list[str]:
     return [*drive, "-device", f"ide-hd,drive=inst,bus=ide.0,unit=0{index}"]
 
 
+# QEMU's log of what arrives at the disk. The guest's own answer proves nothing here: uniata
+# used to report every flush as done and send none.
+_DISK_TRACE = {
+    "ide": ["ide_bus_exec_cmd"],
+    "sata": ["ide_bus_exec_cmd"],
+    "nvme": ["pci_nvme_write", "pci_nvme_flush_ns"],
+    "usb": ["scsi_req_parsed"],
+}
+
+
+def _trace_args() -> list[str]:
+    return [a for event in _DISK_TRACE[_TARGET] for a in ("-trace", event)]
+
+
+def _writes_and_flushes(log: str) -> str:
+    """One letter for each write (w) and flush (f) that QEMU logged, in order."""
+    if _TARGET == "nvme":
+        return "".join(
+            "f" if "pci_nvme_flush_ns" in line else "w"
+            for line in log.splitlines()
+            if "pci_nvme_flush_ns" in line or "pci_nvme_write" in line
+        )
+    if _TARGET == "usb":  # SCSI: WRITE(6/10/16), SYNCHRONIZE CACHE(10/16)
+        kinds = {0x0A: "w", 0x2A: "w", 0x8A: "w", 0x35: "f", 0x91: "f"}
+        codes = [int(c) for c in re.findall(r"scsi_req_parsed .*?command (\d+)", log)]
+    else:  # ATA: WRITE SECTORS/MULTIPLE/DMA, each with its 48-bit form, FLUSH CACHE (EXT)
+        kinds = {c: "w" for c in (0x30, 0x34, 0xC5, 0x39, 0xCA, 0x35, 0x3D, 0x61)}
+        kinds |= {0xE7: "f", 0xEA: "f"}
+        codes = [int(c, 16) for c in re.findall(r"ide_bus_exec_cmd .*?cmd (0x\w+)", log)]
+    return "".join(kinds.get(c, "") for c in codes)
+
+
+def _check_flushes(arch: str, work: Path, stage: str, one_shutdown: bool) -> list[str]:
+    """Flushes reach the disk while the stage works, and one follows its last write."""
+    seen = _writes_and_flushes((work / f"{arch}_qemu.stderr.log").read_text(errors="replace"))
+    print(f"[install] {stage}: {seen.count('w')} writes and {seen.count('f')} flushes at the disk")
+    if "w" not in seen:
+        return [f"{stage}: QEMU's trace {_DISK_TRACE[_TARGET]} shows no write: check its format"]
+    if one_shutdown and "fw" not in seen:
+        return [f"{stage}: text setup sent no flush while it ran"]
+    if one_shutdown and not seen.endswith("f"):
+        return [f"{stage}: the last write was not flushed"]
+    return []
+
+
 def _machine(args: list[str]) -> list[str]:
     """The harness machine, made a q35 for the "sata" target.
 
@@ -399,6 +444,7 @@ def _setup_args(self, work_dir: Path) -> list[str]:
         *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=False),
         *_input_args(),
+        *_trace_args(),
         "-drive",
         f"id=cd0,if=none,format=raw,file={cd if cd.is_file() else _iso(self.arch)},readonly=on",
         "-device",
@@ -420,6 +466,7 @@ def _installed_args(self, work_dir: Path) -> list[str]:
         *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=True),
         *_input_args(),
+        *_trace_args(),
         *_vga_args(),
         "-display",
         "none",
@@ -1413,6 +1460,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             problems.append("stage 1: setup did not boot with /IDENODMA")
         _check_decoy(root, "stage 1 (text setup)")
         _check_intx(serial, "stage 1 (text setup)")
+        problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
@@ -1451,6 +1499,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         problems.append("stage 2: an installed boot ran without /IDENODMA")
     _check_decoy(root, "stage 2 (installed boots)")
     _check_intx(serial, "stage 2 (installed boots)")
+    problems += _check_flushes(arch, root / "installed", "stage 2 (installed boots)", False)
     _check_one_storage_owner(serial, "stage 2 (installed boots)")
     if failure is not None:
         problems.append(

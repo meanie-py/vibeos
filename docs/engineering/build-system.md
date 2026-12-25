@@ -113,10 +113,12 @@ Two ways rustc gets `core`/`alloc`/`compiler_builtins`:
   i386's user-mode cells (KIND win32dll / win32exe) joined them on `i686-pc-windows-gnu`
   on 2026-10-14.
 - **`-Z build-std` + custom `.json`** — rustc compiles std from source for a bespoke
-  target. The **only** remaining user is the **i386 kernel kinds** (`i686-kernel.json`, the no-SSE
-  **softfloat** kernel target — `rustc-abi: x86-softfloat` has no builtin triple, so no
-  prebuilt std can exist). That cell alone needs nightly (pinned in `.rust-nightly`), and
-  it is *retired* by the wow64 lane rather than fixed. `compiler_builtins` supplies what
+  target. The **only** remaining user is the **i386 spec stubs**
+  (`tools/spec-stubs-core/i686-kernel.json`, a no-SSE **softfloat** target — `rustc-abi:
+  x86-softfloat` has no builtin triple, so no prebuilt std can exist), on the nightly pinned
+  in `.rust-nightly`. The i386 kernel kinds that also used it were deleted with the native i386
+  kernel (`cf86ca76914`, 2026-12-24). The stubs move to the builtin triple once i386 user mode
+  may assume SSE2 (`x64-primary-plan.md`, cut step 7). `compiler_builtins` supplies what
   LLVM *calls but doesn't define* (softfloat `__addsf3`/`__floatdisf`).
 
 **The policy lives in `gcc.cmake:add_cargo_module`** and is mirrored in three re-runners

@@ -24,6 +24,7 @@ mod imports;
 mod ir;
 mod lost_fns;
 mod mem_calls;
+mod ref_owners;
 mod sacred;
 mod shim_members;
 mod sign_compare;
