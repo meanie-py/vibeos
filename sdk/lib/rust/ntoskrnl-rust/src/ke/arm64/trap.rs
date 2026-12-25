@@ -413,8 +413,11 @@ extern "C" {
 /// correct, DAIF-neutral gate. This is SVC (synchronous, thread-body) context,
 /// the canonical safe point for user-APC delivery — NOT the IRQ-exception
 /// context the `KiIrqHandler` DAIF warning is about.
-#[inline]
-unsafe fn KiDeliverUserApcArm64(
+///
+/// `KiUserThreadStartupExit` (ctxswitch.S) calls it too, for a new thread's first entry to
+/// user mode.
+#[no_mangle]
+unsafe extern "C" fn KiDeliverUserApcArm64(
     TrapFrame: PKTRAP_FRAME,
     ExceptionFrame: ntkrnl_sys::ddk::PKEXCEPTION_FRAME,
 ) {

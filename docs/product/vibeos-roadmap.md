@@ -1564,14 +1564,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     `(status c0000034)`: PnP starts these devices before the class installers have made the keys.
     An installed system has both keys afterwards.
 
-- **Memory is not all back right after 500 window threads end (OPEN, 2026-12-23).** The `nestdepth`
-  payload starts 500 window threads on amd64 and ends them. Just after, 1,430 pages
-  (`20261223-140023-HltrZ2`) and 3,005 pages (`20261223-124236-WRETDz`) fewer are available than
-  before, with 6 and 12 more threads in the system. Nearly all system PTEs are back, so it is not
-  the kernel stacks. Not known: whether it comes back later, or adds up over rounds.
-  - **Owner:** research. **Plan:** this entry. **Next:** repeat the 500 threads ten times in one
-    boot, with a pause and the pool usage after each round. **Done when** the pages level off and
-    what holds them is named, or the leak is fixed.
 - **Console programs hear "logoff" at a shutdown, never "shutdown" (OPEN, 2026-12-23).** csrss's
   `NotifyConsoleProcessForShutdown` always sends CTRL_LOGOFF_EVENT, whatever the user asked for, as
   the C does ("In reality this should be way more complex"). Windows sends CTRL_SHUTDOWN_EVENT when
@@ -1596,9 +1588,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   and no thread object or csrss handle is left, so it is memory of the process: perhaps the thread's
   64-bit stack or its emulator state, which is not checked. A 32-bit program that keeps starting
   threads keeps growing.
+  - A 64-bit program loses pages too when its threads are killed or never started: for 1,000 of
+    them 2,143 to 2,600 pages (killed) and 2,686 to 3,437 (never started), in four boots
+    (`20261223-172534-e9VTVP`, `20261223-213520-78py6x`, `20261223-235629-AH6CCJ`,
+    `20261225-053845-jt6aQA`). These come back when the program ends as well.
   - **Owner:** research. **Plan:** this entry. **Next:** list the program's memory with VirtualQuery
-    before and after 100 threads, and name what is new. **Done when** the 32-bit case loses as little
-    as the 64-bit one.
+    before and after 100 threads, and name what is new; then the same for killed 64-bit threads,
+    on Windows 11 too, which may also keep a killed thread's stack. **Done when** the 32-bit case
+    loses as little as the 64-bit one, and the killed ones are fixed or known to match Windows 11.
 - **Three differences from Windows 11 in A and W window procedures (OPEN, 2026-12-24).** Measured
   with the `ctlansi` payload (`tools/payloads/ctlansi`, which lists the first two as known gaps and
   fails once one comes right) and Wine's user32 `dialog` test. Nothing reads past a text's end:

@@ -1,2 +1,0 @@
-sdk/lib/rust/ps-rust/src/kill.rs:716: assign-literal-vs-c PspExitThread: Rust assigns Type 0x04 where the C (ntoskrnl/ps/kill.c:469) has LPC_CLIENT_DIED (6)
-sdk/lib/rust/ps-rust/src/kill.rs:749: assign-literal-vs-c PspExitThread: Rust assigns Type 0x04 where the C (ntoskrnl/ps/kill.c:469) has LPC_CLIENT_DIED (6)
