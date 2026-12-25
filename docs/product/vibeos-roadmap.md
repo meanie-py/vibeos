@@ -4181,9 +4181,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   blame-the-next-one artifact. Worth chasing as ONE investigation into process
   creation/teardown rather than as per-subtest quarantine entries — note `msvcrt` is fully
   translated, so our Rust CRT is in the frame alongside the kernel's process paths.
-  **Owner:** conformance. **Plan:** the wedge-cluster entry below. **Next:** nothing here until a fresh
-  wedge: all nine subtests were released in 4f949135af8 (2026-12-04) and the full sweep reached
-  `done`. **Done when:** closed together with the wedge-cluster entry.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  2026-12-25: alone on master `d308c1b0a35` (amd64, an image with only these tests), 15 repeats of each
+  subtest in 5 boots, no hang and no bugcheck; the longest took 55.5 s of the 120 s limit (`attrib`).
+  Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`. Supporting evidence only: the old hangs were in full sweeps.
+  **Owner:** conformance. **Plan:** this entry. **Next:** find the old rate (September sweeps that reached
+  these subtests, and the hangs in them) and count full amd64 sweeps since `4f949135af8` (released
+  2026-12-04) that reached them, naming the search. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
 
 - **`cmd_apitest` wedges the guest — three of its six subtests, reproducibly. OPEN**
   (2026-09-23). `attrib`, `exit` and `pushd` each stop the apitest sweep dead; one boot sat
@@ -4197,9 +4203,24 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   spawns `cmd.exe`; the iphlpapi tests talk to services). That is an inference from the shape,
   not observed. All five are quarantined at subtest granularity so the other ~60 suites can be
   characterised.
-  **Owner:** none. **Plan:** the wedge-cluster entry below. **Next:** nothing here until a fresh
-  wedge: all three subtests were released in 4f949135af8 (2026-12-04); `attrib` timed out once but
-  the sweep went on. **Done when:** closed together with the wedge-cluster entry.
+  Same picture as the wedge-cluster entry below; a new hang in these subtests counts for both.
+  `attrib` timed out once after the release, but the sweep went on. 2026-12-25: the three subtests
+  are among the 15-repeat solo runs of the entry above, with no hang.
+  **Owner:** conformance (with the entry above). **Plan:** this entry. **Next:** counted with the entry
+  above, since `4f949135af8`. **Done when:** by the flake rule, counted over full amd64 sweeps (not solo images): enough clean sweeps that
+  8 hangs were expected at the old rate. With no September rate, the sweeps of that time and their hits give a
+  rough one, and the entry says so; with neither, 30 clean full sweeps.
+
+- **Subtests that finish since the hangs are gone, without a baseline. OPEN** (2026-12-25). Four
+  subtests released from the quarantine on 2026-12-04 now run to the end but fail some of their
+  checks, with the same counts in 4 boots on master `d308c1b0a35` (amd64, solo image): `cmd_apitest`
+  `attrib` 114 of 610, `cmd_apitest` `pushd` 6 of 195, `msvcrt_apitest` `static_construct` 2 of 28,
+  `user32_apitest` `GetUserObjectInformation` 208 of 2041. `apitest.txt` has no rows for them, so a new
+  failure in them would not show. Whether these failures are ours is not known yet.
+  Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`.
+  **Owner:** conformance. **Plan:** this entry. **Next:** record today's counts as the baseline in
+  `apitest.txt`. **Done when:** the four have baseline rows; working out which failures are ours
+  continues from there.
 
 - **THE APITEST WEDGE CLUSTER: the "bounded `WaitForSingleObject` that never times out"
   root cause is FALSIFIED. The timeout DOES fire. OPEN, and back to un-attributed**
@@ -4388,10 +4409,15 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   critical process died; distinct from the ScrollDC crash above in both bugcheck class and
   faulting module, so `user32_apitest`'s failures are genuinely independent bugs rather than
   one suite-wide cause — which is why it is quarantined per-subtest and NOT as a suite.
-  **Owner:** conformance. **Plan:** this entry. **Next:** the subtest has been out of the quarantine
-  since d1e957df5ab (2026-12-04, 65 subtests, no crash), so repeat it alone on amd64. **Done
-  when:** the dying critical process is identified and fixed, or enough repeats pass to close this
-  as not reproducing.
+  2026-12-25: alone on master `d308c1b0a35` (amd64), 15 repeats in 5 boots, no bugcheck, at most
+  1.2 s each. Runs: `20261225-152005-SlSWQ3`, `20261225-152008-YInBZW`, `20261225-153201-Myx0Dc`, `20261225-153204-x9gfxr`, `20261225-154013-gqZu9w`. Supporting evidence only: the old crash was in a full sweep.
+  **Owner:** conformance. **Plan:** this entry. **Next:** find the old rate (the one sighting of
+  2026-09-23 and the sweeps of that time) and count full amd64 sweeps since `d1e957df5ab` (out of the
+  quarantine 2026-12-04) that reached the subtest, naming the search. **Done when:** the dying
+  critical process is identified and fixed, or, by the flake rule, counted over full amd64 sweeps:
+  enough clean sweeps that 8 bugchecks were expected at the old rate. With no September rate, the
+  sweeps of that time and their hits give a rough one, and the entry says so; with neither, 30
+  clean full sweeps.
 
 - **Wine's conformance suites now run under WoW64, and the first two subtests found
   four separate bugs. OPEN** (2026-09-21). `user32:wsprintf` passes clean (46 tests, 0
