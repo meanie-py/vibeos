@@ -213,6 +213,20 @@ impl<'a> Context<'a> {
         }
     }
 }
+/// The media's source as the build stamp gives it, plus the media's SHA-256 from the same stamp:
+/// two runs can then be shown to have booted the same image. The staleness check compares that
+/// hash with the file before a boot.
+fn media_source(root: &Path, arch: &str, media: &Path) -> Value {
+    use vibeos_build::provenance;
+    let mut source = provenance::media_source(root, arch, media);
+    if source["commit"].is_string() {
+        let build = root.join(format!("build-{}", base_arch(arch)));
+        if let Some(stamp) = provenance::Stamp::read(&build) {
+            source["sha256"] = json!(stamp.boot_media_sha);
+        }
+    }
+    source
+}
 pub fn payload_build_flags(root: &Path, names: &[String]) -> Result<String> {
     for name in names {
         let spec = root.join("tools/payloads").join(name).join("payload.yaml");
@@ -853,7 +867,7 @@ pub fn smoke(root: &Path, a: &Value, host: &mut dyn Host) -> Result<Value> {
         "args": crate::smoke_like::record(options),
         "media": crate::smoke_like::identity(&media),
     },
-        "media_source": vibeos_build::provenance::media_source(root, text(options, "arch"), &media),
+        "media_source": media_source(root, text(options, "arch"), &media),
     }}))?;
     let raw_arch = text(options, "arch");
     let arch = base_arch(raw_arch);
@@ -1980,6 +1994,33 @@ mod tests {
         let args = json!({"run_dir":dir.path(),"args":{"arch":"arm64","ladder":true,"no_net":true},"env":{"VIBEOS_ARM64_MEDIA_DIR":"qemu/fex"}});
         let _ = smoke(dir.path(), &args, &mut host);
         assert_ne!(host.state["classification"], "LADDER_MEDIA_HAS_PAYLOAD");
+    }
+    #[test]
+    fn the_summary_names_the_hash_of_stamped_media_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let build = root.join("build-amd64");
+        std::fs::create_dir_all(&build).unwrap();
+        let media = build.join("livecd.iso");
+        std::fs::write(&media, "image").unwrap();
+        assert!(
+            media_source(root, "amd64", &media)["sha256"].is_null(),
+            "no stamp"
+        );
+        let stamp = json!({"arch":"amd64","ts":1,"git_fingerprint":"f","rust_src_hash":"r",
+            "boot_media":"build-amd64/livecd.iso","boot_media_sha":"abc","cold":false,"head_sha":"c0ffee"});
+        std::fs::write(build.join(".vibeos-build-stamp.json"), stamp.to_string()).unwrap();
+        let source = media_source(root, "amd64", &media);
+        assert_eq!(
+            (&source["commit"], &source["sha256"]),
+            (&json!("c0ffee"), &json!("abc"))
+        );
+        let other = root.join("other.iso");
+        std::fs::write(&other, "image").unwrap();
+        assert!(
+            media_source(root, "amd64", &other)["sha256"].is_null(),
+            "not the stamped media"
+        );
     }
     #[test]
     fn a_kmtest_payload_needs_a_build_with_the_kmtest_programs() {
