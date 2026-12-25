@@ -13,6 +13,7 @@ pub mod freshness;
 pub mod vendor_registry;
 pub mod yaml;
 pub use crate_cfg::CrateCfg;
+pub use vibeos_codegen::rust_notices::after as after_notice;
 mod history;
 pub mod integers;
 pub use history::VersionHistory;
@@ -112,11 +113,12 @@ impl SourceFile {
     /// wow64 does). Declaration-vs-definition lints skip such a file; neither marker
     /// alone is enough, so hand-written code cannot opt out by accident.
     pub fn declares_generic_externs(&self) -> bool {
-        let mut end = self.text.len().min(4096);
-        while !self.text.is_char_boundary(end) {
+        let text = after_notice(&self.text);
+        let mut end = text.len().min(4096);
+        while !text.is_char_boundary(end) {
             end -= 1;
         }
-        let head = &self.text[..end];
+        let head = &text[..end];
         head.contains("@generated") && head.contains("#![allow(clashing_extern_declarations)]")
     }
 

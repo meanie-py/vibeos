@@ -211,11 +211,14 @@ fn emit(reg: &Registry, raw: &Value, s: &AuditSnapshot, repo: &Path) {
             }
         }
     };
-    let unwanted: Vec<(String, String)> = reg
-        .trees
+    let trees = reg.trees.iter().map(|t| (&t.name, &t.path, &t.unwelcome));
+    let ours = reg
+        .ours
         .iter()
-        .zip(&raw_trees)
-        .filter_map(|(t, r)| text_field(r, "unwelcome").map(|u| (format!("  {} ({})", t.name, t.path), u)))
+        .map(|o| (&o.name, &o.paths[0], &o.unwelcome));
+    let unwanted: Vec<(String, String)> = trees
+        .chain(ours)
+        .filter_map(|(name, path, u)| u.clone().map(|u| (format!("  {name} ({path})"), u)))
         .collect();
     if !unwanted.is_empty() {
         let n = unwanted.len();
