@@ -688,8 +688,8 @@ impl Restored {
     /// do not say: on 2026-12-25 a line one lane had tried in ntkrnl-sys, in a function 92
     /// bodies did not use, turned every tree red that restored one of them. They are left out
     /// only if every action with them is proven to come from other source text, by each file's
-    /// hash, and another action with these bytes comes from exactly this tree's, so its
-    /// warnings are the ones that count. Anything not proven keeps counting.
+    /// hash, and another action with these bytes and the same settings comes from exactly this
+    /// tree's, so its warnings are the ones that count. Anything not proven keeps counting.
     fn is_foreign(
         &self,
         key: &str,
@@ -702,43 +702,63 @@ impl Restored {
         };
         let (with, others): (Vec<_>, Vec<_>) =
             self.makers[archive].iter().partition(|(_, r)| r == record);
-        with.iter().all(|(k, _)| sources(k, lane, store, hashes) == Sources::Differ)
-            && others.iter().any(|(k, _)| sources(k, lane, store, hashes) == Sources::Same)
+        let ours: Vec<_> = others
+            .iter()
+            .map(|(k, _)| sources(k, lane, store, hashes))
+            .filter(|(found, _)| *found == Sources::Same)
+            .map(|(_, settings)| settings)
+            .collect();
+        with.iter().all(|(k, _)| {
+            let (found, settings) = sources(k, lane, store, hashes);
+            found == Sources::Differ && ours.contains(&settings)
+        })
     }
 }
 
-/// How the sources an action was compiled from compare with this tree's. `hashes` keeps this
-/// tree's files: Some(sha256), or None for one it does not have.
+/// The workspace's own two files change whenever any crate comes or goes. What a body takes from
+/// them, its profiles and its part of the lock, is in the action's descriptor (the store
+/// refuses crates that inherit anything else, lints too), so they alone make no other sources.
+const WORKSPACE_FILES: [&str; 2] = ["sdk/lib/rust/Cargo.toml", "sdk/lib/rust/Cargo.lock"];
+
+/// How the sources an action was compiled from compare with this tree's, and the settings it
+/// was compiled with. `hashes` keeps this tree's files: Some(sha256), or None for one it does
+/// not have.
 fn sources(
     key: &str,
     lane: &Path,
     store: &Path,
     hashes: &mut HashMap<String, Option<String>>,
-) -> Sources {
+) -> (Sources, Value) {
+    let unknown = (Sources::Unknown, Value::Null);
     let path = store.join("v1/actions").join(format!("{key}.json"));
     let action: Option<Value> =
         fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok());
-    let Some(files) = action.as_ref().and_then(|a| a["input_inventory"].as_object()) else {
-        return Sources::Unknown;
+    let Some(action) = action else {
+        return unknown;
+    };
+    let Some(files) = action["input_inventory"].as_object() else {
+        return unknown;
     };
     let mut verdict = if files.is_empty() { Sources::Unknown } else { Sources::Same };
     for (file, facts) in files {
         let Some(theirs) = facts["sha256"].as_str() else {
-            return Sources::Unknown;
+            return unknown;
         };
         if !hashes.contains_key(file) {
             let ours = match fs::read(lane.join(file)) {
                 Ok(b) => Some(format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(b))),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-                Err(_) => return Sources::Unknown,
+                Err(_) => return unknown,
             };
             hashes.insert(file.clone(), ours);
         }
-        if hashes[file].as_deref() != Some(theirs) {
+        if hashes[file].as_deref() != Some(theirs) && !WORKSPACE_FILES.contains(&file.as_str()) {
             verdict = Sources::Differ;
         }
     }
-    verdict
+    let of = &action["descriptor"];
+    let settings = ["context", "lock", "profiles", "request", "resolver"];
+    (verdict, settings.iter().map(|k| of[k].clone()).collect())
 }
 
 /// The store actions behind cells the whole-cell cache restored. A hit runs no build script,
@@ -1532,6 +1552,7 @@ mod tests {
         );
         let packages: BTreeMap<_, _> = [("body-rust".to_string(), lane.join("body"))].into();
         // An action with these bytes: its sources, and whether it carries the warning.
+        let settings = std::cell::Cell::new("one");
         let action = |key: char, sources: Value, warns: bool| {
             let msg = r#"{"$message_type":"diagnostic","level":"warning","message":"x","code":{"code":"static_mut_refs"},"spans":[{"is_primary":true,"file_name":"shared/src/lib.rs","line_start":7,"column_start":9}]}"#;
             let text = format!("{{\"unit\":\"{key}\",\"messages\":[{}]}}\n", if warns { msg } else { "" });
@@ -1541,6 +1562,7 @@ mod tests {
                 &store.join(format!("v1/actions/{}.json", key.to_string().repeat(64))),
                 &serde_json::json!({
                     "configuration":{"effective_config":{"argv":["-p","body-rust"]}},
+                    "descriptor":{"profiles":settings.get()},
                     "input_inventory":sources,
                     "outputs":[{"role":"archive","sha256":bytes},{"role":"diagnostics","sha256":id}],
                 })
@@ -1557,6 +1579,28 @@ mod tests {
         assert_eq!(sites(), 0);
         // A file this tree does not have is other sources too.
         action('b', serde_json::json!({"sdk/lib/rust/shared/src/new.rs": {"sha256": sha("x")}}), true);
+        assert_eq!(sites(), 0);
+        // The workspace's crate list and lock are not a body's sources; its other files are.
+        let with_workspace = |text: &str| {
+            let mut files = from(text);
+            for f in WORKSPACE_FILES {
+                files[f] = serde_json::json!({"sha256": sha("another crate list")});
+            }
+            files
+        };
+        write(&lane.join(WORKSPACE_FILES[0]), "this tree's crate list");
+        action('a', with_workspace("ours"), false);
+        action('b', with_workspace("theirs"), true);
+        assert_eq!(sites(), 0);
+        action('b', with_workspace("ours"), true);
+        assert_eq!(sites(), 1);
+        // Ours is clean but was compiled with other settings: that may be why.
+        settings.set("two");
+        action('a', from("ours"), false);
+        settings.set("one");
+        action('b', from("theirs"), true);
+        assert_eq!(sites(), 1);
+        action('a', from("ours"), false);
         assert_eq!(sites(), 0);
         // Without the hash, or the list of sources, nothing is proven.
         action('b', serde_json::json!({source: {"bytes": 4}}), true);
