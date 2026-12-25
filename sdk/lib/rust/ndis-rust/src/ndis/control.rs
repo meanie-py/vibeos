@@ -1,9 +1,16 @@
 use crate::prelude::*;
 use ntkrnl_sys::ddk::{_KWAIT_REASON_Executive, KeInitializeEvent, KeWaitForSingleObject, LARGE_INTEGER, _EVENT_TYPE_NotificationEvent, PsGetCurrentThread};
 use core::ffi::c_void;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 // ---- file-scope preamble (translated) ----
 // #undef NdisAcquireSpinLock, NdisAllocateSpinLock, NdisDprAcquireSpinLock, NdisDprReleaseSpinLock, NdisFreeSpinLock, NdisReleaseSpinLock: preprocessor directives with no Rust declaration to emit.
+/// A processor's count of shared holders. A reader stays at DISPATCH_LEVEL from acquire to release, so
+/// both use the same slot; a writer on another processor reads it, hence atomic (the C's is plain).
+unsafe fn shared_count<'a>(Lock: PNDIS_RW_LOCK, Processor: usize) -> &'a AtomicU32 {
+    AtomicU32::from_ptr(&raw mut (*Lock).__bindgen_anon_2.RefCount[Processor].RefCount)
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn NdisInitializeReadWriteLock(Lock: PNDIS_RW_LOCK) {
     RtlZeroMemory!(Lock as *mut core::ffi::c_void, core::mem::size_of::<NDIS_RW_LOCK>());
@@ -18,7 +25,6 @@ pub unsafe extern "system" fn NdisAcquireReadWriteLock(
 ) {
     let mut RefCount: ULONG;
     let mut ProcessorNumber: UCHAR;
-    let mut BusyLoop: UCHAR = core::mem::zeroed();
 
     ASSERT_IRQL!(DISPATCH_LEVEL);
 
@@ -40,26 +46,8 @@ pub unsafe extern "system" fn NdisAcquireReadWriteLock(
                 }
                 if ProcessorNumber as ULONG != KeGetCurrentProcessorNumber() {
                     /* Wait till the shared lock is released. */
-                    while (*Lock).__bindgen_anon_2.RefCount[ProcessorNumber as usize].RefCount
-                        != 0
-                    {
-                        core::ptr::write_volatile(
-                            core::ptr::addr_of_mut!(BusyLoop),
-                            32 as UCHAR,
-                        );
-                        loop {
-                            let fresh2 = core::ptr::read_volatile(
-                                core::ptr::addr_of!(BusyLoop),
-                            );
-                            core::ptr::write_volatile(
-                                core::ptr::addr_of_mut!(BusyLoop),
-                                core::ptr::read_volatile(core::ptr::addr_of!(BusyLoop))
-                                    .wrapping_sub(1),
-                            );
-                            if !(fresh2 != 0) {
-                                break;
-                            }
-                        }
+                    while shared_count(Lock, ProcessorNumber as usize).load(Ordering::SeqCst) != 0 {
+                        core::hint::spin_loop();
                     }
                 }
             }
@@ -71,25 +59,22 @@ pub unsafe extern "system" fn NdisAcquireReadWriteLock(
             (DISPATCH_LEVEL) as KIRQL,
             core::ptr::addr_of_mut!((*LockState).OldIrql),
         );
-        let idx = KeGetCurrentProcessorNumber() as usize;
-        RefCount = InterlockedIncrement(
-            core::ptr::addr_of_mut!((*Lock).__bindgen_anon_2.RefCount[idx].RefCount) as PLONG,
-        ) as ULONG;
+        let Shared = shared_count(Lock, KeGetCurrentProcessorNumber() as usize);
+        RefCount = Shared.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         /* Racing with a exclusive write lock case. */
         if (*Lock).__bindgen_anon_1.__bindgen_anon_1.SpinLock != 0 {
             if RefCount == 1 {
                 if (*Lock).__bindgen_anon_1.__bindgen_anon_1.Context != (PsGetCurrentThread()).cast() {
                     /* Wait for the exclusive lock to be released. */
-                    let p = KeGetCurrentProcessorNumber() as usize;
-                    (*Lock).__bindgen_anon_2.RefCount[p].RefCount = (*Lock).__bindgen_anon_2.RefCount[p].RefCount.wrapping_sub(1);
+                    Shared.fetch_sub(1, Ordering::SeqCst);
                     KeAcquireSpinLockAtDpcLevel(core::ptr::addr_of_mut!((*Lock).__bindgen_anon_1.__bindgen_anon_1.SpinLock));
-                    let q = KeGetCurrentProcessorNumber() as usize;
-                    (*Lock).__bindgen_anon_2.RefCount[q].RefCount = (*Lock).__bindgen_anon_2.RefCount[q].RefCount.wrapping_add(1);
+                    Shared.fetch_add(1, Ordering::SeqCst);
                     KeReleaseSpinLockFromDpcLevel(core::ptr::addr_of_mut!((*Lock).__bindgen_anon_1.__bindgen_anon_1.SpinLock));
                 }
             }
         }
-        (*Lock).__bindgen_anon_1.__bindgen_anon_1.Context = (PsGetCurrentThread()).cast();
+        // Context names the exclusive owner only. The C stores a reader here too and never clears it,
+        // so that thread's next exclusive acquire passes for a recursive one and takes no lock.
         (*LockState).LockState = 3;
     }
 }
@@ -103,8 +88,7 @@ pub unsafe extern "system" fn NdisReleaseReadWriteLock(
             return;
         }
         3 => {
-            let Idx = KeGetCurrentProcessorNumber() as usize;
-            (*Lock).__bindgen_anon_2.RefCount[Idx].RefCount = (*Lock).__bindgen_anon_2.RefCount[Idx].RefCount.wrapping_sub(1);
+            shared_count(Lock, KeGetCurrentProcessorNumber() as usize).fetch_sub(1, Ordering::SeqCst);
             (*LockState).LockState = (-(1 as i32)) as USHORT;
             if ((*LockState).OldIrql as i32) < (DISPATCH_LEVEL as i32) {
                 KeLowerIrql((*LockState).OldIrql);
