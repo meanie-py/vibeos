@@ -1,4 +1,4 @@
-//! `tools/codegen upstream fetch|pending|show`: the git half of the upstream-sync tool
+//! `tools/codegen upstream fetch|pending|show|own`: the git half of the upstream-sync tool
 //! (plan: docs/engineering/active-lanes/upstream-sync-plan.md, "THE PLAN FROM HERE"; the pure
 //! logic is `vibeos_codegen::upstream`).
 //!
@@ -6,6 +6,7 @@
 //!     tools/codegen upstream pending --stream reactos [--since REV] [--to REV] [--all] [--json]
 //!     tools/codegen upstream pending --stream wine --module dll/win32/riched20 [--since TAG] [--to TAG]
 //!     tools/codegen upstream show <commit> [--stream reactos|wine]
+//!     tools/codegen upstream own <crate>/src [--since REV] [--base REV]
 //!
 //! Upstream lives in one blobless bare clone per stream under `$VIBEOS_UPSTREAM_CACHE`
 //! (default `~/.cache/vibeos/upstream/{reactos,wine}.git`): outside every worktree, shared by
@@ -31,6 +32,8 @@ const HELP: &str = "usage:
   tools/codegen upstream pending --stream reactos [--since REV] [--to REV] [--all] [--json]
   tools/codegen upstream pending --stream wine --module <our dir> [--since TAG] [--to TAG] [--json]
   tools/codegen upstream show <commit> [--stream reactos|wine]
+  tools/codegen upstream own sdk/lib/rust/<crate>/src [--since REV] [--base REV]
+      our own commits to a module's Rust; with --base <before the sync>, their lines that are gone
 ";
 
 fn cache_root() -> Result<PathBuf, String> {
@@ -427,6 +430,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
         commit: None,
     };
     let mut sub = None;
+    let mut base = None;
     let mut it = args.into_iter().skip_while(|a| a != "upstream").skip(1);
     while let Some(a) = it.next() {
         let mut val = |flag: &str| it.next().ok_or(format!("{flag} needs a value"));
@@ -435,6 +439,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             "--stream" => o.stream = Some(Stream::parse(&val("--stream")?)?),
             "--module" => o.module = Some(val("--module")?),
             "--since" => o.since = Some(val("--since")?),
+            "--base" => base = Some(val("--base")?),
             "--to" => o.to = Some(val("--to")?),
             "--all" => o.all = true,
             "--json" => o.json = true,
@@ -444,7 +449,7 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
             }
             s if s.starts_with('-') => return Err(format!("unknown upstream option {s}\n{HELP}")),
             s if sub.is_none() => sub = Some(s.to_string()),
-            s if sub.as_deref() == Some("show") && o.commit.is_none() => o.commit = Some(s.to_string()),
+            s if matches!(sub.as_deref(), Some("show" | "own")) && o.commit.is_none() => o.commit = Some(s.to_string()),
             s => return Err(format!("unexpected argument {s}\n{HELP}")),
         }
     }
@@ -461,6 +466,10 @@ pub fn run(args: Vec<String>) -> Result<u8, String> {
         }
         Some("pending") => pending(&o),
         Some("show") => show(&o),
+        Some("own") => {
+            let dir = o.commit.as_deref().ok_or("own needs the module's Rust: sdk/lib/rust/<crate>/src")?;
+            vibeos_codegen::upstream_own::run(&o.root, dir, o.since.as_deref(), base.as_deref())
+        }
         _ => Err(format!("upstream needs a subcommand\n{HELP}")),
     }
 }
