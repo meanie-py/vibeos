@@ -1835,12 +1835,15 @@ impl Store {
     ) -> StoreResult<(LaneRefs, Vec<(Name, Lane)>, usize)> {
         let me = lane_id(lane);
         let owner = |p: &Path| owners.owner(&name_id(p.file_name()?.to_str()?)?).copied();
+        // Looked up only if there is one: for 527,000 names it took 1.5 s, under the lock.
+        let failed = kept.values().any(|(_, r)| r.is_null());
+        let again = |p: &Path| failed && kept.get(p).is_some_and(|(_, r)| r.is_null());
         let (mut paths, mut listed) = (vec![], 0);
         for entry in fs::read_dir(self.base.join("refs"))? {
             let p = entry?.path();
             if p.extension().is_some_and(|e| e == "json") {
                 listed += 1;
-                if prove || kept.contains_key(&p) || owner(&p).is_none_or(|o| o == me) {
+                if prove || owner(&p).is_none_or(|o| o == me) || again(&p) {
                     paths.push(p);
                 }
             }
