@@ -1465,7 +1465,7 @@ mod tests {
             fs::read_to_string(binary.with_extension("exe.calls")).unwrap(),
             "xx"
         );
-        fs::write(&tool, "#!/bin/sh\nprintf changed\n").unwrap();
+        write_tool(&tool, "#!/bin/sh\nprintf changed\n");
         assert_eq!(
             fresh.command(tool.to_str().unwrap(), &args).unwrap(),
             "changed"
@@ -1571,7 +1571,7 @@ mod tests {
             .command(tool.to_str().unwrap(), &args)
             .unwrap_err()
             .contains("corrupt"));
-        fs::write(&tool, "#!/bin/sh\necho invalid PE >&2\nexit 7\n").unwrap();
+        write_tool(&tool, "#!/bin/sh\necho invalid PE >&2\nexit 7\n");
         assert!(fresh
             .command(tool.to_str().unwrap(), &args)
             .unwrap_err()

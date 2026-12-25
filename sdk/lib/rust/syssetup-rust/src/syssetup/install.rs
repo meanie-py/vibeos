@@ -1668,6 +1668,34 @@ unsafe extern "C" fn InstallLiveCD() -> u32 {
     let bRes: i32;
 
     DPRINT1!("[SYSSETUP] InstallLiveCD: start\n");
+
+    // Not in the C, whose live CD runs everything as SYSTEM: the groups get the privileges that
+    // an installation gives them (InstallSecurity), from the same list. winlogon waits for this
+    // before it logs anybody on.
+    super::security::InstallBuiltinAccounts();
+    let hSecurityInf = SetupOpenInfFileW(
+        w!("defltwk.inf") as LPCWSTR,
+        core::ptr::null_mut(),
+        INF_STYLE_WIN4 as u32,
+        core::ptr::null_mut(),
+    );
+    if hSecurityInf != INVALID_HANDLE_VALUE {
+        super::security::InstallPrivileges(hSecurityInf);
+        SetupCloseInfFile(hSecurityInf);
+        DPRINT1!("[SYSSETUP] InstallLiveCD: privileges granted\n");
+    } else {
+        DPRINT1!("[SYSSETUP] InstallLiveCD: no defltwk.inf, so no privileges\n");
+    }
+    let hGranted = OpenEventW(
+        EVENT_MODIFY_STATE as u32,
+        FALSE as i32,
+        w!("Global\\LiveCdPrivilegesGranted") as LPCWSTR,
+    );
+    if !hGranted.is_null() {
+        SetEvent(hGranted);
+        CloseHandle(hGranted);
+    }
+
     PreprocessUnattend((FALSE) as i32);
     if CommonInstall() == 0 {
         LiveCdFailed();
@@ -1743,7 +1771,7 @@ unsafe extern "C" fn InstallLiveCD() -> u32 {
     }
 
     // winlogon logs a user on and starts that user's shell; one started here would be SYSTEM's.
-    if HasBootOption(w!("USERLOGON") as LPCWSTR) != 0 {
+    if HasBootOption(w!("NOLOGON") as LPCWSTR) == 0 {
         DPRINT1!("[SYSSETUP] InstallLiveCD: the logon starts the shell, not starting userinit\n");
         return 0;
     }
