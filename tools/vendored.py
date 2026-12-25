@@ -248,6 +248,13 @@ class OurTree:
         self.origin: str = raw.get("origin", "unknown")
         #: Where this sits in the roadmap's translation plan, when it has a home there.
         self.tier: str | None = raw.get("tier")
+        #: As on `trees:`. The two together are what the unwelcome-licence check accepts.
+        self.license: str = raw.get("license", "unknown")
+        self.license_file: str | None = raw.get("license_file")
+        self.unwelcome: str | None = raw.get("unwelcome")
+        self.review: str | None = raw.get("review")
+        #: The Rust crates made from this tree.
+        self.translations: list[str] = list(raw.get("translations") or [])
 
     @property
     def prefixes(self) -> list[str]:

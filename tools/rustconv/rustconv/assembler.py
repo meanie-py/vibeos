@@ -9,9 +9,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .batch_runner import TranslationResult
-from .config import OUTPUT_CRATE, TARGETS, Target, hal_cmake_for_c
+from .config import OUTPUT_CRATE, REACTOS_ROOT, TARGETS, Target, hal_cmake_for_c
 from .crate_integrate import integrate
 from .function_coverage import require_rust_definitions
+from .notices import add as add_notice
+from .notices import after as after_notice
 from .postprocess import postprocess
 from .signature_fidelity import repair_signatures
 from .table_fidelity import repair_tables
@@ -93,7 +95,8 @@ def _guard_assembly_target(out_path: Path, selector: str, reassemble: bool = Fal
             f"fix: pass `-o <path>` to write elsewhere, or `--reassemble` if you really do "
             f"want the file replaced wholesale."
         )
-    first = out_path.read_text(errors="replace").split("\n", 1)[0]
+    # The first line, or the first below the C's copyright notice.
+    first = after_notice(out_path.read_text(errors="replace")).split("\n", 1)[0]
 
     if not first.startswith(ASSEMBLY_MARKER):
         # No marker: written before this guard existed, or hand-authored. We cannot tell WHAT
@@ -333,6 +336,8 @@ def assemble_file(
     if expected_definitions is not None:
         require_rust_definitions(expected_definitions, text)
     out_path.write_text(text)
+    if c_source_path is not None:
+        add_notice(REACTOS_ROOT, out_path, [c_source_path])
 
     # HAL-specific output routing: append to mod.rs, CMakeLists.txt DEPENDS,
     # and comment out the C file in the matching *.cmake.

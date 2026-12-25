@@ -347,8 +347,12 @@ fn print_facts(f: &SourceFile) -> Result<Vec<(String, String, String, String)>, 
     if p.split('/').any(|part| part == "target") || SKIP_FILE.is_match(&p) {
         return Ok(vec![]);
     }
-    if GENERATED.is_match(&f.text.chars().take(4096).collect::<String>())
-        || !PREFILTER.is_match(&f.text)
+    if GENERATED.is_match(
+        &crate::after_notice(&f.text)
+            .chars()
+            .take(4096)
+            .collect::<String>(),
+    ) || !PREFILTER.is_match(&f.text)
     {
         return Ok(vec![]);
     }

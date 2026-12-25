@@ -111,6 +111,7 @@ fn slack(now: &BTreeMap<String, usize>, recorded: &BTreeMap<String, usize>) -> V
 /// first 400 bytes.
 pub fn is_generated_binding(path: &Path, text: &str) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+    let text = crate::after_notice(text);
     let head = &text.as_bytes()[..text.len().min(400)];
     name.contains("bindgen") || head.windows(23).any(|w| w == b"automatically generated")
 }
