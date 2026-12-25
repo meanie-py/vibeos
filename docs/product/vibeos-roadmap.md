@@ -118,7 +118,7 @@ Genuine remnants only — the boot path is already Rust. Measured 2026-07-07 fro
 
 **Wine-derived userland — ~154 DLLs, ~1.05M LOC (lower priority than Tier 2).** kernelbase (41K, `kernelbase/wine/`), comctl32, comdlg32, ole32, oleaut32, gdiplus, riched20, urlmon, wininet, mshtml, jscript/vbscript, msxml*, windowscodecs, crypt32, wldap32, rpcrt4, the whole `dll/directx/wine/` stack. Re-implementing these from *current* Wine via an LLM pipeline (§7b) beats translating the frozen fork — that's why they sit below the native queue.
 
-**Microsoft DDK storage class drivers — 3 drivers, ~90.5K LOC (added to the queue 2026-08-08).** `classpnp` (43.7K), `cdrom` (34.1K), `disk` (12.7K). Foreign-copyright but **ours**, and recorded as such in `vendor.yaml`'s `ours:` half — MS-PL grants derivative works, ReactOS has already diverged them (13 of classpnp's 24 files carry local edits), and unlike WDF next door they expose no ABI that third-party binaries bind to, so there is no compatibility contract that would make owning them a liability. They were in no count before the classification sweep found them (task #62). Pointer-heavy IRP dispatch on the boot path for every disk, so they rank with the native queue rather than below it.
+**Microsoft DDK storage class drivers — 3 drivers, ~90.5K LOC (added to the queue 2026-08-08).** `classpnp` (43.7K), `cdrom` (34.1K), `disk` (12.7K). Foreign-copyright but **ours**, and recorded as such in `vendor.yaml`'s `ours:` half. They are MS-PL, which the user ruled unwelcome on 2026-12-25 (Phase 1 item 10); MS-PL grants derivative works, ReactOS has already diverged them (13 of classpnp's 24 files carry local edits), and unlike WDF next door they expose no ABI that third-party binaries bind to, so there is no compatibility contract that would make owning them a liability. They were in no count before the classification sweep found them (task #62). Pointer-heavy IRP dispatch on the boot path for every disk, so they rank with the native queue rather than below it.
 
 **Already translated (frontier boundary):** kernel/win32k, kernel32, ntdll, user32, gdi32, advapi32, secur32, shell32 (its C++ tail too: no `.c` or `.cpp` is left in its build), msafd, mlang, mscms, version, cabinet + the boot/server spine (winsrv, smss-csrss, lsasrv, samsrv, msgina, services, winlogon, userinit, explorer) + the driver fleet.
 
@@ -172,8 +172,8 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 **Done when:** `rust-toolchain.toml` pins 1.100 and the gate is green.
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
-retirement (§9; the `research` lane owns it and resumes once the build-speed results are in,
-user 2026-12-20), then the Rust 1.100 bump, which it unblocks ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
+retirement (§9; owner `research`, user 2026-12-20; the kernel was deleted on 2026-12-24 and cut
+step 7, SSE2 for i386 user mode, is left), then the Rust 1.100 bump, which step 7 unblocks ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these items in this order (item 9 was added 2026-12-18):
 
@@ -305,7 +305,7 @@ that, these items in this order (item 9 was added 2026-12-18):
    and safe-Rust ownership of IRPs, MDLs and object references.
    **Owner:** none. **Plan:**
    [`kernel-rust-seams-design.md`](../engineering/kernel-rust-seams-design.md). **Next:** step 0
-   (census baseline), once the i386 kernel is retired. **Done when:** steps 0-5 of the design are
+   (census baseline); its precondition, retiring the i386 kernel, was met on 2026-12-24. **Done when:** steps 0-5 of the design are
    done and proven as its table says.
 4. **Real hardware as a daily driver, then self-hosting.** Scoping: [`daily-driver-self-hosting-plan.md`](../engineering/daily-driver-self-hosting-plan.md). Install to disk on the OptiPlex
    9020, with NVMe, USB, networking and audio, and use it. Then build VibeOS on VibeOS.
@@ -412,7 +412,7 @@ that, these items in this order (item 9 was added 2026-12-18):
    - **C-variadic trampolines.** They need not wait for Rust 1.100: `varargs-rust`'s `va_entry!`
      defines the same entry points in Rust on 1.92, and 20 shim files moved onto it on 2026-12-21
      (`9c573aa7054`, `2402160b1b7`); rustconv now writes `va_entry!` instead of a shim. The bump
-     (C-variadic definitions are stable in 1.100; it waits on retiring the i386 kernel, §9) then
+     (C-variadic definitions are stable in 1.100; it waits on cut step 7 of the i386 retirement, §9) then
      retires the thunks.
      Vendored C is item 2.
      **Owner:** none. **Plan:** [`retire-c-plan.md`](../engineering/retire-c-plan.md)
@@ -421,6 +421,20 @@ that, these items in this order (item 9 was added 2026-12-18):
      (`tools/codegen va-entries` converts the forward shape) or after the bump, as retire-c-plan
      recommended. **Done when:** no `rust_varargs_shim.c` is left (51 on 2026-12-21; 71 the day
      before).
+
+10. **Replace the MS-PL code (decided 2026-12-25, no date).** The user: "the MS-PL is all
+    targets for eventual replacement". Five trees are MS-PL: the filesystems CDFS
+    (`drivers/filesystems/cdfs/LICENSE`) and FastFAT (`media/doc/3rd Party Files.txt:108-112`;
+    upstream's licence at the imported commit, 16022c5, is MS-PL), and the storage class drivers
+    cdrom, classpnp and disk (`license.txt` in each). Their translations ship: cdfs-rust,
+    fastfat-rust, cdrom-rust, classpnp-rust and disk-rust. Nothing is deleted, and each Rust translation stays in use until its
+    replacement has landed. A replacement must not derive from the MS-PL code: write it from the
+    specifications (ISO 9660 and UDF for CDFS, FAT for FastFAT; SCSI/ATAPI and the Windows storage class
+    interfaces for the class drivers) or take an existing driver under a licence we welcome.
+    New MS-PL code is refused by a check (spec sent to upstream-sync, 2026-12-25).
+    **Owner:** none. **Plan:** this item. **Next:** mark the five trees unwelcome in
+    `vendor.yaml` and put the MS-PL text beside FastFAT (upstream-sync builds the `ours:` fields
+    and the check). **Done when:** no MS-PL tree or translation of one is in the tree.
 
 Unranked backlog (kept, no slot yet): testing infrastructure (§4a, §4c), runtime invariant
 checks (§5a), MSVC tail (§11), and the rest of the final bosses (§12). Dropped 2026-12-12:
@@ -788,9 +802,10 @@ make it urgent rather than tidy:
   The bump retires `varargs-rust`'s `va_entry!` thunks (C-variadic definitions are stable
   in 1.100); the C trampolines themselves are already moving onto those thunks on 1.92
   (20 shim files moved on 2026-12-21).
-- **It is most of the nightly use.** The i386 kernel cells build with `-Z build-std` on
-  `.rust-nightly`. So do the i386 spec stubs (`sdk/cmake/gcc.cmake`, `tools/spec-stubs-core`), which
-  user-mode DLLs need too (corrected 2026-12-20). The toolchain is stable-only once both are gone.
+- **It was most of the nightly use.** The i386 kernel cells built with `-Z build-std` on
+  `.rust-nightly` until they were deleted on 2026-12-24. The i386 spec stubs (`sdk/cmake/gcc.cmake`,
+  `tools/spec-stubs-core`), which user-mode DLLs need too (corrected 2026-12-20), still do. The
+  toolchain is stable-only once they move to the builtin triple.
 
 What we give up, accepted: native boot on 32-bit-only hardware (netbooks, P4-era retro
 boxes), and 32-bit kernel drivers (as on x64 Windows). NTVDM goes too: the user
@@ -805,17 +820,17 @@ After WoW64/WoWARM64 thunking is working:
 
 **Was blocked by:** WoW64/WoWARM64 (item 8) being functional enough to run existing x86 test suites. Met.
 
-**Progress 2026-12-20.** On master: the gate's arch list is split from the build's (`ce075df67a9`,
-`tools/gate-arches.txt`, i386 still in it) and a `usermode` ninja target exists (`980d67cae77`; nothing
-uses it yet). On branch `i386-gate-lanes`, not landed: the `appstorm32:amd64` gate lane
-(`d2dfc484fda`) and the first part of the WoW64 winetest payload (`e691f6d85a6`). The step-by-step
-"Cut plan" is in `x64-primary-plan.md`; the user approved its two decisions on 2026-12-18.
+**Progress 2026-12-25.** Cut steps 1-6 are on master: the gate no longer boots i386 (`396c13aa210`,
+2026-12-23; `tools/gate-arches.txt` is amd64 and arm64), the tools refuse to boot it (`24ef5b21314`,
+2026-12-24), and the native i386 kernel, HAL, boot loader and drivers are deleted (`cf86ca76914`,
+batch 527, 2026-12-24; 211 files; the commit before is tagged `i386-kernel-final`, `231ff199509`).
+i386 is still built, as user mode for WoW64. Left: step 7, dropping `-sse,-sse2` from i386 user mode
+and moving the spec stubs to the builtin triple. That retires `.rust-nightly` and unblocks Rust 1.100.
 **Owner:** research. **Plan:**
 [`x64-primary-plan.md`](../engineering/active-lanes/x64-primary-plan.md),
-[`wow64-guest-set-plan.md`](../engineering/wow64-guest-set-plan.md). **Next:** after the build-speed
-results, land the replacement gate lanes and run them beside `smoke:i386`. **Done when:** i386 is
-out of the gate, its kernel, HAL and boot path are deleted, and amd64 still builds and passes its
-32-bit lanes.
+[`wow64-guest-set-plan.md`](../engineering/wow64-guest-set-plan.md). **Next:** cut step 7.
+**Done when:** step 7 has landed: no i386 build passes `-sse,-sse2` and no build uses the nightly
+toolchain, with amd64 still passing its 32-bit lanes.
 
 **Size: L** — The removal itself is straightforward once thunking works. The risk is discovering implicit i386 dependencies scattered across win32ss, user-mode DLLs, etc.
 
@@ -2128,58 +2143,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   (Rust). Start from how the test's entry is created (CommitUrlCacheEntry) and which fields
   the cache file never writes.
   **Owner:** none. **Plan:** this entry. **Next:** trace which entry fields `CommitUrlCacheEntry` never writes. **Done when:** urlcache.c:405/409/433/438 pass, or give the same values on every run.
-- **Idle stealing on i386 loses completion APCs: dead-frame completions (PARKED by
-  decision 2026-12-12, smp-bringup; found 2026-12-10).** `usb-starve` (KiIdleSchedule: an
-  idle CPU takes threads stranded on a busy peer's ready queue) bounced from batch 334 on
-  i386 conformance (gate `20261210-171212-RIVGpb`). It landed in 358 with idle stealing
-  ON for amd64/arm64 and OFF for i386 (documented in i386 `KiIdleLoop`; i386 retires per
-  x64-primary-plan.md).
-  - **What the crashes are.** 0x19 P1=3, 0x1E in `KiDeliverApc`, 0xA in `KiUnwaitThread`
-    at 0x450, and 0x109 are one mechanism. A driver returns a final status, but the
-    completion APC it queued to the caller (IopCompleteRequest) is not delivered before
-    IoCallDriver returns. It runs later, at an unrelated guarded-mutex release
-    (`ExFreePoolWithTag` → `KeReleaseGuardedMutex` → `KiDeliverApc` →
-    `IopCompleteRequest` → `KeSetEvent`). There it sets a UserEvent in the caller's dead
-    frame (`20261212-123952-PQ7B48`), or writes into a freed or reused block (0x19).
-    Field manual: dead-frame completion.
-  - **Evidence.** i386 conformance `--smp 2`, steal re-enabled (throwaway
-    `uaf-i386-repro`), five ×6 runs, diagnostics from `apc-uaf`. `[IO-STRANDED]` (own
-    completion APC still pending after a final status) shows in EVERY crashing round, 1-16
-    reports each. Steal off, it shows 0 times. So does amd64 `--smp 4` ×10 with
-    `SPECIALPOOL=Irp` (`20261212-065928-JZkSWY`), and arm64 `--smp 2` ×3 with steal on
-    (`20261212-142013-6hHyrz`). All 80 stranded APCs were LOCAL inserts on cpu 0 into their
-    own Running thread, with `HalRequestSoftwareInterrupt(APC_LEVEL)` issued. At report
-    time: soft IRQL 0, lazy TPR latch 0, IF=1, the thread unchanged across the call, and
-    KernelApcPending still 1. So no KiDeliverApc ran: the APC self-IPI on cpu 0 (the BSP,
-    which takes the device interrupts) was consumed or lost.
-  - **Checked and faithful to the C:** KiSwapContextExit's APC re-check; every
-    KiSwapContext caller; KiSetThreadSwapBusy at every C site; the steal (locks,
-    NextProcessor); HalpApcInterruptHandler; HalBeginSystemInterrupt's lazy re-queue;
-    ApicRequestSelfInterrupt (DSH_Self); KiDeliverApc. Also fixed on the way: i386
-    `KiSwapContextEntry` read NpxState before the SwapBusy spin, and the steal now skips
-    SwapBusy threads (both in 358).
-  - **Scope.** The self-IPI request (`HalRequestSoftwareInterrupt` →
-    `apic_request_self_interrupt`) is shared by i386 and amd64. The lazy-IRQL path (soft
-    IRQL in `Pcr->Irql`, TPR latched in `Pcr->IRR`, HalBeginSystemInterrupt's re-queue)
-    is i386-only; amd64 keeps IRQL in CR8 and delivers APCs through its own apictrap.S
-    path. arm64's HAL is separate (GIC). So: not reproduced on amd64 `--smp 4` ×10 or arm64
-    `--smp 2` ×3 with steal on. This is not the shared iomgr/ob close path the first triage
-    suspected.
-  - **Next suspect (resume point).** An interrupt on cpu 0 arriving between the APC
-    self-IPI request and its delivery, where the lazy-IRQL spurious path
-    (`HalBeginSystemInterrupt` returning FALSE: EOI, then re-request) or an EOI ordering eats
-    the APC vector. Start from the 0x02000001 data: a local insert with the request issued.
-  - **Tools this left** (`apc-uaf`): `[IO-STRANDED]` with thread/cpu/IF, soft and latched
-    IRQL, and the IRP's IRPTRACE history; `[IO-FREED-QUEUED]` (IoFreeIrp with the APC still
-    queued); `[THREAD-IDENTITY]` across IofCallDriver (IRPTRACE armed); IRPTRACE records the
-    CPU; `SPECIALPOOL=Irp` reaches lookaside IRPs. Under `SPECIALPOOL=Irp` kmtest IoIrp
-    drops 22 → 19 by design (it checks the lookaside allocation flags). Do not put a
-    breadcrumb in `KAPC.SpareLong0`: it is `KTHREAD.KernelTime` through the
-    SuspendApc/SchedulerApc unions.
-  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU until
-  `conformance-smp` (356), so the first 9 "clean" rounds and a special-pool "no fire" were
-  void.
-  **Owner:** none (parked by smp-bringup). **Plan:** this entry. **Next:** none while parked; resume from "Next suspect" above if i386 needs idle stealing. **Done when:** the native i386 kernel retires, or i386 conformance `--smp 2` passes with stealing on.
 - **BIOS freeldr links all of `core` whatever it uses (OPEN, owed, found 2026-12-10).** The
   amd64 BIOS image (`MAX_FREELDR_PE_SIZE` 0x7f000) reached 0x7fa00 and bug-checked every
   `smoke:amd64-bios` boot. Fixed for now: the `rust_lib` siblings build at `-C opt-level=z`,
@@ -2606,8 +2569,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - **umkm:** `SystemCall.c` ("Unsupported architecture", `__rdtsc`), `XStateConfig.cpp`.
   Also owed is the gate side, so it cannot rot again: at least build the corpus on every arch,
   and ideally baseline the i386 and arm64 apitest runs as amd64 does.
-  *i386-retirement: drop the i386 half once the native i386 kernel is removed (arm64 half stays).*
-  **Owner:** none. **Plan:** this entry. **Next:** add a gate step that builds the apitest corpus on arm64. **Done when:** the corpus, ntdll and umkm included, builds in the gate on every arch kept.
+  *i386 half moot since 2026-12-24 (`cf86ca76914`): i386 no longer boots, so there is no i386 apitest run to baseline; the arm64 half stays.*
+  **Owner:** none. **Plan:** this entry. **Next:** add a gate step that builds the apitest corpus on arm64. **Done when:** the corpus, ntdll and umkm included, builds in the gate on amd64 and arm64.
 
 - **`scan_unlocked_list_pop` baseline: 4 lists popped without their producers' spin lock
   (CLOSED 2026-12-10, smp-bringup; baseline now EMPTY).** All shapes are INHERITED from the C,
@@ -2699,18 +2662,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
     SMSS was. A recurrence needs `hang-cpustate.txt` (SMSS's thread and CPU0's stack) before
     it can be triaged.
   **Owner:** none. **Plan:** this entry. **Next:** on a recurrence, read SMSS's thread and CPU0's stack from `hang-cpustate.txt`. **Done when:** the stall is explained and fixed.
-
-- **i386: 0x1E with EIP in no module during CD-ROM arrival (open, seen once 2026-11-08,
-  upstream-sync lane; owner unassigned, storage).** `BUGCHECK 0x1E (0xc0000005, 0x00210292, ...)`
-  with Ebp=8, right after `[MNTMGR] arrival` of the QEMU DVD-ROM and a scsiport "unknown ioctl
-  0x560038"; the stack words that are code point into `cdrom.sys` (+0x75A78, +0x16575) and
-  ntoskrnl+0x2F18D4. Early boot, before any user-mode process, on a k32winetest payload boot
-  (`/tmp/vibeos-cli/20261108-152013-CUO16H-smoke-i386/payload/i386-uefi_serial.log`); the
-  identical media booted clean straight after. A jump through a garbage pointer (EIP 0x210292,
-  Ebp 8), so a corrupt completion routine or dispatch pointer in the cdrom/classpnp path is the
-  first thing to look at. Not investigated.
-  *i386-retirement: moot once the native i386 kernel is removed (kernel-side CD-ROM arrival path).*
-  **Owner:** none. **Plan:** this entry. **Next:** symbolize the cdrom.sys and ntoskrnl stack words from that run. **Done when:** the bad pointer is explained and fixed, or the native i386 kernel retires.
 
 - **Pi 5: PlugPlay service intermittently stuck in START_PENDING (open, found 2026-11-08,
   msvcrt-homebrew lane).** Two `pi5 boot`s of the same staged image (`a64212cbd0f1`, sysfbprobe)
@@ -2947,21 +2898,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   Plain `VIBEOS_FEX=1` media and appstorm64 at 1088M and 2G are clean.
   **Owner:** none. **Plan:** [wow64-x64-guest-design.md](../engineering/wow64-x64-guest-design.md). **Next:** decide between a pagefile on ramdisk boots and bigger media. **Done when:** appstorm64 and the ladder pass on 1G appstorm64 media.
 
-- **`SHFileOperationW(FO_COPY)` with progress UI crashes on i386 (open, found 2026-10-17,
-  cpp-cluster).** mydocs' drop handler copies the dropped files with `FOF_ALLOWUNDO |
-  FOF_FILESONLY | FOF_MULTIDESTFILES | FOF_NOCONFIRMMKDIR`, so no `FOF_SILENT`, and that makes
-  shell32 create `CLSID_ProgressDialog`. In the i386 modrun guest the pre-flip C and the Rust
-  crash identically, jumping to EIP `0x7f` just after winmm loads its wave/midi drivers (no
-  frames). amd64 and arm64 copy both files. Not mydocs: the same probe drives sendmail's drop
-  (no SHFileOperation) to a pass on every arch. `tools/payloads/modrun/suites/mydocs.yaml`
-  carries it as the `drop-copyui` xfail on i386, which turns into a failure once fixed. (An
-  arm64 hang seen first was the probe's: its redirect named a C: that arm64's media cannot
-  write, so shell32 raised its error box.)
-  Same session: modrun used to start before syssetup's LiveCD COM registration finished (first
-  case of a boot saw `CLSID_ProgressDialog` as REGDB_E_CLASSNOTREG); syssetup now sets
-  `HKLM\SYSTEM\Setup\VibeosRegistrationDone` and modrun waits for it (FIXED).
-  **Owner:** none. **Plan:** this entry. **Next:** find the call that jumps to `0x7f` after winmm loads its drivers. **Done when:** the `drop-copyui` case passes on i386 without its xfail, or the i386 kernel retires.
-
 - **MM: finding free user address space is linear in the VAD count (open, found 2026-10-12).**
   `MiFindEmptyAddressRangeInTree` (`ARM3/vadnode.rs`, as ReactOS's C) walks every VAD in
   order, so N reservations cost O(N²). Upstream's x64 stress in kmtest ZwAllocateVirtualMemory
@@ -3091,7 +3027,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   were in blue.sys, filling the text screen. It programs an 80x50 text mode and then believed the
   VGA registers, which under UEFI's 1280x800 graphics mode say 160x800: 32 times the cells, far
   past the end of the text memory. It now uses the size of the mode it programmed.
-  **Owner:** none. **Plan:** this entry. **Next:** decide whether install-smoke joins a scheduled run. **Done when:** i386-uefi passes or is dropped with the i386 kernel, arm64 has a disk layout, and the schedule is decided.
+  **Owner:** none. **Plan:** this entry. **Next:** decide whether install-smoke joins a scheduled run. **Done when:** arm64 has a disk layout and the schedule is decided. (i386-uefi was dropped with the i386 boot: `qemu/start.sh:62` refuses it.)
 - **Text setup was invisible (FIXED 2026-12-24).** blue.sys drew in VGA text memory (0xB8000),
   which the graphics mode that both loaders hand over doesn't show. It now draws its cells into the
   loader's framebuffer (bootfb-rust, textscreen-rust), enlarged by the largest whole number that
@@ -4437,20 +4373,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   then rerun native i386 `user32:class` so it reaches line 700. **Done when:** the
   wndproc-identity cluster is attributed to WoW64 or to us, and the "Ours" failures are fixed.
 
-- **A winetest's child processes each hang for 30s on bare i386. OPEN** (2026-09-21).
-  `class.c:1252` spawns `<exe> class <classname>` fifteen times with
-  `bInheritHandles=FALSE` and waits; every wait times out
-  (`winetest_wait_child_process`, 30s each) and is scored as one failure. Reached only by
-  the NATIVE half of the winetest A/B, so it is not a WoW64 bug. Note the child gets no
-  console and no inherited std handles, and winlogon launches the parent
-  `DETACHED_PROCESS` — so before blaming CreateProcess, re-run the native control WITHOUT
-  DETACHED_PROCESS (a console is legal there; the WoW64 guest's console is the CONSRV
-  marshalling entry in this registry). That is a one-line experiment and it also A/Bs the console bug below.
-  *i386-retirement: moot once the native i386 kernel is removed (the native-i386 half only; the WoW64 half is not affected).*
-  **Owner:** none. **Plan:** this entry. **Next:** rerun the native control without
-  `DETACHED_PROCESS`. **Done when:** `class.c:1252` children exit without the 30s timeout, or the
-  entry is closed as moot with the i386 kernel.
-
 - **A deterministic failure was classified `CONFORMANCE_FLAKE`, and the wrong LABEL cost
   more than the retries. LABEL FIXED 2026-09-26; the discriminator is still OPEN** (2026-09-19).
   Renamed `CONFORMANCE_RED` (owner-approved) — it names the observation, not a cause. It
@@ -4652,11 +4574,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   land preflight with ONE actionable message (the migration recipe + the full crate list)
   instead of 54 cryptic build errors. Run `python tools/scan_i386_sse_abi.py` any time for the
   current verdict (`OK_LATENT` / `TRIPPED_HARD_ERROR` / `ABI_CHANGED`) and `--list` for the 54.
-  *i386-retirement: RE-SCOPE when the native i386 kernel is removed: drivers vanish, so only the user-mode i386 cells keep the `-sse,-sse2` combination.*
+  *Re-scoped 2026-12-25: the native i386 kernel and its drivers were deleted on 2026-12-24 (`cf86ca76914`), so only i386 user mode still passes `-sse,-sse2` (`sdk/lib/rust/.cargo/config.toml:6,25`, `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7.*
   **Owner:** none. **Plan:** this entry. **Next:** at the next toolchain bump, read the
   `scan_i386_sse_abi` tripwire (now in `tools/vibeos-lint/src/binary.rs`); 14 CMakeLists carried
-  the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple, or the
-  cells are gone with the native i386 kernel.
+  the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple (cut step 7).
 
 - **A 32-bit guest doing real file I/O BUGCHECKs the arm64 kernel — OPEN** (2026-09-13).
   Found on the first writable-volume run of `sqlite32.exe`, the third-party stress guest
@@ -5874,11 +5795,11 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   definitions to `"C"` was tried and reverted — it makes 19 call sites disagree in order to
   match a declaration with no callers. Resolves naturally when task #14 normalizes bindgen
   conventions.
-  *i386-retirement: moot once the native i386 kernel is removed (`bindgen_i386.rs` goes with it).*
+  *The native i386 kernel went on 2026-12-24 (`cf86ca76914`), but `bindgen_i386.rs` and these 8 rows are still in the tree (left over, `x64-primary-plan.md` step 6).*
   **Owner:** none. **Plan:**
-  [x64-primary-plan.md](../engineering/active-lanes/x64-primary-plan.md). **Next:** none unless
-  the island is regenerated; all 8 rows are still in the baseline. **Done when:** the 8 rows leave
-  the baseline, at the latest when the native i386 kernel goes.
+  [x64-primary-plan.md](../engineering/active-lanes/x64-primary-plan.md). **Next:** delete
+  `ntkrnl-sys`'s i386 files with the other cut leftovers; all 8 rows are still in the baseline.
+  **Done when:** the 8 rows leave the baseline.
 
 - **WoW64 probe guests are NOT staged on arm64 by default** (2026-07-25, noted while closing
   #64). `dll/win32/wow64cpu/CMakeLists.txt` (the amd64 livecd path) is entirely
@@ -6089,12 +6010,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Owner:** none. **Plan:** this entry. **Next:** nothing until a recurrence;
   `test_start_menu_opens` gates it. **Done when:** closed as not reproducing, or root-caused from
   a fresh failure.
-- **i386 "session-pool gate" `BAD gate Type=0x80`** (§9.24) — REFRAMED to pushlock-class (stack
-  `_EX_PUSH_LOCK_WAIT_BLOCK.WakeGate`, not session pool); not reproducing, likely closed by the
-  §9.13 WS-pushlock fixes. Re-open only on a live recurrence → GDB watchpoint on the WakeGate byte.
-  *i386-retirement: moot once the native i386 kernel is removed.*
-  **Owner:** none. **Plan:** this entry. **Next:** nothing until a recurrence. **Done when:**
-  closed as not reproducing, at the latest when the native i386 kernel goes.
 - **arm64 BUGCHECK 0x3 — IT IS `RESOURCE_NOT_OWNED`, NOT `INVALID_AFFINITY_SET`** (renamed
   2026-07-25, field manual §9.124). Proved by enumeration, not inference: across the ENTIRE
   pre-`d3ca121cb09` Rust kernel exactly **two** sites could raise stop code 3, both in
@@ -6123,8 +6038,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 ## Priority Order (2026-12-11)
 
-1. **Phase 0 remainder:** retire the i386 kernel (§9; owner `research`, resumes once
-   the build-speed results are in) → Rust 1.100 → the Wine/DirectX
+1. **Phase 0 remainder:** finish the i386 retirement with cut step 7 (§9; owner `research`;
+   the kernel itself was deleted on 2026-12-24) → Rust 1.100 → the Wine/DirectX
    translation tail (Tier 3, §7b; translated by 2026-12-19, so what is left is grading and Wine
    syncs). Upstream tracking (§7a) runs throughout; Tier 4 debt is
    burned opportunistically.
