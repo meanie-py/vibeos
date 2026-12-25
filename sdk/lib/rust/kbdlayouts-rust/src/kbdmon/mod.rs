@@ -319,7 +319,7 @@ pub(super) static mut key_to_chars_2mod: [VK_TO_WCHARS2; 50] = [
     VK_TO_WCHARS2 { VirtualKey: 111 as BYTE /* VK_DIVIDE */, Attributes: 0, wch: [47 as WCHAR /* '/' */, 47 as WCHAR /* '/' */] },
     VK_TO_WCHARS2 { VirtualKey: 106 as BYTE /* VK_MULTIPLY */, Attributes: 0, wch: [42 as WCHAR /* '*' */, 42 as WCHAR /* '*' */] },
     VK_TO_WCHARS2 { VirtualKey: 109 as BYTE /* VK_SUBTRACT */, Attributes: 0, wch: [45 as WCHAR /* '-' */, 45 as WCHAR /* '-' */] },
-    VK_TO_WCHARS2 { VirtualKey: 0, Attributes: 0, wch: unsafe { core::mem::zeroed() } },
+    VK_TO_WCHARS2 { VirtualKey: 0, Attributes: 0, wch: [0; 2] },
 ];
 
 pub(super) static mut key_to_chars_3mod: [VK_TO_WCHARS3; 8] = [
@@ -330,14 +330,14 @@ pub(super) static mut key_to_chars_3mod: [VK_TO_WCHARS3; 8] = [
     VK_TO_WCHARS3 { VirtualKey: 13 as BYTE /* VK_RETURN */, Attributes: 0, wch: [0xd as WCHAR, 0xd as WCHAR, 0xa as WCHAR] },
     VK_TO_WCHARS3 { VirtualKey: 32 as BYTE /* VK_SPACE */, Attributes: 0, wch: [32 as WCHAR /* ' ' */, 32 as WCHAR /* ' ' */, 32 as WCHAR /* ' ' */] },
     VK_TO_WCHARS3 { VirtualKey: 3 as BYTE /* VK_CANCEL */, Attributes: 0, wch: [0x3 as WCHAR, 0x3 as WCHAR, 0x3 as WCHAR] },
-    VK_TO_WCHARS3 { VirtualKey: 0, Attributes: 0, wch: unsafe { core::mem::zeroed() } },
+    VK_TO_WCHARS3 { VirtualKey: 0, Attributes: 0, wch: [0; 3] },
 ];
 
 pub(super) static mut key_to_chars_4mod: [VK_TO_WCHARS4; 4] = [
     VK_TO_WCHARS4 { VirtualKey: 50 as BYTE /* '2' */, Attributes: 0, wch: [45 as WCHAR /* '-' */, 50 as WCHAR /* '2' */, WCH_NONE as WCHAR, 0x0 as WCHAR] },
     VK_TO_WCHARS4 { VirtualKey: 54 as BYTE /* '6' */, Attributes: 0, wch: [46 as WCHAR /* '.' */, 54 as WCHAR /* '6' */, WCH_NONE as WCHAR, 0x1e as WCHAR] },
     VK_TO_WCHARS4 { VirtualKey: 189 as BYTE /* VK_OEM_MINUS */, Attributes: CAPLOK as BYTE, wch: [0x435 as WCHAR, 0x415 as WCHAR, WCH_NONE as WCHAR, 0x1f as WCHAR] },
-    VK_TO_WCHARS4 { VirtualKey: 0, Attributes: 0, wch: unsafe { core::mem::zeroed() } },
+    VK_TO_WCHARS4 { VirtualKey: 0, Attributes: 0, wch: [0; 4] },
 ];
 
 pub(super) static mut keypad_numbers: [VK_TO_WCHARS1; 11] = [
@@ -351,7 +351,7 @@ pub(super) static mut keypad_numbers: [VK_TO_WCHARS1; 11] = [
     VK_TO_WCHARS1 { VirtualKey: 103 as BYTE /* VK_NUMPAD7 */, Attributes: 0, wch: [55 as WCHAR /* '7' */] },
     VK_TO_WCHARS1 { VirtualKey: 104 as BYTE /* VK_NUMPAD8 */, Attributes: 0, wch: [56 as WCHAR /* '8' */] },
     VK_TO_WCHARS1 { VirtualKey: 105 as BYTE /* VK_NUMPAD9 */, Attributes: 0, wch: [57 as WCHAR /* '9' */] },
-    VK_TO_WCHARS1 { VirtualKey: 0, Attributes: 0, wch: unsafe { core::mem::zeroed() } },
+    VK_TO_WCHARS1 { VirtualKey: 0, Attributes: 0, wch: [0; 1] },
 ];
 
 pub(super) static mut vk_to_wchar_master_table: [VK_TO_WCHAR_TABLE; 5] = [
@@ -448,6 +448,6 @@ pub(super) static mut keyboard_layout_table: KBDTABLES = KBDTABLES { pCharModifi
 /// `kbdmon.dll` export `KbdLayerDescriptor`: the layout's tables. The name is per layout so that
 /// every layout can live in one staticlib; its .spec maps it onto the real name.
 #[export_name = "kbdmon_KbdLayerDescriptor"]
-pub unsafe extern "system" fn KbdLayerDescriptor() -> PKBDTABLES {
+pub extern "system" fn KbdLayerDescriptor() -> PKBDTABLES {
     addr_of_mut!(keyboard_layout_table) as PKBDTABLES
 }
