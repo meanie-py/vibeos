@@ -1,0 +1,20 @@
+# qpcsync: does QueryPerformanceCounter run forward when a thread moves between processors, and at the
+# rate of the system time?
+#   VIBEOS_PAYLOAD=qpcsync ./vibeos-cli build --arch amd64
+#   VIBEOS_QEMU_WINDOWS_ACCEL=whpx ./vibeos-cli smoke --arch amd64 --payload qpcsync --smp 4
+# On amd64 only a machine that uses the real processors can fail: emulated ones share one counter.
+name: qpcsync
+description: "the performance counter runs forward across processors"
+arches: [amd64, arm64]
+
+build_hint: "tools/payloads/qpcsync/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/qpcsync/qpcsync-{arch}.exe
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/qpcsync.exe
+
+test:
+  launch_marker: "[QPCSYNC] all done"
+  pass_marker: "[QPCSYNC] all done PASS"
+  launch_drain_secs: 300

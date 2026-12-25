@@ -7,12 +7,11 @@ use ntkrnl_sys::ddk::{BOOLEAN, PCSTR, PVOID, UCHAR, ULONG};
 use crate::shims::*;
 // resolve_imports.py: explicit kernel/private-type imports
 use ntkrnl_sys::driver_ddk::{DbgPrint};
-use crate::ddk_shims::{ScsiConvertToFixedSenseFormat};
+use crate::ddk_shims::{ScsiConvertToFixedSenseFormat, ScsiGetTotalSenseByteCountIndicated};
 
 extern "C" {
     fn ClasspTransferPacketGetSenseInfoBuffer(Pkt: *mut _TRANSFER_PACKET) -> PVOID;
     fn ClasspTransferPacketGetSenseInfoBufferLength(Pkt: *mut _TRANSFER_PACKET) -> UCHAR;
-    fn ScsiGetTotalSenseByteCountIndicated(SenseInfoBuffer: PVOID, SenseInfoBufferLength: UCHAR, ByteCount: *mut UCHAR) -> BOOLEAN;
 }
 
 #[no_mangle]

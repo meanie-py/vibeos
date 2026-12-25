@@ -960,8 +960,15 @@ pub unsafe extern "system" fn FatCommonWrite(
                         }
 
                         if SwitchBackToAsync != 0 {
-                            if !(*(*FcbOrDcb).NonPaged).SectionObjectPointers.DataSectionObject.is_null()
-                                || StartingVbo + ByteCount > (*FcbOrDcb).Header.ValidDataLength.u.LowPart
+                            // A write to the end of the file is always synchronous: it extends the
+                            // file. StartingVbo is still 0xffffffff here, so the C's sum wraps.
+                            if WriteToEof != 0
+                                || !(*(*FcbOrDcb).NonPaged)
+                                    .SectionObjectPointers
+                                    .DataSectionObject
+                                    .is_null()
+                                || StartingVbo + ByteCount
+                                    > (*FcbOrDcb).Header.ValidDataLength.u.LowPart
                                 || FatNoAsync != 0
                             {
                                 core::ptr::write_bytes(
