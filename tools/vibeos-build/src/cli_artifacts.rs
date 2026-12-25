@@ -741,7 +741,28 @@ pub fn dispatch(_root: &Path, request: &Value) -> Result<Value> {
     }
 }
 
+/// A command's output in its run's full.log. With `only_paths` the log says where the output
+/// is: the log shared by all commands of no run had grown to 14 GB of copies.
+fn log_output(log: &mut dyn Write, out: &Path, err: &Path, only_paths: bool) -> Result<()> {
+    if only_paths {
+        for path in [out, err] {
+            let bytes = fs::metadata(path)?.len();
+            if bytes > 0 {
+                writeln!(log, "{bytes} bytes in {}", path.display())?;
+            }
+        }
+        return Ok(());
+    }
+    std::io::copy(&mut File::open(out)?, log)?;
+    if fs::metadata(err)?.len() > 0 {
+        log.write_all(b"\n--- stderr ---\n")?;
+        std::io::copy(&mut File::open(err)?, log)?;
+    }
+    Ok(())
+}
 pub fn command(a: &Value) -> Result<Value> {
+    // A command of no run goes to a place that every lane shares and nothing prunes.
+    let of_no_run = a["dir"].is_null();
     let dir = a["dir"].as_str().map(PathBuf::from).unwrap_or_else(|| {
         std::env::temp_dir()
             .join("vibeos-cli")
@@ -878,11 +899,7 @@ pub fn command(a: &Value) -> Result<Value> {
         "\n=== {label}: {} — exit {code}, {seconds:.1}s ===",
         argv.join(" ")
     )?;
-    std::io::copy(&mut File::open(&out_path)?, &mut log)?;
-    if fs::metadata(&err_path)?.len() > 0 {
-        log.write_all(b"\n--- stderr ---\n")?;
-        std::io::copy(&mut File::open(&err_path)?, &mut log)?;
-    }
+    log_output(&mut log, &out_path, &err_path, of_no_run)?;
     log.flush()?;
     let mut journal = OpenOptions::new()
         .create(true)
@@ -917,6 +934,23 @@ pub fn worker(argv: &[String]) -> Result<u8> {
 #[cfg(test)]
 mod tree_tests {
     use super::*;
+    #[test]
+    fn a_commands_output_is_copied_into_its_runs_log_and_only_named_in_the_shared_one() {
+        let t = tempfile::tempdir().unwrap();
+        let (out, err) = (t.path().join("stdout.log"), t.path().join("stderr.log"));
+        fs::write(&out, "witness\n").unwrap();
+        fs::write(&err, "").unwrap();
+        let log = |only_paths| {
+            let mut log = vec![];
+            log_output(&mut log, &out, &err, only_paths).unwrap();
+            String::from_utf8(log).unwrap()
+        };
+        assert_eq!(log(false), "witness\n");
+        assert_eq!(log(true), format!("8 bytes in {}\n", out.display()));
+        fs::write(&err, "oops").unwrap();
+        assert_eq!(log(false), "witness\n\n--- stderr ---\noops");
+        assert!(log(true).ends_with(&format!("4 bytes in {}\n", err.display())));
+    }
     fn sh(repo: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .arg("-C")
