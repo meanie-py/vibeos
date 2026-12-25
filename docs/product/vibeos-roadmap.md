@@ -3185,6 +3185,28 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   belongs in win32k, not in msgina's timer.
   **Owner:** rpi-bringup. **Plan:** this entry. **Next:** a window that repaints on a timer on a second
   desktop, then a switch away from it. **Done when:** no pixel of it reaches the screen.
+- **FlushFileBuffers can leave a file's new clusters out of the FAT on the disk (MOSTLY FIXED
+  2026-12-25; about 1 flush in 200 remains in a test made to provoke it).** After a flush that reported
+  success, a file that had grown was longer in its directory entry than its cluster chain on the disk,
+  until the lazy writer came by. A power cut in between cuts the file off, the registry's hives included.
+  Cause: `FatFlushFat` asked Cc for pages that still have a Bcb, and Cc frees a Bcb with its last unpin.
+  Now it flushes the FAT's range.
+  Test: eight threads extend and flush files on FAT12, FAT16 and FAT32 (amd64, one processor), every
+  write is recorded at the virtual disk, and each file is checked there as of the last disk flush.
+  Not whole before the fix: 2539 of 3220, 2994 of 3700, 3840 of 4650. With it, but without its error
+  handling: 8 of 3255, 28 of 4257, 38 of 4026, 14 of 4242, 29 of 4699. As landed: 42 of 3633, 33 of
+  4121, 11 of 4196, 24 of 4682, 24 of 4952, 15 of 4922. (Only the driver as landed was built from
+  master, the other two from the disk repair branch.) A lost FAT entry counts again at every flush of
+  its file: the 149 of 26506 as landed are 33 files. What is missing are FAT entries, in one copy of
+  the FAT or both.
+  Suspected causes, from the code: fastfat takes a sector off `DirtyFatMcb` after writing it, and with
+  it the note of a change made meanwhile; and Cc's lazy writer can write a pinned page between
+  `CcSetDirtyPinnedData` and the change. Then the change is only in memory until the sector is touched again.
+  Also open: a flush reports success when the disk rejects the writes (`MmFlushSegment` drops the
+  error). "Text setup leaves the installed FAT short of a cluster chain" may be the same; not checked.
+  **Owner:** fex. **Plan:** this entry. **Next:** log which of the two causes the missing sectors have,
+  then branch `fat-flush-pins` (fastfat, Cc, Mm). **Done when:** the test finds 0 on 1 and 2 processors,
+  and a rejected write makes the flush fail.
 - **A dirty disk is checked at boot, but not repaired (OPEN, found 2026-12-24).** BootExecute is
   `autocheck autochk *`. A clean FAT volume adds no measurable time; a dirty one is read whole and
   reported on, and nothing on it is changed (fresh install, 1685 files: about 4 s). Volumes that are
