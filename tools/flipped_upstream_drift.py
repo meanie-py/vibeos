@@ -188,10 +188,10 @@ def flipped_sources(
 
 
 def last_revs(c: str, c_tag: str | None) -> list[str]:
-    """Where a source that is gone from disk can still be read: the tag, then the last commit
-    of ours that had it."""
+    """Where a source, or the CMake comment that names it, can still be read: the tag, then for
+    a source that is gone from disk the last commit of ours that had it."""
     places = [c_tag] if c_tag else []
-    if c in deleted_sources():
+    if not (REPO / c).is_file() and c in deleted_sources():
         gone = git("log", "-1", "--no-renames", "--diff-filter=D", "--format=%H", "--", c)
         places.append(f"{gone}^")
     return places
@@ -199,11 +199,11 @@ def last_revs(c: str, c_tag: str | None) -> list[str]:
 
 def flip_texts(c: str, cmakes: tuple[str, ...], c_tag: str | None) -> list[str]:
     """The CMake files whose comment names `c`. Deleting a C file usually deletes its flip
-    comment too, and with it the only link to the crate: read those from history."""
+    comment too, and with it the only link to the crate: read those from history. For C still
+    on disk only the tag can have it: the i386 kernel took rosload.cmake, and so freeldr's
+    headless.c its link to headless.rs, while both files stayed."""
     if cmakes:
         return [(REPO / cmake).read_text(errors="replace") for cmake in cmakes]
-    if (REPO / c).is_file():
-        return []
     for rev in last_revs(c, c_tag):
         run = subprocess.run(
             ["git", "-C", str(REPO), "grep", "-zF", "-e", Path(c).name, rev, "--",
