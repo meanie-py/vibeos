@@ -42,6 +42,11 @@ pub fn failed(drive_status: u8, engine_status: u8) -> bool {
     drive_status & DRIVE_ERROR != 0 || engine_status & ENGINE_ERROR != 0
 }
 
+/// The CDB is a SYNCHRONIZE CACHE, in its 10 or 16-byte form.
+pub fn is_flush(operation: u8) -> bool {
+    matches!(operation, 0x35 | 0x91)
+}
+
 /// What the class driver is told about a failed disk request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiskError {
@@ -90,8 +95,9 @@ pub fn disk_error(error: u8, flush: bool, media_status: bool) -> DiskError {
         e if e & 0x20 != 0 => told(SRB_ERROR, (6, 0x28, 0), false), // media changed
         e if e & 0x40 != 0 => told(SRB_ERROR, (3, 0, 0), !media_status), // unreadable
         // The drive gives no reason: the link or the controller failed. The C left the status
-        // at success here, and whoever asked took the buffer for the disk's data. ABORTED
-        // COMMAND makes the class driver repeat it.
+        // at success here, so a request that moved nothing came back as done with 0 bytes, and
+        // autochk found no file system on a good disk. ABORTED COMMAND makes the class driver
+        // repeat it.
         _ => told(SRB_ERROR, (SENSE_ABORTED_COMMAND, 0, 0), false),
     }
 }
@@ -169,6 +175,9 @@ pub struct Failed {
     pub dma: bool,
     /// It reads or writes sectors, so it can be sent again.
     pub sectors: bool,
+    /// It empties the drive's cache. Never sent again: the drive may have dropped what it
+    /// couldn't write, and would then report success.
+    pub flush: bool,
     /// This try already ran in a lower mode.
     pub lowered: bool,
     pub retry: u8,
@@ -192,6 +201,9 @@ pub enum Next {
 pub fn after_error(f: &Failed) -> (Next, u8) {
     // A try that wasn't in a lower mode counts twice when it isn't repeated here.
     let once_more = |retry: u8| if f.lowered { retry } else { retry.saturating_add(1) };
+    if f.flush {
+        return (Next::Fail, f.retry);
+    }
     if !f.atapi {
         let retry = f.retry.saturating_add(1);
         return match (retry < TRIES, f.dma) {

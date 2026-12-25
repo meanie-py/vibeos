@@ -1034,7 +1034,7 @@ pub unsafe extern "system" fn AtapiResetController__(
         if CompleteType != RESET_COMPLETE_NONE {
             // Only the first request has been sent; the others were waiting.
             let first = UniataGetCurRequest(chan);
-            if !first.is_null() && (*first).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE {
+            if !first.is_null() && transfer_end::is_flush((*first).Cdb[0]) {
                 let disk = (*first).TargetId;
                 let now = ntkrnl_sys::ke::KeQueryInterruptTime();
                 if (*(*chan).lun[disk as usize]).Flushes.reset(now) {
@@ -1108,7 +1108,7 @@ pub unsafe extern "system" fn AtapiResetController__(
                     // Busy makes scsiport do that. There is one flush per disk at a time.
                     if CompleteType == RESET_COMPLETE_ALL
                         && CurSrb != first
-                        && (*CurSrb).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE
+                        && transfer_end::is_flush((*CurSrb).Cdb[0])
                     {
                         (*CurSrb).SrbStatus = SRB_STATUS_BUSY as UCHAR;
                         (*CurSrb).ScsiStatus = SCSISTAT_BUSY as UCHAR;
@@ -1533,7 +1533,7 @@ pub unsafe extern "system" fn MapError(
         // Save errorByte, to be used by SCSIOP_REQUEST_SENSE.
         (*chan).ReturningMediaStatus = errorByte;
 
-        let flush = (*Srb).Cdb[0] as ULONG == SCSIOP_SYNCHRONIZE_CACHE;
+        let flush = transfer_end::is_flush((*Srb).Cdb[0]);
         let media_status = (*LunExt).DeviceFlags & DFLAGS_MEDIA_STATUS_ENABLED != 0;
         let e = transfer_end::disk_error(errorByte, flush, media_status);
         srbStatus = e.srb_status;
@@ -3215,6 +3215,7 @@ pub unsafe extern "system" fn AtapiInterrupt__(
                     ahci,
                     dma: DmaTransfer != 0,
                     sectors: (*ata_req_core(AtaReq)).bcount != 0,
+                    flush: atapiDev == 0 && transfer_end::is_flush((*srb).Cdb[0]),
                     lowered: (*ata_req_core(AtaReq)).Flags as u32 & REQ_FLAG_FORCE_DOWNRATE != 0,
                     retry: (*ata_req_core(AtaReq)).retry,
                     mode: (*LunExt).TransferMode,

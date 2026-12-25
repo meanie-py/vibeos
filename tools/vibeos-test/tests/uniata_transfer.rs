@@ -13,6 +13,7 @@ const DISK: Failed = Failed {
     ahci: false,
     dma: true,
     sectors: true,
+    flush: false,
     lowered: false,
     retry: 0,
     mode: 0x45,
@@ -193,6 +194,25 @@ fn a_failed_request_is_never_reported_as_done() {
                 e.sense.0, 0,
                 "error {error:#04x}, flush {flush}: no sense key"
             );
+        }
+    }
+}
+
+/// On AHCI every request counts as DMA, so a flush was sent six times.
+#[test]
+fn a_failed_flush_is_not_sent_again() {
+    assert!(is_flush(0x35) && is_flush(0x91) && !is_flush(0x2A));
+    for ahci in [false, true] {
+        for error in [0, 0x04] {
+            let f = Failed {
+                flush: true,
+                sectors: false,
+                dma: ahci,
+                ahci,
+                error,
+                ..DISK
+            };
+            assert_eq!(after_error(&f).0, Next::Fail);
         }
     }
 }
