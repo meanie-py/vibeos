@@ -116,6 +116,10 @@ void read_fat(DOS_FS * fs)
 	get_fat(&second_media, second, 0, fs);
 	first_ok = (first_media.value & FAT_EXTD(fs)) == FAT_EXTD(fs);
 	second_ok = (second_media.value & FAT_EXTD(fs)) == FAT_EXTD(fs);
+#ifdef __REACTOS__
+	/* If both look intact, which one is right is a guess. */
+	fs_safe(first_ok != second_ok);
+#endif
 	if (first_ok && !second_ok) {
 	    printf("FATs differ - using first FAT.\n");
 	    fs_write(fs->fat_start + fs->fat_size, eff_size, first);
@@ -145,6 +149,9 @@ void read_fat(DOS_FS * fs)
 	    printf("Both FATs appear to be corrupt. Giving up.\n");
 	    exit(1);
 	}
+#ifdef __REACTOS__
+	fs_safe(0);
+#endif
     }
     if (second) {
 	free(second);

@@ -60,5 +60,6 @@ void RtlSecondsSince1970ToTime(ULONG, LARGE_INTEGER *);
 void RtlTimeToTimeFields(LARGE_INTEGER *, TIME_FIELDS *);
 void VfatPrintV(PCHAR, va_list);
 void VfatPrint(PCHAR, ...);
+__attribute__((noreturn)) void vfat_give_up(void);
 
 #include "dosfsck.h"
