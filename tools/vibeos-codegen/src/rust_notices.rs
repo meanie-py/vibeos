@@ -227,6 +227,8 @@ fn names_and_terms(lines: &[String]) -> Vec<String> {
         legal: bool,
         credit: bool,
         history: bool,
+        /// The C has no blank line between the part before and this one.
+        joined: bool,
     }
     let mut parts: Vec<Part> = Vec::new();
     let mut in_history = false;
@@ -245,13 +247,14 @@ fn names_and_terms(lines: &[String]) -> Vec<String> {
                     lines: para[..at].to_vec(),
                     legal: LEGAL.is_match(&text),
                     credit: CREDIT.is_match(&text) || ORIGIN.is_match(&text),
-                    history: false,
+                    ..Part::default()
                 });
             }
             parts.push(Part {
                 lines: vec![para[at].clone()],
                 credit: ENTRY.is_match(&para[at]),
                 history: true,
+                joined: at > 0,
                 ..Part::default()
             });
             para = &para[at + 1..];
@@ -288,21 +291,22 @@ fn names_and_terms(lines: &[String]) -> Vec<String> {
             lines: para.to_vec(),
             legal,
             credit: credit || heading,
-            history: false,
+            ..Part::default()
         });
         // `Author:` and the like with the name in the next paragraph.
         heading = (legal || credit) && para.len() == 1 && text.trim_end().ends_with(':');
     }
     let last = parts.iter().rposition(|p| p.legal).unwrap_or(0);
     let mut out = Vec::new();
+    let mut before = false;
     for (i, part) in parts.into_iter().enumerate() {
-        if (i > last || part.history) && !part.credit && !part.legal {
+        let stays = i <= last && !part.history || part.credit || part.legal;
+        let joined = part.joined && before;
+        before = stays;
+        if !stays {
             continue;
         }
-        if part.lines.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
+        if !out.is_empty() && !joined {
             out.push(String::new());
         }
         out.extend(part.lines);
@@ -654,6 +658,10 @@ mod tests {
                 "",
                 "I stole from B's c.c."
             ]
+        );
+        assert_eq!(
+            lines("/*\n * Author: N\n * UPDATE HISTORY:\n *  Created 22/05/98\n */"),
+            ["Author: N", "UPDATE HISTORY:", " Created 22/05/98"]
         );
         // Licence text under a history stays whole; a history without names goes.
         assert_eq!(
