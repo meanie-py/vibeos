@@ -432,12 +432,9 @@ wasted >$100 here.
 New code must compile on stable. **Do not add `#![feature(...)]`, and do not add
 `RUSTC_BOOTSTRAP=1` to a CMakeLists** — that env var silently unlocks nightly and is how nightly
 crept back in the same day it was removed. Both are hard-gated by `scan_nightly_surface`
-(`vibeos-cli check`). There is one sanctioned nightly user, the i386 spec stubs (below); the i386
-*kernel-kind* cells that also used it went with the native i386 kernel (`cf86ca76914`,
-2026-12-24). i386 user-mode cells (`KIND win32dll`/`win32exe`,
-ntdll included) link the builtin `i686-pc-windows-gnu` on stable like amd64, but the spec
-stubs of every i386 module (`tools/spec-stubs-core`) still build on nightly. They go once i386 user
-mode may assume SSE2. If you think you need a nightly feature, you almost
+(`vibeos-cli check`). No OS build uses nightly; the last
+user, the i386 spec stubs, moved to the builtin `i686-pc-windows-gnu` triple with SSE2 (cut step 7).
+The same lint refuses a `-sse` target feature, which rustc 1.100 rejects on that triple. If you think you need a nightly feature, you almost
 certainly don't — see the reference doc for the `c_variadic` and `linkage` workarounds.
 
 Two traps that are real bugs we ate (field manual §9.65):

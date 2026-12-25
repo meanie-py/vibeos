@@ -10,13 +10,11 @@
 >
 > **Owner:** the `research` lane (user decision, 2026-12-20).
 >
-> **Next:** step 7 (below): drop `-sse,-sse2` from i386 user mode (still in
-> `sdk/lib/rust/.cargo/config.toml:6,25` and `sdk/cmake/gcc.cmake:1149`) and move the spec stubs
-> to the builtin triple, which retires `.rust-nightly`. Step 8 (docs) is in progress. Code the cut
-> left behind is listed in "Left over after the cut" at the end of step 6.
+> **Step 7:** i386 user mode is built with SSE2 on the builtin triple; no build passes `-sse,-sse2`
+> or uses nightly. **Next:** the code the cut left behind, listed in "Left over after the cut" at the
+> end of step 6.
 >
-> **Done when:** step 7 has landed: no i386 build passes `-sse,-sse2` and no build uses the
-> nightly toolchain. The i386 user-mode build stays.
+> **Done when:** that list is empty. The i386 user-mode build stays.
 
 **Goal: when someone downloads an ISO to try vibeos, it is the amd64 one, and x86
 applications run well on it.** Deprecating i386 as a *shipped* arch is the
@@ -85,8 +83,7 @@ transfer at all**: it held precisely because the only flipping field was inert
 there. Get that one wrong and the symptom is a silently wrong struct return, not a
 build error. `cpu: pentium` also needs carrying across as `-C target-cpu=pentium`.
 A scoped ABI task with one real unknown, then. **Done 2026-10-14 (`bcb0fe0b676`):** all 160 i386
-user-mode cells link the builtin `i686-pc-windows-gnu` on stable. The spec2def stubs of every i386
-module still build on nightly (`sdk/cmake/gcc.cmake`, `tools/spec-stubs-core/i686-kernel.json`).
+user-mode cells link the builtin `i686-pc-windows-gnu` on stable, and since cut step 7 the spec2def stubs do too.
 
 **MEASURED 2026-09-13 against the builtin spec** (`rustc --print target-spec-json --target
 i686-pc-windows-gnu`), which shrinks the task and retires the risk flagged just above:
@@ -1215,14 +1212,15 @@ tree built no rostests. So, in order:
    - the `gcc.cmake` kernel-kind arm (:808-833), `cargo-cell-args.sh:15, 52-57` and
      `[target.i686-kernel]` in `sdk/lib/rust/.cargo/config.toml:18`. No crate under
      `sdk/lib/rust` has an `i686-kernel.json`, so they match nothing. The only
-     `i686-kernel.json` left is `tools/spec-stubs-core/`'s, which step 7 retires;
+     `i686-kernel.json` left is `tools/spec-stubs-core/`'s. *(All of these are gone since step 7.)*
    - `ntkrnl-sys/src/{bindgen,hal_bindgen,offset_check,size_check}_i386.rs` and
      `inline/ke_i386.rs`, with the 8 `scan_cc_mismatch` baseline rows for `bindgen_i386.rs`;
    - 30 files under `ntoskrnl/*/i386` and `boot/freeldr/*/i386`, classified in
      `~/vibeos-rust-staging/i386-cut/leftovers-after-cut.md`: 2 still built for amd64, 21 the C
      originals of Rust that amd64 builds, 6 only for i386 kernel branches, 1 with no user;
    - `build-and-test.sh` in ntoskrnl-cargo, hal-cargo, kdcom-cargo and bootvid-cargo, which build
-     for the `i686-kernel` target; only docs name them (found by conformance);
+     for the `i686-kernel` target, gone since step 7, so they cannot run; only docs name them (found
+     by conformance);
    - `compile_asm_with_gcc` (`sdk/cmake/gcc.cmake:1691`), which has no caller;
    - `target_arch = "x86"` branches in Rust that has no i386 build any more: at most 2,891 lines
      in 211 files of ntoskrnl-rust, ntkrnl-sys, win32k* and hal* (an upper bound, by conformance:
@@ -1248,6 +1246,16 @@ tree built no rostests. So, in order:
    `generictable/src/lib.rs`. **This is the rust-1.100 unblock**: hand `rust-1.100` (`240188fe016`) to its
    owner. The bump plan's §3a items (cargo build-dir layout, the ~15 hardcoded `1.92.0` pins,
    undeclared toolchain parts) are independent of all this and can land in parallel, now.
+
+   **Done (2026-12-25).** What came out differently from the plan:
+   - ntdll's `pow` clears and reads MXCSR's exception flags and hands them to the x87 status word,
+     where a caller of the Windows function looks. That answers the open point under Finding 1.
+   - WoW64 did not keep the guest's floating-point state everywhere (a 32-bit exception handler, a
+     resumed context, a user callback). `tools/payloads/ssekeep` grades that against Windows 11.
+   - `ntpow` also grades the 13 other maths functions 32-bit ntdll exports, against values
+     recorded on Windows 11: at most one last digit apart, special cases exact.
+   - `scan_ud2` took a jump-table entry in the new code for a `ud2`; the lint knows the shape now.
+   - About 100 build files still pass `+sse,+sse2`, which the triple implies. Harmless.
 
    **Order: after step 6, not before (scoped 2026-12-21).** A user-mode-only D2 while the
    kernel exists would not unblock 1.100: the hard error is `-sse,-sse2` on the *builtin*
@@ -1360,8 +1368,7 @@ rustconv arch lists (i386 stays a build arch), `flake_report` (old i386 rows age
 
 Stated with the caveat above: the i386 *user-mode* build stays.
 
-- **The nightly kernel cells**, but not nightly itself: spec2def's i386 stubs stay on it
-  until i386 user mode assumes SSE2 (Cut plan, D2 and step 7).
+- **The nightly kernel cells**, and since step 7 nightly itself. Before the cut:
   `gcc.cmake:638` — i386 is the only arch on `-Z build-std` plus a custom
   `i686-kernel.json`, because `rustc-abi: x86-softfloat` has no builtin triple.
 - The `-C target-feature=-sse,-sse2` softfloat dance repeated across 40+ driver

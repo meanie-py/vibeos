@@ -172,8 +172,8 @@ Every class below is already **0-NEW-gated** by `vibeos-cli check`; the *stock* 
 **Done when:** `rust-toolchain.toml` pins 1.100 and the gate is green.
 
 **Order (user, 2026-12-11).** Everything above Phase 1 finishes first: the i386 kernel
-retirement (§9; owner `research`, user 2026-12-20; the kernel was deleted on 2026-12-24 and cut
-step 7, SSE2 for i386 user mode, is left), then the Rust 1.100 bump, which step 7 unblocks ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
+retirement (§9; owner `research`, user 2026-12-20; done: the kernel was deleted on 2026-12-24,
+and i386 user mode has SSE2 since cut step 7), then the Rust 1.100 bump, which that unblocked ([`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md): most of its blockers are fixable now, on 1.92), and the Wine/DirectX
 translation tail (Tier 3, §7b). Upstream tracking (§7a) runs alongside all of it. After
 that, these items in this order (item 9 was added 2026-12-18):
 
@@ -412,7 +412,7 @@ that, these items in this order (item 9 was added 2026-12-18):
    - **C-variadic trampolines.** They need not wait for Rust 1.100: `varargs-rust`'s `va_entry!`
      defines the same entry points in Rust on 1.92, and 20 shim files moved onto it on 2026-12-21
      (`9c573aa7054`, `2402160b1b7`); rustconv now writes `va_entry!` instead of a shim. The bump
-     (C-variadic definitions are stable in 1.100; it waits on cut step 7 of the i386 retirement, §9) then
+     (C-variadic definitions are stable in 1.100; cut step 7, §9, cleared its i386 blocker) then
      retires the thunks.
      Vendored C is item 2.
      **Owner:** none. **Plan:** [`retire-c-plan.md`](../engineering/retire-c-plan.md)
@@ -794,26 +794,25 @@ both hosts and x64 guests on arm64.
 owns it and resumes once the build-speed results are in (user, 2026-12-20).** The plan of record is
 `docs/engineering/active-lanes/x64-primary-plan.md` (what retires: the i386 kernel, HAL and
 boot path; what stays: the i386 user-mode DLLs WoW64 runs). The blocker below is met: WoW64 has run stock i386 binaries on both
-hosts since 2026-07-26 (`docs/engineering/active-lanes/wow64-plan.md`). Two things now
-make it urgent rather than tidy:
-- **It blocks every Rust bump.** Rust 1.100 hard-errors on `-C target-feature=-sse,-sse2`
+hosts since 2026-07-26 (`docs/engineering/active-lanes/wow64-plan.md`). Two things
+made it urgent rather than tidy, both cleared by cut step 7:
+- **It blocked every Rust bump.** Rust 1.100 hard-errors on `-C target-feature=-sse,-sse2`
   on the builtin `i686-pc-windows-gnu` triple ("target feature `sse2` must be enabled to
   ensure that the ABI of the current target can be implemented correctly"). Our i386
   kernel-ish bodies (win32k body, freeldr, cmlib, libcntpr, pci/hidparse/swenum/processr/
-  classpnp/usbd) build exactly that way, because the i386 kernel does not save XMM across
+  classpnp/usbd) built exactly that way, because the i386 kernel did not save XMM across
   traps. Gate evidence: `rust-1.100` branch, 2026-12-10, CARGO_CHECK_FAIL on all arches (only i386 on `-sse,-sse2`; amd64/arm64 failed on cargo 1.100's new build-dir layout, fixable now; see [`rust-1.100-bump-plan.md`](../engineering/rust-1.100-bump-plan.md)).
   The bump retires `varargs-rust`'s `va_entry!` thunks (C-variadic definitions are stable
   in 1.100); the C trampolines themselves are already moving onto those thunks on 1.92
   (20 shim files moved on 2026-12-21).
 - **It was most of the nightly use.** The i386 kernel cells built with `-Z build-std` on
   `.rust-nightly` until they were deleted on 2026-12-24. The i386 spec stubs (`sdk/cmake/gcc.cmake`,
-  `tools/spec-stubs-core`), which user-mode DLLs need too (corrected 2026-12-20), still do. The
-  toolchain is stable-only once they move to the builtin triple.
+  `tools/spec-stubs-core`), which user-mode DLLs need too, did so until cut step 7 moved them to the
+  builtin triple. The toolchain is stable-only.
 
 What we give up, accepted: native boot on 32-bit-only hardware (netbooks, P4-era retro
 boxes), and 32-bit kernel drivers (as on x64 Windows). NTVDM goes too: the user
-decided on 2026-12-12 not to carry it, and it is no longer in the tree. i386 *user-mode* DLLs stay: WoW64 needs them, and they can drop
-`-sse,-sse2` once no kernel body shares their triple.
+decided on 2026-12-12 not to carry it, and it is no longer in the tree. i386 *user-mode* DLLs stay: WoW64 needs them.
 
 After WoW64/WoWARM64 thunking is working:
 - Stop maintaining native i386 kernel builds
@@ -827,13 +826,13 @@ After WoW64/WoWARM64 thunking is working:
 2026-12-23; `tools/gate-arches.txt` is amd64 and arm64), the tools refuse to boot it (`24ef5b21314`,
 2026-12-24), and the native i386 kernel, HAL, boot loader and drivers are deleted (`cf86ca76914`,
 batch 527, landed 2026-12-25; commit dated 2026-12-24; 211 files; the commit before is tagged `i386-kernel-final`, `231ff199509`).
-i386 is still built, as user mode for WoW64. Left: step 7, dropping `-sse,-sse2` from i386 user mode
-and moving the spec stubs to the builtin triple. That retires `.rust-nightly` and unblocks Rust 1.100.
+i386 is still built, as user mode for WoW64. Step 7 gives it SSE2: no build passes
+`-sse,-sse2`, the spec stubs build the builtin triple, and `.rust-nightly` is gone. That unblocks Rust 1.100.
 **Owner:** research. **Plan:**
 [`x64-primary-plan.md`](../engineering/active-lanes/x64-primary-plan.md),
-[`wow64-guest-set-plan.md`](../engineering/wow64-guest-set-plan.md). **Next:** cut step 7.
-**Done when:** step 7 has landed: no i386 build passes `-sse,-sse2` and no build uses the nightly
-toolchain, with amd64 still passing its 32-bit lanes.
+[`wow64-guest-set-plan.md`](../engineering/wow64-guest-set-plan.md). **Next:** the leftovers
+listed at the end of the plan's step 6. About 100 build files still pass `+sse,+sse2` for i386, which the
+triple now implies; drop it with the next change that rebuilds i386. **Done when:** neither is left.
 
 **Size: L** — The removal itself is straightforward once thunking works. The risk is discovering implicit i386 dependencies scattered across win32ss, user-mode DLLs, etc.
 
@@ -1247,8 +1246,8 @@ Look suspicious, but the C is empty or a stub too: `MmpCloseSection`, `EngUnmapF
   measured **+0.4% amd64 / −2.9% arm64** (the feared ~2.4× never materialised). (3) `c_variadic`
   → C `va_start` shims + a `varargs-rust` wrapper; zero of the 184 call sites changed.
   (4) `linkage` → the `hal-cargo` use was vestigial, just deleted. Toolchain now pinned
-  (`rust-toolchain.toml` + `.rust-nightly`). **i386 kernel is the sole remaining nightly cell**,
-  hard-blocked upstream on `rustc-abi=x86-softfloat` — it RETIRES with the wow64 lane, not fixed.
+  (`rust-toolchain.toml`). The last nightly users, the i386 kernel cells and the i386 spec stubs, went
+  with the i386 kernel (2026-12-24) and cut step 7.
 - [ ] **One self-jump function left (30 in July)** *(found by the new
   `tools/scan_self_recursive.py`; baselined in `tools/lint-baseline/scan_self_recursive.txt`,
   gate fails on NEW ones)*: functions whose first instruction jumps to their own entry — the CPU
@@ -4617,53 +4616,6 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `tools/vibeos-test/src/verdict.rs`). **Done when:** the field manual carries it and this entry
   is closed.
 
-- **54 i386 crates build on an SSE/ABI combination rustc is phasing out — OPEN, latent,
-  TRIPWIRE-GUARDED** (2026-09-13, research lane; tripwire 2026-10-08). They pass `-C target-feature=-sse,-sse2` while targeting the
-  BUILTIN `i686-pc-windows-gnu`, whose spec declares `rustc-abi: x86-sse2`. Both the pinned
-  stable (1.92.0) and the pinned nightly (2025-12-14) emit: *"target feature `sse2` must be
-  enabled to ensure that the ABI of the current target can be implemented correctly … this was
-  previously accepted by the compiler but is being phased out; **it will become a hard error in
-  a future release**"* (rust-lang#116344). **Not broken today and not urgent — the trigger is a
-  toolchain bump**, which is exactly when it will fire, and the pin exists so bumps are
-  deliberate. Verified: 55 CMakeLists carry the flag and **all 55** use the builtin triple, none
-  the custom `i686-kernel.json`. The fix already exists in-tree: that json sets
-  `rustc-abi: x86-softfloat`, which is the sanctioned way to disable SSE on i386, and the kernel
-  `*-cargo` cells are on it. **Answered 2026-09-13 by reading the link graph, which kills the
-  obvious remedy:** at least 52 of the 55 genuinely need SSE off, so "split by KIND and let
-  user-mode drop the flag" buys almost nothing. 42 are plainly kernel-side
-  (`drivers/`, `hal/`, `ntoskrnl/`, `win32ss/drivers|reactx`). Ten more are `sdk/lib/*` STATIC
-  LIBRARIES whose kind is decided by their consumers, not their path — `ntoskrnl/CMakeLists.txt:89`
-  links `csq arbiter cmlib ntlsalib rtl`, so those land inside the kernel image and must be
-  no-SSE however user-ish `sdk/lib/rtl` looks. **Classifying these by directory is the wrong
-  oracle**; the question is link-graph reachability into a kernel PE. Only `concfg`, `msvcrt`
-  and `ucrtbase` are candidates for simply dropping the flag (no kernel-side consumer found);
-  ucrtbase DID drop it (2026-10-03, for the `libm` crate -- see its CMakeLists).
-  So the fix for the other 52 is the softfloat ABI the kernel json already carries, not a KIND
-  split.
-  **Re-derived from the live tree 2026-10-08 (research lane):** still latent, now with a
-  tripwire. The one-command check was run — `rustc 1.92.0 --target i686-pc-windows-gnu
-  -C target-feature=-sse,-sse2` on a trivial crate still **warns and exits 0**, so nothing is
-  broken. The count is now **54** CMakeLists (ucrtbase dropped out as noted); all 54 verified to
-  pair the flag with the builtin triple and none with a json. The feasibility of the "move to
-  the softfloat json" remedy was pinned as fact, not inferred: a custom json needs cargo to
-  rebuild `core`, i.e. `-Z build-std` = **nightly** (`gcc.cmake:789`,
-  `ntoskrnl-cargo/build-and-test.sh:43`). The 54 build on **stable** via
-  `cargo build --target i686-pc-windows-gnu` + `RUSTFLAGS` (per-CMakeLists `add_custom_command`,
-  not `add_cargo_module`), so the migration is: convert each into a build-std cargo cell on a
-  softfloat json — the model the i386 `*-cargo` cells already use. That is a large,
-  nightly-widening change for no live bug, hence **deferred by design** until the warning
-  becomes an error. A 54-crate migration is NOT warranted while rustc only warns.
-  **Tripwire landed** so the bump cannot break i386 silently: `tools/scan_i386_sse_abi.py` +
-  `tools/test_scan_i386_sse_abi.py`, wired into `check-tooling`. It compiles the exact doomed
-  combo and, the moment the pinned rustc turns rust-lang#116344 into a hard error, fails the
-  land preflight with ONE actionable message (the migration recipe + the full crate list)
-  instead of 54 cryptic build errors. Run `python tools/scan_i386_sse_abi.py` any time for the
-  current verdict (`OK_LATENT` / `TRIPPED_HARD_ERROR` / `ABI_CHANGED`) and `--list` for the 54.
-  *Re-scoped 2026-12-25: the native i386 kernel and its drivers were deleted in batch 527 (`cf86ca76914`), so only i386 user mode still passes `-sse,-sse2` (`sdk/lib/rust/.cargo/config.toml:6,25`, `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7.*
-  **Owner:** none. **Plan:** this entry. **Next:** at the next toolchain bump, read the
-  `scan_i386_sse_abi` tripwire (now in `tools/vibeos-lint/src/binary.rs`); 14 CMakeLists carried
-  the flag on 2026-12-20. **Done when:** no i386 cell disables SSE on a builtin triple (cut step 7).
-
 - **A 32-bit guest doing real file I/O BUGCHECKs the arm64 kernel — OPEN** (2026-09-13).
   Found on the first writable-volume run of `sqlite32.exe`, the third-party stress guest
   (`tools/stress/sqlite/build.sh`). Real SQLite creating and writing a database on arm64:
@@ -6123,8 +6075,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
 
 ## Priority Order (2026-12-11)
 
-1. **Phase 0 remainder:** finish the i386 retirement with cut step 7 (§9; owner `research`;
-   the kernel itself was deleted in batch 527, landed 2026-12-25) → Rust 1.100 → the Wine/DirectX
+1. **Phase 0 remainder:** the i386 retirement (§9; done: kernel in batch 527, SSE2 user mode with
+   cut step 7) → Rust 1.100 → the Wine/DirectX
    translation tail (Tier 3, §7b; translated by 2026-12-19, so what is left is grading and Wine
    syncs). Upstream tracking (§7a) runs throughout; Tier 4 debt is
    burned opportunistically.

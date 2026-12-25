@@ -308,12 +308,9 @@ nightly, and it is how nightly crept back in the same day the lane removed it. B
 now hard-gated by `scan_nightly_surface` (`vibeos-cli check`), so you'll get a loud failure
 rather than a surprise.
 
-The one sanctioned nightly user is the **i386 spec stubs** (`tools/spec-stubs-core`): they
-need `-Z build-std` + `i686-kernel.json` for `rustc-abi: x86-softfloat` (no builtin triple
-provides a no-SSE `core`), pinned in `.rust-nightly`, until i386 user mode may assume SSE2.
-The i386 kernel cells that also used it were deleted with the native i386 kernel
-(`cf86ca76914`, 2026-12-24).
-amd64/arm64 build the **builtin triples** with rustup's precompiled std.
+No OS build uses nightly: i386 user mode builds the **builtin** `i686-pc-windows-gnu` with its
+default SSE2, and the same lint refuses a `-sse` target feature and `build-std`.
+Every arch builds a **builtin triple** with rustup's precompiled std.
 
 If you think you need a nightly feature, you almost certainly don't:
 - **`c_variadic`** — needed only to *DEFINE* a C-variadic fn. *Declaring* and *calling* one

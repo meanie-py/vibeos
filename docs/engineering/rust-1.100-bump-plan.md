@@ -1,11 +1,10 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-25): planned; waiting on cut step 7.** Owner of the bump: none;
+**Status (2026-12-25): planned; the i386 blocker is cleared.** Owner of the bump: none;
 the §3a prep is the CRT lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
-- **The i386 kernel is gone** (`cf86ca76914`, 2026-12-24), but §3b item 7 is not cleared by that: the
-  `-sse,-sse2` flag is still applied to i386 builds (`sdk/lib/rust/.cargo/config.toml:6,25`,
-  `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7, owned with the
-  retirement by the `research` lane (user, 2026-12-20).
+- **§3b item 7 is done:** cut step 7 dropped `-sse,-sse2`, the nightly pin and the spec stubs' own
+  target. i386 user mode builds the builtin `i686-pc-windows-gnu` with SSE2, on 1.92. The text
+  below describes the tree before that.
 - **§3a:** branch `rust-1100-prep` is on master since `dd14ba05320` (2026-12-20). Item 1's `trim.rs`
   reader was deferred there, and item 5 waits for builds.
 - **Done when** the bump commit meets §5.
@@ -174,8 +173,8 @@ Item 5 needs builds, so it waits for the hold to lift.
    delta, in `vibeos-rust1100` after merging master. Fix the sites it finds on 1.92 where they are
    real bugs. Lints that are new in 1.100 cannot fire on 1.92, so record them for the bump commit.
 2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9; owner: `research`). The kernel was
-   deleted on 2026-12-24 (`cf86ca76914`); what is left is cut step 7, which is §3b item 7: no `-sse` flag anywhere, `cells/i386.jsonl` regenerated, i386 user-mode
-   green on the WoW64 ladder with SSE2 code generation.
+   deleted on 2026-12-24 (`cf86ca76914`); cut step 7 (§3b item 7) followed: no `-sse` flag anywhere, `cells/i386.jsonl`
+   regenerated, SSE2 code generation for i386 user mode.
 3. **The bump commit:** the `channel` line, plus whatever lint fixes item 5 queued, plus baseline
    updates justified one by one in the message. Rebuild `vibeos-rust1100` from current master
    rather than reviving `240188fe016`'s base.
