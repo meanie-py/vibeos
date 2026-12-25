@@ -102,8 +102,8 @@ extern "system" {
     fn PsGetCurrentProcess() -> PEPROCESS;
 }
 extern "C" {
-    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG);
-    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG);
+    fn PspSetCrossThreadFlag(thread: PETHREAD, flag: ULONG) -> LONG;
+    fn PspSetProcessFlag(process: PEPROCESS, flag: ULONG) -> LONG;
 }
 
 // PspW32ProcessCallout and PspW32ThreadCallout are function pointer VARIABLES
@@ -489,6 +489,11 @@ pub unsafe extern "system" fn PspDeleteThread(object_body: PVOID) {
     }
 
     PspDeleteThreadSecurity(thread);
+
+    let name = core::mem::replace(&mut (*(thread as *mut _ETHREAD)).ThreadName, core::ptr::null_mut());
+    if !name.is_null() {
+        ExFreePoolWithTag(name as PVOID, crate::query::TAG_THREAD_NAME);
+    }
 
     if process.is_null() {
         return;

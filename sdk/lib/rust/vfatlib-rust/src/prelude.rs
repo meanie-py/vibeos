@@ -110,6 +110,12 @@ extern "C" {
     pub fn fs_changed() -> ::core::ffi::c_int; // vfatlib.c
     pub fn fs_close(write: ::core::ffi::c_int) -> ::core::ffi::c_int; // vfatlib.c
     pub fn fs_dismount(); // vfatlib.c
+    pub fn fs_flush(state_byte: i32) -> NTSTATUS; // vendor/dosfstools/io.c
+    pub fn fs_read(pos: i64, size: i32, data: *mut core::ffi::c_void);
+    pub fn fs_write(pos: i64, size: i32, data: *mut core::ffi::c_void);
+    pub fn fs_safe(on: i32); // vendor/dosfstools/io.c
+    pub fn fs_risky() -> i32; // vendor/dosfstools/io.c
+    pub fn fs_changed_from(pos: i64) -> i32; // vendor/dosfstools/io.c
     pub fn fs_isdirty() -> BOOLEAN; // vfatlib.c
     pub fn fs_lock(LockVolume: BOOLEAN) -> NTSTATUS; // vfatlib.c
     pub fn fs_open(DriveRoot: PUNICODE_STRING, read_write: ::core::ffi::c_int) -> NTSTATUS; // vfatlib.c
@@ -139,3 +145,5 @@ extern "C" {
     pub fn VfatPrint(Format: PCHAR, ...);
 }
 // ==== end port variadic ====
+
+pub use crate::vfatlib::vfatlib::run_guarded;

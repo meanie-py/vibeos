@@ -5,6 +5,7 @@ use crate::wow64::wow64_automarshal::Wow64AutoMarshalDispatch;
 use crate::wow64::wow64_cb_automarshal::{cb_down, cb_up, Wow64CbFindMarshal};
 use crate::wow64::csr_layout::CsrLayout;
 use crate::wow64::csr_marshal;
+use crate::wow64::runtime_data;
 use crate::wow64::wow64_pfnmap::Wow64pMapClientProc;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetGuest;
 use crate::wow64::wow64_pfnmap::Wow64pPfnMapSetPsi;
@@ -3725,9 +3726,12 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationProcess(a: *mut ULONG) -> NTSTA
     return St;
 }
 
+const THREAD_NAME_INFORMATION: ULONG = 38;
+
 /// Three classes set a pointer-sized value, which a 32-bit caller passes in 4 bytes and the
 /// 64-bit kernel takes only in 8: the affinity mask, the impersonation token (a handle, so
-/// sign-extended) and the Win32 start address. The other classes are the same for both.
+/// sign-extended) and the Win32 start address. The thread name is a UNICODE_STRING. The other
+/// classes are the same for both.
 unsafe extern "C" fn Wow64Manual_NtSetInformationThread(a: *mut ULONG) -> NTSTATUS {
     const THREAD_AFFINITY_MASK: ULONG = 4;
     const THREAD_IMPERSONATION_TOKEN: ULONG = 5;
@@ -3741,6 +3745,32 @@ unsafe extern "C" fn Wow64Manual_NtSetInformationThread(a: *mut ULONG) -> NTSTAT
     let Buf32: PVOID = args[2] as ULONG_PTR as PVOID;
     let Len32: ULONG = args[3];
 
+    if Class == THREAD_NAME_INFORMATION {
+        if Len32 as usize != core::mem::size_of::<WOW64_UNICODE_STRING32_M>() {
+            return 0xC0000004u32 as NTSTATUS; // STATUS_INFO_LENGTH_MISMATCH
+        }
+        let mut Name32: WOW64_UNICODE_STRING32_M = core::mem::zeroed();
+        if NtReadVirtualMemory(
+            -1isize as HANDLE,
+            Buf32,
+            core::ptr::addr_of_mut!(Name32) as PVOID,
+            core::mem::size_of::<WOW64_UNICODE_STRING32_M>() as _,
+            core::ptr::null_mut(),
+        ) < 0
+        {
+            return 0xC0000005u32 as NTSTATUS; // STATUS_ACCESS_VIOLATION
+        }
+        let mut Name64: WOW64_UNICODE_STRING64_M = core::mem::zeroed();
+        Name64.Length = Name32.Length;
+        Name64.MaximumLength = Name32.MaximumLength;
+        Name64.Buffer = Name32.Buffer as ULONGLONG;
+        return NtSetInformationThread(
+            Thread,
+            Class,
+            core::ptr::addr_of_mut!(Name64) as PVOID,
+            core::mem::size_of::<WOW64_UNICODE_STRING64_M>() as ULONG,
+        );
+    }
     if !matches!(Class, THREAD_AFFINITY_MASK | THREAD_IMPERSONATION_TOKEN | THREAD_QUERY_SET_WIN32_START_ADDRESS) {
         return NtSetInformationThread(Thread, Class, Buf32, Len32);
     }
@@ -7304,6 +7334,14 @@ unsafe extern "C" fn Wow64pIoctlFree(P: PVOID) {
     }
 }
 
+/// A Wow64pIoctlAlloc block, freed when dropped.
+struct HeapBlock(PVOID);
+impl Drop for HeapBlock {
+    fn drop(&mut self) {
+        unsafe { Wow64pIoctlFree(self.0) }
+    }
+}
+
 unsafe extern "C" fn Wow64Manual_NtQueryObject(a: *mut ULONG) -> NTSTATUS {
     let Obj: HANDLE = *a.add(0 as usize) as LONG as LONG_PTR as HANDLE;
     let Class: ULONG = *a.add(1 as usize);
@@ -9381,17 +9419,36 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationThread(a: *mut ULONG) -> NTST
     let Len32: ULONG = *a.offset(3 as isize);
     let RetLen32: *mut ULONG = (*a.offset(4 as isize)) as ULONG_PTR as *mut ULONG;
 
+    // Through the kernel, so a bad pointer is an error status.
+    let copy_out = |to: PVOID, from: *const c_void, bytes: ULONG| -> NTSTATUS {
+        match NtWriteVirtualMemory(-1isize as HANDLE, to, from as PVOID, bytes as _, core::ptr::null_mut()) {
+            s if s < 0 => 0xC0000005u32 as NTSTATUS, // STATUS_ACCESS_VIOLATION
+            _ => 0,
+        }
+    };
+    let put_length = |bytes: usize| -> NTSTATUS {
+        if RetLen32.is_null() {
+            return 0;
+        }
+        let Length = bytes as ULONG;
+        copy_out(RetLen32 as PVOID, core::ptr::addr_of!(Length) as *const c_void, 4)
+    };
+    const MISALIGNED: NTSTATUS = 0x80000002u32 as NTSTATUS; // STATUS_DATATYPE_MISALIGNMENT
+
     match Class {
         0 => {
             let mut T64: WOW64_TBI64 = core::mem::zeroed();
-            let mut T32: *mut WOW64_TBI32 = Buf32 as *mut WOW64_TBI32;
+            let mut T32: WOW64_TBI32 = core::mem::zeroed();
             let mut Ret64: ULONG = 0;
             let mut St: NTSTATUS = 0;
             if (Len32 as usize) < core::mem::size_of::<WOW64_TBI32>() {
-                if !RetLen32.is_null() {
-                    *RetLen32 = core::mem::size_of::<WOW64_TBI32>() as ULONG;
+                if put_length(core::mem::size_of::<WOW64_TBI32>()) < 0 {
+                    return 0xC0000005u32 as NTSTATUS;
                 }
                 return 0xC0000004u32 as NTSTATUS; /* INFO_LENGTH_MISMATCH */
+            }
+            if Buf32 as usize & 3 != 0 {
+                return MISALIGNED;
             }
             St = NtQueryInformationThread(
                 Thread,
@@ -9403,13 +9460,13 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationThread(a: *mut ULONG) -> NTST
             if St < 0 {
                 return St;
             }
-            (*T32).ExitStatus = T64.ExitStatus;
+            T32.ExitStatus = T64.ExitStatus;
             /* TebBaseAddress must be the 32-bit TEB. Same-process threads:
              * TEB32 = TEB64 + WowTebOffset (the kernel MmCreateTeb slot we
              * already use in Wow64LdrpInitialize). Cross-process handles
              * would need NtReadVirtualMemory; report 0 rather than a 64-bit
              * TEB the guest would misread. */
-            (*T32).TebBaseAddress = 0;
+            T32.TebBaseAddress = 0;
             /* TEB64.ClientId.UniqueProcess is at +0x40 (TEB incomplete here) */
             if T64.UniqueProcess
                 == *((NtCurrentTeb() as PBYTE).offset(0x40 as isize) as *const ULONGLONG)
@@ -9418,19 +9475,18 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationThread(a: *mut ULONG) -> NTST
                 let mut WowOff: LONG = *((T64.TebBaseAddress as ULONG_PTR as PBYTE)
                     .offset(WOW64_TEBSLOT_WOWTEBOFFSET as isize) as *const LONG);
                 if WowOff != 0 {
-                    (*T32).TebBaseAddress =
+                    T32.TebBaseAddress =
                         (T64.TebBaseAddress.wrapping_add(WowOff as ULONGLONG)) as ULONG;
                 }
             }
-            (*T32).UniqueProcess = (T64.UniqueProcess) as ULONG;
-            (*T32).UniqueThread = (T64.UniqueThread) as ULONG;
-            (*T32).AffinityMask = (T64.AffinityMask) as ULONG;
-            (*T32).Priority = T64.Priority;
-            (*T32).BasePriority = T64.BasePriority;
-            if !RetLen32.is_null() {
-                *RetLen32 = core::mem::size_of::<WOW64_TBI32>() as ULONG;
-            }
-            return St;
+            T32.UniqueProcess = (T64.UniqueProcess) as ULONG;
+            T32.UniqueThread = (T64.UniqueThread) as ULONG;
+            T32.AffinityMask = (T64.AffinityMask) as ULONG;
+            T32.Priority = T64.Priority;
+            T32.BasePriority = T64.BasePriority;
+            let Size = core::mem::size_of::<WOW64_TBI32>();
+            St = copy_out(Buf32, core::ptr::addr_of!(T32) as *const c_void, Size as ULONG);
+            return if St < 0 { St } else { put_length(Size) };
         }
 
         9 => {
@@ -9438,10 +9494,13 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationThread(a: *mut ULONG) -> NTST
             let mut Ret64: ULONG = 0;
             let mut St: NTSTATUS = 0;
             if (Len32 as usize) < core::mem::size_of::<ULONG>() {
-                if !RetLen32.is_null() {
-                    *RetLen32 = core::mem::size_of::<ULONG>() as ULONG;
+                if put_length(core::mem::size_of::<ULONG>()) < 0 {
+                    return 0xC0000005u32 as NTSTATUS;
                 }
                 return 0xC0000004u32 as NTSTATUS;
+            }
+            if Buf32 as usize & 3 != 0 {
+                return MISALIGNED;
             }
             St = NtQueryInformationThread(
                 Thread,
@@ -9453,18 +9512,62 @@ unsafe extern "C" fn Wow64Manual_NtQueryInformationThread(a: *mut ULONG) -> NTST
             if St < 0 {
                 return St;
             }
-            *(Buf32 as *mut ULONG) = Addr64 as ULONG;
-            if !RetLen32.is_null() {
-                *RetLen32 = core::mem::size_of::<ULONG>() as ULONG;
-            }
-            return St;
+            let Addr32 = Addr64 as ULONG;
+            let Size = core::mem::size_of::<ULONG>();
+            St = copy_out(Buf32, core::ptr::addr_of!(Addr32) as *const c_void, Size as ULONG);
+            return if St < 0 { St } else { put_length(Size) };
         }
 
-        /* Width-identical info classes: LARGE_INTEGERs / ULONGs only. */
-        1 | 11 | 12 | 14 | 16 => {
+        /* Width-identical info classes: LARGE_INTEGERs, ULONGs and one BOOLEAN. */
+        1 | 11 | 12 | 14 | 16 | 17 => {
             /* 1: ThreadTimes, 11: ThreadPerformanceCount, 12: ThreadAmILastThread,
-             * 14: ThreadPriorityBoost, 16: ThreadIsIoPending */
+             * 14: ThreadPriorityBoost, 16: ThreadIsIoPending, 17: ThreadHideFromDebugger */
             return NtQueryInformationThread(Thread, Class, Buf32, Len32, RetLen32 as PULONG);
+        }
+
+        THREAD_NAME_INFORMATION => {
+            // A UNICODE_STRING with its text behind it: query into a 64-bit buffer, then write the
+            // 32-bit header and the text to the caller's.
+            let Head32 = core::mem::size_of::<WOW64_UNICODE_STRING32_M>() as ULONG;
+            let Head64 = core::mem::size_of::<WOW64_UNICODE_STRING64_M>() as ULONG;
+            // No name is longer than a USHORT can say.
+            let Len64 = if Len32 < Head32 { 0 } else { Head64 + (Len32 - Head32).min(0xFFFF) };
+            let mut Info64: PVOID = core::ptr::null_mut();
+            if Len64 != 0 {
+                Info64 = Wow64pIoctlAlloc(Len64 as SIZE_T);
+                if Info64.is_null() {
+                    return 0xC0000017u32 as NTSTATUS; // STATUS_NO_MEMORY
+                }
+            }
+            let mut Ret64: ULONG = 0;
+            let mut St = NtQueryInformationThread(Thread, Class, Info64, Len64, core::ptr::addr_of_mut!(Ret64));
+            if St >= 0 {
+                let Name64 = &*(Info64 as *const WOW64_UNICODE_STRING64_M);
+                let Text32 = (Buf32 as ULONG_PTR as ULONG).wrapping_add(Head32);
+                let Name32 = WOW64_UNICODE_STRING32_M {
+                    Length: Name64.Length,
+                    MaximumLength: Name64.MaximumLength,
+                    Buffer: if Name64.Length != 0 { Text32 } else { 0 },
+                };
+                St = copy_out(Buf32, core::ptr::addr_of!(Name32) as *const c_void, Head32);
+                if St >= 0 && Name64.Length != 0 {
+                    St = copy_out(
+                        Text32 as ULONG_PTR as PVOID,
+                        (Info64 as *const u8).add(Head64 as usize) as *const c_void,
+                        Name64.Length as ULONG,
+                    );
+                }
+            }
+            if !Info64.is_null() {
+                Wow64pIoctlFree(Info64);
+            }
+            if Ret64 >= Head64 {
+                let Copied = put_length((Ret64 - Head64 + Head32) as usize);
+                if Copied < 0 {
+                    return Copied;
+                }
+            }
+            return St;
         }
 
         _ => {
@@ -10069,6 +10172,9 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
     let mut Remote64: ULONGLONG;
     let mut St: NTSTATUS;
     let mut i: u32;
+    let mut Heap = HeapBlock(core::ptr::null_mut());
+    let mut RuntimeData: PVOID = core::ptr::null_mut();
+    let mut RuntimeDataBytes = 0usize;
 
     /* Where the guest put its own block. */
     St = NtReadVirtualMemory(
@@ -10297,6 +10403,36 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
             } else {
                 0u64
             };
+        /* The handles in it widen too; the copy goes after this block. */
+        let Bytes = Blk64[0xe0] as usize | (Blk64[0xe1] as usize) << 8;
+        if _b != 0 && Bytes != 0 {
+            /* The 32-bit bytes, then room for the wide ones. */
+            Heap.0 = Wow64pIoctlAlloc((Bytes + runtime_data::room(Bytes)) as SIZE_T);
+            if Heap.0.is_null() {
+                return 0xC0000017 as u32 as NTSTATUS; /* STATUS_NO_MEMORY */
+            }
+            St = NtReadVirtualMemory(
+                Process,
+                (_b as ULONG_PTR).wrapping_add(StrBase) as PVOID,
+                Heap.0,
+                Bytes as SIZE_T,
+                &raw mut Done,
+            );
+            if St < 0 {
+                return St;
+            }
+            let Both = core::slice::from_raw_parts_mut(
+                Heap.0 as *mut u8,
+                Bytes + runtime_data::room(Bytes),
+            );
+            let (Narrow, Wide) = Both.split_at_mut(Bytes);
+            RuntimeDataBytes = runtime_data::convert(Narrow, 4, Wide, 8);
+            if RuntimeDataBytes > USHORT::MAX as usize {
+                return 0xC000000D as u32 as NTSTATUS; /* STATUS_INVALID_PARAMETER */
+            }
+            RuntimeData = Wide.as_mut_ptr() as PVOID;
+            Size += RuntimeDataBytes as SIZE_T;
+        }
     }
 
     St = NtAllocateVirtualMemory(
@@ -10313,6 +10449,25 @@ unsafe extern "C" fn Wow64pPublishPeb64Params(
             St,
         );
         return St;
+    }
+
+    if RuntimeDataBytes != 0 {
+        let At = (Remote as *mut u8).wrapping_add(core::mem::size_of_val(&Blk64));
+        /* RuntimeData: Length, MaximumLength, Buffer. */
+        let Length = (RuntimeDataBytes as USHORT).to_le_bytes();
+        Blk64[0xe0..0xe2].copy_from_slice(&Length);
+        Blk64[0xe2..0xe4].copy_from_slice(&Length);
+        Blk64[0xe8..0xf0].copy_from_slice(&(At as ULONGLONG).to_le_bytes());
+        St = NtWriteVirtualMemory(
+            Process,
+            At as PVOID,
+            RuntimeData as PVOID,
+            RuntimeDataBytes as SIZE_T,
+            &raw mut Done,
+        );
+        if St < 0 {
+            return St;
+        }
     }
 
     St = NtWriteVirtualMemory(

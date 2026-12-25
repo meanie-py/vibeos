@@ -1,11 +1,13 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-20): planned; waiting on the i386 kernel retirement.** Owner of the bump: none;
+**Status (2026-12-25): planned; waiting on cut step 7.** Owner of the bump: none;
 the §3a prep is the CRT lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
-- **The blocker has an owner.** The `research` lane owns the i386 kernel retirement, and it resumes once
-  the build-speed results are in (user, 2026-12-20).
-- **Next, before that:** §3a. Branch `rust-1100-prep` (`859c0b467b7`, not landed) has drafts of items 1-4
-  and 6, not built or tested. Item 1's `trim.rs` reader is deferred, and item 5 waits for builds.
+- **The i386 kernel is gone** (`cf86ca76914`, 2026-12-24), but §3b item 7 is not cleared by that: the
+  `-sse,-sse2` flag is still applied to i386 builds (`sdk/lib/rust/.cargo/config.toml:6,25`,
+  `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7, owned with the
+  retirement by the `research` lane (user, 2026-12-20).
+- **§3a:** branch `rust-1100-prep` is on master since `dd14ba05320` (2026-12-20). Item 1's `trim.rs`
+  reader was deferred there, and item 5 waits for builds.
 - **Done when** the bump commit meets §5.
 
 **Written 2026-12-12.** Research only: no build, cargo or rustc run was made to write it.
@@ -114,7 +116,7 @@ Item 5 needs builds, so it waits for the hold to lift.
    `artifact_store.rs`, `cargo_orchestrate.rs` ×2, `artifact_executor.rs:114`,
    `cargo-cell-args.sh:49`, `cells/i386.jsonl` 694 of 711 lines). This tells §3b how big it is.
 
-### 3b. Cleared only by the i386 kernel retirement
+### 3b. Cleared only by the i386 retirement (cut step 7; the kernel itself went on 2026-12-24)
 
 7. **`-C target-feature=-sse,-sse2` on the builtin `i686-pc-windows-gnu`** is a hard error in
    1.100 (measured). The kernel-ish bodies need SSE off, because the i386 kernel does not save XMM
@@ -171,9 +173,8 @@ Item 5 needs builds, so it waits for the hold to lift.
    passes the gate on 1.92 by construction and makes no codegen change. Then item 5, the warning
    delta, in `vibeos-rust1100` after merging master. Fix the sites it finds on 1.92 where they are
    real bugs. Lints that are new in 1.100 cannot fire on 1.92, so record them for the bump commit.
-2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9; owner: `research`, resumes once the
-   build-speed results are in). Its definition of done should
-   include §3b item 7: no `-sse` flag anywhere, `cells/i386.jsonl` regenerated, i386 user-mode
+2. **i386 kernel retirement** (`x64-primary-plan.md`, roadmap §9; owner: `research`). The kernel was
+   deleted on 2026-12-24 (`cf86ca76914`); what is left is cut step 7, which is §3b item 7: no `-sse` flag anywhere, `cells/i386.jsonl` regenerated, i386 user-mode
    green on the WoW64 ladder with SSE2 code generation.
 3. **The bump commit:** the `channel` line, plus whatever lint fixes item 5 queued, plus baseline
    updates justified one by one in the message. Rebuild `vibeos-rust1100` from current master
@@ -198,6 +199,14 @@ Item 5 needs builds, so it waits for the hold to lift.
 - FULL `./vibeos-cli gate` on all three arches, **×3**, on a clean tree, from `--clean` builds
   (incremental output from 1.92 must not mask anything), including the WoW64 ladder on amd64 and
   arm64.
+- Between the first and the second of those gates (lint-rs, 2026-12-24), one whole build from the
+  cache per arch, with the cell cache on, at the gate's commit and with 200G free:
+  `./vibeos-cli build --arch <a> --clean`, then `./vibeos-cli check --strict --scope arch --arch <a>`.
+  Expected: nearly every cell a `cell-cache: hit`, and `scan_import_shadows` green without a
+  "JUDGED ONLY N of M cells" line; that rule can judge a restored cell only if its last real link
+  recorded what it needs, and the first gate links every cell. Until it has passed, the first gate
+  starts from build dirs that didn't exist before, not from `--clean`. Needs lint-rs's
+  `shadows-from-cache` on master; a run with that line goes to lint-rs.
 - The miscompile battery (`rust-toolchain.toml`'s own condition): `scan_ud2`, `scan_captures`,
   `sacred_primitives`, `scan_self_recursive`, `rust_ub_deny` with no new sites, and
   `scan_flex_array_panic`.

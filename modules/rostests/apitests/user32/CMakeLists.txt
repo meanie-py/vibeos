@@ -24,6 +24,7 @@ list(APPEND SOURCE
     GetKeyState.c
     GetMessageTime.c
     GetPeekMessage.c
+    GetScrollBarInfo.c
     GetSetWindowInt.c
     GetSystemMetrics.c
     GetUserObjectInformation.c
@@ -33,14 +34,17 @@ list(APPEND SOURCE
     InitializeLpkHooks.c
     IsServerSideWindow.c
     KbdLayout.c
+    KeyMenu.c
     keybd_event.c
     LoadImage.c
     LoadImageGCC.c
     LookupIconIdFromDirectoryEx.c
+    MenuItemFromPoint.c
     MenuUI.c
     MessageStateAnalyzer.c
     NcPaintRgn.c
     NextDlgItem.c
+    PointArguments.c
     PrivateExtractIcons.c
     RealGetWindowClass.c
     RedrawWindow.c

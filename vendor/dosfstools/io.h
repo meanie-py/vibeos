@@ -62,6 +62,27 @@ void fs_write(off_t pos, int size, void *data);
    starting at POS. If write_immed is zero, the change is added to a list in
    memory. */
 
+#ifdef __REACTOS__
+#define FS_STATE_DIRTY 0x01
+#define FS_STATE_TRIED 0x80	/* ours: a repair has begun. No one else uses the bit. */
+
+NTSTATUS fs_flush(int state_byte);
+
+/* Writes the queued changes. The volume must be locked. state_byte is where the boot sector
+   keeps the two bits above; both are clear once everything is written. After a failure the
+   rest is dropped, and they stay set. */
+
+void fs_safe(int on);
+int fs_risky(void);
+
+/* Repairs queued after fs_safe(1), and until fs_safe(0), lose nothing. fs_risky tells whether
+   any other was queued. */
+
+int fs_changed_from(off_t pos);
+
+/* Whether a queued change reaches past pos. */
+
+#endif
 int fs_close(int write);
 
 /* Closes the filesystem, performs all pending changes if WRITE is non-zero

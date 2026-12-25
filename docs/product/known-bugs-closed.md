@@ -2,6 +2,134 @@
 
 The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap.md`](vibeos-roadmap.md). Entries were moved here **verbatim** on 2026-12-10 (docs audit) when their headline said FIXED / RESOLVED / DONE / CLOSED / RETRACTED, in their original registry order (roughly newest first). Entries the audit found fixed-but-unmarked carry a trailing "Closed by <commit> (verified 2026-12-10)" line. Nothing here is a work item; if one regresses, re-open it by moving it back to the live registry. Line numbers and "entry below/above" references inside the text refer to the old combined file.
 
+- **i386: 0x1E with EIP in no module during CD-ROM arrival (open, seen once 2026-11-08,
+  upstream-sync lane; owner unassigned, storage).** `BUGCHECK 0x1E (0xc0000005, 0x00210292, ...)`
+  with Ebp=8, right after `[MNTMGR] arrival` of the QEMU DVD-ROM and a scsiport "unknown ioctl
+  0x560038"; the stack words that are code point into `cdrom.sys` (+0x75A78, +0x16575) and
+  ntoskrnl+0x2F18D4. Early boot, before any user-mode process, on a k32winetest payload boot
+  (`/tmp/vibeos-cli/20261108-152013-CUO16H-smoke-i386/payload/i386-uefi_serial.log`); the
+  identical media booted clean straight after. A jump through a garbage pointer (EIP 0x210292,
+  Ebp 8), so a corrupt completion routine or dispatch pointer in the cdrom/classpnp path is the
+  first thing to look at. Not investigated.
+  *i386-retirement: moot once the native i386 kernel is removed (kernel-side CD-ROM arrival path).*
+  **Owner:** none. **Plan:** this entry. **Next:** symbolize the cdrom.sys and ntoskrnl stack words from that run. **Done when:** the bad pointer is explained and fixed, or the native i386 kernel retires.
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this: it was seen only on native i386 boot, and the kernel-side CD-ROM arrival path it ran is gone. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+- **A winetest's child processes each hang for 30s on bare i386. OPEN** (2026-09-21).
+  `class.c:1252` spawns `<exe> class <classname>` fifteen times with
+  `bInheritHandles=FALSE` and waits; every wait times out
+  (`winetest_wait_child_process`, 30s each) and is scored as one failure. Reached only by
+  the NATIVE half of the winetest A/B, so it is not a WoW64 bug. Note the child gets no
+  console and no inherited std handles, and winlogon launches the parent
+  `DETACHED_PROCESS` — so before blaming CreateProcess, re-run the native control WITHOUT
+  DETACHED_PROCESS (a console is legal there; the WoW64 guest's console is the CONSRV
+  marshalling entry in this registry). That is a one-line experiment and it also A/Bs the console bug below.
+  *i386-retirement: moot once the native i386 kernel is removed (the native-i386 half only; the WoW64 half is not affected).*
+  **Owner:** none. **Plan:** this entry. **Next:** rerun the native control without
+  `DETACHED_PROCESS`. **Done when:** `class.c:1252` children exit without the 30s timeout, or the
+  entry is closed as moot with the i386 kernel.
+  *Closed 2026-12-25 (docs audit): retired, not fixed. This was the native half of the winetest A/B only; the WoW64 half was never affected. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+- **i386 "session-pool gate" `BAD gate Type=0x80`** (§9.24) — REFRAMED to pushlock-class (stack
+  `_EX_PUSH_LOCK_WAIT_BLOCK.WakeGate`, not session pool); not reproducing, likely closed by the
+  §9.13 WS-pushlock fixes. Re-open only on a live recurrence → GDB watchpoint on the WakeGate byte.
+  *i386-retirement: moot once the native i386 kernel is removed.*
+  **Owner:** none. **Plan:** this entry. **Next:** nothing until a recurrence. **Done when:**
+  closed as not reproducing, at the latest when the native i386 kernel goes.
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this: it never recurred, and only the native i386 kernel showed it. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+- **Idle stealing on i386 loses completion APCs: dead-frame completions (PARKED by
+  decision 2026-12-12, smp-bringup; found 2026-12-10).** `usb-starve` (KiIdleSchedule: an
+  idle CPU takes threads stranded on a busy peer's ready queue) bounced from batch 334 on
+  i386 conformance (gate `20261210-171212-RIVGpb`). It landed in 358 with idle stealing
+  ON for amd64/arm64 and OFF for i386 (documented in i386 `KiIdleLoop`; i386 retires per
+  x64-primary-plan.md).
+  - **What the crashes are.** 0x19 P1=3, 0x1E in `KiDeliverApc`, 0xA in `KiUnwaitThread`
+    at 0x450, and 0x109 are one mechanism. A driver returns a final status, but the
+    completion APC it queued to the caller (IopCompleteRequest) is not delivered before
+    IoCallDriver returns. It runs later, at an unrelated guarded-mutex release
+    (`ExFreePoolWithTag` → `KeReleaseGuardedMutex` → `KiDeliverApc` →
+    `IopCompleteRequest` → `KeSetEvent`). There it sets a UserEvent in the caller's dead
+    frame (`20261212-123952-PQ7B48`), or writes into a freed or reused block (0x19).
+    Field manual: dead-frame completion.
+  - **Evidence.** i386 conformance `--smp 2`, steal re-enabled (throwaway
+    `uaf-i386-repro`), five ×6 runs, diagnostics from `apc-uaf`. `[IO-STRANDED]` (own
+    completion APC still pending after a final status) shows in EVERY crashing round, 1-16
+    reports each. Steal off, it shows 0 times. So does amd64 `--smp 4` ×10 with
+    `SPECIALPOOL=Irp` (`20261212-065928-JZkSWY`), and arm64 `--smp 2` ×3 with steal on
+    (`20261212-142013-6hHyrz`). All 80 stranded APCs were LOCAL inserts on cpu 0 into their
+    own Running thread, with `HalRequestSoftwareInterrupt(APC_LEVEL)` issued. At report
+    time: soft IRQL 0, lazy TPR latch 0, IF=1, the thread unchanged across the call, and
+    KernelApcPending still 1. So no KiDeliverApc ran: the APC self-IPI on cpu 0 (the BSP,
+    which takes the device interrupts) was consumed or lost.
+  - **Checked and faithful to the C:** KiSwapContextExit's APC re-check; every
+    KiSwapContext caller; KiSetThreadSwapBusy at every C site; the steal (locks,
+    NextProcessor); HalpApcInterruptHandler; HalBeginSystemInterrupt's lazy re-queue;
+    ApicRequestSelfInterrupt (DSH_Self); KiDeliverApc. Also fixed on the way: i386
+    `KiSwapContextEntry` read NpxState before the SwapBusy spin, and the steal now skips
+    SwapBusy threads (both in 358).
+  - **Scope.** The self-IPI request (`HalRequestSoftwareInterrupt` →
+    `apic_request_self_interrupt`) is shared by i386 and amd64. The lazy-IRQL path (soft
+    IRQL in `Pcr->Irql`, TPR latched in `Pcr->IRR`, HalBeginSystemInterrupt's re-queue)
+    is i386-only; amd64 keeps IRQL in CR8 and delivers APCs through its own apictrap.S
+    path. arm64's HAL is separate (GIC). So: not reproduced on amd64 `--smp 4` ×10 or arm64
+    `--smp 2` ×3 with steal on. This is not the shared iomgr/ob close path the first triage
+    suspected.
+  - **Next suspect (resume point).** An interrupt on cpu 0 arriving between the APC
+    self-IPI request and its delivery, where the lazy-IRQL spurious path
+    (`HalBeginSystemInterrupt` returning FALSE: EOI, then re-request) or an EOI ordering eats
+    the APC vector. Start from the 0x02000001 data: a local insert with the request issued.
+  - **Tools this left** (`apc-uaf`): `[IO-STRANDED]` with thread/cpu/IF, soft and latched
+    IRQL, and the IRP's IRPTRACE history; `[IO-FREED-QUEUED]` (IoFreeIrp with the APC still
+    queued); `[THREAD-IDENTITY]` across IofCallDriver (IRPTRACE armed); IRPTRACE records the
+    CPU; `SPECIALPOOL=Irp` reaches lookaside IRPs. Under `SPECIALPOOL=Irp` kmtest IoIrp
+    drops 22 → 19 by design (it checks the lookaside allocation flags). Do not put a
+    breadcrumb in `KAPC.SpareLong0`: it is `KTHREAD.KernelTime` through the
+    SuspendApc/SchedulerApc unions.
+  A measurement trap from this hunt: by-hand `vibeos-cli conformance` booted ONE vCPU until
+  `conformance-smp` (356), so the first 9 "clean" rounds and a special-pool "no fire" were
+  void.
+  **Owner:** none (parked by smp-bringup). **Plan:** this entry. **Next:** none while parked; resume from "Next suspect" above if i386 needs idle stealing. **Done when:** the native i386 kernel retires, or i386 conformance `--smp 2` passes with stealing on.
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this ("the native i386 kernel retires"). The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+- **`SHFileOperationW(FO_COPY)` with progress UI crashes on i386 (open, found 2026-10-17,
+  cpp-cluster).** mydocs' drop handler copies the dropped files with `FOF_ALLOWUNDO |
+  FOF_FILESONLY | FOF_MULTIDESTFILES | FOF_NOCONFIRMMKDIR`, so no `FOF_SILENT`, and that makes
+  shell32 create `CLSID_ProgressDialog`. In the i386 modrun guest the pre-flip C and the Rust
+  crash identically, jumping to EIP `0x7f` just after winmm loads its wave/midi drivers (no
+  frames). amd64 and arm64 copy both files. Not mydocs: the same probe drives sendmail's drop
+  (no SHFileOperation) to a pass on every arch. `tools/payloads/modrun/suites/mydocs.yaml`
+  carries it as the `drop-copyui` xfail on i386, which turns into a failure once fixed. (An
+  arm64 hang seen first was the probe's: its redirect named a C: that arm64's media cannot
+  write, so shell32 raised its error box.)
+  Same session: modrun used to start before syssetup's LiveCD COM registration finished (first
+  case of a boot saw `CLSID_ProgressDialog` as REGDB_E_CLASSNOTREG); syssetup now sets
+  `HKLM\SYSTEM\Setup\VibeosRegistrationDone` and modrun waits for it (FIXED).
+  **Owner:** none. **Plan:** this entry. **Next:** find the call that jumps to `0x7f` after winmm loads its drivers. **Done when:** the `drop-copyui` case passes on i386 without its xfail, or the i386 kernel retires.
+  *Closed 2026-12-25 (docs audit): retired, not fixed. Its done-criterion allowed this; the crash was in the native i386 modrun guest, and amd64 and arm64 copied both files. The `drop-copyui` i386 xfail in `tools/payloads/modrun/suites/mydocs.yaml:28` is still there; i386 no longer boots, so it never runs. The native i386 kernel was deleted in `cf86ca76914` (2026-12-24).*
+- **32-bit user32 `msg` and `dialog` crashed reading ANSI text as wide (FIXED 2026-12-24, CRT; `msg`
+  filed 2026-12-23 by research).** c0000005 in `str_len16` (cnt-rust) from DefWindowProcW's
+  WM_NCCREATE, which counts the window's name with wcslen. `msg`: `20261223-101728-u6Vk2E` and
+  `20261223-230842-WeL8UZ`, both after msg.c:16110; `dialog`: both gate runs of the first batch 522.
+  Two ways led there, and both needed the bytes behind a heap block not to be zero:
+  - `dialog`: win32k gave a control's window the wide procedure with the ANSI flag, after
+    SetClassLongPtrA had put the class's procedure back. The procedure now follows the flag.
+  - `msg`, by reading (research), not reproduced: the test's own ANSI procedure calls DefWindowProcW
+    (msg.c:15802). user32's ANSI copies of a message's text now have eight zero bytes behind them,
+    as on Windows 11.
+  Found by putting those copies at the end of a page (`20261224-070827-iGR39D`) and logging the 32-bit
+  callers of a fault, which the WoW64 layer now always does (`[FEX-WOW64C]   callers:`). Test: payload
+  `ctlansi`.
+- **Explorer crashed at a double-click on a desktop icon, showed no context menus, and crashed at the
+  Run box (FIXED 2026-12-24, rpi-bringup; found by research).** On the live CD with and without a
+  logon and on an installed amd64 system, at every double-click. The program started; Explorer
+  died, and without a logon nothing restarted it. Three bugs, each hiding the next, all from C++
+  smart pointers translated with half their effect: the context menu held its shell extensions
+  without a reference (`CDefaultContextMenu.rs`), "Send To" passed its string's resource number as
+  the string (`send_to_menu.rs`), and `InvokeContextMenuCommand` released the menu without clearing
+  the caller's pointer (`CDefView.rs`). At the Run box, autocomplete's worker shared its list's
+  buffer with the list (`CAutoComplete_cpp_h.rs`): Explorer died in 4 of 6 boots before and in none
+  of 12 after. Under page heap, two discs that differ only in that fix: 4 of 4 boots die in
+  `CStringW`'s destructor without it, none of 4 with it. Every test stopped
+  when the desktop appeared, so none saw it; `install-smoke` now opens an icon's menu and
+  double-clicks it, and modrun has `shell32_refs`. Manual: "`CComPtr` operations that lose half of
+  what they do". The other uses of these types: the open entry in `vibeos-roadmap.md`.
 - **i386: services.exe dies of a loader-lock deadlock after `MmMdl` drains memory (CLOSED
   2026-12-22, seen once, filed 2026-12-21 by fex).** Conformance `20261221-093028-GvPhrQ` (`39310caa38a`, smp 2):
   at 480 s, in the boot's only sweep, services.exe (pid 236) raised 0xC0000194

@@ -57,9 +57,11 @@ import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageChops
 
 from tests.qemu import hive_rights, ovmf, setupscreen
 from tests.qemu import vm as vm_mod
@@ -125,6 +127,11 @@ _PAGES_SEEN = {"file-copy", "registry"}
 _PAGES_NOT_ASKED = {"upgrade-repair", "check", "flush"}
 _SMSS = "[SMSS] _main entered"
 _EXPLORER = "[EXPLORER] _tWinMain entered"
+# The Command Prompt's icon on the installed desktop (1024x768), and what its end prints.
+_CMD_ICON = (36, 318)
+_CMD_ENDED = "[EXIT-THR] image=cmd.exe exit_status="
+# A fault that took the shell down, and one that user32 swallowed: the menu then never opens.
+_SHELL_FAULTS = ("Unhandled exception", "Got exception in hooked DefWindowProc")
 # winlogon's HandleLogon, once the shell runs in the user's token, and explorer once the desktop
 # window exists. _EXPLORER alone passed an install whose Administrator was refused their own
 # registry hive, so the desktop was never created (20261223-001503-Zq7ehd).
@@ -249,6 +256,51 @@ def _target_args(disk: Path, boot: bool) -> list[str]:
     # "ide" is the i440fx's PIIX IDE, "sata" the q35's ICH9 AHCI (see _machine): both name
     # their first port ide.0.
     return [*drive, "-device", f"ide-hd,drive=inst,bus=ide.0,unit=0{index}"]
+
+
+# QEMU's log of what arrives at the disk. The guest's own answer proves nothing here: uniata
+# used to report every flush as done and send none.
+_DISK_TRACE = {
+    "ide": ["ide_bus_exec_cmd"],
+    "sata": ["ide_bus_exec_cmd"],
+    "nvme": ["pci_nvme_write", "pci_nvme_flush_ns"],
+    "usb": ["scsi_req_parsed"],
+}
+
+
+def _trace_args() -> list[str]:
+    return [a for event in _DISK_TRACE[_TARGET] for a in ("-trace", event)]
+
+
+def _writes_and_flushes(log: str) -> str:
+    """One letter for each write (w) and flush (f) that QEMU logged, in order."""
+    if _TARGET == "nvme":
+        return "".join(
+            "f" if "pci_nvme_flush_ns" in line else "w"
+            for line in log.splitlines()
+            if "pci_nvme_flush_ns" in line or "pci_nvme_write" in line
+        )
+    if _TARGET == "usb":  # SCSI: WRITE(6/10/16), SYNCHRONIZE CACHE(10/16)
+        kinds = {0x0A: "w", 0x2A: "w", 0x8A: "w", 0x35: "f", 0x91: "f"}
+        codes = [int(c) for c in re.findall(r"scsi_req_parsed .*?command (\d+)", log)]
+    else:  # ATA: WRITE SECTORS/MULTIPLE/DMA, each with its 48-bit form, FLUSH CACHE (EXT)
+        kinds = {c: "w" for c in (0x30, 0x34, 0xC5, 0x39, 0xCA, 0x35, 0x3D, 0x61)}
+        kinds |= {0xE7: "f", 0xEA: "f"}
+        codes = [int(c, 16) for c in re.findall(r"ide_bus_exec_cmd .*?cmd (0x\w+)", log)]
+    return "".join(kinds.get(c, "") for c in codes)
+
+
+def _check_flushes(arch: str, work: Path, stage: str, one_shutdown: bool) -> list[str]:
+    """Flushes reach the disk while the stage works, and one follows its last write."""
+    seen = _writes_and_flushes((work / f"{arch}_qemu.stderr.log").read_text(errors="replace"))
+    print(f"[install] {stage}: {seen.count('w')} writes and {seen.count('f')} flushes at the disk")
+    if "w" not in seen:
+        return [f"{stage}: QEMU's trace {_DISK_TRACE[_TARGET]} shows no write: check its format"]
+    if one_shutdown and "fw" not in seen:
+        return [f"{stage}: text setup sent no flush while it ran"]
+    if one_shutdown and not seen.endswith("f"):
+        return [f"{stage}: the last write was not flushed"]
+    return []
 
 
 def _machine(args: list[str]) -> list[str]:
@@ -392,6 +444,7 @@ def _setup_args(self, work_dir: Path) -> list[str]:
         *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=False),
         *_input_args(),
+        *_trace_args(),
         "-drive",
         f"id=cd0,if=none,format=raw,file={cd if cd.is_file() else _iso(self.arch)},readonly=on",
         "-device",
@@ -413,6 +466,7 @@ def _installed_args(self, work_dir: Path) -> list[str]:
         *_decoy_args(self.disk.parent),
         *_target_args(self.disk, boot=True),
         *_input_args(),
+        *_trace_args(),
         *_vga_args(),
         "-display",
         "none",
@@ -1174,6 +1228,100 @@ def _press(vm: QemuVM, *keys: str) -> None:
         time.sleep(0.05)
 
 
+def _input(vm: QemuVM, *events: dict) -> None:
+    reply = vm.qmp.execute("input-send-event", events=list(events))
+    assert "error" not in reply, f"QMP input-send-event: {reply}"
+    time.sleep(0.03)
+
+
+def _point_at(vm: QemuVM, x: int, y: int, size: tuple[int, int]) -> None:
+    """Put the pointer at (x, y) of a screen of this size, with the mouse or the tablet it has."""
+
+    def move(kind: str, dx: int, dy: int) -> None:
+        axes = (("x", dx), ("y", dy))
+        _input(vm, *({"type": kind, "data": {"axis": a, "value": v}} for a, v in axes))
+
+    if any(m["current"] and m["absolute"] for m in vm.qmp.execute("query-mice")["return"]):
+        move("abs", x * 0x7FFF // size[0], y * 0x7FFF // size[1])
+        return
+    # A mouse only moves by steps, and Windows accelerates large ones: the corner, then small ones.
+    for _ in range(60):
+        move("rel", -40, -40)
+    for _ in range(x // 2):
+        move("rel", 2, 0)
+    for _ in range(y // 2):
+        move("rel", 0, 2)
+
+
+def _click(vm: QemuVM, button: str, times: int = 1) -> None:
+    for _ in range(times):
+        for down in (True, False):
+            _input(vm, {"type": "btn", "data": {"down": down, "button": button}})
+
+
+def _difference(a: Image.Image, b: Image.Image) -> int:
+    """How many pixels differ."""
+    return sum(ImageChops.difference(a, b).convert("L").histogram()[1:])
+
+
+def _wait_for_picture(vm: QemuVM, path: Path, done: Callable[[Image.Image], bool]) -> bool:
+    """Take pictures until `done` accepts one and the screen has settled (but for a clock
+    or a blinking cursor). The last one is in `path`."""
+    end, last = time.monotonic() + 120, None
+    while time.monotonic() < end:
+        vm.screendump(path)
+        with Image.open(path) as picture:
+            now = picture.convert("RGB")
+        if last is not None and done(now) and _difference(last, now) < 500:
+            return True
+        last = now
+        time.sleep(1)
+    return False
+
+
+def _use_desktop(vm: QemuVM, root: Path) -> tuple[str, list[str]]:
+    """Open an icon's menu, then start its program with a double-click and end that. Every other
+    check stops when the desktop appears, and a desktop that died at the first click passed them
+    all. Returns the serial output and what went wrong."""
+    x, y = _CMD_ICON
+    icon = (x - 16, y - 16, x + 16, y + 16)
+    beside = (x + 40, y, x + 200, y + 200)  # the desktop, until a menu or a window covers it
+
+    def changed(picture: Image.Image) -> bool:
+        return _difference(plain.crop(beside), picture.crop(beside)) > 5000
+
+    # The icons come after the shell's marker.
+    if not _wait_for_picture(
+        vm, root / "icons.ppm", lambda p: len(p.crop(icon).getcolors(1024) or []) > 8
+    ):
+        return "", [f"no icon at {_CMD_ICON} of the desktop: {root}/icons.ppm"]
+    with Image.open(root / "icons.ppm") as picture:
+        plain = picture.convert("RGB")
+    _point_at(vm, x, y, plain.size)
+    time.sleep(0.5)
+    problems = []
+    _click(vm, "right")
+    if not _wait_for_picture(vm, root / "icon-menu.ppm", changed):
+        problems.append("a right-click on the Command Prompt icon opened no menu")
+    _press(vm, "esc")
+    if not _wait_for_picture(vm, root / "icon-menu-closed.ppm", lambda p: not changed(p)):
+        problems.append("Esc did not close the icon's menu")
+    _click(vm, "left", times=2)
+    if not _wait_for_picture(vm, root / "icon-opened.ppm", changed):
+        problems.append("a double-click on the Command Prompt icon opened no window")
+    _type(vm, "exit")
+    _press(vm, "ret")
+    try:
+        serial = vm.serial.read_until(_CMD_ENDED, timeout=60)
+    except TimeoutError:
+        serial = vm.serial.partial_output
+        problems.append("the Command Prompt did not end at `exit`")
+    problems += [f"using the desktop: {f!r}" for f in _SHELL_FAULTS if f in serial]
+    if problems:
+        problems.append(f"screenshots: {root}/icon*.ppm\n{serial[-3000:]}")
+    return serial, problems
+
+
 def _log_on_by_password(vm: QemuVM) -> tuple[str, list[str]]:
     """From the Ctrl+Alt+Del notice: a wrong password and an empty one are refused, the right
     one logs on. Returns the serial output and what went wrong."""
@@ -1312,6 +1460,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             problems.append("stage 1: setup did not boot with /IDENODMA")
         _check_decoy(root, "stage 1 (text setup)")
         _check_intx(serial, "stage 1 (text setup)")
+        problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)
@@ -1326,8 +1475,6 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         if failure is not None:
             try:
                 vm.screendump(root / "fail.ppm")
-                from PIL import Image
-
                 Image.open(root / "fail.ppm").save(
                     PROJECT_DIR / "qemu" / f"{arch}_install.png", "PNG"
                 )
@@ -1337,6 +1484,10 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
             more, refused = _log_on_by_password(vm)
             serial += more
             problems += refused
+        if failure is None:
+            more, broken = _use_desktop(vm, root)
+            serial += more
+            problems += broken
         # What the installed system wrote is evidence (its registry, its logs), and a
         # windows-host boot runs on a staged copy that goes with the VM.
         _pause(vm)
@@ -1348,6 +1499,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         problems.append("stage 2: an installed boot ran without /IDENODMA")
     _check_decoy(root, "stage 2 (installed boots)")
     _check_intx(serial, "stage 2 (installed boots)")
+    problems += _check_flushes(arch, root / "installed", "stage 2 (installed boots)", False)
     _check_one_storage_owner(serial, "stage 2 (installed boots)")
     if failure is not None:
         problems.append(

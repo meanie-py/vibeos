@@ -73,7 +73,7 @@ charmap-rust 47
 chcp-rust 1
 chkdsk-rust 6
 cicero-rust 2166
-classpnp-rust 455
+classpnp-rust 437
 clb-rust 9
 cleanmgr-rust 174
 clip-rust 3
@@ -85,7 +85,7 @@ cmd_help-rust 2
 cmlib-rust 122
 cnt-ctype 38
 cnt-difftest 383
-cnt-rust 299
+cnt-rust 301
 cnt-rust-lib 2
 combase-rust 630
 comctl32-rust 2155
@@ -166,7 +166,7 @@ devmgmt-rust 1
 devmgr-rust 462
 dhcpcsvc-rust 163
 dinput-rust 326
-disk-rust 130
+disk-rust 129
 diskpart-rust 143
 dllhost-rust 1
 dmband-rust 58
@@ -235,7 +235,7 @@ format-rust 8
 framebuf-rust 24
 framedyn-rust 353
 freeldr-cargo 2
-freeldr-rust 1105
+freeldr-rust 1063
 fs_rec-rust 41
 fsrtl-rust 218
 fstub-rust 122
@@ -251,7 +251,7 @@ gendib-difftest 13
 generictable 51
 getopt-rust 16
 getuname-rust 2
-hal-rust 1057
+hal-rust 868
 handle 6
 hdaudbus-rust 66
 hdwwiz-rust 21
@@ -301,11 +301,11 @@ kbdlayouts-cargo 1
 kbdlayouts-rust 907
 kbswitch-rust 64
 kd-rust 62
-kd64-rust 153
+kd64-rust 133
 kdbg-rust 167
 kdcom-rust 9
 kdcom-serial-rust 22
-kdgdb-rust 80
+kdgdb-rust 76
 kdstub-rust 1
 kdvm-rust 21
 ke-inlines 92
@@ -413,8 +413,8 @@ mstask-rust 122
 mstsc-rust 32
 msutb-rust 2081
 msv1_0-rust 72
-msvcrt-crt-rust 1356
-msvcrt-difftest 697
+msvcrt-crt-rust 1358
+msvcrt-difftest 701
 msvcrt-scanf-difftest 43
 msvcrt-seh-difftest 19
 msvcrt-sys 1
@@ -465,7 +465,7 @@ ntkrnl-sys 833
 ntlanman-rust 17
 ntmarta-rust 29
 ntobjshex-rust 527
-ntoskrnl-rust 2305
+ntoskrnl-rust 2110
 ntoskrnl-vista-rust 4
 ntoskrnl_vista-rust 41
 ntpow-difftest 1
@@ -513,7 +513,7 @@ processr-rust 9
 profmap-rust 3
 progman-rust 70
 propsys-rust 113
-ps-rust 321
+ps-rust 315
 psapi-rust 34
 pstorec-rust 28
 qcap-rust 426
@@ -522,7 +522,7 @@ qmgr-rust 162
 quartz-rust 1320
 query-rust 7
 qwave-rust 12
-ramdisk-rust 43
+ramdisk-rust 44
 random 4
 rapps-rust 1786
 rapps_com-rust 2
@@ -530,6 +530,7 @@ rasadhlp-rust 7
 rasapi32-rust 60
 rasdlg-rust 9
 rasman-rust 7
+reactos-link 2
 reactos-rust 82
 recyclebin-rust 391
 reg-rust 86
@@ -582,8 +583,9 @@ schedsvc-rust 23
 schtasks-rust 18
 scrnsave-rust 8
 scrrun-rust 323
+scsi-sense 17
 scsidisk-rust 4
-scsiport-rust 158
+scsiport-rust 160
 sdbinst-rust 21
 sdhc-rust 44
 se-rust 263
@@ -692,7 +694,7 @@ ufatx-rust 1
 uiautomationcore-rust 780
 umandlg-rust 17
 umpnpmgr-rust 131
-uniata-rust 295
+uniata-rust 297
 uniprefix 20
 unorm-rust 7
 updspapi-rust 3
@@ -710,7 +712,7 @@ usbport-rust 328
 usbstor-rust 103
 usbuhci-rust 92
 usbxhci-rust 108
-user32-rust 2059
+user32-rust 2061
 user32-wsprintf-rust 13
 user32_optional_vista-rust 54
 user32_vista-rust 5
@@ -725,11 +727,11 @@ uxtheme-rust 260
 va-slots-rust 2
 varargs-rust 16
 vbscript-rust 885
-vdm-rust 19
 verifier-rust 9
 version-rust 44
 vf-rust 4
-vfatlib-rust 21
+vfatlib-difftest 4
+vfatlib-rust 28
 vfatxlib-rust 10
 vioblk-rust 58
 virtdisk-rust 15
@@ -749,7 +751,7 @@ wevtapi-rust 17
 where-rust 21
 whoami-rust 17
 whois-rust 5
-win32k-rust 5651
+win32k-rust 5650
 win32macros-rust 91
 win32u-rust 1
 windowscodecs-rust 1570
@@ -793,7 +795,7 @@ wmisvc-rust 5
 wmiutils-rust 79
 wmvcore-rust 327
 wordpad-rust 141
-wow64-rust 1140
+wow64-rust 1144
 wow64cpu-rust 10
 wowx64-rust 72
 wpprecorder-rust 14

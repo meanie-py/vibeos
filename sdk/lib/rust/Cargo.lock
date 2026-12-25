@@ -1306,6 +1306,7 @@ dependencies = [
  "drvtrace-shim",
  "ntkrnl-sys",
  "panic-common",
+ "scsi-sense",
  "strsafe-rust",
 ]
 
@@ -3227,6 +3228,7 @@ dependencies = [
  "kernel-safety",
  "ntkrnl-sys",
  "panic-common",
+ "scsi-sense",
  "strsafe-rust",
  "win32macros-rust",
 ]
@@ -10703,6 +10705,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "scsi-sense"
+version = "0.1.0"
+
+[[package]]
 name = "scsidisk-rust"
 version = "0.1.0"
 
@@ -13328,6 +13334,13 @@ name = "vf-rust"
 version = "0.1.0"
 dependencies = [
  "ntkrnl-sys",
+]
+
+[[package]]
+name = "vfatlib-difftest"
+version = "0.1.0"
+dependencies = [
+ "cc",
 ]
 
 [[package]]

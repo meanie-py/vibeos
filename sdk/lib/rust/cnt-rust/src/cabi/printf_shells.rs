@@ -88,6 +88,51 @@ pub unsafe extern "C" fn _vsnwprintf(
     sxprintf::<2>(buffer as *mut u8, count, |s| wstreamout(s, format, argptr))
 }
 
+/// `int _vsnwprintf_s(wchar_t*, size_t size, size_t count, const wchar_t*, va_list)`. Text cut
+/// at `count`, or at the buffer's end when `count` is `_TRUNCATE`, is kept and gives -1; text
+/// that does not fit otherwise empties the buffer.
+#[cfg(feature = "ntdll-errno")]
+#[no_mangle]
+pub unsafe extern "C" fn _vsnwprintf_s(
+    buffer: *mut u16,
+    size: usize,
+    count: usize,
+    format: *const u16,
+    argptr: *mut u8,
+) -> i32 {
+    if buffer.is_null() && size == 0 && count == 0 && !format.is_null() {
+        return 0;
+    }
+    if buffer.is_null() || size == 0 || format.is_null() {
+        if !buffer.is_null() && size != 0 {
+            *buffer = 0;
+        }
+        *_errno() = 22; // EINVAL
+        return -1;
+    }
+    let room = count.min(size);
+    let n = _vsnwprintf(buffer, room, format, argptr);
+    if n >= 0 && (n as usize) < size {
+        // All of it fitted; _vsnwprintf leaves the terminator off when it filled `room`.
+        *buffer.add(n as usize) = 0;
+        return n;
+    }
+    if count == usize::MAX {
+        *buffer.add(size - 1) = 0;
+    } else if count < size {
+        *buffer.add(count) = 0;
+    } else {
+        *buffer = 0;
+        *_errno() = 34; // ERANGE
+    }
+    -1
+}
+
+#[cfg(feature = "ntdll-errno")]
+extern "C" {
+    fn _errno() -> *mut i32;
+}
+
 /// `int __cdecl vswprintf(wchar_t*, const wchar_t*, va_list)`: the `_CRT_NON_CONFORMING_SWPRINTFS`
 /// form vswprintf.c builds (no count), so `count = INT_MAX` and `_cnt` wraps to -2 as described
 /// above.

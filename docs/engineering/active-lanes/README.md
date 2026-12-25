@@ -13,7 +13,7 @@ plan wins.
 
 | Lane | Now | Docs |
 |---|---|---|
-| `research` (also `win11-flip`) | Build speed (the cell cache). Then the **i386 kernel retirement**, which it owns and resumes once the build-speed results are in (user, 2026-12-20). Also the rest of the Windows 11 API surface | [research-win11.md](research-win11.md), [x64-primary-plan.md](x64-primary-plan.md) (the retirement), [../modern-windows-compat-roadmap.md](../modern-windows-compat-roadmap.md), [../winref.md](../winref.md) |
+| `research` (also `win11-flip`) | Build speed (the cell cache). It owns the **i386 kernel retirement** (user, 2026-12-20): the kernel, HAL, boot path and drivers are deleted (`cf86ca76914`, 2026-12-24); cut step 7 (SSE2 for i386 user mode, the last nightly use) is left. Also the rest of the Windows 11 API surface | [research-win11.md](research-win11.md), [x64-primary-plan.md](x64-primary-plan.md) (the retirement), [../modern-windows-compat-roadmap.md](../modern-windows-compat-roadmap.md), [../winref.md](../winref.md) |
 | `lint-rs` | Tooling in Rust; next the C-era build tools, pefixup first | [tooling-rust-plan.md](tooling-rust-plan.md), [rustconv-usage-inventory.md](rustconv-usage-inventory.md) and [rustconv-fix-root-causes.md](rustconv-fix-root-causes.md) (inputs to its rustconv item) |
 | `smp-bringup` | SMP stability: per-CPU (PRCB) pinning, then the multi-core soak | [smp-bringup.md](smp-bringup.md), [archived quest](../archive/smp-bringup-quest.md) |
 | `wow64-amd64` (the `fex` session) | 32-bit and x64 guests on both hosts; the syswow64 gaps | [wow64-plan.md](wow64-plan.md), [../wow64-x64-guest-design.md](../wow64-x64-guest-design.md), [../wow64-guest-set-plan.md](../wow64-guest-set-plan.md) |
@@ -53,8 +53,8 @@ DIFF or FAULT).
   [../archive/shell32-com-plan.md](../archive/shell32-com-plan.md), whose HANDOFF names each
   leftover item's new owner).
 - `i386-apic-hal` (Phase A landed 2026-07-16 — APIC is now the i386 default HAL, legacy
-  PIC behind `--hal-pic`; doc graduated to [../i386-apic-hal-plan.md](../i386-apic-hal-plan.md);
+  PIC behind `--hal-pic`; doc graduated to [../archive/i386-apic-hal-plan.md](../archive/i386-apic-hal-plan.md), archived when the i386 HAL was deleted on 2026-12-24;
   Phase B lives on in [smp-bringup-quest.md](../archive/smp-bringup-quest.md)).
-- `stable-toolchain` (program landed 2026-07-12 — tree is on pinned stable; the one
-  sanctioned nightly cell is the i386 kernel's `-Z build-std` softfloat, which retires with
-  the wow64 lane. Doc graduated to [../stable-toolchain-plan.md](../stable-toolchain-plan.md)).
+- `stable-toolchain` (program landed 2026-07-12 — tree is on pinned stable; the i386 kernel's
+  `-Z build-std` softfloat cells went with that kernel on 2026-12-24 (`cf86ca76914`); the one
+  nightly use left is the i386 spec stubs, until i386 user mode may assume SSE2. Doc graduated to [../stable-toolchain-plan.md](../stable-toolchain-plan.md)).

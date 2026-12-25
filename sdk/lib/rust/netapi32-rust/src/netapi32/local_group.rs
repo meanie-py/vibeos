@@ -2062,7 +2062,7 @@ pub unsafe extern "system" fn NetLocalGroupGetMembers(
                     core::ptr::null_mut()
                 },
                 &raw mut (*EnumContext).ServerHandle,
-                (0x10 | 0x20) as u32, // SAM_SERVER_CONNECT | SAM_SERVER_LOOKUP_DOMAIN
+                (SAM_SERVER_CONNECT | SAM_SERVER_LOOKUP_DOMAIN) as u32,
                 core::ptr::null_mut(),
             );
             if Status < 0 {

@@ -10,6 +10,8 @@
 
 #define WIN32_NO_STATUS
 #include <stdio.h>
+#include <errno.h>
+#include <stdlib.h>
 #include <tchar.h>
 #include <pseh/pseh2.h>
 #include <ndk/mmfuncs.h>
@@ -91,6 +93,28 @@ START_TEST(sprintf)
     EndSeh(STATUS_ACCESS_VIOLATION);
 #else
     EndSeh(STATUS_SUCCESS);
+#endif
+
+#ifdef TEST_MSVCRT
+    /* Windows 11's msvcrt (32-bit and 64-bit) refuses %n in every size: -1, EINVAL, the text
+     * before it written, nothing stored. It has no export to allow it. */
+    {
+        static const char *Formats[] = { "%s%n", "%s%hn", "%s%hhn", "%s%lln" };
+        unsigned i;
+
+        for (i = 0; i < _countof(Formats); i++)
+        {
+            __int64 Count = 0x0123456781234567LL;
+
+            Buffer[0] = 0;
+            *_errno() = 0;
+            Length = sprintf(Buffer, Formats[i], "test", &Count);
+            ok(Length == -1, "%u: got %d\n", i, Length);
+            ok(*_errno() == EINVAL, "%u: errno %d\n", i, *_errno());
+            ok(Count == 0x0123456781234567LL, "%u: stored %I64x\n", i, Count);
+            ok_str(Buffer, "test");
+        }
+    }
 #endif
 
     /* some basic formats */

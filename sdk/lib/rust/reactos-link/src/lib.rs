@@ -27,6 +27,7 @@ use std::sync::{Arc, Mutex};
 
 mod cmake_config;
 mod ccdb_shard;
+mod small_workspace;
 mod workspace_inputs;
 
 /// One link argument for THIS link: `rustc-link-arg`, or `rustc-link-arg-bin=<bin>=`
@@ -355,6 +356,18 @@ const ARM64_ARCH_DEFINES: &[(&str, Option<&str>)] = &[
     ("__aarch64__", None),
 ];
 
+/// The date that `__DATE__` and `__TIME__` give in everything this cell compiles. The build
+/// sets the commit's date, which no cell keys on: netkvm.sys, the one module that uses it,
+/// was other bytes at every commit, and a cached copy named another commit's date.
+///
+/// The build tells ccache to overlook these two macros (`CCACHE_SLOPPINESS=time_macros`), so it
+/// would hand back an object that holds the date of whichever commit compiled it first. Without
+/// that, only a source that uses them is keyed on the date; every other one hits as before.
+fn fix_compile_date() {
+    env::set_var("SOURCE_DATE_EPOCH", "0");
+    env::set_var("CCACHE_SLOPPINESS", "");
+}
+
 fn arch_cfg(target_arch: &str) -> ArchCfg {
     match target_arch {
         "x86" => ArchCfg {
@@ -636,7 +649,9 @@ impl Linker {
     /// build-std; builtin targets use stable/precompiled std. Arch is taken from
     /// `CARGO_CFG_TARGET_ARCH` (x86 / x86_64 / aarch64).
     pub fn new(target_spec: &str) -> Linker {
+        small_workspace::leave();
         let target_arch = env::var("CARGO_CFG_TARGET_ARCH").expect("CARGO_CFG_TARGET_ARCH");
+        fix_compile_date();
         let arch = arch_cfg(&target_arch);
         let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
         // sdk/lib/rust/<crate> → repo root is 4 levels up.
@@ -2113,9 +2128,9 @@ impl Linker {
         // compiler under the user-mode siblings.)
         let kernel_build_std = kernel && self.target.is_json();
         let mut cmd = if kernel_build_std {
-            Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            small_workspace::cargo(&self.repo_root, env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         } else {
-            Command::new("cargo")
+            small_workspace::cargo(&self.repo_root, "cargo")
         };
         cmd.arg(if staticlib { "rustc" } else { "build" })
             .arg("--release")

@@ -315,7 +315,13 @@ static void check_fat_state_bit(DOS_FS * fs, void *b)
 	    printf("0x41: ");
 	    if (print_fat_dirty_state() == '1') {
 		b32->reserved3 &= ~FAT_STATE_DIRTY;
+#ifdef __REACTOS__
+		fs_safe(1);
+#endif
 		fs_write(0, sizeof(*b32), b32);
+#ifdef __REACTOS__
+		fs_safe(0);
+#endif
 	    }
 	}
     } else {
@@ -325,7 +331,13 @@ static void check_fat_state_bit(DOS_FS * fs, void *b)
 	    printf("0x25: ");
 	    if (print_fat_dirty_state() == '1') {
 		b16->reserved2 &= ~FAT_STATE_DIRTY;
+#ifdef __REACTOS__
+		fs_safe(1);
+#endif
 		fs_write(0, sizeof(*b16), b16);
+#ifdef __REACTOS__
+		fs_safe(0);
+#endif
 	    }
 	}
     }

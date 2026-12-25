@@ -1161,7 +1161,6 @@
   sdk/lib/rust/kd-rust/src/kdps2kbd.rs:
   sdk/lib/rust/kd-rust/src/kdterminal.rs:
   sdk/lib/rust/kd64-rust/src/amd64/kdx64.rs:
-  sdk/lib/rust/kd64-rust/src/i386/kdx86.rs:
   sdk/lib/rust/kd64-rust/src/kdapi.rs:
   sdk/lib/rust/kd64-rust/src/kdprint.rs:
   sdk/lib/rust/kdbg-rust/src/kdb.rs:
@@ -1204,7 +1203,6 @@
   sdk/lib/rust/se-rust/src/token.rs:
   sdk/lib/rust/se-rust/src/tokencls.rs:
   sdk/lib/rust/se-rust/src/tokenlif.rs:
-  sdk/lib/rust/vdm-rust/src/vdmexec.rs:
   sdk/lib/rust/wmi-rust/src/etw.rs:
   sdk/lib/rust/wmi-rust/src/guidobj.rs:
   sdk/lib/rust/wmi-rust/src/smbios.rs:
