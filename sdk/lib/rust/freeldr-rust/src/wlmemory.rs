@@ -291,8 +291,6 @@ pub unsafe extern "C" fn WinLdrSetupMemoryLayout(LoaderBlock: PLOADER_PARAMETER_
     // Found dropped by `rustconv.live_arm_audit`.
     #[cfg(debug_assertions)]
     {
-        #[cfg(target_arch = "x86")]
-        crate::winldr_i386::MempDump();
         #[cfg(target_arch = "x86_64")]
         crate::winldr_amd64::MempDump();
         #[cfg(target_arch = "aarch64")]

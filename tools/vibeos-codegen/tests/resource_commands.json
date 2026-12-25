@@ -1,10 +1,4 @@
 {
-  "hal-i386": {
-    "family": "hal",
-    "module": "hal",
-    "arch": "i386",
-    "sha256": "eab2022ff102ba002d028da5f69652e9a3160fcf243394a2579fea1e69270ba1"
-  },
   "ntdll-i386": {
     "family": "ntdll",
     "module": "ntdll",
@@ -41,12 +35,6 @@
     "arch": "arm64",
     "sha256": "4bdd884ea567aec99fddb210767ccbe09ff2474c8f78877370f0386302cf4367"
   },
-  "ntoskrnl-i386": {
-    "family": "ntoskrnl",
-    "module": "ntoskrnl",
-    "arch": "i386",
-    "sha256": "f05c72112fb8cb6ec1b14cc81d7915f0d73fad45334db7446d6619519d41193b"
-  },
   "ntoskrnl-amd64": {
     "family": "ntoskrnl",
     "module": "ntoskrnl",
@@ -58,12 +46,6 @@
     "module": "ntoskrnl",
     "arch": "arm64",
     "sha256": "65546625feaa99c845310139e3d0f143c8101bb7c18196e2ccf7cf85b61a55d6"
-  },
-  "win32k-i386": {
-    "family": "win32k",
-    "module": "win32k",
-    "arch": "i386",
-    "sha256": "a58f24ab04e7f657994fe4975257332f5ef16f7e4f79bc0e4fe6f9f25ace465b"
   },
   "win32k-amd64": {
     "family": "win32k",

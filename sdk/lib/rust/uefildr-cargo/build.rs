@@ -57,18 +57,6 @@ fn main() {
     // through libfreeldr_rust_uefi.a — no .S, no reactos-link .asm() here.
     let (target_json, entry, image_base, alignment): (&str, &str, Option<u64>, u64) =
         match arch.as_str() {
-            "x86" => {
-                // libmini_hal.a DROP-TEST 2026-06-20 — its Rust HAL impl is a
-                // direct cargo sibling (.rust_lib("hal-rust",["minihal"]) below).
-                // The cmake asm-half (systimer.S → _HalpCalibrateStallExecution@0)
-                // is INERT: complete offline residue across ALL uefildr i686 rlibs
-                // (incl hal-rust[minihal]) = 0 — nothing references it. Empirical
-                // UEFI-boot is the oracle.
-                // libs.push("hal/halx86/minihal/libmini_hal.a");
-                // uefiasm.S + i386trap.S flipped to Rust global_asm!
-                // (freeldr-rust/uefiasm.rs + loader_asm.rs) — no asm left here.
-                ("i686-kernel.json", "_EfiEntry", Some(0x0040_0000), 0x200)
-            }
             "x86_64" => {
                 // uefiasm.S + misc.S flipped to Rust global_asm!
                 // (freeldr-rust/uefiasm.rs + loader_asm.rs) — no asm left here.

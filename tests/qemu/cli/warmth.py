@@ -58,6 +58,11 @@ def worktree_tree(repo: Path) -> str:
     return _call("worktree_tree", repo=repo)
 
 
+def test_tree_name(repo: Path) -> str:
+    """The name a test tree is stamped with: in a gate, the one the gate gave its tree."""
+    return _call("test_tree_name", repo=repo)
+
+
 def record(repo: Path, arch: str) -> str:
     """Leave a receipt for a SUCCESSFUL build of `arch`. Returns the tree it names."""
     return _call("record", repo=repo, arch=arch)

@@ -632,17 +632,17 @@ def test_stamp_roundtrip(tmp_path: Path):
 
 @pytest.fixture
 def staleness_repo(tmp_path: Path, monkeypatch) -> Path:
-    """A git repo with a fake build-i386/livecd.iso + sdk/lib/rust source, so
+    """A git repo with a fake build-amd64/livecd.iso + sdk/lib/rust source, so
     check_staleness() can be exercised against real make_stamp output."""
     r = tmp_path / "repo"
     (r / "sdk" / "lib" / "rust").mkdir(parents=True)
-    (r / "build-i386").mkdir()
+    (r / "build-amd64").mkdir()
     (r / "docs").mkdir()
     (r / "sdk" / "lib" / "rust" / "x.rs").write_text("fn k(){}\n")
     (r / "docs" / "readme.md").write_text("hi\n")
-    (r / "build-i386" / "livecd.iso").write_bytes(b"ISO-CONTENT-v1")
+    (r / "build-amd64" / "livecd.iso").write_bytes(b"ISO-CONTENT-v1")
     # Model the real repo: build-*/ is gitignored. Without this the fixture's own STAMP
-    # (written into build-i386/ after the commit) shows up as an untracked file and moves
+    # (written into build-amd64/ after the commit) shows up as an untracked file and moves
     # every fingerprint between make_stamp and check_staleness — which is why these tests
     # never matched tier 1 and reached the tier-2 path at all. They passed only because the
     # oracle down there was blind and called everything "clean-diff (non-build change)".
@@ -662,61 +662,61 @@ def staleness_repo(tmp_path: Path, monkeypatch) -> Path:
 
 
 def test_staleness_fresh_cold(staleness_repo: Path):
-    s = provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1)
-    s.write(staleness_repo / "build-i386")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    s = provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1)
+    s.write(staleness_repo / "build-amd64")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale and not v.warm, v.reasons
 
 
 def test_staleness_warm_flag(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=False, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=False, ts=1).write(
+        staleness_repo / "build-amd64"
     )
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and v.warm, "warm build must be fresh-but-flagged"
 
 
 def test_staleness_rust_source_change_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "sdk" / "lib" / "rust" / "x.rs").write_text("fn k(){ /*edit*/ }\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale and not v.fresh
     assert any("rust source changed" in r for r in v.reasons), v.reasons
 
 
 def test_staleness_doc_change_is_clean_diff(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "docs" / "readme.md").write_text("changed doc\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh, f"a doc-only change must not be stale: {v.reasons}"
     assert any("clean-diff" in r for r in v.reasons)
 
 
 def test_staleness_media_missing(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
-    (staleness_repo / "build-i386" / "livecd.iso").unlink()
-    v = provenance.check_staleness(staleness_repo, "i386")
+    (staleness_repo / "build-amd64" / "livecd.iso").unlink()
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.media_missing and v.stale
 
 
 def test_staleness_media_swapped_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     # rebuild media out of band (content changes) without touching git
-    (staleness_repo / "build-i386" / "livecd.iso").write_bytes(b"ISO-CONTENT-v2-different")
+    (staleness_repo / "build-amd64" / "livecd.iso").write_bytes(b"ISO-CONTENT-v2-different")
     # fingerprint still matches (no git change) -> tier-1 says fresh; this is the
     # documented limitation (media swapped with zero source change is rare). The
     # real guard is: a source change escalates and re-hashes media. Verify the
     # escalation path catches a swap WHEN source also moved:
     (staleness_repo / "sdk" / "lib" / "rust" / "x.rs").write_text("fn k(){ }\n// e\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
@@ -5124,11 +5124,11 @@ def test_cohab_cargo_output_missing_is_stale(cohab_repo: Path):
 
 
 def test_staleness_c_source_change_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "thing.c").write_text("int f(void){return 2;}\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale and not v.fresh, v.reasons
     assert any("build source changed" in r for r in v.reasons), v.reasons
 
@@ -5152,11 +5152,11 @@ def test_staleness_lint_baseline_change_is_not_stale(staleness_repo: Path):
     (bl / "some_scanner.txt").write_text("accepted finding A\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "baseline")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (bl / "some_scanner.txt").write_text("accepted finding A\naccepted finding B\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
 
 
@@ -5173,15 +5173,15 @@ def test_staleness_pytest_module_edit_is_not_stale(staleness_repo: Path):
     (t.parent / "cli" / "archcfg.py").write_text("X = 1\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "tests")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     t.write_text("def test_a(): pass\ndef test_b(): pass\n")
     (t.parent / "vm.py").write_text("X = 2\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
     (t.parent / "cli" / "archcfg.py").write_text("X = 2\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, "archcfg is harness code that shapes the media, not a test module"
 
 
@@ -5192,11 +5192,11 @@ def test_staleness_cohab_census_rerecord_is_not_stale(staleness_repo: Path):
     census.write_text("ntoskrnl/lpc/reply.c\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "census")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     census.write_text("ntoskrnl/lpc/reply.c\nntoskrnl/lpc/send.c\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
 
 
@@ -5207,41 +5207,41 @@ def test_staleness_other_tools_source_still_stale(staleness_repo: Path):
     (t / "helper.c").write_text("int h(void){return 1;}\n")
     _git(staleness_repo, "add", "-A")
     _git(staleness_repo, "commit", "-qm", "tools src")
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (t / "helper.c").write_text("int h(void){return 2;}\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
     assert any("build source changed" in r for r in v.reasons), v.reasons
 
 
 def test_staleness_cmake_change_is_stale(staleness_repo: Path):
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "CMakeLists.txt").write_text("# retarget\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
 def test_staleness_spec_change_is_stale(staleness_repo: Path):
     """A .spec is neither Rust nor C, and it changes the DLL's export table."""
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "thing.spec").write_text("@ stdcall g()\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
 def test_staleness_untracked_c_file_is_stale(staleness_repo: Path):
     """A brand-new, never-committed source still changes the build."""
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "dll" / "win32" / "thing" / "extra.c").write_text("int g(void){return 0;}\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
 
 
@@ -5249,11 +5249,11 @@ def test_staleness_old_stamp_without_build_hash_is_loud_not_clean(staleness_repo
     """A stamp written before build_src_hash existed cannot answer the question. It must
     say so, not read as clean — an absent field defaulting to "" that compares equal to
     nothing is the same silent-guess shape this whole fix is about."""
-    s = provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1)
+    s = provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1)
     s.build_src_hash = ""  # simulate a pre-existing stamp
-    s.write(staleness_repo / "build-i386")
+    s.write(staleness_repo / "build-amd64")
     (staleness_repo / "docs" / "readme.md").write_text("force tier 2\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.stale, v.reasons
     assert any("predates build-source fingerprinting" in r for r in v.reasons), v.reasons
 
@@ -5262,12 +5262,12 @@ def test_staleness_doc_change_still_clean_diff(staleness_repo: Path):
     """The must-NOT-fire half: docs are excluded, so a docs-only delta stays FRESH. The
     gate's docs-only fast path depends on this, and an over-broad build-relevant set would
     quietly turn every doc edit into a full rebuild."""
-    provenance.make_stamp(staleness_repo, "i386", cold=True, ts=1).write(
-        staleness_repo / "build-i386"
+    provenance.make_stamp(staleness_repo, "amd64", cold=True, ts=1).write(
+        staleness_repo / "build-amd64"
     )
     (staleness_repo / "docs" / "readme.md").write_text("changed doc\n")
     (staleness_repo / "notes.md").write_text("top-level markdown\n")
-    v = provenance.check_staleness(staleness_repo, "i386")
+    v = provenance.check_staleness(staleness_repo, "amd64")
     assert v.fresh and not v.stale, v.reasons
 
 
@@ -6712,9 +6712,9 @@ def test_probe_present_in_media_reports_nothing_missing(tmp_path):
     from tests.qemu.cli import provenance
 
     _fake_media(
-        tmp_path, "build-i386/livecd.iso", b"\x00" * 100 + b"[MMGUARD] hi\x00" + b"\xff" * 50
+        tmp_path, "build-amd64/livecd.iso", b"\x00" * 100 + b"[MMGUARD] hi\x00" + b"\xff" * 50
     )
-    assert provenance.probes_missing_from_media(tmp_path, "i386", ["[MMGUARD]"]) == []
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", ["[MMGUARD]"]) == []
 
 
 def test_probe_absent_from_media_is_reported_with_the_mtime_and_the_stakes(tmp_path):
@@ -6722,8 +6722,8 @@ def test_probe_absent_from_media_is_reported_with_the_mtime_and_the_stakes(tmp_p
     image, and the old check looked at the module."""
     from tests.qemu.cli import provenance
 
-    _fake_media(tmp_path, "build-i386/livecd.iso", b"a boot image with no probe in it")
-    reasons = provenance.probes_missing_from_media(tmp_path, "i386", ["[KSTACK]"])
+    _fake_media(tmp_path, "build-amd64/livecd.iso", b"a boot image with no probe in it")
+    reasons = provenance.probes_missing_from_media(tmp_path, "amd64", ["[KSTACK]"])
     assert len(reasons) == 1
     assert "[KSTACK]" in reasons[0]
     assert "0 times" in reasons[0]
@@ -6749,22 +6749,22 @@ def test_probe_straddling_a_read_boundary_is_still_found(tmp_path):
 
     chunk = 8 << 20
     body = b"\x00" * (chunk - 4) + b"[MMGUARD]" + b"\x00" * 16
-    _fake_media(tmp_path, "build-i386/livecd.iso", body)
-    assert provenance.probes_missing_from_media(tmp_path, "i386", ["[MMGUARD]"]) == []
+    _fake_media(tmp_path, "build-amd64/livecd.iso", body)
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", ["[MMGUARD]"]) == []
 
 
 def test_missing_media_file_is_named_rather_than_silently_passing(tmp_path):
     from tests.qemu.cli import provenance
 
-    reasons = provenance.probes_missing_from_media(tmp_path, "i386", ["[MMGUARD]"])
+    reasons = provenance.probes_missing_from_media(tmp_path, "amd64", ["[MMGUARD]"])
     assert reasons and "does not exist" in reasons[0]
 
 
 def test_no_literals_requested_is_a_no_op_not_a_failure(tmp_path):
     from tests.qemu.cli import provenance
 
-    assert provenance.probes_missing_from_media(tmp_path, "i386", []) == []
-    assert provenance.probes_missing_from_media(tmp_path, "i386", ["  "]) == []
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", []) == []
+    assert provenance.probes_missing_from_media(tmp_path, "amd64", ["  "]) == []
 
 
 def test_rglob_stable_collects_native_tree_without_following_sibling_links(tmp_path: Path):

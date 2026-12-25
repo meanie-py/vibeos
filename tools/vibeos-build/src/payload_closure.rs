@@ -682,10 +682,11 @@ fn system32_twins(root: &Path, build: &Path) -> Result<Vec<PathBuf>> {
     let servers = registered_com_servers(root)?;
     let only64 = sixty_four_bit_only(root)?;
     let twinned = |leaf: &str| {
-        leaf.ends_with(".exe")
-            || leaf.ends_with(".com")
-            || servers.contains(leaf)
-            || (TWINNED_MODULES.iter().any(|s| leaf.ends_with(s)) && !only64.contains_key(leaf))
+        !only64.contains_key(leaf)
+            && (leaf.ends_with(".exe")
+                || leaf.ends_with(".com")
+                || servers.contains(leaf)
+                || TWINNED_MODULES.iter().any(|s| leaf.ends_with(s)))
     };
     let all64 = system32_entries(root, "amd64", |_| true)?;
     if let Some(stale) = only64.keys().find(|n| !n.ends_with('/') && !all64.contains_key(*n)) {
@@ -1164,6 +1165,21 @@ mod tests {
                 build.join("dll/win32/wsock32/wsock32.dll")
             ]
         );
+        // The kernel is a program by its name, and has no i386 build.
+        let kernel = (
+            "reactos/system32/ntoskrnl.exe",
+            "cell:ntoskrnl/ntoskrnl.exe",
+        );
+        media(root, "amd64", &[&amd64[..], &[kernel]].concat());
+        assert!(system32_twins(root, &build)
+            .unwrap_err()
+            .contains("ntoskrnl.exe"));
+        fs::write(
+            root.join(ONLY64),
+            "wow64.dll the WoW64 layer\nntoskrnl.exe the kernel\n",
+        )
+        .unwrap();
+        assert_eq!(system32_twins(root, &build).unwrap().len(), 2);
         // A listed name the amd64 media no longer ships is stale.
         fs::write(root.join(ONLY64), "wow64.dll the WoW64 layer\ngone.dll was removed\n").unwrap();
         assert!(system32_twins(root, &build).unwrap_err().contains("gone.dll"));

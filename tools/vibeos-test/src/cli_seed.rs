@@ -655,7 +655,11 @@ fn provision_then(repo: &Path, arch: &str, root: &Path, store: &Path, released: 
     discard_partial(repo, arch)?;
     let light: Vec<&str> = ARCHES.into_iter().filter(|a| headers_only(repo, a)).collect();
     if let Some(have) = trees(repo, arch)?.first().filter(|_| !light.contains(&arch)) {
-        return Err(format!("{} already exists; --seed only starts a build that is not there", have.display()));
+        return Err(format!(
+            "{} already exists; --seed only starts a build that is not there. To start over: \
+             rm -rf build-{arch} {TARGETS}/{{body-storage,cell-link}}-v1-{arch}-*",
+            have.display()
+        ));
     }
     let held = lock(root, arch)?;
     steps.did("prepare");

@@ -7,8 +7,8 @@
 # (process? thread? freed slab?).
 #
 # Tuned for KMODE_EXCEPTION_NOT_HANDLED (0x1E), where this tree raises with
-# Param2 = fault PC and Param3 = KTRAP_FRAME pointer on ALL three arches
-# (amd64 ke/amd64, i386 ke/i386/exp.rs, arm64 ke/arm64/stubs.rs). Other stop
+# Param2 = fault PC and Param3 = KTRAP_FRAME pointer on both kernel arches
+# (amd64 ke/amd64, arm64 ke/arm64/stubs.rs). Other stop
 # codes fall back to printing the bug args and stop short.
 
 import gdb

@@ -13,7 +13,7 @@ const INPUTS: &[SourceSet] = &[
         "fnclass-island",
         &["sdk/lib/rust/kmdf-sys/src"],
         &[],
-        &["types_i386.rs"],
+        &["types_amd64.rs"],
     ),
 ];
 const NOLINT: &str = "nolint: fnclass-cc";
@@ -31,7 +31,7 @@ fn kmdf_pfn_re() -> &'static Regex {
     static R: OnceLock<Regex> = OnceLock::new();
     R.get_or_init(|| {
         crate::regexes::cached(
-            r#"pub type (?:PFN_|EVT_)(\w+) = ::core::option::Option<unsafe extern "system""#,
+            r#"pub type (?:PFN_|EVT_)(\w+)\s*=\s*::core::option::Option<\s*unsafe extern "system""#,
         )
         .unwrap()
     })
@@ -108,7 +108,7 @@ fn classed_declarations(
         }
     }
     for &file in rust {
-        if file.path == Path::new("sdk/lib/rust/kmdf-sys/src/types_i386.rs") {
+        if file.path == Path::new("sdk/lib/rust/kmdf-sys/src/types_amd64.rs") {
             for capture in kmdf_pfn_re().captures_iter(&file.text) {
                 classes.insert(format!("EVT_{}", &capture[1]));
             }
@@ -149,7 +149,7 @@ fn run_scan(c: &Corpus) -> Vec<(String, usize, String, String, String)> {
         .sources("fnclass-rust")
         .filter(|f| f.path.extension().is_some_and(|ext| ext == "rs"))
         .collect();
-    let island = Path::new("sdk/lib/rust/kmdf-sys/src/types_i386.rs");
+    let island = Path::new("sdk/lib/rust/kmdf-sys/src/types_amd64.rs");
     if !rust_files.iter().any(|f| f.path == island) {
         if let Some(file) = c.file(island) {
             rust_files.push(file);
@@ -280,7 +280,7 @@ mod tests {
                         .into(),
                 ),
                 SourceFile::new(
-                    "sdk/lib/rust/kmdf-sys/src/types_i386.rs".into(),
+                    "sdk/lib/rust/kmdf-sys/src/types_amd64.rs".into(),
                     "pub type PFN_WDF_IO_QUEUE_IO_READ = ::core::option::Option<unsafe extern \"system\" fn()>;\n"
                         .into(),
                 ),

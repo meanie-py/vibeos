@@ -91,3 +91,6 @@ echo "=== done ==="
 # normalization that the next regeneration of any other crate silently undoes.
 _isl_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 python3 "${_isl_dir}/../../../../tools/rustconv/normalize_island_abi.py" --apply "${_isl_dir}"
+
+# The i386 island was only the witness: drivers have no i386 build.
+rm -f "${_isl_dir}/src/bindgen_i386.rs"

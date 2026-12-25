@@ -58,32 +58,32 @@ def project(tmp_path):
             path = put(root, f".build-tools/llvm-mingw/bin/{triple}-w64-mingw32-{tool}", compiler)
             path.chmod(0o755)
     for source in [
-        "hal/halx86/pic/halpic.rc",
         "ntoskrnl/ntoskrnl.rc",
         "win32ss/win32k.rc",
         "dll/ntdll/def/ntdll.rc",
         "dll/ntdll/nt_0600/ntdll_vista.rc",
     ]:
         put(root, source, "resource source")
-    put(root, "build-i386/sdk/include/reactos/mc/bugcodes.rc", "message resource")
-    put(root, "build-i386/sdk/include/reactos/mc/bugcodes.bin", "message bytes")
-    put(root, "build-i386/sdk/include/reactos/mc/unrelated.bin", "do not stage")
+    put(root, "build-amd64/sdk/include/reactos/mc/bugcodes.rc", "message resource")
+    put(root, "build-amd64/sdk/include/reactos/mc/bugcodes.bin", "message bytes")
+    put(root, "build-amd64/sdk/include/reactos/mc/unrelated.bin", "do not stage")
     return root
 
 
 def test_binary_write_check_stale_and_stdout(project):
     target = project / "output.res"
-    result = run(project, "hal-res", "--arch", "i386", "--output", target)
+    generate = ["win32k-res", "--arch", "amd64", "--output", target]
+    result = run(project, *generate)
     assert result.returncode == 0, result.stderr
     assert target.read_bytes() == b"\0RESOURCE\0"
     stamp = target.stat().st_mtime_ns
-    assert run(project, "hal-res", "--arch", "i386", "--output", target).returncode == 0
+    assert run(project, *generate).returncode == 0
     assert target.stat().st_mtime_ns == stamp
-    assert run(project, "hal-res", "--arch", "i386", "--output", target, "--check").returncode == 0
+    assert run(project, *generate, "--check").returncode == 0
     target.write_bytes(b"stale")
-    assert run(project, "hal-res", "--arch", "i386", "--output", target, "--check").returncode == 1
+    assert run(project, *generate, "--check").returncode == 1
     assert target.read_bytes() == b"stale"
-    result = run(project, "hal-res", "--arch", "i386", "--stdout")
+    result = run(project, "win32k-res", "--arch", "amd64", "--stdout")
     assert result.returncode == 0 and result.stdout == b"\0RESOURCE\0", result.stderr
 
 
@@ -91,22 +91,22 @@ def test_binary_write_check_stale_and_stdout(project):
     "body", ["raise SystemExit(7)", "pass", "Path(sys.argv[-1]).write_bytes(b'')"]
 )
 def test_failed_or_empty_generation_never_replaces_output(project, body):
-    compiler = project / ".build-tools/llvm-mingw/bin/i686-w64-mingw32-windres"
+    compiler = project / ".build-tools/llvm-mingw/bin/x86_64-w64-mingw32-windres"
     compiler.write_text(
         "#!/usr/bin/env python3\nimport sys\nfrom pathlib import Path\n" + body + "\n"
     )
     target = put(project, "precious.res", "precious")
-    result = run(project, "hal-res", "--arch", "i386", "--output", target)
+    result = run(project, "win32k-res", "--arch", "amd64", "--output", target)
     assert result.returncode == 2, result.stderr
     assert target.read_text() == "precious"
 
 
 def test_kernel_message_sidecars_are_staged(project):
-    result = run(project, "ntoskrnl-res", "--arch", "i386", "--stdout")
+    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--stdout")
     assert result.returncode == 0, result.stderr
     assert result.stdout == b"\0RESOURCE\0"
-    (project / "build-i386/sdk/include/reactos/mc/bugcodes.rc").unlink()
-    result = run(project, "ntoskrnl-res", "--arch", "i386", "--stdout")
+    (project / "build-amd64/sdk/include/reactos/mc/bugcodes.rc").unlink()
+    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--stdout")
     assert result.returncode == 2 and b"bugcodes.rc" in result.stderr
 
 
@@ -121,29 +121,29 @@ def test_later_arch_failure_leaves_all_destinations_untouched(project):
 
 
 def test_foreign_generated_include_is_rejected(project, tmp_path):
-    build = project / "build-i386"
+    build = project / "build-amd64"
     foreign = tmp_path / "other-lane-build"
     build.rename(foreign)
     build.symlink_to(foreign, target_is_directory=True)
-    result = run(project, "hal-res", "--arch", "i386", "--stdout")
+    result = run(project, "win32k-res", "--arch", "amd64", "--stdout")
     assert result.returncode == 2 and b"generated include resolves outside" in result.stderr
 
 
 def test_foreign_message_sidecar_is_rejected(project, tmp_path):
-    sidecar = project / "build-i386/sdk/include/reactos/mc/bugcodes.bin"
+    sidecar = project / "build-amd64/sdk/include/reactos/mc/bugcodes.bin"
     sidecar.unlink()
     sidecar.symlink_to(put(tmp_path, "other-lane/bugcodes.bin", "foreign"))
-    result = run(project, "ntoskrnl-res", "--arch", "i386", "--stdout")
+    result = run(project, "ntoskrnl-res", "--arch", "amd64", "--stdout")
     assert result.returncode == 2 and b"message sidecar resolves outside" in result.stderr
 
 
 @pytest.mark.parametrize(
     "args",
     [
-        ["hal-res"],
-        ["hal-res", "--arch", "arm64"],
+        ["win32k-res"],
+        ["ntoskrnl-res", "--arch", "i386"],
         ["ntdll-res", "--arch", "invalid"],
-        ["win32k-res", "--arch", "i386", "--module", "ntdll"],
+        ["win32k-res", "--arch", "amd64", "--module", "ntdll"],
         ["ntdll-res", "--arch", "i386", "--module", "invalid"],
     ],
 )

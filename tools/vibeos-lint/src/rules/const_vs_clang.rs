@@ -2547,6 +2547,10 @@ static DIGESTS: LazyLock<crate::facts_store::Memo> = LazyLock::new(Default::defa
 
 /// Shared-store namespace of clang probe diagnostics.
 const NS_PROBE: &str = "clang-probe-v1";
+/// Answers that stopped at a header not found, with the inputs `missing_header_inputs` finds.
+/// `NS_PROBE` still holds some that did not record the header with the bad `#include`.
+const NS_MISSING: &str = "clang-probe-missing-v1";
+const NOT_FOUND: &str = "file not found";
 
 /// clang's diagnostics for one probe, from the fleet-shared facts store when the same probe
 /// (compiler bytes, command, working dir and probe text, root-normalised) ran anywhere and
@@ -2596,10 +2600,13 @@ fn probe_stderr(
     }
     let key = fs_::hex(hasher.finalize());
     if share {
-        if let Some(hit) = fs_::get_memo(&store, NS_PROBE, &key, root, Some(&DIGESTS)) {
-            if let Some(text) = hit.as_str() {
-                CACHE_HITS.fetch_add(1, Ordering::Relaxed);
-                return Ok(text.replace("<root>", &here));
+        for ns in [NS_PROBE, NS_MISSING] {
+            let hit = fs_::get_memo(&store, ns, &key, root, Some(&DIGESTS));
+            if let Some(text) = hit.as_ref().and_then(|h| h.as_str()) {
+                if ns == NS_MISSING || !text.contains(NOT_FOUND) {
+                    CACHE_HITS.fetch_add(1, Ordering::Relaxed);
+                    return Ok(text.replace("<root>", &here));
+                }
             }
         }
     }
@@ -2612,42 +2619,76 @@ fn probe_stderr(
         .map_err(|e| format!("{}: {e}", args[0]))?;
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     if share {
-        let mut found = fs_::Discovered::default();
-        let abs = |f: &str| crate::modules::normalize(&cwd.join(f));
-        match std::fs::read_to_string(&deps) {
-            Ok(d) => {
-                for f in make_deps(&d) {
-                    let p = abs(&f);
-                    if !p.starts_with(&dir.0) {
-                        found.add_file_memo(root, &p, &DIGESTS);
-                    }
-                }
+        // At a header not found clang writes no dependency list: ask for it separately.
+        let missing = stderr.contains(NOT_FOUND);
+        let inputs = if missing {
+            missing_header_inputs(&args, &probe, &deps, &cwd)
+        } else {
+            std::fs::read_to_string(&deps).ok().map(|d| {
+                let files = make_deps(&d);
+                files
+                    .iter()
+                    .map(|f| crate::modules::normalize(&cwd.join(f)))
+                    .collect()
+            })
+        };
+        // Without the list the answer is not stored.
+        if let Some(inputs) = inputs {
+            let mut found = fs_::Discovered::default();
+            for p in inputs.iter().filter(|p| !p.starts_with(&dir.0)) {
+                found.add_file_memo(root, p, &DIGESTS);
             }
-            // No dependency list: clang stopped at a fatal error (a header not found). The
-            // answer then depends on the TU and on which NAMES the include directories
-            // hold, so those listings are what it is checked against.
-            Err(_) => {
-                if let Some(tu) = source.lines().next().and_then(|l| l.split('"').nth(1)) {
-                    found.add_file_memo(root, &abs(tu), &DIGESTS);
-                }
-                for a in &args {
-                    if let Some(d) = a.strip_prefix("-I").or_else(|| a.strip_prefix("-isystem")) {
-                        if !d.is_empty() {
-                            found.add_listing(root, &abs(d), &DIGESTS);
-                        }
-                    }
-                }
-            }
+            let ns = if missing { NS_MISSING } else { NS_PROBE };
+            let _ = fs_::put(&store, ns, &key, &found, serde_json::json!(norm(&stderr)));
         }
-        let _ = fs_::put(
-            &store,
-            NS_PROBE,
-            &key,
-            &found,
-            serde_json::json!(norm(&stderr)),
-        );
     }
     Ok(stderr)
+}
+
+/// What an answer that stopped at a header not found depends on: every file the preprocessor
+/// reads when it takes missing headers for empty (`-M -MG`, which lists those by the name in
+/// the `#include`), and for a missing name every place it could turn up.
+fn missing_header_inputs(
+    args: &[String],
+    probe: &Path,
+    deps: &Path,
+    cwd: &Path,
+) -> Option<Vec<PathBuf>> {
+    let kept = args[1..]
+        .iter()
+        .filter(|a| *a != "-fsyntax-only" && *a != "-MD");
+    let out = Command::new(&args[0])
+        .args(kept)
+        .args(["-M", "-MG"])
+        .current_dir(cwd)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let abs = |f: &str| crate::modules::normalize(&cwd.join(f));
+    let (read, missing): (Vec<String>, Vec<String>) =
+        make_deps(&std::fs::read_to_string(deps).ok()?)
+            .into_iter()
+            .partition(|f| abs(f).is_file());
+    let mut all: Vec<PathBuf> = read.iter().map(|f| abs(f)).collect();
+    let mut dirs: BTreeSet<PathBuf> = all
+        .iter()
+        .filter(|f| *f != probe)
+        .filter_map(|f| f.parent().map(Path::to_path_buf))
+        .collect();
+    for (i, a) in args.iter().enumerate() {
+        for flag in ["-I", "-isystem", "-iquote", "-idirafter"] {
+            if let Some(d) = a.strip_prefix(flag) {
+                let d = if d.is_empty() { args.get(i + 1)? } else { d };
+                dirs.insert(abs(d));
+            }
+        }
+    }
+    for m in &missing {
+        all.extend(dirs.iter().map(|d| crate::modules::normalize(&d.join(m))));
+    }
+    Some(all)
 }
 
 /// The prerequisites of a make-format dependency file (`t.o: a.c b.h \` ...).
@@ -4104,9 +4145,9 @@ rcvprobe.cpp:8:5: error: implicit instantiation of undefined template 'rcv_show<
     }
 
     /// Probe diagnostics are shared across lanes by content: identical bytes at another root
-    /// hit; a header rewritten at the same size misses; a fatal "not found" answer is
-    /// checked against the include directory's listing. Real clang. (Each scenario has its
-    /// own root: a run memoises digests, as a lint run's inputs do not change.)
+    /// hit; a header rewritten at the same size misses; a "not found" answer is asked
+    /// again once the header turns up or its `#include` goes. Real clang. (Each scenario has
+    /// its own root: a run memoises digests, as a lint run's inputs do not change.)
     #[test]
     fn probe_diagnostics_shared_by_content_across_lanes() {
         let t = std::env::temp_dir().join(format!("cvc-share-{}", std::process::id()));
@@ -4162,12 +4203,19 @@ rcvprobe.cpp:8:5: error: implicit instantiation of undefined template 'rcv_show<
         let (missing, runs) = probe(&lane("d", None));
         assert!(runs == 1 && missing.contains("not found"), "{missing}");
         assert_eq!(probe(&lane("e", None)).1, 0, "same missing header: hit");
-        let f = lane("f", None);
-        std::fs::write(f.join("inc/other.h"), "").unwrap();
+        let gone = "#include <sub/gone.h>\nstruct S { int a; };\n";
+        let (bad, runs) = probe(&lane("f", Some(gone)));
+        assert!(runs == 1 && bad.contains(NOT_FOUND), "{bad}");
+        assert_eq!(probe(&lane("g", Some(gone))).1, 0, "same bad include: hit");
+        let found = lane("h", Some(gone));
+        std::fs::create_dir_all(found.join("inc/sub")).unwrap();
+        std::fs::write(found.join("inc/sub/gone.h"), "").unwrap();
+        assert_eq!(probe(&found), (first.clone(), 1), "the header is there now");
+        let fixed = lane("i", Some("struct S { int a; };\n\n"));
         assert_eq!(
-            probe(&f).1,
-            1,
-            "a new name in an include dir re-runs a fatal probe"
+            probe(&fixed),
+            (first, 1),
+            "the header no longer includes it"
         );
         std::env::remove_var("VIBEOS_LINT_FACTS_DIR");
         let _ = std::fs::remove_dir_all(&t);

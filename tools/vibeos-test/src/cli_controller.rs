@@ -36,6 +36,11 @@ pub(crate) fn arch_build(arch: &str) -> Result<Value> {
                 "base/applications/network/nettest/nettest.exe", "boot/bootdata/system",
             ],
         }),
+        // i386 has no kernel, so its `livecd` target is the user-mode files and no image.
+        "i386" => json!({
+            "arch": "i386", "ninja_targets": ["livecd"], "ninja_targets_optional": [],
+            "needs_mkramdisk": false, "boot_media_rel": "", "staged_bins_rel": [],
+        }),
         x86 => json!({
             "arch": x86, "ninja_targets": ["livecd"], "ninja_targets_optional": [],
             "needs_mkramdisk": false, "boot_media_rel": format!("build-{x86}/livecd.iso"),

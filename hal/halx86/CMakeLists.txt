@@ -12,49 +12,13 @@ include_directories(
 # ============================================================================
 # The HAL is fully translated to Rust (sdk/lib/rust/hal-rust). The runtime
 # hal.dll link, and hal-rust itself, are now built by the cargo link
-# (add_cargo_kernel_dll → reactos-link, ModuleKind::KernelDll); FreeLDR's
-# loader-time mini-HAL Rust is built by the loaders' own cargo links
-# (.rust_lib("hal-rust", ["minihal"])). So the former cmake scaffolding —
+# (add_cargo_kernel_dll → reactos-link, ModuleKind::KernelDll). So the former cmake scaffolding —
 # the `rust_hal` / `rust_hal_mini` custom_commands (built hal-rust on the
 # standard user target), the `add_hal` function, and the per-flavor
 # lib_hal_<component> OBJECT libs (generic/acpi/apic/legacy/pic.cmake) — is
 # all retired: nothing consumed it after the cutover + the hal-mini flip.
 # (Those component .cmake files remain on disk as cohabitation history.)
-#
-# `mini_hal` (minihal/, the systimer.S asm half of FreeLDR's mini-HAL) stays —
-# the freeldr loaders still reuse libmini_hal.a.
-
-if(ARCH STREQUAL "i386")
-    add_subdirectory(minihal)
-
-    # i386 hal.dll link inputs the cargo build reuses beyond the common leaf
-    # libs: libchkstk.a + the cnt-rust cohabitation twin libcntpr_rust.a (the
-    # cnt-rust MATH-TIERC flip moved strnlen/wcsnlen into the Rust twin, so the
-    # C liblibcntpr.a references them undefined — same as amd64); the self-hosted
-    # pic-flavor asm (file-track so an edit re-invokes the opaque cargo link);
-    # and the checked-in pic/halpic.rc resource.
-    # File-track the self-hosted flavor asm so an edit re-invokes the opaque
-    # cargo link. The DEFAULT i386 flavor is now APIC (apic/apictrap.S +
-    # apic/tsccal.S); the legacy PIC escape hatch (-DVIBEOS_PIC_HAL=ON) assembles
-    # a different set (generic/systimer.S + generic/trap.S + pic/pic.S) — track
-    # THAT set instead, matching hal-cargo/build.rs's VIBEOS_PIC_HAL asm switch.
-    if(VIBEOS_PIC_HAL)
-        set(_HAL_I386_FLAVOR_ASM
-            ${CMAKE_CURRENT_SOURCE_DIR}/generic/systimer.S
-            ${CMAKE_CURRENT_SOURCE_DIR}/generic/trap.S
-            ${CMAKE_CURRENT_SOURCE_DIR}/pic/pic.S)
-    else()
-        set(_HAL_I386_FLAVOR_ASM
-            ${CMAKE_CURRENT_SOURCE_DIR}/apic/apictrap.S
-            ${CMAKE_CURRENT_SOURCE_DIR}/apic/tsccal.S)
-    endif()
-    set(HAL_CARGO_EXTRA_DEPENDS
-        chkstk
-        rust_cnt ${CMAKE_BINARY_DIR}/sdk/lib/crt/libcntpr_rust.a
-        ${_HAL_I386_FLAVOR_ASM}
-        ${CMAKE_SOURCE_DIR}/sdk/lib/rust/hal-cargo/data/hal-i386.rc.res)
-
-elseif(ARCH STREQUAL "amd64")
+if(ARCH STREQUAL "amd64")
 
     # amd64 hal.dll link adds the cnt-rust cohabitation twin (libcntpr_rust.a,
     # custom target rust_cnt) and the apic-flavor asm; no chkstk, no resource.
@@ -71,8 +35,8 @@ endif()
 # The final hal.dll link is driven by cargo (hal-cargo's build.rs → reactos-link,
 # ModuleKind::KernelDll). The cargo build reuses the cmake-built leaf libs
 # (cntpr/setjmp/arbiter/pseh/memcmp + the per-arch extras above), self-hosts the
-# HAL asm + the ntoskrnl import lib + (i386) the resource, and builds hal-rust
-# itself (BODY_CRATE, on the i686/x86_64-kernel target). There is exactly ONE
+# HAL asm + the ntoskrnl import lib, and builds hal-rust
+# itself (BODY_CRATE). There is exactly ONE
 # hal.dll (the halacpi/halapic/halaacpi names are install aliases).
 # spec2def(... ADD_IMPORTLIB) stays — ntoskrnl/ntkrnlmp import hal's exports.
 spec2def(hal.dll ../hal.spec ADD_IMPORTLIB)

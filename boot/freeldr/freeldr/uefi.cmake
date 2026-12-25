@@ -37,12 +37,11 @@ list(APPEND UEFILDR_ARC_SOURCE
 # ============================================================================
 # It was the freeldr C+asm aggregate library uefildr.efi linked. Every freeldr
 # C unit is now Rust (UEFILDR_ARC/BOOTLIB/BOOTMGR/NTLDR are all empty/Rust
-# above), and its only remaining content — the per-arch asm (uefiasm.S +
-# i386:i386trap.S + amd64:misc.S) — is now assembled DIRECTLY by reactos-link
+# above), and its only remaining content — the per-arch asm (amd64's misc.S) — is now assembled DIRECTLY by reactos-link
 # from uefildr-cargo's build.rs `.asm()` (those files only ever needed asm.inc,
 # resolved via a minimal 2-dir include set, not freeldr's 30-include env). With
 # nothing left to compile, the aggregate library is gone: uefildr-cargo links
-# libfreeldr_rust_uefi.a + the shared leaf libs + (i386) mini_hal directly, and
+# libfreeldr_rust_uefi.a + the shared leaf libs directly, and
 # the reactos-link-assembled asm objects replace libuefifreeldr_common.a.
 # (BIOS freeldr.sys was pruned, so nothing else consumed this asm.)
 
@@ -85,8 +84,8 @@ set(UEFILDR_EXTRA_DEPENDS
     ${FREELDR_BLRTL_SOURCES}
     # source files reactos-link now compiles directly (file-track so `ninja
     # uefildr` re-invokes cargo when they change — reactos-link's per-input
-    # cargo:rerun-if-changed then re-runs the link). uefiasm.S/i386trap.S/misc.S
-    # are no longer here: flipped to Rust global_asm! (freeldr-rust/uefiasm.rs +
+    # cargo:rerun-if-changed then re-runs the link). misc.S
+    # is no longer here: flipped to Rust global_asm! (freeldr-rust/uefiasm.rs +
     # loader_asm.rs), tracked via the BODY_CRATE glob below.
     # freeldr-rust body is now built by uefildr-cargo itself (reactos-link
     # .rust_staticlib) — tracked via add_cargo_module's BODY_CRATE below, not a
@@ -102,14 +101,6 @@ set(UEFILDR_EXTRA_DEPENDS
     # redundant second copy of cport_rust), so the cmake `cportlib` target dep
     # is dropped too.
     ${FREELDR_CPORT_RUST_SOURCES})
-if(ARCH STREQUAL "i386")
-    # mini_hal stays a dep (systimer.S asm → libmini_hal.a, still reused). Its
-    # Rust impl (hal-rust minihal) is now built by uefildr-cargo (reactos-link
-    # .rust_lib) — file-track its sources instead of the cmake libhal_rust_mini.a.
-    list(APPEND UEFILDR_EXTRA_DEPENDS
-        mini_hal ${FREELDR_HAL_MINI_SOURCES})
-endif()
-
 # KIND efi → post-link strips .rossym + --strip-all (matches the old
 # add_executable POST_BUILD). NO_CD → uefildr.efi is embedded into the efisys
 # boot image by boot/boot_images.cmake (which references its path directly),

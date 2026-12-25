@@ -637,8 +637,8 @@ pub unsafe extern "system" fn KeSynchronizeExecution(
     let mut OldIrql: KIRQL = 0;
     KeRaiseIrql((*Interrupt).SynchronizeIrql, core::ptr::addr_of_mut!(OldIrql));
 
-    /* The interrupt's own spinlock, exactly as i386 (ke/i386/irqobj.rs:596) and
-     * amd64 (ke/amd64/interrupt.c:249) do. Raising IRQL alone excludes this CPU's
+    /* The interrupt's own spinlock, exactly as amd64
+     * (ke/amd64/interrupt.c:249) does. Raising IRQL alone excludes this CPU's
      * ISR but not another CPU's, so without this KeSynchronizeExecution provides
      * no mutual exclusion at all once the SMP kernel runs — and IoInterrupt
      * asserts the lock is held from inside the synchronized routine. */

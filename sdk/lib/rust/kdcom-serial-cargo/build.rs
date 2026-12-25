@@ -22,7 +22,6 @@ fn main() {
     let rc_defines: &[&str] = &["WINVER=0x502", "_WIN32_WINNT=0x502"];
 
     let (target_json, entry, image_base): (&str, &str, u64) = match arch.as_str() {
-        "x86" => ("i686-kernel.json", "___ImageBase", 0x0001_0000),
         "x86_64" => ("x86_64-pc-windows-gnu", "__ImageBase", 0x0001_0000),
         other => panic!("kdcom-serial-cargo: unsupported arch {other} (i386/amd64 only)"),
     };

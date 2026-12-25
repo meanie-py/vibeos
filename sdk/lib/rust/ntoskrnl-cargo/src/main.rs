@@ -6,8 +6,8 @@
 //!
 //! `#![no_main]` skips the `_start` / `WinMain` glue cargo would otherwise
 //! emit.
-//! Empty bin shell — the real entry point is `_KiSystemStartup@4` in
-//! `ntoskrnl-rust/src/ke/i386/kiinit.rs`. Cargo requires a `main.rs` to
+//! Empty bin shell — the real entry point is `KiSystemStartup` in
+//! `ntoskrnl-rust/src/ke/<arch>/`. Cargo requires a `main.rs` to
 //! drive the link, but it's never executed; the linker's `-entry` flag
 //! (set by `build.rs`) routes execution to the kernel asm/Rust entry
 //! point. `libkernel_rust.a` (linked by `build.rs`) provides everything
