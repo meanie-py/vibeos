@@ -1015,7 +1015,7 @@ and CPU slots are released when the processes end. `--dry-run` lists what it wou
 cannot be combined with pids, `--stale`, `--overdue` or `--all`, which select QEMUs. A
 process in this worktree's build mount that belongs to no build is reported and left alone.
 
-### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim]`
+### `prune [--apply] [--self] [--only WT...] [--exclude WT...] [--wait-minutes N] [--idle-hours N] [--retain-gib N] [--trim] [--share]`
 Reclaim disk by GC'ing **idle worktrees' build-`<arch>`/ + Rust target dirs**, the tools'
 own cargo trees (`.cache/<tool>/{target,test-target}`, not vibeos-bench's) included.
 Build trees are ephemeral scratch — the shared cache rehydrates a pruned tree
@@ -1071,6 +1071,15 @@ and any run a kept run's summary.json names (a gate's per-arch children). Only
 `<ts>-<tag>-<command>` dirs are candidates. Failures that matter are already in the
 durable farm (`preserve_failure`), so like `--trim` it needs no quiet fleet or pinned
 owner; the kill switch still stops it. Dry-run unless `--apply`.
+
+`--share` deletes nothing: byte-identical files from 16 KiB up use the same disk blocks from
+then on, across the worktrees, the seeds and the artifact store (two trees: 17.8 GiB in 71 s,
+2026-12-25). It finds them by content, and the kernel compares them again itself (FIDEDUPERANGE)
+while it holds both, so a file being written is left alone; contents, dates and permissions stay,
+and neither ninja nor cargo notices. Safe on live lanes; with `--apply` it refuses to start and stops while a gate or a landing runs, and waits while the load is
+above 2 per CPU. It prints the worktrees it leaves out, the savings by file size and place, and
+writes every group of identical files to `/tmp/vibeos-cli/share-blocks.jsonl`. `--only` and
+`--exclude` work as for `--trim`; with `--only`, the seeds and the store are left out too.
 
 `--trim` is the other half: it cuts every tree's cargo target back to what its
 build can still read, so a lane's target dir stops growing past its ~32 G fresh
