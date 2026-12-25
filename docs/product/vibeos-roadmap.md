@@ -2840,6 +2840,32 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   **Next:** log pins longer than one view during a smoke; a fix needs a BCB that spans views.
   **Done when:** CcPinRead_drv.c:662 passes.
 
+- **A flush or a write-through doesn't reach every disk (OPEN, from reading the drivers, 2026-12-24).**
+  uniata, NVMe and virtio disks flush; for uniata that was counted at QEMU's disk. Still open:
+  - Write-through: classpnp sets the ForceUnitAccess bit, and uniata, NVMe and virtio-blk ignore it.
+    A file opened with FILE_FLAG_WRITE_THROUGH may sit in the disk's cache after the write returns.
+    Idea: the driver sends a flush after such a write, once its cost has been measured.
+  - USB sticks: usbstor only waits for its queue at SRB_FUNCTION_FLUSH. The stick gets SYNCHRONIZE
+    CACHE only if disk.sys believes that it has a write cache; whether it does is unchecked.
+  - storahci refuses SRB_FUNCTION_FLUSH and SYNCHRONIZE CACHE. No device entry uses it (AHCI goes to
+    uniata), so this matters only if that changes.
+  - Two disks on one IDE channel: one that hangs in a flush holds up the other for the flush's whole
+    limit, 40 seconds, at most once in five minutes.
+
+  Not tested: a disk that never answers (QEMU itself stops, since it waits for the flush when the
+  channel is reset), a disk without the flush command, and a controller that reports an error although
+  it counted the whole transfer.
+  **Owner:** fex. **Plan:** this entry. **Next:** measure write-through on uniata, with a flush after
+  each such write.
+  **Done when:** a write-through write and a flush are each followed by a flush at QEMU's disk on
+  IDE, AHCI, NVMe, virtio and USB.
+- **A BIOS installation leaves the backup boot sector marked dirty (OPEN, found 2026-12-24 with
+  `fsck.fat`).** `InstallFat32BootCode` (`setuplib-rust` `fsutil.rs`) copies the BIOS parameter block
+  of the mounted volume, dirty mark included, to the main and the backup sector; fastfat later clears
+  the mark in the main one only. Harmless until someone restores the backup: the volume then counts
+  as dirty and is checked once. The C is the same. **Owner:** none. **Plan:** this entry.
+  **Next:** clear the mark in the copy that goes to the backup sector.
+  **Done when:** `fsck.fat -n` reports no difference after an `amd64-bios` installation.
 - **`FlushFileBuffers` on a raw disk fails (OPEN, found 2026-12-24 with `idesum`).** On
   `\\.\PhysicalDriveN` it returns ERROR_INVALID_FUNCTION: RawFs has no case for IRP_MJ_FLUSH_BUFFERS, so
   the request never reaches the disk driver, which does handle it. The C is the same. **Owner:** none.

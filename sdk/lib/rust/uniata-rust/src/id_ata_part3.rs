@@ -602,6 +602,101 @@ pub unsafe extern "system" fn IdeVerify(
     SRB_STATUS_ERROR as ULONG
 }
 
+/// Missing from types_*.rs.
+const SCSIOP_SYNCHRONIZE_CACHE16: ULONG = 0x91;
+
+/// Has the disk write its cache to the medium. Like any request it is queued, and ends with the
+/// disk's interrupt, so a disk that takes seconds holds up only the other disk on its IDE channel
+/// (up to about 42 seconds, at most once in five minutes) and its error is reported. It isn't
+/// marked as reorderable, so the queue keeps it behind earlier writes.
+///
+/// Cost: a boot sends about 70. In QEMU neither an installation nor a boot got measurably slower
+/// (2026-12-24). A real hard disk waits for the platter each time; that isn't measured.
+unsafe fn ide_flush_cache(
+    deviceExtension: PHW_DEVICE_EXTENSION,
+    Srb: PSCSI_REQUEST_BLOCK,
+) -> ULONG {
+    use crate::transfer_end::{flush_command, Flush};
+    let lChannel = (*Srb).PathId as ULONG;
+    let DeviceNumber = (*Srb).TargetId as ULONG;
+    let chan: PHW_CHANNEL = (*deviceExtension).chan.add(lChannel as usize);
+    let AtaReq = (*Srb).SrbExtension as PATA_REQ;
+
+    let features = &(*(*chan).lun[DeviceNumber as usize])
+        .IdentifyData
+        .FeaturesSupport;
+    let Some(command) = flush_command(
+        features.FlushCache() != 0,
+        features.FlushCache48() != 0,
+        features.Address48() != 0,
+    ) else {
+        return SRB_STATUS_SUCCESS as ULONG;
+    };
+    let shutdown = (*Srb).Function as ULONG == SRB_FUNCTION_SHUTDOWN;
+    let now = ntkrnl_sys::ke::KeQueryInterruptTime();
+    match (*(*chan).lun[DeviceNumber as usize])
+        .Flushes
+        .next(now, shutdown)
+    {
+        Flush::Send => {}
+        Flush::SendAgain => {
+            DbgPrint(
+                b"uniata: disk %lu:%lu:%lu gets another flush\n\0".as_ptr() as _,
+                (*deviceExtension).DevIndex,
+                (*deviceExtension).Channel + lChannel,
+                DeviceNumber,
+            );
+        }
+        Flush::Fail => return flush_failed(Srb),
+    }
+
+    (*ata_req_core(AtaReq)).DataBuffer = core::ptr::null_mut();
+    (*ata_req_core(AtaReq)).WordsLeft = 0;
+    (*ata_req_core(AtaReq)).dma_entries = 0;
+    (*chan).ChannelCtrlFlags &= !CTRFLAGS_DMA_OPERATION;
+
+    let statusByte = if (*deviceExtension).HwFlags & UNIATA_AHCI != 0 {
+        // The extension is recycled: a physical address of an earlier request may still be here.
+        (*ata_req_ahci(AtaReq)).ahci_base64 = 0;
+        UniataAhciSetupCmdPtr(AtaReq);
+        let statusByte = UniataAhciSendPIOCommand(
+            deviceExtension as PVOID,
+            lChannel,
+            DeviceNumber,
+            Srb,
+            core::ptr::null_mut(),
+            0,
+            command,
+            0,
+            0,
+            0,
+            0,
+            ATA_IMMEDIATE,
+            0,
+        );
+        UniataExpectChannelInterrupt(chan, TRUE as BOOLEAN);
+        InterlockedExchange(&mut (*chan).CheckIntr, CHECK_INTR_IDLE as LONG);
+        statusByte
+    } else {
+        AtaCommand48(
+            deviceExtension,
+            DeviceNumber,
+            lChannel,
+            command,
+            0,
+            0,
+            0,
+            ATA_IMMEDIATE,
+        )
+    };
+    // Busy, or not there: the command was not sent.
+    if statusByte & (IDE_STATUS_ERROR | IDE_STATUS_BUSY) as UCHAR != 0 {
+        UniataExpectChannelInterrupt(chan, FALSE as BOOLEAN);
+        return flush_failed(Srb);
+    }
+    SRB_STATUS_PENDING as ULONG
+}
+
 // ===========================================================================
 //  AtapiSendCommand — send ATAPI packet command to device.
 //  goto restructuring: `retry:` / `make_reset:` modeled as a `'retry` loop with a
@@ -1526,6 +1621,9 @@ pub unsafe extern "system" fn IdeSendCommand(
         }
         x if x == SCSIOP_VERIFY || x == SCSIOP_VERIFY12 || x == SCSIOP_VERIFY16 => {
             status = IdeVerify(HwDeviceExtension, Srb);
+        }
+        x if x == SCSIOP_SYNCHRONIZE_CACHE || x == SCSIOP_SYNCHRONIZE_CACHE16 => {
+            status = ide_flush_cache(deviceExtension, Srb);
         }
         x if x == SCSIOP_READ
             || x == SCSIOP_WRITE
@@ -2455,7 +2553,20 @@ unsafe fn atapi_startio_dispatch(
         return ($s, false, true);
     }}; }
 
-    match (*Srb).Function as ULONG {
+    // A flush for a disk, also the one at shutdown, is a SYNCHRONIZE CACHE to IdeSendCommand.
+    let mut function = (*Srb).Function as ULONG;
+    if (function == SRB_FUNCTION_FLUSH || function == SRB_FUNCTION_SHUTDOWN)
+        && !LunExt.is_null()
+        && (*LunExt).DeviceFlags & DFLAGS_DEVICE_PRESENT != 0
+        && atapiDev == 0
+        && (function == SRB_FUNCTION_FLUSH
+            || (*LunExt).IdentifyData.FeaturesSupport.FlushCache() != 0)
+    {
+        (*Srb).Cdb[0] = SCSIOP_SYNCHRONIZE_CACHE as UCHAR;
+        function = SRB_FUNCTION_EXECUTE_SCSI;
+    }
+
+    match function {
         f if f == SRB_FUNCTION_EXECUTE_SCSI => {
             if LunExt.is_null() || ((*LunExt).DeviceFlags & DFLAGS_DEVICE_PRESENT == 0) {
                 if (*Srb).Cdb[0] as ULONG == SCSIOP_ATA_PASSTHROUGH {
@@ -2650,6 +2761,7 @@ unsafe fn atapi_startio_dispatch(
             ret!(SRB_STATUS_SUCCESS as ULONG);
         }
         f if f == SRB_FUNCTION_FLUSH => {
+            // No disk, or not one with a cache of ours to flush
             ret!(SRB_STATUS_SUCCESS as ULONG);
         }
         f if f == SRB_FUNCTION_IO_CONTROL => {
@@ -3228,11 +3340,7 @@ pub unsafe extern "system" fn BuildRequestSenseSrb(
 // ===========================================================================
 //  EncodeVendorStr
 // ===========================================================================
-pub unsafe extern "system" fn EncodeVendorStr(
-    Buffer: PWCHAR,
-    Str: PUCHAR,
-    Length: ULONG,
-) -> ULONG {
+pub unsafe extern "system" fn EncodeVendorStr(Buffer: PWCHAR, Str: PUCHAR, Length: ULONG) -> ULONG {
     let mut i: ULONG = 0;
     let mut j: ULONG = 0;
     let mut a: WCHAR;
