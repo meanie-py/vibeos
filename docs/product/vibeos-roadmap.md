@@ -1518,21 +1518,6 @@ The committed home for open bugs (was: agent MEMORY.md, which other agents never
 Field-manual § pointers hold the full writeups. **Update on state change.**
 Each open entry ends with its owner, plan, next step and done-criterion.
 
-- **The dropped-shim check can't judge 5 of 283 shim sets per arch in a seeded tree (OPEN, 2026-12-23).**
-  `scan_dropped_shim_members` prints `#CANNOT-TELL` for dxapi, dxgthk, kernelbase, uniata and
-  usbxhci, on i386 and amd64 alike (arm64 not measured); its last line counts them as
-  `whose archive nothing names`. The tree the seed was made from holds two build-script outputs for
-  each of these cells, and a seed carries no cargo records, so nothing in the lane says which one
-  was linked. The check used to take the newest by date and count it as checked.
-  - **To get one back in a lane:** build that cell again there. uniata was judged again after a
-    cache hit (i386); a real link writes cargo's record.
-  - **For every lane:** the publisher now leaves out of a seed the build-script output that its last
-    link did not use (`drop_unlinked_units` in `tools/vibeos-test/src/cli_seed.rs`).
-  - **Tried on i386 (2026-12-24):** a seed published without 520 such outputs built green in another
-    worktree, and the check could judge every set there. A publisher that was itself seeded passes
-    on what it cannot judge; the integration tree has cargo's records and judges all of them.
-  - **Owner:** lint-rs. **Plan:** this entry. **Next:** run the check in a tree seeded by a landing
-    that has the change. **Done:** such a tree reports 0 on all three arches.
 - **Paged pool on 64-bit is 32 MB whatever the RAM, and a full apitest sweep fills it (cause known,
   fix on a branch, 2026-12-23).** In 20261223-093928-mHOWGr (amd64, about 315 subtests into the
   sweep) a new registry key found no room and the kernel crashed in the cleanup. With the WoW64
@@ -2031,6 +2016,12 @@ Each open entry ends with its owner, plan, next step and done-criterion.
      `KUSER_SHARED_DATA`.
   **Owner:** research (item 1), lint-rs (item 3), none (item 2). **Plan:** this entry. **Next:** delete the four `_SYSTEM_*` copies in `client/sysinfo.rs` and use ntdll-sys's types. **Done when:** both marked blocks in `scan_struct_vs_clang.txt` are empty, or each row left has a stated reason.
 
+- **`scan_compare_const_vs_c` skips a function without a word when two C functions have its name
+  (found 2026-12-24, i386 kernel cut).** It judges a Rust function only against exactly one C twin.
+  Four functions in `hal-rust/src/x86/halpnpdd.rs` were first judged when `hal/halx86/legacy/halpnpdd.c`
+  was deleted (same values under other names, baselined). **Next:** pick the twin that the file's
+  `Translated from` line names, and print how many functions the rule skipped, so that a gap shows.
+  **Owner:** none.
 - **schannel has no live TLS handshake test (OPEN, filed 2026-12-17 by rustconv-speedrun).**
   Smoke never sets up a TLS session, and `schannel-tls-difftest` runs a real handshake only through
   the C backend (`schannel_mbedtls.c`), so in the Rust `mbedtls_ssl_set_bio` /

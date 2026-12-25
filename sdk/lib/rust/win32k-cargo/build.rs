@@ -45,12 +45,6 @@ fn main() {
     //     arch matters only for the .a path, which we don't reuse — the engine
     //     self-hosts the import lib from the spec.
     let (target_json, res, entry, image_base): (&str, &str, &str, u64) = match arch.as_str() {
-        "x86" => (
-            "i686-kernel.json",
-            "win32k-i386.rc.res",
-            "_DriverEntry@8",
-            0x0001_0000,
-        ),
         "x86_64" => (
             "x86_64-pc-windows-gnu",
             "win32k-amd64.rc.res",
@@ -71,25 +65,9 @@ fn main() {
     // returns stay C). Mirrors libcntpr.cmake's CNT_RUST_FEATURES + classpnp.
     let cnt_feats: &[&str] = if arch == "x86" { &[] } else { &["float"] };
 
-    // win32k_residue had no C left once napi.h's syscall tables (`tools/codegen
-    // w32k-napi`, byte-identical to the C object on all three arches) and gendib's DIB
-    // routines (`tools/codegen gendib`, graded by gendib-difftest) became generated Rust,
-    // 2026-12-12. What remains is i386's asm (3 dib*_hline/colorfill.s + floatobj.S),
-    // an in-group asm_archive.
-    let residue_asm: &[&str] = if arch == "x86" {
-        &[
-            "win32ss/gdi/dib/i386/dib24bpp_hline.s",
-            "win32ss/gdi/dib/i386/dib32bpp_hline.s",
-            "win32ss/gdi/dib/i386/dib32bpp_colorfill.s",
-            "win32ss/gdi/eng/i386/floatobj.S",
-            // x87 pow/fmod: this cell's cnt-rust-lib is the builtin no-SSE i686 build,
-            // which leaves them to the asm (cnt-rust/src/cabi/math.rs, `pow`).
-            "sdk/lib/crt/math/i386/pow_asm.s",
-            "sdk/lib/crt/math/i386/fmod_asm.s",
-        ]
-    } else {
-        &[]
-    };
+    // No C or asm of win32k's own: napi.h's syscall tables (`tools/codegen w32k-napi`) and
+    // gendib's DIB routines (`tools/codegen gendib`, graded by gendib-difftest) are generated
+    // Rust.
 
     let static_libs: Vec<&str> = vec![
         // libwin32k_residue.a → in-cargo 2026-06-21, all Rust (+ i386 asm_archive)
@@ -151,16 +129,7 @@ fn main() {
         // win32k.def. The cmake-side spec2def(... ADD_IMPORTLIB) stays — the
         // libwin32k import lib consumers (framebuf etc.) are independent.
         .spec2def("win32ss/win32k.spec", "win32k.sys");
-    if arch == "x86" {
-        // cmake: RUST_WIN32K_EXTRA_ENV "RUSTFLAGS=-C target-feature=-sse,-sse2"
-        // — kernel-mode code must not touch SSE state on i386.
-        linker = linker.rust_build_rustflags("-C target-feature=-sse,-sse2");
-    }
     linker = linker.static_libs(&static_libs);
-    if !residue_asm.is_empty() {
-        // i386 dib/floatobj asm (was in libwin32k_residue.a) → in-group archive.
-        linker = linker.asm_archive("win32k_residue_asm", residue_asm);
-    }
     linker
         // cmake add_importlibs(win32k ntoskrnl hal ftfd), self-hosted from
         // each .spec (spec2def + dlltool) like every other cargo cut.

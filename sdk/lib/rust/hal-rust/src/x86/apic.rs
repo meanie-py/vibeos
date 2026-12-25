@@ -1416,7 +1416,7 @@ pub unsafe extern "system" fn HalpInitializePICs(EnableInterrupts: BOOLEAN) {
         // Kernel IPI receive (0xE1 -> KiIpiServiceRoutine): i386-only — the
         // amd64 kernel wires IDT[0xE1] itself (KiIpiInterrupt, ke/amd64).
         // Harmless on UP (nothing ever sends 0xE1); the AP inherits this via
-        // the live-IDT copy in KeStartAllProcessors (ke/i386/mproc.rs).
+        // the live-IDT copy in KeStartAllProcessors.
         const APIC_IPI_VECTOR: ULONG = 0xE1;
         HalpVectorToIndex[APIC_IPI_VECTOR as usize] = APIC_RESERVED_VECTOR;
         register_interrupt_handler(APIC_IPI_VECTOR, HalpIpiInterrupt as _);
