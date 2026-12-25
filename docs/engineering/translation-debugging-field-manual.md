@@ -9405,6 +9405,16 @@ release a cached page; and it trimmed only below 256 free pages. **Fix.** The se
 reclaim into "return UNSUCCESSFUL" hides the work, not just the crash: when memory runs out on
 arm64 only, grep for them first.
 
+### Every register reads `0x0090009000900090` or all FF (arm64): page frame 0 was used as memory
+**Symptom.** A 0x1E whose trap frame holds one value everywhere, `PC`, `LR`, `SP` and `ESR`
+included. **Cause.** On QEMU's arm64 `virt` machine physical address 0 is the firmware's flash, not
+RAM, and `MiRemoveAnyPage` returns frame 0 when no page is free. Writes there are lost. The
+first page reads as FF, or as `0x0090009000900090` at every address once some write happened to be
+the flash's program command (0x40). Checked on QEMU 11.1.0 with a bare program that writes and reads
+address 0. On amd64 there is RAM at 0, so the same mistake looks different there. **What to do.**
+Look at the free page count just before the crash, then for the allocation that took its page
+without checking for 0. The trap frame itself is lost, so its addresses say nothing about the code.
+
 ### Other Mm one-offs
 - **A registry/hive addition that "shouldn't matter" trips an early 0x50** `[§9.10]`: the config
   manager loads the hive early and growing it shifts everything. Don't ship the hive change; treat

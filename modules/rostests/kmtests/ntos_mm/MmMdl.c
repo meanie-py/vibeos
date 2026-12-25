@@ -722,8 +722,8 @@ CreateRound(
     ok(NoPage.ProgramsAnswered, "No answer from user mode\n");
     if (Drained)
     {
-        ok(!NT_SUCCESS(NoPage.ThreadStatus), "%lu threads and no refusal\n", NoPage.ThreadCount);
-        ok(!NT_SUCCESS(NoPage.ProcessStatus), "%lu processes and no refusal\n", NoPage.ProcessCount);
+        ok_eq_hex(NoPage.ThreadStatus, STATUS_INSUFFICIENT_RESOURCES);
+        ok_eq_hex(NoPage.ProcessStatus, STATUS_INSUFFICIENT_RESOURCES);
     }
     else
     {
