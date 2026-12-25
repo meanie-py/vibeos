@@ -42,6 +42,131 @@ pub fn failed(drive_status: u8, engine_status: u8) -> bool {
     drive_status & DRIVE_ERROR != 0 || engine_status & ENGINE_ERROR != 0
 }
 
+/// The CDB is a SYNCHRONIZE CACHE, in its 10 or 16-byte form.
+pub fn is_flush(operation: u8) -> bool {
+    matches!(operation, 0x35 | 0x91)
+}
+
+/// What the class driver is told about a failed disk request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiskError {
+    /// SRB_STATUS_*: never success.
+    pub srb_status: u8,
+    /// Sense key, additional sense code and its qualifier.
+    pub sense: (u8, u8, u8),
+    pub end_of_media: bool,
+    pub incorrect_length: bool,
+    /// Counts towards giving up multi-sector transfers.
+    pub counts: bool,
+}
+
+const SRB_ABORTED: u8 = 0x02;
+const SRB_ERROR: u8 = 0x04;
+const SRB_INVALID_REQUEST: u8 = 0x06;
+
+/// A disk request failed with this in the error register. `media_status`: the drive reports
+/// changed media itself, so its media errors don't count.
+pub fn disk_error(error: u8, flush: bool, media_status: bool) -> DiskError {
+    let told = |srb_status, sense, counts| DiskError {
+        srb_status,
+        sense,
+        end_of_media: false,
+        incorrect_length: false,
+        counts,
+    };
+    if flush {
+        // Not repeated: the drive may have dropped what it couldn't write, and a second
+        // flush would then succeed.
+        return told(SRB_ERROR, (SENSE_HARDWARE_ERROR, 0, 0), false);
+    }
+    match error {
+        e if e & 0x08 != 0 => told(SRB_ERROR, (6, 0x28, 0), false), // media change requested
+        e if e & 0x04 != 0 => told(SRB_ABORTED, (SENSE_ABORTED_COMMAND, 0, 0), true),
+        e if e & 0x02 != 0 => DiskError {
+            end_of_media: true,
+            ..told(SRB_ERROR, (6, 0x3B, 0x0F), !media_status)
+        },
+        e if e & 0x01 != 0 => DiskError {
+            incorrect_length: true,
+            ..told(SRB_INVALID_REQUEST, (5, 0x26, 2), false)
+        },
+        e if e & 0x80 != 0 => told(SRB_ERROR, (3, 0, 0), false), // bad block
+        e if e & 0x10 != 0 => told(SRB_ERROR, (3, 0, 0), true),  // sector not found
+        e if e & 0x20 != 0 => told(SRB_ERROR, (6, 0x28, 0), false), // media changed
+        e if e & 0x40 != 0 => told(SRB_ERROR, (3, 0, 0), !media_status), // unreadable
+        // The drive gives no reason: the link or the controller failed. The C left the status
+        // at success here, so a request that moved nothing came back as done with 0 bytes, and
+        // autochk found no file system on a good disk. ABORTED COMMAND makes the class driver
+        // repeat it.
+        _ => told(SRB_ERROR, (SENSE_ABORTED_COMMAND, 0, 0), false),
+    }
+}
+
+/// The command that writes a disk's cache to its medium; `None` if it has none. The arguments
+/// are IDENTIFY's word 83: bits 12, 13 and 10. The 48-bit command can also name a bad sector
+/// past 2^28.
+pub fn flush_command(flush: bool, flush48: bool, address48: bool) -> Option<u8> {
+    match (flush48 && address48, flush) {
+        (true, _) => Some(0xEA),
+        (false, true) => Some(0xE7),
+        (false, false) => None,
+    }
+}
+
+/// What a disk's flushes say about the next one. Times are in 100 ns, from boot.
+#[derive(Clone, Copy, Default)]
+pub struct Flushes {
+    sent: u64,
+    /// When the disk last let a flush run into the time limit; 0 if it has answered since.
+    unanswered: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Flush {
+    Send,
+    /// Send it: the disk gets another chance.
+    SendAgain,
+    /// Don't send it, and report an error.
+    Fail,
+}
+
+const SECOND: u64 = 10_000_000;
+/// A reset this soon after the flush was sent has some other cause than its time limit.
+const UNANSWERED: u64 = 5 * SECOND;
+/// Each try costs the caller the whole time limit, 40 seconds, so don't try every time.
+pub const SILENCE_SECONDS: u32 = 300;
+/// The flush at shutdown is the last chance, so it waits less. But the volumes are flushed just
+/// before it, and one wait is enough.
+const SILENCE_AT_SHUTDOWN: u64 = 60 * SECOND;
+
+impl Flushes {
+    pub fn next(&mut self, now: u64, shutdown: bool) -> Flush {
+        let silence = if shutdown {
+            SILENCE_AT_SHUTDOWN
+        } else {
+            u64::from(SILENCE_SECONDS) * SECOND
+        };
+        let answer = match self.unanswered {
+            0 => Flush::Send,
+            since if now.saturating_sub(since) >= silence => Flush::SendAgain,
+            _ => return Flush::Fail,
+        };
+        self.sent = now;
+        self.unanswered = 0;
+        answer
+    }
+
+    /// The channel was reset while the disk was working on a flush. True if the disk had its
+    /// time: its next flushes will fail.
+    pub fn reset(&mut self, now: u64) -> bool {
+        let late = now.saturating_sub(self.sent) >= UNANSWERED;
+        if late {
+            self.unanswered = now;
+        }
+        late
+    }
+}
+
 /// A request that failed.
 #[derive(Clone, Copy)]
 pub struct Failed {
@@ -50,6 +175,9 @@ pub struct Failed {
     pub dma: bool,
     /// It reads or writes sectors, so it can be sent again.
     pub sectors: bool,
+    /// It empties the drive's cache. Never sent again: the drive may have dropped what it
+    /// couldn't write, and would then report success.
+    pub flush: bool,
     /// This try already ran in a lower mode.
     pub lowered: bool,
     pub retry: u8,
@@ -73,6 +201,9 @@ pub enum Next {
 pub fn after_error(f: &Failed) -> (Next, u8) {
     // A try that wasn't in a lower mode counts twice when it isn't repeated here.
     let once_more = |retry: u8| if f.lowered { retry } else { retry.saturating_add(1) };
+    if f.flush {
+        return (Next::Fail, f.retry);
+    }
     if !f.atapi {
         let retry = f.retry.saturating_add(1);
         return match (retry < TRIES, f.dma) {

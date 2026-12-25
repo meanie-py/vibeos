@@ -683,6 +683,10 @@ pub unsafe extern "system" fn GetThreadGroupAffinity(
         return 0;
     }
 
+    if GroupAffinity.is_null() {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     *GroupAffinity = core::mem::zeroed(); // For Reserved
     (*GroupAffinity).Mask = ThreadBasic.AffinityMask as KAFFINITY;
     (*GroupAffinity).Group = THEONLYGROUP;
@@ -695,7 +699,11 @@ pub unsafe extern "system" fn SetThreadGroupAffinity(
     GroupAffinity: *const GROUP_AFFINITY,
     PreviousGroupAffinity: PGROUP_AFFINITY,
 ) -> BOOL {
-    if GroupAffinity.is_null() || (*GroupAffinity).Group != THEONLYGROUP {
+    if GroupAffinity.is_null() {
+        SetLastError(ERROR_NOACCESS);
+        return 0;
+    }
+    if (*GroupAffinity).Group != THEONLYGROUP {
         SetLastError(ERROR_INVALID_PARAMETER);
         return 0;
     }

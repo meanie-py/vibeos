@@ -177,7 +177,7 @@ const KMT_TEST TestList[] =
 #ifdef _M_AMD64
     { "KeNmi",                              Test_KeNmi },
 #endif
-    { "-KeProcessor",                       Test_KeProcessor },
+    { "KeProcessor",                        Test_KeProcessor },
     { "KeSpinLock",                         Test_KeSpinLock },
     { "KeTimer",                            Test_KeTimer },
     { "-KernelType",                        Test_KernelType },

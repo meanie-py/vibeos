@@ -1,0 +1,9 @@
+# scsi-sense — the sense-data inlines of sdk/include/ddk/scsi.h, one copy for every storage class
+# driver. Nothing exports them, so each user links this crate.
+[package]
+name = "scsi-sense"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]
