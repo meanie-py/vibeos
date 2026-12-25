@@ -2222,11 +2222,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `20261225-023733-AkL36h` stopped in MmMdl, while memory was nearly used up and just after "EX: Work
   Queue Deadlock detected": `0x0A (0xffff8000032d8040, 0xc, 1, ntoskrnl.exe+0x3788)`, SP
   `0xffff8000032d7f90`. The address is the exception entry's first store into its trap frame, and LR
-  (`+0x3878`) is inside the same entry, so an exception was already being handled. **Probable cause**
-  (smp-bringup): when memory runs out while a kernel stack is allocated, physical page 0 is used for the
-  missing pages; on the arm64 machine that is flash, which loses every write. By reading the code and
-  from the addresses; a run that lists the stack's pages is still to come. **Next:** `no-page-refused`
-  (conformance), which refuses the stack instead. The other 21 arm64 sweeps with that kernel in December were
+  (`+0x3878`) is inside the same entry, so an exception was already being handled. **The mechanism, shown in
+  other runs** (conformance, 2026-12-25): with too few free pages, a new kernel stack got physical page 0 for
+  each missing page. On this machine page 0 is flash, which loses every write, so the exception entry reads
+  back garbage from its trap frame. Two boots that listed the stack's pages stopped this way, with 0x1E:
+  `20261225-101412-dwL58o` (9 of 18 pages missing) and `20261225-101415-SrADVx` (2 of 18). `AkL36h` did
+  not list its pages, so for this run the same cause is likely, not shown. `no-page-refused` refuses such
+  a stack: thread creation returns an error. **Next:** watch for this stop in arm64 sweeps that contain
+  `no-page-refused`. The other 21 arm64 sweeps with that kernel in December were
   clean. Same address, but it looks like a different bug: the 0x1E in
   [`known-bugs-closed.md`](known-bugs-closed.md), "First symbolicated kernel-side instance
   (2026-07-26)", where SP was 80 KB below StackLimit. The run is pinned; a copy with the matching
