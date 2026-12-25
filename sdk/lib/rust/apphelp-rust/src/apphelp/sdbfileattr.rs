@@ -328,6 +328,10 @@ pub unsafe extern "system" fn SdbGetFileAttributes(path: LPCWSTR, attr_info_ret:
     mapping_end = mapped.view.add(mapped.size as usize);
 
     attr_info = SdbAlloc!((NUM_ATTRIBUTES as usize) * core::mem::size_of::<ATTRINFO>()) as PATTRINFO;
+    if attr_info.is_null() {
+        SdbpCloseMemMappedFile(&raw mut mapped);
+        return FALSE as BOOL;
+    }
 
     SdbpSetDWORDAttr(attr_info.offset(0 as isize), TAG_SIZE as TAG, mapped.size as DWORD);
     if mapped.size != 0 {
@@ -364,16 +368,39 @@ pub unsafe extern "system" fn SdbGetFileAttributes(path: LPCWSTR, attr_info_ret:
         if info_size != 0 {
             let mut page_size: UINT = 0;
             file_info = SdbAlloc!(info_size);
-            GetFileVersionInfoW(dos_path, 0, info_size, file_info);
-            VerQueryValueW(file_info, core::ptr::addr_of!(str_tinfo) as LPCWSTR, &raw mut lang_page as *mut LPVOID, &raw mut page_size);
-            StringCchPrintfW!(
-                &raw mut translation as LPWSTR,
-                ARRAYSIZE!(translation),
-                core::ptr::addr_of!(str_trans) as LPCWSTR,
-                (*lang_page).language as i32,
-                (*lang_page).code_page as i32,
-            );
+            // The C checks none of these. The version resource may be unreadable, and it
+            // need not name a language.
+            if !file_info.is_null() && GetFileVersionInfoW(dos_path, 0, info_size, file_info) == 0 {
+                SdbFree!(file_info);
+                file_info = core::ptr::null_mut();
+            }
+            if !file_info.is_null()
+                && (VerQueryValueW(
+                    file_info,
+                    core::ptr::addr_of!(str_tinfo) as LPCWSTR,
+                    &raw mut lang_page as *mut LPVOID,
+                    &raw mut page_size,
+                ) == 0
+                    || (page_size as usize) < core::mem::size_of::<LANGANDCODEPAGE>())
+            {
+                lang_page = core::ptr::null_mut();
+            }
+            if !lang_page.is_null() {
+                StringCchPrintfW!(
+                    &raw mut translation as LPWSTR,
+                    ARRAYSIZE!(translation),
+                    core::ptr::addr_of!(str_trans) as LPCWSTR,
+                    (*lang_page).language as i32,
+                    (*lang_page).code_page as i32,
+                );
+            }
         }
+        // Without a language there is no string table to look in.
+        let strings = if lang_page.is_null() {
+            core::ptr::null_mut()
+        } else {
+            file_info
+        };
 
         /* Handles 2, 3, 12, 13, 14, 15, 21, 22 */
         SdbpReadFileVersion(attr_info, file_info);
@@ -381,42 +408,74 @@ pub unsafe extern "system" fn SdbGetFileAttributes(path: LPCWSTR, attr_info_ret:
         SdbpSetStringAttr(
             attr_info.offset(4 as isize),
             TAG_PRODUCT_VERSION as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_ProductVersion) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_ProductVersion) as LPCWSTR,
+                strings,
+            ),
         );
         SdbpSetStringAttr(
             attr_info.offset(5 as isize),
             TAG_FILE_DESCRIPTION as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_FileDescription) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_FileDescription) as LPCWSTR,
+                strings,
+            ),
         );
         SdbpSetStringAttr(
             attr_info.offset(6 as isize),
             TAG_COMPANY_NAME as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_CompanyName) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_CompanyName) as LPCWSTR,
+                strings,
+            ),
         );
         SdbpSetStringAttr(
             attr_info.offset(7 as isize),
             TAG_PRODUCT_NAME as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_ProductName) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_ProductName) as LPCWSTR,
+                strings,
+            ),
         );
         SdbpSetStringAttr(
             attr_info.offset(8 as isize),
             TAG_FILE_VERSION as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_FileVersion) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_FileVersion) as LPCWSTR,
+                strings,
+            ),
         );
         SdbpSetStringAttr(
             attr_info.offset(9 as isize),
             TAG_ORIGINAL_FILENAME as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_OriginalFilename) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_OriginalFilename) as LPCWSTR,
+                strings,
+            ),
         );
         SdbpSetStringAttr(
             attr_info.offset(10 as isize),
             TAG_INTERNAL_NAME as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_InternalName) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_InternalName) as LPCWSTR,
+                strings,
+            ),
         );
         SdbpSetStringAttr(
             attr_info.offset(11 as isize),
             TAG_LEGAL_COPYRIGHT as TAG,
-            SdbpGetStringAttr(&raw mut translation as LPWSTR, core::ptr::addr_of!(str_LegalCopyright) as LPCWSTR, file_info),
+            SdbpGetStringAttr(
+                &raw mut translation as LPWSTR,
+                core::ptr::addr_of!(str_LegalCopyright) as LPCWSTR,
+                strings,
+            ),
         );
 
         /* https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-image_optional_header32 */
@@ -462,7 +521,7 @@ pub unsafe extern "system" fn SdbGetFileAttributes(path: LPCWSTR, attr_info_ret:
             SdbpSetAttrFail(attr_info.offset(25 as isize)); /* TAG_EXPORT_NAME */
         }
 
-        if info_size != 0 {
+        if !lang_page.is_null() {
             SdbpSetDWORDAttr(attr_info.offset(26 as isize), TAG_VER_LANGUAGE as TAG, (*lang_page).language as DWORD);
         }
 

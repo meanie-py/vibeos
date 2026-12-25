@@ -310,12 +310,18 @@ KeGetPcr(VOID)
 }
 
 #if (NTDDI_VERSION < NTDDI_WIN7) || !defined(NT_PROCESSOR_GROUPS)
+NTKERNELAPI
+ULONG
+NTAPI
+KeGetCurrentProcessorNumberEx(
+  _Out_opt_ PPROCESSOR_NUMBER ProcNumber);
+
 FORCEINLINE
 ULONG
 KeGetCurrentProcessorNumber(VOID)
 {
-    /* FIXME: Implement proper ARM64 processor number access */
-    return 0;
+    /* Prcb->Number has no fixed place in the public PCR, so ask the kernel */
+    return KeGetCurrentProcessorNumberEx(NULL);
 }
 #endif /* (NTDDI_VERSION < NTDDI_WIN7) || !defined(NT_PROCESSOR_GROUPS) */
 

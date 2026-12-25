@@ -1047,25 +1047,16 @@ pub unsafe extern "system" fn IsWow64Process(
     hProcess: HANDLE,
     Wow64Process: PBOOL,
 ) -> BOOL {
-    let mut pbi: ULONG_PTR = 0;
-
-    /* Query the kernel */
-    let Status = NtQueryInformationProcess(
-        hProcess,
-        ProcessWow64Information,
-        &mut pbi as *mut _ as PVOID,
-        core::mem::size_of::<ULONG_PTR>() as ULONG,
-        core::ptr::null_mut(),
-    );
-    if !NT_SUCCESS(Status) {
-        /* Handle error path */
-        BaseSetLastNTError(Status);
-        return FALSE;
+    match crate::client::win8_misc::wow64_machine(hProcess) {
+        Ok(guest) => {
+            *Wow64Process = guest.is_some() as BOOL;
+            TRUE
+        }
+        Err(Status) => {
+            BaseSetLastNTError(Status);
+            FALSE
+        }
     }
-
-    /* Enforce this is a BOOL, and return success */
-    *Wow64Process = (pbi != 0) as BOOL;
-    TRUE
 }
 
 #[no_mangle]

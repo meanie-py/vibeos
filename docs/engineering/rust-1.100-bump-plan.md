@@ -1,7 +1,7 @@
 # Rust 1.100 bump: plan
 
-**Status (2026-12-25): planned; waiting on cut step 7.** Owner of the bump: none;
-the §3a prep is the CRT lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
+**Status (2026-12-25): planned; waiting on cut step 7.** Owner of the bump: CRT;
+the §3a prep was the same lane's (2026-12-18, `x64-primary-plan.md` "Cut plan").
 - **The i386 kernel is gone** (`cf86ca76914`, 2026-12-24), but §3b item 7 is not cleared by that: the
   `-sse,-sse2` flag is still applied to i386 builds (`sdk/lib/rust/.cargo/config.toml:6,25`,
   `sdk/cmake/gcc.cmake:1149`). Dropping it is `x64-primary-plan.md` cut step 7, owned with the

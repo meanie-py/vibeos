@@ -39,7 +39,12 @@ use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::driver_ddk::*;
 use ntkrnl_sys::ke::*;
-use ntkrnl_sys::ddk::{CcFlushCache, CcPinRead, CcRepinBcb, CcSetDirtyPinnedData, CcUnpinData, CcUnpinRepinnedBcb, ExAcquireResourceExclusiveLite, ExReleaseResourceLite, _KWAIT_REASON_Executive, _IO_STATUS_BLOCK, IoGetNextIrpStackLocation, IoMarkIrpPending, IoSetTopLevelIrp, KEVENT, KeInitializeEvent, KeWaitForSingleObject, LARGE_INTEGER, _EVENT_TYPE_NotificationEvent, PDEVICE_OBJECT, PETHREAD, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT};
+use ntkrnl_sys::ddk::{
+    CcFlushCache, ExAcquireResourceExclusiveLite, ExReleaseResourceLite, IoGetNextIrpStackLocation,
+    IoMarkIrpPending, IoSetTopLevelIrp, KeInitializeEvent, KeWaitForSingleObject,
+    _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, KEVENT, LARGE_INTEGER, PDEVICE_OBJECT,
+    PETHREAD, PFILE_OBJECT, PIO_STACK_LOCATION, PIRP, PKEVENT, _IO_STATUS_BLOCK,
+};
 use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::types::{CCB, DCB, DIRENT, FAT_BUG_CHECK_FLUSH, FCB, FatDiskAccountingEnabled, PDIRENT, VCB, VCB_STATE_FLAG_WRITE_PROTECTED};
@@ -87,9 +92,6 @@ const VCB_STATE_FLAG_DELETED_FCB: u32 = 0x0100; // TODO: actual value
 // FAT_FLUSH_TYPE (fatprocs.h): NoFlush=0, Flush=1, FlushAndInvalidate=2, FlushWithoutPurge=3
 const FlushAndInvalidate: u32 = 2;
 // Cc pin flags (cache.h)
-const PIN_WAIT: u32 = 1;
-const PIN_IF_BCB: u32 = 8;
-const PAGE_SIZE_U32: u32 = 4096;
 const STATUS_FILE_INVALID: NTSTATUS = 0xC0000098_u32 as i32;
 const FcbBad: u32 = 2;                        // FCB condition value
 
@@ -308,8 +310,14 @@ pub unsafe extern "system" fn FatCommonFlushBuffers(
                         }
 
                         if *p_flush_required != 0u8 {
-                            *p_status = FatFlushFat(IrpContext, Vcb);
-                            ClearFlag!((*Fcb).FcbState, FCB_STATE_FLUSH_FAT);
+                            // An error of a parent directory above must not be lost here, and
+                            // the FAT is owed until a flush of it has succeeded.
+                            let LocalStatus: NTSTATUS = FatFlushFat(IrpContext, Vcb);
+                            if NT_SUCCESS(LocalStatus) {
+                                ClearFlag!((*Fcb).FcbState, FCB_STATE_FLUSH_FAT);
+                            } else {
+                                *p_status = LocalStatus;
+                            }
                         }
 
                         SetFlag!((*(IrpContext as *mut _IRP_CONTEXT)).Flags, IRP_CONTEXT_FLAG_WRITE_THROUGH);
@@ -619,8 +627,6 @@ pub unsafe extern "system" fn FatFlushFat(
     // Hand-translated from flush.c FatFlushFat (the pipeline output was a stub
     // with a double-pointer signature — see field manual). Carefully flushes the
     // entire FAT by repinning each dirty page of the virtual volume file.
-    let mut Bcb: PVOID = core::ptr::null_mut();
-    let mut DontCare: PVOID = core::ptr::null_mut();
     let mut Iosb: _IO_STATUS_BLOCK = core::mem::zeroed();
     let mut Offset: LARGE_INTEGER = core::mem::zeroed();
     let mut ReturnStatus: NTSTATUS = STATUS_SUCCESS;
@@ -653,82 +659,28 @@ pub unsafe extern "system" fn FatFlushFat(
         return STATUS_FILE_INVALID;
     }
 
-    // Repin dirty ranges of the FAT and write them through. PIN_IF_BCB means we
-    // only touch ranges the lazy writer hasn't already cleaned.
-    if (*Vcb).AllocationSupport.FatIndexBitSize != 12 {
-        // Walk through the FAT, one page at a time.
-        let bpb = core::ptr::addr_of!((*Vcb).Bpb) as *const core::ffi::c_void;
-        let number_of_pages: u32 =
-            (FatReservedBytes((bpb).cast()) + FatBytesPerFat(bpb as *const _) + (PAGE_SIZE_U32 - 1)) / PAGE_SIZE_U32;
-
-        Offset.QuadPart = 0;
-        let mut page: u32 = 0;
-        let ic = IrpContext;
-        let p_return_status = core::ptr::addr_of_mut!(ReturnStatus);
-        let p_offset = core::ptr::addr_of_mut!(Offset);
-        let p_bcb = core::ptr::addr_of_mut!(Bcb);
-        let p_dont_care = core::ptr::addr_of_mut!(DontCare);
-        let p_iosb = core::ptr::addr_of_mut!(Iosb);
-        while page < number_of_pages {
-            if crate::seh::fat_try_except(core::ptr::addr_of!(ic), || {
-                if CcPinRead(
-                    (*Vcb).VirtualVolumeFile,
-                    p_offset,
-                    PAGE_SIZE_U32,
-                    PIN_WAIT | PIN_IF_BCB,
-                    p_bcb,
-                    p_dont_care,
-                ) != 0
-                {
-                    CcSetDirtyPinnedData(*p_bcb, core::ptr::null_mut());
-                    CcRepinBcb(*p_bcb);
-                    CcUnpinData(*p_bcb);
-                    CcUnpinRepinnedBcb(*p_bcb, 1u8, p_iosb);
-
-                    if !NT_SUCCESS((*p_iosb).__bindgen_anon_1.Status) {
-                        *p_return_status = (*p_iosb).__bindgen_anon_1.Status;
-                    }
-                }
-            }).is_err() {
-                // The handler's `continue` still runs the for-loop increment below.
-                *p_return_status = (*(IrpContext as *mut _IRP_CONTEXT)).ExceptionStatus;
-            }
-            page += 1;
-            Offset.__bindgen_anon_1.LowPart += PAGE_SIZE_U32;
-        }
-    } else {
-        // We read in the entire FAT in the 12-bit case.
-        let bpb = core::ptr::addr_of!((*Vcb).Bpb) as *const core::ffi::c_void;
-        Offset.QuadPart = FatReservedBytes((bpb).cast()) as i64;
-
-        let ic = IrpContext;
-        let p_return_status = core::ptr::addr_of_mut!(ReturnStatus);
-        let p_offset = core::ptr::addr_of_mut!(Offset);
-        let p_bcb = core::ptr::addr_of_mut!(Bcb);
-        let p_dont_care = core::ptr::addr_of_mut!(DontCare);
-        let p_iosb = core::ptr::addr_of_mut!(Iosb);
-        if crate::seh::fat_try_except(core::ptr::addr_of!(ic), || {
-            if CcPinRead(
-                (*Vcb).VirtualVolumeFile,
-                p_offset,
-                FatBytesPerFat(bpb as *const _),
-                PIN_WAIT | PIN_IF_BCB,
-                p_bcb,
-                p_dont_care,
-            ) != 0
-            {
-                CcSetDirtyPinnedData(*p_bcb, core::ptr::null_mut());
-                CcRepinBcb(*p_bcb);
-                CcUnpinData(*p_bcb);
-                CcUnpinRepinnedBcb(*p_bcb, 1u8, p_iosb);
-
-                if !NT_SUCCESS((*p_iosb).__bindgen_anon_1.Status) {
-                    *p_return_status = (*p_iosb).__bindgen_anon_1.Status;
-                }
-            }
-        }).is_err() {
-            *p_return_status = (*(IrpContext as *mut _IRP_CONTEXT)).ExceptionStatus;
-        }
+    // The C repins each dirty page and skips a page without a Bcb (PIN_IF_BCB). This Cc frees a
+    // Bcb with its last unpin, before the lazy writer has cleaned the page, so that skipped nearly
+    // every dirty page: after FlushFileBuffers the file's new clusters were missing from the FAT on
+    // the disk. Cc knows its dirty pages itself, and the write goes to every copy of the FAT.
+    let bpb = core::ptr::addr_of!((*Vcb).Bpb) as *const core::ffi::c_void;
+    let length: u32 = FatReservedBytes((bpb).cast()) + FatBytesPerFat(bpb as *const _);
+    let ic = IrpContext;
+    let p_offset = core::ptr::addr_of_mut!(Offset);
+    let p_iosb = core::ptr::addr_of_mut!(Iosb);
+    if crate::seh::fat_try_except(core::ptr::addr_of!(ic), || {
+        CcFlushCache(
+            core::ptr::addr_of_mut!((*Vcb).SectionObjectPointers),
+            p_offset,
+            length,
+            p_iosb,
+        );
+    })
+    .is_err()
+    {
+        ReturnStatus = (*(IrpContext as *mut _IRP_CONTEXT)).ExceptionStatus;
+    } else if !NT_SUCCESS(Iosb.__bindgen_anon_1.Status) {
+        ReturnStatus = Iosb.__bindgen_anon_1.Status;
     }
 
     ReturnStatus

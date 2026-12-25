@@ -114,6 +114,7 @@ qemu/snapshots/
 # Its flock sidecar + atomic-replace temporaries (POLICY_DIR == the main worktree).
 /build-policy.lock
 /build-policy.paused
+/build-policy.ninja-steps
 /build-policy.*.tmp
 
 # characterize.py serial archives (durable, but never committed)
