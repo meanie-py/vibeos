@@ -1,0 +1,48 @@
+[UNBUF] buffered, synchronous, inside: 00000000 wrote 4096, o4096 n4096
+[UNBUF] buffered, synchronous, the last sector: 00000000 wrote 512, o7680 n512
+[UNBUF] buffered, synchronous, at the end: 00000000 wrote 4096, o8192 n4096
+[UNBUF] buffered, synchronous, one sector at the end: 00000000 wrote 512, o8192 n512
+[UNBUF] buffered, synchronous, across the end: 00000000 wrote 8192, o4096 n8192
+[UNBUF] buffered, synchronous, beyond the end: 00000000 wrote 4096, o8192 08192 n4096
+[UNBUF] buffered, synchronous, far beyond the end: 00000000 wrote 4096, o8192 053248 n4096
+[UNBUF] buffered, synchronous, to the end (-1): 00000000 wrote 4096, o8192 n4096
+[UNBUF] buffered, synchronous, at the position (-2): 00000000 wrote 4096, n4096 o4096
+[UNBUF] buffered, synchronous, unaligned offset: 00000000 wrote 512, o100 n512 o7580
+[UNBUF] buffered, synchronous, unaligned length: 00000000 wrote 100, o8192 n100
+[UNBUF] buffered, synchronous, nothing: 00000000 wrote 0, o8192
+[UNBUF] unbuffered, synchronous, inside: 00000000 wrote 4096, o4096 n4096
+[UNBUF] unbuffered, synchronous, the last sector: 00000000 wrote 512, o7680 n512
+[UNBUF] unbuffered, synchronous, at the end: 00000000 wrote 4096, o8192 n4096
+[UNBUF] unbuffered, synchronous, one sector at the end: 00000000 wrote 512, o8192 n512
+[UNBUF] unbuffered, synchronous, across the end: 00000000 wrote 8192, o4096 n8192
+[UNBUF] unbuffered, synchronous, beyond the end: 00000000 wrote 4096, o8192 08192 n4096
+[UNBUF] unbuffered, synchronous, far beyond the end: 00000000 wrote 4096, o8192 053248 n4096
+[UNBUF] unbuffered, synchronous, to the end (-1): 00000000 wrote 4096, o8192 n4096
+[UNBUF] unbuffered, synchronous, at the position (-2): 00000000 wrote 4096, n4096 o4096
+[UNBUF] unbuffered, synchronous, unaligned offset: c000000d o8192
+[UNBUF] unbuffered, synchronous, unaligned length: c000000d o8192
+[UNBUF] unbuffered, synchronous, nothing: 00000000 wrote 0, o8192
+[UNBUF] buffered, overlapped, inside: 00000000 wrote 4096, o4096 n4096
+[UNBUF] buffered, overlapped, the last sector: 00000000 wrote 512, o7680 n512
+[UNBUF] buffered, overlapped, at the end: 00000000 wrote 4096, o8192 n4096
+[UNBUF] buffered, overlapped, one sector at the end: 00000000 wrote 512, o8192 n512
+[UNBUF] buffered, overlapped, across the end: 00000000 wrote 8192, o4096 n8192
+[UNBUF] buffered, overlapped, beyond the end: 00000000 wrote 4096, o8192 08192 n4096
+[UNBUF] buffered, overlapped, far beyond the end: 00000000 wrote 4096, o8192 053248 n4096
+[UNBUF] buffered, overlapped, to the end (-1): 00000000 wrote 4096, o8192 n4096
+[UNBUF] buffered, overlapped, at the position (-2): c000000d o8192
+[UNBUF] buffered, overlapped, unaligned offset: 00000000 wrote 512, o100 n512 o7580
+[UNBUF] buffered, overlapped, unaligned length: 00000000 wrote 100, o8192 n100
+[UNBUF] buffered, overlapped, nothing: 00000000 wrote 0, o8192
+[UNBUF] unbuffered, overlapped, inside: 00000000 wrote 4096, o4096 n4096
+[UNBUF] unbuffered, overlapped, the last sector: 00000000 wrote 512, o7680 n512
+[UNBUF] unbuffered, overlapped, at the end: 00000000 wrote 4096, o8192 n4096
+[UNBUF] unbuffered, overlapped, one sector at the end: 00000000 wrote 512, o8192 n512
+[UNBUF] unbuffered, overlapped, across the end: 00000000 wrote 8192, o4096 n8192
+[UNBUF] unbuffered, overlapped, beyond the end: 00000000 wrote 4096, o8192 08192 n4096
+[UNBUF] unbuffered, overlapped, far beyond the end: 00000000 wrote 4096, o8192 053248 n4096
+[UNBUF] unbuffered, overlapped, to the end (-1): 00000000 wrote 4096, o8192 n4096
+[UNBUF] unbuffered, overlapped, at the position (-2): c000000d o8192
+[UNBUF] unbuffered, overlapped, unaligned offset: c000000d o8192
+[UNBUF] unbuffered, overlapped, unaligned length: c000000d o8192
+[UNBUF] unbuffered, overlapped, nothing: 00000000 wrote 0, o8192

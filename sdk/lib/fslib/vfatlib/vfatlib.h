@@ -158,6 +158,10 @@ VfatPrintV(PCHAR Format, va_list args);
 VOID
 VfatPrint(PCHAR Format, ...);
 
+DECLSPEC_NORETURN
+void
+vfat_give_up(void);
+
 #endif /* _VFATLIB_H_ */
 
 /* EOF */

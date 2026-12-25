@@ -1,7 +1,7 @@
 # The WoW64 guest set: one i386 user-mode build, shared by amd64 and arm64
 
 Status: DRAFT, 2026-12-19. No guest-set file exists yet. Owner: proposed only, see the end. **Next:** stage 1.
-**Done when** stage 5 is. The i386 kernel retirement this feeds is owned by the `research` lane.
+**Done when** stage 5 is. The i386 kernel retirement this fed is the `research` lane's; the kernel was deleted on 2026-12-24 (`cf86ca76914`).
 The user has answered the open questions. Read from origin/master `af42ac4e654`.
 Nothing here has been built or timed for this document; every number is quoted from the doc named
 beside it.

@@ -49,7 +49,11 @@ extern "C" {
     pub fn fs_changed() -> c_int;
     pub fn fs_close(write: c_int) -> c_int;
     pub fn fs_dismount();
-    pub fn fs_flush() -> NTSTATUS;
+    pub fn fs_flush(state_byte: i32) -> NTSTATUS; // vendor/dosfstools/io.c
+    pub fn fs_read(pos: i64, size: i32, data: *mut core::ffi::c_void);
+    pub fn fs_write(pos: i64, size: i32, data: *mut core::ffi::c_void);
+    pub fn fs_safe(on: i32); // vendor/dosfstools/io.c
+    pub fn fs_risky() -> i32; // vendor/dosfstools/io.c
     pub fn fs_changed_from(pos: i64) -> i32; // vendor/dosfstools/io.c
     pub fn fs_isdirty() -> BOOLEAN;
     pub fn fs_lock(LockVolume: BOOLEAN) -> NTSTATUS;
@@ -62,4 +66,14 @@ extern "C" {
     pub fn scan_root(fs: *mut DOS_FS) -> c_int;
     pub fn update_free(fs: *mut DOS_FS) -> u32;
     pub fn VfatPrint(Format: PCHAR, ...);
+}
+
+extern "C" {
+    fn shim_guard(body: unsafe extern "C" fn(*mut c_void), context: *mut c_void) -> NTSTATUS;
+}
+pub unsafe fn run_guarded(
+    body: unsafe extern "C" fn(*mut c_void),
+    context: *mut c_void,
+) -> NTSTATUS {
+    shim_guard(body, context)
 }

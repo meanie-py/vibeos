@@ -188,6 +188,12 @@ and separate (02:06, 04:37, 07:16). Its bugs are in the field manual
 under "A vendor Wi-Fi driver starts only when tracing slows it down". Where an inbox INF also claims the device, build with
 `VIBEOS_VENDOR_PREFER=1` ("A staged vendor driver never loads").
 
+## To run at the next bench session
+
+- Payload `qpcsync`: QueryPerformanceCounter across all 8 processors on real hardware. Every line should
+  say 0 backwards and "invariant TSC 1".
+- kmtest `KeProcessor`: a second of 50 us stalls on each processor takes at least 950 ms.
+
 ## Known gaps
 
 - Audio: an HD Audio codec function driver for the ALC280, and the HDMI audio verb timeouts.
