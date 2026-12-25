@@ -30,8 +30,8 @@ may user32_winetest.exe msg msg.c:20279 1
 # summary adds the failures of its 13 child processes a second time.
 lines user32_winetest.exe sysparams 59
 # A group of windows now becomes and stops being topmost together, and activating a window keeps
-# its popups in order: 37 off (20261223-005202-FQ3v06). 112 in five runs on
-# batches 526 and 527 (20261224-202314-cX0Wzo, 212813-HXilPQ, 20261225-022816-fAL3gc,
+# its popups in order: 37 off (20261223-005202-FQ3v06). 7 fewer with batch 526, the same 112 in seven
+# boots (20261224-165524-CCUjjk, 174104-qIZUF1, 202314-cX0Wzo, 212813-HXilPQ, 20261225-022816-fAL3gc,
 # 024020-GKjqqT, 025058-fTKMMt).
 lines user32_winetest.exe win 112
 # The least each must run: msg ran 29632 to 29656 checks and win 61219 to 61224.

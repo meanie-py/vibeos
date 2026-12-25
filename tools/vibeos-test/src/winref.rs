@@ -486,6 +486,56 @@ fn removeprefix<'a>(s: &'a str, p: &str) -> &'a str {
     s.strip_prefix(p).unwrap_or(s)
 }
 
+/// A kmtest sweep that was carried over a restart prints the saved output of its finished tests
+/// again (kmtest-sweep.ps1). Keep one block per test: the first that reached its last line, else the
+/// last that began. A block starts at `launch` or `replay`; `end` closes it, and so does `exit`, the
+/// last line of a test in output from before `end` existed. Lines outside blocks stay as they are.
+fn one_block_per_test(out: Vec<String>) -> Vec<String> {
+    let marker = |ln: &str, word: &str| -> Option<String> {
+        let rest = ln.strip_prefix("[KMTEST-SWEEP] ")?.strip_prefix(word)?.strip_prefix(' ')?;
+        rest.split_whitespace().next().map(str::to_owned)
+    };
+    if !out.iter().any(|ln| marker(ln, "replay").is_some()) {
+        return out;
+    }
+    // (test, complete, lines); None for the lines between blocks.
+    let mut blocks: Vec<(Option<String>, bool, Vec<String>)> = vec![(None, false, Vec::new())];
+    for ln in out {
+        let last = blocks.last_mut().expect("never empty");
+        let replay = marker(&ln, "replay");
+        // A replayed block carries its own launch line.
+        let own_launch = !last.1
+            && last.2.len() == 1
+            && marker(&last.2[0], "replay").is_some()
+            && marker(&ln, "launch") == last.0;
+        let begins = replay.or_else(|| marker(&ln, "launch").filter(|_| !own_launch));
+        let restarted = ln.starts_with("[KMTEST-SWEEP] signed ");
+        let ended = marker(&ln, "end");
+        if begins.is_some() || restarted {
+            blocks.push((begins, false, vec![ln]));
+        } else if last.0.is_some() && last.1 && ended != last.0 {
+            blocks.push((None, false, vec![ln]));
+        } else {
+            let closes = last.0.is_some() && (ended == last.0 || marker(&ln, "exit") == last.0);
+            last.2.push(ln);
+            last.1 |= closes;
+        }
+    }
+    let mut keep = std::collections::BTreeMap::<String, usize>::new();
+    for (i, (test, _, _)) in blocks.iter().enumerate() {
+        let Some(test) = test else { continue };
+        if keep.get(test).is_none_or(|&k| !blocks[k].1) {
+            keep.insert(test.clone(), i);
+        }
+    }
+    blocks
+        .into_iter()
+        .enumerate()
+        .filter(|(i, (test, _, _))| test.as_ref().is_none_or(|t| keep[t] == *i))
+        .flat_map(|(_, (_, _, lines))| lines)
+        .collect()
+}
+
 /// A payload run's reading: the payload's output (`OUT: ` stripped), the Windows build that
 /// ran it, its exit code, and the stage. Graded OK only when QEMU exited (the guest powered
 /// off) AND the payload reported an exit code.
@@ -494,6 +544,7 @@ pub fn payload_result(lines: &[String], outcome: &str) -> Result<Value> {
         .iter()
         .filter_map(|ln| ln.strip_prefix("OUT: ").map(str::to_owned))
         .collect();
+    let out = one_block_per_test(out);
     let ready = first(lines, "WINREF: ready");
     let exit_line = first(lines, "WINREF: exit=");
     let exit =
@@ -801,6 +852,57 @@ mod tests {
         let ok = payload_result(&lines(&["OUT: hi", "WINREF: exit=3"]), "exited").unwrap();
         assert_eq!(ok["stage"]["detail"], "exit=3, 1 output lines");
         assert_eq!(ok["payload_exit"], 3);
+    }
+
+    /// The tests' lines after a restart, as (test, pass count) in order.
+    fn sweep(boots: &[&[&str]]) -> Vec<String> {
+        let all: Vec<String> = boots
+            .iter()
+            .flat_map(|b| b.iter().map(|ln| format!("OUT: {ln}")))
+            .chain(["WINREF: exit=0".to_owned()])
+            .collect();
+        let got = payload_result(&all, "exited").unwrap();
+        serde_json::from_value(got["output"].clone()).unwrap()
+    }
+
+    fn ends(out: &[String]) -> Vec<&str> {
+        out.iter().filter(|ln| ln.starts_with("[KMTEST:END")).map(String::as_str).collect()
+    }
+
+    const A: [&str; 4] = ["[KMTEST-SWEEP] launch A", "[KMTEST:END A pass=1 fail=0 skip=0]", "[KMTEST-SWEEP] exit A code=0", "[KMTEST-SWEEP] end A"];
+    const B: [&str; 4] = ["[KMTEST-SWEEP] launch B", "[KMTEST:END B pass=2 fail=0 skip=0]", "[KMTEST-SWEEP] exit B code=0", "[KMTEST-SWEEP] end B"];
+    const SIGNED: &str = "[KMTEST-SWEEP] signed 23/23 drivers";
+
+    #[test]
+    fn a_sweep_carried_over_a_restart_has_each_test_once() {
+        let second = [&[SIGNED, "[KMTEST-SWEEP] replay A (saved by an earlier boot)"][..], &A, &B, &["[KMTEST-SWEEP] done total=2"]].concat();
+        let both = ["[KMTEST:END A pass=1 fail=0 skip=0]", "[KMTEST:END B pass=2 fail=0 skip=0]"];
+        // The first boot's console never connected.
+        let silent = sweep(&[&second]);
+        assert_eq!(ends(&silent), both);
+        assert!(silent.iter().any(|ln| ln.contains("replay A")));
+        // Cut between two tests: the first copy counts.
+        let between = sweep(&[&[&[SIGNED][..], &A].concat(), &second]);
+        assert_eq!(ends(&between), both);
+        assert!(!between.iter().any(|ln| ln.contains("replay A")));
+        // Cut in the middle of A's output, before or after its END line: the replay counts.
+        for n in 1..=2 {
+            let middle = sweep(&[&[&[SIGNED][..], &A[..n]].concat(), &second]);
+            assert_eq!(ends(&middle), both, "cut after {n} lines");
+            assert_eq!(middle.iter().filter(|ln| ln.contains("launch A")).count(), 1);
+        }
+        // The replay itself was cut, and a third boot printed it whole.
+        let twice = sweep(&[&second[..3], &second]);
+        assert_eq!(ends(&twice), both);
+        // Nothing outside the tests is lost.
+        assert_eq!(between.iter().filter(|ln| *ln == SIGNED).count(), 2);
+        assert!(between.iter().any(|ln| ln.ends_with("done total=2")));
+    }
+
+    #[test]
+    fn a_sweep_without_a_replay_is_left_alone() {
+        let one = [&[SIGNED][..], &A[..1], &A, &B].concat();
+        assert_eq!(sweep(&[&one]), one);
     }
 
     #[test]

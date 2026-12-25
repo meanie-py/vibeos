@@ -25,29 +25,29 @@ pub struct EarlierPort {
 }
 pub static mut CsrEarlierPorts: *mut EarlierPort = core::ptr::null_mut();
 
-const PROCESS_PRIORITY_NORMAL_FOREGROUND: i8 = 9;
+const PROCESS_PRIORITY_NORMAL_FOREGROUND: KPRIORITY = 9;
 
 #[no_mangle]
 pub unsafe extern "system" fn CsrSetToNormalPriority() {
-    let BasePriority: i8 = PROCESS_PRIORITY_NORMAL_FOREGROUND + 4;
+    let BasePriority: KPRIORITY = PROCESS_PRIORITY_NORMAL_FOREGROUND + 4;
     NtSetInformationProcess(
         NtCurrentProcess(),
         _PROCESSINFOCLASS_ProcessBasePriority,
         &BasePriority as *const _ as *mut core::ffi::c_void,
-        core::mem::size_of::<i8>() as u32,
+        core::mem::size_of::<KPRIORITY>() as u32,
     );
 }
 
 #[no_mangle]
 pub unsafe extern "system" fn CsrSetToShutdownPriority() {
-    let BasePriority: i8 = PROCESS_PRIORITY_NORMAL_FOREGROUND + 6;
+    let BasePriority: KPRIORITY = PROCESS_PRIORITY_NORMAL_FOREGROUND + 6;
     let mut Old: u8 = 0;
-    if RtlAdjustPrivilege(19, 1u8, 0u8, &mut Old) >= 0 {
+    if RtlAdjustPrivilege(SE_INC_BASE_PRIORITY_PRIVILEGE, 1u8, 0u8, &mut Old) >= 0 {
         NtSetInformationProcess(
             NtCurrentProcess(),
             _PROCESSINFOCLASS_ProcessBasePriority,
             &BasePriority as *const _ as *mut core::ffi::c_void,
-            core::mem::size_of::<i8>() as u32,
+            core::mem::size_of::<KPRIORITY>() as u32,
         );
     }
 }
