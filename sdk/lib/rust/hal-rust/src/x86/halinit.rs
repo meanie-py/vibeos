@@ -35,6 +35,9 @@ const MISMATCHED_HAL: ULONG = 0x79;
 // Per-arch ndk constants (sdk/include/ndk/{i386,amd64}/ketypes.h).
 const PRCB_MAJOR_VERSION: u16 = 1;
 const INITIAL_STALL_COUNT: ULONG = 100;
+/// What the boot processor measured, for the processors that start later.
+static BOOT_STALL_SCALE_FACTOR: core::sync::atomic::AtomicU32 =
+    core::sync::atomic::AtomicU32::new(INITIAL_STALL_COUNT);
 
 // HAL-private command-line parameter state.  Externally referenced
 // (HalpOnlyBootProcessor by various SMP paths; HalpPciLockSettings by
@@ -117,10 +120,15 @@ pub unsafe extern "system" fn HalInitializeProcessor(
     unsafe {
         HalpInitProcessor(ProcessorNumber, LoaderBlock);
 
-        // Set default stall count.  StallScaleFactor lives at the same
-        // offset (0x51c on i386, 0x368 on amd64) in both KPCR layouts;
-        // the bindgen field is named identically.
-        (*KeGetPcr()).StallScaleFactor = INITIAL_STALL_COUNT;
+        // TSC steps per microsecond, for KeStallExecutionProcessor.  The boot
+        // processor calibrates later (HalpCalibrateStallExecution) and starts
+        // with a default; the others start after that and take its result.
+        // The C leaves them at the default, which makes their stalls too short.
+        (*KeGetPcr()).StallScaleFactor = if ProcessorNumber == 0 {
+            INITIAL_STALL_COUNT
+        } else {
+            BOOT_STALL_SCALE_FACTOR.load(core::sync::atomic::Ordering::Relaxed)
+        };
 
         // Track this processor in both HAL affinity masks.  The C uses
         // InterlockedBitTestAndSetAffinity macros; the underlying op is
@@ -226,6 +234,10 @@ pub unsafe extern "system" fn HalInitSystem(
             core::ptr::write_volatile(&raw mut HalpAddressUsageList, &raw mut HalpDefaultIoSpace);
 
             HalpCalibrateStallExecution();
+            BOOT_STALL_SCALE_FACTOR.store(
+                (*KeGetPcr()).StallScaleFactor,
+                core::sync::atomic::Ordering::Relaxed,
+            );
             HalpInitializeClock();
 
             // Could be rebooting with a pending profile interrupt;

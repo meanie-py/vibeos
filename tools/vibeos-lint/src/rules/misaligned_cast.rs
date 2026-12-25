@@ -299,8 +299,13 @@ fn scan(raw: &str, p: &Patterns, fields: &HashMap<String, bool>) -> Vec<(usize, 
         "Do not edit manually",
     ]
     .iter()
-    .any(|s| raw.chars().take(2000).collect::<String>().contains(s))
-        || !p.prefilter.is_match(raw)
+    .any(|s| {
+        crate::after_notice(raw)
+            .chars()
+            .take(2000)
+            .collect::<String>()
+            .contains(s)
+    }) || !p.prefilter.is_match(raw)
     {
         return Vec::new();
     }

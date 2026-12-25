@@ -1,3 +1,11 @@
+// PROJECT:        ReactOS Generic CPU Driver
+// LICENSE:        GNU GPLv2 only as published by the Free Software Foundation
+// FILE:           drivers/processor/processr/pnp.c
+// PURPOSE:        Plug N Play routines
+// PROGRAMMERS:    Eric Kohl <eric.kohl@reactos.org>
+//
+// Translated to Rust from drivers/processor/processr/pnp.c
+
 use ntkrnl_sys::base::*;
 use ntkrnl_sys::constants::*;
 use ntkrnl_sys::driver_ddk::*;

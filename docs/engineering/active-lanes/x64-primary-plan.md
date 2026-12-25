@@ -1,22 +1,22 @@
 # Promoting amd64 to the primary x86 arch
 
-> **Status 2026-12-20:** i386 kernel retirement is approved and in progress; it waits on the
-> build-speed results. Cut steps 1 and 2 are on master: the gate arches are split from the build
-> arches (`ce075df67a9`, `tools/gate-arches.txt`, which still lists i386) and there is a
-> `usermode` ninja target (`980d67cae77`, `35f3123ab79`). Nothing is deleted yet and `smoke:i386`
-> still gates. Guest processes, registry redirection and the user-mode cell split are done.
+> **Status 2026-12-25:** cut steps 1-6 are on master. The native i386 kernel, HAL, boot loader
+> and drivers are deleted (step 6, `cf86ca76914`, batch 527, 2026-12-24: 211 files, about 1.03M
+> lines, most of them generated i386 driver bindings). The commit before the cut is tagged
+> `i386-kernel-final` (`231ff199509`). The gate no longer boots i386 (step 4, `396c13aa210`,
+> 2026-12-23; `tools/gate-arches.txt` is amd64 and arm64) and the tools refuse to boot it (step 5,
+> `24ef5b21314`, 2026-12-24). i386 is still built, as user mode for WoW64: the cut's merge
+> message says SysWOW64 on the amd64 media keeps the same 866 files.
 >
-> **Owner:** the `research` lane (user decision, 2026-12-20). It resumes the retirement once the
-> build-speed results are in.
+> **Owner:** the `research` lane (user decision, 2026-12-20).
 >
-> **Next:** the two replacement gate lanes, `appstorm32:amd64` and `wow64-wine:amd64` ("The
-> proposed post-i386 gate" below). First versions are on branch `i386-gate-lanes` (`d2dfc484fda`,
-> `e691f6d85a6`), not on master. The order is in
-> "Cut plan" below; the user approved both its decisions (D1, D2) on 2026-12-18.
+> **Next:** step 7 (below): drop `-sse,-sse2` from i386 user mode (still in
+> `sdk/lib/rust/.cargo/config.toml:6,25` and `sdk/cmake/gcc.cmake:1149`) and move the spec stubs
+> to the builtin triple, which retires `.rust-nightly`. Step 8 (docs) is in progress. Code the cut
+> left behind is listed in "Left over after the cut" at the end of step 6.
 >
-> **Done when:** both lanes have run green in the gate for a stretch, i386 is out of
-> `tools/gate-arches.txt`, and the i386 kernel, HAL and boot path are deleted. The i386 user-mode
-> build stays.
+> **Done when:** step 7 has landed: no i386 build passes `-sse,-sse2` and no build uses the
+> nightly toolchain. The i386 user-mode build stays.
 
 **Goal: when someone downloads an ISO to try vibeos, it is the amd64 one, and x86
 applications run well on it.** Deprecating i386 as a *shipped* arch is the
@@ -854,7 +854,7 @@ closure of the graded guests alone is 293 modules, so "linked" is no measure of 
 | A 32-bit process can start a batch file, `cmd /c`, or any system program (reg, regsvr32, rundll32, msiexec, xcopy...) | **Failed** until the closure tool's `--system32-twins`: none of the 132 system32 programs had an i386 copy in syswow64 except ~20 hand-picked applets, so `CreateProcess("x.bat")` from a 32-bit process returned error 2 (vdmprobe, below). The same call from 64-bit runs it. | **Closed** on the amd64 livecd: every Win32 system32 program now gets an i386 twin, derived from the media manifests, and configure fails if an amd64 system32 program has no i386 build. spawn32 rung 15 grades `system32\cmd.exe /c exit 7`: it passes for both widths, with all 26 ladder guests PASS (run `20261212-185320-WPiBiP`, payload boot). **Owed:** the FEX ramdisk stages only cmd.exe, since all twins there would cost ~250 MB of guest RAM. |
 | Kernel-mode conformance (the kmtest ratchet) | Runs on amd64 and arm64 already | None for user mode: it retires with the kernel |
 | Every NT syscall a 32-bit program makes reaches the kernel natively | Through the WoW64 syscall tables: a generated thunk, or a hand marshaller (`Wow64ManualDispatch`) for an entry left `None` | **4 of 303** nt entries have neither: NtQueryQuotaInformationFile, NtSetQuotaInformationFile, NtReadFileScatter, NtWriteFileGather. Each fails loud by name at runtime (STATUS_INVALID_SYSTEM_SERVICE), never passes through. Ratchet: lint `wow64_thunk_coverage`, baseline `tools/lint-baseline/wow64_thunk_coverage.txt` (2026-12-20). **Owner:** wow64-amd64 (fex). |
-| Every USER/GDI call reaches win32k natively | The win32k table, same scheme | **75 of 740** entries have neither, failing loud the same way, in two groups. (a) **12 app-visible:** NtUserGetCursorInfo, GetGUIThreadInfo, TrackMouseEvent, GetComboBoxInfo, GetMenuBarInfo, ChangeDisplaySettings, SetCursorContents, InitTask, ValidateHandleSecure, ValidateTimerCallback; NtGdiAddEmbFontToDC, NtGdiFONTOBJ_cGetGlyphs. **Owner:** wow64-amd64 (fex). (b) **63 DirectDraw/D3DKMT/DxEng:** NtGdiDd*, NtGdiDdDDI*, NtGdiDvp*, NtGdiDxgGenericThunk, NtDxEngGetRedirectionBitmap. **Owner:** upstream-sync, which owns the DX suites (assigned by control-plane 2026-12-21). Low priority. The first probe ran (payload `d3dwinetest32`, `20261221-023148-RETj6j`): 32-bit Direct3D reached only D3DKMT CloseAdapter and CreateDevice, and those two plus DestroyDevice and SetVidPnSourceOwner have thunks since `5ee2be1f0ce` (2026-12-21), so 59 are left. The ratchet baseline still lists the four. Same ratchet. |
+| Every USER/GDI call reaches win32k natively | The win32k table, same scheme | **75 of 740** entries have neither, failing loud the same way, in two groups. (a) **12 app-visible:** NtUserGetCursorInfo, GetGUIThreadInfo, TrackMouseEvent, GetComboBoxInfo, GetMenuBarInfo, ChangeDisplaySettings, SetCursorContents, InitTask, ValidateHandleSecure, ValidateTimerCallback; NtGdiAddEmbFontToDC, NtGdiFONTOBJ_cGetGlyphs. **Owner:** wow64-amd64 (fex). (b) **63 DirectDraw/D3DKMT/DxEng:** NtGdiDd*, NtGdiDdDDI*, NtGdiDvp*, NtGdiDxgGenericThunk, NtDxEngGetRedirectionBitmap. **Owner:** upstream-sync, which owns the DX suites (assigned by control-plane 2026-12-21). Low priority. The first probe ran (payload `d3dwinetest32`, `20261221-023148-RETj6j`): 32-bit Direct3D reached only D3DKMT CloseAdapter and CreateDevice, and those two plus DestroyDevice and SetVidPnSourceOwner have thunks since `5ee2be1f0ce` (2026-12-21), so 59 are left. The ratchet baseline (`tools/lint-baseline/wow64_thunk_coverage.txt`) no longer lists those four; it holds 60 win32k rows, 56 of them DirectX. Same ratchet. |
 | A 32-bit process's CSR messages reach csrss | The manual marshaller widens CSR messages by server | All four servers (csrsrv, basesrv, consrv, usersrv) go through the generated table (`tools/codegen csr-layout`). Ratchet: vibeos-codegen `every_dispatched_api_has_a_row`. **Owner:** wow64-amd64 (fex). |
 | Device IOCTLs from 32-bit callers | `NtDeviceIoControlFile` passes buffers through; a pointer-bearing IOCTL needs widening in user mode (wow64-rust `Wow64pIoControl`: the afd codes) or an `IoIs32bitProcess` arm in its driver | smp-bringup audited every driver on the amd64 media (2026-12-21); their per-driver IOCTL table in this plan is the record. Live driver arms: classpnp, cdrom pass-through, sptilib (SCSI/ATA pass-through for scsiport, atapi and usbstor); fastfat's arms are behind an unenabled `wow64` feature and cdfs's is commented-out C. The real gaps it found are closed: afd SUPER_ACCEPT (`48bd705336f`), KS KSPIN_CONNECT and KSSTREAM_HEADER (`8a18b25d6fa`) and netstack ICMP_ECHO_REPLY (`373701c761d`), all 2026-12-21; what remains is latent or low priority. **Owner:** smp-bringup. |
 
@@ -1179,7 +1179,7 @@ tree built no rostests. So, in order:
      `conformance_run.rs:1284-1285`), `kmtest-tests-i386.txt`, and the tracked
      `fusionwinetestc/mscoree_c-i386.dll`. Payloads with no `arches:` field (154 of 163)
      simply stop being bootable on i386; no edit is needed.
-6. **Delete the i386 kernel build.** The 15 `build_std` cells (`cells/i386.jsonl`: ntoskrnl,
+6. **DONE 2026-12-24 (`cf86ca76914`, batch 527): delete the i386 kernel build.** The 15 `build_std` cells (`cells/i386.jsonl`: ntoskrnl,
    ntkrnlmp, hal, halmp, win32k, uefildr, rosload, kdcom, bootvid, framebuf, lfbbvid,
    classpnp, hidparse, netstack, vioblk; csrss and smss build on the user triple since
    2026-12-23); the 19 `i686-kernel.json` of the cells (4 look stale already); the `gcc.cmake` i386 kernel-kind arm (:802-833, :1102-1111) and
@@ -1206,6 +1206,22 @@ tree built no rostests. So, in order:
 
    Paid `.responses` banks are not covered: park them. The cut is its own merge request and
    gate, with all three builds.
+
+   **Landed 2026-12-24** as `cf86ca76914` ("the native i386 kernel, HAL, boot loader and drivers
+   go"): 211 files deleted and 169 changed against its first parent, all approved by name per the
+   merge message. Tag `i386-kernel-final` marks `231ff199509`, the last master commit with the
+   kernel (two merges before the cut).
+   **Left over after the cut** (read from `cf86ca76914`; none of it is built for a kernel any more):
+   - the `gcc.cmake` kernel-kind arm (:808-833), `cargo-cell-args.sh:15, 52-57` and
+     `[target.i686-kernel]` in `sdk/lib/rust/.cargo/config.toml:18`. No crate under
+     `sdk/lib/rust` has an `i686-kernel.json`, so they match nothing. The only
+     `i686-kernel.json` left is `tools/spec-stubs-core/`'s, which step 7 retires;
+   - `ntkrnl-sys/src/{bindgen,hal_bindgen,offset_check,size_check}_i386.rs` and
+     `inline/ke_i386.rs`, with the 8 `scan_cc_mismatch` baseline rows for `bindgen_i386.rs`;
+   - 30 files under `ntoskrnl/*/i386` and `boot/freeldr/*/i386`. Whether each still has a user
+     was not checked here;
+   - the `build --hal-pic` option, which now only refuses, and the other items in
+     `~/vibeos-rust-staging/i386-cut/leftovers-after-cut.md`.
 7. **(D2) Drop `-sse,-sse2` from i386 user mode**, at the 13 shared sites, and move
    spec-stubs-core to the stable builtin triple. That retires `.rust-nightly` and makes
    `scan_nightly_surface`'s exemption comment moot. Then replace `i386_abi`'s

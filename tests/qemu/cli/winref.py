@@ -123,10 +123,14 @@ def _make_iso(src: Path, out: Path, label: str) -> None:
 
 class _Console:
     """The guest's COM1, over a socket QEMU dials back to (vm.py's windows-host wiring:
-    WSL listens on 0.0.0.0, the Windows QEMU connects to 127.0.0.1)."""
+    WSL listens on 0.0.0.0, the Windows QEMU connects to 127.0.0.1). It listens until
+    `close`: on a busy host QEMU can need minutes to connect, and a guest whose console is
+    gone still runs its whole payload."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.connected = False
+        self._stop = threading.Event()
         self._srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._srv.bind(("0.0.0.0", 0))
@@ -137,11 +141,18 @@ class _Console:
         self._thread.start()
 
     def _pump(self) -> None:
-        self._srv.settimeout(120)
-        try:
-            conn, _ = self._srv.accept()
-        except OSError:
-            return
+        self._srv.settimeout(0.5)
+        while True:
+            try:
+                conn, _ = self._srv.accept()
+                break
+            except TimeoutError:
+                if self._stop.is_set():
+                    return
+            except OSError:
+                return
+        self.connected = True
+        conn.settimeout(None)
         buf = b""
         with conn, self.path.open("ab") as fh:
             while True:
@@ -159,8 +170,9 @@ class _Console:
                     self.lines.append(line.decode("utf-8", "replace").rstrip("\r"))
 
     def close(self) -> None:
-        self._srv.close()
+        self._stop.set()
         self._thread.join(timeout=5)
+        self._srv.close()
 
 
 def _launch(
@@ -350,6 +362,13 @@ def _boot(
         if proc.poll() is None:
             be.kill_by_uid(uid)
         console.close()
+        if not console.connected:
+            run.log(
+                "the guest's console never connected: this boot's output is not in "
+                "guest-console.log, whatever the payload did",
+                header="winref console",
+            )
+            run.extra["silent_boots"] = run.extra.get("silent_boots", 0) + 1
 
 
 def cmd_install(args, repo: Path) -> int:
@@ -648,7 +667,7 @@ def _run_payload(run: artifacts.Run, payload: Path, args, *, relaunch: int = 0) 
                 break
             lost += 1
             run.log(
-                f"QEMU exited with the payload unfinished; booting the same overlay again "
+                f"QEMU exited and the payload's end was not seen; booting the same overlay again "
                 f"({lost}/{relaunch})",
                 header="winref relaunch",
             )

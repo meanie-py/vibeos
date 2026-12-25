@@ -212,39 +212,40 @@ pub mod scan_inf_unbuilt_dlls;
 pub mod verify_ffi;
 pub mod verify_lost_exports;
 
+pub mod assign_literal_vs_c;
 pub mod atl_slot_cast;
-pub mod clib_recipes_fresh;
-pub mod generated_manifests_fresh;
-pub mod winetest_pairs_fresh;
-pub mod guid_libs_fresh;
-pub mod cmake_linked_modules;
-pub mod cell_spec_enforced;
+pub mod case_vs_c;
 pub mod cell_body_before_imports;
+pub mod cell_spec_enforced;
+pub mod clib_recipes_fresh;
+pub mod cmake_linked_modules;
 pub mod engine_replay_targets;
-pub mod table_len_vs_c;
 pub mod external_tools;
-pub mod wall_clock_test_asserts;
 pub mod fnclass_cc;
 pub mod gen_ctype_tables;
-pub mod wow64_thunk_coverage;
-pub mod wow64_wide_out;
+pub mod generated_manifests_fresh;
+pub mod guid_libs_fresh;
+pub mod hidden_translation_module;
+pub mod interlocked_plain_store;
+pub mod lint_rules_accounted;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
+pub mod mask_vs_c;
+pub mod rust_notices;
 pub mod scan_cmake_linked_rust;
-pub mod vendor_patch_fresh;
-pub mod interlocked_plain_store;
+pub mod smoke_markers_pinned;
+pub mod table_len_vs_c;
 pub mod unlocked_list_pop;
+pub mod vendor_patch_fresh;
 pub mod vendored_registry;
 pub mod verify_match_consts;
-pub mod lint_rules_accounted;
-pub mod hidden_translation_module;
-pub mod smoke_markers_pinned;
 pub mod verify_svc_numbering;
 pub mod verify_tables;
 pub mod verify_ucrtbase_cohab;
-pub mod assign_literal_vs_c;
-pub mod case_vs_c;
-pub mod mask_vs_c;
+pub mod wall_clock_test_asserts;
+pub mod winetest_pairs_fresh;
+pub mod wow64_thunk_coverage;
+pub mod wow64_wide_out;
 
 /// Every source rule, in the order `check` runs and reports them. This list IS check's
 /// stage order for both doors (Python's `lints.source_lint_specs` reads it through
@@ -314,6 +315,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         // five went to the integrator that way). Deferred: reads build-<arch>. Baseline EMPTY.
         Box::new(generated_manifests_fresh::GeneratedManifestsFresh),
         Box::new(winetest_pairs_fresh::WinetestPairsFresh),
+        Box::new(rust_notices::RustNotices),
         // The GUID data crates are generated from the C `<lib>_c` reference archives
         // (`tools/codegen guid-lib`); hand-kept tables had drifted three ways. A finding is a
         // crate whose defs.rs is not what build-<arch> generates, or a missing archive (cannot

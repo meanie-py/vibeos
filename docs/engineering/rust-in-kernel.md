@@ -197,11 +197,11 @@ fix) [ntoskrnl/ntkrnlmp]; **kernelmodedriver** = `native-pefixup
 `-C link-self-contained=no`). **i386 user-mode kinds** (win32dll / win32exe) →
 `i686-pc-windows-gnu` on stable the same way, plus `-C target-feature=-sse,-sse2`
 (reactos-link stubs rsbegin.o's EH-frame registration and clears large-address-aware).
-**i386 kernel kinds** → `<crate>/i686-kernel.json` + pinned nightly +
-`-Z build-std=core,alloc,compiler_builtins -Z build-std-features=compiler-builtins-mem`;
-they are the last build-std cells (need `rustc-abi: x86-softfloat`) and retire with wow64.
-The `<stem>` (cargo's `target/<stem>/` subdir) is the target triple, or `i686-kernel` for
-an i386 kernel kind.
+**i386 kernel kinds** are gone: the native i386 kernel was deleted in `cf86ca76914`
+(2026-12-24), and no crate has an `i686-kernel.json` any more. The `gcc.cmake` arm and
+`cargo-cell-args.sh` branch for them (`<crate>/i686-kernel.json` + pinned nightly +
+`-Z build-std`) are still in the tree but match no cell. The `<stem>` (cargo's
+`target/<stem>/` subdir) is the target triple.
 
 win32k.sys (the largest module after ntoskrnl) is the kernelmodedriver
 template: `ModuleKind::KernelDll` already equals the kernelmodedriver link-flag

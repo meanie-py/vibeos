@@ -106,6 +106,17 @@ impl Volume {
     fn set_dirty(&self, b: &mut [u8]) {
         b[if self.bits == 32 { 0x41 } else { 0x25 }] |= 1;
     }
+    /// The dirty bit, and ours beside it: a repair has begun.
+    fn is_tried(&self) -> bool {
+        self.bytes()[if self.bits == 32 { 0x41 } else { 0x25 }] & 0x80 != 0
+    }
+    /// What fastfat leaves on a volume in use: the boot sector's bit, and FAT entry 1's top bit.
+    fn set_in_use(&self, b: &mut [u8]) {
+        self.set_dirty(b);
+        let value = self.next(b, 1) & !(1usize << (self.bits - 1))
+            | if self.bits == 32 { 0x7000_0000 } else { 0 };
+        self.set_next(b, 1, value, 2);
+    }
     fn is_dirty(&self) -> bool {
         self.bytes()[if self.bits == 32 { 0x41 } else { 0x25 }] & 1 != 0
     }
@@ -168,7 +179,7 @@ impl Volume {
 
 /// Checks that looking finds the damage and writes nothing, that a repair satisfies fsck.fat
 /// and our own second look, and that the files outside the damage are byte for byte the same.
-fn damaged(v: &Volume, found: &str, lost: &[&str]) {
+fn damaged(v: &Volume, found: &str, safe: bool, lost: &[&str]) {
     let before = v.bytes();
     let (reference, text) = run("fsck.fat", &["-n", v.image()]);
     assert_eq!(reference, 1, "fsck.fat finds no damage:\n{text}");
@@ -194,20 +205,87 @@ fn damaged(v: &Volume, found: &str, lost: &[&str]) {
         "a repair without the lock changed the volume"
     );
 
-    // Whichever write fails: no claim of a repair, and the volume stays marked.
-    v.edit(|b| v.set_dirty(b));
+    // The disk goes away at every single write in turn: no claim of a repair, the volume stays
+    // marked, no undamaged file has changed, and a later repair still succeeds.
+    v.edit(|b| v.set_in_use(b));
     let marked = v.bytes();
-    for n in 1.. {
-        std::fs::write(&v.path, &marked).unwrap();
-        let text = v.vfchk(&["fix", &format!("failwrite={n}")]);
-        if text.contains(OK) {
-            assert!(n > 1 && !v.is_dirty(), "{text}");
-            break;
+    for how in if safe { &["fix", "auto"][..] } else { &["fix"] } {
+        for n in 1.. {
+            std::fs::write(&v.path, &marked).unwrap();
+            let text = v.vfchk(&[how, &format!("failwrite={n}")]);
+            let intact = |when: &str| {
+                for name in FILES {
+                    assert!(
+                        lost.contains(&name) || v.intact(name),
+                        "{name} changed {when} {n}:\n{text}"
+                    );
+                }
+            };
+            if text.contains(OK) {
+                assert!(n > 2 && !v.is_dirty() && !v.is_tried(), "{text}");
+                let b = v.bytes();
+                let entry = v.fat + v.bits as usize / 8;
+                assert!(b[entry..entry + v.bits as usize / 8]
+                    .iter()
+                    .all(|b| *b == 0xFF));
+                break;
+            }
+            assert!(
+                text.contains(WRITE_FAILED) && v.is_dirty(),
+                "write {n} failed:\n{text}"
+            );
+            assert_eq!(v.is_tried(), n > 1, "write {n}");
+            intact("after write");
+            if n > 1 {
+                let before = v.bytes();
+                let auto = v.vfchk(&["auto"]);
+                assert!(
+                    auto.contains(CORRUPT) && before == v.bytes(),
+                    "repaired again unasked:\n{auto}"
+                );
+            }
+            let again = v.vfchk(&["fix"]);
+            assert!(
+                again.contains(OK) && !v.is_dirty() && !v.is_tried(),
+                "{again}"
+            );
+            assert_eq!(
+                run("fsck.fat", &["-n", v.image()]).0,
+                0,
+                "after write {n}, repaired:\n{again}"
+            );
+            intact("after the repair of write");
         }
+    }
+    std::fs::write(&v.path, &marked).unwrap();
+    let auto = v.vfchk(&["auto"]);
+    if safe {
+        assert!(auto.contains(OK), "{auto}");
+    } else {
         assert!(
-            text.contains(WRITE_FAILED) && v.is_dirty(),
-            "write {n} failed:\n{text}"
+            auto.contains(CORRUPT) && marked == v.bytes(),
+            "risky, but repaired unasked:\n{auto}"
         );
+    }
+
+    // A sector that cannot be read, wherever it is: said so, and nothing written.
+    for how in ["check", "fix"] {
+        for n in 1.. {
+            std::fs::write(&v.path, &marked).unwrap();
+            let text = v.vfchk(&[how, &format!("failread={n}")]);
+            if !text.contains("NT: unreadable") {
+                assert!(n > 1 && text.contains("ANSWER 1"), "{text}");
+                break;
+            }
+            assert!(
+                text.contains("ANSWER 0") && text.contains("NT: close"),
+                "{how}, read {n} failed:\n{text}"
+            );
+            assert!(
+                text.contains("NT: write") || marked == v.bytes(),
+                "{how}, read {n} failed:\n{text}"
+            );
+        }
     }
     std::fs::write(&v.path, &before).unwrap();
 
@@ -287,7 +365,7 @@ fn dirty_bit_only() {
             quick.contains(CORRUPT) && !quick.contains("Starting"),
             "{quick}"
         );
-        damaged(&v, DIRTY, &[]);
+        damaged(&v, DIRTY, true, &[]);
         assert!(!v.is_dirty());
     });
 }
@@ -300,7 +378,7 @@ fn lost_clusters() {
             let entry = v.entry(b, b"A       BIN");
             b[entry] = 0xE5;
         });
-        damaged(&v, CORRUPT, &["A.BIN"]);
+        damaged(&v, CORRUPT, true, &["A.BIN"]);
         // They come back as a file, whole.
         let out = v.path.with_file_name("rec");
         run(
@@ -329,7 +407,7 @@ fn cross_linked() {
             v.set_next(b, from, to, 2);
         });
         // Both claim the same clusters: only one of the two can stay whole.
-        damaged(&v, CORRUPT, &["A.BIN", "B.BIN"]);
+        damaged(&v, CORRUPT, false, &["A.BIN", "B.BIN"]);
     });
 }
 
@@ -342,7 +420,7 @@ fn fats_differ() {
             let o = v.fat + v.fat_size + a * v.bits as usize / 8;
             b[o..o + v.bits as usize / 8].fill(0);
         });
-        damaged(&v, CORRUPT, &[]);
+        damaged(&v, CORRUPT, false, &[]);
     });
 }
 
@@ -357,7 +435,7 @@ fn damaged_directory() {
             b[o + 64 + 28..o + 96].copy_from_slice(&0x7FFF_FFFFu32.to_le_bytes());
             b[o + 64 + 26..o + 64 + 28].copy_from_slice(&[0, 0]);
         });
-        damaged(&v, CORRUPT, &["SUB/C.BIN"]);
+        damaged(&v, CORRUPT, false, &["SUB/C.BIN"]);
     });
 }
 
@@ -365,7 +443,7 @@ fn damaged_directory() {
 fn free_count_wrong() {
     let v = Volume::new("freecount", 32);
     v.edit(|b| b[512 + 488] ^= 0x55);
-    damaged(&v, DIRTY, &[]);
+    damaged(&v, DIRTY, true, &[]);
 }
 
 #[test]

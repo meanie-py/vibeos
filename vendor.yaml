@@ -1305,8 +1305,9 @@ trees:
       a holder IMMEDIATELY after `(c)`, with no year in between.
 
       The grant is real and in the tree: license.txt is the plain MIT text over
-      "Copyright (c) Microsoft Corporation", i.e. the Windows-driver-samples
-      relicensing, not the NT DDK EULA that drivers/storage/ide/atapi carries.
+      "Copyright (c) Microsoft Corporation", not the NT DDK EULA that
+      drivers/storage/ide/atapi carries. It is this sample's own file: the
+      Windows-driver-samples repository's root LICENSE is MS-PL (corrected 2026-12-25).
       Worth stating because the 1998-2000 copyright dates invite the opposite
       assumption, and the first pass of this audit made it.
 
@@ -2029,31 +2030,61 @@ ours:
 
 
   # ── Microsoft driver samples we DO translate ────────────────────────────
-  - paths:
-      - drivers/filesystems/fastfat
-      - drivers/filesystems/cdfs
-    name: Microsoft sample filesystems (FastFAT, CDFS)
-    origin: Microsoft Windows-driver-samples (MIT)
+  # The owner decided on 2026-12-25 that MS-PL code is unwelcome: every MS-PL tree is a
+  # target for eventual replacement (roadmap, Phase 1 item 10). Nothing is deleted, and the
+  # Rust translation stays in use until a replacement has landed. `unwelcome:` says why and
+  # what replaces it; `translations:` names the Rust crates made from the tree, which the
+  # MS-PL check accepts along with `paths`.
+  - path: drivers/filesystems/cdfs
+    name: Microsoft sample filesystem (CDFS)
+    origin: Microsoft Windows-driver-samples, MS-PL (drivers/filesystems/cdfs/LICENSE)
+    license: MS-PL
+    license_file: drivers/filesystems/cdfs/LICENSE
+    translations:
+      - sdk/lib/rust/cdfs-rust
+      - sdk/lib/rust/cdfs-cargo
     tier: "Tier 1 (boot-path filesystems)"
+    unwelcome: >
+      MS-PL (owner, 2026-12-25). Replace with a CD/ISO 9660 filesystem driver that does
+      not derive from this code (roadmap, Phase 1 item 10). Until then cdfs-rust ships.
     reason: >
-      FOUND UNCLASSIFIED 2026-09-20, 114,076 lines between them, by the widened
-      `_FOREIGN_HOLDER` -- every file is "Copyright (c) 1989-2000 Microsoft
-      Corporation" and the old pattern could not see a year between `(c)` and the
-      holder. The largest thing this registry has ever missed.
+      FOUND UNCLASSIFIED 2026-09-20 together with FastFAT (114,076 lines between them),
+      by the widened `_FOREIGN_HOLDER`: every file is "Copyright (c) 1989-2000 Microsoft
+      Corporation". It belongs in `ours:` because cdfs-rust exists and is being
+      translated; filing it as vendored would cut it out of the translation denominator.
 
-      They belong in `ours:` and not in `trees:` on the evidence rather than by
-      preference: fastfat-rust and cdfs-rust both exist and are being translated,
-      and rust-port-status lists both among the boot-path filesystems. Filing them
-      as vendored would have cut 114K lines out of the translation denominator --
-      the exact silent-shrink this half of the registry exists to prevent.
+      LICENCE, CORRECTED 2026-12-25: the tree carries Microsoft's MS-PL text in
+      drivers/filesystems/cdfs/LICENSE ("The Microsoft Public License (MS-PL) /
+      Copyright (c) 2015 Microsoft"), present since the fork commit 5213cf717cf.
+      media/doc/3rd Party Files.txt agrees (MS-PL, upstream commit f73e552). The
+      earlier entry called it MIT and said no LICENSE was present; both were wrong.
 
-      LICENCE, AND WHAT CAN ACTUALLY BE CITED: fastfat/README.md is Microsoft's
-      Windows-driver-samples page verbatim, `page_type: sample` front matter and
-      all, and that repository is MIT. So MIT is very probably right -- but as with
-      WDF before its LICENSE was vendored, the grant is a fact about upstream and
-      NOT quotable from anything in this tree: neither directory carries a LICENSE,
-      COPYING or any permission text. Vendoring the upstream MIT LICENSE into both
-      is the cheap fix and is owed. Until then this is recorded, not resolved.
+  - path: drivers/filesystems/fastfat
+    name: Microsoft sample filesystem (FastFAT)
+    origin: Microsoft Windows-driver-samples, MS-PL (repository LICENSE at upstream commit 16022c5)
+    license: MS-PL
+    license_file: drivers/filesystems/fastfat/LICENSE
+    translations:
+      - sdk/lib/rust/fastfat-rust
+      - sdk/lib/rust/fastfat-cargo
+    tier: "Tier 1 (boot-path filesystems)"
+    unwelcome: >
+      MS-PL (owner, 2026-12-25). Replace with a FAT filesystem driver that does not derive
+      from this code (roadmap, Phase 1 item 10). Until then fastfat-rust ships.
+    reason: >
+      FOUND UNCLASSIFIED 2026-09-20 together with CDFS, by the widened
+      `_FOREIGN_HOLDER`: every file is "Copyright (c) 1989-2000 Microsoft Corporation".
+      It belongs in `ours:` because fastfat-rust exists and is being translated.
+
+      LICENCE, CORRECTED 2026-12-25: MS-PL, not MIT. media/doc/3rd Party Files.txt
+      records "Used Version: git commit 16022c5, License: MS-PL". In the public
+      microsoft/Windows-driver-samples repository the root LICENSE at 16022c5
+      (2019-09-24) is MS-PL, "Copyright (c) 2015 Microsoft", and that file has one
+      commit in its history, fb242817317 (2015-03-19), so the repository was never MIT
+      (checked by control-plane, 2026-12-25). filesys/fastfat has no licence file of its
+      own upstream, so the grant came only from the repository root. That file now sits
+      beside the code as fastfat/LICENSE, byte for byte (cdfs/LICENSE lacks its final
+      newline, nothing else).
 
   # ── Wine-derived code: OURS, and on the translation path ────────────────
   - paths:
@@ -2230,6 +2261,14 @@ ours:
   - path: drivers/storage/class/classpnp
     name: classpnp (storage class port driver)
     origin: Microsoft DDK sample, MS-PL (drivers/storage/class/classpnp/license.txt)
+    license: MS-PL
+    license_file: drivers/storage/class/classpnp/license.txt
+    translations:
+      - sdk/lib/rust/classpnp-rust
+      - sdk/lib/rust/classpnp-cargo
+    unwelcome: >
+      MS-PL (owner, 2026-12-25). Replace with a storage class library that does not derive from this
+      code (roadmap, Phase 1 item 10). Until then classpnp-rust ships.
     tier: "Tier 3 (native userland/driver queue)"
     reason: >
       46.5K lines, and the decision that separates this from WDF. Both are
@@ -2249,6 +2288,14 @@ ours:
   - path: drivers/storage/class/cdrom
     name: cdrom (storage class driver)
     origin: Microsoft DDK sample, MS-PL (drivers/storage/class/cdrom/license.txt)
+    license: MS-PL
+    license_file: drivers/storage/class/cdrom/license.txt
+    translations:
+      - sdk/lib/rust/cdrom-rust
+      - sdk/lib/rust/cdrom-cargo
+    unwelcome: >
+      MS-PL (owner, 2026-12-25). Replace with a CD-ROM class driver that does not derive from this
+      code (roadmap, Phase 1 item 10). Until then cdrom-rust ships.
     tier: "Tier 3 (native userland/driver queue)"
     reason: >
       37.3K lines, 6 of 19 files ReactOS-edited. Same argument as classpnp: MS-PL
@@ -2258,6 +2305,14 @@ ours:
   - path: drivers/storage/class/disk
     name: disk (storage class driver)
     origin: Microsoft DDK sample, MS-PL (drivers/storage/class/disk/license.txt)
+    license: MS-PL
+    license_file: drivers/storage/class/disk/license.txt
+    translations:
+      - sdk/lib/rust/disk-rust
+      - sdk/lib/rust/disk-cargo
+    unwelcome: >
+      MS-PL (owner, 2026-12-25). Replace with a disk class driver that does not derive from this
+      code (roadmap, Phase 1 item 10). Until then disk-rust ships.
     tier: "Tier 3 (native userland/driver queue)"
     reason: >
       14K lines, 4 of 7 files ReactOS-edited. Same argument as classpnp.

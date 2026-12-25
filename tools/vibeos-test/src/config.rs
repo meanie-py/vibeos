@@ -608,7 +608,13 @@ pub fn devices(
         if !(2..=2047).contains(&mib) {
             return Err("VIBEOS_QEMU_USB_STICK_MIB must be 2..2047".into());
         }
-        stick(&disk, 16, mib, stortest)?;
+        // VIBEOS_QEMU_USB_STICK_FAT=32: the FAT that installed systems have, with 512-byte
+        // clusters; it needs 65525 of them.
+        let fat = number(env, "VIBEOS_QEMU_USB_STICK_FAT", 16)?;
+        if fat != 16 && (fat != 32 || mib < 40) {
+            return Err("VIBEOS_QEMU_USB_STICK_FAT must be 16, or 32 with 40 MiB or more".into());
+        }
+        stick(&disk, fat as u32, mib, stortest)?;
         disks.extend([
             "-drive".into(),
             format!("file={},format=qcow2,if=none,id=usbstor0", disk.display()),
@@ -1132,6 +1138,16 @@ mod usb_stick_tests {
         let err = devices("arm64", work.path(), &big).unwrap_err().to_string();
         assert!(err.contains("VIBEOS_QEMU_USB_STICK_MIB"), "{err}");
         assert!(!work.path().join("usbdisk.qcow2").exists());
+
+        for (fat, mib) in [("12", "64"), ("32", "32")] {
+            let odd = env(&[
+                ("VIBEOS_QEMU_USB_DISK", "1"),
+                ("VIBEOS_QEMU_USB_STICK_FAT", fat),
+                ("VIBEOS_QEMU_USB_STICK_MIB", mib),
+            ]);
+            let err = devices("arm64", work.path(), &odd).unwrap_err().to_string();
+            assert!(err.contains("VIBEOS_QEMU_USB_STICK_FAT"), "{err}");
+        }
 
         if which("mkfs.fat") && which("mcopy") && which("sfdisk") && which("qemu-img") {
             let sized = env(&[("VIBEOS_QEMU_USB_DISK", "1"), ("VIBEOS_QEMU_USB_STICK_MIB", "96")]);

@@ -6,8 +6,9 @@
 >
 > **Owner:** the `research` session.
 >
-> **Next:** the build-speed results. Then resume the i386 kernel retirement, which this lane owns
-> (user, 2026-12-20): [x64-primary-plan.md](x64-primary-plan.md).
+> **Next:** the build-speed results. The i386 kernel retirement, which this lane owns (user,
+> 2026-12-20), is through cut step 6 (`cf86ca76914`, 2026-12-24); step 7 is left:
+> [x64-primary-plan.md](x64-primary-plan.md).
 >
 > **Done when:** the retirement's done-criterion in x64-primary-plan.md is met, and
 > modern-windows-compat-roadmap's "Still owed" list is empty.

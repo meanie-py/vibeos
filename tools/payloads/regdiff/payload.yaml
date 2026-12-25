@@ -8,6 +8,7 @@
 # dumps what DllRegisterServer wrote and what DllUnregisterServer left, and diffs the two.
 #
 #   REGDIFF_BASE=<baseline checkout> tools/payloads/regdiff/build.sh <arch>
+# Set REGDIFF_BASE for the image build too: a payload is rebuilt when its flags change.
 #   VIBEOS_PAYLOAD=regdiff ./vibeos-cli build --arch <arch>
 #   ./vibeos-cli smoke --arch <arch> --payload regdiff
 # Verdict line: "[REGDIFF] done VERDICT=SAME|DIFFERENT|ERROR"; each difference is printed

@@ -174,7 +174,12 @@ fn scan_file_paired(
     {
         return Ok((vec![], HashSet::new()));
     }
-    if GENERATED.is_match(&f.text.chars().take(4096).collect::<String>()) {
+    if GENERATED.is_match(
+        &crate::after_notice(&f.text)
+            .chars()
+            .take(4096)
+            .collect::<String>(),
+    ) {
         return Ok((vec![], HashSet::new()));
     }
     let tree = f.rust_tree()?;
@@ -277,7 +282,12 @@ fn scan_file_paired(
 static TWIN_C_WRITE: LazyLock<Regex> =
     LazyLock::new(|| crate::regexes::cached(r"ProbeForWrite[A-Za-z0-9_]*\s*\(").unwrap());
 fn twin_generated(raw: &str) -> bool {
-    GENERATED.is_match(&raw.chars().take(4096).collect::<String>())
+    GENERATED.is_match(
+        &crate::after_notice(raw)
+            .chars()
+            .take(4096)
+            .collect::<String>(),
+    )
 }
 fn twin_keys(text: &str, pattern: &Regex) -> HashSet<String> {
     valid_calls(text, pattern)

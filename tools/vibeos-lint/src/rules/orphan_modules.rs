@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 pub struct OrphanModules;
 const BANNER: &str = "ORPHAN-BY-DESIGN:";
 fn banner(text: &str) -> bool {
-    text.lines().take(40).any(|line| line.contains(BANNER))
+    crate::after_notice(text)
+        .lines()
+        .take(40)
+        .any(|line| line.contains(BANNER))
 }
 fn has_root(directory: &Path, paths: &HashSet<PathBuf>) -> bool {
     ["src/lib.rs", "src/main.rs", "lib.rs", "main.rs"]

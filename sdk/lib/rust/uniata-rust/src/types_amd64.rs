@@ -34314,6 +34314,8 @@ pub struct _HW_LU_EXTENSION {
     pub RecoverCount: [LONGLONG; 6usize],
     pub IoCount: LONGLONG,
     pub BlockIoCount: LONGLONG,
+    /// Ours, not the C's: a regenerated file needs it again.
+    pub Flushes: crate::transfer_end::Flushes,
 }
 #[repr(C)]
 pub struct _HW_LU_EXTENSION__bindgen_ty_1 {

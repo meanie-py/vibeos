@@ -2862,7 +2862,7 @@ unsafe fn open_nt_file(handle: *mut HANDLE, name: *mut _UNICODE_STRING) -> NTSTA
         GENERIC_READ | SYNCHRONIZE,
         &mut attr,
         &mut io,
-        FILE_SHARE_READ,
+        FILE_SHARE_READ | FILE_SHARE_DELETE,
         FILE_SYNCHRONOUS_IO_ALERT,
     )
 }

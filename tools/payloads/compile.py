@@ -63,6 +63,10 @@ def ninja_targets(names, arch):
     return _call("ninja_targets", names=names, arch=arch)
 
 
+def uses_build_dir(name):
+    return _call("uses_build_dir", name=name)
+
+
 def stale_binaries(name, arch):
     return [Path(p) for p in _call("stale_binaries", name=name, arch=arch)]
 

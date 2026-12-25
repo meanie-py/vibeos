@@ -2291,7 +2291,21 @@ mod tests {
         normalize(&nested, &projection, &out).unwrap();
         assert!(out.join(WORKSPACE).join("outer/inner/src/lib.rs").is_file());
     }
-    fn prepared_fixture() -> (tempfile::TempDir, PathBuf, Value) {
+    /// A temp folder that holds a snapshot: its folders are read-only, so as a plain TempDir
+    /// all 14 of a run stayed behind.
+    struct Scratch(tempfile::TempDir);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let mut dirs = vec![self.0.path().to_owned()];
+            while let Some(dir) = dirs.pop() {
+                let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o755));
+                let inside = fs::read_dir(&dir).into_iter().flatten().flatten();
+                dirs.extend(inside.filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()));
+            }
+        }
+    }
+    fn prepared_fixture() -> (Scratch, PathBuf, Value) {
         let temp = tempfile::tempdir().unwrap();
         let repo = temp.path().join("repo");
         let workspace = repo.join(WORKSPACE);
@@ -2366,7 +2380,7 @@ mod tests {
             private.insert(key.into(), tree_identity(&output.join(key)).unwrap());
         }
         let report = json!({"body":"body","context":context,"source_projection_key":discovery["source_projection_key"],"action_key":discovery["action_key"],"prepared_inputs":prepared_identity(&config,&output,&context).unwrap(),"initial_private_inputs":private});
-        (temp, output, report)
+        (Scratch(temp), output, report)
     }
     #[test]
     fn prepared_integrity_rejects_all_prior_mutation_classes_before_launch() {

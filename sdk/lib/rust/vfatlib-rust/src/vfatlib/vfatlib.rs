@@ -394,3 +394,21 @@ pub unsafe extern "C" fn VfatPrint_v(Format: PCHAR, ap_list: *mut ::core::ffi::c
 
     VfatPrintV(Format, (args_0).cast());
 }
+
+/// How the vendored checker gives up: on an unreadable sector, a volume it cannot make sense
+/// of, or no room left for the files it would create. It used to end the process.
+#[no_mangle]
+pub unsafe extern "C" fn vfat_give_up() -> ! {
+    RtlRaiseStatus(STATUS_UNSUCCESSFUL)
+}
+
+/// Runs `body`; the status is an error if it gave up or crashed.
+pub unsafe fn run_guarded(
+    body: unsafe extern "C" fn(*mut c_void),
+    context: *mut c_void,
+) -> NTSTATUS {
+    match ntdll_sys::seh::try_except_all(|| body(context)) {
+        Ok(()) => STATUS_SUCCESS,
+        Err(Status) => Status,
+    }
+}

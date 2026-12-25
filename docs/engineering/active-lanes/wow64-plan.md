@@ -4,8 +4,9 @@
 > submission below is on master, and branch `wow64-amd64` no longer exists. Open work sits on
 > branch `wow64-syswow64-exes`, though its TEB32 fix `e9d08277659` is on master.
 >
-> **Owner:** `wow64-amd64` lane (stated below). The i386 kernel retirement that depends on this
-> work is the `research` lane's (user, 2026-12-20).
+> **Owner:** `wow64-amd64` lane (stated below). The i386 kernel retirement that depended on this
+> work is the `research` lane's (user, 2026-12-20). The native i386 kernel was deleted on
+> 2026-12-24 (`cf86ca76914`), so WoW64 is now the only way i386 code runs.
 >
 > **Next:** the syswow64 gaps in
 > [x64-primary-plan.md](x64-primary-plan.md) ("RESUME HERE"); the audit backlog below is latent.

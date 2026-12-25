@@ -230,7 +230,7 @@ impl Rule for MacroFnShadow {
             if crate::regexes::cached(r"(bindgen_[a-z0-9_]+\.rs$|/target/|/\.responses/)")
                 .unwrap()
                 .is_match(&f.path.to_string_lossy())
-                || GENERATED.is_match(&f.text.chars().take(4096).collect::<String>())
+                || GENERATED.is_match(&crate::after_notice(&f.text).chars().take(4096).collect::<String>())
             {
                 continue;
             }

@@ -251,6 +251,10 @@ fn identity_sources() -> Vec<(&'static str, &'static [u8])> {
             include_bytes!("artifact_store.rs").as_slice(),
         ),
         (
+            "tools/vibeos-build/src/artifact_ref_owners.rs",
+            include_bytes!("artifact_ref_owners.rs").as_slice(),
+        ),
+        (
             "tools/vibeos-build/src/artifact_store_api.rs",
             include_bytes!("artifact_store_api.rs").as_slice(),
         ),

@@ -1,0 +1,467 @@
+=== zlib: dll/win32/wininet/inflate.c
+/* inflate.c -- zlib decompression
+ *
+ * Copyright (C) 1995-2017 Jean-loup Gailly and Mark Adler
+ *
+ * This software is provided 'as-is', without any express or implied
+ * warranty.  In no event will the authors be held liable for any damages
+ * arising from the use of this software.
+ *
+ * Permission is granted to anyone to use this software for any purpose,
+ * including commercial applications, and to alter it and redistribute it
+ * freely, subject to the following restrictions:
+ *
+ * 1. The origin of this software must not be misrepresented; you must not
+ *    claim that you wrote the original software. If you use this software
+ *    in a product, an acknowledgment in the product documentation would be
+ *    appreciated but is not required.
+ * 2. Altered source versions must be plainly marked as such, and must not be
+ *    misrepresented as being the original software.
+ * 3. This notice may not be removed or altered from any source distribution.
+ *
+ * Jean-loup Gailly        Mark Adler
+ * jloup@gzip.org          madler@alumni.caltech.edu
+ */
+=== mit: base/applications/network/ping/ping.c
+/*
+ * Copyright (c) 2015 Tim Crawford
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+/*
+ * PROJECT:     ReactOS Ping Command
+ * LICENSE:     MIT
+ * FILE:        base/applications/network/ping/ping.c
+ * PURPOSE:     Network test utility
+ * PROGRAMMERS: Tim Crawford <crawfxrd@gmail.com>
+ */
+=== mit, among others: dll/win32/msvcrt/math.c
+/*
+ * msvcrt.dll math functions
+ *
+ * Copyright 2000 Jon Griffiths
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+ *
+ *
+ * For functions copied from musl libc (http://musl.libc.org/):
+ * ====================================================
+ * Copyright 2005-2020 Rich Felker, et al.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining
+ * a copy of this software and associated documentation files (the
+ * "Software"), to deal in the Software without restriction, including
+ * without limitation the rights to use, copy, modify, merge, publish,
+ * distribute, sublicense, and/or sell copies of the Software, and to
+ * permit persons to whom the Software is furnished to do so, subject to
+ * the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ * ====================================================
+ */
+=== bsd: base/applications/network/finger/finger.c
+/*
+ * Copyright (c) 1989, 1993
+ *	The Regents of the University of California.  All rights reserved.
+ *
+ * This code is derived from software contributed to Berkeley by
+ * Tony Nardo of the Johns Hopkins University/Applied Physics Lab.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ * 3. All advertising materials mentioning features or use of this software
+ *    must display the following acknowledgement:
+ *	This product includes software developed by the University of
+ *	California, Berkeley and its contributors.
+ * 4. Neither the name of the University nor the names of its contributors
+ *    may be used to endorse or promote products derived from this software
+ *    without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ * SUCH DAMAGE.
+ *
+ * 8/2/97 - Ted Felix <tfelix@fred.net>
+ *          Ported to Win32 from 4.4BSD-LITE2 at wcarchive.
+ *          NT Workstation already has finger, and it runs fine under
+ *          Win95.  Thought I'd do this anyways since not everyone has
+ *          access to NT.
+ *          Had to remove local handling.	 Otherwise, same as whois.
+ */
+
+/*
+~ * Finger prints out information about users.  It is not portable since
+~ * certain fields (e.g. the full user name, office, and phone numbers) are
+~ * extracted from the gecos field of the passwd file which other UNIXes
+~ * may not have or may use for other things.
+ *
+~ * There are currently two output formats; the short format is one line
+~ * per user and displays login name, tty, login time, real name, idle time,
+~ * and office location/phone number.  The long format gives the same
+~ * information (in a more legible format) as well as home directory, shell,
+~ * mail info, and .plan/.project files.
+ */
+=== lgpl: base/applications/cacls/cacls.c
+/*
+ * ReactOS Control ACLs Program
+ * Copyright (C) 2006 Thomas Weidenmueller
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+ */
+=== library gpl: base/system/chkdsk/chkdsk.c
+//======================================================================
+//
+// Chkdskx
+//
+// Copyright (c) 1998 Mark Russinovich
+// Systems Internals
+// http://www.sysinternals.com
+//
+// Chkdsk clone that demonstrates the use of the FMIFS file system
+// utility library.
+//
+// --------------------------------------------------------------------
+//
+// This software is free software; you can redistribute it and/or
+// modify it under the terms of the GNU Library General Public License as
+// published by the Free Software Foundation; either version 2 of the
+// License, or (at your option) any later version.
+//
+// This software is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// Library General Public License for more details.
+//
+// You should have received a copy of the GNU Library General Public
+// License along with this software; see the file COPYING.LIB. If
+// not, write to the Free Software Foundation, Inc., 675 Mass Ave,
+// Cambridge, MA 02139, USA.
+//
+// --------------------------------------------------------------------
+//
+// 1999 February (Emanuele Aliberti)
+~//      Adapted for ReactOS and lcc-win32.
+//
+// 1999 April (Emanuele Aliberti)
+~//      Adapted for ReactOS and egcs.
+//
+// 2008 July (Aleksey Bragin)
+~//      Cleanup, use ReactOS's fmifs.h
+//
+//======================================================================
+=== gpl: base/applications/cmdutils/comp/comp.c
+/*
+ *  ReactOS Win32 Applications
+ *  Copyright (C) 2005 ReactOS Team
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program; if not, write to the Free Software
+ *  Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ */
+/*
+ * PROJECT:     ReactOS Comp utility
+ * COPYRIGHT:   See COPYING in the top level directory
+ * FILE:        base/applications/cmdutils/comp/comp.c
+ * PURPOSE:     Compares the contents of two files
+ * PROGRAMMERS: Ged Murphy (gedmurphy@gmail.com)
+ */
+=== copying: base/applications/charmap/map.c
+/*
+ * PROJECT:     ReactOS Character Map
+ * LICENSE:     GPL - See COPYING in the top level directory
+ * FILE:        base/applications/charmap/map.c
+ * PURPOSE:     class implementation for painting glyph region
+ * COPYRIGHT:   Copyright 2007 Ged Murphy <gedmurphy@reactos.org>
+ *              Copyright 2022 Katayama Hirofumi MZ <katayama.hirofumi.mz@gmail.com>
+ *
+ */
+=== uniata: drivers/storage/ide/uniata/id_ata.cpp
+/*++
+
+Copyright (c) 2002-2018 Alexandr A. Telyatnikov (Alter)
+
+Module Name:
+    id_ata.cpp
+
+Abstract:
+    This is the miniport driver for ATA/ATAPI IDE/SATA/AHCI controllers
+    with Busmaster DMA and Serial ATA support
+
+Author:
+    Alexander A. Telyatnikov (Alter)
+
+Environment:
+    kernel mode only
+
+Notes:
+
+    THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+    IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+    OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+    IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+    INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+    NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+    THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Revision History:
+
+    The skeleton was taken from standard ATAPI.SYS from NT4 DDK by
+         Mike Glass (MGlass)
+         Chuck Park (ChuckP)
+
+    Some parts of code were taken from FreeBSD 4.3-6.1 ATA driver by
+         Søren Schmidt, Copyright (c) 1998-2007
+
+    All parts of code are significantly changed/updated by
+         Alter, Copyright (c) 2002-2014:
+
+~    1. Internal command queueing/reordering
+~    2. Drive identification
+~    3. Support for 2 _independent_ channels in a single PCI device
+~    4. Smart host<->drive transfer rate slowdown (for bad cable)
+~    5. W2k support (binary compatibility)
+~    6. HDD hot swap under NT4
+~    7. XP support (binary compatibility)
+    8. Serial ATA (SATA/SATA2/SATA3) support
+~    9. NT 3.51 support (binary compatibility)
+~    10. AHCI support
+
+    etc. (See todo.txt)
+
+Licence:
+    GPLv2
+
+--*/
+=== microsoft: drivers/storage/class/cdrom/autorun.c
+/*++
+
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+~Module Name:
+
+~    autorun.c
+
+~Abstract:
+
+~    Code for support of media change detection in the cd/dvd driver
+
+~Environment:
+
+~    kernel mode only
+
+~Notes:
+
+
+~Revision History:
+
+--*/
+=== changes: base/shell/cmd/dir.c
+/*
+ *  DIR.C - dir internal command.
+ *
+ *
+ *  History:
+ *
+ *    01/29/97 (Tim Norman)
+~ *        started.
+ *
+ *    06/13/97 (Tim Norman)
+~ *      Fixed code.
+ *
+ *    07/12/97 (Tim Norman)
+~ *        Fixed bug that caused the root directory to be unlistable
+ *
+ *    07/12/97 (Marc Desrochers)
+~ *        Changed to use maxx, maxy instead of findxy()
+ *
+ *    06/08/98 (Rob Lake)
+~ *        Added compatibility for /w in dir
+ *
+ *    06/09/98 (Rob Lake)
+~ *        Compatibility for dir/s started
+~ *        Tested that program finds directories off root fine
+ *
+ *    06/10/98 (Rob Lake)
+~ *        do_recurse saves the cwd and also stores it in Root
+~ *        build_tree adds the cwd to the beginning of its' entries
+~ *        Program runs fine, added print_tree -- works fine.. as EXE,
+~ *        program won't work properly as COM.
+ *
+ *    06/11/98 (Rob Lake)
+~ *        Found problem that caused COM not to work
+ *
+ *    06/12/98 (Rob Lake)
+~ *        debugged...
+~ *        added free mem routine
+ *
+ *    06/13/98 (Rob Lake)
+~ *        debugged the free mem routine
+~ *        debugged whole thing some more
+~ *        Notes:
+~ *        ReadDir stores Root name and _Read_Dir does the hard work
+~ *        PrintDir prints Root and _Print_Dir does the hard work
+~ *        KillDir kills Root _after_ _Kill_Dir does the hard work
+~ *        Integrated program into DIR.C(this file) and made some same
+~ *        changes throughout
+ *
+ *    06/14/98 (Rob Lake)
+~ *        Cleaned up code a bit, added comments
+ *
+ *    06/16/98 (Rob Lake)
+~ *        Added error checking to my previously added routines
+ *
+ *    06/17/98 (Rob Lake)
+~ *        Rewrote recursive functions, again! Most other recursive
+~ *        functions are now obsolete -- ReadDir, PrintDir, _Print_Dir,
+~ *        KillDir and _Kill_Dir.  do_recurse does what PrintDir did
+~ *        and _Read_Dir did what it did before along with what _Print_Dir
+~ *        did.  Makes /s a lot faster!
+~ *        Reports 2 more files/dirs that MS-DOS actually reports
+~ *        when used in root directory(is this because dir defaults
+~ *        to look for read only files?)
+~ *        Added support for /b, /a and /l
+~ *        Made error message similar to DOS error messages
+~ *        Added help screen
+ *
+ *    06/20/98 (Rob Lake)
+~ *        Added check for /-(switch) to turn off previously defined
+~ *        switches.
+~ *        Added ability to check for DIRCMD in environment and
+~ *        process it
+ *
+ *    06/21/98 (Rob Lake)
+~ *        Fixed up /B
+~ *        Now can dir *.ext/X, no spaces!
+ *
+ *    06/29/98 (Rob Lake)
+~ *        error message now found in command.h
+ *
+ *    07/08/1998 (John P. Price)
+~ *        removed extra returns; closer to MSDOS
+~ *        fixed wide display so that an extra return is not displayed
+~ *        when there is five filenames in the last line.
+ *
+ *    07/12/98 (Rob Lake)
+~ *        Changed error messages
+ *
+ *    27-Jul-1998 (John P Price <linux-guru@gcfl.net>)
+~ *        added config.h include
+ *
+ *
+ *    04-Dec-1998 (Eric Kohl)
+~ *        Converted source code to Win32, except recursive dir ("dir /s").
+ *
+ *    10-Dec-1998 (Eric Kohl)
+~ *        Fixed recursive dir ("dir /s").
+ *
+ *    14-Dec-1998 (Eric Kohl)
+~ *        Converted to Win32 directory functions and
+~ *        fixed some output bugs. There are still some more ;)
+ *
+ *    10-Jan-1999 (Eric Kohl)
+~ *        Added "/N" and "/4" options, "/O" is a dummy.
+~ *        Added locale support.
+ *
+ *    20-Jan-1999 (Eric Kohl)
+~ *        Redirection safe!
+ *
+ *    01-Mar-1999 (Eric Kohl)
+~ *        Replaced all runtime io functions by their Win32 counterparts.
+ *
+ *    23-Feb-2001 (Carl Nettelblad <cnettel@hem.passagen.se>)
+~ *        dir /s now works in deeper trees
+ *
+ *    28-Jan-2004 (Michael Fritscher <michael@fritscher.net>)
+~ *        Fix for /p, so it is working under Windows in GUI-mode, too.
+ *
+ *    30-Apr-2004 (Filip Navara <xnavara@volny.cz>)
+~ *        Fix /w to print long names.
+ *
+ *    27-Feb-2005 (Konstantinos Paliouras <squarious@gmail.com>)
+~ *        Implemented all the switches that were missing, and made
+~ *        the ROS dir very similar to windows dir. Major part of
+~ *        the code is rewritten. /p is removed, to be rewritten in
+~ *        the main cmd code.
+ *
+ *    1-Jul-2004 (Brandon Turner <turnerb7@msu.edu>)
+~ *        Added /p back in using ConOutPrintfPaging
+ *
+ *    3-Feb-2007 (Paolo Devoti devotip at gmail)
+~ *        Removed variables formerly in use to handle pagination
+~ *        Pagination belongs to ConOutPrintfPaging
+~ *        Removed already commented out code of old pagination
+ *
+ *    25-Aug-2015 (Pierre Schweitzer)
+~ *        Implemented /R switch
+ *
+ *    6-Aug-2018 (Hermes Belusca-Maito and Katayama Hirofumi MZ)
+~ *        Fix handling of patterns containing trailing dots.
+ */

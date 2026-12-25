@@ -2,7 +2,8 @@
  * one the Windows headers name.
  *
  * With no arguments this runs the checks. "console <event> <0|1>" is the copy that sends itself one
- * console event, with its own handler or without. "resources" lines are for comparing two builds. */
+ * console event, with its own handler or without. "parts" runs only between_parts,
+ * the checks that need no driver. "resources" lines are for comparing two builds. */
 #include <winsock2.h>
 #include <windows.h>
 #include <winioctl.h>
@@ -28,6 +29,8 @@ static int failures;
 static void check(const char *what, unsigned long long got, unsigned long long want)
 {
     DbgPrint(TAG "%s %s: 0x%I64x, want 0x%I64x: %s\n", BITS, what, got, want, got == want ? "ok" : "FAIL");
+    printf("%s %s: 0x%I64x, want 0x%I64x: %s\n", BITS, what, got, want, got == want ? "ok" : "FAIL"); /* Windows 11 */
+    fflush(stdout);
     if (got != want) failures++;
 }
 
@@ -353,11 +356,119 @@ static void all_resources(void)
 
 #endif
 
+/* ---- values one part of the system gives another ---- */
+
+typedef struct { ULONG Next, Threads; LARGE_INTEGER Spare[6]; USHORT NameLength, NameMax; WCHAR *Name; LONG BasePriority; } PROCESS_ROW;
+LONG WINAPI NtQuerySystemInformation(ULONG, void *, ULONG, ULONG *);
+
+static LONG base_priority(const WCHAR *name)
+{
+    static char rows[1 << 20];
+    PROCESS_ROW *row = (PROCESS_ROW *)rows;
+
+    if (NtQuerySystemInformation(5, rows, sizeof(rows), NULL)) return -1;
+    for (;; row = (PROCESS_ROW *)((char *)row + row->Next))
+    {
+        if (row->NameLength == lstrlenW(name) * 2 && !_wcsnicmp(row->Name, name, row->NameLength / 2)) return row->BasePriority;
+        if (!row->Next) return -1;
+    }
+}
+
+/* What a command prints, up to the buffer's size. */
+static void output_of(char *command, char *text, DWORD size)
+{
+    SECURITY_ATTRIBUTES inherit = { sizeof(inherit), NULL, TRUE };
+    STARTUPINFOA si = { sizeof(si) };
+    PROCESS_INFORMATION pi;
+    HANDLE from, to;
+    DWORD got, all = 0;
+
+    CreatePipe(&from, &to, &inherit, 0);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdOutput = si.hStdError = to;
+    if (CreateProcessA(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
+    { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); }
+    CloseHandle(to);
+    while (all < size - 1 && ReadFile(from, text + all, size - 1 - all, &got, NULL) && got) all += got;
+    text[all] = 0;
+    CloseHandle(from);
+}
+
+static LONG machine_guid(DWORD view)
+{
+    HKEY key;
+    LONG error = RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software\\Microsoft\\Cryptography", 0, KEY_READ | view, &key);
+    if (error) return error;
+    error = RegQueryValueExA(key, "MachineGuid", NULL, NULL, NULL, NULL);
+    RegCloseKey(key);
+    return error;
+}
+
+static void between_parts(void)
+{
+    static const char manifest[] = "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">"
+        "<assemblyIdentity type=\"win32\" name=\"winvalues\" version=\"1.0.0.0\"/></assembly>";
+    char text[4096], path[MAX_PATH], *c;
+    ACTCTXA context = { sizeof(context) };
+    char scratch[] = "C:\\TEMP\\";
+    HCRYPTPROV provider;
+    HANDLE file, made;
+    HKEY key;
+    DWORD n;
+    int odd = 0;
+
+    check("csrss base priority", base_priority(L"csrss.exe"), 13);
+
+    /* The first program to ask for a provider makes the machine's GUID, in the 64-bit registry.
+     * The live CD has no Cryptography key in either registry, so make both first: the 32-bit view
+     * shows the 64-bit key where it has none of its own. */
+    for (n = 0; n < 2; n++)
+    {
+        LONG error = RegCreateKeyExA(HKEY_LOCAL_MACHINE, "Software\\Microsoft\\Cryptography", 0, NULL, 0,
+                                     KEY_READ | (n ? KEY_WOW64_32KEY : KEY_WOW64_64KEY), NULL, &key, NULL);
+        check(n ? "a nested key, 32-bit registry" : "a nested key, 64-bit registry", error, ERROR_SUCCESS);
+        if (!error) RegCloseKey(key);
+    }
+    n = CryptAcquireContextA(&provider, NULL, NULL, PROV_RSA_FULL, CRYPT_VERIFYCONTEXT) ? 0 : GetLastError();
+    if (!n) CryptReleaseContext(provider, 0);
+    DbgPrint(TAG "%s INFO a cryptographic provider: error 0x%lx\n", BITS, n);
+    check("MachineGuid, 64-bit registry", machine_guid(KEY_WOW64_64KEY), ERROR_SUCCESS);
+    check("MachineGuid, 32-bit registry", machine_guid(KEY_WOW64_32KEY), ERROR_FILE_NOT_FOUND);
+
+    /* A manifest another handle may delete. The live CD's %TEMP% is read-only; the harness's
+     * scratch disk has an empty \TEMP. */
+    GetTempPathA(sizeof(path) - 20, path);
+    for (; scratch[0] <= 'H'; scratch[0]++)
+        if (GetFileAttributesA(scratch) != INVALID_FILE_ATTRIBUTES) { strcpy(path, scratch); break; }
+    strcat(path, "winvalues.manifest");
+    file = CreateFileA(path, GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, CREATE_ALWAYS, 0, NULL);
+    check("manifest written, error", file == INVALID_HANDLE_VALUE ? GetLastError() : 0, 0);
+    if (file != INVALID_HANDLE_VALUE)
+    {
+        WriteFile(file, manifest, sizeof(manifest) - 1, &n, NULL);
+        CloseHandle(file);
+        file = CreateFileA(path, DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+        context.lpSource = path;
+        made = CreateActCtxA(&context);
+        check("manifest open for deletion elsewhere, error", made == INVALID_HANDLE_VALUE ? GetLastError() : 0, 0);
+        if (made != INVALID_HANDLE_VALUE) ReleaseActCtx(made);
+        CloseHandle(file);
+        DeleteFileA(path);
+    }
+
+    output_of(strcpy(path, "cmd.exe /c ver"), text, sizeof(text));
+    for (c = text; *c; c++) if (*c == '?' || *c < 0) odd++;
+    check("cmd's version, characters that aren't text", odd, 0);
+    check("cmd's version, has a number", strpbrk(text, "0123456789") != NULL, 1);
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 4 && !strcmp(argv[1], "console")) return console_copy(strtoul(argv[2], NULL, 10), atoi(argv[3]));
 
     DbgPrint(TAG "%s start\n", BITS);
+    between_parts();
+    if (argc == 2 && !strcmp(argv[1], "parts")) { DbgPrint(TAG "%s parts: %d failed\n", BITS, failures); return failures; }
     memory();
 #ifdef _WIN64
     all_resources();

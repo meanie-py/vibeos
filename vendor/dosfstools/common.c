@@ -38,8 +38,8 @@ typedef struct _link {
 DECLSPEC_NORETURN // __attribute((noreturn))
 void exit(int exitcode)
 {
-    // DbgBreakPoint();
-    NtTerminateProcess(NtCurrentProcess(), exitcode);
+    /* Ends this check, not the process: autochk has other volumes to look at. */
+    vfat_give_up();
 
     /* Should never get here */
     while(1);

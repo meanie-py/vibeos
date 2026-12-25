@@ -24,6 +24,12 @@ mod mount_names;
 #[cfg(any(test, kani))]
 #[path = "../../config-rust/src/key_name.rs"]
 mod registry_names;
+#[cfg(test)]
+#[path = "../../ramdisk-rust/src/access.rs"]
+mod ramdisk_access;
+#[cfg(test)]
+#[path = "../../ramdisk-rust/src/range.rs"]
+mod ramdisk_range;
 #[cfg(any(test, kani))]
 mod models;
 #[cfg(any(test, kani))]

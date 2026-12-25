@@ -77,8 +77,15 @@ pub fn click_center(h: &mut dyn Host) -> Result<()> {
     }
     sleep(h, 1.5)
 }
-fn key(h: &mut dyn Host, qcode: &str) -> Result<()> {
-    for down in [true, false] {
+/// Presses and releases a key, or several joined by `+` (`ctrl+esc`): down in order, up in reverse.
+fn key(h: &mut dyn Host, combination: &str) -> Result<()> {
+    let keys: Vec<&str> = combination.split('+').collect();
+    if keys.contains(&"") {
+        return Err(assertion(format!("not a key combination: {combination:?}")));
+    }
+    let down = keys.iter().map(|k| (k, true));
+    let up = keys.iter().rev().map(|k| (k, false));
+    for (qcode, down) in down.chain(up) {
         send(
             h,
             json!([{"type":"key","data":{"down":down,"key":{"type":"qcode","data":qcode}}}]),
@@ -1724,6 +1731,17 @@ mod tests {
         assert_eq!(events[0]["key"]["data"], "esc");
         assert_eq!(events[0]["down"], true);
         assert_eq!(events[1]["down"], false);
+        let before = host.calls.len();
+        drive(&mut host, &json!([{"keys":["ctrl+esc"],"gap":0.1}])).unwrap();
+        let events: Vec<_> = host.calls[before..]
+            .iter()
+            .filter(|(op, _)| op == "payload_qmp")
+            .map(|(_, a)| a["arguments"]["events"][0]["data"].clone())
+            .map(|d| (d["key"]["data"].as_str().unwrap().to_owned(), d["down"] == true))
+            .collect();
+        let want = [("ctrl", true), ("esc", true), ("esc", false), ("ctrl", false)];
+        assert_eq!(events, want.map(|(k, down)| (k.to_owned(), down)));
+        assert!(drive(&mut host, &json!([{"keys":["ctrl+"]}])).is_err());
         assert!(drive(&mut host, &json!([{"mystery":1}])).is_err());
         assert!(drive(&mut host, &json!([{"wait":-1}])).is_err());
     }
