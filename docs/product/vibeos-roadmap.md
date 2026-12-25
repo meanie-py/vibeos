@@ -2903,7 +2903,7 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   AFD's `PollStatus[FD_CONNECT_BIT]`. **Owner:** none. **Plan:** this entry. **Next:** have msafd
   fetch it on AFD_EVENT_CONNECT_FAIL. **Done when:** `payloads/backlog` prints `refused`, not `other`.
 - **amd64 STATUS_NONEXISTENT_SECTOR in-page error, 0x1E during the boot WoW64 self-tests
-  (open flake, seen once 2026-11-01, research).** hostapps `20261101-123017-7ue7skcb`:
+  (open flake, seen six times since 2026-11-01).** hostapps `20261101-123017-7ue7skcb`:
   `[MM] Failed to page data in! st=c0000015 off=10000` while `apc32.exe` created threads,
   then BUGCHECK 0x1E (0xC0000006). The rerun of the same media was clean
   (`20261101-123345-09ibq5oq`), as were five hostapps runs after it. First boot on the new
@@ -2918,6 +2918,14 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   st=c0000015 off=c000` right after `[MODRUN] begin`, while services loaded sysaudio/ac97, then
   0x1E (c0000006) in `memcpy`. The rerun of the same media was clean
   (`20261210-005035-wQYdBg`). Same signature, so the CD read path, not the payload.
+  **Seen four more times by 2026-12-24**, on four trees, each with `st=c0000015`:
+  `20261222-171553-6oi04a` (off=20000), `20261223-155104-j3obGY` (off=20000),
+  `20261224-032025-NzWBjq` (off=2bc000) and `20261224-143033-DxtsCC` (off=34000, kernel32.dll of a
+  32-bit program, which ended with c0000006). The first three runs passed anyway, so search the logs
+  for the `[MM]` line, not for red runs. cdrom.sys gives this status when the drive answers "illegal
+  block address" (`SCSI_ADSENSE_ILLEGAL_BLOCK`), and it doesn't retry.
+  None of the six trees had uniata's new handling of failed transfers (`28df22a367b`), so the next hit
+  tells whether that changed anything.
   **Owner:** none. **Plan:** this entry. **Next:** log the failing CD request in uniata on the next hit. **Done when:** the failed read is explained and fixed.
 - **amd64 goes quiet for up to 4 s at a time late in boot (OPEN, found 2026-12-23, smp-bringup).**
   With QEMU's ATAPI trace on, the CD drive gets no commands for 0.3 to 4 s at a stretch after the
