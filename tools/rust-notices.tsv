@@ -1724,6 +1724,8 @@ sdk/lib/rust/kbdhid-rust/src/pnp.rs	drivers/hid/kbdhid/kbdhid.c	-
 sdk/lib/rust/kbdhid-rust/src/power.rs	drivers/hid/kbdhid/kbdhid.c	-
 sdk/lib/rust/kbdhid-rust/src/read.rs	drivers/hid/kbdhid/kbdhid.c	-
 sdk/lib/rust/kbdlayouts-rust/src/jpnkor.rs	dll/keyboard/jpnkor.c	-
+sdk/lib/rust/kbdlayouts-rust/src/kbdhu1/mod.rs	dll/keyboard/kbdhu1/kbdhu1.c	0e6392108cf0a426
+sdk/lib/rust/kbdlayouts-rust/src/kbdmon/mod.rs	dll/keyboard/kbdmon/kbdmon.c	65f8eafba2b07883
 sdk/lib/rust/kbswitch-rust/src/kbswitch/imemenu.rs	base/applications/kbswitch/imemenu.c	-
 sdk/lib/rust/kbswitch-rust/src/kbswitch/kbswitch.rs	base/applications/kbswitch/kbswitch.c	-
 sdk/lib/rust/kd-rust/src/kdio.rs	ntoskrnl/kd/kdio.c	-
