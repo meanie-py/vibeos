@@ -2093,6 +2093,55 @@ pub unsafe extern "system" fn ScsiPortIsr(
     return 1; // TRUE
 }
 
+/// The request that a logical unit's timer runs for.
+unsafe fn timed_request(lun: *mut SCSI_PORT_LUN_EXTENSION) -> *mut SCSI_REQUEST_BLOCK {
+    let head = core::ptr::addr_of_mut!((*lun).SrbInfo.Requests);
+    if (*head).Flink == head {
+        return (*lun).SrbInfo.Srb;
+    }
+    let info = ((*head).Flink as *mut u8)
+        .sub(core::mem::offset_of!(SCSI_REQUEST_BLOCK_INFO, Requests))
+        as *mut SCSI_REQUEST_BLOCK_INFO;
+    (*info).Srb
+}
+
+/// Two disks on an IDE channel take turns, so a request of one can run out of time while the
+/// other is still flushing, for which it has far longer. A reset would fail that flush. If so,
+/// the request waits for the flush's own limit; that one resets the bus if nothing comes.
+///
+/// The price, on purpose: beside a disk that really hangs in a flush, the other one waits for
+/// up to about 42 seconds (13 before). uniata then fails that disk's flushes for five minutes,
+/// so it happens at most once in that time.
+///
+/// The caller holds the port's spin lock.
+unsafe fn more_time_for_flush(bus: *mut SCSI_BUS_INFO, late: *mut SCSI_PORT_LUN_EXTENSION) -> bool {
+    let is_flush = |srb: *mut SCSI_REQUEST_BLOCK| {
+        matches!((*srb).Function, SRB_FUNCTION_FLUSH | SRB_FUNCTION_SHUTDOWN)
+    };
+    let request = timed_request(late);
+    // Two flushes would go on giving each other time.
+    if request.is_null() || is_flush(request) {
+        return false;
+    }
+    let head = core::ptr::addr_of_mut!((*bus).LunsListHead);
+    let mut entry = (*head).Flink;
+    while entry != head {
+        let lun = (entry as *mut u8).sub(core::mem::offset_of!(SCSI_PORT_LUN_EXTENSION, LunEntry))
+            as *mut SCSI_PORT_LUN_EXTENSION;
+        entry = (*entry).Flink;
+        if lun == late || (*lun).RequestTimeout <= 0 {
+            continue;
+        }
+        let other = timed_request(lun);
+        if !other.is_null() && is_flush(other) {
+            let limit = ((*request).TimeOutValue as i32).max(1);
+            (*late).RequestTimeout = (*lun).RequestTimeout.saturating_add(limit);
+            return true;
+        }
+    }
+    false
+}
+
 #[no_mangle]
 pub unsafe extern "system" fn SpiProcessTimeout(
     ServiceContext: *mut core::ffi::c_void,
@@ -2221,6 +2270,9 @@ pub unsafe extern "system" fn ScsiPortIoTimer(
 
                     KeAcquireSpinLockAtDpcLevel((core::ptr::addr_of_mut!((*DeviceExtension).SpinLock)).cast());
                 }
+            } else if (*LunExtension).RequestTimeout == 0 && more_time_for_flush(bus, LunExtension)
+            {
+                // It has its time again once that flush is over.
             } else if (*LunExtension).RequestTimeout == 0 {
                 let mut ResetParams: RESETBUS_PARAMS = core::mem::zeroed();
 

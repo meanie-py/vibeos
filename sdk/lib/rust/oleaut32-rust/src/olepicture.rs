@@ -4577,7 +4577,7 @@ fn OLEPictureImpl_Load(
     (*This).bIsDirty = FALSE;
 
     if hr == 0 {
-        OLEPicture_SendNotify(This, 0);
+        OLEPicture_SendNotify(This, DISPID_PICT_TYPE);
     }
     hr
 }

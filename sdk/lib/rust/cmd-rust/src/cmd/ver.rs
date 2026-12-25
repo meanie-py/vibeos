@@ -157,7 +157,11 @@ pub unsafe extern "C" fn cmd_ver(param: LPTSTR) -> INT {
         return 0;
     }
 
-    ConOutResPrintf!(STRING_CMD_SHELLINFO, (KERNEL_VERSION_STR), (KERNEL_VERSION_BUILD_STR));
+    ConOutResPrintf!(
+        STRING_CMD_SHELLINFO,
+        widen(KERNEL_VERSION_STR).as_ptr(),
+        widen(KERNEL_VERSION_BUILD_STR).as_ptr(),
+    );
     ConOutChar(('\n' as u16));
     ConOutResPuts!(STRING_VERSION_RUNNING_ON);
     PrintOSVersion();
@@ -166,7 +170,7 @@ pub unsafe extern "C" fn cmd_ver(param: LPTSTR) -> INT {
     if *param.offset(0 as isize) != ('\0' as u16) {
         ConOutPuts!((&[0x000a, 0x000a, 0x0000u16]).as_ptr() /* _T "\n\n" */);
         ConOutPuts!((&[0x0043, 0x006f, 0x0070, 0x0079, 0x0072, 0x0069, 0x0067, 0x0068, 0x0074, 0x0020, 0x0028, 0x0043, 0x0029, 0x0020, 0x0031, 0x0039, 0x0039, 0x0034, 0x002d, 0x0031, 0x0039, 0x0039, 0x0038, 0x0020, 0x0054, 0x0069, 0x006d, 0x0020, 0x004e, 0x006f, 0x0072, 0x006d, 0x0061, 0x006e, 0x0020, 0x0061, 0x006e, 0x0064, 0x0020, 0x006f, 0x0074, 0x0068, 0x0065, 0x0072, 0x0073, 0x002e, 0x000a, 0x0000u16]).as_ptr() /* _T "Copyright (C) 1994-1998 Tim Norman and others.\n" */);
-        ConOutResPrintf!(STRING_CMD_COPYRIGHT, (COPYRIGHT_YEAR));
+        ConOutResPrintf!(STRING_CMD_COPYRIGHT, widen(COPYRIGHT_YEAR).as_ptr());
 
         i = 0;
         while *param.offset(i as isize) != 0 {

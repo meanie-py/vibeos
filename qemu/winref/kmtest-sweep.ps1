@@ -30,6 +30,22 @@ function Mark([string]$line) {
     $fs.Flush($true)
     $fs.Close()
 }
+# A test's whole output is on the disk before the test counts as done, and only then goes to the
+# console: a console that breaks, or never connected, costs no result. The rerun prints the saved
+# output again after a `replay` line, and the launcher keeps one complete copy per test (up to `end`).
+$results = 'C:\winref\kmtest-results'
+New-Item -ItemType Directory -Force $results | Out-Null
+function Finish([string]$name, [string[]]$block) {
+    $fs = New-Object System.IO.FileStream((Join-Path $results "$name.txt"), 'Create', 'Write', 'Read', 4096, 'WriteThrough')
+    $b = [System.Text.Encoding]::UTF8.GetBytes((($block -join "`r`n") + "`r`n"))
+    $fs.Write($b, 0, $b.Length)
+    $fs.Flush($true)
+    $fs.Close()
+    Mark "done $name"
+    # The launch line went out when the test started.
+    $block | Select-Object -Skip 1
+    Write-Output "[KMTEST-SWEEP] end $name"
+}
 
 $done = @{}
 $inflight = $null
@@ -52,12 +68,11 @@ if ($inflight) {
         $code = '0x{0:X}' -f [Convert]::ToUInt64($Matches[1], 16)
         $params = $Matches[2]
         Write-Output "[KMTEST-SWEEP] launch $inflight"
-        Write-Output "*** BUGCHECK: $code $params (Windows rebooted under $inflight)"
-        Mark "done $inflight"
+        Finish $inflight @("[KMTEST-SWEEP] launch $inflight", "*** BUGCHECK: $code $params (Windows rebooted under $inflight)")
         $done[$inflight] = $true
     } elseif ($tries[$inflight] -ge 2) {
-        Write-Output "[KMTEST-SWEEP] VM-LOST $inflight (the VM died under it twice, no bugcheck logged)"
-        Mark "done $inflight"
+        Write-Output "[KMTEST-SWEEP] launch $inflight"
+        Finish $inflight @("[KMTEST-SWEEP] launch $inflight", "[KMTEST-SWEEP] VM-LOST $inflight (the VM died under it twice, no bugcheck logged)")
         $done[$inflight] = $true
     } else {
         Write-Output "[KMTEST-SWEEP] RERUN $inflight (the VM died under it, no bugcheck logged)"
@@ -89,10 +104,20 @@ Write-Output "[KMTEST-SWEEP] $bcd"
 $tests = Get-Content (Join-Path $Bin 'kmtest-tests.txt') | Where-Object { $_ -and -not $_.StartsWith('#') }
 $exe = Join-Path $Bin 'kmtest_.exe'
 $out = Join-Path $env:TEMP 'kmtest-out.txt'
-$total = 0; $launched = 0; $timeouts = 0
+$total = 0; $launched = 0; $timeouts = 0; $replayed = 0
 foreach ($t in $tests) {
     $total++
-    if ($done[$t]) { continue }
+    if ($done[$t]) {
+        $saved = Join-Path $results "$t.txt"
+        if (Test-Path $saved) {
+            Write-Output "[KMTEST-SWEEP] replay $t (saved by an earlier boot)"
+            Get-Content $saved -Encoding UTF8
+            Write-Output "[KMTEST-SWEEP] end $t"
+            $replayed++
+            continue
+        }
+        Write-Output "[KMTEST-SWEEP] RERUN $t (done in an earlier boot, but its output is missing)"
+    }
     Mark "inflight $t $((Get-Date).ToString('o'))"
     Write-Output "[KMTEST-SWEEP] launch $t"
     $launched++
@@ -101,19 +126,20 @@ foreach ($t in $tests) {
     # Without the handle cached now, a Start-Process object reports ExitCode as $null.
     $null = $p.Handle
     $timedOut = -not $p.WaitForExit($TimeoutSec * 1000)
+    $block = @("[KMTEST-SWEEP] launch $t")
     if ($timedOut) {
         $timeouts++
-        Write-Output "[KMTEST-SWEEP] TIMEOUT $t (${TimeoutSec}s) - terminating"
+        $block += "[KMTEST-SWEEP] TIMEOUT $t (${TimeoutSec}s) - terminating"
         Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
         $p.WaitForExit(10000) | Out-Null
     }
-    Get-Content $out -ErrorAction SilentlyContinue
-    Get-Content "$out.err" -ErrorAction SilentlyContinue
+    $block += @(Get-Content $out -ErrorAction SilentlyContinue)
+    $block += @(Get-Content "$out.err" -ErrorAction SilentlyContinue)
     if (-not $timedOut) {
         # As the guest sweep prints it: unsigned, so an NTSTATUS exit reads 3221225477.
         $code = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$p.ExitCode), 0)
-        Write-Output "[KMTEST-SWEEP] exit $t code=$code"
+        $block += "[KMTEST-SWEEP] exit $t code=$code"
     }
-    Mark "done $t"
+    Finish $t $block
 }
-Write-Output "[KMTEST-SWEEP] done total=$total launched=$launched failstart=0 timeouts=$timeouts"
+Write-Output "[KMTEST-SWEEP] done total=$total launched=$launched replayed=$replayed failstart=0 timeouts=$timeouts"

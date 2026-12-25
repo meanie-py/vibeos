@@ -114,7 +114,7 @@ vibeos keeps ReactOS's compatibility target and measures it rather than assuming
 - 🦀 **The core OS is 100% Rust**: 76% on December 9, and the last C file became Rust on December 20 (`e68be63cb28`). What is left is vendored libraries and varargs shims.
 - 🌐 **Chrome paints a page in a normal window**: the real Chrome 157 binary, multi-process, fetching HTTPS pages through the guest's own Rust network stack. The sandbox over the network is the next rung.
 - 🪟 **32-bit Windows programs on amd64 through WoW64**: every system32 program has a 32-bit twin in SysWOW64, and `appstorm32` passes 50 of 55.
-- 🪦 **The native i386 boot is retired**: the gate still builds i386, for WoW64, but no longer boots it. Two lanes that run 32-bit programs on amd64, `appstorm32` and `wow64-wine`, take its place. Deleting the i386 kernel is the next step.
+- 🪦 **The native i386 boot is retired**: the gate still builds i386, for WoW64, but no longer boots it. Two lanes that run 32-bit programs on amd64, `appstorm32` and `wow64-wine`, take its place. The native i386 kernel, HAL, boot loader and drivers are deleted too (`cf86ca76914`, 2026-12-24).
 - ⚡ **Faster builds**: an unchanged cargo cell is skipped whole (0.1 s instead of 15.6 s, byte-identical output), and a new worktree seeds itself from a published green build (usable in 210 s, against 110 minutes cold).
 - 🧠 **Per-CPU reads a migrating thread could misdirect are fixed**, and a lint keeps new ones out.
 - 🧹 **The last build-time C generators are gone**: d3dcompiler's shader assembler is hand-ported Rust, so flex and bison retired.
@@ -194,9 +194,9 @@ Bench docs: `docs/engineering/pi4-bench.md`, `pi5-bench.md`, `optiplex-bench.md`
 Builds from Linux or WSL2. Requires [`llvm-mingw`](https://github.com/mstorsjo/llvm-mingw)
 (20250114, LLVM 19), Rust 1.92 stable (pinned in `rust-toolchain.toml`, with the
 `aarch64-pc-windows-gnullvm`, `x86_64-pc-windows-gnu` and `i686-pc-windows-gnu` targets), and
-`qemu-system-{aarch64,x86_64,i386}`. One exception, until the i386 kernel retires and i386
+`qemu-system-{aarch64,x86_64,i386}`. One exception, until i386
 user mode moves to SSE2: an i386 build also uses the nightly pinned in `.rust-nightly`, for
-its kernel cells and spec stubs, and amd64 needs an i386 build first because its media stages
+its spec stubs, and amd64 needs an i386 build first because its media stages
 SysWOW64 from it. See
 [`docs/engineering/agent-reference.md`](docs/engineering/agent-reference.md) for the full setup.
 

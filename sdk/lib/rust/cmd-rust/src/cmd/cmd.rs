@@ -2463,10 +2463,10 @@ unsafe extern "C" fn Initialize() -> LPCTSTR {
 
         ConOutResPrintf!(
             STRING_REACTOS_VERSION,
-            KERNEL_VERSION_STR,
-            KERNEL_VERSION_BUILD_STR,
+            widen(KERNEL_VERSION_STR).as_ptr(),
+            widen(KERNEL_VERSION_BUILD_STR).as_ptr(),
         );
-        ConOutResPrintf!(STRING_CMD_COPYRIGHT, COPYRIGHT_YEAR);
+        ConOutResPrintf!(STRING_CMD_COPYRIGHT, widen(COPYRIGHT_YEAR).as_ptr());
     }
 
     if AutoRun != 0 {

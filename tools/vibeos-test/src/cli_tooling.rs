@@ -198,8 +198,40 @@ fn built_tree(repo: &Path, run: &mut Run) -> Result<()> {
     Ok(())
 }
 
+/// Whether check-tooling and its tests get this variable. Of ours, only those that say where
+/// things are and how much of the host to use: any other switch can change a test's answer.
+/// VIBEOS_GATE_TREE made a test fail in batch 528's gate that had passed here, and a script's
+/// VIBEOS_FEX=1 turned two red (2026-12-25). A test that means a switch sets it itself.
+fn inherited(name: &str) -> bool {
+    let Some(ours) = name.strip_prefix("VIBEOS_") else {
+        return true;
+    };
+    const KEPT: &[&str] = &[
+        // Entry points and this run's own switches.
+        "ROOT", "PYTHON", "CLI_PYTHONPATH_ROOT", "CANON", "ARTIFACT_ROOT", "KANI", "TOOLING_CACHE", "C_ORACLE_ROOT",
+        // Job limits and locks, with HOST* and JOB_*.
+        "LINT_JOBS", "BUILD_POLICY_DIR", "BOOT_CPU_LEASES", "LAND_BOOT_RESERVE", "EDGE_TICKETS", "MAX_CONCURRENT_BUILDS",
+        "QEMU_LOCK_DIR", "QEMU_MAX_CONCURRENT",
+        // Folders of caches and of finished tools.
+        "ARTIFACT_STORE_ROOT", "BINARY_FACTS_DIR", "LINT_FACTS_DIR", "LINT_BIN_STORE", "CODEGEN_BIN_STORE",
+        "TEST_BIN_STORE", "FIRMWARE_DIR",
+    ];
+    KEPT.contains(&ours) || (!ours.ends_with("_DOOR") && (ours.starts_with("HOST") || ours.starts_with("JOB_")))
+}
+
 /// `vibeos-cli check-tooling`.
 pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8> {
+    let (env, dropped): (Environment, Environment) = env.clone().into_iter().partition(|(k, _)| inherited(k));
+    for (name, _) in std::env::vars_os() {
+        if name.to_str().is_some_and(|n| !inherited(n)) {
+            std::env::remove_var(name);
+        }
+    }
+    if !dropped.is_empty() {
+        let names: Vec<_> = dropped.into_keys().collect();
+        println!("[check-tooling] not passed on to the tests: {}", names.join(" "));
+    }
+    let env = &env;
     // Its marshal/codegen compile tests and the mingw-vtable scanner control use the real
     // toolchain, so a fresh worktree needs the link `build` and `check` make. Without it they
     // failed ENOENT (2026-12-06, a never-built worktree).
@@ -261,6 +293,19 @@ pub fn check_tooling(repo: &Path, env: &Environment, args: &Value) -> Result<u8>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tests_inherit_where_things_are_and_no_switch() {
+        for kept in ["PATH", "HOME", "VIBEOS_HOST_JOB_TICKET", "VIBEOS_HOSTLOCK_DIR", "VIBEOS_JOB_CLASS", "VIBEOS_ROOT", "VIBEOS_KANI"] {
+            assert!(inherited(kept), "{kept}");
+        }
+        for dropped in [
+            vibeos_build::warmth::GATE_TREE, "VIBEOS_FEX", "VIBEOS_SMALL_WORKSPACE", "VIBEOS_CELL_CACHE", "VIBEOS_REF_OWNERS",
+            "VIBEOS_GATE_DOOR", "VIBEOS_HOST_CLOCK_DOOR", "VIBEOS_SKIP_GATE_CHECK", "VIBEOS_NEW_SWITCH",
+        ] {
+            assert!(!inherited(dropped), "{dropped}");
+        }
+    }
 
     #[test]
     fn lint_jobs_honours_the_override_and_refuses_nonsense() {

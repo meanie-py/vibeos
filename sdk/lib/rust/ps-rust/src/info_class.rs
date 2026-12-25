@@ -156,7 +156,7 @@ pub static PsProcessInfoClass: [INFORMATION_CLASS_INFO; 47] = [
 ];
 
 // ---------------------------------------------------------------------------
-// PsThreadInfoClass — 28 entries.
+// PsThreadInfoClass — 39 entries.
 // ---------------------------------------------------------------------------
 
 // On i386 the C source uses DESCRIPTOR_TABLE_ENTRY (defined only there).
@@ -164,7 +164,7 @@ pub static PsProcessInfoClass: [INFORMATION_CLASS_INFO; 47] = [
 use ntkrnl_sys::ddk::_DESCRIPTOR_TABLE_ENTRY as DESCRIPTOR_TABLE_ENTRY;
 
 #[no_mangle]
-pub static PsThreadInfoClass: [INFORMATION_CLASS_INFO; 28] = [
+pub static PsThreadInfoClass: [INFORMATION_CLASS_INFO; 39] = [
     /*  0 ThreadBasicInformation               */ iqs_same::<THREAD_BASIC_INFORMATION, ULONG>(ICIF_QUERY),
     /*  1 ThreadTimes                          */ iqs_same::<KERNEL_USER_TIMES, ULONG>(ICIF_QUERY),
     /*  2 ThreadPriority                       */ iqs_same::<KPRIORITY, ULONG>(ICIF_SET),
@@ -188,7 +188,8 @@ pub static PsThreadInfoClass: [INFORMATION_CLASS_INFO; 28] = [
     /* 14 ThreadPriorityBoost                  */ iqs_same::<ULONG, ULONG>(ICIF_QUERY | ICIF_SET),
     /* 15 ThreadSetTlsArrayAddress             */ iqs_same::<*const u8, ULONG>(ICIF_SET | ICIF_SIZE_VARIABLE),
     /* 16 ThreadIsIoPending                    */ iqs_same::<ULONG, ULONG>(ICIF_QUERY),
-    /* 17 ThreadHideFromDebugger               */ iqs_same::<C_CHAR, ULONG>(ICIF_SET | ICIF_SET_SIZE_VARIABLE),
+    // 17 can be queried on Windows 11, not in 2003: exactly one byte, at any address.
+    /* 17 ThreadHideFromDebugger               */ iqs::<C_BOOLEAN, C_BOOLEAN, C_CHAR, ULONG>(ICIF_QUERY | ICIF_SET | ICIF_SET_SIZE_VARIABLE),
     /* 18 ThreadBreakOnTermination             */ iqs_same::<ULONG, ULONG>(ICIF_QUERY | ICIF_SET),
     /* 19 ThreadSwitchLegacyState              */ iqs_same::<ULONG, ULONG>(ICIF_SET),
     /* 20 ThreadIsTerminated                   */ iqs_same::<ULONG, ULONG>(ICIF_QUERY),
@@ -199,6 +200,17 @@ pub static PsThreadInfoClass: [INFORMATION_CLASS_INFO; 28] = [
     /* 25 ThreadActualBasePriority             */ iqs_none(),
     /* 26 ThreadTebInformation                 */ iqs_none(),
     /* 27 ThreadCSwitchMon                     */ iqs_none(),
+    /* 28 ThreadCSwitchPmu                     */ iqs_none(),
+    /* 29 ThreadWow64Context                   */ iqs_none(),
+    /* 30 ThreadGroupInformation               */ iqs_none(),
+    /* 31 ThreadUmsInformation                 */ iqs_none(),
+    /* 32 ThreadCounterProfiling               */ iqs_none(),
+    /* 33 ThreadIdealProcessorEx               */ iqs_none(),
+    /* 34 ThreadCpuAccountingInformation       */ iqs_none(),
+    /* 35 ThreadSuspendCount                   */ iqs_none(),
+    /* 36 ThreadHeterogeneousCpuPolicy         */ iqs_none(),
+    /* 37 ThreadContainerId                    */ iqs_none(),
+    /* 38 ThreadNameInformation                */ iqs_same::<UNICODE_STRING, ULONG_PTR>(ICIF_QUERY | ICIF_SET | ICIF_SIZE_VARIABLE),
 ];
 
 // ---------------------------------------------------------------------------

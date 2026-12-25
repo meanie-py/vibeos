@@ -259,7 +259,7 @@ impl Rule for SilentFailures {
                 .iter()
                 .find_map(|n| by_path.get(&src.join(n)).copied());
             if let Some(r) = root {
-                if r.text
+                if crate::after_notice(&r.text)
                     .chars()
                     .take(4096)
                     .collect::<String>()
@@ -272,8 +272,7 @@ impl Rule for SilentFailures {
         // ORPHAN-BY-DESIGN and the crate-root discovery are lexical legacy gates.
         rust.retain(|f| {
             manifests.iter().any(|r| f.path.starts_with(r))
-                && !f
-                    .text
+                && !crate::after_notice(&f.text)
                     .chars()
                     .take(2048)
                     .collect::<String>()

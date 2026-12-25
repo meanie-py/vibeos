@@ -283,6 +283,7 @@ set_module_type(kmtest_drv kernelmodedriver)
 # i386 stays dummy-PSEH (its SEH lowering is MSVC-env-only) — expect a crash/fail
 # bucket there, baselined per-arch.
 if(ARCH STREQUAL "amd64" OR ARCH STREQUAL "arm64")
+    target_sources(kmtest_drv PRIVATE kmtest_drv/pointer_fault.c)
     target_compile_definitions(kmtest_drv PRIVATE _USE_NATIVE_SEH)
     # kmtest_drv hosts RtlExceptionKM, which faults DIRECTLY in the __try body
     # ((void)*(volatile CHAR *)NULL). Without the msvc env + -fasync-exceptions that

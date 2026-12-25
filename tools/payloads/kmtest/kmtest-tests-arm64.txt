@@ -119,6 +119,7 @@ KeIrql
 # noreturn call (ExRaiseStatus/KeBugCheck/panic) was mis-walked. Also validated: the SEH machinery
 # itself is good (SehPocDeepRun + KmSafeCopySelfTest PASS).
 KeMutex
+KeProcessor
 KeSpinLock
 KeTimer
 MmMapIoSpaceEx

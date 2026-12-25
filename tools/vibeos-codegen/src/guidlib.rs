@@ -960,23 +960,22 @@ mod tests {
         a
     }
 
-    fn tmp(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("guidlib-test-{}-{name}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        let p = d.join("lib.a");
+    fn guids_of(name: &str, bytes: &[u8]) -> Result<GuidMap, String> {
+        let p = std::env::temp_dir().join(format!("guidlib-test-{}-{name}.a", std::process::id()));
         std::fs::write(&p, bytes).unwrap();
-        p
+        let guids = archive_guids(&p, None);
+        std::fs::remove_file(&p).unwrap();
+        guids
     }
 
     #[test]
     fn merges_comdat_duplicates_and_refuses_two_values() {
         let a = coff(0x8664, ".rdata", &g(8), &[("IID_Same", 0, true)], 0);
         let b = coff(0x8664, ".rdata", &g(8), &[("IID_Same", 0, true)], 0);
-        let map = archive_guids(&tmp("dup", &ar(&[("a.o", a.clone()), ("b.o", b)])), None).unwrap();
+        let map = guids_of("dup", &ar(&[("a.o", a.clone()), ("b.o", b)])).unwrap();
         assert_eq!(map["IID_Same"].sources, vec!["a.o", "b.o"]);
         let c = coff(0x8664, ".rdata", &g(9), &[("IID_Same", 0, true)], 0);
-        let err =
-            archive_guids(&tmp("conflict", &ar(&[("a.o", a), ("c.o", c)])), None).unwrap_err();
+        let err = guids_of("conflict", &ar(&[("a.o", a), ("c.o", c)])).unwrap_err();
         assert!(err.contains("IID_Same has two values"), "{err}");
     }
 

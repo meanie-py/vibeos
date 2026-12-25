@@ -32,9 +32,6 @@ const HAL_INITIALIZATION_FAILED: ULONG = 0x5C;
 // Feature bit for RDTSC support — sdk/include/ndk/amd64/ketypes.h:32.
 const KF_RDTSC: ULONG = 0x00000002;
 
-// MSR_RDTSC — direct TSC write MSR (hal/halx86/apic/tsc.h:6).
-const MSR_RDTSC: u32 = 0x10;
-
 // APIC clock vector on amd64 (apic_halinit.rs / apicp.h).
 const APIC_CLOCK_VECTOR: ULONG = 0xD1;
 
@@ -161,19 +158,6 @@ unsafe fn calibrate_tsc_pit() -> Option<u64> {
         return None;
     }
     Some((end - start) * PIT_HZ / TICKS as u64)
-}
-
-#[inline(always)]
-unsafe fn write_msr(msr: u32, value: u64) {
-    let lo = value as u32;
-    let hi = (value >> 32) as u32;
-    core::arch::asm!(
-        "wrmsr",
-        in("ecx") msr,
-        in("eax") lo,
-        in("edx") hi,
-        options(nomem, nostack, preserves_flags),
-    );
 }
 
 #[inline(always)]
@@ -322,8 +306,8 @@ pub unsafe extern "system" fn HalpInitializeTsc() {
     // Set the calibration ISR.
     register_interrupt_handler(APIC_CLOCK_VECTOR, TscCalibrationISR as PVOID);
 
-    // Reset TSC value to 0.
-    write_msr(MSR_RDTSC, 0);
+    // The C sets this processor's TSC to 0 here. The other processors' would keep counting from power-on,
+    // and KeQueryPerformanceCounter would jump when a thread moves. The calibration needs differences only.
 
     // Enable the timer interrupt.
     HalEnableSystemInterrupt(APIC_CLOCK_VECTOR, CLOCK_LEVEL as KIRQL, _KINTERRUPT_MODE_Latched);

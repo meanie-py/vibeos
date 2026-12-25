@@ -469,6 +469,15 @@ unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLE
 
     let mut Check = |FixErrors: bool, OnlyIfDirty: bool| -> (bool, NTSTATUS) {
         let mut Status = STATUS_SUCCESS;
+        if FixErrors && Chkdsk as usize == VfatChkdsk as usize {
+            /* Nobody is asked at boot, so only the repairs that lose nothing */
+            let Checked = VfatRepairUnattended(
+                &raw mut VolumePathU,
+                Some(ChkdskCallback),
+                &raw mut Status as PULONG,
+            );
+            return (Checked != 0, Status);
+        }
         let Checked = Chkdsk(
             &raw mut VolumePathU,
             Some(ChkdskCallback),
@@ -519,6 +528,9 @@ unsafe fn CheckVolume(VolumePath: PCWSTR, TimeOut: LONG, CheckOnlyIfDirty: BOOLE
     let (Checked, Status) = Check(Repairing, false);
     let Verdict = match (Checked, Status) {
         (true, STATUS_VOLUME_DIRTY) => c"Volume %S: no damage found.\r\n\r\n",
+        (true, STATUS_DISK_CORRUPT_ERROR) if Repairing => {
+            c"Volume %S is damaged and was not repaired. Nothing has been changed.\r\n\r\n"
+        }
         (true, STATUS_DISK_CORRUPT_ERROR) => {
             c"Volume %S is damaged. Nothing has been changed.\r\n\r\n"
         }

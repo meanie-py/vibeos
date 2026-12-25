@@ -228,8 +228,11 @@ fn make_iso(src: &Path, out: &Path, label: &str) -> Result<()> {
 
 /// The guest's COM1, over a socket the Windows QEMU dials back to (WSL listens on 0.0.0.0,
 /// QEMU connects to 127.0.0.1). Bytes go to the log as they arrive; lines accumulate.
+/// It listens until `close`: on a busy host QEMU can need minutes to connect, and a guest whose
+/// console is gone still runs its whole payload.
 struct Console {
     port: u16,
+    connected: Arc<AtomicBool>,
     lines: Arc<Mutex<Vec<String>>>,
     stop: Arc<AtomicBool>,
     pump: Option<JoinHandle<()>>,
@@ -242,18 +245,19 @@ impl Console {
         srv.set_nonblocking(true)?;
         let lines = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
-        let (l, st, path) = (lines.clone(), stop.clone(), path.to_path_buf());
+        let connected = Arc::new(AtomicBool::new(false));
+        let (l, st, up, path) = (lines.clone(), stop.clone(), connected.clone(), path.to_path_buf());
         let pump = thread::spawn(move || {
-            let started = Instant::now();
             let mut conn = loop {
                 match srv.accept() {
                     Ok((c, _)) => break c,
-                    Err(_) if !st.load(Ordering::SeqCst) && started.elapsed() < Duration::from_secs(120) => {
+                    Err(_) if !st.load(Ordering::SeqCst) => {
                         thread::sleep(Duration::from_millis(100));
                     }
                     Err(_) => return,
                 }
             };
+            up.store(true, Ordering::SeqCst);
             drop(srv);
             let _ = conn.set_nonblocking(false);
             let _ = conn.set_read_timeout(Some(Duration::from_secs(1)));
@@ -284,7 +288,7 @@ impl Console {
                 }
             }
         });
-        Ok(Self { port, lines, stop, pump: Some(pump) })
+        Ok(Self { port, connected, lines, stop, pump: Some(pump) })
     }
 
     fn lines(&self) -> Vec<String> {
@@ -419,7 +423,7 @@ struct Boot<'a> {
 /// outcome is "exited" or "timeout". `press_keys` seconds of Enter presses get past the
 /// ISO's "Press any key to boot from CD"; `no_reboot` makes a guest restart end QEMU.
 fn boot(
-    run: &Run,
+    run: &mut Run,
     disk: &Path,
     vars_fd: &Path,
     cds: &[String],
@@ -533,6 +537,11 @@ fn boot(
         run.log(&out, Some("qemu output"))?;
     }
     console.close();
+    if !console.connected.load(Ordering::SeqCst) {
+        run.log("the guest's console never connected: this boot's output is not in guest-console.log, \
+                 whatever the payload did", Some("winref console"))?;
+        run.extra["silent_boots"] = json!(run.extra["silent_boots"].as_u64().unwrap_or(0) + 1);
+    }
     Ok((result?, console.lines()))
 }
 
@@ -616,7 +625,7 @@ fn install(repo: &Path, args: &Value) -> Result<u8> {
         if resume { "resuming " } else { "" }, disk.display())));
     let vm = VmOpts::from(args);
     let mut samples = Vec::new();
-    let (outcome, lines) = boot(&run, &disk, &work_vars,
+    let (outcome, lines) = boot(&mut run, &disk, &work_vars,
         &[win_path(&iso)?, win_path(&wd.join("unattend.iso"))?], &vm,
         Boot {
             timeout: f(args, "timeout", 3.0 * 3600.0),
@@ -825,7 +834,7 @@ fn run_payload(run: &mut Run, payload: &Path, args: &Value, relaunch: u32) -> Re
                 break outcome;
             }
             lost += 1;
-            run.log(&format!("QEMU exited with the payload unfinished; booting the same overlay again \
+            run.log(&format!("QEMU exited and the payload's end was not seen; booting the same overlay again \
                               ({lost}/{relaunch})"), Some("winref relaunch"))?;
         };
         run.extra["vm_lost"] = json!(lost);
@@ -1135,7 +1144,7 @@ fn cmd_maint(repo: &Path, args: &Value) -> Result<u8> {
     } else {
         Vec::new()
     };
-    let (outcome, lines) = boot(&run, &p.base, &p.vars, &[win_path(&wd.join("maint.iso"))?], &vm,
+    let (outcome, lines) = boot(&mut run, &p.base, &p.vars, &[win_path(&wd.join("maint.iso"))?], &vm,
         Boot { timeout: f(args, "timeout", RUN_TIMEOUT * 2.0), press_keys: 0.0,
                finish: Some("WINREF: poweroff"), actions, no_reboot: true },
         None)?;
@@ -1202,5 +1211,15 @@ mod tests {
         c.close();
         assert_eq!(c.lines(), ["WINREF: ready", "OUT: a"]);
         assert_eq!(fs::read(&log).unwrap(), b"WINREF: ready\r\nOUT: a\npartial");
+        assert!(c.connected.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn a_console_nobody_connected_to_closes_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = Console::new(&dir.path().join("guest-console.log")).unwrap();
+        c.close();
+        assert!(!c.connected.load(Ordering::SeqCst));
+        assert!(c.lines().is_empty());
     }
 }

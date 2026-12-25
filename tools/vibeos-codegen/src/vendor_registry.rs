@@ -49,6 +49,7 @@ pub struct Tree {
     pub headers: Vec<String>,
     pub version: Option<Value>,
     pub translate: String,
+    pub unwelcome: Option<String>,
 }
 #[derive(Clone, Debug)]
 pub struct Ours {
@@ -57,6 +58,12 @@ pub struct Ours {
     pub paths: Vec<String>,
     /// `origin:` (Python default "unknown"); port-audit reads "Wine" in it.
     pub origin: String,
+    pub license: String,
+    pub license_file: Option<String>,
+    /// Why we want it gone, and what is to replace it.
+    pub unwelcome: Option<String>,
+    /// The Rust crates made from it.
+    pub translations: Vec<String>,
 }
 #[derive(Clone, Debug)]
 pub struct Registry {
@@ -119,6 +126,7 @@ impl Registry {
                     Some(Value::Null) => "None".into(),
                     Some(value) => value.to_string(),
                 },
+                unwelcome: optional_str(v, "unwelcome"),
             });
         }
         if trees.is_empty() {
@@ -161,6 +169,10 @@ impl Registry {
                 reason: json_str(v, "reason").unwrap().into(),
                 paths,
                 origin: json_str(v, "origin").unwrap_or("unknown").into(),
+                license: json_str(v, "license").unwrap_or("unknown").into(),
+                license_file: optional_str(v, "license_file"),
+                unwelcome: optional_str(v, "unwelcome"),
+                translations: strings(v, "translations"),
             });
         }
         let mut os = BTreeMap::new();

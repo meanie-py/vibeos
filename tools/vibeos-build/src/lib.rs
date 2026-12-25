@@ -170,6 +170,7 @@ pub mod artifact_worker;
 pub mod artifact_economics;
 pub mod artifact_history;
 
+pub mod artifact_ref_owners;
 pub mod artifact_store;
 pub mod artifact_store_api;
 
@@ -192,6 +193,7 @@ pub mod prune;
 pub mod repro;
 pub mod retention;
 pub mod run_retention;
+pub mod small_workspace;
 pub mod stage_supervision;
 pub mod trim;
 pub mod warmth;

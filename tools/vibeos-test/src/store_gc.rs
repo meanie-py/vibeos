@@ -1,8 +1,8 @@
 //! When a build may run the artifact store's daily collection (`Store::gc`).
 //!
-//! It parses every action's whole manifest and holds the store's lock, which every lane's
-//! build takes, until it is done: 24.4 GiB and 5 minutes for 28,270 actions, in the middle of
-//! 516's gate (2026-12-23). So it starts only with no gate running and memory to spare. A
+//! It holds the store's lock, which every lane's build takes, until it is done: 2 minutes for
+//! 17,594 actions, and 5 minutes and 24.4 GiB in the middle of 516's gate (2026-12-23), when it
+//! still kept every whole manifest in memory. So it starts only with no gate running and memory to spare. A
 //! build that puts it off leaves the stamp alone, and the next build tries again.
 //!
 //! Here and not in `artifact_runtime::scheduled_gc`, whose file is part of the artifact
@@ -17,10 +17,9 @@ use std::{
 use vibeos_build::{artifact_runtime as rt, artifact_store::Store, Error, Result};
 
 const GIB: u64 = 1 << 30;
-/// Memory per action that must be available to start: 24.4 GiB for 28,270 actions
-/// (2026-12-23), and a third more. A fixed 32 GiB, for that store, would often have put it
-/// off on this 47 GiB host with the lanes at work, though the store had shrunk since.
-const PER_ACTION: u64 = 1200 << 10;
+/// Memory per action that must be available to start: 0.46 GiB for 17,594 actions and their
+/// refs, and a third more. (0.9 MiB each while the collection kept whole manifests.)
+const PER_ACTION: u64 = 40 << 10;
 /// And never less than this, however small the store.
 const LEAST: u64 = 16 * GIB;
 /// When the actions cannot be counted.
@@ -28,6 +27,10 @@ const UNCOUNTED: u64 = 32 * GIB;
 /// Below this much free disk it is due every `SHORT_INTERVAL`, not once a day.
 const SHORT_DISK: u64 = 200 * GIB;
 const SHORT_INTERVAL: f64 = 6.0 * 3600.0;
+/// Holds the error of a collection that failed, until one succeeds. It would most likely fail
+/// again, with every build waiting for the lock meanwhile, so it is tried every
+/// `SHORT_INTERVAL` and not after every build.
+const FAILED: &str = "gc-failed";
 /// After this long without one, a build that puts it off says so as a warning.
 const OVERDUE: f64 = 2.0 * 86400.0;
 
@@ -41,7 +44,11 @@ struct Facts<'a> {
 
 /// Seconds since the last collection finished, or None if there never was one.
 fn age(store: &Path, now: f64) -> Option<f64> {
-    let at = fs::metadata(store.join("last-gc")).and_then(|m| m.modified()).ok()?;
+    since(&store.join("last-gc"), now)
+}
+
+fn since(stamp: &Path, now: f64) -> Option<f64> {
+    let at = fs::metadata(stamp).and_then(|m| m.modified()).ok()?;
     Some(now - at.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64())
 }
 
@@ -50,6 +57,9 @@ fn every(f: &Facts<'_>) -> f64 {
 }
 
 fn due(store: &Path, f: &Facts<'_>) -> bool {
+    if since(&store.join(FAILED), (f.now)()).is_some_and(|a| a < SHORT_INTERVAL) {
+        return false;
+    }
     age(store, (f.now)()).is_none_or(|a| a >= every(f))
 }
 
@@ -75,7 +85,11 @@ fn running_gate(runs: &Path) -> Option<String> {
 
 /// What a collection of this store needs to start, by the actions it holds now.
 fn needs(store: &Path) -> u64 {
-    fs::read_dir(store.join("v1/actions")).map_or(UNCOUNTED, |d| (d.count() as u64 * PER_ACTION).max(LEAST))
+    fs::read_dir(store.join("v1/actions")).map_or(UNCOUNTED, |d| needed(d.count() as u64))
+}
+
+fn needed(actions: u64) -> u64 {
+    (actions * PER_ACTION).max(LEAST)
 }
 
 /// Why it must not start now. Gates and landings run one after another for hours, so they put it
@@ -153,7 +167,39 @@ fn run(
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok()))
         .map(|kib| kib << 10);
     say(ended(clock.elapsed().as_secs_f64(), peak, estimate));
+    let marker = store.join(FAILED);
+    match &got {
+        Err(e) => fs::write(marker, &e.message)?,
+        Ok(Some(_)) if marker.exists() => fs::remove_file(marker)?,
+        Ok(_) => {}
+    }
     got
+}
+
+/// What every build's summary warns of while the last collection is one that failed: the
+/// store then only grows, and a line in one build's log is easily missed.
+pub fn failing(store: &Path) -> Option<String> {
+    let why = fs::read_to_string(store.join(FAILED)).ok()?;
+    let files = |dir: &str| walkdir(&store.join("v1").join(dir));
+    let (actions, _) = files("actions");
+    let (_, bytes) = files("blobs");
+    Some(format!(
+        "the artifact store's clean-up fails, so the store only grows: {actions} actions, {} GiB of blobs in {}: {why}",
+        bytes / GIB,
+        store.display()
+    ))
+}
+
+/// The files under `dir`, and their bytes.
+fn walkdir(dir: &Path) -> (u64, u64) {
+    fs::read_dir(dir).into_iter().flatten().flatten().fold((0, 0), |(n, size), e| match e.metadata() {
+        Ok(m) if m.is_dir() => {
+            let (more, bytes) = walkdir(&e.path());
+            (n + more, size + bytes)
+        }
+        Ok(m) => (n + 1, size + m.len()),
+        Err(_) => (n, size),
+    })
 }
 
 /// The collection as a build's last step runs it: its report, or None when it did not run.
@@ -287,14 +333,41 @@ mod tests {
         let actions = t.path().join("v1/actions");
         fs::create_dir_all(&actions).unwrap();
         assert_eq!(needs(t.path()), LEAST, "a small store");
-        for n in 0..14_500 {
+        for n in 0..500 {
             fs::File::create(actions.join(format!("{n}.json"))).unwrap();
         }
-        assert_eq!(needs(t.path()), 14_500 * PER_ACTION);
-        assert!(needs(t.path()) > LEAST && 28_270 * PER_ACTION > 32 * GIB);
+        assert_eq!(needs(t.path()), LEAST);
+        assert_eq!(needed(500_000), 500_000 * PER_ACTION);
         // The end line says when a run took more than it was started for.
         assert!(!ended(1.0, Some(LEAST), LEAST).contains("WARNING") && ended(1.0, None, LEAST).contains("unknown"));
         assert!(ended(1.0, Some(LEAST + GIB), LEAST).contains("17.0 GiB; WARNING: more than the 16.0 GiB"));
+    }
+
+    #[test]
+    fn a_failure_is_warned_of_until_one_succeeds_and_not_retried_by_every_build() {
+        let t = tempfile::tempdir().unwrap();
+        let store = t.path().join("store");
+        Store::new(&store).unwrap();
+        fs::write(store.join("v1/actions/a.json"), "{}").unwrap();
+        let start = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64();
+        let (hours, fails, tries) = (Cell::new(0.0), Cell::new(true), Cell::new(0));
+        let build = || {
+            let facts = Facts { runs: t.path(), now: &|| start + hours.get() * H + 60.0, available: &|| u64::MAX, free: u64::MAX };
+            run(&store, &facts, &mut || {
+                tries.set(tries.get() + 1);
+                if fails.get() { Err(Error::new("over its limit")) } else { Ok(Some(json!({}))) }
+            }, &mut |_| {})
+        };
+        assert!(failing(&store).is_none());
+        assert!(build().is_err());
+        assert!(build().unwrap().is_none() && tries.get() == 1, "not by the next build");
+        let warned = failing(&store).unwrap();
+        assert!(warned.contains("1 actions") && warned.ends_with(": over its limit"), "{warned}");
+        hours.set(7.0);
+        assert!(build().is_err() && tries.get() == 2 && failing(&store).is_some());
+        // The marker's date is the real clock's, so 7 hours on it is due again.
+        fails.set(false);
+        assert!(build().unwrap().is_some() && failing(&store).is_none());
     }
 
     #[test]

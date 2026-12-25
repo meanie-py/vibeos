@@ -79,6 +79,9 @@ const ThreadIsIoPending: THREADINFOCLASS = _THREADINFOCLASS_ThreadIsIoPending;
 const ThreadHideFromDebugger: THREADINFOCLASS = _THREADINFOCLASS_ThreadHideFromDebugger;
 const ThreadBreakOnTermination: THREADINFOCLASS = _THREADINFOCLASS_ThreadBreakOnTermination;
 const ThreadIsTerminated: THREADINFOCLASS = _THREADINFOCLASS_ThreadIsTerminated;
+const ThreadNameInformation: THREADINFOCLASS = _THREADINFOCLASS_ThreadNameInformation;
+/// Pool tag of a thread's name (freed by PspDeleteThread too).
+pub(crate) const TAG_THREAD_NAME: ULONG = u32::from_be_bytes(*b"mNhT");
 
 // Quota pool index constants
 const PsPagedPool: usize = 0x01;
@@ -112,9 +115,8 @@ extern "C" {
 
 // Info class table sizes — must match the actual per-arch entry count in
 // ntoskrnl/include/internal/ps_i.h (`PsProcessInfoClass[]` /
-// `PsThreadInfoClass[]`). The arrays have 47 / 28 active entries for
-// NT 5.x (last valid indices: ProcessMemoryAllocationMode=46,
-// ThreadCSwitchMon=27).
+// `PsThreadInfoClass[]`). They have 47 / 39 entries (last valid
+// indices: ProcessMemoryAllocationMode=46, ThreadNameInformation=38).
 //
 // DO NOT use the bindgen `Max*InfoClass` enum values: those follow the
 // Vista+ NTDDI definition (51 / 56) and used to be (incorrectly)
@@ -128,7 +130,7 @@ extern "C" {
 // in `ps/info_class.rs` does not, which is why renaming the Rust
 // supplier to the canonical symbol surfaced the latent bug.
 const PS_PROCESS_INFO_CLASS_COUNT: ULONG = 47;
-const PS_THREAD_INFO_CLASS_COUNT: ULONG = 28;
+const PS_THREAD_INFO_CLASS_COUNT: ULONG = 39;
 
 // Functions not in bindgen (FORCEINLINE/macros in C)
 extern "system" {
@@ -148,6 +150,9 @@ extern "C" {
         previous_mode_ptr: *const KPROCESSOR_MODE,
         previous_mode: KPROCESSOR_MODE,
     ) -> NTSTATUS;
+
+    fn ProbeAndCaptureUnicodeString(captured: *mut UNICODE_STRING, mode: KPROCESSOR_MODE, string: *const UNICODE_STRING) -> NTSTATUS;
+    fn ReleaseCapturedUnicodeString(captured: *mut UNICODE_STRING, mode: KPROCESSOR_MODE);
 
     fn DefaultSetInfoBufferCheck(
         info_class: ULONG,
@@ -1760,20 +1765,14 @@ pub unsafe extern "system" fn NtSetInformationThread(
     let ThreadInformation = opaque_ptr(ThreadInformation);
     let mut Thread: PETHREAD = core::ptr::null_mut();
     let PreviousMode: KPROCESSOR_MODE = ExGetPreviousMode();
-    let mut Status: NTSTATUS;
     let mut TokenHandle: HANDLE = core::ptr::null_mut();
     let mut Priority: KPRIORITY = 0;
     let mut Affinity: KAFFINITY = 0;
     let mut Address: PVOID = core::ptr::null_mut();
-    let mut Process: PEPROCESS;
     let mut DisableBoost: ULONG_PTR = 0;
     let mut IdealProcessor: ULONG_PTR = 0;
     let mut Break: ULONG_PTR = 0;
-    let mut Teb: PTEB;
     let mut TlsIndex: ULONG_PTR = 0;
-    let mut ExpansionSlots: *mut PVOID;
-    let mut ProcThread: PETHREAD;
-    let mut HasPrivilege: BOOLEAN;
 
     if ThreadInformationClass as u32 == VIBE_THREAD_INHERIT_HANDLE_LIST_CLASS {
         // kernel32's PROC_THREAD_ATTRIBUTE_HANDLE_LIST staging (ob-rust inherit_list.rs). Only
@@ -1791,7 +1790,7 @@ pub unsafe extern "system" fn NtSetInformationThread(
             ThreadHandle, ThreadInformation, ThreadInformationLength, PreviousMode);
     }
 
-    Status = DefaultSetInfoBufferCheck(
+    let Status = DefaultSetInfoBufferCheck(
         ThreadInformationClass,
         core::ptr::addr_of!(PsThreadInfoClass),
         PS_THREAD_INFO_CLASS_COUNT,
@@ -1809,6 +1808,14 @@ pub unsafe extern "system" fn NtSetInformationThread(
         return Status;
     }
 
+    // One token for the whole call; a `return` below leaves the closure with the status.
+    with_token::<BelowDispatch, _>(|mut run| {
+    let mut Status: NTSTATUS;
+    let mut Process: PEPROCESS;
+    let mut Teb: PTEB;
+    let mut ProcThread: PETHREAD;
+    let mut HasPrivilege: BOOLEAN;
+    let mut ExpansionSlots: *mut PVOID;
     'class: { match ThreadInformationClass {
         ThreadPriority => {
             if ThreadInformationLength != core::mem::size_of::<KPRIORITY>() as ULONG {
@@ -1915,23 +1922,21 @@ pub unsafe extern "system" fn NtSetInformationThread(
 
                         if ExAcquireRundownProtection(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).RundownProtect)) != 0 {
                             // The thread reference and process rundown outlive this shared hold.
-                            with_token::<BelowDispatch, _>(|mut run| {
-                                run.with_push_lock(
-                                    &raw mut (*(Process as *mut _EPROCESS)).ProcessLock,
-                                    ntkrnl_sys::locks::Mode::Shared,
-                                    || {
-                                        let combined = Affinity & (*(Process as *mut _EPROCESS)).Pcb.Affinity;
-                                        if combined != Affinity {
-                                            Status = STATUS_INVALID_PARAMETER;
-                                        } else {
-                                            KeSetAffinityThread(
-                                                &raw mut (*(Thread.as_ptr() as *mut _ETHREAD)).Tcb,
-                                                combined,
-                                            );
-                                        }
-                                    },
-                                )
-                            });
+                            run.with_push_lock(
+                                &raw mut (*(Process as *mut _EPROCESS)).ProcessLock,
+                                ntkrnl_sys::locks::Mode::Shared,
+                                || {
+                                    let combined = Affinity & (*(Process as *mut _EPROCESS)).Pcb.Affinity;
+                                    if combined != Affinity {
+                                        Status = STATUS_INVALID_PARAMETER;
+                                    } else {
+                                        KeSetAffinityThread(
+                                            &raw mut (*(Thread.as_ptr() as *mut _ETHREAD)).Tcb,
+                                            combined,
+                                        );
+                                    }
+                                },
+                            );
                             ExReleaseRundownProtection(core::ptr::addr_of_mut!((*(Process as *mut _EPROCESS)).RundownProtect));
                         } else {
                             Status = STATUS_PROCESS_IS_TERMINATING;
@@ -2207,6 +2212,67 @@ pub unsafe extern "system" fn NtSetInformationThread(
             }
         }
 
+        ThreadNameInformation => {
+            if ThreadInformationLength != core::mem::size_of::<UNICODE_STRING>() as ULONG {
+                return STATUS_INFO_LENGTH_MISMATCH;
+            }
+            // Windows 10 takes THREAD_SET_LIMITED_INFORMATION here (SetAccess); the C asks for
+            // the full right on purpose, since some tools misuse thread names.
+            Status = ObReferenceObjectByHandle(
+                ThreadHandle,
+                THREAD_SET_INFORMATION,
+                PsThreadType,
+                PreviousMode,
+                &mut Thread as *mut _ as *mut PVOID,
+                core::ptr::null_mut(),
+            );
+            if Status < 0 {
+                return Status;
+            }
+            // SAFETY: the successful handle lookup transferred one reference.
+            let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+            };
+
+            // The capture below reads a string without a buffer as empty; Windows refuses one that has a length.
+            match ntkrnl_sys::probe::read_back(ThreadInformation as *const UNICODE_STRING) {
+                Ok(Name) if Name.Length != 0 && Name.Buffer.is_null() => return ntkrnl_sys::constants::STATUS_ACCESS_VIOLATION,
+                Ok(_) => {}
+                Err(s) => return s,
+            }
+            let mut Captured: UNICODE_STRING = core::mem::zeroed();
+            Status = ProbeAndCaptureUnicodeString(&mut Captured, PreviousMode, ThreadInformation as *const UNICODE_STRING);
+            if Status < 0 {
+                return Status;
+            }
+            // An empty name is no name. The string and its text share one allocation.
+            let mut NewName: PUNICODE_STRING = core::ptr::null_mut();
+            if Captured.Length > 0 {
+                let size = core::mem::size_of::<UNICODE_STRING>() + Captured.Length as usize;
+                NewName = ExAllocatePoolWithTag(ntkrnl_sys::mm::NonPagedPool, size as _, TAG_THREAD_NAME) as PUNICODE_STRING;
+                if NewName.is_null() {
+                    Status = ntkrnl_sys::base::STATUS_INSUFFICIENT_RESOURCES;
+                } else {
+                    (*NewName).Length = Captured.Length;
+                    (*NewName).MaximumLength = Captured.Length;
+                    (*NewName).Buffer = NewName.add(1) as _;
+                    RtlCopyMemory((*NewName).Buffer as PVOID, Captured.Buffer as PVOID, Captured.Length as usize);
+                }
+            }
+            ReleaseCapturedUnicodeString(&mut Captured, PreviousMode);
+
+            if Status >= 0 {
+                let thread = Thread.as_ptr() as *mut _ETHREAD;
+                let OldName = run.with_push_lock(&raw mut (*thread).ThreadLock, ntkrnl_sys::locks::Mode::Exclusive, || {
+                    core::mem::replace(&mut (*thread).ThreadName, NewName)
+                });
+                if !OldName.is_null() {
+                    ExFreePoolWithTag(OldName as PVOID, TAG_THREAD_NAME);
+                }
+            }
+            drop(Thread);
+        }
+
         _ => {
             let class = class_names::thread_class(ThreadInformationClass as u32);
             DPRINT1!("Not implemented: %s\n", class.as_ptr());
@@ -2215,6 +2281,7 @@ pub unsafe extern "system" fn NtSetInformationThread(
     } }
 
     Status
+    })
 }
 
 #[no_mangle]
@@ -2535,6 +2602,36 @@ pub unsafe extern "system" fn NtQueryInformationThread(
             }
         }
 
+        // Not in the C (Windows 2003 has only the set).
+        ThreadHideFromDebugger => {
+            Length = core::mem::size_of::<BOOLEAN>() as ULONG;
+
+            if ThreadInformationLength != Length {
+                Status = STATUS_INFO_LENGTH_MISMATCH;
+            } else {
+                Status = ObReferenceObjectByHandle(
+                    ThreadHandle,
+                    Access,
+                    PsThreadType,
+                    PreviousMode,
+                    &mut Thread as *mut _ as *mut PVOID,
+                    core::ptr::null_mut(),
+                );
+                if Status >= 0 {
+                    // SAFETY: the successful handle lookup transferred one reference.
+                    let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                        return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                    };
+                    let hidden = (*(Thread.as_ptr() as *mut _ETHREAD)).__bindgen_anon_7.__bindgen_anon_1.HideFromDebugger();
+                    if let Err(s) = probe_write_user::<BOOLEAN>(ThreadInformation as *mut BOOLEAN, (hidden != 0) as BOOLEAN, InfoMode) {
+                        return s;
+                    }
+
+                    drop(Thread);
+                }
+            }
+        }
+
         ThreadIsTerminated => {
             Length = core::mem::size_of::<ULONG>() as ULONG;
 
@@ -2563,6 +2660,50 @@ pub unsafe extern "system" fn NtQueryInformationThread(
 
                     drop(Thread);
                 }
+            }
+        }
+
+        ThreadNameInformation => {
+            Status = ObReferenceObjectByHandle(
+                ThreadHandle,
+                Access,
+                PsThreadType,
+                PreviousMode,
+                &mut Thread as *mut _ as *mut PVOID,
+                core::ptr::null_mut(),
+            );
+            if Status >= 0 {
+                // SAFETY: the successful handle lookup transferred one reference.
+                let Some(Thread) = crate::HANDLE_REFS.adopt(Thread) else {
+                    return ntkrnl_sys::constants::STATUS_UNSUCCESSFUL;
+                };
+                let thread = Thread.as_ptr() as *mut _ETHREAD;
+                let Info = ThreadInformation as PUNICODE_STRING;
+                with_token::<BelowDispatch, _>(|mut run| {
+                    run.with_push_lock(&raw mut (*thread).ThreadLock, ntkrnl_sys::locks::Mode::Shared, || {
+                        let Name = (*thread).ThreadName;
+                        let bytes = if Name.is_null() { 0 } else { (*Name).Length };
+                        Length = core::mem::size_of::<UNICODE_STRING>() as ULONG + bytes as ULONG;
+                        if ThreadInformationLength < Length {
+                            // As on Windows, not STATUS_INFO_LENGTH_MISMATCH.
+                            Status = STATUS_BUFFER_TOO_SMALL;
+                            return;
+                        }
+                        (*Info).Length = bytes;
+                        (*Info).MaximumLength = bytes;
+                        // NULL for an empty name, as in the C; Windows points past the end of the data.
+                        (*Info).Buffer = core::ptr::null_mut();
+                        if bytes > 0 {
+                            (*Info).Buffer = Info.add(1) as _;
+                            RtlCopyMemory((*Info).Buffer as PVOID, (*Name).Buffer as PVOID, bytes as usize);
+                        }
+                    })
+                });
+                if Status >= 0 {
+                    // The text's address in the caller's buffer, not in the pool copy.
+                    bounce.rebase(&raw mut (*Info).Buffer);
+                }
+                drop(Thread);
             }
         }
 

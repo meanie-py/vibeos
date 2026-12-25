@@ -2,7 +2,7 @@
 
 **Status (2026-12-20):** the EngMulDiv pilot and its generator are on master (`d6554669ee8`). Nothing has been
 converted since. Owner: none. **Next:** meet "Expansion criteria" below.
-[`kernel-rust-seams-design.md`](kernel-rust-seams-design.md) holds the rollout until the i386 kernel retires.
+[`kernel-rust-seams-design.md`](kernel-rust-seams-design.md) held the rollout until the i386 kernel retired; it was deleted on 2026-12-24 (`cf86ca76914`).
 
 Keep the Windows symbol as a small generated adapter. Give Rust callers in
 the same link unit a typed native function. Convert the provider and all

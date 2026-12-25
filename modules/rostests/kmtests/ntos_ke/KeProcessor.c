@@ -5,50 +5,46 @@
  * PROGRAMMER:      Aleksey Bragin <aleksey@reactos.org>
  */
 
-/* TODO: this test doesn't process any test results; it also takes very long */
-
 #include <kmt_test.h>
 
 #define NDEBUG
 #include <debug.h>
 
+/* Exported by our kernel and by Windows since 7; the headers' KeGetCurrentProcessorNumber is always 0 on arm64. */
+NTKERNELAPI ULONG NTAPI KeGetCurrentProcessorNumberEx(PVOID ProcNumber);
+
+/* Stalls for a second on every processor. Each processor has a scale of its own. An interrupt or another
+ * thread can make a stall longer, never shorter. Not by the system time: a busy virtual machine loses
+ * ticks (690 ms of 1000 on arm64), and the performance counter loses none.
+ * On amd64 the stall and the counter share the TSC and its calibration: this finds a processor left at the
+ * default scale, not a wrong calibration. The system time is printed for that, unchecked. */
 static VOID KeStallExecutionProcessorTest(VOID)
 {
-    ULONG i;
-    LARGE_INTEGER TimeStart, TimeFinish;
+    KAFFINITY Active = KeQueryActiveProcessors();
+    LARGE_INTEGER Start, Finish, Frequency, SystemStart, SystemFinish;
+    ULONG Processor, i, Elapsed;
 
-    DPRINT1("Waiting for 30 secs with 50us stalls...\n");
-    KeQuerySystemTime(&TimeStart);
-    for (i = 0; i < (30*1000*20); i++)
+    for (Processor = 0; Processor < sizeof(Active) * 8; Processor++)
     {
-        KeStallExecutionProcessor(50);
-    }
-    KeQuerySystemTime(&TimeFinish);
-    DPRINT1("Time elapsed: %d secs\n", (TimeFinish.QuadPart - TimeStart.QuadPart) / 10000000); // 30
+        if (!(Active & ((KAFFINITY)1 << Processor)))
+            continue;
+        KeSetSystemAffinityThread((KAFFINITY)1 << Processor);
+        ok_eq_ulong(KeGetCurrentProcessorNumberEx(NULL), Processor);
 
-    DPRINT1("Waiting for 30 secs with 1000us stalls...\n");
-    KeQuerySystemTime(&TimeStart);
-    for (i = 0; i < (30*1000); i++)
-    {
-        KeStallExecutionProcessor(1000);
-    }
-    KeQuerySystemTime(&TimeFinish);
-    DPRINT1("Time elapsed: %d secs\n", (TimeFinish.QuadPart - TimeStart.QuadPart) / 10000000); // 30
+        KeQuerySystemTime(&SystemStart);
+        Start = KeQueryPerformanceCounter(&Frequency);
+        for (i = 0; i < 20000; i++)
+            KeStallExecutionProcessor(50);
+        Finish = KeQueryPerformanceCounter(NULL);
+        KeQuerySystemTime(&SystemFinish);
 
-    DPRINT1("Waiting for 30 secs with 1us stalls...\n");
-    KeQuerySystemTime(&TimeStart);
-    for (i = 0; i < (30*1000*1000); i++)
-    {
-        KeStallExecutionProcessor(1);
+        Elapsed = (ULONG)((Finish.QuadPart - Start.QuadPart) * 1000 / Frequency.QuadPart);
+        trace("processor %lu: 20000 stalls of 50 us took %lu ms, %lu ms by the system time\n", Processor, Elapsed,
+              (ULONG)((SystemFinish.QuadPart - SystemStart.QuadPart) / 10000));
+        /* The stall and the counter may be calibrated separately. */
+        ok(Elapsed >= 950, "processor %lu: 1000 ms of stalls took %lu ms\n", Processor, Elapsed);
     }
-    KeQuerySystemTime(&TimeFinish);
-    DPRINT1("Time elapsed: %d secs\n", (TimeFinish.QuadPart - TimeStart.QuadPart) / 10000000); // 43
-
-    DPRINT1("Waiting for 30 secs with one huge stall...\n");
-    KeQuerySystemTime(&TimeStart);
-    KeStallExecutionProcessor(30*1000000);
-    KeQuerySystemTime(&TimeFinish);
-    DPRINT1("Time elapsed: %d secs\n", (TimeFinish.QuadPart - TimeStart.QuadPart) / 10000000); // 30
+    KeRevertToUserAffinityThread();
 }
 
 START_TEST(KeProcessor)

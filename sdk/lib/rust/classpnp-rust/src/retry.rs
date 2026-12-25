@@ -22,7 +22,7 @@ use crate::types::{ClassInterpretSenseInfo, ClasspConvertToScsiRequestBlock, Set
 use crate::types::{_SCSI_REQUEST_BLOCK};
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::srblib::{SrbGetSenseInfoBuffer, SrbGetSenseInfoBufferLength};
-use crate::ddk_shims::{ScsiGetNextSenseDescriptorByType, ScsiGetSenseKeyAndCodes, SrbClearSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength, SrbSetSrbFlags};
+use crate::ddk_shims::{IsDescriptorSenseDataFormat, ScsiGetNextSenseDescriptorByType, ScsiGetSenseDescriptor, ScsiGetSenseKeyAndCodes, ScsiValidateInformationSenseDescriptor, SrbClearSrbFlags, SrbSetDataBuffer, SrbSetDataTransferLength, SrbSetSenseInfoBuffer, SrbSetSenseInfoBufferLength, SrbSetSrbFlags};
 
 extern "C" {
     
@@ -43,9 +43,6 @@ extern "C" {
     
     fn ClasspIsOffloadDataTransferCommand(cdb: PCDB) -> BOOLEAN;
     fn ClasspIsTokenOperation(cdb: PCDB) -> BOOLEAN;
-    fn IsDescriptorSenseDataFormat(buf: PVOID) -> BOOLEAN;
-    fn ScsiGetSenseDescriptor(buf: PVOID, buf_len: UCHAR, desc_buf: *mut PVOID, desc_len: *mut UCHAR) -> BOOLEAN;
-    fn ScsiValidateInformationSenseDescriptor(buf: PVOID, buf_len: u32) -> BOOLEAN;
 }
 
 // Inline helpers replacing C FORCEINLINE/macro functions.

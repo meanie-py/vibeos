@@ -106,6 +106,25 @@ TestNestedExceptionHandler(VOID)
     ok_eq_ulong(State, 8);
 }
 
+#if defined(KMT_KERNEL_MODE) && defined(_WIN64)
+VOID __cdecl RtlSehRaisePointerFault(NTSTATUS Code, PCSTR Report);
+
+/* A failed pointer check in Rust code reaches the handler around it, from this driver too. */
+static
+VOID
+TestPointerCheck(VOID)
+{
+    UNICODE_STRING Name = RTL_CONSTANT_STRING(L"RtlSehRaisePointerFault");
+
+    if (skip(MmGetSystemRoutineAddress(&Name) != NULL, "Windows has no RtlSehRaisePointerFault\n"))
+        return;
+
+    KmtStartSeh()
+        RtlSehRaisePointerFault(STATUS_ACCESS_VIOLATION, "RtlExceptionKM raises this on purpose\n");
+    KmtEndSeh(STATUS_ACCESS_VIOLATION);
+}
+#endif
+
 START_TEST(RtlException)
 {
     PCHAR Buffer[128];
@@ -155,6 +174,10 @@ START_TEST(RtlException)
     KmtEndSeh(STATUS_GUARD_PAGE_VIOLATION);
 
     TestNestedExceptionHandler();
+
+#if defined(KMT_KERNEL_MODE) && defined(_WIN64)
+    TestPointerCheck();
+#endif
 
     /* We cannot test this in kernel mode easily - the stack is just "somewhere"
      * in system space, and there's no guard page below it */
