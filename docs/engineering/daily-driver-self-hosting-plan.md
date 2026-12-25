@@ -116,7 +116,7 @@ serial on the bench lease.
 
 The build is a Linux-hosted cross build ([`host-setup.md`](host-setup.md), 14+ host
 dependencies). Pinned rustc/cargo **1.92.0** (`rust-toolchain.toml`) plus a pinned nightly for
-the i386 kernel cell; llvm-mingw **clang/lld 19.1.7**; cmake, ninja, ccache, sccache; bindgen
+the i386 spec stubs (the i386 kernel cells it also served were deleted on 2026-12-24); llvm-mingw **clang/lld 19.1.7**; cmake, ninja, ccache, sccache; bindgen
 + libclang; bison, flex; GNU `windmc`/`windres`; mtools, dosfstools, xorriso; Python (the
 whole `vibeos-cli`/rustconv layer); git. `tools/canon-run.sh` runs every build inside an
 `unshare --map-root-user --mount` namespace bind-mounted at `/tmp/vibeos`. That mechanism

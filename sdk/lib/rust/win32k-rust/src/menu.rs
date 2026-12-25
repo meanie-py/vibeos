@@ -5414,7 +5414,7 @@ unsafe extern "C" fn MENU_TrackKbdMenuBar(mut pwnd: PWND, mut wParam: UINT, wCha
     let mut wFlags: UINT = TPM_LEFTALIGN | TPM_LEFTBUTTON;
 
     /* find window that has a menu */
-    while ((*pwnd).style & (WS_CHILD | WS_POPUP)) != WS_CHILD {
+    while ((*pwnd).style & (WS_CHILD | WS_POPUP)) == WS_CHILD {
         pwnd = UserGetAncestor(pwnd, GA_PARENT);
         if pwnd.is_null() {
             return;

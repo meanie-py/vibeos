@@ -1,6 +1,9 @@
 add_subdirectory(applications)
 add_subdirectory(demos)
-add_subdirectory(drivers)
+# i386 is user mode only: no drivers.
+if(NOT ARCH STREQUAL "i386")
+    add_subdirectory(drivers)
+endif()
 add_subdirectory(lib)
 
 

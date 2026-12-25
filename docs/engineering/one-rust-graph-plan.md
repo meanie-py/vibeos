@@ -105,7 +105,7 @@ These can only join one graph once the reasons above go away:
 1. Find and fix whatever `-C no-prepopulate-passes` is hiding. If it is the `captures(none)`
    class, it may already be toolchain-fixed on LLVM ≥ 21 (see the roadmap's `lint_kernel`
    note); that decision covers both.
-2. The softfloat/hardfloat split is i386-only and goes away with the i386 kernel (roadmap §9; owner: `research`).
+2. The softfloat/hardfloat split is i386-only. The i386 kernel went on 2026-12-24 (`cf86ca76914`); what is left of the split is the spec stubs' softfloat target, which cut step 7 retires (roadmap §9; owner: `research`).
 
 Until then, **narrow the guard instead of widening it.** Allow a panic-runtime twin only when
 one side is a declared CRT-class archive, and hard-fail any twin in a binary that should be

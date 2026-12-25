@@ -20,6 +20,8 @@ NTDDI_WINTHRESHOLD = []
 panic-common = { path = "../panic-common", features = ["kernel"] }
 ntkrnl-sys = { path = "../ntkrnl-sys" }
 drvtrace-shim = { path = "../drvtrace-shim" }
+# The sense-data inlines of scsi.h.
+scsi-sense = { path = "../scsi-sense" }
 strsafe-rust = { path = "../strsafe-rust" }
 
 # classpnp's C built at _WIN32_WINNT=0x602 / NTDDI_WIN8 (its CMakeLists until 7a67eeddf88), so
