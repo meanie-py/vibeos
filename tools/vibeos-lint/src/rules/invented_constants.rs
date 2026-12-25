@@ -143,7 +143,7 @@ fn rust_consts(c: &Corpus) -> Vec<(String, String, Fact)> {
     let mut out = Vec::new();
     for f in c.sources("invented-rust") {
         if skip_re().is_match(&f.path.to_string_lossy())
-            || generated_re().is_match(&f.text.chars().take(800).collect::<String>())
+            || generated_re().is_match(&crate::after_notice(&f.text).chars().take(800).collect::<String>())
         {
             continue;
         }

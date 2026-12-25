@@ -1,4 +1,5 @@
-use crate::binary::{ref_owners, BinaryContext, CheckOutput};
+use crate::binary::{BinaryContext, CheckOutput};
+use vibeos_build::artifact_ref_owners as ref_owners;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -281,6 +282,12 @@ fn ref_index_path(facts: &Path, store: &Path, lane: &str) -> PathBuf {
     facts.join("store-refs-v1").join(format!("{key}.json"))
 }
 
+/// The lint's own list of whose each reference is, one per store.
+fn owners_path(facts: &Path, store: &Path) -> PathBuf {
+    let key = <sha2::Sha256 as sha2::Digest>::digest(store.to_string_lossy().as_bytes());
+    facts.join("ref-owners-v1").join(format!("{key:x}.bin"))
+}
+
 /// A ref's facts for `lane`, and its owner if `id`, the name it has in the store, proves it.
 fn ref_facts(
     p: &Path,
@@ -392,7 +399,7 @@ fn store_served_proving(
     let mut owners = index_path
         .as_ref()
         .and(facts)
-        .map(|f| ref_owners::Owners::load(f, store));
+        .map(|f| ref_owners::Owners::load(owners_path(f, store)));
     let me = ref_owners::lane_id(&lane_s);
     let foreign = |id: Option<[u8; 32]>| {
         id.and_then(|id| owners.as_ref()?.owner(&id)).is_some_and(|o| *o != me)
@@ -1327,7 +1334,7 @@ mod tests {
         assert_eq!((go(false), go(true)), (Ok(1), Ok(1)));
         let ours = named(&lane, 3, "nod", &key('b'));
         assert_eq!((go(false), go(true)), (Ok(2), Ok(2)));
-        let owners = || ref_owners::Owners::load(&facts, &store);
+        let owners = || ref_owners::Owners::load(owners_path(&facts, &store));
         let id = |name: &str| ref_owners::name_id(name).unwrap();
         let me = ref_owners::lane_id(&lane.to_string_lossy());
         assert_eq!(owners().owner(&id(&ours)), Some(&me));

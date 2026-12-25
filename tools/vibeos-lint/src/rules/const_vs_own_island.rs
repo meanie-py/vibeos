@@ -43,8 +43,7 @@ fn own_values<'a>(files: impl Iterator<Item = &'a SourceFile>) -> BTreeMap<Strin
     for f in files {
         let rel = f.path.to_string_lossy();
         if ignored_re().is_match(&rel)
-            || !f
-                .text
+            || !crate::after_notice(&f.text)
                 .chars()
                 .take(800)
                 .collect::<String>()
