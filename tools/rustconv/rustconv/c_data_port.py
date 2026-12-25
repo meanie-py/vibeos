@@ -51,6 +51,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from . import macro_authority as ma
+from . import notices
 
 
 class DataPortError(Exception):
@@ -1920,7 +1921,7 @@ def main(argv: list[str] | None = None) -> int:
     for name, text in files.items():
         if name == "mod.rs" and a.no_mod:
             continue
-        (a.out / name).write_text(text)
+        notices.write_tables(repo, (a.out / name).resolve(), text)
     print(f"data-port: {len(files)} file(s) in {a.out}")
     return 0
 
