@@ -9,6 +9,7 @@
 [RENAME32] name alone 0, now '-' and 'two'
 [RENAME32] below a folder handle 0, now '-' and 'two'
 [RENAME32] too short c0000004, name longer than the buffer c000000d
+[RENAME32] unreadable name c0000005, structure c0000005, no structure c0000004, open by such a name c0000005
 [RENAME32] a folder: 1 error 0, now '-' and 'two'
 [RENAME32] hard link: 1 error 0, now 'two' and 'two'
 [RENAME32] hard link onto a file: 0 error 183, now 'two' and 'two'

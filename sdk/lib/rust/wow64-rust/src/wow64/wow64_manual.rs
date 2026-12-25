@@ -3147,8 +3147,8 @@ unsafe extern "C" fn Wow64Manual_NtOpenFile(a: *mut ULONG) -> NTSTATUS {
      * path the process could not open and none of the ones it did — so a
      * successful open of the WRONG file (the 64-bit copy, because redirection
      * did not fire) is invisible, which is precisely the case this had to be
-     * used to diagnose. */
-    if Oa64.oa.ObjectName != 0 {
+     * used to diagnose. A name the kernel couldn't read can't be printed. */
+    if Oa64.oa.ObjectName != 0 && St != 0xC000_0005_u32 as NTSTATUS {
         DbgPrint(
             b"[WOW64]   NtOpenFile%s '%.*S' => %08lx\n\0" as *const u8 as PCSTR,
             if Redirected.is_some() {

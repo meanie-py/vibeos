@@ -41,6 +41,17 @@ static NTSTATUS set(const char *file, const void *info, ULONG len, int class)
     IO_STATUS_BLOCK io; NTSTATUS st; HANDLE h = CreateFileA(file, DELETE | SYNCHRONIZE, 7, NULL, OPEN_EXISTING, 0, NULL);
     st = f(h, &io, (void *)info, len, class); CloseHandle(h); return st;
 }
+/* The name, then the whole structure, in a page that can't be read, and a file opened by such a name. */
+static void unreadable(const char *file)
+{
+    NTSTATUS (NTAPI *open)(HANDLE *, ACCESS_MASK, OBJECT_ATTRIBUTES *, IO_STATUS_BLOCK *, ULONG, ULONG) = (void *)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtOpenFile");
+    char *two = VirtualAlloc(NULL, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); ULONG *info = (void *)(two + 0x1000 - 12); DWORD old;
+    UNICODE_STRING name = { 40, 40, (WCHAR *)(two + 0x1000) }; OBJECT_ATTRIBUTES attributes = { sizeof attributes, NULL, &name, OBJ_CASE_INSENSITIVE }; IO_STATUS_BLOCK io; HANDLE h;
+    VirtualProtect(two + 0x1000, 0x1000, PAGE_NOACCESS, &old); info[2] = 10;
+    say("[RENAME32] unreadable name %lx", set(file, info, 12 + 10, 10)); say(", structure %lx", set(file, two + 0x1000, 12 + 10, 10)); say(", no structure %lx", set(file, NULL, 12 + 10, 10));
+    say(", open by such a name %lx\n", open(&h, SYNCHRONIZE | FILE_READ_ATTRIBUTES, &attributes, &io, 7, 0));
+    VirtualFree(two, 0, MEM_RELEASE);
+}
 /* In place of a line about hard links. The reference is from NTFS. */
 static const char no_links[] = "[RENAME32] hard link: refused, as FAT has none\n";
 static void here(void)
@@ -59,6 +70,7 @@ static void here(void)
     d = CreateFileA("sub", FILE_TRAVERSE | FILE_READ_ATTRIBUTES, 7, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL); info.root = d;
     say("[RENAME32] below a folder handle %lx", set("c.tmp", &info, 12 + 10, 10)); say(", now '%s' and '%s'\n", get("c.tmp"), get("sub\\c.tmp")); CloseHandle(d); info.root = NULL;
     say("[RENAME32] too short %lx", set("sub\\c.tmp", &info, 8, 10)); info.len = 400; say(", name longer than the buffer %lx\n", set("sub\\c.tmp", &info, 12 + 10, 10));
+    unreadable("sub\\c.tmp");
     result("a folder", MoveFileA("sub", "sub2"), "sub\\c.tmp", "sub2\\c.tmp");
     GetVolumeInformationA(NULL, NULL, 0, NULL, NULL, NULL, fs, sizeof fs);
     if (!strncmp(fs, "FAT", 3) && !CreateHardLinkA("link.tmp", "sub2\\c.tmp", NULL) && GetLastError() == ERROR_INVALID_FUNCTION)

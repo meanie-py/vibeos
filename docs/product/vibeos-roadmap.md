@@ -2396,6 +2396,19 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   64-bit one. **Owner:** CRT. **Plan:** this entry. **Next:** compare
   what the 32-bit and the 64-bit DLLs register, and fill `Wow6432Node` in setup from that.
   **Done when:** the fallback is gone and `reg32` checks that a missing key is missing.
+- **A bad address from a 32-bit program can fault inside the WoW64 layer (OPEN, found 2026-12-25 by
+  CRT).** Many thunks in `wow64-rust` read the guest's structures directly, for example
+  `Wow64pMarshalOa` (object attributes and the name's header). Windows returns
+  `STATUS_ACCESS_VIOLATION` to the program. The frame's arguments (`capture_args`), renames, hard
+  links and redirected names are read under a handler already. **Owner:** CRT. **Plan:** this entry.
+  **Next:** let `Wow64pMarshalOa` report an unreadable structure, then the other shared marshalling
+  helpers. **Done when:** a payload passes unreadable structures to the file, registry and object
+  calls and gets the same status codes as on Windows 11.
+- **`LoadLibrary` refuses a .NET DLL without native code that is marked for another machine (OPEN,
+  from reading the code, 2026-12-25).** Windows loads an IL-only DLL marked 32-bit into a 64-bit
+  process; `LdrpMapDll` looks only at the machine and returns error 193. **Owner:** CRT. **Plan:**
+  this entry. **Next:** measure on Windows 11 which header flags decide. **Done when:** a payload
+  loads such a DLL with the same result as Windows.
 - **DirectMusic port methods are ungraded: dmsynth is not built (OWED, found 2026-12-06 by
   research).** `dll/directx/wine/CMakeLists.txt` comments out `dmsynth` (it needs
   fluidsynth), so `synth_port_create`'s `CoCreateInstance(CLSID_DirectMusicSynth)` fails

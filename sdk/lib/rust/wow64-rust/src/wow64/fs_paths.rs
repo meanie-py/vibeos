@@ -11,6 +11,7 @@ use super::wow64_manual::{
     WOW64_UNICODE_STRING64_M,
 };
 use crate::prelude::*;
+use ntdll_sys::seh::page_fault_try;
 
 const DOS_PREFIX: [u16; 4] = [BACKSLASH, b'?' as u16, b'?' as u16, BACKSLASH];
 
@@ -30,6 +31,18 @@ impl Text {
     fn chars(&self) -> &[u16] {
         // SAFETY: `at` holds `len` initialized characters, ours alone.
         unsafe { from_raw_parts(self.at, self.len) }
+    }
+
+    /// A copy of `len` characters of the guest's; None if they can't be read.
+    fn of_guest(from: *const u16, len: usize) -> Option<Self> {
+        let text = Self::new(len)?;
+        // SAFETY: `text` holds `len` characters. A fault while reading ends only the copy.
+        let read = unsafe {
+            page_fault_try(|| {
+                core::ptr::copy_nonoverlapping(from.cast::<u8>(), text.at.cast(), len * 2)
+            })
+        };
+        read.map(|()| text)
     }
 
     fn collect(chars: impl Iterator<Item = u16> + Clone) -> Option<Self> {
@@ -166,7 +179,7 @@ pub(super) struct Redirection {
 /// Points `attributes` at the file that the guest's path means. None: the path stays as it is.
 ///
 /// # Safety
-/// Both must come from `Wow64pMarshalOa`, so that `name`, if used, is a readable string.
+/// Both must come from `Wow64pMarshalOa`, so that `name` is the guest's.
 pub(super) unsafe fn apply(
     attributes: &mut WOW64_OBJECT_ATTRIBUTES64_M,
     name: &mut WOW64_UNICODE_STRING64_M,
@@ -181,7 +194,7 @@ pub(super) unsafe fn apply(
 /// unless that is 0.
 ///
 /// # Safety
-/// `name`, if not null, must be a readable string.
+/// `name` must describe a string at an address of the guest's; it need not be readable.
 pub(super) unsafe fn redirect(
     root: &mut u64,
     name: &mut WOW64_UNICODE_STRING64_M,
@@ -189,10 +202,12 @@ pub(super) unsafe fn redirect(
     if name.Buffer == 0 || name.Length < 2 {
         return None;
     }
-    let path = from_raw_parts(
+    // A name that can't be read stays, for the kernel to refuse.
+    let path = Text::of_guest(
         name.Buffer as usize as *const u16,
         usize::from(name.Length / 2),
-    );
+    )?;
+    let path = path.chars();
     let windows = windows_folder();
     let whole;
     let inside = if *root == 0 {
