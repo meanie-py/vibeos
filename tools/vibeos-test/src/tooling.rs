@@ -390,7 +390,8 @@ impl Drop for BaseTemp {
 }
 /// A process that removes `dir` once this one is gone, however it ended: its end closes the
 /// pipe. In a session of its own, so what stops the run's process group leaves it. The tests
-/// may outlive the run for a moment and write on, hence the repeats.
+/// may outlive the run for a moment and write on, hence the repeats. Only folders are made
+/// writable: a file in there can be a hard link to one outside, whose mode would change with it.
 fn watch(dir: &Path) -> std::io::Result<std::process::Child> {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -398,7 +399,7 @@ fn watch(dir: &Path) -> std::io::Result<std::process::Child> {
         read -r _
         n=0
         while [ -e "$1" ] && [ $n -lt 60 ]; do
-            chmod -R u+rwX -- "$1"; rm -rf -- "$1"
+            find "$1" -type d -exec chmod u+rwx {} +; rm -rf -- "$1"
             sleep 1; n=$((n + 1))
         done"#;
     let mut c = Command::new("sh");
@@ -1036,6 +1037,7 @@ mod trial_tests {
             let inner = temp.run().join("a/b");
             std::fs::create_dir_all(&inner).unwrap();
             std::os::unix::fs::symlink(&say, inner.join("link")).unwrap();
+            std::fs::hard_link(Path::new(&say).with_file_name("blob"), inner.join("hard")).unwrap();
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&inner, std::fs::Permissions::from_mode(0o555)).unwrap();
             std::fs::write(&say, temp.run().parent().unwrap().to_str().unwrap()).unwrap();
@@ -1043,7 +1045,9 @@ mod trial_tests {
             unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
         }
         let t = tempfile::tempdir().unwrap();
-        let say = t.path().join("say");
+        let (say, blob) = (t.path().join("say"), t.path().join("blob"));
+        std::fs::write(&blob, "kept").unwrap();
+        std::fs::set_permissions(&blob, std::os::unix::fs::PermissionsExt::from_mode(0o444)).unwrap();
         let name = std::thread::current().name().unwrap().to_owned();
         let end = std::process::Command::new(std::env::current_exe().unwrap())
             .args([name.as_str(), "--exact"]).env(CHILD, &say).env("TMPDIR", t.path()).output().unwrap();
@@ -1056,6 +1060,8 @@ mod trial_tests {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(say.exists(), "a link is removed, not what it names");
+        let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&blob).unwrap().permissions());
+        assert_eq!((std::fs::read(&blob).unwrap().as_slice(), mode & 0o777), (&b"kept"[..], 0o444));
     }
 
     /// Through the real settings: a wrong policy name once failed every check-tooling run.

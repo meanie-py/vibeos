@@ -28,7 +28,11 @@ pub const CLASSES: [u64; 3] = [16 << 10, 128 << 10, 1 << 20];
 const RANGE: u64 = 16 << 20;
 const HEAD: usize = 16 << 10;
 
+/// The pieces of a file on the disk: start and length.
 type Extents = Vec<(u64, u64)>;
+/// The same with each piece's place in the file first: with holes, the same blocks can hold
+/// different contents.
+type Layout = Vec<(u64, u64, u64)>;
 
 struct Found {
     dir: u32,
@@ -156,11 +160,11 @@ fn walk(
 }
 
 /// Where `f` lies on the disk; None when part of it is not there yet or it has no plain blocks.
-fn extents(f: &File) -> Option<Extents> {
+fn layout(f: &File) -> Option<Layout> {
     const FS_IOC_FIEMAP: u64 = 0xC020_660B;
     // Unknown, delayed, encoded, encrypted, not aligned, inline, tail, unwritten.
     const ODD: u32 = 0x2 | 0x4 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800;
-    let mut all: Extents = vec![];
+    let mut all: Layout = vec![];
     let mut from = 0u64;
     loop {
         // struct fiemap (4 words) and room for 32 struct fiemap_extent (7 words each).
@@ -179,8 +183,8 @@ fn extents(f: &File) -> Option<Extents> {
                 return None;
             }
             match all.last_mut() {
-                Some((at, len)) if *at + *len == e[1] => *len += e[2],
-                _ => all.push((e[1], e[2])),
+                Some((pos, at, len)) if *pos + *len == e[0] && *at + *len == e[1] => *len += e[2],
+                _ => all.push((e[0], e[1], e[2])),
             }
             from = e[0] + e[2];
             if flags & 1 != 0 {
@@ -228,6 +232,10 @@ impl Blocks {
         }
         fresh
     }
+}
+
+fn on_disk(l: &Layout) -> Extents {
+    l.iter().map(|&(_, at, len)| (at, len)).collect()
 }
 
 /// Which part of a worktree, or which shared folder, `file` belongs to, for the report.
@@ -314,13 +322,10 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
 
     let t = Instant::now();
     let maps = each(threads, twins.len(), |i| {
-        Some((
-            i,
-            File::open(path(&twins[i])).ok().and_then(|f| extents(&f)),
-        ))
+        Some((i, File::open(path(&twins[i])).ok().and_then(|f| layout(&f))))
     });
     // One group per place on the disk: its files are identical without reading them.
-    let mut places: HashMap<(u64, Extents), Vec<usize>> = HashMap::new();
+    let mut places: HashMap<(u64, Layout), Vec<usize>> = HashMap::new();
     for (i, map) in maps {
         match map {
             Some(map) => places.entry((twins[i].size, map)).or_default().push(i),
@@ -390,10 +395,10 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         }
         let kept = &places[group[0]].0 .1;
         let mut seen = Blocks::default();
-        seen.add(kept);
+        seen.add(&on_disk(kept));
         for p in &group[1..] {
             let ((_, map), users) = &places[*p];
-            let (bytes, users) = (seen.add(map), users.len() as u64);
+            let (bytes, users) = (seen.add(&on_disk(map)), users.len() as u64);
             let c = &mut r.classes[class(size)];
             c.bytes += bytes;
             c.to_share += users;
@@ -438,8 +443,8 @@ mod tests {
         std::fs::write(p, bytes).unwrap();
         File::open(p).unwrap().sync_all().unwrap();
     }
-    fn at_disk(p: &Path) -> Extents {
-        extents(&File::open(p).unwrap()).unwrap()
+    fn at_disk(p: &Path) -> Layout {
+        layout(&File::open(p).unwrap()).unwrap()
     }
 
     #[test]
@@ -633,6 +638,22 @@ mod tests {
             assert_eq!(n, 0);
         }
         assert_eq!(std::fs::read(&b).unwrap(), [2; 50_000]);
+    }
+
+    #[test]
+    fn the_same_blocks_at_other_places_are_another_file() {
+        let t = tempfile::tempdir().unwrap();
+        let (a, b) = (t.path().join("a"), t.path().join("b"));
+        const BLOCK: u64 = 4096;
+        for (p, at) in [(&a, 0), (&b, BLOCK)] {
+            use std::os::unix::fs::FileExt;
+            let f = File::create(p).unwrap();
+            f.set_len(3 * BLOCK).unwrap();
+            f.write_all_at(&[7; BLOCK as usize], at).unwrap();
+            f.sync_all().unwrap();
+        }
+        let first = |p: &Path| at_disk(p).first().map(|e| e.0);
+        assert_eq!((first(&a), first(&b)), (Some(0), Some(BLOCK)));
     }
 
     #[test]
