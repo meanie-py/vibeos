@@ -123,6 +123,19 @@ pub unsafe extern "C" fn KiUserModeCallout(CalloutFrame: PKCALLOUT_FRAME) -> NTS
     // fresh call, so it needs no vector state.
     (*CallbackTrapFrame).VfpState = 0;
 
+    // But it runs with the caller's rounding mode. The kernel has no FPCR of its own, so the
+    // register still holds that, unless this thread waited in the service: then it is whatever
+    // the last thread on this CPU had. IRQs are masked from here to the eret.
+    if let Some(area) = super::stubs::neon_area(TrapFrame) {
+        core::arch::asm!(
+            "msr fpcr, {}",
+            "msr fpsr, {}",
+            in(reg) (*area).Fpcr,
+            in(reg) (*area).Fpsr,
+            options(nomem, nostack, preserves_flags),
+        );
+    }
+
     KiExceptionExit(CallbackTrapFrame, core::ptr::null_mut());
 }
 
