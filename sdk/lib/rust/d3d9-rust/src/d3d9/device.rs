@@ -3196,6 +3196,11 @@ unsafe extern "system" fn d3d9_device_SetTexture(iface: *mut IDirect3DDevice9Ex,
     return D3D_OK as HRESULT;
 }
 
+/// A stage past the last one means the last one, for reading and for writing, as on Windows 11.
+fn texture_stage(stage: DWORD) -> DWORD {
+    stage.min(WINED3D_MAX_FFP_TEXTURES as DWORD - 1)
+}
+
 unsafe extern "system" fn d3d9_device_GetTextureStageState(
     iface: *mut IDirect3DDevice9Ex,
     stage: DWORD,
@@ -3211,7 +3216,7 @@ unsafe extern "system" fn d3d9_device_GetTextureStageState(
     }
 
     wined3d_mutex_lock();
-    *value = (*(*device).stateblock_state).texture_states[stage as usize]
+    *value = (*(*device).stateblock_state).texture_states[texture_stage(stage) as usize]
         [tss_lookup[state as usize] as usize] as DWORD;
     wined3d_mutex_unlock();
 
@@ -3226,7 +3231,7 @@ unsafe extern "system" fn d3d9_device_SetTextureStageState(iface: *mut IDirect3D
     }
 
     wined3d_mutex_lock();
-    wined3d_stateblock_set_texture_stage_state((*device).update_state, stage, tss_lookup[state as usize], value);
+    wined3d_stateblock_set_texture_stage_state((*device).update_state, texture_stage(stage), tss_lookup[state as usize], value);
     wined3d_mutex_unlock();
 
     return D3D_OK;
@@ -3253,7 +3258,14 @@ unsafe extern "system" fn d3d9_device_GetSamplerState(
 
     wined3d_mutex_lock();
     device_state = (*device).stateblock_state;
-    *value = (*device_state).sampler_states[sampler_idx as usize][state as usize] as DWORD;
+    let sampler = &(*device_state).sampler_states[sampler_idx as usize];
+    *value = match sampler.get(state as usize) {
+        Some(&v) => v as DWORD,
+        None => {
+            WARN!("Invalid sampler state %#x.\n", state);
+            0
+        }
+    };
     wined3d_mutex_unlock();
 
     return D3D_OK;

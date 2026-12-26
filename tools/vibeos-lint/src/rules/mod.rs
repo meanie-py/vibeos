@@ -232,6 +232,7 @@ pub mod lint_rules_accounted;
 pub mod list_walk_cursor_after_loop;
 pub mod marshalgen_audit;
 pub mod mask_vs_c;
+pub mod retired_c_edit;
 pub mod rust_notices;
 pub mod scan_cmake_linked_rust;
 pub mod smoke_markers_pinned;
@@ -317,6 +318,7 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(generated_manifests_fresh::GeneratedManifestsFresh),
         Box::new(winetest_pairs_fresh::WinetestPairsFresh),
         Box::new(rust_notices::RustNotices),
+        Box::new(retired_c_edit::RetiredCEdit),
         // The GUID data crates are generated from the C `<lib>_c` reference archives
         // (`tools/codegen guid-lib`); hand-kept tables had drifted three ways. A finding is a
         // crate whose defs.rs is not what build-<arch> generates, or a missing archive (cannot
