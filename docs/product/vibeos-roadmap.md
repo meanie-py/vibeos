@@ -2424,11 +2424,13 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   of a device's stack and refuses the query while there are any; the file system writes everything out before it agrees to one;
   REMOVE_DEVICE waits for the last handle; then usbstor agrees. **Done when:** the `usbremove` payload's eject is refused with a handle open,
   accepted without one, and the disk comes back when it is plugged in again, eight boots in a row with two CPUs.
-- **A changed disc is not tested (OPEN, 2026-12-26, smp-bringup).** classpnp's media check counted its running
+- **A changed disk medium is not tested (OPEN, 2026-12-26, smp-bringup).** classpnp's media check counted its running
   time in the wrong field (e5f17c0199b): one check that was still under way when the next was due ended the
   detection for that drive until reboot. Seen as an assert (`autorun.rs:933`) in `20261225-223658-8FxTft`,
-  `20261225-230543-EOPxw3` and `20261226-061713-CLJl5X`, on USB disks; CD drives use the same code. **Next:** a
-  payload that changes the medium of QEMU's CD drive three times, once while a check is slow. **Done when:** each change is noticed.
+  `20261225-230543-EOPxw3` and `20261226-061713-CLJl5X`, on USB disks. Only disks use this
+  check; CD drives have their own in cdrom.sys (`cdrom-rust/src/autorun.rs`). **Next:** a payload that changes the medium of a
+  removable USB disk (QEMU usb-storage, `removable=on`) three times, once while a check is slow; then the same with the CD
+  drive, as a test of cdrom.sys. **Done when:** each change is noticed.
 - **Generic access to other object types may differ from Windows (OPEN, 2026-12-25, rpi-bringup).** For tokens
   it did: Windows 11 26300 maps a token's read, write and execute to 0x2001A, 0x201E0 and 0x20005
   (`NtQueryObject`, all types), and `SepTokenMapping` has the same values since the `tokenrights` payload,
