@@ -60,6 +60,8 @@ pub struct Report {
     /// next pass reads only the second kind again.
     pub read_matched: u64,
     pub read_unmatched: u64,
+    /// Really read from the files; the rest was known from an earlier run.
+    pub read: u64,
     pub walk_s: f64,
     pub maps_s: f64,
     pub read_s: f64,
@@ -197,16 +199,87 @@ fn layout(f: &File) -> Option<Layout> {
     }
 }
 
-fn hash(path: &Path, limit: Option<usize>) -> Option<[u8; 32]> {
-    let mut f = File::open(path).ok()?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0u8; limit.unwrap_or(1 << 20)];
-    loop {
-        let n = f.read(&mut buf).ok()?;
-        h.update(&buf[..n]);
-        if n == 0 || limit.is_some() {
-            return Some(h.finalize().into());
+/// A file as it was when it was read: inode, size, time of its last change (ctime, which no
+/// program can set), and whether all of it was read or only its head.
+type Seen = (u64, u64, i64, bool);
+
+/// Hashes from earlier runs. A wrong one costs a needless comparison and nothing else: the
+/// kernel compares the bytes again before it shares anything.
+#[derive(Default)]
+struct Memory {
+    old: HashMap<Seen, [u8; 32]>,
+    now: Mutex<HashMap<Seen, [u8; 32]>>,
+    read: std::sync::atomic::AtomicU64,
+}
+impl Memory {
+    const RECORD: usize = 57;
+
+    /// A missing file is an empty memory, and so is one of another length than whole records.
+    fn load(at: Option<&Path>) -> Self {
+        let bytes = at.and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
+        let mut m = Self::default();
+        if bytes.len() % Self::RECORD == 0 {
+            for r in bytes.chunks_exact(Self::RECORD) {
+                let word = |i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
+                let seen = (word(0), word(8), word(16) as i64, r[24] == 1);
+                m.old.insert(seen, r[25..].try_into().unwrap());
+            }
         }
+        m
+    }
+
+    /// Writes what this run used, and with `keep_rest` also what it did not come across.
+    fn save(self, at: &Path, keep_rest: bool) -> std::io::Result<()> {
+        let mut all = self.now.into_inner().unwrap();
+        if keep_rest {
+            for (k, v) in self.old {
+                all.entry(k).or_insert(v);
+            }
+        }
+        let mut new = tempfile::NamedTempFile::new_in(at.parent().unwrap_or(Path::new(".")))?;
+        let mut w = std::io::BufWriter::new(&mut new);
+        for ((ino, size, changed, whole), hash) in all {
+            w.write_all(&ino.to_le_bytes())?;
+            w.write_all(&size.to_le_bytes())?;
+            w.write_all(&changed.to_le_bytes())?;
+            w.write_all(&[u8::from(whole)])?;
+            w.write_all(&hash)?;
+        }
+        w.flush()?;
+        drop(w);
+        new.persist(at)?;
+        Ok(())
+    }
+
+    /// The hash of a file's first bytes (`limit`) or of all of it, from memory if the file has
+    /// not changed since.
+    fn hash(&self, path: &Path, limit: Option<usize>) -> Option<[u8; 32]> {
+        let mut f = File::open(path).ok()?;
+        let seen = |f: &File| {
+            let m = f.metadata().ok()?;
+            let changed = m.ctime() * 1_000_000_000 + m.ctime_nsec();
+            Some((m.ino(), m.len(), changed, limit.is_none()))
+        };
+        let before = seen(&f)?;
+        if let Some(h) = self.old.get(&before) {
+            self.now.lock().unwrap().insert(before, *h);
+            return Some(*h);
+        }
+        let mut h = Sha256::new();
+        let mut buf = vec![0u8; limit.unwrap_or(1 << 20)];
+        loop {
+            let n = f.read(&mut buf).ok()?;
+            h.update(&buf[..n]);
+            self.read.fetch_add(n as u64, Ordering::Relaxed);
+            if n == 0 || limit.is_some() {
+                break;
+            }
+        }
+        let h = h.finalize().into();
+        if seen(&f)? == before {
+            self.now.lock().unwrap().insert(before, h);
+        }
+        Some(h)
     }
 }
 
@@ -291,6 +364,9 @@ pub struct Options<'a> {
     /// Takes one JSON line per group of identical files that do not share all blocks yet:
     /// its size, and its files by the place on the disk they use.
     pub log: Option<&'a mut dyn Write>,
+    /// Where hashes are kept between runs, and whether files that this run does not come
+    /// across stay in there: yes when it looks at a part of the trees only.
+    pub memory: Option<(&'a Path, bool)>,
 }
 
 /// Finds identical files under `roots` and, if asked to, shares them.
@@ -301,7 +377,9 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         threads,
         apply,
         mut log,
+        memory,
     } = o;
+    let known = Memory::load(memory.map(|m| m.0));
     let mut r = Report::default();
     let t = Instant::now();
     let (dirs, files) = walk(roots, skip, min, threads);
@@ -336,10 +414,15 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     for (size, _) in places.keys() {
         *sizes.entry(*size).or_default() += 1;
     }
-    let places: Vec<_> = places
+    let mut places: Vec<_> = places
         .into_iter()
         .filter(|((size, _), _)| sizes[size] > 1)
         .collect();
+    // The first file of a place is the one that gets read: always the same, so that the next
+    // run finds its hash.
+    for (_, users) in &mut places {
+        users.sort_by_cached_key(|i| path(&twins[*i]));
+    }
     r.maps_s = t.elapsed().as_secs_f64();
 
     let t = Instant::now();
@@ -349,7 +432,7 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
         Some((
             p,
             if file(p).size > CLASSES[1] {
-                hash(&path(file(p)), Some(HEAD))?
+                known.hash(&path(file(p)), Some(HEAD))?
             } else {
                 [0; 32]
             },
@@ -363,11 +446,15 @@ pub fn run(roots: &[PathBuf], o: Options) -> std::io::Result<Report> {
     }
     let hashes = each(threads, places.len(), |p| {
         let head = heads.get(&p)?;
-        (like[&(file(p).size, *head)] > 1).then(|| Some((p, hash(&path(file(p)), None)?)))?
+        (like[&(file(p).size, *head)] > 1).then(|| Some((p, known.hash(&path(file(p)), None)?)))?
     });
     let mut same: HashMap<(u64, [u8; 32]), Vec<usize>> = HashMap::new();
     for (p, h) in hashes {
         same.entry((file(p).size, h)).or_default().push(p);
+    }
+    r.read = known.read.load(Ordering::Relaxed);
+    if let Some((at, keep_rest)) = memory {
+        known.save(at, keep_rest)?;
     }
     r.read_s = t.elapsed().as_secs_f64();
 
@@ -491,6 +578,7 @@ mod tests {
                 threads: 2,
                 apply: if apply { Some(&|| None) } else { None },
                 log: None,
+                memory: None,
             };
             run(&roots, o).unwrap()
         };
@@ -501,6 +589,7 @@ mod tests {
             threads: 2,
             apply: None,
             log: Some(&mut log),
+            memory: None,
         };
         run(&roots, o).unwrap();
         let line: serde_json::Value = serde_json::from_slice(&log).unwrap();
@@ -563,6 +652,7 @@ mod tests {
                 threads: 1,
                 apply: Some(apply),
                 log: None,
+                memory: None,
             };
             run(&[dir.to_owned()], o).unwrap()
         };
@@ -626,6 +716,82 @@ mod tests {
         assert_eq!(state(), 3);
         all(t.path(), &|| None);
         assert_eq!(state(), 8);
+    }
+
+    #[test]
+    fn the_next_run_reads_only_what_changed_and_a_wrong_memory_harms_nothing() {
+        let t = tempfile::tempdir().unwrap();
+        let (dir, at) = (t.path().join("files"), t.path().join("hashes"));
+        let big = vec![7u8; 200_000];
+        for (name, last) in [("a", 1), ("b", 1), ("c", 2)] {
+            let mut bytes = big.clone();
+            bytes.push(last);
+            write(&dir.join(name), &bytes);
+        }
+        let go = |apply: Option<&dyn Fn() -> Option<String>>, keep_rest| {
+            let o = Options {
+                skip: &[],
+                min: 1,
+                threads: 2,
+                apply,
+                log: None,
+                memory: Some((&at, keep_rest)),
+            };
+            run(&[dir.clone()], o).unwrap()
+        };
+        let first = go(None, false);
+        assert!(first.read >= 3 * 200_001, "{first:?}");
+        assert!(first.total() > 0);
+        let second = go(None, false);
+        assert_eq!((second.read, second.total()), (0, first.total()));
+
+        // Files that share their blocks are one place, read through the same file every time,
+        // whichever thread sees it first (each takes 64 files at a time).
+        for i in 0..300 {
+            let (from, to) = (dir.join("c"), dir.join(format!("c{i}")));
+            write(&to, &std::fs::read(&from).unwrap());
+            let (from, to) = (File::open(from).unwrap(), File::open(to).unwrap());
+            share(&from, &to, 200_001).unwrap();
+        }
+        go(None, false);
+        for _ in 0..10 {
+            assert_eq!(go(None, false).read, 0);
+        }
+        for i in 0..300 {
+            std::fs::remove_file(dir.join(format!("c{i}"))).unwrap();
+        }
+
+        let mut other = big.clone();
+        other.push(3);
+        write(&dir.join("b"), &other);
+        let third = go(None, false);
+        assert_eq!((third.read, third.total()), (HEAD as u64 + 200_001, 0));
+
+        // Every remembered hash made the same: the kernel sees that the files differ.
+        let mut bytes = std::fs::read(&at).unwrap();
+        assert_eq!(bytes.len() % Memory::RECORD, 0);
+        for r in bytes.chunks_exact_mut(Memory::RECORD) {
+            r[25..].fill(9);
+        }
+        std::fs::write(&at, &bytes).unwrap();
+        let wrong = go(Some(&|| None), false);
+        assert_eq!(wrong.read, 0);
+        for (name, last) in [("a", 1), ("b", 3), ("c", 2)] {
+            let is = std::fs::read(dir.join(name)).unwrap();
+            assert!(is.len() == 200_001 && is[200_000] == last, "{name}");
+        }
+
+        // Cut short: an empty memory. And a run over other files drops the rest or keeps it.
+        std::fs::write(&at, &bytes[1..]).unwrap();
+        assert!(go(None, false).read > 0);
+        let len = || std::fs::metadata(&at).unwrap().len();
+        let all = len();
+        std::fs::remove_file(dir.join("c")).unwrap();
+        std::fs::remove_file(dir.join("b")).unwrap();
+        go(None, true);
+        assert_eq!(len(), all);
+        go(None, false);
+        assert_eq!(len(), 0);
     }
 
     #[test]

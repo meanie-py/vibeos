@@ -32,7 +32,7 @@ attrib-rust 7
 audio-convert-difftest 15
 audiosrv-rust 25
 authz-rust 26
-autochk-rust 10
+autochk-rust 11
 aux_klib-rust 21
 avicap32-rust 10
 avifil32-rust 352
@@ -216,7 +216,7 @@ expand-rust 5
 explorer-rust 782
 explorer-sys 24
 extrac32-rust 8
-fastfat-rust 460
+fastfat-rust 468
 faultrep-rust 5
 fc-rust 55
 fdebug-rust 19
@@ -731,7 +731,7 @@ verifier-rust 9
 version-rust 44
 vf-rust 4
 vfatlib-difftest 4
-vfatlib-rust 28
+vfatlib-rust 30
 vfatxlib-rust 10
 vioblk-rust 58
 virtdisk-rust 15
@@ -771,7 +771,7 @@ winhttp-rust 327
 wininet-rust 586
 winlogon-rust 190
 winmine-rust 33
-winmm-rust 307
+winmm-rust 302
 winprint-rust 7
 winreg-stub 6
 winscard-rust 59

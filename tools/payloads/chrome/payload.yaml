@@ -101,3 +101,5 @@ test:
   # osk and magnify took most of it (blitting in win32k DIB_DoRop), so Chrome's later steps
   # sometimes missed the sweep's deadline (3 of 8 boots, 2026-11-21/22).
   quiet: true
+  # A crashed Chrome start read as a pass on 2026-12-25 (20261225-144518-Ya1XWe).
+  crashes_fail: true

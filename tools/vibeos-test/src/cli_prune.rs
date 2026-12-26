@@ -720,7 +720,7 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
             return Err(refused(format!("{why}; --share works between two gates")));
         }
     }
-    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log) })?;
+    let r = sb::run(&roots, sb::Options { skip: &skip, min: SHARE_FROM, threads: 6, apply: if apply { Some(&brake) } else { None }, log: Some(&mut log), memory: Some((&runs.join("share-blocks.hashes"), !only.is_empty())) })?;
     std::io::Write::flush(&mut log)?;
     println!("\n  file size              files   would share       freed");
     for (i, c) in r.classes.iter().enumerate().filter(|(_, c)| c.files > 0) {
@@ -737,8 +737,8 @@ fn share(f: &Fleet, apply: bool, only: &[String], exclude: &[String]) -> Result<
         println!("  {place:<24}{:>12}", fmt_size(*bytes).trim());
     }
     println!("\n  total {}; those files lie in {} pieces, {} once shared", fmt_size(r.total()).trim(), r.pieces.0, r.pieces.1);
-    println!("  read {} of files with a twin and {} of files without (a next pass reads only the latter)",
-        fmt_size(r.read_matched).trim(), fmt_size(r.read_unmatched).trim());
+    println!("  compared {} of files with a twin and {} without; read {} of it, the rest was known from an earlier run",
+        fmt_size(r.read_matched).trim(), fmt_size(r.read_unmatched).trim(), fmt_size(r.read).trim());
     println!("  took {:.0} s to list, {:.0} s for the block maps, {:.0} s to read, {:.0} s to share", r.walk_s, r.maps_s, r.read_s, r.share_s);
     if r.unreadable > 0 {
         println!("  {} files left out: not readable, or not on the disk yet", r.unreadable);

@@ -33,6 +33,43 @@ pub const WCTX_SEGCS: isize = 0xBC;
 pub const WCTX_EFLAGS: isize = 0xC0;
 pub const WCTX_ESP: isize = 0xC4;
 pub const WCTX_SEGSS: isize = 0xC8;
+/// `ExtendedRegisters`: the 32-bit FXSAVE image (xmm8-15 are reserved bytes in it).
+pub const WCTX_EXT: usize = 0xCC;
+
+/// CPU area +4, what the next guest entry has to do (`EnterGuest` in wow64cpu.S clears it).
+/// REPLACED: resume the context as it stands instead of returning from the service.
+pub const CPU_CTX_REPLACED_FLAG: u32 = 1;
+/// LOAD_FP: load the FPU and SSE registers from `ExtendedRegisters`.
+pub const CPU_CTX_LOAD_FP: u32 = 2;
+
+pub const WCTX_CONTEXT_EXTENDED_REGISTERS: u32 = 0x0001_0020;
+
+/// An FXSAVE image. The C keeps none: it took the floating-point state for "live silicon state a
+/// native guest never round-trips through the CPU layer". An exception handler does round-trip
+/// it: it runs in the guest between the fault and the return, and may use every register.
+#[repr(C, align(16))]
+struct FxImage([u8; 512]);
+
+const FX_MXCSR: usize = 24;
+const FX_MXCSR_MASK: usize = 28;
+const FX_XMM: usize = 160;
+/// Where xmm8 starts: a 32-bit image holds nothing from here on.
+const FX_XMM8: usize = FX_XMM + 8 * 16;
+
+impl FxImage {
+    /// The registers of the running thread, as a 32-bit program sees them.
+    unsafe fn live() -> Self {
+        let mut image = FxImage([0; 512]);
+        core::arch::asm!("fxsave [{}]", in(reg) image.0.as_mut_ptr(), options(nostack, preserves_flags));
+        image.0[FX_XMM8..].fill(0);
+        image
+    }
+    fn word(&self, at: usize) -> u32 {
+        let mut bytes = [0; 4];
+        bytes.copy_from_slice(&self.0[at..at + 4]);
+        u32::from_ne_bytes(bytes)
+    }
+}
 
 pub const WOW64_TEB_TLSSLOTS_OFFSET: usize = 0x1480;
 
@@ -53,9 +90,8 @@ pub unsafe extern "system" fn Wow64CpuDispatch(Ctx: PVOID, GuestEsp: ULONG) {
     /* A guest NtContinue routed through BTCpuSetContext during this service:
      * the CPU-area context now IS the state to resume (new Eip/Esp/Eax) —
      * the normal return-to-stub fixup below would clobber it. */
-    if ::core::ptr::read_volatile(&(CPU_CTX_REPLACED!(Ctx))) != 0 {
-        ::core::ptr::write_volatile(core::ptr::addr_of_mut!(CPU_CTX_REPLACED!(Ctx)), 0);
-        return;
+    if ::core::ptr::read_volatile(&(CPU_CTX_REPLACED!(Ctx))) & CPU_CTX_REPLACED_FLAG != 0 {
+        return; /* EnterGuest clears the flag, once it has seen whether to load the FP state */
     }
 
     /* Return to the guest: EAX = result, pop the stub return address. */
@@ -159,7 +195,25 @@ pub unsafe extern "system" fn BTCpuSetContext(Thread: HANDLE, Process: HANDLE, U
     // The CTX_* lvalues are `volatile ULONG`: a volatile read-modify-write, then a volatile store.
     let efl = core::ptr::addr_of_mut!(CTX_EFL!(Ctx));
     core::ptr::write_volatile(efl, core::ptr::read_volatile(efl) | 0x202);
-    core::ptr::write_volatile(core::ptr::addr_of_mut!(CPU_CTX_REPLACED!(Ctx)), 1); /* dispatcher must resume THIS state, not fixup */
+    let mut Entry = CPU_CTX_REPLACED_FLAG; /* dispatcher must resume THIS state, not fixup */
+    let SrcFlags = core::ptr::read(Src as *const ULONG);
+    if SrcFlags & WCTX_CONTEXT_EXTENDED_REGISTERS == WCTX_CONTEXT_EXTENDED_REGISTERS {
+        let mut Image = FxImage([0; 512]);
+        core::ptr::copy_nonoverlapping(Src.add(WCTX_EXT), Image.0.as_mut_ptr(), FX_XMM8);
+        // Only the MXCSR bits this processor defines, as the kernel does for a 64-bit CONTEXT.
+        // Windows 11 does the same for SetThreadContext. For NtContinue it is stricter: a 32-bit
+        // program that continues with any other bit gets an access violation.
+        let Live = FxImage::live();
+        let Mask = match Live.word(FX_MXCSR_MASK) {
+            0 => 0xFFBF,
+            mask => mask,
+        };
+        let MxCsr = Image.word(FX_MXCSR) & Mask;
+        Image.0[FX_MXCSR..FX_MXCSR + 4].copy_from_slice(&MxCsr.to_ne_bytes());
+        core::ptr::copy_nonoverlapping(Image.0.as_ptr(), Ctx.add(WCTX_EXT), Image.0.len());
+        Entry |= CPU_CTX_LOAD_FP;
+    }
+    core::ptr::write_volatile(core::ptr::addr_of_mut!(CPU_CTX_REPLACED!(Ctx)), Entry);
     return 0 as ULONG as LONG; /* STATUS_SUCCESS */
 }
 
@@ -193,6 +247,17 @@ pub unsafe extern "system" fn BTCpuGetContext(
         );
         i = i.wrapping_add(4 as ULONG);
     }
+    if Flags & WCTX_CONTEXT_EXTENDED_REGISTERS == WCTX_CONTEXT_EXTENDED_REGISTERS {
+        if core::ptr::read_volatile(&(CPU_CTX_REPLACED!(Ctx))) & CPU_CTX_LOAD_FP != 0 {
+            /* Already set for the next entry: the live registers are a callback's leftovers. */
+            core::ptr::copy_nonoverlapping(Ctx.add(WCTX_EXT), Dst.add(WCTX_EXT), 512);
+        } else {
+            /* 64-bit code keeps the control words and leaves the x87 registers alone; xmm0-7
+             * are whatever this system service left in them, as after any call. */
+            let Image = FxImage::live();
+            core::ptr::copy_nonoverlapping(Image.0.as_ptr(), Dst.add(WCTX_EXT), Image.0.len());
+        }
+    }
     *(Dst as *mut ULONG) = Flags;
     return 0 as LONG;
 }
@@ -224,10 +289,29 @@ pub unsafe extern "system" fn BTCpuResetToConsistentState(Info: *mut EXCEPTION_P
     core::ptr::write_volatile(Ctx.offset(WCTX_EFLAGS) as *mut ULONG, (*H).EFlags as ULONG);
     core::ptr::write_volatile(Ctx.offset(WCTX_ESP) as *mut ULONG, (*H).Rsp as ULONG); // Esp
     core::ptr::write_volatile(Ctx.offset(WCTX_SEGSS) as *mut ULONG, (*H).SegSs as ULONG); // SegSs
+
+    // The x87 registers are still the guest's. The SSE ones are in the kernel's context: the
+    // 64-bit code since the fault has used them.
+    let mut Image = FxImage::live();
+    let Sse = &(*H).__bindgen_anon_1.__bindgen_anon_1;
+    Image.0[FX_MXCSR..FX_MXCSR + 4].copy_from_slice(&(*H).MxCsr.to_ne_bytes());
+    core::ptr::copy_nonoverlapping(
+        core::ptr::addr_of!(Sse.Xmm0) as *const u8,
+        Image.0.as_mut_ptr().add(FX_XMM),
+        FX_XMM8 - FX_XMM,
+    );
+    core::ptr::copy_nonoverlapping(Image.0.as_ptr(), Ctx.add(WCTX_EXT), Image.0.len());
     return 0;
 }
 #[no_mangle]
-pub unsafe extern "system" fn BTCpuNotifyMapViewOfSection(a: PVOID, Base: PVOID, c: PVOID, d: SIZE_T, e: ULONG, f: ULONG) -> LONG {
+pub extern "system" fn BTCpuNotifyMapViewOfSection(
+    a: PVOID,
+    Base: PVOID,
+    c: PVOID,
+    d: SIZE_T,
+    e: ULONG,
+    f: ULONG,
+) -> LONG {
     let _ = (a, Base, c, d, e, f);
     return 0; /* STATUS_SUCCESS */
 }
