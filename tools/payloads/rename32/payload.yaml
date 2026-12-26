@@ -1,0 +1,27 @@
+# rename32: renames, hard links, renames at the next start and appended writes by a 32-bit
+# program. It compares its log with windows11.txt, which is the [RENAME32] output of Windows 11
+# x64 (winref run a folder with rename32.exe and a run.cmd that prints
+# %TEMP%\rename32\rename32.log). The live CD's system disk cannot be written, so the lines about
+# files in system32 are checked only on an installed system.
+#   tools/payloads/rename32/build.sh
+#   VIBEOS_PAYLOAD=rename32 ./vibeos-cli build --arch amd64
+#   ./vibeos-cli smoke --arch amd64 --payload rename32
+name: rename32
+description: "WoW64: a 32-bit program's renames and hard links do what they do on Windows 11"
+arches: [amd64]
+
+build_hint: "tools/payloads/rename32/build.sh {arch}"
+
+binaries:
+  - src: tools/payloads/rename32/rename32.exe
+    build_arch: i386
+    root: image
+    dest: ProgramData/Microsoft/Windows/Start Menu/Programs/Startup/rename32.exe
+  - src: tools/payloads/rename32/windows11.txt
+    root: image
+    dest: rename32/windows11.txt
+
+test:
+  launch_marker: "[RENAME32] done"
+  pass_marker: "[RENAME32] done PASS"
+  launch_drain_secs: 300

@@ -67,7 +67,7 @@ fn due(store: &Path, f: &Facts<'_>) -> bool {
 /// right after its gate, when a collection the gate had put off would start: 518's i386 seed
 /// waited 3 minutes for one (2026-12-23). The summary names its process and that process's
 /// start, so a killed gate or a reused pid does not count.
-fn running_gate(runs: &Path) -> Option<String> {
+pub(crate) fn running_gate(runs: &Path) -> Option<String> {
     let mut gates: Vec<PathBuf> = fs::read_dir(runs).ok()?.flatten().map(|e| e.path())
         .filter(|p| p.file_name().is_some_and(|n| ["-gate-", "-land-"].iter().any(|k| n.to_string_lossy().contains(k)))).collect();
     gates.sort(); // by the time in the name

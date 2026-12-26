@@ -120,10 +120,27 @@ pub unsafe extern "system" fn CsrApiHandleConnectionRequest(
     );
 
     if Status >= 0 && AllowConnection != 0 {
+        CsrAcquireProcessLock();
+        if !(*CsrProcess).ClientPort.is_null() {
+            let earlier = RtlAllocateHeap(
+                CsrHeap,
+                0,
+                core::mem::size_of::<super::procsup::EarlierPort>() as _,
+            ) as *mut super::procsup::EarlierPort;
+            if !earlier.is_null() {
+                earlier.write(super::procsup::EarlierPort {
+                    next: super::procsup::CsrEarlierPorts,
+                    process: CsrProcess,
+                    port: (*CsrProcess).ClientPort,
+                });
+                super::procsup::CsrEarlierPorts = earlier;
+            }
+        }
         (*CsrProcess).ClientPort = ServerPort;
         (*CsrProcess).ClientViewBase = RemotePortView.ViewBase as ULONG_PTR;
         (*CsrProcess).ClientViewBounds =
             (RemotePortView.ViewBase as ULONG_PTR) + (RemotePortView.ViewSize as ULONG_PTR);
+        CsrReleaseProcessLock();
 
         Status = NtCompleteConnectPort(ServerPort);
     }
