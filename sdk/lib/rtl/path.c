@@ -1375,6 +1375,7 @@ RtlpDosPathNameToRelativeNtPathName_Ustr(IN BOOLEAN HaveRelative,
                     if (!HaveRelative)
                     {
                         RelativeName->ContainingDirectory = CurrentDirectory->Handle;
+                        RtlReleasePebLock();
                         return Status;
                     }
 
