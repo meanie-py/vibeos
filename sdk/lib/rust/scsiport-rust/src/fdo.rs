@@ -11,7 +11,7 @@ use ntkrnl_sys::ke::*;
 use ntkrnl_sys::mm::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::rtl::*;
-use ntkrnl_sys::ddk::{DEVICE_RELATIONS, ExFreePool, _KWAIT_REASON_Executive, HalFreeCommonBuffer, HalGetInterruptVector, _IO_STATUS_BLOCK, IoBuildDeviceIoControlRequest, IoConnectInterrupt, IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink, IoDisconnectInterrupt, IoForwardIrpSynchronously, IoGetConfigurationInformation, IoRegisterDeviceInterface, IoSetDeviceInterfaceState, IoStartTimer, IoStopTimer, KAFFINITY, KEVENT, KeInitializeEvent, KeSynchronizeExecution, KeWaitForSingleObject, MmUnmapIoSpace, _EVENT_TYPE_NotificationEvent, PCONFIGURATION_INFORMATION, PDEVICE_OBJECT, PDEVICE_RELATIONS, PIO_STACK_LOCATION, PIRP, PZZWSTR, RtlFreeUnicodeString, RtlInitUnicodeString, UINT32, UINT8, ZwClose, ZwDeleteKey, DEVICE_OBJECT, KINTERRUPT_MODE, MAPPED_ADDRESS, PKSYNCHRONIZE_ROUTINE, _DEVICE_OBJECT, _IRP, _KDPC, _KINTERRUPT, _UNICODE_STRING};
+use ntkrnl_sys::ddk::{DEVICE_RELATIONS, ExFreePool, _KWAIT_REASON_Executive, HalFreeCommonBuffer, HalGetInterruptVector, _IO_STATUS_BLOCK, IoBuildDeviceIoControlRequest, IoConnectInterrupt, IoCreateSymbolicLink, IoDeleteDevice, IoDeleteSymbolicLink, IoDetachDevice, IoDisconnectInterrupt, IoForwardIrpSynchronously, IoGetConfigurationInformation, IoRegisterDeviceInterface, IoSetDeviceInterfaceState, IoStartTimer, IoStopTimer, KAFFINITY, KEVENT, KeInitializeEvent, KeSynchronizeExecution, KeWaitForSingleObject, MmUnmapIoSpace, _EVENT_TYPE_NotificationEvent, PCONFIGURATION_INFORMATION, PDEVICE_OBJECT, PDEVICE_RELATIONS, PIO_STACK_LOCATION, PIRP, PZZWSTR, RtlFreeUnicodeString, RtlInitUnicodeString, UINT32, UINT8, ZwClose, ZwDeleteKey, DEVICE_OBJECT, KINTERRUPT_MODE, MAPPED_ADDRESS, PKSYNCHRONIZE_ROUTINE, _DEVICE_OBJECT, _IRP, _KDPC, _KINTERRUPT, _UNICODE_STRING};
 use core::ffi::c_void;
 // resolve_imports.py: explicit kernel/private-type imports
 use crate::scsi::ScsiPortDpcForIsr;
@@ -652,6 +652,12 @@ pub unsafe extern "C" fn FdoRemoveAdapter(
         ExFreePoolWithTag(ptr, TAG_SCSIPORT);
     }
 
+    // The C leaves the device attached, and whoever walks the stack of the device below it later
+    // goes to one that is gone.
+    let lower = (*DeviceExtension).Common.LowerDevice;
+    if !lower.is_null() {
+        IoDetachDevice(lower);
+    }
     IoDeleteDevice((*DeviceExtension).Common.DeviceObject);
 
     return STATUS_SUCCESS;
