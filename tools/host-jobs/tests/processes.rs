@@ -2064,6 +2064,129 @@ fn a_wide_job_still_gathers_its_slots_beside_a_growing_one() {
     f.release("lint", &mut lint);
 }
 
+/// `count` one-slot jobs of each of `lanes` lanes, each running `.1 s` and then the next: builds
+/// whose steps always wait. Stops when `stop` appears; `<lane>.steps` has a line per step.
+fn spawn_builds(f: &Fixture, lanes: usize, count: usize) -> Vec<Child> {
+    let broker = env!("CARGO_BIN_EXE_host-jobs");
+    let mut out = Vec::new();
+    for lane in 0..lanes {
+        for _ in 0..count {
+            // In the fixture's process group: a failed test ends them too.
+            let mut c = f.command_for("sh");
+            c.env("VIBEOS_HOST_JOB_SLOTS", "18")
+                .env("CLAUDE_CODE_SESSION_ID", format!("build-{lane}"))
+                .arg("-c")
+                .arg(format!(
+                    "while test ! -f '{0}'; do {broker} --kind compile -- \
+                     sh -c 'date +%s%N >> {1}; sleep .1' || exit 1; done",
+                    f.0.join("stop").display(),
+                    f.0.join(format!("build-{lane}.steps")).display()
+                ));
+            out.push(c.spawn().unwrap());
+        }
+    }
+    out
+}
+fn steps(f: &Fixture, lane: usize) -> usize {
+    fs::read_to_string(f.0.join(format!("build-{lane}.steps"))).unwrap_or_default().lines().count()
+}
+/// Until every one of `lanes` builds has started `more` further steps.
+fn wait_steps(f: &Fixture, lanes: usize, more: usize) {
+    let from: Vec<usize> = (0..lanes).map(|l| steps(f, l)).collect();
+    let mut end = test_budget::fixed(Duration::from_secs(20));
+    while (0..lanes).any(|l| steps(f, l) < from[l] + more) {
+        end.check(|| {
+            let now: Vec<usize> = (0..lanes).map(|l| steps(f, l) - from[l]).collect();
+            format!("steps started since: {now:?}")
+        });
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+fn lane_job(f: &Fixture, lane: &str, cpus: &str, name: &str) -> Child {
+    growing(f, "interactive", cpus, name)
+        .env("VIBEOS_HOST_JOB_SLOTS", "18")
+        .env("CLAUDE_CODE_SESSION_ID", lane)
+        .spawn()
+        .unwrap()
+}
+fn end_builds(f: &Fixture, builds: &mut [Child]) {
+    fs::write(f.0.join("stop"), "").unwrap();
+    for b in builds {
+        assert!(b.wait().unwrap().success());
+    }
+}
+
+/// 2026-12-25: one lane's checks held 16 of 18 slots and nine builds stood still for 299 s. With
+/// builds waiting, a second wide job of the same lane does not start, a growing one stays within
+/// the lane's part, and every build goes on.
+#[test]
+fn one_lane_with_two_growing_jobs_leaves_every_other_lane_its_part() {
+    let f = Fixture::new();
+    // Two sessions' worth of names, one lane: its first job runs wide before anybody waits.
+    let mut first = lane_job(&f, "checks", "2-8", "first");
+    f.wait("first");
+    assert_eq!(growing_ticket(&f, "first").0, "8", "alone it takes all it asks for");
+    let mut builds = spawn_builds(&f, 9, 3);
+    wait_steps(&f, 9, 2);
+    let mut second = lane_job(&f, "checks", "2-8", "second");
+    wait_steps(&f, 9, 10);
+    assert!(!f.0.join("second").exists(), "the lane holds 8 of 18, four times its part");
+    f.release("first", &mut first);
+    f.wait("second");
+    let (width, ticket) = growing_ticket(&f, "second");
+    assert_eq!(width, "2", "its part of 18 slots for ten lanes");
+    wait_steps(&f, 9, 10);
+    let now = ticket_field(&ticket, "cpu_weight");
+    assert_eq!(now, Some(2), "no turn beyond its part while builds wait");
+    end_builds(&f, &mut builds);
+    wait_weight(&ticket, 8);
+    f.release("second", &mut second);
+}
+
+/// Nine lanes leave two slots each, and a job that needs eight at once still runs, on eight, if
+/// its lane holds nothing.
+#[test]
+fn a_fixed_wide_job_starts_beside_nine_busy_lanes() {
+    let f = Fixture::new();
+    let mut builds = spawn_builds(&f, 9, 3);
+    wait_steps(&f, 9, 2);
+    let mut wide = lane_job(&f, "checks", "8", "wide");
+    f.wait("wide");
+    assert_eq!(growing_ticket(&f, "wide").0, "8");
+    wait_steps(&f, 9, 5);
+    f.release("wide", &mut wide);
+    end_builds(&f, &mut builds);
+}
+
+/// The next slot goes to a lane that holds none, not to an older job of a lane that runs one.
+#[test]
+fn a_lane_that_holds_nothing_goes_before_an_older_job_of_one_that_does() {
+    let f = Fixture::new();
+    let job = |lane: &str, cpus: &str, name: &str| {
+        growing(&f, "interactive", cpus, name)
+            .env("VIBEOS_HOST_JOB_SLOTS", "4")
+            .env("CLAUDE_CODE_SESSION_ID", lane)
+            .spawn()
+            .unwrap()
+    };
+    let mut running = [job("a", "1", "a1"), job("c", "2", "c1"), job("d", "1", "d1")];
+    for name in ["a1", "c1", "d1"] {
+        f.wait(name);
+    }
+    let mut older = job("a", "1", "a2");
+    wait_tickets(&f, 4);
+    let mut idle = job("b", "1", "b1");
+    wait_tickets(&f, 5);
+    f.release("d1", &mut running[2]); // Four slots for a, b and c: a may have a second one.
+    f.wait("b1");
+    assert!(!f.0.join("a2").exists());
+    f.release("b1", &mut idle);
+    f.wait("a2");
+    f.release("a2", &mut older);
+    f.release("a1", &mut running[0]);
+    f.release("c1", &mut running[1]);
+}
+
 /// A gate's job takes a free slot even when it would be a growing lane job's turn, and the lanes'
 /// share beside the gate still has room for it.
 #[test]

@@ -35,6 +35,7 @@ const LAPSE_MS: u64 = 5_000;
 #[derive(Default)]
 pub struct Share {
     pid: usize,
+    lane: String,
     landing: bool,
     /// Slots it still wants.
     want: usize,
@@ -58,6 +59,7 @@ impl Share {
         };
         let mut out = Self {
             pid: number(body, "pid").unwrap_or(0),
+            lane: super::lanes::of(body).into(),
             landing: is_landing(body),
             want: number(body, "cpu_grows_to").unwrap_or(0) - weight(body),
             now,
@@ -81,9 +83,9 @@ impl Share {
     pub fn passed_over(&mut self, slots: usize) {
         self.turns = (self.turns + slots).min(self.want);
     }
-    /// How many of `free` slots are kept, given the room a job of its class has.
-    pub fn kept(&self, free: usize, room: impl Fn(bool) -> usize) -> usize {
-        self.turns.min(self.want).min(free).min(room(self.landing))
+    /// How many of `free` slots are kept, given the room a job of its lane and class has.
+    pub fn kept(&self, free: usize, room: impl Fn(&str, bool) -> usize) -> usize {
+        self.turns.min(self.want).min(free).min(room(&self.lane, self.landing))
     }
     pub fn is_for(&self, body: &str) -> bool {
         self.want > 0 && number(body, "pid") == Some(self.pid)
@@ -266,12 +268,12 @@ mod tests {
         let rows = [row(7, 20, 1), row(5, 10, 1)];
         let mut share = Share::load(&dir, &rows, 1_000);
         assert!(share.is_for(&rows[1].4), "the oldest first");
-        assert_eq!(share.kept(8, |_| 8), 0, "no turn before anybody passed it");
+        assert_eq!(share.kept(8, |_, _| 8), 0, "no turn before anybody passed it");
         share.passed_over(9);
-        assert_eq!(share.kept(8, |_| 8), 3, "never more than it still wants");
-        assert_eq!(share.kept(8, |_| 1), 1, "nor than a job of its class may have");
+        assert_eq!(share.kept(8, |_, _| 8), 3, "never more than it still wants");
+        assert_eq!(share.kept(8, |_, _| 1), 1, "nor than a job of its class may have");
         share.save(&dir, 3, 0);
-        let at = |rows: &[super::super::Row], now| Share::load(&dir, rows, now).kept(8, |_| 8);
+        let at = |rows: &[super::super::Row], now| Share::load(&dir, rows, now).kept(8, |_, _| 8);
         assert_eq!(at(&rows, 1_000 + LAPSE_MS), 3);
         assert_eq!(at(&rows, 1_001 + LAPSE_MS), 0, "not fetched: the slot is anybody's again");
         assert_eq!(at(&rows[..1], 1_000), 0, "the next job starts without the first one's turns");
