@@ -29,7 +29,9 @@
 //! members and bit-fields are LISTED, never failed; a size or offset that differs fails.
 //!
 //! The baseline's rows with `align_of` alone date from 2026-12-25, when alignment was first
-//! compared; size and every offset of those types agree. Sixteen are LESS strict than the C
+//! compared; size and every offset of those types agree. (The 25 rows "not checked" that came
+//! with them differ in alignment alone too, but clang does not get through their C file, so its
+//! value is not trusted.) Sixteen are LESS strict than the C
 //! (rtl-heap's six on i386, freeldr's four, ACPI's two, CDB, PCI_COMMON_CONFIG,
 //! FILE_STANDARD_INFORMATION, PROPVARIANT). Most are views of buffers that exist already;
 //! inflib's FILE_STANDARD_INFORMATION is a local, whose callee asks for 4 bytes. shell32's
