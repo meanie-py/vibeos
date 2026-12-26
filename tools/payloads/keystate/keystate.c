@@ -37,6 +37,21 @@ static void pump(void)
         DispatchMessageA(&message);
 }
 
+/* Keys go by the keyboard layout of the window in front, and some of the keys bring another one there: the
+ * Windows key does it with the taskbar. */
+static void to_front(void)
+{
+    int tries;
+
+    for (tries = 0; tries < 30 && GetForegroundWindow() != window; tries++)
+    {
+        SetForegroundWindow(window);
+        pump();
+        if (GetForegroundWindow() != window)
+            Sleep(10);
+    }
+}
+
 static int is_down(int key)
 {
     return (GetAsyncKeyState(key) & 0x8000) != 0;
@@ -75,6 +90,16 @@ static void check(const char *how, int event, int pressed)
     if (!wrong)
         return;
     failures++;
+    if (GetForegroundWindow() != window)
+    {
+        HWND front = GetForegroundWindow();
+        char name[60] = "";
+
+        GetClassNameA(front, name, sizeof name);
+        sprintf(text, "%s 0x%02x %s: the next line is no answer about the key: a %s window took the front, layout %p",
+                how, event, pressed ? "pressed" : "released", name, GetKeyboardLayout(GetWindowThreadProcessId(front, NULL)));
+        say(text);
+    }
     used = sprintf(text, "%s 0x%02x %s: FAIL, down are", how, event, pressed ? "pressed" : "released");
     for (key = 1; key < 255 && used < 560; key++)
         if (is_down(key))
@@ -192,10 +217,12 @@ int main(void)
         /* Sleep would put the machine to sleep. 0xE4, the "00" key, counts as 0x30 on Windows. */
         if (key == VK_SLEEP || key == 0xE4)
             continue;
+        to_front();
         keybd_event((BYTE)key, 0, 0, 0);
         check("keybd_event", key, key);
         keybd_event((BYTE)key, 0, KEYEVENTF_KEYUP, 0);
         check("keybd_event", key, 0);
+        to_front();
         send_key(key, 0, 0);
         check("SendInput", key, key);
         send_key(key, 0, KEYEVENTF_KEYUP);
@@ -203,6 +230,7 @@ int main(void)
     }
     for (i = 0; i < (int)(sizeof sides / sizeof *sides); i++)
     {
+        to_front();
         send_key(sides[i].key, sides[i].scan, sides[i].flags);
         sprintf(text, "side row %d", i);
         check(text, sides[i].side, sides[i].side);
@@ -214,6 +242,7 @@ int main(void)
     {
         for (i = 0; i < 2; i++)
         {
+            to_front();
             send_key(key, 0, 0);
             send_key(key + 1, 0, 0);
             send_key(key + i, 0, KEYEVENTF_KEYUP);
