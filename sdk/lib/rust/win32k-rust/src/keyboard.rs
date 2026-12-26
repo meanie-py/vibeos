@@ -911,7 +911,8 @@ pub unsafe extern "system" fn NtUserGetAsyncKeyState(Key: INT) -> SHORT {
 
     UserEnterExclusive();
 
-    if (gafAsyncKeyState[(Key / 8) as usize] & (1 << (Key % 8))) != 0 {
+    // Two bits per key here (down, toggled); RecentDown below has one.
+    if IS_KEY_DOWN!((*(&raw const gafAsyncKeyState)).as_ptr(), Key) != 0 {
         wRet |= 0x8000;
     }
     if (gafAsyncKeyStateRecentDown[(Key / 8) as usize] & (1 << (Key % 8))) != 0 {
