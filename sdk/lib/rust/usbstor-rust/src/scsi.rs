@@ -78,6 +78,17 @@ unsafe fn USBSTOR_SrbStatusToNtStatus(mut Srb: PSCSI_REQUEST_BLOCK) -> NTSTATUS 
         _ => return STATUS_IO_DEVICE_ERROR,
     };
 }
+/// The result of a request one of whose transfers failed. Diverges from the C, which reports a
+/// device error for a request that was cancelled while a transfer was under way, too.
+unsafe fn failed_transfer_status(Irp: PIRP) -> NTSTATUS {
+    const STATUS_CANCELLED: NTSTATUS = 0xC0000120u32 as NTSTATUS;
+    const STATUS_IO_DEVICE_ERROR: NTSTATUS = 0xC0000185u32 as NTSTATUS;
+    if (*Irp).Cancel != 0 {
+        STATUS_CANCELLED
+    } else {
+        STATUS_IO_DEVICE_ERROR
+    }
+}
 unsafe fn USBSTOR_IssueBulkOrInterruptRequest(
     mut FDODeviceExtension: PFDO_DEVICE_EXTENSION,
     mut Irp: PIRP,
@@ -194,7 +205,7 @@ pub unsafe extern "system" fn USBSTOR_CSWCompletionRoutine(
         Request = (*FDODeviceExtension).ActiveSrb;
         (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
         (*Irp).IoStatus.Information = 0 as _;
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_DEVICE_ERROR;
+        (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status(Irp);
         (*Request).SrbStatus = SRB_STATUS_BUS_RESET as UCHAR;
 
         USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
@@ -360,7 +371,7 @@ pub unsafe extern "system" fn USBSTOR_DataCompletionRoutine(
         USBSTOR_QueueResetPipe(FDODeviceExtension);
     } else {
         (*Irp).IoStatus.Information = 0;
-        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_DEVICE_ERROR;
+        (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status(Irp);
         (*Request).SrbStatus = SRB_STATUS_BUS_RESET;
 
         USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
@@ -495,7 +506,7 @@ pub unsafe extern "system" fn USBSTOR_CBWCompletionRoutine(
     Request = (*FDODeviceExtension).ActiveSrb;
     (*IoStack).Parameters.Scsi.Srb = Request as *mut _;
     (*Irp).IoStatus.Information = 0 as _;
-    (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_IO_DEVICE_ERROR;
+    (*Irp).IoStatus.__bindgen_anon_1.Status = failed_transfer_status(Irp);
     (*Request).SrbStatus = SRB_STATUS_BUS_RESET as UCHAR;
 
     USBSTOR_QueueTerminateRequest((*PDODeviceExtension).LowerDeviceObject, Irp);
