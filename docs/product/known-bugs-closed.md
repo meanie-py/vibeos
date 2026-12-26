@@ -44,6 +44,14 @@ The closed half of the "Known bugs & flakes (live registry)" in [`vibeos-roadmap
   `shot-01-notepad` was requested at line 7949, but its taskbar shows programs whose pictures were requested at
   14414-15435. Payloads now wait for setup's own mark that it is finished (`tools/payloads/setupdone.h`,
   `56d4ce282ee`).*
+- **The kernel's run list lost entries when memory was short (FIXED 2026-12-26: `5cbb06c506d`).**
+  `FsRtlAddLargeMcbEntry` and `FsRtlRemoveLargeMcbEntry` took runs out first, ignored a failed insert and
+  reported success; same in the C. The memory comes first now, and without it the list stays as it was and
+  STATUS_INSUFFICIENT_RESOURCES is raised. Test: `fsrtl-mcb-test` (check-tooling, `rust:fsrtl-mcb`), a pool
+  that runs dry at random; it fails without the reservation. Found beside it: a run joined the one behind
+  it without being its neighbour on the disk (`19a11c22730`), `FsRtlSplitLargeMcb` lost the lower half of the
+  run it cut (`5cbb06c506d`), and a lookup took n * n / 2 steps (`60350733ea7`); kmtest `FsRtlMcb` covers the first two, graded on
+  Windows 11 (`20261226-050455-uhFFmX`).
 - **Process SPAWN and CRT TEARDOWN can wedge the whole guest. OPEN, and it probably subsumes
   several existing apitest quarantine entries** (2026-09-23). Nine quarantined subtests across
   three suites cluster on one theme rather than nine defects: `msvcrt_apitest` `system` /
