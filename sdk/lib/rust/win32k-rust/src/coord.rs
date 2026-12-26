@@ -959,10 +959,9 @@ pub unsafe extern "system" fn NtGdiOffsetWindowOrgEx(
 
     1
 }
-/// `extent * num / denom`; None when there is no such 32-bit number.
+/// `extent * num / denom` with a 32-bit product, as on Windows; None when it can't be divided.
 fn scale(extent: LONG, num: i32, denom: i32) -> Option<LONG> {
-    let product = i64::from(extent) * i64::from(num);
-    LONG::try_from(product.checked_div(i64::from(denom))?).ok()
+    extent.wrapping_mul(num).checked_div(denom)
 }
 
 #[cfg(target_arch = "x86")]
