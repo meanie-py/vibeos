@@ -131,7 +131,7 @@ unsafe extern "C" fn DceUpdateVisRgn_impl(Dce: *mut DCE, Window: PWND, Flags: UL
         if !RgnVisible.is_null() {
             REGION_Delete(RgnVisible);
         }
-        RgnVisible = IntSysCreateRectpRgn(0, 0, 0, 0);
+        RgnVisible = empty_rgn();
     }
 
     if (Flags & DCX_INTERSECTRGN) != 0 {
@@ -148,7 +148,7 @@ unsafe extern "C" fn DceUpdateVisRgn_impl(Dce: *mut DCE, Window: PWND, Flags: UL
             if !RgnVisible.is_null() {
                 REGION_Delete(RgnVisible);
             }
-            RgnVisible = IntSysCreateRectpRgn(0, 0, 0, 0);
+            RgnVisible = empty_rgn();
         }
     } else if (Flags & DCX_EXCLUDERGN) != 0 && !(*Dce).hrgnClip.is_null() {
         let RgnClip: PREGION = REGION_LockRgn((*Dce).hrgnClip);
@@ -216,6 +216,13 @@ unsafe fn DceCreateDisplayDC_impl() -> HDC {
     )
 }
 
+/// An empty region, never null: to GdiSelectVisRgn null means the whole device. prgnDefault
+/// stays empty through RGN_AND and RGN_DIFF, and REGION_Delete leaves it alone.
+unsafe fn empty_rgn() -> PREGION {
+    let Rgn = IntSysCreateRectpRgn(0, 0, 0, 0);
+    if Rgn.is_null() { prgnDefault } else { Rgn }
+}
+
 #[cfg(target_pointer_width = "64")]
 unsafe extern "C" fn DceGetVisRgn(
     Window: PWND,
@@ -251,7 +258,7 @@ unsafe fn DceGetVisRgn_impl(
     );
 
     if Rgn.is_null() {
-        Rgn = IntSysCreateRectpRgn(0, 0, 0, 0);
+        Rgn = empty_rgn();
     }
     Rgn
 }

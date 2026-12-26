@@ -534,7 +534,7 @@ pub unsafe extern "system" fn NtGdiSelectBitmap(
     (*pdc).fs |= (DC_DIRTY_RAO as i32);
 
     REGION_SetRectRgn(
-        (*pdc).prgnVis,
+        crate::dcutil::own_vis_rgn(pdc),
         0,
         0,
         (*pdc).dclevel.sizl.cx,
@@ -635,7 +635,7 @@ pub unsafe extern "system" fn NtGdiSelectBitmap(
     (*pdc).fs |= DC_DIRTY_RAO as i32 ;
 
     REGION_SetRectRgn(
-        (*pdc).prgnVis,
+        crate::dcutil::own_vis_rgn(pdc),
         0,
         0,
         (*pdc).dclevel.sizl.cx,
@@ -686,6 +686,7 @@ pub unsafe extern "system" fn NtGdiSelectClipPath(
     RgnPath = IntSysCreateRectpRgn(0, 0, 0, 0);
     if RgnPath.is_null() {
         EngSetLastError(ERROR_NOT_ENOUGH_MEMORY);
+        PATH_UnlockPath(pPath);
         DC_UnlockDc(pdc);
         return 0;
     }

@@ -25,6 +25,9 @@
 //!                       probe through ExAllocatePoolWithTag first and says
 //!                       "routing verified" only when the allocation really landed
 //!                       in special pool.
+//!   POOLFAIL=<tag>/<n>  every n-th allocation of a pool tag (written as for SPECIALPOOL)
+//!                       fails, from the pool or from a paged lookaside list, to see how
+//!                       its owner copes: `POOLFAIL=Gla4/50` for win32k's regions.
 //!   CSWITCH_SELFTEST=1  prove cswitchdep barks (needs --cswitchdep build).
 //!   QUIET               not read by the kernel: winlogon skips its boot-time
 //!                       test ladder (see VibeTripwireRead, and winlogon's
@@ -105,6 +108,7 @@ use ntkrnl_sys::mm::POOL_TYPE;
 // (#[no_mangle] in ex-rust). crate-split Phase 1b.
 extern "C" {
     static mut MmSpecialPoolTag: ntkrnl_sys::base::ULONG;
+    static mut ExpPoolFlags: ntkrnl_sys::base::ULONG;
 }
 use crate::ARM3::special::MmSpecialPoolCatchOverruns;
 
@@ -126,6 +130,31 @@ pub static mut VibeSvcTraceArmed: u8 = 0;
 /// KEYEDWAKE: read by ex-rust keyedevt.rs at every keyed-event release and wake.
 #[no_mangle]
 pub static mut VibeKeyedWakeArmed: u8 = 0;
+/// POOLFAIL: the tag whose allocations fail, how often, and how many were asked for.
+static POOLFAIL_TAG: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static POOLFAIL_EVERY: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+static POOLFAIL_ASKED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Whether this allocation of `tag` is one that POOLFAIL makes fail.
+#[no_mangle]
+pub extern "system" fn VibePoolFail(tag: ULONG) -> u8 {
+    use core::sync::atomic::Ordering::Relaxed;
+    let every = POOLFAIL_EVERY.load(Relaxed);
+    if every == 0 || tag != POOLFAIL_TAG.load(Relaxed) {
+        return 0;
+    }
+    let asked = POOLFAIL_ASKED.fetch_add(1, Relaxed) + 1;
+    if asked % every != 0 {
+        return 0;
+    }
+    // The first few, then one in 100: a run proves how many it survived without a log of them all.
+    let failed = asked / every;
+    if failed <= 10 || failed % 100 == 0 {
+        crate::dbg_print!(b"[POOLFAIL] failure %lu, allocation %lu\n\0", failed, asked);
+    }
+    1
+}
+
 /// OBDENY: read by ob-rust obsecure.rs on an ObCheckObjectAccess denial.
 #[no_mangle]
 pub static mut VibeObDenyArmed: u8 = 0;
@@ -388,6 +417,25 @@ unsafe fn apply_token(tok: &[u8]) {
             ((tag >> 8) & 0xFF) as u32,
             ((tag >> 16) & 0xFF) as u32,
             ((tag >> 24) & 0xFF) as u32,
+        );
+    } else if let Some(val) = token_val(tok, b"POOLFAIL") {
+        let mut parts = val.splitn(2, |&c| c == b'/');
+        let tag = parts.next().unwrap_or(b"");
+        let every = parts.next().and_then(|n| core::str::from_utf8(n).ok()?.parse::<u32>().ok()).unwrap_or(0);
+        if !(1..=4).contains(&tag.len()) || every == 0 {
+            DbgPrint(b"[TRIPWIRE] ERROR: POOLFAIL wants <1-4 char tag>/<n>, n at least 1\n\0".as_ptr());
+            return;
+        }
+        let mut b = [b' '; 4];
+        b[..tag.len()].copy_from_slice(tag);
+        let tag = u32::from_le_bytes(b);
+        POOLFAIL_TAG.store(tag, core::sync::atomic::Ordering::Relaxed);
+        POOLFAIL_EVERY.store(every, core::sync::atomic::Ordering::Relaxed);
+        ExpPoolFlags |= ntkrnl_sys::mm::POOL_FLAG_FAIL_TAG;
+        DbgPrint(
+            b"[TRIPWIRE] every %luth allocation of tag 0x%08lX fails\n\0".as_ptr(),
+            every,
+            tag,
         );
     } else if let Some(val) = token_val(tok, b"SPECIALPOOL_UNDERRUNS") {
         if val == b"1" {

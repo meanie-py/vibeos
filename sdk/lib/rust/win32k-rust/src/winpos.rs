@@ -248,7 +248,7 @@ pub const PLACE_RECT: u32 = 0x0004;
 #[inline(always)]
 fn MAKELONG(a: u32, b: u32) -> LONG { ((a & 0xffff) | ((b & 0xffff) << 16)) as LONG }
 
-unsafe fn dump_winpos_flags(flags: u32) {
+fn dump_winpos_flags(flags: u32) {
     let dumped_flags: u32 = SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOREDRAW |
                             SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW |
                             SWP_HIDEWINDOW | SWP_NOCOPYBITS | SWP_NOOWNERZORDER |
@@ -2614,7 +2614,7 @@ unsafe fn co_WinPosSetWindowPos(
                 }
             }
 
-            if REGION_GetRgnBox(CopyRgn, &mut CopyRect) == NULLREGION as i32 {
+            if CopyRgn.is_null() || REGION_GetRgnBox(CopyRgn, &mut CopyRect) == NULLREGION as i32 {
                 REGION_Delete(CopyRgn);
                 CopyRgn = core::ptr::null_mut();
             } else if OldWindowRect.left != NewWindowRect.left

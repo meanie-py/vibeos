@@ -169,8 +169,12 @@ unsafe fn GdiSelectVisRgnImpl(hdc: HDC, prgn: PREGION) {
 
     (*dc.raw()).fs |= DC_DIRTY_RAO as i32;
 
-    REGION_bCopy((*dc.raw()).prgnVis, prgn);
-    REGION_bOffsetRgn((*dc.raw()).prgnVis, -(*dc.raw()).ptlDCOrig.x, -(*dc.raw()).ptlDCOrig.y);
+    let prgnVis = crate::dcutil::own_vis_rgn(dc.raw());
+    if REGION_bCopy(prgnVis, prgn) != 0 {
+        REGION_bOffsetRgn(prgnVis, -(*dc.raw()).ptlDCOrig.x, -(*dc.raw()).ptlDCOrig.y);
+    } else {
+        IntGdiReleaseVisRgn(dc.raw()); // nothing visible, rather than what was before
+    }
 
     drop(dc);
 }
@@ -246,8 +250,13 @@ unsafe fn IntSelectClipRgnImpl(dc: PDC, prgn: PREGION, fnMode: i32) -> i32 {
         IntGdiReleaseRaoRgn(dc);
     } else {
         let prgnNClip2 = IntSysCreateRectpRgn(0, 0, 0, 0);
-        REGION_bCopy(prgnNClip2, prgn);
+        if REGION_bCopy(prgnNClip2, prgn) == 0 {
+            // The old clip region stays; none would let the drawing go anywhere.
+            REGION_Delete(prgnNClip2);
+            return ERROR as i32;
+        }
         Ret = REGION_Complexity(prgnNClip2);
+        REGION_Delete(prgnOrigClip);
         (*dc).dclevel.prgnClip = prgnNClip2;
         IntGdiReleaseRaoRgn(dc);
     }
@@ -308,6 +317,9 @@ unsafe fn IntGdiExtSelectClipRect_impl(dc: PDC, prcl: PRECTL, mut fnMode: i32) -
         }
 
         prgn = IntSysCreateRectpRgnIndirect(prcl);
+        if prgn.is_null() {
+            return ERROR as i32; // null would select no clipping
+        }
 
         Ret = IntSelectClipRgn(dc, prgn, fnMode);
 

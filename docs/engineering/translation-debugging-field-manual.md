@@ -9349,6 +9349,13 @@ a short cycle of the **same 3-5 return addresses** *is* the bug. Symbolicate wit
 `tfstack` return addresses above it; look for the repeating cycle there. Builds before 2026-12-22
 faulted on that read instead: a `0x50` in `KeBugCheckWithTf` right after the `0x7F` is the reporter.
 
+### A crash at a null pointer once memory runs out
+Look above it for `[POOL] no room`: a caller used an allocation that failed. Don't fill the memory
+again to get back there. Find the tag of the missing object and boot with
+`--tripwire "POOLFAIL=<tag>/<n>"`: every n-th allocation of that tag fails, and the log says which.
+Which caller gets the failure can still differ between boots with several threads; vary n to
+reach more of them. Must-succeed requests and nonpaged lookaside lists' cached blocks never fail.
+
 ### Wild control transfer INTO a mapped DATA view `[§9.17]`
 A rare amd64 post-marker `0x50` whose PC is in a driver region but **symbolicates to garbage**
 means the boot **executed data**: a corrupted function pointer/vtable in the win32k/GDI dispatch
