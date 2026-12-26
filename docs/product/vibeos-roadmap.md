@@ -2322,11 +2322,10 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   `NtYieldExecution` and 32-bit user code; hardly any sample waits for a spin lock. While CPU 1 is halted 60 to 70% of
   the time, no read takes long. In JzOgY0 thread32.exe hung in rung 8 until winlogon ended it after 90 s. Any program
   that keeps the other CPUs busy would do the same.
-  Thread32's rung 8 hung there in the live CD, under this storm; other tests that time out under load may have the
-  same cause.
+  Other tests that time out under load may have the same cause.
   **Windows 11 on the same storm** (two CPUs, four threads spinning with `Sleep(0)`, WHPX, one run, busy host,
-  `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s, with one CPU up to
-  98% in DPCs. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
+  `20261226-002228-Qnyseu`): longest `Sleep(1000)` 1.04 s, longest wait of a spinning thread 1.7 s. One CPU spent
+  up to 67% of a 30 s interval in DPCs while they spun, and up to 98% later. But its longest read took 41 s. Whether the request or the reading thread waited is open, and so is
   whether 5 s is a fair limit for a read.
   **Owner:** smp-bringup. **Plan:** this entry. **Next:** a busy CPU also takes a thread that has been ready on another
   CPU for too long; then see whether a limit on completions per DPC, or letting threads run while DPCs are still
