@@ -2356,48 +2356,52 @@ unsafe fn SpiCreatePortConfig(
     let mut Bus: u32;
     let mut Status: NTSTATUS;
 
+    // Diverges from the C, which fills the structure only before the first adapter is found. It is
+    // new memory for every adapter, so what a driver doesn't set is left over from someone else:
+    // a second interrupt, a DMA channel.
+    core::ptr::write_bytes(
+        ConfigInfo as *mut u8,
+        0,
+        core::mem::size_of::<PORT_CONFIGURATION_INFORMATION>(),
+    );
+    // The ranges here live on from one adapter to the next.
     if ZeroStruct != 0 {
-        core::ptr::write_bytes(
-            ConfigInfo as *mut u8,
-            0,
-            core::mem::size_of::<PORT_CONFIGURATION_INFORMATION>(),
-        );
         core::ptr::write_bytes(
             (*InternalConfigInfo).AccessRanges as *mut u8,
             0,
             ((*HwInitData).NumberOfAccessRanges as usize)
                 * core::mem::size_of::<ACCESS_RANGE>(),
         );
+    }
 
-        (*ConfigInfo).Length = core::mem::size_of::<PORT_CONFIGURATION_INFORMATION>() as u32;
-        (*ConfigInfo).AdapterInterfaceType = (*HwInitData).AdapterInterfaceType;
-        (*ConfigInfo).InterruptMode = Latched;
-        (*ConfigInfo).DmaChannel = (SP_UNINITIALIZED_VALUE) as u32;
-        (*ConfigInfo).DmaPort = (SP_UNINITIALIZED_VALUE) as u32;
-        (*ConfigInfo).DmaChannel2 = (SP_UNINITIALIZED_VALUE) as u32;
-        (*ConfigInfo).DmaPort2 = (SP_UNINITIALIZED_VALUE) as u32;
-        (*ConfigInfo).MaximumTransferLength = (SP_UNINITIALIZED_VALUE) as u32;
-        (*ConfigInfo).NumberOfAccessRanges = (*HwInitData).NumberOfAccessRanges;
-        (*ConfigInfo).MaximumNumberOfTargets = (SCSI_MAXIMUM_TARGETS) as u8;
+    (*ConfigInfo).Length = core::mem::size_of::<PORT_CONFIGURATION_INFORMATION>() as u32;
+    (*ConfigInfo).AdapterInterfaceType = (*HwInitData).AdapterInterfaceType;
+    (*ConfigInfo).InterruptMode = Latched;
+    (*ConfigInfo).DmaChannel = (SP_UNINITIALIZED_VALUE) as u32;
+    (*ConfigInfo).DmaPort = (SP_UNINITIALIZED_VALUE) as u32;
+    (*ConfigInfo).DmaChannel2 = (SP_UNINITIALIZED_VALUE) as u32;
+    (*ConfigInfo).DmaPort2 = (SP_UNINITIALIZED_VALUE) as u32;
+    (*ConfigInfo).MaximumTransferLength = (SP_UNINITIALIZED_VALUE) as u32;
+    (*ConfigInfo).NumberOfAccessRanges = (*HwInitData).NumberOfAccessRanges;
+    (*ConfigInfo).MaximumNumberOfTargets = (SCSI_MAXIMUM_TARGETS) as u8;
 
-        (*ConfigInfo).NeedPhysicalAddresses = (*HwInitData).NeedPhysicalAddresses;
-        (*ConfigInfo).MapBuffers = (*HwInitData).MapBuffers;
-        (*ConfigInfo).AutoRequestSense = (*HwInitData).AutoRequestSense;
-        (*ConfigInfo).ReceiveEvent = (*HwInitData).ReceiveEvent;
-        (*ConfigInfo).TaggedQueuing = (*HwInitData).TaggedQueuing;
-        (*ConfigInfo).MultipleRequestPerLu = (*HwInitData).MultipleRequestPerLu;
+    (*ConfigInfo).NeedPhysicalAddresses = (*HwInitData).NeedPhysicalAddresses;
+    (*ConfigInfo).MapBuffers = (*HwInitData).MapBuffers;
+    (*ConfigInfo).AutoRequestSense = (*HwInitData).AutoRequestSense;
+    (*ConfigInfo).ReceiveEvent = (*HwInitData).ReceiveEvent;
+    (*ConfigInfo).TaggedQueuing = (*HwInitData).TaggedQueuing;
+    (*ConfigInfo).MultipleRequestPerLu = (*HwInitData).MultipleRequestPerLu;
 
-        DdkConfigInformation = IoGetConfigurationInformation();
-        (*ConfigInfo).AtdiskPrimaryClaimed =
-            (*DdkConfigInformation).AtDiskPrimaryAddressClaimed;
-        (*ConfigInfo).AtdiskSecondaryClaimed =
-            (*DdkConfigInformation).AtDiskSecondaryAddressClaimed;
+    DdkConfigInformation = IoGetConfigurationInformation();
+    (*ConfigInfo).AtdiskPrimaryClaimed =
+        (*DdkConfigInformation).AtDiskPrimaryAddressClaimed;
+    (*ConfigInfo).AtdiskSecondaryClaimed =
+        (*DdkConfigInformation).AtDiskSecondaryAddressClaimed;
 
-        let initiator_len = core::mem::size_of::<[UCHAR; 8]>()
-            / core::mem::size_of::<UCHAR>();
-        for Bus in 0..initiator_len {
-            (*ConfigInfo).InitiatorBusId[Bus] = (SP_UNINITIALIZED_VALUE as i8) as u8;
-        }
+    let initiator_len = core::mem::size_of::<[UCHAR; 8]>()
+        / core::mem::size_of::<UCHAR>();
+    for Bus in 0..initiator_len {
+        (*ConfigInfo).InitiatorBusId[Bus] = (SP_UNINITIALIZED_VALUE as i8) as u8;
     }
 
     (*ConfigInfo).NumberOfPhysicalBreaks = 17;
@@ -2406,17 +2410,6 @@ unsafe fn SpiCreatePortConfig(
     (*InternalConfigInfo).DisableMultipleLun = 0;
 
     (*ConfigInfo).SystemIoBusNumber = (*InternalConfigInfo).BusNumber;
-
-    // PortConfig is reallocated fresh on every find-loop iteration, but the init
-    // block above only runs when ZeroStruct (FirstConfigCall) is TRUE — i.e. only
-    // before the first device is found. On later iterations AdapterInterfaceType is
-    // left as uninitialized pool garbage; when it happens to read 0 (== Internal),
-    // the Internal hardware-database branch below wrongly resets BusNumber to 0, so
-    // the legacy find loop (uniata AtapiFindIsaController) never advances past bus 0
-    // and never terminates -> BUGCHECK 0x50 (flaky; deterministic once the winsock
-    // catalog perturbs the pool). Always seed it from HwInitData so the interface
-    // check is correct regardless of ZeroStruct.
-    (*ConfigInfo).AdapterInterfaceType = (*HwInitData).AdapterInterfaceType;
 
     'try_next_ad: loop {
         if (*ConfigInfo).AdapterInterfaceType == Internal {
