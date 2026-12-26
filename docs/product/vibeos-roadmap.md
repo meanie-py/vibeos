@@ -387,6 +387,14 @@ that, these items in this order (item 9 was added 2026-12-18):
      [`bindgen-consolidation-plan.md`](../engineering/bindgen-consolidation-plan.md). **Next:** its
      stage 0 (hash check and census). **Done when:** no module keeps a private copy of a shared
      type.
+   - **Retired C without a known Rust file.** `scan_retired_c_edit` fails a branch that fixes such C
+     and not its Rust, but for 88 files of `tools/cohab-registry.json` (66 still on disk, among them
+     `ntoskrnl/mm/section.c`, `ntoskrnl/ke/x86x64/cpuinfo.c` and four of consrv) no list names the
+     Rust, so it prints a note only. The files:
+     `~/vibeos-rust-staging/upstream-sync/retired-c-without-known-rust.txt`.
+     **Owner:** none; whoever changes one adds its row. **Plan:** this entry. **Next:**
+     `tools/codegen rust-notices --add <rs> <c>` for the kernel's. **Done when:** the rule has no
+     file left to note.
    - **C oracles.** difftest, modrun and `c_oracle` grade Rust against the C it replaced. Exit:
      build oracles from a pinned "C baseline" commit instead of the live tree, then delete a
      module's translated C once its own tests stand alone. Deleting translated C changes the
@@ -2299,6 +2307,17 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   - `wintrust.probe`: a link with an unknown tag decodes; in the C it fails with 234.
   **Owner:** none, except `mediabtns.*` and `d3d9.device-invalid`: upstream-sync. **Plan:** this entry.
   **Done when:** each case passes or has an entry with its cause.
+- **Volume Control: an open window doesn't follow the volume keys, and its lines have no names (OPEN,
+  2026-12-25, upstream-sync).** Seen in a live boot with an AC97: the keys change the mixer and the tray
+  icon, and a window opened afterwards shows the new state, but one already open keeps the old. No
+  control-change notification has been seen to arrive there; where it gets lost isn't known. The master
+  line is titled "No Name", the others have an empty title. **Owner:** none. **Plan:** this entry.
+  **Next:** ask `mixerGetLineInfo` for the names the driver gives. **Done when:** the open window
+  follows a key press, and each line shows its name.
+- **`reg query` prints one garbage subkey after a key's values (OPEN, seen 2026-12-25, upstream-sync).**
+  For `HKLM\...\ShellServiceObjectDelayLoad`, which has a value and no subkeys, a last line
+  `(null)\` with a stray character follows. Not looked into; reg.exe or the enumeration of subkeys.
+  **Owner:** none. **Plan:** this entry. **Done when:** the output ends with the value.
 - **nslookup.localhost passes in some boots and fails in others (OPEN, seen 2026-12-24, rpi-bringup).**
   It changed between runs of the same code with and without a logon. Not looked into further; a program
   that reads on when a reply has no answers is the first thing to check. **Owner:** none.

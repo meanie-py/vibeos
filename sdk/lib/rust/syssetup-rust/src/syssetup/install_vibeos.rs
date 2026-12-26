@@ -8,7 +8,18 @@ use crate::prelude::*;
 /// programs run while COM classes are still being registered: modrun's first case saw
 /// CLSID_ProgressDialog unregistered (REGDB_E_CLASSNOTREG) where the next process found it.
 /// modrun waits for this value before its first case; nothing else reads it.
+///
+/// The taskbar gets a message too: it creates the objects under ShellServiceObjectDelayLoad (the
+/// volume icon's among them) when it starts, which is before they are registered here.
 pub(crate) unsafe fn mark_registration_done() {
+    let taskbar = FindWindowW(w!("Shell_TrayWnd") as LPCWSTR, core::ptr::null());
+    if !taskbar.is_null() {
+        let message = RegisterWindowMessageW(w!("VibeosShellServicesRegistered") as LPCWSTR);
+        if message == 0 || PostMessageW(taskbar, message, 0, 0) == 0 {
+            DPRINT1!("[SYSSETUP] InstallLiveCD: the taskbar was not told about the shell services\n");
+        }
+    }
+
     let mut key: HKEY = core::ptr::null_mut();
     if RegCreateKeyExW(
         HKEY_LOCAL_MACHINE,

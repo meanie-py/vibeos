@@ -771,7 +771,7 @@ winhttp-rust 327
 wininet-rust 586
 winlogon-rust 190
 winmine-rust 33
-winmm-rust 307
+winmm-rust 302
 winprint-rust 7
 winreg-stub 6
 winscard-rust 59
