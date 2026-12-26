@@ -83,6 +83,7 @@
 //! It also trims rustconv PORT STAGING caches (`~/vibeos-rust-staging/port/<stem>/target-*`):
 //! pure cargo output beside paid artifacts that are FILES (state.json, banked fixes,
 //! responses) and are never planned.
+use crate::cell_manifest::cargo_unit::{unit_dirs, units, Unit as Registered};
 use crate::{Error, Result};
 use regex::Regex;
 use serde_json::{json, Value};
@@ -423,70 +424,6 @@ fn idle_for(path: &Path, now: f64, seconds: f64) -> Result<bool> {
         Err(e) if not_found(&e) => Ok(false),
         Err(e) => Err(e.into()),
     }
-}
-
-/// One unit cargo has registered in a profile, in either layout: up to 1.99 its fingerprint is
-/// `.fingerprint/<pkg>-<hash>` and its output lies among all others by hash; in 1.100 one dir
-/// `build/<pkg>/<hash>` holds both, the first as `fingerprint`.
-struct Registered {
-    pkg: String,
-    hash: String,
-    fingerprint: PathBuf,
-    /// 1.100: the unit's own dir.
-    own_dir: Option<PathBuf>,
-}
-/// The unit dirs `build/<pkg>/<hash>` of a profile in 1.100's layout, registered or not.
-fn unit_dirs(profile: &Path) -> Vec<(String, PathBuf)> {
-    let below = |d: &Path| {
-        fs::read_dir(d)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-    };
-    let mut out = Vec::new();
-    for pkg in below(&profile.join("build")).filter(|p| real_dir(p)) {
-        let name = name_of(&pkg);
-        if !HASH.is_match(&name) {
-            let units = below(&pkg).filter(|u| UNIT_DIR.is_match(&name_of(u)) && real_dir(u));
-            out.extend(units.map(|u| (name.clone(), u)));
-        }
-    }
-    out.sort();
-    out
-}
-fn units(profile: &Path) -> Result<Vec<Registered>> {
-    let register = profile.join(".fingerprint");
-    let old = match fs::read_dir(&register) {
-        Err(e) if not_found(&e) => None,
-        r => Some(r.map_err(at(&register))?),
-    };
-    let old = old
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| real_dir(p))
-        .filter_map(|fingerprint| {
-            let name = name_of(&fingerprint);
-            let hash = HASH.captures(&name)?[1].to_owned();
-            let pkg = name.rsplit_once('-')?.0.to_owned();
-            Some(Registered {
-                pkg,
-                hash,
-                fingerprint,
-                own_dir: None,
-            })
-        });
-    let new = unit_dirs(profile).into_iter().map(|(pkg, dir)| Registered {
-        pkg,
-        hash: name_of(&dir),
-        fingerprint: dir.join("fingerprint"),
-        own_dir: Some(dir),
-    });
-    Ok(old
-        .chain(new.filter(|u| real_dir(&u.fingerprint)))
-        .collect())
 }
 
 /// Canonical identity of one unit, or None when it holds no readable fingerprint json (cargo

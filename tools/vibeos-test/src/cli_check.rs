@@ -174,17 +174,9 @@ pub fn lint_fingerprint(repo: &Path) -> Result<String> {
 /// published that binary under the new sources' key, one rule short (2026-12-21). Callers
 /// run cargo only when the source hash changed, so the dates have nothing to add.
 fn drop_own_fingerprints(target_dir: &Path, crates: &[&str]) -> Result<()> {
-    let dir = target_dir.join("release/.fingerprint");
-    let entries = match fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e.into()),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.rsplit_once('-').is_some_and(|(krate, _)| crates.contains(&krate)) {
-            fs::remove_dir_all(entry.path())?;
+    for unit in vibeos_build::cell_manifest::cargo_unit::units(&target_dir.join("release"))? {
+        if crates.contains(&unit.pkg.as_str()) {
+            fs::remove_dir_all(unit.fingerprint)?;
         }
     }
     Ok(())

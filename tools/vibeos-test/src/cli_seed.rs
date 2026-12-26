@@ -399,8 +399,22 @@ fn drop_cargo_fingerprints(root: &Path, tools: Option<&Path>) -> Result<usize> {
             if !at(&entry.path(), entry.file_type())?.is_dir() || entry.file_name() == ".git" {
                 continue;
             }
-            if entry.file_name() == ".fingerprint" {
-                at(&entry.path(), fs::remove_dir_all(entry.path()))?;
+            use vibeos_build::cell_manifest::cargo_unit::unit_dirs;
+            let own = match entry.file_name() == "build" {
+                true => unit_dirs(&dir), // cargo 1.100: each unit's is in its own dir
+                false => vec![],
+            };
+            if entry.file_name() == ".fingerprint" || !own.is_empty() {
+                let mut prints: Vec<PathBuf> = own
+                    .into_iter()
+                    .map(|(_, u)| u.join("fingerprint"))
+                    .collect();
+                if prints.is_empty() {
+                    prints.push(entry.path());
+                }
+                for print in prints.iter().filter(|p| p.exists()) {
+                    at(print, fs::remove_dir_all(print))?;
+                }
                 if tools.is_some_and(|t| dir.starts_with(t)) {
                     drop_units(&dir)?;
                 }
@@ -424,7 +438,7 @@ fn drop_cargo_fingerprints(root: &Path, tools: Option<&Path>) -> Result<usize> {
 /// seeded lane `scan_dropped_shim_members` could not judge such a cell. Where the records do
 /// not name one either, all stay.
 fn drop_unlinked_units(repo: &Path, new: &Path, trees: &[PathBuf]) -> Result<usize> {
-    use vibeos_build::cell_manifest::cargo_unit::{linked_unit, unit_hash};
+    use vibeos_build::cell_manifest::cargo_unit::{linked_unit, script_runs, units};
     let names = |dir: &Path| -> Vec<String> {
         let list = fs::read_dir(dir).into_iter().flatten().flatten();
         list.map(|e| e.file_name().to_string_lossy().into_owned()).collect()
@@ -434,23 +448,20 @@ fn drop_unlinked_units(repo: &Path, new: &Path, trees: &[PathBuf]) -> Result<usi
         for triple in names(&repo.join(tree)) {
             let release = tree.join(triple).join("release");
             let here = repo.join(&release);
-            let mut units: BTreeMap<String, Vec<String>> = BTreeMap::new();
-            for unit in names(&here.join("build")) {
-                let ran = here.join("build").join(&unit).join("output").is_file();
-                if let Some((krate, _)) = unit.rsplit_once('-').filter(|(k, _)| ran && unit_hash(&unit, k).is_some()) {
-                    units.entry(krate.to_owned()).or_default().push(unit);
-                }
+            let mut ran: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (krate, unit, _) in script_runs(&here) {
+                ran.entry(krate).or_default().push(unit);
             }
-            units.retain(|_, u| u.len() > 1);
-            if units.is_empty() {
+            ran.retain(|_, u| u.len() > 1);
+            if ran.is_empty() {
                 continue;
             }
-            let prints = names(&here.join(".fingerprint"));
-            for (krate, units) in units {
+            let prints = at(&here, units(&here))?;
+            for (krate, units) in ran {
                 let bins: BTreeSet<String> = prints
                     .iter()
-                    .filter(|p| unit_hash(p, &krate).is_some())
-                    .flat_map(|p| names(&here.join(".fingerprint").join(p)))
+                    .filter(|p| p.pkg == krate)
+                    .flat_map(|p| names(&p.fingerprint))
                     .filter_map(|f| Some(f.strip_prefix("bin-")?.strip_suffix(".json")?.to_owned()))
                     .collect();
                 let images = bins.iter().flat_map(|b| ["exe", "efi", "dll", "sys"].map(|x| (b, here.join(format!("{b}.{x}")))));

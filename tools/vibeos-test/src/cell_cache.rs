@@ -697,8 +697,7 @@ fn named_units<'a>(dep_text: &'a str, krate: &str) -> BTreeSet<&'a str> {
     dep_text
         .split("/release/build/")
         .skip(1)
-        .filter_map(|rest| rest.split('/').next())
-        .filter(|name| cargo_unit::unit_hash(name, krate).is_some())
+        .filter_map(|rest| cargo_unit::named_in(rest, krate))
         .collect()
 }
 
@@ -717,7 +716,14 @@ fn needs_mark(spec: &Spec, dep_text: &str) -> bool {
 /// cargo's own (cargo_unit::linked_unit), checked against any OUT_DIR the depfile names. Err
 /// when they name none or disagree: the newest unit is not evidence, since a tree that went
 /// back to an older profile reuses the older unit (2026-12-23).
-fn linked_unit(spec: &Spec, krate: &str, release: &Path, dep_text: &str) -> std::result::Result<PathBuf, String> {
+///
+/// Returns the unit's dir and the file that holds what the script printed.
+fn linked_unit(
+    spec: &Spec,
+    krate: &str,
+    release: &Path,
+    dep_text: &str,
+) -> std::result::Result<(PathBuf, PathBuf), String> {
     let image = Path::new(&spec.outs[0]);
     let bin = image.file_stem().unwrap_or_default().to_string_lossy();
     let named = named_units(dep_text, krate);
@@ -727,10 +733,13 @@ fn linked_unit(spec: &Spec, krate: &str, release: &Path, dep_text: &str) -> std:
         None if named.len() == 1 => named.into_iter().collect(),
         None => return Err("nothing records which build-script unit it was linked in".into()),
     };
-    let dir = release.join("build").join(unit);
-    match dir.join("output").is_file() {
-        true => Ok(dir),
-        false => Err(format!("{} has no build-script output", dir.display())),
+    let dir = release.join("build").join(&unit);
+    match cargo_unit::script_runs(release)
+        .into_iter()
+        .find(|(_, id, _)| *id == unit)
+    {
+        Some((_, _, output)) => Ok((dir, output)),
+        None => Err(format!("{} has no build-script output", dir.display())),
     }
 }
 
@@ -741,7 +750,7 @@ fn linked_objs(spec: &Spec, dep_text: &str) -> Result<std::result::Result<Vec<Pa
         return Ok(Ok(vec![]));
     };
     let objs = match linked_unit(spec, krate, release, dep_text) {
-        Ok(unit) => unit.join("out/objs"),
+        Ok((unit, _)) => unit.join("out/objs"),
         Err(why) => return Ok(Err(why)),
     };
     if !objs.is_dir() {
@@ -766,7 +775,7 @@ fn import_facts(spec: &Spec, roots: &Roots, dep_text: &str) -> std::result::Resu
     let (Some(krate), Some(release)) = (cell_crate(spec), Path::new(&spec.outs[0]).parent()) else {
         return Err("no crate named".into());
     };
-    let output = linked_unit(spec, krate, release, dep_text)?.join("output");
+    let (_, output) = linked_unit(spec, krate, release, dep_text)?;
     let line = fs::read_to_string(&output).map_err(|e| format!("{}: {e}", output.display()))?;
     let archives: Vec<PathBuf> =
         link_facts::link_archives(&line).map(|a| roots.expand(&roots.norm(a)).into()).collect();
@@ -797,7 +806,11 @@ fn store_refs(dep_text: &str, scope: &Scope) -> Result<Option<Vec<u8>>> {
     let mut named = BTreeSet::new();
     // <cell>/<triple>/release/build/<unit>/out/body-storage/refs/<ref>.json
     for triple in list(cell.into()) {
-        for unit in list(triple.join("release/build")) {
+        let release = triple.join("release");
+        let own = cargo_unit::unit_dirs(&release)
+            .into_iter()
+            .map(|(_, dir)| dir);
+        for unit in list(release.join("build")).into_iter().chain(own) {
             for f in list(unit.join("out/body-storage/refs")).into_iter().filter(|f| f.extension().is_some_and(|x| x == "json")) {
                 let v: serde_json::Value = serde_json::from_slice(&fs::read(&f)?)?;
                 let (Some(consumer), Some(action), Some(archive)) =
@@ -851,16 +864,17 @@ const PRIVATE_BODY: &str = "/out/body-storage/";
 /// Whether nothing a cargo unit compiled from changed since, by its own dep-info as cargo
 /// judges it. The cell's depfile cannot say: it also names `<crate>/../cnt-rust/Cargo.toml`
 /// and source dirs, and one touched long after the body was built refused user32 for good.
-fn unit_is_current(unit: &Path, workspace: &Path) -> bool {
+fn unit_is_current(unit: &cargo_unit::Unit, release: &Path, workspace: &Path) -> bool {
     let modified = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
-    let Some(built) = modified(&unit.join("invoked.timestamp")) else { return false };
-    let id = unit.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let (Some((_, hash)), Some(release)) = (id.rsplit_once('-'), unit.parent().and_then(Path::parent)) else {
+    let Some(built) = modified(&unit.fingerprint.join("invoked.timestamp")) else {
         return false;
     };
-    let dep_info = fs::read_dir(release.join("deps")).into_iter().flatten().flatten().map(|e| e.path())
-        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&format!("-{hash}.d"))));
-    let Some(text) = dep_info.and_then(|p| fs::read_to_string(p).ok()) else { return false };
+    let Some(text) = unit
+        .dep_info(release)
+        .and_then(|p| fs::read_to_string(p).ok())
+    else {
+        return false;
+    };
     // A relative source is relative to the workspace cargo ran in.
     depfile_inputs(text.lines().next().unwrap_or_default()).iter()
         .all(|d| modified(&workspace.join(d)).is_some_and(|t| t <= built))
@@ -896,13 +910,21 @@ fn private_warnings(spec: &Spec, dep_text: &str, scope: &Scope) -> Result<Option
     let shard = format!("body-storage-v1-{arch}-");
     let mut rows = BTreeMap::new();
     for dir in list(target.into()).into_iter().filter(|d| name(d).starts_with(&shard)) {
-        for unit in list(dir).into_iter().flat_map(|triple| list(triple.join("release/.fingerprint"))) {
-            let id = name(&unit);
-            let Some((krate, _)) = id.rsplit_once('-') else { continue };
-            if !crates.contains(krate) || !unit_is_current(&unit, Path::new(target).parent().unwrap()) {
+        let releases = list(dir).into_iter().map(|triple| triple.join("release"));
+        let units = releases
+            .map(|r| Ok((cargo_unit::units(&r)?, r)))
+            .collect::<Result<Vec<_>>>()?;
+        for (unit, release) in units
+            .iter()
+            .flat_map(|(units, r)| units.iter().map(move |u| (u, r)))
+        {
+            let (id, krate) = (unit.id(), unit.pkg.as_str());
+            if !crates.contains(krate)
+                || !unit_is_current(unit, release, Path::new(target).parent().unwrap())
+            {
                 continue; // not this cell's, or left over from an earlier edit
             }
-            let files = list(unit);
+            let files = list(unit.fingerprint.clone());
             if !files.iter().any(|f| name(f).starts_with("lib-") && name(f).ends_with(".json")) {
                 continue; // a build script's unit
             }
