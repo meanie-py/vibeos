@@ -10,10 +10,10 @@
 //! * **C side** — the twin discovery, compile commands and probe of `scan_const_vs_clang`:
 //!   `sizeof(T)` and `__builtin_offsetof(T, field)` are integer constant expressions, so the
 //!   same duplicate-`case` (C) / undefined-template (C++) diagnostic prints their values, for
-//!   every name of a crate in ONE clang run per TU per arch. `_Alignof(T)` too: of the typedef
-//!   as well as the tag, since `typedef __ALIGNED(16) struct _FOO {...} FOO;` aligns `FOO` only. `T` is tried both as a typedef
+//!   every name of a crate in ONE clang run per TU per arch. `T` is tried both as a typedef
 //!   and as a tag (`struct _FOO`), and only a complete record type counts as a match (the
-//!   `offsetof` of a member that does not exist must say "no member named").
+//!   `offsetof` of a member that does not exist must say "no member named"). `_Alignof` is
+//!   asked of both names, since `typedef __ALIGNED(16) struct _FOO {...} FOO;` aligns `FOO` only.
 //! * **Rust side** — the compiler, not a text model: every candidate crate is mirrored into a
 //!   scratch cargo workspace under `.cache/vibeos-lint/struct-vs-clang/<arch>/` (symlinks for
 //!   every file, a copy for each file that defines a candidate), and each such copy gets a
@@ -27,6 +27,15 @@
 //! crate and arch, keyed by content: see `rust_side`).
 //! Generic, nested and `#[cfg]`-field types, names with no C record of that name, anonymous
 //! members and bit-fields are LISTED, never failed; a size or offset that differs fails.
+//!
+//! The baseline's rows with `align_of` alone date from 2026-12-25, when alignment was first
+//! compared; size and every offset of those types agree. Sixteen are LESS strict than the C
+//! (rtl-heap's six on i386, freeldr's four, ACPI's two, CDB, PCI_COMMON_CONFIG, PROPVARIANT,
+//! FILE_STANDARD_INFORMATION): they are views of buffers that exist already, or locals whose
+//! callee asks for 4 bytes. A new one matters where Rust declares the object and somebody
+//! relies on the address. The others are STRICTER, for want of a `packed`: harmless while the
+//! pointer is aligned, undefined behaviour where it points into a file's bytes, as user32's
+//! `NE_TYPEINFO` and the OS/2 headers can; those want `repr(C, packed(N))`.
 //!
 //! `// nolint: struct-vs-clang (why)` among a type's attributes (between the previous item
 //! and the `struct` keyword) waives a DELIBERATE divergence where the reader sees it: a
