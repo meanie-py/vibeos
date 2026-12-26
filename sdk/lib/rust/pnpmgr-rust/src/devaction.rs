@@ -2382,20 +2382,22 @@ pub(crate) unsafe fn config_flags(InstanceKey: HANDLE) -> ULONG {
     flags
 }
 
+use ntkrnl_sys::ddk::ObReferenceObjectSafe;
+
 /// A pool-backed list of device nodes, each holding a reference on its PDO so that a bus
 /// driver deleting a child PDO during the removal cannot free a node still in the list.
-struct NodeList {
+pub(crate) struct NodeList {
     items: *mut PDEVICE_NODE,
-    len: usize,
+    pub(crate) len: usize,
     cap: usize,
 }
 
 impl NodeList {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         NodeList { items: core::ptr::null_mut(), len: 0, cap: 0 }
     }
 
-    unsafe fn get(&self, i: usize) -> PDEVICE_NODE {
+    pub(crate) unsafe fn get(&self, i: usize) -> PDEVICE_NODE {
         *self.items.add(i)
     }
 
@@ -2404,8 +2406,9 @@ impl NodeList {
     }
 
     /// Append `node` unless it is already listed. NonPaged, because the children are
-    /// gathered under the device tree spin lock.
-    unsafe fn push_new(&mut self, node: PDEVICE_NODE) -> NTSTATUS {
+    /// gathered under the device tree spin lock. A node whose PDO has lost its last reference
+    /// is on its way out (IopFreeDeviceNode takes it off the tree under that lock): left out.
+    pub(crate) unsafe fn push_new(&mut self, node: PDEVICE_NODE) -> NTSTATUS {
         if self.contains(node) {
             return STATUS_SUCCESS;
         }
@@ -2426,13 +2429,15 @@ impl NodeList {
             self.items = items;
             self.cap = cap;
         }
-        ObReferenceObject((*node).PhysicalDeviceObject as PVOID);
+        if ObReferenceObjectSafe((*node).PhysicalDeviceObject as PVOID) == 0 {
+            return STATUS_SUCCESS;
+        }
         *self.items.add(self.len) = node;
         self.len += 1;
         STATUS_SUCCESS
     }
 
-    unsafe fn release(&mut self) {
+    pub(crate) unsafe fn release(&mut self) {
         for i in 0..self.len {
             ObDereferenceObject((*self.get(i)).PhysicalDeviceObject as PVOID);
         }

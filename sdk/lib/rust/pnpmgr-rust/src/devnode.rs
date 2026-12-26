@@ -7,6 +7,7 @@ use ntkrnl_sys::ex::*;
 use ntkrnl_sys::ob::*;
 use ntkrnl_sys::interlocked::*;
 
+use crate::devaction::NodeList;
 use ntkrnl_sys::ddk::{
     _DEVICE_NODE, DEVICE_NODE, PDEVICE_NODE, PDEVICE_OBJECT, PEXTENDED_DEVOBJ_EXTENSION,
     PUNICODE_STRING, PDEVICETREE_TRAVERSE_CONTEXT, UINT32,
@@ -214,66 +215,56 @@ pub unsafe extern "C" fn IopFreeDeviceNode(
     STATUS_SUCCESS
 }
 
-unsafe fn IopFindNextDeviceNodeForTraversal(
-    Context: PDEVICETREE_TRAVERSE_CONTEXT,
-) -> NTSTATUS {
-    if !(*(*Context).DeviceNode).Child.is_null() {
-        (*Context).DeviceNode = (*(*Context).DeviceNode).Child;
-        return STATUS_SUCCESS;
-    }
-
-    while (*Context).DeviceNode != (*Context).FirstDeviceNode {
-        if !(*(*Context).DeviceNode).Sibling.is_null() {
-            (*Context).DeviceNode = (*(*Context).DeviceNode).Sibling;
-            return STATUS_SUCCESS;
-        }
-
-        (*Context).DeviceNode = (*(*Context).DeviceNode).Parent;
-    }
-
-    0xC0000001u32 as NTSTATUS
-}
-
-extern "C" {
-}
-
+/// Call `Context.Action` for `Context.FirstDeviceNode` and everything below it, each node before
+/// its children, until one returns an error.
+///
+/// Diverges from the C, which steps from node to node without the tree lock, holding only the
+/// node it is at. A user-mode request can walk the tree while a device is being removed, and
+/// the next step then goes through a node that has been freed. Here the nodes are listed first,
+/// under the lock, each with a reference on its PDO.
 #[no_mangle]
-pub unsafe extern "C" fn IopTraverseDeviceTree(
-    Context: PDEVICETREE_TRAVERSE_CONTEXT,
-) -> NTSTATUS {
-    let mut Status: NTSTATUS;
-    let mut DeviceNode: PDEVICE_NODE;
-
-    (*Context).DeviceNode = (*Context).FirstDeviceNode;
-
-    loop {
-        DeviceNode = (*Context).DeviceNode;
-        if DeviceNode.is_null() {
-            return STATUS_SUCCESS;
-        }
-
-        if !(*DeviceNode).PhysicalDeviceObject.is_null() {
-            ObReferenceObject((*DeviceNode).PhysicalDeviceObject as *mut core::ffi::c_void);
-        }
-
-        Status = ((*Context).Action.unwrap())(DeviceNode, (*Context).Context);
-        if Status >= 0 {
-            Status = IopFindNextDeviceNodeForTraversal(Context);
-        }
-
-        if !(*DeviceNode).PhysicalDeviceObject.is_null() {
-            ObDereferenceObject((*DeviceNode).PhysicalDeviceObject as *mut core::ffi::c_void);
-        }
-
+pub unsafe extern "C" fn IopTraverseDeviceTree(Context: PDEVICETREE_TRAVERSE_CONTEXT) -> NTSTATUS {
+    let mut List = NodeList::new();
+    let mut Status = IopListDeviceTree((*Context).FirstDeviceNode, &mut List);
+    for i in 0..List.len {
         if Status < 0 {
             break;
         }
+        (*Context).DeviceNode = List.get(i);
+        Status = ((*Context).Action.unwrap())((*Context).DeviceNode, (*Context).Context);
     }
+    List.release();
 
-    if Status == 0xC0000001u32 as NTSTATUS {
+    // How an Action says that it has found what it was looking for.
+    if Status == STATUS_UNSUCCESSFUL {
         Status = STATUS_SUCCESS;
     }
+    Status
+}
 
+unsafe fn IopListDeviceTree(First: PDEVICE_NODE, List: &mut NodeList) -> NTSTATUS {
+    if First.is_null() {
+        return STATUS_SUCCESS;
+    }
+    let mut OldIrql: KIRQL = 0;
+    KeAcquireSpinLock(&raw mut IopDeviceTreeLock, &mut OldIrql);
+    let mut Status = List.push_new(First);
+    let mut Node = First;
+    'walk: while Status >= 0 {
+        if !(*Node).Child.is_null() {
+            Node = (*Node).Child;
+        } else {
+            while Node != First && (*Node).Sibling.is_null() {
+                Node = (*Node).Parent;
+            }
+            if Node == First {
+                break 'walk;
+            }
+            Node = (*Node).Sibling;
+        }
+        Status = List.push_new(Node);
+    }
+    KeReleaseSpinLock(&raw mut IopDeviceTreeLock, OldIrql);
     Status
 }
 
