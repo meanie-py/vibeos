@@ -2001,6 +2001,7 @@ unsafe fn PiIrpSendRemoveCheckVpb(
 
     let mut vpbDevObj = DeviceObject;
     let mut targetDevice = DeviceObject;
+    let mut volume: PDEVICE_OBJECT = core::ptr::null_mut();
 
     loop {
         if !(*vpbDevObj).Vpb.is_null() {
@@ -2017,6 +2018,10 @@ unsafe fn PiIrpSendRemoveCheckVpb(
 
             if isMounted {
                 targetDevice = (*(*vpbDevObj).Vpb).DeviceObject;
+                // Diverges from the C, which takes no reference: the last close dismounts and
+                // deletes the volume, on any CPU, as soon as the lock is released.
+                volume = targetDevice;
+                ObReferenceObject(volume as PVOID);
             }
 
             IoReleaseVpbSpinLock(oldIrql);
@@ -2043,7 +2048,25 @@ unsafe fn PiIrpSendRemoveCheckVpb(
         ..core::mem::zeroed()
     };
 
-    IopSynchronousCall(targetDevice, &stack as *const _ as *mut _, &mut info as *mut _)
+    let status = IopSynchronousCall(
+        targetDevice,
+        &stack as *const _ as *mut _,
+        &mut info as *mut _,
+    );
+
+    // A REMOVE can't be refused, and the callers don't look at the status: say so here.
+    if status < 0 && MinorFunction == IRP_MN_REMOVE_DEVICE {
+        DPRINT1!(
+            "REMOVE_DEVICE for %p failed in %wZ: 0x%x\n",
+            DeviceObject,
+            core::ptr::addr_of!((*(*targetDevice).DriverObject).DriverName),
+            status as u32
+        );
+    }
+    if !volume.is_null() {
+        ObDereferenceObject(volume as PVOID);
+    }
+    status
 }
 
 extern "C" {

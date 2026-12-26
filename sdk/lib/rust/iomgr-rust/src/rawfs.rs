@@ -6,27 +6,24 @@ use ntkrnl_sys::rtl::*;
 use ntkrnl_sys::ex::*;
 
 use ntkrnl_sys::ddk::{
-    _DEVICE_OBJECT, _VPB,
-    _DISK_GEOMETRY, _PARTITION_INFORMATION, _KEVENT, _IO_STATUS_BLOCK,
-    KMUTEX, _SHARE_ACCESS, CSHORT, ULONG_PTR,
-    PDEVICE_OBJECT, PDRIVER_OBJECT, PFILE_OBJECT, PIRP, PIO_STACK_LOCATION,
-    PVPB, PUNICODE_STRING,
-    ACCESS_MASK,
-    IoAcquireVpbSpinLock, IoReleaseVpbSpinLock, IoCreateDevice, IoDeleteDevice,
-    IoGetCurrentIrpStackLocation, IoGetNextIrpStackLocation, IoMarkIrpPending,
-    IofCompleteRequest, IofCallDriver,
-    IoSetCompletionRoutine, IoCheckShareAccess, IoSetShareAccess, IoRemoveShareAccess,
-    IoRegisterFileSystem, IoGetRelatedDeviceObject,
-    IoCreateStreamFileObjectLite, IoBuildDeviceIoControlRequest,
-    KeInitializeEvent, KeInitializeMutex, KeWaitForSingleObject,
-    KeReleaseMutex, KeClearEvent, KeBugCheck,
-    RtlInitUnicodeString,
-    ExFreePool,
-    PFILE_FS_VOLUME_INFORMATION, PFILE_FS_SIZE_INFORMATION,
-    PFILE_FS_DEVICE_INFORMATION, PFILE_FS_ATTRIBUTE_INFORMATION,
-    PFILE_POSITION_INFORMATION,
-    _KWAIT_REASON_Executive, _EVENT_TYPE_NotificationEvent,
+    ExFreePool, IoAcquireVpbSpinLock, IoBuildDeviceIoControlRequest, IoCheckShareAccess,
+    IoCreateDevice, IoCreateStreamFileObjectLite, IoDeleteDevice, IoGetCurrentIrpStackLocation,
+    IoGetNextIrpStackLocation, IoGetRelatedDeviceObject, IoMarkIrpPending, IoRegisterFileSystem,
+    IoReleaseVpbSpinLock, IoRemoveShareAccess, IoSetCompletionRoutine, IoSetShareAccess,
+    IofCallDriver, IofCompleteRequest, KeBugCheck, KeClearEvent, KeInitializeEvent,
+    KeInitializeMutex, KeReleaseMutex, KeWaitForSingleObject, RtlInitUnicodeString,
+    _EVENT_TYPE_NotificationEvent, _KWAIT_REASON_Executive, ACCESS_MASK, CSHORT, EX_RUNDOWN_REF,
+    KMUTEX, PDEVICE_OBJECT, PDRIVER_OBJECT, PFILE_FS_ATTRIBUTE_INFORMATION,
+    PFILE_FS_DEVICE_INFORMATION, PFILE_FS_SIZE_INFORMATION, PFILE_FS_VOLUME_INFORMATION,
+    PFILE_OBJECT, PFILE_POSITION_INFORMATION, PIO_STACK_LOCATION, PIRP, PUNICODE_STRING, PVPB,
+    ULONG_PTR, _DEVICE_OBJECT, _DISK_GEOMETRY, _IO_STATUS_BLOCK, _KEVENT, _PARTITION_INFORMATION,
+    _SHARE_ACCESS, _VPB,
 };
+use ntkrnl_sys::inline::ex::{
+    ExAcquireRundownProtection, ExInitializeRundownProtection, ExReleaseRundownProtection,
+    ExWaitForRundownProtectionRelease,
+};
+use ntkrnl_sys::inline::tier1::IoSkipCurrentIrpStackLocation;
 
 extern "C" {
     #[link_name = "IoCopyCurrentIrpStackLocationToNext_shim"]
@@ -46,6 +43,10 @@ struct VCB {
     ShareAccess: _SHARE_ACCESS,
     BytesPerSector: ULONG,
     SectorsOnDisk: LARGE_INTEGER,
+    /// Held for each request that is on its way through the disk's stack. Run down when the
+    /// disk is removed: handles can outlive the disk, its drivers can't be called any more.
+    /// Not in the C.
+    Requests: EX_RUNDOWN_REF,
 }
 
 type PVCB = *mut VCB;
@@ -106,6 +107,9 @@ const IRP_MJ_FILE_SYSTEM_CONTROL: u8 = 0x0d;
 const IRP_MN_USER_FS_REQUEST: u8 = 0x00;
 const IRP_MN_MOUNT_VOLUME: u8 = 0x01;
 const IRP_MN_VERIFY_VOLUME: u8 = 0x02;
+const IRP_MJ_PNP: u8 = 0x1b;
+const IRP_MN_QUERY_REMOVE_DEVICE: u8 = 0x01;
+const IRP_MN_REMOVE_DEVICE: u8 = 0x02;
 
 const FILE_OPEN: ULONG = 0x00000001;
 const FILE_DIRECTORY_FILE: ULONG = 0x00000001;
@@ -150,6 +154,8 @@ const FILE_SYSTEM: ULONG = 0x22;
 const STATUS_VOLUME_DISMOUNTED: NTSTATUS = 0xC000026Eu32 as i32;
 const STATUS_NOT_LOCKED: NTSTATUS = 0xC000002Au32 as i32;
 const STATUS_WRONG_VOLUME: NTSTATUS = 0xC0000012u32 as i32;
+const STATUS_NO_SUCH_DEVICE: NTSTATUS = 0xC000000Eu32 as i32;
+const STATUS_DEVICE_BUSY: NTSTATUS = 0x80000011u32 as i32;
 
 const FilePositionInformation: u32 = 14;
 const FileFsVolumeInformation: u32 = 1;
@@ -183,6 +189,7 @@ unsafe fn RawInitializeVcb(
 
     (*Vcb).TargetDeviceObject = TargetDeviceObject;
     (*Vcb).Vpb = Vpb;
+    ExInitializeRundownProtection(&raw mut (*Vcb).Requests);
 
     KeInitializeMutex(core::ptr::addr_of_mut!((*Vcb).Mutex), 0);
 
@@ -274,6 +281,9 @@ pub unsafe extern "system" fn RawCompletionRoutine(
     if (*Irp).PendingReturned != 0 {
         IoMarkIrpPending(Irp);
     }
+
+    // The disk's drivers are done with this request.
+    ExReleaseRundownProtection(&raw mut (*(Context as PVCB)).Requests);
     STATUS_SUCCESS
 }
 
@@ -401,14 +411,44 @@ unsafe fn RawReadWriteDeviceControl(
         return STATUS_SUCCESS;
     }
 
+    if ExAcquireRundownProtection(&raw mut (*Vcb).Requests) == 0 {
+        (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_NO_SUCH_DEVICE;
+        (*Irp).IoStatus.Information = 0;
+        IoCompleteRequest(Irp, IO_DISK_INCREMENT);
+        return STATUS_NO_SUCH_DEVICE;
+    }
+
     IoCopyCurrentIrpStackLocationToNext(Irp);
 
     (*IoGetNextIrpStackLocation(Irp)).Flags |= SL_OVERRIDE_VERIFY_VOLUME as u8;
 
-    IoSetCompletionRoutine(Irp, Some(RawCompletionRoutine), core::ptr::null_mut(), 1u8, 1u8, 1u8);
+    IoSetCompletionRoutine(Irp, Some(RawCompletionRoutine), Vcb as PVOID, 1u8, 1u8, 1u8);
 
     Status = IoCallDriver((*Vcb).TargetDeviceObject, Irp);
     Status
+}
+
+/// A mounted volume gets its disk's PnP requests in place of the disk (see
+/// PiIrpSendRemoveCheckVpb in pnpmgr) and passes them on to the disk's drivers. The C has no
+/// handler for them.
+unsafe fn RawPnp(Vcb: PVCB, Irp: PIRP, IoStackLocation: PIO_STACK_LOCATION) -> NTSTATUS {
+    match (*IoStackLocation).MinorFunction {
+        // The volume goes with its last handle, so somebody has the disk open.
+        IRP_MN_QUERY_REMOVE_DEVICE => {
+            (*Irp).IoStatus.__bindgen_anon_1.Status = STATUS_DEVICE_BUSY;
+            IoCompleteRequest(Irp, IO_DISK_INCREMENT);
+            return STATUS_DEVICE_BUSY;
+        }
+        // From here on every request fails in RawReadWriteDeviceControl. The volume itself
+        // stays until the last handle is closed; it holds a reference to the target device.
+        IRP_MN_REMOVE_DEVICE => {
+            ExWaitForRundownProtectionRelease(&raw mut (*Vcb).Requests);
+        }
+        _ => {}
+    }
+
+    IoSkipCurrentIrpStackLocation(Irp);
+    IoCallDriver((*Vcb).TargetDeviceObject, Irp)
 }
 
 unsafe fn RawMountVolume(IoStackLocation: PIO_STACK_LOCATION) -> NTSTATUS {
@@ -690,6 +730,20 @@ unsafe fn RawQueryFsSizeInfo(
     Buffer: PFILE_FS_SIZE_INFORMATION,
     Length: *mut ULONG,
 ) -> NTSTATUS {
+    if ExAcquireRundownProtection(&raw mut (*Vcb).Requests) == 0 {
+        *Length = 0;
+        return STATUS_NO_SUCH_DEVICE;
+    }
+    let Status = RawAskDiskForSize(Vcb, Buffer, Length);
+    ExReleaseRundownProtection(&raw mut (*Vcb).Requests);
+    Status
+}
+
+unsafe fn RawAskDiskForSize(
+    Vcb: PVCB,
+    Buffer: PFILE_FS_SIZE_INFORMATION,
+    Length: *mut ULONG,
+) -> NTSTATUS {
     let mut Irp: PIRP;
     let mut Event: _KEVENT = core::mem::zeroed();
     let mut Status: NTSTATUS;
@@ -965,6 +1019,9 @@ pub unsafe extern "system" fn RawDispatch(DeviceObject: PDEVICE_OBJECT, Irp: PIR
         IRP_MJ_READ | IRP_MJ_WRITE | IRP_MJ_DEVICE_CONTROL => {
             Status = RawReadWriteDeviceControl(Vcb, Irp, IoStackLocation);
         }
+        IRP_MJ_PNP => {
+            Status = RawPnp(Vcb, Irp, IoStackLocation);
+        }
         IRP_MJ_QUERY_INFORMATION => {
             Status = RawQueryInformation(Vcb, Irp, IoStackLocation);
         }
@@ -1127,6 +1184,7 @@ pub unsafe extern "system" fn RawFsDriverEntry(
     (*DriverObject).MajorFunction[IRP_MJ_QUERY_VOLUME_INFORMATION as usize] = Some(RawDispatch);
     (*DriverObject).MajorFunction[IRP_MJ_FILE_SYSTEM_CONTROL as usize] = Some(RawDispatch);
     (*DriverObject).MajorFunction[IRP_MJ_DEVICE_CONTROL as usize] = Some(RawDispatch);
+    (*DriverObject).MajorFunction[IRP_MJ_PNP as usize] = Some(RawDispatch);
 
     (*DriverObject).MajorFunction[IRP_MJ_SHUTDOWN as usize] = Some(RawShutdown);
     (*DriverObject).DriverUnload = Some(RawUnload);
