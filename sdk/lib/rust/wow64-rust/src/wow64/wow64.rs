@@ -1919,6 +1919,34 @@ pub unsafe extern "C" fn Wow64FreeThreadCpuArea() {
     RtlFreeHeap(Wow64pProcessHeap(), 0 as ULONG, *(CpuArea as *mut PVOID).offset(-(1 as isize)));
 }
 
+/// Frees the calling thread's 32-bit stack if its 32-bit TEB asks for it (kernel32's ExitThread does);
+/// the kernel frees only the stack named in the 64-bit TEB. Nothing may use the 32-bit stack afterwards,
+/// syscall arguments included.
+pub unsafe extern "C" fn Wow64FreeThreadStack32() {
+    let Teb32: PBYTE = Wow64pCurrentTeb32();
+    if Teb32.is_null() || *Teb32.add(TEB32_FREE_STACK_ON_TERMINATION) == 0 {
+        return;
+    }
+    let Deallocation = Teb32.add(TEB32_DEALLOCATION_STACK) as *mut ULONG;
+    let mut Base: PVOID = *Deallocation as ULONG_PTR as PVOID;
+    let mut Zero: SIZE_T = 0;
+    *Teb32.add(TEB32_FREE_STACK_ON_TERMINATION) = 0;
+    *Deallocation = 0;
+    if !Base.is_null() {
+        NtFreeVirtualMemory(
+            WOW64_CURRENT_PROCESS,
+            core::ptr::addr_of_mut!(Base),
+            core::ptr::addr_of_mut!(Zero),
+            MEM_RELEASE,
+        );
+    }
+}
+
+/// TEB32.DeallocationStack
+const TEB32_DEALLOCATION_STACK: usize = 0xE0C;
+/// TEB32.FreeStackOnTermination, 0x1F below TlsExpansionSlots (0xF94)
+const TEB32_FREE_STACK_ON_TERMINATION: usize = 0xF75;
+
 unsafe extern "C" fn Wow64pInitStartContext(Ctx: *mut WOW64_CONTEXT, Eip: ULONG, Esp: ULONG) {
     let mut XSave: PBYTE = core::ptr::null_mut();
     let mut i: ULONG;

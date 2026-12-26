@@ -1341,10 +1341,6 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
 
     drop(loader);
 
-    if !(*Teb).TlsExpansionSlots.is_null() {
-        RtlFreeHeap(RtlGetProcessHeap(), 0, (*Teb).TlsExpansionSlots as PVOID);
-    }
-
     if !(*Teb).FlsData.is_null() {
         let mut n: ULONG;
         let FlsHighIndex: ULONG;
@@ -1379,7 +1375,11 @@ pub unsafe extern "system" fn LdrShutdownThread() -> NTSTATUS {
         (*Teb).FlsData = core::ptr::null_mut();
     }
 
-    // Last: the FLS callbacks above may still read the thread's thread-locals.
+    // Last: the FLS callbacks above may still use the thread's TLS slots and thread-locals.
+    let slots = core::mem::replace(&mut (*Teb).TlsExpansionSlots, core::ptr::null_mut());
+    if !slots.is_null() {
+        RtlFreeHeap(RtlGetProcessHeap(), 0, slots as PVOID);
+    }
     let loader = super::enter_loader_section(false);
     LdrpFreeTls();
     drop(loader);

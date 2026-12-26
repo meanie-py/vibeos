@@ -44,16 +44,18 @@ static DWORD WINAPI parked(LPVOID p) { (void)p; report("parked thread"); SetEven
 
 /* A second DLL with thread-locals: the same file under another name. */
 static get_t held; static set_t held_set;
-static volatile LONG stop, started, wrong, called, wrong_at_end, killed;
-static DWORD fls;
-static VOID WINAPI at_end(PVOID p) { (void)p; if (held() != 1) InterlockedIncrement(&wrong_at_end); InterlockedIncrement(&called); }
+static volatile LONG stop, started, wrong, called, wrong_at_end, killed, upper_wrong, not_started;
+static DWORD fls, upper; /* upper: a TlsAlloc slot of 64 or higher, which lives on the heap */
+static VOID WINAPI at_end(PVOID p) { (void)p; if (held() != 1) InterlockedIncrement(&wrong_at_end);
+    if (TlsGetValue(upper) != &upper) InterlockedIncrement(&upper_wrong);
+    InterlockedIncrement(&called); }
 static DWORD WINAPI brief(LPVOID p)
 {
     (void)p;
     if (held() != 42) InterlockedIncrement(&wrong);
     held_set(1); Sleep(0);
     if (held() != 1) InterlockedIncrement(&wrong);
-    FlsSetValue(fls, &fls);
+    TlsSetValue(upper, &upper); FlsSetValue(fls, &fls);
     return 0;
 }
 /* Free commit goes to stderr: a leak shows as a drop from round to round. */
@@ -74,7 +76,7 @@ static DWORD WINAPI killer(LPVOID p)
     while (!stop && killed < KILLS)
     {
         HANDLE t = CreateThread(NULL, 65536, victim, ready, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
-        if (!t) { InterlockedIncrement(&wrong); break; }
+        if (!t) { InterlockedIncrement(&not_started); break; }
         WaitForSingleObject(ready, INFINITE); TerminateThread(t, 9);
         WaitForSingleObject(t, INFINITE); CloseHandle(t);
         InterlockedIncrement(&killed);
@@ -88,7 +90,7 @@ static DWORD WINAPI starter(LPVOID p)
     while (!stop)
     {
         HANDLE t = CreateThread(NULL, 0, brief, NULL, 0, NULL);
-        if (!t) { InterlockedIncrement(&wrong); break; }
+        if (!t) { InterlockedIncrement(&not_started); break; }
         WaitForSingleObject(t, INFINITE); CloseHandle(t);
         InterlockedIncrement(&started);
     }
@@ -101,7 +103,7 @@ static void churn(const char *path, BOOL kill)
     m = CopyFileA(path, copy, FALSE) ? LoadLibraryA(copy) : NULL;
     if (!m) { printf("[TLSPROBE] churn: no second DLL, err=%lu\n", GetLastError()); return; }
     held = (get_t)GetProcAddress(m, "tls_get"); held_set = (set_t)GetProcAddress(m, "tls_set");
-    stop = started = wrong = called = wrong_at_end = killed = 0;
+    stop = started = wrong = called = wrong_at_end = killed = upper_wrong = not_started = 0;
     for (i = 0; i < 3; i++) t[i] = CreateThread(NULL, 0, starter, NULL, 0, NULL);
     if (kill) t[3] = CreateThread(NULL, 0, killer, NULL, 0, NULL);
     for (n = 0; GetTickCount() - begin < 20000; n++)
@@ -117,8 +119,8 @@ static void churn(const char *path, BOOL kill)
     fprintf(stderr, "[TLSPROBE] churn in 20 s: %d loads, %ld threads, %ld callbacks, %ld killed\n", n, started, called, killed);
     printf("[TLSPROBE] %s: loads %s, %d bad; threads %s, %ld wrong; DLL %s\n", kill ? "churn with kills" : "churn", n > 20 ? "over 20" : "too few", bad,
            started > 20 ? "over 20" : "too few", wrong, GetModuleHandleA("tlsdll.dll") ? "still loaded" : "gone");
-    printf("[TLSPROBE] %s: FLS callbacks %s, %ld wrong; killed %s\n", kill ? "churn with kills" : "churn",
-           called > 20 ? "over 20" : "too few", wrong_at_end, kill ? (killed == KILLS ? "40" : "too few") : "none");
+    printf("[TLSPROBE] %s: FLS callbacks %s, %ld wrong, upper slot %ld wrong; killed %s; %ld threads not started\n", kill ? "churn with kills" : "churn",
+           called > 20 ? "over 20" : "too few", wrong_at_end, upper_wrong, kill ? (killed == KILLS ? "40" : "too few") : "none", not_started);
 }
 
 /* Every first load of a DLL walks all threads, whether or not DLLs are unloaded. */
@@ -131,7 +133,7 @@ static void pile(const char *path, BOOL kill)
     m = CopyFileA(path, copy, FALSE) ? LoadLibraryA(copy) : NULL;
     if (!m) { printf("[TLSPROBE] pile: no first DLL, err=%lu\n", GetLastError()); return; }
     held = (get_t)GetProcAddress(m, "tls_get"); held_set = (set_t)GetProcAddress(m, "tls_set");
-    stop = started = wrong = called = wrong_at_end = killed = 0;
+    stop = started = wrong = called = wrong_at_end = killed = upper_wrong = not_started = 0;
     if (!kill) fls = FlsAlloc(at_end);
     memory("before pile");
     for (i = 0; i < count; i++) t[i] = CreateThread(NULL, 0, i < 3 ? starter : killer, NULL, 0, NULL);
@@ -146,7 +148,7 @@ static void pile(const char *path, BOOL kill)
     stop = 1; WaitForMultipleObjects(count, t, TRUE, INFINITE);
     memory(kill ? "after pile with kills" : "after pile");
     fprintf(stderr, "[TLSPROBE] pile: %d loads, %ld threads, %ld callbacks, %ld killed\n", n, started, called, killed);
-    printf("[TLSPROBE] %s: %d loads, %d bad; threads %ld wrong; FLS callbacks %ld wrong\n", kill ? "pile with kills" : "pile", n, bad, wrong, wrong_at_end);
+    printf("[TLSPROBE] %s: %d loads, %d bad; threads %ld wrong, %ld not started; FLS callbacks %ld wrong, upper slot %ld wrong\n", kill ? "pile with kills" : "pile", n, bad, wrong, not_started, wrong_at_end, upper_wrong);
 }
 
 int main(int argc, char **argv)
@@ -154,6 +156,7 @@ int main(int argc, char **argv)
     char path[MAX_PATH]; HANDLE t, p; DWORD code = 0; int i;
     (void)argc;
     setvbuf(stdout, NULL, _IONBF, 0);
+    do upper = TlsAlloc(); while (upper < 64);
     lstrcpynA(path, argv[0], MAX_PATH);
     *strrchr(path, '\\') = 0; lstrcatA(path, "\\tlsdll.dll");
     go = CreateEventA(NULL, TRUE, FALSE, NULL); done = CreateEventA(NULL, TRUE, FALSE, NULL);
