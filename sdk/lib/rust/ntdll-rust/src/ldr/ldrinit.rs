@@ -1479,14 +1479,12 @@ pub unsafe extern "system" fn LdrpAllocateTls() -> NTSTATUS {
     let mut TlsData: *mut LDRP_TLS_DATA;
     let TlsVector: *mut PVOID;
 
-    if LdrpNumberOfTlsEntries == 0 {
-        return STATUS_SUCCESS;
-    }
-
+    // Also without any TLS module, one empty slot: a vector is how tlsdyn's walk knows a thread
+    // that has started and not yet left the loader.
     TlsVector = RtlAllocateHeap(
         RtlGetProcessHeap(),
-        0,
-        (LdrpNumberOfTlsEntries as SIZE_T) * core::mem::size_of::<PVOID>() as SIZE_T,
+        HEAP_ZERO_MEMORY,
+        (LdrpNumberOfTlsEntries.max(1) as SIZE_T) * core::mem::size_of::<PVOID>() as SIZE_T,
     ) as *mut PVOID;
     if TlsVector.is_null() {
         return STATUS_NO_MEMORY;
@@ -1531,6 +1529,8 @@ pub unsafe extern "system" fn LdrpFreeTls() {
         }
     }
 
+    // Cleared before the free: this thread still shows up in tlsdyn's walks until it has ended.
+    (*Teb).ThreadLocalStoragePointer = core::ptr::null_mut();
     RtlFreeHeap(RtlGetProcessHeap(), 0, TlsVector as *mut core::ffi::c_void);
 }
 #[no_mangle]
