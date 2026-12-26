@@ -339,17 +339,37 @@ static void rounding(void)
         GetViewportExtEx(a, &s);
         is("isotropic viewport extent y", s.cy, i == 103 ? -275 : i == 104 ? -277 : i == 105 ? -280 : -283);
     }
+    /* Each read of the extents that were set shrinks them, until they are used. */
+    for (i = 0; i < 2; i++)
     {
         POINT p = { 30000, 30000 };
         SetWindowExtEx(a, 1, 200, NULL);
         SetViewportExtEx(a, 100, 1, NULL);
+        if (i)
+        {
+            GetViewportExtEx(a, &s);
+            is("isotropic without a width: extent y", s.cy, 1);
+        }
         LPtoDP(a, &p, 1);
-        is("isotropic without a width: x", p.x, 0);
-        is("isotropic without a width: y", p.y, 0);
+        is(i ? "after a read: x" : "not read: x", p.x, 0);
+        is(i ? "after a read: y" : "not read: y", p.y, i ? 0 : 150);
         p.x = p.y = 150;
-        is("isotropic without a width: DPtoLP", DPtoLP(a, &p, 1), 0);
-        is("isotropic without a width: the point", p.x, 150);
+        is("DPtoLP without a width", DPtoLP(a, &p, 1), 0);
+        is("the point stays", p.x, 150);
     }
+    SetWindowExtEx(a, 13, 17, NULL);
+    SetViewportExtEx(a, 1100, 500, NULL);
+    is("scale an isotropic viewport", ScaleViewportExtEx(a, 1, 1, 5, 2, &s), 1);
+    is("the extent as it was set", s.cx, 1100);
+    GetViewportExtEx(a, &s);
+    is("scaled extent x", s.cx, 956);
+    is("scaled extent y", s.cy, 1250);
+    SetWindowExtEx(a, 1000, 3, NULL);
+    SetViewportExtEx(a, 7, 7, NULL);
+    GetViewportExtEx(a, &s);
+    GetViewportExtEx(a, &s);
+    is("without a height: extent x", s.cx, 7);
+    is("without a height: extent y", s.cy, 0);
     {
         XFORM x = { 1, .9999999f, 1.0000001f, 1, 0, 0 }, small = { 1.17549435e-38f, 0, 0, 1.17549435e-38f, 0, 0 };
         is("a transform of a line", SetWorldTransform(a, &x), 0);
