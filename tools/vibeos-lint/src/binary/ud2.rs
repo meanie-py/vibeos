@@ -336,7 +336,7 @@ fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) 
             }
             continue;
         }
-        let expected = if driver {
+        let expected = if driver || arch != "arm64" {
             prev_fast
                 || prev_call.as_deref().is_some_and(|s| never_returns(s, arch))
                 || may_trap(&current, arch)
@@ -344,12 +344,8 @@ fn facts(lines: impl Iterator<Item = String>, arch: &str, binary: Option<&str>) 
                     && (has_any(&current, EXPECTED_UD2)
                         || has_any(&current, EXPECTED_SPIN)
                         || EXPECTED_SPIN_EXACT.contains(&current.as_str())))
-        } else if arch == "arm64" {
-            has_any(&current, EXPECTED_SPIN) || EXPECTED_SPIN_EXACT.contains(&current.as_str())
         } else {
-            // Kernel x86 is intentionally narrow: only named unreachable stubs and an
-            // immediately preceding int $0x29 are trusted here.
-            has_any(&current, EXPECTED_UD2) || prev_fast
+            has_any(&current, EXPECTED_SPIN) || EXPECTED_SPIN_EXACT.contains(&current.as_str())
         };
         let known = binary.is_some_and(|b| {
             let name = callee_name(&current, arch);
@@ -519,9 +515,19 @@ fn scan_one(
     path: &Path,
     arch: &str,
 ) -> Result<Vec<Value>, String> {
-    let listing = objdump(ctx, tool, path, "objdump failed")?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let mut found = facts(listing.lines().map(str::to_string), arch, Some(&name));
+    judge(ctx, tool, path, arch, Some(&name))
+}
+/// The traps of one image; `binary` is None for the kernel.
+fn judge(
+    ctx: &BinaryContext,
+    tool: &str,
+    path: &Path,
+    arch: &str,
+    binary: Option<&str>,
+) -> Result<Vec<Value>, String> {
+    let listing = objdump(ctx, tool, path, "objdump failed")?;
+    let mut found = facts(listing.lines().map(str::to_string), arch, binary);
     if arch != "arm64" && found.iter().any(|f| f["expected"] != true) {
         let image = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let dead = unreachable_traps(&listing, &image, arch);
@@ -584,8 +590,7 @@ fn kernel_facts(
 ) -> Result<Value, String> {
     let params = json!({"path": kernel, "tool": obj, "arch": arch});
     ctx.memo("scan_ud2:kernel", identity, &params, || {
-        let text = objdump(ctx, obj, kernel, "objdump failed")?;
-        Ok(json!(facts(text.lines().map(str::to_string), arch, None)))
+        Ok(json!(judge(ctx, obj, kernel, arch, None)?))
     })
 }
 fn find_rust_binaries(
@@ -848,7 +853,7 @@ mod tests {
     }
     #[test]
     fn x86_expected_and_unexpected_ud2() {
-        let input="0046b350 <_panic_cold>:\n  46b350: 0f 0b ud2\n0046b360 <MmBad>:\n  46b360: 0f 0b ud2\n";
+        let input="0046b350 <__ZN4core4hint21unreachable_unchecked17h0123456789abcdefE>:\n  46b350: 0f 0b ud2\n0046b360 <MmBad>:\n  46b360: 0f 0b ud2\n";
         let f = facts(input.lines().map(str::to_owned), "i386", None);
         assert_eq!(f.len(), 2);
         assert_eq!(f[0]["expected"], true);
@@ -1054,26 +1059,16 @@ mod tests {
         assert_eq!(f[0]["expected"], true);
     }
     #[test]
-    fn kernel_x86_does_not_inherit_driver_allowances() {
-        let input = "0001 <___udivti3>:\n  1: 0f 0b ud2\n0002 <Bad>:\n  2: e8 00 call 3 <KeBugCheck>\n  7: 0f 0b ud2\n";
-        let kernel = facts(input.lines().map(str::to_owned), "i386", None);
-        let driver = facts(input.lines().map(str::to_owned), "i386", Some("x.sys"));
-        assert_eq!(
-            kernel
+    fn the_x86_kernel_is_judged_like_every_other_image() {
+        let input = "0001 <___udivti3>:\n  1: 0f 0b ud2\n0002 <Good>:\n  2: e8 00 call 3 <KeBugCheck>\n  7: 0f 0b ud2\n0009 <Bad>:\n  9: e8 00 call 3 <KeBugCheckLater>\n  e: 0f 0b ud2\n";
+        for binary in [None, Some("x.sys")] {
+            let judged: Vec<_> = facts(input.lines().map(str::to_owned), "i386", binary)
                 .iter()
-                .map(|f| f["expected"].as_bool().unwrap())
-                .collect::<Vec<_>>(),
-            vec![false, false]
-        );
-        assert_eq!(
-            driver
-                .iter()
-                .map(|f| f["expected"].as_bool().unwrap())
-                .collect::<Vec<_>>(),
-            vec![false, true] // a name alone allows nothing
-        );
+                .map(|f| f["expected"] == true)
+                .collect();
+            assert_eq!(judged, [false, true, false], "{binary:?}"); // a name alone allows nothing
+        }
     }
-
     #[test]
     fn arm64_kernel_and_driver_have_distinct_allow_sets() {
         let input = "0001 <abort>:\n    1: d503201f b 0x1\n";
