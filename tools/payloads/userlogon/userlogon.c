@@ -7,7 +7,9 @@
  *   userlogon admin   started by "user": says who it runs as, by its exit code
  */
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
+#include <winternl.h>
 #include <commctrl.h>
 #include <iphlpapi.h>
 #include <lm.h>
@@ -76,6 +78,42 @@ static void folders(void)
     }
 }
 
+/* Only an administrator may change the configuration. The change is one that netstack accepts and
+ * that has no effect, so what counts is whether it gets there. */
+static void configuration(BOOL may)
+{
+    BYTE request[64] = { 0 }; /* TCP_REQUEST_SET_INFORMATION_EX */
+    MIB_IPFORWARDROW route = { 0 };
+    OBJECT_ATTRIBUTES attributes;
+    UNICODE_STRING name;
+    IO_STATUS_BLOCK io;
+    HANDLE device;
+    DWORD refused = may ? 0 : 0xc0000022;
+    LONG status;
+
+    RtlInitUnicodeString(&name, L"\\Device\\Tcp");
+    InitializeObjectAttributes(&attributes, &name, OBJ_CASE_INSENSITIVE, NULL, NULL);
+    status = NtOpenFile(&device, FILE_WRITE_DATA | SYNCHRONIZE, &attributes, &io, 3, 0x20);
+    check("opening the transport for changes, status", status, refused);
+    if (!status)
+    {
+        status = NtDeviceIoControlFile(device, NULL, NULL, NULL, &io, 0x128004, request, sizeof request, NULL, 0);
+        check("a change, status", status, 0);
+        CloseHandle(device);
+    }
+    status = NtOpenFile(&device, SYNCHRONIZE, &attributes, &io, 3, 0x20);
+    check("opening it for queries, status", status, 0);
+    if (!status)
+    {
+        status = NtDeviceIoControlFile(device, NULL, NULL, NULL, &io, 0x128004, request, sizeof request, NULL, 0);
+        check("a change through that handle, status", status, 0xc0000022);
+        CloseHandle(device);
+    }
+    /* An administrator's fails too, for another reason (roadmap, "Setting a route"). */
+    if (!may)
+        check("setting a route, error", CreateIpForwardEntry(&route), refused);
+}
+
 /* What Winsock and the list of adapters say; also run by the administrator, to compare. */
 static void network(void)
 {
@@ -85,19 +123,20 @@ static void network(void)
 
     WSADATA data;
     struct sockaddr_in address = { AF_INET };
+    int ttl = 64;
     SOCKET s;
 
     check("starting Winsock, error", WSAStartup(MAKEWORD(2, 2), &data), 0);
     s = socket(AF_INET, SOCK_DGRAM, 0);
     check("a socket, error", s == INVALID_SOCKET ? WSAGetLastError() : 0, 0);
-    /* These two are not counted: an ordinary user is refused so far (roadmap). */
-    error = bind(s, (struct sockaddr *)&address, sizeof address) ? WSAGetLastError() : 0;
-    say("binding it: error %lu", error);
+    check("binding it, error", bind(s, (struct sockaddr *)&address, sizeof address) ? WSAGetLastError() : 0, 0);
+    /* Only that it is accepted: no option reaches the connection so far (roadmap). */
+    check("an option of a bound socket is accepted, error", setsockopt(s, IPPROTO_IP, IP_TTL, (char *)&ttl, sizeof ttl) ? WSAGetLastError() : 0, 0);
     closesocket(s);
     error = GetAdaptersInfo(adapter, &size);
-    say("the list of network adapters: error %lu", error);
+    check("the list of network adapters, error", error, 0);
     for (; !error && adapter; adapter = adapter->Next)
-        say("adapter \"%s\" address %s dhcp %u", adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
+        say("adapter %s \"%s\" address %s dhcp %u", adapter->AdapterName, adapter->Description, adapter->IpAddressList.IpAddress.String, adapter->DhcpEnabled);
 }
 
 /* ---- setup ---- */
@@ -144,6 +183,7 @@ static void setup(void)
     check("setup runs as an administrator", is_admin(), TRUE);
     folders();
     network();
+    configuration(TRUE);
     add_user(user, DOMAIN_ALIAS_RID_USERS);
     add_user(admin, DOMAIN_ALIAS_RID_ADMINS);
     set_value(WINLOGON, L"AutoAdminLogon", L"1");
@@ -340,20 +380,44 @@ static void desktop(void)
     Sleep(1000);
 }
 
-/* Opens a page of the control panel as a click does. It stays open for the picture at the end. */
-static void open_page(const char *program, const char *arguments)
+static BOOL CALLBACK find_list(HWND window, LPARAM result)
 {
-    int before = windows(), after = before, i;
+    char class[60] = "";
+
+    GetClassNameA(window, class, sizeof class);
+    if (strcmp(class, "SysListView32"))
+        return TRUE;
+    *(HWND *)result = window;
+    return FALSE;
+}
+
+/* Starts a program as a click does, and waits for its window by class and title. `least` is
+ * how many items its list must show, -1 for a window without one. The windows stay open for the
+ * picture at the end. */
+static void open_page(const char *program, const char *arguments, const char *class, const char *title, int least)
+{
     INT_PTR result = (INT_PTR)ShellExecuteA(NULL, NULL, program, arguments, NULL, SW_SHOWNORMAL);
+    HWND window = NULL, list = NULL;
+    int i, items = 0;
 
     say("starting %s %s: %d", program, arguments ? arguments : "", (int)result);
     failures += result <= 32;
-    for (i = 0; i < 20 && after <= before; i++)
+    for (i = 0; i < 60; i++)
     {
+        window = FindWindowA(class, title);
+        if (window && least >= 0)
+            EnumChildWindows(window, find_list, (LPARAM)&list);
+        items = list ? (int)SendMessageA(list, LVM_GETITEMCOUNT, 0, 0) : 0;
+        if (window && items >= least)
+            break;
         Sleep(1000);
-        after = windows();
     }
-    check("it opened a window", after > before, TRUE);
+    say("after %d s, %d items", i, items);
+    if (!window)
+        windows();
+    check("its window opened", window != NULL, TRUE);
+    if (least > 0)
+        check("the window lists something", items > 0, TRUE);
 }
 
 static void as_admin(void)
@@ -436,10 +500,12 @@ int main(int argc, char **argv)
     may_do();
     printers();
     network();
+    configuration(FALSE);
     as_admin();
-    open_page("notepad.exe", NULL);
-    open_page("control.exe", "printers");
-    open_page("ncpa.cpl", NULL);
+    open_page("notepad.exe", NULL, "Notepad", NULL, -1);
+    open_page("control.exe", "printers", "CabinetWClass", "Printers", 1);
+    /* 0: the list is empty for an administrator too (roadmap, "netshell lists no connections"). */
+    open_page("ncpa.cpl", NULL, "CabinetWClass", "Network Connections", 0);
     say("done VERDICT=%s (%d failures)", failures ? "FAIL" : "PASS", failures);
     return failures;
 }
