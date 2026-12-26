@@ -651,7 +651,7 @@ pub(crate) fn clone_file(src: &fs::File, dst: &Path) -> Result<bool> {
     drop(new);
     fs::remove_file(dst)?;
     static SAID: std::sync::Once = std::sync::Once::new();
-    SAID.call_once(|| eprintln!("cell-cache: {} does not share disk blocks with the cache ({why}): copied", dst.display()));
+    SAID.call_once(|| eprintln!("{} cannot share disk blocks with its source ({why}): copied", dst.display()));
     Ok(false)
 }
 
