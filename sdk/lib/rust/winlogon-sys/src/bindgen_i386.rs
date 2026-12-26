@@ -14942,7 +14942,7 @@ pub struct _IMAGE_SYMBOL {
 pub union _IMAGE_SYMBOL__bindgen_ty_1 {
     pub ShortName: [BYTE; 8usize],
     pub Name: _IMAGE_SYMBOL__bindgen_ty_1__bindgen_ty_1,
-    pub LongName: [PBYTE; 2usize],
+    pub LongName: [DWORD; 2usize],
 }
 #[repr(C, packed(2))]
 #[derive(Debug, Copy, Clone)]

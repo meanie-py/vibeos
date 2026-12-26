@@ -261,7 +261,7 @@ const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_ROM_OPTIONAL_HEAD
 const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_RUNTIME_FUNCTION_ENTRY>() == 12);
 const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_SECTION_HEADER>() == 40);
 const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_SEPARATE_DEBUG_HEADER>() == 48);
-const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_SYMBOL>() == 26);
+const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_SYMBOL>() == 18);
 const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_THUNK_DATA32>() == 4);
 const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_THUNK_DATA64>() == 8);
 const _: () = assert!(::core::mem::size_of::<super::nt::_IMAGE_TLS_DIRECTORY32>() == 24);
