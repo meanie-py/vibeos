@@ -4,57 +4,9 @@ pub static RUSTCONV_WSTR_96A296D224F2: [u16; 1] = [0x0000u16];
 pub static RUSTCONV_WSTR_E8A4B2EE7EDE: [u16; 2] = [0x002Au16, 0x0000];
 
 use core::ffi::c_void;
+use setup_cab::{part, text_end, unpack, Damaged, Packing, Place, BLOCK};
 
 // ---- file-scope preamble (translated) ----
-// @c2rust file-scope data (compiler-exact tables/statics)
-static mut RawCodec: CAB_CODEC =
-    _CAB_CODEC {
-        Uncompress: Some(
-            RawCodecUncompress
-                as unsafe extern "C" fn(PCAB_CODEC, PVOID, PVOID, PLONG, PLONG) -> ULONG,
-        ),
-        ZStream: z_stream_s {
-            next_in: ::core::ptr::null::<Bytef>() as *mut Bytef,
-            avail_in: 0,
-            total_in: 0,
-            next_out: ::core::ptr::null::<Bytef>() as *mut Bytef,
-            avail_out: 0,
-            total_out: 0,
-            msg: ::core::ptr::null::<::core::ffi::c_char>() as *mut ::core::ffi::c_char,
-            state: ::core::ptr::null::<internal_state>() as *mut internal_state,
-            zalloc: None,
-            zfree: None,
-            opaque: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
-            data_type: 0,
-            adler: 0,
-            reserved: 0,
-        },
-    };
-
-static mut MSZipCodec: CAB_CODEC =
-    _CAB_CODEC {
-        Uncompress: Some(
-            MSZipCodecUncompress
-                as unsafe extern "C" fn(PCAB_CODEC, PVOID, PVOID, PLONG, PLONG) -> ULONG,
-        ),
-        ZStream: z_stream_s {
-            next_in: ::core::ptr::null::<Bytef>() as *mut Bytef,
-            avail_in: 0,
-            total_in: 0,
-            next_out: ::core::ptr::null::<Bytef>() as *mut Bytef,
-            avail_out: 0,
-            total_out: 0,
-            msg: ::core::ptr::null::<::core::ffi::c_char>() as *mut ::core::ffi::c_char,
-            state: ::core::ptr::null::<internal_state>() as *mut internal_state,
-            zalloc: None,
-            zfree: None,
-            opaque: ::core::ptr::null::<::core::ffi::c_void>() as *mut ::core::ffi::c_void,
-            data_type: 0,
-            adler: 0,
-            reserved: 0,
-        },
-    };
-
 pub const SEEK_BEGIN: i32 = 0;
 pub const SEEK_CURRENT: i32 = 1;
 pub const SEEK_END: i32 = 2;
@@ -105,99 +57,44 @@ pub type CFFOLDER = _CFFOLDER;
 pub type CFFILE = _CFFILE;
 pub type CFDATA = _CFDATA;
 pub const MSZIP_MAGIC: u16 = 0x4B43;
-#[no_mangle]
-pub unsafe extern "C" fn RawCodecUncompress(
-    Codec: PCAB_CODEC,
-    OutputBuffer: PVOID,
-    InputBuffer: PVOID,
-    InputLength: PLONG,
-    OutputLength: PLONG,
-) -> ULONG {
-    let mut Len: LONG = min(abs(*InputLength), abs(*OutputLength));
 
-    memcpy(OutputBuffer, InputBuffer, (Len) as usize);
-    *OutputLength = Len;
-    *InputLength = Len;
-
-    return CS_SUCCESS;
+unsafe extern "C" fn MSZipAlloc(_opaque: *mut c_void, items: u32, size: u32) -> *mut c_void {
+    let Some(bytes) = items.checked_mul(size) else {
+        return core::ptr::null_mut();
+    };
+    RtlAllocateHeap(ProcessHeap, 0, bytes as SIZE_T)
 }
-#[no_mangle]
-pub unsafe extern "C" fn MSZipCodecUncompress(
-    Codec: *mut CAB_CODEC,
-    OutputBuffer: *mut core::ffi::c_void,
-    InputBuffer: *mut core::ffi::c_void,
-    InputLength: *mut i32,
-    OutputLength: *mut i32,
-) -> u32 {
-    let mut Magic: u16;
-    let mut Status: i32;
-    // The bytes before the deflate data that this call uses up as well.
-    let mut Header: i32 = 0;
 
-    if *InputLength > 0 {
-        Magic = *(InputBuffer as *mut u16);
-
-        if Magic != MSZIP_MAGIC {
-            return CS_BADSTREAM;
-        }
-
-        (*Codec).ZStream.next_in = (InputBuffer as *mut u8).add(2 as usize);
-        (*Codec).ZStream.avail_in = (*InputLength - 2) as u32;
-        (*Codec).ZStream.next_out = OutputBuffer as *mut u8;
-        (*Codec).ZStream.avail_out = (abs(*OutputLength)) as u32;
-
-        Status = inflateInit2(&mut (*Codec).ZStream, -MAX_WBITS);
-        if (Status) as u32 != Z_OK {
-            return CS_BADSTREAM;
-        }
-        Header = 2;
-    } else {
-        (*Codec).ZStream.avail_in = -*InputLength as u32;
-        (*Codec).ZStream.next_in = InputBuffer as *mut u8;
-        (*Codec).ZStream.next_out = OutputBuffer as *mut u8;
-        (*Codec).ZStream.avail_out = (abs(*OutputLength)) as u32;
-    }
-
-    // Count what this call reads and writes from avail_in and avail_out. The C sets total_in and
-    // total_out to 0 before each call and reads them back, but they belong to the library:
-    // zlib-rs keeps its own count of the whole stream and stores that in total_out.
-    let AvailIn: u32 = (*Codec).ZStream.avail_in;
-    let AvailOut: u32 = (*Codec).ZStream.avail_out;
-    Status = inflate(&mut (*Codec).ZStream, (Z_SYNC_FLUSH) as i32);
-    if (Status) as u32 != Z_OK && (Status) as u32 != Z_STREAM_END {
-        if Status == Z_MEM_ERROR {
-            return CS_NOMEMORY;
-        }
-        return CS_BADSTREAM;
-    }
-
-    if *OutputLength > 0 {
-        Status = inflateEnd(&mut (*Codec).ZStream);
-        if (Status) as u32 != Z_OK {
-            return CS_BADSTREAM;
-        }
-    }
-
-    *InputLength = Header + (AvailIn - (*Codec).ZStream.avail_in) as i32;
-    *OutputLength = (AvailOut - (*Codec).ZStream.avail_out) as i32;
-
-    return CS_SUCCESS;
-}
-#[no_mangle]
-pub unsafe extern "C" fn MSZipAlloc(
-    opaque: *mut core::ffi::c_void,
-    items: u32,
-    size: u32,
-) -> *mut core::ffi::c_void {
-    return RtlAllocateHeap(
-        ProcessHeap,
-        0,
-        (items.wrapping_mul(size)) as SIZE_T,
-    );
-}
-#[no_mangle]
-pub unsafe extern "C" fn MSZipFree(opaque: *mut core::ffi::c_void, address: *mut core::ffi::c_void) {
+unsafe extern "C" fn MSZipFree(_opaque: *mut c_void, address: *mut c_void) {
     RtlFreeHeap(ProcessHeap, 0, address);
+}
+
+/// One deflate stream from `input` into `output`: how many bytes it wrote, if it was whole.
+/// `Err` when there is no memory.
+fn inflate_block(input: &[u8], output: &mut [u8]) -> Result<Option<usize>, ()> {
+    // SAFETY: zlib gets the two slices with their lengths, and a stream that nothing else uses.
+    unsafe {
+        let mut stream: z_stream_s = core::mem::zeroed();
+        stream.zalloc = Some(MSZipAlloc);
+        stream.zfree = Some(MSZipFree);
+        stream.next_in = input.as_ptr() as *mut u8;
+        stream.avail_in = input.len() as u32;
+        stream.next_out = output.as_mut_ptr();
+        stream.avail_out = output.len() as u32;
+        if inflateInit2(&mut stream, -MAX_WBITS) as u32 != Z_OK {
+            return Err(());
+        }
+        let status = inflate(&mut stream, Z_FINISH as i32);
+        inflateEnd(&mut stream);
+        // Not from total_out, which belongs to the library.
+        let wrote = output.len() - stream.avail_out as usize;
+        Ok((status as u32 == Z_STREAM_END).then_some(wrote))
+    }
+}
+
+/// The open cabinet's bytes.
+unsafe fn cabinet_bytes<'a>(CabinetContext: PCABINET_CONTEXT) -> &'a [u8] {
+    core::slice::from_raw_parts((*CabinetContext).FileBuffer, (*CabinetContext).FileSize as usize)
 }
 
 unsafe extern "C" fn ConvertSystemTimeToFileTime(
@@ -368,9 +265,6 @@ pub unsafe extern "C" fn CabinetInitialize(CabinetContext: PCABINET_CONTEXT) {
     (*CabinetContext).FileOpen = (FALSE) as i32;
     wcscpy((*CabinetContext).DestPath.as_mut_ptr(), RUSTCONV_WSTR_96A296D224F2.as_ptr());
 
-    (*CabinetContext).CodecSelected = (FALSE) as i32;
-    CabinetSelectCodec(CabinetContext, CAB_CODEC_RAW);
-
     (*CabinetContext).OverwriteHandler = None;
     (*CabinetContext).ExtractHandler = None;
     (*CabinetContext).DiskChangeHandler = None;
@@ -507,7 +401,7 @@ pub unsafe extern "C" fn CabinetOpen(CabinetContext: PCABINET_CONTEXT) -> ULONG 
         || (*(*CabinetContext).PCABHeader).FileCount == 0
         || (*(*CabinetContext).PCABHeader).FileTableOffset < core::mem::size_of::<CFHEADER>() as u32
     {
-        CloseCabinet(CabinetContext);
+        CabinetClose(CabinetContext);
         return CAB_STATUS_INVALID_CAB;
     }
 
@@ -644,6 +538,14 @@ pub unsafe extern "C" fn CabinetFindNext(
         if (*Search).File.is_null() {
             break;
         }
+        // An entry and its name lie inside the cabinet.
+        let cabinet = cabinet_bytes(CabinetContext);
+        let entry = ((*Search).File as usize).wrapping_sub(cabinet.as_ptr() as usize);
+        let name = core::mem::offset_of!(CFFILE, FileName);
+        if part(cabinet, entry, name).is_none() || text_end(cabinet, entry + name).is_none() {
+            (*Search).File = core::ptr::null_mut();
+            return CAB_STATUS_INVALID_CAB;
+        }
         if (*(*Search).File).FolderIndex == 0xFFFD
             || (*(*Search).File).FolderIndex == 0xFFFF
         {
@@ -703,15 +605,10 @@ pub unsafe extern "C" fn CabinetFindNextFileSequential(CabinetContext: PCABINET_
 
 #[no_mangle]
 pub unsafe extern "C" fn CabinetExtractFile(CabinetContext: PCABINET_CONTEXT, Search: PCAB_SEARCH) -> ULONG {
-    let mut Size: ULONG = 0;
-    let mut CurrentOffset: ULONG = 0;
-    let mut CurrentBuffer: PUCHAR = core::ptr::null_mut();
-    let mut RemainingBlock: LONG = 0;
     let mut DestFile: HANDLE = core::ptr::null_mut();
     let mut DestFileSection: HANDLE = core::ptr::null_mut();
     let mut DestFileBuffer: PVOID = core::ptr::null_mut();
     let mut CurrentDestBuffer: PVOID = core::ptr::null_mut();
-    let mut CFData: PCFDATA = core::ptr::null_mut();
     let mut Status: ULONG = 0;
     let mut FileTime: FILETIME = core::mem::zeroed();
     let mut DestName: [WCHAR; (MAX_PATH) as _] = [0; (MAX_PATH) as _];
@@ -723,10 +620,7 @@ pub unsafe extern "C" fn CabinetExtractFile(CabinetContext: PCABINET_CONTEXT, Se
     let mut FileBasic: FILE_BASIC_INFORMATION = core::mem::zeroed();
     let mut CurrentFolder: PCFFOLDER = core::ptr::null_mut();
     let mut MaxDestFileSize: LARGE_INTEGER = core::mem::zeroed();
-    let mut InputLength: LONG = 0;
-    let mut OutputLength: LONG = 0;
     let mut StringLength: SIZE_T = 0;
-    let mut Chunk: [core::ffi::c_char; 512] = [0; 512];
     let mut cleanup: u8 = 0;
 
     'main: {
@@ -747,27 +641,24 @@ pub unsafe extern "C" fn CabinetExtractFile(CabinetContext: PCABINET_CONTEXT, Se
             || (*(*Search).File).FolderIndex as core::ffi::c_int == 0xFFFF as core::ffi::c_int
         {
             return CAB_STATUS_NOFILE;
-        } else if (*(*Search).File).FolderIndex as core::ffi::c_int == 0xFFFE as core::ffi::c_int {
-            CurrentFolder = (*CabinetContext).CabinetFolders.offset(
-                ((*(*CabinetContext).PCABHeader).FolderCount as core::ffi::c_int
-                    - 1 as core::ffi::c_int) as isize,
-            ) as PCFFOLDER;
-        } else {
-            CurrentFolder = (*CabinetContext).CabinetFolders.offset(
-                (*(*Search).File).FolderIndex as isize,
-            ) as PCFFOLDER;
+        }
+        let cabinet = cabinet_bytes(CabinetContext);
+        let folders = (*(*CabinetContext).PCABHeader).FolderCount;
+        let index = match (*(*Search).File).FolderIndex {
+            CAB_FILE_SPLIT => folders.wrapping_sub(1),
+            index => index,
+        };
+        CurrentFolder = (*CabinetContext).CabinetFolders.wrapping_add(index as usize);
+        let entry = (CurrentFolder as usize).wrapping_sub(cabinet.as_ptr() as usize);
+        if index >= folders || part(cabinet, entry, core::mem::size_of::<CFFOLDER>()).is_none() {
+            return CAB_STATUS_INVALID_CAB;
         }
 
-        let comp_type = (*CurrentFolder).CompressionType & CAB_COMP_MASK;
-        match comp_type {
-            CAB_COMP_NONE => {
-                CabinetSelectCodec(CabinetContext, CAB_CODEC_RAW);
-            }
-            CAB_COMP_MSZIP => {
-                CabinetSelectCodec(CabinetContext, CAB_CODEC_MSZIP);
-            }
+        let packing = match (*CurrentFolder).CompressionType & CAB_COMP_MASK {
+            CAB_COMP_NONE => Packing::Stored,
+            CAB_COMP_MSZIP => Packing::MsZip,
             _ => return CAB_STATUS_UNSUPPCOMP,
-        }
+        };
 
         DPRINT!(
             b"Extracting file at uncompressed offset (0x%X) Size (%d bytes)\n\0".as_ptr() as *const i8,
@@ -991,97 +882,46 @@ pub unsafe extern "C" fn CabinetExtractFile(CabinetContext: PCABINET_CONTEXT, Se
             );
         }
 
-        if !(*Search).CFData.is_null() {
-            CFData = (*Search).CFData;
+        // The block an earlier file of this folder started in, or the folder's first.
+        let from = if !(*Search).CFData.is_null() && (*Search).Offset <= (*(*Search).File).FileOffset {
+            Place { at: (*Search).CFData as usize - cabinet.as_ptr() as usize, offset: (*Search).Offset }
         } else {
-            CFData = ((*CabinetContext).FileBuffer.offset(
-                (*(*CabinetContext).CabinetFolders.offset(
-                    (*(*Search).File).FolderIndex as isize,
-                )).DataOffset as isize,
-            )) as PCFDATA;
+            Place { at: (*CurrentFolder).DataOffset as usize, offset: 0 }
+        };
+        let spare = RtlAllocateHeap(ProcessHeap, 0, BLOCK as SIZE_T) as *mut [u8; BLOCK];
+        if spare.is_null() {
+            Status = CAB_STATUS_NOMEMORY;
+            cleanup = 1;
+            break 'main;
         }
-
-        CurrentOffset = (*Search).Offset;
-
-        while CurrentOffset.wrapping_add((*CFData).UncompSize as ULONG) <= (*(*Search).File).FileOffset {
-            CurrentOffset = CurrentOffset.wrapping_add((*CFData).UncompSize as ULONG);
-            CFData = ((CFData.offset(1 as isize) as *mut core::ffi::c_char)
-                .offset((*CabinetContext).DataReserved as isize)
-                .offset((*CFData).CompSize as isize)) as PCFDATA;
-        }
-
-        (*Search).CFData = CFData;
-        (*Search).Offset = CurrentOffset;
-
-        CurrentBuffer = ((CFData.offset(1 as isize) as *mut u8)
-            .offset((*CabinetContext).DataReserved as isize)) as PUCHAR;
-        RemainingBlock = (*CFData).CompSize as LONG;
-        InputLength = RemainingBlock;
-
-        while CurrentOffset < (*(*Search).File).FileOffset {
-            OutputLength = (*(*Search).File).FileOffset.wrapping_sub(CurrentOffset) as LONG;
-            if OutputLength > core::mem::size_of::<[core::ffi::c_char; 512]>() as LONG {
-                OutputLength = core::mem::size_of::<[core::ffi::c_char; 512]>() as LONG;
-            }
-            OutputLength = -OutputLength;
-
-            ((*(*CabinetContext).Codec).Uncompress).unwrap_unchecked()(
-                (*CabinetContext).Codec,
-                &raw mut Chunk as *mut core::ffi::c_void,
-                CurrentBuffer as PVOID,
-                &raw mut InputLength,
-                &raw mut OutputLength,
-            );
-
-            CurrentOffset = CurrentOffset.wrapping_add(OutputLength as ULONG);
-            CurrentBuffer = CurrentBuffer.offset(InputLength as isize);
-            RemainingBlock -= InputLength;
-            InputLength = -RemainingBlock;
-        }
-
-        Size = (*(*Search).File).FileSize;
-
-        while Size > 0 {
-            OutputLength = Size as LONG;
-
-            DPRINT!(
-                b"Decompressing block at %x with RemainingBlock = %d, Size = %d\n\0".as_ptr() as *const i8,
-                CurrentBuffer,
-                RemainingBlock,
-                Size,
-            );
-
-            Status = ((*(*CabinetContext).Codec).Uncompress).unwrap_unchecked()(
-                (*CabinetContext).Codec,
-                CurrentDestBuffer,
-                CurrentBuffer as PVOID,
-                &raw mut InputLength,
-                &raw mut OutputLength,
-            );
-
-            if Status != CS_SUCCESS {
-                DPRINT!(b"Cannot uncompress block\n\0".as_ptr() as *const i8);
-                if Status == CS_NOMEMORY {
-                    Status = CAB_STATUS_NOMEMORY;
-                } else {
-                    Status = CAB_STATUS_INVALID_CAB;
+        spare.write_bytes(0, 1);
+        let mut memory = true;
+        let place = unpack(
+            cabinet,
+            packing,
+            (*CabinetContext).DataReserved as usize,
+            from,
+            (*(*Search).File).FileOffset,
+            core::slice::from_raw_parts_mut(CurrentDestBuffer as *mut u8, (*(*Search).File).FileSize as usize),
+            &mut *spare,
+            |packed, out| match inflate_block(packed, out) {
+                Ok(wrote) => wrote,
+                Err(()) => {
+                    memory = false;
+                    None
                 }
+            },
+        );
+        RtlFreeHeap(ProcessHeap, 0, spare as PVOID);
+        match place {
+            Ok(place) => {
+                (*Search).CFData = cabinet.as_ptr().add(place.at) as PCFDATA;
+                (*Search).Offset = place.offset;
+            }
+            Err(Damaged) => {
+                Status = if memory { CAB_STATUS_INVALID_CAB } else { CAB_STATUS_NOMEMORY };
                 cleanup = 1;
                 break 'main;
-            }
-
-            CurrentDestBuffer = ((CurrentDestBuffer as usize).wrapping_add(OutputLength as usize)) as PVOID;
-            CurrentBuffer = CurrentBuffer.offset(InputLength as isize);
-            Size = Size.wrapping_sub(OutputLength as ULONG);
-            RemainingBlock -= InputLength;
-
-            if Size > 0 && RemainingBlock == 0 {
-                DPRINT!(b"Out of block data\n\0".as_ptr() as *const i8);
-                CFData = CurrentBuffer as PCFDATA;
-                RemainingBlock = (*CFData).CompSize as LONG;
-                CurrentBuffer = ((CFData.offset(1 as isize) as *mut u8)
-                    .offset((*CabinetContext).DataReserved as isize)) as PUCHAR;
-                InputLength = RemainingBlock;
             }
         }
 
@@ -1116,38 +956,6 @@ pub unsafe extern "C" fn CabinetExtractFile(CabinetContext: PCABINET_CONTEXT, Se
     }
 
     Status
-}
-#[no_mangle]
-pub unsafe extern "C" fn CabinetSelectCodec(
-    CabinetContext: *mut CABINET_CONTEXT,
-    Id: u32,
-) {
-    if (*CabinetContext).CodecSelected != 0 {
-        if Id == (*CabinetContext).CodecId {
-            return;
-        }
-        (*CabinetContext).CodecSelected = (FALSE) as i32;
-    }
-    match Id {
-        CAB_CODEC_RAW => {
-            (*CabinetContext).Codec = &mut RawCodec as *mut CAB_CODEC;
-        }
-        CAB_CODEC_MSZIP => {
-            (*CabinetContext).Codec = &mut MSZipCodec as *mut CAB_CODEC;
-            (*(*CabinetContext).Codec).ZStream.zalloc = Some(
-                MSZipAlloc
-                    as unsafe extern "C" fn(*mut core::ffi::c_void, u32, u32) -> *mut core::ffi::c_void,
-            );
-            (*(*CabinetContext).Codec).ZStream.zfree = Some(
-                MSZipFree
-                    as unsafe extern "C" fn(*mut core::ffi::c_void, *mut core::ffi::c_void),
-            );
-            (*(*CabinetContext).Codec).ZStream.opaque = core::ptr::null_mut();
-        }
-        _ => return,
-    }
-    (*CabinetContext).CodecId = Id;
-    (*CabinetContext).CodecSelected = (TRUE) as i32;
 }
 #[no_mangle]
 pub unsafe extern "C" fn CabinetSetEventHandlers(CabinetContext: PCABINET_CONTEXT, Overwrite: PCABINET_OVERWRITE, Extract: PCABINET_EXTRACT, DiskChange: PCABINET_DISK_CHANGE, CreateFile: PCABINET_CREATE_FILE) {

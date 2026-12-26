@@ -121,6 +121,10 @@ os.environ.setdefault("VIBEOS_QEMU_NO_SCRATCH", "1")
 _SETUP_DONE = "[USETUP] installation succeeded"
 _SETUP_QUIT = "[USETUP] setup quit"
 _SETUP_PAGE = "[USETUP] page "
+# Setup goes on without a file that is not on the CD. No file of ours is optional: list one here,
+# with its reason, if that changes.
+_SKIPPED = re.compile(r"trying to copy file '([^']+)' \(error (0x[0-9a-f]+)\), skipping it")
+_MAY_BE_SKIPPED: frozenset[str] = frozenset()
 # The pages an unattended setup stays on long enough to be seen, whatever the host's speed.
 _PAGES_SEEN = {"file-copy", "registry"}
 # Pages that by keyboard are not reached with a blank disk, or pass too fast.
@@ -1123,9 +1127,16 @@ def _system_volume_lba(first: bytes) -> int:
     return int.from_bytes(active[0][8:12], "little")
 
 
+def _check_skipped_files(serial: str) -> list[str]:
+    """The files text setup did not find and went on without."""
+    skipped = [(path.rsplit("\\", 1)[-1].lower(), why) for path, why in _SKIPPED.findall(serial)]
+    print(f"[install] files setup skipped: {', '.join(f'{n} ({w})' for n, w in skipped) or 'none'}")
+    wrong = [f"{name} ({why})" for name, why in skipped if name not in _MAY_BE_SKIPPED]
+    return [f"stage 1: setup skipped {', '.join(wrong)}"] if wrong else []
+
+
 def _check_copied_files(arch: str, disk: Path, work: Path) -> list[str]:
-    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash.
-    Setup skips a file it cannot copy and still says it succeeded."""
+    """Every file text setup unpacked from reactos.cab, against the cabinet, by size and hash."""
     build = _build(arch)
     inf = build / "boot" / "bootdata" / "packages" / "reactos.inf"
     wanted = setupcab.installed_files(build / "reactos.cab", inf)
@@ -1482,6 +1493,7 @@ def test_unattended_install_then_boot(arch: str, install_disk: Path) -> None:
         _check_intx(serial, "stage 1 (text setup)")
         problems += _check_flushes(arch, root / "setup", "stage 1 (text setup)", True)
         _check_vbr(arch, install_disk)
+        problems += _check_skipped_files(serial)
         problems += _check_copied_files(arch, install_disk, root)
         if _by_keyboard(arch):
             _answer_gui_setup(install_disk, root)

@@ -140,6 +140,8 @@ pub struct _COPYCONTEXT {
     pub CompletedOperations: ULONG,
     pub ProgressBar: PPROGRESSBAR,
     pub MemoryBars: [PPROGRESSBAR; 4],
+    /// Not in the C: the file that stopped the copy because its source is damaged.
+    pub DamagedFile: [WCHAR; MAX_PATH as usize],
 }
 pub type COPYCONTEXT = _COPYCONTEXT;
 pub type PCOPYCONTEXT = *mut COPYCONTEXT;
@@ -2869,6 +2871,19 @@ unsafe extern "system" fn FileCopyCallback(
         SPFILENOTIFY_COPYERROR => {
             FilePathInfo = Param1 as PFILEPATHS_W;
 
+            // The C skips these too. A file that is not there may be optional, but a damaged
+            // source leaves a system with a wrong file in it: FileCopyPage names it and stops.
+            if (*FilePathInfo).Win32Error as NTSTATUS == STATUS_FILE_CORRUPT_ERROR {
+                DstFileName = wcsrchr((*FilePathInfo).Target, 0x005Cu16);
+                DstFileName = if DstFileName.is_null() { (*FilePathInfo).Target } else { DstFileName.add(1) };
+                RtlStringCchCopyW(
+                    (*CopyContext).DamagedFile.as_mut_ptr(),
+                    (*CopyContext).DamagedFile.len() as _,
+                    DstFileName,
+                );
+                return FILEOP_ABORT;
+            }
+
             DPRINT1!(
                 b"An error happened while trying to copy file '%S' (error 0x%08lx), skipping it...\n\0"
                     .as_ptr() as *const i8,
@@ -2963,6 +2978,18 @@ unsafe extern "C" fn FileCopyPage(Ir: PINPUT_RECORD) -> PAGE_NUMBER {
     DestroyProgressBar(CopyContext.MemoryBars[0 as usize]);
     DestroyProgressBar(CopyContext.MemoryBars[1 as usize]);
     DestroyProgressBar(CopyContext.MemoryBars[2 as usize]);
+
+    if CopyContext.DamagedFile[0] != 0 {
+        let mut Text: [CHAR; 512] = [0; 512];
+        RtlStringCbPrintfA!(
+            Text.as_mut_ptr(),
+            core::mem::size_of_val(&Text),
+            b"Setup cannot copy %S:\nits source on the installation medium is damaged.\n\0".as_ptr() as *const i8,
+            CopyContext.DamagedFile.as_ptr(),
+        );
+        PopupError(Text.as_ptr(), MUIGetString(STRING_REBOOTCOMPUTER), Ir, POPUP_WAIT_ENTER);
+        return QUIT_PAGE;
+    }
 
     return REGISTRY_PAGE;
 }
