@@ -2474,6 +2474,41 @@ end_test:
     FsRtlUninitializeLargeMcb(&Mcb);
 }
 
+/* A file system moves a file on the disk piece by piece: it takes the piece out of the map and
+ * adds it again at its new place, in front of the rest of the file. */
+static VOID FsRtlLargeMcbTestsMovedPiece(VOID)
+{
+    static const struct { LONGLONG Lbn; ULONG Runs; } Cases[] =
+    {
+        { 5000, 2 },    /* behind the rest */
+        { 100, 2 },     /* before the rest, but no neighbour of it */
+        { 1016, 1 },    /* right in front of the rest */
+    };
+    LARGE_MCB Mcb;
+    LONGLONG Vbn, Lbn, SectorCount;
+    ULONG i;
+
+    for (i = 0; i < RTL_NUMBER_OF(Cases); i++)
+    {
+        FsRtlInitializeLargeMcb(&Mcb, PagedPool);
+        ok(FsRtlAddLargeMcbEntry(&Mcb, 0, 2000, 8) == TRUE, "[%lu] first piece\n", i);
+        ok(FsRtlAddLargeMcbEntry(&Mcb, 8, 1024, 24) == TRUE, "[%lu] rest\n", i);
+
+        FsRtlRemoveLargeMcbEntry(&Mcb, 0, 8);
+        ok(FsRtlAddLargeMcbEntry(&Mcb, 0, Cases[i].Lbn, 8) == TRUE, "[%lu] moved piece\n", i);
+
+        ok_eq_ulong(FsRtlNumberOfRunsInLargeMcb(&Mcb), Cases[i].Runs);
+        ok(FsRtlLookupLargeMcbEntry(&Mcb, 3, &Lbn, NULL, NULL, NULL, NULL) == TRUE, "[%lu] lookup\n", i);
+        ok(Lbn == Cases[i].Lbn + 3, "[%lu] moved piece at %I64d\n", i, Lbn);
+        ok(FsRtlLookupLargeMcbEntry(&Mcb, 10, &Lbn, &SectorCount, NULL, NULL, NULL) == TRUE, "[%lu] lookup\n", i);
+        ok(Lbn == 1026, "[%lu] rest at %I64d, expected 1026\n", i, Lbn);
+        ok(SectorCount == 22, "[%lu] %I64d sectors left, expected 22\n", i, SectorCount);
+        ok(FsRtlLookupLastLargeMcbEntry(&Mcb, &Vbn, &Lbn) == TRUE, "[%lu] last\n", i);
+        ok(Vbn == 31 && Lbn == 1047, "[%lu] last sector %I64d at %I64d\n", i, Vbn, Lbn);
+        FsRtlUninitializeLargeMcb(&Mcb);
+    }
+}
+
 START_TEST(FsRtlMcb)
 {
     FsRtlMcbTest();
@@ -2482,4 +2517,5 @@ START_TEST(FsRtlMcb)
     FsRtlLargeMcbTestsFastFat();
     FsRtlLargeMcbTestsFastFat_2();
     FsRtlLargeMcbTestsFastFat_3();
+    FsRtlLargeMcbTestsMovedPiece();
 }
