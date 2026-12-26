@@ -93,7 +93,8 @@ static void network(void)
     s = socket(AF_INET, SOCK_DGRAM, 0);
     check("a socket, error", s == INVALID_SOCKET ? WSAGetLastError() : 0, 0);
     check("binding it, error", bind(s, (struct sockaddr *)&address, sizeof address) ? WSAGetLastError() : 0, 0);
-    check("an option of a bound socket, error", setsockopt(s, IPPROTO_IP, IP_TTL, (char *)&ttl, sizeof ttl) ? WSAGetLastError() : 0, 0);
+    /* Only that it is accepted: no option reaches the connection so far (roadmap). */
+    check("an option of a bound socket is accepted, error", setsockopt(s, IPPROTO_IP, IP_TTL, (char *)&ttl, sizeof ttl) ? WSAGetLastError() : 0, 0);
     closesocket(s);
     error = GetAdaptersInfo(adapter, &size);
     check("the list of network adapters, error", error, 0);

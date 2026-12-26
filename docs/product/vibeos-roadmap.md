@@ -2388,6 +2388,8 @@ Each open entry ends with its owner, plan, next step and done-criterion.
   program gets no error; it only runs without the option. Sending them also needs write access to `\Device\Tcp`,
   which only an administrator has: the check belongs to the request (a socket's own option, or the machine's
   configuration), not to the device. Read in the code, not measured.
+  What a program would notice, in this order: TCP_NODELAY (small packets wait) and SO_KEEPALIVE (a dead
+  connection stays open), both of which smoltcp can do; then IP_TTL.
   **Done when:** an option set before or after `bind()` reaches the connection, for an ordinary user too.
 - **runas.exe never gets its password (OPEN, 2026-12-26, rpi-bringup).** It stays at "Enter the password", both with
   the password sent by `WriteConsoleInputW` and typed with `keybd_event` (`20261226-124231-dljZua`). It isn't known
