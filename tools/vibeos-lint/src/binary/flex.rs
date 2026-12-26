@@ -47,7 +47,7 @@ struct Hit {
     symbol: String,
     context: Vec<String>,
 }
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Setup {
     length: Option<u64>,
     loc: Option<(String, i64)>,
@@ -804,6 +804,41 @@ fn feed_64(st: &mut Setup, line: &str, arch: &str, linked: bool) -> &'static str
     }
     ""
 }
+/// The address an instruction line of a listing stands at.
+fn line_address(line: &str) -> Option<u64> {
+    hex(line.trim_start().split_once(':')?.0)
+}
+
+/// Where an unconditional direct jump goes.
+fn jump_target(line: &str) -> Option<u64> {
+    rx(r"\t(?:jmp|b)\s+0x([0-9a-f]+)\b")
+        .captures(line)
+        .and_then(|c| hex(&c[1]))
+}
+
+/// The state at the bounds-check call that the jump `line` leads to with the arguments set up
+/// so far. Checks that share their call (Rust 1.100 merges them on i386) push their own
+/// arguments and jump to it, or to a push before it.
+fn through_jump(st: &Setup, line: &str, body: &[&str], arch: &str, linked: bool) -> Option<Setup> {
+    let mut st = st.clone();
+    let mut to = jump_target(line)?;
+    for _ in 0..4 {
+        let at = body.iter().position(|l| line_address(l) == Some(to))?;
+        let (last, verdict) = body[at..].iter().find_map(|l| {
+            let verdict = match arch {
+                "i386" => feed_i386(&mut st, l, linked),
+                _ => feed_64(&mut st, l, arch, linked),
+            };
+            (!verdict.is_empty()).then_some((l, verdict))
+        })?;
+        if verdict == "call" {
+            return Some(st);
+        }
+        to = jump_target(last)?;
+    }
+    None
+}
+
 fn scan_listing_inner(
     listing: &str,
     arch: &str,
@@ -819,7 +854,9 @@ fn scan_listing_inner(
     let others = members.values().cloned().collect::<Vec<_>>();
     let mut window = Vec::<String>::new();
     let mut hits = Vec::new();
-    for line in listing.lines() {
+    let lines: Vec<&str> = listing.lines().collect();
+    let mut body: &[&str] = &[];
+    for (at, line) in lines.iter().copied().enumerate() {
         if let Some(name) = member_name(line) {
             sym = "?".into();
             st = Setup::default();
@@ -831,6 +868,11 @@ fn scan_listing_inner(
             sym = c[1].into();
             st = Setup::default();
             window.clear();
+            let rest = &lines[at + 1..];
+            let end = rest
+                .iter()
+                .position(|l| sym_re.is_match(l) || member_name(l).is_some());
+            body = &rest[..end.unwrap_or(rest.len())];
             continue;
         }
         if explain {
@@ -839,11 +881,16 @@ fn scan_listing_inner(
                 window.remove(0);
             }
         }
-        let verdict = if arch == "i386" {
+        let mut verdict = if arch == "i386" {
             feed_i386(&mut st, line, linked)
         } else {
             feed_64(&mut st, line, arch, linked)
         };
+        if verdict == "reset" {
+            if let Some(at_call) = through_jump(&st, line, body, arch, linked) {
+                (st, verdict) = (at_call, "call");
+            }
+        }
         if verdict == "call" {
             if st.length == Some(1) {
                 let mut context = Vec::new();
@@ -1135,6 +1182,36 @@ build other.exe: C x
             "5fa: eb01001f \tcmp\tx0, x1\n 5fc: 94000000",
         );
         assert!(scan_listing(&blocked, "arm64").is_empty());
+    }
+    /// Rust 1.100's i386 ntdll, `format_ipv6`: checks that share one call.
+    #[test]
+    fn a_check_that_jumps_to_a_shared_call_is_found() {
+        let listing = |to: &str| {
+            format!(
+                "7e093d00 <Victim>:\n\
+                 7e093d45: 68 5c 29 0f 7e               \tpushl\t$0x7e0f295c\n\
+                 7e093d4a: 57                           \tpushl\t%edi\n\
+                 7e093d4b: 57                           \tpushl\t%edi\n\
+                 7e093d4c: e8 ab d8 f7 ff               \tcalll\t0x7e0115fc <core::panicking::panic_bounds_check>\n\
+                 7e093d51: 83 c4 0c                     \taddl\t$0xc, %esp\n\
+                 7e093d54: 0f 0b                        \tud2\n\
+                 7e093dae: 68 6c 29 0f 7e               \tpushl\t$0x7e0f296c\n\
+                 7e093db3: 6a 01                        \tpushl\t$0x1\n\
+                 7e093db5: 6a 01                        \tpushl\t$0x1\n\
+                 7e093db7: eb 93                        \tjmp\t0x{to} <Victim+0x4cc>\n"
+            )
+        };
+        let found = |l: &str| scan_listing(l, "i386").len();
+        assert_eq!(found(&listing("7e093d4c")), 1);
+        assert_eq!(found(&listing("7e093d51")), 0, "behind the call");
+        assert_eq!(found(&listing("7e0aaaaa")), 0, "out of the function");
+        assert_eq!(found(&listing("7e093db7")), 0, "to itself");
+        let two = "7e093e00: e9 47 ff ff ff               \tjmp\t0x7e093d4c <Victim+0x4cc>\n";
+        assert_eq!(
+            found(&(listing("7e093e00") + two)),
+            1,
+            "through a second jump"
+        );
     }
     #[test]
     fn i386_requires_middle_literal_and_only_panic_call() {
