@@ -52,6 +52,8 @@ static int wanted(int pressed, int key)
     return key == pressed;
 }
 
+static int altgr; /* also wanted: the left Ctrl that comes with AltGr */
+
 /* `pressed`: 0 after the release. */
 static void check(const char *how, int event, int pressed)
 {
@@ -62,7 +64,7 @@ static void check(const char *how, int event, int pressed)
     {
         pump();
         for (wrong = 0, key = 1; key < 255; key++)
-            wrong += is_down(key) != (pressed && wanted(pressed, key));
+            wrong += is_down(key) != ((pressed && wanted(pressed, key)) || (altgr && wanted(VK_LCONTROL, key)));
         if (wrong)
             Sleep(10);
     }
@@ -85,6 +87,60 @@ static void send_key(int key, int scan, DWORD flags)
     input.ki.wScan = (WORD)scan;
     input.ki.dwFlags = flags;
     SendInput(1, &input, sizeof input);
+}
+
+/* Windows 11 takes a moment before keys go by a new layout: right Alt says which one it is. */
+static int wait_layout(HKL layout, int has_altgr)
+{
+    int i, found = !has_altgr;
+
+    for (i = 0; i < 30 && (GetKeyboardLayout(0) != layout || found != has_altgr || !i); i++)
+    {
+        Sleep(100);
+        pump();
+        send_key(VK_RMENU, 0, 0);
+        pump();
+        found = is_down(VK_LCONTROL);
+        send_key(VK_RMENU, 0, KEYEVENTF_KEYUP);
+    }
+    checks++;
+    if (GetKeyboardLayout(0) == layout && found == has_altgr)
+        return 1;
+    failures++;
+    say(has_altgr ? "German layout: FAIL, not in effect" : "first layout: FAIL, not back in effect");
+    return 0;
+}
+
+/* AltGr: on a layout that has it, right Alt brings left Ctrl with it, and takes it along. */
+static void check_altgr(void)
+{
+    static const struct { BYTE key, scan; DWORD flags; } forms[] = {
+        { VK_RMENU, 0, 0 }, { VK_RMENU, 0x38, KEYEVENTF_EXTENDEDKEY }, { 0, 0x38, KEYEVENTF_SCANCODE | KEYEVENTF_EXTENDEDKEY },
+    };
+    HKL before = GetKeyboardLayout(0);
+    int i;
+
+    if (wait_layout(LoadKeyboardLayoutA("00000407", KLF_ACTIVATE), 1))
+    {
+        for (i = 0; i < 3; i++)
+        {
+            send_key(forms[i].key, forms[i].scan, forms[i].flags);
+            altgr = 1;
+            check("AltGr form", i, VK_RMENU);
+            send_key('Q', 0, 0);
+            send_key('Q', 0, KEYEVENTF_KEYUP);
+            check("AltGr+Q form", i, VK_RMENU);
+            send_key(forms[i].key, forms[i].scan, forms[i].flags | KEYEVENTF_KEYUP);
+            altgr = 0;
+            check("AltGr form", i, 0);
+        }
+        send_key(VK_LMENU, 0, 0);
+        check("left Alt, German", VK_LMENU, VK_LMENU);
+        send_key(VK_LMENU, 0, KEYEVENTF_KEYUP);
+        check("left Alt, German", VK_LMENU, 0);
+    }
+    ActivateKeyboardLayout(before, 0);
+    wait_layout(before, 0);
 }
 
 int main(void)
@@ -124,6 +180,7 @@ int main(void)
     pump();
     say("start");
     check("nothing", 0, 0);
+    check_altgr(); /* first: some of the keys below open other windows on Windows */
     for (key = 1; key < 255; key++)
     {
         /* Sleep would put the machine to sleep. 0xE4, the "00" key, counts as 0x30 on Windows. */
